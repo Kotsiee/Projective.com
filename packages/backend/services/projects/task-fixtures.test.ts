@@ -4,6 +4,7 @@ import { allProjects } from "./fixtures.ts";
 import { findProjectDetail } from "./detail-fixtures.ts";
 import { findBoardPage, findTicketProjectSlug } from "./board-fixtures.ts";
 import { fixtureStructureOf } from "./structure-fixtures.ts";
+import { test } from "@projective/testing";
 
 /**
  * The stub corpus must hold the Task invariant the database enforces — `fn_enforce_structure_variation`
@@ -14,7 +15,7 @@ import { fixtureStructureOf } from "./structure-fixtures.ts";
 
 const TASK_SLUG = "prj-cujw52gg3p";
 
-Deno.test("the corpus declares its Task, and the detail and board both say so", () => {
+test("the corpus declares its Task, and the detail and board both say so", () => {
 	assertEquals(fixtureStructureOf(TASK_SLUG, "one_off"), "single_task");
 	const detail = findProjectDetail(TASK_SLUG);
 	assert(detail);
@@ -26,7 +27,7 @@ Deno.test("the corpus declares its Task, and the detail and board both say so", 
 	assertEquals(board.structure, "single_task");
 });
 
-Deno.test("the fixture Task has one stage, named as the create path names it, and one ticket", () => {
+test("the fixture Task has one stage, named as the create path names it, and one ticket", () => {
 	const detail = findProjectDetail(TASK_SLUG);
 	assert(detail);
 	assertEquals(detail.channels.stages.map((s) => s.name), ["Delivery"]);
@@ -42,7 +43,7 @@ Deno.test("the fixture Task has one stage, named as the create path names it, an
 	assertEquals(findTicketProjectSlug(slug), TASK_SLUG);
 });
 
-Deno.test("no other corpus engagement is read as a Task", () => {
+test("no other corpus engagement is read as a Task", () => {
 	for (const row of allProjects()) {
 		if (row.slug === TASK_SLUG) continue;
 		const detail = findProjectDetail(row.slug);

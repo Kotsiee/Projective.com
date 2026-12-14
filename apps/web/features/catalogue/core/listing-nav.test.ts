@@ -6,6 +6,7 @@ import {
 	listingPageOf,
 	listingSwapOwns,
 } from "./listing-nav.ts";
+import { test } from "@projective/testing";
 
 const SLUG = "svc-23456789ab";
 const OTHER = "svc-98765432ab";
@@ -17,7 +18,7 @@ const personal: ListingFrame = { slug: SLUG, panel: "inspector" };
 const team: ListingFrame = { slug: SLUG, team: "studio-nova", panel: "inspector" };
 
 // #region Addresses
-Deno.test("listingPageOf reads the workspace and its sub-pages, personal and team", () => {
+test("listingPageOf reads the workspace and its sub-pages, personal and team", () => {
 	assertEquals(listingPageOf(`/catalogue/${SLUG}`), { slug: SLUG, page: "workspace" });
 	assertEquals(listingPageOf(`/catalogue/${SLUG}/`), { slug: SLUG, page: "workspace" });
 	assertEquals(listingPageOf(`/catalogue/${SLUG}/plan`), { slug: SLUG, page: "plan" });
@@ -34,7 +35,7 @@ Deno.test("listingPageOf reads the workspace and its sub-pages, personal and tea
 	});
 });
 
-Deno.test("listingPageOf is null off the editor: console, simulation, a non-slug, elsewhere", () => {
+test("listingPageOf is null off the editor: console, simulation, a non-slug, elsewhere", () => {
 	assertEquals(listingPageOf("/catalogue"), null);
 	assertEquals(listingPageOf(`/catalogue/${SLUG}/simulate`), null);
 	assertEquals(listingPageOf("/catalogue/new"), null);
@@ -46,7 +47,7 @@ Deno.test("listingPageOf is null off the editor: console, simulation, a non-slug
 // #endregion
 
 // #region Ownership
-Deno.test("listingSwapOwns: the same listing's Edit pages in the same catalogue", () => {
+test("listingSwapOwns: the same listing's Edit pages in the same catalogue", () => {
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}/questions`), personal), true);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}/plan`), personal), true);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}`), personal), true);
@@ -61,7 +62,7 @@ Deno.test("listingSwapOwns: the same listing's Edit pages in the same catalogue"
 	);
 });
 
-Deno.test("listingSwapOwns: another listing, another catalogue or the simulation is a full load", () => {
+test("listingSwapOwns: another listing, another catalogue or the simulation is a full load", () => {
 	assertEquals(listingSwapOwns(at(`/catalogue/${OTHER}/questions`), personal), false);
 	assertEquals(listingSwapOwns(at(`/teams/studio-nova/catalogue/${SLUG}`), personal), false);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}`), team), false);
@@ -71,14 +72,14 @@ Deno.test("listingSwapOwns: another listing, another catalogue or the simulation
 	assertEquals(listingSwapOwns(at(`/view/${SLUG}`), personal), false);
 });
 
-Deno.test("listingSwapOwns: a tab or a buyer that resolves another panel is a full load", () => {
+test("listingSwapOwns: a tab or a buyer that resolves another panel is a full load", () => {
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}?tab=preview`), personal), false);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}?tab=analytics`), personal), false);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}?tab=clients&client=@ada`), personal), false);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}/questions?client=@ada`), personal), false);
 });
 
-Deno.test("listingSwapOwns: a frame without the live card owns nothing", () => {
+test("listingSwapOwns: a frame without the live card owns nothing", () => {
 	const preview: ListingFrame = { slug: SLUG, panel: null };
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}/questions`), preview), false);
 	assertEquals(listingSwapOwns(at(`/catalogue/${SLUG}`), preview), false);
@@ -88,13 +89,13 @@ Deno.test("listingSwapOwns: a frame without the live card owns nothing", () => {
 // #endregion
 
 // #region Channel
-Deno.test("listingPageLabel names each page", () => {
+test("listingPageLabel names each page", () => {
 	assertEquals(listingPageLabel("workspace"), "Listing");
 	assertEquals(listingPageLabel("plan"), "Session plan");
 	assertEquals(listingPageLabel("questions"), "Buyer questions");
 });
 
-Deno.test("listingNav: the editor's two window events", () => {
+test("listingNav: the editor's two window events", () => {
 	assertEquals(listingNav.arrivalEvent, "pj:catalogue-listing-nav");
 	assertEquals(listingNav.startEvent, "pj:catalogue-listing-nav-start");
 });

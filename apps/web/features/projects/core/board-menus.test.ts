@@ -15,6 +15,7 @@ import {
 	type TicketMenuFacts,
 	ticketMenuModel,
 } from "./board-menus.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 function card(over: Partial<BoardCard> = {}): BoardCard {
@@ -111,7 +112,7 @@ const keys = (rows: MenuItem[]) => rows.filter((r) => !r.separator).map((r) => r
 const row = (rows: MenuItem[], key: string) => rows.find((r) => r.key === key);
 // #endregion
 
-Deno.test("a client's menu on a pristine ticket: open, copy link, move, delete", () => {
+test("a client's menu on a pristine ticket: open, copy link, move, delete", () => {
 	const rows = ticketMenuModel(facts({ deleteMode: "delete" }), noop);
 	assertEquals(keys(rows), ["ticket-open", "ticket-copy", "ticket-move", "ticket-delete"]);
 	assertEquals(row(rows, "ticket-delete")?.label, "Delete ticket");
@@ -120,7 +121,7 @@ Deno.test("a client's menu on a pristine ticket: open, copy link, move, delete",
 	assertEquals(row(rows, "ticket-open")?.url, undefined);
 });
 
-Deno.test("Move to lists every other column, never the card's own", () => {
+test("Move to lists every other column, never the card's own", () => {
 	const targets = row(ticketMenuModel(facts(), noop), "ticket-move")?.items ?? [];
 	assertEquals(
 		targets.map((t) => t.label),
@@ -128,7 +129,7 @@ Deno.test("Move to lists every other column, never the card's own", () => {
 	);
 });
 
-Deno.test("a locked destination stays listed, disabled with its reason", () => {
+test("a locked destination stays listed, disabled with its reason", () => {
 	const lock = "Escrow isn't held for this ticket here yet. Fund it before work starts.";
 	const rows = ticketMenuModel(
 		facts({ columns: LANES, currentColumnId: statusColumnId("todo"), dropRefusal: () => lock }),
@@ -138,7 +139,7 @@ Deno.test("a locked destination stays listed, disabled with its reason", () => {
 	assertEquals([target?.disabled, target?.disabledReason], [true, lock]);
 });
 
-Deno.test("a claimed ticket is archived, never deleted: the row says Archive (PM-WP4b)", () => {
+test("a claimed ticket is archived, never deleted: the row says Archive (PM-WP4b)", () => {
 	const rows = ticketMenuModel(
 		facts({ card: card({ claimed: true }), canMove: false, deleteMode: "archive" }),
 		noop,
@@ -150,7 +151,7 @@ Deno.test("a claimed ticket is archived, never deleted: the row says Archive (PM
 	assertEquals(row(ticketMenuModel(facts(), noop), "ticket-delete")?.label, "Archive ticket");
 });
 
-Deno.test("a provider gets Claim when eligible, and never Delete or Fund", () => {
+test("a provider gets Claim when eligible, and never Delete or Fund", () => {
 	const rows = ticketMenuModel(
 		facts({ isClient: false, isFreelancer: true, canClaim: true, canMove: false }),
 		noop,
@@ -158,7 +159,7 @@ Deno.test("a provider gets Claim when eligible, and never Delete or Fund", () =>
 	assertEquals(keys(rows), ["ticket-open", "ticket-copy", "ticket-claim"]);
 });
 
-Deno.test("a provider is offered Submit work on work under way, never while a workload report suspends it (PM-WP5a)", () => {
+test("a provider is offered Submit work on work under way, never while a workload report suspends it (PM-WP5a)", () => {
 	const working = {
 		status: "in_progress" as const,
 		claimed: true,
@@ -175,12 +176,12 @@ Deno.test("a provider is offered Submit work on work under way, never while a wo
 	assertEquals(keys(hidden).includes("ticket-submit"), false);
 });
 
-Deno.test("an unsaved card has no link to open or copy", () => {
+test("an unsaved card has no link to open or copy", () => {
 	const rows = ticketMenuModel(facts({ card: card({ slug: undefined }) }), noop);
 	assertEquals(keys(rows).slice(0, 2), ["ticket-open", "ticket-move"]);
 });
 
-Deno.test("a column offers New ticket only where the viewer may create", () => {
+test("a column offers New ticket only where the viewer may create", () => {
 	const column = PIPELINE[0];
 	const run = { createTicket: () => {}, addStage: () => {} };
 	assertEquals(
@@ -195,7 +196,7 @@ Deno.test("a column offers New ticket only where the viewer may create", () => {
 	);
 });
 
-Deno.test("a stage column links to its channel and the client may add a stage", () => {
+test("a stage column links to its channel and the client may add a stage", () => {
 	const run = { createTicket: () => {}, addStage: () => {} };
 	const rows = columnMenuModel(
 		{ column: PIPELINE[1], canCreate: true, canAddStage: true, stageHref: "/projects/prj-a/stg-a" },
@@ -205,7 +206,7 @@ Deno.test("a stage column links to its channel and the client may add a stage", 
 });
 
 // #region Manual assignment (Decision #547)
-Deno.test("a client offered a pin sees Assign to…; re-pinning reads Assign to someone else…", () => {
+test("a client offered a pin sees Assign to…; re-pinning reads Assign to someone else…", () => {
 	const run = { ...noop, assign: () => {} };
 	assertEquals(
 		row(ticketMenuModel(facts({ canPin: true }), run), "ticket-assign")?.label,
@@ -222,7 +223,7 @@ Deno.test("a client offered a pin sees Assign to…; re-pinning reads Assign to 
 	assertEquals(row(ticketMenuModel(facts({ canPin: false }), run), "ticket-assign"), undefined);
 });
 
-Deno.test("the pinned freelancer is offered Accept ticket and Decline assignment", () => {
+test("the pinned freelancer is offered Accept ticket and Decline assignment", () => {
 	const run = { ...noop, declinePin: () => {} };
 	const rows = ticketMenuModel(
 		facts({

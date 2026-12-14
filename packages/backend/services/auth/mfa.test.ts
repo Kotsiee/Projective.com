@@ -11,6 +11,8 @@ import {
 	verifyTwoStepCode,
 } from "./mfa.ts";
 import { errorCodeOf, liveTwoStepPorts, TOTP_ISSUER } from "./mfa-live.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * Two-step verification (Decision #336, ruling I3 (a); Decision #612): GoTrue's factor API mapped
@@ -64,7 +66,7 @@ function fakePorts(overrides: Partial<TwoStepPorts> = {}): TwoStepPorts & { call
 // #endregion
 
 // #region Mapping
-Deno.test("mfa: factors are TOTP only, verified first, newest first", () => {
+test("mfa: factors are TOTP only, verified first, newest first", () => {
 	const factors = toFactors([
 		{
 			id: "a",
@@ -99,7 +101,7 @@ Deno.test("mfa: factors are TOTP only, verified first, newest first", () => {
 	assertEquals(factors[2].status, "unverified");
 });
 
-Deno.test("mfa: the QR code becomes a percent-encoded data URI on a light backing; a data URI passes", () => {
+test("mfa: the QR code becomes a percent-encoded data URI on a light backing; a data URI passes", () => {
 	const uri = qrDataUri(
 		'<?xml version="1.0"?>\n<svg width="9" height="9"><path fill="#000"/></svg>',
 	);
@@ -113,7 +115,7 @@ Deno.test("mfa: the QR code becomes a percent-encoded data URI on a light backin
 	assertEquals(qrDataUri("data:image/svg+xml;utf-8,<svg/>"), "data:image/svg+xml;utf-8,<svg/>");
 });
 
-Deno.test("mfa: GoTrue's refusals map to the app's answers", () => {
+test("mfa: GoTrue's refusals map to the app's answers", () => {
 	const stepUp = twoStepRefusal(403, "insufficient_aal");
 	assertEquals([stepUp.status, stepUp.details?.stepUp], [401, true]);
 	const wrong = twoStepRefusal(422, "mfa_verification_failed");
@@ -127,7 +129,7 @@ Deno.test("mfa: GoTrue's refusals map to the app's answers", () => {
 // #endregion
 
 // #region Flows
-Deno.test("mfa: verifying a code challenges, then verifies, and answers the aal2 session", async () => {
+test("mfa: verifying a code challenges, then verifies, and answers the aal2 session", async () => {
 	const ports = fakePorts();
 	const result = await verifyTwoStepCode(ports, FACTOR, "123456");
 	assert(result.ok);
@@ -135,7 +137,7 @@ Deno.test("mfa: verifying a code challenges, then verifies, and answers the aal2
 	assertEquals(result.session, { accessToken: "aal2-token", refreshToken: "r-2", expiresIn: 3600 });
 });
 
-Deno.test("mfa: a wrong code is a 422 on the code field, and mints nothing", async () => {
+test("mfa: a wrong code is a 422 on the code field, and mints nothing", async () => {
 	const ports = fakePorts({
 		verify: () => Promise.resolve(refused(422, "mfa_verification_failed")),
 	});
@@ -144,7 +146,7 @@ Deno.test("mfa: a wrong code is a 422 on the code field, and mints nothing", asy
 	assert(result.errors?.code);
 });
 
-Deno.test("mfa: enrolling first removes an abandoned, unverified attempt", async () => {
+test("mfa: enrolling first removes an abandoned, unverified attempt", async () => {
 	const ports = fakePorts({
 		listFactors: () =>
 			Promise.resolve({
@@ -164,7 +166,7 @@ Deno.test("mfa: enrolling first removes an abandoned, unverified attempt", async
 	assert(result.data?.qrCode.startsWith("data:image/svg+xml"));
 });
 
-Deno.test("mfa: removing a verified authenticator from an aal1 session asks for a step-up", async () => {
+test("mfa: removing a verified authenticator from an aal1 session asks for a step-up", async () => {
 	const ports = fakePorts({ unenroll: () => Promise.resolve(refused(403, "insufficient_aal")) });
 	const result = await unenrollTwoStepFactor(ports, FACTOR);
 	assertEquals([result.status, result.details?.stepUp], [401, true]);
@@ -172,10 +174,10 @@ Deno.test("mfa: removing a verified authenticator from an aal1 session asks for 
 // #endregion
 
 // #region Live ports
-Deno.test("mfa-live: each call is the person's own token against GoTrue's factor API", async () => {
+test("mfa-live: each call is the person's own token against GoTrue's factor API", async () => {
 	const env = { SUPABASE_URL: "http://gotrue.test/", SUPABASE_ANON_KEY: "anon-key" };
-	const saved = Object.fromEntries(Object.keys(env).map((k) => [k, Deno.env.get(k)]));
-	for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+	const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+	for (const [k, v] of Object.entries(env)) process.env[k] = v;
 	const seen: {
 		url: string;
 		method: string;
@@ -222,12 +224,12 @@ Deno.test("mfa-live: each call is the person's own token against GoTrue's factor
 		assertEquals(seen[1].body, { challenge_id: "ch-1", code: "123456" });
 	} finally {
 		for (const [k, v] of Object.entries(saved)) {
-			v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+			v === undefined ? delete process.env[k] : (process.env[k] = v);
 		}
 	}
 });
 
-Deno.test("mfa-live: an error code is read from either of GoTrue's envelopes", () => {
+test("mfa-live: an error code is read from either of GoTrue's envelopes", () => {
 	assertEquals(
 		errorCodeOf({ code: 403, error_code: "insufficient_aal", msg: "AAL2 required" }),
 		"insufficient_aal",
@@ -239,7 +241,7 @@ Deno.test("mfa-live: an error code is read from either of GoTrue's envelopes", (
 // #endregion
 
 // #region Route validation
-Deno.test("mfa: a code is six digits; spaces a person pastes are dropped", () => {
+test("mfa: a code is six digits; spaces a person pastes are dropped", () => {
 	const ok = TwoStepVerifyInputSchema.safeParse({ factorId: FACTOR, code: "123 456" });
 	assert(ok.success);
 	assertEquals(ok.data.code, "123456");

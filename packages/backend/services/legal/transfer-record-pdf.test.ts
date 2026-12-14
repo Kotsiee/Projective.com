@@ -8,6 +8,7 @@ import {
 	transferRecordPdf,
 	transferRecordPdfDocument,
 } from "./transfer-record-pdf.ts";
+import { test } from "@projective/testing";
 
 /**
  * A transfer record's PDF (LEGAL_COMPLIANCE LG4, Decision #643): it says what the signed payload says,
@@ -84,7 +85,7 @@ const LINKS = {
 	deedHref: "https://projective.test/legal/ip-transfer-deed?v=1.0",
 };
 
-Deno.test("the PDF names the work, the parties, the setting, each file's hash and how to check it", () => {
+test("the PDF names the work, the parties, the setting, each file's hash and how to check it", () => {
 	const doc = transferRecordPdfDocument(PAYLOAD, SEALED, LINKS);
 	const text = blockText(doc.blocks).join("\n");
 	assertEquals(doc.title, "Transfer record ipt-2a3b4c5d6e");
@@ -116,13 +117,13 @@ Deno.test("the PDF names the work, the parties, the setting, each file's hash an
 	);
 });
 
-Deno.test("the PDF renders as a PDF file named after the record", () => {
+test("the PDF renders as a PDF file named after the record", () => {
 	const { bytes, filename } = transferRecordPdf(PAYLOAD, SEALED, LINKS);
 	assertEquals(new TextDecoder().decode(bytes.slice(0, 5)), "%PDF-");
 	assertEquals(filename, "projective-transfer-record-ipt-2a3b4c5d6e.pdf");
 });
 
-Deno.test("dates read in UTC and sizes in a reader's units", () => {
+test("dates read in UTC and sizes in a reader's units", () => {
 	assertEquals(recordDateTime("2026-11-30T16:00:00.000Z"), "30 November 2026, 16:00 UTC");
 	assertEquals(recordDateTime(null), "—");
 	assertEquals(fileSize(512), "512 B");

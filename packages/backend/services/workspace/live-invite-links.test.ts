@@ -2,8 +2,9 @@ import { assert, assertEquals } from "@std/assert";
 import { InviteMembersInputSchema, isOrgInviteLinkToken } from "@projective/types/workspace";
 import { redeemRefusal, refusalCode, refusedState } from "./live-invite-links.ts";
 import { toInviteLink, toJoinRequest } from "./mappers.ts";
+import { test } from "@projective/testing";
 
-Deno.test("invite links: a redeem refusal keeps the state's status and names it", () => {
+test("invite links: a redeem refusal keeps the state's status and names it", () => {
 	const dup = redeemRefusal({
 		code: "23505",
 		message: "You have already asked to join this team.",
@@ -28,14 +29,14 @@ Deno.test("invite links: a redeem refusal keeps the state's status and names it"
 	assertEquals(refusedState("state=nonsense"), null);
 });
 
-Deno.test("invite batch: a refused recipient's code follows its status", () => {
+test("invite batch: a refused recipient's code follows its status", () => {
 	assertEquals(
 		[409, 402, 403, 404, 422, 429, 503].map(refusalCode),
 		["duplicate", "plan", "forbidden", "not_found", "invalid", "rate_limited", "unavailable"],
 	);
 });
 
-Deno.test("invite batch: the schema reads types, lowercases, and drops a repeated address", () => {
+test("invite batch: the schema reads types, lowercases, and drops a repeated address", () => {
 	const parsed = InviteMembersInputSchema.parse({
 		kind: "team",
 		workspaceId: "a4c25501-0fdd-4abe-a575-ff478daad4fc",
@@ -58,7 +59,7 @@ Deno.test("invite batch: the schema reads types, lowercases, and drops a repeate
 	);
 });
 
-Deno.test("invite links: the detail's link and requests map onto the SSOT", () => {
+test("invite links: the detail's link and requests map onto the SSOT", () => {
 	const link = toInviteLink({
 		id: "l1",
 		token: "w-x0t3QifZHb9CY-oAp0CpfVpt",

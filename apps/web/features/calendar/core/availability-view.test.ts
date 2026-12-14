@@ -5,10 +5,11 @@ import {
 	presetSlugOf,
 	templateUsageMeta,
 } from "./availability-view.ts";
+import { test } from "@projective/testing";
 
 const at = (path: string) => new URL(path, "https://projective.test");
 
-Deno.test("only ?view=availability leaves the agenda", () => {
+test("only ?view=availability leaves the agenda", () => {
 	assertEquals(calendarModeOf(at("/calendar")), "agenda");
 	assertEquals(calendarModeOf(at("/calendar?view=events")), "agenda");
 	assertEquals(calendarModeOf(at("/calendar?view=availability")), "availability");
@@ -16,7 +17,7 @@ Deno.test("only ?view=availability leaves the agenda", () => {
 	assertEquals(calendarModeOf(at("/calendar?view=month")), "agenda");
 });
 
-Deno.test("a preset slug is read only when it is shaped like one", () => {
+test("a preset slug is read only when it is shaped like one", () => {
 	assertEquals(
 		presetSlugOf(at("/calendar?view=availability&preset=avp-eysnqbcxpo")),
 		"avp-eysnqbcxpo",
@@ -25,7 +26,7 @@ Deno.test("a preset slug is read only when it is shaped like one", () => {
 	assertEquals(presetSlugOf(at("/calendar?preset=avp-<script>")), null);
 });
 
-Deno.test("the mode links round-trip through the reader", () => {
+test("the mode links round-trip through the reader", () => {
 	assertEquals(calendarModeHref("agenda"), "/calendar");
 	const href = calendarModeHref("availability", "avp-eysnqbcxpo");
 	assertEquals(href, "/calendar?view=availability&preset=avp-eysnqbcxpo");
@@ -33,7 +34,7 @@ Deno.test("the mode links round-trip through the reader", () => {
 	assertEquals(presetSlugOf(at(href)), "avp-eysnqbcxpo");
 });
 
-Deno.test("a template's row counts the services on it and names its owners", () => {
+test("a template's row counts the services on it and names its owners", () => {
 	const svc = (name: string) => ({ kind: "service" as const, name, listing: "svc-x" });
 	assertEquals(templateUsageMeta(false, []), "Not in use");
 	assertEquals(templateUsageMeta(true, []), "Default");

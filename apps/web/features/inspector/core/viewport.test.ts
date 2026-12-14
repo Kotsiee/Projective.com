@@ -30,6 +30,7 @@ import {
 	zoomPercent,
 	zoomTo,
 } from "./viewport.ts";
+import { test } from "@projective/testing";
 
 const STAGE = { width: 1000, height: 800 };
 const PHOTO = { width: 4000, height: 2000 };
@@ -42,7 +43,7 @@ function state(overrides: Partial<ViewportState> = {}): ViewportState {
 	return { ...VIEWPORT_IDENTITY, ...overrides };
 }
 
-Deno.test("quarterTurn and rotatedSize reduce any accumulated turn", () => {
+test("quarterTurn and rotatedSize reduce any accumulated turn", () => {
 	assertEquals(quarterTurn(0), 0);
 	assertEquals(quarterTurn(-90), 270);
 	assertEquals(quarterTurn(450), 90);
@@ -51,7 +52,7 @@ Deno.test("quarterTurn and rotatedSize reduce any accumulated turn", () => {
 	assertEquals(rotatedSize(PHOTO, -180), PHOTO);
 });
 
-Deno.test("fit keeps a gutter, never upscales bitmaps, and upscales vectors on request", () => {
+test("fit keeps a gutter, never upscales bitmaps, and upscales vectors on request", () => {
 	assertAlmostEquals(fit(STAGE, PHOTO, 0), (1000 - 32) / 4000);
 	assertAlmostEquals(fit(STAGE, PHOTO, 90), (800 - 32) / 4000);
 	assertEquals(fit(STAGE, { width: 16, height: 16 }, 0), 1);
@@ -60,7 +61,7 @@ Deno.test("fit keeps a gutter, never upscales bitmaps, and upscales vectors on r
 	assertEquals(fit({ width: 40, height: 40 }, { width: 80, height: 80 }, 0), 0.5);
 });
 
-Deno.test("zoomLimits always reach both the fit and 100%", () => {
+test("zoomLimits always reach both the fit and 100%", () => {
 	const big = zoomLimits(0.02);
 	assert(big.min <= 0.02 && big.max >= 1);
 	assertAlmostEquals(big.min, 0.001);
@@ -70,7 +71,7 @@ Deno.test("zoomLimits always reach both the fit and 100%", () => {
 	assertEquals(vector.max, 640);
 });
 
-Deno.test("zoomAt keeps the point under the cursor fixed", () => {
+test("zoomAt keeps the point under the cursor fixed", () => {
 	const f = frame();
 	const start = state({ zoom: 1 });
 	const point = { x: 700, y: 300 };
@@ -84,7 +85,7 @@ Deno.test("zoomAt keeps the point under the cursor fixed", () => {
 	assertEquals(next.zoom, 2);
 });
 
-Deno.test("zoomAt clamps to the limits and recentres a picture smaller than the stage", () => {
+test("zoomAt clamps to the limits and recentres a picture smaller than the stage", () => {
 	const f = frame();
 	const tiny = zoomAt(state({ zoom: 0.25 }), { x: 0, y: 0 }, 1e-6, f);
 	assertEquals(tiny.zoom, f.limits.min);
@@ -93,14 +94,14 @@ Deno.test("zoomAt clamps to the limits and recentres a picture smaller than the 
 	assertEquals(zoomAt(state({ zoom: 2 }), { x: 10, y: 10 }, Number.NaN, f).zoom, 2);
 });
 
-Deno.test("zoomTo centres on the stage when no point is given", () => {
+test("zoomTo centres on the stage when no point is given", () => {
 	const f = frame();
 	const next = zoomTo(state({ zoom: 0.242 }), 1, null, f);
 	assertEquals(next.zoom, 1);
 	assertEquals([next.x, next.y], [0, 0]);
 });
 
-Deno.test("clampPan keeps an overflowing picture covering the stage", () => {
+test("clampPan keeps an overflowing picture covering the stage", () => {
 	const f = frame();
 	const far = panBy(state({ zoom: 1 }), 5000, -5000, f);
 	assertEquals(far.x, (4000 - 1000) / 2);
@@ -114,7 +115,7 @@ Deno.test("clampPan keeps an overflowing picture covering the stage", () => {
 	assert(!canPan(fitted, STAGE, PHOTO));
 });
 
-Deno.test("rotateBy turns the view on screen, the other way while mirrored once", () => {
+test("rotateBy turns the view on screen, the other way while mirrored once", () => {
 	const cw = rotateBy(state({ x: 10, y: 0 }), 1);
 	assertEquals(cw.rotation, 90);
 	assertEquals([cw.x, cw.y], [0, 10]);
@@ -124,7 +125,7 @@ Deno.test("rotateBy turns the view on screen, the other way while mirrored once"
 	assertEquals(rotateBy(state({ rotation: 270 }), 1).rotation, 360);
 });
 
-Deno.test("flip mirrors on screen and maps to the picture's own axis after a quarter turn", () => {
+test("flip mirrors on screen and maps to the picture's own axis after a quarter turn", () => {
 	const h = flip(state({ x: 40 }), "horizontal");
 	assertEquals([h.flipX, h.flipY, h.x], [true, false, -40]);
 	assertEquals(imageFlips(h), { sx: -1, sy: 1 });
@@ -133,7 +134,7 @@ Deno.test("flip mirrors on screen and maps to the picture's own axis after a qua
 	assertEquals(flip(flip(state(), "vertical"), "vertical"), state());
 });
 
-Deno.test("toCss composes translate, rotate and a mirrored scale", () => {
+test("toCss composes translate, rotate and a mirrored scale", () => {
 	assertEquals(toCss(state()), "translate(0px, 0px) rotate(0deg) scale(1, 1)");
 	assertEquals(
 		toCss(state({ zoom: 0.5, x: 12.3456, y: -4, rotation: 90, flipX: true })),
@@ -142,7 +143,7 @@ Deno.test("toCss composes translate, rotate and a mirrored scale", () => {
 	assertEquals(toCss(state({ x: -0.0001 })), "translate(0px, 0px) rotate(0deg) scale(1, 1)");
 });
 
-Deno.test("wheelFactor is exponential, normalised for deltaMode and capped per event", () => {
+test("wheelFactor is exponential, normalised for deltaMode and capped per event", () => {
 	assertEquals(wheelFactor(0), 1);
 	assert(wheelFactor(100) < 1 && wheelFactor(-100) > 1);
 	assertAlmostEquals(wheelFactor(100) * wheelFactor(-100), 1, 1e-12);
@@ -152,7 +153,7 @@ Deno.test("wheelFactor is exponential, normalised for deltaMode and capped per e
 	assertEquals(wheelFactor(Number.NaN), 1);
 });
 
-Deno.test("pinch frames yield pan, spread ratio and wrapped twist", () => {
+test("pinch frames yield pan, spread ratio and wrapped twist", () => {
 	const a = pinchFrame({ x: 0, y: 0 }, { x: 100, y: 0 });
 	const b = pinchFrame({ x: 10, y: 10 }, { x: 10, y: 210 });
 	const d = pinchDelta(a, b);
@@ -168,7 +169,7 @@ Deno.test("pinch frames yield pan, spread ratio and wrapped twist", () => {
 	assert(Math.abs(wrap.rotation) < 2);
 });
 
-Deno.test("snapTwist turns a finished twist into whole quarter turns", () => {
+test("snapTwist turns a finished twist into whole quarter turns", () => {
 	assertEquals(snapTwist(44), 0);
 	assertEquals(snapTwist(45), 1);
 	assertEquals(snapTwist(-100), -1);
@@ -176,14 +177,14 @@ Deno.test("snapTwist turns a finished twist into whole quarter turns", () => {
 	assertEquals(snapTwist(Number.NaN), 0);
 });
 
-Deno.test("isFitted recognises the fitted, centred state", () => {
+test("isFitted recognises the fitted, centred state", () => {
 	const f = frame();
 	const fitZoom = fit(f.container, f.natural, 0);
 	assert(isFitted(fitView(state({ zoom: 3, x: 50 }), f.container, f.natural), fitZoom));
 	assert(!isFitted(state({ zoom: fitZoom, x: 3 }), fitZoom));
 });
 
-Deno.test("the zoom slider is logarithmic and round-trips", () => {
+test("the zoom slider is logarithmic and round-trips", () => {
 	const limits = zoomLimits(0.25);
 	assertEquals(sliderPosition(limits.min, limits), 0);
 	assertEquals(sliderPosition(limits.max, limits), ZOOM_SLIDER_STEPS);
@@ -197,7 +198,7 @@ Deno.test("the zoom slider is logarithmic and round-trips", () => {
 	assertEquals(sliderPosition(1, { min: 1, max: 1 }), 0);
 });
 
-Deno.test("labels: zoom percent and aspect ratio", () => {
+test("labels: zoom percent and aspect ratio", () => {
 	assertEquals(zoomPercent(1), "100%");
 	assertEquals(zoomPercent(0.2423), "24%");
 	assertEquals(zoomPercent(0.001), "1%");
@@ -208,7 +209,7 @@ Deno.test("labels: zoom percent and aspect ratio", () => {
 	assertEquals(aspectRatioLabel(0, 10), null);
 });
 
-Deno.test("thirdsBox follows the drawn picture: centred, panned, rotated", () => {
+test("thirdsBox follows the drawn picture: centred, panned, rotated", () => {
 	const fitted = state({ zoom: 0.242 });
 	assertEquals(thirdsBox(fitted, STAGE, PHOTO), { left: 16, top: 158, width: 968, height: 484 });
 	const panned = state({ zoom: 0.242, x: 40.4, y: -10.6 });
@@ -217,7 +218,7 @@ Deno.test("thirdsBox follows the drawn picture: centred, panned, rotated", () =>
 	assertEquals(thirdsBox(turned, STAGE, PHOTO), { left: 308, top: 16, width: 384, height: 768 });
 });
 
-Deno.test("thirdsBox overflows the stage when zoomed in and snaps to whole pixels", () => {
+test("thirdsBox overflows the stage when zoomed in and snaps to whole pixels", () => {
 	const zoomed = state({ zoom: 1, x: 500, y: -200 });
 	assertEquals(thirdsBox(zoomed, STAGE, PHOTO), {
 		left: -1000,
@@ -231,7 +232,7 @@ Deno.test("thirdsBox overflows the stage when zoomed in and snaps to whole pixel
 	assertEquals(box.left + box.width, Math.round(500 + 0.3 + 500.2));
 });
 
-Deno.test("thirdsBox is null before anything is drawn", () => {
+test("thirdsBox is null before anything is drawn", () => {
 	assertEquals(thirdsBox(state(), STAGE, { width: 0, height: 10 }), null);
 	assertEquals(thirdsBox(state(), { width: 0, height: 0 }, PHOTO), null);
 	assertEquals(thirdsBox(state({ zoom: 1e-6 }), STAGE, PHOTO), null);

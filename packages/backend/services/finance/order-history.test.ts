@@ -6,6 +6,7 @@ import {
 	type KeysetQuery,
 	readHistoryRows,
 } from "./order-history.ts";
+import { test } from "@projective/testing";
 
 // #region Fixture
 interface Row {
@@ -100,7 +101,7 @@ async function pageThrough(rows: readonly Row[], limit = 20): Promise<string[][]
 // #endregion
 
 // #region Reach
-Deno.test("a buyer's 21st order is reachable: paging the history lists all 25, each once, newest first", async () => {
+test("a buyer's 21st order is reachable: paging the history lists all 25, each once, newest first", async () => {
 	const rows = orders(25);
 	const pages = await pageThrough(rows);
 	const reached = pages.flat();
@@ -114,14 +115,14 @@ Deno.test("a buyer's 21st order is reachable: paging the history lists all 25, e
 	assertEquals(pages.map((p) => p.length), [20, 5]);
 });
 
-Deno.test("a page boundary inside a tie on placed_at neither skips nor repeats the tied order", async () => {
+test("a page boundary inside a tie on placed_at neither skips nor repeats the tied order", async () => {
 	const rows = orders(9);
 	const reached = (await pageThrough(rows, 2)).flat();
 	assertEquals(new Set(reached).size, 9);
 	assertEquals(reached, [...rows].sort((a, b) => compare(b, a)).map((r) => r.id));
 });
 
-Deno.test("newer walks back from the last page to the first, which has no newer page", async () => {
+test("newer walks back from the last page to the first, which has no newer page", async () => {
 	const rows = orders(25);
 	const first = await readHistoryRows(fakeQuery(rows), {
 		cursor: null,
@@ -145,7 +146,7 @@ Deno.test("newer walks back from the last page to the first, which has no newer 
 	assert(back.older !== null);
 });
 
-Deno.test("an account with no orders reads one empty page with no neighbours", async () => {
+test("an account with no orders reads one empty page with no neighbours", async () => {
 	const window = await readHistoryRows(fakeQuery([]), {
 		cursor: null,
 		direction: "older",
@@ -154,7 +155,7 @@ Deno.test("an account with no orders reads one empty page with no neighbours", a
 	assertEquals(window, { rows: [], older: null, newer: null });
 });
 
-Deno.test("the newest page sends no filter; a later page sends the keyset, never an offset", async () => {
+test("the newest page sends no filter; a later page sends the keyset, never an offset", async () => {
 	const rows = orders(25);
 	const seen: string[] = [];
 	const first = await readHistoryRows(fakeQuery(rows, seen), {
@@ -174,7 +175,7 @@ Deno.test("the newest page sends no filter; a later page sends the keyset, never
 // #endregion
 
 // #region Cursor
-Deno.test("a cursor round-trips with its microseconds and offset intact", () => {
+test("a cursor round-trips with its microseconds and offset intact", () => {
 	const cursor = {
 		placedAt: "2026-11-19T00:12:34.123456+00:00",
 		id: "0f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b",
@@ -184,7 +185,7 @@ Deno.test("a cursor round-trips with its microseconds and offset intact", () => 
 	assertEquals(decodeOrderCursor(token), cursor);
 });
 
-Deno.test("a token this module did not write decodes to nothing", () => {
+test("a token this module did not write decodes to nothing", () => {
 	for (
 		const raw of [
 			null,

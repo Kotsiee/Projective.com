@@ -26,19 +26,21 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { buildScheme } from "@projective/ui/system";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Sources
 const STYLES_DIR = new URL("./", import.meta.url);
 
 /** A sheet's text with every comment removed and line endings normalised. */
 function readSheet(name: string): string {
-	return Deno.readTextFileSync(new URL(name, STYLES_DIR))
+	return readFileSync(new URL(name, STYLES_DIR), "utf8")
 		.replace(/\r\n?/g, "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-const SHEET_NAMES = [...Deno.readDirSync(STYLES_DIR)]
-	.filter((entry) => entry.isFile && entry.name.endsWith(".css"))
+const SHEET_NAMES = [...readdirSync(STYLES_DIR, { withFileTypes: true })]
+	.filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
 	.map((entry) => entry.name)
 	.sort();
 const SHEETS = SHEET_NAMES.map((name) => ({ name, css: readSheet(name) }));
@@ -152,14 +154,14 @@ function deltaE(a: Rgb, b: Rgb): number {
 // #endregion
 
 // #region Structure
-Deno.test("business hue: :root anchors --wsp-business on --tertiary and its filled pair on --on-tertiary", () => {
+test("business hue: :root anchors --wsp-business on --tertiary and its filled pair on --on-tertiary", () => {
 	assertEquals(valueOf(ROOT, "--wsp-business"), "var(--tertiary)");
 	assertEquals(valueOf(ROOT, "--wsp-business-on"), "var(--on-tertiary)");
 	// Every derived token is a mix OF the business hue, so one line re-anchors the whole family.
 	for (const token of ["tint", "tint-hi", "edge", "ink"]) mixOf(ROOT, `--wsp-business-${token}`);
 });
 
-Deno.test("business hue: no --wsp-business* declaration reads --secondary or transparent", () => {
+test("business hue: no --wsp-business* declaration reads --secondary or transparent", () => {
 	const bad: string[] = [];
 	for (const { name, css } of SHEETS) {
 		for (const m of css.matchAll(/(--wsp-business[\w-]*)\s*:\s*([^;]+);/g)) {
@@ -169,7 +171,7 @@ Deno.test("business hue: no --wsp-business* declaration reads --secondary or tra
 	assertEquals(bad, [], "the business hue is --tertiary, every mix opaque (#230 (j), W1)");
 });
 
-Deno.test("business hue: high contrast widens the tint, the tint-hi, the edge AND the ink", () => {
+test("business hue: high contrast widens the tint, the tint-hi, the edge AND the ink", () => {
 	for (const token of ["tint", "tint-hi", "edge", "ink"]) {
 		const normal = mixOf(ROOT, `--wsp-business-${token}`);
 		const high = mixOf(HIGH, `--wsp-business-${token}`);
@@ -181,7 +183,7 @@ Deno.test("business hue: high contrast widens the tint, the tint-hi, the edge AN
 	}
 });
 
-Deno.test("business hue: no colour-vision overlay re-anchors the business side", () => {
+test("business hue: no colour-vision overlay re-anchors the business side", () => {
 	const overlays = SHEETS.flatMap(({ css }) => rules(css))
 		.filter((rule) => /\[data-cvd=/.test(rule.selector));
 	for (const overlay of overlays) {
@@ -266,7 +268,7 @@ for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
 
-		Deno.test(`business hue: the mark, the edge and the filled pair clear their floors — ${label}`, () => {
+		test(`business hue: the mark, the edge and the filled pair clear their floors — ${label}`, () => {
 			const at = (token: string) =>
 				highContrast && valueOf(HIGH, `--wsp-business-${token}`)
 					? mixOf(HIGH, `--wsp-business-${token}`)
@@ -310,7 +312,7 @@ for (const dark of [false, true]) {
 			}
 		});
 
-		Deno.test(`business hue: the published brand-seed figures still hold to 2 dp — ${label}`, () => {
+		test(`business hue: the published brand-seed figures still hold to 2 dp — ${label}`, () => {
 			const at = (token: string) =>
 				highContrast && valueOf(HIGH, `--wsp-business-${token}`)
 					? mixOf(HIGH, `--wsp-business-${token}`)

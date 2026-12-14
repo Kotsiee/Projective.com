@@ -7,6 +7,7 @@ import {
 	cardExpiryCounts,
 	simulatedAttentionFacts,
 } from "./attention-model.ts";
+import { test } from "@projective/testing";
 
 const verified: NonNullable<SettingsAttentionFacts["verification"]> = {
 	isFreelancer: true,
@@ -17,11 +18,11 @@ const verified: NonNullable<SettingsAttentionFacts["verification"]> = {
 	businessesNeedingKyb: [],
 };
 
-Deno.test("attention — unreadable facts are neither a problem nor an all-clear", () => {
+test("attention — unreadable facts are neither a problem nor an all-clear", () => {
 	assertEquals(attentionItems(UNKNOWN_ATTENTION_FACTS), []);
 });
 
-Deno.test("attention — a set-up freelancer with healthy connections has nothing to do", () => {
+test("attention — a set-up freelancer with healthy connections has nothing to do", () => {
 	assertEquals(
 		attentionItems({
 			...UNKNOWN_ATTENTION_FACTS,
@@ -33,7 +34,7 @@ Deno.test("attention — a set-up freelancer with healthy connections has nothin
 	);
 });
 
-Deno.test("attention — a buyer is never asked for identity or a payout account", () => {
+test("attention — a buyer is never asked for identity or a payout account", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		verification: { ...verified, isFreelancer: false, kycStatus: "unverified", payoutReady: false },
@@ -41,7 +42,7 @@ Deno.test("attention — a buyer is never asked for identity or a payout account
 	assertEquals(items, []);
 });
 
-Deno.test("attention — nothing is asked while the processor is not connected here", () => {
+test("attention — nothing is asked while the processor is not connected here", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		verification: {
@@ -54,7 +55,7 @@ Deno.test("attention — nothing is asked while the processor is not connected h
 	assertEquals(items, []);
 });
 
-Deno.test("attention — a rejected check outranks a missing payout, which outranks an email nudge", () => {
+test("attention — a rejected check outranks a missing payout, which outranks an email nudge", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		verification: {
@@ -74,7 +75,7 @@ Deno.test("attention — a rejected check outranks a missing payout, which outra
 	assertEquals(items[2].title, "Confirm 2 email addresses");
 });
 
-Deno.test("attention — a pending check is a calm note; a started payout account asks to finish", () => {
+test("attention — a pending check is a calm note; a started payout account asks to finish", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		verification: {
@@ -91,7 +92,7 @@ Deno.test("attention — a pending check is a calm note; a started payout accoun
 	], ["kyc", "info", "View status"]]);
 });
 
-Deno.test("attention — broken connections ask for a reconnect; a revoked one is the person's choice", () => {
+test("attention — broken connections ask for a reconnect; a revoked one is the person's choice", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		connections: [
@@ -103,7 +104,7 @@ Deno.test("attention — broken connections ask for a reconnect; a revoked one i
 	assertEquals(items.map((i) => i.title), ["Reconnect Google Drive", "Reconnect Outlook"]);
 });
 
-Deno.test("attention — only businesses the person can manage are listed", () => {
+test("attention — only businesses the person can manage are listed", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		verification: {
@@ -118,7 +119,7 @@ Deno.test("attention — only businesses the person can manage are listed", () =
 	assertEquals(items.map((i) => i.key), ["kyb:x"]);
 });
 
-Deno.test("attentionBySection — the most urgent tone wins per section", () => {
+test("attentionBySection — the most urgent tone wins per section", () => {
 	const marks = attentionBySection(
 		attentionItems(simulatedAttentionFacts("all", UNKNOWN_ATTENTION_FACTS)),
 	);
@@ -131,7 +132,7 @@ Deno.test("attentionBySection — the most urgent tone wins per section", () => 
 	});
 });
 
-Deno.test("attention — a scheduled erasure leads, dated in the reader's locale", () => {
+test("attention — a scheduled erasure leads, dated in the reader's locale", () => {
 	const items = attentionItems({
 		...UNKNOWN_ATTENTION_FACTS,
 		security: {
@@ -148,7 +149,7 @@ Deno.test("attention — a scheduled erasure leads, dated in the reader's locale
 	assertEquals(items[0].title, "Your account will be deleted on 7 November 2026");
 });
 
-Deno.test("attention — a lone sign-in method is nudged only when another can be connected", () => {
+test("attention — a lone sign-in method is nudged only when another can be connected", () => {
 	const lone = { signInMethods: 1, accountDeletionAt: null, freelancerRemovalAt: null };
 	assertEquals(
 		attentionItems({ ...UNKNOWN_ATTENTION_FACTS, security: { ...lone, canAddSignIn: true } })
@@ -161,7 +162,7 @@ Deno.test("attention — a lone sign-in method is nudged only when another can b
 	);
 });
 
-Deno.test("attention — the profile item only nudges profile steps, with the step's own link", () => {
+test("attention — the profile item only nudges profile steps, with the step's own link", () => {
 	const at = (nextAction: "add_photo" | "verify_email" | "become_partner") =>
 		attentionItems({
 			...UNKNOWN_ATTENTION_FACTS,
@@ -177,7 +178,7 @@ Deno.test("attention — the profile item only nudges profile steps, with the st
 	assertEquals(at("become_partner"), []);
 });
 
-Deno.test("attention — expired cards warn, expiring ones nudge, a failed plan payment is urgent", () => {
+test("attention — expired cards warn, expiring ones nudge, a failed plan payment is urgent", () => {
 	const billing = (expiredCards: number, expiringCards: number, past: boolean) =>
 		attentionItems({
 			...UNKNOWN_ATTENTION_FACTS,
@@ -188,7 +189,7 @@ Deno.test("attention — expired cards warn, expiring ones nudge, a failed plan 
 	assertEquals(billing(0, 0, true), [["plan-past-due", "danger"]]);
 });
 
-Deno.test("cardExpiryCounts — this month and next are expiring, earlier months expired", () => {
+test("cardExpiryCounts — this month and next are expiring, earlier months expired", () => {
 	const now = new Date(Date.UTC(2026, 9, 8));
 	assertEquals(
 		cardExpiryCounts([
@@ -202,7 +203,7 @@ Deno.test("cardExpiryCounts — this month and next are expiring, earlier months
 	);
 });
 
-Deno.test("simulation — auto passes the real facts through; clear and all are fixed positions", () => {
+test("simulation — auto passes the real facts through; clear and all are fixed positions", () => {
 	assertEquals(simulatedAttentionFacts("auto", UNKNOWN_ATTENTION_FACTS), UNKNOWN_ATTENTION_FACTS);
 	assertEquals(attentionItems(simulatedAttentionFacts("clear", UNKNOWN_ATTENTION_FACTS)), []);
 	assertEquals(attentionItems(simulatedAttentionFacts("all", UNKNOWN_ATTENTION_FACTS)).length, 10);

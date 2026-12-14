@@ -5,6 +5,8 @@ import { findProjectDetail } from "./detail-fixtures.ts";
 import { CreateProjectSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { JUNO_HIRE_INTAKE, stubProfileOverview } from "../profile/test-doubles.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // The seller's profile is a LIVE read; these tests run without a database, so `@juno` — the seller
 // the hire-driven cases invite — is supplied by a test double with the intake the hires answer.
@@ -47,11 +49,11 @@ async function roster(channelId?: string) {
 }
 
 function withEnv<T>(name: string, value: string, run: () => Promise<T>): Promise<T> {
-	const previous = Deno.env.get(name);
-	Deno.env.set(name, value);
+	const previous = process.env[name];
+	process.env[name] = value;
 	return run().finally(() => {
-		if (previous === undefined) Deno.env.delete(name);
-		else Deno.env.set(name, previous);
+		if (previous === undefined) delete process.env[name];
+		else process.env[name] = previous;
 	});
 }
 
@@ -59,7 +61,7 @@ function withEnv<T>(name: string, value: string, run: () => Promise<T>): Promise
 
 // #region Scope
 
-Deno.test("project scope lists every invitation; a stage page lists only its own", async () => {
+test("project scope lists every invitation; a stage page lists only its own", async () => {
 	resetWriteStore();
 	const all = await roster();
 	const ids = new Set(all.invites.map((i) => i.id));
@@ -79,7 +81,7 @@ Deno.test("project scope lists every invitation; a stage page lists only its own
 	assertFalse(stage1.invites.some((i) => i.id === `${PROJECT}-inv-2`), "a whole-project record");
 });
 
-Deno.test("an accepted invitation points at the member it brought in, who is on the roster", async () => {
+test("an accepted invitation points at the member it brought in, who is on the roster", async () => {
 	resetWriteStore();
 	const page = await roster();
 	const accepted = page.invites.find((i) => i.status === "accepted");
@@ -93,7 +95,7 @@ Deno.test("an accepted invitation points at the member it brought in, who is on 
 
 // #region Cancel · dismiss
 
-Deno.test("cancel withdraws an open offer and refuses an answered one", async () => {
+test("cancel withdraws an open offer and refuses an answered one", async () => {
 	resetWriteStore();
 	const pending = `${PROJECT}-inv-0`;
 	const ok = await ProjectBackendService.inviteAction(
@@ -114,7 +116,7 @@ Deno.test("cancel withdraws an open offer and refuses an answered one", async ()
 	assertEquals(refused.errors?.inviteId, "not_pending");
 });
 
-Deno.test("dismiss hides a declined record and KEEPS the cooldown it started", async () => {
+test("dismiss hides a declined record and KEEPS the cooldown it started", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	// The cooldown is keyed on the invitee's HANDLE, and the corpus's own declines are either outside
@@ -172,7 +174,7 @@ Deno.test("dismiss hides a declined record and KEEPS the cooldown it started", a
 	assertEquals(still[slug], before[slug], "dismissing a decline does not lift its cooldown");
 });
 
-Deno.test("dismiss refuses an open offer — that is a cancel", async () => {
+test("dismiss refuses an open offer — that is a cancel", async () => {
 	resetWriteStore();
 	const refused = await ProjectBackendService.inviteAction(
 		{ projectId: PROJECT, inviteId: `${PROJECT}-inv-0`, action: "dismiss" },
@@ -187,7 +189,7 @@ Deno.test("dismiss refuses an open offer — that is a cancel", async () => {
 
 // #region Forced decisions
 
-Deno.test("a forced acceptance seats the invitee; removing them unseats them and retires the record", async () => {
+test("a forced acceptance seats the invitee; removing them unseats them and retires the record", async () => {
 	resetWriteStore();
 	const target = `${PROJECT}-inv-0`; // an email-addressed offer on stage-0
 	await withEnv("DENO_ENV", "development", async () => {
@@ -226,7 +228,7 @@ Deno.test("a forced acceptance seats the invitee; removing them unseats them and
 	assertFalse(after.invites.some((i) => i.id === target), "the accepted record left the list");
 });
 
-Deno.test("a stage-scoped removal takes one seat and leaves the person on the project", async () => {
+test("a stage-scoped removal takes one seat and leaves the person on the project", async () => {
 	resetWriteStore();
 	const page = await roster();
 	const accepted = page.invites.find((i) => i.status === "accepted");
@@ -254,7 +256,7 @@ Deno.test("a stage-scoped removal takes one seat and leaves the person on the pr
 	);
 });
 
-Deno.test("removing yourself or the client side is refused", async () => {
+test("removing yourself or the client side is refused", async () => {
 	resetWriteStore();
 	const page = await roster();
 	const self = await ProjectBackendService.removeMember(
@@ -265,7 +267,7 @@ Deno.test("removing yourself or the client side is refused", async () => {
 	assertEquals(self.errors?.memberId, "self");
 });
 
-Deno.test("the forcing door and the sent-invitations read do not exist outside development", async () => {
+test("the forcing door and the sent-invitations read do not exist outside development", async () => {
 	resetWriteStore();
 	await withEnv("DENO_ENV", "production", async () => {
 		const forced = await ProjectBackendService.decideInvite(
@@ -283,7 +285,7 @@ Deno.test("the forcing door and the sent-invitations read do not exist outside d
 	assertEquals(page.invites.find((i) => i.id === `${PROJECT}-inv-0`)?.status, "pending");
 });
 
-Deno.test("sent invitations are grouped by project and carry every state", async () => {
+test("sent invitations are grouped by project and carry every state", async () => {
 	resetWriteStore();
 	await withEnv("DENO_ENV", "development", async () => {
 		const res = await ProjectBackendService.sentInvites(CLIENT);

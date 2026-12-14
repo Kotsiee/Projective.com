@@ -2,6 +2,9 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import axe from "npm:axe-core@4.10.3";
 import { type Browser, chromium, type Locator, type Page } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { mkdir, readFile } from "node:fs/promises";
 
 /**
  * keyboard-money-paths.spec — every money-path choice is complete from the keyboard (work order WP4,
@@ -39,9 +42,9 @@ import { type Browser, chromium, type Locator, type Page } from "npm:playwright-
 
 // #region Configuration
 const ROOT = new URL("../../../../", import.meta.url);
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://127.0.0.1:5173";
-const PATIENCE = Number(Deno.env.get("E2E_PATIENCE_MS") ?? 180_000);
-const SHOTS = Deno.env.get("E2E_SHOTS") ?? null;
+const BASE = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
+const PATIENCE = Number(process.env.E2E_PATIENCE_MS ?? 180_000);
+const SHOTS = process.env.E2E_SHOTS ?? null;
 
 /** The wallet's owner (Seed.md). */
 const WALLET_OWNER = "marisdelacroix";
@@ -61,16 +64,16 @@ const AXE_SOURCE = (axe as unknown as { source: string }).source;
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
 }
 
 async function launch(): Promise<Browser> {
-	const executablePath = Deno.env.get("E2E_CHROMIUM");
+	const executablePath = process.env.E2E_CHROMIUM;
 	if (executablePath) return await chromium.launch({ executablePath, headless: true });
 	try {
 		return await chromium.launch({ headless: true });
@@ -171,7 +174,7 @@ async function assertAxeClean(page: Page, what: string, scope: readonly Locator[
 /** With `E2E_SHOTS`, capture the page at 1440 and 390 px, then put the width back. */
 async function shoot(page: Page, name: string): Promise<void> {
 	if (!SHOTS) return;
-	await Deno.mkdir(SHOTS, { recursive: true });
+	await mkdir(SHOTS, { recursive: true });
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
 		await page.waitForTimeout(400);
@@ -297,7 +300,7 @@ async function openDialog(page: Page, trigger: Locator, what: string): Promise<L
 }
 // #endregion
 
-Deno.test({
+test({
 	name: "WP4 — every money-path choice is keyboard-complete",
 	sanitizeOps: false,
 	sanitizeResources: false,

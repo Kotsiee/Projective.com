@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { normalizeTopics, planNewsletterSubscription } from "./subscription-plan.ts";
+import { test } from "@projective/testing";
 
 /**
  * The subscribe decision's five outcomes — the same five `community.subscribe_newsletter` returns and
@@ -7,7 +8,7 @@ import { normalizeTopics, planNewsletterSubscription } from "./subscription-plan
  * A change here is a change there.
  */
 
-Deno.test("a new address is created with only the requested topic", () => {
+test("a new address is created with only the requested topic", () => {
 	assertEquals(planNewsletterSubscription(null, "changelog"), {
 		outcome: "created",
 		topics: ["changelog"],
@@ -18,7 +19,7 @@ Deno.test("a new address is created with only the requested topic", () => {
 	});
 });
 
-Deno.test("re-subscribing to a held topic is idempotent: nothing written, alreadySubscribed", () => {
+test("re-subscribing to a held topic is idempotent: nothing written, alreadySubscribed", () => {
 	const plan = planNewsletterSubscription(
 		{ topics: ["general"], unsubscribedAt: null },
 		"general",
@@ -29,7 +30,7 @@ Deno.test("re-subscribing to a held topic is idempotent: nothing written, alread
 	assertEquals(plan.topics, ["general"]);
 });
 
-Deno.test("an unconfirmed address's new topic joins the set its first confirmation covers", () => {
+test("an unconfirmed address's new topic joins the set its first confirmation covers", () => {
 	const plan = planNewsletterSubscription(
 		{ topics: ["general"], unsubscribedAt: null },
 		"changelog",
@@ -42,7 +43,7 @@ Deno.test("an unconfirmed address's new topic joins the set its first confirmati
 	assertEquals(plan.alreadySubscribed, false);
 });
 
-Deno.test("a confirmed address's new topic waits for its own confirmation (#274 flag (c))", () => {
+test("a confirmed address's new topic waits for its own confirmation (#274 flag (c))", () => {
 	const plan = planNewsletterSubscription(
 		{ topics: ["general"], unsubscribedAt: null, confirmedAt: "2026-11-01T00:00:00Z" },
 		"changelog",
@@ -56,7 +57,7 @@ Deno.test("a confirmed address's new topic waits for its own confirmation (#274 
 	assertEquals(plan.alreadySubscribed, false);
 });
 
-Deno.test("a confirmed address holding the topic is unchanged and awaits nothing", () => {
+test("a confirmed address holding the topic is unchanged and awaits nothing", () => {
 	const plan = planNewsletterSubscription(
 		{ topics: ["general"], unsubscribedAt: null, confirmedAt: "2026-11-01T00:00:00Z" },
 		"general",
@@ -66,7 +67,7 @@ Deno.test("a confirmed address holding the topic is unchanged and awaits nothing
 	assertEquals(plan.writes, false);
 });
 
-Deno.test("adding the topic twice converges: the second subscribe is unchanged", () => {
+test("adding the topic twice converges: the second subscribe is unchanged", () => {
 	const first = planNewsletterSubscription(
 		{ topics: ["general"], unsubscribedAt: null },
 		"changelog",
@@ -79,7 +80,7 @@ Deno.test("adding the topic twice converges: the second subscribe is unchanged",
 	assertEquals(second.topics, first.topics);
 });
 
-Deno.test("an unsubscribed address keeps its opt-out: the request is recorded, pending", () => {
+test("an unsubscribed address keeps its opt-out: the request is recorded, pending", () => {
 	const plan = planNewsletterSubscription(
 		{ topics: ["general", "changelog"], unsubscribedAt: "2026-10-01T00:00:00Z" },
 		"general",
@@ -93,7 +94,7 @@ Deno.test("an unsubscribed address keeps its opt-out: the request is recorded, p
 	assertEquals(plan.alreadySubscribed, false);
 });
 
-Deno.test("a second request on an unsubscribed address joins the pending set", () => {
+test("a second request on an unsubscribed address joins the pending set", () => {
 	const plan = planNewsletterSubscription(
 		{
 			topics: ["general"],
@@ -117,7 +118,7 @@ Deno.test("a second request on an unsubscribed address joins the pending set", (
 	assertEquals(again.resubscribeTopics, ["changelog", "general"]);
 });
 
-Deno.test("normalizeTopics is the stored form: distinct, codepoint-sorted", () => {
+test("normalizeTopics is the stored form: distinct, codepoint-sorted", () => {
 	assertEquals(normalizeTopics(["general", "changelog", "general"]), ["changelog", "general"]);
 	assertEquals(normalizeTopics([]), []);
 });

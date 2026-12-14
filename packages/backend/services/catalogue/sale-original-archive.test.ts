@@ -5,6 +5,7 @@ import {
 	inspectArchiveSource,
 	zipEntryNamesOf,
 } from "./sale-original-archive.ts";
+import { test } from "@projective/testing";
 
 /*
  * sale-original-archive (MARKETPLACE SC9 phase 2, Decision #658; ASSET §8.3's archive rules): every
@@ -169,7 +170,7 @@ const EXE = join(enc.encode("MZ"), new Uint8Array(126));
 // #endregion
 
 // #region ZIP
-Deno.test("a ZIP of source files, stored and deflated, is admitted", async () => {
+test("a ZIP of source files, stored and deflated, is admitted", async () => {
 	const zip = await zipOf([
 		{ name: "kit/" },
 		{ name: "kit/index.ts", data: "export const tokens = {};\n" },
@@ -178,7 +179,7 @@ Deno.test("a ZIP of source files, stored and deflated, is admitted", async () =>
 	assertEquals(await inspectArchive(zip, "zip"), { ok: true, members: 2, unpacked: 44 });
 });
 
-Deno.test("a ZIP is refused for a password, an escaping path, a link, a device or a program", async () => {
+test("a ZIP is refused for a password, an escaping path, a link, a device or a program", async () => {
 	const cases: [ZipEntry, string][] = [
 		[{ name: "secret.txt", data: "x", flags: 1 }, "password-protected"],
 		[{ name: "../evil.sh", data: "x" }, "climbs out"],
@@ -199,7 +200,7 @@ Deno.test("a ZIP is refused for a password, an escaping path, a link, a device o
 	}
 });
 
-Deno.test("nesting is opened to three deep and refused past it", async () => {
+test("nesting is opened to three deep and refused past it", async () => {
 	const level3 = await zipOf([{ name: "inner.ts", data: "export {};" }]);
 	const level2 = await zipOf([{ name: "c.zip", data: level3 }]);
 	const level1 = await zipOf([{ name: "b.zip", data: level2 }]);
@@ -216,7 +217,7 @@ Deno.test("nesting is opened to three deep and refused past it", async () => {
 	assert(!inner.ok && inner.reason.includes("x.exe is a program"), JSON.stringify(inner));
 });
 
-Deno.test("an archive that unpacks past 100 times its size is refused as a bomb", async () => {
+test("an archive that unpacks past 100 times its size is refused as a bomb", async () => {
 	const bomb = await zipOf([{
 		name: "zeros.bin",
 		data: new Uint8Array(1000),
@@ -227,7 +228,7 @@ Deno.test("an archive that unpacks past 100 times its size is refused as a bomb"
 	assert(!verdict.ok && verdict.reason.includes("100 times"), JSON.stringify(verdict));
 });
 
-Deno.test("a damaged ZIP or one in ZIP64 is refused, never guessed at", async () => {
+test("a damaged ZIP or one in ZIP64 is refused, never guessed at", async () => {
 	const zip = await zipOf([{ name: "a.ts", data: "x" }]);
 	const cut = zip.subarray(0, zip.length - 10);
 	const damaged = await inspectArchive(cut, "zip");
@@ -240,7 +241,7 @@ Deno.test("a damaged ZIP or one in ZIP64 is refused, never guessed at", async ()
 // #endregion
 
 // #region TAR
-Deno.test("a TAR and a TAR.GZ of a kit are admitted, nested ZIP included", async () => {
+test("a TAR and a TAR.GZ of a kit are admitted, nested ZIP included", async () => {
 	const tar = tarOf([
 		{ name: "kit/", type: "5" },
 		{ name: "kit/index.ts", data: "export {};\n" },
@@ -252,7 +253,7 @@ Deno.test("a TAR and a TAR.GZ of a kit are admitted, nested ZIP included", async
 	assert(gz.ok && gz.members === 3, JSON.stringify(gz));
 });
 
-Deno.test("a TAR is refused for links, devices, FIFOs and escaping paths, pax names included", async () => {
+test("a TAR is refused for links, devices, FIFOs and escaping paths, pax names included", async () => {
 	const cases: [TarEntry[], string][] = [
 		[[{ name: "link", type: "2" }], "is a link"],
 		[[{ name: "hard", type: "1" }], "is a link"],
@@ -281,7 +282,7 @@ Deno.test("a TAR is refused for links, devices, FIFOs and escaping paths, pax na
 	}
 });
 
-Deno.test("a .gz that is not a TAR inside is refused", async () => {
+test("a .gz that is not a TAR inside is refused", async () => {
 	const verdict = await inspectArchive(await gzip(enc.encode("just some text, not a tar")), "tgz");
 	assert(!verdict.ok && verdict.reason.includes("isn't a TAR archive"), JSON.stringify(verdict));
 	const corrupt = await inspectArchive(Uint8Array.from([0x1f, 0x8b, 8, 0, 1, 2, 3, 4]), "tgz");
@@ -315,7 +316,7 @@ function stored(bytes: Uint8Array) {
 	return { source, calls };
 }
 
-Deno.test("a stored ZIP is judged by its directory's range and one pass, as it is from memory", async () => {
+test("a stored ZIP is judged by its directory's range and one pass, as it is from memory", async () => {
 	const inner = await zipOf([{ name: "inner.txt", data: "hi" }]);
 	const cases = [
 		await zipOf([
@@ -339,7 +340,7 @@ Deno.test("a stored ZIP is judged by its directory's range and one pass, as it i
 	assertEquals(await zipEntryNamesOf(stored(enc.encode("not a zip")).source), null);
 });
 
-Deno.test("ZIP members that overlap are refused as a bomb", async () => {
+test("ZIP members that overlap are refused as a bomb", async () => {
 	const bytes = await zipOf([{ name: "a.txt", data: "aaaa" }, { name: "b.txt", data: "bbbb" }]);
 	// Point the second directory entry at the first member's header.
 	const second = bytes.findIndex((_, i) =>
@@ -352,7 +353,7 @@ Deno.test("ZIP members that overlap are refused as a bomb", async () => {
 	assert(!verdict.ok && verdict.reason.includes("overlap"), JSON.stringify(verdict));
 });
 
-Deno.test("a stored TAR.GZ is read as one stream", async () => {
+test("a stored TAR.GZ is read as one stream", async () => {
 	const tgz = await gzip(
 		tarOf([{ name: "kit/readme.md", data: "# Kit" }, { name: "kit/a.ts", data: "x" }]),
 	);

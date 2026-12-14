@@ -3585,7 +3585,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the test
   shim's runner (`packages/testing/core/runner.ts`, RT11). Each of
   those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
-  Test files and test support move under RT3.
+  Test files and test support are exempt: they register through `@projective/testing` (RT3, #758;
+  §Testing Protocols).
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
   and validate request bodies before calling any Service. This prevents SQL injection and malformed
   data from reaching the logic layer. Every free-text field of a public write (contact, newsletter,

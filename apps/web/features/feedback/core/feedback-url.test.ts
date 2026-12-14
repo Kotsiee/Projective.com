@@ -9,15 +9,16 @@ import {
 	withFeedbackLocation,
 	withoutFeedbackOverlay,
 } from "./feedback-url.ts";
+import { test } from "@projective/testing";
 
 const SLUG = "fbk-kbyrph7gdt";
 
 // #region Reading
-Deno.test("an empty query is the board's home: every tab, Top", () => {
+test("an empty query is the board's home: every tab, Top", () => {
 	assertEquals(readFeedbackLocation(""), FEEDBACK_HOME);
 });
 
-Deno.test("idea, compose, status and sort are read; an idea wins over compose", () => {
+test("idea, compose, status and sort are read; an idea wins over compose", () => {
 	assertEquals(readFeedbackLocation(`?idea=${SLUG}&compose=1&status=planned&sort=new`), {
 		view: "idea",
 		idea: SLUG,
@@ -27,7 +28,7 @@ Deno.test("idea, compose, status and sort are read; an idea wins over compose", 
 	assertEquals(readFeedbackLocation("?compose=1").view, "compose");
 });
 
-Deno.test("a malformed idea address, an unknown tab or an unknown order reads as absent", () => {
+test("a malformed idea address, an unknown tab or an unknown order reads as absent", () => {
 	assertEquals(readFeedbackLocation("?idea=6ce1906f-caab-4708-a19e-df3d8960666e").view, "board");
 	assertEquals(readFeedbackLocation("?idea=prj-kbyrph7gdt").idea, null);
 	assertEquals(readFeedbackLocation("?status=archived").status, null);
@@ -35,7 +36,7 @@ Deno.test("a malformed idea address, an unknown tab or an unknown order reads as
 	assertEquals(readFeedbackLocation("?sort=oldest").sort, "top");
 });
 
-Deno.test("the drawer opens on feedback=open only, and never over /feedback itself", () => {
+test("the drawer opens on feedback=open only, and never over /feedback itself", () => {
 	assertEquals(isFeedbackOverlayOpen("?feedback=open"), true);
 	assertEquals(isFeedbackOverlayOpen("?feedback=1"), false);
 	assertEquals(isFeedbackOverlayOpen(""), false);
@@ -46,14 +47,14 @@ Deno.test("the drawer opens on feedback=open only, and never over /feedback itse
 // #endregion
 
 // #region Writing
-Deno.test("opening the drawer keeps the host page's own parameters, in order, and the hash", () => {
+test("opening the drawer keeps the host page's own parameters, in order, and the hash", () => {
 	const href = withFeedbackLocation("/projects?status=active&page=2#top", FEEDBACK_HOME, {
 		overlay: true,
 	});
 	assertEquals(href, "/projects?status=active&page=2&feedback=open#top");
 });
 
-Deno.test("in the drawer an idea is written, the host's status and sort never are", () => {
+test("in the drawer an idea is written, the host's status and sort never are", () => {
 	const href = withFeedbackLocation(
 		"/projects?status=active&feedback=open",
 		{ view: "idea", idea: SLUG, status: "planned", sort: "new" },
@@ -62,7 +63,7 @@ Deno.test("in the drawer an idea is written, the host's status and sort never ar
 	assertEquals(href, `/projects?status=active&feedback=open&idea=${SLUG}`);
 });
 
-Deno.test("on /feedback the tab and order are written, and the defaults are left out", () => {
+test("on /feedback the tab and order are written, and the defaults are left out", () => {
 	assertEquals(
 		withFeedbackLocation("/feedback", { ...FEEDBACK_HOME, status: "shipped", sort: "new" }, {
 			filters: true,
@@ -79,7 +80,7 @@ Deno.test("on /feedback the tab and order are written, and the defaults are left
 	);
 });
 
-Deno.test("closing removes exactly what the drawer owns", () => {
+test("closing removes exactly what the drawer owns", () => {
 	assertEquals(
 		withoutFeedbackOverlay(`/wallet?w=team:1&feedback=open&idea=${SLUG}&compose=1#ledger`),
 		"/wallet?w=team:1#ledger",
@@ -87,7 +88,7 @@ Deno.test("closing removes exactly what the drawer owns", () => {
 	assertEquals(withoutFeedbackOverlay("/explore?q=logo&sort=new"), "/explore?q=logo&sort=new");
 });
 
-Deno.test("an idea's own address: on the page it keeps the tab; in the drawer it is the host page", () => {
+test("an idea's own address: on the page it keeps the tab; in the drawer it is the host page", () => {
 	assertEquals(
 		feedbackIdeaHref(SLUG, "page", "/feedback?status=planned"),
 		`/feedback?idea=${SLUG}&status=planned`,

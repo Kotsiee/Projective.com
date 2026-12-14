@@ -23,9 +23,11 @@ import {
 	PayoutStatus,
 	SETTLED_PAYMENT_STATUSES,
 } from "./payments.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const ENUMS_SQL = read("supabase/migrations/00000004_enums_domains.sql");
 const TABLES_SQL = read("supabase/migrations/00000017_tables_finance.sql");
@@ -49,14 +51,14 @@ function tableBody(name: string): string {
 	return TABLES_SQL.slice(start, TABLES_SQL.indexOf("\n);", start));
 }
 
-Deno.test("finance.inbound_payment_status is InboundPaymentStatus, member for member, in order", () => {
+test("finance.inbound_payment_status is InboundPaymentStatus, member for member, in order", () => {
 	assertEquals(
 		literalsAfter(ENUMS_SQL, /CREATE TYPE finance\.inbound_payment_status AS ENUM/),
 		[...InboundPaymentStatus.options],
 	);
 });
 
-Deno.test("a settled payment IS its ledger credit, in SQL and in the SSOT alike (Decision #200)", () => {
+test("a settled payment IS its ledger credit, in SQL and in the SSOT alike (Decision #200)", () => {
 	const body = tableBody("finance.inbound_payments");
 	assertEquals(literalsAfter(body, /IS NOT NULL\) = \(status IN/), [...SETTLED_PAYMENT_STATUSES]);
 	assertEquals(literalsAfter(body, /\(status IN \('succeeded'/), [...SETTLED_PAYMENT_STATUSES]);
@@ -80,7 +82,7 @@ Deno.test("a settled payment IS its ledger credit, in SQL and in the SSOT alike 
 	);
 });
 
-Deno.test("inbound_payments.purpose and lock_status CHECKs match their Zod enums", () => {
+test("inbound_payments.purpose and lock_status CHECKs match their Zod enums", () => {
 	const body = tableBody("finance.inbound_payments");
 	assertEquals(literalsAfter(body, /purpose text NOT NULL CHECK/), [
 		...InboundPaymentPurpose.options,
@@ -88,13 +90,13 @@ Deno.test("inbound_payments.purpose and lock_status CHECKs match their Zod enums
 	assertEquals(literalsAfter(body, /lock_status IN/), [...EscrowLockStatus.options]);
 });
 
-Deno.test("payout_accounts status and owner_type CHECKs match their Zod enums", () => {
+test("payout_accounts status and owner_type CHECKs match their Zod enums", () => {
 	const body = tableBody("finance.payout_accounts");
 	assertEquals(literalsAfter(body, /CHECK \(status IN/), [...PayoutAccountStatus.options]);
 	assertEquals(literalsAfter(body, /CHECK \(owner_type IN/), [...PayoutAccountOwnerType.options]);
 });
 
-Deno.test("the processor doors accept exactly the statuses the SSOT defines", () => {
+test("the processor doors accept exactly the statuses the SSOT defines", () => {
 	// sync_payout_account validates its p_status against the same four words.
 	assertEquals(
 		literalsAfter(FUNCTIONS_SQL, /p_status NOT IN \('pending_verification'/),
@@ -106,13 +108,13 @@ Deno.test("the processor doors accept exactly the statuses the SSOT defines", ()
 	for (const status of failure) assert(InboundPaymentStatus.options.includes(status as never));
 });
 
-Deno.test("every identity event the webhook handles is one apply_identity_event accepts", () => {
+test("every identity event the webhook handles is one apply_identity_event accepts", () => {
 	const accepted = literalsAfter(FUNCTIONS_SQL, /IF p_event_type NOT IN \(/);
 	const handled = HANDLED_STRIPE_EVENTS.filter((type) => type.startsWith("identity."));
 	assertEquals([...handled].sort(), [...accepted].sort());
 });
 
-Deno.test("no processor door is executable by a client role", () => {
+test("no processor door is executable by a client role", () => {
 	const doors = [
 		"settle_card_payment",
 		"record_card_payment_failure",
@@ -153,13 +155,13 @@ Deno.test("no processor door is executable by a client role", () => {
 	}
 });
 
-Deno.test("a closed dispute's outcome is one finance.chargeback_status can hold", () => {
+test("a closed dispute's outcome is one finance.chargeback_status can hold", () => {
 	const statuses = literalsAfter(ENUMS_SQL, /CREATE TYPE finance\.chargeback_status AS ENUM/);
 	// record_dispute_closed writes exactly these two resolutions.
 	for (const status of ["won", "lost"]) assert(statuses.includes(status), status);
 });
 
-Deno.test("a bank payout's outcome is BankPayoutStatus in the CHECK, the door and the SSOT", () => {
+test("a bank payout's outcome is BankPayoutStatus in the CHECK, the door and the SSOT", () => {
 	assertEquals(
 		literalsAfter(TABLES_SQL, /bank_status text CHECK \(bank_status IN/),
 		[...BankPayoutStatus.options],
@@ -176,7 +178,7 @@ Deno.test("a bank payout's outcome is BankPayoutStatus in the CHECK, the door an
 	}
 });
 
-Deno.test("every dispute fact the webhook handles is one record_dispute_updated accepts", () => {
+test("every dispute fact the webhook handles is one record_dispute_updated accepts", () => {
 	const accepted = literalsAfter(
 		FUNCTIONS_SQL,
 		/IF p_event_type IS NULL OR p_event_type NOT IN \(/,
@@ -188,14 +190,14 @@ Deno.test("every dispute fact the webhook handles is one record_dispute_updated 
 	assertEquals([...handled].sort(), [...accepted].sort());
 });
 
-Deno.test("the withdrawal payout statuses are PayoutStatus, member for member", () => {
+test("the withdrawal payout statuses are PayoutStatus, member for member", () => {
 	assertEquals(
 		literalsAfter(ENUMS_SQL, /CREATE TYPE finance\.payout_status AS ENUM/),
 		[...PayoutStatus.options],
 	);
 });
 
-Deno.test("attach_checkout_order is a USER door: the payer names the order, never anon or the processor", () => {
+test("attach_checkout_order is a USER door: the payer names the order, never anon or the processor", () => {
 	assert(
 		/REVOKE ALL ON FUNCTION finance\.attach_checkout_order \(uuid, jsonb\) FROM PUBLIC, anon;/.test(
 			GRANTS_SQL,
@@ -216,7 +218,7 @@ Deno.test("attach_checkout_order is a USER door: the payer names the order, neve
 	);
 });
 
-Deno.test("a checkout rides only on a top-up, and an order outcome only on a checkout (Decision #153)", () => {
+test("a checkout rides only on a top-up, and an order outcome only on a checkout (Decision #153)", () => {
 	const body = tableBody("finance.inbound_payments");
 	assert(
 		/checkout IS NULL OR purpose = 'wallet_topup'/.test(body),

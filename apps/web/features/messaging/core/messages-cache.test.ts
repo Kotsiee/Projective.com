@@ -13,6 +13,7 @@ import {
 } from "./messages-cache.ts";
 import { conversationListKeyOf } from "./MessagingService.ts";
 import type { ConversationListPage } from "../types/messaging-types.ts";
+import { test } from "@projective/testing";
 
 // #region Fake page
 /** Pretend to be a browser page rendered for one reader (the cache is inert without a `document`). */
@@ -54,7 +55,7 @@ function deferred<T>(): {
 // #endregion
 
 // #region Keys
-Deno.test("messages cache — a key names the query, whatever order its facets were picked in", () => {
+test("messages cache — a key names the query, whatever order its facets were picked in", () => {
 	const a = conversationListKey("role=client&svc=b&svc=a&q=logo");
 	const b = conversationListKey("q=logo&svc=a&role=client&svc=b");
 	assertEquals(a, b);
@@ -62,7 +63,7 @@ Deno.test("messages cache — a key names the query, whatever order its facets w
 	assertEquals(conversationListKey(""), `${MESSAGES_CACHE_PREFIX}conversations?`);
 });
 
-Deno.test("messages cache — every server facet stays in the key", () => {
+test("messages cache — every server facet stays in the key", () => {
 	const base = conversationListKey("role=client");
 	assert(base !== conversationListKey("role=freelancer"));
 	assert(base !== conversationListKey("role=client&unread=1"));
@@ -71,7 +72,7 @@ Deno.test("messages cache — every server facet stays in the key", () => {
 	assert(conversationListKey("svc=a") !== conversationListKey("prod=a"));
 });
 
-Deno.test("messages cache — the islands' params serialise through the request's own query", () => {
+test("messages cache — the islands' params serialise through the request's own query", () => {
 	// The lane omits an empty filter, the body sends `{}`: one query, so one entry.
 	assertEquals(
 		conversationListKeyOf({ role: "client", filter: {} }),
@@ -90,7 +91,7 @@ Deno.test("messages cache — the islands' params serialise through the request'
 // #endregion
 
 // #region Write-through + invalidation
-Deno.test("messages cache — an answer is written through, fresh for the short TTL", () => {
+test("messages cache — an answer is written through, fresh for the short TTL", () => {
 	onPage();
 	const key = conversationListKey("role=client");
 	assert(rememberConversationList(key, PAGE, messagesCacheEpoch()));
@@ -104,7 +105,7 @@ Deno.test("messages cache — an answer is written through, fresh for the short 
 	onServer();
 });
 
-Deno.test("messages cache — a write drops every list and moves the epoch", () => {
+test("messages cache — a write drops every list and moves the epoch", () => {
 	onPage();
 	const one = conversationListKey("role=client");
 	const two = conversationListKey("role=client&unread=1");
@@ -118,7 +119,7 @@ Deno.test("messages cache — a write drops every list and moves the epoch", () 
 	onServer();
 });
 
-Deno.test("messages cache — a read that began before a write cannot write its answer back", () => {
+test("messages cache — a read that began before a write cannot write its answer back", () => {
 	onPage();
 	const key = conversationListKey("role=client");
 	const since = messagesCacheEpoch();
@@ -128,7 +129,7 @@ Deno.test("messages cache — a read that began before a write cannot write its 
 	onServer();
 });
 
-Deno.test("messages cache — inert on the server", () => {
+test("messages cache — inert on the server", () => {
 	onServer();
 	const key = conversationListKey("role=client");
 	rememberConversationList(key, PAGE, messagesCacheEpoch());
@@ -137,7 +138,7 @@ Deno.test("messages cache — inert on the server", () => {
 // #endregion
 
 // #region Shared reads
-Deno.test("messages cache — one read per key while in flight", async () => {
+test("messages cache — one read per key while in flight", async () => {
 	let started = 0;
 	const gate = deferred<string>();
 	const start = () => {
@@ -158,7 +159,7 @@ Deno.test("messages cache — one read per key while in flight", async () => {
 	assertEquals(started, 2);
 });
 
-Deno.test("messages cache — a refusal reaches every caller and is not kept", async () => {
+test("messages cache — a refusal reaches every caller and is not kept", async () => {
 	const gate = deferred<string>();
 	const first = shareRead("k:refused", () => gate.promise);
 	const second = shareRead("k:refused", () => Promise.resolve("never"));
@@ -168,7 +169,7 @@ Deno.test("messages cache — a refusal reaches every caller and is not kept", a
 	assertEquals(await shareRead("k:refused", () => Promise.resolve("retried")), "retried");
 });
 
-Deno.test("messages cache — a write forgets the read in flight", async () => {
+test("messages cache — a write forgets the read in flight", async () => {
 	let started = 0;
 	const stale = deferred<string>();
 	const fresh = deferred<string>();

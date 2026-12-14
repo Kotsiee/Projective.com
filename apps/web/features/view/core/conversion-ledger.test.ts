@@ -11,6 +11,7 @@ import {
 	stageLedger,
 	withDeadlineBonus,
 } from "./conversion-ledger.ts";
+import { test } from "@projective/testing";
 
 function stage(index: number, min: number, max = min): ProjectStage {
 	return {
@@ -36,7 +37,7 @@ const GBP_60: LedgerPrice = {
 	isFloor: false,
 };
 
-Deno.test("stageLedger sums the funded stages' floors in the listing's currency", () => {
+test("stageLedger sums the funded stages' floors in the listing's currency", () => {
 	const ledger = stageLedger([stage(1, 400), stage(2, 600)], "GBP");
 	assertEquals(ledger.lines.map((l) => l.amount?.minor), [40000, 60000]);
 	assertEquals(ledger.total, {
@@ -47,25 +48,25 @@ Deno.test("stageLedger sums the funded stages' floors in the listing's currency"
 	assertEquals(ledger.note, null);
 });
 
-Deno.test("stageLedger scales by the currency's own exponent, never a fixed ×100", () => {
+test("stageLedger scales by the currency's own exponent, never a fixed ×100", () => {
 	assertEquals(stageLedger([stage(1, 5000)], "JPY").total?.amount, {
 		minor: 5000,
 		currency: "JPY",
 	});
 });
 
-Deno.test("a ranged stage makes the total a floor and says why", () => {
+test("a ranged stage makes the total a floor and says why", () => {
 	const ledger = stageLedger([stage(1, 400, 800)], "GBP");
 	assertEquals(ledger.total?.isFloor, true);
 	assertEquals(ledger.total?.label, "Due now");
 	assertEquals(typeof ledger.note, "string");
 });
 
-Deno.test("nothing funded states no total", () => {
+test("nothing funded states no total", () => {
 	assertEquals(stageLedger([], "GBP").total, null);
 });
 
-Deno.test("flatLedger totals at the headline, or defers to the provider without a figure", () => {
+test("flatLedger totals at the headline, or defers to the provider without a figure", () => {
 	assertEquals(flatLedger(GBP_60, "One deliverable").total?.amount.minor, 6000);
 	const quoted = flatLedger(
 		{ amount: null, fallback: "Contact us", isFloor: false },
@@ -75,20 +76,20 @@ Deno.test("flatLedger totals at the headline, or defers to the provider without 
 	assertEquals(quoted.lines[0].text, "Contact us");
 });
 
-Deno.test("a single session totals at its price; an unpicked one says so", () => {
+test("a single session totals at its price; an unpicked one says so", () => {
 	const ledger = sessionLedger(GBP_60, [], 1);
 	assertEquals(ledger.lines[0].text, "No time picked yet");
 	assertEquals(ledger.total?.amount.minor, 6000);
 });
 
-Deno.test("a block quotes per session and leaves its total to checkout", () => {
+test("a block quotes per session and leaves its total to checkout", () => {
 	const ledger = sessionLedger(GBP_60, ["Tue 14 Nov · 10:00–11:00"], 4);
 	assertEquals(ledger.total, null);
 	assertEquals(ledger.lines.map((l) => l.key), ["pick-0", "later", "rate"]);
 	assertEquals(ledger.lines[1].label, "3 more sessions");
 });
 
-Deno.test("callLedger totals only a paid call with a set fee", () => {
+test("callLedger totals only a paid call with a set fee", () => {
 	assertEquals(callLedger("courtesy", 20, null, null).total, null);
 	assertEquals(callLedger("paid", 45, null, null).total, null);
 	assertEquals(
@@ -97,13 +98,13 @@ Deno.test("callLedger totals only a paid call with a set fee", () => {
 	);
 });
 
-Deno.test("seatLedger multiplies a per-seat price by the seats", () => {
+test("seatLedger multiplies a per-seat price by the seats", () => {
 	const ledger = seatLedger({ ...GBP_60, unit: "seat" }, 3, "4 sittings from Tue 14 Nov");
 	assertEquals(ledger.total?.amount.minor, 18000);
 	assertEquals(ledger.lines[0].key, "sittings");
 });
 
-Deno.test("a listing sold by the hour totals its sittings' own prices (SC10)", () => {
+test("a listing sold by the hour totals its sittings' own prices (SC10)", () => {
 	const hourly = { ...GBP_60, unit: "hour" };
 	const one = sessionLedger(hourly, ["Tue 14 Nov · 10:00–11:30"], 1, [9000]);
 	assertEquals(one.total?.amount.minor, 9000);
@@ -115,7 +116,7 @@ Deno.test("a listing sold by the hour totals its sittings' own prices (SC10)", (
 	assertEquals(seats.total?.amount.minor, 15000);
 });
 
-Deno.test("applyLedger names the stage without its index and prices the chosen role", () => {
+test("applyLedger names the stage without its index and prices the chosen role", () => {
 	const s: ProjectStage = {
 		...stage(2, 100, 300),
 		name: "Build",
@@ -133,7 +134,7 @@ Deno.test("applyLedger names the stage without its index and prices the chosen r
 	assertEquals(applyLedger(null, "", "USD").lines, []);
 });
 
-Deno.test("pipelineLedger lists every stage at its own price and states no total", () => {
+test("pipelineLedger lists every stage at its own price and states no total", () => {
 	const ledger = pipelineLedger([stage(1, 400), stage(2, 600, 900)], "GBP");
 	assertEquals(ledger.lines.map((l) => l.amount?.minor), [40000, 60000]);
 	assertEquals(ledger.lines.map((l) => l.isFloor), [false, true]);
@@ -141,7 +142,7 @@ Deno.test("pipelineLedger lists every stage at its own price and states no total
 	assertEquals(typeof ledger.note, "string");
 });
 
-Deno.test("a deadline bonus adds each stage's own floored 10% as one line, and to the total (FBP DB13b)", () => {
+test("a deadline bonus adds each stage's own floored 10% as one line, and to the total (FBP DB13b)", () => {
 	const base = stageLedger([stage(1, 1200.05), stage(2, 800.09)], "USD");
 	const out = withDeadlineBonus(base, true);
 	const bonus = out.lines.find((l) => l.key === "deadline-bonus");

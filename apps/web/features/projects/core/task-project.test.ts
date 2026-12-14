@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { isTaskDetail, TASK_ABSENT_VIEWS } from "./task-project.ts";
 import type { ProjectDetail } from "../types/projects-types.ts";
+import { test } from "@projective/testing";
 
 /**
  * A Task's chrome is simpler than every other engagement's, and each simplification removes a way in.
@@ -15,7 +16,7 @@ function detailOf(over: Partial<Pick<ProjectDetail, "format" | "structure">>): P
 }
 // #endregion
 
-Deno.test("only the engagements that read as a Task take the Task chrome", () => {
+test("only the engagements that read as a Task take the Task chrome", () => {
 	assert(isTaskDetail(detailOf({})));
 	assertFalse(
 		isTaskDetail(detailOf({ structure: "one_off" })),
@@ -24,6 +25,6 @@ Deno.test("only the engagements that read as a Task take the Task chrome", () =>
 	assertFalse(isTaskDetail(detailOf({ format: "pipeline", structure: "standard" })));
 });
 
-Deno.test("a Task loses Timeline and Calendar and nothing else", () => {
+test("a Task loses Timeline and Calendar and nothing else", () => {
 	assertEquals([...TASK_ABSENT_VIEWS].sort(), ["calendar", "timeline"]);
 });

@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { plural, resolveCta } from "./common.ts";
+import { test } from "@projective/testing";
 
 /**
  * The CTA resolver's rules, pinned.
@@ -17,14 +18,14 @@ const base = {
 	bookingsOpen: true,
 } as const;
 
-Deno.test("product offers Buy now with a basket secondary", () => {
+test("product offers Buy now with a basket secondary", () => {
 	const rig = resolveCta({ ...base, format: "product" });
 	assertEquals(rig.primary.kind, "buy_now");
 	assertEquals(rig.primary.label, "Buy now");
 	assertEquals(rig.secondary?.kind, "add_to_basket");
 });
 
-Deno.test("pipeline offers Add to projects and NO basket line", () => {
+test("pipeline offers Add to projects and NO basket line", () => {
 	const rig = resolveCta({ ...base, format: "pipeline" });
 	assertEquals(rig.primary.kind, "instantiate_pipeline");
 	assertEquals(rig.primary.label, "Add to projects");
@@ -33,7 +34,7 @@ Deno.test("pipeline offers Add to projects and NO basket line", () => {
 	assertEquals(rig.secondary, null);
 });
 
-Deno.test("an existing draft flips the pipeline primary to a LINK, never a destructive action", () => {
+test("an existing draft flips the pipeline primary to a LINK, never a destructive action", () => {
 	const rig = resolveCta({ ...base, format: "pipeline", draftHref: "/projects/x/board" });
 	assertEquals(rig.primary.kind, "open_project");
 	assertEquals(rig.primary.label, "Open project");
@@ -44,7 +45,7 @@ Deno.test("an existing draft flips the pipeline primary to a LINK, never a destr
 	assertEquals(/remove|delete|archive/i.test(rig.primary.label), false);
 });
 
-Deno.test("one-off and single task both Continue, with different accessible names", () => {
+test("one-off and single task both Continue, with different accessible names", () => {
 	const oneOff = resolveCta({ ...base, format: "one_off" });
 	const task = resolveCta({ ...base, format: "single_task" });
 	assertEquals(oneOff.primary.label, "Continue");
@@ -55,13 +56,13 @@ Deno.test("one-off and single task both Continue, with different accessible name
 	assertEquals(oneOff.primary.ariaLabel !== task.primary.ariaLabel, true);
 });
 
-Deno.test("a session offers no basket secondary — a booking needs a time", () => {
+test("a session offers no basket secondary — a booking needs a time", () => {
 	const rig = resolveCta({ ...base, format: "session" });
 	assertEquals(rig.primary.label, "Book session");
 	assertEquals(rig.secondary, null);
 });
 
-Deno.test("the scheduled formats book in page and carry no secondary at all", () => {
+test("the scheduled formats book in page and carry no secondary at all", () => {
 	for (const format of ["session", "set_session", "cohort"] as const) {
 		const rig = resolveCta({ ...base, format, seatsRemaining: 3 });
 		// The in-page flow is what reaches checkout: a slot picker, or a cohort's seat hold.
@@ -74,13 +75,13 @@ Deno.test("the scheduled formats book in page and carry no secondary at all", ()
 	assertEquals(full.secondary, null);
 });
 
-Deno.test("a set-session block names its size and pluralises correctly", () => {
+test("a set-session block names its size and pluralises correctly", () => {
 	assertEquals(resolveCta({ ...base, format: "set_session", sessionCount: 6 }).primary.label, "Book 6 sessions");
 	// A block of one is not a block. This is the case that produces "Book 1 sessions" when nobody checks.
 	assertEquals(resolveCta({ ...base, format: "set_session", sessionCount: 1 }).primary.label, "Book session");
 });
 
-Deno.test("a cohort's primary is Reserve seat, and its name counts the seats left, singular at one", () => {
+test("a cohort's primary is Reserve seat, and its name counts the seats left, singular at one", () => {
 	const seven = resolveCta({ ...base, format: "cohort", seatsRemaining: 7 }).primary;
 	assertEquals(seven.label, "Reserve seat");
 	assertEquals(seven.kind, "reserve_seat");
@@ -91,7 +92,7 @@ Deno.test("a cohort's primary is Reserve seat, and its name counts the seats lef
 	);
 });
 
-Deno.test("a group session with no enrolling cohort offers the waitlist, said as not open", () => {
+test("a group session with no enrolling cohort offers the waitlist, said as not open", () => {
 	const rig = resolveCta({ ...base, format: "cohort", seatsRemaining: 0, cohortOpen: false });
 	assertEquals(rig.primary.kind, "join_waitlist");
 	assertEquals(rig.primary.disabled, false);
@@ -99,7 +100,7 @@ Deno.test("a group session with no enrolling cohort offers the waitlist, said as
 	assertEquals(rig.primary.note, "No cohort is enrolling yet.");
 });
 
-Deno.test("a full cohort offers the waitlist with its reason, never a disabled dead end", () => {
+test("a full cohort offers the waitlist with its reason, never a disabled dead end", () => {
 	const rig = resolveCta({ ...base, format: "cohort", seatsRemaining: 0 });
 	assertEquals(rig.primary.kind, "join_waitlist");
 	assertEquals(rig.primary.disabled, false);
@@ -107,7 +108,7 @@ Deno.test("a full cohort offers the waitlist with its reason, never a disabled d
 	assertEquals(rig.primary.note, "Every seat in this cohort is taken.");
 });
 
-Deno.test("an invited buyer is offered the seat held for them, even when the count reads full", () => {
+test("an invited buyer is offered the seat held for them, even when the count reads full", () => {
 	const rig = resolveCta({
 		...base,
 		format: "cohort",
@@ -129,7 +130,7 @@ Deno.test("an invited buyer is offered the seat held for them, even when the cou
 	assertEquals(closed.primary.kind, "join_waitlist");
 });
 
-Deno.test("a waiting buyer is told their place, not offered a second join", () => {
+test("a waiting buyer is told their place, not offered a second join", () => {
 	const rig = resolveCta({
 		...base,
 		format: "cohort",
@@ -150,7 +151,7 @@ Deno.test("a waiting buyer is told their place, not offered a second join", () =
 	assertEquals(open.primary.kind, "reserve_seat");
 });
 
-Deno.test("an expired buyer may join again, told it is the back of the queue", () => {
+test("an expired buyer may join again, told it is the back of the queue", () => {
 	const rig = resolveCta({
 		...base,
 		format: "cohort",
@@ -163,14 +164,14 @@ Deno.test("an expired buyer may join again, told it is the back of the queue", (
 	assertEquals(rig.primary.note?.includes("back of the queue"), true);
 });
 
-Deno.test("a provider taking no bookings refuses the session primary with a reason", () => {
+test("a provider taking no bookings refuses the session primary with a reason", () => {
 	const rig = resolveCta({ ...base, format: "session", bookingsOpen: false });
 	assertEquals(rig.primary.disabled, true);
 	assertEquals(rig.primary.kind, "unavailable");
 	assertEquals((rig.primary.disabledReason ?? "").length > 0, true);
 });
 
-Deno.test("every rig carries exactly one primary, and a disabled one always explains itself", () => {
+test("every rig carries exactly one primary, and a disabled one always explains itself", () => {
 	const formats = [
 		"pipeline",
 		"one_off",
@@ -198,7 +199,7 @@ Deno.test("every rig carries exactly one primary, and a disabled one always expl
 	}
 });
 
-Deno.test("plural picks the right form", () => {
+test("plural picks the right form", () => {
 	assertEquals(plural(1, "seat"), "seat");
 	assertEquals(plural(0, "seat"), "seats");
 	assertEquals(plural(2, "seat"), "seats");

@@ -36,6 +36,8 @@ import {
 	staticClosure,
 	type Verdict,
 } from "./js-budget.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Fixture
 const ENTRY = "../../fresh:client-entry";
@@ -169,7 +171,7 @@ const fixtureReport = () => reportPage(MANIFEST, everyonePlan(), signedInPlan(),
 // #endregion
 
 // #region Manifest walk
-Deno.test("manifestKeyOf keys app modules from the Vite root and packages through ../../", () => {
+test("manifestKeyOf keys app modules from the Vite root and packages through ../../", () => {
 	assertEquals(
 		manifestKeyOf("apps/web/features/a/islands/A.island.tsx"),
 		"features/a/islands/A.island.tsx",
@@ -177,12 +179,12 @@ Deno.test("manifestKeyOf keys app modules from the Vite root and packages throug
 	assertEquals(manifestKeyOf("packages/ui/feedback/islands/Toast.tsx"), TOAST);
 });
 
-Deno.test("clientEntryKey finds Fresh's virtual entry, and refuses a manifest without one", () => {
+test("clientEntryKey finds Fresh's virtual entry, and refuses a manifest without one", () => {
 	assertEquals(clientEntryKey(MANIFEST), ENTRY);
 	assertThrows(() => clientEntryKey({ [HEADER]: MANIFEST[HEADER] }), Error, "fresh:client-entry");
 });
 
-Deno.test("normalizeBuildId: any commit's embedded build id reads as the one stand-in", () => {
+test("normalizeBuildId: any commit's embedded build id reads as the one stand-in", () => {
 	const built = (sha: string) => `let a=1;let Me="${sha}";var mt="diffed";`;
 	const head = built("48304ff2f358a37896af081ff9e31b13d34a65d5");
 	const other = built("20c36095d519a73103f468b47d03e0e94330bac8");
@@ -197,7 +199,7 @@ Deno.test("normalizeBuildId: any commit's embedded build id reads as the one sta
 	assert(/^[0-9a-f]{40}$/.test(BUILD_ID_STANDIN));
 });
 
-Deno.test("staticClosure counts a shared chunk once, credits the first root, skips stylesheets", () => {
+test("staticClosure counts a shared chunk once, credits the first root, skips stylesheets", () => {
 	const closure = staticClosure(MANIFEST, [ENTRY, HEADER, BACKGROUND]);
 	assertEquals([...closure], [
 		[ENTRY, ENTRY],
@@ -209,13 +211,13 @@ Deno.test("staticClosure counts a shared chunk once, credits the first root, ski
 	]);
 });
 
-Deno.test("staticClosure names a key the manifest lacks", () => {
+test("staticClosure names a key the manifest lacks", () => {
 	assertThrows(() => staticClosure(MANIFEST, ["_gone.js"]), Error, "_gone.js");
 });
 // #endregion
 
 // #region Plan
-Deno.test("planPage for everyone leaves signed-in islands out and groups lazy chunks beyond the initial set", () => {
+test("planPage for everyone leaves signed-in islands out and groups lazy chunks beyond the initial set", () => {
 	const plan = everyonePlan();
 	assertEquals(plan.roots.map((root) => [root.key, root.mount, root.group]), [
 		[ENTRY, "entry", "baseline"],
@@ -250,7 +252,7 @@ Deno.test("planPage for everyone leaves signed-in islands out and groups lazy ch
 	}]);
 });
 
-Deno.test("planPage for a signed-in visitor adds their islands, and their lazy chunks are uncapped", () => {
+test("planPage for a signed-in visitor adds their islands, and their lazy chunks are uncapped", () => {
 	const plan = signedInPlan();
 	assert(plan.initial.has(CHAT) && plan.initial.has("_chat-core.js"));
 	assertEquals(plan.initial.get("_chat-core.js"), CHAT);
@@ -262,7 +264,7 @@ Deno.test("planPage for a signed-in visitor adds their islands, and their lazy c
 	});
 });
 
-Deno.test("planPage caps a lazy chunk a landing island imports, wherever its source lives", () => {
+test("planPage caps a lazy chunk a landing island imports, wherever its source lives", () => {
 	const manifest: ClientManifest = {
 		...MANIFEST,
 		[BACKGROUND]: { ...MANIFEST[BACKGROUND], dynamicImports: [GL, EMOJI] },
@@ -272,7 +274,7 @@ Deno.test("planPage caps a lazy chunk a landing island imports, wherever its sou
 	assertEquals(plan.lazy.find((group) => group.root === SOUND)?.max, null);
 });
 
-Deno.test("planPage refuses an island the build does not have", () => {
+test("planPage refuses an island the build does not have", () => {
 	const error = assertThrows(
 		() =>
 			planPage(MANIFEST, "/", [...MOUNTS, {
@@ -287,7 +289,7 @@ Deno.test("planPage refuses an island the build does not have", () => {
 	assertEquals(error.keys, ["features/landing/islands/HeroSearch.island.tsx"]);
 });
 
-Deno.test("planFiles lists each chunk file once across plans", () => {
+test("planFiles lists each chunk file once across plans", () => {
 	const files = planFiles(MANIFEST, [everyonePlan(), signedInPlan()]);
 	assertEquals(files, [...new Set(files)]);
 	assertEquals(files.length, Object.keys(GZIP).length);
@@ -295,7 +297,7 @@ Deno.test("planFiles lists each chunk file once across plans", () => {
 // #endregion
 
 // #region Groups
-Deno.test("the ruled caps: landing-owned 60 kB, the hero 20 kB, lazy 35 kB", () => {
+test("the ruled caps: landing-owned 60 kB, the hero 20 kB, lazy 35 kB", () => {
 	assertEquals(LANDING_JS_BUDGET, {
 		landingOwned: 60 * KB,
 		heroIsland: 20 * KB,
@@ -303,7 +305,7 @@ Deno.test("the ruled caps: landing-owned 60 kB, the hero 20 kB, lazy 35 kB", () 
 	});
 });
 
-Deno.test("MOUNT_GROUPS counts the entry and _app as baseline, the shell and page as landing", () => {
+test("MOUNT_GROUPS counts the entry and _app as baseline, the shell and page as landing", () => {
 	assertEquals(MOUNT_GROUPS, {
 		entry: "baseline",
 		app: "baseline",
@@ -314,7 +316,7 @@ Deno.test("MOUNT_GROUPS counts the entry and _app as baseline, the shell and pag
 	});
 });
 
-Deno.test("groupChunks splits the initial chunks: baseline, landing beyond it, the rest beyond both", () => {
+test("groupChunks splits the initial chunks: baseline, landing beyond it, the rest beyond both", () => {
 	const grouped = groupChunks(MANIFEST, signedInPlan());
 	assertEquals([...grouped.baseline], [ENTRY, "_preact.js", "_signals.js", HEADER, "_shared.js"]);
 	assertEquals([...grouped.landing], [BACKGROUND]);
@@ -322,7 +324,7 @@ Deno.test("groupChunks splits the initial chunks: baseline, landing beyond it, t
 	assertEquals([...grouped.footer], [TOAST]);
 });
 
-Deno.test("groupChunks counts a chunk a landing island shares with the footer as landing-owned", () => {
+test("groupChunks counts a chunk a landing island shares with the footer as landing-owned", () => {
 	const mounts: MountedIslands[] = [
 		{
 			mount: "page",
@@ -358,7 +360,7 @@ function resized(file: string, gzip: number): ReadonlyMap<string, ChunkSize> {
 const BASELINE = BASELINE_LABEL;
 const LANDING = "landing-owned (landing islands beyond the baseline)";
 
-Deno.test("reportPage fails the baseline cap, the landing-owned 60 kB, own weight and landing lazy chunks", () => {
+test("reportPage fails the baseline cap, the landing-owned 60 kB, own weight and landing lazy chunks", () => {
 	const report = fixtureReport();
 	const verdicts = verdictsOf();
 	assertEquals(verdicts[BASELINE], {
@@ -381,7 +383,7 @@ Deno.test("reportPage fails the baseline cap, the landing-owned 60 kB, own weigh
 	assertEquals(report.ok, false);
 });
 
-Deno.test("reportPage reports the layout hosts, the footer, both totals and the lazy chunks it does not own", () => {
+test("reportPage reports the layout hosts, the footer, both totals and the lazy chunks it does not own", () => {
 	const verdicts = verdictsOf();
 	const reported = (label: string, gzip: number) => ({ label, gzip, max: null, ok: true });
 	assertEquals(
@@ -402,7 +404,7 @@ Deno.test("reportPage reports the layout hosts, the footer, both totals and the 
 	assert(!Object.keys(verdicts).some((label) => label.includes("codec.ts")));
 });
 
-Deno.test("reportPage holds the baseline at its cap and the landing to 60 kB, inclusive", () => {
+test("reportPage holds the baseline at its cap and the landing to 60 kB, inclusive", () => {
 	// The fixture's baseline is the 10 kB client entry plus 10 kB more: the entry may take the rest.
 	const room = APP_BASELINE_PIN.bytes - 10_000;
 	assertEquals(verdictsOf(resized("assets/client-entry.js", room))[BASELINE].ok, true);
@@ -411,14 +413,14 @@ Deno.test("reportPage holds the baseline at its cap and the landing to 60 kB, in
 	assertEquals(verdictsOf(resized("assets/background.js", 60_001))[LANDING].ok, false);
 });
 
-Deno.test("reportPage never fails a signed-in visitor's total, however heavy", () => {
+test("reportPage never fails a signed-in visitor's total, however heavy", () => {
 	const heavy = verdictsOf(resized("assets/chat.js", 500_000));
 	assertEquals(heavy["page total, signed in"].gzip, 535_800);
 	assertEquals(heavy["page total, signed in"].ok, true);
 	assertEquals(heavy[LANDING].ok, true);
 });
 
-Deno.test("reportPage rows run initial, signed-in, then landing lazy chunks, each heaviest first", () => {
+test("reportPage rows run initial, signed-in, then landing lazy chunks, each heaviest first", () => {
 	const report = fixtureReport();
 	assertEquals(report.rows.map((row) => row.load), [
 		...Array(7).fill("initial"),
@@ -450,7 +452,7 @@ Deno.test("reportPage rows run initial, signed-in, then landing lazy chunks, eac
 	assert(!report.rows.some((row) => row.file === "assets/sound.js"));
 });
 
-Deno.test("reportPage weighs each island: first-reach share and what only it pulls in", () => {
+test("reportPage weighs each island: first-reach share and what only it pulls in", () => {
 	const weights = fixtureReport().roots.map((root) => [
 		root.label,
 		root.group,
@@ -466,7 +468,7 @@ Deno.test("reportPage weighs each island: first-reach share and what only it pul
 	]);
 });
 
-Deno.test("formatPageReport prints the tables, marks a broken cap OVER and the reported lines", () => {
+test("formatPageReport prints the tables, marks a broken cap OVER and the reported lines", () => {
 	const text = formatPageReport(fixtureReport());
 	assertStringIncludes(text, "assets/client-entry.js");
 	assertStringIncludes(text, "Weight by island");
@@ -492,9 +494,9 @@ const MAIN_B = "b".repeat(40);
 /** The fixture baseline's 20 kB, pinned at {@link MAIN_A}. */
 const PIN: BaselinePin = { bytes: 20_000, measuredAt: "2026-10-19T09:00:00.000Z", mainSha: MAIN_A };
 
-Deno.test("the committed pin parses: whole bytes, a date and main's full commit id", async () => {
+test("the committed pin parses: whole bytes, a date and main's full commit id", async () => {
 	const file = JSON.parse(
-		await Deno.readTextFile(new URL(`../../../../../${BASELINE_PIN_PATH}`, import.meta.url)),
+		await readFile(new URL(`../../../../../${BASELINE_PIN_PATH}`, import.meta.url), "utf8"),
 	);
 	assertEquals(parseBaselinePin(file), APP_BASELINE_PIN);
 	assert(Number.isInteger(APP_BASELINE_PIN.bytes) && APP_BASELINE_PIN.bytes > 0);
@@ -502,7 +504,7 @@ Deno.test("the committed pin parses: whole bytes, a date and main's full commit 
 	assertStringIncludes(file.$comment, "--repin");
 });
 
-Deno.test("parseBaselinePin refuses a pin that is not whole bytes, a date and a commit id", () => {
+test("parseBaselinePin refuses a pin that is not whole bytes, a date and a commit id", () => {
 	assertEquals(parseBaselinePin({ ...PIN, $comment: "x" }), PIN);
 	assertThrows(() => parseBaselinePin({ ...PIN, bytes: 1.5 }), Error, "bytes");
 	assertThrows(() => parseBaselinePin({ ...PIN, bytes: 0 }), Error, "bytes");
@@ -511,13 +513,13 @@ Deno.test("parseBaselinePin refuses a pin that is not whole bytes, a date and a 
 	assertThrows(() => parseBaselinePin(null), Error, "bytes");
 });
 
-Deno.test("baselineRule holds the pin until main moves, and holds it when the merge base is unknown", () => {
+test("baselineRule holds the pin until main moves, and holds it when the merge base is unknown", () => {
 	assertEquals(baselineRule(PIN, MAIN_A), { max: 20_000, held: true });
 	assertEquals(baselineRule(PIN, MAIN_B), { max: 20_000, held: false });
 	assertEquals(baselineRule(PIN, null), { max: 20_000, held: true });
 });
 
-Deno.test("reportPage fails a held baseline one byte over its pin, and waives it once main moved", () => {
+test("reportPage fails a held baseline one byte over its pin, and waives it once main moved", () => {
 	const over = resized("assets/client-entry.js", 10_001);
 	const report = (sizes: ReadonlyMap<string, ChunkSize>, mergeBase: string | null) =>
 		reportPage(MANIFEST, everyonePlan(), signedInPlan(), sizes, baselineRule(PIN, mergeBase));
@@ -543,7 +545,7 @@ Deno.test("reportPage fails a held baseline one byte over its pin, and waives it
 	);
 });
 
-Deno.test("repinBaseline takes main's size after a main merge, and a trim at any time", () => {
+test("repinBaseline takes main's size after a main merge, and a trim at any time", () => {
 	const at = "2026-10-20T10:00:00.000Z";
 	assertEquals(repinBaseline(PIN, 21_500, MAIN_B, at), {
 		ok: true,
@@ -556,7 +558,7 @@ Deno.test("repinBaseline takes main's size after a main merge, and a trim at any
 	assertEquals(repinBaseline(PIN, 20_000, MAIN_A, at).ok, true);
 });
 
-Deno.test("repinBaseline refuses to grow the pin without a main merge: landing commits may not grow it", () => {
+test("repinBaseline refuses to grow the pin without a main merge: landing commits may not grow it", () => {
 	const result = repinBaseline(PIN, 20_001, MAIN_A, "2026-10-20T10:00:00.000Z");
 	assertEquals(result.ok, false);
 	if (!result.ok) {

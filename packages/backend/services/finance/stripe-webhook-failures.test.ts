@@ -2,6 +2,8 @@ import { assertEquals } from "@std/assert";
 import type { WebhookOutcomeClass } from "@projective/types/ops";
 import { useWebhookFailureDoor } from "../ops/OpsHealthService.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /*
  * OPS5: both Stripe endpoints report every non-2xx to the ops record, facts only, so a burst alerts
@@ -35,17 +37,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -107,7 +109,7 @@ const SETTLED = JSON.stringify({
 });
 // #endregion
 
-Deno.test("stripe: a forged or missing signature is a signature refusal, facts only", () =>
+test("stripe: a forged or missing signature is a signature refusal, facts only", () =>
 	watching(async (seen) => {
 		const forged = await PaymentBackendService.handleStripeWebhook(SETTLED, "t=1,v1=00ff");
 		const missing = await PaymentBackendService.handleStripeWebhook(SETTLED, null);
@@ -118,7 +120,7 @@ Deno.test("stripe: a forged or missing signature is a signature refusal, facts o
 		]);
 	}));
 
-Deno.test("stripe: a delivery the ledger cannot record is a failure naming the event", () =>
+test("stripe: a delivery the ledger cannot record is a failure naming the event", () =>
 	watching(async (seen) => {
 		const res = await PaymentBackendService.handleStripeWebhook(
 			SETTLED,
@@ -135,7 +137,7 @@ Deno.test("stripe: a delivery the ledger cannot record is a failure naming the e
 		}]);
 	}));
 
-Deno.test("stripe: an acknowledged delivery reports nothing", () =>
+test("stripe: an acknowledged delivery reports nothing", () =>
 	watching(async (seen) => {
 		const ignored = JSON.stringify({
 			...JSON.parse(SETTLED),
@@ -150,7 +152,7 @@ Deno.test("stripe: an acknowledged delivery reports nothing", () =>
 		assertEquals(seen, []);
 	}));
 
-Deno.test("stripe: an endpoint with no secret is a failure (not_configured), so a silent misconfiguration alerts", () =>
+test("stripe: an endpoint with no secret is a failure (not_configured), so a silent misconfiguration alerts", () =>
 	watching(async (seen) => {
 		await withEnv({ STRIPE_WEBHOOK_SECRET: undefined }, async () => {
 			const res = await PaymentBackendService.handleStripeWebhook(SETTLED, "t=1,v1=00ff");
@@ -177,7 +179,7 @@ const THIN = JSON.stringify({
 	},
 });
 
-Deno.test("stripe-v2: a forged signature is a signature refusal on its own provider code", () =>
+test("stripe-v2: a forged signature is a signature refusal on its own provider code", () =>
 	watching(async (seen) => {
 		const res = await PaymentBackendService.handleStripeThinWebhook(THIN, "t=1,v1=00ff");
 		assertEquals(res.status, 400);
@@ -189,7 +191,7 @@ Deno.test("stripe-v2: a forged signature is a signature refusal on its own provi
 		}]);
 	}));
 
-Deno.test("stripe-v2: an account sync that throws is a failure naming the event", () =>
+test("stripe-v2: an account sync that throws is a failure naming the event", () =>
 	watching(async (seen) => {
 		const res = await PaymentBackendService.handleStripeThinWebhook(
 			THIN,

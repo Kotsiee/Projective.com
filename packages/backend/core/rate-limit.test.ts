@@ -1,9 +1,10 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { SlidingWindowLimiter, takeAll } from "./rate-limit.ts";
+import { test } from "@projective/testing";
 
 const RULE = { max: 3, windowMs: 1_000 } as const;
 
-Deno.test("allows up to the ceiling inside one window, then refuses", () => {
+test("allows up to the ceiling inside one window, then refuses", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	assertEquals(limiter.take("a", 0).allowed, true);
 	assertEquals(limiter.take("a", 100).allowed, true);
@@ -15,7 +16,7 @@ Deno.test("allows up to the ceiling inside one window, then refuses", () => {
 	assertEquals(fourth.retryAfterMs, 700);
 });
 
-Deno.test("the window SLIDES — the allowance returns as the oldest event ages out", () => {
+test("the window SLIDES — the allowance returns as the oldest event ages out", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	limiter.take("a", 0);
 	limiter.take("a", 400);
@@ -28,7 +29,7 @@ Deno.test("the window SLIDES — the allowance returns as the oldest event ages 
 	assertEquals(limiter.take("a", 1_002).allowed, false);
 });
 
-Deno.test("a refused call does not count — hammering the door does not push it further away", () => {
+test("a refused call does not count — hammering the door does not push it further away", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	limiter.take("a", 0);
 	limiter.take("a", 0);
@@ -37,14 +38,14 @@ Deno.test("a refused call does not count — hammering the door does not push it
 	assertEquals(limiter.take("a", 1_001).allowed, true);
 });
 
-Deno.test("keys are independent", () => {
+test("keys are independent", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	for (let i = 0; i < 3; i++) limiter.take("a", i);
 	assertEquals(limiter.take("a", 3).allowed, false);
 	assertEquals(limiter.take("b", 3).allowed, true);
 });
 
-Deno.test("peek reports without counting", () => {
+test("peek reports without counting", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	assertEquals(limiter.peek("a", 0).remaining, 3);
 	assertEquals(limiter.peek("a", 0).remaining, 3);
@@ -52,7 +53,7 @@ Deno.test("peek reports without counting", () => {
 	assertEquals(limiter.peek("a", 0).remaining, 2);
 });
 
-Deno.test("reset forgets every counter, and a degenerate rule is refused at construction", () => {
+test("reset forgets every counter, and a degenerate rule is refused at construction", () => {
 	const limiter = new SlidingWindowLimiter(RULE);
 	for (let i = 0; i < 3; i++) limiter.take("a", i);
 	limiter.reset();
@@ -60,7 +61,7 @@ Deno.test("reset forgets every counter, and a degenerate rule is refused at cons
 	assertThrows(() => new SlidingWindowLimiter({ max: 0, windowMs: 1 }), RangeError);
 });
 
-Deno.test("takeAll counts against every bucket when all have room", () => {
+test("takeAll counts against every bucket when all have room", () => {
 	const byClient = new SlidingWindowLimiter({ max: 5, windowMs: 1_000 });
 	const byIdentifier = new SlidingWindowLimiter(RULE);
 	const decision = takeAll([
@@ -73,7 +74,7 @@ Deno.test("takeAll counts against every bucket when all have room", () => {
 	assertEquals(byIdentifier.peek("a@b.c", 0).remaining, 2);
 });
 
-Deno.test("takeAll refuses when ANY bucket is full, and then counts against none", () => {
+test("takeAll refuses when ANY bucket is full, and then counts against none", () => {
 	const byClient = new SlidingWindowLimiter({ max: 5, windowMs: 1_000 });
 	const byIdentifier = new SlidingWindowLimiter(RULE);
 	for (let i = 0; i < 3; i++) byIdentifier.take("a@b.c", i);

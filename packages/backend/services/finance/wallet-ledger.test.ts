@@ -19,6 +19,7 @@ import {
 	walletsMatching,
 	zonedMidnight,
 } from "./wallet-ledger.ts";
+import { test } from "@projective/testing";
 
 /** A projector that converts EUR at 0.5 and everything else 1:1 — enough to see "convert once". */
 function projector(): MoneyProjector {
@@ -39,7 +40,7 @@ function projector(): MoneyProjector {
 
 const ctx = { money: projector(), timezone: "Europe/London" } as unknown as WalletContext;
 
-Deno.test("the viewer's calendar decides Today, Yesterday and the group a line is filed under", () => {
+test("the viewer's calendar decides Today, Yesterday and the group a line is filed under", () => {
 	// 00:30 on 6 Oct in London is still 5 Oct in UTC.
 	const now = Date.parse("2026-10-06T12:00:00Z");
 	const early = "2026-10-05T23:30:00Z";
@@ -53,7 +54,7 @@ Deno.test("the viewer's calendar decides Today, Yesterday and the group a line i
 	assertEquals(ledgerGroup("2026-09-02T10:00:00Z", now, "Europe/London"), "September 2026");
 });
 
-Deno.test("a zone is accepted only when it is one, and midnight lands on the zone's own midnight", () => {
+test("a zone is accepted only when it is one, and midnight lands on the zone's own midnight", () => {
 	assertEquals(safeTimeZone("Europe/London"), "Europe/London");
 	assertEquals(safeTimeZone("Mars/Olympus"), null);
 	assertEquals(safeTimeZone(""), null);
@@ -65,7 +66,7 @@ Deno.test("a zone is accepted only when it is one, and midnight lands on the zon
 	assertEquals(zonedMidnight("2026-03-09", "America/New_York"), "2026-03-09T04:00:00.000Z");
 });
 
-Deno.test("the ruler's window starts on the viewer's calendar, inclusive of today", () => {
+test("the ruler's window starts on the viewer's calendar, inclusive of today", () => {
 	const now = Date.parse("2026-10-06T12:00:00Z");
 	assertEquals(rangeStart("7d", now, "UTC"), "2026-09-30T00:00:00.000Z");
 	assertEquals(rangeStart("12m", now, "UTC"), "2025-11-01T00:00:00.000Z");
@@ -74,7 +75,7 @@ Deno.test("the ruler's window starts on the viewer's calendar, inclusive of toda
 	assertEquals(rangeStart("all", now, "UTC"), null);
 });
 
-Deno.test("calendar buckets truncate to ISO weeks and months and step by the grain", () => {
+test("calendar buckets truncate to ISO weeks and months and step by the grain", () => {
 	assertEquals(truncateDay("2026-10-08", "week"), "2026-10-05");
 	assertEquals(truncateDay("2026-10-05", "week"), "2026-10-05");
 	assertEquals(truncateDay("2026-10-11", "week"), "2026-10-05");
@@ -84,7 +85,7 @@ Deno.test("calendar buckets truncate to ISO weeks and months and step by the gra
 	assertEquals(addGrain("2026-10-01", "month", -11), "2025-11-01");
 });
 
-Deno.test("a bucket series draws every calendar bucket and converts each origin currency once", () => {
+test("a bucket series draws every calendar bucket and converts each origin currency once", () => {
 	const rows: FlowBucketRow[] = [
 		{
 			bucket: "2026-10-01",
@@ -143,7 +144,7 @@ Deno.test("a bucket series draws every calendar bucket and converts each origin 
 	assertEquals(kinds.find((k) => k.kind === "platform_fee")?.lines, 2);
 });
 
-Deno.test("search words reach reason labels and the viewer's own accounts; families map to codes", () => {
+test("search words reach reason labels and the viewer's own accounts; families map to codes", () => {
 	assert(reasonsMatching("release").includes("escrow_release"));
 	assert(reasonsMatching("TEAM").includes("team_split"));
 	assertEquals(reasonsMatching("   "), []);
@@ -163,12 +164,12 @@ Deno.test("search words reach reason labels and the viewer's own accounts; famil
 	assertEquals(walletsMatching(accounts, "atlas"), ["w1", "w2"]);
 });
 
-Deno.test("the retired opening credit is neither searchable nor part of the top-up family", () => {
+test("the retired opening credit is neither searchable nor part of the top-up family", () => {
 	assertEquals(reasonsMatching("opening"), []);
 	assertEquals(reasonsForKinds(["topup"]), ["topup"]);
 });
 
-Deno.test("settlement follows the escrow, the clearing window and any open card dispute", () => {
+test("settlement follows the escrow, the clearing window and any open card dispute", () => {
 	const facts = {
 		escrows: new Map([
 			["e-held", { stage: null, party: null, status: "held", disputed: false, invoiceId: null }],
@@ -207,7 +208,7 @@ Deno.test("settlement follows the escrow, the clearing window and any open card 
 	);
 });
 
-Deno.test("card brands normalise to the stored vocabulary", () => {
+test("card brands normalise to the stored vocabulary", () => {
 	assertEquals(cardBrandOf("Visa"), "visa");
 	assertEquals(cardBrandOf("American Express"), "amex");
 	assertEquals(cardBrandOf("master-card"), "mastercard");
@@ -215,7 +216,7 @@ Deno.test("card brands normalise to the stored vocabulary", () => {
 	assertEquals(cardBrandOf(null), "unknown");
 });
 
-Deno.test("a keyset cursor round-trips, and anything else is the first page", () => {
+test("a keyset cursor round-trips, and anything else is the first page", () => {
 	const key = { at: "2026-10-05T19:43:51.732Z", id: "5601d78b-6a6f-4be4-aecd-78d2afc29275" };
 	const cursor = encodeLedgerCursor(key);
 	assert(/^k:[A-Za-z0-9_-]+$/.test(cursor));

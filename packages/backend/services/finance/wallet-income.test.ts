@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { type FxRateTable, IncomeSourcesViewSchema } from "@projective/types/finance";
 import { projectorFor } from "./commerce-money.ts";
 import { incomeFirstDay, incomeSlicesOf } from "./wallet-income.ts";
+import { test } from "@projective/testing";
 
 /**
  * wallet-income — the revenue mix's projection (Decision #680): the window it opens on, and each
@@ -21,14 +22,14 @@ const TABLE: FxRateTable = {
 const money = projectorFor("GBP", TABLE, "en-GB");
 // #endregion
 
-Deno.test("the mix opens on the Activity 30d window's first day, in the viewer's zone", () => {
+test("the mix opens on the Activity 30d window's first day, in the viewer's zone", () => {
 	const now = Date.parse("2026-11-30T23:30:00Z");
 	assertEquals(incomeFirstDay(now, "UTC"), "2026-11-01");
 	assertEquals(incomeFirstDay(now, "Asia/Tokyo"), "2026-11-02", "already 1 December in Tokyo");
 	assertEquals(incomeFirstDay(now, "UTC", 7), "2026-11-24");
 });
 
-Deno.test("each source is summed per currency and converted once, in the source order, empty ones left out", () => {
+test("each source is summed per currency and converted once, in the source order, empty ones left out", () => {
 	const { slices, total } = incomeSlicesOf({ money }, [
 		{ source: "digital_products", currency: "USD", total_cents: 12_500, line_count: 3 },
 		{ source: "staged_projects", currency: "GBP", total_cents: 40_000, line_count: 1 },
@@ -48,7 +49,7 @@ Deno.test("each source is summed per currency and converted once, in the source 
 	);
 });
 
-Deno.test("a currency no rate converts is named in the total, never counted as nothing", () => {
+test("a currency no rate converts is named in the total, never counted as nothing", () => {
 	const { total } = incomeSlicesOf({ money }, [
 		{ source: "other", currency: "JPY", total_cents: 5_000, line_count: 1 },
 		{ source: "services", currency: "GBP", total_cents: 2_000, line_count: 1 },

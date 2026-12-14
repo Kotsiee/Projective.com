@@ -1,5 +1,6 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { latestRequest } from "./live-buyer.ts";
+import { test } from "@projective/testing";
 
 /**
  * The checkout's view of the member's own requests for a basket (`latestRequest`, Decisions #243 and
@@ -27,7 +28,7 @@ function row(id: string, status: Status, amount = 50_000) {
 const covers = (r: { amount_cents: number | string }) => Number(r.amount_cents) >= 50_000;
 // #endregion
 
-Deno.test("latestRequest: a withdrawn newest request leaves no history — not the older refusal", () => {
+test("latestRequest: a withdrawn newest request leaves no history — not the older refusal", () => {
 	// R1 declined, R2 filed and then withdrawn: newest first, as readRequests orders them.
 	assertStrictEquals(
 		latestRequest([row("r2", "withdrawn"), row("r1", "rejected")], NOW, covers),
@@ -36,12 +37,12 @@ Deno.test("latestRequest: a withdrawn newest request leaves no history — not t
 	assertStrictEquals(latestRequest([row("r1", "withdrawn")], NOW, covers), null);
 });
 
-Deno.test("latestRequest: an approval that covers the charge still wins over a newer withdrawal", () => {
+test("latestRequest: an approval that covers the charge still wins over a newer withdrawal", () => {
 	const latest = latestRequest([row("r2", "withdrawn"), row("r1", "approved")], NOW, covers);
 	assertEquals([latest?.row.id, latest?.state, latest?.covers], ["r1", "approved", true]);
 });
 
-Deno.test("latestRequest: a withdrawal older than the newest request changes nothing", () => {
+test("latestRequest: a withdrawal older than the newest request changes nothing", () => {
 	const latest = latestRequest([row("r2", "pending"), row("r1", "withdrawn")], NOW, covers);
 	assertEquals([latest?.row.id, latest?.state], ["r2", "pending"]);
 	assertEquals(latestRequest([row("r1", "rejected")], NOW, covers)?.state, "declined");

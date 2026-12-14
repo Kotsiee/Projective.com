@@ -14,6 +14,7 @@ import {
 	readCache,
 	writeCache,
 } from "./query-cache.ts";
+import { test } from "@projective/testing";
 
 // #region Fake page
 /** Pretend to be a browser page rendered for `scope` (the cache is inert without a `document`). */
@@ -44,7 +45,7 @@ function fresh(scope = "u1"): void {
 }
 // #endregion
 
-Deno.test("query cache — scope is guest, or a stable hash of user AND acting context", () => {
+test("query cache — scope is guest, or a stable hash of user AND acting context", () => {
 	assertEquals(cacheScopeOf(null), GUEST_SCOPE);
 	assertEquals(cacheScopeOf({ userId: null, contextType: "personal" }), GUEST_SCOPE);
 	const a = cacheScopeOf({ userId: "u-1", contextType: "personal" });
@@ -55,7 +56,7 @@ Deno.test("query cache — scope is guest, or a stable hash of user AND acting c
 	assert(!a.includes("u-1"), "the raw user id never becomes a storage key");
 });
 
-Deno.test("query cache — inert on the server (Deno's sessionStorage is process-wide)", () => {
+test("query cache — inert on the server (Deno's sessionStorage is process-wide)", () => {
 	sessionStorage.clear();
 	onServer();
 	writeCache("saved:all", [1, 2, 3]);
@@ -63,7 +64,7 @@ Deno.test("query cache — inert on the server (Deno's sessionStorage is process
 	assertEquals(storedKeys(), []);
 });
 
-Deno.test("query cache — a write is read back fresh, then stale past its TTL", () => {
+test("query cache — a write is read back fresh, then stale past its TTL", () => {
 	fresh();
 	writeCache("saved:all", { n: 1 }, 1_000, 10_000);
 	assertEquals(readCache("saved:all", 10_500), { data: { n: 1 }, at: 10_000, stale: false });
@@ -71,7 +72,7 @@ Deno.test("query cache — a write is read back fresh, then stale past its TTL",
 	assertEquals(DEFAULT_TTL_MS, 30_000);
 });
 
-Deno.test("query cache — persisted across pages of the same scope (the next page's first render)", () => {
+test("query cache — persisted across pages of the same scope (the next page's first render)", () => {
 	fresh();
 	writeCache("projects:list", ["a"], 60_000);
 	// A new page: same tab, same scope, empty memory.
@@ -79,14 +80,14 @@ Deno.test("query cache — persisted across pages of the same scope (the next pa
 	assertEquals(readCache<string[]>("projects:list")?.data, ["a"]);
 });
 
-Deno.test("query cache — past the max age an entry is dropped, not painted", () => {
+test("query cache — past the max age an entry is dropped, not painted", () => {
 	fresh();
 	writeCache("old", 1, 1_000, 0);
 	assertEquals(readCache("old", MAX_AGE_MS + 1), null);
 	assertEquals(readCache("old", 1), null);
 });
 
-Deno.test("query cache — another user or acting context purges everything", () => {
+test("query cache — another user or acting context purges everything", () => {
 	fresh("u1");
 	writeCache("inbox", ["mine"], 60_000);
 	assert(storedKeys().some((k) => k.endsWith(":inbox")));
@@ -97,7 +98,7 @@ Deno.test("query cache — another user or acting context purges everything", ()
 	assertEquals(readCache("inbox"), null, "switching back does not resurrect it");
 });
 
-Deno.test("query cache — invalidate by prefix, clear on sign-out (snapshot included)", () => {
+test("query cache — invalidate by prefix, clear on sign-out (snapshot included)", () => {
 	fresh();
 	writeCache("files:root", 1, 60_000);
 	writeCache("files:f1", 2, 60_000);
@@ -113,7 +114,7 @@ Deno.test("query cache — invalidate by prefix, clear on sign-out (snapshot inc
 	assertEquals(readCache("saved:all"), null);
 });
 
-Deno.test("query cache — the oldest entries are evicted past the cap", () => {
+test("query cache — the oldest entries are evicted past the cap", () => {
 	fresh();
 	for (let i = 0; i <= MAX_ENTRIES; i++) writeCache(`k${i}`, i, 60_000, 1_000 + i);
 	clearMemoryOnly();
@@ -121,7 +122,7 @@ Deno.test("query cache — the oldest entries are evicted past the cap", () => {
 	assertEquals(readCache<number>(`k${MAX_ENTRIES}`, 2_000)?.data, MAX_ENTRIES);
 });
 
-Deno.test("query cache — an oversized entry lives in memory only", () => {
+test("query cache — an oversized entry lives in memory only", () => {
 	fresh();
 	const big = "x".repeat(MAX_ENTRY_CHARS + 10);
 	writeCache("big", big, 60_000);
@@ -129,7 +130,7 @@ Deno.test("query cache — an oversized entry lives in memory only", () => {
 	assert(!storedKeys().some((k) => k.endsWith(":big")));
 });
 
-Deno.test("query cache — prefetch fills a miss once, skips a fresh hit, never caches a failure", async () => {
+test("query cache — prefetch fills a miss once, skips a fresh hit, never caches a failure", async () => {
 	fresh();
 	let calls = 0;
 	const fetcher = () => {

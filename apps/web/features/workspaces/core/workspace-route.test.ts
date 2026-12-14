@@ -6,6 +6,7 @@ import {
 	importWithoutGlyphs,
 	type RegistryApi,
 } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The console's address contract (Decision #228 (B)), pinned at the decision every `/teams*` and
@@ -81,28 +82,28 @@ async function answer(
 // #endregion
 
 // #region Canonical address (308)
-Deno.test("console route: a uuid answers 308 to the handle and keeps the query", async () => {
+test("console route: a uuid answers 308 to the handle and keeps the query", async () => {
 	assertEquals(await answer("team", `/teams/${UUID}/members?view=pending&q=ana`, ADMIN), {
 		status: 308,
 		location: `/teams/${HANDLE}/members?view=pending&q=ana`,
 	});
 });
 
-Deno.test("console route: a uuid on the bare console answers 308 to the bare handle", async () => {
+test("console route: a uuid on the bare console answers 308 to the bare handle", async () => {
 	assertEquals(await answer("team", `/teams/${UUID}`, MEMBER), {
 		status: 308,
 		location: `/teams/${HANDLE}`,
 	});
 });
 
-Deno.test("console route: an uppercase handle answers 308 to the canonical case", async () => {
+test("console route: an uppercase handle answers 308 to the canonical case", async () => {
 	assertEquals(await answer("team", "/teams/North-Loop/projects", MEMBER), {
 		status: 308,
 		location: `/teams/${HANDLE}/projects`,
 	});
 });
 
-Deno.test("console route: a business uuid or wrong-case handle answers 308 and keeps the query", async () => {
+test("console route: a business uuid or wrong-case handle answers 308 and keeps the query", async () => {
 	assertEquals(await answer("business", `/businesses/${UUID}/billing?view=invoices&q=ana`, ADMIN), {
 		status: 308,
 		location: `/businesses/${HANDLE}/billing?view=invoices&q=ana`,
@@ -117,14 +118,14 @@ Deno.test("console route: a business uuid or wrong-case handle answers 308 and k
 	});
 });
 
-Deno.test("console route: the canonical handle renders", async () => {
+test("console route: the canonical handle renders", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/members?view=pending`, MEMBER), null);
 	assertEquals(await answer("business", `/businesses/${HANDLE}`, MEMBER), null);
 });
 // #endregion
 
 // #region /overview folded into the root (308)
-Deno.test("console route: /overview answers 308 to the console root and keeps the query", async () => {
+test("console route: /overview answers 308 to the console root and keeps the query", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/overview?view=week`, MEMBER), {
 		status: 308,
 		location: `/teams/${HANDLE}?view=week`,
@@ -135,7 +136,7 @@ Deno.test("console route: /overview answers 308 to the console root and keeps th
 	});
 });
 
-Deno.test("console route: a uuid AND /overview answer ONE 308 to the canonical root", async () => {
+test("console route: a uuid AND /overview answer ONE 308 to the canonical root", async () => {
 	assertEquals(await answer("team", `/teams/${UUID}/overview`, MEMBER), {
 		status: 308,
 		location: `/teams/${HANDLE}`,
@@ -146,7 +147,7 @@ Deno.test("console route: a uuid AND /overview answer ONE 308 to the canonical r
 	});
 });
 
-Deno.test("console route: /overview for a non-member answers ONE 303 to the roster", async () => {
+test("console route: /overview for a non-member answers ONE 303 to the roster", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/overview`, null), {
 		status: 303,
 		location: "/teams?notice=unavailable",
@@ -159,7 +160,7 @@ Deno.test("console route: /overview for a non-member answers ONE 303 to the rost
 // #endregion
 
 // #region Withheld module (303)
-Deno.test("console route: a module the viewer may not open answers 303 and drops ?view=", async () => {
+test("console route: a module the viewer may not open answers 303 and drops ?view=", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/roles?view=matrix&q=x`, MEMBER), {
 		status: 303,
 		location: `/teams/${HANDLE}?q=x`,
@@ -170,7 +171,7 @@ Deno.test("console route: a module the viewer may not open answers 303 and drops
 	});
 });
 
-Deno.test("console route: Payouts opens on manage_finances alone; anybody else is 303'd (Teams C4)", async () => {
+test("console route: Payouts opens on manage_finances alone; anybody else is 303'd (Teams C4)", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/payouts`, MEMBER), {
 		status: 303,
 		location: `/teams/${HANDLE}`,
@@ -185,14 +186,14 @@ Deno.test("console route: Payouts opens on manage_finances alone; anybody else i
 	assertEquals(await answer("team", `/teams/${HANDLE}/payouts`, ["manage_finances"]), null);
 });
 
-Deno.test("console route: a uuid AND a withheld module answer ONE 308 to the allowed module", async () => {
+test("console route: a uuid AND a withheld module answer ONE 308 to the allowed module", async () => {
 	assertEquals(await answer("team", `/teams/${UUID}/roles?view=matrix`, MEMBER), {
 		status: 308,
 		location: `/teams/${HANDLE}`,
 	});
 });
 
-Deno.test("console route: a business module the viewer may not open answers 303 and drops ?view=", async () => {
+test("console route: a business module the viewer may not open answers 303 and drops ?view=", async () => {
 	assertEquals(
 		await answer("business", `/businesses/${HANDLE}/billing?view=invoices&q=x`, MEMBER),
 		{
@@ -206,14 +207,14 @@ Deno.test("console route: a business module the viewer may not open answers 303 
 	});
 });
 
-Deno.test("console route: a business uuid AND a withheld module answer ONE 308", async () => {
+test("console route: a business uuid AND a withheld module answer ONE 308", async () => {
 	assertEquals(await answer("business", `/businesses/${UUID}/billing?view=invoices`, MEMBER), {
 		status: 308,
 		location: `/businesses/${HANDLE}`,
 	});
 });
 
-Deno.test("console route: a module of the other kind is withheld, not missing", async () => {
+test("console route: a module of the other kind is withheld, not missing", async () => {
 	assertEquals(await answer("business", `/businesses/${HANDLE}/payouts`, ADMIN), {
 		status: 303,
 		location: `/businesses/${HANDLE}`,
@@ -222,7 +223,7 @@ Deno.test("console route: a module of the other kind is withheld, not missing", 
 // #endregion
 
 // #region Unknown module and unavailable entity (303)
-Deno.test("console route: an unregistered module answers 303 to the console root", async () => {
+test("console route: an unregistered module answers 303 to the console root", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/vault`, ADMIN), {
 		status: 303,
 		location: `/teams/${HANDLE}`,
@@ -233,7 +234,7 @@ Deno.test("console route: an unregistered module answers 303 to the console root
 	});
 });
 
-Deno.test("console route: an unregistered module under a uuid answers ONE 303 to the canonical root", async () => {
+test("console route: an unregistered module under a uuid answers ONE 303 to the canonical root", async () => {
 	assertEquals(await answer("team", `/teams/${UUID}/vault`, ADMIN), {
 		status: 303,
 		location: `/teams/${HANDLE}`,
@@ -244,7 +245,7 @@ Deno.test("console route: an unregistered module under a uuid answers ONE 303 to
 	});
 });
 
-Deno.test("console route: an unregistered module for a non-member answers ONE 303 to the roster", async () => {
+test("console route: an unregistered module for a non-member answers ONE 303 to the roster", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}/vault`, null), {
 		status: 303,
 		location: "/teams?notice=unavailable",
@@ -255,7 +256,7 @@ Deno.test("console route: an unregistered module for a non-member answers ONE 30
 	});
 });
 
-Deno.test("console route: a non-member answers ONE 303 to the roster with ?notice=unavailable", async () => {
+test("console route: a non-member answers ONE 303 to the roster with ?notice=unavailable", async () => {
 	assertEquals(await answer("team", `/teams/${HANDLE}`, null), {
 		status: 303,
 		location: "/teams?notice=unavailable",

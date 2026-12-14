@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DRAFT_IDLE_MS, PipelineDraftSchema } from "@projective/types/services";
 import { DRAFT_JSON_KEYS, instantiateRefusal, toPipelineDraft } from "./live-instantiate.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /*
  * The instantiate doors answer in jsonb whose keys are the SQL projection's
@@ -34,7 +36,7 @@ function payload(over: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 // #region Projection
-Deno.test("a fresh draft maps by its own keys, addressed by slug, with the sweep's deadline", () => {
+test("a fresh draft maps by its own keys, addressed by slug, with the sweep's deadline", () => {
 	const d = toPipelineDraft(payload(), "svc-fallback");
 	assertEquals(d.projectId, "prj-9gvtno5ne3");
 	assertEquals(d.slug, "prj-9gvtno5ne3");
@@ -47,7 +49,7 @@ Deno.test("a fresh draft maps by its own keys, addressed by slug, with the sweep
 	PipelineDraftSchema.parse(d);
 });
 
-Deno.test("funding removes the deadline; statuses outside the listing's three take the safe side", () => {
+test("funding removes the deadline; statuses outside the listing's three take the safe side", () => {
 	assertEquals(toPipelineDraft(payload({ funded_stage_count: 1 }), "x").archivesAt, null);
 	assertEquals(toPipelineDraft(payload({ status: "active" }), "x").status, "active");
 	assertEquals(toPipelineDraft(payload({ status: "on_hold" }), "x").status, "active");
@@ -58,7 +60,7 @@ Deno.test("funding removes the deadline; statuses outside the listing's three ta
 	}
 });
 
-Deno.test("a draft whose listing is gone still names a source, and counts never read negative", () => {
+test("a draft whose listing is gone still names a source, and counts never read negative", () => {
 	const d = toPipelineDraft(
 		payload({ source_blueprint_slug: null, stage_count: "3", funded_stage_count: -2 }),
 		"",
@@ -70,7 +72,7 @@ Deno.test("a draft whose listing is gone still names a source, and counts never 
 // #endregion
 
 // #region Refusals
-Deno.test("every door refusal maps by SQLSTATE to the status and field the UI renders", () => {
+test("every door refusal maps by SQLSTATE to the status and field the UI renders", () => {
 	const cases: Array<[string, string, number, string, string]> = [
 		["28000", "Sign in to add this to your projects.", 401, "", ""],
 		[
@@ -120,7 +122,7 @@ Deno.test("every door refusal maps by SQLSTATE to the status and field the UI re
 	assert(!instantiateRefusal({ code: "PM403", message: "age: x" }).message.startsWith("age:"));
 });
 
-Deno.test("a GRANT-level refusal never names the function it failed on", () => {
+test("a GRANT-level refusal never names the function it failed on", () => {
 	const r = instantiateRefusal({
 		code: "42501",
 		message: "permission denied for function instantiate_service_blueprint",
@@ -131,9 +133,9 @@ Deno.test("a GRANT-level refusal never names the function it failed on", () => {
 // #endregion
 
 // #region Pinned against the migration
-Deno.test("the projection's keys and the doors' parameters exist in 00001175", async () => {
-	const sql = await Deno.readTextFile(MIGRATION);
-	const source = await Deno.readTextFile(MODULE);
+test("the projection's keys and the doors' parameters exist in 00001175", async () => {
+	const sql = await readFile(MIGRATION, "utf8");
+	const source = await readFile(MODULE, "utf8");
 	for (const key of DRAFT_JSON_KEYS) assertStringIncludes(sql, `'${key}'`, `projection key ${key}`);
 	for (
 		const signature of [

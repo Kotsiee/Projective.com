@@ -3,6 +3,7 @@ import { ProfileHiddenReason, type ProfileView } from "@projective/types/profile
 import { applyTeamPageSim, parseTeamPageSim, TEAM_PAGE_SIM_COOKIE } from "./team-page-sim.ts";
 import { BUSINESS_PAGE_SIM_COOKIE } from "./business-page-sim.ts";
 import { memberNoticeFor } from "./profile-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * team-page-sim_test — the Dev Context Switcher's team page state (Teams P1): only a recognised value
@@ -25,7 +26,7 @@ const team = {
 } as ProfileView;
 // #endregion
 
-Deno.test("parseTeamPageSim reads the four states and nothing else, on its own cookie", () => {
+test("parseTeamPageSim reads the four states and nothing else, on its own cookie", () => {
 	for (const reason of ProfileHiddenReason.options) {
 		assertStrictEquals(parseTeamPageSim(reason), reason);
 	}
@@ -36,7 +37,7 @@ Deno.test("parseTeamPageSim reads the four states and nothing else, on its own c
 	assertNotEquals<string>(TEAM_PAGE_SIM_COOKIE, BUSINESS_PAGE_SIM_COOKIE);
 });
 
-Deno.test("applyTeamPageSim lays a reason over a team, keeps its doors, and the notice follows", () => {
+test("applyTeamPageSim lays a reason over a team, keeps its doors, and the notice follows", () => {
 	const shown = applyTeamPageSim(team, "draft");
 	assertEquals(shown?.workspace, {
 		hiddenReason: "draft",
@@ -54,7 +55,7 @@ Deno.test("applyTeamPageSim lays a reason over a team, keeps its doors, and the 
 	});
 });
 
-Deno.test("applyTeamPageSim: missing is the outsider's 404; other kinds and no sim pass through", () => {
+test("applyTeamPageSim: missing is the outsider's 404; other kinds and no sim pass through", () => {
 	assertStrictEquals(applyTeamPageSim(team, "missing"), null);
 	assertStrictEquals(applyTeamPageSim(team, null), team);
 	const business = { ...team, kind: "business" } as ProfileView;

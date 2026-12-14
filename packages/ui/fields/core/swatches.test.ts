@@ -1,21 +1,22 @@
 import { assertEquals } from "@std/assert";
 import { SWATCH_COLUMNS, SWATCHES, swatchFor, swatchStep } from "./swatches.ts";
+import { test } from "@projective/testing";
 
-Deno.test("two rows of six, the default first and every other cell a --swatch- token", () => {
+test("two rows of six, the default first and every other cell a --swatch- token", () => {
 	assertEquals(SWATCHES.length, SWATCH_COLUMNS * 2);
 	assertEquals(SWATCHES[0], { token: null, slug: "default", label: "Default" });
 	for (const s of SWATCHES.slice(1)) assertEquals(s.token, `--swatch-${s.slug}`);
 	assertEquals(new Set(SWATCHES.map((s) => s.slug)).size, SWATCHES.length);
 });
 
-Deno.test("swatchFor names the cell, and anything else is the default", () => {
+test("swatchFor names the cell, and anything else is the default", () => {
 	assertEquals(swatchFor("--swatch-teal").slug, "teal");
 	for (const other of [null, undefined, "--primary", "--swatch-none"]) {
 		assertEquals(swatchFor(other).slug, "default", String(other));
 	}
 });
 
-Deno.test("swatchStep moves a cell, a row, or to the ends, wrapping, and mirrors left and right in RTL", () => {
+test("swatchStep moves a cell, a row, or to the ends, wrapping, and mirrors left and right in RTL", () => {
 	const last = SWATCHES.length - 1;
 	assertEquals(swatchStep("ArrowRight", 0), 1);
 	assertEquals(swatchStep("ArrowLeft", 0), last);

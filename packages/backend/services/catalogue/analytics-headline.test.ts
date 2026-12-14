@@ -15,6 +15,7 @@ import {
 } from "./analytics-model.ts";
 import { liveHeadline } from "./live-catalogue-analytics.ts";
 import type { ScopedListing } from "./listing-scope.ts";
+import { test } from "@projective/testing";
 
 /**
  * analytics-headline_test — the console header's rollups and the Analytics canvas's tiles are ONE
@@ -111,7 +112,7 @@ function assertAgrees(a: CatalogueAnalytics): void {
 // #endregion
 
 // #region Pure agreement
-Deno.test("headlineOf — copies the gross, orders and conversion tiles verbatim", () => {
+test("headlineOf — copies the gross, orders and conversion tiles verbatim", () => {
 	const a = build(rows(90));
 	assertAgrees(a);
 	const h = headlineOf(a);
@@ -122,7 +123,7 @@ Deno.test("headlineOf — copies the gross, orders and conversion tiles verbatim
 	assertEquals(h.conversion, 5 / 100);
 });
 
-Deno.test("headlineOf — conversion is withheld below the same threshold the tile uses", () => {
+test("headlineOf — conversion is withheld below the same threshold the tile uses", () => {
 	const thin = build(rows(RATE_MIN_DENOMINATOR - 11));
 	assertAgrees(thin);
 	assertEquals(tile(thin, "conversion").sufficient, false);
@@ -133,13 +134,13 @@ Deno.test("headlineOf — conversion is withheld below the same threshold the ti
 	assertEquals(headlineOf(enough).conversion, 5 / RATE_MIN_DENOMINATOR);
 });
 
-Deno.test("headlineOf — no previous window means no change, never a jump from zero", () => {
+test("headlineOf — no previous window means no change, never a jump from zero", () => {
 	const a = build(rows(90).filter((r) => r.day !== "2026-09-01"));
 	assertAgrees(a);
 	assertEquals(headlineOf(a).revenueChange, null);
 });
 
-Deno.test("headlineOf — every period ends on the last rolled-up day, as the canvas does", () => {
+test("headlineOf — every period ends on the last rolled-up day, as the canvas does", () => {
 	for (const period of ["7d", "30d", "90d", "12m"] as const) {
 		const a = build(rows(90), { period, windows: windowsFor(period, ASOF) });
 		assertAgrees(a);
@@ -147,7 +148,7 @@ Deno.test("headlineOf — every period ends on the last rolled-up day, as the ca
 	}
 });
 
-Deno.test("headlineOf — mixed currencies are reported in the display currency, as the tile is", () => {
+test("headlineOf — mixed currencies are reported in the display currency, as the tile is", () => {
 	const mixed = [
 		...rows(90),
 		rollup(PRODUCT, ASOF, "listing.gross_minor", 1_000, { currency: "EUR" }),
@@ -217,7 +218,7 @@ function stubDb(all: RollupRow[]): { db: SupabaseClient; calls: RollupCall[] } {
 
 const ACTOR = { userId: "user-1", contextType: "personal" as const, contextId: "user-1" };
 
-Deno.test("liveHeadline — reads the canvas's window and prints the canvas's tiles", async () => {
+test("liveHeadline — reads the canvas's window and prints the canvas's tiles", async () => {
 	const all = rows(90);
 	const { db, calls } = stubDb(all);
 	const headline = await liveHeadline(db, ACTOR, "all", "30d", "USD", NOW);
@@ -232,7 +233,7 @@ Deno.test("liveHeadline — reads the canvas's window and prints the canvas's ti
 	assertEquals(headline, headlineOf(canvas));
 });
 
-Deno.test("liveHeadline — the type segment scopes it exactly as the canvas's console scope", async () => {
+test("liveHeadline — the type segment scopes it exactly as the canvas's console scope", async () => {
 	const all = rows(90);
 	const { db, calls } = stubDb(all);
 	const headline = await liveHeadline(db, ACTOR, "product", "30d", "USD", NOW);

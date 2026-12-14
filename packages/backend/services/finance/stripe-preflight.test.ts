@@ -17,6 +17,8 @@ import {
 	STRIPE_WEBHOOK_PATH,
 	type StripePreflightPort,
 } from "./stripe-preflight.ts";
+import { test } from "@projective/testing";
+import { stat } from "node:fs/promises";
 
 // #region Fixture port
 const APP = "https://projective.example";
@@ -134,7 +136,7 @@ const failures = (r: PreflightReport) => r.checks.filter((c) => c.status === "fa
 const names = (r: PreflightReport) => failures(r).map((c) => c.name);
 // #endregion
 
-Deno.test("a fully configured live platform passes every check", async () => {
+test("a fully configured live platform passes every check", async () => {
 	const report = await run({});
 	assertEquals(failures(report), []);
 	assert(report.ok);
@@ -142,7 +144,7 @@ Deno.test("a fully configured live platform passes every check", async () => {
 	assertEquals(report.account, "acct_…9Z9Z");
 });
 
-Deno.test("an event missing from the account destination fails, named, with a fix", async () => {
+test("an event missing from the account destination fails, named, with a fix", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination({
@@ -160,7 +162,7 @@ Deno.test("an event missing from the account destination fails, named, with a fi
 	assert(!report.ok);
 });
 
-Deno.test("an extra event fails too: the list is diffed both ways", async () => {
+test("an extra event fails too: the list is diffed both ways", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination({ enabledEvents: [...HANDLED_STRIPE_EVENTS, "charge.succeeded"] }),
@@ -171,7 +173,7 @@ Deno.test("an extra event fails too: the list is diffed both ways", async () => 
 	assertEquals(failures(report).map((c) => c.detail), ["missing: none · extra: charge.succeeded"]);
 });
 
-Deno.test("a thin destination is diffed against HANDLED_STRIPE_THIN_EVENTS", async () => {
+test("a thin destination is diffed against HANDLED_STRIPE_THIN_EVENTS", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination(),
@@ -184,7 +186,7 @@ Deno.test("a thin destination is diffed against HANDLED_STRIPE_THIN_EVENTS", asy
 	]);
 });
 
-Deno.test("a snapshot destination on another API version fails; a thin one has none to check", async () => {
+test("a snapshot destination on another API version fails; a thin one has none to check", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination({ apiVersion: "2025-09-30.clover" }),
@@ -197,7 +199,7 @@ Deno.test("a snapshot destination on another API version fails; a thin one has n
 	assert(failures(report)[1].detail!.startsWith("the account default"));
 });
 
-Deno.test("a missing settlement currency fails and names the bank account to add", async () => {
+test("a missing settlement currency fails and names the bank account to add", async () => {
 	const report = await run({ balance: ["gbp", "usd", "eur", "cad", "aud", "jpy", "sgd", "chf"] });
 	const [fail] = failures(report);
 	assertEquals(failures(report).length, 1);
@@ -206,7 +208,7 @@ Deno.test("a missing settlement currency fails and names the bank account to add
 	assert(fail.fix!.includes("bank account"));
 });
 
-Deno.test("a missing Connect destination fails, and its secret is then required", async () => {
+test("a missing Connect destination fails, and its secret is then required", async () => {
 	const report = await run(
 		{ destinations: [accountDestination(), thinDestination()] },
 		{ secrets: { webhook: true, thin: true, connect: false, publishable: true } },
@@ -220,7 +222,7 @@ Deno.test("a missing Connect destination fails, and its secret is then required"
 	assert(create.includes(`${APP}${STRIPE_WEBHOOK_PATH}`), create);
 });
 
-Deno.test("one destination for both account and connected-account events passes, with no Connect secret", async () => {
+test("one destination for both account and connected-account events passes, with no Connect secret", async () => {
 	const report = await run(
 		{
 			destinations: [
@@ -233,14 +235,14 @@ Deno.test("one destination for both account and connected-account events passes,
 	assertEquals(failures(report), []);
 });
 
-Deno.test("Connect events alone on a separate destination: payout.* and account.updated, exactly", () => {
+test("Connect events alone on a separate destination: payout.* and account.updated, exactly", () => {
 	assertEquals(
 		[...CONNECT_STRIPE_EVENTS].sort(),
 		["account.updated", "payout.canceled", "payout.failed", "payout.paid"],
 	);
 });
 
-Deno.test("two destinations for one role fail as duplicates", async () => {
+test("two destinations for one role fail as duplicates", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination(),
@@ -252,7 +254,7 @@ Deno.test("two destinations for one role fail as duplicates", async () => {
 	assertEquals(names(report), ["one destination carries account events (snapshot)"]);
 });
 
-Deno.test("a destination on another host, or disabled, fails", async () => {
+test("a destination on another host, or disabled, fails", async () => {
 	const report = await run({
 		destinations: [
 			accountDestination({ url: `https://staging.projective.example${STRIPE_WEBHOOK_PATH}` }),
@@ -263,22 +265,22 @@ Deno.test("a destination on another host, or disabled, fails", async () => {
 	assertEquals(names(report).map((n) => n.split(": ")[1]), ["URL is on APP_URL's host", "enabled"]);
 });
 
-Deno.test("automatic platform payouts fail: they would pay held escrow to the bank", async () => {
+test("automatic platform payouts fail: they would pay held escrow to the bank", async () => {
 	const report = await run({ payoutInterval: "daily" });
 	assertEquals(names(report), ["the platform's own payouts are manual"]);
 });
 
-Deno.test("a connected account on manual payouts fails, masked", async () => {
+test("a connected account on manual payouts fails, masked", async () => {
 	const report = await run({ connectedIntervals: ["daily", "manual"] });
 	assertEquals(failures(report).map((c) => c.detail), ["2 read; manual: acct_…0001"]);
 });
 
-Deno.test("production on a test key fails; a test key outside production is the developer's run", async () => {
+test("production on a test key fails; a test key outside production is the developer's run", async () => {
 	assertEquals(names(await run({}, { mode: "test" })), ["production runs a live key"]);
 	assertEquals(failures(await run({}, { mode: "test", appEnv: "development" })), []);
 });
 
-Deno.test("a refused read fails only its own checks, and the key in Stripe's message is redacted", async () => {
+test("a refused read fails only its own checks, and the key in Stripe's message is redacted", async () => {
 	const report = await run({ failing: "retrieveBalance" });
 	const [fail] = failures(report);
 	assertEquals(failures(report).length, 1);
@@ -287,7 +289,7 @@ Deno.test("a refused read fails only its own checks, and the key in Stripe's mes
 	assert(!fail.detail!.includes("rk_live_"), fail.detail);
 });
 
-Deno.test("no secret survives redaction; ids are masked to their last four", () => {
+test("no secret survives redaction; ids are masked to their last four", () => {
 	assertEquals(
 		redactSecrets("sk_test_51ABCdef and whsec_abc123+/= and pk_live_9Z"),
 		"[redacted] and [redacted] and [redacted]",
@@ -297,9 +299,9 @@ Deno.test("no secret survives redaction; ids are masked to their last four", () 
 	assertEquals(maskId("we_12"), "we_…");
 });
 
-Deno.test("the endpoint paths are the two webhook routes that exist", async () => {
+test("the endpoint paths are the two webhook routes that exist", async () => {
 	for (const path of [STRIPE_WEBHOOK_PATH, STRIPE_THIN_WEBHOOK_PATH]) {
 		const file = new URL(`../../../../apps/web/routes${path}.ts`, import.meta.url);
-		assert((await Deno.stat(file)).isFile, path);
+		assert((await stat(file)).isFile(), path);
 	}
 });

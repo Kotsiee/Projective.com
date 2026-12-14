@@ -49,6 +49,7 @@ import {
 	type WorkspaceTransport,
 	workspaceUrl,
 } from "./workspace-store.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const T0 = "2026-10-14T09:00:00.000Z";
@@ -201,14 +202,14 @@ function setup(initial = listing()) {
 // #endregion
 
 // #region Dirty diffing
-Deno.test("diffFields: nothing is dirty until a patch field differs", () => {
+test("diffFields: nothing is dirty until a patch field differs", () => {
 	const base = listing();
 	assertEquals(diffFields(base, base), []);
 	assertEquals(diffFields(base, { ...base, title: "Brand sprint" }), ["title"]);
 	assertEquals(diffFields(base, { ...base, status: "published", updatedAt: T2 }), []);
 });
 
-Deno.test("diffFields: object fields compare by value, not key order", () => {
+test("diffFields: object fields compare by value, not key order", () => {
 	const base = listing();
 	const reordered = { ...base, seo: { seoDescription: "", seoTitle: "" } };
 	assertEquals(diffFields(base, reordered), []);
@@ -220,7 +221,7 @@ Deno.test("diffFields: object fields compare by value, not key order", () => {
 // #endregion
 
 // #region Section patches
-Deno.test("buildPatch sends every field of each dirty section and nothing else", () => {
+test("buildPatch sends every field of each dirty section and nothing else", () => {
 	const base = listing();
 	const seoOnly = { ...base, seo: { seoTitle: "Logo design", seoDescription: "" } };
 	const patch = buildPatch(seoOnly, diffFields(base, seoOnly), T0);
@@ -241,7 +242,7 @@ Deno.test("buildPatch sends every field of each dirty section and nothing else",
 	assertEquals(UpdateListingInputSchema.safeParse(basics).success, true);
 });
 
-Deno.test("buildPatch leaves the delivery model off a product", () => {
+test("buildPatch leaves the delivery model off a product", () => {
 	const product = listing({
 		id: "prd-23456789ab",
 		kind: "product",
@@ -260,7 +261,7 @@ Deno.test("buildPatch leaves the delivery model off a product", () => {
 	assertEquals(patch.title, "Icon pack");
 });
 
-Deno.test("reconcileDraft adopts what the server normalised and keeps later edits", () => {
+test("reconcileDraft adopts what the server normalised and keeps later edits", () => {
 	const base = listing();
 	const typed = { ...base, tags: ["branding", " logo "], title: "Logo sprint" };
 	const sent = buildPatch(typed, diffFields(base, typed), T0);
@@ -272,7 +273,7 @@ Deno.test("reconcileDraft adopts what the server normalised and keeps later edit
 	assertEquals(next.updatedAt, T2);
 });
 
-Deno.test("reconcileDraft takes a field the server re-derived when the seller left it alone", () => {
+test("reconcileDraft takes a field the server re-derived when the seller left it alone", () => {
 	const base = listing();
 	const typed = { ...base, serviceType: "Session" as const };
 	const sent = buildPatch(typed, diffFields(base, typed), T0);
@@ -292,7 +293,7 @@ Deno.test("reconcileDraft takes a field the server re-derived when the seller le
 // #endregion
 
 // #region Save state transitions
-Deno.test("nextSaveState: edits, saves, failures and conflicts", () => {
+test("nextSaveState: edits, saves, failures and conflicts", () => {
 	const step = (
 		from: SaveState,
 		type: "edited" | "started" | "failed" | "conflicted" | "reloaded",
@@ -309,7 +310,7 @@ Deno.test("nextSaveState: edits, saves, failures and conflicts", () => {
 	assertEquals(step("conflict", "reloaded"), "saved");
 });
 
-Deno.test("isOwnBump: only fields this tab saved or beaconed count as ours", () => {
+test("isOwnBump: only fields this tab saved or beaconed count as ours", () => {
 	const base = listing();
 	const bumped = { ...base, updatedAt: T1, media: [slot(1)] };
 	assertEquals(isOwnBump(bumped, base, null), true);
@@ -321,13 +322,13 @@ Deno.test("isOwnBump: only fields this tab saved or beaconed count as ours", () 
 // #endregion
 
 // #region Beacon payload
-Deno.test("beaconFlush: nothing to send when clean or in conflict", () => {
+test("beaconFlush: nothing to send when clean or in conflict", () => {
 	const base = listing();
 	assertEquals(beaconFlush(base, base, "saved"), null);
 	assertEquals(beaconFlush(base, { ...base, title: "x" }, "conflict"), null);
 });
 
-Deno.test("beaconFlush: a section patch the update route accepts, and the values it carries", () => {
+test("beaconFlush: a section patch the update route accepts, and the values it carries", () => {
 	const base = listing();
 	const typed = { ...base, seo: { seoTitle: "Logo design", seoDescription: "Fast." } };
 	const flushed = beaconFlush(base, typed, "dirty");
@@ -340,7 +341,7 @@ Deno.test("beaconFlush: a section patch the update route accepts, and the values
 // #endregion
 
 // #region Store
-Deno.test("store: an edit saves after the debounce with a section patch", async () => {
+test("store: an edit saves after the debounce with a section patch", async () => {
 	const { fake, clock } = setup();
 	edit("title", "Logo sprint");
 	assertEquals(saveState.value, "dirty");
@@ -356,7 +357,7 @@ Deno.test("store: an edit saves after the debounce with a section patch", async 
 	configureWorkspace();
 });
 
-Deno.test("store: with auto-save off an edit waits for Save now, and switching it on saves", async () => {
+test("store: with auto-save off an edit waits for Save now, and switching it on saves", async () => {
 	const { fake, clock } = setup();
 	setAutoSave(false);
 	edit("title", "Logo sprint");
@@ -379,7 +380,7 @@ Deno.test("store: with auto-save off an edit waits for Save now, and switching i
 	configureWorkspace();
 });
 
-Deno.test("store: a stale save from another tab enters conflict, and edits wait", async () => {
+test("store: a stale save from another tab enters conflict, and edits wait", async () => {
 	const { fake, server, clock } = setup();
 	server.listing = { ...server.listing, title: "Their title", updatedAt: T1 };
 	edit("title", "My title");
@@ -400,7 +401,7 @@ Deno.test("store: a stale save from another tab enters conflict, and edits wait"
 	configureWorkspace();
 });
 
-Deno.test("store: Reload theirs discards local edits", async () => {
+test("store: Reload theirs discards local edits", async () => {
 	const { server } = setup();
 	server.listing = { ...server.listing, title: "Their title", updatedAt: T1 };
 	edit("title", "My title");
@@ -414,7 +415,7 @@ Deno.test("store: Reload theirs discards local edits", async () => {
 	configureWorkspace();
 });
 
-Deno.test("store: a 409 our own beacon caused is retried silently", async () => {
+test("store: a 409 our own beacon caused is retried silently", async () => {
 	const { fake, server } = setup();
 	edit("title", "Logo sprint");
 	const sent: Array<[string, string]> = [];
@@ -432,7 +433,7 @@ Deno.test("store: a 409 our own beacon caused is retried silently", async () => 
 	configureWorkspace();
 });
 
-Deno.test("store: a showcase write that moved updatedAt is not a conflict", async () => {
+test("store: a showcase write that moved updatedAt is not a conflict", async () => {
 	const { server } = setup(listing({ media: [slot(1), slot(2)] }));
 	assertEquals(await removeMedia(2), true);
 	assertEquals(server.listing.updatedAt, T1);
@@ -444,7 +445,7 @@ Deno.test("store: a showcase write that moved updatedAt is not a conflict", asyn
 	configureWorkspace();
 });
 
-Deno.test("store: a failed save waits for Retry", async () => {
+test("store: a failed save waits for Retry", async () => {
 	const { fake } = setup();
 	fake.script({ ok: false, message: "Network error — please try again." });
 	edit("title", "Logo sprint");
@@ -457,7 +458,7 @@ Deno.test("store: a failed save waits for Retry", async () => {
 	configureWorkspace();
 });
 
-Deno.test("store: a save refused on a field keeps the field's sentence until a save lands (T&S P2a)", async () => {
+test("store: a save refused on a field keeps the field's sentence until a save lands (T&S P2a)", async () => {
 	const { fake } = setup();
 	fake.script({
 		ok: false,
@@ -475,7 +476,7 @@ Deno.test("store: a save refused on a field keeps the field's sentence until a s
 	configureWorkspace();
 });
 
-Deno.test("store: requestStatus reports a commit, and refuses while a save has failed", async () => {
+test("store: requestStatus reports a commit, and refuses while a save has failed", async () => {
 	const { fake } = setup();
 	assertEquals(await requestStatus("published"), true);
 	fake.script({ ok: false, message: "Network error — please try again." });
@@ -486,7 +487,7 @@ Deno.test("store: requestStatus reports a commit, and refuses while a save has f
 	configureWorkspace();
 });
 
-Deno.test("store: emptying the cover promotes the next still and sends the kept items", async () => {
+test("store: emptying the cover promotes the next still and sends the kept items", async () => {
 	const [cover, video, still] = [slot(1), slot(2, "video"), slot(3)];
 	const { fake } = setup(listing({ media: [cover, video, still] }));
 	await removeMedia(1);
@@ -501,7 +502,7 @@ Deno.test("store: emptying the cover promotes the next still and sends the kept 
 // #endregion
 
 // #region Labels and panel
-Deno.test("saveLabel and readinessSentence read as meta text", () => {
+test("saveLabel and readinessSentence read as meta text", () => {
 	assertEquals(saveLabel("saved", 1_000, 3_400), { text: "Saved · 2s ago", action: null });
 	assertEquals(saveLabel("saving", null, 0).text, "Saving…");
 	assertEquals(saveLabel("dirty", null, 0), { text: "Unsaved changes", action: "save" });
@@ -517,7 +518,7 @@ Deno.test("saveLabel and readinessSentence read as meta text", () => {
 	);
 });
 
-Deno.test("workspacePanelOf: inspector on Edit, client drawer on ?client=, none on Preview", () => {
+test("workspacePanelOf: inspector on Edit, client drawer on ?client=, none on Preview", () => {
 	assertEquals(workspacePanelOf({ tab: "edit" }), "inspector");
 	assertEquals(workspacePanelOf({ tab: "clients", client: "@ada" }), "client");
 	assertEquals(workspacePanelOf({ tab: "edit", client: "@ada" }), "client");
@@ -528,7 +529,7 @@ Deno.test("workspacePanelOf: inspector on Edit, client drawer on ?client=, none 
 });
 // #endregion
 
-Deno.test("nextWorkspaceUrl keeps a section on Edit only and a buyer on Clients only", () => {
+test("nextWorkspaceUrl keeps a section on Edit only and a buyer on Clients only", () => {
 	const editing = { ...WORKSPACE_DEFAULTS, section: "seo" as const };
 	assertEquals(nextWorkspaceUrl(editing, { section: "media" }).section, "media");
 	assertEquals("section" in nextWorkspaceUrl(editing, { tab: "preview" }), false);
@@ -541,7 +542,7 @@ Deno.test("nextWorkspaceUrl keeps a section on Edit only and a buyer on Clients 
 	);
 });
 
-Deno.test("activeSectionOf: the last section past the reading line, or the last at the bottom", () => {
+test("activeSectionOf: the last section past the reading line, or the last at the bottom", () => {
 	const tops = [
 		{ section: "media" as const, top: -900 },
 		{ section: "basics" as const, top: 120 },
@@ -613,7 +614,7 @@ interface AddressPort {
 	reload(): void;
 }
 
-Deno.test("on a sub-page the Edit tab swaps the workspace in, and other tabs navigate", () => {
+test("on a sub-page the Edit tab swaps the workspace in, and other tabs navigate", () => {
 	withAddress("/catalogue/svc-23456789ab/plan", null, (port) => {
 		const swapped: string[] = [];
 		resetWorkspace();
@@ -632,7 +633,7 @@ Deno.test("on a sub-page the Edit tab swaps the workspace in, and other tabs nav
 	});
 });
 
-Deno.test("the workspace writes its address only over its own path, never a sub-page's", () => {
+test("the workspace writes its address only over its own path, never a sub-page's", () => {
 	withAddress("/catalogue/svc-23456789ab/questions", { fClientNav: true }, (port) => {
 		resetWorkspace();
 		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
@@ -649,7 +650,7 @@ Deno.test("the workspace writes its address only over its own path, never a sub-
 	});
 });
 
-Deno.test("a traversal onto a workspace entry while a sub-page shows swaps the workspace in", () => {
+test("a traversal onto a workspace entry while a sub-page shows swaps the workspace in", () => {
 	withAddress("/catalogue/svc-23456789ab/questions", { fClientNav: true }, (port) => {
 		const swapped: string[] = [];
 		resetWorkspace();
@@ -680,7 +681,7 @@ Deno.test("a traversal onto a workspace entry while a sub-page shows swaps the w
 	});
 });
 
-Deno.test("a swapped-in body's older read keeps the draft and its pending save", async () => {
+test("a swapped-in body's older read keeps the draft and its pending save", async () => {
 	const { fake, clock } = setup();
 	edit("title", "Logo sprint");
 	assertEquals(saveState.value, "dirty");
@@ -698,7 +699,7 @@ Deno.test("a swapped-in body's older read keeps the draft and its pending save",
 	configureWorkspace();
 });
 
-Deno.test("a swapped-in body's read that predates a landed save keeps the saved copy", async () => {
+test("a swapped-in body's read that predates a landed save keeps the saved copy", async () => {
 	const { clock } = setup();
 	edit("title", "Logo sprint");
 	clock.fire();
@@ -711,7 +712,7 @@ Deno.test("a swapped-in body's read that predates a landed save keeps the saved 
 	configureWorkspace();
 });
 
-Deno.test("with auto-save off, unsaved edits survive a swap for the leave guard", () => {
+test("with auto-save off, unsaved edits survive a swap for the leave guard", () => {
 	setup();
 	setAutoSave(false);
 	edit("title", "Logo sprint");
@@ -723,7 +724,7 @@ Deno.test("with auto-save off, unsaved edits survive a swap for the leave guard"
 	configureWorkspace();
 });
 
-Deno.test("a later read with nothing in hand replaces the copy, and another listing resets", () => {
+test("a later read with nothing in hand replaces the copy, and another listing resets", () => {
 	setup();
 	hydrateWorkspace(listing({ title: "Their title", updatedAt: T1 }), WORKSPACE_DEFAULTS);
 	assertEquals(draft.value?.title, "Their title");

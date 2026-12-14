@@ -13,6 +13,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { computePosition } from "./useFloating.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 type Rect = Parameters<typeof computePosition>[0];
@@ -83,7 +84,7 @@ function settle(
 }
 // #endregion
 
-Deno.test("computePosition: prefers the requested side when it fits", () => {
+test("computePosition: prefers the requested side when it fits", () => {
 	const t = trigger(100);
 	const r = place(t, 200, 200);
 	assertEquals(r.placement, "bottom-start");
@@ -91,19 +92,19 @@ Deno.test("computePosition: prefers the requested side when it fits", () => {
 	assertEquals(r.left, 100);
 });
 
-Deno.test("computePosition: flips when the requested side lacks room and the other has more", () => {
+test("computePosition: flips when the requested side lacks room and the other has more", () => {
 	// Trigger low on the screen: 100px below, 588px above.
 	const t = trigger(588);
 	assertEquals(place(t, 300, 300).placement, "top-start");
 });
 
-Deno.test("computePosition: reports the space left on the side it resolved to", () => {
+test("computePosition: reports the space left on the side it resolved to", () => {
 	const t = trigger(100);
 	// bottom: viewport height - padding - (trigger bottom + offset) = 720 - 8 - 136
 	assertEquals(place(t, 200, 200).availableHeight, 576);
 });
 
-Deno.test("computePosition: the flip is idempotent once the panel is capped", () => {
+test("computePosition: the flip is idempotent once the panel is capped", () => {
 	/*
 	 * The band where the loop actually bites, and it is narrow on purpose — a fixture outside it
 	 * passes whether or not the fix is present, which is how a vacuous regression test gets written.
@@ -135,7 +136,7 @@ Deno.test("computePosition: the flip is idempotent once the panel is capped", ()
 	assertEquals(settle(low, 600), ["top-start", "top-start", "top-start", "top-start"]);
 });
 
-Deno.test("computePosition: a capped height still positions the panel it actually drew", () => {
+test("computePosition: a capped height still positions the panel it actually drew", () => {
 	// Rendered 88, natural 600, resolved to `top`: the panel's top edge must be offset by the box it
 	// occupies, not by the box it wanted — otherwise a capped panel floats away from its trigger.
 	const t = trigger(600, 32);
@@ -144,7 +145,7 @@ Deno.test("computePosition: a capped height still positions the panel it actuall
 	assertEquals(r.top, 508); // trigger top (600) - rendered height (88) - offset (4)
 });
 
-Deno.test("computePosition: defaults the natural size to the rendered size", () => {
+test("computePosition: defaults the natural size to the rendered size", () => {
 	// A caller that cannot measure a natural size gets exactly the pre-existing behaviour.
 	const t = trigger(588);
 	const withDefault = computePosition(
@@ -160,7 +161,7 @@ Deno.test("computePosition: defaults the natural size to the rendered size", () 
 	assertEquals(withDefault.top, place(t, 300, 300).top);
 });
 
-Deno.test("computePosition: clamps into the viewport inset by the collision padding", () => {
+test("computePosition: clamps into the viewport inset by the collision padding", () => {
 	const t = trigger(100, 32, 1200, 60); // trigger near the right edge
 	const r = place(t, 200, 200);
 	assertEquals(r.left, VIEWPORT.width - 240 - PAD);

@@ -8,6 +8,7 @@ import type { State } from "@web/utils/state.ts";
 import { honoApiMount } from "@features/http/core/fresh-mount.ts";
 import { type ApiRouteFiles, loadApiApp } from "@features/http/core/hono-app.ts";
 import type { MiddlewareModule } from "@features/http/core/route-table.ts";
+import { test } from "@projective/testing";
 
 /**
  * RT5's routing contract: every file under `routes/api` answers the same sample URLs whichever router
@@ -254,7 +255,7 @@ async function both(f: Fixture, sample: Sample) {
 
 // #region Tests
 
-Deno.test("api-routing: three sample URLs per /api file reach the same file, pattern, params and chain", async () => {
+test("api-routing: three sample URLs per /api file reach the same file, pattern, params and chain", async () => {
 	const f = await loadFixture();
 	assert(f.methods.size > 400, `expected the whole /api tree, found ${f.methods.size} files`);
 	const mismatches: string[] = [];
@@ -286,7 +287,7 @@ Deno.test("api-routing: three sample URLs per /api file reach the same file, pat
 	assertEquals(viaHono, samples);
 });
 
-Deno.test("api-routing: HEAD, and a method a file has no handler for, answer as Fresh answers", async () => {
+test("api-routing: HEAD, and a method a file has no handler for, answer as Fresh answers", async () => {
 	const f = await loadFixture();
 	const mismatches: string[] = [];
 	let refused = 0;
@@ -313,7 +314,7 @@ Deno.test("api-routing: HEAD, and a method a file has no handler for, answer as 
 	assert(refused > 0, "no file was asked for a method it lacks");
 });
 
-Deno.test("api-routing: paths no /api file answers fall through to the same answer", async () => {
+test("api-routing: paths no /api file answers fall through to the same answer", async () => {
 	const f = await loadFixture();
 	const paths = [
 		"/api",

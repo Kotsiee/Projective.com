@@ -6,6 +6,8 @@ import {
 	setFundingIoForTesting,
 } from "@server/services/finance/funding-charge.ts";
 import { locksQuote, withStandInPostgrest } from "@server/services/finance/fx-quotes.testing.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * get-side-effects_test — PRD-C11's regression gate: rendering a page writes nothing.
@@ -67,9 +69,9 @@ const WEB = new URL("../", import.meta.url);
 
 /** Every source file under `dir`, tests excluded. */
 async function* sources(dir: URL): AsyncGenerator<URL> {
-	for await (const entry of Deno.readDir(dir)) {
-		const url = new URL(entry.isDirectory ? `${entry.name}/` : entry.name, dir);
-		if (entry.isDirectory) yield* sources(url);
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const url = new URL(entry.isDirectory() ? `${entry.name}/` : entry.name, dir);
+		if (entry.isDirectory()) yield* sources(url);
 		else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) yield url;
 	}
 }
@@ -81,22 +83,22 @@ async function getTimeModules(): Promise<string[]> {
 	for await (const file of sources(new URL("routes/", WEB))) {
 		if (!rel(file).startsWith("routes/api/")) out.push(rel(file));
 	}
-	for await (const feature of Deno.readDir(new URL("features/", WEB))) {
-		if (!feature.isDirectory) continue;
+	for (const feature of await readdir(new URL("features/", WEB), { withFileTypes: true })) {
+		if (!feature.isDirectory()) continue;
 		const base = new URL(`features/${feature.name}/`, WEB);
 		try {
 			for await (const file of sources(new URL("routes/", base))) out.push(rel(file));
 		} catch (error) {
-			if (!(error instanceof Deno.errors.NotFound)) throw error;
+			if ((error as { code?: string }).code !== "ENOENT") throw error;
 		}
 		try {
-			for await (const entry of Deno.readDir(new URL("core/", base))) {
-				if (entry.isFile && /(-ssr\.ts|-slots?\.tsx)$/.test(entry.name)) {
+			for (const entry of await readdir(new URL("core/", base), { withFileTypes: true })) {
+				if (entry.isFile() && /(-ssr\.ts|-slots?\.tsx)$/.test(entry.name)) {
 					out.push(`features/${feature.name}/core/${entry.name}`);
 				}
 			}
 		} catch (error) {
-			if (!(error instanceof Deno.errors.NotFound)) throw error;
+			if ((error as { code?: string }).code !== "ENOENT") throw error;
 		}
 	}
 	return out.sort();
@@ -117,10 +119,10 @@ export function namedWrites(source: string): string[] {
 // #endregion
 
 // #region The gate
-Deno.test("GET gate: no page, screen or render-time loader names a write that moved to a POST", async () => {
+test("GET gate: no page, screen or render-time loader names a write that moved to a POST", async () => {
 	const findings: string[] = [];
 	for (const path of await getTimeModules()) {
-		const hits = namedWrites(await Deno.readTextFile(new URL(path, WEB)));
+		const hits = namedWrites(await readFile(new URL(path, WEB), "utf8"));
 		for (const name of hits) {
 			const door = MOVED_WRITES.find((w) => w.name === name)!.door;
 			findings.push(`${path} names ${name}; that write is ${door}`);
@@ -129,7 +131,7 @@ Deno.test("GET gate: no page, screen or render-time loader names a write that mo
 	assertEquals(findings, []);
 });
 
-Deno.test("GET gate: the scan covers the conversation page and the loaders it reaches", async () => {
+test("GET gate: the scan covers the conversation page and the loaders it reaches", async () => {
 	const modules = await getTimeModules();
 	for (
 		const expected of [
@@ -144,7 +146,7 @@ Deno.test("GET gate: the scan covers the conversation page and the loaders it re
 	assert(!modules.some((m) => m.startsWith("routes/api/")), "API routes are out of scope");
 });
 
-Deno.test("GET gate: an import or a call is caught; a comment or a longer name is not", () => {
+test("GET gate: an import or a call is caught; a comment or a longer name is not", () => {
 	assertEquals(
 		namedWrites('import { markConversationRead } from "x";\nawait markConversationRead(id, a);'),
 		["markConversationRead"],
@@ -159,7 +161,7 @@ Deno.test("GET gate: an import or a call is caught; a comment or a longer name i
 const PAYER = "6ce1906f-caab-4708-a19e-df3d8960666e";
 const FUNDED = "0f0e0d0c-0b0a-4908-8706-050403020100";
 
-Deno.test("GET gate: pricing a stage or a revision in the payer's own currency locks no quote", async () => {
+test("GET gate: pricing a stage or a revision in the payer's own currency locks no quote", async () => {
 	for (const refTable of ["project_stages", "revisions"] as const) {
 		setFundingIoForTesting({
 			resolveOwner: () =>

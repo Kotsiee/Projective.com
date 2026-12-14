@@ -10,6 +10,8 @@ import {
 	visibilityOf,
 	workPieceOf,
 } from "./live-profile.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-profile_test — the profile document's mapping onto the `ProfileView` SSOT for a business
@@ -63,7 +65,7 @@ function raw(overrides: Partial<RawProfile> = {}): RawProfile {
 // #endregion
 
 // #region Business facts
-Deno.test("mapProfileView — a business editor's facts: console + settings hrefs, the reason, the owner", () => {
+test("mapProfileView — a business editor's facts: console + settings hrefs, the reason, the owner", () => {
 	const view = mapProfileView(raw({
 		visibility: "invite_only",
 		viewer_is_owner: true,
@@ -80,7 +82,7 @@ Deno.test("mapProfileView — a business editor's facts: console + settings href
 	assertStrictEquals(ProfileViewSchema.safeParse(view).success, true);
 });
 
-Deno.test("mapProfileView — a stranger on a business holds no doors and is told nothing", () => {
+test("mapProfileView — a stranger on a business holds no doors and is told nothing", () => {
 	const view = mapProfileView(raw({
 		workspace: { hidden_reason: null, viewer_edits: false, viewer_settings: false },
 		contact: { handle: "danielokafor", name: null },
@@ -91,7 +93,7 @@ Deno.test("mapProfileView — a stranger on a business holds no doors and is tol
 	assertStrictEquals(view.visibility, "public");
 });
 
-Deno.test("mapProfileView — an unknown hidden reason reads as none, a missing owner as no target", () => {
+test("mapProfileView — an unknown hidden reason reads as none, a missing owner as no target", () => {
 	const view = mapProfileView(raw({
 		workspace: { hidden_reason: "suspended", viewer_edits: false, viewer_settings: true },
 		contact: { handle: null, name: null },
@@ -101,7 +103,7 @@ Deno.test("mapProfileView — an unknown hidden reason reads as none, a missing 
 	assertStrictEquals(view.messageTo, undefined);
 });
 
-Deno.test("mapProfileView — a business carries no Standing and no adornments, whatever the read says", () => {
+test("mapProfileView — a business carries no Standing and no adornments, whatever the read says", () => {
 	const view = mapProfileView(raw({
 		standing: { level: 3, label: "Trusted" },
 		adornments: ["top_rated"],
@@ -129,7 +131,7 @@ function teamRaw(overrides: Partial<RawProfile> = {}): RawProfile {
 	});
 }
 
-Deno.test("mapProfileView — a team editor's facts: Manage team + Settings hrefs and the reason", () => {
+test("mapProfileView — a team editor's facts: Manage team + Settings hrefs and the reason", () => {
 	const view = mapProfileView(teamRaw({
 		viewer_is_owner: true,
 		workspace: { hidden_reason: "draft", viewer_edits: true, viewer_settings: true },
@@ -143,7 +145,7 @@ Deno.test("mapProfileView — a team editor's facts: Manage team + Settings href
 	assertStrictEquals(ProfileViewSchema.safeParse(view).success, true);
 });
 
-Deno.test("mapProfileView — a team lead or member holds no doors; a stranger is told nothing", () => {
+test("mapProfileView — a team lead or member holds no doors; a stranger is told nothing", () => {
 	const member = mapProfileView(teamRaw({
 		workspace: { hidden_reason: "archived", viewer_edits: false, viewer_settings: false },
 	}));
@@ -158,7 +160,7 @@ Deno.test("mapProfileView — a team lead or member holds no doors; a stranger i
 	assertEquals(stranger.workspace, { hiddenReason: null, consoleHref: null, settingsHref: null });
 });
 
-Deno.test("mapProfileView — a team's Message reaches its owner; no owner on the read, no target", () => {
+test("mapProfileView — a team's Message reaches its owner; no owner on the read, no target", () => {
 	// `dm-northloop` resolves nobody — a DM is person-to-person — so the owner is the recipient.
 	const view = mapProfileView(
 		teamRaw({ contact: { handle: "kwamemensah", name: "Kwame Mensah" } }),
@@ -168,7 +170,7 @@ Deno.test("mapProfileView — a team's Message reaches its owner; no owner on th
 	assertStrictEquals(mapProfileView(teamRaw()).messageTo, undefined);
 });
 
-Deno.test("mapProfileView — a team's and a business's invite_only read as private; a person's scale is its own", () => {
+test("mapProfileView — a team's and a business's invite_only read as private; a person's scale is its own", () => {
 	assertStrictEquals(mapProfileView(raw({ visibility: "invite_only" })).visibility, "private");
 	assertStrictEquals(mapProfileView(teamRaw({ visibility: "invite_only" })).visibility, "private");
 	assertStrictEquals(mapProfileView(teamRaw({ visibility: "unlisted" })).visibility, "unlisted");
@@ -176,7 +178,7 @@ Deno.test("mapProfileView — a team's and a business's invite_only read as priv
 	assertStrictEquals(visibilityOf("invite_only", "user"), "public");
 });
 
-Deno.test("mapProfileView — a team keeps its Standing, with the factors behind the rung", () => {
+test("mapProfileView — a team keeps its Standing, with the factors behind the rung", () => {
 	const view = mapProfileView(teamRaw({
 		standing: {
 			level: 2,
@@ -198,7 +200,7 @@ Deno.test("mapProfileView — a team keeps its Standing, with the factors behind
 	assertStrictEquals(ProfileViewSchema.safeParse(view).success, true);
 });
 
-Deno.test("standingFactorsOf — no row, or an unreadable figure, cites no factor at all", () => {
+test("standingFactorsOf — no row, or an unreadable figure, cites no factor at all", () => {
 	assertStrictEquals(standingFactorsOf(undefined), undefined);
 	assertStrictEquals(standingFactorsOf(null), undefined);
 	assertStrictEquals(
@@ -225,7 +227,7 @@ Deno.test("standingFactorsOf — no row, or an unreadable figure, cites no facto
 // #endregion
 
 // #region Other kinds unchanged
-Deno.test("mapProfileView — a freelancer grows no workspace facts and no message target", () => {
+test("mapProfileView — a freelancer grows no workspace facts and no message target", () => {
 	const freelancer = mapProfileView(raw({
 		owner_type: "user",
 		kind: "freelancer",
@@ -237,7 +239,7 @@ Deno.test("mapProfileView — a freelancer grows no workspace facts and no messa
 	assertStrictEquals(freelancer.messageTo, undefined);
 });
 
-Deno.test("mapProfileView — a freelancer's rung never carries the rates behind it", () => {
+test("mapProfileView — a freelancer's rung never carries the rates behind it", () => {
 	const freelancer = mapProfileView(raw({
 		owner_type: "user",
 		kind: "freelancer",
@@ -256,7 +258,7 @@ Deno.test("mapProfileView — a freelancer's rung never carries the rates behind
 	assertEquals(freelancer.stats.standing, { level: 2, label: "Established" });
 });
 
-Deno.test("standingFactorsOf — the efficiency terms' baseline flag and weighted figures (PM-WP5b)", () => {
+test("standingFactorsOf — the efficiency terms' baseline flag and weighted figures (PM-WP5b)", () => {
 	const base = {
 		stages_completed: 8,
 		completion_rate: "1.0000",
@@ -300,7 +302,7 @@ Deno.test("standingFactorsOf — the efficiency terms' baseline flag and weighte
 // #endregion
 
 // #region Roster
-Deno.test("rosterOf — a business row carries since; a row without one carries none", () => {
+test("rosterOf — a business row carries since; a row without one carries none", () => {
 	const doc: RawRoster = {
 		departments: [],
 		members: [
@@ -332,7 +334,7 @@ Deno.test("rosterOf — a business row carries since; a row without one carries 
 	assertStrictEquals("skills" in members[0], false);
 });
 
-Deno.test("rosterOf — a team row carries its public role, since and at most two skill labels", () => {
+test("rosterOf — a team row carries its public role, since and at most two skill labels", () => {
 	const doc: RawRoster = {
 		departments: [],
 		members: [
@@ -371,13 +373,13 @@ Deno.test("rosterOf — a team row carries its public role, since and at most tw
 const STORAGE = "https://storage.example.test";
 
 function withStorage<T>(run: () => T): T {
-	const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
-	Deno.env.set("SUPABASE_PUBLIC_URL", STORAGE);
+	const previous = process.env.SUPABASE_PUBLIC_URL;
+	process.env.SUPABASE_PUBLIC_URL = STORAGE;
 	try {
 		return run();
 	} finally {
-		if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
-		else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+		if (previous === undefined) delete process.env.SUPABASE_PUBLIC_URL;
+		else process.env.SUPABASE_PUBLIC_URL = previous;
 	}
 }
 
@@ -421,7 +423,7 @@ const rawPiece = (over: Partial<RawPiece> = {}): RawPiece => ({
 	...over,
 });
 
-Deno.test("workPieceOf — items keep their order and kind; the first is the tile", () =>
+test("workPieceOf — items keep their order and kind; the first is the tile", () =>
 	withStorage(() => {
 		const piece = workPieceOf(rawPiece())!;
 		assertEquals(piece.items.map((i) => i.kind), ["video", "model", "image"]);
@@ -437,7 +439,7 @@ Deno.test("workPieceOf — items keep their order and kind; the first is the til
 		assertEquals(piece.cover, undefined);
 	}));
 
-Deno.test("workPieceOf — a still cover overrides the tile; the href is its largest tier", () =>
+test("workPieceOf — a still cover overrides the tile; the href is its largest tier", () =>
 	withStorage(() => {
 		const piece = workPieceOf(rawPiece({ cover: still("c1"), cover_file_id: "c1" }))!;
 		assertEquals(piece.cover?.fileId, "c1");
@@ -446,7 +448,7 @@ Deno.test("workPieceOf — a still cover overrides the tile; the href is its lar
 		assertEquals(piece.items.length, 3);
 	}));
 
-Deno.test("workPieceOf — a model is never guessed from a mime, a video never drawn as a model", () =>
+test("workPieceOf — a model is never guessed from a mime, a video never drawn as a model", () =>
 	withStorage(() => {
 		const piece = workPieceOf(rawPiece({
 			items: [
@@ -457,7 +459,7 @@ Deno.test("workPieceOf — a model is never guessed from a mime, a video never d
 		assertEquals(piece.items.map((i) => i.kind), ["image", "video"]);
 	}));
 
-Deno.test("workPieceOf — nothing drawable is no piece", () =>
+test("workPieceOf — nothing drawable is no piece", () =>
 	withStorage(() => {
 		assertEquals(workPieceOf(rawPiece({ items: [] })), null);
 		assertEquals(workPieceOf(rawPiece({ items: [{ kind: "image", media: { junk: true } }] })), null);

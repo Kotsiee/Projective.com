@@ -28,6 +28,7 @@ import {
 	setConsoleUrl,
 	toggleSelect,
 } from "./console-store.ts";
+import { test } from "@projective/testing";
 
 const BASE: ConsoleUrlState = { ...CONSOLE_DEFAULTS };
 const ORDER = ["svc-a", "svc-b", "svc-c", "svc-d", "svc-e"];
@@ -38,7 +39,7 @@ function selected(state: SelectionState): string[] {
 }
 
 // #region URL merging
-Deno.test("a new sort key opens in its natural direction; a named direction is kept", () => {
+test("a new sort key opens in its natural direction; a named direction is kept", () => {
 	assertEquals(mergeConsoleUrl(BASE, { sort: "title" }).dir, "asc");
 	assertEquals(mergeConsoleUrl(BASE, { sort: "views" }).dir, "desc");
 	assertEquals(mergeConsoleUrl(BASE, { sort: "title", dir: "desc" }).dir, "desc");
@@ -46,20 +47,20 @@ Deno.test("a new sort key opens in its natural direction; a named direction is k
 	assertEquals(mergeConsoleUrl(titled, { dir: "desc" }), { ...titled, dir: "desc" });
 });
 
-Deno.test("a product scope drops the delivery-model facet", () => {
+test("a product scope drops the delivery-model facet", () => {
 	const modelled = mergeConsoleUrl(BASE, { model: ["Pipeline", "Session"] });
 	assertEquals(modelled.model, ["Pipeline", "Session"]);
 	assertEquals(mergeConsoleUrl(modelled, { type: "product" }).model, []);
 	assertEquals(mergeConsoleUrl(modelled, { type: "service" }).model, ["Pipeline", "Session"]);
 });
 
-Deno.test("the client drawer exists only on the clients view", () => {
+test("the client drawer exists only on the clients view", () => {
 	const drawer = mergeConsoleUrl(BASE, { view: "clients", client: "@ada_lin" });
 	assertEquals(drawer.client, "@ada_lin");
 	assertEquals(mergeConsoleUrl(drawer, { view: "listings" }).client, undefined);
 });
 
-Deno.test("closing the create modal drops its seed", () => {
+test("closing the create modal drops its seed", () => {
 	const open = mergeConsoleUrl(BASE, {
 		createOpen: true,
 		createKind: "service",
@@ -75,7 +76,7 @@ Deno.test("closing the create modal drops its seed", () => {
 	assertEquals(consoleHref(closed), "/catalogue");
 });
 
-Deno.test("clearing a facet removes it from the address", () => {
+test("clearing a facet removes it from the address", () => {
 	const faceted = mergeConsoleUrl(BASE, { status: ["draft", "archived"], create: ["educate"] });
 	assertEquals(consoleHref(faceted), "/catalogue?status=draft,archived&category=educate");
 	assertEquals(
@@ -88,12 +89,12 @@ Deno.test("clearing a facet removes it from the address", () => {
 	);
 });
 
-Deno.test("the console opens on every status but Archived", () => {
+test("the console opens on every status but Archived", () => {
 	assertEquals(BASE.status, ["draft", "published", "paused"]);
 	assertEquals(listParamsOf(BASE).status, ["draft", "published", "paused"]);
 });
 
-Deno.test("a merged state is canonical: its own href parses back to it", () => {
+test("a merged state is canonical: its own href parses back to it", () => {
 	const patches: Partial<ConsoleUrlState>[] = [
 		{ view: "analytics", period: "12m" },
 		{ type: "service", model: ["Group Session"], status: ["paused", "draft"], sort: "price" },
@@ -107,7 +108,7 @@ Deno.test("a merged state is canonical: its own href parses back to it", () => {
 	}
 });
 
-Deno.test("the address keeps parameters the console does not own", () => {
+test("the address keeps parameters the console does not own", () => {
 	const state = mergeConsoleUrl(BASE, { status: ["draft"] });
 	assertEquals(
 		consoleLocation(state, "?status=published&tkv=tkt-23456789ab"),
@@ -119,7 +120,7 @@ Deno.test("the address keeps parameters the console does not own", () => {
 // #endregion
 
 // #region Listings query
-Deno.test("list params follow the URL, its highlights included", () => {
+test("list params follow the URL, its highlights included", () => {
 	const state = mergeConsoleUrl(BASE, {
 		type: "service",
 		model: ["Pipeline"],
@@ -151,7 +152,7 @@ Deno.test("list params follow the URL, its highlights included", () => {
 	assertEquals(listParamsOf(BASE).search, undefined);
 });
 
-Deno.test("the read key ignores what does not change the listings read", () => {
+test("the read key ignores what does not change the listings read", () => {
 	const key = listQueryKey(BASE);
 	assertEquals(listQueryKey(mergeConsoleUrl(BASE, { view: "analytics" })), key);
 	assertEquals(listQueryKey(mergeConsoleUrl(BASE, { createOpen: true })), key);
@@ -160,7 +161,7 @@ Deno.test("the read key ignores what does not change the listings read", () => {
 	assertEquals(listQueryKey(mergeConsoleUrl(BASE, { team: "north-loop" })), key);
 });
 
-Deno.test("the quick filters are the highlight facet, toggled one at a time", () => {
+test("the quick filters are the highlight facet, toggled one at a time", () => {
 	assertEquals(quickFiltersOf([]), NO_QUICK_FILTERS);
 	assertEquals(quickFiltersOf(["best-selling"]), { ...NO_QUICK_FILTERS, bestSelling: true });
 	assertEquals(highlightsWith(["attention"], "bestSelling", true), ["attention", "best-selling"]);
@@ -172,7 +173,7 @@ Deno.test("the quick filters are the highlight facet, toggled one at a time", ()
 	);
 });
 
-Deno.test("a team console keeps its team through every merge", () => {
+test("a team console keeps its team through every merge", () => {
 	const team = canonicalConsoleUrl({ team: "north-loop" });
 	assertEquals(mergeConsoleUrl(team, { view: "clients", status: ["draft"] }).team, "north-loop");
 	assertEquals(
@@ -183,20 +184,20 @@ Deno.test("a team console keeps its team through every merge", () => {
 // #endregion
 
 // #region Selection reducer
-Deno.test("a range runs between anchor and target in shown order, either way round", () => {
+test("a range runs between anchor and target in shown order, either way round", () => {
 	assertEquals(rangeBetween(ORDER, "svc-b", "svc-d"), ["svc-b", "svc-c", "svc-d"]);
 	assertEquals(rangeBetween(ORDER, "svc-d", "svc-b"), ["svc-b", "svc-c", "svc-d"]);
 	assertEquals(rangeBetween(ORDER, "svc-z", "svc-b"), ["svc-b"]);
 });
 
-Deno.test("a plain toggle flips one listing and moves the anchor", () => {
+test("a plain toggle flips one listing and moves the anchor", () => {
 	const on = reduceSelection(NONE, { type: "toggle", id: "svc-b", order: ORDER });
 	assertEquals([selected(on), on.anchor], [["svc-b"], "svc-b"]);
 	const off = reduceSelection(on, { type: "toggle", id: "svc-b", order: ORDER });
 	assertEquals([selected(off), off.anchor], [[], "svc-b"]);
 });
 
-Deno.test("a shift toggle selects the range from the anchor and keeps the anchor", () => {
+test("a shift toggle selects the range from the anchor and keeps the anchor", () => {
 	const first = reduceSelection(NONE, { type: "toggle", id: "svc-b", order: ORDER });
 	const range = reduceSelection(first, { type: "toggle", id: "svc-d", order: ORDER, range: true });
 	assertEquals(selected(range), ["svc-b", "svc-c", "svc-d"]);
@@ -205,7 +206,7 @@ Deno.test("a shift toggle selects the range from the anchor and keeps the anchor
 	assertEquals(selected(back), ["svc-a", "svc-b", "svc-c", "svc-d"]);
 });
 
-Deno.test("a shift toggle on a selected target clears the range", () => {
+test("a shift toggle on a selected target clears the range", () => {
 	const all = reduceSelection({ selected: new Set(ORDER), anchor: "svc-a" }, {
 		type: "toggle",
 		id: "svc-c",
@@ -215,7 +216,7 @@ Deno.test("a shift toggle on a selected target clears the range", () => {
 	assertEquals(selected(all), ["svc-d", "svc-e"]);
 });
 
-Deno.test("a shift toggle without a shown anchor is a plain toggle", () => {
+test("a shift toggle without a shown anchor is a plain toggle", () => {
 	const lone = reduceSelection({ selected: new Set(), anchor: "svc-gone" }, {
 		type: "toggle",
 		id: "svc-c",
@@ -225,7 +226,7 @@ Deno.test("a shift toggle without a shown anchor is a plain toggle", () => {
 	assertEquals([selected(lone), lone.anchor], [["svc-c"], "svc-c"]);
 });
 
-Deno.test("all, clear and keep", () => {
+test("all, clear and keep", () => {
 	const all = reduceSelection(NONE, { type: "all", order: ORDER });
 	assertEquals(selected(all), ORDER);
 	assertEquals(reduceSelection(all, { type: "clear" }), NONE);
@@ -296,7 +297,7 @@ function seed(ids: readonly string[]): void {
 	consoleUrl.value = { ...CONSOLE_DEFAULTS };
 }
 
-Deno.test("toggleSelect ranges over the listings as shown", () => {
+test("toggleSelect ranges over the listings as shown", () => {
 	seed(ORDER);
 	toggleSelect("svc-e");
 	toggleSelect("svc-c", true);
@@ -306,7 +307,7 @@ Deno.test("toggleSelect ranges over the listings as shown", () => {
 	assertEquals(selection.value.size, ORDER.length);
 });
 
-Deno.test("leaving the listings view clears the selection", () => {
+test("leaving the listings view clears the selection", () => {
 	seed(ORDER);
 	selectAll();
 	setConsoleUrl({ view: "analytics" });

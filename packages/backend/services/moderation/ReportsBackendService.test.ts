@@ -6,6 +6,7 @@ import {
 	type ReportsDeps,
 	type ViewItemRow,
 } from "./ReportsBackendService.ts";
+import { test } from "@projective/testing";
 
 /*
  * Filing a report (T&S R1). The database's half — immutability, the reporter rule, one pending report
@@ -76,7 +77,7 @@ function fakes(
 }
 // #endregion
 
-Deno.test("a subject the reporter cannot read answers 404 and files nothing", async () => {
+test("a subject the reporter cannot read answers 404 and files nothing", async () => {
 	const { deps, calls } = fakes(null);
 	const res = await ReportsBackendService.fileReport(
 		REPORTER,
@@ -88,7 +89,7 @@ Deno.test("a subject the reporter cannot read answers 404 and files nothing", as
 	assertEquals(calls.doors.length, 0);
 });
 
-Deno.test("a readable subject is filed with a snapshot of the stored row and its author", async () => {
+test("a readable subject is filed with a snapshot of the stored row and its author", async () => {
 	const { deps, calls } = fakes(MESSAGE);
 	const res = await ReportsBackendService.fileReport(
 		REPORTER,
@@ -107,7 +108,7 @@ Deno.test("a readable subject is filed with a snapshot of the stored row and its
 	}]]);
 });
 
-Deno.test("a person cannot choose the fragmentation detector's reason", async () => {
+test("a person cannot choose the fragmentation detector's reason", async () => {
 	const { deps, calls } = fakes(MESSAGE);
 	const res = await ReportsBackendService.fileReport(
 		REPORTER,
@@ -118,7 +119,7 @@ Deno.test("a person cannot choose the fragmentation detector's reason", async ()
 	assertEquals(calls.reads.length, 0);
 });
 
-Deno.test("a signed-out caller is told to sign in", async () => {
+test("a signed-out caller is told to sign in", async () => {
 	const { deps } = fakes(MESSAGE);
 	const res = await ReportsBackendService.fileReport(
 		{ userId: "", contextId: "", contextType: "personal" },
@@ -128,7 +129,7 @@ Deno.test("a signed-out caller is told to sign in", async () => {
 	assertEquals(res.status, 401);
 });
 
-Deno.test("a reported file's bytes are frozen at evidence/{report}/{file}", async () => {
+test("a reported file's bytes are frozen at evidence/{report}/{file}", async () => {
 	const { deps, calls } = fakes({
 		id: SUBJECT,
 		owner_user_id: AUTHOR,
@@ -150,7 +151,7 @@ Deno.test("a reported file's bytes are frozen at evidence/{report}/{file}", asyn
 	assertEquals(calls.copies, [["personal", `${AUTHOR}/brief.pdf`, REPORT, SUBJECT]]);
 });
 
-Deno.test("the door's refusals map to 409 and 429", async () => {
+test("the door's refusals map to 409 and 429", async () => {
 	const already = await ReportsBackendService.fileReport(
 		REPORTER,
 		{ subjectType: "dm_message", subjectId: SUBJECT, reason: "harassment" },
@@ -165,7 +166,7 @@ Deno.test("the door's refusals map to 409 and 429", async () => {
 	assertEquals(capped.status, 429);
 });
 
-Deno.test("an automated finding refuses anything beyond ids, categories and scores", async () => {
+test("an automated finding refuses anything beyond ids, categories and scores", async () => {
 	const { deps, calls } = fakes(null);
 	const res = await ReportsBackendService.fileAutomatedFinding({
 		detector: "fragmentation",
@@ -185,7 +186,7 @@ Deno.test("an automated finding refuses anything beyond ids, categories and scor
 });
 
 // #region A /view page's Report entry (T&S R2)
-Deno.test("a /view item offers its signed-in viewer the subject alone, read under their JWT", async () => {
+test("a /view item offers its signed-in viewer the subject alone, read under their JWT", async () => {
 	const { deps, calls } = fakes(null, undefined, {
 		data: { subjectType: "service", subjectId: SUBJECT, authorId: AUTHOR },
 		error: null,
@@ -195,7 +196,7 @@ Deno.test("a /view item offers its signed-in viewer the subject alone, read unde
 	assertEquals(calls.viewReads, [["reporter-jwt", "svc-abcdefghjk"]]);
 });
 
-Deno.test("a /view item offers no Report on the viewer's own item, to a guest, or when the read fails", async () => {
+test("a /view item offers no Report on the viewer's own item, to a guest, or when the read fails", async () => {
 	const own = fakes(null, undefined, {
 		data: { subjectType: "listing", subjectId: SUBJECT, authorId: REPORTER.userId },
 		error: null,

@@ -23,6 +23,8 @@ import {
 	TEAM_PROFILE_PARTS,
 	TEAM_SETUP_STEPS,
 } from "./discovery-score.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The Discovery Score's contract (Decisions #670, #675): every step, factor, signal, weight and tier
@@ -32,8 +34,9 @@ import {
  */
 
 // #region The SQL
-const SQL = Deno.readTextFileSync(
+const SQL = readFileSync(
 	new URL("../../../supabase/migrations/00001400_functions_search.sql", import.meta.url),
+	"utf8",
 ).replace(/\r\n/g, "\n");
 
 /** The Discovery Score region, comments stripped (they may name what the code must never read). */
@@ -72,7 +75,7 @@ function factors(text: string): [string, number][] {
 // #endregion
 
 // #region Weights
-Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 40", () => {
+test("the setup steps are the SQL's, in order, and each subject's sum to 40", () => {
 	assertEquals(
 		steps("fn_compute_freelancer_discovery_score"),
 		FREELANCER_SETUP_STEPS.map((s) => [s.id, s.points]),
@@ -86,7 +89,7 @@ Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 40
 	}
 });
 
-Deno.test("the growth factors and their signals are the SQL's, and sum to 60", () => {
+test("the growth factors and their signals are the SQL's, and sum to 60", () => {
 	const shared = [
 		body("fn_discovery_catalog_factor"),
 		body("fn_discovery_ratings_factor"),
@@ -110,7 +113,7 @@ Deno.test("the growth factors and their signals are the SQL's, and sum to 60", (
 	);
 });
 
-Deno.test("the profile step's parts are the SQL's, in order, and sum to the step (Decision #687)", () => {
+test("the profile step's parts are the SQL's, in order, and sum to the step (Decision #687)", () => {
 	const parts = [
 		...body("fn_compute_freelancer_discovery_score").matchAll(
 			/fn_discovery_part\('([a-z_]+)', '(?:[^']|'')+', (\d+),/g,
@@ -122,7 +125,7 @@ Deno.test("the profile step's parts are the SQL's, in order, and sum to the step
 	assert(body("fn_discovery_step").includes("'parts'"), "a step carries its parts");
 });
 
-Deno.test("a team's profile step's parts are the SQL's, in order, and sum to the step (Decision #719)", () => {
+test("a team's profile step's parts are the SQL's, in order, and sum to the step (Decision #719)", () => {
 	const parts = [
 		...body("fn_compute_team_discovery_score").matchAll(
 			/fn_discovery_part\('([a-z_]+)', '(?:[^']|'')+', (\d+),/g,
@@ -133,7 +136,7 @@ Deno.test("a team's profile step's parts are the SQL's, in order, and sum to the
 	assertEquals(TEAM_PROFILE_PARTS.reduce((sum, p) => sum + p.points, 0), profile.points);
 });
 
-Deno.test("a step from an older cached document parses with no parts", () => {
+test("a step from an older cached document parses with no parts", () => {
 	const item = DiscoveryChecklistItemSchema.parse({
 		id: "setup_account",
 		title: "Verify email & account details",
@@ -168,7 +171,7 @@ function stepStages(fn: string): [string, string | null][] {
 	]);
 }
 
-Deno.test("every step names its journey phase, the SQL's as the types' (Decision #690)", () => {
+test("every step names its journey phase, the SQL's as the types' (Decision #690)", () => {
 	for (const fn of ["fn_compute_freelancer_discovery_score", "fn_compute_team_discovery_score"]) {
 		for (const [id, stage] of stepStages(fn)) {
 			assert(stage !== null, `${fn}: ${id} names no stage`);
@@ -190,7 +193,7 @@ Deno.test("every step names its journey phase, the SQL's as the types' (Decision
 	}
 });
 
-Deno.test("an older cached step with no stage reads its phase from the table (Decision #690)", () => {
+test("an older cached step with no stage reads its phase from the table (Decision #690)", () => {
 	const item = DiscoveryChecklistItemSchema.parse({
 		id: "setup_first_service",
 		title: "Publish a service",
@@ -206,7 +209,7 @@ Deno.test("an older cached step with no stage reads its phase from the table (De
 	assertEquals(discoveryStageOf({ id: "setup_unknown", stage: null }), "trust");
 });
 
-Deno.test("the journey — Go live waits for Profile & trust; the phase is the first one open", () => {
+test("the journey — Go live waits for Profile & trust; the phase is the first one open", () => {
 	const step = (id: string, completed: boolean, group: string | null = null) => ({
 		id,
 		completed,
@@ -259,7 +262,7 @@ Deno.test("the journey — Go live waits for Profile & trust; the phase is the f
 	assertEquals(DISCOVERY_JOURNEY.map((p) => p.n), [1, 2, 3, 4]);
 });
 
-Deno.test("the first offers are alternatives in the SQL as in the types (Decision #689)", () => {
+test("the first offers are alternatives in the SQL as in the types (Decision #689)", () => {
 	const sql = stepGroups("fn_compute_freelancer_discovery_score");
 	const grouped = Object.fromEntries(Object.entries(sql).filter(([, g]) => g !== null));
 	assertEquals(grouped, FREELANCER_STEP_GROUPS);
@@ -275,7 +278,7 @@ Deno.test("the first offers are alternatives in the SQL as in the types (Decisio
 	);
 });
 
-Deno.test("discoverySetupComplete — every ungrouped step, and any one step of each group", () => {
+test("discoverySetupComplete — every ungrouped step, and any one step of each group", () => {
 	const step = (id: string, completed: boolean, group: string | null = null) => ({
 		id,
 		completed,
@@ -308,7 +311,7 @@ Deno.test("discoverySetupComplete — every ungrouped step, and any one step of 
 	);
 });
 
-Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
+test("the tier cut-offs are fn_discovery_tier's", () => {
 	const cuts = [...body("fn_discovery_tier").matchAll(/WHEN p_score >= (\d+) THEN '([a-z_]+)'/g)]
 		.map((m) => [m[2], Number(m[1])]);
 	assertEquals(
@@ -330,9 +333,10 @@ Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
 	assertEquals(discoveryTierOf(100), "top_tier");
 });
 
-Deno.test("the rail bar's default is the seeded platform param and the Emerging floor", () => {
-	const seed = Deno.readTextFileSync(
+test("the rail bar's default is the seeded platform param and the Emerging floor", () => {
+	const seed = readFileSync(
 		new URL("../../../supabase/migrations/00005001_seed_platform_params.sql", import.meta.url),
+		"utf8",
 	);
 	assert(
 		/'discovery_rail_min_score',\s*'50'/.test(seed),
@@ -357,14 +361,14 @@ Deno.test("the rail bar's default is the seeded platform param and the Emerging 
 // #endregion
 
 // #region Earned only
-Deno.test("the engine reads no plan, entitlement, subscription, promotion, billing or wallet", () => {
+test("the engine reads no plan, entitlement, subscription, promotion, billing or wallet", () => {
 	const forbidden =
 		/\b(billing\.|subscriptions?\b|entitlements?\b|plan_|_plan\b|plans\b|promotions?\b|boosts?\b|finance\.wallets|wallet_)/i;
 	const hit = REGION.match(forbidden);
 	assertEquals(hit?.[0] ?? null, null, "the Discovery Score is earned only (Decision #675)");
 });
 
-Deno.test("growthActions — the open signals the owner can act on, the most points first", () => {
+test("growthActions — the open signals the owner can act on, the most points first", () => {
 	const factorsDoc = DISCOVERY_FACTORS.map((f) => ({
 		id: f.id,
 		title: f.id,

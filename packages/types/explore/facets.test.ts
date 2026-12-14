@@ -11,6 +11,7 @@ import {
 	rangeFacetValue,
 	ratingFacetValue,
 } from "./facets.ts";
+import { test } from "@projective/testing";
 
 /**
  * The facet helpers are the one place "is this filter set" is decided, and three surfaces read the
@@ -46,14 +47,14 @@ const skill: Facet = FacetSchema.parse({
 });
 
 // #region Defaults
-Deno.test("an absent or empty selection is the default for every facet kind", () => {
+test("an absent or empty selection is the default for every facet kind", () => {
 	for (const f of [price, rating, delivery, skill]) {
 		assertEquals(facetIsDefault(f, undefined), true);
 		assertEquals(facetIsDefault(f, []), true);
 	}
 });
 
-Deno.test("a range at its own bounds, a rating of zero and the loosest milestone are defaults too", () => {
+test("a range at its own bounds, a rating of zero and the loosest milestone are defaults too", () => {
 	assertEquals(facetIsDefault(price, ["0", "500"]), true);
 	assertEquals(facetIsDefault(price, ["0", "400"]), false);
 	assertEquals(facetIsDefault(rating, ["0"]), true);
@@ -65,7 +66,7 @@ Deno.test("a range at its own bounds, a rating of zero and the loosest milestone
 // #endregion
 
 // #region Value readers
-Deno.test("rangeFacetValue orders, clamps, and reads the legacy single 'up to' form", () => {
+test("rangeFacetValue orders, clamps, and reads the legacy single 'up to' form", () => {
 	assertEquals(rangeFacetValue(price, ["400", "100"]), [100, 400]);
 	assertEquals(rangeFacetValue(price, ["-5", "9999"]), [0, 500]);
 	assertEquals(rangeFacetValue(price, ["250"]), [0, 250]);
@@ -73,14 +74,14 @@ Deno.test("rangeFacetValue orders, clamps, and reads the legacy single 'up to' f
 	assertEquals(rangeFacetValue(price, undefined), [0, 500]);
 });
 
-Deno.test("ratingFacetValue is zero for anything that is not a positive number", () => {
+test("ratingFacetValue is zero for anything that is not a positive number", () => {
 	assertEquals(ratingFacetValue(["4.5"]), 4.5);
 	assertEquals(ratingFacetValue(["-1"]), 0);
 	assertEquals(ratingFacetValue(["x"]), 0);
 	assertEquals(ratingFacetValue(undefined), 0);
 });
 
-Deno.test("milestoneFacetValue snaps to a real stop and defaults to the last one", () => {
+test("milestoneFacetValue snaps to a real stop and defaults to the last one", () => {
 	assertEquals(milestoneFacetValue(delivery, ["8"]), 7);
 	assertEquals(milestoneFacetValue(delivery, ["1000"]), 90);
 	assertEquals(milestoneFacetValue(delivery, undefined), 90);
@@ -88,7 +89,7 @@ Deno.test("milestoneFacetValue snaps to a real stop and defaults to the last one
 // #endregion
 
 // #region Normalisation
-Deno.test("normaliseFacetValues collapses a default to the empty list and tidies the rest", () => {
+test("normaliseFacetValues collapses a default to the empty list and tidies the rest", () => {
 	assertEquals(normaliseFacetValues(price, ["0", "500"]), []);
 	assertEquals(normaliseFacetValues(price, ["400", "100"]), ["100", "400"]);
 	assertEquals(normaliseFacetValues(rating, ["7"]), ["5"]);
@@ -99,7 +100,7 @@ Deno.test("normaliseFacetValues collapses a default to the empty list and tidies
 // #endregion
 
 // #region Merge
-Deno.test("mergeFacets lets a runtime facet replace a static one by id and appends the rest in order", () => {
+test("mergeFacets lets a runtime facet replace a static one by id and appends the rest in order", () => {
 	const dynamicRating: Facet = FacetSchema.parse({
 		id: "rating",
 		label: "Seller rating",

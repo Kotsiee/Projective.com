@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { detectPlatform, type PushInputs, pushStateFor } from "./push-device-model.ts";
+import { test } from "@projective/testing";
 
 const BASE: PushInputs = {
 	publicKey: "BPub",
@@ -11,7 +12,7 @@ const BASE: PushInputs = {
 	stopped: false,
 };
 
-Deno.test("pushStateFor — push not configured, or no Push API: nothing renders", () => {
+test("pushStateFor — push not configured, or no Push API: nothing renders", () => {
 	assertEquals(pushStateFor({ ...BASE, publicKey: null }), { kind: "hidden" });
 	assertEquals(pushStateFor({ ...BASE, platform: "unsupported" }), { kind: "hidden" });
 	assertEquals(pushStateFor({ ...BASE, publicKey: null, simulated: "granted" }), {
@@ -19,7 +20,7 @@ Deno.test("pushStateFor — push not configured, or no Push API: nothing renders
 	});
 });
 
-Deno.test("pushStateFor — the real browser: never asked, blocked, iOS outside the Home Screen, subscribed", () => {
+test("pushStateFor — the real browser: never asked, blocked, iOS outside the Home Screen, subscribed", () => {
 	assertEquals(pushStateFor(BASE), { kind: "off", publicKey: "BPub" });
 	assertEquals(pushStateFor({ ...BASE, permission: "granted" }), {
 		kind: "off",
@@ -44,7 +45,7 @@ Deno.test("pushStateFor — the real browser: never asked, blocked, iOS outside 
 	);
 });
 
-Deno.test("pushStateFor — a shared browser: a subscription that is not the caller's own device reads off", () => {
+test("pushStateFor — a shared browser: a subscription that is not the caller's own device reads off", () => {
 	// Someone else turned alerts on in this browser, or its row was released: B must not see "on".
 	assertEquals(
 		pushStateFor({
@@ -57,7 +58,7 @@ Deno.test("pushStateFor — a shared browser: a subscription that is not the cal
 	);
 });
 
-Deno.test("pushStateFor — a browser whose device the system turned off reads stopped, so Settings offers Turn on again", () => {
+test("pushStateFor — a browser whose device the system turned off reads stopped, so Settings offers Turn on again", () => {
 	const held = {
 		...BASE,
 		permission: "granted" as const,
@@ -74,7 +75,7 @@ Deno.test("pushStateFor — a browser whose device the system turned off reads s
 	});
 });
 
-Deno.test("pushStateFor — every simulated pushPermission state wins over the real browser", () => {
+test("pushStateFor — every simulated pushPermission state wins over the real browser", () => {
 	const real = { ...BASE, permission: "denied" as const, platform: "unsupported" as const };
 	assertEquals(pushStateFor({ ...real, simulated: "prompt" }), { kind: "off", publicKey: "BPub" });
 	assertEquals(pushStateFor({ ...real, simulated: "granted" }), {
@@ -89,7 +90,7 @@ Deno.test("pushStateFor — every simulated pushPermission state wins over the r
 	});
 });
 
-Deno.test("detectPlatform — iOS Safari in a tab is not installed; a Home-Screen app or a desktop browser is supported", () => {
+test("detectPlatform — iOS Safari in a tab is not installed; a Home-Screen app or a desktop browser is supported", () => {
 	const standalone = (on: boolean) =>
 		({
 			PushManager: class {},

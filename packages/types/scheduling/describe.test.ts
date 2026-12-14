@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { IsoDate } from "./civil.ts";
 import { type DescribableRule, describePreset, describeRule } from "./describe.ts";
 import { SCHEDULE_TEMPLATES } from "./templates.ts";
+import { test } from "@projective/testing";
 
 /** Rule sentences: the plan §5.3 example verbatim, every pattern, and locale-driven names. */
 
@@ -14,14 +15,14 @@ const base: DescribableRule = {
 	endsOn: null,
 };
 
-Deno.test("the plan's example sentence", () => {
+test("the plan's example sentence", () => {
 	assertEquals(
 		describeRule(base),
 		"Every other Wednesday from 6 Oct · 06:00–12:00, 14:00–19:00",
 	);
 });
 
-Deno.test("each pattern and effect reads as a sentence", () => {
+test("each pattern and effect reads as a sentence", () => {
 	const nine = [{ start: 540, end: 1020 }];
 	const cases: [Partial<DescribableRule>, string][] = [
 		[
@@ -116,13 +117,13 @@ Deno.test("each pattern and effect reads as a sentence", () => {
 	for (const [over, expected] of cases) assertEquals(describeRule({ ...base, ...over }), expected);
 });
 
-Deno.test("weekday and month names come from the locale", () => {
+test("weekday and month names come from the locale", () => {
 	const sentence = describeRule(base, "fr-FR");
 	assertEquals(sentence.includes("mercredi"), true, sentence);
 	assertEquals(sentence.includes("oct."), true, sentence);
 });
 
-Deno.test("a preset summary counts its rules", () => {
+test("a preset summary counts its rules", () => {
 	const vip = SCHEDULE_TEMPLATES.find((t) => t.key === "vip_intensive");
 	if (!vip) throw new Error("missing vip template");
 	const description = describePreset(vip);

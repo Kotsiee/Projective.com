@@ -7,6 +7,8 @@ import { clearRequestStore, listStubApplications, recordStubApplication } from "
 import type { ReadActor } from "../read-actor.ts";
 import { JUNO_HIRE_INTAKE, stubProfileOverview } from "../profile/test-doubles.ts";
 import { MessagingBackendService } from "../messaging/MessagingBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 stubProfileOverview({ juno: { hireIntake: JUNO_HIRE_INTAKE } });
 
@@ -27,11 +29,11 @@ const actorOf = (userId: string): ReadActor => ({
 const CLIENT = actorOf("u-handshake-client");
 
 function withEnv<T>(name: string, value: string, run: () => Promise<T>): Promise<T> {
-	const previous = Deno.env.get(name);
-	Deno.env.set(name, value);
+	const previous = process.env[name];
+	process.env[name] = value;
 	return run().finally(() => {
-		if (previous === undefined) Deno.env.delete(name);
-		else Deno.env.set(name, previous);
+		if (previous === undefined) delete process.env[name];
+		else process.env[name] = previous;
 	});
 }
 
@@ -58,7 +60,7 @@ function hireOf(slug: string, stageId: string, message = ""): HireInvitation {
 }
 
 // #region 48-day lockout
-Deno.test("a decline locks re-invitation for exactly 48 days and the refusal carries the ISO instant it reopens", async () => {
+test("a decline locks re-invitation for exactly 48 days and the refusal carries the ISO instant it reopens", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	const { slug, stageId } = await freshProject("Lockout probe");
@@ -92,7 +94,7 @@ Deno.test("a decline locks re-invitation for exactly 48 days and the refusal car
 	hireLimiter.reset();
 });
 
-Deno.test("the eleventh hire inside ten minutes is refused 429 with the instant it may retry", async () => {
+test("the eleventh hire inside ten minutes is refused 429 with the instant it may retry", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	const { slug, stageId } = await freshProject("Rate probe");
@@ -108,7 +110,7 @@ Deno.test("the eleventh hire inside ten minutes is refused 429 with the instant 
 // #endregion
 
 // #region Intro message
-Deno.test("a hire with an intro posts it into the pair's conversation; without one, no conversation opens", async () => {
+test("a hire with an intro posts it into the pair's conversation; without one, no conversation opens", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	const { slug, stageId } = await freshProject("Intro probe");
@@ -135,7 +137,7 @@ Deno.test("a hire with an intro posts it into the pair's conversation; without o
 // #endregion
 
 // #region Application and answers
-Deno.test("an application is recorded pending, and a second one for the same seat is refused", async () => {
+test("an application is recorded pending, and a second one for the same seat is refused", async () => {
 	clearRequestStore();
 	const freelancer = actorOf("u-handshake-freelancer");
 	const input = {
@@ -159,7 +161,7 @@ Deno.test("an application is recorded pending, and a second one for the same sea
 	assertEquals(second.errors, { stageId: "duplicate" });
 });
 
-Deno.test("an invitee answers every invitation of a request together; a guest cannot", async () => {
+test("an invitee answers every invitation of a request together; a guest cannot", async () => {
 	clearRequestStore();
 	const answered = await ProjectBackendService.respondToInvitations(
 		{ invitationIds: ["inv-a", "inv-b"], accept: false },
@@ -177,7 +179,7 @@ Deno.test("an invitee answers every invitation of a request together; a guest ca
 	assertEquals(guest.status, 401);
 });
 
-Deno.test("the sent list narrows to one team's applications, and to one project within it", () => {
+test("the sent list narrows to one team's applications, and to one project within it", () => {
 	clearRequestStore();
 	const lead = actorOf("u-handshake-lead");
 	const team = "00000000-0000-4000-8000-0000000000c5";
@@ -200,7 +202,7 @@ Deno.test("the sent list narrows to one team's applications, and to one project 
 	assertEquals(listStubApplications(actorOf("u-someone-else"), undefined, team), []);
 });
 
-Deno.test("confirming an applicant's seat answers with where the seat is funded", async () => {
+test("confirming an applicant's seat answers with where the seat is funded", async () => {
 	clearRequestStore();
 	const confirmed = await ProjectBackendService.acceptApplication(
 		{ applicationId: "app-1" },

@@ -27,6 +27,8 @@ import {
 	toTicketExited,
 	toTicketFairExitPreview,
 } from "./live-settlement.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /*
  * The Fair Exit read and door answer in jsonb whose keys are the SQL function's (Decision #198). A
@@ -122,7 +124,7 @@ function previewPayload(over: Record<string, unknown> = {}): Record<string, unkn
 // #endregion
 
 // #region Preview
-Deno.test("the preview maps every tier by its own key, in tier order, labelled server-side", () => {
+test("the preview maps every tier by its own key, in tier order, labelled server-side", () => {
 	const p = toFairExitPreview(previewPayload(), "stg");
 	assertEquals(p.tiers.map((q) => q.tier), [0, 25, 50, 75, 100]);
 	const half = p.tiers[2];
@@ -145,7 +147,7 @@ Deno.test("the preview maps every tier by its own key, in tier order, labelled s
 	FairExitPreviewSchema.parse(p);
 });
 
-Deno.test("an unknown floor is never trusted to raise a payout", () => {
+test("an unknown floor is never trusted to raise a payout", () => {
 	const floors = toFairExitFloors([{
 		ticket_id: TICKET,
 		ticket_title: "x",
@@ -156,7 +158,7 @@ Deno.test("an unknown floor is never trusted to raise a payout", () => {
 	assertEquals(toFairExitPreview(previewPayload({ lowest_floor: 90 }), "stg").lowestFloor, 0);
 });
 
-Deno.test("a tier the function did not answer reads as an empty quote, never a neighbour's", () => {
+test("a tier the function did not answer reads as an empty quote, never a neighbour's", () => {
 	const p = toFairExitPreview(previewPayload({ tiers: [QUOTES[0]] }), "stg");
 	assertEquals(p.tiers.map((q) => q.tier), [0, 25, 50, 75, 100]);
 	assertEquals(p.tiers[2].freelancerPaidCents, 0, "tier 50 was not answered");
@@ -164,7 +166,7 @@ Deno.test("a tier the function did not answer reads as an empty quote, never a n
 	FairExitPreviewSchema.parse(p);
 });
 
-Deno.test("a blocked preview is never exitable, whatever the flag says", () => {
+test("a blocked preview is never exitable, whatever the flag says", () => {
 	for (const blocked of ["settled", "nothing_held"] as const) {
 		const p = toFairExitPreview(previewPayload({ blocked, exitable: true }), "stg");
 		assertEquals(p.exitable, false, blocked);
@@ -174,14 +176,14 @@ Deno.test("a blocked preview is never exitable, whatever the flag says", () => {
 	assertEquals(toFairExitPreview(previewPayload({ exitable: "true" }), "stg").exitable, false);
 });
 
-Deno.test("prepaid money is carried through from the quote", () => {
+test("prepaid money is carried through from the quote", () => {
 	const tiers = QUOTES.map((q) => ({ ...q, prepaid_cents: 2250000 }));
 	const p = toFairExitPreview(previewPayload({ tiers }), "stg");
 	assertEquals(p.prepaidCents, 2250000);
 	assertStringIncludes(p.prepaidLabel, "22,500.00");
 });
 
-Deno.test("an empty answer degrades to zeros and a safe name, still schema-valid", () => {
+test("an empty answer degrades to zeros and a safe name, still schema-valid", () => {
 	const p = toFairExitPreview({}, "stg");
 	assertEquals(p.exitable, false);
 	assertEquals(p.stageName, "This stage");
@@ -191,7 +193,7 @@ Deno.test("an empty answer degrades to zeros and a safe name, still schema-valid
 // #endregion
 
 // #region Door
-Deno.test("the door's answer maps onto StageExited", () => {
+test("the door's answer maps onto StageExited", () => {
 	const e = toStageExited(
 		{
 			tier: 50,
@@ -226,7 +228,7 @@ Deno.test("the door's answer maps onto StageExited", () => {
 	StageExitedSchema.parse(e);
 });
 
-Deno.test("the notice says what the contest window will settle, and the tickets it closed", () => {
+test("the notice says what the contest window will settle, and the tickets it closed", () => {
 	const base = toStageExited(
 		{
 			freelancer_paid_cents: 2137500,
@@ -256,7 +258,7 @@ Deno.test("the notice says what the contest window will settle, and the tickets 
 	);
 });
 
-Deno.test("the ticket door's preview and answer", () => {
+test("the ticket door's preview and answer", () => {
 	const p = toTicketFairExitPreview({
 		ticket_id: TICKET,
 		ticket_title: "Mobile screens",
@@ -306,7 +308,7 @@ Deno.test("the ticket door's preview and answer", () => {
 	assertEquals(toTicketExited({ mode: "refunded", tier: 70 }, "tkt-abcdefghjk", 50).settleTier, 50);
 });
 
-Deno.test("a ticket's Fair Exit state, or null when it is not a window this reader may see", () => {
+test("a ticket's Fair Exit state, or null when it is not a window this reader may see", () => {
 	const s = toFairExitState({
 		window_id: "6d0f8b2f-09b0-4a38-8d00-397f7ffd035c",
 		ticket_id: TICKET,
@@ -351,8 +353,8 @@ function functionBody(sql: string, signature: string): string {
 	return sql.slice(start, end);
 }
 
-Deno.test("every key the mappers read is one the SQL emits", () => {
-	const sql = Deno.readTextFileSync(new URL(SQL, REPO));
+test("every key the mappers read is one the SQL emits", () => {
+	const sql = readFileSync(new URL(SQL, REPO), "utf8");
 	assertStringIncludes(
 		functionBody(sql, "projects.fn_fair_exit_quote("),
 		"projects.fn_fair_exit_quote_for(p_stage_id, NULL, p_tier, false)",
@@ -493,9 +495,10 @@ Deno.test("every key the mappers read is one the SQL emits", () => {
 	}
 });
 
-Deno.test("the preview is callable by a signed-in user, the quote by nobody", () => {
-	const grants = Deno.readTextFileSync(
+test("the preview is callable by a signed-in user, the quote by nobody", () => {
+	const grants = readFileSync(
 		new URL("supabase/migrations/00002510_permissions_function_grants.sql", REPO),
+		"utf8",
 	);
 	assert(
 		/GRANT EXECUTE ON FUNCTION projects\.preview_stage_fair_exit \(uuid, uuid\) TO authenticated;/
@@ -535,7 +538,7 @@ Deno.test("the preview is callable by a signed-in user, the quote by nobody", ()
 // #region Cancelling an engagement (Decisions #456, #467)
 const STAGE = "2756102c-7332-4015-a56f-147ee334fc4f";
 
-Deno.test("the cancel preview maps a brief's answer, kind and blocked reason included", () => {
+test("the cancel preview maps a brief's answer, kind and blocked reason included", () => {
 	const p = toProjectCancelPreview({
 		project_id: "7f930a97-cfa8-4784-a7d0-61c913c2f3ce",
 		kind: "project",
@@ -587,7 +590,7 @@ Deno.test("the cancel preview maps a brief's answer, kind and blocked reason inc
 	assertEquals(odd.kind, "project");
 });
 
-Deno.test("the cancel door's answer and its notice", () => {
+test("the cancel door's answer and its notice", () => {
 	const c = toProjectCancelled({
 		project_id: "x",
 		kind: "project",
@@ -628,7 +631,7 @@ Deno.test("the cancel door's answer and its notice", () => {
 	);
 });
 
-Deno.test("an open dispute and money still held are 409s the dialog can name", () => {
+test("an open dispute and money still held are 409s the dialog can name", () => {
 	const dispute = settlementRefusal({
 		code: "PD409",
 		message: "dispute_open: this payment is held",
@@ -644,8 +647,8 @@ Deno.test("an open dispute and money still held are 409s the dialog can name", (
 	assertStringIncludes(held.message, "booked sittings");
 });
 
-Deno.test("every key the cancel mappers read is one the SQL emits, through one settle-first helper", () => {
-	const sql = Deno.readTextFileSync(new URL(SQL, REPO));
+test("every key the cancel mappers read is one the SQL emits, through one settle-first helper", () => {
+	const sql = readFileSync(new URL(SQL, REPO), "utf8");
 	const preview = functionBody(sql, "projects.preview_project_cancel(");
 	const helper = functionBody(sql, "projects.fn_settle_project_escrow(");
 	const door = functionBody(sql, "projects.cancel_project(");
@@ -691,8 +694,9 @@ Deno.test("every key the cancel mappers read is one the SQL emits, through one s
 		);
 	}
 
-	const status = Deno.readTextFileSync(
+	const status = readFileSync(
 		new URL("supabase/migrations/00001100_functions_projects_read_access.sql", REPO),
+		"utf8",
 	);
 	assertStringIncludes(
 		status,
@@ -702,9 +706,10 @@ Deno.test("every key the cancel mappers read is one the SQL emits, through one s
 	assertStringIncludes(status, "HINT = 'cancel'");
 });
 
-Deno.test("the cancel doors are callable by a signed-in user, the helper by nobody", () => {
-	const grants = Deno.readTextFileSync(
+test("the cancel doors are callable by a signed-in user, the helper by nobody", () => {
+	const grants = readFileSync(
 		new URL("supabase/migrations/00002510_permissions_function_grants.sql", REPO),
+		"utf8",
 	);
 	assert(
 		/GRANT EXECUTE ON FUNCTION projects\.preview_project_cancel \(uuid\) TO authenticated;/.test(
@@ -724,7 +729,7 @@ Deno.test("the cancel doors are callable by a signed-in user, the helper by nobo
 // #endregion
 
 // #region Completing an engagement (EX1, Decision #546)
-Deno.test("the completion preview maps the function's keys and trusts no unknown reason", () => {
+test("the completion preview maps the function's keys and trusts no unknown reason", () => {
 	const preview = toProjectCompletePreview({
 		kind: "service",
 		completable: true,
@@ -752,7 +757,7 @@ Deno.test("the completion preview maps the function's keys and trusts no unknown
 	assertEquals(lying.completable, false, "a named block is never completable");
 });
 
-Deno.test("the completion answer and its notice", () => {
+test("the completion answer and its notice", () => {
 	const done = toProjectCompleted({
 		kind: "project",
 		status: "completed",
@@ -768,9 +773,10 @@ Deno.test("the completion answer and its notice", () => {
 	);
 });
 
-Deno.test("the keys the completion mappers read are the functions' own", () => {
-	const sql = Deno.readTextFileSync(
+test("the keys the completion mappers read are the functions' own", () => {
+	const sql = readFileSync(
 		new URL("supabase/migrations/00001100_functions_projects_read_access.sql", REPO),
+		"utf8",
 	);
 	for (
 		const key of [
@@ -786,9 +792,10 @@ Deno.test("the keys the completion mappers read are the functions' own", () => {
 	}
 });
 
-Deno.test("the completion doors are callable by a signed-in user, the completer by nobody", () => {
-	const grants = Deno.readTextFileSync(
+test("the completion doors are callable by a signed-in user, the completer by nobody", () => {
+	const grants = readFileSync(
 		new URL("supabase/migrations/00002510_permissions_function_grants.sql", REPO),
+		"utf8",
 	);
 	for (
 		const door of [
@@ -806,7 +813,7 @@ Deno.test("the completion doors are callable by a signed-in user, the completer 
 // #endregion
 
 // #region Copy-back (Decision #679)
-Deno.test("a copy-back addressed by anything but a submission uuid is a 404, with no database call", async () => {
+test("a copy-back addressed by anything but a submission uuid is a 404, with no database call", async () => {
 	const actor = { userId: "u", contextId: "c", accessToken: "XXXX-XXXX" } as Parameters<
 		typeof copyDeliverablesRow
 	>[0];

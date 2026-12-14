@@ -20,6 +20,7 @@ import {
 	type StorageListing,
 	type StorageNet,
 } from "./StorageAdapter.ts";
+import { test } from "@projective/testing";
 
 // #region Kit
 
@@ -122,7 +123,7 @@ async function refusal(work: () => Promise<unknown>, code: string): Promise<void
 
 // #region Registry
 
-Deno.test("registry: every connector source has a real client, and nothing else does", () => {
+test("registry: every connector source has a real client, and nothing else does", () => {
 	for (const source of AssetSource.options) {
 		assertEquals(hasStorageAdapter(source), isMountedSource(source));
 	}
@@ -130,7 +131,7 @@ Deno.test("registry: every connector source has a real client, and nothing else 
 	assertEquals(hasStorageAdapter("toString"), false);
 });
 
-Deno.test({
+test({
 	name: "registry: no adapter is constructed while INTEGRATIONS_BACKEND_LIVE is off",
 	ignore: isIntegrationsBackendLive(),
 	fn() {
@@ -146,7 +147,7 @@ Deno.test({
 
 // #region Google Drive
 
-Deno.test("google drive: lists one level — folders apart, shortcuts resolved, natives classified", async () => {
+test("google drive: lists one level — folders apart, shortcuts resolved, natives classified", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			nextPageToken: "tok-2",
@@ -226,7 +227,7 @@ Deno.test("google drive: lists one level — folders apart, shortcuts resolved, 
 	assertEquals([listing.hasMore, listing.nextCursor], [true, "tok-2"]);
 });
 
-Deno.test("google drive: a shared drive is scoped by corpora, and paging resumes from Drive's own token", async () => {
+test("google drive: a shared drive is scoped by corpora, and paging resumes from Drive's own token", async () => {
 	const { calls, net } = fakeNet(() => json({ files: [] }));
 	const drive = createGoogleDriveAdapter(ctxOf("google_drive", net, { driveId: "0AbcDrive" }));
 	contract(await drive.list({ folderId: null, path: null }, "tok-2", 500));
@@ -244,7 +245,7 @@ Deno.test("google drive: a shared drive is scoped by corpora, and paging resumes
 	assertEquals(params.get("pageToken"), "tok-2");
 });
 
-Deno.test("google drive: a search and a folders-only read narrow Drive's own query", async () => {
+test("google drive: a search and a folders-only read narrow Drive's own query", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			files: [
@@ -275,7 +276,7 @@ Deno.test("google drive: a search and a folders-only read narrow Drive's own que
 	assertEquals([tree.folders.map((f) => f.externalFolderId), tree.entries], [["F1"], []]);
 });
 
-Deno.test("google drive: a folder's name is one narrow read, and a file is not a folder", async () => {
+test("google drive: a folder's name is one narrow read, and a file is not a folder", async () => {
 	const { calls, net } = fakeNet((call) =>
 		call.url.pathname.endsWith("/F1")
 			? json({ id: "F1", name: "Briefs", mimeType: "application/vnd.google-apps.folder" })
@@ -287,7 +288,7 @@ Deno.test("google drive: a folder's name is one narrow read, and a file is not a
 	assertEquals(calls[0].url.searchParams.get("fields"), "id,name,mimeType");
 });
 
-Deno.test("google drive: a missing file is null, a revoked token is unauthorized, a quote cannot break q", async () => {
+test("google drive: a missing file is null, a revoked token is unauthorized, a quote cannot break q", async () => {
 	const { calls, net } = fakeNet((call) => {
 		if (call.url.pathname.endsWith("/gone")) {
 			return json({ error: { code: 404, errors: [{ reason: "notFound" }] } }, 404);
@@ -305,7 +306,7 @@ Deno.test("google drive: a missing file is null, a revoked token is unauthorized
 	);
 });
 
-Deno.test("google drive: a 403 names its cause — the project's API, a rate limit, or the file's own access", async () => {
+test("google drive: a 403 names its cause — the project's API, a rate limit, or the file's own access", async () => {
 	const { net } = fakeNet((call) => {
 		const reason = call.url.pathname.split("/").at(-1);
 		return json({ error: { code: 403, errors: [{ reason }] } }, 403);
@@ -317,7 +318,7 @@ Deno.test("google drive: a 403 names its cause — the project's API, a rate lim
 	await refusal(() => drive.metadata("insufficientFilePermissions"), "forbidden");
 });
 
-Deno.test("google drive: a native document downloads as its PDF export, a binary through webContentLink", async () => {
+test("google drive: a native document downloads as its PDF export, a binary through webContentLink", async () => {
 	const { net } = fakeNet((call) =>
 		call.url.pathname.endsWith("/D1")
 			? json({
@@ -336,7 +337,7 @@ Deno.test("google drive: a native document downloads as its PDF export, a binary
 	assertEquals(await drive.downloadUrl("P1"), "https://drive.google.com/uc?id=P1");
 });
 
-Deno.test("google drive: no adapter is built without a bearer token", () => {
+test("google drive: no adapter is built without a bearer token", () => {
 	const error = assertThrows(
 		() => createGoogleDriveAdapter(ctxOf("google_drive", {}, null, null)),
 		StorageAdapterError,
@@ -383,7 +384,7 @@ function driveWithPicture(link: string | null, host: (call: Call) => Response) {
 	);
 }
 
-Deno.test("thumbnails: the four raster formats are recognised by their bytes, and markup is not", () => {
+test("thumbnails: the four raster formats are recognised by their bytes, and markup is not", () => {
 	assertEquals(sniffRaster(PNG), "image/png");
 	assertEquals(sniffRaster(JPEG), "image/jpeg");
 	assertEquals(sniffRaster(GIF), "image/gif");
@@ -393,7 +394,7 @@ Deno.test("thumbnails: the four raster formats are recognised by their bytes, an
 	assertEquals(sniffRaster(new Uint8Array(0)), null);
 });
 
-Deno.test("google drive: a listed file Drive can picture carries a same-origin address, and only that file", async () => {
+test("google drive: a listed file Drive can picture carries a same-origin address, and only that file", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			files: [
@@ -424,7 +425,7 @@ Deno.test("google drive: a listed file Drive can picture carries a same-origin a
 	assertEquals(zip.thumbnailUrl, null);
 });
 
-Deno.test("google drive: the picture is read from Google's own host at card size, as its sniffed bytes", async () => {
+test("google drive: the picture is read from Google's own host at card size, as its sniffed bytes", async () => {
 	const { calls, net } = driveWithPicture(
 		LH3_LINK,
 		() => picture(PNG, { "content-type": "text/html" }),
@@ -439,13 +440,13 @@ Deno.test("google drive: the picture is read from Google's own host at card size
 	assertEquals(host.address, null);
 });
 
-Deno.test("google drive: a file with no picture costs no picture request", async () => {
+test("google drive: a file with no picture costs no picture request", async () => {
 	const { calls, net } = driveWithPicture(null, () => picture(PNG));
 	assertEquals(await createGoogleDriveAdapter(ctxOf("google_drive", net)).thumbnail?.("Z1"), null);
 	assertEquals(calls.length, 1);
 });
 
-Deno.test("google drive: a picture link outside Google's picture hosts is refused before it is requested", async () => {
+test("google drive: a picture link outside Google's picture hosts is refused before it is requested", async () => {
 	for (
 		const link of [
 			"https://evil.example/thumb.png",
@@ -464,7 +465,7 @@ Deno.test("google drive: a picture link outside Google's picture hosts is refuse
 	}
 });
 
-Deno.test("thumbnails: a redirect is followed only to an allowed host, and without the credential", async () => {
+test("thumbnails: a redirect is followed only to an allowed host, and without the credential", async () => {
 	const hops = (to: string) =>
 		driveWithPicture(
 			LH3_LINK,
@@ -487,7 +488,7 @@ Deno.test("thumbnails: a redirect is followed only to an allowed host, and witho
 	assertEquals(away.calls.length, 2);
 });
 
-Deno.test("thumbnails: an oversized picture is refused, declared or streamed", async () => {
+test("thumbnails: an oversized picture is refused, declared or streamed", async () => {
 	const big = new Uint8Array(THUMBNAIL_MAX_BYTES + 1);
 	big.set(PNG);
 	const allow = { allowHost: (h: string) => h === "pics.example" };
@@ -528,7 +529,7 @@ Deno.test("thumbnails: an oversized picture is refused, declared or streamed", a
 	);
 });
 
-Deno.test("thumbnails: markup served as a picture is refused, whatever its content-type says", async () => {
+test("thumbnails: markup served as a picture is refused, whatever its content-type says", async () => {
 	const { net } = driveWithPicture(LH3_LINK, () => picture(SVG, { "content-type": "image/png" }));
 	await refusal(
 		() => createGoogleDriveAdapter(ctxOf("google_drive", net)).thumbnail!("P1"),
@@ -536,7 +537,7 @@ Deno.test("thumbnails: markup served as a picture is refused, whatever its conte
 	);
 });
 
-Deno.test("thumbnails: a picture gone at the host is null, a throttled one rate-limited", async () => {
+test("thumbnails: a picture gone at the host is null, a throttled one rate-limited", async () => {
 	const gone = driveWithPicture(LH3_LINK, () => new Response("nope", { status: 404 }));
 	assertEquals(
 		await createGoogleDriveAdapter(ctxOf("google_drive", gone.net)).thumbnail?.("P1"),
@@ -554,7 +555,7 @@ Deno.test("thumbnails: a picture gone at the host is null, a throttled one rate-
 	);
 });
 
-Deno.test("thumbnails: a host that never answers is cut off at the deadline", async () => {
+test("thumbnails: a host that never answers is cut off at the deadline", async () => {
 	const net: Partial<StorageNet> = {
 		fetch: (_url, init) =>
 			new Promise<Response>((_resolve, reject) => {
@@ -577,7 +578,7 @@ Deno.test("thumbnails: a host that never answers is cut off at the deadline", as
 
 // #region Dropbox
 
-Deno.test("dropbox: lists the root, skips deleted entries and builds the /home hand-off", async () => {
+test("dropbox: lists the root, skips deleted entries and builds the /home hand-off", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			has_more: true,
@@ -614,7 +615,7 @@ Deno.test("dropbox: lists the root, skips deleted entries and builds the /home h
 	assertEquals([listing.hasMore, listing.nextCursor], [true, "c1"]);
 });
 
-Deno.test("dropbox: continues from its cursor, and a team space rides Dropbox-API-Path-Root", async () => {
+test("dropbox: continues from its cursor, and a team space rides Dropbox-API-Path-Root", async () => {
 	const { calls, net } = fakeNet(() => json({ has_more: false, cursor: "c2", entries: [] }));
 	const listing = await createDropboxAdapter(ctxOf("dropbox", net, { rootNamespaceId: "3235641" }))
 		.list(
@@ -628,7 +629,7 @@ Deno.test("dropbox: continues from its cursor, and a team space rides Dropbox-AP
 	assertEquals(listing.nextCursor, null);
 });
 
-Deno.test("dropbox: a missing path is null and a folder mints no download link", async () => {
+test("dropbox: a missing path is null and a folder mints no download link", async () => {
 	const { net } = fakeNet((call) =>
 		call.url.pathname.endsWith("get_temporary_link")
 			? JSON.parse(call.body ?? "{}").path === "id:fold"
@@ -650,7 +651,7 @@ Deno.test("dropbox: a missing path is null and a folder mints no download link",
 
 // #region OneDrive / SharePoint
 
-Deno.test("onedrive: lists the root, keeps Graph's nextLink as a path, and addresses shared folders by drive", async () => {
+test("onedrive: lists the root, keeps Graph's nextLink as a path, and addresses shared folders by drive", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			"@odata.nextLink":
@@ -698,7 +699,7 @@ Deno.test("onedrive: lists the root, keeps Graph's nextLink as a path, and addre
 	assertEquals(listing.nextCursor, "/v1.0/drives/D1/items/root/children?$skiptoken=abc");
 });
 
-Deno.test("onedrive: a cursor is followed only into Graph's drive paths — a forged one never leaves", async () => {
+test("onedrive: a cursor is followed only into Graph's drive paths — a forged one never leaves", async () => {
 	const { calls, net } = fakeNet(() => json({ value: [] }));
 	const drive = createOneDriveAdapter(ctxOf("onedrive", net));
 	await drive.list(
@@ -723,7 +724,7 @@ Deno.test("onedrive: a cursor is followed only into Graph's drive paths — a fo
 	assertEquals(calls.length, 1);
 });
 
-Deno.test("onedrive: a SharePoint library and a shared folder each address their own drive", async () => {
+test("onedrive: a SharePoint library and a shared folder each address their own drive", async () => {
 	const { calls, net } = fakeNet(() => json({ value: [] }));
 	await createOneDriveAdapter(ctxOf("onedrive", net, { driveId: "b!lib" })).list(
 		{ folderId: null, path: null },
@@ -741,7 +742,7 @@ Deno.test("onedrive: a SharePoint library and a shared folder each address their
 	]);
 });
 
-Deno.test("onedrive: download and thumbnail URLs are read per call; a missing item is null", async () => {
+test("onedrive: download and thumbnail URLs are read per call; a missing item is null", async () => {
 	const { net } = fakeNet((call) => {
 		if (call.url.pathname.includes("GONE")) return json({ error: { code: "itemNotFound" } }, 404);
 		if (call.url.pathname.endsWith("/thumbnails")) {
@@ -831,7 +832,7 @@ function stsCount(calls: Call[]): number {
 	return calls.filter((c) => c.url.hostname.startsWith("sts.")).length;
 }
 
-Deno.test("s3: lists one prefix level under the assumed role — url-encoded keys decoded, the folder marker skipped", async () => {
+test("s3: lists one prefix level under the assumed role — url-encoded keys decoded, the folder marker skipped", async () => {
 	clearAssumedRoles();
 	const { calls, net } = fakeNet(viaSts(() => new Response(listXml(), { status: 200 })));
 	const listing = contract(await awsS3(net).list(ROOT, null, 50));
@@ -866,7 +867,7 @@ Deno.test("s3: lists one prefix level under the assumed role — url-encoded key
 	assertEquals([listing.hasMore, listing.nextCursor], [true, "next/token=="]);
 });
 
-Deno.test("s3: an AWS bucket is reached by one AssumeRole, signed by the platform principal under STS", async () => {
+test("s3: an AWS bucket is reached by one AssumeRole, signed by the platform principal under STS", async () => {
 	clearAssumedRoles();
 	const { calls, net } = fakeNet(viaSts(() => new Response(listXml())));
 	await awsS3(net).list(ROOT, null, 10);
@@ -909,7 +910,7 @@ Deno.test("s3: an AWS bucket is reached by one AssumeRole, signed by the platfor
 	assertEquals(sts.headers.get("x-amz-security-token"), null);
 });
 
-Deno.test("s3: the external id is derived from the connection — stable, distinct, within STS's alphabet", () => {
+test("s3: the external id is derived from the connection — stable, distinct, within STS's alphabet", () => {
 	const id = "c0a8012e-0000-4000-8000-000000000001";
 	assertEquals(s3ExternalIdOf(id), s3ExternalIdOf(id));
 	assertEquals(s3ExternalIdOf(id), `projective-${id}`);
@@ -920,7 +921,7 @@ Deno.test("s3: the external id is derived from the connection — stable, distin
 	assertEquals(/^[\w+=,.@:\/-]{2,1224}$/.test(s3ExternalIdOf(id)), true);
 });
 
-Deno.test("s3: an assumed session is shared and reused, and renewed before a download could outlive it", async () => {
+test("s3: an assumed session is shared and reused, and renewed before a download could outlive it", async () => {
 	clearAssumedRoles();
 	let now = NOW;
 	const hourAfter = () => new Date(now.getTime() + 3_600_000).toISOString();
@@ -943,7 +944,7 @@ Deno.test("s3: an assumed session is shared and reused, and renewed before a dow
 	assertEquals(url.searchParams.get("X-Amz-Credential")?.startsWith("ASIATEMPEXAMPLE/"), true);
 });
 
-Deno.test("s3: a role that does not trust Projective is misconfigured, a refused platform key unavailable — neither cached", async () => {
+test("s3: a role that does not trust Projective is misconfigured, a refused platform key unavailable — neither cached", async () => {
 	for (
 		const [code, expected] of [["AccessDenied", "misconfigured"], [
 			"InvalidClientTokenId",
@@ -961,7 +962,7 @@ Deno.test("s3: a role that does not trust Projective is misconfigured, a refused
 	}
 });
 
-Deno.test("s3: an AWS bucket never uses a stored key, and needs a role, the principal and a matching partition", async () => {
+test("s3: an AWS bucket never uses a stored key, and needs a role, the principal and a matching partition", async () => {
 	const code = (
 		config: UserConnection["config"],
 		credential: StorageCredential | null,
@@ -1001,7 +1002,7 @@ Deno.test("s3: an AWS bucket never uses a stored key, and needs a role, the prin
 	assertEquals([listing.entries[0].url, listing.entries[0].external?.externalWebUrl], ["#", null]);
 });
 
-Deno.test("s3: the prefix is the tenant boundary — nothing outside it is listed, described or signed", async () => {
+test("s3: the prefix is the tenant boundary — nothing outside it is listed, described or signed", async () => {
 	clearAssumedRoles();
 	const { calls, net } = fakeNet(viaSts(() => new Response(listXml())));
 	const s3 = awsS3(net);
@@ -1011,7 +1012,7 @@ Deno.test("s3: the prefix is the tenant boundary — nothing outside it is liste
 	assertEquals(calls.length, 0);
 });
 
-Deno.test("s3: a custom endpoint must be public https, checked by name and by every resolved address", async () => {
+test("s3: a custom endpoint must be public https, checked by name and by every resolved address", async () => {
 	for (
 		const endpoint of [
 			"http://minio.example.com",
@@ -1055,7 +1056,7 @@ Deno.test("s3: a custom endpoint must be public https, checked by name and by ev
 	);
 });
 
-Deno.test("s3: a custom endpoint is reached only over a connection pinned to the address it checked", async () => {
+test("s3: a custom endpoint is reached only over a connection pinned to the address it checked", async () => {
 	const answers = [["93.184.216.34"], ["10.0.0.7"]];
 	const resolved: string[] = [];
 	const { calls, net } = fakeNet(() => new Response(listXml()));
@@ -1098,7 +1099,7 @@ Deno.test("s3: a custom endpoint is reached only over a connection pinned to the
 	);
 });
 
-Deno.test("pinned transport: the head is the caller's own after Host, the framing the transport's; https only", async () => {
+test("pinned transport: the head is the caller's own after Host, the framing the transport's; https only", async () => {
 	const head = pinnedRequestHead({
 		method: "HEAD",
 		url: new URL("https://minio.example.com:9000/acme-assets/a%20b%2B.txt?x-id=1"),
@@ -1125,7 +1126,7 @@ Deno.test("pinned transport: the head is the caller's own after Host, the framin
 	);
 });
 
-Deno.test("s3: HEAD describes an object, and a download is a fifteen-minute pre-signed GET", async () => {
+test("s3: HEAD describes an object, and a download is a fifteen-minute pre-signed GET", async () => {
 	clearAssumedRoles();
 	const { net } = fakeNet(
 		viaSts((call) =>
@@ -1165,7 +1166,7 @@ Deno.test("s3: HEAD describes an object, and a download is a fifteen-minute pre-
 	assertEquals(url.searchParams.get("X-Amz-Signature")?.length, 64);
 });
 
-Deno.test("s3: an S3-compatible endpoint signs with its stored key pair, and names no role", () => {
+test("s3: an S3-compatible endpoint signs with its stored key pair, and names no role", () => {
 	const code = (config: UserConnection["config"], credential: StorageCredential | null) =>
 		assertThrows(
 			() => createS3Adapter(ctxOf("s3", {}, config, credential), null),
@@ -1182,7 +1183,7 @@ Deno.test("s3: an S3-compatible endpoint signs with its stored key pair, and nam
 
 // #region Frame.io
 
-Deno.test("frame.io: a project connection roots at the project's root folder; a version stack lists its head", async () => {
+test("frame.io: a project connection roots at the project's root folder; a version stack lists its head", async () => {
 	const { calls, net } = fakeNet((call) =>
 		call.url.pathname.endsWith("/projects/prj1")
 			? json({ data: { id: "prj1", root_folder_id: "root1" } })
@@ -1230,7 +1231,7 @@ Deno.test("frame.io: a project connection roots at the project's root folder; a 
 	assertEquals(listing.nextCursor, "CUR");
 });
 
-Deno.test("frame.io: a workspace connection lists its projects as the root's folders, paging by `after`", async () => {
+test("frame.io: a workspace connection lists its projects as the root's folders, paging by `after`", async () => {
 	const { calls, net } = fakeNet(() =>
 		json({
 			links: { next: null },
@@ -1254,7 +1255,7 @@ Deno.test("frame.io: a workspace connection lists its projects as the root's fol
 	assertEquals(listing.nextCursor, null);
 });
 
-Deno.test("frame.io: a connection must name a workspace or a project; a withheld download is no URL", async () => {
+test("frame.io: a connection must name a workspace or a project; a withheld download is no URL", async () => {
 	const error = assertThrows(
 		() => createFrameIoAdapter(ctxOf("frameio", {}, { accountId: "acc1" })),
 		StorageAdapterError,

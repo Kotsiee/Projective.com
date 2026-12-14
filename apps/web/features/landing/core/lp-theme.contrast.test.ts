@@ -16,13 +16,16 @@ import {
 	rowPasses,
 	STATES,
 } from "./lp-contrast.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region Fixtures
 const ROOT = new URL("../../../../../", import.meta.url);
-const SHEET = Deno.readTextFileSync(
+const SHEET = readFileSync(
 	new URL("apps/web/features/landing/styles/lp-theme.css", ROOT),
+	"utf8",
 );
-const SPEC = Deno.readTextFileSync(new URL("documentation/flows/LANDING.md", ROOT));
+const SPEC = readFileSync(new URL("documentation/flows/LANDING.md", ROOT), "utf8");
 const ROWS = contrastTable(SHEET);
 
 /** The §3.3 table as published: label → its cells, in column order. */
@@ -46,7 +49,7 @@ function figures(text: string): number[] {
 // #endregion
 
 // #region Floors
-Deno.test("contrast: every pairing clears its floor in all four mode/contrast states", () => {
+test("contrast: every pairing clears its floor in all four mode/contrast states", () => {
 	const failures: string[] = [];
 	for (const row of ROWS) {
 		for (const state of STATES) {
@@ -56,7 +59,7 @@ Deno.test("contrast: every pairing clears its floor in all four mode/contrast st
 	assertEquals(failures, [], "a token edit dropped a pairing below its floor (§3.3)");
 });
 
-Deno.test("contrast: the header bar is covered at the top of the page and once scrolled", () => {
+test("contrast: the header bar is covered at the top of the page and once scrolled", () => {
 	const labels = ROWS.map((r) => r.label);
 	assert(labels.some((l) => l.includes("transparent header bar")), "the transparent-at-top state");
 	assert(labels.some((l) => l.includes("glass bar")), "the glass state");
@@ -64,7 +67,7 @@ Deno.test("contrast: the header bar is covered at the top of the page and once s
 	assert(labels.some((l) => l.startsWith("on-mono on mono")), "Get started and Open app (tier 2)");
 });
 
-Deno.test("contrast: the hero search's contour and its tier-3 submit are audited", () => {
+test("contrast: the hero search's contour and its tier-3 submit are audited", () => {
 	const labels = ROWS.map((r) => r.label);
 	assert(labels.some((l) => l.startsWith("field-edge vs canvas")), "the field's 1px edge");
 	assert(labels.some((l) => l.startsWith("on-brand on brand")), "the Search label");
@@ -72,7 +75,7 @@ Deno.test("contrast: the hero search's contour and its tier-3 submit are audited
 	assert(labels.some((l) => l.startsWith("on-amber on amber")), "tier 1, kept for the demos");
 });
 
-Deno.test("contrast: the OS and in-app high-contrast channels declare the same values", () => {
+test("contrast: the OS and in-app high-contrast channels declare the same values", () => {
 	const { os, app } = contrastChannels(SHEET);
 	assertEquals(os.light, app.light, "light high contrast");
 	assertEquals(os.dark, app.dark, "dark high contrast");
@@ -81,7 +84,7 @@ Deno.test("contrast: the OS and in-app high-contrast channels declare the same v
 // #endregion
 
 // #region Published table
-Deno.test("contrast: LANDING.md §3.3 publishes exactly what the stylesheet computes", () => {
+test("contrast: LANDING.md §3.3 publishes exactly what the stylesheet computes", () => {
 	const published = publishedTable(SPEC);
 	assertEquals(
 		[...published.keys()],
@@ -101,7 +104,7 @@ Deno.test("contrast: LANDING.md §3.3 publishes exactly what the stylesheet comp
 	}
 });
 
-Deno.test("contrast: the printed table has one line per row under its header", () => {
+test("contrast: the printed table has one line per row under its header", () => {
 	const lines = markdownTable(ROWS).split("\n");
 	assertEquals(lines.length, ROWS.length + 2);
 	assert(lines[0].startsWith("| pairing (worst ground) | dark | light | dark HC | light HC |"));

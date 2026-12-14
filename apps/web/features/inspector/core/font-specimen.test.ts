@@ -9,6 +9,8 @@ import {
 	specimenTitle,
 	weightLabel,
 } from "./font-specimen.ts";
+import { test } from "@projective/testing";
+import { readFileSync, statSync } from "node:fs";
 
 // #region Synthetic font builder
 class Writer {
@@ -159,7 +161,7 @@ function sampleTables(): Record<string, Uint8Array> {
 }
 // #endregion
 
-Deno.test("sniffFontContainer recognises every container signature", () => {
+test("sniffFontContainer recognises every container signature", () => {
 	const sig = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
 	assertEquals(sniffFontContainer(new Uint8Array([0, 1, 0, 0])), "truetype");
 	assertEquals(sniffFontContainer(sig("true")), "truetype");
@@ -171,7 +173,7 @@ Deno.test("sniffFontContainer recognises every container signature", () => {
 	assertEquals(sniffFontContainer(new Uint8Array([0, 1])), null);
 });
 
-Deno.test("readFontSpecimen reads name, maxp, head, OS/2 and cmap from a TrueType font", () => {
+test("readFontSpecimen reads name, maxp, head, OS/2 and cmap from a TrueType font", () => {
 	const spec = readFontSpecimen(sfnt(0x00010000, sampleTables()));
 	assertEquals(spec.container, "truetype");
 	assertEquals(spec.names.family, "Specimen Sans");
@@ -190,7 +192,7 @@ Deno.test("readFontSpecimen reads name, maxp, head, OS/2 and cmap from a TrueTyp
 	assert(!spec.coverage.has(0x61));
 });
 
-Deno.test("readFontSpecimen prefers typographic family names and falls back to Mac Roman", () => {
+test("readFontSpecimen prefers typographic family names and falls back to Mac Roman", () => {
 	const typographic = readFontSpecimen(sfnt("OTTO", {
 		name: nameTable([
 			...NAMES,
@@ -208,14 +210,14 @@ Deno.test("readFontSpecimen prefers typographic family names and falls back to M
 	assertEquals(mac.coverage, null);
 });
 
-Deno.test("readFontSpecimen reads cmap format 12", () => {
+test("readFontSpecimen reads cmap format 12", () => {
 	const spec = readFontSpecimen(sfnt(0x00010000, { cmap: cmapFormat12(0x20, 0x7e) }));
 	assert(spec.coverage);
 	assertEquals(spec.coverage.size, 0x7e - 0x21 + 1);
 	assert(!spec.coverage.has(0xe9));
 });
 
-Deno.test("readFontSpecimen reads the first face of a collection", () => {
+test("readFontSpecimen reads the first face of a collection", () => {
 	const header = new Writer().tag("ttcf").u16(1).u16(0).u32(1).u32(16).done();
 	const shifted = sfnt(0x00010000, sampleTables());
 	const view = new DataView(shifted.buffer);
@@ -231,7 +233,7 @@ Deno.test("readFontSpecimen reads the first face of a collection", () => {
 	assertEquals(spec.glyphCount, 42);
 });
 
-Deno.test("readFontSpecimen reads uncompressed WOFF tables and skips compressed ones", () => {
+test("readFontSpecimen reads uncompressed WOFF tables and skips compressed ones", () => {
 	const spec = readFontSpecimen(woff(sampleTables(), ["name"]));
 	assertEquals(spec.container, "woff");
 	assertEquals(spec.names.family, null);
@@ -239,7 +241,7 @@ Deno.test("readFontSpecimen reads uncompressed WOFF tables and skips compressed 
 	assertEquals(spec.weightClass, 700);
 });
 
-Deno.test("readFontSpecimen recognises WOFF2 without reading it", () => {
+test("readFontSpecimen recognises WOFF2 without reading it", () => {
 	const data = new Writer().tag("wOF2").pad(64).done();
 	const spec = readFontSpecimen(data);
 	assertEquals(spec.container, "woff2");
@@ -247,7 +249,7 @@ Deno.test("readFontSpecimen recognises WOFF2 without reading it", () => {
 	assertEquals(spec.glyphCount, null);
 });
 
-Deno.test("readFontSpecimen never throws on truncated or foreign data", () => {
+test("readFontSpecimen never throws on truncated or foreign data", () => {
 	const full = sfnt(0x00010000, sampleTables());
 	for (const cut of [4, 12, 40, 90, 200, full.length - 30]) {
 		const spec = readFontSpecimen(full.slice(0, cut));
@@ -259,7 +261,7 @@ Deno.test("readFontSpecimen never throws on truncated or foreign data", () => {
 	assertEquals(readFontSpecimen(new TextEncoder().encode("<html></html>")).glyphCount, null);
 });
 
-Deno.test("specimen helpers label code points, weights and titles", () => {
+test("specimen helpers label code points, weights and titles", () => {
 	assertEquals(codepointLabel(0x41), "U+0041");
 	assertEquals(codepointLabel(0xff), "U+00FF");
 	assertEquals(weightLabel(700), "700 · Bold");
@@ -270,7 +272,7 @@ Deno.test("specimen helpers label code points, weights and titles", () => {
 	assertEquals(SPECIMEN_CODEPOINTS.length, 94 + 94);
 });
 
-Deno.test("specimenFacts lists known facts in reading order", () => {
+test("specimenFacts lists known facts in reading order", () => {
 	const spec = readFontSpecimen(sfnt(0x00010000, sampleTables()));
 	assertEquals(specimenFacts(spec), [
 		{ label: "Family", value: "Specimen Sans" },
@@ -291,18 +293,18 @@ const LIBERATION = new URL(
 
 function hasFile(url: URL): boolean {
 	try {
-		return Deno.statSync(url).isFile;
+		return statSync(url).isFile();
 	} catch (error) {
-		if (error instanceof Deno.errors.NotFound) return false;
+		if ((error as { code?: string }).code === "ENOENT") return false;
 		throw error;
 	}
 }
 
-Deno.test({
+test({
 	name: "readFontSpecimen reads a real OFL font (Liberation Sans from pdfjs-dist)",
 	ignore: !hasFile(LIBERATION),
 	fn() {
-		const spec = readFontSpecimen(Deno.readFileSync(LIBERATION));
+		const spec = readFontSpecimen(readFileSync(LIBERATION));
 		assertEquals(spec.container, "truetype");
 		assertEquals(spec.names.family, "Liberation Sans");
 		assertEquals(spec.names.subfamily, "Regular");

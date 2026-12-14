@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { revisionAllowanceKind, type StageRevisions } from "./view.ts";
+import { test } from "@projective/testing";
 
 /**
  * The revision-allowance classification, pinned.
@@ -17,12 +18,12 @@ function allowance(free: number, extra: number): StageRevisions {
 	return { free, extraPrice: { min: extra, max: extra, label: `${extra}` } };
 }
 
-Deno.test("a priced further round with an included allowance is 'included'", () => {
+test("a priced further round with an included allowance is 'included'", () => {
 	assertEquals(revisionAllowanceKind(allowance(2, 120)), "included");
 	assertEquals(revisionAllowanceKind(allowance(1, 5)), "included");
 });
 
-Deno.test("nothing included but a price per round is 'metered', not 'included'", () => {
+test("nothing included but a price per round is 'metered', not 'included'", () => {
 	assertEquals(revisionAllowanceKind(allowance(0, 90)), "metered");
 });
 
@@ -33,7 +34,7 @@ Deno.test("nothing included but a price per round is 'metered', not 'included'",
  * anyway produces "2 free revisions, then free" — a sentence that argues with itself. So a zero price
  * outranks any count, including a zero count.
  */
-Deno.test("a free further round is 'unlimited' whatever the included count says", () => {
+test("a free further round is 'unlimited' whatever the included count says", () => {
 	assertEquals(revisionAllowanceKind(allowance(2, 0)), "unlimited");
 	assertEquals(revisionAllowanceKind(allowance(0, 0)), "unlimited");
 	assertEquals(revisionAllowanceKind(allowance(99, 0)), "unlimited");
@@ -43,7 +44,7 @@ Deno.test("a free further round is 'unlimited' whatever the included count says"
  * `max`, not `min`, decides. A range whose floor is zero still charges somebody something at the top
  * of it, and announcing that as unlimited would be the one error here that costs the reader money.
  */
-Deno.test("a range that can charge is never announced as unlimited", () => {
+test("a range that can charge is never announced as unlimited", () => {
 	const ranged: StageRevisions = { free: 0, extraPrice: { min: 0, max: 80, label: "up to 80" } };
 	assertEquals(revisionAllowanceKind(ranged), "metered");
 });

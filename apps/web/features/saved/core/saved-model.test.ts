@@ -9,8 +9,9 @@ import {
 	savedHref,
 	tabHasCollections,
 } from "./saved-model.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the deep link round-trips and omits defaults", () => {
+test("the deep link round-trips and omits defaults", () => {
 	assertEquals(savedHref("all"), "/saved");
 	assertEquals(savedHref("people", "unfiled"), "/saved?tab=people&collection=unfiled");
 	assertEquals(parseTab("people"), "people");
@@ -23,7 +24,7 @@ Deno.test("the deep link round-trips and omits defaults", () => {
 	assertEquals(parseCollection("'; drop"), undefined);
 });
 
-Deno.test("collections are offered only where a collectable kind is listed", () => {
+test("collections are offered only where a collectable kind is listed", () => {
 	assertEquals(tabHasCollections("all"), true);
 	assertEquals(tabHasCollections("listings"), true);
 	assertEquals(tabHasCollections("messages"), true);
@@ -31,7 +32,7 @@ Deno.test("collections are offered only where a collectable kind is listed", () 
 	assertEquals(tabHasCollections("files"), false);
 });
 
-Deno.test("the meta line says saved or followed, and skips a store with no instant", () => {
+test("the meta line says saved or followed, and skips a store with no instant", () => {
 	const base: SavedItem = {
 		type: "profile",
 		ref: "juno",
@@ -49,7 +50,7 @@ Deno.test("the meta line says saved or followed, and skips a store with no insta
 	assertEquals(metaLine({ ...base, savedAt: null }, now), "Freelancer");
 });
 
-Deno.test("the active list is named, the unfiled filter included, and counts read in words", () => {
+test("the active list is named, the unfiled filter included, and counts read in words", () => {
 	const lists = [{ id: "1e62d824-5686-4899-a443-8ef26ad85777", name: "Inspiration" }];
 	assertEquals(listName(undefined, lists), null);
 	assertEquals(listName("unfiled", lists), "Not in a list");

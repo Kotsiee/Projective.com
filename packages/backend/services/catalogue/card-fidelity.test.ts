@@ -10,6 +10,8 @@ import {
 	FIXTURE_SKILLS,
 	fixtureTags,
 } from "./catalogue-fixtures.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The card-fidelity contract (plan §4.6): the card discovery assembles from a listing's rows is the
@@ -23,13 +25,13 @@ const STORAGE = "https://storage.example.test";
 
 function withStorage(run: () => void): () => void {
 	return () => {
-		const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
-		Deno.env.set("SUPABASE_PUBLIC_URL", STORAGE);
+		const previous = process.env.SUPABASE_PUBLIC_URL;
+		process.env.SUPABASE_PUBLIC_URL = STORAGE;
 		try {
 			run();
 		} finally {
-			if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
-			else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+			if (previous === undefined) delete process.env.SUPABASE_PUBLIC_URL;
+			else process.env.SUPABASE_PUBLIC_URL = previous;
 		}
 	};
 }
@@ -91,7 +93,7 @@ function workspaceDetail(fixture: (typeof FIXTURE_LISTINGS)[number]) {
 // #endregion
 
 // #region Contract
-Deno.test(
+test(
 	"card fidelity — every fixture listing's discovery card IS its workspace card",
 	withStorage(() => {
 		const catalog = discovery();
@@ -104,7 +106,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"card fidelity — the fixtures exercise what has drifted before",
 	withStorage(() => {
 		const catalog = discovery();
@@ -141,7 +143,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"card fidelity — the view gallery keeps a video slot a video",
 	withStorage(() => {
 		const gallery = discovery().galleryById.get("svc-brandpipe01") ?? [];
@@ -153,7 +155,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"card fidelity — a listing's tags and search description reach its embedding terms",
 	withStorage(() => {
 		assertEquals(discovery().listingTermsById.get("svc-brandpipe01"), {

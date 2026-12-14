@@ -5,6 +5,7 @@ import { clearRequestStore } from "./request-store.ts";
 import { findProjectDetail } from "./detail-fixtures.ts";
 import type { MemberRosterParams } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /**
  * member-requests_test — the Members tab's Requests section and session seat picture, through the fat
@@ -33,7 +34,7 @@ function reset(): void {
 	clearRequestStore();
 }
 
-Deno.test("a managing viewer gets the open requests; each names the stage it applied to", async () => {
+test("a managing viewer gets the open requests; each names the stage it applied to", async () => {
 	reset();
 	const page = await roster();
 	assert(page.requests.length > 0, "the fixture project carries open requests");
@@ -43,7 +44,7 @@ Deno.test("a managing viewer gets the open requests; each names the stage it app
 	}
 });
 
-Deno.test("a stage page lists only the requests addressed to that stage", async () => {
+test("a stage page lists only the requests addressed to that stage", async () => {
 	reset();
 	const all = await roster();
 	const target = all.requests[0];
@@ -55,13 +56,13 @@ Deno.test("a stage page lists only the requests addressed to that stage", async 
 	assert(stagePage.requests.some((request) => request.id === target.id));
 });
 
-Deno.test("the queue is withheld from a non-managing viewer and when the dev toggle is off", async () => {
+test("the queue is withheld from a non-managing viewer and when the dev toggle is off", async () => {
 	reset();
 	assertEquals((await roster({ simViewer: "freelancer_assigned" })).requests, []);
 	assertEquals((await roster({ simPendingRequests: false })).requests, []);
 });
 
-Deno.test("reject drops the request, and a second answer to it is refused", async () => {
+test("reject drops the request, and a second answer to it is refused", async () => {
 	reset();
 	const [target] = (await roster()).requests;
 	const first = await ProjectBackendService.rejectApplication({ applicationId: target.id }, CLIENT);
@@ -73,7 +74,7 @@ Deno.test("reject drops the request, and a second answer to it is refused", asyn
 	assertEquals(again.status, 409);
 });
 
-Deno.test("accept seats the applicant on the roster and drops the request", async () => {
+test("accept seats the applicant on the roster and drops the request", async () => {
 	reset();
 	const [target] = (await roster()).requests;
 	const res = await ProjectBackendService.acceptApplication({ applicationId: target.id }, CLIENT);
@@ -86,7 +87,7 @@ Deno.test("accept seats the applicant on the roster and drops the request", asyn
 	assertEquals(seated.assignedStages, target.stageName ? [target.stageName] : []);
 });
 
-Deno.test("only a session engagement states a seat picture, with each attendee's standing", async () => {
+test("only a session engagement states a seat picture, with each attendee's standing", async () => {
 	reset();
 	assertEquals((await roster()).session, null);
 	const session = await roster({ simProjectType: "session" });

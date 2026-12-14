@@ -1,5 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { parsePublicObjectUrl, publicObjectUrl, storagePublicBase } from "./storage-url.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Fixture
 
@@ -10,9 +12,9 @@ function withOrigins(
 	origins: { publicUrl?: string; url?: string },
 	fn: () => void,
 ): void {
-	const before = KEYS.map((key) => Deno.env.get(key));
+	const before = KEYS.map((key) => process.env[key]);
 	const set = (key: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(key) : Deno.env.set(key, value);
+		value === undefined ? delete process.env[key] : (process.env[key] = value);
 	try {
 		set("SUPABASE_PUBLIC_URL", origins.publicUrl);
 		set("SUPABASE_URL", origins.url);
@@ -22,7 +24,11 @@ function withOrigins(
 	}
 }
 
-/** How many environment variables `fn` reads. */
+/**
+ * How many environment variables `fn` reads. It counts `Deno.env.get` calls, the read
+ * `core/env.ts` makes, so the test that uses it is Deno-only until `env.ts` reads through
+ * `node:process` (RT11), when this counter moves with it.
+ */
 function envReads(fn: () => void): number {
 	const get = Deno.env.get;
 	let reads = 0;
@@ -42,7 +48,7 @@ function envReads(fn: () => void): number {
 
 // #region The origin
 
-Deno.test("the browser origin is SUPABASE_PUBLIC_URL, else SUPABASE_URL, without a trailing slash", () => {
+test("the browser origin is SUPABASE_PUBLIC_URL, else SUPABASE_URL, without a trailing slash", () => {
 	withOrigins({ publicUrl: "http://localhost:54321/", url: "http://kong:8000" }, () => {
 		assertEquals(storagePublicBase(), "http://localhost:54321");
 	});
@@ -58,7 +64,7 @@ Deno.test("the browser origin is SUPABASE_PUBLIC_URL, else SUPABASE_URL, without
 	});
 });
 
-Deno.test("an object URL reads the two origin variables and no other", () => {
+test.denoOnly("an object URL reads the two origin variables and no other", () => {
 	withOrigins({ url: "https://abc.supabase.co" }, () => {
 		assertEquals(
 			envReads(() => publicObjectUrl("catalogue", "listing/cover #1.png")),
@@ -75,7 +81,7 @@ Deno.test("an object URL reads the two origin variables and no other", () => {
 
 // #region URLs
 
-Deno.test("a public object URL round-trips; a private bucket has none", () => {
+test("a public object URL round-trips; a private bucket has none", () => {
 	withOrigins({ url: "https://abc.supabase.co" }, () => {
 		const url = publicObjectUrl("catalogue", "listing/cover #1.png");
 		assertEquals(

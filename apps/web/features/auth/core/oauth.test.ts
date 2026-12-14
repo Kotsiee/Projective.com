@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { oauthPrefillFromClaims, resolveJoinPrefill, SIMULATED_GOOGLE_PREFILL } from "./oauth.ts";
+import { test } from "@projective/testing";
 
 const google = (user: Record<string, unknown>) => ({
 	sub: "u1",
@@ -7,7 +8,7 @@ const google = (user: Record<string, unknown>) => ({
 	user_metadata: user,
 });
 
-Deno.test("a non-federated identity gets no pre-fill", () => {
+test("a non-federated identity gets no pre-fill", () => {
 	assertEquals(oauthPrefillFromClaims(null), null);
 	assertEquals(oauthPrefillFromClaims({ sub: "u1" }), null);
 	assertEquals(
@@ -16,7 +17,7 @@ Deno.test("a non-federated identity gets no pre-fill", () => {
 	);
 });
 
-Deno.test("the provider is read from app_metadata, which a user cannot write", () => {
+test("the provider is read from app_metadata, which a user cannot write", () => {
 	// `user_metadata` IS user-writable, and the marker decides whether /join asks for a password. A
 	// password account that could claim to be federated would reach the completion path instead of
 	// signup.
@@ -30,7 +31,7 @@ Deno.test("the provider is read from app_metadata, which a user cannot write", (
 	);
 });
 
-Deno.test("a full name is split when Google sends no given/family name", () => {
+test("a full name is split when Google sends no given/family name", () => {
 	// The live token for this app's own Google identity carries `name`/`full_name` and neither
 	// `given_name` nor `family_name`, so the split is the path that actually runs.
 	const prefill = oauthPrefillFromClaims(google({ full_name: "Ada King Lovelace" }))!;
@@ -38,7 +39,7 @@ Deno.test("a full name is split when Google sends no given/family name", () => {
 	assertEquals(prefill.lastName, "King Lovelace");
 });
 
-Deno.test("given/family names win over the split when present", () => {
+test("given/family names win over the split when present", () => {
 	const prefill = oauthPrefillFromClaims(
 		google({ full_name: "Ada King Lovelace", given_name: "Ada", family_name: "Lovelace" }),
 	)!;
@@ -46,13 +47,13 @@ Deno.test("given/family names win over the split when present", () => {
 	assertEquals(prefill.lastName, "Lovelace");
 });
 
-Deno.test("a one-word name leaves the surname absent rather than repeating the first", () => {
+test("a one-word name leaves the surname absent rather than repeating the first", () => {
 	const prefill = oauthPrefillFromClaims(google({ name: "Ada" }))!;
 	assertEquals(prefill.firstName, "Ada");
 	assertEquals(prefill.lastName, undefined);
 });
 
-Deno.test("an avatar from an unlisted host is dropped, not pre-filled", () => {
+test("an avatar from an unlisted host is dropped, not pre-filled", () => {
 	// Same allowlist the URL path applies: an unverified token is exactly as untrusted as a query
 	// string, and this value ends up as an <img src>.
 	assertEquals(
@@ -66,7 +67,7 @@ Deno.test("an avatar from an unlisted host is dropped, not pre-filled", () => {
 	);
 });
 
-Deno.test("a non-string metadata value is ignored rather than coerced", () => {
+test("a non-string metadata value is ignored rather than coerced", () => {
 	const prefill = oauthPrefillFromClaims(google({ full_name: 42, email: null }))!;
 	assertEquals(prefill.firstName, undefined);
 	assertEquals(prefill.email, undefined);
@@ -77,12 +78,12 @@ Deno.test("a non-string metadata value is ignored rather than coerced", () => {
 const marker = (extra: Record<string, string> = {}) =>
 	new URLSearchParams({ oauth: "google", redirectTo: "/projects", ...extra });
 
-Deno.test("/join without the oauth marker renders the blank sign-up form", () => {
+test("/join without the oauth marker renders the blank sign-up form", () => {
 	assertEquals(resolveJoinPrefill(new URLSearchParams(), google({ name: "Ada" }), false), null);
 	assertEquals(resolveJoinPrefill(new URLSearchParams(), null, true), null);
 });
 
-Deno.test("the pre-fill is the signed-in session's identity", () => {
+test("the pre-fill is the signed-in session's identity", () => {
 	const prefill = resolveJoinPrefill(
 		marker(),
 		google({ full_name: "Ada King Lovelace", email: "ada@x.com" }),
@@ -92,7 +93,7 @@ Deno.test("the pre-fill is the signed-in session's identity", () => {
 	assertEquals(prefill.email, "ada@x.com");
 });
 
-Deno.test("a name or email typed into the query string is never pre-filled", () => {
+test("a name or email typed into the query string is never pre-filled", () => {
 	// Live, with a federated session: the session wins and the hand-typed values are ignored.
 	const spoofed = marker({ firstName: "Mallory", email: "mallory@evil.example" });
 	const fromSession = resolveJoinPrefill(
@@ -110,7 +111,7 @@ Deno.test("a name or email typed into the query string is never pre-filled", () 
 	);
 });
 
-Deno.test("the non-live simulation completes /join with the sample identity", () => {
+test("the non-live simulation completes /join with the sample identity", () => {
 	assertEquals(resolveJoinPrefill(marker(), null, true), SIMULATED_GOOGLE_PREFILL);
 	assertEquals(SIMULATED_GOOGLE_PREFILL.email, "ada.lovelace@gmail.com");
 });

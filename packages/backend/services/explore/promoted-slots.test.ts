@@ -8,6 +8,7 @@ import {
 	resultPromotedSlots,
 	SLOT_ROTATION_MS,
 } from "./promoted-slots.ts";
+import { test } from "@projective/testing";
 
 // #region Pure fixtures
 const OWNER = { handle: "@ana", name: "Ana", avatar: "", kind: "freelancer" as const };
@@ -42,7 +43,7 @@ const B = svc("svc-b");
 const C = svc("svc-c");
 // #endregion
 
-Deno.test("home — one slot per rail, rotating among the live flights by the hour", () => {
+test("home — one slot per rail, rotating among the live flights by the hour", () => {
 	const src = source([A, B, C], [
 		{ surface: "explore_home", itemId: "svc-a" },
 		{ surface: "explore_home", itemId: "svc-b" },
@@ -56,7 +57,7 @@ Deno.test("home — one slot per rail, rotating among the live flights by the ho
 	assertEquals(first[0].href, "/view/svc-a");
 });
 
-Deno.test("results — a slot is drawn only from what already matches, on the first page", () => {
+test("results — a slot is drawn only from what already matches, on the first page", () => {
 	const src = source([A, B, C], [
 		{ surface: "explore_results", itemId: "svc-c" },
 		{ surface: "explore_home", itemId: "svc-a" },
@@ -209,7 +210,7 @@ async function searchWith(placements: CatalogInputs["placements"], params: Explo
 	return res.data;
 }
 
-Deno.test("organic order — identical with and without placements, the slot beside it", async () => {
+test("organic order — identical with and without placements, the slot beside it", async () => {
 	for (const params of [query("services", "logo"), query("services"), query("all", "brand")]) {
 		const bare = await searchWith([], params);
 		const placed = await searchWith(PLACED, params);
@@ -226,7 +227,7 @@ Deno.test("organic order — identical with and without placements, the slot bes
 	);
 });
 
-Deno.test("organic order — a caller that does not clear the viewer gets no slot", async () => {
+test("organic order — a caller that does not clear the viewer gets no slot", async () => {
 	primeCatalogForTesting(assemble(inputs(PLACED)), { serve: true });
 	const res = await ExploreBackendService.search({ params: query("services") });
 	assertEquals(res.data?.promoted, []);

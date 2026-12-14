@@ -9,6 +9,7 @@ import {
 	ticketStartCents,
 	ticketWorkLocked,
 } from "./board.ts";
+import { test } from "@projective/testing";
 
 /*
  * Every rule here is a CLAIM the board makes about money and access — "this ticket is paid where it
@@ -22,13 +23,13 @@ const perStage = { paymentScope: "per_stage" as const, paidStageIds: ["s1", "s3"
 const full = { paymentScope: "full" as const, paidStageIds: [] as string[] };
 
 // #region Paid-for-stage
-Deno.test("a fully paid ticket is paid in every lane, the backlog included", () => {
+test("a fully paid ticket is paid in every lane, the backlog included", () => {
 	assert(ticketPaidForStage(full, "s1"));
 	assert(ticketPaidForStage(full, "s9"));
 	assert(ticketPaidForStage(full, null));
 });
 
-Deno.test("a per-stage ticket is paid exactly where its purchase says", () => {
+test("a per-stage ticket is paid exactly where its purchase says", () => {
 	assert(ticketPaidForStage(perStage, "s1"));
 	assert(!ticketPaidForStage(perStage, "s2"));
 	assert(ticketPaidForStage(perStage, "s3"));
@@ -36,12 +37,12 @@ Deno.test("a per-stage ticket is paid exactly where its purchase says", () => {
 	assert(!ticketPaidForStage(perStage, null));
 });
 
-Deno.test("an unpaid ticket is paid nowhere", () => {
+test("an unpaid ticket is paid nowhere", () => {
 	assert(!ticketPaidForStage(unpaid, "s1"));
 	assert(!ticketPaidForStage(unpaid, null));
 });
 
-Deno.test("paid-here re-derives from the CURRENT stage, so a drag flips it without a write", () => {
+test("paid-here re-derives from the CURRENT stage, so a drag flips it without a write", () => {
 	const card = { ...perStage, stageId: "s1" as string | null };
 	assert(ticketPaidHere(card));
 	// Moved into a stage nobody paid for → Unpaid, from the same purchase record.
@@ -55,7 +56,7 @@ Deno.test("paid-here re-derives from the CURRENT stage, so a drag flips it witho
 // #endregion
 
 // #region Provider visibility
-Deno.test("a provider sees a ticket only when it is paid for its stage AND they are onboarded there", () => {
+test("a provider sees a ticket only when it is paid for its stage AND they are onboarded there", () => {
 	const onboarded = new Set(["s1", "s2"]);
 	assert(providerCanSeeCard({ ...perStage, stageId: "s1" }, onboarded));
 	// Onboarded, but the stage was not paid for.
@@ -69,11 +70,11 @@ Deno.test("a provider sees a ticket only when it is paid for its stage AND they 
 	assert(!providerCanSeeCard({ ...unpaid, stageId: "s1" }, onboarded));
 });
 
-Deno.test("the New backlog is never visible to a provider — nobody is onboarded to it", () => {
+test("the New backlog is never visible to a provider — nobody is onboarded to it", () => {
 	assert(!providerCanSeeCard({ ...full, stageId: null }, new Set(["s1"])));
 });
 
-Deno.test("providerVisibleCards keeps order and drops nothing it should keep", () => {
+test("providerVisibleCards keeps order and drops nothing it should keep", () => {
 	const cards = [
 		{ id: "a", ...full, stageId: "s1" },
 		{ id: "b", ...unpaid, stageId: "s1" },
@@ -91,7 +92,7 @@ Deno.test("providerVisibleCards keeps order and drops nothing it should keep", (
 // #endregion
 
 // #region Client drag lock
-Deno.test("the client's drag locks only while somebody is actively working the ticket", () => {
+test("the client's drag locks only while somebody is actively working the ticket", () => {
 	assert(ticketWorkLocked({ claimed: true, status: "claimed" }));
 	assert(ticketWorkLocked({ claimed: true, status: "in_progress" }));
 	// Handed back for review — the client's move, not locked.
@@ -105,7 +106,7 @@ Deno.test("the client's drag locks only while somebody is actively working the t
 // #endregion
 
 // #region Schema defaults
-Deno.test("a card with no funding fields parses as unpaid, and a page with no viewer stages as none", () => {
+test("a card with no funding fields parses as unpaid, and a page with no viewer stages as none", () => {
 	const card = BoardCardSchema.parse({
 		id: "t1",
 		title: "T",
@@ -158,7 +159,7 @@ Deno.test("a card with no funding fields parses as unpaid, and a page with no vi
 // #endregion
 
 // #region Start price
-Deno.test("ticketStartCents: a ticket in New is quoted at the first stage it runs through", () => {
+test("ticketStartCents: a ticket in New is quoted at the first stage it runs through", () => {
 	const stages = [
 		{ stageId: "s2", order: 1, costCents: 30_000 },
 		{ stageId: "s1", order: 0, costCents: 12_000 },
@@ -167,7 +168,7 @@ Deno.test("ticketStartCents: a ticket in New is quoted at the first stage it run
 	assertEquals(ticketStartCents(stages, "s2"), 30_000);
 });
 
-Deno.test("ticketStartCents: an unpriced start, an unknown stage and no stages are null", () => {
+test("ticketStartCents: an unpriced start, an unknown stage and no stages are null", () => {
 	assertEquals(ticketStartCents([{ stageId: "s1", order: 0, costCents: null }], null), null);
 	assertEquals(ticketStartCents([{ stageId: "s1", order: 0, costCents: 500 }], "gone"), null);
 	assertEquals(ticketStartCents([], null), null);

@@ -5,6 +5,8 @@ import type { BoardCard } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { claimSweepDue } from "./freshness.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * cross-party-freshness_test — a write by one party to a shared project shows on the OTHER party's
@@ -35,9 +37,9 @@ async function withPostgrest<T>(
 	body: () => Promise<T>,
 ): Promise<T> {
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(ENV).map((k) => [k, Deno.env.get(k)] as const);
+	const saved = Object.keys(ENV).map((k) => [k, process.env[k]] as const);
 	for (const [k, v] of Object.entries(ENV)) {
-		v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+		v === undefined ? delete process.env[k] : (process.env[k] = v);
 	}
 	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
@@ -63,7 +65,7 @@ async function withPostgrest<T>(
 		return await body();
 	} finally {
 		globalThis.fetch = realFetch;
-		for (const [k, v] of saved) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+		for (const [k, v] of saved) v === undefined ? delete process.env[k] : (process.env[k] = v);
 	}
 }
 
@@ -123,7 +125,7 @@ async function readsDuring(db: { projectReads: number }, read: () => Promise<unk
 // #endregion
 
 // #region Cases
-Deno.test("ST6: the client's write shows on the seller's next read", async () => {
+test("ST6: the client's write shows on the seller's next read", async () => {
 	const { db, answer } = sharedProject();
 	const slug = db.row.slug;
 	await withPostgrest(answer, async () => {
@@ -142,7 +144,7 @@ Deno.test("ST6: the client's write shows on the seller's next read", async () =>
 	});
 });
 
-Deno.test("ST6: with no write in between, the seller's repeat read stays a cache hit", async () => {
+test("ST6: with no write in between, the seller's repeat read stays a cache hit", async () => {
 	const { db, answer } = sharedProject();
 	const slug = db.row.slug;
 	await withPostgrest(answer, async () => {
@@ -153,7 +155,7 @@ Deno.test("ST6: with no write in between, the seller's repeat read stays a cache
 	});
 });
 
-Deno.test("ST6: another isolate's write re-keys this isolate's read within a second", async () => {
+test("ST6: another isolate's write re-keys this isolate's read within a second", async () => {
 	const store = new Map<string, unknown>();
 	const id = (key: Deno.KvKey) => JSON.stringify(key);
 	const kv = {
@@ -183,7 +185,7 @@ Deno.test("ST6: another isolate's write re-keys this isolate's read within a sec
 	}
 });
 
-Deno.test("ST6: a board reads around the cache while the claim sweep is due on a card", () => {
+test("ST6: a board reads around the cache while the claim sweep is due on a card", () => {
 	const now = Date.parse("2026-11-24T12:00:00Z");
 	const ttl = 1440;
 	const claimed = (claimedAt: string | null, status: BoardCard["status"] = "claimed") => ({

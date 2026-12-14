@@ -6,6 +6,7 @@ import {
 	sittingPriceMinor,
 	sittingPricesMinor,
 } from "./offer.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const offer = {
@@ -22,20 +23,20 @@ const offer = {
 };
 // #endregion
 
-Deno.test("sittingPriceMinor floors a per-hour sitting and ignores the length per session (SC10)", () => {
+test("sittingPriceMinor floors a per-hour sitting and ignores the length per session (SC10)", () => {
 	assertEquals(sittingPriceMinor(6000, "per_hour", 90), 9000);
 	assertEquals(sittingPriceMinor(7001, "per_hour", 25), 2917);
 	assertEquals(sittingPriceMinor(7001, "per_hour", 90), 10501);
 	assertEquals(sittingPriceMinor(7001, "per_session", 25), 7001);
 });
 
-Deno.test("sittingPricesMinor prices each sitting at its own length, else the listing's", () => {
+test("sittingPricesMinor prices each sitting at its own length, else the listing's", () => {
 	assertEquals(sittingPricesMinor(7001, "per_hour", 60, offer.plan, 3), [10501, 2917, 7001]);
 	assertEquals(sittingPricesMinor(7001, "per_session", 60, offer.plan, 3), [7001, 7001, 7001]);
 	assertEquals(sittingPricesMinor(3000, "per_hour", 60, [], 2), [3000, 3000]);
 });
 
-Deno.test("a session offer whose sittings vary in length must be priced per hour", () => {
+test("a session offer whose sittings vary in length must be priced per hour", () => {
 	assertEquals(hasVariableSessionLengths(offer), true);
 	assertEquals(SessionOfferSchema.safeParse(offer).success, false);
 	assertEquals(SessionOfferSchema.safeParse({ ...offer, pricingUnit: "per_hour" }).success, true);
@@ -48,7 +49,7 @@ Deno.test("a session offer whose sittings vary in length must be priced per hour
 	assertEquals(hasVariableSessionLengths({ ...offer, count: 0 }), false);
 });
 
-Deno.test("normaliseSessionPlan keeps a sitting's own length and treats a length as content", () => {
+test("normaliseSessionPlan keeps a sitting's own length and treats a length as content", () => {
 	assertEquals(
 		normaliseSessionPlan({
 			count: 3,

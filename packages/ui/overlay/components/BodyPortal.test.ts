@@ -17,6 +17,7 @@ import { h, options, render, type VNode } from "preact";
 import { useLayoutEffect } from "preact/hooks";
 import { signal, untracked } from "@preact/signals";
 import { BodyPortal } from "./BodyPortal.tsx";
+import { test } from "@projective/testing";
 
 // #region DOM fake
 interface FakeElement {
@@ -102,7 +103,7 @@ function setUp() {
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 // #endregion
 
-Deno.test("BodyPortal: closing under an untracked unmount leaves the rendering component consistent", async () => {
+test("BodyPortal: closing under an untracked unmount leaves the rendering component consistent", async () => {
 	const env = setUp();
 	const open = signal(true);
 	const root = fakeElement();
@@ -151,7 +152,7 @@ Deno.test("BodyPortal: closing under an untracked unmount leaves the rendering c
 	}
 });
 
-Deno.test("BodyPortal: a portal inside a portal closes with its host", async () => {
+test("BodyPortal: a portal inside a portal closes with its host", async () => {
 	const env = setUp();
 	const open = signal(true);
 	const root = fakeElement();

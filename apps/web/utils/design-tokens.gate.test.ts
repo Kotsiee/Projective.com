@@ -44,6 +44,9 @@ import {
 	undefinedProperties,
 	walkFiles,
 } from "@web/utils/css-gate.testing.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFileSync, writeFileSync } from "node:fs";
 
 // #region Sources
 const ROOT = new URL("../../../", import.meta.url);
@@ -60,7 +63,7 @@ const DECLS = declarationsOf(POLICED);
 const SOURCES = SHEET_DIRS
 	.flatMap((dir) => walkFiles(ROOT, dir, /\.tsx?$/))
 	.filter((path) => !/\.(test|testing)\.tsx?$/.test(path))
-	.map((path) => Deno.readTextFileSync(new URL(path, ROOT)));
+	.map((path) => readFileSync(new URL(path, ROOT), "utf8"));
 
 /** Every key the theme engine writes, in every mode and contrast state. */
 const SCHEME_KEYS = [false, true].flatMap((dark) =>
@@ -94,7 +97,7 @@ const OFFENCES: Record<string, string[]> = Object.fromEntries(
 // #endregion
 
 // #region The tree
-Deno.test("design tokens: the walk reads every sheet of the package and the app", () => {
+test("design tokens: the walk reads every sheet of the package and the app", () => {
 	assert(
 		SHEETS.length > 400,
 		`expected 400+ sheets under ${SHEET_DIRS.join(", ")}, read ${SHEETS.length}`,
@@ -107,14 +110,14 @@ Deno.test("design tokens: the walk reads every sheet of the package and the app"
 	assert(!SHEETS.some((sheet) => /(^|\/)_fresh\//.test(sheet.name)), "build output was read");
 });
 
-Deno.test("design tokens: (a) every var() without a fallback resolves to a declaration", () => {
+test("design tokens: (a) every var() without a fallback resolves to a declaration", () => {
 	assertNone(
 		OFFENCES["a-undefined-property"],
 		"undefined custom property — declare it, read a defined token, or give the var() a fallback:",
 	);
 });
 
-Deno.test("design tokens: (c) a *card* block reads its geometry from the --card-* rhythm", () => {
+test("design tokens: (c) a *card* block reads its geometry from the --card-* rhythm", () => {
 	assertNone(
 		OFFENCES["c-card-geometry"],
 		"card geometry outside --card-pad* / --card-radius* / --card-media-ratio* (§B.9.6, #341 E3 Q6):",
@@ -133,9 +136,9 @@ function currentBaseline(): Baseline {
 /** The committed baseline, or `null` when it has not been written yet. */
 function readBaseline(): Baseline | null {
 	try {
-		return JSON.parse(Deno.readTextFileSync(BASELINE_URL));
+		return JSON.parse(readFileSync(BASELINE_URL, "utf8"));
 	} catch (error) {
-		if (error instanceof Deno.errors.NotFound) return null;
+		if ((error as { code?: string }).code === "ENOENT") return null;
 		throw error;
 	}
 }
@@ -145,10 +148,10 @@ function serialise(baseline: Baseline): string {
 	return `${JSON.stringify(baseline, null, "\t")}\n`;
 }
 
-Deno.test("design tokens: the ratchet — no count rises and no sheet joins a rule", () => {
+test("design tokens: the ratchet — no count rises and no sheet joins a rule", () => {
 	const current = currentBaseline();
-	if (Deno.env.get("DESIGN_TOKENS_BASELINE") === "write") {
-		Deno.writeTextFileSync(BASELINE_URL, serialise(current));
+	if (process.env.DESIGN_TOKENS_BASELINE === "write") {
+		writeFileSync(BASELINE_URL, serialise(current));
 		return;
 	}
 	const baseline = readBaseline();
@@ -186,7 +189,7 @@ Deno.test("design tokens: the ratchet — no count rises and no sheet joins a ru
 	);
 });
 
-Deno.test("design tokens: rules (a) and (c) carry empty baselines", () => {
+test("design tokens: rules (a) and (c) carry empty baselines", () => {
 	const baseline = readBaseline();
 	if (!baseline) return;
 	for (const rule of ZERO_RULES) {
@@ -201,7 +204,7 @@ function fixture(css: string): Sheet[] {
 	return [{ name: "fixture/plant.css", css: stripComments(css) }];
 }
 
-Deno.test("design tokens: a planted undefined token fails (a); a fallback or a declared one does not", () => {
+test("design tokens: a planted undefined token fails (a); a fallback or a declared one does not", () => {
 	const declared = new Set(["--declared"]);
 	assertEquals(
 		undefinedProperties(fixture(".plant {\n\tcolor: var(--nope);\n}"), declared),
@@ -229,7 +232,7 @@ Deno.test("design tokens: a planted undefined token fails (a); a fallback or a d
 	);
 });
 
-Deno.test("design tokens: a planted literal radius, time and shadow fail (b); tokens and zeros do not", () => {
+test("design tokens: a planted literal radius, time and shadow fail (b); tokens and zeros do not", () => {
 	const decls = declarationsOf(fixture(
 		[
 			".plant-a { border-radius: 12px; }",
@@ -247,7 +250,7 @@ Deno.test("design tokens: a planted literal radius, time and shadow fail (b); to
 	assertEquals(literalDeclarations(decls, "shadow").length, 2);
 });
 
-Deno.test("design tokens: a planted card radius fails (c); the rhythm tokens and an alias of them do not", () => {
+test("design tokens: a planted card radius fails (c); the rhythm tokens and an alias of them do not", () => {
 	const offences = (css: string) => cardGeometryOffences(declarationsOf(fixture(css)));
 	assertEquals(offences(".plant-card { border-radius: 12px; }").length, 1);
 	assertEquals(offences(".plant-card--wide { padding: var(--space-4); }").length, 1);
@@ -269,7 +272,7 @@ Deno.test("design tokens: a planted card radius fails (c); the rhythm tokens and
 	);
 });
 
-Deno.test("design tokens: a planted --primary wash on :hover fails (d); a neutral tint does not", () => {
+test("design tokens: a planted --primary wash on :hover fails (d); a neutral tint does not", () => {
 	const washes = (css: string) => brandWashesOnState(declarationsOf(fixture(css)));
 	assertEquals(
 		washes(".plant:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); }")
@@ -294,7 +297,7 @@ Deno.test("design tokens: a planted --primary wash on :hover fails (d); a neutra
 	);
 });
 
-Deno.test("design tokens: a translucent resting fill fails (e); a state fill and a gradient fade do not", () => {
+test("design tokens: a translucent resting fill fails (e); a state fill and a gradient fade do not", () => {
 	const fills = (css: string) => translucentBackgrounds(declarationsOf(fixture(css)));
 	assertEquals(
 		fills(".plant { background: color-mix(in srgb, var(--surface) 80%, transparent); }").length,

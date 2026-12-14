@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { DiscoveryScore } from "@projective/types/explore";
 import { simulatedScore } from "./score-model.ts";
 import { isSnapshot, scoreCelebration, snapshotOf, trustDoneOf } from "./score-gains.ts";
+import { test } from "@projective/testing";
 
 /**
  * The celebration diff (Decision #687): a composite step celebrates part by part, a single step by
@@ -25,7 +26,7 @@ function withPart(s: DiscoveryScore, partId: string): DiscoveryScore {
 	};
 }
 
-Deno.test("a finished part: +2 pts · its own words, and the new figure", () => {
+test("a finished part: +2 pts · its own words, and the new figure", () => {
 	const before = simulatedScore("gated", "freelancer", "ren")!;
 	const after = withPart(before, "skills");
 	const rise = scoreCelebration(snapshotOf(before), after)!;
@@ -35,7 +36,7 @@ Deno.test("a finished part: +2 pts · its own words, and the new figure", () => 
 	assertEquals(rise.milestone, null);
 });
 
-Deno.test("two finished parts at once read as a count", () => {
+test("two finished parts at once read as a count", () => {
 	const before = simulatedScore("gated", "freelancer", "ren")!;
 	const after = withPart(withPart(before, "skills"), "hours");
 	const rise = scoreCelebration(snapshotOf(before), after)!;
@@ -43,7 +44,7 @@ Deno.test("two finished parts at once read as a count", () => {
 	assertEquals(rise.summary, "+4 pts · 2 steps complete");
 });
 
-Deno.test("a single-action step celebrates by its own points; a completed one by its name", () => {
+test("a single-action step celebrates by its own points; a completed one by its name", () => {
 	const before = simulatedScore("gated", "freelancer", "ren")!;
 	const after: DiscoveryScore = {
 		...before,
@@ -73,7 +74,7 @@ function trustAllBut(s: DiscoveryScore, open: string | null): DiscoveryScore {
 	return { ...s, checklist, setupPoints: setup, score: setup };
 }
 
-Deno.test("the reading that finishes Profile & trust is the Phase 2 moment (Decision #690)", () => {
+test("the reading that finishes Profile & trust is the Phase 2 moment (Decision #690)", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
 	const almost = trustAllBut(gated, "setup_payout");
 	const done = trustAllBut(gated, null);
@@ -90,7 +91,7 @@ Deno.test("the reading that finishes Profile & trust is the Phase 2 moment (Deci
 	assertEquals(scoreCelebration(snapshotOf(team), teamDone)?.trustComplete ?? false, false);
 });
 
-Deno.test("a baseline kept before the split reads Phase 2 from the old 12-point step", () => {
+test("a baseline kept before the split reads Phase 2 from the old 12-point step", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
 	const done = trustAllBut(gated, null);
 	const legacy = (payouts: number) => {
@@ -113,7 +114,7 @@ Deno.test("a baseline kept before the split reads Phase 2 from the old 12-point 
 	assertEquals(trustDoneOf({ ...unknown, steps: {} }), null, "never celebrated on a guess");
 });
 
-Deno.test("crossing setup's 40 is its own toast; reaching the rails outranks it", () => {
+test("crossing setup's 40 is its own toast; reaching the rails outranks it", () => {
 	const setup = simulatedScore("setup", "freelancer", "ren")!;
 	const emerging = simulatedScore("emerging", "freelancer", "ren")!;
 	const grown = scoreCelebration(snapshotOf(setup), { ...emerging, railEligible: false })!;
@@ -125,7 +126,7 @@ Deno.test("crossing setup's 40 is its own toast; reaching the rails outranks it"
 	assertEquals(railed.summary, "You're on Explore");
 });
 
-Deno.test("nothing to celebrate: no change, a fall, another subject", () => {
+test("nothing to celebrate: no change, a fall, another subject", () => {
 	const s = simulatedScore("emerging", "freelancer", "ren")!;
 	assertEquals(scoreCelebration(snapshotOf(s), s), null);
 	const established = simulatedScore("established", "freelancer", "ren")!;
@@ -140,7 +141,7 @@ Deno.test("nothing to celebrate: no change, a fall, another subject", () => {
 	);
 });
 
-Deno.test("a snapshot survives storage; a corrupt one is refused", () => {
+test("a snapshot survives storage; a corrupt one is refused", () => {
 	const snap = snapshotOf(simulatedScore("gated", "freelancer", "@ren")!);
 	assertEquals(snap.handle, "ren");
 	assert(isSnapshot(JSON.parse(JSON.stringify(snap))));

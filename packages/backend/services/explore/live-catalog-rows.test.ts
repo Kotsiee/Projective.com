@@ -8,6 +8,7 @@ import {
 import { stubCatalogueClient } from "../catalogue/catalogue-stub-client.ts";
 import { resolveListing } from "./listing-source.ts";
 import { assemble, discoveryListings, primeCatalogForTesting } from "./live-catalog.ts";
+import { test } from "@projective/testing";
 
 /**
  * Discovery's `catalogue.listings` reads parse each row by its row schema before anything maps it
@@ -76,7 +77,7 @@ async function withWarnings<T>(fn: () => Promise<T>): Promise<{ value: T; warnin
 // #endregion
 
 // #region The view page's read
-Deno.test("a listing row the table would refuse resolves as missing, and is named", async () => {
+test("a listing row the table would refuse resolves as missing, and is named", async () => {
 	primeProfiles();
 	try {
 		const bad = { ...PIPELINE.listing, status: "draft", currency: "usd" };
@@ -91,7 +92,7 @@ Deno.test("a listing row the table would refuse resolves as missing, and is name
 	}
 });
 
-Deno.test("a well-formed listing row still resolves", async () => {
+test("a well-formed listing row still resolves", async () => {
 	primeProfiles();
 	try {
 		const resolved = await previewOf({ ...PIPELINE.listing, status: "draft" });
@@ -103,7 +104,7 @@ Deno.test("a well-formed listing row still resolves", async () => {
 // #endregion
 
 // #region The catalogue load's rows
-Deno.test("the catalogue load keeps every well-formed row in order and drops only the refused one", async () => {
+test("the catalogue load keeps every well-formed row in order and drops only the refused one", async () => {
 	const [a, b, c] = FIXTURE_LISTINGS.map((f) => f.listing);
 	const refused = { ...b, seo_description: "x".repeat(161) };
 	const { value, warnings } = await withWarnings(() =>
@@ -114,7 +115,7 @@ Deno.test("the catalogue load keeps every well-formed row in order and drops onl
 	assert(warnings[0].includes(b.id) && warnings[0].includes("seo_description"), warnings[0]);
 });
 
-Deno.test("a discovery row carries exactly the columns discovery selects", () => {
+test("a discovery row carries exactly the columns discovery selects", () => {
 	const [row] = discoveryListings([PIPELINE.listing]);
 	assertEquals(Object.keys(row).sort(), DISCOVERY_LISTING_COLUMNS.split(", ").sort());
 });

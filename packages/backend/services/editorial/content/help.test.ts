@@ -23,6 +23,8 @@ import {
 	HELP_CATEGORY_TABLE,
 	HELP_CONTENT,
 } from "./help.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * The help centre's content source (P2): every record is one the database accepts, every
@@ -89,7 +91,7 @@ function linksOf(nodes: readonly ContentNode[]): string[] {
 }
 // #endregion
 
-Deno.test("every record passes its table's row schema and maps back unchanged", () => {
+test("every record passes its table's row schema and maps back unchanged", () => {
 	for (const content of HELP_CONTENT.tables) content.rows();
 	assertEquals(
 		recordsFromRows(HELP_ARTICLE_TABLE, HELP_ARTICLE_CONTENT.rows()),
@@ -98,7 +100,7 @@ Deno.test("every record passes its table's row schema and maps back unchanged", 
 	assertEquals(HELP_CATEGORY_CONTENT.rows().length, HELP_CATEGORIES.length);
 });
 
-Deno.test("about thirty articles across the nine topics, each topic with at least three", () => {
+test("about thirty articles across the nine topics, each topic with at least three", () => {
 	assert(HELP_ARTICLES.length >= 30, `${HELP_ARTICLES.length} articles`);
 	assertEquals(HELP_CATEGORIES.length, 9);
 	for (const category of HELP_CATEGORIES) {
@@ -107,7 +109,7 @@ Deno.test("about thirty articles across the nine topics, each topic with at leas
 	}
 });
 
-Deno.test("slugs and positions are unique, and no article slug is also a category slug", () => {
+test("slugs and positions are unique, and no article slug is also a category slug", () => {
 	const categorySlugs = HELP_CATEGORIES.map((c) => c.slug);
 	assertEquals(new Set(categorySlugs).size, categorySlugs.length);
 	assertEquals(new Set(HELP_CATEGORIES.map((c) => c.position)).size, HELP_CATEGORIES.length);
@@ -123,7 +125,7 @@ Deno.test("slugs and positions are unique, and no article slug is also a categor
 	}
 });
 
-Deno.test("the hub's FAQ holds exactly eight questions, ranked 1 to 8", () => {
+test("the hub's FAQ holds exactly eight questions, ranked 1 to 8", () => {
 	const ranks = HELP_ARTICLES.flatMap((a) => a.faq ? [a.faq.rank] : []).sort((a, b) => a - b);
 	assertEquals(ranks, Array.from({ length: HELP_CENTRE_FAQ_SIZE }, (_, i) => i + 1));
 	for (const article of HELP_ARTICLES) {
@@ -131,7 +133,7 @@ Deno.test("the hub's FAQ holds exactly eight questions, ranked 1 to 8", () => {
 	}
 });
 
-Deno.test("every related article exists and is another article", () => {
+test("every related article exists and is another article", () => {
 	const slugs = new Set(HELP_ARTICLES.map((a) => a.slug));
 	for (const article of HELP_ARTICLES) {
 		assert(article.related.length <= HELP_CENTRE_RELATED_MAX, article.slug);
@@ -143,7 +145,7 @@ Deno.test("every related article exists and is another article", () => {
 	}
 });
 
-Deno.test("each role's Start here column holds four to six articles written for it", () => {
+test("each role's Start here column holds four to six articles written for it", () => {
 	for (const role of Object.keys(CONTENT_AUDIENCE_LABEL) as ContentAudience[]) {
 		const picks = HELP_ARTICLES.filter((a) => a.startHere.includes(role));
 		assert(picks.length >= 4 && picks.length <= 6, `${role}: ${picks.length}`);
@@ -151,7 +153,7 @@ Deno.test("each role's Start here column holds four to six articles written for 
 	}
 });
 
-Deno.test("every help link resolves, and every image is a placeholder or a static test image", () => {
+test("every help link resolves, and every image is a placeholder or a static test image", () => {
 	const paths = new Set([
 		"/help",
 		...HELP_CATEGORIES.map((c) => `/help/${c.slug}`),
@@ -173,7 +175,7 @@ Deno.test("every help link resolves, and every image is a placeholder or a stati
 	}
 });
 
-Deno.test("no section takes an id the article page or the layout owns", () => {
+test("no section takes an id the article page or the layout owns", () => {
 	for (const article of HELP_ARTICLES) {
 		for (const section of article.sections) {
 			assert(!PAGE_IDS.includes(section.id), `${article.slug}#${section.id}`);
@@ -182,14 +184,14 @@ Deno.test("no section takes an id the article page or the layout owns", () => {
 	}
 });
 
-Deno.test("every article's source cites the spec section or decision it explains", async () => {
+test("every article's source cites the spec section or decision it explains", async () => {
 	const dir = new URL("./help/", import.meta.url);
 	let cited = 0;
-	for await (const entry of Deno.readDir(dir)) {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
 		if (!entry.name.endsWith(".ts") || ["define.ts", "categories.ts"].includes(entry.name)) {
 			continue;
 		}
-		const text = await Deno.readTextFile(new URL(entry.name, dir));
+		const text = await readFile(new URL(entry.name, dir), "utf8");
 		const calls = text.split("= helpArticle({").length - 1;
 		const blocks = [...text.matchAll(/\/\*\*([\s\S]*?)\*\/\s*const \w+ = helpArticle\(\{/g)];
 		assertEquals(blocks.length, calls, `${entry.name}: an article without its JSDoc`);
@@ -201,7 +203,7 @@ Deno.test("every article's source cites the spec section or decision it explains
 	assertEquals(cited, HELP_ARTICLES.length);
 });
 
-Deno.test("help slugs stay within the one bound the tables and a vote share", () => {
+test("help slugs stay within the one bound the tables and a vote share", () => {
 	for (const slug of [...HELP_CATEGORIES.map((c) => c.slug), ...HELP_ARTICLES.map((a) => a.slug)]) {
 		assert(slug.length <= HELP_CENTRE_SLUG_MAX, slug);
 	}
@@ -211,7 +213,7 @@ Deno.test("help slugs stay within the one bound the tables and a vote share", ()
 	assert(!HelpCentreCategoryRowSchema.safeParse(row).success, "an over-long slug is refused");
 });
 
-Deno.test("the categories are the one slug list, in hub order (the contact form's topics read it)", () => {
+test("the categories are the one slug list, in hub order (the contact form's topics read it)", () => {
 	assertEquals(
 		[...HELP_CATEGORIES].sort((a, b) => a.position - b.position).map((c) => c.slug),
 		[...HELP_CENTRE_CATEGORY_SLUGS],

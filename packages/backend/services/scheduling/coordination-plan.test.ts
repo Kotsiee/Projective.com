@@ -20,6 +20,7 @@ import {
 	planReschedule,
 	planRsvp,
 } from "./coordination-plan.ts";
+import { test } from "@projective/testing";
 
 /**
  * The coordination rules, applied to hand-built events.
@@ -135,14 +136,14 @@ function refused(result: unknown): PlanRefusal {
 // #endregion
 
 // #region RSVP
-Deno.test("rsvp — an invited seat may answer, and answers from its own row", () => {
+test("rsvp — an invited seat may answer, and answers from its own row", () => {
 	const ev = event({ roster: groupRoster("a2") });
 	const plan = planRsvp(ev, { scope: "personal", eventId: "e", response: "accepted" }, NOW);
 	assert(plan.ok);
 	assertStrictEquals(plan.seat.id, "a2");
 });
 
-Deno.test("rsvp — the host, a stranger and a finished event are all refused", () => {
+test("rsvp — the host, a stranger and a finished event are all refused", () => {
 	const answer = { scope: "personal" as const, eventId: "e", response: "rejected" as const };
 
 	// A host is going by definition: they are running it.
@@ -167,7 +168,7 @@ Deno.test("rsvp — the host, a stranger and a finished event are all refused", 
 // #endregion
 
 // #region Who may touch a negotiation
-Deno.test("reschedule — a stranger, a guest and an unrostered entry are refused", () => {
+test("reschedule — a stranger, a guest and an unrostered entry are refused", () => {
 	const propose = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
 
 	assertEquals(
@@ -186,7 +187,7 @@ Deno.test("reschedule — a stranger, a guest and an unrostered entry are refuse
 	);
 });
 
-Deno.test("reschedule — nothing moves inside the 12-hour lockout, and a finished event cannot move", () => {
+test("reschedule — nothing moves inside the 12-hour lockout, and a finished event cannot move", () => {
 	const propose = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
 	const soon = event({ roster: groupRoster("h"), asHost: true, startsInHours: 11 });
 	assertEquals(refused(planReschedule(soon, propose, NOW, MEMBER)).reason, "inside_lockout");
@@ -197,7 +198,7 @@ Deno.test("reschedule — nothing moves inside the 12-hour lockout, and a finish
 // #endregion
 
 // #region Proposing
-Deno.test("reschedule — a slot inside its own lockout is refused, not put on a ballot", () => {
+test("reschedule — a slot inside its own lockout is refused, not put on a ballot", () => {
 	const host = event({ roster: groupRoster("h"), asHost: true });
 	const r = refused(
 		planReschedule(
@@ -211,7 +212,7 @@ Deno.test("reschedule — a slot inside its own lockout is refused, not put on a
 	assertEquals(r.status, 422);
 });
 
-Deno.test("reschedule — a proposal needs a start and a LATER end", () => {
+test("reschedule — a proposal needs a start and a LATER end", () => {
 	const host = event({ roster: groupRoster("h"), asHost: true });
 	const r = refused(
 		planReschedule(
@@ -225,7 +226,7 @@ Deno.test("reschedule — a proposal needs a start and a LATER end", () => {
 	assert(r.errors?.start);
 });
 
-Deno.test("reschedule — a host's slot is on the ballot at once; an attendee's waits for approval", () => {
+test("reschedule — a host's slot is on the ballot at once; an attendee's waits for approval", () => {
 	const slot = input("propose", {
 		start: NOW + 96 * HOUR,
 		end: NOW + 97 * HOUR,
@@ -254,7 +255,7 @@ Deno.test("reschedule — a host's slot is on the ballot at once; an attendee's 
 	assertEquals(byAttendee.step.role, "attendee");
 });
 
-Deno.test("reschedule — the same time twice in one round is refused rather than splitting the vote", () => {
+test("reschedule — the same time twice in one round is refused rather than splitting the vote", () => {
 	const open: EventReschedule = {
 		...emptyReschedule("vote"),
 		status: "collecting",
@@ -274,7 +275,7 @@ Deno.test("reschedule — the same time twice in one round is refused rather tha
 	assert(r.errors?.start);
 });
 
-Deno.test("reschedule — a full round refuses every further slot; a closed one starts afresh", () => {
+test("reschedule — a full round refuses every further slot; a closed one starts afresh", () => {
 	// Twelve slots, one day apart, all well clear of the lockout — and one still waiting on the host,
 	// because the cap counts what is on the TABLE, not only what is on the ballot.
 	const twelve = Array.from(
@@ -342,7 +343,7 @@ Deno.test("reschedule — a full round refuses every further slot; a closed one 
 	assertEquals(closedRound.next.proposals.length, 1);
 });
 
-Deno.test("reschedule — an attendee's fourth waiting slot is refused; the host's still lands", () => {
+test("reschedule — an attendee's fourth waiting slot is refused; the host's still lands", () => {
 	// Decision #343, ruling C6 D8: one attendee cannot fill the ballot with times waiting on the host.
 	const waiting = Array.from(
 		{ length: RESCHEDULE_ATTENDEE_PROPOSALS_MAX },
@@ -385,7 +386,7 @@ Deno.test("reschedule — an attendee's fourth waiting slot is refused; the host
 	);
 });
 
-Deno.test("reschedule — a replacement keeps the meeting's length", () => {
+test("reschedule — a replacement keeps the meeting's length", () => {
 	const longer = input("propose", { start: NOW + 96 * HOUR, end: NOW + 98 * HOUR });
 	const r = refused(planReschedule(event({ roster: groupRoster("a1") }), longer, NOW, MEMBER));
 	assertEquals(r.reason, "duration_changed");
@@ -410,7 +411,7 @@ Deno.test("reschedule — a replacement keeps the meeting's length", () => {
 // #endregion
 
 // #region Opening a vote
-Deno.test("reschedule — the vote gate refuses one slot and admits two", () => {
+test("reschedule — the vote gate refuses one slot and admits two", () => {
 	const one: EventReschedule = {
 		...emptyReschedule("vote"),
 		status: "collecting",
@@ -457,7 +458,7 @@ Deno.test("reschedule — the vote gate refuses one slot and admits two", () => 
 	assertEquals(refused(planReschedule(ev(voting), input("open"), NOW, MEMBER)).status, 409);
 });
 
-Deno.test("reschedule — a 1-on-1 is not opened on a slot the host never approved", () => {
+test("reschedule — a 1-on-1 is not opened on a slot the host never approved", () => {
 	const roster = [seat("h", "host", true), seat("c", "participant")];
 	const r: EventReschedule = {
 		...emptyReschedule("counterparty"),
@@ -472,7 +473,7 @@ Deno.test("reschedule — a 1-on-1 is not opened on a slot the host never approv
 	);
 });
 
-Deno.test("reschedule — a 1-on-1 goes to its counterparty, not to a vote", () => {
+test("reschedule — a 1-on-1 goes to its counterparty, not to a vote", () => {
 	const roster = [seat("h", "host", true), seat("c", "participant")];
 	const r: EventReschedule = {
 		...emptyReschedule("counterparty"),
@@ -507,7 +508,7 @@ function votingRound(votes: Record<string, string[]>): EventReschedule {
 	};
 }
 
-Deno.test("reschedule — an attendee votes once, the host not at all", () => {
+test("reschedule — an attendee votes once, the host not at all", () => {
 	const r = votingRound({ p1: ["a1"] });
 	const vote = input("vote", { proposalId: "p1" });
 
@@ -551,7 +552,7 @@ Deno.test("reschedule — an attendee votes once, the host not at all", () => {
 	);
 });
 
-Deno.test("reschedule — the last outstanding ballot settles the question there and then", () => {
+test("reschedule — the last outstanding ballot settles the question there and then", () => {
 	// Four eligible voters; three have answered, and this is the fourth — so nothing is left to wait for.
 	const r = votingRound({ p1: ["a1", "a2"], p2: ["a4"] });
 	const plan = planReschedule(
@@ -565,7 +566,7 @@ Deno.test("reschedule — the last outstanding ballot settles the question there
 	assertEquals(plan.next.resolvedProposalId, "p1");
 });
 
-Deno.test("reschedule — a host finalises a vote that carried, and only one that has", () => {
+test("reschedule — a host finalises a vote that carried, and only one that has", () => {
 	const host = (r: EventReschedule) =>
 		event({ roster: groupRoster("h"), asHost: true, reschedule: r });
 
@@ -608,7 +609,7 @@ Deno.test("reschedule — a host finalises a vote that carried, and only one tha
 	);
 });
 
-Deno.test("reschedule — in a 1-on-1 the counterparty accepts the offered time", () => {
+test("reschedule — in a 1-on-1 the counterparty accepts the offered time", () => {
 	const roster = [seat("h", "host"), seat("c", "participant", true)];
 	const r: EventReschedule = {
 		...emptyReschedule("counterparty"),
@@ -639,7 +640,7 @@ Deno.test("reschedule — in a 1-on-1 the counterparty accepts the offered time"
 // #endregion
 
 // #region Withdrawing, and what comes after
-Deno.test("reschedule — withdrawing is recoverable: proposing again opens a new round", () => {
+test("reschedule — withdrawing is recoverable: proposing again opens a new round", () => {
 	const host = (r: EventReschedule) =>
 		event({ roster: groupRoster("h"), asHost: true, reschedule: r });
 	const collecting: EventReschedule = {
@@ -694,7 +695,7 @@ function oneOnOne(
 	});
 }
 
-Deno.test("reschedule — a 1-on-1 slot is not accepted before the host has put it", () => {
+test("reschedule — a 1-on-1 slot is not accepted before the host has put it", () => {
 	const r = refused(
 		planReschedule(
 			oneOnOne("collecting", [proposal("p1", 96)], "c"),
@@ -707,7 +708,7 @@ Deno.test("reschedule — a 1-on-1 slot is not accepted before the host has put 
 	assertEquals(r.status, 409);
 });
 
-Deno.test("reschedule — the host accepts an attendee's time directly; the attendee cannot", () => {
+test("reschedule — the host accepts an attendee's time directly; the attendee cannot", () => {
 	const theirs = proposal("c1", 96, { approved: false, role: "attendee" });
 	const plan = planReschedule(
 		oneOnOne("collecting", [theirs], "h"),
@@ -733,7 +734,7 @@ Deno.test("reschedule — the host accepts an attendee's time directly; the atte
 	);
 });
 
-Deno.test("reschedule — a slot that has drifted inside its lockout cannot be accepted", () => {
+test("reschedule — a slot that has drifted inside its lockout cannot be accepted", () => {
 	// Offered days ago, still waiting: the meeting itself is 72 hours out, but the slot is 6.
 	const r = refused(
 		planReschedule(
@@ -747,7 +748,7 @@ Deno.test("reschedule — a slot that has drifted inside its lockout cannot be a
 	assertEquals(r.status, 409);
 });
 
-Deno.test("reschedule — a 1-on-1 is not put to the attendee on stale options alone", () => {
+test("reschedule — a 1-on-1 is not put to the attendee on stale options alone", () => {
 	assertEquals(
 		refused(
 			planReschedule(
@@ -761,7 +762,7 @@ Deno.test("reschedule — a 1-on-1 is not put to the attendee on stale options a
 	);
 });
 
-Deno.test("reschedule — a stale attendee slot is not approved onto a live vote", () => {
+test("reschedule — a stale attendee slot is not approved onto a live vote", () => {
 	const r: EventReschedule = {
 		...votingRound({}),
 		proposals: [
@@ -782,7 +783,7 @@ Deno.test("reschedule — a stale attendee slot is not approved onto a live vote
 	assertEquals(refusal.status, 409);
 });
 
-Deno.test("reschedule — a vote on later slots closes at the meeting's own lockout", () => {
+test("reschedule — a vote on later slots closes at the meeting's own lockout", () => {
 	const collecting: EventReschedule = {
 		...emptyReschedule("vote"),
 		status: "collecting",
@@ -803,7 +804,7 @@ Deno.test("reschedule — a vote on later slots closes at the meeting's own lock
 // #endregion
 
 // #region Windows by class of event (Decision #343, ruling C2 (b))
-Deno.test("reschedule — a sitting refuses a slot inside its 24-hour money window that a sync accepts", () => {
+test("reschedule — a sitting refuses a slot inside its 24-hour money window that a sync accepts", () => {
 	const pair = [seat("h", "host", true), seat("a1", "participant")];
 	const sync = event({ roster: pair, asHost: true });
 	const sitting: CalendarEvent = {
@@ -823,7 +824,7 @@ Deno.test("reschedule — a sitting refuses a slot inside its 24-hour money wind
 	assert(planReschedule(sync, at23, NOW, MEMBER).ok, "a sync keeps its 12-hour lockout");
 });
 
-Deno.test("reschedule — a sitting inside its money window cannot be moved at all; a sync can", () => {
+test("reschedule — a sitting inside its money window cannot be moved at all; a sync can", () => {
 	const pair = [seat("h", "host", true), seat("a1", "participant")];
 	const later = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
 	const sitting: CalendarEvent = {

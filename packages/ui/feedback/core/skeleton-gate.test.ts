@@ -7,16 +7,17 @@ import {
 	skeletonGateState,
 	trackPending,
 } from "./skeleton-gate.ts";
+import { test } from "@projective/testing";
 
 function gateAt(delayMs = SKELETON_DELAY_MS) {
 	return skeletonGate(skeletonGateState(), signal(false), delayMs);
 }
 
-Deno.test("skeleton gate: the shared delay is 180ms", () => {
+test("skeleton gate: the shared delay is 180ms", () => {
 	assertEquals(SKELETON_DELAY_MS, 180);
 });
 
-Deno.test("skeleton gate: begin opens only once the delay has passed", () => {
+test("skeleton gate: begin opens only once the delay has passed", () => {
 	using time = new FakeTime();
 	const gate = gateAt();
 	gate.begin();
@@ -26,7 +27,7 @@ Deno.test("skeleton gate: begin opens only once the delay has passed", () => {
 	assertEquals(gate.visible.value, true);
 });
 
-Deno.test("skeleton gate: a load that settles inside the delay never shows", () => {
+test("skeleton gate: a load that settles inside the delay never shows", () => {
 	using time = new FakeTime();
 	const gate = gateAt();
 	gate.begin();
@@ -36,7 +37,7 @@ Deno.test("skeleton gate: a load that settles inside the delay never shows", () 
 	assertEquals(gate.visible.value, false);
 });
 
-Deno.test("skeleton gate: a second begin keeps the first deadline", () => {
+test("skeleton gate: a second begin keeps the first deadline", () => {
 	using time = new FakeTime();
 	const gate = gateAt();
 	gate.begin();
@@ -46,7 +47,7 @@ Deno.test("skeleton gate: a second begin keeps the first deadline", () => {
 	assertEquals(gate.visible.value, true);
 });
 
-Deno.test("skeleton gate: begin while showing keeps it up; end hides; begin re-arms in full", () => {
+test("skeleton gate: begin while showing keeps it up; end hides; begin re-arms in full", () => {
 	using time = new FakeTime();
 	const gate = gateAt();
 	gate.begin();
@@ -62,7 +63,7 @@ Deno.test("skeleton gate: begin while showing keeps it up; end hides; begin re-a
 	assertEquals(gate.visible.value, true);
 });
 
-Deno.test("skeleton gate: a zero delay opens on the next task", () => {
+test("skeleton gate: a zero delay opens on the next task", () => {
 	using time = new FakeTime();
 	const gate = gateAt(0);
 	gate.begin();
@@ -71,7 +72,7 @@ Deno.test("skeleton gate: a zero delay opens on the next task", () => {
 	assertEquals(gate.visible.value, true);
 });
 
-Deno.test("skeleton gate: a gate rebuilt for a later render shares its state", () => {
+test("skeleton gate: a gate rebuilt for a later render shares its state", () => {
 	using time = new FakeTime();
 	const state = skeletonGateState();
 	const visible = signal(false);
@@ -82,7 +83,7 @@ Deno.test("skeleton gate: a gate rebuilt for a later render shares its state", (
 	assertEquals(visible.value, false);
 });
 
-Deno.test("skeleton gate: pending opens after the delay and closes the moment it turns false", () => {
+test("skeleton gate: pending opens after the delay and closes the moment it turns false", () => {
 	using time = new FakeTime();
 	const loading = signal(false);
 	const gate = gateAt();
@@ -97,7 +98,7 @@ Deno.test("skeleton gate: pending opens after the delay and closes the moment it
 	dispose();
 });
 
-Deno.test("skeleton gate: pending that settles inside the delay never shows", () => {
+test("skeleton gate: pending that settles inside the delay never shows", () => {
 	using time = new FakeTime();
 	const loading = signal(true);
 	const gate = gateAt();
@@ -109,7 +110,7 @@ Deno.test("skeleton gate: pending that settles inside the delay never shows", ()
 	dispose();
 });
 
-Deno.test("skeleton gate: a pending re-run before the gate opens restarts the wait", () => {
+test("skeleton gate: a pending re-run before the gate opens restarts the wait", () => {
 	using time = new FakeTime();
 	const loading = signal(true);
 	const rows = signal<readonly string[]>([]);
@@ -124,7 +125,7 @@ Deno.test("skeleton gate: a pending re-run before the gate opens restarts the wa
 	dispose();
 });
 
-Deno.test("skeleton gate: a pending re-run once open keeps the skeleton up", () => {
+test("skeleton gate: a pending re-run once open keeps the skeleton up", () => {
 	using time = new FakeTime();
 	const loading = signal(true);
 	const rows = signal<readonly string[]>([]);
@@ -136,7 +137,7 @@ Deno.test("skeleton gate: a pending re-run once open keeps the skeleton up", () 
 	dispose();
 });
 
-Deno.test("skeleton gate: disposing a pending gate drops its armed timer", () => {
+test("skeleton gate: disposing a pending gate drops its armed timer", () => {
 	using time = new FakeTime();
 	const gate = gateAt();
 	const dispose = effect(() => trackPending(gate, () => true));

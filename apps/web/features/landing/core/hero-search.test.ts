@@ -4,8 +4,9 @@
 import { assertEquals } from "@std/assert";
 import { explorePath } from "@features/marketing/core/megamenu-data.ts";
 import { GUEST_VIEWER, heroCtas, heroViewerOf } from "./hero-search.ts";
+import { test } from "@projective/testing";
 
-Deno.test("hero-search: the calls to action follow the viewer table", () => {
+test("hero-search: the calls to action follow the viewer table", () => {
 	const hire = { label: "Hire a team", href: explorePath("teams") };
 	assertEquals(heroCtas(GUEST_VIEWER), {
 		hire,

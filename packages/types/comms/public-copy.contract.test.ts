@@ -9,6 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { readRepoFile } from "../core/table-contract.ts";
 import { PII_CATEGORIES, PII_CATEGORY_NOUNS } from "./pii.ts";
+import { test } from "@projective/testing";
 
 const SECURITY_SQL = "supabase/migrations/00001001_functions_security_context.sql";
 const SECURITY = readRepoFile(SECURITY_SQL).replace(/\r\n/g, "\n");
@@ -29,7 +30,7 @@ function constantList(body: string, name: string): string[] {
 	return [...list.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'"));
 }
 
-Deno.test("security.fn_public_copy_category_words: the categoriser's nouns, in its pass order", () => {
+test("security.fn_public_copy_category_words: the categoriser's nouns, in its pass order", () => {
 	const start = definitionOf("fn_public_copy_category_words");
 	assert(start >= 0, "security.fn_public_copy_category_words is gone");
 	const body = SECURITY.slice(start, SECURITY.indexOf("\n$$;", start));
@@ -38,7 +39,7 @@ Deno.test("security.fn_public_copy_category_words: the categoriser's nouns, in i
 	assertEquals(constantList(body, "v_words"), nounsOf(order));
 });
 
-Deno.test("security.fn_public_copy_categories: reports in the same pass order", () => {
+test("security.fn_public_copy_categories: reports in the same pass order", () => {
 	const start = definitionOf("fn_public_copy_categories");
 	assert(start >= 0, "security.fn_public_copy_categories is gone");
 	const body = SECURITY.slice(start, SECURITY.indexOf("\n$$;", start));

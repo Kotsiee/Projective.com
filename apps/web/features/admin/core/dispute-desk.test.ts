@@ -22,6 +22,7 @@ import {
 	shareToBp,
 	tabCount,
 } from "./dispute-desk.ts";
+import { test } from "@projective/testing";
 
 /*
  * The operator dispute desk's pure model (Decision #212). The ruling form must refuse exactly what the
@@ -31,7 +32,7 @@ import {
 
 const NOW = Date.parse("2026-10-13T12:00:00.000Z");
 
-Deno.test("a share in percent becomes basis points, and only a splittable one", () => {
+test("a share in percent becomes basis points, and only a splittable one", () => {
 	assertEquals(shareToBp(25), 2500);
 	assertEquals(shareToBp(33.33), 3333);
 	assertEquals(shareToBp(0.01), 1);
@@ -42,7 +43,7 @@ Deno.test("a share in percent becomes basis points, and only a splittable one", 
 	assertEquals(shareToBp(Number.NaN), null);
 });
 
-Deno.test("the ruling form refuses what the route's schema refuses", () => {
+test("the ruling form refuses what the route's schema refuses", () => {
 	const cases: Array<[Parameters<typeof rulingProblem>, boolean]> = [
 		[[null, null, "Reasons given."], false],
 		[["release", null, "ok"], false],
@@ -69,7 +70,7 @@ Deno.test("the ruling form refuses what the route's schema refuses", () => {
 	}
 });
 
-Deno.test("the confirm says what the ruling does", () => {
+test("the confirm says what the ruling does", () => {
 	assertEquals(
 		confirmSentence("split", 25, "£120.00"),
 		"Give the provider 25% of the £120.00 held and refund the rest. This is final.",
@@ -77,7 +78,7 @@ Deno.test("the confirm says what the ruling does", () => {
 	assertEquals(confirmSentence("refund", null, "£120.00").startsWith("Refund the £120.00"), true);
 });
 
-Deno.test("the preview queue is a valid queue with every live status and one overdue case", () => {
+test("the preview queue is a valid queue with every live status and one overdue case", () => {
 	const q = previewQueue("queue", NOW);
 	assertEquals(DisputeQueueSchema.safeParse(q).success, true);
 	assertEquals(q.items.map((i) => i.status), [
@@ -98,7 +99,7 @@ Deno.test("the preview queue is a valid queue with every live status and one ove
 	assertEquals(isPreviewCase("11111111-1111-4111-8111-111111111111"), false);
 });
 
-Deno.test("the room's line says whether a link was enough, and how many people matched no seat", () => {
+test("the room's line says whether a link was enough, and how many people matched no seat", () => {
 	assertEquals(
 		roomAccessLine({ guarded: true, unmatched: 0 }),
 		"Holding this room's link wasn't enough to get in. Everyone in the room matched a seat.",
@@ -113,7 +114,7 @@ Deno.test("the room's line says whether a link was enough, and how many people m
 	);
 });
 
-Deno.test("names, deadlines and evidence read as one meta line", () => {
+test("names, deadlines and evidence read as one meta line", () => {
 	assertEquals(partyLabel({ name: "Ada", handle: "ada" }, "Attendee"), "Ada");
 	assertEquals(partyLabel({ name: null, handle: "ada" }, "Attendee"), "@ada");
 	assertEquals(partyLabel({ name: null, handle: null }, "Attendee"), "Attendee");
@@ -127,7 +128,7 @@ Deno.test("names, deadlines and evidence read as one meta line", () => {
 	assertEquals(evidenceLine({ statementCount: 3, evidenceCount: 2 }), "3 statements · 2 files");
 });
 
-Deno.test("a ticket case names the client and the freelancer, by which side raised it (PROJECTS EX2)", () => {
+test("a ticket case names the client and the freelancer, by which side raised it (PROJECTS EX2)", () => {
 	assertEquals(deskSides("ticket", "payer"), { claimant: "Client", respondent: "Freelancer" });
 	assertEquals(deskSides("ticket", "payee"), { claimant: "Freelancer", respondent: "Client" });
 	assertEquals(deskSides("ticket"), { claimant: "Claimant", respondent: "Respondent" });

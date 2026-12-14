@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { IsoDate } from "./civil.ts";
 import { expandRRule, parseRRule } from "./rrule.ts";
+import { test } from "@projective/testing";
 
 /**
  * Golden expansions: every expected list below was computed by hand from the calendar (the weekday
@@ -452,12 +453,12 @@ const GOLDEN: Golden[] = [
 	},
 ];
 
-Deno.test("the golden set is at least 40 hand-computed cases", () => {
+test("the golden set is at least 40 hand-computed cases", () => {
 	if (GOLDEN.length < 40) throw new Error(`only ${GOLDEN.length} golden cases`);
 });
 
 for (const g of GOLDEN) {
-	Deno.test(`golden: ${g.name}`, () => {
+	test(`golden: ${g.name}`, () => {
 		const parsed = parseRRule(g.rrule);
 		if (!parsed.ok) throw new Error(`${g.rrule} refused: ${parsed.reason}`);
 		const range = { from: IsoDate.parse(g.from), to: IsoDate.parse(g.to) };

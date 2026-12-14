@@ -1,14 +1,16 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { auditDictionaries, type DictionaryFile } from "./audit-locales.ts";
 import { SUPPORTED_LOCALES } from "../core/locales.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 const LOCALES = new URL("../locales/", import.meta.url);
 
 function shipped(): Map<string, DictionaryFile> {
 	const files = new Map<string, DictionaryFile>();
-	for (const entry of Deno.readDirSync(LOCALES)) {
+	for (const entry of readdirSync(LOCALES, { withFileTypes: true })) {
 		if (!entry.name.endsWith(".json")) continue;
-		const text = Deno.readTextFileSync(new URL(entry.name, LOCALES));
+		const text = readFileSync(new URL(entry.name, LOCALES), "utf8");
 		files.set(entry.name.slice(0, -5), { json: JSON.parse(text) });
 	}
 	return files;
@@ -30,7 +32,7 @@ function faultsOf(files: Map<string, DictionaryFile>, locale: string): readonly 
 	return auditDictionaries(files).locales.find((audit) => audit.locale === locale)?.faults ?? [];
 }
 
-Deno.test("the shipped dictionaries have no structural fault", () => {
+test("the shipped dictionaries have no structural fault", () => {
 	const report = auditDictionaries(shipped());
 	assertEquals(
 		report.locales.flatMap((audit) => audit.faults.map((fault) => `${audit.locale}: ${fault}`)),
@@ -42,7 +44,7 @@ Deno.test("the shipped dictionaries have no structural fault", () => {
 	}
 });
 
-Deno.test("coverage counts the locale's language, regional files included", () => {
+test("coverage counts the locale's language, regional files included", () => {
 	const report = auditDictionaries(withBase({
 		"fr-FR": { nav: { home: "Accueil" } },
 		"fr-CA": { count: { one: "{count} élément", other: "{count} éléments" } },
@@ -56,7 +58,7 @@ Deno.test("coverage counts the locale's language, regional files included", () =
 	assertEquals(report.faultCount, 0);
 });
 
-Deno.test("an unknown key, a wrong kind and a namespace mismatch are faults", () => {
+test("an unknown key, a wrong kind and a namespace mismatch are faults", () => {
 	assertEquals(faultsOf(withBase({ "de-DE": { nav: { hom: "Start" } } }), "de-DE"), [
 		"nav.hom: en-GB has no such key",
 	]);
@@ -71,7 +73,7 @@ Deno.test("an unknown key, a wrong kind and a namespace mismatch are faults", ()
 	]);
 });
 
-Deno.test("malformed plural forms, an empty message and a foreign placeholder are faults", () => {
+test("malformed plural forms, an empty message and a foreign placeholder are faults", () => {
 	assertEquals(faultsOf(withBase({ ar: { count: { one: "x" } } }), "ar"), [
 		"count: plural forms without an `other` form",
 	]);
@@ -94,7 +96,7 @@ Deno.test("malformed plural forms, an empty message and a foreign placeholder ar
 	);
 });
 
-Deno.test("an unsupported file, a missing file and invalid JSON are faults", () => {
+test("an unsupported file, a missing file and invalid JSON are faults", () => {
 	const files = withBase({ "nl-NL": { nav: { home: "Start" } } });
 	files.delete("pt-PT");
 	files.set("de-DE", { error: "Unexpected token" });
@@ -106,7 +108,7 @@ Deno.test("an unsupported file, a missing file and invalid JSON are faults", () 
 	assertEquals(report.faultCount, 3);
 });
 
-Deno.test("en-GB itself must be usable and its messages non-empty", () => {
+test("en-GB itself must be usable and its messages non-empty", () => {
 	assertThrows(() => auditDictionaries(new Map()), Error, "en-GB.json");
 	assertThrows(
 		() => auditDictionaries(new Map([["en-GB", { error: "bad" }]])),

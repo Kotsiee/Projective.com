@@ -11,6 +11,7 @@ import {
 	governingDocuments,
 	rememberContractFile,
 } from "./contract-terms.ts";
+import { test } from "@projective/testing";
 
 /**
  * The agreement an engagement is offered under (Decision #671): what the panel and the preview call
@@ -37,7 +38,7 @@ function setupOf(
 }
 // #endregion
 
-Deno.test("the standard agreement is the default, and an addendum is flagged", () => {
+test("the standard agreement is the default, and an addendum is flagged", () => {
 	assertEquals(contractLabelOf(setupOf().rules), {
 		label: "Standard Projective Agreement",
 		addendum: false,
@@ -51,7 +52,7 @@ Deno.test("the standard agreement is the default, and an addendum is flagged", (
 	assertEquals(contractLabelOf(setupOf({ contractAddendum: "   " }).rules).addendum, false);
 });
 
-Deno.test("a custom contract without its PDF blocks publishing", () => {
+test("a custom contract without its PDF blocks publishing", () => {
 	assertEquals(contractPublishBlocker(setupOf().rules), null);
 	assertEquals(
 		typeof contractPublishBlocker(setupOf({ contractSource: "custom" }).rules),
@@ -63,7 +64,7 @@ Deno.test("a custom contract without its PDF blocks publishing", () => {
 	);
 });
 
-Deno.test("the contract file is named from this session, then the server, then generically", () => {
+test("the contract file is named from this session, then the server, then generically", () => {
 	contractFileNames.value = {};
 	const custom = { contractSource: "custom" as const, contractDocumentId: "f1" };
 	assertEquals(contractFileOf(setupOf(custom))?.name, "Your contract (PDF)");
@@ -80,7 +81,7 @@ Deno.test("the contract file is named from this session, then the server, then g
 	contractFileNames.value = {};
 });
 
-Deno.test("the preview cites the platform documents by the version in force", () => {
+test("the preview cites the platform documents by the version in force", () => {
 	const docs = governingDocuments("2026-12-02");
 	assertEquals(docs.map((d) => `${d.slug}@${d.version}`), [
 		"terms@2.0",
@@ -94,7 +95,7 @@ Deno.test("the preview cites the platform documents by the version in force", ()
 	]);
 });
 
-Deno.test("the summary reads the configuration it previews", () => {
+test("the summary reads the configuration it previews", () => {
 	const summary = contractSummaryOf(
 		setupOf({ ndaRequired: true, ndaSource: "platform", contractAddendum: "  Figma files  " }),
 		"2026-12-02",
@@ -108,7 +109,7 @@ Deno.test("the summary reads the configuration it previews", () => {
 	assertEquals(summary.autoApproveDays, 14);
 });
 
-Deno.test("file sizes read in KB or MB", () => {
+test("file sizes read in KB or MB", () => {
 	assertEquals(fileSizeLabel(null), null);
 	assertEquals(fileSizeLabel(200), "1 KB");
 	assertEquals(fileSizeLabel(830 * 1024), "830 KB");

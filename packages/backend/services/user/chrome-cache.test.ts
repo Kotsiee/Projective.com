@@ -8,6 +8,8 @@ import { ArcCache } from "../../core/cache.ts";
 import { setSharedKvForTesting } from "../../core/kv.ts";
 import { CHROME_TTL_MS, setChromeCacheForTesting } from "./chrome-cache.ts";
 import { UserBackendService } from "./UserBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * chrome-cache — the account chrome is one cached read per navigation (WP13; Decision #341, ruling
@@ -140,8 +142,8 @@ async function withCountingFake(body: (hits: string[], db: Db) => Promise<void>)
 		},
 	};
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(LIVE_ENV).map((key) => [key, Deno.env.get(key)] as const);
-	for (const [key, value] of Object.entries(LIVE_ENV)) Deno.env.set(key, value);
+	const saved = Object.keys(LIVE_ENV).map((key) => [key, process.env[key]] as const);
+	for (const [key, value] of Object.entries(LIVE_ENV)) process.env[key] = value;
 	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		hits.push(`${request.method} ${new URL(request.url).pathname}`);
@@ -152,8 +154,8 @@ async function withCountingFake(body: (hits: string[], db: Db) => Promise<void>)
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -260,7 +262,7 @@ async function navigate(reader: Session) {
 	return { identity: shell.data?.identity ?? null, chrome: chrome.data! };
 }
 
-Deno.test("chrome: a navigation on a warm tenant cache makes no Supabase read", async () => {
+test("chrome: a navigation on a warm tenant cache makes no Supabase read", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());
@@ -283,7 +285,7 @@ Deno.test("chrome: a navigation on a warm tenant cache makes no Supabase read", 
 		}));
 });
 
-Deno.test("chrome: a guest is refused", async () => {
+test("chrome: a guest is refused", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			const guest = { context: resolveUserContext(null), verified: false };
@@ -294,7 +296,7 @@ Deno.test("chrome: a guest is refused", async () => {
 // #endregion
 
 // #region Versions — a write re-keys every isolate
-Deno.test("chrome: a preference write shows on the next navigation in a second isolate", async () => {
+test("chrome: a preference write shows on the next navigation in a second isolate", async () => {
 	const { kv, writes } = stubKv();
 	await withKv(kv, () =>
 		withCountingFake(async (hits) => {
@@ -330,7 +332,7 @@ Deno.test("chrome: a preference write shows on the next navigation in a second i
 		}));
 });
 
-Deno.test("chrome: the writer's own isolate re-keys at once, KV or not", async () => {
+test("chrome: the writer's own isolate re-keys at once, KV or not", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims({}, { presentation: false }));
@@ -347,7 +349,7 @@ Deno.test("chrome: the writer's own isolate re-keys at once, KV or not", async (
 		}));
 });
 
-Deno.test("chrome: forgetting a person's chrome re-keys every context of theirs", async () => {
+test("chrome: forgetting a person's chrome re-keys every context of theirs", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());
@@ -361,7 +363,7 @@ Deno.test("chrome: forgetting a person's chrome re-keys every context of theirs"
 // #endregion
 
 // #region What is never stored, and what never matches
-Deno.test("chrome: a token whose claims say something else misses", async () => {
+test("chrome: a token whose claims say something else misses", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			await UserBackendService.chrome(session(claims()));
@@ -372,7 +374,7 @@ Deno.test("chrome: a token whose claims say something else misses", async () => 
 		}));
 });
 
-Deno.test("chrome: a session nobody vouched for is read every time and never stored", async () => {
+test("chrome: a session nobody vouched for is read every time and never stored", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits) => {
 			const unverified = session(claims(), false);
@@ -392,7 +394,7 @@ Deno.test("chrome: a session nobody vouched for is read every time and never sto
 		}));
 });
 
-Deno.test("chrome: an answer without the setup is served, not stored", async () => {
+test("chrome: an answer without the setup is served, not stored", async () => {
 	await withKv(null, () =>
 		withCountingFake(async (hits, db) => {
 			const reader = session(claims());
@@ -409,7 +411,7 @@ Deno.test("chrome: an answer without the setup is served, not stored", async () 
 		}));
 });
 
-Deno.test("chrome: a KV that does not answer costs the read its cache, never its answer", async () => {
+test("chrome: a KV that does not answer costs the read its cache, never its answer", async () => {
 	await withKv(hungKv(), () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());

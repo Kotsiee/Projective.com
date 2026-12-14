@@ -1,4 +1,6 @@
 import { assertMatch } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region A row's reason
 /**
@@ -12,15 +14,15 @@ import { assertMatch } from "@std/assert";
 const TOOLTIP = new URL("../../feedback/islands/Tooltip.tsx", import.meta.url);
 const ROWS = new URL("../components/ActionMenuRows.tsx", import.meta.url);
 
-Deno.test("Tooltip — the anchor describes only when the caller lets it", async () => {
-	const src = await Deno.readTextFile(TOOLTIP);
+test("Tooltip — the anchor describes only when the caller lets it", async () => {
+	const src = await readFile(TOOLTIP, "utf8");
 	assertMatch(src, /describes\?: boolean;/);
 	assertMatch(src, /describes = true,/);
 	assertMatch(src, /aria-describedby=\{mounted && describes \? tipId : undefined\}/);
 });
 
-Deno.test("ActionMenuRows — the row carries its reason, and its Tooltip leaves the anchor bare", async () => {
-	const src = await Deno.readTextFile(ROWS);
+test("ActionMenuRows — the row carries its reason, and its Tooltip leaves the anchor bare", async () => {
+	const src = await readFile(ROWS, "utf8");
 	assertMatch(src, /"aria-describedby": reasonId,/);
 	assertMatch(src, /\{reason && <span id=\{reasonId\} hidden>\{reason\}<\/span>\}/);
 	assertMatch(

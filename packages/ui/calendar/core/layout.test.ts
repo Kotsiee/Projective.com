@@ -25,6 +25,7 @@ import {
 	packDayEvents,
 } from "./layout.ts";
 import type { CalendarEvent } from "./types.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const HOUR = 3_600_000;
@@ -83,7 +84,7 @@ function assertBandInvariants(slots: DaySlot[]): void {
 // #endregion
 
 // #region Solo cards and the cluster sweep
-Deno.test("packDayEvents — events that do not overlap are each a cluster of one at the full band", () => {
+test("packDayEvents — events that do not overlap are each a cluster of one at the full band", () => {
 	const slots = packDayEvents([
 		ev("a", at(9), at(10)),
 		ev("b", at(10, 30), at(11, 30)),
@@ -106,7 +107,7 @@ Deno.test("packDayEvents — events that do not overlap are each a cluster of on
 	assertEquals(new Set(slots.map((s) => s.clusterId)).size, 3);
 });
 
-Deno.test("packDayEvents — back-to-back is NOT concurrent: the sweep's comparison is strict", () => {
+test("packDayEvents — back-to-back is NOT concurrent: the sweep's comparison is strict", () => {
 	// 09:00–10:00 then 10:00–11:00 share an instant of the clock and no minutes at all. Clustering them
 	// would fold the second under the first and lose an hour of the day to a `+1` chip.
 	const slots = packDayEvents([ev("a", at(9), at(10)), ev("b", at(10), at(11))], {
@@ -117,7 +118,7 @@ Deno.test("packDayEvents — back-to-back is NOT concurrent: the sweep's compari
 	assertEquals(slots.map((s) => s.drawn), [true, true]);
 });
 
-Deno.test("packDayEvents — input order is irrelevant: a container is resolved before what it contains", () => {
+test("packDayEvents — input order is irrelevant: a container is resolved before what it contains", () => {
 	// Supplied child-first. The sort is start ascending then end DESCENDING precisely so the ancestor
 	// stack can be built in one pass, and a caller handing events over unsorted must not defeat it.
 	// `merge: false`, because the resting default collapses the pair to one card and re-roots both —
@@ -132,7 +133,7 @@ Deno.test("packDayEvents — input order is irrelevant: a container is resolved 
 // #endregion
 
 // #region Straddles: the resting grid carries no horizontal offsets
-Deno.test("packDayEvents — a plain straddle FOLDS at rest rather than splitting the column", () => {
+test("packDayEvents — a plain straddle FOLDS at rest rather than splitting the column", () => {
 	// Neither contains the other, so containment cannot express the overlap — but a straddle is not the
 	// stated fallback either. The earlier card keeps the whole band and says there is one more.
 	const slots = packDayEvents([ev("a", at(9), at(11)), ev("b", at(10), at(12))], {
@@ -155,7 +156,7 @@ Deno.test("packDayEvents — a plain straddle FOLDS at rest rather than splittin
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — a CONTAINED pair merges at rest, exactly as a straddle does", () => {
+test("packDayEvents — a CONTAINED pair merges at rest, exactly as a straddle does", () => {
 	// The resting contract is about OVERLAP, not about the relationship between two overlapping things.
 	// Before the merge default, this pair drew two cards (nested) while a straddle drew one — two
 	// different answers to "these collide", which is one too many for a reader to hold.
@@ -173,7 +174,7 @@ Deno.test("packDayEvents — a CONTAINED pair merges at rest, exactly as a strad
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — `+N` counts every entry the reader cannot see, contents included", () => {
+test("packDayEvents — `+N` counts every entry the reader cannot see, contents included", () => {
 	// One rival, and one child of the survivor. Both are hidden by the merge, so both are counted:
 	// the chip and the list popover that opens with it must describe the same set, or the number is
 	// promising something the list does not deliver.
@@ -189,7 +190,7 @@ Deno.test("packDayEvents — `+N` counts every entry the reader cannot see, cont
 	assertEquals(slots.length, 3);
 });
 
-Deno.test("packDayEvents — back-to-back entries are not a cluster, so nothing merges", () => {
+test("packDayEvents — back-to-back entries are not a cluster, so nothing merges", () => {
 	// 09:00–10:00 then 10:00–11:00. They touch; they do not overlap. Merging them would collapse a
 	// perfectly readable day into one card and hide an event behind a chip for no reason at all.
 	const slots = packDayEvents([ev("a", at(9), at(10)), ev("b", at(10), at(11))], {
@@ -201,7 +202,7 @@ Deno.test("packDayEvents — back-to-back entries are not a cluster, so nothing 
 	assertEquals(slots.map((x) => x.bare), [false, false]);
 });
 
-Deno.test("packDayEvents — `merge: false` restores the pre-2026-08-22 resting layout", () => {
+test("packDayEvents — `merge: false` restores the pre-2026-08-22 resting layout", () => {
 	const events = [ev("a", at(9), at(12)), ev("b", at(10), at(11))];
 	assertEquals(slot(packDayEvents(events, { pxPerHour: PPH }), "b").drawn, false);
 	const placed = packDayEvents(events, { pxPerHour: PPH, merge: false });
@@ -209,7 +210,7 @@ Deno.test("packDayEvents — `merge: false` restores the pre-2026-08-22 resting 
 	assertEquals(slot(placed, "b").mode, "nested");
 });
 
-Deno.test("packDayEvents — `bare` is set only on an EXPANDED cluster of more than one", () => {
+test("packDayEvents — `bare` is set only on an EXPANDED cluster of more than one", () => {
 	// A lone card has nothing to be separated from, so stripping its text would cost a reader the only
 	// thing on it and buy nothing.
 	const solo = packDayEvents([ev("a", at(9), at(10))], {
@@ -227,7 +228,7 @@ Deno.test("packDayEvents — `bare` is set only on an EXPANDED cluster of more t
 	assertEquals(open.map((x) => x.drawn), [true, true]);
 });
 
-Deno.test("packDayEvents — an UNFOLDED straddle splits into disjoint lanes that fill the column exactly", () => {
+test("packDayEvents — an UNFOLDED straddle splits into disjoint lanes that fill the column exactly", () => {
 	const events = [ev("a", at(9), at(11)), ev("b", at(10), at(12))];
 	const rest = packDayEvents(events, { pxPerHour: PPH });
 	const open = packDayEvents(events, {
@@ -248,7 +249,7 @@ Deno.test("packDayEvents — an UNFOLDED straddle splits into disjoint lanes tha
 	assertBandInvariants(open);
 });
 
-Deno.test("packDayEvents — lanes are REUSED once a card has ended, so three cards need only two", () => {
+test("packDayEvents — lanes are REUSED once a card has ended, so three cards need only two", () => {
 	// 09:00–10:30, 10:00–11:30, 11:00–12:30. The third starts after the first has finished, so the
 	// greedy colouring gives it the first's lane back instead of minting a third sliver.
 	const events = [
@@ -264,7 +265,7 @@ Deno.test("packDayEvents — lanes are REUSED once a card has ended, so three ca
 	assertBandInvariants(open);
 });
 
-Deno.test("packDayEvents — a whole crowd folds under ONE card, and the chip counts all of it", () => {
+test("packDayEvents — a whole crowd folds under ONE card, and the chip counts all of it", () => {
 	const events = [
 		ev("a", at(9), at(11)),
 		ev("b", at(9, 30), at(11, 30)),
@@ -282,7 +283,7 @@ Deno.test("packDayEvents — a whole crowd folds under ONE card, and the chip co
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — folding a group hides the RIVALS, and everything they contained with them", () => {
+test("packDayEvents — folding a group hides the RIVALS, and everything they contained with them", () => {
 	const slots = packDayEvents([
 		ev("a", at(9), at(12)),
 		ev("c", at(10), at(11)), // properly inside "a" — the survivor's own contents
@@ -319,7 +320,7 @@ Deno.test("packDayEvents — folding a group hides the RIVALS, and everything th
  * stay pinned; asserting them against the default would be asserting the merge, which the
  * "#region Folding" tests above already do.
  */
-Deno.test("packDayEvents — proper containment NESTS the child inside its parent at nearly full width", () => {
+test("packDayEvents — proper containment NESTS the child inside its parent at nearly full width", () => {
 	const slots = packDayEvents([ev("a", at(9), at(12)), ev("b", at(10), at(11))], {
 		pxPerHour: PPH,
 		merge: false,
@@ -343,7 +344,7 @@ Deno.test("packDayEvents — proper containment NESTS the child inside its paren
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — IDENTICAL extents do not nest, because neither properly contains the other", () => {
+test("packDayEvents — IDENTICAL extents do not nest, because neither properly contains the other", () => {
 	const events = [ev("a", at(9), at(11)), ev("b", at(9), at(11))];
 	const rest = packDayEvents(events, { pxPerHour: PPH });
 	// Containment is strict on at least one side, so this pair is the case `split` exists for. At rest
@@ -361,7 +362,7 @@ Deno.test("packDayEvents — IDENTICAL extents do not nest, because neither prop
 	assertEquals(slot(open, "b").insetStart, 0.5);
 });
 
-Deno.test("packDayEvents — rivals INSIDE a parent resolve within the parent's band, never the column", () => {
+test("packDayEvents — rivals INSIDE a parent resolve within the parent's band, never the column", () => {
 	// Two children properly contained by one parent, colliding with each other. Their contest is over
 	// the parent's inset band; the column itself is not up for negotiation, and the parent keeps it.
 	const events = [
@@ -421,7 +422,7 @@ Deno.test("packDayEvents — rivals INSIDE a parent resolve within the parent's 
 	assertBandInvariants(open);
 });
 
-Deno.test("packDayEvents — containment stops at MAX_NEST_DEPTH and the overflow becomes a sibling", () => {
+test("packDayEvents — containment stops at MAX_NEST_DEPTH and the overflow becomes a sibling", () => {
 	// Five concentric spans. The fifth would be depth 4, so it is pushed out to sit beside the fourth
 	// inside the third — deeper than the cap stops being read as containment and starts being noise.
 	const slots = packDayEvents([
@@ -445,7 +446,7 @@ Deno.test("packDayEvents — containment stops at MAX_NEST_DEPTH and the overflo
 // #endregion
 
 // #region The pixel fallbacks
-Deno.test("packDayEvents — a nest with no room for the parent's title is DEMOTED to a side-by-side pair", () => {
+test("packDayEvents — a nest with no room for the parent's title is DEMOTED to a side-by-side pair", () => {
 	const events = [ev("a", at(9), at(12)), ev("b", at(10), at(11))];
 	// The child starts one hour below the parent, so the headroom in pixels IS the zoom. The two calls
 	// differ only in `pxPerHour`, on either side of NEST_HEADER_PX.
@@ -467,7 +468,7 @@ Deno.test("packDayEvents — a nest with no room for the parent's title is DEMOT
 	assert(slot(tight, "a").drawn && slot(tight, "b").drawn);
 });
 
-Deno.test("packDayEvents — a nested child too SHORT to carry a line of its own is demoted as well", () => {
+test("packDayEvents — a nested child too SHORT to carry a line of its own is demoted as well", () => {
 	const parent = ev("a", at(9), at(12));
 	// Both children start a full hour below the parent, so the headroom test passes either way and only
 	// the child's own height moves: 15 minutes is 12px at this zoom, 30 minutes is 24px.
@@ -480,7 +481,7 @@ Deno.test("packDayEvents — a nested child too SHORT to carry a line of its own
 	assertEquals(slot(short, "b").parentId, null);
 });
 
-Deno.test("packDayEvents — lanes too NARROW to read fold instead, and a measured column decides how narrow", () => {
+test("packDayEvents — lanes too NARROW to read fold instead, and a measured column decides how narrow", () => {
 	const events = [ev("a", at(9), at(12)), ev("b", at(10), at(11))];
 	// The nest is demoted at this zoom, so the pair MAY split — legibility is the only thing left to
 	// overrule it, and it needs a measured column to have an opinion at all.
@@ -507,7 +508,7 @@ Deno.test("packDayEvents — lanes too NARROW to read fold instead, and a measur
 	assertEquals(slot(open, "b").mode, "split");
 });
 
-Deno.test("packDayEvents — with no measured column the lane count is capped at DEFAULT_MAX_LANES", () => {
+test("packDayEvents — with no measured column the lane count is capped at DEFAULT_MAX_LANES", () => {
 	// One parent whose three would-be children all start too close beneath it to nest, so all three are
 	// demoted to its siblings: four lanes, one more than an unmeasured column will allow.
 	const events = [
@@ -536,7 +537,7 @@ Deno.test("packDayEvents — with no measured column the lane count is capped at
 // #endregion
 
 // #region Instants
-Deno.test("packDayEvents — a point in time survives layout as an instant rather than being filtered out", () => {
+test("packDayEvents — a point in time survives layout as an instant rather than being filtered out", () => {
 	const slots = packDayEvents([ev("d", at(14), at(14), { kind: "deadline" })], { pxPerHour: PPH });
 	assertEquals(slots.length, 1);
 	assertEquals(slots[0].instant, true);
@@ -546,7 +547,7 @@ Deno.test("packDayEvents — a point in time survives layout as an instant rathe
 	assertEquals(slots[0].insetWidth, 1);
 });
 
-Deno.test("packDayEvents — a deadline inside a meeting nests, and takes no width from it", () => {
+test("packDayEvents — a deadline inside a meeting nests, and takes no width from it", () => {
 	const slots = packDayEvents([
 		ev("a", at(9), at(12)),
 		ev("d", at(10), at(10), { kind: "deadline" }),
@@ -564,7 +565,7 @@ Deno.test("packDayEvents — a deadline inside a meeting nests, and takes no wid
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — instants a pixel row apart fold into one pin; instants apart both draw", () => {
+test("packDayEvents — instants a pixel row apart fold into one pin; instants apart both draw", () => {
 	// A host span is what puts two deadlines in the same cluster at all — a zero-length entry cannot
 	// extend a cluster past its own instant.
 	const host = ev("a", at(9), at(12));
@@ -596,7 +597,7 @@ Deno.test("packDayEvents — instants a pixel row apart fold into one pin; insta
 	assertEquals(slot(apart, "a").childCount, 2);
 });
 
-Deno.test("packDayEvents — an unfolded cluster stops crowding instants together, however close", () => {
+test("packDayEvents — an unfolded cluster stops crowding instants together, however close", () => {
 	const events = [
 		ev("a", at(9), at(12)),
 		ev("p", at(10), at(10), { kind: "deadline" }),
@@ -607,7 +608,7 @@ Deno.test("packDayEvents — an unfolded cluster stops crowding instants togethe
 	assertEquals(slot(open, "p").foldedCount, 0);
 });
 
-Deno.test("packDayEvents — an all-day row and an inverted range are not laid out on the time axis", () => {
+test("packDayEvents — an all-day row and an inverted range are not laid out on the time axis", () => {
 	const slots = packDayEvents([
 		ev("a", at(9), at(10)),
 		ev("all", DAY, DAY + 24 * HOUR, { allDay: true }),
@@ -619,7 +620,7 @@ Deno.test("packDayEvents — an all-day row and an inverted range are not laid o
 // #endregion
 
 // #region Cluster identity and completeness
-Deno.test("packDayEvents — a clusterId is day-scoped and minted from the cluster's earliest member", () => {
+test("packDayEvents — a clusterId is day-scoped and minted from the cluster's earliest member", () => {
 	const a = ev("a", at(9), at(11));
 	const b = ev("b", at(10), at(12));
 	assertEquals(packDayEvents([a])[0].clusterId, "a");
@@ -637,7 +638,7 @@ Deno.test("packDayEvents — a clusterId is day-scoped and minted from the clust
 	]);
 });
 
-Deno.test("packDayEvents — a cluster's members are emitted contiguously, stackDepth restarting at 0", () => {
+test("packDayEvents — a cluster's members are emitted contiguously, stackDepth restarting at 0", () => {
 	const slots = packDayEvents([
 		ev("a", at(9), at(11)),
 		ev("b", at(10), at(12)),
@@ -651,7 +652,7 @@ Deno.test("packDayEvents — a cluster's members are emitted contiguously, stack
 	assertBandInvariants(slots);
 });
 
-Deno.test("packDayEvents — nothing is dropped and no band escapes the column, at any zoom or fold state", () => {
+test("packDayEvents — nothing is dropped and no band escapes the column, at any zoom or fold state", () => {
 	/*
 	 * A deliberately nasty day: a five-deep concentric chain, a straddle across its tail, two deadlines
 	 * a couple of minutes apart, and one child short enough to be demoted at every zoom. The zooms sit
@@ -690,7 +691,7 @@ Deno.test("packDayEvents — nothing is dropped and no band escapes the column, 
 	}
 });
 
-Deno.test("packDayEvents — with no zoom supplied, containment is decided on time alone", () => {
+test("packDayEvents — with no zoom supplied, containment is decided on time alone", () => {
 	// The vertical-room tests are the only thing a pixel is needed for, so a caller with no zoom gets
 	// the pure-time answer rather than an arbitrary one: a one-minute child still nests.
 	const slots = packDayEvents([ev("a", at(9), at(12)), ev("b", at(10), at(10, 1))], {
@@ -700,14 +701,14 @@ Deno.test("packDayEvents — with no zoom supplied, containment is decided on ti
 	assertEquals(slot(slots, "b").parentId, "a");
 });
 
-Deno.test("packDayEvents — an empty day is an empty list, not a throw", () => {
+test("packDayEvents — an empty day is an empty list, not a throw", () => {
 	assertEquals(packDayEvents([]), []);
 	assertEquals(packDayEvents([], { pxPerHour: PPH, columnWidth: 100 }), []);
 });
 // #endregion
 
 // #region All-day lane
-Deno.test("allDayEvents — keeps only the all-day rows, ordered by start and then by end", () => {
+test("allDayEvents — keeps only the all-day rows, ordered by start and then by end", () => {
 	const rows = allDayEvents([
 		ev("late", DAY + 24 * HOUR, DAY + 48 * HOUR, { allDay: true }),
 		ev("timed", at(9), at(10)),

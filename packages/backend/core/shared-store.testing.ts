@@ -9,6 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { type SharedStore, STORE_VALUE_LIMIT_BYTES, type StoreKey } from "./shared-store.ts";
+import { test } from "@projective/testing";
 
 // #region Target
 /** One adapter under test. */
@@ -63,7 +64,7 @@ export function sharedStoreConformance(target: ConformanceTarget): void {
 		run: (store: SharedStore, peer: SharedStore) => Promise<void>,
 		skip?: string,
 	) => {
-		Deno.test({
+		test({
 			name: `${target.name} conformance — ${name}${skip ? ` (skipped: ${skip})` : ""}`,
 			ignore: target.ignore || skip !== undefined,
 			sanitizeResources: false,

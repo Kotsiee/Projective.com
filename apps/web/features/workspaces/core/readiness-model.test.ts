@@ -7,6 +7,7 @@ import {
 } from "@projective/types/workspace";
 import { readinessPartHref, readinessStepHref, readinessStrip } from "./readiness-model.ts";
 import { READINESS_PARTS, READINESS_STEPS, readinessScore as score } from "./readiness.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The business Readiness Score's pill (Decisions #715, #719): grouping, the next step (the profile's
@@ -31,7 +32,7 @@ function viewer(
 }
 // #endregion
 
-Deno.test("readiness: six steps weigh 100, the profile's parts its 25, and the parse keeps their order", () => {
+test("readiness: six steps weigh 100, the profile's parts its 25, and the parse keeps their order", () => {
 	const all = score(READINESS_STEPS.map(([k]) => k));
 	assertEquals(all.score, 100);
 	assertEquals(all.steps.reduce((n, s) => n + s.points, 0), 100);
@@ -42,7 +43,7 @@ Deno.test("readiness: six steps weigh 100, the profile's parts its 25, and the p
 	assertEquals(businessReadinessOf({ score: 5 }), null, "a drifted document is no score");
 });
 
-Deno.test("readiness: steps group by phase; the next is the first open one, linked for an owner", () => {
+test("readiness: steps group by phase; the next is the first open one, linked for an owner", () => {
 	const model = readinessStrip(score(["profile", "invite_colleague"]), viewer([], true));
 	assertEquals(model.groups.map((g) => g.label), ["Profile & trust", "Team", "Money", "Go live"]);
 	assertEquals(model.figure, "40 / 100");
@@ -58,7 +59,7 @@ Deno.test("readiness: steps group by phase; the next is the first open one, link
 	assertEquals(model.next?.href, "/businesses/atlaslabs/settings?view=verification");
 });
 
-Deno.test("readiness: the profile is scored part by part, and the pill offers its first open part", () => {
+test("readiness: the profile is scored part by part, and the pill offers its first open part", () => {
 	const model = readinessStrip(score(["brand_mark"]), viewer([], true));
 	const profile = model.groups[0].rows[0];
 	assertEquals(profile.key, "profile");
@@ -80,7 +81,7 @@ Deno.test("readiness: the profile is scored part by part, and the pill offers it
 	assertEquals(model.next?.href, "/businesses/atlaslabs/profile#headline");
 });
 
-Deno.test("readiness: a step the viewer may not take is muted, never linked", () => {
+test("readiness: a step the viewer may not take is muted, never linked", () => {
 	// KYB is the owner's alone: an admin holding every capability still may not start it.
 	const admin = viewer(["edit_profile", "invite_members", "manage_finances", "manage_settings"]);
 	const model = readinessStrip(score(["profile", "invite_colleague"]), admin);
@@ -99,7 +100,7 @@ Deno.test("readiness: a step the viewer may not take is muted, never linked", ()
 	);
 });
 
-Deno.test("readiness: an auto-credited step counts as done and says why", () => {
+test("readiness: an auto-credited step counts as done and says why", () => {
 	const r = score([], ["spend_rules"]);
 	assertEquals(r.score, 5);
 	const spend = readinessStrip(r, viewer([], true)).groups[2].rows.find((x) =>
@@ -109,7 +110,7 @@ Deno.test("readiness: an auto-credited step counts as done and says why", () => 
 	assertEquals(spend?.autoCredited, true);
 });
 
-Deno.test("readiness: each step and part is done in place where the console can open it", () => {
+test("readiness: each step and part is done in place where the console can open it", () => {
 	const ws = { id: "biz-1", handle: "atlaslabs" };
 	assertEquals(readinessStepHref(ws, "profile"), "/businesses/atlaslabs/profile");
 	assertEquals(readinessPartHref(ws, "brand_mark"), "/businesses/atlaslabs/profile#photo");

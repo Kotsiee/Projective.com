@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { businessNotActiveRefusal } from "./business-lifecycle.ts";
+import { test } from "@projective/testing";
 
 const BUSINESS = "5f0c7c1e-3a1b-4c2d-9e8f-0a1b2c3d4e5f";
 
-Deno.test("an archived business's money-in refusal is a 409 the refusal map words, with its status and id", () => {
+test("an archived business's money-in refusal is a 409 the refusal map words, with its status and id", () => {
 	assertEquals(
 		businessNotActiveRefusal({
 			code: "55000",
@@ -18,7 +19,7 @@ Deno.test("an archived business's money-in refusal is a 409 the refusal map word
 	);
 });
 
-Deno.test("a draft's refusal names its status; a missing or unknown status or id is left out", () => {
+test("a draft's refusal names its status; a missing or unknown status or id is left out", () => {
 	assertEquals(
 		businessNotActiveRefusal({
 			code: "55000",
@@ -57,7 +58,7 @@ Deno.test("a draft's refusal names its status; a missing or unknown status or id
 	);
 });
 
-Deno.test("only a 55000 with the business_not_active prefix is one", () => {
+test("only a 55000 with the business_not_active prefix is one", () => {
 	assertEquals(
 		businessNotActiveRefusal({
 			code: "55000",

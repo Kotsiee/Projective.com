@@ -14,6 +14,8 @@ import {
 	unsubscribePageHandler,
 } from "../features/marketing/newsletter/routes/link-handlers.ts";
 import apiGuard from "../routes/api/_middleware.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The newsletter's routes (PRD-E11): a subscribe passes the Turnstile check before anything is
@@ -64,8 +66,8 @@ async function guarded(handlers: unknown, req: Request): Promise<Response> {
 /** Run `fn` with these variables set (an `undefined` one removed), and put them back. */
 async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>) {
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
-	const before = Object.keys(vars).map((name) => [name, Deno.env.get(name)] as const);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
+	const before = Object.keys(vars).map((name) => [name, process.env[name]] as const);
 	Object.entries(vars).forEach(([name, value]) => apply(name, value));
 	try {
 		await fn();
@@ -86,7 +88,7 @@ const SAME_ORIGIN = { origin: BASE };
 // #endregion
 
 // #region Subscribe
-Deno.test("subscribe: no Turnstile token is refused before any write", async () => {
+test("subscribe: no Turnstile token is refused before any write", async () => {
 	await withEnv(
 		{
 			DENO_ENV: "production",
@@ -113,7 +115,7 @@ Deno.test("subscribe: no Turnstile token is refused before any write", async () 
 // #endregion
 
 // #region Opening a link writes nothing
-Deno.test("GET /api/newsletter/confirm 303s to the page with the same query and confirms nothing", async () => {
+test("GET /api/newsletter/confirm 303s to the page with the same query and confirms nothing", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"confirm",
@@ -138,7 +140,7 @@ Deno.test("GET /api/newsletter/confirm 303s to the page with the same query and 
 	}
 });
 
-Deno.test("GET of the List-Unsubscribe URL forwards to the page and unsubscribes nothing", async () => {
+test("GET of the List-Unsubscribe URL forwards to the page and unsubscribes nothing", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"unsubscribe",
@@ -158,7 +160,7 @@ Deno.test("GET of the List-Unsubscribe URL forwards to the page and unsubscribes
 	}
 });
 
-Deno.test("the pages only read: an unknown token is a calm 404, and no write door is called", async () => {
+test("the pages only read: an unknown token is a calm 404, and no write door is called", async () => {
 	const view = stub(
 		NewsletterBackendService,
 		"linkView",
@@ -196,7 +198,7 @@ Deno.test("the pages only read: an unknown token is a calm 404, and no write doo
 // #endregion
 
 // #region Confirm
-Deno.test("POST /api/newsletter/confirm: a same-origin form press confirms and returns to the page", async () => {
+test("POST /api/newsletter/confirm: a same-origin form press confirms and returns to the page", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"confirm",
@@ -216,7 +218,7 @@ Deno.test("POST /api/newsletter/confirm: a same-origin form press confirms and r
 	}
 });
 
-Deno.test("POST /api/newsletter/confirm from another site is refused before the route", async () => {
+test("POST /api/newsletter/confirm from another site is refused before the route", async () => {
 	const spy = stub(NewsletterBackendService, "confirm");
 	try {
 		const res = await guarded(
@@ -232,7 +234,7 @@ Deno.test("POST /api/newsletter/confirm from another site is refused before the 
 	}
 });
 
-Deno.test("a throttled press returns to the page with the notice and the token unspent", async () => {
+test("a throttled press returns to the page with the notice and the token unspent", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"confirm",
@@ -254,7 +256,7 @@ Deno.test("a throttled press returns to the page with the notice and the token u
 // #endregion
 
 // #region Unsubscribe
-Deno.test("an RFC 8058 one-click POST unsubscribes at once, cross-site and with no Origin", async () => {
+test("an RFC 8058 one-click POST unsubscribes at once, cross-site and with no Origin", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"unsubscribe",
@@ -275,7 +277,7 @@ Deno.test("an RFC 8058 one-click POST unsubscribes at once, cross-site and with 
 	}
 });
 
-Deno.test("the unsubscribe page's button unsubscribes and returns to the page", async () => {
+test("the unsubscribe page's button unsubscribes and returns to the page", async () => {
 	const spy = stub(
 		NewsletterBackendService,
 		"unsubscribe",
@@ -294,7 +296,7 @@ Deno.test("the unsubscribe page's button unsubscribes and returns to the page", 
 	}
 });
 
-Deno.test("the one-click endpoint takes a form or nothing: a JSON or text body is a 415", async () => {
+test("the one-click endpoint takes a form or nothing: a JSON or text body is a 415", async () => {
 	const spy = stub(NewsletterBackendService, "unsubscribe");
 	try {
 		for (const type of ["application/json", "text/plain"]) {
@@ -316,7 +318,7 @@ Deno.test("the one-click endpoint takes a form or nothing: a JSON or text body i
 // #endregion
 
 // #region The provider sync's scheduler door (CD1 step 5)
-Deno.test("the sync answers a wrong or missing bearer with a 404 and runs nothing", async () => {
+test("the sync answers a wrong or missing bearer with a 404 and runs nothing", async () => {
 	const spy = stub(NewsletterProviderSync, "run", () => Promise.resolve(ok(SYNC_REPORT)));
 	try {
 		await withEnv({ COMMS_DISPATCH_SECRET: CRON_SECRET }, async () => {
@@ -340,7 +342,7 @@ Deno.test("the sync answers a wrong or missing bearer with a 404 and runs nothin
 	}
 });
 
-Deno.test("the dispatcher's bearer runs one pass, through the /api guard with no Origin", async () => {
+test("the dispatcher's bearer runs one pass, through the /api guard with no Origin", async () => {
 	const spy = stub(NewsletterProviderSync, "run", () => Promise.resolve(ok(SYNC_REPORT)));
 	try {
 		await withEnv({ COMMS_DISPATCH_SECRET: CRON_SECRET }, async () => {

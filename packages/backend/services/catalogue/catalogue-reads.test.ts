@@ -8,6 +8,8 @@ import type { ReadActor } from "../read-actor.ts";
 import { CatalogueAnalyticsBackendService } from "./CatalogueAnalyticsBackendService.ts";
 import { CatalogueClientsBackendService } from "./CatalogueClientsBackendService.ts";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * catalogue-reads_test — the Analytics and Clients services on their fixture path
@@ -21,13 +23,13 @@ const GUEST: ReadActor = { userId: "", contextId: "", contextType: "personal" };
 const NOW = new Date("2026-10-14T12:00:00Z");
 
 async function withFixtures(run: () => Promise<void>): Promise<void> {
-	const before = Deno.env.get("USE_MOCKS");
-	Deno.env.set("USE_MOCKS", "true");
+	const before = process.env.USE_MOCKS;
+	process.env.USE_MOCKS = "true";
 	try {
 		await run();
 	} finally {
-		if (before === undefined) Deno.env.delete("USE_MOCKS");
-		else Deno.env.set("USE_MOCKS", before);
+		if (before === undefined) delete process.env.USE_MOCKS;
+		else process.env.USE_MOCKS = before;
 	}
 }
 
@@ -35,7 +37,7 @@ const SESSION_SLUG = fixtureScopedListings().find((l) => l.model === "session")?
 // #endregion
 
 // #region Analytics
-Deno.test("analytics fixtures: every state parses, and empty / sparse / rich differ honestly", () =>
+test("analytics fixtures: every state parses, and empty / sparse / rich differ honestly", () =>
 	withFixtures(async () => {
 		const read = async (sim: string) => {
 			const r = await CatalogueAnalyticsBackendService.overview(
@@ -62,7 +64,7 @@ Deno.test("analytics fixtures: every state parses, and empty / sparse / rich dif
 		assertEquals(rich.asOf, "2026-10-13");
 	}));
 
-Deno.test("analytics: a guest is a 401; an unknown listing is a 404", () =>
+test("analytics: a guest is a 401; an unknown listing is a 404", () =>
 	withFixtures(async () => {
 		const scope = { kind: "catalogue", filter: "all" } as const;
 		assertEquals(
@@ -78,7 +80,7 @@ Deno.test("analytics: a guest is a 401; an unknown listing is a 404", () =>
 		assertEquals([missing.status, missing.message], [404, "No such listing."]);
 	}));
 
-Deno.test("analytics: a listing scope covers that listing alone, with no top-listings table", () =>
+test("analytics: a listing scope covers that listing alone, with no top-listings table", () =>
 	withFixtures(async () => {
 		const r = await CatalogueAnalyticsBackendService.overview(
 			{ kind: "listing", listingId: SESSION_SLUG },
@@ -94,7 +96,7 @@ Deno.test("analytics: a listing scope covers that listing alone, with no top-lis
 // #endregion
 
 // #region Clients
-Deno.test("clients fixtures: every state parses; action-required leads by severity", () =>
+test("clients fixtures: every state parses; action-required leads by severity", () =>
 	withFixtures(async () => {
 		for (const sim of ["empty", "action_required", "busy", "auto"]) {
 			const r = await CatalogueClientsBackendService.pipeline({ filter: "all" }, SELLER, "USD", {
@@ -109,7 +111,7 @@ Deno.test("clients fixtures: every state parses; action-required leads by severi
 		}
 	}));
 
-Deno.test("client(): a buyer in scope is answered; one with nothing in scope is a 404", () =>
+test("client(): a buyer in scope is answered; one with nothing in scope is a 404", () =>
 	withFixtures(async () => {
 		const now = NOW.getTime();
 		const found = await CatalogueClientsBackendService.client(
@@ -151,7 +153,7 @@ Deno.test("client(): a buyer in scope is answered; one with nothing in scope is 
 		);
 	}));
 
-Deno.test("clients: an unknown listing scope is a 404, not an empty board", () =>
+test("clients: an unknown listing scope is a 404, not an empty board", () =>
 	withFixtures(async () => {
 		const r = await CatalogueClientsBackendService.pipeline(
 			{ listing: "svc-notmine01" },

@@ -5,10 +5,12 @@
  */
 import { assertEquals } from "@std/assert";
 import { ownConversionMinor, ownConversionPreviewOf, rateChangedDetailOf } from "./conversion.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const PROBE = new URL("../../../supabase/probes/wallet_conversion.sql", import.meta.url);
 
-Deno.test("ownConversionMinor: GBP → EUR at 1.17 with 150 bp matches the probe (147 · 9853 · 11528)", () => {
+test("ownConversionMinor: GBP → EUR at 1.17 with 150 bp matches the probe (147 · 9853 · 11528)", () => {
 	const figures = ownConversionMinor({
 		fromMinor: 10000,
 		fromRate: "1",
@@ -18,11 +20,11 @@ Deno.test("ownConversionMinor: GBP → EUR at 1.17 with 150 bp matches the probe
 		spreadBp: 150,
 	});
 	assertEquals(figures, { spreadMinor: 147, principalMinor: 9853, toMinor: 11528 });
-	const probe = Deno.readTextFileSync(PROBE);
+	const probe = readFileSync(PROBE, "utf8");
 	assertEquals(probe.includes("10000, 11528, ''probe-db18-k1''"), true);
 });
 
-Deno.test("ownConversionMinor: a zero-exponent target floors in whole yen (18917)", () => {
+test("ownConversionMinor: a zero-exponent target floors in whole yen (18917)", () => {
 	const figures = ownConversionMinor({
 		fromMinor: 10000,
 		fromRate: "1",
@@ -32,10 +34,10 @@ Deno.test("ownConversionMinor: a zero-exponent target floors in whole yen (18917
 		spreadBp: 150,
 	});
 	assertEquals(figures.toMinor, 18917);
-	assertEquals(Deno.readTextFileSync(PROBE).includes("10000, 18917, ''probe-db18-k6''"), true);
+	assertEquals(readFileSync(PROBE, "utf8").includes("10000, 18917, ''probe-db18-k6''"), true);
 });
 
-Deno.test("ownConversionMinor: the margin never exceeds its rate on the principal, and no margin converts all", () => {
+test("ownConversionMinor: the margin never exceeds its rate on the principal, and no margin converts all", () => {
 	for (const sent of [1, 99, 101, 10150, 123457, 9_999_999]) {
 		const f = ownConversionMinor({
 			fromMinor: sent,
@@ -60,7 +62,7 @@ Deno.test("ownConversionMinor: the margin never exceeds its rate on the principa
 	assertEquals(none.toMinor, 4606);
 });
 
-Deno.test("ownConversionPreviewOf maps the door's jsonb, and rateChangedDetailOf reads its DETAIL", () => {
+test("ownConversionPreviewOf maps the door's jsonb, and rateChangedDetailOf reads its DETAIL", () => {
 	const preview = ownConversionPreviewOf({
 		from_wallet_id: "f3758597-faf9-4591-9eca-f76aa68a6d0b",
 		from_currency: "GBP",

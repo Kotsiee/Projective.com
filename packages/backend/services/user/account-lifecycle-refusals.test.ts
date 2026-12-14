@@ -1,12 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { blockersFrom, lifecycleFailure } from "./account-lifecycle-refusals.ts";
+import { test } from "@projective/testing";
 
-Deno.test("blockersFrom — keeps known codes in order, drops noise", () => {
+test("blockersFrom — keeps known codes in order, drops noise", () => {
 	assertEquals(blockersFrom("wallet_balance, live_work,nonsense"), ["wallet_balance", "live_work"]);
 	assertEquals(blockersFrom(null), []);
 });
 
-Deno.test("lifecycleFailure — a blocked schedule leads with its first blocker", () => {
+test("lifecycleFailure — a blocked schedule leads with its first blocker", () => {
 	const res = lifecycleFailure({
 		message: "blocked",
 		code: "P0001",
@@ -18,7 +19,7 @@ Deno.test("lifecycleFailure — a blocked schedule leads with its first blocker"
 	assertEquals(res.message, "Money is held in escrow for or by you. Let it release first.");
 });
 
-Deno.test("lifecycleFailure — a handle refusal carries the namespace rule's sentence", () => {
+test("lifecycleFailure — a handle refusal carries the namespace rule's sentence", () => {
 	const res = lifecycleFailure({
 		message: "handle_refused",
 		code: "P0001",
@@ -28,7 +29,7 @@ Deno.test("lifecycleFailure — a handle refusal carries the namespace rule's se
 	assertEquals(res.errors?.handle, "That handle is taken.");
 });
 
-Deno.test("lifecycleFailure — refusal codes, auth and outages map distinctly", () => {
+test("lifecycleFailure — refusal codes, auth and outages map distinctly", () => {
 	assertEquals(lifecycleFailure({ message: "handle_locked", code: "P0001" }).status, 409);
 	assertEquals(
 		lifecycleFailure({ message: "confirmation_mismatch", code: "P0001" }).errors?.confirmation,
@@ -41,7 +42,7 @@ Deno.test("lifecycleFailure — refusal codes, auth and outages map distinctly",
 	assertEquals(outage.details?.reason, "function does not exist");
 });
 
-Deno.test("lifecycleFailure: an erasure without a fresh sign-in is a 403 that asks to confirm (Decision #743)", () => {
+test("lifecycleFailure: an erasure without a fresh sign-in is a 403 that asks to confirm (Decision #743)", () => {
 	const res = lifecycleFailure({
 		code: "P0001",
 		message: "reauth_required",

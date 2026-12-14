@@ -18,6 +18,7 @@ import {
 	s3SavePayload,
 	withoutConsentMarker,
 } from "./integrations-model.ts";
+import { test } from "@projective/testing";
 
 const STAMP = "2026-11-17T09:00:00.000Z";
 
@@ -109,14 +110,14 @@ const GITHUB = provider({
 	capabilities: ["code"],
 });
 
-Deno.test("every registry anchor of the section is a block, in the registry's order", () => {
+test("every registry anchor of the section is a block, in the registry's order", () => {
 	assertEquals(
 		INTEGRATION_GROUPS.map((g) => g.key),
 		["storage", "calendars", "conferencing", "other-services"],
 	);
 });
 
-Deno.test("a block's lede is one sentence; the calendars block keeps the rest behind its help topic", () => {
+test("a block's lede is one sentence; the calendars block keeps the rest behind its help topic", () => {
 	for (const g of INTEGRATION_GROUPS) assert(!/\.\s+\S/.test(g.description), g.key);
 	const help = group("calendars").help;
 	assert(help, "the calendars block has a hint");
@@ -125,7 +126,7 @@ Deno.test("a block's lede is one sentence; the calendars block keeps the rest be
 	assert(topics.includes(help.link.href), help.link.href);
 });
 
-Deno.test("a block offers only enabled providers with its capability, by the catalogue's order", () => {
+test("a block offers only enabled providers with its capability, by the catalogue's order", () => {
 	const v = view([OUTLOOK, GOOGLE, DROPBOX, provider({ slug: "apple", isEnabled: false })]);
 	const rows = integrationRows(v, group("calendars"));
 	assertEquals(rows.map((r) => r.state === "available" ? r.provider.slug : null), [
@@ -138,7 +139,7 @@ Deno.test("a block offers only enabled providers with its capability, by the cat
 	);
 });
 
-Deno.test("a provider no block names lands in Other services, and only there", () => {
+test("a provider no block names lands in Other services, and only there", () => {
 	const v = view([GOOGLE, DROPBOX, GITHUB]);
 	assertEquals(
 		integrationRows(v, group("other-services")).map((r) =>
@@ -149,7 +150,7 @@ Deno.test("a provider no block names lands in Other services, and only there", (
 	assertEquals(integrationRows(view([GOOGLE]), group("other-services")), []);
 });
 
-Deno.test("a live connection replaces its provider's offer in every block it serves", () => {
+test("a live connection replaces its provider's offer in every block it serves", () => {
 	const google = connection({
 		providerSlug: "google",
 		providerCapabilities: ["calendar", "freebusy", "conferencing"],
@@ -164,7 +165,7 @@ Deno.test("a live connection replaces its provider's offer in every block it ser
 	assert(calendars[0].state === "connected" && calendars[0].canPublish);
 });
 
-Deno.test("a revoked or disconnected connection is gone, and its provider is offered afresh", () => {
+test("a revoked or disconnected connection is gone, and its provider is offered afresh", () => {
 	for (const status of ["revoked", "disconnected"] as const) {
 		const rows = integrationRows(
 			view([GOOGLE], [connection({ providerSlug: "google", status })]),
@@ -174,7 +175,7 @@ Deno.test("a revoked or disconnected connection is gone, and its provider is off
 	}
 });
 
-Deno.test("a connection to a provider since switched off stays listed, so it can be taken back", () => {
+test("a connection to a provider since switched off stays listed, so it can be taken back", () => {
 	const rows = integrationRows(
 		view([provider({ slug: "outlook", isEnabled: false })], [
 			connection({ providerSlug: "outlook" }),
@@ -184,7 +185,7 @@ Deno.test("a connection to a provider since switched off stays listed, so it can
 	assertEquals(rows.map((r) => r.state), ["connected"]);
 });
 
-Deno.test("the consent offered follows recoverability, not the status name", () => {
+test("the consent offered follows recoverability, not the status name", () => {
 	assertEquals(consentFor("active"), "none");
 	assertEquals(consentFor("pending"), "none");
 	assertEquals(consentFor("expired"), "reconnect");
@@ -192,14 +193,14 @@ Deno.test("the consent offered follows recoverability, not the status name", () 
 	assertEquals(consentFor("error"), "connect");
 });
 
-Deno.test("only an active calendar grant can publish", () => {
+test("only an active calendar grant can publish", () => {
 	const expired = connection({ providerSlug: "google", status: "expired" });
 	const rows = integrationRows(view([GOOGLE], [expired]), group("calendars"));
 	assert(rows[0].state === "connected" && !rows[0].canPublish);
 	assert(rows[0].state === "connected" && rows[0].consent === "reconnect");
 });
 
-Deno.test("a simulated connection replaces the block's own and withholds its provider's offer", () => {
+test("a simulated connection replaces the block's own and withholds its provider's offer", () => {
 	const real = connection({ providerSlug: "outlook" });
 	const simulated = connection({ id: "dev-calendar", providerSlug: "google" });
 	const rows = integrationRows(view([GOOGLE, OUTLOOK], [real]), group("calendars"), [simulated]);
@@ -209,7 +210,7 @@ Deno.test("a simulated connection replaces the block's own and withholds its pro
 	);
 });
 
-Deno.test("a consent from the modal returns to the page underneath, reopened on Integrations", () => {
+test("a consent from the modal returns to the page underneath, reopened on Integrations", () => {
 	assertEquals(
 		consentReturnPath("/calendar?view=week&date=2026-11-17#grid", "modal"),
 		"/calendar?view=week&date=2026-11-17&settings=integrations",
@@ -224,7 +225,7 @@ Deno.test("a consent from the modal returns to the page underneath, reopened on 
 	);
 });
 
-Deno.test("a return path too long for the start door keeps the page, then the console", () => {
+test("a return path too long for the start door keeps the page, then the console", () => {
 	const long = `/calendar?view=week&q=${"x".repeat(RETURN_PATH_MAX)}`;
 	assertEquals(consentReturnPath(long, "modal"), "/calendar?settings=integrations");
 	assertEquals(
@@ -233,14 +234,14 @@ Deno.test("a return path too long for the start door keeps the page, then the co
 	);
 });
 
-Deno.test("the outcome marker is stripped, and nothing else is", () => {
+test("the outcome marker is stripped, and nothing else is", () => {
 	assertEquals(
 		withoutConsentMarker("/calendar?view=week&connect=connected&settings=integrations#x"),
 		"/calendar?view=week&settings=integrations#x",
 	);
 });
 
-Deno.test("a disconnect names the provider, and the Projective calendar when one exists", () => {
+test("a disconnect names the provider, and the Projective calendar when one exists", () => {
 	const plain = disconnectWarning(connection({ providerSlug: "google", providerLabel: "Google" }));
 	assert(plain.includes("withdrawn at Google"));
 	assert(!plain.includes("Projective calendar"));
@@ -254,7 +255,7 @@ Deno.test("a disconnect names the provider, and the Projective calendar when one
 	assert(publishing.includes("separate Projective calendar there is deleted"));
 });
 
-Deno.test("an unfinished S3 form offers the form again; any other pending consent offers nothing", () => {
+test("an unfinished S3 form offers the form again; any other pending consent offers nothing", () => {
 	const S3 = provider({
 		slug: "s3",
 		category: "storage",
@@ -276,7 +277,7 @@ Deno.test("an unfinished S3 form offers the form again; any other pending consen
 	assertEquals(drive.consent, "none");
 });
 
-Deno.test("an AWS bucket saves its role and no key; an S3-compatible endpoint its keys and no role", () => {
+test("an AWS bucket saves its role and no key; an S3-compatible endpoint its keys and no role", () => {
 	const draft: S3Draft = {
 		host: "aws",
 		endpoint: "https://ignored.example",

@@ -12,6 +12,7 @@ import {
 	type NumberFormatOptions,
 	relativeTimeOf,
 } from "./format.ts";
+import { test } from "@projective/testing";
 
 const NOON = Date.UTC(2026, 11, 10, 12, 0, 0);
 
@@ -23,7 +24,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-Deno.test("canonicalLocale: a usable tag in canonical form, anything else en-GB", () => {
+test("canonicalLocale: a usable tag in canonical form, anything else en-GB", () => {
 	assertEquals(canonicalLocale("en_gb"), "en-GB");
 	assertEquals(canonicalLocale(" es-mx "), "es-MX");
 	assertEquals(canonicalLocale("ar"), "ar");
@@ -32,7 +33,7 @@ Deno.test("canonicalLocale: a usable tag in canonical form, anything else en-GB"
 	assertEquals(canonicalLocale(undefined), "en-GB");
 });
 
-Deno.test("formatNumber: the formatting locale's separators", () => {
+test("formatNumber: the formatting locale's separators", () => {
 	assertEquals(formatNumber(1234.5, "en-GB"), "1,234.5");
 	assertEquals(formatNumber(1234.5, "de-DE"), "1.234,5");
 	assertEquals(formatNumber(1234.5, "es-MX"), "1,234.5");
@@ -40,7 +41,7 @@ Deno.test("formatNumber: the formatting locale's separators", () => {
 	assertEquals(formatNumber(1234.5, "not a locale!"), "1,234.5", "falls back to en-GB");
 });
 
-Deno.test("formatNumber: money is refused at run time as well as by the type", () => {
+test("formatNumber: money is refused at run time as well as by the type", () => {
 	assertThrows(
 		() =>
 			formatNumber(
@@ -57,20 +58,20 @@ Deno.test("formatNumber: money is refused at run time as well as by the type", (
 	);
 });
 
-Deno.test("formatPercent and formatCompactNumber", () => {
+test("formatPercent and formatCompactNumber", () => {
 	assertEquals(formatPercent(0.256, "en-GB"), "26%");
 	assertEquals(plain(formatPercent(0.256, "fr-FR")), "26 %");
 	assertEquals(formatCompactNumber(12_400, "en-GB"), "12.4K");
 });
 
-Deno.test("formatList: the locale's conjunction and disjunction", () => {
+test("formatList: the locale's conjunction and disjunction", () => {
 	assertEquals(formatList(["Ana", "Ben", "Chloé"], "en-GB"), "Ana, Ben and Chloé");
 	assertEquals(formatList(["Ana", "Ben", "Chloé"], "en-US"), "Ana, Ben, and Chloé");
 	assertEquals(formatList(["Ana", "Ben"], "fr-FR"), "Ana et Ben");
 	assertEquals(formatList(["Ana", "Ben"], "en-GB", { type: "disjunction" }), "Ana or Ben");
 });
 
-Deno.test("formatDate: the person's explicit order wins, else the locale's own", () => {
+test("formatDate: the person's explicit order wins, else the locale's own", () => {
 	const date = new Date(Date.UTC(2026, 9, 8, 12));
 	assertEquals(formatDate(date, { locale: "en-GB", timeZone: "UTC" }), "08/10/2026");
 	assertEquals(formatDate(date, { locale: "en-US", timeZone: "UTC" }), "10/08/2026");
@@ -85,7 +86,7 @@ Deno.test("formatDate: the person's explicit order wins, else the locale's own",
 	assertEquals(formatDate("not a date", { locale: "en-GB" }), "");
 });
 
-Deno.test("formatDateTime and formatTime: styles and the time zone", () => {
+test("formatDateTime and formatTime: styles and the time zone", () => {
 	const at = Date.UTC(2026, 11, 10, 14, 30);
 	assertEquals(
 		formatDateTime(at, { locale: "en-GB", timeZone: "UTC", dateStyle: "long", timeStyle: "none" }),
@@ -102,7 +103,7 @@ Deno.test("formatDateTime and formatTime: styles and the time zone", () => {
 	assertEquals(formatDateTime(Number.NaN, { locale: "en-GB" }), "");
 });
 
-Deno.test("relativeTimeOf: the unit a reader would say it in", () => {
+test("relativeTimeOf: the unit a reader would say it in", () => {
 	assertEquals(relativeTimeOf(NOON - 30_000, NOON), { value: 0, unit: "second" });
 	assertEquals(relativeTimeOf(NOON - 5 * MINUTE, NOON), { value: -5, unit: "minute" });
 	assertEquals(relativeTimeOf(NOON + 3 * HOUR, NOON), { value: 3, unit: "hour" });
@@ -112,7 +113,7 @@ Deno.test("relativeTimeOf: the unit a reader would say it in", () => {
 	assertEquals(relativeTimeOf(NOON - 800 * DAY, NOON), { value: -2, unit: "year" });
 });
 
-Deno.test("formatRelativeTime: words the distance in the locale, against a pinned now", () => {
+test("formatRelativeTime: words the distance in the locale, against a pinned now", () => {
 	assertEquals(formatRelativeTime(NOON - 3 * DAY, { locale: "en-GB", now: NOON }), "3 days ago");
 	assertEquals(formatRelativeTime(NOON - DAY, { locale: "en-GB", now: NOON }), "yesterday");
 	assertEquals(formatRelativeTime(NOON, { locale: "en-GB", now: NOON }), "now");

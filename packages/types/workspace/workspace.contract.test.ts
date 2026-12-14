@@ -76,11 +76,13 @@ import {
 	WorkspaceDetailSchema,
 	WorkspaceStatusChange,
 } from "./workspace.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Reading the SQL
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const ENTITIES_SQL = "supabase/migrations/00001020_functions_org_entities.sql";
 const ENUMS_SQL = "supabase/migrations/00000004_enums_domains.sql";
@@ -150,11 +152,11 @@ function inEnumOrder(list: readonly string[], all: readonly string[]): string[] 
 
 // #region Tests
 
-Deno.test("org.workspace_capability declares WorkspaceCapability.options, in order", () => {
+test("org.workspace_capability declares WorkspaceCapability.options, in order", () => {
 	assertEquals(capabilityEnum(), [...WorkspaceCapability.options]);
 });
 
-Deno.test("org.fn_kind_capabilities filters exactly as capabilitiesForKind does, for both kinds", () => {
+test("org.fn_kind_capabilities filters exactly as capabilitiesForKind does, for both kinds", () => {
 	const all = capabilityEnum();
 	for (const kind of WorkspaceKind.options) {
 		const excluded = excludedFor(kind);
@@ -169,7 +171,7 @@ Deno.test("org.fn_kind_capabilities filters exactly as capabilitiesForKind does,
 	}
 });
 
-Deno.test("org.fn_reserved_capabilities reserves exactly reservedCapabilities, for both kinds", () => {
+test("org.fn_reserved_capabilities reserves exactly reservedCapabilities, for both kinds", () => {
 	const body = functionBody(entities, "org.fn_reserved_capabilities");
 	for (const kind of WorkspaceKind.options) {
 		const match = new RegExp(`WHEN '${kind}' THEN ARRAY\\[([^\\]]*)\\]`).exec(body);
@@ -185,7 +187,7 @@ Deno.test("org.fn_reserved_capabilities reserves exactly reservedCapabilities, f
 	}
 });
 
-Deno.test("org.fn_preset_capabilities carries the SSOT's preset bundles — owner = every capability", () => {
+test("org.fn_preset_capabilities carries the SSOT's preset bundles — owner = every capability", () => {
 	const all = capabilityEnum();
 	const branches = [...presetBody.matchAll(/WHEN '(\w+)' THEN/g)].map((m) => m[1]).sort();
 	assertEquals(
@@ -216,7 +218,7 @@ Deno.test("org.fn_preset_capabilities carries the SSOT's preset bundles — owne
 	}
 });
 
-Deno.test("org.fn_preset_rank ranks the presets exactly as roleRank does", () => {
+test("org.fn_preset_rank ranks the presets exactly as roleRank does", () => {
 	const ranks = new Map(
 		[...rankBody.matchAll(/WHEN '(\w+)' THEN (\d+)/g)].map((m) => [m[1], Number(m[2])]),
 	);
@@ -227,7 +229,7 @@ Deno.test("org.fn_preset_rank ranks the presets exactly as roleRank does", () =>
 	assert(/ELSE 0 END/.test(rankBody), "an unknown preset must rank below every real one");
 });
 
-Deno.test("org.fn_assert_role_below: only a role ranking STRICTLY below the actor passes (IW-H4/M4)", () => {
+test("org.fn_assert_role_below: only a role ranking STRICTLY below the actor passes (IW-H4/M4)", () => {
 	const body = functionBody(entities, "org.fn_assert_role_below");
 	const match = /org\.fn_preset_rank\(p_role_base\) (>=|>) p_actor_rank/.exec(body);
 	assert(match, "org.fn_assert_role_below no longer compares the role's rank with the actor's");
@@ -248,7 +250,7 @@ Deno.test("org.fn_assert_role_below: only a role ranking STRICTLY below the acto
 	}
 });
 
-Deno.test("every door that offers, assigns or edits a role asks the rank rule, naming its own input", () => {
+test("every door that offers, assigns or edits a role asks the rank rule, naming its own input", () => {
 	const doors: [string, string[]][] = [
 		["org.invite_workspace_member", ["roleId"]],
 		["org.respond_to_join_request", ["roleId"]],
@@ -277,7 +279,7 @@ Deno.test("every door that offers, assigns or edits a role asks the rank rule, n
 	);
 });
 
-Deno.test("org.fn_is_reserved_handle reserves exactly RESERVED_HANDLES", () => {
+test("org.fn_is_reserved_handle reserves exactly RESERVED_HANDLES", () => {
 	const start = reservedBody.indexOf("ARRAY[");
 	assert(start >= 0, "org.fn_is_reserved_handle no longer lists its handles in an ARRAY");
 	const list = literals(reservedBody.slice(start, reservedBody.indexOf("]", start)));
@@ -285,7 +287,7 @@ Deno.test("org.fn_is_reserved_handle reserves exactly RESERVED_HANDLES", () => {
 	assertEquals(list.length, new Set(list).size, "the SQL list repeats a handle");
 });
 
-Deno.test("org.fn_handle_refusal judges a handle by the TS claim rule, branch for branch, in order", () => {
+test("org.fn_handle_refusal judges a handle by the TS claim rule, branch for branch, in order", () => {
 	const body = functionBody(entities, "org.fn_handle_refusal");
 	const branches: Array<[HandleRefusalCode, string]> = [
 		["short", `length(p_handle) < ${WORKSPACE_HANDLE_MIN} THEN '${HANDLE_REFUSALS.short}'`],
@@ -310,7 +312,7 @@ Deno.test("org.fn_handle_refusal judges a handle by the TS claim rule, branch fo
 	);
 });
 
-Deno.test("localHandleRefusal answers the local branches; CreateWorkspaceInputSchema agrees", () => {
+test("localHandleRefusal answers the local branches; CreateWorkspaceInputSchema agrees", () => {
 	const cases: Array<[string, HandleRefusalCode | null]> = [
 		["ab", "short"],
 		["a".repeat(WORKSPACE_HANDLE_MAX + 1), "long"],
@@ -336,7 +338,7 @@ Deno.test("localHandleRefusal answers the local branches; CreateWorkspaceInputSc
 	assertEquals(handleRefusalOf("Something the client never heard of."), "taken");
 });
 
-Deno.test("org.create_workspace bounds a name exactly as CreateWorkspaceInputSchema does", () => {
+test("org.create_workspace bounds a name exactly as CreateWorkspaceInputSchema does", () => {
 	// The door is the service role's (PRD-D23, #748); its body is org.fn_create_workspace.
 	const body = functionBody(entities, "org.fn_create_workspace");
 	assert(
@@ -347,7 +349,7 @@ Deno.test("org.create_workspace bounds a name exactly as CreateWorkspaceInputSch
 	);
 });
 
-Deno.test("org.create_workspace words its plan cap in the kind's own noun and plural (kindCopy)", () => {
+test("org.create_workspace words its plan cap in the kind's own noun and plural (kindCopy)", () => {
 	const body = functionBody(entities, "org.fn_create_workspace");
 	for (const kind of WorkspaceKind.options) {
 		const { noun, plural } = kindCopy(kind);
@@ -358,7 +360,7 @@ Deno.test("org.create_workspace words its plan cap in the kind's own noun and pl
 	}
 });
 
-Deno.test("handleAlternatives: well-formed, distinct, within the length cap, never the original", () => {
+test("handleAlternatives: well-formed, distinct, within the length cap, never the original", () => {
 	const long = "a".repeat(WORKSPACE_HANDLE_MAX);
 	for (const handle of ["northern-grid", "abc", long, `${"b".repeat(37)}-cd`]) {
 		const out = handleAlternatives(handle);
@@ -402,18 +404,18 @@ function routeSegment(name: string, isDirectory: boolean): string | null {
 /** Every top-level URL segment the routes tree serves — route groups are URL-transparent. */
 function topLevelSegments(dir: URL): string[] {
 	const out: string[] = [];
-	for (const entry of Deno.readDirSync(dir)) {
-		if (entry.isDirectory && /^\(.+\)$/.test(entry.name)) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isDirectory() && /^\(.+\)$/.test(entry.name)) {
 			out.push(...topLevelSegments(new URL(`${entry.name}/`, dir)));
 			continue;
 		}
-		const segment = routeSegment(entry.name, entry.isDirectory);
+		const segment = routeSegment(entry.name, entry.isDirectory());
 		if (segment) out.push(segment);
 	}
 	return out;
 }
 
-Deno.test("a routes entry claims its segment: groups, params, _files, index and tests claim none", () => {
+test("a routes entry claims its segment: groups, params, _files, index and tests claim none", () => {
 	assertEquals(routeSegment("saved", true), "saved");
 	assertEquals(routeSegment("explore.tsx", false), "explore");
 	assertEquals(routeSegment("feed.xml.ts", false), "feed.xml");
@@ -426,7 +428,7 @@ Deno.test("a routes entry claims its segment: groups, params, _files, index and 
 	}
 });
 
-Deno.test("every top-level route segment is a reserved handle, so no @handle can shadow a page", () => {
+test("every top-level route segment is a reserved handle, so no @handle can shadow a page", () => {
 	const segments = [...new Set(topLevelSegments(ROUTES))].sort();
 	assert(
 		segments.includes("teams") && segments.includes("explore") && segments.includes("api"),
@@ -442,7 +444,7 @@ Deno.test("every top-level route segment is a reserved handle, so no @handle can
 	);
 });
 
-Deno.test("every planned segment is reserved in RESERVED_HANDLES and in org.fn_is_reserved_handle", () => {
+test("every planned segment is reserved in RESERVED_HANDLES and in org.fn_is_reserved_handle", () => {
 	const start = reservedBody.indexOf("ARRAY[");
 	const sql = new Set(literals(reservedBody.slice(start, reservedBody.indexOf("]", start))));
 	assertEquals(
@@ -464,7 +466,7 @@ Deno.test("every planned segment is reserved in RESERVED_HANDLES and in org.fn_i
 	assertEquals(PLANNED_SEGMENTS.filter((word) => localHandleRefusal(word) !== "reserved"), []);
 });
 
-Deno.test("a planned segment whose route has shipped moves out of PLANNED_SEGMENTS", () => {
+test("a planned segment whose route has shipped moves out of PLANNED_SEGMENTS", () => {
 	const routed = new Set(topLevelSegments(ROUTES));
 	assertEquals(
 		PLANNED_SEGMENTS.filter((word) => routed.has(word)),
@@ -475,7 +477,7 @@ Deno.test("a planned segment whose route has shipped moves out of PLANNED_SEGMEN
 
 // #endregion
 
-Deno.test("finance.split_rule_type declares SplitRuleType.options, and the template input covers each", () => {
+test("finance.split_rule_type declares SplitRuleType.options, and the template input covers each", () => {
 	const sql = read(ENUMS_SQL);
 	const match = /CREATE TYPE finance\.split_rule_type AS ENUM \(([^)]*)\)/.exec(sql);
 	assert(match, "finance.split_rule_type is no longer declared in 00000004_enums_domains.sql");
@@ -495,7 +497,7 @@ Deno.test("finance.split_rule_type declares SplitRuleType.options, and the templ
 	}
 });
 
-Deno.test("UpdatePayoutInputSchema: a template, stakes, or both — never neither", () => {
+test("UpdatePayoutInputSchema: a template, stakes, or both — never neither", () => {
 	const stakes = [{ memberId: "m1", shareBp: 10_000 }];
 	assert(UpdatePayoutInputSchema.safeParse({ workspaceId: "t", stakes }).success);
 	assert(
@@ -545,7 +547,7 @@ Deno.test("UpdatePayoutInputSchema: a template, stakes, or both — never neithe
 
 const detailBody = functionBody(entities, "org.get_workspace_detail");
 
-Deno.test("org.get_workspace_detail answers every key the service maps — and no stored team W_i", () => {
+test("org.get_workspace_detail answers every key the service maps — and no stored team W_i", () => {
 	for (
 		const key of [
 			"'wi'",
@@ -596,7 +598,7 @@ Deno.test("org.get_workspace_detail answers every key the service maps — and n
 	assert(!detailBody.includes("current_workload_intensity"), "W_i is summed live, never stored");
 });
 
-Deno.test("WorkspaceDetailSchema: engagements are slug-addressed; a business defaults to none", () => {
+test("WorkspaceDetailSchema: engagements are slug-addressed; a business defaults to none", () => {
 	const engagement = {
 		projectSlug: "prj-abc123",
 		title: "Atlas",
@@ -642,7 +644,7 @@ const wallet = read(WALLET_SQL);
 /** camelCase → the snake_case key the definer answers. */
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
-Deno.test("org.get_workspace_detail answers every viewerCan flag BusinessViewerCanSchema declares", () => {
+test("org.get_workspace_detail answers every viewerCan flag BusinessViewerCanSchema declares", () => {
 	const start = detailBody.indexOf("'viewer_can'");
 	assert(start >= 0, "get_workspace_detail no longer answers 'viewer_can'");
 	const block = detailBody.slice(start, detailBody.indexOf("'kyb'", start));
@@ -657,7 +659,7 @@ Deno.test("org.get_workspace_detail answers every viewerCan flag BusinessViewerC
 	);
 });
 
-Deno.test("the detail's envelopes and the preview's come from ONE helper, so a draft cannot drift", () => {
+test("the detail's envelopes and the preview's come from ONE helper, so a draft cannot drift", () => {
 	assert(
 		detailBody.includes("finance.fn_business_envelopes("),
 		"get_workspace_detail must read its limits from finance.fn_business_envelopes",
@@ -690,7 +692,7 @@ Deno.test("the detail's envelopes and the preview's come from ONE helper, so a d
 	);
 });
 
-Deno.test("org.get_workspace_detail answers the business blocks the console maps", () => {
+test("org.get_workspace_detail answers the business blocks the console maps", () => {
 	for (
 		const key of [
 			"'spend'",
@@ -725,7 +727,7 @@ Deno.test("org.get_workspace_detail answers the business blocks the console maps
 	}
 });
 
-Deno.test("a draft period is read by the save, the preview and the envelope helper alike", () => {
+test("a draft period is read by the save, the preview and the envelope helper alike", () => {
 	// The expression each one reads the DRAFT's period with — not the output key `'period'`, which
 	// the envelope helper answered before it read any draft.
 	for (
@@ -739,7 +741,7 @@ Deno.test("a draft period is read by the save, the preview and the envelope help
 	}
 });
 
-Deno.test("the Spend editor's disabled states mirror rules save_spend_policy still states (#246 (h))", () => {
+test("the Spend editor's disabled states mirror rules save_spend_policy still states (#246 (h))", () => {
 	const save = functionBody(wallet, "finance.save_spend_policy");
 	// `grantView` and the can-spend toggle read `viewer.capabilities` — the detail's
 	// org.fn_member_capabilities, the very set the save checks a grant against (`v_actor`).
@@ -762,7 +764,7 @@ Deno.test("the Spend editor's disabled states mirror rules save_spend_policy sti
 	);
 });
 
-Deno.test("UpdateSpendInputSchema: a limits entry is a patch — any one key, never none", () => {
+test("UpdateSpendInputSchema: a limits entry is a patch — any one key, never none", () => {
 	const entry = (extra: Record<string, unknown>) =>
 		UpdateSpendInputSchema.safeParse({ workspaceId: "b", limits: [{ memberId: "m", ...extra }] });
 	assert(entry({ canSpend: true }).success);
@@ -777,7 +779,7 @@ Deno.test("UpdateSpendInputSchema: a limits entry is a patch — any one key, ne
 	assertEquals(parsed.limits, [{ memberId: "m", canSpend: false }], "no key is defaulted in");
 });
 
-Deno.test("UpdateSpendInputSchema: a figure past what JSON carries exactly is a field error, not a 500", () => {
+test("UpdateSpendInputSchema: a figure past what JSON carries exactly is a field error, not a 500", () => {
 	// Zod 4's `.int()` admits safe integers only, so nothing the database's bigint cast could overflow
 	// (or that JSON would round) reaches `save_spend_policy`: it is a field-keyed 422 at the route.
 	const over = Number.MAX_SAFE_INTEGER + 1;
@@ -793,12 +795,12 @@ Deno.test("UpdateSpendInputSchema: a figure past what JSON carries exactly is a 
 	assertEquals(keyOf({ approvalThresholdMinor: Number.MAX_SAFE_INTEGER }), null);
 });
 
-Deno.test("walletHrefFor: the access section lands on the entity wallet's approvals", () => {
+test("walletHrefFor: the access section lands on the entity wallet's approvals", () => {
 	assertEquals(walletHrefFor("business", "b-1"), "/wallet?w=business:b-1");
 	assertEquals(walletHrefFor("business", "b-1", "access"), "/wallet?w=business:b-1#upcoming");
 });
 
-Deno.test("the archive blockers each kind's SQL lists are the codes the schema admits (C6)", () => {
+test("the archive blockers each kind's SQL lists are the codes the schema admits (C6)", () => {
 	/** The `'code', '<x>'` literals a blocker function builds, in order. */
 	const codes = (name: string) =>
 		[...functionBody(entities, name).matchAll(/'code', '([a-z_]+)'/g)].map((m) => m[1]);
@@ -816,7 +818,7 @@ Deno.test("the archive blockers each kind's SQL lists are the codes the schema a
 	);
 });
 
-Deno.test("a restore lands where the server decides, in every word the contract uses (C6)", () => {
+test("a restore lands where the server decides, in every word the contract uses (C6)", () => {
 	const door = functionBody(entities, "org.set_workspace_status");
 	const accepted = /p_status NOT IN \(([^)]*)\)/.exec(door);
 	assert(accepted, "set_workspace_status no longer lists the statuses it accepts");
@@ -838,7 +840,7 @@ Deno.test("a restore lands where the server decides, in every word the contract 
 	assertEquals(WorkspaceDetailSchema.shape.restoreTarget.parse(undefined), null);
 });
 
-Deno.test("WorkspaceDetailSchema: the business blocks default to absent for a team", () => {
+test("WorkspaceDetailSchema: the business blocks default to absent for a team", () => {
 	const shape = WorkspaceDetailSchema.shape;
 	assertEquals(shape.moneyTiles.parse(undefined), []);
 	assertEquals(shape.viewerCan.parse(undefined), null);
@@ -851,7 +853,7 @@ Deno.test("WorkspaceDetailSchema: the business blocks default to absent for a te
 
 const ENTITLEMENTS_SQL = "supabase/migrations/00001220_functions_finance_billing_entitlements.sql";
 
-Deno.test("org.get_workspace_detail answers a business's managers as the plan gate counts and caps them", () => {
+test("org.get_workspace_detail answers a business's managers as the plan gate counts and caps them", () => {
 	const start = detailBody.indexOf("'managers', CASE WHEN p_kind = 'business'");
 	assert(start >= 0, "get_workspace_detail no longer answers 'managers' for a business only");
 	const block = detailBody.slice(
@@ -878,7 +880,7 @@ Deno.test("org.get_workspace_detail answers a business's managers as the plan ga
 	assert(!BusinessManagersSchema.safeParse({ used: -1, limit: 2 }).success);
 });
 
-Deno.test("the detail's reads_all_envelopes is fn_business_envelopes' own v_reads_all", () => {
+test("the detail's reads_all_envelopes is fn_business_envelopes' own v_reads_all", () => {
 	const flag = /'reads_all_envelopes', (CASE WHEN v_wallet IS NOT NULL[\s\S]*?END),/.exec(
 		detailBody,
 	);
@@ -900,7 +902,7 @@ Deno.test("the detail's reads_all_envelopes is fn_business_envelopes' own v_read
 	);
 });
 
-Deno.test("isBusinessManagerRole / isBusinessManagerSeat mirror the SQL predicates the cap counts by", () => {
+test("isBusinessManagerRole / isBusinessManagerSeat mirror the SQL predicates the cap counts by", () => {
 	const role = functionBody(entities, "org.fn_business_role_is_manager");
 	assert(
 		/r\.base_preset <> 'owner'\s+AND \(r\.base_preset = 'admin' OR 'manage_projects'::org\.workspace_capability = ANY \(r\.capabilities\)\)/
@@ -935,7 +937,7 @@ Deno.test("isBusinessManagerRole / isBusinessManagerSeat mirror the SQL predicat
 const KYC_WALLET_SQL = "supabase/migrations/00001210_functions_finance_kyc_wallet.sql";
 const GRANTS_SQL = "supabase/migrations/00002510_permissions_function_grants.sql";
 
-Deno.test("finance.preview_team_split prices a chosen amount, and only that signature is granted", () => {
+test("finance.preview_team_split prices a chosen amount, and only that signature is granted", () => {
 	const sql = read(KYC_WALLET_SQL);
 	assert(
 		sql.includes(
@@ -966,7 +968,7 @@ Deno.test("finance.preview_team_split prices a chosen amount, and only that sign
 	assert(!grants.includes("finance.preview_team_split (uuid) "), "the one-argument grant is gone");
 });
 
-Deno.test("PayoutPreviewQuerySchema: a query-string amount is coerced; 1 … 10^12 minor units only", () => {
+test("PayoutPreviewQuerySchema: a query-string amount is coerced; 1 … 10^12 minor units only", () => {
 	const parsed = PayoutPreviewQuerySchema.safeParse({
 		workspaceId: "t1",
 		amountMinor: "100000",
@@ -987,7 +989,7 @@ Deno.test("PayoutPreviewQuerySchema: a query-string amount is coerced; 1 … 10^
 	);
 });
 
-Deno.test("TeamPayoutPolicySchema: no plan answer is co_op only; no vault answer is no readout", () => {
+test("TeamPayoutPolicySchema: no plan answer is co_op only; no vault answer is no readout", () => {
 	const shape = TeamPayoutPolicySchema.shape;
 	assertEquals(shape.unlockedTemplates.parse(undefined), ["co_op"]);
 	assertEquals(shape.vaultAccess.parse(undefined), []);
@@ -1000,14 +1002,14 @@ const COMMS_TABLES_SQL = "supabase/migrations/00000016_tables_comms.sql";
 const COMMS_FUNCTIONS_SQL = "supabase/migrations/00001300_functions_comms_channels.sql";
 const commsFunctions = read(COMMS_FUNCTIONS_SQL);
 
-Deno.test("comms.conversation_kind declares ConversationKind.options, in order", () => {
+test("comms.conversation_kind declares ConversationKind.options, in order", () => {
 	const sql = read(ENUMS_SQL);
 	const start = sql.indexOf("CREATE TYPE comms.conversation_kind AS ENUM (");
 	assert(start >= 0, "comms.conversation_kind is no longer declared in 00000004_enums_domains.sql");
 	assertEquals(literals(sql.slice(start, sql.indexOf(");", start))), [...ConversationKind.options]);
 });
 
-Deno.test("the channel name rule is the SQL CHECK and create_entity_channel's refusal, exactly", () => {
+test("the channel name rule is the SQL CHECK and create_entity_channel's refusal, exactly", () => {
 	const pattern = CHANNEL_NAME_PATTERN.source;
 	const bounds = `char_length(slug) BETWEEN ${CHANNEL_NAME_MIN} AND ${CHANNEL_NAME_MAX}`;
 	assert(
@@ -1039,7 +1041,7 @@ Deno.test("the channel name rule is the SQL CHECK and create_entity_channel's re
 	);
 });
 
-Deno.test("channelSlugOf + isChannelSlug: what the database would store, and whether it may", () => {
+test("channelSlugOf + isChannelSlug: what the database would store, and whether it may", () => {
 	assertEquals(channelSlugOf("  # Delivery-Sync "), "delivery-sync");
 	assertEquals(channelSlugOf("##general"), "general");
 	for (const ok of ["general", "q4", "client-updates", "a".repeat(CHANNEL_NAME_MAX)]) {
@@ -1050,7 +1052,7 @@ Deno.test("channelSlugOf + isChannelSlug: what the database would store, and whe
 	}
 });
 
-Deno.test("org.get_workspace_detail answers the channels the mapper reads", () => {
+test("org.get_workspace_detail answers the channels the mapper reads", () => {
 	assert(
 		detailBody.includes("'channels', comms.fn_entity_channel_list(p_kind, v_e.id, v_uid)"),
 		"get_workspace_detail no longer answers channels from comms.fn_entity_channel_list",
@@ -1065,7 +1067,7 @@ Deno.test("org.get_workspace_detail answers the channels the mapper reads", () =
 	assert(list.includes("t.archived_at IS NULL"), "an archived channel is never listed");
 });
 
-Deno.test("EntityChannelSchema + the detail default; the channel inputs", () => {
+test("EntityChannelSchema + the detail default; the channel inputs", () => {
 	const detail = WorkspaceDetailSchema.shape.channels;
 	assertEquals(detail.parse(undefined), []);
 	const row = {

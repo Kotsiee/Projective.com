@@ -5,6 +5,7 @@ import {
 	markdownToHtml,
 	shouldParseMarkdown,
 } from "./markdown.ts";
+import { test } from "@projective/testing";
 
 /**
  * Tests for the Markdown paste converter.
@@ -25,7 +26,7 @@ import {
  */
 
 // #region Detection
-Deno.test("looksLikeMarkdown catches each supported construct", () => {
+test("looksLikeMarkdown catches each supported construct", () => {
 	assertEquals(looksLikeMarkdown("# Heading"), true);
 	assertEquals(looksLikeMarkdown("### Deeper"), true);
 	assertEquals(looksLikeMarkdown("some **bold** text"), true);
@@ -39,7 +40,7 @@ Deno.test("looksLikeMarkdown catches each supported construct", () => {
 	assertEquals(looksLikeMarkdown("an <u>underlined</u> run"), true);
 });
 
-Deno.test("looksLikeMarkdown leaves ordinary prose alone", () => {
+test("looksLikeMarkdown leaves ordinary prose alone", () => {
 	assertEquals(looksLikeMarkdown(""), false);
 	assertEquals(looksLikeMarkdown("Just a plain sentence."), false);
 	// Spaced operators: every marker needs a non-space immediately after it.
@@ -52,7 +53,7 @@ Deno.test("looksLikeMarkdown leaves ordinary prose alone", () => {
 	assertEquals(looksLikeMarkdown("see #123 for detail"), false);
 });
 
-Deno.test("htmlCarriesFormatting tells a rich source from a syntax-highlighted one", () => {
+test("htmlCarriesFormatting tells a rich source from a syntax-highlighted one", () => {
 	// What a code editor puts on the clipboard: colour spans, no semantics. The plain twin is the
 	// Markdown source, and parsing it is the whole point of the feature.
 	assertEquals(
@@ -66,7 +67,7 @@ Deno.test("htmlCarriesFormatting tells a rich source from a syntax-highlighted o
 	assertEquals(htmlCarriesFormatting(""), false);
 });
 
-Deno.test("shouldParseMarkdown defers to the editor whenever the clipboard is already rich", () => {
+test("shouldParseMarkdown defers to the editor whenever the clipboard is already rich", () => {
 	assertEquals(shouldParseMarkdown("# Heading", null), true);
 	assertEquals(shouldParseMarkdown("# Heading", "<div><span># Heading</span></div>"), true);
 	assertEquals(shouldParseMarkdown("# Heading", "<h1>Heading</h1>"), false);
@@ -77,7 +78,7 @@ Deno.test("shouldParseMarkdown defers to the editor whenever the clipboard is al
 // #endregion
 
 // #region Blocks
-Deno.test("markdownToHtml converts headings and clamps past the allow-list", () => {
+test("markdownToHtml converts headings and clamps past the allow-list", () => {
 	assertEquals(markdownToHtml("# One"), "<h1>One</h1>");
 	assertEquals(markdownToHtml("## Two"), "<h2>Two</h2>");
 	assertEquals(markdownToHtml("### Three"), "<h3>Three</h3>");
@@ -88,7 +89,7 @@ Deno.test("markdownToHtml converts headings and clamps past the allow-list", () 
 	assertEquals(markdownToHtml("## Two ##"), "<h2>Two</h2>");
 });
 
-Deno.test("markdownToHtml builds both list kinds", () => {
+test("markdownToHtml builds both list kinds", () => {
 	assertEquals(markdownToHtml("- one\n- two"), "<ul><li>one</li><li>two</li></ul>");
 	assertEquals(markdownToHtml("* one\n+ two"), "<ul><li>one</li><li>two</li></ul>");
 	assertEquals(markdownToHtml("1. one\n2. two"), "<ol><li>one</li><li>two</li></ol>");
@@ -99,7 +100,7 @@ Deno.test("markdownToHtml builds both list kinds", () => {
 	);
 });
 
-Deno.test("an ordered item may only OPEN a list when it is numbered 1", () => {
+test("an ordered item may only OPEN a list when it is numbered 1", () => {
 	// The commonest false positive in the whole module, and the one a reader notices first.
 	assertEquals(markdownToHtml("2024. The year we shipped."), "<p>2024. The year we shipped.</p>");
 	// Inside a list that a `1.` already opened, later numbers are items as normal.
@@ -109,19 +110,19 @@ Deno.test("an ordered item may only OPEN a list when it is numbered 1", () => {
 	);
 });
 
-Deno.test("markdownToHtml joins a wrapped paragraph and splits on a blank line", () => {
+test("markdownToHtml joins a wrapped paragraph and splits on a blank line", () => {
 	assertEquals(
 		markdownToHtml("one line\nwrapped here\n\nsecond paragraph"),
 		"<p>one line wrapped here</p><p>second paragraph</p>",
 	);
 });
 
-Deno.test("a hard break ends the paragraph", () => {
+test("a hard break ends the paragraph", () => {
 	assertEquals(markdownToHtml("first  \nsecond"), "<p>first</p><p>second</p>");
 	assertEquals(markdownToHtml("first\\\nsecond"), "<p>first</p><p>second</p>");
 });
 
-Deno.test("a thematic break is dropped, because it is punctuation and not words", () => {
+test("a thematic break is dropped, because it is punctuation and not words", () => {
 	assertEquals(markdownToHtml("above\n\n---\n\nbelow"), "<p>above</p><p>below</p>");
 	assertEquals(markdownToHtml("***"), "");
 	// Still distinguishable from a bullet, which needs a space and something after it.
@@ -130,52 +131,52 @@ Deno.test("a thematic break is dropped, because it is punctuation and not words"
 // #endregion
 
 // #region Unsupported constructs degrade rather than crash
-Deno.test("a fenced code block keeps its lines and parses no inline marks inside them", () => {
+test("a fenced code block keeps its lines and parses no inline marks inside them", () => {
 	const out = markdownToHtml("```ts\nconst a_b = c_d;\n```");
 	assertEquals(out, "<p>const a_b = c_d;</p>");
 	// Nothing in the code became emphasis, which is what an inline pass over it would have done.
 	assertEquals(out.includes("<em>"), false);
 });
 
-Deno.test("a table keeps its data rows and loses only its rule", () => {
+test("a table keeps its data rows and loses only its rule", () => {
 	const out = markdownToHtml("| a | b |\n|---|---|\n| 1 | 2 |");
 	assertStringIncludes(out, "| a | b |");
 	assertStringIncludes(out, "| 1 | 2 |");
 	assertEquals(out.includes("---"), false);
 });
 
-Deno.test("a blockquote keeps its words and loses its marker", () => {
+test("a blockquote keeps its words and loses its marker", () => {
 	assertEquals(markdownToHtml("> quoted line"), "<p>quoted line</p>");
 });
 
-Deno.test("a link survives literally — lossless beats a rewrite that has to drop half of it", () => {
+test("a link survives literally — lossless beats a rewrite that has to drop half of it", () => {
 	assertEquals(
 		markdownToHtml("see [the docs](https://example.com) for more"),
 		"<p>see [the docs](https://example.com) for more</p>",
 	);
 });
 
-Deno.test("markdownToHtml returns an empty string when there is nothing to insert", () => {
+test("markdownToHtml returns an empty string when there is nothing to insert", () => {
 	assertEquals(markdownToHtml(""), "");
 	assertEquals(markdownToHtml("\n\n   \n"), "");
 });
 // #endregion
 
 // #region Inline marks
-Deno.test("bold is consumed before italic, so a double marker is never split", () => {
+test("bold is consumed before italic, so a double marker is never split", () => {
 	assertEquals(markdownToHtml("**bold**"), "<p><strong>bold</strong></p>");
 	assertEquals(markdownToHtml("__bold__"), "<p><strong>bold</strong></p>");
 	assertEquals(markdownToHtml("***both***"), "<p><strong><em>both</em></strong></p>");
 });
 
-Deno.test("italic, strike and underline each convert", () => {
+test("italic, strike and underline each convert", () => {
 	assertEquals(markdownToHtml("*italic*"), "<p><em>italic</em></p>");
 	assertEquals(markdownToHtml("_italic_"), "<p><em>italic</em></p>");
 	assertEquals(markdownToHtml("~~struck~~"), "<p><s>struck</s></p>");
 	assertEquals(markdownToHtml("an <u>underlined</u> run"), "<p>an <u>underlined</u> run</p>");
 });
 
-Deno.test("inline marks apply inside a heading and inside a list item", () => {
+test("inline marks apply inside a heading and inside a list item", () => {
 	assertEquals(markdownToHtml("# A **bold** title"), "<h1>A <strong>bold</strong> title</h1>");
 	assertEquals(
 		markdownToHtml("- an *emphatic* item"),
@@ -183,30 +184,30 @@ Deno.test("inline marks apply inside a heading and inside a list item", () => {
 	);
 });
 
-Deno.test("an identifier is not emphasis", () => {
+test("an identifier is not emphasis", () => {
 	assertEquals(markdownToHtml("call snake_case_name here"), "<p>call snake_case_name here</p>");
 	assertEquals(markdownToHtml("2 * 3 * 4 = 24"), "<p>2 * 3 * 4 = 24</p>");
 });
 
-Deno.test("inline code keeps its words and loses its ticks", () => {
+test("inline code keeps its words and loses its ticks", () => {
 	assertEquals(markdownToHtml("run `deno task test` first"), "<p>run deno task test first</p>");
 });
 // #endregion
 
 // #region Escaping
-Deno.test("clipboard text is escaped before any tag is built", () => {
+test("clipboard text is escaped before any tag is built", () => {
 	const out = markdownToHtml("# <script>alert(1)</script>");
 	assertEquals(out, "<h1>&lt;script&gt;alert(1)&lt;/script&gt;</h1>");
 	// The four characters are visible text, not an element — the point of escaping first.
 	assertEquals(out.includes("<script"), false);
 });
 
-Deno.test("the ampersand is escaped once, and not double-escaped by a later pass", () => {
+test("the ampersand is escaped once, and not double-escaped by a later pass", () => {
 	assertEquals(markdownToHtml("Tom & Jerry"), "<p>Tom &amp; Jerry</p>");
 	assertEquals(markdownToHtml("&amp;"), "<p>&amp;amp;</p>");
 });
 
-Deno.test("only <u> is restored, and no other tag rides in behind it", () => {
+test("only <u> is restored, and no other tag rides in behind it", () => {
 	const out = markdownToHtml("<u>keep</u> but <b>not this</b>");
 	assertStringIncludes(out, "<u>keep</u>");
 	assertEquals(out.includes("<b>"), false);

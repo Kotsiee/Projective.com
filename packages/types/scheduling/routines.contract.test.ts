@@ -18,10 +18,12 @@ import {
 	UpdateRoutineInputSchema,
 } from "./routines.ts";
 import { PUBLIC_EVENT_FIELDS } from "./privacy.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 /** File text with whitespace collapsed, so an assertion never depends on line endings or wrapping. */
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000022_tables_scheduling.sql";
 const FUNCTIONS_SQL = "supabase/migrations/00001510_functions_scheduling.sql";
@@ -49,7 +51,7 @@ function routine(over: Record<string, unknown> = {}): Record<string, unknown> {
 	};
 }
 
-Deno.test("both columns state the vocabulary AvailabilityBehavior parses", () => {
+test("both columns state the vocabulary AvailabilityBehavior parses", () => {
 	const sql = read(TABLES_SQL);
 	const values = AvailabilityBehavior.options.map((v) => `'${v}'`).join(", ");
 	assertStringIncludes(
@@ -62,7 +64,7 @@ Deno.test("both columns state the vocabulary AvailabilityBehavior parses", () =>
 	);
 });
 
-Deno.test("a routine's name stops at the same figure on both sides", () => {
+test("a routine's name stops at the same figure on both sides", () => {
 	assertStringIncludes(
 		read(TABLES_SQL),
 		`name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND ${ROUTINE_NAME_MAX})`,
@@ -73,7 +75,7 @@ Deno.test("a routine's name stops at the same figure on both sides", () => {
 	assertFalse(CreateRoutineInputSchema.safeParse({ name: "   " }).success);
 });
 
-Deno.test("a colour is a token name, on both sides", () => {
+test("a colour is a token name, on both sides", () => {
 	assertStringIncludes(read(TABLES_SQL), "CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$')");
 	assert(UpdateRoutineInputSchema.safeParse({ id: ID, colorToken: "--accent-2" }).success);
 	for (const bad of ["#ff0000", "red", "--x;background:url(x)", `--${"a".repeat(60)}`]) {
@@ -81,7 +83,7 @@ Deno.test("a colour is a token name, on both sides", () => {
 	}
 });
 
-Deno.test("a row round-trips, and an entry may not name a routine outside its schedule", () => {
+test("a row round-trips, and an entry may not name a routine outside its schedule", () => {
 	assert(RoutineSchema.safeParse(routine({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" })).success);
 	assertFalse(RoutineSchema.safeParse(routine({ slug: "avp-2222222222" })).success);
 	assert(RoutineSchema.safeParse(routine({ behavior: "tentative" })).success);
@@ -97,13 +99,13 @@ Deno.test("a row round-trips, and an entry may not name a routine outside its sc
 	assert("availabilityBehavior" in SchedulingEventRowSchema.shape);
 });
 
-Deno.test("no busy reader counts a passive entry, and the two say it the same way", () => {
+test("no busy reader counts a passive entry, and the two say it the same way", () => {
 	const skip = "e.availability_behavior <> 'passive'";
 	assertStringIncludes(read(FUNCTIONS_SQL), skip);
 	assertStringIncludes(read(FREE_BUSY_SQL), skip);
 });
 
-Deno.test("a provider hears when an entry stops blocking time, and never about a routine", () => {
+test("a provider hears when an entry stops blocking time, and never about a routine", () => {
 	const trigger = read(TRIGGERS_SQL).match(
 		/CREATE OR REPLACE TRIGGER trg_event_mirrors AFTER INSERT OR UPDATE OF ([^]*?) ON scheduling\.events/,
 	);
@@ -114,7 +116,7 @@ Deno.test("a provider hears when an entry stops blocking time, and never about a
 	assertStringIncludes(read(TRIGGERS_SQL), "WHEN (NEW.source_connection_id IS NULL");
 });
 
-Deno.test("a routine is its owner's: no visitor reads one, and nobody deletes one", () => {
+test("a routine is its owner's: no visitor reads one, and nobody deletes one", () => {
 	const policies = read(POLICIES_SQL);
 	const view = policies.match(/CREATE POLICY "View routines"[^;]*;/);
 	assert(view, "the routines read policy moved");
@@ -128,7 +130,7 @@ Deno.test("a routine is its owner's: no visitor reads one, and nobody deletes on
 	assert(!PUBLIC_EVENT_FIELDS.includes("availabilityBehavior" as never));
 });
 
-Deno.test("a client role may read both event columns, or every /calendar read is refused", () => {
+test("a client role may read both event columns, or every /calendar read is refused", () => {
 	const grant = read(GRANTS_SQL).match(
 		/GRANT SELECT \(([^)]*)\) ON TABLE scheduling\.events TO authenticated/,
 	);

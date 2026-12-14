@@ -3,6 +3,7 @@ import type { UserContext } from "@projective/types/auth";
 import { handler } from "../routes/api/basket/promo.ts";
 import { PROMO_THROTTLE_RULES, promoThrottle } from "@server/services/finance/promo-throttle.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * basket-promo-route_test — `POST /api/basket/promo` is throttled per account and per client address
@@ -27,7 +28,7 @@ function post(body: unknown, hostname: string, state: State = { userContext: BUY
 	});
 }
 
-Deno.test("promo route: a 30-request burst of codes draws 429s with Retry-After", async () => {
+test("promo route: a 30-request burst of codes draws 429s with Retry-After", async () => {
 	promoThrottle.reset();
 	const statuses: number[] = [];
 	let retryAfter: string | null = null;
@@ -44,7 +45,7 @@ Deno.test("promo route: a 30-request burst of codes draws 429s with Retry-After"
 	promoThrottle.reset();
 });
 
-Deno.test("promo route: clearing a code is never throttled", async () => {
+test("promo route: clearing a code is never throttled", async () => {
 	promoThrottle.reset();
 	for (let i = 0; i < PROMO_THROTTLE_RULES.account.max; i++) {
 		await (await post({ basketId: "bsk-1", code: `GUESS${i}` }, "10.1.0.2")).body?.cancel();

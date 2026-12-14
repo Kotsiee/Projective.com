@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { MAX_SVG_BYTES, sanitizeSvg } from "./svg-sanitize.ts";
+import { test } from "@projective/testing";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 const decode = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -34,7 +35,7 @@ function assertInert(text: string): void {
 }
 
 // #region What must not change
-Deno.test("a clean file keeps its exact bytes", () => {
+test("a clean file keeps its exact bytes", () => {
 	const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- Exported by a real editor -->
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
@@ -56,21 +57,21 @@ Deno.test("a clean file keeps its exact bytes", () => {
 	assertEquals(verdict.bytes, bytes);
 });
 
-Deno.test("an editor's own namespaces are inert, so its layers survive", () => {
+test("an editor's own namespaces are inert, so its layers survive", () => {
 	const svg = `<svg ${XMLNS} xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
 		xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd">
 		<sodipodi:namedview id="n"/><g inkscape:label="Layer 1" inkscape:groupmode="layer"/></svg>`;
 	assertEquals(clean(svg).changed, false);
 });
 
-Deno.test("embedded raster pictures and ordinary links stay", () => {
+test("embedded raster pictures and ordinary links stay", () => {
 	const svg = `<svg ${XMLNS} ${XLINK}><image href="data:image/png;base64,iVBORw0KGgo="/>
 		<image xlink:href="data:image/jpeg;base64,/9j/4AAQ"/>
 		<a href="https://example.com/x"><rect/></a><a href="mailto:a@b.c"><rect/></a></svg>`;
 	assertEquals(clean(svg).changed, false);
 });
 
-Deno.test("a harmless animation stays", () => {
+test("a harmless animation stays", () => {
 	const svg =
 		`<svg ${XMLNS}><rect><animate attributeName="x" from="0" to="9" dur="1s"/></rect></svg>`;
 	assertEquals(clean(svg).changed, false);
@@ -159,7 +160,7 @@ const ATTACKS: Readonly<Record<string, string>> = {
 };
 
 for (const [name, attack] of Object.entries(ATTACKS)) {
-	Deno.test(`rebuilt without its active content: ${name}`, () => {
+	test(`rebuilt without its active content: ${name}`, () => {
 		const { text, changed, removed } = clean(attack);
 		assert(changed, "the file should have been rewritten");
 		assert(removed.length > 0);
@@ -170,7 +171,7 @@ for (const [name, attack] of Object.entries(ATTACKS)) {
 }
 
 const SCRIPT = `alert(1)`;
-Deno.test("the rebuilt file keeps everything that was safe", () => {
+test("the rebuilt file keeps everything that was safe", () => {
 	const { text } = clean(
 		`<svg ${XMLNS} viewBox="0 0 9 9" onload="${SCRIPT}"><title>Logo</title><g fill="#f00"><script>${SCRIPT}</script><path d="M0 0"/></g></svg>`,
 	);
@@ -179,12 +180,12 @@ Deno.test("the rebuilt file keeps everything that was safe", () => {
 	assert(text.includes('<g fill="#f00"><path d="M0 0"/></g>'));
 });
 
-Deno.test("a rebuilt file says what went, in words", () => {
+test("a rebuilt file says what went, in words", () => {
 	const { removed } = clean(`<svg ${XMLNS} onload="x"><script>x</script></svg>`);
 	assertEquals(removed.sort(), ["event handlers", "scripts"]);
 });
 
-Deno.test("what a rebuild writes is escaped, so a value cannot break out of its quotes", () => {
+test("what a rebuild writes is escaped, so a value cannot break out of its quotes", () => {
 	const { text } = clean(
 		`<svg ${XMLNS} onload="x"><text id="&quot;&gt;&lt;script&gt;">&lt;script&gt;alert(1)&lt;/script&gt;</text></svg>`,
 	);
@@ -192,7 +193,7 @@ Deno.test("what a rebuild writes is escaped, so a value cannot break out of its 
 	assert(text.includes('id="&quot;&gt;&lt;script&gt;"'));
 });
 
-Deno.test("an SVG inside a dropped element goes with it", () => {
+test("an SVG inside a dropped element goes with it", () => {
 	const { text } = clean(
 		`<svg ${XMLNS}><foreignObject><svg ${XMLNS}><script>x</script><rect id="inner"/></svg></foreignObject><rect id="outer"/></svg>`,
 	);
@@ -202,7 +203,7 @@ Deno.test("an SVG inside a dropped element goes with it", () => {
 // #endregion
 
 // #region Refusals
-Deno.test("declared entities are refused, which stops an XML bomb and any external entity", () => {
+test("declared entities are refused, which stops an XML bomb and any external entity", () => {
 	assert(
 		refused(
 			`<!DOCTYPE svg [<!ENTITY a "aaaaaaaa"><!ENTITY b "&a;&a;&a;">]><svg ${XMLNS}>&b;</svg>`,
@@ -215,12 +216,12 @@ Deno.test("declared entities are refused, which stops an XML bomb and any extern
 	assert(refused(`<svg ${XMLNS} id="&undeclared;"/>`));
 });
 
-Deno.test("a quoted > cannot end a DOCTYPE early and hide the subset behind it", () => {
+test("a quoted > cannot end a DOCTYPE early and hide the subset behind it", () => {
 	assert(refused(`<!DOCTYPE svg SYSTEM "x>" [<!ENTITY a "b">]><svg ${XMLNS}>&a;</svg>`));
 	assert(refused(`<!DOCTYPE svg SYSTEM "x><!--" [<!ENTITY a "b">]><svg ${XMLNS}/><!-- -->`));
 });
 
-Deno.test("what is not well-formed is refused rather than guessed at", () => {
+test("what is not well-formed is refused rather than guessed at", () => {
 	assert(refused(`<svg ${XMLNS}><rect></svg>`));
 	assert(refused(`<svg ${XMLNS}></g></svg>`));
 	assert(refused(`<svg ${XMLNS}`));
@@ -235,7 +236,7 @@ Deno.test("what is not well-formed is refused rather than guessed at", () => {
 	assert(refused(`<svg ${XMLNS}><x:rect/></svg>`));
 });
 
-Deno.test("only an SVG passes for an SVG", () => {
+test("only an SVG passes for an SVG", () => {
 	assert(refused("<html><body>hi</body></html>"));
 	assert(refused(`<rect ${XMLNS}/>`));
 	assert(refused(`<svg/>`));
@@ -244,14 +245,14 @@ Deno.test("only an SVG passes for an SVG", () => {
 	assert(refused(new Uint8Array([0x89, 0x50, 0x4e, 0x47])));
 });
 
-Deno.test("bytes the two parsers might read differently are refused", () => {
+test("bytes the two parsers might read differently are refused", () => {
 	const utf16 = new Uint8Array([0xff, 0xfe, 0x3c, 0x00, 0x73, 0x00, 0xff, 0xd8]);
 	assert(refused(utf16));
 	assert(refused(`<?xml version="1.0" encoding="UTF-7"?><svg ${XMLNS}/>`));
 	assert(refused(`<?xml version="1.0" encoding="ISO-8859-1"?><svg ${XMLNS}/>`));
 });
 
-Deno.test("a file too large to hold is refused before it is read", () => {
+test("a file too large to hold is refused before it is read", () => {
 	assert(refused(new Uint8Array(MAX_SVG_BYTES + 1)));
 });
 // #endregion

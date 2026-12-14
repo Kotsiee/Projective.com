@@ -23,6 +23,7 @@ import {
 	screenScopeOf,
 	UNSCREENED,
 } from "./attachment-screen.ts";
+import { test } from "@projective/testing";
 
 /**
  * Decision #684: before a hire, a direct conversation's pictures and videos are screened on the safety
@@ -150,26 +151,26 @@ function harness(
 // #endregion
 
 // #region Scope
-Deno.test("screenAttachments — a send with no files is never screened", async () => {
+test("screenAttachments — a send with no files is never screened", async () => {
 	const h = harness([PNG], {});
 	assertEquals(await screenAttachments(ACTOR, [], FIRST_CONTACT, h.deps), null);
 	assertEquals(h.reads, 0);
 });
 
-Deno.test("screenAttachments — a project room (or a connected pair) is never screened", async () => {
+test("screenAttachments — a project room (or a connected pair) is never screened", async () => {
 	const h = harness([PNG], { "/screen/image": json(verdict(EXPOSED)) });
 	assertEquals(await screenAttachments(ACTOR, [PNG.id], NOT_SCREENED, h.deps), null);
 	assertEquals(h.reads, 0);
 	assertEquals(h.calls.length, 0);
 });
 
-Deno.test("screenAttachments — a first contact carrying only documents sends without the node", async () => {
+test("screenAttachments — a first contact carrying only documents sends without the node", async () => {
 	const h = harness([PDF], {});
 	assertEquals(await screenAttachments(ACTOR, [PDF.id], FIRST_CONTACT, h.deps), null);
 	assertEquals(h.calls.length, 0);
 });
 
-Deno.test("screenAttachments — a scope lookup that throws screens both tiers (fails closed)", async () => {
+test("screenAttachments — a scope lookup that throws screens both tiers (fails closed)", async () => {
 	const h = harness([PNG], { "/screen/image": json(verdict(COVERED)) });
 	const throws: AttachmentScreenPorts = { scope: () => Promise.reject(new Error("db down")) };
 	const refused = await screenAttachments(ACTOR, [PNG.id], throws, h.deps);
@@ -178,7 +179,7 @@ Deno.test("screenAttachments — a scope lookup that throws screens both tiers (
 	assertEquals(refused?.message, MEDIA_NOT_ALLOWED_HERE);
 });
 
-Deno.test("screenScopeOf — a connected pair is unscreened, and its first contact is never read", async () => {
+test("screenScopeOf — a connected pair is unscreened, and its first contact is never read", async () => {
 	let reads = 0;
 	const scope = await screenScopeOf({
 		reachesMinor: () => Promise.resolve(false),
@@ -189,7 +190,7 @@ Deno.test("screenScopeOf — a connected pair is unscreened, and its first conta
 	assertEquals(reads, 0);
 });
 
-Deno.test("screenScopeOf — before a hire: explicit always, suggestive on a first contact", async () => {
+test("screenScopeOf — before a hire: explicit always, suggestive on a first contact", async () => {
 	const lookups = (first: boolean) => ({
 		reachesMinor: () => Promise.resolve(false),
 		preHire: () => Promise.resolve(true),
@@ -203,7 +204,7 @@ Deno.test("screenScopeOf — before a hire: explicit always, suggestive on a fir
 	});
 });
 
-Deno.test("screenScopeOf — a minor present outranks every phase", async () => {
+test("screenScopeOf — a minor present outranks every phase", async () => {
 	const scope = await screenScopeOf({
 		reachesMinor: () => Promise.resolve(true),
 		preHire: () => Promise.resolve(false),
@@ -212,7 +213,7 @@ Deno.test("screenScopeOf — a minor present outranks every phase", async () => 
 	assertEquals(scope, MINOR_SCOPE);
 });
 
-Deno.test("screenScopeOf — each lookup that throws is taken as its screening answer", async () => {
+test("screenScopeOf — each lookup that throws is taken as its screening answer", async () => {
 	const down = () => Promise.reject(new Error("db down"));
 	const no = () => Promise.resolve(false);
 	assertEquals(await screenScopeOf({ reachesMinor: down, preHire: no, firstContact: no }), MINOR_SCOPE);
@@ -228,7 +229,7 @@ Deno.test("screenScopeOf — each lookup that throws is taken as its screening a
 // #endregion
 
 // #region Verdicts
-Deno.test("screenAttachments — an exposed picture in a first contact is blocked, and a finding filed", async () => {
+test("screenAttachments — an exposed picture in a first contact is blocked, and a finding filed", async () => {
 	const h = harness([PNG, PDF], { "/screen/image": json(verdict(EXPOSED)) });
 	const refused = await screenAttachments(ACTOR, [PDF.id, PNG.id], FIRST_CONTACT, h.deps);
 	assertEquals(refused?.status, 422);
@@ -251,14 +252,14 @@ Deno.test("screenAttachments — an exposed picture in a first contact is blocke
 	]);
 });
 
-Deno.test("screenAttachments — an exposed picture stays blocked once the other side has answered", async () => {
+test("screenAttachments — an exposed picture stays blocked once the other side has answered", async () => {
 	const h = harness([PNG], { "/screen/image": json(verdict(EXPOSED)) });
 	const refused = await screenAttachments(ACTOR, [PNG.id], PRE_HIRE, h.deps);
 	assertEquals(refused?.details, { blocked: true, reason: "explicit_content" });
 	assertEquals(h.findings.length, 1);
 });
 
-Deno.test("screenAttachments — a suggestive picture is held back on a first contact, nothing filed", async () => {
+test("screenAttachments — a suggestive picture is held back on a first contact, nothing filed", async () => {
 	const h = harness([PNG], { "/screen/image": json(verdict(COVERED)) });
 	const refused = await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps);
 	assertEquals(refused?.status, 422);
@@ -268,7 +269,7 @@ Deno.test("screenAttachments — a suggestive picture is held back on a first co
 	assertEquals(h.findings, []);
 });
 
-Deno.test("screenAttachments — a suggestive picture sends once the other side has answered", async () => {
+test("screenAttachments — a suggestive picture sends once the other side has answered", async () => {
 	// The covered labels are not asked for; a node that reports one anyway is not this tier's concern.
 	const h = harness([PNG], { "/screen/image": json(verdict(COVERED)) });
 	assertEquals(await screenAttachments(ACTOR, [PNG.id], PRE_HIRE, h.deps), null);
@@ -276,14 +277,14 @@ Deno.test("screenAttachments — a suggestive picture sends once the other side 
 	assertEquals(Object.keys(sent).some((label) => label.endsWith("_COVERED")), false);
 });
 
-Deno.test("screenAttachments — an explicit file later in a message outranks a suggestive one", async () => {
+test("screenAttachments — an explicit file later in a message outranks a suggestive one", async () => {
 	const h = harness([PNG, PNG_2], { "/screen/image": inTurn(verdict(COVERED), verdict(EXPOSED)) });
 	const refused = await screenAttachments(ACTOR, [PNG.id, PNG_2.id], FIRST_CONTACT, h.deps);
 	assertEquals(refused?.details, { blocked: true, reason: "explicit_content" });
 	assertEquals(h.findings.map((f) => f.subjectId), [PNG_2.id]);
 });
 
-Deno.test("screenAttachments — with a minor present both tiers are refused, named no one, filed first", async () => {
+test("screenAttachments — with a minor present both tiers are refused, named no one, filed first", async () => {
 	for (const [categories, reason] of [[EXPOSED, "explicit_content"], [COVERED, "suggestive_content"]] as const) {
 		const h = harness([PNG], { "/screen/image": json(verdict([...categories])) });
 		const refused = await screenAttachments(ACTOR, [PNG.id], MINOR, h.deps);
@@ -295,13 +296,13 @@ Deno.test("screenAttachments — with a minor present both tiers are refused, na
 	}
 });
 
-Deno.test("screenAttachments — a clean picture sends", async () => {
+test("screenAttachments — a clean picture sends", async () => {
 	const h = harness([PNG], { "/screen/image": json(verdict()) });
 	assertEquals(await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps), null);
 	assertEquals(h.findings.length, 0);
 });
 
-Deno.test("screenAttachments — the node is asked for NudeNet's labels only, never OCR's", async () => {
+test("screenAttachments — the node is asked for NudeNet's labels only, never OCR's", async () => {
 	const answered = harness([PNG], { "/screen/image": json(verdict()) });
 	await screenAttachments(ACTOR, [PNG.id], PRE_HIRE, answered.deps);
 	const sent = JSON.parse(String(answered.calls[0].form.get("moderation_image_thresholds")));
@@ -315,14 +316,14 @@ Deno.test("screenAttachments — the node is asked for NudeNet's labels only, ne
 	assertEquals(first.calls.length, 1);
 });
 
-Deno.test("screenAttachments — a video goes to /screen/video as stored", async () => {
+test("screenAttachments — a video goes to /screen/video as stored", async () => {
 	const h = harness([MP4], { "/screen/video": json(verdict(EXPOSED)) });
 	const refused = await screenAttachments(ACTOR, [MP4.id], FIRST_CONTACT, h.deps);
 	assertEquals(refused?.status, 422);
 	assertEquals(h.calls.map((c) => c.path), ["/screen/video"]);
 });
 
-Deno.test("screenAttachments — a video too large to sample is refused as unsafe, not sent unchecked", async () => {
+test("screenAttachments — a video too large to sample is refused as unsafe, not sent unchecked", async () => {
 	const big = { ...MP4, size: MESSAGE_SCREEN_VIDEO_MAX_BYTES + 1 };
 	const h = harness([big], {});
 	const refused = await screenAttachments(ACTOR, [big.id], FIRST_CONTACT, h.deps);
@@ -331,7 +332,7 @@ Deno.test("screenAttachments — a video too large to sample is refused as unsaf
 	assertEquals(h.calls.length, 0);
 });
 
-Deno.test("screenAttachments — a node that does not answer refuses the send, retryably", async () => {
+test("screenAttachments — a node that does not answer refuses the send, retryably", async () => {
 	const h = harness([PNG], {});
 	const refused = await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps);
 	assertEquals(refused?.status, 503);
@@ -339,30 +340,30 @@ Deno.test("screenAttachments — a node that does not answer refuses the send, r
 	assertEquals(h.findings.length, 0);
 });
 
-Deno.test("screenAttachments — a picture storage cannot read is not sent unchecked", async () => {
+test("screenAttachments — a picture storage cannot read is not sent unchecked", async () => {
 	const h = harness([PNG], {}, { bytes: () => Promise.resolve(null) });
 	assertEquals((await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps))?.status, 503);
 });
 // #endregion
 
 // #region The gate
-Deno.test("screenAttachments — production with the gate off refuses every screened send", async () => {
+test("screenAttachments — production with the gate off refuses every screened send", async () => {
 	const h = harness([PNG], {}, { gate: false });
 	assertEquals((await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps))?.status, 503);
 });
 
-Deno.test("screenAttachments — production with no usable node refuses every screened send", async () => {
+test("screenAttachments — production with no usable node refuses every screened send", async () => {
 	const h = harness([PNG], {}, { config: null });
 	assertEquals((await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps))?.status, 503);
 });
 
-Deno.test("screenAttachments — development with the gate off sends unscreened", async () => {
+test("screenAttachments — development with the gate off sends unscreened", async () => {
 	const h = harness([PNG], {}, { development: true, gate: false });
 	assertEquals(await screenAttachments(ACTOR, [PNG.id], FIRST_CONTACT, h.deps), null);
 	assertEquals(h.calls.length, 0);
 });
 
-Deno.test("screenAttachments — pj.dev.moderation simulates each verdict in development only", async () => {
+test("screenAttachments — pj.dev.moderation simulates each verdict in development only", async () => {
 	const flagged = { ...ACTOR, moderationOverride: "flagged" as const };
 	const dev = harness([PNG], {}, { development: true, gate: false });
 	const refused = await screenAttachments(flagged, [PNG.id], FIRST_CONTACT, dev.deps);
@@ -381,14 +382,14 @@ Deno.test("screenAttachments — pj.dev.moderation simulates each verdict in dev
 // #endregion
 
 // #region Thresholds
-Deno.test("messageThresholds — keeps NudeNet labels and drops OCR entities", () => {
+test("messageThresholds — keeps NudeNet labels and drops OCR entities", () => {
 	assertEquals(
 		messageThresholds({ FEMALE_GENITALIA_EXPOSED: 0.5, PHONE_NUMBER: 0.4 }),
 		{ FEMALE_GENITALIA_EXPOSED: 0.5 },
 	);
 });
 
-Deno.test("messageThresholds — a param naming no NudeNet label falls back to the defaults' labels", () => {
+test("messageThresholds — a param naming no NudeNet label falls back to the defaults' labels", () => {
 	const out = messageThresholds({ EMAIL_ADDRESS: 0.5 });
 	assert(Object.keys(out).length > 0);
 	assert(Object.keys(out).every((label) => label.endsWith("_EXPOSED")));

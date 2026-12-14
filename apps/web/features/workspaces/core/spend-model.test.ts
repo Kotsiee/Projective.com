@@ -47,6 +47,7 @@ import {
 	thresholdDefault,
 	thresholdLine,
 } from "./spend-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Spend module's pure half (BU2, Decision #246): the draft saves only what moved and only for the
@@ -159,7 +160,7 @@ function request(id: string, memberId: string, extra: Partial<SpendRequest> = {}
 // #endregion
 
 // #region BD2 — spent is never a ceiling
-Deno.test("BD2: giving an unlimited member a ceiling never draws what they spent as the ceiling", () => {
+test("BD2: giving an unlimited member a ceiling never draws what they spent as the ceiling", () => {
 	// Ren may spend with no ceiling and has spent US$120.00; the editor drafts a US$500.00 ceiling.
 	const draft = {
 		canSpend: true,
@@ -208,7 +209,7 @@ Deno.test("BD2: giving an unlimited member a ceiling never draws what they spent
 	assertEquals([face.meter?.percent, face.meter?.severity], [24, "secondary"]);
 });
 
-Deno.test("rowFace: a saved row draws its envelope and its meter, unmarked", () => {
+test("rowFace: a saved row draws its envelope and its meter, unmarked", () => {
 	const face = rowFace({ shown: hannah, draft: false, pricing: false }, false);
 	assertEquals(face.facts, envelopeLine(hannah));
 	assertEquals(face.meter, meterOf(hannah));
@@ -217,7 +218,7 @@ Deno.test("rowFace: a saved row draws its envelope and its meter, unmarked", () 
 	]);
 });
 
-Deno.test("rowView: a drafted row draws the server's price of THAT draft, or nothing yet", () => {
+test("rowView: a drafted row draws the server's price of THAT draft, or nothing yet", () => {
 	const draft = {
 		canSpend: true,
 		limitMinor: 50_000,
@@ -256,7 +257,7 @@ Deno.test("rowView: a drafted row draws the server's price of THAT draft, or not
 // #endregion
 
 // #region The draft's one save
-Deno.test("draftPatch: nothing changed → null; a toggle sends only canSpend, for that row only", () => {
+test("draftPatch: nothing changed → null; a toggle sends only canSpend, for that row only", () => {
 	const saved = policy();
 	const draft = draftOf(saved);
 	assertStrictEquals(draftPatch("b", saved, draft), null);
@@ -274,7 +275,7 @@ Deno.test("draftPatch: nothing changed → null; a toggle sends only canSpend, f
 	assert(isDirty(saved, toggled));
 });
 
-Deno.test("draftPatch: the owner's, the viewer's own and any row the server did not offer are never sent", () => {
+test("draftPatch: the owner's, the viewer's own and any row the server did not offer are never sent", () => {
 	const saved = policy({ editableMemberIds: ["m-ren"] });
 	const draft = draftOf(saved);
 	const edited: SpendDraft = {
@@ -288,7 +289,7 @@ Deno.test("draftPatch: the owner's, the viewer's own and any row the server did 
 	assertEquals(limitsPatch(saved, edited), [{ memberId: "m-ren", period: "weekly" }]);
 });
 
-Deno.test("draftPatch: an unchanged threshold and unchanged grant sets never travel; changed ones do, whole", () => {
+test("draftPatch: an unchanged threshold and unchanged grant sets never travel; changed ones do, whole", () => {
 	const saved = policy();
 	const draft = draftOf(saved);
 	assertStrictEquals(
@@ -308,7 +309,7 @@ Deno.test("draftPatch: an unchanged threshold and unchanged grant sets never tra
 });
 // #endregion
 
-Deno.test("rebaseDraft: a decision re-reads the rows the reader had not touched; their edits stay", () => {
+test("rebaseDraft: a decision re-reads the rows the reader had not touched; their edits stay", () => {
 	const before = policy();
 	const after = policy({
 		limits: [owner, { ...hannah, spentMinor: 1_200_000, usedFraction: 0.48 }, unlimited],
@@ -328,7 +329,7 @@ Deno.test("rebaseDraft: a decision re-reads the rows the reader had not touched;
 	assertStrictEquals(draftPatch("b", after, rebaseDraft(draftOf(before), after, draft)), null);
 });
 
-Deno.test("rebaseDraft: a save's answer replaces what was sent; what was typed while it flew stays", () => {
+test("rebaseDraft: a save's answer replaces what was sent; what was typed while it flew stays", () => {
 	const before = policy();
 	const sent: SpendDraft = {
 		...draftOf(before),
@@ -367,7 +368,7 @@ Deno.test("rebaseDraft: a save's answer replaces what was sent; what was typed w
 });
 
 // #region A row's words and meter
-Deno.test("envelopeLine: spending off · a ceiling per period with its per-purchase cap · no ceiling", () => {
+test("envelopeLine: spending off · a ceiling per period with its per-purchase cap · no ceiling", () => {
 	assertEquals(envelopeLine({ ...hannah, canSpend: false }), ["Spending off"]);
 	assertEquals(envelopeLine(hannah), [
 		{ text: "US$25,000.00 / month", tabular: true },
@@ -383,7 +384,7 @@ Deno.test("envelopeLine: spending off · a ceiling per period with its per-purch
 	assertEquals(envelopeLine(unlimited), ["No ceiling"]);
 });
 
-Deno.test("meterOf: the server's fraction as a percentage; amber from four-fifths; none without a ceiling", () => {
+test("meterOf: the server's fraction as a percentage; amber from four-fifths; none without a ceiling", () => {
 	assertEquals(meterOf(hannah), {
 		percent: 32,
 		severity: "primary",
@@ -399,7 +400,7 @@ Deno.test("meterOf: the server's fraction as a percentage; amber from four-fifth
 // #endregion
 
 // #region The grant pickers
-Deno.test("grantView: the owner's picker offers the rows the server offered; the owner is fixed", () => {
+test("grantView: the owner's picker offers the rows the server offered; the owner is fixed", () => {
 	const saved = policy();
 	const view = grantView(members, saved, saved.approverIds, "approve_spend", {
 		memberId: "m-priya",
@@ -414,7 +415,7 @@ Deno.test("grantView: the owner's picker offers the rows the server offered; the
 	assertEquals(fixedHint(view.fixed, "approve_spend"), "Also approving: you (owner).");
 });
 
-Deno.test("grantView: an admin sees the owner and herself fixed; nobody is granted what she lacks", () => {
+test("grantView: an admin sees the owner and herself fixed; nobody is granted what she lacks", () => {
 	const saved = policy({ editableMemberIds: ["m-ren"] });
 	const view = grantView(members, saved, saved.contributorIds, "contribute_funds", {
 		memberId: "m-hannah",
@@ -436,7 +437,7 @@ Deno.test("grantView: an admin sees the owner and herself fixed; nobody is grant
 	);
 });
 
-Deno.test("holderNames: the owner first and marked, the reader as You", () => {
+test("holderNames: the owner first and marked, the reader as You", () => {
 	assertEquals(holderNames(members, ["m-hannah", "m-priya"], "m-hannah"), [
 		"Priya Raman (owner)",
 		"You",
@@ -444,7 +445,7 @@ Deno.test("holderNames: the owner first and marked, the reader as You", () => {
 	assertEquals(holderNames(members, ["m-priya"], "m-priya"), ["You (owner)"]);
 });
 
-Deno.test("mergeGrant: picks replace only the rows the picker shows", () => {
+test("mergeGrant: picks replace only the rows the picker shows", () => {
 	assertEquals(mergeGrant(["m-priya", "m-hannah"], ["m-ren"], ["m-ren"]), [
 		"m-priya",
 		"m-hannah",
@@ -455,7 +456,7 @@ Deno.test("mergeGrant: picks replace only the rows the picker shows", () => {
 // #endregion
 
 // #region The queue
-Deno.test("requestRows: the first decidable row is tier 3, the rest tier 4; one's own row offers Withdraw", () => {
+test("requestRows: the first decidable row is tier 3, the rest tier 4; one's own row offers Withdraw", () => {
 	const rows = requestRows(
 		[request("r1", "m-viewer"), request("r2", "m-hannah"), request("r3", "m-ren")],
 		{ memberId: "m-viewer", canDecide: true },
@@ -471,7 +472,7 @@ Deno.test("requestRows: the first decidable row is tier 3, the rest tier 4; one'
 	);
 });
 
-Deno.test("pendingLine / decidedLine: raised, expiry, who it waits on; each terminal state worded", () => {
+test("pendingLine / decidedLine: raised, expiry, who it waits on; each terminal state worded", () => {
 	assertEquals(pendingLine(request("r", "m")), [
 		"Today",
 		"Expires 24 Oct",
@@ -492,7 +493,7 @@ Deno.test("pendingLine / decidedLine: raised, expiry, who it waits on; each term
 	assertEquals(decided("expired"), ["Expired"]);
 });
 
-Deno.test("settledNote: the announcement is the state the re-read left the request in", () => {
+test("settledNote: the announcement is the state the re-read left the request in", () => {
 	const after = (state: SpendRequest["state"]) =>
 		policy({ approvals: { pending: [], decided: [request("r1", "m-ren", { state })] } });
 	assertEquals(settledNote(after("withdrawn"), "r1", "withdraw"), "Request withdrawn.");
@@ -511,7 +512,7 @@ Deno.test("settledNote: the announcement is the state the re-read left the reque
 // #endregion
 
 // #region Notices
-Deno.test("decideNotice: an approver on an unverified business is sent to Verification — if it admits them", () => {
+test("decideNotice: an approver on an unverified business is sent to Verification — if it admits them", () => {
 	const base = {
 		kind: "business" as const,
 		handle: "atlaslabs",
@@ -543,7 +544,7 @@ Deno.test("decideNotice: an approver on an unverified business is sent to Verifi
 	);
 });
 
-Deno.test("gapNotice: editors only, linked to the approvers picker when it has anybody in it", () => {
+test("gapNotice: editors only, linked to the approvers picker when it has anybody in it", () => {
 	const notice = gapNotice({
 		approverGap: true,
 		editPolicy: true,
@@ -566,7 +567,7 @@ Deno.test("gapNotice: editors only, linked to the approvers picker when it has a
 	);
 });
 
-Deno.test("hasPickable: a picker whose every row is disabled is no place to send the reader", () => {
+test("hasPickable: a picker whose every row is disabled is no place to send the reader", () => {
 	const saved = policy({ editableMemberIds: ["m-ren"], approverIds: ["m-priya"] });
 	// An editor without approve_spend, over a member who does not hold it either: one disabled row.
 	const locked = grantView(members, saved, saved.approverIds, "approve_spend", {
@@ -590,7 +591,7 @@ Deno.test("hasPickable: a picker whose every row is disabled is no place to send
 	assertEquals(hasPickable(open), true);
 });
 
-Deno.test("saveRefusal: a refused save is said beside what it concerns, never only under the queue", () => {
+test("saveRefusal: a refused save is said beside what it concerns, never only under the queue", () => {
 	const threshold = { approvalThresholdMinor: 0 };
 	const both = { approvalThresholdMinor: 100, approverIds: ["m-priya"] };
 	const limits = {
@@ -642,13 +643,13 @@ Deno.test("saveRefusal: a refused save is said beside what it concerns, never on
 	);
 });
 
-Deno.test("queueControlId: one id per request and act, so a refusal can hand focus back", () => {
+test("queueControlId: one id per request and act, so a refusal can hand focus back", () => {
 	assertEquals(queueControlId("r-1", "approve"), "wsp-request-r-1-approve");
 	assertNotEquals(queueControlId("r-1", "approve"), queueControlId("r-1", "decline"));
 	assertNotEquals(queueControlId("r-1", "withdraw"), queueControlId("r-2", "withdraw"));
 });
 
-Deno.test("planNotice: Business Pro, worded by the refusal map, with the owner's way to the plans", () => {
+test("planNotice: Business Pro, worded by the refusal map, with the owner's way to the plans", () => {
 	const base = { gated: true, editPolicy: true, business: "Helia Finance" };
 	const notice = planNotice({ ...base, viewerIsOwner: true });
 	assertEquals(notice?.sentence, "That's part of Business Pro, which Helia Finance isn't on.");
@@ -664,7 +665,7 @@ Deno.test("planNotice: Business Pro, worded by the refusal map, with the owner's
 	assertStrictEquals(planNotice({ ...base, editPolicy: false, viewerIsOwner: false }), null);
 });
 
-Deno.test("threshold: what an empty field means, and the read-only line", () => {
+test("threshold: what an empty field means, and the read-only line", () => {
 	assertEquals(thresholdDefault(policy()), ["Empty means no threshold"]);
 	assertEquals(thresholdDefault(policy({ platformThreshold: money(1_000_000) })), [
 		"Empty uses the platform's default",
@@ -680,7 +681,7 @@ Deno.test("threshold: what an empty field means, and the read-only line", () => 
 // #endregion
 
 // #region The Members drawer's deep link (BU7)
-Deno.test("a member's limits row is addressable: #limit-<handle>, landed on from Members", () => {
+test("a member's limits row is addressable: #limit-<handle>, landed on from Members", () => {
 	assertEquals(spendLimitAnchor("hannahcole"), "limit-hannahcole");
 	assertEquals(spendLimitAnchor("@hannahcole"), "limit-hannahcole");
 	assertEquals(
@@ -697,14 +698,14 @@ Deno.test("a member's limits row is addressable: #limit-<handle>, landed on from
 	assertStrictEquals(limitAnchorOf("#limit-%E0%A4%A"), null, "a fragment that does not decode");
 });
 
-Deno.test("envelopeSummary: the envelope's first fact — the ceiling and its window, or the state", () => {
+test("envelopeSummary: the envelope's first fact — the ceiling and its window, or the state", () => {
 	assertEquals(envelopeSummary(hannah), { text: "US$25,000.00 / month", tabular: true });
 	assertEquals(envelopeSummary(unlimited), "No ceiling");
 	assertEquals(envelopeSummary({ ...hannah, canSpend: false }), "Spending off");
 	assertEquals(envelopeSummary(hannah), envelopeLine(hannah)[0]);
 });
 
-Deno.test("planNotice: the plan lock is never a dead end — the owner is sent to Business Pro", () => {
+test("planNotice: the plan lock is never a dead end — the owner is sent to Business Pro", () => {
 	const notice = planNotice({
 		gated: true,
 		editPolicy: true,
@@ -717,7 +718,7 @@ Deno.test("planNotice: the plan lock is never a dead end — the owner is sent t
 // #endregion
 
 // #region Reviewed decisions (Decision #722)
-Deno.test("approveReview: the amount, who asked, what for and when, then what approving does", () => {
+test("approveReview: the amount, who asked, what for and when, then what approving does", () => {
 	const review = approveReview(
 		request("r-1", "hannah", {
 			name: "Hannah Cole",
@@ -741,7 +742,7 @@ Deno.test("approveReview: the amount, who asked, what for and when, then what ap
 	assertEquals([review.commitLabel, review.commitFigure], ["Approve", "US$12,000.00"]);
 });
 
-Deno.test("approveReview: no For row without a ref; a masked figure is the one shown everywhere", () => {
+test("approveReview: no For row without a ref; a masked figure is the one shown everywhere", () => {
 	const review = approveReview(request("r-2", "ravi"), "Atlas Labs", "••••");
 	assertEquals(review.rows.map((r) => r.label), ["Requested by", "Reason", "Raised"]);
 	assertEquals([review.total, review.commitFigure], ["••••", "••••"]);
@@ -750,7 +751,7 @@ Deno.test("approveReview: no For row without a ref; a masked figure is the one s
 	assert(approveReview(request("r-3", "ravi"), "  ").consequence.includes("the business wallet"));
 });
 
-Deno.test("declinePrompt: whose request ends, for how much, and that it is final", () => {
+test("declinePrompt: whose request ends, for how much, and that it is final", () => {
 	const prompt = declinePrompt(request("r-1", "hannah", { name: "Hannah Cole" }));
 	assertEquals(prompt.header, "Decline this request?");
 	assertEquals(

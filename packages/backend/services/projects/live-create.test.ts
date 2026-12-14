@@ -3,6 +3,9 @@ import { CreateProjectSchema } from "@projective/types/projects";
 import type { CreateProject } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { createProjectPayload, insertProject } from "./live-writes.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFileSync } from "node:fs";
 
 /**
  * live-create_test — the Quick-Init create's live path: ONE `projects.create_project` call, so the
@@ -44,10 +47,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
@@ -77,8 +80,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -131,7 +134,7 @@ function sentPayload(calls: FakeRequest[]): Record<string, unknown> {
 // #endregion
 
 // #region One transaction
-Deno.test("a create is exactly one create_project call — no follow-up stage or room writes", async () => {
+test("a create is exactly one create_project call — no follow-up stage or room writes", async () => {
 	await withPostgrest({ [RPC]: { id: PROJECT_ID, slug: SLUG } }, async (calls) => {
 		const outcome = await insertProject(OWNER, payloadOf(), CLEAR);
 		assertEquals(outcome, { data: { id: PROJECT_ID, slug: SLUG, invitation: null } });
@@ -141,7 +144,7 @@ Deno.test("a create is exactly one create_project call — no follow-up stage or
 	});
 });
 
-Deno.test("a refused create returns the refusal and writes nothing else", async () => {
+test("a refused create returns the refusal and writes nothing else", async () => {
 	await withPostgrest({ [RPC]: pgFail("23514", "Name your project.") }, async (calls) => {
 		const outcome = await insertProject(OWNER, payloadOf(), CLEAR);
 		assert(outcome && "refusal" in outcome);
@@ -150,7 +153,7 @@ Deno.test("a refused create returns the refusal and writes nothing else", async 
 	});
 });
 
-Deno.test("a workspace the caller does not belong to is a 403 in the database's words", async () => {
+test("a workspace the caller does not belong to is a 403 in the database's words", async () => {
 	await withPostgrest(
 		{ [RPC]: pgFail("42501", "You are not an active member of this team") },
 		async () => {
@@ -161,7 +164,7 @@ Deno.test("a workspace the caller does not belong to is a 403 in the database's 
 	);
 });
 
-Deno.test("an RPC that answers without a project is a refusal, never a success", async () => {
+test("an RPC that answers without a project is a refusal, never a success", async () => {
 	await withPostgrest({ [RPC]: null }, async () => {
 		const outcome = await quietly(() => insertProject(OWNER, payloadOf(), CLEAR));
 		assert(outcome && "refusal" in outcome);
@@ -169,7 +172,7 @@ Deno.test("an RPC that answers without a project is a refusal, never a success",
 	});
 });
 
-Deno.test("a returned slug that is not a prj- address is refused rather than navigated to", async () => {
+test("a returned slug that is not a prj- address is refused rather than navigated to", async () => {
 	await withPostgrest({ [RPC]: { id: PROJECT_ID, slug: PROJECT_ID } }, async () => {
 		const outcome = await quietly(() => insertProject(OWNER, payloadOf(), CLEAR));
 		assert(outcome && "refusal" in outcome);
@@ -177,7 +180,7 @@ Deno.test("a returned slug that is not a prj- address is refused rather than nav
 });
 // #endregion
 
-Deno.test("the brief is screened before the door: a flagged title writes nothing (T&S SN4)", async () => {
+test("the brief is screened before the door: a flagged title writes nothing (T&S SN4)", async () => {
 	await withPostgrest({ [RPC]: { id: PROJECT_ID, slug: SLUG } }, async (calls) => {
 		const flagged = {
 			status: "success",
@@ -215,7 +218,7 @@ Deno.test("the brief is screened before the door: a flagged title writes nothing
 	});
 });
 
-Deno.test("the door is called as the service role for the verified owner (p_actor)", async () => {
+test("the door is called as the service role for the verified owner (p_actor)", async () => {
 	await withPostgrest({ [RPC]: { id: PROJECT_ID, slug: SLUG } }, async (calls) => {
 		await insertProject(OWNER, payloadOf(), CLEAR);
 		assertEquals((calls[0].body as { p_actor: string }).p_actor, OWNER.userId);
@@ -224,7 +227,7 @@ Deno.test("the door is called as the service role for the verified owner (p_acto
 // #endregion
 
 // #region The payload
-Deno.test("a pipeline's baseline prices the root stage only", async () => {
+test("a pipeline's baseline prices the root stage only", async () => {
 	await withPostgrest({ [RPC]: { id: PROJECT_ID, slug: SLUG } }, async (calls) => {
 		await insertProject(OWNER, payloadOf({ baselineAmountCents: 12_000 }), CLEAR);
 		const sent = sentPayload(calls);
@@ -242,7 +245,7 @@ Deno.test("a pipeline's baseline prices the root stage only", async () => {
 	});
 });
 
-Deno.test("a one-off's baseline is the project budget AND the root stage's price", () => {
+test("a one-off's baseline is the project budget AND the root stage's price", () => {
 	const sent = createProjectPayload(payloadOf({ format: "one_off", baselineAmountCents: 250_000 }));
 	assertEquals(sent.budget_amount_cents, 250_000);
 	assertEquals(sent.structure_variation, "one_off");
@@ -250,24 +253,24 @@ Deno.test("a one-off's baseline is the project budget AND the root stage's price
 	assertEquals((sent.stages as Array<Record<string, unknown>>)[0].unit_price_cents, 250_000);
 });
 
-Deno.test("a Task maps to the stage-less structure", () => {
+test("a Task maps to the stage-less structure", () => {
 	const sent = createProjectPayload(payloadOf({ format: "one_off", hasStages: false }));
 	assertEquals(sent.structure_variation, "single_task");
 });
 
-Deno.test("an unwritten brief sends no description, and a written one sends both columns", () => {
+test("an unwritten brief sends no description, and a written one sends both columns", () => {
 	assertEquals("description" in createProjectPayload(payloadOf()), false);
 	const sent = createProjectPayload(payloadOf({ description: "Rework the wallet <flows>" }));
 	assertEquals(typeof (sent.description as { html: string }).html, "string");
 	assertStringIncludes(String(sent.description_text), "Rework the wallet");
 });
 
-Deno.test("the invitee never reaches the create RPC — it is a follow-up, not part of the row", () => {
+test("the invitee never reaches the create RPC — it is a follow-up, not part of the row", () => {
 	const sent = createProjectPayload(payloadOf({ inviteeHandle: "@juno" }));
 	assertEquals(JSON.stringify(sent).includes("juno"), false);
 });
 
-Deno.test("a business scope bills the draft to that business; nothing else carries one (#724)", () => {
+test("a business scope bills the draft to that business; nothing else carries one (#724)", () => {
 	const business = "3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f607";
 	const billed = createProjectPayload(payloadOf({ scopeType: "business", scopeId: business }));
 	assertEquals(billed.client_business_id, business);
@@ -292,7 +295,7 @@ const RPC_SQL = "supabase/migrations/00001100_functions_projects_read_access.sql
 
 /** The body the service-role door runs (`projects.fn_create_project`, T&S SN4). */
 function createProjectBody(): string {
-	const sql = Deno.readTextFileSync(new URL(RPC_SQL, REPO)).replaceAll("\r\n", "\n");
+	const sql = readFileSync(new URL(RPC_SQL, REPO), "utf8").replaceAll("\r\n", "\n");
 	const start = sql.indexOf(
 		"CREATE OR REPLACE FUNCTION projects.fn_create_project (payload jsonb)",
 	);
@@ -302,7 +305,7 @@ function createProjectBody(): string {
 	return sql.slice(start, end);
 }
 
-Deno.test("every key the payload sends is one create_project reads", () => {
+test("every key the payload sends is one create_project reads", () => {
 	const body = createProjectBody();
 	const sent = createProjectPayload(
 		payloadOf({ format: "one_off", baselineAmountCents: 100, description: "Brief" }),
@@ -322,7 +325,7 @@ Deno.test("every key the payload sends is one create_project reads", () => {
 	}
 });
 
-Deno.test("create_project opens the stage room and the Discussion room inside the same function", () => {
+test("create_project opens the stage room and the Discussion room inside the same function", () => {
 	const body = createProjectBody();
 	assertStringIncludes(
 		body,
@@ -336,15 +339,16 @@ Deno.test("create_project opens the stage room and the Discussion room inside th
 	assertStringIncludes(body, "'draft'::project_status");
 });
 
-Deno.test("create_project is the service role's door, acting for the person it is passed", () => {
-	const sql = Deno.readTextFileSync(new URL(RPC_SQL, REPO)).replaceAll("\r\n", "\n");
+test("create_project is the service role's door, acting for the person it is passed", () => {
+	const sql = readFileSync(new URL(RPC_SQL, REPO), "utf8").replaceAll("\r\n", "\n");
 	assertStringIncludes(
 		sql,
 		"CREATE OR REPLACE FUNCTION projects.create_project(p_actor uuid, payload jsonb)",
 	);
 	assertStringIncludes(sql, "v_out := projects.fn_create_project (payload);");
-	const grants = Deno.readTextFileSync(
+	const grants = readFileSync(
 		new URL("supabase/migrations/00002510_permissions_function_grants.sql", REPO),
+		"utf8",
 	);
 	assert(
 		/REVOKE ALL ON FUNCTION projects\.create_project \(uuid, jsonb\) FROM PUBLIC, anon, authenticated;/
@@ -368,7 +372,7 @@ function linkFail(code: string, message: string): PgFailure {
 	return { fail: true, status: 400, body: { code, message, details: "link_source", hint: null } };
 }
 
-Deno.test("a linked create resolves both slugs under the creator's JWT and sends the ids", async () => {
+test("a linked create resolves both slugs under the creator's JWT and sends the ids", async () => {
 	await withPostgrest({
 		"projects.projects": [{ id: PIPELINE_ID }],
 		"projects.tickets": [{ id: TICKET_ID }],
@@ -389,7 +393,7 @@ Deno.test("a linked create resolves both slugs under the creator's JWT and sends
 	});
 });
 
-Deno.test("a project-level link sends the pipeline alone", () => {
+test("a project-level link sends the pipeline alone", () => {
 	const sent = createProjectPayload(payloadOf(), { projectId: PIPELINE_ID, ticketId: null });
 	assertEquals(sent.source_project_id, PIPELINE_ID);
 	assertEquals("source_ticket_id" in sent, false);
@@ -397,7 +401,7 @@ Deno.test("a project-level link sends the pipeline alone", () => {
 	assertEquals("source_project_id" in plain || "source_ticket_id" in plain, false);
 });
 
-Deno.test("a pipeline the creator cannot read is refused before the door", async () => {
+test("a pipeline the creator cannot read is refused before the door", async () => {
 	await withPostgrest(
 		{ "projects.projects": [], [RPC]: { id: PROJECT_ID, slug: SLUG } },
 		async (calls) => {
@@ -410,7 +414,7 @@ Deno.test("a pipeline the creator cannot read is refused before the door", async
 	);
 });
 
-Deno.test("a ticket of another pipeline is refused on the source field", async () => {
+test("a ticket of another pipeline is refused on the source field", async () => {
 	await withPostgrest(
 		{ "projects.projects": [{ id: PIPELINE_ID }], "projects.tickets": [] },
 		async (calls) => {
@@ -423,7 +427,7 @@ Deno.test("a ticket of another pipeline is refused on the source field", async (
 	);
 });
 
-Deno.test("the door's link refusals land on the source field: 403 for authority, 422 for a rule", async () => {
+test("the door's link refusals land on the source field: 403 for authority, 422 for a rule", async () => {
 	const routes = (fail: PgFailure) => ({
 		"projects.projects": [{ id: PIPELINE_ID }],
 		"projects.tickets": [{ id: TICKET_ID }],
@@ -452,7 +456,7 @@ Deno.test("the door's link refusals land on the source field: 403 for authority,
 	);
 });
 
-Deno.test("both link keys are ones create_project reads", () => {
+test("both link keys are ones create_project reads", () => {
 	const body = createProjectBody();
 	const sent = createProjectPayload(payloadOf(), { projectId: PIPELINE_ID, ticketId: TICKET_ID });
 	for (const key of ["source_project_id", "source_ticket_id"]) {
@@ -468,7 +472,7 @@ Deno.test("both link keys are ones create_project reads", () => {
 const FILE_A = "a1111111-1111-4111-8111-111111111111";
 const FILE_B = "b2222222-2222-4222-8222-222222222222";
 
-Deno.test("a ticket link carries the ticked files, each once, to the door", () => {
+test("a ticket link carries the ticked files, each once, to the door", () => {
 	const sent = createProjectPayload(
 		payloadOf({ source: { ...LINK, fileIds: [FILE_A, FILE_B, FILE_A] } }),
 		{ projectId: PIPELINE_ID, ticketId: TICKET_ID },
@@ -476,7 +480,7 @@ Deno.test("a ticket link carries the ticked files, each once, to the door", () =
 	assertEquals(sent.carry_file_ids, [FILE_A, FILE_B]);
 });
 
-Deno.test("no ticked file, or no ticket, carries nothing", () => {
+test("no ticked file, or no ticket, carries nothing", () => {
 	const none = createProjectPayload(payloadOf({ source: LINK }), {
 		projectId: PIPELINE_ID,
 		ticketId: TICKET_ID,
@@ -491,11 +495,11 @@ Deno.test("no ticked file, or no ticket, carries nothing", () => {
 	assertEquals("carry_file_ids" in projectLevel, false);
 });
 
-Deno.test("carry_file_ids is a key create_project reads", () => {
+test("carry_file_ids is a key create_project reads", () => {
 	assertStringIncludes(createProjectBody(), "payload->'carry_file_ids'");
 });
 
-Deno.test("the door's refusal of a carried file lands on the source field as a 422", async () => {
+test("the door's refusal of a carried file lands on the source field as a 422", async () => {
 	await withPostgrest({
 		"projects.projects": [{ id: PIPELINE_ID }],
 		"projects.tickets": [{ id: TICKET_ID }],

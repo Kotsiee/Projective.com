@@ -7,6 +7,7 @@ import {
 	setAmbientScreenShareResolver,
 } from "../../utils/core/screen-share.ts";
 import type { MoneyValue } from "./currency-store.ts";
+import { test } from "@projective/testing";
 
 const CONVERTED: MoneyValue = {
 	minor: 123456,
@@ -25,7 +26,7 @@ function attributes(html: string): string[] {
 	return [...html.matchAll(/\s([a-z-]+)="([^"]*)"/g)].map((m) => `${m[1]}=${m[2]}`);
 }
 
-Deno.test("MoneyView masked — no figure in text, data-*, title or aria-*", () => {
+test("MoneyView masked — no figure in text, data-*, title or aria-*", () => {
 	const html = shared(<MoneyView value={CONVERTED} displayCurrency="GBP" />, true);
 	assertFalse(/\d/.test(html), html);
 	assertFalse(html.includes("title="));
@@ -38,7 +39,7 @@ Deno.test("MoneyView masked — no figure in text, data-*, title or aria-*", () 
 	assert(html.includes("ui-obscure--mask"));
 });
 
-Deno.test("MoneyView masked — the sign and a trailing symbol stay, the run never varies", () => {
+test("MoneyView masked — the sign and a trailing symbol stay, the run never varies", () => {
 	const small = shared(<MoneyView minor={5} currency="GBP" sign="−" />, true);
 	const large = shared(<MoneyView minor={987654321} currency="GBP" sign="−" />, true);
 	assertEquals(small, large);
@@ -48,7 +49,7 @@ Deno.test("MoneyView masked — the sign and a trailing symbol stay, the run nev
 	assert(suffixed.includes("kr"));
 });
 
-Deno.test("MoneyView masked — an exact figure drops its reference and carries no data-money", () => {
+test("MoneyView masked — an exact figure drops its reference and carries no data-money", () => {
 	const html = shared(
 		<MoneyView
 			value={{ minor: 9000, currency: "EUR", display: "€90.00", origin: null }}
@@ -66,7 +67,7 @@ Deno.test("MoneyView masked — an exact figure drops its reference and carries 
 	assert(html.includes("data-money-masked"));
 });
 
-Deno.test("MoneyView masked — the ambient resolver masks where the context does not reach", () => {
+test("MoneyView masked — the ambient resolver masks where the context does not reach", () => {
 	setAmbientScreenShareResolver(() => ({ active: true }));
 	try {
 		const html = renderToString(<MoneyView value={CONVERTED} displayCurrency="GBP" />);
@@ -76,7 +77,7 @@ Deno.test("MoneyView masked — the ambient resolver masks where the context doe
 	}
 });
 
-Deno.test("MoneyView unmasked — unchanged: the figure, its origin and the bridge contract", () => {
+test("MoneyView unmasked — unchanged: the figure, its origin and the bridge contract", () => {
 	const html = shared(<MoneyView value={CONVERTED} displayCurrency="GBP" />, false);
 	assert(html.includes(`data-money-minor="140078"`));
 	assert(html.includes("1,234"));
@@ -120,7 +121,7 @@ function visible(html: string): string {
 		.replace(/&amp;/g, "&");
 }
 
-Deno.test("MoneyView estimate — a converted figure opens with ≈ and keeps its origin, no tilde", () => {
+test("MoneyView estimate — a converted figure opens with ≈ and keeps its origin, no tilde", () => {
 	const html = shared(<MoneyView value={STALE_ORIGIN} displayCurrency="GBP" />, false);
 	assert(html.includes(`class="ui-money__approx">≈<`), html);
 	assert(html.includes("(€90.00 EUR)"), html);
@@ -128,7 +129,7 @@ Deno.test("MoneyView estimate — a converted figure opens with ≈ and keeps it
 	assert(html.includes("ui-money--estimate"));
 });
 
-Deno.test("MoneyView estimate — inline, a stale rate earns visible words; the date stays in the label", () => {
+test("MoneyView estimate — inline, a stale rate earns visible words; the date stays in the label", () => {
 	const html = shared(<MoneyView value={STALE_ORIGIN} displayCurrency="GBP" />, false);
 	const text = visible(html);
 	assert(text.includes("stale rate"), text);
@@ -136,7 +137,7 @@ Deno.test("MoneyView estimate — inline, a stale rate earns visible words; the 
 	assert(html.includes("from 1 Aug 2026, now stale"), html);
 });
 
-Deno.test("MoneyView estimate — standalone, the note states the rate date on its own line", () => {
+test("MoneyView estimate — standalone, the note states the rate date on its own line", () => {
 	const html = shared(<MoneyView value={STALE_ORIGIN} displayCurrency="GBP" size="hero" />, false);
 	const text = visible(html);
 	assert(text.includes("At stale rates from 1 Aug 2026"), text);
@@ -144,7 +145,7 @@ Deno.test("MoneyView estimate — standalone, the note states the rate date on i
 	assert(html.includes("ui-meta-line__item--tabular"));
 });
 
-Deno.test("MoneyView estimate — a total says ≈, its oldest rate's date and every currency it leaves out", () => {
+test("MoneyView estimate — a total says ≈, its oldest rate's date and every currency it leaves out", () => {
 	const html = shared(<MoneyView value={AGGREGATE} size="hero" />, false);
 	const text = visible(html);
 	assert(text.startsWith("≈£1,234"), text);
@@ -156,13 +157,13 @@ Deno.test("MoneyView estimate — a total says ≈, its oldest rate's date and e
 	assert(html.includes("excludes JPY and KRW"), html);
 });
 
-Deno.test("MoneyView estimate — inline, a total names what it leaves out but not its fresh date", () => {
+test("MoneyView estimate — inline, a total names what it leaves out but not its fresh date", () => {
 	const text = visible(shared(<MoneyView value={AGGREGATE} />, false));
 	assert(text.includes("excludes JPY · KRW"), text);
 	assertFalse(text.includes("Dec"), text);
 });
 
-Deno.test("MoneyView estimate — hideNote drops the note and keeps the ≈", () => {
+test("MoneyView estimate — hideNote drops the note and keeps the ≈", () => {
 	const html = shared(<MoneyView value={STALE_ORIGIN} size="figure" hideNote hideOrigin />, false);
 	const text = visible(html);
 	assert(text.startsWith("≈£78"), text);
@@ -170,7 +171,7 @@ Deno.test("MoneyView estimate — hideNote drops the note and keeps the ≈", ()
 	assert(html.includes(`data-money-hide-note="1"`));
 });
 
-Deno.test("MoneyView estimate — an exact figure and a same-currency figure carry no mark", () => {
+test("MoneyView estimate — an exact figure and a same-currency figure carry no mark", () => {
 	const exact = shared(<MoneyView value={STALE_ORIGIN} exact />, false);
 	assertFalse(exact.includes("≈"), exact);
 	const plain = shared(<MoneyView minor={1200} currency="GBP" displayCurrency="GBP" />, false);
@@ -179,13 +180,13 @@ Deno.test("MoneyView estimate — an exact figure and a same-currency figure car
 	assertFalse(plain.includes("title="), plain);
 });
 
-Deno.test("MoneyView estimate — shown in its origin currency, a converted figure is exact again", () => {
+test("MoneyView estimate — shown in its origin currency, a converted figure is exact again", () => {
 	const html = shared(<MoneyView value={STALE_ORIGIN} displayCurrency="EUR" />, false);
 	assertFalse(html.includes("≈"), html);
 	assert(visible(html).startsWith("€90"), visible(html));
 });
 
-Deno.test("MoneyView estimate — the shorthand carries a total's marks onto its magnitude", () => {
+test("MoneyView estimate — the shorthand carries a total's marks onto its magnitude", () => {
 	const html = shared(
 		<MoneyView minor={500} currency="GBP" sign="−" marks={AGGREGATE} hideNote />,
 		false,
@@ -193,7 +194,7 @@ Deno.test("MoneyView estimate — the shorthand carries a total's marks onto its
 	assert(visible(html).startsWith("≈−£5.00"), visible(html));
 });
 
-Deno.test("MoneyView — the sign is spoken, so a negative figure is never heard as a positive one", () => {
+test("MoneyView — the sign is spoken, so a negative figure is never heard as a positive one", () => {
 	const plain = shared(
 		<MoneyView minor={500} currency="GBP" displayCurrency="GBP" sign="−" />,
 		false,
@@ -208,7 +209,7 @@ Deno.test("MoneyView — the sign is spoken, so a negative figure is never heard
 	assert(exact.includes(`<span class="ui-visually-hidden">plus £5.00, exactly</span>`), exact);
 });
 
-Deno.test("MoneyView estimate — masked, no mark, note or date leaks a figure", () => {
+test("MoneyView estimate — masked, no mark, note or date leaks a figure", () => {
 	const html = shared(<MoneyView value={AGGREGATE} size="hero" />, true);
 	assertFalse(/\d/.test(html), html);
 	assertFalse(html.includes("ui-money__note"), html);

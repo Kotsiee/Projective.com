@@ -15,6 +15,8 @@ import {
 	VaultRotationBackendService as Service,
 	type VaultRotationDb,
 } from "./VaultRotationBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Kit
 const KEY_A = "ab".repeat(32);
@@ -40,9 +42,9 @@ const ENV: Record<string, string | undefined> = {
 /** Run `body` under `env` (over {@link ENV}), restoring the environment after. */
 async function withEnv(env: typeof ENV, body: () => unknown) {
 	const merged = { ...ENV, ...env };
-	const saved = Object.keys(merged).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(merged).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(merged)) apply(name, value);
 	try {
 		await body();
@@ -167,7 +169,7 @@ async function run(limit: number): Promise<RewrapSweep> {
 }
 // #endregion
 
-Deno.test("a sweep re-seals every row under the old key, and B alone then opens them", () =>
+test("a sweep re-seals every row under the old key, and B alone then opens them", () =>
 	vault(async (fake) => {
 		await twoRowsUnderA(fake);
 		await withEnv(
@@ -204,7 +206,7 @@ Deno.test("a sweep re-seals every row under the old key, and B alone then opens 
 		});
 	}));
 
-Deno.test("with every row on the active key a run claims nothing", () =>
+test("with every row on the active key a run claims nothing", () =>
 	vault(twoRowsUnderA, async (fake) => {
 		await withEnv({}, async () => {
 			const result = await run(100);
@@ -213,7 +215,7 @@ Deno.test("with every row on the active key a run claims nothing", () =>
 		});
 	}));
 
-Deno.test("the limit caps a run, and the next run takes the rest", () =>
+test("the limit caps a run, and the next run takes the rest", () =>
 	vault(twoRowsUnderA, async () => {
 		await withEnv(ROTATING, async () => {
 			const first = await run(1);
@@ -225,7 +227,7 @@ Deno.test("the limit caps a run, and the next run takes the rest", () =>
 		});
 	}));
 
-Deno.test("a row a refresh rewrote between claim and commit is skipped, and its tokens stand", () =>
+test("a row a refresh rewrote between claim and commit is skipped, and its tokens stand", () =>
 	vault(twoRowsUnderA, async (fake) => {
 		let refreshed: SealedSecret | null = null;
 		fake.beforeCommit = (claim) => {
@@ -243,7 +245,7 @@ Deno.test("a row a refresh rewrote between claim and commit is skipped, and its 
 		assertEquals(fake.leases.get(OAUTH), "2026-12-11T14:06:00+00:00");
 	}));
 
-Deno.test("a row that will not open is logged by its id alone, released, and never blocks the rest", () =>
+test("a row that will not open is logged by its id alone, released, and never blocks the rest", () =>
 	vault(async (fake) => {
 		await twoRowsUnderA(fake);
 		// Sealed under a third key, outside the ring.
@@ -283,7 +285,7 @@ Deno.test("a row that will not open is logged by its id alone, released, and nev
 		}
 	}));
 
-Deno.test("a tampered row is unopenable too, and keeps its envelope", () =>
+test("a tampered row is unopenable too, and keeps its envelope", () =>
 	vault(async (fake) => {
 		await twoRowsUnderA(fake);
 		const original = fake.rows.get(OAUTH)!;
@@ -309,7 +311,7 @@ Deno.test("a tampered row is unopenable too, and keeps its envelope", () =>
 		assertEquals(fake.rows.get(OAUTH), before);
 	}));
 
-Deno.test("a commit the database refuses counts as failed, and the run goes on", () =>
+test("a commit the database refuses counts as failed, and the run goes on", () =>
 	vault(twoRowsUnderA, async (fake) => {
 		fake.failCommitFor = OAUTH;
 		const realError = console.error;
@@ -324,7 +326,7 @@ Deno.test("a commit the database refuses counts as failed, and the run goes on",
 		}
 	}));
 
-Deno.test("the gate off, or a ring the boot would refuse, answers 503 and claims nothing", () =>
+test("the gate off, or a ring the boot would refuse, answers 503 and claims nothing", () =>
 	vault(twoRowsUnderA, async (fake) => {
 		const realError = console.error;
 		console.error = () => {};

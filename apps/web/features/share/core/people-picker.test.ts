@@ -8,6 +8,7 @@ import {
 	normaliseHandle,
 	withoutHandles,
 } from "./people-picker.ts";
+import { test } from "@projective/testing";
 
 function contact(over: Partial<RankedContact>): RankedContact {
 	return {
@@ -26,28 +27,28 @@ function contact(over: Partial<RankedContact>): RankedContact {
 	};
 }
 
-Deno.test("only an idle row can be acted on", () => {
+test("only an idle row can be acted on", () => {
 	assertEquals(canAct("idle"), true);
 	assertEquals(canAct("busy"), false);
 	assertEquals(canAct("done"), false);
 	assertEquals(canAct("blocked"), false);
 });
 
-Deno.test("the meta line is the handle then the relationship, each only when it exists", () => {
+test("the meta line is the handle then the relationship, each only when it exists", () => {
 	assertEquals(contactMeta(contact({})), "@juno · Following");
 	assertEquals(contactMeta(contact({ tier: "none" })), "@juno");
 	assertEquals(contactMeta(contact({ handle: null, tier: "collaborated" })), "Worked together");
 	assertEquals(contactMeta(contact({ handle: "@Juno" })), "@juno · Following");
 });
 
-Deno.test("handles compare without the @ and without case", () => {
+test("handles compare without the @ and without case", () => {
 	assertEquals(normaliseHandle("@Juno"), "juno");
 	assertEquals(normaliseHandle("  "), null);
 	assertEquals(normaliseHandle(null), null);
 	assertEquals([...handleSet([{ handle: "@Kenji" }, { handle: null }, null])], ["kenji"]);
 });
 
-Deno.test("members and handle-less contacts are left out of the suggestions", () => {
+test("members and handle-less contacts are left out of the suggestions", () => {
 	const kept = withoutHandles(
 		[
 			contact({ id: "a", handle: "juno" }),
@@ -62,7 +63,7 @@ Deno.test("members and handle-less contacts are left out of the suggestions", ()
 	assertEquals(kept.map((c) => c.id), ["a"]);
 });
 
-Deno.test("an email query is recognised, lowercased, and anything else is not", () => {
+test("an email query is recognised, lowercased, and anything else is not", () => {
 	assertEquals(emailFromQuery(" Casey@Studio.co "), "casey@studio.co");
 	assertEquals(emailFromQuery("casey"), null);
 	assertEquals(emailFromQuery("@casey"), null);

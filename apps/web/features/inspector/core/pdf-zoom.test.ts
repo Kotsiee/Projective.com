@@ -20,11 +20,12 @@ import {
 	wheelZoom,
 	zoomPercent,
 } from "./pdf-zoom.ts";
+import { test } from "@projective/testing";
 
 const LETTER: PdfPageBox = { width: 612, height: 792, rotate: 0 };
 const SPACING = { gap: 10, padding: 20 };
 
-Deno.test("clampZoom and stepZoom stay in range and walk the stops", () => {
+test("clampZoom and stepZoom stay in range and walk the stops", () => {
 	assertEquals(clampZoom(100), PDF_ZOOM_MAX);
 	assertEquals(clampZoom(0), PDF_ZOOM_MIN);
 	assertEquals(clampZoom(Number.NaN), 1);
@@ -36,7 +37,7 @@ Deno.test("clampZoom and stepZoom stay in range and walk the stops", () => {
 	assertEquals(stepZoom(PDF_ZOOM_MIN, -1), PDF_ZOOM_MIN);
 });
 
-Deno.test("wheelZoom is exponential and normalised for deltaMode", () => {
+test("wheelZoom is exponential and normalised for deltaMode", () => {
 	const down = wheelZoom(1, 360);
 	assertAlmostEquals(down, 0.5);
 	assertAlmostEquals(wheelZoom(1, -360), 2);
@@ -44,12 +45,12 @@ Deno.test("wheelZoom is exponential and normalised for deltaMode", () => {
 	assertEquals(wheelZoom(PDF_ZOOM_MAX, -1000), PDF_ZOOM_MAX);
 });
 
-Deno.test("zoomPercent rounds to a whole percent", () => {
+test("zoomPercent rounds to a whole percent", () => {
 	assertEquals(zoomPercent(1.254), "125%");
 	assertEquals(zoomPercent(0.1), "10%");
 });
 
-Deno.test("rotation snaps to quarter turns and adds the page's own", () => {
+test("rotation snaps to quarter turns and adds the page's own", () => {
 	assertEquals(rotateBy(0, 1), 90);
 	assertEquals(rotateBy(0, -1), 270);
 	assertEquals(rotateBy(270, 1), 0);
@@ -64,7 +65,7 @@ Deno.test("rotation snaps to quarter turns and adds the page's own", () => {
 	assertAlmostEquals(displayRatio(LETTER, 90), 792 / 612);
 });
 
-Deno.test("fitZoom fits the width or the whole page inside the padding", () => {
+test("fitZoom fits the width or the whole page inside the padding", () => {
 	const viewport = { width: 856, height: 600 };
 	const width = fitZoom("width", LETTER, 0, viewport, SPACING);
 	assertAlmostEquals(width * 612 * PDF_CSS_UNITS, 816);
@@ -75,7 +76,7 @@ Deno.test("fitZoom fits the width or the whole page inside the padding", () => {
 	assertEquals(fitZoom("width", LETTER, 0, { width: 0, height: 0 }, SPACING), PDF_ZOOM_MIN);
 });
 
-Deno.test("layoutPages stacks pages with gaps and padding", () => {
+test("layoutPages stacks pages with gaps and padding", () => {
 	const layout = layoutPages(
 		[LETTER, LETTER, { width: 792, height: 612, rotate: 0 }],
 		0,
@@ -89,7 +90,7 @@ Deno.test("layoutPages stacks pages with gaps and padding", () => {
 	assertEquals(layout.width, 792 + 40);
 });
 
-Deno.test("visiblePages and currentPage read the scroll position", () => {
+test("visiblePages and currentPage read the scroll position", () => {
 	const layout = layoutPages([LETTER, LETTER, LETTER, LETTER], 0, 0.75, SPACING);
 	assertEquals(visiblePages(layout, 0, 500), { first: 0, last: 0 });
 	assertEquals(visiblePages(layout, 700, 500), { first: 0, last: 1 });
@@ -101,7 +102,7 @@ Deno.test("visiblePages and currentPage read the scroll position", () => {
 	assertEquals(currentPage(layout, layout.height, 500), 3);
 });
 
-Deno.test("a scroll anchor survives a re-layout", () => {
+test("a scroll anchor survives a re-layout", () => {
 	const before = layoutPages([LETTER, LETTER, LETTER], 0, 0.75, SPACING);
 	const anchor = anchorAt(before, before.tops[1] + 396);
 	assertEquals(anchor.page, 1);
@@ -111,7 +112,7 @@ Deno.test("a scroll anchor survives a re-layout", () => {
 	assertEquals(anchorAt(before, 0), { page: 0, fraction: 0 });
 });
 
-Deno.test("rescaleScroll keeps the pointer's content in place", () => {
+test("rescaleScroll keeps the pointer's content in place", () => {
 	assertEquals(rescaleScroll(100, 50, 1000, 2000), 250);
 	assertEquals(rescaleScroll(0, 0, 0, 100), 0);
 	assert(rescaleScroll(0, 400, 1000, 500) >= 0);

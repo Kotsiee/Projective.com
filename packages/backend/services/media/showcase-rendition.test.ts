@@ -1,10 +1,11 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { MediaRejectedError } from "./pipeline.ts";
 import { readPoster, VIDEO_REFUSED, writeRendition } from "./showcase-rendition.ts";
+import { test } from "@projective/testing";
 
 // A showcase slot takes a video since T&S SN5 (remuxed and screened, writeVideoRendition); a target
 // that is a still (an avatar, a group photo) still refuses one before anything is read or written.
-Deno.test("writeRendition: a video offered for a still-only target is refused before anything is read", async () => {
+test("writeRendition: a video offered for a still-only target is refused before anything is read", async () => {
 	await assertRejects(
 		() =>
 			writeRendition(
@@ -30,7 +31,7 @@ Deno.test("writeRendition: a video offered for a still-only target is refused be
 	);
 });
 
-Deno.test("readPoster: the library's largest tier, else the capture the /files hub kept in metadata, else none", async () => {
+test("readPoster: the library's largest tier, else the capture the /files hub kept in metadata, else none", async () => {
 	const reads: string[] = [];
 	const read = (bucket: string, path: string) => {
 		reads.push(`${bucket}/${path}`);

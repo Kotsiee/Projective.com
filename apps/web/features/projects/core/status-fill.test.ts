@@ -1,5 +1,6 @@
 import { assert } from "@std/assert";
 import { buildScheme } from "@projective/ui/system";
+import { test } from "@projective/testing";
 
 /**
  * The Overview's lifecycle pill (`.pjd-status`, `styles/project-dashboard.css`) is a SOLID fill under
@@ -47,7 +48,7 @@ for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
 
-		Deno.test(`pjd-status role fills clear ${AA_FLOOR}:1 — ${label}`, () => {
+		test(`pjd-status role fills clear ${AA_FLOOR}:1 — ${label}`, () => {
 			for (const seed of SEEDS) {
 				const s = buildScheme({ seed, dark, highContrast });
 				for (const role of ["success", "warning", "danger", "info"]) {
@@ -61,7 +62,7 @@ for (const dark of [false, true]) {
 			}
 		});
 
-		Deno.test(`pjd-status neutral fill clears ${AA_FLOOR}:1 — ${label}`, () => {
+		test(`pjd-status neutral fill clears ${AA_FLOOR}:1 — ${label}`, () => {
 			for (const seed of SEEDS) {
 				const s = buildScheme({ seed, dark, highContrast });
 				const fill = mix(s["--on-surface-variant"], NEUTRAL_SHARE, s["--surface"]);

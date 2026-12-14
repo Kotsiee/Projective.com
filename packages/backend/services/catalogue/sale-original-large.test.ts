@@ -4,6 +4,7 @@ import { SALE_ORIGINAL_SCAN_CEILING_BYTES } from "@projective/types/catalogue";
 import type { MalwareScanOutcome } from "../files/malware-scan.ts";
 import { judgeStoredSaleOriginal, SALE_ORIGINAL_LARGE_SVG } from "./sale-original-large.ts";
 import { SALE_ORIGINAL_INFECTED, SALE_ORIGINAL_TOO_LARGE } from "./sale-original-verdict.ts";
+import { test } from "@projective/testing";
 
 /*
  * sale-original-large (MARKETPLACE SC9 phase 2, Decision #659): a file too large to hold is judged by
@@ -143,7 +144,7 @@ function wav(size: number): Uint8Array {
 }
 // #endregion
 
-Deno.test("a large WAV is judged from a sample, hashed in one pass and scanned on a second", async () => {
+test("a large WAV is judged from a sample, hashed in one pass and scanned on a second", async () => {
 	const bytes = wav(3 * MiB + 17);
 	const { deps, calls, file } = stored(bytes);
 	const checked = await judgeStoredSaleOriginal(file("take.wav"), {}, deps);
@@ -162,7 +163,7 @@ Deno.test("a large WAV is judged from a sample, hashed in one pass and scanned o
 	assertEquals(calls.ranges, [[0, MiB], [bytes.length - MiB, bytes.length]]);
 });
 
-Deno.test("a large ZIP's members are inspected on the hashing pass, and a program refuses it before any scan", async () => {
+test("a large ZIP's members are inspected on the hashing pass, and a program refuses it before any scan", async () => {
 	const filler = new Uint8Array(2 * MiB).fill(7);
 	const kit = zipOf([["kit/readme.md", new TextEncoder().encode("# Kit")], [
 		"kit/big.bin",
@@ -182,7 +183,7 @@ Deno.test("a large ZIP's members are inspected on the hashing pass, and a progra
 	assertEquals([bad.calls.scans.length, bad.calls.streams], [0, 1]);
 });
 
-Deno.test("a format refusal reads only the sample: no pass, no scan", async () => {
+test("a format refusal reads only the sample: no pass, no scan", async () => {
 	const gif = new Uint8Array(2 * MiB);
 	gif.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
 	const { deps, calls, file } = stored(gif);
@@ -191,7 +192,7 @@ Deno.test("a format refusal reads only the sample: no pass, no scan", async () =
 	assertEquals([calls.streams, calls.scans.length], [0, 0]);
 });
 
-Deno.test("a large SVG is refused: it can only be sanitised in memory", async () => {
+test("a large SVG is refused: it can only be sanitised in memory", async () => {
 	const svg = new TextEncoder().encode(
 		`<svg xmlns="http://www.w3.org/2000/svg">${" ".repeat(2 * MiB)}</svg>`,
 	);
@@ -201,7 +202,7 @@ Deno.test("a large SVG is refused: it can only be sanitised in memory", async ()
 	assertEquals(checked.judgement.reason, SALE_ORIGINAL_LARGE_SVG);
 });
 
-Deno.test("an infected file is refused with its digest; a scan that cannot run is no verdict", async () => {
+test("an infected file is refused with its digest; a scan that cannot run is no verdict", async () => {
 	const bytes = wav(2 * MiB);
 	const infected = stored(bytes, {
 		kind: "infected",
@@ -224,7 +225,7 @@ Deno.test("an infected file is refused with its digest; a scan that cannot run i
 	assertEquals([down.calls.scans.length, waits], [5, [20_000, 40_000, 60_000, 120_000]]);
 });
 
-Deno.test("past what the scan reads in full, nothing is read at all", async () => {
+test("past what the scan reads in full, nothing is read at all", async () => {
 	const { deps, calls } = stored(new Uint8Array(8));
 	const checked = await judgeStoredSaleOriginal(
 		{ bucket: "personal", path: "p", size: SALE_ORIGINAL_SCAN_CEILING_BYTES + 1, name: "huge.mov" },

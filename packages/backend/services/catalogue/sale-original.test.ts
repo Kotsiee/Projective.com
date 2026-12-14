@@ -9,6 +9,7 @@ import {
 	SALE_ORIGINAL_CHECKING,
 	SALE_ORIGINAL_INFECTED,
 } from "./sale-original.ts";
+import { test } from "@projective/testing";
 
 /*
  * sale-original (MARKETPLACE SC9 phase 2, Decision #658): one verdict per file and bytes, the scan
@@ -62,7 +63,7 @@ const FILE = {
 // #endregion
 
 // #region One file
-Deno.test("an admitted format is scanned, and a clean scan admits it", async () => {
+test("an admitted format is scanned, and a clean scan admits it", async () => {
 	const v = await judgeSaleOriginal(PNG, "logo.png", clean);
 	assertEquals(v, {
 		admitted: true,
@@ -72,7 +73,7 @@ Deno.test("an admitted format is scanned, and a clean scan admits it", async () 
 	});
 });
 
-Deno.test("a format refusal never reaches the scanner", async () => {
+test("a format refusal never reaches the scanner", async () => {
 	let scanned = false;
 	const v = await judgeSaleOriginal(GIF, "a.gif", () => {
 		scanned = true;
@@ -82,7 +83,7 @@ Deno.test("a format refusal never reaches the scanner", async () => {
 	assertEquals(scanned, false);
 });
 
-Deno.test("infected, macros and too large are refusals; a scan that can't run is no verdict", async () => {
+test("infected, macros and too large are refusals; a scan that can't run is no verdict", async () => {
 	const infected = await judgeSaleOriginal(
 		PNG,
 		"a.png",
@@ -133,7 +134,7 @@ function clients(files: unknown[], known: unknown[]) {
 	return { db, service, calls };
 }
 
-Deno.test("a verdict on the same bytes and whitelist is reused: no read, no scan", async () => {
+test("a verdict on the same bytes and whitelist is reused: no read, no scan", async () => {
 	const { db, service, calls } = clients([FILE], [
 		{
 			file_id: FILE.id,
@@ -160,7 +161,7 @@ Deno.test("a verdict on the same bytes and whitelist is reused: no read, no scan
 	assertEquals(calls.some((c) => c.method === "upsert"), false);
 });
 
-Deno.test("new bytes are judged and recorded under the current whitelist", async () => {
+test("new bytes are judged and recorded under the current whitelist", async () => {
 	const { db, service, calls } = clients([FILE], [
 		{
 			file_id: FILE.id,
@@ -187,7 +188,7 @@ Deno.test("new bytes are judged and recorded under the current whitelist", async
 	]);
 });
 
-Deno.test("a scan that can't run records nothing and answers unavailable", async () => {
+test("a scan that can't run records nothing and answers unavailable", async () => {
 	const { db, service, calls } = clients([FILE], []);
 	const result = await checkSaleOriginals(db, [FILE.id], {}, {
 		service,
@@ -198,7 +199,7 @@ Deno.test("a scan that can't run records nothing and answers unavailable", async
 	assertEquals(calls.some((c) => c.method === "upsert"), false);
 });
 
-Deno.test("a file past 64 MB with no verdict is checked again in the background, never read", async () => {
+test("a file past 64 MB with no verdict is checked again in the background, never read", async () => {
 	const big = { ...FILE, size_bytes: 65 * 1024 * 1024 };
 	const { db, service } = clients([big], []);
 	let read = 0;
@@ -219,7 +220,7 @@ Deno.test("a file past 64 MB with no verdict is checked again in the background,
 	assertEquals([read, rechecked], [0, [`${FILE.id}:clean`]]);
 });
 
-Deno.test("a file past 64 MB with a verdict for its bytes is answered from it", async () => {
+test("a file past 64 MB with a verdict for its bytes is answered from it", async () => {
 	const big = { ...FILE, size_bytes: 900 * 1024 * 1024 };
 	const { db, service } = clients([big], [
 		{
@@ -239,7 +240,7 @@ Deno.test("a file past 64 MB with a verdict for its bytes is answered from it", 
 	assertEquals([result, rechecks], [{ kind: "checked", refused: [] }, 0]);
 });
 
-Deno.test("a refusal names the first file and counts the rest", () => {
+test("a refusal names the first file and counts the rest", () => {
 	assertEquals(
 		refusedSentence([{ fileId: "a", name: "a.gif", reason: "A GIF can't be sold." }]),
 		"a.gif: A GIF can't be sold.",

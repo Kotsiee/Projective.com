@@ -7,6 +7,7 @@ import {
 	piiHintFor,
 	resetCompose,
 } from "./compose-state.ts";
+import { test } from "@projective/testing";
 
 const GOOD = {
 	title: "Pause a stage without cancelling it",
@@ -15,7 +16,7 @@ const GOOD = {
 	body: "",
 };
 
-Deno.test("a complete form becomes the create body, trimmed, with no empty details", () => {
+test("a complete form becomes the create body, trimmed, with no empty details", () => {
 	const check = checkCompose({ ...GOOD, title: `  ${GOOD.title}  ` });
 	assertEquals(check, {
 		ok: true,
@@ -23,14 +24,14 @@ Deno.test("a complete form becomes the create body, trimmed, with no empty detai
 	});
 });
 
-Deno.test("the empty form names every required field", () => {
+test("the empty form names every required field", () => {
 	const check = checkCompose(EMPTY_COMPOSE);
 	assertEquals(check.ok, false);
 	if (!check.ok) assertEquals(Object.keys(check.errors).sort(), ["category", "impact", "title"]);
 	if (!check.ok) assertEquals(check.errors.category, "Choose what your idea is about.");
 });
 
-Deno.test("a contact detail in any field is refused on that field, the server's own sentence", () => {
+test("a contact detail in any field is refused on that field, the server's own sentence", () => {
 	const check = checkCompose({ ...GOOD, body: "Write to me at ada@example.com." });
 	assertEquals(check, { ok: false, errors: { body: FEEDBACK_PII_MESSAGE } });
 	assertEquals(piiHintFor("call 07700 900123"), FEEDBACK_PII_MESSAGE);
@@ -38,7 +39,7 @@ Deno.test("a contact detail in any field is refused on that field, the server's 
 	assertEquals(piiHintFor(""), undefined);
 });
 
-Deno.test("reset empties the form and its outcome", () => {
+test("reset empties the form and its outcome", () => {
 	const state = createComposeState();
 	state.values.value = { ...GOOD };
 	state.errors.value = { title: "x" };

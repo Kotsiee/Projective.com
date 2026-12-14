@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { COUNTRIES, countryCodeOf, countryNameOf, countryNeedsRegion } from "./countries.ts";
+import { test } from "@projective/testing";
 
-Deno.test("COUNTRIES holds every assigned alpha-2 code exactly once, sorted by name", () => {
+test("COUNTRIES holds every assigned alpha-2 code exactly once, sorted by name", () => {
 	assertEquals(COUNTRIES.length, 249);
 	const codes = new Set(COUNTRIES.map((c) => c.code));
 	assertEquals(codes.size, COUNTRIES.length);
@@ -11,7 +12,7 @@ Deno.test("COUNTRIES holds every assigned alpha-2 code exactly once, sorted by n
 	assertEquals(names, sorted);
 });
 
-Deno.test("countryCodeOf accepts a code, a name or an alias, in any case", () => {
+test("countryCodeOf accepts a code, a name or an alias, in any case", () => {
 	assertEquals(countryCodeOf("gb"), "GB");
 	assertEquals(countryCodeOf(" GB "), "GB");
 	assertEquals(countryCodeOf("Brazil"), "BR");
@@ -21,19 +22,19 @@ Deno.test("countryCodeOf accepts a code, a name or an alias, in any case", () =>
 	assertEquals(countryCodeOf("Turkey"), "TR");
 });
 
-Deno.test("countryCodeOf never guesses", () => {
+test("countryCodeOf never guesses", () => {
 	assertEquals(countryCodeOf(""), null);
 	assertEquals(countryCodeOf(null), null);
 	assertEquals(countryCodeOf("Atlantis"), null);
 	assertEquals(countryCodeOf("XX"), null);
 });
 
-Deno.test("countryNameOf names a code and leaves anything else alone", () => {
+test("countryNameOf names a code and leaves anything else alone", () => {
 	assertEquals(countryNameOf("de"), "Germany");
 	assertEquals(countryNameOf("Atlantis"), "Atlantis");
 });
 
-Deno.test("countryNeedsRegion follows the postal custom, not the SSOT requirement", () => {
+test("countryNeedsRegion follows the postal custom, not the SSOT requirement", () => {
 	assert(countryNeedsRegion("US"));
 	assert(countryNeedsRegion("Canada"));
 	assert(!countryNeedsRegion("GB"));

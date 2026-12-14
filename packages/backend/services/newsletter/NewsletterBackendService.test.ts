@@ -21,6 +21,7 @@ import {
 	type NewsletterRpc,
 	type NewsletterSubscribeRpc,
 } from "./NewsletterBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * The fat newsletter service around its doors: what it sends `community.subscribe_newsletter`, the
@@ -111,7 +112,7 @@ function door(data: unknown, error: { code?: string; message: string } | null = 
 // #endregion
 
 // #region Subscribe
-Deno.test("stub path: accepts and echoes the normalised address and the default topic, mailing nothing", async () => {
+test("stub path: accepts and echoes the normalised address and the default topic, mailing nothing", async () => {
 	const result = await NewsletterBackendService.subscribe(
 		{ email: "  Reader@Example.com " },
 		{ live: false, production: false, limiter: limiter(), captcha: pass },
@@ -122,7 +123,7 @@ Deno.test("stub path: accepts and echoes the normalised address and the default 
 	assertEquals(result.message, NEWSLETTER_SUBSCRIBED_MESSAGE);
 });
 
-Deno.test("stub path (production): refuses with 503 rather than confirm a subscription it never stored", async () => {
+test("stub path (production): refuses with 503 rather than confirm a subscription it never stored", async () => {
 	const { rpc, calls } = fakeWriter();
 	for (const topic of ["general", "changelog"]) {
 		const result = await NewsletterBackendService.subscribe(
@@ -137,14 +138,14 @@ Deno.test("stub path (production): refuses with 503 rather than confirm a subscr
 	assertEquals(calls, []);
 });
 
-Deno.test("live path (production): the gate on, production writes as usual", async () => {
+test("live path (production): the gate on, production writes as usual", async () => {
 	const { writer, deps } = live({ production: true });
 	const result = await NewsletterBackendService.subscribe({ email: "reader@example.com" }, deps);
 	assert(result.ok);
 	assertEquals(writer.calls.length, 1);
 });
 
-Deno.test("live path: sends the normalised address, source and topic to the writer", async () => {
+test("live path: sends the normalised address, source and topic to the writer", async () => {
 	const { writer, deps } = live();
 	await NewsletterBackendService.subscribe(
 		{ email: "Reader@Example.com", source: "landing", topic: "changelog", captchaToken: "tok" },
@@ -157,7 +158,7 @@ Deno.test("live path: sends the normalised address, source and topic to the writ
 	}]);
 });
 
-Deno.test("a due confirmation is mailed after the write, with the token and the topics to confirm", async () => {
+test("a due confirmation is mailed after the write, with the token and the topics to confirm", async () => {
 	const { writer, deps } = live();
 	await NewsletterBackendService.subscribe({ email: "r@example.com" }, deps);
 	await NewsletterBackendService.subscribe({ email: "r@example.com", topic: "changelog" }, deps);
@@ -172,7 +173,7 @@ Deno.test("a due confirmation is mailed after the write, with the token and the 
 	]);
 });
 
-Deno.test("every subscribe answers the same success, mailed or not: no enumeration", async () => {
+test("every subscribe answers the same success, mailed or not: no enumeration", async () => {
 	const { writer, deps } = live();
 	const first = await NewsletterBackendService.subscribe({ email: "r@example.com" }, deps);
 	const again = await NewsletterBackendService.subscribe({ email: "r@example.com" }, deps);
@@ -184,7 +185,7 @@ Deno.test("every subscribe answers the same success, mailed or not: no enumerati
 	assertFalse(JSON.stringify(first).includes(TOKEN), "the token never leaves the server");
 });
 
-Deno.test("a subscribe without a Turnstile token is refused before the writer", async () => {
+test("a subscribe without a Turnstile token is refused before the writer", async () => {
 	const { writer, deps } = live({
 		captcha: ((token) =>
 			checkJoinCaptcha({
@@ -204,7 +205,7 @@ Deno.test("a subscribe without a Turnstile token is refused before the writer", 
 	assertEquals(writer.mails, []);
 });
 
-Deno.test("a token Cloudflare refuses is refused too; the test pair passes only in development", async () => {
+test("a token Cloudflare refuses is refused too; the test pair passes only in development", async () => {
 	const siteverify = (success: boolean) => () =>
 		Promise.resolve(
 			Response.json({ success, metadata: { result_with_testing_key: true } }),
@@ -235,7 +236,7 @@ Deno.test("a token Cloudflare refuses is refused too; the test pair passes only 
 	);
 });
 
-Deno.test("live path: a database error is a retryable 503, never a false success", async () => {
+test("live path: a database error is a retryable 503, never a false success", async () => {
 	const rpc: NewsletterSubscribeRpc = () =>
 		Promise.resolve({ data: null, error: { code: "PGRST106", message: "schema not exposed" } });
 	const result = await NewsletterBackendService.subscribe(
@@ -247,7 +248,7 @@ Deno.test("live path: a database error is a retryable 503, never a false success
 	assertEquals(result.details, { code: "PGRST106" });
 });
 
-Deno.test("live path: the writer's address guard maps to the email field", async () => {
+test("live path: the writer's address guard maps to the email field", async () => {
 	const rpc: NewsletterSubscribeRpc = () =>
 		Promise.resolve({ data: null, error: { code: "22023", message: "bad address" } });
 	const result = await NewsletterBackendService.subscribe(
@@ -258,7 +259,7 @@ Deno.test("live path: the writer's address guard maps to the email field", async
 	assert(result.errors?.email);
 });
 
-Deno.test("an address with a NUL or a lone surrogate is a 422 before the writer, and after it", async () => {
+test("an address with a NUL or a lone surrogate is a 422 before the writer, and after it", async () => {
 	let calls = 0;
 	const reached: NewsletterSubscribeRpc = () => {
 		calls++;
@@ -285,7 +286,7 @@ Deno.test("an address with a NUL or a lone surrogate is a 422 before the writer,
 	}
 });
 
-Deno.test("live path: a drifted writer answer is refused (502), and nothing is mailed", async () => {
+test("live path: a drifted writer answer is refused (502), and nothing is mailed", async () => {
 	const { writer } = live();
 	const rpc: NewsletterSubscribeRpc = () =>
 		Promise.resolve({ data: { email: "r@example.com", outcome: "added" }, error: null });
@@ -297,7 +298,7 @@ Deno.test("live path: a drifted writer answer is refused (502), and nothing is m
 	assertEquals(writer.mails, []);
 });
 
-Deno.test("an unknown topic is a 422 on the topic field, before any write", async () => {
+test("an unknown topic is a 422 on the topic field, before any write", async () => {
 	const { writer, deps } = live();
 	const result = await NewsletterBackendService.subscribe(
 		{ email: "r@example.com", topic: "weekly" },
@@ -308,7 +309,7 @@ Deno.test("an unknown topic is a 422 on the topic field, before any write", asyn
 	assertEquals(writer.calls.length, 0);
 });
 
-Deno.test("an address over 254 characters is a 422 on the email field, before any write", async () => {
+test("an address over 254 characters is a 422 on the email field, before any write", async () => {
 	const { writer, deps } = live();
 	const result = await NewsletterBackendService.subscribe(
 		{ email: `${"a".repeat(6400)}@example.com` },
@@ -319,7 +320,7 @@ Deno.test("an address over 254 characters is a 422 on the email field, before an
 	assertEquals(writer.calls.length, 0);
 });
 
-Deno.test("the per-address limit refuses the sixth attempt in the window with a retry time", async () => {
+test("the per-address limit refuses the sixth attempt in the window with a retry time", async () => {
 	const { deps } = live();
 	for (let i = 0; i < NEWSLETTER_SUBSCRIBE_RULE.max; i++) {
 		const ok = await NewsletterBackendService.subscribe({ email: "busy@example.com" }, deps);
@@ -342,7 +343,7 @@ const KID: ReadActor = {
 };
 const GUEST: ReadActor = { userId: "", contextId: "", contextType: "personal" };
 
-Deno.test("a signed-in account under 16 is refused with the Settings sentence, before the bot check and the writer", async () => {
+test("a signed-in account under 16 is refused with the Settings sentence, before the bot check and the writer", async () => {
 	let captchaRan = false;
 	const { writer, deps } = live({
 		captcha: () => {
@@ -361,7 +362,7 @@ Deno.test("a signed-in account under 16 is refused with the Settings sentence, b
 	assertEquals(writer.mails, []);
 });
 
-Deno.test("an account 16 or over, and a guest, are never asked an age and subscribe as usual", async () => {
+test("an account 16 or over, and a guest, are never asked an age and subscribe as usual", async () => {
 	const asked: (string | undefined)[] = [];
 	const under16 = (actor: ReadActor) => {
 		asked.push(actor.userId);
@@ -376,7 +377,7 @@ Deno.test("an account 16 or over, and a guest, are never asked an age and subscr
 	assertEquals(asked, [KID.userId], "a guest has no age to read");
 });
 
-Deno.test("the writer's under-16 refusal (PM403) answers the one public success, mailing nothing", async () => {
+test("the writer's under-16 refusal (PM403) answers the one public success, mailing nothing", async () => {
 	const { writer } = live();
 	const rpc: NewsletterSubscribeRpc = () =>
 		Promise.resolve({
@@ -395,7 +396,7 @@ Deno.test("the writer's under-16 refusal (PM403) answers the one public success,
 // #endregion
 
 // #region The link
-Deno.test("linkView maps the read, and an unknown or malformed token is a 404", async () => {
+test("linkView maps the read, and an unknown or malformed token is a 404", async () => {
 	const read = door({
 		subscribed: false,
 		unsubscribed: false,
@@ -429,7 +430,7 @@ Deno.test("linkView maps the read, and an unknown or malformed token is a 404", 
 	assertEquals((await NewsletterBackendService.linkView(TOKEN, { live: false })).status, 404);
 });
 
-Deno.test("confirm: confirmed and already_confirmed are the same success; expired is a 410", async () => {
+test("confirm: confirmed and already_confirmed are the same success; expired is a 410", async () => {
 	const deps = (outcome: string) => ({
 		live: true,
 		rpc: door({ outcome, topics: ["general"] }).rpc,
@@ -454,7 +455,7 @@ Deno.test("confirm: confirmed and already_confirmed are the same success; expire
 	assertEquals((await NewsletterBackendService.confirm(TOKEN, "c1", deps("spent"))).status, 502);
 });
 
-Deno.test("confirm is throttled per client, before the door", async () => {
+test("confirm is throttled per client, before the door", async () => {
 	const confirm = door({ outcome: "confirmed", topics: ["general"] });
 	const deps = {
 		live: true,
@@ -473,7 +474,7 @@ Deno.test("confirm is throttled per client, before the door", async () => {
 	);
 });
 
-Deno.test("unsubscribe sends the token and the reason; an unknown reason or token is a 404", async () => {
+test("unsubscribe sends the token and the reason; an unknown reason or token is a 404", async () => {
 	const unsub = door({ outcome: "unsubscribed" });
 	const result = await NewsletterBackendService.unsubscribe(TOKEN, "one_click", {
 		live: true,

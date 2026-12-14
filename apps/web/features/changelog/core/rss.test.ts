@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
 import type { ChangelogRelease } from "@projective/types/editorial";
 import { buildChangelogRss, escapeXml, rfc822Day } from "./rss.ts";
+import { test } from "@projective/testing";
 
 /**
  * The RSS document is parsed back with a small, STRICT XML 1.0 reader (well-formedness: one root,
@@ -131,7 +132,7 @@ const releases = [
 	rel("0.11.0", "2026-10-08", { summary: "Summary with a & b < c > d." }),
 ];
 
-Deno.test("the strict reader refuses malformed XML (it is a real check)", () => {
+test("the strict reader refuses malformed XML (it is a real check)", () => {
 	assertThrows(() => parseXml(`<?xml version="1.0" encoding="UTF-8"?><a><b></a>`), SyntaxError);
 	assertThrows(() => parseXml(`<?xml version="1.0" encoding="UTF-8"?><a>x & y</a>`), SyntaxError);
 	assertThrows(() => parseXml(`<?xml version="1.0" encoding="UTF-8"?><a>&nbsp;</a>`), SyntaxError);
@@ -139,7 +140,7 @@ Deno.test("the strict reader refuses malformed XML (it is a real check)", () => 
 	assertThrows(() => parseXml(`<a></a>`), SyntaxError);
 });
 
-Deno.test("the feed is well-formed RSS 2.0 with the Atom self link", () => {
+test("the feed is well-formed RSS 2.0 with the Atom self link", () => {
 	const root = parseXml(buildChangelogRss(releases, { origin }));
 	assertEquals(root.name, "rss");
 	assertEquals(root.attrs.version, "2.0");
@@ -158,7 +159,7 @@ Deno.test("the feed is well-formed RSS 2.0 with the Atom self link", () => {
 	});
 });
 
-Deno.test("one item per release: canonical link and guid, RFC-822 date, summary, categories", () => {
+test("one item per release: canonical link and guid, RFC-822 date, summary, categories", () => {
 	const channel = child(parseXml(buildChangelogRss(releases, { origin })), "channel");
 	const items = all(channel, "item");
 	assertEquals(items.length, 2);
@@ -178,27 +179,27 @@ Deno.test("one item per release: canonical link and guid, RFC-822 date, summary,
 	]);
 });
 
-Deno.test("text is escaped and parses back to exactly what was written", () => {
+test("text is escaped and parses back to exactly what was written", () => {
 	const channel = child(parseXml(buildChangelogRss(releases, { origin })), "channel");
 	const [first, second] = all(channel, "item");
 	assertEquals(child(first, "title").text, `v0.12.0 — Fees <b>& "quotes"</b> — 'it's'`);
 	assertEquals(child(second, "description").text, "Summary with a & b < c > d.");
 });
 
-Deno.test("every URL is absolute on the given origin", () => {
+test("every URL is absolute on the given origin", () => {
 	const xml = buildChangelogRss(releases, { origin: "https://www.example.org/" });
 	for (const m of xml.matchAll(/<(link|guid)[^>]*>([^<]*)</g)) {
 		assert(m[2].startsWith("https://www.example.org/changelog"), m[2]);
 	}
 });
 
-Deno.test("an empty changelog is a valid channel with no items and no lastBuildDate", () => {
+test("an empty changelog is a valid channel with no items and no lastBuildDate", () => {
 	const channel = child(parseXml(buildChangelogRss([], { origin })), "channel");
 	assertEquals(all(channel, "item").length, 0);
 	assertEquals(all(channel, "lastBuildDate").length, 0);
 });
 
-Deno.test("limit caps the items, newest first as given", () => {
+test("limit caps the items, newest first as given", () => {
 	const many = Array.from({ length: 60 }, (_, i) => rel(`0.${60 - i}.0`, "2026-10-01"));
 	const channel = child(parseXml(buildChangelogRss(many, { origin })), "channel");
 	assertEquals(all(channel, "item").length, 50);
@@ -210,7 +211,7 @@ Deno.test("limit caps the items, newest first as given", () => {
 	]);
 });
 
-Deno.test("escapeXml covers the five entities and drops characters XML cannot carry", () => {
+test("escapeXml covers the five entities and drops characters XML cannot carry", () => {
 	assertEquals(
 		escapeXml(`<a href="x">&'</a>`),
 		"&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;",

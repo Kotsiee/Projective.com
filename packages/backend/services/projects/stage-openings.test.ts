@@ -5,6 +5,7 @@
 import { assertEquals } from "@std/assert";
 import type { SupabaseClient } from "supabaseClient";
 import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
+import { test } from "@projective/testing";
 
 /** A client whose one rpc answers `result`, recording what it was asked. */
 function rpcClient(
@@ -20,7 +21,7 @@ function rpcClient(
 }
 
 // #region fetchStageOpenings
-Deno.test("fetchStageOpenings keys each stage's opening by id, and a stage that is open waits for nothing", async () => {
+test("fetchStageOpenings keys each stage's opening by id, and a stage that is open waits for nothing", async () => {
 	const calls: unknown[][] = [];
 	const openings = await fetchStageOpenings(
 		rpcClient({
@@ -72,7 +73,7 @@ Deno.test("fetchStageOpenings keys each stage's opening by id, and a stage that 
 	});
 });
 
-Deno.test("fetchStageOpenings: a failed read, or no project, opens every stage instead of throwing", async () => {
+test("fetchStageOpenings: a failed read, or no project, opens every stage instead of throwing", async () => {
 	const failed = await fetchStageOpenings(
 		rpcClient({ data: null, error: { message: "denied" } }),
 		"project-1",
@@ -86,7 +87,7 @@ Deno.test("fetchStageOpenings: a failed read, or no project, opens every stage i
 // #endregion
 
 // #region stageOpeningFor
-Deno.test("stageOpeningFor names the predecessor, or 'the stage before it' when the read cannot", () => {
+test("stageOpeningFor names the predecessor, or 'the stage before it' when the read cannot", () => {
 	const openings = new Map<string, StageOpening>([
 		["b", { waitingForStageId: "a", opensAt: "2026-12-03T09:00:00Z", openedAt: null }],
 		["c", { waitingForStageId: "gone", opensAt: null, openedAt: null }],

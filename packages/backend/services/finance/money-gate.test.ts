@@ -25,6 +25,8 @@ import { WalletBackendService } from "./WalletBackendService.ts";
 import type { ResolvedOwner } from "./commerce-owner.ts";
 import { saveBuyerDetails } from "./live-buyer.ts";
 import { fileSpendRequest } from "./wallet-actions.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * PRD-B3 (LD2): with `FINANCE_BACKEND_LIVE` off, every user-initiated money write a finance service
@@ -50,7 +52,7 @@ async function offline(
 		...vars,
 	};
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(env)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(env)) prior.set(key, process.env[key]);
 	const realFetch = globalThis.fetch;
 	const requests: string[] = [];
 	globalThis.fetch = (input: string | URL | Request) => {
@@ -64,15 +66,15 @@ async function offline(
 	};
 	try {
 		for (const [key, value] of Object.entries(env)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn(requests);
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -316,7 +318,7 @@ function label(action: WalletActionRequest): string {
 // #endregion
 
 // #region Off: every write refuses 503 before any request
-Deno.test("money switch off: every /wallet action answers 503 before a single request", () =>
+test("money switch off: every /wallet action answers 503 before a single request", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const action of WALLET_ACTIONS) {
 			requests.length = 0;
@@ -331,7 +333,7 @@ Deno.test("money switch off: every /wallet action answers 503 before a single re
 		}
 	}));
 
-Deno.test("money switch off: every other finance write answers 503 before a single request", () =>
+test("money switch off: every other finance write answers 503 before a single request", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const [what, run] of OTHER_WRITES) {
 			requests.length = 0;
@@ -342,7 +344,7 @@ Deno.test("money switch off: every other finance write answers 503 before a sing
 		}
 	}));
 
-Deno.test("money switch off: an invoicing-terms change at checkout is refused before its door", () =>
+test("money switch off: an invoicing-terms change at checkout is refused before its door", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		const owner = {
 			key: `business:${BUSINESS}`,
@@ -366,7 +368,7 @@ Deno.test("money switch off: an invoicing-terms change at checkout is refused be
 // #endregion
 
 // #region Order: signed in (401) comes before the switch (503)
-Deno.test("money switch off: a caller with no session is told to sign in, not that payments are off", () =>
+test("money switch off: a caller with no session is told to sign in, not that payments are off", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const action of WALLET_ACTIONS) {
 			const out = await WalletBackendService.perform(action, QUERY, SIGNED_OUT);
@@ -380,14 +382,14 @@ Deno.test("money switch off: a caller with no session is told to sign in, not th
 // #endregion
 
 // #region Reads stay live; on, a write reaches its door
-Deno.test("money switch off: the wallet still reads the database (no sample wallet, no refusal)", () =>
+test("money switch off: the wallet still reads the database (no sample wallet, no refusal)", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		const out = await WalletBackendService.overview(QUERY, ACTOR);
 		assert(requests.length > 0, "the overview read went to the database");
 		assert(out.message !== MONEY_WRITES_OFF, "a read is never refused by the money switch");
 	}));
 
-Deno.test("money switch on: each internal move goes on to the database", () =>
+test("money switch on: each internal move goes on to the database", () =>
 	offline({ FINANCE_BACKEND_LIVE: "true" }, async (requests) => {
 		const moves = WALLET_ACTIONS.filter((a) =>
 			!["top_up", "withdraw", "add_method", "new_recurring"].includes(a.action)

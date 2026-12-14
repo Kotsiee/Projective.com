@@ -1,10 +1,11 @@
 import { assertEquals } from "@std/assert";
 import { firstMissingSection, readinessItems } from "./readiness-items.ts";
+import { test } from "@projective/testing";
 
 const labels = (items: { label: string; done: boolean }[]) =>
 	items.map((i) => `${i.done ? "✓" : "○"} ${i.label}`);
 
-Deno.test("a session lists availability and a bookable window as explicit lines", () => {
+test("a session lists availability and a bookable window as explicit lines", () => {
 	assertEquals(
 		labels(
 			readinessItems({ kind: "service", serviceType: "Session" }, { ready: true, missing: [] }),
@@ -20,7 +21,7 @@ Deno.test("a session lists availability and a bookable window as explicit lines"
 	);
 });
 
-Deno.test("the bookable window is never ticked before availability is chosen", () => {
+test("the bookable window is never ticked before availability is chosen", () => {
 	const items = readinessItems(
 		{ kind: "service", serviceType: "Group Session" },
 		{ ready: false, missing: ["Choose availability"] },
@@ -31,7 +32,7 @@ Deno.test("the bookable window is never ticked before availability is chosen", (
 	]);
 });
 
-Deno.test("a pipeline lists its stage before its price; a product lists no delivery model", () => {
+test("a pipeline lists its stage before its price; a product lists no delivery model", () => {
 	assertEquals(
 		labels(readinessItems({ kind: "service", serviceType: "Pipeline" }, {
 			ready: false,
@@ -45,7 +46,7 @@ Deno.test("a pipeline lists its stage before its price; a product lists no deliv
 	);
 });
 
-Deno.test("a locked Publish leads to the section that fixes the first missing line", () => {
+test("a locked Publish leads to the section that fixes the first missing line", () => {
 	assertEquals(firstMissingSection([]), null);
 	assertEquals(firstMissingSection(["Add a cover image", "Set a price"]), "media");
 	assertEquals(firstMissingSection(["Add a title"]), "basics");

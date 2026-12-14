@@ -5,6 +5,7 @@ import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts"
 import { encodeNonceCookie, mintOneTapNonce } from "@server/services/auth/one-tap.ts";
 import { handler } from "@web/routes/api/auth/oauth/one-tap.ts";
 import { ONE_TAP_NONCE_COOKIE } from "../core/one-tap.ts";
+import { test } from "@projective/testing";
 
 /**
  * `GET | POST /api/auth/oauth/one-tap` — Google One Tap's thin route. The service (nonce minting and
@@ -57,7 +58,7 @@ function twoStepToken(): string {
 // #endregion
 
 // #region GET
-Deno.test("GET: off here answers 404 and sets nothing", async () => {
+test("GET: off here answers 404 and sets nothing", async () => {
 	const begin = stub(AuthBackendService, "beginGoogleOneTap", () => Promise.resolve(null));
 	try {
 		const res = await call("GET");
@@ -68,7 +69,7 @@ Deno.test("GET: off here answers 404 and sets nothing", async () => {
 	}
 });
 
-Deno.test("GET: answers the hashed nonce and keeps the raw one in its HttpOnly cookie", async () => {
+test("GET: answers the hashed nonce and keeps the raw one in its HttpOnly cookie", async () => {
 	const begin = stub(
 		AuthBackendService,
 		"beginGoogleOneTap",
@@ -88,7 +89,7 @@ Deno.test("GET: answers the hashed nonce and keeps the raw one in its HttpOnly c
 	}
 });
 
-Deno.test("GET: a reused nonce re-sets no cookie", async () => {
+test("GET: a reused nonce re-sets no cookie", async () => {
 	const begin = stub(
 		AuthBackendService,
 		"beginGoogleOneTap",
@@ -104,7 +105,7 @@ Deno.test("GET: a reused nonce re-sets no cookie", async () => {
 // #endregion
 
 // #region POST
-Deno.test("POST: the cookie's raw nonce reaches the service; a returning account lands on its path", async () => {
+test("POST: the cookie's raw nonce reaches the service; a returning account lands on its path", async () => {
 	const nonce = mintOneTapNonce(Date.now());
 	const exchange = stub(
 		AuthBackendService,
@@ -129,7 +130,7 @@ Deno.test("POST: the cookie's raw nonce reaches the service; a returning account
 	}
 });
 
-Deno.test("POST: a new identity lands on /join?oauth=google; a hostile return path is dropped", async () => {
+test("POST: a new identity lands on /join?oauth=google; a hostile return path is dropped", async () => {
 	const exchange = stub(
 		AuthBackendService,
 		"exchangeGoogleIdToken",
@@ -147,7 +148,7 @@ Deno.test("POST: a new identity lands on /join?oauth=google; a hostile return pa
 	}
 });
 
-Deno.test("POST: two-step holds the session for the code instead of minting it", async () => {
+test("POST: two-step holds the session for the code instead of minting it", async () => {
 	const held = { ...SESSION, accessToken: twoStepToken() };
 	const exchange = stub(
 		AuthBackendService,
@@ -170,7 +171,7 @@ Deno.test("POST: two-step holds the session for the code instead of minting it",
 	}
 });
 
-Deno.test("POST: no nonce cookie reaches the service as null; a refusal still spends the cookie", async () => {
+test("POST: no nonce cookie reaches the service as null; a refusal still spends the cookie", async () => {
 	const exchange = stub(
 		AuthBackendService,
 		"exchangeGoogleIdToken",
@@ -189,7 +190,7 @@ Deno.test("POST: no nonce cookie reaches the service as null; a refusal still sp
 	}
 });
 
-Deno.test("POST: a malformed body never reaches the service", async () => {
+test("POST: a malformed body never reaches the service", async () => {
 	const exchange = stub(
 		AuthBackendService,
 		"exchangeGoogleIdToken",

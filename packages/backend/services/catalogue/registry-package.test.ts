@@ -12,6 +12,7 @@ import {
 	tarLength,
 	ustarHeader,
 } from "./registry-package.ts";
+import { test } from "@projective/testing";
 
 /*
  * registry-package (MARKETPLACE SC9 phase 6, Decision #656): the per-buyer npm archive is a real
@@ -72,7 +73,7 @@ const encoder = new TextEncoder();
 // #endregion
 
 // #region Names
-Deno.test("a version file's name keeps its extension and loses separators, controls and reserved characters", () => {
+test("a version file's name keeps its extension and loses separators, controls and reserved characters", () => {
 	const taken = new Set<string>();
 	assertEquals(safeFileName("tokens.ts", taken), "tokens.ts");
 	assertEquals(safeFileName("../etc/passwd", taken), ".._etc_passwd");
@@ -81,14 +82,14 @@ Deno.test("a version file's name keeps its extension and loses separators, contr
 	assertEquals(safeFileName("   ", taken), "file-2");
 });
 
-Deno.test("two files with one name (in any case) both keep a place", () => {
+test("two files with one name (in any case) both keep a place", () => {
 	const taken = new Set<string>();
 	assertEquals(safeFileName("README.md", taken), "README.md");
 	assertEquals(safeFileName("readme.md", taken), "readme-2.md");
 	assertEquals(safeFileName("README.md", taken), "README-3.md");
 });
 
-Deno.test("a long name is cut to 100 UTF-8 bytes, never inside a character, its extension kept", () => {
+test("a long name is cut to 100 UTF-8 bytes, never inside a character, its extension kept", () => {
 	const name = safeFileName(`${"é".repeat(80)}.tsx`, new Set());
 	assert(encoder.encode(name).byteLength <= 100);
 	assert(name.endsWith(".tsx"));
@@ -97,7 +98,7 @@ Deno.test("a long name is cut to 100 UTF-8 bytes, never inside a character, its 
 // #endregion
 
 // #region Headers
-Deno.test("a ustar header carries the size, npm's fixed time, mode 0644 and a valid checksum", () => {
+test("a ustar header carries the size, npm's fixed time, mode 0644 and a valid checksum", () => {
 	const header = ustarHeader("package/package.json", 1234);
 	assertEquals(header.length, 512);
 	const field = (from: number, to: number) =>
@@ -113,7 +114,7 @@ Deno.test("a ustar header carries the size, npm's fixed time, mode 0644 and a va
 	assertEquals(copy.reduce((n, b) => n + b, 0), stored);
 });
 
-Deno.test("a path over 100 bytes moves its directory into the prefix; one that cannot fit throws", () => {
+test("a path over 100 bytes moves its directory into the prefix; one that cannot fit throws", () => {
 	const long = `package/files/${"a".repeat(90)}.ts`;
 	const header = ustarHeader(long, 1);
 	const text = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*$/s, "");
@@ -125,7 +126,7 @@ Deno.test("a path over 100 bytes moves its directory into the prefix; one that c
 // #endregion
 
 // #region Gzip
-Deno.test("stored gzip: any gunzip reads it, and its length is known in advance", async () => {
+test("stored gzip: any gunzip reads it, and its length is known in advance", async () => {
 	for (const n of [0, 1, GZIP_BLOCK - 1, GZIP_BLOCK, GZIP_BLOCK + 1, 3 * GZIP_BLOCK + 17]) {
 		const input = pattern(n, n + 1);
 		const out = await bytesOf(chunked(input, 4096).pipeThrough(storedGzip()));
@@ -134,7 +135,7 @@ Deno.test("stored gzip: any gunzip reads it, and its length is known in advance"
 	}
 });
 
-Deno.test("stored gzip: the same bytes in any chunking give the same output", async () => {
+test("stored gzip: the same bytes in any chunking give the same output", async () => {
 	const input = pattern(200_000, 7);
 	const a = await bytesOf(chunked(input, 1).pipeThrough(storedGzip()));
 	const b = await bytesOf(chunked(input, 65_536).pipeThrough(storedGzip()));
@@ -143,7 +144,7 @@ Deno.test("stored gzip: the same bytes in any chunking give the same output", as
 	assertEquals(b, c);
 });
 
-Deno.test("crc32 matches the reference value", () => {
+test("crc32 matches the reference value", () => {
 	const crc = ~crc32Update(0xffffffff, encoder.encode("123456789")) >>> 0;
 	assertEquals(crc, 0xcbf43926);
 });
@@ -172,7 +173,7 @@ function entries(chunk: number) {
 	];
 }
 
-Deno.test("the archive is npm's layout: package.json, the licence and every file under package/", async () => {
+test("the archive is npm's layout: package.json, the licence and every file under package/", async () => {
 	const bytes = await bytesOf(packageStream(entries(1000)));
 	assertEquals(bytes.length, packageLength(entries(1000)));
 	const tar = await gunzip(bytes);
@@ -196,7 +197,7 @@ Deno.test("the archive is npm's layout: package.json, the licence and every file
 	assertEquals(pkg.exports["./*"], "./files/*");
 });
 
-Deno.test("the archive is the same bytes however the files arrive, and its digest is pinned", async () => {
+test("the archive is the same bytes however the files arrive, and its digest is pinned", async () => {
 	const a = await bytesOf(packageStream(entries(1)));
 	const b = await bytesOf(packageStream(entries(65_536)));
 	assertEquals(a, b);
@@ -208,7 +209,7 @@ Deno.test("the archive is the same bytes however the files arrive, and its diges
 	);
 });
 
-Deno.test("a file that ends short of its size, or runs past it, errors the stream", async () => {
+test("a file that ends short of its size, or runs past it, errors the stream", async () => {
 	const short = [{
 		path: "package/files/x.ts",
 		size: FILE_A.length + 1,

@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { planHttpRun, type ScheduledJobRow, toScheduledJob } from "./job-run.ts";
+import { test } from "@projective/testing";
 
 const BEARER = "b".repeat(40);
 
@@ -32,7 +33,7 @@ function httpJob() {
 	return job;
 }
 
-Deno.test("toScheduledJob — maps both kinds and refuses a row that breaks the table's CHECKs", () => {
+test("toScheduledJob — maps both kinds and refuses a row that breaks the table's CHECKs", () => {
 	assertEquals(toScheduledJob(sqlRow)?.kind, "sql");
 	assertEquals(httpJob().secretName, "FINANCE_CRON_SECRET");
 	assertEquals(toScheduledJob({ ...sqlRow, path: "/api/x" }), null);
@@ -41,7 +42,7 @@ Deno.test("toScheduledJob — maps both kinds and refuses a row that breaks the 
 	assertEquals(toScheduledJob({ ...httpRow, name: "Bad_Name" }), null);
 });
 
-Deno.test("planHttpRun — POSTs to the app origin plus the row's path with the named bearer", () => {
+test("planHttpRun — POSTs to the app origin plus the row's path with the named bearer", () => {
 	const plan = planHttpRun(
 		httpJob(),
 		"http://localhost:3000/ignored",
@@ -54,7 +55,7 @@ Deno.test("planHttpRun — POSTs to the app origin plus the row's path with the 
 	});
 });
 
-Deno.test("planHttpRun — a missing, placeholder or short bearer is refused before any request", () => {
+test("planHttpRun — a missing, placeholder or short bearer is refused before any request", () => {
 	for (const value of [undefined, "XXXX-XXXX", "short"]) {
 		const plan = planHttpRun(httpJob(), "http://localhost:3000", () => value);
 		assertEquals(plan.ok, false);

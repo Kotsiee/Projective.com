@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { fileCardMeta, fileCardUrl } from "./file-link-card.ts";
+import { test } from "@projective/testing";
 
-Deno.test("fileCardMeta: the type in words, then the size", () => {
+test("fileCardMeta: the type in words, then the size", () => {
 	assertEquals(
 		fileCardMeta({ ext: "pdf", typeLabel: "PDF", sizeBytes: 2_516_582 }),
 		"PDF · 2.4 MB",
@@ -12,12 +13,12 @@ Deno.test("fileCardMeta: the type in words, then the size", () => {
 	);
 });
 
-Deno.test("fileCardMeta: the extension stands in for an unknown type, and an unknown size is left out", () => {
+test("fileCardMeta: the extension stands in for an unknown type, and an unknown size is left out", () => {
 	assertEquals(fileCardMeta({ ext: "fig", sizeBytes: null }), "FIG");
 	assertEquals(fileCardMeta({ ext: "", typeLabel: null, sizeBytes: 0 }), "");
 });
 
-Deno.test("fileCardUrl: host and path, no scheme and no trailing slash", () => {
+test("fileCardUrl: host and path, no scheme and no trailing slash", () => {
 	assertEquals(fileCardUrl("/inspect/abc", "projective.io"), "projective.io/inspect/abc");
 	assertEquals(
 		fileCardUrl("/inspect/abc?share=s1", "localhost:5373"),
@@ -29,6 +30,6 @@ Deno.test("fileCardUrl: host and path, no scheme and no trailing slash", () => {
 	);
 });
 
-Deno.test("fileCardUrl: before the page knows its host, the path alone", () => {
+test("fileCardUrl: before the page knows its host, the path alone", () => {
 	assertEquals(fileCardUrl("/inspect/abc", ""), "inspect/abc");
 });

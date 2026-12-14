@@ -11,6 +11,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { isSlug } from "@projective/types/slugs";
 import { insertWithSlugRetry, isSlugCollision, SLUG_MAX_ATTEMPTS } from "./slug-retry.ts";
+import { test } from "@projective/testing";
 
 const SLUG_CONSTRAINT = "projects_slug_key";
 
@@ -24,18 +25,18 @@ function collision(constraint: string) {
 }
 
 // #region Detection
-Deno.test("a unique violation naming THIS slug's index is a collision", () => {
+test("a unique violation naming THIS slug's index is a collision", () => {
 	assert(isSlugCollision(collision(SLUG_CONSTRAINT), SLUG_CONSTRAINT));
 });
 
-Deno.test("a unique violation naming ANOTHER index is not", () => {
+test("a unique violation naming ANOTHER index is not", () => {
 	// The one that matters. `projects.projects` carries a primary key as well, and a caller supplying
 	// an id that is already taken trips that — a real conflict about a different column.
 	assert(!isSlugCollision(collision("projects_pkey"), SLUG_CONSTRAINT));
 	assert(!isSlugCollision(collision("uq_project_owner_title"), SLUG_CONSTRAINT));
 });
 
-Deno.test("an error that is not a unique violation is never a collision", () => {
+test("an error that is not a unique violation is never a collision", () => {
 	for (const code of ["23503", "23514", "42501", "22P02", "PGRST301", "", null, undefined]) {
 		assert(
 			!isSlugCollision(
@@ -47,12 +48,12 @@ Deno.test("an error that is not a unique violation is never a collision", () => 
 	}
 });
 
-Deno.test("a transport failure with no code or message falls through as itself", () => {
+test("a transport failure with no code or message falls through as itself", () => {
 	assert(!isSlugCollision({}, SLUG_CONSTRAINT));
 	assert(!isSlugCollision({ message: null, details: null }, SLUG_CONSTRAINT));
 });
 
-Deno.test("the constraint is matched in `details` too, since PostgREST splits the two", () => {
+test("the constraint is matched in `details` too, since PostgREST splits the two", () => {
 	assert(
 		isSlugCollision({
 			code: "23505",
@@ -64,7 +65,7 @@ Deno.test("the constraint is matched in `details` too, since PostgREST splits th
 // #endregion
 
 // #region Retry
-Deno.test("a write that succeeds first time is attempted exactly once", async () => {
+test("a write that succeeds first time is attempted exactly once", async () => {
 	const slugs: string[] = [];
 	const out = await insertWithSlugRetry("project", SLUG_CONSTRAINT, (slug) => {
 		slugs.push(slug);
@@ -75,7 +76,7 @@ Deno.test("a write that succeeds first time is attempted exactly once", async ()
 	assert(isSlug(slugs[0], "project"));
 });
 
-Deno.test("a collision is retried with a FRESH slug, not a suffix on the last one", async () => {
+test("a collision is retried with a FRESH slug, not a suffix on the last one", async () => {
 	const slugs: string[] = [];
 	const out = await insertWithSlugRetry("project", SLUG_CONSTRAINT, (slug) => {
 		slugs.push(slug);
@@ -91,7 +92,7 @@ Deno.test("a collision is retried with a FRESH slug, not a suffix on the last on
 	for (const s of slugs) assert(isSlug(s, "project"));
 });
 
-Deno.test("an error that is NOT this slug's collision is returned immediately, unchanged", async () => {
+test("an error that is NOT this slug's collision is returned immediately, unchanged", async () => {
 	let attempts = 0;
 	const pkey = collision("projects_pkey");
 	const out = await insertWithSlugRetry("project", SLUG_CONSTRAINT, () => {
@@ -107,7 +108,7 @@ Deno.test("an error that is NOT this slug's collision is returned immediately, u
 	assertEquals(out.error, pkey);
 });
 
-Deno.test("attempts are bounded, and the last real error is what surfaces", async () => {
+test("attempts are bounded, and the last real error is what surfaces", async () => {
 	let attempts = 0;
 	const out = await insertWithSlugRetry("project", SLUG_CONSTRAINT, () => {
 		attempts++;
@@ -119,7 +120,7 @@ Deno.test("attempts are bounded, and the last real error is what surfaces", asyn
 	assertEquals(out.error?.code, "23505");
 });
 
-Deno.test("a caller-supplied bound is honoured, and one attempt always runs", async () => {
+test("a caller-supplied bound is honoured, and one attempt always runs", async () => {
 	for (const [bound, expected] of [[1, 1], [3, 3], [0, 1], [-1, 1]] as const) {
 		let attempts = 0;
 		await insertWithSlugRetry("project", SLUG_CONSTRAINT, () => {
@@ -130,7 +131,7 @@ Deno.test("a caller-supplied bound is honoured, and one attempt always runs", as
 	}
 });
 
-Deno.test("each entity is minted in its own namespace", async () => {
+test("each entity is minted in its own namespace", async () => {
 	for (const entity of ["project", "stage", "service", "session"] as const) {
 		let seen = "";
 		await insertWithSlugRetry(entity, SLUG_CONSTRAINT, (slug) => {
@@ -141,7 +142,7 @@ Deno.test("each entity is minted in its own namespace", async () => {
 	}
 });
 
-Deno.test("a thenable is accepted, because a PostgREST builder is not a real Promise", async () => {
+test("a thenable is accepted, because a PostgREST builder is not a real Promise", async () => {
 	// The builder resolves only when awaited. Typing the parameter as `Promise` would refuse exactly
 	// the callers this helper exists for, and push them into an `await` that discards the builder's
 	// own result type — which is how `error.message` ends up widened to `string | null | undefined`.

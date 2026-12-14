@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { SupabaseClient } from "supabaseClient";
 import { fetchStageDisplays, stageDisplayFallback, stageDisplayFor } from "./stage-display.ts";
+import { test } from "@projective/testing";
 
 /**
  * stage-display — the one server read of a stage's display status (PM-S3): what
@@ -18,7 +19,7 @@ function fakeDb(answer: { data: unknown; error: unknown }, asked: unknown[] = []
 	} as unknown as SupabaseClient;
 }
 
-Deno.test("the display read asks once for every project, and keys what it answers by stage", async () => {
+test("the display read asks once for every project, and keys what it answers by stage", async () => {
 	const asked: unknown[] = [];
 	const facts = await fetchStageDisplays(
 		fakeDb({
@@ -57,7 +58,7 @@ Deno.test("the display read asks once for every project, and keys what it answer
 	]);
 });
 
-Deno.test("no projects, or a failed read, answers nothing and asks nothing more", async () => {
+test("no projects, or a failed read, answers nothing and asks nothing more", async () => {
 	const asked: unknown[] = [];
 	assertEquals((await fetchStageDisplays(fakeDb({ data: [], error: null }, asked), [])).size, 0);
 	assertEquals(asked, []);
@@ -67,7 +68,7 @@ Deno.test("no projects, or a failed read, answers nothing and asks nothing more"
 	assertEquals(failed.size, 0);
 });
 
-Deno.test("the fallback is the rule over the caller's own rows: settlement first, then the tickets", () => {
+test("the fallback is the rule over the caller's own rows: settlement first, then the tickets", () => {
 	assertEquals(stageDisplayFallback("paid", [{ status: "backlog" }]), {
 		status: "completed",
 		blocked: false,
@@ -87,7 +88,7 @@ Deno.test("the fallback is the rule over the caller's own rows: settlement first
 	});
 });
 
-Deno.test("the reader's answer wins over the fallback for the same stage", () => {
+test("the reader's answer wins over the fallback for the same stage", () => {
 	const facts = new Map([["s1", {
 		display: { status: "disputed" as const, blocked: false },
 		revisionsOpen: false,

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { addZonedDays, zonedParts, zonedTimeToMs } from "./time.ts";
 import { dailyOccurrences, isMultiDay, minuteOfDay, rangeDays, SERIES_MAX_DAYS } from "./series.ts";
+import { test } from "@projective/testing";
 
 const LONDON = "Europe/London";
 const midnight = (y: number, m: number, d: number) => zonedTimeToMs(y, m, d, 0, 0, LONDON);
@@ -9,7 +10,7 @@ const hm = (ms: number) => {
 	return `${p.day} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
 };
 
-Deno.test("rangeDays — an all-day range names each day once, its end exclusive", () => {
+test("rangeDays — an all-day range names each day once, its end exclusive", () => {
 	const start = midnight(2026, 10, 5);
 	const range = { start, end: addZonedDays(start, 3, LONDON), allDay: true };
 	assertEquals(rangeDays(range, LONDON).length, 3);
@@ -20,19 +21,19 @@ Deno.test("rangeDays — an all-day range names each day once, its end exclusive
 	);
 });
 
-Deno.test("rangeDays — a runaway range is capped", () => {
+test("rangeDays — a runaway range is capped", () => {
 	const start = midnight(2026, 1, 1);
 	const range = { start, end: addZonedDays(start, 5000, LONDON), allDay: true };
 	assertEquals(rangeDays(range, LONDON).length, SERIES_MAX_DAYS);
 });
 
-Deno.test("dailyOccurrences — without a repeat the range is one event", () => {
+test("dailyOccurrences — without a repeat the range is one event", () => {
 	const start = midnight(2026, 10, 5);
 	const range = { start, end: addZonedDays(start, 4, LONDON), allDay: true };
 	assertEquals(dailyOccurrences(range, LONDON), [{ start, end: range.end, allDay: true }]);
 });
 
-Deno.test("dailyOccurrences — one occurrence a day at the repeat's wall-clock times", () => {
+test("dailyOccurrences — one occurrence a day at the repeat's wall-clock times", () => {
 	const start = midnight(2026, 10, 5);
 	const range = {
 		start,
@@ -48,7 +49,7 @@ Deno.test("dailyOccurrences — one occurrence a day at the repeat's wall-clock 
 	]);
 });
 
-Deno.test("dailyOccurrences — a DST change keeps every occurrence at the same local time", () => {
+test("dailyOccurrences — a DST change keeps every occurrence at the same local time", () => {
 	const start = midnight(2026, 10, 24);
 	const range = {
 		start,
@@ -61,7 +62,7 @@ Deno.test("dailyOccurrences — a DST change keeps every occurrence at the same 
 	assertEquals(occ.map((o) => o.end - o.start), [3_600_000, 3_600_000, 3_600_000]);
 });
 
-Deno.test("dailyOccurrences — an end at midnight closes the day rather than wrapping", () => {
+test("dailyOccurrences — an end at midnight closes the day rather than wrapping", () => {
 	const start = midnight(2026, 10, 5);
 	const occ = dailyOccurrences({
 		start,
@@ -72,6 +73,6 @@ Deno.test("dailyOccurrences — an end at midnight closes the day rather than wr
 	assertEquals(occ[0].end, addZonedDays(start, 1, LONDON));
 });
 
-Deno.test("minuteOfDay — minutes past local midnight", () => {
+test("minuteOfDay — minutes past local midnight", () => {
 	assertEquals(minuteOfDay(zonedTimeToMs(2026, 10, 5, 14, 45, LONDON), LONDON), 14 * 60 + 45);
 });

@@ -5,8 +5,9 @@ import {
 	engagementTypeLabel,
 	isStagedArchetype,
 } from "./archetype.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the archetype reads the two stored axes, never the engagement's kind", () => {
+test("the archetype reads the two stored axes, never the engagement's kind", () => {
 	assertEquals(engagementArchetype("pipeline", "standard"), "pipeline");
 	assertEquals(engagementArchetype("one_off", "one_off"), "one_off");
 	assertEquals(engagementArchetype("one_off", "single_task"), "task");
@@ -14,7 +15,7 @@ Deno.test("the archetype reads the two stored axes, never the engagement's kind"
 	assertEquals(engagementArchetype("session", "standard"), "session");
 });
 
-Deno.test("an instantiated pipeline is a Pipeline service, not a Calendar service", () => {
+test("an instantiated pipeline is a Pipeline service, not a Calendar service", () => {
 	assertEquals(
 		engagementTypeLabel(engagementArchetype("pipeline", "standard"), "service"),
 		"Pipeline service",
@@ -24,7 +25,7 @@ Deno.test("an instantiated pipeline is a Pipeline service, not a Calendar servic
 	assertEquals(engagementTypeLabel("task", "project"), "Task project");
 });
 
-Deno.test("each archetype opens on its own home view", () => {
+test("each archetype opens on its own home view", () => {
 	assertEquals(engagementHomeHref("prj-abc", "pipeline"), "/projects/prj-abc/board");
 	assertEquals(engagementHomeHref("prj-abc", "one_off"), "/projects/prj-abc/timeline");
 	assertEquals(
@@ -35,7 +36,7 @@ Deno.test("each archetype opens on its own home view", () => {
 	assertEquals(engagementHomeHref("prj-abc", "task"), "/projects/prj-abc");
 });
 
-Deno.test("only pipelines and milestone one-offs run on stage channels", () => {
+test("only pipelines and milestone one-offs run on stage channels", () => {
 	assertEquals(isStagedArchetype("pipeline"), true);
 	assertEquals(isStagedArchetype("one_off"), true);
 	assertEquals(isStagedArchetype("task"), false);

@@ -8,6 +8,7 @@ import {
 	withInvitationsFilter,
 	withRoutineParam,
 } from "./event-deep-link.ts";
+import { test } from "@projective/testing";
 
 const EVENT: CalendarEvent = {
 	id: "8b0f6a52-2f1e-4f7e-9d55-0c6d1a7e0001",
@@ -17,13 +18,13 @@ const EVENT: CalendarEvent = {
 	end: 1_760_003_600_000,
 };
 
-Deno.test("?event= opens the occurrence the agenda holds, and nothing it does not", () => {
+test("?event= opens the occurrence the agenda holds, and nothing it does not", () => {
 	assertEquals(deepLinkedEvent(`?event=${EVENT.id}`, [EVENT])?.id, EVENT.id);
 	assertEquals(deepLinkedEvent("?event=someone-else", [EVENT]), null);
 	assertEquals(deepLinkedEvent("", [EVENT]), null);
 });
 
-Deno.test("closing the event drops only its parameter", () => {
+test("closing the event drops only its parameter", () => {
 	assertEquals(withEventParam("/calendar", `?event=${EVENT.id}`, null), "/calendar");
 	assertEquals(
 		withEventParam("/calendar", `?view=week&event=${EVENT.id}`, null),
@@ -31,14 +32,14 @@ Deno.test("closing the event drops only its parameter", () => {
 	);
 });
 
-Deno.test("?routine= names a routine of the reader's by its slug, and no one else's", () => {
+test("?routine= names a routine of the reader's by its slug, and no one else's", () => {
 	const routine = { id: "r", slug: "rtn-2222222222" } as Routine;
 	assertEquals(deepLinkedRoutine(`?routine=${routine.slug}`, [routine]), routine);
 	assertEquals(deepLinkedRoutine("?routine=rtn-3333333333", [routine]), null);
 	assertEquals(deepLinkedRoutine("", [routine]), null);
 });
 
-Deno.test("the inspector holds one thing, so naming either drops both", () => {
+test("the inspector holds one thing, so naming either drops both", () => {
 	assertEquals(
 		withRoutineParam("/calendar", "?event=a&x=1", "rtn-2222222222"),
 		"/calendar?x=1&routine=rtn-2222222222",
@@ -47,7 +48,7 @@ Deno.test("the inspector holds one thing, so naming either drops both", () => {
 	assertEquals(withRoutineParam("/calendar", "?routine=rtn-2222222222", null), "/calendar");
 });
 
-Deno.test("the invitations narrowing is an address of its own, beside whatever else it names", () => {
+test("the invitations narrowing is an address of its own, beside whatever else it names", () => {
 	assertEquals(invitationsFiltered("?filter=invitations&event=a"), true);
 	assertEquals(invitationsFiltered("?filter=other"), false);
 	assertEquals(invitationsFiltered(""), false);
@@ -67,7 +68,7 @@ Deno.test("the invitations narrowing is an address of its own, beside whatever e
 	);
 });
 
-Deno.test("picking an entry names it, replacing whichever was named before", () => {
+test("picking an entry names it, replacing whichever was named before", () => {
 	assertEquals(withEventParam("/calendar", "", "a"), "/calendar?event=a");
 	assertEquals(withEventParam("/calendar", "?event=a&x=1", "b"), "/calendar?event=b&x=1");
 });

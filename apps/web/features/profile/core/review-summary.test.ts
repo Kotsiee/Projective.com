@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { combinedTrack, ratingBars, scoreLabel, stanceScores } from "./review-summary.ts";
+import { test } from "@projective/testing";
 
-Deno.test("All is the two tracks weighted by their counts; an empty track adds nothing", () => {
+test("All is the two tracks weighted by their counts; an empty track adds nothing", () => {
 	assertEquals(combinedTrack([{ value: 5, count: 3 }, { value: 4, count: 1 }]), {
 		value: 4.75,
 		count: 4,
@@ -13,7 +14,7 @@ Deno.test("All is the two tracks weighted by their counts; an empty track adds n
 	assertEquals(combinedTrack([{ value: 0, count: 0 }]), null);
 });
 
-Deno.test("a person's stances are their helper and client tracks; a one-sided profile has one", () => {
+test("a person's stances are their helper and client tracks; a one-sided profile has one", () => {
 	const person = stanceScores({
 		asHelper: { value: 4.8, count: 10 },
 		asClient: { value: 5, count: 2 },
@@ -29,7 +30,7 @@ Deno.test("a person's stances are their helper and client tracks; a one-sided pr
 	assertEquals(stanceScores(undefined).all, null);
 });
 
-Deno.test("the bars run 5★→1★, round each rating to a star, and share the counted reviews", () => {
+test("the bars run 5★→1★, round each rating to a star, and share the counted reviews", () => {
 	const { bars, total } = ratingBars([{ rating: 5 }, { rating: 4.6 }, { rating: 4 }, {
 		rating: 0,
 	}]);
@@ -44,7 +45,7 @@ Deno.test("the bars run 5★→1★, round each rating to a star, and share the 
 	assertEquals(ratingBars([]).bars.every((b) => b.share === 0), true);
 });
 
-Deno.test("a score prints with one decimal, none as a dash", () => {
+test("a score prints with one decimal, none as a dash", () => {
 	assertEquals([
 		scoreLabel({ value: 4.75, count: 4 }),
 		scoreLabel({ value: 5, count: 1 }),

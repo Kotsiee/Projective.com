@@ -1,13 +1,14 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { EMBED_FRAME_ORIGINS } from "@projective/types/files";
 import { contentSecurityPolicy, cspHeaderFor, frameOptionsFor, originOf } from "./csp.ts";
+import { test } from "@projective/testing";
 
 function directive(policy: string, name: string): string[] {
 	const found = policy.split("; ").find((d) => d.startsWith(`${name} `));
 	return found ? found.slice(name.length + 1).split(" ") : [];
 }
 
-Deno.test("csp: Stripe.js, the Payment Element frames and the Stripe API are allowed", () => {
+test("csp: Stripe.js, the Payment Element frames and the Stripe API are allowed", () => {
 	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	assert(directive(policy, "script-src").includes("https://js.stripe.com"));
 	assert(directive(policy, "frame-src").includes("https://js.stripe.com"));
@@ -15,7 +16,7 @@ Deno.test("csp: Stripe.js, the Payment Element frames and the Stripe API are all
 	assert(directive(policy, "connect-src").includes("https://api.stripe.com"));
 });
 
-Deno.test("csp: Turnstile's script and challenge frame are allowed, and nothing else of Cloudflare's", () => {
+test("csp: Turnstile's script and challenge frame are allowed, and nothing else of Cloudflare's", () => {
 	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	const turnstile = "https://challenges.cloudflare.com";
 	assert(directive(policy, "script-src").includes(turnstile));
@@ -24,7 +25,7 @@ Deno.test("csp: Turnstile's script and challenge frame are allowed, and nothing 
 	assert(!policy.includes("*.cloudflare.com"));
 });
 
-Deno.test("csp: Google Identity Services reaches only its /gsi/ paths, never the rest of accounts.google.com", () => {
+test("csp: Google Identity Services reaches only its /gsi/ paths, never the rest of accounts.google.com", () => {
 	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	assertEquals(
 		directive(policy, "script-src").filter((s) => s.includes("google.com")),
@@ -43,7 +44,7 @@ Deno.test("csp: Google Identity Services reaches only its /gsi/ paths, never the
 	assert(!policy.includes("*.google.com"));
 });
 
-Deno.test("csp: frames load from exactly the allowlisted embed providers, in every profile", () => {
+test("csp: frames load from exactly the allowlisted embed providers, in every profile", () => {
 	for (const profile of ["app", "inspector", "framed"] as const) {
 		const frames = directive(cspHeaderFor(profile), "frame-src");
 		for (const origin of EMBED_FRAME_ORIGINS) {
@@ -72,7 +73,7 @@ Deno.test("csp: frames load from exactly the allowlisted embed providers, in eve
 	);
 });
 
-Deno.test("csp: the inspector profile carries no Stripe, Turnstile or Google sign-in, and frames only the preview ladder (F26)", () => {
+test("csp: the inspector profile carries no Stripe, Turnstile or Google sign-in, and frames only the preview ladder (F26)", () => {
 	const policy = cspHeaderFor("inspector");
 	for (const host of ["stripe.com", "challenges.cloudflare.com", "accounts.google.com"]) {
 		assert(!policy.includes(host), host);
@@ -84,13 +85,13 @@ Deno.test("csp: the inspector profile carries no Stripe, Turnstile or Google sig
 	assertStringIncludes(cspHeaderFor("app"), "https://js.stripe.com");
 });
 
-Deno.test("csp: nothing can frame the app, and plugins are off", () => {
+test("csp: nothing can frame the app, and plugins are off", () => {
 	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	assertEquals(directive(policy, "frame-ancestors"), ["'none'"]);
 	assertEquals(directive(policy, "object-src"), ["'none'"]);
 });
 
-Deno.test("csp: the Supabase origin reaches connect/img/media, and only the origin", () => {
+test("csp: the Supabase origin reaches connect/img/media, and only the origin", () => {
 	const origin = originOf("http://127.0.0.1:54321/storage/v1/object/x");
 	assertEquals(origin, "http://127.0.0.1:54321");
 	const policy = contentSecurityPolicy({ dev: true, supabaseOrigin: origin });
@@ -99,7 +100,7 @@ Deno.test("csp: the Supabase origin reaches connect/img/media, and only the orig
 	}
 });
 
-Deno.test("csp: development allows the HMR socket; production upgrades insecure requests instead", () => {
+test("csp: development allows the HMR socket; production upgrades insecure requests instead", () => {
 	const dev = contentSecurityPolicy({ dev: true, supabaseOrigin: null });
 	const prod = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	assert(directive(dev, "connect-src").includes("ws:"));
@@ -108,19 +109,19 @@ Deno.test("csp: development allows the HMR socket; production upgrades insecure 
 	assert(!dev.includes("upgrade-insecure-requests"));
 });
 
-Deno.test("csp: a non-http supabase value is ignored rather than widening the policy", () => {
+test("csp: a non-http supabase value is ignored rather than widening the policy", () => {
 	assertEquals(originOf("javascript:alert(1)"), null);
 	assertEquals(originOf("not a url"), null);
 });
 
-Deno.test("csp: the platform policy allows neither wasm compilation nor blob: fetches", () => {
+test("csp: the platform policy allows neither wasm compilation nor blob: fetches", () => {
 	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
 	assert(!directive(policy, "script-src").includes("'wasm-unsafe-eval'"));
 	assert(!directive(policy, "connect-src").includes("blob:"));
 	assertEquals(contentSecurityPolicy({ dev: false, supabaseOrigin: null, relax: {} }), policy);
 });
 
-Deno.test("csp: each relaxation adds exactly its own source and never JS eval", () => {
+test("csp: each relaxation adds exactly its own source and never JS eval", () => {
 	const base = { dev: false, supabaseOrigin: null };
 	const wasm = contentSecurityPolicy({ ...base, relax: { wasm: true } });
 	assert(directive(wasm, "script-src").includes("'wasm-unsafe-eval'"));
@@ -131,7 +132,7 @@ Deno.test("csp: each relaxation adds exactly its own source and never JS eval", 
 	assert(!directive(blob, "script-src").includes("'wasm-unsafe-eval'"));
 });
 
-Deno.test("csp: the inspector profile is its own viewer base, and differs from the app only in scripts, styles, connects and frames", () => {
+test("csp: the inspector profile is its own viewer base, and differs from the app only in scripts, styles, connects and frames", () => {
 	const app = cspHeaderFor("app");
 	const inspector = cspHeaderFor("inspector");
 	assertEquals(cspHeaderFor("inspector"), inspector);
@@ -158,7 +159,7 @@ Deno.test("csp: the inspector profile is its own viewer base, and differs from t
 	assert(!directive(inspector, "script-src").includes("'unsafe-eval'"));
 });
 
-Deno.test("csp: the framed profile differs from the platform policy only in frame-ancestors 'self'", () => {
+test("csp: the framed profile differs from the platform policy only in frame-ancestors 'self'", () => {
 	const app = cspHeaderFor("app");
 	const framed = cspHeaderFor("framed");
 	assertEquals(directive(framed, "frame-ancestors"), ["'self'"]);
@@ -167,7 +168,7 @@ Deno.test("csp: the framed profile differs from the platform policy only in fram
 	assertEquals(rest(framed), rest(app));
 });
 
-Deno.test("csp: only the exact framed policy earns x-frame-options SAMEORIGIN", () => {
+test("csp: only the exact framed policy earns x-frame-options SAMEORIGIN", () => {
 	assertEquals(frameOptionsFor(cspHeaderFor("framed")), "SAMEORIGIN");
 	assertEquals(frameOptionsFor(cspHeaderFor("app")), "DENY");
 	assertEquals(frameOptionsFor(cspHeaderFor("inspector")), "DENY");

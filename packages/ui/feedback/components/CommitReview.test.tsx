@@ -7,8 +7,10 @@ import {
 	commitReviewDialog,
 	commitReviewRefocusIndex,
 } from "../core/commit-review.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/commit-review.css", import.meta.url));
+const css = readFileSync(new URL("../styles/commit-review.css", import.meta.url), "utf8");
 
 /** The declarations of one top-level rule in commit-review.css. */
 function rule(selector: string): string {
@@ -18,7 +20,7 @@ function rule(selector: string): string {
 }
 
 // #region Body
-Deno.test("the body is the figure, the facts as label · value pairs, then the consequence", () => {
+test("the body is the figure, the facts as label · value pairs, then the consequence", () => {
 	const html = renderToString(
 		<CommitReviewBody
 			total="US$640.00"
@@ -45,14 +47,14 @@ Deno.test("the body is the figure, the facts as label · value pairs, then the c
 	);
 });
 
-Deno.test("an absent figure, fact list or consequence renders nothing in its place", () => {
+test("an absent figure, fact list or consequence renders nothing in its place", () => {
 	const html = renderToString(<CommitReviewBody rows={[]} notice={<p>Refused</p>} />);
 	assertEquals(html, '<div class="ui-commit-review"><p>Refused</p></div>');
 });
 // #endregion
 
 // #region Actions
-Deno.test("an in-place commit: Cancel first, then exactly one amber pill", () => {
+test("an in-place commit: Cancel first, then exactly one amber pill", () => {
 	const actions = commitReviewActions({
 		mode: "action",
 		commitLabel: "Pay US$640.00",
@@ -67,7 +69,7 @@ Deno.test("an in-place commit: Cancel first, then exactly one amber pill", () =>
 	assertEquals([commit.label, commit.element, commit.rounded], ["Pay US$640.00", "button", true]);
 });
 
-Deno.test("in flight, Cancel is disabled and the commit spins; refused, it offers Try again", () => {
+test("in flight, Cancel is disabled and the commit spins; refused, it offers Try again", () => {
 	const busy = commitReviewActions({
 		mode: "action",
 		commitLabel: "Pay",
@@ -84,7 +86,7 @@ Deno.test("in flight, Cancel is disabled and the commit spins; refused, it offer
 	assertEquals(failed[1].label, "Try again");
 });
 
-Deno.test("a hand-off commit is an anchor in the amber pill's classes", () => {
+test("a hand-off commit is an anchor in the amber pill's classes", () => {
 	const [, link] = commitReviewActions({
 		mode: "link",
 		commitLabel: "Top up the wallet",
@@ -98,7 +100,7 @@ Deno.test("a hand-off commit is an anchor in the amber pill's classes", () => {
 	);
 });
 
-Deno.test("the commit says its amount as a figure, and drops it when it reads Try again", () => {
+test("the commit says its amount as a figure, and drops it when it reads Try again", () => {
 	const input = {
 		mode: "action" as const,
 		commitLabel: "Pay",
@@ -119,7 +121,7 @@ Deno.test("the commit says its amount as a figure, and drops it when it reads Tr
 	}
 });
 
-Deno.test("an alertdialog that opens on Cancel and cannot be dismissed while committing", () => {
+test("an alertdialog that opens on Cancel and cannot be dismissed while committing", () => {
 	assertEquals(commitReviewDialog(false), {
 		role: "alertdialog",
 		closable: true,
@@ -142,7 +144,7 @@ Deno.test("an alertdialog that opens on Cancel and cannot be dismissed while com
 	assertEquals([first.role, first.variant, first.severity], ["cancel", "text", "primary"]);
 });
 
-Deno.test("with nothing to commit, the review offers only a way out — no fill at all", () => {
+test("with nothing to commit, the review offers only a way out — no fill at all", () => {
 	const actions = commitReviewActions({
 		mode: "none",
 		commitLabel: "Pay",
@@ -152,7 +154,7 @@ Deno.test("with nothing to commit, the review offers only a way out — no fill 
 	assertEquals(actions.map((a) => [a.role, a.label, a.variant]), [["close", "Close", "text"]]);
 });
 
-Deno.test("a refusal hands focus back to Try again, or to the lone Close when nothing is left", () => {
+test("a refusal hands focus back to Try again, or to the lone Close when nothing is left", () => {
 	const retry = commitReviewActions({
 		mode: "action",
 		commitLabel: "Pay",
@@ -178,7 +180,7 @@ Deno.test("a refusal hands focus back to Try again, or to the lone Close when no
 // #endregion
 
 // #region Stylesheet
-Deno.test("the figure leads on size and weight, set tabular and centred", () => {
+test("the figure leads on size and weight, set tabular and centred", () => {
 	const total = rule(".ui-commit-review__total");
 	for (
 		const decl of ["var(--text-2xl)", "var(--fw-medium)", "tabular-nums", "text-align: center"]
@@ -187,7 +189,7 @@ Deno.test("the figure leads on size and weight, set tabular and centred", () => 
 	}
 });
 
-Deno.test("every money figure is isolated left-to-right, as a hand-built figure must be", () => {
+test("every money figure is isolated left-to-right, as a hand-built figure must be", () => {
 	for (const selector of [".ui-commit-review__total", ".ui-commit-review__figure"]) {
 		const decls = rule(selector);
 		assert(decls.includes("direction: ltr"), `${selector} direction`);
@@ -195,7 +197,7 @@ Deno.test("every money figure is isolated left-to-right, as a hand-built figure 
 	}
 });
 
-Deno.test("facts are separated by one hairline, never boxed", () => {
+test("facts are separated by one hairline, never boxed", () => {
 	assert(rule(".ui-commit-review__row").includes("border-block-end: var(--hairline)"));
 	assert(rule(".ui-commit-review__row:last-child").includes("border-block-end: 0"));
 	assert(rule(".ui-commit-review__value--tabular").includes("tabular-nums"));
@@ -203,7 +205,7 @@ Deno.test("facts are separated by one hairline, never boxed", () => {
 	assertFalse(/background/.test(css), "a fill");
 });
 
-Deno.test("token-only: no literal colour, radius, duration or weight", () => {
+test("token-only: no literal colour, radius, duration or weight", () => {
 	assertFalse(/#[0-9a-f]{3,8}\b/i.test(css), "hex");
 	assertFalse(/rgba?\(/.test(css), "rgb");
 	assertFalse(/\d+m?s\b/.test(css), "duration");

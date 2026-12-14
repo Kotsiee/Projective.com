@@ -27,15 +27,16 @@ import {
 	standingFactorFacts,
 	teamHiddenNoticeText,
 } from "./profile-model.ts";
+import { test } from "@projective/testing";
 
-Deno.test("rigFor: a restricted (13–17) viewer gets neither Hire nor Add-to-project, and Message leads", () => {
+test("rigFor: a restricted (13–17) viewer gets neither Hire nor Add-to-project, and Message leads", () => {
 	assertEquals(
 		rigFor("freelancer", { hasServices: true, offersConsultation: true, authed: true, restricted: true }),
 		{ layout: "seller", hire: false, addToProject: false, message: true, primary: "message" },
 	);
 });
 
-Deno.test("rigFor: a seller with something to hire for leads with Hire; Add-to-project is there for a member", () => {
+test("rigFor: a seller with something to hire for leads with Hire; Add-to-project is there for a member", () => {
 	// A listing or a consultation is something the Hire popover can show.
 	assertEquals(
 		rigFor("freelancer", { hasServices: true, offersConsultation: false, authed: true }),
@@ -88,7 +89,7 @@ Deno.test("rigFor: a seller with something to hire for leads with Hire; Add-to-p
 	}
 });
 
-Deno.test("rigFor: a business leads with Message, and its editors get Manage business instead (BP1)", () => {
+test("rigFor: a business leads with Message, and its editors get Manage business instead (BP1)", () => {
 	// Never Hire or Add-to-project, whatever it offers and whoever looks.
 	assertEquals(rigFor("business", { hasServices: true, offersConsultation: true, authed: true }), {
 		layout: "business",
@@ -124,7 +125,7 @@ Deno.test("rigFor: a business leads with Message, and its editors get Manage bus
 	);
 });
 
-Deno.test("rigFor: a business with nobody for Message to reach offers no Message (BP1)", () => {
+test("rigFor: a business with nobody for Message to reach offers no Message (BP1)", () => {
 	const input = { hasServices: false, offersConsultation: false, authed: true };
 	assertEquals(rigFor("business", { ...input, messageable: false }).primary, "none");
 	assertEquals(rigFor("business", { ...input, messageable: false }).message, false);
@@ -138,7 +139,7 @@ Deno.test("rigFor: a business with nobody for Message to reach offers no Message
 	assertEquals(rigFor("client", { ...input, messageable: false }).message, true);
 });
 
-Deno.test("rigFor: a team's editor sees Manage team in Hire's place; Add to project stays (Teams P1)", () => {
+test("rigFor: a team's editor sees Manage team in Hire's place; Add to project stays (Teams P1)", () => {
 	const editor = rigFor("team", {
 		hasServices: true,
 		offersConsultation: true,
@@ -163,13 +164,13 @@ Deno.test("rigFor: a team's editor sees Manage team in Hire's place; Add to proj
 	assertEquals(rigFor("freelancer", input).primary, "hire");
 });
 
-Deno.test("rigFor: a team whose read names no owner withholds its Message icon (Teams P1)", () => {
+test("rigFor: a team whose read names no owner withholds its Message icon (Teams P1)", () => {
 	const input = { hasServices: false, offersConsultation: false, authed: true };
 	assertEquals(rigFor("team", { ...input, messageable: false }).message, false);
 	assertEquals(rigFor("team", input).message, true);
 });
 
-Deno.test("rigFills: never two tier-3 fills; a business editor and a guest on a bare seller draw none", () => {
+test("rigFills: never two tier-3 fills; a business editor and a guest on a bare seller draw none", () => {
 	const base = { hasServices: false, offersConsultation: false };
 	assertEquals(rigFills(rigFor("business", { ...base, authed: true })), ["message"]);
 	assertEquals(rigFills(rigFor("business", { ...base, authed: true, manages: true })), []);
@@ -185,7 +186,7 @@ Deno.test("rigFills: never two tier-3 fills; a business editor and a guest on a 
 	}
 });
 
-Deno.test("messageReachable: a person always; a team or a business only through its owner", () => {
+test("messageReachable: a person always; a team or a business only through its owner", () => {
 	const owner = { handle: "@kwamemensah", name: "Kwame Mensah" };
 	assertEquals(messageReachable({ kind: "freelancer" }), true);
 	assertEquals(messageReachable({ kind: "client" }), true);
@@ -195,7 +196,7 @@ Deno.test("messageReachable: a person always; a team or a business only through 
 	assertEquals(messageReachable({ kind: "business", messageTo: owner }), true);
 });
 
-Deno.test("hiddenNoticeText tells a member why outsiders cannot open the page", () => {
+test("hiddenNoticeText tells a member why outsiders cannot open the page", () => {
 	// A fact, not a promise: publishing a draft alone leaves an invite-only business missing.
 	assertEquals(
 		hiddenNoticeText("draft", "Atlas Labs"),
@@ -211,7 +212,7 @@ Deno.test("hiddenNoticeText tells a member why outsiders cannot open the page", 
 	);
 });
 
-Deno.test("teamHiddenNoticeText: a draft opens on publishing; an invite-only draft needs both", () => {
+test("teamHiddenNoticeText: a draft opens on publishing; an invite-only draft needs both", () => {
 	assertEquals(
 		teamHiddenNoticeText("draft", "North Loop", "public"),
 		"North Loop is a draft. Only members can see this until the team is published.",
@@ -243,7 +244,7 @@ function entity(
 	return { kind, name: kind === "team" ? "North Loop" : "Atlas Labs", visibility, workspace };
 }
 
-Deno.test("memberNoticeFor: a hidden team tells its member why, and links Settings, which publishes", () => {
+test("memberNoticeFor: a hidden team tells its member why, and links Settings, which publishes", () => {
 	const doors = { consoleHref: "/teams/northloop", settingsHref: "/teams/northloop/settings" };
 	const draft = entity("team", { hiddenReason: "draft", ...doors });
 	// A team's Settings publishes for its settings holder (and restores and changes visibility for the
@@ -274,7 +275,7 @@ Deno.test("memberNoticeFor: a hidden team tells its member why, and links Settin
 	assertEquals(memberNoticeFor(entity("freelancer", undefined)), null);
 });
 
-Deno.test("memberNoticeFor: a hidden business keeps BP1's line and links its Settings (#713)", () => {
+test("memberNoticeFor: a hidden business keeps BP1's line and links its Settings (#713)", () => {
 	const hidden = entity("business", {
 		hiddenReason: "invite_only",
 		consoleHref: "/businesses/atlaslabs",
@@ -296,7 +297,7 @@ Deno.test("memberNoticeFor: a hidden business keeps BP1's line and links its Set
 	});
 });
 
-Deno.test("ownerNoteFor: a workspace editor's note says which rig control visitors do not see", () => {
+test("ownerNoteFor: a workspace editor's note says which rig control visitors do not see", () => {
 	const editor = { hiddenReason: null, consoleHref: "/teams/northloop", settingsHref: null };
 	assertEquals(ownerNoteFor({ kind: "team", workspace: editor }), TEAM_OWNER_NOTE);
 	assertEquals(
@@ -308,7 +309,7 @@ Deno.test("ownerNoteFor: a workspace editor's note says which rig control visito
 	assertEquals(ownerNoteFor({ kind: "freelancer" }), OWNER_NOTE);
 });
 
-Deno.test("memberSinceLabel is the join year, and nothing for an unreadable date", () => {
+test("memberSinceLabel is the join year, and nothing for an unreadable date", () => {
 	assertEquals(memberSinceLabel("2026-02-19T14:14:10.589473+00:00"), "Since 2026");
 	// The UTC year: a New Year's Eve join late in the evening west of UTC is next year's.
 	assertEquals(memberSinceLabel("2025-12-31T23:30:00-05:00"), "Since 2026");
@@ -317,7 +318,7 @@ Deno.test("memberSinceLabel is the join year, and nothing for an unreadable date
 	assertEquals(memberSinceLabel("not a date"), null);
 });
 
-Deno.test("rosterMetaFacts: a team row is role · since · two skills, all text (Teams P1)", () => {
+test("rosterMetaFacts: a team row is role · since · two skills, all text (Teams P1)", () => {
 	const member = {
 		role: "Lead",
 		since: "2025-03-01T10:00:00Z",
@@ -341,7 +342,7 @@ Deno.test("rosterMetaFacts: a team row is role · since · two skills, all text 
 	assertEquals(rosterMetaFacts(member, "enterprise"), null);
 });
 
-Deno.test("standingFactorFacts: a team's on time · completion · disputes, never a person's", () => {
+test("standingFactorFacts: a team's on time · completion · disputes, never a person's", () => {
 	const record = { stagesCompleted: 6, completionRate: 1, onTimeRate: 0.957, disputeRate: 0 };
 	assertEquals(standingFactorFacts(record, "team"), [
 		{ text: "96% on time", tabular: true },
@@ -372,7 +373,7 @@ Deno.test("standingFactorFacts: a team's on time · completion · disputes, neve
 	assertEquals(standingFactorFacts(undefined, "team"), []);
 });
 
-Deno.test("standingFactorFacts: an efficiency term below the minimum history says so (PM-WP5b)", () => {
+test("standingFactorFacts: an efficiency term below the minimum history says so (PM-WP5b)", () => {
 	const record = { stagesCompleted: 6, completionRate: 1, onTimeRate: 0.957, disputeRate: 0 };
 	// The rung reads the platform baseline, so the team's own rate is not cited.
 	assertEquals(
@@ -396,7 +397,7 @@ Deno.test("standingFactorFacts: an efficiency term below the minimum history say
 	assertEquals(standingFactorFacts(record, "team").length, 3);
 });
 
-Deno.test("standingFactorFacts: the Dev Context Switcher's delivery history (PM-WP5b)", () => {
+test("standingFactorFacts: the Dev Context Switcher's delivery history (PM-WP5b)", () => {
 	const record = {
 		stagesCompleted: 6,
 		completionRate: 1,
@@ -426,7 +427,7 @@ Deno.test("standingFactorFacts: the Dev Context Switcher's delivery history (PM-
 	);
 });
 
-Deno.test("reviewSummaryFor: a team draws one aggregate with a count badge and no stance filter", () => {
+test("reviewSummaryFor: a team draws one aggregate with a count badge and no stance filter", () => {
 	const track = { value: 4.8, count: 3 };
 	assertEquals(reviewSummaryFor("team", { asHelper: track }), {
 		tracks: [{ label: "Team rating", track }],
@@ -452,7 +453,7 @@ Deno.test("reviewSummaryFor: a team draws one aggregate with a count badge and n
 	assertEquals(reviewSummaryFor("business", { asClient: track }).countBadge, false);
 });
 
-Deno.test("consultationPriceLabel: Free whenever a courtesy call exists, else the paid fee", () => {
+test("consultationPriceLabel: Free whenever a courtesy call exists, else the paid fee", () => {
 	assertEquals(consultationPriceLabel(null), null);
 	assertEquals(
 		consultationPriceLabel({
@@ -483,7 +484,7 @@ Deno.test("consultationPriceLabel: Free whenever a courtesy call exists, else th
 	);
 });
 
-Deno.test("hireProjectsFrom keeps only open engagements, published first, as slim rows", () => {
+test("hireProjectsFrom keeps only open engagements, published first, as slim rows", () => {
 	const row = (slug: string, status: "draft" | "active" | "on_hold" | "completed" | "cancelled") =>
 		({ slug, title: `Project ${slug}`, scopeLabel: "Personal", status }) as never;
 	const rows = hireProjectsFrom([
@@ -506,7 +507,7 @@ Deno.test("hireProjectsFrom keeps only open engagements, published first, as sli
 	assertEquals(rows[2].published, false);
 });
 
-Deno.test("hireProjectsFrom keeps a locked project in the list and carries its cooldown", () => {
+test("hireProjectsFrom keeps a locked project in the list and carries its cooldown", () => {
 	const row = (slug: string, status: "draft" | "active") =>
 		({ slug, title: `Project ${slug}`, scopeLabel: "Personal", status }) as never;
 	const until = "2026-09-04T16:20:00.000Z";
@@ -517,7 +518,7 @@ Deno.test("hireProjectsFrom keeps a locked project in the list and carries its c
 	assertEquals(rows.map((r) => [r.slug, r.cooldownUntil]), [["prj-a", until], ["prj-c", null]]);
 });
 
-Deno.test("review stance is the author's role inverted", () => {
+test("review stance is the author's role inverted", () => {
 	// The author was the CLIENT → the profile was reviewed as a freelancer.
 	assertEquals(reviewStanceOf({ role: "client" }), "freelancer");
 	assertEquals(reviewStanceOf({ role: "freelancer" }), "client");
@@ -533,7 +534,7 @@ Deno.test("review stance is the author's role inverted", () => {
 	assertEquals(reviewStanceCounts(reviews), { all: 3, freelancer: 2, client: 1 });
 });
 
-Deno.test("parseReviewStance accepts only the two stances", () => {
+test("parseReviewStance accepts only the two stances", () => {
 	assertEquals(parseReviewStance("freelancer"), "freelancer");
 	assertEquals(parseReviewStance("client"), "client");
 	assertEquals(parseReviewStance("all"), "all");
@@ -541,7 +542,7 @@ Deno.test("parseReviewStance accepts only the two stances", () => {
 	assertEquals(parseReviewStance(null), "all");
 });
 
-Deno.test("responseLabel rounds to the unit a reader plans around", () => {
+test("responseLabel rounds to the unit a reader plans around", () => {
 	assertEquals(responseLabel(45), "~45 min");
 	assertEquals(responseLabel(60), "~1 hr");
 	assertEquals(responseLabel(120), "~2 hrs");
@@ -550,7 +551,7 @@ Deno.test("responseLabel rounds to the unit a reader plans around", () => {
 	assertEquals(responseLabel(4320), "~3 days");
 });
 
-Deno.test("isFastResponder is the card's threshold and never fires unmeasured", () => {
+test("isFastResponder is the card's threshold and never fires unmeasured", () => {
 	assertEquals(isFastResponder(45), true);
 	assertEquals(isFastResponder(60), true);
 	assertEquals(isFastResponder(61), false);
@@ -571,7 +572,7 @@ const service = (over: Partial<ServiceItem>): ServiceItem => ({
 	...over,
 } as ServiceItem);
 
-Deno.test("estimatedSpendFor is the cheapest structured floor and its unit", () => {
+test("estimatedSpendFor is the cheapest structured floor and its unit", () => {
 	const spend = estimatedSpendFor([
 		service({ id: "a", serviceType: "One-Off", priceMinor: 50_000, currency: "USD" }),
 		service({
@@ -588,7 +589,7 @@ Deno.test("estimatedSpendFor is the cheapest structured floor and its unit", () 
 	assertEquals(spend, { amount: { minor: 15_000, currency: "USD" }, unit: "ticket" });
 });
 
-Deno.test("estimatedSpendFor invents nothing for an unpriced catalogue", () => {
+test("estimatedSpendFor invents nothing for an unpriced catalogue", () => {
 	assertEquals(estimatedSpendFor([]), null);
 	assertEquals(estimatedSpendFor([service({ price: "Contact us" })]), null);
 });

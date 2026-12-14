@@ -15,6 +15,7 @@ import {
 	wrapText,
 } from "./legal-pdf.ts";
 import { LegalBackendService } from "./LegalBackendService.ts";
+import { test } from "@projective/testing";
 
 const DOC: LegalDoc = {
 	id: "escrow-terms",
@@ -54,7 +55,7 @@ const DOC: LegalDoc = {
 const OPTS = { current: true, canonical: "https://projective.app/legal/escrow-terms" };
 
 // #region Measure
-Deno.test("wrapText: no line is wider than the page, and no word is lost", () => {
+test("wrapText: no line is wider than the page, and no word is lost", () => {
 	const text = "Projective holds escrow on its own ledger and releases it only under these terms. "
 		.repeat(12);
 	const lines = wrapText(text, 10.5, PDF_TEXT_WIDTH);
@@ -63,7 +64,7 @@ Deno.test("wrapText: no line is wider than the page, and no word is lost", () =>
 	assertEquals(lines.join(" "), text.trim());
 });
 
-Deno.test("wrapText: a word longer than the line is cut, never overflowing", () => {
+test("wrapText: a word longer than the line is cut, never overflowing", () => {
 	const lines = wrapText("x".repeat(400), 10, 100);
 	assert(lines.length > 1);
 	for (const line of lines) assert(measure(line, 10) <= 100);
@@ -71,7 +72,7 @@ Deno.test("wrapText: a word longer than the line is cut, never overflowing", () 
 	assertEquals(wrapText("", 10, 100), [""]);
 });
 
-Deno.test("isPdfEncodable: WinAnsi text yes, anything else no", () => {
+test("isPdfEncodable: WinAnsi text yes, anything else no", () => {
 	assert(isPdfEncodable("£10 · €5 — “quoted” ’s … 5%"));
 	assertFalse(isPdfEncodable("≥ 18"));
 	assertFalse(isPdfEncodable("→"));
@@ -81,7 +82,7 @@ Deno.test("isPdfEncodable: WinAnsi text yes, anything else no", () => {
 // #endregion
 
 // #region Layout
-Deno.test("legalPdfBlocks: the draft mark closes the file; version and dates are stated", () => {
+test("legalPdfBlocks: the draft mark closes the file; version and dates are stated", () => {
 	const text = blockText(legalPdfBlocks(DOC, OPTS));
 	assertEquals(text[0], "Projective · Legal");
 	assertEquals(text[text.length - 1], DRAFT_PDF_LINE);
@@ -89,7 +90,7 @@ Deno.test("legalPdfBlocks: the draft mark closes the file; version and dates are
 	assert(text.some((line) => line.startsWith("Draft — pending legal review.")));
 });
 
-Deno.test("legalPdfBlocks: clauses are numbered, summaries labelled, lists and tables flattened", () => {
+test("legalPdfBlocks: clauses are numbered, summaries labelled, lists and tables flattened", () => {
 	const text = blockText(legalPdfBlocks(DOC, OPTS));
 	assert(text.includes("1. The platform fee"));
 	assert(text.includes("2. The 7-day pending window"));
@@ -113,7 +114,7 @@ function pages(bytes: Uint8Array): number {
 	return (new TextDecoder("latin1").decode(bytes).match(/\/Type \/Page\b(?!s)/g) ?? []).length;
 }
 
-Deno.test("legalPdfDocument: a draft's mark runs at the top of EVERY page, plus once at the foot", () => {
+test("legalPdfDocument: a draft's mark runs at the top of EVERY page, plus once at the foot", () => {
 	const long: LegalDoc = {
 		...DOC,
 		sections: Array.from({ length: 30 }, (_, i) => ({
@@ -135,7 +136,7 @@ Deno.test("legalPdfDocument: a draft's mark runs at the top of EVERY page, plus 
 	assertEquals(document.title, "Escrow Terms · Version 2.0 (draft)");
 });
 
-Deno.test("legalPdfBlocks: a reviewed version carries no draft mark; an old one points at the current", () => {
+test("legalPdfBlocks: a reviewed version carries no draft mark; an old one points at the current", () => {
 	const reviewedDoc = { ...DOC, reviewedAt: "2026-10-20" };
 	assertEquals(legalPdfRunningHead(reviewedDoc), undefined);
 	assertEquals(legalPdfDocument(reviewedDoc, OPTS).running, undefined);
@@ -149,7 +150,7 @@ Deno.test("legalPdfBlocks: a reviewed version carries no draft mark; an old one 
 // #endregion
 
 // #region Service
-Deno.test("LegalBackendService.documentPdf: a PDF file, a draft name, a stable content ETag", () => {
+test("LegalBackendService.documentPdf: a PDF file, a draft name, a stable content ETag", () => {
 	const first = LegalBackendService.documentPdf(DOC, OPTS);
 	assert(first.ok && first.data);
 	assertEquals(first.status, 200);

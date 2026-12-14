@@ -6,6 +6,7 @@ import {
 	dataExportView,
 	simulatedDataExport,
 } from "./data-export-model.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date(Date.UTC(2026, 10, 18, 12));
 const LATER = "2026-11-19T12:00:00.000Z";
@@ -33,7 +34,7 @@ function latest(
 	};
 }
 
-Deno.test("data export view — nothing read is unavailable; nothing asked is a plain request", () => {
+test("data export view — nothing read is unavailable; nothing asked is a plain request", () => {
 	assertEquals(dataExportView(null, NOW), { kind: "unavailable" });
 	assertEquals(dataExportView(NONE, NOW), {
 		kind: "request",
@@ -43,7 +44,7 @@ Deno.test("data export view — nothing read is unavailable; nothing asked is a 
 	});
 });
 
-Deno.test("data export view — pending and building both read as preparing", () => {
+test("data export view — pending and building both read as preparing", () => {
 	for (const status of ["pending", "building"] as const) {
 		assertEquals(dataExportView({ ...NONE, latest: latest(status) }, NOW), {
 			kind: "preparing",
@@ -52,7 +53,7 @@ Deno.test("data export view — pending and building both read as preparing", ()
 	}
 });
 
-Deno.test("data export view — a ready archive downloads until its expiry, then reads expired", () => {
+test("data export view — a ready archive downloads until its expiry, then reads expired", () => {
 	const ready = { ...NONE, latest: latest("ready", LATER), nextRequestAt: LATER };
 	assertEquals(dataExportView(ready, NOW), {
 		kind: "ready",
@@ -70,7 +71,7 @@ Deno.test("data export view — a ready archive downloads until its expiry, then
 	});
 });
 
-Deno.test("data export view — a failed request says why and can be asked again at once", () => {
+test("data export view — a failed request says why and can be asked again at once", () => {
 	assertEquals(dataExportView({ ...NONE, latest: latest("failed") }, NOW), {
 		kind: "request",
 		last: "failed",
@@ -79,7 +80,7 @@ Deno.test("data export view — a failed request says why and can be asked again
 	});
 });
 
-Deno.test("data export view — a stale sign-in and a passed limit are carried; closing blocks a request", () => {
+test("data export view — a stale sign-in and a passed limit are carried; closing blocks a request", () => {
 	const stale = dataExportView({ ...NONE, signInFresh: false, nextRequestAt: EARLIER }, NOW);
 	assertEquals(stale.kind === "request" ? stale.next : null, {
 		at: null,
@@ -95,13 +96,13 @@ Deno.test("data export view — a stale sign-in and a passed limit are carried; 
 	assertEquals(readyClosing.kind === "ready" ? readyClosing.next.closing : null, true);
 });
 
-Deno.test("archive size — read in the person's locale", () => {
+test("archive size — read in the person's locale", () => {
 	assertEquals(archiveSize(null, "en-GB"), null);
 	assertEquals(archiveSize(512, "en-GB"), "512 byte");
 	assertEquals(archiveSize(1_482_113, "en-GB"), "1.5 MB");
 });
 
-Deno.test("data export simulation — auto passes the real read through; every position renders a view", () => {
+test("data export simulation — auto passes the real read through; every position renders a view", () => {
 	assertStrictEquals(simulatedDataExport("auto", NONE, NOW), NONE);
 	const expected: Record<Exclude<DataExportSimulation, "auto">, string> = {
 		none: "request",

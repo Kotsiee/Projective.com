@@ -3,6 +3,8 @@ import { JOIN_AGE_LOCK_COOKIE } from "@projective/types/auth";
 import { SB_ACCESS_COOKIE } from "@web/utils/auth-cookies.ts";
 import { resolveJoinPageIdentity } from "./join-page.ts";
 import { SIMULATED_GOOGLE_PREFILL } from "./oauth.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * join-page_test — `/join` reads who is completing from the verified session and the under-13 lock from
@@ -27,7 +29,7 @@ const googleToken = (meta: Record<string, unknown>) =>
 
 const marker = new URLSearchParams({ oauth: "google", redirectTo: "/projects" });
 
-Deno.test("join page: a verified Google session pre-fills the form from its own claims", () => {
+test("join page: a verified Google session pre-fills the form from its own claims", () => {
 	const { prefill } = resolveJoinPageIdentity({
 		params: marker,
 		cookies: { [SB_ACCESS_COOKIE]: googleToken({ full_name: "Ada Lovelace", email: "ada@x.com" }) },
@@ -39,7 +41,7 @@ Deno.test("join page: a verified Google session pre-fills the form from its own 
 	assertEquals(prefill?.email, "ada@x.com");
 });
 
-Deno.test("join page: an unverified cookie is never read for a pre-fill", () => {
+test("join page: an unverified cookie is never read for a pre-fill", () => {
 	// The global middleware said the cookie did not verify, so its claims are not trusted here.
 	const { prefill } = resolveJoinPageIdentity({
 		params: marker,
@@ -50,7 +52,7 @@ Deno.test("join page: an unverified cookie is never read for a pre-fill", () => 
 	assertEquals(prefill, null);
 });
 
-Deno.test("join page: the non-live simulation stands in the sample identity", () => {
+test("join page: the non-live simulation stands in the sample identity", () => {
 	const { prefill } = resolveJoinPageIdentity({
 		params: marker,
 		cookies: {},
@@ -60,7 +62,7 @@ Deno.test("join page: the non-live simulation stands in the sample identity", ()
 	assertEquals(prefill, SIMULATED_GOOGLE_PREFILL);
 });
 
-Deno.test("join page: the server's lock cookie locks the page in any tab", () => {
+test("join page: the server's lock cookie locks the page in any tab", () => {
 	const locked = resolveJoinPageIdentity({
 		params: new URLSearchParams(),
 		cookies: { [JOIN_AGE_LOCK_COOKIE]: "1" },
@@ -82,18 +84,20 @@ Deno.test("join page: the server's lock cookie locks the page in any tab", () =>
 	}
 });
 
-Deno.test("join page: the route renders from resolveJoinPageIdentity, not the query string", async () => {
-	const source = await Deno.readTextFile(
+test("join page: the route renders from resolveJoinPageIdentity, not the query string", async () => {
+	const source = await readFile(
 		new URL("../../../routes/(public)/(auth)/join.tsx", import.meta.url),
+		"utf8",
 	);
 	assertEquals(source.includes("resolveJoinPageIdentity({"), true);
 	assertEquals(source.includes("ageLocked,"), true);
 	assertEquals(source.includes("parseOAuthPrefill"), false);
 });
 
-Deno.test("join page: the island locks its first paint from the server's flag", async () => {
-	const source = await Deno.readTextFile(
+test("join page: the island locks its first paint from the server's flag", async () => {
+	const source = await readFile(
 		new URL("../islands/JoinExperience.island.tsx", import.meta.url),
+		"utf8",
 	);
 	assertEquals(source.includes("if (props.ageLocked) created.ageLocked.value = true;"), true);
 });

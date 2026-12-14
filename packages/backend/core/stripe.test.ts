@@ -6,6 +6,7 @@ import {
 	stripeIdempotencyKey,
 	verifyStripeEvent,
 } from "./stripe.ts";
+import { test } from "@projective/testing";
 
 // Shape-valid fakes: long enough to pass the key-shape rules, never real credentials.
 const SK_TEST = "sk_test_" + "a".repeat(24);
@@ -14,7 +15,7 @@ const PK_TEST = "pk_test_" + "c".repeat(24);
 const PK_LIVE = "pk_live_" + "d".repeat(24);
 const WHSEC = "whsec_" + "e".repeat(32);
 
-Deno.test("a placeholder or a missing secret key is NOT a configured Stripe", () => {
+test("a placeholder or a missing secret key is NOT a configured Stripe", () => {
 	assertEquals(parseStripeSettings({}), null);
 	assertEquals(parseStripeSettings({ secretKey: "XXXX-XXXX" }), null);
 	assertEquals(parseStripeSettings({ secretKey: "sk_test_" }), null);
@@ -23,7 +24,7 @@ Deno.test("a placeholder or a missing secret key is NOT a configured Stripe", ()
 	assertEquals(parseStripeSettings({ webhookSecret: WHSEC }), null);
 });
 
-Deno.test("a LIVE secret key refuses to boot outside production; a test key never does", () => {
+test("a LIVE secret key refuses to boot outside production; a test key never does", () => {
 	assertThrows(() => assertStripeKeyAllowed({ stripeSecretKey: RK_LIVE, appEnv: "development" }));
 	assertThrows(() => assertStripeKeyAllowed({ stripeSecretKey: "sk_live_x", appEnv: undefined }));
 	assertStripeKeyAllowed({ stripeSecretKey: RK_LIVE, appEnv: "production" });
@@ -31,7 +32,7 @@ Deno.test("a LIVE secret key refuses to boot outside production; a test key neve
 	assertStripeKeyAllowed({ stripeSecretKey: undefined, appEnv: "development" });
 });
 
-Deno.test("the mode and key kind come from the secret key's prefix", () => {
+test("the mode and key kind come from the secret key's prefix", () => {
 	const test = parseStripeSettings({ secretKey: SK_TEST });
 	assertEquals(test?.mode, "test");
 	assertEquals(test?.restricted, false);
@@ -40,7 +41,7 @@ Deno.test("the mode and key kind come from the secret key's prefix", () => {
 	assertEquals(live?.restricted, true);
 });
 
-Deno.test("a publishable key from the OTHER mode is dropped, never handed to a browser", () => {
+test("a publishable key from the OTHER mode is dropped, never handed to a browser", () => {
 	assertEquals(
 		parseStripeSettings({ secretKey: SK_TEST, publishableKey: PK_TEST })?.publishableKey,
 		PK_TEST,
@@ -55,7 +56,7 @@ Deno.test("a publishable key from the OTHER mode is dropped, never handed to a b
 	);
 });
 
-Deno.test("only a whsec_-shaped value counts as a webhook secret", () => {
+test("only a whsec_-shaped value counts as a webhook secret", () => {
 	assertEquals(
 		parseStripeSettings({ secretKey: SK_TEST, webhookSecret: WHSEC })?.webhookSecret,
 		WHSEC,
@@ -70,7 +71,7 @@ Deno.test("only a whsec_-shaped value counts as a webhook secret", () => {
 	);
 });
 
-Deno.test("a mock API origin is honoured only for a TEST key outside production", () => {
+test("a mock API origin is honoured only for a TEST key outside production", () => {
 	const mock = "http://localhost:12111";
 	assertEquals(
 		parseStripeSettings({ secretKey: SK_TEST, apiBase: mock, appEnv: "development" })?.apiBase,
@@ -92,7 +93,7 @@ Deno.test("a mock API origin is honoured only for a TEST key outside production"
 	assertEquals(parseStripeSettings({ secretKey: SK_TEST, appEnv: "development" })?.apiBase, null);
 });
 
-Deno.test("idempotency keys are namespaced by operation and capped at Stripe's 255 characters", () => {
+test("idempotency keys are namespaced by operation and capped at Stripe's 255 characters", () => {
 	assertEquals(stripeIdempotencyKey("payment_intent", "abc"), "projective:payment_intent:abc");
 	assert(
 		stripeIdempotencyKey("payment_intent", "abc") !==
@@ -119,13 +120,13 @@ function sign(payload: string, secret = WHSEC, timestamp?: number): Promise<stri
 	});
 }
 
-Deno.test("a correctly signed delivery verifies and parses", async () => {
+test("a correctly signed delivery verifies and parses", async () => {
 	const event = await verifyStripeEvent(PAYLOAD, await sign(PAYLOAD), WHSEC);
 	assertEquals(event.id, "evt_test_1");
 	assertEquals(event.type, "payment_intent.succeeded");
 });
 
-Deno.test("a tampered body, a wrong secret or a stale timestamp is refused", async () => {
+test("a tampered body, a wrong secret or a stale timestamp is refused", async () => {
 	const header = await sign(PAYLOAD);
 	await assertRejects(() =>
 		verifyStripeEvent(PAYLOAD.replace("evt_test_1", "evt_test_2"), header, WHSEC)
@@ -136,7 +137,7 @@ Deno.test("a tampered body, a wrong secret or a stale timestamp is refused", asy
 	await assertRejects(() => verifyStripeEvent(PAYLOAD, stale, WHSEC));
 });
 
-Deno.test("a re-serialised body fails even when it means the same thing — the raw bytes are signed", async () => {
+test("a re-serialised body fails even when it means the same thing — the raw bytes are signed", async () => {
 	const header = await sign(PAYLOAD);
 	const reserialised = JSON.stringify(JSON.parse(PAYLOAD), null, 2);
 	await assertRejects(() => verifyStripeEvent(reserialised, header, WHSEC));

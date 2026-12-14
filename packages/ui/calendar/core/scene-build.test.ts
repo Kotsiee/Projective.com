@@ -27,6 +27,7 @@ import {
 	snapMinutes,
 } from "./scene-build.ts";
 import type { CalendarEvent } from "./types.ts";
+import { test } from "@projective/testing";
 
 const TZ = "UTC";
 const PPH = 48;
@@ -50,7 +51,7 @@ function week(top = 0): SceneColumnSpec[] {
 }
 
 // #region Layout
-Deno.test("buildSceneEvents — an event lands in its own day's column at its own hour", () => {
+test("buildSceneEvents — an event lands in its own day's column at its own hour", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[ev({
@@ -66,7 +67,7 @@ Deno.test("buildSceneEvents — an event lands in its own day's column at its ow
 	assertEquals(cards[0].h, PPH);
 });
 
-Deno.test("buildSceneEvents — a midnight-crossing event becomes one card per day, clipped at the seam", () => {
+test("buildSceneEvents — a midnight-crossing event becomes one card per day, clipped at the seam", () => {
 	// 23:00 Monday → 01:00 Tuesday. Two cards, neither of which may run past its own day.
 	const cards = buildSceneEvents(
 		week(),
@@ -86,7 +87,7 @@ Deno.test("buildSceneEvents — a midnight-crossing event becomes one card per d
 	assert(cards[0].id !== cards[1].id);
 });
 
-Deno.test("buildSceneEvents — concurrent events form a STACK rather than side-by-side slivers", () => {
+test("buildSceneEvents — concurrent events form a STACK rather than side-by-side slivers", () => {
 	const day = MONDAY;
 	const cards = buildSceneEvents(
 		week(),
@@ -107,7 +108,7 @@ Deno.test("buildSceneEvents — concurrent events form a STACK rather than side-
 	assertEquals(cards[0].column, cards[1].column);
 });
 
-Deno.test("buildSceneEvents — a five-minute event is still tall enough to hit", () => {
+test("buildSceneEvents — a five-minute event is still tall enough to hit", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[ev({ id: "a", start: MONDAY + 9 * HOUR, end: MONDAY + 9 * HOUR + 5 * 60_000 })],
@@ -117,7 +118,7 @@ Deno.test("buildSceneEvents — a five-minute event is still tall enough to hit"
 	assert(cards[0].h >= 14, `expected a hit-sized card, got ${cards[0].h}`);
 });
 
-Deno.test("buildSceneEvents — an all-day event is not laid out on the time axis", () => {
+test("buildSceneEvents — an all-day event is not laid out on the time axis", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[ev({ id: "a", allDay: true, start: MONDAY, end: MONDAY + 24 * HOUR })],
@@ -126,7 +127,7 @@ Deno.test("buildSceneEvents — an all-day event is not laid out on the time axi
 	assertEquals(cards.length, 0);
 });
 
-Deno.test("buildSceneEvents — a NON-CONTIGUOUS column set still lays every column out", () => {
+test("buildSceneEvents — a NON-CONTIGUOUS column set still lays every column out", () => {
 	/*
 	 * The accessible layer holds a focused card's block in the layout window even after the reader has
 	 * paged away from it, so the columns handed over can have a GAP. The bucketing walk finds each
@@ -152,7 +153,7 @@ Deno.test("buildSceneEvents — a NON-CONTIGUOUS column set still lays every col
 	assertEquals(cards.find((c) => c.eventId === "far")?.column, 2);
 });
 
-Deno.test("buildSceneEvents — the bucketed walk agrees with a per-column filter, event for event", () => {
+test("buildSceneEvents — the bucketed walk agrees with a per-column filter, event for event", () => {
 	/*
 	 * The layout used to filter the whole corpus once per column, which is quadratic in disguise and
 	 * re-ran on every scroll delta. This pins the REWRITE to the behaviour it replaced: same cards,
@@ -190,7 +191,7 @@ Deno.test("buildSceneEvents — the bucketed walk agrees with a per-column filte
 // #endregion
 
 // #region Privacy
-Deno.test("buildSceneEvents — a masked card leaks its title, kind and location through NO channel", () => {
+test("buildSceneEvents — a masked card leaks its title, kind and location through NO channel", () => {
 	const build = (kind: CalendarEvent["kind"]) =>
 		buildSceneEvents(
 			week(),
@@ -228,7 +229,7 @@ Deno.test("buildSceneEvents — a masked card leaks its title, kind and location
 	assertEquals(eventAccessibleName(deadline, "Mon, Jul 13"), "Busy, 09:00 – 10:00, Mon, Jul 13");
 });
 
-Deno.test("buildSceneEvents — a masked card carries no provenance count either", () => {
+test("buildSceneEvents — a masked card carries no provenance count either", () => {
 	const card = buildSceneEvents(
 		week(),
 		[
@@ -250,7 +251,7 @@ Deno.test("buildSceneEvents — a masked card carries no provenance count either
 	assertEquals(eventAccessibleName(card, "Mon, Jul 13").includes("calendars"), false);
 });
 
-Deno.test("eventAccessibleName — announces how many calendars an occurrence is synced to", () => {
+test("eventAccessibleName — announces how many calendars an occurrence is synced to", () => {
 	const [one, many] = buildSceneEvents(
 		week(),
 		[
@@ -279,7 +280,7 @@ Deno.test("eventAccessibleName — announces how many calendars an occurrence is
 	assert(eventAccessibleName(many, "Tue, Jul 14").includes("on 3 calendars"));
 });
 
-Deno.test("eventAccessibleName — leads with the kind, because hue cannot be read aloud", () => {
+test("eventAccessibleName — leads with the kind, because hue cannot be read aloud", () => {
 	const card = buildSceneEvents(
 		week(),
 		[
@@ -329,7 +330,7 @@ function sceneWith(events: SceneEvent[], extra: Partial<GridScene> = {}): GridSc
 	};
 }
 
-Deno.test("hitTest — a click inside a card resolves to that card, and one pixel outside does not", () => {
+test("hitTest — a click inside a card resolves to that card, and one pixel outside does not", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[ev({ id: "a", start: MONDAY + 9 * HOUR, end: MONDAY + 10 * HOUR })],
@@ -350,7 +351,7 @@ Deno.test("hitTest — a click inside a card resolves to that card, and one pixe
 	assertEquals(miss.kind, "grid");
 });
 
-Deno.test("hitTest — a stacked cluster resolves to its PRIMARY card; the rest are not pointer targets", () => {
+test("hitTest — a stacked cluster resolves to its PRIMARY card; the rest are not pointer targets", () => {
 	/*
 	 * Side-by-side fractional columns are gone (2026-08-20): two overlapping events now form a STACK
 	 * at the SAME full-width rect, and only the one that is `drawn` is ever painted or hit — see
@@ -374,7 +375,7 @@ Deno.test("hitTest — a stacked cluster resolves to its PRIMARY card; the rest 
 	assert(hit.kind === "event" && hit.event.id === primary.id);
 });
 
-Deno.test("hitTest — a gauge the canvas has faded out is not grabbable", () => {
+test("hitTest — a gauge the canvas has faded out is not grabbable", () => {
 	/*
 	 * A pointer device fades the gauge back in by hovering it; a finger gets no such warning, so an
 	 * invisible handle would be a live 10px grab strip down the trailing edge that a reader can only
@@ -390,7 +391,7 @@ Deno.test("hitTest — a gauge the canvas has faded out is not grabbable", () =>
 	assertEquals(hitTest(faded, BOX, METRICS, 747, 20).kind, "grid");
 });
 
-Deno.test("scrollbarHitRect — the TARGET meets the 24px floor while the drawing stays a thin gauge", () => {
+test("scrollbarHitRect — the TARGET meets the 24px floor while the drawing stays a thin gauge", () => {
 	const scene = sceneWith([], {
 		scrollbar: { progress: 0, frozen: null, opacity: 1, active: false, lever: null },
 	});
@@ -406,7 +407,7 @@ Deno.test("scrollbarHitRect — the TARGET meets the 24px floor while the drawin
 	assertEquals(target.y, drawn.y);
 });
 
-Deno.test("hitTest — of two fully-overlapping events, the earliest (first on a tie) is the PRIMARY", () => {
+test("hitTest — of two fully-overlapping events, the earliest (first on a tie) is the PRIMARY", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[
@@ -422,7 +423,7 @@ Deno.test("hitTest — of two fully-overlapping events, the earliest (first on a
 	assert(hit.kind === "event" && hit.event.eventId === "under");
 });
 
-Deno.test("hitTest — the pill and the gauge are hit BEFORE any card, because they are drawn over it", () => {
+test("hitTest — the pill and the gauge are hit BEFORE any card, because they are drawn over it", () => {
 	const cards = buildSceneEvents(
 		week(),
 		// A card that covers the whole day, so it lies under both pieces of chrome.
@@ -439,14 +440,14 @@ Deno.test("hitTest — the pill and the gauge are hit BEFORE any card, because t
 	assertEquals(hitTest(scene, BOX, METRICS, 747, 20).kind, "scrollbar");
 });
 
-Deno.test("hitTest — the hour scale is not a grid slot, so a click there creates nothing", () => {
+test("hitTest — the hour scale is not a grid slot, so a click there creates nothing", () => {
 	const scene = sceneWith([]);
 	assertEquals(hitTest(scene, BOX, METRICS, 20, 100).kind, "gutter");
 	const grid = hitTest(scene, BOX, METRICS, 300, 100);
 	assert(grid.kind === "grid" && grid.column === 2);
 });
 
-Deno.test("hitTest — the scroll offset moves the target with the card, not against it", () => {
+test("hitTest — the scroll offset moves the target with the card, not against it", () => {
 	const cards = buildSceneEvents(
 		week(),
 		[ev({ id: "a", start: MONDAY + 9 * HOUR, end: MONDAY + 10 * HOUR })],
@@ -458,7 +459,7 @@ Deno.test("hitTest — the scroll offset moves the target with the card, not aga
 	assertEquals(hitTest(scrolled, BOX, METRICS, 60, 435).kind, "grid");
 });
 
-Deno.test("inRect — the edges belong to the rect, so a click on a border is not a miss", () => {
+test("inRect — the edges belong to the rect, so a click on a border is not a miss", () => {
 	const r = { x: 10, y: 10, w: 20, h: 20 };
 	assert(inRect(r, 10, 10));
 	assert(inRect(r, 30, 30));
@@ -467,25 +468,25 @@ Deno.test("inRect — the edges belong to the rect, so a click on a border is no
 // #endregion
 
 // #region The depth gauge
-Deno.test("gaugeGeometry — longest at the shallow end, at the floor at the deep end", () => {
+test("gaugeGeometry — longest at the shallow end, at the floor at the deep end", () => {
 	const track = 600;
 	assertEquals(gaugeGeometry(0, track).length, 300);
 	assertEquals(gaugeGeometry(1, track).length, GAUGE_MIN);
 });
 
-Deno.test("gaugeGeometry — the handle touches both ends of its track", () => {
+test("gaugeGeometry — the handle touches both ends of its track", () => {
 	const track = 600;
 	assertEquals(gaugeGeometry(0, track).offset, 0);
 	const deep = gaugeGeometry(1, track);
 	assertEquals(deep.offset + deep.length, track);
 });
 
-Deno.test("gaugeGeometry — a frozen length survives a depth change but never outgrows the track", () => {
+test("gaugeGeometry — a frozen length survives a depth change but never outgrows the track", () => {
 	assertEquals(gaugeGeometry(0.9, 600, 200).length, 200);
 	assertEquals(gaugeGeometry(0.5, 100, 400).length, 100);
 });
 
-Deno.test("gaugeGeometry — an out-of-range progress is clamped, never wrapped", () => {
+test("gaugeGeometry — an out-of-range progress is clamped, never wrapped", () => {
 	assertEquals(gaugeGeometry(-3, 600).offset, 0);
 	const past = gaugeGeometry(4, 600);
 	assertEquals(past.offset + past.length, 600);
@@ -493,7 +494,7 @@ Deno.test("gaugeGeometry — an out-of-range progress is clamped, never wrapped"
 // #endregion
 
 // #region Edge-hold continuous scroll + release momentum (§Part 4) — pure, rAF-independent
-Deno.test("edgeHoldVelocity — zero inside the track, positive and monotone increasing past it", () => {
+test("edgeHoldVelocity — zero inside the track, positive and monotone increasing past it", () => {
 	assertEquals(edgeHoldVelocity(0), 0);
 	assertEquals(edgeHoldVelocity(-10), 0);
 	const near = edgeHoldVelocity(5);
@@ -502,13 +503,13 @@ Deno.test("edgeHoldVelocity — zero inside the track, positive and monotone inc
 	assert(far > near, "further past the edge must scroll faster, not the same speed throughout");
 });
 
-Deno.test("edgeHoldVelocity — saturates at a ceiling rather than climbing without bound", () => {
+test("edgeHoldVelocity — saturates at a ceiling rather than climbing without bound", () => {
 	const a = edgeHoldVelocity(500);
 	const b = edgeHoldVelocity(50_000);
 	assertEquals(a, b, "a handle dragged absurdly far off-screen must not scroll absurdly fast");
 });
 
-Deno.test("edgeHoldVelocity — QUADRATIC: doubling a small overshoot more than doubles the speed", () => {
+test("edgeHoldVelocity — QUADRATIC: doubling a small overshoot more than doubles the speed", () => {
 	// The near-edge response must stay gentle (an accidental few-pixel overshoot should not already
 	// read as a committed fast-scroll) while a clearly-held drag still reaches real speed — a straight
 	// line cannot do both, which is the whole reason this is t² rather than t.
@@ -520,19 +521,19 @@ Deno.test("edgeHoldVelocity — QUADRATIC: doubling a small overshoot more than 
 // #endregion
 
 // #region Selection
-Deno.test("snapMinutes — rounds to the nearest step in both directions", () => {
+test("snapMinutes — rounds to the nearest step in both directions", () => {
 	assertEquals(snapMinutes(7, 15), 0);
 	assertEquals(snapMinutes(8, 15), 15);
 	assertEquals(snapMinutes(-8, 15), -15);
 });
 
-Deno.test("selectionRange — a bare click opens the default slot rather than a zero-length event", () => {
+test("selectionRange — a bare click opens the default slot rather than a zero-length event", () => {
 	const r = selectionRange(MONDAY, 540, 540, 15);
 	assertEquals(r.start, MONDAY + 540 * 60_000);
 	assertEquals((r.end - r.start) / 60_000, 60);
 });
 
-Deno.test("selectionRange — a drag upward is the same range as the same drag downward", () => {
+test("selectionRange — a drag upward is the same range as the same drag downward", () => {
 	const down = selectionRange(MONDAY, 540, 630, 15);
 	const up = selectionRange(MONDAY, 630, 540, 15);
 	assertEquals(down, up);
@@ -541,14 +542,14 @@ Deno.test("selectionRange — a drag upward is the same range as the same drag d
 // #endregion
 
 // #region Column geometry
-Deno.test("columnGeometry — the hour scale is taken off the width before the columns divide it", () => {
+test("columnGeometry — the hour scale is taken off the width before the columns divide it", () => {
 	const geo = columnGeometry(sceneWith([]), 756);
 	assertEquals(geo.gutter, 56);
 	assertEquals(geo.lattice, 700);
 	assertEquals(geo.colW, 100);
 });
 
-Deno.test("columnGeometry — a canvas narrower than its own gutter yields no negative columns", () => {
+test("columnGeometry — a canvas narrower than its own gutter yields no negative columns", () => {
 	const geo = columnGeometry(sceneWith([]), 20);
 	assertEquals(geo.lattice, 0);
 	assertAlmostEquals(geo.colW, 0);
@@ -556,7 +557,7 @@ Deno.test("columnGeometry — a canvas narrower than its own gutter yields no ne
 // #endregion
 
 // #region Slot marks (Decision #702)
-Deno.test("buildSceneSlots — a slot lands in its own day's column at its own hour", () => {
+test("buildSceneSlots — a slot lands in its own day's column at its own hour", () => {
 	const slots = buildSceneSlots(week(100), [
 		{
 			start: MONDAY + 2 * 24 * HOUR + 9 * HOUR,
@@ -567,7 +568,7 @@ Deno.test("buildSceneSlots — a slot lands in its own day's column at its own h
 	assertEquals(slots, [{ column: 2, y: 100 + 9 * PPH, h: 0.5 * PPH, open: true }]);
 });
 
-Deno.test("buildSceneSlots — a midnight-crossing slot is one mark per day, clipped at the seam", () => {
+test("buildSceneSlots — a midnight-crossing slot is one mark per day, clipped at the seam", () => {
 	const slots = buildSceneSlots(week(), [
 		{ start: MONDAY + 23 * HOUR, end: MONDAY + 25 * HOUR, open: false },
 	], PPH);
@@ -577,7 +578,7 @@ Deno.test("buildSceneSlots — a midnight-crossing slot is one mark per day, cli
 	]);
 });
 
-Deno.test("buildSceneSlots — a slot outside the columns, or with no length, is dropped", () => {
+test("buildSceneSlots — a slot outside the columns, or with no length, is dropped", () => {
 	assertEquals(
 		buildSceneSlots(week(), [
 			{ start: MONDAY - 2 * HOUR, end: MONDAY - HOUR, open: true },
@@ -589,7 +590,7 @@ Deno.test("buildSceneSlots — a slot outside the columns, or with no length, is
 	assertEquals(buildSceneSlots([], [{ start: MONDAY, end: MONDAY + HOUR, open: true }], PPH), []);
 });
 
-Deno.test("buildSceneSlots — non-contiguous columns are bisected, as the held-focus block makes them", () => {
+test("buildSceneSlots — non-contiguous columns are bisected, as the held-focus block makes them", () => {
 	const columns: SceneColumnSpec[] = [
 		{ column: 0, dayStart: MONDAY + 7 * 24 * HOUR, top: 2000 },
 		{ column: 0, dayStart: MONDAY, top: 0 },

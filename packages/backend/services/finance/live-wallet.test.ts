@@ -20,6 +20,8 @@ import {
 } from "./live-wallet.ts";
 import type { LedgerTotalRow } from "./wallet-ledger.ts";
 import { expandCapabilities, type WalletAccount } from "./wallet-scope.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /** A projector that prices every amount in its own currency, so a test reads the stored figures. */
 function projector(): MoneyProjector {
@@ -116,14 +118,14 @@ function moneySwitch<T>(on: boolean, fn: () => T): T {
 		FINANCE_BACKEND_LIVE: on ? "true" : "false",
 		USE_MOCKS: "false",
 		VITE_USE_MOCKS: undefined,
-		SUPABASE_URL: Deno.env.get("SUPABASE_URL") ?? "http://127.0.0.1:59999",
-		SUPABASE_ANON_KEY: Deno.env.get("SUPABASE_ANON_KEY") ?? "anon-key",
+		SUPABASE_URL: process.env.SUPABASE_URL ?? "http://127.0.0.1:59999",
+		SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "anon-key",
 	};
-	const prior = new Map(Object.keys(vars).map((key) => [key, Deno.env.get(key)]));
+	const prior = new Map(Object.keys(vars).map((key) => [key, process.env[key]]));
 	const apply = (values: Iterable<[string, string | undefined]>) => {
 		for (const [key, value] of values) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	apply(Object.entries(vars));
@@ -134,7 +136,7 @@ function moneySwitch<T>(on: boolean, fn: () => T): T {
 	}
 }
 
-Deno.test("actionsFor: with the money switch off, every offered action is drawn locked with its reason", () => {
+test("actionsFor: with the money switch off, every offered action is drawn locked with its reason", () => {
 	const caps = ["view", "add_funds", "spend", "distribute", "withdraw", "manage_billing"];
 	const off = moneySwitch(
 		false,
@@ -168,7 +170,7 @@ Deno.test("actionsFor: with the money switch off, every offered action is drawn 
 	);
 });
 
-Deno.test("actionsFor: Convert is offered to an owner or a distribute holder, locked until conversion is priced (FBP DB18)", () => {
+test("actionsFor: Convert is offered to an owner or a distribute holder, locked until conversion is priced (FBP DB18)", () => {
 	const off = moneySwitch(
 		true,
 		() => actionsFor("personal", SELLER, [SELLER], null, [], true, false),
@@ -227,7 +229,7 @@ Deno.test("actionsFor: Convert is offered to an owner or a distribute holder, lo
 	);
 });
 
-Deno.test("conversionPricedOf reads fx_checkout_enabled as finance.fn_fx_checkout_enabled does", () => {
+test("conversionPricedOf reads fx_checkout_enabled as finance.fn_fx_checkout_enabled does", () => {
 	const off = [{ key: "fx_checkout_enabled", value: false }];
 	const on = [{ key: "fx_checkout_enabled", value: true }];
 	const honoured = [{ key: "fx_checkout_enabled", value: false }, {
@@ -242,7 +244,7 @@ Deno.test("conversionPricedOf reads fx_checkout_enabled as finance.fn_fx_checkou
 	assertFalse(conversionPricedOf([], undefined), "unset is off");
 });
 
-Deno.test("actionsFor: a holder is offered every automation, locked with its reason, never dropped", () => {
+test("actionsFor: a holder is offered every automation, locked with its reason, never dropped", () => {
 	assertEquals(ELIGIBLE.status, "eligible");
 	const out = moneySwitch(
 		true,
@@ -268,7 +270,7 @@ Deno.test("actionsFor: a holder is offered every automation, locked with its rea
 	assertEquals(out.recurring, ALL_RULE_ACTIONS, "the owner of a personal wallet changes its rules");
 });
 
-Deno.test("payoutRunLabel: a schedule says when it next pays, and a paused one never reads as running", () => {
+test("payoutRunLabel: a schedule says when it next pays, and a paused one never reads as running", () => {
 	const weekly = { mode: "scheduled_weekly" as const, active: true };
 	assertEquals(
 		payoutRunLabel(weekly, { kind: "waiting", nextRunAt: new Date("2026-11-16T00:00:00Z") }),
@@ -293,13 +295,13 @@ Deno.test("payoutRunLabel: a schedule says when it next pays, and a paused one n
 	assertEquals(payoutRunLabel({ mode: "manual", active: true }, { kind: "off" }), null);
 });
 
-Deno.test("actionsFor: a member holding nothing is offered nothing, so nothing is locked", () => {
+test("actionsFor: a member holding nothing is offered nothing, so nothing is locked", () => {
 	const viewer = account("team", ["view"]);
 	const out = actionsFor("team", viewer, [SELLER, viewer], null, [], true, true);
 	assertEquals([out.offered, out.unavailable, out.locks, out.recurring], [[], [], [], []]);
 });
 
-Deno.test("actionsFor: the pot actions are offered to whom the pot doors accept", () => {
+test("actionsFor: the pot actions are offered to whom the pot doors accept", () => {
 	const both = ["save_pot", "move_pot"];
 	assertEquals(
 		actionsFor("personal", SELLER, [SELLER], null, [], true, false).pots,
@@ -317,7 +319,7 @@ Deno.test("actionsFor: the pot actions are offered to whom the pot doors accept"
 	assertEquals(pots(["view"]), []);
 });
 
-Deno.test("actionsFor: each lock follows the control it locks", () => {
+test("actionsFor: each lock follows the control it locks", () => {
 	const lockOf = (caps: string[]) =>
 		actionsFor("team", account("team", caps), [SELLER], null, [], true, true).locks.map((l) =>
 			l.code
@@ -337,7 +339,7 @@ Deno.test("actionsFor: each lock follows the control it locks", () => {
 	);
 });
 
-Deno.test("actionsFor: money its pots earmark is not the wallet's to move (fn_available_cents)", () => {
+test("actionsFor: money its pots earmark is not the wallet's to move (fn_available_cents)", () => {
 	const all = account("personal", ["manage_members"], 10_000);
 	const out = moneySwitch(
 		true,
@@ -365,7 +367,7 @@ Deno.test("actionsFor: money its pots earmark is not the wallet's to move (fn_av
 	);
 });
 
-Deno.test("actionsFor: the processor reason follows processorLive, and walletProcessor drives it in development", () => {
+test("actionsFor: the processor reason follows processorLive, and walletProcessor drives it in development", () => {
 	const caps = ["view", "add_funds", "withdraw", "manage_billing"];
 	const down = moneySwitch(
 		true,
@@ -387,7 +389,7 @@ Deno.test("actionsFor: the processor reason follows processorLive, and walletPro
 	assert(processorLiveOf({ dev: { verification: "ready", processor: "up" } }));
 });
 
-Deno.test("actionsFor: recurring deposits are changed by an add_funds holder on a vault, and no one else", () => {
+test("actionsFor: recurring deposits are changed by an add_funds holder on a vault, and no one else", () => {
 	const funder = account("team", ["view", "add_funds"]);
 	assertEquals(
 		actionsFor("team", funder, [SELLER], null, [], true, true).recurring,
@@ -399,7 +401,7 @@ Deno.test("actionsFor: recurring deposits are changed by an add_funds holder on 
 // #endregion
 
 // #region V6: decidable
-Deno.test("decidable: an approver decides a colleague's pending request, and no one else does", () => {
+test("decidable: an approver decides a colleague's pending request, and no one else does", () => {
 	const viewer = "u-viewer";
 	const request = { requested_by: "u-hannah", status: "pending" };
 	assert(decidableBy(viewer, ["view", "approve_spend"], request), "a pure approver");
@@ -423,7 +425,7 @@ Deno.test("decidable: an approver decides a colleague's pending request, and no 
 // #endregion
 
 // #region A7 + N20: the smoother per currency, in minor units
-Deno.test("smoother: with a row per currency the read picks one and never hides an enrolment", () => {
+test("smoother: with a row per currency the read picks one and never hides an enrolment", () => {
 	const usd = smoother("USD", true, 600_000);
 	const eur = smoother("EUR", false);
 	assertEquals(
@@ -442,7 +444,7 @@ Deno.test("smoother: with a row per currency the read picks one and never hides 
 	assertEquals(smootherRowFor([], "USD"), null);
 });
 
-Deno.test("smoother: the smoothed figure floors its fee in minor units, at the fee the row captured", () => {
+test("smoother: the smoothed figure floors its fee in minor units, at the fee the row captured", () => {
 	const state = smootherState(projector(), smoother("USD", true, 333_333), "USD", [], PARAMS);
 	assertEquals(state.status, "enrolled");
 	assertEquals(state.feeBp, 50);
@@ -451,7 +453,7 @@ Deno.test("smoother: the smoothed figure floors its fee in minor units, at the f
 	assertEquals([state.projected?.minor, state.projected?.currency], [331_667, "USD"]);
 });
 
-Deno.test("smoother: the gate counts earnings in its own currency, at today's params", () => {
+test("smoother: the gate counts earnings in its own currency, at today's params", () => {
 	const params = walletParamsOf([
 		{ key: "income_smoother_fee_bp", value: 75 },
 		{ key: "income_smoother_min_months", value: 3 },
@@ -472,7 +474,7 @@ Deno.test("smoother: the gate counts earnings in its own currency, at today's pa
 // #endregion
 
 // #region N21: the params the server applies
-Deno.test("params: each reads its row, else the database's own fallback", () => {
+test("params: each reads its row, else the database's own fallback", () => {
 	assertEquals(walletParamsOf([]), {
 		pendingReleaseDays: 7,
 		smootherFeeBp: 50,
@@ -492,7 +494,7 @@ Deno.test("params: each reads its row, else the database's own fallback", () => 
 // #endregion
 
 // #region N22: on hold is read and kept apart
-Deno.test("pending: on-hold rows are read as their own figure, net of what a chargeback took", () => {
+test("pending: on-hold rows are read as their own figure, net of what a chargeback took", () => {
 	const row = (id: string, state: string, amount: number, recovered = 0) => ({
 		id,
 		escrow_id: `e-${id}`,
@@ -521,7 +523,7 @@ Deno.test("pending: on-hold rows are read as their own figure, net of what a cha
 // #endregion
 
 // #region R10: a statement is a document with a PDF
-Deno.test("statements: an issued statement carries its own figures and its PDF", () => {
+test("statements: an issued statement carries its own figures and its PDF", () => {
 	const issued = {
 		id: "5d0c2a1e-7b3f-4c8d-9e0f-1a2b3c4d5e6f",
 		period_start: "2026-09-01T00:00:00+00:00",
@@ -557,7 +559,7 @@ function entityAccount(
 	};
 }
 
-Deno.test("payoutBankFailed: a payout the bank refused raises it until a later bank payout re-pays it", () => {
+test("payoutBankFailed: a payout the bank refused raises it until a later bank payout re-pays it", () => {
 	assert(payoutBankFailed(SELLER, [{ bank_status: "failed" }]), "refused, nothing re-paid it");
 	assert(
 		payoutBankFailed(SELLER, [{ bank_status: "paid" }, { bank_status: "failed" }]),
@@ -576,7 +578,7 @@ Deno.test("payoutBankFailed: a payout the bank refused raises it until a later b
 	assertFalse(payoutBankFailed(SELLER, []), "no payout at all");
 });
 
-Deno.test("payoutBankFailed: raised only for a viewer the door tells — the owner or a withdraw holder", () => {
+test("payoutBankFailed: raised only for a viewer the door tells — the owner or a withdraw holder", () => {
 	const failed = [{ bank_status: "failed" as const }];
 	assert(payoutBankFailed(entityAccount("team", ["withdraw"], "northloop"), failed));
 	assert(
@@ -590,7 +592,7 @@ Deno.test("payoutBankFailed: raised only for a viewer the door tells — the own
 	assertFalse(payoutBankFailed(entityAccount("team", ["add_funds"], "northloop"), failed));
 });
 
-Deno.test("payoutDetailsHref: the payout details the door's notice links, at their current address", () => {
+test("payoutDetailsHref: the payout details the door's notice links, at their current address", () => {
 	assertEquals(payoutDetailsHref(SELLER), "/settings/verification#payouts");
 	assertEquals(
 		payoutDetailsHref(entityAccount("team", ["withdraw"], "northloop")),

@@ -25,9 +25,11 @@ import {
 	FEEDBACK_VOTES_PER_HOUR,
 	FeedbackStatusEventRowSchema,
 } from "./feedback.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 /** The text of one named region of a migration. */
 function region(file: string, name: string): string {
@@ -53,24 +55,24 @@ function fn(name: string): string {
 }
 
 // #region Vocabulary
-Deno.test("the status CHECK is FEEDBACK_STATES, value for value and in order", () => {
+test("the status CHECK is FEEDBACK_STATES, value for value and in order", () => {
 	assertStringIncludes(TABLES, `status IN (${quoted(FEEDBACK_STATES)})`);
 	assertStringIncludes(TABLES, `to_status IN (${quoted(FEEDBACK_STATES)})`);
 });
 
-Deno.test("the category CHECK is FEEDBACK_CATEGORIES, and the door accepts the same set", () => {
+test("the category CHECK is FEEDBACK_CATEGORIES, and the door accepts the same set", () => {
 	assertStringIncludes(TABLES, `category IN (${quoted(FEEDBACK_CATEGORIES)})`);
 	assertStringIncludes(fn("submit_feedback_idea"), quoted(FEEDBACK_CATEGORIES));
 });
 
-Deno.test("the notification labels are the board's labels", () => {
+test("the notification labels are the board's labels", () => {
 	const body = fn("fn_feedback_state_label");
 	for (const state of FEEDBACK_STATES) {
 		assertStringIncludes(body, `WHEN '${state}' THEN '${FEEDBACK_STATE_LABEL[state]}'`);
 	}
 });
 
-Deno.test("fn_feedback_move_legal is FEEDBACK_MOVES", () => {
+test("fn_feedback_move_legal is FEEDBACK_MOVES", () => {
 	const body = fn("fn_feedback_move_legal");
 	for (const state of FEEDBACK_STATES) {
 		const to = FEEDBACK_MOVES[state];
@@ -87,7 +89,7 @@ Deno.test("fn_feedback_move_legal is FEEDBACK_MOVES", () => {
 // #endregion
 
 // #region Who sees and who votes
-Deno.test("the public SELECT policy and the visibility helper name FEEDBACK_PUBLIC_STATES", () => {
+test("the public SELECT policy and the visibility helper name FEEDBACK_PUBLIC_STATES", () => {
 	assertStringIncludes(POLICIES, `USING (status IN (${quoted(FEEDBACK_PUBLIC_STATES)}))`);
 	assertStringIncludes(
 		fn("fn_feedback_idea_visible"),
@@ -97,7 +99,7 @@ Deno.test("the public SELECT policy and the visibility helper name FEEDBACK_PUBL
 	assertStringIncludes(POLICIES, "USING (security.is_admin())");
 });
 
-Deno.test("both vote doors accept exactly FEEDBACK_VOTABLE_STATES", () => {
+test("both vote doors accept exactly FEEDBACK_VOTABLE_STATES", () => {
 	for (const door of ["vote_feedback_idea", "unvote_feedback_idea"]) {
 		assertStringIncludes(fn(door), `v_idea.status NOT IN (${quoted(FEEDBACK_VOTABLE_STATES)})`);
 	}
@@ -105,7 +107,7 @@ Deno.test("both vote doors accept exactly FEEDBACK_VOTABLE_STATES", () => {
 // #endregion
 
 // #region Bounds and rate limits
-Deno.test("the submit door's bounds are the Zod bounds", () => {
+test("the submit door's bounds are the Zod bounds", () => {
 	const body = fn("submit_feedback_idea");
 	assertStringIncludes(
 		body,
@@ -126,7 +128,7 @@ Deno.test("the submit door's bounds are the Zod bounds", () => {
 	);
 });
 
-Deno.test("the rate limits are FEEDBACK_IDEAS_PER_DAY and FEEDBACK_VOTES_PER_HOUR", () => {
+test("the rate limits are FEEDBACK_IDEAS_PER_DAY and FEEDBACK_VOTES_PER_HOUR", () => {
 	const submit = fn("submit_feedback_idea");
 	assertStringIncludes(submit, `IF v_recent >= ${FEEDBACK_IDEAS_PER_DAY} THEN`);
 	assertStringIncludes(submit, "created_at > now() - interval '24 hours'");
@@ -135,7 +137,7 @@ Deno.test("the rate limits are FEEDBACK_IDEAS_PER_DAY and FEEDBACK_VOTES_PER_HOU
 	assertStringIncludes(vote, "created_at > now() - interval '1 hour'");
 });
 
-Deno.test("both rate limits count under one per-person lock, taken before the count", () => {
+test("both rate limits count under one per-person lock, taken before the count", () => {
 	const lock = "PERFORM pg_advisory_xact_lock(hashtext('community.feedback:' || v_uid::text));";
 	for (const door of ["submit_feedback_idea", "vote_feedback_idea"]) {
 		const body = fn(door);
@@ -148,7 +150,7 @@ Deno.test("both rate limits count under one per-person lock, taken before the co
 	assert(vote.indexOf(lock) < vote.indexOf("community.fn_feedback_idea_for_caller(p_slug)"));
 });
 
-Deno.test("one moderation call runs the move, then the response, in one statement", () => {
+test("one moderation call runs the move, then the response, in one statement", () => {
 	const body = fn("moderate_feedback_idea");
 	const move = body.indexOf("community.set_feedback_idea_status(p_slug, p_status, p_note)");
 	const respond = body.indexOf("community.respond_to_feedback_idea(p_slug, p_response)");
@@ -166,27 +168,27 @@ function grantedColumns(table: string): string[] {
 	return match[1].split(",").map((c) => c.trim()).filter(Boolean);
 }
 
-Deno.test("clients read exactly the idea columns the row schema declares — never the evidence", () => {
+test("clients read exactly the idea columns the row schema declares — never the evidence", () => {
 	const granted = grantedColumns("community.feedback_ideas");
 	assertEquals([...granted].sort(), [...FEEDBACK_IDEA_COLUMNS].sort());
 	assert(!granted.includes("pii_categories"));
 	assert(!granted.includes("team_response_by"));
 });
 
-Deno.test("clients read exactly the history columns the row schema declares — never the operator side", () => {
+test("clients read exactly the history columns the row schema declares — never the operator side", () => {
 	const granted = grantedColumns("community.feedback_status_events");
 	assertEquals([...granted].sort(), Object.keys(FeedbackStatusEventRowSchema.shape).sort());
 	assert(!granted.includes("actor_id"));
 	assert(!granted.includes("note"));
 });
 
-Deno.test("every door answers the row schema's columns plus viewer_voted", () => {
+test("every door answers the row schema's columns plus viewer_voted", () => {
 	const body = fn("fn_feedback_idea_json");
 	const keys = [...body.matchAll(/'([a-z_]+)', /g)].map((m) => m[1]);
 	assertEquals(keys.sort(), [...FEEDBACK_IDEA_COLUMNS, "viewer_voted"].sort());
 });
 
-Deno.test("no client role may write a board table", () => {
+test("no client role may write a board table", () => {
 	for (const verb of ["INSERT", "UPDATE", "DELETE", "ALL"]) {
 		assert(!new RegExp(`GRANT[^;]*\\b${verb}\\b`).test(GRANTS), `a client grant names ${verb}`);
 	}

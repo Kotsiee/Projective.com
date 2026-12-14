@@ -14,6 +14,8 @@ import {
 	type ModuleCommit,
 } from "./header-model.ts";
 import { bandSubViewsFor, MEMBERS_CHART } from "./sub-views.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The workspace header band (Teams work order L2): Decision #220's three regions, at most one filled
@@ -88,7 +90,7 @@ const keys = (rows: { key?: string; separator?: boolean }[]) =>
 // #endregion
 
 // #region One filled control
-Deno.test("header: at most ONE filled action in any module, for any viewer and commit", () => {
+test("header: at most ONE filled action in any module, for any viewer and commit", () => {
 	const commits: (ModuleCommit | null)[] = [null, commit(1), commit(2), commit(3)];
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const module of MODULES) {
@@ -106,13 +108,13 @@ Deno.test("header: at most ONE filled action in any module, for any viewer and c
 	}
 });
 
-Deno.test("header (#306): no flat utilities — Share profile is the kebab's Copy profile link", () => {
+test("header (#306): no flat utilities — Share profile is the kebab's Copy profile link", () => {
 	const model = headerBand(input());
 	assertEquals(model.utilities, []);
 	assert(model.utilities.every((u) => !isFilledTier(u.tier)));
 });
 
-Deno.test("header: the module's commit is the band's, untouched (Members publishes none)", () => {
+test("header: the module's commit is the band's, untouched (Members publishes none)", () => {
 	assertEquals(headerBand(input()).commit, null);
 	const publish = commit(3);
 	assertEquals(headerBand(input({ module: "settings", commit: publish })).commit, publish);
@@ -120,7 +122,7 @@ Deno.test("header: the module's commit is the band's, untouched (Members publish
 // #endregion
 
 // #region Archive and the kebab
-Deno.test("header: Archive… only with archive_entity, never on an archived entity", () => {
+test("header: Archive… only with archive_entity, never on an archived entity", () => {
 	for (const module of MODULES) {
 		for (const status of ["draft", "active", "archived"] as WorkspaceStatus[]) {
 			for (const capabilities of [OWNER, NO_ARCHIVE, MEMBER]) {
@@ -135,7 +137,7 @@ Deno.test("header: Archive… only with archive_entity, never on an archived ent
 	}
 });
 
-Deno.test("header: a business offers Archive… only when the server says it would go through", () => {
+test("header: a business offers Archive… only when the server says it would go through", () => {
 	// The server's `viewerCan.archive` already folds in archive_entity, the status and the blockers —
 	// an owner with a wallet balance holds archive_entity yet must not be offered a confirm that fails.
 	for (const status of ["draft", "active", "archived"] as WorkspaceStatus[]) {
@@ -159,7 +161,7 @@ Deno.test("header: a business offers Archive… only when the server says it wou
 	assert(headerMenu(team.menu, NOOP).some((r) => r.key === "archive"));
 });
 
-Deno.test("header: a team with a held escrow or live work is not offered Archive… (C6)", () => {
+test("header: a team with a held escrow or live work is not offered Archive… (C6)", () => {
 	for (const status of ["draft", "active"] as WorkspaceStatus[]) {
 		const blocked = headerBand(input({ module: "overview", status, archiveBlocked: true }));
 		assert(!headerMenu(blocked.menu, NOOP).some((r) => r.key === "archive"), status);
@@ -177,7 +179,7 @@ Deno.test("header: a team with a held escrow or live work is not offered Archive
 	);
 });
 
-Deno.test("header: the kebab carries the profile, Copy profile link, Transfer ownership…, Archive", () => {
+test("header: the kebab carries the profile, Copy profile link, Transfer ownership…, Archive", () => {
 	const rows = headerMenu(headerBand(input({ module: "overview" })).menu, NOOP);
 	assertEquals(keys(rows), ["view-profile", "copy-link", "members", "archive"]);
 	const byKey = Object.fromEntries(rows.filter((r) => r.key).map((r) => [r.key, r]));
@@ -198,7 +200,7 @@ Deno.test("header: the kebab carries the profile, Copy profile link, Transfer ow
 	assertEquals(rows.filter((r) => r.separator).length, 3);
 });
 
-Deno.test("header: a member leaves; on Members the row is left to the viewer's own roster row", () => {
+test("header: a member leaves; on Members the row is left to the viewer's own roster row", () => {
 	const member = headerMenu(headerBand(input({ module: "roles", owner: false })).menu, NOOP);
 	assertEquals(member.find((r) => r.key === "members")?.label, "Leave team…");
 	const biz = headerMenu(
@@ -214,7 +216,7 @@ Deno.test("header: a member leaves; on Members the row is left to the viewer's o
 	);
 });
 
-Deno.test("header: the kebab's rows run the band's handlers", () => {
+test("header: the kebab's rows run the band's handlers", () => {
 	let copied = 0;
 	let asked = 0;
 	const rows = headerMenu(headerBand(input()).menu, {
@@ -229,7 +231,7 @@ Deno.test("header: the kebab's rows run the band's handlers", () => {
 // #endregion
 
 // #region Regions
-Deno.test("header: identity is the module title over name · @handle (· acting)", () => {
+test("header: identity is the module title over name · @handle (· acting)", () => {
 	const model = headerBand(input());
 	assertEquals(model.title, "Members");
 	assertEquals(model.meta, ["North Loop", "@north-loop"]);
@@ -241,7 +243,7 @@ Deno.test("header: identity is the module title over name · @handle (· acting)
 	assertEquals(headerBand(input({ kind: "business" })).menuLabel, "Business actions");
 });
 
-Deno.test("header: the centred view toolbar appears only when the module leaves its views to it", () => {
+test("header: the centred view toolbar appears only when the module leaves its views to it", () => {
 	// Projects partitions its body on both kinds (Decision #724): a team's Active · Proposals, a
 	// business's Commissioned · Drafts — Drafts only for a manage_projects holder, so a business member
 	// offered one view gets no tabs.
@@ -271,7 +273,7 @@ Deno.test("header: the centred view toolbar appears only when the module leaves 
  * these read its source: what it draws, and that the kebab and the right-click open ONE model.
  */
 function source(file: string): string {
-	return Deno.readTextFileSync(new URL(file, import.meta.url))
+	return readFileSync(new URL(file, import.meta.url), "utf8")
 		.replaceAll("\r\n", "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -282,7 +284,7 @@ const MENU = source("../components/EntityMenu.tsx");
 const COMMIT = source("../components/ModuleCommitButton.tsx");
 const LANE = source("../islands/WorkspaceLane.island.tsx");
 
-Deno.test("header band: no raw <button>, no action-styled anchor, no hand-rolled tab strip", () => {
+test("header band: no raw <button>, no action-styled anchor, no hand-rolled tab strip", () => {
 	assert(!/<button\b/.test(BAND), "the band renders a raw <button>");
 	assert(!/<a\b[^>]*class="[^"]*action/.test(BAND), "the band renders an action-styled <a>");
 	assert(!/<a\b/.test(BAND), "the band renders a raw <a>");
@@ -291,7 +293,7 @@ Deno.test("header band: no raw <button>, no action-styled anchor, no hand-rolled
 	assert(!/<TabMenu\b/.test(BAND), "the band draws a TabMenu");
 });
 
-Deno.test("header band (#319): a hub is link tabs; only in-place sub-views are a Select", () => {
+test("header band (#319): a hub is link tabs; only in-place sub-views are a Select", () => {
 	// The hub's pages are addresses, so they are the channel header's link tabs — real anchors, never a
 	// picker that navigates (#307 (d)). The Select is left to a module's in-place sub-views, and the
 	// band offers none for a module that draws its own (Members).
@@ -310,7 +312,7 @@ Deno.test("header band (#319): a hub is link tabs; only in-place sub-views are a
 	assert(/bandSubViewsFor\(/.test(BAND), "the band offers views a module draws itself");
 });
 
-Deno.test("header band (#306): the lane head and the band draw the ONE EntityMenu", () => {
+test("header band (#306): the lane head and the band draw the ONE EntityMenu", () => {
 	assertEquals(BAND.match(/<EntityMenu\b/g)?.length, 1);
 	assertEquals(LANE.match(/<EntityMenu\b/g)?.length, 1);
 	assert(
@@ -345,7 +347,7 @@ function buttonElements(text: string): string[] {
 	return out;
 }
 
-Deno.test("header band: only the commit can fill — every other Button is outlined or text", () => {
+test("header band: only the commit can fill — every other Button is outlined or text", () => {
 	const [body] = BAND.split("function CommitButton");
 	const commitButton = COMMIT;
 	assertEquals(buttonElements(body).length, 0, "the band draws a Button outside the commit");
@@ -357,16 +359,17 @@ Deno.test("header band: only the commit can fill — every other Button is outli
 	assert(/\bstructural\b/.test(commitButton), "tier 2 is the structural tone");
 });
 
-Deno.test("header band: Archive confirms as a danger before anything changes", () => {
+test("header band: Archive confirms as a danger before anything changes", () => {
 	assert(/<ConfirmDialog\b[\s\S]*?acceptSeverity="danger"/.test(MENU));
 	assert(/archive: \(\) => \{\s*confirmArchive\.value = true;/.test(MENU));
 	assert(/viewerCanArchive: ws\.viewerCan\?\.archive/.test(BAND), "a business asks the server");
 	assert(/viewerCanArchive: detail\.viewerCan\?\.archive/.test(LANE), "…in the lane head too");
 });
 
-Deno.test("header band: its state, actions, kebab and render regions are grouped (§7)", () => {
-	const raw = Deno.readTextFileSync(
+test("header band: its state, actions, kebab and render regions are grouped (§7)", () => {
+	const raw = readFileSync(
 		new URL("../islands/WorkspaceHeaderBand.island.tsx", import.meta.url),
+		"utf8",
 	);
 	const opened = raw.match(/#region\b/g)?.length ?? 0;
 	assert(opened >= 6, `only ${opened} regions`);

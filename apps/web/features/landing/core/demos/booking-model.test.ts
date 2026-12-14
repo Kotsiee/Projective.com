@@ -57,6 +57,7 @@ import {
 	whenLabel,
 	zoneCity,
 } from "./booking-model.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 /** The state after a script, from the opening state. */
@@ -78,7 +79,7 @@ const offered = (): BookingState => after([{ type: "propose_group" }]);
 // #endregion
 
 // #region Fixtures are the product's shapes
-Deno.test("booking fixtures: the grid, roster, host and offers parse as the real scheduling shapes", () => {
+test("booking fixtures: the grid, roster, host and offers parse as the real scheduling shapes", () => {
 	assertEquals(SlotGridSchema.parse(BOOKING_GRID), BOOKING_GRID);
 	assertEquals(SchedulingPartySchema.parse(HOST), HOST);
 	for (const attendee of GROUP_ROSTER) assertEquals(EventAttendeeSchema.parse(attendee), attendee);
@@ -91,7 +92,7 @@ Deno.test("booking fixtures: the grid, roster, host and offers parse as the real
 	}
 });
 
-Deno.test("booking fixtures: one day in the viewer's zone, its rail counts matching its slots", () => {
+test("booking fixtures: one day in the viewer's zone, its rail counts matching its slots", () => {
 	const [day] = BOOKING_GRID.days;
 	assertEquals(BOOKING_GRID.days.length, 1);
 	assertEquals(day.key, BOOKING_DAY_KEY);
@@ -106,14 +107,14 @@ Deno.test("booking fixtures: one day in the viewer's zone, its rail counts match
 // #endregion
 
 // #region Time zones (J8)
-Deno.test("zones: now is Tue 20 Oct 2026, 9:00 am in London, five hours ahead of New York", () => {
+test("zones: now is Tue 20 Oct 2026, 9:00 am in London, five hours ahead of New York", () => {
 	assertEquals(dayLabel(BOOKING_NOW_MS, VIEWER_ZONE), "Tue 20 Oct");
 	assertEquals(timeLabel(BOOKING_NOW_MS, VIEWER_ZONE), "9:00 am");
 	assertEquals(timeLabel(BOOKING_NOW_MS, FREELANCER_ZONE), "4:00 am");
 	assertEquals(new Date(BOOKING_NOW_MS).toISOString(), "2026-10-20T08:00:00.000Z");
 });
 
-Deno.test("zones: each slot is one instant, shown on the London clock with the New York clock beside it", () => {
+test("zones: each slot is one instant, shown on the London clock with the New York clock beside it", () => {
 	const london = daySlots().map((s) => timeLabel(s.startsAt, VIEWER_ZONE));
 	const newYork = daySlots().map((s) => timeLabel(s.startsAt, FREELANCER_ZONE));
 	assertEquals(london, ["2:00 pm", "3:00 pm", "4:00 pm", "5:00 pm"]);
@@ -125,7 +126,7 @@ Deno.test("zones: each slot is one instant, shown on the London clock with the N
 	}
 });
 
-Deno.test("zones: the note names both cities, verbatim (§4.4)", () => {
+test("zones: the note names both cities, verbatim (§4.4)", () => {
 	assertEquals(zoneCity(VIEWER_ZONE), "London");
 	assertEquals(zoneCity(FREELANCER_ZONE), "New York");
 	assertEquals(
@@ -134,7 +135,7 @@ Deno.test("zones: the note names both cities, verbatim (§4.4)", () => {
 	);
 });
 
-Deno.test("zones: labels are built from zone parts, so midnight and noon read as the product's twelve-hour clock", () => {
+test("zones: labels are built from zone parts, so midnight and noon read as the product's twelve-hour clock", () => {
 	const midnight = Date.UTC(2026, 9, 19, 23, 0);
 	const noon = Date.UTC(2026, 9, 20, 11, 30);
 	assertEquals(timeLabel(midnight, VIEWER_ZONE), "12:00 am");
@@ -145,7 +146,7 @@ Deno.test("zones: labels are built from zone parts, so midnight and noon read as
 // #endregion
 
 // #region Picking and booking (J9, J2)
-Deno.test("slots: taken times stay on the list, and picking one is refused with the state unchanged", () => {
+test("slots: taken times stay on the list, and picking one is refused with the state unchanged", () => {
 	const taken = daySlots().filter((s) => !s.available);
 	assertEquals(taken.length, 2);
 	const open = createBooking();
@@ -157,7 +158,7 @@ Deno.test("slots: taken times stay on the list, and picking one is refused with 
 	}
 });
 
-Deno.test("slots: the reason is named only in the accessible name, as SlotPicker names it", () => {
+test("slots: the reason is named only in the accessible name, as SlotPicker names it", () => {
 	const names = daySlots().map((s) => slotSummary(s, VIEWER_ZONE));
 	assertEquals(names, [
 		"2:00 pm, already booked",
@@ -167,7 +168,7 @@ Deno.test("slots: the reason is named only in the accessible name, as SlotPicker
 	]);
 });
 
-Deno.test("slots: a pick toggles, and a second pick replaces the first (single-select)", () => {
+test("slots: a pick toggles, and a second pick replaces the first (single-select)", () => {
 	const picked = reduceBooking(createBooking(), { type: "pick", slotId: "slot-1500" });
 	assertEquals(picked.outcome, { kind: "picked", slotId: "slot-1500" });
 	assertEquals(picked.state.selectedId, "slot-1500");
@@ -178,7 +179,7 @@ Deno.test("slots: a pick toggles, and a second pick replaces the first (single-s
 	assertEquals(cleared.state.selectedId, null);
 });
 
-Deno.test("booking: needs a pick, holds the payment, and then fixes the pick", () => {
+test("booking: needs a pick, holds the payment, and then fixes the pick", () => {
 	assertEquals(reduceBooking(createBooking(), { type: "book" }).outcome, {
 		kind: "refused",
 		reason: "nothing_picked",
@@ -203,7 +204,7 @@ Deno.test("booking: needs a pick, holds the payment, and then fixes the pick", (
 // #endregion
 
 // #region Minimum notice — the provider's own setting
-Deno.test("notice: this provider's 2 hours open the afternoon; the product's 12-hour default would not", () => {
+test("notice: this provider's 2 hours open the afternoon; the product's 12-hour default would not", () => {
 	const DEFAULT_NOTICE_MINUTES = 720; // `DEFAULT_GRID_RULES.minNoticeMinutes`, `call_settings` default
 	assert(PROVIDER_MIN_NOTICE_MINUTES >= 0, "call_settings.min_notice_minutes CHECK (>= 0)");
 	assertEquals(BOOKING_GRID.bookableFrom, BOOKING_NOW_MS + PROVIDER_MIN_NOTICE_MINUTES * 60_000);
@@ -224,7 +225,7 @@ Deno.test("notice: this provider's 2 hours open the afternoon; the product's 12-
 // #endregion
 
 // #region The 12-hour lockout (J11)
-Deno.test("lockout: every bookable time starts under 12 hours away, so moving it is refused", () => {
+test("lockout: every bookable time starts under 12 hours away, so moving it is refused", () => {
 	for (const slot of daySlots().filter((s) => s.available)) {
 		assert(slot.startsAt - BOOKING_NOW_MS < RESCHEDULE_LOCKOUT_MS);
 		assertFalse(canReschedule(BOOKING_NOW_MS, slot.startsAt));
@@ -236,7 +237,7 @@ Deno.test("lockout: every bookable time starts under 12 hours away, so moving it
 	}
 });
 
-Deno.test("lockout: a one-to-one is two people (the other party confirms), and there is nothing to move before booking", () => {
+test("lockout: a one-to-one is two people (the other party confirms), and there is nothing to move before booking", () => {
 	assertEquals(rescheduleModeFor(2), "counterparty");
 	assertEquals(reduceBooking(createBooking(), { type: "propose_one_to_one" }).outcome, {
 		kind: "refused",
@@ -246,7 +247,7 @@ Deno.test("lockout: a one-to-one is two people (the other party confirms), and t
 // #endregion
 
 // #region The group vote (J10, Decision #71)
-Deno.test("group: the host plus three attendees settle by vote; the host never votes; two of three carry", () => {
+test("group: the host plus three attendees settle by vote; the host never votes; two of three carry", () => {
 	assertEquals(GROUP_ROSTER.length, 4);
 	assertEquals(rescheduleModeFor(GROUP_ROSTER.length), "vote");
 	assertEquals(GROUP_ROSTER.filter((a) => a.role === "host").length, 1);
@@ -256,7 +257,7 @@ Deno.test("group: the host plus three attendees settle by vote; the host never v
 	assertEquals(GROUP_ROSTER.find((a) => a.isViewer)?.id, VIEWER_ATTENDEE_ID);
 });
 
-Deno.test("group: proposing opens a vote on the host's two new times, closing at the product's deadline", () => {
+test("group: proposing opens a vote on the host's two new times, closing at the product's deadline", () => {
 	const result = reduceBooking(createBooking(), { type: "propose_group" });
 	assertEquals(result.outcome, { kind: "offered" });
 	const { reschedule } = result.state.group;
@@ -275,7 +276,7 @@ Deno.test("group: proposing opens a vote on the host's two new times, closing at
 	});
 });
 
-Deno.test("group: the host's vote is refused, and each attendee votes once", () => {
+test("group: the host's vote is refused, and each attendee votes once", () => {
 	const open = offered();
 	assertEquals(reduceBooking(open, vote("att-maya", "prop-thu")).outcome, {
 		kind: "refused",
@@ -301,7 +302,7 @@ Deno.test("group: the host's vote is refused, and each attendee votes once", () 
 	});
 });
 
-Deno.test("group: the tally reads votes of everyone entitled, and the majority line shows before the close", () => {
+test("group: the tally reads votes of everyone entitled, and the majority line shows before the close", () => {
 	const theo = reduceBooking(offered(), GROUP_SCRIPT[0]);
 	assertEquals(announcementFor(theo), "Thu 22 Oct · 3:00 pm: 1 of 3 votes · needs 2.");
 	assertFalse(groupView(theo.state).majority);
@@ -326,7 +327,7 @@ Deno.test("group: the tally reads votes of everyone entitled, and the majority l
 	assertFalse(view.canVote);
 });
 
-Deno.test("group: two of three for Thursday moves the session there when voting closes", () => {
+test("group: two of three for Thursday moves the session there when voting closes", () => {
 	const voted = after([GROUP_SCRIPT[0], vote(VIEWER_ATTENDEE_ID, "prop-thu")], offered());
 	const closed = reduceBooking(voted, { type: "close_voting" });
 	assertEquals(closed.outcome, { kind: "resolved", proposalId: "prop-thu" });
@@ -356,7 +357,7 @@ Deno.test("group: two of three for Thursday moves the session there when voting 
 	});
 });
 
-Deno.test("group: a split or a silence is no majority, and the original time stands", () => {
+test("group: a split or a silence is no majority, and the original time stands", () => {
 	for (
 		const script of [
 			[GROUP_SCRIPT[0], vote(VIEWER_ATTENDEE_ID, "prop-fri")],
@@ -375,7 +376,7 @@ Deno.test("group: a split or a silence is no majority, and the original time sta
 	}
 });
 
-Deno.test("group: once everyone entitled has voted, the round settles without waiting", () => {
+test("group: once everyone entitled has voted, the round settles without waiting", () => {
 	const all = after(
 		[GROUP_SCRIPT[0], vote(VIEWER_ATTENDEE_ID, "prop-thu"), vote("att-ines", "prop-fri")],
 		offered(),
@@ -387,7 +388,7 @@ Deno.test("group: once everyone entitled has voted, the round settles without wa
 // #endregion
 
 // #region Calendar export (J12)
-Deno.test("calendar: the moved session exports through the order's own links (Google, Outlook, a file)", () => {
+test("calendar: the moved session exports through the order's own links (Google, Outlook, a file)", () => {
 	const links = calendarLinksFor({
 		title: GROUP_SESSION.title,
 		startIso: new Date(GROUP_OFFERS[0].start).toISOString(),
@@ -404,7 +405,7 @@ Deno.test("calendar: the moved session exports through the order's own links (Go
 // #endregion
 
 // #region Copy (§4.4, verbatim)
-Deno.test("copy: the caption, description and microcopy are §4.4's words", () => {
+test("copy: the caption, description and microcopy are §4.4's words", () => {
 	assertEquals(
 		BOOKING_COPY.caption,
 		"Pick a time in your time zone. Moving a group session? Attendees vote.",
@@ -421,7 +422,7 @@ Deno.test("copy: the caption, description and microcopy are §4.4's words", () =
 	assertEquals(BOOKING_COPY.lockout, "Too late to move this. It starts in under 12 hours.");
 });
 
-Deno.test("copy: nothing banned, no sync, no absolutes", () => {
+test("copy: nothing banned, no sync, no absolutes", () => {
 	const all = JSON.stringify(BOOKING_COPY).toLowerCase();
 	for (
 		const banned of [
@@ -439,7 +440,7 @@ Deno.test("copy: nothing banned, no sync, no absolutes", () => {
 // #endregion
 
 // #region Frames
-Deno.test("frames: six, captioned verbatim, each a state the reducer reaches", () => {
+test("frames: six, captioned verbatim, each a state the reducer reaches", () => {
 	const frames = bookingFrames();
 	assertEquals(frames.map((f) => f.caption), [
 		"Times show in your time zone. We tell you the freelancer's too.",
@@ -459,7 +460,7 @@ Deno.test("frames: six, captioned verbatim, each a state the reducer reaches", (
 	]);
 });
 
-Deno.test("frames: their words match their states (3 pm booked, two offers, two of three Thursday, moved)", () => {
+test("frames: their words match their states (3 pm booked, two offers, two of three Thursday, moved)", () => {
 	const [, , three, four, five, six] = bookingFrames();
 	assertEquals(three.state.bookedId, FRAME_SLOT_ID);
 	assertEquals(
@@ -478,7 +479,7 @@ Deno.test("frames: their words match their states (3 pm booked, two offers, two 
 // #endregion
 
 // #region Determinism
-Deno.test("determinism: no clock is read, and a reduction never mutates its input", () => {
+test("determinism: no clock is read, and a reduction never mutates its input", () => {
 	const realNow = Date.now;
 	Date.now = () => {
 		throw new Error("the booking model read the clock");
@@ -500,7 +501,7 @@ Deno.test("determinism: no clock is read, and a reduction never mutates its inpu
 	}
 });
 
-Deno.test("determinism: the shown half follows the visitor and never touches the rest", () => {
+test("determinism: the shown half follows the visitor and never touches the rest", () => {
 	const shown = reduceBooking(createBooking(), { type: "show", view: "group" });
 	assertEquals(shown.outcome, { kind: "shown", view: "group" });
 	assertEquals({ ...shown.state, view: "one_to_one" }, createBooking());

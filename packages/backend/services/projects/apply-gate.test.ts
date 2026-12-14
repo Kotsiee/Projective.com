@@ -5,6 +5,7 @@ import {
 	TEAM_NOT_ACTIVE_NOTICE,
 } from "@projective/types/finance";
 import { allowanceRefusal, teamNotActiveRefusal } from "./apply-gate.ts";
+import { test } from "@projective/testing";
 
 const NOW = "2026-10-16T12:00:00.000Z";
 const TEAM = "a4c25501-0fdd-4abe-a575-ff478daad4fc";
@@ -44,11 +45,11 @@ function refusalFor(overrides: Partial<ProposalAllowanceRow>) {
 }
 
 // #region Pre-flight ordering
-Deno.test("an eligible, published two-member team passes the pre-flight", () => {
+test("an eligible, published two-member team passes the pre-flight", () => {
 	assertStrictEquals(refusalFor({}), null);
 });
 
-Deno.test("the pre-flight names the database's first refusal: permission, status, then size", () => {
+test("the pre-flight names the database's first refusal: permission, status, then size", () => {
 	const cases: Array<[Partial<ProposalAllowanceRow>, string]> = [
 		[{ can_bind_seat: false, team_status: "draft", team_member_count: 1 }, "missing_permission"],
 		[{ team_status: "draft", team_member_count: 1 }, "team_not_active"],
@@ -63,13 +64,13 @@ Deno.test("the pre-flight names the database's first refusal: permission, status
 	}
 });
 
-Deno.test("eligibility refuses while the allowance is meter-only; a spent meter does not", () => {
+test("eligibility refuses while the allowance is meter-only; a spent meter does not", () => {
 	assertStrictEquals(refusalFor({ enforced: false, team_status: "draft" })?.status, 422);
 	assertStrictEquals(refusalFor({ enforced: false, buffer_units: 0 }), null);
 	assertStrictEquals(refusalFor({ enforced: true, buffer_units: 0 })?.status, 422);
 });
 
-Deno.test("the team_not_active 422 carries the notice sentence and the meter figures", () => {
+test("the team_not_active 422 carries the notice sentence and the meter figures", () => {
 	const refusal = refusalFor({ team_status: "draft" });
 	assertStrictEquals(refusal?.ok, false);
 	assertStrictEquals(refusal?.message, TEAM_NOT_ACTIVE_NOTICE);
@@ -86,7 +87,7 @@ Deno.test("the team_not_active 422 carries the notice sentence and the meter fig
 // #endregion
 
 // #region Database backstop
-Deno.test("the door's team_not_active refusal maps onto the pre-flight's envelope", () => {
+test("the door's team_not_active refusal maps onto the pre-flight's envelope", () => {
 	const refusal = teamNotActiveRefusal({
 		code: "23514",
 		message: "team_not_active: only a published team can apply — publish it in Settings",
@@ -99,7 +100,7 @@ Deno.test("the door's team_not_active refusal maps onto the pre-flight's envelop
 	});
 });
 
-Deno.test("other check violations are left to the handshake mapping", () => {
+test("other check violations are left to the handshake mapping", () => {
 	assertStrictEquals(
 		teamNotActiveRefusal({
 			code: "23514",

@@ -54,6 +54,7 @@ import {
 	voteTally,
 	windowsFor,
 } from "./coordination.ts";
+import { test } from "@projective/testing";
 
 /**
  * The scheduling coordination rules, tested where they are defined.
@@ -134,7 +135,7 @@ function voting(ps: RescheduleProposal[]): EventReschedule {
 // #endregion
 
 // #region Rule 1 — rescheduling is disabled inside the 12-hour lockout
-Deno.test("policy figures are the documented ones", () => {
+test("policy figures are the documented ones", () => {
 	// Pinned rather than assumed: these three numbers ARE the policy, and a silent edit to any of
 	// them changes what the platform promises a freelancer about their own calendar.
 	assertStrictEquals(RESCHEDULE_LOCKOUT_HOURS, 12);
@@ -144,26 +145,26 @@ Deno.test("policy figures are the documented ones", () => {
 	assertStrictEquals(VOTE_RESOLUTION_LEAD_MS, 12 * HOUR);
 });
 
-Deno.test("canReschedule — exactly 12 hours ahead is still allowed", () => {
+test("canReschedule — exactly 12 hours ahead is still allowed", () => {
 	// The boundary is inclusive: at exactly the lockout the notice period is satisfied.
 	assert(canReschedule(NOW, NOW + 12 * HOUR));
 });
 
-Deno.test("canReschedule — one minute inside the lockout is refused", () => {
+test("canReschedule — one minute inside the lockout is refused", () => {
 	assertFalse(canReschedule(NOW, NOW + 12 * HOUR - MINUTE));
 });
 
-Deno.test("canReschedule — one minute outside the lockout is allowed", () => {
+test("canReschedule — one minute outside the lockout is allowed", () => {
 	assert(canReschedule(NOW, NOW + 12 * HOUR + MINUTE));
 });
 
-Deno.test("canReschedule — an event already under way or finished is refused", () => {
+test("canReschedule — an event already under way or finished is refused", () => {
 	// Falls out of the same comparison, which is why there is no second rule for a past event.
 	assertFalse(canReschedule(NOW, NOW));
 	assertFalse(canReschedule(NOW, NOW - HOUR));
 });
 
-Deno.test("rescheduleLockoutAt — the countdown target is the same instant the rule uses", () => {
+test("rescheduleLockoutAt — the countdown target is the same instant the rule uses", () => {
 	const start = NOW + 40 * HOUR;
 	const closesAt = rescheduleLockoutAt(start);
 	assertStrictEquals(closesAt, start - 12 * HOUR);
@@ -173,7 +174,7 @@ Deno.test("rescheduleLockoutAt — the countdown target is the same instant the 
 // #endregion
 
 // #region Rule 3 — a client-proposed slot needs the freelancer's approval
-Deno.test("isProposalOnBallot — a host's own slot qualifies on arrival", () => {
+test("isProposalOnBallot — a host's own slot qualifies on arrival", () => {
 	assert(isProposalOnBallot(proposal({ id: "h1", start: NOW + 48 * HOUR })));
 	// Even with the flag unset: approving one's own offer would be theatre, so the role decides.
 	assert(
@@ -181,7 +182,7 @@ Deno.test("isProposalOnBallot — a host's own slot qualifies on arrival", () =>
 	);
 });
 
-Deno.test("isProposalOnBallot — an unapproved attendee slot is NOT on the ballot", () => {
+test("isProposalOnBallot — an unapproved attendee slot is NOT on the ballot", () => {
 	assertFalse(
 		isProposalOnBallot(
 			proposal({
@@ -195,7 +196,7 @@ Deno.test("isProposalOnBallot — an unapproved attendee slot is NOT on the ball
 	);
 });
 
-Deno.test("isProposalOnBallot — an approved attendee slot joins the ballot", () => {
+test("isProposalOnBallot — an approved attendee slot joins the ballot", () => {
 	assert(
 		isProposalOnBallot(
 			proposal({
@@ -209,7 +210,7 @@ Deno.test("isProposalOnBallot — an approved attendee slot joins the ballot", (
 	);
 });
 
-Deno.test("ballotProposals — filters to the choosable subset, preserving order", () => {
+test("ballotProposals — filters to the choosable subset, preserving order", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR }),
 		proposal({
@@ -225,12 +226,12 @@ Deno.test("ballotProposals — filters to the choosable subset, preserving order
 // #endregion
 
 // #region Rule 2 — a vote needs at least two alternatives
-Deno.test("canOpenVote — one slot is not a vote", () => {
+test("canOpenVote — one slot is not a vote", () => {
 	assertFalse(canOpenVote([]));
 	assertFalse(canOpenVote([proposal({ id: "h1", start: NOW + 48 * HOUR })]));
 });
 
-Deno.test("canOpenVote — exactly two slots opens it", () => {
+test("canOpenVote — exactly two slots opens it", () => {
 	assert(
 		canOpenVote([
 			proposal({ id: "h1", start: NOW + 48 * HOUR }),
@@ -239,7 +240,7 @@ Deno.test("canOpenVote — exactly two slots opens it", () => {
 	);
 });
 
-Deno.test("canOpenVote — three slots open it too", () => {
+test("canOpenVote — three slots open it too", () => {
 	assert(
 		canOpenVote([
 			proposal({ id: "h1", start: NOW + 48 * HOUR }),
@@ -249,7 +250,7 @@ Deno.test("canOpenVote — three slots open it too", () => {
 	);
 });
 
-Deno.test("canOpenVote — an unapproved client slot cannot make up the number", () => {
+test("canOpenVote — an unapproved client slot cannot make up the number", () => {
 	// Rules 2 and 3 compose: the freelancer must supply the alternatives, so a client's pending
 	// request is visible but does not count toward the minimum.
 	const pending = proposal({
@@ -266,7 +267,7 @@ Deno.test("canOpenVote — an unapproved client slot cannot make up the number",
 // #endregion
 
 // #region Rule 4 — a vote resolves 12 hours before the earliest proposed slot
-Deno.test("voteResolvesAt — 12 hours before the EARLIEST slot, not the first listed", () => {
+test("voteResolvesAt — 12 hours before the EARLIEST slot, not the first listed", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 96 * HOUR }),
 		proposal({ id: "h2", start: NOW + 48 * HOUR }),
@@ -275,7 +276,7 @@ Deno.test("voteResolvesAt — 12 hours before the EARLIEST slot, not the first l
 	assertStrictEquals(voteResolvesAt(ps, FAR), NOW + 48 * HOUR - 12 * HOUR);
 });
 
-Deno.test("voteResolvesAt — an off-ballot slot never sets the deadline", () => {
+test("voteResolvesAt — an off-ballot slot never sets the deadline", () => {
 	// A client could otherwise shorten the whole cohort's decision window by proposing a near time.
 	const ps = [
 		proposal({ id: "h1", start: NOW + 96 * HOUR }),
@@ -289,7 +290,7 @@ Deno.test("voteResolvesAt — an off-ballot slot never sets the deadline", () =>
 	assertStrictEquals(voteResolvesAt(ps, FAR), NOW + 96 * HOUR - 12 * HOUR);
 });
 
-Deno.test("voteResolvesAt — an empty ballot has no deadline", () => {
+test("voteResolvesAt — an empty ballot has no deadline", () => {
 	assertStrictEquals(voteResolvesAt([], FAR), null);
 	assertStrictEquals(
 		voteResolvesAt([
@@ -299,7 +300,7 @@ Deno.test("voteResolvesAt — an empty ballot has no deadline", () => {
 	);
 });
 
-Deno.test("voteIsOpen — open a minute before the deadline, closed on the stroke of it", () => {
+test("voteIsOpen — open a minute before the deadline, closed on the stroke of it", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR }),
@@ -311,7 +312,7 @@ Deno.test("voteIsOpen — open a minute before the deadline, closed on the strok
 	assertFalse(voteIsOpen(at + MINUTE, ps, FAR));
 });
 
-Deno.test("voteIsOpen — a ballot whose earliest slot is already inside the window is closed", () => {
+test("voteIsOpen — a ballot whose earliest slot is already inside the window is closed", () => {
 	// Proposing a time 6 hours out produces a deadline 6 hours in the PAST. That is a real, drawable
 	// state, not an error: the ballot exists and can no longer elect anything.
 	const ps = [
@@ -322,13 +323,13 @@ Deno.test("voteIsOpen — a ballot whose earliest slot is already inside the win
 	assertFalse(voteIsOpen(NOW, ps, FAR));
 });
 
-Deno.test("voteIsOpen — an empty ballot is never open", () => {
+test("voteIsOpen — an empty ballot is never open", () => {
 	assertFalse(voteIsOpen(NOW, [], FAR));
 });
 // #endregion
 
 // #region Rule 5 — live status
-Deno.test("eventLiveStatus — before the start it is upcoming, with the hours remaining", () => {
+test("eventLiveStatus — before the start it is upcoming, with the hours remaining", () => {
 	const start = NOW + 90 * MINUTE;
 	const s = eventLiveStatus(NOW, start, start + HOUR);
 	assertStrictEquals(s.state, "upcoming");
@@ -336,7 +337,7 @@ Deno.test("eventLiveStatus — before the start it is upcoming, with the hours r
 	assertStrictEquals(s.hoursUntilStart, 1.5);
 });
 
-Deno.test("eventLiveStatus — exactly at the start it is running, not upcoming", () => {
+test("eventLiveStatus — exactly at the start it is running, not upcoming", () => {
 	const s = eventLiveStatus(NOW, NOW, NOW + HOUR);
 	assertStrictEquals(s.state, "running");
 	assertStrictEquals(s.msUntilStart, 0);
@@ -344,24 +345,24 @@ Deno.test("eventLiveStatus — exactly at the start it is running, not upcoming"
 	assertStrictEquals(s.msUntilEnd, HOUR);
 });
 
-Deno.test("eventLiveStatus — one minute in is running", () => {
+test("eventLiveStatus — one minute in is running", () => {
 	assertStrictEquals(eventLiveStatus(NOW + MINUTE, NOW, NOW + HOUR).state, "running");
 });
 
-Deno.test("eventLiveStatus — exactly at the end it has passed, not running", () => {
+test("eventLiveStatus — exactly at the end it has passed, not running", () => {
 	const s = eventLiveStatus(NOW + HOUR, NOW, NOW + HOUR);
 	assertStrictEquals(s.state, "passed");
 	assertStrictEquals(s.msUntilEnd, 0);
 });
 
-Deno.test("eventLiveStatus — after the end it has passed, and nothing counts down", () => {
+test("eventLiveStatus — after the end it has passed, and nothing counts down", () => {
 	const s = eventLiveStatus(NOW + 3 * HOUR, NOW, NOW + HOUR);
 	assertStrictEquals(s.state, "passed");
 	assertStrictEquals(s.msUntilStart, 0);
 	assertStrictEquals(s.msUntilEnd, 0);
 });
 
-Deno.test("startsInPast — a timed entry by its start; an all-day one is current all day", () => {
+test("startsInPast — a timed entry by its start; an all-day one is current all day", () => {
 	assertStrictEquals(startsInPast(NOW, { start: NOW, end: NOW + HOUR }), false);
 	assert(startsInPast(NOW, { start: NOW - MINUTE, end: NOW + HOUR }));
 	assertStrictEquals(
@@ -371,7 +372,7 @@ Deno.test("startsInPast — a timed entry by its start; an all-day one is curren
 	assert(startsInPast(NOW, { start: NOW - 2 * HOUR, end: NOW, allDay: true }));
 });
 
-Deno.test("eventLiveStatus — an all-day span runs for its whole day", () => {
+test("eventLiveStatus — an all-day span runs for its whole day", () => {
 	const start = Date.parse("2026-07-17T00:00:00Z");
 	const end = start + 24 * HOUR;
 	assertStrictEquals(eventLiveStatus(start + 13 * HOUR, start, end).state, "running");
@@ -380,7 +381,7 @@ Deno.test("eventLiveStatus — an all-day span runs for its whole day", () => {
 // #endregion
 
 // #region Derived views
-Deno.test("voteTally — highest first, ties broken by the earlier slot then the id", () => {
+test("voteTally — highest first, ties broken by the earlier slot then the id", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 96 * HOUR, votes: [vote("a"), vote("b")] }),
 		proposal({ id: "h2", start: NOW + 48 * HOUR, votes: [vote("c"), vote("d")] }),
@@ -394,7 +395,7 @@ Deno.test("voteTally — highest first, ties broken by the earlier slot then the
 	assertStrictEquals(leadingProposal(ps)?.id, "h2");
 });
 
-Deno.test("voteTally — an off-ballot slot is not counted, even with votes on it", () => {
+test("voteTally — an off-ballot slot is not counted, even with votes on it", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a")] }),
 		proposal({
@@ -409,11 +410,11 @@ Deno.test("voteTally — an off-ballot slot is not counted, even with votes on i
 	assertStrictEquals(leadingProposal(ps)?.id, "h1");
 });
 
-Deno.test("leadingProposal — an empty ballot leads to nothing", () => {
+test("leadingProposal — an empty ballot leads to nothing", () => {
 	assertStrictEquals(leadingProposal([]), null);
 });
 
-Deno.test("voteOf — finds the slot an attendee backed, or null", () => {
+test("voteOf — finds the slot an attendee backed, or null", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("ada")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR, votes: [vote("grace")] }),
@@ -422,7 +423,7 @@ Deno.test("voteOf — finds the slot an attendee backed, or null", () => {
 	assertStrictEquals(voteOf(ps, "alan"), null);
 });
 
-Deno.test("rsvpTally — every response key is present, so a zero renders as a zero", () => {
+test("rsvpTally — every response key is present, so a zero renders as a zero", () => {
 	assertEquals(rsvpTally([]), { accepted: 0, rejected: 0, tentative: 0, pending: 0 });
 	assertEquals(
 		rsvpTally([
@@ -435,7 +436,7 @@ Deno.test("rsvpTally — every response key is present, so a zero renders as a z
 	);
 });
 
-Deno.test("viewerAttendee — resolves the viewer's own row, or null when they are not invited", () => {
+test("viewerAttendee — resolves the viewer's own row, or null when they are not invited", () => {
 	const roster = [attendee("ada", "accepted"), attendee("grace", "pending", true)];
 	assertStrictEquals(viewerAttendee(roster)?.id, "grace");
 	assertStrictEquals(viewerAttendee([attendee("ada", "accepted")]), null);
@@ -444,7 +445,7 @@ Deno.test("viewerAttendee — resolves the viewer's own row, or null when they a
 // #endregion
 
 // #region Rule 6 — a change of time needs a MAJORITY (PRODUCT_SPEC §The Proactive Calendar)
-Deno.test("eligibleVoterCount — everyone but the host, optional seats included", () => {
+test("eligibleVoterCount — everyone but the host, optional seats included", () => {
 	// The host authored the options, so they are neither a voter nor part of the denominator; an
 	// optional attendee was still invited, and a time they cannot make still excludes them.
 	const roster = [
@@ -458,7 +459,7 @@ Deno.test("eligibleVoterCount — everyone but the host, optional seats included
 	assertStrictEquals(eligibleVoterCount([]), 0);
 });
 
-Deno.test("eligibleVoterCount — the one denominator: host out, optional in, a guest out", () => {
+test("eligibleVoterCount — the one denominator: host out, optional in, a guest out", () => {
 	// Decision #343, ruling C6 D5. A host, two participants and one optional seat is three voters, and
 	// a guest beside them changes nothing: a guest cannot reach a ballot.
 	const roster = [
@@ -472,7 +473,7 @@ Deno.test("eligibleVoterCount — the one denominator: host out, optional in, a 
 	assertStrictEquals(voteQuorum(eligibleVoterCount(roster)), 2);
 });
 
-Deno.test("votesOfVoters — only a ballot from a seat in the electorate counts", () => {
+test("votesOfVoters — only a ballot from a seat in the electorate counts", () => {
 	// Two voters, so a slot needs both, and alan has not answered. The host's, a guest's and a
 	// withdrawn seat's ballots (its seat has left the roster, its vote row has not) all back h1;
 	// counted, they carried it with one of the two people entitled to decide, and pushed votesCast to
@@ -505,7 +506,7 @@ Deno.test("votesOfVoters — only a ballot from a seat in the electorate counts"
 	assertFalse(voteIsSettleable(NOW, counted, voters, FAR));
 });
 
-Deno.test("voteQuorum — strictly more than half, so a tie never carries", () => {
+test("voteQuorum — strictly more than half, so a tie never carries", () => {
 	// Even electorates are the case a "half or more" reading gets wrong: 2 of 4 is a tie, not a win.
 	assertStrictEquals(voteQuorum(4), 3);
 	assertStrictEquals(voteQuorum(8), 5);
@@ -517,7 +518,7 @@ Deno.test("voteQuorum — strictly more than half, so a tie never carries", () =
 	assertStrictEquals(voteQuorum(0), 1);
 });
 
-Deno.test("majorityProposal — a plurality is NOT a majority", () => {
+test("majorityProposal — a plurality is NOT a majority", () => {
 	// The defect this rule replaces: first-past-the-post let one vote of eight "lead" and win.
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a")] }),
@@ -528,7 +529,7 @@ Deno.test("majorityProposal — a plurality is NOT a majority", () => {
 	assertStrictEquals(majorityProposal(ps, 1), ps[0], "1 of 1 has");
 });
 
-Deno.test("majorityProposal — the boundary is the quorum, not the leader", () => {
+test("majorityProposal — the boundary is the quorum, not the leader", () => {
 	const two = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a"), vote("b")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR }),
@@ -539,7 +540,7 @@ Deno.test("majorityProposal — the boundary is the quorum, not the leader", () 
 	assertStrictEquals(majorityProposal(two, 3)?.id, "h1");
 });
 
-Deno.test("majorityProposal — an off-ballot slot cannot carry however many back it", () => {
+test("majorityProposal — an off-ballot slot cannot carry however many back it", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a")] }),
 		proposal({
@@ -553,11 +554,11 @@ Deno.test("majorityProposal — an off-ballot slot cannot carry however many bac
 	assertStrictEquals(majorityProposal(ps, 4), null);
 });
 
-Deno.test("majorityProposal — an empty ballot carries nothing", () => {
+test("majorityProposal — an empty ballot carries nothing", () => {
 	assertStrictEquals(majorityProposal([], 4), null);
 });
 
-Deno.test("votesCast — counts ballots on the ballot, not off it", () => {
+test("votesCast — counts ballots on the ballot, not off it", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a"), vote("b")] }),
 		proposal({
@@ -574,7 +575,7 @@ Deno.test("votesCast — counts ballots on the ballot, not off it", () => {
 // #endregion
 
 // #region Settlement — the transition nobody performs
-Deno.test("voteIsSettleable — open until the deadline, unless everybody has already answered", () => {
+test("voteIsSettleable — open until the deadline, unless everybody has already answered", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a"), vote("b")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR }),
@@ -590,7 +591,7 @@ Deno.test("voteIsSettleable — open until the deadline, unless everybody has al
 	assert(voteIsSettleable(voteResolvesAt(ps, FAR)!, ps, 4, FAR), "the deadline itself closes it");
 });
 
-Deno.test("voteIsSettleable — an electorate of nobody settles only on the deadline", () => {
+test("voteIsSettleable — an electorate of nobody settles only on the deadline", () => {
 	// Guard against `0 >= 0` closing a vote the instant it opens.
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR }),
@@ -600,7 +601,7 @@ Deno.test("voteIsSettleable — an electorate of nobody settles only on the dead
 	assert(voteIsSettleable(voteResolvesAt(ps, FAR)!, ps, 0, FAR));
 });
 
-Deno.test("settleVote — a vote that carries resolves and names its winner", () => {
+test("settleVote — a vote that carries resolves and names its winner", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a"), vote("b"), vote("c")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR, votes: [vote("d")] }),
@@ -610,7 +611,7 @@ Deno.test("settleVote — a vote that carries resolves and names its winner", ()
 	assertStrictEquals(settled.resolvedProposalId, "h1");
 });
 
-Deno.test("settleVote — a vote that closes without a majority LAPSES, it does not resolve", () => {
+test("settleVote — a vote that closes without a majority LAPSES, it does not resolve", () => {
 	// `resolved` with a null winner would be indistinguishable from "not decided yet", which is how a
 	// surface comes to render "moved to —". The two endings are different facts.
 	const ps = [
@@ -622,7 +623,7 @@ Deno.test("settleVote — a vote that closes without a majority LAPSES, it does 
 	assertStrictEquals(settled.resolvedProposalId, null);
 });
 
-Deno.test("settleVote — the last eligible ballot settles it before the deadline", () => {
+test("settleVote — the last eligible ballot settles it before the deadline", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a"), vote("b")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR, votes: [vote("c")] }),
@@ -631,7 +632,7 @@ Deno.test("settleVote — the last eligible ballot settles it before the deadlin
 	assertStrictEquals(settleVote(NOW, voting(ps), 3, FAR).status, "resolved");
 });
 
-Deno.test("settleVote — a live vote still worth asking is returned untouched", () => {
+test("settleVote — a live vote still worth asking is returned untouched", () => {
 	const ps = [
 		proposal({ id: "h1", start: NOW + 48 * HOUR, votes: [vote("a")] }),
 		proposal({ id: "h2", start: NOW + 72 * HOUR }),
@@ -640,7 +641,7 @@ Deno.test("settleVote — a live vote still worth asking is returned untouched",
 	assertStrictEquals(settleVote(NOW, open, 6, FAR), open);
 });
 
-Deno.test("settleVote — total and idempotent, so both paths may apply it", () => {
+test("settleVote — total and idempotent, so both paths may apply it", () => {
 	// The read path settles on every read and the write path settles before every action; neither can
 	// know whether the other already had, so applying it twice must be indistinguishable from once.
 	const ps = [
@@ -662,7 +663,7 @@ Deno.test("settleVote — total and idempotent, so both paths may apply it", () 
 	assertStrictEquals(settleVote(at, collecting, 3, FAR), collecting);
 });
 
-Deno.test("isRescheduleClosed — the three endings close a round, the four live states do not", () => {
+test("isRescheduleClosed — the three endings close a round, the four live states do not", () => {
 	assert(isRescheduleClosed("resolved"));
 	assert(isRescheduleClosed("lapsed"));
 	assert(isRescheduleClosed("withdrawn"));
@@ -672,7 +673,7 @@ Deno.test("isRescheduleClosed — the three endings close a round, the four live
 	assertFalse(isRescheduleClosed("voting"));
 });
 
-Deno.test("roundHasRoom — a live round holds twelve slots and not thirteen; a closed one always has room", () => {
+test("roundHasRoom — a live round holds twelve slots and not thirteen; a closed one always has room", () => {
 	const slots = (n: number) =>
 		Array.from(
 			{ length: n },
@@ -686,7 +687,7 @@ Deno.test("roundHasRoom — a live round holds twelve slots and not thirteen; a 
 	assert(roundHasRoom({ ...voting(slots(RESCHEDULE_PROPOSALS_MAX)), status: "lapsed" }));
 });
 
-Deno.test("roundHasRoom — read on the SETTLED round, a full vote past its deadline has room again", () => {
+test("roundHasRoom — read on the SETTLED round, a full vote past its deadline has room again", () => {
 	// The stored status still says `voting` once the deadline passes; only settling it says the round
 	// has closed. Judged on the stale status, the Event Modal refused as `ballot_full` a slot the
 	// server — which settles before acting — would accept as the next round.
@@ -710,7 +711,7 @@ Deno.test("roundHasRoom — read on the SETTLED round, a full vote past its dead
 // #endregion
 
 // #region Ballot hygiene (Decision #343, ruling C6 D8)
-Deno.test("ballot hygiene figures are the ruled ones", () => {
+test("ballot hygiene figures are the ruled ones", () => {
 	assertStrictEquals(RESCHEDULE_ATTENDEE_PROPOSALS_MAX, 3);
 	assertStrictEquals(RESCHEDULE_SLOT_MAX_HOURS, 24);
 	assertStrictEquals(RESCHEDULE_SLOT_MAX_MS, 24 * HOUR);
@@ -728,7 +729,7 @@ function mine(n: number, from = 0): RescheduleProposal[] {
 		}));
 }
 
-Deno.test("pendingProposalsOf — only the viewer's own attendee slots still waiting count", () => {
+test("pendingProposalsOf — only the viewer's own attendee slots still waiting count", () => {
 	const theirs = proposal({
 		id: "t",
 		start: NOW + 200 * HOUR,
@@ -741,7 +742,7 @@ Deno.test("pendingProposalsOf — only the viewer's own attendee slots still wai
 	assertStrictEquals(pendingProposalsOf([]), 0);
 });
 
-Deno.test("proposerHasRoom — an attendee holds three waiting slots and not four", () => {
+test("proposerHasRoom — an attendee holds three waiting slots and not four", () => {
 	const round = (ps: RescheduleProposal[]): EventReschedule => ({
 		...voting(ps),
 		status: "collecting",
@@ -755,7 +756,7 @@ Deno.test("proposerHasRoom — an attendee holds three waiting slots and not fou
 	assert(proposerHasRoom(round(answered), false));
 });
 
-Deno.test("proposerHasRoom — the host is outside the quota, and a closed round starts afresh", () => {
+test("proposerHasRoom — the host is outside the quota, and a closed round starts afresh", () => {
 	const full = {
 		...voting(mine(RESCHEDULE_ATTENDEE_PROPOSALS_MAX)),
 		status: "collecting" as const,
@@ -765,7 +766,7 @@ Deno.test("proposerHasRoom — the host is outside the quota, and a closed round
 	assert(proposerHasRoom({ ...full, status: "lapsed" }, false));
 });
 
-Deno.test("slotRefusal — a replacement keeps the event's length; nothing runs past the ceiling", () => {
+test("slotRefusal — a replacement keeps the event's length; nothing runs past the ceiling", () => {
 	const start = NOW + 48 * HOUR;
 	const end = start + HOUR;
 	assertStrictEquals(slotRefusal(start, end, start + 24 * HOUR, end + 24 * HOUR), null);
@@ -784,7 +785,7 @@ Deno.test("slotRefusal — a replacement keeps the event's length; nothing runs 
 // #endregion
 
 // #region Derived views (continued)
-Deno.test("EventAttendeeSchema — isViewer defaults to false, never undefined", () => {
+test("EventAttendeeSchema — isViewer defaults to false, never undefined", () => {
 	// A payload that omits it must not leave the viewer's own row indistinguishable from a stranger's.
 	const parsed = EventAttendeeSchema.parse({
 		id: "ada",
@@ -801,7 +802,7 @@ Deno.test("EventAttendeeSchema — isViewer defaults to false, never undefined",
 // #endregion
 
 // #region The deadline respects the event it would move
-Deno.test("voteResolvesAt — capped at the event's own lockout when every slot lies after it", () => {
+test("voteResolvesAt — capped at the event's own lockout when every slot lies after it", () => {
 	const meeting = NOW + 24 * HOUR;
 	const ps = [
 		proposal({ id: "p1", start: NOW + 96 * HOUR }),
@@ -816,7 +817,7 @@ Deno.test("voteResolvesAt — capped at the event's own lockout when every slot 
 	assertStrictEquals(voteResolvesAt([], meeting), null);
 });
 
-Deno.test("settleVote — a vote never outlives the meeting it would move", () => {
+test("settleVote — a vote never outlives the meeting it would move", () => {
 	const meeting = NOW + 24 * HOUR;
 	const ps = [
 		proposal({ id: "p1", start: NOW + 96 * HOUR, votes: [vote("a1")] }),
@@ -835,7 +836,7 @@ Deno.test("settleVote — a vote never outlives the meeting it would move", () =
 	assertStrictEquals(settleVote(meeting + 24 * HOUR, live, 4, meeting).status, "lapsed");
 });
 
-Deno.test("settleVote — a majority decided at the meeting's lockout carries to a slot still ahead", () => {
+test("settleVote — a majority decided at the meeting's lockout carries to a slot still ahead", () => {
 	const meeting = NOW + 24 * HOUR;
 	const ps = [
 		proposal({ id: "p1", start: NOW + 96 * HOUR, votes: [vote("a1"), vote("a2"), vote("a3")] }),
@@ -851,7 +852,7 @@ Deno.test("settleVote — a majority decided at the meeting's lockout carries to
 // #endregion
 
 // #region Accepting and approving a slot
-Deno.test("counterpartyAcceptRefusal — the party who did NOT offer the time accepts it", () => {
+test("counterpartyAcceptRefusal — the party who did NOT offer the time accepts it", () => {
 	const hostSlot = proposal({ id: "h1", start: NOW + 96 * HOUR });
 	const theirSlot = proposal({
 		id: "c1",
@@ -882,12 +883,12 @@ Deno.test("counterpartyAcceptRefusal — the party who did NOT offer the time ac
 	);
 });
 
-Deno.test("counterpartyAcceptRefusal — a host's slot is not accepted before it is offered", () => {
+test("counterpartyAcceptRefusal — a host's slot is not accepted before it is offered", () => {
 	const hostSlot = proposal({ id: "h1", start: NOW + 96 * HOUR });
 	assertStrictEquals(counterpartyAcceptRefusal(NOW, "collecting", hostSlot, false), "not_offered");
 });
 
-Deno.test("counterpartyAcceptRefusal — a slot that drifted inside its notice period is refused", () => {
+test("counterpartyAcceptRefusal — a slot that drifted inside its notice period is refused", () => {
 	const at = (h: number) => proposal({ id: `h${h}`, start: NOW + h * HOUR });
 	// Inclusive at the lockout, exactly as canReschedule is.
 	assertStrictEquals(
@@ -915,7 +916,7 @@ Deno.test("counterpartyAcceptRefusal — a slot that drifted inside its notice p
 	);
 });
 
-Deno.test("approvalRefusal — a stale slot is never put on the ballot", () => {
+test("approvalRefusal — a stale slot is never put on the ballot", () => {
 	const slot = (h: number) =>
 		proposal({ id: "c", start: NOW + h * HOUR, proposedByRole: "attendee", approved: false });
 	assertStrictEquals(approvalRefusal(NOW, slot(RESCHEDULE_LOCKOUT_HOURS)), null);
@@ -933,7 +934,7 @@ Deno.test("approvalRefusal — a stale slot is never put on the ballot", () => {
 	assert(voteResolvesAt(ps, FAR)! < NOW, "which is exactly why the approval is refused");
 });
 
-Deno.test("canOpenCounterparty — needs a slot the HOST offered that can still be taken", () => {
+test("canOpenCounterparty — needs a slot the HOST offered that can still be taken", () => {
 	const host = (h: number) => proposal({ id: `h${h}`, start: NOW + h * HOUR });
 	const theirs = proposal({
 		id: "c",
@@ -952,7 +953,7 @@ Deno.test("canOpenCounterparty — needs a slot the HOST offered that can still 
 // #endregion
 
 // #region Windows by class of event (Decision #343, ruling C2 (b))
-Deno.test("isMoneyBearing — a sitting or a paid call; nothing else", () => {
+test("isMoneyBearing — a sitting or a paid call; nothing else", () => {
 	assert(isMoneyBearing({ sourceSessionEventId: "s" }));
 	assert(isMoneyBearing({ callType: "paid" }));
 	assertFalse(isMoneyBearing({ callType: "courtesy" }));
@@ -960,7 +961,7 @@ Deno.test("isMoneyBearing — a sitting or a paid call; nothing else", () => {
 	assertFalse(isMoneyBearing({}));
 });
 
-Deno.test("lockoutHoursFor / voteLeadHoursFor — the money window for money, 12 hours otherwise", () => {
+test("lockoutHoursFor / voteLeadHoursFor — the money window for money, 12 hours otherwise", () => {
 	assertStrictEquals(lockoutHoursFor({ sourceSessionEventId: "s" }, 24), 24);
 	assertStrictEquals(voteLeadHoursFor({ sourceSessionEventId: "s" }, 24), 24);
 	assertStrictEquals(lockoutHoursFor({}, 24), RESCHEDULE_LOCKOUT_HOURS);
@@ -970,7 +971,7 @@ Deno.test("lockoutHoursFor / voteLeadHoursFor — the money window for money, 12
 	assertEquals(windowsFor({ callType: "courtesy" }, 36), DEFAULT_RESCHEDULE_WINDOWS);
 });
 
-Deno.test("canReschedule — a money-bearing event locks at its own window, inclusive", () => {
+test("canReschedule — a money-bearing event locks at its own window, inclusive", () => {
 	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
 	assert(canReschedule(NOW, NOW + 24 * HOUR, money));
 	assertFalse(canReschedule(NOW, NOW + 24 * HOUR - MINUTE, money));
@@ -979,7 +980,7 @@ Deno.test("canReschedule — a money-bearing event locks at its own window, incl
 	assertStrictEquals(rescheduleLockoutAt(NOW + 48 * HOUR, money), NOW + 24 * HOUR);
 });
 
-Deno.test("voteResolvesAt — a money-bearing vote is decided a full window before both times", () => {
+test("voteResolvesAt — a money-bearing vote is decided a full window before both times", () => {
 	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
 	const meeting = NOW + 60 * HOUR;
 	// The earliest option is after the meeting: the meeting's own lockout decides.
@@ -1005,7 +1006,7 @@ Deno.test("voteResolvesAt — a money-bearing vote is decided a full window befo
 	assertStrictEquals(settleVote(meeting - 24 * HOUR, live, 4, meeting, money).status, "lapsed");
 });
 
-Deno.test("rescheduleRefusalCopy — the lockout refusals name the event's own lockout", () => {
+test("rescheduleRefusalCopy — the lockout refusals name the event's own lockout", () => {
 	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
 	assertEquals(
 		rescheduleRefusalCopy("inside_lockout", money),

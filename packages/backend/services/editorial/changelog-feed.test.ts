@@ -10,6 +10,7 @@ import {
 	releaseNeighbours,
 	sortReleasesNewestFirst,
 } from "./changelog-feed.ts";
+import { test } from "@projective/testing";
 
 /** A minimal release. */
 function rel(version: string, releasedOn: string, categories: ChangelogCategory[] = ["ux"]) {
@@ -26,7 +27,7 @@ function rel(version: string, releasedOn: string, categories: ChangelogCategory[
 }
 
 // #region Semantic versions
-Deno.test("compareSemver orders by precedence, numerically", () => {
+test("compareSemver orders by precedence, numerically", () => {
 	const ordered = [
 		"0.1.0",
 		"0.2.0",
@@ -53,7 +54,7 @@ Deno.test("compareSemver orders by precedence, numerically", () => {
 	assertEquals(compareSemver("0.12.0", "0.12.0"), 0);
 });
 
-Deno.test("a malformed version sorts below every real one", () => {
+test("a malformed version sorts below every real one", () => {
 	assertEquals(compareSemver("nonsense", "0.0.1"), -1);
 	assertEquals(compareSemver("0.0.1", "nonsense"), 1);
 	assertEquals(compareSemver("a", "b"), 0);
@@ -61,7 +62,7 @@ Deno.test("a malformed version sorts below every real one", () => {
 // #endregion
 
 // #region Order
-Deno.test("newest first by release day, then by version on the same day", () => {
+test("newest first by release day, then by version on the same day", () => {
 	const sorted = sortReleasesNewestFirst([
 		rel("0.2.0", "2026-07-17"),
 		rel("0.14.0", "2026-10-13"),
@@ -71,7 +72,7 @@ Deno.test("newest first by release day, then by version on the same day", () => 
 	assertEquals(sorted.map((r) => r.version), ["0.15.0", "0.14.0", "0.10.0", "0.2.0"]);
 });
 
-Deno.test("sorting returns a new array and leaves the input alone", () => {
+test("sorting returns a new array and leaves the input alone", () => {
 	const input = [rel("0.1.0", "2026-07-15"), rel("0.2.0", "2026-07-17")];
 	const sorted = sortReleasesNewestFirst(input);
 	assert(sorted !== input);
@@ -86,7 +87,7 @@ const feed = [
 	rel("0.1.0", "2026-07-15", ["ux", "infrastructure"]),
 ];
 
-Deno.test("no category selected keeps every release, in order", () => {
+test("no category selected keeps every release, in order", () => {
 	assertEquals(filterReleasesByCategory(feed, []).map((r) => r.version), [
 		"0.3.0",
 		"0.2.0",
@@ -94,19 +95,19 @@ Deno.test("no category selected keeps every release, in order", () => {
 	]);
 });
 
-Deno.test("one category keeps the releases that carry it", () => {
+test("one category keeps the releases that carry it", () => {
 	assertEquals(filterReleasesByCategory(feed, ["ux"]).map((r) => r.version), ["0.3.0", "0.1.0"]);
 	assertEquals(filterReleasesByCategory(feed, ["security"]), []);
 });
 
-Deno.test("several categories keep a release carrying ANY of them, once", () => {
+test("several categories keep a release carrying ANY of them, once", () => {
 	assertEquals(
 		filterReleasesByCategory(feed, ["escrow", "ux"]).map((r) => r.version),
 		["0.3.0", "0.2.0", "0.1.0"],
 	);
 });
 
-Deno.test("category counts cover every category in filter order, zeros included", () => {
+test("category counts cover every category in filter order, zeros included", () => {
 	const counts = categoryCounts(feed);
 	assertEquals(counts.map((c) => c.category)[0], "escrow");
 	assertEquals(Object.fromEntries(counts.map((c) => [c.category, c.count])), {
@@ -125,7 +126,7 @@ Deno.test("category counts cover every category in filter order, zeros included"
 // #region Pagination
 const items = Array.from({ length: 23 }, (_, i) => i + 1);
 
-Deno.test("ten to a page; the last page holds the remainder", () => {
+test("ten to a page; the last page holds the remainder", () => {
 	assertEquals(CHANGELOG_PAGE_SIZE, 10);
 	assertEquals(paginate(items, 1)?.items, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 	assertEquals(paginate(items, 3)?.items, [21, 22, 23]);
@@ -133,7 +134,7 @@ Deno.test("ten to a page; the last page holds the remainder", () => {
 	assertEquals(paginate(items, 2)?.total, 23);
 });
 
-Deno.test("a page that does not exist is null", () => {
+test("a page that does not exist is null", () => {
 	assertEquals(paginate(items, 4), null);
 	assertEquals(paginate(items, 0), null);
 	assertEquals(paginate(items, -1), null);
@@ -141,7 +142,7 @@ Deno.test("a page that does not exist is null", () => {
 	assertEquals(paginate(items, Number.NaN), null);
 });
 
-Deno.test("an empty list has one empty page", () => {
+test("an empty list has one empty page", () => {
 	assertEquals(paginate([], 1), { items: [], page: 1, pageCount: 1, total: 0 });
 	assertEquals(paginate([], 2), null);
 	assertEquals(pageCountOf(0), 1);
@@ -151,7 +152,7 @@ Deno.test("an empty list has one empty page", () => {
 // #endregion
 
 // #region Neighbours
-Deno.test("a release's neighbours: newer before it, older after it", () => {
+test("a release's neighbours: newer before it, older after it", () => {
 	const middle = releaseNeighbours(feed, "0.2.0");
 	assertEquals(middle?.newer?.version, "0.3.0");
 	assertEquals(middle?.older?.version, "0.1.0");

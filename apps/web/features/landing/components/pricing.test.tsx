@@ -17,6 +17,7 @@ import {
 	PricingCalculatorView,
 	PricingSection,
 } from "./PricingView.tsx";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const STAND_IN = <div class="stand-in" data-island="PricingCalculator" />;
@@ -50,7 +51,7 @@ function text(html: string): string {
 // #endregion
 
 // #region Section
-Deno.test("with the fee: one labelled h2 naming it, the body, both examples and the panel", () => {
+test("with the fee: one labelled h2 naming it, the body, both examples and the panel", () => {
 	const html = section(500);
 	assertMatch(
 		html,
@@ -80,14 +81,14 @@ Deno.test("with the fee: one labelled h2 naming it, the body, both examples and 
 	assertMatch(html, /lp-pricing__inner lp-pricing__inner--calc/);
 });
 
-Deno.test("the plans live on /pricing: one link there, and no plan price restated here (SBP S7)", () => {
+test("the plans live on /pricing: one link there, and no plan price restated here (SBP S7)", () => {
 	for (const html of [section(500), section(null)]) {
 		assertMatch(html, /<a class="lp-section__link" href="\/pricing">Compare plans<\/a>/);
 		assertFalse(/£12\.99|£29|£39|£89|a month/.test(text(html)), "no plan price on /features");
 	}
 });
 
-Deno.test("the fee is read, never assumed: another rate changes every figure", () => {
+test("the fee is read, never assumed: another rate changes every figure", () => {
 	const words = text(section(250));
 	assert(words.includes("A 2.5% fee."));
 	assert(words.includes("The team receives £1,950 after the 2.5% fee."));
@@ -95,7 +96,7 @@ Deno.test("the fee is read, never assumed: another rate changes every figure", (
 	assertFalse(words.includes(" 5% fee"));
 });
 
-Deno.test("without the fee: no fee clause, no examples, no panel — the island still mounts", () => {
+test("without the fee: no fee clause, no examples, no panel — the island still mounts", () => {
 	const html = section(null);
 	const words = text(html);
 	assertMatch(
@@ -113,7 +114,7 @@ Deno.test("without the fee: no fee clause, no examples, no panel — the island 
 	assert(words.includes("You pay the stage price, with nothing on top."));
 });
 
-Deno.test("no banned or omitted wording, and nothing in amber (§4.9 'must not show', #281)", () => {
+test("no banned or omitted wording, and nothing in amber (§4.9 'must not show', #281)", () => {
 	for (const html of [section(500), section(null), calculator("ok")]) {
 		const words = text(html).toLowerCase();
 		for (
@@ -135,7 +136,7 @@ Deno.test("no banned or omitted wording, and nothing in amber (§4.9 'must not s
 // #endregion
 
 // #region Calculator
-Deno.test("the calculator's rows at £2,000: You pay · from the team's payment · fee · team receives", () => {
+test("the calculator's rows at £2,000: You pay · from the team's payment · fee · team receives", () => {
 	const html = calculator("ok");
 	assertEquals(
 		text(html).replace(/^.*?You pay/, "You pay"),
@@ -150,7 +151,7 @@ Deno.test("the calculator's rows at £2,000: You pay · from the team's payment 
 	);
 });
 
-Deno.test("the field: labelled, decimal keyboard, described by its prefix and hint", () => {
+test("the field: labelled, decimal keyboard, described by its prefix and hint", () => {
 	const html = calculator("ok");
 	assertMatch(
 		html,
@@ -164,7 +165,7 @@ Deno.test("the field: labelled, decimal keyboard, described by its prefix and hi
 	assertFalse(html.includes("aria-invalid"));
 });
 
-Deno.test("before hydration the controls are not shown, the default price is text (gate 11)", () => {
+test("before hydration the controls are not shown, the default price is text (gate 11)", () => {
 	const before = calculator("ok", "2,000", false);
 	assertMatch(before, /<div class="lp-calc__controls"\s*>/);
 	assertMatch(
@@ -178,7 +179,7 @@ Deno.test("before hydration the controls are not shown, the default price is tex
 	assertFalse(/\sdisabled\b/.test(after));
 });
 
-Deno.test("empty: the rows hold their room, hidden, and the empty message shows", () => {
+test("empty: the rows hold their room, hidden, and the empty message shows", () => {
 	const html = calculator("empty", "");
 	assertMatch(html, /<div class="lp-calc__results" data-state="empty">/);
 	assertMatch(html, /<div class="lp-calc__rows" aria-hidden="true">/);
@@ -191,7 +192,7 @@ Deno.test("empty: the rows hold their room, hidden, and the empty message shows"
 	);
 });
 
-Deno.test("invalid: the field is marked invalid and described by the message", () => {
+test("invalid: the field is marked invalid and described by the message", () => {
 	const html = calculator("invalid", "20o0");
 	assertMatch(html, /aria-invalid="true"/);
 	assertMatch(
@@ -207,7 +208,7 @@ Deno.test("invalid: the field is marked invalid and described by the message", (
 	assertMatch(html, /<div class="lp-calc__rows" aria-hidden="true">/);
 });
 
-Deno.test("a free stage shows no minus on a zero fee", () => {
+test("a free stage shows no minus on a zero fee", () => {
 	const html = renderToString(
 		<PricingCalculatorView
 			feeLabel="0%"

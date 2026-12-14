@@ -8,6 +8,12 @@ import {
 	type Page,
 	type Route,
 } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { mkdtempSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * contact.spec — `/contact`'s end-to-end state matrix (Decision #276, work order P3): every intent's
@@ -29,11 +35,11 @@ import {
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_CONTACT_BASE_URL") ?? "http://127.0.0.1:13330";
+const BASE = process.env.E2E_CONTACT_BASE_URL ?? "http://127.0.0.1:13330";
 const PERSONA = "noor";
 const ROOT = new URL("../../../../", import.meta.url);
-const ARTIFACTS = Deno.env.get("E2E_ARTIFACTS") ??
-	Deno.makeTempDirSync({ prefix: "pj-e2e-contact-" });
+const ARTIFACTS = process.env.E2E_ARTIFACTS ??
+	mkdtempSync(join(tmpdir(), "pj-e2e-contact-"));
 const VIEWPORT = { width: 1280, height: 900 };
 const REFERENCE = /^CT-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const MESSAGE = "My payout has not arrived seven days after the stage was approved.";
@@ -48,21 +54,21 @@ const PNG = Uint8Array.from(
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
 }
 
 async function executable(): Promise<string | undefined> {
-	const env = Deno.env.get("E2E_CHROMIUM");
+	const env = process.env.E2E_CHROMIUM;
 	if (env) return env;
 	for (const candidate of ["/opt/pw-browsers/chromium", "/opt/pw-browsers/chromium/chrome"]) {
 		try {
-			const info = await Deno.stat(candidate);
-			if (info.isFile) return candidate;
+			const info = await stat(candidate);
+			if (info.isFile()) return candidate;
 		} catch { /* absent */ }
 	}
 	return undefined;
@@ -166,7 +172,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 // #endregion
 
-Deno.test({
+test({
 	name: "contact — intents, switching, errors, no-JS, disputes, attachments",
 	sanitizeOps: false,
 	sanitizeResources: false,

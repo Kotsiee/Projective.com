@@ -30,6 +30,7 @@ import {
 	updateListing,
 } from "./live-catalogue-writes.ts";
 import { metricsOf, projectDetail } from "./live-catalogue.ts";
+import { test } from "@projective/testing";
 
 /**
  * The catalogue's write contract, without a database: what a stale save, a batch and an offer edit
@@ -67,7 +68,7 @@ function detailOf(fixture: (typeof FIXTURE_LISTINGS)[number]) {
 // #endregion
 
 // #region Update — the stale-save guard
-Deno.test("update — a stale expectedUpdatedAt is a 409 carrying the listing's current stamp", async () => {
+test("update — a stale expectedUpdatedAt is a 409 carrying the listing's current stamp", async () => {
 	const { client, calls } = stubCatalogueClient({
 		tables: {
 			service_blueprints: [PIPELINE.blueprint],
@@ -105,7 +106,7 @@ Deno.test("update — a stale expectedUpdatedAt is a 409 carrying the listing's 
 	);
 });
 
-Deno.test("update — somebody else's listing is a 404 and nothing is sent to the door", async () => {
+test("update — somebody else's listing is a 404 and nothing is sent to the door", async () => {
 	const { client, calls } = stubCatalogueClient({
 		tables: { service_blueprints: [PIPELINE.blueprint], listings: [PIPELINE.listing] },
 	});
@@ -120,7 +121,7 @@ Deno.test("update — somebody else's listing is a 404 and nothing is sent to th
 // #endregion
 
 // #region Refusals
-Deno.test("refusals — each door code maps to its status and field", () => {
+test("refusals — each door code maps to its status and field", () => {
 	assertEquals(
 		refusalOf({ code: "PG422", message: "Not ready", details: "a cover image|a price" }).errors,
 		{
@@ -157,7 +158,7 @@ Deno.test("refusals — each door code maps to its status and field", () => {
 	assert(threw, "an outage is thrown for the service guard to answer 503");
 });
 
-Deno.test("refusals — publishing while not payout-ready says who acts, and links the caller to verify", () => {
+test("refusals — publishing while not payout-ready says who acts, and links the caller to verify", () => {
 	const self = refusalOf({
 		code: "PK403",
 		message:
@@ -195,7 +196,7 @@ Deno.test("refusals — publishing while not payout-ready says who acts, and lin
 // #endregion
 
 // #region Batch
-Deno.test("batch — one outcome per listing, in the order sent, strangers' listings never sent", async () => {
+test("batch — one outcome per listing, in the order sent, strangers' listings never sent", async () => {
 	const [a, b] = [FIXTURE_LISTINGS[0], FIXTURE_LISTINGS[3]];
 	const stranger = { ...FIXTURE_LISTINGS[4].listing, owner_user_id: STRANGER.userId };
 	const { client, calls } = stubCatalogueClient({
@@ -244,7 +245,7 @@ Deno.test("batch — one outcome per listing, in the order sent, strangers' list
 	});
 });
 
-Deno.test("batch delete — one delete_listing per owned listing, never a status write", async () => {
+test("batch delete — one delete_listing per owned listing, never a status write", async () => {
 	const [a, b] = [FIXTURE_LISTINGS[0], FIXTURE_LISTINGS[3]];
 	const { client, calls } = stubCatalogueClient({
 		tables: {
@@ -270,7 +271,7 @@ Deno.test("batch delete — one delete_listing per owned listing, never a status
 	assertEquals(calls.some((c) => c.name === "set_listings_status"), false);
 });
 
-Deno.test("batch delete — a listing with buyer history is refused and told to archive", async () => {
+test("batch delete — a listing with buyer history is refused and told to archive", async () => {
 	const a = FIXTURE_LISTINGS[0];
 	const { client } = stubCatalogueClient({
 		tables: { service_blueprints: [a.blueprint], products: [], listings: [a.listing] },
@@ -288,14 +289,14 @@ Deno.test("batch delete — a listing with buyer history is refused and told to 
 	]);
 });
 
-Deno.test("delete — buyer history is a 409 with the archive-instead sentence", () => {
+test("delete — buyer history is a 409 with the archive-instead sentence", () => {
 	const result = refusalOf({ code: "PE409", message: "raw", details: "2" });
 	assertEquals(result.ok, false);
 	assertEquals(result.status, 409);
 	assertEquals(result.message, HISTORY_REFUSAL);
 });
 
-Deno.test("batch — an age-gated row says why, in the platform's own words", () => {
+test("batch — an age-gated row says why, in the platform's own words", () => {
 	const outcomes = batchOutcomes(
 		[{ listing_id: "l1", ok: false, code: "PM403", detail: null, message: "raw" }],
 		[{ slug: "svc-x", listingId: "l1" }],
@@ -303,7 +304,7 @@ Deno.test("batch — an age-gated row says why, in the platform's own words", ()
 	assertEquals(outcomes, [{ id: "svc-x", ok: false, code: "PM403", message: RESTRICTED_REFUSAL }]);
 });
 
-Deno.test("batch — a teammate refused by the door reads who may, in the door's words (#500 (A))", () => {
+test("batch — a teammate refused by the door reads who may, in the door's words (#500 (A))", () => {
 	const [edit, remove, bare] = batchOutcomes(
 		[
 			{
@@ -340,7 +341,7 @@ Deno.test("batch — a teammate refused by the door reads who may, in the door's
 	assertEquals(bare.message, "You can't change this listing.");
 });
 
-Deno.test("batch publish — a payout-not-ready row reads as the gate's sentence, never the raw prefix", () => {
+test("batch publish — a payout-not-ready row reads as the gate's sentence, never the raw prefix", () => {
 	const message =
 		"payout_not_ready: 1 member of this team with a share of its earnings still needs to verify";
 	const [lead, self, kyb] = batchOutcomes(
@@ -415,7 +416,7 @@ const EDITED: Record<string, (offer: ListingOffer) => ListingOffer> = {
 			: o,
 };
 
-Deno.test("offer — detail → update patch → detail round-trips for every archetype", () => {
+test("offer — detail → update patch → detail round-trips for every archetype", () => {
 	const seen = new Set<string>();
 	for (const fixture of FIXTURE_LISTINGS) {
 		const before = detailOf(fixture);
@@ -442,7 +443,7 @@ Deno.test("offer — detail → update patch → detail round-trips for every ar
 	assertEquals([...seen].sort(), ["cohort", "one_off", "pipeline", "product", "session"]);
 });
 
-Deno.test("offer — Session ↔ Group Session travels as the delivery model; nothing else does", () => {
+test("offer — Session ↔ Group Session travels as the delivery model; nothing else does", () => {
 	const session = detailOf(FIXTURE_LISTINGS[3]);
 	assert(session.offer.archetype === "session");
 	const toCohort: ListingOffer = {
@@ -463,7 +464,7 @@ Deno.test("offer — Session ↔ Group Session travels as the delivery model; no
 	assertEquals("delivery_model" in same, false);
 });
 
-Deno.test("update patch — a currency change prices in the new currency's minor units", () => {
+test("update patch — a currency change prices in the new currency's minor units", () => {
 	const pricing = {
 		amount: 5000,
 		ticketPrice: null,
@@ -493,7 +494,7 @@ Deno.test("update patch — a currency change prices in the new currency's minor
 	assertEquals(["currency" in kept, kept.amount_cents], [false, 500_000]);
 });
 
-Deno.test("update patch — the revision cap and the Direct Deliverable rule judge the listing after the patch", () => {
+test("update patch — the revision cap and the Direct Deliverable rule judge the listing after the patch", () => {
 	const at = { id: "svc-23456789ab", expectedUpdatedAt: "2026-11-20T09:00:00.000Z" };
 	const pricing = {
 		amount: 0,
@@ -531,7 +532,7 @@ Deno.test("update patch — the revision cap and the Direct Deliverable rule jud
 	assertEquals(patchRefusal({ ...at, pricing: { ...pricing, amount: 10 } }, product), null);
 });
 
-Deno.test("update patch — only sent keys travel; SEO and prices use the door's names and units", () => {
+test("update patch — only sent keys travel; SEO and prices use the door's names and units", () => {
 	const body = savePatchBody(
 		{
 			id: "prd-dashkit001",
@@ -597,7 +598,7 @@ function ownerClient(status: "draft" | "paused" | "archived") {
 	}).client;
 }
 
-Deno.test("preview — the owner resolves their own draft and paused listing", async () => {
+test("preview — the owner resolves their own draft and paused listing", async () => {
 	primeFixtures();
 	try {
 		for (const status of ["draft", "paused"] as const) {
@@ -613,7 +614,7 @@ Deno.test("preview — the owner resolves their own draft and paused listing", a
 	}
 });
 
-Deno.test("preview — a non-owner and an archived listing resolve exactly as a missing one", async () => {
+test("preview — a non-owner and an archived listing resolve exactly as a missing one", async () => {
 	primeFixtures();
 	try {
 		assertEquals(
@@ -642,7 +643,7 @@ Deno.test("preview — a non-owner and an archived listing resolve exactly as a 
 	}
 });
 
-Deno.test("preview — a guest is refused before anything is read", async () => {
+test("preview — a guest is refused before anything is read", async () => {
 	const result = await CatalogueBackendService.previewView("svc-brandpipe01", {
 		userId: "",
 		contextId: "",
@@ -653,7 +654,7 @@ Deno.test("preview — a guest is refused before anything is read", async () => 
 // #endregion
 
 // #region Public copy (T&S P2a, #634)
-Deno.test("refusalOf: public copy carrying a contact detail is a 422 on the field, without the column prefix", () => {
+test("refusalOf: public copy carrying a contact detail is a 422 on the field, without the column prefix", () => {
 	const result = refusalOf({
 		code: "22023",
 		message: "description_text: Public text can't include phone numbers.",
@@ -665,7 +666,7 @@ Deno.test("refusalOf: public copy carrying a contact detail is a 422 on the fiel
 	assertEquals(result.errors, { description: "Public text can't include phone numbers." });
 });
 
-Deno.test("refusalOf: public copy in a blueprint's stages names stageTemplate", () => {
+test("refusalOf: public copy in a blueprint's stages names stageTemplate", () => {
 	assertEquals(
 		refusalOf({
 			code: "22023",
@@ -677,7 +678,7 @@ Deno.test("refusalOf: public copy in a blueprint's stages names stageTemplate", 
 	);
 });
 
-Deno.test("refusalOf: a refused tag names tags and a refused collection name names collections (PRD-D18)", () => {
+test("refusalOf: a refused tag names tags and a refused collection name names collections (PRD-D18)", () => {
 	const floor = (column: string) => ({
 		code: "22023",
 		message: `${column}: Public text can't include links to other sites.`,
@@ -692,7 +693,7 @@ Deno.test("refusalOf: a refused tag names tags and a refused collection name nam
 	});
 });
 
-Deno.test("batch — a collection row the floor refuses reads the floor's sentence, not its column (PRD-D18)", () => {
+test("batch — a collection row the floor refuses reads the floor's sentence, not its column (PRD-D18)", () => {
 	assertEquals(
 		batchOutcomes(
 			[{
@@ -713,7 +714,7 @@ Deno.test("batch — a collection row the floor refuses reads the floor's senten
 	);
 });
 
-Deno.test("update — the collections a listing joins are screened with its other public words (PRD-D18)", () => {
+test("update — the collections a listing joins are screened with its other public words (PRD-D18)", () => {
 	const copy = patchCopy({
 		id: "svc-brandpipe01",
 		expectedUpdatedAt: "2026-09-14T10:15:30.123Z",
@@ -722,7 +723,7 @@ Deno.test("update — the collections a listing joins are screened with its othe
 	assertEquals(copy.collections, "Starter kits\nBrand refresh");
 });
 
-Deno.test("batch collection — a flagged name is refused before any listing joins it (PRD-D18)", async () => {
+test("batch collection — a flagged name is refused before any listing joins it (PRD-D18)", async () => {
 	const a = FIXTURE_LISTINGS[0];
 	const { client, calls } = stubCatalogueClient({
 		tables: { service_blueprints: [a.blueprint], products: [], listings: [a.listing] },

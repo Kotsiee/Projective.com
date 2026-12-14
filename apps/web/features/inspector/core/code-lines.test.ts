@@ -14,28 +14,29 @@ import {
 	textStats,
 	uniqueSlug,
 } from "./code-lines.ts";
+import { test } from "@projective/testing";
 
-Deno.test("normalizeNewlines + splitLines: CRLF, CR and a trailing newline", () => {
+test("normalizeNewlines + splitLines: CRLF, CR and a trailing newline", () => {
 	assertEquals(splitLines(normalizeNewlines("a\r\nb\rc\n")), ["a", "b", "c"]);
 	assertEquals(splitLines(""), [""]);
 	assertEquals(splitLines("\n"), [""]);
 	assertEquals(splitLines("a\n\n"), ["a", ""]);
 });
 
-Deno.test("escapeHtml escapes markup and quotes", () => {
+test("escapeHtml escapes markup and quotes", () => {
 	assertEquals(
 		escapeHtml(`<a href="x">'&'</a>`),
 		"&lt;a href=&quot;x&quot;&gt;&#x27;&amp;&#x27;&lt;/a&gt;",
 	);
 });
 
-Deno.test("looksBinary flags a NUL byte in the sample only", () => {
+test("looksBinary flags a NUL byte in the sample only", () => {
 	assertEquals(looksBinary("plain text"), false);
 	assertEquals(looksBinary("PK\u0003\u0004\u0000"), true);
 	assertEquals(looksBinary(`${"a".repeat(10)}\u0000`, 5), false);
 });
 
-Deno.test("splitHighlightedLines closes and reopens spans across line breaks", () => {
+test("splitHighlightedLines closes and reopens spans across line breaks", () => {
 	const html =
 		'<span class="hljs-comment">/* one\ntwo */</span>\n<span class="hljs-string">"x"</span>';
 	assertEquals(splitHighlightedLines(html), [
@@ -45,7 +46,7 @@ Deno.test("splitHighlightedLines closes and reopens spans across line breaks", (
 	]);
 });
 
-Deno.test("splitHighlightedLines keeps nested spans balanced", () => {
+test("splitHighlightedLines keeps nested spans balanced", () => {
 	const html = '<span class="a">x<span class="b">y\nz</span>w</span>';
 	assertEquals(splitHighlightedLines(html), [
 		'<span class="a">x<span class="b">y</span></span>',
@@ -53,12 +54,12 @@ Deno.test("splitHighlightedLines keeps nested spans balanced", () => {
 	]);
 });
 
-Deno.test("highlightedLines drops the empty line after a trailing newline", () => {
+test("highlightedLines drops the empty line after a trailing newline", () => {
 	assertEquals(highlightedLines("a\nb\n", 2), ["a", "b"]);
 	assertEquals(highlightedLines("a", 1), ["a"]);
 });
 
-Deno.test("findMatches is literal, case-insensitive and capped", () => {
+test("findMatches is literal, case-insensitive and capped", () => {
 	const lines = ["Foo foo", "a.b", "FOO"];
 	assertEquals(findMatches(lines, "foo"), [
 		{ line: 0, start: 0, end: 3 },
@@ -70,7 +71,7 @@ Deno.test("findMatches is literal, case-insensitive and capped", () => {
 	assertEquals(findMatches(lines, "foo", 2).length, 2);
 });
 
-Deno.test("markRanges counts entities as one character and never straddles a tag", () => {
+test("markRanges counts entities as one character and never straddles a tag", () => {
 	assertEquals(
 		markRanges("a &amp; b", [{ start: 2, end: 3, current: false }]),
 		'a <mark class="ins-code__match">&amp;</mark> b',
@@ -88,7 +89,7 @@ Deno.test("markRanges counts entities as one character and never straddles a tag
 	assertEquals(markRanges("abc", []), "abc");
 });
 
-Deno.test("lineFromHash and clampLine", () => {
+test("lineFromHash and clampLine", () => {
 	assertEquals(lineFromHash("#L12"), 12);
 	assertEquals(lineFromHash("l3"), 3);
 	assertEquals(lineFromHash("#L0"), null);
@@ -100,7 +101,7 @@ Deno.test("lineFromHash and clampLine", () => {
 	assertEquals(clampLine(1, 0), null);
 });
 
-Deno.test("uniqueSlug follows GitHub's anchor rules", () => {
+test("uniqueSlug follows GitHub's anchor rules", () => {
 	const taken = new Map<string, number>();
 	assertEquals(uniqueSlug("Getting Started!", taken), "getting-started");
 	assertEquals(uniqueSlug("Getting started", taken), "getting-started-1");
@@ -109,7 +110,7 @@ Deno.test("uniqueSlug follows GitHub's anchor rules", () => {
 	assertEquals(uniqueSlug("???", taken), "section");
 });
 
-Deno.test("textStats counts code points, words and lines", () => {
+test("textStats counts code points, words and lines", () => {
 	assertEquals(textStats("one two\nthree 😀\n"), { lines: 2, characters: 16, words: 4 });
 	assertEquals(textStats(""), { lines: 0, characters: 0, words: 0 });
 	assertEquals(readingMinutes(0), 0);

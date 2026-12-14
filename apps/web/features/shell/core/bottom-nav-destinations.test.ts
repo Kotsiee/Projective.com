@@ -7,15 +7,16 @@ import { assert, assertEquals } from "@std/assert";
 import { BOTTOM_NAV_CREATE_HREF, bottomNavDestinations } from "./bottom-nav-destinations.ts";
 import { PROJECT_CREATE_HREF } from "./actions-model.ts";
 import { staticRouteServes } from "./route-tree.ts";
+import { test } from "@projective/testing";
 
-Deno.test("bottom nav: exactly five primaries, each to a route that exists", () => {
+test("bottom nav: exactly five primaries, each to a route that exists", () => {
 	const items = bottomNavDestinations("/home");
 	assertEquals(items.map((i) => i.label), ["Home", "Explore", "Create", "Workspace", "Calendar"]);
 	for (const item of items) assert(staticRouteServes(item.href), `${item.label} → ${item.href}`);
 	assertEquals(items.some((i) => i.href === "/create" || i.href === "/dashboard"), false);
 });
 
-Deno.test("bottom nav: Create opens the project Quick-Init modal and never lights", () => {
+test("bottom nav: Create opens the project Quick-Init modal and never lights", () => {
 	assertEquals(BOTTOM_NAV_CREATE_HREF, "/projects?create=1");
 	assertEquals(BOTTOM_NAV_CREATE_HREF, PROJECT_CREATE_HREF, "the Create menu's first entry");
 	const create = (path: string) => bottomNavDestinations(path).find((i) => i.key === "create");
@@ -23,7 +24,7 @@ Deno.test("bottom nav: Create opens the project Quick-Init modal and never light
 	assertEquals(create("/projects")?.active, false);
 });
 
-Deno.test("bottom nav: each primary lights on its own surface only", () => {
+test("bottom nav: each primary lights on its own surface only", () => {
 	const lit = (path: string) =>
 		bottomNavDestinations(path, { handle: "juno" }).filter((i) => i.active).map((i) => i.key);
 	assertEquals(lit("/home"), ["home"]);

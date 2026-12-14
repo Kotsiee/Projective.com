@@ -10,6 +10,7 @@ import {
 	resumeExpressReturn,
 	WALLET_NOT_COMPLETED,
 } from "./express-return.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ORIGIN = "https://app.test";
@@ -77,7 +78,7 @@ function browser(settled: SettledPayment, opts: { basketLines?: number } = {}) {
 // #endregion
 
 // #region The return address
-Deno.test("a return names its payment and attempt; the clean address keeps the page's own query", () => {
+test("a return names its payment and attempt; the clean address keeps the page's own query", () => {
 	const back = expressReturnOf(returned());
 	assertEquals(back?.paymentId, PAY);
 	assertEquals(back?.key, KEY);
@@ -85,7 +86,7 @@ Deno.test("a return names its payment and attempt; the clean address keeps the p
 	assertEquals(back?.cleanPath, PAGE);
 });
 
-Deno.test("an earlier Stripe return is dropped from the address a new return is built on", () => {
+test("an earlier Stripe return is dropped from the address a new return is built on", () => {
 	const path = expressReturnPath(
 		{
 			pathname: "/checkout/payment",
@@ -98,7 +99,7 @@ Deno.test("an earlier Stripe return is dropped from the address a new return is 
 	assertEquals(path, `/checkout/payment?basket=bk-1&pay=${PAY}&attempt=${KEY}`);
 });
 
-Deno.test("a malformed payment id is no return; a foreign attempt key is dropped", () => {
+test("a malformed payment id is no return; a foreign attempt key is dropped", () => {
 	assertEquals(expressReturnOf(returned().replace(PAY, "not-a-payment")), null);
 	assertEquals(expressReturnOf(`${ORIGIN}${PAGE}&pay=${PAY}`), null);
 	assertEquals(expressReturnOf(returned().replace(KEY, "co_X'%3B--")), {
@@ -111,7 +112,7 @@ Deno.test("a malformed payment id is no return; a foreign attempt key is dropped
 // #endregion
 
 // #region Exactly once
-Deno.test("the webhook placed the order first: the return opens THAT order once and places nothing", async () => {
+test("the webhook placed the order first: the return opens THAT order once and places nothing", async () => {
 	// A PayPal return races the signed webhook. When the webhook wins, it has placed the order and
 	// stamped the basket's lines purchased, so the page the buyer returns to reads an empty basket.
 	const run = browser({ outcome: "succeeded", orderId: ORDER }, { basketLines: 0 });
@@ -121,14 +122,14 @@ Deno.test("the webhook placed the order first: the return opens THAT order once 
 	assertEquals(run.calls.said, []);
 });
 
-Deno.test("the browser wins the race: the order is placed under the attempt's own key, once", async () => {
+test("the browser wins the race: the order is placed under the attempt's own key, once", async () => {
 	const run = browser({ outcome: "succeeded", orderId: null });
 	assertEquals(await resumeExpressReturn(returned(), run.io), "placed");
 	assertEquals(run.calls.placed, [KEY]);
 	assertEquals(run.calls.opened.length, 1);
 });
 
-Deno.test("the return params leave the address first, so a reload or Back resumes nothing", async () => {
+test("the return params leave the address first, so a reload or Back resumes nothing", async () => {
 	const run = browser({ outcome: "succeeded", orderId: ORDER });
 	await resumeExpressReturn(returned(), run.io);
 	assertEquals(run.address(), `${ORIGIN}${PAGE}`);
@@ -137,7 +138,7 @@ Deno.test("the return params leave the address first, so a reload or Back resume
 	assertEquals(run.calls.opened, [ORDER]);
 });
 
-Deno.test("a failed redirect says so, asks nothing of the webhook and places nothing", async () => {
+test("a failed redirect says so, asks nothing of the webhook and places nothing", async () => {
 	const run = browser({ outcome: "succeeded", orderId: ORDER });
 	assertEquals(await resumeExpressReturn(returned("failed"), run.io), "failed");
 	assertEquals(run.calls.said, [WALLET_NOT_COMPLETED]);
@@ -146,7 +147,7 @@ Deno.test("a failed redirect says so, asks nothing of the webhook and places not
 	assertEquals(run.address(), `${ORIGIN}${PAGE}`);
 });
 
-Deno.test("a payment the webhook failed, or has not heard of yet, is said and never ordered", async () => {
+test("a payment the webhook failed, or has not heard of yet, is said and never ordered", async () => {
 	const failed = browser({ outcome: "failed", orderId: null });
 	assertEquals(await finishSettled(PAY, KEY, failed.io), "failed");
 	assertEquals(failed.calls.said, [PAYMENT_FAILED]);

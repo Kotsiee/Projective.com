@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { FeedbackBoard, FeedbackIdea } from "@projective/types/community";
 import { feedbackIdeaUrl, feedbackJsonLd, feedbackPageMeta } from "./feedback-seo.ts";
+import { test } from "@projective/testing";
 
 const ORIGIN = "https://projective.app";
 const NOW = "2026-10-17T12:00:00.000Z";
@@ -31,14 +32,14 @@ const board = (ideas: FeedbackIdea[]): FeedbackBoard => ({
 	now: NOW,
 });
 
-Deno.test("the board is one indexable page at /feedback", () => {
+test("the board is one indexable page at /feedback", () => {
 	const meta = feedbackPageMeta(ORIGIN, null);
 	assertEquals(meta.path, "/feedback");
 	assertEquals(meta.title, "Feedback & roadmap");
 	assert(!meta.noindex);
 });
 
-Deno.test("an idea's section keeps /feedback as canonical; one under review is never indexed", () => {
+test("an idea's section keeps /feedback as canonical; one under review is never indexed", () => {
 	const detail = (status: FeedbackIdea["status"]) => ({
 		idea: idea("fbk-kbyrph7gdt", status, "Pause a stage"),
 		history: [],
@@ -54,12 +55,12 @@ Deno.test("an idea's section keeps /feedback as canonical; one under review is n
 	assertEquals(feedbackPageMeta(ORIGIN, detail("backlog")).noindex, true);
 });
 
-Deno.test("an idea the reader may not open answers with the board's head, never indexed", () => {
+test("an idea the reader may not open answers with the board's head, never indexed", () => {
 	const meta = feedbackPageMeta(ORIGIN, null, { ideaMissing: true });
 	assertEquals([meta.path, meta.title, meta.noindex], ["/feedback", "Feedback & roadmap", true]);
 });
 
-Deno.test("a board that could not be read is never indexed, on the board or an idea's section", () => {
+test("a board that could not be read is never indexed, on the board or an idea's section", () => {
 	assertEquals(feedbackPageMeta(ORIGIN, null, { boardFailed: true }).noindex, true);
 	const detail = {
 		idea: idea("fbk-kbyrph7gdt", "ready", "Pause a stage"),
@@ -71,7 +72,7 @@ Deno.test("a board that could not be read is never indexed, on the board or an i
 	assertEquals(feedbackPageMeta(ORIGIN, detail, { boardFailed: false }).noindex, false);
 });
 
-Deno.test("JSON-LD: a CollectionPage listing the public ideas at their rows' anchors, and a breadcrumb", () => {
+test("JSON-LD: a CollectionPage listing the public ideas at their rows' anchors, and a breadcrumb", () => {
 	const graph = feedbackJsonLd(
 		ORIGIN,
 		board([
@@ -97,7 +98,7 @@ Deno.test("JSON-LD: a CollectionPage listing the public ideas at their rows' anc
 	JSON.parse(JSON.stringify(graph));
 });
 
-Deno.test("an empty or unread board still describes the page, without a list", () => {
+test("an empty or unread board still describes the page, without a list", () => {
 	const graph = feedbackJsonLd(ORIGIN, null);
 	const page = graph["@graph"].find((n) => n["@type"] === "CollectionPage")!;
 	assertEquals(page.mainEntity, undefined);

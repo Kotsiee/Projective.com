@@ -18,6 +18,7 @@ import {
 	sanitiseOffer,
 } from "./offer-model.ts";
 import { withAskedPrice } from "./pricing-model.ts";
+import { test } from "@projective/testing";
 
 const T0 = "2026-10-14T09:00:00.000Z";
 
@@ -149,7 +150,7 @@ function blank(archetype: ListingOffer["archetype"]): ListingOffer {
 	}
 }
 
-Deno.test("every archetype renders its matrix sections and its own offer form", () => {
+test("every archetype renders its matrix sections and its own offer form", () => {
 	const rows: [ServiceType | null, string[], boolean][] = [
 		[null, ["basics", "offer", "pricing", "media", "seo"], false],
 		["One-Off", ["basics", "offer", "pricing", "media", "questions", "seo"], false],
@@ -171,12 +172,12 @@ Deno.test("every archetype renders its matrix sections and its own offer form", 
 	}
 });
 
-Deno.test("a stale offer shape waits for the delivery-model save instead of showing the old form", () => {
+test("a stale offer shape waits for the delivery-model save instead of showing the old form", () => {
 	assertEquals(offerEditorFor("service", "Session", OFFERS.one_off), null);
 	assertEquals(offerEditorFor("service", "Group Session", OFFERS.session), null);
 });
 
-Deno.test("each offer editor's edit becomes one valid offer section patch", () => {
+test("each offer editor's edit becomes one valid offer section patch", () => {
 	for (const archetype of Object.keys(OFFERS) as ListingOffer["archetype"][]) {
 		const saved = listingFor(archetype, blank(archetype));
 		const offer = sanitiseOffer(OFFERS[archetype]);
@@ -197,7 +198,7 @@ Deno.test("each offer editor's edit becomes one valid offer section patch", () =
 	}
 });
 
-Deno.test("the price and revision fields patch the pricing section alone", () => {
+test("the price and revision fields patch the pricing section alone", () => {
 	const saved = listingFor("one_off", blank("one_off"));
 	const priced = { ...withAskedPrice(saved.pricing, "amount", 1200), freeRevisions: 2 };
 	const draft: ListingDetail = { ...saved, pricing: priced };
@@ -208,7 +209,7 @@ Deno.test("the price and revision fields patch the pricing section alone", () =>
 	assertEquals(patch.currency, saved.currency);
 });
 
-Deno.test("a currency change travels with the prices it re-states", () => {
+test("a currency change travels with the prices it re-states", () => {
 	const saved = listingFor("one_off", blank("one_off"));
 	const draft: ListingDetail = { ...saved, currency: "JPY" };
 	const patch = buildPatch(draft, diffFields(saved, draft), saved.updatedAt);

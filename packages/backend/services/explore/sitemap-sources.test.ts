@@ -8,10 +8,11 @@ import {
 	SITEMAP_FIXTURE_REFUSED,
 	sitemapFixtureCatalog,
 } from "./sitemap-fixtures.ts";
+import { test } from "@projective/testing";
 
 const sorted = (values: readonly string[]) => [...values].sort();
 
-Deno.test("sitemap sources: published listings and posts of public owners, and public profiles", () => {
+test("sitemap sources: published listings and posts of public owners, and public profiles", () => {
 	const sources = sitemapSourcesOf(sitemapFixtureCatalog());
 	assertEquals(sorted(sources.listings.map((l) => l.slug)), sorted(SITEMAP_FIXTURE_LISTED_SLUGS));
 	assertEquals(
@@ -20,7 +21,7 @@ Deno.test("sitemap sources: published listings and posts of public owners, and p
 	);
 });
 
-Deno.test("sitemap sources: no draft, paused, archived, unlisted, private, minor or brief row", () => {
+test("sitemap sources: no draft, paused, archived, unlisted, private, minor or brief row", () => {
 	const sources = sitemapSourcesOf(sitemapFixtureCatalog());
 	const emitted = new Set([
 		...sources.listings.map((l) => l.slug),
@@ -31,7 +32,7 @@ Deno.test("sitemap sources: no draft, paused, archived, unlisted, private, minor
 	}
 });
 
-Deno.test("sitemap sources: each listing carries its own row's updated_at", () => {
+test("sitemap sources: each listing carries its own row's updated_at", () => {
 	const bySlug = new Map(
 		sitemapSourcesOf(sitemapFixtureCatalog()).listings.map((l) => [l.slug, l.updatedAt]),
 	);
@@ -40,7 +41,7 @@ Deno.test("sitemap sources: each listing carries its own row's updated_at", () =
 	assertEquals(bySlug.get("art-ana0public"), "2026-10-05T00:00:00Z");
 });
 
-Deno.test("sitemap sources: a listing whose row is not published is refused even if it is loaded", () => {
+test("sitemap sources: a listing whose row is not published is refused even if it is loaded", () => {
 	const catalog = sitemapFixtureCatalog();
 	catalog.publicationById.set("svc-ana0public", { status: "paused", updatedAt: "2026-11-03" });
 	catalog.publicationById.delete("prd-ana0public");
@@ -49,7 +50,7 @@ Deno.test("sitemap sources: a listing whose row is not published is refused even
 	assert(!slugs.includes("prd-ana0public"), "a row with no publication facts");
 });
 
-Deno.test("ExploreSitemapService.sources: reads the shared catalogue", async () => {
+test("ExploreSitemapService.sources: reads the shared catalogue", async () => {
 	primeCatalogForTesting(sitemapFixtureCatalog(), { serve: true });
 	try {
 		const result = await ExploreSitemapService.sources();

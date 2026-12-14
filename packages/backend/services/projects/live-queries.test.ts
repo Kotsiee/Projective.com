@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { type ProjectRow, type SummaryContext, toSummary } from "./live-queries.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-queries.test — the feed projection's viewer-role rule.
@@ -55,25 +56,25 @@ function ctx(over: Partial<SummaryContext> = {}): SummaryContext {
 	};
 }
 
-Deno.test("an owner with NO participant row is 'owner', not 'member' (the board regression)", () => {
+test("an owner with NO participant row is 'owner', not 'member' (the board regression)", () => {
 	// The exact shape every project in the corpus has: zero participant rows.
 	assertEquals(toSummary(row(), ctx()).viewerRole, "owner");
 });
 
-Deno.test("'owner' is a role viewerIsClientOf accepts on a client-architected project", () => {
+test("'owner' is a role viewerIsClientOf accepts on a client-architected project", () => {
 	// live-board.ts `viewerIsClientOf` admits owner | admin | client for kind 'project'. Pinning the
 	// membership here is what ties this projection to the board's create gate.
 	const role = toSummary(row(), ctx()).viewerRole;
 	assertEquals(["owner", "admin", "client"].includes(role), true);
 });
 
-Deno.test("ownership wins over a participant row that says otherwise", () => {
+test("ownership wins over a participant row that says otherwise", () => {
 	// An owner enrolled as an assignee on their own stage is still the buying side.
 	const roles = new Map([["p1", "freelancer"]]);
 	assertEquals(toSummary(row(), ctx({ roles })).viewerRole, "owner");
 });
 
-Deno.test("a non-owner still resolves from the participant graph", () => {
+test("a non-owner still resolves from the participant graph", () => {
 	const roles = new Map([["p1", "assignee"]]);
 	const c = ctx({ viewerId: OTHER, roles });
 	// 'assignee' is not a ProjectViewerRole member, so it degrades to the least-privileged reading.
@@ -83,17 +84,17 @@ Deno.test("a non-owner still resolves from the participant graph", () => {
 	assertEquals(toSummary(row(), named).viewerRole, "admin");
 });
 
-Deno.test("a non-owner with no participant row is 'member'", () => {
+test("a non-owner with no participant row is 'member'", () => {
 	assertEquals(toSummary(row(), ctx({ viewerId: OTHER })).viewerRole, "member");
 });
 
-Deno.test("an anonymous read never matches an owner", () => {
+test("an anonymous read never matches an owner", () => {
 	// An empty viewer id must not compare equal to anything, or a signed-out read would be promoted
 	// on any row whose owner column happened to be empty.
 	assertEquals(toSummary(row({ owner_user_id: "" }), ctx({ viewerId: "" })).viewerRole, "member");
 });
 
-Deno.test("ownership resolves the same way on a service-kind engagement", () => {
+test("ownership resolves the same way on a service-kind engagement", () => {
 	// A service instantiation's `viewerIsClientOf` arm requires the role to be a buying seat too, and
 	// the owner there is the seat that created the engagement.
 	const s = toSummary(row({ source_blueprint_id: "bp1" }), ctx());
@@ -101,7 +102,7 @@ Deno.test("ownership resolves the same way on a service-kind engagement", () => 
 	assertEquals(s.viewerRole, "owner");
 });
 
-Deno.test("starred reads the viewer's own project star", () => {
+test("starred reads the viewer's own project star", () => {
 	assertEquals(toSummary(row(), ctx()).starred, false);
 	assertEquals(toSummary(row(), ctx({ starred: new Set([row().id]) })).starred, true);
 });

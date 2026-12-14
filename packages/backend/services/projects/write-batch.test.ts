@@ -9,8 +9,9 @@ import {
 	StageAssignmentStatus,
 } from "@projective/types/projects";
 import { batchFieldOf, isBatchRef, WriteBatch } from "./write-batch.ts";
+import { test } from "@projective/testing";
 
-Deno.test("WriteBatch: kept ops hand out distinct references a later op can name", () => {
+test("WriteBatch: kept ops hand out distinct references a later op can name", () => {
 	const batch = new WriteBatch();
 	const stage = batch.rpc("create_stage", { p_project_id: "p", p_name: "A" }, "stages", true);
 	assert(isBatchRef(stage));
@@ -29,7 +30,7 @@ Deno.test("WriteBatch: kept ops hand out distinct references a later op can name
 	assertEquals((batch.ops[1] as { id: unknown }).id, stage);
 });
 
-Deno.test("WriteBatch: an op without keep stores nothing, and an empty batch says so", () => {
+test("WriteBatch: an op without keep stores nothing, and an empty batch says so", () => {
 	const batch = new WriteBatch();
 	assert(batch.empty);
 	assertEquals(batch.insert("project_attachments", { project_id: "p", attachment_id: "f" }), null);
@@ -37,14 +38,14 @@ Deno.test("WriteBatch: an op without keep stores nothing, and an empty batch say
 	assertFalse(batch.empty);
 });
 
-Deno.test("batchFieldOf reads the field the failing op named, and nothing else", () => {
+test("batchFieldOf reads the field the failing op named, and nothing else", () => {
 	assertEquals(batchFieldOf("field:stages"), "stages");
 	assertEquals(batchFieldOf("field:"), undefined);
 	assertEquals(batchFieldOf("some other hint"), undefined);
 	assertEquals(batchFieldOf(null), undefined);
 });
 
-Deno.test("every shape the create path writes is a pair ck_projects_format_structure accepts", () => {
+test("every shape the create path writes is a pair ck_projects_format_structure accepts", () => {
 	for (const format of ["one_off", "pipeline"] as const) {
 		for (const stages of [true, false]) {
 			const shape = createFormatToColumns(format, stages);
@@ -62,13 +63,13 @@ Deno.test("every shape the create path writes is a pair ck_projects_format_struc
 	}
 });
 
-Deno.test("the onboarding deny-list is drawn from the seat vocabulary", () => {
+test("the onboarding deny-list is drawn from the seat vocabulary", () => {
 	for (const status of ONBOARDED_ASSIGNMENT_EXCLUDED) {
 		assert(StageAssignmentStatus.safeParse(status).success, status);
 	}
 });
 
-Deno.test("WriteBatch: the version check runs first and alone writes nothing (ST1)", () => {
+test("WriteBatch: the version check runs first and alone writes nothing (ST1)", () => {
 	const batch = new WriteBatch();
 	batch.version("p-1", "2026-11-24T10:00:00.123Z", "form");
 	assert(batch.empty, "a version check alone is never sent");
@@ -83,7 +84,7 @@ Deno.test("WriteBatch: the version check runs first and alone writes nothing (ST
 	});
 });
 
-Deno.test("isStaleSetupWrite compares to the millisecond, as the batch's version op does (ST1)", () => {
+test("isStaleSetupWrite compares to the millisecond, as the batch's version op does (ST1)", () => {
 	// PostgREST writes microseconds; the client sends what it read, or the millisecond JSON keeps.
 	assertFalse(isStaleSetupWrite("2026-11-24T10:00:00.123Z", "2026-11-24T10:00:00.123456+00:00"));
 	assertFalse(isStaleSetupWrite("2026-11-24T11:00:00.123+01:00", "2026-11-24T10:00:00.123Z"));

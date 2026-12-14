@@ -39,14 +39,19 @@ import {
 	srgbToLinear,
 } from "./aurora-engine.ts";
 import { heroPaletteFrom } from "./hero-tint.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 // #region Sheets
-const WALLET_TOKENS = await Deno.readTextFile(
+const WALLET_TOKENS = await readFile(
 	new URL("../styles/wallet-tokens.css", import.meta.url),
+	"utf8",
 );
-const WALLET_HERO = await Deno.readTextFile(new URL("../styles/wallet-hero.css", import.meta.url));
-const PACKAGE_TOKENS = await Deno.readTextFile(
+const WALLET_HERO = await readFile(new URL("../styles/wallet-hero.css", import.meta.url), "utf8");
+const PACKAGE_TOKENS = await readFile(
 	new URL("../../../../../packages/ui/styles/index.css", import.meta.url),
+	"utf8",
 );
 
 /** The seed `_app.tsx` builds the app's scheme from. */
@@ -441,7 +446,7 @@ function worstOnGround(state: State, stops?: Stops): { ratio: number; where: str
 // #endregion
 
 // #region Tests
-Deno.test("the hero gradient is the layer stack this file models", () => {
+test("the hero gradient is the layer stack this file models", () => {
 	const hero = blocks(stripComments(WALLET_HERO)).filter((b) => b.prelude === ".wlt-hero")
 		.map((b) => declarations(b.body).background).find(Boolean);
 	assertEquals(hero, HERO_BACKGROUND);
@@ -450,7 +455,7 @@ Deno.test("the hero gradient is the layer stack this file models", () => {
 for (const state of STATES) {
 	const floor = isHigh(state) ? 7 : 4.5;
 
-	Deno.test(`static ground: every hero ink keeps ${floor}:1, bare and on glass — ${state}`, () => {
+	test(`static ground: every hero ink keeps ${floor}:1, bare and on glass — ${state}`, () => {
 		const worst = worstOnGround(state);
 		assert(worst.ratio >= floor, `${worst.ratio.toFixed(2)}:1 at ${worst.where}`);
 	});
@@ -459,7 +464,7 @@ for (const state of STATES) {
 	 * The meter and the release pips are drawn in a board tile (`--surface-1`, wallet-board.css) and
 	 * the meter's detail popover on `--surface`. Those are the fund marks' regions.
 	 */
-	Deno.test(`reserved funds and every fund mark keep 3:1 on their regions — ${state}`, () => {
+	test(`reserved funds and every fund mark keep 3:1 on their regions — ${state}`, () => {
 		for (
 			const mark of [
 				"--wlt-fund-available",
@@ -480,7 +485,7 @@ for (const state of STATES) {
 	 * disc (non-text); the attention ink sets the overdue and disputed words, the disputed one on its
 	 * tint, and the gate's pip.
 	 */
-	Deno.test(`credit and attention inks keep their floors on the surfaces and their own tint — ${state}`, () => {
+	test(`credit and attention inks keep their floors on the surfaces and their own tint — ${state}`, () => {
 		const pairs: [ink: string, ground: string, floor: number][] = [
 			["--wlt-credit-ink", "--surface", 4.5],
 			["--wlt-credit-ink", "--surface-1", 4.5],
@@ -524,7 +529,7 @@ function tintStops(source: Rgb): Stops {
 
 for (const state of STATES) {
 	const floor = isHigh(state) ? 7 : 4.5;
-	Deno.test(`a tinted hero's static ground keeps every hero ink at ${floor}:1 — ${state}`, () => {
+	test(`a tinted hero's static ground keeps every hero ink at ${floor}:1 — ${state}`, () => {
 		for (const [name, source] of Object.entries(TINT_SOURCES)) {
 			const worst = worstOnGround(state, tintStops(source));
 			assert(worst.ratio >= floor, `${name}: ${worst.ratio.toFixed(2)}:1 at ${worst.where}`);
@@ -532,7 +537,7 @@ for (const state of STATES) {
 	});
 }
 
-Deno.test("HERO_INKS are the token sheet's default inks", () => {
+test("HERO_INKS are the token sheet's default inks", () => {
 	const pairs: [keyof typeof HERO_INKS, string][] = [
 		["ink", "--wlt-hero-ink"],
 		["softInk", "--wlt-hero-ink-soft"],
@@ -552,13 +557,13 @@ Deno.test("HERO_INKS are the token sheet's default inks", () => {
 	}
 });
 
-Deno.test("light and dark keep the reserved violet itself for reserved funds (ruling E3 FA (l))", () => {
+test("light and dark keep the reserved violet itself for reserved funds (ruling E3 FA (l))", () => {
 	for (const state of ["light", "dark"] as const) {
 		assertEquals(token(state, "--wlt-fund-reserved"), token(state, "--wlt-fund-reserved-hue"));
 	}
 });
 
-Deno.test("the hero ground carries no violet or indigo: every aurora stop sits in the teal-to-neutral band", () => {
+test("the hero ground carries no violet or indigo: every aurora stop sits in the teal-to-neutral band", () => {
 	const stops = [
 		"--wlt-aurora-glow",
 		"--wlt-aurora-bridge",
@@ -575,7 +580,7 @@ Deno.test("the hero ground carries no violet or indigo: every aurora stop sits i
 	}
 });
 
-Deno.test("high contrast: every hero ink and glass is opaque, and the rim is a 3:1 boundary", () => {
+test("high contrast: every hero ink and glass is opaque, and the rim is a 3:1 boundary", () => {
 	for (const state of ["light HC", "dark HC"] as const) {
 		for (
 			const name of [
@@ -603,11 +608,11 @@ Deno.test("high contrast: every hero ink and glass is opaque, and the rim is a 3
 	}
 });
 
-Deno.test("the OS high-contrast channel declares exactly the in-app overlay", () => {
+test("the OS high-contrast channel declares exactly the in-app overlay", () => {
 	assertEquals(nestedRule(WALLET_TOKENS, OS_HIGH, OS_HIGH_ROOT), rule(WALLET_TOKENS, HIGH));
 });
 
-Deno.test("with no blur, every glass control is opaque and keeps the hero's inks at 4.5:1", () => {
+test("with no blur, every glass control is opaque and keeps the hero's inks at 4.5:1", () => {
 	const fallback = nestedRule(WALLET_TOKENS, NO_BLUR, ":root");
 	assertEquals(fallback["--wlt-glass-fill"], "var(--wlt-glass-solid)");
 	assertEquals(fallback["--wlt-glass-fill-hover"], "var(--wlt-glass-solid-hover)");
@@ -631,9 +636,9 @@ Deno.test("with no blur, every glass control is opaque and keeps the hero's inks
 // #region The sheets' gates
 const SHEETS_DIR = new URL("../styles/", import.meta.url);
 const SHEETS: Record<string, string> = Object.fromEntries(
-	[...Deno.readDirSync(SHEETS_DIR)]
-		.filter((e) => e.isFile && e.name.endsWith(".css"))
-		.map((e) => [e.name, stripComments(Deno.readTextFileSync(new URL(e.name, SHEETS_DIR)))]),
+	[...readdirSync(SHEETS_DIR, { withFileTypes: true })]
+		.filter((e) => e.isFile() && e.name.endsWith(".css"))
+		.map((e) => [e.name, stripComments(readFileSync(new URL(e.name, SHEETS_DIR), "utf8"))]),
 );
 
 /** One style rule: its sheet, the innermost at-rule around it, its selectors and declarations. */
@@ -677,7 +682,7 @@ const LICENSED_TRANSPARENT = new Set([
 	"wallet-ledger.css text-decoration-color",
 ]);
 
-Deno.test("a `transparent` mix operand appears only in the licensed glass, glow, shadow and veil declarations (FA D8)", () => {
+test("a `transparent` mix operand appears only in the licensed glass, glow, shadow and veil declarations (FA D8)", () => {
 	const operand = /\btransparent\s*\)|color-mix\(\s*in [\w-]+\s*,\s*transparent\b/;
 	for (const r of RULES) {
 		for (const [prop, value] of Object.entries(r.decls)) {
@@ -720,7 +725,7 @@ const DIMMABLE = new Set([
 	"wlt-hero__slide",
 ]);
 
-Deno.test("only marks and the hero's drawn layers take opacity, so no text dims (FA D9)", () => {
+test("only marks and the hero's drawn layers take opacity, so no text dims (FA D9)", () => {
 	for (const r of RULES) {
 		if (!("opacity" in r.decls)) continue;
 		for (const selector of r.selectors) {
@@ -733,7 +738,7 @@ Deno.test("only marks and the hero's drawn layers take opacity, so no text dims 
 	}
 });
 
-Deno.test("every reduced-motion rule has its data-motion twin, rule for rule (FA D11)", () => {
+test("every reduced-motion rule has its data-motion twin, rule for rule (FA D11)", () => {
 	const reduced = ':root[data-motion="reduced"]';
 	for (const sheet of Object.keys(SHEETS)) {
 		const rules = RULES.filter((r) => r.sheet === sheet);

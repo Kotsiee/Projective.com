@@ -24,6 +24,7 @@ import {
 	toTiles,
 	toTopListings,
 } from "./analytics-view.ts";
+import { test } from "@projective/testing";
 
 /**
  * analytics-view_test — the analytics canvas's pure view-model: tiles never print a figure below its
@@ -65,7 +66,7 @@ function analytics(fields: Partial<CatalogueAnalytics> = {}): CatalogueAnalytics
 // #endregion
 
 // #region toTiles
-Deno.test("toTiles — gross, orders, conversion, standing impact in that order; churn is not a tile", () => {
+test("toTiles — gross, orders, conversion, standing impact in that order; churn is not a tile", () => {
 	const a = analytics({
 		tiles: [
 			tileOf("churn"),
@@ -78,7 +79,7 @@ Deno.test("toTiles — gross, orders, conversion, standing impact in that order;
 	assertEquals(toTiles(a).map((t) => t.key), ["gross", "orders", "conversion", "standing_impact"]);
 });
 
-Deno.test("toTiles — prints the server's figure and a signed delta", () => {
+test("toTiles — prints the server's figure and a signed delta", () => {
 	const [gross] = toTiles(analytics({
 		tiles: [tileOf("gross", {
 			value: 4820,
@@ -92,7 +93,7 @@ Deno.test("toTiles — prints the server's figure and a signed delta", () => {
 	assertEquals(gross.note, null);
 });
 
-Deno.test("toTiles — an insufficient rate says so, explains the threshold, and has no delta", () => {
+test("toTiles — an insufficient rate says so, explains the threshold, and has no delta", () => {
 	const [conversion] = toTiles(analytics({
 		tiles: [tileOf("conversion", {
 			value: null,
@@ -107,21 +108,21 @@ Deno.test("toTiles — an insufficient rate says so, explains the threshold, and
 	assertEquals(conversion.note?.includes(`${RATE_MIN_DENOMINATOR} views`), true);
 });
 
-Deno.test("toTiles — a figure flagged insufficient is never printed, even with a value", () => {
+test("toTiles — a figure flagged insufficient is never printed, even with a value", () => {
 	const [orders] = toTiles(analytics({
 		tiles: [tileOf("orders", { value: 0, display: "0", sufficient: false })],
 	}));
 	assertEquals(orders.value, NOT_ENOUGH_DATA);
 });
 
-Deno.test("deltaLabel — a true minus, no sign on level, nothing without a base", () => {
+test("deltaLabel — a true minus, no sign on level, nothing without a base", () => {
 	assertEquals(deltaLabel(-3), "−3%");
 	assertEquals(deltaLabel(0), "0%");
 	assertEquals(deltaLabel(null), null);
 	assertEquals(deltaLabel(Number.NaN), null);
 });
 
-Deno.test("toChurn — a sentence, or the threshold when there are too few orders", () => {
+test("toChurn — a sentence, or the threshold when there are too few orders", () => {
 	const ok = toChurn(analytics({
 		tiles: [
 			tileOf("churn", { value: 0.024, display: "2.4%", delta: { change: -1, direction: "down" } }),
@@ -150,14 +151,14 @@ function funnel(counts: [number, number, number, number]): FunnelStep[] {
 	return counts.map((count, i) => ({ key: keys[i], label: labels[i], count, rate: null }));
 }
 
-Deno.test("toFunnel — the steps in order, drawn once the first clears the threshold", () => {
+test("toFunnel — the steps in order, drawn once the first clears the threshold", () => {
 	const view = toFunnel(funnel([RATE_MIN_DENOMINATOR, 8, 2, 1]));
 	assertEquals(view.steps.map((s) => s.value), [RATE_MIN_DENOMINATOR, 8, 2, 1]);
 	assertEquals(view.sufficient, true);
 	assertEquals(view.any, true);
 });
 
-Deno.test("toFunnel — a thin funnel is printed as counts, not drawn", () => {
+test("toFunnel — a thin funnel is printed as counts, not drawn", () => {
 	const view = toFunnel(funnel([RATE_MIN_DENOMINATOR - 1, 3, 0, 0]));
 	assertEquals(view.sufficient, false);
 	assertEquals(
@@ -167,13 +168,13 @@ Deno.test("toFunnel — a thin funnel is printed as counts, not drawn", () => {
 	assertEquals(toFunnel(funnel([0, 0, 0, 0])).any, false);
 });
 
-Deno.test("toFunnel — a negative count is drawn as nothing", () => {
+test("toFunnel — a negative count is drawn as nothing", () => {
 	assertEquals(toFunnel(funnel([-4, 0, 0, 0])).steps[0].value, 0);
 });
 // #endregion
 
 // #region toHeatmap
-Deno.test("toHeatmap — a full Monday-first 7 × 24 grid from sparse cells", () => {
+test("toHeatmap — a full Monday-first 7 × 24 grid from sparse cells", () => {
 	const view = toHeatmap([
 		{ dow: 0, hour: 9, value: 2 },
 		{ dow: 1, hour: 14, value: 5 },
@@ -189,7 +190,7 @@ Deno.test("toHeatmap — a full Monday-first 7 × 24 grid from sparse cells", ()
 	assertEquals(view.peak, { day: "Mon", hour: "14:00", value: 5 });
 });
 
-Deno.test("toHeatmap — duplicates add up; out-of-range and negative cells are dropped", () => {
+test("toHeatmap — duplicates add up; out-of-range and negative cells are dropped", () => {
 	const cells: HeatCell[] = [
 		{ dow: 3, hour: 10, value: 1 },
 		{ dow: 3, hour: 10, value: 2 },
@@ -202,7 +203,7 @@ Deno.test("toHeatmap — duplicates add up; out-of-range and negative cells are 
 	assertEquals(view.total, 3);
 });
 
-Deno.test("toHeatmap — nothing booked has no peak", () => {
+test("toHeatmap — nothing booked has no peak", () => {
 	const view = toHeatmap([]);
 	assertEquals(view.total, 0);
 	assertEquals(view.peak, null);
@@ -210,7 +211,7 @@ Deno.test("toHeatmap — nothing booked has no peak", () => {
 // #endregion
 
 // #region Tables, series, captions
-Deno.test("toKeywords — CTR below its threshold is a dash, never 0%", () => {
+test("toKeywords — CTR below its threshold is a dash, never 0%", () => {
 	const rows = toKeywords([
 		{
 			query: "logo design",
@@ -231,7 +232,7 @@ Deno.test("toKeywords — CTR below its threshold is a dash, never 0%", () => {
 	assertEquals(rows[1].ctrSufficient, false);
 });
 
-Deno.test("toTopListings — each row links to its own Analytics tab", () => {
+test("toTopListings — each row links to its own Analytics tab", () => {
 	const [row] = toTopListings(
 		[{
 			id: "svc-abc",
@@ -249,7 +250,7 @@ Deno.test("toTopListings — each row links to its own Analytics tab", () => {
 	assertEquals(row.conversion, "—");
 });
 
-Deno.test("toRevenue — weekly buckets are named as weeks", () => {
+test("toRevenue — weekly buckets are named as weeks", () => {
 	const view = toRevenue(
 		[{ date: "2026-10-05", value: 0 }, { date: "2026-10-12", value: 120 }],
 		"week",
@@ -260,11 +261,11 @@ Deno.test("toRevenue — weekly buckets are named as weeks", () => {
 	assertEquals(toRevenue([{ date: "2026-10-05", value: 0 }], "day").any, false);
 });
 
-Deno.test("asOfCaption — the last rolled-up day, and that it updates nightly", () => {
+test("asOfCaption — the last rolled-up day, and that it updates nightly", () => {
 	assertEquals(asOfCaption("2026-10-13"), "Through 13 Oct · updated nightly");
 });
 
-Deno.test("analyticsQuery — defaults omitted; a listing wins over a scope; the dev axis only when set", () => {
+test("analyticsQuery — defaults omitted; a listing wins over a scope; the dev axis only when set", () => {
 	assertEquals(analyticsQuery({ kind: "catalogue", filter: "all" }, "30d"), "");
 	assertEquals(
 		analyticsQuery({ kind: "catalogue", filter: "model:session" }, "12m", "sparse"),
@@ -276,7 +277,7 @@ Deno.test("analyticsQuery — defaults omitted; a listing wins over a scope; the
 	);
 });
 
-Deno.test("consoleAnalyticsTarget — an explicit scope, else the lane's type segment", () => {
+test("consoleAnalyticsTarget — an explicit scope, else the lane's type segment", () => {
 	assertEquals(consoleAnalyticsTarget({ scope: "all", type: "product" }), {
 		kind: "catalogue",
 		filter: "product",
@@ -289,7 +290,7 @@ Deno.test("consoleAnalyticsTarget — an explicit scope, else the lane's type se
 // #endregion
 
 // #region Rollups ↔ tiles
-Deno.test("header rollups print what the canvas tiles print, for every window", () => {
+test("header rollups print what the canvas tiles print, for every window", () => {
 	const now = new Date("2026-10-14T09:00:00Z");
 	for (const sim of ["rich", "sparse", "empty"] as const) {
 		for (const period of ["7d", "30d", "90d", "12m"] as const) {

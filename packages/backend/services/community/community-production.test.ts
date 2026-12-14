@@ -6,6 +6,8 @@ import { FeedbackBackendService } from "./FeedbackBackendService.ts";
 import { HelpFeedbackBackendService } from "./HelpFeedbackBackendService.ts";
 import { FEEDBACK_DEMO_IDEAS, FEEDBACK_DEMO_PEOPLE } from "./feedback-fixtures.ts";
 import { resetFeedbackStore } from "./feedback-store.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * LD4 (PRD-B5): with `COMMUNITY_BACKEND_LIVE` off, production refuses rather than serve the fixture
@@ -19,11 +21,11 @@ async function withEnv(
 	vars: Record<string, string | undefined>,
 	fn: () => Promise<void>,
 ): Promise<void> {
-	const prior = Object.fromEntries(Object.keys(vars).map((k) => [k, Deno.env.get(k)]));
+	const prior = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
 	const apply = (values: Record<string, string | undefined>) => {
 		for (const [key, value] of Object.entries(values)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	apply(vars);
@@ -66,14 +68,14 @@ function assertRefused(result: { ok: boolean; status: number; details?: unknown 
 for (
 	const [label, env] of [["DENO_ENV=production", PRODUCTION], ["DENO_ENV unset", UNSET]] as const
 ) {
-	Deno.test(`${label}, gate off: the feedback board read answers 503, not demo ideas`, async () => {
+	test(`${label}, gate off: the feedback board read answers 503, not demo ideas`, async () => {
 		await withEnv(env, async () => {
 			assertRefused(await FeedbackBackendService.board(board(), ANONYMOUS_READER), "board");
 			assertRefused(await FeedbackBackendService.idea(publicIdea.slug, ANONYMOUS_READER), "idea");
 		});
 	});
 
-	Deno.test(`${label}, gate off: a vote, a suggestion and a help vote answer 503 and store nothing`, async () => {
+	test(`${label}, gate off: a vote, a suggestion and a help vote answer 503 and store nothing`, async () => {
 		await withEnv(env, async () => {
 			resetFeedbackStore();
 			assertRefused(await FeedbackBackendService.vote(publicIdea.slug, true, member), "vote");
@@ -104,7 +106,7 @@ for (
 	});
 }
 
-Deno.test("DENO_ENV=development, gate off: the fixture road still serves the board and takes a vote", async () => {
+test("DENO_ENV=development, gate off: the fixture road still serves the board and takes a vote", async () => {
 	await withEnv(DEVELOPMENT, async () => {
 		resetFeedbackStore();
 		const read = await FeedbackBackendService.board(board(), ANONYMOUS_READER);

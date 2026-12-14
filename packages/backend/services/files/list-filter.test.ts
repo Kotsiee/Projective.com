@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { AssetItem, AssetListParams } from "@projective/types/files";
 import { assetMatches, nameMatches, needleOf } from "./list-filter.ts";
+import { test } from "@projective/testing";
 
 function asset(over: Partial<AssetItem> = {}): AssetItem {
 	return {
@@ -49,25 +50,25 @@ function asset(over: Partial<AssetItem> = {}): AssetItem {
 
 const HUB: AssetListParams = { scope: "hub" };
 
-Deno.test("needleOf: trims and lower-cases, empty when absent", () => {
+test("needleOf: trims and lower-cases, empty when absent", () => {
 	assertEquals(needleOf({ query: "  Poster " }), "poster");
 	assertEquals(needleOf({}), "");
 });
 
-Deno.test("nameMatches: any name may carry the needle; no needle matches everything", () => {
+test("nameMatches: any name may carry the needle; no needle matches everything", () => {
 	assert(nameMatches("", null));
 	assert(nameMatches("final", "Brand poster.png", "poster-FINAL-v3.png"));
 	assertFalse(nameMatches("final", "Brand poster.png", null));
 });
 
-Deno.test("assetMatches: the query reaches the uploaded name as well as the display name", () => {
+test("assetMatches: the query reaches the uploaded name as well as the display name", () => {
 	const renamed = asset({ name: "Brand poster.png" });
 	assert(assetMatches(renamed, { ...HUB, query: "brand" }));
 	assert(assetMatches(renamed, { ...HUB, query: "IMG_0042" }, "IMG_0042.png"));
 	assertFalse(assetMatches(renamed, { ...HUB, query: "IMG_0042" }));
 });
 
-Deno.test("assetMatches: categories, sources and visibility narrow independently", () => {
+test("assetMatches: categories, sources and visibility narrow independently", () => {
 	const doc = asset({ kind: "doc", category: "Spreadsheet", visibility: "public" });
 	assert(assetMatches(doc, { ...HUB, categories: ["Spreadsheet", "Document"] }));
 	assertFalse(assetMatches(doc, { ...HUB, categories: ["Document"] }));

@@ -19,6 +19,8 @@ import {
 	syncWindow,
 } from "./CalendarSyncBackendService.ts";
 import { seal } from "./token-vault.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Kit
 const CONNECTION = "c0a8012e-0000-4000-8000-000000000001";
@@ -67,9 +69,9 @@ async function world(
 ) {
 	const calls: Call[] = [];
 	const env = { ...ENV, ...routes.env };
-	const saved = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(env).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(env)) apply(name, value);
 
 	const realFetch = globalThis.fetch;
@@ -200,7 +202,7 @@ function withSecret(run: (secret: ConnectionSecretRow) => Promise<void>) {
 // #endregion
 
 // #region What comes in
-Deno.test("google: a span keeps its times and what its owner reads, and never a guest", () => {
+test("google: a span keeps its times and what its owner reads, and never a guest", () => {
 	assertEquals(
 		googleChange({
 			id: "e1",
@@ -226,7 +228,7 @@ Deno.test("google: a span keeps its times and what its owner reads, and never a 
 	);
 });
 
-Deno.test("google: a meeting comes from Meet's own field, else the conference's video entry", () => {
+test("google: a meeting comes from Meet's own field, else the conference's video entry", () => {
 	const at = {
 		id: "m",
 		start: { dateTime: "2026-11-05T09:00:00Z" },
@@ -254,7 +256,7 @@ Deno.test("google: a meeting comes from Meet's own field, else the conference's 
 	assertEquals(joinOf({}), undefined);
 });
 
-Deno.test("google: the rule is the RRULE line, whatever else the series says", () => {
+test("google: the rule is the RRULE line, whatever else the series says", () => {
 	assertEquals(
 		rruleOf(["EXDATE;TZID=Europe/London:20261105T220000", "RRULE:FREQ=WEEKLY;BYDAY=MO"]),
 		"FREQ=WEEKLY;BYDAY=MO",
@@ -263,7 +265,7 @@ Deno.test("google: the rule is the RRULE line, whatever else the series says", (
 	assertEquals(rruleOf(undefined), null);
 });
 
-Deno.test("google: whole days stay dates, and what holds no time is gone", () => {
+test("google: whole days stay dates, and what holds no time is gone", () => {
 	assertEquals(
 		googleChange({ id: "d", start: { date: "2026-11-05" }, end: { date: "2026-11-06" } }),
 		{ id: "d", start_date: "2026-11-05", end_date: "2026-11-06" },
@@ -280,7 +282,7 @@ Deno.test("google: whole days stay dates, and what holds no time is gone", () =>
 	);
 });
 
-Deno.test("google: what cannot be read changes nothing", () => {
+test("google: what cannot be read changes nothing", () => {
 	assertEquals(googleChange(null), null);
 	assertEquals(googleChange({ id: 7 }), null);
 	assertEquals(googleChange({ id: "no-times" }), null);
@@ -294,7 +296,7 @@ Deno.test("google: what cannot be read changes nothing", () => {
 	);
 });
 
-Deno.test("graph: seven decimals in UTC parse, and what its owner reads comes with them", () => {
+test("graph: seven decimals in UTC parse, and what its owner reads comes with them", () => {
 	assertEquals(
 		graphChange({
 			id: "g1",
@@ -319,7 +321,7 @@ Deno.test("graph: seven decimals in UTC parse, and what its owner reads comes wi
 	);
 });
 
-Deno.test("graph: removed, cancelled, free and elsewhere are gone; out of office and tentative hold", () => {
+test("graph: removed, cancelled, free and elsewhere are gone; out of office and tentative hold", () => {
 	const at = {
 		start: { dateTime: "2026-11-05T09:00:00.0000000" },
 		end: { dateTime: "2026-11-05T10:00:00.0000000" },
@@ -349,7 +351,7 @@ Deno.test("graph: removed, cancelled, free and elsewhere are gone; out of office
 	assertEquals(graphChange({ id: "partial", showAs: "busy" }), null);
 });
 
-Deno.test("settle: the last word on an event wins, and each id is sent once", () => {
+test("settle: the last word on an event wins, and each id is sent once", () => {
 	const { busy, gone } = settle([
 		{ id: "a", starts_at: "2026-11-05T09:00:00Z", ends_at: "2026-11-05T10:00:00Z" },
 		{ id: "b", starts_at: "2026-11-05T09:00:00Z", ends_at: "2026-11-05T10:00:00Z" },
@@ -364,7 +366,7 @@ Deno.test("settle: the last word on an event wins, and each id is sent once", ()
 	}]);
 });
 
-Deno.test("syncWindow: a read reaches past the longest booking horizon", () => {
+test("syncWindow: a read reaches past the longest booking horizon", () => {
 	const now = Date.parse("2026-11-04T00:00:00Z");
 	const window = syncWindow(now);
 	assertEquals(window.from, "2026-11-03T00:00:00.000Z");
@@ -373,7 +375,7 @@ Deno.test("syncWindow: a read reaches past the longest booking horizon", () => {
 // #endregion
 
 // #region What goes out
-Deno.test("a copy carries a title, the time and the /meet address, and nothing else", () => {
+test("a copy carries a title, the time and the /meet address, and nothing else", () => {
 	const google = googleCopy(EVENT, "https://app.example.test");
 	assertEquals(
 		Object.keys(google).sort(),
@@ -392,7 +394,7 @@ Deno.test("a copy carries a title, the time and the /meet address, and nothing e
 	assertEquals(graph.start, { dateTime: "2026-11-05T09:00:00", timeZone: "UTC" });
 });
 
-Deno.test("a copy with no room or title says so plainly, and a tentative one is tentative", () => {
+test("a copy with no room or title says so plainly, and a tentative one is tentative", () => {
 	const event = { ...EVENT, title: " ", room_slug: null, tentative: true };
 	const google = googleCopy(event, "https://app.example.test");
 	assertEquals(google.summary, "Projective event");
@@ -401,7 +403,7 @@ Deno.test("a copy with no room or title says so plainly, and a tentative one is 
 	assertEquals(graphCopy(event, "https://app.example.test").showAs, "tentative");
 });
 
-Deno.test("whether a copy blocks time is RFC 5545 TRANSP, in each provider's spelling", () => {
+test("whether a copy blocks time is RFC 5545 TRANSP, in each provider's spelling", () => {
 	const url = "https://app.example.test";
 	assertEquals(googleCopy(EVENT, url).transparency, "opaque");
 	assertEquals(graphCopy(EVENT, url).showAs, "busy");
@@ -414,7 +416,7 @@ Deno.test("whether a copy blocks time is RFC 5545 TRANSP, in each provider's spe
 	assertEquals(googleCopy({ ...passive, tentative: true }, url).status, "tentative");
 });
 
-Deno.test("a whole day goes out as days in the schedule's zone", () => {
+test("a whole day goes out as days in the schedule's zone", () => {
 	const event = { ...EVENT, all_day: true };
 	const google = googleCopy(event, "https://app.example.test");
 	assertEquals(google.start, { date: "2026-11-05" });
@@ -425,7 +427,7 @@ Deno.test("a whole day goes out as days in the schedule's zone", () => {
 	assertEquals(graph.end.dateTime, "2026-11-06T00:00:00");
 });
 
-Deno.test("a call's copy is its title, time and /meet address, whatever else a claim carried", () => {
+test("a call's copy is its title, time and /meet address, whatever else a claim carried", () => {
 	const call = {
 		...CALL,
 		agenda: "Secret agenda",
@@ -451,7 +453,7 @@ Deno.test("a call's copy is its title, time and /meet address, whatever else a c
 	});
 });
 
-Deno.test("a call with no room goes out as a title and a time", () => {
+test("a call with no room goes out as a title and a time", () => {
 	const call = { ...CALL, room_slug: null };
 	assertEquals(googleCopy(call, "https://app.example.test").description, "");
 	assertEquals(graphCopy(call, "https://app.example.test").body.content, "");
@@ -459,7 +461,7 @@ Deno.test("a call with no room goes out as a title and a time", () => {
 // #endregion
 
 // #region Reading
-Deno.test("sync: an incremental read uses the cursor alone and lands in one call", () =>
+test("sync: an incremental read uses the cursor alone and lands in one call", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim()]),
@@ -512,7 +514,7 @@ Deno.test("sync: an incremental read uses the cursor alone and lands in one call
 		})
 	));
 
-Deno.test("sync: a series' repeat is read once from its master, and a miss costs only the sentence", () =>
+test("sync: a series' repeat is read once from its master, and a miss costs only the sentence", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim()]),
@@ -549,7 +551,7 @@ Deno.test("sync: a series' repeat is read once from its master, and a miss costs
 		})
 	));
 
-Deno.test("sync: a first read covers the window and is a full one", () =>
+test("sync: a first read covers the window and is a full one", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim({ cursor: null })]),
@@ -570,7 +572,7 @@ Deno.test("sync: a first read covers the window and is a full one", () =>
 		})
 	));
 
-Deno.test("sync: Google's 410 throws the cursor away and reads the window whole", () =>
+test("sync: Google's 410 throws the cursor away and reads the window whole", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim()]),
@@ -591,7 +593,7 @@ Deno.test("sync: Google's 410 throws the cursor away and reads the window whole"
 		})
 	));
 
-Deno.test("sync: an expired delta link on Graph does the same, and the new link is the cursor", () =>
+test("sync: an expired delta link on Graph does the same, and the new link is the cursor", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [
@@ -631,7 +633,7 @@ Deno.test("sync: an expired delta link on Graph does the same, and the new link 
 		})
 	));
 
-Deno.test("sync: a paging link that leaves Graph is not followed with a token", () =>
+test("sync: a paging link that leaves Graph is not followed with a token", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim({ provider_slug: "outlook", cursor: null })]),
@@ -644,7 +646,7 @@ Deno.test("sync: a paging link that leaves Graph is not followed with a token", 
 		})
 	));
 
-Deno.test("sync: a refusal is recorded in the provider's words only, and one bad calendar stops nothing", () =>
+test("sync: a refusal is recorded in the provider's words only, and one bad calendar stops nothing", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [
@@ -669,7 +671,7 @@ Deno.test("sync: a refusal is recorded in the provider's words only, and one bad
 		})
 	));
 
-Deno.test("sync: no token to hand gives the claim back with no error and calls no provider", () =>
+test("sync: no token to hand gives the claim back with no error and calls no provider", () =>
 	world({
 		db: syncDb({} as ConnectionSecretRow, [syncClaim()], {
 			"integrations.rpc.fn_claim_connection_token": () => ({ busy: true }),
@@ -680,7 +682,7 @@ Deno.test("sync: no token to hand gives the claim back with no error and calls n
 		assertEquals(named(calls, "integrations.rpc.fn_release_calendar_sync")[0].json.p_error, null);
 	}));
 
-Deno.test("sync: a calendar with no channel gets one, on a token of its own", () =>
+test("sync: a calendar with no channel gets one, on a token of its own", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [syncClaim({ has_channel: false })], {
@@ -701,7 +703,7 @@ Deno.test("sync: a calendar with no channel gets one, on a token of its own", ()
 		})
 	));
 
-Deno.test("sync: a Graph channel asks for changes on the mailbox's events, with its lifecycle too", () =>
+test("sync: a Graph channel asks for changes on the mailbox's events, with its lifecycle too", () =>
 	withSecret((secret) =>
 		world({
 			db: syncDb(secret, [
@@ -728,7 +730,7 @@ Deno.test("sync: a Graph channel asks for changes on the mailbox's events, with 
 		})
 	));
 
-Deno.test("sync: a channel that will not open leaves the read standing, and a plain http app opens none", () =>
+test("sync: a channel that will not open leaves the read standing, and a plain http app opens none", () =>
 	withSecret(async (secret) => {
 		await world({
 			db: syncDb(secret, [syncClaim({ has_channel: false })]),
@@ -750,7 +752,7 @@ Deno.test("sync: a channel that will not open leaves the read standing, and a pl
 		});
 	}));
 
-Deno.test("sync: refused while the integrations gate is off", () =>
+test("sync: refused while the integrations gate is off", () =>
 	world({ env: { INTEGRATIONS_BACKEND_LIVE: "false" } }, async (calls) => {
 		assertEquals((await Service.syncDue()).status, 503);
 		assertEquals((await Service.pushDue()).status, 503);
@@ -759,7 +761,7 @@ Deno.test("sync: refused while the integrations gate is off", () =>
 // #endregion
 
 // #region Writing
-Deno.test("push: the calendar is made once for a batch, and each copy lands on a known id", () =>
+test("push: the calendar is made once for a batch, and each copy lands on a known id", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [
@@ -790,7 +792,7 @@ Deno.test("push: the calendar is made once for a batch, and each copy lands on a
 		})
 	));
 
-Deno.test("push: a retry after a lost answer finds the copy there and replaces it, once", () =>
+test("push: a retry after a lost answer finds the copy there and replaces it, once", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim()]),
@@ -806,7 +808,7 @@ Deno.test("push: a retry after a lost answer finds the copy there and replaces i
 		})
 	));
 
-Deno.test("push: a copy deleted at the provider comes back on the next change", () =>
+test("push: a copy deleted at the provider comes back on the next change", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim({ external_event_id: "known-id", version: "etag-1" })]),
@@ -818,7 +820,7 @@ Deno.test("push: a copy deleted at the provider comes back on the next change", 
 		})
 	));
 
-Deno.test("push: a Graph create is idempotent, and a change is a PATCH that overwrites", () =>
+test("push: a Graph create is idempotent, and a change is a PATCH that overwrites", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [
@@ -845,7 +847,7 @@ Deno.test("push: a Graph create is idempotent, and a change is a PATCH that over
 		})
 	));
 
-Deno.test("push: a Graph copy deleted at the provider is made under a new transaction", () =>
+test("push: a Graph copy deleted at the provider is made under a new transaction", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [
@@ -861,7 +863,7 @@ Deno.test("push: a Graph copy deleted at the provider is made under a new transa
 		})
 	));
 
-Deno.test("push: an event that went takes its copy with it, and one already gone is not a failure", () =>
+test("push: an event that went takes its copy with it, and one already gone is not a failure", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [
@@ -879,7 +881,7 @@ Deno.test("push: an event that went takes its copy with it, and one already gone
 		})
 	));
 
-Deno.test("push: an agreed call goes out on the one queue, and one that moved or went comes off", () =>
+test("push: an agreed call goes out on the one queue, and one that moved or went comes off", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [
@@ -903,7 +905,7 @@ Deno.test("push: an agreed call goes out on the one queue, and one that moved or
 		})
 	));
 
-Deno.test("push: a copy never written has nothing to remove, and a calendar is not made for it", () =>
+test("push: a copy never written has nothing to remove, and a calendar is not made for it", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim({ event: null, calendar_id: null })]),
@@ -914,7 +916,7 @@ Deno.test("push: a copy never written has nothing to remove, and a calendar is n
 		})
 	));
 
-Deno.test("push: a Projective calendar the person deleted is forgotten and everything queued again", () =>
+test("push: a Projective calendar the person deleted is forgotten and everything queued again", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim(), mirrorClaim({ mirror_id: MIRROR_B })], {
@@ -933,7 +935,7 @@ Deno.test("push: a Projective calendar the person deleted is forgotten and every
 		})
 	));
 
-Deno.test("push: a refusal backs one copy off in the provider's words, and the next still goes", () =>
+test("push: a refusal backs one copy off in the provider's words, and the next still goes", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim(), mirrorClaim({ mirror_id: MIRROR_B })]),
@@ -949,7 +951,7 @@ Deno.test("push: a refusal backs one copy off in the provider's words, and the n
 		})
 	));
 
-Deno.test("push: with no token the claims are left to lapse and no copy is marked failed", () =>
+test("push: with no token the claims are left to lapse and no copy is marked failed", () =>
 	world({
 		db: pushDb({} as ConnectionSecretRow, [mirrorClaim()], {
 			"integrations.rpc.fn_claim_connection_token": () => null,
@@ -961,7 +963,7 @@ Deno.test("push: with no token the claims are left to lapse and no copy is marke
 		assertEquals(named(calls, "scheduling.rpc.finish_event_mirror").length, 0);
 	}));
 
-Deno.test("push: a name a person already uses on Outlook is left to them", () =>
+test("push: a name a person already uses on Outlook is left to them", () =>
 	withSecret((secret) =>
 		world({
 			db: pushDb(secret, [mirrorClaim({ provider_slug: "outlook", calendar_id: null })], {

@@ -22,6 +22,8 @@
  * scheme separator (`https://`, in JSX text or anywhere else), never a comment opener.
  */
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Policy
 /** The repository root, from `apps/web/features/landing/core/`. */
@@ -157,11 +159,11 @@ function findLeaks(path: string, source: string): Leak[] {
 
 /** Every scanned file under `dir` (repository-relative), depth first. */
 function* walk(dir: string): Generator<string> {
-	for (const entry of Deno.readDirSync(new URL(dir, ROOT))) {
+	for (const entry of readdirSync(new URL(dir, ROOT), { withFileTypes: true })) {
 		if (entry.name.startsWith(".")) continue;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			if (!SKIP_DIRS.has(entry.name)) yield* walk(`${dir}${entry.name}/`);
-		} else if (entry.isFile && SCANNED.test(entry.name)) {
+		} else if (entry.isFile() && SCANNED.test(entry.name)) {
 			yield `${dir}${entry.name}`;
 		}
 	}
@@ -169,13 +171,13 @@ function* walk(dir: string): Generator<string> {
 // #endregion
 
 // #region Gate
-Deno.test("no lp- class or --lp-* token leaks outside the landing's exempt paths", () => {
+test("no lp- class or --lp-* token leaks outside the landing's exempt paths", () => {
 	const leaks: Leak[] = [];
 	let scanned = 0;
 	for (const root of SCAN_ROOTS) {
 		for (const path of walk(root)) {
 			scanned++;
-			leaks.push(...findLeaks(path, Deno.readTextFileSync(new URL(path, ROOT))));
+			leaks.push(...findLeaks(path, readFileSync(new URL(path, ROOT), "utf8")));
 		}
 	}
 	assert(scanned > 500, `the scan read only ${scanned} files — is the root right?`);
@@ -188,7 +190,7 @@ Deno.test("no lp- class or --lp-* token leaks outside the landing's exempt paths
 // #endregion
 
 // #region Self-test
-Deno.test("the scanner catches a planted leak and honours the allowlist", () => {
+test("the scanner catches a planted leak and honours the allowlist", () => {
 	const path = "apps/web/features/explore/components/Planted.tsx";
 	assertEquals(
 		findLeaks(path, `const a = 1;\nexport const X = () => <div class="ex-card lp-hero__title" />;`),

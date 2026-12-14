@@ -6,8 +6,9 @@ import {
 	findConversationSummary,
 } from "./conversation-fixtures.ts";
 import { findConversationMessagePage } from "./messages-fixtures.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a fixture channel address round-trips, and nothing else parses as one", () => {
+test("a fixture channel address round-trips, and nothing else parses as one", () => {
 	const ref = { kind: "team" as const, handle: "north-loop", slug: "delivery-sync" };
 	const id = fixtureChannelConversationId(ref);
 	assertEquals(id, "ch-team.north-loop.delivery-sync");
@@ -19,7 +20,7 @@ Deno.test("a fixture channel address round-trips, and nothing else parses as one
 	}
 });
 
-Deno.test("the fixture corpus renders a channel it is handed, and never lists one in the inbox", () => {
+test("the fixture corpus renders a channel it is handed, and never lists one in the inbox", () => {
 	const id = fixtureChannelConversationId({
 		kind: "business",
 		handle: "heliafinance",

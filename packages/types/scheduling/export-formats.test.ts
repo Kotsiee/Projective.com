@@ -9,6 +9,7 @@ import {
 } from "./export-formats.ts";
 import { parseIcsCalendar, unfoldIcsLines } from "./ics.ts";
 import type { CalendarEvent } from "./scheduling.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const STAMP = "2026-10-23T12:00:00.000Z";
@@ -43,7 +44,7 @@ const EVENTS: CalendarEvent[] = [
 	},
 ];
 
-Deno.test("TRANSP says whether an entry blocks time, and no routine goes into a file", () => {
+test("TRANSP says whether an entry blocks time, and no routine goes into a file", () => {
 	const at = Date.UTC(2026, 6, 17, 9);
 	const entry = (id: string, over: Partial<CalendarEvent>): CalendarEvent => ({
 		id,
@@ -74,7 +75,7 @@ function document(events: readonly CalendarEvent[] = EVENTS, origin?: string): s
 // #endregion
 
 // #region iCalendar
-Deno.test("every entry is written into ONE calendar object", () => {
+test("every entry is written into ONE calendar object", () => {
 	const ics = document();
 	assertEquals(ics.match(/BEGIN:VCALENDAR/g)?.length, 1);
 	assertEquals(ics.match(/BEGIN:VEVENT/g)?.length, EVENTS.length);
@@ -82,7 +83,7 @@ Deno.test("every entry is written into ONE calendar object", () => {
 	assert(!/[^\r]\n/.test(ics), "every line ending is CRLF");
 });
 
-Deno.test("an export reads back through the platform's own reader unchanged", () => {
+test("an export reads back through the platform's own reader unchanged", () => {
 	const parsed = parseIcsCalendar(document(), { timezone: TZ });
 	assertEquals(parsed.calendarName, "Work");
 	const [timed, allDay, instant] = parsed.events;
@@ -101,19 +102,19 @@ Deno.test("an export reads back through the platform's own reader unchanged", ()
 	assertEquals(instant.end - instant.start, 60_000);
 });
 
-Deno.test("an all-day entry is written as dates in the calendar's zone", () => {
+test("an all-day entry is written as dates in the calendar's zone", () => {
 	const ics = document([EVENTS[1]]);
 	assert(ics.includes("DTSTART;VALUE=DATE:20260720\r\n"));
 	assert(ics.includes("DTEND;VALUE=DATE:20260721\r\n"));
 });
 
-Deno.test("a deadline instant gets a one-minute DTEND, never DTEND equal to DTSTART", () => {
+test("a deadline instant gets a one-minute DTEND, never DTEND equal to DTSTART", () => {
 	const ics = document([EVENTS[2]]);
 	assert(ics.includes("DTSTART:20260724T160000Z\r\n"));
 	assert(ics.includes("DTEND:20260724T160100Z\r\n"));
 });
 
-Deno.test("URL and ORGANIZER are written only as absolute same-origin links", () => {
+test("URL and ORGANIZER are written only as absolute same-origin links", () => {
 	const withLinks: CalendarEvent = {
 		...EVENTS[0],
 		href: "/projects/prj-abc/board",
@@ -128,21 +129,21 @@ Deno.test("URL and ORGANIZER are written only as absolute same-origin links", ()
 	assert(!document([withLinks]).includes("ORGANIZER"), "no origin, no link to invent");
 });
 
-Deno.test("control characters never reach a TEXT value", () => {
+test("control characters never reach a TEXT value", () => {
 	const ics = document([{ ...EVENTS[0], title: "Bell\u0007 and\u0000 nul" }]);
 	assert(ics.includes("SUMMARY:Bell and nul\r\n"));
 });
 // #endregion
 
 // #region Folding
-Deno.test("folding counts octets, so no line of non-ASCII text exceeds 75", () => {
+test("folding counts octets, so no line of non-ASCII text exceeds 75", () => {
 	const ics = document([{ ...EVENTS[0], title: "日本語のタイトル".repeat(12) }]);
 	const encoder = new TextEncoder();
 	for (const line of ics.split("\r\n")) assert(encoder.encode(line).length <= 75, line);
 	assertEquals(parseIcsCalendar(ics).events[0].summary, "日本語のタイトル".repeat(12));
 });
 
-Deno.test("folding never splits a surrogate pair", () => {
+test("folding never splits a surrogate pair", () => {
 	const folded = icsFold(`SUMMARY:${"😀".repeat(40)}`);
 	for (const line of folded.split("\r\n")) {
 		assert(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(line));
@@ -150,7 +151,7 @@ Deno.test("folding never splits a surrogate pair", () => {
 	assertEquals(unfoldIcsLines(folded).join(""), `SUMMARY:${"😀".repeat(40)}`);
 });
 
-Deno.test("an ASCII line folds exactly as before: 75, then a space and 74", () => {
+test("an ASCII line folds exactly as before: 75, then a space and 74", () => {
 	const folded = icsFold("X".repeat(200)).split("\r\n");
 	assertEquals(folded.map((l) => l.length), [75, 75, 52]);
 	assert(folded.slice(1).every((l) => l.startsWith(" ")));
@@ -158,7 +159,7 @@ Deno.test("an ASCII line folds exactly as before: 75, then a space and 74", () =
 // #endregion
 
 // #region jCal
-Deno.test("jCal is the same tree: lower-case names, typed values, text unescaped", () => {
+test("jCal is the same tree: lower-case names, typed values, text unescaped", () => {
 	const jcal = toJCal(calendarComponentFor(EVENTS, { timezone: TZ, stampIso: STAMP }));
 	const [name, properties, components] = jcal;
 	assertEquals(name, "vcalendar");
@@ -174,7 +175,7 @@ Deno.test("jCal is the same tree: lower-case names, typed values, text unescaped
 // #endregion
 
 // #region CSV
-Deno.test("CSV writes the importer columns on the calendar's wall clock", () => {
+test("CSV writes the importer columns on the calendar's wall clock", () => {
 	const rows = toCalendarCsv(EVENTS, { timezone: TZ }).split("\r\n");
 	assertEquals(rows[0], CALENDAR_CSV_COLUMNS.join(","));
 	assertEquals(
@@ -186,7 +187,7 @@ Deno.test("CSV writes the importer columns on the calendar's wall clock", () => 
 	assertEquals(rows[4], "");
 });
 
-Deno.test("CSV neutralises spreadsheet formulas and doubles quotes", () => {
+test("CSV neutralises spreadsheet formulas and doubles quotes", () => {
 	const csv = toCalendarCsv(
 		[
 			{ ...EVENTS[0], title: '=HYPERLINK("https://evil.test","Click")', meta: "+1 owed", location: "@home" },

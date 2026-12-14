@@ -30,6 +30,8 @@ import {
 	tocIds,
 	TocNav,
 } from "../editorial.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region Helpers
 const anchored = anchorDoc(SAMPLE_DOC);
@@ -86,7 +88,7 @@ function docWith(body: Doc["sections"][number]["body"]): Doc {
 // #endregion
 
 // #region Landmarks
-Deno.test("landmarks: one article named by its title, one 'On this page' nav, no second main", () => {
+test("landmarks: one article named by its title, one 'On this page' nav, no second main", () => {
 	const html = page({ meta: true });
 	assertEquals(count(html, "<article"), 1);
 	assertMatch(
@@ -104,7 +106,7 @@ Deno.test("landmarks: one article named by its title, one 'On this page' nav, no
 	assertFalse(html.includes("<main"), "the shell owns the page's one <main>");
 });
 
-Deno.test("rails are reserved only for the slots that were given", () => {
+test("rails are reserved only for the slots that were given", () => {
 	const bare = page({ toc: false });
 	assertMatch(
 		bare,
@@ -114,7 +116,7 @@ Deno.test("rails are reserved only for the slots that were given", () => {
 	assertFalse(bare.includes("<aside"));
 });
 
-Deno.test("the header's facts are one list with aria-hidden middots between items", () => {
+test("the header's facts are one list with aria-hidden middots between items", () => {
 	const html = page();
 	assertMatch(html, /<ul class="ui-doc-header__meta" role="list">/);
 	assertEquals(count(html, '<span class="ui-doc-header__sep" aria-hidden="true">·</span>'), 2);
@@ -123,14 +125,14 @@ Deno.test("the header's facts are one list with aria-hidden middots between item
 // #endregion
 
 // #region Heading ids
-Deno.test("every id on the page is unique, and stable across renders", () => {
+test("every id on the page is unique, and stable across renders", () => {
 	const html = page({ meta: true });
 	const all = ids(html);
 	assertEquals(all.length, new Set(all).size, `duplicate ids: ${all.join(", ")}`);
 	assertEquals(page({ meta: true }), html);
 });
 
-Deno.test("every table-of-contents link and heading link lands on a rendered id", () => {
+test("every table-of-contents link and heading link lands on a rendered id", () => {
 	const html = page();
 	const present = new Set(ids(html));
 	const targets = fragments(html);
@@ -151,7 +153,7 @@ Deno.test("every table-of-contents link and heading link lands on a rendered id"
 	}
 });
 
-Deno.test("headings are real links to themselves; sections are h2, sub-headings h3", () => {
+test("headings are real links to themselves; sections are h2, sub-headings h3", () => {
 	const html = page();
 	assertMatch(
 		html,
@@ -164,7 +166,7 @@ Deno.test("headings are real links to themselves; sections are h2, sub-headings 
 	assertEquals(count(html, "<h2"), SAMPLE_DOC.sections.length);
 });
 
-Deno.test("numbered documents print clause numbers in headings and the TOC", () => {
+test("numbered documents print clause numbers in headings and the TOC", () => {
 	const html = page({ numbered: true });
 	assertMatch(html, /<h2 id="fees"[^>]*><a[^>]*><span class="ui-anchor-heading__num">2<\/span>/);
 	assertMatch(
@@ -176,7 +178,7 @@ Deno.test("numbered documents print clause numbers in headings and the TOC", () 
 // #endregion
 
 // #region Node renderers
-Deno.test("p, strong, em, code and links render as phrasing elements", () => {
+test("p, strong, em, code and links render as phrasing elements", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(html, /<strong>stages<\/strong>/);
 	assertMatch(html, /<em>start<\/em>/);
@@ -185,7 +187,7 @@ Deno.test("p, strong, em, code and links render as phrasing elements", () => {
 	assertMatch(html, /<a href="#fees">fees<\/a>/);
 });
 
-Deno.test("an external link opens with noopener; an internal one does not", () => {
+test("an external link opens with noopener; an internal one does not", () => {
 	const html = renderToString(
 		<ContentRenderer
 			nodes={[{
@@ -202,7 +204,7 @@ Deno.test("an external link opens with noopener; an internal one does not", () =
 	assertMatch(html, /<a href="\/a">A<\/a>/);
 });
 
-Deno.test("lists render ul/ol and nest", () => {
+test("lists render ul/ol and nest", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -211,7 +213,7 @@ Deno.test("lists render ul/ol and nest", () => {
 	assertMatch(html, /<ul><li>Check your payout details are verified\.<\/li>/);
 });
 
-Deno.test("an attributed quote is a figure: the words quoted, the person captioned outside", () => {
+test("an attributed quote is a figure: the words quoted, the person captioned outside", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -222,7 +224,7 @@ Deno.test("an attributed quote is a figure: the words quoted, the person caption
 	assertEquals(bare, '<blockquote class="ui-prose__quote"><p>Ship it.</p></blockquote>');
 });
 
-Deno.test("code renders pre > code with its language, keyboard-scrollable", () => {
+test("code renders pre > code with its language, keyboard-scrollable", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -230,7 +232,7 @@ Deno.test("code renders pre > code with its language, keyboard-scrollable", () =
 	);
 });
 
-Deno.test("images carry intrinsic dimensions, alt, lazy loading and their caption", () => {
+test("images carry intrinsic dimensions, alt, lazy loading and their caption", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -238,7 +240,7 @@ Deno.test("images carry intrinsic dimensions, alt, lazy loading and their captio
 	);
 });
 
-Deno.test("callouts are notes that always print their tone word", () => {
+test("callouts are notes that always print their tone word", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -250,7 +252,7 @@ Deno.test("callouts are notes that always print their tone word", () => {
 	);
 });
 
-Deno.test("tables carry a caption, column headers and row headers in a named scroll region", () => {
+test("tables carry a caption, column headers and row headers in a named scroll region", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -260,7 +262,7 @@ Deno.test("tables carry a caption, column headers and row headers in a named scr
 	assertMatch(html, /<tr><th scope="row">Stage price<\/th><td>£1,000\.00<\/td><\/tr>/);
 });
 
-Deno.test("an uncaptioned table scrolls by keyboard but is no landmark", () => {
+test("an uncaptioned table scrolls by keyboard but is no landmark", () => {
 	const html = renderToString(
 		<ContentRenderer nodes={[{ type: "table", head: ["a"], rows: [["1"]] }]} />,
 	);
@@ -268,7 +270,7 @@ Deno.test("an uncaptioned table scrolls by keyboard but is no landmark", () => {
 	assertFalse(html.includes('role="region"'), "a page of tables would flood the landmark list");
 });
 
-Deno.test("the section summary line renders under its heading with its label", () => {
+test("the section summary line renders under its heading with its label", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
@@ -276,7 +278,7 @@ Deno.test("the section summary line renders under its heading with its label", (
 	);
 });
 
-Deno.test("a bare node list still gets unique sub-heading ids", () => {
+test("a bare node list still gets unique sub-heading ids", () => {
 	const html = renderToString(
 		<ContentRenderer
 			nodes={[{ type: "h3", text: "Same" }, { type: "h3", text: "Same" }, {
@@ -289,7 +291,7 @@ Deno.test("a bare node list still gets unique sub-heading ids", () => {
 	assertEquals(ids(html), ["same", "same-3", "same-2"]);
 });
 
-Deno.test("bodies rendered against one registry never share a heading id (a release feed)", () => {
+test("bodies rendered against one registry never share a heading id (a release feed)", () => {
 	const registry = createAnchorRegistry();
 	const release = [{ type: "h3" as const, text: "Fixes" }, { type: "p" as const, content: "x" }];
 	const html = renderToString(
@@ -301,7 +303,7 @@ Deno.test("bodies rendered against one registry never share a heading id (a rele
 	assertEquals(ids(html), ["fixes", "fixes-2"]);
 });
 
-Deno.test("keys render <kbd>, definitions a <dl>, a list marker the <ol> type", () => {
+test("keys render <kbd>, definitions a <dl>, a list marker the <ol> type", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(html, /\(press <kbd class="ui-prose__kbd">Ctrl\+\/<\/kbd> to search/);
 	assertMatch(
@@ -315,7 +317,7 @@ Deno.test("keys render <kbd>, definitions a <dl>, a list marker the <ol> type", 
 	assertMatch(html, /<ol><li>The client funds the first stage/, "no marker, no type");
 });
 
-Deno.test("a numbered document marks its prose so clause numbers can hang", () => {
+test("a numbered document marks its prose so clause numbers can hang", () => {
 	assertMatch(
 		renderToString(<DocumentBody doc={anchorDoc(SAMPLE_DOC, { numbered: true })} />),
 		/^<div class="ui-prose ui-doc-body ui-doc-body--numbered">/,
@@ -326,7 +328,7 @@ Deno.test("a numbered document marks its prose so clause numbers can hang", () =
 	);
 });
 
-Deno.test("sectionSlots add a class, a note after the heading and content after the body", () => {
+test("sectionSlots add a class, a note after the heading and content after the body", () => {
 	const html = renderToString(
 		<DocumentBody
 			doc={anchored}
@@ -353,7 +355,7 @@ Deno.test("sectionSlots add a class, a note after the heading and content after 
 // #endregion
 
 // #region Header facts
-Deno.test("a meta date is machine-readable; facts may be text or phrasing content", () => {
+test("a meta date is machine-readable; facts may be text or phrasing content", () => {
 	const html = renderToString(
 		<DocumentHeader
 			title="T"
@@ -374,7 +376,7 @@ Deno.test("a meta date is machine-readable; facts may be text or phrasing conten
 // #endregion
 
 // #region No markup from content
-Deno.test("author strings are text: markup in content is escaped, never parsed", () => {
+test("author strings are text: markup in content is escaped, never parsed", () => {
 	const hostile = '<script>alert(1)</script><img src=x onerror="alert(1)">';
 	const doc = anchorDoc(docWith([
 		{ type: "p", content: hostile },
@@ -388,7 +390,7 @@ Deno.test("author strings are text: markup in content is escaped, never parsed",
 	assert(html.includes("&lt;script>alert(1)&lt;/script>"));
 });
 
-Deno.test("no editorial component reaches for innerHTML", () => {
+test("no editorial component reaches for innerHTML", () => {
 	for (
 		const file of [
 			"AnchorHeading.tsx",
@@ -404,7 +406,7 @@ Deno.test("no editorial component reaches for innerHTML", () => {
 		]
 	) {
 		// Code only: the components' own JSDoc names the rule it states.
-		const code = Deno.readTextFileSync(new URL(file, import.meta.url))
+		const code = readFileSync(new URL(file, import.meta.url), "utf8")
 			.replace(/\/\*[\s\S]*?\*\//g, "")
 			.replace(/^\s*\/\/.*$/gm, "");
 		assertFalse(/dangerouslySetInnerHTML|innerHTML|outerHTML/.test(code), file);
@@ -413,7 +415,7 @@ Deno.test("no editorial component reaches for innerHTML", () => {
 // #endregion
 
 // #region Glyphs and the TOC
-Deno.test("glyphs come from the context and are decorative; without one there are none", () => {
+test("glyphs come from the context and are decorative; without one there are none", () => {
 	const glyphs: EditorialGlyphs = {
 		anchor: () => <span data-glyph="anchor" />,
 		callout: { tip: () => <span data-glyph="tip" /> },
@@ -436,7 +438,7 @@ Deno.test("glyphs come from the context and are decorative; without one there ar
 	assertFalse(without.includes("ui-callout__glyph"));
 });
 
-Deno.test("the TOC marks the current section and names it on the sheet trigger", () => {
+test("the TOC marks the current section and names it on the sheet trigger", () => {
 	const html = renderToString(<TocNav entries={toc} activeId="fees" enhanced sheetOpen={false} />);
 	assertEquals(count(html, 'aria-current="location"'), 2, "the rail list and the disclosure list");
 	assertMatch(html, /<a class="ui-toc__link" href="#fees" aria-current="location">/);
@@ -449,13 +451,13 @@ Deno.test("the TOC marks the current section and names it on the sheet trigger",
 	assertMatch(html, /<ol id="doc-toc-list" class="ui-toc__list ui-toc__list--root" role="list">/);
 });
 
-Deno.test("before hydration the TOC is not enhanced and marks nothing", () => {
+test("before hydration the TOC is not enhanced and marks nothing", () => {
 	const html = renderToString(<TocNav entries={toc} />);
 	assertFalse(html.includes("data-enhanced"));
 	assertFalse(html.includes("aria-current"));
 });
 
-Deno.test("each TOC label reserves its current-weight height with an aria-hidden copy", () => {
+test("each TOC label reserves its current-weight height with an aria-hidden copy", () => {
 	const html = renderToString(<TocNav entries={toc} activeId="fees" />);
 	assertMatch(
 		html,
@@ -463,7 +465,7 @@ Deno.test("each TOC label reserves its current-weight height with an aria-hidden
 	);
 });
 
-Deno.test("cross-page TOC entries link away; the current document is aria-current=page", () => {
+test("cross-page TOC entries link away; the current document is aria-current=page", () => {
 	const legal: TocEntry[] = [
 		{ id: "doc-terms-link", text: "Terms", level: 2, href: "/legal/terms", children: [] },
 		{
@@ -488,7 +490,7 @@ Deno.test("cross-page TOC entries link away; the current document is aria-curren
 // #endregion
 
 // #region Rail reveal geometry
-Deno.test("railScrollDelta moves the rail only as far as the current entry needs", () => {
+test("railScrollDelta moves the rail only as far as the current entry needs", () => {
 	const rail = { top: 100, bottom: 500 };
 	assertEquals(railScrollDelta(rail, { top: 200, bottom: 220 }, 24), 0, "already in view");
 	assertEquals(railScrollDelta(rail, { top: 90, bottom: 110 }, 24), -34, "above: scroll up");

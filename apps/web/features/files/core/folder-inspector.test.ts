@@ -13,6 +13,7 @@ import {
 	sizeLabelOf,
 	summariseSelection,
 } from "./folder-inspector.ts";
+import { test } from "@projective/testing";
 
 function file(id: string, sizeBytes: number, extra: Partial<AssetItem> = {}): AssetItem {
 	return {
@@ -55,7 +56,7 @@ const PLACE: PlaceFacts = {
 	readOnly: false,
 };
 
-Deno.test("sizeLabelOf reads the way the server labels a size", () => {
+test("sizeLabelOf reads the way the server labels a size", () => {
 	for (
 		const n of [
 			0,
@@ -77,7 +78,7 @@ Deno.test("sizeLabelOf reads the way the server labels a size", () => {
 	assertEquals(sizeLabelOf(Number.NaN), "0 B");
 });
 
-Deno.test("placeKindOf tells the library from the console drive's mounts", () => {
+test("placeKindOf tells the library from the console drive's mounts", () => {
 	assertEquals(placeKindOf("workspace", []), "library");
 	assertEquals(placeKindOf("workspace", ["briefs"]), "library");
 	assertEquals(placeKindOf("workspace", ["mnt-projects"]), "projects");
@@ -88,7 +89,7 @@ Deno.test("placeKindOf tells the library from the console drive's mounts", () =>
 	assertEquals(placeKindOf("project", []), "other");
 });
 
-Deno.test("accessNoteOf says who may do what, per place", () => {
+test("accessNoteOf says who may do what, per place", () => {
 	assertEquals(
 		accessNoteOf(PLACE),
 		"All active members of Atelier Nova can view & upload. Only a file's uploader can rename, move or delete it.",
@@ -113,7 +114,7 @@ Deno.test("accessNoteOf says who may do what, per place", () => {
 	assertEquals(accessNoteOf({ ...PLACE, path: ["mnt-shared", "x"] }), null);
 });
 
-Deno.test("canAddFolderAt allows only a writable library", () => {
+test("canAddFolderAt allows only a writable library", () => {
 	assertEquals(canAddFolderAt(PLACE), true);
 	assertEquals(canAddFolderAt({ ...PLACE, path: ["briefs"] }), true);
 	assertEquals(canAddFolderAt({ ...PLACE, readOnly: true }), false);
@@ -122,7 +123,7 @@ Deno.test("canAddFolderAt allows only a writable library", () => {
 	assertEquals(canAddFolderAt({ ...PLACE, scope: "project" }), false);
 });
 
-Deno.test("summariseSelection adds up files and folders, and keeps the viewer's own rows apart", () => {
+test("summariseSelection adds up files and folders, and keeps the viewer's own rows apart", () => {
 	const items = [
 		file("a", 1024),
 		file("b", 2048, { canManage: false }),
@@ -141,7 +142,7 @@ Deno.test("summariseSelection adds up files and folders, and keeps the viewer's 
 	assertEquals(s.manageableCount, 5);
 });
 
-Deno.test("placeStats withholds a size it cannot vouch for", () => {
+test("placeStats withholds a size it cannot vouch for", () => {
 	const stats = placeStats([file("a", 1024)], [folder("f", 1024)], { complete: true });
 	assertEquals(stats, { count: 2, sizeLabel: "2.0 KB" });
 	assertEquals(placeStats([file("a", 1024)], [], { complete: false }), {
@@ -150,7 +151,7 @@ Deno.test("placeStats withholds a size it cannot vouch for", () => {
 	});
 });
 
-Deno.test("moveTargetsOf offers library folders, never the selection, its insides or a mount", () => {
+test("moveTargetsOf offers library folders, never the selection, its insides or a mount", () => {
 	const tree: AssetTreeNode[] = [
 		node("root", null, [
 			node("briefs", "f-briefs", [node("old", "f-old")]),
@@ -179,7 +180,7 @@ Deno.test("moveTargetsOf offers library folders, never the selection, its inside
 	);
 });
 
-Deno.test("addTargetsOf starts at the root and offers every library folder, never a mount (#568 (b))", () => {
+test("addTargetsOf starts at the root and offers every library folder, never a mount (#568 (b))", () => {
 	const tree: AssetTreeNode[] = [
 		node("root", null, [
 			node("briefs", "f-briefs", [node("old", "f-old")]),
@@ -199,7 +200,7 @@ Deno.test("addTargetsOf starts at the root and offers every library folder, neve
 	]);
 });
 
-Deno.test("libraryRootLabel reads the root node's own label, else Library", () => {
+test("libraryRootLabel reads the root node's own label, else Library", () => {
 	assertEquals(
 		libraryRootLabel([node("root", null, [], { nodeKind: "root", label: "Atelier Nova" })]),
 		"Atelier Nova",

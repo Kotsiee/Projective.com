@@ -34,6 +34,7 @@ import {
 	ticketDescriptionJson,
 	touchesLockableFields,
 } from "./live-writes.ts";
+import { test } from "@projective/testing";
 
 /** A stored role id, in the shape the column actually holds. */
 function storedId(): string {
@@ -63,14 +64,14 @@ function ids(roles: readonly StageStaffingRole[]): string[] {
 }
 
 // #region Stage staffing roles
-Deno.test("a draft-prefixed id is a CREATE — the client minted it, so no row answers to it", () => {
+test("a draft-prefixed id is a CREATE — the client minted it, so no row answers to it", () => {
 	const plan = planStageRoles([], [role("role-draft-1"), role("role-draft-2")]);
 	assertEquals(ids(plan.create), ["role-draft-1", "role-draft-2"]);
 	assertEquals(plan.update, []);
 	assertEquals(plan.remove, []);
 });
 
-Deno.test("an id that is not a uuid is a CREATE, never an UPDATE", () => {
+test("an id that is not a uuid is a CREATE, never an UPDATE", () => {
 	// The whole point of the shape test: `.eq("id", "role-7")` on a uuid column does not miss, it
 	// raises `22P02` — a thrown save in the middle of a form submit, where the caller expected a
 	// validation message. Fixture-shaped ids reach the live path exactly this way when the backend
@@ -80,7 +81,7 @@ Deno.test("an id that is not a uuid is a CREATE, never an UPDATE", () => {
 	assertEquals(plan.update, []);
 });
 
-Deno.test("a real uuid is an UPDATE and is kept, not re-created", () => {
+test("a real uuid is an UPDATE and is kept, not re-created", () => {
 	const kept = storedId();
 	const plan = planStageRoles([kept], [role(kept, { name: "Art director" })]);
 	assertEquals(plan.create, []);
@@ -89,7 +90,7 @@ Deno.test("a real uuid is an UPDATE and is kept, not re-created", () => {
 	assertEquals(plan.remove, []);
 });
 
-Deno.test("a stored id the payload no longer names is a REMOVE", () => {
+test("a stored id the payload no longer names is a REMOVE", () => {
 	const kept = storedId();
 	const dropped = storedId();
 	const plan = planStageRoles([kept, dropped], [role(kept)]);
@@ -97,7 +98,7 @@ Deno.test("a stored id the payload no longer names is a REMOVE", () => {
 	assertEquals(plan.remove, [dropped]);
 });
 
-Deno.test("an empty list removes every stored role — clearing the editor is a real intent", () => {
+test("an empty list removes every stored role — clearing the editor is a real intent", () => {
 	const stored = [storedId(), storedId()];
 	const plan = planStageRoles(stored, []);
 	assertEquals(plan.create, []);
@@ -105,7 +106,7 @@ Deno.test("an empty list removes every stored role — clearing the editor is a 
 	assertEquals(plan.remove, stored);
 });
 
-Deno.test("all three cases resolve in one pass without interfering", () => {
+test("all three cases resolve in one pass without interfering", () => {
 	const kept = storedId();
 	const dropped = storedId();
 	const plan = planStageRoles([kept, dropped], [role(kept), role("role-draft-new")]);
@@ -114,7 +115,7 @@ Deno.test("all three cases resolve in one pass without interfering", () => {
 	assertEquals(plan.remove, [dropped]);
 });
 
-Deno.test("a uuid the stage does not store is still an UPDATE, so a stale client is refused", () => {
+test("a uuid the stage does not store is still an UPDATE, so a stale client is refused", () => {
 	// It affects zero rows and is reported through `notWritten`, which refuses the save. Classifying
 	// it as a create instead would answer a stale editor by silently duplicating the role it thought
 	// it was editing — and a duplicate staffing role is a second seat somebody can be hired into.
@@ -124,7 +125,7 @@ Deno.test("a uuid the stage does not store is still an UPDATE, so a stale client
 	assertEquals(ids(plan.update), [stranger]);
 });
 
-Deno.test("a repeated id is folded to ONE update rather than two racing statements", () => {
+test("a repeated id is folded to ONE update rather than two racing statements", () => {
 	const twice = storedId();
 	const plan = planStageRoles([twice], [
 		role(twice, { name: "First" }),
@@ -138,7 +139,7 @@ Deno.test("a repeated id is folded to ONE update rather than two racing statemen
 	assertEquals(plan.remove, []);
 });
 
-Deno.test("a role's bonus is optional, and zero stays distinguishable from absent", () => {
+test("a role's bonus is optional, and zero stays distinguishable from absent", () => {
 	// This used to pin the OPPOSITE rule: the write refused an unpriced role, on the reasoning that
 	// the column could not express one. The column is nullable and the figure is a BONUS on top of the
 	// stage's ticket price, so no bonus is the ordinary case — the refusal is gone, and what has to
@@ -154,7 +155,7 @@ Deno.test("a role's bonus is optional, and zero stays distinguishable from absen
 	assertEquals(zero.success && zero.data.budgetCents, 0);
 });
 
-Deno.test("a role's additional instructions reach the write", () => {
+test("a role's additional instructions reach the write", () => {
 	// The gate-11 check for the field this pass added: a control that renders, accepts input and is
 	// discarded by the write is invisible to a type checker and to a source-reading review.
 	const parsed = StageStaffingRoleSchema.safeParse(
@@ -166,14 +167,14 @@ Deno.test("a role's additional instructions reach the write", () => {
 // #endregion
 
 // #region Project attachments
-Deno.test("an id with no link row is ATTACHED", () => {
+test("an id with no link row is ATTACHED", () => {
 	const added = storedId();
 	const plan = planAttachments([], [attachment(added)]);
 	assertEquals(plan.attach, [added]);
 	assertEquals(plan.detach, []);
 });
 
-Deno.test("a linked id the desired set no longer names is DETACHED", () => {
+test("a linked id the desired set no longer names is DETACHED", () => {
 	const kept = storedId();
 	const dropped = storedId();
 	const plan = planAttachments([kept, dropped], [attachment(kept)]);
@@ -181,7 +182,7 @@ Deno.test("a linked id the desired set no longer names is DETACHED", () => {
 	assertEquals(plan.detach, [dropped]);
 });
 
-Deno.test("an unchanged list writes NOTHING", () => {
+test("an unchanged list writes NOTHING", () => {
 	// Load-bearing rather than an optimisation: every statement here is a chance for a policy to
 	// refuse and leave the save half-committed, so a save that touched no attachment must issue none.
 	const stored = [storedId(), storedId()];
@@ -190,14 +191,14 @@ Deno.test("an unchanged list writes NOTHING", () => {
 	assertEquals(plan.detach, []);
 });
 
-Deno.test("an empty list detaches everything", () => {
+test("an empty list detaches everything", () => {
 	const stored = [storedId(), storedId()];
 	const plan = planAttachments(stored, []);
 	assertEquals(plan.attach, []);
 	assertEquals(plan.detach, stored);
 });
 
-Deno.test("a repeated id is ONE link, not a duplicate-key error mid-save", () => {
+test("a repeated id is ONE link, not a duplicate-key error mid-save", () => {
 	// The primary key is `(project_id, attachment_id)`, so inserting the same file twice aborts the
 	// statement — and the owner has no way to correct a payload the form generated.
 	const twice = storedId();
@@ -205,14 +206,14 @@ Deno.test("a repeated id is ONE link, not a duplicate-key error mid-save", () =>
 	assertEquals(plan.attach, [twice]);
 });
 
-Deno.test("a repeated id that is already linked is neither attached nor detached", () => {
+test("a repeated id that is already linked is neither attached nor detached", () => {
 	const twice = storedId();
 	const plan = planAttachments([twice], [attachment(twice), attachment(twice)]);
 	assertEquals(plan.attach, []);
 	assertEquals(plan.detach, []);
 });
 
-Deno.test("attach and detach resolve together in one pass", () => {
+test("attach and detach resolve together in one pass", () => {
 	const kept = storedId();
 	const dropped = storedId();
 	const added = storedId();
@@ -223,7 +224,7 @@ Deno.test("attach and detach resolve together in one pass", () => {
 // #endregion
 
 // #region Stage terms reach a column
-Deno.test("every stage term the form edits reaches a column", () => {
+test("every stage term the form edits reaches a column", () => {
 	// The gate-11 check, as an assertion. Each of these is a real control on the setup surface, and a
 	// term missing here renders, accepts input, reports "Saved" and is discarded — while the STUB
 	// branch persists it through `reconcileSetup`, so it works in dev and vanishes in production.
@@ -260,18 +261,18 @@ Deno.test("every stage term the form edits reaches a column", () => {
 	assert("start_trigger_type" in patch, "the dependency mode must reach a column");
 });
 
-Deno.test("an absent term is not restated, so a PATCH cannot blank an untouched field", () => {
+test("an absent term is not restated, so a PATCH cannot blank an untouched field", () => {
 	const patch = stageTermsPatch({ id: "stage-1", skills: ["Figma"] });
 	assertEquals(Object.keys(patch).sort(), ["skills"]);
 });
 
-Deno.test("an emptied milestone is the empty string, never null", () => {
+test("an emptied milestone is the empty string, never null", () => {
 	// `project_stages.milestone` is `NOT NULL DEFAULT ''`, so writing null aborts the statement — and
 	// the read already treats `''` as "no milestone named", so the two agree.
 	assertEquals(stageTermsPatch({ id: "s", milestone: "" }).milestone, "");
 });
 
-Deno.test("a blank skill is dropped rather than stored", () => {
+test("a blank skill is dropped rather than stored", () => {
 	// A `Chips` control yields whatever was typed. A whitespace skill is a row nothing can match
 	// against, and it would still occupy one of the ten slots the brief caps this at.
 	assertEquals(
@@ -280,7 +281,7 @@ Deno.test("a blank skill is dropped rather than stored", () => {
 	);
 });
 
-Deno.test("the seat pair is written together or not at all", () => {
+test("the seat pair is written together or not at all", () => {
 	// `ck_project_stages_seat_count` is bidirectional: writing one half aborts the statement.
 	const onlyCount = stageTermsPatch({ id: "s", seatCount: 4 });
 	assertEquals(onlyCount.capacity, "limited");
@@ -319,7 +320,7 @@ function lockState(over: Partial<LockState> = {}): LockState {
 	};
 }
 
-Deno.test("a payload that could not touch a frozen field is not even checked", () => {
+test("a payload that could not touch a frozen field is not even checked", () => {
 	// The pre-test that keeps an ordinary title save at the one read it always cost.
 	assertEquals(touchesLockableFields({ title: "Renamed" }), false);
 	assertEquals(touchesLockableFields({ rules: { visibility: "public" } }), false);
@@ -334,7 +335,7 @@ Deno.test("a payload that could not touch a frozen field is not even checked", (
 	assertEquals(touchesLockableFields({ stages: [{ id: "s1", name: "Renamed" }] }), false);
 });
 
-Deno.test("the whole form re-sent unchanged is not a refusal", () => {
+test("the whole form re-sent unchanged is not a refusal", () => {
 	// The case a presence-based guard gets wrong, and the one every single save on this surface hits.
 	const refusal = onboardingLockRefusal({
 		title: "Anything",
@@ -349,14 +350,14 @@ Deno.test("the whole form re-sent unchanged is not a refusal", () => {
 	assertEquals(refusal, null);
 });
 
-Deno.test("changing the project type on a staffed engagement is refused", () => {
+test("changing the project type on a staffed engagement is refused", () => {
 	const refusal = onboardingLockRefusal({ format: "one_off" }, lockState());
 	assert(refusal);
 	assertEquals(refusal.status, 422);
 	assertEquals(refusal.errors?.format, "field_locked_post_onboarding");
 });
 
-Deno.test("turning stages off on a staffed engagement is refused too", () => {
+test("turning stages off on a staffed engagement is refused too", () => {
 	// The half a guard on `format` alone would miss. The has-stages toggle writes `structure`, and
 	// flipping it strands every provider hired onto stages 2..n — so a lock on the type alone is one
 	// a caller could simply walk around.
@@ -366,13 +367,13 @@ Deno.test("turning stages off on a staffed engagement is refused too", () => {
 	assertEquals(refusal.errors?.structure, "field_locked_post_onboarding");
 });
 
-Deno.test("an unstaffed engagement may still change shape freely", () => {
+test("an unstaffed engagement may still change shape freely", () => {
 	const open = lockState({ onboardedCount: 0, lockedStageIds: new Set() });
 	assertEquals(onboardingLockRefusal({ format: "one_off" }, open), null);
 	assertEquals(onboardingLockRefusal({ structure: "single_stage" }, open), null);
 });
 
-Deno.test("only the STAFFED stage's price is refused", () => {
+test("only the STAFFED stage's price is refused", () => {
 	// The rule that makes the lock usable at all: staffing one stage must not freeze the commercials
 	// of every other stage in the run.
 	const stored = lockState();
@@ -387,7 +388,7 @@ Deno.test("only the STAFFED stage's price is refused", () => {
 	);
 });
 
-Deno.test("a locked stage may still have everything BUT its price edited", () => {
+test("a locked stage may still have everything BUT its price edited", () => {
 	// The lock freezes one term, not the stage. Scope, tasks and skills stay the client's to correct —
 	// and a freelancer working the stage benefits from a clarified brief.
 	assertEquals(
@@ -398,7 +399,7 @@ Deno.test("a locked stage may still have everything BUT its price edited", () =>
 	);
 });
 
-Deno.test("a stage the project does not own is left to the reconciler to refuse", () => {
+test("a stage the project does not own is left to the reconciler to refuse", () => {
 	// Not this guard's question, and answering it here would give the caller a lock message about a
 	// stage that is not theirs instead of the sentence that names the real problem.
 	assertEquals(
@@ -410,7 +411,7 @@ Deno.test("a stage the project does not own is left to the reconciler to refuse"
 	assertEquals(onboardingLockRefusal({ stages: [{ unitPriceCents: 1 }] }, lockState()), null);
 });
 
-Deno.test("a role-staffed engagement refuses its project amount, not a stage", () => {
+test("a role-staffed engagement refuses its project amount, not a stage", () => {
 	const stored = lockState({
 		format: "one_off",
 		structure: "single_task",
@@ -427,7 +428,7 @@ Deno.test("a role-staffed engagement refuses its project amount, not a stage", (
 	assertEquals(onboardingLockRefusal({ budget: { currency: "EUR" } }, stored), null);
 });
 
-Deno.test("a STAGED engagement's project amount is never refused", () => {
+test("a STAGED engagement's project amount is never refused", () => {
 	// It is derived from the stage fees by the roll-up, so refusing a client's copy of it would fail
 	// the save that is about to overwrite that number anyway.
 	assertEquals(
@@ -438,13 +439,13 @@ Deno.test("a STAGED engagement's project amount is never refused", () => {
 // #endregion
 
 // #region Submission refusals
-Deno.test("submissionRefusalFrom: a draft that is gone, sent or not the caller's is one 409", () => {
+test("submissionRefusalFrom: a draft that is gone, sent or not the caller's is one 409", () => {
 	const refusal = submissionRefusalFrom("That draft can no longer be submitted.");
 	assertEquals(refusal.status, 409);
 	assertEquals(refusal.errors, { title: "not_draft" });
 });
 
-Deno.test("submissionRefusalFrom: a caller who is not the ticket's assignee is a 403 on the ticket", () => {
+test("submissionRefusalFrom: a caller who is not the ticket's assignee is a 403 on the ticket", () => {
 	for (
 		const message of [
 			"Only the ticket's assignee can submit work on it.",
@@ -458,13 +459,13 @@ Deno.test("submissionRefusalFrom: a caller who is not the ticket's assignee is a
 	}
 });
 
-Deno.test("submissionRefusalFrom: a ticket outside the stage is a 422 on the ticket", () => {
+test("submissionRefusalFrom: a ticket outside the stage is a 422 on the ticket", () => {
 	const refusal = submissionRefusalFrom("That ticket is not part of this stage.");
 	assertEquals(refusal.status, 422);
 	assertEquals(refusal.errors, { ticketId: "ticket_not_in_stage" });
 });
 
-Deno.test("submissionRefusalFrom: an unknown file is a 422 on fileIds, from the door or the link table", () => {
+test("submissionRefusalFrom: an unknown file is a 422 on fileIds, from the door or the link table", () => {
 	for (
 		const message of [
 			"One of the attached files no longer exists — remove it and submit again.",
@@ -478,14 +479,14 @@ Deno.test("submissionRefusalFrom: an unknown file is a 422 on fileIds, from the 
 	}
 });
 
-Deno.test("submissionRefusalFrom: somebody else's file is a 422 that names it", () => {
+test("submissionRefusalFrom: somebody else's file is a 422 that names it", () => {
 	const refusal = submissionRefusalFrom('"brief.pdf" is not your file to submit.');
 	assertEquals(refusal.status, 422);
 	assertEquals(refusal.message, '"brief.pdf" is not your file to submit.');
 	assertEquals(refusal.errors, { fileIds: "file_foreign" });
 });
 
-Deno.test("submissionRefusalFrom: the funding gate and stale sessions keep refusalFrom's mapping", () => {
+test("submissionRefusalFrom: the funding gate and stale sessions keep refusalFrom's mapping", () => {
 	assertEquals(
 		submissionRefusalFrom("Needs funding — fund this ticket before work can start.").status,
 		402,
@@ -495,7 +496,7 @@ Deno.test("submissionRefusalFrom: the funding gate and stale sessions keep refus
 // #endregion
 
 // #region Ticket move refusals (Decision #293)
-Deno.test("refusalFrom: who may move a claimed ticket is a 403 in the database's words", () => {
+test("refusalFrom: who may move a claimed ticket is a 403 in the database's words", () => {
 	const sentences = [
 		"Only the client or the freelancer working this ticket may move it.",
 		"A freelancer is working this ticket — it can be moved once the work is handed back.",
@@ -512,19 +513,19 @@ Deno.test("refusalFrom: who may move a claimed ticket is a 403 in the database's
 // #endregion
 
 // #region Ticket description column
-Deno.test("ticketDescriptionJson: an empty body is the NOT NULL column's own {}, never null", () => {
+test("ticketDescriptionJson: an empty body is the NOT NULL column's own {}, never null", () => {
 	for (const html of ["", "<p></p>", "<p><br></p>", "   "]) {
 		assertEquals(ticketDescriptionJson(html), {});
 	}
 });
 
-Deno.test("ticketDescriptionJson: a body with text keeps its html", () => {
+test("ticketDescriptionJson: a body with text keeps its html", () => {
 	assertEquals(ticketDescriptionJson("<p>Ship the logo.</p>"), { html: "<p>Ship the logo.</p>" });
 });
 // #endregion
 
 // #region Stage dependency and route guards (Decision #593)
-Deno.test("refusalFrom: each stage guard's DETAIL is its own 422 code", () => {
+test("refusalFrom: each stage guard's DETAIL is its own 422 code", () => {
 	const cases = [
 		["A stage cannot wait for itself, directly or through another stage.", "dependency_cycle"],
 		["That stage is not part of this project.", "dependency_foreign"],
@@ -538,7 +539,7 @@ Deno.test("refusalFrom: each stage guard's DETAIL is its own 422 code", () => {
 	}
 });
 
-Deno.test("refusalFrom: a guard refusal with no field is filed under stages", () => {
+test("refusalFrom: a guard refusal with no field is filed under stages", () => {
 	assertEquals(
 		refusalFrom("That stage is not part of this project.", undefined, "route_foreign").errors,
 		{
@@ -547,7 +548,7 @@ Deno.test("refusalFrom: a guard refusal with no field is filed under stages", ()
 	);
 });
 
-Deno.test("refusalFrom: the same sentence with no guard DETAIL keeps its not_allowed mapping", () => {
+test("refusalFrom: the same sentence with no guard DETAIL keeps its not_allowed mapping", () => {
 	for (const detail of [undefined, null, "Failing row contains (…)."]) {
 		const refusal = refusalFrom("That stage is not part of this project.", "stageId", detail);
 		assertEquals(refusal.status, 422);
@@ -555,7 +556,7 @@ Deno.test("refusalFrom: the same sentence with no guard DETAIL keeps its not_all
 	}
 });
 
-Deno.test("refusalFrom: work on a waiting stage is a 409 in the stage's own words (PM-D7b)", () => {
+test("refusalFrom: work on a waiting stage is a 409 in the stage's own words (PM-D7b)", () => {
 	const message = "This stage starts when Design completes.";
 	for (const detail of ["stage_waiting", undefined, null]) {
 		const refusal = refusalFrom(message, "status", detail);
@@ -566,7 +567,7 @@ Deno.test("refusalFrom: work on a waiting stage is a 409 in the stage's own word
 	assertEquals(refusalFrom(message, undefined, "stage_waiting").errors, { stage: "stage_waiting" });
 });
 
-Deno.test("stageStartPatch: a sequential stage left at the stage above is stored waiting for it, by id", () => {
+test("stageStartPatch: a sequential stage left at the stage above is stored waiting for it, by id", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: null },
 		undefined,
@@ -578,14 +579,14 @@ Deno.test("stageStartPatch: a sequential stage left at the stage above is stored
 	});
 });
 
-Deno.test("stageStartPatch: the form's blank sequential stage resolves through stageTermsPatch", () => {
+test("stageStartPatch: the form's blank sequential stage resolves through stageTermsPatch", () => {
 	const terms = stageTermsPatch({ name: "Two", dependency: "sequential", startsWithId: null });
 	const patch = stageStartPatch(terms, undefined, { $ref: "r1" });
 	assertEquals(patch.start_trigger_type, "dependent_on_stage");
 	assertEquals(patch.start_dependency_stage_id, { $ref: "r1" });
 });
 
-Deno.test("stageStartPatch: with nothing above, a sequential stage starts with the project", () => {
+test("stageStartPatch: with nothing above, a sequential stage starts with the project", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: null },
 		undefined,
@@ -594,7 +595,7 @@ Deno.test("stageStartPatch: with nothing above, a sequential stage starts with t
 	assertEquals(patch, { start_trigger_type: "on_project_start", start_dependency_stage_id: null });
 });
 
-Deno.test("stageStartPatch: a named predecessor is kept, never replaced by the stage above", () => {
+test("stageStartPatch: a named predecessor is kept, never replaced by the stage above", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "chosen" },
 		undefined,
@@ -603,7 +604,7 @@ Deno.test("stageStartPatch: a named predecessor is kept, never replaced by the s
 	assertEquals(patch.start_dependency_stage_id, "chosen");
 });
 
-Deno.test("stageStartPatch: a patch that does not write the start is untouched, so a reorder never rewrites it", () => {
+test("stageStartPatch: a patch that does not write the start is untouched, so a reorder never rewrites it", () => {
 	const patch = { name: "Renamed" };
 	assertEquals(
 		stageStartPatch(patch, {
@@ -614,7 +615,7 @@ Deno.test("stageStartPatch: a patch that does not write the start is untouched, 
 	);
 });
 
-Deno.test("stageStartPatch: leaving the predecessor out keeps the stored one", () => {
+test("stageStartPatch: leaving the predecessor out keeps the stored one", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage" },
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stored" },
@@ -623,7 +624,7 @@ Deno.test("stageStartPatch: leaving the predecessor out keeps the stored one", (
 	assertEquals(patch, { start_trigger_type: "dependent_on_stage" });
 });
 
-Deno.test("stageStartPatch: clearing a stored waiting stage's predecessor waits for the stage above", () => {
+test("stageStartPatch: clearing a stored waiting stage's predecessor waits for the stage above", () => {
 	const patch = stageStartPatch(
 		{ start_dependency_stage_id: null },
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stored" },
@@ -632,12 +633,12 @@ Deno.test("stageStartPatch: clearing a stored waiting stage's predecessor waits 
 	assertEquals(patch.start_dependency_stage_id, "stage-above");
 });
 
-Deno.test("stageStartPatch: a stage that starts with the project is given no predecessor", () => {
+test("stageStartPatch: a stage that starts with the project is given no predecessor", () => {
 	const patch = { start_trigger_type: "on_project_start", start_dependency_stage_id: null };
 	assertEquals(stageStartPatch(patch, undefined, "stage-above"), patch);
 });
 
-Deno.test("stageStartPatch: a draft predecessor becomes the reference of the stage this save creates", () => {
+test("stageStartPatch: a draft predecessor becomes the reference of the stage this save creates", () => {
 	const drafts = new Map([["stage-draft-1", { $ref: "r1" }]]);
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stage-draft-1" },
@@ -648,7 +649,7 @@ Deno.test("stageStartPatch: a draft predecessor becomes the reference of the sta
 	assertEquals(patch.start_dependency_stage_id, { $ref: "r1" });
 });
 
-Deno.test("stageStartPatch: a draft this save has not created yet reads as the stage above", () => {
+test("stageStartPatch: a draft this save has not created yet reads as the stage above", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stage-draft-9" },
 		undefined,
@@ -659,7 +660,7 @@ Deno.test("stageStartPatch: a draft this save has not created yet reads as the s
 // #endregion
 
 // #region A draft and its files are one write (PM-WP9)
-Deno.test("draftWriteBatch: the draft is kept, and every file link names it by reference", () => {
+test("draftWriteBatch: the draft is kept, and every file link names it by reference", () => {
 	const { batch, draft } = draftWriteBatch(
 		{ stageId: "s-1", ticketId: "t-1", checkedItemIds: ["task-1"] },
 		"u-fern",
@@ -690,7 +691,7 @@ Deno.test("draftWriteBatch: the draft is kept, and every file link names it by r
 	}
 });
 
-Deno.test("draftWriteBatch: a draft with no files is one insert", () => {
+test("draftWriteBatch: a draft with no files is one insert", () => {
 	const { batch } = draftWriteBatch(
 		{ stageId: "s-1", ticketId: "t-1", checkedItemIds: [] },
 		"u",
@@ -701,7 +702,7 @@ Deno.test("draftWriteBatch: a draft with no files is one insert", () => {
 	assertEquals(batch.ops.length, 1);
 });
 
-Deno.test("submissionRefusalFrom: the draft's INSERT policy is a 403 that names no table", () => {
+test("submissionRefusalFrom: the draft's INSERT policy is a 403 that names no table", () => {
 	const refusal = submissionRefusalFrom(
 		'new row violates row-level security policy for table "stage_submissions"',
 	);
@@ -711,7 +712,7 @@ Deno.test("submissionRefusalFrom: the draft's INSERT policy is a 403 that names 
 // #endregion
 
 // #region The send throttle (T&S P2d, SEC G6)
-Deno.test("sendRefusalFrom: the database's send throttle is the send door's 429, with when to retry", () => {
+test("sendRefusalFrom: the database's send throttle is the send door's 429, with when to retry", () => {
 	const refusal = sendRefusalFrom({
 		code: SEND_RATE_SQLSTATE,
 		message: SEND_RATE_MESSAGE,
@@ -724,7 +725,7 @@ Deno.test("sendRefusalFrom: the database's send throttle is the send door's 429,
 	});
 });
 
-Deno.test("sendRefusalFrom: a throttle refusal with no readable instant names no retryAt", () => {
+test("sendRefusalFrom: a throttle refusal with no readable instant names no retryAt", () => {
 	const refusal = sendRefusalFrom({
 		code: SEND_RATE_SQLSTATE,
 		message: SEND_RATE_MESSAGE,
@@ -733,7 +734,7 @@ Deno.test("sendRefusalFrom: a throttle refusal with no readable instant names no
 	assertEquals([refusal.status, refusal.details], [429, undefined]);
 });
 
-Deno.test("sendRefusalFrom: any other failure keeps its own refusal", () => {
+test("sendRefusalFrom: any other failure keeps its own refusal", () => {
 	const refusal = sendRefusalFrom({
 		code: "42501",
 		message: "new row violates row-level security policy",
@@ -744,7 +745,7 @@ Deno.test("sendRefusalFrom: any other failure keeps its own refusal", () => {
 // #endregion
 
 // #region Public copy (T&S P2a, #634)
-Deno.test("refusalFrom: public copy in a brief is a 422 on its field, even re-raised by the write batch", () => {
+test("refusalFrom: public copy in a brief is a 422 on its field, even re-raised by the write batch", () => {
 	const refusal = refusalFrom(
 		"description_text: Public text can't include phone numbers.",
 		"basics",

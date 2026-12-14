@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { IsoDate } from "./civil.ts";
 import { toVAvailability } from "./ics.ts";
 import type { AvailabilityRuleDraft } from "./recurrence.ts";
+import { test } from "@projective/testing";
 
 /**
  * The RFC 7953 export: add rules travel as RRULEs, and every date precedence changed is excluded
@@ -52,7 +53,7 @@ const PRESET = {
 	],
 };
 
-Deno.test("add rules export as RRULEs; changed dates are excluded and re-emitted evaluated", () => {
+test("add rules export as RRULEs; changed dates are excluded and re-emitted evaluated", () => {
 	const text = toVAvailability(PRESET, { from: d("2026-10-01"), to: d("2026-10-31") }, {
 		stampIso: "2026-10-14T00:00:00Z",
 		uid: "preset-1",
@@ -90,7 +91,7 @@ Deno.test("add rules export as RRULEs; changed dates are excluded and re-emitted
 	]);
 });
 
-Deno.test("UNTIL beside a zoned DTSTART is the UTC instant of the last start", () => {
+test("UNTIL beside a zoned DTSTART is the UTC instant of the last start", () => {
 	const bounded = {
 		timezone: "Europe/London",
 		rules: [
@@ -106,7 +107,7 @@ Deno.test("UNTIL beside a zoned DTSTART is the UTC instant of the last start", (
 	assertEquals(text.includes("DTSTART;TZID=Europe/London:20260107T090000"), true, text);
 });
 
-Deno.test("a subtract re-emits the day it changes as evaluated instances", () => {
+test("a subtract re-emits the day it changes as evaluated instances", () => {
 	const p = {
 		timezone: "UTC",
 		rules: [

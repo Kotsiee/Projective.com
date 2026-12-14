@@ -20,6 +20,7 @@ import {
 	sourceLookup,
 	stepPage,
 } from "./preview-model.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ASSET = "8b0c5a3e-1f2d-4c6b-9a7e-2d3f4a5b6c7d";
@@ -77,7 +78,7 @@ function source(overrides: Partial<AttachmentSource> = {}): AttachmentSource {
 // #endregion
 
 // #region Identity
-Deno.test("previewAssetId prefers assetId and needs stored, uploaded bytes", () => {
+test("previewAssetId prefers assetId and needs stored, uploaded bytes", () => {
 	assertEquals(previewAssetId(file({ id: LINK_ROW })), ASSET);
 	assertEquals(previewAssetId(file({ assetId: null })), ASSET);
 	assertEquals(previewAssetId(file({ id: "fx-1", assetId: undefined })), null);
@@ -85,7 +86,7 @@ Deno.test("previewAssetId prefers assetId and needs stored, uploaded bytes", () 
 	assertEquals(previewAssetId(file({ source: "link" })), null);
 });
 
-Deno.test("previewShareOf reads the slug off a same-origin address only", () => {
+test("previewShareOf reads the slug off a same-origin address only", () => {
 	assertEquals(previewShareOf(file({ url: `/api/media/proxy/${ASSET}?share=s1` })), "s1");
 	assertEquals(
 		previewShareOf(file({ url: "https://x.test/a?share=s1", thumbnailUrl: null })),
@@ -94,7 +95,7 @@ Deno.test("previewShareOf reads the slug off a same-origin address only", () => 
 	assertEquals(previewShareOf(file()), null);
 });
 
-Deno.test("previewInspectHref and previewDownloadHref go through the inspector and the proxy", () => {
+test("previewInspectHref and previewDownloadHref go through the inspector and the proxy", () => {
 	assertEquals(previewInspectHref(file()), `/inspect/${SLUG}`);
 	assertEquals(previewInspectHref(file({ slug: null })), null);
 	assertEquals(previewDownloadHref(file()), `/api/media/proxy/${ASSET}?download=1`);
@@ -103,7 +104,7 @@ Deno.test("previewInspectHref and previewDownloadHref go through the inspector a
 	assertEquals(previewDownloadHref(shared), `/api/media/proxy/${ASSET}?download=1&share=s1`);
 });
 
-Deno.test("previewDownloadHref falls back to the row's own file, never a stub or a link", () => {
+test("previewDownloadHref falls back to the row's own file, never a stub or a link", () => {
 	const fixture = file({ id: "fx-1", assetId: undefined, url: "https://cdn.test/a.png" });
 	assertEquals(previewDownloadHref(fixture), "https://cdn.test/a.png");
 	assertEquals(previewDownloadHref(file({ id: "fx-1", assetId: undefined, url: "#" })), null);
@@ -111,7 +112,7 @@ Deno.test("previewDownloadHref falls back to the row's own file, never a stub or
 	assertEquals(previewInspectHref(fixture), null);
 });
 
-Deno.test("linkHref opens a stored link directly only once its scan is safe", () => {
+test("linkHref opens a stored link directly only once its scan is safe", () => {
 	const target = "https://figma.com/f?a=1&b=2";
 	const link = (scanStatus: LinkScanStatus) =>
 		file({
@@ -135,7 +136,7 @@ Deno.test("linkHref opens a stored link directly only once its scan is safe", ()
 // #endregion
 
 // #region Paging
-Deno.test("clampPage and stepPage stay inside the set without wrapping", () => {
+test("clampPage and stepPage stay inside the set without wrapping", () => {
 	assertEquals(clampPage(5, 3), 2);
 	assertEquals(clampPage(-1, 3), 0);
 	assertEquals(clampPage(1, 0), 0);
@@ -145,7 +146,7 @@ Deno.test("clampPage and stepPage stay inside the set without wrapping", () => {
 	assertEquals(stepPage(2, 1, 3), 2);
 });
 
-Deno.test("canRenameFile: the sender for a posted file, the manager for an uploaded one", () => {
+test("canRenameFile: the sender for a posted file, the manager for an uploaded one", () => {
 	assertEquals(canRenameFile({ sender: SENDER, canManage: false }, "u-1"), true);
 	assertEquals(canRenameFile({ sender: SENDER, canManage: true }, "u-2"), false);
 	assertEquals(canRenameFile({ sender: SENDER, canManage: false }, ""), false);
@@ -155,7 +156,7 @@ Deno.test("canRenameFile: the sender for a posted file, the manager for an uploa
 // #endregion
 
 // #region Context
-Deno.test("resolvePreviewContext keeps a named context and infers one otherwise", () => {
+test("resolvePreviewContext keeps a named context and infers one otherwise", () => {
 	assertEquals(resolvePreviewContext({ kind: "ticket" }, file(), "prj-1"), { kind: "ticket" });
 	assertEquals(
 		resolvePreviewContext(undefined, file({ channelId: "c-1", channelKind: "dm" }), "c-1"),
@@ -180,7 +181,7 @@ Deno.test("resolvePreviewContext keeps a named context and infers one otherwise"
 	assertEquals(resolvePreviewContext(undefined, file(), ""), { kind: "files" });
 });
 
-Deno.test("sourceLookup narrows to the conversation, or a room uuid, and skips submissions", () => {
+test("sourceLookup narrows to the conversation, or a room uuid, and skips submissions", () => {
 	assertEquals(sourceLookup(file(), { kind: "messages", conversationId: "dm-chloe" }), {
 		assetId: ASSET,
 		conversationId: "dm-chloe",
@@ -197,7 +198,7 @@ Deno.test("sourceLookup narrows to the conversation, or a room uuid, and skips s
 	assertEquals(sourceLookup(file({ id: "fx", assetId: undefined }), { kind: "files" }), null);
 });
 
-Deno.test("sourceFromFile paints a posted row and routes rooms by slug only", () => {
+test("sourceFromFile paints a posted row and routes rooms by slug only", () => {
 	const posted = file({
 		channelId: "c-1",
 		channelKind: "dm",
@@ -229,7 +230,7 @@ Deno.test("sourceFromFile paints a posted row and routes rooms by slug only", ()
 	assertEquals(sourceFromFile(file(), { kind: "files" }), null);
 });
 
-Deno.test("pickSource prefers the lookup's row for the file's message, else its newest", () => {
+test("pickSource prefers the lookup's row for the file's message, else its newest", () => {
 	const instant = sourceFromFile(
 		file({ channelId: "c-1", channelKind: "dm", messageId: "m-2", sender: SENDER }),
 		{ kind: "messages", conversationId: "c-1" },
@@ -241,7 +242,7 @@ Deno.test("pickSource prefers the lookup's row for the file's message, else its 
 	assertEquals(pickSource(null, null, null), null);
 });
 
-Deno.test("goToMessageMode jumps inside the same feed, else navigates when it has a route", () => {
+test("goToMessageMode jumps inside the same feed, else navigates when it has a route", () => {
 	const s = source({ messageId: "m-1" });
 	assertEquals(goToMessageMode(s, "m-1", true), "jump");
 	assertEquals(goToMessageMode(s, "m-2", true), "navigate");
@@ -251,7 +252,7 @@ Deno.test("goToMessageMode jumps inside the same feed, else navigates when it ha
 // #endregion
 
 // #region Shortcuts
-Deno.test("previewShortcuts lists the canvas keys, paging for a group, then Escape", () => {
+test("previewShortcuts lists the canvas keys, paging for a group, then Escape", () => {
 	const canvas = [{ keys: ["+"], label: "Zoom in" }];
 	assertEquals(previewShortcuts(canvas, false).map((s) => s.keys[0]), ["+", "Esc"]);
 	assertEquals(previewShortcuts([], true).map((s) => s.keys[0]), ["←", "→", "Esc"]);
@@ -259,7 +260,7 @@ Deno.test("previewShortcuts lists the canvas keys, paging for a group, then Esca
 // #endregion
 
 // #region Header
-Deno.test("previewIconName follows the canvas, else the kind", () => {
+test("previewIconName follows the canvas, else the kind", () => {
 	assertEquals(previewIconName("file", "table"), "table-grid");
 	assertEquals(previewIconName("doc", "model"), "cube-3d");
 	assertEquals(previewIconName("code", "unsupported"), "code-brackets");
@@ -269,7 +270,7 @@ Deno.test("previewIconName follows the canvas, else the kind", () => {
 	assertEquals(previewIconName(stray as PreviewFile["kind"]), "attachment");
 });
 
-Deno.test("previewMetaLine reads Format · Size · shape from the row or the inspector", () => {
+test("previewMetaLine reads Format · Size · shape from the row or the inspector", () => {
 	assertEquals(previewMetaLine(file()), "PNG · 2.4 MB · 2400 × 1600");
 	assertEquals(
 		previewMetaLine(

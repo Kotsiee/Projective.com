@@ -33,6 +33,7 @@ import {
 	withForcedFloors,
 	withForcedTicketFloor,
 } from "./fair-exit-model.ts";
+import { test } from "@projective/testing";
 
 /*
  * The Fair Exit confirmations (Decisions #198, #594) render server figures and decide only which
@@ -111,12 +112,12 @@ function state(over: Partial<FairExitState> = {}): FairExitState {
 // #endregion
 
 // #region Tiers
-Deno.test("the switch can name all five tiers the doors accept", () => {
+test("the switch can name all five tiers the doors accept", () => {
 	assertEquals(FAIR_EXIT_TIER_OPTIONS.map((o) => parseFairExitTier(o.value)), [0, 25, 50, 75, 100]);
 	assertEquals(FAIR_EXIT_TIER_OPTIONS.map((o) => o.label), ["0%", "25%", "50%", "75%", "100%"]);
 });
 
-Deno.test("offers only tiers at or above the floor", () => {
+test("offers only tiers at or above the floor", () => {
 	assertEquals(offeredTiers(0), [0, 25, 50, 75, 100]);
 	assertEquals(offeredTiers(50), [50, 75, 100]);
 	assertEquals(offeredTiers(100), [100]);
@@ -126,13 +127,13 @@ Deno.test("offers only tiers at or above the floor", () => {
 	}
 });
 
-Deno.test("the confirmation opens on the lowest tier it offers", () => {
+test("the confirmation opens on the lowest tier it offers", () => {
 	assertEquals(defaultFairExitTier(0), 0);
 	assertEquals(defaultFairExitTier(50), 50);
 	assertEquals(defaultFairExitTier(100), 100);
 });
 
-Deno.test("only the five tier values parse", () => {
+test("only the five tier values parse", () => {
 	assertEquals(parseFairExitTier("0"), 0);
 	assertEquals(parseFairExitTier("25"), 25);
 	assertEquals(parseFairExitTier(["75"]), 75);
@@ -142,7 +143,7 @@ Deno.test("only the five tier values parse", () => {
 	}
 });
 
-Deno.test("the quote shown is the chosen tier's own, never a neighbour's", () => {
+test("the quote shown is the chosen tier's own, never a neighbour's", () => {
 	const p = preview({ tiers: [quote(75), quote(25), quote(50), quote(100), quote(0)] });
 	assertEquals(quoteFor(p, 25)?.freelancerPaidLabel, "$25.00");
 	assertEquals(quoteFor(p, 75)?.clientRefundedLabel, "$25.00");
@@ -152,7 +153,7 @@ Deno.test("the quote shown is the chosen tier's own, never a neighbour's", () =>
 	assertEquals(quoteFor(ticketPreview(), 100)?.clientRefundedLabel, "$0.00");
 });
 
-Deno.test("the confirm fires only on an exitable preview, a quoted tier at or above the floor, nothing in flight", () => {
+test("the confirm fires only on an exitable preview, a quoted tier at or above the floor, nothing in flight", () => {
 	assertEquals(canConfirmFairExit(preview(), 50, false), true);
 	assertEquals(canConfirmFairExit(preview(), 0, false), true);
 	assertEquals(canConfirmFairExit(preview(), 50, true), false);
@@ -177,7 +178,7 @@ Deno.test("the confirm fires only on an exitable preview, a quoted tier at or ab
 // #endregion
 
 // #region Floors
-Deno.test("raised tickets are listed only when their floor is above the tier", () => {
+test("raised tickets are listed only when their floor is above the tier", () => {
 	const floors = [
 		floor("Mobile companion screens", 100, "final_submission"),
 		floor("Brand audit", 50, "elapsed_mid"),
@@ -198,7 +199,7 @@ Deno.test("raised tickets are listed only when their floor is above the tier", (
 	assertEquals(raisedTickets(floors, null).lines, []);
 });
 
-Deno.test("an unclaimed prepaid ticket is never listed as raised, and a long list is capped", () => {
+test("an unclaimed prepaid ticket is never listed as raised, and a long list is capped", () => {
 	assertEquals(raisedTickets([floor("Prepaid", 0, "unclaimed_prepaid")], 0).lines, []);
 	const many = Array.from(
 		{ length: 9 },
@@ -212,14 +213,14 @@ Deno.test("an unclaimed prepaid ticket is never listed as raised, and a long lis
 	assertEquals(raisedMoreText(0), null);
 });
 
-Deno.test("every floor basis has a sentence for the client", () => {
+test("every floor basis has a sentence for the client", () => {
 	assertEquals(FAIR_EXIT_BASIS_TEXT.elapsed_mid, "half the time has passed");
 	assertEquals(FAIR_EXIT_BASIS_TEXT.final_submission, "a submission is waiting for review");
 	assertEquals(FAIR_EXIT_BASIS_TEXT.unclaimed_prepaid, "nobody claimed it — refunded whole");
 	for (const text of Object.values(FAIR_EXIT_BASIS_TEXT)) assert(text.length > 0);
 });
 
-Deno.test("the contest window sentence names its length and when the refund arrives", () => {
+test("the contest window sentence names its length and when the refund arrives", () => {
 	const text = contestWindowSentence(48);
 	assert(text.includes("48 hours"));
 	assert(text.includes("contest the tier"));
@@ -228,7 +229,7 @@ Deno.test("the contest window sentence names its length and when the refund arri
 	assert(contestWindowSentence(48, "the provider").includes("so the provider can contest"));
 });
 
-Deno.test("a forced dev floor stands in for every ticket's floor; auto keeps the server's", () => {
+test("a forced dev floor stands in for every ticket's floor; auto keeps the server's", () => {
 	assertEquals(parseForcedFloor("auto"), null);
 	assertEquals(parseForcedFloor(undefined), null);
 	assertEquals(parseForcedFloor("50"), 50);
@@ -246,12 +247,12 @@ Deno.test("a forced dev floor stands in for every ticket's floor; auto keeps the
 // #endregion
 
 // #region Blocked
-Deno.test("a blocked stage says why in words, per reason", () => {
+test("a blocked stage says why in words, per reason", () => {
 	assertEquals(blockedText("settled").includes("already settled"), true);
 	assertEquals(blockedText("nothing_held").includes("Nothing is held"), true);
 });
 
-Deno.test("a blocked ticket says why in words, per reason", () => {
+test("a blocked ticket says why in words, per reason", () => {
 	assert(ticketBlockedText("settled").includes("already settled"));
 	assert(ticketBlockedText("window_open").includes("contest window closes"));
 	assert(ticketBlockedText("no_stage").includes("not on a stage"));
@@ -261,7 +262,7 @@ Deno.test("a blocked ticket says why in words, per reason", () => {
 // #endregion
 
 // #region Contest window
-Deno.test("an open window reads its tier, the freelancer's pay and when it settles", () => {
+test("an open window reads its tier, the freelancer's pay and when it settles", () => {
 	const facts = fairExitWindowFacts(state());
 	assertEquals(facts.map((f) => f.text), [
 		"Ended under Fair Exit",
@@ -272,7 +273,7 @@ Deno.test("an open window reads its tier, the freelancer's pay and when it settl
 	assert(facts.slice(1).every((f) => f.tabular), "every figure is tabular");
 });
 
-Deno.test("a contested window names who settles it; a settled one what it settled at", () => {
+test("a contested window names who settles it; a settled one what it settled at", () => {
 	assertEquals(fairExitWindowFacts(state({ status: "contested" })).map((f) => f.text), [
 		"Ended under Fair Exit",
 		"a Projective auditor or an offer you both accept settles it",
@@ -284,12 +285,12 @@ Deno.test("a contested window names who settles it; a settled one what it settle
 	);
 });
 
-Deno.test("only the payee inside the window is invited to contest", () => {
+test("only the payee inside the window is invited to contest", () => {
 	assert(contestInvitation(state())?.includes("until 30 Nov, 06:00 UTC"));
 	assertEquals(contestInvitation(state({ canContest: false })), null);
 });
 
-Deno.test("the dev window is a valid state on the reader's side; only an open payee's may be contested", () => {
+test("the dev window is a valid state on the reader's side; only an open payee's may be contested", () => {
 	for (const kind of ["open", "contested", "settled"] as const) {
 		for (const side of ["payer", "payee"] as const) {
 			const s = devFairExitState(kind, { side, currency: "GBP", now: NOW });
@@ -309,7 +310,7 @@ Deno.test("the dev window is a valid state on the reader's side; only an open pa
 	assertEquals(parseForcedWindow("bogus"), null);
 });
 
-Deno.test("a contest needs a statement of 1 to 4,000 characters and nothing in flight", () => {
+test("a contest needs a statement of 1 to 4,000 characters and nothing in flight", () => {
 	assert(canSendContest("The screens were delivered.", false));
 	assertFalse(canSendContest("   ", false));
 	assertFalse(canSendContest("Delivered.", true));
@@ -318,7 +319,7 @@ Deno.test("a contest needs a statement of 1 to 4,000 characters and nothing in f
 });
 // #endregion
 
-Deno.test("the consequences name the tickets that close and the prepaid money that returns", () => {
+test("the consequences name the tickets that close and the prepaid money that returns", () => {
 	assertEquals(fairExitConsequences(preview({ ticketsToCancel: 0 })), []);
 	assertEquals(fairExitConsequences(preview({ ticketsToCancel: 1 })), [
 		"1 open ticket on this stage will be cancelled",

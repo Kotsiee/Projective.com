@@ -9,6 +9,7 @@ import {
 	isProofRefusal,
 	withErasureReauth,
 } from "./erasure-reauth.ts";
+import { test } from "@projective/testing";
 
 /**
  * erasure-reauth_test — an erasure by a person without an authenticator (Decision #743): the proof is
@@ -95,7 +96,7 @@ async function googleProof(claims: Record<string, unknown> = {}): Promise<Erasur
 // #endregion
 
 // #region Password
-Deno.test("erasure reauth: a right password runs the door as the fresh session, then revokes it", async () => {
+test("erasure reauth: a right password runs the door as the fresh session, then revokes it", async () => {
 	const s = scene();
 	const d = door();
 	const res = await withErasureReauth(s.ports, { subject: USER, proof: PASSWORD }, d.run);
@@ -106,7 +107,7 @@ Deno.test("erasure reauth: a right password runs the door as the fresh session, 
 	assertEquals(s.revoked, ["fresh-token"]);
 });
 
-Deno.test("erasure reauth: a wrong password is a 422 on the field, and the door is never asked", async () => {
+test("erasure reauth: a wrong password is a 422 on the field, and the door is never asked", async () => {
 	const s = scene({ password: { kind: "incorrect" } });
 	const d = door();
 	const res = await withErasureReauth(s.ports, { subject: USER, proof: PASSWORD }, d.run);
@@ -118,7 +119,7 @@ Deno.test("erasure reauth: a wrong password is a 422 on the field, and the door 
 	assertEquals(s.revoked, []);
 });
 
-Deno.test("erasure reauth: the bot check, the throttle and an outage keep their own answers", async () => {
+test("erasure reauth: the bot check, the throttle and an outage keep their own answers", async () => {
 	const captcha = await withErasureReauth(
 		scene({ password: { kind: "captcha" } }).ports,
 		{ subject: USER, proof: PASSWORD },
@@ -146,7 +147,7 @@ Deno.test("erasure reauth: the bot check, the throttle and an outage keep their 
 	assertEquals(unread.status, 503);
 });
 
-Deno.test("erasure reauth: a session for someone else is refused and still revoked", async () => {
+test("erasure reauth: a session for someone else is refused and still revoked", async () => {
 	const s = scene({
 		password: { kind: "ok", session: { userId: "someone-else", accessToken: "their-token" } },
 	});
@@ -157,7 +158,7 @@ Deno.test("erasure reauth: a session for someone else is refused and still revok
 	assertEquals(s.revoked, ["their-token"]);
 });
 
-Deno.test("erasure reauth: the door's own refusal is returned as it is, and the session revoked", async () => {
+test("erasure reauth: the door's own refusal is returned as it is, and the session revoked", async () => {
 	const s = scene();
 	const refusal: ServiceResult<string> = {
 		ok: false,
@@ -175,7 +176,7 @@ Deno.test("erasure reauth: the door's own refusal is returned as it is, and the 
 	assertEquals(s.revoked, ["fresh-token"]);
 });
 
-Deno.test("erasure reauth: a door that throws still revokes the session it was given", async () => {
+test("erasure reauth: a door that throws still revokes the session it was given", async () => {
 	const s = scene();
 	let threw = false;
 	try {
@@ -193,7 +194,7 @@ Deno.test("erasure reauth: a door that throws still revokes the session it was g
 // #endregion
 
 // #region Google
-Deno.test("erasure reauth: a Google token for the account's own identity runs the door", async () => {
+test("erasure reauth: a Google token for the account's own identity runs the door", async () => {
 	const s = scene();
 	const d = door();
 	const res = await withErasureReauth(
@@ -207,7 +208,7 @@ Deno.test("erasure reauth: a Google token for the account's own identity runs th
 	assertEquals(s.revoked, ["fresh-token"]);
 });
 
-Deno.test("erasure reauth: a token for another Google account never reaches GoTrue", async () => {
+test("erasure reauth: a token for another Google account never reaches GoTrue", async () => {
 	const s = scene();
 	const res = await withErasureReauth(
 		s.ports,
@@ -220,7 +221,7 @@ Deno.test("erasure reauth: a token for another Google account never reaches GoTr
 	assertEquals(s.calls, ["account"], "the ID-token grant would create an identity for it");
 });
 
-Deno.test("erasure reauth: no nonce, another prompt's nonce or a malformed token is refused early", async () => {
+test("erasure reauth: no nonce, another prompt's nonce or a malformed token is refused early", async () => {
 	for (
 		const proof of [
 			{ ...await googleProof(), nonce: null },
@@ -235,7 +236,7 @@ Deno.test("erasure reauth: no nonce, another prompt's nonce or a malformed token
 	}
 });
 
-Deno.test("erasure reauth: an account with no Google identity is told to use its password", async () => {
+test("erasure reauth: an account with no Google identity is told to use its password", async () => {
 	const s = scene({ account: { email: "a@example.test", googleSubject: null } });
 	const res = await withErasureReauth(
 		s.ports,
@@ -246,7 +247,7 @@ Deno.test("erasure reauth: an account with no Google identity is told to use its
 	assertEquals(s.calls, ["account"]);
 });
 
-Deno.test("erasure reauth: GoTrue's refusal of a Google token is the one Google refusal", async () => {
+test("erasure reauth: GoTrue's refusal of a Google token is the one Google refusal", async () => {
 	const s = scene({ idToken: { kind: "incorrect" } });
 	const res = await withErasureReauth(
 		s.ports,

@@ -7,29 +7,30 @@ import {
 	vcalRuleToRRule,
 	vcalUnescape,
 } from "./vcal.ts";
+import { test } from "@projective/testing";
 
 function vcs(...lines: string[]): string {
 	return lines.join("\r\n") + "\r\n";
 }
 
 // #region Quoted-printable
-Deno.test("quoted-printable decodes UTF-8 bytes, not characters", () => {
+test("quoted-printable decodes UTF-8 bytes, not characters", () => {
 	assertEquals(decodeQuotedPrintable("Caf=C3=A9 au lait"), "Café au lait");
 });
 
-Deno.test("quoted-printable honours the line's CHARSET", () => {
+test("quoted-printable honours the line's CHARSET", () => {
 	assertEquals(decodeQuotedPrintable("Caf=E9", "ISO-8859-1"), "Café");
 });
 
-Deno.test("an unknown CHARSET falls back to UTF-8 rather than failing the entry", () => {
+test("an unknown CHARSET falls back to UTF-8 rather than failing the entry", () => {
 	assertEquals(decodeQuotedPrintable("ok=21", "x-not-a-charset"), "ok!");
 });
 
-Deno.test("a stray = that is not an escape is kept", () => {
+test("a stray = that is not an escape is kept", () => {
 	assertEquals(decodeQuotedPrintable("a=zz"), "a=zz");
 });
 
-Deno.test("soft line breaks rejoin only quoted-printable properties", () => {
+test("soft line breaks rejoin only quoted-printable properties", () => {
 	assertEquals(
 		joinQuotedPrintableLines([
 			"DESCRIPTION;ENCODING=QUOTED-PRINTABLE:Line one=0D=0A=",
@@ -47,11 +48,11 @@ Deno.test("soft line breaks rejoin only quoted-printable properties", () => {
 // #endregion
 
 // #region Text and zone
-Deno.test("vCalendar text unescapes only its own escapes", () => {
+test("vCalendar text unescapes only its own escapes", () => {
 	assertEquals(vcalUnescape("C:\\new \\; a\\, b \\\\ end"), "C:\\new ; a, b \\ end");
 });
 
-Deno.test("a TZ offset is read in all three spellings", () => {
+test("a TZ offset is read in all three spellings", () => {
 	assertEquals(parseVcalOffset("-05:00"), -5 * 3_600_000);
 	assertEquals(parseVcalOffset("+0530"), 5.5 * 3_600_000);
 	assertEquals(parseVcalOffset("+01"), 3_600_000);
@@ -60,7 +61,7 @@ Deno.test("a TZ offset is read in all three spellings", () => {
 // #endregion
 
 // #region Repeat rules
-Deno.test("each vCalendar repeat form becomes its RRULE", () => {
+test("each vCalendar repeat form becomes its RRULE", () => {
 	const rule = (s: string) => {
 		const r = vcalRuleToRRule(s);
 		return r.ok ? r.rrule : r.reason;
@@ -74,11 +75,11 @@ Deno.test("each vCalendar repeat form becomes its RRULE", () => {
 	assertEquals(rule("YM1 6 12 #3"), "FREQ=YEARLY;BYMONTH=6,12;COUNT=3");
 });
 
-Deno.test("a rule with no end repeats twice, as vCalendar 1.0 specifies", () => {
+test("a rule with no end repeats twice, as vCalendar 1.0 specifies", () => {
 	assertEquals(vcalRuleToRRule("D1"), { ok: true, rrule: "FREQ=DAILY;COUNT=2" });
 });
 
-Deno.test("forms the expander cannot honour are refused with a reason", () => {
+test("forms the expander cannot honour are refused with a reason", () => {
 	assertEquals(vcalRuleToRRule("YD1 1 100 #0").ok, false);
 	const times = vcalRuleToRRule("D1 0800 1700 #3");
 	assert(!times.ok && times.reason.includes("times of day"));
@@ -88,7 +89,7 @@ Deno.test("forms the expander cannot honour are refused with a reason", () => {
 // #endregion
 
 // #region A whole file
-Deno.test("a .vcs reads its TZ, decodes quoted-printable text and expands its repeat rule", () => {
+test("a .vcs reads its TZ, decodes quoted-printable text and expands its repeat rule", () => {
 	const file = vcs(
 		"BEGIN:VCALENDAR",
 		"VERSION:1.0",
@@ -115,7 +116,7 @@ Deno.test("a .vcs reads its TZ, decodes quoted-printable text and expands its re
 	assertEquals(result.warnings, []);
 });
 
-Deno.test("a .vcs with no TZ is floating and says which zone it was read in", () => {
+test("a .vcs with no TZ is floating and says which zone it was read in", () => {
 	const file = vcs(
 		"BEGIN:VCALENDAR",
 		"VERSION:1.0",
@@ -131,7 +132,7 @@ Deno.test("a .vcs with no TZ is floating and says which zone it was read in", ()
 	assert(result.warnings.some((w) => w.includes("read in UTC")));
 });
 
-Deno.test("an unexpandable vCalendar rule keeps the first occurrence and says why", () => {
+test("an unexpandable vCalendar rule keeps the first occurrence and says why", () => {
 	const file = vcs(
 		"BEGIN:VCALENDAR",
 		"VERSION:1.0",

@@ -8,9 +8,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DmThreadProjectRowSchema } from "./project-dms.ts";
 import { KNOWN_NOTIFICATION_TYPES } from "../comms/catalog.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const TABLES = read("supabase/migrations/00000016_tables_comms.sql");
 const FUNCTIONS = read("supabase/migrations/00001300_functions_comms_channels.sql");
@@ -36,7 +38,7 @@ function functionBlock(name: string): string {
 
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
-Deno.test("DmThreadProjectRowSchema carries exactly comms.dm_thread_projects' columns and CHECKs", () => {
+test("DmThreadProjectRowSchema carries exactly comms.dm_thread_projects' columns and CHECKs", () => {
 	const block = tableBlock("comms.dm_thread_projects");
 	const columns = [...block.matchAll(/^\s{4}([a-z_]+) (uuid|timestamp)/gm)].map((m) => camel(m[1]));
 	assertEquals(columns.sort(), Object.keys(DmThreadProjectRowSchema.shape).sort());
@@ -63,7 +65,7 @@ Deno.test("DmThreadProjectRowSchema carries exactly comms.dm_thread_projects' co
 	assert(DmThreadProjectRowSchema.safeParse({ ...row, takenOutBy: id, takenOutAt: at }).success);
 });
 
-Deno.test("the two doors are definers on an empty search_path; the rule they share is never granted", () => {
+test("the two doors are definers on an empty search_path; the rule they share is never granted", () => {
 	for (
 		const name of [
 			"comms.bring_dm_into_project",
@@ -101,7 +103,7 @@ Deno.test("the two doors are definers on an empty search_path; the rule they sha
 	assert(!/GRANT [^;]*comms\.fn_dm_in_project\(/.test(FN_GRANTS), "the shared rule is internal");
 });
 
-Deno.test("the link is RLS-on, read by the thread's participants, and takes no client write", () => {
+test("the link is RLS-on, read by the thread's participants, and takes no client write", () => {
 	assertStringIncludes(RLS, "ALTER TABLE comms.dm_thread_projects ENABLE ROW LEVEL SECURITY;");
 	const policies = [
 		...POLICIES.matchAll(/CREATE POLICY "[^"]+" ON comms\.dm_thread_projects FOR\s+(\w+)[^;]*;/g),
@@ -114,7 +116,7 @@ Deno.test("the link is RLS-on, read by the thread's participants, and takes no c
 	);
 });
 
-Deno.test("the other person's notice is catalogued in SQL and in TS", () => {
+test("the other person's notice is catalogued in SQL and in TS", () => {
 	assert((KNOWN_NOTIFICATION_TYPES as readonly string[]).includes("message.brought_into_project"));
 	const row = CATALOG.split("\n").find((l) => l.startsWith("('message.brought_into_project'"));
 	assert(row, "00005010 catalogues message.brought_into_project");

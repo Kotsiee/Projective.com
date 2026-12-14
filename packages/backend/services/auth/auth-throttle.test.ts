@@ -7,6 +7,7 @@ import {
 	AuthThrottle,
 	type AuthThrottleRule,
 } from "./auth-throttle.ts";
+import { test } from "@projective/testing";
 
 /**
  * The auth throttle (IW-H3): per client address and per identifier, failures-only for credential
@@ -43,7 +44,7 @@ const RULES: Record<AuthAction, AuthThrottleRule> = {
 
 const WRONG = fail(401, { message: "Invalid credentials." });
 
-Deno.test("login: a correct sign-in is never slowed by its identifier's history", () => {
+test("login: a correct sign-in is never slowed by its identifier's history", () => {
 	const throttle = new AuthThrottle(RULES);
 	for (let i = 0; i < 5; i++) {
 		const subject = { clientKey: `ip-${i}`, identifier: "ada@example.com" };
@@ -52,7 +53,7 @@ Deno.test("login: a correct sign-in is never slowed by its identifier's history"
 	}
 });
 
-Deno.test("login: failed guesses close the identifier from every client address", () => {
+test("login: failed guesses close the identifier from every client address", () => {
 	const throttle = new AuthThrottle(RULES);
 	for (let i = 0; i < 2; i++) {
 		const subject = { clientKey: `ip-${i}`, identifier: "Ada@Example.com " };
@@ -71,7 +72,7 @@ Deno.test("login: failed guesses close the identifier from every client address"
 	);
 });
 
-Deno.test("reauth: wrong passwords (422) close the account's re-authentication", () => {
+test("reauth: wrong passwords (422) close the account's re-authentication", () => {
 	const throttle = new AuthThrottle(RULES);
 	const userId = "7d1f0c4e-0000-4000-8000-000000000001";
 	const wrong = fail(422, { message: "That password isn't right." });
@@ -88,7 +89,7 @@ Deno.test("reauth: wrong passwords (422) close the account's re-authentication",
 	);
 });
 
-Deno.test("two_step: wrong codes (422) close the account's code entry, from every address", () => {
+test("two_step: wrong codes (422) close the account's code entry, from every address", () => {
 	const throttle = new AuthThrottle(RULES);
 	const userId = "7d1f0c4e-0000-4000-8000-000000000002";
 	const wrong = fail(422, { message: "That code isn't right." });
@@ -107,7 +108,7 @@ Deno.test("two_step: wrong codes (422) close the account's code entry, from ever
 	);
 });
 
-Deno.test("login: the client bucket counts every attempt, whatever the identifier", () => {
+test("login: the client bucket counts every attempt, whatever the identifier", () => {
 	const throttle = new AuthThrottle(RULES);
 	for (let i = 0; i < 5; i++) {
 		assertEquals(throttle.admit("login", { clientKey: "ip", identifier: `u${i}` }, i), null);
@@ -115,7 +116,7 @@ Deno.test("login: the client bucket counts every attempt, whatever the identifie
 	assertEquals(throttle.admit("login", { clientKey: "ip", identifier: "u9" }, 6)?.status, 429);
 });
 
-Deno.test("join: every attempt counts per identifier, so one address cannot be mail-bombed", () => {
+test("join: every attempt counts per identifier, so one address cannot be mail-bombed", () => {
 	const throttle = new AuthThrottle(RULES);
 	assertEquals(throttle.admit("join", { clientKey: "a", identifier: "x@y.z" }, 0), null);
 	assertEquals(throttle.admit("join", { clientKey: "b", identifier: "x@y.z" }, 1), null);
@@ -126,14 +127,14 @@ Deno.test("join: every attempt counts per identifier, so one address cannot be m
 	}
 });
 
-Deno.test("record ignores outages: only a wrong credential counts against the identifier", () => {
+test("record ignores outages: only a wrong credential counts against the identifier", () => {
 	const throttle = new AuthThrottle(RULES);
 	const subject = { clientKey: "ip", identifier: "ada@example.com" };
 	for (let i = 0; i < 4; i++) throttle.record("login", subject, fail(503, {}), i);
 	assertEquals(throttle.admit("login", subject, 5), null);
 });
 
-Deno.test("actions without an identifier rule count per client address only", () => {
+test("actions without an identifier rule count per client address only", () => {
 	const throttle = new AuthThrottle(RULES);
 	assertEquals(throttle.admit("refresh", { clientKey: "ip" }, 0), null);
 	assertEquals(throttle.admit("refresh", { clientKey: "ip" }, 1), null);
@@ -143,7 +144,7 @@ Deno.test("actions without an identifier rule count per client address only", ()
 	assertEquals(throttle.admit("refresh", { clientKey: "ip" }, 3), null);
 });
 
-Deno.test("one_tap: a Google One Tap exchange counts per client address, whatever it names", () => {
+test("one_tap: a Google One Tap exchange counts per client address, whatever it names", () => {
 	assertEquals(AUTH_THROTTLE_RULES.one_tap.identifier, undefined);
 	const throttle = new AuthThrottle(RULES);
 	const subject = { clientKey: "ip", identifier: "ada@gmail.com" };

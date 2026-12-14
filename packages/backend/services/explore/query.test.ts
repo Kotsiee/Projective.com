@@ -13,6 +13,7 @@ import type {
 	ProjectItem,
 	ServiceItem,
 } from "@projective/types/explore";
+import { test } from "@projective/testing";
 
 /**
  * The facet contract between the sidebar and the discovery query. The sidebar writes `price` as a
@@ -73,7 +74,7 @@ function params(filters: Record<string, string[]>, q = ""): ExploreParams {
 }
 // #endregion
 
-Deno.test("deliveryDays reads day, week and month windows off the display string", () => {
+test("deliveryDays reads day, week and month windows off the display string", () => {
 	const base = CORPUS[0] as ServiceItem;
 	assertEquals(deliveryDays({ ...base, delivery: "10-day delivery" }), 10);
 	assertEquals(deliveryDays({ ...base, delivery: "2-week delivery" }), 14);
@@ -81,7 +82,7 @@ Deno.test("deliveryDays reads day, week and month windows off the display string
 	assertEquals(deliveryDays({ ...base, delivery: "on request" }), null);
 });
 
-Deno.test("a delivery facet keeps only services delivered within the window", () => {
+test("a delivery facet keeps only services delivered within the window", () => {
 	const all = getResults(CORPUS, params({}));
 	const fast = getResults(CORPUS, params({ delivery: ["7"] }));
 	assert(fast.length < all.length);
@@ -91,7 +92,7 @@ Deno.test("a delivery facet keeps only services delivered within the window", ()
 	}
 });
 
-Deno.test("a price pair bounds both ends and the legacy single value still means 'up to'", () => {
+test("a price pair bounds both ends and the legacy single value still means 'up to'", () => {
 	const all = getResults(CORPUS, params({}));
 	const pair = getResults(CORPUS, params({ price: ["1000", "3000"] }));
 	const upTo = getResults(CORPUS, params({ price: ["3000"] }));
@@ -100,7 +101,7 @@ Deno.test("a price pair bounds both ends and the legacy single value still means
 	assertEquals(getResults(CORPUS, params({ price: ["3000", "1000"] })).length, pair.length);
 });
 
-Deno.test("a pipeline sorts by its low-intensity floor, a session by its per-session price", () => {
+test("a pipeline sorts by its low-intensity floor, a session by its per-session price", () => {
 	const sorted = getResults(CORPUS, { ...params({}), sort: "price_asc" }).map((it) => it.id);
 	// Pipeline floor = 220 × 0.75 = 165 < session 180 < one-offs 900 / 2500; its standard 220 would not lead.
 	assertEquals(sorted, ["svc-cccccccccc", "svc-dddddddddd", "svc-aaaaaaaaaa", "svc-bbbbbbbbbb"]);
@@ -110,18 +111,18 @@ Deno.test("a pipeline sorts by its low-intensity floor, a session by its per-ses
  * The isolated feed used to be padded to 144 by cycling the corpus under suffixed ids, so a query
  * with four matches showed a hundred and forty. The query layer now returns exactly what matched.
  */
-Deno.test("a query returns exactly the matching items — never a padded pool", () => {
+test("a query returns exactly the matching items — never a padded pool", () => {
 	assertEquals(getResults(CORPUS, params({}, "motion")).map((it) => it.id), ["svc-cccccccccc"]);
 	assertEquals(getResults(CORPUS, params({}, "no such thing")).length, 0);
 });
 
-Deno.test("groupResults drops empty sections and keeps ranked order within one", () => {
+test("groupResults drops empty sections and keeps ranked order within one", () => {
 	const groups = groupResults(getResults(CORPUS, { ...params({}), category: "all" }));
 	assertEquals(groups.map((g) => g.key), ["services"]);
 	assertEquals(groups[0].items.length, CORPUS.length);
 });
 
-Deno.test("related searches come from what is listed, most frequent first, minus the query", () => {
+test("related searches come from what is listed, most frequent first, minus the query", () => {
 	const related = relatedSearches(CORPUS, params({}, "branding"));
 	assert(!related.map((r) => r.toLowerCase()).includes("branding"));
 	assert(related.includes("Motion design"));
@@ -172,7 +173,7 @@ const GBP_VIEW: QueryMoney = {
 	table: { base: "GBP", rates: { GBP: 1, USD: 1.25 } },
 };
 
-Deno.test("dir=desc reverses the price order, and an unpriced item trails both ways", () => {
+test("dir=desc reverses the price order, and an unpriced item trails both ways", () => {
 	const reversed = getResults(CORPUS, { ...params({}), sort: "price_asc", dir: "desc" });
 	assertEquals(reversed.map((it) => it.id), [
 		"svc-bbbbbbbbbb",
@@ -188,7 +189,7 @@ Deno.test("dir=desc reverses the price order, and an unpriced item trails both w
 	}
 });
 
-Deno.test("dir reverses Date listed; a ranked order ignores it", () => {
+test("dir reverses Date listed; a ranked order ignores it", () => {
 	const dated = [
 		service("svc-eeeeeeeeee", 10_000, "5-day delivery", { createdAt: "2026-01-01" }),
 		service("svc-ffffffffff", 10_000, "5-day delivery", { createdAt: "2026-06-01" }),
@@ -204,7 +205,7 @@ Deno.test("dir reverses Date listed; a ranked order ignores it", () => {
 	);
 });
 
-Deno.test("a price facet compares in the display currency when the search carries one", () => {
+test("a price facet compares in the display currency when the search carries one", () => {
 	const band = params({ price: ["2100", "3000"] });
 	assert(getResults(CORPUS, band).some((it) => it.id === "svc-bbbbbbbbbb"), "USD-blind keeps it");
 	const inGbp = getResults(CORPUS, band, undefined, undefined, GBP_VIEW).map((it) => it.id);
@@ -213,7 +214,7 @@ Deno.test("a price facet compares in the display currency when the search carrie
 	assertEquals(low.map((it) => it.id), ["svc-aaaaaaaaaa"]);
 });
 
-Deno.test("a budget facet bounds projects in the display currency and drops a brief with none", () => {
+test("a budget facet bounds projects in the display currency and drops a brief with none", () => {
 	const briefs = [
 		project("prj-aaaaaaaaaa", 500_000),
 		project("prj-bbbbbbbbbb", 2_000_000),
@@ -225,7 +226,7 @@ Deno.test("a budget facet bounds projects in the display currency and drops a br
 	assertEquals(ids.toSorted(), ["prj-aaaaaaaaaa", "prj-dddddddddd"]);
 });
 
-Deno.test("read time and topic narrow articles and leave every other scope alone", () => {
+test("read time and topic narrow articles and leave every other scope alone", () => {
 	const reads = [article("art-aaaaaaaaaa", "Payments", 4), article("art-bbbbbbbbbb", "Teams", 12)];
 	const all = [...reads, ...CORPUS];
 	const p = (filters: Record<string, string[]>): ExploreParams => ({

@@ -6,39 +6,40 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import type { InboundPayment } from "@projective/types/finance";
 import { paymentIntentParams, toStripeAmount, transferParams } from "./stripe-rails.ts";
+import { test } from "@projective/testing";
 
-Deno.test("C11: a two-decimal currency, GBP, is sent as it is stored", () => {
+test("C11: a two-decimal currency, GBP, is sent as it is stored", () => {
 	assertEquals(toStripeAmount(1_099, "GBP"), 1_099);
 	assertEquals(toStripeAmount(0, "gbp"), 0);
 });
 
-Deno.test("C11: a zero-decimal currency, JPY, is sent as it is stored", () => {
+test("C11: a zero-decimal currency, JPY, is sent as it is stored", () => {
 	assertEquals(toStripeAmount(500, "JPY"), 500);
 });
 
-Deno.test("C11: ISK and UGX are sent as two-decimal values whose decimals are 00", () => {
+test("C11: ISK and UGX are sent as two-decimal values whose decimals are 00", () => {
 	assertEquals(toStripeAmount(5, "ISK"), 500);
 	assertEquals(toStripeAmount(5, " ugx "), 500);
 });
 
-Deno.test("C11: a three-decimal currency, KWD, is floored to a multiple of 10", () => {
+test("C11: a three-decimal currency, KWD, is floored to a multiple of 10", () => {
 	assertEquals(toStripeAmount(5_124, "KWD"), 5_120);
 	assertEquals(toStripeAmount(5_120, "KWD"), 5_120);
 	assertEquals(toStripeAmount(9, "BHD"), 0);
 });
 
-Deno.test("C11: every settlement currency is sent unchanged", () => {
+test("C11: every settlement currency is sent unchanged", () => {
 	for (const currency of ["GBP", "USD", "EUR", "CAD", "AUD", "JPY", "SGD", "CHF", "ZAR"]) {
 		assertEquals(toStripeAmount(123_457, currency), 123_457, currency);
 	}
 });
 
-Deno.test("C11: a negative or fractional amount is refused", () => {
+test("C11: a negative or fractional amount is refused", () => {
 	assertThrows(() => toStripeAmount(-1, "GBP"), RangeError);
 	assertThrows(() => toStripeAmount(10.5, "GBP"), RangeError);
 });
 
-Deno.test("C11: the PaymentIntent and the payout Transfer both send the Stripe amount", () => {
+test("C11: the PaymentIntent and the payout Transfer both send the Stripe amount", () => {
 	const payment = {
 		id: "c3f1a2b4-5d6e-4f70-8a9b-0c1d2e3f4a5b",
 		purpose: "topup",

@@ -7,6 +7,8 @@ import {
 	ruleMatches,
 	SITEMAP_PATH,
 } from "./robots.ts";
+import { test } from "@projective/testing";
+import { readdirSync } from "node:fs";
 
 // #region Route tree
 const ROUTES = new URL("../../../routes/", import.meta.url);
@@ -18,10 +20,10 @@ const NOT_A_ROUTE = /\.(test|spec|d)\.(tsx|ts)$/;
  */
 function samplePaths(dir: URL, prefix: string[] = []): string[] {
 	const out: string[] = [];
-	for (const entry of Deno.readDirSync(dir)) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
 		if (entry.name.startsWith("_") || entry.name === "api") continue;
 		const segment = entry.name.startsWith("[") ? "sample" : entry.name;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			const group = /^\(.+\)$/.test(entry.name);
 			out.push(
 				...samplePaths(new URL(`${entry.name}/`, dir), group ? prefix : [...prefix, segment]),
@@ -48,12 +50,12 @@ const PUBLIC = [
 ];
 // #endregion
 
-Deno.test("the route reader sees both groups", () => {
+test("the route reader sees both groups", () => {
 	assert(DASHBOARD.includes("/projects") && DASHBOARD.includes("/legal/workspace/transfers"));
 	assert(PUBLIC.includes("/about") && PUBLIC.includes("/legal/sample") && PUBLIC.includes("/"));
 });
 
-Deno.test("every signed-in page is disallowed, at its address, below it and with a query", () => {
+test("every signed-in page is disallowed, at its address, below it and with a query", () => {
 	const open = DASHBOARD.filter((path) => !isCrawlDisallowed(path));
 	assertEquals(open, [], "a (dashboard) route escaped robots.txt — add its segment to APP_PATHS");
 	for (const path of DASHBOARD) assert(isCrawlDisallowed(`${path}?tab=x`), path);
@@ -61,7 +63,7 @@ Deno.test("every signed-in page is disallowed, at its address, below it and with
 	assert(isCrawlDisallowed("/alice/edit/availability"));
 });
 
-Deno.test("every public page stays crawlable — including a profile whose handle starts like an app path", () => {
+test("every public page stays crawlable — including a profile whose handle starts like an app path", () => {
 	const blocked = PUBLIC.filter((path) => isCrawlDisallowed(path));
 	assertEquals(blocked, []);
 	for (
@@ -73,7 +75,7 @@ Deno.test("every public page stays crawlable — including a profile whose handl
 	assertFalse(isCrawlDisallowed("/changelog?category=payments&page=2"));
 });
 
-Deno.test("everything the sitemap lists stays crawlable: its files, listings and profiles", () => {
+test("everything the sitemap lists stays crawlable: its files, listings and profiles", () => {
 	for (
 		const path of [
 			"/sitemap.xml",
@@ -90,14 +92,14 @@ Deno.test("everything the sitemap lists stays crawlable: its files, listings and
 	}
 });
 
-Deno.test("the feedback drawer's address is disallowed wherever its parameter sits", () => {
+test("the feedback drawer's address is disallowed wherever its parameter sits", () => {
 	assert(isCrawlDisallowed("/about?feedback=open"));
 	assert(isCrawlDisallowed("/help/escrow-and-payments/fees?q=x&feedback=open&idea=fbk-abc"));
 	assertFalse(isCrawlDisallowed("/feedback"));
 	assertFalse(isCrawlDisallowed("/feedback?status=planned"));
 });
 
-Deno.test("APP_PATHS names each dashboard segment once, and nothing that is not one", () => {
+test("APP_PATHS names each dashboard segment once, and nothing that is not one", () => {
 	const segments = new Set(
 		DASHBOARD.map((path) =>
 			path.startsWith("/legal/workspace") ? "/legal/workspace" : `/${path.split("/")[1]}`
@@ -106,7 +108,7 @@ Deno.test("APP_PATHS names each dashboard segment once, and nothing that is not 
 	assertEquals([...APP_PATHS].sort(), [...segments].sort());
 });
 
-Deno.test("rule matching follows RFC 9309: prefix, * and a trailing $", () => {
+test("rule matching follows RFC 9309: prefix, * and a trailing $", () => {
 	assert(ruleMatches("/home$", "/home"));
 	assertFalse(ruleMatches("/home$", "/homer"));
 	assertFalse(ruleMatches("/home$", "/home?x=1"));
@@ -115,7 +117,7 @@ Deno.test("rule matching follows RFC 9309: prefix, * and a trailing $", () => {
 	assert(ruleMatches("/*&feedback=open", "/a?b=1&feedback=open"));
 });
 
-Deno.test("the file: one group for every crawler, each rule once, and the sitemap's absolute address", () => {
+test("the file: one group for every crawler, each rule once, and the sitemap's absolute address", () => {
 	const txt = buildRobotsTxt("https://projective.example/");
 	const lines = txt.trimEnd().split("\n");
 	assert(lines.includes("User-agent: *"));
@@ -128,9 +130,9 @@ Deno.test("the file: one group for every crawler, each rule once, and the sitema
 	assertFalse(rules.includes("/"), "the site is never disallowed wholesale");
 });
 
-Deno.test("no static robots.txt shadows the route (static files are served before routes)", () => {
+test("no static robots.txt shadows the route (static files are served before routes)", () => {
 	const statics = new URL("../../../static/", import.meta.url);
-	const names = [...Deno.readDirSync(statics)].map((entry) => entry.name);
+	const names = [...readdirSync(statics, { withFileTypes: true })].map((entry) => entry.name);
 	assert(names.length > 0, "the static directory was not read");
 	assertFalse(names.includes("robots.txt"));
 	assertFalse(names.includes("sitemap.xml"));

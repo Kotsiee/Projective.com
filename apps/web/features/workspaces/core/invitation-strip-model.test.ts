@@ -23,6 +23,8 @@ import {
 	withoutEntry,
 	withoutId,
 } from "./invitation-strip-model.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 const NOW = Date.parse("2026-10-17T12:00:00Z");
 const inDays = (n: number) => new Date(NOW + n * 86_400_000).toISOString();
@@ -46,7 +48,7 @@ function invite(id: string, over: Partial<IncomingInvite> = {}): IncomingInvite 
 }
 
 // #region The action model
-Deno.test("planInviteActions: N rows → exactly one tier-3 Accept, on the first row", () => {
+test("planInviteActions: N rows → exactly one tier-3 Accept, on the first row", () => {
 	for (let n = 1; n <= 8; n++) {
 		const rows = Array.from({ length: n }, (_, i) => ({ id: `i${i}` }));
 		const plan = planInviteActions(rows);
@@ -60,7 +62,7 @@ Deno.test("planInviteActions: N rows → exactly one tier-3 Accept, on the first
 	assertEquals(planInviteActions([]), []);
 });
 
-Deno.test("planInviteActions: when the first row resolves, the next becomes the filled one", () => {
+test("planInviteActions: when the first row resolves, the next becomes the filled one", () => {
 	const rows = [{ id: "a" }, { id: "b" }, { id: "c" }];
 	assertEquals(planInviteActions(rows).find((row) => row.accept === 3)?.id, "a");
 	const afterFirst = planInviteActions(rows.filter((row) => row.id !== "a"));
@@ -73,7 +75,7 @@ Deno.test("planInviteActions: when the first row resolves, the next becomes the 
 // #endregion
 
 // #region Focus
-Deno.test("focusAfterResolving: the next row, else the previous one, else the heading (null)", () => {
+test("focusAfterResolving: the next row, else the previous one, else the heading (null)", () => {
 	const ids = ["a", "b", "c"];
 	assertEquals(focusAfterResolving(ids, "a"), "b");
 	assertEquals(focusAfterResolving(ids, "b"), "c");
@@ -85,7 +87,7 @@ Deno.test("focusAfterResolving: the next row, else the previous one, else the he
 // #endregion
 
 // #region Row copy
-Deno.test("inviteMeta: kind as a word, the role, the sender's handle, a tabular day count", () => {
+test("inviteMeta: kind as a word, the role, the sender's handle, a tabular day count", () => {
 	assertEquals(inviteMeta(invite("a"), NOW), [
 		"Team",
 		"as Lead",
@@ -99,7 +101,7 @@ Deno.test("inviteMeta: kind as a word, the role, the sender's handle, a tabular 
 	assertEquals(inviteMeta(invite("c", { fromHandle: "" }), NOW)[2], "from Noor Haddad");
 });
 
-Deno.test("expiryLabel / daysLeft: rounded up, singular at one, expired at zero", () => {
+test("expiryLabel / daysLeft: rounded up, singular at one, expired at zero", () => {
 	assertEquals(expiryLabel(inDays(14), NOW), "expires in 14 days");
 	assertEquals(expiryLabel(inDays(1), NOW), "expires in 1 day");
 	assertEquals(expiryLabel(inDays(0.2), NOW), "expires in 1 day");
@@ -109,7 +111,7 @@ Deno.test("expiryLabel / daysLeft: rounded up, singular at one, expired at zero"
 	assertStrictEquals(daysLeft("not a date", NOW), null);
 });
 
-Deno.test("answerSentence names the entity", () => {
+test("answerSentence names the entity", () => {
 	assertEquals(answerSentence(invite("a"), true), "You joined Northwind Studio.");
 	assertEquals(
 		answerSentence(invite("a"), false),
@@ -119,7 +121,7 @@ Deno.test("answerSentence names the entity", () => {
 // #endregion
 
 // #region Refusals
-Deno.test("inviteRefusal: payout_not_ready → the server's sentence and the Settings → Verification fix", () => {
+test("inviteRefusal: payout_not_ready → the server's sentence and the Settings → Verification fix", () => {
 	const refusal = inviteRefusal(
 		{
 			message: "Verify your identity and add a payout account first.",
@@ -146,7 +148,7 @@ Deno.test("inviteRefusal: payout_not_ready → the server's sentence and the Set
 	assertEquals([somebodyElse.code, somebodyElse.fix], ["payout", null]);
 });
 
-Deno.test("inviteRefusal: persona and seat cap read their typed code, not the wording", () => {
+test("inviteRefusal: persona and seat cap read their typed code, not the wording", () => {
 	const persona = inviteRefusal(
 		{
 			message: "Whatever the database said.",
@@ -168,7 +170,7 @@ Deno.test("inviteRefusal: persona and seat cap read their typed code, not the wo
 	assertEquals(full, { code: "seat", text: "This team is full.", fix: null });
 });
 
-Deno.test("inviteRefusal: anything else is the server's sentence, or a fallback naming the entity", () => {
+test("inviteRefusal: anything else is the server's sentence, or a fallback naming the entity", () => {
 	assertEquals(
 		inviteRefusal(
 			{ message: "This invitation has expired — ask for a new one." },
@@ -190,7 +192,7 @@ Deno.test("inviteRefusal: anything else is the server's sentence, or a fallback 
 // #endregion
 
 // #region Visibility
-Deno.test("invitationStripShown: something to show, and not dismissed unless on the Invitations tab", () => {
+test("invitationStripShown: something to show, and not dismissed unless on the Invitations tab", () => {
 	const base = { waiting: 2, answeredHere: false, dismissed: false, onInvitationsTab: false };
 	assertEquals(invitationStripShown(base), true);
 	assertEquals(invitationStripShown({ ...base, dismissed: true }), false);
@@ -200,7 +202,7 @@ Deno.test("invitationStripShown: something to show, and not dismissed unless on 
 	assertEquals(invitationStripShown({ ...base, waiting: 0, answeredHere: true }), true);
 });
 
-Deno.test("invitationStripDismissible: no dismiss control where dismissing cannot hide the strip", () => {
+test("invitationStripDismissible: no dismiss control where dismissing cannot hide the strip", () => {
 	assertEquals(invitationStripDismissible({ onInvitationsTab: false }), true);
 	assertEquals(invitationStripDismissible({ onInvitationsTab: true }), false);
 	// Every state that offers a dismiss must actually hide the strip once it is pressed (§3.11).
@@ -220,7 +222,7 @@ Deno.test("invitationStripDismissible: no dismiss control where dismissing canno
 	}
 });
 
-Deno.test("invitationStripIsTheList: on the Invitations tab the strip carries the list and its empty line", () => {
+test("invitationStripIsTheList: on the Invitations tab the strip carries the list and its empty line", () => {
 	assertEquals(invitationStripIsTheList({ shown: true, onInvitationsTab: true }), true);
 	// No strip on that tab (nothing ever waited): the body's own blank says so, once.
 	assertEquals(invitationStripIsTheList({ shown: false, onInvitationsTab: true }), false);
@@ -230,7 +232,7 @@ Deno.test("invitationStripIsTheList: on the Invitations tab the strip carries th
 // #endregion
 
 // #region Immutable collections
-Deno.test("the id-set and map helpers never mutate their input", () => {
+test("the id-set and map helpers never mutate their input", () => {
 	const set: ReadonlySet<string> = new Set(["a"]);
 	const added = withId(set, "b");
 	assertEquals([...set], ["a"]);
@@ -248,27 +250,27 @@ Deno.test("the id-set and map helpers never mutate their input", () => {
 // #region Source gates
 /** Every source file under `dir` (components, islands, sheets, core), recursively. */
 function* featureSources(dir: URL): Generator<URL> {
-	for (const entry of Deno.readDirSync(dir)) {
-		if (entry.isDirectory) yield* featureSources(new URL(`${entry.name}/`, dir));
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) yield* featureSources(new URL(`${entry.name}/`, dir));
 		else if (/\.(tsx?|css)$/.test(entry.name)) yield new URL(entry.name, dir);
 	}
 }
 
-Deno.test("the strip draws the kind as text: no wsp-chip--kind anywhere in the feature", () => {
+test("the strip draws the kind as text: no wsp-chip--kind anywhere in the feature", () => {
 	const self = new URL(import.meta.url).href;
 	const offenders: string[] = [];
 	let read = 0;
 	for (const file of featureSources(new URL("../", import.meta.url))) {
 		if (file.href === self) continue;
 		read++;
-		if (/wsp-chip--kind\b/.test(Deno.readTextFileSync(file))) offenders.push(file.pathname);
+		if (/wsp-chip--kind\b/.test(readFileSync(file, "utf8"))) offenders.push(file.pathname);
 	}
 	assert(read > 20, `the walk read only ${read} files — it is not covering the feature`);
 	assertEquals(offenders, [], "a kind chip (or its .wsp-chip--kind rule) is back in the feature");
 });
 
-Deno.test("the strip's rules carry no fill of their own and no hand-made Accept", () => {
-	const sheet = Deno.readTextFileSync(new URL("../styles/workspace-roster.css", import.meta.url))
+test("the strip's rules carry no fill of their own and no hand-made Accept", () => {
+	const sheet = readFileSync(new URL("../styles/workspace-roster.css", import.meta.url), "utf8")
 		.replace(/\/\*[\s\S]*?\*\//g, "");
 	assert(!/\.wsp-invitestrip__accept\b/.test(sheet), ".wsp-invitestrip__accept is back");
 	assert(!/\.wsp-invitestrip__decline\b/.test(sheet), ".wsp-invitestrip__decline is back");

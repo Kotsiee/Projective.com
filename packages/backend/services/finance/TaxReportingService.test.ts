@@ -5,6 +5,7 @@ import {
 	toSellerTaxReport,
 	toTaxDocuments,
 } from "./TaxReportingService.ts";
+import { test } from "@projective/testing";
 
 const SELLER = "0dd8da22-3fe7-4449-a6f6-df8cfd5ebfbb";
 const PROJECT = "1fee216e-a637-4619-a90a-4ae03bb1ed8b";
@@ -25,7 +26,7 @@ const row = {
 	payout_account_id: "acct_123",
 };
 
-Deno.test("toSellerTaxReport maps each row and drops an owner kind it does not know", () => {
+test("toSellerTaxReport maps each row and drops an owner kind it does not know", () => {
 	const report = toSellerTaxReport({ year: 2009, rows: [row, { ...row, seller_type: "guild" }] }, 2009);
 	assertEquals(report.year, 2009);
 	assertEquals(report.rows, [{
@@ -44,7 +45,7 @@ Deno.test("toSellerTaxReport maps each row and drops an owner kind it does not k
 	assertEquals(toSellerTaxReport(null, 2026), { year: 2026, rows: [] });
 });
 
-Deno.test("sellerTaxReportCsv writes the header, one line per row, and never a formula", () => {
+test("sellerTaxReportCsv writes the header, one line per row, and never a formula", () => {
 	const report = toSellerTaxReport({
 		year: 2009,
 		rows: [row, { ...row, quarter: 3, profile_country: "=HYPERLINK(\"x\")", payout_provider: null, payout_account_id: null }],
@@ -57,7 +58,7 @@ Deno.test("sellerTaxReportCsv writes the header, one line per row, and never a f
 	assertEquals(lines.length, 4);
 });
 
-Deno.test("toTaxDocuments maps documents, their one share and the targets; an unknown kind is dropped", () => {
+test("toTaxDocuments maps documents, their one share and the targets; an unknown kind is dropped", () => {
 	const docs = toTaxDocuments({
 		documents: [
 			{

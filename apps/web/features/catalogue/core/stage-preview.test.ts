@@ -2,8 +2,9 @@ import { assertEquals } from "@std/assert";
 import { ProjectStageSchema } from "@projective/types/explore";
 import { newMilestone } from "./offer-model.ts";
 import { stagePreviewOf } from "./stage-preview.ts";
+import { test } from "@projective/testing";
 
-Deno.test("stages map onto the buyer ledger's shape, priced as /view prices them", () => {
+test("stages map onto the buyer ledger's shape, priced as /view prices them", () => {
 	const stages = [
 		{
 			...newMilestone(1, "Stage"),
@@ -23,7 +24,7 @@ Deno.test("stages map onto the buyer ledger's shape, priced as /view prices them
 	assertEquals(stagePreviewOf(stages.slice(1), "GBP", null, true)[0].price.label, "Priced on scope");
 });
 
-Deno.test("a fixed-intensity stage is quoted at one price; a tiered one at the seller's own tier prices", () => {
+test("a fixed-intensity stage is quoted at one price; a tiered one at the seller's own tier prices", () => {
 	const stage = { ...newMilestone(1, "Stage"), name: "Build", priceCents: 40_000, highPriceCents: 70_000 };
 	assertEquals(stagePreviewOf([stage], "GBP", null, false)[0].price, {
 		min: 400,

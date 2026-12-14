@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { currentLegalVersions } from "@projective/types/legal";
 import { LegalAcceptanceBackendService } from "./LegalAcceptanceBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 interface FakeCall {
 	path: string;
@@ -26,8 +28,8 @@ async function withFake(
 ): Promise<void> {
 	const calls: FakeCall[] = [];
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(LIVE_ENV).map((key) => [key, Deno.env.get(key)] as const);
-	for (const [key, value] of Object.entries(LIVE_ENV)) Deno.env.set(key, value);
+	const saved = Object.keys(LIVE_ENV).map((key) => [key, process.env[key]] as const);
+	for (const [key, value] of Object.entries(LIVE_ENV)) process.env[key] = value;
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const text = await request.text();
@@ -46,8 +48,8 @@ async function withFake(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -60,7 +62,7 @@ function reaccept(accessToken: string | null = TOKEN) {
 	});
 }
 
-Deno.test("reaccept (live): today's versions go to accept_current_terms under the person's JWT", async () => {
+test("reaccept (live): today's versions go to accept_current_terms under the person's JWT", async () => {
 	await withFake({ json: 2 }, async (calls) => {
 		const result = await reaccept();
 		assertEquals(result.ok, true);
@@ -71,7 +73,7 @@ Deno.test("reaccept (live): today's versions go to accept_current_terms under th
 	});
 });
 
-Deno.test("reaccept (live): a version published while the page was open is a 409, not a record", async () => {
+test("reaccept (live): a version published while the page was open is a 409, not a record", async () => {
 	const stale = { status: 400, json: { code: "22023", message: "not the one in effect" } };
 	await withFake(stale, async () => {
 		const result = await reaccept();
@@ -79,14 +81,14 @@ Deno.test("reaccept (live): a version published while the page was open is a 409
 	});
 });
 
-Deno.test("reaccept (live): no session is a 401, and nothing is called", async () => {
+test("reaccept (live): no session is a 401, and nothing is called", async () => {
 	await withFake({ json: 0 }, async (calls) => {
 		assertEquals((await reaccept(null)).status, 401);
 		assertEquals(calls.length, 0);
 	});
 });
 
-Deno.test("reaccept (live): any other refusal is a 503 the person can retry", async () => {
+test("reaccept (live): any other refusal is a 503 the person can retry", async () => {
 	await withFake({ status: 500, json: { code: "XX000", message: "boom" } }, async () => {
 		assertEquals((await reaccept()).status, 503);
 	});

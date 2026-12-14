@@ -14,6 +14,7 @@ import {
 	type ContactDeps,
 	engagementOption,
 } from "./ContactBackendService.ts";
+import { test } from "@projective/testing";
 
 const GUEST: ReadActor = { userId: "", contextId: "", contextType: "personal" } as ReadActor;
 const ADA: ReadActor = {
@@ -65,7 +66,7 @@ function deps(extra: ContactDeps = {}): ContactDeps {
 	};
 }
 
-Deno.test("stub (development): a valid request answers a 201 receipt and stores nothing", async () => {
+test("stub (development): a valid request answers a 201 receipt and stores nothing", async () => {
 	const res = await ContactBackendService.submit(SUPPORT, GUEST, META, deps());
 	assert(res.ok);
 	assertEquals(res.status, 201);
@@ -74,7 +75,7 @@ Deno.test("stub (development): a valid request answers a 201 receipt and stores 
 	assertEquals(res.data!.status, "backlog");
 });
 
-Deno.test("stub (production): refuses with 503 rather than acknowledge an unread request", async () => {
+test("stub (production): refuses with 503 rather than acknowledge an unread request", async () => {
 	const res = await ContactBackendService.submit(SUPPORT, GUEST, META, deps({ production: true }));
 	assertFalse(res.ok);
 	assertEquals(res.status, 503);
@@ -88,7 +89,7 @@ Deno.test("stub (production): refuses with 503 rather than acknowledge an unread
 	);
 });
 
-Deno.test("a malformed request is a 422 keyed by field", async () => {
+test("a malformed request is a 422 keyed by field", async () => {
 	const res = await ContactBackendService.submit(
 		{ ...SUPPORT, email: "nope", message: "short" },
 		GUEST,
@@ -100,7 +101,7 @@ Deno.test("a malformed request is a 422 keyed by field", async () => {
 	assert(res.errors?.message);
 });
 
-Deno.test("the honeypot answers a receipt like any other, never reaches the writer, and is logged", async () => {
+test("the honeypot answers a receipt like any other, never reaches the writer, and is logged", async () => {
 	let called = false;
 	const logged: string[] = [];
 	const res = await ContactBackendService.submit(
@@ -119,7 +120,7 @@ Deno.test("the honeypot answers a receipt like any other, never reaches the writ
 	assertEquals(logged, ["support"], "a hit is counted (by intent), so a false positive is visible");
 });
 
-Deno.test("an anonymous report is written as anon — signed in, or with a lapsed token", async () => {
+test("an anonymous report is written as anon — signed in, or with a lapsed token", async () => {
 	const writers: ReadActor[] = [];
 	const live = deps({
 		live: true,
@@ -155,7 +156,7 @@ Deno.test("an anonymous report is written as anon — signed in, or with a lapse
 	assertEquals(writers[2].userId, ADA.userId, "a named report is the sender's own");
 });
 
-Deno.test("attachments and engagements need a session; a lapsed one is told to sign in again", async () => {
+test("attachments and engagements need a session; a lapsed one is told to sign in again", async () => {
 	const withFile = { ...SUPPORT, attachmentIds: ["00000000-0000-4000-8000-0000000000a1"] };
 	assertEquals((await ContactBackendService.submit(withFile, GUEST, META, deps())).status, 401);
 	const dispute = {
@@ -177,7 +178,7 @@ Deno.test("attachments and engagements need a session; a lapsed one is told to s
 	);
 });
 
-Deno.test("a dispute's engagement is resolved against the caller's own — and stored as resolved", async () => {
+test("a dispute's engagement is resolved against the caller's own — and stored as resolved", async () => {
 	const seen: SubmitRpcArgs[] = [];
 	const live = deps({
 		live: true,
@@ -222,7 +223,7 @@ Deno.test("a dispute's engagement is resolved against the caller's own — and s
 	assertEquals(seen[0].p_email, "ada@example.com");
 });
 
-Deno.test("live: a writer refusal reaches the form; a drifted answer is a 502", async () => {
+test("live: a writer refusal reaches the form; a drifted answer is a 502", async () => {
 	const refuse = deps({
 		live: true,
 		rpc: () =>
@@ -236,7 +237,7 @@ Deno.test("live: a writer refusal reaches the form; a drifted answer is a 502", 
 	assertEquals((await ContactBackendService.submit(SUPPORT, GUEST, META, drift)).status, 502);
 });
 
-Deno.test("rate limits: per caller address, then per reply address, with a retryAt", async () => {
+test("rate limits: per caller address, then per reply address, with a retryAt", async () => {
 	const tight = deps({
 		limiters: {
 			ip: new SlidingWindowLimiter({ max: 1, windowMs: 60_000 }),
@@ -263,7 +264,7 @@ Deno.test("rate limits: per caller address, then per reply address, with a retry
 	);
 });
 
-Deno.test("stub attachments: declared, checked, then sendable once by their owner", async () => {
+test("stub attachments: declared, checked, then sendable once by their owner", async () => {
 	ContactBackendService.resetStub();
 	const d = deps();
 	const ticket = await ContactBackendService.initAttachment(
@@ -318,7 +319,7 @@ Deno.test("stub attachments: declared, checked, then sendable once by their owne
 	assertEquals(refused.status, 422);
 });
 
-Deno.test("stub Remove: the owner takes back an unsent file; nobody else can, and it is gone", async () => {
+test("stub Remove: the owner takes back an unsent file; nobody else can, and it is gone", async () => {
 	ContactBackendService.resetStub();
 	const d = deps();
 	const ticket = await ContactBackendService.initAttachment(
@@ -349,7 +350,7 @@ Deno.test("stub Remove: the owner takes back an unsent file; nobody else can, an
 	);
 });
 
-Deno.test("sweep: the stub forgets only expired declarations; the cron door is shut without a secret", async () => {
+test("sweep: the stub forgets only expired declarations; the cron door is shut without a secret", async () => {
 	ContactBackendService.resetStub();
 	const d = deps();
 	await ContactBackendService.initAttachment(
@@ -368,7 +369,7 @@ Deno.test("sweep: the stub forgets only expired declarations; the cron door is s
 	assertFalse(ContactBackendService.isCronAuthorised("Bearer XXXX-XXXX"));
 });
 
-Deno.test("disputeEngagements: none for a guest; a failing feed is an empty list, not an error", async () => {
+test("disputeEngagements: none for a guest; a failing feed is an empty list, not an error", async () => {
 	assertEquals(await ContactBackendService.disputeEngagements(GUEST, deps()), []);
 	assertEquals(
 		await ContactBackendService.disputeEngagements(
@@ -380,7 +381,7 @@ Deno.test("disputeEngagements: none for a guest; a failing feed is an empty list
 	assertEquals((await ContactBackendService.disputeEngagements(ADA, deps())).length, 2);
 });
 
-Deno.test("engagementOption: personal and closed engagements are not disputable", () => {
+test("engagementOption: personal and closed engagements are not disputable", () => {
 	const row = {
 		slug: "prj-x",
 		title: "X",

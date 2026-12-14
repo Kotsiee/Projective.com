@@ -6,6 +6,7 @@ import {
 	mockCover as appCover,
 	photoSlug as appSlug,
 } from "./mock-assets.ts";
+import { test } from "@projective/testing";
 
 /**
  * This file exists to stop a duplicate from drifting.
@@ -18,7 +19,7 @@ import {
  * import this split exists to avoid, so both are compared to the same third thing: the expected URL.
  */
 
-Deno.test("app mockAvatar matches the backend builder byte for byte", () => {
+test("app mockAvatar matches the backend builder byte for byte", () => {
 	assertEquals(
 		appAvatar("photo-1487412720507-e7ab37603c6f"),
 		"https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=facearea&facepad=3&w=96&h=96&q=80",
@@ -29,7 +30,7 @@ Deno.test("app mockAvatar matches the backend builder byte for byte", () => {
 	);
 });
 
-Deno.test("app mockCover matches the backend builder byte for byte", () => {
+test("app mockCover matches the backend builder byte for byte", () => {
 	// The former `landing-data.ts` unsplash() default (q=72).
 	assertEquals(
 		appCover("1600880292203-757bb62b4baf", 900, 1100, 72),
@@ -47,12 +48,12 @@ Deno.test("app mockCover matches the backend builder byte for byte", () => {
 	);
 });
 
-Deno.test("photoSlug is idempotent on both conventions", () => {
+test("photoSlug is idempotent on both conventions", () => {
 	assertEquals(appSlug("1600880292203-757bb62b4baf"), "photo-1600880292203-757bb62b4baf");
 	assertEquals(appSlug(appSlug("1600880292203-757bb62b4baf")), "photo-1600880292203-757bb62b4baf");
 });
 
-Deno.test("the OAuth stub avatar keeps its distinct Google-shaped query", () => {
+test("the OAuth stub avatar keeps its distinct Google-shaped query", () => {
 	// Deliberately NOT the common shape: no auto=format, no q, plus crop=faces. Normalising it would
 	// change the one asset whose job is to look like it came from a provider CDN.
 	assertEquals(
@@ -61,7 +62,7 @@ Deno.test("the OAuth stub avatar keeps its distinct Google-shaped query", () => 
 	);
 });
 
-Deno.test("catalogue sample media is unchanged after the move out of the island", () => {
+test("catalogue sample media is unchanged after the move out of the island", () => {
 	assertEquals(MOCK_SAMPLE_MEDIA, [
 		"https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&h=600&q=72",
 		"https://images.unsplash.com/photo-1545235617-9465d2a55698?auto=format&fit=crop&w=800&h=600&q=72",

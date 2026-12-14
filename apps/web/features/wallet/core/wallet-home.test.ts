@@ -34,6 +34,7 @@ import {
 	walletQueryFrom,
 	withLedgerFilters,
 } from "./wallet-model.ts";
+import { test } from "@projective/testing";
 
 const money = (minor: number, currency = "GBP"): MoneyView => ({
 	minor,
@@ -131,7 +132,7 @@ function line(id: string, group: string): LedgerLine {
 
 const offered = (...actions: WalletAction[]) => actions;
 
-Deno.test("pills follow Top up · Transfer · Withdraw · Split and the rest overflow", () => {
+test("pills follow Top up · Transfer · Withdraw · Split and the rest overflow", () => {
 	const actions = resolveHeroActions(overview({
 		quickActions: offered(
 			"withdraw",
@@ -151,18 +152,18 @@ Deno.test("pills follow Top up · Transfer · Withdraw · Split and the rest ove
 	assertEquals(actions.more.map((a) => a.action), ["new_recurring", "set_payout"]);
 });
 
-Deno.test("a single overflow action becomes its own pill rather than a one-item menu", () => {
+test("a single overflow action becomes its own pill rather than a one-item menu", () => {
 	const actions = resolveHeroActions(overview({ quickActions: offered("request_spend") }));
 	assertEquals(actions.pills.map((a) => a.action), ["request_spend"]);
 	assertEquals(actions.more, []);
 });
 
-Deno.test("an action the server did not offer is never drawn", () => {
+test("an action the server did not offer is never drawn", () => {
 	const actions = resolveHeroActions(overview({ quickActions: offered("top_up") }));
 	assertFalse(actions.pills.some((a) => a.action === "withdraw"));
 });
 
-Deno.test("an unavailable action is locked with the server's reason, which outranks verification", () => {
+test("an unavailable action is locked with the server's reason, which outranks verification", () => {
 	const actions = resolveHeroActions(overview({
 		quickActions: offered("withdraw"),
 		unavailable: [{ action: "withdraw", reason: "No payout processor here." }],
@@ -172,7 +173,7 @@ Deno.test("an unavailable action is locked with the server's reason, which outra
 	assertEquals(actions.pills[0].reason, "No payout processor here.");
 });
 
-Deno.test("money leaving the platform waits on a payout-ready identity", () => {
+test("money leaving the platform waits on a payout-ready identity", () => {
 	const actions = resolveHeroActions(overview({
 		quickActions: offered("transfer", "withdraw"),
 		verification: {
@@ -189,7 +190,7 @@ Deno.test("money leaving the platform waits on a payout-ready identity", () => {
 	assertEquals(withdraw.fixHref, null, "a fix href back into the wallet is not a way out");
 });
 
-Deno.test("a buyer with no payout account is locked out of withdrawing, and told where to fix it", () => {
+test("a buyer with no payout account is locked out of withdrawing, and told where to fix it", () => {
 	const actions = resolveHeroActions(overview({
 		quickActions: offered("top_up", "withdraw"),
 		verification: {
@@ -210,7 +211,7 @@ Deno.test("a buyer with no payout account is locked out of withdrawing, and told
 	assertFalse(actions.pills.find((p) => p.action === "top_up")?.locked ?? true);
 });
 
-Deno.test("a saved method is named the way people write the network, with its last four once", () => {
+test("a saved method is named the way people write the network, with its last four once", () => {
 	assertEquals(methodName({ label: null, brand: "visa", last4: "4242" }), "Visa ·· 4242");
 	assertEquals(methodName({ label: null, brand: "amex", last4: "0005" }), "American Express ·· 0005");
 	assertEquals(methodName({ label: "Business card", brand: "visa", last4: "4242" }), "Business card ·· 4242");
@@ -220,7 +221,7 @@ Deno.test("a saved method is named the way people write the network, with its la
 	assertEquals(methodName({ label: null, brand: null, last4: null }), "Payment method");
 });
 
-Deno.test("the ledger feed heads each run of the server's own group, preserving order", () => {
+test("the ledger feed heads each run of the server's own group, preserving order", () => {
 	const feed = ledgerFeed([
 		line("a", "Today"),
 		line("b", "Today"),
@@ -237,7 +238,7 @@ Deno.test("the ledger feed heads each run of the server's own group, preserving 
 	assertEquals(ledgerFeed([]), []);
 });
 
-Deno.test("merging a page drops lines already shown", () => {
+test("merging a page drops lines already shown", () => {
 	const merged = mergeLedger([line("a", "Today"), line("b", "Today")], [
 		line("b", "Today"),
 		line("c", "Today"),
@@ -245,7 +246,7 @@ Deno.test("merging a page drops lines already shown", () => {
 	assertEquals(merged.map((l) => l.id), ["a", "b", "c"]);
 });
 
-Deno.test("upcoming leads with what needs the viewer and attaches only offered actions", () => {
+test("upcoming leads with what needs the viewer and attaches only offered actions", () => {
 	const items = upcomingItems({
 		overview: overview({
 			quickActions: offered("set_payout"),
@@ -294,7 +295,7 @@ Deno.test("upcoming leads with what needs the viewer and attaches only offered a
 	assertEquals(items[3].action?.kind, "action");
 });
 
-Deno.test("Review renders if and only if the server says this viewer can decide the request (Audit V6)", () => {
+test("Review renders if and only if the server says this viewer can decide the request (Audit V6)", () => {
 	const request = (id: string, decidable: boolean, status: "pending" | "approved" = "pending") => ({
 		id,
 		requesterName: "Hannah Cole",
@@ -328,7 +329,7 @@ Deno.test("Review renders if and only if the server says this viewer can decide 
 	);
 });
 
-Deno.test("a payout schedule row is omitted while payouts are manual", () => {
+test("a payout schedule row is omitted while payouts are manual", () => {
 	const items = upcomingItems({
 		overview: overview(),
 		schedule: {
@@ -342,7 +343,7 @@ Deno.test("a payout schedule row is omitted while payouts are manual", () => {
 	assertEquals(items, []);
 });
 
-Deno.test("a recurring row carries the rule actions offered, and a paused rule stays to be resumed", () => {
+test("a recurring row carries the rule actions offered, and a paused rule stays to be resumed", () => {
 	const rule = (id: string, active: boolean) => ({
 		id,
 		amount: money(2_500),
@@ -381,7 +382,7 @@ Deno.test("a recurring row carries the rule actions offered, and a paused rule s
 	);
 });
 
-Deno.test("a running payout schedule says when it next pays, and the smoother's lock still holds (Decision #337, ruling M6)", () => {
+test("a running payout schedule says when it next pays, and the smoother's lock still holds (Decision #337, ruling M6)", () => {
 	const schedule = {
 		mode: "scheduled_monthly" as const,
 		destinationLabel: "Monzo ·· 4410",
@@ -423,7 +424,7 @@ Deno.test("a running payout schedule says when it next pays, and the smoother's 
 	assertEquals([runs.when, pays.when], ["Next run Wed 1 Oct", "Monthly"], "once the engines run");
 });
 
-Deno.test("the lane's Scheduled rail lists each rule then a running payout, worded as Upcoming words them", () => {
+test("the lane's Scheduled rail lists each rule then a running payout, worded as Upcoming words them", () => {
 	const rule = (id: string, interval: "weekly" | "monthly" | "below_floor", active: boolean) => ({
 		id,
 		amount: money(2_500),
@@ -459,7 +460,7 @@ Deno.test("the lane's Scheduled rail lists each rule then a running payout, word
 	);
 });
 
-Deno.test("period, range and address helpers", () => {
+test("period, range and address helpers", () => {
 	assertEquals(toFlowPeriod("6m"), "6m");
 	assertEquals(toFlowPeriod("all"), "all");
 	assertEquals(toFlowPeriod("decade"), "1m");
@@ -508,7 +509,7 @@ Deno.test("period, range and address helpers", () => {
 	);
 });
 
-Deno.test("the allocation divides the balance across the states that hold something", () => {
+test("the allocation divides the balance across the states that hold something", () => {
 	const slices = allocationSlices({
 		available: money(6_000),
 		earmarked: money(0),
@@ -528,7 +529,7 @@ Deno.test("the allocation divides the balance across the states that hold someth
 	);
 });
 
-Deno.test("allocation percents total 100, drawn widths total 10000, and a sliver is floored, not lost", () => {
+test("allocation percents total 100, drawn widths total 10000, and a sliver is floored, not lost", () => {
 	const thirds = allocationSlices({
 		available: money(1),
 		earmarked: money(0),
@@ -560,7 +561,7 @@ Deno.test("allocation percents total 100, drawn widths total 10000, and a sliver
 	);
 });
 
-Deno.test("what pots earmark is its own slice, after Available and before the money still clearing", () => {
+test("what pots earmark is its own slice, after Available and before the money still clearing", () => {
 	const slices = allocationSlices({
 		available: money(5_000),
 		earmarked: money(2_500),
@@ -580,7 +581,7 @@ Deno.test("what pots earmark is its own slice, after Available and before the mo
 	);
 });
 
-Deno.test("an empty wallet has no slices", () => {
+test("an empty wallet has no slices", () => {
 	assertEquals(
 		allocationSlices({
 			available: money(0),
@@ -593,7 +594,7 @@ Deno.test("an empty wallet has no slices", () => {
 	);
 });
 
-Deno.test("the ledger's filters live in its address, defaults omitted, and map to the API and back", () => {
+test("the ledger's filters live in its address, defaults omitted, and map to the API and back", () => {
 	const sp = new URLSearchParams(
 		"w=team%3At1&q=helia&dir=out&kind=platform_fee,bogus,escrow_release&flow=3m",
 	);
@@ -634,7 +635,7 @@ Deno.test("the ledger's filters live in its address, defaults omitted, and map t
 	);
 });
 
-Deno.test("wallet pages keep the wallet and currency, and carry a window only where one is drawn", () => {
+test("wallet pages keep the wallet and currency, and carry a window only where one is drawn", () => {
 	assertEquals(walletPageHref("overview", "personal", "GBP"), "/wallet?w=personal&display=GBP");
 	assertEquals(
 		walletPageHref("transactions", "team:t1", "EUR", "1y"),
@@ -661,7 +662,7 @@ Deno.test("wallet pages keep the wallet and currency, and carry a window only wh
 	assertFalse(viewReadsWindow("invoices"));
 });
 
-Deno.test("the personal wallet is addressed by name, so a team or business context never swaps it", () => {
+test("the personal wallet is addressed by name, so a team or business context never swaps it", () => {
 	const team = "4b1d0c2e-9f3a-4d5b-8c6e-7a8b9c0d1e2f";
 	const acting = (contextType: string) =>
 		({ contextType, contextId: team, displayCurrency: null }) as unknown as UserContext;
@@ -673,14 +674,14 @@ Deno.test("the personal wallet is addressed by name, so a team or business conte
 	assertEquals(walletQueryFrom(new URLSearchParams(""), acting("team")).wallet, `team:${team}`);
 });
 
-Deno.test("a pathname names a wallet page, or none", () => {
+test("a pathname names a wallet page, or none", () => {
 	assertEquals(viewOfPath("/wallet"), "overview");
 	assertEquals(viewOfPath("/wallet/"), "overview");
 	assertEquals(viewOfPath("/wallet/analytics"), "analytics");
 	assertEquals(viewOfPath("/wallet/payouts"), null);
 });
 
-Deno.test("a cash-flow trend needs money moving in at least two buckets", () => {
+test("a cash-flow trend needs money moving in at least two buckets", () => {
 	const point = (inMinor: number, outMinor: number) => ({
 		label: "x",
 		start: "2026-10-01",
@@ -694,7 +695,7 @@ Deno.test("a cash-flow trend needs money moving in at least two buckets", () => 
 	assert(hasTrend([point(5000, 0), point(0, 0), point(0, 1200)]));
 });
 
-Deno.test("payoutBankNoticeShown: the wallet says a bank payout failed until a later one re-pays it", () => {
+test("payoutBankNoticeShown: the wallet says a bank payout failed until a later one re-pays it", () => {
 	const failed = overview({ payoutBankFailed: true });
 	assert(payoutBankNoticeShown(failed, "auto"), "the server's flag shows it");
 	assertFalse(payoutBankNoticeShown(overview(), "auto"), "nothing refused, or re-paid since");

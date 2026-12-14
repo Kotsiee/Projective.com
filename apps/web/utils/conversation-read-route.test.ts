@@ -3,6 +3,8 @@ import type { UserContext } from "@projective/types/auth";
 import { handler } from "../routes/api/messaging/conversations/[id]/read.ts";
 import { refuseCrossSiteWrite } from "./csrf.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * `POST /api/messaging/conversations/[id]/read` (PRD-C11, CAS M10): the read mark's one door. A
@@ -34,17 +36,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -60,24 +62,24 @@ const FIXTURES = { ...LIVE, MESSAGING_BACKEND_LIVE: "false" };
 // #endregion
 
 // #region The route
-Deno.test("conversation read: a GET is not a verb this route answers", () => {
+test("conversation read: a GET is not a verb this route answers", () => {
 	const verbs = Object.keys(handler as object);
 	assertEquals(verbs, ["POST"]);
 });
 
-Deno.test("conversation read: signed out is a 401", async () => {
+test("conversation read: signed out is a 401", async () => {
 	const res = await post("dm-mara");
 	assertEquals(res.status, 401);
 	assertEquals((await res.json()).ok, false);
 });
 
-Deno.test("conversation read: an id no conversation can have is a 404 before any service runs", async () => {
+test("conversation read: an id no conversation can have is a 404 before any service runs", async () => {
 	for (const id of ["", " dm-mara", "dm mara", "../x", "a".repeat(121)]) {
 		assertEquals((await post(id, signedIn)).status, 404, JSON.stringify(id));
 	}
 });
 
-Deno.test("conversation read: a mark is a bodiless, uncacheable 204, and repeating it is too", async () => {
+test("conversation read: a mark is a bodiless, uncacheable 204, and repeating it is too", async () => {
 	await withEnv(FIXTURES, async () => {
 		for (let i = 0; i < 2; i++) {
 			const res = await post("dm-mara", signedIn);
@@ -88,7 +90,7 @@ Deno.test("conversation read: a mark is a bodiless, uncacheable 204, and repeati
 	});
 });
 
-Deno.test("conversation read: on the live backend a caller with no token is refused, not marked", async () => {
+test("conversation read: on the live backend a caller with no token is refused, not marked", async () => {
 	await withEnv(LIVE, async () => {
 		assertEquals((await post("dm-mara", signedIn)).status, 401);
 	});
@@ -98,7 +100,7 @@ Deno.test("conversation read: on the live backend a caller with no token is refu
 // #region The origin guard in front of it
 const PATH = `${ORIGIN}/api/messaging/conversations/dm-mara/read`;
 
-Deno.test("conversation read: a cross-site POST is refused with a 403", () => {
+test("conversation read: a cross-site POST is refused with a 403", () => {
 	const crossSite = new Request(PATH, {
 		method: "POST",
 		headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
@@ -111,7 +113,7 @@ Deno.test("conversation read: a cross-site POST is refused with a 403", () => {
 	assertEquals(refuseCrossSiteWrite(noOrigin)?.status, 403);
 });
 
-Deno.test("conversation read: the page's own bodiless POST passes the guard", () => {
+test("conversation read: the page's own bodiless POST passes the guard", () => {
 	const own = new Request(PATH, {
 		method: "POST",
 		headers: { origin: ORIGIN, "sec-fetch-site": "same-origin", "x-pj-background": "1" },

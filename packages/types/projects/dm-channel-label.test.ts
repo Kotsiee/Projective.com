@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { type DmChannel, dmChannelLabel, DmChannelSchema } from "./detail.ts";
+import { test } from "@projective/testing";
 
 /**
  * dm-channel-label_test — how a Private Messages row and its room header name a thread (PROJECTS
@@ -14,11 +15,11 @@ const pair: DmChannel = {
 	hasProjectContext: true,
 };
 
-Deno.test("a pair DM is named by its counterpart", () => {
+test("a pair DM is named by its counterpart", () => {
 	assertEquals(dmChannelLabel(pair), "Fern Hill");
 });
 
-Deno.test("a named group is named by its own name", () => {
+test("a named group is named by its own name", () => {
 	assertEquals(
 		dmChannelLabel({
 			...pair,
@@ -28,7 +29,7 @@ Deno.test("a named group is named by its own name", () => {
 	);
 });
 
-Deno.test("an unnamed group is named by its members' first names", () => {
+test("an unnamed group is named by its members' first names", () => {
 	const g = (names: string[]) => ({ ...pair, group: { title: null, members: names.map(person) } });
 	assertEquals(dmChannelLabel(g(["Fern Hill"])), "Fern");
 	assertEquals(dmChannelLabel(g(["Fern Hill", "Cal Ray"])), "Fern and Cal");
@@ -39,7 +40,7 @@ Deno.test("an unnamed group is named by its members' first names", () => {
 	);
 });
 
-Deno.test("the row schema accepts a pair without group facts and a group with them", () => {
+test("the row schema accepts a pair without group facts and a group with them", () => {
 	DmChannelSchema.parse(pair);
 	DmChannelSchema.parse({ ...pair, group: { title: null, members: [person("Cal")] } });
 	assertEquals(

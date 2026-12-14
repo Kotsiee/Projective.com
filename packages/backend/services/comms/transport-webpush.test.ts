@@ -12,6 +12,7 @@ import {
 	vapidConfig,
 	webPushTransport,
 } from "./transport-webpush.ts";
+import { test } from "@projective/testing";
 
 // #region RFC 8291 §5 / Appendix A
 const RFC = {
@@ -29,7 +30,7 @@ const RFC = {
 const b = (text: string) => fromB64Url(text)!;
 // #endregion
 
-Deno.test("encryptPayload — reproduces RFC 8291's published aes128gcm body exactly", async () => {
+test("encryptPayload — reproduces RFC 8291's published aes128gcm body exactly", async () => {
 	const body = await encryptPayload(b(RFC.plaintext), b(RFC.receiverPublic), b(RFC.authSecret), {
 		senderPrivate: b(RFC.senderPrivate),
 		senderPublic: b(RFC.senderPublic),
@@ -39,7 +40,7 @@ Deno.test("encryptPayload — reproduces RFC 8291's published aes128gcm body exa
 	assertEquals(body.length, 144);
 });
 
-Deno.test("encryptPayload — a fresh send uses its own key and salt each time, and the body never passes 4096 octets", async () => {
+test("encryptPayload — a fresh send uses its own key and salt each time, and the body never passes 4096 octets", async () => {
 	const once = await encryptPayload(b(RFC.plaintext), b(RFC.receiverPublic), b(RFC.authSecret));
 	const twice = await encryptPayload(b(RFC.plaintext), b(RFC.receiverPublic), b(RFC.authSecret));
 	assertEquals(once.length, 144);
@@ -71,7 +72,7 @@ async function testKeys() {
 	return { publicKey: toB64Url(publicRaw), privateKey: jwk.d!, verifyKey: pair.publicKey };
 }
 
-Deno.test("vapidConfig — the three keys well formed, or nothing; the placeholder counts as absent", async () => {
+test("vapidConfig — the three keys well formed, or nothing; the placeholder counts as absent", async () => {
 	const k = await testKeys();
 	assert(
 		vapidConfig({
@@ -102,7 +103,7 @@ Deno.test("vapidConfig — the three keys well formed, or nothing; the placehold
 	assertEquals(webPushTransport(null), null);
 });
 
-Deno.test("vapidAuthorization — an ES256 JWT for the endpoint's origin, at most a day long, that verifies", async () => {
+test("vapidAuthorization — an ES256 JWT for the endpoint's origin, at most a day long, that verifies", async () => {
 	const k = await testKeys();
 	const config = vapidConfig({
 		vapidPublicKey: k.publicKey,
@@ -134,7 +135,7 @@ Deno.test("vapidAuthorization — an ES256 JWT for the endpoint's origin, at mos
 });
 // #endregion
 
-Deno.test("isPushEndpoint — known push services over https only", () => {
+test("isPushEndpoint — known push services over https only", () => {
 	for (
 		const ok of [
 			"https://fcm.googleapis.com/fcm/send/abc",
@@ -158,7 +159,7 @@ Deno.test("isPushEndpoint — known push services over https only", () => {
 	) assertEquals(isPushEndpoint(bad), false, bad);
 });
 
-Deno.test("topicOf — a hashed collapse key or the bare id, at most 32 URL-safe characters", async () => {
+test("topicOf — a hashed collapse key or the bare id, at most 32 URL-safe characters", async () => {
 	const t = await topicOf("profile.followed:someone", "6f3d2b0a-1c4e-4d8a-9b7f-0a1b2c3d4e5f");
 	assertEquals(t.length, 32);
 	assert(/^[A-Za-z0-9_-]+$/.test(t) && !t.includes("profile"));
@@ -223,7 +224,7 @@ async function transportAnswering(status: number) {
 	return { transport, calls };
 }
 
-Deno.test("send — a 201 is sent, with the RFC 8030 headers and an encrypted body that names no body", async () => {
+test("send — a 201 is sent, with the RFC 8030 headers and an encrypted body that names no body", async () => {
 	const { transport, calls } = await transportAnswering(201);
 	const d = await delivery();
 	const outcome = await transport.send(d, buildDispatchPayload(d, APP));
@@ -245,7 +246,7 @@ Deno.test("send — a 201 is sent, with the RFC 8030 headers and an encrypted bo
 	);
 });
 
-Deno.test("send — an overlong title is cut to 200 characters, so the body stays inside 4096 octets", async () => {
+test("send — an overlong title is cut to 200 characters, so the body stays inside 4096 octets", async () => {
 	const { transport, calls } = await transportAnswering(201);
 	const d = { ...(await delivery()), title: "x".repeat(5000) };
 	assertEquals((await transport.send(d, buildDispatchPayload(d, APP))).status, "sent");
@@ -255,7 +256,7 @@ Deno.test("send — an overlong title is cut to 200 characters, so the body stay
 	);
 });
 
-Deno.test("send — 404 and 410 are gone (the device is revoked), 413 a logged failure, 429 and 5xx retryable", async () => {
+test("send — 404 and 410 are gone (the device is revoked), 413 a logged failure, 429 and 5xx retryable", async () => {
 	const expect: Record<number, string> = {
 		404: "gone",
 		410: "gone",
@@ -274,7 +275,7 @@ Deno.test("send — 404 and 410 are gone (the device is revoked), 413 a logged f
 	}
 });
 
-Deno.test("send — an endpoint that is not a push service is refused before any request", async () => {
+test("send — an endpoint that is not a push service is refused before any request", async () => {
 	const { transport, calls } = await transportAnswering(201);
 	const d = await delivery("https://169.254.169.254/latest/meta-data");
 	assertEquals((await transport.send(d, buildDispatchPayload(d, APP))).error, "endpoint_refused");

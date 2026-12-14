@@ -13,6 +13,7 @@ import {
 	toSubmissionStatus,
 	toTicketStatus,
 } from "./live-support.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-support_test — the enum reconciliations, pinned against the migrations.
@@ -61,13 +62,13 @@ const ZOD_PROJECT_STATUS = ["draft", "active", "on_hold", "completed", "cancelle
 
 // #region Submission status — the singular/plural trap
 
-Deno.test("toSubmissionStatus maps the DB's PLURAL revisions_requested onto Zod's singular", () => {
+test("toSubmissionStatus maps the DB's PLURAL revisions_requested onto Zod's singular", () => {
 	// The whole reason this function exists. Without it every revision row fails Zod parse, which is
 	// a thrown page read rather than a missing badge.
 	assertEquals(toSubmissionStatus("revisions_requested"), "revision_requested");
 });
 
-Deno.test("toSubmissionStatus accepts every value the DB CHECK allows", () => {
+test("toSubmissionStatus accepts every value the DB CHECK allows", () => {
 	for (const member of DB_SUBMISSION_STATUS) {
 		const out = toSubmissionStatus(member);
 		assert(
@@ -77,7 +78,7 @@ Deno.test("toSubmissionStatus accepts every value the DB CHECK allows", () => {
 	}
 });
 
-Deno.test("toSubmissionStatus resolves NULL to draft", () => {
+test("toSubmissionStatus resolves NULL to draft", () => {
 	// The column is NULLABLE and a SQL CHECK is NULL-tolerant, so an explicit NULL is storable, passes
 	// the constraint, and fails the required Zod field. A submission with no recorded status has not
 	// been sent for review, which is what draft means.
@@ -85,7 +86,7 @@ Deno.test("toSubmissionStatus resolves NULL to draft", () => {
 	assertEquals(toSubmissionStatus(undefined), "draft");
 });
 
-Deno.test("toSubmissionStatus also accepts the Zod spelling, so a future reconciliation survives", () => {
+test("toSubmissionStatus also accepts the Zod spelling, so a future reconciliation survives", () => {
 	assertEquals(toSubmissionStatus("revision_requested"), "revision_requested");
 });
 
@@ -93,12 +94,12 @@ Deno.test("toSubmissionStatus also accepts the Zod spelling, so a future reconci
 
 // #region Stage status — two enums sharing one member
 
-Deno.test("stage_status and ProjectStatus share exactly ONE member — the reason a map is needed", () => {
+test("stage_status and ProjectStatus share exactly ONE member — the reason a map is needed", () => {
 	const shared = DB_STAGE_STATUS.filter((m) => (ZOD_PROJECT_STATUS as string[]).includes(m));
 	assertEquals(shared, ["cancelled"], `unexpected overlap: ${shared.join(", ")}`);
 });
 
-Deno.test("toStageProjectStatus maps every real stage_status member to a valid ProjectStatus", () => {
+test("toStageProjectStatus maps every real stage_status member to a valid ProjectStatus", () => {
 	for (const member of DB_STAGE_STATUS) {
 		const out = toStageProjectStatus(member);
 		assert(
@@ -108,19 +109,19 @@ Deno.test("toStageProjectStatus maps every real stage_status member to a valid P
 	}
 });
 
-Deno.test("only `open` maps to draft — the value stageLocked() tests for", () => {
+test("only `open` maps to draft — the value stageLocked() tests for", () => {
 	// `stageLocked(stage) = stage.status !== "draft"`, so anything that wrongly maps to draft silently
 	// UNLOCKS a stage. Only a stage nobody has been assigned to may be draft.
 	const toDraft = DB_STAGE_STATUS.filter((m) => toStageProjectStatus(m) === "draft");
 	assertEquals(toDraft, ["open"]);
 });
 
-Deno.test("submitted is active, not completed — awaiting review is not done", () => {
+test("submitted is active, not completed — awaiting review is not done", () => {
 	assertEquals(toStageProjectStatus("submitted"), "active");
 	assertEquals(toStageProjectStatus("revisions"), "active");
 });
 
-Deno.test("approved and paid are the terminal pair, and match DELIVERED_STAGE_STATUS", () => {
+test("approved and paid are the terminal pair, and match DELIVERED_STAGE_STATUS", () => {
 	assertEquals(toStageProjectStatus("approved"), "completed");
 	assertEquals(toStageProjectStatus("paid"), "completed");
 	// The progress meter and the status projection must agree about what "delivered" means, or a
@@ -129,7 +130,7 @@ Deno.test("approved and paid are the terminal pair, and match DELIVERED_STAGE_ST
 	assertEquals(new Set(completed), DELIVERED_STAGE_STATUS);
 });
 
-Deno.test("DELIVERED_STAGE_STATUS contains no member the enum lacks", () => {
+test("DELIVERED_STAGE_STATUS contains no member the enum lacks", () => {
 	// The bug this pins: counting against `"completed"`, which stage_status does not contain, made
 	// completedStages permanently 0 while the total stayed right.
 	for (const member of DELIVERED_STAGE_STATUS) {
@@ -140,7 +141,7 @@ Deno.test("DELIVERED_STAGE_STATUS contains no member the enum lacks", () => {
 	}
 });
 
-Deno.test("an unknown stage status is active, not draft — the safer way to be wrong", () => {
+test("an unknown stage status is active, not draft — the safer way to be wrong", () => {
 	assertEquals(toStageProjectStatus("something_new"), "active");
 	assertEquals(toStageProjectStatus(null), "active");
 });
@@ -149,7 +150,7 @@ Deno.test("an unknown stage status is active, not draft — the safer way to be 
 
 // #region Invite status — five DB values, four Zod members
 
-Deno.test("toInviteStatus returns null only for `revoked`, the client's own withdrawal", () => {
+test("toInviteStatus returns null only for `revoked`, the client's own withdrawal", () => {
 	assertEquals(toInviteStatus("revoked"), null);
 	// Coercing it to `expired` would be a lie: a withdrawn invitation is not an expired one.
 	assertEquals(toInviteStatus("pending"), "pending");
@@ -159,7 +160,7 @@ Deno.test("toInviteStatus returns null only for `revoked`, the client's own with
 	assertEquals(toInviteStatus("accepted"), "accepted");
 });
 
-Deno.test("toInviteStatus reads a reported withdrawal or lapse as wrong_recipient, and nothing else (#753)", () => {
+test("toInviteStatus reads a reported withdrawal or lapse as wrong_recipient, and nothing else (#753)", () => {
 	const at = "2026-12-11T10:00:00Z";
 	assertEquals(toInviteStatus("revoked", at), "wrong_recipient");
 	assertEquals(toInviteStatus("expired", at), "wrong_recipient");
@@ -168,7 +169,7 @@ Deno.test("toInviteStatus reads a reported withdrawal or lapse as wrong_recipien
 	assertEquals(toInviteStatus("pending", at), "pending");
 });
 
-Deno.test("toInviteStatus handles every value the DB CHECK allows without throwing", () => {
+test("toInviteStatus handles every value the DB CHECK allows without throwing", () => {
 	for (const member of DB_INVITE_STATUS) {
 		const out = toInviteStatus(member);
 		assert(
@@ -182,13 +183,13 @@ Deno.test("toInviteStatus handles every value the DB CHECK allows without throwi
 
 // #region Participant role — free text with one written value
 
-Deno.test("toMemberRole maps `assignee`, the only role any migration writes", () => {
+test("toMemberRole maps `assignee`, the only role any migration writes", () => {
 	// `projects.project_participants.role` has no CHECK and no default, and the staffing RPC writes
 	// exactly this. Without the branch every hired freelancer reads as a bare `member`.
 	assertEquals(toMemberRole("assignee"), "freelancer");
 });
 
-Deno.test("toMemberRole passes through the MemberRole members and defaults the rest", () => {
+test("toMemberRole passes through the MemberRole members and defaults the rest", () => {
 	for (const r of ["client", "owner", "admin", "manager", "freelancer", "guest"]) {
 		assertEquals(toMemberRole(r), r);
 	}
@@ -200,7 +201,7 @@ Deno.test("toMemberRole passes through the MemberRole members and defaults the r
 
 // #region Ticket status
 
-Deno.test("toTicketStatus accepts every ticket_status member and defaults the unknown", () => {
+test("toTicketStatus accepts every ticket_status member and defaults the unknown", () => {
 	for (
 		const m of [
 			"backlog",
@@ -223,14 +224,14 @@ Deno.test("toTicketStatus accepts every ticket_status member and defaults the un
 
 // #region Truncation — the contract that keeps a long row from 500ing a page
 
-Deno.test("clamp truncates to the bound and tolerates null", () => {
+test("clamp truncates to the bound and tolerates null", () => {
 	assertEquals(clamp("abcdef", 3), "abc");
 	assertEquals(clamp("ab", 5), "ab");
 	assertEquals(clamp(null, 5), "");
 	assertEquals(clamp(undefined, 5), "");
 });
 
-Deno.test("clampOr supplies a fallback, because min(1) cannot carry an empty string", () => {
+test("clampOr supplies a fallback, because min(1) cannot carry an empty string", () => {
 	assertEquals(clampOr(null, 10, "Untitled"), "Untitled");
 	assertEquals(clampOr("   ", 10, "Untitled"), "Untitled");
 	assertEquals(clampOr("Real", 10, "Untitled"), "Real");
@@ -241,19 +242,19 @@ Deno.test("clampOr supplies a fallback, because min(1) cannot carry an empty str
 
 // #region Parties
 
-Deno.test("partyName composes given+family, falls back to username, then to Unknown", () => {
+test("partyName composes given+family, falls back to username, then to Unknown", () => {
 	const row = { user_id: "u", username: "ahmed", first_name: "Ahmed", last_name: "Kotwal" };
 	assertEquals(partyName(row), "Ahmed Kotwal");
 	assertEquals(partyName({ ...row, first_name: null, last_name: null }), "ahmed");
 	assertEquals(partyName(undefined), "Unknown");
 });
 
-Deno.test("partyName never returns an empty string — every name field is min(1)", () => {
+test("partyName never returns an empty string — every name field is min(1)", () => {
 	const blank = { user_id: "u", username: "   ", first_name: "  ", last_name: null };
 	assert(partyName(blank).length > 0);
 });
 
-Deno.test("a party's avatar is always null — avatar_file_id is a file id, not a URL", () => {
+test("a party's avatar is always null — avatar_file_id is a file id, not a URL", () => {
 	const row = { user_id: "u", username: "ahmed", first_name: "A", last_name: "K" };
 	assertEquals(partyOf(row).avatar, null);
 	assertEquals(partyOf(row).handle, "ahmed");
@@ -265,7 +266,7 @@ Deno.test("a party's avatar is always null — avatar_file_id is a file id, not 
 
 // #region Ordering
 
-Deno.test("byNewest sorts newest first and puts nulls last", () => {
+test("byNewest sorts newest first and puts nulls last", () => {
 	const rows = [
 		{ at: null as string | null },
 		{ at: "2026-01-01T00:00:00Z" },

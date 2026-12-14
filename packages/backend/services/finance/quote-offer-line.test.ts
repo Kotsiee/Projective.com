@@ -5,6 +5,7 @@ import {
 	quoteOfferIdOf,
 	quoteOfferPurchase,
 } from "./live-basket.ts";
+import { test } from "@projective/testing";
 
 /**
  * A basket line that buys a quote offer is priced and judged by the offer, the twin of
@@ -33,7 +34,7 @@ function offer(extra: Partial<QuoteOfferFact> = {}): QuoteOfferFact {
 	};
 }
 
-Deno.test("quoteOfferPurchase — an accepted offer is charged its own price, not the listing's", () => {
+test("quoteOfferPurchase — an accepted offer is charged its own price, not the listing's", () => {
 	assertEquals(quoteOfferPurchase(offer(), line, owner, NOW), {
 		price: { minor: 90_000, currency: "USD" },
 		closed: null,
@@ -44,13 +45,13 @@ Deno.test("quoteOfferPurchase — an accepted offer is charged its own price, no
 	);
 });
 
-Deno.test("quoteOfferPurchase — past the seller's expiry the line shows its price and cannot be paid", () => {
+test("quoteOfferPurchase — past the seller's expiry the line shows its price and cannot be paid", () => {
 	const lapsed = quoteOfferPurchase(offer({ expiresAt: "2026-11-18T11:59:59Z" }), line, owner, NOW);
 	assertEquals(lapsed.price, { minor: 90_000, currency: "USD" });
 	assertEquals(lapsed.closed, QUOTE_LINE_CLOSED.expired);
 });
 
-Deno.test("quoteOfferPurchase — not accepted, superseded, someone else's or another listing's: gone", () => {
+test("quoteOfferPurchase — not accepted, superseded, someone else's or another listing's: gone", () => {
 	for (
 		const fact of [
 			null,
@@ -76,14 +77,14 @@ Deno.test("quoteOfferPurchase — not accepted, superseded, someone else's or an
 	);
 });
 
-Deno.test("quoteOfferIdOf — only a non-empty string id names an offer", () => {
+test("quoteOfferIdOf — only a non-empty string id names an offer", () => {
 	assertEquals(quoteOfferIdOf({ quoteOfferId: "abc" }), "abc");
 	assertEquals(quoteOfferIdOf({ quoteOfferId: "" }), null);
 	assertEquals(quoteOfferIdOf({ quoteOfferId: 7 }), null);
 	assertEquals(quoteOfferIdOf(null), null);
 });
 
-Deno.test("quoteOfferPurchase — a deadline bonus the buyer added is the offer + its floored 10% (#582 (a))", () => {
+test("quoteOfferPurchase — a deadline bonus the buyer added is the offer + its floored 10% (#582 (a))", () => {
 	const withBonus = { ...line, metadata: { quoteOfferId: "x", deadlineBonus: true } };
 	assertEquals(quoteOfferPurchase(offer({ priceCents: 50_005 }), withBonus, owner, NOW).price, {
 		minor: 55_005,

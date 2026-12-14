@@ -3,6 +3,7 @@ import type { SupabaseClient } from "supabaseClient";
 import type { UserContext } from "@projective/types/auth";
 import type { SwitchContextInput } from "@projective/types/workspace";
 import { ContextBackendService, type ContextRequest } from "./ContextBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * `ContextBackendService.switchContext` (IDENTITY LOW1 item 2, IW-L4): which switch RPC each target
@@ -57,7 +58,7 @@ function switchTo(
 // #endregion
 
 // #region The doors
-Deno.test("each target reaches its own security door, as the caller", async () => {
+test("each target reaches its own security door, as the caller", async () => {
 	const cases: Array<[SwitchContextInput, string, Record<string, unknown> | undefined]> = [
 		[{ contextType: "team", contextId: TEAM_ID }, "switch_team_context", { p_team_id: TEAM_ID }],
 		[
@@ -81,13 +82,13 @@ Deno.test("each target reaches its own security door, as the caller", async () =
 	}
 });
 
-Deno.test("personal ignores a stray id rather than refusing it", async () => {
+test("personal ignores a stray id rather than refusing it", async () => {
 	const { result, calls } = await switchTo({ contextType: "personal", contextId: "anything" });
 	assert(result.ok);
 	assertEquals(calls.map((c) => c.fn), ["clear_session_context"]);
 });
 
-Deno.test("a padded id is trimmed before it reaches the door", async () => {
+test("a padded id is trimmed before it reaches the door", async () => {
 	const { result, calls } = await switchTo({ contextType: "team", contextId: `  ${TEAM_ID} ` });
 	assert(result.ok);
 	assertEquals(calls[0].args, { p_team_id: TEAM_ID });
@@ -95,7 +96,7 @@ Deno.test("a padded id is trimmed before it reaches the door", async () => {
 // #endregion
 
 // #region Refused before the database
-Deno.test("an entity context with no target is a 422 on the contextId field", async () => {
+test("an entity context with no target is a 422 on the contextId field", async () => {
 	for (const contextId of [null, "", "   "]) {
 		const { result, calls } = await switchTo({ contextType: "team", contextId });
 		assertEquals(result.status, 422);
@@ -104,14 +105,14 @@ Deno.test("an entity context with no target is a 422 on the contextId field", as
 	}
 });
 
-Deno.test("a target that is not a row id is a 404, and never reaches the database", async () => {
+test("a target that is not a row id is a 404, and never reaches the database", async () => {
 	const { result, calls } = await switchTo({ contextType: "business", contextId: "acme-ltd" });
 	assertEquals(result.status, 404);
 	assertEquals(result.errors?.contextId, "That workspace doesn't exist.");
 	assertEquals(calls, []);
 });
 
-Deno.test("no session token is a 401, whatever the target", async () => {
+test("no session token is a 401, whatever the target", async () => {
 	for (
 		const input of [
 			{ contextType: "personal", contextId: null },
@@ -127,7 +128,7 @@ Deno.test("no session token is a 401, whatever the target", async () => {
 // #endregion
 
 // #region Database refusals
-Deno.test("a membership refusal is a 403 in the database's own words, on the contextId field", async () => {
+test("a membership refusal is a 403 in the database's own words, on the contextId field", async () => {
 	const { result } = await switchTo({ contextType: "team", contextId: TEAM_ID }, {
 		code: "42501",
 		message: "context: you are not an active member of this team",
@@ -138,7 +139,7 @@ Deno.test("a membership refusal is a 403 in the database's own words, on the con
 	assertEquals(result.errors?.contextId, "You are not an active member of this team.");
 });
 
-Deno.test("the door's missing-session refusal is a 401, not a 403", async () => {
+test("the door's missing-session refusal is a 401, not a 403", async () => {
 	const { result } = await switchTo({ contextType: "personal", contextId: null }, {
 		code: "42501",
 		message: "auth: sign in first",
@@ -148,7 +149,7 @@ Deno.test("the door's missing-session refusal is a 401, not a 403", async () => 
 	assertEquals(result.errors, undefined);
 });
 
-Deno.test("a malformed target is a 422 on the contextId field", async () => {
+test("a malformed target is a 422 on the contextId field", async () => {
 	for (const code of ["22023", "22P02"]) {
 		const { result } = await switchTo({ contextType: "business", contextId: TEAM_ID }, {
 			code,
@@ -159,7 +160,7 @@ Deno.test("a malformed target is a 422 on the contextId field", async () => {
 	}
 });
 
-Deno.test("a refusal with no sentence falls back to a generic one", async () => {
+test("a refusal with no sentence falls back to a generic one", async () => {
 	const forbidden = await switchTo({ contextType: "team", contextId: TEAM_ID }, { code: "42501" });
 	assertEquals(forbidden.result.status, 403);
 	assertEquals(forbidden.result.message, "You can't act as that workspace.");
@@ -168,7 +169,7 @@ Deno.test("a refusal with no sentence falls back to a generic one", async () => 
 	assertEquals(malformed.result.message, "That isn't a workspace you can act as.");
 });
 
-Deno.test("an unexpected SQL error is a generic 502, never its own text", async () => {
+test("an unexpected SQL error is a generic 502, never its own text", async () => {
 	const { result } = await switchTo({ contextType: "team", contextId: TEAM_ID }, {
 		code: "XX000",
 		message: "relation security.session_context does not exist",
@@ -178,7 +179,7 @@ Deno.test("an unexpected SQL error is a generic 502, never its own text", async 
 	assertEquals(result.errors, undefined);
 });
 
-Deno.test("a client that cannot be built is a 503", async () => {
+test("a client that cannot be built is a 503", async () => {
 	const result = await ContextBackendService.switchContext(
 		{ contextType: "personal", contextId: null },
 		ALICE,

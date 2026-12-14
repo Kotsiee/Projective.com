@@ -12,20 +12,22 @@ import {
 	DEADLINE_BONUS_RATE,
 	deadlineBonusMinor,
 } from "./create.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const SEED = new URL(
 	"../../../supabase/migrations/00005001_seed_platform_params.sql",
 	import.meta.url,
 );
 
-Deno.test("DEADLINE_BONUS_BP is the seeded deadline_bonus_bp, and the rate is its fraction", () => {
-	const seeded = Deno.readTextFileSync(SEED).match(/\('deadline_bonus_bp',\s*'(\d+)'::jsonb/);
+test("DEADLINE_BONUS_BP is the seeded deadline_bonus_bp, and the rate is its fraction", () => {
+	const seeded = readFileSync(SEED, "utf8").match(/\('deadline_bonus_bp',\s*'(\d+)'::jsonb/);
 	assertExists(seeded, "deadline_bonus_bp is no longer seeded in 00005001");
 	assertEquals(DEADLINE_BONUS_BP, Number(seeded[1]));
 	assertEquals(DEADLINE_BONUS_RATE, DEADLINE_BONUS_BP / 10_000);
 });
 
-Deno.test("deadlineBonusMinor floors as the SQL does, and is 0 on nothing", () => {
+test("deadlineBonusMinor floors as the SQL does, and is 0 on nothing", () => {
 	assertEquals(deadlineBonusMinor(40_000), 4_000);
 	assertEquals(deadlineBonusMinor(12_345), 1_234);
 	assertEquals(deadlineBonusMinor(9), 0);
@@ -34,6 +36,6 @@ Deno.test("deadlineBonusMinor floors as the SQL does, and is 0 on nothing", () =
 	assertEquals(deadlineBonusMinor(Number.NaN), 0);
 });
 
-Deno.test("a deadline bonus is held with its escrow", () => {
+test("a deadline bonus is held with its escrow", () => {
 	assertEquals(DEADLINE_BONUS_FUNDED, true);
 });

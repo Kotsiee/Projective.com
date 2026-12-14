@@ -7,6 +7,7 @@ import {
 	slidesOf,
 	withPrimaryImage,
 } from "./showcase-model.ts";
+import { test } from "@projective/testing";
 
 const still = (src: string): ProfileShowcaseItem => ({ kind: "image", src, alt: src });
 const reel: ProfileShowcaseItem = { kind: "video", src: "reel.mp4", poster: "p.jpg", alt: "reel" };
@@ -15,12 +16,12 @@ const showcase: ProfileShowcase = {
 	extras: [reel, still("a.jpg")],
 };
 
-Deno.test("slidesOf leads with the primary and keeps the extras in order", () => {
+test("slidesOf leads with the primary and keeps the extras in order", () => {
 	assertEquals(slidesOf(null), []);
 	assertEquals(slidesOf(showcase).map((s) => s.src), ["cover.jpg", "reel.mp4", "a.jpg"]);
 });
 
-Deno.test("withPrimaryImage replaces only the lead still, and mints a set from nothing", () => {
+test("withPrimaryImage replaces only the lead still, and mints a set from nothing", () => {
 	assertEquals(withPrimaryImage(showcase, null, "x"), showcase);
 	const edited = withPrimaryImage(showcase, "new.jpg", "Ivy — showcase");
 	assertEquals(edited?.primary, { kind: "image", src: "new.jpg", alt: "cover" });
@@ -31,7 +32,7 @@ Deno.test("withPrimaryImage replaces only the lead still, and mints a set from n
 	});
 });
 
-Deno.test("showcaseGallery maps slides index for index, a video carrying its poster", () => {
+test("showcaseGallery maps slides index for index, a video carrying its poster", () => {
 	const gallery = showcaseGallery([
 		{ kind: "image", src: "a-md.jpg", srcset: "a-sm.jpg 480w, a-lg.jpg 2400w", alt: "a" },
 		still("b.jpg"),
@@ -44,7 +45,7 @@ Deno.test("showcaseGallery maps slides index for index, a video carrying its pos
 	]);
 });
 
-Deno.test("advancePlan dwells on a still, waits on a playing video, holds after it ends", () => {
+test("advancePlan dwells on a still, waits on a playing video, holds after it ends", () => {
 	const base = { count: 3, paused: false, reduced: false, videoEnded: false };
 	assertEquals(advancePlan({ ...base, slide: still("a") }), {
 		kind: "dwell",

@@ -17,6 +17,7 @@ import {
 	financeTiles,
 	financeWalletUrl,
 } from "./finance-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The console's Finance module (Decision #722): the entity's wallet at `/wallet` parity — the hero's
@@ -132,7 +133,7 @@ function line(id: string, patch: Partial<LedgerLine> = {}): LedgerLine {
 const offered = (...actions: WalletAction[]) => actions;
 
 // #region Balance strip
-Deno.test("the strip states the hero's figures: Total, then Available · Clearing · In escrow", () => {
+test("the strip states the hero's figures: Total, then Available · Clearing · In escrow", () => {
 	const tiles = financeTiles(overview());
 	assertEquals(tiles.map((t) => t.label), ["Total balance", "Available", "Clearing", "In escrow"]);
 	assertEquals(tiles.map((t) => t.value.minor), [52_500, 10_000, 2_500, 40_000]);
@@ -140,7 +141,7 @@ Deno.test("the strip states the hero's figures: Total, then Available · Clearin
 	assertEquals(tiles.slice(1).map((t) => t.mark), ["available", "pending", "locked"]);
 });
 
-Deno.test("Reserved joins the strip only while something is reserved, in the violet state", () => {
+test("Reserved joins the strip only while something is reserved, in the violet state", () => {
 	const none = financeTiles(overview());
 	assert(!none.some((t) => t.key === "on_hold"));
 	const held = financeTiles(overview({ onHold: aggregate(900), heldCaseCount: 2 }));
@@ -150,7 +151,7 @@ Deno.test("Reserved joins the strip only while something is reserved, in the vio
 	assertEquals(reserved?.caption, "While 2 cases are reviewed");
 });
 
-Deno.test("each state says what it means for this wallet: stages in escrow, the 7-day window", () => {
+test("each state says what it means for this wallet: stages in escrow, the 7-day window", () => {
 	const tiles = financeTiles(overview({ lockedStageCount: 1 }));
 	assertEquals(tiles.find((t) => t.key === "locked")?.caption, "On 1 active stage");
 	assertEquals(tiles.find((t) => t.key === "pending")?.caption, "In the 7-day safety window");
@@ -161,7 +162,7 @@ Deno.test("each state says what it means for this wallet: stages in escrow, the 
 	);
 });
 
-Deno.test("the total says it is an estimate only when a part was converted", () => {
+test("the total says it is an estimate only when a part was converted", () => {
 	assertEquals(financeTiles(overview())[0].caption, null);
 	assertEquals(
 		financeTiles(overview({ capital: aggregate(52_500, true) }))[0].caption,
@@ -171,7 +172,7 @@ Deno.test("the total says it is an estimate only when a part was converted", () 
 // #endregion
 
 // #region Currency wallets
-Deno.test("the currency picker shows only for an account holding more than one currency wallet", () => {
+test("the currency picker shows only for an account holding more than one currency wallet", () => {
 	assertEquals(financeCurrencies(overview()), null);
 	assertEquals(
 		financeCurrencies(overview({
@@ -190,7 +191,7 @@ Deno.test("the currency picker shows only for an account holding more than one c
 	assertEquals(two?.choices[1].country, "EU");
 });
 
-Deno.test("an account narrowed to its one currency keeps the picker, so it can return to all", () => {
+test("an account narrowed to its one currency keeps the picker, so it can return to all", () => {
 	const narrowed = financeCurrencies(overview({
 		currencies: [{ currency: "USD", available: money(100, "USD"), selected: true }],
 	}));
@@ -199,7 +200,7 @@ Deno.test("an account narrowed to its one currency keeps the picker, so it can r
 // #endregion
 
 // #region Actions
-Deno.test("a business leads with Add money as the one fill; Transfer is tier 4", () => {
+test("a business leads with Add money as the one fill; Transfer is tier 4", () => {
 	const { movements, note } = financeActions(
 		"business",
 		overview({ quickActions: offered("transfer", "top_up", "new_recurring") }),
@@ -211,7 +212,7 @@ Deno.test("a business leads with Add money as the one fill; Transfer is tier 4",
 	assertEquals(note, null);
 });
 
-Deno.test("a team leads with Split & disburse, then Withdraw at tier 4", () => {
+test("a team leads with Split & disburse, then Withdraw at tier 4", () => {
 	const { movements } = financeActions(
 		"team",
 		overview({ quickActions: offered("withdraw", "distribute") }),
@@ -219,12 +220,12 @@ Deno.test("a team leads with Split & disburse, then Withdraw at tier 4", () => {
 	assertEquals(movements.map((m) => [m.label, m.tier]), [["Split & disburse", 1], ["Withdraw", 4]]);
 });
 
-Deno.test("a team offered only Withdraw makes it the fill", () => {
+test("a team offered only Withdraw makes it the fill", () => {
 	const { movements } = financeActions("team", overview({ quickActions: offered("withdraw") }));
 	assertEquals(movements.map((m) => [m.label, m.tier]), [["Withdraw", 1]]);
 });
 
-Deno.test("a locked movement keeps its reason and never takes the fill", () => {
+test("a locked movement keeps its reason and never takes the fill", () => {
 	const { movements } = financeActions(
 		"business",
 		overview({
@@ -239,7 +240,7 @@ Deno.test("a locked movement keeps its reason and never takes the fill", () => {
 	assertEquals(movements[0].reason, "Card payments are not set up here.");
 });
 
-Deno.test("with every movement locked nothing is filled", () => {
+test("with every movement locked nothing is filled", () => {
 	const { movements } = financeActions(
 		"team",
 		overview({
@@ -260,7 +261,7 @@ Deno.test("with every movement locked nothing is filled", () => {
 	assertEquals(movements[0].fixHref, "/settings?settings=verification");
 });
 
-Deno.test("a viewer offered no movement is told why instead of shown nothing", () => {
+test("a viewer offered no movement is told why instead of shown nothing", () => {
 	const { movements, note } = financeActions("business", overview());
 	assertEquals(movements, []);
 	assert(note?.includes("business's wallet"));
@@ -268,7 +269,7 @@ Deno.test("a viewer offered no movement is told why instead of shown nothing", (
 // #endregion
 
 // #region Recent transactions
-Deno.test("recent transactions list the latest ten lines with their settlement as a status", () => {
+test("recent transactions list the latest ten lines with their settlement as a status", () => {
 	const lines = Array.from({ length: 14 }, (_, i) => line(`l${i}`));
 	const rows = financeRows(lines);
 	assertEquals(rows.length, FINANCE_RECENT);
@@ -285,7 +286,7 @@ Deno.test("recent transactions list the latest ten lines with their settlement a
 	]);
 });
 
-Deno.test("a line's project or stage is its subject, linked where it can be opened", () => {
+test("a line's project or stage is its subject, linked where it can be opened", () => {
 	const [row] = financeRows([
 		line("s", {
 			subject: { kind: "stage", label: "Helia redesign · Discovery", href: "/projects/prj-1" },
@@ -296,7 +297,7 @@ Deno.test("a line's project or stage is its subject, linked where it can be open
 // #endregion
 
 // #region Addresses
-Deno.test("the wallet read takes the entity's wallet plus the console's window and currency only", () => {
+test("the wallet read takes the entity's wallet plus the console's window and currency only", () => {
 	const url = financeWalletUrl(
 		new URL(`https://app.test/businesses/helia/finance?flow=3m&currency=eur&view=x&w=personal`),
 		"business",
@@ -309,14 +310,14 @@ Deno.test("the wallet read takes the entity's wallet plus the console's window a
 	assertEquals(url.searchParams.get("view"), null);
 });
 
-Deno.test("the default window and a retired window name read as the wallet reads them", () => {
+test("the default window and a retired window name read as the wallet reads them", () => {
 	const plain = financeWalletUrl(new URL("https://app.test/teams/atlas/finance"), "team", "t1");
 	assertEquals(plain.search, "?w=team%3At1");
 	assertEquals(financePeriodOf(new URLSearchParams("flow=week")), "7d");
 	assertEquals(financePeriodOf(new URLSearchParams("flow=nonsense")), "1m");
 });
 
-Deno.test("the tab's own address carries a window and a currency only when they are not the default", () => {
+test("the tab's own address carries a window and a currency only when they are not the default", () => {
 	assertEquals(financeHref("team", "atlas", "1m", null), "/teams/atlas/finance");
 	assertEquals(
 		financeHref("team", "atlas", "1y", "EUR"),
@@ -328,7 +329,7 @@ Deno.test("the tab's own address carries a window and a currency only when they 
 	);
 });
 
-Deno.test("the hand-offs open the same wallet and currency wallet on /wallet", () => {
+test("the hand-offs open the same wallet and currency wallet on /wallet", () => {
 	assertEquals(financeLinks("business", BIZ, null), {
 		wallet: `/wallet?w=business%3A${BIZ}`,
 		transactions: `/wallet/transactions?w=business%3A${BIZ}`,

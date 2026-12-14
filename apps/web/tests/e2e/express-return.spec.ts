@@ -1,6 +1,9 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
 import { type Browser, type BrowserContext, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFile } from "node:fs/promises";
 
 /**
  * express-return.spec — a redirect-based wallet's return (PayPal, or any method Stripe sends away and
@@ -37,7 +40,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "npm:play
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://localhost:13041";
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:13041";
 const ROOT = new URL("../../../../", import.meta.url);
 /** A buyer with complete saved details, so the payment step renders (Seed.md § Checkout states). */
 const BUYER = "noor";
@@ -47,7 +50,7 @@ const ORDER = "9b1d7e2a-6c3f-4e8b-a0d5-2f4c6e8a1b3d";
 const INTENT = "pi_3Qx7Lm2eZvKYlo2C1abcDEFg";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How long a step may take: a cold dev server on a busy machine compiles the page and its island first. */
-const PATIENCE = Number(Deno.env.get("E2E_PATIENCE_MS") ?? "120000");
+const PATIENCE = Number(process.env.E2E_PATIENCE_MS ?? "120000");
 const RETURN_PARAMS = [
 	"pay",
 	"attempt",
@@ -59,16 +62,16 @@ const RETURN_PARAMS = [
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
 }
 
 async function launch(): Promise<Browser> {
-	const executablePath = Deno.env.get("E2E_CHROMIUM");
+	const executablePath = process.env.E2E_CHROMIUM;
 	if (executablePath) return await chromium.launch({ executablePath, headless: true });
 	try {
 		return await chromium.launch({ headless: true });
@@ -213,7 +216,7 @@ async function backResumesNothing(j: Journey): Promise<void> {
 
 const options = { sanitizeOps: false, sanitizeResources: false };
 
-Deno.test({
+test({
 	name: "Express return: the webhook won — its order's confirmation opens once, no second order",
 	...options,
 	async fn() {
@@ -237,7 +240,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"Express return: the browser won — one order under the attempt's own key, then its confirmation",
 	...options,
@@ -268,7 +271,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "Express return: a failed redirect is said, and nothing is asked or ordered",
 	...options,
 	async fn() {
@@ -302,9 +305,9 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "Express return: a PayPal round trip in Stripe test mode lands on its confirmation once",
-	ignore: Deno.env.get("E2E_STRIPE_PAYPAL") !== "1",
+	ignore: process.env.E2E_STRIPE_PAYPAL !== "1",
 	...options,
 	async fn() {
 		const browser = await launch();
@@ -333,7 +336,7 @@ Deno.test({
 				}
 			});
 			const page = await context.newPage();
-			await page.goto(Deno.env.get("E2E_PAYPAL_PATH") ?? "/checkout/payment", {
+			await page.goto(process.env.E2E_PAYPAL_PATH ?? "/checkout/payment", {
 				waitUntil: "commit",
 			});
 			const element = page.locator(".cko-xpay__element");

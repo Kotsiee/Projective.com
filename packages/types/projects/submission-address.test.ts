@@ -6,6 +6,7 @@ import {
 	submissionNumberSegment,
 	submissionVisibleTo,
 } from "./submissions.ts";
+import { test } from "@projective/testing";
 
 /**
  * The submissions address (Decision #338, ruling P7; audit D14, §3.1) and a draft's privacy (ruling
@@ -24,7 +25,7 @@ const TREE: Tree[] = [
 const UUID = "7a010c3d-0a24-4910-a512-71b47c30fc63";
 
 // #region Segments
-Deno.test("a uuid is recognised as a uuid segment, an address segment is not", () => {
+test("a uuid is recognised as a uuid segment, an address segment is not", () => {
 	assert(isUuidSegment(UUID));
 	assert(isUuidSegment(UUID.toUpperCase()));
 	for (const segment of ["stg-dscvery222", "fern", "3", `${UUID}x`, "prj-67ss4hwneu"]) {
@@ -32,13 +33,13 @@ Deno.test("a uuid is recognised as a uuid segment, an address segment is not", (
 	}
 });
 
-Deno.test("a unit's segment is its per-stage number", () => {
+test("a unit's segment is its per-stage number", () => {
 	assertEquals(submissionNumberSegment(3), "3");
 });
 // #endregion
 
 // #region Resolution
-Deno.test("resolveSubmissionPath walks stg- slug, handle and number to the whole chain", () => {
+test("resolveSubmissionPath walks stg- slug, handle and number to the whole chain", () => {
 	assertEquals(
 		resolveSubmissionPath(TREE, ["stg-dscvery222", "fern", "3"])?.map((n) => n.segment),
 		["stg-dscvery222", "fern", "3"],
@@ -46,13 +47,13 @@ Deno.test("resolveSubmissionPath walks stg- slug, handle and number to the whole
 	assertEquals(resolveSubmissionPath(TREE, [])?.length, 0, "the scope root");
 });
 
-Deno.test("resolveSubmissionPath answers null for an unknown trailing segment, never a shorter chain", () => {
+test("resolveSubmissionPath answers null for an unknown trailing segment, never a shorter chain", () => {
 	assertEquals(resolveSubmissionPath(TREE, ["stg-dscvery222", "fern", "3", "nope"]), null);
 	assertEquals(resolveSubmissionPath(TREE, ["stg-dscvery222", "fern", "2"]), null);
 	assertEquals(resolveSubmissionPath(TREE, ["stg-zzzzzzzzzz"]), null);
 });
 
-Deno.test("resolveSubmissionPath answers null for a uuid segment (#88), even one a node carries", () => {
+test("resolveSubmissionPath answers null for a uuid segment (#88), even one a node carries", () => {
 	const legacy: Tree[] = [{ segment: UUID, children: [] }];
 	assertEquals(resolveSubmissionPath(legacy, [UUID]), null);
 	assertEquals(resolveSubmissionPath(TREE, ["stg-dscvery222", UUID]), null);
@@ -60,7 +61,7 @@ Deno.test("resolveSubmissionPath answers null for a uuid segment (#88), even one
 // #endregion
 
 // #region The params schema
-Deno.test("SubmissionListParamsSchema refuses a uuid segment and an empty one", () => {
+test("SubmissionListParamsSchema refuses a uuid segment and an empty one", () => {
 	assert(
 		SubmissionListParamsSchema.safeParse({ projectId: "prj-1", path: ["stg-a", "fern", "1"] })
 			.success,
@@ -82,7 +83,7 @@ Deno.test("SubmissionListParamsSchema refuses a uuid segment and an empty one", 
 // #endregion
 
 // #region A draft is its submitter's
-Deno.test("a draft is visible only to its submitter; a sent submission to every reader", () => {
+test("a draft is visible only to its submitter; a sent submission to every reader", () => {
 	assert(submissionVisibleTo({ status: "draft", submittedBy: "u-fern" }, "u-fern"));
 	assertEquals(submissionVisibleTo({ status: "draft", submittedBy: "u-fern" }, "u-olive"), false);
 	for (const status of ["pending_review", "revision_requested", "accepted"] as const) {

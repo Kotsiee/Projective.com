@@ -20,6 +20,7 @@ import {
 	laneRows,
 	timesMovable,
 } from "./calendar-authoring.ts";
+import { test } from "@projective/testing";
 
 const HOSTS: readonly CalendarHost[] = ["personal", "project", "schedule"];
 const START = Date.parse("2026-11-16T10:00:00.000Z");
@@ -83,7 +84,7 @@ function reached(
 }
 
 // #region Each body
-Deno.test("every authoring control a body renders has a door that keeps it", () => {
+test("every authoring control a body renders has a door that keeps it", () => {
 	for (const host of HOSTS) {
 		for (const action of authoringFor(host)) {
 			assert(AUTHORING_DOOR[action], `${host} renders ${action}, which writes nothing`);
@@ -91,7 +92,7 @@ Deno.test("every authoring control a body renders has a door that keeps it", () 
 	}
 });
 
-Deno.test("/calendar authors its host's own entries through the event door", () => {
+test("/calendar authors its host's own entries through the event door", () => {
 	assertEquals([...authoringFor("personal")].sort(), [
 		"create",
 		"delete",
@@ -102,12 +103,12 @@ Deno.test("/calendar authors its host's own entries through the event door", () 
 	]);
 });
 
-Deno.test("the project calendars and a public schedule author nothing (C7 (a), S-25, S-33)", () => {
+test("the project calendars and a public schedule author nothing (C7 (a), S-25, S-33)", () => {
 	assertEquals([...authoringFor("project")], []);
 	assertEquals([...authoringFor("schedule")], []);
 });
 
-Deno.test("an imported entry is the host's own, saved through the create door (#442)", () => {
+test("an imported entry is the host's own, saved through the create door (#442)", () => {
 	// What the door hands back for an imported row: a persisted entry the viewer hosts.
 	const imported: CalendarEvent = {
 		id: "0b6f6a1e-6f43-4b8e-9d3a-1c2f5e7a9b10",
@@ -126,7 +127,7 @@ Deno.test("an imported entry is the host's own, saved through the create door (#
 // #endregion
 
 // #region One entry
-Deno.test("only the host's own plain entry is editable", () => {
+test("only the host's own plain entry is editable", () => {
 	assert(entryEditable(entry()));
 	assert(!entryEditable(entry({ viewerIsHost: false })), "a seat on someone's entry");
 	assert(!entryEditable(entry({ viewerIsHost: undefined })), "an entry nobody said is theirs");
@@ -135,14 +136,14 @@ Deno.test("only the host's own plain entry is editable", () => {
 	assert(!entryEditable(entry({ connected: true })), "a connected calendar's, which the sync owns");
 });
 
-Deno.test("a time moves at the host's say only until somebody who can vote is on it", () => {
+test("a time moves at the host's say only until somebody who can vote is on it", () => {
 	assert(timesMovable(entry()));
 	assert(timesMovable(entry({ roster: [seat("host"), seat("participant", true)] })), "guests");
 	assert(!timesMovable(entry({ roster: [seat("host"), seat("participant")] })), "a voter");
 	assert(!timesMovable(entry({ projectId: "prj-a" })));
 });
 
-Deno.test("an entry has someone to agree a time with once anyone besides its host is on it", () => {
+test("an entry has someone to agree a time with once anyone besides its host is on it", () => {
 	assert(!hasInvitedAnyone(entry()), "nobody on it");
 	assert(!hasInvitedAnyone(entry({ roster: [seat("host")] })), "only its host");
 	assert(
@@ -157,7 +158,7 @@ Deno.test("an entry has someone to agree a time with once anyone besides its hos
 // #endregion
 
 // #region The right-click rows
-Deno.test("each right-click row reaches its own handler", () => {
+test("each right-click row reaches its own handler", () => {
 	const can = authoringFor("personal");
 	assertEquals(reached({ event: entry(), range: null }, can), { edit: "edit", delete: "remove" });
 	assertEquals(reached({ event: entry({ projectId: "prj-a" }), range: null }, can), {
@@ -172,7 +173,7 @@ Deno.test("each right-click row reaches its own handler", () => {
 	assertEquals(reached(null, can), { new: "createBlank" });
 });
 
-Deno.test("a body that authors nothing offers no New, Edit or Delete row", () => {
+test("a body that authors nothing offers no New, Edit or Delete row", () => {
 	const none = authoringFor("project");
 	assertEquals(reached({ event: entry(), range: null }, none), { open: "open" });
 	assertEquals(reached({ event: null, range: null }, none), {});
@@ -200,7 +201,7 @@ const NOOP: AgendaMenuActions = {
 	remove: () => {},
 };
 
-Deno.test("an entry's menu carries its colour and its routine where the surface offers them (#441)", () => {
+test("an entry's menu carries its colour and its routine where the surface offers them (#441)", () => {
 	const moved: (string | null)[] = [];
 	const extras: EntryMenuExtras = {
 		colour: () => ({ key: "colour", label: "Colour" }),
@@ -230,7 +231,7 @@ Deno.test("an entry's menu carries its colour and its routine where the surface 
 	assertEquals(moved, [null, "r1", "new"]);
 });
 
-Deno.test("anyone else's entry offers no colour, and a routine only when it can be organised", () => {
+test("anyone else's entry offers no colour, and a routine only when it can be organised", () => {
 	const extras: EntryMenuExtras = {
 		colour: () => ({ key: "colour", label: "Colour" }),
 		routines: [ROUTINE("r1", "Gym")],
@@ -244,7 +245,7 @@ Deno.test("anyone else's entry offers no colour, and a routine only when it can 
 	assertEquals(keys({ viewerIsHost: false }), ["open"]);
 });
 
-Deno.test("the lane's own rows create, make a routine, and gather entries into one (#441)", () => {
+test("the lane's own rows create, make a routine, and gather entries into one (#441)", () => {
 	const calls: string[] = [];
 	const act: LaneMenuActions = {
 		create: (entry) => calls.push(`create:${entry}`),

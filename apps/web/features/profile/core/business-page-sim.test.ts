@@ -1,6 +1,7 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { ProfileHiddenReason, type ProfileView } from "@projective/types/profile";
 import { applyBusinessPageSim, parseBusinessPageSim } from "./business-page-sim.ts";
+import { test } from "@projective/testing";
 
 /**
  * business-page-sim_test — the Dev Context Switcher's business page state (Decision #244): only a
@@ -21,7 +22,7 @@ const business = {
 } as ProfileView;
 // #endregion
 
-Deno.test("parseBusinessPageSim reads the four states and nothing else", () => {
+test("parseBusinessPageSim reads the four states and nothing else", () => {
 	assertStrictEquals(parseBusinessPageSim("draft"), "draft");
 	assertStrictEquals(parseBusinessPageSim("archived"), "archived");
 	assertStrictEquals(parseBusinessPageSim("invite_only"), "invite_only");
@@ -35,7 +36,7 @@ Deno.test("parseBusinessPageSim reads the four states and nothing else", () => {
 	}
 });
 
-Deno.test("applyBusinessPageSim lays a reason over a business and keeps its doors", () => {
+test("applyBusinessPageSim lays a reason over a business and keeps its doors", () => {
 	const shown = applyBusinessPageSim(business, "invite_only");
 	assertEquals(shown?.workspace, {
 		hiddenReason: "invite_only",
@@ -47,7 +48,7 @@ Deno.test("applyBusinessPageSim lays a reason over a business and keeps its door
 	assertEquals(bare?.workspace, { hiddenReason: "draft", consoleHref: null, settingsHref: null });
 });
 
-Deno.test("applyBusinessPageSim: missing is the outsider's 404; other kinds and no sim pass through", () => {
+test("applyBusinessPageSim: missing is the outsider's 404; other kinds and no sim pass through", () => {
 	assertStrictEquals(applyBusinessPageSim(business, "missing"), null);
 	assertStrictEquals(applyBusinessPageSim(business, null), business);
 	const team = { ...business, kind: "team", workspace: undefined } as ProfileView;

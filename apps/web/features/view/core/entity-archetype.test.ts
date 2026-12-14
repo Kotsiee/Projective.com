@@ -5,12 +5,13 @@ import {
 	type SessionFacts,
 	sessionTrackFor,
 } from "./entity-archetype.ts";
+import { test } from "@projective/testing";
 
 function sessionView(service: NonNullable<SessionFacts["service"]>): SessionFacts {
 	return { service };
 }
 
-Deno.test("sessionTrackFor: the plan's rows, extended to every scheduled sitting", () => {
+test("sessionTrackFor: the plan's rows, extended to every scheduled sitting", () => {
 	const plan = [{ index: 1, title: "Discovery", description: "" }, {
 		index: 2,
 		title: "",
@@ -24,7 +25,7 @@ Deno.test("sessionTrackFor: the plan's rows, extended to every scheduled sitting
 	assertEquals(sessionTrackFor(sessionView({})), []);
 });
 
-Deno.test("sessionBookingNoteFor: a block, an ongoing listing and a cohort each say what booking commits to", () => {
+test("sessionBookingNoteFor: a block, an ongoing listing and a cohort each say what booking commits to", () => {
 	assertStringIncludes(
 		sessionBookingNoteFor(sessionView({ sessionCount: 4 }), "session"),
 		"session 1",
@@ -36,12 +37,12 @@ Deno.test("sessionBookingNoteFor: a block, an ongoing listing and a cohort each 
 	assertStringIncludes(sessionBookingNoteFor(sessionView({}), "cohort"), "every sitting");
 });
 
-Deno.test("ownerShortName: a person is named by their first name", () => {
+test("ownerShortName: a person is named by their first name", () => {
 	assertEquals(ownerShortName({ name: "Chloe Winters", kind: "freelancer" }), "Chloe");
 	assertEquals(ownerShortName({ name: "  Juno  Park ", kind: "user" }), "Juno");
 });
 
-Deno.test("ownerShortName: a team or business keeps its full name", () => {
+test("ownerShortName: a team or business keeps its full name", () => {
 	assertEquals(ownerShortName({ name: "North Studio", kind: "team" }), "North Studio");
 	assertEquals(
 		ownerShortName({ name: "Bright Harbour Ltd", kind: "business" }),

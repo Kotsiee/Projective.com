@@ -23,6 +23,7 @@ import {
 	withoutReviewParam,
 } from "./ticket-view.ts";
 import { newTicketCard } from "./ticket-model.ts";
+import { test } from "@projective/testing";
 
 function frame(
 	uid: number,
@@ -76,7 +77,7 @@ function file(id: string): AssetItem {
 	};
 }
 
-Deno.test("ticket file input: inherits ticket, slug, path and the standalone posture", () => {
+test("ticket file input: inherits ticket, slug, path and the standalone posture", () => {
 	const input = ticketFileInput(
 		{ ticketId: "t1", slug: "tkt-abc", path: ["s", "u"], standalone: true, mode: "view" },
 		"f1",
@@ -91,7 +92,7 @@ Deno.test("ticket file input: inherits ticket, slug, path and the standalone pos
 	assertEquals(ticketFileInput(null, "f2"), { fileId: "f2" });
 });
 
-Deno.test("addressing frame: file frames are skipped down to the ticket or review", () => {
+test("addressing frame: file frames are skipped down to the ticket or review", () => {
 	const ticket = frame(1, "ticket", { slug: "tkt-a" });
 	const review = frame(2, "review");
 	assertEquals(addressingFrame([ticket, frame(3, "file")])?.uid, 1);
@@ -101,13 +102,13 @@ Deno.test("addressing frame: file frames are skipped down to the ticket or revie
 	assertEquals(addressingFrame([]), null);
 });
 
-Deno.test("addressing frame: a picker frame is skipped down to its ticket", () => {
+test("addressing frame: a picker frame is skipped down to its ticket", () => {
 	const ticket = frame(1, "ticket", { slug: "tkt-a" });
 	assertEquals(addressingFrame([ticket, frame(2, "picker")])?.uid, 1);
 	assertEquals(addressingFrame([frame(3, "picker")]), null);
 });
 
-Deno.test("pushTicketPicker: replaces the top ticket only, inherits its address, records the trigger", () => {
+test("pushTicketPicker: replaces the top ticket only, inherits its address, records the trigger", () => {
 	ticketStack.close();
 	assertFalse(pushTicketPicker(1));
 
@@ -138,7 +139,7 @@ Deno.test("pushTicketPicker: replaces the top ticket only, inherits its address,
 	ticketStack.close();
 });
 
-Deno.test("file hosts: registration is counted per posture and released once", () => {
+test("file hosts: registration is counted per posture and released once", () => {
 	assertFalse(ticketFileHosted(false));
 	const a = registerTicketFileHost(false);
 	const b = registerTicketFileHost(false);
@@ -151,7 +152,7 @@ Deno.test("file hosts: registration is counted per posture and released once", (
 	assertFalse(ticketFileHosted(false));
 });
 
-Deno.test("openTicketFile: pushes over the ticket only when a host renders file frames", () => {
+test("openTicketFile: pushes over the ticket only when a host renders file frames", () => {
 	ticketStack.close();
 	const files = [file("a"), file("b")];
 	assertFalse(openTicketFile(files, "a"));
@@ -177,13 +178,13 @@ Deno.test("openTicketFile: pushes over the ticket only when a host renders file 
 });
 
 // #region Panels and tabs by posture
-Deno.test("a saved ticket reads activity beside Details and the selected stage beside Stages", () => {
+test("a saved ticket reads activity beside Details and the selected stage beside Stages", () => {
 	assertEquals(panelFor("details", "view", true), "activity");
 	assertEquals(panelFor("stages", "view", true), "stage");
 	assertEquals(panelFor("finances", "view", true), null);
 });
 
-Deno.test("a ticket being created composes its stages beside Details, with no Stages tab", () => {
+test("a ticket being created composes its stages beside Details, with no Stages tab", () => {
 	const card = newTicketCard(null, [], "USD");
 	assertEquals(panelFor("details", "create", true), "composer");
 	assert(stagesInPane("create", true));
@@ -191,7 +192,7 @@ Deno.test("a ticket being created composes its stages beside Details, with no St
 	assertEquals(ticketMetrics(card, "create", true).find((m) => m.key === "stages")?.target, null);
 });
 
-Deno.test("without room for a panel the stages are worked in the Stages tab, on both postures", () => {
+test("without room for a panel the stages are worked in the Stages tab, on both postures", () => {
 	const card = newTicketCard(null, [], "USD");
 	assertEquals(panelFor("details", "create", false), null);
 	assertEquals(panelFor("stages", "view", false), null);
@@ -202,7 +203,7 @@ Deno.test("without room for a panel the stages are worked in the Stages tab, on 
 	);
 });
 
-Deno.test("the price multiplier prints as arithmetic, two places where it needs them", () => {
+test("the price multiplier prints as arithmetic, two places where it needs them", () => {
 	assertEquals(multiplierLabel(0.75), "×0.75");
 	assertEquals(multiplierLabel(1.5), "×1.5");
 	assertEquals(multiplierLabel(1), "×1");
@@ -210,7 +211,7 @@ Deno.test("the price multiplier prints as arithmetic, two places where it needs 
 // #endregion
 
 // #region The review marker and the board (PM-WP8)
-Deno.test("the review marker is stripped alone: every other parameter and the hash stay", () => {
+test("the review marker is stripped alone: every other parameter and the hash stay", () => {
 	assertEquals(
 		withoutReviewParam("/projects/p/submissions/s/u/x?review=1&tkv=tkt-abcdefgh23#f"),
 		"/projects/p/submissions/s/u/x?tkv=tkt-abcdefgh23#f",
@@ -219,7 +220,7 @@ Deno.test("the review marker is stripped alone: every other parameter and the ha
 	assertEquals(withoutReviewParam("/projects/p/submissions"), "/projects/p/submissions");
 });
 
-Deno.test("only a pipeline's tickets point at a project board", () => {
+test("only a pipeline's tickets point at a project board", () => {
 	assert(boardHasBoard({ format: "pipeline", structure: "standard" }));
 	assertFalse(boardHasBoard({ format: "one_off", structure: "single_task" }));
 	assertFalse(boardHasBoard({ format: "one_off", structure: "one_off" }));

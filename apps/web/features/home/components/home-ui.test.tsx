@@ -14,6 +14,7 @@ import {
 	simulatedScore,
 } from "@features/discovery/core/score-model.ts";
 import { loadDrawerContent, loadHomePage, loadScreenShare } from "./home-render.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The `/home` interface, rendered (Decisions #633, #680) — the merge gates held on the real markup:
@@ -339,14 +340,14 @@ const MONEY = /\sdata-money[\s>]/g;
 // #endregion
 
 // #region Money
-Deno.test("every figure is a MoneyView: no server display string is printed by hand", () => {
+test("every figure is a MoneyView: no server display string is printed by hand", () => {
 	const html = render(overview());
 	assertFalse(html.includes(SENTINEL), "a display string reached the page outside MoneyView");
 	// The attention row's amount and the basket item's price, plus the style anchor's own.
 	assertEquals(count(html, MONEY) >= 3, true, "two figures, each a MoneyView");
 });
 
-Deno.test("screen sharing masks the wallet, the basket and every other figure, from the first paint", () => {
+test("screen sharing masks the wallet, the basket and every other figure, from the first paint", () => {
 	const html = render(overview(), true);
 	const figures = count(html, MONEY);
 	assert(figures >= 3);
@@ -361,7 +362,7 @@ Deno.test("screen sharing masks the wallet, the basket and every other figure, f
 // #endregion
 
 // #region Omit tier
-Deno.test("screen sharing omits the room's address and the client's name; Join keeps working", () => {
+test("screen sharing omits the room's address and the client's name; Join keeps working", () => {
 	const shared = render(overview(), true);
 	assertFalse(textOf(shared).includes(ROOM), "the room's address is printed while sharing");
 	assertFalse(textOf(shared).includes(CLIENT), "the client's legal name is printed while sharing");
@@ -374,7 +375,7 @@ Deno.test("screen sharing omits the room's address and the client's name; Join k
 // #endregion
 
 // #region One fill per region
-Deno.test("the band holds no fill and the body none — the setup step's fill waits in its drawer", () => {
+test("the band holds no fill and the body none — the setup step's fill waits in its drawer", () => {
 	const { band, body } = regions(render(overview({ next: "money" })));
 	assertFalse(band.includes("ui-lane-create"), "+ Create left the band for the `···` menu (#680)");
 	assertEquals(count(band, /ui-button--filled/g), 0, "nothing in the band fills");
@@ -388,7 +389,7 @@ Deno.test("the band holds no fill and the body none — the setup step's fill wa
 	);
 });
 
-Deno.test("a workflow next step fills brand primary; a finished checklist leaves no strip", () => {
+test("a workflow next step fills brand primary; a finished checklist leaves no strip", () => {
 	const workflow = renderSetup(setupOf("workflow"));
 	assertEquals(count(workflow, /ui-button--filled/g), 1);
 	assert(/ui-button--filled ui-button--primary/.test(workflow));
@@ -418,7 +419,7 @@ function withScore(position: "gated" | "established"): HomeViewModel {
 	});
 }
 
-Deno.test("Discovery Score: a seller sees one strip in place of Get set up — figure, tier and the next step", () => {
+test("Discovery Score: a seller sees one strip in place of Get set up — figure, tier and the next step", () => {
 	const body = regions(render(withScore("gated"))).body;
 	assert(
 		body.includes('<div id="discovery-score" class="ui-progress-strip'),
@@ -439,7 +440,7 @@ Deno.test("Discovery Score: a seller sees one strip in place of Get set up — f
 	assertEquals(count(body, /ui-button--filled/g), 0, "the strip adds no fill");
 });
 
-Deno.test("Discovery Score: the drawer's card holds one fill, and a growth position at most three insights", () => {
+test("Discovery Score: the drawer's card holds one fill, and a growth position at most three insights", () => {
 	const gated = renderScoreCard("gated");
 	assertEquals(count(gated, /ui-button--filled/g), 1, "one fill in the drawer");
 	const fill = gated.match(
@@ -456,7 +457,7 @@ Deno.test("Discovery Score: the drawer's card holds one fill, and a growth posit
 	assert(rows >= 1 && rows <= 3, `${rows} insight rows`);
 });
 
-Deno.test("a buyer keeps the setup checklist — a strip on the page, checklist rows in its drawer", () => {
+test("a buyer keeps the setup checklist — a strip on the page, checklist rows in its drawer", () => {
 	const home = overview({ next: "workflow" });
 	const buyer = HomeViewModelSchema.parse({
 		...home,
@@ -471,7 +472,7 @@ Deno.test("a buyer keeps the setup checklist — a strip on the page, checklist 
 	assert(renderSetup(setupOf("workflow")).includes('class="ui-checklist-row'), "drawn as rows");
 });
 
-Deno.test("row actions are text buttons, and the basket's way to checkout is a link", () => {
+test("row actions are text buttons, and the basket's way to checkout is a link", () => {
 	const { body } = regions(render(overview()));
 	assert(
 		/class="ui-button ui-button--text[^"]*"[^>]*>.*?Decide/.test(body) || body.includes("Decide"),
@@ -492,7 +493,7 @@ function withStages(stages: { completed: number; total: number }): HomeViewModel
 	return home;
 }
 
-Deno.test("a roll-up with no current stage says every stage is done only when every stage is", () => {
+test("a roll-up with no current stage says every stage is done only when every stage is", () => {
 	const partial = textOf(render(withStages({ completed: 2, total: 6 })));
 	assertFalse(partial.includes("Every stage done"), "two of six is not every stage");
 	assert(partial.includes("2 of 6 stages"));
@@ -501,7 +502,7 @@ Deno.test("a roll-up with no current stage says every stage is done only when ev
 // #endregion
 
 // #region Identity
-Deno.test("an account shown by its handle does not repeat the handle in its facts", () => {
+test("an account shown by its handle does not repeat the handle in its facts", () => {
 	const named = regions(render(overview())).band;
 	assertEquals(count(textOf(named), /@maris/g), 1, "the name leads, the handle is one fact");
 
@@ -512,7 +513,7 @@ Deno.test("an account shown by its handle does not repeat the handle in its fact
 // #endregion
 
 // #region Anti-tagification
-Deno.test("no metadata sits in a pill: no tag, chip or badge; facts are MetaLine text", () => {
+test("no metadata sits in a pill: no tag, chip or badge; facts are MetaLine text", () => {
 	const html = render(overview());
 	for (const pill of ["ui-tag", "ui-chip", "ui-badge", "ui-pill"]) {
 		assertFalse(html.includes(pill), pill);
@@ -523,7 +524,7 @@ Deno.test("no metadata sits in a pill: no tag, chip or badge; facts are MetaLine
 // #endregion
 
 // #region 13–17
-Deno.test("a 13–17 account's home has no wallet, no basket and no Analytics tab — and keeps New project", () => {
+test("a 13–17 account's home has no wallet, no basket and no Analytics tab — and keeps New project", () => {
 	const html = render(overview({ kind: "restricted" }));
 	const { band } = regions(html);
 	assertEquals(count(band, MONEY), 0, "no balance in the acting-as pill");
@@ -542,7 +543,7 @@ Deno.test("a 13–17 account's home has no wallet, no basket and no Analytics ta
 // #endregion
 
 // #region Analytics + Activity
-Deno.test("analytics: every tile figure is a MoneyView, masked while sharing; no fill", () => {
+test("analytics: every tile figure is a MoneyView, masked while sharing; no fill", () => {
 	const home = HomeViewModelSchema.parse({
 		...overview(),
 		overview: undefined,
@@ -599,7 +600,7 @@ Deno.test("analytics: every tile figure is a MoneyView, masked while sharing; no
 	assertEquals(count(shared, /data-money-masked/g), count(shared, MONEY));
 });
 
-Deno.test("activity: signed figures through MoneyView, the filters as links, the next page by its cursor", () => {
+test("activity: signed figures through MoneyView, the filters as links, the next page by its cursor", () => {
 	const home = HomeViewModelSchema.parse({
 		...overview(),
 		overview: undefined,
@@ -736,7 +737,7 @@ function commandCenter(over: Record<string, unknown> = {}): HomeViewModel {
 	});
 }
 
-Deno.test("the band greets by first name on the viewer's clock; the avatar and the name open the profile", () => {
+test("the band greets by first name on the viewer's clock; the avatar and the name open the profile", () => {
 	const { band } = regions(render(overview()));
 	assert(textOf(band).includes("Good afternoon, Maris"), "12:00 in London, first name only");
 	assertEquals(hrefOf(band, "home-band__name-link"), "/@maris");
@@ -744,7 +745,7 @@ Deno.test("the band greets by first name on the viewer's clock; the avatar and t
 	assert(band.includes(". Open your profile"), "the name link says where it goes");
 });
 
-Deno.test("the band's top bar spans the page: status, then the acting-as pill, then the `···` menu (#718)", () => {
+test("the band's top bar spans the page: status, then the acting-as pill, then the `···` menu (#718)", () => {
 	const html = render(overview());
 	const { band } = regions(html);
 	const at = (cls: string) => band.indexOf(cls);
@@ -786,7 +787,7 @@ Deno.test("the band's top bar spans the page: status, then the acting-as pill, t
 	);
 });
 
-Deno.test('the status opens the top bar, never inside the facts line, and is never "Set a status" (#718)', () => {
+test('the status opens the top bar, never inside the facts line, and is never "Set a status" (#718)', () => {
 	const { band } = regions(render(overview()));
 	const start = band.slice(band.indexOf("home-acts__start"), band.indexOf("home-acts__pair"));
 	assert(start.includes('data-status="available"'), "its dot");
@@ -813,7 +814,7 @@ Deno.test('the status opens the top bar, never inside the facts line, and is nev
 	assertFalse(flat(own).includes("Auto (from calendar)"), "Auto is no status");
 });
 
-Deno.test("the Overview is a two-column bento: the queue, work and pipeline; beside them the next 48 hours, drafts, basket and teams", () => {
+test("the Overview is a two-column bento: the queue, work and pipeline; beside them the next 48 hours, drafts, basket and teams", () => {
 	const html = render(commandCenter());
 	assertFalse(
 		html.includes("home-glance") || html.includes('id="home-pulse"'),
@@ -843,7 +844,7 @@ Deno.test("the Overview is a two-column bento: the queue, work and pipeline; bes
 	assertEquals(count(regions(html).body, /ui-button--filled/g), 0, "the bento adds no fill");
 });
 
-Deno.test("the bento's figures are MoneyViews, every one masked while sharing", () => {
+test("the bento's figures are MoneyViews, every one masked while sharing", () => {
 	const plain = render(commandCenter());
 	assertFalse(plain.includes(SENTINEL));
 	assert(count(plain, MONEY) >= 3, "the pill's balance, the brief's budget and more");
@@ -851,7 +852,7 @@ Deno.test("the bento's figures are MoneyViews, every one masked while sharing", 
 	assertEquals(count(shared, /data-money-masked/g), count(shared, MONEY));
 });
 
-Deno.test("Needs you: unread notifications are a row of the queue; All caught up only when nothing is left", () => {
+test("Needs you: unread notifications are a row of the queue; All caught up only when nothing is left", () => {
 	const home = commandCenter();
 	if (home.tab !== "overview" || !home.overview.attention.notifications.ok) {
 		throw new Error("fixture");
@@ -874,7 +875,7 @@ Deno.test("Needs you: unread notifications are a row of the queue; All caught up
 	);
 });
 
-Deno.test("teams: with none, an icon-led empty state says where one starts; empty drafts are not shown", () => {
+test("teams: with none, an icon-led empty state says where one starts; empty drafts are not shown", () => {
 	const none = render(commandCenter({
 		teams: {
 			ok: true,
@@ -892,7 +893,7 @@ Deno.test("teams: with none, an icon-led empty state says where one starts; empt
 	assertFalse(solo.includes('id="home-teams"'), "without a teams read, no teams tile");
 });
 
-Deno.test("analytics: Standing's pillars are segmented gauges beside the commission ladder they earn down", () => {
+test("analytics: Standing's pillars are segmented gauges beside the commission ladder they earn down", () => {
 	const home = HomeViewModelSchema.parse({
 		...overview(),
 		overview: undefined,
@@ -962,7 +963,7 @@ Deno.test("analytics: Standing's pillars are segmented gauges beside the commiss
 	assertEquals(count(regions(html).body, /ui-button--filled/g), 0);
 });
 
-Deno.test("activity: an empty filter says what will appear there, and that it appears by itself", () => {
+test("activity: an empty filter says what will appear there, and that it appears by itself", () => {
 	const home = HomeViewModelSchema.parse({
 		...overview(),
 		overview: undefined,
@@ -985,7 +986,7 @@ Deno.test("activity: an empty filter says what will appear there, and that it ap
 	assertFalse(html.includes("Older activity"));
 });
 
-Deno.test("analytics bento: the shared cash-flow chart over its window, figures read or floored, gaps said in words", () => {
+test("analytics bento: the shared cash-flow chart over its window, figures read or floored, gaps said in words", () => {
 	const flowPoint = (label: string, inCents: number, outCents: number) => ({
 		label,
 		name: `Week of ${label}`,

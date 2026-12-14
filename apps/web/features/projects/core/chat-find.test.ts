@@ -9,6 +9,7 @@ import {
 	needsEarlier,
 	stepMatch,
 } from "./chat-find.ts";
+import { test } from "@projective/testing";
 
 const msg = (
 	id: string,
@@ -26,7 +27,7 @@ const pattern = (query: string): RegExp => {
 	return built;
 };
 
-Deno.test("findPattern — blank is no search; the query is literal and case-insensitive", () => {
+test("findPattern — blank is no search; the query is literal and case-insensitive", () => {
 	assertEquals(findPattern(""), null);
 	assertEquals(findPattern("   "), null);
 	assertEquals(findPattern("Stage")?.test("the stage is funded"), true);
@@ -35,13 +36,13 @@ Deno.test("findPattern — blank is no search; the query is literal and case-ins
 	assertEquals(findPattern("  draft  ")?.test("Draft v2"), true);
 });
 
-Deno.test("matchRuns — every non-overlapping run, in order", () => {
+test("matchRuns — every non-overlapping run, in order", () => {
 	assertEquals(matchRuns("ab xAB ab", pattern("ab")), [[0, 2], [4, 6], [7, 9]]);
 	assertEquals(matchRuns("none here", pattern("ab")), []);
 	assertEquals(matchRuns("aaa", pattern("aa")), [[0, 2]]);
 });
 
-Deno.test("findMatches — authored messages newest first; system notices never match", () => {
+test("findMatches — authored messages newest first; system notices never match", () => {
 	const thread = [
 		msg("m1", "Kick-off notes"),
 		msg("s1", "notes were pinned", "system"),
@@ -53,7 +54,7 @@ Deno.test("findMatches — authored messages newest first; system notices never 
 	assertEquals(findMatches(thread, "absent"), []);
 });
 
-Deno.test("stepMatch — older is +1, newer is -1, wrapping; a stale or missing active lands on the newest", () => {
+test("stepMatch — older is +1, newer is -1, wrapping; a stale or missing active lands on the newest", () => {
 	const matches = ["new", "mid", "old"];
 	assertEquals(stepMatch(matches, "new", 1), "mid");
 	assertEquals(stepMatch(matches, "old", 1), "new");
@@ -64,7 +65,7 @@ Deno.test("stepMatch — older is +1, newer is -1, wrapping; a stale or missing 
 	assertEquals(stepMatch([], null, 1), null);
 });
 
-Deno.test("needsEarlier — only stepping past the oldest loaded match while history remains", () => {
+test("needsEarlier — only stepping past the oldest loaded match while history remains", () => {
 	assertEquals(needsEarlier(["a", "b"], "b", true), true);
 	assertEquals(needsEarlier([], null, true), true);
 	assertEquals(needsEarlier(["a", "b"], "a", true), false);
@@ -72,14 +73,14 @@ Deno.test("needsEarlier — only stepping past the oldest loaded match while his
 	assertEquals(needsEarlier([], null, false), false);
 });
 
-Deno.test("findSummary — position of total, + while earlier history is unsearched", () => {
+test("findSummary — position of total, + while earlier history is unsearched", () => {
 	assertEquals(findSummary({ active: 2, total: 12, more: false }), "3 of 12");
 	assertEquals(findSummary({ active: 0, total: 4, more: true }), "1 of 4+");
 	assertEquals(findSummary({ active: -1, total: 4, more: false }), "1 of 4");
 	assertEquals(findSummary({ active: -1, total: 0, more: true }), "No matches");
 });
 
-Deno.test("findAnnouncement — words for the live region, naming unsearched history", () => {
+test("findAnnouncement — words for the live region, naming unsearched history", () => {
 	assertEquals(findAnnouncement({ active: 0, total: 3, more: false }), "Match 1 of 3.");
 	assertEquals(
 		findAnnouncement({ active: 1, total: 3, more: true }),

@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { apiFetch } from "./api-client.ts";
 import { BACKGROUND_HEADER } from "./offline.ts";
 import { STEP_UP_HEADER } from "@projective/types/auth";
+import { test } from "@projective/testing";
 
 /**
  * api-client_test — the 401 → refresh → retry interceptor against a scripted `fetch` and a fake
@@ -52,20 +53,20 @@ async function scene(refreshStatus: number, retryStatus = 200, init?: RequestIni
 }
 // #endregion
 
-Deno.test("apiFetch: a renewed session retries the original request", async () => {
+test("apiFetch: a renewed session retries the original request", async () => {
 	const { status, navigatedTo, calls } = await scene(200);
 	assertEquals(status, 200);
 	assertEquals(navigatedTo, null);
 	assertEquals(calls, ["/api/projects/list", "/api/auth/refresh", "/api/projects/list"]);
 });
 
-Deno.test("apiFetch: a refused refresh routes to sign-in with the return path", async () => {
+test("apiFetch: a refused refresh routes to sign-in with the return path", async () => {
 	const { status, navigatedTo } = await scene(401);
 	assertEquals(status, 401);
 	assertEquals(navigatedTo, `/login?redirectTo=${encodeURIComponent("/projects?tab=board")}`);
 });
 
-Deno.test("apiFetch: a background request with a refused refresh stays on the page", async () => {
+test("apiFetch: a background request with a refused refresh stays on the page", async () => {
 	const { status, navigatedTo, calls } = await scene(401, 200, {
 		headers: { [BACKGROUND_HEADER]: "1" },
 	});
@@ -74,14 +75,14 @@ Deno.test("apiFetch: a background request with a refused refresh stays on the pa
 	assertEquals(calls, ["/api/projects/list", "/api/auth/refresh"]);
 });
 
-Deno.test("apiFetch: an unavailable refresh keeps the reader where they are", async () => {
+test("apiFetch: an unavailable refresh keeps the reader where they are", async () => {
 	const { status, navigatedTo, calls } = await scene(503);
 	assertEquals(status, 401);
 	assertEquals(navigatedTo, null);
 	assertEquals(calls, ["/api/projects/list", "/api/auth/refresh"]);
 });
 
-Deno.test("apiFetch: a step-up 401 is a question for the person, never a refresh or a sign-in", async () => {
+test("apiFetch: a step-up 401 is a question for the person, never a refresh or a sign-in", async () => {
 	const g = globalThis as { location?: unknown };
 	const hadLocation = "location" in g;
 	const prevLocation = g.location;

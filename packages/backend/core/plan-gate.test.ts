@@ -2,8 +2,9 @@ import { assertEquals } from "@std/assert";
 import { parsePlanGatesOverride, readPlanGateDetails } from "@projective/types/finance";
 import { isPlanGateRefusal, planGateHeaders, planGateRefusal } from "./plan-gate.ts";
 import { refusalFrom } from "../services/workspace/live-support.ts";
+import { test } from "@projective/testing";
 
-Deno.test("planGateRefusal: a business gate's keyed message names the entitlement and keeps only the reason", () => {
+test("planGateRefusal: a business gate's keyed message names the entitlement and keeps only the reason", () => {
 	const res = planGateRefusal({
 		code: "PK402",
 		message:
@@ -18,7 +19,7 @@ Deno.test("planGateRefusal: a business gate's keyed message names the entitlemen
 	assertEquals(res.details, { reason: "entitlement", entitlement: "business_managers" });
 });
 
-Deno.test("planGateRefusal: the team gate's unkeyed message reads the key from HINT", () => {
+test("planGateRefusal: the team gate's unkeyed message reads the key from HINT", () => {
 	const res = planGateRefusal({
 		code: "PK402",
 		message: "entitlement: this split template is part of Pro Team — upgrade the team to use it",
@@ -31,7 +32,7 @@ Deno.test("planGateRefusal: the team gate's unkeyed message reads the key from H
 	assertEquals(res.details.entitlement, "split_template_finders_fee");
 });
 
-Deno.test("planGateRefusal: the keyed message wins over a missing HINT", () => {
+test("planGateRefusal: the keyed message wins over a missing HINT", () => {
 	const res = planGateRefusal({
 		code: "PK402",
 		message:
@@ -42,7 +43,7 @@ Deno.test("planGateRefusal: the keyed message wins over a missing HINT", () => {
 	assertEquals(readPlanGateDetails(res.details), res.details);
 });
 
-Deno.test("isPlanGateRefusal: only PK402", () => {
+test("isPlanGateRefusal: only PK402", () => {
 	assertEquals(
 		isPlanGateRefusal({ code: "PK402", message: "entitlement: intervaled_invoicing: x" }),
 		true,
@@ -51,7 +52,7 @@ Deno.test("isPlanGateRefusal: only PK402", () => {
 	assertEquals(isPlanGateRefusal(null), false);
 });
 
-Deno.test("refusalFrom: a business plan gate is a 402 carrying its key", () => {
+test("refusalFrom: a business plan gate is a 402 carrying its key", () => {
 	const res = refusalFrom({
 		code: "PK402",
 		message:
@@ -63,7 +64,7 @@ Deno.test("refusalFrom: a business plan gate is a 402 carrying its key", () => {
 	assertEquals(res.errors, undefined);
 });
 
-Deno.test("planGateHeaders: only a recognised override becomes the header", () => {
+test("planGateHeaders: only a recognised override becomes the header", () => {
 	assertEquals(planGateHeaders("free"), { "x-pj-dev-plan-gates": "free" });
 	assertEquals(planGateHeaders("enforced"), { "x-pj-dev-plan-gates": "enforced" });
 	assertEquals(planGateHeaders(null), {});

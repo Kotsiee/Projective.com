@@ -14,17 +14,18 @@ import {
 	timelineStopOf,
 	TimelineStopParam,
 } from "./calendar-address.ts";
+import { test } from "@projective/testing";
 
 const at = (path: string) => new URL(path, "https://projective.test");
 const read = (path: string, surface: CalendarAddressSurface = "personal") =>
 	readCalendarAddress(at(path), surface);
 
 // #region Reading
-Deno.test("the bare calendar names nothing, and is canonical", () => {
+test("the bare calendar names nothing, and is canonical", () => {
 	assertEquals(read("/calendar"), { address: {}, redirect: null });
 });
 
-Deno.test("every grid view reads, on every calendar", () => {
+test("every grid view reads, on every calendar", () => {
 	for (const surface of ["personal", "project", "schedule"] as const) {
 		for (const view of ["day", "week", "month", "timeline"] as const) {
 			assertEquals(read(`/c?view=${view}`, surface), { address: { view }, redirect: null });
@@ -32,12 +33,12 @@ Deno.test("every grid view reads, on every calendar", () => {
 	}
 });
 
-Deno.test("view=events is the bare agenda on /calendar, and view=availability its page (#376)", () => {
+test("view=events is the bare agenda on /calendar, and view=availability its page (#376)", () => {
 	assertEquals(read("/calendar?view=events"), { address: {}, redirect: null });
 	assertEquals(read("/calendar?view=availability&preset=avp-x"), { address: {}, redirect: null });
 });
 
-Deno.test("the hub's page values are not grid views anywhere else", () => {
+test("the hub's page values are not grid views anywhere else", () => {
 	assertEquals(
 		read("/projects/prj-a/calendar?view=availability", "project").redirect,
 		"/projects/prj-a/calendar",
@@ -45,7 +46,7 @@ Deno.test("the hub's page values are not grid views anywhere else", () => {
 	assertEquals(read("/@juno/availability?view=events", "schedule").redirect, "/@juno/availability");
 });
 
-Deno.test("an unknown view is dropped by a redirect to the canonical address", () => {
+test("an unknown view is dropped by a redirect to the canonical address", () => {
 	assertEquals(read("/calendar?view=bogus"), { address: {}, redirect: "/calendar" });
 	assertEquals(read("/calendar?view=Week&date=2027-09-01"), {
 		address: { date: "2027-09-01" as IsoDate },
@@ -53,7 +54,7 @@ Deno.test("an unknown view is dropped by a redirect to the canonical address", (
 	});
 });
 
-Deno.test("a real day reads; a malformed or impossible one is dropped", () => {
+test("a real day reads; a malformed or impossible one is dropped", () => {
 	assertEquals(read("/calendar?view=month&date=2027-09-01"), {
 		address: { view: "month", date: "2027-09-01" as IsoDate },
 		redirect: null,
@@ -63,7 +64,7 @@ Deno.test("a real day reads; a malformed or impossible one is dropped", () => {
 	}
 });
 
-Deno.test("zoom names a Timeline stop beside view=timeline only", () => {
+test("zoom names a Timeline stop beside view=timeline only", () => {
 	for (const zoom of TIMELINE_STOPS) {
 		assertEquals(read(`/calendar?view=timeline&zoom=${zoom}`), {
 			address: { view: "timeline", zoom },
@@ -75,7 +76,7 @@ Deno.test("zoom names a Timeline stop beside view=timeline only", () => {
 	assertEquals(read("/calendar?view=timeline&zoom=decade").redirect, "/calendar?view=timeline");
 });
 
-Deno.test("kind is Event · Reminder, on /calendar only", () => {
+test("kind is Event · Reminder, on /calendar only", () => {
 	assertEquals(read("/calendar?kind=reminder"), { address: { kind: "reminder" }, redirect: null });
 	assertEquals(read("/calendar?kind=event"), { address: { kind: "event" }, redirect: null });
 	assertEquals(read("/calendar?kind=session").redirect, "/calendar");
@@ -85,21 +86,21 @@ Deno.test("kind is Event · Reminder, on /calendar only", () => {
 	);
 });
 
-Deno.test("the availability page drops every grid parameter", () => {
+test("the availability page drops every grid parameter", () => {
 	assertEquals(
 		read("/calendar?view=availability&preset=avp-x&date=2027-09-01&zoom=year&kind=event").redirect,
 		"/calendar?view=availability&preset=avp-x",
 	);
 });
 
-Deno.test("a parameter given twice keeps its first value and is redirected once", () => {
+test("a parameter given twice keeps its first value and is redirected once", () => {
 	assertEquals(read("/calendar?view=week&view=month"), {
 		address: { view: "week" },
 		redirect: "/calendar?view=week",
 	});
 });
 
-Deno.test("parameters the address does not own survive the redirect", () => {
+test("parameters the address does not own survive the redirect", () => {
 	assertEquals(
 		read("/calendar?event=e1&view=nope&filter=invitations").redirect,
 		"/calendar?event=e1&filter=invitations",
@@ -108,7 +109,7 @@ Deno.test("parameters the address does not own survive the redirect", () => {
 // #endregion
 
 // #region Writing
-Deno.test("writing an address replaces only its own parameters", () => {
+test("writing an address replaces only its own parameters", () => {
 	assertEquals(
 		calendarAddressHref("/calendar", "?event=e1&view=week&date=2026-01-01", {
 			view: "month",
@@ -120,7 +121,7 @@ Deno.test("writing an address replaces only its own parameters", () => {
 	assertEquals(calendarAddressHref("/calendar", "?view=week", {}), "/calendar");
 });
 
-Deno.test("zoom is never written beside a grid view", () => {
+test("zoom is never written beside a grid view", () => {
 	assertEquals(
 		calendarAddressHref("/calendar", "", { view: "week", zoom: "day" }),
 		"/calendar?view=week",
@@ -131,7 +132,7 @@ Deno.test("zoom is never written beside a grid view", () => {
 	);
 });
 
-Deno.test("a written address reads back as itself", () => {
+test("a written address reads back as itself", () => {
 	const address = {
 		view: "timeline",
 		date: "2027-09-01" as IsoDate,
@@ -144,17 +145,17 @@ Deno.test("a written address reads back as itself", () => {
 // #endregion
 
 // #region Translating
-Deno.test("the stop vocabulary is the engine's", () => {
+test("the stop vocabulary is the engine's", () => {
 	assertEquals(TimelineStopParam.options, [...TIMELINE_STOPS]);
 });
 
-Deno.test("a date opens on that day in the page's own zone, both sides of the date line", () => {
+test("a date opens on that day in the page's own zone, both sides of the date line", () => {
 	for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "Europe/London", "Asia/Kolkata"]) {
 		assertStrictEquals(focusDate(dateFocus("2027-09-01" as IsoDate, tz), tz), "2027-09-01", tz);
 	}
 });
 
-Deno.test("each Timeline stop's scale sits inside that stop", () => {
+test("each Timeline stop's scale sits inside that stop", () => {
 	for (const stop of TIMELINE_STOPS) {
 		assertStrictEquals(timelineStopOf(timelineScaleOf(stop)), stop);
 	}
@@ -172,7 +173,7 @@ const state = (over: Partial<Parameters<typeof nextCalendarAddress>[1]> = {}) =>
 	...over,
 });
 
-Deno.test("a calendar that has not moved writes nothing, though its Week reports its Monday", () => {
+test("a calendar that has not moved writes nothing, though its Week reports its Monday", () => {
 	assertEquals(nextCalendarAddress({}, state(), opened, TZ), {
 		view: undefined,
 		date: undefined,
@@ -181,13 +182,13 @@ Deno.test("a calendar that has not moved writes nothing, though its Week reports
 	});
 });
 
-Deno.test("changing the view writes it; moving to another week writes the day", () => {
+test("changing the view writes it; moving to another week writes the day", () => {
 	assertEquals(nextCalendarAddress({}, state({ view: "month" }), opened, TZ).view, "month");
 	const next = Date.parse("2026-11-16T00:00:00.000Z");
 	assertEquals(nextCalendarAddress({}, state({ focus: next }), opened, TZ).date, "2026-11-16");
 });
 
-Deno.test("an addressed day is kept while its period is on screen", () => {
+test("an addressed day is kept while its period is on screen", () => {
 	const current = { view: "month", date: "2027-09-01" as IsoDate } as const;
 	const septFirstRow = Date.parse("2027-08-30T00:00:00.000Z");
 	assertEquals(
@@ -196,7 +197,7 @@ Deno.test("an addressed day is kept while its period is on screen", () => {
 	);
 });
 
-Deno.test("zoom is written only on the Timeline, once it leaves the stop it opened at", () => {
+test("zoom is written only on the Timeline, once it leaves the stop it opened at", () => {
 	const tl = (stop: "month" | "year") =>
 		state({ view: "timeline", timelineScale: timelineScaleOf(stop) });
 	assertEquals(nextCalendarAddress({}, tl("month"), opened, TZ).zoom, undefined);
@@ -207,12 +208,12 @@ Deno.test("zoom is written only on the Timeline, once it leaves the stop it open
 	);
 });
 
-Deno.test("kind follows the filter", () => {
+test("kind follows the filter", () => {
 	assertEquals(nextCalendarAddress({}, state({ kind: "reminder" }), opened, TZ).kind, "reminder");
 });
 // #endregion
 
-Deno.test("kind and the Event · Reminder deny list are one fact", () => {
+test("kind and the Event · Reminder deny list are one fact", () => {
 	assertEquals(hiddenClassesFor(undefined), []);
 	assertEquals(hiddenClassesFor("event"), ["reminder"]);
 	assertEquals(hiddenClassesFor("reminder"), ["event"]);

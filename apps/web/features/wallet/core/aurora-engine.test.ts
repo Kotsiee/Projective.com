@@ -32,6 +32,7 @@ import {
 	worstContrast,
 } from "./aurora-engine.ts";
 import { shadeAurora, shadeWarped, snoise3, WarpLattice } from "./aurora-field.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const CLEAR: AuroraEnvironment = {
@@ -89,12 +90,12 @@ function prng(seed: number): () => number {
 // #endregion
 
 // #region Gating
-Deno.test("decideAurora: a clear environment runs under auto and animated", () => {
+test("decideAurora: a clear environment runs under auto and animated", () => {
 	assertEquals(decideAurora(CLEAR, "auto"), { action: "run" });
 	assertEquals(decideAurora(CLEAR, "animated"), { action: "run" });
 });
 
-Deno.test("decideAurora: static never mounts, whatever else holds", () => {
+test("decideAurora: static never mounts, whatever else holds", () => {
 	assertEquals(decideAurora(CLEAR, "static"), { action: "block", reason: "dev-static" });
 	assertEquals(decideAurora(env({ reducedMotion: true, hidden: true }), "static"), {
 		action: "block",
@@ -102,7 +103,7 @@ Deno.test("decideAurora: static never mounts, whatever else holds", () => {
 	});
 });
 
-Deno.test("decideAurora: reduced motion blocks under every running mode", () => {
+test("decideAurora: reduced motion blocks under every running mode", () => {
 	for (const mode of ["auto", "animated"] as AuroraMode[]) {
 		assertEquals(decideAurora(env({ reducedMotion: true }), mode), {
 			action: "block",
@@ -111,7 +112,7 @@ Deno.test("decideAurora: reduced motion blocks under every running mode", () => 
 	}
 });
 
-Deno.test("decideAurora: high contrast keeps the static ground under every running mode", () => {
+test("decideAurora: high contrast keeps the static ground under every running mode", () => {
 	for (const mode of ["auto", "animated"] as AuroraMode[]) {
 		assertEquals(decideAurora(env({ highContrast: true }), mode), {
 			action: "block",
@@ -128,7 +129,7 @@ Deno.test("decideAurora: high contrast keeps the static ground under every runni
 	});
 });
 
-Deno.test("decideAurora: the hardware and data-saver gates apply under auto only", () => {
+test("decideAurora: the hardware and data-saver gates apply under auto only", () => {
 	const table: [Partial<AuroraEnvironment>, string][] = [
 		[{ saveData: true }, "save-data"],
 		[{ deviceMemory: 2 }, "low-memory"],
@@ -142,7 +143,7 @@ Deno.test("decideAurora: the hardware and data-saver gates apply under auto only
 	}
 });
 
-Deno.test("decideAurora: absent or healthy hints pass", () => {
+test("decideAurora: absent or healthy hints pass", () => {
 	const passing: Partial<AuroraEnvironment>[] = [
 		{ saveData: false },
 		{ deviceMemory: 4 },
@@ -154,7 +155,7 @@ Deno.test("decideAurora: absent or healthy hints pass", () => {
 	for (const over of passing) assertEquals(decideAurora(env(over), "auto"), { action: "run" });
 });
 
-Deno.test("decideAurora: gates report in a fixed priority", () => {
+test("decideAurora: gates report in a fixed priority", () => {
 	const all = env({ saveData: true, deviceMemory: 1, hardwareConcurrency: 2 });
 	assertEquals(decideAurora(all, "auto"), { action: "block", reason: "save-data" });
 	assertEquals(decideAurora(env({ deviceMemory: 1, hardwareConcurrency: 2 }), "auto"), {
@@ -167,7 +168,7 @@ Deno.test("decideAurora: gates report in a fixed priority", () => {
 	});
 });
 
-Deno.test("decideAurora: a hidden page waits, under auto and animated", () => {
+test("decideAurora: a hidden page waits, under auto and animated", () => {
 	for (const mode of ["auto", "animated"] as AuroraMode[]) {
 		assertEquals(decideAurora(env({ hidden: true }), mode), { action: "wait", reason: "hidden" });
 	}
@@ -179,7 +180,7 @@ Deno.test("decideAurora: a hidden page waits, under auto and animated", () => {
 // #endregion
 
 // #region Frame budget
-Deno.test("percentile: nearest rank, input untouched, NaN when empty", () => {
+test("percentile: nearest rank, input untouched, NaN when empty", () => {
 	const samples = Array.from({ length: 100 }, (_, i) => 100 - i);
 	assertEquals(percentile(samples, 95), 95);
 	assertEquals(percentile(samples, 50), 50);
@@ -189,7 +190,7 @@ Deno.test("percentile: nearest rank, input untouched, NaN when empty", () => {
 	assert(Number.isNaN(percentile([], 95)));
 });
 
-Deno.test("FrameSampler: a steady 60 Hz run passes with its p95", () => {
+test("FrameSampler: a steady 60 Hz run passes with its p95", () => {
 	const s = new FrameSampler();
 	let verdict = s.verdict;
 	for (let i = 0; i < 90; i++) verdict = s.record(1000 / 60);
@@ -197,7 +198,7 @@ Deno.test("FrameSampler: a steady 60 Hz run passes with its p95", () => {
 	assertAlmostEquals(s.p95!, 16.67, 0.01);
 });
 
-Deno.test("FrameSampler: p95 over 90 frames tolerates four long frames, not five", () => {
+test("FrameSampler: p95 over 90 frames tolerates four long frames, not five", () => {
 	const run = (slow: number) => {
 		const s = new FrameSampler();
 		for (let i = 0; i < 90 - slow; i++) s.record(16.7);
@@ -210,7 +211,7 @@ Deno.test("FrameSampler: p95 over 90 frames tolerates four long frames, not five
 	assertEquals(failing.p95, 40);
 });
 
-Deno.test("FrameSampler: the budget is exclusive and a 30 Hz cadence fails", () => {
+test("FrameSampler: the budget is exclusive and a 30 Hz cadence fails", () => {
 	const at = (ms: number) => {
 		const s = new FrameSampler();
 		for (let i = 0; i < 90; i++) s.record(ms);
@@ -221,7 +222,7 @@ Deno.test("FrameSampler: the budget is exclusive and a 30 Hz cadence fails", () 
 	assertEquals(at(1000 / 30), "fail");
 });
 
-Deno.test("FrameSampler: ignores junk intervals and settles once", () => {
+test("FrameSampler: ignores junk intervals and settles once", () => {
 	const s = new FrameSampler(3, 22);
 	assertEquals(s.record(Number.NaN), "sampling");
 	assertEquals(s.record(-4), "sampling");
@@ -233,7 +234,7 @@ Deno.test("FrameSampler: ignores junk intervals and settles once", () => {
 	assertEquals(s.p95, 10);
 });
 
-Deno.test("isFrameStalled: needs both a long silence and a healthy timer", () => {
+test("isFrameStalled: needs both a long silence and a healthy timer", () => {
 	assertEquals(isFrameStalled(1200, 1), false, "one late tick is a long task, not a stall");
 	assertEquals(isFrameStalled(1200, 2), true);
 	assertEquals(isFrameStalled(1000, 6), false, "the threshold is exclusive");
@@ -241,7 +242,7 @@ Deno.test("isFrameStalled: needs both a long silence and a healthy timer", () =>
 	assertEquals(isFrameStalled(2100, 2), true, "a 1 s timer clamp still trips on its second tick");
 });
 
-Deno.test("shouldDraw: ~30 draws a second at 60, 120 and 144 Hz", () => {
+test("shouldDraw: ~30 draws a second at 60, 120 and 144 Hz", () => {
 	for (const hz of [60, 120, 144]) {
 		let last = Number.NEGATIVE_INFINITY;
 		let draws = 0;
@@ -256,7 +257,7 @@ Deno.test("shouldDraw: ~30 draws a second at 60, 120 and 144 Hz", () => {
 	}
 });
 
-Deno.test("advanceClock: seconds, capped per step, junk ignored", () => {
+test("advanceClock: seconds, capped per step, junk ignored", () => {
 	assertAlmostEquals(advanceClock(1, 500 / 15), 1 + 1 / 30, 1e-9);
 	assertEquals(advanceClock(1, 60_000), 1 + AURORA_MAX_STEP_MS / 1000);
 	assertEquals(advanceClock(1, Number.NaN), 1);
@@ -265,7 +266,7 @@ Deno.test("advanceClock: seconds, capped per step, junk ignored", () => {
 // #endregion
 
 // #region Resolution
-Deno.test("webglResolution: capped edge, half scale at most, no DPR", () => {
+test("webglResolution: capped edge, half scale at most, no DPR", () => {
 	const wide = webglResolution(1400, 600);
 	assertEquals(Math.max(wide.width, wide.height), AURORA_GL_MAX_EDGE);
 	assertAlmostEquals(wide.width / wide.height, 1400 / 600, 0.02);
@@ -274,7 +275,7 @@ Deno.test("webglResolution: capped edge, half scale at most, no DPR", () => {
 	assert(sliver.width >= 1 && sliver.height >= 1);
 });
 
-Deno.test("cpuResolution: ~96 × 54 at 16:9, the budget kept at other aspects", () => {
+test("cpuResolution: ~96 × 54 at 16:9, the budget kept at other aspects", () => {
 	assertEquals(cpuResolution(1600, 900), { width: 96, height: 54 });
 	for (const [w, h] of [[1400, 600], [390, 480], [3000, 400]]) {
 		const size = cpuResolution(w, h);
@@ -288,7 +289,7 @@ Deno.test("cpuResolution: ~96 × 54 at 16:9, the budget kept at other aspects", 
 // #endregion
 
 // #region Colour
-Deno.test("parseCssColor: the computed forms", () => {
+test("parseCssColor: the computed forms", () => {
 	assertEquals(parseCssColor("rgb(6, 182, 212)"), [6 / 255, 182 / 255, 212 / 255, 1]);
 	assertEquals(parseCssColor("rgba(255, 255, 255, 0.84)"), [1, 1, 1, 0.84]);
 	assertEquals(parseCssColor("rgb(6 182 212 / 50%)"), [6 / 255, 182 / 255, 212 / 255, 0.5]);
@@ -300,7 +301,7 @@ Deno.test("parseCssColor: the computed forms", () => {
 	assertAlmostEquals(linear[2], 1, 1e-12);
 });
 
-Deno.test("parseCssColor: other spaces are left to the canvas", () => {
+test("parseCssColor: other spaces are left to the canvas", () => {
 	for (
 		const value of [
 			"oklab(0.5 0.1 0.1)",
@@ -316,7 +317,7 @@ Deno.test("parseCssColor: other spaces are left to the canvas", () => {
 	}
 });
 
-Deno.test("luminance and contrast match WCAG", () => {
+test("luminance and contrast match WCAG", () => {
 	assertEquals(relativeLuminance([1, 1, 1]), 1);
 	assertEquals(relativeLuminance([0, 0, 0]), 0);
 	assertAlmostEquals(contrastRatio(1, 0), 21, 1e-9);
@@ -324,12 +325,12 @@ Deno.test("luminance and contrast match WCAG", () => {
 	assertAlmostEquals(srgbToLinear(0.5), 0.214, 1e-3);
 });
 
-Deno.test("compositeOver blends in encoded space", () => {
+test("compositeOver blends in encoded space", () => {
 	assertEquals(compositeOver([1, 1, 1, 0.5], [0, 0, 0]), [0.5, 0.5, 0.5]);
 	assertEquals(compositeOver([1, 0, 0, 0], [0, 0.4, 0]), [0, 0.4, 0]);
 });
 
-Deno.test("clampLuminance: scales to the ceiling, keeps chromaticity, leaves dim colours", () => {
+test("clampLuminance: scales to the ceiling, keeps chromaticity, leaves dim colours", () => {
 	const lin: Rgb = [0.2, 0.6, 0.9];
 	const out = clampLuminance(lin, 0.1);
 	const lum = LUMA[0] * out[0] + LUMA[1] * out[1] + LUMA[2] * out[2];
@@ -341,23 +342,23 @@ Deno.test("clampLuminance: scales to the ceiling, keeps chromaticity, leaves dim
 // #endregion
 
 // #region Contrast ceiling
-Deno.test("maxGroundLuminance: an opaque white ink has the closed-form ceiling", () => {
+test("maxGroundLuminance: an opaque white ink has the closed-form ceiling", () => {
 	assertAlmostEquals(maxGroundLuminance([{ ink: INK }], 4.5), 1.05 / 4.5 - 0.05, 1e-5);
 });
 
-Deno.test("maxGroundLuminance: a translucent ink is hue-sensitive and stricter", () => {
+test("maxGroundLuminance: a translucent ink is hue-sensitive and stricter", () => {
 	const soft = maxGroundLuminance([{ ink: SOFT_INK }], 4.5);
 	assert(soft < 1.05 / 4.5 - 0.05);
 	assert(soft > 0.05);
 });
 
-Deno.test("maxGroundLuminance: 0 when nothing satisfies, 1 when everything does", () => {
+test("maxGroundLuminance: 0 when nothing satisfies, 1 when everything does", () => {
 	assertEquals(maxGroundLuminance([{ ink: [1, 1, 1, 0] }], 4.5), 0);
 	assertEquals(maxGroundLuminance([{ ink: INK }], 1), 1);
 	assertEquals(maxGroundLuminance([], 4.5), 1);
 });
 
-Deno.test("auroraCeiling: the default dark tokens", () => {
+test("auroraCeiling: the default dark tokens", () => {
 	const ceiling = auroraCeiling(INKS);
 	assertAlmostEquals(ceiling, 0.0772, 5e-4);
 	assertEquals(ceiling, auroraCeiling(HERO_INKS), "the fixtures are the token sheet's defaults");
@@ -369,7 +370,7 @@ Deno.test("auroraCeiling: the default dark tokens", () => {
 	);
 });
 
-Deno.test("auroraCeiling: any ground at the ceiling keeps every ink at ≥ 4.5:1 (property)", () => {
+test("auroraCeiling: any ground at the ceiling keeps every ink at ≥ 4.5:1 (property)", () => {
 	const ceiling = auroraCeiling(INKS);
 	const random = prng(7);
 	for (let i = 0; i < 4000; i++) {
@@ -385,7 +386,7 @@ Deno.test("auroraCeiling: any ground at the ceiling keeps every ink at ≥ 4.5:1
 	}
 });
 
-Deno.test("auroraCeiling: one 8-bit step of quantisation cannot cross 4.5:1", () => {
+test("auroraCeiling: one 8-bit step of quantisation cannot cross 4.5:1", () => {
 	const ceiling = auroraCeiling(INKS);
 	const random = prng(11);
 	for (let i = 0; i < 2000; i++) {
@@ -399,7 +400,7 @@ Deno.test("auroraCeiling: one 8-bit step of quantisation cannot cross 4.5:1", ()
 // #endregion
 
 // #region Field
-Deno.test("snoise3: bounded, deterministic, continuous, and not flat", () => {
+test("snoise3: bounded, deterministic, continuous, and not flat", () => {
 	const random = prng(3);
 	let min = Infinity;
 	let max = -Infinity;
@@ -418,7 +419,7 @@ Deno.test("snoise3: bounded, deterministic, continuous, and not flat", () => {
 	assert(max - min > 1.2, `range ${min}..${max}`);
 });
 
-Deno.test("shadeAurora: in gamut and under the ceiling everywhere", () => {
+test("shadeAurora: in gamut and under the ceiling everywhere", () => {
 	const ceiling = auroraCeiling(INKS);
 	const random = prng(5);
 	const out = [0, 0, 0];
@@ -429,7 +430,7 @@ Deno.test("shadeAurora: in gamut and under the ceiling everywhere", () => {
 	}
 });
 
-Deno.test("WarpLattice: the CPU path's interpolated field stays close to the exact field", () => {
+test("WarpLattice: the CPU path's interpolated field stays close to the exact field", () => {
 	const ceiling = auroraCeiling(INKS);
 	const lattice = new WarpLattice();
 	const warp = [0, 0, 0];
@@ -455,7 +456,7 @@ Deno.test("WarpLattice: the CPU path's interpolated field stays close to the exa
 	}
 });
 
-Deno.test("shadeAurora: neighbouring pixels at the CPU resolution stay smooth (no marbling)", () => {
+test("shadeAurora: neighbouring pixels at the CPU resolution stay smooth (no marbling)", () => {
 	const ceiling = auroraCeiling(INKS);
 	const steps: number[] = [];
 	for (const time of [0, 40]) {
@@ -470,7 +471,7 @@ Deno.test("shadeAurora: neighbouring pixels at the CPU resolution stay smooth (n
 	assert(percentile(steps, 95) < 8, `p95 step ${percentile(steps, 95).toFixed(2)} of 255`);
 });
 
-Deno.test("shadeAurora: keeps the static composition — glow corner, deep base", () => {
+test("shadeAurora: keeps the static composition — glow corner, deep base", () => {
 	const out = [0, 0, 0];
 	const corner = shadeAurora(0.02, 0.02, 2, 0, PALETTE, 1, [...out]);
 	assert(corner[2] > corner[0] && corner[1] > corner[0], `corner ${corner}`);

@@ -6,12 +6,13 @@ import {
 	verifyLiveStream,
 	youtubeStateFromHtml,
 } from "./live-stream-check.ts";
+import { test } from "@projective/testing";
 
 const page = (player: string) =>
 	`<html><script>var ytInitialPlayerResponse = {"videoDetails":{${player}}};</script></html>`;
 const html = (body: string, status = 200) => () => Promise.resolve(new Response(body, { status }));
 
-Deno.test("a watch page says live, scheduled, ended, ordinary or missing", () => {
+test("a watch page says live, scheduled, ended, ordinary or missing", () => {
 	assertEquals(youtubeStateFromHtml(page('"isLive":true,"isLiveContent":true')), "live");
 	assertEquals(youtubeStateFromHtml(page('"isLiveContent":true,"isUpcoming":true')), "upcoming");
 	assertEquals(youtubeStateFromHtml(page('"isLiveContent":true')), "ended");
@@ -23,7 +24,7 @@ Deno.test("a watch page says live, scheduled, ended, ordinary or missing", () =>
 	);
 });
 
-Deno.test("only a live or scheduled YouTube stream is accepted", async () => {
+test("only a live or scheduled YouTube stream is accepted", async () => {
 	const ref = { platform: "youtube", videoId: "dQw4w9WgXcQ" } as const;
 	assertEquals(
 		await verifyLiveStream(ref, { fetch: html(page('"isLive":true')) }),
@@ -43,7 +44,7 @@ Deno.test("only a live or scheduled YouTube stream is accepted", async () => {
 	);
 });
 
-Deno.test("the request goes to an address built from the id, never the pasted one", async () => {
+test("the request goes to an address built from the id, never the pasted one", async () => {
 	const asked: string[] = [];
 	await verifyLiveStream({ platform: "youtube", videoId: "dQw4w9WgXcQ" }, {
 		fetch: (url) => {
@@ -54,7 +55,7 @@ Deno.test("the request goes to an address built from the id, never the pasted on
 	assertEquals(asked, ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&hl=en"]);
 });
 
-Deno.test("a check that cannot be made refuses rather than accepts", async () => {
+test("a check that cannot be made refuses rather than accepts", async () => {
 	const ref = { platform: "youtube", videoId: "dQw4w9WgXcQ" } as const;
 	assertEquals(
 		await verifyLiveStream(ref, { fetch: () => Promise.reject(new Error("offline")) }),
@@ -66,7 +67,7 @@ Deno.test("a check that cannot be made refuses rather than accepts", async () =>
 	);
 });
 
-Deno.test("without Twitch credentials a channel is accepted only while live", async () => {
+test("without Twitch credentials a channel is accepted only while live", async () => {
 	const ref = { platform: "twitch", channel: "somestreamer" } as const;
 	assertEquals(twitchLiveFromHtml('{"isLiveBroadcast":true}'), true);
 	assertEquals(
@@ -79,7 +80,7 @@ Deno.test("without Twitch credentials a channel is accepted only while live", as
 	);
 });
 
-Deno.test("with Twitch credentials a scheduled segment is accepted and an empty schedule refused", async () => {
+test("with Twitch credentials a scheduled segment is accepted and an empty schedule refused", async () => {
 	const now = Date.parse("2026-12-08T12:00:00Z");
 	const helix = (schedule: Response) => (url: string) => {
 		if (url.startsWith("https://id.twitch.tv")) {

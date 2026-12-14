@@ -8,6 +8,7 @@ import {
 	type HashRequest,
 	type HashResponse,
 } from "./fingerprint.ts";
+import { test } from "@projective/testing";
 
 /** A Worker the test drives by hand: it records what it is sent and runs nothing. */
 class FakeWorker extends EventTarget {
@@ -45,7 +46,7 @@ async function withWorker(replacement: unknown, run: () => Promise<void>): Promi
 	}
 }
 
-Deno.test("digestFile hashes every byte, or a head, a tail and the length", async () => {
+test("digestFile hashes every byte, or a head, a tail and the length", async () => {
 	assertEquals(await digestFile(new Blob(["abc"]), null), {
 		algo: "sha-256",
 		hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -61,7 +62,7 @@ Deno.test("digestFile hashes every byte, or a head, a tail and the length", asyn
 	});
 });
 
-Deno.test("the worker is told the sample window, and its answer settles the job", () =>
+test("the worker is told the sample window, and its answer settles the job", () =>
 	withWorker(FakeWorker, async () => {
 		const small = new Blob(["abc"]);
 		const fingerprint = await fingerprintFile(small);
@@ -81,7 +82,7 @@ Deno.test("the worker is told the sample window, and its answer settles the job"
 	}));
 
 for (const failure of ["error", "messageerror"]) {
-	Deno.test(`a worker's ${failure} moves every job to the main thread, for good`, () =>
+	test(`a worker's ${failure} moves every job to the main thread, for good`, () =>
 		withWorker(FakeWorker, async () => {
 			const file = new Blob(["abc"]);
 			const expected = await fingerprintFile(file);
@@ -100,7 +101,7 @@ for (const failure of ["error", "messageerror"]) {
 		}));
 }
 
-Deno.test("a job cancelled before its worker dies stays cancelled", () =>
+test("a job cancelled before its worker dies stays cancelled", () =>
 	withWorker(FakeWorker, async () => {
 		const controller = new AbortController();
 		const job = createFingerprinter().fingerprint(new Blob(["abc"]), {
@@ -111,7 +112,7 @@ Deno.test("a job cancelled before its worker dies stays cancelled", () =>
 		await assertRejects(() => job, HashAbortedError);
 	}));
 
-Deno.test("hashing stays on the main thread where no worker can be constructed", async () => {
+test("hashing stays on the main thread where no worker can be constructed", async () => {
 	const Refused = class {
 		constructor() {
 			throw new DOMException("Refused.", "SecurityError");
@@ -125,7 +126,7 @@ Deno.test("hashing stays on the main thread where no worker can be constructed",
 	}
 });
 
-Deno.test("the real worker answers with the digest the main thread computes", () => {
+test("the real worker answers with the digest the main thread computes", () => {
 	const answers: string[] = [];
 	const Listened = class extends Worker {
 		constructor(url: string | URL, options?: WorkerOptions) {

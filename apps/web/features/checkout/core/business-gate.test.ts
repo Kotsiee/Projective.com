@@ -10,6 +10,7 @@ import {
 	ownedByGate,
 	refusalLines,
 } from "./business-gate.ts";
+import { test } from "@projective/testing";
 
 /**
  * The business checkout gate (BP2, Decision #243): one sentence from the refusal map and one way
@@ -109,14 +110,14 @@ const SPEND_BLOCKER: CheckoutBlocker = {
 };
 // #endregion
 
-Deno.test("no gate for a personal, team or non-member checkout", () => {
+test("no gate for a personal, team or non-member checkout", () => {
 	const base = session();
 	assertEquals(gate({ ...base, owner: { ...base.owner, ownerType: "user" } }), null);
 	assertEquals(gate({ ...base, owner: { ...base.owner, ownerType: "team" } }), null);
 	assertEquals(gate({ ...base, businessAccount: null }), null);
 });
 
-Deno.test("needs_approval: names the approver and offers Request approval — never /spend", () => {
+test("needs_approval: names the approver and offers Request approval — never /spend", () => {
 	const view = gate(session());
 	assert(view);
 	assertEquals(view.kind, "needs_approval");
@@ -126,7 +127,7 @@ Deno.test("needs_approval: names the approver and offers Request approval — ne
 	assert(!JSON.stringify(view).includes("/spend"), "the gate links to /spend");
 });
 
-Deno.test("no other approver: the ask, and no request nobody could decide", () => {
+test("no other approver: the ask, and no request nobody could decide", () => {
 	const view = gate(
 		session({
 			businessAccount: {
@@ -145,7 +146,7 @@ Deno.test("no other approver: the ask, and no request nobody could decide", () =
 	);
 });
 
-Deno.test("no other approver and the reader is the owner: where to add one, not 'ask the owner'", () => {
+test("no other approver and the reader is the owner: where to add one, not 'ask the owner'", () => {
 	const view = gate(
 		session({
 			businessAccount: {
@@ -164,7 +165,7 @@ Deno.test("no other approver and the reader is the owner: where to add one, not 
 	);
 });
 
-Deno.test("a request left pending for an order that no longer needs approval shows nothing", () => {
+test("a request left pending for an order that no longer needs approval shows nothing", () => {
 	const trimmed = session({}, {
 		verdict: "allowed",
 		gate: null,
@@ -184,7 +185,7 @@ Deno.test("a request left pending for an order that no longer needs approval sho
 	assertEquals(gate(unspent), null, "an approval this order will not spend is not announced");
 });
 
-Deno.test("over_limit: the remaining envelope when the cap is what the order outruns", () => {
+test("over_limit: the remaining envelope when the cap is what the order outruns", () => {
 	const capped = gate(session({}, { gate: "over_limit", remaining: usd(1200) }));
 	assertEquals(capped?.kind, "over_limit");
 	assertEquals(
@@ -196,7 +197,7 @@ Deno.test("over_limit: the remaining envelope when the cap is what the order out
 	assertEquals(perOrder?.sentence, "This order is over your spending limit at Helia Finance.");
 });
 
-Deno.test("pending: waiting, the amount and the expiry, Check again — no second request", () => {
+test("pending: waiting, the amount and the expiry, Check again — no second request", () => {
 	const view = gate(session({}, { request: request("pending") }));
 	assertEquals(view?.kind, "pending");
 	assertEquals(view?.sentence, "Waiting for approval from Priya Raman.");
@@ -204,7 +205,7 @@ Deno.test("pending: waiting, the amount and the expiry, Check again — no secon
 	assertEquals(view?.action, { type: "check_again", label: "Check again" });
 });
 
-Deno.test("approved and covering: an informational line, Pay is the commit", () => {
+test("approved and covering: an informational line, Pay is the commit", () => {
 	const view = gate(
 		session({}, { verdict: "allowed", gate: null, approved: true, request: request("approved") }),
 	);
@@ -213,7 +214,7 @@ Deno.test("approved and covering: an informational line, Pay is the commit", () 
 	assertEquals(view?.action, null);
 });
 
-Deno.test("declined, expired or outgrown: request again, saying what became of the last one", () => {
+test("declined, expired or outgrown: request again, saying what became of the last one", () => {
 	const declined = gate(session({}, { request: request("declined") }));
 	assertEquals(declined?.action?.type, "request");
 	assertEquals(declined?.meta, ["Priya Raman declined your last request."]);
@@ -227,7 +228,7 @@ Deno.test("declined, expired or outgrown: request again, saying what became of t
 	assertEquals(outgrown?.meta, ["The approval covers $24.00, but this order is now $48.00."]);
 });
 
-Deno.test("a refused Pay's gate is used when the pre-flight had none (a race the read could not see)", () => {
+test("a refused Pay's gate is used when the pre-flight had none (a race the read could not see)", () => {
 	const s = session({}, { verdict: "allowed", gate: null, reason: null, requestRef: null });
 	assertEquals(gate(s), null);
 	const view = gate(s, { lastResult: { status: "failed", blockers: [SPEND_BLOCKER] } });
@@ -235,7 +236,7 @@ Deno.test("a refused Pay's gate is used when the pre-flight had none (a race the
 	assertEquals(view?.action?.type, "request");
 });
 
-Deno.test("kyb_required: the Verification module for a startKyb holder, the ask for everyone else", () => {
+test("kyb_required: the Verification module for a startKyb holder, the ask for everyone else", () => {
 	const account = {
 		approvers: ["Priya Raman"],
 		canAddFunds: true,
@@ -264,7 +265,7 @@ Deno.test("kyb_required: the Verification module for a startKyb holder, the ask 
 	assertEquals(member?.ask, "Ask the owner to verify the business.");
 });
 
-Deno.test("pool short: tier-1 Add money into the business wallet's top-up, returning here", () => {
+test("pool short: tier-1 Add money into the business wallet's top-up, returning here", () => {
 	const short = session({ wallet: { available: usd(1000), shortfall: usd(1400), covers: false } });
 	const view = gate(short);
 	assertEquals(view?.kind, "pool_short");
@@ -285,7 +286,7 @@ Deno.test("pool short: tier-1 Add money into the business wallet's top-up, retur
 	assertEquals(gate(short, { provider: "card" })?.kind, "needs_approval");
 });
 
-Deno.test("refusal order: not active, then KYB, then purchase, then the pool, then the spend gate", () => {
+test("refusal order: not active, then KYB, then purchase, then the pool, then the spend gate", () => {
 	const blocker = (gate: CheckoutBlocker["gate"]): CheckoutBlocker => ({
 		code: "not_authorised",
 		message: "x",
@@ -306,7 +307,7 @@ Deno.test("refusal order: not active, then KYB, then purchase, then the pool, th
 	assertEquals(gate(session(short))?.kind, "pool_short");
 });
 
-Deno.test("no href the gate can produce points at /spend", () => {
+test("no href the gate can produce points at /spend", () => {
 	const states: GateSession[] = [
 		session(),
 		session({}, { gate: "over_limit" }),
@@ -328,7 +329,7 @@ Deno.test("no href the gate can produce points at /spend", () => {
 	}
 });
 
-Deno.test("ownedByGate + gatedSentence: one refusal, one wording", () => {
+test("ownedByGate + gatedSentence: one refusal, one wording", () => {
 	const s = session({ blockers: [SPEND_BLOCKER] });
 	const view = gate(s);
 	assert(ownedByGate(view, SPEND_BLOCKER));
@@ -344,7 +345,7 @@ Deno.test("ownedByGate + gatedSentence: one refusal, one wording", () => {
 	assert(!ownedByGate(gate(short), { code: "no_provider", message: "x", itemId: "line-1" }));
 });
 
-Deno.test("refusalLines: a gated refusal is said once — the map's headline, not repeated below", () => {
+test("refusalLines: a gated refusal is said once — the map's headline, not repeated below", () => {
 	const raw: CheckoutBlocker = {
 		...SPEND_BLOCKER,
 		message: "This spend needs an approval before it can be made",
@@ -372,7 +373,7 @@ Deno.test("refusalLines: a gated refusal is said once — the map's headline, no
 	assertEquals(refusalLines(refused, user).reasons.map((r) => r.sentence), ["Add an email."]);
 });
 
-Deno.test("refusalLines: a personal checkout's single refusal is said once (MW-14's seller who can't be paid)", () => {
+test("refusalLines: a personal checkout's single refusal is said once (MW-14's seller who can't be paid)", () => {
 	const seller: CheckoutBlocker = {
 		code: "seller_unavailable",
 		message:
@@ -387,7 +388,7 @@ Deno.test("refusalLines: a personal checkout's single refusal is said once (MW-1
 	assertEquals(lines.reasons, []);
 });
 
-Deno.test("gateTakesCommit: only a filled way forward takes Buy Now out of the region", () => {
+test("gateTakesCommit: only a filled way forward takes Buy Now out of the region", () => {
 	assert(gateTakesCommit(gate(session())));
 	assert(
 		gateTakesCommit(

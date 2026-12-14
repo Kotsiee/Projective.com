@@ -10,14 +10,16 @@ import {
 	signupDestination,
 	withRedirect,
 } from "./redirect.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region safeRedirect — same-origin narrowing
-Deno.test("safeRedirect honours an in-app path", () => {
+test("safeRedirect honours an in-app path", () => {
 	assertEquals(safeRedirect("/projects/acme/general"), "/projects/acme/general");
 	assertEquals(safeRedirect("/wallet?w=team:1"), "/wallet?w=team:1");
 });
 
-Deno.test("safeRedirect rejects anything that is not a same-origin path", () => {
+test("safeRedirect rejects anything that is not a same-origin path", () => {
 	for (
 		const hostile of [
 			"//evil.example",
@@ -37,7 +39,7 @@ Deno.test("safeRedirect rejects anything that is not a same-origin path", () => 
 // #endregion
 
 // #region The redirect loop — an auth route is never a post-auth destination
-Deno.test("isAuthPath matches whole segments only", () => {
+test("isAuthPath matches whole segments only", () => {
 	for (const path of ["/login", "/join", "/JOIN", "/verify", "/join/", "/api/auth/callback"]) {
 		assertEquals(isAuthPath(path), true, `${path} should be an auth path`);
 	}
@@ -47,13 +49,13 @@ Deno.test("isAuthPath matches whole segments only", () => {
 	}
 });
 
-Deno.test("safeRedirect refuses to send a signed-in user back into the auth flow", () => {
+test("safeRedirect refuses to send a signed-in user back into the auth flow", () => {
 	assertEquals(safeRedirect("/login"), DEFAULT_REDIRECT);
 	assertEquals(safeRedirect("/join?type=enterprise"), DEFAULT_REDIRECT);
 	assertEquals(safeRedirect("/api/auth/oauth/google"), DEFAULT_REDIRECT);
 });
 
-Deno.test("safeRedirect will not trust an auth route arriving as the FALLBACK either", () => {
+test("safeRedirect will not trust an auth route arriving as the FALLBACK either", () => {
 	// The bug shape: a page captured `/join` as its own return path and passed it down as a default.
 	assertEquals(safeRedirect(null, "/join"), DEFAULT_REDIRECT);
 	assertEquals(safeRedirect("//evil.example", "/login"), DEFAULT_REDIRECT);
@@ -63,16 +65,16 @@ Deno.test("safeRedirect will not trust an auth route arriving as the FALLBACK ei
 // #endregion
 
 // #region readRedirect — return path BEFORE the default
-Deno.test("readRedirect prefers the captured return path over the default landing page", () => {
+test("readRedirect prefers the captured return path over the default landing page", () => {
 	const params = new URLSearchParams({ redirectTo: "/projects/acme" });
 	assertEquals(readRedirect(params), "/projects/acme");
 });
 
-Deno.test("readRedirect accepts the legacy `redirect` key the guard once wrote", () => {
+test("readRedirect accepts the legacy `redirect` key the guard once wrote", () => {
 	assertEquals(readRedirect(new URLSearchParams({ redirect: "/wallet" })), "/wallet");
 });
 
-Deno.test("readRedirect falls back only when no usable return path was captured", () => {
+test("readRedirect falls back only when no usable return path was captured", () => {
 	assertEquals(readRedirect(new URLSearchParams()), DEFAULT_REDIRECT);
 	assertEquals(readRedirect(new URLSearchParams({ redirectTo: "/join" })), DEFAULT_REDIRECT);
 	assertEquals(readRedirect(new URLSearchParams(), "/explore"), "/explore");
@@ -80,14 +82,14 @@ Deno.test("readRedirect falls back only when no usable return path was captured"
 // #endregion
 
 // #region withRedirect — threading the path between auth steps
-Deno.test("withRedirect threads a captured path and omits a redundant default", () => {
+test("withRedirect threads a captured path and omits a redundant default", () => {
 	assertEquals(withRedirect("/login", "/wallet"), "/login?redirectTo=%2Fwallet");
 	assertEquals(withRedirect("/login", DEFAULT_REDIRECT), "/login");
 	// An auth route in the value slot is dropped rather than threaded onward.
 	assertEquals(withRedirect("/login", "/join"), "/login");
 });
 
-Deno.test("withRedirect appends to a base path that already carries a query", () => {
+test("withRedirect appends to a base path that already carries a query", () => {
 	assertEquals(
 		withRedirect("/api/auth/oauth/google?mode=signin", "/explore"),
 		"/api/auth/oauth/google?mode=signin&redirectTo=%2Fexplore",
@@ -96,7 +98,7 @@ Deno.test("withRedirect appends to a base path that already carries a query", ()
 // #endregion
 
 // #region An /api door is never a post-auth destination (IDENTITY LOW1 item 7)
-Deno.test("safeRedirect refuses an /api door", () => {
+test("safeRedirect refuses an /api door", () => {
 	for (
 		const path of [
 			"/api",
@@ -117,7 +119,7 @@ Deno.test("safeRedirect refuses an /api door", () => {
 	}
 });
 
-Deno.test("the two download doors a signed-out navigation returns to stay honoured", () => {
+test("the two download doors a signed-out navigation returns to stay honoured", () => {
 	// Both 303 a signed-out navigation to /login?redirectTo= their own address, then stream the file.
 	for (
 		const path of [
@@ -136,7 +138,7 @@ Deno.test("the two download doors a signed-out navigation returns to stay honour
 // #endregion
 
 // #region The retired auth aliases (IDENTITY LOW1 item 6)
-Deno.test("each retired auth alias names its successor and keeps the query", () => {
+test("each retired auth alias names its successor and keeps the query", () => {
 	assertEquals(
 		legacyAuthAliasTarget("/register", "?redirectTo=%2Fwallet"),
 		"/join?redirectTo=%2Fwallet",
@@ -148,24 +150,24 @@ Deno.test("each retired auth alias names its successor and keeps the query", () 
 	);
 });
 
-Deno.test("a retired alias is still never a post-auth destination", () => {
+test("a retired alias is still never a post-auth destination", () => {
 	for (const alias of Object.keys(LEGACY_AUTH_ALIASES)) {
 		assertEquals(isAuthPath(alias), true, alias);
 		assertEquals(safeRedirect(alias), DEFAULT_REDIRECT, alias);
 	}
 });
 
-Deno.test("each retired alias has its route file, answering with a 308", async () => {
+test("each retired alias has its route file, answering with a 308", async () => {
 	for (const alias of Object.keys(LEGACY_AUTH_ALIASES)) {
 		const file = new URL(`../../../routes/(public)/(auth)${alias}.tsx`, import.meta.url);
-		const source = await Deno.readTextFile(file);
+		const source = await readFile(file, "utf8");
 		assertEquals(source.includes("status: 308"), true, alias);
 		assertEquals(source.includes(`legacyAuthAliasTarget("${alias}"`), true, alias);
 	}
 });
 // #endregion
 
-Deno.test("a sign-up begun on the front page or the explore landing lands on /home", () => {
+test("a sign-up begun on the front page or the explore landing lands on /home", () => {
 	for (
 		const from of ["/", "/explore", "/explore/", "/explore?q=logo&sort=new", "/Explore", "/#top"]
 	) {
@@ -174,7 +176,7 @@ Deno.test("a sign-up begun on the front page or the explore landing lands on /ho
 	assertEquals(DEFAULT_REDIRECT, "/home");
 });
 
-Deno.test("a sign-up begun anywhere deeper keeps its return path, still sanitised", () => {
+test("a sign-up begun anywhere deeper keeps its return path, still sanitised", () => {
 	assertEquals(signupDestination("/explore/services/svc-1a2b"), "/explore/services/svc-1a2b");
 	assertEquals(signupDestination("/@ada?tab=work"), "/@ada?tab=work");
 	assertEquals(signupDestination("/projects/prj-9x"), "/projects/prj-9x");

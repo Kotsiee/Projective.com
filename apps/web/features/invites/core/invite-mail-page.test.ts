@@ -5,10 +5,11 @@ import {
 	inviteMailPageView,
 	otherInviteMailHref,
 } from "./invite-mail-page.ts";
+import { test } from "@projective/testing";
 
 const STATES: InviteMailPageState[] = ["ready", "done", "gone", "invalid"];
 
-Deno.test("inviteMailPageView — only a ready page offers a button and the other page", () => {
+test("inviteMailPageView — only a ready page offers a button and the other page", () => {
 	for (const action of ["stop", "wrong_recipient"] as const) {
 		for (const state of STATES) {
 			const view = inviteMailPageView(action, state);
@@ -19,7 +20,7 @@ Deno.test("inviteMailPageView — only a ready page offers a button and the othe
 	}
 });
 
-Deno.test("inviteMailPageView — the report says what it does and that the sender learns nothing about the reader", () => {
+test("inviteMailPageView — the report says what it does and that the sender learns nothing about the reader", () => {
 	const wrong = inviteMailPageView("wrong_recipient", "ready");
 	assert(wrong.body.includes("withdraw the invitation"));
 	assert(wrong.body.includes("aren't told anything about you"));
@@ -27,7 +28,7 @@ Deno.test("inviteMailPageView — the report says what it does and that the send
 	assert(stop.body.includes("Nobody is told"));
 });
 
-Deno.test("otherInviteMailHref — each page links to the other, on the paths the mail's links use", () => {
+test("otherInviteMailHref — each page links to the other, on the paths the mail's links use", () => {
 	assertEquals(otherInviteMailHref("stop", "a.b"), `${INVITE_MAIL_PATHS.wrongRecipient}?token=a.b`);
 	assertEquals(
 		otherInviteMailHref("wrong_recipient", "a-_.b"),

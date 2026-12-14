@@ -5,12 +5,13 @@ import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { CLAIM_REFUSAL, claimRefusal, PIN_REFUSAL, pinRefusal } from "./live-claim.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 const ALICE: ReadActor = { userId: "u-alice", contextId: "", contextType: "personal" };
 const PROJECT = "prj-8mzxqqn6w8";
 
 // #region Refusal mapping
-Deno.test("claimRefusal: the earning gate keeps the viewer's fix link", () => {
+test("claimRefusal: the earning gate keeps the viewer's fix link", () => {
 	const refusal = claimRefusal({
 		code: "PK403",
 		message:
@@ -24,12 +25,12 @@ Deno.test("claimRefusal: the earning gate keeps the viewer's fix link", () => {
 	assertEquals(refusal.message.startsWith("Verify your identity"), true);
 });
 
-Deno.test("claimRefusal: a PK403 that is not the earning gate is not given its link", () => {
+test("claimRefusal: a PK403 that is not the earning gate is not given its link", () => {
 	const refusal = claimRefusal({ code: "PK403", message: "kyb_required: verify the business" });
 	assertEquals(refusal.details, undefined);
 });
 
-Deno.test("claimRefusal: an under-18 claimant gets the age gate's answer", () => {
+test("claimRefusal: an under-18 claimant gets the age gate's answer", () => {
 	const refusal = claimRefusal({
 		code: "PM403",
 		message: "age: buying and selling unlock on the account holder's 18th birthday",
@@ -37,7 +38,7 @@ Deno.test("claimRefusal: an under-18 claimant gets the age gate's answer", () =>
 	assertEquals([refusal.status, refusal.errors?.ticket], [403, AGE_RESTRICTED_REASON]);
 });
 
-Deno.test("claimRefusal: the concurrency caps pass the database's sentence through", () => {
+test("claimRefusal: the concurrency caps pass the database's sentence through", () => {
 	const global =
 		"Claiming this ticket (intensity 3) would put your global workload at 11, over your cap " +
 		"of 10. Submit current work before taking on more.";
@@ -54,7 +55,7 @@ Deno.test("claimRefusal: the concurrency caps pass the database's sentence throu
 	}
 });
 
-Deno.test("claimRefusal: routing, races, the purchasing gate and the self-only rule are worded", () => {
+test("claimRefusal: routing, races, the purchasing gate and the self-only rule are worded", () => {
 	assertEquals(
 		claimRefusal({
 			code: "23514",
@@ -83,7 +84,7 @@ Deno.test("claimRefusal: routing, races, the purchasing gate and the self-only r
 	});
 });
 
-Deno.test("claimRefusal: an unrecognised failure is not reported as the caller's fault", () => {
+test("claimRefusal: an unrecognised failure is not reported as the caller's fault", () => {
 	const original = console.error;
 	console.error = () => {};
 	try {
@@ -95,7 +96,7 @@ Deno.test("claimRefusal: an unrecognised failure is not reported as the caller's
 // #endregion
 
 // #region Stub service
-Deno.test("claimTicket (stub): a funded open-pull ticket is claimed and stays claimed on re-read", async () => {
+test("claimTicket (stub): a funded open-pull ticket is claimed and stays claimed on re-read", async () => {
 	resetWriteStore();
 	const claimed = await ProjectBackendService.claimTicket(
 		{ projectId: PROJECT, ticketId: `${PROJECT}-t26` },
@@ -115,7 +116,7 @@ Deno.test("claimTicket (stub): a funded open-pull ticket is claimed and stays cl
 	assertEquals([again.status, again.errors?.ticket], [409, "already_claimed"]);
 });
 
-Deno.test("claimTicket (stub): an unfunded ticket is refused as needs funding", async () => {
+test("claimTicket (stub): an unfunded ticket is refused as needs funding", async () => {
 	resetWriteStore();
 	const res = await ProjectBackendService.claimTicket(
 		{ projectId: PROJECT, ticketId: `${PROJECT}-t30` },
@@ -124,7 +125,7 @@ Deno.test("claimTicket (stub): an unfunded ticket is refused as needs funding", 
 	assertEquals([res.ok, res.status, res.errors?.ticket], [false, 402, "needs_funding"]);
 });
 
-Deno.test("claimTicket (stub): a ticket on a routed stage is refused as not open pull", async () => {
+test("claimTicket (stub): a ticket on a routed stage is refused as not open pull", async () => {
 	resetWriteStore();
 	const res = await ProjectBackendService.claimTicket(
 		{ projectId: "prj-tm2bjk9mdq", ticketId: "prj-tm2bjk9mdq-t6" },
@@ -133,7 +134,7 @@ Deno.test("claimTicket (stub): a ticket on a routed stage is refused as not open
 	assertEquals([res.ok, res.errors?.ticket], [false, "not_open_pull"]);
 });
 
-Deno.test("claimTicket: an anonymous caller is refused before any write", async () => {
+test("claimTicket: an anonymous caller is refused before any write", async () => {
 	const res = await ProjectBackendService.claimTicket(
 		{ projectId: PROJECT, ticketId: `${PROJECT}-t26` },
 		{ userId: "", contextId: "", contextType: "personal" },
@@ -143,7 +144,7 @@ Deno.test("claimTicket: an anonymous caller is refused before any write", async 
 // #endregion
 
 // #region Manual assignment (Decision #547)
-Deno.test("pinRefusal: each door's sentence keeps its own status", () => {
+test("pinRefusal: each door's sentence keeps its own status", () => {
 	assertEquals(
 		pinRefusal({ code: "0A000", message: "Round robin routing is planned and not available yet." })
 			.errors,
@@ -159,7 +160,7 @@ Deno.test("pinRefusal: each door's sentence keeps its own status", () => {
 	assertEquals([payout.status, payout.errors?.ticket], [409, "payout_not_ready"]);
 });
 
-Deno.test("assignTicket (stub): a pin needs a manual stage and a seat holder, and holds nothing", async () => {
+test("assignTicket (stub): a pin needs a manual stage and a seat holder, and holds nothing", async () => {
 	resetWriteStore();
 	const ticketId = `${PROJECT}-t26`;
 	const openPull = await ProjectBackendService.assignTicket(

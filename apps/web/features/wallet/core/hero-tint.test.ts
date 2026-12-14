@@ -8,6 +8,7 @@ import {
 	type Rgb,
 } from "./aurora-engine.ts";
 import { dominantColor, heroPaletteFrom, TINT_CEILING } from "./hero-tint.ts";
+import { test } from "@projective/testing";
 
 const SOURCES: Record<string, Rgb> = {
 	black: [0, 0, 0],
@@ -24,7 +25,7 @@ function rgbOf(hex: string): Rgb {
 	return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as unknown as Rgb;
 }
 
-Deno.test("heroPaletteFrom: every stop, under every ink, clears 4.5:1 whatever the source", () => {
+test("heroPaletteFrom: every stop, under every ink, clears 4.5:1 whatever the source", () => {
 	for (const [name, source] of Object.entries(SOURCES)) {
 		for (const [role, hex] of Object.entries(heroPaletteFrom(source))) {
 			const ground = rgbOf(hex);
@@ -49,14 +50,14 @@ Deno.test("heroPaletteFrom: every stop, under every ink, clears 4.5:1 whatever t
 	}
 });
 
-Deno.test("heroPaletteFrom: a chromatic source keeps its hue; a neutral one gets the slate", () => {
+test("heroPaletteFrom: a chromatic source keeps its hue; a neutral one gets the slate", () => {
 	const [r, g, b] = rgbOf(heroPaletteFrom(SOURCES.brandRed).glow);
 	assert(r > g && r > b, "a red picture tints the hero red");
 	assertEquals(heroPaletteFrom(SOURCES.white), heroPaletteFrom(SOURCES.black));
 	assertEquals(heroPaletteFrom(SOURCES.grey), heroPaletteFrom(SOURCES.black));
 });
 
-Deno.test("dominantColor: the colourful mark outweighs a larger plain ground; transparency is skipped", () => {
+test("dominantColor: the colourful mark outweighs a larger plain ground; transparency is skipped", () => {
 	const px = (r: number, g: number, b: number, a = 255) => [r, g, b, a];
 	const pixels = new Uint8ClampedArray([
 		...Array.from({ length: 5 }, () => px(250, 250, 250)).flat(),

@@ -16,6 +16,7 @@ import {
 	voteCountText,
 	voteLabel,
 } from "./feedback-view.ts";
+import { test } from "@projective/testing";
 
 const NOW = "2026-10-17T12:00:00.000Z";
 
@@ -38,7 +39,7 @@ function idea(slug: string, status: FeedbackIdea["status"]): FeedbackIdea {
 	};
 }
 
-Deno.test("tabs: All first, then the lifecycle, each with the owner's label and its count", () => {
+test("tabs: All first, then the lifecycle, each with the owner's label and its count", () => {
 	assertEquals(FEEDBACK_TABS.map(feedbackTabLabel), [
 		"All",
 		"Under review",
@@ -56,14 +57,14 @@ Deno.test("tabs: All first, then the lifecycle, each with the owner's label and 
 	]);
 });
 
-Deno.test("each state wears its lifecycle tag", () => {
+test("each state wears its lifecycle tag", () => {
 	assertEquals(feedbackStatusTag("backlog"), { label: "Under review", severity: "secondary" });
 	assertEquals(feedbackStatusTag("ready"), { label: "Planned", severity: "info" });
 	assertEquals(feedbackStatusTag("in_progress"), { label: "In progress", severity: "primary" });
 	assertEquals(feedbackStatusTag("complete"), { label: "Shipped", severity: "success" });
 });
 
-Deno.test("the vote control says what it does and the count it shows", () => {
+test("the vote control says what it does and the count it shows", () => {
 	assertEquals(voteCountText(1), "1 vote");
 	assertEquals(voteCountText(12), "12 votes");
 	assertEquals(voteLabel("Pause a stage", 12), "Upvote Pause a stage, 12 votes");
@@ -75,7 +76,7 @@ Deno.test("the vote control says what it does and the count it shows", () => {
 	);
 });
 
-Deno.test("ages are measured from the board's own now, in words", () => {
+test("ages are measured from the board's own now, in words", () => {
 	assertEquals(feedbackAge("2026-10-17T11:59:40.000Z", NOW), "just now");
 	assertEquals(feedbackAge("2026-10-17T11:30:00.000Z", NOW), "30 minutes ago");
 	assertEquals(feedbackAge("2026-10-16T12:00:00.000Z", NOW), "yesterday");
@@ -85,12 +86,12 @@ Deno.test("ages are measured from the board's own now, in words", () => {
 	assertEquals(feedbackAge("not a date", NOW), "");
 });
 
-Deno.test("history dates are UTC, day-month-year, the same on every machine", () => {
+test("history dates are UTC, day-month-year, the same on every machine", () => {
 	assertEquals(feedbackHistoryDate("2026-10-17T23:30:00.000Z"), "17 Oct 2026");
 	assertEquals(feedbackHistoryDate("2026-01-05T00:00:00.000Z"), "05 Jan 2026");
 });
 
-Deno.test("the roadmap groups by column in the board's order; under review sits apart", () => {
+test("the roadmap groups by column in the board's order; under review sits apart", () => {
 	const ideas = [
 		idea("a", "complete"),
 		idea("b", "ready"),
@@ -105,13 +106,13 @@ Deno.test("the roadmap groups by column in the board's order; under review sits 
 	assertEquals(underReview.map((i) => i.slug), ["c"]);
 });
 
-Deno.test("an empty Under review tab explains itself differently to a guest", () => {
+test("an empty Under review tab explains itself differently to a guest", () => {
 	assertEquals(feedbackEmptyCopy("under_review", false).title, "Ideas under review are private");
 	assertEquals(feedbackEmptyCopy("under_review", true).title, "Nothing under review");
 	assertEquals(feedbackEmptyCopy(null, false).title, "No ideas yet");
 });
 
-Deno.test("an idea that will not open: one answer for absent and hidden, another for a failed read", () => {
+test("an idea that will not open: one answer for absent and hidden, another for a failed read", () => {
 	const hidden = feedbackIdeaUnavailable(404, "That idea isn't on the board.");
 	assertEquals(hidden.title, "This idea isn't on the board");
 	assertEquals(hidden.text.includes("under review"), true);

@@ -7,6 +7,7 @@ import {
 	setSharedKvForTesting,
 	watchCacheVersion,
 } from "./kv.ts";
+import { test } from "@projective/testing";
 
 /**
  * kv_test — `cachedGlobal`, the version keys and the version watch, with no KV (as
@@ -48,7 +49,7 @@ function counting<T>(value: T) {
 
 // #region cachedGlobal
 
-Deno.test("cachedGlobal without KV — falsy answers are values, fetched once each", async () => {
+test("cachedGlobal without KV — falsy answers are values, fetched once each", async () => {
 	setSharedKvForTesting(null);
 	for (const value of [null, false, 0, ""]) {
 		const { calls, fetch } = counting(value);
@@ -59,7 +60,7 @@ Deno.test("cachedGlobal without KV — falsy answers are values, fetched once ea
 	}
 });
 
-Deno.test("cachedGlobal — concurrent misses share one fetch; a rejection is never stored", async () => {
+test("cachedGlobal — concurrent misses share one fetch; a rejection is never stored", async () => {
 	setSharedKvForTesting(null);
 	const pending = Promise.withResolvers<string>();
 	let calls = 0;
@@ -74,7 +75,7 @@ Deno.test("cachedGlobal — concurrent misses share one fetch; a rejection is ne
 	assertEquals(calls, 2, "the failure was not cached");
 });
 
-Deno.test("cachedGlobal — a miss answers before its KV write settles, then serves from memory", async () => {
+test("cachedGlobal — a miss answers before its KV write settles, then serves from memory", async () => {
 	const { kv, writes, reads } = stubKv({ holdWrites: true });
 	setSharedKvForTesting(kv);
 	const { calls, fetch } = counting({ GBP: 0.79 });
@@ -86,7 +87,7 @@ Deno.test("cachedGlobal — a miss answers before its KV write settles, then ser
 	assertEquals(reads.length, 1, "the second read is a memory hit");
 });
 
-Deno.test("cachedGlobal — a KV hit fills memory and skips the fetch; an expired one is a miss", async () => {
+test("cachedGlobal — a KV hit fills memory and skips the fetch; an expired one is a miss", async () => {
 	const { kv, store, reads } = stubKv();
 	setSharedKvForTesting(kv);
 	store.set(JSON.stringify(["ref", "plans"]), { value: ["pro"], expiresAt: Date.now() + 60_000 });
@@ -102,7 +103,7 @@ Deno.test("cachedGlobal — a KV hit fills memory and skips the fetch; an expire
 	assertEquals(calls.count, 1);
 });
 
-Deno.test("cachedGlobal — a value over 60 KiB is served from memory and never written to KV", async () => {
+test("cachedGlobal — a value over 60 KiB is served from memory and never written to KV", async () => {
 	const { kv, writes } = stubKv();
 	setSharedKvForTesting(kv);
 	const { calls, fetch } = counting("x".repeat(70 * 1024));
@@ -116,7 +117,7 @@ Deno.test("cachedGlobal — a value over 60 KiB is served from memory and never 
 
 // #region Version keys
 
-Deno.test("version keys without KV — a bump holds in its own isolate, past the version check", async () => {
+test("version keys without KV — a bump holds in its own isolate, past the version check", async () => {
 	setSharedKvForTesting(null);
 	assertEquals(await cacheVersion(["catalogue"]), null);
 	assertEquals(await cacheVersionTag(["catalogue"]), "v0");
@@ -131,7 +132,7 @@ Deno.test("version keys without KV — a bump holds in its own isolate, past the
 	assertEquals(await cacheVersion(["catalogue"]), bumped);
 });
 
-Deno.test("version keys — the writer's isolate sees its bump at once, under the scope's KV key", async () => {
+test("version keys — the writer's isolate sees its bump at once, under the scope's KV key", async () => {
 	const { kv, writes } = stubKv();
 	setSharedKvForTesting(kv);
 	assertEquals(await cacheVersionTag(["messaging", "u1"]), "v0");
@@ -143,7 +144,7 @@ Deno.test("version keys — the writer's isolate sees its bump at once, under th
 	assertEquals(await cacheVersion(["messaging", "u2"]), null, "scopes are independent");
 });
 
-Deno.test("version keys — another isolate's bump is read at most once a second", async () => {
+test("version keys — another isolate's bump is read at most once a second", async () => {
 	const { kv, store, reads } = stubKv();
 	setSharedKvForTesting(kv);
 	const scope = ["catalogue"];
@@ -160,7 +161,7 @@ Deno.test("version keys — another isolate's bump is read at most once a second
 	assertEquals(reads.length, 2);
 });
 
-Deno.test("version keys over a failing KV — a bump, a read and a watch neither throw nor block", async () => {
+test("version keys over a failing KV — a bump, a read and a watch neither throw nor block", async () => {
 	const failing = {
 		get: () => Promise.reject(new Error("kv down")),
 		set: () => Promise.reject(new Error("kv down")),
@@ -219,7 +220,7 @@ function watchableKv() {
 
 const THREAD = ["thread", "cht-23456789ab"];
 
-Deno.test("watch — another isolate's bump wakes the wait, and this isolate reads it at once", async () => {
+test("watch — another isolate's bump wakes the wait, and this isolate reads it at once", async () => {
 	const { kv, set, watchers } = watchableKv();
 	setSharedKvForTesting(kv);
 	assertEquals(await cacheVersion(THREAD), null, "read, and trusted for a second");
@@ -232,7 +233,7 @@ Deno.test("watch — another isolate's bump wakes the wait, and this isolate rea
 	assertEquals(watchers(), 0, "the wake closed the watch");
 });
 
-Deno.test("watch — a bump between the open and the wait is not missed", async () => {
+test("watch — a bump between the open and the wait is not missed", async () => {
 	const { kv, watchers } = watchableKv();
 	setSharedKvForTesting(kv);
 	const watch = await watchCacheVersion(THREAD);
@@ -244,7 +245,7 @@ Deno.test("watch — a bump between the open and the wait is not missed", async 
 	assertEquals(watchers(), 0);
 });
 
-Deno.test("watch — no bump answers false after the hold; an abort ends it early; both close it", async () => {
+test("watch — no bump answers false after the hold; an abort ends it early; both close it", async () => {
 	const { kv, watchers } = watchableKv();
 	setSharedKvForTesting(kv);
 	const quiet = await watchCacheVersion(THREAD);
@@ -269,14 +270,14 @@ Deno.test("watch — no bump answers false after the hold; an abort ends it earl
 	assertEquals(watchers(), 0, "close is idempotent");
 });
 
-Deno.test("watch — without KV, or on a KV that cannot watch, there is nothing to wait on", async () => {
+test("watch — without KV, or on a KV that cannot watch, there is nothing to wait on", async () => {
 	setSharedKvForTesting(null);
 	assertEquals(await watchCacheVersion(THREAD), null);
 	setSharedKvForTesting(stubKv().kv);
 	assertEquals(await watchCacheVersion(THREAD), null);
 });
 
-Deno.test({
+test({
 	name: "version keys over a real Deno KV — a bump is read within a second and wakes a watch",
 	ignore: typeof (Deno as { openKv?: unknown }).openKv !== "function",
 	async fn() {

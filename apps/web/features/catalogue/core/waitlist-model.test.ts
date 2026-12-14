@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { ListingWaitlistEntry } from "@projective/types/projects";
 import { liveCount, waitlistMeta, waitlistPath, waitlistSummary } from "./waitlist-model.ts";
+import { test } from "@projective/testing";
 
 const clock = { ago: (iso: string) => `ago(${iso})`, at: (iso: string) => `at(${iso})` };
 
@@ -20,7 +21,7 @@ function entry(over: Partial<ListingWaitlistEntry>): ListingWaitlistEntry {
 	};
 }
 
-Deno.test("the waitlist read names the listing and carries the dev axis only when set", () => {
+test("the waitlist read names the listing and carries the dev axis only when set", () => {
 	assertEquals(waitlistPath("svc-abcdefghjk"), "/api/catalogue/waitlist?listing=svc-abcdefghjk");
 	assertEquals(
 		waitlistPath("svc-abcdefghjk", "empty"),
@@ -28,7 +29,7 @@ Deno.test("the waitlist read names the listing and carries the dev axis only whe
 	);
 });
 
-Deno.test("the summary names only the states with anyone in them, singular at one", () => {
+test("the summary names only the states with anyone in them, singular at one", () => {
 	assertEquals(waitlistSummary({ waiting: 0, invited: 0, expired: 0, converted: 0 }), "");
 	assertEquals(
 		waitlistSummary({ waiting: 3, invited: 1, expired: 2, converted: 1 }),
@@ -37,7 +38,7 @@ Deno.test("the summary names only the states with anyone in them, singular at on
 	assertEquals(liveCount({ waiting: 3, invited: 1, expired: 2, converted: 1 }), 4);
 });
 
-Deno.test("each place's meta says what the seller needs about it", () => {
+test("each place's meta says what the seller needs about it", () => {
 	assertEquals(waitlistMeta(entry({ position: 2 }), clock), [
 		"Number 2 in the queue",
 		"joined ago(q)",

@@ -9,6 +9,7 @@ import {
 	type ReadContext,
 	readOptionsResponse,
 } from "./read-endpoint.ts";
+import { test } from "@projective/testing";
 
 /**
  * read-endpoint_test — the HTTP semantics, proven by execution rather than by reading the RFC
@@ -52,27 +53,27 @@ const OK_RESULT = ok<Payload>({ items: ["a", "b"] });
 
 // #region If-None-Match parsing
 
-Deno.test("ifNoneMatchSatisfied: absent header never matches", () => {
+test("ifNoneMatchSatisfied: absent header never matches", () => {
 	assertEquals(ifNoneMatchSatisfied(null, '"abc"'), false);
 	assertEquals(ifNoneMatchSatisfied("", '"abc"'), false);
 });
 
-Deno.test("ifNoneMatchSatisfied: star matches any representation", () => {
+test("ifNoneMatchSatisfied: star matches any representation", () => {
 	assertEquals(ifNoneMatchSatisfied("*", '"abc"'), true);
 });
 
-Deno.test("ifNoneMatchSatisfied: exact and weak forms both match (weak comparison)", () => {
+test("ifNoneMatchSatisfied: exact and weak forms both match (weak comparison)", () => {
 	assertEquals(ifNoneMatchSatisfied('"abc"', '"abc"'), true);
 	assertEquals(ifNoneMatchSatisfied('W/"abc"', '"abc"'), true);
 	assertEquals(ifNoneMatchSatisfied('"abc"', 'W/"abc"'), true);
 });
 
-Deno.test("ifNoneMatchSatisfied: checks every member of the list, not just the first", () => {
+test("ifNoneMatchSatisfied: checks every member of the list, not just the first", () => {
 	assertEquals(ifNoneMatchSatisfied('"x", "y", "abc"', '"abc"'), true);
 	assertEquals(ifNoneMatchSatisfied('"x", "y"', '"abc"'), false);
 });
 
-Deno.test("ifNoneMatchSatisfied: a different tag does not match", () => {
+test("ifNoneMatchSatisfied: a different tag does not match", () => {
 	assertEquals(ifNoneMatchSatisfied('"abd"', '"abc"'), false);
 });
 
@@ -80,7 +81,7 @@ Deno.test("ifNoneMatchSatisfied: a different tag does not match", () => {
 
 // #region GET
 
-Deno.test("GET returns the JSON body with a strong ETag and an exact Content-Length", async () => {
+test("GET returns the JSON body with a strong ETag and an exact Content-Length", async () => {
 	const route = routeReturning(OK_RESULT);
 	const res = await route.GET(ctxFor());
 
@@ -99,7 +100,7 @@ Deno.test("GET returns the JSON body with a strong ETag and an exact Content-Len
 	assert(etag && /^"[0-9a-f]{32}"$/.test(etag), `expected a strong hex ETag, got ${etag}`);
 });
 
-Deno.test("Content-Length counts BYTES, not characters, for non-ASCII payloads", async () => {
+test("Content-Length counts BYTES, not characters, for non-ASCII payloads", async () => {
 	// The bug this pins: `String.length` on "Café 🎨" is 7 while its UTF-8 encoding is 11 bytes. A
 	// short Content-Length on a HEAD tells the client to expect a body that does not exist.
 	const route = routeReturning(ok<Payload>({ items: ["Café 🎨 Ünicode"] }));
@@ -112,13 +113,13 @@ Deno.test("Content-Length counts BYTES, not characters, for non-ASCII payloads",
 	);
 });
 
-Deno.test("GET marks the response private and revalidated, and varies on Cookie", async () => {
+test("GET marks the response private and revalidated, and varies on Cookie", async () => {
 	const res = await routeReturning(OK_RESULT).GET(ctxFor());
 	assertEquals(res.headers.get("Cache-Control"), "private, no-cache, must-revalidate");
 	assert(res.headers.get("Vary")?.includes("Cookie"), "an RLS-scoped read must vary on Cookie");
 });
 
-Deno.test("public-metadata policy serves a shared cache with stale-while-revalidate", async () => {
+test("public-metadata policy serves a shared cache with stale-while-revalidate", async () => {
 	const route = defineReadRoute<Payload>({
 		resolve: () => OK_RESULT,
 		toBody: (r) => ({ ok: r.ok, data: r.data }),
@@ -130,7 +131,7 @@ Deno.test("public-metadata policy serves a shared cache with stale-while-revalid
 	assert(cc.includes("stale-while-revalidate="), cc);
 });
 
-Deno.test("the ETag changes when the payload changes and is stable when it does not", async () => {
+test("the ETag changes when the payload changes and is stable when it does not", async () => {
 	const first = await routeReturning(ok<Payload>({ items: ["a"] })).GET(ctxFor());
 	const again = await routeReturning(ok<Payload>({ items: ["a"] })).GET(ctxFor());
 	const different = await routeReturning(ok<Payload>({ items: ["b"] })).GET(ctxFor());
@@ -143,13 +144,13 @@ Deno.test("the ETag changes when the payload changes and is stable when it does 
 
 // #region HEAD parity — the property the factory exists for
 
-Deno.test("HEAD returns zero bytes of body", async () => {
+test("HEAD returns zero bytes of body", async () => {
 	const res = await routeReturning(OK_RESULT).HEAD(ctxFor({ method: "HEAD" }));
 	assertEquals(res.body, null, "HEAD must carry no body stream at all");
 	assertEquals((await res.arrayBuffer()).byteLength, 0);
 });
 
-Deno.test("HEAD headers are identical to GET's, field for field", async () => {
+test("HEAD headers are identical to GET's, field for field", async () => {
 	const get = await routeReturning(OK_RESULT).GET(ctxFor());
 	const head = await routeReturning(OK_RESULT).HEAD(ctxFor({ method: "HEAD" }));
 
@@ -159,7 +160,7 @@ Deno.test("HEAD headers are identical to GET's, field for field", async () => {
 	assertEquals(dump(head), dump(get));
 });
 
-Deno.test("HEAD still advertises the Content-Length the body would have had", async () => {
+test("HEAD still advertises the Content-Length the body would have had", async () => {
 	const get = await routeReturning(OK_RESULT).GET(ctxFor());
 	const head = await routeReturning(OK_RESULT).HEAD(ctxFor({ method: "HEAD" }));
 	const bodyBytes = new TextEncoder().encode(await get.text()).byteLength;
@@ -168,7 +169,7 @@ Deno.test("HEAD still advertises the Content-Length the body would have had", as
 	assert(bodyBytes > 0, "precondition: the GET body is non-empty");
 });
 
-Deno.test("HEAD on a failing read matches GET's status and headers, still with no body", async () => {
+test("HEAD on a failing read matches GET's status and headers, still with no body", async () => {
 	const failure = fail<Payload>(404, { message: "No such project." });
 	const get = await routeReturning(failure).GET(ctxFor());
 	const head = await routeReturning(failure).HEAD(ctxFor({ method: "HEAD" }));
@@ -183,7 +184,7 @@ Deno.test("HEAD on a failing read matches GET's status and headers, still with n
 
 // #region Conditional requests
 
-Deno.test("a matching If-None-Match yields 304 with no body and no Content-Length", async () => {
+test("a matching If-None-Match yields 304 with no body and no Content-Length", async () => {
 	const route = routeReturning(OK_RESULT);
 	const first = await route.GET(ctxFor());
 	const etag = first.headers.get("ETag")!;
@@ -198,7 +199,7 @@ Deno.test("a matching If-None-Match yields 304 with no body and no Content-Lengt
 	assertEquals(second.headers.get("Cache-Control"), "private, no-cache, must-revalidate");
 });
 
-Deno.test("a stale If-None-Match yields a full 200", async () => {
+test("a stale If-None-Match yields a full 200", async () => {
 	const res = await routeReturning(OK_RESULT).GET(
 		ctxFor({ headers: { "If-None-Match": '"0000000000000000deadbeefdeadbeef"' } }),
 	);
@@ -206,14 +207,14 @@ Deno.test("a stale If-None-Match yields a full 200", async () => {
 	assert((await res.text()).length > 0);
 });
 
-Deno.test("HEAD honours If-None-Match exactly as GET does", async () => {
+test("HEAD honours If-None-Match exactly as GET does", async () => {
 	const route = routeReturning(OK_RESULT);
 	const etag = (await route.GET(ctxFor())).headers.get("ETag")!;
 	const head = await route.HEAD(ctxFor({ method: "HEAD", headers: { "If-None-Match": etag } }));
 	assertEquals(head.status, 304);
 });
 
-Deno.test("a FAILING read is never revalidatable — no ETag, and no-store", async () => {
+test("a FAILING read is never revalidatable — no ETag, and no-store", async () => {
 	// Pins the rule that a 404 must not be pinned by a validator: the resource may start existing.
 	const res = await routeReturning(fail<Payload>(404, { message: "gone" })).GET(
 		ctxFor({ headers: { "If-None-Match": "*" } }),
@@ -227,7 +228,7 @@ Deno.test("a FAILING read is never revalidatable — no ETag, and no-store", asy
 
 // #region OPTIONS and CORS
 
-Deno.test("OPTIONS is a 204 that advertises exactly GET, HEAD, OPTIONS", async () => {
+test("OPTIONS is a 204 that advertises exactly GET, HEAD, OPTIONS", async () => {
 	const ctx = ctxFor({ method: "OPTIONS" });
 	const res = routeReturning(OK_RESULT).OPTIONS(ctx);
 
@@ -242,7 +243,7 @@ Deno.test("OPTIONS is a 204 that advertises exactly GET, HEAD, OPTIONS", async (
 	assert(Number(res.headers.get("Access-Control-Max-Age")) > 0);
 });
 
-Deno.test("OPTIONS echoes a same-origin Origin with credentials", () => {
+test("OPTIONS echoes a same-origin Origin with credentials", () => {
 	const url = new URL(`${ORIGIN}/api/projects/list`);
 	const req = new Request(url, { method: "OPTIONS", headers: { Origin: ORIGIN } });
 	const res = readOptionsResponse(req, url);
@@ -250,7 +251,7 @@ Deno.test("OPTIONS echoes a same-origin Origin with credentials", () => {
 	assertEquals(res.headers.get("Access-Control-Allow-Credentials"), "true");
 });
 
-Deno.test("a cross-origin caller is refused — no ACAO, and never a wildcard", () => {
+test("a cross-origin caller is refused — no ACAO, and never a wildcard", () => {
 	// The security property: these reads are cookie-authenticated and tenant-scoped, so a wildcard
 	// (which is in any case invalid with credentials) would be a cross-tenant disclosure.
 	const url = new URL(`${ORIGIN}/api/projects/list`);
@@ -263,13 +264,13 @@ Deno.test("a cross-origin caller is refused — no ACAO, and never a wildcard", 
 	assertNotEquals(res.headers.get("Access-Control-Allow-Origin"), "*");
 });
 
-Deno.test("responses always vary on Origin, since they differ by it", () => {
+test("responses always vary on Origin, since they differ by it", () => {
 	const url = new URL(`${ORIGIN}/api/projects/list`);
 	const req = new Request(url, { headers: { Origin: ORIGIN } });
 	assertEquals(corsHeaders(req, url).Vary, "Origin");
 });
 
-Deno.test("GET merges Vary rather than letting Origin overwrite Cookie", async () => {
+test("GET merges Vary rather than letting Origin overwrite Cookie", async () => {
 	const url = new URL(`${ORIGIN}/api/projects/list`);
 	const ctx: ReadContext = {
 		req: new Request(url, { headers: { Origin: ORIGIN } }),
@@ -282,7 +283,7 @@ Deno.test("GET merges Vary rather than letting Origin overwrite Cookie", async (
 	assert(vary.includes("Origin"), vary);
 });
 
-Deno.test("methodNotAllowed names the methods that would have worked", () => {
+test("methodNotAllowed names the methods that would have worked", () => {
 	const res = methodNotAllowed();
 	assertEquals(res.status, 405);
 	assertEquals(res.headers.get("Allow"), READ_METHODS);
@@ -299,7 +300,7 @@ function guardRoute() {
 	});
 }
 
-Deno.test("a guard Response is returned on GET and stripped of its body on HEAD", async () => {
+test("a guard Response is returned on GET and stripped of its body on HEAD", async () => {
 	const get = await guardRoute().GET(ctxFor());
 	const head = await guardRoute().HEAD(ctxFor({ method: "HEAD" }));
 
@@ -309,7 +310,7 @@ Deno.test("a guard Response is returned on GET and stripped of its body on HEAD"
 	assertEquals(head.body, null, "a guard must not leak a body through HEAD");
 });
 
-Deno.test("a guard's HEAD headers match its GET headers, field for field", async () => {
+test("a guard's HEAD headers match its GET headers, field for field", async () => {
 	// The regression this pins: the guard branch used to return the resolved Response verbatim on GET
 	// and `new Response(null, …)` on HEAD. The runtime derives Content-Length from the body it is
 	// given, so GET carried one and HEAD did not — a parity break on the one branch the original test
@@ -321,7 +322,7 @@ Deno.test("a guard's HEAD headers match its GET headers, field for field", async
 	assertEquals(dump(head), dump(get));
 });
 
-Deno.test("a guard declares the byte length its body would have had", async () => {
+test("a guard declares the byte length its body would have had", async () => {
 	const get = await guardRoute().GET(ctxFor());
 	const head = await guardRoute().HEAD(ctxFor({ method: "HEAD" }));
 	const bytes = new TextEncoder().encode(await get.text()).byteLength;
@@ -330,7 +331,7 @@ Deno.test("a guard declares the byte length its body would have had", async () =
 	assertEquals(Number(head.headers.get("Content-Length")), bytes);
 });
 
-Deno.test("alsoAllows advertises a route's write verb on OPTIONS and Allow", async () => {
+test("alsoAllows advertises a route's write verb on OPTIONS and Allow", async () => {
 	// Two of the fifteen read routes also serve POST. Advertising only the read verbs tells a client
 	// POST is not allowed when it is — and a browser honours that by failing the preflight.
 	const route = defineReadRoute<Payload>({
@@ -347,7 +348,7 @@ Deno.test("alsoAllows advertises a route's write verb on OPTIONS and Allow", asy
 	assertEquals((await res.arrayBuffer()).byteLength, 0);
 });
 
-Deno.test("alsoAllows does not duplicate a verb the read set already carries", () => {
+test("alsoAllows does not duplicate a verb the read set already carries", () => {
 	const route = defineReadRoute<Payload>({
 		resolve: () => OK_RESULT,
 		toBody: (r) => ({ ok: r.ok, data: r.data }),

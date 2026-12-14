@@ -8,9 +8,11 @@
  * The island and its components import CSS, so they are read as text, never imported.
  */
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const FEATURE = new URL("../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, FEATURE));
+const read = (rel: string) => readFileSync(new URL(rel, FEATURE), "utf8");
 
 const ISLAND = read("islands/WorkspaceRoster.island.tsx");
 const CARD = read("components/WorkspaceCard.tsx");
@@ -29,7 +31,7 @@ function buttons(source: string): string[] {
 	return source.split(/<Button\b/).slice(1).map((chunk) => chunk.slice(0, chunk.indexOf("/>")));
 }
 
-Deno.test("roster gate: no raw <button>, no inline style, no wsp-chip in the canvas or its parts", () => {
+test("roster gate: no raw <button>, no inline style, no wsp-chip in the canvas or its parts", () => {
 	for (const [name, source] of Object.entries(FILES)) {
 		assert(!/<button\b/.test(source), `${name}: a raw <button> — use the ui Button on the matrix`);
 		assert(!/\bstyle=/.test(source), `${name}: an inline style`);
@@ -39,7 +41,7 @@ Deno.test("roster gate: no raw <button>, no inline style, no wsp-chip in the can
 	assert(!/\.wsp-chip\b/.test(SHEET), "the roster sheet styles a chip");
 });
 
-Deno.test("roster gate: the island binds signals — no useEffect, no timer", () => {
+test("roster gate: the island binds signals — no useEffect, no timer", () => {
 	assert(!/\buseEffect\s*\(/.test(ISLAND), "useEffect — the island's effects are useSignalEffect");
 	assert(!/\bsetTimeout\s*\(|\bsetInterval\s*\(/.test(ISLAND), "a timer in the island");
 	assert(!/\buseState\s*\(/.test(ISLAND), "useState — signal-first");
@@ -49,7 +51,7 @@ Deno.test("roster gate: the island binds signals — no useEffect, no timer", ()
 	assert(!ISLAND.includes("pushState("), "a partition change is not a navigation");
 });
 
-Deno.test("roster gate: the head holds no Button; the canvas's Buttons take their tone from the model", () => {
+test("roster gate: the head holds no Button; the canvas's Buttons take their tone from the model", () => {
 	const head = ISLAND.slice(
 		ISLAND.indexOf("{/* #region Head */}"),
 		ISLAND.indexOf("{/* #endregion */}", ISLAND.indexOf("{/* #region Head */}")),
@@ -67,7 +69,7 @@ Deno.test("roster gate: the head holds no Button; the canvas's Buttons take thei
 	}
 });
 
-Deno.test("roster gate: the card's kebab is an icon-only tier-5 Button that stops its own press", () => {
+test("roster gate: the card's kebab is an icon-only tier-5 Button that stops its own press", () => {
 	const [kebab, ...rest] = buttons(CARD);
 	assertEquals(rest.length, 0, "the card draws one Button — its kebab");
 	assert(
@@ -80,7 +82,7 @@ Deno.test("roster gate: the card's kebab is an icon-only tier-5 Button that stop
 	assertEquals((CARD.match(/<a\b/g) ?? []).length, 1, "one anchor per card");
 });
 
-Deno.test("roster gate: the canvas is built on the ui primitives R1 names", () => {
+test("roster gate: the canvas is built on the ui primitives R1 names", () => {
 	// The partitions are a bare Select beside the SortControl in the shared fx-toolbar (Decision #307),
 	// with no count in the bar.
 	assert(!/<TabMenu\b/.test(ISLAND), "the partitions are no longer a TabMenu");
@@ -110,7 +112,7 @@ Deno.test("roster gate: the canvas is built on the ui primitives R1 names", () =
 	assertEquals((EMPTY.match(/<EmptyState\b/g) ?? []).length, 2, "both empty states are EmptyState");
 });
 
-Deno.test("roster gate: a business's first-run points are a body list inside EmptyState (BU1)", () => {
+test("roster gate: a business's first-run points are a body list inside EmptyState (BU1)", () => {
 	const firstRun = EMPTY.slice(
 		EMPTY.indexOf("export function RosterFirstRun"),
 		EMPTY.indexOf("// #endregion", EMPTY.indexOf("export function RosterFirstRun")),
@@ -137,7 +139,7 @@ Deno.test("roster gate: a business's first-run points are a body list inside Emp
 	);
 });
 
-Deno.test("roster gate: the table draws the kind's columns and Spent as MoneyView, no delta (BU1)", () => {
+test("roster gate: the table draws the kind's columns and Spent as MoneyView, no delta (BU1)", () => {
 	assert(
 		/<WorkspaceTable\s+kind=\{props\.kind\}/.test(ISLAND),
 		"the island does not pass the kind",
@@ -169,7 +171,7 @@ Deno.test("roster gate: the table draws the kind's columns and Spent as MoneyVie
 	);
 });
 
-Deno.test("roster gate: the setup meter fills with the kind token, never a fixed severity", () => {
+test("roster gate: the setup meter fills with the kind token, never a fixed severity", () => {
 	const meter = CARD.slice(
 		CARD.indexOf("<ProgressBar"),
 		CARD.indexOf("/>", CARD.indexOf("<ProgressBar")),

@@ -20,15 +20,17 @@ import {
 	TOAST_LOGICAL_ANCHORS,
 	type ToastAnchor,
 } from "./toast-position.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Resolution
-Deno.test("resolveToastAnchor — a canonical anchor passes through unchanged", () => {
+test("resolveToastAnchor — a canonical anchor passes through unchanged", () => {
 	for (const anchor of TOAST_ANCHORS) {
 		assertEquals(resolveToastAnchor(anchor), anchor);
 	}
 });
 
-Deno.test("resolveToastAnchor — every logical spelling maps to a real anchor", () => {
+test("resolveToastAnchor — every logical spelling maps to a real anchor", () => {
 	for (const [logical, canonical] of Object.entries(TOAST_LOGICAL_ANCHORS)) {
 		assertEquals(
 			resolveToastAnchor(logical as keyof typeof TOAST_LOGICAL_ANCHORS),
@@ -42,14 +44,14 @@ Deno.test("resolveToastAnchor — every logical spelling maps to a real anchor",
 	}
 });
 
-Deno.test("resolveToastAnchor — `bottom-end` and `bottom-right` are the SAME anchor", () => {
+test("resolveToastAnchor — `bottom-end` and `bottom-right` are the SAME anchor", () => {
 	// Not a tautology: they are two spellings offered to callers, and the whole point of offering
 	// both is that they never diverge into two rules that could be styled differently.
 	assertEquals(resolveToastAnchor("bottom-end"), resolveToastAnchor("bottom-right"));
 	assertEquals(resolveToastAnchor("bottom-start"), resolveToastAnchor("bottom-left"));
 });
 
-Deno.test("resolveToastAnchor — omitted, empty and unknown all fall back to the default", () => {
+test("resolveToastAnchor — omitted, empty and unknown all fall back to the default", () => {
 	assertEquals(resolveToastAnchor(undefined), DEFAULT_TOAST_POSITION);
 	// Reachable from JavaScript the type-checker never saw — an API response, a config value, a
 	// hand-written island prop. The fallback is what stops it becoming an invisible stack.
@@ -57,7 +59,7 @@ Deno.test("resolveToastAnchor — omitted, empty and unknown all fall back to th
 	assertEquals(resolveToastAnchor("" as ToastAnchor), DEFAULT_TOAST_POSITION);
 });
 
-Deno.test("the default has not moved", () => {
+test("the default has not moved", () => {
 	// Pinned deliberately. Every mount passes `position` explicitly today, so the only thing a
 	// changed default could do is silently relocate a stack somebody adds later.
 	assertEquals(DEFAULT_TOAST_POSITION, "top-right");
@@ -65,7 +67,7 @@ Deno.test("the default has not moved", () => {
 // #endregion
 
 // #region The stylesheet half
-const css = await Deno.readTextFile(new URL("../styles/toast.css", import.meta.url));
+const css = await readFile(new URL("../styles/toast.css", import.meta.url), "utf8");
 
 /** The declaration block for one anchor's rule, or `null` when the sheet has no rule for it. */
 function blockFor(anchor: ToastAnchor): string | null {
@@ -76,7 +78,7 @@ function blockFor(anchor: ToastAnchor): string | null {
 	return end === -1 ? null : css.slice(start, end);
 }
 
-Deno.test("every anchor the resolver can return has a rule in toast.css", () => {
+test("every anchor the resolver can return has a rule in toast.css", () => {
 	for (const anchor of TOAST_ANCHORS) {
 		assert(
 			blockFor(anchor) !== null,
@@ -85,7 +87,7 @@ Deno.test("every anchor the resolver can return has a rule in toast.css", () => 
 	}
 });
 
-Deno.test("no anchor is positioned with a physical inset", () => {
+test("no anchor is positioned with a physical inset", () => {
 	// `left`/`right` do not mirror. One of these anywhere in the block would pin that stack to a
 	// physical side of the viewport while its siblings follow the reading direction.
 	for (const anchor of TOAST_ANCHORS) {
@@ -94,7 +96,7 @@ Deno.test("no anchor is positioned with a physical inset", () => {
 	}
 });
 
-Deno.test("the centred anchors centre with auto margins, never with translateX", () => {
+test("the centred anchors centre with auto margins, never with translateX", () => {
 	for (const anchor of ["top-center", "center", "bottom-center"] as const) {
 		const block = blockFor(anchor)!;
 		assert(
@@ -108,7 +110,7 @@ Deno.test("the centred anchors centre with auto margins, never with translateX",
 	}
 });
 
-Deno.test("`center` still centres on the block axis, which translateY does correctly", () => {
+test("`center` still centres on the block axis, which translateY does correctly", () => {
 	// The horizontal fix must not take the vertical centring with it: direction does not affect the
 	// block axis, and `inset-block: 0` would stretch the stack rather than centre it.
 	const block = blockFor("center")!;

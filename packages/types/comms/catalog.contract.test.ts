@@ -8,11 +8,13 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { KNOWN_NOTIFICATION_TYPES, NOTIFICATION_TYPE_ALIASES } from "./catalog.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 const MIGRATIONS = new URL("supabase/migrations/", REPO);
 const BACKEND = new URL("packages/backend/services/", REPO);
-const read = (url: URL) => Deno.readTextFileSync(url).replace(/\r\n/g, "\n");
+const read = (url: URL) => readFileSync(url, "utf8").replace(/\r\n/g, "\n");
 
 /** `p_kind` / `v_kind` are always one of these (`p_kind NOT IN ('team', 'business')`, 00001020). */
 const WORKSPACE_KINDS = ["team", "business"];
@@ -63,7 +65,7 @@ function keysOf(expr: string, file: string, sql: string): string[] {
 
 function emittedBySql(): Map<string, string> {
 	const out = new Map<string, string>();
-	for (const entry of Deno.readDirSync(MIGRATIONS)) {
+	for (const entry of readdirSync(MIGRATIONS, { withFileTypes: true })) {
 		if (!entry.name.endsWith(".sql")) continue;
 		// Comments carry example calls; drop them before scanning.
 		const sql = read(new URL(entry.name, MIGRATIONS)).replace(/--[^\n]*/g, "");
@@ -81,8 +83,8 @@ function emittedBySql(): Map<string, string> {
 }
 
 function emittedByBackend(dir = BACKEND, out = new Map<string, string>()): Map<string, string> {
-	for (const entry of Deno.readDirSync(dir)) {
-		if (entry.isDirectory) emittedByBackend(new URL(`${entry.name}/`, dir), out);
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) emittedByBackend(new URL(`${entry.name}/`, dir), out);
 		else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
 			for (
 				const m of read(new URL(entry.name, dir)).matchAll(
@@ -116,7 +118,7 @@ function seededRow(key: string): string[] {
 }
 // #endregion
 
-Deno.test("every key emitted by a migration or a backend service is catalogued", () => {
+test("every key emitted by a migration or a backend service is catalogued", () => {
 	const catalog = seededCatalog();
 	const known = new Set([...catalog.keys(), ...[...catalog.values()].flat()]);
 	const emitted = new Map([...emittedBySql(), ...emittedByBackend()]);
@@ -125,7 +127,7 @@ Deno.test("every key emitted by a migration or a backend service is catalogued",
 	assertEquals(missing, [], "emitted but not in 00005010_seed_notification_catalog.sql");
 });
 
-Deno.test("a message notice is emitted, and links what its emitter passes (COMMS MS4)", () => {
+test("a message notice is emitted, and links what its emitter passes (COMMS MS4)", () => {
 	const emitted = emittedBySql();
 	for (const key of ["message.new", "message.mention"]) {
 		assertEquals(
@@ -151,7 +153,7 @@ Deno.test("a message notice is emitted, and links what its emitter passes (COMMS
 	);
 });
 
-Deno.test("the TypeScript catalog mirrors the seed exactly", () => {
+test("the TypeScript catalog mirrors the seed exactly", () => {
 	const catalog = seededCatalog();
 	assertEquals([...KNOWN_NOTIFICATION_TYPES].sort(), [...catalog.keys()].sort());
 	const aliases = Object.fromEntries(

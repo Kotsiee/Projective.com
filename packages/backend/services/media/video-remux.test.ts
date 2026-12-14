@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { remuxOnNode, VIDEO_UNREADABLE } from "./video-remux.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const NODE = { url: "http://127.0.0.1:8443", token: "t".repeat(64) };
@@ -21,7 +22,7 @@ async function hex(bytes: Uint8Array): Promise<string> {
 const VIDEO = { bytes: mp4Bytes(), mime: "video/mp4", ext: "mp4" };
 // #endregion
 
-Deno.test("remux — the video and its purpose go to /remux/video with the bearer; the answer is the stripped file", async () => {
+test("remux — the video and its purpose go to /remux/video with the bearer; the answer is the stripped file", async () => {
 	const body = mp4Bytes();
 	let seen: { url: string; init: RequestInit } | null = null;
 	const out = await remuxOnNode(NODE, VIDEO, "showcase", "item-1", async (url, init) => {
@@ -50,7 +51,7 @@ Deno.test("remux — the video and its purpose go to /remux/video with the beare
 	assert(form.get("video") instanceof Blob);
 });
 
-Deno.test("remux — a body that does not hash to the node's header is not trusted (unavailable)", async () => {
+test("remux — a body that does not hash to the node's header is not trusted (unavailable)", async () => {
 	const out = await remuxOnNode(NODE, VIDEO, "showcase", "item-1", () =>
 		Promise.resolve(
 			new Response(mp4Bytes() as BodyInit, {
@@ -61,7 +62,7 @@ Deno.test("remux — a body that does not hash to the node's header is not trust
 	assertEquals(out, { kind: "unavailable" });
 });
 
-Deno.test("remux — an answer that is not a showcase video is refused, whatever the node called it", async () => {
+test("remux — an answer that is not a showcase video is refused, whatever the node called it", async () => {
 	const text = new TextEncoder().encode("this is a text file renamed video.mp4\n");
 	const out = await remuxOnNode(
 		NODE,
@@ -77,7 +78,7 @@ Deno.test("remux — an answer that is not a showcase video is refused, whatever
 	assertEquals(out, { kind: "refused", message: VIDEO_UNREADABLE });
 });
 
-Deno.test("remux — the node's 415, 413 and 400 refuse; its 503, a 401 and no answer are unavailable", async () => {
+test("remux — the node's 415, 413 and 400 refuse; its 503, a 401 and no answer are unavailable", async () => {
 	for (const status of [415, 413, 400]) {
 		const out = await remuxOnNode(
 			NODE,

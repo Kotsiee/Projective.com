@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { createModalStack } from "@ui/overlay/core/modal-stack.ts";
 import type { AssetItem } from "../types/file-types.ts";
 import { handOffPicks, PICKER_HANDOFF_KEY, takePicks } from "./picker-frame.ts";
+import { test } from "@projective/testing";
 
 function asset(id: string): AssetItem {
 	return {
@@ -49,7 +50,7 @@ function asset(id: string): AssetItem {
 
 const ids = (assets: readonly AssetItem[]) => assets.map((a) => a.id);
 
-Deno.test("picker handoff: appends across picks and de-duplicates by id", () => {
+test("picker handoff: appends across picks and de-duplicates by id", () => {
 	const stack = createModalStack<"ticket" | "picker">();
 	const ticket = stack.open("ticket", "t1");
 	handOffPicks(stack, ticket.uid, [asset("a"), asset("b")]);
@@ -57,14 +58,14 @@ Deno.test("picker handoff: appends across picks and de-duplicates by id", () => 
 	assertEquals(ids(stack.read<AssetItem[]>(ticket.uid, PICKER_HANDOFF_KEY, [])), ["a", "b", "c"]);
 });
 
-Deno.test("picker handoff: an empty pick writes nothing", () => {
+test("picker handoff: an empty pick writes nothing", () => {
 	const stack = createModalStack<"ticket">();
 	const ticket = stack.open("ticket", "t1");
 	handOffPicks(stack, ticket.uid, []);
 	assertEquals(stack.has(ticket.uid, PICKER_HANDOFF_KEY), false);
 });
 
-Deno.test("picker handoff: take reads once, then clears", () => {
+test("picker handoff: take reads once, then clears", () => {
 	const stack = createModalStack<"ticket">();
 	const ticket = stack.open("ticket", "t1");
 	assertEquals(takePicks(stack, ticket.uid), []);
@@ -73,7 +74,7 @@ Deno.test("picker handoff: take reads once, then clears", () => {
 	assertEquals(takePicks(stack, ticket.uid), []);
 });
 
-Deno.test("picker handoff: entries are isolated per frame", () => {
+test("picker handoff: entries are isolated per frame", () => {
 	const stack = createModalStack<"ticket">();
 	const first = stack.open("ticket", "t1");
 	const second = stack.push("ticket", "t2");
@@ -82,7 +83,7 @@ Deno.test("picker handoff: entries are isolated per frame", () => {
 	assertEquals(ids(takePicks(stack, first.uid)), ["a"]);
 });
 
-Deno.test("picker handoff: popping the picker frame keeps the requester's picks", () => {
+test("picker handoff: popping the picker frame keeps the requester's picks", () => {
 	const stack = createModalStack<"ticket" | "picker">();
 	const ticket = stack.open("ticket", "t1");
 	stack.push("picker", "lib");
@@ -91,7 +92,7 @@ Deno.test("picker handoff: popping the picker frame keeps the requester's picks"
 	assertEquals(ids(takePicks(stack, ticket.uid)), ["a"]);
 });
 
-Deno.test("picker handoff: closing the chain drops picks nobody took", () => {
+test("picker handoff: closing the chain drops picks nobody took", () => {
 	const stack = createModalStack<"ticket" | "picker">();
 	const ticket = stack.open("ticket", "t1");
 	stack.push("picker", "lib");

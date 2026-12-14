@@ -11,6 +11,7 @@ import {
 	LegalDocSchema,
 	LegalVersionSchema,
 } from "./legal.ts";
+import { test } from "@projective/testing";
 
 const VALID: LegalDoc = {
 	id: "terms-of-service",
@@ -25,18 +26,18 @@ const VALID: LegalDoc = {
 	sections: [{ id: "about", heading: "About", body: [{ type: "p", content: "Text." }] }],
 };
 
-Deno.test("LegalDocSchema: a draft version parses", () => {
+test("LegalDocSchema: a draft version parses", () => {
 	assert(LegalDocSchema.safeParse(VALID).success);
 });
 
-Deno.test("LegalDocSchema: the slug is one of the legal documents", () => {
+test("LegalDocSchema: the slug is one of the legal documents", () => {
 	assertFalse(LegalDocSchema.safeParse({ ...VALID, slug: "refunds" }).success);
 	for (const slug of LEGAL_DOCUMENT_SLUGS) {
 		assert(LegalDocSchema.safeParse({ ...VALID, slug }).success, slug);
 	}
 });
 
-Deno.test("LegalDocSchema: versions are MAJOR.MINOR", () => {
+test("LegalDocSchema: versions are MAJOR.MINOR", () => {
 	for (const ok of ["1.0", "2.1", "10.12", "0.9"]) {
 		assert(LegalVersionSchema.safeParse(ok).success, ok);
 	}
@@ -45,12 +46,12 @@ Deno.test("LegalDocSchema: versions are MAJOR.MINOR", () => {
 	}
 });
 
-Deno.test("LegalDocSchema: a review cannot pre-date the text it signed off", () => {
+test("LegalDocSchema: a review cannot pre-date the text it signed off", () => {
 	assertFalse(LegalDocSchema.safeParse({ ...VALID, reviewedAt: "2026-10-01" }).success);
 	assert(LegalDocSchema.safeParse({ ...VALID, reviewedAt: "2026-10-20" }).success);
 });
 
-Deno.test("LegalDocSchema: keeps the shared anchor rule (duplicate and reserved ids refused)", () => {
+test("LegalDocSchema: keeps the shared anchor rule (duplicate and reserved ids refused)", () => {
 	const body = [{ type: "p" as const, content: "x" }];
 	assertFalse(
 		LegalDocSchema.safeParse({
@@ -64,7 +65,7 @@ Deno.test("LegalDocSchema: keeps the shared anchor rule (duplicate and reserved 
 	);
 });
 
-Deno.test("isLegalSlug: documents yes, the reserved workspace segment never", () => {
+test("isLegalSlug: documents yes, the reserved workspace segment never", () => {
 	assertEquals(LEGAL_RESERVED_SLUGS, ["workspace", "verify", "notice"]);
 	assertFalse(isLegalSlug("workspace"));
 	assertFalse(isLegalSlug(""));

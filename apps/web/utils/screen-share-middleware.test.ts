@@ -2,6 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import standaloneGuard from "../routes/(standalone)/_middleware.ts";
 import { resolveScreenShare } from "./screen-share-context.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 const ROUTES = new URL("../routes/", import.meta.url);
 const ROOT_MIDDLEWARE = "_middleware.ts";
@@ -12,9 +14,9 @@ async function routeFiles(
 	rel = "",
 ): Promise<Map<string, string>> {
 	const files = new Map<string, string>();
-	for await (const entry of Deno.readDir(dir)) {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
 		const path = `${rel}${entry.name}`;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			const nested = await routeFiles(
 				match,
 				new URL(`${encodeURIComponent(entry.name)}/`, dir),
@@ -22,7 +24,7 @@ async function routeFiles(
 			);
 			for (const [key, source] of nested) files.set(key, source);
 		} else if (/\.tsx?$/.test(entry.name) && match(path)) {
-			files.set(path, await Deno.readTextFile(new URL(encodeURIComponent(entry.name), dir)));
+			files.set(path, await readFile(new URL(encodeURIComponent(entry.name), dir), "utf8"));
 		}
 	}
 	return files;
@@ -40,13 +42,13 @@ function asMiddleware(guard: unknown): Middleware {
 	return guard as Middleware;
 }
 
-Deno.test("screen share — the root middleware stamps ctx.state.screenShare from the resolver", async () => {
-	const source = await Deno.readTextFile(new URL(ROOT_MIDDLEWARE, ROUTES));
+test("screen share — the root middleware stamps ctx.state.screenShare from the resolver", async () => {
+	const source = await readFile(new URL(ROOT_MIDDLEWARE, ROUTES), "utf8");
 	assert(source.includes("ctx.state.screenShare = resolveScreenShare(ctx.req);"));
 	assert(source.includes("runWithScreenShare("));
 });
 
-Deno.test("screen share — no group middleware writes or replaces ctx.state.screenShare", async () => {
+test("screen share — no group middleware writes or replaces ctx.state.screenShare", async () => {
 	const groups = await routeFiles((path) =>
 		path !== ROOT_MIDDLEWARE && path.endsWith("/_middleware.ts")
 	);
@@ -67,14 +69,14 @@ Deno.test("screen share — no group middleware writes or replaces ctx.state.scr
  * `_layout.tsx` files and keeps the app wrapper (Fresh composes `_app` unless `skipAppWrapper` is set),
  * so a shell-less page such as the `/meet` lobby (Decision #703) still renders through `_app.tsx`.
  */
-Deno.test("screen share — no route opts out of the app wrapper", async () => {
+test("screen share — no route opts out of the app wrapper", async () => {
 	const routes = await routeFiles(() => true);
 	for (const [path, source] of routes) {
 		assert(!/skipAppWrapper/.test(source), `${path} opts out of _app.tsx`);
 	}
 });
 
-Deno.test("screen share — the standalone guard keeps the root middleware's answer", async () => {
+test("screen share — the standalone guard keeps the root middleware's answer", async () => {
 	for (const cookie of ["pj.screen_share=1", "pj.screen_share=0"]) {
 		const req = new Request("http://localhost/inspect/fil-x", { headers: { cookie } });
 		const state: State = { screenShare: resolveScreenShare(req) };

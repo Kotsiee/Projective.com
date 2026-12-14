@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { AmlSignalsReadSchema } from "@projective/types/finance";
 import { type RawAmlSignals, toAmlSignals } from "./aml-signals.ts";
+import { test } from "@projective/testing";
 
 /*
  * finance.read_aml_signals → AmlSignalsRead (LEGAL_COMPLIANCE LG7, Decision #529). An operator reads
@@ -81,7 +82,7 @@ function raw(): RawAmlSignals {
 }
 // #endregion
 
-Deno.test("aml signals: every kind maps to the camelCase read and parses, newest first", () => {
+test("aml signals: every kind maps to the camelCase read and parses, newest first", () => {
 	const read = toAmlSignals(raw());
 	assertEquals(AmlSignalsReadSchema.parse(read), read);
 	assertEquals(read.holdEnabled, false);
@@ -118,7 +119,7 @@ Deno.test("aml signals: every kind maps to the camelCase read and parses, newest
 	});
 });
 
-Deno.test("aml signals: an unknown kind or facts that do not parse are dropped, never guessed", () => {
+test("aml signals: an unknown kind or facts that do not parse are dropped, never guessed", () => {
 	const input = raw();
 	input.signals!.push({ ...input.signals![2], kind: "structuring" });
 	input.signals!.push({
@@ -129,7 +130,7 @@ Deno.test("aml signals: an unknown kind or facts that do not parse are dropped, 
 	assertEquals(toAmlSignals(input).signals.length, 3);
 });
 
-Deno.test("aml signals: an empty answer reads as no signals, zero counts and the hold off", () => {
+test("aml signals: an empty answer reads as no signals, zero counts and the hold off", () => {
 	assertEquals(toAmlSignals(null), {
 		asOf: new Date(0).toISOString(),
 		holdEnabled: false,

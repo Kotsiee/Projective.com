@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { MailMessage } from "./transport.ts";
 import { sendEmailVerification, verificationLink } from "./verification-mailer.ts";
+import { test } from "@projective/testing";
 
 const TOKEN = "ab".repeat(32);
 
@@ -9,7 +10,7 @@ function recorder() {
 	return { lines, log: (line: string) => lines.push(line) };
 }
 
-Deno.test("verificationLink — absolute, on the verify route, token encoded", () => {
+test("verificationLink — absolute, on the verify route, token encoded", () => {
 	assertEquals(
 		verificationLink("http://localhost:3000/", TOKEN),
 		`http://localhost:3000/api/user/emails/verify?token=${TOKEN}`,
@@ -20,7 +21,7 @@ Deno.test("verificationLink — absolute, on the verify route, token encoded", (
 	);
 });
 
-Deno.test("sendEmailVerification — no transport, development: the link is logged under [dev mail]", async () => {
+test("sendEmailVerification — no transport, development: the link is logged under [dev mail]", async () => {
 	const info = recorder();
 	const warn = recorder();
 	const outcome = await sendEmailVerification(
@@ -34,7 +35,7 @@ Deno.test("sendEmailVerification — no transport, development: the link is logg
 	assertEquals(warn.lines, []);
 });
 
-Deno.test("sendEmailVerification — no transport, production: unavailable, and the token is never logged", async () => {
+test("sendEmailVerification — no transport, production: unavailable, and the token is never logged", async () => {
 	const info = recorder();
 	const warn = recorder();
 	const outcome = await sendEmailVerification(
@@ -48,7 +49,7 @@ Deno.test("sendEmailVerification — no transport, production: unavailable, and 
 	assertEquals(warn.lines[0].includes("me@example.com"), false);
 });
 
-Deno.test("sendEmailVerification — a transport sends the link; a failing one is unavailable", async () => {
+test("sendEmailVerification — a transport sends the link; a failing one is unavailable", async () => {
 	const sent: MailMessage[] = [];
 	const outcome = await sendEmailVerification(
 		{ to: "me@example.com", token: TOKEN, appUrl: "https://projective.example" },

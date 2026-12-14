@@ -1,10 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
 import type { MenuItem } from "../../types/mod.ts";
 import { absoluteHref, composeMenu, linkActionItems, linkOpenItem } from "./link-actions.ts";
+import { test } from "@projective/testing";
 
 const keys = (rows: MenuItem[]) => rows.map((row) => row.separator ? "|" : row.key);
 
-Deno.test("linkActionItems offers Open, new tab, copy, share and save in order", () => {
+test("linkActionItems offers Open, new tab, copy, share and save in order", () => {
 	const rows = linkActionItems({
 		href: "/projects/prj-1",
 		title: "Site",
@@ -22,14 +23,14 @@ Deno.test("linkActionItems offers Open, new tab, copy, share and save in order",
 	assertEquals(rows[1].target, "_blank");
 });
 
-Deno.test("linkActionItems drops Share without a share flow or device sheet, and Save without state", () => {
+test("linkActionItems drops Share without a share flow or device sheet, and Save without state", () => {
 	const nav = globalThis.navigator as { share?: unknown };
 	if (typeof nav.share === "function") return;
 	const rows = linkActionItems({ href: "/x", title: "X" });
 	assertEquals(keys(rows), ["link-open", "link-open-new-tab", "link-copy"]);
 });
 
-Deno.test("linkActionItems honours include order and names a saved item's removal", () => {
+test("linkActionItems honours include order and names a saved item's removal", () => {
 	const rows = linkActionItems({
 		href: "/x",
 		title: "X",
@@ -40,7 +41,7 @@ Deno.test("linkActionItems honours include order and names a saved item's remova
 	assertEquals(rows[0].label, "Remove from saved");
 });
 
-Deno.test("linkActionItems makes Save a split row when it carries save-to-list rows", () => {
+test("linkActionItems makes Save a split row when it carries save-to-list rows", () => {
 	const [row] = linkActionItems({
 		href: "/x",
 		title: "X",
@@ -63,7 +64,7 @@ Deno.test("linkActionItems makes Save a split row when it carries save-to-list r
 	assertEquals(plain.items, undefined);
 });
 
-Deno.test("linkActionItems runs the caller's share flow", () => {
+test("linkActionItems runs the caller's share flow", () => {
 	let shared = 0;
 	const [row] = linkActionItems({
 		href: "/x",
@@ -75,14 +76,14 @@ Deno.test("linkActionItems runs the caller's share flow", () => {
 	assertEquals(shared, 1);
 });
 
-Deno.test("composeMenu joins non-empty groups with one separator each", () => {
+test("composeMenu joins non-empty groups with one separator each", () => {
 	const a: MenuItem[] = [{ key: "a" }];
 	const b: MenuItem[] = [{ key: "b" }];
 	assertEquals(keys(composeMenu(a, [], b)), ["a", "|", "b"]);
 	assertEquals(composeMenu([], []), []);
 });
 
-Deno.test("linkOpenItem is an Open row that unfolds the ways to open and copy it", () => {
+test("linkOpenItem is an Open row that unfolds the ways to open and copy it", () => {
 	const row = linkOpenItem({ href: "/messages/t-1", label: "Mara" });
 	assertEquals(row.url, "/messages/t-1");
 	assertEquals(row.label, "Mara");
@@ -99,13 +100,13 @@ Deno.test("linkOpenItem is an Open row that unfolds the ways to open and copy it
 	assertEquals(pictured.label, "Open");
 });
 
-Deno.test("linkOpenItem can leave Copy link to its host and open only on right-click", () => {
+test("linkOpenItem can leave Copy link to its host and open only on right-click", () => {
 	const row = linkOpenItem({ href: "/saved", copy: false, submenuOn: "contextmenu" });
 	assertEquals(keys(row.items!), ["link-open", "link-open-new-tab", "link-open-new-window"]);
 	assertEquals(row.submenuOn, "contextmenu");
 });
 
-Deno.test("absoluteHref leaves an href alone outside a document", () => {
+test("absoluteHref leaves an href alone outside a document", () => {
 	const href = absoluteHref("/x");
 	assert(href === "/x" || href.endsWith("/x"));
 });

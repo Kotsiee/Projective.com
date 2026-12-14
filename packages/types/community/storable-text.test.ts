@@ -7,6 +7,7 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
 import { NewsletterSubscribeSchema } from "./newsletter.ts";
 import { HelpFeedbackInputSchema } from "./help-feedback.ts";
 import { FeedbackIdeaCreateSchema, FeedbackModerationSchema } from "./feedback.ts";
+import { test } from "@projective/testing";
 
 const NUL = "\u0000";
 const LONE = "\ud800";
@@ -20,7 +21,7 @@ function firstIssue(
 	return issue ? { path: issue.path.join("."), message: issue.message } : null;
 }
 
-Deno.test("newsletter: a NUL or a lone surrogate in the address is the email field's error", () => {
+test("newsletter: a NUL or a lone surrogate in the address is the email field's error", () => {
 	for (const bad of [NUL, LONE, "\u0007"]) {
 		const issue = firstIssue(
 			NewsletterSubscribeSchema.safeParse({ email: `reader${bad}.1@example.com` }),
@@ -30,7 +31,7 @@ Deno.test("newsletter: a NUL or a lone surrogate in the address is the email fie
 	assert(NewsletterSubscribeSchema.safeParse({ email: "reader.1@example.com" }).success);
 });
 
-Deno.test("help feedback: a comment with a NUL or a lone surrogate is the comment's error", () => {
+test("help feedback: a comment with a NUL or a lone surrogate is the comment's error", () => {
 	for (const bad of [NUL, LONE]) {
 		const issue = firstIssue(
 			HelpFeedbackInputSchema.safeParse({
@@ -49,7 +50,7 @@ Deno.test("help feedback: a comment with a NUL or a lone surrogate is the commen
 	assert(ok.success);
 });
 
-Deno.test("feedback idea: title, impact and details each refuse unstorable text by name", () => {
+test("feedback idea: title, impact and details each refuse unstorable text by name", () => {
 	const idea = {
 		title: "Bulk export of invoices",
 		category: "other",
@@ -67,7 +68,7 @@ Deno.test("feedback idea: title, impact and details each refuse unstorable text 
 	}
 });
 
-Deno.test("feedback moderation: a note or a response with a NUL is refused", () => {
+test("feedback moderation: a note or a response with a NUL is refused", () => {
 	assertFalse(FeedbackModerationSchema.safeParse({ status: "ready", note: `n${NUL}` }).success);
 	assertFalse(FeedbackModerationSchema.safeParse({ response: `r${LONE}` }).success);
 	assert(FeedbackModerationSchema.safeParse({ status: "ready", note: "Planned for Q1." }).success);

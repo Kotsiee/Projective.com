@@ -14,6 +14,7 @@ import {
 	toBenchEntry,
 } from "./live-bench.ts";
 import type { LiveActor } from "./live-support.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-10-17T12:00:00Z");
 
@@ -69,7 +70,7 @@ const ACTOR = {
 // #endregion
 
 // #region toBenchEntry
-Deno.test("toBenchEntry: a freelancer row — handle, name, contact, and the rating to 2 dp", () => {
+test("toBenchEntry: a freelancer row — handle, name, contact, and the rating to 2 dp", () => {
 	const entry = toBenchEntry(rawFreelancer(), NOW);
 	assert(entry);
 	assertEquals(entry.kind, "freelancer");
@@ -81,14 +82,14 @@ Deno.test("toBenchEntry: a freelancer row — handle, name, contact, and the rat
 	assertEquals(entry.lastWorkedAt, "2026-10-02T14:14:10.690Z");
 });
 
-Deno.test("toBenchEntry: a team row's Message reaches its owner", () => {
+test("toBenchEntry: a team row's Message reaches its owner", () => {
 	const entry = toBenchEntry(rawTeam(), NOW);
 	assert(entry);
 	assertEquals(entry.kind, "team");
 	assertEquals(entry.contact, { handle: "inesduarte", name: "Inês Duarte" });
 });
 
-Deno.test("toBenchEntry: no reviews is a null average, never a zero", () => {
+test("toBenchEntry: no reviews is a null average, never a zero", () => {
 	assertEquals(toBenchEntry(rawTeam(), NOW)?.rating, { average: null, count: 0 });
 	assertEquals(
 		toBenchEntry(rawFreelancer({ rating_average: "4.5", rating_count: 0 }), NOW)?.rating,
@@ -96,7 +97,7 @@ Deno.test("toBenchEntry: no reviews is a null average, never a zero", () => {
 	);
 });
 
-Deno.test("toBenchEntry: last worked reads Now while working, a date after, a dash when undated", () => {
+test("toBenchEntry: last worked reads Now while working, a date after, a dash when undated", () => {
 	assertEquals(toBenchEntry(rawFreelancer({ live_now: true }), NOW)?.lastWorkedLabel, "Now");
 	assertEquals(toBenchEntry(rawFreelancer(), NOW)?.lastWorkedLabel, "2 Oct");
 	assertEquals(
@@ -109,7 +110,7 @@ Deno.test("toBenchEntry: last worked reads Now while working, a date after, a da
 	);
 });
 
-Deno.test("toBenchEntry: the caller's profile flags ride the row; only an explicit true opens a link", () => {
+test("toBenchEntry: the caller's profile flags ride the row; only an explicit true opens a link", () => {
 	const open = toBenchEntry(rawTeam(), NOW);
 	assertEquals([open?.profileVisible, open?.viewerManages], [true, false]);
 	const managed = toBenchEntry(rawTeam({ viewer_manages: true }), NOW);
@@ -120,13 +121,13 @@ Deno.test("toBenchEntry: the caller's profile flags ride the row; only an explic
 	assertEquals([drifted?.profileVisible, drifted?.viewerManages], [false, false]);
 });
 
-Deno.test("toBenchEntry: a drifted row is dropped, not repaired", () => {
+test("toBenchEntry: a drifted row is dropped, not repaired", () => {
 	assertStrictEquals(toBenchEntry(rawFreelancer({ handle: null }), NOW), null);
 	assertStrictEquals(toBenchEntry(rawFreelancer({ engagements: 0 }), NOW), null);
 	assertStrictEquals(toBenchEntry(rawFreelancer({ kind: "business" }), NOW), null);
 });
 
-Deno.test("toBenchEntry: no avatar object is an empty avatar (initials); a nameless party shows its handle", () => {
+test("toBenchEntry: no avatar object is an empty avatar (initials); a nameless party shows its handle", () => {
 	const entry = toBenchEntry(rawFreelancer({ name: "  ", contact_name: null }), NOW);
 	assertEquals(entry?.avatar, "");
 	assertEquals(entry?.name, "marisdelacroix");
@@ -150,7 +151,7 @@ async function readWith(answer: RawBenchAnswer | null) {
 	}
 }
 
-Deno.test("readBench: one RPC — get_business_bench by handle — and a schema-valid bench", async () => {
+test("readBench: one RPC — get_business_bench by handle — and a schema-valid bench", async () => {
 	const { res, calls, args } = await readWith({
 		status: "ok",
 		entries: [rawFreelancer({ live_now: true }), rawTeam(), rawFreelancer({ handle: null })],
@@ -162,12 +163,12 @@ Deno.test("readBench: one RPC — get_business_bench by handle — and a schema-
 	BusinessBenchSchema.parse(res.data);
 });
 
-Deno.test("readBench: an empty bench is an empty list", async () => {
+test("readBench: an empty bench is an empty list", async () => {
 	const { res } = await readWith({ status: "ok", entries: null });
 	assertEquals(res.data, { entries: [] });
 });
 
-Deno.test("readBench: not_found is 404, forbidden is 403", async () => {
+test("readBench: not_found is 404, forbidden is 403", async () => {
 	assertEquals((await readWith({ status: "not_found" })).res.status, 404);
 	assertEquals((await readWith(null)).res.status, 404);
 	const forbidden = (await readWith({ status: "forbidden" })).res;
@@ -175,7 +176,7 @@ Deno.test("readBench: not_found is 404, forbidden is 403", async () => {
 	assertEquals(forbidden.message, "Only members who can hire see the bench.");
 });
 
-Deno.test("readBench: a database refusal passes straight through", async () => {
+test("readBench: a database refusal passes straight through", async () => {
 	const refusal = fail(401, { message: "Your session has expired. Sign in again." });
 	const rpc = stub(
 		benchIo,

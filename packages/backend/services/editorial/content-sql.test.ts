@@ -8,6 +8,8 @@ import {
 	editorialContent,
 } from "./editorial-source.ts";
 import { EDITORIAL_SEEDS } from "./content/mod.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The editorial seed generator: what each value becomes in SQL, the shape of a table's upsert, and —
@@ -16,7 +18,7 @@ import { EDITORIAL_SEEDS } from "./content/mod.ts";
  */
 
 // #region Literals
-Deno.test("scalars, NULL and DEFAULT", () => {
+test("scalars, NULL and DEFAULT", () => {
 	assertEquals(sqlValue("it's"), "'it''s'");
 	assertEquals(sqlValue(42), "42");
 	assertEquals(sqlValue(true), "true");
@@ -26,20 +28,20 @@ Deno.test("scalars, NULL and DEFAULT", () => {
 	assertEquals(sqlValue("ready", "community.idea_status"), "'ready'::community.idea_status");
 });
 
-Deno.test("an array is jsonb unless its cast names an array type", () => {
+test("an array is jsonb unless its cast names an array type", () => {
 	assertEquals(sqlValue(["a", "b"], "text[]"), "ARRAY['a', 'b']::text[]");
 	assertEquals(sqlValue([], "text[]"), "'{}'::text[]");
 	assertEquals(sqlValue(["a"]), `'["a"]'::jsonb`);
 });
 
-Deno.test("JSON is quoted for SQL and survives quotes and backslashes", () => {
+test("JSON is quoted for SQL and survives quotes and backslashes", () => {
 	const body = [{ type: "p", text: `Don't "quote" me \\ please` }];
 	const literal = sqlValue(body);
 	assertEquals(literal, `'${JSON.stringify(body).replace(/'/g, "''")}'::jsonb`);
 	assertStringIncludes(literal, "Don''t");
 });
 
-Deno.test("values SQL cannot hold are refused", () => {
+test("values SQL cannot hold are refused", () => {
 	assertThrows(() => sqlValue(Number.NaN), TypeError, "finite");
 	assertThrows(() => sqlValue("a\0b"), TypeError, "NUL");
 	assertThrows(() => sqlValue([{ nested: true }], "text[]"), TypeError, "scalars");
@@ -49,11 +51,11 @@ Deno.test("values SQL cannot hold are refused", () => {
 	assertThrows(() => sqlValue({ deep: [{ deeper: ["\0"] }] }), TypeError, "jsonb");
 });
 
-Deno.test("a literal backslash-u0000 in a jsonb string is text, not NUL, and is kept", () => {
+test("a literal backslash-u0000 in a jsonb string is text, not NUL, and is kept", () => {
 	assertEquals(sqlValue({ code: "\\u0000" }), `'{"code":"\\\\u0000"}'::jsonb`);
 });
 
-Deno.test("column names are validated and double-quoted", () => {
+test("column names are validated and double-quoted", () => {
 	assertEquals(sqlIdentifier("order"), `"order"`);
 	assertEquals(sqlIdentifier("published_on"), `"published_on"`);
 	for (const bad of ["Order", "two words", `x"y`, "1st", "a-b", ""]) {
@@ -81,7 +83,7 @@ const articles = defineEditorialTable<Row, Row>({
 	fromRow: (r) => r,
 });
 
-Deno.test("a table emits one multi-row upsert on its natural key", () => {
+test("a table emits one multi-row upsert on its natural key", () => {
 	const sql = emitTableSql(editorialContent(articles, [
 		{
 			slug: "funding",
@@ -111,7 +113,7 @@ Deno.test("a table emits one multi-row upsert on its natural key", () => {
 	);
 });
 
-Deno.test("a reserved-word column is quoted everywhere it is named", () => {
+test("a reserved-word column is quoted everywhere it is named", () => {
 	const Ordered = z.object({ slug: z.string(), order: z.number() });
 	const ordered = defineEditorialTable<z.infer<typeof Ordered>, z.infer<typeof Ordered>>({
 		table: "editorial.help_categories",
@@ -125,7 +127,7 @@ Deno.test("a reserved-word column is quoted everywhere it is named", () => {
 	assertStringIncludes(sql, `    "order" = EXCLUDED."order";`);
 });
 
-Deno.test("a column or key that is not a plain identifier is refused at generation", () => {
+test("a column or key that is not a plain identifier is refused at generation", () => {
 	const Odd = z.object({ slug: z.string(), "Title Case": z.string() });
 	const odd = defineEditorialTable<z.infer<typeof Odd>, z.infer<typeof Odd>>({
 		table: "editorial.odd",
@@ -147,7 +149,7 @@ Deno.test("a column or key that is not a plain identifier is refused at generati
 	assertThrows(() => emitTableSql(editorialContent(badKey, [])), TypeError, "identifier");
 });
 
-Deno.test("a key-only table does nothing on conflict; an empty one is a comment", () => {
+test("a key-only table does nothing on conflict; an empty one is a comment", () => {
 	const Tag = z.object({ slug: z.string() });
 	const tags = defineEditorialTable<z.infer<typeof Tag>, { slug: string }>({
 		table: "editorial.tags",
@@ -160,7 +162,7 @@ Deno.test("a key-only table does nothing on conflict; an empty one is a comment"
 	assertEquals(emitTableSql(editorialContent(tags, [])), "-- editorial.tags: no rows yet.\n");
 });
 
-Deno.test("an invalid record, a duplicate key and a missing key are refused at generation", () => {
+test("an invalid record, a duplicate key and a missing key are refused at generation", () => {
 	assertThrows(
 		() => emitTableSql(editorialContent(articles, [{ slug: "a" } as unknown as Row])),
 		RowMapperError,
@@ -179,7 +181,7 @@ Deno.test("an invalid record, a duplicate key and a missing key are refused at g
 	assertThrows(() => emitTableSql(editorialContent(keyless, [dup])), TypeError, "missing");
 });
 
-Deno.test("an empty surface emits a header and nothing to run", () => {
+test("an empty surface emits a header and nothing to run", () => {
 	const sql = emitEditorialSeed({
 		file: "00005099_seed_editorial_help.sql",
 		sourcePath: "packages/backend/services/editorial/content/help.ts",
@@ -192,10 +194,10 @@ Deno.test("an empty surface emits a header and nothing to run", () => {
 // #endregion
 
 // #region Drift
-Deno.test("every committed editorial seed migration is exactly what its source emits", () => {
+test("every committed editorial seed migration is exactly what its source emits", () => {
 	const migrations = new URL("../../../../supabase/migrations/", import.meta.url);
 	for (const target of EDITORIAL_SEEDS) {
-		const committed = Deno.readTextFileSync(new URL(target.file, migrations)).replace(
+		const committed = readFileSync(new URL(target.file, migrations), "utf8").replace(
 			/\r\n/g,
 			"\n",
 		);

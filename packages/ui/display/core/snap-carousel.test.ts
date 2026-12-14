@@ -13,8 +13,9 @@ import {
 	stepSlide,
 	wrapSlide,
 } from "./snap-carousel.ts";
+import { test } from "@projective/testing";
 
-Deno.test("clampSlide and wrapSlide keep an index in range and tolerate an empty set", () => {
+test("clampSlide and wrapSlide keep an index in range and tolerate an empty set", () => {
 	assertEquals(clampSlide(-2, 3), 0);
 	assertEquals(clampSlide(9, 3), 2);
 	assertEquals(clampSlide(1.7, 3), 1);
@@ -25,7 +26,7 @@ Deno.test("clampSlide and wrapSlide keep an index in range and tolerate an empty
 	assertEquals(wrapSlide(0, 0), 0);
 });
 
-Deno.test("stepSlide wraps past either end when looping, and holds at the ends when not", () => {
+test("stepSlide wraps past either end when looping, and holds at the ends when not", () => {
 	assertEquals(stepSlide(2, 1, 3, true), 0);
 	assertEquals(stepSlide(0, -1, 3, true), 2);
 	assertEquals(stepSlide(2, 1, 3, false), 2);
@@ -35,7 +36,7 @@ Deno.test("stepSlide wraps past either end when looping, and holds at the ends w
 	assertEquals(stepSlide(9, -1, 3, true), 1);
 });
 
-Deno.test("slideAtScroll and scrollForSlide agree in both writing directions", () => {
+test("slideAtScroll and scrollForSlide agree in both writing directions", () => {
 	assertEquals(slideAtScroll(0, 800, 4), 0);
 	assertEquals(slideAtScroll(1210, 800, 4), 2);
 	assertEquals(slideAtScroll(-1210, 800, 4), 2);
@@ -49,7 +50,7 @@ Deno.test("slideAtScroll and scrollForSlide agree in both writing directions", (
 	}
 });
 
-Deno.test("keyStep follows the reading direction and ignores every other key", () => {
+test("keyStep follows the reading direction and ignores every other key", () => {
 	assertEquals(keyStep("ArrowRight", false), 1);
 	assertEquals(keyStep("ArrowLeft", false), -1);
 	assertEquals(keyStep("ArrowRight", true), -1);
@@ -58,7 +59,7 @@ Deno.test("keyStep follows the reading direction and ignores every other key", (
 	assertEquals(keyStep("Enter", false), 0);
 });
 
-Deno.test("releaseVelocity reads the recent slope, zero for a held pointer, capped", () => {
+test("releaseVelocity reads the recent slope, zero for a held pointer, capped", () => {
 	assertEquals(releaseVelocity([{ t: 0, x: 0 }], 10), 0);
 	assertEquals(releaseVelocity([{ t: 0, x: 0 }, { t: 50, x: 50 }], 55), 1);
 	// Held still for longer than the idle window before letting go: no throw.
@@ -68,7 +69,7 @@ Deno.test("releaseVelocity reads the recent slope, zero for a held pointer, capp
 	assertEquals(releaseVelocity([{ t: 0, x: 0 }, { t: 1, x: 500 }], 2), MAX_VELOCITY);
 });
 
-Deno.test("restSlide: a flick commits to exactly the next slide, a slow release to the nearest", () => {
+test("restSlide: a flick commits to exactly the next slide, a slow release to the nearest", () => {
 	const base = { width: 800, count: 4, rtl: false };
 	// A slow release rests on the nearest slide either side.
 	assertEquals(restSlide({ ...base, position: 300, velocity: 0 }), 0);
@@ -88,7 +89,7 @@ Deno.test("restSlide: a flick commits to exactly the next slide, a slow release 
 	assertEquals(restSlide({ ...base, count: 0, position: 40, velocity: 1 }), 0);
 });
 
-Deno.test("glidePosition approaches its target without passing it, in elapsed time", () => {
+test("glidePosition approaches its target without passing it, in elapsed time", () => {
 	assertEquals(glidePosition(0, 800, 0), 0);
 	const a = glidePosition(0, 800, 100);
 	const b = glidePosition(0, 800, 400);

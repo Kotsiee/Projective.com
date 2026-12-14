@@ -12,6 +12,7 @@ import {
 	pendingFor,
 	timeLabelOf,
 } from "./chat-outbox.ts";
+import { test } from "@projective/testing";
 
 /**
  * Decision #684: a send is drawn the moment it is pressed, as a local copy the page's outbox holds,
@@ -85,13 +86,13 @@ function stored(id: string, text: string, own = true): ChatMessage {
 // #endregion
 
 // #region The local copy
-Deno.test("timeLabelOf — the server's own UTC h:mm AM clock", () => {
+test("timeLabelOf — the server's own UTC h:mm AM clock", () => {
 	assertEquals(timeLabelOf(new Date("2026-12-03T00:05:00Z")), "12:05 AM");
 	assertEquals(timeLabelOf(new Date("2026-12-03T13:07:00Z")), "1:07 PM");
 	assertEquals(timeLabelOf(new Date("2026-12-03T12:00:00Z")), "12:00 PM");
 });
 
-Deno.test("localCopyOf — the sender's words, quote and files, as their own message", () => {
+test("localCopyOf — the sender's words, quote and files, as their own message", () => {
 	const card = draftCard();
 	const library = draftCard({ id: "a2", file: null, assetId: "asset-1", previewUrl: "/thumb.webp" });
 	const { message, urls } = localCopyOf("out-1", {
@@ -119,7 +120,7 @@ Deno.test("localCopyOf — the sender's words, quote and files, as their own mes
 // #endregion
 
 // #region One row, never two
-Deno.test("claimEchoes — the viewer's own echo replaces the oldest matching send, once", () => {
+test("claimEchoes — the viewer's own echo replaces the oldest matching send, once", () => {
 	outbox.value = [entry("out-1", "c1", "hi", "sending"), entry("out-2", "c1", "hi", "sending")];
 	try {
 		assertEquals(claimEchoes("c1", [stored("srv-1", "hi")]), 1);
@@ -134,7 +135,7 @@ Deno.test("claimEchoes — the viewer's own echo replaces the oldest matching se
 	}
 });
 
-Deno.test("claimEchoes — someone else's message, another feed, or other words never pair", () => {
+test("claimEchoes — someone else's message, another feed, or other words never pair", () => {
 	outbox.value = [entry("out-1", "c1", "hi", "sending")];
 	try {
 		assertEquals(claimEchoes("c1", [stored("srv-1", "hi", false)]), 0);
@@ -146,7 +147,7 @@ Deno.test("claimEchoes — someone else's message, another feed, or other words 
 	}
 });
 
-Deno.test("claimEchoes — a failed or blocked send is never paired (nothing of it was stored)", () => {
+test("claimEchoes — a failed or blocked send is never paired (nothing of it was stored)", () => {
 	outbox.value = [entry("out-1", "c1", "hi", "failed"), entry("out-2", "c1", "hi", "flagged")];
 	try {
 		assertEquals(claimEchoes("c1", [stored("srv-1", "hi")]), 0);
@@ -157,7 +158,7 @@ Deno.test("claimEchoes — a failed or blocked send is never paired (nothing of 
 // #endregion
 
 // #region What the feeds read
-Deno.test("pendingFor — this feed's sends not yet stored, oldest first, as the viewer", () => {
+test("pendingFor — this feed's sends not yet stored, oldest first, as the viewer", () => {
 	const sent = { ...entry("out-1", "c1", "a", "sent"), serverId: "srv-1" };
 	outbox.value = [
 		sent,
@@ -175,7 +176,7 @@ Deno.test("pendingFor — this feed's sends not yet stored, oldest first, as the
 	}
 });
 
-Deno.test("deliveryOf — a local copy by its id, a just-stored row by the server's", () => {
+test("deliveryOf — a local copy by its id, a just-stored row by the server's", () => {
 	const sent = { ...entry("out-1", "c1", "a", "sent"), serverId: "srv-1" };
 	outbox.value = [sent, entry("out-2", "c1", "b", "sending")];
 	try {
@@ -187,13 +188,13 @@ Deno.test("deliveryOf — a local copy by its id, a just-stored row by the serve
 	}
 });
 
-Deno.test("ownSenderOf — the newest own row's sender, or null", () => {
+test("ownSenderOf — the newest own row's sender, or null", () => {
 	assertEquals(ownSenderOf([]), null);
 	assertEquals(ownSenderOf([stored("s1", "x", false)]), null);
 	assertEquals(ownSenderOf([stored("s1", "x"), stored("s2", "y", false)])?.id, "u1");
 });
 
-Deno.test("dismissSend — removes a blocked send, never one still in flight", () => {
+test("dismissSend — removes a blocked send, never one still in flight", () => {
 	outbox.value = [entry("out-1", "c1", "a", "flagged"), entry("out-2", "c1", "b", "sending")];
 	try {
 		dismissSend("out-1");

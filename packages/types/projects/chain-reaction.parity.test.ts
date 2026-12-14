@@ -8,6 +8,8 @@ import { assert, assertEquals } from "@std/assert";
 import { BlueprintStageSchema } from "../explore/stored.ts";
 import { BoardStageRefSchema } from "./board.ts";
 import { blankStage, CHAIN_REACTION_DEFAULT } from "./setup.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const TABLES = new URL(
 	"../../../supabase/migrations/00000015_tables_projects.sql",
@@ -17,7 +19,7 @@ const TABLES = new URL(
 // #region The column
 /** `project_stages.chain_reaction`'s declared default, parsed from its CREATE TABLE. */
 function columnDefault(): boolean {
-	const sql = Deno.readTextFileSync(TABLES).replace(/\r\n/g, "\n");
+	const sql = readFileSync(TABLES, "utf8").replace(/\r\n/g, "\n");
 	const start = sql.indexOf("CREATE TABLE projects.project_stages (");
 	assert(start >= 0, "00000015 no longer creates projects.project_stages");
 	const end = sql.indexOf("\n);", start);
@@ -27,13 +29,13 @@ function columnDefault(): boolean {
 	return column[1].toLowerCase() === "true";
 }
 
-Deno.test("CHAIN_REACTION_DEFAULT is the project_stages.chain_reaction column default", () => {
+test("CHAIN_REACTION_DEFAULT is the project_stages.chain_reaction column default", () => {
 	assertEquals(CHAIN_REACTION_DEFAULT, columnDefault());
 });
 // #endregion
 
 // #region Every default a stage takes
-Deno.test("a blank stage, a board stage and a stored offer stage all default to it", () => {
+test("a blank stage, a board stage and a stored offer stage all default to it", () => {
 	assertEquals(blankStage("s1", "Stage 1", 0).chainReaction, CHAIN_REACTION_DEFAULT);
 	assertEquals(
 		BoardStageRefSchema.shape.chainReaction.parse(undefined),

@@ -21,6 +21,7 @@ import {
 	turnsMarketingOn,
 	writeFailure,
 } from "./notification-center.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-10-06T12:00:00Z");
 
@@ -38,7 +39,7 @@ const ROW: PrefsRow = {
 };
 
 // #region Row → centre
-Deno.test("clockTime — trims a stored time to HH:MM and refuses non-times", () => {
+test("clockTime — trims a stored time to HH:MM and refuses non-times", () => {
 	assertEquals(clockTime("22:00:00"), "22:00");
 	assertEquals(clockTime("07:05"), "07:05");
 	assertEquals(clockTime(null), null);
@@ -46,14 +47,14 @@ Deno.test("clockTime — trims a stored time to HH:MM and refuses non-times", ()
 	assertEquals(clockTime("soon"), null);
 });
 
-Deno.test("activeSnooze — a lapsed or malformed deadline reads as no snooze", () => {
+test("activeSnooze — a lapsed or malformed deadline reads as no snooze", () => {
 	assertEquals(activeSnooze("2026-10-07T09:00:00+00:00", NOW), "2026-10-07T09:00:00+00:00");
 	assertEquals(activeSnooze("2026-10-05T09:00:00+00:00", NOW), null);
 	assertEquals(activeSnooze("not a date", NOW), null);
 	assertEquals(activeSnooze(null, NOW), null);
 });
 
-Deno.test("prefsFromRow — maps a stored row, camelCase and HH:MM", () => {
+test("prefsFromRow — maps a stored row, camelCase and HH:MM", () => {
 	assertEquals(prefsFromRow(ROW, NOW), {
 		inApp: true,
 		push: true,
@@ -68,7 +69,7 @@ Deno.test("prefsFromRow — maps a stored row, camelCase and HH:MM", () => {
 	});
 });
 
-Deno.test("prefsFromRow — no row is the column defaults; NULLs fall back to them too", () => {
+test("prefsFromRow — no row is the column defaults; NULLs fall back to them too", () => {
 	assertEquals(prefsFromRow(null, NOW), DEFAULT_CENTER_PREFS);
 	const blank = prefsFromRow({
 		in_app: null,
@@ -85,7 +86,7 @@ Deno.test("prefsFromRow — no row is the column defaults; NULLs fall back to th
 	assertEquals(blank, DEFAULT_CENTER_PREFS);
 });
 
-Deno.test("categoriesFromRows — all eight categories in order, absent rows as nulls", () => {
+test("categoriesFromRows — all eight categories in order, absent rows as nulls", () => {
 	const rows = categoriesFromRows([
 		{ category: "messages", in_app: false, push: null, email: true, sms: null },
 		{ category: "not_a_category", in_app: true, push: true, email: true, sms: true },
@@ -104,7 +105,7 @@ Deno.test("categoriesFromRows — all eight categories in order, absent rows as 
 	assertEquals(rows[0], { category: "money", inApp: null, push: null, email: null, sms: null });
 });
 
-Deno.test("summariseCatalog — counts per category, union of MANDATORY channels only", () => {
+test("summariseCatalog — counts per category, union of MANDATORY channels only", () => {
 	const catalog: CatalogRow[] = [
 		{ category: "money", mandatory: true, default_channels: ["in_app", "email"] },
 		{ category: "money", mandatory: true, default_channels: ["push", "in_app", "webhook"] },
@@ -123,7 +124,7 @@ Deno.test("summariseCatalog — counts per category, union of MANDATORY channels
 	assertEquals(summary[7], { category: "marketing", mandatory: 0, total: 0, channels: [] });
 });
 
-Deno.test("buildCenter / defaultCenter — both satisfy the contract; only the live one claims live", () => {
+test("buildCenter / defaultCenter — both satisfy the contract; only the live one claims live", () => {
 	const live = buildCenter({ prefs: ROW, categories: [], catalog: [] }, NOW);
 	assertEquals(NotificationCenterSchema.safeParse(live).success, true);
 	assertEquals(live.live, true);
@@ -139,7 +140,7 @@ Deno.test("buildCenter / defaultCenter — both satisfy the contract; only the l
 // #endregion
 
 // #region Update → patches
-Deno.test("prefsPatch — only the fields sent, snake_case, null kept as a real value", () => {
+test("prefsPatch — only the fields sent, snake_case, null kept as a real value", () => {
 	assertEquals(prefsPatch(undefined), {});
 	assertEquals(
 		prefsPatch({ push: true, quietHoursEnabled: false, quietHoursStart: null, mutedUntil: null }),
@@ -148,12 +149,12 @@ Deno.test("prefsPatch — only the fields sent, snake_case, null kept as a real 
 	assertEquals(prefsPatch({ timezone: " Asia/Tokyo " }), { timezone: "Asia/Tokyo" });
 });
 
-Deno.test("resetPatch — each named channel's column set to null", () => {
+test("resetPatch — each named channel's column set to null", () => {
 	assertEquals(resetPatch(undefined), {});
 	assertEquals(resetPatch(["push", "sms"]), { push: null, sms: null });
 });
 
-Deno.test("categoryPatches — omitted channels untouched, explicit null written, duplicates merged", () => {
+test("categoryPatches — omitted channels untouched, explicit null written, duplicates merged", () => {
 	assertEquals(
 		categoryPatches([
 			{ category: "work", push: false },
@@ -168,7 +169,7 @@ Deno.test("categoryPatches — omitted channels untouched, explicit null written
 	);
 });
 
-Deno.test("planUpdate — a parsed body expands to its three steps; an empty one is empty", () => {
+test("planUpdate — a parsed body expands to its three steps; an empty one is empty", () => {
 	const body = NotificationCenterUpdateSchema.parse({
 		prefs: { push: true },
 		resetChannels: ["push"],
@@ -192,14 +193,14 @@ Deno.test("planUpdate — a parsed body expands to its three steps; an empty one
 // #endregion
 
 // #region Validation and write errors
-Deno.test("isKnownTimeZone — named zones pass; offsets and inventions do not", () => {
+test("isKnownTimeZone — named zones pass; offsets and inventions do not", () => {
 	assertEquals(isKnownTimeZone("UTC"), true);
 	assertEquals(isKnownTimeZone("Europe/London"), true);
 	assertEquals(isKnownTimeZone("+05:00"), false);
 	assertEquals(isKnownTimeZone("Mars/Base"), false);
 });
 
-Deno.test("prefsFieldErrors — keyed to the request path", () => {
+test("prefsFieldErrors — keyed to the request path", () => {
 	assertEquals(prefsFieldErrors({ timezone: "UTC", mutedUntil: "2026-10-07T09:00:00Z" }), {});
 	assertEquals(Object.keys(prefsFieldErrors({ timezone: "+01:00", mutedUntil: "tomorrow-ish" })), [
 		"prefs.timezone",
@@ -208,7 +209,7 @@ Deno.test("prefsFieldErrors — keyed to the request path", () => {
 	assertEquals(prefsFieldErrors(undefined), {});
 });
 
-Deno.test("writeFailure — the quiet-hours CHECK is a 422 with a sentence on the start field", () => {
+test("writeFailure — the quiet-hours CHECK is a 422 with a sentence on the start field", () => {
 	const result = writeFailure({
 		code: "23514",
 		message:
@@ -219,7 +220,7 @@ Deno.test("writeFailure — the quiet-hours CHECK is a 422 with a sentence on th
 	assertEquals(result.errors, { "prefs.quietHoursStart": "Quiet hours need a start and an end." });
 });
 
-Deno.test("writeFailure — session problems are 401; anything unknown is an outage, never a success", () => {
+test("writeFailure — session problems are 401; anything unknown is an outage, never a success", () => {
 	assertEquals(writeFailure({ code: "42501" }).status, 401);
 	assertEquals(writeFailure({ code: "PGRST301" }).status, 401);
 	assertEquals(writeFailure({ code: "22007" }).status, 422);
@@ -232,7 +233,7 @@ Deno.test("writeFailure — session problems are 401; anything unknown is an out
 // #endregion
 
 // #region Under 16 (Decision #336, ruling I4)
-Deno.test("turnsMarketingOn — only a Marketing row switching a channel on; off, null and other categories are not", () => {
+test("turnsMarketingOn — only a Marketing row switching a channel on; off, null and other categories are not", () => {
 	assertEquals(turnsMarketingOn({ categories: [{ category: "marketing", email: true }] }), true);
 	assertEquals(turnsMarketingOn({ categories: [{ category: "marketing", inApp: true }] }), true);
 	assertEquals(

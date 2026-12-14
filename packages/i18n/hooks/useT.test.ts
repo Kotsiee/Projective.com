@@ -11,6 +11,7 @@ import {
 	useI18n,
 	useT,
 } from "./useT.ts";
+import { test } from "@projective/testing";
 
 function Label() {
 	const t = useT();
@@ -31,11 +32,11 @@ function withDocument<T>(scriptText: string | null, run: () => T): T {
 	}
 }
 
-Deno.test("useT: with nothing installed, a key echoes itself", () => {
+test("useT: with nothing installed, a key echoes itself", () => {
 	assertEquals(renderToString(h(Label, null)), '<span dir="ltr">nav.home</span>');
 });
 
-Deno.test("useT: a provider answers its subtree first", () => {
+test("useT: a provider answers its subtree first", () => {
 	setAmbientI18nResolver(() => i18nFor({ locale: "de-DE" }));
 	try {
 		const html = renderToString(
@@ -47,7 +48,7 @@ Deno.test("useT: a provider answers its subtree first", () => {
 	}
 });
 
-Deno.test("useT: the ambient resolver answers a server render outside any provider", () => {
+test("useT: the ambient resolver answers a server render outside any provider", () => {
 	setAmbientI18nResolver(() => i18nFor({ locale: "fr-CA" }));
 	setI18n(i18nFor({ locale: "de-DE" }).payload);
 	try {
@@ -58,7 +59,7 @@ Deno.test("useT: the ambient resolver answers a server render outside any provid
 	}
 });
 
-Deno.test("useT: the live client context, then the page's payload", () => {
+test("useT: the live client context, then the page's payload", () => {
 	setI18n(i18nFor({ locale: "it-IT" }).payload);
 	try {
 		assertEquals(renderToString(h(Label, null)), '<span dir="ltr">Home</span>');
@@ -70,7 +71,7 @@ Deno.test("useT: the live client context, then the page's payload", () => {
 	assertEquals(html, '<span dir="ltr">Início</span>');
 });
 
-Deno.test("readI18nPayloadFromDom: null without a document, a script or a sound payload", () => {
+test("readI18nPayloadFromDom: null without a document, a script or a sound payload", () => {
 	assertEquals(readI18nPayloadFromDom(), null);
 	assertEquals(withDocument(null, readI18nPayloadFromDom), null);
 	assertEquals(withDocument("{not json", readI18nPayloadFromDom), null);

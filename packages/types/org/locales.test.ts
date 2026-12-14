@@ -7,20 +7,21 @@ import {
 	SUPPORTED_LOCALES,
 	toSupportedLocale,
 } from "./locales.ts";
+import { test } from "@projective/testing";
 
-Deno.test("toSupportedLocale: an offered tag is kept in its canonical form", () => {
+test("toSupportedLocale: an offered tag is kept in its canonical form", () => {
 	assertEquals(toSupportedLocale("en-US"), "en-US");
 	assertEquals(toSupportedLocale(" fr_fr "), "fr-FR");
 	assertEquals(toSupportedLocale("PT-br"), "pt-BR");
 });
 
-Deno.test("toSupportedLocale: a bare language or a script subtag resolves through its likely region", () => {
+test("toSupportedLocale: a bare language or a script subtag resolves through its likely region", () => {
 	assertEquals(toSupportedLocale("fr"), "fr-FR");
 	assertEquals(toSupportedLocale("ja"), "ja-JP");
 	assertEquals(toSupportedLocale("zh-Hans-CN"), "zh-CN");
 });
 
-Deno.test("toSupportedLocale: an unoffered, malformed or empty tag is undefined", () => {
+test("toSupportedLocale: an unoffered, malformed or empty tag is undefined", () => {
 	assertEquals(toSupportedLocale("en-NZ"), undefined);
 	assertEquals(toSupportedLocale("xx-YY"), undefined);
 	assertEquals(toSupportedLocale("not a locale!"), undefined);
@@ -28,7 +29,7 @@ Deno.test("toSupportedLocale: an unoffered, malformed or empty tag is undefined"
 	assertEquals(toSupportedLocale(undefined), undefined);
 });
 
-Deno.test("displayCurrencyForRegion: an offered currency by its territory, the euro across its area", () => {
+test("displayCurrencyForRegion: an offered currency by its territory, the euro across its area", () => {
 	assertEquals(displayCurrencyForRegion("GB"), "GBP");
 	assertEquals(displayCurrencyForRegion("us"), "USD");
 	assertEquals(displayCurrencyForRegion("DE"), "EUR");
@@ -38,7 +39,7 @@ Deno.test("displayCurrencyForRegion: an offered currency by its territory, the e
 	assertEquals(displayCurrencyForRegion(undefined), undefined);
 });
 
-Deno.test("preferenceHints: the first offered locale and the first stated region", () => {
+test("preferenceHints: the first offered locale and the first stated region", () => {
 	assertEquals(preferenceHints(["en-US", "en"]), {
 		locale: "en-US",
 		country: "US",
@@ -51,7 +52,7 @@ Deno.test("preferenceHints: the first offered locale and the first stated region
 	);
 });
 
-Deno.test("preferenceHints: the time zone suggests the country before the language does", () => {
+test("preferenceHints: the time zone suggests the country before the language does", () => {
 	assertEquals(preferenceHints(["en-US"], "Europe/Berlin"), {
 		locale: "en-US",
 		country: "DE",
@@ -69,19 +70,19 @@ Deno.test("preferenceHints: the time zone suggests the country before the langua
 	});
 });
 
-Deno.test("preferenceHints: an unsupported region leaves the currency to the default", () => {
+test("preferenceHints: an unsupported region leaves the currency to the default", () => {
 	const hints = preferenceHints(["en-NZ", "fr-FR"]);
 	assertEquals(hints.locale, "fr-FR");
 	assertEquals("displayCurrency" in hints, false);
 });
 
-Deno.test("preferenceHints: a bare language never picks a currency", () => {
+test("preferenceHints: a bare language never picks a currency", () => {
 	assertEquals(preferenceHints(["en"]), { locale: "en-US" });
 	assertEquals(preferenceHints([]), {});
 	assertEquals(preferenceHints(["???"]), {});
 });
 
-Deno.test("acceptLanguageTags: weights order the tags, equal weights keep their written order", () => {
+test("acceptLanguageTags: weights order the tags, equal weights keep their written order", () => {
 	assertEquals(acceptLanguageTags("fr;q=0.5, en-US, de-DE;q=0.8, en"), [
 		"en-US",
 		"en",
@@ -91,19 +92,19 @@ Deno.test("acceptLanguageTags: weights order the tags, equal weights keep their 
 	assertEquals(acceptLanguageTags("en-GB,en;q=0.9"), ["en-GB", "en"]);
 });
 
-Deno.test("acceptLanguageTags: q=0, the wildcard and junk weights are dropped", () => {
+test("acceptLanguageTags: q=0, the wildcard and junk weights are dropped", () => {
 	assertEquals(acceptLanguageTags("*, ar-AE;q=0, en-IN;q=abc, ja-JP;q=0.1"), ["ja-JP"]);
 	assertEquals(acceptLanguageTags(""), []);
 	assertEquals(acceptLanguageTags(null), []);
 });
 
-Deno.test("a guest's Accept-Language region prices them in its currency; a bare language does not", () => {
+test("a guest's Accept-Language region prices them in its currency; a bare language does not", () => {
 	assertEquals(preferenceHints(acceptLanguageTags("en-US,en;q=0.9")).displayCurrency, "USD");
 	assertEquals(preferenceHints(acceptLanguageTags("de-DE,de;q=0.9")).displayCurrency, "EUR");
 	assertEquals(preferenceHints(acceptLanguageTags("en;q=0.9")).displayCurrency, undefined);
 });
 
-Deno.test("firstWeekdayOf: the region decides, numbered as availability_rules.weekday (0 = Sunday)", () => {
+test("firstWeekdayOf: the region decides, numbered as availability_rules.weekday (0 = Sunday)", () => {
 	assertEquals(firstWeekdayOf("en-GB"), 1);
 	assertEquals(firstWeekdayOf("en-US"), 0);
 	assertEquals(firstWeekdayOf("pt-BR"), 0);
@@ -112,21 +113,21 @@ Deno.test("firstWeekdayOf: the region decides, numbered as availability_rules.we
 	assertEquals(firstWeekdayOf("ar-AE"), 1);
 });
 
-Deno.test("firstWeekdayOf: an explicit -u-fw- keyword wins; a bare language uses its likely region", () => {
+test("firstWeekdayOf: an explicit -u-fw- keyword wins; a bare language uses its likely region", () => {
 	assertEquals(firstWeekdayOf("en-GB-u-fw-sun"), 0);
 	assertEquals(firstWeekdayOf("en-US-u-ca-gregory-fw-mon"), 1);
 	assertEquals(firstWeekdayOf("ja"), 0);
 	assertEquals(firstWeekdayOf("de"), 1);
 });
 
-Deno.test("firstWeekdayOf: an unreadable or missing locale starts on Monday", () => {
+test("firstWeekdayOf: an unreadable or missing locale starts on Monday", () => {
 	assertEquals(firstWeekdayOf("not a locale!"), 1);
 	assertEquals(firstWeekdayOf(""), 1);
 	assertEquals(firstWeekdayOf(null), 1);
 	assertEquals(firstWeekdayOf(undefined), 1);
 });
 
-Deno.test("firstWeekdayOf: agrees with the engine's CLDR week data for every offered locale", () => {
+test("firstWeekdayOf: agrees with the engine's CLDR week data for every offered locale", () => {
 	for (const tag of SUPPORTED_LOCALES) {
 		const info =
 			(new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?: () => { firstDay: number } })

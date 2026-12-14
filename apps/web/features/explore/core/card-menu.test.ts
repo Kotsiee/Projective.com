@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { MenuItem } from "@ui/types/mod.ts";
 import type { ProjectItem } from "@projective/types/explore";
 import { cardMenu, type CardMenuFacts, cardMenuFacts, type CardMenuHandlers } from "./card-menu.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Explore card menu (Decision #422), pinned: which verbs each card type offers, where each row
@@ -41,7 +42,7 @@ function row(menu: MenuItem[], label: string): MenuItem | undefined {
 	return menu.find((r) => r.label === label);
 }
 
-Deno.test("a session service: link rows, then Book session and Contact seller, then the creator", () => {
+test("a session service: link rows, then Book session and Contact seller, then the creator", () => {
 	const menu = cardMenu(facts(), handlers());
 	assertEquals(labels(menu), [
 		"Open",
@@ -61,7 +62,7 @@ Deno.test("a session service: link rows, then Book session and Contact seller, t
 	assertEquals(row(menu, "View profile")?.hint, "Juno Park");
 });
 
-Deno.test("a service that writes on press offers Contact seller, never its primary", () => {
+test("a service that writes on press offers Contact seller, never its primary", () => {
 	for (
 		const serviceType of ["Pipeline", "One-Off", "Direct Deliverable", "Group Session"] as const
 	) {
@@ -75,7 +76,7 @@ Deno.test("a service that writes on press offers Contact seller, never its prima
 	}
 });
 
-Deno.test("a product offers Contact seller and its creator", () => {
+test("a product offers Contact seller and its creator", () => {
 	const menu = cardMenu(
 		facts({
 			id: "pr-kit",
@@ -88,7 +89,7 @@ Deno.test("a product offers Contact seller and its creator", () => {
 	assertEquals(labels(menu).slice(5), ["Contact seller", "---", "View profile"]);
 });
 
-Deno.test("a project offers Apply, and Message client only when a person posted it", () => {
+test("a project offers Apply, and Message client only when a person posted it", () => {
 	const project = facts({
 		id: "prj-brief",
 		type: "projects",
@@ -124,7 +125,7 @@ Deno.test("a project offers Apply, and Message client only when a person posted 
 	);
 });
 
-Deno.test("a brief a business or a team posted messages its owner, named in the hint", () => {
+test("a brief a business or a team posted messages its owner, named in the hint", () => {
 	const project = facts({
 		id: "prj-brief",
 		type: "projects",
@@ -168,7 +169,7 @@ Deno.test("a brief a business or a team posted messages its owner, named in the 
 	}
 });
 
-Deno.test("a person's profile card: the Open row reads View profile, plus Message, no twin row", () => {
+test("a person's profile card: the Open row reads View profile, plus Message, no twin row", () => {
 	const person = facts({
 		id: "@juno",
 		type: "freelancers",
@@ -185,7 +186,7 @@ Deno.test("a person's profile card: the Open row reads View profile, plus Messag
 	assertEquals(row(guest, "Message")?.url, `/login?redirectTo=${encodeURIComponent("/@juno")}`);
 });
 
-Deno.test("a team or business profile card's Message reaches its owner", () => {
+test("a team or business profile card's Message reaches its owner", () => {
 	for (
 		const [type, kind] of [["teams", "team"], ["businesses", "business"]] as const
 	) {
@@ -220,7 +221,7 @@ Deno.test("a team or business profile card's Message reaches its owner", () => {
 	}
 });
 
-Deno.test("a team or business that names no owner offers no Message, never dm-{slug}", () => {
+test("a team or business that names no owner offers no Message, never dm-{slug}", () => {
 	for (
 		const [type, kind] of [["teams", "team"], ["businesses", "business"]] as const
 	) {
@@ -240,7 +241,7 @@ Deno.test("a team or business that names no owner offers no Message, never dm-{s
 	}
 });
 
-Deno.test("cardMenuFacts carries the owner's message target to the island", () => {
+test("cardMenuFacts carries the owner's message target to the island", () => {
 	const owner = {
 		handle: "@northloop",
 		name: "North Loop",
@@ -274,7 +275,7 @@ Deno.test("cardMenuFacts carries the owner's message target to the island", () =
 	assertEquals(row(cardMenu(out, handlers()), "Message client")?.url, "/messages/dm-kwamemensah");
 });
 
-Deno.test("an article offers only its author's profile after the link rows", () => {
+test("an article offers only its author's profile after the link rows", () => {
 	const menu = cardMenu(
 		facts({
 			id: "ar-guide",
@@ -287,7 +288,7 @@ Deno.test("an article offers only its author's profile after the link rows", () 
 	assertEquals(labels(menu), ["Open", "Copy link", "Share", "Save", "---", "View profile"]);
 });
 
-Deno.test("on the creator's own profile page the creator row is left out, and intents keep the namespace", () => {
+test("on the creator's own profile page the creator row is left out, and intents keep the namespace", () => {
 	const menu = cardMenu(
 		facts({
 			href: "/@Juno/view/sv-coaching?type=services",
@@ -305,7 +306,7 @@ Deno.test("on the creator's own profile page the creator row is left out, and in
 	assertEquals(row(elsewhere, "View profile")?.url, "/@juno");
 });
 
-Deno.test("a guest keeps the verbs (the page signs them in) and has no Save row", () => {
+test("a guest keeps the verbs (the page signs them in) and has no Save row", () => {
 	const menu = cardMenu(facts(), handlers({ authed: false, save: undefined }));
 	assertEquals(labels(menu), [
 		"Open",

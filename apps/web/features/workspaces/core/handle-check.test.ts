@@ -15,6 +15,7 @@ import {
 	INITIAL_HANDLE_CHECK,
 	reduceHandleCheck,
 } from "./handle-check.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 /** Run a typed sequence through the reducer, collecting the status after each event. */
@@ -48,7 +49,7 @@ const held = (handle: string, suggestions: string[] = []): HandleCheck => ({
 // #endregion
 
 // #region The reducer over typed sequences
-Deno.test("typing a free handle: invalid while short, checking once well-formed, then available", () => {
+test("typing a free handle: invalid while short, checking once well-formed, then available", () => {
 	const typed = run(typing("grid"));
 	assertEquals(typed.statuses, ["invalid", "invalid", "checking", "checking"]);
 	assertEquals(typed.state.seq, 2, "each well-formed keystroke is its own probe");
@@ -58,7 +59,7 @@ Deno.test("typing a free handle: invalid while short, checking once well-formed,
 	assertEquals(handleProblem(answered.state), null);
 });
 
-Deno.test("the claim rule is settled locally: short, charset, edge hyphen, reserved — no probe", () => {
+test("the claim rule is settled locally: short, charset, edge hyphen, reserved — no probe", () => {
 	const cases: Array<[string, HandleCheckStatus, string]> = [
 		["ab", "invalid", HANDLE_REFUSALS.short],
 		["grid-", "invalid", HANDLE_REFUSALS.format],
@@ -81,7 +82,7 @@ Deno.test("the claim rule is settled locally: short, charset, edge hyphen, reser
 	}
 });
 
-Deno.test("a stale answer never overwrites a newer keystroke", () => {
+test("a stale answer never overwrites a newer keystroke", () => {
 	const typed = run([...typing("grid"), { type: "input", handle: "gridx" }]);
 	assertEquals(typed.state.seq, 3);
 	const stale = reduceHandleCheck(typed.state, { type: "settled", seq: 2, check: free("grid") });
@@ -90,14 +91,14 @@ Deno.test("a stale answer never overwrites a newer keystroke", () => {
 	assertEquals(fresh.status, "taken");
 });
 
-Deno.test("an answer after the reader typed into the claim rule is dropped", () => {
+test("an answer after the reader typed into the claim rule is dropped", () => {
 	const typed = run([...typing("grid"), { type: "input", handle: "grid-" }]);
 	assertEquals(typed.state.status, "invalid");
 	const late = reduceHandleCheck(typed.state, { type: "settled", seq: 2, check: free("grid") });
 	assertStrictEquals(late, typed.state);
 });
 
-Deno.test("taken: the reason, and at most three well-formed suggestions that are not the handle", () => {
+test("taken: the reason, and at most three well-formed suggestions that are not the handle", () => {
 	const typed = run(typing("grid"));
 	const { state } = run([{
 		type: "settled",
@@ -109,7 +110,7 @@ Deno.test("taken: the reason, and at most three well-formed suggestions that are
 	assertEquals(handleSuggestions(state), ["grid-hq", "grid-co", "grid-2"]);
 });
 
-Deno.test("the namespace's reserved / format verdicts keep their own states", () => {
+test("the namespace's reserved / format verdicts keep their own states", () => {
 	const typed = run(typing("grid"));
 	const reserved = reduceHandleCheck(typed.state, {
 		type: "settled",
@@ -126,7 +127,7 @@ Deno.test("the namespace's reserved / format verdicts keep their own states", ()
 	assertEquals(handleSuggestions(format), []);
 });
 
-Deno.test("a failed probe idles with a retry; recheck probes the same handle again", () => {
+test("a failed probe idles with a retry; recheck probes the same handle again", () => {
 	const typed = run(typing("grid"));
 	const failed = reduceHandleCheck(typed.state, { type: "failed", seq: typed.state.seq });
 	assertEquals([failed.status, failed.failed, failed.reason], ["idle", true, HANDLE_CHECK_FAILED]);
@@ -135,7 +136,7 @@ Deno.test("a failed probe idles with a retry; recheck probes the same handle aga
 	assertEquals([again.status, again.seq, again.failed], ["checking", typed.state.seq + 1, false]);
 });
 
-Deno.test("recheck after a lost create race re-asks about an available handle", () => {
+test("recheck after a lost create race re-asks about an available handle", () => {
 	const typed = run(typing("grid"));
 	const available = reduceHandleCheck(typed.state, {
 		type: "settled",
@@ -153,7 +154,7 @@ Deno.test("recheck after a lost create race re-asks about an available handle", 
 	);
 });
 
-Deno.test("the same value twice is not a new probe; an empty field is idle and required", () => {
+test("the same value twice is not a new probe; an empty field is idle and required", () => {
 	const typed = run(typing("grid"));
 	assertStrictEquals(
 		reduceHandleCheck(typed.state, { type: "input", handle: "grid" }),
@@ -179,7 +180,7 @@ function manualFetcher() {
 /** Let resolved promises run their continuations. */
 const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
-Deno.test("controller: a burst of keystrokes is ONE probe, for the last value, after the quiet period", async () => {
+test("controller: a burst of keystrokes is ONE probe, for the last value, after the quiet period", async () => {
 	const clock = fakeClock();
 	const net = manualFetcher();
 	const checker = createHandleChecker({ fetcher: net.fetcher, clock });
@@ -194,7 +195,7 @@ Deno.test("controller: a burst of keystrokes is ONE probe, for the last value, a
 	assertEquals(checker.state.value.status, "available");
 });
 
-Deno.test("controller: the claim rule cancels a pending probe; a slow answer for an old value is dropped", async () => {
+test("controller: the claim rule cancels a pending probe; a slow answer for an old value is dropped", async () => {
 	const clock = fakeClock();
 	const net = manualFetcher();
 	const checker = createHandleChecker({ fetcher: net.fetcher, clock });
@@ -216,7 +217,7 @@ Deno.test("controller: the claim rule cancels a pending probe; a slow answer for
 	assertEquals(handleSuggestions(checker.state.value), ["grids-hq"]);
 });
 
-Deno.test("controller: recheck skips the debounce; a throwing fetcher is an unanswered probe", async () => {
+test("controller: recheck skips the debounce; a throwing fetcher is an unanswered probe", async () => {
 	const clock = fakeClock();
 	let calls = 0;
 	const checker = createHandleChecker({
@@ -235,7 +236,7 @@ Deno.test("controller: recheck skips the debounce; a throwing fetcher is an unan
 	assertEquals(calls, 2, "a deliberate re-check goes out at once");
 });
 
-Deno.test("controller: reset and dispose drop what is pending", async () => {
+test("controller: reset and dispose drop what is pending", async () => {
 	const clock = fakeClock();
 	const net = manualFetcher();
 	const checker = createHandleChecker({ fetcher: net.fetcher, clock });

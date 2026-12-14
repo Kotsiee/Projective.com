@@ -11,8 +11,9 @@ import {
 	VERIFICATION_STAMP_META,
 	VerificationStampSchema,
 } from "./standing.ts";
+import { test } from "@projective/testing";
 
-Deno.test("adornments — every dimension has exactly one slug per tier", () => {
+test("adornments — every dimension has exactly one slug per tier", () => {
 	for (const dimension of AdornmentDimension.options) {
 		const tiers = AdornmentSlugSchema.options
 			.filter((slug) => ADORNMENT_META[slug].dimension === dimension)
@@ -22,7 +23,7 @@ Deno.test("adornments — every dimension has exactly one slug per tier", () => 
 	}
 });
 
-Deno.test("adornments — one glyph per dimension, never per signal", () => {
+test("adornments — one glyph per dimension, never per signal", () => {
 	for (const dimension of AdornmentDimension.options) {
 		const glyphs = new Set(
 			AdornmentSlugSchema.options
@@ -33,7 +34,7 @@ Deno.test("adornments — one glyph per dimension, never per signal", () => {
 	}
 });
 
-Deno.test("rankAdornments — caps at the public limit, highest tier first", () => {
+test("rankAdornments — caps at the public limit, highest tier first", () => {
 	const ranked = rankAdornments([
 		"quick_replies",
 		"flawless_execution",
@@ -45,7 +46,7 @@ Deno.test("rankAdornments — caps at the public limit, highest tier first", () 
 	assertEquals(ranked, ["flawless_execution", "retained_partner", "rated_4_8"]);
 });
 
-Deno.test("rankAdornments — ties break by what a client weighs most", () => {
+test("rankAdornments — ties break by what a client weighs most", () => {
 	assertEquals(
 		rankAdornments([
 			"create_specialist",
@@ -58,31 +59,31 @@ Deno.test("rankAdornments — ties break by what a client weighs most", () => {
 	);
 });
 
-Deno.test("rankAdornments — keeps only the highest tier of a dimension", () => {
+test("rankAdornments — keeps only the highest tier of a dimension", () => {
 	assertEquals(rankAdornments(["quick_replies", "instant_dispatch", "fast_replies"]), [
 		"instant_dispatch",
 	]);
 });
 
-Deno.test("rankAdornments — drops unknown slugs and duplicates, and honours a zero limit", () => {
+test("rankAdornments — drops unknown slugs and duplicates, and honours a zero limit", () => {
 	assertEquals(rankAdornments(["bogus", "top_reviews", "top_reviews", ""]), ["top_reviews"]);
 	assertEquals(rankAdornments(["top_reviews"], 0), []);
 	assertEquals(rankAdornments([]), []);
 });
 
-Deno.test("verification stamps — ordered none < identity < payout < corporate", () => {
+test("verification stamps — ordered none < identity < payout < corporate", () => {
 	const ordered = [...VerificationStampSchema.options].sort((a, b) => stampRank(a) - stampRank(b));
 	assertEquals(ordered, ["none", "id_verified", "vault_verified", "corporate_verified"]);
 });
 
-Deno.test("verification stamps — each earned stamp has its own crest", () => {
+test("verification stamps — each earned stamp has its own crest", () => {
 	const glyphs = Object.values(VERIFICATION_STAMP_META).map((m) => m.glyph);
 	assertEquals(new Set(glyphs).size, glyphs.length);
 	for (const meta of Object.values(VERIFICATION_STAMP_META)) assert(meta.authority.length > 0);
 });
 
 // #region Owner crest resolution
-Deno.test("ownerVerificationStamp — a projected stamp wins, so a card draws the profile's crest", () => {
+test("ownerVerificationStamp — a projected stamp wins, so a card draws the profile's crest", () => {
 	assertEquals(
 		ownerVerificationStamp({ verified: true, kind: "freelancer", verificationStamp: "vault_verified" }),
 		"vault_verified",
@@ -91,7 +92,7 @@ Deno.test("ownerVerificationStamp — a projected stamp wins, so a card draws th
 	assertEquals(ownerVerificationStamp({ verified: true, kind: "freelancer", verificationStamp: "none" }), "none");
 });
 
-Deno.test("ownerVerificationStamp — without a stamp it falls back to the identity ⁄ corporate rule", () => {
+test("ownerVerificationStamp — without a stamp it falls back to the identity ⁄ corporate rule", () => {
 	for (const kind of ["user", "freelancer", "team", "business", "enterprise"]) {
 		assertEquals(ownerVerificationStamp({ verified: true, kind }), stampForVerifiedOwner(true, kind));
 		assertEquals(ownerVerificationStamp({ verified: false, kind }), "none");

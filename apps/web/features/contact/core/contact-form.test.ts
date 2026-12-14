@@ -13,11 +13,12 @@ import {
 	receiptCookie,
 	submissionFromForm,
 } from "./contact-form.ts";
+import { test } from "@projective/testing";
 
 const post = (headers: Record<string, string>) =>
 	new Request("https://projective.app/api/contact", { method: "POST", headers });
 
-Deno.test("submissionFromForm: the form's fields as the schema's submission", () => {
+test("submissionFromForm: the form's fields as the schema's submission", () => {
 	const form = new URLSearchParams({
 		intent: "security",
 		reportType: "abuse",
@@ -45,7 +46,7 @@ Deno.test("submissionFromForm: the form's fields as the schema's submission", ()
 	);
 });
 
-Deno.test("submissionFromForm: an anonymous report drops the hidden name and email it still posts", () => {
+test("submissionFromForm: an anonymous report drops the hidden name and email it still posts", () => {
 	const fields = {
 		intent: "security",
 		reportType: "whistleblower",
@@ -68,14 +69,14 @@ Deno.test("submissionFromForm: an anonymous report drops the hidden name and ema
 	);
 });
 
-Deno.test("isFormPost: urlencoded and multipart, never JSON", () => {
+test("isFormPost: urlencoded and multipart, never JSON", () => {
 	assert(isFormPost(post({ "content-type": "application/x-www-form-urlencoded; charset=UTF-8" })));
 	assert(isFormPost(post({ "content-type": "multipart/form-data; boundary=x" })));
 	assertFalse(isFormPost(post({ "content-type": "application/json" })));
 	assertFalse(isFormPost(post({})));
 });
 
-Deno.test("isCrossSitePost: another origin, an opaque origin, or a cross-site fetch is refused", () => {
+test("isCrossSitePost: another origin, an opaque origin, or a cross-site fetch is refused", () => {
 	assertFalse(isCrossSitePost(post({ origin: "https://projective.app" })));
 	assert(isCrossSitePost(post({ origin: "https://evil.example" })));
 	assert(isCrossSitePost(post({ origin: "null" })));
@@ -84,7 +85,7 @@ Deno.test("isCrossSitePost: another origin, an opaque origin, or a cross-site fe
 	assertFalse(isCrossSitePost(post({})), "an old browser's plain form is allowed");
 });
 
-Deno.test("outcome hrefs: the service's status picks the refusal kind", () => {
+test("outcome hrefs: the service's status picks the refusal kind", () => {
 	assertEquals(formSuccessHref("sales"), "/contact?intent=sales&sent=1");
 	assertEquals(
 		formFailureHref("support", 422, { email: "x" }),
@@ -103,7 +104,7 @@ Deno.test("outcome hrefs: the service's status picks the refusal kind", () => {
 	assertEquals(formIntent({ intent: 42 }), "support");
 });
 
-Deno.test("receipt cookie: HttpOnly, scoped to /contact, short-lived; read back strictly", () => {
+test("receipt cookie: HttpOnly, scoped to /contact, short-lived; read back strictly", () => {
 	const set = receiptCookie({
 		reference: "CT-7K4Q-2M9X",
 		intent: "dispute",

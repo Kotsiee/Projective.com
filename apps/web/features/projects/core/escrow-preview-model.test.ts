@@ -8,6 +8,7 @@ import {
 	stageMoney,
 	visibilityLabel,
 } from "./escrow-preview-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The live escrow panel's arithmetic. What these pin is finance-model.md, not a display choice: the
@@ -36,20 +37,20 @@ function setupOf(over: Partial<ProjectSetup> = {}): ProjectSetup {
 }
 // #endregion
 
-Deno.test("stageMoney truncates the 5% fee and nets the rest (Decision #187)", () => {
+test("stageMoney truncates the 5% fee and nets the rest (Decision #187)", () => {
 	assertEquals(stageMoney(1_050), { feeCents: 52, netCents: 998 });
 	assertEquals(stageMoney(100_000), { feeCents: 5_000, netCents: 95_000 });
 	assertEquals(stageMoney(null), { feeCents: null, netCents: null });
 	assertEquals(stageMoney(0), { feeCents: 0, netCents: 0 });
 });
 
-Deno.test("a negotiated rate is honoured when passed", () => {
+test("a negotiated rate is honoured when passed", () => {
 	assertEquals(stageMoney(1_055, 650), { feeCents: 68, netCents: 987 });
 	assertEquals(feeRateLabel(500), "5%");
 	assertEquals(feeRateLabel(450), "4.5%");
 });
 
-Deno.test("the buyer total is the stage prices with nothing added", () => {
+test("the buyer total is the stage prices with nothing added", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [
 			stage("1", { unitPriceCents: 30_000 }),
@@ -65,7 +66,7 @@ Deno.test("the buyer total is the stage prices with nothing added", () => {
 	assertEquals(preview.typeLabel, "Pipeline");
 });
 
-Deno.test("a stage running alongside stage 1 is held before work starts too", () => {
+test("a stage running alongside stage 1 is held before work starts too", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [
 			stage("1", { unitPriceCents: 10_000 }),
@@ -86,14 +87,14 @@ Deno.test("a stage running alongside stage 1 is held before work starts too", ()
 	);
 });
 
-Deno.test("later stages with Fund on arrival are held when they open", () => {
+test("later stages with Fund on arrival are held when they open", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [stage("1", { unitPriceCents: 1 }), stage("2", { unitPriceCents: 1 })],
 	}));
 	assertEquals(preview.stages[1].funding, "on_arrival");
 });
 
-Deno.test("unpriced stages stay null, never zero", () => {
+test("unpriced stages stay null, never zero", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [stage("1"), stage("2", { unitPriceCents: 2_000 })],
 	}));
@@ -106,7 +107,7 @@ Deno.test("unpriced stages stay null, never zero", () => {
 	assertEquals(none.netTotalCents, null);
 });
 
-Deno.test("a Task previews its one root stage", () => {
+test("a Task previews its one root stage", () => {
 	const preview = escrowPreviewOf(setupOf({
 		format: "one_off",
 		structure: "single_task",
@@ -119,7 +120,7 @@ Deno.test("a Task previews its one root stage", () => {
 	assertEquals(preview.perTicket, false);
 });
 
-Deno.test("visibility reads the intent on a draft and the live row once published", () => {
+test("visibility reads the intent on a draft and the live row once published", () => {
 	const draft = escrowPreviewOf(setupOf());
 	assertEquals(
 		visibilityLabel(draft.visibility),

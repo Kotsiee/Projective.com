@@ -6,6 +6,7 @@ import {
 	type SavedCard,
 } from "./checkout.ts";
 import { formatMoney } from "./wallet.ts";
+import { test } from "@projective/testing";
 
 /** A saved card with only the fields the offer reads changed from a neutral default. */
 function card(over: Partial<SavedCard> = {}): SavedCard {
@@ -42,14 +43,14 @@ const person: ProviderContext = {
 const offerOf = (ctx: ProviderContext) =>
 	Object.fromEntries(availableProviders(ctx).map((entry) => [entry.provider, entry]));
 
-Deno.test("the routes are card · wallet · express · invoice, in display order", () => {
+test("the routes are card · wallet · express · invoice, in display order", () => {
 	assertEquals([...PaymentProvider.options], ["card", "wallet", "express", "invoice"]);
 	assertEquals(availableProviders(person).map((entry) => entry.provider), [
 		...PaymentProvider.options,
 	]);
 });
 
-Deno.test("an individual is offered a card and the express wallets", () => {
+test("an individual is offered a card and the express wallets", () => {
 	const offer = offerOf(person);
 	assert(offer.card.available);
 	assert(offer.express.available);
@@ -57,7 +58,7 @@ Deno.test("an individual is offered a card and the express wallets", () => {
 	assert(!offer.invoice.available);
 });
 
-Deno.test("an entity never gets the express wallets — they are individual instruments", () => {
+test("an entity never gets the express wallets — they are individual instruments", () => {
 	const offer = offerOf({
 		...person,
 		ownerType: "business",
@@ -68,7 +69,7 @@ Deno.test("an entity never gets the express wallets — they are individual inst
 	assert(offer.express.reason?.includes("business wallet or a business card"));
 });
 
-Deno.test("an entity pays by card only with a business card, and is told how to get one", () => {
+test("an entity pays by card only with a business card, and is told how to get one", () => {
 	const entity = {
 		...person,
 		ownerType: "business" as const,
@@ -85,12 +86,12 @@ Deno.test("an entity pays by card only with a business card, and is told how to 
 	);
 });
 
-Deno.test("a non-member of an entity is refused every route", () => {
+test("a non-member of an entity is refused every route", () => {
 	const offer = availableProviders({ ...person, ownerType: "team", actingIsMember: false });
 	assert(offer.every((entry) => !entry.available && entry.reason !== null));
 });
 
-Deno.test("the wallet is offered only when the wallet in the charge's currency covers it, and a refusal names that wallet", () => {
+test("the wallet is offered only when the wallet in the charge's currency covers it, and a refusal names that wallet", () => {
 	const gbp = (availableMinor: number, chargeMinor: number) =>
 		offerOf({ ...person, wallet: { availableMinor, chargeMinor, currency: "GBP" } }).wallet;
 	assert(gbp(5_000, 4_000).available);
@@ -104,7 +105,7 @@ Deno.test("the wallet is offered only when the wallet in the charge's currency c
 	assertStringIncludes(short.reason ?? "", `${formatMoney(3_000, "GBP")} short`);
 });
 
-Deno.test("a wallet's shortfall is stated in its own currency and exponent, not the checkout's", () => {
+test("a wallet's shortfall is stated in its own currency and exponent, not the checkout's", () => {
 	const yen = offerOf({
 		...person,
 		wallet: { availableMinor: 500, chargeMinor: 800, currency: "JPY" },
@@ -112,7 +113,7 @@ Deno.test("a wallet's shortfall is stated in its own currency and exponent, not 
 	assertStringIncludes(yen.wallet.reason ?? "", `${formatMoney(300, "JPY")} short`);
 });
 
-Deno.test("lines priced in more than one currency leave no wallet to pay from", () => {
+test("lines priced in more than one currency leave no wallet to pay from", () => {
 	const mixed = offerOf({ ...person, wallet: null });
 	assert(!mixed.wallet.available);
 	assertStringIncludes(mixed.wallet.reason ?? "", "mixes currencies");
@@ -128,7 +129,7 @@ const business: ProviderContext = {
 	onAccount: { monthly: true, overdue: false, limitMinor: 2_500_000, headroomMinor: 10_000 },
 };
 
-Deno.test("a verified business pays by invoice only on monthly invoicing, with nothing overdue, inside its limit", () => {
+test("a verified business pays by invoice only on monthly invoicing, with nothing overdue, inside its limit", () => {
 	assert(offerOf(business).invoice.available);
 	const standing = business.onAccount!;
 	const notMonthly = offerOf({ ...business, onAccount: { ...standing, monthly: false } });
@@ -141,7 +142,7 @@ Deno.test("a verified business pays by invoice only on monthly invoicing, with n
 	assert(short.invoice.reason?.includes("on-account limit"));
 });
 
-Deno.test("the on-account headroom is judged and quoted in the charge's currency, never the display one (N23)", () => {
+test("the on-account headroom is judged and quoted in the charge's currency, never the display one (N23)", () => {
 	// GBP 85 left under the limit covers a GBP 80.10 charge, whatever the checkout is read in.
 	assert(
 		offerOf({ ...business, onAccount: { ...business.onAccount!, headroomMinor: 8_500 } }).invoice
@@ -152,7 +153,7 @@ Deno.test("the on-account headroom is judged and quoted in the charge's currency
 	assertStringIncludes(short.reason ?? "", `${formatMoney(8_000, "GBP")} left`);
 });
 
-Deno.test("a currency with no on-account limit is one paying on account isn't offered in, said before any setting", () => {
+test("a currency with no on-account limit is one paying on account isn't offered in, said before any setting", () => {
 	const none = offerOf({
 		...business,
 		onAccount: { monthly: false, overdue: true, limitMinor: 0, headroomMinor: 0 },
@@ -162,7 +163,7 @@ Deno.test("a currency with no on-account limit is one paying on account isn't of
 	assert(!(none.reason ?? "").includes("0.00"), "a missing limit is never quoted as headroom");
 });
 
-Deno.test("lines in two currencies can't go on one invoice", () => {
+test("lines in two currencies can't go on one invoice", () => {
 	const mixed = offerOf({ ...business, wallet: null }).invoice;
 	assert(!mixed.available);
 	assertStringIncludes(mixed.reason ?? "", "mixes currencies");

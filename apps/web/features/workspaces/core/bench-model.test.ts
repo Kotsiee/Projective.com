@@ -13,6 +13,7 @@ import {
 	benchSelfReason,
 	benchSummary,
 } from "./bench-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Talent module's bench rules (Decision #230 (i), #241): every row action lands somewhere real, a
@@ -69,13 +70,13 @@ const row = (items: MenuItem[], key: string): MenuItem => {
 };
 // #endregion
 
-Deno.test("bench: profile and re-hire addresses are the party's own profile", () => {
+test("bench: profile and re-hire addresses are the party's own profile", () => {
 	assertEquals(benchProfileHref("marisdelacroix"), "/@marisdelacroix");
 	assertEquals(benchAddToProjectHref("marisdelacroix"), "/@marisdelacroix?add=1");
 	assertEquals(BENCH_KIND_LABEL.team, "Team");
 });
 
-Deno.test("bench: a freelancer's menu is View profile · Message · Add to project, each live", () => {
+test("bench: a freelancer's menu is View profile · Message · Add to project, each live", () => {
 	const c = ctx();
 	const menu = benchMenu(MARIS, c);
 	assertEquals(menu.map((i) => i.label), ["View profile", "Message", "Add to project"]);
@@ -88,20 +89,20 @@ Deno.test("bench: a freelancer's menu is View profile · Message · Add to proje
 	assertEquals(c.messaged, [MARIS]);
 });
 
-Deno.test("bench: a team's Message says it reaches the owner", () => {
+test("bench: a team's Message says it reaches the owner", () => {
 	const message = row(benchMenu(NOVA, ctx()), "message");
 	assertEquals(message.hint, "Reaches Inês Duarte, who runs Atelier Nova");
 	assertEquals(message.disabled, undefined);
 });
 
-Deno.test("bench: a business that cannot hire refuses Add to project, with the reason", () => {
+test("bench: a business that cannot hire refuses Add to project, with the reason", () => {
 	const add = row(benchMenu(MARIS, ctx({ canHire: false })), "add");
 	assertEquals(add.disabled, true);
 	assertEquals(add.url, undefined);
 	assertEquals(add.disabledReason, "Helia Finance isn't active, so it can't buy, hire or pay yet.");
 });
 
-Deno.test("bench: the viewer's own row, or their own team's, is not offered to them", () => {
+test("bench: the viewer's own row, or their own team's, is not offered to them", () => {
 	assertEquals(benchSelfReason(MARIS, "marisdelacroix"), "That's you.");
 	assertEquals(benchSelfReason(NOVA, "inesduarte"), "You run Atelier Nova.");
 	assertEquals(benchSelfReason(MARIS, null), null);
@@ -114,7 +115,7 @@ Deno.test("bench: the viewer's own row, or their own team's, is not offered to t
 	assertEquals(row(owner, "add").disabledReason, "You run Atelier Nova.");
 });
 
-Deno.test("bench: a team the viewer administers refuses Add to project — its profile offers them no picker", () => {
+test("bench: a team the viewer administers refuses Add to project — its profile offers them no picker", () => {
 	const admin: BenchEntry = { ...NOVA, viewerManages: true };
 	assertEquals(benchManagedReason(admin, "lenamueller"), "You manage Atelier Nova.");
 	assertEquals(benchManagedReason(NOVA, "lenamueller"), null);
@@ -128,7 +129,7 @@ Deno.test("bench: a team the viewer administers refuses Add to project — its p
 	assertEquals(row(menu, "profile").url, "/@ateliernova");
 });
 
-Deno.test("bench: a profile that does not open for the viewer is no link, and only Message stays", () => {
+test("bench: a profile that does not open for the viewer is no link, and only Message stays", () => {
 	const hidden: BenchEntry = { ...NOVA, profileVisible: false };
 	assertEquals(benchClosedReason(hidden), "Atelier Nova's profile isn't public.");
 	assertEquals(benchClosedReason(NOVA), null);
@@ -149,13 +150,13 @@ Deno.test("bench: a profile that does not open for the viewer is no link, and on
 	);
 });
 
-Deno.test("bench: a team nobody can be messaged at says so", () => {
+test("bench: a team nobody can be messaged at says so", () => {
 	const message = row(benchMenu({ ...NOVA, contact: null }, ctx()), "message");
 	assertEquals(message.disabled, true);
 	assertEquals(message.disabledReason, "Nobody at Atelier Nova can be messaged yet.");
 });
 
-Deno.test("bench: the summary counts the bench and who is working now", () => {
+test("bench: the summary counts the bench and who is working now", () => {
 	assertEquals(benchSummary([MARIS, NOVA]), ["2 on the bench", "1 working now"]);
 	assertEquals(benchSummary([NOVA]), ["1 on the bench"]);
 	assertEquals(benchSummary([]), []);

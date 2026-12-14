@@ -4,6 +4,7 @@ import type { ReadActor } from "../read-actor.ts";
 import type { EntryDeps } from "./live-entries.ts";
 import { inviteToEvent, readClashes, withdrawInvitation } from "./live-invitations.ts";
 import { stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-invitations_test — the service half of a guest list. The rules are the database doors', which
@@ -44,7 +45,7 @@ function harness(answer: Answer = { data: 1 }, found = true) {
 }
 // #endregion
 
-Deno.test("an invitation goes to the door, and answers with the entry re-read", async () => {
+test("an invitation goes to the door, and answers with the entry re-read", async () => {
 	const { calls, deps } = harness();
 	const res = await inviteToEvent({ eventId: EVENT, userIds: [GUEST], emails: [] }, deps);
 	assertEquals(res.ok, true);
@@ -55,13 +56,13 @@ Deno.test("an invitation goes to the door, and answers with the entry re-read", 
 	}]);
 });
 
-Deno.test("a withdrawal names the seat, so one guest goes and not the list", async () => {
+test("a withdrawal names the seat, so one guest goes and not the list", async () => {
 	const { calls, deps } = harness();
 	await withdrawInvitation({ eventId: EVENT, attendeeId: SEAT }, deps);
 	assertEquals(calls[0].args, { p_event: EVENT, p_attendee: SEAT });
 });
 
-Deno.test("a door's refusal reads in its own words, and a stranger's entry answers 403", async () => {
+test("a door's refusal reads in its own words, and a stranger's entry answers 403", async () => {
 	const refused = harness({
 		error: { code: "55000", message: "event: this entry can't take invitations" },
 	});
@@ -73,7 +74,7 @@ Deno.test("a door's refusal reads in its own words, and a stranger's entry answe
 	assertEquals(denied.status, 403);
 });
 
-Deno.test("an entry the reader can no longer read back says so, rather than claiming success", async () => {
+test("an entry the reader can no longer read back says so, rather than claiming success", async () => {
 	const res = await inviteToEvent(
 		{ eventId: EVENT, userIds: [GUEST], emails: [] },
 		harness({}, false).deps,
@@ -82,7 +83,7 @@ Deno.test("an entry the reader can no longer read back says so, rather than clai
 	assertEquals(res.status, 500);
 });
 
-Deno.test("clashes are asked as the caller, and reach a surface as epoch ms", async () => {
+test("clashes are asked as the caller, and reach a surface as epoch ms", async () => {
 	const { calls, deps } = harness({
 		data: [{
 			kind: "blackout",

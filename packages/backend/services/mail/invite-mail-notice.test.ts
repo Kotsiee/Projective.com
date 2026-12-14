@@ -9,12 +9,14 @@ import {
 	signInviteMailToken,
 	verifyInviteMailToken,
 } from "./invite-mail-notice.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const SECRET = "s".repeat(40);
 const OTHER = "o".repeat(40);
 const MAIL = "0b8a54c6-7e4f-4a51-9d3a-2c5e1f9b7a10";
 
-Deno.test("signInviteMailToken — round-trips the kind and the queue row, and names no address", async () => {
+test("signInviteMailToken — round-trips the kind and the queue row, and names no address", async () => {
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	assert(token);
 	assert(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token), "URL-safe, one dot");
@@ -28,7 +30,7 @@ Deno.test("signInviteMailToken — round-trips the kind and the queue row, and n
 	assertEquals((await verifyInviteMailToken(seat, SECRET))?.kind, "seat_share");
 });
 
-Deno.test("verifyInviteMailToken — refuses another key, a changed byte, a swapped kind and junk", async () => {
+test("verifyInviteMailToken — refuses another key, a changed byte, a swapped kind and junk", async () => {
 	const token = (await signInviteMailToken("project_invitation", MAIL, SECRET))!;
 	assertEquals(await verifyInviteMailToken(token, OTHER), null);
 
@@ -55,7 +57,7 @@ Deno.test("verifyInviteMailToken — refuses another key, a changed byte, a swap
 	}
 });
 
-Deno.test("no usable secret — nothing can be signed, and the sender is told before it claims", async () => {
+test("no usable secret — nothing can be signed, and the sender is told before it claims", async () => {
 	assertEquals(await inviteMailLinksAvailable(undefined), false);
 	assertEquals(await inviteMailLinksAvailable("short"), false);
 	assertEquals(await inviteMailLinksAvailable(SECRET), true);
@@ -64,7 +66,7 @@ Deno.test("no usable secret — nothing can be signed, and the sender is told be
 	assertEquals(await verifyInviteMailToken("a.b", undefined), null);
 });
 
-Deno.test("inviteMailLinks — the two pages and the one-click URL, on the app's origin", () => {
+test("inviteMailLinks — the two pages and the one-click URL, on the app's origin", () => {
 	const links = inviteMailLinks("https://projective.example/some/path", "p4y.s1g");
 	assertEquals(links.stop, "https://projective.example/mail/stop?token=p4y.s1g");
 	assertEquals(
@@ -78,9 +80,10 @@ Deno.test("inviteMailLinks — the two pages and the one-click URL, on the app's
 	});
 });
 
-Deno.test("the kinds and reasons are one list here, in the Zod schema and in the table's CHECKs", () => {
-	const sql = Deno.readTextFileSync(
+test("the kinds and reasons are one list here, in the Zod schema and in the table's CHECKs", () => {
+	const sql = readFileSync(
 		new URL("../../../../supabase/migrations/00000016_tables_comms.sql", import.meta.url),
+		"utf8",
 	);
 	const listed = (name: string) => {
 		const match = new RegExp(`${name} CHECK \\(\\w+ IN \\(([^)]*)\\)\\)`).exec(sql);
@@ -95,7 +98,7 @@ Deno.test("the kinds and reasons are one list here, in the Zod schema and in the
 	);
 });
 
-Deno.test("inviteMailWhyLines — who, what, no account, then the stop and the report", () => {
+test("inviteMailWhyLines — who, what, no account, then the stop and the report", () => {
 	const links = inviteMailLinks("https://projective.example", "t.k");
 	const lines = inviteMailWhyLines({ inviter: "Helia Moreno", what: "Brand refresh", links });
 	const text = lines.join("\n");

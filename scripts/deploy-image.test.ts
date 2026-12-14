@@ -7,10 +7,12 @@
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { HTTP_PORT } from "../deploy/digitalocean/app-spec.ts";
 import { answerLiveness, LIVENESS_PATH } from "../deploy/liveness.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Harness
 const read = (path: string) =>
-	Deno.readTextFile(new URL(path, import.meta.url)).then((text) => text.replaceAll("\r", ""));
+	readFile(new URL(path, import.meta.url), "utf8").then((text) => text.replaceAll("\r", ""));
 
 const DOCKERFILE = await read("../Dockerfile");
 const DOCKERIGNORE = (await read("../.dockerignore")).split("\n").map((line) => line.trim());
@@ -40,7 +42,7 @@ const FORBIDDEN = /^(-A|--allow-all|--allow-run|--allow-ffi|--allow-write|--allo
 // #endregion
 
 // #region Permissions (#512 (f))
-Deno.test("serve and the image's CMD run one entry with one explicit permission set", () => {
+test("serve and the image's CMD run one entry with one explicit permission set", () => {
 	const cmd = dockerCmd();
 	const serve = serveArgs();
 	assertEquals(cmd[0], "serve");
@@ -53,7 +55,7 @@ Deno.test("serve and the image's CMD run one entry with one explicit permission 
 	}
 });
 
-Deno.test("read is scoped in both: the image to its app and Deno's cache, the checkout to itself", () => {
+test("read is scoped in both: the image to its app and Deno's cache, the checkout to itself", () => {
 	const imageRead = dockerCmd().filter((arg) => arg.startsWith("--allow-read"));
 	assertEquals(imageRead, ["--allow-read=/app,/deno-dir"]);
 	const serveRead = serveArgs().filter((arg) => arg.startsWith("--allow-read"));
@@ -61,7 +63,7 @@ Deno.test("read is scoped in both: the image to its app and Deno's cache, the ch
 	assertMatch(DOCKERFILE, /^WORKDIR \/app$/m);
 });
 
-Deno.test("--allow-sys, if present, names its calls; never a bare grant", () => {
+test("--allow-sys, if present, names its calls; never a bare grant", () => {
 	for (const arg of dockerCmd()) {
 		if (arg.startsWith("--allow-sys")) assertMatch(arg, /^--allow-sys=[a-zA-Z]+(,[a-zA-Z]+)*$/);
 	}
@@ -69,7 +71,7 @@ Deno.test("--allow-sys, if present, names its calls; never a bare grant", () => 
 // #endregion
 
 // #region Image
-Deno.test("the image is pinned by digest, runs as deno and exposes the serve port", () => {
+test("the image is pinned by digest, runs as deno and exposes the serve port", () => {
 	const from = DOCKERFILE.match(/^ARG DENO_IMAGE=(\S+)$/m)?.[1] ?? "";
 	assertMatch(from, /^denoland\/deno:debian-2\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
 	assertEquals(DOCKERFILE.match(/^FROM /gm)?.length, 2, "a build stage and a runtime stage");
@@ -80,7 +82,7 @@ Deno.test("the image is pinned by digest, runs as deno and exposes the serve por
 	assertFalse(/^\s*(ENV|ARG)\s+\S*(SECRET|KEY|TOKEN|PASSWORD)/m.test(DOCKERFILE), "no secret is built in");
 });
 
-Deno.test(".dockerignore keeps every env file, agent state and development data out (#512 (h))", () => {
+test(".dockerignore keeps every env file, agent state and development data out (#512 (h))", () => {
 	for (const line of ["**/.env", "**/.env.*", ".claude", ".git", "supabase", "**/node_modules", "**/_fresh"]) {
 		assert(DOCKERIGNORE.includes(line), `.dockerignore lists ${line}`);
 	}
@@ -89,13 +91,13 @@ Deno.test(".dockerignore keeps every env file, agent state and development data 
 // #endregion
 
 // #region Liveness (#512 (g))
-Deno.test("the serve entry imports the Fresh build and the liveness answer, nothing else", () => {
+test("the serve entry imports the Fresh build and the liveness answer, nothing else", () => {
 	const imports = [...SERVER_ENTRY.matchAll(/^import\s.*?from\s+"([^"]+)";$/gm)].map((m) => m[1]);
 	assertEquals(imports.sort(), ["../apps/web/_fresh/server.js", "./liveness.ts"]);
 	assertMatch(SERVER_ENTRY, /answerLiveness\(request\) \?\? fresh\.fetch\(request, info\)/);
 });
 
-Deno.test("GET /api/healthz answers 200 {ok:true}, uncached, whatever the query", async () => {
+test("GET /api/healthz answers 200 {ok:true}, uncached, whatever the query", async () => {
 	for (const url of [`http://app${LIVENESS_PATH}`, `https://x.example${LIVENESS_PATH}?probe=1`]) {
 		const response = answerLiveness(new Request(url));
 		assert(response);
@@ -109,7 +111,7 @@ Deno.test("GET /api/healthz answers 200 {ok:true}, uncached, whatever the query"
 	assertEquals(await head?.text(), "");
 });
 
-Deno.test("any other method on the liveness path answers 405; any other path is the app's", () => {
+test("any other method on the liveness path answers 405; any other path is the app's", () => {
 	const post = answerLiveness(new Request(`http://app${LIVENESS_PATH}`, { method: "POST", body: "{}" }));
 	assertEquals(post?.status, 405);
 	assertEquals(post?.headers.get("allow"), "GET, HEAD");

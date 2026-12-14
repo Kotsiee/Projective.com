@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { markThumbEmpty, peekThumb, purgeThumbs, readThumb, saveThumb } from "./thumb-cache.ts";
+import { test } from "@projective/testing";
 
 const SETTLE = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
-Deno.test({
+test({
 	name: "a saved thumbnail reads back at once, and from storage on the next visit",
 	sanitizeResources: false,
 	sanitizeOps: false,
@@ -17,7 +18,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "sign-out leaves nothing to read back, in memory or in storage",
 	sanitizeResources: false,
 	sanitizeOps: false,
@@ -31,7 +32,7 @@ Deno.test({
 	},
 });
 
-Deno.test("a file with nothing to draw is remembered for this page only", async () => {
+test("a file with nothing to draw is remembered for this page only", async () => {
 	assertEquals(markThumbEmpty("broken"), { type: "none" });
 	assertEquals(peekThumb("broken"), { type: "none" });
 	await purgeThumbs();

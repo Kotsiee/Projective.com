@@ -12,6 +12,7 @@ import {
 	type StreamRequest,
 	upstreamOutcome,
 } from "./stream.ts";
+import { test } from "@projective/testing";
 
 /**
  * The media proxy's policy, pinned where a mistake is silent: a header that names storage, a markup type
@@ -61,7 +62,7 @@ function request(overrides: Partial<StreamRequest> = {}): StreamRequest {
 
 // #region Content type
 
-Deno.test("proxyContentType keeps inline-safe media and never answers text/html", () => {
+test("proxyContentType keeps inline-safe media and never answers text/html", () => {
 	assertEquals(proxyContentType("image/png"), "image/png");
 	assertEquals(proxyContentType("IMAGE/JPEG; foo=bar"), "image/jpeg");
 	assertEquals(proxyContentType("video/mp4"), "video/mp4");
@@ -104,7 +105,7 @@ Deno.test("proxyContentType keeps inline-safe media and never answers text/html"
 
 // #region Headers
 
-Deno.test("a stored script or page can never reach a browser as one", () => {
+test("a stored script or page can never reach a browser as one", () => {
 	for (
 		const mime of [
 			"text/html",
@@ -128,7 +129,7 @@ Deno.test("a stored script or page can never reach a browser as one", () => {
 	}
 });
 
-Deno.test("proxyHeaders serves inline-safe media inline with no sandbox and a private cache", () => {
+test("proxyHeaders serves inline-safe media inline with no sandbox and a private cache", () => {
 	const h = proxyHeaders({ mime: "image/png", name: "quadrants.png" }, {
 		download: false,
 		share: false,
@@ -146,7 +147,7 @@ Deno.test("proxyHeaders serves inline-safe media inline with no sandbox and a pr
 	assertEquals(h.get("referrer-policy"), "no-referrer");
 });
 
-Deno.test("proxyHeaders turns a download of a safe type into an attachment", () => {
+test("proxyHeaders turns a download of a safe type into an attachment", () => {
 	const h = proxyHeaders({ mime: "image/png", name: "brief.png" }, {
 		download: true,
 		share: false,
@@ -155,7 +156,7 @@ Deno.test("proxyHeaders turns a download of a safe type into an attachment", () 
 	assertFalse(h.has("content-security-policy"));
 });
 
-Deno.test("a raw PDF never renders at the app origin: an attachment under the sandbox, its type kept for pdf.js", () => {
+test("a raw PDF never renders at the app origin: an attachment under the sandbox, its type kept for pdf.js", () => {
 	for (const download of [false, true]) {
 		const h = proxyHeaders({ mime: "application/pdf", name: "brief.pdf" }, { download, share: false });
 		assertEquals(h.get("content-type"), "application/pdf");
@@ -164,7 +165,7 @@ Deno.test("a raw PDF never renders at the app origin: an attachment under the sa
 	}
 });
 
-Deno.test("proxyHeaders sandboxes and attaches every non-inline-safe type", () => {
+test("proxyHeaders sandboxes and attaches every non-inline-safe type", () => {
 	for (
 		const [mime, type] of [
 			["image/svg+xml", "image/svg+xml"],
@@ -179,12 +180,12 @@ Deno.test("proxyHeaders sandboxes and attaches every non-inline-safe type", () =
 	}
 });
 
-Deno.test("proxyHeaders never lets a share read be stored", () => {
+test("proxyHeaders never lets a share read be stored", () => {
 	const h = proxyHeaders({ mime: "image/png", name: "x.png" }, { download: false, share: true });
 	assertEquals(h.get("cache-control"), "private, no-store");
 });
 
-Deno.test("contentDisposition encodes non-ASCII, quotes and RFC 5987 specials", () => {
+test("contentDisposition encodes non-ASCII, quotes and RFC 5987 specials", () => {
 	assertEquals(
 		contentDisposition("Café — résumé.pdf", false),
 		`attachment; filename="Cafe _ resume.pdf"; filename*=UTF-8''Caf%C3%A9%20%E2%80%94%20r%C3%A9sum%C3%A9.pdf`,
@@ -208,7 +209,7 @@ Deno.test("contentDisposition encodes non-ASCII, quotes and RFC 5987 specials", 
 	assert(contentDisposition("bad\uD800.txt", false).includes("%EF%BF%BD"));
 });
 
-Deno.test("forwardHeaders copies only the allowlist, and only validators on a 304", () => {
+test("forwardHeaders copies only the allowlist, and only validators on a 304", () => {
 	const upstream = new Headers({
 		"content-length": "100",
 		"content-range": "bytes 0-99/9877",
@@ -242,7 +243,7 @@ Deno.test("forwardHeaders copies only the allowlist, and only validators on a 30
 
 // #region Status map
 
-Deno.test("upstreamOutcome passes 200/206/304, keeps 416, and turns everything else into a 404", () => {
+test("upstreamOutcome passes 200/206/304, keeps 416, and turns everything else into a 404", () => {
 	assertEquals(upstreamOutcome(200), { kind: "forward", status: 200 });
 	assertEquals(upstreamOutcome(206), { kind: "forward", status: 206 });
 	assertEquals(upstreamOutcome(304), { kind: "forward", status: 304 });
@@ -252,7 +253,7 @@ Deno.test("upstreamOutcome passes 200/206/304, keeps 416, and turns everything e
 	}
 });
 
-Deno.test("completeLength reads a content-range total, or a whole object's length", () => {
+test("completeLength reads a content-range total, or a whole object's length", () => {
 	assertEquals(completeLength(new Headers({ "content-range": "bytes 0-99/9877" }), false), 9877);
 	assertEquals(completeLength(new Headers({ "content-range": "bytes */9877" }), false), 9877);
 	assertEquals(completeLength(new Headers({ "content-length": "57" }), false), null);
@@ -265,14 +266,14 @@ Deno.test("completeLength reads a content-range total, or a whole object's lengt
 
 // #region Rate limit + gate
 
-Deno.test("streamLimitKey keys a share by its slug, a session by its user, and leaves visitors unkeyed", () => {
+test("streamLimitKey keys a share by its slug, a session by its user, and leaves visitors unkeyed", () => {
 	assertEquals(streamLimitKey(SIGNED_IN, "slug-1"), "s:slug-1");
 	assertEquals(streamLimitKey(SIGNED_IN, null), "u:u-1");
 	assertEquals(streamLimitKey(ANONYMOUS_READER, "slug-1"), "s:slug-1");
 	assertEquals(streamLimitKey(ANONYMOUS_READER, null), null);
 });
 
-Deno.test("countsTowardLimit counts fresh reads and first-byte ranges, never a seek", () => {
+test("countsTowardLimit counts fresh reads and first-byte ranges, never a seek", () => {
 	assert(countsTowardLimit(null));
 	assert(countsTowardLimit("bytes=0-"));
 	assert(countsTowardLimit("bytes=0-99"));
@@ -281,7 +282,7 @@ Deno.test("countsTowardLimit counts fresh reads and first-byte ranges, never a s
 	assertFalse(countsTowardLimit("bytes=1048576-2097151"));
 });
 
-Deno.test("streamAssetFor refuses a malformed id before any read", async () => {
+test("streamAssetFor refuses a malformed id before any read", async () => {
 	for (
 		const id of ["", "not-a-uuid", "6d43f88f-84c7-4454-a2e1-c3bd6a2839e2/../x", "../etc/passwd"]
 	) {

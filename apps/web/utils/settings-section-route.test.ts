@@ -8,6 +8,7 @@ import type { SettingsSectionKey } from "@projective/types/settings";
 import { SETTINGS_SECTION_KEYS } from "@features/settings/core/settings-registry.ts";
 import { handler as sectionRoute } from "../routes/api/settings/[section].ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * `GET /api/settings/:section` (IDENTITY LOW1 item 3, IW-L5): the contextual modal's read refuses a
@@ -49,7 +50,7 @@ async function read(
 }
 // #endregion
 
-Deno.test("a restricted account is refused each adult-only section with the age 403", async () => {
+test("a restricted account is refused each adult-only section with the age 403", async () => {
 	for (const section of ADULT_ONLY) {
 		const { status, body } = await read(section, persona(true));
 		assertEquals(status, 403, section);
@@ -60,7 +61,7 @@ Deno.test("a restricted account is refused each adult-only section with the age 
 	}
 });
 
-Deno.test("a restricted account still reads every other section", async () => {
+test("a restricted account still reads every other section", async () => {
 	for (const section of SETTINGS_SECTION_KEYS.filter((key) => !ADULT_ONLY.includes(key))) {
 		const { status, body } = await read(section, persona(true));
 		assertEquals(status, 200, section);
@@ -68,7 +69,7 @@ Deno.test("a restricted account still reads every other section", async () => {
 	}
 });
 
-Deno.test("an adult reads the adult-only sections", async () => {
+test("an adult reads the adult-only sections", async () => {
 	for (const section of ADULT_ONLY) {
 		const { status, body } = await read(section, persona(false));
 		assertEquals(status, 200, section);
@@ -76,7 +77,7 @@ Deno.test("an adult reads the adult-only sections", async () => {
 	}
 });
 
-Deno.test("a guest is a 401 and an unknown section a 404, before the age gate", async () => {
+test("a guest is a 401 and an unknown section a 404, before the age gate", async () => {
 	assertEquals((await read("billing", {})).status, 401);
 	assertEquals((await read("payouts", persona(true))).status, 404);
 });

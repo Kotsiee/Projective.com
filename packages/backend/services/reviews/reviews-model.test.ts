@@ -5,9 +5,10 @@ import {
 	toReviewables,
 	toReviewViewers,
 } from "./reviews-model.ts";
+import { test } from "@projective/testing";
 
 // #region Refusals
-Deno.test("reviews: every door refusal maps to its own status and keeps the database's sentence", () => {
+test("reviews: every door refusal maps to its own status and keeps the database's sentence", () => {
 	const cases: Array<[string, number]> = [
 		["PT404", 404],
 		["PT403", 403],
@@ -27,7 +28,7 @@ Deno.test("reviews: every door refusal maps to its own status and keeps the data
 	}
 });
 
-Deno.test("reviews: an unknown failure is a 503, never the raw error", () => {
+test("reviews: an unknown failure is a 503, never the raw error", () => {
 	const r = reviewRefusal({ code: "XX000", message: "relation does not exist" });
 	assertEquals(r.status, 503);
 	assertEquals(r.message, "We couldn't reach reviews just now. Try again in a moment.");
@@ -35,7 +36,7 @@ Deno.test("reviews: an unknown failure is a 503, never the raw error", () => {
 // #endregion
 
 // #region Reads
-Deno.test("reviews: the viewer's actions are keyed by review and recased", () => {
+test("reviews: the viewer's actions are keyed by review and recased", () => {
 	const out = toReviewViewers([{
 		id: "11111111-1111-4111-8111-111111111111",
 		can_edit: true,
@@ -53,7 +54,7 @@ Deno.test("reviews: the viewer's actions are keyed by review and recased", () =>
 	});
 });
 
-Deno.test("reviews: Report is offered on a review the viewer did not write, never on their own (T&S R2)", () => {
+test("reviews: Report is offered on a review the viewer did not write, never on their own (T&S R2)", () => {
 	const row = {
 		id: "11111111-1111-4111-8111-111111111111",
 		can_edit: false,
@@ -67,7 +68,7 @@ Deno.test("reviews: Report is offered on a review the viewer did not write, neve
 	assertEquals(mine[row.id].canReport, false);
 });
 
-Deno.test("reviews: a reviewable with no avatar maps to a null avatar, and junk input to nothing", () => {
+test("reviews: a reviewable with no avatar maps to a null avatar, and junk input to nothing", () => {
 	const items = toReviewables([{
 		anchor_kind: "project",
 		anchor_id: "22222222-2222-4222-8222-222222222222",
@@ -85,7 +86,7 @@ Deno.test("reviews: a reviewable with no avatar maps to a null avatar, and junk 
 });
 // #endregion
 
-Deno.test("reviews-model: the trust warning maps both answers, and the missing consent is a 428", () => {
+test("reviews-model: the trust warning maps both answers, and the missing consent is a 428", () => {
 	assertEquals(toClientTrustWarning({ warned: false }), {
 		warned: false,
 		score: null,
@@ -113,7 +114,7 @@ Deno.test("reviews-model: the trust warning maps both answers, and the missing c
 });
 
 // #region Public copy (T&S P2a, #634)
-Deno.test("reviewRefusal: public copy in a review or a reply is a 422 on its field", () => {
+test("reviewRefusal: public copy in a review or a reply is a 422 on its field", () => {
 	const review = reviewRefusal({
 		code: "22023",
 		message: "comment: Public text can't include email addresses.",

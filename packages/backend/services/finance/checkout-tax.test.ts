@@ -11,6 +11,7 @@ import {
 	taxIdOf,
 	taxLinesOf,
 } from "./checkout-tax.ts";
+import { test } from "@projective/testing";
 
 /**
  * Checkout tax (Decision #490, CK4): the platform collects through Stripe Tax on the kinds
@@ -142,7 +143,7 @@ const base = (
 // #endregion
 
 // #region Switch
-Deno.test("CK4: switched off, a checkout asks Stripe nothing and adds no tax and no note", async () => {
+test("CK4: switched off, a checkout asks Stripe nothing and adds no tax and no note", async () => {
 	const { deps: d, spy } = deps(false);
 	const tax = await checkoutTaxFor(base([line("a", 1_000)], buyer("personal", {})), d);
 	assertEquals(tax, { quote: null, note: null });
@@ -151,7 +152,7 @@ Deno.test("CK4: switched off, a checkout asks Stripe nothing and adds no tax and
 // #endregion
 
 // #region The three buyers
-Deno.test("CK4: a GB consumer buying a digital product, switched on, sees the tax line Stripe returns", async () => {
+test("CK4: a GB consumer buying a digital product, switched on, sees the tax line Stripe returns", async () => {
 	const { deps: d, spy } = deps(true);
 	const tax = await checkoutTaxFor(base([line("a", 1_000)], buyer("personal", {})), d);
 	assert(tax.quote, "a tax quote");
@@ -174,7 +175,7 @@ Deno.test("CK4: a GB consumer buying a digital product, switched on, sees the ta
 	assertEquals(spy.recorded, 1);
 });
 
-Deno.test("CK4: an EU business with a VAT ID is sent as eu_vat and gets Stripe's reverse charge", async () => {
+test("CK4: an EU business with a VAT ID is sent as eu_vat and gets Stripe's reverse charge", async () => {
 	const { deps: d, spy } = deps(true, {
 		percent: "0.0",
 		place: "Germany",
@@ -197,7 +198,7 @@ Deno.test("CK4: an EU business with a VAT ID is sent as eu_vat and gets Stripe's
 	assertEquals(tax.note, "Reverse charge: you account for the VAT (Germany)");
 });
 
-Deno.test("CK4: a US buyer is sent with their state, and pays the rate Stripe returns", async () => {
+test("CK4: a US buyer is sent with their state, and pays the rate Stripe returns", async () => {
 	const { deps: d, spy } = deps(true, { percent: "6.25", place: "Texas", name: "Sales Tax" });
 	const tax = await checkoutTaxFor(
 		base(
@@ -215,7 +216,7 @@ Deno.test("CK4: a US buyer is sent with their state, and pays the rate Stripe re
 // #endregion
 
 // #region The split by kind
-Deno.test("CK4: a service line is never taxed by the platform: its seller is responsible, and Stripe is not asked", async () => {
+test("CK4: a service line is never taxed by the platform: its seller is responsible, and Stripe is not asked", async () => {
 	const { deps: d, spy } = deps(true);
 	const tax = await checkoutTaxFor(
 		base([line("s", 5_000, { itemType: "one_off_service" })], buyer("personal", {})),
@@ -224,7 +225,7 @@ Deno.test("CK4: a service line is never taxed by the platform: its seller is res
 	assertEquals([tax.quote, tax.note, spy.calculations.length], [null, SELLER_RESPONSIBLE_NOTE, 0]);
 });
 
-Deno.test("CK4: beside a taxed product, a service line adds the seller-responsible sentence to the note", async () => {
+test("CK4: beside a taxed product, a service line adds the seller-responsible sentence to the note", async () => {
 	const { deps: d, spy } = deps(true);
 	const tax = await checkoutTaxFor(
 		base(
@@ -237,7 +238,7 @@ Deno.test("CK4: beside a taxed product, a service line adds the seller-responsib
 	assertEquals(tax.note, `United Kingdom VAT 20% · ${SELLER_RESPONSIBLE_NOTE}`);
 });
 
-Deno.test("CK4: no billing country yet, so nothing is calculated and the note says why", async () => {
+test("CK4: no billing country yet, so nothing is calculated and the note says why", async () => {
 	const { deps: d, spy } = deps(true);
 	const tax = await checkoutTaxFor(base([line("a", 1_000)], buyer("personal", { country: "" })), d);
 	assertEquals([tax.quote, spy.calculations.length], [null, 0]);
@@ -246,7 +247,7 @@ Deno.test("CK4: no billing country yet, so nothing is calculated and the note sa
 // #endregion
 
 // #region What each line is taxed on
-Deno.test("CK4: a promo is shared over the lines it covers exactly as place_wallet_order shares it", () => {
+test("CK4: a promo is shared over the lines it covers exactly as place_wallet_order shares it", () => {
 	const lines = [line("a", 1_000), line("b", 2_001), line("c", 500)];
 	const taxable = taxLinesOf(
 		lines,
@@ -265,7 +266,7 @@ Deno.test("CK4: a promo is shared over the lines it covers exactly as place_wall
 	]);
 });
 
-Deno.test("CK4: the #490 (C) product tax codes, by delivery format", () => {
+test("CK4: the #490 (C) product tax codes, by delivery format", () => {
 	assertEquals(PRODUCT_TAX_CODES, {
 		download: "txcd_10000000",
 		template: "txcd_10000000",
@@ -278,14 +279,14 @@ Deno.test("CK4: the #490 (C) product tax codes, by delivery format", () => {
 	});
 });
 
-Deno.test("CK4: a VAT ID is typed by its country; one from elsewhere, or none, is not sent", () => {
+test("CK4: a VAT ID is typed by its country; one from elsewhere, or none, is not sent", () => {
 	assertEquals(taxIdOf("GB", " GB123456789 "), { type: "gb_vat", value: "GB123456789" });
 	assertEquals(taxIdOf("FR", "FRXX123456789"), { type: "eu_vat", value: "FRXX123456789" });
 	assertEquals(taxIdOf("US", "12-3456789"), null);
 	assertEquals(taxIdOf("DE", ""), null);
 });
 
-Deno.test("CK4: each line's breakdown is asked for, so the checkout can name the tax and see a reverse charge", async () => {
+test("CK4: each line's breakdown is asked for, so the checkout can name the tax and see a reverse charge", async () => {
 	const input: TaxCalculationInput = {
 		currency: "USD",
 		lines: [{ reference: "l1", amountMinor: 9500, taxCode: PRODUCT_TAX_CODES.download }],
@@ -316,7 +317,7 @@ Deno.test("CK4: each line's breakdown is asked for, so the checkout can name the
 	assertEquals(quote.jurisdiction, "Washington Sales Tax 10.55%");
 });
 
-Deno.test("CK4: a tax levied at several levels reads as one, named where it is broadest, its rates summed", () => {
+test("CK4: a tax levied at several levels reads as one, named where it is broadest, its rates summed", () => {
 	const part = (amount: number, name: string, level: string, pct: string) => ({
 		amount,
 		jurisdiction: { country: "US", display_name: name, level, state: "WA" },
@@ -346,7 +347,7 @@ Deno.test("CK4: a tax levied at several levels reads as one, named where it is b
 	assertEquals(quote.jurisdiction, "Washington Sales Tax 10.55%");
 });
 
-Deno.test("CK4: a line names its product by its prd- slug, so the format read takes slugs and ids apart", () => {
+test("CK4: a line names its product by its prd- slug, so the format read takes slugs and ids apart", () => {
 	assertEquals(
 		productRefsOf(["prd-zz2dqxe2fc", "ab9f2cc0-769d-4eed-a8ba-6c4ed741b3e3", "prd-zz2dqxe2fc"]),
 		{ ids: ["ab9f2cc0-769d-4eed-a8ba-6c4ed741b3e3"], slugs: ["prd-zz2dqxe2fc"] },

@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { readTeamPersonaDetails, TEAM_PERSONA_REFUSAL } from "@projective/types/workspace";
 import { isTeamPersonaRefused, teamPersonaRefusal } from "./team-persona-gate.ts";
+import { test } from "@projective/testing";
 
 const SELF_CLIENT = {
 	code: "PK403",
@@ -9,7 +10,7 @@ const SELF_CLIENT = {
 	details: "client",
 };
 
-Deno.test("only the persona gate's PK403 is a persona refusal", () => {
+test("only the persona gate's PK403 is a persona refusal", () => {
 	assert(isTeamPersonaRefused(SELF_CLIENT));
 	assert(isTeamPersonaRefused({ ...SELF_CLIENT, message: `ERROR:  ${SELF_CLIENT.message}` }));
 	assertFalse(
@@ -19,7 +20,7 @@ Deno.test("only the persona gate's PK403 is a persona refusal", () => {
 	assertFalse(isTeamPersonaRefused(null));
 });
 
-Deno.test("the caller's own refusal carries the persona code and its side", () => {
+test("the caller's own refusal carries the persona code and its side", () => {
 	const refusal = teamPersonaRefusal(SELF_CLIENT);
 	assertEquals(refusal.status, 403);
 	assertEquals(refusal.message, TEAM_PERSONA_REFUSAL);
@@ -27,7 +28,7 @@ Deno.test("the caller's own refusal carries the persona code and its side", () =
 	assertEquals(readTeamPersonaDetails(refusal.details), refusal.details);
 });
 
-Deno.test("an invitee in operator mode is `other` and `operator`", () => {
+test("an invitee in operator mode is `other` and `operator`", () => {
 	const refusal = teamPersonaRefusal({
 		code: "PK403",
 		message: "persona_not_freelancer: only freelancer accounts can join a team",
@@ -38,7 +39,7 @@ Deno.test("an invitee in operator mode is `other` and `operator`", () => {
 	assertEquals(refusal.details, { reason: "persona", actor: "other", persona: "operator" });
 });
 
-Deno.test("an unfamiliar hint or detail falls back rather than failing the parse", () => {
+test("an unfamiliar hint or detail falls back rather than failing the parse", () => {
 	const refusal = teamPersonaRefusal({
 		code: "PK403",
 		message: "persona_not_freelancer:",

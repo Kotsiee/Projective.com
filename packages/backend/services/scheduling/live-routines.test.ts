@@ -5,6 +5,7 @@ import type { ReadActor } from "../read-actor.ts";
 import { createEntries, type EntryDeps, updateEntry } from "./live-entries.ts";
 import { createRoutine, organiseEntry, updateRoutine } from "./live-routines.ts";
 import { type StubRpc, stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-routines_test — a person's routines over a stub database: what reaches the row, a refusal in
@@ -73,7 +74,7 @@ const fields = (start: number, over: Partial<EntryFields> = {}): EntryFields => 
 // #endregion
 
 // #region Routines
-Deno.test("create: on the caller's own schedule, never one the request names", async () => {
+test("create: on the caller's own schedule, never one the request names", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const res = await createRoutine({ name: "Spanish", behavior: "disruptive" }, HOST, deps);
@@ -84,14 +85,14 @@ Deno.test("create: on the caller's own schedule, never one the request names", a
 	assertEquals(res.data?.routine.name, "Spanish");
 });
 
-Deno.test("a read row is the routine the page schema parses", async () => {
+test("a read row is the routine the page schema parses", async () => {
 	const { deps } = stack(store());
 	const res = await updateRoutine({ id: ROUTINE, name: "Yoga" }, HOST, deps);
 	assertEquals(RoutineSchema.safeParse(res.data?.routine).success, true);
 	assertEquals(res.data?.routine.name, "Yoga");
 });
 
-Deno.test("update: only what was said is written, and archiving is one of those", async () => {
+test("update: only what was said is written, and archiving is one of those", async () => {
 	const s = store();
 	const { deps, updates } = stack(s);
 	await updateRoutine({ id: ROUTINE, isActive: false }, HOST, deps);
@@ -99,7 +100,7 @@ Deno.test("update: only what was said is written, and archiving is one of those"
 	assertEquals(s.routines[0].name, "Gym");
 });
 
-Deno.test("update: a routine RLS hides reads as gone, and nothing to say is a 422", async () => {
+test("update: a routine RLS hides reads as gone, and nothing to say is a 422", async () => {
 	const { deps } = stack(store());
 	const hidden = await updateRoutine(
 		{ id: "7a7a7a7a-0000-4000-8000-000000000009", name: "Nope" },
@@ -112,7 +113,7 @@ Deno.test("update: a routine RLS hides reads as gone, and nothing to say is a 42
 // #endregion
 
 // #region Organising
-Deno.test("organise: names only what moves, and answers every row that did", async () => {
+test("organise: names only what moves, and answers every row that did", async () => {
 	const { deps, calls, asked } = stack(store(), {
 		organise_event: () => ({ data: [ENTRY, SIBLING] }),
 	});
@@ -123,14 +124,14 @@ Deno.test("organise: names only what moves, and answers every row that did", asy
 	assertEquals(res.data?.events.length, 2);
 });
 
-Deno.test("organise: null takes an entry out, which is a different thing from saying nothing", async () => {
+test("organise: null takes an entry out, which is a different thing from saying nothing", async () => {
 	const { deps, calls } = stack(store(), { organise_event: () => ({ data: [ENTRY] }) });
 	await organiseEntry({ eventId: ENTRY, routineId: null }, HOST, deps);
 	assertEquals(calls[0].args.p_changes, { routine_id: null });
 	assertEquals((await organiseEntry({ eventId: ENTRY }, HOST, deps)).status, 422);
 });
 
-Deno.test("organise: a derived id has no row, and the door's refusals keep their meaning", async () => {
+test("organise: a derived id has no row, and the door's refusals keep their meaning", async () => {
 	const held = stack(store(), {
 		organise_event: () => ({
 			error: { code: "55000", message: "event: this is a commitment, so it has to hold its time" },
@@ -159,7 +160,7 @@ Deno.test("organise: a derived id has no row, and the door's refusals keep their
 // #endregion
 
 // #region An entry's own write
-Deno.test("create: a rule makes a master and its occurrences, in one insert", async () => {
+test("create: a rule makes a master and its occurrences, in one insert", async () => {
 	const s = store();
 	const { deps, updates } = stack(s);
 	const rule = "FREQ=DAILY";
@@ -193,7 +194,7 @@ Deno.test("create: a rule makes a master and its occurrences, in one insert", as
 	}
 });
 
-Deno.test("create: with no rule the rows are unrelated, and with nothing said an entry holds time", async () => {
+test("create: with no rule the rows are unrelated, and with nothing said an entry holds time", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	await createEntries({ entries: [fields(NOW + HOUR), fields(NOW + 2 * HOUR)] }, HOST, deps);
@@ -207,7 +208,7 @@ Deno.test("create: with no rule the rows are unrelated, and with nothing said an
 	}
 });
 
-Deno.test("edit: a refused behaviour leaves the entry untouched, not half saved", async () => {
+test("edit: a refused behaviour leaves the entry untouched, not half saved", async () => {
 	const s = store();
 	const { deps, updates } = stack(s, {
 		organise_event: () => ({
@@ -224,7 +225,7 @@ Deno.test("edit: a refused behaviour leaves the entry untouched, not half saved"
 	assertEquals(s.events[0].title, "Dentist");
 });
 
-Deno.test("edit: the rest of a series it moved comes back beside it, and a rule is not re-read", async () => {
+test("edit: the rest of a series it moved comes back beside it, and a rule is not re-read", async () => {
 	const { deps, calls, updates } = stack(store(), {
 		organise_event: () => ({ data: [ENTRY, SIBLING] }),
 	});

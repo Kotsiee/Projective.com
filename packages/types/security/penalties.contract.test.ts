@@ -16,10 +16,12 @@ import {
 	PENALTY_TYPES,
 	PII_VIOLATION_REASONS,
 } from "./penalties.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const MIGRATIONS = new URL("../../../supabase/migrations/", import.meta.url);
 const read = (file: string) =>
-	Deno.readTextFileSync(new URL(file, MIGRATIONS)).replace(/\r\n/g, "\n");
+	readFileSync(new URL(file, MIGRATIONS), "utf8").replace(/\r\n/g, "\n");
 
 const TABLES = read("00000012_tables_security.sql");
 const WRITER = read("00001001_functions_security_context.sql");
@@ -41,14 +43,14 @@ function seeded(key: string): unknown {
 	return JSON.parse(m[1]);
 }
 
-Deno.test("the four CHECKs are the vocabularies", () => {
+test("the four CHECKs are the vocabularies", () => {
 	assertEquals(inlineCheck("subject_type"), [...PENALTY_SUBJECT_TYPES]);
 	assertEquals(inlineCheck("penalty_type"), [...PENALTY_TYPES]);
 	assertEquals(inlineCheck("source_type"), [...PENALTY_SOURCE_TYPES]);
 	assertEquals(inlineCheck("status"), [...PENALTY_STATUSES]);
 });
 
-Deno.test("the writer's leakage mapping is PII_VIOLATION_REASONS", () => {
+test("the writer's leakage mapping is PII_VIOLATION_REASONS", () => {
 	const m = /WHEN v_report\.reason IN \(([^)]*)\) THEN 'pii_violation'/.exec(WRITER);
 	assert(m, "the writer's pii_violation mapping");
 	assertEquals([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), [...PII_VIOLATION_REASONS]);
@@ -56,7 +58,7 @@ Deno.test("the writer's leakage mapping is PII_VIOLATION_REASONS", () => {
 	assertEquals(contentPenaltySource("harassment"), "content_report");
 });
 
-Deno.test("the writer's ceiling fallback is MODERATION_PENALTY_MAX_FALLBACK", () => {
+test("the writer's ceiling fallback is MODERATION_PENALTY_MAX_FALLBACK", () => {
 	const severity = /v_max_severity numeric := (\d+);/.exec(WRITER);
 	const days = /v_max_days integer := (\d+);/.exec(WRITER);
 	assert(severity && days, "the writer's fallbacks");
@@ -66,7 +68,7 @@ Deno.test("the writer's ceiling fallback is MODERATION_PENALTY_MAX_FALLBACK", ()
 	);
 });
 
-Deno.test("the seeded dials parse, cover every reason and sit inside the ceiling", () => {
+test("the seeded dials parse, cover every reason and sit inside the ceiling", () => {
 	const max = ModerationPenaltyMaxSchema.parse(seeded("moderation_penalty_max"));
 	const defaults = ModerationPenaltyDefaultsSchema.parse(seeded("moderation_penalty_defaults"));
 	assertEquals(Object.keys(defaults).sort(), [...MODERATION_PENALTY_REASONS].sort());

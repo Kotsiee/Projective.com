@@ -8,12 +8,13 @@ import {
 	type ScheduledRunDeps,
 	sendScheduledRun,
 } from "./payout-schedules.ts";
+import { test } from "@projective/testing";
 
 const at = (iso: string) => new Date(iso);
 const MIN = 1_000;
 
 // #region Claim maths
-Deno.test("weekly: the next slot is the coming Monday 00:00 UTC, strictly after", () => {
+test("weekly: the next slot is the coming Monday 00:00 UTC, strictly after", () => {
 	assertEquals(
 		nextPayoutRun("scheduled_weekly", at("2026-11-11T12:00:00Z")),
 		at("2026-11-16T00:00:00Z"),
@@ -29,7 +30,7 @@ Deno.test("weekly: the next slot is the coming Monday 00:00 UTC, strictly after"
 	);
 });
 
-Deno.test("monthly: the next slot is the 1st 00:00 UTC, across the year end", () => {
+test("monthly: the next slot is the 1st 00:00 UTC, across the year end", () => {
 	assertEquals(
 		nextPayoutRun("scheduled_monthly", at("2026-11-12T09:30:00Z")),
 		at("2026-12-01T00:00:00Z"),
@@ -53,7 +54,7 @@ const weekly = (nextRunAt: string): PayoutScheduleFacts => ({
 	thresholdMinor: null,
 });
 
-Deno.test("weekly: due once its slot has come, it pays the whole of Available and skips missed slots", () => {
+test("weekly: due once its slot has come, it pays the whole of Available and skips missed slots", () => {
 	const now = at("2026-11-12T10:00:00Z");
 	assertEquals(planPayoutRun(weekly("2026-11-16T00:00:00Z"), 50_000, MIN, now), {
 		kind: "waiting",
@@ -66,7 +67,7 @@ Deno.test("weekly: due once its slot has come, it pays the whole of Available an
 	}, "three missed Mondays are one run, then the coming Monday");
 });
 
-Deno.test("monthly: due on the 1st, then the next month's 1st", () => {
+test("monthly: due on the 1st, then the next month's 1st", () => {
 	const facts: PayoutScheduleFacts = {
 		mode: "scheduled_monthly",
 		active: true,
@@ -82,7 +83,7 @@ Deno.test("monthly: due on the 1st, then the next month's 1st", () => {
 	assertEquals(planPayoutRun(facts, 120_000, MIN, at("2026-11-30T23:59:00Z")).kind, "waiting");
 });
 
-Deno.test("threshold: due once Available reaches the threshold, never on a date", () => {
+test("threshold: due once Available reaches the threshold, never on a date", () => {
 	const facts: PayoutScheduleFacts = {
 		mode: "threshold",
 		active: true,
@@ -103,7 +104,7 @@ Deno.test("threshold: due once Available reaches the threshold, never on a date"
 	}, "it pays everything Available, not the threshold");
 });
 
-Deno.test("below the minimum: a due run is skipped and still advances; nothing is paid", () => {
+test("below the minimum: a due run is skipped and still advances; nothing is paid", () => {
 	const now = at("2026-11-12T10:00:00Z");
 	assertEquals(planPayoutRun(weekly("2026-11-09T00:00:00Z"), 999, MIN, now), {
 		kind: "skip",
@@ -117,7 +118,7 @@ Deno.test("below the minimum: a due run is skipped and still advances; nothing i
 	);
 });
 
-Deno.test("manual and paused schedules are never claimed", () => {
+test("manual and paused schedules are never claimed", () => {
 	const now = at("2026-11-12T10:00:00Z");
 	assertEquals(
 		planPayoutRun({ ...weekly("2026-11-09T00:00:00Z"), active: false }, 50_000, MIN, now),
@@ -196,7 +197,7 @@ function deps(
 	};
 }
 
-Deno.test("a begun run's Transfer goes out once, to the account the claim names", async () => {
+test("a begun run's Transfer goes out once, to the account the claim names", async () => {
 	const d = deps((payout) =>
 		Promise.resolve({ kind: "sent", payout: { ...payout, status: "paid" } })
 	);
@@ -209,7 +210,7 @@ Deno.test("a begun run's Transfer goes out once, to the account the claim names"
 	assertEquals(d.sent, [`${PAYOUT.id}->acct_probe`]);
 });
 
-Deno.test("a refused Transfer is failed; a lost answer, or a throw, is left pending", async () => {
+test("a refused Transfer is failed; a lost answer, or a throw, is left pending", async () => {
 	const refused = await sendScheduledRun(
 		begun(),
 		deps(() => Promise.resolve({ kind: "refused", code: "account_closed" })),
@@ -225,7 +226,7 @@ Deno.test("a refused Transfer is failed; a lost answer, or a throw, is left pend
 	assertEquals([thrown.outcome, d.reports], ["pending", [`${SCHEDULE_ID}:send`]]);
 });
 
-Deno.test("a skip or a refusal is the claim's own answer; nothing is sent", async () => {
+test("a skip or a refusal is the claim's own answer; nothing is sent", async () => {
 	const d = deps(() => Promise.reject(new Error("never called")));
 	const skipped = await sendScheduledRun(
 		begun({ outcome: "skipped", payout: null, destination: null, detail: "below_minimum" }),
@@ -245,7 +246,7 @@ Deno.test("a skip or a refusal is the claim's own answer; nothing is sent", asyn
 	assertEquals(d.sent, []);
 });
 
-Deno.test("a replayed run whose payout already settled is reported as it stands", async () => {
+test("a replayed run whose payout already settled is reported as it stands", async () => {
 	const d = deps(() => Promise.reject(new Error("never called")));
 	const paid = await sendScheduledRun(
 		begun({ replayed: true, payout: { ...PAYOUT, status: "paid" } }),
@@ -255,7 +256,7 @@ Deno.test("a replayed run whose payout already settled is reported as it stands"
 	assertEquals(d.sent, []);
 });
 
-Deno.test("the sweep counts each outcome", () => {
+test("the sweep counts each outcome", () => {
 	const line = (outcome: "sent" | "pending" | "failed" | "skipped" | "refused") => ({
 		scheduleId: SCHEDULE_ID,
 		outcome,

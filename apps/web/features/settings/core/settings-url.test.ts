@@ -5,8 +5,9 @@ import {
 	settingsParamSection,
 	withSettingsParam,
 } from "./settings-url.ts";
+import { test } from "@projective/testing";
 
-Deno.test("settings param — read, validate, and keep a malformed value visible", () => {
+test("settings param — read, validate, and keep a malformed value visible", () => {
 	assertEquals(readSettingsParam("?settings=messaging"), "messaging");
 	assertEquals(readSettingsParam("?settings="), null);
 	assertEquals(readSettingsParam("?w=x"), null);
@@ -15,7 +16,7 @@ Deno.test("settings param — read, validate, and keep a malformed value visible
 	assertEquals(settingsParamSection("?a=1&settings=appearance"), "appearance");
 });
 
-Deno.test("withSettingsParam — sets, replaces and removes, preserving other params and the hash", () => {
+test("withSettingsParam — sets, replaces and removes, preserving other params and the hash", () => {
 	assertEquals(withSettingsParam("/messages", "messaging"), "/messages?settings=messaging");
 	assertEquals(
 		withSettingsParam("/wallet?w=abc&display=EUR#top", "verification"),
@@ -32,13 +33,13 @@ Deno.test("withSettingsParam — sets, replaces and removes, preserving other pa
 	assertEquals(withSettingsParam("/messages?settings=messaging", null), "/messages");
 });
 
-Deno.test("withSettingsParam — idempotent", () => {
+test("withSettingsParam — idempotent", () => {
 	const once = withSettingsParam("/a?x=1", "appearance");
 	assertEquals(withSettingsParam(once, "appearance"), once);
 	assertEquals(withSettingsParam("/a?x=1", null), "/a?x=1");
 });
 
-Deno.test("settingsModalAllowed — never over the console or the auth screens", () => {
+test("settingsModalAllowed — never over the console or the auth screens", () => {
 	assertEquals(settingsModalAllowed("/messages"), true);
 	assertEquals(settingsModalAllowed("/settings"), false);
 	assertEquals(settingsModalAllowed("/settings/appearance"), false);

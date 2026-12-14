@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { AssetItem, AssetMetadata, MediaMetadata } from "@projective/types/files";
 import { AssetItemSchema } from "@projective/types/files";
 import { applyMediaFacts, flagShowcaseAspect, mediaFactsFrom } from "./media-facts.ts";
+import { test } from "@projective/testing";
 
 /**
  * The metadata → asset-row projection, pinned on the two rules that are silent when they break.
@@ -83,7 +84,7 @@ function poster(length: number): string {
 // #endregion
 
 // #region The merge direction
-Deno.test("a measured dimension replaces the placeholder the row was minted with", () => {
+test("a measured dimension replaces the placeholder the row was minted with", () => {
 	const merged = applyMediaFacts(
 		row({ width: 900, height: 600 }),
 		envelope({
@@ -102,7 +103,7 @@ Deno.test("a measured dimension replaces the placeholder the row was minted with
 	assertEquals(merged.height, 900);
 });
 
-Deno.test("a field the extraction could not read leaves the row's own value alone", () => {
+test("a field the extraction could not read leaves the row's own value alone", () => {
 	// The failure this prevents: a browser that cannot decode reports nulls, and a merge that wrote
 	// them would turn a degraded read into data loss. "Not read" and "not there" are different facts
 	// and `metadata.notes` is where the first one is explained.
@@ -115,7 +116,7 @@ Deno.test("a field the extraction could not read leaves the row's own value alon
 	assertEquals(merged.thumbnailUrl, "https://example.test/stand-in.jpg");
 });
 
-Deno.test("no envelope at all leaves every measured field alone", () => {
+test("no envelope at all leaves every measured field alone", () => {
 	const before = row();
 	assertEquals(applyMediaFacts(before, undefined), before);
 
@@ -132,7 +133,7 @@ Deno.test("no envelope at all leaves every measured field alone", () => {
 	assertEquals(before.metadata, undefined);
 });
 
-Deno.test("audio answers a duration and deliberately answers no dimensions", () => {
+test("audio answers a duration and deliberately answers no dimensions", () => {
 	// A waveform is not a picture size. An audio row that reported one would give the grid an aspect
 	// box for something with no picture in it.
 	const facts = mediaFactsFrom(envelope({
@@ -151,7 +152,7 @@ Deno.test("audio answers a duration and deliberately answers no dimensions", () 
 // #endregion
 
 // #region The poster bound
-Deno.test("a poster too long for the thumbnail column is not written into it", () => {
+test("a poster too long for the thumbnail column is not written into it", () => {
 	// `posterDataUrl` is bounded at 400,000 characters and `thumbnailUrl` at 2,000. A real 640px JPEG
 	// frame sits far above the second bound, and writing one anyway produces a row that fails its own
 	// schema at whichever boundary re-parses it.
@@ -176,7 +177,7 @@ Deno.test("a poster too long for the thumbnail column is not written into it", (
 	assert(AssetItemSchema.safeParse(merged).success, "the merged row must satisfy its own schema");
 });
 
-Deno.test("a poster that genuinely fits the column is adopted as the thumbnail", () => {
+test("a poster that genuinely fits the column is adopted as the thumbnail", () => {
 	const small = poster(1500);
 	const merged = applyMediaFacts(
 		row({ kind: "video", thumbnailUrl: null }),
@@ -197,7 +198,7 @@ Deno.test("a poster that genuinely fits the column is adopted as the thumbnail",
 	assert(AssetItemSchema.safeParse(merged).success);
 });
 
-Deno.test("the bound this module restates is the one the SSOT actually enforces", () => {
+test("the bound this module restates is the one the SSOT actually enforces", () => {
 	// Zod does not expose a schema's `max` as a readable number, so the constant is restated in
 	// `media-facts.ts`. This is what stops the two drifting: a value one character over the restated
 	// bound must be one the schema also refuses.
@@ -207,7 +208,7 @@ Deno.test("the bound this module restates is the one the SSOT actually enforces"
 // #endregion
 
 // #region Documents
-Deno.test("a document with nothing rendered answers nothing, and keeps its row intact", () => {
+test("a document with nothing rendered answers nothing, and keeps its row intact", () => {
 	const merged = applyMediaFacts(
 		row({ kind: "pdf", width: null, height: null, thumbnailUrl: null }),
 		envelope({
@@ -245,11 +246,11 @@ const image = (width: number, height: number): AssetMetadata => ({
 	notes: [],
 });
 
-Deno.test("a picture inside the showcase band is stored with no flag", () => {
+test("a picture inside the showcase band is stored with no flag", () => {
 	assertEquals(flagShowcaseAspect(image(800, 600)).notes, []);
 });
 
-Deno.test("a picture outside the band is flagged in its notes and still stored", () => {
+test("a picture outside the band is flagged in its notes and still stored", () => {
 	const flagged = flagShowcaseAspect(image(2350, 1000));
 	assertEquals(flagged.notes.length, 1);
 	assert(flagged.notes[0].includes("wider"));
@@ -257,12 +258,12 @@ Deno.test("a picture outside the band is flagged in its notes and still stored",
 	assertEquals(flagShowcaseAspect(flagged).notes.length, 1);
 });
 
-Deno.test("the flag never pushes a full notes array past the schema's bound", () => {
+test("the flag never pushes a full notes array past the schema's bound", () => {
 	const full = { ...image(500, 1000), notes: Array.from({ length: 8 }, (_, i) => `note ${i}`) };
 	assertEquals(flagShowcaseAspect(full).notes.length, 8);
 });
 
-Deno.test("applyMediaFacts writes the flagged envelope onto the row", () => {
+test("applyMediaFacts writes the flagged envelope onto the row", () => {
 	const next = applyMediaFacts(row({ width: null, height: null }), image(500, 1000));
 	assertEquals(next.width, 500);
 	assertEquals(next.metadata?.notes.length, 1);

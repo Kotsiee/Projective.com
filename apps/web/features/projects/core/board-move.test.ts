@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { type BoardCard, BoardCardSchema, type BoardColumn } from "@projective/types/projects";
 import { cardCanMove, cardMoveTargets, DROP_REFUSAL, moveRuleRefusal } from "./board-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * board-move_test — the board drags and drops by the server's move flags (PM-WP6 step 4): a card the
@@ -50,13 +51,13 @@ const statusColumn = (status: BoardColumn["status"]): BoardColumn =>
 		title: String(status),
 	}) as BoardColumn;
 
-Deno.test("board move: canMove false from the server → the card is not draggable, whoever the persona", () => {
+test("board move: canMove false from the server → the card is not draggable, whoever the persona", () => {
 	const locked = card({ canMove: false, moveTargets: { sameStage: [], otherStage: [] } });
 	assertEquals(cardCanMove(locked, CLIENT), false);
 	assertEquals(cardCanMove(locked, PROVIDER), false);
 });
 
-Deno.test("board move: the server's targets decide, not the persona the board assumes", () => {
+test("board move: the server's targets decide, not the persona the board assumes", () => {
 	// A business member with review authority alone: the server says the claimed ticket is not theirs to move.
 	const claimed = card({
 		status: "in_review",
@@ -71,7 +72,7 @@ Deno.test("board move: the server's targets decide, not the persona the board as
 	assertEquals(moveRuleRefusal(claimed, statusColumn("in_review"), CLIENT), null);
 });
 
-Deno.test("board move: a column inside the targets is allowed, one outside is refused", () => {
+test("board move: a column inside the targets is allowed, one outside is refused", () => {
 	const mine = card({
 		status: "in_progress",
 		claimed: true,
@@ -83,7 +84,7 @@ Deno.test("board move: a column inside the targets is allowed, one outside is re
 	assertEquals(moveRuleRefusal(mine, statusColumn("backlog"), PROVIDER), DROP_REFUSAL.notMover);
 });
 
-Deno.test("board move: under the persona preview, or with no server flags, the rule is asked of the persona", () => {
+test("board move: under the persona preview, or with no server flags, the rule is asked of the persona", () => {
 	const unclaimed = card({ status: "todo" });
 	assertEquals(cardCanMove(unclaimed, CLIENT), true);
 	assertEquals(cardCanMove(unclaimed, PROVIDER), false);

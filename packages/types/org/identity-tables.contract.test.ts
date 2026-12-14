@@ -23,6 +23,7 @@ import {
 	ErasureLogRowSchema,
 	LegalHoldIdentityRowSchema,
 } from "./legal-hold.ts";
+import { test } from "@projective/testing";
 
 const ORG_SQL = readRepoFile("supabase/migrations/00000011_tables_org.sql");
 const SECURITY_SQL = readRepoFile("supabase/migrations/00000012_tables_security.sql");
@@ -45,13 +46,13 @@ const ROWS: readonly [sql: string, table: string, schema: z.ZodObject][] = [
 ];
 
 for (const [sql, table, schema] of ROWS) {
-	Deno.test(`${table} ⇄ its row schema: zero drift`, () => {
+	test(`${table} ⇄ its row schema: zero drift`, () => {
 		const drift = columnDrift(tableColumns(sql, table), Object.keys(schema.shape));
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
 }
 
-Deno.test("the role and member CHECK vocabularies are the Zod enums", () => {
+test("the role and member CHECK vocabularies are the Zod enums", () => {
 	const literals = (anchor: string) => {
 		const at = ORG_SQL.indexOf(anchor);
 		const open = ORG_SQL.indexOf("IN (", at) + 4;
@@ -83,7 +84,7 @@ Deno.test("the role and member CHECK vocabularies are the Zod enums", () => {
 	]);
 });
 
-Deno.test("a session context names one acting slot at most", () => {
+test("a session context names one acting slot at most", () => {
 	const base = {
 		userId: "00000000-0000-4000-8000-000000000001",
 		activeProfileType: null,

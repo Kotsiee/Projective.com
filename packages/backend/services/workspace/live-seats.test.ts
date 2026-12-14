@@ -8,6 +8,7 @@ import type { WorkspaceDetail, WorkspaceKind } from "@projective/types/workspace
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { clearSeatsForTesting, readSeats } from "./live-seats.ts";
 import type { LiveActor } from "./live-support.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const MEMBER: LiveActor = {
@@ -46,7 +47,7 @@ function detail(id: string, capabilities: string[] = ["publish_listings"]) {
 }
 // #endregion
 
-Deno.test("readSeats: a second read inside the TTL reads no detail", async () => {
+test("readSeats: a second read inside the TTL reads no detail", async () => {
 	clearSeatsForTesting();
 	const fake = fakeRead({ "user-a:t1": detail("t1"), "user-a:t2": detail("t2", []) });
 	const first = await readSeats("team", ["t2", "t1"], MEMBER, fake.read);
@@ -59,7 +60,7 @@ Deno.test("readSeats: a second read inside the TTL reads no detail", async () =>
 	]);
 });
 
-Deno.test("readSeats: concurrent reads share one flight", async () => {
+test("readSeats: concurrent reads share one flight", async () => {
 	clearSeatsForTesting();
 	const fake = fakeRead({ "user-a:t1": detail("t1") });
 	await Promise.all(
@@ -68,7 +69,7 @@ Deno.test("readSeats: concurrent reads share one flight", async () => {
 	assertEquals(fake.calls, ["user-a:t1"]);
 });
 
-Deno.test("readSeats: a team the caller left is an answer, and is held", async () => {
+test("readSeats: a team the caller left is an answer, and is held", async () => {
 	clearSeatsForTesting();
 	const fake = fakeRead({
 		"user-a:t1": detail("t1"),
@@ -80,7 +81,7 @@ Deno.test("readSeats: a team the caller left is an answer, and is held", async (
 	assertEquals(fake.calls.length, 3);
 });
 
-Deno.test("readSeats: a failed read is answered without its seat and never stored", async () => {
+test("readSeats: a failed read is answered without its seat and never stored", async () => {
 	clearSeatsForTesting();
 	const answers: Record<string, ServiceResult<WorkspaceDetail> | Error> = {
 		"user-a:t1": detail("t1"),
@@ -100,7 +101,7 @@ Deno.test("readSeats: a failed read is answered without its seat and never store
 	assertEquals(fake.calls.length, 6);
 });
 
-Deno.test("readSeats: one viewer's seats never answer another's", async () => {
+test("readSeats: one viewer's seats never answer another's", async () => {
 	clearSeatsForTesting();
 	const fake = fakeRead({
 		"user-a:t1": detail("t1"),
@@ -113,7 +114,7 @@ Deno.test("readSeats: one viewer's seats never answer another's", async () => {
 	assertEquals(fake.calls, ["user-a:t1", "user-b:t1"]);
 });
 
-Deno.test("readSeats: joining a team changes the set, so the lane reads again", async () => {
+test("readSeats: joining a team changes the set, so the lane reads again", async () => {
 	clearSeatsForTesting();
 	const fake = fakeRead({ "user-a:t1": detail("t1"), "user-a:t2": detail("t2") });
 	await readSeats("team", ["t1"], MEMBER, fake.read);

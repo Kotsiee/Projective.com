@@ -9,8 +9,9 @@ import {
 	REAUTH_PASSWORD_MAX_LENGTH,
 	SIGN_IN_CHANGE_LIMIT,
 } from "./user-emails.ts";
+import { test } from "@projective/testing";
 
-Deno.test("MakeSignIn — a password, an optional bot-check token, makePrimary off by default", () => {
+test("MakeSignIn — a password, an optional bot-check token, makePrimary off by default", () => {
 	const parsed = MakeSignInSchema.safeParse({ password: "Correct-horse-1" });
 	assert(parsed.success);
 	assertEquals(parsed.data, { password: "Correct-horse-1", makePrimary: false });
@@ -19,7 +20,7 @@ Deno.test("MakeSignIn — a password, an optional bot-check token, makePrimary o
 	);
 });
 
-Deno.test("MakeSignIn — refuses an empty or oversized password and any other key", () => {
+test("MakeSignIn — refuses an empty or oversized password and any other key", () => {
 	assertEquals(MakeSignInSchema.safeParse({ password: "" }).success, false);
 	assertEquals(MakeSignInSchema.safeParse({}).success, false);
 	assertEquals(
@@ -33,13 +34,13 @@ Deno.test("MakeSignIn — refuses an empty or oversized password and any other k
 	assertEquals(MakeSignInSchema.safeParse({ password: "x", userId: "abc" }).success, false);
 });
 
-Deno.test("AddUserEmail — trims and lower-cases, like org.add_user_email", () => {
+test("AddUserEmail — trims and lower-cases, like org.add_user_email", () => {
 	const parsed = AddUserEmailSchema.safeParse({ email: "  Name.Surname@Example.COM " });
 	assert(parsed.success);
 	assertEquals(parsed.data.email, "name.surname@example.com");
 });
 
-Deno.test("AddUserEmail — refuses junk the definer would refuse with email_invalid", () => {
+test("AddUserEmail — refuses junk the definer would refuse with email_invalid", () => {
 	for (
 		const email of [
 			"",
@@ -56,13 +57,13 @@ Deno.test("AddUserEmail — refuses junk the definer would refuse with email_inv
 	}
 });
 
-Deno.test("AddUserEmail — the RFC 5321 length ceiling", () => {
+test("AddUserEmail — the RFC 5321 length ceiling", () => {
 	const local = "a".repeat(EMAIL_MAX_LENGTH - "@x.io".length);
 	assert(AddUserEmailSchema.safeParse({ email: `${local}@x.io` }).success);
 	assertEquals(AddUserEmailSchema.safeParse({ email: `a${local}@x.io` }).success, false);
 });
 
-Deno.test("AddUserEmail — strict: no other key rides along (verified, primary)", () => {
+test("AddUserEmail — strict: no other key rides along (verified, primary)", () => {
 	assertEquals(
 		AddUserEmailSchema.safeParse({ email: "a@example.com", verifiedAt: "2026-01-01" }).success,
 		false,
@@ -74,7 +75,7 @@ Deno.test("AddUserEmail — strict: no other key rides along (verified, primary)
 	assertEquals(AddUserEmailSchema.safeParse({ email: 42 }).success, false);
 });
 
-Deno.test("user-emails constants mirror the SQL", () => {
+test("user-emails constants mirror the SQL", () => {
 	assertEquals(MAX_USER_EMAILS, 5);
 	assertEquals(EmailRefusal.options.length, 19);
 	assertEquals(SIGN_IN_CHANGE_LIMIT, { max: 2, windowDays: 3 });

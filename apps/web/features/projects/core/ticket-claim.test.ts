@@ -6,6 +6,7 @@ import {
 	type WorkloadCapacity,
 } from "@projective/types/projects";
 import { claimOfferOf, providerSeatIds, readClaimOutcome } from "./ticket-claim.ts";
+import { test } from "@projective/testing";
 
 /**
  * The one Claim rule every ticket surface asks (Decision #751 flag (c)): the board, the Timeline (a
@@ -95,12 +96,12 @@ const LOAD: WorkloadCapacity = { current: 0, cap: 2, ticketCount: 0, stages: [] 
 // #endregion
 
 // #region Seats
-Deno.test("a provider's seats are the server's list; a client seat has none", () => {
+test("a provider's seats are the server's list; a client seat has none", () => {
 	assertEquals(providerSeatIds(SELLER, MILESTONES, SEATS), SEATS);
 	assertEquals(providerSeatIds(BUYER, MILESTONES, SEATS), []);
 });
 
-Deno.test("under persona preview the simulated assignment stands in for the server's list", () => {
+test("under persona preview the simulated assignment stands in for the server's list", () => {
 	const preview = { isClient: false, simulated: true, stageAssigned: true };
 	assertEquals(providerSeatIds(preview, MILESTONES, []), ["m1", "m2", "m3"]);
 	assertEquals(providerSeatIds({ ...preview, stageAssigned: false }, MILESTONES, SEATS), []);
@@ -108,22 +109,22 @@ Deno.test("under persona preview the simulated assignment stands in for the serv
 // #endregion
 
 // #region The offer
-Deno.test("#751 (c): a bought One-Off's seller is offered Claim on its unclaimed master ticket", () => {
+test("#751 (c): a bought One-Off's seller is offered Claim on its unclaimed master ticket", () => {
 	assert(offer(masterTicket()).offered);
 });
 
-Deno.test("the buyer is never offered Claim, nor a provider with no seat on the milestone", () => {
+test("the buyer is never offered Claim, nor a provider with no seat on the milestone", () => {
 	assert(!offer(masterTicket(), { ...BUYER }).offered);
 	assert(!offer(masterTicket(), { seatedStageIds: ["m2", "m3"] }).offered);
 });
 
-Deno.test("once claimed, frozen or withdrawn by the server, Claim is gone", () => {
+test("once claimed, frozen or withdrawn by the server, Claim is gone", () => {
 	assert(!offer(masterTicket({ claimed: true })).offered);
 	assert(!offer(masterTicket({ frozen: true })).offered);
 	assert(!offer(masterTicket({ claimable: false })).offered);
 });
 
-Deno.test("the load line rides the offer, and a cap the viewer's own gauge explains keeps Claim", () => {
+test("the load line rides the offer, and a cap the viewer's own gauge explains keeps Claim", () => {
 	const roomy = offer(masterTicket(), { workload: LOAD });
 	assert(roomy.offered);
 	assert(roomy.load?.verdict.allowed);
@@ -139,7 +140,7 @@ Deno.test("the load line rides the offer, and a cap the viewer's own gauge expla
 // #region The answer
 const CLAIMED = masterTicket({ claimed: true, status: "todo" });
 
-Deno.test("a claim that landed hands back the server's card and its sentence", () => {
+test("a claim that landed hands back the server's card and its sentence", () => {
 	const outcome = readClaimOutcome({ ok: true, message: "Claimed.", data: { card: CLAIMED } });
 	assertEquals(outcome, { kind: "claimed", card: CLAIMED, message: "Claimed." });
 	assertEquals(readClaimOutcome({ ok: true, data: { card: CLAIMED } }), {
@@ -149,7 +150,7 @@ Deno.test("a claim that landed hands back the server's card and its sentence", (
 	});
 });
 
-Deno.test("a first paid claim's deed ask is read before anything else", () => {
+test("a first paid claim's deed ask is read before anything else", () => {
 	const outcome = readClaimOutcome({
 		ok: false,
 		message: "Accept the IP Transfer Deed to claim paid work.",
@@ -161,7 +162,7 @@ Deno.test("a first paid claim's deed ask is read before anything else", () => {
 	});
 });
 
-Deno.test("the earning gate keeps its fix link; one with no link is an ordinary refusal", () => {
+test("the earning gate keeps its fix link; one with no link is an ordinary refusal", () => {
 	const gate = {
 		reason: "payout_not_ready",
 		actor: "self",
@@ -180,7 +181,7 @@ Deno.test("the earning gate keeps its fix link; one with no link is an ordinary 
 	});
 });
 
-Deno.test("a refused hold is flagged so the host re-reads the card it moved", () => {
+test("a refused hold is flagged so the host re-reads the card it moved", () => {
 	assertEquals(
 		readClaimOutcome({ ok: false, message: "Needs funding.", errors: { ticket: "needs_funding" } }),
 		{ kind: "refused", message: "Needs funding.", needsFunding: true },

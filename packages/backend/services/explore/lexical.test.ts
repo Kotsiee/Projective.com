@@ -7,6 +7,7 @@ import {
 	parseLexicalQuery,
 	wordsOf,
 } from "./lexical.ts";
+import { test } from "@projective/testing";
 
 /**
  * The lexical scorer's word rules, each pinned on its own; the ranking they add up to is pinned by
@@ -51,12 +52,12 @@ function score(item: ExploreItem, q: string, corpus: readonly ExploreItem[] = CO
 }
 // #endregion
 
-Deno.test("words are lower-case, accent-free and split on anything that is not a letter or digit", () => {
+test("words are lower-case, accent-free and split on anything that is not a letter or digit", () => {
 	assertEquals(wordsOf("Café-Branding, UI kit — 3D!"), ["cafe", "branding", "ui", "kit", "3d"]);
 	assertEquals(wordsOf("   "), []);
 });
 
-Deno.test("plurals fold onto their singular, and short or double-s words are left alone", () => {
+test("plurals fold onto their singular, and short or double-s words are left alone", () => {
 	assertEquals(foldWord("logos"), "logo");
 	assertEquals(foldWord("agencies"), "agency");
 	assertEquals(foldWord("sketches"), "sketch");
@@ -68,7 +69,7 @@ Deno.test("plurals fold onto their singular, and short or double-s words are lef
 	assertEquals(foldWord("bus"), "bus");
 });
 
-Deno.test("stop words are dropped from the scored words unless they are all there is", () => {
+test("stop words are dropped from the scored words unless they are all there is", () => {
 	assertEquals(parseLexicalQuery("logo for a startup")?.terms, ["logo", "startup"]);
 	assertEquals(parseLexicalQuery("the")?.terms, ["the"]);
 	assertEquals(parseLexicalQuery("the")?.stopWordsOnly, true);
@@ -76,7 +77,7 @@ Deno.test("stop words are dropped from the scored words unless they are all ther
 	assertEquals(lexicalScorer(CORPUS, "—"), null);
 });
 
-Deno.test("a word counts most in the title, then the tags, then the summary, then the owner", () => {
+test("a word counts most in the title, then the tags, then the summary, then the owner", () => {
 	const title = score(TITLE, "logo");
 	const tags = score(TAGS, "logo");
 	const summary = score(SUMMARY, "logo");
@@ -87,13 +88,13 @@ Deno.test("a word counts most in the title, then the tags, then the summary, the
 	assert(owner > 0);
 });
 
-Deno.test("a word that begins another earns part credit; one found inside another earns none", () => {
+test("a word that begins another earns part credit; one found inside another earns none", () => {
 	assert(score(PREFIX, "logo") > 0);
 	assert(score(PREFIX, "logo") < score(TITLE, "logo"));
 	assertEquals(score(INFIX, "sign"), 0);
 });
 
-Deno.test("every score lies between 0 and 1", () => {
+test("every score lies between 0 and 1", () => {
 	for (const q of ["logo", "logo refresh", "refresh pack logo", "the", "zzz"]) {
 		for (const item of CORPUS) {
 			const s = score(item, q);
@@ -102,7 +103,7 @@ Deno.test("every score lies between 0 and 1", () => {
 	}
 });
 
-Deno.test("a rarer word weighs more than a common one", () => {
+test("a rarer word weighs more than a common one", () => {
 	const corpus = [
 		service("svc-a", "Refresh logo"),
 		service("svc-b", "Refresh pack"),
@@ -117,21 +118,21 @@ Deno.test("a rarer word weighs more than a common one", () => {
 	);
 });
 
-Deno.test("the words in the order typed score above the same words reversed", () => {
+test("the words in the order typed score above the same words reversed", () => {
 	const ordered = service("svc-ordered", "Brand identity sprint");
 	const reversed = service("svc-reversed", "Identity brand sprint");
 	const corpus = [ordered, reversed, ...FILLER];
 	assert(score(ordered, "brand identity", corpus) > score(reversed, "brand identity", corpus));
 });
 
-Deno.test("an exact title ignores case, accents, punctuation and plurals, and nothing else", () => {
+test("an exact title ignores case, accents, punctuation and plurals, and nothing else", () => {
 	const scorer = lexicalScorer(CORPUS, "LOGO refreshes!");
 	assert(scorer?.exactTitle(TITLE));
 	assert(!lexicalScorer(CORPUS, "logo")?.exactTitle(TITLE));
 	assert(!lexicalScorer(CORPUS, "logo refresh pack")?.exactTitle(TITLE));
 });
 
-Deno.test("exactTitlesFirst lifts exact titles and keeps every other item in its order", () => {
+test("exactTitlesFirst lifts exact titles and keeps every other item in its order", () => {
 	const order = [PREFIX, TAGS, TITLE, SUMMARY];
 	assertEquals(exactTitlesFirst(order, "logo refresh").map((it) => it.id), [
 		"svc-title",

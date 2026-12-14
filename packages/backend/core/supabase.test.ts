@@ -8,6 +8,8 @@ import {
 	isMocksForced,
 	MocksForcedError,
 } from "./supabase.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * `USE_MOCKS` means no database (LD3, PRD-B4). The per-domain `isXBackendLive()` predicates already
@@ -20,17 +22,17 @@ import {
 /** Run `fn` with `vars` applied, restoring the previous environment afterwards. */
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -48,7 +50,7 @@ const FACTORIES: ReadonlyArray<readonly [string, () => unknown]> = [
 	["getOAuthClient", () => getOAuthClient(new CookieStore())],
 ];
 
-Deno.test("USE_MOCKS=true: no client factory hands out a client, even fully configured", () => {
+test("USE_MOCKS=true: no client factory hands out a client, even fully configured", () => {
 	withEnv({ ...CONFIGURED, USE_MOCKS: "true" }, () => {
 		for (const [name, make] of FACTORIES) {
 			const error = assertThrows(make, MocksForcedError, undefined, `${name} must refuse`);
@@ -57,13 +59,13 @@ Deno.test("USE_MOCKS=true: no client factory hands out a client, even fully conf
 	});
 });
 
-Deno.test("USE_MOCKS off: the factories hand out clients as before", () => {
+test("USE_MOCKS off: the factories hand out clients as before", () => {
 	withEnv({ ...CONFIGURED, USE_MOCKS: "false" }, () => {
 		for (const [name, make] of FACTORIES) assert(make(), `${name} returns a client`);
 	});
 });
 
-Deno.test("an unconfigured Supabase is still a plain configuration error, not MocksForced", () => {
+test("an unconfigured Supabase is still a plain configuration error, not MocksForced", () => {
 	withEnv({
 		USE_MOCKS: "false",
 		SUPABASE_URL: undefined,
@@ -77,7 +79,7 @@ Deno.test("an unconfigured Supabase is still a plain configuration error, not Mo
 	});
 });
 
-Deno.test("isMocksForced recognises only the typed refusal", () => {
+test("isMocksForced recognises only the typed refusal", () => {
 	assert(isMocksForced(new MocksForcedError("getServiceClient")));
 	assertFalse(isMocksForced(new Error("Supabase is not configured")));
 	assertFalse(isMocksForced("MocksForced"));

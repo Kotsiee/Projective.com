@@ -6,10 +6,11 @@
 import { assertEquals } from "@std/assert";
 import { columnDrift, readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { IpTransferDeedRowSchema, TRANSFER_RECORD_STATES } from "./transfer-record.ts";
+import { test } from "@projective/testing";
 
 const FINANCE_SQL = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 
-Deno.test("projects.ip_transfer_deeds ⇄ IpTransferDeedRowSchema: zero drift", () => {
+test("projects.ip_transfer_deeds ⇄ IpTransferDeedRowSchema: zero drift", () => {
 	const drift = columnDrift(
 		tableColumns(FINANCE_SQL, "projects.ip_transfer_deeds"),
 		Object.keys(IpTransferDeedRowSchema.shape),
@@ -18,7 +19,7 @@ Deno.test("projects.ip_transfer_deeds ⇄ IpTransferDeedRowSchema: zero drift", 
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("the state CHECK is the record's lifecycle", () => {
+test("the state CHECK is the record's lifecycle", () => {
 	const at = FINANCE_SQL.indexOf("CREATE TABLE projects.ip_transfer_deeds");
 	const check = FINANCE_SQL.slice(at).match(
 		/state text NOT NULL DEFAULT 'requested' CHECK \(state IN \(([^)]*)\)\)/,

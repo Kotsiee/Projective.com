@@ -8,6 +8,7 @@ import {
 	withDismissed,
 } from "./promo-model.ts";
 import type { CtaPromo, EditorialPromo, PromoSlot, SponsoredPromo } from "../types/explore-types.ts";
+import { test } from "@projective/testing";
 
 function sponsored(itemId: string, rail: SponsoredPromo["rail"]): SponsoredPromo {
 	return {
@@ -64,7 +65,7 @@ function gate(over: Partial<PromoVisibilityInput> = {}): PromoVisibilityInput {
 	};
 }
 
-Deno.test("a promoted slot heads only its own rail", () => {
+test("a promoted slot heads only its own rail", () => {
 	const promos: PromoSlot[] = [
 		sponsored("s2", "services"),
 		sponsored("p1", "products"),
@@ -75,7 +76,7 @@ Deno.test("a promoted slot heads only its own rail", () => {
 	assertEquals(promotedInRail([cta("c", "services")], "services"), []);
 });
 
-Deno.test("promosAfter returns only the non-sponsored slots anchored to a section, in order", () => {
+test("promosAfter returns only the non-sponsored slots anchored to a section, in order", () => {
 	const promos: PromoSlot[] = [
 		sponsored("s1", "services"),
 		cta("cta-a", "articles"),
@@ -87,33 +88,33 @@ Deno.test("promosAfter returns only the non-sponsored slots anchored to a sectio
 	assertEquals(promosAfter(promos, "services"), []);
 });
 
-Deno.test("a freelancer never sees a non-freelancer slot, whatever the dismissal mode", () => {
+test("a freelancer never sees a non-freelancer slot, whatever the dismissal mode", () => {
 	const input = gate({ audience: "non_freelancers", viewerFreelancer: true });
 	assertEquals(promoVisible(input), false);
 	assertEquals(promoVisible({ ...input, mode: "visible" }), false);
 	assertEquals(promoVisible({ ...input, viewerFreelancer: false }), true);
 });
 
-Deno.test("a restricted (13–17) viewer never sees a non-freelancer slot — they cannot become one", () => {
+test("a restricted (13–17) viewer never sees a non-freelancer slot — they cannot become one", () => {
 	const input = gate({ audience: "non_freelancers", viewerRestricted: true });
 	assertEquals(promoVisible(input), false);
 	assertEquals(promoVisible({ ...input, mode: "visible" }), false);
 	assertEquals(promoVisible({ ...input, audience: "everyone" }), true);
 });
 
-Deno.test("a stored dismissal hides a dismissible slot only in auto mode", () => {
+test("a stored dismissal hides a dismissible slot only in auto mode", () => {
 	const input = gate({ dismissed: ["cta-freelancer"] });
 	assertEquals(promoVisible(input), false);
 	assertEquals(promoVisible({ ...input, mode: "visible" }), true);
 	assertEquals(promoVisible({ ...input, dismissed: ["cta-team"] }), true);
 });
 
-Deno.test("dismissed mode hides every dismissible slot and nothing else", () => {
+test("dismissed mode hides every dismissible slot and nothing else", () => {
 	assertEquals(promoVisible(gate({ mode: "dismissed" })), false);
 	assertEquals(promoVisible(gate({ mode: "dismissed", dismissible: false })), true);
 });
 
-Deno.test("the stored list decodes defensively and adds an id once", () => {
+test("the stored list decodes defensively and adds an id once", () => {
 	assertEquals(parseDismissed(null), []);
 	assertEquals(parseDismissed("not json"), []);
 	assertEquals(parseDismissed('{"a":1}'), []);

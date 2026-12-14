@@ -13,6 +13,7 @@ import {
 	withCarry,
 	withContext,
 } from "./basket-model.ts";
+import { test } from "@projective/testing";
 
 /*
  * The write echo (Decision #70(k)): every basket write names the basket the caller is looking at and
@@ -22,7 +23,7 @@ import {
 
 const CTX = { basketId: "bk-wishlist", owner: "personal", display: "GBP" } as const;
 
-Deno.test("a write carries the viewed basket and the owner, personal included", () => {
+test("a write carries the viewed basket and the owner, personal included", () => {
 	assertEquals(withContext({ basketItemId: "line-1", savedForLater: true }, CTX), {
 		basketId: "bk-wishlist",
 		basketItemId: "line-1",
@@ -32,13 +33,13 @@ Deno.test("a write carries the viewed basket and the owner, personal included", 
 	});
 });
 
-Deno.test("a payload's own basketId wins over the context's", () => {
+test("a payload's own basketId wins over the context's", () => {
 	const body = withContext({ basketId: null, itemType: "digital_product", itemId: "x" }, CTX);
 	assertEquals(body.basketId, null);
 	assertEquals(body.owner, "personal");
 });
 
-Deno.test("reads and links keep a personal owner", () => {
+test("reads and links keep a personal owner", () => {
 	assertEquals(new URLSearchParams(buildCheckoutQuery(CTX)).get("owner"), "personal");
 	assertEquals(basketHref("bk-1", "personal"), "/checkout?basket=bk-1&owner=personal");
 	assertEquals(basketHref(null, "team:t1"), "/checkout?owner=team%3At1");
@@ -55,7 +56,7 @@ function line(patch: Partial<BasketItem>): BasketItem {
 	} as BasketItem;
 }
 
-Deno.test("funding note: a ticket funds its holder and is held in escrow", () => {
+test("funding note: a ticket funds its holder and is held in escrow", () => {
 	assertEquals(
 		fundingNote(line({ ticketId: "tkt-1", metadata: { payeeName: "Juno Park" } })),
 		"Funds Juno Park to start Hero section. Held in escrow until you approve the work.",
@@ -63,7 +64,7 @@ Deno.test("funding note: a ticket funds its holder and is held in escrow", () =>
 	assertEquals(fundingNote(line({ ticketId: "tkt-1", available: false })), null);
 });
 
-Deno.test("funding note: sessions are held in escrow, products say nothing", () => {
+test("funding note: sessions are held in escrow, products say nothing", () => {
 	assertEquals(
 		fundingNote(line({ itemType: "service_session" })),
 		"Held in escrow until after the session.",
@@ -71,7 +72,7 @@ Deno.test("funding note: sessions are held in escrow, products say nothing", () 
 	assertEquals(fundingNote(line({ itemType: "digital_product" })), null);
 });
 
-Deno.test("a link back into the flow carries the display currency and dev axes, never one-shot params", () => {
+test("a link back into the flow carries the display currency and dev axes, never one-shot params", () => {
 	const sp = new URLSearchParams(
 		"basket=bk-1&owner=personal&display=EUR&simCards=none&edit=1&order=o-9&redirect_status=succeeded&pay=p",
 	);
@@ -79,7 +80,7 @@ Deno.test("a link back into the flow carries the display currency and dev axes, 
 	assertEquals(carriedParams(new URLSearchParams("")), {});
 });
 
-Deno.test("withCarry appends the carry and never overwrites a param the href names", () => {
+test("withCarry appends the carry and never overwrites a param the href names", () => {
 	assertEquals(withCarry("/checkout/payment", { display: "EUR" }), "/checkout/payment?display=EUR");
 	assertEquals(
 		withCarry("/checkout/payment?basket=bk-1&display=GBP", { display: "EUR", simCards: "none" }),
@@ -88,7 +89,7 @@ Deno.test("withCarry appends the carry and never overwrites a param the href nam
 	assertEquals(withCarry("/checkout"), "/checkout");
 });
 
-Deno.test("the Details step is reopened with edit=1 and keeps the basket, owner, narrowing and carry", () => {
+test("the Details step is reopened with edit=1 and keeps the basket, owner, narrowing and carry", () => {
 	const href = detailsEditHref("bk-1", "team:northwind", { ticketId: "tkt-abc" }, {
 		display: "EUR",
 	});
@@ -101,7 +102,7 @@ Deno.test("the Details step is reopened with edit=1 and keeps the basket, owner,
 	assertEquals(url.searchParams.get("display"), "EUR");
 });
 
-Deno.test("a forward step href never carries edit=1", () => {
+test("a forward step href never carries edit=1", () => {
 	const href = checkoutStepHref("payment", "bk-1", "personal", { serviceId: "svc-1" });
 	assertEquals(new URL(href, "http://localhost").searchParams.has("edit"), false);
 });
@@ -121,7 +122,7 @@ const UNOFFERED: CheckoutPayIn = {
 	reason: "Not now.",
 };
 
-Deno.test("#435: pay_in is carried only when the buyer chose the order's currency over a conversion", () => {
+test("#435: pay_in is carried only when the buyer chose the order's currency over a conversion", () => {
 	assertEquals(payInParamOf(CONVERTING), null);
 	assertEquals(payInParamOf(OPTED_OUT), "EUR");
 	assertEquals(payInParamOf(UNOFFERED), null);
@@ -135,7 +136,7 @@ Deno.test("#435: pay_in is carried only when the buyer chose the order's currenc
 	assertEquals(carriedParams(new URLSearchParams("pay_in=EUR&edit=1")), { pay_in: "EUR" });
 });
 
-Deno.test("#435: each currency the order may be paid in has one payment-step address", () => {
+test("#435: each currency the order may be paid in has one payment-step address", () => {
 	const hrefs = payInHrefs(CONVERTING, "bk-1", "personal", {}, { display: "USD", pay_in: "EUR" });
 	assertEquals(hrefs, {
 		GBP: "/checkout/payment?basket=bk-1&owner=personal&display=USD",
@@ -145,7 +146,7 @@ Deno.test("#435: each currency the order may be paid in has one payment-step add
 	assertEquals(payInHrefs(null, "bk-1", "personal", {}), {});
 });
 
-Deno.test("#435: a pay_in the checkout cannot honour is sent to its canonical address", () => {
+test("#435: a pay_in the checkout cannot honour is sent to its canonical address", () => {
 	const at = (q: string) => new URL(`https://projective.test/checkout/payment?basket=bk-1&${q}`);
 	assertEquals(payInRedirect(at("owner=personal"), CONVERTING), null);
 	assertEquals(payInRedirect(at("pay_in=EUR"), OPTED_OUT), null);

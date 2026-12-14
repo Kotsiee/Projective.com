@@ -7,6 +7,7 @@ import {
 	ROOM_CHANGES,
 	THREAD_CHANGES,
 } from "./live-changes.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-changes — the long-poll's in-place changes (Decision #339 ruling N2): edits and tombstones,
@@ -96,7 +97,7 @@ function message(id: string, edited: number | null, deleted: number | null = nul
 }
 // #endregion
 
-Deno.test("fetchChangesAfter: edits, tombstones and reaction changes are one stream, oldest first, under one mark", async () => {
+test("fetchChangesAfter: edits, tombstones and reaction changes are one stream, oldest first, under one mark", async () => {
 	const { db, reads } = fakeDb({
 		dm_messages: [message("m1", 3), message("m2", null, 5), message("old", null)],
 		message_reaction_changes: [
@@ -146,7 +147,7 @@ Deno.test("fetchChangesAfter: edits, tombstones and reaction changes are one str
 	assertEquals(stamps?.gt, [["changed_at", MARK]]);
 });
 
-Deno.test("fetchChangesAfter: nothing reacted to reads no reactions; a room asks by its own discriminator", async () => {
+test("fetchChangesAfter: nothing reacted to reads no reactions; a room asks by its own discriminator", async () => {
 	const { db, reads } = fakeDb({
 		project_messages: [{ ...message("p1", 2), channel_id: "room-1" }],
 		message_reaction_changes: [],
@@ -165,7 +166,7 @@ Deno.test("fetchChangesAfter: nothing reacted to reads no reactions; a room asks
 	);
 });
 
-Deno.test("fetchChangesAfter: the two lists share the fifty; past it the answer is truncated at the fiftieth entry", async () => {
+test("fetchChangesAfter: the two lists share the fifty; past it the answer is truncated at the fiftieth entry", async () => {
 	const stamps = Array.from({ length: SINCE_MAX_MESSAGES }, (_, i) => ({
 		message_table: "comms.dm_messages",
 		chat_id: THREAD,
@@ -183,7 +184,7 @@ Deno.test("fetchChangesAfter: the two lists share the fifty; past it the answer 
 	assertEquals(out.truncated, true);
 });
 
-Deno.test("fetchChangesAfter: a failed stamp or bucket read throws, so the poll fails rather than skipping", async () => {
+test("fetchChangesAfter: a failed stamp or bucket read throws, so the poll fails rather than skipping", async () => {
 	const stamped = {
 		message_reaction_changes: [
 			{ message_table: "comms.dm_messages", chat_id: THREAD, message_id: "m1", changed_at: at(3) },
@@ -215,7 +216,7 @@ Deno.test("fetchChangesAfter: a failed stamp or bucket read throws, so the poll 
 	);
 });
 
-Deno.test("foldReactionBuckets: one bucket per emoji, the viewer's marked, count first then code point", () => {
+test("foldReactionBuckets: one bucket per emoji, the viewer's marked, count first then code point", () => {
 	const rows = [
 		{ message_id: "a", user_id: "x", emoji: "✅" },
 		{ message_id: "a", user_id: ME, emoji: "🎉" },

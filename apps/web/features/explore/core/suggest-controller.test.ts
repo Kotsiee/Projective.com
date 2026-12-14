@@ -3,6 +3,7 @@ import { FakeTime } from "@std/testing/time";
 import { createSuggestController, SUGGEST_DEBOUNCE_MS } from "./suggest-controller.ts";
 import type { Suggestions, SuggestQuery } from "../types/explore-types.ts";
 import type { ExploreResult } from "../types/results.ts";
+import { test } from "@projective/testing";
 
 /**
  * The typeahead's three guards: a debounce so a burst of keystrokes is one request, an abort so a
@@ -41,7 +42,7 @@ async function settle(time: FakeTime): Promise<void> {
 // #endregion
 
 // #region Debounce
-Deno.test("a burst of keystrokes is one request for the last value, after the quiet period", async () => {
+test("a burst of keystrokes is one request for the last value, after the quiet period", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -65,7 +66,7 @@ Deno.test("a burst of keystrokes is one request for the last value, after the qu
 	ctrl.dispose();
 });
 
-Deno.test("whitespace-only input cancels the pending request and returns to idle", () => {
+test("whitespace-only input cancels the pending request and returns to idle", () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -79,7 +80,7 @@ Deno.test("whitespace-only input cancels the pending request and returns to idle
 	ctrl.dispose();
 });
 
-Deno.test("a scope change re-runs a non-empty query at once, without waiting out the debounce", () => {
+test("a scope change re-runs a non-empty query at once, without waiting out the debounce", () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -95,7 +96,7 @@ Deno.test("a scope change re-runs a non-empty query at once, without waiting out
 // #endregion
 
 // #region Stale responses
-Deno.test("a newer query aborts the request in flight", () => {
+test("a newer query aborts the request in flight", () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -110,7 +111,7 @@ Deno.test("a newer query aborts the request in flight", () => {
 	ctrl.dispose();
 });
 
-Deno.test("an answer that lands after a newer one is dropped, even if the transport ignored abort", async () => {
+test("an answer that lands after a newer one is dropped, even if the transport ignored abort", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -130,7 +131,7 @@ Deno.test("an answer that lands after a newer one is dropped, even if the transp
 	ctrl.dispose();
 });
 
-Deno.test("an answer for a query the reader has since cleared is dropped", async () => {
+test("an answer for a query the reader has since cleared is dropped", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -146,7 +147,7 @@ Deno.test("an answer for a query the reader has since cleared is dropped", async
 	ctrl.dispose();
 });
 
-Deno.test("nothing lands after dispose", async () => {
+test("nothing lands after dispose", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -162,7 +163,7 @@ Deno.test("nothing lands after dispose", async () => {
 // #endregion
 
 // #region Errors + trending
-Deno.test("a failure is an error state, and retry re-asks without a debounce", async () => {
+test("a failure is an error state, and retry re-asks without a debounce", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -184,7 +185,7 @@ Deno.test("a failure is an error state, and retry re-asks without a debounce", a
 	ctrl.dispose();
 });
 
-Deno.test("a transport that rejects reads as an error, not an unhandled rejection", async () => {
+test("a transport that rejects reads as an error, not an unhandled rejection", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -197,7 +198,7 @@ Deno.test("a transport that rejects reads as an error, not an unhandled rejectio
 	ctrl.dispose();
 });
 
-Deno.test("trending loads once per scope and is served from cache after", async () => {
+test("trending loads once per scope and is served from cache after", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });
@@ -219,7 +220,7 @@ Deno.test("trending loads once per scope and is served from cache after", async 
 	ctrl.dispose();
 });
 
-Deno.test("trending for a scope the reader has left is dropped", async () => {
+test("trending for a scope the reader has left is dropped", async () => {
 	using time = new FakeTime(0);
 	const { calls, fetcher } = stubFetcher();
 	const ctrl = createSuggestController({ fetcher });

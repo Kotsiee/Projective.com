@@ -4,6 +4,7 @@ import type { ReadActor } from "../read-actor.ts";
 import { InviteLinkService } from "./InviteLinkService.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { clearInviteLinkStore } from "./invite-link-store.ts";
+import { test } from "@projective/testing";
 
 /**
  * invite-links_test — a stage's invite link on the STUB branch (Decision #145): only a managing viewer
@@ -27,7 +28,7 @@ async function firstStage(): Promise<string> {
 	return read.data.page.stages[0].id;
 }
 
-Deno.test("a manager creates, reads, resets and turns off a stage's link", async () => {
+test("a manager creates, reads, resets and turns off a stage's link", async () => {
 	clearInviteLinkStore();
 	const stageId = await firstStage();
 	const none = await InviteLinkService.stageLink(PROJECT, stageId, OWNER);
@@ -58,7 +59,7 @@ Deno.test("a manager creates, reads, resets and turns off a stage's link", async
 	assertEquals((await InviteLinkService.stageLink(PROJECT, stageId, OWNER)).data?.link, null);
 });
 
-Deno.test("a stage outside the project is refused", async () => {
+test("a stage outside the project is refused", async () => {
 	clearInviteLinkStore();
 	const res = await InviteLinkService.act(
 		{ projectId: PROJECT, stageId: "not-a-stage", action: "ensure" },
@@ -68,7 +69,7 @@ Deno.test("a stage outside the project is refused", async () => {
 	assertEquals(res.status, 404);
 });
 
-Deno.test("a holder asks once; the request is queued for the stage, not seated", async () => {
+test("a holder asks once; the request is queued for the stage, not seated", async () => {
 	clearInviteLinkStore();
 	const stageId = await firstStage();
 	const made = await InviteLinkService.act(
@@ -100,7 +101,7 @@ Deno.test("a holder asks once; the request is queued for the stage, not seated",
 	assertEquals(roster.data.page.members.some((m) => m.party.handle === "holder"), false);
 });
 
-Deno.test("an unknown token reads as invalid and cannot be redeemed", async () => {
+test("an unknown token reads as invalid and cannot be redeemed", async () => {
 	clearInviteLinkStore();
 	const token = "AAAAAAAAAAAAAAAAAAAAAAAA";
 	assertEquals((await InviteLinkService.resolve(token, HOLDER)).data?.state, "invalid");

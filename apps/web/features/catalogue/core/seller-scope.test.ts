@@ -16,6 +16,7 @@ import {
 	teamCatalogueRoute,
 	teamSellerActor,
 } from "./seller-scope.ts";
+import { test } from "@projective/testing";
 
 /**
  * seller-scope (Decision #312) — the team catalogue opens to exactly the members the team console's
@@ -44,7 +45,7 @@ const team = (handle: string, viewerCapabilities: readonly WorkspaceCapability[]
 const at = (path: string) => new URL(`https://app.example.test${path}`);
 // #endregion
 
-Deno.test("the catalogue gate is the registry's own, for every preset and kind", () => {
+test("the catalogue gate is the registry's own, for every preset and kind", () => {
 	const kinds: WorkspaceKind[] = ["team", "business"];
 	for (const kind of kinds) {
 		for (const preset of ["owner", "admin", "lead", "member"] as const) {
@@ -65,7 +66,7 @@ Deno.test("the catalogue gate is the registry's own, for every preset and kind",
 	}
 });
 
-Deno.test("a member who may open the Catalogue acts as the team; anyone else does not", () => {
+test("a member who may open the Catalogue acts as the team; anyone else does not", () => {
 	assertEquals(teamSellerActor(team("north-loop", LEAD), ACTOR), {
 		...ACTOR,
 		contextType: "team",
@@ -74,12 +75,12 @@ Deno.test("a member who may open the Catalogue acts as the team; anyone else doe
 	assertEquals(teamSellerActor(team("north-loop", MEMBER), ACTOR), null);
 });
 
-Deno.test("a team catalogue page renders at its canonical address only", () => {
+test("a team catalogue page renders at its canonical address only", () => {
 	const url = at("/teams/north-loop/catalogue/svc-23456789ab?tab=preview");
 	assertEquals(teamCatalogueRoute("north-loop", team("north-loop", LEAD), url), { kind: "render" });
 });
 
-Deno.test("a non-canonical handle is one 308, keeping the path below the root and the query", () => {
+test("a non-canonical handle is one 308, keeping the path below the root and the query", () => {
 	const url = at("/teams/North-Loop/catalogue/svc-23456789ab/simulate?device=mobile");
 	assertEquals(teamCatalogueRoute("North-Loop", team("north-loop", LEAD), url), {
 		kind: "redirect",
@@ -92,7 +93,7 @@ Deno.test("a non-canonical handle is one 308, keeping the path below the root an
 	);
 });
 
-Deno.test("a viewer without the gate goes to the console root; a non-member to the roster", () => {
+test("a viewer without the gate goes to the console root; a non-member to the roster", () => {
 	const url = at("/teams/north-loop/catalogue?status=draft");
 	assertEquals(teamCatalogueRoute("north-loop", team("north-loop", MEMBER), url), {
 		kind: "redirect",
@@ -111,18 +112,18 @@ Deno.test("a viewer without the gate goes to the console root; a non-member to t
 	});
 });
 
-Deno.test("off a team route the scope is the acting seller, and nothing is read", async () => {
+test("off a team route the scope is the acting seller, and nothing is read", async () => {
 	assertEquals(await routeSellerScope(undefined, at("/catalogue"), ACTOR), {
 		actor: ACTOR,
 		team: null,
 	});
 });
 
-Deno.test("an API call without ?team= keeps the session's actor", async () => {
+test("an API call without ?team= keeps the session's actor", async () => {
 	assertEquals(await apiSellerActor(at("/api/catalogue/list?type=all"), ACTOR), ACTOR);
 });
 
-Deno.test("an API ?team= refuses a guest with 401 and a malformed handle with 404, unread", async () => {
+test("an API ?team= refuses a guest with 401 and a malformed handle with 404, unread", async () => {
 	const guest = await apiSellerActor(at("/api/catalogue/list?team=north-loop"), {
 		userId: "",
 		contextId: "",

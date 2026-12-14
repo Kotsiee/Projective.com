@@ -6,6 +6,7 @@ import {
 	handlerLayer,
 	runChain,
 } from "@features/http/core/fresh-context.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 
@@ -29,7 +30,7 @@ const text = (body: string) => () => Promise.resolve(new Response(body));
 
 // #region runChain
 
-Deno.test("fresh-context: each layer's ctx.next runs the rest, and the last one's runs end", async () => {
+test("fresh-context: each layer's ctx.next runs the rest, and the last one's runs end", async () => {
 	const seen: string[] = [];
 	const layer = (name: string): ChainLayer => async (ctx) => {
 		seen.push(`${name}:in`);
@@ -43,7 +44,7 @@ Deno.test("fresh-context: each layer's ctx.next runs the rest, and the last one'
 	assertEquals(seen, ["a:in", "b:in", "b:out", "a:out"]);
 });
 
-Deno.test("fresh-context: a layer that answers stops the chain; one that returns a function hands over", async () => {
+test("fresh-context: a layer that answers stops the chain; one that returns a function hands over", async () => {
 	const ctx = contextFor("GET", notFound);
 	const never: ChainLayer = () => {
 		throw new Error("ran past an answer");
@@ -60,7 +61,7 @@ Deno.test("fresh-context: a layer that answers stops the chain; one that returns
 
 // #region handlerLayer
 
-Deno.test("fresh-context: a handler object answers its own methods, and HEAD with GET", async () => {
+test("fresh-context: a handler object answers its own methods, and HEAD with GET", async () => {
 	const mod = { handlers: { GET: text("get"), POST: text("post") } };
 	const routed = handlerLayer(() => Promise.resolve(mod), "/routes/api/x.ts");
 	const answer = async (method: string) => {
@@ -74,7 +75,7 @@ Deno.test("fresh-context: a handler object answers its own methods, and HEAD wit
 	assertEquals(await answer("OPTIONS"), "404 end");
 });
 
-Deno.test("fresh-context: a handler function answers every method; `handler` stands in for `handlers`", async () => {
+test("fresh-context: a handler function answers every method; `handler` stands in for `handlers`", async () => {
 	for (
 		const mod of [{ handlers: text("fn") }, { handler: text("fn") }, {
 			handler: { PUT: text("fn") },
@@ -88,7 +89,7 @@ Deno.test("fresh-context: a handler function answers every method; `handler` sta
 	assertEquals((await runChain(contextFor("GET", notFound), [none], notFound)).status, 404);
 });
 
-Deno.test("fresh-context: a handler that answers something other than a Response throws", async () => {
+test("fresh-context: a handler that answers something other than a Response throws", async () => {
 	const routed = handlerLayer(
 		() => Promise.resolve({ handlers: { GET: () => ({ ok: true }) } }),
 		"/routes/api/x.ts",
@@ -100,7 +101,7 @@ Deno.test("fresh-context: a handler that answers something other than a Response
 	);
 });
 
-Deno.test("fresh-context: the handler receives the chain's own context object", async () => {
+test("fresh-context: the handler receives the chain's own context object", async () => {
 	const ctx = contextFor("GET", notFound);
 	let received: FreshApiContext | null = null;
 	const routed = handlerLayer(

@@ -12,6 +12,7 @@ import { ChangelogBackendService } from "@server/services/editorial/ChangelogBac
 import { ChangelogFeedView } from "./ChangelogFeedView.tsx";
 import { ChangelogReleaseView } from "./ChangelogReleaseView.tsx";
 import { ChangelogNoticeView } from "./ChangelogNotice.tsx";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-10-17T12:00:00Z");
 
@@ -37,7 +38,7 @@ async function feedHtml(categories: ChangelogRelease["categories"] = [], page = 
 }
 
 // #region Feed
-Deno.test("feed: one h1, an ol of article entries, dates as <time datetime>", async () => {
+test("feed: one h1, an ol of article entries, dates as <time datetime>", async () => {
 	const { html, feed } = await feedHtml();
 	assertEquals(count(html, /<h1[\s>]/g), 1);
 	assertMatch(html, /<h1 id="doc-title"[^>]*>Changelog<\/h1>/);
@@ -53,7 +54,7 @@ Deno.test("feed: one h1, an ol of article entries, dates as <time datetime>", as
 	assertEquals(feed.releases.length, 10);
 });
 
-Deno.test("feed: the gutter prints the short month and the facts read apart as text", async () => {
+test("feed: the gutter prints the short month and the facts read apart as text", async () => {
 	const { html } = await feedHtml();
 	// 0.17.0 is the newest: its facts are the date, a space, the version link, a space, "Latest".
 	assertMatch(
@@ -64,13 +65,13 @@ Deno.test("feed: the gutter prints the short month and the facts read apart as t
 	assertFalse(html.includes("September 2026</time> <a"), "no long month in the gutter");
 });
 
-Deno.test("feed: the header's figures are mono, the words around them are not", async () => {
+test("feed: the header's figures are mono, the words around them are not", async () => {
 	const { html } = await feedHtml();
 	assertMatch(html, /Latest <span class="chl-mono">v0\.17\.0<\/span>/);
 	assertMatch(html, /Updated <time class="chl-mono" datetime="2026-10-17">17 October 2026<\/time>/);
 });
 
-Deno.test("feed: each entry is named by its h2 anchor, whose text links to itself", async () => {
+test("feed: each entry is named by its h2 anchor, whose text links to itself", async () => {
 	const { html, feed } = await feedHtml();
 	const first = feed.releases[0];
 	const anchor = `v${first.version.replace(/\./g, "-")}`;
@@ -82,7 +83,7 @@ Deno.test("feed: each entry is named by its h2 anchor, whose text links to itsel
 	assert(html.includes(`href="/changelog/${first.version}"`), "the version links to its page");
 });
 
-Deno.test("feed: only the newest release is marked latest", async () => {
+test("feed: only the newest release is marked latest", async () => {
 	const { html, feed } = await feedHtml();
 	assertEquals(count(html, 'data-latest="true"'), 1);
 	assertEquals(count(html, ">Latest</span>"), 1);
@@ -91,7 +92,7 @@ Deno.test("feed: only the newest release is marked latest", async () => {
 	assertEquals(feed.latest?.version, feed.releases[0].version);
 });
 
-Deno.test("feed: no id on the page repeats, sub-headings included", async () => {
+test("feed: no id on the page repeats, sub-headings included", async () => {
 	const { html } = await feedHtml();
 	const all = ids(html);
 	assertEquals(
@@ -103,7 +104,7 @@ Deno.test("feed: no id on the page repeats, sub-headings included", async () => 
 	assert(all.some((id) => /^under-the-hood-\d+$/.test(id)), "a repeated heading is suffixed");
 });
 
-Deno.test("feed: categories are inline meta text, not links", async () => {
+test("feed: categories are inline meta text, not links", async () => {
 	const { html } = await feedHtml();
 	assertMatch(html, /<ul class="chl-entry__categories" role="list" aria-label="Categories">/);
 	assertFalse(/<li\s+class="chl-entry__category"><a /.test(html));
@@ -112,7 +113,7 @@ Deno.test("feed: categories are inline meta text, not links", async () => {
 	assertMatch(html, /<li\s+class="chl-entry__category">Teams &amp; businesses<\/li>/);
 });
 
-Deno.test("feed: the filter chips are links, the selected ones aria-current", async () => {
+test("feed: the filter chips are links, the selected ones aria-current", async () => {
 	const { html } = await feedHtml(["escrow"]);
 	assertMatch(html, /<nav class="chl-filters" aria-labelledby="chl-filters-label"/);
 	// "All releases" clears the filter and is not current; the selected chip toggles itself off.
@@ -125,7 +126,7 @@ Deno.test("feed: the filter chips are links, the selected ones aria-current", as
 	assertEquals(count(html, 'aria-current="true"'), 1);
 });
 
-Deno.test("feed: the pager links to page 2 and back, as real addresses", async () => {
+test("feed: the pager links to page 2 and back, as real addresses", async () => {
 	const one = await feedHtml();
 	assertMatch(one.html, /href="\/changelog\?page=2" rel="next"/);
 	assertFalse(one.html.includes('rel="prev"'));
@@ -135,7 +136,7 @@ Deno.test("feed: the pager links to page 2 and back, as real addresses", async (
 	assertFalse(two.html.includes('rel="next"'));
 });
 
-Deno.test("feed: pictures are real links the lightbox addresses, sized, lazy, captioned", async () => {
+test("feed: pictures are real links the lightbox addresses, sized, lazy, captioned", async () => {
 	const { html } = await feedHtml();
 	assertMatch(
 		html,
@@ -152,14 +153,14 @@ Deno.test("feed: pictures are real links the lightbox addresses, sized, lazy, ca
 	assertEquals(count(html, '<figcaption id="'), pictures, "every picture has a caption");
 });
 
-Deno.test("feed: the subscribe row links the RSS feed", async () => {
+test("feed: the subscribe row links the RSS feed", async () => {
 	const { html } = await feedHtml();
 	assertMatch(html, /href="\/changelog\/rss\.xml" type="application\/rss\+xml"/);
 });
 // #endregion
 
 // #region Release
-Deno.test("release page: one h1 (its title), a breadcrumb, neighbours both ways", async () => {
+test("release page: one h1 (its title), a breadcrumb, neighbours both ways", async () => {
 	const result = await ChangelogBackendService.release("0.9.0", { source: "fixture", now: NOW });
 	assert(result.ok && result.data);
 	const html = renderToString(<ChangelogReleaseView data={result.data} />);
@@ -179,7 +180,7 @@ Deno.test("release page: one h1 (its title), a breadcrumb, neighbours both ways"
 	assertEquals(all.length, new Set(all).size);
 });
 
-Deno.test("release page: the heading outline never skips a level", async () => {
+test("release page: the heading outline never skips a level", async () => {
 	for (const version of ["0.12.0", "0.9.0", "0.1.0"]) {
 		const result = await ChangelogBackendService.release(version, { source: "fixture", now: NOW });
 		const html = renderToString(<ChangelogReleaseView data={result.data!} />);
@@ -200,7 +201,7 @@ Deno.test("release page: the heading outline never skips a level", async () => {
 	}
 });
 
-Deno.test("release page: the oldest has no previous, the newest says Latest release", async () => {
+test("release page: the oldest has no previous, the newest says Latest release", async () => {
 	const oldest = await ChangelogBackendService.release("0.1.0", { source: "fixture", now: NOW });
 	const oldestHtml = renderToString(<ChangelogReleaseView data={oldest.data!} />);
 	assertFalse(oldestHtml.includes('rel="prev"'));
@@ -213,7 +214,7 @@ Deno.test("release page: the oldest has no previous, the newest says Latest rele
 // #endregion
 
 // #region Notices
-Deno.test("notices: one h1 and the way out", () => {
+test("notices: one h1 and the way out", () => {
 	const missing = renderToString(<ChangelogNoticeView kind="release-missing" />);
 	assertEquals(count(missing, /<h1[\s>]/g), 1);
 	assert(missing.includes("That release doesn"));

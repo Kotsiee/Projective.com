@@ -6,6 +6,7 @@ import { assertEquals } from "@std/assert";
 import type { LegalDoc } from "@projective/types/content";
 import { type LegalFamily, legalFamily } from "@features/legal/core/registry.ts";
 import { PROTECTION_TERMS_SLUG, protectionTermsHref } from "./protection-terms.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 /** The registry's escrow terms with the version in effect on `today` re-stamped `reviewedAt`. */
@@ -21,12 +22,12 @@ function reviewedFamily(reviewedAt: string | null, today: string): LegalFamily {
 }
 // #endregion
 
-Deno.test("protectionTermsHref: no link while the version in effect is an unreviewed draft", () => {
+test("protectionTermsHref: no link while the version in effect is an unreviewed draft", () => {
 	const today = "2026-10-19";
 	assertEquals(protectionTermsHref(reviewedFamily(null, today), today), null);
 });
 
-Deno.test("protectionTermsHref: the canonical terms address once a lawyer has reviewed it", () => {
+test("protectionTermsHref: the canonical terms address once a lawyer has reviewed it", () => {
 	const today = "2026-10-19";
 	assertEquals(
 		protectionTermsHref(reviewedFamily("2026-10-18", today), today),
@@ -34,11 +35,11 @@ Deno.test("protectionTermsHref: the canonical terms address once a lawyer has re
 	);
 });
 
-Deno.test("protectionTermsHref: an unregistered document links nowhere", () => {
+test("protectionTermsHref: an unregistered document links nowhere", () => {
 	assertEquals(protectionTermsHref(undefined, "2026-10-19"), null);
 });
 
-Deno.test("protectionTermsHref: the shipped escrow terms are drafts today, so the page links none", () => {
+test("protectionTermsHref: the shipped escrow terms are drafts today, so the page links none", () => {
 	const family = legalFamily(PROTECTION_TERMS_SLUG);
 	const reviewed = family?.versions.some((doc) => doc.reviewedAt !== null) ?? false;
 	assertEquals(protectionTermsHref(), reviewed ? "/legal/escrow-terms" : null);

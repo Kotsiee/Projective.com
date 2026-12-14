@@ -12,6 +12,7 @@ import {
 	subjectRating,
 } from "./card-signals.ts";
 import type { ExploreItem, ProfileItem } from "../types/explore-types.ts";
+import { test } from "@projective/testing";
 
 /**
  * The card family's derivation rules, pinned.
@@ -40,14 +41,14 @@ function profile(over: Partial<ProfileItem> = {}): ProfileItem {
 }
 
 // #region Languages
-Deno.test("languageName maps codes to full names and passes unknown codes through", () => {
+test("languageName maps codes to full names and passes unknown codes through", () => {
 	assertEquals(languageName("EN"), "English");
 	assertEquals(languageName("de"), "German");
 	// An unmapped code is printed as-is rather than dropped: a missing language is worse than a code.
 	assertEquals(languageName("XX"), "XX");
 });
 
-Deno.test("languageSummary shows the first two names then a counted remainder", () => {
+test("languageSummary shows the first two names then a counted remainder", () => {
 	assertEquals(languageSummary(["EN", "DE", "FR", "ES", "IT"]), "English, German, +3 more");
 	assertEquals(languageSummary(["EN", "FR"]), "English, French");
 	assertEquals(languageSummary(["EN"]), "English");
@@ -57,7 +58,7 @@ Deno.test("languageSummary shows the first two names then a counted remainder", 
 // #endregion
 
 // #region Trust chips
-Deno.test("profileSignals awards Top rated only above BOTH the score and sample thresholds", () => {
+test("profileSignals awards Top rated only above BOTH the score and sample thresholds", () => {
 	const rated = (value: number, count: number) =>
 		profile({ rating: { asHelper: { value, count } } });
 	assertEquals(profileSignals(rated(4.9, 20))[0]?.id, "top-rated");
@@ -69,7 +70,7 @@ Deno.test("profileSignals awards Top rated only above BOTH the score and sample 
 	assertEquals(profileSignals(profile()).length, 0);
 });
 
-Deno.test("profileSignals gates Fast replies on a measured response time, never on spare capacity", () => {
+test("profileSignals gates Fast replies on a measured response time, never on spare capacity", () => {
 	assertEquals(profileSignals(profile({ responseMinutes: 35 }))[0]?.id, "fast-replies");
 	assertEquals(profileSignals(profile({ responseMinutes: 60 }))[0]?.id, "fast-replies");
 	// Slower than the threshold, and with no other signal, earns nothing.
@@ -86,7 +87,7 @@ Deno.test("profileSignals gates Fast replies on a measured response time, never 
 	);
 });
 
-Deno.test("profileSignals caps the stack at two chips", () => {
+test("profileSignals caps the stack at two chips", () => {
 	const both = profileSignals(profile({
 		rating: { asHelper: { value: 5, count: 100 } },
 		responseMinutes: 10,
@@ -98,7 +99,7 @@ Deno.test("profileSignals caps the stack at two chips", () => {
 // #endregion
 
 // #region Metrics
-Deno.test("profileMetrics counts a catalogue for people and a headcount for entities", () => {
+test("profileMetrics counts a catalogue for people and a headcount for entities", () => {
 	assertEquals(
 		profileMetrics(profile({ servicePrices: [1, 2, 3], products: 12 })),
 		[{ value: "3", label: "services" }, { value: "12", label: "products" }],
@@ -121,7 +122,7 @@ Deno.test("profileMetrics counts a catalogue for people and a headcount for enti
 // #endregion
 
 // #region Relative time
-Deno.test("relativeAge steps through the units", () => {
+test("relativeAge steps through the units", () => {
 	const now = Date.parse("2026-08-21T12:00:00Z");
 	const at = (iso: string) => relativeAge(iso, now);
 	assertEquals(at("2026-08-21T11:58:00Z"), "2m");
@@ -132,7 +133,7 @@ Deno.test("relativeAge steps through the units", () => {
 	assertEquals(at("2024-08-21T12:00:00Z"), "2 years");
 });
 
-Deno.test("relativeAge refuses a future or unparseable date rather than inventing one", () => {
+test("relativeAge refuses a future or unparseable date rather than inventing one", () => {
 	const now = Date.parse("2026-08-21T12:00:00Z");
 	// A clock-skewed row must never render "in -1 days"; no timestamp is the honest output.
 	assertEquals(relativeAge("2026-09-01T00:00:00Z", now), "");
@@ -141,7 +142,7 @@ Deno.test("relativeAge refuses a future or unparseable date rather than inventin
 	assertEquals(postedLabel("2026-08-18T12:00:00Z", now), "Posted 3 days ago");
 });
 
-Deno.test("publishedLabel prints a stable UTC calendar date and drops an unusable one", () => {
+test("publishedLabel prints a stable UTC calendar date and drops an unusable one", () => {
 	// UTC, fixed locale: the server and a hydrated island must print the same characters, and a
 	// row stamped a minute before midnight must not slip a day in a westward browser.
 	assertEquals(publishedLabel("2026-05-12T23:59:00Z"), "12 May 2026");
@@ -151,7 +152,7 @@ Deno.test("publishedLabel prints a stable UTC calendar date and drops an unusabl
 // #endregion
 
 // #region New
-Deno.test("isNew holds for fourteen days and never for a future or unusable date", () => {
+test("isNew holds for fourteen days and never for a future or unusable date", () => {
 	const now = Date.parse("2026-10-12T12:00:00Z");
 	assertEquals(isNew("2026-10-12T11:00:00Z", now), true);
 	assertEquals(isNew("2026-09-29T12:00:01Z", now), true);
@@ -162,7 +163,7 @@ Deno.test("isNew holds for fourteen days and never for a future or unusable date
 // #endregion
 
 // #region Service labels
-Deno.test("serviceTypeLabel reads naturally for every delivery model", () => {
+test("serviceTypeLabel reads naturally for every delivery model", () => {
 	assertEquals(serviceTypeLabel("Pipeline"), "Pipeline service");
 	assertEquals(serviceTypeLabel("One-Off"), "One-off service");
 	assertEquals(serviceTypeLabel("Direct Deliverable"), "Direct deliverable");
@@ -174,7 +175,7 @@ Deno.test("serviceTypeLabel reads naturally for every delivery model", () => {
 // #endregion
 
 // #region Subject rating
-Deno.test("subjectRating reads a listing's own track and never its seller's client track", () => {
+test("subjectRating reads a listing's own track and never its seller's client track", () => {
 	const helper = { value: 4.9, count: 31 };
 	const client = { value: 4.2, count: 8 };
 	const rated = (type: ExploreItem["type"], rating: ExploreItem["rating"]) =>

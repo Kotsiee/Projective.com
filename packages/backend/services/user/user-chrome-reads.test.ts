@@ -5,6 +5,8 @@ import {
 	type UserContext,
 } from "@projective/types/auth";
 import { UserBackendService } from "./UserBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The account chrome's reads per hydration (Decision #341, ruling E1 Q9; audit D-07, D-10, D-11).
@@ -56,8 +58,8 @@ const PREFERENCES_ROW = {
 async function withCountingFake(body: (hits: Hit[]) => Promise<void>): Promise<void> {
 	const hits: Hit[] = [];
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(LIVE_ENV).map((key) => [key, Deno.env.get(key)] as const);
-	for (const [key, value] of Object.entries(LIVE_ENV)) Deno.env.set(key, value);
+	const saved = Object.keys(LIVE_ENV).map((key) => [key, process.env[key]] as const);
+	for (const [key, value] of Object.entries(LIVE_ENV)) process.env[key] = value;
 	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
@@ -81,8 +83,8 @@ async function withCountingFake(body: (hits: Hit[]) => Promise<void>): Promise<v
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -137,7 +139,7 @@ function session(claims: AccessTokenClaims): { context: UserContext; accessToken
 // #endregion
 
 // #region /api/user/me
-Deno.test("me: a verified token's claims give the identity — no GoTrue getUser", async () => {
+test("me: a verified token's claims give the identity — no GoTrue getUser", async () => {
 	await withCountingFake(async (hits) => {
 		const res = await UserBackendService.me({
 			...session(claimsWith(PRESENTATION)),
@@ -151,7 +153,7 @@ Deno.test("me: a verified token's claims give the identity — no GoTrue getUser
 	});
 });
 
-Deno.test("me: the avatar claim still goes through the provider allowlist", async () => {
+test("me: the avatar claim still goes through the provider allowlist", async () => {
 	await withCountingFake(async () => {
 		const claims = claimsWith(PRESENTATION);
 		claims.user_metadata = { full_name: "Maris", avatar_url: "https://tracker.example/pixel.png" };
@@ -160,7 +162,7 @@ Deno.test("me: the avatar claim still goes through the provider allowlist", asyn
 	});
 });
 
-Deno.test("me: an unverified session is never read for identity", async () => {
+test("me: an unverified session is never read for identity", async () => {
 	await withCountingFake(async (hits) => {
 		const res = await UserBackendService.me({
 			...session(claimsWith(PRESENTATION)),
@@ -172,7 +174,7 @@ Deno.test("me: an unverified session is never read for identity", async () => {
 	});
 });
 
-Deno.test("me: the presentation claim answers the preferences — no preferences read", async () => {
+test("me: the presentation claim answers the preferences — no preferences read", async () => {
 	await withCountingFake(async (hits) => {
 		const claims = claimsWith({
 			displayCurrency: "EUR",
@@ -192,7 +194,7 @@ Deno.test("me: the presentation claim answers the preferences — no preferences
 	});
 });
 
-Deno.test("me: a token minted before the claim reads the preferences row once, date order included", async () => {
+test("me: a token minted before the claim reads the preferences row once, date order included", async () => {
 	await withCountingFake(async (hits) => {
 		const res = await UserBackendService.me({ ...session(claimsWith({})), verified: true });
 		const reads = hits.filter((hit) => hit.path === "/rest/v1/user_preferences");
@@ -212,7 +214,7 @@ Deno.test("me: a token minted before the claim reads the preferences row once, d
 // #endregion
 
 // #region /api/user/preferences (GET) — the same rule
-Deno.test("preferences: the claim answers; an old token selects once", async () => {
+test("preferences: the claim answers; an old token selects once", async () => {
 	await withCountingFake(async (hits) => {
 		const claimed = await UserBackendService.preferences(session(claimsWith(PRESENTATION)));
 		assertEquals(count(hits, "/rest/v1/user_preferences"), 0);
@@ -226,7 +228,7 @@ Deno.test("preferences: the claim answers; an old token selects once", async () 
 // #endregion
 
 // #region /api/user/setup — the handle from the claim in a personal context
-Deno.test("setup: a personal context takes its handle from the claim — no party-card read", async () => {
+test("setup: a personal context takes its handle from the claim — no party-card read", async () => {
 	await withCountingFake(async (hits) => {
 		await UserBackendService.setup({ ...session(claimsWith(PRESENTATION)), verified: true });
 		assertEquals(count(hits, "/rest/v1/rpc/get_party_cards"), 0, "party-card reads");
@@ -238,7 +240,7 @@ Deno.test("setup: a personal context takes its handle from the claim — no part
 	});
 });
 
-Deno.test("setup: a team context still reads the PERSON's handle, never the team slug", async () => {
+test("setup: a team context still reads the PERSON's handle, never the team slug", async () => {
 	await withCountingFake(async (hits) => {
 		const claims = claimsWith({
 			...PRESENTATION,

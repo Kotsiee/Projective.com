@@ -3,6 +3,7 @@ import type { EmailDeliveryOutcome } from "@projective/types/org";
 import type { GuestMailRow } from "../mail/guest-mailer.ts";
 import type { MailMessage } from "../mail/transport.ts";
 import { GuestBackendService, guestDeviceKey, parseGuestCode } from "./GuestBackendService.ts";
+import { test } from "@projective/testing";
 
 const ROW: GuestMailRow = {
 	mail_id: "m1",
@@ -40,7 +41,7 @@ function sweep(rows: GuestMailRow[], outcome: EmailDeliveryOutcome, id: string |
 	return { run, finished, lines, sent };
 }
 
-Deno.test("sendDue — what left is finished as sent", async () => {
+test("sendDue — what left is finished as sent", async () => {
 	const { run, finished, sent } = sweep([ROW], "sent");
 	const result = await run;
 	assertEquals(result.data, { sent: 1, failed: 0 });
@@ -48,7 +49,7 @@ Deno.test("sendDue — what left is finished as sent", async () => {
 	assertEquals(sent[0].to, "guest@example.com");
 });
 
-Deno.test("sendDue — Resend's id is kept with the send, so its bounce finds the guest", async () => {
+test("sendDue — Resend's id is kept with the send, so its bounce finds the guest", async () => {
 	const { run, finished } = sweep([ROW], "sent", "4ef9a417-02e9-4d39-ad75-9611e0fcc33c");
 	await run;
 	assertEquals(finished, [{
@@ -58,34 +59,34 @@ Deno.test("sendDue — Resend's id is kept with the send, so its bounce finds th
 	}]);
 });
 
-Deno.test("sendDue — a development console counts as delivered, and shows the link", async () => {
+test("sendDue — a development console counts as delivered, and shows the link", async () => {
 	const { run, finished, lines } = sweep([ROW], "logged");
 	await run;
 	assertEquals(finished, [{ p_mail: "m1", p_sent: true, p_provider_ref: null }]);
 	assert(lines[0].includes(`/rsvp/${ROW.token}`));
 });
 
-Deno.test("sendDue — what could not go is left to be tried again", async () => {
+test("sendDue — what could not go is left to be tried again", async () => {
 	const { run, finished } = sweep([ROW], "unavailable");
 	const result = await run;
 	assertEquals(result.data, { sent: 0, failed: 1 });
 	assertEquals(finished, [{ p_mail: "m1", p_sent: false, p_provider_ref: null }]);
 });
 
-Deno.test("sendDue — a zone Intl does not know cannot stop the sweep", async () => {
+test("sendDue — a zone Intl does not know cannot stop the sweep", async () => {
 	const { run, finished } = sweep([{ ...ROW, timezone: "posix/Mars/Olympus" }], "sent");
 	assertEquals((await run).data, { sent: 1, failed: 0 });
 	assertEquals(finished, [{ p_mail: "m1", p_sent: true, p_provider_ref: null }]);
 });
 
-Deno.test("invitation — a token of the wrong shape is a dead link, before any read", async () => {
+test("invitation — a token of the wrong shape is a dead link, before any read", async () => {
 	assertEquals((await GuestBackendService.invitation("../../etc/passwd")).data, {
 		state: "dead",
 	});
 	assertEquals((await GuestBackendService.invitation("AB".repeat(32))).data, { state: "dead" });
 });
 
-Deno.test("guestDeviceKey — one device on one link, and nothing that reads across links", async () => {
+test("guestDeviceKey — one device on one link, and nothing that reads across links", async () => {
 	const key = await guestDeviceKey("a".repeat(64), "203.0.113.7", "Firefox");
 	assertEquals(key.length, 40);
 	assertEquals(key, await guestDeviceKey("a".repeat(64), "203.0.113.7", "Firefox"));
@@ -94,7 +95,7 @@ Deno.test("guestDeviceKey — one device on one link, and nothing that reads acr
 	assertEquals(key.includes("203"), false);
 });
 
-Deno.test("parseGuestCode — six digits and nothing else", () => {
+test("parseGuestCode — six digits and nothing else", () => {
 	assertEquals(parseGuestCode(" 123456 "), "123456");
 	assertEquals(parseGuestCode("12345"), null);
 	assertEquals(parseGuestCode("12345a"), null);

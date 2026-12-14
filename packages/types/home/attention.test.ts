@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { DUE_SOON_MS, rankAttention, urgencyOf } from "./attention.ts";
 import type { HomeAttentionItem } from "./view-model.ts";
+import { test } from "@projective/testing";
 
 /** The queue's one urgency rule and its order: overdue, due soon, open; nearest deadline first. */
 
@@ -27,25 +28,25 @@ function item(
 }
 
 // #region Urgency
-Deno.test("a deadline passed is overdue — the instant itself included", () => {
+test("a deadline passed is overdue — the instant itself included", () => {
 	assertEquals(urgencyOf(at(-1), NOW), "overdue");
 	assertEquals(urgencyOf(at(0), NOW), "overdue");
 });
 
-Deno.test("a deadline inside a day is due soon, the day's edge included; beyond it is open", () => {
+test("a deadline inside a day is due soon, the day's edge included; beyond it is open", () => {
 	assertEquals(urgencyOf(at(1), NOW), "due_soon");
 	assertEquals(urgencyOf(at(DUE_SOON_MS), NOW), "due_soon");
 	assertEquals(urgencyOf(at(DUE_SOON_MS + 1), NOW), "open");
 });
 
-Deno.test("no deadline, or one that does not parse, is open", () => {
+test("no deadline, or one that does not parse, is open", () => {
 	assertEquals(urgencyOf(null, NOW), "open");
 	assertEquals(urgencyOf("not a date", NOW), "open");
 });
 // #endregion
 
 // #region Order
-Deno.test("the queue reads overdue, then due soon, then open, nearest deadline first in each", () => {
+test("the queue reads overdue, then due soon, then open, nearest deadline first in each", () => {
 	const ranked = rankAttention([
 		item("open-far", at(72 * HOUR)),
 		item("soon-late", at(20 * HOUR)),
@@ -72,7 +73,7 @@ Deno.test("the queue reads overdue, then due soon, then open, nearest deadline f
 	]);
 });
 
-Deno.test("without deadlines the longest-waiting comes first, then the id decides", () => {
+test("without deadlines the longest-waiting comes first, then the id decides", () => {
 	const ranked = rankAttention([
 		item("b", null, at(-HOUR)),
 		item("c", null, null),
@@ -82,13 +83,13 @@ Deno.test("without deadlines the longest-waiting comes first, then the id decide
 	assertEquals(ranked.map((i) => i.id), ["d", "a", "b", "c"]);
 });
 
-Deno.test("an id seen twice is kept once — the first", () => {
+test("an id seen twice is kept once — the first", () => {
 	const ranked = rankAttention([item("x", at(HOUR)), { ...item("x", null), title: "second" }], NOW);
 	assertEquals(ranked.length, 1);
 	assertEquals(ranked[0].title, "x");
 });
 
-Deno.test("ranking leaves its input untouched", () => {
+test("ranking leaves its input untouched", () => {
 	const input = [item("b", at(2 * HOUR)), item("a", at(HOUR))];
 	rankAttention(input, NOW);
 	assertEquals(input.map((i) => i.id), ["b", "a"]);

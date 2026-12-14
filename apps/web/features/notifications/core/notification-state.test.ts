@@ -2,6 +2,8 @@
 import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 import { POLL_MS } from "./notification-model.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Seam-free import
 // `notification-state.ts` reaches `@web/utils/dev-seam.ts`, whose `dev.ts` reads Vite's
@@ -16,16 +18,14 @@ function dataUrl(source: string, type: "typescript" | "javascript"): string {
 }
 
 async function seamFreeUrl(file: URL): Promise<string> {
-	let source = await Deno.readTextFile(file);
+	let source = await readFile(file, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		let target: string;
 		if (spec === DEV_SEAM) target = dataUrl(SEAM_STUB, "javascript");
 		else if (spec.startsWith(".")) {
 			const dep = new URL(spec, file);
-			target = (await Deno.readTextFile(dep)).includes(DEV_SEAM)
-				? await seamFreeUrl(dep)
-				: dep.href;
+			target = (await readFile(dep, "utf8")).includes(DEV_SEAM) ? await seamFreeUrl(dep) : dep.href;
 		} else target = import.meta.resolve(spec);
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
@@ -36,7 +36,7 @@ const { inboxArrivals, inboxSummary, startInboxPolling }: typeof import("./notif
 	await import(await seamFreeUrl(new URL("./notification-state.ts", import.meta.url)));
 // #endregion
 
-Deno.test("the poller reads /summary on its cadence, pulses on arrivals and pauses while hidden", async () => {
+test("the poller reads /summary on its cadence, pulses on arrivals and pauses while hidden", async () => {
 	using time = new FakeTime(0);
 	let calls = 0;
 	let total = 1;

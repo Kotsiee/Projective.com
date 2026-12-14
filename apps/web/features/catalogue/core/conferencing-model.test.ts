@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { UserConnection } from "@projective/types/integrations";
 import { DEFAULT_PROVIDER, providerChoices, providerOf } from "./conferencing-model.ts";
+import { test } from "@projective/testing";
 
 function connection(slug: string, patch: Partial<UserConnection> = {}): UserConnection {
 	return {
@@ -11,7 +12,7 @@ function connection(slug: string, patch: Partial<UserConnection> = {}): UserConn
 	} as UserConnection;
 }
 
-Deno.test("only active conferencing grants are offered, after My default", () => {
+test("only active conferencing grants are offered, after My default", () => {
 	const choices = providerChoices({
 		connections: [
 			connection("zoom"),
@@ -29,14 +30,14 @@ Deno.test("only active conferencing grants are offered, after My default", () =>
 	assertEquals(choices.empty, false);
 });
 
-Deno.test("a stored provider stays listed when its connection lapsed; nothing at all is empty", () => {
+test("a stored provider stays listed when its connection lapsed; nothing at all is empty", () => {
 	const lapsed = providerChoices({ connections: [], activeConferencingProvider: null }, "discord");
 	assertEquals(lapsed.options[1], { value: "discord", label: "Discord (not connected)" });
 	const none = providerChoices({ connections: [], activeConferencingProvider: null }, null);
 	assertEquals(none, { options: [{ value: DEFAULT_PROVIDER, label: "My default" }], empty: true });
 });
 
-Deno.test("the default choice stores null", () => {
+test("the default choice stores null", () => {
 	assertEquals(providerOf(DEFAULT_PROVIDER), null);
 	assertEquals(providerOf("zoom"), "zoom");
 });

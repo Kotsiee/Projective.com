@@ -17,6 +17,7 @@ import {
 	registerCommonGates,
 	within,
 } from "@web/utils/css-gate.testing.ts";
+import { test } from "@projective/testing";
 
 // #region Sources
 const STYLES_DIR = new URL("./", import.meta.url);
@@ -27,13 +28,13 @@ const offences = offencesIn(SHEETS);
 // #endregion
 
 // #region The IW-D gates
-Deno.test("auth styles: the sheets were found", () => {
+test("auth styles: the sheets were found", () => {
 	assert(SHEETS.length >= 3, `expected the three auth sheets, read ${SHEETS.length}`);
 });
 
 registerCommonGates({ label: "auth styles", sheets: SHEETS });
 
-Deno.test("auth styles: movement is never hover or selection feedback", () => {
+test("auth styles: movement is never hover or selection feedback", () => {
 	// Press feedback is `transform: scale()` (§3.12); a hover or a selected state is a tonal step or a
 	// ring. Keyframes may still travel — that is an entrance, not feedback.
 	assertNone(
@@ -45,7 +46,7 @@ Deno.test("auth styles: movement is never hover or selection feedback", () => {
 	);
 });
 
-Deno.test("auth styles: the glass passport card stays deleted (IW-D4)", () => {
+test("auth styles: the glass passport card stays deleted (IW-D4)", () => {
 	assertNone(offences(/\.passport\b|\.passport__/), "a deleted dead selector is back:");
 	const files = readFeatureTsx(FEATURE_DIR)
 		.filter((file) =>
@@ -55,7 +56,7 @@ Deno.test("auth styles: the glass passport card stays deleted (IW-D4)", () => {
 	assertNone(files, "PassportCard is back:");
 });
 
-Deno.test("auth styles: no component writes an inline style (IW-D5)", () => {
+test("auth styles: no component writes an inline style (IW-D5)", () => {
 	const inline = readFeatureTsx(FEATURE_DIR)
 		.filter((file) => /\bstyle=\{/.test(file.src))
 		.map((file) => file.name);

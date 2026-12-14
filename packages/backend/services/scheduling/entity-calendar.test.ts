@@ -9,6 +9,7 @@ import {
 	seatEntityEvent,
 	seatEntityEvents,
 } from "./entity-calendar.ts";
+import { test } from "@projective/testing";
 
 /**
  * The entity calendar's pure half (Decision #308): which projects a team's or business's console
@@ -39,20 +40,20 @@ function page(projectId: string, events: CalendarEvent[], viewerIsClient = false
 // #endregion
 
 // #region entityProjectIds
-Deno.test("entityProjectIds: trims, drops blanks and case-insensitive duplicates, keeps order", () => {
+test("entityProjectIds: trims, drops blanks and case-insensitive duplicates, keeps order", () => {
 	assertEquals(
 		entityProjectIds([" prj-a ", "prj-b", "", "PRJ-A", "prj-c", "prj-b"]),
 		["prj-a", "prj-b", "prj-c"],
 	);
 });
 
-Deno.test("entityProjectIds: caps the read", () => {
+test("entityProjectIds: caps the read", () => {
 	assertEquals(entityProjectIds(["prj-a", "prj-b", "prj-c"], 2), ["prj-a", "prj-b"]);
 });
 // #endregion
 
 // #region mapPooled
-Deno.test("mapPooled: answers in input order with at most `limit` in flight", async () => {
+test("mapPooled: answers in input order with at most `limit` in flight", async () => {
 	let inFlight = 0;
 	let peak = 0;
 	const out = await mapPooled([30, 10, 20, 0, 5], 2, async (ms) => {
@@ -66,11 +67,11 @@ Deno.test("mapPooled: answers in input order with at most `limit` in flight", as
 	assertEquals(peak, 2);
 });
 
-Deno.test("mapPooled: an empty list reads nothing", async () => {
+test("mapPooled: an empty list reads nothing", async () => {
 	assertEquals(await mapPooled([], 4, () => Promise.reject(new Error("read"))), []);
 });
 
-Deno.test("mapPooled: one failed read fails the whole map", async () => {
+test("mapPooled: one failed read fails the whole map", async () => {
 	await assertRejects(() =>
 		mapPooled(["a", "b"], 2, (x) => x === "b" ? Promise.reject(new Error("b")) : Promise.resolve(x))
 	);
@@ -78,7 +79,7 @@ Deno.test("mapPooled: one failed read fails the whole map", async () => {
 // #endregion
 
 // #region mergeEntityCalendar
-Deno.test("mergeEntityCalendar: unions, sorts by start, keeps each event once", () => {
+test("mergeEntityCalendar: unions, sorts by start, keeps each event once", () => {
 	const merged = mergeEntityCalendar([
 		page("prj-a", [ev("m2", NOW + 2), ev("due-1", NOW)]),
 		page("prj-b", [ev("m1", NOW + 1), ev("m2", NOW + 2)]),
@@ -87,7 +88,7 @@ Deno.test("mergeEntityCalendar: unions, sorts by start, keeps each event once", 
 	assertEquals(merged.events.find((e) => e.id === "m2")?.projectId, "prj-a");
 });
 
-Deno.test("mergeEntityCalendar: stamps each event's project, link and project-led meta", () => {
+test("mergeEntityCalendar: stamps each event's project, link and project-led meta", () => {
 	const merged = mergeEntityCalendar([
 		page("prj-a", [
 			ev("due-s", NOW, { kind: "deadline", meta: "Stage deadline", href: "/projects/prj-a/stg-x" }),
@@ -102,7 +103,7 @@ Deno.test("mergeEntityCalendar: stamps each event's project, link and project-le
 	assertEquals(meet.meta, "Project prj-a");
 });
 
-Deno.test("mergeEntityCalendar: an entity page, read-only, valid against the SSOT", () => {
+test("mergeEntityCalendar: an entity page, read-only, valid against the SSOT", () => {
 	const merged = mergeEntityCalendar([page("prj-a", [ev("m", NOW)])], META);
 	assertEquals(merged.scope, "entity");
 	assertEquals(merged.projectId, "northwind");
@@ -113,7 +114,7 @@ Deno.test("mergeEntityCalendar: an entity page, read-only, valid against the SSO
 	assertEquals(CalendarPageSchema.safeParse(merged).success, true);
 });
 
-Deno.test("mergeEntityCalendar: the viewer is the client only of a page of client-side projects", () => {
+test("mergeEntityCalendar: the viewer is the client only of a page of client-side projects", () => {
 	assertEquals(mergeEntityCalendar([], META).viewerIsClient, false);
 	assertEquals(
 		mergeEntityCalendar([page("prj-a", [], true), page("prj-b", [], true)], META).viewerIsClient,
@@ -125,13 +126,13 @@ Deno.test("mergeEntityCalendar: the viewer is the client only of a page of clien
 	);
 });
 
-Deno.test("mergeEntityCalendar: no visible project is an empty calendar, not a missing one", () => {
+test("mergeEntityCalendar: no visible project is an empty calendar, not a missing one", () => {
 	const merged = mergeEntityCalendar([], META);
 	assertEquals(merged.events, []);
 	assertEquals(CalendarPageSchema.safeParse(merged).success, true);
 });
 
-Deno.test("mergeEntityCalendar: an over-long project title is clamped into the meta bound", () => {
+test("mergeEntityCalendar: an over-long project title is clamped into the meta bound", () => {
 	const long = {
 		...page("prj-a", [ev("m", NOW, { meta: "x".repeat(150) })]),
 		title: "T".repeat(150),
@@ -143,7 +144,7 @@ Deno.test("mergeEntityCalendar: an over-long project title is clamped into the m
 // #endregion
 
 // #region The entity's own entries (Decision #725)
-Deno.test("mergeEntityCalendar: the entity's own entries stay its own, beside its projects'", () => {
+test("mergeEntityCalendar: the entity's own entries stay its own, beside its projects'", () => {
 	const own = seatEntityEvent(ev("retro", NOW + 3_600_000, { meta: "Fortnightly" }), true);
 	const merged = mergeEntityCalendar([page("prj-a", [ev("m", NOW)])], META, [own]);
 	assertEquals(merged.events.map((e) => e.id), ["m", "retro"]);
@@ -153,19 +154,19 @@ Deno.test("mergeEntityCalendar: the entity's own entries stay its own, beside it
 	assertEquals(CalendarPageSchema.safeParse(merged).success, true);
 });
 
-Deno.test("mergeEntityCalendar: an id the entity's own list carries is never doubled by a project's", () => {
+test("mergeEntityCalendar: an id the entity's own list carries is never doubled by a project's", () => {
 	const merged = mergeEntityCalendar([page("prj-a", [ev("x", NOW)])], META, [ev("x", NOW)]);
 	assertEquals(merged.events.length, 1);
 	assertEquals(merged.events[0].projectId, undefined);
 });
 
-Deno.test("mergeEntityCalendar: canCreate is the reader's to say, and a page with no owner says no", () => {
+test("mergeEntityCalendar: canCreate is the reader's to say, and a page with no owner says no", () => {
 	assertEquals(mergeEntityCalendar([], { ...META, canCreate: true }).canCreate, true);
 	assertEquals(mergeEntityCalendar([], { ...META, canCreate: false }).canCreate, false);
 	assertEquals(mergeEntityCalendar([page("prj-a", [])], META).canCreate, false);
 });
 
-Deno.test("seatEntityEvent: every member is a party; only a manager hosts, whoever made it", () => {
+test("seatEntityEvent: every member is a party; only a manager hosts, whoever made it", () => {
 	const made = ev("retro", NOW, { viewerIsHost: true, canEmailGuests: true });
 	const member = seatEntityEvent(made, false);
 	assertEquals([member.viewerIsMember, member.viewerIsHost, member.canEmailGuests], [
@@ -177,7 +178,7 @@ Deno.test("seatEntityEvent: every member is a party; only a manager hosts, whoev
 	assertEquals([manager.viewerIsMember, manager.viewerIsHost], [true, true]);
 });
 
-Deno.test("seatEntityEvents: only a row with no engagement on a seated schedule is seated", () => {
+test("seatEntityEvents: only a row with no engagement on a seated schedule is seated", () => {
 	const rows = new Map([
 		["own", { schedule_id: "team-s", project_id: null }],
 		["mine", { schedule_id: "my-s", project_id: null }],
@@ -198,7 +199,7 @@ Deno.test("seatEntityEvents: only a row with no engagement on a seated schedule 
 // #endregion
 
 // #region projectEntityPage
-Deno.test("projectEntityPage: a deadline the reader is no party to keeps its project, nothing more", () => {
+test("projectEntityPage: a deadline the reader is no party to keeps its project, nothing more", () => {
 	const deadline = ev("due-1", NOW, {
 		kind: "deadline",
 		meta: "Stage deadline",
@@ -212,7 +213,7 @@ Deno.test("projectEntityPage: a deadline the reader is no party to keeps its pro
 	assertEquals(out.events[0].organiser, undefined);
 });
 
-Deno.test("projectEntityPage: a party's event and the entity's own entries pass as they are", () => {
+test("projectEntityPage: a party's event and the entity's own entries pass as they are", () => {
 	const mine = ev("m", NOW, { viewerIsHost: true, description: "Agenda" });
 	const own = seatEntityEvent(ev("own", NOW + 1), true);
 	const merged = mergeEntityCalendar([page("p1", [mine])], META, [own]);
@@ -221,7 +222,7 @@ Deno.test("projectEntityPage: a party's event and the entity's own entries pass 
 	assertEquals(out.events[0].description, "Agenda");
 });
 
-Deno.test("projectEntityPage: a guest is cut to the public fields, the project still named", () => {
+test("projectEntityPage: a guest is cut to the public fields, the project still named", () => {
 	const merged = mergeEntityCalendar([page("p1", [ev("m", NOW, { viewerIsHost: true })])], META);
 	const out = projectEntityPage(merged, { authenticated: false, handle: null });
 	assertEquals(out.events[0].projectId, "p1");

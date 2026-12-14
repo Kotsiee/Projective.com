@@ -16,6 +16,8 @@ import {
 	pngWidth,
 	SHARP_LOGO_PX,
 } from "./directory-logo.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The profile directories' server half (Decision #694): how a match's logo becomes a URL, how each
@@ -29,18 +31,18 @@ const BASE = "https://db.example.test";
 /** Run `fn` with a public storage base and the live path on, restoring the environment after. */
 async function withEnv(fn: () => Promise<void> | void): Promise<void> {
 	const before = {
-		url: Deno.env.get("SUPABASE_PUBLIC_URL"),
-		mocks: Deno.env.get("USE_MOCKS"),
-		vite: Deno.env.get("VITE_USE_MOCKS"),
+		url: process.env.SUPABASE_PUBLIC_URL,
+		mocks: process.env.USE_MOCKS,
+		vite: process.env.VITE_USE_MOCKS,
 	};
-	Deno.env.set("SUPABASE_PUBLIC_URL", BASE);
-	Deno.env.set("USE_MOCKS", "false");
-	Deno.env.delete("VITE_USE_MOCKS");
+	process.env.SUPABASE_PUBLIC_URL = BASE;
+	process.env.USE_MOCKS = "false";
+	delete process.env.VITE_USE_MOCKS;
 	try {
 		await fn();
 	} finally {
 		const put = (k: string, v: string | undefined) =>
-			v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+			v === undefined ? delete process.env[k] : (process.env[k] = v);
 		put("SUPABASE_PUBLIC_URL", before.url);
 		put("USE_MOCKS", before.mocks);
 		put("VITE_USE_MOCKS", before.vite);
@@ -51,7 +53,7 @@ const stored = (path: string) => `${BASE}/storage/v1/object/public/public_assets
 // #endregion
 
 // #region Logo URLs
-Deno.test("a directory domain is a bare lower-case host name", () => {
+test("a directory domain is a bare lower-case host name", () => {
 	for (const ok of ["bolton.ac.uk", "aws.amazon.com", "x-y.io"]) assert(isDirectoryDomain(ok), ok);
 	for (
 		const bad of ["localhost", "Bolton.ac.uk", "https://mit.edu", "a..b", "-x.com", "mit.edu/x", ""]
@@ -60,7 +62,7 @@ Deno.test("a directory domain is a bare lower-case host name", () => {
 	}
 });
 
-Deno.test("a match's logo is the stored copy, else the same-origin logo route, else none", async () => {
+test("a match's logo is the stored copy, else the same-origin logo route, else none", async () => {
 	await withEnv(() => {
 		assertEquals(
 			directoryLogoUrl("platform/directory-logos/a.png", "mit.edu"),
@@ -74,7 +76,7 @@ Deno.test("a match's logo is the stored copy, else the same-origin logo route, e
 // #endregion
 
 // #region Rows → options
-Deno.test("every kind's rows map to options with a middot-ready meta list", async () => {
+test("every kind's rows map to options with a middot-ready meta list", async () => {
 	await withEnv(() => {
 		assertEquals(
 			toDirectoryOptions("universities", [
@@ -167,7 +169,7 @@ Deno.test("every kind's rows map to options with a middot-ready meta list", asyn
 // #endregion
 
 // #region Lookup
-Deno.test("each kind calls its own lookup: eight for a typed query, the whole short list for none", () => {
+test("each kind calls its own lookup: eight for a typed query, the whole short list for none", () => {
 	assertEquals(lookupCall("universities", { q: "bolton" }), {
 		fn: "lookup_universities",
 		args: { p_q: "bolton", p_limit: 8 },
@@ -192,7 +194,7 @@ Deno.test("each kind calls its own lookup: eight for a typed query, the whole sh
 	assertEquals(lookupCall("roles", { q: "" }).args.p_kind, "role_title");
 });
 
-Deno.test("a guest is refused, and a query under the kind's minimum asks nothing", async () => {
+test("a guest is refused, and a query under the kind's minimum asks nothing", async () => {
 	await withEnv(async () => {
 		const guest = await lookupDirectory("universities", { q: "bolton" }, {
 			userId: "",
@@ -244,7 +246,7 @@ function transport(responses: Record<string, RawResponse>, calls: string[] = [])
 const source = (row: Partial<LogoSource> | null) => () =>
 	Promise.resolve(row ? { web_page: null, logo_path: null, logo_checked_at: null, ...row } : null);
 
-Deno.test("a domain the directory does not name is never fetched", async () => {
+test("a domain the directory does not name is never fetched", async () => {
 	await withEnv(async () => {
 		const calls: string[] = [];
 		let recorded = false;
@@ -262,7 +264,7 @@ Deno.test("a domain the directory does not name is never fetched", async () => {
 	});
 });
 
-Deno.test("a stored logo is answered without a fetch, and a recent miss is not retried", async () => {
+test("a stored logo is answered without a fetch, and a recent miss is not retried", async () => {
 	await withEnv(async () => {
 		const calls: string[] = [];
 		assertEquals(
@@ -287,7 +289,7 @@ Deno.test("a stored logo is answered without a fetch, and a recent miss is not r
 	});
 });
 
-Deno.test("the favicon service is tried first, then the touch icon, and the first image is re-hosted", async () => {
+test("the favicon service is tried first, then the touch icon, and the first image is re-hosted", async () => {
 	await withEnv(async () => {
 		const calls: string[] = [];
 		const stores: Array<{ path: string; mime: string }> = [];
@@ -326,7 +328,7 @@ function pngOf(width: number): Uint8Array {
 	return bytes;
 }
 
-Deno.test("a PNG's width is read from its header; another format's is not", () => {
+test("a PNG's width is read from its header; another format's is not", () => {
 	assertEquals(pngWidth(pngOf(16)), 16);
 	assertEquals(pngWidth(pngOf(180)), 180);
 	assertEquals(pngWidth(PNG), null, "too short to hold a header");
@@ -336,7 +338,7 @@ Deno.test("a PNG's width is read from its header; another format's is not", () =
 	assertEquals(pngWidth(noIhdr), null);
 });
 
-Deno.test("a 16px favicon keeps the search going, and a larger touch icon is the one kept", async () => {
+test("a 16px favicon keeps the search going, and a larger touch icon is the one kept", async () => {
 	await withEnv(async () => {
 		const calls: string[] = [];
 		const stores: Uint8Array[] = [];
@@ -359,7 +361,7 @@ Deno.test("a 16px favicon keeps the search going, and a larger touch icon is the
 	});
 });
 
-Deno.test("with nothing larger, the widest small icon is still better than none", async () => {
+test("with nothing larger, the widest small icon is still better than none", async () => {
 	await withEnv(async () => {
 		const stores: Uint8Array[] = [];
 		const records: Array<[string, string | null]> = [];
@@ -379,7 +381,7 @@ Deno.test("with nothing larger, the widest small icon is still better than none"
 	});
 });
 
-Deno.test("a store that fails records nothing, so the next ask tries again", async () => {
+test("a store that fails records nothing, so the next ask tries again", async () => {
 	await withEnv(async () => {
 		const records: Array<[string, string | null]> = [];
 		const out = await directoryLogo("mit.edu", {
@@ -393,7 +395,7 @@ Deno.test("a store that fails records nothing, so the next ask tries again", asy
 	});
 });
 
-Deno.test("no usable image records the miss and answers none", async () => {
+test("no usable image records the miss and answers none", async () => {
 	await withEnv(async () => {
 		const records: Array<[string, string | null]> = [];
 		const out = await directoryLogo("svg-only.example", {
@@ -411,7 +413,7 @@ Deno.test("no usable image records the miss and answers none", async () => {
 	});
 });
 
-Deno.test("one domain asked twice at once is resolved once, and a failing read is none", async () => {
+test("one domain asked twice at once is resolved once, and a failing read is none", async () => {
 	await withEnv(async () => {
 		let reads = 0;
 		const deps = {
@@ -437,7 +439,7 @@ Deno.test("one domain asked twice at once is resolved once, and a failing read i
 	});
 });
 
-Deno.test("the home page is the directory's own, upgraded to https, else the domain's root", () => {
+test("the home page is the directory's own, upgraded to https, else the domain's root", () => {
 	assertEquals(homePage("mit.edu", "http://web.mit.edu/"), "https://web.mit.edu/");
 	assertEquals(homePage("mit.edu", null), "https://mit.edu/");
 	assertEquals(homePage("mit.edu", "not a url"), "https://mit.edu/");

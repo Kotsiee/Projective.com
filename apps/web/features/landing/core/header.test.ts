@@ -5,6 +5,8 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { isCurrentNavLink, LANDING_NAV_LINKS, landingNavAnchors } from "./header.ts";
+import { test } from "@projective/testing";
+import { statSync } from "node:fs";
 
 // #region Fixtures
 /** The public route group, from `apps/web/features/landing/core/`. */
@@ -13,7 +15,7 @@ const PUBLIC_ROUTES = new URL("../../../routes/(public)/", import.meta.url);
 /** Whether `file` is a file on disk. */
 function isFile(file: URL): boolean {
 	try {
-		return Deno.statSync(file).isFile;
+		return statSync(file).isFile();
 	} catch {
 		return false;
 	}
@@ -25,7 +27,7 @@ function currentOn(page: string): string[] {
 }
 // #endregion
 
-Deno.test("the bar's links: How it works · Explore · Pricing · Features", () => {
+test("the bar's links: How it works · Explore · Pricing · Features", () => {
 	assertEquals(
 		LANDING_NAV_LINKS.map((link) => [link.label, link.href]),
 		[
@@ -38,7 +40,7 @@ Deno.test("the bar's links: How it works · Explore · Pricing · Features", () 
 	assertEquals(landingNavAnchors(), ["demo"]);
 });
 
-Deno.test("every whole-page link in the bar has a route file behind it", () => {
+test("every whole-page link in the bar has a route file behind it", () => {
 	for (const link of LANDING_NAV_LINKS) {
 		if (link.href.includes("#")) continue;
 		const file = new URL(`.${link.href}.tsx`, PUBLIC_ROUTES);
@@ -46,7 +48,7 @@ Deno.test("every whole-page link in the bar has a route file behind it", () => {
 	}
 });
 
-Deno.test("Features is the current page on /features, whatever its query; nothing is on /", () => {
+test("Features is the current page on /features, whatever its query; nothing is on /", () => {
 	assertEquals(currentOn("/features"), ["Features"]);
 	assertEquals(currentOn("/features?section=money"), ["Features"]);
 	assertEquals(currentOn("/features#trust"), ["Features"]);

@@ -1,5 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { buildScheme } from "./theme-engine.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * Scrollbar contrast.
@@ -37,7 +39,7 @@ function contrast(a: string, b: string): number {
 for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
-		Deno.test(`scrollbar thumb clears ${FLOOR}:1 on every surface — ${label}`, () => {
+		test(`scrollbar thumb clears ${FLOOR}:1 on every surface — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const state of ["--scrollbar-thumb", "--scrollbar-thumb-hover"] as const) {
 				const thumb = scheme[state];
@@ -54,7 +56,7 @@ for (const dark of [false, true]) {
 			}
 		});
 
-		Deno.test(`scrollbar hover state is distinguishable from rest — ${label}`, () => {
+		test(`scrollbar hover state is distinguishable from rest — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			// Not a WCAG threshold: a hover that is merely *different* is enough, but a hover that is
 			// the SAME colour makes the state unobservable, which is the bug class this file exists for.
@@ -71,7 +73,7 @@ for (const dark of [false, true]) {
  * mode rather than from the tone's own position, and getting that backwards is how an accessibility
  * overlay comes to degrade the token it was meant to rescue (the bug documented on `fgTone` itself).
  */
-Deno.test("high contrast widens the scrollbar thumb in both modes", () => {
+test("high contrast widens the scrollbar thumb in both modes", () => {
 	for (const dark of [false, true]) {
 		const normal = buildScheme({ seed: SEED, dark });
 		const high = buildScheme({ seed: SEED, dark, highContrast: true });
@@ -93,7 +95,7 @@ Deno.test("high contrast widens the scrollbar thumb in both modes", () => {
  * on?) and lives in CSS, scoped per surface. A hex registered here would be a second source of truth
  * that no amount of scoping could override on the engines that read `scrollbar-color`.
  */
-Deno.test("the scrollbar track is not registered as a palette token", () => {
+test("the scrollbar track is not registered as a palette token", () => {
 	for (const dark of [false, true]) {
 		const scheme = buildScheme({ seed: SEED, dark });
 		assert(
@@ -148,7 +150,7 @@ for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
 
-		Deno.test(`every filled pair clears ${AA_FLOOR}:1 — ${label}`, () => {
+		test(`every filled pair clears ${AA_FLOOR}:1 — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const [fill, ink] of FILLED_PAIRS) {
 				assert(scheme[fill] && scheme[ink], `${fill}/${ink} missing from the ${label} scheme`);
@@ -162,7 +164,7 @@ for (const dark of [false, true]) {
 			}
 		});
 
-		Deno.test(`high contrast never narrows a filled pair — ${label}`, () => {
+		test(`high contrast never narrows a filled pair — ${label}`, () => {
 			const base = buildScheme({ seed: SEED, dark, highContrast: false });
 			const hc = buildScheme({ seed: SEED, dark, highContrast: true });
 			for (const [fill, ink] of FILLED_PAIRS) {
@@ -181,7 +183,7 @@ for (const dark of [false, true]) {
 	}
 }
 
-Deno.test(`mode-adaptive pairs clear ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
+test(`mode-adaptive pairs clear ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
 	for (const highContrast of [false, true]) {
 		const scheme = buildScheme({ seed: SEED, dark: true, highContrast });
 		for (const [fill, ink] of ADAPTIVE_PAIRS) {
@@ -200,7 +202,7 @@ Deno.test(`mode-adaptive pairs clear ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
 for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
-		Deno.test(`--danger ink clears ${AA_FLOOR}:1 on every surface — ${label}`, () => {
+		test(`--danger ink clears ${AA_FLOOR}:1 on every surface — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const surface of SURFACES) {
 				const ratio = contrast(scheme["--danger"], scheme[surface]);
@@ -232,7 +234,7 @@ const GHOST_WASHES = [8, 12] as const;
 for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
-		Deno.test(`the secondary ghost's ink clears ${AA_FLOOR}:1 on every surface — ${label}`, () => {
+		test(`the secondary ghost's ink clears ${AA_FLOOR}:1 on every surface — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const surface of SURFACES) {
 				const ratio = contrast(scheme[SECONDARY_INK], scheme[surface]);
@@ -245,7 +247,7 @@ for (const dark of [false, true]) {
 			}
 		});
 
-		Deno.test(`a hovered secondary ghost never lowers its label contrast — ${label}`, () => {
+		test(`a hovered secondary ghost never lowers its label contrast — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const surface of SURFACES) {
 				const rest = contrast(scheme[SECONDARY_INK], scheme[surface]);
@@ -264,13 +266,13 @@ for (const dark of [false, true]) {
 	}
 }
 
-Deno.test("a secondary Button inks --secondary-ink, and that is --text-secondary", async () => {
+test("a secondary Button inks --secondary-ink, and that is --text-secondary", async () => {
 	const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 	const tokens = strip(
-		await Deno.readTextFile(new URL("../../styles/index.css", import.meta.url)),
+		await readFile(new URL("../../styles/index.css", import.meta.url), "utf8"),
 	);
 	const button = strip(
-		await Deno.readTextFile(new URL("../../fields/styles/button.css", import.meta.url)),
+		await readFile(new URL("../../fields/styles/button.css", import.meta.url), "utf8"),
 	);
 	assert(
 		/:root\s*\{[^}]*--secondary-ink:\s*var\(--text-secondary\);/.test(tokens),
@@ -304,7 +306,7 @@ Deno.test("a secondary Button inks --secondary-ink, and that is --text-secondary
  * Asserted on the resolved hex across all four states, so it fails for a re-mapping in a mode branch,
  * for a re-introduced `fg()`/`on()` wrapper, and for a high-contrast carve-out alike.
  */
-Deno.test("the brand pair is byte-identical in every mode and contrast state", () => {
+test("the brand pair is byte-identical in every mode and contrast state", () => {
 	const states = [
 		{ dark: false, highContrast: false },
 		{ dark: false, highContrast: true },
@@ -335,7 +337,7 @@ Deno.test("the brand pair is byte-identical in every mode and contrast state", (
  * darker to buy label contrast: the label would improve and the button would start disappearing into
  * the dark page.
  */
-Deno.test("the brand fill clears 3:1 against every surface it can sit on", () => {
+test("the brand fill clears 3:1 against every surface it can sit on", () => {
 	for (const dark of [false, true]) {
 		for (const highContrast of [false, true]) {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
@@ -407,7 +409,7 @@ for (const dark of [false, true]) {
 	for (const highContrast of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
 
-		Deno.test(`pressing a filled control never lowers its contrast — ${label}`, () => {
+		test(`pressing a filled control never lowers its contrast — ${label}`, () => {
 			const scheme = buildScheme({ seed: SEED, dark, highContrast });
 			for (const [fill, ink] of FILLED_PAIRS) {
 				const rest = contrast(scheme[fill], scheme[ink]);
@@ -448,7 +450,7 @@ for (const dark of [false, true]) {
 /** Slack a floor needs before a decorative state may spend it. Below this, the budget is notional. */
 const SPENDABLE_MARGIN = 0.25;
 
-Deno.test("the brand fill has no headroom to spend on a tonal step in dark", () => {
+test("the brand fill has no headroom to spend on a tonal step in dark", () => {
 	const scheme = buildScheme({ seed: SEED, dark: true, highContrast: false });
 	const fill = scheme["--primary"];
 
@@ -505,7 +507,7 @@ function channelSpread(hex: string): number {
 for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	const label = stateLabel(dark, highContrast);
 
-	Deno.test(`the accent pair resolves to its documented tones — ${label}`, () => {
+	test(`the accent pair resolves to its documented tones — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		assertEquals(scheme["--accent"], fill, `--accent in ${label}`);
 		assertEquals(scheme["--on-accent"], ink, `--on-accent in ${label}`);
@@ -516,7 +518,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 		);
 	});
 
-	Deno.test(`the accent pair is the inverted page pair — ${label}`, () => {
+	test(`the accent pair is the inverted page pair — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		assertEquals(
 			scheme["--accent"],
@@ -530,7 +532,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 		);
 	});
 
-	Deno.test(`the accent pair clears ${AA_FLOOR}:1 — ${label}`, () => {
+	test(`the accent pair clears ${AA_FLOOR}:1 — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		const measured = contrast(scheme["--accent"], scheme["--on-accent"]);
 		assert(
@@ -540,7 +542,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	});
 
 	/** The fill swaps sides with the theme: dark on a light page, light on a dark one. */
-	Deno.test(`the accent polarity follows the theme — ${label}`, () => {
+	test(`the accent polarity follows the theme — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		const fillLighter =
 			relativeLuminance(scheme["--accent"]) > relativeLuminance(scheme["--on-accent"]);
@@ -554,7 +556,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	});
 
 	/** #157 flag (b): the amber fill rested at 2.36–2.61:1 on the light page. A fill must be findable. */
-	Deno.test(`the accent fill clears ${FLOOR}:1 on every surface — ${label}`, () => {
+	test(`the accent fill clears ${FLOOR}:1 on every surface — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		for (const surface of SURFACES) {
 			const measured = contrast(scheme["--accent"], scheme[surface]);
@@ -572,7 +574,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	 * ramp, in either mode, whatever their relative luminance — pinned as a channel spread, because the
 	 * claim is about hue and a luminance ratio would not measure it.
 	 */
-	Deno.test(`the accent is achromatic and every status ramp is not — ${label}`, () => {
+	test(`the accent is achromatic and every status ramp is not — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		assert(
 			channelSpread(scheme["--accent"]) <= ACHROMATIC_SPREAD,
@@ -593,7 +595,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	 * spends the border channel on hover — the structural tone's mechanism. A blend toward the page
 	 * would walk the fill toward its own ink.
 	 */
-	Deno.test(`the accent takes the zero tonal step — ${label}`, () => {
+	test(`the accent takes the zero tonal step — ${label}`, () => {
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 		const rest = contrast(scheme["--accent"], scheme["--on-accent"]);
 		const pressed = mixSrgb(scheme["--accent"], 100, scheme["--on-surface"]);
@@ -602,7 +604,7 @@ for (const { dark, highContrast, fill, ink, ratio } of ACCENT_STATES) {
 	});
 }
 
-Deno.test(`the accent pair clears ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
+test(`the accent pair clears ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
 	for (const highContrast of [false, true]) {
 		const scheme = buildScheme({ seed: SEED, dark: true, highContrast });
 		const measured = contrast(scheme["--accent"], scheme["--on-accent"]);
@@ -615,7 +617,7 @@ Deno.test(`the accent pair clears ${ADAPTIVE_DARK_FLOOR}:1 in dark`, () => {
 	}
 });
 
-Deno.test("high contrast never narrows the accent pair", () => {
+test("high contrast never narrows the accent pair", () => {
 	for (const dark of [false, true]) {
 		const base = buildScheme({ seed: SEED, dark, highContrast: false });
 		const hc = buildScheme({ seed: SEED, dark, highContrast: true });
@@ -631,7 +633,7 @@ Deno.test("high contrast never narrows the accent pair", () => {
 });
 
 /** The accent derives from the brand seed's neutral alone: a re-seed moves it with the page's ink. */
-Deno.test("the accent follows the brand seed's neutral ramp", () => {
+test("the accent follows the brand seed's neutral ramp", () => {
 	for (const { dark, highContrast } of ACCENT_STATES) {
 		const other = buildScheme({ seed: "#3D7BD9", dark, highContrast });
 		assertEquals(other["--accent"], other["--on-surface"]);
@@ -656,7 +658,7 @@ for (const dark of [false, true]) {
 		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
 		const scheme = buildScheme({ seed: SEED, dark, highContrast });
 
-		Deno.test(`focus ring clears ${FLOOR}:1 on every surface — ${label}`, () => {
+		test(`focus ring clears ${FLOOR}:1 on every surface — ${label}`, () => {
 			for (const surface of SURFACES) {
 				const ratio = contrast(scheme[RING], scheme[surface]);
 				assert(
@@ -672,7 +674,7 @@ for (const dark of [false, true]) {
 		 * The ring is drawn directly outside the halo, so it has to separate from it as well as from
 		 * the page — otherwise the two read as one thick band and the refinement is lost.
 		 */
-		Deno.test(`focus ring separates from its own halo — ${label}`, () => {
+		test(`focus ring separates from its own halo — ${label}`, () => {
 			const ratio = contrast(scheme[RING], scheme["--focus-ring-halo"]);
 			assert(
 				ratio >= FLOOR,
@@ -686,7 +688,7 @@ for (const dark of [false, true]) {
 		 * Polarity is the property the two-tone scheme rests on: whatever sits behind the indicator,
 		 * one of the two tones contrasts with it. That only holds while the pair straddles mid-tone.
 		 */
-		Deno.test(`focus ring and halo straddle mid-tone — ${label}`, () => {
+		test(`focus ring and halo straddle mid-tone — ${label}`, () => {
 			const ring = relativeLuminance(scheme[RING]);
 			const halo = relativeLuminance(scheme["--focus-ring-halo"]);
 			assert(
@@ -696,14 +698,14 @@ for (const dark of [false, true]) {
 		});
 
 		/** One hue for the whole indicator: the ring IS the secondary token, not a copy of it. */
-		Deno.test(`focus ring is the secondary token itself — ${label}`, () => {
+		test(`focus ring is the secondary token itself — ${label}`, () => {
 			assertEquals(scheme[RING], scheme["--secondary"]);
 		});
 	}
 }
 
 /** The overlay must widen the indicator, never leave it out — the defect `--primary` still has. */
-Deno.test("high contrast never narrows the focus ring", () => {
+test("high contrast never narrows the focus ring", () => {
 	for (const dark of [false, true]) {
 		const base = buildScheme({ seed: SEED, dark });
 		const hc = buildScheme({ seed: SEED, dark, highContrast: true });
@@ -725,7 +727,7 @@ Deno.test("high contrast never narrows the focus ring", () => {
  * outward and earlier layers cover later ones, so a glow with LESS spread than the ring is painted
  * entirely underneath it — present in the value, invisible on screen, and undetectable by reading it.
  */
-Deno.test("the glow is not painted underneath the ring", () => {
+test("the glow is not painted underneath the ring", () => {
 	for (const dark of [false, true]) {
 		for (const highContrast of [false, true]) {
 			const shadow = buildScheme({ seed: SEED, dark, highContrast })["--focus-ring-shadow"];
@@ -746,7 +748,7 @@ Deno.test("the glow is not painted underneath the ring", () => {
 });
 
 /** An inset ring has no outside, so composing a glow for it would paint a band nobody asked for. */
-Deno.test("the inset ring carries no glow", () => {
+test("the inset ring carries no glow", () => {
 	const inset = buildScheme({ seed: SEED, dark: false })["--focus-ring-shadow-inset"];
 	assertEquals(inset.split(/,(?![^(]*\))/).length, 2);
 	assert(inset.split("inset").length - 1 === 2, `every inset layer must say so: ${inset}`);
@@ -761,8 +763,8 @@ Deno.test("the inset ring carries no glow", () => {
  *
  * It reads the stylesheet rather than a copy of its values, so it fails on the real edit.
  */
-Deno.test("the outline ring and the shadow ring are the same thickness", async () => {
-	const css = await Deno.readTextFile(new URL("../../styles/index.css", import.meta.url));
+test("the outline ring and the shadow ring are the same thickness", async () => {
+	const css = await readFile(new URL("../../styles/index.css", import.meta.url), "utf8");
 
 	const widthIn = (block: string) => {
 		const m = block.match(/--focus-ring-w:\s*([\d.]+)px/);
@@ -823,7 +825,7 @@ const TINT_STATES = [
 
 /** Every flat rule in the sheet (media-nested rules included) as selector → declarations, first wins. */
 async function cssRules(): Promise<Map<string, Map<string, string>>> {
-	const css = (await Deno.readTextFile(new URL("../../styles/index.css", import.meta.url)))
+	const css = (await readFile(new URL("../../styles/index.css", import.meta.url), "utf8"))
 		.replace(/\/\*[\s\S]*?\*\//g, "");
 	const rules = new Map<string, Map<string, string>>();
 	for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -889,7 +891,7 @@ function mixOklab(a: string, p: number, b: string): string {
 	return linearToHex(oklabToLinear(x.map((v, i) => v * p + y[i] * (1 - p))));
 }
 
-Deno.test("every status tint is an opaque OKLab mix against --surface-1", async () => {
+test("every status tint is an opaque OKLab mix against --surface-1", async () => {
 	const root = (await cssRules()).get(":root")!;
 	for (const ramp of TINT_RAMPS) {
 		const value = root.get(`${ramp}-tint`);
@@ -901,7 +903,7 @@ Deno.test("every status tint is an opaque OKLab mix against --surface-1", async 
 	}
 });
 
-Deno.test("both high-contrast channels agree on the tint strength", async () => {
+test("both high-contrast channels agree on the tint strength", async () => {
 	const rules = await cssRules();
 	for (const { selectors } of TINT_STATES) {
 		const values = selectors.map((s) => rules.get(s)?.get("--status-tint-mix"));
@@ -918,7 +920,7 @@ Deno.test("both high-contrast channels agree on the tint strength", async () => 
 
 for (const state of TINT_STATES) {
 	const label = `${state.dark ? "dark" : "light"}${state.highContrast ? " + high contrast" : ""}`;
-	Deno.test(`--on-surface clears ${AA_FLOOR}:1 on every status tint — ${label}`, async () => {
+	test(`--on-surface clears ${AA_FLOOR}:1 on every status tint — ${label}`, async () => {
 		const rules = await cssRules();
 		const p = tintFraction(
 			rules.get(state.selectors[0])!.get("--status-tint-mix")!,
@@ -942,7 +944,7 @@ for (const state of TINT_STATES) {
 	});
 }
 
-Deno.test("high contrast never narrows ink on a status tint", async () => {
+test("high contrast never narrows ink on a status tint", async () => {
 	const rules = await cssRules();
 	const root = rules.get(":root")!;
 	const ratioFor = (state: (typeof TINT_STATES)[number], ramp: string) => {

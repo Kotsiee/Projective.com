@@ -14,6 +14,7 @@ import {
 	webhookPort,
 } from "./OpsAlertService.ts";
 import type { MailMessage } from "../mail/transport.ts";
+import { test } from "@projective/testing";
 
 /*
  * The alert sweep (MR4, Decision #461). The database groups, dedupes and raises the dead-man switch
@@ -121,7 +122,7 @@ function harness(
 }
 // #endregion
 
-Deno.test("a drift alert is posted to the webhook and mailed in the digest, each recorded sent", async () => {
+test("a drift alert is posted to the webhook and mailed in the digest, each recorded sent", async () => {
 	const h = harness(claimOf(row(W1, "webhook"), row(E1, "email")));
 	const res = await deliverAlerts(50, h.deps);
 	assertEquals(res.ok, true);
@@ -136,7 +137,7 @@ Deno.test("a drift alert is posted to the webhook and mailed in the digest, each
 	assertEquals(h.records, [{ id: W1, ok: true, error: null }, { id: E1, ok: true, error: null }]);
 });
 
-Deno.test("one digest carries every email alert of the sweep", async () => {
+test("one digest carries every email alert of the sweep", async () => {
 	const h = harness(
 		claimOf(
 			row(E1, "email"),
@@ -151,7 +152,7 @@ Deno.test("one digest carries every email alert of the sweep", async () => {
 	assertEquals(h.records.map((r) => r.ok), [true, true]);
 });
 
-Deno.test("a failed send is recorded failed with its status, so it stays pending and retries", async () => {
+test("a failed send is recorded failed with its status, so it stays pending and retries", async () => {
 	const h = harness(claimOf(row(W1, "webhook"), row(E1, "email")), {
 		webhookFails: "webhook answered 503",
 		mailFails: true,
@@ -165,7 +166,7 @@ Deno.test("a failed send is recorded failed with its status, so it stays pending
 	}]);
 });
 
-Deno.test("a channel nobody configured records not_configured and sends nothing", async () => {
+test("a channel nobody configured records not_configured and sends nothing", async () => {
 	const h = harness(claimOf(row(W1, "webhook"), row(E1, "email")), {
 		noWebhook: true,
 		noMail: true,
@@ -175,7 +176,7 @@ Deno.test("a channel nobody configured records not_configured and sends nothing"
 	assertEquals(h.records.map((r) => r.error), ["not_configured", "not_configured"]);
 });
 
-Deno.test("a missing nightly run reads as a dead-man alert", async () => {
+test("a missing nightly run reads as a dead-man alert", async () => {
 	const h = harness(claimOf(row(W1, "webhook", {
 		scope: "finance.conservation",
 		fingerprint: "silence",
@@ -187,7 +188,7 @@ Deno.test("a missing nightly run reads as a dead-man alert", async () => {
 	assertStringIncludes(h.posts[0], "Dead-man switch");
 });
 
-Deno.test("no payload carries an address, a name, a sentence or a bank detail", async () => {
+test("no payload carries an address, a name, a sentence or a bank detail", async () => {
 	const h = harness(claimOf(
 		row(W1, "webhook", {
 			sample: {
@@ -212,7 +213,7 @@ Deno.test("no payload carries an address, a name, a sentence or a bank detail", 
 	assertStringIncludes(everything, "job finance-billing-cycle");
 });
 
-Deno.test("no live database is a 503, and a claim that throws is a 503 with nothing sent", async () => {
+test("no live database is a 503, and a claim that throws is a 503 with nothing sent", async () => {
 	const h = harness(claimOf(row(W1, "webhook")));
 	assertEquals((await deliverAlerts(50, { ...h.deps, live: false })).status, 503);
 	const broken = harness(null);
@@ -221,7 +222,7 @@ Deno.test("no live database is a 503, and a claim that throws is a 503 with noth
 	assertEquals(broken.posts.length, 0);
 });
 
-Deno.test("safeSample keeps figures, short ids and vocabulary only", () => {
+test("safeSample keeps figures, short ids and vocabulary only", () => {
 	assertEquals(
 		safeSample({
 			balance_cents: 10,
@@ -235,7 +236,7 @@ Deno.test("safeSample keeps figures, short ids and vocabulary only", () => {
 	);
 });
 
-Deno.test("toAlertClaim drops an alert that does not parse and keeps the counts", () => {
+test("toAlertClaim drops an alert that does not parse and keeps the counts", () => {
 	const claim = toAlertClaim({
 		folded: 3,
 		opened: 1,
@@ -246,7 +247,7 @@ Deno.test("toAlertClaim drops an alert that does not parse and keeps the counts"
 	assertEquals(claim.deliveries.map((d) => d.id), [W1]);
 });
 
-Deno.test("alertText and the digest read as one message each", () => {
+test("alertText and the digest read as one message each", () => {
 	const claim = toAlertClaim(claimOf(row(W1, "webhook", { count: 3 })));
 	assertStringIncludes(alertText(claim.deliveries[0], "https://a.test/"), "3 rows");
 	assertStringIncludes(
@@ -259,13 +260,13 @@ Deno.test("alertText and the digest read as one message each", () => {
 	);
 });
 
-Deno.test("failureCode keeps a status or a class, never a body", () => {
+test("failureCode keeps a status or a class, never a body", () => {
 	assertEquals(failureCode(new Error("webhook answered 429")), "429");
 	assertEquals(failureCode(new DOMException("t", "TimeoutError")), "timeout");
 	assertEquals(failureCode(new Error("socket hang up")), "error");
 });
 
-Deno.test("webhookPort takes https, or a local receiver in development only", () => {
+test("webhookPort takes https, or a local receiver in development only", () => {
 	assertEquals(webhookPort("https://hooks.example.test/x", "production") !== null, true);
 	assertEquals(webhookPort("http://hooks.example.test/x", "production"), null);
 	assertEquals(webhookPort("http://localhost:9999/hook", "development") !== null, true);
@@ -274,7 +275,7 @@ Deno.test("webhookPort takes https, or a local receiver in development only", ()
 	assertEquals(webhookPort(undefined, "development"), null);
 });
 
-Deno.test("webhookPort posts Slack-compatible JSON and throws on a refusal", async () => {
+test("webhookPort posts Slack-compatible JSON and throws on a refusal", async () => {
 	const seen: Array<{ url: string; body: string }> = [];
 	const port = webhookPort("https://hooks.example.test/x", "production", (url, init) => {
 		seen.push({ url: String(url), body: String(init?.body) });
@@ -287,7 +288,7 @@ Deno.test("webhookPort posts Slack-compatible JSON and throws on a refusal", asy
 	assertEquals(threw, "webhook answered 503");
 });
 
-Deno.test("toAlertsRead maps the operator read and parses", () => {
+test("toAlertsRead maps the operator read and parses", () => {
 	const read = toAlertsRead({
 		as_of: "2026-11-18T22:00:00+00:00",
 		pending: 1,
@@ -324,7 +325,7 @@ Deno.test("toAlertsRead maps the operator read and parses", () => {
 });
 
 // #region The in-app channel, and channels failing apart (OPS5)
-Deno.test("an in-app alert is one notice through the door, its own record, and no link line", async () => {
+test("an in-app alert is one notice through the door, its own record, and no link line", async () => {
 	const h = harness(claimOf(row(I1, "in_app", {
 		scope: "ops.webhooks",
 		fingerprint: "stripe:failing",
@@ -342,14 +343,14 @@ Deno.test("an in-app alert is one notice through the door, its own record, and n
 	assertEquals(h.notices[0].body.includes("/admin/ledger"), false);
 });
 
-Deno.test("no operator to tell counts as failed, and the database has already recorded it", async () => {
+test("no operator to tell counts as failed, and the database has already recorded it", async () => {
 	const h = harness(claimOf(row(I1, "in_app")), { noOperators: true });
 	const res = await deliverAlerts(50, h.deps);
 	assertEquals([res.data?.sent, res.data?.failed], [0, 1]);
 	assertEquals(h.records, []);
 });
 
-Deno.test("a webhook that is down does not stop the digest or the in-app notice", async () => {
+test("a webhook that is down does not stop the digest or the in-app notice", async () => {
 	const h = harness(claimOf(row(W1, "webhook"), row(E1, "email"), row(I1, "in_app")), {
 		webhookFails: "webhook answered 502",
 	});
@@ -360,7 +361,7 @@ Deno.test("a webhook that is down does not stop the digest or the in-app notice"
 	assertEquals(h.notices.map((n) => n.id), [I1]);
 });
 
-Deno.test("mail that is down, or an in-app door that raises, does not stop the webhook", async () => {
+test("mail that is down, or an in-app door that raises, does not stop the webhook", async () => {
 	const h = harness(claimOf(row(W1, "webhook"), row(E1, "email"), row(I1, "in_app")), {
 		mailFails: true,
 		inAppFails: true,
@@ -375,7 +376,7 @@ Deno.test("mail that is down, or an in-app door that raises, does not stop the w
 	]);
 });
 
-Deno.test("a stale job and a webhook burst read with their job, provider and reason", () => {
+test("a stale job and a webhook burst read with their job, provider and reason", () => {
 	const claim = toAlertClaim(claimOf(
 		row(W1, "webhook", {
 			scope: "ops.scheduler",

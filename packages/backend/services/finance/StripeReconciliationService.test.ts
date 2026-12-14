@@ -11,6 +11,7 @@ import { fixtureStripeReadPort, source, type StripeFixture, txn } from "./stripe
 import { BALANCE_TRANSACTION_TREATMENT, treatmentOf } from "./stripe-reconcile.ts";
 import type { LedgerView, Positions } from "./stripe-reconcile.ts";
 import { balanceReadOf, balanceTxnOf, fromStripeAmount } from "./stripe-rails.ts";
+import { test } from "@projective/testing";
 
 /**
  * The external reconciliation over a fixture Stripe port and an in-memory ledger (FBP MR5; Decision
@@ -158,7 +159,7 @@ function completeWindow(): { fixture: StripeFixture; view: Partial<LedgerView> }
 // #endregion
 
 // #region Acceptance
-Deno.test("a complete window balances both identities, fees accounted", async () => {
+test("a complete window balances both identities, fees accounted", async () => {
 	const { fixture, view } = completeWindow();
 	const ledger = memoryLedger(view);
 	const out = await runReconciliation({
@@ -184,7 +185,7 @@ Deno.test("a complete window balances both identities, fees accounted", async ()
 	assertEquals(out.windowEnd, new Date(WINDOW_END * 1000).toISOString());
 });
 
-Deno.test("a charge Stripe has and the ledger lacks (a lost payment_intent.succeeded) is one stripe_only item and a gap", async () => {
+test("a charge Stripe has and the ledger lacks (a lost payment_intent.succeeded) is one stripe_only item and a gap", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.txns.push(txn({
 		id: "txn_lost",
@@ -224,7 +225,7 @@ Deno.test("a charge Stripe has and the ledger lacks (a lost payment_intent.succe
 	assert(!gbp.balanced);
 });
 
-Deno.test("a plan's paid invoice (SBP S4) matches its charge by PaymentIntent: no item, no gap", async () => {
+test("a plan's paid invoice (SBP S4) matches its charge by PaymentIntent: no item, no gap", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.txns.push(txn({
 		id: "txn_plan",
@@ -270,7 +271,7 @@ Deno.test("a plan's paid invoice (SBP S4) matches its charge by PaymentIntent: n
 	assert(gbp.balanced);
 });
 
-Deno.test("a payout whose transfer Stripe lacks is a ledger_only item", async () => {
+test("a payout whose transfer Stripe lacks is a ledger_only item", async () => {
 	const { fixture, view } = completeWindow();
 	const ghost = payout("tr_ghost", "GBP", 300);
 	view.payouts = [...view.payouts!, ghost];
@@ -309,7 +310,7 @@ Deno.test("a payout whose transfer Stripe lacks is a ledger_only item", async ()
 	);
 });
 
-Deno.test("a USD charge settled as GBP reconciles in GBP, with its rate recorded", async () => {
+test("a USD charge settled as GBP reconciles in GBP, with its rate recorded", async () => {
 	const pay = payment("pi_usd", "USD", 1000);
 	const fixture: StripeFixture = {
 		available: [{ currency: "GBP", minor: 750 }],
@@ -363,7 +364,7 @@ Deno.test("a USD charge settled as GBP reconciles in GBP, with its rate recorded
 	assertEquals(gbp.expectedGapMinor, 0);
 });
 
-Deno.test("re-running a window adds nothing", async () => {
+test("re-running a window adds nothing", async () => {
 	const { fixture, view } = completeWindow();
 	const ledger = memoryLedger(view);
 	const ports = { stripe: fixtureStripeReadPort(fixture), ledger: ledger.port };
@@ -381,7 +382,7 @@ Deno.test("re-running a window adds nothing", async () => {
 // #endregion
 
 // #region The chain, the tail, the types
-Deno.test("the next window opens at the last one's end and balance; activity after the window waits for the next", async () => {
+test("the next window opens at the last one's end and balance; activity after the window waits for the next", async () => {
 	const { fixture, view } = completeWindow();
 	const ledger = memoryLedger(view);
 	const ports = { stripe: fixtureStripeReadPort(fixture), ledger: ledger.port };
@@ -427,7 +428,7 @@ Deno.test("the next window opens at the last one's end and balance; activity aft
 	assertEquals(second.itemCount, 0);
 });
 
-Deno.test("a window's balance excludes what came after it, while (b) compares now with now", async () => {
+test("a window's balance excludes what came after it, while (b) compares now with now", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.txns.push(txn({
 		id: "txn_tail_fee",
@@ -453,7 +454,7 @@ Deno.test("a window's balance excludes what came after it, while (b) compares no
 	assertEquals(out.activityCount, 3, "the tail is the next window's");
 });
 
-Deno.test("a missing balance transaction breaks completeness", async () => {
+test("a missing balance transaction breaks completeness", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.available = [{ currency: "GBP", minor: 600 }];
 	const out = await runReconciliation(
@@ -464,7 +465,7 @@ Deno.test("a missing balance transaction breaks completeness", async () => {
 	assert(!out.identities[0].balanced);
 });
 
-Deno.test("an unknown or unexpected type is an unclassified item, never skipped", async () => {
+test("an unknown or unexpected type is an unclassified item, never skipped", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.txns.push(
 		txn({
@@ -503,7 +504,7 @@ Deno.test("an unknown or unexpected type is an unclassified item, never skipped"
 	);
 });
 
-Deno.test("a connected account with a failed bank payout is compared with what the ledger says sits there", async () => {
+test("a connected account with a failed bank payout is compared with what the ledger says sits there", async () => {
 	const { fixture, view } = completeWindow();
 	view.connected = [{ account: "acct_seller1", currency: "GBP", expectedMinor: 400, payouts: 1 }];
 	fixture.connected = {
@@ -534,7 +535,7 @@ Deno.test("a connected account with a failed bank payout is compared with what t
 	]);
 });
 
-Deno.test("a key's mode must be the balance's: a test run never reads a live balance", async () => {
+test("a key's mode must be the balance's: a test run never reads a live balance", async () => {
 	const { fixture, view } = completeWindow();
 	fixture.livemode = true;
 	let threw = false;
@@ -552,7 +553,7 @@ Deno.test("a key's mode must be the balance's: a test run never reads a live bal
 	assert(threw);
 });
 
-Deno.test("every documented balance transaction type has a treatment", () => {
+test("every documented balance transaction type has a treatment", () => {
 	assertEquals(Object.keys(BALANCE_TRANSACTION_TREATMENT).length, 52);
 	assertEquals(treatmentOf("charge"), "charge");
 	assertEquals(treatmentOf("payout"), "own_payout");
@@ -562,14 +563,14 @@ Deno.test("every documented balance transaction type has a treatment", () => {
 // #endregion
 
 // #region Mapping and units
-Deno.test("Stripe amounts read back into ledger minor units", () => {
+test("Stripe amounts read back into ledger minor units", () => {
 	assertEquals(fromStripeAmount(500, "GBP"), 500);
 	assertEquals(fromStripeAmount(500, "JPY"), 500);
 	assertEquals(fromStripeAmount(-50000, "ISK"), -500);
 	assertEquals(fromStripeAmount(12340, "KWD"), 12340);
 });
 
-Deno.test("an SDK balance and balance transaction reduce to the port's shapes", () => {
+test("an SDK balance and balance transaction reduce to the port's shapes", () => {
 	assertEquals(
 		balanceReadOf({
 			livemode: false,
@@ -613,7 +614,7 @@ Deno.test("an SDK balance and balance transaction reduce to the port's shapes", 
 	);
 });
 
-Deno.test("the door jsonb maps onto the ledger view and the operator read", () => {
+test("the door jsonb maps onto the ledger view and the operator read", () => {
 	const view = toLedgerView({
 		payments: [{
 			id: "p",
@@ -671,7 +672,7 @@ Deno.test("the door jsonb maps onto the ledger view and the operator read", () =
 	assertEquals(read.items[0].ledgerAmountMinor, null);
 });
 
-Deno.test("the cron bearer: a wrong or missing token is refused", () => {
+test("the cron bearer: a wrong or missing token is refused", () => {
 	assert(!StripeReconciliationService.isCronAuthorised(null));
 	assert(!StripeReconciliationService.isCronAuthorised("Bearer wrong"));
 });

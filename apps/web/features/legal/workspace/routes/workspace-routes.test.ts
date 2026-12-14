@@ -1,4 +1,6 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFile, stat } from "node:fs/promises";
 
 /**
  * The IP workspace's addresses: the index, the transfer records (LG4, Decision #643) and the audit
@@ -8,7 +10,7 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
  */
 
 // Read as text: the pages' screens carry the legal style island, whose CSS `deno test` cannot load.
-Deno.test("the workspace index, its transfer records and its audit packs are built pages", async () => {
+test("the workspace index, its transfer records and its audit packs are built pages", async () => {
 	for (
 		const [file, screen] of [
 			["index.tsx", "WorkspaceScreen.tsx"],
@@ -16,26 +18,28 @@ Deno.test("the workspace index, its transfer records and its audit packs are bui
 			["audit-packs.tsx", "AuditPacksScreen.tsx"],
 		]
 	) {
-		const source = await Deno.readTextFile(
+		const source = await readFile(
 			new URL(`../../../../routes/(dashboard)/legal/workspace/${file}`, import.meta.url),
+			"utf8",
 		);
 		assert(source.includes(screen), `${file} re-exports ${screen}`);
 		assertFalse(source.includes("unbuiltWorkspaceHandler"), `${file} is no longer the unbuilt 404`);
 	}
 });
 
-Deno.test("a pack's download is its own route under the page, in the (dashboard) group", async () => {
-	const source = await Deno.readTextFile(
+test("a pack's download is its own route under the page, in the (dashboard) group", async () => {
+	const source = await readFile(
 		new URL(
 			"../../../../routes/(dashboard)/legal/workspace/audit-packs/[slug]/download.ts",
 			import.meta.url,
 		),
+		"utf8",
 	);
 	assert(source.includes("audit-pack-download.ts"));
 });
 
-Deno.test("no unbuilt workspace handler is left", async () => {
-	const gone = await Deno.stat(new URL("./workspace-handler.ts", import.meta.url)).then(
+test("no unbuilt workspace handler is left", async () => {
+	const gone = await stat(new URL("./workspace-handler.ts", import.meta.url)).then(
 		() => false,
 		() => true,
 	);

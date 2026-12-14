@@ -8,8 +8,9 @@ import {
 	SORT_OPTIONS,
 	sortOptionsFor,
 } from "./filter-config.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the sort menu labels every order, and offers Best match only with a query", () => {
+test("the sort menu labels every order, and offers Best match only with a query", () => {
 	assertEquals(SORT_OPTIONS.map((o) => o.value), [...ExploreSort.options]);
 	assertEquals(sortOptionsFor("logo")[0], { value: "best_match", label: "Best match" });
 	assertEquals(
@@ -18,13 +19,13 @@ Deno.test("the sort menu labels every order, and offers Best match only with a q
 	);
 });
 
-Deno.test("facetValueLabel prints the filter chip's own word for a stored value", () => {
+test("facetValueLabel prints the filter chip's own word for a stored value", () => {
 	assertEquals(facetValueLabel("services", "cat", "web"), "Web");
 	assertEquals(facetValueLabel("products", "cat", "ui-kit"), "UI kits");
 	assertEquals(facetValueLabel("articles", "topic", "getting-started"), "Getting started");
 });
 
-Deno.test("facetValueLabel humanises a value no option names", () => {
+test("facetValueLabel humanises a value no option names", () => {
 	assertEquals(facetValueLabel("services", "cat", "sound-design"), "Sound design");
 	assertEquals(facetValueLabel("services", "missing", "brand_strategy"), "Brand strategy");
 	assertEquals(facetValueLabel("services", "cat", ""), "");
@@ -35,7 +36,7 @@ Deno.test("facetValueLabel humanises a value no option names", () => {
  * One order rule on every scope — vocabulary → money → other measures → Rating → Trust — and the list
  * is static, so the sidebar reads the same with forty results or none.
  */
-Deno.test("each scope's facets come in one fixed order", () => {
+test("each scope's facets come in one fixed order", () => {
 	const order = (category: Parameters<typeof activeFilterConfigs>[0]) =>
 		activeFilterConfigs(category).map((f) => f.label);
 	assertEquals(order("all"), ["Rating", "Trust"]);
@@ -54,7 +55,7 @@ Deno.test("each scope's facets come in one fixed order", () => {
 	assertEquals(order("articles"), ["Topic", "Read time"]);
 });
 
-Deno.test("no scope draws a pill cluster, and no profile carries an hourly rate", () => {
+test("no scope draws a pill cluster, and no profile carries an hourly rate", () => {
 	for (const facets of Object.values(FILTER_CONFIG)) {
 		for (const f of facets) {
 			assert(f.control !== "chips", `${f.id} is a pill cluster`);
@@ -81,7 +82,7 @@ function priceFacet(category: "services" | "freelancers", currency: string) {
 	return f;
 }
 
-Deno.test("a money range wears the viewer's currency mark, never a hardcoded one", () => {
+test("a money range wears the viewer's currency mark, never a hardcoded one", () => {
 	for (const facets of Object.values(FILTER_CONFIG)) {
 		for (const f of facets) {
 			if (f.control === "range" && f.currency) assertEquals(f.symbol, undefined, f.id);
@@ -92,7 +93,7 @@ Deno.test("a money range wears the viewer's currency mark, never a hardcoded one
 	assertEquals(priceFacet("services", "JPY").symbol, "¥");
 });
 
-Deno.test("a money range is re-scaled onto a whole-number track in the display currency", () => {
+test("a money range is re-scaled onto a whole-number track in the display currency", () => {
 	const gbp = priceFacet("services", "GBP");
 	assertEquals([gbp.min, gbp.max, gbp.step], [0, 12000, 100]);
 	const jpy = priceFacet("services", "JPY");
@@ -104,7 +105,7 @@ Deno.test("a money range is re-scaled onto a whole-number track in the display c
 	assert(usd.max >= 500 * 1.27);
 });
 
-Deno.test("a currency switch carries a set money range across at the rate", () => {
+test("a currency switch carries a set money range across at the rate", () => {
 	const view = { currency: "USD", table: TABLE, locale: "en-US" };
 	const facets = activeFilterConfigs("services", [], view);
 	const p = { filters: { price: ["1000", "3000"], cat: ["web"] } };

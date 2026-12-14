@@ -17,6 +17,7 @@ import {
 	unlockedTemplatesOf,
 	vaultCapabilitiesOf,
 } from "./live-money.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const TEAM = "3f1c2a9e-0000-4000-8000-000000000001";
@@ -112,7 +113,7 @@ function rawPreview(
 // #endregion
 
 // #region The preview ledger
-Deno.test("toSplitPreview: the total equals the amount priced — 50 random amounts, every template", () => {
+test("toSplitPreview: the total equals the amount priced — 50 random amounts, every template", () => {
 	const rand = prng(1018);
 	const types = ["co_op", "finders_fee", "benevolent_dictator"] as const;
 	for (let round = 0; round < 50; round++) {
@@ -144,7 +145,7 @@ Deno.test("toSplitPreview: the total equals the amount priced — 50 random amou
 	}
 });
 
-Deno.test("toSplitPreview: the plan's order, the finder and members named, rates carried", () => {
+test("toSplitPreview: the plan's order, the finder and members named, rates carried", () => {
 	const preview = toSplitPreview(
 		rawPreview(100_000, 500, { type: "finders_fee", vaultBp: 1000, finderBp: 1000 }, [
 			{ user: "u-ana", bp: 6000 },
@@ -169,7 +170,7 @@ Deno.test("toSplitPreview: the plan's order, the finder and members named, rates
 	assertEquals(preview.total.minor, 100_000);
 });
 
-Deno.test("toSplitPreview: benevolent_dictator is the fee and the vault — no members, no dust", () => {
+test("toSplitPreview: benevolent_dictator is the fee and the vault — no members, no dust", () => {
 	const preview = toSplitPreview(
 		rawPreview(123_457, 500, { type: "benevolent_dictator", vaultBp: 10_000 }, []),
 		PEOPLE,
@@ -179,7 +180,7 @@ Deno.test("toSplitPreview: benevolent_dictator is the fee and the vault — no m
 	assertEquals(preview.total.minor, 123_457);
 });
 
-Deno.test("toSplitPreview: a finder's fee too small to pay still shows its line, unnamed", () => {
+test("toSplitPreview: a finder's fee too small to pay still shows its line, unnamed", () => {
 	const preview = toSplitPreview(
 		rawPreview(7, 500, { type: "finders_fee", vaultBp: 0, finderBp: 1 }, [{
 			user: "u-ana",
@@ -195,7 +196,7 @@ Deno.test("toSplitPreview: a finder's fee too small to pay still shows its line,
 // #endregion
 
 // #region The payout block
-Deno.test("unlockedTemplatesOf: template order, unknown dropped, absent is co_op only", () => {
+test("unlockedTemplatesOf: template order, unknown dropped, absent is co_op only", () => {
 	assertEquals(unlockedTemplatesOf(["benevolent_dictator", "co_op", "by_role"]), [
 		"co_op",
 		"benevolent_dictator",
@@ -205,7 +206,7 @@ Deno.test("unlockedTemplatesOf: template order, unknown dropped, absent is co_op
 	assertEquals(unlockedTemplatesOf([]), []);
 });
 
-Deno.test("vaultCapabilitiesOf: the enum's order, unknown dropped", () => {
+test("vaultCapabilitiesOf: the enum's order, unknown dropped", () => {
 	assertEquals(vaultCapabilitiesOf(["withdraw", "view", "teleport", "distribute"]), [
 		"view",
 		"distribute",
@@ -231,7 +232,7 @@ const MEMBERS: MoneyMember[] = [
 	},
 ];
 
-Deno.test("buildPayoutPolicy: stakes carry the user id; the plan's templates and the vault readout travel", () => {
+test("buildPayoutPolicy: stakes carry the user id; the plan's templates and the vault readout travel", () => {
 	const facts = teamMoneyFacts(
 		{
 			rule: { rule_type: "co_op", vault_bp: 1000, finder_user_id: null, finder_bp: null },
@@ -264,7 +265,7 @@ Deno.test("buildPayoutPolicy: stakes carry the user id; the plan's templates and
 	]);
 });
 
-Deno.test("buildPayoutPolicy: a read without the new keys is co_op only, with no vault readout", () => {
+test("buildPayoutPolicy: a read without the new keys is co_op only, with no vault readout", () => {
 	const facts = teamMoneyFacts(
 		{ rule: null, wallet: null, preview: null },
 		[{ user_id: "u-ana", share_bp: 10_000, share_held: false }],
@@ -287,7 +288,7 @@ function cards(): Map<string, PartyCard> {
 	}]));
 }
 
-Deno.test("previewTeamSplit: prices the amount the reader chose and names its people in one batch", async () => {
+test("previewTeamSplit: prices the amount the reader chose and names its people in one batch", async () => {
 	const calls: { name: string; args: Record<string, unknown> }[] = [];
 	const asked: string[][] = [];
 	const res = await previewTeamSplit(
@@ -323,7 +324,7 @@ Deno.test("previewTeamSplit: prices the amount the reader chose and names its pe
 	]);
 });
 
-Deno.test("previewTeamSplit: a malformed team id is refused before the database", async () => {
+test("previewTeamSplit: a malformed team id is refused before the database", async () => {
 	let called = false;
 	const res = await previewTeamSplit(
 		{ workspaceId: "not-a-uuid", amountMinor: 100, currency: "GBP" },

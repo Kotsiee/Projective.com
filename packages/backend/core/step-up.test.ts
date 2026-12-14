@@ -9,6 +9,7 @@ import {
 	stepUpRefusalOf,
 	stepUpVerdict,
 } from "./step-up.ts";
+import { test } from "@projective/testing";
 
 /**
  * step-up_test — reading `security.fn_assert_step_up`'s refusal off a PostgREST error, the route's
@@ -16,7 +17,7 @@ import {
  */
 
 // #region Mapper
-Deno.test("stepUpReasonOf: the PT401 refusal names its reason by the message prefix", () => {
+test("stepUpReasonOf: the PT401 refusal names its reason by the message prefix", () => {
 	for (const reason of ["step_up_required", "two_step_required", "session_revoked"] as const) {
 		assertEquals(
 			stepUpReasonOf({ code: "PT401", message: `${reason}: a sentence`, details: reason }),
@@ -30,14 +31,14 @@ Deno.test("stepUpReasonOf: the PT401 refusal names its reason by the message pre
 	assertEquals(stepUpReasonOf({ code: "PT401", message: "session_revoked" }), "session_revoked");
 });
 
-Deno.test("stepUpReasonOf: DETAIL names the reason when the message does not", () => {
+test("stepUpReasonOf: DETAIL names the reason when the message does not", () => {
 	assertEquals(
 		stepUpReasonOf({ code: "PT401", message: "Confirm it's you.", details: "two_step_required" }),
 		"two_step_required",
 	);
 });
 
-Deno.test("stepUpReasonOf: anything but the helper's PT401 is not a step-up refusal", () => {
+test("stepUpReasonOf: anything but the helper's PT401 is not a step-up refusal", () => {
 	assertEquals(stepUpReasonOf(null), null);
 	assertEquals(stepUpReasonOf({ code: "42501", message: "step_up_required: no" }), null);
 	assertEquals(stepUpReasonOf({ code: "PK403", message: "payout_not_ready: x" }), null);
@@ -45,7 +46,7 @@ Deno.test("stepUpReasonOf: anything but the helper's PT401 is not a step-up refu
 	assertEquals(stepUpReasonOf({ code: "PT401", message: "step_up_requiredness" }), null);
 });
 
-Deno.test("stepUpFailure: a code or two-step asks in place; a revoked session does not", () => {
+test("stepUpFailure: a code or two-step asks in place; a revoked session does not", () => {
 	assertEquals(stepUpFailure("step_up_required"), {
 		status: 401,
 		message: STEP_UP_COPY.step_up_required,
@@ -87,7 +88,7 @@ function facts(
 	};
 }
 
-Deno.test("stepUpVerdict: an aal2 session with a code inside the window goes on", () => {
+test("stepUpVerdict: an aal2 session with a code inside the window goes on", () => {
 	assertEquals(stepUpVerdict(facts()), null);
 	const edge = facts({
 		assurance: { amr: [{ method: "totp", timestamp: NOW_S - 600 }] },
@@ -95,13 +96,13 @@ Deno.test("stepUpVerdict: an aal2 session with a code inside the window goes on"
 	assertEquals(stepUpVerdict(edge), null);
 });
 
-Deno.test("stepUpVerdict: a code older than the window asks again (a 30-day aal2 session)", () => {
+test("stepUpVerdict: a code older than the window asks again (a 30-day aal2 session)", () => {
 	const stale = facts({ assurance: { amr: [{ method: "totp", timestamp: NOW_S - 601 }] } });
 	assertEquals(stepUpVerdict(stale), "step_up_required");
 	assertEquals(stepUpVerdict({ ...stale, windowMinutes: 60 }), null);
 });
 
-Deno.test("stepUpVerdict: the newest totp proof counts, and a future one (skew) is fresh", () => {
+test("stepUpVerdict: the newest totp proof counts, and a future one (skew) is fresh", () => {
 	const twice = facts({
 		assurance: {
 			amr: [{ method: "totp", timestamp: NOW_S - 5_000 }, {
@@ -115,7 +116,7 @@ Deno.test("stepUpVerdict: the newest totp proof counts, and a future one (skew) 
 	assertEquals(stepUpVerdict(ahead), null);
 });
 
-Deno.test("stepUpVerdict: an enrolled person on an aal1 session asks for a code", () => {
+test("stepUpVerdict: an enrolled person on an aal1 session asks for a code", () => {
 	const aal1 = facts({
 		assurance: { aal: "aal1", amr: [{ method: "password", timestamp: NOW_S - 10 }] },
 	});
@@ -123,12 +124,12 @@ Deno.test("stepUpVerdict: an enrolled person on an aal1 session asks for a code"
 	assertEquals(stepUpVerdict({ ...aal1, factorlessOk: true }), "step_up_required");
 });
 
-Deno.test("stepUpVerdict: a recent totp entry on an aal1 token is not enough", () => {
+test("stepUpVerdict: a recent totp entry on an aal1 token is not enough", () => {
 	const odd = facts({ assurance: { aal: "aal1" } });
 	assertEquals(stepUpVerdict(odd), "step_up_required");
 });
 
-Deno.test("stepUpVerdict: no authenticator → turn two-step on, unless the action is factorless", () => {
+test("stepUpVerdict: no authenticator → turn two-step on, unless the action is factorless", () => {
 	const factorless = facts({
 		twoStep: false,
 		assurance: { aal: "aal1", amr: [{ method: "password", timestamp: NOW_S - 10 }] },
@@ -139,7 +140,7 @@ Deno.test("stepUpVerdict: no authenticator → turn two-step on, unless the acti
 	assertEquals(stepUpVerdict({ ...factorless, twoStep: undefined }), "two_step_required");
 });
 
-Deno.test("hasAuthenticator: the twoStep fact, an aal2 session or a used code (Decision #743)", () => {
+test("hasAuthenticator: the twoStep fact, an aal2 session or a used code (Decision #743)", () => {
 	const session = (over: Partial<SessionAssurance>): SessionAssurance => ({
 		aal: "aal1",
 		amr: [{ method: "password", timestamp: NOW_S }],
@@ -156,7 +157,7 @@ Deno.test("hasAuthenticator: the twoStep fact, an aal2 session or a used code (D
 	);
 });
 
-Deno.test("stepUpVerdict: an aal2 session proves a factor even when the token's fact is absent", () => {
+test("stepUpVerdict: an aal2 session proves a factor even when the token's fact is absent", () => {
 	const unsaid = facts({ twoStep: undefined });
 	assertEquals(stepUpVerdict(unsaid), null);
 	const stale = facts({
@@ -169,7 +170,7 @@ Deno.test("stepUpVerdict: an aal2 session proves a factor even when the token's 
 // #endregion
 
 // #region Dial
-Deno.test("stepUpWindowMinutes: an integer 1–60 is read; anything else is the default", () => {
+test("stepUpWindowMinutes: an integer 1–60 is read; anything else is the default", () => {
 	assertEquals(stepUpWindowMinutes(10), 10);
 	assertEquals(stepUpWindowMinutes(1), 1);
 	assertEquals(stepUpWindowMinutes(60), 60);

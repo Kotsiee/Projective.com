@@ -8,6 +8,7 @@ import {
 	redactEventForViewer,
 	redactEventsForViewer,
 } from "./privacy.ts";
+import { test } from "@projective/testing";
 
 /**
  * The withholding rule, tested where it is defined.
@@ -187,7 +188,7 @@ const PRIVATE_KEYS = [
 // #endregion
 
 // #region Who counts as a party
-Deno.test("isEventParty — a guest is never a party, whatever the payload says", () => {
+test("isEventParty — a guest is never a party, whatever the payload says", () => {
 	// The event below is decorated as though the viewer were seated. Authentication is the first gate:
 	// no session, no party, so a forged or stale payload cannot promote a stranger.
 	assertFalse(isEventParty(session({ viewerIsHost: true }), GUEST));
@@ -196,14 +197,14 @@ Deno.test("isEventParty — a guest is never a party, whatever the payload says"
 	assertFalse(isEventParty(seated, GUEST));
 });
 
-Deno.test("isEventParty — the host is a party, and so is anyone the server seated", () => {
+test("isEventParty — the host is a party, and so is anyone the server seated", () => {
 	assert(isEventParty(session({ viewerIsHost: true }), SIGNED_IN));
 	const seated = session();
 	seated.roster![1].isViewer = true;
 	assert(isEventParty(seated, SIGNED_IN));
 });
 
-Deno.test("isEventParty — the owner of a connected calendar's entry keeps what it says", () => {
+test("isEventParty — the owner of a connected calendar's entry keeps what it says", () => {
 	const own = session({ connected: true, description: "Notes", recurrenceRule: "FREQ=DAILY" });
 	assert(isEventParty(own, SIGNED_IN));
 	assertEquals(redactEventForViewer(own, SIGNED_IN).description, "Notes");
@@ -211,7 +212,7 @@ Deno.test("isEventParty — the owner of a connected calendar's entry keeps what
 	assertFalse(isEventParty(own, GUEST));
 });
 
-Deno.test("isEventParty — a signed-in stranger is not a party to somebody else's event", () => {
+test("isEventParty — a signed-in stranger is not a party to somebody else's event", () => {
 	// The case the `masked` gate could never express: authenticated, but nobody on this roster.
 	assertFalse(isEventParty(session(), SIGNED_IN));
 	assertFalse(isEventParty(session({ roster: undefined, viewerIsHost: undefined }), SIGNED_IN));
@@ -219,7 +220,7 @@ Deno.test("isEventParty — a signed-in stranger is not a party to somebody else
 // #endregion
 
 // #region What a non-party receives
-Deno.test("redactEventForViewer — an UNMASKED public session withholds everything private", () => {
+test("redactEventForViewer — an UNMASKED public session withholds everything private", () => {
 	// This is the exact shape that leaked: unmasked by design, so the old `if (event.masked)` gate
 	// returned it whole to an anonymous caller.
 	const out = redactEventForViewer(session(), GUEST);
@@ -236,7 +237,7 @@ Deno.test("redactEventForViewer — an UNMASKED public session withholds everyth
 	}
 });
 
-Deno.test("redactEventForViewer — no private VALUE survives, checked against the serialised body", () => {
+test("redactEventForViewer — no private VALUE survives, checked against the serialised body", () => {
 	// Field-by-field assertions pass while a nested copy of the same secret slips through some other
 	// key, so this looks at what actually goes over the wire.
 	const body = JSON.stringify(redactEventForViewer(session(), GUEST));
@@ -260,7 +261,7 @@ Deno.test("redactEventForViewer — no private VALUE survives, checked against t
 	}
 });
 
-Deno.test("redactEventForViewer — a MASKED block is withheld too, so the two rules compose", () => {
+test("redactEventForViewer — a MASKED block is withheld too, so the two rules compose", () => {
 	// Masking hides what a block is; withholding hides who is in it. A masked block that somehow
 	// carried coordination must not escape on the strength of being masked.
 	const out = redactEventForViewer(session({ masked: true, title: "Busy" }), GUEST);
@@ -270,7 +271,7 @@ Deno.test("redactEventForViewer — a MASKED block is withheld too, so the two r
 	assertStrictEquals(out.masked, true);
 });
 
-Deno.test("redactEventForViewer — a MASKED block does not disclose which calendar it came from", () => {
+test("redactEventForViewer — a MASKED block does not disclose which calendar it came from", () => {
 	// Masking says "this time is taken" without saying what takes it. `sources` answers exactly the
 	// question the mask refuses: learning that someone's unnamed Thursday block is a Google event —
 	// while their named ones are not — is provenance about a private appointment. The surfaces already
@@ -290,7 +291,7 @@ Deno.test("redactEventForViewer — a MASKED block does not disclose which calen
 	assertEquals(shown.sources, ["projective", "google"]);
 });
 
-Deno.test("redactEventForViewer — the public facts survive, so a schedule still renders", () => {
+test("redactEventForViewer — the public facts survive, so a schedule still renders", () => {
 	// §Part 1.4's whole exception: a public group session may say how many are coming precisely
 	// because it names nobody.
 	const out = redactEventForViewer(session(), GUEST);
@@ -305,7 +306,7 @@ Deno.test("redactEventForViewer — the public facts survive, so a schedule stil
 	assertStrictEquals(out.location, "Live");
 });
 
-Deno.test("redactEventForViewer — an absent optional stays absent rather than becoming null", () => {
+test("redactEventForViewer — an absent optional stays absent rather than becoming null", () => {
 	const out = redactEventForViewer(
 		session({ status: undefined, location: undefined, capacity: undefined }),
 		GUEST,
@@ -315,12 +316,12 @@ Deno.test("redactEventForViewer — an absent optional stays absent rather than 
 	assertFalse("capacity" in out);
 });
 
-Deno.test("redactEventForViewer — a party receives the event untouched, by identity", () => {
+test("redactEventForViewer — a party receives the event untouched, by identity", () => {
 	const full = session({ viewerIsHost: true });
 	assertStrictEquals(redactEventForViewer(full, SIGNED_IN), full);
 });
 
-Deno.test("PUBLIC_EVENT_FIELDS — the allow-list carries nothing private", () => {
+test("PUBLIC_EVENT_FIELDS — the allow-list carries nothing private", () => {
 	// The list is the rule. If a private key is ever added to it the leak returns silently, so the
 	// two sets are asserted disjoint rather than left to review.
 	for (const key of PRIVATE_KEYS) {
@@ -331,7 +332,7 @@ Deno.test("PUBLIC_EVENT_FIELDS — the allow-list carries nothing private", () =
 	}
 });
 
-Deno.test("redactEventsForViewer — applies per event, so one party seat cannot open the page", () => {
+test("redactEventsForViewer — applies per event, so one party seat cannot open the page", () => {
 	const mine = session({ id: "mine", viewerIsHost: true });
 	const theirs = session({ id: "theirs" });
 	const out = redactEventsForViewer([mine, theirs], SIGNED_IN);

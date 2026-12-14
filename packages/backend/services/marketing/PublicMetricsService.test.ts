@@ -7,6 +7,7 @@ import {
 	type PublicMetricsDeps,
 } from "./PublicMetricsService.ts";
 import type { ConvertedPart, MoneyPart } from "./public-metrics-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * PublicMetricsService — the read path's contract with injected dependencies: no database, no FX
@@ -63,7 +64,7 @@ function harness(read: () => Promise<unknown>, extra: Partial<PublicMetricsDeps>
 	};
 }
 
-Deno.test("get: a live read is folded, validated and cached — the second call does not read", async () => {
+test("get: a live read is folded, validated and cached — the second call does not read", async () => {
 	const h = harness(() => Promise.resolve(aggregate()));
 	const service = createPublicMetricsService(h.deps);
 	const first = await service.get();
@@ -83,7 +84,7 @@ Deno.test("get: a live read is folded, validated and cached — the second call 
 	assertEquals(h.reads(), 2);
 });
 
-Deno.test("get: a database error is a 503, logged, held 30 s — never for the hour", async () => {
+test("get: a database error is a 503, logged, held 30 s — never for the hour", async () => {
 	const h = harness(() => Promise.reject(new Error("connection refused")));
 	const service = createPublicMetricsService(h.deps);
 	const result = await service.get();
@@ -100,7 +101,7 @@ Deno.test("get: a database error is a 503, logged, held 30 s — never for the h
 	assertEquals(h.reads(), 2);
 });
 
-Deno.test("get: concurrent misses share one read (single flight)", async () => {
+test("get: concurrent misses share one read (single flight)", async () => {
 	let release: (value: unknown) => void = () => {};
 	const gate = new Promise((resolve) => (release = resolve));
 	const h = harness(() => gate.then(() => aggregate()));
@@ -115,7 +116,7 @@ Deno.test("get: concurrent misses share one read (single flight)", async () => {
 	assertEquals(h.reads(), 1);
 });
 
-Deno.test("get: a malformed currency code withholds the total and is logged", async () => {
+test("get: a malformed currency code withholds the total and is logged", async () => {
 	const h = harness(() =>
 		Promise.resolve(aggregate({
 			protected_by_currency: [{ currency: "GBP", amount_minor: 900_000 }, {
@@ -130,14 +131,14 @@ Deno.test("get: a malformed currency code withholds the total and is logged", as
 	assertEquals(h.warnings.some((w) => w.includes('"pounds"')), true);
 });
 
-Deno.test("get: a drifted function answer is a 502, not a guess", async () => {
+test("get: a drifted function answer is a 502, not a guess", async () => {
 	const h = harness(() => Promise.resolve({ as_of: "now", min_n: "ten" }));
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.status, 502);
 	assertEquals(h.warnings.length, 1);
 });
 
-Deno.test("get: an absent threshold row still answers (default 10) and is logged", async () => {
+test("get: an absent threshold row still answers (default 10) and is logged", async () => {
 	const h = harness(() => Promise.resolve(aggregate({ min_n_configured: false })));
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
@@ -145,7 +146,7 @@ Deno.test("get: an absent threshold row still answers (default 10) and is logged
 	assertEquals(h.warnings.some((w) => w.includes("public_metrics_min_n")), true);
 });
 
-Deno.test("get: several currencies convert into the base and sum; one unconvertible withholds", async () => {
+test("get: several currencies convert into the base and sum; one unconvertible withholds", async () => {
 	const several = aggregate({
 		protected_by_currency: [
 			{ currency: "GBP", amount_minor: 1000 },
@@ -187,7 +188,7 @@ Deno.test("get: several currencies convert into the base and sum; one unconverti
 	assertEquals(missing.warnings.some((w) => w.includes("USD")), true);
 });
 
-Deno.test("get: the gate off serves the frozen fixture, with no read and no warning", async () => {
+test("get: the gate off serves the frozen fixture, with no read and no warning", async () => {
 	const h = harness(() => Promise.reject(new Error("must not read")), { live: () => false });
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
@@ -198,7 +199,7 @@ Deno.test("get: the gate off serves the frozen fixture, with no read and no warn
 });
 
 // #region Real money only (Decision #733, Y4)
-Deno.test("Y4: a live read on a server with no live Stripe key withholds every counted figure, keeps the fee", async () => {
+test("Y4: a live read on a server with no live Stripe key withholds every counted figure, keeps the fee", async () => {
 	const h = harness(() => Promise.resolve(aggregate()), { realMoney: () => false });
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
@@ -210,7 +211,7 @@ Deno.test("Y4: a live read on a server with no live Stripe key withholds every c
 	assertEquals(h.warnings.some((w) => w.includes("no live Stripe key")), true);
 });
 
-Deno.test("Y4: the same aggregate on a live key publishes the counted figures", async () => {
+test("Y4: the same aggregate on a live key publishes the counted figures", async () => {
 	const h = harness(() => Promise.resolve(aggregate()), { realMoney: () => true });
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.data?.stagesDelivered, 12);
@@ -219,7 +220,7 @@ Deno.test("Y4: the same aggregate on a live key publishes the counted figures", 
 	assertEquals(result.data?.testMoney, undefined);
 });
 
-Deno.test("Y4: the fixture road never publishes counted money, even on a live key", async () => {
+test("Y4: the fixture road never publishes counted money, even on a live key", async () => {
 	const rich = aggregate();
 	const h = harness(() => Promise.reject(new Error("must not read")), {
 		live: () => false,

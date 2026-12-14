@@ -6,10 +6,11 @@ import {
 	toOccurrenceSpans,
 } from "./presets.ts";
 import { SCHEDULE_TEMPLATES } from "./templates.ts";
+import { test } from "@projective/testing";
 
 /** The preset write payloads' invariants. */
 
-Deno.test("a binding names a preset exactly when it is not the default", () => {
+test("a binding names a preset exactly when it is not the default", () => {
 	const ok = (v: unknown) => BindListingAvailabilitySchema.safeParse(v).success;
 	assertEquals(ok({ listingId: "svc-1", mode: "default", presetId: null }), true);
 	assertEquals(ok({ listingId: "svc-1", mode: "preset", presetId: "p1" }), true);
@@ -18,7 +19,7 @@ Deno.test("a binding names a preset exactly when it is not the default", () => {
 	assertEquals(ok({ listingId: "svc-1", mode: "preset", presetId: null }), false);
 });
 
-Deno.test("a save takes a template's rules and refuses an inconsistent scope", () => {
+test("a save takes a template's rules and refuses an inconsistent scope", () => {
 	const [general] = SCHEDULE_TEMPLATES;
 	const input = { name: general.name, timezone: general.timezone, rules: general.rules };
 	const parsed = SavePresetInputSchema.parse(input);
@@ -42,7 +43,7 @@ Deno.test("a save takes a template's rules and refuses an inconsistent scope", (
 	assertEquals(SavePresetInputSchema.safeParse({ ...input, rules: [refused] }).success, false);
 });
 
-Deno.test("occurrences serialise to ISO spans the door accepts", () => {
+test("occurrences serialise to ISO spans the door accepts", () => {
 	const spans = toOccurrenceSpans([{
 		kind: "working_hours",
 		startsAt: Date.parse("2026-10-12T09:00:00Z"),

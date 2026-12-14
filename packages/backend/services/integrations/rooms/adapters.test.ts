@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { ROOM_ADAPTERS, type RoomFacts, RoomProviderError } from "./adapters.ts";
+import { test } from "@projective/testing";
 
 /*
  * What each provider is asked and what its answer becomes (Decisions #383 and #392). A wrong field here
@@ -60,7 +61,7 @@ const PAID: RoomFacts = { ...ROOM, paid: true, grantedScopes: ["meeting:write:ba
 // #endregion
 
 // #region Zoom
-Deno.test("zoom: a room lets an attendee in without the host, and a licensed host gets registration", () =>
+test("zoom: a room lets an attendee in without the host, and a licensed host gets registration", () =>
 	provider(
 		(s) =>
 			s.url.endsWith("/users/me")
@@ -88,7 +89,7 @@ Deno.test("zoom: a room lets an attendee in without the host, and a licensed hos
 		},
 	));
 
-Deno.test("zoom: a Basic host gets no registration, because Zoom would refuse it", () =>
+test("zoom: a Basic host gets no registration, because Zoom would refuse it", () =>
 	provider(
 		(s) =>
 			s.url.endsWith("/users/me")
@@ -116,7 +117,7 @@ const zoomFor = (type: number, override?: Record<string, unknown>): Reply => (s)
 		},
 	};
 
-Deno.test("zoom: a paid room on a licensed host approves its own people, and an approved attendee needs no host", () =>
+test("zoom: a paid room on a licensed host approves its own people, and an approved attendee needs no host", () =>
 	provider(zoomFor(2), async (seen) => {
 		const minted = await ROOM_ADAPTERS.zoom.create("tok", PAID);
 		const settings = seen[1].body!.settings;
@@ -128,7 +129,7 @@ Deno.test("zoom: a paid room on a licensed host approves its own people, and an 
 		assertEquals([minted.registration, minted.guarded], [true, true]);
 	}));
 
-Deno.test("zoom: a paid room on a Basic host waits for the host, because Zoom refuses registration there", () =>
+test("zoom: a paid room on a Basic host waits for the host, because Zoom refuses registration there", () =>
 	provider(zoomFor(1), async (seen) => {
 		const minted = await ROOM_ADAPTERS.zoom.create("tok", PAID);
 		const settings = seen[1].body!.settings;
@@ -139,7 +140,7 @@ Deno.test("zoom: a paid room on a Basic host waits for the host, because Zoom re
 		assertEquals([minted.registration, minted.guarded], [false, true]);
 	}));
 
-Deno.test("zoom: without the approval scope a paid room waits for the host, not behind a form nobody can answer", () =>
+test("zoom: without the approval scope a paid room waits for the host, not behind a form nobody can answer", () =>
 	provider(zoomFor(2), async (seen) => {
 		const minted = await ROOM_ADAPTERS.zoom.create("tok", {
 			...PAID,
@@ -150,7 +151,7 @@ Deno.test("zoom: without the approval scope a paid room waits for the host, not 
 		assertEquals([minted.registration, minted.guarded], [false, true]);
 	}));
 
-Deno.test("zoom: a room reads guarded only when Zoom's own answer says so", async () => {
+test("zoom: a room reads guarded only when Zoom's own answer says so", async () => {
 	await provider(zoomFor(2, { approval_type: 0 }), async () => {
 		const minted = await ROOM_ADAPTERS.zoom.create("tok", PAID);
 		assertEquals([minted.registration, minted.guarded], [true, false]);
@@ -169,7 +170,7 @@ Deno.test("zoom: a room reads guarded only when Zoom's own answer says so", asyn
 	);
 });
 
-Deno.test("zoom: an approved person comes through the batch door, the one that gives back their link", () =>
+test("zoom: an approved person comes through the batch door, the one that gives back their link", () =>
 	provider(
 		() => ({
 			status: 201,
@@ -194,7 +195,7 @@ Deno.test("zoom: an approved person comes through the batch door, the one that g
 		},
 	));
 
-Deno.test("zoom: a batch answer without both a link and an id is a failed registration", async () => {
+test("zoom: a batch answer without both a link and an id is a failed registration", async () => {
 	for (
 		const json of [
 			{},
@@ -218,7 +219,7 @@ Deno.test("zoom: a batch answer without both a link and an id is a failed regist
 	}
 });
 
-Deno.test("zoom: past participants read across pages, a guest has no account, a stretch with no leave stays open", () =>
+test("zoom: past participants read across pages, a guest has no account, a stretch with no leave stays open", () =>
 	provider(
 		(s) =>
 			s.url.includes("next_page_token=more")
@@ -244,7 +245,7 @@ Deno.test("zoom: past participants read across pages, a guest has no account, a 
 		},
 	));
 
-Deno.test("zoom: no record means nobody came; a paid-plan refusal is a failed read, not an empty room", async () => {
+test("zoom: no record means nobody came; a paid-plan refusal is a failed read, not an empty room", async () => {
 	await provider(() => ({ status: 404, json: { code: 3001 } }), async () => {
 		assertEquals(await ROOM_ADAPTERS.zoom.attendance("tok", "123"), []);
 	});
@@ -254,7 +255,7 @@ Deno.test("zoom: no record means nobody came; a paid-plan refusal is a failed re
 	});
 });
 
-Deno.test("zoom: the host's link is read fresh, and a personal link carries the registrant", () =>
+test("zoom: the host's link is read fresh, and a personal link carries the registrant", () =>
 	provider(
 		(s) =>
 			s.url.endsWith("/registrants")
@@ -275,7 +276,7 @@ Deno.test("zoom: the host's link is read fresh, and a personal link carries the 
 		},
 	));
 
-Deno.test("zoom: closing a meeting already gone is done, and a refusal says whether trying again can help", async () => {
+test("zoom: closing a meeting already gone is done, and a refusal says whether trying again can help", async () => {
 	await provider(() => ({ status: 404, json: { code: 3001 } }), () => ROOM_ADAPTERS.zoom.close!("tok", "1"));
 	await provider(() => ({ status: 403, json: { code: 4711 } }), async () => {
 		const error = await assertRejects(() => ROOM_ADAPTERS.zoom.move!("tok", "1", ROOM), RoomProviderError);
@@ -289,7 +290,7 @@ Deno.test("zoom: closing a meeting already gone is done, and a refusal says whet
 // #endregion
 
 // #region Google Meet
-Deno.test("meet: an open space writes nothing to a calendar, and the host is the account behind it", () =>
+test("meet: an open space writes nothing to a calendar, and the host is the account behind it", () =>
 	provider(
 		() => ({ json: { name: "spaces/abc", meetingUri: "https://meet.google.com/abc-defg-hij" } }),
 		async (seen) => {
@@ -304,7 +305,7 @@ Deno.test("meet: an open space writes nothing to a calendar, and the host is the
 		},
 	));
 
-Deno.test("meet: a paid space makes everyone knock, and reads guarded only when Google says so", async () => {
+test("meet: a paid space makes everyone knock, and reads guarded only when Google says so", async () => {
 	const space = { name: "spaces/abc", meetingUri: "https://meet.google.com/abc-defg-hij" };
 	await provider((s) => ({ json: { ...space, config: s.body!.config } }), async (seen) => {
 		const minted = await ROOM_ADAPTERS.google.create("tok", PAID);
@@ -316,7 +317,7 @@ Deno.test("meet: a paid space makes everyone knock, and reads guarded only when 
 	});
 });
 
-Deno.test("meet: attendance walks record, participant and session", () =>
+test("meet: attendance walks record, participant and session", () =>
 	provider(
 		(s) => {
 			if (s.url.includes("/conferenceRecords?filter=")) {
@@ -348,7 +349,7 @@ Deno.test("meet: attendance walks record, participant and session", () =>
 // #endregion
 
 // #region Microsoft Teams
-Deno.test("teams: createOrGet retries to the same meeting, then the lobby opens to everyone", () =>
+test("teams: createOrGet retries to the same meeting, then the lobby opens to everyone", () =>
 	provider(
 		(s) =>
 			s.method === "PATCH"
@@ -371,7 +372,7 @@ Deno.test("teams: createOrGet retries to the same meeting, then the lobby opens 
 		},
 	));
 
-Deno.test("teams: a paid room sends all but the organizer to the lobby, and the phone number is no way round it", () =>
+test("teams: a paid room sends all but the organizer to the lobby, and the phone number is no way round it", () =>
 	provider(
 		(s) =>
 			s.method === "PATCH"
@@ -387,7 +388,7 @@ Deno.test("teams: a paid room sends all but the organizer to the lobby, and the 
 		},
 	));
 
-Deno.test("teams: a paid room whose lobby setting was refused keeps its room, and does not read guarded", async () => {
+test("teams: a paid room whose lobby setting was refused keeps its room, and does not read guarded", async () => {
 	const meeting = { id: "m1", joinWebUrl: "https://teams.microsoft.com/l/m1" };
 	await provider(
 		(s) =>
@@ -410,7 +411,7 @@ Deno.test("teams: a paid room whose lobby setting was refused keeps its room, an
 	);
 });
 
-Deno.test("teams: a tenant that forbids the lobby setting still gets its room; an outage retries", async () => {
+test("teams: a tenant that forbids the lobby setting still gets its room; an outage retries", async () => {
 	const meeting = { id: "m1", joinWebUrl: "https://teams.microsoft.com/l/m1" };
 	await provider((s) => s.method === "PATCH" ? { status: 403, json: { error: { code: "Forbidden" } } } : { json: meeting }, async () => {
 		assertEquals((await ROOM_ADAPTERS.microsoft_teams.create("tok", ROOM)).meetingId, "m1");
@@ -420,14 +421,14 @@ Deno.test("teams: a tenant that forbids the lobby setting still gets its room; a
 	});
 });
 
-Deno.test("teams: a personal account is refused for good, so the host is told rather than retried", () =>
+test("teams: a personal account is refused for good, so the host is told rather than retried", () =>
 	provider(() => ({ status: 403, json: { error: { code: "Forbidden" } } }), async () => {
 		const error = await assertRejects(() => ROOM_ADAPTERS.microsoft_teams.create("tok", ROOM), RoomProviderError);
 		assertEquals(error.final, true);
 		assertEquals(error.code, "Forbidden");
 	}));
 
-Deno.test("teams: every interval of every report is a stretch, across pages", () =>
+test("teams: every interval of every report is a stretch, across pages", () =>
 	provider(
 		(s) => {
 			if (s.url.endsWith("/attendanceReports")) return { json: { value: [{ id: "r1" }] } };

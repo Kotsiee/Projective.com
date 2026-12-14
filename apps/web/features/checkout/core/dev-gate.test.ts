@@ -3,6 +3,7 @@ import type { MoneyView } from "@projective/types/finance";
 import type { DevCheckoutGate } from "@web/utils/dev-seam.ts";
 import { businessGateOf, type GateSession } from "./business-gate.ts";
 import { devGateSession } from "./dev-gate.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Dev Context Switcher's checkout gate axis (Decision #243): every state it offers turns a real,
@@ -64,7 +65,7 @@ function kindFor(gate: DevCheckoutGate, session: GateSession = CLEAR): string | 
 }
 // #endregion
 
-Deno.test("auto, an absent seam and a non-business session are untouched", () => {
+test("auto, an absent seam and a non-business session are untouched", () => {
 	assertEquals(devGateSession(CLEAR, "auto"), CLEAR);
 	assertEquals(devGateSession(CLEAR, undefined), CLEAR);
 	assertEquals(devGateSession(CLEAR, null), CLEAR);
@@ -74,7 +75,7 @@ Deno.test("auto, an absent seam and a non-business session are untouched", () =>
 	assertEquals(devGateSession(visitor, "kyb_required"), visitor);
 });
 
-Deno.test("every state is the gate it names, on a real unrefused business session", () => {
+test("every state is the gate it names, on a real unrefused business session", () => {
 	assertEquals(kindFor("auto"), null);
 	assertEquals(kindFor("needs_approval"), "needs_approval");
 	assertEquals(kindFor("over_limit"), "over_limit");
@@ -85,7 +86,7 @@ Deno.test("every state is the gate it names, on a real unrefused business sessio
 	assertEquals(kindFor("kyb_required"), "kyb_required");
 });
 
-Deno.test("refusals refuse Pay and approvals clear it; other blockers stay", () => {
+test("refusals refuse Pay and approvals clear it; other blockers stay", () => {
 	for (
 		const gate of [
 			"needs_approval",
@@ -116,7 +117,7 @@ Deno.test("refusals refuse Pay and approvals clear it; other blockers stay", () 
 	assertEquals(devGateSession(CLEAR, "no_approver").businessAccount?.approvers, []);
 });
 
-Deno.test("a substituted figure is always one of the session's own", () => {
+test("a substituted figure is always one of the session's own", () => {
 	const pending = devGateSession(CLEAR, "pending");
 	assertEquals(pending.spendLimit.request?.amount, TOTAL);
 	const short = devGateSession(CLEAR, "pool_short");

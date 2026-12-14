@@ -6,18 +6,19 @@ import {
 	MessageAttachmentSchema,
 } from "./messages.ts";
 import { assetIdOf, AssetItemSchema } from "../files/assets.ts";
+import { test } from "@projective/testing";
 
 const UUID = "7a010c3d-0a24-4910-a512-71b47c30fc63";
 
 // #region assetIdOf
-Deno.test("assetIdOf: a files.items uuid passes; anything else is null", () => {
+test("assetIdOf: a files.items uuid passes; anything else is null", () => {
 	assertEquals(assetIdOf(UUID), UUID);
 	for (const raw of [null, undefined, "", "a-1", "m1-img-0", "prj-67ss4hwneu", `${UUID}x`]) {
 		assertEquals(assetIdOf(raw), null);
 	}
 });
 
-Deno.test("AssetItemSchema.assetId is optional, nullable and uuid-checked", () => {
+test("AssetItemSchema.assetId is optional, nullable and uuid-checked", () => {
 	const shape = AssetItemSchema.shape.assetId;
 	assert(shape.safeParse(undefined).success);
 	assert(shape.safeParse(null).success);
@@ -27,7 +28,7 @@ Deno.test("AssetItemSchema.assetId is optional, nullable and uuid-checked", () =
 // #endregion
 
 // #region MessageAttachment
-Deno.test("MessageAttachmentSchema accepts a legacy tile and a tile with the new facts", () => {
+test("MessageAttachmentSchema accepts a legacy tile and a tile with the new facts", () => {
 	const legacy = {
 		id: "m1-img-0",
 		kind: "image",
@@ -52,7 +53,7 @@ Deno.test("MessageAttachmentSchema accepts a legacy tile and a tile with the new
 // #endregion
 
 // #region Excerpt
-Deno.test("attachmentSourceExcerpt folds whitespace and keeps short bodies whole", () => {
+test("attachmentSourceExcerpt folds whitespace and keeps short bodies whole", () => {
 	assertEquals(
 		attachmentSourceExcerpt("  Here's the\n\nposter   draft \t"),
 		"Here's the poster draft",
@@ -61,7 +62,7 @@ Deno.test("attachmentSourceExcerpt folds whitespace and keeps short bodies whole
 	assertEquals(attachmentSourceExcerpt(""), "");
 });
 
-Deno.test("attachmentSourceExcerpt cuts long bodies on a word, within the bound", () => {
+test("attachmentSourceExcerpt cuts long bodies on a word, within the bound", () => {
 	const body = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
 	const out = attachmentSourceExcerpt(body);
 	assert(out.length <= ATTACHMENT_SOURCE_EXCERPT_MAX);
@@ -74,7 +75,7 @@ Deno.test("attachmentSourceExcerpt cuts long bodies on a word, within the bound"
 // #endregion
 
 // #region Schema
-Deno.test("AttachmentSourceSchema: a DM and a project source parse; an over-long excerpt does not", () => {
+test("AttachmentSourceSchema: a DM and a project source parse; an over-long excerpt does not", () => {
 	const base = {
 		messageId: "e8d7c7f7-f84a-44d6-b4ac-d51b16b8219d",
 		kind: "project",

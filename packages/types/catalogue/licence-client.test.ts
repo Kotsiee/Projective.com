@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { checkLicence, type LicencePublicKey } from "./licence-client.ts";
+import { test } from "@projective/testing";
 
 /*
  * licence-client (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §14 phase 6
@@ -85,7 +86,7 @@ async function verdict(valid: boolean, sign: (s: unknown) => Promise<string>) {
 // #endregion
 
 // #region Fails open
-Deno.test("an unreachable gateway: unverified, not a throw", async () => {
+test("an unreachable gateway: unverified, not a throw", async () => {
 	const result = await checkLicence({
 		...BASE,
 		fetch: () => Promise.reject(new TypeError("connection refused")),
@@ -93,7 +94,7 @@ Deno.test("an unreachable gateway: unverified, not a throw", async () => {
 	assertEquals(result.status, "unverified");
 });
 
-Deno.test("a gateway that never answers: unverified within the timeout", async () => {
+test("a gateway that never answers: unverified within the timeout", async () => {
 	const started = Date.now();
 	const result = await checkLicence({
 		...BASE,
@@ -108,14 +109,14 @@ Deno.test("a gateway that never answers: unverified within the timeout", async (
 	assert(Date.now() - started < 2000);
 });
 
-Deno.test("a 503, a 429 or a 400 from the gateway: unverified", async () => {
+test("a 503, a 429 or a 400 from the gateway: unverified", async () => {
 	for (const status of [503, 429, 400, 500]) {
 		const result = await checkLicence({ ...BASE, fetch: answering({ message: "no" }, status) });
 		assertEquals(result.status, "unverified", String(status));
 	}
 });
 
-Deno.test("an unreadable body: unverified", async () => {
+test("an unreadable body: unverified", async () => {
 	for (
 		const fetch of [
 			() => Promise.resolve(new Response("<html>oops</html>")),
@@ -129,7 +130,7 @@ Deno.test("an unreadable body: unverified", async () => {
 // #endregion
 
 // #region Verdicts
-Deno.test("a signed valid verdict: valid, checked against the published key", async () => {
+test("a signed valid verdict: valid, checked against the published key", async () => {
 	const { sign, published } = await keyPair();
 	const result = await checkLicence({
 		...BASE,
@@ -139,7 +140,7 @@ Deno.test("a signed valid verdict: valid, checked against the published key", as
 	assertEquals(result.status, "valid");
 });
 
-Deno.test("a signed invalid verdict: invalid, the gateway's own word", async () => {
+test("a signed invalid verdict: invalid, the gateway's own word", async () => {
 	const { sign, published } = await keyPair();
 	const result = await checkLicence({
 		...BASE,
@@ -149,7 +150,7 @@ Deno.test("a signed invalid verdict: invalid, the gateway's own word", async () 
 	assertEquals(result.status, "invalid");
 });
 
-Deno.test("a verdict signed by another key, or altered, is unverified, never valid", async () => {
+test("a verdict signed by another key, or altered, is unverified, never valid", async () => {
 	const ours = await keyPair();
 	const theirs = await keyPair();
 	const forged = await checkLicence({
@@ -172,7 +173,7 @@ Deno.test("a verdict signed by another key, or altered, is unverified, never val
 	assertEquals(tampered.status, "unverified");
 });
 
-Deno.test("the check posts the token, product and version to the gateway as JSON", async () => {
+test("the check posts the token, product and version to the gateway as JSON", async () => {
 	let seen: { url: string; body: unknown; type: string | null } | null = null;
 	await checkLicence({
 		...BASE,

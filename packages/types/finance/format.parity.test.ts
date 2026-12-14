@@ -15,9 +15,10 @@ import {
 } from "./format.ts";
 import { DEFAULT_LOCALE as fxDefaultLocale } from "./fx.ts";
 import { currencyExponent as walletExponent, formatMoney as walletFormatMoney } from "./wallet.ts";
+import { test } from "@projective/testing";
 
 // #region One function, re-exported
-Deno.test("wallet.ts, fx.ts and the explore card re-export the leaf's functions", () => {
+test("wallet.ts, fx.ts and the explore card re-export the leaf's functions", () => {
 	assertStrictEquals(walletFormatMoney, formatMoney);
 	assertStrictEquals(walletExponent, currencyExponent);
 	assertStrictEquals(cardDisplayPrice, displayPrice);
@@ -39,13 +40,13 @@ const MONEY_ROWS: readonly [number, string, string, string][] = [
 ];
 
 for (const [minor, code, locale, text] of MONEY_ROWS) {
-	Deno.test(`formatMoney(${minor}, ${code}, ${locale}) is ${text}`, () => {
+	test(`formatMoney(${minor}, ${code}, ${locale}) is ${text}`, () => {
 		// Intl separates a code from its figure with a no-break space; compare on a plain one.
 		assertEquals(formatMoney(minor, code, locale).replace(/ /g, " "), text);
 	});
 }
 
-Deno.test("formatMoney defaults to the platform locale", () => {
+test("formatMoney defaults to the platform locale", () => {
 	assertEquals(formatMoney(123_456, "GBP"), formatMoney(123_456, "GBP", DEFAULT_LOCALE));
 });
 // #endregion
@@ -62,7 +63,7 @@ const CARD_ROWS: readonly [number, string, string][] = [
 ];
 
 for (const [minor, code, text] of CARD_ROWS) {
-	Deno.test(`displayPrice(${minor}, ${code}) is ${text}`, () => {
+	test(`displayPrice(${minor}, ${code}) is ${text}`, () => {
 		assertEquals(displayPrice(minor, code).replace(/ /g, " "), text);
 	});
 }
@@ -82,7 +83,7 @@ const BP_ROWS: readonly [number, string][] = [
 ];
 
 for (const [bp, text] of BP_ROWS) {
-	Deno.test(`formatPercentBp(${bp}) is ${text}`, () => {
+	test(`formatPercentBp(${bp}) is ${text}`, () => {
 		assertEquals(formatPercentBp(bp), text);
 	});
 }

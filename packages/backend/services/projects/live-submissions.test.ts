@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { SubmissionListPageSchema, SubmissionUnitSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { fetchSubmissionPage } from "./live-submissions.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-submissions_test — the submissions explorer read against a fake PostgREST.
@@ -74,10 +76,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -136,8 +138,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -371,7 +373,7 @@ function submissionsRead(calls: FakeRequest[]): FakeRequest {
 // #endregion
 
 // #region Happy path (reviewer, project scope)
-Deno.test("fetchSubmissionPage maps the owner's project-scope read onto a schema-valid page", async () => {
+test("fetchSubmissionPage maps the owner's project-scope read onto a schema-valid page", async () => {
 	await withPostgrest(subRoutes(), async (calls) => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -391,7 +393,7 @@ Deno.test("fetchSubmissionPage maps the owner's project-scope read onto a schema
 	});
 });
 
-Deno.test("fetchSubmissionPage tree: stages as roots, submitter level only where a stage has several", async () => {
+test("fetchSubmissionPage tree: stages as roots, submitter level only where a stage has several", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -419,7 +421,7 @@ Deno.test("fetchSubmissionPage tree: stages as roots, submitter level only where
 	});
 });
 
-Deno.test("fetchSubmissionPage file facts never disclose the submitter's library or owner-only state", async () => {
+test("fetchSubmissionPage file facts never disclose the submitter's library or owner-only state", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -453,7 +455,7 @@ Deno.test("fetchSubmissionPage file facts never disclose the submitter's library
 	});
 });
 
-Deno.test("a path to a unit resolves the active unit, its review (with feedback) and the breadcrumbs", async () => {
+test("a path to a unit resolves the active unit, its review (with feedback) and the breadcrumbs", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, {
 			projectId: SLUG,
@@ -494,7 +496,7 @@ Deno.test("a path to a unit resolves the active unit, its review (with feedback)
 });
 
 // #region The ghosting auto-approve's clock (PM-GH1, Decision #599)
-Deno.test("a unit awaiting review carries the server's autoApproveAt: sent + 14 days, else created + 14", async () => {
+test("a unit awaiting review carries the server's autoApproveAt: sent + 14 days, else created + 14", async () => {
 	const rows = [
 		submission("sub-sent", {
 			title: "Sent later",
@@ -553,7 +555,7 @@ Deno.test("a unit awaiting review carries the server's autoApproveAt: sent + 14 
 	});
 });
 
-Deno.test("a unit the platform accepted reads autoApproved, dated when it was approved", async () => {
+test("a unit the platform accepted reads autoApproved, dated when it was approved", async () => {
 	const rows = [
 		submission("sub-auto", {
 			title: "Approved by the clock",
@@ -604,7 +606,7 @@ Deno.test("a unit the platform accepted reads autoApproved, dated when it was ap
 });
 // #endregion
 
-Deno.test("fetchSubmissionPage filters by kind and name, and pages with a cursor", async () => {
+test("fetchSubmissionPage filters by kind and name, and pages with a cursor", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const images = await fetchSubmissionPage(OWNER, { projectId: SLUG, kinds: ["image"] });
 		assertEquals(images?.items.map((f) => f.id), ["i-cut"]);
@@ -623,7 +625,7 @@ Deno.test("fetchSubmissionPage filters by kind and name, and pages with a cursor
 // #endregion
 
 // #region Addresses (Decision #338, ruling P7; #88)
-Deno.test("the resolver addresses a unit by stg- slug, handle and number, in both scopes", async () => {
+test("the resolver addresses a unit by stg- slug, handle and number, in both scopes", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const project = await fetchSubmissionPage(OWNER, {
 			projectId: SLUG,
@@ -641,7 +643,7 @@ Deno.test("the resolver addresses a unit by stg- slug, handle and number, in bot
 	});
 });
 
-Deno.test("a uuid segment is a 404 (null), wherever it sits in the path", async () => {
+test("a uuid segment is a 404 (null), wherever it sits in the path", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		for (
 			const path of [
@@ -660,7 +662,7 @@ Deno.test("a uuid segment is a 404 (null), wherever it sits in the path", async 
 	});
 });
 
-Deno.test("an unknown trailing segment is a 404 (null), never a shorter path", async () => {
+test("an unknown trailing segment is a 404 (null), never a shorter path", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		for (
 			const path of [
@@ -681,7 +683,7 @@ Deno.test("an unknown trailing segment is a 404 (null), never a shorter path", a
 // #endregion
 
 // #region A draft is its submitter's (Decision #338, ruling P5 (d))
-Deno.test("a reviewer's query asks for sent rows and their own, and the page holds no one else's draft", async () => {
+test("a reviewer's query asks for sent rows and their own, and the page holds no one else's draft", async () => {
 	await withPostgrest(subRoutes(), async (calls) => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -701,7 +703,7 @@ Deno.test("a reviewer's query asks for sent rows and their own, and the page hol
 	});
 });
 
-Deno.test("the submitter reads their own draft at its address", async () => {
+test("the submitter reads their own draft at its address", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(FERN, { projectId: SLUG, path: [S2_SLUG, "1"] });
 		assertEquals([page?.activeUnit?.id, page?.activeUnit?.status], ["sub-3", "draft"]);
@@ -710,7 +712,7 @@ Deno.test("the submitter reads their own draft at its address", async () => {
 // #endregion
 
 // #region Isolation (authorization)
-Deno.test("a freelancer's submissions QUERY is narrowed to their own rows; peers are never fetched", async () => {
+test("a freelancer's submissions QUERY is narrowed to their own rows; peers are never fetched", async () => {
 	await withPostgrest(subRoutes(), async (calls) => {
 		const page = await fetchSubmissionPage(FERN, { projectId: SLUG });
 		assert(page);
@@ -731,7 +733,7 @@ Deno.test("a freelancer's submissions QUERY is narrowed to their own rows; peers
 	});
 });
 
-Deno.test("an owner asking to see the page as a freelancer is isolated to their own rows", async () => {
+test("an owner asking to see the page as a freelancer is isolated to their own rows", async () => {
 	await withPostgrest(subRoutes(), async (calls) => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, asFreelancer: true });
 		assert(page);
@@ -741,7 +743,7 @@ Deno.test("an owner asking to see the page as a freelancer is isolated to their 
 	});
 });
 
-Deno.test("an active member of the client business reviews; a failed membership read fails CLOSED", async () => {
+test("an active member of the client business reviews; a failed membership read fails CLOSED", async () => {
 	const member = actorOf(MEMBER_ID);
 	await withPostgrest(
 		subRoutes({ "org.business_members": [{ user_id: MEMBER_ID }] }),
@@ -766,7 +768,7 @@ Deno.test("an active member of the client business reviews; a failed membership 
 	);
 });
 
-Deno.test("fetchSubmissionPage answers null for a project this viewer cannot see (slug or uuid)", async () => {
+test("fetchSubmissionPage answers null for a project this viewer cannot see (slug or uuid)", async () => {
 	await withPostgrest(subRoutes({ "projects.projects": [] }), async (calls) => {
 		assertEquals(await fetchSubmissionPage(OWNER, { projectId: SLUG }), null);
 		assertEquals(calls[0].query.get("slug"), `eq.${SLUG}`);
@@ -778,7 +780,7 @@ Deno.test("fetchSubmissionPage answers null for a project this viewer cannot see
 // #endregion
 
 // #region Channel scope
-Deno.test("a stage-slug channel scope starts at the submitter level and anchors the stage", async () => {
+test("a stage-slug channel scope starts at the submitter level and anchors the stage", async () => {
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, channelId: S1_SLUG });
 		assert(page);
@@ -789,7 +791,7 @@ Deno.test("a stage-slug channel scope starts at the submitter level and anchors 
 	});
 });
 
-Deno.test("a channel that names no stage of this project yields an empty tree and skips the submissions read", async () => {
+test("a channel that names no stage of this project yields an empty tree and skips the submissions read", async () => {
 	await withPostgrest(subRoutes(), async (calls) => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, channelId: "stg-zzzzzzzzzz" });
 		assert(page);
@@ -800,7 +802,7 @@ Deno.test("a channel that names no stage of this project yields an empty tree an
 // #endregion
 
 // #region Degradation and failures
-Deno.test("failed enrichments (channels, tickets, assignments, parties) degrade instead of throwing", async () => {
+test("failed enrichments (channels, tickets, assignments, parties) degrade instead of throwing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		subRoutes({
@@ -837,7 +839,7 @@ for (
 		["files.items", "files.items read failed", "42501"],
 	] as const
 ) {
-	Deno.test(`fetchSubmissionPage THROWS when ${route} fails (${code})`, async () => {
+	test(`fetchSubmissionPage THROWS when ${route} fails (${code})`, async () => {
 		await withPostgrest(subRoutes({ [route]: pgFail(code, "denied", 403) }), async () => {
 			await assertRejects(
 				() => fetchSubmissionPage(OWNER, { projectId: SLUG }),
@@ -848,7 +850,7 @@ for (
 	});
 }
 
-Deno.test("fetchSubmissionPage THROWS when a uuid-addressed project read fails", async () => {
+test("fetchSubmissionPage THROWS when a uuid-addressed project read fails", async () => {
 	await withPostgrest(
 		subRoutes({ "projects.projects": pgFail("XX000", "internal error", 500) }),
 		async () => {

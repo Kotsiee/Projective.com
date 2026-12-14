@@ -12,6 +12,7 @@ import {
 	withRevisionCap,
 	withUnlimitedRevisions,
 } from "./pricing-model.ts";
+import { test } from "@projective/testing";
 
 const PRICING: ListingPricing = {
 	amount: 0,
@@ -22,13 +23,13 @@ const PRICING: ListingPricing = {
 	extraRevisionPrice: null,
 };
 
-Deno.test("units convert at the currency's exponent", () => {
+test("units convert at the currency's exponent", () => {
 	assertEquals(minorOf(12.5, "GBP"), 1250);
 	assertEquals(minorOf(5000, "JPY"), 5000);
 	assertEquals(minorOf(null, "GBP"), null);
 });
 
-Deno.test("a signed guide price converts both ways, a discount included", () => {
+test("a signed guide price converts both ways, a discount included", () => {
 	assertEquals(signedMajorOf(-250, "GBP"), -2.5);
 	assertEquals(signedMinorOf(-2.5, "GBP"), -250);
 	assertEquals(signedMinorOf(signedMajorOf(1999, "GBP"), "GBP"), 1999);
@@ -36,7 +37,7 @@ Deno.test("a signed guide price converts both ways, a discount included", () => 
 	assertEquals(signedMinorOf(null, "GBP"), null);
 });
 
-Deno.test("each archetype asks for its own price", () => {
+test("each archetype asks for its own price", () => {
 	assertEquals(priceAsk("product").field, "amount");
 	assertEquals(priceAsk("one_off").field, "amount");
 	assertEquals(priceAsk("pipeline").field, "ticketPrice");
@@ -44,7 +45,7 @@ Deno.test("each archetype asks for its own price", () => {
 	assertEquals(priceAsk("cohort").label, "Price per seat");
 });
 
-Deno.test("a seat is priced once for its whole cohort, per session or per hour (#642 (a))", () => {
+test("a seat is priced once for its whole cohort, per session or per hour (#642 (a))", () => {
 	assertEquals(priceAsk("cohort").hint.includes("every session of the cohort included"), true);
 	assertEquals(
 		chargeHint("cohort").includes("one seat costs the price, every session of the cohort included"),
@@ -53,21 +54,21 @@ Deno.test("a seat is priced once for its whole cohort, per session or per hour (
 	assertEquals(chargeHint("session").includes("every session costs the price"), true);
 });
 
-Deno.test("the fixed fee reads 0 as unpriced and clears back to 0", () => {
+test("the fixed fee reads 0 as unpriced and clears back to 0", () => {
 	assertEquals(askedPrice(PRICING, "amount"), null);
 	assertEquals(askedPrice(PRICING, "ticketPrice"), 400);
 	assertEquals(withAskedPrice(PRICING, "amount", null).amount, 0);
 	assertEquals(withAskedPrice(PRICING, "sessionPrice", 80).sessionPrice, 80);
 });
 
-Deno.test("a picked currency is stored as its upper-case ISO code, or refused", () => {
+test("a picked currency is stored as its upper-case ISO code, or refused", () => {
 	assertEquals(currencyOf("jpy"), "JPY");
 	assertEquals(currencyOf(" EUR "), "EUR");
 	assertEquals(currencyOf("EURO"), null);
 	assertEquals(currencyOf(null), null);
 });
 
-Deno.test("unlimited revisions are a free extra round, and switching off unprices it", () => {
+test("unlimited revisions are a free extra round, and switching off unprices it", () => {
 	const counted = { ...PRICING, freeRevisions: 3, extraRevisionPrice: 40 };
 	const on = withUnlimitedRevisions(counted, true);
 	assertEquals([on.freeRevisions, on.extraRevisionPrice], [3, 0]);
@@ -76,7 +77,7 @@ Deno.test("unlimited revisions are a free extra round, and switching off unprice
 	assertEquals(withUnlimitedRevisions(counted, false), counted);
 });
 
-Deno.test("a lowered price lowers the extra-round price to half of it", () => {
+test("a lowered price lowers the extra-round price to half of it", () => {
 	const priced = { ...PRICING, ticketPrice: 400, extraRevisionPrice: 150 };
 	assertEquals(withRevisionCap(priced, "pipeline", "GBP"), priced);
 	const cheaper = withRevisionCap({ ...priced, ticketPrice: 199.99 }, "pipeline", "GBP");

@@ -1,6 +1,7 @@
 import { assertEquals, assertFalse } from "@std/assert";
 import type { CalendarEvent } from "@projective/types/scheduling";
 import { applyOwnDetails, type OwnEventDetails } from "./connected-details.ts";
+import { test } from "@projective/testing";
 
 const DAY = 86_400_000;
 
@@ -29,7 +30,7 @@ function own(eventId: string, patch: Partial<OwnEventDetails> = {}): [string, Ow
 	}];
 }
 
-Deno.test("a series reads as Projective's own: the first here is its master, whatever order they came in", () => {
+test("a series reads as Projective's own: the first here is its master, whatever order they came in", () => {
 	const events = [entry("c", 3 * DAY), entry("a", DAY), entry("b", 2 * DAY)];
 	const [c, a, b] = applyOwnDetails(events, new Map([own("a"), own("b"), own("c")]));
 	assertEquals(a.recurrenceRule, "FREQ=DAILY");
@@ -38,7 +39,7 @@ Deno.test("a series reads as Projective's own: the first here is its master, wha
 	assertEquals([b.recurrenceRule, c.recurrenceRule], [undefined, undefined]);
 });
 
-Deno.test("what the owner reads opens the entry to them, and it stays marked as a connected one", () => {
+test("what the owner reads opens the entry to them, and it stays marked as a connected one", () => {
 	const [named] = applyOwnDetails(
 		[entry("a", DAY)],
 		new Map([own("a", { location: "The clinic", description: "<p>Notes</p>", series_id: null })]),
@@ -51,7 +52,7 @@ Deno.test("what the owner reads opens the entry to them, and it stays marked as 
 	assertFalse("organiser" in named);
 });
 
-Deno.test("a meeting link becomes the entry's room, named by its host, and a bad one is no room", () => {
+test("a meeting link becomes the entry's room, named by its host, and a bad one is no room", () => {
 	const joined = (join_url: string) =>
 		applyOwnDetails([entry("a", DAY)], new Map([own("a", { join_url })]))[0].meeting;
 	assertEquals(joined("https://meet.google.com/abc-defg-hij"), {
@@ -67,7 +68,7 @@ Deno.test("a meeting link becomes the entry's room, named by its host, and a bad
 	assertEquals(joined("https://"), undefined);
 });
 
-Deno.test("an entry its owner has no details for is left masked, and one with no title reads Busy", () => {
+test("an entry its owner has no details for is left masked, and one with no title reads Busy", () => {
 	const [bare, untitled] = applyOwnDetails(
 		[entry("bare", DAY), entry("untitled", DAY)],
 		new Map([own("untitled", { title: null, series_id: null })]),
@@ -77,7 +78,7 @@ Deno.test("an entry its owner has no details for is left masked, and one with no
 	assertEquals(untitled.title, "Busy");
 });
 
-Deno.test("notes a series shares go once, and an occurrence's own stay on it", () => {
+test("notes a series shares go once, and an occurrence's own stay on it", () => {
 	const notes = { description: "Shared" };
 	const [, same, changed] = applyOwnDetails(
 		[entry("a", DAY), entry("b", 2 * DAY), entry("c", 3 * DAY)],
@@ -87,7 +88,7 @@ Deno.test("notes a series shares go once, and an occurrence's own stay on it", (
 	assertEquals(changed.description, "Moved to the gym");
 });
 
-Deno.test("two series on one page stay two, and a series with no rule yet still lists once", () => {
+test("two series on one page stay two, and a series with no rule yet still lists once", () => {
 	const [a, b, c] = applyOwnDetails(
 		[entry("a", DAY), entry("b", 2 * DAY), entry("c", 2 * DAY)],
 		new Map([

@@ -5,6 +5,7 @@ import type {
 	ProjectMemberRow,
 } from "../types/projects-types.ts";
 import { type MemberMenuInput, memberMenuModel } from "./member-menu.ts";
+import { test } from "@projective/testing";
 
 /**
  * The member kebab's model, pinned. Each item is a promise that the action exists for this viewer and
@@ -57,7 +58,7 @@ function input(overrides: Partial<MemberMenuInput> = {}): MemberMenuInput {
 
 const keys = (model: ReturnType<typeof memberMenuModel>) => model.map((item) => item.key);
 
-Deno.test("project scope cascades invite and remove into stage lists", () => {
+test("project scope cascades invite and remove into stage lists", () => {
 	const model = memberMenuModel(input());
 	assertEquals(keys(model), [
 		"profile",
@@ -74,7 +75,7 @@ Deno.test("project scope cascades invite and remove into stage lists", () => {
 	assert(remove?.danger);
 });
 
-Deno.test("picking a stage invites to exactly that stage; removing names it", () => {
+test("picking a stage invites to exactly that stage; removing names it", () => {
 	const invited: string[][] = [];
 	const removed: (string | null)[] = [];
 	const model = memberMenuModel(input({
@@ -89,7 +90,7 @@ Deno.test("picking a stage invites to exactly that stage; removing names it", ()
 	assertEquals(removed, ["s1", null]);
 });
 
-Deno.test("a member on every stage gets an empty submenu that says so", () => {
+test("a member on every stage gets an empty submenu that says so", () => {
 	const full = memberMenuModel(input({
 		picture: { held: picture.held, pending: [], available: [] },
 	}));
@@ -98,7 +99,7 @@ Deno.test("a member on every stage gets an empty submenu that says so", () => {
 	assertEquals(invite?.emptyLabel, "Already on every stage");
 });
 
-Deno.test("a stage channel names its one stage instead of cascading", () => {
+test("a stage channel names its one stage instead of cascading", () => {
 	const offer = memberMenuModel(input({
 		stageChannel: true,
 		picture: { held: [], pending: [], available: [{ id: "s2", name: "Design" }] },
@@ -113,7 +114,7 @@ Deno.test("a stage channel names its one stage instead of cascading", () => {
 	assertEquals(holds.some((i) => i.key?.startsWith("invite")), false);
 });
 
-Deno.test("no stage picture, no stage actions — and no management without the gate", () => {
+test("no stage picture, no stage actions — and no management without the gate", () => {
 	assertEquals(keys(memberMenuModel(input({ picture: null }))), [
 		"profile",
 		"role",
@@ -127,7 +128,7 @@ Deno.test("no stage picture, no stage actions — and no management without the 
 	);
 });
 
-Deno.test("only a business client's admin/manager seats can be let manage tickets (Decision #294)", () => {
+test("only a business client's admin/manager seats can be let manage tickets (Decision #294)", () => {
 	const asked: [string, boolean][] = [];
 	const onTicketManager = (m: ProjectMemberRow, allowed: boolean) => asked.push([m.id, allowed]);
 	const manager: ProjectMemberRow = { ...member, role: "manager" };

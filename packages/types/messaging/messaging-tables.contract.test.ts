@@ -9,6 +9,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { columnDrift, readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { MEMO_PEAKS_MAX, MessageAttachmentRowSchema } from "./rows.ts";
+import { test } from "@projective/testing";
 
 const SQL = readRepoFile("supabase/migrations/00000016_tables_comms.sql").replace(/\r\n/g, "\n");
 const INDEXES = readRepoFile("supabase/migrations/00004006_indexes_comms.sql").replace(
@@ -16,7 +17,7 @@ const INDEXES = readRepoFile("supabase/migrations/00004006_indexes_comms.sql").r
 	"\n",
 );
 
-Deno.test("comms.message_attachments: every column has a key and every key a column", () => {
+test("comms.message_attachments: every column has a key and every key a column", () => {
 	const drift = columnDrift(
 		tableColumns(SQL, "comms.message_attachments"),
 		Object.keys(MessageAttachmentRowSchema.shape),
@@ -24,7 +25,7 @@ Deno.test("comms.message_attachments: every column has a key and every key a col
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("comms.message_attachments: the memo bounds are the table's", () => {
+test("comms.message_attachments: the memo bounds are the table's", () => {
 	const start = SQL.indexOf("CREATE TABLE comms.message_attachments");
 	assert(start >= 0, "comms.message_attachments is gone");
 	const body = SQL.slice(start, SQL.indexOf("\n);", start));
@@ -41,7 +42,7 @@ Deno.test("comms.message_attachments: the memo bounds are the table's", () => {
 	);
 });
 
-Deno.test("MessageAttachmentRowSchema refuses what the table refuses", () => {
+test("MessageAttachmentRowSchema refuses what the table refuses", () => {
 	const row = {
 		id: "a528d5a3-393c-4adb-8bba-33f8b3e59c88",
 		messageTable: "comms.dm_messages",

@@ -11,6 +11,7 @@ import {
 import { type DenoKvHandle, denoKvStore, runsOnDeno } from "./shared-store-deno-kv.ts";
 import { memoryStore } from "./shared-store-memory.ts";
 import { sharedStoreConformance } from "./shared-store.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * shared_store_test — the shared tier's contract (Decision #757): the conformance suite for the
@@ -45,7 +46,7 @@ sharedStoreConformance({
 // #endregion
 
 // #region Codec
-Deno.test("codec — tagged values round-trip through the encoding", () => {
+test("codec — tagged values round-trip through the encoding", () => {
 	const value = {
 		bytes: new Uint8Array(4_096).fill(7),
 		big: -9_007_199_254_740_993n,
@@ -58,7 +59,7 @@ Deno.test("codec — tagged values round-trip through the encoding", () => {
 	assertEquals(decodeStoreValue(text), value);
 });
 
-Deno.test("codec — what JSON plus the tags cannot carry is refused, never mangled", () => {
+test("codec — what JSON plus the tags cannot carry is refused, never mangled", () => {
 	class Box {
 		constructor(readonly inside: number) {}
 	}
@@ -71,7 +72,7 @@ Deno.test("codec — what JSON plus the tags cannot carry is refused, never mang
 	assertEquals(decodeStoreValue("not json"), null);
 });
 
-Deno.test("storeKeyId — the same parts are the same id; a type change is another id", () => {
+test("storeKeyId — the same parts are the same id; a type change is another id", () => {
 	assertEquals(storeKeyId(["a", 1]), storeKeyId(["a", 1]));
 	const ids = new Set([
 		storeKeyId(["a", 1]),
@@ -82,7 +83,7 @@ Deno.test("storeKeyId — the same parts are the same id; a type change is anoth
 	assertEquals(ids.size, 4);
 });
 
-Deno.test("settleWithin — a late rejection is swallowed and the bound answers undefined", async () => {
+test("settleWithin — a late rejection is swallowed and the bound answers undefined", async () => {
 	let reject: (error: Error) => void = () => {};
 	const slow = new Promise<number>((_, no) => reject = no);
 	assertEquals(await settleWithin(slow, 20), undefined);
@@ -93,7 +94,7 @@ Deno.test("settleWithin — a late rejection is swallowed and the bound answers 
 // #endregion
 
 // #region Choosing the store
-Deno.test("sharedStoreTarget — a redis(s) URL is Valkey; unset and the placeholder are nothing", () => {
+test("sharedStoreTarget — a redis(s) URL is Valkey; unset and the placeholder are nothing", () => {
 	assertEquals(sharedStoreTarget(undefined), null);
 	assertEquals(sharedStoreTarget(""), null);
 	assertEquals(sharedStoreTarget("  "), null);
@@ -111,7 +112,7 @@ Deno.test("sharedStoreTarget — a redis(s) URL is Valkey; unset and the placeho
 	assertEquals(sharedStoreTarget("cache.example:6379"), "invalid");
 });
 
-Deno.test({
+test({
 	name: "connectSharedStore — on Deno without --unstable-kv, no URL means no store, as before",
 	ignore: !runsOnDeno() || typeof openKv === "function",
 	async fn() {
@@ -120,7 +121,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "connectSharedStore — a value that is not a redis(s) URL is ignored after one warning",
 	ignore: !runsOnDeno() || typeof openKv === "function",
 	async fn() {
@@ -139,7 +140,7 @@ Deno.test({
 // #endregion
 
 // #region In-process bounds
-Deno.test("in-process — past its entry bound the least recently used entry goes first", async () => {
+test("in-process — past its entry bound the least recently used entry goes first", async () => {
 	const store = memoryStore({ maxEntries: 2 });
 	await store.set(["a"], 1, 60_000);
 	await store.set(["b"], 2, 60_000);
@@ -150,7 +151,7 @@ Deno.test("in-process — past its entry bound the least recently used entry goe
 	assertEquals(await store.get(["c"]), 3);
 });
 
-Deno.test("in-process — past its byte bound entries go until it fits", async () => {
+test("in-process — past its byte bound entries go until it fits", async () => {
 	const store = memoryStore({ maxBytes: 3_000 });
 	await store.set(["a"], "x".repeat(1_000), 60_000);
 	await store.set(["b"], "y".repeat(1_000), 60_000);
@@ -159,14 +160,14 @@ Deno.test("in-process — past its byte bound entries go until it fits", async (
 	assertEquals((await store.get<string>(["c"]))?.length, 1_000);
 });
 
-Deno.test("in-process — cache fills never push out a version key", async () => {
+test("in-process — cache fills never push out a version key", async () => {
 	const store = memoryStore({ maxEntries: 1, maxHeld: 8 });
 	await store.set(["cache", "v", "fx"], "version-1");
 	for (let n = 0; n < 50; n++) await store.set(["fill", n], n, 60_000);
 	assertEquals(await store.get(["cache", "v", "fx"]), "version-1");
 });
 
-Deno.test("in-process — expiry follows the store's clock; a rewrite of a key resets it", async () => {
+test("in-process — expiry follows the store's clock; a rewrite of a key resets it", async () => {
 	const clock = { now: 1_000 };
 	const store = memoryStore({ now: () => clock.now });
 	await store.set(["k"], "first", 100);
@@ -180,7 +181,7 @@ Deno.test("in-process — expiry follows the store's clock; a rewrite of a key r
 	assertEquals(await store.get(["k"]), null);
 });
 
-Deno.test("in-process — closing the store ends its open watches", async () => {
+test("in-process — closing the store ends its open watches", async () => {
 	const store = memoryStore();
 	const watch = await store.watch(["w"]);
 	assert(watch);

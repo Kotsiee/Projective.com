@@ -25,6 +25,7 @@ import {
 	type WalletContext,
 	type WalletReadBase,
 } from "./wallet-scope.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const USER = "0b6f3c2a-1d4e-4f5a-8b9c-0d1e2f3a4b5c";
@@ -164,7 +165,7 @@ async function quietly<T>(fn: () => Promise<T>): Promise<T> {
 // #endregion
 
 // #region home()
-Deno.test("WP2: home() resolves the wallet context once and projects every part of the page over it", async () => {
+test("WP2: home() resolves the wallet context once and projects every part of the page over it", async () => {
 	const fake = counting(() => PLAIN);
 	const home = await WalletBackendService.home(
 		query("personal"),
@@ -184,7 +185,7 @@ Deno.test("WP2: home() resolves the wallet context once and projects every part 
 	assertEquals([home.data.access, home.data.invoices], [null, null]);
 });
 
-Deno.test("WP2: a vault reads its access, the invoices page its invoices, and the rollup no payment data", async () => {
+test("WP2: a vault reads its access, the invoices page its invoices, and the rollup no payment data", async () => {
 	const vault = counting(() => PLAIN);
 	const business = await WalletBackendService.home(
 		query(`business:${BUSINESS}`),
@@ -218,7 +219,7 @@ Deno.test("WP2: a vault reads its access, the invoices page its invoices, and th
 	]);
 });
 
-Deno.test("WP2: in a one-currency view the money of the account is read whole, from the same resolution", async () => {
+test("WP2: in a one-currency view the money of the account is read whole, from the same resolution", async () => {
 	const narrowedQuery = query(`business:${BUSINESS}`, "EUR");
 	const fake = counting((q) => contextOver(BASE, q));
 	const home = await WalletBackendService.home(
@@ -247,7 +248,7 @@ Deno.test("WP2: in a one-currency view the money of the account is read whole, f
 	);
 });
 
-Deno.test("WP2: a part that fails is that part's 503; the rest of the page stands", async () => {
+test("WP2: a part that fails is that part's 503; the rest of the page stands", async () => {
 	const fake = counting(() => PLAIN, ["payouts", "activity"]);
 	const home = await quietly(() =>
 		WalletBackendService.home(query("personal"), "overview", PARAMS, ACTOR, fake.reads)
@@ -262,7 +263,7 @@ Deno.test("WP2: a part that fails is that part's 503; the rest of the page stand
 	assertEquals(fake.queries.length, 1);
 });
 
-Deno.test("WP2: a context that cannot be resolved fails the whole read once, and projects nothing", async () => {
+test("WP2: a context that cannot be resolved fails the whole read once, and projects nothing", async () => {
 	const signedOut = counting(() => null);
 	const out = await WalletBackendService.home(
 		query("personal"),
@@ -284,7 +285,7 @@ Deno.test("WP2: a context that cannot be resolved fails the whole read once, and
 // #endregion
 
 // #region The thin wrappers
-Deno.test("WP2: each single-projection read still resolves once, the whole-account ones without the currency", async () => {
+test("WP2: each single-projection read still resolves once, the whole-account ones without the currency", async () => {
 	const narrowed = query("personal", "EUR");
 	const cases: [string, (reads: WalletReads) => Promise<{ ok: boolean }>, string | null][] = [
 		["overview", (r) => WalletBackendService.overviewWithSwitcher(narrowed, ACTOR, r), "EUR"],

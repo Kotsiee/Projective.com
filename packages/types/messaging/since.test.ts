@@ -11,6 +11,7 @@ import {
 	sinceChatRef,
 	sinceEtag,
 } from "./since.ts";
+import { test } from "@projective/testing";
 
 /**
  * messaging.since — the long-poll's address and entity tags (Decision #339, ruling N2): the chat a
@@ -21,7 +22,7 @@ const REF = "cht-23456789ab";
 const ID = "44444444-4444-4444-8444-444444444444";
 const MARK = "2026-11-27T23:12:01.123400Z";
 
-Deno.test("sinceChatRef: a ref alone is a thread; a ref with a channel is the project's room or thread", () => {
+test("sinceChatRef: a ref alone is a thread; a ref with a channel is the project's room or thread", () => {
 	assertEquals(sinceChatRef({ ref: REF }), { kind: "thread", ref: REF });
 	assertEquals(sinceChatRef({ ref: "prj-23456789ab", channel: "discussion" }), {
 		kind: "room",
@@ -35,14 +36,14 @@ Deno.test("sinceChatRef: a ref alone is a thread; a ref with a channel is the pr
 	});
 });
 
-Deno.test("ChatSinceQuerySchema: a ref is required and bounded", () => {
+test("ChatSinceQuerySchema: a ref is required and bounded", () => {
 	assertEquals(ChatSinceQuerySchema.safeParse({}).success, false);
 	assertEquals(ChatSinceQuerySchema.safeParse({ ref: "" }).success, false);
 	assertEquals(ChatSinceQuerySchema.safeParse({ ref: "x".repeat(121) }).success, false);
 	assertEquals(ChatSinceQuerySchema.safeParse({ ref: REF, channel: "general" }).success, true);
 });
 
-Deno.test("entity tags: a client's first tag is the bare newest id", () => {
+test("entity tags: a client's first tag is the bare newest id", () => {
 	assertEquals(messageEtag(ID), `"${ID}"`);
 	assertEquals(parseSinceEtag(messageEtag(ID)), { newest: ID, mark: null });
 	assertEquals(parseSinceEtag(`W/"${ID}"`), { newest: ID, mark: null }, "a weak tag is the same");
@@ -50,7 +51,7 @@ Deno.test("entity tags: a client's first tag is the bare newest id", () => {
 	assertEquals(parseSinceEtag(`  "${ID}"  `)?.newest, ID);
 });
 
-Deno.test("entity tags: the newest id and the mark round-trip through ETag and If-None-Match", () => {
+test("entity tags: the newest id and the mark round-trip through ETag and If-None-Match", () => {
 	assertEquals(sinceEtag({ newest: ID, mark: MARK }), `"${ID}~${MARK}"`);
 	assertEquals(parseSinceEtag(sinceEtag({ newest: ID, mark: MARK })), { newest: ID, mark: MARK });
 	assertEquals(parseSinceEtag(sinceEtag({ newest: null, mark: MARK })), {
@@ -62,7 +63,7 @@ Deno.test("entity tags: the newest id and the mark round-trip through ETag and I
 	assertEquals(parseSinceEtag('"-"'), { newest: null, mark: null });
 });
 
-Deno.test("entity tags: a mark no server writes is dropped, never passed on", () => {
+test("entity tags: a mark no server writes is dropped, never passed on", () => {
 	for (const mark of ["now", "2026-11-27", "2026-11-27T23:12:01Z", "x')or(", "s-1"]) {
 		assertEquals(parseSinceEtag(`"${ID}~${mark}"`), { newest: ID, mark: null }, mark);
 		assertEquals(isChangeMark(mark), false, mark);
@@ -71,14 +72,14 @@ Deno.test("entity tags: a mark no server writes is dropped, never passed on", ()
 	assertEquals(parseSinceEtag(`"${ID}~a,b"`), null, "a comma ends the first tag of a list");
 });
 
-Deno.test("entity tags: nothing a message id could be reads as no anchor", () => {
+test("entity tags: nothing a message id could be reads as no anchor", () => {
 	for (const header of [null, undefined, "", "*", '""', ID, `"${"x".repeat(81)}"`, '"a b"']) {
 		assertEquals(parseSinceEtag(header), null, JSON.stringify(header));
 	}
 	assertEquals(SINCE_MAX_MESSAGES, 50);
 });
 
-Deno.test("canonicalStamp: Postgres instants become one sortable, microsecond-exact form", () => {
+test("canonicalStamp: Postgres instants become one sortable, microsecond-exact form", () => {
 	assertEquals(canonicalStamp("2026-11-27T23:12:01.1234+00:00"), MARK, "the fraction is padded");
 	assertEquals(canonicalStamp("2026-11-27T23:12:01+00:00"), "2026-11-27T23:12:01.000000Z");
 	assertEquals(canonicalStamp("2026-11-27 23:12:01.123456+00"), "2026-11-27T23:12:01.123456Z");
@@ -97,7 +98,7 @@ Deno.test("canonicalStamp: Postgres instants become one sortable, microsecond-ex
 	assertEquals(a < b, true);
 });
 
-Deno.test("ChatSinceSchema: an answer carries messages, changes, reaction changes, the newest id and the mark", () => {
+test("ChatSinceSchema: an answer carries messages, changes, reaction changes, the newest id and the mark", () => {
 	const answer = {
 		messages: [],
 		changes: [{ id: ID, text: "", delta: null, editedAt: null, deleted: true }],
@@ -116,7 +117,7 @@ Deno.test("ChatSinceSchema: an answer carries messages, changes, reaction change
 	);
 });
 
-Deno.test("ReactionChangeSchema: a message's buckets as they now stand; empty means nobody is left (PRD-E20)", () => {
+test("ReactionChangeSchema: a message's buckets as they now stand; empty means nobody is left (PRD-E20)", () => {
 	assertEquals(ReactionChangeSchema.safeParse({ id: ID, reactions: [] }).success, true);
 	assertEquals(
 		ReactionChangeSchema.safeParse({ id: ID, reactions: [{ emoji: "👍", count: 0, mine: false }] })

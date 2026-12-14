@@ -14,6 +14,7 @@ import {
 	resize,
 } from "./image-codec.ts";
 import { runImageJob } from "./image-jobs.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 
@@ -82,14 +83,14 @@ function withOrientation(jpeg: Uint8Array, orientation: number): Uint8Array {
 
 // #endregion
 
-Deno.test("peekDimensions: reads the claimed canvas of each still format without decoding", async () => {
+test("peekDimensions: reads the claimed canvas of each still format without decoding", async () => {
 	const img = quadrants(321, 123);
 	assertEquals(peekDimensions(await asPng(img), "image/png"), { width: 321, height: 123 });
 	assertEquals(peekDimensions(await asJpeg(img, 80), "image/jpeg"), { width: 321, height: 123 });
 	assertEquals(peekDimensions(await asWebp(img, 80), "image/webp"), { width: 321, height: 123 });
 });
 
-Deno.test("decodeImage: refuses a decompression bomb from its header, before allocating", async () => {
+test("decodeImage: refuses a decompression bomb from its header, before allocating", async () => {
 	const png = await asPng(quadrants(8, 8));
 	// Rewrite the IHDR to claim 50 000 × 50 000.
 	const bomb = png.slice();
@@ -98,7 +99,7 @@ Deno.test("decodeImage: refuses a decompression bomb from its header, before all
 	await assertRejects(() => decodeImage(bomb, "image/png"), ImageRejection, "too large");
 });
 
-Deno.test("decodeImage: a header whose size cannot be read is refused, never decoded unbounded (SEC V5)", async () => {
+test("decodeImage: a header whose size cannot be read is refused, never decoded unbounded (SEC V5)", async () => {
 	const png = await asPng(quadrants(8, 8));
 	await assertRejects(
 		() => decodeImage(png.slice(0, 20), "image/png"),
@@ -113,7 +114,7 @@ Deno.test("decodeImage: a header whose size cannot be read is refused, never dec
 	);
 });
 
-Deno.test("decodeImage: decodes PNG, JPEG and WebP to the same upright picture", async () => {
+test("decodeImage: decodes PNG, JPEG and WebP to the same upright picture", async () => {
 	const img = quadrants(64, 48);
 	for (const [bytes, mime] of [
 		[await asPng(img), "image/png"],
@@ -127,7 +128,7 @@ Deno.test("decodeImage: decodes PNG, JPEG and WebP to the same upright picture",
 	}
 });
 
-Deno.test("readJpegOrientation + decodeImage: a phone portrait (orientation 6) is decoded upright", async () => {
+test("readJpegOrientation + decodeImage: a phone portrait (orientation 6) is decoded upright", async () => {
 	const stored = quadrants(80, 40); // landscape pixels…
 	const jpeg = withOrientation(await asJpeg(stored, 95), 6); // …tagged "rotate 90° CW to view"
 	assertEquals(readJpegOrientation(jpeg), 6);
@@ -138,7 +139,7 @@ Deno.test("readJpegOrientation + decodeImage: a phone portrait (orientation 6) i
 	assert(b > 200 && r < 60 && g < 60, `expected blue at top-left, got ${r},${g},${b}`);
 });
 
-Deno.test("orient: all eight EXIF orientations are self-consistent round trips", () => {
+test("orient: all eight EXIF orientations are self-consistent round trips", () => {
 	const b = quadrants(6, 4);
 	const inverse: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 8, 7: 7, 8: 6 };
 	for (let o = 1; o <= 8; o++) {
@@ -148,7 +149,7 @@ Deno.test("orient: all eight EXIF orientations are self-consistent round trips",
 	}
 });
 
-Deno.test("resize: the area filter averages exactly — a 2×2 block of black+white becomes grey", () => {
+test("resize: the area filter averages exactly — a 2×2 block of black+white becomes grey", () => {
 	const src: Bitmap = {
 		width: 2,
 		height: 2,
@@ -162,7 +163,7 @@ Deno.test("resize: the area filter averages exactly — a 2×2 block of black+wh
 	assertEquals(a, 255);
 });
 
-Deno.test("renderCrop: the cut matches the editor's mapping, rotated or not", () => {
+test("renderCrop: the cut matches the editor's mapping, rotated or not", () => {
 	const src = quadrants(400, 300);
 	const image = { width: 400, height: 300 };
 	for (const rotation of [0, 90, -30]) {
@@ -181,7 +182,7 @@ Deno.test("renderCrop: the cut matches the editor's mapping, rotated or not", ()
 	}
 });
 
-Deno.test("renderCrop: a circle's overhanging square corners are edge-filled, never transparent", () => {
+test("renderCrop: a circle's overhanging square corners are edge-filled, never transparent", () => {
 	const src = quadrants(400, 300);
 	const image = { width: 400, height: 300 };
 	const state = clampCrop({ zoom: 2, rotation: 45, cx: 1e5, cy: -1e5 }, image, 1, "circle");
@@ -203,7 +204,7 @@ Deno.test("renderCrop: a circle's overhanging square corners are edge-filled, ne
 	}
 });
 
-Deno.test("runImageJob(render): an avatar is square, capped, tiered and carries a placeholder", async () => {
+test("runImageJob(render): an avatar is square, capped, tiered and carries a placeholder", async () => {
 	const jpeg = await asJpeg(quadrants(3000, 2000), 85);
 	const result = await runImageJob({
 		kind: "render",
@@ -220,7 +221,7 @@ Deno.test("runImageJob(render): an avatar is square, capped, tiered and carries 
 	assert(result.colors?.average.startsWith("#"));
 });
 
-Deno.test("runImageJob(render): a showcase crop is exactly 16:10 and never upscaled", async () => {
+test("runImageJob(render): a showcase crop is exactly 16:10 and never upscaled", async () => {
 	const png = await asPng(quadrants(800, 800));
 	const result = await runImageJob({
 		kind: "render",
@@ -234,7 +235,7 @@ Deno.test("runImageJob(render): a showcase crop is exactly 16:10 and never upsca
 	assertEquals([result.tiers.sm.width, result.tiers.sm.height], [480, 300]);
 });
 
-Deno.test("runImageJob(ingest): a library upload gets three tiers and keeps its dimensions", async () => {
+test("runImageJob(ingest): a library upload gets three tiers and keeps its dimensions", async () => {
 	const webp = await asWebp(quadrants(1400, 700), 90);
 	const result = await runImageJob({ kind: "ingest", bytes: webp, mime: "image/webp" });
 	assertEquals([result.source.width, result.source.height], [1400, 700]);

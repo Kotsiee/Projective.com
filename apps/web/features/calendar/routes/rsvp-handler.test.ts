@@ -5,6 +5,7 @@ import { GuestBackendService } from "@server/services/scheduling/GuestBackendSer
 import { RoomBackendService } from "@server/services/integrations/RoomBackendService.ts";
 import { refuseCrossSitePageWrite } from "@web/utils/csrf.ts";
 import { handler } from "./rsvp-handler.ts";
+import { test } from "@projective/testing";
 
 /**
  * `/rsvp/:token`'s form posts are origin-checked (PRD-C12): the token is in the URL, so without the
@@ -92,7 +93,7 @@ const PRESSES: Record<string, Record<string, string>> = {
 // #endregion
 
 // #region A cross-site form writes nothing
-Deno.test("a cross-site form post to /rsvp/:token is a 403 and reaches no door, for every action", async () => {
+test("a cross-site form post to /rsvp/:token is a 403 and reaches no door, for every action", async () => {
 	const doors = stubDoors();
 	try {
 		const senders: Record<string, string>[] = [
@@ -122,7 +123,7 @@ Deno.test("a cross-site form post to /rsvp/:token is a 403 and reaches no door, 
 // #endregion
 
 // #region The page's own forms still work
-Deno.test("the page's own form answers, mails a code and joins, through the guard", async () => {
+test("the page's own form answers, mails a code and joins, through the guard", async () => {
 	const doors = stubDoors();
 	try {
 		const answered = await press(form(OWN_PAGE, PRESSES.answer)) as Response;
@@ -148,7 +149,7 @@ Deno.test("the page's own form answers, mails a code and joins, through the guar
 	}
 });
 
-Deno.test("the page is served no-referrer, so its form's Origin is null and Sec-Fetch-Site decides", async () => {
+test("the page is served no-referrer, so its form's Origin is null and Sec-Fetch-Site decides", async () => {
 	const doors = stubDoors();
 	try {
 		const get = new Request(`${BASE}${PATH}`);

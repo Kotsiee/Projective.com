@@ -14,6 +14,8 @@ import {
 	resolveWeights,
 	scoreItem,
 } from "./ranking.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The discovery score's contract with PRODUCT_SPEC §Reputation & Discovery: a cold-start prior, the
@@ -30,7 +32,7 @@ const SEED = new URL(
 
 /** The `search.search_weights` rows exactly as the reference seed writes them. */
 function seededRows(): Array<{ key: string; weight: number; is_active: boolean }> {
-	const sql = Deno.readTextFileSync(SEED);
+	const sql = readFileSync(SEED, "utf8");
 	const block = sql.slice(sql.indexOf("INSERT INTO search.search_weights"));
 	const rows = [
 		...block.slice(0, block.indexOf(";")).matchAll(
@@ -53,7 +55,7 @@ const ORG_TABLES = new URL(
  * `org.entity_standing.reliability_efficiency`, the empty platform's baseline (Decision #587).
  */
 function emptyPlatformBaseline(): number {
-	const sql = Deno.readTextFileSync(ORG_TABLES);
+	const sql = readFileSync(ORG_TABLES, "utf8");
 	const match = sql.match(/reliability_efficiency numeric\(5, 4\) NOT NULL DEFAULT ([\d.]+)/);
 	if (!match) throw new Error("org.entity_standing.reliability_efficiency has no default");
 	return Number(match[1]);
@@ -73,13 +75,13 @@ const total = (signals: RankSignals, weights = WEIGHTS) =>
 	scoreItem(signals, { weights, priorMean: PRIOR }).total;
 // #endregion
 
-Deno.test("every coefficient the score reads is seeded, so a reset database reports none missing", () => {
+test("every coefficient the score reads is seeded, so a reset database reports none missing", () => {
 	const { missing } = resolveWeights(seededRows());
 	assertEquals(missing, []);
 	for (const key of RANKING_WEIGHT_KEYS) assert(WEIGHTS[key] > 0, `${key} seeds a positive weight`);
 });
 
-Deno.test("an inactive, negative or absent weight scores as switched off; absent keys are reported", () => {
+test("an inactive, negative or absent weight scores as switched off; absent keys are reported", () => {
 	const { weights, missing } = resolveWeights([
 		{ key: "review_sentiment", weight: "1.75", is_active: true },
 		{ key: "review_count", weight: 1, is_active: false },
@@ -100,7 +102,7 @@ Deno.test("an inactive, negative or absent weight scores as switched off; absent
 	assertEquals(total(seller({ rating: { value: 5, count: 40 } }), NO_WEIGHTS), 0);
 });
 
-Deno.test("the cold-start prior: an unreviewed newcomer starts at the corpus mean, not at zero", () => {
+test("the cold-start prior: an unreviewed newcomer starts at the corpus mean, not at zero", () => {
 	const unreviewed = scoreItem(seller(), { weights: WEIGHTS, priorMean: PRIOR });
 	assertAlmostEquals(unreviewed.sentiment, WEIGHTS.review_sentiment * PRIOR / 5);
 	const poorlyRated = scoreItem(seller({ rating: { value: 2, count: 20 } }), {
@@ -110,13 +112,13 @@ Deno.test("the cold-start prior: an unreviewed newcomer starts at the corpus mea
 	assert(unreviewed.sentiment > poorlyRated.sentiment);
 });
 
-Deno.test("the cold-start prior: one five-star review does not outrank fifty 4.9s", () => {
+test("the cold-start prior: one five-star review does not outrank fifty 4.9s", () => {
 	const one = seller({ rating: { value: 5, count: 1 } });
 	const fifty = seller({ rating: { value: 4.9, count: 50 } });
 	assert(total(fifty) > total(one));
 });
 
-Deno.test("review volume saturates — five hundred reviews add no more than fifty", () => {
+test("review volume saturates — five hundred reviews add no more than fifty", () => {
 	const fifty = scoreItem(seller({ rating: { value: 4.8, count: 50 } }), {
 		weights: WEIGHTS,
 		priorMean: PRIOR,
@@ -129,7 +131,7 @@ Deno.test("review volume saturates — five hundred reviews add no more than fif
 	assertAlmostEquals(fifty.volume, WEIGHTS.review_count);
 });
 
-Deno.test("the Discovery Loop: a top seller at their Global Intensity Cap ranks lower until they free up", () => {
+test("the Discovery Loop: a top seller at their Global Intensity Cap ranks lower until they free up", () => {
 	const star = { rating: { value: 4.95, count: 80 }, standingLevel: 5, standingWeightBp: 12_000 };
 	const atCap = scoreItem(seller({ ...star, utilisation: 100 }), {
 		weights: WEIGHTS,
@@ -148,7 +150,7 @@ Deno.test("the Discovery Loop: a top seller at their Global Intensity Cap ranks 
 	);
 });
 
-Deno.test("the Fighting Chance: a fully available newcomer with a clean record can outrank a busy veteran", () => {
+test("the Fighting Chance: a fully available newcomer with a clean record can outrank a busy veteran", () => {
 	const newcomer = seller({ tenureDays: 12, standingLevel: 1 });
 	const veteran = seller({
 		rating: { value: 4.9, count: 60 },
@@ -160,7 +162,7 @@ Deno.test("the Fighting Chance: a fully available newcomer with a clean record c
 	assert(total(newcomer) > total(veteran));
 });
 
-Deno.test("the Discovery Boost needs all three: newer or first-rung, fully available, clean", () => {
+test("the Discovery Boost needs all three: newer or first-rung, fully available, clean", () => {
 	const fresh = { tenureDays: 30, standingLevel: 2 };
 	assert(earnsDiscoveryBoost(seller(fresh)));
 	assert(
@@ -189,7 +191,7 @@ Deno.test("the Discovery Boost needs all three: newer or first-rung, fully avail
 	);
 });
 
-Deno.test("Standing scales the earned terms by its rung multiplier and never shields a penalty", () => {
+test("Standing scales the earned terms by its rung multiplier and never shields a penalty", () => {
 	const base = { rating: { value: 4.7, count: 30 }, utilisation: 40, efficiency: 0.8, penalty: 6 };
 	const l1 = scoreItem(seller({ ...base, standingWeightBp: 10_000 }), {
 		weights: WEIGHTS,
@@ -206,7 +208,7 @@ Deno.test("Standing scales the earned terms by its rung multiplier and never shi
 	assertAlmostEquals(l5.efficiency, l1.efficiency);
 });
 
-Deno.test("delivery efficiency: two sellers equal in all but efficiency rank in efficiency order, and a seller with no history ranks between them (Decision #587)", () => {
+test("delivery efficiency: two sellers equal in all but efficiency rank in efficiency order, and a seller with no history ranks between them (Decision #587)", () => {
 	const baseline = emptyPlatformBaseline();
 	const reliable = seller({ efficiency: 0.95 });
 	const slipping = seller({ efficiency: 0.3 });
@@ -222,7 +224,7 @@ Deno.test("delivery efficiency: two sellers equal in all but efficiency rank in 
 	assertEquals(WEIGHTS.workload, 1.5);
 });
 
-Deno.test("delivery efficiency is earned: scaled by Standing, clamped to 0–1, and absent where no seller promises delivery", () => {
+test("delivery efficiency is earned: scaled by Standing, clamped to 0–1, and absent where no seller promises delivery", () => {
 	const l1 = scoreItem(seller({ efficiency: 0.6 }), { weights: WEIGHTS, priorMean: PRIOR });
 	const l5 = scoreItem(seller({ efficiency: 0.6, standingWeightBp: 12_000 }), {
 		weights: WEIGHTS,
@@ -241,7 +243,7 @@ Deno.test("delivery efficiency is earned: scaled by Standing, clamped to 0–1, 
 	assertEquals(product.efficiency, 0);
 });
 
-Deno.test("a trust penalty still dominates: the widest efficiency gap at Elite is smaller than a full-strength penalty", () => {
+test("a trust penalty still dominates: the widest efficiency gap at Elite is smaller than a full-strength penalty", () => {
 	const elite = { standingLevel: 5, standingWeightBp: 12_000, rating: { value: 4.9, count: 40 } };
 	const perfectButPenalised = seller({ ...elite, efficiency: 1, penalty: PENALTY_CAP });
 	const worstButClean = seller({ ...elite, efficiency: 0 });
@@ -252,13 +254,13 @@ Deno.test("a trust penalty still dominates: the widest efficiency gap at Elite i
 	assertAlmostEquals(penalised.penalty, -WEIGHTS.penalty);
 });
 
-Deno.test("load and efficiency weigh heavily: a free, efficient seller with no reviews outranks a booked-out, slipping one with fifty five-star reviews", () => {
+test("load and efficiency weigh heavily: a free, efficient seller with no reviews outranks a booked-out, slipping one with fifty five-star reviews", () => {
 	const fresh = seller({ efficiency: 0.9, utilisation: 0 });
 	const acclaimed = seller({ rating: { value: 5, count: 50 }, efficiency: 0.2, utilisation: 100 });
 	assert(total(fresh) > total(acclaimed));
 });
 
-Deno.test("changing the reliability_efficiency coefficient in the weights moves the order without a code change", () => {
+test("changing the reliability_efficiency coefficient in the weights moves the order without a code change", () => {
 	const efficientButBusier = seller({ efficiency: 0.95, utilisation: 40 });
 	const freeButSlipping = seller({ efficiency: 0.3, utilisation: 0 });
 	assert(!earnsDiscoveryBoost(freeButSlipping), "no boost muddies the comparison");
@@ -280,7 +282,7 @@ Deno.test("changing the reliability_efficiency coefficient in the weights moves 
 	);
 });
 
-Deno.test("the trust penalty de-ranks in proportion to severity, capped at full strength", () => {
+test("the trust penalty de-ranks in proportion to severity, capped at full strength", () => {
 	const clean = total(seller({ rating: { value: 4.8, count: 25 } }));
 	const half = total(seller({ rating: { value: 4.8, count: 25 }, penalty: PENALTY_CAP / 2 }));
 	const full = total(seller({ rating: { value: 4.8, count: 25 }, penalty: PENALTY_CAP }));
@@ -290,7 +292,7 @@ Deno.test("the trust penalty de-ranks in proportion to severity, capped at full 
 	assertAlmostEquals(full, beyond);
 });
 
-Deno.test("the prior mean is the review-weighted corpus mean, with a fallback when nothing is rated", () => {
+test("the prior mean is the review-weighted corpus mean, with a fallback when nothing is rated", () => {
 	assertAlmostEquals(
 		priorMeanOf([{ value: 5, count: 3 }, { value: 4, count: 1 }, undefined]),
 		4.75,
@@ -298,7 +300,7 @@ Deno.test("the prior mean is the review-weighted corpus mean, with a fallback wh
 	assertEquals(priorMeanOf([undefined, { value: 2, count: 0 }]), FALLBACK_PRIOR_MEAN);
 });
 
-Deno.test("best match adds text_relevance × the lexical match (0–1) to the quality score", () => {
+test("best match adds text_relevance × the lexical match (0–1) to the quality score", () => {
 	assertAlmostEquals(bestMatchScore(2, 0.5, WEIGHTS), 2 + WEIGHTS.text_relevance * 0.5);
 	assertAlmostEquals(bestMatchScore(2, 1.7, WEIGHTS), 2 + WEIGHTS.text_relevance);
 	assertEquals(bestMatchScore(2, -1, WEIGHTS), 2);
@@ -309,7 +311,7 @@ Deno.test("best match adds text_relevance × the lexical match (0–1) to the qu
 	);
 });
 
-Deno.test("byScore orders best first, then newest, then by id — never a tie", () => {
+test("byScore orders best first, then newest, then by id — never a tie", () => {
 	const scores = new Map([["a", 2], ["b", 3], ["c", 2], ["d", 2]]);
 	const items = [
 		{ id: "d", createdAt: "2026-09-01" },
@@ -321,7 +323,7 @@ Deno.test("byScore orders best first, then newest, then by id — never a tie", 
 	assertEquals([...items].sort(byScore(scores)).map((it) => it.id), ["b", "a", "c", "d", "z"]);
 });
 
-Deno.test("a warned client's opening falls by client_trust, unscaled by Standing (Decision #486 (C))", () => {
+test("a warned client's opening falls by client_trust, unscaled by Standing (Decision #486 (C))", () => {
 	const brief: RankSignals = { rating: { value: 2.6, count: 5 }, penalty: 0, tenureDays: 400 };
 	const clear = scoreItem(brief, { weights: WEIGHTS, priorMean: PRIOR });
 	const warned = scoreItem({ ...brief, clientWarned: true }, {

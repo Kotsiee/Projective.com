@@ -1,8 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { flattenRichText, hasRichTextProse, plainTextToHtml } from "./plain-text.ts";
+import { test } from "@projective/testing";
 
 // #region Inline formatting must not introduce whitespace
-Deno.test("flattenRichText — the reported case: overlapping inline tags stay one word", () => {
+test("flattenRichText — the reported case: overlapping inline tags stay one word", () => {
 	// Typed as one continuous run of `Lemons` x5 with the marks toggled mid-word. The saved HTML is
 	// correct; it was the flattening that injected the spaces.
 	const html =
@@ -10,7 +11,7 @@ Deno.test("flattenRichText — the reported case: overlapping inline tags stay o
 	assertEquals(flattenRichText(html), "LemonsLemonsLemonsLemonsLemons");
 });
 
-Deno.test("flattenRichText — every inline element the editor can emit is transparent", () => {
+test("flattenRichText — every inline element the editor can emit is transparent", () => {
 	assertEquals(flattenRichText("<p>a<strong>b</strong>c</p>"), "abc");
 	assertEquals(flattenRichText("<p>a<em>b</em>c</p>"), "abc");
 	assertEquals(flattenRichText("<p>a<u>b</u>c</p>"), "abc");
@@ -21,7 +22,7 @@ Deno.test("flattenRichText — every inline element the editor can emit is trans
 	assertEquals(flattenRichText("<p>a<strong><em><u>b</u></em></strong>c</p>"), "abc");
 });
 
-Deno.test("flattenRichText — a real space beside a mark boundary is preserved exactly once", () => {
+test("flattenRichText — a real space beside a mark boundary is preserved exactly once", () => {
 	assertEquals(flattenRichText("<p>one <strong>two</strong> three</p>"), "one two three");
 	// Quill puts the space inside the mark just as readily as outside it.
 	assertEquals(flattenRichText("<p>one<strong> two </strong>three</p>"), "one two three");
@@ -29,11 +30,11 @@ Deno.test("flattenRichText — a real space beside a mark boundary is preserved 
 // #endregion
 
 // #region Block boundaries must still separate
-Deno.test("flattenRichText — distinct words across block boundaries stay separated", () => {
+test("flattenRichText — distinct words across block boundaries stay separated", () => {
 	assertEquals(flattenRichText("<p>Hello</p><p>World</p>"), "Hello\nWorld");
 });
 
-Deno.test("flattenRichText — headings, list items and breaks each end a line", () => {
+test("flattenRichText — headings, list items and breaks each end a line", () => {
 	assertEquals(flattenRichText("<h1>Title</h1><p>Body</p>"), "Title\nBody");
 	assertEquals(
 		flattenRichText("<ul><li>Alpha</li><li>Beta</li></ul>"),
@@ -44,7 +45,7 @@ Deno.test("flattenRichText — headings, list items and breaks each end a line",
 	assertEquals(flattenRichText("<p>Alpha<br />Beta</p>"), "Alpha\nBeta");
 });
 
-Deno.test("flattenRichText — a block boundary inside a mark still breaks the line", () => {
+test("flattenRichText — a block boundary inside a mark still breaks the line", () => {
 	// The mark spans two list items; the items must not fuse into one word.
 	assertEquals(
 		flattenRichText("<ul><li><strong>Alpha</strong></li><li><strong>Beta</strong></li></ul>"),
@@ -52,18 +53,18 @@ Deno.test("flattenRichText — a block boundary inside a mark still breaks the l
 	);
 });
 
-Deno.test("flattenRichText — an empty paragraph opens no gap", () => {
+test("flattenRichText — an empty paragraph opens no gap", () => {
 	assertEquals(flattenRichText("<p>Alpha</p><p><br></p><p>Beta</p>"), "Alpha\nBeta");
 });
 // #endregion
 
 // #region Whitespace and entities
-Deno.test("flattenRichText — source pretty-printing is not a paragraph break", () => {
+test("flattenRichText — source pretty-printing is not a paragraph break", () => {
 	// A newline between tags is insignificant HTML whitespace, not a line the reader sees.
 	assertEquals(flattenRichText("<p>\n  Hello\n  World\n</p>"), "Hello World");
 });
 
-Deno.test("flattenRichText — entities decode, and decode only once", () => {
+test("flattenRichText — entities decode, and decode only once", () => {
 	assertEquals(flattenRichText("<p>a&nbsp;b</p>"), "a b");
 	assertEquals(flattenRichText("<p>Tom &amp; Jerry</p>"), "Tom & Jerry");
 	assertEquals(flattenRichText("<p>&lt;p&gt;</p>"), "<p>");
@@ -75,14 +76,14 @@ Deno.test("flattenRichText — entities decode, and decode only once", () => {
 	assertEquals(flattenRichText("<p>a&notreal;b</p>"), "a&notreal;b");
 });
 
-Deno.test("flattenRichText — runs of whitespace collapse to one space", () => {
+test("flattenRichText — runs of whitespace collapse to one space", () => {
 	assertEquals(flattenRichText("<p>a&nbsp;&nbsp;&nbsp;b</p>"), "a b");
 	assertEquals(flattenRichText("<p>a   \t  b</p>"), "a b");
 });
 // #endregion
 
 // #region Robustness
-Deno.test("flattenRichText — empty and absent bodies flatten to the empty string", () => {
+test("flattenRichText — empty and absent bodies flatten to the empty string", () => {
 	assertEquals(flattenRichText(""), "");
 	assertEquals(flattenRichText(null), "");
 	assertEquals(flattenRichText(undefined), "");
@@ -91,23 +92,23 @@ Deno.test("flattenRichText — empty and absent bodies flatten to the empty stri
 	assertEquals(flattenRichText("<p></p>"), "");
 });
 
-Deno.test("flattenRichText — plain prose with no markup passes through", () => {
+test("flattenRichText — plain prose with no markup passes through", () => {
 	assertEquals(flattenRichText("Just a sentence."), "Just a sentence.");
 });
 
-Deno.test("flattenRichText — script and style content is not reader-visible text", () => {
+test("flattenRichText — script and style content is not reader-visible text", () => {
 	assertEquals(flattenRichText("<p>a</p><script>var x = 1;</script><p>b</p>"), "a\nb");
 	assertEquals(flattenRichText("<style>.x{color:red}</style><p>b</p>"), "b");
 });
 
-Deno.test("flattenRichText — malformed markup does not leak a tag", () => {
+test("flattenRichText — malformed markup does not leak a tag", () => {
 	assertEquals(flattenRichText("<p>a<strongb</p>"), "a");
 	assertEquals(flattenRichText("<p>a</p><p>b"), "a\nb");
 });
 // #endregion
 
 // #region Delta
-Deno.test("flattenRichText — a Delta's per-attribute ops concatenate without separators", () => {
+test("flattenRichText — a Delta's per-attribute ops concatenate without separators", () => {
 	// The Delta twin of the reported case: Quill splits on every attribute change, so the same word
 	// arrives as several ops. Joining them with anything but "" reintroduces the defect.
 	const delta = {
@@ -126,7 +127,7 @@ Deno.test("flattenRichText — a Delta's per-attribute ops concatenate without s
 	assertEquals(flattenRichText(delta), "LemonsLemonsLemonsLemonsLemons");
 });
 
-Deno.test("flattenRichText — a Delta's line breaks still separate blocks", () => {
+test("flattenRichText — a Delta's line breaks still separate blocks", () => {
 	assertEquals(
 		flattenRichText({ ops: [{ insert: "Hello\nWorld\n" }] }),
 		"Hello\nWorld",
@@ -144,7 +145,7 @@ Deno.test("flattenRichText — a Delta's line breaks still separate blocks", () 
 	);
 });
 
-Deno.test("flattenRichText — an embed insert contributes no text", () => {
+test("flattenRichText — an embed insert contributes no text", () => {
 	assertEquals(
 		flattenRichText({ ops: [{ insert: "a" }, { insert: { image: "x.png" } }, { insert: "b" }] }),
 		"ab",
@@ -155,7 +156,7 @@ Deno.test("flattenRichText — an embed insert contributes no text", () => {
 // #endregion
 
 // #region The emptiness predicate
-Deno.test("hasRichTextProse — markup alone is not prose", () => {
+test("hasRichTextProse — markup alone is not prose", () => {
 	assertEquals(hasRichTextProse("<p><br></p>"), false);
 	assertEquals(hasRichTextProse("<p>&nbsp;</p>"), false);
 	assertEquals(hasRichTextProse("<ul><li><br></li></ul>"), false);
@@ -164,7 +165,7 @@ Deno.test("hasRichTextProse — markup alone is not prose", () => {
 	assertEquals(hasRichTextProse(undefined), false);
 });
 
-Deno.test("hasRichTextProse — any reader-visible character is prose", () => {
+test("hasRichTextProse — any reader-visible character is prose", () => {
 	assertEquals(hasRichTextProse("<p>a</p>"), true);
 	assertEquals(hasRichTextProse("<p><strong>a</strong></p>"), true);
 	assertEquals(hasRichTextProse("plain"), true);
@@ -174,7 +175,7 @@ Deno.test("hasRichTextProse — any reader-visible character is prose", () => {
 // #endregion
 
 // #region Plain text → stored HTML
-Deno.test("plainTextToHtml — escapes markup, paragraphs on blank lines, round-trips through the flattener", () => {
+test("plainTextToHtml — escapes markup, paragraphs on blank lines, round-trips through the flattener", () => {
 	assertEquals(
 		plainTextToHtml('A <b>brief</b> & "quotes"'),
 		"<p>A &lt;b&gt;brief&lt;/b&gt; &amp; &quot;quotes&quot;</p>",

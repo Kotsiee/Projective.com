@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { PublicCallOffer } from "@projective/types/scheduling";
 import { openBlocks, shortestCallMinutes, type WeeklyBand } from "./open-blocks.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const TZ = "Europe/London";
@@ -34,7 +35,7 @@ const OFFER: PublicCallOffer = {
 };
 // #endregion
 
-Deno.test("open-blocks: each working day's band, in the schedule's zone, and none at the weekend", () => {
+test("open-blocks: each working day's band, in the schedule's zone, and none at the weekend", () => {
 	const blocks = openBlocks({
 		...base,
 		from: at("2026-12-14T00:00:00Z"),
@@ -46,7 +47,7 @@ Deno.test("open-blocks: each working day's band, in the schedule's zone, and non
 	assertEquals(blocks[4], { start: at("2026-12-18T09:00:00Z"), end: at("2026-12-18T13:00:00Z") });
 });
 
-Deno.test("open-blocks: a summer band keeps its wall-clock hours (BST)", () => {
+test("open-blocks: a summer band keeps its wall-clock hours (BST)", () => {
 	const blocks = openBlocks({
 		...base,
 		from: at("2027-06-14T00:00:00Z"),
@@ -56,7 +57,7 @@ Deno.test("open-blocks: a summer band keeps its wall-clock hours (BST)", () => {
 	assertEquals(blocks, [{ start: at("2027-06-14T08:00:00Z"), end: at("2027-06-14T16:30:00Z") }]);
 });
 
-Deno.test("open-blocks: busy time and time off are taken out, and a piece too short for a call is dropped", () => {
+test("open-blocks: busy time and time off are taken out, and a piece too short for a call is dropped", () => {
 	const blocks = openBlocks({
 		...base,
 		busy: [
@@ -75,7 +76,7 @@ Deno.test("open-blocks: busy time and time off are taken out, and a piece too sh
 	]);
 });
 
-Deno.test("open-blocks: nothing before now; today's band starts at the next quarter hour", () => {
+test("open-blocks: nothing before now; today's band starts at the next quarter hour", () => {
 	const blocks = openBlocks({
 		...base,
 		from: at("2026-12-01T00:00:00Z"),
@@ -85,14 +86,14 @@ Deno.test("open-blocks: nothing before now; today's band starts at the next quar
 	assertEquals(blocks, [{ start: at("2026-12-15T11:15:00Z"), end: at("2026-12-15T17:30:00Z") }]);
 });
 
-Deno.test("open-blocks: no bands, no blocks", () => {
+test("open-blocks: no bands, no blocks", () => {
 	assertEquals(
 		openBlocks({ ...base, rules: [], from: 0, to: at("2027-01-01T00:00:00Z"), now: 0 }),
 		[],
 	);
 });
 
-Deno.test("open-blocks: the shortest offered call sizes a block; no calls, no blocks", () => {
+test("open-blocks: the shortest offered call sizes a block; no calls, no blocks", () => {
 	assertEquals(shortestCallMinutes(OFFER), 20);
 	assertEquals(shortestCallMinutes({ ...OFFER, courtesyEnabled: false }), 45);
 	assertEquals(shortestCallMinutes({ ...OFFER, acceptsCalls: false }), null);

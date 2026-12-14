@@ -16,6 +16,7 @@ import {
 	restoreDraft,
 	syncDraft,
 } from "./availability-draft.ts";
+import { test } from "@projective/testing";
 
 function stored(id: string, name: string): AvailabilityPreset {
 	return {
@@ -37,7 +38,7 @@ function edited(p: AvailabilityPreset, label: string): SchedulerPreset {
 	return { ...rest, description: label };
 }
 
-Deno.test("parseDraft keeps well-formed templates and refuses anything else", () => {
+test("parseDraft keeps well-formed templates and refuses anything else", () => {
 	assertEquals(parseDraft(null), null);
 	assertEquals(parseDraft("{not json"), null);
 	assertEquals(parseDraft(JSON.stringify({ presets: [] })), null);
@@ -49,7 +50,7 @@ Deno.test("parseDraft keeps well-formed templates and refuses anything else", ()
 	assertEquals(parseDraft(raw), { openId: "a", presets: { a: good } });
 });
 
-Deno.test("pendingOf adds the open template only while it differs from storage", () => {
+test("pendingOf adds the open template only while it differs from storage", () => {
 	const a = edited(stored("a", "A"), "x");
 	const b = edited(stored("b", "B"), "y");
 	assertEquals(pendingOf(a, { b }, () => true), { a, b });
@@ -57,7 +58,7 @@ Deno.test("pendingOf adds the open template only while it differs from storage",
 	assertEquals(pendingOf(null, {}, () => true), {});
 });
 
-Deno.test("a draft is written on edit, restored on the next visit and dropped on discard", () => {
+test("a draft is written on edit, restored on the next visit and dropped on discard", () => {
 	const owner = "test-owner";
 	const key = draftKeyOf(owner);
 	localStorage.removeItem(key);

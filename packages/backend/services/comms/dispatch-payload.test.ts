@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { buildDispatchPayload, deepLink, INBOX_PATH } from "./dispatch-payload.ts";
+import { test } from "@projective/testing";
 
 const APP = "https://staging.projective.test";
 
-Deno.test("buildDispatchPayload — the title, the link and the id; never the body or the payload", () => {
+test("buildDispatchPayload — the title, the link and the id; never the body or the payload", () => {
 	// A claim row carrying more than the payload may use: the builder copies three fields by name.
 	const claimed = {
 		notificationId: "6f3d2b0a-1c4e-4d8a-9b7f-0a1b2c3d4e5f",
@@ -23,7 +24,7 @@ Deno.test("buildDispatchPayload — the title, the link and the id; never the bo
 	assertEquals("body" in payload || "payload" in payload, false);
 });
 
-Deno.test("deepLink — a plain path stays on the app's own origin, query and fragment kept", () => {
+test("deepLink — a plain path stays on the app's own origin, query and fragment kept", () => {
 	assertEquals(
 		deepLink("/messages/cht-a1b2?tab=files#m3", `${APP}/`),
 		`${APP}/messages/cht-a1b2?tab=files#m3`,
@@ -31,7 +32,7 @@ Deno.test("deepLink — a plain path stays on the app's own origin, query and fr
 	assertEquals(new URL(deepLink("/wallet", APP)).origin, APP);
 });
 
-Deno.test("deepLink — anything but a same-origin path falls back to the inbox", () => {
+test("deepLink — anything but a same-origin path falls back to the inbox", () => {
 	const inbox = `${APP}${INBOX_PATH}`;
 	for (
 		const unsafe of [

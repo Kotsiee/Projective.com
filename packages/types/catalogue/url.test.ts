@@ -35,6 +35,7 @@ import {
 	WorkspaceTab,
 	type WorkspaceUrlState,
 } from "./url.ts";
+import { test } from "@projective/testing";
 
 // #region Generators
 function rng(seed: number): () => number {
@@ -170,7 +171,7 @@ function randomQuery(next: () => number): string {
 // #endregion
 
 // #region Totality
-Deno.test("console and workspace parsers are total over random query strings", () => {
+test("console and workspace parsers are total over random query strings", () => {
 	const next = rng(217);
 	for (let i = 0; i < 500; i++) {
 		const url = new URL(`https://projective.test/catalogue?${randomQuery(next)}`);
@@ -182,7 +183,7 @@ Deno.test("console and workspace parsers are total over random query strings", (
 	}
 });
 
-Deno.test("an empty URL parses to the defaults", () => {
+test("an empty URL parses to the defaults", () => {
 	const url = new URL("https://projective.test/catalogue");
 	assertEquals(parseConsoleUrl(url), {
 		view: "listings",
@@ -201,7 +202,7 @@ Deno.test("an empty URL parses to the defaults", () => {
 	assertEquals(parseWorkspaceUrl(url), { tab: "edit", device: "desktop", period: "30d" });
 });
 
-Deno.test("a team catalogue path parses its team into both states", () => {
+test("a team catalogue path parses its team into both states", () => {
 	const slug = mintSlug("service");
 	const at = (path: string) => new URL(`https://projective.test${path}`);
 	assertEquals(parseConsoleUrl(at("/teams/north-loop/catalogue")).team, "north-loop");
@@ -210,7 +211,7 @@ Deno.test("a team catalogue path parses its team into both states", () => {
 	assertEquals(parseConsoleUrl(at("/teams/North-Loop/catalogue")).team, undefined);
 });
 
-Deno.test("a bad value falls back to its default without disturbing the others", () => {
+test("a bad value falls back to its default without disturbing the others", () => {
 	const url = new URL(
 		"https://projective.test/catalogue?view=nope&sort=title&dir=sideways&scope=svc-x",
 	);
@@ -223,7 +224,7 @@ Deno.test("a bad value falls back to its default without disturbing the others",
 // #endregion
 
 // #region Round trip
-Deno.test("parse(consoleHref(x)) deep-equals x", () => {
+test("parse(consoleHref(x)) deep-equals x", () => {
 	const next = rng(53);
 	for (let i = 0; i < 500; i++) {
 		const state = consoleState(next);
@@ -232,7 +233,7 @@ Deno.test("parse(consoleHref(x)) deep-equals x", () => {
 	}
 });
 
-Deno.test("parse(workspaceHref(slug, x)) deep-equals x", () => {
+test("parse(workspaceHref(slug, x)) deep-equals x", () => {
 	const next = rng(88);
 	const slug = mintSlug("service");
 	for (let i = 0; i < 300; i++) {
@@ -245,7 +246,7 @@ Deno.test("parse(workspaceHref(slug, x)) deep-equals x", () => {
 // #endregion
 
 // #region Canonical form
-Deno.test("consoleHref emits params in canonical order and omits defaults", () => {
+test("consoleHref emits params in canonical order and omits defaults", () => {
 	assertEquals(consoleHref({}), "/catalogue");
 	assertEquals(consoleHref({ sort: "recent", dir: "desc", view: "listings" }), "/catalogue");
 	assertEquals(
@@ -276,14 +277,14 @@ Deno.test("consoleHref emits params in canonical order and omits defaults", () =
 	);
 });
 
-Deno.test("the highlight facet reads a list and drops what it does not know", () => {
+test("the highlight facet reads a list and drops what it does not know", () => {
 	const at = (q: string) => parseConsoleUrl(new URL(`https://projective.test/catalogue?${q}`));
 	assertEquals(at("highlight=promoted,attention,nope").highlights, ["attention", "promoted"]);
 	assertEquals(at("highlight=").highlights, []);
 	assertEquals(consoleHref({ highlights: [] }), "/catalogue");
 });
 
-Deno.test("the status facet opens on everything but Archived, and that set is omitted", () => {
+test("the status facet opens on everything but Archived, and that set is omitted", () => {
 	const at = (q: string) => parseConsoleUrl(new URL(`https://projective.test/catalogue?${q}`));
 	assertEquals(at("").status, ["draft", "published", "paused"]);
 	assertEquals(at("status=draft").status, ["draft"]);
@@ -299,14 +300,14 @@ Deno.test("the status facet opens on everything but Archived, and that set is om
 	assertEquals(isDefaultStatuses(["published"]), false);
 });
 
-Deno.test("the model and category facets read a list and drop what they do not know", () => {
+test("the model and category facets read a list and drop what they do not know", () => {
 	const at = (q: string) => parseConsoleUrl(new URL(`https://projective.test/catalogue?${q}`));
 	assertEquals(at("model=session,pipeline,nope").model, ["Pipeline", "Session"]);
 	assertEquals(at("category=test,educate,x").create, ["educate", "test"]);
 	assertEquals(at("model=").model, []);
 });
 
-Deno.test("?create= opens the modal and seeds the kind and model", () => {
+test("?create= opens the modal and seeds the kind and model", () => {
 	const at = (q: string) => parseConsoleUrl(new URL(`https://projective.test/catalogue?${q}`));
 	assertEquals(at("create=1").createOpen, true);
 	assertEquals(at("create=1").createKind, undefined);
@@ -323,7 +324,7 @@ Deno.test("?create= opens the modal and seeds the kind and model", () => {
 	assertEquals(consoleHref({ createKind: "product" }), "/catalogue");
 });
 
-Deno.test("workspaceHref emits params in canonical order and omits defaults", () => {
+test("workspaceHref emits params in canonical order and omits defaults", () => {
 	assertEquals(workspaceHref("prd-23456789ab", {}), "/catalogue/prd-23456789ab");
 	assertEquals(
 		workspaceHref("svc-23456789ab", {
@@ -341,7 +342,7 @@ Deno.test("workspaceHref emits params in canonical order and omits defaults", ()
 	);
 });
 
-Deno.test("parseWorkspaceUrl reads the cohort dialog, and never a uuid", () => {
+test("parseWorkspaceUrl reads the cohort dialog, and never a uuid", () => {
 	const at = (q: string) =>
 		parseWorkspaceUrl(new URL(`https://projective.test/catalogue/svc-23456789ab?${q}`));
 	assertEquals(at("cohort=open").cohort, "open");
@@ -352,7 +353,7 @@ Deno.test("parseWorkspaceUrl reads the cohort dialog, and never a uuid", () => {
 // #endregion
 
 // #region Scope redirect
-Deno.test("scopeRedirect sends a listing scope to its workspace tab", () => {
+test("scopeRedirect sends a listing scope to its workspace tab", () => {
 	const slug = mintSlug("service");
 	const product = mintSlug("product");
 	const at = (q: string) => scopeRedirect(new URL(`https://projective.test/catalogue?${q}`));
@@ -370,7 +371,7 @@ Deno.test("scopeRedirect sends a listing scope to its workspace tab", () => {
 	);
 });
 
-Deno.test("scopeRedirect leaves a catalogue scope alone", () => {
+test("scopeRedirect leaves a catalogue scope alone", () => {
 	const at = (q: string) => scopeRedirect(new URL(`https://projective.test/catalogue?${q}`));
 	assertEquals(at(""), null);
 	assertEquals(at("scope=all"), null);
@@ -379,7 +380,7 @@ Deno.test("scopeRedirect leaves a catalogue scope alone", () => {
 	assertEquals(at("scope=svc-0000000000"), null);
 });
 
-Deno.test("isListingSlug accepts service and product slugs only", () => {
+test("isListingSlug accepts service and product slugs only", () => {
 	assertEquals(isListingSlug(mintSlug("service")), true);
 	assertEquals(isListingSlug(mintSlug("product")), true);
 	assertEquals(isListingSlug(mintSlug("project")), false);
@@ -388,7 +389,7 @@ Deno.test("isListingSlug accepts service and product slugs only", () => {
 // #endregion
 
 // #region Seller scope
-Deno.test("parseCataloguePath reads whose catalogue a path addresses", () => {
+test("parseCataloguePath reads whose catalogue a path addresses", () => {
 	assertEquals(parseCataloguePath("/catalogue"), { rest: [] });
 	assertEquals(parseCataloguePath("/catalogue/svc-x/simulate"), { rest: ["svc-x", "simulate"] });
 	assertEquals(parseCataloguePath("/teams/north-loop/catalogue"), { team: "north-loop", rest: [] });
@@ -404,7 +405,7 @@ Deno.test("parseCataloguePath reads whose catalogue a path addresses", () => {
 	assertEquals(teamOfCataloguePath("/catalogue"), undefined);
 });
 
-Deno.test("isTeamHandle accepts canonical handles only", () => {
+test("isTeamHandle accepts canonical handles only", () => {
 	assertEquals(isTeamHandle("north-loop"), true);
 	assertEquals(isTeamHandle("ab"), false);
 	assertEquals(isTeamHandle("North"), false);
@@ -412,7 +413,7 @@ Deno.test("isTeamHandle accepts canonical handles only", () => {
 	assertEquals(isTeamHandle("a".repeat(41)), false);
 });
 
-Deno.test("teamScopedApiPath appends the team to an API path, or leaves it", () => {
+test("teamScopedApiPath appends the team to an API path, or leaves it", () => {
 	assertEquals(teamScopedApiPath("/api/catalogue/update", undefined), "/api/catalogue/update");
 	assertEquals(teamScopedApiPath("/api/catalogue/update", "abc"), "/api/catalogue/update?team=abc");
 	assertEquals(
@@ -427,7 +428,7 @@ Deno.test("teamScopedApiPath appends the team to an API path, or leaves it", () 
 // #endregion
 
 // #region Sub-pages
-Deno.test("a listing's sub-page address round-trips, in a team's catalogue too", () => {
+test("a listing's sub-page address round-trips, in a team's catalogue too", () => {
 	const slug = mintSlug("service");
 	for (const page of ["plan", "questions"] as const) {
 		assertEquals(listingSubPageHref(slug, page), `/catalogue/${slug}/${page}`);
@@ -438,7 +439,7 @@ Deno.test("a listing's sub-page address round-trips, in a team's catalogue too",
 	}
 });
 
-Deno.test("only a listing slug and a known page name a sub-page", () => {
+test("only a listing slug and a known page name a sub-page", () => {
 	const slug = mintSlug("service");
 	assertEquals(listingSubPageOf(`/catalogue/${slug}`), null);
 	assertEquals(listingSubPageOf(`/catalogue/${slug}/simulate`), null);
@@ -448,7 +449,7 @@ Deno.test("only a listing slug and a known page name a sub-page", () => {
 });
 // #endregion
 
-Deno.test("console url: ?promo= names the Promotions view's dialog, and only on that view", () => {
+test("console url: ?promo= names the Promotions view's dialog, and only on that view", () => {
 	const at = (q: string) => parseConsoleUrl(new URL(`https://x.test/catalogue${q}`));
 	assertEquals(at("?view=promotions&promo=new").promo, "new");
 	assertEquals(at("?view=promotions&promo=archive:LAUNCH-20").promo, "archive:LAUNCH-20");

@@ -3,6 +3,7 @@ import { buildHelpLibrary } from "@server/services/editorial/help-library.ts";
 import { HELP_ARTICLES, HELP_CATEGORIES } from "@server/services/editorial/content/help.ts";
 import { serializeJsonLd } from "@features/marketing/core/seo.ts";
 import { articleSeo, categorySeo, hubSeo } from "./help-seo.ts";
+import { test } from "@projective/testing";
 
 /** Each help page's head and schema.org graph (P2 §5). */
 
@@ -27,7 +28,7 @@ function assertNoDanglingIds(graph: { "@graph": Array<Record<string, unknown>> }
 	for (const ref of refs) assert(ids.has(ref), `dangling ${ref}`);
 }
 
-Deno.test("hub: a CollectionPage of the topics and an FAQPage of the eight questions", () => {
+test("hub: a CollectionPage of the topics and an FAQPage of the eight questions", () => {
 	const { meta, graph } = hubSeo(library, ORIGIN, false);
 	assertEquals(meta.canonical, `${ORIGIN}/help`);
 	assertEquals(meta.robots, "index, follow");
@@ -38,13 +39,13 @@ Deno.test("hub: a CollectionPage of the topics and an FAQPage of the eight quest
 	JSON.parse(serializeJsonLd(graph));
 });
 
-Deno.test("a page showing search results is noindex, canonical to itself", () => {
+test("a page showing search results is noindex, canonical to itself", () => {
 	const { meta } = hubSeo(library, ORIGIN, true);
 	assertEquals(meta.robots, "noindex, follow");
 	assertEquals(meta.canonical, `${ORIGIN}/help`);
 });
 
-Deno.test("category: a CollectionPage of its articles and its trail", () => {
+test("category: a CollectionPage of its articles and its trail", () => {
 	const topic = library.topic("escrow-and-payments")!;
 	const { meta, graph } = categorySeo(topic, ORIGIN, false);
 	assertEquals(meta.canonical, `${ORIGIN}/help/escrow-and-payments`);
@@ -54,7 +55,7 @@ Deno.test("category: a CollectionPage of its articles and its trail", () => {
 	assertNoDanglingIds(graph);
 });
 
-Deno.test("article: a TechArticle in its category's section, its WebPage and a three-step trail", () => {
+test("article: a TechArticle in its category's section, its WebPage and a three-step trail", () => {
 	const article = library.article("how-stage-funding-works")!;
 	const category = library.categoryOf(article)!;
 	const { meta, graph } = articleSeo(article, category, ORIGIN, false);

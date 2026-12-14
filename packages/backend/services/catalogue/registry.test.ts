@@ -15,6 +15,7 @@ import {
 	verdictOf,
 } from "./registry.ts";
 import { packageStream } from "./registry-package.ts";
+import { test } from "@projective/testing";
 
 /*
  * registry (MARKETPLACE SC9 phase 6, Decision #656): the rules the npm registry and the licence gateway
@@ -79,7 +80,7 @@ async function verifies(signed: { statement: unknown; signature: string }, publi
 // #endregion
 
 // #region Paths and tokens
-Deno.test("the registry answers exactly npm's two requests for a scoped package", () => {
+test("the registry answers exactly npm's two requests for a scoped package", () => {
 	assertEquals(parseRegistryPath("@projective-kits%2fprd-bcdefghjkm"), {
 		kind: "packument",
 		slug: "prd-bcdefghjkm",
@@ -107,7 +108,7 @@ Deno.test("the registry answers exactly npm's two requests for a scoped package"
 	) assertEquals(parseRegistryPath(path), null, path);
 });
 
-Deno.test("a token is pjt_ and 43 base64url characters; only a well-formed bearer counts", () => {
+test("a token is pjt_ and 43 base64url characters; only a well-formed bearer counts", () => {
 	const a = mintSecret();
 	const b = mintSecret();
 	assert(LICENCE_TOKEN_RE.test(a), a);
@@ -119,7 +120,7 @@ Deno.test("a token is pjt_ and 43 base64url characters; only a well-formed beare
 	assertEquals(bearerToken(null), null);
 });
 
-Deno.test("a token is stored as its SHA-256, in PostgREST's bytea form", () => {
+test("a token is stored as its SHA-256, in PostgREST's bytea form", () => {
 	assertEquals(
 		tokenHashParam("abc"),
 		"\\xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -130,7 +131,7 @@ Deno.test("a token is stored as its SHA-256, in PostgREST's bytea form", () => {
 // #region The verdict
 const NOW = new Date("2026-12-01T10:00:00Z");
 
-Deno.test("a token licenses its own product at its own version, by package name or slug", () => {
+test("a token licenses its own product at its own version, by package name or slug", () => {
 	for (
 		const [product, version] of [
 			["@projective-kits/prd-bcdefghjkm", "2.0.0"],
@@ -147,7 +148,7 @@ Deno.test("a token licenses its own product at its own version, by package name 
 	assertEquals(v.expiresAt, "2026-12-02T10:00:00.000Z");
 });
 
-Deno.test("anything else is invalid and names only what was asked", () => {
+test("anything else is invalid and names only what was asked", () => {
 	for (
 		const v of [
 			verdictOf({ token: "x", product: "prd-bcdefghjkm", version: "3.0.0" }, RESOLVED, NOW),
@@ -171,7 +172,7 @@ Deno.test("anything else is invalid and names only what was asked", () => {
 // #endregion
 
 // #region Signatures
-Deno.test("a statement is signed deterministically and verifies against the published key", async () => {
+test("a statement is signed deterministically and verifies against the published key", async () => {
 	const key = await parseSigningKey(SEED);
 	assert(key);
 	const statement = { ...licenceStatement(RESOLVED) };
@@ -184,7 +185,7 @@ Deno.test("a statement is signed deterministically and verifies against the publ
 	assert(!await verifies({ ...a, statement: { ...statement, seats: 999 } }, key.publicKey));
 });
 
-Deno.test("the licence states the purchase, fixed for its life", () => {
+test("the licence states the purchase, fixed for its life", () => {
 	assertEquals(licenceStatement(RESOLVED), {
 		type: "projective.licence",
 		package: "@projective-kits/prd-bcdefghjkm",
@@ -199,7 +200,7 @@ Deno.test("the licence states the purchase, fixed for its life", () => {
 // #endregion
 
 // #region The package
-Deno.test("a buyer's package carries their signed licence and the version's files", async () => {
+test("a buyer's package carries their signed licence and the version's files", async () => {
 	const key = (await parseSigningKey(SEED))!;
 	const entries = await packageEntries(
 		RESOLVED,
@@ -219,7 +220,7 @@ Deno.test("a buyer's package carries their signed licence and the version's file
 	assert(tar.includes("export {};\n"));
 });
 
-Deno.test("two buyers of one product get different archives; one buyer always the same", async () => {
+test("two buyers of one product get different archives; one buyer always the same", async () => {
 	const key = (await parseSigningKey(SEED))!;
 	const open = () => Promise.resolve(stream("export {};\n"));
 	const mine = await digestOf(packageStream(await packageEntries(RESOLVED, key, open)));
@@ -235,7 +236,7 @@ Deno.test("two buyers of one product get different archives; one buyer always th
 	assertEquals(mine.shasum.length, 40);
 });
 
-Deno.test("the packument lists one version, the purchase's, with its tarball and integrity", () => {
+test("the packument lists one version, the purchase's, with its tarball and integrity", () => {
 	const doc = packumentOf(RESOLVED, "https://projective.test", {
 		integrity: "sha512-abc",
 		shasum: "0".repeat(40),

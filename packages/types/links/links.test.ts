@@ -9,17 +9,18 @@ import {
 	normalizeLink,
 	segmentLinks,
 } from "./links.ts";
+import { test } from "@projective/testing";
 
 const HOSTS = ["localhost:4000"];
 
 // #region Segmenting
-Deno.test("a body with no links is one text run", () => {
+test("a body with no links is one text run", () => {
 	assertEquals(segmentLinks("No links here, just example.com in prose."), [
 		{ kind: "text", text: "No links here, just example.com in prose." },
 	]);
 });
 
-Deno.test("links split the body; a sentence's trailing punctuation stays text", () => {
+test("links split the body; a sentence's trailing punctuation stays text", () => {
 	assertEquals(segmentLinks("See https://figma.com/file/abc, then www.example.org."), [
 		{ kind: "text", text: "See " },
 		{ kind: "link", text: "https://figma.com/file/abc", href: "https://figma.com/file/abc" },
@@ -29,7 +30,7 @@ Deno.test("links split the body; a sentence's trailing punctuation stays text", 
 	]);
 });
 
-Deno.test("a parenthesised link keeps its own parenthesis and drops the sentence's", () => {
+test("a parenthesised link keeps its own parenthesis and drops the sentence's", () => {
 	const runs = segmentLinks("(see https://en.wikipedia.org/wiki/Gantt_(chart))");
 	assertEquals(runs[1], {
 		kind: "link",
@@ -39,17 +40,17 @@ Deno.test("a parenthesised link keeps its own parenthesis and drops the sentence
 	assertEquals(runs[2], { kind: "text", text: ")" });
 });
 
-Deno.test("credentials in a link and non-web schemes are never linked", () => {
+test("credentials in a link and non-web schemes are never linked", () => {
 	assertEquals(normalizeLink("https://user:pw@evil.example/login"), null);
 	assertEquals(normalizeLink("javascript:alert(1)"), null);
 	assertEquals(segmentLinks("ftp://files.example/x").every((s) => s.kind === "text"), true);
 });
 
-Deno.test("a masked placeholder is not a link", () => {
+test("a masked placeholder is not a link", () => {
 	assertEquals(segmentLinks("Pay me at [link hidden]").length, 1);
 });
 
-Deno.test("extractLinks dedupes and caps", () => {
+test("extractLinks dedupes and caps", () => {
 	assertEquals(
 		extractLinks(
 			"https://a.example https://a.example https://b.example https://c.example https://d.example",
@@ -60,7 +61,7 @@ Deno.test("extractLinks dedupes and caps", () => {
 // #endregion
 
 // #region Classifying
-Deno.test("a profile, a workspace project and an entity view are internal cards", () => {
+test("a profile, a workspace project and an entity view are internal cards", () => {
 	assertEquals(classifyLink("http://localhost:4000/@juno", HOSTS), {
 		kind: "profile",
 		url: "http://localhost:4000/@juno",
@@ -79,12 +80,12 @@ Deno.test("a profile, a workspace project and an entity view are internal cards"
 	});
 });
 
-Deno.test("an internal page with no card, and a malformed project slug, are plain internal links", () => {
+test("an internal page with no card, and a malformed project slug, are plain internal links", () => {
 	assertEquals(classifyLink("http://localhost:4000/explore?q=brand", HOSTS).kind, "internal");
 	assertEquals(classifyLink("http://localhost:4000/projects/not-a-slug", HOSTS).kind, "internal");
 });
 
-Deno.test("a file's inspector and a share link are file targets", () => {
+test("a file's inspector and a share link are file targets", () => {
 	const slug = "fil-abcdefghjk";
 	assertEquals(classifyLink(`http://localhost:4000/inspect/${slug}?share=s1`, HOSTS), {
 		kind: "file",
@@ -100,7 +101,7 @@ Deno.test("a file's inspector and a share link are file targets", () => {
 	});
 });
 
-Deno.test("an inspector address that names no file, or a deeper share path, stays a plain link", () => {
+test("an inspector address that names no file, or a deeper share path, stays a plain link", () => {
 	assertEquals(classifyLink("http://localhost:4000/inspect/not-a-slug", HOSTS).kind, "internal");
 	// A uuid is the old address and no longer routes the inspector (Decision #563).
 	assertEquals(
@@ -112,7 +113,7 @@ Deno.test("an inspector address that names no file, or a deeper share path, stay
 	assertEquals(classifyLink("https://evil.example/inspect/fil-abcdefghjk", HOSTS).kind, "external");
 });
 
-Deno.test("another host is external, even on the same port or a lookalike name", () => {
+test("another host is external, even on the same port or a lookalike name", () => {
 	assertEquals(classifyLink("http://localhost:5000/@juno", HOSTS).kind, "external");
 	assertEquals(classifyLink("https://projective.io.evil.example/@juno", []), {
 		kind: "external",
@@ -123,7 +124,7 @@ Deno.test("another host is external, even on the same port or a lookalike name",
 // #endregion
 
 // #region Leaving
-Deno.test("only a safe verdict links straight out; everything else goes through /exit", () => {
+test("only a safe verdict links straight out; everything else goes through /exit", () => {
 	const url = "https://example.com/a?b=c&d=e";
 	assertEquals(exitHref(url), "/exit?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc%26d%3De");
 	assertEquals(externalLinkHref(url, "safe"), url);
@@ -132,7 +133,7 @@ Deno.test("only a safe verdict links straight out; everything else goes through 
 	}
 });
 
-Deno.test("suspicious and blocked are flagged; unscannable is not", () => {
+test("suspicious and blocked are flagged; unscannable is not", () => {
 	assert(isFlaggedVerdict("suspicious"));
 	assert(isFlaggedVerdict("blocked"));
 	assert(!isFlaggedVerdict("unscannable"));
@@ -140,7 +141,7 @@ Deno.test("suspicious and blocked are flagged; unscannable is not", () => {
 	assert(!isFlaggedVerdict(null));
 });
 
-Deno.test("a preview request names at least one and at most twenty links", () => {
+test("a preview request names at least one and at most twenty links", () => {
 	assert(!LinkPreviewRequestSchema.safeParse({ urls: [] }).success);
 	assert(LinkPreviewRequestSchema.safeParse({ urls: ["https://a.example"] }).success);
 	assert(

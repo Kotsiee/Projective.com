@@ -6,6 +6,7 @@ import {
 	memberOfSearch,
 	memberSearch,
 } from "./member-inspector-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The member inspector's address (Decision #322): `?member=<handle>` set and dropped without touching
@@ -18,7 +19,7 @@ function person(handle: string, state: WorkspaceMember["state"] = "active"): Per
 	return { id: `id-${handle}`, handle, state };
 }
 
-Deno.test("inspector address: ?member= set and dropped, the rest kept", () => {
+test("inspector address: ?member= set and dropped, the rest kept", () => {
 	assertEquals(MEMBER_PARAM, "member");
 	assertEquals(memberSearch("", "ana"), "?member=ana");
 	assertEquals(memberSearch("?view=chart", "ana"), "?view=chart&member=ana");
@@ -27,13 +28,13 @@ Deno.test("inspector address: ?member= set and dropped, the rest kept", () => {
 	assertEquals(memberSearch("?member=ana", null), "");
 });
 
-Deno.test("inspector address: a blank parameter names nobody", () => {
+test("inspector address: a blank parameter names nobody", () => {
 	assertEquals(memberOfSearch("?member=ana"), "ana");
 	assertEquals(memberOfSearch("?member=%20"), null);
 	assertEquals(memberOfSearch("?view=chart"), null);
 });
 
-Deno.test("inspector address: resolves an active member by handle, case- and @-insensitive", () => {
+test("inspector address: resolves an active member by handle, case- and @-insensitive", () => {
 	const people = [person("Ana"), person("bo", "left")];
 	assertEquals(inspectedMember(people, "ana")?.id, "id-Ana");
 	assertEquals(inspectedMember(people, "@ANA")?.id, "id-Ana");

@@ -7,6 +7,7 @@ import {
 	type DigestDeps,
 	DigestMailService,
 } from "./DigestMailService.ts";
+import { test } from "@projective/testing";
 
 /** The digest mail (PROJECTS NO2): titles, absolute links and counts, never a body; one pass, recorded. */
 
@@ -98,7 +99,7 @@ function deps(db: DigestDb, mail: MailTransport | null, token: string | null = "
 }
 // #endregion
 
-Deno.test("buildDigestEmail — counts in catalog order, each title with an absolute same-origin link, no body", () => {
+test("buildDigestEmail — counts in catalog order, each title with an absolute same-origin link, no body", () => {
 	const mail = buildDigestEmail(row(leased(1)), "person1@example.test", APP, null);
 	assertEquals(mail.to, "person1@example.test");
 	assertEquals(mail.subject, "Your daily digest: 3 updates on Projective");
@@ -121,7 +122,7 @@ Deno.test("buildDigestEmail — counts in catalog order, each title with an abso
 	assert(!mail.text.includes("Unsubscribe"));
 });
 
-Deno.test("buildDigestEmail — more notices than listed are counted; Marketing carries the one-click pair", () => {
+test("buildDigestEmail — more notices than listed are counted; Marketing carries the one-click pair", () => {
 	const mail = buildDigestEmail(
 		row(leased(2, { total: 60, counts: { work: 58, marketing: 2 } })),
 		"person2@example.test",
@@ -140,7 +141,7 @@ Deno.test("buildDigestEmail — more notices than listed are counted; Marketing 
 	);
 });
 
-Deno.test("DigestMailService.send — mails each leased digest once and records sent with Resend's id", async () => {
+test("DigestMailService.send — mails each leased digest once and records sent with Resend's id", async () => {
 	const db = fakeDb([leased(1), leased(2, { period: "weekly" })]);
 	const mail = mailbox();
 	const result = await DigestMailService.send(50, deps(db, mail));
@@ -154,7 +155,7 @@ Deno.test("DigestMailService.send — mails each leased digest once and records 
 	);
 });
 
-Deno.test("DigestMailService.send — closed digests are counted, not mailed; a send that throws is recorded failed", async () => {
+test("DigestMailService.send — closed digests are counted, not mailed; a send that throws is recorded failed", async () => {
 	const db = fakeDb([
 		closed(1, "skipped", "suppressed_destination"),
 		closed(2, "skipped", "no_items"),
@@ -173,7 +174,7 @@ Deno.test("DigestMailService.send — closed digests are counted, not mailed; a 
 	]);
 });
 
-Deno.test("DigestMailService.send — a Marketing digest without an unsubscribe link is not sent", async () => {
+test("DigestMailService.send — a Marketing digest without an unsubscribe link is not sent", async () => {
 	const db = fakeDb([leased(1, { marketing: true })]);
 	const mail = mailbox();
 	const result = await DigestMailService.send(50, deps(db, mail, null));
@@ -188,7 +189,7 @@ Deno.test("DigestMailService.send — a Marketing digest without an unsubscribe 
 	assertEquals(ok.sent[0].headers?.["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
 });
 
-Deno.test("DigestMailService.send — no transport claims nothing; offline is a 503; the batch is bounded", async () => {
+test("DigestMailService.send — no transport claims nothing; offline is a 503; the batch is bounded", async () => {
 	const idle = fakeDb([leased(1)]);
 	const none = await DigestMailService.send(50, deps(idle, null));
 	assert(none.ok);

@@ -25,6 +25,7 @@ import {
 	type WalletAccount,
 	type WalletViewer,
 } from "./wallet-scope.ts";
+import { test } from "@projective/testing";
 
 const AS_OF = "2026-11-27T11:00:00.000Z";
 const TABLE: FxRateTable = {
@@ -65,7 +66,7 @@ function account(
 }
 
 // #region C13: the hero total and Available
-Deno.test("C13: a wallet in a currency with no rate stays in the hero total's excluded list", () => {
+test("C13: a wallet in a currency with no rate stays in the hero total's excluded list", () => {
 	const personal = account("personal", [["GBP", 10_000], ["USD", 12_700]]);
 	const team = account("team", [["JPY", 50_000], ["USD", 1_270]]);
 	const hero = aggregateRef(MONEY, [personal, team]).available;
@@ -83,7 +84,7 @@ Deno.test("C13: a wallet in a currency with no rate stays in the hero total's ex
 	assertEquals(refOf(MONEY, personal).available.estimated, true);
 });
 
-Deno.test("C13: a wallet held only in the display currency is exact", () => {
+test("C13: a wallet held only in the display currency is exact", () => {
 	const available = availableOf(MONEY, account("personal", [["GBP", 4_200]]));
 	assertEquals([available.minor, available.estimated, available.asOf, available.excluded], [
 		4_200,
@@ -96,7 +97,7 @@ Deno.test("C13: a wallet held only in the display currency is exact", () => {
 // #endregion
 
 // #region M6: Available less what the pots earmark (FBP UI3)
-Deno.test("M6: Available is the balance less the pots, and Earmarked beside it adds back to the balance", () => {
+test("M6: Available is the balance less the pots, and Earmarked beside it adds back to the balance", () => {
 	const saver = account("personal", [["GBP", 10_000], ["USD", 12_700]], { GBP: 2_500, USD: 1_270 });
 	const available = availableOf(MONEY, saver);
 	const earmarked = earmarkedOf(MONEY, saver);
@@ -139,7 +140,7 @@ const VIEWER: WalletViewer = {
 	hasPayoutAccount: true,
 };
 
-Deno.test("R13: walletVerification draws the viewer at each step of the gate, and auto is the real one", () => {
+test("R13: walletVerification draws the viewer at each step of the gate, and auto is the real one", () => {
 	assertEquals(simulatedViewer(VIEWER, "auto"), VIEWER);
 	const facts = (v: WalletViewer) => [v.kycStatus, v.kycTier, v.payoutReady, v.hasPayoutAccount];
 	assertEquals(facts(simulatedViewer(VIEWER, "unverified")), ["unverified", null, false, false]);
@@ -182,13 +183,13 @@ function total(
 	};
 }
 
-Deno.test("N33: the month starts on the 1st, UTC", () => {
+test("N33: the month starts on the 1st, UTC", () => {
 	assertEquals(monthStartUTC(NOW), "2026-11-01T00:00:00.000Z");
 	assertEquals(monthStartUTC(Date.parse("2026-12-01T00:00:00.000Z")), "2026-12-01T00:00:00.000Z");
 	assertEquals(monthStartUTC(Date.parse("2026-11-30T23:59:59.999Z")), "2026-11-01T00:00:00.000Z");
 });
 
-Deno.test("N33: spent this month sums each currency first, then converts once", () => {
+test("N33: spent this month sums each currency first, then converts once", () => {
 	const rows: LedgerTotalRow[] = [
 		// Three one-cent USD lines: converted one by one they are 1p each (3p); summed first, 3¢ is 2p.
 		total("debit", 2, "USD", "order_payment", 2),
@@ -203,7 +204,7 @@ Deno.test("N33: spent this month sums each currency first, then converts once", 
 	assertEquals([spent.estimated, spent.asOf, spent.excluded], [true, AS_OF, []]);
 });
 
-Deno.test("N33: a month's spend in a currency with no rate is named, not dropped", () => {
+test("N33: a month's spend in a currency with no rate is named, not dropped", () => {
 	const spent = spentThisMonthOf(MONEY, [
 		total("debit", 500, "GBP", "order_payment"),
 		total("debit", 9_000, "JPY", "order_payment"),
@@ -213,7 +214,7 @@ Deno.test("N33: a month's spend in a currency with no rate is named, not dropped
 // #endregion
 
 // #region D-03: every figure from the database's sums (O·WP11)
-Deno.test("D-20: a category resolves to each direction's reason codes, over every code the CHECK admits", () => {
+test("D-20: a category resolves to each direction's reason codes, over every code the CHECK admits", () => {
 	const covered = { credit: [] as string[], debit: [] as string[] };
 	for (const category of TxnCategory.options) {
 		const reasons = categoryReasons(category);
@@ -232,7 +233,7 @@ Deno.test("D-20: a category resolves to each direction's reason codes, over ever
 	assertEquals(categoryReasons("withdrawal"), { credit: [], debit: [] });
 });
 
-Deno.test("D-03: lifetime is a seller's earnings, or a buyer's spend and escrow funding", () => {
+test("D-03: lifetime is a seller's earnings, or a buyer's spend and escrow funding", () => {
 	const totals = [
 		total("credit", 120_000, "GBP", "escrow_release", 1_200),
 		total("credit", 5_000, "GBP", "topup"),
@@ -244,7 +245,7 @@ Deno.test("D-03: lifetime is a seller's earnings, or a buyer's spend and escrow 
 	assertEquals(lifetimeOf(MONEY, totals, false).minor, 1_000);
 });
 
-Deno.test("D-03: the accruing statement splits money out from fees, each currency converted once", () => {
+test("D-03: the accruing statement splits money out from fees, each currency converted once", () => {
 	const current = accruingTotals(MONEY, [
 		total("credit", 9_000, "GBP", "topup"),
 		total("debit", 2_000, "GBP", "order_payment"),
@@ -257,7 +258,7 @@ Deno.test("D-03: the accruing statement splits money out from fees, each currenc
 	assertEquals(current.totalFees.minor, 40 + 2);
 });
 
-Deno.test("D-03: what each project moved is summed per currency and narrowed by the flow filter", () => {
+test("D-03: what each project moved is summed per currency and narrowed by the flow filter", () => {
 	const row = (slug: string, currency: string, reason: string, minor: number) => ({
 		project_slug: slug,
 		project_title: `Project ${slug}`,

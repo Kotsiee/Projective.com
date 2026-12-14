@@ -6,6 +6,7 @@ import { FeedbackBackendService } from "./FeedbackBackendService.ts";
 import { FEEDBACK_SEARCH_POOL } from "./feedback-model.ts";
 import { FEEDBACK_DEMO_IDEAS, FEEDBACK_DEMO_PEOPLE } from "./feedback-fixtures.ts";
 import { fixtureUserId, resetFeedbackStore } from "./feedback-store.ts";
+import { test } from "@projective/testing";
 
 /**
  * The service over the fixture road — the same code path the live road runs, with the store standing
@@ -24,7 +25,7 @@ function as(key: keyof typeof FEEDBACK_DEMO_PEOPLE): ReadActor {
 const demo = (key: string) => FEEDBACK_DEMO_IDEAS.find((i) => i.key === key)!;
 
 // #region Reading
-Deno.test("a guest reads the public board, never an idea under review or archived", async () => {
+test("a guest reads the public board, never an idea under review or archived", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.board(q(), ANONYMOUS_READER, FIXTURE);
 	assert(res.ok && res.data);
@@ -43,7 +44,7 @@ Deno.test("a guest reads the public board, never an idea under review or archive
 	assert(res.data.ideas.every((i) => !i.viewerVoted && !i.isOwn));
 });
 
-Deno.test("an author also reads their own idea under review, and nobody else's", async () => {
+test("an author also reads their own idea under review, and nobody else's", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.board(
 		q({ status: "under_review" }),
@@ -57,7 +58,7 @@ Deno.test("an author also reads their own idea under review, and nobody else's",
 	assertEquals(res.data.counts.all, 13);
 });
 
-Deno.test("Top orders the board by votes; the reader's own votes are folded in", async () => {
+test("Top orders the board by votes; the reader's own votes are folded in", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.board(q({ status: "planned" }), as("hannah"), FIXTURE);
 	assert(res.ok && res.data);
@@ -68,7 +69,7 @@ Deno.test("Top orders the board by votes; the reader's own votes are folded in",
 	assertFalse(res.data.ideas.find((i) => i.slug === demo("saved-replies").slug)?.viewerVoted);
 });
 
-Deno.test("the title search returns matching ideas only, best first", async () => {
+test("the title search returns matching ideas only, best first", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.board(
 		q({ q: "pause a stage" }),
@@ -82,7 +83,7 @@ Deno.test("the title search returns matching ideas only, best first", async () =
 	assertEquals(none.data?.ideas, []);
 });
 
-Deno.test("one idea: history oldest first, related ideas, the author card", async () => {
+test("one idea: history oldest first, related ideas, the author card", async () => {
 	resetFeedbackStore();
 	const spec = demo("named-saved-lists");
 	const res = await FeedbackBackendService.idea(spec.slug, ANONYMOUS_READER, FIXTURE);
@@ -93,7 +94,7 @@ Deno.test("one idea: history oldest first, related ideas, the author card", asyn
 	assert(res.data.related.every((r) => r.category === spec.category && r.slug !== spec.slug));
 });
 
-Deno.test("an idea under review or archived is a 404 to anyone who may not see it", async () => {
+test("an idea under review or archived is a 404 to anyone who may not see it", async () => {
 	resetFeedbackStore();
 	const hidden = await FeedbackBackendService.idea(
 		demo("tip-after-approval").slug,
@@ -117,7 +118,7 @@ Deno.test("an idea under review or archived is a 404 to anyone who may not see i
 // #endregion
 
 // #region Writing
-Deno.test("a guest cannot suggest or vote", async () => {
+test("a guest cannot suggest or vote", async () => {
 	resetFeedbackStore();
 	const idea = await FeedbackBackendService.submit(
 		{ title: "A guest idea", category: "other", impact: "A guest explains why." },
@@ -134,7 +135,7 @@ Deno.test("a guest cannot suggest or vote", async () => {
 	assertEquals(vote.status, 401);
 });
 
-Deno.test("a suggestion enters Under review, self-voted, and shows only on its author's board", async () => {
+test("a suggestion enters Under review, self-voted, and shows only on its author's board", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.submit(
 		{
@@ -167,7 +168,7 @@ Deno.test("a suggestion enters Under review, self-voted, and shows only on its a
 	assertEquals(theirs.data?.ideas.length, 0);
 });
 
-Deno.test("a contact detail is refused field by field, before anything is stored", async () => {
+test("a contact detail is refused field by field, before anything is stored", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.submit(
 		{
@@ -189,7 +190,7 @@ Deno.test("a contact detail is refused field by field, before anything is stored
 	assertEquals(mine.data?.ideas.length, 0);
 });
 
-Deno.test("the sixth suggestion in a day is a 429 with when to retry", async () => {
+test("the sixth suggestion in a day is a 429 with when to retry", async () => {
 	resetFeedbackStore();
 	for (let i = 1; i <= 5; i++) {
 		const res = await FeedbackBackendService.submit(
@@ -208,7 +209,7 @@ Deno.test("the sixth suggestion in a day is a 429 with when to retry", async () 
 	assertEquals(typeof sixth.details?.retryAt, "string");
 });
 
-Deno.test("votes are idempotent both ways and closed once an idea ships", async () => {
+test("votes are idempotent both ways and closed once an idea ships", async () => {
 	resetFeedbackStore();
 	const slug = demo("saved-replies").slug;
 	const before = demo("saved-replies").voters.length + 1;
@@ -234,7 +235,7 @@ Deno.test("votes are idempotent both ways and closed once an idea ships", async 
 	assertEquals(hidden.status, 404);
 });
 
-Deno.test("the fixture road has no operator, so moderation is refused for everyone", async () => {
+test("the fixture road has no operator, so moderation is refused for everyone", async () => {
 	resetFeedbackStore();
 	const res = await FeedbackBackendService.moderate(
 		demo("tip-after-approval").slug,
@@ -245,7 +246,7 @@ Deno.test("the fixture road has no operator, so moderation is refused for everyo
 	assertEquals(res.status, 403);
 });
 
-Deno.test("a development stub session's id folds onto a stable uuid, so its ideas stay its own", async () => {
+test("a development stub session's id folds onto a stable uuid, so its ideas stay its own", async () => {
 	resetFeedbackStore();
 	const stub: ReadActor = { userId: "u-alice", contextId: "u-alice", contextType: "personal" };
 	assertEquals(fixtureUserId("u-alice"), fixtureUserId("u-alice"));
@@ -333,7 +334,7 @@ function liveRow(n: number, title: string, votes: number): FeedbackIdeaRow {
 	};
 }
 
-Deno.test("live: a title search ranks a bounded pool before the limit, so the best match is never cut", async () => {
+test("live: a title search ranks a bounded pool before the limit, so the best match is never cut", async () => {
 	// Five popular ideas share one word with the search; the one that matches it whole has one vote.
 	const rows = [
 		liveRow(1, "Stage templates for repeat projects", 50),
@@ -357,7 +358,7 @@ Deno.test("live: a title search ranks a bounded pool before the limit, so the be
 	assertEquals(res.data.ideas.slice(1).map((i) => i.voteCount), [50, 40, 30]);
 });
 
-Deno.test("live: a board read without a search still asks for exactly its limit", async () => {
+test("live: a board read without a search still asks for exactly its limit", async () => {
 	const live = stubLiveClient([liveRow(1, "Stage templates for repeat projects", 5)]);
 	const res = await FeedbackBackendService.board(
 		q({ status: "planned", limit: 7 }),

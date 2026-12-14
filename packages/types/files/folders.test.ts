@@ -8,10 +8,11 @@ import {
 	isMountPath,
 } from "./folders.ts";
 import { CreateFolderSchema, SetFolderColorSchema } from "./upload.ts";
+import { test } from "@projective/testing";
 
 const CONNECTION = "c0a8012e-0000-4000-8000-000000000001";
 
-Deno.test("driveAddressOf reads a connection and its opaque folder ids", () => {
+test("driveAddressOf reads a connection and its opaque folder ids", () => {
 	assertEquals(driveAddressOf(["drives", CONNECTION]), { connectionId: CONNECTION, folderIds: [] });
 	assertEquals(driveAddressOf(["drives", CONNECTION, "F1", "F2"]), {
 		connectionId: CONNECTION,
@@ -19,41 +20,41 @@ Deno.test("driveAddressOf reads a connection and its opaque folder ids", () => {
 	});
 });
 
-Deno.test("driveAddressOf leaves a library folder called drives alone", () => {
+test("driveAddressOf leaves a library folder called drives alone", () => {
 	assertEquals(driveAddressOf(["drives"]), null);
 	assertEquals(driveAddressOf(["drives", "Client work"]), null);
 	assertEquals(driveAddressOf([CONNECTION]), null);
 	assertEquals(driveAddressOf(undefined), null);
 });
 
-Deno.test("a folder colour is one lower-case hex value, as the database's check holds it", () => {
+test("a folder colour is one lower-case hex value, as the database's check holds it", () => {
 	assertEquals(FolderColor.safeParse("#3b82f6").success, true);
 	for (const bad of ["#3B82F6", "#fff", "3b82f6", "blue", "#3b82f6; x"]) {
 		assertEquals(FolderColor.safeParse(bad).success, false);
 	}
 });
 
-Deno.test("a colour is set or cleared, and a folder with none reads as null", () => {
+test("a colour is set or cleared, and a folder with none reads as null", () => {
 	assertEquals(SetFolderColorSchema.safeParse({ folderId: "f", color: null }).success, true);
 	assertEquals(SetFolderColorSchema.safeParse({ folderId: "f", color: "#123456" }).success, true);
 	assertEquals(SetFolderColorSchema.safeParse({ folderId: "f" }).success, false);
 	assertEquals(AssetFolderSchema.shape.color.parse(undefined), null);
 });
 
-Deno.test("a new folder may carry a colour from birth, and only a real one", () => {
+test("a new folder may carry a colour from birth, and only a real one", () => {
 	const folder = { name: "Brand", parentId: null, ownerType: "user", ownerId: "u-1" };
 	assertEquals(CreateFolderSchema.safeParse(folder).success, true);
 	assertEquals(CreateFolderSchema.safeParse({ ...folder, color: "#22a06b" }).success, true);
 	assertEquals(CreateFolderSchema.safeParse({ ...folder, color: "green" }).success, false);
 });
 
-Deno.test("isMountPath recognises a mounted engagement only by its leading segment", () => {
+test("isMountPath recognises a mounted engagement only by its leading segment", () => {
 	assertEquals(isMountPath(["mnt-prj-abc", "stage"]), true);
 	assertEquals(isMountPath(["folder", "mnt-prj-abc"]), false);
 	assertEquals(isMountPath([]), false);
 });
 
-Deno.test("entityMountOf reads a console drive's two mounts and leaves the library alone", () => {
+test("entityMountOf reads a console drive's two mounts and leaves the library alone", () => {
 	assertEquals(entityMountOf(["mnt-projects"]), { kind: "projects" });
 	assertEquals(entityMountOf(["mnt-projects", "mnt-prj-abc"]), {
 		kind: "project",
@@ -73,7 +74,7 @@ Deno.test("entityMountOf reads a console drive's two mounts and leaves the libra
 	assertEquals(entityMountOf(["mnt-prj-abc"]), null);
 });
 
-Deno.test("entityMountOf answers unknown for a mount address that names nothing", () => {
+test("entityMountOf answers unknown for a mount address that names nothing", () => {
 	assertEquals(entityMountOf(["mnt-shared", "x"]), { kind: "unknown" });
 	assertEquals(entityMountOf(["mnt-projects", "Brand"]), { kind: "unknown" });
 	assertEquals(entityMountOf(["mnt-projects", "mnt-"]), { kind: "unknown" });

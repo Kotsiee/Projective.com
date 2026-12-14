@@ -21,6 +21,7 @@ import {
 	topSearchTarget,
 	visibleSections,
 } from "./settings-registry.ts";
+import { test } from "@projective/testing";
 
 const person = (patch: Partial<UserContext> = {}): UserContext => ({
 	contextType: "personal",
@@ -37,12 +38,12 @@ const person = (patch: Partial<UserContext> = {}): UserContext => ({
 } as UserContext);
 
 // #region Integrity
-Deno.test("registry — the sections mirror the key enum, in order", () => {
+test("registry — the sections mirror the key enum, in order", () => {
 	assertEquals(SETTINGS_SECTIONS.map((s) => s.key), [...SettingsSectionKey.options]);
 	assertEquals([...SETTINGS_SECTION_KEYS], [...SettingsSectionKey.options]);
 });
 
-Deno.test("registry — entry keys and anchors are unique, and every entry names a real section", () => {
+test("registry — entry keys and anchors are unique, and every entry names a real section", () => {
 	const keys = new Set(SETTINGS_REGISTRY.map((e) => e.key));
 	const anchors = new Set(SETTINGS_REGISTRY.map((e) => e.anchor));
 	assertEquals(keys.size, SETTINGS_REGISTRY.length);
@@ -54,16 +55,16 @@ Deno.test("registry — entry keys and anchors are unique, and every entry names
 	}
 });
 
-Deno.test("registry — every section has at least one entry for everyone signed in", () => {
+test("registry — every section has at least one entry for everyone signed in", () => {
 	for (const key of SETTINGS_SECTION_KEYS) assert(sectionEntries(key, person()).length > 0, key);
 });
 
-Deno.test("registry — entries are grouped in section display order", () => {
+test("registry — entries are grouped in section display order", () => {
 	const order = SETTINGS_REGISTRY.map((e) => SETTINGS_SECTION_KEYS.indexOf(e.section));
 	assertEquals(order, [...order].sort((a, b) => a - b));
 });
 
-Deno.test("registry — an entry inherits a page-only section's surface or narrows it", () => {
+test("registry — an entry inherits a page-only section's surface or narrows it", () => {
 	for (const entry of SETTINGS_REGISTRY) {
 		const section = SETTINGS_SECTIONS.find((s) => s.key === entry.section)!;
 		if (section.surface !== "modal") assertEquals(entry.surface, section.surface, entry.key);
@@ -72,7 +73,7 @@ Deno.test("registry — an entry inherits a page-only section's surface or narro
 // #endregion
 
 // #region Gates
-Deno.test("gates — a buyer sees no call, payout or identity-check entries; a freelancer does", () => {
+test("gates — a buyer sees no call, payout or identity-check entries; a freelancer does", () => {
 	const buyer = sectionEntries("scheduling", person()).map((e) => e.anchor);
 	assertEquals(buyer, ["working-hours", "calendar"]);
 	const seller = sectionEntries("scheduling", person({ isFreelancer: true })).map((e) => e.anchor);
@@ -82,13 +83,13 @@ Deno.test("gates — a buyer sees no call, payout or identity-check entries; a f
 	]);
 });
 
-Deno.test("gates — acting as a team admits the seller entries", () => {
+test("gates — acting as a team admits the seller entries", () => {
 	const team = person({ contextType: "team", contextId: "t1" });
 	assert(sectionEntries("workspaces", team).some((e) => e.anchor === "teams"));
 	assert(sectionEntries("scheduling", team).some((e) => e.anchor === "calls"));
 });
 
-Deno.test("gates — an unrestricted person sees every section (a gated entry never hides its page)", () => {
+test("gates — an unrestricted person sees every section (a gated entry never hides its page)", () => {
 	assertEquals(visibleSections(person()).length, SETTINGS_SECTIONS.length);
 	assertEquals(
 		visibleSections(null).map((s) => s.key),
@@ -99,31 +100,31 @@ Deno.test("gates — an unrestricted person sees every section (a gated entry ne
 // #endregion
 
 // #region Search
-Deno.test("search — 'dark mode' finds Appearance alone, at the theme entry", () => {
+test("search — 'dark mode' finds Appearance alone, at the theme entry", () => {
 	const hits = searchSettings("dark mode", person());
 	assertEquals(hits.map((h) => h.section.key), ["appearance"]);
 	assertEquals(hits[0].entries.map((e) => e.anchor), ["theme"]);
 	assertEquals(topSearchTarget("dark mode", person()), { section: "appearance", anchor: "theme" });
 });
 
-Deno.test("search — every token must match: 'dark' alone still finds the theme, 'dark sms' finds nothing", () => {
+test("search — every token must match: 'dark' alone still finds the theme, 'dark sms' finds nothing", () => {
 	assertEquals(searchSettings("dark", person())[0].section.key, "appearance");
 	assertEquals(searchSettings("dark sms", person()), []);
 });
 
-Deno.test("search — a section-name hit keeps the whole section", () => {
+test("search — a section-name hit keeps the whole section", () => {
 	const [hit] = searchSettings("notifications", person());
 	assertEquals(hit.section.key, "notifications");
 	assertEquals(hit.entries.length, sectionEntries("notifications", person()).length);
 });
 
-Deno.test("search — case, accents and punctuation are ignored; prefixes match", () => {
+test("search — case, accents and punctuation are ignored; prefixes match", () => {
 	assertEquals(searchSettings("OUT-OF-OFFICE", person())[0].section.key, "messaging");
 	assertEquals(searchSettings("óut-of óffice", person())[0].entries[0].anchor, "auto-responses");
 	assertEquals(searchSettings("passw", person())[0].entries[0].anchor, "password");
 });
 
-Deno.test("search — a gated entry is not findable by someone it does not admit", () => {
+test("search — a gated entry is not findable by someone it does not admit", () => {
 	assertEquals(searchSettings("courtesy call", person()), []);
 	assertEquals(
 		searchSettings("courtesy call", person({ isFreelancer: true }))[0].entries[0].anchor,
@@ -131,19 +132,19 @@ Deno.test("search — a gated entry is not findable by someone it does not admit
 	);
 });
 
-Deno.test("search — an empty query lists everything visible, in display order", () => {
+test("search — an empty query lists everything visible, in display order", () => {
 	const hits = searchSettings("   ", person());
 	assertEquals(hits.map((h) => h.section.key), [...SETTINGS_SECTION_KEYS]);
 	assertEquals(topSearchTarget("", person()), { section: "account", anchor: null });
 });
 
-Deno.test("normalizeQuery — folds case, accents and punctuation", () => {
+test("normalizeQuery — folds case, accents and punctuation", () => {
 	assertEquals(normalizeQuery("  Colour-Blind  Ünited! "), "colour blind united");
 });
 // #endregion
 
 // #region Addresses
-Deno.test("addresses — hrefs, path parsing and anchors", () => {
+test("addresses — hrefs, path parsing and anchors", () => {
 	assertEquals(settingsHref("appearance"), "/settings/appearance");
 	assertEquals(settingsHref("appearance", "contrast"), "/settings/appearance#contrast");
 	assertEquals(sectionOfPath("/settings"), "index");
@@ -160,7 +161,7 @@ Deno.test("addresses — hrefs, path parsing and anchors", () => {
 });
 // #endregion
 
-Deno.test("a restricted (13–17) account sees no Billing, no Verification & payouts and no Businesses", () => {
+test("a restricted (13–17) account sees no Billing, no Verification & payouts and no Businesses", () => {
 	const minor = person({ restricted: true });
 	const keys = visibleSections(minor).map((s) => s.key);
 	assert(!keys.includes("billing"));
@@ -173,7 +174,7 @@ Deno.test("a restricted (13–17) account sees no Billing, no Verification & pay
 	assert(sectionEntries("workspaces", adult).some((e) => e.anchor === "businesses"));
 });
 
-Deno.test("the adult-only sections are exactly the Settings pages the dashboard guard refuses a minor", () => {
+test("the adult-only sections are exactly the Settings pages the dashboard guard refuses a minor", () => {
 	const adultOnly = SETTINGS_SECTION_KEYS.filter(isAdultOnlySection);
 	assertEquals([...adultOnly].sort(), ["billing", "scheduling", "verification"]);
 	// Hidden from a minor in the lane, refused by the API (IW-L5) and by the page guard: one rule.

@@ -24,6 +24,7 @@ import {
 	stubViewerSender,
 	writeOwnerOf,
 } from "./write-store.ts";
+import { test } from "@projective/testing";
 
 /**
  * The messaging stub store, pinned.
@@ -63,7 +64,7 @@ function page(channelId: string, ids: string[]): MessagePage {
 	};
 }
 
-Deno.test("dm ids: the unified id round-trips a handle, with or without its @", () => {
+test("dm ids: the unified id round-trips a handle, with or without its @", () => {
 	assertEquals(dmConversationId("@juno"), "dm-juno");
 	assertEquals(dmConversationId("juno"), "dm-juno");
 	assertEquals(dmHandleOf("dm-juno"), "juno");
@@ -71,7 +72,7 @@ Deno.test("dm ids: the unified id round-trips a handle, with or without its @", 
 	assertEquals(dmHandleOf("dm-"), null);
 });
 
-Deno.test("write store: a sent message folds onto the latest page, once, for its own viewer", () => {
+test("write store: a sent message folds onto the latest page, once, for its own viewer", () => {
 	const owner = writeOwnerOf(actor);
 	const sent = buildStubConversationMessage(
 		{
@@ -142,7 +143,7 @@ function bolded(text: string) {
 	return normalizeMessageDelta([{ insert: text, attributes: { bold: true } }]);
 }
 
-Deno.test("fixtures: every formatted message spells its text, and every quote is of its own thread", () => {
+test("fixtures: every formatted message spells its text, and every quote is of its own thread", () => {
 	for (const id of ["dm-mara", "grp-northwind"]) {
 		const latest = findConversationMessagePage({ conversationId: id })!;
 		// The page the route serialises must satisfy the SSOT: an over-long quote or a Delta the
@@ -171,7 +172,7 @@ Deno.test("fixtures: every formatted message spells its text, and every quote is
 	}
 });
 
-Deno.test("a stub reply quotes its original — corpus or the viewer's own — and refuses any other id", async () => {
+test("a stub reply quotes its original — corpus or the viewer's own — and refuses any other id", async () => {
 	const me = { userId: "u-replies", contextId: "", contextType: "personal" as const };
 	const corpus = findConversationMessagePage({ conversationId: "dm-mara" })!.messages;
 	const own = corpus.find((m) => m.text === "Could we tighten the spacing a touch?")!;
@@ -215,7 +216,7 @@ Deno.test("a stub reply quotes its original — corpus or the viewer's own — a
 	assertEquals(sentConversationCount(writeOwnerOf(me), "dm-mara"), 2);
 });
 
-Deno.test("a stub send keeps its Delta while it spells the stored text; a protected address is refused", async () => {
+test("a stub send keeps its Delta while it spells the stored text; a protected address is refused", async () => {
 	const me = { userId: "u-format", contextId: "", contextType: "personal" as const };
 
 	const text = "Ship it today";

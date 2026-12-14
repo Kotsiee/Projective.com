@@ -9,6 +9,7 @@ import {
 	formatMetricMoney,
 	withheldNotice,
 } from "./metric-format.ts";
+import { test } from "@projective/testing";
 
 const FULL: PublicMetrics = {
 	asOf: "2026-10-17T21:07:08.982Z",
@@ -20,7 +21,7 @@ const FULL: PublicMetrics = {
 };
 
 // #region Formatters
-Deno.test("formatMetricMoney: whole units, rounded down, grouped below a million", () => {
+test("formatMetricMoney: whole units, rounded down, grouped below a million", () => {
 	assertEquals(formatMetricMoney(15_100_099, "USD"), { text: "US$151,000" });
 	assertEquals(formatMetricMoney(99, "GBP"), { text: "£0" });
 	assertEquals(formatMetricMoney(1_999, "GBP"), { text: "£19" });
@@ -28,17 +29,17 @@ Deno.test("formatMetricMoney: whole units, rounded down, grouped below a million
 	assertEquals(formatMetricMoney(5_000, "JPY"), { text: "JP¥5,000" });
 });
 
-Deno.test("formatMetricMoney: compact above a million, floored to 3 figures, spoken exactly", () => {
+test("formatMetricMoney: compact above a million, floored to 3 figures, spoken exactly", () => {
 	assertEquals(formatMetricMoney(1_238_999_99, "GBP"), { text: "£1.23M", spoken: "£1,238,999" });
 	// 12,389,000 would round UP to 12.4M; floored first it never overstates.
 	assertEquals(formatMetricMoney(12_389_000_00, "GBP"), { text: "£12.3M", spoken: "£12,389,000" });
 });
 
-Deno.test("formatMetricMoney: an unknown code still prints a number with its code", () => {
+test("formatMetricMoney: an unknown code still prints a number with its code", () => {
 	assertEquals(formatMetricMoney(12_345, "ZZZ").text.includes("123"), true);
 });
 
-Deno.test("formatMetricCount / formatFeePercent", () => {
+test("formatMetricCount / formatFeePercent", () => {
 	assertEquals(formatMetricCount(1204), "1,204");
 	assertEquals(formatMetricCount(9.9), "9");
 	assertEquals(formatFeePercent(500), "5%");
@@ -47,7 +48,7 @@ Deno.test("formatMetricCount / formatFeePercent", () => {
 	assertEquals(formatFeePercent(0), "0%");
 });
 
-Deno.test("formatMetricDuration: hours below two days, days after, never a zero", () => {
+test("formatMetricDuration: hours below two days, days after, never a zero", () => {
 	assertEquals(formatMetricDuration(0.4), "Under an hour");
 	assertEquals(formatMetricDuration(1), "1 hour");
 	assertEquals(formatMetricDuration(36.4), "36 hours");
@@ -57,7 +58,7 @@ Deno.test("formatMetricDuration: hours below two days, days after, never a zero"
 	assertEquals(formatMetricDuration(Number.NaN), "Under an hour");
 });
 
-Deno.test("formatAsOf: UTC, minute precision, empty for a bad instant", () => {
+test("formatAsOf: UTC, minute precision, empty for a bad instant", () => {
 	assertEquals(formatAsOf("2026-10-17T21:07:08.982Z"), "17 Oct 2026, 21:07 UTC");
 	assertEquals(formatAsOf("2026-01-02T03:04:00+05:00"), "1 Jan 2026, 22:04 UTC");
 	assertEquals(formatAsOf("soon"), "");
@@ -65,14 +66,14 @@ Deno.test("formatAsOf: UTC, minute precision, empty for a bad instant", () => {
 // #endregion
 
 // #region Tiles
-Deno.test("aboutMetricTiles: every published figure in row order, the fee last", () => {
+test("aboutMetricTiles: every published figure in row order, the fee last", () => {
 	const tiles = aboutMetricTiles(FULL);
 	assertEquals(tiles.map((t) => t.key), ["protected", "stages", "median", "fee"]);
 	assertEquals(tiles.map((t) => t.value.text), ["US$151,000", "1,204", "16.5 days", "5%"]);
 	for (const tile of tiles) assertEquals(tile.caption.length > 0, true);
 });
 
-Deno.test("aboutMetricTiles: a withheld figure has no tile at all — never a dash or a zero", () => {
+test("aboutMetricTiles: a withheld figure has no tile at all — never a dash or a zero", () => {
 	const tiles = aboutMetricTiles({
 		...FULL,
 		totalValueProtected: null,
@@ -82,7 +83,7 @@ Deno.test("aboutMetricTiles: a withheld figure has no tile at all — never a da
 	assertEquals(tiles.map((t) => t.key), ["fee"]);
 });
 
-Deno.test("withheldNotice: a server that counts no money says so, not the threshold (#733)", () => {
+test("withheldNotice: a server that counts no money says so, not the threshold (#733)", () => {
 	assertEquals(
 		withheldNotice({
 			...FULL,
@@ -95,7 +96,7 @@ Deno.test("withheldNotice: a server that counts no money says so, not the thresh
 	);
 });
 
-Deno.test("withheldNotice: names only what is hidden, and the threshold", () => {
+test("withheldNotice: names only what is hidden, and the threshold", () => {
 	assertEquals(withheldNotice(FULL), null);
 	assertEquals(
 		withheldNotice({ ...FULL, stagesDelivered: null }),

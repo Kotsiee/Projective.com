@@ -8,6 +8,7 @@ import {
 	walletIntentHref,
 	walletIntentOf,
 } from "./wallet-intent.ts";
+import { test } from "@projective/testing";
 
 /**
  * A wallet intent link opens one action on one wallet and returns to the checkout that sent it
@@ -18,7 +19,7 @@ const BUSINESS = "business:edb582e0-25d2-48a3-a0db-4a96f1d1a8d1";
 const BACK =
 	"/checkout/payment?basket=55ed9bd6-ec5d-4937-a473-6140d634d1e9&owner=business:edb582e0";
 
-Deno.test("walletIntentHref → walletIntentOf round-trips the wallet, the action and the way back", () => {
+test("walletIntentHref → walletIntentOf round-trips the wallet, the action and the way back", () => {
 	const href = walletIntentHref(BUSINESS, "top_up", BACK);
 	const url = new URL(href, "https://projective.test");
 	assertEquals(url.pathname, "/wallet");
@@ -26,7 +27,7 @@ Deno.test("walletIntentHref → walletIntentOf round-trips the wallet, the actio
 	assertEquals(walletIntentOf(url.searchParams), { action: "top_up", back: BACK });
 });
 
-Deno.test("safeBack refuses anything that could leave the checkout", () => {
+test("safeBack refuses anything that could leave the checkout", () => {
 	for (
 		const raw of [
 			"//evil.com",
@@ -47,7 +48,7 @@ Deno.test("safeBack refuses anything that could leave the checkout", () => {
 	assertEquals(safeBack("/checkout/payment?basket=x"), "/checkout/payment?basket=x");
 });
 
-Deno.test("an unsafe back is dropped from the link, and an unknown action is no intent", () => {
+test("an unsafe back is dropped from the link, and an unknown action is no intent", () => {
 	const href = walletIntentHref(BUSINESS, "top_up", "https://evil.com");
 	assertEquals(new URL(href, "https://projective.test").searchParams.has("back"), false);
 	assertEquals(walletIntentOf(new URLSearchParams("do=drain_everything")).action, null);
@@ -55,7 +56,7 @@ Deno.test("an unsafe back is dropped from the link, and an unknown action is no 
 	assertEquals(walletIntentOf(new URLSearchParams("")), { action: null, back: null });
 });
 
-Deno.test("a business's Billing module is a way back — exactly that page, nothing beside it (BU3, #247)", () => {
+test("a business's Billing module is a way back — exactly that page, nothing beside it (BU3, #247)", () => {
 	assertEquals(safeBack("/businesses/heliafinance/billing"), "/businesses/heliafinance/billing");
 	assertEquals(
 		safeBack("/businesses/helia-finance/billing?x=1"),
@@ -81,19 +82,19 @@ Deno.test("a business's Billing module is a way back — exactly that page, noth
 	}
 });
 
-Deno.test("the way back is named for where it returns", () => {
+test("the way back is named for where it returns", () => {
 	assertEquals(backLabelFor("/checkout/payment?basket=x"), "Back to checkout");
 	assertEquals(backLabelFor("/businesses/heliafinance/billing"), "Back to billing");
 });
 
-Deno.test("the Billing module's Top up round-trips the business wallet, top_up and its way back", () => {
+test("the Billing module's Top up round-trips the business wallet, top_up and its way back", () => {
 	const back = "/businesses/heliafinance/billing";
 	const url = new URL(walletIntentHref(BUSINESS, "top_up", back), "https://projective.test");
 	assertEquals(url.searchParams.get("w"), BUSINESS);
 	assertEquals(walletIntentOf(url.searchParams), { action: "top_up", back });
 });
 
-Deno.test("a business's Overview is a way back — the console root only (BU6, #248)", () => {
+test("a business's Overview is a way back — the console root only (BU6, #248)", () => {
 	assertEquals(safeBack("/businesses/heliafinance"), "/businesses/heliafinance");
 	assertEquals(safeBack("/businesses/helia-finance?x=1"), "/businesses/helia-finance?x=1");
 	assertEquals(safeBack("/businesses/abc#setup"), "/businesses/abc#setup");
@@ -121,7 +122,7 @@ Deno.test("a business's Overview is a way back — the console root only (BU6, #
 	}
 });
 
-Deno.test("the Overview's Add money round-trips the business wallet, top_up and 'Back to overview'", () => {
+test("the Overview's Add money round-trips the business wallet, top_up and 'Back to overview'", () => {
 	const back = "/businesses/heliafinance";
 	const url = new URL(walletIntentHref(BUSINESS, "top_up", back), "https://projective.test");
 	assertEquals(url.searchParams.get("w"), BUSINESS);
@@ -130,7 +131,7 @@ Deno.test("the Overview's Add money round-trips the business wallet, top_up and 
 	assertEquals(backLabelFor("/businesses/heliafinance/billing"), "Back to billing");
 });
 
-Deno.test("a link opens only an action the wallet draws, marked as opened with no opener (Audit M2)", () => {
+test("a link opens only an action the wallet draws, marked as opened with no opener (Audit M2)", () => {
 	const wallet = {
 		quickActions: ["top_up", "transfer"] as WalletAction[],
 		unavailable: [{ action: "withdraw" as WalletAction, reason: "Verify your identity first." }],
@@ -145,7 +146,7 @@ Deno.test("a link opens only an action the wallet draws, marked as opened with n
 	assertEquals(intentDialog(null, wallet), null);
 });
 
-Deno.test("a dialog with no opener hands focus to the control that opens it, then to More", () => {
+test("a dialog with no opener hands focus to the control that opens it, then to More", () => {
 	assertEquals(returnFocusSelectors({ kind: "action", action: "top_up", from: "link" }), [
 		'[data-wallet-action="top_up"]',
 		"[data-wallet-more]",

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { SeatInviteView } from "@projective/types/projects";
 import { seatInviteCopy } from "./seat-invite-copy.ts";
+import { test } from "@projective/testing";
 
 function view(extra: Partial<SeatInviteView> = {}): SeatInviteView {
 	return {
@@ -16,7 +17,7 @@ function view(extra: Partial<SeatInviteView> = {}): SeatInviteView {
 	};
 }
 
-Deno.test("seatInviteCopy — only an open link offers the claim, and it says how many are left", () => {
+test("seatInviteCopy — only an open link offers the claim, and it says how many are left", () => {
 	const open = seatInviteCopy(view());
 	assertEquals(open.canClaim, true);
 	assertEquals(open.title, "Noor Haddad shared a seat on Design systems workshop");
@@ -27,7 +28,7 @@ Deno.test("seatInviteCopy — only an open link offers the claim, and it says ho
 	}
 });
 
-Deno.test("seatInviteCopy — a seated reader is sent to their sessions, everyone else to the listing", () => {
+test("seatInviteCopy — a seated reader is sent to their sessions, everyone else to the listing", () => {
 	assertEquals(seatInviteCopy(view({ state: "seated" })).next?.href, "/projects/prj-23456789ab");
 	assertEquals(seatInviteCopy(view({ state: "full" })).next?.href, "/view/svc-ruxa6p25af");
 	assertEquals(seatInviteCopy(null).canClaim, false);

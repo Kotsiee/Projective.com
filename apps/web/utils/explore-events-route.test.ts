@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { handler } from "../routes/api/explore/events.ts";
+import { test } from "@projective/testing";
 
 /**
  * `POST /api/explore/events` — the thin route in front of discovery telemetry and listing page views.
@@ -35,7 +36,7 @@ const view = {
 };
 // #endregion
 
-Deno.test("a crawler's or a headless browser's batch is accepted and stores nothing", async () => {
+test("a crawler's or a headless browser's batch is accepted and stores nothing", async () => {
 	for (
 		const ua of [
 			"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
@@ -51,12 +52,12 @@ Deno.test("a crawler's or a headless browser's batch is accepted and stores noth
 	}
 });
 
-Deno.test("a view sent from a discovery surface is refused by the schema", async () => {
+test("a view sent from a discovery surface is refused by the schema", async () => {
 	const res = await post({ ...view, surface: "explore.results" }, BROWSER);
 	assertEquals(res.status, 422);
 });
 
-Deno.test("a listing page that sends more than its one view is refused by the schema", async () => {
+test("a listing page that sends more than its one view is refused by the schema", async () => {
 	const res = await post({ ...view, events: [...view.events, ...view.events] }, BROWSER);
 	assertEquals(res.status, 422);
 });

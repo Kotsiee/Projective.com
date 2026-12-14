@@ -7,6 +7,7 @@ import {
 	type ScopedListing,
 	sellsSessions,
 } from "./listing-scope.ts";
+import { test } from "@projective/testing";
 
 /** listing-scope_test — how a console scope selects the seller's listings. */
 
@@ -32,18 +33,18 @@ const ALL = [PIPE, SESSION, COHORT, KIT];
 
 const slugs = (list: readonly ScopedListing[]) => list.map((l) => l.slug);
 
-Deno.test("all, product and service select by kind", () => {
+test("all, product and service select by kind", () => {
 	assertEquals(slugs(filterByScope(ALL, "all")), slugs(ALL));
 	assertEquals(slugs(filterByScope(ALL, "product")), ["prd-kit"]);
 	assertEquals(slugs(filterByScope(ALL, "service")), ["svc-pipe", "svc-session", "svc-cohort"]);
 });
 
-Deno.test("model:<delivery> selects by the database delivery model", () => {
+test("model:<delivery> selects by the database delivery model", () => {
 	assertEquals(slugs(filterByScope(ALL, "model:group_session")), ["svc-cohort"]);
 	assertEquals(slugs(filterByScope(ALL, "model:one_off")), []);
 });
 
-Deno.test("collection:<slug> selects the collection's members, and an unknown one selects nothing", () => {
+test("collection:<slug> selects the collection's members, and an unknown one selects nothing", () => {
 	const members = new Set([KIT.id, PIPE.id]);
 	assertEquals(slugs(filterByScope(ALL, "collection:starter-kits", members)), [
 		"svc-pipe",
@@ -52,12 +53,12 @@ Deno.test("collection:<slug> selects the collection's members, and an unknown on
 	assertEquals(filterByScope(ALL, "collection:nope"), []);
 });
 
-Deno.test("only booked-time models count as selling sessions", () => {
+test("only booked-time models count as selling sessions", () => {
 	assertEquals(sellsSessions([PIPE, KIT]), false);
 	assertEquals(sellsSessions([COHORT]), true);
 });
 
-Deno.test("loadScopedListings parses each row it reads, and names a row the table would refuse", async () => {
+test("loadScopedListings parses each row it reads, and names a row the table would refuse", async () => {
 	const pipeline = FIXTURE_LISTINGS[0];
 	const actor = {
 		userId: pipeline.listing.owner_user_id,

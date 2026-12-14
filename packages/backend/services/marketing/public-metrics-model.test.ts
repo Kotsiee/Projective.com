@@ -20,6 +20,7 @@ import {
 	withholdCountedMoney,
 } from "./public-metrics-model.ts";
 import { PUBLIC_METRICS_FIXTURE } from "./public-metrics-fixtures.ts";
+import { test } from "@projective/testing";
 
 /** An aggregate where every figure clears a threshold of 10. */
 function rich(overrides: Partial<PublicMetricsAggregate> = {}): PublicMetricsAggregate {
@@ -41,7 +42,7 @@ function rich(overrides: Partial<PublicMetricsAggregate> = {}): PublicMetricsAgg
 const NOW = new Date("2026-10-17T13:00:00Z");
 
 // #region Threshold
-Deno.test("meetsThreshold: a count at or above the threshold passes; below, null or NaN does not", () => {
+test("meetsThreshold: a count at or above the threshold passes; below, null or NaN does not", () => {
 	assertEquals(meetsThreshold(10, 10), true);
 	assertEquals(meetsThreshold(11, 10), true);
 	assertEquals(meetsThreshold(9, 10), false);
@@ -50,7 +51,7 @@ Deno.test("meetsThreshold: a count at or above the threshold passes; below, null
 	assertEquals(meetsThreshold(Number.NaN, 1), false);
 });
 
-Deno.test("thresholdOf: the aggregate's own threshold, else the default", () => {
+test("thresholdOf: the aggregate's own threshold, else the default", () => {
 	assertEquals(thresholdOf({ min_n: 25 }), 25);
 	assertEquals(thresholdOf({ min_n: 0 }), PUBLIC_METRICS_DEFAULT_MIN_N);
 	assertEquals(thresholdOf({ min_n: 2.5 }), PUBLIC_METRICS_DEFAULT_MIN_N);
@@ -58,21 +59,21 @@ Deno.test("thresholdOf: the aggregate's own threshold, else the default", () => 
 // #endregion
 
 // #region Value protected
-Deno.test("planProtectedTotal: one currency is the exact, unconverted total", () => {
+test("planProtectedTotal: one currency is the exact, unconverted total", () => {
 	assertEquals(planProtectedTotal(rich()), {
 		kind: "single",
 		total: { amountMinor: 1_234_567, currency: "GBP" },
 	});
 });
 
-Deno.test("planProtectedTotal: below the threshold, or nothing to sum, is hidden", () => {
+test("planProtectedTotal: below the threshold, or nothing to sum, is hidden", () => {
 	assertEquals(planProtectedTotal(rich({ protected_count: 9 })), { kind: "hidden" });
 	assertEquals(planProtectedTotal(rich({ protected_count: null })), { kind: "hidden" });
 	assertEquals(planProtectedTotal(rich({ protected_by_currency: [] })), { kind: "hidden" });
 	assertEquals(planProtectedTotal(rich({ protected_by_currency: null })), { kind: "hidden" });
 });
 
-Deno.test("planProtectedTotal: several currencies convert into the base, case-folded and merged", () => {
+test("planProtectedTotal: several currencies convert into the base, case-folded and merged", () => {
 	const plan = planProtectedTotal(rich({
 		base_currency: "eur",
 		protected_by_currency: [
@@ -88,7 +89,7 @@ Deno.test("planProtectedTotal: several currencies convert into the base, case-fo
 	});
 });
 
-Deno.test("planProtectedTotal: a row with a malformed currency withholds the total, never drops the row", () => {
+test("planProtectedTotal: a row with a malformed currency withholds the total, never drops the row", () => {
 	const plan = planProtectedTotal(rich({
 		protected_by_currency: [
 			{ currency: "GBP", amount_minor: 50 },
@@ -98,13 +99,13 @@ Deno.test("planProtectedTotal: a row with a malformed currency withholds the tot
 	assertEquals(plan, { kind: "hidden", malformed: ["US$"] });
 });
 
-Deno.test("totalCurrencyOf: the base_currency param, else the platform base", () => {
+test("totalCurrencyOf: the base_currency param, else the platform base", () => {
 	assertEquals(totalCurrencyOf({ base_currency: "usd" }), "USD");
 	assertEquals(totalCurrencyOf({ base_currency: null }), "GBP");
 	assertEquals(totalCurrencyOf({ base_currency: "pounds" }), "GBP");
 });
 
-Deno.test("sumConvertedParts: sums only when every part reached the target", () => {
+test("sumConvertedParts: sums only when every part reached the target", () => {
 	const converted = [
 		{ minor: 50, currency: "GBP", converted: false, origin: { currency: "GBP" } },
 		{ minor: 98, currency: "GBP", converted: true, origin: { currency: "USD" } },
@@ -121,7 +122,7 @@ Deno.test("sumConvertedParts: sums only when every part reached the target", () 
 	assertEquals(sumConvertedParts("GBP", []), null);
 });
 
-Deno.test("coarsenPublishedTotal: whole units floored to two significant figures, back in minor units", () => {
+test("coarsenPublishedTotal: whole units floored to two significant figures, back in minor units", () => {
 	assertEquals(coarsenPublishedTotal({ amountMinor: 15_100_000, currency: "USD" }), {
 		amountMinor: 15_000_000,
 		currency: "USD",
@@ -150,7 +151,7 @@ Deno.test("coarsenPublishedTotal: whole units floored to two significant figures
 	assertEquals(coarsenPublishedTotal({ amountMinor: 99, currency: "GBP" }), null);
 });
 
-Deno.test("coarsenPublishedTotal: one escrow moving between two reads is seen only in whole steps", () => {
+test("coarsenPublishedTotal: one escrow moving between two reads is seen only in whole steps", () => {
 	const before = coarsenPublishedTotal({ amountMinor: 15_100_000, currency: "USD" });
 	const after = coarsenPublishedTotal({ amountMinor: 15_100_000 + 235_000, currency: "USD" });
 	assertEquals(before, after);
@@ -158,7 +159,7 @@ Deno.test("coarsenPublishedTotal: one escrow moving between two reads is seen on
 // #endregion
 
 // #region Fold
-Deno.test("foldPublicMetrics: every figure that clears the threshold is published, median up to 0.1h", () => {
+test("foldPublicMetrics: every figure that clears the threshold is published, median up to 0.1h", () => {
 	const aggregate = rich();
 	const out = foldPublicMetrics(aggregate, planTotal(aggregate), NOW);
 	assertEquals(out, {
@@ -172,7 +173,7 @@ Deno.test("foldPublicMetrics: every figure that clears the threshold is publishe
 	assertEquals(PublicMetricsSchema.safeParse(out).success, true);
 });
 
-Deno.test("foldPublicMetrics: re-holds each figure to the threshold even if the database did not", () => {
+test("foldPublicMetrics: re-holds each figure to the threshold even if the database did not", () => {
 	const aggregate = rich({ min_n: 30 });
 	const out = foldPublicMetrics(
 		aggregate,
@@ -194,7 +195,7 @@ Deno.test("foldPublicMetrics: re-holds each figure to the threshold even if the 
 	assertEquals(thin.totalValueProtected, null);
 });
 
-Deno.test("foldPublicMetrics: a converted total keeps its marker through the coarsening", () => {
+test("foldPublicMetrics: a converted total keeps its marker through the coarsening", () => {
 	const out = foldPublicMetrics(
 		rich(),
 		{ amountMinor: 1_234_567, currency: "GBP", converted: true },
@@ -208,13 +209,13 @@ Deno.test("foldPublicMetrics: a converted total keeps its marker through the coa
 	assertEquals(PublicMetricsSchema.safeParse(out).success, true);
 });
 
-Deno.test("foldPublicMetrics: a missing fee falls back to the display constant; a bad timestamp to now", () => {
+test("foldPublicMetrics: a missing fee falls back to the display constant; a bad timestamp to now", () => {
 	const out = foldPublicMetrics(rich({ platform_fee_bp: null, as_of: "not a date" }), null, NOW);
 	assertEquals(out.platformFeeBp, PLATFORM_FEE_BP);
 	assertEquals(out.asOf, NOW.toISOString());
 });
 
-Deno.test("the frozen fixture parses and, at the default threshold, publishes only the fee", () => {
+test("the frozen fixture parses and, at the default threshold, publishes only the fee", () => {
 	const aggregate = PublicMetricsAggregateSchema.parse(PUBLIC_METRICS_FIXTURE);
 	const out = foldPublicMetrics(aggregate, planTotal(aggregate), NOW);
 	assertEquals(out, {
@@ -244,7 +245,7 @@ Deno.test("the frozen fixture parses and, at the default threshold, publishes on
 	assertEquals(lifted.medianFundingToApprovalHours, 396);
 });
 
-Deno.test("roundHours rounds up to the tenth, so a 'within' figure stays true / normaliseAsOf", () => {
+test("roundHours rounds up to the tenth, so a 'within' figure stays true / normaliseAsOf", () => {
 	assertEquals(roundHours(395.999978254167), 396);
 	assertEquals(roundHours(0.04), 0.1);
 	assertEquals(roundHours(12.35), 12.4);
@@ -263,7 +264,7 @@ Deno.test("roundHours rounds up to the tenth, so a 'within' figure stays true / 
 	assertEquals(normaliseAsOf("2026-10-17T21:07:08+01:00", NOW), "2026-10-17T20:07:08.000Z");
 });
 
-Deno.test("aggregateWarnings: names each fallback a live answer depends on", () => {
+test("aggregateWarnings: names each fallback a live answer depends on", () => {
 	assertEquals(aggregateWarnings(rich()), []);
 	const warnings = aggregateWarnings(rich({ min_n_configured: false, platform_fee_bp: null }));
 	assertEquals(warnings.length, 2);
@@ -279,7 +280,7 @@ function planTotal(aggregate: PublicMetricsAggregate) {
 }
 
 // #region withholdCountedMoney (Decision #733, Y4)
-Deno.test("withholdCountedMoney: every counted figure goes, the params stay", () => {
+test("withholdCountedMoney: every counted figure goes, the params stay", () => {
 	const out = withholdCountedMoney(PUBLIC_METRICS_FIXTURE);
 	assertEquals(out.protected_count, null);
 	assertEquals(out.protected_by_currency, null);

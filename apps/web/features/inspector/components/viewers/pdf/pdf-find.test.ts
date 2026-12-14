@@ -8,6 +8,7 @@ import {
 	normalizeQuery,
 	stepMatch,
 } from "./pdf-find.ts";
+import { test } from "@projective/testing";
 
 const INDEX = indexPageText([
 	{ str: "The quick", hasEOL: true },
@@ -17,18 +18,18 @@ const INDEX = indexPageText([
 	{ str: "the  lazy dog.", hasEOL: false },
 ]);
 
-Deno.test("indexPageText joins items and treats a line end as a space", () => {
+test("indexPageText joins items and treats a line end as a space", () => {
 	assertEquals(INDEX.text, "The quick brown fox jumps over the  lazy dog.");
 	assertEquals(INDEX.starts, [0, 10, 19, 31, 31]);
 	assertEquals(INDEX.lengths, [9, 9, 11, 0, 14]);
 });
 
-Deno.test("normalizeQuery trims, collapses and lower-cases", () => {
+test("normalizeQuery trims, collapses and lower-cases", () => {
 	assertEquals(normalizeQuery("  Quick   Brown "), "quick brown");
 	assertEquals(normalizeQuery("   "), "");
 });
 
-Deno.test("findInPage matches case-insensitively across items and whitespace runs", () => {
+test("findInPage matches case-insensitively across items and whitespace runs", () => {
 	assertEquals(findInPage(INDEX, "THE", 2), [
 		{ page: 2, start: 0, end: 3 },
 		{ page: 2, start: 31, end: 34 },
@@ -40,7 +41,7 @@ Deno.test("findInPage matches case-insensitively across items and whitespace run
 	assertEquals(findInPage(indexPageText([{ str: "aaaa", hasEOL: false }]), "aa", 0).length, 2);
 });
 
-Deno.test("matchSpans maps a match back onto the items it covers", () => {
+test("matchSpans maps a match back onto the items it covers", () => {
 	assertEquals(matchSpans(INDEX, 4, 15), [
 		{ item: 0, from: 4, to: 9 },
 		{ item: 1, from: 0, to: 5 },
@@ -49,7 +50,7 @@ Deno.test("matchSpans maps a match back onto the items it covers", () => {
 	assertEquals(matchSpans(INDEX, 9, 10), []);
 });
 
-Deno.test("firstMatchFrom, stepMatch and matchSummary walk the results", () => {
+test("firstMatchFrom, stepMatch and matchSummary walk the results", () => {
 	const matches = [
 		{ page: 0, start: 0, end: 1 },
 		{ page: 3, start: 0, end: 1 },

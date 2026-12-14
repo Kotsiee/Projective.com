@@ -19,9 +19,11 @@ import {
 	toSharedFile,
 } from "./access.ts";
 import { SetVisibilitySchema } from "./upload.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 const normal = (s: string) => s.replace(/\s+/g, " ").replace(/ \(/g, "(");
 
 const FUNCTIONS = read("supabase/migrations/00001160_functions_files.sql");
@@ -36,7 +38,7 @@ function functionBlock(name: string): string {
 }
 
 // #region SQL contract
-Deno.test("the file.shared notice is catalogued in SQL and in TS, digestible, opening the inspector by slug", () => {
+test("the file.shared notice is catalogued in SQL and in TS, digestible, opening the inspector by slug", () => {
 	assert((KNOWN_NOTIFICATION_TYPES as readonly string[]).includes("file.shared"));
 	const row = CATALOG.split("\n").find((l) => l.startsWith("('file.shared'"));
 	assert(row, "00005010 catalogues file.shared");
@@ -50,7 +52,7 @@ Deno.test("the file.shared notice is catalogued in SQL and in TS, digestible, op
 	assertStringIncludes(row, "false, false, true,  false");
 });
 
-Deno.test("set_item_access tells a person grant only, and never on a file left Only you", () => {
+test("set_item_access tells a person grant only, and never on a file left Only you", () => {
 	const body = functionBlock("files.set_item_access");
 	assertStringIncludes(body, "'file.shared'");
 	assertStringIncludes(body, "IF v_kind = 'user'::files.grantee_kind");
@@ -61,7 +63,7 @@ Deno.test("set_item_access tells a person grant only, and never on a file left O
 	assertEquals(body.split("comms.fn_notify").length - 1, 1, "one emit, for the new person grant");
 });
 
-Deno.test("list_shared_with_me answers the columns its Zod row reads, and is authenticated-only", () => {
+test("list_shared_with_me answers the columns its Zod row reads, and is authenticated-only", () => {
 	const body = functionBlock("files.list_shared_with_me");
 	const returns = body.slice(body.indexOf("RETURNS TABLE ("), body.indexOf(")\nLANGUAGE"));
 	const columns = [...returns.matchAll(/^\s+([a-z_]+) [a-z]/gm)].map((m) => m[1]);
@@ -79,7 +81,7 @@ Deno.test("list_shared_with_me answers the columns its Zod row reads, and is aut
 	);
 });
 
-Deno.test("a tier drop revokes links in a trigger, and the resolver reads the tier", () => {
+test("a tier drop revokes links in a trigger, and the resolver reads the tier", () => {
 	assertStringIncludes(
 		functionBlock("files.fn_revoke_links_on_tier_drop"),
 		"SET revoked_at = pg_catalog.now ()",
@@ -97,14 +99,14 @@ Deno.test("a tier drop revokes links in a trigger, and the resolver reads the ti
 // #endregion
 
 // #region Pure helpers
-Deno.test("a tier stops share links only below Anyone with the link", () => {
+test("a tier stops share links only below Anyone with the link", () => {
 	assertEquals(
 		(["private", "restricted", "link", "public"] as const).map(stopsShareLinks),
 		[true, true, false, false],
 	);
 });
 
-Deno.test("linksWouldStop reads only a links_would_stop 409's count", () => {
+test("linksWouldStop reads only a links_would_stop 409's count", () => {
 	assertEquals(linksWouldStop({ code: LINKS_WOULD_STOP, links: 2 }), 2);
 	assertEquals(linksWouldStop({ code: "other", links: 2 }), null);
 	assertEquals(linksWouldStop({ code: LINKS_WOULD_STOP, links: "2" }), null);
@@ -113,7 +115,7 @@ Deno.test("linksWouldStop reads only a links_would_stop 409's count", () => {
 	assertStringIncludes(linksWouldStopNote(3), "Its 3 share links stop working");
 });
 
-Deno.test("both tier writes carry the owner's confirm", () => {
+test("both tier writes carry the owner's confirm", () => {
 	const id = crypto.randomUUID();
 	assertEquals(
 		SetItemAccessSchema.parse({ itemId: id, visibility: "private", stopLinks: true }).stopLinks,
@@ -125,7 +127,7 @@ Deno.test("both tier writes carry the owner's confirm", () => {
 	);
 });
 
-Deno.test("a Shared with me row maps to the DTO and says where it came from", () => {
+test("a Shared with me row maps to the DTO and says where it came from", () => {
 	const row = SharedFileRowSchema.parse({
 		item_id: crypto.randomUUID(),
 		slug: "fil-abcdefghjk",

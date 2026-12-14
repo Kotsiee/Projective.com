@@ -10,6 +10,8 @@ import {
 	toInspectAsset,
 	toInspectOwner,
 } from "./inspect-dto.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The inspector DTO, pinned on what a viewer must never receive (a storage URL, someone else's share
@@ -100,7 +102,7 @@ function envelope(media: AssetMetadata["media"]): AssetMetadata {
 
 // #region Projection
 
-Deno.test("toInspectAsset gives the owner proxy addresses, their share link and their download count", () => {
+test("toInspectAsset gives the owner proxy addresses, their share link and their download count", () => {
 	const dto = InspectAssetSchema.parse(toInspectAsset(source(row(), OWNER, {
 		renditionAvailable: true,
 		shareSlug: "AbCdEfGhIjKlMnOpQrStUv",
@@ -119,7 +121,7 @@ Deno.test("toInspectAsset gives the owner proxy addresses, their share link and 
 	assertEquals(dto.contentHash, "abc123");
 });
 
-Deno.test("toInspectAsset withholds the share link and download count from a member", () => {
+test("toInspectAsset withholds the share link and download count from a member", () => {
 	const dto = InspectAssetSchema.parse(
 		toInspectAsset(source(row(), OTHER, { shareSlug: "AbCdEfGhIjKlMnOpQrStUv" })),
 	);
@@ -129,7 +131,7 @@ Deno.test("toInspectAsset withholds the share link and download count from a mem
 	assertEquals(dto.downloadCount, null);
 });
 
-Deno.test("toInspectAsset carries a share slug onto every derived address", () => {
+test("toInspectAsset carries a share slug onto every derived address", () => {
 	const dto = InspectAssetSchema.parse(toInspectAsset(source(row(), "", {
 		access: "share",
 		share: "slug_1",
@@ -142,9 +144,9 @@ Deno.test("toInspectAsset carries a share slug onto every derived address", () =
 	assertEquals(dto.downloadHref, `/api/media/proxy/${ID}?download=1&share=slug_1`);
 });
 
-Deno.test("toInspectAsset never exposes a public bucket's storage URL", () => {
-	const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
-	Deno.env.set("SUPABASE_PUBLIC_URL", "https://storage.example.test");
+test("toInspectAsset never exposes a public bucket's storage URL", () => {
+	const previous = process.env.SUPABASE_PUBLIC_URL;
+	process.env.SUPABASE_PUBLIC_URL = "https://storage.example.test";
 	try {
 		const r = row({ bucket_id: "avatars", visibility: "public", storage_path: "u/brand/logo.png" });
 		const s = source(r, "");
@@ -155,12 +157,12 @@ Deno.test("toInspectAsset never exposes a public bucket's storage URL", () => {
 		assertFalse(json.includes("u/brand"));
 		assertEquals(JSON.parse(json).access, "public");
 	} finally {
-		if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
-		else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+		if (previous === undefined) delete process.env.SUPABASE_PUBLIC_URL;
+		else process.env.SUPABASE_PUBLIC_URL = previous;
 	}
 });
 
-Deno.test("toInspectAsset draws a non-browser image through its rendition, or not at all", () => {
+test("toInspectAsset draws a non-browser image through its rendition, or not at all", () => {
 	const heic = row({ display_name: "IMG_0001.HEIC", mime_type: "image/heic" });
 	const without = InspectAssetSchema.parse(toInspectAsset(source(heic, OWNER)));
 	assertEquals(without.viewer, "unsupported");
@@ -175,7 +177,7 @@ Deno.test("toInspectAsset draws a non-browser image through its rendition, or no
 	assertEquals(withLg.previewSrc, `/api/media/proxy/${ID}?tier=lg`);
 });
 
-Deno.test("toInspectAsset says why the Download action asks first, from the row's own envelope (#662)", () => {
+test("toInspectAsset says why the Download action asks first, from the row's own envelope (#662)", () => {
 	const locked = row({
 		display_name: "brief.zip",
 		mime_type: "application/zip",
@@ -187,7 +189,7 @@ Deno.test("toInspectAsset says why the Download action asks first, from the row'
 	assertEquals(toInspectAsset(source(row(), OWNER)).downloadRisk, null);
 });
 
-Deno.test("toInspectAsset types a bare display name by its stored MIME", () => {
+test("toInspectAsset types a bare display name by its stored MIME", () => {
 	const r = row({ display_name: "Halcyon Motion — logo", mime_type: "image/png" });
 	const dto = InspectAssetSchema.parse(toInspectAsset(source(r, "")));
 	assertEquals(dto.ext, "");
@@ -195,7 +197,7 @@ Deno.test("toInspectAsset types a bare display name by its stored MIME", () => {
 	assertEquals(dto.name, "Halcyon Motion — logo");
 });
 
-Deno.test("toInspectAsset resolves language, model format and delimiter from the name", () => {
+test("toInspectAsset resolves language, model format and delimiter from the name", () => {
 	const code = InspectAssetSchema.parse(
 		toInspectAsset(source(row({ display_name: "main.ts", mime_type: "video/mp2t" }), OWNER)),
 	);
@@ -216,7 +218,7 @@ Deno.test("toInspectAsset resolves language, model format and delimiter from the
 	assertEquals([table.viewer, table.delimiter], ["table", "\t"]);
 });
 
-Deno.test("toInspectAsset reads media facts from the extraction envelope", () => {
+test("toInspectAsset reads media facts from the extraction envelope", () => {
 	const audio = row({
 		display_name: "take.wav",
 		mime_type: "audio/wav",
@@ -293,14 +295,14 @@ Deno.test("toInspectAsset reads media facts from the extraction envelope", () =>
 
 // #region Pieces
 
-Deno.test("inspectAccess distinguishes share, owner, member and public", () => {
+test("inspectAccess distinguishes share, owner, member and public", () => {
 	assertEquals(inspectAccess({ viaShare: true, viewerId: OWNER, ownerUserId: OWNER }), "share");
 	assertEquals(inspectAccess({ viaShare: false, viewerId: OWNER, ownerUserId: OWNER }), "owner");
 	assertEquals(inspectAccess({ viaShare: false, viewerId: OTHER, ownerUserId: OWNER }), "member");
 	assertEquals(inspectAccess({ viaShare: false, viewerId: "", ownerUserId: OWNER }), "public");
 });
 
-Deno.test("toInspectOwner names the owner, proxies the avatar, and has nobody without a directory entry", () => {
+test("toInspectOwner names the owner, proxies the avatar, and has nobody without a directory entry", () => {
 	const profile = { handle: "chloewinters", name: " Chloe  Winters ", avatar_file_id: ID };
 	assertEquals(toInspectOwner(profile), {
 		handle: "chloewinters",
@@ -317,7 +319,7 @@ Deno.test("toInspectOwner names the owner, proxies the avatar, and has nobody wi
 	assertEquals(toInspectOwner(null), null);
 });
 
-Deno.test("liveShareSlug picks the newest link that would still resolve", () => {
+test("liveShareSlug picks the newest link that would still resolve", () => {
 	const base = { expires_at: null, download_limit: null, download_count: 0 };
 	assertEquals(liveShareSlug([], NOW), null);
 	assertEquals(
@@ -347,7 +349,7 @@ Deno.test("liveShareSlug picks the newest link that would still resolve", () => 
 	);
 });
 
-Deno.test("extensionOf and isAssetId", () => {
+test("extensionOf and isAssetId", () => {
 	assertEquals(extensionOf("photo.final.JPG"), "jpg");
 	assertEquals(extensionOf("Dockerfile"), "");
 	assertEquals(extensionOf(".env"), "");

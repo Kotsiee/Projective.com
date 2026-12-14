@@ -6,10 +6,11 @@ import {
 	channelDescription,
 	requiredDeliveryNote,
 } from "./notifications-model.ts";
+import { test } from "@projective/testing";
 
 const DELIVERY_CLAIM = /^Sent |^Alerts on devices/;
 
-Deno.test("channelDescription — with no transport, no outbound channel claims delivery", () => {
+test("channelDescription — with no transport, no outbound channel claims delivery", () => {
 	const delivery = resolveChannelLiveness({
 		dispatcher: true,
 		transports: { email: false, push: false, sms: false },
@@ -26,7 +27,7 @@ Deno.test("channelDescription — with no transport, no outbound channel claims 
 	}
 });
 
-Deno.test("channelDescription — a stubbed live channel gets its delivery sentence back, alone", () => {
+test("channelDescription — a stubbed live channel gets its delivery sentence back, alone", () => {
 	const delivery = resolveChannelLiveness({
 		dispatcher: true,
 		transports: { email: true, push: false, sms: false },
@@ -36,7 +37,7 @@ Deno.test("channelDescription — a stubbed live channel gets its delivery sente
 	assert(channelDescription("sms", delivery).startsWith("Nothing is sent"));
 });
 
-Deno.test("channelDescription — every outbound channel's live sentence returns when all are live", () => {
+test("channelDescription — every outbound channel's live sentence returns when all are live", () => {
 	const all = { email: true, push: true, sms: true };
 	assertEquals(
 		channelDescription("push", all),
@@ -48,7 +49,7 @@ Deno.test("channelDescription — every outbound channel's live sentence returns
 	);
 });
 
-Deno.test("requiredDeliveryNote — names only in-app as sending while nothing else is live", () => {
+test("requiredDeliveryNote — names only in-app as sending while nothing else is live", () => {
 	assertEquals(
 		requiredDeliveryNote(["in_app", "email"], NO_LIVE_CHANNELS),
 		"Sent by in-app. Email alerts follow once they launch.",
@@ -59,7 +60,7 @@ Deno.test("requiredDeliveryNote — names only in-app as sending while nothing e
 	);
 });
 
-Deno.test("requiredDeliveryNote — a live channel joins the sending list", () => {
+test("requiredDeliveryNote — a live channel joins the sending list", () => {
 	const delivery = { email: true, push: false, sms: false };
 	assertEquals(requiredDeliveryNote(["in_app", "email"], delivery), "Sent by in-app, email.");
 	assertEquals(
@@ -68,21 +69,21 @@ Deno.test("requiredDeliveryNote — a live channel joins the sending list", () =
 	);
 });
 
-Deno.test("requiredDeliveryNote — an outbound-only category never claims delivery", () => {
+test("requiredDeliveryNote — an outbound-only category never claims delivery", () => {
 	assertEquals(
 		requiredDeliveryNote(["email"], NO_LIVE_CHANNELS),
 		"Email alerts follow once they launch.",
 	);
 });
 
-Deno.test("categoryChannelOn — a category's own value wins over the master, in both directions", () => {
+test("categoryChannelOn — a category's own value wins over the master, in both directions", () => {
 	for (const category of NotificationCategory.options) {
 		assert(categoryChannelOn(category, true, false), `${category}: own on, master off`);
 		assertFalse(categoryChannelOn(category, false, true), `${category}: own off, master on`);
 	}
 });
 
-Deno.test("categoryChannelOn — with no value of its own a category follows the master, except Marketing", () => {
+test("categoryChannelOn — with no value of its own a category follows the master, except Marketing", () => {
 	for (const category of NotificationCategory.options) {
 		assertFalse(categoryChannelOn(category, null, false), `${category}: master off`);
 		if (category === "marketing") {

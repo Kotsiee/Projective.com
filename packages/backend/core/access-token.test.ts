@@ -10,6 +10,7 @@ import {
 	lastProvedAt,
 	readSessionAssurance,
 } from "./access-token.ts";
+import { test } from "@projective/testing";
 
 // #region Harness
 const JWKS_URL = "https://project.example.test/auth/v1/.well-known/jwks.json";
@@ -96,7 +97,7 @@ function reason(verdict: AccessTokenVerdict): string {
 // #endregion
 
 // #region Signatures
-Deno.test("access-token: ES256 and RS256 tokens verify against the JWKS", async () => {
+test("access-token: ES256 and RS256 tokens verify against the JWKS", async () => {
 	const { fetchJwks } = jwksServer([EC.jwk, RSA.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
 	const exp = seconds(3600);
@@ -113,7 +114,7 @@ Deno.test("access-token: ES256 and RS256 tokens verify against the JWKS", async 
 	assertEquals((await verifier.verify(rsa)).status, "valid");
 });
 
-Deno.test("access-token: HS256 verifies with the legacy secret, and only with it", async () => {
+test("access-token: HS256 verifies with the legacy secret, and only with it", async () => {
 	const token = await hs256({ ...SESSION, exp: seconds(3600) });
 	assertEquals(
 		(await createAccessTokenVerifier({ hsSecret: SECRET }).verify(token)).status,
@@ -130,7 +131,7 @@ Deno.test("access-token: HS256 verifies with the legacy secret, and only with it
 	);
 });
 
-Deno.test("access-token: a rewritten payload fails the signature", async () => {
+test("access-token: a rewritten payload fails the signature", async () => {
 	const { fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
 	const [header, , signature] = (await es256({ ...SESSION, exp: seconds(3600) })).split(".");
@@ -138,7 +139,7 @@ Deno.test("access-token: a rewritten payload fails the signature", async () => {
 	assertEquals(reason(await verifier.verify(`${header}.${forged}.${signature}`)), "signature");
 });
 
-Deno.test("access-token: a key from another project fails the signature", async () => {
+test("access-token: a key from another project fails the signature", async () => {
 	const { fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
 	const impostor = await ecKey(EC.kid);
@@ -148,7 +149,7 @@ Deno.test("access-token: a key from another project fails the signature", async 
 	);
 });
 
-Deno.test("access-token: alg none, unknown algs and garbage are refused before any key is fetched", async () => {
+test("access-token: alg none, unknown algs and garbage are refused before any key is fetched", async () => {
 	const { server, fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, hsSecret: SECRET, fetchJwks });
 	const body = base64Url(JSON.stringify({ ...SESSION, exp: seconds(3600) }));
@@ -165,7 +166,7 @@ Deno.test("access-token: alg none, unknown algs and garbage are refused before a
 	assertEquals(server.fetches, 0);
 });
 
-Deno.test("access-token: an HS256 token signed with the public key is not checked against the JWKS", async () => {
+test("access-token: an HS256 token signed with the public key is not checked against the JWKS", async () => {
 	const { fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
 	const publicKeyAsSecret = await crypto.subtle.importKey(
@@ -184,7 +185,7 @@ Deno.test("access-token: an HS256 token signed with the public key is not checke
 // #endregion
 
 // #region Claims
-Deno.test("access-token: expiry is enforced with a small leeway", async () => {
+test("access-token: expiry is enforced with a small leeway", async () => {
 	const { fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
 	assertEquals(
@@ -199,7 +200,7 @@ Deno.test("access-token: expiry is enforced with a small leeway", async () => {
 	assertEquals(reason(await verifier.verify(await es256({ ...SESSION }))), "malformed");
 });
 
-Deno.test("access-token: a project-signed JWT that is not a user session is refused (the legacy anon key)", async () => {
+test("access-token: a project-signed JWT that is not a user session is refused (the legacy anon key)", async () => {
 	const verifier = createAccessTokenVerifier({ hsSecret: SECRET });
 	const anonKey = await hs256({ iss: "supabase", role: "anon", exp: seconds(10 * 365 * 86400) });
 	assertEquals(reason(await verifier.verify(anonKey)), "not_a_session");
@@ -211,7 +212,7 @@ Deno.test("access-token: a project-signed JWT that is not a user session is refu
 // #endregion
 
 // #region JWKS cache
-Deno.test("access-token: the JWKS is fetched once and reused until it goes stale", async () => {
+test("access-token: the JWKS is fetched once and reused until it goes stale", async () => {
 	let clock = 1_000_000;
 	const { server, fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks, now: () => clock });
@@ -224,7 +225,7 @@ Deno.test("access-token: the JWKS is fetched once and reused until it goes stale
 	assertEquals(server.fetches, 2);
 });
 
-Deno.test("access-token: a rotated-in key is picked up; made-up kids cost one fetch per window", async () => {
+test("access-token: a rotated-in key is picked up; made-up kids cost one fetch per window", async () => {
 	let clock = 1_000_000;
 	const { server, fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks, now: () => clock });
@@ -250,7 +251,7 @@ Deno.test("access-token: a rotated-in key is picked up; made-up kids cost one fe
 	assertEquals(server.fetches, 2);
 });
 
-Deno.test("access-token: no keys ever obtained is an outage, not a verdict", async () => {
+test("access-token: no keys ever obtained is an outage, not a verdict", async () => {
 	const { server, fetchJwks } = jwksServer([EC.jwk]);
 	server.down = true;
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks });
@@ -260,7 +261,7 @@ Deno.test("access-token: no keys ever obtained is an outage, not a verdict", asy
 	);
 });
 
-Deno.test("access-token: a failed refetch keeps serving the keys already held", async () => {
+test("access-token: a failed refetch keeps serving the keys already held", async () => {
 	let clock = 1_000_000;
 	const { server, fetchJwks } = jwksServer([EC.jwk]);
 	const verifier = createAccessTokenVerifier({ jwksUrl: JWKS_URL, fetchJwks, now: () => clock });
@@ -272,7 +273,7 @@ Deno.test("access-token: a failed refetch keeps serving the keys already held", 
 	assertEquals(server.fetches, 2);
 });
 
-Deno.test("access-token: asymmetric tokens without a project URL are refused as unconfigured", async () => {
+test("access-token: asymmetric tokens without a project URL are refused as unconfigured", async () => {
 	const verifier = createAccessTokenVerifier({ hsSecret: SECRET });
 	assertEquals(
 		reason(await verifier.verify(await es256({ ...SESSION, exp: seconds(3600) }))),
@@ -283,7 +284,7 @@ Deno.test("access-token: asymmetric tokens without a project URL are refused as 
 // #endregion
 
 // #region Session assurance
-Deno.test("access-token: an aal2 session reads its level, its methods and its session id", () => {
+test("access-token: an aal2 session reads its level, its methods and its session id", () => {
 	const assurance = readSessionAssurance({
 		aal: "aal2",
 		amr: [{ method: "password", timestamp: 1_700_000_000 }, {
@@ -299,13 +300,13 @@ Deno.test("access-token: an aal2 session reads its level, its methods and its se
 	assertEquals(lastProvedAt(assurance, ["password", "oauth"]), 1_700_000_000);
 });
 
-Deno.test("access-token: absent assurance claims read as unknown, never stronger", () => {
+test("access-token: absent assurance claims read as unknown, never stronger", () => {
 	const assurance = readSessionAssurance({ sub: "u", aud: "authenticated", exp: 1 });
 	assertEquals(assurance, { aal: null, amr: [], sessionId: null });
 	assertEquals(lastProvedAt(assurance, ["totp"]), null);
 });
 
-Deno.test("access-token: malformed assurance claims are dropped one by one", () => {
+test("access-token: malformed assurance claims are dropped one by one", () => {
 	const assurance = readSessionAssurance({
 		aal: "aal3",
 		amr: [null, "totp", { method: "totp" }, { method: "", timestamp: 1 }, {

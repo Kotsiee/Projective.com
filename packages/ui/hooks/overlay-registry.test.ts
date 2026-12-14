@@ -11,6 +11,7 @@
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { containerOwnsNode, isWithinOverlay, registerOverlay } from "./overlay-registry.ts";
+import { test } from "@projective/testing";
 
 // #region Node fake
 // The DOM lib is not in scope for `deno test`, so the DOM types are derived from the functions under
@@ -78,7 +79,7 @@ const as = (n: FakeNode | null) => n as unknown as PanelEl;
  * `modalPanel.contains(optionRow)` is false, which is what made the modal treat a click on its own
  * dropdown as an outside click and close itself.
  */
-Deno.test("a portalled child dropdown's option counts as inside its opener", () => {
+test("a portalled child dropdown's option counts as inside its opener", () => {
 	const body = node("body");
 	const modalPanel = node("modalPanel", body);
 	const selectTrigger = node("selectTrigger", modalPanel);
@@ -109,7 +110,7 @@ Deno.test("a portalled child dropdown's option counts as inside its opener", () 
 	}
 });
 
-Deno.test("a genuinely outside click is still outside", () => {
+test("a genuinely outside click is still outside", () => {
 	const body = node("body");
 	const modalPanel = node("modalPanel", body);
 	const pageButton = node("pageButton", body);
@@ -122,7 +123,7 @@ Deno.test("a genuinely outside click is still outside", () => {
 	}
 });
 
-Deno.test("an unrelated sibling overlay is NOT inside the modal", () => {
+test("an unrelated sibling overlay is NOT inside the modal", () => {
 	// Two independently-opened overlays must not deafen each other: a click in a toast's menu is a
 	// real outside click for a modal that did not open it.
 	const body = node("body");
@@ -145,7 +146,7 @@ Deno.test("an unrelated sibling overlay is NOT inside the modal", () => {
 	}
 });
 
-Deno.test("ownership is transitive through three levels", () => {
+test("ownership is transitive through three levels", () => {
 	// modal → popover → dropdown. The dropdown's option must count as inside the MODAL, or a
 	// three-deep chain (which the ticket modal genuinely builds) collapses on the first selection.
 	const body = node("body");
@@ -170,7 +171,7 @@ Deno.test("ownership is transitive through three levels", () => {
 	}
 });
 
-Deno.test("unregistering on close stops the relationship", () => {
+test("unregistering on close stops the relationship", () => {
 	const body = node("body");
 	const modalPanel = node("modalPanel", body);
 	const trigger = node("trigger", modalPanel);
@@ -190,7 +191,7 @@ Deno.test("unregistering on close stops the relationship", () => {
 	offModal();
 });
 
-Deno.test("a self-owning overlay terminates instead of looping", () => {
+test("a self-owning overlay terminates instead of looping", () => {
 	// Pathological but cheap to guard: a trigger rendered inside its own panel would make the
 	// ownership walk cycle forever inside a pointerdown handler.
 	const body = node("body");
@@ -210,7 +211,7 @@ Deno.test("a self-owning overlay terminates instead of looping", () => {
 	}
 });
 
-Deno.test("containerOwnsNode — a focus trap sees a panel its own subtree opened", () => {
+test("containerOwnsNode — a focus trap sees a panel its own subtree opened", () => {
 	// The focus counterpart of the containment bug. A trap testing `container.contains(activeElement)`
 	// reads focus landing in a portalled child panel as an ESCAPE and yanks it back, which made every
 	// control in that panel unreachable by keyboard.
@@ -236,7 +237,7 @@ Deno.test("containerOwnsNode — a focus trap sees a panel its own subtree opene
 	}
 });
 
-Deno.test("containerOwnsNode — an unrelated overlay is still an escape", () => {
+test("containerOwnsNode — an unrelated overlay is still an escape", () => {
 	// The trap must keep working: focus in an overlay opened from the PAGE is a genuine escape and
 	// still has to be pulled back, or the dialog stops being modal.
 	const body = node("body");
@@ -258,7 +259,7 @@ Deno.test("containerOwnsNode — an unrelated overlay is still an escape", () =>
 	}
 });
 
-Deno.test("a null target is never inside anything", () => {
+test("a null target is never inside anything", () => {
 	const body = node("body");
 	const panel = node("panel", body);
 	const off = registerOverlay("x", { panel: () => as(panel), trigger: () => null });
@@ -278,7 +279,7 @@ Deno.test("a null target is never inside anything", () => {
  * moment it met an overlay with no trigger, which reported every click inside the picker as OUTSIDE
  * the ticket modal — so the first click anywhere in the picker closed both.
  */
-Deno.test("a click inside a triggerless child modal is inside its opener", () => {
+test("a click inside a triggerless child modal is inside its opener", () => {
 	const body = node("body");
 	const ticketLayer = portal("ticketPortal", body);
 	const ticketPanel = node("ticketPanel", ticketLayer);
@@ -312,7 +313,7 @@ Deno.test("a click inside a triggerless child modal is inside its opener", () =>
  * PANEL — which is why clicking it used to dismiss every ancestor. The two directions are asymmetric
  * on purpose, and both halves are asserted here: inside for the opener, outside for the owner.
  */
-Deno.test("a child's backdrop is inside its opener but outside itself", () => {
+test("a child's backdrop is inside its opener but outside itself", () => {
 	const body = node("body");
 	const ticketPanel = node("ticketPanel", body);
 	const pickerLayer = portal("pickerPortal", body);
@@ -349,7 +350,7 @@ Deno.test("a child's backdrop is inside its opener but outside itself", () => {
  * still reach the parent. A fix that kept ancestors open by deafening them would pass the bug report
  * and strand every modal underneath.
  */
-Deno.test("closing a child modal leaves the parent open and still dismissable", () => {
+test("closing a child modal leaves the parent open and still dismissable", () => {
 	const body = node("body");
 	const ticketPanel = node("ticketPanel", body);
 	const pickerLayer = portal("pickerPortal", body);
@@ -386,7 +387,7 @@ Deno.test("closing a child modal leaves the parent open and still dismissable", 
  * An overlay with a live trigger on the page is not a child of whatever happened to be open when it
  * appeared — otherwise a header menu opened over a modal would deafen that modal permanently.
  */
-Deno.test("a live trigger outranks open order", () => {
+test("a live trigger outranks open order", () => {
 	const body = node("body");
 	const modalPanel = node("modalPanel", body);
 	const pageTrigger = node("pageTrigger", body);
@@ -413,7 +414,7 @@ Deno.test("a live trigger outranks open order", () => {
  * in place inside the tab that mounted it, so ownership is DOM-derived rather than order-derived.
  * Asserted against a decoy that registered later, which open order alone would have chosen.
  */
-Deno.test("a host node names the opener exactly, even out of open order", () => {
+test("a host node names the opener exactly, even out of open order", () => {
 	const body = node("body");
 	const ticketPanel = node("ticketPanel", body);
 	const pickerHost = node("pickerHost", ticketPanel); // rendered in place, inside the ticket
@@ -445,7 +446,7 @@ Deno.test("a host node names the opener exactly, even out of open order", () => 
 });
 
 /** Three deep with a triggerless middle link: modal → picker (no trigger) → its own Select. */
-Deno.test("ownership survives a triggerless link mid-chain", () => {
+test("ownership survives a triggerless link mid-chain", () => {
 	const body = node("body");
 	const modalPanel = node("modalPanel", body);
 	const pickerPanel = node("pickerPanel", body);
@@ -472,7 +473,7 @@ Deno.test("ownership survives a triggerless link mid-chain", () => {
  * in the picker as an escape and yanks it back, making every control in the picker unreachable by
  * keyboard — the same defect as the click bug, one channel over.
  */
-Deno.test("containerOwnsNode — a trap stands aside for a triggerless child it opened", () => {
+test("containerOwnsNode — a trap stands aside for a triggerless child it opened", () => {
 	const body = node("body");
 	const ticketPanel = node("ticketPanel", body);
 	const pickerPanel = node("pickerPanel", body);

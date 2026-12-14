@@ -8,6 +8,7 @@ import type {
 	ServiceItem,
 } from "@projective/types/explore";
 import { embeddingHashOf, embeddingTextOf, estimateEmbeddingTokens } from "./embedding-text.ts";
+import { test } from "@projective/testing";
 
 const OWNER: ExploreOwner = { handle: "@juno", name: "Juno Park", avatar: "", kind: "freelancer" };
 
@@ -83,7 +84,7 @@ const PROFILE: ProfileItem = {
 	delivered: 3,
 };
 
-Deno.test("embeddingTextOf — a service reads type · title · category · skills · summary · model · delivery", () => {
+test("embeddingTextOf — a service reads type · title · category · skills · summary · model · delivery", () => {
 	assertEquals(
 		embeddingTextOf(SERVICE),
 		"Service: Brand identity sprint · Category: branding · Skills: Brand identity, Logo design · " +
@@ -91,7 +92,7 @@ Deno.test("embeddingTextOf — a service reads type · title · category · skil
 	);
 });
 
-Deno.test("embeddingTextOf — a listing's tags and search description join its text, once each", () => {
+test("embeddingTextOf — a listing's tags and search description join its text, once each", () => {
 	assertEquals(
 		embeddingTextOf(SERVICE, {
 			tags: ["Rebrand", "rebrand ", " logos"],
@@ -109,7 +110,7 @@ Deno.test("embeddingTextOf — a listing's tags and search description join its 
 	);
 });
 
-Deno.test("embeddingTextOf — each type gets its own label and only the fields it has", () => {
+test("embeddingTextOf — each type gets its own label and only the fields it has", () => {
 	assertEquals(
 		embeddingTextOf(PRODUCT),
 		"Product: Dashboard blocks · Category: templates · Figma dashboard components.",
@@ -131,7 +132,7 @@ Deno.test("embeddingTextOf — each type gets its own label and only the fields 
 	assertMatch(embeddingTextOf({ ...PROFILE, type: "businesses" }), /^Business: /);
 });
 
-Deno.test("embeddingTextOf — deterministic, and blind to fields it does not read", () => {
+test("embeddingTextOf — deterministic, and blind to fields it does not read", () => {
 	assertEquals(embeddingTextOf(SERVICE), embeddingTextOf({ ...SERVICE }));
 	assertEquals(
 		embeddingTextOf(SERVICE),
@@ -140,14 +141,14 @@ Deno.test("embeddingTextOf — deterministic, and blind to fields it does not re
 	);
 });
 
-Deno.test("embeddingTextOf — long summaries are cut, never mid surrogate pair", () => {
+test("embeddingTextOf — long summaries are cut, never mid surrogate pair", () => {
 	const long = embeddingTextOf({ ...ARTICLE, summary: "word ".repeat(2000) });
 	assert(long.length <= 2000);
 	const emoji = embeddingTextOf({ ...ARTICLE, summary: "😀".repeat(1500) });
 	assert(!/[\uD800-\uDBFF]$/.test(emoji), "a dangling high surrogate is invalid UTF-16");
 });
 
-Deno.test("embeddingHashOf — a stable SHA-256 hex that moves with the text", async () => {
+test("embeddingHashOf — a stable SHA-256 hex that moves with the text", async () => {
 	assertEquals(
 		await embeddingHashOf("abc"),
 		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -157,7 +158,7 @@ Deno.test("embeddingHashOf — a stable SHA-256 hex that moves with the text", a
 	assertNotEquals(a, await embeddingHashOf(embeddingTextOf({ ...SERVICE, title: "Logo sprint" })));
 });
 
-Deno.test("estimateEmbeddingTokens — about four characters a token, plus the document prompt", () => {
+test("estimateEmbeddingTokens — about four characters a token, plus the document prompt", () => {
 	assertEquals(estimateEmbeddingTokens(""), 8);
 	assertEquals(estimateEmbeddingTokens("x".repeat(400)), 108);
 });

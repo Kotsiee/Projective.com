@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { RESTRICTED_REFUSAL, type UserContext } from "@projective/types/auth";
 import { handler as promotion } from "../routes/api/catalogue/promotion.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * catalogue-promotion-routes_test — the HTTP contract of `/api/catalogue/promotion` (Decision #454):
@@ -36,7 +37,7 @@ async function call(
 }
 // #endregion
 
-Deno.test("promotion route: signed out is a 401 on every verb", async () => {
+test("promotion route: signed out is a 401 on every verb", async () => {
 	for (const verb of ["GET", "POST", "DELETE"] as const) {
 		const body = verb === "POST" ? { id: "svc-x", surface: "explore_home" } : undefined;
 		const { status } = await call(verb, "/api/catalogue/promotion?id=svc-x", {}, body);
@@ -44,13 +45,13 @@ Deno.test("promotion route: signed out is a 401 on every verb", async () => {
 	}
 });
 
-Deno.test("promotion route: a read or a stop without an id is a 400", async () => {
+test("promotion route: a read or a stop without an id is a 400", async () => {
 	for (const verb of ["GET", "DELETE"] as const) {
 		assertEquals((await call(verb, "/api/catalogue/promotion", signedIn)).status, 400, verb);
 	}
 });
 
-Deno.test("promotion route: a surface the doors do not sell is a 422 keyed by field", async () => {
+test("promotion route: a surface the doors do not sell is a 422 keyed by field", async () => {
 	for (const surface of ["view_rail", "sidebar", null]) {
 		const { status, body } = await call("POST", "/api/catalogue/promotion", signedIn, {
 			id: "svc-x",
@@ -61,7 +62,7 @@ Deno.test("promotion route: a surface the doors do not sell is a 422 keyed by fi
 	}
 });
 
-Deno.test("promotion route: a restricted account cannot promote", async () => {
+test("promotion route: a restricted account cannot promote", async () => {
 	const { status, body } = await call("POST", "/api/catalogue/promotion", minor, {
 		id: "svc-x",
 		surface: "explore_home",

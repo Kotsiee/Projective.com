@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { PublicMetricsSchema } from "@projective/types/marketing";
 import { handler } from "@web/routes/api/public/metrics.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * `GET | HEAD | OPTIONS /api/public/metrics` — the wire contract the landing page and `/about`
@@ -17,15 +19,15 @@ async function call(method: string, headers: Record<string, string> = {}): Promi
 }
 
 function withMocks<T>(run: () => Promise<T>): Promise<T> {
-	const previous = Deno.env.get("USE_MOCKS");
-	Deno.env.set("USE_MOCKS", "true");
+	const previous = process.env.USE_MOCKS;
+	process.env.USE_MOCKS = "true";
 	return run().finally(() => {
-		if (previous === undefined) Deno.env.delete("USE_MOCKS");
-		else Deno.env.set("USE_MOCKS", previous);
+		if (previous === undefined) delete process.env.USE_MOCKS;
+		else process.env.USE_MOCKS = previous;
 	});
 }
 
-Deno.test("GET /api/public/metrics: the PublicMetrics shape in the flat envelope, publicly cacheable", () =>
+test("GET /api/public/metrics: the PublicMetrics shape in the flat envelope, publicly cacheable", () =>
 	withMocks(async () => {
 		const res = await call("GET");
 		assertEquals(res.status, 200);
@@ -42,7 +44,7 @@ Deno.test("GET /api/public/metrics: the PublicMetrics shape in the flat envelope
 		assert(res.headers.get("ETag"));
 	}));
 
-Deno.test("HEAD /api/public/metrics: GET's headers without the body; If-None-Match revalidates", () =>
+test("HEAD /api/public/metrics: GET's headers without the body; If-None-Match revalidates", () =>
 	withMocks(async () => {
 		const get = await call("GET");
 		const head = await call("HEAD");
@@ -54,7 +56,7 @@ Deno.test("HEAD /api/public/metrics: GET's headers without the body; If-None-Mat
 		assertEquals(again.status, 304);
 	}));
 
-Deno.test("OPTIONS /api/public/metrics: advertises the read verbs only", async () => {
+test("OPTIONS /api/public/metrics: advertises the read verbs only", async () => {
 	const res = await call("OPTIONS");
 	assertEquals(res.status, 204);
 	assertEquals(res.headers.get("Allow"), "GET, HEAD, OPTIONS");

@@ -14,6 +14,7 @@ import {
 	readFeedBody,
 	toFxRecordAnswer,
 } from "./fx-feed.ts";
+import { test } from "@projective/testing";
 
 /**
  * FxService.refreshRates — the daily FX feed (FBP DB17; Decision #337, ruling M5 (f); Decision #471),
@@ -97,7 +98,7 @@ const now = () => NOW;
 // #endregion
 
 // #region The acceptance
-Deno.test("refreshRates: a full feed records 12 rows, each exactly as quoted", () =>
+test("refreshRates: a full feed records 12 rows, each exactly as quoted", () =>
 	withoutKv(async () => {
 		const door = fakeDoor();
 		const result = await FxService.refreshRates({
@@ -127,7 +128,7 @@ Deno.test("refreshRates: a full feed records 12 rows, each exactly as quoted", (
 		assertEquals(door.log, [{ level: "metric", reason: null }]);
 	}));
 
-Deno.test("refreshRates: a feed missing a currency records none and logs", () =>
+test("refreshRates: a feed missing a currency records none and logs", () =>
 	withoutKv(async () => {
 		const door = fakeDoor();
 		const missing = body().replace(/"NGN": [0-9.]+, /, "");
@@ -150,7 +151,7 @@ Deno.test("refreshRates: a feed missing a currency records none and logs", () =>
 		assertEquals(door.log, [{ level: "error", reason: "currency_missing" }]);
 	}));
 
-Deno.test("refreshRates: a replay records nothing", () =>
+test("refreshRates: a replay records nothing", () =>
 	withoutKv(async () => {
 		const door = fakeDoor();
 		const feed = fixtureFxFeed(body());
@@ -164,7 +165,7 @@ Deno.test("refreshRates: a replay records nothing", () =>
 // #endregion
 
 // #region Every other refusal
-Deno.test("refreshRates: a failed fetch, a missing feed and a wrong base record nothing and log", () =>
+test("refreshRates: a failed fetch, a missing feed and a wrong base record nothing and log", () =>
 	withoutKv(async () => {
 		const failing: FxFeedAdapter = {
 			provider: "vendor",
@@ -191,7 +192,7 @@ Deno.test("refreshRates: a failed fetch, a missing feed and a wrong base record 
 		}
 	}));
 
-Deno.test("refreshRates: an unreachable door is a 503, never a silent success", () =>
+test("refreshRates: an unreachable door is a 503, never a silent success", () =>
 	withoutKv(async () => {
 		const result = await FxService.refreshRates({
 			feed: fixtureFxFeed(body()),
@@ -202,7 +203,7 @@ Deno.test("refreshRates: an unreachable door is a 503, never a silent success", 
 		assertEquals(result.status, 503);
 	}));
 
-Deno.test("checkFxFeed: refuses what the column could not hold exactly, and an impossible as_of", () => {
+test("checkFxFeed: refuses what the column could not hold exactly, and an impossible as_of", () => {
 	const snapshot = (rates: Record<string, string>, asOf = AS_OF, provider = "fixture") => ({
 		...readFeedBody(body(), provider),
 		asOf,
@@ -228,18 +229,18 @@ Deno.test("checkFxFeed: refuses what the column could not hold exactly, and an i
 // #endregion
 
 // #region The exact parse
-Deno.test("parseJsonExact: a JSON number reaches the feed as its own text", () => {
+test("parseJsonExact: a JSON number reaches the feed as its own text", () => {
 	const parsed = parseJsonExact('{"a": 1.27123456789012345678, "b": [1.10, 2034.5], "c": "x"}');
 	assertEquals(parsed, { a: "1.27123456789012345678", b: ["1.10", "2034.5"], c: "x" });
 });
 
-Deno.test("readFeedBody: the display currencies only, Unix seconds read as an instant", () => {
+test("readFeedBody: the display currencies only, Unix seconds read as an instant", () => {
 	const snapshot = readFeedBody(body({}, { as_of: 1795449600 }), "fixture");
 	assertEquals(snapshot.asOf, new Date(1795449600 * 1000).toISOString());
 	assertEquals(Object.keys(snapshot.rates).sort(), [...FEED_CURRENCIES].sort());
 });
 
-Deno.test("toFxRecordAnswer: the door's two answers map, and any other shape is an error", () => {
+test("toFxRecordAnswer: the door's two answers map, and any other shape is an error", () => {
 	assertEquals(
 		toFxRecordAnswer({ recorded: 12, quotes: 12, provider: "fixture", as_of: AS_OF, replay: false })
 			.recorded,

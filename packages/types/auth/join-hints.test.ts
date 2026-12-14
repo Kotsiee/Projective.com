@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { IndividualJoinSchema, EnterpriseJoinSchema } from "./join.ts";
+import { test } from "@projective/testing";
 
 const individual = {
 	type: "individual",
@@ -29,7 +30,7 @@ const enterprise = {
 	acceptTerms: true,
 };
 
-Deno.test("join hints: a supported locale and display currency are kept, canonical", () => {
+test("join hints: a supported locale and display currency are kept, canonical", () => {
 	const parsed = IndividualJoinSchema.parse({
 		...individual,
 		locale: "fr_fr",
@@ -39,7 +40,7 @@ Deno.test("join hints: a supported locale and display currency are kept, canonic
 	assertEquals(parsed.displayCurrency, "EUR");
 });
 
-Deno.test("join hints: unsupported values are dropped, never refused", () => {
+test("join hints: unsupported values are dropped, never refused", () => {
 	const parsed = IndividualJoinSchema.safeParse({
 		...individual,
 		locale: "xx-YY",
@@ -50,13 +51,13 @@ Deno.test("join hints: unsupported values are dropped, never refused", () => {
 	assertEquals(parsed.data?.displayCurrency, undefined);
 });
 
-Deno.test("join hints: absent hints leave the account on the defaults", () => {
+test("join hints: absent hints leave the account on the defaults", () => {
 	const parsed = IndividualJoinSchema.parse(individual);
 	assertEquals(parsed.locale, undefined);
 	assertEquals(parsed.displayCurrency, undefined);
 });
 
-Deno.test("join hints: an enterprise owner's hints are read too", () => {
+test("join hints: an enterprise owner's hints are read too", () => {
 	const parsed = EnterpriseJoinSchema.parse({
 		...enterprise,
 		locale: "ja-JP",

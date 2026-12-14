@@ -6,12 +6,14 @@
 import { assertEquals } from "@std/assert";
 import { DISPLAY_CURRENCIES, PLATFORM_BASE_CURRENCY } from "../finance/fx.ts";
 import { SUPPORTED_LOCALES } from "./locales.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const SEED = new URL(
 	"../../../supabase/migrations/00005050_seed_reference_data.sql",
 	import.meta.url,
 );
-const seed = Deno.readTextFileSync(SEED).replace(/\r\n/g, "\n");
+const seed = readFileSync(SEED, "utf8").replace(/\r\n/g, "\n");
 
 /** The text of the INSERT statement into `table`, up to its terminating `;`. */
 function insertInto(table: string): string {
@@ -20,12 +22,12 @@ function insertInto(table: string): string {
 	return statement[0];
 }
 
-Deno.test("org.supported_locales seeds exactly SUPPORTED_LOCALES, in order", () => {
+test("org.supported_locales seeds exactly SUPPORTED_LOCALES, in order", () => {
 	const tags = [...insertInto("org.supported_locales").matchAll(/\('([^']+)'\)/g)].map((m) => m[1]);
 	assertEquals(tags, [...SUPPORTED_LOCALES]);
 });
 
-Deno.test("finance.fx_rates seeds both directions for every offered display currency", () => {
+test("finance.fx_rates seeds both directions for every offered display currency", () => {
 	const pairs = new Set(
 		[...insertInto("finance.fx_rates").matchAll(/\('([A-Z]{3})', '([A-Z]{3})'/g)].map((m) =>
 			`${m[1]}>${m[2]}`

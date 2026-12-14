@@ -13,6 +13,8 @@ import {
 } from "@projective/types/finance";
 import type * as DevContextModule from "./dev-context.ts";
 import type * as DevSeamModule from "@web/utils/dev-seam.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Seam-free import
 // `dev-context.ts` reaches `@web/utils/dev.ts` twice (through `dev-seam.ts` and `logger.ts`), whose
@@ -30,7 +32,7 @@ function dataUrl(source: string, type: "typescript" | "javascript"): string {
 
 /** Rewrite every import specifier of `source` (read from `file`) through `swap`, else resolve it. */
 async function rewrite(file: URL, swap: (spec: string) => string | null): Promise<string> {
-	let source = await Deno.readTextFile(file);
+	let source = await readFile(file, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		const target = swap(spec) ??
@@ -109,14 +111,14 @@ async function withDocument(fn: (root: ReturnType<typeof fakeRoot>) => void | Pr
 // #endregion
 
 // #region Defaults and options
-Deno.test("walletAurora — the inert default is auto", () => {
+test("walletAurora — the inert default is auto", () => {
 	assertEquals(ctx.DEV_DEFAULTS.walletAurora, "auto");
 	assertEquals(ctx.devOverrides.value.walletAurora, "auto");
 });
 // #endregion
 
 // #region reflect()
-Deno.test("reflect — writes data-dev-wallet-aurora only while it overrides, and deletes it", async () => {
+test("reflect — writes data-dev-wallet-aurora only while it overrides, and deletes it", async () => {
 	await withDocument((root) => {
 		ctx.patchDevContext({ enabled: true, walletAurora: "animated" });
 		assertEquals(root.attributes.get(ATTR), "animated");
@@ -133,7 +135,7 @@ Deno.test("reflect — writes data-dev-wallet-aurora only while it overrides, an
 	});
 });
 
-Deno.test("reflect — switching simulation off deletes the attribute; switching it on restores it", async () => {
+test("reflect — switching simulation off deletes the attribute; switching it on restores it", async () => {
 	await withDocument((root) => {
 		ctx.patchDevContext({ enabled: true, walletAurora: "animated" });
 		ctx.setDevEnabled(false);
@@ -145,7 +147,7 @@ Deno.test("reflect — switching simulation off deletes the attribute; switching
 	});
 });
 
-Deno.test("reflect — a reset deletes the attribute and returns the store to auto", async () => {
+test("reflect — a reset deletes the attribute and returns the store to auto", async () => {
 	await withDocument((root) => {
 		ctx.patchDevContext({ enabled: true, walletAurora: "static" });
 		ctx.resetDevContext();
@@ -154,7 +156,7 @@ Deno.test("reflect — a reset deletes the attribute and returns the store to au
 	});
 });
 
-Deno.test("reflect — subscribers receive the decoded value on every change", async () => {
+test("reflect — subscribers receive the decoded value on every change", async () => {
 	await withDocument(() => {
 		const seen: Array<string | undefined> = [];
 		const stop = seam.subscribeDevSeam((state) => seen.push(state?.walletAurora));
@@ -169,7 +171,7 @@ Deno.test("reflect — subscribers receive the decoded value on every change", a
 	});
 });
 
-Deno.test("hydrate — a blob saved before the axis existed reads as auto", async () => {
+test("hydrate — a blob saved before the axis existed reads as auto", async () => {
 	await withDocument((root) => {
 		globalThis.sessionStorage.setItem(
 			"pj.session.dev.contextOverrides",
@@ -184,7 +186,7 @@ Deno.test("hydrate — a blob saved before the axis existed reads as auto", asyn
 // #endregion
 
 // #region Read side
-Deno.test("readDevSeam — an unknown attribute value reads as auto", async () => {
+test("readDevSeam — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devWalletAurora = "webgl";
@@ -192,7 +194,7 @@ Deno.test("readDevSeam — an unknown attribute value reads as auto", async () =
 	});
 });
 
-Deno.test("readDevSeam — a production build never reads the axis or subscribes", async () => {
+test("readDevSeam — a production build never reads the axis or subscribes", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devWalletAurora = "animated";
@@ -243,7 +245,7 @@ function lastPaymentCookie(writes: readonly string[]): string | undefined {
 	return writes.filter((w) => w.startsWith(`${CHECKOUT_PAYMENT_SIM_COOKIE}=`)).at(-1);
 }
 
-Deno.test("checkoutPayment — the inert default is ok; every other option is a simulation the route reads", () => {
+test("checkoutPayment — the inert default is ok; every other option is a simulation the route reads", () => {
 	assertEquals(ctx.DEV_DEFAULTS.checkoutPayment, "ok");
 	assertEquals(ctx.DEV_CHECKOUT_PAYMENTS.map((o) => o.value), [
 		"ok",
@@ -260,7 +262,7 @@ Deno.test("checkoutPayment — the inert default is ok; every other option is a 
 	}
 });
 
-Deno.test("checkoutPayment — reflect writes the attribute and the cookie while it simulates, and deletes both", async () => {
+test("checkoutPayment — reflect writes the attribute and the cookie while it simulates, and deletes both", async () => {
 	await withCookieJar((root, writes) => {
 		ctx.patchDevContext({ enabled: true, checkoutPayment: "declined" });
 		assertEquals(root.attributes.get(PAYMENT_ATTR), "declined");
@@ -287,7 +289,7 @@ Deno.test("checkoutPayment — reflect writes the attribute and the cookie while
 	});
 });
 
-Deno.test("checkoutPayment — switching simulation off deletes the attribute and removes the cookie", async () => {
+test("checkoutPayment — switching simulation off deletes the attribute and removes the cookie", async () => {
 	await withCookieJar((root, writes) => {
 		ctx.patchDevContext({ enabled: true, checkoutPayment: "timeout" });
 		ctx.setDevEnabled(false);
@@ -299,7 +301,7 @@ Deno.test("checkoutPayment — switching simulation off deletes the attribute an
 	});
 });
 
-Deno.test("checkoutPayment — an unknown attribute or cookie value reads as no simulation", async () => {
+test("checkoutPayment — an unknown attribute or cookie value reads as no simulation", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devCheckoutPayment = "refund";
@@ -319,7 +321,7 @@ function lastFxCookie(writes: readonly string[]): string | undefined {
 	return writes.filter((w) => w.startsWith(`${FX_CHECKOUT_OVERRIDE_COOKIE}=`)).at(-1);
 }
 
-Deno.test("fxCheckout — the inert default is auto; on and off are overrides the server reads", () => {
+test("fxCheckout — the inert default is auto; on and off are overrides the server reads", () => {
 	assertEquals(ctx.DEV_DEFAULTS.fxCheckout, "auto");
 	assertEquals(ctx.DEV_FX_CHECKOUTS.map((o) => o.value), ["auto", "on", "off"]);
 	for (const { value } of ctx.DEV_FX_CHECKOUTS) {
@@ -327,7 +329,7 @@ Deno.test("fxCheckout — the inert default is auto; on and off are overrides th
 	}
 });
 
-Deno.test("fxCheckout — reflect writes the attribute and the cookie while it overrides, and deletes both", async () => {
+test("fxCheckout — reflect writes the attribute and the cookie while it overrides, and deletes both", async () => {
 	await withCookieJar((root, writes) => {
 		ctx.patchDevContext({ enabled: true, fxCheckout: "on" });
 		assertEquals(root.attributes.get(FX_ATTR), "on");
@@ -347,7 +349,7 @@ Deno.test("fxCheckout — reflect writes the attribute and the cookie while it o
 	});
 });
 
-Deno.test("fxCheckout — switching simulation off deletes the attribute and removes the cookie", async () => {
+test("fxCheckout — switching simulation off deletes the attribute and removes the cookie", async () => {
 	await withCookieJar((root, writes) => {
 		ctx.patchDevContext({ enabled: true, fxCheckout: "on" });
 		ctx.setDevEnabled(false);
@@ -359,7 +361,7 @@ Deno.test("fxCheckout — switching simulation off deletes the attribute and rem
 	});
 });
 
-Deno.test("fxCheckout — an unknown attribute or cookie value reads as no override", async () => {
+test("fxCheckout — an unknown attribute or cookie value reads as no override", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devFxCheckout = "maybe";
@@ -374,7 +376,7 @@ Deno.test("fxCheckout — an unknown attribute or cookie value reads as no overr
 // #region fileAccess (the inspector's Access tab, Decision #402)
 const FILE_ACCESS_ATTR = "data-dev-file-access";
 
-Deno.test("fileAccess — reflect writes the standing while it simulates, and deletes it on auto and off", async () => {
+test("fileAccess — reflect writes the standing while it simulates, and deletes it on auto and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.fileAccess, "auto");
 		ctx.patchDevContext({ enabled: true, fileAccess: "editor" });
@@ -391,7 +393,7 @@ Deno.test("fileAccess — reflect writes the standing while it simulates, and de
 	});
 });
 
-Deno.test("fileAccess — an unknown attribute value reads as auto", async () => {
+test("fileAccess — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devFileAccess = "admin";
@@ -404,7 +406,7 @@ Deno.test("fileAccess — an unknown attribute value reads as auto", async () =>
 const FAIR_EXIT_FLOOR_ATTR = "data-dev-fair-exit-floor";
 const FAIR_EXIT_WINDOW_ATTR = "data-dev-fair-exit-window";
 
-Deno.test("fairExitFloor / fairExitWindow — reflect writes each while it simulates, and deletes it on auto and off", async () => {
+test("fairExitFloor / fairExitWindow — reflect writes each while it simulates, and deletes it on auto and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.fairExitFloor, "auto");
 		assertEquals(ctx.DEV_DEFAULTS.fairExitWindow, "auto");
@@ -435,7 +437,7 @@ Deno.test("fairExitFloor / fairExitWindow — reflect writes each while it simul
 	});
 });
 
-Deno.test("fairExitFloor / fairExitWindow — an unknown attribute value reads as auto", async () => {
+test("fairExitFloor / fairExitWindow — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devFairExitFloor = "75";
@@ -449,7 +451,7 @@ Deno.test("fairExitFloor / fairExitWindow — an unknown attribute value reads a
 // #region dueDateProposal (PM-WP6)
 const DUE_DATE_PROPOSAL_ATTR = "data-dev-due-date-proposal";
 
-Deno.test("dueDateProposal — reflect writes it while it simulates, and deletes it on auto and off", async () => {
+test("dueDateProposal — reflect writes it while it simulates, and deletes it on auto and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.dueDateProposal, "auto");
 		assertEquals(ctx.DEV_DUE_DATE_PROPOSALS.map((o) => o.value), [
@@ -474,7 +476,7 @@ Deno.test("dueDateProposal — reflect writes it while it simulates, and deletes
 	});
 });
 
-Deno.test("dueDateProposal — an unknown attribute value reads as auto", async () => {
+test("dueDateProposal — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devDueDateProposal = "maybe";
@@ -486,7 +488,7 @@ Deno.test("dueDateProposal — an unknown attribute value reads as auto", async 
 // #region stageStart (PM-D7b, Decision #608)
 const STAGE_START_ATTR = "data-dev-stage-start";
 
-Deno.test("stageStart — reflect writes it while it simulates, and deletes it on auto and off", async () => {
+test("stageStart — reflect writes it while it simulates, and deletes it on auto and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.stageStart, "auto");
 		assertEquals(ctx.DEV_STAGE_STARTS.map((o) => o.value), [
@@ -511,7 +513,7 @@ Deno.test("stageStart — reflect writes it while it simulates, and deletes it o
 	});
 });
 
-Deno.test("stageStart — an unknown attribute value reads as auto", async () => {
+test("stageStart — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devStageStart = "closed";
@@ -523,7 +525,7 @@ Deno.test("stageStart — an unknown attribute value reads as auto", async () =>
 // #region termsAcceptance (the re-accept gate, server-side through a cookie, Decision #446)
 const TERMS_ATTR = "data-dev-terms";
 
-Deno.test("termsAcceptance — auto is inert; due and current reach the server through pj.dev.terms", async () => {
+test("termsAcceptance — auto is inert; due and current reach the server through pj.dev.terms", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.termsAcceptance, "auto");
 	assertEquals(ctx.DEV_TERMS_ACCEPTANCES.map((o) => o.value), ["auto", "due", "current"]);
 	const last = (writes: readonly string[]) => writes.filter((w) => w.startsWith("pj.dev.terms=")).at(-1);
@@ -548,7 +550,7 @@ Deno.test("termsAcceptance — auto is inert; due and current reach the server t
 // #region captcha (the auth forms' bot check, server-side through a cookie, Decision #447)
 const CAPTCHA_ATTR = "data-dev-captcha";
 
-Deno.test("captcha — auto is inert; pass, fail and interactive reach the server through pj.dev.captcha", async () => {
+test("captcha — auto is inert; pass, fail and interactive reach the server through pj.dev.captcha", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.captcha, "auto");
 	assertEquals(ctx.DEV_CAPTCHAS.map((o) => o.value), ["auto", "pass", "fail", "interactive"]);
 	const last = (writes: readonly string[]) => writes.filter((w) => w.startsWith("pj.dev.captcha=")).at(-1);
@@ -573,7 +575,7 @@ Deno.test("captcha — auto is inert; pass, fail and interactive reach the serve
 // #region malware (the upload scan's verdict, server-side through a cookie, T&S SN1)
 const MALWARE_ATTR = "data-dev-malware";
 
-Deno.test("malware — auto is inert; clean, infected, macros, encrypted and unavailable reach the server through pj.dev.malware", async () => {
+test("malware — auto is inert; clean, infected, macros, encrypted and unavailable reach the server through pj.dev.malware", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.malware, "auto");
 	assertEquals(ctx.DEV_MALWARE.map((o) => o.value), [
 		"auto",
@@ -612,7 +614,7 @@ Deno.test("malware — auto is inert; clean, infected, macros, encrypted and una
 // #region moderation (the publication gate's verdict, server-side through a cookie, T&S SN3)
 const MODERATION_ATTR = "data-dev-moderation";
 
-Deno.test("moderation — auto is inert; clean, flagged, suggestive and unavailable reach the server through pj.dev.moderation", async () => {
+test("moderation — auto is inert; clean, flagged, suggestive and unavailable reach the server through pj.dev.moderation", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.moderation, "auto");
 	assertEquals(ctx.DEV_MODERATION.map((o) => o.value), [
 		"auto",
@@ -649,7 +651,7 @@ Deno.test("moderation — auto is inert; clean, flagged, suggestive and unavaila
 // #region reportsDesk (the reviewer desk's preview, server-side through a cookie, T&S R3)
 const REPORTS_DESK_ATTR = "data-dev-reports-desk";
 
-Deno.test("reportsDesk — auto is inert; samples and empty reach the server through pj.dev.reports", async () => {
+test("reportsDesk — auto is inert; samples and empty reach the server through pj.dev.reports", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.reportsDesk, "auto");
 	assertEquals(ctx.DEV_REPORTS_DESKS.map((o) => o.value), ["auto", "samples", "empty"]);
 	const last = (writes: readonly string[]) =>
@@ -675,7 +677,7 @@ Deno.test("reportsDesk — auto is inert; samples and empty reach the server thr
 // #region noticeForm (the copyright notice form's preview, server-side through a cookie, SC8)
 const NOTICE_FORM_ATTR = "data-dev-notice-form";
 
-Deno.test("noticeForm — auto is inert; open reaches the server through pj.dev.notice", async () => {
+test("noticeForm — auto is inert; open reaches the server through pj.dev.notice", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.noticeForm, "auto");
 	assertEquals(ctx.DEV_NOTICE_FORMS.map((o) => o.value), ["auto", "open"]);
 	const last = (writes: readonly string[]) =>
@@ -701,7 +703,7 @@ Deno.test("noticeForm — auto is inert; open reaches the server through pj.dev.
 // #region sso (the Enterprise SSO entry, server-side through a cookie, Decision #336 S7 (b))
 const SSO_ATTR = "data-dev-sso";
 
-Deno.test("sso — auto is inert; on and off reach the server through pj.dev.sso", async () => {
+test("sso — auto is inert; on and off reach the server through pj.dev.sso", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.sso, "auto");
 	assertEquals(ctx.DEV_SSO.map((o) => o.value), ["auto", "on", "off"]);
 	const last = (writes: readonly string[]) =>
@@ -727,7 +729,7 @@ Deno.test("sso — auto is inert; on and off reach the server through pj.dev.sso
 // #region pricingViewer (/pricing's held plan and opening plane, server-side through a cookie, SBP S6)
 const PRICING_VIEWER_ATTR = "data-dev-pricing-viewer";
 
-Deno.test("pricingViewer — auto is inert; every other position reaches /pricing through pj.dev.pricing", async () => {
+test("pricingViewer — auto is inert; every other position reaches /pricing through pj.dev.pricing", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.pricingViewer, "auto");
 	assertEquals(ctx.DEV_PRICING_VIEWERS.map((o) => o.value), [
 		"auto",
@@ -761,7 +763,7 @@ Deno.test("pricingViewer — auto is inert; every other position reaches /pricin
 // #region planCheckout (/pricing's return notice, server-side through its own cookie, SBP S4)
 const PLAN_CHECKOUT_ATTR = "data-dev-plan-checkout";
 
-Deno.test("planCheckout — auto is inert; a forced notice reaches /pricing through pj.dev.plan-checkout", async () => {
+test("planCheckout — auto is inert; a forced notice reaches /pricing through pj.dev.plan-checkout", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.planCheckout, "auto");
 	assertEquals(ctx.DEV_PLAN_CHECKOUTS.map((o) => o.value), [
 		"auto",
@@ -792,7 +794,7 @@ Deno.test("planCheckout — auto is inert; a forced notice reaches /pricing thro
 // #region aal (a stub session's two-step assurance, server-side through a cookie, Decision #612)
 const AAL_ATTR = "data-dev-aal";
 
-Deno.test("aal — auto is inert; aal1 and aal2 reach the server through pj.dev.aal", async () => {
+test("aal — auto is inert; aal1 and aal2 reach the server through pj.dev.aal", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.aal, "auto");
 	assertEquals(ctx.DEV_AAL.map((o) => o.value), ["auto", "aal1", "aal2"]);
 	const last = (writes: readonly string[]) =>
@@ -819,7 +821,7 @@ Deno.test("aal — auto is inert; aal1 and aal2 reach the server through pj.dev.
 const DELIVERY_ATTR = "data-dev-notification-delivery";
 const DELIVERY_COOKIE = "pj.dev.notification-delivery";
 
-Deno.test("notificationDelivery — auto is inert; live and off reach the server through pj.dev.notification-delivery", async () => {
+test("notificationDelivery — auto is inert; live and off reach the server through pj.dev.notification-delivery", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.notificationDelivery, "auto");
 	assertEquals(ctx.DEV_NOTIFICATION_DELIVERIES.map((o) => o.value), ["auto", "live", "off"]);
 	const last = (writes: readonly string[]) =>
@@ -847,7 +849,7 @@ Deno.test("notificationDelivery — auto is inert; live and off reach the server
 // #region reliabilityHistory (PM-WP5b, Decision #609)
 const RELIABILITY_HISTORY_ATTR = "data-dev-reliability-history";
 
-Deno.test("reliabilityHistory — reflect writes the position while it simulates, and deletes it on auto and off", async () => {
+test("reliabilityHistory — reflect writes the position while it simulates, and deletes it on auto and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.reliabilityHistory, "auto");
 		assertEquals(ctx.DEV_RELIABILITY_HISTORIES.map((o) => o.value), [
@@ -869,7 +871,7 @@ Deno.test("reliabilityHistory — reflect writes the position while it simulates
 	});
 });
 
-Deno.test("reliabilityHistory — an unknown attribute value reads as auto", async () => {
+test("reliabilityHistory — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devReliabilityHistory = "elite";
@@ -881,7 +883,7 @@ Deno.test("reliabilityHistory — an unknown attribute value reads as auto", asy
 // #region bankPayout (FBP SV8, Decision #337 ruling M9: the wallet's failed-bank-payout notice)
 const BANK_PAYOUT_ATTR = "data-dev-bank-payout";
 
-Deno.test("bankPayout — reflect writes the outcome while it simulates, and deletes it on auto, reset and off", async () => {
+test("bankPayout — reflect writes the outcome while it simulates, and deletes it on auto, reset and off", async () => {
 	await withDocument((root) => {
 		assertEquals(ctx.DEV_DEFAULTS.bankPayout, "auto");
 		assertEquals(ctx.DEV_BANK_PAYOUTS.map((o) => o.value), ["auto", "failed", "repaid"]);
@@ -907,7 +909,7 @@ Deno.test("bankPayout — reflect writes the outcome while it simulates, and del
 	});
 });
 
-Deno.test("bankPayout — an unknown attribute value reads as auto", async () => {
+test("bankPayout — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devBankPayout = "bounced";
@@ -925,7 +927,7 @@ function lastCookie(writes: readonly string[], name: string): string | undefined
 	return writes.filter((w) => w.startsWith(`${name}=`)).at(-1);
 }
 
-Deno.test("walletVerification + walletProcessor — every option is one the wallet read parses, auto the default", () => {
+test("walletVerification + walletProcessor — every option is one the wallet read parses, auto the default", () => {
 	assertEquals(ctx.DEV_DEFAULTS.walletVerification, "auto");
 	assertEquals(ctx.DEV_DEFAULTS.walletProcessor, "auto");
 	assertEquals(ctx.DEV_WALLET_VERIFICATIONS.map((o) => o.value), [
@@ -946,7 +948,7 @@ Deno.test("walletVerification + walletProcessor — every option is one the wall
 	assertEquals(walletDevSimFrom("bogus", "down"), { verification: "auto", processor: "down" });
 });
 
-Deno.test("walletVerification + walletProcessor — reflect writes the attributes and cookies while they simulate, and deletes both", async () => {
+test("walletVerification + walletProcessor — reflect writes the attributes and cookies while they simulate, and deletes both", async () => {
 	await withCookieJar((root, writes) => {
 		ctx.patchDevContext({ enabled: true, walletVerification: "pending", walletProcessor: "down" });
 		assertEquals(root.attributes.get(VERIFICATION_ATTR), "pending");
@@ -992,7 +994,7 @@ Deno.test("walletVerification + walletProcessor — reflect writes the attribute
 	});
 });
 
-Deno.test("walletVerification + walletProcessor — an unknown attribute value reads as auto", async () => {
+test("walletVerification + walletProcessor — an unknown attribute value reads as auto", async () => {
 	await withDocument((root) => {
 		root.dataset.devPersona = "client";
 		root.dataset.devWalletVerification = "kyc";

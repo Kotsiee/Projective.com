@@ -7,6 +7,7 @@ import {
 	unsupportedReason,
 	zipEntryNames,
 } from "./sniff.ts";
+import { test } from "@projective/testing";
 
 function bytes(...parts: Array<number[] | string>): Uint8Array {
 	const out: number[] = [];
@@ -18,26 +19,26 @@ function bytes(...parts: Array<number[] | string>): Uint8Array {
 	return new Uint8Array(out);
 }
 
-Deno.test("sniffBytes: recognises the four processable stills", () => {
+test("sniffBytes: recognises the four processable stills", () => {
 	assertEquals(sniffBytes(bytes([0xff, 0xd8, 0xff, 0xe0]))?.mime, "image/jpeg");
 	assertEquals(sniffBytes(bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a]))?.mime, "image/png");
 	assertEquals(sniffBytes(bytes("GIF89a"))?.mime, "image/gif");
 	assertEquals(sniffBytes(bytes("RIFF", [1, 2, 3, 4], "WEBP"))?.mime, "image/webp");
 });
 
-Deno.test("sniffBytes: ISO-BMFF brands tell AVIF/HEIC stills from MP4/MOV video", () => {
+test("sniffBytes: ISO-BMFF brands tell AVIF/HEIC stills from MP4/MOV video", () => {
 	assertEquals(sniffBytes(bytes([0, 0, 0, 24], "ftypavif"))?.mime, "image/avif");
 	assertEquals(sniffBytes(bytes([0, 0, 0, 24], "ftypheic"))?.mime, "image/heic");
 	assertEquals(sniffBytes(bytes([0, 0, 0, 24], "ftypisom"))?.mime, "video/mp4");
 	assertEquals(sniffBytes(bytes([0, 0, 0, 20], "ftypqt  "))?.mime, "video/quicktime");
 });
 
-Deno.test("sniffBytes: EBML is WebM when the doctype says so, Matroska otherwise", () => {
+test("sniffBytes: EBML is WebM when the doctype says so, Matroska otherwise", () => {
 	assertEquals(sniffBytes(bytes([0x1a, 0x45, 0xdf, 0xa3], "....webm"))?.mime, "video/webm");
 	assertEquals(sniffBytes(bytes([0x1a, 0x45, 0xdf, 0xa3], "matroska"))?.mime, "video/x-matroska");
 });
 
-Deno.test("sniffBytes: executables and markup are recognised so they can be refused by name", () => {
+test("sniffBytes: executables and markup are recognised so they can be refused by name", () => {
 	assertEquals(sniffBytes(bytes("MZ"))?.family, "executable");
 	assertEquals(sniffBytes(bytes([0x7f], "ELF"))?.family, "executable");
 	assertEquals(sniffBytes(bytes("  <svg xmlns"))?.family, "markup");
@@ -45,12 +46,12 @@ Deno.test("sniffBytes: executables and markup are recognised so they can be refu
 	assertEquals(sniffBytes(bytes('<?xml version="1.0"?><feed>'))?.mime, "application/xml");
 });
 
-Deno.test("sniffBytes: a renamed file is judged by its bytes — a PNG called .jpg is a PNG", () => {
+test("sniffBytes: a renamed file is judged by its bytes — a PNG called .jpg is a PNG", () => {
 	assertEquals(sniffBytes(bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a]))?.ext, "png");
 	assertEquals(sniffBytes(bytes("just some text")), null);
 });
 
-Deno.test("unsupportedReason: processable formats pass; videos only where video is allowed", () => {
+test("unsupportedReason: processable formats pass; videos only where video is allowed", () => {
 	assertEquals(unsupportedReason(sniffBytes(bytes([0xff, 0xd8, 0xff])), false), null);
 	const mp4 = sniffBytes(bytes([0, 0, 0, 24], "ftypisom"));
 	assertEquals(unsupportedReason(mp4, true), null);
@@ -136,7 +137,7 @@ function ole2(streams: string[], clsid?: number[]): Uint8Array {
 	return b;
 }
 
-Deno.test("sniffBytes: PDF, ZIP and OLE2 are recognised from their leading bytes", () => {
+test("sniffBytes: PDF, ZIP and OLE2 are recognised from their leading bytes", () => {
 	assertEquals(sniffBytes(bytes("%PDF-1.7"))?.mime, "application/pdf");
 	assertEquals(sniffBytes(bytes("%PDF-1.7"))?.family, "document");
 	assertEquals(sniffBytes(bytes("PK", [3, 4]))?.family, "archive");
@@ -147,7 +148,7 @@ Deno.test("sniffBytes: PDF, ZIP and OLE2 are recognised from their leading bytes
 	);
 });
 
-Deno.test("refineSniff: an Office Open XML ZIP is its document kind, macro-enabled with a vbaProject.bin", () => {
+test("refineSniff: an Office Open XML ZIP is its document kind, macro-enabled with a vbaProject.bin", () => {
 	const docx = zip(["[Content_Types].xml", "_rels/.rels", "word/document.xml"]);
 	assertEquals(zipEntryNames(docx), ["[Content_Types].xml", "_rels/.rels", "word/document.xml"]);
 	const refined = refineSniff(sniffBytes(docx.subarray(0, 64)), docx);
@@ -165,7 +166,7 @@ Deno.test("refineSniff: an Office Open XML ZIP is its document kind, macro-enabl
 	assertEquals(refineSniff(sniffBytes(plain.subarray(0, 64)), plain)?.family, "archive");
 });
 
-Deno.test("refineSniff: OLE2 is a legacy Office kind by its streams; a Windows Installer is a program", () => {
+test("refineSniff: OLE2 is a legacy Office kind by its streams; a Windows Installer is a program", () => {
 	const doc = ole2(["WordDocument", "Macros"]);
 	const refined = refineSniff(sniffBytes(doc.subarray(0, 64)), doc);
 	assertEquals([refined?.ext, refined?.macros], ["doc", true]);
@@ -192,7 +193,7 @@ Deno.test("refineSniff: OLE2 is a legacy Office kind by its streams; a Windows I
 	assertEquals(refineSniff(sniffBytes(msi.subarray(0, 64)), msi)?.family, "executable");
 });
 
-Deno.test("refineSniff: a PDF with a ZIP appended is judged by its first bytes — a PDF", () => {
+test("refineSniff: a PDF with a ZIP appended is judged by its first bytes — a PDF", () => {
 	const polyglot = zip(
 		["[Content_Types].xml", "word/document.xml"],
 		enc.encode("%PDF-1.4\n%%EOF\n"),
@@ -202,7 +203,7 @@ Deno.test("refineSniff: a PDF with a ZIP appended is judged by its first bytes �
 	assertEquals([refined?.mime, refined?.family], ["application/pdf", "document"]);
 });
 
-Deno.test("unsupportedReason: documents and archives are not profile media", () => {
+test("unsupportedReason: documents and archives are not profile media", () => {
 	assert(
 		unsupportedReason(sniffBytes(bytes("%PDF-1.7")), false)?.includes("Documents and archives"),
 	);
@@ -211,7 +212,7 @@ Deno.test("unsupportedReason: documents and archives are not profile media", () 
 // #endregion
 
 // #region isPasswordProtected (Decision #662)
-Deno.test("isPasswordProtected: a ZIP with an encrypted entry, a password-saved Office file, an encrypted PDF", () => {
+test("isPasswordProtected: a ZIP with an encrypted entry, a password-saved Office file, an encrypted PDF", () => {
 	const plain = zip(["a.txt", "b.txt"]);
 	const lockedZip = plain.slice();
 	// Mark the second central-directory entry encrypted (general-purpose flag bit 0).

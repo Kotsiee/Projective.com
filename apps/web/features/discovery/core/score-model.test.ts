@@ -27,6 +27,8 @@ import {
 	unlockLine,
 	weekDeltaLabel,
 } from "./score-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The Discovery Score card's model (Decision #675): the figures, the two-segment bar, the rows with
@@ -35,8 +37,9 @@ import {
  */
 
 // #region Copy pinned to the SQL
-const SQL = Deno.readTextFileSync(
+const SQL = readFileSync(
 	new URL("../../../../../supabase/migrations/00001400_functions_search.sql", import.meta.url),
+	"utf8",
 ).replace(/\r\n/g, "\n");
 
 function fnBody(fn: string): string {
@@ -68,7 +71,7 @@ const SHARED_FACTORS = [
 	"fn_discovery_standing_factor",
 ];
 
-Deno.test("the simulation's step titles are the SQL's, step for step", () => {
+test("the simulation's step titles are the SQL's, step for step", () => {
 	const titles = (copy: typeof FREELANCER_STEP_COPY) =>
 		Object.fromEntries(Object.entries(copy).map(([id, c]) => [id, c.title]));
 	assertEquals(
@@ -78,7 +81,7 @@ Deno.test("the simulation's step titles are the SQL's, step for step", () => {
 	assertEquals(titles(TEAM_STEP_COPY), sqlStepTitles("fn_compute_team_discovery_score"));
 });
 
-Deno.test("the simulation's subtitles are strings the SQL emits", () => {
+test("the simulation's subtitles are strings the SQL emits", () => {
 	for (const copy of [FREELANCER_STEP_COPY, TEAM_STEP_COPY]) {
 		for (const [id, c] of Object.entries(copy)) {
 			for (const branch of [c.open, c.done, c.partial]) {
@@ -92,7 +95,7 @@ Deno.test("the simulation's subtitles are strings the SQL emits", () => {
 	}
 });
 
-Deno.test("the simulation's signal and factor titles are the SQL's", () => {
+test("the simulation's signal and factor titles are the SQL's", () => {
 	const pick = (subject: DiscoverySubjectType) =>
 		Object.fromEntries(
 			Object.entries(signalCopy(subject, "/x")).map(([id, s]) => [id, s.title]),
@@ -109,14 +112,14 @@ Deno.test("the simulation's signal and factor titles are the SQL's", () => {
 // #endregion
 
 // #region Figures
-Deno.test("pointsLabel — what is still open on a step, the whole step once done", () => {
+test("pointsLabel — what is still open on a step, the whole step once done", () => {
 	assertEquals(pointsLabel(12, 0, false), "+12 pts");
 	assertEquals(pointsLabel(10, 6, false), "+4 pts");
 	assertEquals(pointsLabel(5, 5, true), "+5 pts");
 	assertEquals(pointsLabel(3, 2, false), "+1 pt", "one point is singular");
 });
 
-Deno.test("weekDeltaLabel — signed, and absent without history", () => {
+test("weekDeltaLabel — signed, and absent without history", () => {
 	assertEquals(weekDeltaLabel(null), null);
 	assertEquals(weekDeltaLabel(0), "No change this week");
 	assertEquals(weekDeltaLabel(3), "+3 pts this week");
@@ -125,7 +128,7 @@ Deno.test("weekDeltaLabel — signed, and absent without history", () => {
 	assertEquals(weekDeltaLabel(-1), "−1 pt this week");
 });
 
-Deno.test("scoreBar — each phase from its own points; growth only once setup is finished", () => {
+test("scoreBar — each phase from its own points; growth only once setup is finished", () => {
 	const bar = (phase: "setup" | "growth", setupPoints: number, growthPoints: number) =>
 		scoreBar({ phase, setupPoints, growthPoints });
 	assertEquals(bar("setup", 0, 0), { setup: 0, growth: 0 });
@@ -139,7 +142,7 @@ Deno.test("scoreBar — each phase from its own points; growth only once setup i
 // #endregion
 
 // #region The card's model
-Deno.test("simulatedScore — every position parses and lands in the phase and tier it names", () => {
+test("simulatedScore — every position parses and lands in the phase and tier it names", () => {
 	const expected = {
 		account: ["setup", "foundation"],
 		gated: ["setup", "foundation"],
@@ -162,7 +165,7 @@ Deno.test("simulatedScore — every position parses and lands in the phase and t
 	}
 });
 
-Deno.test("Phase 2: its steps as rows; identity and payout each unlock Explore, no second control", () => {
+test("Phase 2: its steps as rows; identity and payout each unlock Explore, no second control", () => {
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "setup");
@@ -205,7 +208,7 @@ Deno.test("Phase 2: its steps as rows; identity and payout each unlock Explore, 
 	assertEquals(model.activeNote, "0 of 3 done");
 });
 
-Deno.test("setup sections — open steps first, completed last; the offers once Phase 3 opens", () => {
+test("setup sections — open steps first, completed last; the offers once Phase 3 opens", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
 	assertEquals(
 		model.sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]),
@@ -247,7 +250,7 @@ Deno.test("setup sections — open steps first, completed last; the offers once 
 	assert(team.rows.every((r) => r.id !== "setup_first_offer"));
 });
 
-Deno.test("a Phase 3 step done early stays hidden, but still counts", () => {
+test("a Phase 3 step done early stays hidden, but still counts", () => {
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const early = {
 		...s,
@@ -262,7 +265,7 @@ Deno.test("a Phase 3 step done early stays hidden, but still counts", () => {
 	assertEquals(model.score, s.score + 5);
 });
 
-Deno.test("setupSections — an alternative left over once its set is done is extra points", () => {
+test("setupSections — an alternative left over once its set is done is extra points", () => {
 	const s = simulatedScore("setup", "freelancer", "ren")!;
 	const checklist = s.checklist.map((item) =>
 		item.id === "setup_first_service" ? { ...item, earned: 5, completed: true } : item
@@ -284,7 +287,7 @@ Deno.test("setupSections — an alternative left over once its set is done is ex
 	]);
 });
 
-Deno.test("journeySteps — each phase's state and note, in order (Decision #690)", () => {
+test("journeySteps — each phase's state and note, in order (Decision #690)", () => {
 	const states = (position: Parameters<typeof simulatedScore>[0], subject: DiscoverySubjectType) =>
 		journeySteps(simulatedScore(position, subject, "ren")!).map((p) => [p.phase, p.state, p.note]);
 	assertEquals(states("account", "freelancer"), [
@@ -317,7 +320,7 @@ Deno.test("journeySteps — each phase's state and note, in order (Decision #690
 	assertEquals(states("gated", "team").map((p) => p[0]), ["Phase 2", "Phase 3", "Phase 4"]);
 });
 
-Deno.test("helpHref — the footer link opens the help page at the subject's own section (#716)", () => {
+test("helpHref — the footer link opens the help page at the subject's own section (#716)", () => {
 	assertEquals(
 		scoreCardModel(simulatedScore("gated", "freelancer", "ren")!).helpHref,
 		"/help/discovery-score",
@@ -328,7 +331,7 @@ Deno.test("helpHref — the footer link opens the help page at the subject's own
 	);
 });
 
-Deno.test("every row and part wears its step's glyph, never the plain ring (#716)", () => {
+test("every row and part wears its step's glyph, never the plain ring (#716)", () => {
 	for (const subject of ["freelancer", "team"] as const) {
 		for (
 			const position of [
@@ -362,7 +365,7 @@ Deno.test("every row and part wears its step's glyph, never the plain ring (#716
 	]);
 });
 
-Deno.test("checklistRow — a done step unlocks nothing and is no longer required", () => {
+test("checklistRow — a done step unlocks nothing and is no longer required", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	for (const item of s.checklist) {
 		const row = checklistRow(item, s.checklist);
@@ -371,7 +374,7 @@ Deno.test("checklistRow — a done step unlocks nothing and is no longer require
 	}
 });
 
-Deno.test("any one first offer finishes setup; the rest stay open as extra points", () => {
+test("any one first offer finishes setup; the rest stay open as extra points", () => {
 	const s = simulatedScore("emerging", "freelancer", "ren")!;
 	assertEquals(s.phase, "growth");
 	assertEquals(s.setupPoints, 36, "service and proposal in, product open");
@@ -389,7 +392,7 @@ Deno.test("any one first offer finishes setup; the rest stay open as extra point
 	assertEquals(model.complete, false);
 });
 
-Deno.test("growth: at most three actions, all actionable", () => {
+test("growth: at most three actions, all actionable", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "growth");
@@ -400,7 +403,7 @@ Deno.test("growth: at most three actions, all actionable", () => {
 	assertEquals(model.complete, false);
 });
 
-Deno.test("scoreGate — only the conditions no step carries, a freelancer's only", () => {
+test("scoreGate — only the conditions no step carries, a freelancer's only", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	assertEquals(scoreGate({ ...s, blockers: ["identity"] }), null);
 	const off = scoreGate({ ...s, blockers: ["availability", "visibility"] });
@@ -412,7 +415,7 @@ Deno.test("scoreGate — only the conditions no step carries, a freelancer's onl
 // #endregion
 
 // #region Atomic parts (Decision #687)
-Deno.test("the simulation's part titles are the SQL's, part for part", () => {
+test("the simulation's part titles are the SQL's, part for part", () => {
 	const sql = Object.fromEntries(
 		[
 			...fnBody("fn_compute_freelancer_discovery_score").matchAll(
@@ -426,7 +429,7 @@ Deno.test("the simulation's part titles are the SQL's, part for part", () => {
 	assertEquals(sim, sql);
 });
 
-Deno.test("a team's simulated profile parts are the SQL's, opening the console Profile (Decision #719)", () => {
+test("a team's simulated profile parts are the SQL's, opening the console Profile (Decision #719)", () => {
 	const sql = Object.fromEntries(
 		[
 			...fnBody("fn_compute_team_discovery_score").matchAll(
@@ -451,7 +454,7 @@ Deno.test("a team's simulated profile parts are the SQL's, opening the console P
 	);
 });
 
-Deno.test("parts: the profile step is a group of five 2-point rows, earned in the SQL's order", () => {
+test("parts: the profile step is a group of five 2-point rows, earned in the SQL's order", () => {
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const row = checklistRow(s.checklist.find((i) => i.id === "setup_profile")!);
 	assertEquals(row.parts.map((p) => [p.id, p.done, p.points]), [
@@ -471,7 +474,7 @@ Deno.test("parts: the profile step is a group of five 2-point rows, earned in th
 	assert(DiscoveryScoreSchema.safeParse(s).success, "the simulation parses as the door answers");
 });
 
-Deno.test("unlockLine — setup names both thresholds, growth the points left, none on the rails", () => {
+test("unlockLine — setup names both thresholds, growth the points left, none on the rails", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
 	assert(unlockLine(gated)!.startsWith("Finish setup to start Phase 4's growth points."));
 	assert(unlockLine(gated)!.includes("open at 50 once your identity and payouts are verified"));

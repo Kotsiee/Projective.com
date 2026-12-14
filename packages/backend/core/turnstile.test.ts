@@ -6,6 +6,7 @@ import {
 	type TurnstileVerifyInput,
 	verifyTurnstile,
 } from "./turnstile.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-18T12:00:00.000Z");
 const REAL_SITE = "0x4AAAAAAAreal-site";
@@ -43,7 +44,7 @@ const REAL_PASS = {
 	challenge_ts: "2026-11-18T11:58:30.000Z",
 };
 
-Deno.test("Cloudflare's test keys are recognised, real keys are not", () => {
+test("Cloudflare's test keys are recognised, real keys are not", () => {
 	for (
 		const key of [
 			...Object.values(TURNSTILE_TEST_KEYS.site),
@@ -56,7 +57,7 @@ Deno.test("Cloudflare's test keys are recognised, real keys are not", () => {
 	assertEquals(isTurnstileTestKey("XXXX-XXXX"), false);
 });
 
-Deno.test("the environment pair is used as given in development", () => {
+test("the environment pair is used as given in development", () => {
 	assertEquals(
 		resolveTurnstileKeys({
 			siteKey: REAL_SITE,
@@ -68,7 +69,7 @@ Deno.test("the environment pair is used as given in development", () => {
 	);
 });
 
-Deno.test("the placeholder counts as no key", () => {
+test("the placeholder counts as no key", () => {
 	assertEquals(
 		resolveTurnstileKeys({
 			siteKey: "XXXX-XXXX",
@@ -80,7 +81,7 @@ Deno.test("the placeholder counts as no key", () => {
 	);
 });
 
-Deno.test("test keys count as absent outside development", () => {
+test("test keys count as absent outside development", () => {
 	const keys = {
 		siteKey: TURNSTILE_TEST_KEYS.site.pass,
 		secretKey: TURNSTILE_TEST_KEYS.secret.pass,
@@ -96,7 +97,7 @@ Deno.test("test keys count as absent outside development", () => {
 	});
 });
 
-Deno.test("the dev override swaps in the matching test pair, in development only", () => {
+test("the dev override swaps in the matching test pair, in development only", () => {
 	const env = { siteKey: REAL_SITE, secretKey: REAL_SECRET };
 	assertEquals(resolveTurnstileKeys({ ...env, development: true, override: "fail" }), {
 		siteKey: TURNSTILE_TEST_KEYS.site.fail,
@@ -109,7 +110,7 @@ Deno.test("the dev override swaps in the matching test pair, in development only
 	assertEquals(resolveTurnstileKeys({ ...env, development: false, override: "pass" }), env);
 });
 
-Deno.test("no secret skips the check in development and refuses elsewhere", async () => {
+test("no secret skips the check in development and refuses elsewhere", async () => {
 	assertEquals(await verifyTurnstile(input({ secretKey: null, development: true })), {
 		ok: true,
 		skipped: true,
@@ -120,7 +121,7 @@ Deno.test("no secret skips the check in development and refuses elsewhere", asyn
 	});
 });
 
-Deno.test("a missing token is refused without calling Cloudflare", async () => {
+test("a missing token is refused without calling Cloudflare", async () => {
 	const { fetchImpl, sent } = replying(REAL_PASS);
 	assertEquals(await verifyTurnstile(input({ token: "  ", fetchImpl })), {
 		ok: false,
@@ -129,7 +130,7 @@ Deno.test("a missing token is refused without calling Cloudflare", async () => {
 	assertEquals(sent.length, 0);
 });
 
-Deno.test("a real pass on the right hostname and action is accepted", async () => {
+test("a real pass on the right hostname and action is accepted", async () => {
 	const { fetchImpl, sent } = replying(REAL_PASS);
 	assertEquals(await verifyTurnstile(input({ fetchImpl })), { ok: true, skipped: false });
 	assertEquals(sent[0].get("secret"), REAL_SECRET);
@@ -138,7 +139,7 @@ Deno.test("a real pass on the right hostname and action is accepted", async () =
 	assertEquals(sent[0].get("idempotency_key")?.length, 36);
 });
 
-Deno.test("a pass for another hostname, action or an old challenge is refused", async () => {
+test("a pass for another hostname, action or an old challenge is refused", async () => {
 	for (
 		const reply of [
 			{ ...REAL_PASS, hostname: "evil.example" },
@@ -153,7 +154,7 @@ Deno.test("a pass for another hostname, action or an old challenge is refused", 
 	}
 });
 
-Deno.test("a test-key pass is accepted only in development", async () => {
+test("a test-key pass is accepted only in development", async () => {
 	const reply = {
 		success: true,
 		hostname: "example.com",
@@ -170,7 +171,7 @@ Deno.test("a test-key pass is accepted only in development", async () => {
 	});
 });
 
-Deno.test("Cloudflare failing or unreachable is unavailable, not refused", async () => {
+test("Cloudflare failing or unreachable is unavailable, not refused", async () => {
 	assertEquals(await verifyTurnstile(input({ fetchImpl: replying({}, 500).fetchImpl })), {
 		ok: false,
 		reason: "unavailable",

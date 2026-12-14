@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { handler } from "../routes/api/finance/payments/[id]/refund.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * card-refund-route_test — `/api/finance/payments/:id/refund` is an operator's door and nobody else's
@@ -28,7 +29,7 @@ function call(method: "GET" | "POST", id: string, body?: unknown, state: State =
 
 const BODY = { amountMinor: 500, reason: "Support agreed", idempotencyKey: "probe-key-0001" };
 
-Deno.test("refund route: a malformed id is a 404 on both methods", async () => {
+test("refund route: a malformed id is a 404 on both methods", async () => {
 	for (const method of ["GET", "POST"] as const) {
 		const res = await call(method, "not-a-payment", method === "POST" ? BODY : undefined);
 		assertEquals(res.status, 404);
@@ -36,7 +37,7 @@ Deno.test("refund route: a malformed id is a 404 on both methods", async () => {
 	}
 });
 
-Deno.test("refund route: a caller with no session is a 404, never a 401", async () => {
+test("refund route: a caller with no session is a 404, never a 401", async () => {
 	const read = await call("GET", PAYMENT);
 	assertEquals(read.status, 404);
 	await read.body?.cancel();
@@ -48,7 +49,7 @@ Deno.test("refund route: a caller with no session is a 404, never a 401", async 
 	await byIntent.body?.cancel();
 });
 
-Deno.test("refund route: a POST with no session is refused before its body is read", async () => {
+test("refund route: a POST with no session is refused before its body is read", async () => {
 	const res = await call("POST", PAYMENT, { amountMinor: -1 });
 	assertEquals(res.status, 404);
 	await res.body?.cancel();

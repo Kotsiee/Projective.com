@@ -6,6 +6,7 @@ import {
 	toBillingView,
 	toInvoiceRow,
 } from "./BillingBackendService.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-10-10T12:00:00Z");
 
@@ -21,7 +22,7 @@ const settings = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-Deno.test("an issued invoice past its due date reads overdue, with what is owed", () => {
+test("an issued invoice past its due date reads overdue, with what is owed", () => {
 	const row = toInvoiceRow({
 		id: "00000000-0000-4000-8000-0000000000aa",
 		currency: "GBP",
@@ -35,7 +36,7 @@ Deno.test("an issued invoice past its due date reads overdue, with what is owed"
 	assertEquals([row.status, row.overdue, row.dueLabel, row.amountDueMinor], ["overdue", true, "Overdue 4 days", 30000]);
 });
 
-Deno.test("a paid invoice owes nothing, whatever was due", () => {
+test("a paid invoice owes nothing, whatever was due", () => {
 	const row = toInvoiceRow({
 		id: "00000000-0000-4000-8000-0000000000ab",
 		currency: "GBP",
@@ -47,7 +48,7 @@ Deno.test("a paid invoice owes nothing, whatever was due", () => {
 	assertEquals([row.amountDueMinor, row.dueLabel, row.overdue], [0, "Paid Oct 2", false]);
 });
 
-Deno.test("the floor warning reads the default-currency balance; monthly terms name the next invoice", () => {
+test("the floor warning reads the default-currency balance; monthly terms name the next invoice", () => {
 	const view = toBillingView({
 		settings: settings(),
 		balanceMinor: 49999,
@@ -72,7 +73,7 @@ Deno.test("the floor warning reads the default-currency balance; monthly terms n
 	assertEquals([perTransaction.belowFloor, perTransaction.nextInvoiceLabel, perTransaction.onAccount], [false, null, null]);
 });
 
-Deno.test("Pay is the database's call: the billing right alone does not offer it", () => {
+test("Pay is the database's call: the billing right alone does not offer it", () => {
 	const view = (over: Record<string, unknown>) =>
 		toBillingView({
 			settings: settings(over),
@@ -100,7 +101,7 @@ const DUE_ROW = {
 	billing_period_end: "2026-09-28T00:00:00Z",
 };
 
-Deno.test("a wallet that covers the invoice reads covered, with the balance after Pay", () => {
+test("a wallet that covers the invoice reads covered, with the balance after Pay", () => {
 	const row = toInvoiceRow(DUE_ROW, NOW, 887300);
 	assertEquals(
 		[row.covered, row.walletBalanceLabel, row.balanceAfterLabel, row.shortfallLabel],
@@ -108,7 +109,7 @@ Deno.test("a wallet that covers the invoice reads covered, with the balance afte
 	);
 });
 
-Deno.test("a wallet short of the invoice is not covered and names the shortfall", () => {
+test("a wallet short of the invoice is not covered and names the shortfall", () => {
 	const row = toInvoiceRow({ ...DUE_ROW, amount_due_cents: 1000000 }, NOW, 887300);
 	assertEquals([row.covered, row.balanceAfterLabel, row.shortfallLabel], [
 		false,
@@ -123,7 +124,7 @@ Deno.test("a wallet short of the invoice is not covered and names the shortfall"
 	]);
 });
 
-Deno.test("nothing due is neither covered nor short", () => {
+test("nothing due is neither covered nor short", () => {
 	const row = toInvoiceRow(
 		{ ...DUE_ROW, status: "paid", paid_at: "2026-10-02T09:00:00Z" },
 		NOW,
@@ -132,7 +133,7 @@ Deno.test("nothing due is neither covered nor short", () => {
 	assertEquals([row.covered, row.balanceAfterLabel, row.shortfallLabel], [false, null, null]);
 });
 
-Deno.test("an invoice reads its issue and due dates on their own", () => {
+test("an invoice reads its issue and due dates on their own", () => {
 	const row = toInvoiceRow(DUE_ROW, NOW, 0);
 	assertEquals(
 		[row.issuedAt, row.issuedLabel, row.dueDateLabel, row.dueLabel],
@@ -142,7 +143,7 @@ Deno.test("an invoice reads its issue and due dates on their own", () => {
 	assertEquals([bare.issuedAt, bare.issuedLabel, bare.dueDateLabel], [null, "—", "—"]);
 });
 
-Deno.test("an invoice in another currency is covered by the wallet in that currency", () => {
+test("an invoice in another currency is covered by the wallet in that currency", () => {
 	const view = toBillingView({
 		settings: settings({ currency: "usd" }),
 		balanceMinor: 887300,
@@ -164,7 +165,7 @@ Deno.test("an invoice in another currency is covered by the wallet in that curre
 	);
 });
 
-Deno.test("monthly invoicing is open unless the database says the plan refuses it", () => {
+test("monthly invoicing is open unless the database says the plan refuses it", () => {
 	const view = (over: Record<string, unknown>) =>
 		toBillingView({
 			settings: settings(over),
@@ -185,7 +186,7 @@ Deno.test("monthly invoicing is open unless the database says the plan refuses i
 	]);
 });
 
-Deno.test("a business that isn't active is a 409 in the reader's words, not an outage", () => {
+test("a business that isn't active is a 409 in the reader's words, not an outage", () => {
 	const res = billingRefusal({
 		code: "55000",
 		message: "business_not_active: publish the business first",
@@ -207,7 +208,7 @@ Deno.test("a business that isn't active is a 409 in the reader's words, not an o
 	]);
 });
 
-Deno.test("the invoice window keeps every payable invoice, however old, beside the newest 36", () => {
+test("the invoice window keeps every payable invoice, however old, beside the newest 36", () => {
 	const month = (i: number) => new Date(Date.UTC(2020, i, 1)).toISOString();
 	const paid = Array.from({ length: 40 }, (_, i) => ({
 		...DUE_ROW,
@@ -251,7 +252,7 @@ Deno.test("the invoice window keeps every payable invoice, however old, beside t
 	]);
 });
 
-Deno.test("an unverified business's Pay is a 403 naming kyb_required; another 403 names nothing", () => {
+test("an unverified business's Pay is a 403 naming kyb_required; another 403 names nothing", () => {
 	const res = billingRefusal({
 		code: "PK403",
 		message: "kyb_required: complete business verification (KYB) before paying from this account",
@@ -269,7 +270,7 @@ Deno.test("an unverified business's Pay is a 403 naming kyb_required; another 40
 	assertEquals([other.status, other.details], [403, undefined]);
 });
 
-Deno.test("an unverified business's monthly terms are a 403 naming kyb_required, as its Pay is", () => {
+test("an unverified business's monthly terms are a 403 naming kyb_required, as its Pay is", () => {
 	const res = billingRefusal({
 		code: "PK403",
 		message: "kyb_required: complete business verification (KYB) to settle on a monthly statement",
@@ -281,7 +282,7 @@ Deno.test("an unverified business's monthly terms are a 403 naming kyb_required,
 	]);
 });
 
-Deno.test("a Business Pro refusal names the entitlement for the upgrade notice", () => {
+test("a Business Pro refusal names the entitlement for the upgrade notice", () => {
 	const res = billingRefusal({
 		code: "PK402",
 		message: "entitlement: intervaled_invoicing: monthly invoicing is part of Business Pro",

@@ -8,6 +8,8 @@ import {
 	toAssetItem,
 	withMediaFacts,
 } from "./asset-row.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const ID = "f3f21bc4-161f-4c1a-94d9-d1d0376bc346";
 
@@ -75,16 +77,16 @@ const IMAGE_METADATA: AssetMetadata = {
 };
 
 // #region assetAddress
-Deno.test("assetAddress: a stored private image streams through the proxy, thumbnail at sm", () => {
+test("assetAddress: a stored private image streams through the proxy, thumbnail at sm", () => {
 	assertEquals(assetAddress(row(), "image"), {
 		url: `/api/media/proxy/${ID}`,
 		thumbnailUrl: `/api/media/proxy/${ID}?tier=sm`,
 	});
 });
 
-Deno.test("assetAddress: a public-bucket object is proxied too — no storage host or path", () => {
-	const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
-	Deno.env.set("SUPABASE_PUBLIC_URL", "https://storage.example.test");
+test("assetAddress: a public-bucket object is proxied too — no storage host or path", () => {
+	const previous = process.env.SUPABASE_PUBLIC_URL;
+	process.env.SUPABASE_PUBLIC_URL = "https://storage.example.test";
 	try {
 		const address = assetAddress(
 			row({ bucket_id: "avatars", storage_path: "u/brand.png" }),
@@ -95,12 +97,12 @@ Deno.test("assetAddress: a public-bucket object is proxied too — no storage ho
 		assertFalse(json.includes("avatars"));
 		assertEquals(address.url, `/api/media/proxy/${ID}`);
 	} finally {
-		if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
-		else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+		if (previous === undefined) delete process.env.SUPABASE_PUBLIC_URL;
+		else process.env.SUPABASE_PUBLIC_URL = previous;
 	}
 });
 
-Deno.test("assetAddress: a non-image has no thumbnail; an unsettled upload has no address", () => {
+test("assetAddress: a non-image has no thumbnail; an unsettled upload has no address", () => {
 	assertEquals(assetAddress(row({ mime_type: "video/webm" }), "video"), {
 		url: `/api/media/proxy/${ID}`,
 		thumbnailUrl: null,
@@ -110,7 +112,7 @@ Deno.test("assetAddress: a non-image has no thumbnail; an unsettled upload has n
 	}
 });
 
-Deno.test("assetAddress: a link and a mounted file keep their own URLs, trimmed", () => {
+test("assetAddress: a link and a mounted file keep their own URLs, trimmed", () => {
 	assertEquals(assetAddress(row({ source: "link", link_url: " https://example.org/a " }), "link"), {
 		url: "https://example.org/a",
 		thumbnailUrl: null,
@@ -130,18 +132,18 @@ Deno.test("assetAddress: a link and a mounted file keep their own URLs, trimmed"
 // #endregion
 
 // #region toAssetItem + withMediaFacts
-Deno.test("toAssetItem: a library row's assetId is its own id", () => {
+test("toAssetItem: a library row's assetId is its own id", () => {
 	const item = AssetItemSchema.parse(toAssetItem(row(), CTX));
 	assertEquals([item.id, item.assetId], [ID, ID]);
 	assertEquals(item.url, `/api/media/proxy/${ID}`);
 });
 
-Deno.test("toAssetItem: a key that is not a files.items id carries no assetId", () => {
+test("toAssetItem: a key that is not a files.items id carries no assetId", () => {
 	const item = AssetItemSchema.parse(toAssetItem(row({ id: "fixture-1" }), CTX));
 	assertEquals(item.assetId, null);
 });
 
-Deno.test("toAssetItem: a mounted connector row is read-only even to its owner; a link stays manageable", () => {
+test("toAssetItem: a mounted connector row is read-only even to its owner; a link stays manageable", () => {
 	const mounted = toAssetItem(
 		row({ source: "onedrive", external_web_url: "https://contoso.sharepoint.com/f" }),
 		CTX,
@@ -152,7 +154,7 @@ Deno.test("toAssetItem: a mounted connector row is read-only even to its owner; 
 	assertEquals([link.canManage, stored.canManage], [true, true]);
 });
 
-Deno.test("toAssetItem: only the person who added a mount may take it out of the library (#568 (c))", () => {
+test("toAssetItem: only the person who added a mount may take it out of the library (#568 (c))", () => {
 	const own = AssetItemSchema.parse(toAssetItem(row({ source: "google_drive" }), CTX));
 	const theirs = toAssetItem(row({ source: "google_drive", owner_user_id: "someone-else" }), CTX);
 	const signedOut = toAssetItem(row({ source: "google_drive" }), { ...CTX, viewerId: "" });
@@ -163,7 +165,7 @@ Deno.test("toAssetItem: only the person who added a mount may take it out of the
 	assertEquals([stored.canManage, stored.canUnmount], [true, undefined]);
 });
 
-Deno.test("toAssetItem: a library's owners and admins may take any member's mount out (#568 ruling 2)", () => {
+test("toAssetItem: a library's owners and admins may take any member's mount out (#568 ruling 2)", () => {
 	const admin = { ...CTX, managesLibrary: true };
 	const theirs = AssetItemSchema.parse(
 		toAssetItem(row({ source: "google_drive", owner_user_id: "someone-else" }), admin),
@@ -179,7 +181,7 @@ Deno.test("toAssetItem: a library's owners and admins may take any member's moun
 	);
 });
 
-Deno.test("toAssetItem: a console drive names a row's uploader; a personal library names nobody", () => {
+test("toAssetItem: a console drive names a row's uploader; a personal library names nobody", () => {
 	const maris = { id: CTX.viewerId, name: "Maris Delacroix", avatar: null, handle: "maris" };
 	const named = AssetItemSchema.parse(
 		toAssetItem(row(), { ...CTX, uploaders: new Map([[CTX.viewerId, maris]]) }),
@@ -193,7 +195,7 @@ Deno.test("toAssetItem: a console drive names a row's uploader; a personal libra
 	assertEquals(stranger.sender, null);
 });
 
-Deno.test("toAssetFolder: a mounted folder is read-only even to its owner", () => {
+test("toAssetFolder: a mounted folder is read-only even to its owner", () => {
 	const folder = (source: string, color: string | null = null) =>
 		toAssetFolder(
 			{
@@ -218,7 +220,7 @@ Deno.test("toAssetFolder: a mounted folder is read-only even to its owner", () =
 	assertEquals([folder("supabase").color, folder("supabase", "#3b82f6").color], [null, "#3b82f6"]);
 });
 
-Deno.test("withMediaFacts keeps a FileItem a FileItem and overlays the envelope", () => {
+test("withMediaFacts keeps a FileItem a FileItem and overlays the envelope", () => {
 	const base: FileItem = FileItemSchema.parse({
 		...toAssetItem(row(), CTX),
 		id: "link-row-1",
@@ -237,7 +239,7 @@ Deno.test("withMediaFacts keeps a FileItem a FileItem and overlays the envelope"
 	assertEquals(merged.sender.name, "Chloe");
 });
 
-Deno.test("withMediaFacts leaves a row nobody extracted untouched, with no envelope key", () => {
+test("withMediaFacts leaves a row nobody extracted untouched, with no envelope key", () => {
 	const base = toAssetItem(row(), CTX);
 	const merged = withMediaFacts(base, {});
 	assertEquals([merged.width, merged.height], [null, null]);

@@ -6,6 +6,8 @@ import {
 	type UserContext,
 } from "@projective/types/auth";
 import { ageOverrideOf, isRestrictedRequest, refuseIfRestricted } from "./age-gate.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const adult: UserContext = { ...GUEST_CONTEXT, role: "member", userId: "u1", restricted: false };
 const minor: UserContext = { ...adult, restricted: true };
@@ -16,19 +18,19 @@ function request(cookie?: string): Request {
 
 function withEnv(value: string | undefined, run: () => void | Promise<void>) {
 	return async () => {
-		const prior = Deno.env.get("DENO_ENV");
-		if (value === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", value);
+		const prior = process.env.DENO_ENV;
+		if (value === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = value;
 		try {
 			await run();
 		} finally {
-			if (prior === undefined) Deno.env.delete("DENO_ENV");
-			else Deno.env.set("DENO_ENV", prior);
+			if (prior === undefined) delete process.env.DENO_ENV;
+			else process.env.DENO_ENV = prior;
 		}
 	};
 }
 
-Deno.test(
+test(
 	"age gate: a restricted token is refused with the shared 403 copy",
 	withEnv("production", async () => {
 		const response = refuseIfRestricted(request(), minor);
@@ -42,7 +44,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"age gate: the switcher cookie overrides the token in development, both ways",
 	withEnv("development", () => {
 		assert(isRestrictedRequest(request("pj.dev.age=minor"), adult));
@@ -53,14 +55,14 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"age gate: an unset DENO_ENV is production, so the switcher cookie is ignored (IW-M1)",
 	withEnv(undefined, () => {
 		assertEquals(isRestrictedRequest(request("pj.dev.age=minor"), adult), false);
 	}),
 );
 
-Deno.test(
+test(
 	"age gate: production ignores the switcher cookie",
 	withEnv("production", () => {
 		assertEquals(isRestrictedRequest(request("pj.dev.age=minor"), adult), false);

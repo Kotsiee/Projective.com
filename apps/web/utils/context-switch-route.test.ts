@@ -6,6 +6,7 @@ import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts"
 import { ContextBackendService } from "@server/services/context/ContextBackendService.ts";
 import { handler as switchRoute } from "../routes/api/context/switch.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * `POST /api/context/switch` (IDENTITY LOW1 item 2, IW-L4): what the thin route refuses on its own
@@ -76,7 +77,7 @@ async function withStubs(
 // #endregion
 
 // #region Refused by the route
-Deno.test("a guest is a 401 before the body is read or the service called", async () => {
+test("a guest is a 401 before the body is read or the service called", async () => {
 	await withStubs(Promise.resolve(ok({})), async ({ switches }) => {
 		for (const state of [{}, { userContext: ALICE }] as State[]) {
 			// The second has a chrome context but no token: there is no session to switch.
@@ -88,7 +89,7 @@ Deno.test("a guest is a 401 before the body is read or the service called", asyn
 	});
 });
 
-Deno.test("a payload that fails the schema is a 422 the service never sees", async () => {
+test("a payload that fails the schema is a 422 the service never sees", async () => {
 	await withStubs(Promise.resolve(ok({})), async ({ switches }) => {
 		for (
 			const body of [
@@ -109,7 +110,7 @@ Deno.test("a payload that fails the schema is a 422 the service never sees", asy
 // #endregion
 
 // #region Refusals from the service
-Deno.test("a target that is not a row id is the service's 404 on contextId, with no re-issue", async () => {
+test("a target that is not a row id is the service's 404 on contextId, with no re-issue", async () => {
 	const stubbed = stub(
 		AuthBackendService,
 		"refreshSession",
@@ -129,7 +130,7 @@ Deno.test("a target that is not a row id is the service's 404 on contextId, with
 	}
 });
 
-Deno.test("a membership refusal reaches the body as the service mapped it", async () => {
+test("a membership refusal reaches the body as the service mapped it", async () => {
 	const refusal = fail(403, {
 		message: "You are not an active member of this team.",
 		errors: { contextId: "You are not an active member of this team." },
@@ -148,7 +149,7 @@ Deno.test("a membership refusal reaches the body as the service mapped it", asyn
 	});
 });
 
-Deno.test("the service is handed the session's token, never one from the body", async () => {
+test("the service is handed the session's token, never one from the body", async () => {
 	const switchStub = stub(
 		ContextBackendService,
 		"switchContext",
@@ -170,7 +171,7 @@ Deno.test("the service is handed the session's token, never one from the body", 
 // #endregion
 
 // #region claimsStale
-Deno.test("a switch with no refresh cookie succeeds but says the claims are stale", async () => {
+test("a switch with no refresh cookie succeeds but says the claims are stale", async () => {
 	await withStubs(
 		Promise.resolve(ok({}, { message: "Now acting personally." })),
 		async (counts) => {
@@ -188,7 +189,7 @@ Deno.test("a switch with no refresh cookie succeeds but says the claims are stal
 	);
 });
 
-Deno.test("a switch whose renewal is refused succeeds with claimsStale and the old cookies", async () => {
+test("a switch whose renewal is refused succeeds with claimsStale and the old cookies", async () => {
 	await withStubs(Promise.resolve(ok({})), async ({ refreshes }) => {
 		const res = await post(json({ contextType: "personal", contextId: null }), {
 			cookie: SIGNED_IN,

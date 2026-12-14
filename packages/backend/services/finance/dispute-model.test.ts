@@ -8,6 +8,7 @@ import {
 	toDisputeVaultRead,
 	vaultFilesOf,
 } from "./dispute-model.ts";
+import { test } from "@projective/testing";
 
 /*
  * finance.get_dispute → DisputeCase (Decision #212). A wrong mapping here would show a reader the wrong
@@ -87,7 +88,7 @@ function raw(over: Partial<RawDispute> = {}): RawDispute {
 }
 // #endregion
 
-Deno.test("a ruling maps with its settlement, labels and the reader's side", () => {
+test("a ruling maps with its settlement, labels and the reader's side", () => {
 	const d = toDisputeCase(raw());
 	if (!d) throw new Error("expected a case");
 	assertEquals(DisputeCaseSchema.safeParse(d).success, true);
@@ -102,7 +103,7 @@ Deno.test("a ruling maps with its settlement, labels and the reader's side", () 
 	assertEquals(d.projectSlug, "prj-abcdefghjk");
 });
 
-Deno.test("the room's log keeps what it can read and marks an email match as weak", () => {
+test("the room's log keeps what it can read and marks an email match as weak", () => {
 	const audit = toDisputeCase(raw())!.audit!;
 	assertEquals(audit.timeline, [
 		{ party: "host", action: "joined", at: "2026-10-13T10:00:00.000Z", weak: false },
@@ -110,7 +111,7 @@ Deno.test("the room's log keeps what it can read and marks an email match as wea
 	]);
 });
 
-Deno.test("the audit is clamped and a statement from an unknown party is dropped", () => {
+test("the audit is clamped and a statement from an unknown party is dropped", () => {
 	const d = toDisputeCase(raw())!;
 	assertEquals(d.audit?.claimantPresencePct, 100);
 	assertEquals(d.audit?.verdict, "ambiguous");
@@ -126,7 +127,7 @@ Deno.test("the audit is clamped and a statement from an unknown party is dropped
 	});
 });
 
-Deno.test("a deferred or by-fact settlement keeps its flags", () => {
+test("a deferred or by-fact settlement keeps its flags", () => {
 	const deferred = toDisputeCase(raw({
 		status: "resolved_release",
 		payee_share_bp: null,
@@ -142,13 +143,13 @@ Deno.test("a deferred or by-fact settlement keeps its flags", () => {
 	assertEquals(byFact.settlement?.refundMinor, 0);
 });
 
-Deno.test("an unknown status or role, or no row, is not a case", () => {
+test("an unknown status or role, or no row, is not a case", () => {
 	assertEquals(toDisputeCase(null), null);
 	assertEquals(toDisputeCase(raw({ status: "resolved" })), null);
 	assertEquals(toDisputeCase(raw({ role: "stranger" })), null);
 });
 
-Deno.test("a live case carries the actions the database offers", () => {
+test("a live case carries the actions the database offers", () => {
 	const d = toDisputeCase(raw({
 		status: "awaiting_response",
 		role: "respondent",
@@ -165,7 +166,7 @@ Deno.test("a live case carries the actions the database offers", () => {
 	assertEquals([d.canRespond, d.canEscalate, d.canResolve], [true, true, false]);
 });
 
-Deno.test("a ticket case maps its ticket, its window and its offers (PROJECTS EX2)", () => {
+test("a ticket case maps its ticket, its window and its offers (PROJECTS EX2)", () => {
 	const OFFER = "33333333-3333-4333-8333-333333333333";
 	const d = toDisputeCase(raw({
 		kind: "ticket",
@@ -220,7 +221,7 @@ Deno.test("a ticket case maps its ticket, its window and its offers (PROJECTS EX
 	assertEquals(DisputeCaseSchema.safeParse(d).success, true);
 });
 
-Deno.test("a ticket case with an unreadable side or window carries no ticket, and no offers by default", () => {
+test("a ticket case with an unreadable side or window carries no ticket, and no offers by default", () => {
 	const d = toDisputeCase(raw({
 		kind: "ticket",
 		ticket: {
@@ -240,7 +241,7 @@ Deno.test("a ticket case with an unreadable side or window carries no ticket, an
 	assertEquals(d.canOffer, false);
 });
 
-Deno.test("who could reach the room maps for an operator, and a party's read has none", () => {
+test("who could reach the room maps for an operator, and a party's read has none", () => {
 	assertEquals(toDisputeCase(raw({ room: { guarded: true, unmatched: 2 } }))!.room, {
 		guarded: true,
 		unmatched: 2,
@@ -253,7 +254,7 @@ Deno.test("who could reach the room maps for an operator, and a party's read has
 	assertEquals(toDisputeCase(raw())!.room, null);
 });
 
-Deno.test("the review SLA maps when present and reads null on an older row", () => {
+test("the review SLA maps when present and reads null on an older row", () => {
 	assertEquals(
 		toDisputeCase(raw({ review_by: "2026-10-16T11:00:00.000Z" }))!.reviewBy,
 		"2026-10-16T11:00:00.000Z",
@@ -289,7 +290,7 @@ function queueItem(over: Partial<RawQueueItem> = {}): RawQueueItem {
 	};
 }
 
-Deno.test("a queue row maps with its money, parties, deadline and counts", () => {
+test("a queue row maps with its money, parties, deadline and counts", () => {
 	const q = toDisputeQueue({
 		items: [queueItem()],
 		counts: { open: 1, awaiting_response: 2, under_review: 3, overdue: 1 },
@@ -305,7 +306,7 @@ Deno.test("a queue row maps with its money, parties, deadline and counts", () =>
 	assertEquals(q.counts, { open: 1, awaitingResponse: 2, underReview: 3, overdue: 1 });
 });
 
-Deno.test("a queue drops a status it does not list and only an under-review case is overdue", () => {
+test("a queue drops a status it does not list and only an under-review case is overdue", () => {
 	const q = toDisputeQueue({
 		items: [
 			queueItem({ status: "resolved_refund" }),
@@ -321,7 +322,7 @@ Deno.test("a queue drops a status it does not list and only an under-review case
 // #endregion
 
 // #region The Evidence Vault (PROJECTS EX3)
-Deno.test("a ticket case carries its vault's state and hash; a malformed hash carries none", () => {
+test("a ticket case carries its vault's state and hash; a malformed hash carries none", () => {
 	const HASH = "a".repeat(64);
 	const vault = { status: "ready", sha256: HASH, created_at: "2026-11-24T10:00:00.000Z" };
 	const d = toDisputeCase(raw({ kind: "ticket", vault }))!;
@@ -331,7 +332,7 @@ Deno.test("a ticket case carries its vault's state and hash; a malformed hash ca
 	assertEquals(toDisputeCase(raw())!.vault, null);
 });
 
-Deno.test("a vault read maps for its reader, and the copy list is every distinct, complete file", () => {
+test("a vault read maps for its reader, and the copy list is every distinct, complete file", () => {
 	const manifest = {
 		submissions: [
 			{

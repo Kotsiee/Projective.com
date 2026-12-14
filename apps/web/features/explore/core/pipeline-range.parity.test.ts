@@ -12,6 +12,7 @@ import { composeViewPage } from "@server/services/explore/live-view.ts";
 import { stagePreviewOf } from "@features/catalogue/core/stage-preview.ts";
 import { newMilestone } from "@features/catalogue/core/offer-model.ts";
 import { servicePriceParts } from "./pricing.ts";
+import { test } from "@projective/testing";
 
 // #region Fixture
 /** Standard per-ticket prices in minor units: odd cents, a zero-exponent and a three-exponent code. */
@@ -56,23 +57,23 @@ function minorSpan(currency: string, low: number | undefined, high: number | und
 for (const { currency, standard } of ROWS) {
 	const range = pipelineRange(standard, true);
 
-	Deno.test(`${currency} ${standard}: the explore card quotes the range`, () => {
+	test(`${currency} ${standard}: the explore card quotes the range`, () => {
 		const parts = servicePriceParts(pipelineItem(currency, standard));
 		assertEquals({ low: parts?.from.minor, high: parts?.to?.minor }, range);
 	});
 
-	Deno.test(`${currency} ${standard}: the /view lane quotes the range`, () => {
+	test(`${currency} ${standard}: the /view lane quotes the range`, () => {
 		const page = composeViewPage(EMPTY_CATALOG, pipelineItem(currency, standard) as never);
 		assertEquals(minorSpan(currency, page.pricing.min, page.pricing.max), range);
 	});
 
-	Deno.test(`${currency} ${standard}: the stage preview quotes the range`, () => {
+	test(`${currency} ${standard}: the stage preview quotes the range`, () => {
 		const [stage] = stagePreviewOf([newMilestone(1, "Stage")], currency, standard, true);
 		assertEquals(minorSpan(currency, stage.price.min, stage.price.max), range);
 	});
 }
 
-Deno.test("the /view lane prints the charged figures, cents and all", () => {
+test("the /view lane prints the charged figures, cents and all", () => {
 	const page = composeViewPage(EMPTY_CATALOG, pipelineItem("USD", 9_900) as never);
 	assertEquals(page.pricing.display, "$74.25 – $148.50");
 });

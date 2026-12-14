@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { HomeCreateAction, HomeSwitcherEntry } from "@projective/types/home";
 import type { MenuItem } from "@ui/types/mod.ts";
 import { homeActionModel, switcherModel } from "./home-header-menus.ts";
+import { test } from "@projective/testing";
 
 /**
  * The `/home` band's two menus (Decision #680): the acting-as switcher's rows, and the action menu
@@ -42,7 +43,7 @@ const keys = (rows: MenuItem[]) => rows.map((r) => (r.separator ? "|" : r.key));
 // #endregion
 
 // #region Switcher
-Deno.test("switcher: the person, then teams, then businesses; then starting one and the wallet", () => {
+test("switcher: the person, then teams, then businesses; then starting one and the wallet", () => {
 	const rows = switcherModel({
 		entries: ENTRIES,
 		createActions: CREATE,
@@ -66,7 +67,7 @@ Deno.test("switcher: the person, then teams, then businesses; then starting one 
 	assertEquals(rows.find((r) => r.key === "wallet")?.url, "/wallet?w=personal");
 });
 
-Deno.test("switcher: choosing a principal switches to it", () => {
+test("switcher: choosing a principal switches to it", () => {
 	const chosen: string[] = [];
 	const rows = switcherModel({
 		entries: ENTRIES,
@@ -81,7 +82,7 @@ Deno.test("switcher: choosing a principal switches to it", () => {
 // #endregion
 
 // #region Actions
-Deno.test("actions: a seller's starts, then availability and settings", () => {
+test("actions: a seller's starts, then availability and settings", () => {
 	const rows = homeActionModel({
 		createActions: CREATE,
 		proposalHref: "/explore?category=projects",
@@ -101,7 +102,7 @@ Deno.test("actions: a seller's starts, then availability and settings", () => {
 	assertEquals(rows.find((r) => r.key === "availability")?.url, "/@maris#availability");
 });
 
-Deno.test("actions: a team or business has workspace settings and no availability of its own", () => {
+test("actions: a team or business has workspace settings and no availability of its own", () => {
 	const rows = homeActionModel({
 		createActions: [CREATE[0]],
 		proposalHref: null,
@@ -113,7 +114,7 @@ Deno.test("actions: a team or business has workspace settings and no availabilit
 	assertEquals(rows.at(-1)?.label, "Workspace settings");
 });
 
-Deno.test("actions: with nothing to start, settings alone and no separator", () => {
+test("actions: with nothing to start, settings alone and no separator", () => {
 	const rows = homeActionModel({
 		createActions: [],
 		proposalHref: null,

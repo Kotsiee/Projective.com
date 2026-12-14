@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { parse } from "@std/toml";
 import { RESEND_COOLDOWN_S } from "./resend-cooldown.ts";
+import { test } from "@projective/testing";
+import { readFile, stat as fsStat } from "node:fs/promises";
 
 const ROOT = new URL("../../../../../", import.meta.url);
 const SUPABASE = new URL("supabase/", ROOT);
@@ -109,7 +111,7 @@ const GOTRUE_EMAILS: Record<string, GoTrueEmail> = {
 };
 // #endregion
 
-const config = parse(await Deno.readTextFile(new URL("config.toml", SUPABASE))) as {
+const config = parse(await readFile(new URL("config.toml", SUPABASE), "utf8")) as {
 	auth: {
 		email: {
 			max_frequency: string;
@@ -134,12 +136,12 @@ const bodies = new Map<string, string>(
 	await Promise.all(
 		wiredTypes.map(async ([type, e]) => {
 			const path = wired(type, e.section)?.content_path ?? "";
-			return [type, await Deno.readTextFile(contentUrl(e.section, path))] as const;
+			return [type, await readFile(contentUrl(e.section, path), "utf8")] as const;
 		}),
 	),
 );
 
-Deno.test("only inventoried GoTrue email types are wired", () => {
+test("only inventoried GoTrue email types are wired", () => {
 	for (const type of Object.keys(email.template)) {
 		assertEquals(GOTRUE_EMAILS[type]?.section, "template", `unknown template ${type}`);
 	}
@@ -148,25 +150,25 @@ Deno.test("only inventoried GoTrue email types are wired", () => {
 	}
 });
 
-Deno.test("every reachable type is wired with a subject and a template that exists", async () => {
+test("every reachable type is wired with a subject and a template that exists", async () => {
 	for (const [type, e] of wiredTypes) {
 		const entry = wired(type, e.section);
 		assert(entry, `${type} (${e.why}) is not wired`);
 		assert(entry.subject?.trim(), `${type} has no subject`);
 		assert(entry.content_path, `${type} has no content_path`);
-		const stat = await Deno.stat(contentUrl(e.section, entry.content_path));
-		assert(stat.isFile, `${type}: ${entry.content_path} is missing`);
+		const stat = await fsStat(contentUrl(e.section, entry.content_path));
+		assert(stat.isFile(), `${type}: ${entry.content_path} is missing`);
 		if (e.section === "notification") assertEquals(entry.enabled, true, `${type} is not enabled`);
 	}
 });
 
-Deno.test("an unreachable type stays unwired, so wiring one updates this inventory", () => {
+test("an unreachable type stays unwired, so wiring one updates this inventory", () => {
 	for (const [type, e] of Object.entries(GOTRUE_EMAILS)) {
 		if (e.reach === "unreachable") assertEquals(wired(type, e.section), undefined, type);
 	}
 });
 
-Deno.test("no template URL carries the address or other personal data", () => {
+test("no template URL carries the address or other personal data", () => {
 	const PII = /\{\{-?\s*\.(Email|NewEmail|OldEmail|SendingTo|Phone|OldPhone|Data)\b/;
 	for (const [type, html] of bodies) {
 		const urls = [
@@ -182,7 +184,7 @@ Deno.test("no template URL carries the address or other personal data", () => {
 	}
 });
 
-Deno.test("each template uses only the variables GoTrue passes its type", () => {
+test("each template uses only the variables GoTrue passes its type", () => {
 	for (const [type, html] of bodies) {
 		const allowed = new Set(GOTRUE_EMAILS[type].vars);
 		for (const action of html.matchAll(/\{\{(.*?)\}\}/g)) {
@@ -193,13 +195,13 @@ Deno.test("each template uses only the variables GoTrue passes its type", () => 
 	}
 });
 
-Deno.test("magic_link and email_change carry no link or code a caller could spend", () => {
+test("magic_link and email_change carry no link or code a caller could spend", () => {
 	for (const type of ["magic_link", "email_change"]) {
 		assertFalse(/\.(Token|TokenHash|ConfirmationURL)\b/.test(bodies.get(type) ?? ""), type);
 	}
 });
 
-Deno.test("every template shares the shell and footer of the originals", () => {
+test("every template shares the shell and footer of the originals", () => {
 	const head = (html: string) => {
 		const lf = html.replace(/\r\n/g, "\n");
 		return lf.slice(0, lf.indexOf("</head>")).replace(/<title>.*<\/title>/, "");
@@ -218,14 +220,14 @@ Deno.test("every template shares the shell and footer of the originals", () => {
 	}
 });
 
-Deno.test("GoTrue's send interval equals the app's resend cooldown", () => {
+test("GoTrue's send interval equals the app's resend cooldown", () => {
 	const match = /^(\d+)(s|m|h)$/.exec(email.max_frequency);
 	assert(match, `unparsed max_frequency ${email.max_frequency}`);
 	const seconds = Number(match[1]) * { s: 1, m: 60, h: 3600 }[match[2] as "s" | "m" | "h"];
 	assertEquals(seconds, RESEND_COOLDOWN_S);
 });
 
-Deno.test("local SMTP stays off so mail lands in Mailpit, and its secrets come from the environment", () => {
+test("local SMTP stays off so mail lands in Mailpit, and its secrets come from the environment", () => {
 	assertEquals(email.smtp.enabled, false);
 	assertEquals(email.smtp.pass, "env(SUPABASE_AUTH_SMTP_PASS)");
 	assert(email.smtp.admin_email.startsWith("env("), "admin_email must come from the environment");

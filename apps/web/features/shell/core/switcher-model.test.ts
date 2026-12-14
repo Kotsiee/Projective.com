@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { UserContext } from "@projective/types/auth";
 import { createMenuOptions } from "./actions-model.ts";
 import { switcherCreateLink, switcherKinds } from "./switcher-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * switcher-model — the one rule the account popover's switcher and Home's share, pinned against the
@@ -30,15 +31,15 @@ const BASE: UserContext = {
 const FREELANCER: UserContext = { ...BASE, isFreelancer: true };
 
 // #region Kinds
-Deno.test("a freelancer's switcher lists Teams and Businesses", () => {
+test("a freelancer's switcher lists Teams and Businesses", () => {
 	assertEquals(switcherKinds(FREELANCER), ["team", "business"]);
 });
 
-Deno.test("a client's switcher lists Businesses only — Teams are freelancer-only (#228 (A))", () => {
+test("a client's switcher lists Businesses only — Teams are freelancer-only (#228 (A))", () => {
 	assertEquals(switcherKinds(BASE), ["business"]);
 });
 
-Deno.test("a freelancer in operator mode has no Teams, unless acting as a team", () => {
+test("a freelancer in operator mode has no Teams, unless acting as a team", () => {
 	assertEquals(switcherKinds({ ...FREELANCER, isOperator: true }), ["business"]);
 	assertEquals(switcherKinds({ ...BASE, isOperator: true, contextType: "team" }), [
 		"team",
@@ -46,13 +47,13 @@ Deno.test("a freelancer in operator mode has no Teams, unless acting as a team",
 	]);
 });
 
-Deno.test("a 13–17 account's switcher lists no workspace at all (#208)", () => {
+test("a 13–17 account's switcher lists no workspace at all (#208)", () => {
 	assertEquals(switcherKinds({ ...FREELANCER, restricted: true }), []);
 });
 // #endregion
 
 // #region Create
-Deno.test("a client is offered Create a business — #230 (a) is any adult, not only freelancers", () => {
+test("a client is offered Create a business — #230 (a) is any adult, not only freelancers", () => {
 	assertEquals(switcherCreateLink(BASE, "business"), {
 		href: "/businesses/create",
 		label: "Create a business",
@@ -60,7 +61,7 @@ Deno.test("a client is offered Create a business — #230 (a) is any adult, not 
 	assertEquals(switcherCreateLink(BASE, "team"), null);
 });
 
-Deno.test("no business is offered past the plan's allowance, or while acting as an enterprise", () => {
+test("no business is offered past the plan's allowance, or while acting as an enterprise", () => {
 	assertEquals(switcherCreateLink({ ...BASE, businessHeadroom: false }, "business"), null);
 	assertEquals(
 		switcherCreateLink({ ...BASE, contextType: "enterprise", contextId: "e-1" }, "business"),
@@ -68,12 +69,12 @@ Deno.test("no business is offered past the plan's allowance, or while acting as 
 	);
 });
 
-Deno.test("a 13–17 account is offered neither a team nor a business", () => {
+test("a 13–17 account is offered neither a team nor a business", () => {
 	assertEquals(switcherCreateLink({ ...FREELANCER, restricted: true }, "team"), null);
 	assertEquals(switcherCreateLink({ ...FREELANCER, restricted: true }, "business"), null);
 });
 
-Deno.test("every switcher create link is the Create menu's own entry, across every context", () => {
+test("every switcher create link is the Create menu's own entry, across every context", () => {
 	const contexts: UserContext[] = [];
 	for (const contextType of ["personal", "team", "business", "enterprise"] as const) {
 		for (const isFreelancer of [false, true]) {
@@ -105,7 +106,7 @@ Deno.test("every switcher create link is the Create menu's own entry, across eve
 	}
 });
 
-Deno.test("a 13–17 account keeps Create Project — its projects are personal by default (#192, #208)", () => {
+test("a 13–17 account keeps Create Project — its projects are personal by default (#192, #208)", () => {
 	assertEquals(createMenuOptions({ ...BASE, restricted: true }).map((o) => o.key), ["project"]);
 });
 // #endregion

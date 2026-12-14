@@ -20,6 +20,8 @@ import { isPdfEncodable, pdfSafe } from "@server/services/legal/legal-pdf.ts";
 import { LEGAL_LIBRARY } from "../registry.ts";
 import { legalRailId } from "../view.ts";
 import { defineLegalVersions } from "./define.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const MODULES = [
 	"terms.ts",
@@ -32,7 +34,7 @@ const MODULES = [
 	"marketplace-licence.ts",
 ];
 
-Deno.test("legal content: one family per slug, in the slug order, each version re-validating", () => {
+test("legal content: one family per slug, in the slug order, each version re-validating", () => {
 	assertEquals(LEGAL_LIBRARY.map((f) => f.slug), [...LEGAL_DOCUMENT_SLUGS]);
 	for (const family of LEGAL_LIBRARY) {
 		assert(family.versions.length >= 1, family.slug);
@@ -44,14 +46,14 @@ Deno.test("legal content: one family per slug, in the slug order, each version r
 	}
 });
 
-Deno.test("legal content: Terms and Escrow Terms carry at least two versions, so Compare has a baseline", () => {
+test("legal content: Terms and Escrow Terms carry at least two versions, so Compare has a baseline", () => {
 	for (const slug of ["terms", "escrow-terms"]) {
 		const family = LEGAL_LIBRARY.find((f) => f.slug === slug)!;
 		assert(family.versions.length >= 2, slug);
 	}
 });
 
-Deno.test("legal content: every version is a draft until a lawyer signs it off (ruling (e))", () => {
+test("legal content: every version is a draft until a lawyer signs it off (ruling (e))", () => {
 	for (const family of LEGAL_LIBRARY) {
 		for (const doc of family.versions) {
 			assertEquals(doc.reviewedAt, null, `${doc.slug} ${doc.version} has a reviewedAt`);
@@ -59,7 +61,7 @@ Deno.test("legal content: every version is a draft until a lawyer signs it off (
 	}
 });
 
-Deno.test("legal content: a reconstructed, never-published baseline can never be signed off as reviewed", () => {
+test("legal content: a reconstructed, never-published baseline can never be signed off as reviewed", () => {
 	// Terms 1.0 and Escrow Terms 1.0 exist only so Compare has a baseline (#270 flag (b)). Before a
 	// lawyer reviews a family, its unpublished baseline must be removed, not reviewed into history.
 	for (const family of LEGAL_LIBRARY) {
@@ -76,7 +78,7 @@ Deno.test("legal content: a reconstructed, never-published baseline can never be
 	assert(/never published/.test(terms.versions.at(-1)!.changeSummary), "Terms 1.0 says what it is");
 });
 
-Deno.test("legal content: every clause has a plain-English summary and a non-empty body", () => {
+test("legal content: every clause has a plain-English summary and a non-empty body", () => {
 	for (const family of LEGAL_LIBRARY) {
 		for (const doc of family.versions) {
 			for (const section of doc.sections) {
@@ -87,7 +89,7 @@ Deno.test("legal content: every clause has a plain-English summary and a non-emp
 	}
 });
 
-Deno.test("legal content: no section id collides with the rail's document ids or the layout's ids", () => {
+test("legal content: no section id collides with the rail's document ids or the layout's ids", () => {
 	const railIds = new Set(LEGAL_DOCUMENT_SLUGS.map(legalRailId));
 	for (const family of LEGAL_LIBRARY) {
 		for (const doc of family.versions) {
@@ -112,7 +114,7 @@ function links(content: InlineContent | undefined): string[] {
 	) => (typeof run !== "string" && run.type === "link" ? [run.href] : []));
 }
 
-Deno.test("legal content: every internal link resolves — another document, an anchor here, or a route", () => {
+test("legal content: every internal link resolves — another document, an anchor here, or a route", () => {
 	const ROUTES = new Set(["/contact"]);
 	for (const family of LEGAL_LIBRARY) {
 		for (const doc of family.versions) {
@@ -145,7 +147,7 @@ Deno.test("legal content: every internal link resolves — another document, an 
 	}
 });
 
-Deno.test("legal content: every character survives the PDF writer's encoding", () => {
+test("legal content: every character survives the PDF writer's encoding", () => {
 	for (const family of LEGAL_LIBRARY) {
 		for (const doc of family.versions) {
 			const text = [docText(doc), doc.changeSummary].join("\n");
@@ -156,11 +158,11 @@ Deno.test("legal content: every character survives the PDF writer's encoding", (
 	}
 });
 
-Deno.test("legal content: every clause constant carries a JSDoc citation a reviewer can trace", async () => {
+test("legal content: every clause constant carries a JSDoc citation a reviewer can trace", async () => {
 	const SOURCE =
 		/PRODUCT_SPEC|finance-model|SYSTEM_ARCHITECTURE|Decision #|apps\/web|features\/|utils\/|routes\/|packages\/|\.env\.example|projects\.projects|ePrivacy|Browser cookie/;
 	for (const file of MODULES) {
-		const source = await Deno.readTextFile(new URL(`./${file}`, import.meta.url));
+		const source = await readFile(new URL(`./${file}`, import.meta.url), "utf8");
 		// The comment group may not contain a `*/`, so it is the clause's own comment, never one above it.
 		const clauses = [
 			...source.matchAll(/((?:\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*)?)const (\w+): LegalClause =/g),
@@ -186,7 +188,7 @@ const AML_SIGNAL_WORDS: Readonly<Record<AmlSignalKind, string | null>> = {
 	safety_hold: null,
 };
 
-Deno.test("legal content: the Privacy Policy names each AML signal and its basis from 1.1 on, and 1.0 keeps its first wording (Decisions #529, #531 (A))", () => {
+test("legal content: the Privacy Policy names each AML signal and its basis from 1.1 on, and 1.0 keeps its first wording (Decisions #529, #531 (A))", () => {
 	const privacy = LEGAL_LIBRARY.find((f) => f.slug === "privacy")!;
 	for (const doc of privacy.versions) {
 		const howWeUse = doc.sections.find((s) => s.id === "how-we-use");
@@ -215,7 +217,7 @@ Deno.test("legal content: the Privacy Policy names each AML signal and its basis
 });
 // #endregion
 
-Deno.test("defineLegalVersions: refuses a family that breaks its rules", () => {
+test("defineLegalVersions: refuses a family that breaks its rules", () => {
 	const base = {
 		id: "x",
 		slug: "terms" as const,

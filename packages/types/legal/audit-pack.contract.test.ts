@@ -11,6 +11,7 @@ import {
 	AUDIT_PACK_STATUSES,
 	AuditPackRowSchema,
 } from "./audit-pack.ts";
+import { test } from "@projective/testing";
 
 const FINANCE_SQL = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 const TABLE = FINANCE_SQL.slice(FINANCE_SQL.indexOf("CREATE TABLE projects.audit_packs"));
@@ -22,7 +23,7 @@ function checkValues(pattern: RegExp): string[] {
 	return [...match[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
 }
 
-Deno.test("projects.audit_packs ⇄ AuditPackRowSchema: zero drift", () => {
+test("projects.audit_packs ⇄ AuditPackRowSchema: zero drift", () => {
 	const drift = columnDrift(
 		tableColumns(FINANCE_SQL, "projects.audit_packs"),
 		Object.keys(AuditPackRowSchema.shape),
@@ -31,7 +32,7 @@ Deno.test("projects.audit_packs ⇄ AuditPackRowSchema: zero drift", () => {
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("the status, side and failure CHECKs are the types' vocabularies", () => {
+test("the status, side and failure CHECKs are the types' vocabularies", () => {
 	assertEquals(checkValues(/CHECK \(status IN \(([^)]*)\)\)/), [...AUDIT_PACK_STATUSES]);
 	assertEquals(checkValues(/side text NOT NULL CHECK \(side IN \(([^)]*)\)\)/), [
 		...AUDIT_PACK_SIDES,

@@ -9,6 +9,7 @@ import {
 	mergeActivity,
 	pageInMemory,
 } from "./activity-cursor.ts";
+import { test } from "@projective/testing";
 
 /**
  * The activity stream's keyset: a cursor that round-trips, decodes total, and a merge that pages up to
@@ -16,7 +17,7 @@ import {
  */
 
 // #region Codec
-Deno.test("a cursor round-trips through ?before=", () => {
+test("a cursor round-trips through ?before=", () => {
 	const cursor: ActivityCursor = {
 		ledger: "k:abc",
 		submissions: {
@@ -30,14 +31,14 @@ Deno.test("a cursor round-trips through ?before=", () => {
 	assertEquals(decodeActivityCursor(encoded), cursor);
 });
 
-Deno.test("an exhausted stream has no next cursor", () => {
+test("an exhausted stream has no next cursor", () => {
 	const spent: ActivityCursor = { ledger: "end", submissions: "end", members: "end" };
 	assertEquals(encodeActivityCursor(spent), null);
 	assert(isActivityEnd(spent));
 	assertEquals(isActivityEnd({ ...spent, members: null }), false);
 });
 
-Deno.test("anything malformed decodes to the first page", () => {
+test("anything malformed decodes to the first page", () => {
 	for (
 		const value of [null, undefined, "", "k:abc", "a:!!!", "a:bm90IGpzb24", `a:${"x".repeat(700)}`]
 	) {
@@ -45,7 +46,7 @@ Deno.test("anything malformed decodes to the first page", () => {
 	}
 });
 
-Deno.test("a position of the wrong shape reads as its start; a cursor without members starts them", () => {
+test("a position of the wrong shape reads as its start; a cursor without members starts them", () => {
 	const json = btoa(JSON.stringify({ l: "end", s: { at: 3, id: null } })).replace(/=+$/, "");
 	assertEquals(decodeActivityCursor(`a:${json}`), {
 		ledger: "end",
@@ -86,7 +87,7 @@ function pageOf(all: E[], from: string | null, size: number): { events: E[]; mor
 	return { events, more: start + size < all.length };
 }
 
-Deno.test("paging the merged stream visits every event once, in order, whatever the page size", () => {
+test("paging the merged stream visits every event once, in order, whatever the page size", () => {
 	const { ledger, subs, members } = sources();
 	const total = ledger.length + subs.length + members.length;
 	for (const size of [1, 2, 5, 7, 30]) {
@@ -120,7 +121,7 @@ Deno.test("paging the merged stream visits every event once, in order, whatever 
 	}
 });
 
-Deno.test("a source the page showed none of resumes where it was", () => {
+test("a source the page showed none of resumes where it was", () => {
 	const ledger: E[] = [{ source: "ledger", at: "2026-11-01T00:00:00.000Z", id: "old", n: 1 }];
 	const subs: E[] = [{ source: "submissions", at: "2026-11-30T00:00:00.000Z", id: "new", n: 2 }];
 	const merged = mergeActivity<E>({
@@ -134,7 +135,7 @@ Deno.test("a source the page showed none of resumes where it was", () => {
 	assertEquals(merged.next, { ledger: "k:start", submissions: "end", members: "end" });
 });
 
-Deno.test("a source not read is spent", () => {
+test("a source not read is spent", () => {
 	const merged = mergeActivity<E>({
 		ledger: null,
 		submissions: { events: [], more: false, from: null },
@@ -146,7 +147,7 @@ Deno.test("a source not read is spent", () => {
 	assertEquals(merged.next, { ledger: "end", submissions: "end", members: "end" });
 });
 
-Deno.test("an in-memory source pages strictly after its position", () => {
+test("an in-memory source pages strictly after its position", () => {
 	const { members } = sources();
 	const first = pageInMemory(members, null, 2);
 	assertEquals(first.events.map((e) => e.id), ["m35", "m28"]);

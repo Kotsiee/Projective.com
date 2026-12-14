@@ -9,6 +9,7 @@ import {
 	splitStagesEvenly,
 	STAGE_PRESETS,
 } from "./stage-presets.ts";
+import { test } from "@projective/testing";
 
 /**
  * The one-press stage structures. What these pin: a split always sums back to the total typed, a
@@ -34,14 +35,14 @@ let seq = 0;
 const newId = () => `new-${++seq}`;
 // #endregion
 
-Deno.test("every preset's shares sum to 100%", () => {
+test("every preset's shares sum to 100%", () => {
 	for (const p of STAGE_PRESETS) {
 		assertEquals(p.bp.reduce((a, b) => a + b, 0), 10_000, p.key);
 		assertEquals(p.bp.length, p.names.length, p.key);
 	}
 });
 
-Deno.test("splits truncate and put the remainder on the last stage", () => {
+test("splits truncate and put the remainder on the last stage", () => {
 	assertEquals(splitByShares(100_001, [3_000, 4_000, 3_000]), [30_000, 40_000, 30_001]);
 	assertEquals(splitEvenly(1_000, 3), [333, 333, 334]);
 	assertEquals(splitEvenly(0, 2), [0, 0]);
@@ -51,7 +52,7 @@ Deno.test("splits truncate and put the remainder on the last stage", () => {
 	}
 });
 
-Deno.test("a 30/40/30 preset grows a one-stage pipeline and prices it", () => {
+test("a 30/40/30 preset grows a one-stage pipeline and prices it", () => {
 	const result = applyStagePreset(
 		setupOf([stage("1", { name: "Stage 1" })]),
 		preset("three_stage"),
@@ -70,7 +71,7 @@ Deno.test("a 30/40/30 preset grows a one-stage pipeline and prices it", () => {
 	assertEquals(result.stages.map((s) => s.order), [0, 1, 2]);
 });
 
-Deno.test("an owner's own stage name survives a preset", () => {
+test("an owner's own stage name survives a preset", () => {
 	const result = applyStagePreset(
 		setupOf([stage("1", { name: "Brand audit" })]),
 		preset("two_stage"),
@@ -85,7 +86,7 @@ Deno.test("an owner's own stage name survives a preset", () => {
 	assertEquals(result.stages.map((s) => s.unitPriceCents), [null, null]);
 });
 
-Deno.test("a preset never removes a stage", () => {
+test("a preset never removes a stage", () => {
 	const result = applyStagePreset(
 		setupOf([stage("1"), stage("2"), stage("3")]),
 		preset("two_stage"),
@@ -97,7 +98,7 @@ Deno.test("a preset never removes a stage", () => {
 	assertEquals(result.reason, "This project has 3 stages. Remove 1 to use kickoff and delivery.");
 });
 
-Deno.test("a frozen price refuses a reprice but not a rename", () => {
+test("a frozen price refuses a reprice but not a rename", () => {
 	const onboarded = setupOf([stage("1", { name: "Stage 1", onboardedCount: 2 })]);
 	const priced = applyStagePreset(onboarded, preset("two_stage"), 1_000, "stage", newId);
 	assert(!priced.ok);
@@ -108,14 +109,14 @@ Deno.test("a frozen price refuses a reprice but not a rename", () => {
 	assert(!split.ok);
 });
 
-Deno.test("Split evenly needs two stages", () => {
+test("Split evenly needs two stages", () => {
 	assert(!splitStagesEvenly(setupOf([stage("1")]), 1_000).ok);
 	const result = splitStagesEvenly(setupOf([stage("1"), stage("2"), stage("3")]), 1_000);
 	assert(result.ok);
 	assertEquals(result.stages.map((s) => s.unitPriceCents), [333, 333, 334]);
 });
 
-Deno.test("default names are the form's own", () => {
+test("default names are the form's own", () => {
 	assert(isDefaultStageName("Stage 4", "stage"));
 	assert(isDefaultStageName("milestone 1", "milestone"));
 	assert(isDefaultStageName("  ", "stage"));

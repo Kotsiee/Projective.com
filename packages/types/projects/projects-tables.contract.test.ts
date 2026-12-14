@@ -30,6 +30,7 @@ import {
 } from "./rows.ts";
 import { ProjectStatus } from "./summary.ts";
 import { WorkloadReportSchema, WorkloadReportStatus } from "./workload.ts";
+import { test } from "@projective/testing";
 
 const ENUMS_SQL = readRepoFile("supabase/migrations/00000003_enums_core.sql");
 const TABLES_SQL = readRepoFile("supabase/migrations/00000015_tables_projects.sql");
@@ -44,7 +45,7 @@ const ROWS: readonly [table: string, schema: z.ZodObject][] = [
 ];
 
 for (const [table, schema] of ROWS) {
-	Deno.test(`${table} ⇄ its row schema: zero drift`, () => {
+	test(`${table} ⇄ its row schema: zero drift`, () => {
 		const drift = columnDrift(tableColumns(TABLES_SQL, table), Object.keys(schema.shape));
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
@@ -54,7 +55,7 @@ for (const [table, schema] of ROWS) {
 // because it names finance.escrows and finance.disputes.
 const FINANCE_TABLES_SQL = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 
-Deno.test("projects.fair_exit_windows ⇄ its row schema: zero drift, and its vocabularies", () => {
+test("projects.fair_exit_windows ⇄ its row schema: zero drift, and its vocabularies", () => {
 	const drift = columnDrift(
 		tableColumns(FINANCE_TABLES_SQL, "projects.fair_exit_windows"),
 		Object.keys(FairExitWindowRowSchema.shape),
@@ -91,7 +92,7 @@ function literalsAfter(sql: string, anchor: string): string[] {
 	return [...sql.slice(open + 1, sql.indexOf(")", open)).matchAll(/'([^']*)'/g)].map((m) => m[1]);
 }
 
-Deno.test("the delivery enums are the Postgres enum types, member for member, in order", () => {
+test("the delivery enums are the Postgres enum types, member for member, in order", () => {
 	const enumOf = (name: string) => literalsAfter(ENUMS_SQL, `CREATE TYPE ${name} AS ENUM (`);
 	assertEquals(enumOf("project_status"), [...ProjectStatus.options]);
 	assertEquals(enumOf("stage_status"), [...StageStatus.options]);
@@ -102,7 +103,7 @@ Deno.test("the delivery enums are the Postgres enum types, member for member, in
 	assertEquals(enumOf("projects.workload_report_status"), [...WorkloadReportStatus.options]);
 });
 
-Deno.test("the delivery CHECK vocabularies are the Zod enums", () => {
+test("the delivery CHECK vocabularies are the Zod enums", () => {
 	assertEquals(
 		literalsAfter(TABLES_SQL, "CONSTRAINT stage_submissions_status_check CHECK (status IN ("),
 		[
@@ -114,20 +115,20 @@ Deno.test("the delivery CHECK vocabularies are the Zod enums", () => {
 	]);
 });
 
-Deno.test("a stage's capacity and seat count agree", () => {
+test("a stage's capacity and seat count agree", () => {
 	const shape = ProjectStageRowSchema.shape;
 	assertEquals(shape.capacity.options, ["unlimited", "limited"]);
 	assertEquals(shape.seatCount.unwrap().safeParse(100).success, false);
 });
 
-Deno.test("a stored workload intensity is strictly positive and fits numeric(4,2)", () => {
+test("a stored workload intensity is strictly positive and fits numeric(4,2)", () => {
 	const wi = TicketRowSchema.shape.workloadIntensity;
 	assertEquals([0.5, 1, 99.99].map((v) => wi.safeParse(v).success), [true, true, true]);
 	assertEquals([0, -1, 100].map((v) => wi.safeParse(v).success), [false, false, false]);
 });
 
 const SEAT_CHECK = "CONSTRAINT ck_stage_assignments_status CHECK (status IN (";
-Deno.test({
+test({
 	name: "stage_assignments.status speaks StageAssignmentStatus (ck_stage_assignments_status)",
 	// The CHECK lands with the projects integrity work (audit X8); until then the column is free text.
 	ignore: !TABLES_SQL.includes(SEAT_CHECK),
@@ -138,7 +139,7 @@ Deno.test({
 	},
 });
 
-Deno.test("projects.invitation_mail ⇄ InvitationMailRowSchema: zero drift", () => {
+test("projects.invitation_mail ⇄ InvitationMailRowSchema: zero drift", () => {
 	const drift = columnDrift(
 		tableColumns(TABLES_SQL, "projects.invitation_mail"),
 		Object.keys(InvitationMailRowSchema.shape),
@@ -146,7 +147,7 @@ Deno.test("projects.invitation_mail ⇄ InvitationMailRowSchema: zero drift", ()
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("projects.cohort_seat_mail ⇄ CohortSeatMailRowSchema: zero drift", () => {
+test("projects.cohort_seat_mail ⇄ CohortSeatMailRowSchema: zero drift", () => {
 	const drift = columnDrift(
 		tableColumns(TABLES_SQL, "projects.cohort_seat_mail"),
 		Object.keys(CohortSeatMailRowSchema.shape),
@@ -154,7 +155,7 @@ Deno.test("projects.cohort_seat_mail ⇄ CohortSeatMailRowSchema: zero drift", (
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("projects.cohort_seat_mail.channel speaks CohortSeatMailRowSchema.channel", () => {
+test("projects.cohort_seat_mail.channel speaks CohortSeatMailRowSchema.channel", () => {
 	assertEquals(
 		literalsAfter(TABLES_SQL, "CONSTRAINT ck_cohort_seat_mail_channel CHECK (channel IN ("),
 		[
@@ -163,7 +164,7 @@ Deno.test("projects.cohort_seat_mail.channel speaks CohortSeatMailRowSchema.chan
 	);
 });
 
-Deno.test("the seat-link mail sender answers every field the mailer reads", () => {
+test("the seat-link mail sender answers every field the mailer reads", () => {
 	const fns = readRepoFile("supabase/migrations/00001155_functions_projects_sessions.sql")
 		.replaceAll("\r\n", "\n");
 	const at = fns.indexOf("CREATE OR REPLACE FUNCTION projects.claim_seat_link_mail(");
@@ -184,7 +185,7 @@ Deno.test("the seat-link mail sender answers every field the mailer reads", () =
 	]);
 });
 
-Deno.test("the invitation mail sender answers every field the mailer reads", () => {
+test("the invitation mail sender answers every field the mailer reads", () => {
 	const fns = readRepoFile("supabase/migrations/00001135_functions_projects_membership.sql");
 	const at = fns.indexOf("CREATE OR REPLACE FUNCTION projects.claim_invitation_mail(");
 	assert(at >= 0, "claim_invitation_mail is defined in 00001135");

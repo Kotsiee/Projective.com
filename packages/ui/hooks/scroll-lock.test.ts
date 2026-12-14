@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { createScrollLock, type ScrollLock } from "./scroll-lock.ts";
+import { test } from "@projective/testing";
 
 interface Rig {
 	lock: ScrollLock;
@@ -36,7 +37,7 @@ function rig(): Rig {
 	};
 }
 
-Deno.test("scroll lock: the first claim applies, nested claims do not reapply", () => {
+test("scroll lock: the first claim applies, nested claims do not reapply", () => {
 	const r = rig();
 	r.lock.acquire();
 	r.lock.acquire();
@@ -45,7 +46,7 @@ Deno.test("scroll lock: the first claim applies, nested claims do not reapply", 
 	assert(r.lock.locked);
 });
 
-Deno.test("scroll lock: the last release waits for the deferral before unlocking", () => {
+test("scroll lock: the last release waits for the deferral before unlocking", () => {
 	const r = rig();
 	r.lock.acquire();
 	r.lock.release();
@@ -57,7 +58,7 @@ Deno.test("scroll lock: the last release waits for the deferral before unlocking
 	assertFalse(r.lock.locked);
 });
 
-Deno.test("scroll lock: a claim during the deferral keeps the page locked (frame swap)", () => {
+test("scroll lock: a claim during the deferral keeps the page locked (frame swap)", () => {
 	const r = rig();
 	r.lock.acquire();
 	r.lock.release();
@@ -69,7 +70,7 @@ Deno.test("scroll lock: a claim during the deferral keeps the page locked (frame
 	assertEquals(r.lock.count, 1);
 });
 
-Deno.test("scroll lock: a release with claims left schedules nothing", () => {
+test("scroll lock: a release with claims left schedules nothing", () => {
 	const r = rig();
 	r.lock.acquire();
 	r.lock.acquire();
@@ -78,7 +79,7 @@ Deno.test("scroll lock: a release with claims left schedules nothing", () => {
 	assertEquals(r.lock.count, 1);
 });
 
-Deno.test("scroll lock: an unmatched release is ignored", () => {
+test("scroll lock: an unmatched release is ignored", () => {
 	const r = rig();
 	r.lock.release();
 	assertEquals(r.lock.count, 0);
@@ -86,7 +87,7 @@ Deno.test("scroll lock: an unmatched release is ignored", () => {
 	assertEquals(r.log, []);
 });
 
-Deno.test("scroll lock: repeated swaps schedule one deferral at a time and unlock once", () => {
+test("scroll lock: repeated swaps schedule one deferral at a time and unlock once", () => {
 	const r = rig();
 	r.lock.acquire();
 	r.lock.release();

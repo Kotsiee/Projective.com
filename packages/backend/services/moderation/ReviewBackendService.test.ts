@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { ReadActor } from "../read-actor.ts";
 import { type DbAnswer, ReviewBackendService, type ReviewDeps } from "./ReportsBackendService.ts";
+import { test } from "@projective/testing";
 
 /*
  * The reviewer desk's service (T&S R3, Decision #632). Who may review, the order, the penalty and the
@@ -73,7 +74,7 @@ const QUEUE = {
 	max: { severity: 50, days: 730 },
 };
 
-Deno.test("queue: the operator's token, the query's three filters, the answer parsed", async () => {
+test("queue: the operator's token, the query's three filters, the answer parsed", async () => {
 	const { deps, calls } = fake({ data: QUEUE, error: null });
 	const res = await ReviewBackendService.queue(
 		OPERATOR,
@@ -89,7 +90,7 @@ Deno.test("queue: the operator's token, the query's three filters, the answer pa
 	}]);
 });
 
-Deno.test("queue: a non-operator's refusal is 403; no session is 401 without a call", async () => {
+test("queue: a non-operator's refusal is 403; no session is 401 without a call", async () => {
 	const refused = fake({
 		data: null,
 		error: { code: "42501", message: "reports: only a platform operator" },
@@ -107,7 +108,7 @@ Deno.test("queue: a non-operator's refusal is 403; no session is 401 without a c
 	assertEquals(none.calls.length, 0);
 });
 
-Deno.test("resolve: actioned sends its size; a dismissal never does", async () => {
+test("resolve: actioned sends its size; a dismissal never does", async () => {
 	const a = fake({ data: { id: REPORT, status: "actioned", penaltyId: REPORT }, error: null });
 	await ReviewBackendService.resolve(OPERATOR, REPORT, {
 		outcome: "actioned",
@@ -139,7 +140,7 @@ Deno.test("resolve: actioned sends its size; a dismissal never does", async () =
 	assertEquals(res.ok, true);
 });
 
-Deno.test("resolve: the door's refusals map to the desk's statuses, a field sentence names its field", async () => {
+test("resolve: the door's refusals map to the desk's statuses, a field sentence names its field", async () => {
 	const cases: [string, string, number][] = [
 		["55000", "reports: this report was already actioned", 409],
 		["P0002", "reports: no such report", 404],

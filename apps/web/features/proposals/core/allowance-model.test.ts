@@ -17,6 +17,7 @@ import {
 	weeklyLine,
 	weeklyShare,
 } from "./allowance-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The allowance's presentation rules. What matters is that every surface reads one status the same way:
@@ -53,12 +54,12 @@ const STATUS: ProposalAllowanceStatus = {
 	serverNow: new Date(SERVER_NOW).toISOString(),
 };
 
-Deno.test("the meter reads weekly left of granted, then buffer of cap", () => {
+test("the meter reads weekly left of granted, then buffer of cap", () => {
 	assertStrictEquals(meterLine(STATUS), "Proposals: 38/70 weekly · 9/12 ready");
 	assertStrictEquals(disclosureLine(STATUS), "1 proposal token · 9 ready");
 });
 
-Deno.test("the tooltip names the drip and the earned bonus — and no bonus at rung 1", () => {
+test("the tooltip names the drip and the earned bonus — and no bonus at rung 1", () => {
 	assertStrictEquals(
 		meterTooltip(STATUS),
 		"Replenishes 3 tokens every 10 hours. Earned Standing L3 grants +20 weekly proposals.",
@@ -69,7 +70,7 @@ Deno.test("the tooltip names the drip and the earned bonus — and no bonus at r
 	);
 });
 
-Deno.test("a countdown is measured on the server's clock, whatever the client's says", () => {
+test("a countdown is measured on the server's clock, whatever the client's says", () => {
 	// The client's clock is five minutes FAST: at its 12:05 it is 12:00 on the server.
 	const fast: AllowanceSnapshot = { status: STATUS, receivedAt: SERVER_NOW + 5 * 60_000 };
 	assertStrictEquals(
@@ -79,7 +80,7 @@ Deno.test("a countdown is measured on the server's clock, whatever the client's 
 	assertStrictEquals(refillLine(fast, fast.receivedAt), "Next token in 2h 45m");
 });
 
-Deno.test("a full buffer has no refill line, and a passed instant says it is arriving", () => {
+test("a full buffer has no refill line, and a passed instant says it is arriving", () => {
 	const snap: AllowanceSnapshot = { status: STATUS, receivedAt: SERVER_NOW };
 	assertStrictEquals(
 		refillLine({ ...snap, status: { ...STATUS, nextBufferRefillAt: null } }, SERVER_NOW),
@@ -88,14 +89,14 @@ Deno.test("a full buffer has no refill line, and a passed instant says it is arr
 	assertStrictEquals(refillLine(snap, SERVER_NOW + 3 * 3_600_000), "Next token arriving now");
 });
 
-Deno.test("the upgrade link shows at ≤ 5 weekly or an empty buffer, and never on a paid plan", () => {
+test("the upgrade link shows at ≤ 5 weekly or an empty buffer, and never on a paid plan", () => {
 	assertStrictEquals(showsUpgrade(STATUS), false);
 	assertStrictEquals(showsUpgrade({ ...STATUS, weeklyRemaining: 5 }), true);
 	assertStrictEquals(showsUpgrade({ ...STATUS, bufferUnits: 0 }), true);
 	assertStrictEquals(showsUpgrade({ ...STATUS, bufferUnits: 0, upgrade: null }), false);
 });
 
-Deno.test("simulated positions keep the viewer's plan and move only the metered facts", () => {
+test("simulated positions keep the viewer's plan and move only the metered facts", () => {
 	assertStrictEquals(simulateAllowance("auto", STATUS, SERVER_NOW), STATUS);
 
 	const paced = simulateAllowance("paced", STATUS, SERVER_NOW)!;
@@ -123,7 +124,7 @@ Deno.test("simulated positions keep the viewer's plan and move only the metered 
 	assertStrictEquals(draft.canApply, false);
 });
 
-Deno.test("the compact meter reads the week as a share, a figure and its reset", () => {
+test("the compact meter reads the week as a share, a figure and its reset", () => {
 	assertStrictEquals(weeklyShare(STATUS), 54);
 	assertStrictEquals(weeklyLine(STATUS), "38 of 70 left");
 	assertStrictEquals(weeklyLine({ ...STATUS, weeklyRemaining: 0 }), "Weekly allowance used");
@@ -132,7 +133,7 @@ Deno.test("the compact meter reads the week as a share, a figure and its reset",
 	assertStrictEquals(resetLine({ ...STATUS, weeklyResetsAt: "not a date" }), "");
 });
 
-Deno.test("the pacing bar shows only while tokens, not the week, block a spend", () => {
+test("the pacing bar shows only while tokens, not the week, block a spend", () => {
 	assertStrictEquals(showsPacing(STATUS), false);
 	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 0 }), true);
 	assertStrictEquals(showsPacing({ ...STATUS, bufferUnits: 0, weeklyRemaining: 0 }), false);

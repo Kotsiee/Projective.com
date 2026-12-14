@@ -7,6 +7,7 @@ import {
 	parseArticleIndexQuery,
 	toggleTopicHref,
 } from "./index-query.ts";
+import { test } from "@projective/testing";
 
 /**
  * The `/articles` URL contract (P6): `?topic=` repeatable and any-of, `?page=` 1-based, one canonical
@@ -15,11 +16,11 @@ import {
 
 const parse = (search: string) => parseArticleIndexQuery(new URLSearchParams(search));
 
-Deno.test("no query is page 1 of every topic, already canonical", () => {
+test("no query is page 1 of every topic, already canonical", () => {
 	assertEquals(parse(""), { topics: [], page: 1, search: "", changed: false });
 });
 
-Deno.test("canonical topics and pages parse without a redirect", () => {
+test("canonical topics and pages parse without a redirect", () => {
 	assertEquals(parse("topic=agile-delivery&topic=value-pricing&page=2"), {
 		topics: ["agile-delivery", "value-pricing"],
 		page: 2,
@@ -30,7 +31,7 @@ Deno.test("canonical topics and pages parse without a redirect", () => {
 	assertFalse(parse("page=2&topic=agile-delivery").changed);
 });
 
-Deno.test("unknown, repeated and out-of-order topics are canonicalised and redirected", () => {
+test("unknown, repeated and out-of-order topics are canonicalised and redirected", () => {
 	const repeated = parse("topic=value-pricing&topic=agile-delivery&topic=value-pricing&topic=nope");
 	assertEquals(repeated.topics, ["agile-delivery", "value-pricing"]);
 	assertEquals(repeated.search, "?topic=agile-delivery&topic=value-pricing");
@@ -38,7 +39,7 @@ Deno.test("unknown, repeated and out-of-order topics are canonicalised and redir
 	assertEquals(canonicalTopics(["escrow-and-trust", "ESCROW-AND-TRUST", ""]), ["escrow-and-trust"]);
 });
 
-Deno.test("page=1, a malformed page and a repeated page redirect; other parameters survive", () => {
+test("page=1, a malformed page and a repeated page redirect; other parameters survive", () => {
 	for (
 		const search of ["page=1", "page=0", "page=-2", "page=2.5", "page=abc", "page=02", "page=99999"]
 	) {
@@ -61,7 +62,7 @@ Deno.test("page=1, a malformed page and a repeated page redirect; other paramete
 	assertFalse(parse("utm_source=mail").changed);
 });
 
-Deno.test("links: the index, a topic toggled in and out (back to page 1), an article", () => {
+test("links: the index, a topic toggled in and out (back to page 1), an article", () => {
 	assertEquals(articlesIndexHref(), "/articles");
 	assertEquals(articlesIndexHref({ page: 1 }), "/articles");
 	assertEquals(
@@ -77,7 +78,7 @@ Deno.test("links: the index, a topic toggled in and out (back to page 1), an art
 	assertEquals(articleHref("no-hold-no-work"), "/articles/no-hold-no-work");
 });
 
-Deno.test("an article slug is readable lower-case kebab, at most 96 characters", () => {
+test("an article slug is readable lower-case kebab, at most 96 characters", () => {
 	assert(isArticleSlug("no-hold-no-work"));
 	assert(isArticleSlug("a1"));
 	for (

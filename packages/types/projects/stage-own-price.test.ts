@@ -9,6 +9,8 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { stageCostCents, TicketIntensity } from "./board.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const PROBE = new URL("../../../supabase/probes/stage_own_price.sql", import.meta.url);
 
@@ -36,7 +38,7 @@ function num(raw: string): number | null {
 }
 
 async function truthTable(): Promise<PriceRow[]> {
-	const sql = await Deno.readTextFile(PROBE);
+	const sql = await readFile(PROBE, "utf8");
 	const start = sql.indexOf("-- #region Truth table");
 	const end = sql.indexOf("-- #endregion", start);
 	assert(start >= 0 && end > start, "the probe carries its truth table region");
@@ -60,7 +62,7 @@ async function truthTable(): Promise<PriceRow[]> {
 }
 // #endregion
 
-Deno.test("parity: every row of the probe's truth table prices the same in TypeScript", async () => {
+test("parity: every row of the probe's truth table prices the same in TypeScript", async () => {
 	const rows = await truthTable();
 	assert(rows.length >= 10, `the truth table has ${rows.length} rows`);
 	for (const row of rows) {
@@ -76,7 +78,7 @@ Deno.test("parity: every row of the probe's truth table prices the same in TypeS
 	}
 });
 
-Deno.test("parity: the table proves the ticket's own price is ignored, not merely absent", async () => {
+test("parity: the table proves the ticket's own price is ignored, not merely absent", async () => {
 	const rows = await truthTable();
 	const overriding = rows.filter((r) =>
 		r.ticketPrice !== null && r.expected !== null && r.ticketPrice !== r.expected

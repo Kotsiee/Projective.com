@@ -8,6 +8,7 @@ import {
 	roomTabSet,
 	typeAbsentViewTarget,
 } from "./view-sets.ts";
+import { test } from "@projective/testing";
 
 /**
  * The one table behind the header's tabs, the lane's links and the route guard (Decision #338,
@@ -21,7 +22,7 @@ const PROJECT = `/projects/${SLUG}`;
 const ARCHETYPES: EngagementArchetype[] = ["task", "one_off", "pipeline", "session"];
 
 // #region The sets
-Deno.test("the lane offers the board on a pipeline only, Submissions everywhere but a session", () => {
+test("the lane offers the board on a pipeline only, Submissions everywhere but a session", () => {
 	assertEquals(LANE_VIEW_MATRIX, {
 		task: ["submissions"],
 		one_off: ["timeline", "submissions"],
@@ -32,7 +33,7 @@ Deno.test("the lane offers the board on a pipeline only, Submissions everywhere 
 	assertEquals(ARCHETYPES.filter((a) => !laneHasView(a, "submissions")), ["session"]);
 });
 
-Deno.test("no room of any type carries Calendar; Tasks is a pipeline stage's alone", () => {
+test("no room of any type carries Calendar; Tasks is a pipeline stage's alone", () => {
 	for (const archetype of ARCHETYPES) {
 		for (const room of ["discussion", "stage", "other"] as const) {
 			const set = roomTabSet(archetype, room);
@@ -46,7 +47,7 @@ Deno.test("no room of any type carries Calendar; Tasks is a pipeline stage's alo
 	}
 });
 
-Deno.test("a type with no stage channels shows Chat alone in a stage room reached by address", () => {
+test("a type with no stage channels shows Chat alone in a stage room reached by address", () => {
 	assertEquals(CHANNEL_TAB_MATRIX.task.stage, null);
 	assertEquals(CHANNEL_TAB_MATRIX.session.stage, null);
 	assertEquals(roomTabSet("task", "stage"), ["chat"]);
@@ -56,7 +57,7 @@ Deno.test("a type with no stage channels shows Chat alone in a stage room reache
 // #endregion
 
 // #region The 303 targets — lane views
-Deno.test("/board on anything but a pipeline goes to the engagement", () => {
+test("/board on anything but a pipeline goes to the engagement", () => {
 	const expected: Record<EngagementArchetype, string | null> = {
 		task: PROJECT,
 		one_off: PROJECT,
@@ -72,7 +73,7 @@ Deno.test("/board on anything but a pipeline goes to the engagement", () => {
 	}
 });
 
-Deno.test("/submissions on a session goes to the engagement; every other type renders it", () => {
+test("/submissions on a session goes to the engagement; every other type renders it", () => {
 	for (const archetype of ARCHETYPES) {
 		assertEquals(
 			typeAbsentViewTarget(archetype, SLUG, { kind: "project", view: "submissions" }),
@@ -82,7 +83,7 @@ Deno.test("/submissions on a session goes to the engagement; every other type re
 	}
 });
 
-Deno.test("every lane view the type lacks names the engagement, every one it has renders", () => {
+test("every lane view the type lacks names the engagement, every one it has renders", () => {
 	const views: LaneTypeView[] = ["board", "timeline", "calendar", "submissions"];
 	for (const archetype of ARCHETYPES) {
 		for (const view of views) {
@@ -97,7 +98,7 @@ Deno.test("every lane view the type lacks names the engagement, every one it has
 // #endregion
 
 // #region The 303 targets — room tabs
-Deno.test("tasks goes to the room in a Task's discussion and on a one-off's stage", () => {
+test("tasks goes to the room in a Task's discussion and on a one-off's stage", () => {
 	assertEquals(
 		typeAbsentViewTarget("task", SLUG, {
 			kind: "channel",
@@ -127,7 +128,7 @@ Deno.test("tasks goes to the room in a Task's discussion and on a one-off's stag
 	);
 });
 
-Deno.test("calendar goes to the room in every room of every type", () => {
+test("calendar goes to the room in every room of every type", () => {
 	for (const archetype of ARCHETYPES) {
 		for (const room of ["discussion", "stage", "other"] as const) {
 			const ref = room === "discussion" ? "discussion" : room === "stage" ? "stg-x" : "dm-ivy";
@@ -140,7 +141,7 @@ Deno.test("calendar goes to the room in every room of every type", () => {
 	}
 });
 
-Deno.test("submissions in a session's rooms goes to the room; a staged engagement's stage renders it", () => {
+test("submissions in a session's rooms goes to the room; a staged engagement's stage renders it", () => {
 	for (const room of ["discussion", "stage", "other"] as const) {
 		assertEquals(
 			typeAbsentViewTarget("session", SLUG, {
@@ -167,7 +168,7 @@ Deno.test("submissions in a session's rooms goes to the room; a staged engagemen
 	}
 });
 
-Deno.test("the room is named by the ref it was addressed with, encoded", () => {
+test("the room is named by the ref it was addressed with, encoded", () => {
 	assertEquals(
 		typeAbsentViewTarget("task", "prj-a b", {
 			kind: "channel",

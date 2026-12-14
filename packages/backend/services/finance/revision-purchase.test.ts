@@ -5,6 +5,7 @@ import {
 	revisionPurchase,
 	walletFundingRefusal,
 } from "./revision-purchase.ts";
+import { test } from "@projective/testing";
 
 /*
  * Paid revisions (Decision #167) — the gates for one round, through the basket's `paid_revision` line
@@ -16,14 +17,14 @@ const ROUND = { status: "awaiting_payment", price_cents: 5_000 };
 const PROJECT = { client_business_id: null, owner_user_id: "owner", currency: "USD" };
 const OWNER = { ownerType: "user" as const, ownerId: "owner", isEntity: false };
 
-Deno.test("a raised round is bought by the project's client at its snapshot price", () => {
+test("a raised round is bought by the project's client at its snapshot price", () => {
 	assertEquals(revisionPurchase(ROUND, PROJECT, OWNER), {
 		price: { minor: 5_000, currency: "USD" },
 		closed: null,
 	});
 });
 
-Deno.test("only the account that owns the project can pay for its round", () => {
+test("only the account that owns the project can pay for its round", () => {
 	const stranger = { ...OWNER, ownerId: "someone-else" };
 	assertEquals(
 		revisionPurchase(ROUND, PROJECT, stranger).closed,
@@ -35,7 +36,7 @@ Deno.test("only the account that owns the project can pay for its round", () => 
 	assertEquals(revisionPurchase(ROUND, businessProject, OWNER).closed !== null, true);
 });
 
-Deno.test("a seller-owned service's round is its buyer's to pay, never its seller's (Decision #427)", () => {
+test("a seller-owned service's round is its buyer's to pay, never its seller's (Decision #427)", () => {
 	const service = { ...PROJECT, owner_user_id: "seller", client_user_id: "buyer" };
 	const buyer = { ...OWNER, ownerId: "buyer" };
 	const seller = { ...OWNER, ownerId: "seller" };
@@ -46,7 +47,7 @@ Deno.test("a seller-owned service's round is its buyer's to pay, never its selle
 	);
 });
 
-Deno.test("a round already open, resolved or cancelled is not for sale", () => {
+test("a round already open, resolved or cancelled is not for sale", () => {
 	for (const status of ["open", "resolved", "cancelled"]) {
 		assertEquals(
 			revisionPurchase({ ...ROUND, status }, PROJECT, OWNER).closed,
@@ -76,12 +77,12 @@ const PAY = {
 	currency: "USD",
 };
 
-Deno.test("a direct payment goes ahead at the round's price, addressed by slug or id", () => {
+test("a direct payment goes ahead at the round's price, addressed by slug or id", () => {
 	assertEquals(revisionFundingCheck(FACTS, PAY), null);
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, projectId: "project-uuid", stageId: "stage-uuid" }), null);
 });
 
-Deno.test("a round outside the route's project, stage or submission reads as missing", () => {
+test("a round outside the route's project, stage or submission reads as missing", () => {
 	for (const wrong of [{ projectId: "prj-other" }, { stageId: "stg-other" }, { submissionId: "another" }]) {
 		assertEquals(revisionFundingCheck(FACTS, { ...PAY, ...wrong })?.status, 404);
 	}
@@ -89,7 +90,7 @@ Deno.test("a round outside the route's project, stage or submission reads as mis
 	assertEquals(revisionFundingCheck(elsewhere, PAY)?.status, 404);
 });
 
-Deno.test("a round no longer awaiting payment, or not a paid round, is refused", () => {
+test("a round no longer awaiting payment, or not a paid round, is refused", () => {
 	for (const status of ["open", "resolved", "cancelled"]) {
 		const settled = { ...FACTS, revision: { ...FACTS.revision, status } };
 		assertEquals(revisionFundingCheck(settled, PAY), {
@@ -101,20 +102,20 @@ Deno.test("a round no longer awaiting payment, or not a paid round, is refused",
 	assertEquals(revisionFundingCheck(free, PAY)?.status, 409);
 });
 
-Deno.test("an unpriced round, or one whose stage was repriced since, is refused", () => {
+test("an unpriced round, or one whose stage was repriced since, is refused", () => {
 	const unpriced = { ...FACTS, revision: { ...FACTS.revision, price_cents: null } };
 	assertEquals(revisionFundingCheck(unpriced, PAY)?.message, "This revision isn't priced.");
 	const repriced = { ...FACTS, stage: { ...FACTS.stage, extra_revision_price_cents: 6_000 } };
 	assertEquals(revisionFundingCheck(repriced, PAY)?.status, 409);
 });
 
-Deno.test("a price or currency other than the one shown refuses rather than charging", () => {
+test("a price or currency other than the one shown refuses rather than charging", () => {
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, expectedAmountMinor: 4_000 })?.status, 409);
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, currency: "GBP" })?.status, 409);
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, currency: "usd" }), null);
 });
 
-Deno.test("the wallet door's refusals are worded for the buyer", () => {
+test("the wallet door's refusals are worded for the buyer", () => {
 	assertEquals(
 		walletFundingRefusal({ code: "PF402", message: "Needs funding — the client's wallet doesn't hold enough." }),
 		{ status: 402, message: "Your wallet's available balance doesn't cover this revision — pay by card instead." },

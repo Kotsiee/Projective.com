@@ -24,11 +24,12 @@ import {
 	isFormPost,
 	parseFeedbackForm,
 } from "./feedback-form.ts";
+import { test } from "@projective/testing";
 
 /** The help centre's pure client rules (P2): highlights, recent searches, the overlay, the form road. */
 
 // #region Highlights
-Deno.test("highlight segments mark the runs and always rejoin to the text", () => {
+test("highlight segments mark the runs and always rejoin to the text", () => {
 	const text = "How stage funding works";
 	const segs = highlightSegments(text, [[4, 9], [10, 17]]);
 	assertEquals(segs, [
@@ -41,7 +42,7 @@ Deno.test("highlight segments mark the runs and always rejoin to the text", () =
 	assertEquals(segs.map((s) => s.text).join(""), text);
 });
 
-Deno.test("highlight runs are clamped, sorted, merged and empty ones dropped", () => {
+test("highlight runs are clamped, sorted, merged and empty ones dropped", () => {
 	const text = "abcdef";
 	assertEquals(highlightSegments(text, [[4, 99], [1, 3], [2, 4], [5, 5], [-3, 0]]), [
 		{ text: "a", mark: false },
@@ -76,7 +77,7 @@ function memoryStore(broken = false): RecentStorage & { data: Map<string, string
 	};
 }
 
-Deno.test("recent searches: newest first, no repeats (ignoring case), at most eight", () => {
+test("recent searches: newest first, no repeats (ignoring case), at most eight", () => {
 	const store = memoryStore();
 	rememberSearch(store, "escrow");
 	rememberSearch(store, "  fair   exit ");
@@ -89,7 +90,7 @@ Deno.test("recent searches: newest first, no repeats (ignoring case), at most ei
 	assertEquals(rememberSearch(store, "   "), list, "a blank query is not remembered");
 });
 
-Deno.test("recent searches: a blocked or corrupt store reads as none and never throws", () => {
+test("recent searches: a blocked or corrupt store reads as none and never throws", () => {
 	const broken = memoryStore(true);
 	assertEquals(readRecentSearches(broken), []);
 	assertEquals(rememberSearch(broken, "escrow"), ["escrow"]);
@@ -118,7 +119,7 @@ function hit(slug: string, category: string): HelpCentreSearchResult {
 	};
 }
 
-Deno.test("results group by category in the order their best hit ranked; the flat index follows display", () => {
+test("results group by category in the order their best hit ranked; the flat index follows display", () => {
 	const groups = groupResults([hit("a", "money"), hit("b", "people"), hit("c", "money")]);
 	assertEquals(
 		groups.map((g) => [g.category, g.title, g.items.map((i) => [i.result.slug, i.index])]),
@@ -130,7 +131,7 @@ Deno.test("results group by category in the order their best hit ranked; the fla
 	assertEquals(groupResults([]), []);
 });
 
-Deno.test("arrow keys wrap through the options; none when there are none", () => {
+test("arrow keys wrap through the options; none when there are none", () => {
 	assertEquals(nextActive(-1, 3, "ArrowDown"), 0);
 	assertEquals(nextActive(2, 3, "ArrowDown"), 0);
 	assertEquals(nextActive(-1, 3, "ArrowUp"), 2);
@@ -141,7 +142,7 @@ Deno.test("arrow keys wrap through the options; none when there are none", () =>
 	assert(isNavigationKey("ArrowDown") && !isNavigationKey("Enter"));
 });
 
-Deno.test("the address bar carries ?q= while the overlay is open and loses only it on close", () => {
+test("the address bar carries ?q= while the overlay is open and loses only it on close", () => {
 	assertEquals(withQuery("https://x.test/help?a=1#faq", "fair exit"), "/help?a=1&q=fair+exit#faq");
 	assertEquals(withoutQuery("https://x.test/help?q=fees&a=1#faq"), "/help?a=1#faq");
 	assertEquals(
@@ -152,7 +153,7 @@ Deno.test("the address bar carries ?q= while the overlay is open and loses only 
 // #endregion
 
 // #region The form road
-Deno.test("the form road: fields read, the answer typed, a blank comment dropped", () => {
+test("the form road: fields read, the answer typed, a blank comment dropped", () => {
 	const form = (entries: Record<string, string>) => new URLSearchParams(entries);
 	assertEquals(parseFeedbackForm(form({ slug: "fees", helpful: "yes" })), {
 		slug: "fees",
@@ -174,7 +175,7 @@ Deno.test("the form road: fields read, the answer typed, a blank comment dropped
 	assert(!isFormPost(null));
 });
 
-Deno.test("the form road returns only to a help path, at the helpfulness block", () => {
+test("the form road returns only to a help path, at the helpfulness block", () => {
 	assertEquals(
 		feedbackReturnUrl("/help/escrow-and-payments/fees", "thanks"),
 		`/help/escrow-and-payments/fees?helpful=thanks#${FEEDBACK_ANCHOR}`,
@@ -192,7 +193,7 @@ Deno.test("the form road returns only to a help path, at the helpfulness block",
 // #endregion
 
 // #region Category glyphs
-Deno.test("every category glyph is a registry icon", () => {
+test("every category glyph is a registry icon", () => {
 	for (const name of HELP_CENTRE_CATEGORY_ICONS) assert(name in ICON_PATHS, name);
 });
 // #endregion

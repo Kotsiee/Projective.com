@@ -13,6 +13,7 @@ import {
 	tokenize,
 } from "./help-search.ts";
 import { HELP_ARTICLES, HELP_CATEGORIES } from "./content/help.ts";
+import { test } from "@projective/testing";
 
 /**
  * The help search's matching, ranking, snippets and highlights — on a small synthetic library where
@@ -85,12 +86,12 @@ const index = buildHelpSearchIndex(buildHelpLibrary(cats, [
 // #endregion
 
 // #region Folding and tokens
-Deno.test("folding strips diacritics and case; tokens are runs of letters and digits", () => {
+test("folding strips diacritics and case; tokens are runs of letters and digits", () => {
 	assertEquals(foldText("Résumé ÉSCROW"), "resume escrow");
 	assertEquals(tokenize("Fair Exit — 25/50/75%"), ["fair", "exit", "25", "50", "75"]);
 });
 
-Deno.test("query terms drop common words unless nothing else is left", () => {
+test("query terms drop common words unless nothing else is left", () => {
 	assertEquals(queryTerms("How do I fund a stage?"), ["fund", "stage"]);
 	assertEquals(queryTerms("how"), ["how"]);
 	assertEquals(queryTerms("fees fees"), ["fees"]);
@@ -99,7 +100,7 @@ Deno.test("query terms drop common words unless nothing else is left", () => {
 // #endregion
 
 // #region Edit distance
-Deno.test("edit distance counts a neighbour swap as one edit and stops past the limit", () => {
+test("edit distance counts a neighbour swap as one edit and stops past the limit", () => {
 	assertEquals(editDistance("escrow", "escrow", 1), 0);
 	assertEquals(editDistance("escorw", "escrow", 1), 1);
 	assertEquals(editDistance("escro", "escrow", 1), 1);
@@ -109,7 +110,7 @@ Deno.test("edit distance counts a neighbour swap as one edit and stops past the 
 // #endregion
 
 // #region Matching
-Deno.test("a word matches exactly, as a prefix, or — only as a fallback — with a typo", () => {
+test("a word matches exactly, as a prefix, or — only as a fallback — with a typo", () => {
 	assertEquals(matchTerm(index, "escrow").map((m) => m.term), ["escrow"]);
 	assertEquals(matchTerm(index, "esc").map((m) => [m.term, m.closeness]), [["escrow", 0.75]]);
 	assertEquals(matchTerm(index, "escorw").map((m) => [m.term, m.closeness]), [["escrow", 0.5]]);
@@ -118,25 +119,25 @@ Deno.test("a word matches exactly, as a prefix, or — only as a fallback — wi
 	assertEquals(matchTerm(index, "xyz"), []);
 });
 
-Deno.test("diacritics fold on both sides", () => {
+test("diacritics fold on both sides", () => {
 	assertEquals(searchHelp(index, "resume").map((r) => r.slug), ["resume"]);
 	assertEquals(searchHelp(index, "RÉSUMÉ").map((r) => r.slug), ["resume"]);
 });
 // #endregion
 
 // #region Ranking
-Deno.test("a title match outranks a body match", () => {
+test("a title match outranks a body match", () => {
 	assertEquals(searchHelp(index, "escrow").map((r) => r.slug), ["escrow", "fees"]);
 });
 
-Deno.test("every word must match; with no article matching all, the closest are returned", () => {
+test("every word must match; with no article matching all, the closest are returned", () => {
 	assertEquals(searchHelp(index, "escrow fee").map((r) => r.slug), ["fees"]);
 	// None matches both words: each matches one, so they rank by score (two title hits, then a body
 	// hit), ties in reading order.
 	assertEquals(searchHelp(index, "escrow résumé").map((r) => r.slug), ["escrow", "resume", "fees"]);
 });
 
-Deno.test("an empty query answers nothing; the limit caps the results", () => {
+test("an empty query answers nothing; the limit caps the results", () => {
 	assertEquals(searchHelp(index, ""), []);
 	assertEquals(searchHelp(index, "   "), []);
 	assertEquals(searchHelp(index, "escrow", 1).length, 1);
@@ -144,7 +145,7 @@ Deno.test("an empty query answers nothing; the limit caps the results", () => {
 // #endregion
 
 // #region Snippets and highlights
-Deno.test("highlights mark whole matched words in the title and the snippet", () => {
+test("highlights mark whole matched words in the title and the snippet", () => {
 	const [hit] = searchHelp(index, "escrow");
 	assertEquals(hit.title, "How escrow works");
 	assertEquals(hit.highlights.title, [[4, 10]]);
@@ -154,7 +155,7 @@ Deno.test("highlights mark whole matched words in the title and the snippet", ()
 	}
 });
 
-Deno.test("the snippet is the first sentence holding a match, else the summary", () => {
+test("the snippet is the first sentence holding a match, else the summary", () => {
 	const [fees] = searchHelp(index, "release");
 	assertEquals(fees.slug, "fees");
 	assertEquals(fees.snippet, "A 5% fee is kept at release.");
@@ -162,7 +163,7 @@ Deno.test("the snippet is the first sentence holding a match, else the summary",
 	assertEquals(byTitle.snippet, "Money is held before work starts.");
 });
 
-Deno.test("a long sentence is cut around its match, on word boundaries", () => {
+test("a long sentence is cut around its match, on word boundaries", () => {
 	const [hit] = searchHelp(index, "portfolio");
 	assert(hit.snippet.length <= SNIPPET_MAX + 2, hit.snippet);
 	assert(hit.snippet.includes("portfolio"));
@@ -170,7 +171,7 @@ Deno.test("a long sentence is cut around its match, on word boundaries", () => {
 	assertEquals(hit.highlights.snippet.length, 1);
 });
 
-Deno.test("highlightRuns works on original text, diacritics included", () => {
+test("highlightRuns works on original text, diacritics included", () => {
 	assertEquals(highlightRuns("Your résumé, again", new Set(["resume"])), [[5, 11]]);
 });
 // #endregion
@@ -179,7 +180,7 @@ Deno.test("highlightRuns works on original text, diacritics included", () => {
 const real = buildHelpSearchIndex(buildHelpLibrary(HELP_CATEGORIES, HELP_ARTICLES));
 const top = (q: string) => searchHelp(real, q)[0]?.slug;
 
-Deno.test("real content: the queries readers type find the article that answers them", () => {
+test("real content: the queries readers type find the article that answers them", () => {
 	assertEquals(top("escrow"), "what-is-escrow");
 	assertEquals(top("fair exit"), "end-a-stage-with-fair-exit");
 	assertEquals(top("withdraw"), "withdraw-your-earnings");
@@ -190,13 +191,13 @@ Deno.test("real content: the queries readers type find the article that answers 
 	assertEquals(top("KYB"), "business-verification-kyb");
 });
 
-Deno.test("real content: typos and half-typed words still find their article", () => {
+test("real content: typos and half-typed words still find their article", () => {
 	assertEquals(top("escorw"), "what-is-escrow");
 	assertEquals(top("withdr"), "withdraw-your-earnings");
 	assertEquals(top("verifcation"), "get-payout-ready");
 });
 
-Deno.test("real content: every hit links to its canonical path and its highlights are in bounds", () => {
+test("real content: every hit links to its canonical path and its highlights are in bounds", () => {
 	for (const q of ["stage", "payout", "team", "card"]) {
 		for (const hit of searchHelp(real, q)) {
 			assertEquals(hit.href, `/help/${hit.category}/${hit.slug}`);

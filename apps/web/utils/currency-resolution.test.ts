@@ -9,6 +9,7 @@ import {
 	resolveDisplayPreferences,
 	toCountryCode,
 } from "./currency-resolution.ts";
+import { test } from "@projective/testing";
 
 /**
  * The GBP-first order (Decision #674): account → choice → geo → browser → language → GBP, and the
@@ -31,12 +32,12 @@ function resolve(
 	});
 }
 
-Deno.test("resolveDisplayPreferences: nothing to go on is GBP and en-GB, never USD", () => {
+test("resolveDisplayPreferences: nothing to go on is GBP and en-GB, never USD", () => {
 	assertEquals(resolve(), { displayCurrency: "GBP", locale: "en-GB", source: "default" });
 	assertEquals(resolve({ headers: { "accept-language": "en" } }).displayCurrency, "GBP");
 });
 
-Deno.test("resolveDisplayPreferences: the edge's country outranks the browser's language", () => {
+test("resolveDisplayPreferences: the edge's country outranks the browser's language", () => {
 	const uk = resolve({
 		headers: { "x-vercel-ip-country": "GB", "accept-language": "en-US,en;q=0.9" },
 	});
@@ -45,14 +46,14 @@ Deno.test("resolveDisplayPreferences: the edge's country outranks the browser's 
 	assertEquals(resolve({ headers: { "x-country-code": "DE" } }).displayCurrency, "EUR");
 });
 
-Deno.test("resolveDisplayPreferences: a country with no offerable currency asks the next step", () => {
+test("resolveDisplayPreferences: a country with no offerable currency asks the next step", () => {
 	const brazil = resolve({ headers: { "cf-ipcountry": "BR", "accept-language": "en-AU" } });
 	assertEquals([brazil.displayCurrency, brazil.source], ["AUD", "language"]);
 	const unknown = resolve({ headers: { "cf-ipcountry": "XX" } });
 	assertEquals([unknown.displayCurrency, unknown.source], ["GBP", "default"]);
 });
 
-Deno.test("resolveDisplayPreferences: a device choice outranks the edge; the account outranks both", () => {
+test("resolveDisplayPreferences: a device choice outranks the edge; the account outranks both", () => {
 	const chosen = resolve({
 		cookies: { [CURRENCY_COOKIE]: "cad" },
 		headers: { "x-vercel-ip-country": "GB" },
@@ -65,7 +66,7 @@ Deno.test("resolveDisplayPreferences: a device choice outranks the edge; the acc
 	assertEquals(account, { displayCurrency: "EUR", locale: "de-DE", source: "account" });
 });
 
-Deno.test("resolveDisplayPreferences: an unknown cookie is ignored, not snapped to GBP", () => {
+test("resolveDisplayPreferences: an unknown cookie is ignored, not snapped to GBP", () => {
 	const tampered = resolve({
 		cookies: { [CURRENCY_COOKIE]: "XYZ" },
 		headers: { "x-vercel-ip-country": "US" },
@@ -73,7 +74,7 @@ Deno.test("resolveDisplayPreferences: an unknown cookie is ignored, not snapped 
 	assertEquals([tampered.displayCurrency, tampered.source], ["USD", "geo"]);
 });
 
-Deno.test("resolveDisplayPreferences: the browser's earlier hint outranks Accept-Language", () => {
+test("resolveDisplayPreferences: the browser's earlier hint outranks Accept-Language", () => {
 	const hinted = resolve({
 		cookies: { [REGION_COOKIE]: "GB" },
 		headers: { "accept-language": "en-US" },
@@ -83,7 +84,7 @@ Deno.test("resolveDisplayPreferences: the browser's earlier hint outranks Accept
 	assertEquals([language.displayCurrency, language.source], ["USD", "language"]);
 });
 
-Deno.test("resolveDisplayPreferences: the simulated country stands in for the edge", () => {
+test("resolveDisplayPreferences: the simulated country stands in for the edge", () => {
 	const simulated = resolve({
 		simulatedCountry: "US",
 		headers: { "x-vercel-ip-country": "GB" },
@@ -93,13 +94,13 @@ Deno.test("resolveDisplayPreferences: the simulated country stands in for the ed
 	assertStrictEquals(auto.displayCurrency, "GBP");
 });
 
-Deno.test("resolveDisplayPreferences: a guest's locale is their choice, else en-GB", () => {
+test("resolveDisplayPreferences: a guest's locale is their choice, else en-GB", () => {
 	assertStrictEquals(resolve({ cookies: { [LOCALE_COOKIE]: "en-US" } }).locale, "en-US");
 	assertStrictEquals(resolve({ cookies: { [LOCALE_COOKIE]: "xx-YY" } }).locale, "en-GB");
 	assertStrictEquals(resolve({ headers: { "accept-language": "en-US" } }).locale, "en-GB");
 });
 
-Deno.test("requestCountry: the first header that names a country; Tor and unknown read as none", () => {
+test("requestCountry: the first header that names a country; Tor and unknown read as none", () => {
 	assertStrictEquals(
 		requestCountry(new Headers({ "cf-ipcountry": "T1", "x-country-code": "ie" })),
 		"IE",
@@ -109,7 +110,7 @@ Deno.test("requestCountry: the first header that names a country; Tor and unknow
 	assertStrictEquals(toCountryCode(" gb "), "GB");
 });
 
-Deno.test("geo simulation: auto removes the cookie; anything unknown reads auto", () => {
+test("geo simulation: auto removes the cookie; anything unknown reads auto", () => {
 	assertStrictEquals(encodeGeoSim("auto"), null);
 	assertStrictEquals(encodeGeoSim("DE"), "DE");
 	assertStrictEquals(parseGeoSim("de"), "DE");

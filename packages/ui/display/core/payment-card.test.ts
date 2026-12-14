@@ -8,8 +8,10 @@ import {
 	describeCardFront,
 	paymentCardArt,
 } from "./payment-card.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/payment-card.css", import.meta.url))
+const css = readFileSync(new URL("../styles/payment-card.css", import.meta.url), "utf8")
 	.replace(/\r\n/g, "\n");
 
 function block(selector: string): string {
@@ -24,14 +26,14 @@ function reducedSelectors(): string {
 
 const NO_WALLET = { scopeLabel: null, currency: null };
 
-Deno.test("a partial or missing expiry renders nothing, never a placeholder", () => {
+test("a partial or missing expiry renders nothing, never a placeholder", () => {
 	assertEquals(cardExpiryOf({ expMonth: 8, expYear: 2028 }), "08/28");
 	assertEquals(cardExpiryOf({ expMonth: 8, expYear: null }), null);
 	assertEquals(cardExpiryOf({ expMonth: null, expYear: 2028 }), null);
 	assertEquals(cardExpiryOf({ expMonth: Number.NaN, expYear: 2028 }), null);
 });
 
-Deno.test("the mask is the shape of a number and never a digit; Amex groups 4-6-5", () => {
+test("the mask is the shape of a number and never a digit; Amex groups 4-6-5", () => {
 	assertEquals(cardMaskGroupsFor("visa").length, 3);
 	assertEquals(cardMaskGroupsFor("amex").length, 2);
 	for (const group of [...cardMaskGroupsFor("visa"), ...cardMaskGroupsFor("amex")]) {
@@ -39,7 +41,7 @@ Deno.test("the mask is the shape of a number and never a digit; Amex groups 4-6-
 	}
 });
 
-Deno.test("network wordmarks are typographic, short, and absent for an unknown network", () => {
+test("network wordmarks are typographic, short, and absent for an unknown network", () => {
 	assertEquals(cardWordmarkOf(paymentCardArt({ brand: "amex" })), "Amex");
 	assertEquals(cardWordmarkOf(paymentCardArt({ brand: "mastercard" })), "Mastercard");
 	assertEquals(cardWordmarkOf(paymentCardArt({ brand: "apple_pay" })), null);
@@ -50,7 +52,7 @@ Deno.test("network wordmarks are typographic, short, and absent for an unknown n
 	assertEquals(cardProgrammeOf(paymentCardArt({ brand: "visa" })), null);
 });
 
-Deno.test("the front's name carries only held facts; the back says the code is not stored", () => {
+test("the front's name carries only held facts; the back says the code is not stored", () => {
 	const card = {
 		brand: "visa",
 		last4: "4242",
@@ -67,7 +69,7 @@ Deno.test("the front's name carries only held facts; the back says the code is n
 	assertMatch(describeCardBack(art), /security code is not stored and is not shown/);
 });
 
-Deno.test("a wallet face is named by its scope and currency, never by a number", () => {
+test("a wallet face is named by its scope and currency, never by a number", () => {
 	const art = {
 		...paymentCardArt({ brand: "vault" }),
 		networkLabel: "Projective",
@@ -84,12 +86,12 @@ Deno.test("a wallet face is named by its scope and currency, never by a number",
 	);
 });
 
-Deno.test("the stylesheet is token-only and keeps the ISO-7810 ID-1 ratio", () => {
+test("the stylesheet is token-only and keeps the ISO-7810 ID-1 ratio", () => {
 	assertFalse(/#[0-9a-f]{3,8}\b/i.test(css), "payment-card.css carries a raw hex");
 	// The face reads the card contract's ID-1 token (`styles/index.css`, Decision #341 E3 Q6).
 	assertMatch(block(".ui-paycard"), /--pc-ratio: var\(--card-ratio-id1\);/);
 	assertMatch(
-		Deno.readTextFileSync(new URL("../../styles/index.css", import.meta.url)),
+		readFileSync(new URL("../../styles/index.css", import.meta.url), "utf8"),
 		/--card-ratio-id1: 1\.586;/,
 	);
 	assertMatch(css, /aspect-ratio: var\(--pc-ratio\);/);
@@ -97,7 +99,7 @@ Deno.test("the stylesheet is token-only and keeps the ISO-7810 ID-1 ratio", () =
 	assertMatch(css, /container: ui-paycard \/ inline-size;/);
 });
 
-Deno.test("both reduced-motion channels stop the flip, the sheen and the foil drift", () => {
+test("both reduced-motion channels stop the flip, the sheen and the foil drift", () => {
 	const start = css.indexOf("@media (prefers-reduced-motion: reduce)");
 	assert(start >= 0);
 	const media = css.slice(start, css.indexOf(":root[data-motion", start));
@@ -115,7 +117,7 @@ Deno.test("both reduced-motion channels stop the flip, the sheen and the foil dr
 	}
 });
 
-Deno.test("high contrast removes every decorative layer and restores full-strength ink", () => {
+test("high contrast removes every decorative layer and restores full-strength ink", () => {
 	assertMatch(css, /:root\[data-contrast="high"\] \.ui-paycard \{[^}]*--pc-pattern: none;/);
 	assertMatch(css, /:root\[data-contrast="high"\] \.ui-paycard \{[^}]*--pc-dim-micro: 1;/);
 	assertMatch(
@@ -124,7 +126,7 @@ Deno.test("high contrast removes every decorative layer and restores full-streng
 	);
 });
 
-Deno.test("every printed figure is isolated left-to-right with tabular digits", () => {
+test("every printed figure is isolated left-to-right with tabular digits", () => {
 	for (const selector of [".ui-paycard__pan", ".ui-paycard__expiry-value"]) {
 		const rule = block(selector);
 		assertMatch(rule, /direction: ltr;/);

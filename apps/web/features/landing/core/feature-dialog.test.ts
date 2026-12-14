@@ -19,6 +19,7 @@ import {
 import { FEATURE_CATALOGUE, type FeatureEntry, featureTryHref } from "./features-catalogue.ts";
 import { createModuleLoader } from "./demos/demo-loader.ts";
 import type { DemoId } from "./demos/demo-contract.ts";
+import { test } from "@projective/testing";
 
 const PLAIN: PressLike = {
 	button: 0,
@@ -29,7 +30,7 @@ const PLAIN: PressLike = {
 	altKey: false,
 };
 
-Deno.test("featureDemoEntries: the four demo rows in page order, each with its title, line and help", () => {
+test("featureDemoEntries: the four demo rows in page order, each with its title, line and help", () => {
 	const entries = featureDemoEntries();
 	assertEquals(entries.map((entry) => [entry.feature, entry.demo]), [
 		["work-board", "board"],
@@ -47,14 +48,14 @@ Deno.test("featureDemoEntries: the four demo rows in page order, each with its t
 	assertEquals(entries[1].helpHref, null);
 });
 
-Deno.test("featureDemoEntries: a held or Coming soon row never becomes an entry, whatever its demo", () => {
+test("featureDemoEntries: a held or Coming soon row never becomes an entry, whatever its demo", () => {
 	const rows: FeatureEntry[] = FEATURE_CATALOGUE.map((entry) =>
 		entry.status === "live" ? entry : { ...entry, demo: "board" }
 	);
 	assertEquals(featureDemoEntries(rows).length, 4);
 });
 
-Deno.test("entryFor: the entry a trigger names, or null for an unknown or missing row", () => {
+test("entryFor: the entry a trigger names, or null for an unknown or missing row", () => {
 	const entries = featureDemoEntries();
 	assertEquals(entryFor(entries, "team-pay")?.demo, "splits");
 	assertEquals(entryFor(entries, "timeline"), null);
@@ -62,7 +63,7 @@ Deno.test("entryFor: the entry a trigger names, or null for an unknown or missin
 	assertEquals(entryFor(entries, undefined), null);
 });
 
-Deno.test("isPlainPress: only an unmodified main-button press nothing else handled", () => {
+test("isPlainPress: only an unmodified main-button press nothing else handled", () => {
 	assert(isPlainPress(PLAIN));
 	assertFalse(isPlainPress({ ...PLAIN, button: 1 }));
 	assertFalse(isPlainPress({ ...PLAIN, defaultPrevented: true }));
@@ -71,14 +72,14 @@ Deno.test("isPlainPress: only an unmodified main-button press nothing else handl
 	}
 });
 
-Deno.test("isSpaceKey: Space in both spellings, nothing else", () => {
+test("isSpaceKey: Space in both spellings, nothing else", () => {
 	assert(isSpaceKey(" "));
 	assert(isSpaceKey("Spacebar"));
 	assertFalse(isSpaceKey("Enter"));
 	assertFalse(isSpaceKey("s"));
 });
 
-Deno.test("shouldLandOnSection: a fresh visit with no fragment that has not scrolled", () => {
+test("shouldLandOnSection: a fresh visit with no fragment that has not scrolled", () => {
 	const fresh = { navigationType: "navigate", hash: "", scrollY: 0 };
 	assert(shouldLandOnSection(fresh));
 	assert(shouldLandOnSection({ ...fresh, navigationType: "prerender" }));
@@ -88,7 +89,7 @@ Deno.test("shouldLandOnSection: a fresh visit with no fragment that has not scro
 	assertFalse(shouldLandOnSection({ ...fresh, scrollY: 240 }));
 });
 
-Deno.test("needsScroll: only a heading under the pinned chrome or past the fold", () => {
+test("needsScroll: only a heading under the pinned chrome or past the fold", () => {
 	const viewport = { height: 800, pinned: 114 };
 	assertFalse(needsScroll({ top: 300, bottom: 360 }, viewport));
 	assertFalse(needsScroll({ top: 114, bottom: 800 }, viewport));
@@ -97,7 +98,7 @@ Deno.test("needsScroll: only a heading under the pinned chrome or past the fold"
 	assert(needsScroll({ top: 760, bottom: 820 }, viewport));
 });
 
-Deno.test("openDemo: a chunk that fails after a pointer-down warm-up sends the press to its link", async () => {
+test("openDemo: a chunk that fails after a pointer-down warm-up sends the press to its link", async () => {
 	let fail!: (reason: unknown) => void;
 	let imports = 0;
 	const failing = () => {
@@ -129,7 +130,7 @@ Deno.test("openDemo: a chunk that fails after a pointer-down warm-up sends the p
 	assertEquals(navigated, ["/features?demo=booking#demo"]);
 });
 
-Deno.test("openDemo: an arrived chunk is shown; a failure after the dialog moved on stays put", async () => {
+test("openDemo: an arrived chunk is shown; a failure after the dialog moved on stays put", async () => {
 	const entry = featureDemoEntries()[0];
 	const shown: string[] = [];
 	const navigated: string[] = [];
@@ -151,7 +152,7 @@ Deno.test("openDemo: an arrived chunk is shown; a failure after the dialog moved
 	assertEquals(navigated, []);
 });
 
-Deno.test("chapterAt: the chapter spanning the reader's line, none above the first or past the last", () => {
+test("chapterAt: the chapter spanning the reader's line, none above the first or past the last", () => {
 	const viewport = { height: 800, pinned: 114 };
 	const line = readingLine(viewport);
 	assertEquals(line, 114 + (800 - 114) / 4);

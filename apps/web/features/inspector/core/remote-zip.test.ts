@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { openZip, type RangeReader, ZipReadError } from "./remote-zip.ts";
+import { test } from "@projective/testing";
 
 // #region A hand-built ZIP
 const encoder = new TextEncoder();
@@ -98,7 +99,7 @@ function reader(bytes: Uint8Array): { read: RangeReader; ranges: [number, number
 }
 // #endregion
 
-Deno.test("the directory lists every entry with its size and date", async () => {
+test("the directory lists every entry with its size and date", async () => {
 	const bytes = await zipOf([
 		{ path: "docs/", content: "" },
 		{ path: "docs/readme.txt", content: "hello", deflate: true },
@@ -111,7 +112,7 @@ Deno.test("the directory lists every entry with its size and date", async () => 
 	assertEquals(zip.entries[1].modified, "2025-01-01T12:00:00");
 });
 
-Deno.test("a stored and a deflated entry both read back", async () => {
+test("a stored and a deflated entry both read back", async () => {
 	const bytes = await zipOf([
 		{ path: "a.txt", content: "stored" },
 		{ path: "b.txt", content: "deflated ".repeat(40), deflate: true },
@@ -123,13 +124,13 @@ Deno.test("a stored and a deflated entry both read back", async () => {
 	assertEquals(await zip.text(zip.find("c.txt")!), "padded");
 });
 
-Deno.test("a trailing comment does not hide the end record", async () => {
+test("a trailing comment does not hide the end record", async () => {
 	const bytes = await zipOf([{ path: "a.txt", content: "x" }], "made by a test");
 	const zip = await openZip(reader(bytes).read, bytes.length);
 	assertEquals(zip.entries.length, 1);
 });
 
-Deno.test("reading one entry touches only that entry's bytes", async () => {
+test("reading one entry touches only that entry's bytes", async () => {
 	const big = "x".repeat(200_000);
 	const bytes = await zipOf([
 		{ path: "big.bin", content: big },
@@ -142,7 +143,7 @@ Deno.test("reading one entry touches only that entry's bytes", async () => {
 	for (const [start] of ranges) assertEquals(start >= 200_000, true);
 });
 
-Deno.test("a limit reads the head of an entry and stops", async () => {
+test("a limit reads the head of an entry and stops", async () => {
 	const lines = Array.from({ length: 4000 }, (_, i) => `line ${i}`).join("\n");
 	const bytes = await zipOf([{ path: "doc.xml", content: lines, deflate: true }]);
 	const zip = await openZip(reader(bytes).read, bytes.length);
@@ -151,7 +152,7 @@ Deno.test("a limit reads the head of an entry and stops", async () => {
 	assertEquals(head, lines.slice(0, 256));
 });
 
-Deno.test("what cannot be read is refused rather than guessed at", async () => {
+test("what cannot be read is refused rather than guessed at", async () => {
 	const notZip = new TextEncoder().encode("plain text, not an archive, long enough to scan");
 	await assertRejects(() => openZip(reader(notZip).read, notZip.length), ZipReadError);
 

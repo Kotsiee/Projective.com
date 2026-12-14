@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { MailMessage } from "../mail/transport.ts";
 import type { InvitationMailRow } from "../mail/invitation-mailer.ts";
 import { EmailInvitationService } from "./EmailInvitationService.ts";
+import { test } from "@projective/testing";
 
 const ROW: InvitationMailRow = {
 	mail_id: "0b8a54c6-7e4f-4a51-9d3a-2c5e1f9b7a10",
@@ -41,14 +42,14 @@ function sweep(
 	return { run, finished, claims, sent, lines };
 }
 
-Deno.test("sendDue — each claimed invitation is mailed to its address and finished as sent", async () => {
+test("sendDue — each claimed invitation is mailed to its address and finished as sent", async () => {
 	const { run, finished, sent } = sweep([ROW], "sent");
 	assertEquals((await run).data, { sent: 1, failed: 0 });
 	assertEquals(finished, [{ p_mail: ROW.mail_id, p_sent: true }]);
 	assertEquals(sent[0].to, ROW.email);
 });
 
-Deno.test("sendDue — each message carries the stop and wrong-recipient links signed over its row (#753)", async () => {
+test("sendDue — each message carries the stop and wrong-recipient links signed over its row (#753)", async () => {
 	const { run, sent } = sweep([ROW], "sent");
 	await run;
 	const token = encodeURIComponent(`signed-${ROW.mail_id}`);
@@ -60,7 +61,7 @@ Deno.test("sendDue — each message carries the stop and wrong-recipient links s
 	);
 });
 
-Deno.test("sendDue — where no link can be signed, nothing is claimed and nothing is sent (#753)", async () => {
+test("sendDue — where no link can be signed, nothing is claimed and nothing is sent (#753)", async () => {
 	const { run, claims, sent } = sweep([ROW], "sent", false);
 	const result = await run;
 	assertEquals(result.ok, false);
@@ -69,25 +70,25 @@ Deno.test("sendDue — where no link can be signed, nothing is claimed and nothi
 	assertEquals(sent.length, 0);
 });
 
-Deno.test("sendDue — the development console counts as delivered and shows the link", async () => {
+test("sendDue — the development console counts as delivered and shows the link", async () => {
 	const { run, lines } = sweep([ROW], "logged");
 	await run;
 	assert(lines[0].includes(`/invite/${ROW.token}`));
 });
 
-Deno.test("sendDue — what could not go is finished unsent, to be tried again", async () => {
+test("sendDue — what could not go is finished unsent, to be tried again", async () => {
 	const { run, finished } = sweep([ROW], "unavailable");
 	assertEquals((await run).data, { sent: 0, failed: 1 });
 	assertEquals(finished, [{ p_mail: ROW.mail_id, p_sent: false }]);
 });
 
-Deno.test("sendDue — nothing claimed, nothing sent", async () => {
+test("sendDue — nothing claimed, nothing sent", async () => {
 	const { run, sent } = sweep([], "sent");
 	assertEquals((await run).data, { sent: 0, failed: 0 });
 	assertEquals(sent.length, 0);
 });
 
-Deno.test("resolve — a token of the wrong shape reads invalid before any read", async () => {
+test("resolve — a token of the wrong shape reads invalid before any read", async () => {
 	const actor = { userId: "u1", accessToken: "t" } as Parameters<
 		typeof EmailInvitationService.resolve
 	>[1];

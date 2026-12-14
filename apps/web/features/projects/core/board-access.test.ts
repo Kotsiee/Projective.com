@@ -3,6 +3,8 @@ import { assert, assertEquals } from "@std/assert";
 import type { DevSeamState } from "@web/utils/dev-seam.ts";
 import type { BoardAccess } from "./board-access.ts";
 import type { SessionKind } from "./session-model.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * The board's capability set, pinned. `isClient` is the board's primary gate (compose, create
@@ -31,16 +33,14 @@ function dataUrl(source: string, type: "typescript" | "javascript"): string {
 
 /** Load a module from its source with every (transitive) dev-seam import replaced by the stub. */
 async function seamFreeUrl(file: URL): Promise<string> {
-	let source = await Deno.readTextFile(file);
+	let source = await readFile(file, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		let target: string;
 		if (spec === DEV_SEAM) target = dataUrl(SEAM_STUB, "javascript");
 		else if (spec.startsWith(".")) {
 			const dep = new URL(spec, file);
-			target = (await Deno.readTextFile(dep)).includes(DEV_SEAM)
-				? await seamFreeUrl(dep)
-				: dep.href;
+			target = (await readFile(dep, "utf8")).includes(DEV_SEAM) ? await seamFreeUrl(dep) : dep.href;
 		} else target = import.meta.resolve(spec);
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
@@ -101,7 +101,7 @@ const seat = (a: BoardAccess) => ({
 // #endregion
 
 // #region The real session
-Deno.test("without an override the client side owns the board outright", () => {
+test("without an override the client side owns the board outright", () => {
 	assertEquals(access(true, null), {
 		isClient: true,
 		isFreelancer: false,
@@ -113,7 +113,7 @@ Deno.test("without an override the client side owns the board outright", () => {
 	});
 });
 
-Deno.test("without an override the provider side composes and edits nothing", () => {
+test("without an override the provider side composes and edits nothing", () => {
 	assertEquals(access(false, null), {
 		isClient: false,
 		isFreelancer: true,
@@ -126,7 +126,7 @@ Deno.test("without an override the provider side composes and edits nothing", ()
 	});
 });
 
-Deno.test("a session is booked, not ticketed — for either side", () => {
+test("a session is booked, not ticketed — for either side", () => {
 	for (const client of [true, false]) {
 		assertEquals(KINDS.map((k) => access(client, null, k).hasTickets), [true, false, false]);
 	}
@@ -134,7 +134,7 @@ Deno.test("a session is booked, not ticketed — for either side", () => {
 // #endregion
 
 // #region The simulated seat
-Deno.test("an individual client or a business owns the engagement outright, in any role", () => {
+test("an individual client or a business owns the engagement outright, in any role", () => {
 	for (const persona of ["client", "business"] as const) {
 		for (const role of ROLES) {
 			assertEquals(seat(access(false, seam({ persona, role, isOwner: false }))), {
@@ -146,7 +146,7 @@ Deno.test("an individual client or a business owns the engagement outright, in a
 	}
 });
 
-Deno.test("inside a team, an admin edits tickets; a manager commissions but cannot reword", () => {
+test("inside a team, an admin edits tickets; a manager commissions but cannot reword", () => {
 	assertEquals(seat(access(false, seam({ persona: "team", role: "admin" }))), {
 		isClient: true,
 		isFreelancer: false,
@@ -159,11 +159,11 @@ Deno.test("inside a team, an admin edits tickets; a manager commissions but cann
 	});
 });
 
-Deno.test("owning the entity earns a team manager the edit right", () => {
+test("owning the entity earns a team manager the edit right", () => {
 	assert(access(false, seam({ persona: "team", role: "manager", isOwner: true })).canEditTicket);
 });
 
-Deno.test("a team worker or guest is a provider seat, owner flag or not", () => {
+test("a team worker or guest is a provider seat, owner flag or not", () => {
 	for (const role of ["worker", "guest"] as const) {
 		for (const isOwner of [true, false]) {
 			assertEquals(seat(access(true, seam({ persona: "team", role, isOwner }))), {
@@ -175,7 +175,7 @@ Deno.test("a team worker or guest is a provider seat, owner flag or not", () => 
 	}
 });
 
-Deno.test("a freelancer never composes or edits, whatever role or ownership is simulated", () => {
+test("a freelancer never composes or edits, whatever role or ownership is simulated", () => {
 	for (const role of ROLES) {
 		for (const isOwner of [true, false]) {
 			assertEquals(seat(access(true, seam({ persona: "freelancer", role, isOwner }))), {
@@ -187,7 +187,7 @@ Deno.test("a freelancer never composes or edits, whatever role or ownership is s
 	}
 });
 
-Deno.test("the edit right never exceeds the client gate", () => {
+test("the edit right never exceeds the client gate", () => {
 	for (const persona of ["client", "freelancer", "team", "business"] as const) {
 		for (const role of ROLES) {
 			for (const isOwner of [true, false]) {
@@ -199,13 +199,13 @@ Deno.test("the edit right never exceeds the client gate", () => {
 	}
 });
 
-Deno.test("an unassigned simulated freelancer is not onboarded to the stages in view", () => {
+test("an unassigned simulated freelancer is not onboarded to the stages in view", () => {
 	const a = access(false, seam({ persona: "freelancer", stageAssignment: "unassigned" }));
 	assertEquals(a.stageAssigned, false);
 	assertEquals(a.simulated, true);
 });
 
-Deno.test("the simulated service type replaces the server's session kind", () => {
+test("the simulated service type replaces the server's session kind", () => {
 	const t = (serviceType: DevSeamState["serviceType"], baseline: SessionKind) =>
 		access(true, seam({ serviceType }), baseline).hasTickets;
 	assertEquals(t("standard_project", "normal"), true);
@@ -213,7 +213,7 @@ Deno.test("the simulated service type replaces the server's session kind", () =>
 	assertEquals(t("group_session", "none"), false);
 });
 
-Deno.test("fails OPEN (pinned, reported): an unrecognised persona is seated as the client", () => {
+test("fails OPEN (pinned, reported): an unrecognised persona is seated as the client", () => {
 	// `resolveViewer` treats every persona off its freelancer allow-list as a reviewer, so a stray
 	// persona composes; with an admin role (or the owner flag) it can also reword tickets.
 	const stray = "guest" as DevSeamState["persona"];
@@ -225,18 +225,18 @@ Deno.test("fails OPEN (pinned, reported): an unrecognised persona is seated as t
 // #endregion
 
 // #region Stage authorship (Decision #421)
-Deno.test("a client project takes its stages from the client side, never a freelancer", () => {
+test("a client project takes its stages from the client side, never a freelancer", () => {
 	assertEquals(access(true, null).canAddStage, true);
 	assertEquals(access(false, null, "none", "project", true).canAddStage, false);
 });
 
-Deno.test("a service takes its stages from a seated freelancer, never the client", () => {
+test("a service takes its stages from a seated freelancer, never the client", () => {
 	assertEquals(access(true, null, "none", "service").canAddStage, false);
 	assertEquals(access(false, null, "none", "service", true).canAddStage, true);
 	assertEquals(access(false, null, "none", "service", false).canAddStage, false);
 });
 
-Deno.test("a simulated origin replaces the server's; a simulated seat decides the freelancer", () => {
+test("a simulated origin replaces the server's; a simulated seat decides the freelancer", () => {
 	const service = { engagementOrigin: "service" as const };
 	const freelancer = (stageAssignment: "assigned" | "unassigned") =>
 		access(false, seam({ ...service, persona: "freelancer", stageAssignment }));

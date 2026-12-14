@@ -13,6 +13,7 @@ import { Fragment, h, options, render } from "preact";
 import { type Signal, signal } from "@preact/signals";
 import { BodyPortal } from "../components/BodyPortal.tsx";
 import { type AppModal, type AppModalOptions, useAppModal } from "./useAppModal.ts";
+import { test } from "@projective/testing";
 
 // #region Harness
 type Listener = (e: unknown) => void;
@@ -151,7 +152,7 @@ function host(probe: Probe, opts: Omit<AppModalOptions, "onClose">) {
 const probe = (): Probe => ({ modal: null, closes: 0 });
 // #endregion
 
-Deno.test("useAppModal: Escape closes the innermost of two stacked modals, then the one beneath", () => {
+test("useAppModal: Escape closes the innermost of two stacked modals, then the one beneath", () => {
 	const env = setUp();
 	const ticket = probe();
 	const picker = probe();
@@ -188,7 +189,7 @@ Deno.test("useAppModal: Escape closes the innermost of two stacked modals, then 
 	}
 });
 
-Deno.test("useAppModal: the scrim press dismisses, unless the modal holds choices it would lose", () => {
+test("useAppModal: the scrim press dismisses, unless the modal holds choices it would lose", () => {
 	const env = setUp();
 	const plain = probe();
 	const guarded = probe();
@@ -210,7 +211,7 @@ Deno.test("useAppModal: the scrim press dismisses, unless the modal holds choice
 	}
 });
 
-Deno.test("useAppModal: the panel props name the dialog and carry the trap ref", () => {
+test("useAppModal: the panel props name the dialog and carry the trap ref", () => {
 	const env = setUp();
 	const named = probe();
 	const labelled = probe();
@@ -239,7 +240,7 @@ Deno.test("useAppModal: the panel props name the dialog and carry the trap ref",
 	}
 });
 
-Deno.test("useAppModal: presence enters on the next frame and leaves after the exit", () => {
+test("useAppModal: presence enters on the next frame and leaves after the exit", () => {
 	const env = setUp();
 	const p = probe();
 	const open = signal(false);
@@ -266,7 +267,7 @@ Deno.test("useAppModal: presence enters on the next frame and leaves after the e
 	}
 });
 
-Deno.test("useAppModal: presence false mounts and unmounts with open, in the same render", () => {
+test("useAppModal: presence false mounts and unmounts with open, in the same render", () => {
 	const env = setUp();
 	const p = probe();
 	const open = signal(false);
@@ -292,7 +293,7 @@ Deno.test("useAppModal: presence false mounts and unmounts with open, in the sam
 	}
 });
 
-Deno.test("useAppModal: an open modal locks the page and the lock lets go once it has left", () => {
+test("useAppModal: an open modal locks the page and the lock lets go once it has left", () => {
 	const env = setUp();
 	const p = probe();
 	const open = signal(true);

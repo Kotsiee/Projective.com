@@ -4,12 +4,13 @@ import { catalogFor, DICTIONARIES, i18nFor } from "./dictionaries.ts";
 import { SUPPORTED_LOCALES } from "./locales.ts";
 import { createI18n } from "./i18n.ts";
 import type { Dictionary } from "../types/mod.ts";
+import { test } from "@projective/testing";
 
-Deno.test("DICTIONARIES: one dictionary per supported locale", () => {
+test("DICTIONARIES: one dictionary per supported locale", () => {
 	assertEquals(Object.keys(DICTIONARIES).sort(), [...SUPPORTED_LOCALES].sort());
 });
 
-Deno.test("Dictionary: an overlay of the wrong shape fails the type check", () => {
+test("Dictionary: an overlay of the wrong shape fails the type check", () => {
 	const shapes: Dictionary[] = [
 		{ nav: { home: "Accueil" } },
 		{ common: { counts: { items: { zero: "z", two: "t", other: "o" } } } },
@@ -25,21 +26,21 @@ Deno.test("Dictionary: an overlay of the wrong shape fails the type check", () =
 	assertEquals(shapes.length, 6);
 });
 
-Deno.test("catalogFor: every locale resolves to exactly en-GB's keys", () => {
+test("catalogFor: every locale resolves to exactly en-GB's keys", () => {
 	const keys = messageKeys(DICTIONARIES["en-GB"]);
 	for (const locale of SUPPORTED_LOCALES) {
 		assertEquals(messageKeys(catalogFor(locale).messages), keys, locale);
 	}
 });
 
-Deno.test("catalogFor: a formatting locale reads its nearest dictionary, once per process", () => {
+test("catalogFor: a formatting locale reads its nearest dictionary, once per process", () => {
 	assertEquals(catalogFor("es-MX").locale, "es-419");
 	assertEquals(catalogFor("ar-AE").locale, "ar");
 	assertEquals(catalogFor("nl-NL").locale, "en-GB");
 	assertStrictEquals(catalogFor("es-MX"), catalogFor("es-419"));
 });
 
-Deno.test("catalogFor: regional overlays override only what differs", () => {
+test("catalogFor: regional overlays override only what differs", () => {
 	const read = (locale: string, key: string) => lookupMessage(catalogFor(locale).messages, key);
 	assertEquals(read("en-US", "settings.appearance.colour"), "Color");
 	assertEquals(read("en-CA", "settings.appearance.colour"), "Colour");
@@ -49,7 +50,7 @@ Deno.test("catalogFor: regional overlays override only what differs", () => {
 	assertEquals(read("es-419", "nav.settings"), "Configuración", "from es-ES");
 });
 
-Deno.test("i18nFor: the viewer's dictionary, formatting locale and direction from their preferences", () => {
+test("i18nFor: the viewer's dictionary, formatting locale and direction from their preferences", () => {
 	const arabic = i18nFor({ locale: "ar-AE", layoutDirection: "auto" });
 	assertEquals([arabic.locale, arabic.formatLocale, arabic.dir], ["ar", "ar-AE", "rtl"]);
 	const pinned = i18nFor({ locale: "ar-AE", layoutDirection: "ltr" });
@@ -62,7 +63,7 @@ Deno.test("i18nFor: the viewer's dictionary, formatting locale and direction fro
 	assertEquals([nobody.locale, nobody.formatLocale, nobody.dir], ["en-GB", "en-GB", "ltr"]);
 });
 
-Deno.test("I18n payload: JSON round-trips to the same translations and formats", () => {
+test("I18n payload: JSON round-trips to the same translations and formats", () => {
 	const server = i18nFor({ locale: "fr-CA", layoutDirection: "auto", timeZone: "UTC" });
 	const client = createI18n(JSON.parse(JSON.stringify(server.payload)));
 	for (const key of ["nav.home", "common.fields.email", "wallet.inEscrow"] as const) {

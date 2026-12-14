@@ -8,6 +8,7 @@ import {
 import type { ReadActor } from "../read-actor.ts";
 import { MessagingBackendService } from "./MessagingBackendService.ts";
 import { clearStubFolders } from "./folder-store.ts";
+import { test } from "@projective/testing";
 
 /*
  * Inbox folder transitions through the fat service's stub branch (a tokenless actor selects it
@@ -37,7 +38,7 @@ async function idsIn(folder: InboxFolder, actor: ReadActor): Promise<string[]> {
 	return res.data.page.conversations.map((c) => c.id);
 }
 
-Deno.test("a hiring request opens in Requests, and replying files the replier's copy in Primary", async () => {
+test("a hiring request opens in Requests, and replying files the replier's copy in Primary", async () => {
 	clearStubFolders();
 	const me = actorOf("folders-reply");
 	assert((await idsIn("requests", me)).includes("dm-marcus"));
@@ -64,7 +65,7 @@ Deno.test("a hiring request opens in Requests, and replying files the replier's 
 	assertEquals(detail.data.detail.folder, "primary");
 });
 
-Deno.test("a folder is per participant: one viewer's reply leaves another's Requests untouched", async () => {
+test("a folder is per participant: one viewer's reply leaves another's Requests untouched", async () => {
 	clearStubFolders();
 	const replier = actorOf("folders-replier");
 	const bystander = actorOf("folders-bystander");
@@ -85,7 +86,7 @@ Deno.test("a folder is per participant: one viewer's reply leaves another's Requ
 	assert((await idsIn("requests", bystander)).includes("dm-ivy"));
 });
 
-Deno.test("setFolder moves a conversation between folders and the archived flag follows", async () => {
+test("setFolder moves a conversation between folders and the archived flag follows", async () => {
 	clearStubFolders();
 	const me = actorOf("folders-move");
 	const archived = await MessagingBackendService.setFolder("dm-ivy", "archived", me);
@@ -105,7 +106,7 @@ Deno.test("setFolder moves a conversation between folders and the archived flag 
 	assert(!(await idsIn("archived", me)).includes("dm-ivy"));
 });
 
-Deno.test("a reply into an archived conversation leaves it archived", async () => {
+test("a reply into an archived conversation leaves it archived", async () => {
 	clearStubFolders();
 	const me = actorOf("folders-archived-reply");
 	assert((await MessagingBackendService.setFolder("dm-marcus", "archived", me)).ok);
@@ -125,7 +126,7 @@ Deno.test("a reply into an archived conversation leaves it archived", async () =
 	assert((await idsIn("archived", me)).includes("dm-marcus"));
 });
 
-Deno.test("setFolder refuses a guest and an unknown conversation", async () => {
+test("setFolder refuses a guest and an unknown conversation", async () => {
 	clearStubFolders();
 	const guest = await MessagingBackendService.setFolder("dm-ivy", "archived", actorOf(""));
 	assertEquals(guest.status, 401);

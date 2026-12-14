@@ -16,6 +16,7 @@ import {
 	sortFeedbackIdeas,
 	toFeedbackIdea,
 } from "./feedback-model.ts";
+import { test } from "@projective/testing";
 
 const AT = (d: number) => new Date(Date.UTC(2026, 9, 1 + d)).toISOString();
 
@@ -43,7 +44,7 @@ function idea(over: Partial<FeedbackIdeaRecord> & { slug: string }): FeedbackIde
 }
 
 // #region The mapper
-Deno.test("a record survives the row round trip unchanged", () => {
+test("a record survives the row round trip unchanged", () => {
 	const record = idea({ slug: "fbk-kbyrph7gdt", authorId: "6ce1906f-caab-4708-a19e-df3d8960666e" });
 	const [back] = recordsFromRows(
 		FEEDBACK_IDEAS_TABLE,
@@ -52,7 +53,7 @@ Deno.test("a record survives the row round trip unchanged", () => {
 	assertEquals(back, record);
 });
 
-Deno.test("a door's answer splits into the record and the caller's vote", () => {
+test("a door's answer splits into the record and the caller's vote", () => {
 	const record = idea({ slug: "fbk-kbyrph7gdt" });
 	const [row] = rowsFromRecords(FEEDBACK_IDEAS_TABLE, [record]);
 	const split = ideaFromDoorRow({ ...row, viewer_voted: true });
@@ -62,13 +63,13 @@ Deno.test("a door's answer splits into the record and the caller's vote", () => 
 // #endregion
 
 // #region States, order and search
-Deno.test("no tab reads every board state; Archived is never read", () => {
+test("no tab reads every board state; Archived is never read", () => {
 	assertEquals(feedbackStatesFor(undefined), ["backlog", "ready", "in_progress", "complete"]);
 	assertEquals(feedbackStatesFor("shipped"), ["complete"]);
 	assert(!FEEDBACK_BOARD_STATES.includes("archived"));
 });
 
-Deno.test("Top orders by votes then newest; New by newest; ties end on the slug", () => {
+test("Top orders by votes then newest; New by newest; ties end on the slug", () => {
 	const a = idea({ slug: "fbk-aaaaaaaaaa", voteCount: 3, createdAt: AT(1) });
 	const b = idea({ slug: "fbk-bbbbbbbbbb", voteCount: 9, createdAt: AT(0) });
 	const c = idea({ slug: "fbk-cccccccccc", voteCount: 3, createdAt: AT(2) });
@@ -87,7 +88,7 @@ Deno.test("Top orders by votes then newest; New by newest; ties end on the slug"
 	]);
 });
 
-Deno.test("search tokens: words of three letters or more, lowercased, no stopwords, no filter syntax", () => {
+test("search tokens: words of three letters or more, lowercased, no stopwords, no filter syntax", () => {
 	assertEquals(feedbackSearchTokens("Let me PAUSE the stage, please!"), [
 		"pause",
 		"stage",
@@ -100,7 +101,7 @@ Deno.test("search tokens: words of three letters or more, lowercased, no stopwor
 	assertEquals(feedbackSearchTokens("stage stage Stage"), ["stage"]);
 });
 
-Deno.test("search ranks by words in common, then votes", () => {
+test("search ranks by words in common, then votes", () => {
 	const pause = idea({
 		slug: "fbk-aaaaaaaaaa",
 		title: "Pause a stage without cancelling it",
@@ -118,7 +119,7 @@ Deno.test("search ranks by words in common, then votes", () => {
 // #endregion
 
 // #region Counts, related, history, the API shape
-Deno.test("counts: one per tab, all is their sum, Archived counts nowhere", () => {
+test("counts: one per tab, all is their sum, Archived counts nowhere", () => {
 	const counts = feedbackCountsOf([
 		idea({ slug: "fbk-aaaaaaaaaa", status: "backlog" }),
 		idea({ slug: "fbk-bbbbbbbbbb", status: "ready" }),
@@ -129,7 +130,7 @@ Deno.test("counts: one per tab, all is their sum, Archived counts nowhere", () =
 	assertEquals(counts, { all: 4, under_review: 1, planned: 2, in_progress: 0, shipped: 1 });
 });
 
-Deno.test("the counts RPC is parsed defensively", () => {
+test("the counts RPC is parsed defensively", () => {
 	assertEquals(
 		feedbackCountsFromRpc({ ready: 5, complete: 2, archived: 7, bogus: 3, backlog: "x" }),
 		{
@@ -144,7 +145,7 @@ Deno.test("the counts RPC is parsed defensively", () => {
 	assertEquals(feedbackCountsFromRpc([1, 2]).all, 0);
 });
 
-Deno.test("related: same category, public only, never the idea itself, most voted first, three at most", () => {
+test("related: same category, public only, never the idea itself, most voted first, three at most", () => {
 	const self = idea({ slug: "fbk-aaaaaaaaaa", category: "messaging" });
 	const pool = [
 		self,
@@ -162,7 +163,7 @@ Deno.test("related: same category, public only, never the idea itself, most vote
 	]);
 });
 
-Deno.test("history is oldest first, the submission before a move at the same instant", () => {
+test("history is oldest first, the submission before a move at the same instant", () => {
 	const history = feedbackHistoryOf([
 		{ id: "3", ideaId: "x", from: "ready", to: "in_progress", at: AT(4) },
 		{ id: "2", ideaId: "x", from: "backlog", to: "ready", at: AT(1) },
@@ -172,7 +173,7 @@ Deno.test("history is oldest first, the submission before a move at the same ins
 	assertEquals(history[0].from, null);
 });
 
-Deno.test("the API shape carries the slug, the reader's facts and the author card — never the id", () => {
+test("the API shape carries the slug, the reader's facts and the author card — never the id", () => {
 	const record = idea({
 		slug: "fbk-kbyrph7gdt",
 		authorId: "6ce1906f-caab-4708-a19e-df3d8960666e",

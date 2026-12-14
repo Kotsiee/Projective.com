@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { OrgInviteLinkState, type OrgInviteLinkView } from "@projective/types/workspace";
 import { orgInviteLinkCopy } from "./org-invite-link-copy.ts";
+import { test } from "@projective/testing";
 
 const VIEW: OrgInviteLinkView = {
 	state: "open",
@@ -13,7 +14,7 @@ const VIEW: OrgInviteLinkView = {
 	sharedByHandle: "saoirsebyrne",
 };
 
-Deno.test("org invite copy: only `open` offers Ask to join", () => {
+test("org invite copy: only `open` offers Ask to join", () => {
 	for (const state of OrgInviteLinkState.options) {
 		const copy = orgInviteLinkCopy({ ...VIEW, state });
 		assertEquals(copy.canAsk, state === "open", state);
@@ -22,7 +23,7 @@ Deno.test("org invite copy: only `open` offers Ask to join", () => {
 	}
 });
 
-Deno.test("org invite copy: names the role the link offers and who answers", () => {
+test("org invite copy: names the role the link offers and who answers", () => {
 	const open = orgInviteLinkCopy(VIEW);
 	assert(open.body.includes("as Lead"));
 	assert(open.body.includes("Saoirse Byrne"));
@@ -32,7 +33,7 @@ Deno.test("org invite copy: names the role the link offers and who answers", () 
 	);
 });
 
-Deno.test("org invite copy: a member is sent to the console, a business to /businesses", () => {
+test("org invite copy: a member is sent to the console, a business to /businesses", () => {
 	assertEquals(orgInviteLinkCopy({ ...VIEW, state: "member" }).next?.href, "/teams/studiofern");
 	const business = orgInviteLinkCopy({ ...VIEW, kind: "business", state: "revoked" });
 	assertEquals(business.next, { label: "Back to your businesses", href: "/businesses" });
@@ -42,7 +43,7 @@ Deno.test("org invite copy: a member is sent to the console, a business to /busi
 	);
 });
 
-Deno.test("org invite copy: an invalid view without names still reads", () => {
+test("org invite copy: an invalid view without names still reads", () => {
 	const copy = orgInviteLinkCopy({
 		...VIEW,
 		state: "invalid",

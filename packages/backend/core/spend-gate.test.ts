@@ -1,6 +1,7 @@
 import { assertEquals, assertFalse } from "@std/assert";
 import { SPEND_GATE_REFUSAL } from "@projective/types/finance";
 import { spendGateReason, spendGateRefusal } from "./spend-gate.ts";
+import { test } from "@projective/testing";
 
 const BASKET = "5f0c7c1e-3a1b-4c2d-9e8f-0a1b2c3d4e5f";
 const WALLET = "0bb1d9f1-b826-4bfc-ab8e-26ab3be30616";
@@ -17,7 +18,7 @@ const NEEDS_APPROVAL = {
 	}),
 };
 
-Deno.test("each gate reason is recognised only under its own SQLSTATE", () => {
+test("each gate reason is recognised only under its own SQLSTATE", () => {
 	assertEquals(spendGateReason(NEEDS_APPROVAL), "needs_approval");
 	assertEquals(
 		spendGateReason({ code: "PA403", message: "over_limit: this is over your spending limit" }),
@@ -49,7 +50,7 @@ Deno.test("each gate reason is recognised only under its own SQLSTATE", () => {
 	assertEquals(spendGateReason(null), null);
 });
 
-Deno.test("a refusal carries the spend an approval request would bind to", () => {
+test("a refusal carries the spend an approval request would bind to", () => {
 	const refusal = spendGateRefusal(NEEDS_APPROVAL);
 	assertEquals(refusal, {
 		status: 403,
@@ -65,7 +66,7 @@ Deno.test("a refusal carries the spend an approval request would bind to", () =>
 	});
 });
 
-Deno.test("a refusal never shows the database's prefix, and tolerates missing or foreign detail", () => {
+test("a refusal never shows the database's prefix, and tolerates missing or foreign detail", () => {
 	const kyb = spendGateRefusal({
 		code: "PK403",
 		message: "kyb_required: complete business verification",

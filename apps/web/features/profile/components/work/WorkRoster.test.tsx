@@ -2,6 +2,8 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { JSX } from "preact";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import type { DepartmentEntry, MemberEntry, ProfileKind } from "../../types/profile-types.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * WorkRoster, rendered — a TEAM's roster is a list of rows whose second line is one MetaLine of
@@ -36,7 +38,7 @@ const SWAPS: Record<string, string> = {
 };
 
 async function cssFreeUrl(): Promise<string> {
-	let source = await Deno.readTextFile(SOURCE);
+	let source = await readFile(SOURCE, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		const target = SWAPS[spec] ??
@@ -83,7 +85,7 @@ const TEAM = [
 	member("tomaszwojcik", { name: "Tomasz Wojcik", since: "2026-01-04T09:00:00Z" }),
 ];
 
-Deno.test("a team's roster is rows: role · since · two skills as one MetaLine, never a chip", () => {
+test("a team's roster is rows: role · since · two skills as one MetaLine, never a chip", () => {
 	const html = renderToString(<WorkRoster members={TEAM} departments={[]} kind="team" />);
 	assert(html.startsWith('<ul class="pf-roster pf-roster--rows" role="list">'), html);
 	assert(
@@ -117,7 +119,7 @@ Deno.test("a team's roster is rows: role · since · two skills as one MetaLine,
 	assertFalse(/ui-chip|ui-tag|ui-badge|pill|pf-tag|pf-person__role/.test(html), html);
 });
 
-Deno.test("a business keeps its grid, and its row's MetaLine is role · since — no skills", () => {
+test("a business keeps its grid, and its row's MetaLine is role · since — no skills", () => {
 	const html = renderToString(<WorkRoster members={TEAM} departments={[]} kind="business" />);
 	assert(html.startsWith('<ul class="pf-roster" role="list">'), html);
 	assertFalse(html.includes("Deno"), html);

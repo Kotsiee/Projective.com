@@ -8,6 +8,7 @@ import {
 	isDeterministicRefusal,
 } from "./scheduled-deposits.ts";
 import { createOffSessionPaymentIntent } from "./stripe-rails.ts";
+import { test } from "@projective/testing";
 
 const PAYMENT = {
 	id: "7c0f4a52-5d0e-4b8e-9f43-1a2b3c4d5e6f",
@@ -60,13 +61,13 @@ function fakes(createIntent: DepositChargeDeps["createIntent"]) {
 	return { deps, binds, reports };
 }
 
-Deno.test("a charged run is bound to its intent", async () => {
+test("a charged run is bound to its intent", async () => {
 	const { deps, binds } = fakes(() => Promise.resolve({ id: "pi_1" }));
 	assertEquals(await chargeScheduledDeposit(run(false), deps), "charged");
 	assertEquals(binds, [[PAYMENT.id, "pi_1", null]]);
 });
 
-Deno.test("a transient Stripe failure leaves the run unbound for the next sweep — no strike, no failure", async () => {
+test("a transient Stripe failure leaves the run unbound for the next sweep — no strike, no failure", async () => {
 	for (
 		const error of [
 			stripeError("StripeConnectionError", null),
@@ -82,7 +83,7 @@ Deno.test("a transient Stripe failure leaves the run unbound for the next sweep 
 	}
 });
 
-Deno.test("the retried run is re-sent and bound exactly like a first attempt", async () => {
+test("the retried run is re-sent and bound exactly like a first attempt", async () => {
 	const seen: ClaimedDeposit[] = [];
 	const { deps, binds } = fakes((r) => {
 		seen.push(r);
@@ -93,7 +94,7 @@ Deno.test("the retried run is re-sent and bound exactly like a first attempt", a
 	assertEquals(binds, [[PAYMENT.id, "pi_same", null]]);
 });
 
-Deno.test("a declined card or a required authentication is still a strike against the rule", async () => {
+test("a declined card or a required authentication is still a strike against the rule", async () => {
 	for (const code of ["card_declined", "authentication_required"]) {
 		const { deps, binds } = fakes(() =>
 			Promise.reject(stripeError("StripeCardError", code, { payment_intent: { id: "pi_refused" } }))
@@ -103,7 +104,7 @@ Deno.test("a declined card or a required authentication is still a strike agains
 	}
 });
 
-Deno.test("an idempotency conflict (the same key still in flight) is transient, never a strike", async () => {
+test("an idempotency conflict (the same key still in flight) is transient, never a strike", async () => {
 	assertEquals(
 		isDeterministicRefusal(stripeError("StripeIdempotencyError", "idempotency_key_in_use")),
 		false,
@@ -113,14 +114,14 @@ Deno.test("an idempotency conflict (the same key still in flight) is transient, 
 	assertEquals(binds, []);
 });
 
-Deno.test("an intent made but not recorded is left pending, so the next sweep binds the same intent", async () => {
+test("an intent made but not recorded is left pending, so the next sweep binds the same intent", async () => {
 	const { deps, reports } = fakes(() => Promise.resolve({ id: "pi_1" }));
 	deps.bind = () => Promise.reject(new Error("database unreachable"));
 	assertEquals(await chargeScheduledDeposit(run(false), deps), "pending");
 	assertEquals(reports, ["bind"]);
 });
 
-Deno.test("every attempt at a run is sent under the same idempotency key and the same request", async () => {
+test("every attempt at a run is sent under the same idempotency key and the same request", async () => {
 	const calls: Array<{ params: Record<string, unknown>; key: string | undefined }> = [];
 	const stripe = {
 		paymentIntents: {

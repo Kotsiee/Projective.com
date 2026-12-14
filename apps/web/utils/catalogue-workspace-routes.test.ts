@@ -5,6 +5,7 @@ import { handler as mediaSave } from "../routes/api/catalogue/media/save.ts";
 import { handler as skills } from "../routes/api/catalogue/skills.ts";
 import { handler as suggestTags } from "../routes/api/search/suggest-tags.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * catalogue-workspace-routes_test — the HTTP contract of the routes the item workspace adds or
@@ -47,14 +48,14 @@ const PATCH = {
 // #endregion
 
 // #region update
-Deno.test("update: signed out is a 401 before the body is read", async () => {
+test("update: signed out is a 401 before the body is read", async () => {
 	const { status } = await call(update, "POST", "/api/catalogue/update", {
 		body: JSON.stringify(PATCH),
 	});
 	assertEquals(status, 401);
 });
 
-Deno.test("update: a beacon's text/plain body is parsed as JSON", async () => {
+test("update: a beacon's text/plain body is parsed as JSON", async () => {
 	const refused = await call(update, "POST", "/api/catalogue/update", {
 		body: JSON.stringify({ ...PATCH, title: "" }),
 		type: "text/plain;charset=UTF-8",
@@ -72,7 +73,7 @@ Deno.test("update: a beacon's text/plain body is parsed as JSON", async () => {
 	assertEquals(accepted.body?.message, "Sign in to manage your catalogue.");
 });
 
-Deno.test("update: a body that is not JSON is a 422, not a crash", async () => {
+test("update: a body that is not JSON is a 422, not a crash", async () => {
 	const { status } = await call(update, "POST", "/api/catalogue/update", {
 		body: "{not json",
 		type: "text/plain",
@@ -83,7 +84,7 @@ Deno.test("update: a body that is not JSON is a 422, not a crash", async () => {
 // #endregion
 
 // #region media/save
-Deno.test("media/save: signed out is a 401; a repeated file is a 422 keyed by path", async () => {
+test("media/save: signed out is a 401; a repeated file is a 422 keyed by path", async () => {
 	const fileId = crypto.randomUUID();
 	const body = JSON.stringify({
 		listingId: "svc-23456789ab",
@@ -100,11 +101,11 @@ Deno.test("media/save: signed out is a 401; a repeated file is a 422 keyed by pa
 // #endregion
 
 // #region Typeaheads
-Deno.test("skills: signed out is a 401", async () => {
+test("skills: signed out is a 401", async () => {
 	assertEquals((await call(skills, "GET", "/api/catalogue/skills?q=des")).status, 401);
 });
 
-Deno.test("suggest-tags: nothing typed, or more than a tag, is a 422", async () => {
+test("suggest-tags: nothing typed, or more than a tag, is a 422", async () => {
 	assertEquals((await call(suggestTags, "GET", "/api/search/suggest-tags?q=")).status, 422);
 	const long = "x".repeat(41);
 	assertEquals((await call(suggestTags, "GET", `/api/search/suggest-tags?q=${long}`)).status, 422);

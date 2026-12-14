@@ -23,16 +23,19 @@ import {
 	wordCount,
 } from "./features-catalogue.ts";
 import { DEMO_IDS, isDemoId } from "./demo-stage.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region Sources
 /** The repository root, from `apps/web/features/landing/core/`. */
 const ROOT = new URL("../../../../../", import.meta.url);
 
-const LANDING_MD = Deno.readTextFileSync(new URL("documentation/flows/LANDING.md", ROOT));
+const LANDING_MD = readFileSync(new URL("documentation/flows/LANDING.md", ROOT), "utf8");
 
 /** The generated seed the DB-backed help centre is built from. */
-const HELP_SEED = Deno.readTextFileSync(
+const HELP_SEED = readFileSync(
 	new URL("supabase/migrations/00005071_seed_editorial_help.sql", ROOT),
+	"utf8",
 );
 
 /** The lines of `markdown` from the heading that starts with `heading` to the next `##`/`###`. */
@@ -99,7 +102,7 @@ function claimRows(): Set<string> {
 // #endregion
 
 // #region The spec
-Deno.test("the catalogue is §4.12's table: every row's chapter, title, words and tags, in order", () => {
+test("the catalogue is §4.12's table: every row's chapter, title, words and tags, in order", () => {
 	const spec = specRows();
 	assertEquals(spec.length, FEATURE_CATALOGUE.length);
 	FEATURE_CATALOGUE.forEach((entry, i) => {
@@ -116,7 +119,7 @@ Deno.test("the catalogue is §4.12's table: every row's chapter, title, words an
 	});
 });
 
-Deno.test("every claim tag a row carries resolves to a §5 claims row", () => {
+test("every claim tag a row carries resolves to a §5 claims row", () => {
 	const tags = claimRows();
 	assert(tags.size > 50, "the claims table was not read");
 	for (const entry of FEATURE_CATALOGUE) {
@@ -124,7 +127,7 @@ Deno.test("every claim tag a row carries resolves to a §5 claims row", () => {
 	}
 });
 
-Deno.test("every live row's description is under 15 words (§4.12)", () => {
+test("every live row's description is under 15 words (§4.12)", () => {
 	for (const entry of FEATURE_CATALOGUE.filter((e) => e.status === "live")) {
 		const words = wordCount(entry.description);
 		assert(words > 0 && words < 15, `${entry.id}: ${words} words`);
@@ -137,7 +140,7 @@ Deno.test("every live row's description is under 15 words (§4.12)", () => {
 // #endregion
 
 // #region Status
-Deno.test("V11 and V10 are held: catalogued with no control, never printed", () => {
+test("V11 and V10 are held: catalogued with no control, never printed", () => {
 	const held = FEATURE_CATALOGUE.filter((entry) => entry.status === "held");
 	assertEquals(held.map((entry) => entry.visualizer), ["V11", "V10"]);
 	for (const entry of held) {
@@ -150,7 +153,7 @@ Deno.test("V11 and V10 are held: catalogued with no control, never printed", () 
 	assertFalse(chapterFeatures("find-and-hire").some((entry) => entry.visualizer === "V11"));
 });
 
-Deno.test("Coming soon rows are static: no demo, no help link, and their own lead labels them", () => {
+test("Coming soon rows are static: no demo, no help link, and their own lead labels them", () => {
 	const soon = FEATURE_CATALOGUE.filter((entry) => entry.status === "coming_soon");
 	assertEquals(soon.map((entry) => entry.title), [
 		"Sell your best work",
@@ -178,7 +181,7 @@ Deno.test("Coming soon rows are static: no demo, no help link, and their own lea
 // #endregion
 
 // #region Controls
-Deno.test("Try it only where a demo was built: V1, V2, V4 and V5, each a DemoId, each once", () => {
+test("Try it only where a demo was built: V1, V2, V4 and V5, each a DemoId, each once", () => {
 	const tried = FEATURE_CATALOGUE.flatMap((entry) => {
 		const demo = featureDemo(entry);
 		return demo === null ? [] : [[entry.visualizer, demo]];
@@ -194,7 +197,7 @@ Deno.test("Try it only where a demo was built: V1, V2, V4 and V5, each a DemoId,
 	}
 });
 
-Deno.test("every Learn more is a real help article: in the content source, seeded, visible, in its category", () => {
+test("every Learn more is a real help article: in the content source, seeded, visible, in its category", () => {
 	const linked = FEATURE_CATALOGUE.filter((entry) => entry.helpSlug !== null);
 	assert(linked.length >= 8, "the help links were not read");
 	for (const entry of linked) {
@@ -214,7 +217,7 @@ Deno.test("every Learn more is a real help article: in the content source, seede
 // #endregion
 
 // #region Chapters and anchors
-Deno.test("chapters: five, in order, each printing at least one row, the catalogue grouped by them", () => {
+test("chapters: five, in order, each printing at least one row, the catalogue grouped by them", () => {
 	assertEquals(FEATURE_CHAPTERS.map((chapter) => chapter.id), [
 		"find-and-hire",
 		"run-the-work",
@@ -237,7 +240,7 @@ Deno.test("chapters: five, in order, each printing at least one row, the catalog
 	}
 });
 
-Deno.test("row anchors are unique, never a chapter's slug, and every printed row has one", () => {
+test("row anchors are unique, never a chapter's slug, and every printed row has one", () => {
 	const ids = FEATURE_CATALOGUE.map((entry) => entry.id);
 	assertEquals(ids.length, new Set(ids).size);
 	for (const id of ids) {
@@ -246,7 +249,7 @@ Deno.test("row anchors are unique, never a chapter's slug, and every printed row
 	}
 });
 
-Deno.test("parseSection: an exact chapter slug, forgiving case and space; anything else opens nothing", () => {
+test("parseSection: an exact chapter slug, forgiving case and space; anything else opens nothing", () => {
 	assertEquals(parseSection("money"), "money");
 	assertEquals(parseSection(" Run-The-Work "), "run-the-work");
 	assertEquals(parseSection("payment-protection"), null);

@@ -16,6 +16,7 @@ import {
 	lockFundingQuote,
 	setFundingIoForTesting,
 } from "./funding-charge.ts";
+import { test } from "@projective/testing";
 
 const PAYER = "6ce1906f-caab-4708-a19e-df3d8960666e";
 const STAGE = "0f0e0d0c-0b0a-4908-8706-050403020100";
@@ -141,7 +142,7 @@ function lockIn(world: World, request: Partial<FundingLockRequest> = {}) {
 	}));
 }
 
-Deno.test("#436/#730: a GBP payer funding a EUR stage reads its charge in GBP through the preview, locking nothing", async () => {
+test("#436/#730: a GBP payer funding a EUR stage reads its charge in GBP through the preview, locking nothing", async () => {
 	const { funding, previews, locks } = await chargeIn({});
 	assertEquals([funding.charge.minor, funding.charge.currency], [7_807, "GBP"]);
 	assertEquals([funding.charge.quote?.quoteId, funding.charge.quote?.indicative], [null, true]);
@@ -160,7 +161,7 @@ Deno.test("#436/#730: a GBP payer funding a EUR stage reads its charge in GBP th
 	assertEquals(locks.length, 0);
 });
 
-Deno.test("#436: a payer in the stage's own currency is charged its amount and nothing is priced", async () => {
+test("#436: a payer in the stage's own currency is charged its amount and nothing is priced", async () => {
 	const { funding, previews, locks } = await chargeIn({ billing: "EUR" });
 	assertEquals([funding.charge.minor, funding.charge.currency, funding.charge.quote], [
 		9_000,
@@ -171,7 +172,7 @@ Deno.test("#436: a payer in the stage's own currency is charged its amount and n
 	assertEquals([previews.length, locks.length], [0, 0]);
 });
 
-Deno.test("O·WP6 L-20: whether the wallet covers the charge is judged in the charge's own currency", async () => {
+test("O·WP6 L-20: whether the wallet covers the charge is judged in the charge's own currency", async () => {
 	// A GBP charge of 7,807 against the GBP Available, whatever the EUR wallet holds.
 	assertEquals((await chargeIn({})).funding.walletCovers, true);
 	const short = await chargeIn({ wallets: new Map([["GBP", 7_806], ["EUR", 50_000]]) });
@@ -186,7 +187,7 @@ Deno.test("O·WP6 L-20: whether the wallet covers the charge is judged in the ch
 	assertEquals((await chargeIn({}, { payIn: "eur" })).funding.walletCovers, false);
 });
 
-Deno.test("O·WP6 L-20: a paid revision's quote decides walletCovers in the charge's currency", async () => {
+test("O·WP6 L-20: a paid revision's quote decides walletCovers in the charge's currency", async () => {
 	// As RevisionPurchaseBackendService.quote asks it: a round, with no Available read beforehand.
 	const round = { refTable: "revisions" as const, listedAvailableMinor: undefined };
 	const inGbp = (gbp: number, eur = 0) =>
@@ -208,7 +209,7 @@ Deno.test("O·WP6 L-20: a paid revision's quote decides walletCovers in the char
 	assertEquals((await chargeIn({ owner: null }, round)).funding.walletCovers, false);
 });
 
-Deno.test("#436: paying in the stage's currency instead keeps the conversion on offer", async () => {
+test("#436: paying in the stage's currency instead keeps the conversion on offer", async () => {
 	const { funding, previews, locks } = await chargeIn({}, { payIn: "eur" });
 	assertEquals([funding.charge.currency, funding.charge.quote], ["EUR", null]);
 	assertEquals(funding.payIn, {
@@ -221,7 +222,7 @@ Deno.test("#436: paying in the stage's currency instead keeps the conversion on 
 	assertEquals([previews.map((p) => p.request.purpose), locks.length], [["funding"], 0]);
 });
 
-Deno.test("#436: a refused preview leaves the stage's currency with the door's reason", async () => {
+test("#436: a refused preview leaves the stage's currency with the door's reason", async () => {
 	const { funding } = await chargeIn({
 		preview: () => ({ ok: false, reason: "Today's rate isn't in yet." }),
 	});
@@ -232,7 +233,7 @@ Deno.test("#436: a refused preview leaves the stage's currency with the door's r
 	]);
 });
 
-Deno.test("#436: only the payer is priced — anyone else, or a failed read, sees the stage's amount", async () => {
+test("#436: only the payer is priced — anyone else, or a failed read, sees the stage's amount", async () => {
 	for (
 		const owner of [null, { ownerId: "2bdebf14-f7dc-40af-acd8-fe22cb9916fd" }, {
 			actingIsMember: false,
@@ -259,7 +260,7 @@ Deno.test("#436: only the payer is priced — anyone else, or a failed read, see
 	}
 });
 
-Deno.test("#730: the payer's commit locks a fresh quote at exactly the figure they confirmed", async () => {
+test("#730: the payer's commit locks a fresh quote at exactly the figure they confirmed", async () => {
 	const { lock, locks, previews } = await lockIn({});
 	assertEquals([lock.ok, lock.ok && lock.quote.id], [true, LOCKED]);
 	assertEquals(locks.map((l) => [l.request, l.options]), [[
@@ -279,7 +280,7 @@ Deno.test("#730: the payer's commit locks a fresh quote at exactly the figure th
 	assertEquals(fundingQuoteRefusal(lock), null);
 });
 
-Deno.test("#730: a card commit carries its attempt key, so a retried press finds its bound quote", async () => {
+test("#730: a card commit carries its attempt key, so a retried press finds its bound quote", async () => {
 	const { locks } = await lockIn({}, { purpose: "escrow_lock", attemptKey: "attempt-1" });
 	assertEquals(locks.map((l) => [l.request.purpose, l.options]), [[
 		"escrow_lock",
@@ -287,7 +288,7 @@ Deno.test("#730: a card commit carries its attempt key, so a retried press finds
 	]]);
 });
 
-Deno.test("#730: a figure that moved refuses price_changed naming the new charge", async () => {
+test("#730: a figure that moved refuses price_changed naming the new charge", async () => {
 	const { lock } = await lockIn({
 		lock: () => ({ ok: false, reason: null, changed: { minor: 7_900, currency: "GBP" } }),
 	});
@@ -301,7 +302,7 @@ Deno.test("#730: a figure that moved refuses price_changed naming the new charge
 	assertEquals(refusal?.message.includes("79.00"), true);
 });
 
-Deno.test("#730: anyone but the payer locks nothing and is refused quote_unavailable", async () => {
+test("#730: anyone but the payer locks nothing and is refused quote_unavailable", async () => {
 	const { lock, locks } = await lockIn({ owner: { actingIsMember: false } });
 	assertEquals([lock.ok, locks.length], [false, 0]);
 	assertEquals(fundingQuoteRefusal(lock)?.details, { reason: "quote_unavailable" });

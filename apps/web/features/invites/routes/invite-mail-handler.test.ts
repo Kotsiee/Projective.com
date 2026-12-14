@@ -4,6 +4,7 @@ import { fail, ok } from "@server/services/ServiceResult.ts";
 import { InviteMailLinkService } from "@server/services/comms/InviteMailLinkService.ts";
 import { refuseCrossSitePageWrite } from "@web/utils/csrf.ts";
 import { stopMailHandler, wrongRecipientHandler } from "./invite-mail-handler.ts";
+import { test } from "@projective/testing";
 
 /**
  * `/mail/stop` and `/mail/wrong-recipient` (PJ-17, #753): a GET only checks the signature, a press is
@@ -65,7 +66,7 @@ function assertCapabilityHeaders(answer: PageAnswer) {
 }
 // #endregion
 
-Deno.test("GET — an unsigned link reads as invalid (404) and offers nothing to press", async () => {
+test("GET — an unsigned link reads as invalid (404) and offers nothing to press", async () => {
 	const check = stub(
 		InviteMailLinkService,
 		"check",
@@ -93,7 +94,7 @@ Deno.test("GET — an unsigned link reads as invalid (404) and offers nothing to
 	}
 });
 
-Deno.test("GET — a signed link offers its button and the other page, and writes nothing", async () => {
+test("GET — a signed link offers its button and the other page, and writes nothing", async () => {
 	const check = stub(
 		InviteMailLinkService,
 		"check",
@@ -121,7 +122,7 @@ Deno.test("GET — a signed link offers its button and the other page, and write
 	}
 });
 
-Deno.test("POST — a form on another site is refused before the link is spent", async () => {
+test("POST — a form on another site is refused before the link is spent", async () => {
 	const act = stub(
 		InviteMailLinkService,
 		"act",
@@ -139,7 +140,7 @@ Deno.test("POST — a form on another site is refused before the link is spent",
 	}
 });
 
-Deno.test("POST — each page spends the link as its own action and shows the answer", async () => {
+test("POST — each page spends the link as its own action and shows the answer", async () => {
 	const seen: string[] = [];
 	const act = stub(
 		InviteMailLinkService,
@@ -166,7 +167,7 @@ Deno.test("POST — each page spends the link as its own action and shows the an
 	}
 });
 
-Deno.test("POST — gone (410) and invalid (404) settle the page; a 503 keeps the button with the refusal", async () => {
+test("POST — gone (410) and invalid (404) settle the page; a 503 keeps the button with the refusal", async () => {
 	const answers = [
 		fail(410, { message: "gone" }),
 		fail(404, { message: "invalid" }),

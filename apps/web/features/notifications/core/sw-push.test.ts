@@ -1,4 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * `apps/web/static/sw.js`'s push and notificationclick handlers (COMMS NT4), run against a stubbed
@@ -6,7 +8,7 @@ import { assert, assertEquals } from "@std/assert";
  */
 
 const ORIGIN = "https://app.projective.test";
-const source = await Deno.readTextFile(new URL("../../../static/sw.js", import.meta.url));
+const source = await readFile(new URL("../../../static/sw.js", import.meta.url), "utf8");
 
 interface Harness {
 	handlers: Record<string, (event: unknown) => void>;
@@ -57,7 +59,7 @@ function pushEvent(payload: unknown) {
 	return { data: { json: () => (typeof payload === "string" ? JSON.parse(payload) : payload) } };
 }
 
-Deno.test("push — shows the title with a generic line, tags by Topic, keeps a safe path and the id", async () => {
+test("push — shows the title with a generic line, tags by Topic, keeps a safe path and the id", async () => {
 	const h = load();
 	await dispatch(
 		h,
@@ -77,7 +79,7 @@ Deno.test("push — shows the title with a generic line, tags by Topic, keeps a 
 	assertEquals(options.data, { url: "/projects/prj-abc?tab=money", id: "n1" });
 });
 
-Deno.test("push — an unreadable or empty payload still shows a plain notification that opens /", async () => {
+test("push — an unreadable or empty payload still shows a plain notification that opens /", async () => {
 	const h = load();
 	await dispatch(h, "push", {
 		data: {
@@ -90,7 +92,7 @@ Deno.test("push — an unreadable or empty payload still shows a plain notificat
 	assertEquals(h.shown[0].options.data?.url, "/");
 });
 
-Deno.test("notificationclick — a same-origin path opens that path", async () => {
+test("notificationclick — a same-origin path opens that path", async () => {
 	const h = load();
 	let closed = false;
 	await dispatch(h, "notificationclick", {
@@ -100,7 +102,7 @@ Deno.test("notificationclick — a same-origin path opens that path", async () =
 	assertEquals(h.opened, [`${ORIGIN}/messages/cht-a1b2#m3`]);
 });
 
-Deno.test("notificationclick — a crafted url (absolute, protocol-relative, backslash, script) opens /", async () => {
+test("notificationclick — a crafted url (absolute, protocol-relative, backslash, script) opens /", async () => {
 	for (
 		const url of [
 			"https://evil.example",
@@ -117,7 +119,7 @@ Deno.test("notificationclick — a crafted url (absolute, protocol-relative, bac
 	}
 });
 
-Deno.test("notificationclick — an already-open window at the path is focused, not reopened", async () => {
+test("notificationclick — an already-open window at the path is focused, not reopened", async () => {
 	const h = load([`${ORIGIN}/wallet`]);
 	await dispatch(h, "notificationclick", {
 		notification: { data: { url: "/wallet" }, close: () => {} },
@@ -125,7 +127,7 @@ Deno.test("notificationclick — an already-open window at the path is focused, 
 	assertEquals([h.focused, h.opened], [[`${ORIGIN}/wallet`], []]);
 });
 
-Deno.test("push-only mode (/sw.js?mode=push) handles no fetch, so nothing is cached in development", () => {
+test("push-only mode (/sw.js?mode=push) handles no fetch, so nothing is cached in development", () => {
 	const h = load([], `${ORIGIN}/sw.js?mode=push`);
 	let responded = false;
 	h.handlers.fetch({

@@ -6,6 +6,8 @@ import {
 	redeemInviteLinkLive,
 	resolveInviteLinkLive,
 } from "./live-invite-links.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-invite-links_test — the stage invite link's live path against a fake PostgREST (Decision #145):
@@ -49,9 +51,9 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const saved = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
+	const saved = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
 	const json = (payload: unknown, status: number) =>
 		new Response(JSON.stringify(payload), {
 			status,
@@ -89,8 +91,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -114,7 +116,7 @@ const HAPPY = {
 };
 // #endregion
 
-Deno.test("a stage the project does not hold resolves to nothing and calls no door", async () => {
+test("a stage the project does not hold resolves to nothing and calls no door", async () => {
 	await withPostgrest({ projects: { id: PROJECT_ID }, project_stages: [] }, async (calls) => {
 		assertEquals(await actOnStageInviteLink(ACTOR, SLUG, STAGE_ID, "ensure"), null);
 		assertEquals(calls.some((c) => c.rpc), false);
@@ -125,14 +127,14 @@ Deno.test("a stage the project does not hold resolves to nothing and calls no do
 	});
 });
 
-Deno.test("reading the link never mints one", async () => {
+test("reading the link never mints one", async () => {
 	await withPostgrest({ ...HAPPY, stage_invite_links: [] }, async (calls) => {
 		assertEquals(await fetchStageInviteLink(ACTOR, SLUG, STAGE_ID), { data: null });
 		assertEquals(calls.some((c) => c.rpc), false);
 	});
 });
 
-Deno.test("ensure and reset reach get_stage_invite_link; revoke reaches its own door", async () => {
+test("ensure and reset reach get_stage_invite_link; revoke reaches its own door", async () => {
 	const minted = { id: "l-1", token: TOKEN, stageId: STAGE_ID, createdAt: "2026-10-06T00:00:00Z" };
 	await withPostgrest({ ...HAPPY, "rpc.get_stage_invite_link": minted }, async (calls) => {
 		const reset = await actOnStageInviteLink(ACTOR, SLUG, STAGE_ID, "reset");
@@ -147,7 +149,7 @@ Deno.test("ensure and reset reach get_stage_invite_link; revoke reaches its own 
 	});
 });
 
-Deno.test("a delegate refused by the door is a 403 in the database's words", async () => {
+test("a delegate refused by the door is a 403 in the database's words", async () => {
 	await withPostgrest({
 		...HAPPY,
 		"rpc.get_stage_invite_link": pgFail(
@@ -162,13 +164,13 @@ Deno.test("a delegate refused by the door is a 403 in the database's words", asy
 	});
 });
 
-Deno.test("an unknown resolve state degrades to invalid rather than passing through", async () => {
+test("an unknown resolve state degrades to invalid rather than passing through", async () => {
 	await withPostgrest({ "rpc.resolve_invite_link": { state: "surprise" } }, async () => {
 		assertEquals((await resolveInviteLinkLive(ACTOR, TOKEN)).state, "invalid");
 	});
 });
 
-Deno.test("redeem keeps the refusal's status: a duplicate is 409, a turned-off link 422", async () => {
+test("redeem keeps the refusal's status: a duplicate is 409, a turned-off link 422", async () => {
 	await withPostgrest({
 		"rpc.redeem_invite_link": pgFail("23505", "You have already asked to join this stage.", 409),
 	}, async () => {

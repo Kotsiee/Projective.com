@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { FRESH_CONTEXT_MEMBERS, type FreshApiContext } from "@features/http/core/fresh-context.ts";
+import { test } from "@projective/testing";
 
 /**
  * RT5's context contract: a file the Hono layer serves reads only the context members the adapter
@@ -102,7 +103,7 @@ async function servedFiles(): Promise<ServedFile[]> {
 
 // #region Tests
 
-Deno.test("api-context: served files read only the context members the adapter builds", async () => {
+test("api-context: served files read only the context members the adapter builds", async () => {
 	const files = await servedFiles();
 	assert(files.length > 400, `expected the whole /api tree, found ${files.length} files`);
 	const reads = new Map<string, number>();
@@ -120,7 +121,7 @@ Deno.test("api-context: served files read only the context members the adapter b
 	}
 });
 
-Deno.test("api-context: every handler and middleware names its context ctx", async () => {
+test("api-context: every handler and middleware names its context ctx", async () => {
 	const files = await servedFiles();
 	const misnamed: string[] = [];
 	let handlers = 0;
@@ -134,7 +135,7 @@ Deno.test("api-context: every handler and middleware names its context ctx", asy
 	assert(handlers > 400, `found only ${handlers} handler definitions`);
 });
 
-Deno.test("api-context: ctx is handed only to readers that accept the adapter's context", async () => {
+test("api-context: ctx is handed only to readers that accept the adapter's context", async () => {
 	const files = await servedFiles();
 	const unknown: string[] = [];
 	const used = new Set<string>();
@@ -154,7 +155,7 @@ Deno.test("api-context: ctx is handed only to readers that accept the adapter's 
 	assertEquals([...used].sort(), Object.keys(CTX_READERS).sort());
 });
 
-Deno.test("api-context: no /api file opts out of lazy routing or adds a special file", async () => {
+test("api-context: no /api file opts out of lazy routing or adds a special file", async () => {
 	const files = await servedFiles();
 	const found: string[] = [];
 	for (const file of files) {

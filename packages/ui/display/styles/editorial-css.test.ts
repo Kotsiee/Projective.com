@@ -6,6 +6,8 @@
  * in the one mode that exposes it.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const SHEETS = [
 	"document-layout.css",
@@ -17,16 +19,16 @@ const SHEETS = [
 
 /** A sheet's text with comments removed (comments may name the literals the rules forbid). */
 function css(name: string): string {
-	return Deno.readTextFileSync(new URL(name, import.meta.url)).replace(/\/\*[\s\S]*?\*\//g, "");
+	return readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-Deno.test("the aggregate imports every editorial sheet, in cascade order", () => {
+test("the aggregate imports every editorial sheet, in cascade order", () => {
 	const aggregate = css("editorial.css");
 	const imports = [...aggregate.matchAll(/@import "\.\/([^"]+)";/g)].map((m) => m[1]);
 	assertEquals(imports, [...SHEETS]);
 });
 
-Deno.test("token-only: no colour, duration, radius or shadow literals", () => {
+test("token-only: no colour, duration, radius or shadow literals", () => {
 	for (const sheet of SHEETS) {
 		const text = css(sheet);
 		assertFalse(/#[0-9a-f]{3,8}\b/i.test(text), `${sheet}: hex colour`);
@@ -40,11 +42,11 @@ Deno.test("token-only: no colour, duration, radius or shadow literals", () => {
 	}
 });
 
-Deno.test("no glass anywhere in the family (§B.4.3)", () => {
+test("no glass anywhere in the family (§B.4.3)", () => {
 	for (const sheet of SHEETS) assertFalse(css(sheet).includes("backdrop-filter"), sheet);
 });
 
-Deno.test("frame steps are container queries on the breakpoint tokens' values", () => {
+test("frame steps are container queries on the breakpoint tokens' values", () => {
 	const steps = new Set<string>();
 	for (const sheet of SHEETS) {
 		for (const m of css(sheet).matchAll(/@container ui-doc \(([^)]*)\)(?: and \(([^)]*)\))?/g)) {
@@ -62,7 +64,7 @@ Deno.test("frame steps are container queries on the breakpoint tokens' values", 
 	assertMatch(css("document-layout.css"), /\.ui-doc \{\s*container: ui-doc \/ inline-size;/);
 });
 
-Deno.test("press feedback is transform-only and removed by both reduced-motion channels", () => {
+test("press feedback is transform-only and removed by both reduced-motion channels", () => {
 	const toc = css("toc.css");
 	assertMatch(toc, /:active[^{]*\{\s*transform: scale\(var\(--btn-press-scale\)\);/);
 	assertMatch(
@@ -72,7 +74,7 @@ Deno.test("press feedback is transform-only and removed by both reduced-motion c
 	assertMatch(toc, /:root\[data-motion="reduced"\][^{]*\{\s*transform: none !important;/);
 });
 
-Deno.test("reading progress is a scaleX on a full-width bar that reserves no space", () => {
+test("reading progress is a scaleX on a full-width bar that reserves no space", () => {
 	const bar = css("reading-progress.css");
 	assertMatch(bar, /\.ui-reading-progress \{[^}]*position: sticky;[^}]*block-size: 0;/);
 	assertMatch(
@@ -83,7 +85,7 @@ Deno.test("reading progress is a scaleX on a full-width bar that reserves no spa
 	assertMatch(bar, /\[dir="rtl"\] \.ui-reading-progress__bar \{\s*transform-origin: right center;/);
 });
 
-Deno.test("the TOC's active mark moves no box: a reserved transparent bar recoloured", () => {
+test("the TOC's active mark moves no box: a reserved transparent bar recoloured", () => {
 	const toc = css("toc.css");
 	assertMatch(toc, /\.ui-toc__link \{[^}]*border-inline-start: 2px solid transparent;/);
 	assertMatch(
@@ -99,7 +101,7 @@ Deno.test("the TOC's active mark moves no box: a reserved transparent bar recolo
 	);
 });
 
-Deno.test("the pinned-chrome offset is a package hook, re-pointed to the shell's frame inset", () => {
+test("the pinned-chrome offset is a package hook, re-pointed to the shell's frame inset", () => {
 	const layout = css("document-layout.css");
 	assertMatch(layout, /--doc-chrome-h: var\(--chrome-pinned-h, 0px\);/);
 	assertMatch(
@@ -109,11 +111,11 @@ Deno.test("the pinned-chrome offset is a package hook, re-pointed to the shell's
 	for (const sheet of SHEETS) {
 		assertFalse(css(sheet).includes("--site-header"), `${sheet}: names an app token`);
 	}
-	const tokens = Deno.readTextFileSync(new URL("../../styles/index.css", import.meta.url));
+	const tokens = readFileSync(new URL("../../styles/index.css", import.meta.url), "utf8");
 	assertMatch(tokens, /--chrome-pinned-h: 0px;/);
 });
 
-Deno.test("static content takes one solid step: code on --surface-2, the summary on --surface-1", () => {
+test("static content takes one solid step: code on --surface-2, the summary on --surface-1", () => {
 	const prose = css("prose.css");
 	assertMatch(prose, /\.ui-prose__pre \{[^}]*background: var\(--surface-2\);/);
 	assertMatch(prose, /\.ui-prose__code \{[^}]*background: var\(--surface-2\);/);
@@ -127,14 +129,14 @@ Deno.test("static content takes one solid step: code on --surface-2, the summary
 	assertFalse(/\.ui-prose__quote \{[^}]*2px/.test(prose));
 });
 
-Deno.test("high contrast gives the callout's tone word the full ink", () => {
+test("high contrast gives the callout's tone word the full ink", () => {
 	assertMatch(
 		css("prose.css"),
 		/:root\[data-contrast="high"\] \.ui-callout__title \{\s*color: var\(--on-surface\);/,
 	);
 });
 
-Deno.test("clause numbers are mono and hang in the gutter from --bp-md of frame", () => {
+test("clause numbers are mono and hang in the gutter from --bp-md of frame", () => {
 	const prose = css("prose.css");
 	assertMatch(prose, /\.ui-anchor-heading__num \{[^}]*font-family: var\(--font-mono\);/);
 	assertMatch(
@@ -144,14 +146,14 @@ Deno.test("clause numbers are mono and hang in the gutter from --bp-md of frame"
 	assertMatch(css("toc.css"), /\.ui-toc__num \{[^}]*font-family: var\(--font-mono\);/);
 });
 
-Deno.test("smooth scrolling only without a reduced-motion request in either channel", () => {
+test("smooth scrolling only without a reduced-motion request in either channel", () => {
 	assertMatch(
 		css("document-layout.css"),
 		/@media \(prefers-reduced-motion: no-preference\) \{\s*:root:not\(\[data-motion="reduced"\]\):has\(\.ui-doc\) \{\s*scroll-behavior: smooth;/,
 	);
 });
 
-Deno.test("print: chrome removed structurally, the TOC and progress hidden, body at the print token", () => {
+test("print: chrome removed structurally, the TOC and progress hidden, body at the print token", () => {
 	const print = css("editorial-print.css");
 	assert(print.trimStart().startsWith("@media print {"));
 	assertMatch(

@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { PROMO_THROTTLE_RULES, PromoThrottle, retryAfterSeconds } from "./promo-throttle.ts";
+import { test } from "@projective/testing";
 
-Deno.test("promo throttle: a 30-attempt burst from one account draws 429s after its ceiling", () => {
+test("promo throttle: a 30-attempt burst from one account draws 429s after its ceiling", () => {
 	const throttle = new PromoThrottle();
 	const now = Date.UTC(2026, 10, 23, 12);
 	const answers = Array.from(
@@ -15,7 +16,7 @@ Deno.test("promo throttle: a 30-attempt burst from one account draws 429s after 
 	assertEquals(retryAfterSeconds(refused, now + 29) > 0, true);
 });
 
-Deno.test("promo throttle: one client address cannot spread a burst across accounts", () => {
+test("promo throttle: one client address cannot spread a burst across accounts", () => {
 	const throttle = new PromoThrottle();
 	const now = Date.UTC(2026, 10, 23, 12);
 	const answers = Array.from(
@@ -25,7 +26,7 @@ Deno.test("promo throttle: one client address cannot spread a burst across accou
 	assertEquals(answers.filter((a) => a === null).length, PROMO_THROTTLE_RULES.client.max);
 });
 
-Deno.test("promo throttle: the window slides open again", () => {
+test("promo throttle: the window slides open again", () => {
 	const throttle = new PromoThrottle({
 		account: { max: 1, windowMs: 1000 },
 		client: { max: 5, windowMs: 1000 },

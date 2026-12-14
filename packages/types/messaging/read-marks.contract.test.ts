@@ -7,9 +7,11 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { ProjectChannelReadRowSchema } from "./read-marks.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const TABLES = read("supabase/migrations/00000016_tables_comms.sql");
 const FUNCTIONS = read("supabase/migrations/00001300_functions_comms_channels.sql");
@@ -39,7 +41,7 @@ function functionBlock(name: string): string {
 /** snake_case → camelCase, the mapper's own rule. */
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
-Deno.test("ProjectChannelReadRowSchema carries exactly comms.project_channel_reads' columns", () => {
+test("ProjectChannelReadRowSchema carries exactly comms.project_channel_reads' columns", () => {
 	const block = tableBlock("comms.project_channel_reads");
 	const columns = [...block.matchAll(/^\s{4}([a-z_]+) (uuid|timestamp)/gm)].map((m) => camel(m[1]));
 	assertEquals(columns.sort(), Object.keys(ProjectChannelReadRowSchema.shape).sort());
@@ -47,7 +49,7 @@ Deno.test("ProjectChannelReadRowSchema carries exactly comms.project_channel_rea
 	assertStringIncludes(block, "REFERENCES comms.project_channels (id)");
 });
 
-Deno.test("mark_room_read is the one writer: a definer on an empty search_path that checks room access", () => {
+test("mark_room_read is the one writer: a definer on an empty search_path that checks room access", () => {
 	const block = functionBlock("comms.mark_room_read");
 	assertStringIncludes(block, "SECURITY DEFINER");
 	assertStringIncludes(block, "SET search_path = ''");
@@ -57,7 +59,7 @@ Deno.test("mark_room_read is the one writer: a definer on an empty search_path t
 	assertStringIncludes(block, "VALUES (p_channel_id, v_me, pg_catalog.now())");
 });
 
-Deno.test("the two reads are invokers on an empty search_path, so RLS decides what they answer", () => {
+test("the two reads are invokers on an empty search_path, so RLS decides what they answer", () => {
 	for (const name of ["comms.unread_rooms", "comms.project_dm_threads"]) {
 		const block = functionBlock(name);
 		assertStringIncludes(block, "SECURITY INVOKER", name);
@@ -67,7 +69,7 @@ Deno.test("the two reads are invokers on an empty search_path, so RLS decides wh
 	assertStringIncludes(functionBlock("comms.unread_rooms"), "FROM projects.view_reads v");
 });
 
-Deno.test("each function is granted by name to authenticated only", () => {
+test("each function is granted by name to authenticated only", () => {
 	for (
 		const fn of [
 			"comms.mark_room_read(uuid)",
@@ -80,7 +82,7 @@ Deno.test("each function is granted by name to authenticated only", () => {
 	}
 });
 
-Deno.test("the read table is RLS-on, readable as one's own row only, and takes no client write", () => {
+test("the read table is RLS-on, readable as one's own row only, and takes no client write", () => {
 	assertStringIncludes(RLS, "ALTER TABLE comms.project_channel_reads ENABLE ROW LEVEL SECURITY;");
 	const policies = [
 		...POLICIES.matchAll(

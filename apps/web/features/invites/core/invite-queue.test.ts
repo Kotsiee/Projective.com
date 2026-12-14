@@ -19,8 +19,9 @@ import {
 	withPicked,
 } from "./invite-queue.ts";
 import { type AccessPerson, rowRoleOptions, sortAccess } from "./access-people.ts";
+import { test } from "@projective/testing";
 
-Deno.test("classify: an email wins over a handle; a leading @ marks a handle", () => {
+test("classify: an email wins over a handle; a leading @ marks a handle", () => {
 	assertEquals(classifyInviteToken("User@Company.com"), {
 		type: "email",
 		value: "user@company.com",
@@ -35,7 +36,7 @@ Deno.test("classify: an email wins over a handle; a leading @ marks a handle", (
 	assertEquals(classifyInviteToken("@@"), null);
 });
 
-Deno.test("parse: commas, semicolons, spaces and new lines split; repeats drop; leftovers return", () => {
+test("parse: commas, semicolons, spaces and new lines split; repeats drop; leftovers return", () => {
 	const parsed = parseInviteInput("ana@x.io, @ravi;  juno\nANA@x.io  ?? bob@y.co");
 	assertEquals(parsed.recipients.map((r) => `${r.type}:${r.value}`), [
 		"email:ana@x.io",
@@ -46,13 +47,13 @@ Deno.test("parse: commas, semicolons, spaces and new lines split; repeats drop; 
 	assertEquals(parsed.invalid, ["??"]);
 });
 
-Deno.test("parse: a mail client's mailboxes reduce to their addresses", () => {
+test("parse: a mail client's mailboxes reduce to their addresses", () => {
 	const parsed = parseInviteInput(`"Ana Ruiz" <ana@x.io>, Bob Lee <bob@y.co>`);
 	assertEquals(parsed.recipients.map((r) => r.value), ["ana@x.io", "bob@y.co"]);
 	assertEquals(parsed.invalid, []);
 });
 
-Deno.test("stage: dedupes silently, honours the surface's refusal, caps at the batch max", () => {
+test("stage: dedupes silently, honours the surface's refusal, caps at the batch max", () => {
 	const first = stageRecipients([], parseInviteInput("@ravi ana@x.io").recipients, "member");
 	assertEquals(first.queue.map((r) => [r.key, r.roleId]), [
 		["handle:ravi", "member"],
@@ -73,7 +74,7 @@ Deno.test("stage: dedupes silently, honours the surface's refusal, caps at the b
 	assertEquals(capped.skipped.length, 2);
 });
 
-Deno.test("bar: the field is one batch at the bar's role; its problem is the first that blocks", () => {
+test("bar: the field is one batch at the bar's role; its problem is the first that blocks", () => {
 	const batch = draftBatch(
 		"@ravi, ana@x.io ?? @owner",
 		"member",
@@ -90,7 +91,7 @@ Deno.test("bar: the field is one batch at the bar's role; its problem is the fir
 	assertEquals(batchProblem(draftBatch("@ravi", "member")), null);
 });
 
-Deno.test("bar: what is left to fix goes back into the field, refused rows first", () => {
+test("bar: what is left to fix goes back into the field, refused rows first", () => {
 	const batch = draftBatch(
 		"@ravi ana@x.io ?? @owner",
 		"m",
@@ -105,14 +106,14 @@ Deno.test("bar: what is left to fix goes back into the field, refused rows first
 	assertEquals(leftoverDraft([], { skipped: [], invalid: [] }), "");
 });
 
-Deno.test("bar: a picked suggestion replaces the fragment being typed", () => {
+test("bar: a picked suggestion replaces the fragment being typed", () => {
 	assertEquals(withPicked("ana@x.io, @ra", "ravi"), "ana@x.io, @ravi, ");
 	assertEquals(withPicked("ra", "ravi"), "@ravi, ");
 	assertEquals(typedFragment("ana@x.io, @ra"), "ra");
 	assertEquals(typedFragment("ana@x.io, "), "");
 });
 
-Deno.test("access: owner, then the viewer, then by name; a row keeps its own role on offer", () => {
+test("access: owner, then the viewer, then by name; a row keeps its own role on offer", () => {
 	const person = (key: string, name: string, extra: Partial<AccessPerson> = {}): AccessPerson => ({
 		key,
 		name,
@@ -141,7 +142,7 @@ Deno.test("access: owner, then the viewer, then by name; a row keeps its own rol
 	);
 });
 
-Deno.test("outcome: sent rows leave, refused rows stay with the sentence, a whole refusal keeps all", () => {
+test("outcome: sent rows leave, refused rows stay with the sentence, a whole refusal keeps all", () => {
 	const queue = stageRecipients([], parseInviteInput("@ravi ana@x.io bob@y.co").recipients, "m")
 		.queue;
 	const after = applyOutcome(queue, {
@@ -154,7 +155,7 @@ Deno.test("outcome: sent rows leave, refused rows stay with the sentence, a whol
 	assertEquals(whole.length, 3);
 });
 
-Deno.test("seats and copy", () => {
+test("seats and copy", () => {
 	assertEquals(seatCaption({ used: 1, limit: 4 }), "3 of 4 seats available");
 	assertEquals(seatCaption({ used: 0, limit: 1 }), "1 of 1 seat available");
 	assertEquals(seatCaption({ used: 3, limit: null }), null);

@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { optimistic } from "./optimistic.ts";
+import { test } from "@projective/testing";
 
-Deno.test("optimistic applies at once and keeps the state the server accepted", async () => {
+test("optimistic applies at once and keeps the state the server accepted", async () => {
 	const seen: boolean[] = [];
 	const out = await optimistic(
 		"project:a",
@@ -14,7 +15,7 @@ Deno.test("optimistic applies at once and keeps the state the server accepted", 
 	assertEquals(seen, [true]);
 });
 
-Deno.test("optimistic rolls back and passes on the server's sentence when refused", async () => {
+test("optimistic rolls back and passes on the server's sentence when refused", async () => {
 	const seen: boolean[] = [];
 	const out = await optimistic(
 		"file:f",
@@ -27,7 +28,7 @@ Deno.test("optimistic rolls back and passes on the server's sentence when refuse
 	assertEquals(seen, [true, false]);
 });
 
-Deno.test("optimistic drops a second press on the same key while the first is in flight", async () => {
+test("optimistic drops a second press on the same key while the first is in flight", async () => {
 	const seen: boolean[] = [];
 	let release!: () => void;
 	const first = optimistic(

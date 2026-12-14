@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { instant, newestFirst, pinFirst } from "./nav-preview-rank.ts";
+import { test } from "@projective/testing";
 
 interface Row {
 	id: string;
@@ -19,7 +20,7 @@ const pinOf = (r: Row) => r.pin;
 const byRecent = newestFirst<Row>((r) => r.at);
 const ids = (out: Row[]) => out.map((r) => r.id);
 
-Deno.test("pinned rows outrank recency, newest pin first, untimed pins after timed ones", () => {
+test("pinned rows outrank recency, newest pin first, untimed pins after timed ones", () => {
 	assertEquals(ids(pinFirst(rows, pinOf, byRecent, 6)), [
 		"new-pin",
 		"old-pin",
@@ -30,14 +31,14 @@ Deno.test("pinned rows outrank recency, newest pin first, untimed pins after tim
 	]);
 });
 
-Deno.test("pinFirst keeps three by default and fills spare slots with the ranking", () => {
+test("pinFirst keeps three by default and fills spare slots with the ranking", () => {
 	assertEquals(ids(pinFirst(rows, pinOf, byRecent)), ["new-pin", "old-pin", "untimed-pin"]);
 	const onePin = rows.filter((r) => r.id !== "old-pin" && r.id !== "untimed-pin");
 	assertEquals(ids(pinFirst(onePin, pinOf, byRecent)), ["new-pin", "fresh", "warm"]);
 	assertEquals(pinFirst([], pinOf, byRecent), []);
 });
 
-Deno.test("instant reads both ISO spellings and treats the unknown as oldest", () => {
+test("instant reads both ISO spellings and treats the unknown as oldest", () => {
 	assertEquals(instant("2026-11-01T00:00:00Z"), instant("2026-11-01T00:00:00+00:00"));
 	assertEquals(instant(null), 0);
 	assertEquals(instant("not a date"), 0);

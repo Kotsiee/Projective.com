@@ -1,11 +1,12 @@
 import { assertEquals } from "@std/assert";
 import { planSeatSync, runSeatSync, type SeatSyncPort, type SeatSyncStep } from "./seat-sync.ts";
+import { test } from "@projective/testing";
 
 /** Seat sync (SBP S4, #618 (4)): the step each subscription's seat item needs, and one run over a port. */
 
 const base = { id: "si_base", price: "price_pro", quantity: 1 };
 
-Deno.test("planSeatSync: a first billed seat adds the seat item", () => {
+test("planSeatSync: a first billed seat adds the seat item", () => {
 	assertEquals(planSeatSync([base], "price_pro", "price_pro_seat", 3), {
 		kind: "create",
 		price: "price_pro_seat",
@@ -14,7 +15,7 @@ Deno.test("planSeatSync: a first billed seat adds the seat item", () => {
 	assertEquals(planSeatSync([base], "price_pro", "price_pro_seat", 0), { kind: "none" });
 });
 
-Deno.test("planSeatSync: a changed count updates it; the same count does nothing", () => {
+test("planSeatSync: a changed count updates it; the same count does nothing", () => {
 	const seat = { id: "si_seat", price: "price_pro_seat", quantity: 2 };
 	assertEquals(planSeatSync([base, seat], "price_pro", "price_pro_seat", 4), {
 		kind: "update",
@@ -25,7 +26,7 @@ Deno.test("planSeatSync: a changed count updates it; the same count does nothing
 	assertEquals(planSeatSync([base, seat], "price_pro", "price_pro_seat", 2), { kind: "none" });
 });
 
-Deno.test("planSeatSync: no seat past the included ones removes the seat item", () => {
+test("planSeatSync: no seat past the included ones removes the seat item", () => {
 	assertEquals(
 		planSeatSync(
 			[base, { id: "si_seat", price: "price_pro_seat", quantity: 2 }],
@@ -37,7 +38,7 @@ Deno.test("planSeatSync: no seat past the included ones removes the seat item", 
 	);
 });
 
-Deno.test("planSeatSync: a seat item left on another plan's seat Price moves to this plan's", () => {
+test("planSeatSync: a seat item left on another plan's seat Price moves to this plan's", () => {
 	assertEquals(
 		planSeatSync(
 			[{ id: "si_base", price: "price_agency", quantity: 1 }, {
@@ -53,7 +54,7 @@ Deno.test("planSeatSync: a seat item left on another plan's seat Price moves to 
 	);
 });
 
-Deno.test("runSeatSync: applies each needed step, records every count, and survives one failure", async () => {
+test("runSeatSync: applies each needed step, records every count, and survives one failure", async () => {
 	const applied: [string, SeatSyncStep][] = [];
 	const recorded: [string, number][] = [];
 	const port: SeatSyncPort = {

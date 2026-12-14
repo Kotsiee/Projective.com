@@ -23,6 +23,7 @@ import type {
 	ServiceItem,
 	SkillRef,
 } from "@projective/types/explore";
+import { test } from "@projective/testing";
 
 /**
  * The Home feed's discovery rails: what fills "Because you viewed", its "Picked for you" fallback,
@@ -125,21 +126,21 @@ const WEIGHTS: RankingWeights = { ...NO_WEIGHTS, interest_history: 1.25 };
 const ids = (items: ExploreItem[] | undefined) => (items ?? []).map((it) => it.id);
 // #endregion
 
-Deno.test("topics are lowercase words — separators collapse, and a category joins the skills", () => {
+test("topics are lowercase words — separators collapse, and a category joins the skills", () => {
 	assertEquals(normaliseTopic("UI-Design"), "ui design");
 	assertEquals(normaliseTopic("  3D / Motion "), "3d motion");
 	assertEquals(topicsOf(ITEMS[0]).sort(), ["brand identity", "branding", "logo design"]);
 	assertEquals(topicsOf(article), ["branding"]);
 });
 
-Deno.test("a topic matches equal phrases or whole words inside one, never a fragment", () => {
+test("a topic matches equal phrases or whole words inside one, never a fragment", () => {
 	assert(topicMatches("motion", "motion design"));
 	assert(topicMatches("design systems", "design systems"));
 	assert(!topicMatches("art", "partial"));
 	assert(!topicMatches("ui", "ui design"), "two letters are too short to match inside a phrase");
 });
 
-Deno.test("similarity: a shared label beats a shared craft, and unrelated items score zero", () => {
+test("similarity: a shared label beats a shared craft, and unrelated items score zero", () => {
 	const at = (id: string) => ITEMS.find((it) => it.id === id)!;
 	const sameLabel = similarity(at("svc-brand-a"), at("svc-brand-b"));
 	const sameCraft = similarity(at("svc-brand-c"), at("maris"));
@@ -149,7 +150,7 @@ Deno.test("similarity: a shared label beats a shared craft, and unrelated items 
 	assertEquals(similarity(at("svc-brand-b"), at("svc-motion")), 0);
 });
 
-Deno.test("Because you viewed: the newest view's relatives, minus what was opened and your own", () => {
+test("Because you viewed: the newest view's relatives, minus what was opened and your own", () => {
 	const rails = personalRails(
 		catalog(),
 		viewer({ viewed: ["svc-brand-a", "svc-motion"] }),
@@ -164,12 +165,12 @@ Deno.test("Because you viewed: the newest view's relatives, minus what was opene
 	assert(picked.every((id) => id.startsWith("svc-")), "relatives stay in the anchor's family");
 });
 
-Deno.test("Because you viewed: an anchor with fewer than three relatives yields to the next view", () => {
+test("Because you viewed: an anchor with fewer than three relatives yields to the next view", () => {
 	const rails = personalRails(catalog(), viewer({ viewed: ["juno", "svc-brand-b"] }), WEIGHTS);
 	assertEquals(rails.viewed?.anchor?.id, "svc-brand-b");
 });
 
-Deno.test("among equally good candidates the closer match leads; quality outranks a small gap", () => {
+test("among equally good candidates the closer match leads; quality outranks a small gap", () => {
 	const viewedA = viewer({ viewed: ["svc-brand-a"] });
 	const equal = personalRails(catalog(), viewedA, WEIGHTS);
 	assertEquals(ids(equal.viewed?.items).at(-1), "svc-brand-d", "the least alike is last");
@@ -179,7 +180,7 @@ Deno.test("among equally good candidates the closer match leads; quality outrank
 	assertEquals(ids(unweighted.viewed?.items), ["svc-brand-b", "svc-brand-c", "svc-brand-d"]);
 });
 
-Deno.test("no history: Picked for you from recent activity, else from stated interests, else nothing", () => {
+test("no history: Picked for you from recent activity, else from stated interests, else nothing", () => {
 	const fromActivity = personalRails(
 		catalog(),
 		viewer({ affinity: new Map([["brand identity", 3], ["motion design", 1]]) }),
@@ -204,7 +205,7 @@ Deno.test("no history: Picked for you from recent activity, else from stated int
 	);
 });
 
-Deno.test("Picked for you: a seller is shown briefs, a buyer what they could hire or buy", () => {
+test("Picked for you: a seller is shown briefs, a buyer what they could hire or buy", () => {
 	const brief: ExploreItem = {
 		id: "prj-brand",
 		type: "projects",
@@ -234,7 +235,7 @@ Deno.test("Picked for you: a seller is shown briefs, a buyer what they could hir
 	assert(ids(buyer?.items).every((id) => !id.startsWith("prj-")));
 });
 
-Deno.test("Saved keeps the viewer's order and drops what is unpublished or their own", () => {
+test("Saved keeps the viewer's order and drops what is unpublished or their own", () => {
 	const rails = personalRails(
 		catalog(),
 		viewer({ saved: ["maris", "gone-since", "svc-mine", "svc-brand-b"] }),
@@ -245,7 +246,7 @@ Deno.test("Saved keeps the viewer's order and drops what is unpublished or their
 	assertEquals(personalRails(catalog(), viewer(), WEIGHTS).saved, null);
 });
 
-Deno.test("Trending past the floor; below it, New on Projective; quiet simulates no activity", () => {
+test("Trending past the floor; below it, New on Projective; quiet simulates no activity", () => {
 	const busy = trendingRail(catalog({}, ["juno", "maris", "unpublished", "svc-brand-a"]), NOW);
 	assertEquals(busy?.kind, "trending");
 	assertEquals(ids(busy?.items), ["juno", "maris", "svc-brand-a"]);
@@ -258,7 +259,7 @@ Deno.test("Trending past the floor; below it, New on Projective; quiet simulates
 	assertEquals(trendingRail(catalog(), NOW + 365 * 86_400_000), null);
 });
 
-Deno.test("affinity halves every fourteen days", () => {
+test("affinity halves every fourteen days", () => {
 	assertAlmostEquals(decayedAffinity(8, daysAgo(14), NOW), 4);
 	assertAlmostEquals(decayedAffinity(8, daysAgo(28), NOW), 2);
 	assertEquals(decayedAffinity(5, null, NOW), 5);
@@ -268,7 +269,7 @@ Deno.test("affinity halves every fourteen days", () => {
 /** The rails read `context_affinity` like every coefficient; 1 makes a test's movement unmistakable. */
 const FULL_CONTEXT: RankingWeights = { ...WEIGHTS, context_affinity: 1 };
 
-Deno.test("blendContext: no context, a zero weight or no vectors leave the order exactly as it was", () => {
+test("blendContext: no context, a zero weight or no vectors leave the order exactly as it was", () => {
 	const order = ITEMS.slice(0, 4);
 	assertEquals(ids(blendContext(order, NO_CONTEXT, 0.25)), ids(order));
 	assertEquals(ids(blendContext(order, new Map([["svc-brand-d", 0.6]]), 0)), ids(order));
@@ -280,7 +281,7 @@ Deno.test("blendContext: no context, a zero weight or no vectors leave the order
 	);
 });
 
-Deno.test("blendContext: at 0.25 a close match climbs a few places, never to the top of a long list", () => {
+test("blendContext: at 0.25 a close match climbs a few places, never to the top of a long list", () => {
 	const context = new Map([["art-1", 0.6]]);
 	const blended = ids(blendContext(ITEMS, context, 0.25));
 	assertEquals(ITEMS.at(-1)?.id, "art-1");
@@ -299,7 +300,7 @@ Deno.test("blendContext: at 0.25 a close match climbs a few places, never to the
 	assertEquals(ids(blendContext(ITEMS, context, 2)), whole, "a weight above 1 reads as 1");
 });
 
-Deno.test("personal rails: the viewer's context re-ranks Picked for you before it is cut", () => {
+test("personal rails: the viewer's context re-ranks Picked for you before it is cut", () => {
 	const signals = viewer({ affinity: new Map([["brand identity", 3]]) });
 	const plain = ids(personalRails(catalog(), signals, FULL_CONTEXT).viewed?.items);
 	assertEquals(plain, ["svc-brand-a", "svc-brand-b", "svc-brand-d"]);
@@ -310,14 +311,14 @@ Deno.test("personal rails: the viewer's context re-ranks Picked for you before i
 	assertEquals(unweighted, plain, "no context_affinity weight, no change");
 });
 
-Deno.test("personal rails: Saved stays the viewer's own order, whatever the context", () => {
+test("personal rails: Saved stays the viewer's own order, whatever the context", () => {
 	const signals = viewer({ saved: ["svc-brand-b", "svc-brand-a"] });
 	const context = new Map([["svc-brand-a", 0.9]]);
 	const rails = personalRails(catalog(), signals, FULL_CONTEXT, context);
 	assertEquals(ids(rails.saved?.items), ["svc-brand-b", "svc-brand-a"]);
 });
 
-Deno.test("personaliseHome: the sections and Recommended lists re-rank; promos and the rest do not", () => {
+test("personaliseHome: the sections and Recommended lists re-rank; promos and the rest do not", () => {
 	const services = ITEMS.filter((it): it is ServiceItem => it.type === "services");
 	const people = ITEMS.filter((it): it is ProfileItem => it.type === "freelancers");
 	const feed = {
@@ -397,7 +398,7 @@ function briefCatalog(): RailCatalog {
 	};
 }
 
-Deno.test("matched briefs: funded open projects on the seller's topics, never their own or one opened", () => {
+test("matched briefs: funded open projects on the seller's topics, never their own or one opened", () => {
 	const seller = viewer({
 		seller: true,
 		interests: ["brand identity", "logo design"],
@@ -408,7 +409,7 @@ Deno.test("matched briefs: funded open projects on the seller's topics, never th
 	assert(matched.every((it) => it.type === "projects"), "briefs only — no services or people");
 });
 
-Deno.test("matched briefs: a short list is still shown; no topics, no list; the limit holds", () => {
+test("matched briefs: a short list is still shown; no topics, no list; the limit holds", () => {
 	const seller = viewer({ seller: true, interests: ["motion design"] });
 	assertEquals(ids(matchedBriefs(briefCatalog(), seller, WEIGHTS, NO_CONTEXT, 3)), ["prj-motion"]);
 	assertEquals(matchedBriefs(briefCatalog(), viewer({ seller: true }), WEIGHTS, NO_CONTEXT, 3), []);

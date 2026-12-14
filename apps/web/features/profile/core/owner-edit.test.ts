@@ -7,11 +7,12 @@ import {
 	ownerBlockHref,
 	ownerEditFor,
 } from "./owner-edit.ts";
+import { test } from "@projective/testing";
 
 const owned = { isOwner: true, follows: false };
 const scheduling = { scheduling: true };
 
-Deno.test("each kind offers only the blocks its save path takes", () => {
+test("each kind offers only the blocks its save path takes", () => {
 	assertEquals(editAnchorsFor("freelancer", scheduling), [...EDIT_ANCHORS]);
 	assertEquals(editAnchorsFor("client", scheduling), [
 		"showcase",
@@ -53,11 +54,11 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 	]);
 });
 
-Deno.test("an under-18 owner has no availability block", () => {
+test("an under-18 owner has no availability block", () => {
 	assertEquals(editAnchorsFor("client", { scheduling: false }).includes("availability"), false);
 });
 
-Deno.test("a visitor may edit nothing", () => {
+test("a visitor may edit nothing", () => {
 	const visitor = ownerEditFor(
 		{ handle: "@mari", kind: "freelancer", viewer: { isOwner: false, follows: false } },
 		scheduling,
@@ -67,7 +68,7 @@ Deno.test("a visitor may edit nothing", () => {
 	assertEquals(canEditBlock(visitor, "about"), false);
 });
 
-Deno.test("an owner's rights carry the canonical @handle and the kind's blocks", () => {
+test("an owner's rights carry the canonical @handle and the kind's blocks", () => {
 	const edit = ownerEditFor({ handle: "mari", kind: "freelancer", viewer: owned }, scheduling);
 	assertEquals(edit?.handle, "@mari");
 	assertEquals(canEditBlock(edit, "work"), true);
@@ -76,14 +77,14 @@ Deno.test("an owner's rights carry the canonical @handle and the kind's blocks",
 	assertEquals(canEditBlock(team, "location"), false);
 });
 
-Deno.test("a hash names a block only when it is one", () => {
+test("a hash names a block only when it is one", () => {
 	assertEquals(anchorOfHash("#skills"), "skills");
 	assertEquals(anchorOfHash("availability"), "availability");
 	assertEquals(anchorOfHash("#privacy"), null);
 	assertEquals(anchorOfHash(""), null);
 });
 
-Deno.test("a block's address opens it on the owner's page", () => {
+test("a block's address opens it on the owner's page", () => {
 	assertEquals(ownerBlockHref("mari", "about"), "/@mari#about");
 	assertEquals(ownerBlockHref("@mari", "availability"), "/@mari#availability");
 	assertEquals(ownerBlockHref("mari", "experience"), "/@mari/experience#experience");

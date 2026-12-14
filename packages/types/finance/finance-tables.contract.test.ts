@@ -74,6 +74,7 @@ import {
 	StripeReconciliationItemSchema,
 	StripeReconciliationRunSchema,
 } from "./stripe-reconciliation.ts";
+import { test } from "@projective/testing";
 
 const SQL = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 
@@ -161,13 +162,13 @@ const PROJECTION_ONLY: readonly string[] = [
 	"finance.processor_customers",
 ];
 
-Deno.test("every finance table has a row schema or is named as projection-only", () => {
+test("every finance table has a row schema or is named as projection-only", () => {
 	const declared = [...SQL.matchAll(/^CREATE TABLE (finance\.[a-z_]+)/gm)].map((m) => m[1]).sort();
 	assertEquals(declared, [...Object.keys(ROWS), ...PROJECTION_ONLY].sort());
 });
 
 for (const [table, contract] of Object.entries(ROWS)) {
-	Deno.test(`${table} ⇄ its row schema: zero drift`, () => {
+	test(`${table} ⇄ its row schema: zero drift`, () => {
 		const drift = columnDrift(
 			tableColumns(SQL, table),
 			Object.keys(contract.schema.shape),
@@ -193,7 +194,7 @@ function fxRatesCurrentColumns(): string[] {
 	return match[1].split(",").map((entry) => entry.trim().split(/[\s.]+/).pop() ?? "");
 }
 
-Deno.test("finance.v_fx_rates_current ⇄ FxRateCurrentSchema: zero drift (FA C20, #588 (a))", () => {
+test("finance.v_fx_rates_current ⇄ FxRateCurrentSchema: zero drift (FA C20, #588 (a))", () => {
 	const drift = columnDrift(fxRatesCurrentColumns(), Object.keys(FxRateCurrentSchema.shape));
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });

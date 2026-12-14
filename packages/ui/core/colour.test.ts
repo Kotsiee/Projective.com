@@ -11,6 +11,7 @@ import {
 	toHsl,
 	TONAL_INK_TARGET,
 } from "./colour.ts";
+import { test } from "@projective/testing";
 
 /**
  * The shared contrast decision (Decision #698): Availability rule blocks and Events chips take their
@@ -37,14 +38,14 @@ const SWATCHES: Record<string, string> = {
 	slate: "#7c8598",
 };
 
-Deno.test("luminance and ratio: the WCAG endpoints", () => {
+test("luminance and ratio: the WCAG endpoints", () => {
 	assertEquals(relativeLuminance(rgba("#000")), 0);
 	assertEquals(relativeLuminance(rgba("#fff")), 1);
 	assertEquals(Math.round(contrastRatio(rgba("#000"), rgba("#fff")) * 100) / 100, 21);
 	assertEquals(contrastRatio(rgba("#777"), rgba("#777")), 1);
 });
 
-Deno.test("every shipped swatch gets an ink at or above the 4.5:1 text floor", () => {
+test("every shipped swatch gets an ink at or above the 4.5:1 text floor", () => {
 	for (const [name, hex] of Object.entries(SWATCHES)) {
 		const out = getContrastForeground(hex)!;
 		assert(out.ratio >= TEXT_CONTRAST_FLOOR, `${name}: ${out.ratio.toFixed(2)}:1`);
@@ -55,7 +56,7 @@ Deno.test("every shipped swatch gets an ink at or above the 4.5:1 text floor", (
 	}
 });
 
-Deno.test("white is chosen only where it beats black — the mid-tone swatches measure dark", () => {
+test("white is chosen only where it beats black — the mid-tone swatches measure dark", () => {
 	// White on the shipped blue is 3.68:1 and on purple 4.25:1: under the floor, so not offered.
 	assert(contrastRatio(rgba("#ffffff"), rgba(SWATCHES.blue)) < TEXT_CONTRAST_FLOOR);
 	assertEquals(getContrastForeground(SWATCHES.blue)?.tone, "dark");
@@ -72,13 +73,13 @@ Deno.test("white is chosen only where it beats black — the mid-tone swatches m
 	assertEquals(getContrastForeground("#e5e7eb")?.fg, CONTRAST_INKS.dark);
 });
 
-Deno.test("a mid-tone the soft dark ink cannot clear falls to black, never under the floor", () => {
+test("a mid-tone the soft dark ink cannot clear falls to black, never under the floor", () => {
 	// #111827 on purple is 4.17:1 and on bronze 4.27:1.
 	assertEquals(getContrastForeground(SWATCHES.purple)?.fg, CONTRAST_INKS.darkest);
 	assertEquals(getContrastForeground(SWATCHES.bronze)?.fg, CONTRAST_INKS.darkest);
 });
 
-Deno.test("the muted line is the quieter ink where it still reads, else the ink itself", () => {
+test("the muted line is the quieter ink where it still reads, else the ink itself", () => {
 	const deep = getContrastForeground("#1e3a8a")!;
 	assertEquals(deep.fgMuted, "rgba(255, 255, 255, 0.85)");
 	const pale = getContrastForeground("#ffffff")!;
@@ -88,18 +89,18 @@ Deno.test("the muted line is the quieter ink where it still reads, else the ink 
 	assertEquals(blue.fgMuted, blue.fg);
 });
 
-Deno.test("a translucent fill is judged over its backdrop, white unless named", () => {
+test("a translucent fill is judged over its backdrop, white unless named", () => {
 	const wash = "rgba(59, 130, 246, 0.12)";
 	assertEquals(getContrastForeground(wash)?.tone, "dark");
 	assertEquals(getContrastForeground(wash, { backdrop: "#0b0f19" })?.tone, "light");
 });
 
-Deno.test("an unparseable colour answers null rather than a guess", () => {
+test("an unparseable colour answers null rather than a guess", () => {
 	assertEquals(getContrastForeground("var(--primary)"), null);
 	assertEquals(getContrastForeground("rebeccapurple"), null);
 });
 
-Deno.test("ensureReadable keeps a passing token ink and replaces a failing one", () => {
+test("ensureReadable keeps a passing token ink and replaces a failing one", () => {
 	const kept = ensureReadable("#000000", SWATCHES.blue)!;
 	assertEquals(kept.fg, "#000000");
 	assertEquals(kept.tone, "dark");
@@ -129,7 +130,7 @@ const SHIPPED: Record<string, string> = {
 	slate: "#6d7689",
 };
 
-Deno.test("block ink (#701 G): a strong fill takes white wherever white clears the floor", () => {
+test("block ink (#701 G): a strong fill takes white wherever white clears the floor", () => {
 	for (const [name, hex] of Object.entries(SHIPPED)) {
 		if (name === "amber") continue;
 		const out = getTonalForeground(hex)!;
@@ -148,7 +149,7 @@ Deno.test("block ink (#701 G): a strong fill takes white wherever white clears t
 	}
 });
 
-Deno.test("block ink: a pale fill takes a deep tone of its own hue at 7:1", () => {
+test("block ink: a pale fill takes a deep tone of its own hue at 7:1", () => {
 	for (const pale of [SHIPPED.amber, "#a0c2ff", "#bfe8d3", "#f8c9cb", "#fde68a"]) {
 		const out = getTonalForeground(pale)!;
 		assertEquals(out.tone, "dark", pale);
@@ -163,7 +164,7 @@ Deno.test("block ink: a pale fill takes a deep tone of its own hue at 7:1", () =
 	assert(grey.r === grey.g && grey.g === grey.b);
 });
 
-Deno.test("block ink: a mid-tone white fails on keeps a trace of hue a hair under black", () => {
+test("block ink: a mid-tone white fails on keeps a trace of hue a hair under black", () => {
 	// The folder menu's own blue, picked as a colour: white is 3.68:1, black 5.71:1.
 	const out = getTonalForeground(SWATCHES.blue)!;
 	assertEquals(out.tone, "dark");
@@ -176,7 +177,7 @@ Deno.test("block ink: a mid-tone white fails on keeps a trace of hue a hair unde
 	assert(soft.ratio >= TEXT_CONTRAST_FLOOR && soft.ratio < TONAL_INK_TARGET);
 });
 
-Deno.test("block ink: nonsense is null; a wash is judged over its backdrop", () => {
+test("block ink: nonsense is null; a wash is judged over its backdrop", () => {
 	assertEquals(getTonalForeground("var(--swatch-blue)"), null);
 	assertEquals(
 		getTonalForeground("rgba(59, 130, 246, 0.12)", { backdrop: "#0b0f19" })?.tone,

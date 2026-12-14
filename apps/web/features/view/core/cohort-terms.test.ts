@@ -6,6 +6,7 @@ import {
 	cohortTermsSentence,
 	instantLabel,
 } from "./cohort-terms.ts";
+import { test } from "@projective/testing";
 
 function offer(over: Partial<CohortOffer> = {}): CohortOffer {
 	return {
@@ -27,7 +28,7 @@ function offer(over: Partial<CohortOffer> = {}): CohortOffer {
 	};
 }
 
-Deno.test("a cohort discloses its start and cadence, its close and its minimum as key terms", () => {
+test("a cohort discloses its start and cadence, its close and its minimum as key terms", () => {
 	const rows = cohortTermRows(offer(), "UTC");
 	assertEquals(rows.map((r) => r.label), ["Starts", "Enrolment", "Minimum"]);
 	assertEquals(rows[0].note, "Weekly · 3 sessions");
@@ -39,13 +40,13 @@ Deno.test("a cohort discloses its start and cadence, its close and its minimum a
 	]);
 });
 
-Deno.test("with no zone yet the times read in UTC and say so", () => {
+test("with no zone yet the times read in UTC and say so", () => {
 	assertEquals(instantLabel("2026-12-07T18:00:00.000Z", null, "en-GB").endsWith(" UTC"), true);
 	assertEquals(instantLabel("2026-12-07T18:00:00.000Z", "UTC", "en-GB").endsWith(" UTC"), false);
 	assertEquals(instantLabel("not a date", "UTC"), "");
 });
 
-Deno.test("the sentence forms say what happens below the minimum", () => {
+test("the sentence forms say what happens below the minimum", () => {
 	const sentence = cohortTermsSentence(offer(), "UTC")!;
 	assertEquals(sentence.includes("Weekly · 3 sessions"), true);
 	assertEquals(sentence.includes("Runs with at least 5 seats"), true);

@@ -10,6 +10,7 @@ import { type ListingPricing, resolveListingPricing } from "../catalogue/catalog
 import { pipelineTicketSpan } from "../explore/items.ts";
 import { toMajorUnits } from "../finance/wallet.ts";
 import { pipelineRange, stageCostCents } from "./board.ts";
+import { test } from "@projective/testing";
 
 // #region Fixture
 /** A Standard per-ticket price in minor units and its charged Low / High, worked by hand. */
@@ -36,7 +37,7 @@ const ROWS: readonly RangeRow[] = [
 
 // #region The helper
 for (const row of ROWS) {
-	Deno.test(`pipelineRange ${row.currency} ${row.standard}: tiered is the charged Low–High`, () => {
+	test(`pipelineRange ${row.currency} ${row.standard}: tiered is the charged Low–High`, () => {
 		assertEquals(pipelineRange(row.standard, true), { low: row.low, high: row.high });
 		assertEquals(pipelineRange(row.standard, true), {
 			low: stageCostCents(row.standard, "low"),
@@ -44,7 +45,7 @@ for (const row of ROWS) {
 		});
 	});
 
-	Deno.test(`pipelineRange ${row.currency} ${row.standard}: fixed is the one price`, () => {
+	test(`pipelineRange ${row.currency} ${row.standard}: fixed is the one price`, () => {
 		assertEquals(pipelineRange(row.standard, false), { low: row.standard, high: row.standard });
 	});
 }
@@ -70,7 +71,7 @@ for (const row of ROWS) {
 		high: toMajorUnits(row.high, row.currency),
 	};
 
-	Deno.test(`pipelineTicketSpan ${row.currency} ${row.standard}: the card reads the charge`, () => {
+	test(`pipelineTicketSpan ${row.currency} ${row.standard}: the card reads the charge`, () => {
 		const span = pipelineTicketSpan({
 			ticketPrice: major,
 			tieredIntensity: true,
@@ -79,7 +80,7 @@ for (const row of ROWS) {
 		assertEquals(span, expected);
 	});
 
-	Deno.test(`resolveListingPricing ${row.currency} ${row.standard}: the console reads the charge`, () => {
+	test(`resolveListingPricing ${row.currency} ${row.standard}: the console reads the charge`, () => {
 		const pricing = resolveListingPricing({
 			kind: "service",
 			serviceType: "Pipeline",
@@ -93,7 +94,7 @@ for (const row of ROWS) {
 	});
 }
 
-Deno.test("resolveListingPricing prints the charged figures, cents and all", () => {
+test("resolveListingPricing prints the charged figures, cents and all", () => {
 	const at = (currency: string, ticketPrice: number) =>
 		resolveListingPricing({
 			kind: "service",
@@ -108,7 +109,7 @@ Deno.test("resolveListingPricing prints the charged figures, cents and all", () 
 	assertEquals(at("JPY", 999), "¥749 – ¥1,499");
 });
 
-Deno.test("an item with no ticket price has no span", () => {
+test("an item with no ticket price has no span", () => {
 	assertEquals(pipelineTicketSpan({ ticketPrice: undefined, tieredIntensity: true }), null);
 });
 // #endregion

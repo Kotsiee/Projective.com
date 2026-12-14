@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { fail, ok } from "@server/services/ServiceResult.ts";
 import { retryAfterSeconds, toNewsletterResponse } from "./newsletter-respond.ts";
+import { test } from "@projective/testing";
 
 /**
  * The newsletter transport: a refusal's `details` reach the HTTP body (the contract P5 builds on —
@@ -8,7 +9,7 @@ import { retryAfterSeconds, toNewsletterResponse } from "./newsletter-respond.ts
  * `Retry-After`.
  */
 
-Deno.test("a 429 carries details.retryAt in the body and a Retry-After header", async () => {
+test("a 429 carries details.retryAt in the body and a Retry-After header", async () => {
 	const retryAt = new Date(Date.now() + 90_000).toISOString();
 	const res = toNewsletterResponse(
 		fail(429, { message: "Too many attempts.", details: { retryAt } }),
@@ -20,7 +21,7 @@ Deno.test("a 429 carries details.retryAt in the body and a Retry-After header", 
 	assertEquals(body, { ok: false, message: "Too many attempts.", details: { retryAt } });
 });
 
-Deno.test("a 503 keeps its details.code; a success carries no details and no Retry-After", async () => {
+test("a 503 keeps its details.code; a success carries no details and no Retry-After", async () => {
 	const down = toNewsletterResponse(
 		fail(503, { message: "Try again.", details: { code: "PGRST106" } }),
 	);
@@ -39,7 +40,7 @@ Deno.test("a 503 keeps its details.code; a success carries no details and no Ret
 	});
 });
 
-Deno.test("retryAfterSeconds rounds up, floors at one second, and ignores a non-instant", () => {
+test("retryAfterSeconds rounds up, floors at one second, and ignores a non-instant", () => {
 	const now = Date.parse("2026-10-17T12:00:00Z");
 	assertEquals(retryAfterSeconds("2026-10-17T12:00:01.200Z", now), 2);
 	assertEquals(retryAfterSeconds("2026-10-17T11:59:00Z", now), 1);

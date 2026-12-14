@@ -4,23 +4,24 @@ import {
 	slotCountRefusal,
 	slotOverlapRefusal,
 } from "./BookingBackendService.ts";
+import { test } from "@projective/testing";
 
 const HOUR = 3_600_000;
 const at = (h: number) => ({ startsAt: h * HOUR, endsAt: h * HOUR + HOUR });
 
-Deno.test("a single session takes exactly one time", () => {
+test("a single session takes exactly one time", () => {
 	assertEquals(slotCountRefusal("session", 1, 1), null);
 	assertEquals(slotCountRefusal("session", 1, 2)?.errors.slotIds, "expected_single_slot");
 });
 
-Deno.test("a block needs session 1 and takes up to its size, never more", () => {
+test("a block needs session 1 and takes up to its size, never more", () => {
 	assertEquals(slotCountRefusal("set_session", 4, 0)?.errors.slotIds, "expected_first_slot");
 	assertEquals(slotCountRefusal("set_session", 4, 1), null);
 	assertEquals(slotCountRefusal("set_session", 4, 4), null);
 	assertEquals(slotCountRefusal("set_session", 4, 5)?.errors.slotIds, "too_many_slots");
 });
 
-Deno.test("chosen times may touch but not overlap", () => {
+test("chosen times may touch but not overlap", () => {
 	assertEquals(slotOverlapRefusal([at(9), at(10), at(14)]), null);
 	assertEquals(
 		slotOverlapRefusal([at(9), { startsAt: 9.5 * HOUR, endsAt: 10.5 * HOUR }])?.errors.slotIds,
@@ -28,7 +29,7 @@ Deno.test("chosen times may touch but not overlap", () => {
 	);
 });
 
-Deno.test("the outcome says how many sessions have a time and what happens to the rest", () => {
+test("the outcome says how many sessions have a time and what happens to the rest", () => {
 	assertEquals(sessionOutcomeSummary(1, 1), "Time selected. Complete checkout to confirm.");
 	assertEquals(
 		sessionOutcomeSummary(1, 4),

@@ -1,8 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { isChatRoute, normalisePath, shouldDismissPopout } from "./popout-route.ts";
+import { test } from "@projective/testing";
 
 // #region Chat routes
-Deno.test("isChatRoute: a conversation page is a chat route; the inbox and its tabs are not", () => {
+test("isChatRoute: a conversation page is a chat route; the inbox and its tabs are not", () => {
 	assertEquals(isChatRoute("/messages/dm-juno"), true);
 	assertEquals(isChatRoute("/messages/dm-juno/"), true);
 	assertEquals(isChatRoute("/messages"), false);
@@ -10,7 +11,7 @@ Deno.test("isChatRoute: a conversation page is a chat route; the inbox and its t
 	assertEquals(isChatRoute("/messages/dm-juno/members"), false);
 });
 
-Deno.test("isChatRoute: a channel's Chat view is a chat route; its other tabs are not", () => {
+test("isChatRoute: a channel's Chat view is a chat route; its other tabs are not", () => {
 	assertEquals(isChatRoute("/projects/prj-atlas/stg-design"), true);
 	assertEquals(isChatRoute("/projects/prj-atlas/stg-design/chat"), true);
 	assertEquals(isChatRoute("/projects/prj-atlas/discussion"), true);
@@ -18,7 +19,7 @@ Deno.test("isChatRoute: a channel's Chat view is a chat route; its other tabs ar
 	assertEquals(isChatRoute("/projects/prj-atlas/stg-design/submissions/a/b"), false);
 });
 
-Deno.test("isChatRoute: a team or business channel's Chat is a chat route; its Files view is not (#308)", () => {
+test("isChatRoute: a team or business channel's Chat is a chat route; its Files view is not (#308)", () => {
 	assertEquals(isChatRoute("/teams/north-loop/channels/general"), true);
 	assertEquals(isChatRoute("/businesses/acme/channels/delivery-sync"), true);
 	assertEquals(isChatRoute("/teams/north-loop/channels/general/files"), false);
@@ -26,7 +27,7 @@ Deno.test("isChatRoute: a team or business channel's Chat is a chat route; its F
 	assertEquals(isChatRoute("/teams/north-loop/members"), false);
 });
 
-Deno.test("isChatRoute: project-level views and unrelated pages are not chat routes", () => {
+test("isChatRoute: project-level views and unrelated pages are not chat routes", () => {
 	for (
 		const view of ["board", "calendar", "edit", "files", "members", "preview", "timeline"]
 	) {
@@ -41,24 +42,24 @@ Deno.test("isChatRoute: project-level views and unrelated pages are not chat rou
 // #endregion
 
 // #region Dismissal
-Deno.test("shouldDismissPopout: arriving at a chat route from another page dismisses", () => {
+test("shouldDismissPopout: arriving at a chat route from another page dismisses", () => {
 	assertEquals(shouldDismissPopout("/explore", "/messages/dm-juno"), true);
 	assertEquals(shouldDismissPopout("/messages/dm-juno/files", "/messages/dm-juno"), true);
 	assertEquals(shouldDismissPopout("/messages/dm-juno", "/projects/prj-atlas/stg-design"), true);
 	assertEquals(shouldDismissPopout(undefined, "/messages/dm-juno"), true);
 });
 
-Deno.test("shouldDismissPopout: the spawning page and a reload of it keep the window", () => {
+test("shouldDismissPopout: the spawning page and a reload of it keep the window", () => {
 	assertEquals(shouldDismissPopout("/messages/dm-juno", "/messages/dm-juno"), false);
 	assertEquals(shouldDismissPopout("/messages/dm-juno/", "/messages/dm-juno"), false);
 });
 
-Deno.test("shouldDismissPopout: a non-chat destination never dismisses", () => {
+test("shouldDismissPopout: a non-chat destination never dismisses", () => {
 	assertEquals(shouldDismissPopout("/messages/dm-juno", "/explore"), false);
 	assertEquals(shouldDismissPopout(undefined, "/projects/prj-atlas/board"), false);
 });
 
-Deno.test("normalisePath: drops a trailing slash and empty segments", () => {
+test("normalisePath: drops a trailing slash and empty segments", () => {
 	assertEquals(normalisePath("/messages/dm-juno/"), "/messages/dm-juno");
 	assertEquals(normalisePath("/"), "/");
 });

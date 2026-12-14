@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { AvailabilityRule } from "@projective/types/scheduling";
 import { nowShare, weekRows } from "./hours-week.ts";
+import { test } from "@projective/testing";
 
 const rule = (
 	weekday: number,
@@ -8,7 +9,7 @@ const rule = (
 	endMinute: number,
 ): AvailabilityRule => ({ weekday, startMinute, endMinute } as AvailabilityRule);
 
-Deno.test("the grid is seven rows, Monday first, with days off as no bands", () => {
+test("the grid is seven rows, Monday first, with days off as no bands", () => {
 	const rows = weekRows([rule(1, 540, 1050)], 1);
 	assertEquals(rows.map((r) => r.day), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
 	assertEquals(rows[0].bands, [{ from: 37.5, to: 72.9 }]);
@@ -17,7 +18,7 @@ Deno.test("the grid is seven rows, Monday first, with days off as no bands", () 
 	assertEquals([rows[1].bands, rows[1].times, rows[1].today], [[], null, false]);
 });
 
-Deno.test("touching or overlapping bands merge; a lunch gap stays a gap; the words are the outer span", () => {
+test("touching or overlapping bands merge; a lunch gap stays a gap; the words are the outer span", () => {
 	const rows = weekRows([
 		rule(2, 780, 1020),
 		rule(2, 540, 720),
@@ -29,7 +30,7 @@ Deno.test("touching or overlapping bands merge; a lunch gap stays a gap; the wor
 	assertEquals(tue.times, "9:00 AM – 6:00 PM");
 });
 
-Deno.test("a rule that is not working hours, or ends before it starts, draws nothing", () => {
+test("a rule that is not working hours, or ends before it starts, draws nothing", () => {
 	const rows = weekRows([
 		{ ...rule(3, 540, 600), kind: "blocked" } as unknown as AvailabilityRule,
 		rule(3, 600, 540),
@@ -37,6 +38,6 @@ Deno.test("a rule that is not working hours, or ends before it starts, draws not
 	assertEquals(rows[2].bands, []);
 });
 
-Deno.test("now is a share of the day, clamped", () => {
+test("now is a share of the day, clamped", () => {
 	assertEquals([nowShare(0), nowShare(720), nowShare(2000)], [0, 50, 100]);
 });

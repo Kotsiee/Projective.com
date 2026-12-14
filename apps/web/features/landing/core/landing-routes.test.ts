@@ -13,6 +13,8 @@ import { assert, assertEquals } from "@std/assert";
 import { LANDING_ROUTES } from "@projective/types/projects";
 import { blankComments } from "./island-graph.ts";
 import { ISLAND_SOURCES } from "./js-budget.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region Source
 /** The repository root, from `apps/web/features/landing/core/`. */
@@ -23,7 +25,7 @@ const PUBLIC_ROUTES = "apps/web/routes/(public)/";
 
 function read(path: string): string | null {
 	try {
-		return blankComments(Deno.readTextFileSync(new URL(path, ROOT))).replace(/\r\n/g, "\n");
+		return blankComments(readFileSync(new URL(path, ROOT), "utf8")).replace(/\r\n/g, "\n");
 	} catch {
 		return null;
 	}
@@ -56,11 +58,11 @@ const IMPORTS_STRIP =
 const GET_STARTS_WITH_REDIRECT =
 	/\bGET\s*\(\s*(\w+)\s*\)\s*\{\s*const\s+(\w+)\s*=\s*tkvRedirect\(\s*\1\.url\s*\)\s*;\s*if\s*\(\s*\2\s*\)\s*return\s+\2\s*;/;
 
-Deno.test("the layout's landing path is /features alone (`/` is the Explore Home, Decision #349)", () => {
+test("the layout's landing path is /features alone (`/` is the Explore Home, Decision #349)", () => {
 	assertEquals(landingPaths(), ["/features"]);
 });
 
-Deno.test("every landing route answers ?tkv= with tkvRedirect before anything else", () => {
+test("every landing route answers ?tkv= with tkvRedirect before anything else", () => {
 	let checked = 0;
 	for (const path of landingPaths()) {
 		for (const file of routeFilesFor(path)) {
@@ -80,7 +82,7 @@ Deno.test("every landing route answers ?tkv= with tkvRedirect before anything el
 	assert(checked >= 1, "no landing route file was found to check");
 });
 
-Deno.test("the rules read a route that strips first, and refuse one that does not", () => {
+test("the rules read a route that strips first, and refuse one that does not", () => {
 	const good = [
 		'import { tkvRedirect } from "@features/landing/core/strip-tkv.ts";',
 		"export const handler = define.handlers({",

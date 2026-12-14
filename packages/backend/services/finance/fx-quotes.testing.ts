@@ -6,6 +6,8 @@
 
 // #region Calls
 /** One request the stand-in answered. */
+import process from "node:process";
+
 export interface PostgrestCall {
 	method: string;
 	/** The URL's path, e.g. `/rest/v1/rpc/preview_fx_conversion`. */
@@ -83,11 +85,11 @@ export async function withStandInPostgrest<T>(
 		USE_MOCKS: "false",
 		VITE_USE_MOCKS: undefined,
 	};
-	const prior = new Map(Object.keys(vars).map((key) => [key, Deno.env.get(key)]));
+	const prior = new Map(Object.keys(vars).map((key) => [key, process.env[key]]));
 	const apply = (values: Iterable<[string, string | undefined]>) => {
 		for (const [key, value] of values) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	const calls: PostgrestCall[] = [];

@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { CardArtConfigSchema, CardBrand, resolveCardArt } from "./card-art.ts";
+import { test } from "@projective/testing";
 
 const BRANDS = [...CardBrand.options, "Visa Debit", null] as const;
 
@@ -9,7 +10,7 @@ function lightnessesOf(gradient: string): number[] {
 	);
 }
 
-Deno.test("every resolved face parses against the SSOT schema, so no art carries a raw hex", () => {
+test("every resolved face parses against the SSOT schema, so no art carries a raw hex", () => {
 	for (const brand of BRANDS) {
 		for (const isBusinessCard of [false, true]) {
 			const art = resolveCardArt({ brand, binNumber: null, isBusinessCard });
@@ -20,7 +21,7 @@ Deno.test("every resolved face parses against the SSOT schema, so no art carries
 	}
 });
 
-Deno.test("faces print in the mode-invariant scrim ink, never the dark --on-primary pair", () => {
+test("faces print in the mode-invariant scrim ink, never the dark --on-primary pair", () => {
 	for (const brand of BRANDS) {
 		const art = resolveCardArt({ brand, binNumber: null, isBusinessCard: false });
 		assertEquals(art.foreground, "var(--on-scrim)");
@@ -31,7 +32,7 @@ Deno.test("faces print in the mode-invariant scrim ink, never the dark --on-prim
 	}
 });
 
-Deno.test("accent ramps pin lightness at or below the 0.46 lit edge and fall towards the deep corner", () => {
+test("accent ramps pin lightness at or below the 0.46 lit edge and fall towards the deep corner", () => {
 	for (const brand of ["visa", "mastercard", "amex", "discover", "unionpay", "vault"]) {
 		const stops = lightnessesOf(
 			resolveCardArt({ brand, binNumber: null, isBusinessCard: false }).gradient,
@@ -42,7 +43,7 @@ Deno.test("accent ramps pin lightness at or below the 0.46 lit edge and fall tow
 	}
 });
 
-Deno.test("a business face sits deeper than the personal one and carries the foil", () => {
+test("a business face sits deeper than the personal one and carries the foil", () => {
 	const personal = resolveCardArt({ brand: "visa", binNumber: null, isBusinessCard: false });
 	const business = resolveCardArt({ brand: "visa", binNumber: null, isBusinessCard: true });
 	assert(lightnessesOf(business.gradient)[0] < lightnessesOf(personal.gradient)[0]);
@@ -51,7 +52,7 @@ Deno.test("a business face sits deeper than the personal one and carries the foi
 	assertEquals(business.issuerHint, "Visa Business");
 });
 
-Deno.test("an unknown or wallet-wrapped card resolves to the neutral graphite plate", () => {
+test("an unknown or wallet-wrapped card resolves to the neutral graphite plate", () => {
 	for (const brand of ["apple_pay", "google_pay", "unknown", null]) {
 		const art = resolveCardArt({ brand, binNumber: null, isBusinessCard: false });
 		assertEquals(art.network, "unknown");
@@ -60,7 +61,7 @@ Deno.test("an unknown or wallet-wrapped card resolves to the neutral graphite pl
 	}
 });
 
-Deno.test("a BIN outranks the brand string", () => {
+test("a BIN outranks the brand string", () => {
 	const art = resolveCardArt({ brand: "visa", binNumber: "378282", isBusinessCard: false });
 	assertEquals(art.network, "amex");
 	assertNotEquals(

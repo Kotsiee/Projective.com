@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { pathSegmentsAfter, submissionAddressOf } from "./submissions-ssr.ts";
+import { test } from "@projective/testing";
 
 /**
  * One parser serves both Submissions routes (PM-WP9; audit §3.1): the decoded segments after the
@@ -8,7 +9,7 @@ import { pathSegmentsAfter, submissionAddressOf } from "./submissions-ssr.ts";
 
 const at = (path: string) => new URL(`https://projective.test${path}`);
 
-Deno.test("the project route's address is stg- slug, handle and number", () => {
+test("the project route's address is stg- slug, handle and number", () => {
 	assertEquals(
 		submissionAddressOf(
 			at("/projects/prj-8mzxqqn6w8/submissions/stg-dscvery222/fern/3"),
@@ -24,7 +25,7 @@ Deno.test("the project route's address is stg- slug, handle and number", () => {
 	);
 });
 
-Deno.test("a room's address is handle and number, after the room's own segment", () => {
+test("a room's address is handle and number, after the room's own segment", () => {
 	assertEquals(
 		submissionAddressOf(
 			at("/projects/prj-8mzxqqn6w8/stg-dscvery222/submissions/fern/3"),
@@ -35,7 +36,7 @@ Deno.test("a room's address is handle and number, after the room's own segment",
 	);
 });
 
-Deno.test("a uuid segment is not an address (a 404), and segments are decoded once", () => {
+test("a uuid segment is not an address (a 404), and segments are decoded once", () => {
 	assertEquals(
 		submissionAddressOf(
 			at("/projects/prj-8mzxqqn6w8/submissions/7a010c3d-0a24-4910-a512-71b47c30fc63"),

@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { mirrorMenuRows } from "./cta-mirror.ts";
+import { test } from "@projective/testing";
 
-Deno.test("mirrorMenuRows offers the rig's controls in its own order, links as url rows", () => {
+test("mirrorMenuRows offers the rig's controls in its own order, links as url rows", () => {
 	const ran: string[] = [];
 	const rows = mirrorMenuRows({
 		primary: { label: "Buy now", icon: "basket", run: () => ran.push("primary") },
@@ -15,7 +16,7 @@ Deno.test("mirrorMenuRows offers the rig's controls in its own order, links as u
 	assertEquals(ran, ["primary"]);
 });
 
-Deno.test("mirrorMenuRows keeps a refused control, disabled, and skips absent ones", () => {
+test("mirrorMenuRows keeps a refused control, disabled, and skips absent ones", () => {
 	const rows = mirrorMenuRows({
 		primary: { label: "Cohort full", icon: "bell", run: () => {}, disabled: true },
 		secondary: null,

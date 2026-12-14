@@ -14,9 +14,11 @@ import {
 	WorkloadCapacityRowSchema,
 	workloadLevel,
 } from "./workload.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const WORKLOAD_SQL = read(
 	"supabase/migrations/00001140_functions_projects_automation_workload.sql",
@@ -46,7 +48,7 @@ function fill(format: string, values: string[]): string {
 	return format.replace(/%s/g, () => values[i++]);
 }
 
-Deno.test("the self-reader takes no argument, passes auth.uid() and pins an empty search_path", () => {
+test("the self-reader takes no argument, passes auth.uid() and pins an empty search_path", () => {
 	const block = functionBlock(WORKLOAD_SQL, "projects.get_my_workload_capacity");
 	assertStringIncludes(block, "projects.get_my_workload_capacity()");
 	assertStringIncludes(block, "projects.get_workload_capacity(auth.uid(), NULL)");
@@ -55,7 +57,7 @@ Deno.test("the self-reader takes no argument, passes auth.uid() and pins an empt
 	assertStringIncludes(block, "SET search_path = ''");
 });
 
-Deno.test("only the self-reader is a client door; the any-user reader stays ungranted", () => {
+test("only the self-reader is a client door; the any-user reader stays ungranted", () => {
 	assertStringIncludes(
 		GRANTS,
 		"GRANT EXECUTE ON FUNCTION projects.get_my_workload_capacity() TO authenticated;",
@@ -74,7 +76,7 @@ Deno.test("only the self-reader is a client door; the any-user reader stays ungr
 	);
 });
 
-Deno.test("WorkloadCapacityRowSchema parses exactly the keys the self-reader answers", () => {
+test("WorkloadCapacityRowSchema parses exactly the keys the self-reader answers", () => {
 	const block = functionBlock(WORKLOAD_SQL, "projects.get_workload_capacity");
 	const built = block.slice(block.indexOf("jsonb_build_object("));
 	const keys = [...built.matchAll(/'([a-z_]+)',/g)].map((m) => m[1]);
@@ -84,14 +86,14 @@ Deno.test("WorkloadCapacityRowSchema parses exactly the keys the self-reader ans
 	assertEquals([...keys, "stages"].sort(), Object.keys(WorkloadCapacityRowSchema.shape).sort());
 });
 
-Deno.test("the refusal copy repeats check_ticket_capacity's sentences word for word", () => {
+test("the refusal copy repeats check_ticket_capacity's sentences word for word", () => {
 	const [global, stage, ...rest] = refusalFormats();
 	assertEquals(rest, [], "check_ticket_capacity grew a third refusal sentence");
 	assertEquals(globalCapReason(1.5, 5.5, 5), fill(global, ["1.5", "5.5", "5"]));
 	assertEquals(stageCapReason(0.75, 2.25, 2), fill(stage, ["0.75", "2.25", "2"]));
 });
 
-Deno.test("O·WP6: the claim's check and the claimable read ask one capacity verdict", () => {
+test("O·WP6: the claim's check and the claimable read ask one capacity verdict", () => {
 	const check = functionBlock(WORKLOAD_SQL, "projects.check_ticket_capacity");
 	assertStringIncludes(
 		check,
@@ -107,7 +109,7 @@ Deno.test("O·WP6: the claim's check and the claimable read ask one capacity ver
 	assert(!/FOR UPDATE|pg_advisory/.test(verdict), "the verdict locks nothing");
 });
 
-Deno.test("O·WP6: the claimable read asks claim_ticket's predicates, read-only, for the caller alone", () => {
+test("O·WP6: the claimable read asks claim_ticket's predicates, read-only, for the caller alone", () => {
 	const read = functionBlock(WORKLOAD_SQL, "projects.get_claimable_ticket_ids");
 	for (
 		const asked of [
@@ -139,14 +141,14 @@ Deno.test("O·WP6: the claimable read asks claim_ticket's predicates, read-only,
 	);
 });
 
-Deno.test("formatIntensity prints what trim_scale prints for numeric(6,2)", () => {
+test("formatIntensity prints what trim_scale prints for numeric(6,2)", () => {
 	assertEquals(formatIntensity(2), "2");
 	assertEquals(formatIntensity(2.5), "2.5");
 	assertEquals(formatIntensity(0.75), "0.75");
 	assertEquals(formatIntensity(10), "10");
 });
 
-Deno.test("workloadLevel: room, under one standard ticket of room, none", () => {
+test("workloadLevel: room, under one standard ticket of room, none", () => {
 	assertEquals(workloadLevel({ current: 2, cap: 5 }), "normal");
 	assertEquals(workloadLevel({ current: 4, cap: 5 }), "normal");
 	assertEquals(workloadLevel({ current: 4.5, cap: 5 }), "near");
@@ -154,7 +156,7 @@ Deno.test("workloadLevel: room, under one standard ticket of room, none", () => 
 	assertEquals(workloadLevel({ current: 6, cap: 5 }), "at");
 });
 
-Deno.test("claimCapacityVerdict checks the global cap first, then the stage's, as the door does", () => {
+test("claimCapacityVerdict checks the global cap first, then the stage's, as the door does", () => {
 	const fits = claimCapacityVerdict({ current: 2, cap: 5 }, 3);
 	assertEquals([fits.allowed, fits.scope, fits.reason, fits.globalProjected], [
 		true,

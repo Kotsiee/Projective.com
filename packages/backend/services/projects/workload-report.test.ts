@@ -4,6 +4,7 @@ import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { WORKLOAD_REPORT_REFUSAL } from "./live-workload-report.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /**
  * The workload report on the stub path (PM-WP5a): the service applies the filing and answering doors'
@@ -29,7 +30,7 @@ async function cardOf(projectId: string, id: string): Promise<BoardCard> {
 	return card;
 }
 
-Deno.test("workload report (stub): the assignee files, the ticket is suspended, and the board reads it back", async () => {
+test("workload report (stub): the assignee files, the ticket is suspended, and the board reads it back", async () => {
 	resetWriteStore();
 	const before = await cardOf(PROVIDER_PROJECT, WORKED);
 	assertEquals([before.status, before.canReportWorkload], ["in_progress", true]);
@@ -60,7 +61,7 @@ Deno.test("workload report (stub): the assignee files, the ticket is suspended, 
 	assertEquals([reread.status, reread.workloadReport?.status], ["reported_hidden", "open"]);
 });
 
-Deno.test("workload report (stub): a second report on an open one is refused as the door refuses it", async () => {
+test("workload report (stub): a second report on an open one is refused as the door refuses it", async () => {
 	resetWriteStore();
 	const input = {
 		action: "file" as const,
@@ -77,7 +78,7 @@ Deno.test("workload report (stub): a second report on an open one is refused as 
 	]);
 });
 
-Deno.test("workload report (stub): a suggestion that does not raise W_i is refused before anything is written", async () => {
+test("workload report (stub): a suggestion that does not raise W_i is refused before anything is written", async () => {
 	resetWriteStore();
 	const before = await cardOf(PROVIDER_PROJECT, WORKED);
 	const res = await ProjectBackendService.fileWorkloadReport({
@@ -91,7 +92,7 @@ Deno.test("workload report (stub): a suggestion that does not raise W_i is refus
 	assertEquals((await cardOf(PROVIDER_PROJECT, WORKED)).status, "in_progress");
 });
 
-Deno.test("workload report (stub): the client cannot file; the client answers by raising W_i, and the work resumes", async () => {
+test("workload report (stub): the client cannot file; the client answers by raising W_i, and the work resumes", async () => {
 	resetWriteStore();
 	const frozen = await cardOf(CLIENT_PROJECT, FROZEN);
 	assertEquals([frozen.status, frozen.canReportWorkload], ["reported_hidden", false]);
@@ -138,7 +139,7 @@ Deno.test("workload report (stub): the client cannot file; the client answers by
 	assertEquals([again.ok, again.status], [false, WORKLOAD_REPORT_REFUSAL.notOpen.status]);
 });
 
-Deno.test("workload report: an anonymous caller is refused before any write", async () => {
+test("workload report: an anonymous caller is refused before any write", async () => {
 	resetWriteStore();
 	const filed = await ProjectBackendService.fileWorkloadReport({
 		action: "file",

@@ -7,6 +7,7 @@ import {
 	type InviteMailDoorAnswer,
 	InviteMailLinkService,
 } from "./InviteMailLinkService.ts";
+import { test } from "@projective/testing";
 
 const SECRET = "k".repeat(48);
 const MAIL = "5d0c1a52-93f4-4c7e-8a1b-0f6e2d9c4b31";
@@ -23,7 +24,7 @@ function door(answer: InviteMailDoorAnswer | Error) {
 	};
 }
 
-Deno.test("act — a link this server did not sign is refused before the database", async () => {
+test("act — a link this server did not sign is refused before the database", async () => {
 	const d = door("done");
 	for (
 		const token of [
@@ -43,7 +44,7 @@ Deno.test("act — a link this server did not sign is refused before the databas
 	assertEquals(d.calls.length, 0);
 });
 
-Deno.test("act — a seat link's report goes to the seat-link door and says it was withdrawn", async () => {
+test("act — a seat link's report goes to the seat-link door and says it was withdrawn", async () => {
 	const d = door("done");
 	const seat = await signInviteMailToken("seat_share", MAIL, SECRET);
 	const result = await InviteMailLinkService.act(seat, "wrong_recipient", { verify, call: d.call });
@@ -55,7 +56,7 @@ Deno.test("act — a seat link's report goes to the seat-link door and says it w
 	assertEquals([result.ok, result.message], [true, INVITE_MAIL_COPY.reported]);
 });
 
-Deno.test("act — stop hands the signed row to the project door and says the mail has stopped", async () => {
+test("act — stop hands the signed row to the project door and says the mail has stopped", async () => {
 	const d = door("done");
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	const result = await InviteMailLinkService.act(token, "stop", { verify, call: d.call });
@@ -71,7 +72,7 @@ Deno.test("act — stop hands the signed row to the project door and says the ma
 	]);
 });
 
-Deno.test("act — a report says it was withdrawn, unless an account had already taken it", async () => {
+test("act — a report says it was withdrawn, unless an account had already taken it", async () => {
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	const done = await InviteMailLinkService.act(token, "wrong_recipient", {
 		verify,
@@ -90,7 +91,7 @@ Deno.test("act — a report says it was withdrawn, unless an account had already
 	assertEquals(stopTaken.message, INVITE_MAIL_COPY.stopped);
 });
 
-Deno.test("act — a mail the door does not know is gone (410), naming nothing", async () => {
+test("act — a mail the door does not know is gone (410), naming nothing", async () => {
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	const result = await InviteMailLinkService.act(token, "stop", {
 		verify,
@@ -99,7 +100,7 @@ Deno.test("act — a mail the door does not know is gone (410), naming nothing",
 	assertEquals([result.ok, result.status, result.message], [false, 410, INVITE_MAIL_COPY.gone]);
 });
 
-Deno.test("act — a failing door answers 503, and no database answers the environment's 503", async () => {
+test("act — a failing door answers 503, and no database answers the environment's 503", async () => {
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	const broken = await InviteMailLinkService.act(token, "stop", {
 		verify,
@@ -113,7 +114,7 @@ Deno.test("act — a failing door answers 503, and no database answers the envir
 	assertEquals([mocks.ok, mocks.status], [false, 503]);
 });
 
-Deno.test("check — offers the button for a signed link of a kind with a door, and reads nothing", async () => {
+test("check — offers the button for a signed link of a kind with a door, and reads nothing", async () => {
 	const token = await signInviteMailToken("project_invitation", MAIL, SECRET);
 	assertEquals((await InviteMailLinkService.check(token, { verify })).data, {
 		kind: "project_invitation",

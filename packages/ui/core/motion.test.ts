@@ -24,6 +24,7 @@ import {
 	SPRING_STANDARD,
 	springStep,
 } from "./motion.ts";
+import { test } from "@projective/testing";
 
 /** The calendar's card-exit spring — the brief's literal constant. See the calendar contract §F.1. */
 const BOUNCY = { mass: 1, stiffness: 300, damping: 18 };
@@ -31,29 +32,29 @@ const BOUNCY = { mass: 1, stiffness: 300, damping: 18 };
 const CRITICAL_AT_300 = { mass: 1, stiffness: 300, damping: 34.7 };
 
 // #region The bounce gate
-Deno.test("dampingRatio — the brief's spring is under-damped at 0.5196, a little over half critical", () => {
+test("dampingRatio — the brief's spring is under-damped at 0.5196, a little over half critical", () => {
 	assertAlmostEquals(dampingRatio(BOUNCY), 0.519615, 1e-6);
 	assert(dampingRatio(BOUNCY) < 1, "zeta below 1 is the definition of a spring that rings");
 });
 
-Deno.test("dampingRatio — the same stiffness at damping 34.7 clears the gate at 1.0017", () => {
+test("dampingRatio — the same stiffness at damping 34.7 clears the gate at 1.0017", () => {
 	assertAlmostEquals(dampingRatio(CRITICAL_AT_300), 1.001703, 1e-6);
 });
 
-Deno.test("dampingRatio — every documented spring token is critically or over-damped", () => {
+test("dampingRatio — every documented spring token is critically or over-damped", () => {
 	assertAlmostEquals(dampingRatio(SPRING_SNAPPY), 1.004159, 1e-6);
 	assertAlmostEquals(dampingRatio(SPRING_STANDARD), 1.062132, 1e-6);
 	assertAlmostEquals(dampingRatio(SPRING_GENTLE), 1.192570, 1e-6);
 });
 
-Deno.test("dampingRatio — a spring with no restoring force reports Infinity, never NaN", () => {
+test("dampingRatio — a spring with no restoring force reports Infinity, never NaN", () => {
 	// "Would this bounce?" has an answer for a brake, and the answer is no. NaN would propagate
 	// silently through a comparison and quietly pass the gate it was supposed to fail.
 	assertEquals(dampingRatio({ mass: 1, stiffness: 0, damping: 10 }), Number.POSITIVE_INFINITY);
 	assertEquals(dampingRatio({ mass: 0, stiffness: 300, damping: 10 }), Number.POSITIVE_INFINITY);
 });
 
-Deno.test("assertOverDamped — throws for the brief's constant, and names the damping that fixes it", () => {
+test("assertOverDamped — throws for the brief's constant, and names the damping that fixes it", () => {
 	const err = assertThrows(
 		() => assertOverDamped(BOUNCY, "CARD_EXIT_SPRING"),
 		Error,
@@ -65,7 +66,7 @@ Deno.test("assertOverDamped — throws for the brief's constant, and names the d
 	);
 });
 
-Deno.test("assertOverDamped — passes silently for all three documented tokens", () => {
+test("assertOverDamped — passes silently for all three documented tokens", () => {
 	assertOverDamped(SPRING_SNAPPY, "SPRING_SNAPPY");
 	assertOverDamped(SPRING_STANDARD, "SPRING_STANDARD");
 	assertOverDamped(SPRING_GENTLE, "SPRING_GENTLE");
@@ -73,7 +74,7 @@ Deno.test("assertOverDamped — passes silently for all three documented tokens"
 // #endregion
 
 // #region Frame-rate independence
-Deno.test("springStep — 100 steps of 1ms land where one step of 100ms lands", () => {
+test("springStep — 100 steps of 1ms land where one step of 100ms lands", () => {
 	const step = (dt: number, count: number) => {
 		let v = 0;
 		let vel = 0;
@@ -93,7 +94,7 @@ Deno.test("springStep — 100 steps of 1ms land where one step of 100ms lands", 
 	assertAlmostEquals(fine.vel, coarse.vel, 1e-7);
 });
 
-Deno.test("springStep — independence holds for an UNDER-damped spring too, mid-ring", () => {
+test("springStep — independence holds for an UNDER-damped spring too, mid-ring", () => {
 	// The under-damped branch is a different closed form, and the brief's constant is the one that
 	// would actually ship through the escape hatch — so it gets its own proof rather than inheriting
 	// the over-damped one's.
@@ -110,7 +111,7 @@ Deno.test("springStep — independence holds for an UNDER-damped spring too, mid
 	assertAlmostEquals(step(2, 100), step(200, 1), 1e-9);
 });
 
-Deno.test("springStep — the under-damped brief constant genuinely overshoots its target", () => {
+test("springStep — the under-damped brief constant genuinely overshoots its target", () => {
 	// The whole reason §F.1 exists. Its first peak is ~14.8% past the target at ~212ms; sampling near
 	// there must find the value ABOVE 1, or the escape hatch is guarding nothing.
 	let v = 0;
@@ -125,7 +126,7 @@ Deno.test("springStep — the under-damped brief constant genuinely overshoots i
 	assertAlmostEquals(peak, 1.14799, 1e-4);
 });
 
-Deno.test("springStep — a critically-damped spring never passes its target", () => {
+test("springStep — a critically-damped spring never passes its target", () => {
 	let v = 0;
 	let vel = 0;
 	for (let i = 0; i < 200; i++) {
@@ -136,14 +137,14 @@ Deno.test("springStep — a critically-damped spring never passes its target", (
 	}
 });
 
-Deno.test("springStep — a zero or negative dt is a no-op, so a caller need not guard", () => {
+test("springStep — a zero or negative dt is a no-op, so a caller need not guard", () => {
 	const held = springStep(SPRING_STANDARD, 0.3, 12, 1, 0);
 	assertEquals(held.value, 0.3);
 	assertEquals(held.velocity, 12);
 	assertEquals(springStep(SPRING_STANDARD, 0.3, 12, 1, -5).value, 0.3);
 });
 
-Deno.test("springStep — settles once the next 60Hz frame would move it less than epsilon", () => {
+test("springStep — settles once the next 60Hz frame would move it less than epsilon", () => {
 	let v = 0;
 	let vel = 0;
 	let steps = 0;
@@ -159,7 +160,7 @@ Deno.test("springStep — settles once the next 60Hz frame would move it less th
 	assert(Math.abs(vel) / 60 <= 0.01, "settled while still visibly travelling");
 });
 
-Deno.test("springStep — an enormous gap resolves to the target rather than to NaN", () => {
+test("springStep — an enormous gap resolves to the target rather than to NaN", () => {
 	// A heavily over-damped spring integrated across a minute multiplies a vanishing exponential by a
 	// diverging cosh. The product is finite in exact arithmetic and can still round to Infinity here;
 	// landing on the target is that expression's limit AND the only answer that cannot paint a NaN.
@@ -171,13 +172,13 @@ Deno.test("springStep — an enormous gap resolves to the target rather than to 
 // #endregion
 
 // #region lerp / damp
-Deno.test("lerp — t is clamped, so an overshooting caller cannot fabricate one", () => {
+test("lerp — t is clamped, so an overshooting caller cannot fabricate one", () => {
 	assertEquals(lerp(0, 10, 0.5), 5);
 	assertEquals(lerp(0, 10, -3), 0);
 	assertEquals(lerp(0, 10, 4), 10);
 });
 
-Deno.test("damp — two short steps equal one long step, which is the whole claim", () => {
+test("damp — two short steps equal one long step, which is the whole claim", () => {
 	const once = damp(0, 1, 120, 240);
 	const twice = damp(damp(0, 1, 120, 120), 1, 120, 120);
 	assertAlmostEquals(once, twice, 1e-12);
@@ -185,7 +186,7 @@ Deno.test("damp — two short steps equal one long step, which is the whole clai
 	assertAlmostEquals(damp(0, 1, 120, 120), 0.5, 1e-12);
 });
 
-Deno.test("damp — a non-positive half-life arrives immediately instead of dividing by zero", () => {
+test("damp — a non-positive half-life arrives immediately instead of dividing by zero", () => {
 	assertEquals(damp(0, 1, 0, 16), 1);
 	assertEquals(damp(0, 1, -5, 16), 1);
 	assertEquals(damp(0.25, 1, 120, 0), 0.25);
@@ -193,7 +194,7 @@ Deno.test("damp — a non-positive half-life arrives immediately instead of divi
 // #endregion
 
 // #region The no-frame-required rule
-Deno.test("createSpring — set() writes its target SYNCHRONOUSLY with requestAnimationFrame deleted", () => {
+test("createSpring — set() writes its target SYNCHRONOUSLY with requestAnimationFrame deleted", () => {
 	const raf = globalThis.requestAnimationFrame;
 	const caf = globalThis.cancelAnimationFrame;
 	// Deleted outright rather than stubbed: the assertion is that nothing in the path so much as
@@ -216,7 +217,7 @@ Deno.test("createSpring — set() writes its target SYNCHRONOUSLY with requestAn
 	}
 });
 
-Deno.test("createSpring — a frame that NEVER ARRIVES still lands the value", async () => {
+test("createSpring — a frame that NEVER ARRIVES still lands the value", async () => {
 	/*
 	 * The third state, and the one that was reachable in production: `requestAnimationFrame` exists,
 	 * `document.hidden` is false, and no callback is ever made. Measured in this repo's preview pane at
@@ -251,7 +252,7 @@ Deno.test("createSpring — a frame that NEVER ARRIVES still lands the value", a
 	}
 });
 
-Deno.test("createSpring — an explicit jumpToFinal gate lands the value with no loop", () => {
+test("createSpring — an explicit jumpToFinal gate lands the value with no loop", () => {
 	const spring = createSpring(0, { jumpToFinal: () => true });
 	spring.set(-17.5);
 	assertEquals(spring.value.value, -17.5);
@@ -259,14 +260,14 @@ Deno.test("createSpring — an explicit jumpToFinal gate lands the value with no
 	spring.dispose();
 });
 
-Deno.test("createSpring — refuses an under-damped config, and takes it behind the named hatch", () => {
+test("createSpring — refuses an under-damped config, and takes it behind the named hatch", () => {
 	assertThrows(() => createSpring(0, { config: BOUNCY }), Error, "under-damped");
 	const escaped = createSpring(0, { config: BOUNCY, requireOverDamped: false });
 	assertEquals(escaped.value.value, 0);
 	escaped.dispose();
 });
 
-Deno.test("createSpring — the escape hatch does NOT also opt out of jump-to-final", () => {
+test("createSpring — the escape hatch does NOT also opt out of jump-to-final", () => {
 	// The two gates are independent on purpose. A surface-scoped decision to let one motion ring is
 	// still not a decision to keep ringing at a reader who asked for reduced motion, or to leave a
 	// value stranded in a background tab — so the bounce and the degradation are separate switches,
@@ -282,7 +283,7 @@ Deno.test("createSpring — the escape hatch does NOT also opt out of jump-to-fi
 	spring.dispose();
 });
 
-Deno.test("createSpring — jump() and stop() both leave the spring at rest with no frame pending", () => {
+test("createSpring — jump() and stop() both leave the spring at rest with no frame pending", () => {
 	const spring = createSpring(0, { jumpToFinal: () => true });
 	spring.jump(9);
 	assertEquals(spring.value.value, 9);
@@ -294,13 +295,13 @@ Deno.test("createSpring — jump() and stop() both leave the spring at rest with
 	spring.dispose();
 });
 
-Deno.test("prefersJumpToFinal — no DOM, no matchMedia: falls through to false without throwing", () => {
+test("prefersJumpToFinal — no DOM, no matchMedia: falls through to false without throwing", () => {
 	// Deno's test runtime has neither, which is exactly the SSR shape. The point is that the gate is
 	// total: a caller reading it on the server must get an answer, not an exception.
 	assertEquals(typeof prefersJumpToFinal(), "boolean");
 });
 
-Deno.test("prefersJumpToFinal — the in-app data-motion switch alone jumps to final", () => {
+test("prefersJumpToFinal — the in-app data-motion switch alone jumps to final", () => {
 	const g = globalThis as { document?: unknown };
 	const prior = g.document;
 	try {

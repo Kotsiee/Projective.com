@@ -42,13 +42,14 @@ import {
 	wiOf,
 	workloadPercent,
 } from "./mappers.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-09-28T12:00:00Z");
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
 
 // #region Roster
 
-Deno.test("rosterStats: team earns, business spends, members and projects are plain counts, no delta", () => {
+test("rosterStats: team earns, business spends, members and projects are plain counts, no delta", () => {
 	const team = rosterStats("team", {
 		member_count: 3,
 		active_projects: 1,
@@ -81,7 +82,7 @@ Deno.test("rosterStats: team earns, business spends, members and projects are pl
 	assertEquals(withheld.map((s) => s.label), ["Members", "Active projects"]);
 });
 
-Deno.test("rosterActivity: live projects as a count, the row's last change as ISO or null", () => {
+test("rosterActivity: live projects as a count, the row's last change as ISO or null", () => {
 	assertEquals(
 		// jsonb renders a timestamptz as ISO 8601 with its offset.
 		rosterActivity({ active_projects: 2, updated_at: "2026-09-27T10:30:00.123456+01:00" }),
@@ -100,7 +101,7 @@ Deno.test("rosterActivity: live projects as a count, the row's last change as IS
 	assertEquals(rosterActivity({ active_projects: 4.7, updated_at: "" }).activeProjects, 4);
 });
 
-Deno.test("largestAmount compares in major units and never sums currencies", () => {
+test("largestAmount compares in major units and never sums currencies", () => {
 	// ¥500,000 (exponent 0) is 500,000 major; $6,000.00 is 6,000 major — the yen wins, unconverted.
 	assertEquals(
 		largestAmount([{ currency: "usd", minor: 600_000 }, { currency: "JPY", minor: 500_000 }]),
@@ -113,7 +114,7 @@ Deno.test("largestAmount compares in major units and never sums currencies", () 
 	assertEquals(largestAmount(null), null);
 });
 
-Deno.test("rosterMoney: one figure per currency that moved, largest first in major units, never summed", () => {
+test("rosterMoney: one figure per currency that moved, largest first in major units, never summed", () => {
 	const money = rosterMoney([
 		{ currency: "gbp", minor: 40_000 },
 		{ currency: "USD", minor: 0 },
@@ -135,7 +136,7 @@ Deno.test("rosterMoney: one figure per currency that moved, largest first in maj
 	assertEquals(rosterMoney(undefined), []);
 });
 
-Deno.test("createBlockedReason: unlimited or under the cap → null; at the cap → the plan's own number, kind-worded", () => {
+test("createBlockedReason: unlimited or under the cap → null; at the cap → the plan's own number, kind-worded", () => {
 	assertStrictEquals(createBlockedReason("team", null, 9), null);
 	assertStrictEquals(createBlockedReason("team", 3, 2), null);
 	assertEquals(
@@ -168,7 +169,7 @@ const facts = (over: Partial<SetupFacts> = {}): SetupFacts => ({
 	...over,
 });
 
-Deno.test("setupSteps: a team walks invite · split · profile · owner · publish, by handle", () => {
+test("setupSteps: a team walks invite · split · profile · owner · publish, by handle", () => {
 	const steps = setupSteps("team", "northloop", facts({ logo: true, money: true }));
 	assertEquals(steps.map((s) => s.id), ["invite", "money", "profile", "verification", "publish"]);
 	assertEquals(steps.map((s) => s.href), [
@@ -193,7 +194,7 @@ Deno.test("setupSteps: a team walks invite · split · profile · owner · publi
 	assertEquals(setupCompletion(ready), 1);
 });
 
-Deno.test("setupSteps: a team's invite step needs two ACTIVE members — an invitation out is not enough", () => {
+test("setupSteps: a team's invite step needs two ACTIVE members — an invitation out is not enough", () => {
 	const pending = setupSteps("team", "northloop", facts({ invitePending: true }))[0];
 	assertEquals(pending.done, false);
 	assertEquals(pending.note.startsWith("An invitation is out"), true);
@@ -203,7 +204,7 @@ Deno.test("setupSteps: a team's invite step needs two ACTIVE members — an invi
 	assertEquals(setupSteps("team", "northloop", facts({ published: true }))[4].done, true);
 });
 
-Deno.test("setupSteps: a business walks invite · KYB · Add money · spending rules · publish (BU6)", () => {
+test("setupSteps: a business walks invite · KYB · Add money · spending rules · publish (BU6)", () => {
 	const biz = setupSteps("business", "helia", {
 		...facts({ money: true, funded: true, verification: "verified", published: true }),
 		invitePending: true,
@@ -242,7 +243,7 @@ Deno.test("setupSteps: a business walks invite · KYB · Add money · spending r
 	);
 });
 
-Deno.test("setupSteps: on a plan that cannot set spending rules (Business Free) the step is left out", () => {
+test("setupSteps: on a plan that cannot set spending rules (Business Free) the step is left out", () => {
 	const free = setupSteps("business", "helia", facts({ limitsOffered: false }));
 	assertEquals(free.map((s) => s.id), ["invite", "verification", "fund", "publish"]);
 	// Four steps: a Free business is not held at 80% by a step it could never finish.
@@ -258,7 +259,7 @@ Deno.test("setupSteps: on a plan that cannot set spending rules (Business Free) 
 	);
 });
 
-Deno.test("setupSteps: each step is actionable only for a viewer holding its right", () => {
+test("setupSteps: each step is actionable only for a viewer holding its right", () => {
 	const actionable = (
 		kind: "team" | "business",
 		viewer?: WorkspaceCapability[],
@@ -314,7 +315,7 @@ Deno.test("setupSteps: each step is actionable only for a viewer holding its rig
 	assertEquals(actionable("business", ["manage_finances"])[3], "money:true");
 });
 
-Deno.test("setupSteps: a viewer who may not open Verification gets no control on its step, never a dead end", () => {
+test("setupSteps: a viewer who may not open Verification gets no control on its step, never a dead end", () => {
 	const unlinked = setupSteps("business", "atlaslabs", {
 		...facts({ money: true, funded: true, published: true, viewer: ["manage_settings"] }),
 		invitePending: true,
@@ -333,7 +334,7 @@ Deno.test("setupSteps: a viewer who may not open Verification gets no control on
 	assertEquals(setupCompletion(unlinked), 0.8);
 });
 
-Deno.test("setupSteps: a verification with the reviewers says so and offers nobody a control", () => {
+test("setupSteps: a verification with the reviewers says so and offers nobody a control", () => {
 	for (const kind of ["team", "business"] as const) {
 		const owner = [...presetCapabilities("owner", kind)];
 		const open = setupSteps(kind, "northloop", facts({ viewer: owner, viewerIsOwner: true }));
@@ -356,7 +357,7 @@ Deno.test("setupSteps: a verification with the reviewers says so and offers nobo
 	}
 });
 
-Deno.test("verificationPrompt: null once verified, worded by kind and state otherwise", () => {
+test("verificationPrompt: null once verified, worded by kind and state otherwise", () => {
 	assertStrictEquals(verificationPrompt("team", "verified"), null);
 	assertStrictEquals(verificationPrompt("business", "verified"), null);
 	assertEquals(verificationPrompt("team", "unverified")?.includes("owner's identity"), true);
@@ -368,7 +369,7 @@ Deno.test("verificationPrompt: null once verified, worded by kind and state othe
 
 // #region Members & roles
 
-Deno.test("workloadPercent rounds and clamps; no capacity is 0", () => {
+test("workloadPercent rounds and clamps; no capacity is 0", () => {
 	assertEquals(workloadPercent(2, 5), 40);
 	assertEquals(workloadPercent(1, 3), 33);
 	assertEquals(workloadPercent(9, 5), 100);
@@ -377,7 +378,7 @@ Deno.test("workloadPercent rounds and clamps; no capacity is 0", () => {
 	assertEquals(workloadPercent(3, null), 0);
 });
 
-Deno.test("availabilityOf: busy is limited, away is unavailable, anything unknown is the column default", () => {
+test("availabilityOf: busy is limited, away is unavailable, anything unknown is the column default", () => {
 	assertEquals(availabilityOf("available"), "available");
 	assertEquals(availabilityOf("busy"), "limited");
 	assertEquals(availabilityOf("limited"), "limited");
@@ -387,7 +388,7 @@ Deno.test("availabilityOf: busy is limited, away is unavailable, anything unknow
 	assertEquals(availabilityOf("on-a-boat"), "available");
 });
 
-Deno.test("parsers keep only what the SSOT knows", () => {
+test("parsers keep only what the SSOT knows", () => {
 	assertEquals(parseCapabilities(["view_audit", "nonsense", "invite_members", "view_audit"]), [
 		"invite_members",
 		"view_audit",
@@ -398,7 +399,7 @@ Deno.test("parsers keep only what the SSOT knows", () => {
 	assertEquals(parseVerification("rejected"), "unverified");
 });
 
-Deno.test("toRoleDef: a custom role ranks as its base, a preset as itself; capabilities filtered", () => {
+test("toRoleDef: a custom role ranks as its base, a preset as itself; capabilities filtered", () => {
 	const custom = toRoleDef({
 		id: "r1",
 		name: "Reviewer",
@@ -443,7 +444,7 @@ Deno.test("toRoleDef: a custom role ranks as its base, a preset as itself; capab
 	);
 });
 
-Deno.test("toRoleDef: the pending-invitation count rides only when the read carries it", () => {
+test("toRoleDef: the pending-invitation count rides only when the read carries it", () => {
 	const raw = {
 		id: "r4",
 		name: "Scout",
@@ -461,7 +462,7 @@ Deno.test("toRoleDef: the pending-invitation count rides only when the read carr
 	assertEquals("pendingInvites" in toRoleDef(raw), false);
 });
 
-Deno.test("toOutgoingInvite: an email-only invite has no handle and is named by its address", () => {
+test("toOutgoingInvite: an email-only invite has no handle and is named by its address", () => {
 	const inv = toOutgoingInvite(
 		{
 			id: "i1",
@@ -505,7 +506,7 @@ Deno.test("toOutgoingInvite: an email-only invite has no handle and is named by 
 	]);
 });
 
-Deno.test("toIncomingInvite: the note and the expiry travel; a blank note is no note", () => {
+test("toIncomingInvite: the note and the expiry travel; a blank note is no note", () => {
 	const raw = {
 		id: "i3",
 		entity_id: "t1",
@@ -541,7 +542,7 @@ Deno.test("toIncomingInvite: the note and the expiry travel; a blank note is no 
 
 // #region Projects & activity
 
-Deno.test("projectState / projectStatusLabel / progressOf", () => {
+test("projectState / projectStatusLabel / progressOf", () => {
 	assertEquals(["active", "on_hold", "completed", "draft", "cancelled"].map(projectState), [
 		"active",
 		"active",
@@ -559,7 +560,7 @@ Deno.test("projectState / projectStatusLabel / progressOf", () => {
 	assertEquals(progressOf(0, 0), 0);
 });
 
-Deno.test("visibleActivity: money movements only for a viewer who may open Finance", () => {
+test("visibleActivity: money movements only for a viewer who may open Finance", () => {
 	const events: RawActivity[] = [
 		{ kind: "member", event: "joined", actor_user_id: "u1", at: daysAgo(1) },
 		{
@@ -577,7 +578,7 @@ Deno.test("visibleActivity: money movements only for a viewer who may open Finan
 	assertEquals(visibleActivity([], false), []);
 });
 
-Deno.test("activityText: one line per event, money in its own currency", () => {
+test("activityText: one line per event, money in its own currency", () => {
 	assertEquals(
 		activityText(
 			{ kind: "member", event: "joined", actor_user_id: "u", at: daysAgo(1) },
@@ -598,7 +599,7 @@ Deno.test("activityText: one line per event, money in its own currency", () => {
 	);
 });
 
-Deno.test("relativeLabel: day buckets, weeks, then a date", () => {
+test("relativeLabel: day buckets, weeks, then a date", () => {
 	assertEquals(relativeLabel(daysAgo(0), NOW), "Today");
 	assertEquals(relativeLabel(daysAgo(1), NOW), "Yesterday");
 	assertEquals(relativeLabel(daysAgo(3), NOW), "3 days ago");
@@ -612,7 +613,7 @@ Deno.test("relativeLabel: day buckets, weeks, then a date", () => {
 
 // #region Split
 
-Deno.test("deriveSplitModel: equal within one basis point over UNHELD stakes, else custom", () => {
+test("deriveSplitModel: equal within one basis point over UNHELD stakes, else custom", () => {
 	assertEquals(
 		deriveSplitModel([{ shareBp: 3334, held: false }, { shareBp: 3333, held: false }, {
 			shareBp: 3333,
@@ -642,7 +643,7 @@ Deno.test("deriveSplitModel: equal within one basis point over UNHELD stakes, el
 	assertEquals(deriveSplitModel([]), "custom");
 });
 
-Deno.test("evenSplit totals exactly 10 000 with the remainder on the owner", () => {
+test("evenSplit totals exactly 10 000 with the remainder on the owner", () => {
 	const split = evenSplit(["a", "owner", "c"], "owner");
 	assertEquals(split, [{ memberId: "a", shareBp: 3333 }, { memberId: "owner", shareBp: 3334 }, {
 		memberId: "c",
@@ -657,7 +658,7 @@ Deno.test("evenSplit totals exactly 10 000 with the remainder on the owner", () 
 	assertEquals(evenSplit([], "o"), []);
 });
 
-Deno.test("toSplitRule reads the active template the way fn_team_split_plan applies it", () => {
+test("toSplitRule reads the active template the way fn_team_split_plan applies it", () => {
 	const none = { ruleType: "co_op", vaultBp: 0, finderUserId: null, finderBp: null } as const;
 	assertEquals(toSplitRule(null), none);
 	assertEquals(
@@ -699,7 +700,7 @@ Deno.test("toSplitRule reads the active template the way fn_team_split_plan appl
 	);
 });
 
-Deno.test("projectedShare floors exactly as fn_team_split_plan does", () => {
+test("projectedShare floors exactly as fn_team_split_plan does", () => {
 	assertEquals(projectedShare(2_025_000, 4000), 810_000);
 	assertEquals(projectedShare(1001, 3333), 333);
 	assertEquals(projectedShare(0, 5000), 0);
@@ -718,7 +719,7 @@ function mulberry32(seed: number): () => number {
 	};
 }
 
-Deno.test("projectedShare: over 500 seeded pools and stake sets, every cut is ⌊pool·bp/10000⌋ and the dust is under one unit a stake", () => {
+test("projectedShare: over 500 seeded pools and stake sets, every cut is ⌊pool·bp/10000⌋ and the dust is under one unit a stake", () => {
 	const next = mulberry32(20_261_016);
 	const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
 	for (let c = 0; c < 500; c++) {
@@ -748,7 +749,7 @@ Deno.test("projectedShare: over 500 seeded pools and stake sets, every cut is �
 
 // #region Spend
 
-Deno.test("spendRequestState: rejected → declined, a lapsed pending request is expired", () => {
+test("spendRequestState: rejected → declined, a lapsed pending request is expired", () => {
 	assertEquals(spendRequestState("approved", null, NOW), "approved");
 	assertEquals(spendRequestState("rejected", null, NOW), "declined");
 	assertEquals(spendRequestState("expired", null, NOW), "expired");
@@ -759,7 +760,7 @@ Deno.test("spendRequestState: rejected → declined, a lapsed pending request is
 	assertEquals(spendRequestState("withdrawn", daysAgo(1), NOW), "withdrawn");
 });
 
-Deno.test("spentInPeriod: a reset period has spent nothing; a total limit never resets", () => {
+test("spentInPeriod: a reset period has spent nothing; a total limit never resets", () => {
 	assertEquals(spentInPeriod(800, "monthly", daysAgo(-5), NOW), 800);
 	assertEquals(spentInPeriod(800, "monthly", daysAgo(1), NOW), 0);
 	assertEquals(spentInPeriod(800, "total", daysAgo(1), NOW), 800);
@@ -773,12 +774,12 @@ Deno.test("spentInPeriod: a reset period has spent nothing; a total limit never 
 
 // #region Workload & engagements (Decision #233)
 
-Deno.test("wiOf / wiCapOf: numeric strings parse; nothing is 0; a cap is never 0", () => {
+test("wiOf / wiCapOf: numeric strings parse; nothing is 0; a cap is never 0", () => {
 	assertEquals([wiOf("3.50"), wiOf(2), wiOf(null), wiOf("x"), wiOf(-1)], [3.5, 2, 0, 0, 0]);
 	assertEquals([wiCapOf("12.00"), wiCapOf(null), wiCapOf(0)], [12, 10, 10]);
 });
 
-Deno.test("toEngagement: faces from people, W_i from the member row; non-members dropped; no cap is null", () => {
+test("toEngagement: faces from people, W_i from the member row; non-members dropped; no cap is null", () => {
 	const engagement = toEngagement(
 		{
 			project_slug: "prj-abc123",
@@ -811,7 +812,7 @@ Deno.test("toEngagement: faces from people, W_i from the member row; non-members
 	}]);
 });
 
-Deno.test("toChannels: the read's order; counts floored at 0; a bad slug or a missing id dropped", () => {
+test("toChannels: the read's order; counts floored at 0; a bad slug or a missing id dropped", () => {
 	const channels = toChannels([
 		{
 			id: "c-1",
@@ -851,7 +852,7 @@ Deno.test("toChannels: the read's order; counts floored at 0; a bad slug or a mi
 /** What a row with no #308 fields maps to — a database that predates them reads as plain channels. */
 const NO_EXTRAS = { name: null, emoji: null, avatar: null, starred: false, muted: false, canManage: false };
 
-Deno.test("toChannels (#308): name, emoji, the photo's URL and the viewer's own star, mute and edit right", () => {
+test("toChannels (#308): name, emoji, the photo's URL and the viewer's own star, mute and edit right", () => {
 	const urls: Record<string, string> = { "f-1": "https://cdn/x-sm.webp" };
 	const [row] = toChannels([{
 		id: "c-1",

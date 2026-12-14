@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 import { setSharedKvForTesting } from "../../core/kv.ts";
 import { type Catalog, CATALOG_TTL_MS, VERSION_WAIT_MS } from "./live-catalog.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-catalog-version_test — the catalogue invalidates across isolates through its KV version key
@@ -84,7 +85,7 @@ async function answersAtOnce(read: Promise<unknown>, time: FakeTime): Promise<bo
 }
 // #endregion
 
-Deno.test("version key — a write in one isolate refreshes the other on its next read, without blocking it", async () => {
+test("version key — a write in one isolate refreshes the other on its next read, without blocking it", async () => {
 	const { kv, reads, writes } = stubKv();
 	setSharedKvForTesting(kv);
 	try {
@@ -121,7 +122,7 @@ Deno.test("version key — a write in one isolate refreshes the other on its nex
 	}
 });
 
-Deno.test("version key — without KV, a write elsewhere reaches the other isolate when its TTL lapses", async () => {
+test("version key — without KV, a write elsewhere reaches the other isolate when its TTL lapses", async () => {
 	setSharedKvForTesting(null);
 	try {
 		const source = db();
@@ -149,7 +150,7 @@ Deno.test("version key — without KV, a write elsewhere reaches the other isola
 	}
 });
 
-Deno.test("version key — a hung KV never stalls a read: a load waits its bound, then the TTL governs", async () => {
+test("version key — a hung KV never stalls a read: a load waits its bound, then the TTL governs", async () => {
 	setSharedKvForTesting(hungKv());
 	try {
 		const source = db();
@@ -180,7 +181,7 @@ Deno.test("version key — a hung KV never stalls a read: a load waits its bound
 	}
 });
 
-Deno.test("version key — a KV that hangs after a load never stalls a cached read's version check", async () => {
+test("version key — a KV that hangs after a load never stalls a cached read's version check", async () => {
 	setSharedKvForTesting(stubKv().kv);
 	try {
 		const source = db();

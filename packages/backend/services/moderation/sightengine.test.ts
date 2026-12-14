@@ -11,6 +11,7 @@ import {
 	usableApiSecret,
 	usableApiUser,
 } from "./sightengine.ts";
+import { test } from "@projective/testing";
 
 const CONFIG = { apiUser: "1234567", apiSecret: "s3cret-".repeat(4) };
 
@@ -25,7 +26,7 @@ function recorder() {
 	return { calls, fetcher };
 }
 
-Deno.test("a private-zone call cannot be built: no Glass Front target exists for it", () => {
+test("a private-zone call cannot be built: no Glass Front target exists for it", () => {
 	for (
 		const purpose of [
 			"message",
@@ -51,7 +52,7 @@ Deno.test("a private-zone call cannot be built: no Glass Front target exists for
 	}
 });
 
-Deno.test("a forged target stops before anything is sent", () => {
+test("a forged target stops before anything is sent", () => {
 	const { calls, fetcher } = recorder();
 	const forgedImage = {
 		kind: "image",
@@ -71,7 +72,7 @@ Deno.test("a forged target stops before anything is sent", () => {
 	assertEquals(calls.length, 0);
 });
 
-Deno.test("the requests carry the models, the mode and the credentials as form fields only", async () => {
+test("the requests carry the models, the mode and the credentials as form fields only", async () => {
 	const { calls, fetcher } = recorder();
 	await checkImage(glassFrontImage("showcase"), new Blob(["x"]), CONFIG, fetcher);
 	await checkText(glassFrontText("profile"), "Hello there", ["en"], CONFIG, fetcher);
@@ -88,7 +89,7 @@ Deno.test("the requests carry the models, the mode and the credentials as form f
 	assertEquals(calls[1].form.get("api_user"), CONFIG.apiUser);
 });
 
-Deno.test("credentials: the placeholder and ill-shaped values count as absent", () => {
+test("credentials: the placeholder and ill-shaped values count as absent", () => {
 	assertEquals(usableApiUser("XXXX-XXXX"), null);
 	assertEquals(usableApiUser("abc"), null);
 	assertEquals(usableApiUser(" 1234567 "), "1234567");
@@ -101,7 +102,7 @@ Deno.test("credentials: the placeholder and ill-shaped values count as absent", 
 	);
 });
 
-Deno.test("long text is screened in parts of at most 10,000 characters, split at whitespace", () => {
+test("long text is screened in parts of at most 10,000 characters, split at whitespace", () => {
 	const word = "lorem ";
 	const text = word.repeat(4000); // 24,000 characters
 	const parts = textParts(text);

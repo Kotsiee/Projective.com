@@ -6,13 +6,15 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { FX_RATE_MAX_AGE_HOURS, fxMarketAgeMs } from "./fx.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const PROBE = new URL("../../../supabase/probes/fx_market_age.sql", import.meta.url);
 const HOUR_MS = 60 * 60 * 1000;
 
 /** The probe's `(from, to, market hours)` rows. */
 function vectors(): { from: string; to: string; hours: number }[] {
-	const text = Deno.readTextFileSync(PROBE).replace(/\r\n/g, "\n");
+	const text = readFileSync(PROBE, "utf8").replace(/\r\n/g, "\n");
 	const rows = [...text.matchAll(/^\s*\('(\S+?)', '(\S+?)', ([0-9.]+)\),?$/gm)].map((m) => ({
 		from: m[1],
 		to: m[2],
@@ -22,7 +24,7 @@ function vectors(): { from: string; to: string; hours: number }[] {
 	return rows;
 }
 
-Deno.test("fxMarketAgeMs: matches finance.fn_fx_market_hours on every probe vector", () => {
+test("fxMarketAgeMs: matches finance.fn_fx_market_hours on every probe vector", () => {
 	for (const v of vectors()) {
 		assertEquals(
 			fxMarketAgeMs(Date.parse(v.from), Date.parse(v.to)),
@@ -32,7 +34,7 @@ Deno.test("fxMarketAgeMs: matches finance.fn_fx_market_hours on every probe vect
 	}
 });
 
-Deno.test("fxMarketAgeMs: a Friday-afternoon rate is still fresh on Monday morning", () => {
+test("fxMarketAgeMs: a Friday-afternoon rate is still fresh on Monday morning", () => {
 	const friday = Date.parse("2026-11-27T16:00:00Z");
 	const monday = Date.parse("2026-11-30T09:00:00Z");
 	assert(monday - friday > FX_RATE_MAX_AGE_HOURS * HOUR_MS);
@@ -42,7 +44,7 @@ Deno.test("fxMarketAgeMs: a Friday-afternoon rate is still fresh on Monday morni
 	);
 });
 
-Deno.test("fxMarketAgeMs: 0 for a reversed, equal or non-finite pair", () => {
+test("fxMarketAgeMs: 0 for a reversed, equal or non-finite pair", () => {
 	assertEquals(fxMarketAgeMs(2, 1), 0);
 	assertEquals(fxMarketAgeMs(1, 1), 0);
 	assertEquals(fxMarketAgeMs(Number.NaN, 1), 0);

@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { mockAvatar, mockCover, photoSlug, unsplashUrl } from "./assets.ts";
+import { test } from "@projective/testing";
 
 /**
  * These tests exist for one reason: `assets.ts` replaced twenty-one privately-declared URL builders,
@@ -11,7 +12,7 @@ import { mockAvatar, mockCover, photoSlug, unsplashUrl } from "./assets.ts";
  * with it — silently, because a wrong-but-valid Unsplash URL still returns a picture.
  */
 
-Deno.test("photoSlug normalises both call conventions and is idempotent", () => {
+test("photoSlug normalises both call conventions and is idempotent", () => {
 	// explore/fixtures.ts passed a bare slug into a `photo-${id}` template.
 	assertEquals(photoSlug("1600880292203-757bb62b4baf"), "photo-1600880292203-757bb62b4baf");
 	// projects/detail-fixtures.ts passed an already-prefixed slug into a `${id}` template.
@@ -23,7 +24,7 @@ Deno.test("photoSlug normalises both call conventions and is idempotent", () => 
 	);
 });
 
-Deno.test("mockAvatar reproduces the 96px face crop verbatim (13 former call sites)", () => {
+test("mockAvatar reproduces the 96px face crop verbatim (13 former call sites)", () => {
 	// projects/detail-fixtures.ts:27 FACE, projects/fixtures.ts:27, members-fixtures.ts:38,
 	// messaging/conversation-fixtures.ts:25,
 	// workspace/workspace-fixtures.ts:108 face(), finance/{basket,wallet}-fixtures.ts, …
@@ -43,7 +44,7 @@ Deno.test("mockAvatar reproduces the 96px face crop verbatim (13 former call sit
 	);
 });
 
-Deno.test("mockCover reproduces every landscape variant verbatim", () => {
+test("mockCover reproduces every landscape variant verbatim", () => {
 	// projects/detail-fixtures.ts:29 SCENE — fixed 640x280.
 	assertEquals(
 		mockCover("photo-1519085360753-af0119f7cbe7", 640, 280),
@@ -71,7 +72,7 @@ Deno.test("mockCover reproduces every landscape variant verbatim", () => {
 	);
 });
 
-Deno.test("unsplashUrl keeps parameter order stable so CDN cache keys survive", () => {
+test("unsplashUrl keeps parameter order stable so CDN cache keys survive", () => {
 	// Order is auto, fit, facepad, w, h, q, crop. A semantically identical reordering would still
 	// return an image while missing every warm cache entry, so the order is part of the contract.
 	assertEquals(

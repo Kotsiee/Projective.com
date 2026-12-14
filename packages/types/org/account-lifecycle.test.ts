@@ -6,6 +6,7 @@ import {
 	ScheduleDeletionSchema,
 } from "./account-lifecycle.ts";
 import { REAUTH_PASSWORD_MAX_LENGTH } from "./user-emails.ts";
+import { test } from "@projective/testing";
 
 /**
  * account-lifecycle_test — the erasure confirmation's wire shapes (Decision #743): how
@@ -25,7 +26,7 @@ const ROW = {
 	erasure_check: "google",
 };
 
-Deno.test("AccountLifecycleRow — erasure_check reads into erasureCheck, and only its three values", () => {
+test("AccountLifecycleRow — erasure_check reads into erasureCheck, and only its three values", () => {
 	const parsed = AccountLifecycleRowSchema.safeParse(ROW);
 	assert(parsed.success);
 	assertEquals(parsed.data.erasureCheck, "google");
@@ -34,7 +35,7 @@ Deno.test("AccountLifecycleRow — erasure_check reads into erasureCheck, and on
 	assert(!AccountLifecycleRowSchema.safeParse({ ...ROW, erasure_check: undefined }).success);
 });
 
-Deno.test("ScheduleDeletion — an erasure may carry a password with the bot check, or a Google token", () => {
+test("ScheduleDeletion — an erasure may carry a password with the bot check, or a Google token", () => {
 	assert(ScheduleDeletionSchema.safeParse({ scope: "account", confirmation: "CONFIRM" }).success);
 	assert(
 		ScheduleDeletionSchema.safeParse({
@@ -54,7 +55,7 @@ Deno.test("ScheduleDeletion — an erasure may carry a password with the bot che
 	);
 });
 
-Deno.test("ScheduleDeletion — never both proofs, never on a switch to client, never empty or oversized", () => {
+test("ScheduleDeletion — never both proofs, never on a switch to client, never empty or oversized", () => {
 	const both = ScheduleDeletionSchema.safeParse({
 		scope: "account",
 		confirmation: "CONFIRM",

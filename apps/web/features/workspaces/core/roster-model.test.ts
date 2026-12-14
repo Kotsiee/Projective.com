@@ -49,6 +49,7 @@ import { rigFilledCount, rigModel } from "./rig-model.ts";
 import { filledAcceptCount, planInviteActions } from "./invitation-strip-model.ts";
 import { sortRowsBy } from "@ui/display/core/table-sort.ts";
 import { importWithoutGlyphs } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The roster canvas (Teams work order R1), pinned at the pure model the island, its cards and its
@@ -122,7 +123,7 @@ const lane = await importWithoutGlyphs<LaneApi>("./lane-model.ts");
 // #endregion
 
 // #region Partitions
-Deno.test("roster: the canvas partitions are All · Owned · Member · Invitations · Archived", () => {
+test("roster: the canvas partitions are All · Owned · Member · Invitations · Archived", () => {
 	assertEquals(ROSTER_TABS.map((t) => t.label), [
 		"All",
 		"Owned",
@@ -139,14 +140,14 @@ Deno.test("roster: the canvas partitions are All · Owned · Member · Invitatio
 	);
 });
 
-Deno.test("roster: a raw value coerces to a partition", () => {
+test("roster: a raw value coerces to a partition", () => {
 	assertEquals(toRosterTab("owned"), "owned");
 	for (const raw of [null, undefined, "", "Owned", "teams", "member of"]) {
 		assertEquals(toRosterTab(raw), "all");
 	}
 });
 
-Deno.test("roster: archived entities appear only under Archived; Invitations lists no entities", () => {
+test("roster: archived entities appear only under Archived; Invitations lists no entities", () => {
 	const items = [
 		summary({ id: "a", name: "Atlas", isOwner: true }),
 		summary({ id: "b", name: "Birch", isOwner: false, role: "member" }),
@@ -169,7 +170,7 @@ Deno.test("roster: archived entities appear only under Archived; Invitations lis
 	});
 });
 
-Deno.test("roster: only a partition or a search term counts as filtered", () => {
+test("roster: only a partition or a search term counts as filtered", () => {
 	assertEquals(isFiltered("all", ""), false);
 	assertEquals(isFiltered("all", "   "), false);
 	assertEquals(isFiltered("archived", ""), true);
@@ -178,7 +179,7 @@ Deno.test("roster: only a partition or a search term counts as filtered", () => 
 // #endregion
 
 // #region The address
-Deno.test("roster: the address reads ?view=, falls back to the pre-R1 ?tab=, else All", () => {
+test("roster: the address reads ?view=, falls back to the pre-R1 ?tab=, else All", () => {
 	const read = (search: string) => rosterTabFromSearch(new URLSearchParams(search));
 	assertEquals(read("?view=archived"), "archived");
 	assertEquals(read("?tab=owned"), "owned");
@@ -187,7 +188,7 @@ Deno.test("roster: the address reads ?view=, falls back to the pre-R1 ?tab=, els
 	assertEquals(read(""), "all");
 });
 
-Deno.test("roster: the address writes ?view= and ?q=, drops the flash and the legacy key, keeps the rest", () => {
+test("roster: the address writes ?view= and ?q=, drops the flash and the legacy key, keeps the rest", () => {
 	assertEquals(rosterSearch("", "all", ""), "");
 	assertEquals(rosterSearch("", "archived", ""), "?view=archived");
 	assertEquals(rosterSearch("?view=owned", "all", ""), "");
@@ -202,14 +203,14 @@ Deno.test("roster: the address writes ?view= and ?q=, drops the flash and the le
 	assertEquals(rosterSearch(once, "owned", "atlas"), once);
 });
 
-Deno.test("roster: a partition's address on either kind", () => {
+test("roster: a partition's address on either kind", () => {
 	assertEquals(rosterHref("team", "archived"), "/teams?view=archived");
 	assertEquals(rosterHref("business"), "/businesses");
 });
 // #endregion
 
 // #region Lifecycle
-Deno.test("roster: a lifecycle Tag only for an entity that is not active", () => {
+test("roster: a lifecycle Tag only for an entity that is not active", () => {
 	assertEquals(lifecycleTag("active"), null);
 	assertEquals(lifecycleTag("draft"), { label: "Draft", severity: "warning" });
 	assertEquals(lifecycleTag("archived"), { label: "Archived", severity: "secondary" });
@@ -222,13 +223,13 @@ Deno.test("roster: a lifecycle Tag only for an entity that is not active", () =>
 // #endregion
 
 // #region Canvas states
-Deno.test("roster: nothing loaded is the error state, whatever else is true", () => {
+test("roster: nothing loaded is the error state, whatever else is true", () => {
 	assertEquals(rosterCanvasState(canvas({ loaded: false })), "error");
 	assertEquals(rosterCanvasState(canvas({ loaded: false, entityCount: 0, rowCount: 0 })), "error");
 	assertEquals(isFirstRun({ loaded: false, entityCount: 0, invitationCount: 0 }), false);
 });
 
-Deno.test("roster: first run is a successful read with no entity at all and nothing to answer", () => {
+test("roster: first run is a successful read with no entity at all and nothing to answer", () => {
 	const empty = canvas({ entityCount: 0, rowCount: 0 });
 	assertEquals(rosterCanvasState(empty), "first-run");
 	// An archived entity, or one invitation, is not a first run: the reader has history here.
@@ -241,12 +242,12 @@ Deno.test("roster: first run is a successful read with no entity at all and noth
 	);
 });
 
-Deno.test("roster: a partition that leaves nothing is empty, rows are populated", () => {
+test("roster: a partition that leaves nothing is empty, rows are populated", () => {
 	assertEquals(rosterCanvasState(canvas({ rowCount: 0 })), "empty");
 	assertEquals(rosterCanvasState(canvas()), "populated");
 });
 
-Deno.test("roster: the sort orders by recency, name, members or live projects, ties in server order", () => {
+test("roster: the sort orders by recency, name, members or live projects, ties in server order", () => {
 	const rows = [
 		summary({
 			id: "a",
@@ -281,7 +282,7 @@ Deno.test("roster: the sort orders by recency, name, members or live projects, t
 	assertEquals(toRosterSortDir(null), "desc");
 });
 
-Deno.test("roster: the address carries a non-resting sort and drops the resting one", () => {
+test("roster: the address carries a non-resting sort and drops the resting one", () => {
 	const resting = { by: DEFAULT_ROSTER_SORT, dir: DEFAULT_ROSTER_SORT_DIR };
 	assertEquals(rosterSearch("?sort=name&dir=asc", "all", "", resting), "");
 	assertEquals(
@@ -293,7 +294,7 @@ Deno.test("roster: the address carries a non-resting sort and drops the resting 
 	assertEquals(rosterSearch("?sort=name", "all", ""), "?sort=name");
 });
 
-Deno.test("roster: the toolbar is drawn only when there is something to filter", () => {
+test("roster: the toolbar is drawn only when there is something to filter", () => {
 	const shown = (["error", "first-run", "invitations", "empty", "populated"] as const)
 		.filter(rosterToolsShown);
 	assertEquals(shown, ["invitations", "empty", "populated"]);
@@ -301,7 +302,7 @@ Deno.test("roster: the toolbar is drawn only when there is something to filter",
 // #endregion
 
 // #region Controls — one filled control on the page
-Deno.test("roster: each state's canvas controls, at their tiers", () => {
+test("roster: each state's canvas controls, at their tiers", () => {
 	const controls = (
 		state: RosterCanvasState,
 		extra: { canCreate?: boolean; filtered?: boolean; readError?: boolean } = {},
@@ -333,7 +334,7 @@ Deno.test("roster: each state's canvas controls, at their tiers", () => {
 	);
 });
 
-Deno.test("roster: one filled control per decision region in every state, beside the lane and without it — one on the page until an invitation waits — and one create in first run", () => {
+test("roster: one filled control per decision region in every state, beside the lane and without it — one on the page until an invitation waits — and one create in first run", () => {
 	type Scene = {
 		state: RosterCanvasState;
 		/** What the lane's SSR roster would hold; `null` when the read failed and the lane got none. */
@@ -510,7 +511,7 @@ Deno.test("roster: one filled control per decision region in every state, beside
 // #endregion
 
 // #region Copy
-Deno.test("roster: first run sells in one sentence from PRODUCT_SPEC, per kind", () => {
+test("roster: first run sells in one sentence from PRODUCT_SPEC, per kind", () => {
 	const team = rosterFirstRunCopy("team");
 	assertEquals(team.title, "Start a team");
 	assertEquals(team.action, "Create a team");
@@ -527,7 +528,7 @@ Deno.test("roster: first run sells in one sentence from PRODUCT_SPEC, per kind",
 	assertEquals(rosterFirstRunCopy("team", "  ").description, team.description);
 });
 
-Deno.test("roster: a business's first run lists three plain points; a team's lists none (BU1)", () => {
+test("roster: a business's first run lists three plain points; a team's lists none (BU1)", () => {
 	assertEquals(rosterFirstRunCopy("team").points, undefined);
 	const points = rosterFirstRunCopy("business").points ?? [];
 	assertEquals(points.length, 3);
@@ -571,7 +572,7 @@ Deno.test("roster: a business's first run lists three plain points; a team's lis
 	assertEquals(filledCount(controls), 1);
 });
 
-Deno.test("roster: an empty partition explains itself, offers Clear only when filtered, never a create", () => {
+test("roster: an empty partition explains itself, offers Clear only when filtered, never a create", () => {
 	const copy = (tab: RosterTab, search = "", archivedCount = 0, kind: WorkspaceKind = "team") =>
 		rosterEmptyCopy(kind, { tab, search, archivedCount, stripShown: true });
 	assertEquals(copy("all", "zz").title, "Nothing matches that");
@@ -593,7 +594,7 @@ Deno.test("roster: an empty partition explains itself, offers Clear only when fi
 	}
 });
 
-Deno.test("roster: an empty All points up at the strip only while the strip is there", () => {
+test("roster: an empty All points up at the strip only while the strip is there", () => {
 	// No entity, an invitation waiting (so not first run), nothing archived.
 	const all = (stripShown: boolean, kind: WorkspaceKind = "team") =>
 		rosterEmptyCopy(kind, { tab: "all", search: "", archivedCount: 0, stripShown });
@@ -619,7 +620,7 @@ Deno.test("roster: an empty All points up at the strip only while the strip is t
 // #endregion
 
 // #region The head and the count line
-Deno.test("roster: the head says the count, the invitations waiting and who is being acted as", () => {
+test("roster: the head says the count, the invitations waiting and who is being acted as", () => {
 	const head = (
 		state: RosterCanvasState,
 		extra: Partial<Parameters<typeof rosterHeadMeta>[1]> = {},
@@ -647,7 +648,7 @@ Deno.test("roster: the head says the count, the invitations waiting and who is b
 	assertEquals(countLabel("business", 2), "2 businesses");
 });
 
-Deno.test("roster: the live count speaks only over a narrowed, populated roster", () => {
+test("roster: the live count speaks only over a narrowed, populated roster", () => {
 	const line = (state: RosterCanvasState, tab: RosterTab, search: string, rowCount: number) =>
 		rosterCountLine("team", { state, tab, search, rowCount });
 	assertEquals(line("populated", "all", "", 3), "");
@@ -659,7 +660,7 @@ Deno.test("roster: the live count speaks only over a narrowed, populated roster"
 // #endregion
 
 // #region The card
-Deno.test("roster: a card's facts are ONE meta line — role · members · live projects — counts tabular", () => {
+test("roster: a card's facts are ONE meta line — role · members · live projects — counts tabular", () => {
 	assertEquals(cardMeta(summary()), [
 		"Owner",
 		{ text: "4 members", tabular: true },
@@ -680,7 +681,7 @@ Deno.test("roster: a card's facts are ONE meta line — role · members · live 
 	});
 });
 
-Deno.test("roster: the card's figure is the kind's money stat, verbatim", () => {
+test("roster: the card's figure is the kind's money stat, verbatim", () => {
 	assertEquals(cardFigure(summary()), {
 		label: "Earned (30d)",
 		value: "US$28,500.00",
@@ -689,7 +690,7 @@ Deno.test("roster: the card's figure is the kind's money stat, verbatim", () => 
 	assertEquals(cardFigure(summary({ stats: [] })), null);
 });
 
-Deno.test("roster: the card's faces are the server's sample, its +N the rest of the membership", () => {
+test("roster: the card's faces are the server's sample, its +N the rest of the membership", () => {
 	const face = (name: string, avatar = "") => ({ handle: name.toLowerCase(), name, avatar });
 	assertEquals(cardPeople(summary({ faces: [] })), null);
 	assertEquals(
@@ -721,7 +722,7 @@ Deno.test("roster: the card's faces are the server's sample, its +N the rest of 
 	);
 });
 
-Deno.test("roster: the setup meter shows a whole percentage and leaves at 100%", () => {
+test("roster: the setup meter shows a whole percentage and leaves at 100%", () => {
 	assertEquals(setupPercent(0.6), 60);
 	assertEquals(setupPercent(1.4), 100);
 	assertEquals(setupPercent(-1), 0);
@@ -729,7 +730,7 @@ Deno.test("roster: the setup meter shows a whole percentage and leaves at 100%",
 	assertEquals(setupUnfinished(0.6), true);
 });
 
-Deno.test("roster: a grid track is the zoom's width while two fit, and the whole row once they do not", () => {
+test("roster: a grid track is the zoom's width while two fit, and the whole row once they do not", () => {
 	assertEquals(
 		rosterTrackWidth(278.4),
 		"clamp(278px, calc((556px + var(--space-4) - 100%) * 100000), 100%)",
@@ -742,7 +743,7 @@ Deno.test("roster: a grid track is the zoom's width while two fit, and the whole
 // #endregion
 
 // #region The table
-Deno.test("roster: the table is Name · Your role · Members · Live projects · Status · Updated", () => {
+test("roster: the table is Name · Your role · Members · Live projects · Status · Updated", () => {
 	assertEquals(ROSTER_COLUMNS.map((c) => c.header), [
 		"Name",
 		"Your role",
@@ -758,7 +759,7 @@ Deno.test("roster: the table is Name · Your role · Members · Live projects ·
 	);
 });
 
-Deno.test("roster: a narrowing table hides Updated first, the counts last, Name and Status never", () => {
+test("roster: a narrowing table hides Updated first, the counts last, Name and Status never", () => {
 	// The DataTable hides the LOWEST priority first; an unset priority never hides.
 	const hideOrder = ROSTER_COLUMNS.filter((c) => c.priority !== undefined)
 		.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
@@ -769,13 +770,13 @@ Deno.test("roster: a narrowing table hides Updated first, the counts last, Name 
 	assertEquals(never, ["name", "status"]);
 });
 
-Deno.test("roster: status sorts in lifecycle order, not the alphabet", () => {
+test("roster: status sorts in lifecycle order, not the alphabet", () => {
 	const order = (["archived", "active", "draft"] as const).slice()
 		.sort((a, b) => statusSortValue(a) - statusSortValue(b));
 	assertEquals(order, ["draft", "active", "archived"]);
 });
 
-Deno.test("roster: a business's table adds Spent (30d) before Status; a team's is unchanged (BU1)", () => {
+test("roster: a business's table adds Spent (30d) before Status; a team's is unchanged (BU1)", () => {
 	assertEquals(rosterColumns("team"), ROSTER_COLUMNS);
 	assertEquals(rosterColumns("business"), BUSINESS_ROSTER_COLUMNS);
 	assertEquals(BUSINESS_ROSTER_COLUMNS.map((c) => c.header), [
@@ -795,7 +796,7 @@ Deno.test("roster: a business's table adds Spent (30d) before Status; a team's i
 	assert(!ROSTER_COLUMNS.some((c) => c.id === "spent"), "a team's table has no Spent column");
 });
 
-Deno.test("roster: a narrowing business table keeps Spent longest, Name and Status never hide", () => {
+test("roster: a narrowing business table keeps Spent longest, Name and Status never hide", () => {
 	const hideOrder = BUSINESS_ROSTER_COLUMNS.filter((c) => c.priority !== undefined)
 		.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
 		.map((c) => c.id);
@@ -806,7 +807,7 @@ Deno.test("roster: a narrowing business table keeps Spent longest, Name and Stat
 	);
 });
 
-Deno.test("roster: Spent (30d) is the server's figures in its order, or nothing when nothing moved", () => {
+test("roster: Spent (30d) is the server's figures in its order, or nothing when nothing moved", () => {
 	const usd = { minor: 1_250_000, currency: "USD", display: "US$12,500.00", origin: null };
 	const gbp = { minor: 40_000, currency: "GBP", display: "£400.00", origin: null };
 	assertEquals(rosterSpent(summary({ money30d: [] })), null);
@@ -815,7 +816,7 @@ Deno.test("roster: Spent (30d) is the server's figures in its order, or nothing 
 	assertEquals(rosterSpent(summary({ money30d: [usd, gbp] })), [usd, gbp]);
 });
 
-Deno.test("roster: Spent sorts by amount within a currency, claims no rank across currencies, and an empty cell sorts last", () => {
+test("roster: Spent sorts by amount within a currency, claims no rank across currencies, and an empty cell sorts last", () => {
 	const jpy = { minor: 90_000, currency: "JPY", display: "¥90,000", origin: null };
 	const usd = { minor: 100_000, currency: "USD", display: "US$1,000.00", origin: null };
 	const usd99 = { minor: 99_999, currency: "USD", display: "US$999.99", origin: null };

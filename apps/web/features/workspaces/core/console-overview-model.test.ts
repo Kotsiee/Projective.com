@@ -19,6 +19,7 @@ import {
 	walletPanel,
 } from "./console-overview-model.ts";
 import { readinessDoc } from "./readiness.testing.ts";
+import { test } from "@projective/testing";
 
 /** The console Overview's own rules (Decision #713): readiness, hero facts and the entity panels. */
 
@@ -103,7 +104,7 @@ const discovery: HomeDiscovery = {
 // #endregion
 
 // #region Readiness
-Deno.test("readiness: a team, draft or live, is judged on its Discovery Score (ruling A)", () => {
+test("readiness: a team, draft or live, is judged on its Discovery Score (ruling A)", () => {
 	for (const status of ["active", "draft"] as const) {
 		const ws = detailOf("team", presetCapabilities("owner", "team"), { status });
 		assertEquals(consoleReadiness({ detail: ws, discovery }).kind, "discovery");
@@ -113,7 +114,7 @@ Deno.test("readiness: a team, draft or live, is judged on its Discovery Score (r
 	assertEquals(consoleReadiness({ detail: member, discovery: null }).kind, "none");
 });
 
-Deno.test("readiness: a business shows its Readiness Score until every step is done", () => {
+test("readiness: a business shows its Readiness Score until every step is done", () => {
 	const owner = presetCapabilities("owner", "business");
 	const open = detailOf("business", owner, {
 		readiness: businessReadinessOf(readinessDoc(["profile", "kyb"])),
@@ -139,7 +140,7 @@ Deno.test("readiness: a business shows its Readiness Score until every step is d
 // #endregion
 
 // #region Hero
-Deno.test("hero: the handle, the lifecycle only when not live, and the rung for every member", () => {
+test("hero: the handle, the lifecycle only when not live, and the rung for every member", () => {
 	const live = detailOf("team", [], { standing: "Silver" });
 	assertEquals(heroFacts(live, null), {
 		handle: "@northloop",
@@ -156,13 +157,13 @@ Deno.test("hero: the handle, the lifecycle only when not live, and the rung for 
 // #endregion
 
 // #region Roster & split
-Deno.test("roster: shares read as percentages, whole numbers bare", () => {
+test("roster: shares read as percentages, whole numbers bare", () => {
 	assertEquals(shareLabel(4000), "40%");
 	assertEquals(shareLabel(3333), "33.33%");
 	assertEquals(shareLabel(1250), "12.5%");
 });
 
-Deno.test("roster: a business has none; a team lists its active members, the largest stake first", () => {
+test("roster: a business has none; a team lists its active members, the largest stake first", () => {
 	assertEquals(rosterPanel(detailOf("business", [])), null);
 	const base = detailOf("team", presetCapabilities("owner", "team"), {
 		members: [
@@ -184,13 +185,13 @@ Deno.test("roster: a business has none; a team lists its active members, the lar
 	assertEquals(panel.href, "/teams/northloop/members");
 });
 
-Deno.test("roster: without the payout block the viewer sees who, never their shares", () => {
+test("roster: without the payout block the viewer sees who, never their shares", () => {
 	const panel = rosterPanel(detailOf("team", []))!;
 	assertEquals(panel.rows.map((r) => r.share), [null]);
 	assertEquals(panel.splitHref, null);
 });
 
-Deno.test("roster: past six members the rest are counted, not listed", () => {
+test("roster: past six members the rest are counted, not listed", () => {
 	const members = Array.from({ length: 9 }, (_, i) => member(`m-${i}`));
 	const panel = rosterPanel(detailOf("team", [], { members }))!;
 	assertEquals(panel.rows.length, 6);
@@ -208,7 +209,7 @@ const tile = (currency: string) => ({
 	spent30d: money(900, currency),
 });
 
-Deno.test("wallet: a business's four figures in its first currency, for Finance viewers only", () => {
+test("wallet: a business's four figures in its first currency, for Finance viewers only", () => {
 	const owner = detailOf("business", presetCapabilities("owner", "business"), {
 		moneyTiles: [tile("GBP"), tile("EUR")],
 	});
@@ -225,7 +226,7 @@ Deno.test("wallet: a business's four figures in its first currency, for Finance 
 	assertEquals(walletPanel(detailOf("team", presetCapabilities("owner", "team"))), null);
 });
 
-Deno.test("spend: the latest money movements, newest first, and the requests waiting", () => {
+test("spend: the latest money movements, newest first, and the requests waiting", () => {
 	const activity = Array.from({ length: 7 }, (_, i) => ({
 		id: `a-${i}`,
 		kind: i === 3 ? "member" : "money",
@@ -246,7 +247,7 @@ Deno.test("spend: the latest money movements, newest first, and the requests wai
 });
 // #endregion
 
-Deno.test("hero kebab: public page, then Profile, then settings — each only where it may be opened (#718)", () => {
+test("hero kebab: public page, then Profile, then settings — each only where it may be opened (#718)", () => {
 	const all = heroMenuRows({
 		kind: "team",
 		handle: "northloop",

@@ -8,9 +8,11 @@ import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/toml";
 import { EnterpriseJoinSchema, IndividualJoinSchema } from "@projective/types/auth";
 import { ForgotPasswordSchema, LoginSchema, ResendSchema } from "./schema.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const ROOT = new URL("../../../../../", import.meta.url);
-const read = (path: string) => Deno.readTextFileSync(new URL(path, ROOT));
+const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
 
 interface CaptchaConfig {
 	enabled?: boolean;
@@ -42,13 +44,13 @@ function callArguments(source: string, method: string): string[] {
 	return out;
 }
 
-Deno.test("config.toml: GoTrue's CAPTCHA is Turnstile, with its secret from the environment", () => {
+test("config.toml: GoTrue's CAPTCHA is Turnstile, with its secret from the environment", () => {
 	if (!captcha.enabled) return;
 	assertEquals(captcha.provider, "turnstile");
 	assertEquals(captcha.secret, "env(SUPABASE_AUTH_CAPTCHA_SECRET)", "never a literal secret");
 });
 
-Deno.test("every CAPTCHA-gated GoTrue call forwards the token", () => {
+test("every CAPTCHA-gated GoTrue call forwards the token", () => {
 	if (!captcha.enabled) return;
 	let seen = 0;
 	for (const method of GATED) {
@@ -63,24 +65,24 @@ Deno.test("every CAPTCHA-gated GoTrue call forwards the token", () => {
 	assert(seen >= 3);
 });
 
-Deno.test("GoTrue's CAPTCHA refusal is mapped, never surfaced raw", () => {
+test("GoTrue's CAPTCHA refusal is mapped, never surfaced raw", () => {
 	if (!captcha.enabled) return;
 	assert(SERVICE.includes("isGoTrueCaptchaRefusal(error)"));
 });
 
-Deno.test("the confirmation sent right after /join goes through the service role", () => {
+test("the confirmation sent right after /join goes through the service role", () => {
 	assert(SERVICE.includes('via === "provisioned" ? getServiceClient() : getAnonClient()'));
 	assertEquals(SERVICE.match(/dispatchConfirmation\([^,()]+, "provisioned"\)/g)?.length, 2);
 });
 
-Deno.test("/join verifies the token itself, before any account is created", () => {
+test("/join verifies the token itself, before any account is created", () => {
 	const route = read("apps/web/routes/api/auth/join.ts");
 	const check = route.indexOf("refuseIfCaptchaFails(");
 	assert(check > 0, "/api/auth/join never verifies the Turnstile token");
 	assert(check < route.indexOf("provisionAccount("), "the check must come before provisioning");
 });
 
-Deno.test("every anonymous auth body accepts the token", () => {
+test("every anonymous auth body accepts the token", () => {
 	const token = { captchaToken: "tok" };
 	assertEquals(
 		LoginSchema.parse({ identifier: "a@b.co", password: "x", ...token }).captchaToken,

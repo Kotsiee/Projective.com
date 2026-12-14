@@ -14,6 +14,7 @@ import {
 	uploading,
 } from "./owner-portfolio.ts";
 import { itemKindOfFile, itemOfAsset, sortDrop, sortPicks } from "./portfolio-upload.ts";
+import { test } from "@projective/testing";
 
 const PIECE_ID = "44444444-4444-4444-8444-444444444444";
 const ASSET_ID = "55555555-5555-4555-8555-555555555555";
@@ -55,7 +56,7 @@ const newItem = (patch: Partial<DraftItem> = {}): DraftItem => ({
 
 // #region Draft
 
-Deno.test("a new piece opens blank and public, with an empty tray and no cover to retire", () => {
+test("a new piece opens blank and public, with an empty tray and no cover to retire", () => {
 	const draft = pieceDraftOf(null);
 	assertEquals(draft.isPublic, true);
 	assertEquals(draft.items, []);
@@ -64,7 +65,7 @@ Deno.test("a new piece opens blank and public, with an empty tray and no cover t
 	assertEquals(pieceDirty(draft, draft), false);
 });
 
-Deno.test("an edit opens its stored items in order: a still draws itself, a video its poster", () => {
+test("an edit opens its stored items in order: a still draws itself, a video its poster", () => {
 	const draft = pieceDraftOf(piece);
 	assertEquals(draft.category, "");
 	assertEquals(draft.items.map((i) => [i.kind, i.fileId, i.preview, i.caption]), [
@@ -79,14 +80,14 @@ Deno.test("an edit opens its stored items in order: a still draws itself, a vide
 
 // #region Tray
 
-Deno.test("moveItem moves one item and clamps out-of-range indices", () => {
+test("moveItem moves one item and clamps out-of-range indices", () => {
 	assertEquals(moveItem(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
 	assertEquals(moveItem(["a", "b", "c"], 2, 0), ["c", "a", "b"]);
 	assertEquals(moveItem(["a", "b", "c"], 1, 9), ["a", "c", "b"]);
 	assertEquals(moveItem(["a"], 0, 3), ["a"]);
 });
 
-Deno.test("an upload in flight is busy; a stopped one is an error, not busy", () => {
+test("an upload in flight is busy; a stopped one is an error, not busy", () => {
 	const flying = { items: [newItem({ upload: { progress: 0.4 } })] };
 	const stopped = { items: [newItem({ upload: { progress: 0, error: "Too large." } })] };
 	assertEquals([uploading(flying), uploadError(flying)], [true, null]);
@@ -97,7 +98,7 @@ Deno.test("an upload in flight is busy; a stopped one is an error, not busy", ()
 
 // #region Request
 
-Deno.test("an untouched tray travels as no media, which keeps the stored items", () => {
+test("an untouched tray travels as no media, which keeps the stored items", () => {
 	const draft = pieceDraftOf(piece);
 	const input = pieceInput({ ...draft, title: "Calmer onboarding" }, PIECE_ID, draft);
 	assertEquals("media" in input, false);
@@ -106,7 +107,7 @@ Deno.test("an untouched tray travels as no media, which keeps the stored items",
 	assertEquals(SavePortfolioPieceSchema.safeParse(input).success, true);
 });
 
-Deno.test("a reordered tray is dirty and travels whole, kept items by file id", () => {
+test("a reordered tray is dirty and travels whole, kept items by file id", () => {
 	const draft = pieceDraftOf(piece);
 	const moved = { ...draft, items: moveItem(draft.items, 1, 0) };
 	assertEquals(pieceDirty(draft, moved), true);
@@ -116,7 +117,7 @@ Deno.test("a reordered tray is dirty and travels whole, kept items by file id", 
 	]);
 });
 
-Deno.test("a new item travels as its library asset; one still uploading never travels", () => {
+test("a new item travels as its library asset; one still uploading never travels", () => {
 	const draft = pieceDraftOf(piece);
 	const added = {
 		...draft,
@@ -131,7 +132,7 @@ Deno.test("a new item travels as its library asset; one still uploading never tr
 	]);
 });
 
-Deno.test("slot 1 is the tile: a stored cover still opens dirty and a save retires it", () => {
+test("slot 1 is the tile: a stored cover still opens dirty and a save retires it", () => {
 	const withCover: WorkPiece = {
 		...piece,
 		cover: { kind: "image", src: "/c.webp", aspect: 1.6, alt: "" },
@@ -145,7 +146,7 @@ Deno.test("slot 1 is the tile: a stored cover still opens dirty and a save retir
 	assertEquals(SavePortfolioPieceSchema.safeParse(input).success, true);
 });
 
-Deno.test("a new piece is trimmed, sends its items, and the schema accepts it", () => {
+test("a new piece is trimmed, sends its items, and the schema accepts it", () => {
 	const input = pieceInput(
 		{ ...pieceDraftOf(null), title: "  Night mode ", client: "  ", items: [newItem()] },
 		null,
@@ -157,7 +158,7 @@ Deno.test("a new piece is trimmed, sends its items, and the schema accepts it", 
 	assertEquals(SavePortfolioPieceSchema.safeParse(input).success, true);
 });
 
-Deno.test("a new piece with no item is refused before it travels", () => {
+test("a new piece with no item is refused before it travels", () => {
 	const parsed = SavePortfolioPieceSchema.safeParse(
 		pieceInput({ ...pieceDraftOf(null), title: "x" }, null),
 	);
@@ -168,7 +169,7 @@ Deno.test("a new piece with no item is refused before it travels", () => {
 
 // #region Category
 
-Deno.test("category suggestions rank a prefix, then a word, then anywhere", () => {
+test("category suggestions rank a prefix, then a word, then anywhere", () => {
 	const curated = ["Brand Identity", "Product Design", "3D & Motion", "Web Development"];
 	assertEquals(categorySuggestions("", curated, 2), ["Brand Identity", "Product Design"]);
 	assertEquals(categorySuggestions("de", curated), [
@@ -188,7 +189,7 @@ Deno.test("category suggestions rank a prefix, then a word, then anywhere", () =
 const file = (name: string, type: string, size = 10) =>
 	new File([new Uint8Array(size)], name, { type });
 
-Deno.test("a dropped file is a picture, a video, a glTF model, or nothing a piece holds", () => {
+test("a dropped file is a picture, a video, a glTF model, or nothing a piece holds", () => {
 	assertEquals(itemKindOfFile(file("a.png", "image/png")), "image");
 	assertEquals(itemKindOfFile(file("a.mp4", "video/mp4")), "video");
 	assertEquals(itemKindOfFile(file("a.glb", "")), "model");
@@ -197,7 +198,7 @@ Deno.test("a dropped file is a picture, a video, a glTF model, or nothing a piec
 	assertEquals(itemKindOfFile(file("a.svg", "image/svg+xml")), null);
 });
 
-Deno.test("a drop takes what fits, in order, and says what it left", () => {
+test("a drop takes what fits, in order, and says what it left", () => {
 	const drop = [
 		file("a.png", "image/png"),
 		file("notes.pdf", "application/pdf"),
@@ -248,7 +249,7 @@ function libraryRow(overrides: Partial<AssetItem>): AssetItem {
 	};
 }
 
-Deno.test("a library pick becomes a picture, a video or a glTF model, drawn from what it has", () => {
+test("a library pick becomes a picture, a video or a glTF model, drawn from what it has", () => {
 	const still = itemOfAsset(libraryRow({}));
 	assert(!("refusal" in still));
 	assertEquals([still.kind, still.sourceAssetId, still.preview], [
@@ -286,7 +287,7 @@ Deno.test("a library pick becomes a picture, a video or a glTF model, drawn from
 	assertEquals([model.kind, model.preview, model.label], ["model", null, "chair.glb"]);
 });
 
-Deno.test("a library pick refuses what the showcase would, and takes only what fits", () => {
+test("a library pick refuses what the showcase would, and takes only what fits", () => {
 	const refusal = (row: Partial<AssetItem>) => {
 		const item = itemOfAsset(libraryRow(row));
 		return "refusal" in item ? item.refusal : null;

@@ -1,8 +1,9 @@
 import { assert } from "@std/assert";
 import { HELP_ARTICLES } from "@server/services/editorial/content/help.ts";
 import { AVAILABILITY_HELP_HREF, RRULE_HELP_HREF } from "./availability-help.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the availability help links name an article and a section that exist", () => {
+test("the availability help links name an article and a section that exist", () => {
 	const [path, section] = RRULE_HELP_HREF.split("#");
 	assert(path === AVAILABILITY_HELP_HREF);
 	const [, help, category, slug] = path.split("/");

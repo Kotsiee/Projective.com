@@ -21,6 +21,7 @@ import {
 	templateRepeat,
 	toRRule,
 } from "./event-recurrence.ts";
+import { test } from "@projective/testing";
 
 const TZ = "Europe/London";
 // Wednesday 2026-03-25, 09:00 GMT — the Sunday after it, clocks go forward.
@@ -36,7 +37,7 @@ const event: CalendarEvent = {
 	end: START + HOUR / 4,
 };
 
-Deno.test("an entry's repeat reads aloud, from its own rule or its master's", () => {
+test("an entry's repeat reads aloud, from its own rule or its master's", () => {
 	const said = (recurrenceRule: string) => repeatSentence({ ...event, recurrenceRule }, [], TZ);
 	assertEquals(said("FREQ=DAILY"), "Every day");
 	assertEquals(said("FREQ=DAILY;COUNT=10"), "Every day, 10 times");
@@ -57,11 +58,11 @@ Deno.test("an entry's repeat reads aloud, from its own rule or its master's", ()
 	assertEquals(repeatSentence(event, [event], TZ), null);
 });
 
-Deno.test("the anchor reads DTSTART's civil date in the zone", () => {
+test("the anchor reads DTSTART's civil date in the zone", () => {
 	assertEquals(A, { date: "2026-03-25" as IsoDate, isoDay: 3, monthDay: 25, month: 3 });
 });
 
-Deno.test("each cadence serialises canonically and is recognised again", () => {
+test("each cadence serialises canonically and is recognised again", () => {
 	assertEquals(toRRule(presetDraft("daily", A), A), "FREQ=DAILY");
 	assertEquals(toRRule(presetDraft("weekdays", A), A), "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
 	assertEquals(toRRule(presetDraft("weekly", A), A), "FREQ=WEEKLY;BYDAY=WE");
@@ -73,7 +74,7 @@ Deno.test("each cadence serialises canonically and is recognised again", () => {
 	assertEquals(presetOf("FREQ=WEEKLY;INTERVAL=2;BYDAY=WE", A), "custom");
 });
 
-Deno.test("a custom draft round-trips through its rule, COUNT and UNTIL included", () => {
+test("a custom draft round-trips through its rule, COUNT and UNTIL included", () => {
 	const drafts: RepeatDraft[] = [
 		{ freq: "WEEKLY", interval: 2, isoDays: [1, 4, 7], end: { type: "count", count: 10 } },
 		{
@@ -90,7 +91,7 @@ Deno.test("a custom draft round-trips through its rule, COUNT and UNTIL included
 	);
 });
 
-Deno.test("the sentence reads the rule", () => {
+test("the sentence reads the rule", () => {
 	assertEquals(describeRepeat(presetDraft("weekdays", A), A), "Every weekday");
 	assertEquals(describeRepeat(presetDraft("monthly", A), A), "Monthly on the 25th");
 	assertEquals(
@@ -114,7 +115,7 @@ Deno.test("the sentence reads the rule", () => {
 	);
 });
 
-Deno.test("a series keeps its wall-clock time across DST and links back to its master", () => {
+test("a series keeps its wall-clock time across DST and links back to its master", () => {
 	const { events, clipped } = seriesOf({ ...event, recurrenceRule: "FREQ=WEEKLY;COUNT=3" }, TZ);
 	assertEquals(clipped, false);
 	assertEquals(events.map((e) => e.start), [
@@ -128,14 +129,14 @@ Deno.test("a series keeps its wall-clock time across DST and links back to its m
 	assertEquals(events[2].end - events[2].start, HOUR / 4);
 });
 
-Deno.test("an open-ended series is capped at one create batch and says so", () => {
+test("an open-ended series is capped at one create batch and says so", () => {
 	const { events, clipped } = seriesOf({ ...event, recurrenceRule: "FREQ=DAILY" }, TZ);
 	assertEquals(events.length, ENTRY_BATCH_MAX);
 	assertEquals(clipped, true);
 	assertEquals(seriesOf(event, TZ), { events: [event], clipped: false });
 });
 
-Deno.test("a yearly draft names its month and day, and round-trips through its rule", () => {
+test("a yearly draft names its month and day, and round-trips through its rule", () => {
 	const yearly: RepeatDraft = { freq: "YEARLY", interval: 2, isoDays: [], end: { type: "never" } };
 	assertEquals(toRRule(yearly, A), "FREQ=YEARLY;INTERVAL=2;BYMONTH=3;BYMONTHDAY=25");
 	assertEquals(fromRRule(toRRule(yearly, A)), yearly);
@@ -143,7 +144,7 @@ Deno.test("a yearly draft names its month and day, and round-trips through its r
 	assertEquals(describeRepeat({ ...yearly, interval: 1 }, A), "Yearly on March 25");
 });
 
-Deno.test("a past entry is named; a series only when nothing it lays down is still to come", () => {
+test("a past entry is named; a series only when nothing it lays down is still to come", () => {
 	const later = START + 30 * 24 * HOUR;
 	assertEquals(pastNotice(event, TZ, START - HOUR), null);
 	assertEquals(pastNotice(event, TZ, START + HOUR), "This event is in the past.");
@@ -186,7 +187,7 @@ function rule(
 	};
 }
 
-Deno.test("a template's weekly rules join into one weekly repeat, in ISO weekdays", () => {
+test("a template's weekly rules join into one weekly repeat, in ISO weekdays", () => {
 	assertEquals(
 		templateRepeat({
 			rules: [
@@ -198,7 +199,7 @@ Deno.test("a template's weekly rules join into one weekly repeat, in ISO weekday
 	);
 });
 
-Deno.test("a template one rule cannot follow maps to nothing", () => {
+test("a template one rule cannot follow maps to nothing", () => {
 	assertEquals(
 		templateRepeat({
 			rules: [
@@ -227,7 +228,7 @@ Deno.test("a template one rule cannot follow maps to nothing", () => {
 	);
 });
 
-Deno.test("only active add rules shape a template's repeat", () => {
+test("only active add rules shape a template's repeat", () => {
 	assertEquals(
 		templateRepeat({
 			rules: [
@@ -246,14 +247,14 @@ Deno.test("only active add rules shape a template's repeat", () => {
 	);
 });
 
-Deno.test("a single daily rule repeats daily at its interval", () => {
+test("a single daily rule repeats daily at its interval", () => {
 	assertEquals(
 		templateRepeat({ rules: [rule({ type: "daily", interval: 2 })] }),
 		{ freq: "DAILY", interval: 2, isoDays: [] },
 	);
 });
 
-Deno.test("two repeats match on frequency, interval and weekdays, however they end", () => {
+test("two repeats match on frequency, interval and weekdays, however they end", () => {
 	const weekly: RepeatDraft = {
 		freq: "WEEKLY",
 		interval: 1,

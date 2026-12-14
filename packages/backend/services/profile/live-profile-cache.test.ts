@@ -8,6 +8,7 @@ import {
 	type RawProfile,
 	setProfileRpcForTesting,
 } from "./live-profile.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-profile-cache_test — the guest's profile in its Q11 tier (D-16; Decision #341, ruling E1 Q11):
@@ -103,7 +104,7 @@ async function isolated(run: () => Promise<void>): Promise<void> {
 }
 // #endregion
 
-Deno.test("guest profile — every guest shares one anonymous read; it is never an owner's view", async () => {
+test("guest profile — every guest shares one anonymous read; it is never an owner's view", async () => {
 	await isolated(async () => {
 		const db = fakeDb();
 		const first = await fetchProfileView("juno", ANONYMOUS_READER);
@@ -114,7 +115,7 @@ Deno.test("guest profile — every guest shares one anonymous read; it is never 
 	});
 });
 
-Deno.test("guest profile — two actors: a signed-in viewer never receives the cached guest payload", async () => {
+test("guest profile — two actors: a signed-in viewer never receives the cached guest payload", async () => {
 	await isolated(async () => {
 		const db = fakeDb();
 		// The guest's answer is cached first …
@@ -135,7 +136,7 @@ Deno.test("guest profile — two actors: a signed-in viewer never receives the c
 	});
 });
 
-Deno.test("guest profile — the owner read first does not seed the guest cache", async () => {
+test("guest profile — the owner read first does not seed the guest cache", async () => {
 	await isolated(async () => {
 		const db = fakeDb();
 		assertStrictEquals((await fetchProfileView("juno", OWNER))?.viewer?.isOwner, true);
@@ -144,7 +145,7 @@ Deno.test("guest profile — the owner read first does not seed the guest cache"
 	});
 });
 
-Deno.test("guest profile — the section RPCs share the guest tier too", async () => {
+test("guest profile — the section RPCs share the guest tier too", async () => {
 	await isolated(async () => {
 		const db = fakeDb();
 		await fetchPortfolio("juno", ANONYMOUS_READER);
@@ -155,7 +156,7 @@ Deno.test("guest profile — the section RPCs share the guest tier too", async (
 	});
 });
 
-Deno.test("guest profile — a failed read is answered as unavailable and never stored", async () => {
+test("guest profile — a failed read is answered as unavailable and never stored", async () => {
 	await isolated(async () => {
 		const down = fakeDb({ failAnon: true });
 		assertStrictEquals(await fetchProfileView("juno", ANONYMOUS_READER), undefined);
@@ -167,7 +168,7 @@ Deno.test("guest profile — a failed read is answered as unavailable and never 
 	});
 });
 
-Deno.test("D-25 — the Reviews section builds its summary from the rating the page holds", async () => {
+test("D-25 — the Reviews section builds its summary from the rating the page holds", async () => {
 	await isolated(async () => {
 		const db = fakeDb();
 		const held = (await fetchProfileView("juno", OWNER))!.rating;

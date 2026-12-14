@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { fileFamily } from "./families.ts";
 import { type FileSoftware, fileSoftware } from "./software.ts";
+import { test } from "@projective/testing";
 
 const BRIEF: Readonly<Record<FileSoftware, readonly string[]>> = {
 	photoshop: ["psd", "psb"],
@@ -24,29 +25,29 @@ const BRIEF: Readonly<Record<FileSoftware, readonly string[]>> = {
 	protools: ["ptx"],
 };
 
-Deno.test("every extension the brief names lands on its application", () => {
+test("every extension the brief names lands on its application", () => {
 	for (const [software, extensions] of Object.entries(BRIEF)) {
 		for (const ext of extensions) assertEquals(fileSoftware({ ext }), software, ext);
 	}
 });
 
-Deno.test("an extension reads the same in any case and with stray padding", () => {
+test("an extension reads the same in any case and with stray padding", () => {
 	assertEquals(fileSoftware({ ext: "PSD" }), "photoshop");
 	assertEquals(fileSoftware({ ext: " Blend " }), "blender");
 });
 
-Deno.test("a link is never an application, whatever its address ends in", () => {
+test("a link is never an application, whatever its address ends in", () => {
 	assertEquals(fileSoftware({ ext: "psd", source: "link" }), null);
 	assertEquals(fileSoftware({ ext: "fig", kind: "link" }), null);
 });
 
-Deno.test("an extension no application owns names none", () => {
+test("an extension no application owns names none", () => {
 	assertEquals(fileSoftware({ ext: "" }), null);
 	assertEquals(fileSoftware({ ext: "png" }), null);
 	assertEquals(fileSoftware({ ext: "obj" }), null);
 });
 
-Deno.test("naming the application leaves the family alone", () => {
+test("naming the application leaves the family alone", () => {
 	assertEquals(fileFamily({ ext: "psd" }), "image");
 	assertEquals(fileFamily({ ext: "blend" }), "model");
 });

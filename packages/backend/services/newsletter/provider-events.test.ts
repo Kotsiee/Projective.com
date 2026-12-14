@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { applyNewsletterProviderEvent, newsletterEventArgs } from "./provider-events.ts";
+import { test } from "@projective/testing";
 
 /**
  * The newsletter's share of a Resend webhook event (CD1 step 5, #480 (b)): which events are the
@@ -12,7 +13,7 @@ const AT = "2026-11-18T12:00:00.000Z";
 
 const contact = (type: string, data: Record<string, unknown>) => ({ type, created_at: AT, data });
 
-Deno.test("a contact unsubscribed at the provider, and one that is present", () => {
+test("a contact unsubscribed at the provider, and one that is present", () => {
 	assertEquals(
 		newsletterEventArgs(
 			contact("contact.updated", { id: "ct-1", email: "A@B.co", unsubscribed: true }),
@@ -41,7 +42,7 @@ Deno.test("a contact unsubscribed at the provider, and one that is present", () 
 	);
 });
 
-Deno.test("a topic update names newsletter topics; an unknown topic id is ignored", () => {
+test("a topic update names newsletter topics; an unknown topic id is ignored", () => {
 	const raw = contact("contact.topics.updated", {
 		email: "a@b.co",
 		topics: [
@@ -68,7 +69,7 @@ Deno.test("a topic update names newsletter topics; an unknown topic id is ignore
 	);
 });
 
-Deno.test("a complaint takes the address from `to`", () => {
+test("a complaint takes the address from `to`", () => {
 	const args = newsletterEventArgs(
 		{
 			type: "email.complained",
@@ -84,7 +85,7 @@ Deno.test("a complaint takes the address from `to`", () => {
 	]);
 });
 
-Deno.test("delivery events, an unreadable address and a contact event without an id are not the newsletter's", () => {
+test("delivery events, an unreadable address and a contact event without an id are not the newsletter's", () => {
 	assertEquals(
 		newsletterEventArgs(contact("email.delivered", { email_id: "em-1", to: ["a@b.co"] }), null),
 		null,
@@ -100,7 +101,7 @@ Deno.test("delivery events, an unreadable address and a contact event without an
 	assertEquals(newsletterEventArgs("not an event", null), null);
 });
 
-Deno.test("apply: records the outcome and logs the event id, never the address", async () => {
+test("apply: records the outcome and logs the event id, never the address", async () => {
 	const logs: string[] = [];
 	const sent: unknown[] = [];
 	const outcome = await applyNewsletterProviderEvent(
@@ -121,7 +122,7 @@ Deno.test("apply: records the outcome and logs the event id, never the address",
 	assertEquals(logs, ["[newsletter:provider] msg_1 contact.updated → unsubscribed"]);
 });
 
-Deno.test("apply: nothing while the list is not stored here, or for another event; a door failure throws", async () => {
+test("apply: nothing while the list is not stored here, or for another event; a door failure throws", async () => {
 	let calls = 0;
 	const record = () => {
 		calls++;

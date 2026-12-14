@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { standingComponentsOf } from "./wallet-standing.ts";
+import { test } from "@projective/testing";
 
 /** The seeded dials (00005001): today's weights, the two efficiency terms at 0, history 5. */
 const SEEDED = new Map<string, number>([
@@ -14,7 +15,7 @@ const SEEDED = new Map<string, number>([
 	["standing_min_delivery_history", 5],
 ]);
 
-Deno.test("wallet standing — every term, in scoring order, at its dial's weight", () => {
+test("wallet standing — every term, in scoring order, at its dial's weight", () => {
 	const parts = standingComponentsOf(null, SEEDED);
 	assertEquals(parts.map((p) => [p.key, p.weight]), [
 		["completion", 25],
@@ -35,7 +36,7 @@ Deno.test("wallet standing — every term, in scoring order, at its dial's weigh
 	assertEquals(parts.every((p) => p.scored === 0), true);
 });
 
-Deno.test("wallet standing — points scale back to a 0–100 score, and a measured term is not at the baseline", () => {
+test("wallet standing — points scale back to a 0–100 score, and a measured term is not at the baseline", () => {
 	const parts = standingComponentsOf({
 		components: {
 			completion: "25.00",
@@ -59,7 +60,7 @@ Deno.test("wallet standing — points scale back to a 0–100 score, and a measu
 	assertEquals(by.get("estimate_accuracy")?.scored, 0, "a term that weighs nothing scores nothing");
 });
 
-Deno.test("wallet standing — a raised dial is a share of the new total (#597 flag (c))", () => {
+test("wallet standing — a raised dial is a share of the new total (#597 flag (c))", () => {
 	const raised = new Map(SEEDED);
 	raised.set("standing_weight_estimate_accuracy", 25);
 	raised.set("standing_weight_load_resilience", 25);
@@ -77,7 +78,7 @@ Deno.test("wallet standing — a raised dial is a share of the new total (#597 f
 	assertEquals(by.get("load_resilience")?.weight, 25);
 });
 
-Deno.test("wallet standing — below the minimum history every efficiency term is at the baseline", () => {
+test("wallet standing — below the minimum history every efficiency term is at the baseline", () => {
 	const parts = standingComponentsOf({
 		components: { on_time: 12.5 },
 		delivery_samples: 3,

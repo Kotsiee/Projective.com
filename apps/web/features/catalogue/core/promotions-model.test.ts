@@ -10,6 +10,7 @@ import {
 	scopeLabel,
 	splitCodes,
 } from "./promotions-model.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.UTC(2026, 10, 23, 12);
 
@@ -31,7 +32,7 @@ const code = (over: Partial<SellerPromoCode> = {}): SellerPromoCode => ({
 	...over,
 });
 
-Deno.test("promotions: a row states its discount, redemptions, expiry, scope and per-account limit", () => {
+test("promotions: a row states its discount, redemptions, expiry, scope and per-account limit", () => {
 	assertEquals(percentLabel(code()), "20% off");
 	assertEquals(percentLabel(code({ valueBp: 1250 })), "12.5% off");
 	assertEquals(percentLabel(code({ kind: "flat", valueBp: null })), null);
@@ -49,7 +50,7 @@ Deno.test("promotions: a row states its discount, redemptions, expiry, scope and
 	assertEquals(perAccountLabel(code({ maxRedemptionsPerAccount: null })), "No per-account limit");
 });
 
-Deno.test("promotions: archived codes list after the live ones", () => {
+test("promotions: archived codes list after the live ones", () => {
 	const { live, archived } = splitCodes([
 		code({ id: "a", archivedAt: "2026-11-20T00:00:00Z" }),
 		code({ id: "b" }),
@@ -58,7 +59,7 @@ Deno.test("promotions: archived codes list after the live ones", () => {
 	assertEquals(archived.map((c) => c.id), ["a"]);
 });
 
-Deno.test("promotions: a draft becomes the API input, or names what stops it", () => {
+test("promotions: a draft becomes the API input, or names what stops it", () => {
 	const ok = draftToPromoInput(
 		{ ...freshPromoDraft("GBP"), code: " launch-10 ", label: "Launch" },
 		NOW,

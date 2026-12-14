@@ -7,6 +7,7 @@ import {
 	projectMountFolder,
 	rollupByProject,
 } from "./entity-mounts.ts";
+import { test } from "@projective/testing";
 
 const OWNER = {
 	ownerType: "team" as const,
@@ -26,7 +27,7 @@ function project(slug: string, fileCount: number, sizeBytes = 0): MountedProject
 	};
 }
 
-Deno.test("the drive mounts Project files then Shared with the entity, each counted for the viewer", () => {
+test("the drive mounts Project files then Shared with the entity, each counted for the viewer", () => {
 	const [projects, shared] = entityMountNodes(OWNER, [project("prj-a", 3), project("prj-b", 2)], 4);
 	assertEquals(projects.segment, "mnt-projects");
 	assertEquals(projects.nodeKind, "projects");
@@ -47,7 +48,7 @@ Deno.test("the drive mounts Project files then Shared with the entity, each coun
 	}
 });
 
-Deno.test("an entity with no engagements still mounts both roots, empty", () => {
+test("an entity with no engagements still mounts both roots, empty", () => {
 	const nodes = entityMountNodes(OWNER, [], 0);
 	assertEquals(nodes.map((n) => [n.segment, n.fileCount, n.children.length]), [
 		["mnt-projects", 0, 0],
@@ -55,7 +56,7 @@ Deno.test("an entity with no engagements still mounts both roots, empty", () => 
 	]);
 });
 
-Deno.test("an engagement is a read-only folder card that opens its mount segment", () => {
+test("an engagement is a read-only folder card that opens its mount segment", () => {
 	const folder = projectMountFolder(project("prj-a", 3, 2048), OWNER);
 	assertEquals(AssetFolderSchema.safeParse(folder).success, true);
 	assertEquals(folder.id, "mnt-prj-a");
@@ -66,7 +67,7 @@ Deno.test("an engagement is a read-only folder card that opens its mount segment
 	assertEquals([folder.itemCount, folder.sizeBytes, folder.sizeLabel], [3, 2048, "2.0 KB"]);
 });
 
-Deno.test("the trail to a mount addresses the console route through ?path=", () => {
+test("the trail to a mount addresses the console route through ?path=", () => {
 	assertEquals(mountCrumbs(BASE, OWNER, { kind: "shared" }), [
 		{ id: null, label: "Atelier Nova", href: BASE },
 		{ id: "mnt-shared", label: "Shared with Atelier Nova", href: `${BASE}?path=mnt-shared` },
@@ -82,7 +83,7 @@ Deno.test("the trail to a mount addresses the console route through ?path=", () 
 	assertEquals(mountCrumbs(BASE, OWNER, { kind: "projects" }).length, 2);
 });
 
-Deno.test("files roll up by the project their storage path is anchored on", () => {
+test("files roll up by the project their storage path is anchored on", () => {
 	const rolled = rollupByProject([
 		{ storage_path: "p1/a.png", size_bytes: 10 },
 		{ storage_path: "p1/stage/b.pdf", size_bytes: 5 },

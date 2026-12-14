@@ -10,6 +10,7 @@ import {
 	snapToStep,
 	stepDecimals,
 } from "./number-field.ts";
+import { test } from "@projective/testing";
 
 /**
  * Tests for the numeric core.
@@ -29,7 +30,7 @@ import {
  */
 
 // #region Precision
-Deno.test("stepDecimals counts the digits a step implies", () => {
+test("stepDecimals counts the digits a step implies", () => {
 	assertEquals(stepDecimals(1), 0);
 	assertEquals(stepDecimals(0.5), 1);
 	assertEquals(stepDecimals(0.01), 2);
@@ -37,7 +38,7 @@ Deno.test("stepDecimals counts the digits a step implies", () => {
 	assertEquals(stepDecimals(100), 0);
 });
 
-Deno.test("stepDecimals reads exponent notation, which a naive split cannot", () => {
+test("stepDecimals reads exponent notation, which a naive split cannot", () => {
 	// `String(1e-7)` is "1e-7", so splitting on "." finds no decimals at all and the step that needs
 	// the MOST digits is the one that would have been given zero.
 	assertEquals(String(1e-7), "1e-7");
@@ -45,18 +46,18 @@ Deno.test("stepDecimals reads exponent notation, which a naive split cannot", ()
 	assertEquals(stepDecimals(1.5e-7), 8);
 });
 
-Deno.test("stepDecimals is total on non-finite input", () => {
+test("stepDecimals is total on non-finite input", () => {
 	assertEquals(stepDecimals(NaN), 0);
 	assertEquals(stepDecimals(Infinity), 0);
 });
 
-Deno.test("roundDecimals sheds float noise", () => {
+test("roundDecimals sheds float noise", () => {
 	assertEquals(roundDecimals(0.1 + 0.2, 2), 0.3);
 	assertEquals(roundDecimals(1.005, 2), 1.0); // the classic toFixed case, asserted as it behaves
 	assertEquals(roundDecimals(1234.5678, 2), 1234.57);
 });
 
-Deno.test("roundDecimals returns huge and non-finite values untouched rather than throwing", () => {
+test("roundDecimals returns huge and non-finite values untouched rather than throwing", () => {
 	// `toFixed` switches to exponent notation past 1e21 and throws past 100 decimals; both would
 	// surface as a crash inside a keystroke handler.
 	assertEquals(roundDecimals(1e22, 2), 1e22);
@@ -67,7 +68,7 @@ Deno.test("roundDecimals returns huge and non-finite values untouched rather tha
 // #endregion
 
 // #region Clamp & snap
-Deno.test("clampNumber honours one bound, both bounds, or neither", () => {
+test("clampNumber honours one bound, both bounds, or neither", () => {
 	assertEquals(clampNumber(5), 5);
 	assertEquals(clampNumber(-3, 0), 0);
 	assertEquals(clampNumber(120, 1, 99), 99);
@@ -75,7 +76,7 @@ Deno.test("clampNumber honours one bound, both bounds, or neither", () => {
 	assertEquals(clampNumber(-30, -30, 30), -30);
 });
 
-Deno.test("snapToStep anchors the grid on the origin, not on zero", () => {
+test("snapToStep anchors the grid on the origin, not on zero", () => {
 	// `min: 1, step: 0.5` must offer 1 / 1.5 / 2 — a zero-anchored grid would offer 0.5 / 1 / 1.5 and
 	// put every legal value half a step away from the one the reader asked for.
 	assertEquals(snapToStep(1.7, 0.5, 1), 1.5);
@@ -84,14 +85,14 @@ Deno.test("snapToStep anchors the grid on the origin, not on zero", () => {
 	assertEquals(snapToStep(0.3, 0.25, 0), 0.25);
 });
 
-Deno.test("snapToStep keeps the result printable", () => {
+test("snapToStep keeps the result printable", () => {
 	// 0.1 + 0.1 + 0.1 through a naive grid lands on 0.30000000000000004, which is what a reader would
 	// then see in the field.
 	assertEquals(snapToStep(0.30000000000000004, 0.1), 0.3);
 	assertEquals(snapToStep(2.675, 0.01), 2.68);
 });
 
-Deno.test("snapToStep on the FINE grid lands on real pennies, not float noise", () => {
+test("snapToStep on the FINE grid lands on real pennies, not float noise", () => {
 	// The Ctrl fine mode snaps to `precisionStep` rather than `step`. If it snapped to the standard
 	// unit instead, a 0.01 nudge would round straight back to the whole number it came from and the
 	// modifier would appear to do nothing at all.
@@ -104,7 +105,7 @@ Deno.test("snapToStep on the FINE grid lands on real pennies, not float noise", 
 	assertEquals(v, 120.03);
 });
 
-Deno.test("a fine step is worth 1/100 of a standard one at the shipped defaults", () => {
+test("a fine step is worth 1/100 of a standard one at the shipped defaults", () => {
 	// This ratio IS the brief's "dampen the scrub by 100x": the scrub swaps its unit rather than
 	// dividing its output, so one rule covers the arrows, the wheel, the steppers and the drag, and a
 	// caller who sets `precisionStep: 0.1` gets a consistent 10x everywhere instead of a hardcoded
@@ -114,27 +115,27 @@ Deno.test("a fine step is worth 1/100 of a standard one at the shipped defaults"
 	assertAlmostEquals(fine, standard / 100, 1e-9);
 });
 
-Deno.test("snapToStep passes a zero, negative or non-finite step straight through", () => {
+test("snapToStep passes a zero, negative or non-finite step straight through", () => {
 	assertEquals(snapToStep(7.3, 0), 7.3);
 	assertEquals(snapToStep(7.3, -1), 7.3);
 	assertEquals(snapToStep(7.3, NaN), 7.3);
 	assert(Number.isNaN(snapToStep(NaN, 1)));
 });
 
-Deno.test("snapToStep survives a non-finite origin by falling back to zero", () => {
+test("snapToStep survives a non-finite origin by falling back to zero", () => {
 	assertEquals(snapToStep(1.7, 0.5, NaN), 1.5);
 });
 // #endregion
 
 // #region Parsing
-Deno.test("parseNumericInput reads a formatted figure back", () => {
+test("parseNumericInput reads a formatted figure back", () => {
 	assertEquals(parseNumericInput("£1,500.00"), 1500);
 	assertEquals(parseNumericInput("1500"), 1500);
 	assertEquals(parseNumericInput("-30"), -30);
 	assertEquals(parseNumericInput(" 42 days "), 42);
 });
 
-Deno.test("parseNumericInput answers null for an unfinished or malformed entry, never NaN", () => {
+test("parseNumericInput answers null for an unfinished or malformed entry, never NaN", () => {
 	// NaN propagates silently through arithmetic and reaches a payload; null stops at the first check.
 	assertEquals(parseNumericInput(""), null);
 	assertEquals(parseNumericInput("-"), null);
@@ -143,7 +144,7 @@ Deno.test("parseNumericInput answers null for an unfinished or malformed entry, 
 	assertEquals(parseNumericInput("1.2.3"), null);
 });
 
-Deno.test("sanitizeNumericInput keeps digits, grouping commas and ONE decimal point", () => {
+test("sanitizeNumericInput keeps digits, grouping commas and ONE decimal point", () => {
 	assertEquals(sanitizeNumericInput("1250.50"), "1250.50");
 	assertEquals(sanitizeNumericInput("1,250.50"), "1,250.50");
 	assertEquals(sanitizeNumericInput("abc"), "");
@@ -153,14 +154,14 @@ Deno.test("sanitizeNumericInput keeps digits, grouping commas and ONE decimal po
 	assertEquals(sanitizeNumericInput("12e5"), "125");
 });
 
-Deno.test("sanitizeNumericInput admits the FIRST decimal point and refuses every later one", () => {
+test("sanitizeNumericInput admits the FIRST decimal point and refuses every later one", () => {
 	assertEquals(sanitizeNumericInput("1.2.3"), "1.23");
 	assertEquals(sanitizeNumericInput("1.2."), "1.2");
 	assertEquals(sanitizeNumericInput("..5"), ".5");
 	assertEquals(sanitizeNumericInput("1..2"), "1.2");
 });
 
-Deno.test("sanitizeNumericInput takes a sign only in the lead, and only when allowed", () => {
+test("sanitizeNumericInput takes a sign only in the lead, and only when allowed", () => {
 	assertEquals(sanitizeNumericInput("-30"), "-30");
 	assertEquals(sanitizeNumericInput("-30", { allowNegative: false }), "30");
 	// A sign in the middle is a typo, not intent: `1-2` is not a number anybody meant to type.
@@ -170,14 +171,14 @@ Deno.test("sanitizeNumericInput takes a sign only in the lead, and only when all
 	assertEquals(sanitizeNumericInput(" -5"), "-5");
 });
 
-Deno.test("sanitizeNumericInput refuses the point outright on a whole-number field", () => {
+test("sanitizeNumericInput refuses the point outright on a whole-number field", () => {
 	// `maxFractionDigits: 0` says the field holds integers. Accepting `3.7` there only defers the
 	// disappointment to the blur that rounds it to 4.
 	assertEquals(sanitizeNumericInput("3.7", { allowDecimal: false }), "37");
 	assertEquals(sanitizeNumericInput("-365.5", { allowDecimal: false }), "-3655");
 });
 
-Deno.test("sanitize of a PREFIX is always a prefix of sanitize of the whole", () => {
+test("sanitize of a PREFIX is always a prefix of sanitize of the whole", () => {
 	// The caret restore depends on this and nothing else. A filter written as a regex sweep over the
 	// whole string would not guarantee it, and the caret would land wrong only on the inputs where a
 	// character was actually rejected — i.e. exactly when it matters.
@@ -194,7 +195,7 @@ Deno.test("sanitize of a PREFIX is always a prefix of sanitize of the whole", ()
 	}
 });
 
-Deno.test("caretAfterSanitize counts the survivors to its left", () => {
+test("caretAfterSanitize counts the survivors to its left", () => {
 	// Typing a second "." at the end of "1.2" must leave the caret after the "2", not jump it away.
 	assertEquals(caretAfterSanitize("1.2.", 4), 3);
 	// A letter rejected mid-string holds the caret where the reader was working.
@@ -203,12 +204,12 @@ Deno.test("caretAfterSanitize counts the survivors to its left", () => {
 	assertEquals(caretAfterSanitize("1,250.50", 8), 8);
 });
 
-Deno.test("caretAfterSanitize clamps a caret outside the string rather than throwing", () => {
+test("caretAfterSanitize clamps a caret outside the string rather than throwing", () => {
 	assertEquals(caretAfterSanitize("123", 99), 3);
 	assertEquals(caretAfterSanitize("123", -4), 0);
 });
 
-Deno.test("everything sanitize admits, parse can still read", () => {
+test("everything sanitize admits, parse can still read", () => {
 	// The two must agree, or a field would accept text on every keystroke and then empty itself on
 	// blur — the exact failure the live filter exists to remove.
 	for (const raw of ["1250.50", "1,250.50", "-30", "0.01", "1.2.3", "12a3", "£9,999"]) {
@@ -221,7 +222,7 @@ Deno.test("everything sanitize admits, parse can still read", () => {
 	}
 });
 
-Deno.test("parseNumericInput preserves the shipped comma-decimal behaviour verbatim", () => {
+test("parseNumericInput preserves the shipped comma-decimal behaviour verbatim", () => {
 	// Documented, not desired: a de-DE figure loses its separator meaning. Asserted so that changing
 	// it is a deliberate act with a failing test attached, rather than a silent shift under every
 	// existing call site.
@@ -230,11 +231,11 @@ Deno.test("parseNumericInput preserves the shipped comma-decimal behaviour verba
 // #endregion
 
 // #region Scrub physics
-Deno.test("scrubAcceleration is 1x at rest, so a still pointer moves nothing extra", () => {
+test("scrubAcceleration is 1x at rest, so a still pointer moves nothing extra", () => {
 	assertEquals(scrubAcceleration(0), 1);
 });
 
-Deno.test("scrubAcceleration is total on garbage input", () => {
+test("scrubAcceleration is total on garbage input", () => {
 	// A bad sample must degrade to a SLOW scrub. The alternative failure — a NaN or an unbounded
 	// multiplier — writes a figure nobody asked for into a field that carries money.
 	assertEquals(scrubAcceleration(NaN), 1);
@@ -247,7 +248,7 @@ Deno.test("scrubAcceleration is total on garbage input", () => {
 	assertEquals(scrubAcceleration(1, { reference: 0 }), scrubAcceleration(1));
 });
 
-Deno.test("scrubAcceleration climbs monotonically and never dips below 1", () => {
+test("scrubAcceleration climbs monotonically and never dips below 1", () => {
 	let previous = 0;
 	for (let v = 0; v <= 12; v += 0.05) {
 		const accel = scrubAcceleration(v);
@@ -257,7 +258,7 @@ Deno.test("scrubAcceleration climbs monotonically and never dips below 1", () =>
 	}
 });
 
-Deno.test("scrubAcceleration spans orders of magnitude between a creep and a flick", () => {
+test("scrubAcceleration spans orders of magnitude between a creep and a flick", () => {
 	// The whole reason the curve is not linear: a precision drag has to stay near 1x while a thrown
 	// one has to cover a large range. These are the two ends of that requirement, stated as numbers.
 	const creep = scrubAcceleration(0.05);
@@ -266,37 +267,37 @@ Deno.test("scrubAcceleration spans orders of magnitude between a creep and a fli
 	assert(flick > 20, `a flick should climb hard, got ${flick}`);
 });
 
-Deno.test("scrubAcceleration is capped, so no flick can reach infinity", () => {
+test("scrubAcceleration is capped, so no flick can reach infinity", () => {
 	assertEquals(scrubAcceleration(1e6), 64);
 	assertEquals(scrubAcceleration(1e6, { max: 10 }), 10);
 });
 
-Deno.test("scrubDelta moves one step per pixelsPerStep at creeping speed", () => {
+test("scrubDelta moves one step per pixelsPerStep at creeping speed", () => {
 	// 6px over a full second is far below the acceleration knee, so this is the unaccelerated ratio.
 	const delta = scrubDelta({ movementPx: 6, elapsedMs: 1000, step: 1, pixelsPerStep: 6 });
 	assertAlmostEquals(delta, 1, 0.05);
 });
 
-Deno.test("scrubDelta carries the sign of the movement", () => {
+test("scrubDelta carries the sign of the movement", () => {
 	const up = scrubDelta({ movementPx: 12, elapsedMs: 1000, step: 1 });
 	const down = scrubDelta({ movementPx: -12, elapsedMs: 1000, step: 1 });
 	assert(up > 0 && down < 0);
 	assertAlmostEquals(up, -down, 1e-9);
 });
 
-Deno.test("scrubDelta scales with step, so a 0.01 control creeps in pennies", () => {
+test("scrubDelta scales with step, so a 0.01 control creeps in pennies", () => {
 	const whole = scrubDelta({ movementPx: 6, elapsedMs: 1000, step: 1, pixelsPerStep: 6 });
 	const penny = scrubDelta({ movementPx: 6, elapsedMs: 1000, step: 0.01, pixelsPerStep: 6 });
 	assertAlmostEquals(penny, whole * 0.01, 1e-9);
 });
 
-Deno.test("scrubDelta returns 0 for a sample that carries no movement or no step", () => {
+test("scrubDelta returns 0 for a sample that carries no movement or no step", () => {
 	assertEquals(scrubDelta({ movementPx: 0, elapsedMs: 16, step: 1 }), 0);
 	assertEquals(scrubDelta({ movementPx: NaN, elapsedMs: 16, step: 1 }), 0);
 	assertEquals(scrubDelta({ movementPx: 10, elapsedMs: 16, step: 0 }), 0);
 });
 
-Deno.test("scrubDelta treats a zero or absent interval as one frame rather than dividing by it", () => {
+test("scrubDelta treats a zero or absent interval as one frame rather than dividing by it", () => {
 	// Two samples in the same millisecond is ordinary on a high-rate pointer. A raw division would
 	// produce an infinite speed, and the cap would then hand back the maximum multiplier for what was
 	// actually a 1px nudge.
@@ -307,13 +308,13 @@ Deno.test("scrubDelta treats a zero or absent interval as one frame rather than 
 	assert(Number.isFinite(zero));
 });
 
-Deno.test("scrubDelta accelerates: the same distance covered faster is worth more", () => {
+test("scrubDelta accelerates: the same distance covered faster is worth more", () => {
 	const slow = scrubDelta({ movementPx: 40, elapsedMs: 400, step: 1 });
 	const fast = scrubDelta({ movementPx: 40, elapsedMs: 20, step: 1 });
 	assert(fast > slow * 5, `expected a hard climb, got ${slow} then ${fast}`);
 });
 
-Deno.test("scrubDelta falls back to a sane pixelsPerStep rather than dividing by zero", () => {
+test("scrubDelta falls back to a sane pixelsPerStep rather than dividing by zero", () => {
 	const bad = scrubDelta({ movementPx: 6, elapsedMs: 1000, step: 1, pixelsPerStep: 0 });
 	const good = scrubDelta({ movementPx: 6, elapsedMs: 1000, step: 1, pixelsPerStep: 6 });
 	assertEquals(bad, good);

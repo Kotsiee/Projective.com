@@ -6,6 +6,7 @@ import {
 	SCREEN_SHARE_MASK,
 	setScreenShareActive,
 } from "../../utils/core/screen-share.ts";
+import { test } from "@projective/testing";
 
 /**
  * Every toast's text is drawn by `ToastBody`, so masking there covers every caller of `useToast`
@@ -25,7 +26,7 @@ function render(active: boolean, summary = SUMMARY, detail = DETAIL): string {
 	}
 }
 
-Deno.test("ToastBody — off, the summary and detail read as written", () => {
+test("ToastBody — off, the summary and detail read as written", () => {
 	assertEquals(
 		render(false),
 		'<span class="ui-toast__body">' +
@@ -35,7 +36,7 @@ Deno.test("ToastBody — off, the summary and detail read as written", () => {
 	);
 });
 
-Deno.test("ToastBody — on, the amount and the email address are masked", () => {
+test("ToastBody — on, the amount and the email address are masked", () => {
 	const html = render(true);
 	assertFalse(html.includes("1,200.00"));
 	assertFalse(html.includes("pat@example.com"));
@@ -48,20 +49,20 @@ Deno.test("ToastBody — on, the amount and the email address are masked", () =>
 	);
 });
 
-Deno.test("ToastBody — on, a phone number in either line is replaced", () => {
+test("ToastBody — on, a phone number in either line is replaced", () => {
 	const html = render(true, "Call +44 20 7946 0958", "Or +1 (555) 010-0199");
 	assertFalse(html.includes("7946"));
 	assertFalse(html.includes("010-0199"));
 });
 
-Deno.test("ToastBody — on, text with no figure or contact reads the same", () => {
+test("ToastBody — on, text with no figure or contact reads the same", () => {
 	const summary = "Some details stay hidden";
 	const detail =
 		"They were hidden before this page loaded, so they show again the next time you open it.";
 	assertEquals(render(true, summary, detail), render(false, summary, detail));
 });
 
-Deno.test("ToastBody — a missing line renders no element", () => {
+test("ToastBody — a missing line renders no element", () => {
 	setScreenShareActive(true);
 	try {
 		const html = renderToString(<ToastBody summary="Saved" />);

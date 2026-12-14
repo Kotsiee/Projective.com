@@ -13,6 +13,7 @@ import {
 	startLivePoll,
 } from "./live-poll.ts";
 import type { VisibilitySource } from "./read-marks.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-poll (MS3; Decision #339 ruling N2): how an open page keeps up without a socket — one request
@@ -106,7 +107,7 @@ function message(id: string, at: string, isOwn = false): ChatMessage {
 // #endregion
 
 // #region The scheduler
-Deno.test("live poll: the long-poll asks at once, one request at a time, and again on each answer", async () => {
+test("live poll: the long-poll asks at once, one request at a time, and again on each answer", async () => {
 	using time = new FakeTime();
 	const doc = fakeDocument();
 	const script = scriptedRequest();
@@ -128,7 +129,7 @@ Deno.test("live poll: the long-poll asks at once, one request at a time, and aga
 	assertEquals(doc.listeners(), 0);
 });
 
-Deno.test("live poll: the lane waits its interval, and the server's Retry-After when longer", async () => {
+test("live poll: the lane waits its interval, and the server's Retry-After when longer", async () => {
 	using time = new FakeTime();
 	const script = scriptedRequest();
 	const poll = startLivePoll({
@@ -149,7 +150,7 @@ Deno.test("live poll: the lane waits its interval, and the server's Retry-After 
 	poll.stop();
 });
 
-Deno.test("live poll: failures back off from a second to a minute, and a success resets it", async () => {
+test("live poll: failures back off from a second to a minute, and a success resets it", async () => {
 	using time = new FakeTime();
 	const script = scriptedRequest();
 	const poll = startLivePoll({
@@ -180,7 +181,7 @@ Deno.test("live poll: failures back off from a second to a minute, and a success
 	poll.stop();
 });
 
-Deno.test("live poll: hiding aborts the request in flight; showing asks again at once", async () => {
+test("live poll: hiding aborts the request in flight; showing asks again at once", async () => {
 	using time = new FakeTime();
 	const doc = fakeDocument();
 	const script = scriptedRequest();
@@ -198,7 +199,7 @@ Deno.test("live poll: hiding aborts the request in flight; showing asks again at
 	assert(script.signals[1].aborted, "stop aborts too");
 });
 
-Deno.test("live poll: a 401 or a 404 stops it for good", async () => {
+test("live poll: a 401 or a 404 stops it for good", async () => {
 	using time = new FakeTime();
 	const script = scriptedRequest();
 	startLivePoll({ request: script.request, intervalMs: 0, visibility: fakeDocument() });
@@ -210,7 +211,7 @@ Deno.test("live poll: a 401 or a 404 stops it for good", async () => {
 	assertEquals(pollOutcomeOf({ kind: "failed", status: 503, retryAfterMs: 5_000 }).stop, false);
 });
 
-Deno.test("live poll: a kick asks now, or straight after the request in flight", async () => {
+test("live poll: a kick asks now, or straight after the request in flight", async () => {
 	using time = new FakeTime();
 	const script = scriptedRequest();
 	const poll = startLivePoll({
@@ -234,7 +235,7 @@ Deno.test("live poll: a kick asks now, or straight after the request in flight",
 // #endregion
 
 // #region Landing messages
-Deno.test("mergeArrivals: new messages append; held ones (the sender's own echo) are not doubled", () => {
+test("mergeArrivals: new messages append; held ones (the sender's own echo) are not doubled", () => {
 	const held = [message("a", "2026-11-18T10:00:00Z"), message("b", "2026-11-18T10:01:00Z", true)];
 	const merged = mergeArrivals(held, [
 		message("b", "2026-11-18T10:01:00Z", true),
@@ -247,7 +248,7 @@ Deno.test("mergeArrivals: new messages append; held ones (the sender's own echo)
 	assertEquals(mergeArrivals(held, [held[1]]), null, "nothing new");
 });
 
-Deno.test("mergeArrivals: an arrival that predates the newest lands in time order; older than the window is left to the pager", () => {
+test("mergeArrivals: an arrival that predates the newest lands in time order; older than the window is left to the pager", () => {
 	const held = [message("a", "2026-11-18T10:00:00Z"), message("c", "2026-11-18T10:02:00Z")];
 	const merged = mergeArrivals(held, [
 		message("b", "2026-11-18T10:01:00Z"),
@@ -258,7 +259,7 @@ Deno.test("mergeArrivals: an arrival that predates the newest lands in time orde
 	assertEquals(mergeArrivals([], [message("x", "2026-11-18T10:00:00Z")])?.messages.length, 1);
 });
 
-Deno.test("reviseReactions: the server's chips in the drawn order; a removal clears; a tombstone and an unloaded id are left (PRD-E20)", () => {
+test("reviseReactions: the server's chips in the drawn order; a removal clears; a tombstone and an unloaded id are left (PRD-E20)", () => {
 	const a = {
 		...message("a", "2026-11-30T10:00:00Z"),
 		reactions: [{ emoji: "🎉", count: 1, mine: false }, { emoji: "👍", count: 1, mine: true }],
@@ -299,7 +300,7 @@ Deno.test("reviseReactions: the server's chips in the drawn order; a removal cle
 	);
 });
 
-Deno.test("reviseReactions: the viewer's tap in flight survives a poll that raced it", () => {
+test("reviseReactions: the viewer's tap in flight survives a poll that raced it", () => {
 	const a = {
 		...message("a", "2026-11-30T10:00:00Z"),
 		reactions: [{ emoji: "👍", count: 2, mine: true }],
@@ -326,7 +327,7 @@ Deno.test("reviseReactions: the viewer's tap in flight survives a poll that race
 	}]);
 });
 
-Deno.test("reviseMessages: an edit redraws the words, a delete leaves a tombstone, an unloaded id is dropped", () => {
+test("reviseMessages: an edit redraws the words, a delete leaves a tombstone, an unloaded id is dropped", () => {
 	const a = { ...message("a", "2026-11-27T10:00:00Z"), text: "Frist", reactions: [] };
 	const b = { ...message("b", "2026-11-27T10:01:00Z"), text: "Gone soon" };
 	const revised = reviseMessages([a, b], [
@@ -355,7 +356,7 @@ Deno.test("reviseMessages: an edit redraws the words, a delete leaves a tombston
 	assertEquals(tombstone?.deleted, [], "a tombstone deleted again is not a new deletion");
 });
 
-Deno.test("retryAfterMs: seconds or an HTTP date, in milliseconds", () => {
+test("retryAfterMs: seconds or an HTTP date, in milliseconds", () => {
 	assertEquals(retryAfterMs("5"), 5_000);
 	assertEquals(retryAfterMs(null), null);
 	assertEquals(retryAfterMs("soon"), null);

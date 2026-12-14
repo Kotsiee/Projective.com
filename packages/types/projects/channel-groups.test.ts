@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { conditionalChannelGroups, type DmChannel, type TeamChannel } from "./detail.ts";
+import { test } from "@projective/testing";
 
 /**
  * conditionalChannelGroups — the one rule for when the Project Details lane draws its Teams and
@@ -31,7 +32,7 @@ const dm = (handle: string, hasProjectContext: boolean): DmChannel => ({
 	hasProjectContext,
 });
 
-Deno.test("a clean engagement draws neither conditional group", () => {
+test("a clean engagement draws neither conditional group", () => {
 	assertEquals(conditionalChannelGroups({ teams: [], business: [], dms: [] }), {
 		teams: [],
 		business: [],
@@ -39,7 +40,7 @@ Deno.test("a clean engagement draws neither conditional group", () => {
 	});
 });
 
-Deno.test("threads that never carried project messages do not open the Private Messages group", () => {
+test("threads that never carried project messages do not open the Private Messages group", () => {
 	const groups = conditionalChannelGroups({
 		teams: [],
 		business: [],
@@ -48,7 +49,7 @@ Deno.test("threads that never carried project messages do not open the Private M
 	assertEquals(groups.dms, []);
 });
 
-Deno.test("one project-scoped thread is enough to draw Private Messages, and only it is listed", () => {
+test("one project-scoped thread is enough to draw Private Messages, and only it is listed", () => {
 	const groups = conditionalChannelGroups({
 		teams: [],
 		business: [],
@@ -57,7 +58,7 @@ Deno.test("one project-scoped thread is enough to draw Private Messages, and onl
 	assertEquals(groups.dms.map((d) => d.chatId), ["dm-mara"]);
 });
 
-Deno.test("a hired team is drawn even before anybody has opened its room", () => {
+test("a hired team is drawn even before anybody has opened its room", () => {
 	const groups = conditionalChannelGroups({
 		teams: [team("northwind", ["Discovery"])],
 		business: [],
@@ -67,7 +68,7 @@ Deno.test("a hired team is drawn even before anybody has opened its room", () =>
 	assertEquals(groups.teams[0].channels, []);
 });
 
-Deno.test("a team that holds no stage is not a hire and is not drawn", () => {
+test("a team that holds no stage is not a hire and is not drawn", () => {
 	const groups = conditionalChannelGroups({
 		teams: [team("ghost", [], 1), team("northwind", ["Build"], 1)],
 		business: [],
@@ -76,14 +77,14 @@ Deno.test("a team that holds no stage is not a hire and is not drawn", () => {
 	assertEquals(groups.teams.map((t) => t.teamId), ["northwind"]);
 });
 
-Deno.test("the rule never mutates the projection it reads", () => {
+test("the rule never mutates the projection it reads", () => {
 	const channels = { teams: [team("ghost", [])], business: [], dms: [dm("ivy", false)] };
 	conditionalChannelGroups(channels);
 	assertEquals(channels.teams.length, 1);
 	assertEquals(channels.dms.length, 1);
 });
 
-Deno.test("the business client's rooms are drawn as the server read them (CH2)", () => {
+test("the business client's rooms are drawn as the server read them (CH2)", () => {
 	const room = {
 		id: "b1",
 		chatId: "b1",

@@ -18,10 +18,11 @@ import {
 	PROJECTIVE_SALES_HANDLE,
 } from "./contact-copy.ts";
 import { ContactRail } from "../components/ContactRail.tsx";
+import { test } from "@projective/testing";
 
 const ORIGIN = "https://projective.app";
 
-Deno.test("JSON-LD: a ContactPage, the site, and the organisation with one contact point per intent", () => {
+test("JSON-LD: a ContactPage, the site, and the organisation with one contact point per intent", () => {
 	const graph = contactJsonLd(ORIGIN, "Contact Projective.");
 	assertEquals(graph["@context"], "https://schema.org");
 	const types = graph["@graph"].map((n) => n["@type"]);
@@ -44,7 +45,7 @@ Deno.test("JSON-LD: a ContactPage, the site, and the organisation with one conta
 	assert(JSON.parse(JSON.stringify(graph)));
 });
 
-Deno.test("copy: every intent is named, described and given a reply target phrased as a target", () => {
+test("copy: every intent is named, described and given a reply target phrased as a target", () => {
 	assertEquals(intentOptions().map((o) => o.value), [...CONTACT_INTENTS]);
 	for (const intent of CONTACT_INTENTS) {
 		const copy = INTENT_COPY[intent];
@@ -53,7 +54,7 @@ Deno.test("copy: every intent is named, described and given a reply target phras
 	}
 });
 
-Deno.test("copy: what happens next names the reference, and an anonymous report is told there is no reply", () => {
+test("copy: what happens next names the reference, and an anonymous report is told there is no reply", () => {
 	const named = nextSteps("support", "CT-7K4Q-2M9X", { kind: "address", email: "ada@example.com" });
 	assert(named.some((s) => s.includes("ada@example.com") && s.includes("CT-7K4Q-2M9X")));
 	const given = nextSteps("sales", "CT-7K4Q-2M9X", { kind: "given" });
@@ -67,7 +68,7 @@ Deno.test("copy: what happens next names the reference, and an anonymous report 
 	assertFalse(anon.some((s) => s.includes("@")));
 });
 
-Deno.test("the entity facts stay placeholders until supplied, and the booking control says why it is off", () => {
+test("the entity facts stay placeholders until supplied, and the booking control says why it is off", () => {
 	assertEquals(ENTITY_FACTS.map((f) => f.term), [
 		"Legal name",
 		"Company number",
@@ -80,7 +81,7 @@ Deno.test("the entity facts stay placeholders until supplied, and the booking co
 	assert(BOOKING_UNAVAILABLE_REASON.length > 20);
 });
 
-Deno.test("ContactRail: a labelled complementary region; placeholders marked; no status line", () => {
+test("ContactRail: a labelled complementary region; placeholders marked; no status line", () => {
 	const html = renderToString(<ContactRail />);
 	assert(html.startsWith('<aside class="ctc-rail" aria-labelledby="ctc-rail-title"'));
 	assertEquals((html.match(/XXXX-XXXX/g) ?? []).length, 4);

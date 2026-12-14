@@ -5,6 +5,7 @@ import { handler as clients } from "../routes/api/catalogue/clients/index.ts";
 import { handler as client } from "../routes/api/catalogue/clients/[handle].ts";
 import { clientKeyFromPath, parseReadQuery } from "@features/catalogue/core/read-query.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * catalogue-read-routes_test — the HTTP contract of the catalogue's Analytics and Clients reads: a
@@ -33,7 +34,7 @@ async function get(
 const signedIn: State = { userContext: ALICE };
 // #endregion
 
-Deno.test("catalogue reads: signed out is a 401 on every route", async () => {
+test("catalogue reads: signed out is a 401 on every route", async () => {
 	for (
 		const [path, handlers, params] of [
 			["/api/catalogue/analytics", analytics, {}],
@@ -47,7 +48,7 @@ Deno.test("catalogue reads: signed out is a 401 on every route", async () => {
 	}
 });
 
-Deno.test("catalogue reads: refused parameters are a 422 keyed by name", async () => {
+test("catalogue reads: refused parameters are a 422 keyed by name", async () => {
 	const bad = await get(
 		analytics,
 		"/api/catalogue/analytics?scope=listing:svc-x&period=1y&listing=prj-abc",
@@ -65,7 +66,7 @@ Deno.test("catalogue reads: refused parameters are a 422 keyed by name", async (
 	assertEquals([handle.status, Object.keys(handle.body?.errors as object)], [422, ["handle"]]);
 });
 
-Deno.test("the read query defaults absent values and keeps the dev axis", () => {
+test("the read query defaults absent values and keeps the dev axis", () => {
 	const parsed = parseReadQuery(new URLSearchParams("sim=sparse"));
 	assertEquals(parsed, {
 		ok: true,
@@ -77,7 +78,7 @@ Deno.test("the read query defaults absent values and keeps the dev axis", () => 
 	assertEquals(scoped.ok && scoped.query.scope, "collection:starter-kits");
 });
 
-Deno.test("a path handle carries no @ and must be a client key", () => {
+test("a path handle carries no @ and must be a client key", () => {
 	assertEquals(clientKeyFromPath("ada_lin"), "@ada_lin");
 	assertEquals(clientKeyFromPath("%40ada_lin"), "@ada_lin");
 	assertEquals(clientKeyFromPath("x"), null);

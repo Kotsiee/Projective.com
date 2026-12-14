@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { evaluateSpend, type SpendVerdict } from "./policy.ts";
+import { test } from "@projective/testing";
 
 /**
  * `evaluateSpend` is the one pre-flight of the business spend gate (`finance.fn_assert_business_spend`,
@@ -17,7 +18,7 @@ function codeOf(verdict: SpendVerdict): string | null {
 }
 // #endregion
 
-Deno.test("evaluateSpend: an unverified business is blocked as kyb_required before anything else", () => {
+test("evaluateSpend: an unverified business is blocked as kyb_required before anything else", () => {
 	const verdict = evaluateSpend(10_000_000, { ...SPENDER, canSpend: false }, {
 		...VERIFIED,
 		verification: "unverified",
@@ -26,29 +27,29 @@ Deno.test("evaluateSpend: an unverified business is blocked as kyb_required befo
 	assertEquals(codeOf(verdict), "kyb_required");
 });
 
-Deno.test("evaluateSpend: a member without the spend right is blocked as no_spend", () => {
+test("evaluateSpend: a member without the spend right is blocked as no_spend", () => {
 	assertEquals(codeOf(evaluateSpend(100, { ...SPENDER, canSpend: false }, VERIFIED)), "no_spend");
 	assertEquals(codeOf(evaluateSpend(100, undefined, VERIFIED)), "no_spend");
 });
 
-Deno.test("evaluateSpend: over the per-transaction ceiling is over_limit, checked before the cap", () => {
+test("evaluateSpend: over the per-transaction ceiling is over_limit, checked before the cap", () => {
 	const verdict = evaluateSpend(1_000_001, SPENDER, VERIFIED);
 	assertEquals(verdict.outcome, "needs_approval");
 	assertEquals(codeOf(verdict), "over_limit");
 });
 
-Deno.test("evaluateSpend: over the remaining cap is over_limit", () => {
+test("evaluateSpend: over the remaining cap is over_limit", () => {
 	const verdict = evaluateSpend(400_000, { ...SPENDER, limitMinor: 300_000 }, VERIFIED);
 	assertEquals(verdict.outcome, "needs_approval");
 	assertEquals(codeOf(verdict), "over_limit");
 });
 
-Deno.test("evaluateSpend: at or above the threshold, inside the envelope, is needs_approval", () => {
+test("evaluateSpend: at or above the threshold, inside the envelope, is needs_approval", () => {
 	assertEquals(codeOf(evaluateSpend(500_000, SPENDER, VERIFIED)), "needs_approval");
 	assertEquals(codeOf(evaluateSpend(900_000, SPENDER, VERIFIED)), "needs_approval");
 });
 
-Deno.test("evaluateSpend: under the threshold and inside the envelope is allowed", () => {
+test("evaluateSpend: under the threshold and inside the envelope is allowed", () => {
 	assertEquals(evaluateSpend(499_999, SPENDER, VERIFIED), { outcome: "allowed" });
 	assertEquals(
 		evaluateSpend(5_000_000, { canSpend: true, limitMinor: null, perTransactionMinor: null }, {

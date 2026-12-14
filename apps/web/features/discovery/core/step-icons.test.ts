@@ -8,6 +8,7 @@ import {
 import { BusinessReadinessStepKey } from "@projective/types/workspace";
 import { ICON_PATHS } from "@ui/icons/core/paths.tsx";
 import { FACTOR_ICON, FALLBACK_STEP_ICON, STEP_ICON, stepIcon } from "./step-icons.ts";
+import { test } from "@projective/testing";
 
 /**
  * The step glyphs (Decision #716): every id the three scores can return has its own glyph, and every
@@ -24,7 +25,7 @@ const IDS: readonly [string, readonly string[]][] = [
 ];
 
 for (const [kind, ids] of IDS) {
-	Deno.test(`step-icons — ${kind} each have their own glyph`, () => {
+	test(`step-icons — ${kind} each have their own glyph`, () => {
 		for (const id of ids) {
 			assert(STEP_ICON[id] !== undefined, `${kind} "${id}" has no glyph`);
 			assert(stepIcon(id) !== FALLBACK_STEP_ICON, `${kind} "${id}" falls back to the ring`);
@@ -34,7 +35,7 @@ for (const [kind, ids] of IDS) {
 // #endregion
 
 // #region Every glyph exists
-Deno.test("step-icons — every glyph is a registry name", () => {
+test("step-icons — every glyph is a registry name", () => {
 	for (const [id, name] of Object.entries(STEP_ICON)) {
 		assert(name in ICON_PATHS, `${id}: "${name}" is not in the icon registry`);
 	}
@@ -44,7 +45,7 @@ Deno.test("step-icons — every glyph is a registry name", () => {
 	assert(FALLBACK_STEP_ICON in ICON_PATHS);
 });
 
-Deno.test("step-icons — the brief's mapping: photo, headline, story, skills, hours, checks, money, people, split", () => {
+test("step-icons — the brief's mapping: photo, headline, story, skills, hours, checks, money, people, split", () => {
 	assertEquals(
 		["photo", "headline", "bio", "skills", "hours"].map((id) => stepIcon(id)),
 		["image", "font-type", "document", "tag", "clock"],
@@ -59,7 +60,7 @@ Deno.test("step-icons — the brief's mapping: photo, headline, story, skills, h
 	);
 });
 
-Deno.test("step-icons — the team's and the business's profile steps and their parts (Decision #719)", () => {
+test("step-icons — the team's and the business's profile steps and their parts (Decision #719)", () => {
 	assertEquals(
 		["setup_team_profile", "showcase", "setup_team_publish"].map((id) => stepIcon(id)),
 		["members", "page-thumbnails", "globe"],
@@ -72,7 +73,7 @@ Deno.test("step-icons — the team's and the business's profile steps and their 
 	);
 });
 
-Deno.test("step-icons — an unknown signal takes its factor's glyph, an unknown step the ring", () => {
+test("step-icons — an unknown signal takes its factor's glyph, an unknown step the ring", () => {
 	assertEquals(stepIcon("catalog_new_signal", "catalog"), "catalogue");
 	assertEquals(stepIcon("something_new"), FALLBACK_STEP_ICON);
 });

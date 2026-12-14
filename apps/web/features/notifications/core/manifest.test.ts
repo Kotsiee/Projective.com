@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { buildScheme } from "@ui/system/core/theme-engine.ts";
 import { DEFAULT_CONFIG } from "@ui/system/core/context.ts";
+import { test } from "@projective/testing";
+import { readFile, stat as fsStat } from "node:fs/promises";
 
 /**
  * `apps/web/static/manifest.webmanifest` (COMMS NT4). A manifest is JSON and cannot read a CSS
@@ -10,10 +12,10 @@ import { DEFAULT_CONFIG } from "@ui/system/core/context.ts";
  */
 
 const manifest = JSON.parse(
-	await Deno.readTextFile(new URL("../../../static/manifest.webmanifest", import.meta.url)),
+	await readFile(new URL("../../../static/manifest.webmanifest", import.meta.url), "utf8"),
 ) as Record<string, unknown> & { icons: { src: string; sizes: string }[] };
 
-Deno.test("manifest — its colours are the default theme's light-mode --primary and --bg", () => {
+test("manifest — its colours are the default theme's light-mode --primary and --bg", () => {
 	const light = buildScheme({ seed: DEFAULT_CONFIG.seed, dark: false });
 	assertEquals(
 		[String(manifest.theme_color).toLowerCase(), String(manifest.background_color).toLowerCase()],
@@ -21,12 +23,12 @@ Deno.test("manifest — its colours are the default theme's light-mode --primary
 	);
 });
 
-Deno.test("manifest — an installable standalone app at the root, with the 192 and 512 icons that exist", async () => {
+test("manifest — an installable standalone app at the root, with the 192 and 512 icons that exist", async () => {
 	assertEquals([manifest.start_url, manifest.scope, manifest.display], ["/", "/", "standalone"]);
 	assert(typeof manifest.name === "string" && typeof manifest.short_name === "string");
 	assertEquals(manifest.icons.map((icon) => icon.sizes), ["192x192", "512x512"]);
 	for (const icon of manifest.icons) {
-		const stat = await Deno.stat(new URL(`../../../static${icon.src}`, import.meta.url));
-		assert(stat.isFile, icon.src);
+		const stat = await fsStat(new URL(`../../../static${icon.src}`, import.meta.url));
+		assert(stat.isFile(), icon.src);
 	}
 });

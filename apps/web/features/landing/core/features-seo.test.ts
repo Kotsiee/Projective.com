@@ -6,10 +6,11 @@
 import { assertEquals, assertFalse } from "@std/assert";
 import { featuresPageMeta } from "./features-seo.ts";
 import { FEATURES_META } from "./features-catalogue.ts";
+import { test } from "@projective/testing";
 
 const ORIGIN = "https://projective.test";
 
-Deno.test("the document title is §4.12's meta title word for word, the brand once", () => {
+test("the document title is §4.12's meta title word for word, the brand once", () => {
 	const meta = featuresPageMeta(ORIGIN);
 	assertEquals(meta.title, "Projective features — teams, boards and payment protection");
 	assertEquals(meta.title, FEATURES_META.title);
@@ -17,7 +18,7 @@ Deno.test("the document title is §4.12's meta title word for word, the brand on
 	assertEquals(meta.og.title, FEATURES_META.title);
 });
 
-Deno.test("the description is §4.12's and the canonical is /features with no query", () => {
+test("the description is §4.12's and the canonical is /features with no query", () => {
 	const meta = featuresPageMeta(ORIGIN);
 	assertEquals(meta.description, FEATURES_META.description);
 	assertEquals(meta.og.description, FEATURES_META.description);

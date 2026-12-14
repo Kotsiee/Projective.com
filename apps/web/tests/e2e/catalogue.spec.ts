@@ -8,6 +8,12 @@ import {
 	type Page,
 	type Request,
 } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { mkdtempSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * catalogue.spec — the Catalogue rebuild's end-to-end smoke (Decision #217, work order C17): create a
@@ -28,15 +34,15 @@ import {
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://localhost:13217";
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:13217";
 const PERSONA = "marisdelacroix";
-const IDENTIFIER = Deno.env.get("E2E_IDENTIFIER") ?? `${PERSONA}@projective.dev`;
+const IDENTIFIER = process.env.E2E_IDENTIFIER ?? `${PERSONA}@projective.dev`;
 const ROOT = new URL("../../../../", import.meta.url);
 const COVER = new URL(
 	"supabase/seed-assets/catalogue/45a4c6ae-d818-45fd-a62b-db44f1f69eab/products/pr-motion-primitives.jpg",
 	ROOT,
 );
-const ARTIFACTS = Deno.env.get("E2E_ARTIFACTS") ?? Deno.makeTempDirSync({ prefix: "pj-e2e-" });
+const ARTIFACTS = process.env.E2E_ARTIFACTS ?? mkdtempSync(join(tmpdir(), "pj-e2e-"));
 const VIEWPORT = { width: 1440, height: 960 };
 /** Every buyer-side commit endpoint the simulation must never call (plan §4.6, flag j). */
 const COMMIT_API = /\/api\/(basket|checkout|booking|services)(\/|\?|$)/;
@@ -49,21 +55,21 @@ const SIMULATED_COMMIT = "Simulated: nothing is booked or charged";
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
 }
 
 async function executable(): Promise<string | undefined> {
-	const env = Deno.env.get("E2E_CHROMIUM");
+	const env = process.env.E2E_CHROMIUM;
 	if (env) return env;
 	for (const candidate of ["/opt/pw-browsers/chromium", "/opt/pw-browsers/chromium/chrome"]) {
 		try {
-			const info = await Deno.stat(candidate);
-			if (info.isFile) return candidate;
+			const info = await stat(candidate);
+			if (info.isFile()) return candidate;
 		} catch { /* absent */ }
 	}
 	return undefined;
@@ -251,7 +257,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 // #endregion
 
-Deno.test({
+test({
 	name:
 		"catalogue smoke — create → media → publish → preview → analytics → clients → /new → keyboard",
 	sanitizeOps: false,

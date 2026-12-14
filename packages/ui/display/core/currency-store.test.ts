@@ -20,6 +20,7 @@ import {
 	resolveRate as typesResolveRate,
 } from "@projective/types/finance";
 import { currencyExponent as typesExponent } from "@projective/types/finance";
+import { test } from "@projective/testing";
 
 /**
  * The presentation store's projection, plus the **drift guard**.
@@ -51,7 +52,7 @@ const CONVERTED: MoneyValue = {
 const PLAIN: MoneyValue = { minor: 1200, currency: "GBP", display: "£12.00", origin: null };
 
 // #region projectMoney
-Deno.test("projectMoney — the server's own answer is returned verbatim, not re-derived", () => {
+test("projectMoney — the server's own answer is returned verbatim, not re-derived", () => {
 	// The server converted using the authoritative snapshot rate (0.872). The client's table says
 	// 1/1.17 ≈ 0.8547. Re-deriving would move a figure that was already correct, and would make SSR
 	// and hydration disagree — so target === resolved must short-circuit.
@@ -63,7 +64,7 @@ Deno.test("projectMoney — the server's own answer is returned verbatim, not re
 	assertEquals(out.origin, { display: "€90.00", currency: "EUR", minor: 9000 });
 });
 
-Deno.test("projectMoney — asking for the origin currency yields the exact origin, with no marker", () => {
+test("projectMoney — asking for the origin currency yields the exact origin, with no marker", () => {
 	const out = projectMoney(CONVERTED, "EUR", "en-GB", TABLE);
 	assertStrictEquals(out.display, "€90.00");
 	assertStrictEquals(out.minor, 9000);
@@ -72,7 +73,7 @@ Deno.test("projectMoney — asking for the origin currency yields the exact orig
 	assertStrictEquals(out.origin, null);
 });
 
-Deno.test("projectMoney — a third currency converts from the ORIGIN, never from the conversion", () => {
+test("projectMoney — a third currency converts from the ORIGIN, never from the conversion", () => {
 	// €90.00 → USD must go through the origin (EUR), not through the server's GBP figure. Converting a
 	// conversion compounds two roundings and drifts on every switch.
 	const out = projectMoney(CONVERTED, "USD", "en-GB", TABLE);
@@ -83,7 +84,7 @@ Deno.test("projectMoney — a third currency converts from the ORIGIN, never fro
 	assertEquals(out.origin, { display: "€90.00", currency: "EUR", minor: 9000 });
 });
 
-Deno.test("projectMoney — a plain figure converts and discloses its origin", () => {
+test("projectMoney — a plain figure converts and discloses its origin", () => {
 	const out = projectMoney(PLAIN, "EUR", "en-GB", TABLE);
 	assertStrictEquals(out.display, "€14.04");
 	assertStrictEquals(out.minor, 1404);
@@ -91,14 +92,14 @@ Deno.test("projectMoney — a plain figure converts and discloses its origin", (
 	assertEquals(out.origin, { display: "£12.00", currency: "GBP", minor: 1200 });
 });
 
-Deno.test("projectMoney — a same-currency figure renders the server string with no estimate", () => {
+test("projectMoney — a same-currency figure renders the server string with no estimate", () => {
 	const out = projectMoney(PLAIN, "GBP", "en-GB", TABLE);
 	assertStrictEquals(out.display, "£12.00");
 	assertStrictEquals(out.origin, null);
 	assertStrictEquals(out.converted, false);
 });
 
-Deno.test("projectMoney — an unpriceable target falls back to the ORIGIN, not a relabel", () => {
+test("projectMoney — an unpriceable target falls back to the ORIGIN, not a relabel", () => {
 	// The failure that matters: NGN is absent from this table. The figure must stay £12.00, not
 	// become "₦12.00", which would be a wrong number wearing a confident symbol.
 	const out = projectMoney(PLAIN, "NGN", "en-GB", TABLE);
@@ -108,14 +109,14 @@ Deno.test("projectMoney — an unpriceable target falls back to the ORIGIN, not 
 	assertStrictEquals(out.rate, 1);
 });
 
-Deno.test("projectMoney — no table at all degrades to the origin rather than throwing", () => {
+test("projectMoney — no table at all degrades to the origin rather than throwing", () => {
 	const out = projectMoney(PLAIN, "EUR", "en-GB", null);
 	assertStrictEquals(out.display, "£12.00");
 	assertStrictEquals(out.currency, "GBP");
 	assertStrictEquals(out.converted, false);
 });
 
-Deno.test("projectMoney — a zero-decimal target formats without phantom minor units", () => {
+test("projectMoney — a zero-decimal target formats without phantom minor units", () => {
 	const out = projectMoney(
 		{ minor: 10_000, currency: "GBP", display: "£100.00", origin: null },
 		"JPY",
@@ -131,7 +132,7 @@ Deno.test("projectMoney — a zero-decimal target formats without phantom minor 
 // #endregion
 
 // #region The store
-Deno.test("store — bootstrap seeds the signals, and setDisplayCurrency moves them", () => {
+test("store — bootstrap seeds the signals, and setDisplayCurrency moves them", () => {
 	bootstrapCurrency({ displayCurrency: "eur", locale: "de-DE", table: TABLE });
 	assertStrictEquals(displayCurrency.value, "EUR");
 	assertStrictEquals(displayLocale.value, "de-DE");
@@ -149,7 +150,7 @@ Deno.test("store — bootstrap seeds the signals, and setDisplayCurrency moves t
 	bootstrapCurrency({ displayCurrency: "GBP", locale: "en-GB", table: TABLE });
 });
 
-Deno.test("formatMoney — locale drives grouping and symbol placement", () => {
+test("formatMoney — locale drives grouping and symbol placement", () => {
 	assertStrictEquals(formatMoney(123_456, "GBP", "en-GB"), "£1,234.56");
 	// A locale that suffixes the symbol still round-trips through the same call.
 	assertStrictEquals(formatMoney(123_456, "EUR", "de-DE").includes("€"), true);
@@ -157,7 +158,7 @@ Deno.test("formatMoney — locale drives grouping and symbol placement", () => {
 // #endregion
 
 // #region Drift guard — the two implementations of the same maths must agree
-Deno.test("drift — resolveRate agrees across the packages/ui ⇄ @projective/types boundary", () => {
+test("drift — resolveRate agrees across the packages/ui ⇄ @projective/types boundary", () => {
 	const codes = ["GBP", "USD", "EUR", "JPY", "AED", "XYZ"];
 	for (const from of codes) {
 		for (const to of codes) {
@@ -170,7 +171,7 @@ Deno.test("drift — resolveRate agrees across the packages/ui ⇄ @projective/t
 	}
 });
 
-Deno.test("drift — convertMinorUnits agrees across the boundary", () => {
+test("drift — convertMinorUnits agrees across the boundary", () => {
 	const amounts = [0, 1, 99, 1200, 7850, 19_200, 123_456_789];
 	const rates = [1, 1.17, 1 / 1.27, 192, 1 / 192, 4.66];
 	for (const minor of amounts) {
@@ -186,7 +187,7 @@ Deno.test("drift — convertMinorUnits agrees across the boundary", () => {
 	}
 });
 
-Deno.test("drift — the exponent tables agree for every offerable display currency", () => {
+test("drift — the exponent tables agree for every offerable display currency", () => {
 	for (const { code } of DISPLAY_CURRENCIES) {
 		assertStrictEquals(
 			uiExponent(code),
@@ -198,7 +199,7 @@ Deno.test("drift — the exponent tables agree for every offerable display curre
 // #endregion
 
 // #region Origin note
-Deno.test("originText — the estimate note names the origin's code once, whatever the locale", () => {
+test("originText — the estimate note names the origin's code once, whatever the locale", () => {
 	const usd = (locale: string) => ({
 		display: formatMoney(5_400_000, "USD", locale),
 		currency: "usd",

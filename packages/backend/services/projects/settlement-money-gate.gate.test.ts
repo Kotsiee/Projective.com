@@ -1,4 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * The money switch's static gate over the projects services (PRD-B7, Decision #734): the twin of
@@ -74,11 +76,11 @@ const MONEY_WRITE = [
 async function functionBodies(): Promise<Map<string, string>> {
 	const dir = new URL("../../../../supabase/migrations/", import.meta.url);
 	const names: string[] = [];
-	for await (const entry of Deno.readDir(dir)) {
-		if (entry.isFile && entry.name.endsWith(".sql")) names.push(entry.name);
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (entry.isFile() && entry.name.endsWith(".sql")) names.push(entry.name);
 	}
 	names.sort();
-	const sql = (await Promise.all(names.map((n) => Deno.readTextFile(new URL(n, dir))))).join("\n")
+	const sql = (await Promise.all(names.map((n) => readFile(new URL(n, dir), "utf8")))).join("\n")
 		.split(/\r?\n/).map((line) => line.replace(/--.*$/, "")).join("\n");
 	const create = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([a-z_]+)\.([a-z0-9_]+)\s*\(/gi;
 	const starts = [...sql.matchAll(create)].map((m) => ({ name: `${m[1]}.${m[2]}`, at: m.index! }));
@@ -131,9 +133,9 @@ function moneyReach(door: string, bodies: ReadonlyMap<string, string>): string |
 async function projectSources(): Promise<Map<string, string>> {
 	const dir = new URL("./", import.meta.url);
 	const out = new Map<string, string>();
-	for await (const entry of Deno.readDir(dir)) {
-		if (!entry.isFile || !entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
-		out.set(entry.name, await Deno.readTextFile(new URL(entry.name, dir)));
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (!entry.isFile() || !entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
+		out.set(entry.name, await readFile(new URL(entry.name, dir), "utf8"));
 	}
 	return out;
 }
@@ -192,7 +194,7 @@ function helperCallers(
 // #endregion
 
 // #region Gate
-Deno.test("projects money gate: every projects door that moves money is gated or decided", async () => {
+test("projects money gate: every projects door that moves money is gated or decided", async () => {
 	const bodies = await functionBodies();
 	const calls = doorCalls(await projectSources());
 	const doors = [...new Set(calls.map((c) => c.door))].sort();
@@ -218,7 +220,7 @@ Deno.test("projects money gate: every projects door that moves money is gated or
 	);
 });
 
-Deno.test("projects money gate: the classifier agrees with each door's verdict", async () => {
+test("projects money gate: the classifier agrees with each door's verdict", async () => {
 	const bodies = await functionBodies();
 	for (const door of Object.keys(MONEY_DOORS)) {
 		assert(moneyReach(`projects.${door}`, bodies), `${door} must classify as moving money`);
@@ -233,7 +235,7 @@ Deno.test("projects money gate: the classifier agrees with each door's verdict",
 	}
 });
 
-Deno.test("projects money gate: each money door is called only by its helper, and every caller asks the switch", async () => {
+test("projects money gate: each money door is called only by its helper, and every caller asks the switch", async () => {
 	const sources = await projectSources();
 	const calls = doorCalls(sources);
 	const ungated: string[] = [];
@@ -251,7 +253,7 @@ Deno.test("projects money gate: each money door is called only by its helper, an
 	assertEquals(ungated, [], "these steps reach a money door without asking moneyStepRefused first");
 });
 
-Deno.test("projects money gate: moneyStepRefused asks the money switch itself", async () => {
+test("projects money gate: moneyStepRefused asks the money switch itself", async () => {
 	const source = (await projectSources()).get("ProjectBackendService.ts") ?? "";
 	const lines = source.split(/\r?\n/);
 	const start = lines.findIndex((l) => /^function moneyStepRefused\b/.test(l));
@@ -262,7 +264,7 @@ Deno.test("projects money gate: moneyStepRefused asks the money switch itself", 
 	assert(/\bmoneyWritesOff\s*</.test(body), "moneyStepRefused must answer moneyWritesOff()");
 });
 
-Deno.test("projects money gate: an ungated caller is caught, a gated one is not", () => {
+test("projects money gate: an ungated caller is caught, a gated one is not", () => {
 	const sources = new Map([[
 		"synthetic.ts",
 		[

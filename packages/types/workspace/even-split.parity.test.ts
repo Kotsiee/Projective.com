@@ -6,6 +6,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { evenSplit } from "./policy.ts";
+import { test } from "@projective/testing";
 
 /** One split, worked by hand: who, the owner, the total, and the basis points each receives. */
 interface SplitRow {
@@ -36,7 +37,7 @@ const ROWS: readonly SplitRow[] = [
 
 for (const row of ROWS) {
 	const total = row.total ?? 10_000;
-	Deno.test(`evenSplit ${row.ids.length} over ${total} bp, owner ${row.owner}`, () => {
+	test(`evenSplit ${row.ids.length} over ${total} bp, owner ${row.owner}`, () => {
 		const split = evenSplit(row.ids, row.owner, row.total);
 		assertEquals(split.map((s) => s.memberId), row.ids);
 		assertEquals(split.map((s) => s.shareBp), row.bp);

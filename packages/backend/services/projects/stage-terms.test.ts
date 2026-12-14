@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { CLIENT_STAGE_TERMS, STAGE_TERM_COLUMNS, stageTermsOf } from "./stage-terms.ts";
+import { test } from "@projective/testing";
 
-Deno.test("stageTermsOf reads a seller's locked stage, its tier prices dropped", () => {
+test("stageTermsOf reads a seller's locked stage, its tier prices dropped", () => {
 	assertEquals(
 		stageTermsOf({
 			default_intensity: "high",
@@ -20,7 +21,7 @@ Deno.test("stageTermsOf reads a seller's locked stage, its tier prices dropped",
 	);
 });
 
-Deno.test("stageTermsOf reads a tiered stage's own prices, numeric strings included", () => {
+test("stageTermsOf reads a tiered stage's own prices, numeric strings included", () => {
 	assertEquals(
 		stageTermsOf({
 			default_intensity: "low",
@@ -39,7 +40,7 @@ Deno.test("stageTermsOf reads a tiered stage's own prices, numeric strings inclu
 	);
 });
 
-Deno.test("stageTermsOf reads anything the columns could not hold as their defaults", () => {
+test("stageTermsOf reads anything the columns could not hold as their defaults", () => {
 	assertEquals(stageTermsOf({}), CLIENT_STAGE_TERMS);
 	assertEquals(
 		stageTermsOf({
@@ -53,7 +54,7 @@ Deno.test("stageTermsOf reads anything the columns could not hold as their defau
 	);
 });
 
-Deno.test("STAGE_TERM_COLUMNS names exactly the columns stageTermsOf reads", () => {
+test("STAGE_TERM_COLUMNS names exactly the columns stageTermsOf reads", () => {
 	assertEquals([...STAGE_TERM_COLUMNS], [
 		"default_intensity",
 		"intensity_locked",

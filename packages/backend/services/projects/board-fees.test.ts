@@ -2,8 +2,9 @@ import { assert, assertEquals } from "@std/assert";
 import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
 import { allProjects } from "./fixtures.ts";
 import { findBoardPage } from "./board-fixtures.ts";
+import { test } from "@projective/testing";
 
-Deno.test("fixture release fees derive from the SSOT rate and truncate like the release", () => {
+test("fixture release fees derive from the SSOT rate and truncate like the release", () => {
 	let checked = 0;
 	for (const project of allProjects()) {
 		const page = findBoardPage({ projectId: project.slug });

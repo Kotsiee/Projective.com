@@ -6,6 +6,7 @@ import {
 	HexColorSchema,
 	MediaMetadataSchema,
 } from "./metadata.ts";
+import { test } from "@projective/testing";
 
 /**
  * The extracted-media contract, pinned.
@@ -25,7 +26,7 @@ const envelope = {
 
 // #region The discriminated union
 
-Deno.test("the union refuses a kind it does not carry", () => {
+test("the union refuses a kind it does not carry", () => {
 	const result = MediaMetadataSchema.safeParse({
 		kind: "spreadsheet",
 		width: 10,
@@ -35,7 +36,7 @@ Deno.test("the union refuses a kind it does not carry", () => {
 	assertEquals(result.success, false);
 });
 
-Deno.test("the union refuses a payload whose kind names another member's shape", () => {
+test("the union refuses a payload whose kind names another member's shape", () => {
 	// An image body labelled `audio` must not parse as audio-with-missing-fields: the discriminator is
 	// what tells a consumer which branch to read, so a wrong one is a wrong render, not a soft failure.
 	const result = MediaMetadataSchema.safeParse({
@@ -47,7 +48,7 @@ Deno.test("the union refuses a payload whose kind names another member's shape",
 	assertEquals(result.success, false);
 });
 
-Deno.test("generic is a real member — 'nothing further could be read' is a value", () => {
+test("generic is a real member — 'nothing further could be read' is a value", () => {
 	assertEquals(MediaMetadataSchema.safeParse({ kind: "generic" }).success, true);
 });
 
@@ -55,12 +56,12 @@ Deno.test("generic is a real member — 'nothing further could be read' is a val
 
 // #region BlurHash
 
-Deno.test("BlurHash accepts the base83 alphabet", () => {
+test("BlurHash accepts the base83 alphabet", () => {
 	assertEquals(BlurHashSchema.safeParse("LEHV6nWB2yk8pyo0adR*.7kCMdnj").success, true);
 	assertEquals(BlurHashSchema.safeParse("#$%*+,-.:;=?@[]^_{|}~").success, true);
 });
 
-Deno.test("BlurHash rejects a character outside base83", () => {
+test("BlurHash rejects a character outside base83", () => {
 	// The four ASCII printables base83 excludes. Each one arriving means the producer emitted
 	// something that is not a hash, and the field must not accept it merely because it is a string.
 	for (
@@ -76,7 +77,7 @@ Deno.test("BlurHash rejects a character outside base83", () => {
 	assertEquals(BlurHashSchema.safeParse("LEHV6n WB2yk8").success, false);
 });
 
-Deno.test("BlurHash is bounded at both ends", () => {
+test("BlurHash is bounded at both ends", () => {
 	assertEquals(BlurHashSchema.safeParse("L").success, false);
 	assertEquals(BlurHashSchema.safeParse("L".repeat(161)).success, false);
 });
@@ -85,11 +86,11 @@ Deno.test("BlurHash is bounded at both ends", () => {
 
 // #region Hex colour
 
-Deno.test("hex colour accepts exactly one spelling", () => {
+test("hex colour accepts exactly one spelling", () => {
 	assertEquals(HexColorSchema.safeParse("#0a1b2c").success, true);
 });
 
-Deno.test("hex colour rejects uppercase and 3-digit forms", () => {
+test("hex colour rejects uppercase and 3-digit forms", () => {
 	// These compare unequal to their canonical spellings, and the values are used as keys.
 	assertEquals(HexColorSchema.safeParse("#0A1B2C").success, false);
 	assertEquals(HexColorSchema.safeParse("#FFFFFF").success, false);
@@ -102,7 +103,7 @@ Deno.test("hex colour rejects uppercase and 3-digit forms", () => {
 
 // #region Audio peaks
 
-Deno.test("peaks refuse an envelope longer than the visualizer's 512 bars", () => {
+test("peaks refuse an envelope longer than the visualizer's 512 bars", () => {
 	const over = {
 		...envelope,
 		media: {
@@ -119,7 +120,7 @@ Deno.test("peaks refuse an envelope longer than the visualizer's 512 bars", () =
 	assertEquals(AssetMetadataSchema.safeParse(over).success, true);
 });
 
-Deno.test("peaks refuse an unnormalised value", () => {
+test("peaks refuse an unnormalised value", () => {
 	const result = AssetMetadataSchema.safeParse({
 		...envelope,
 		media: {
@@ -138,7 +139,7 @@ Deno.test("peaks refuse an unnormalised value", () => {
 
 // #region The envelope
 
-Deno.test("the envelope round-trips every media kind", () => {
+test("the envelope round-trips every media kind", () => {
 	const media = [
 		{
 			kind: "image",
@@ -192,7 +193,7 @@ Deno.test("the envelope round-trips every media kind", () => {
 	}
 });
 
-Deno.test("the version is a literal, so a stale row is identifiable rather than half-parsed", () => {
+test("the version is a literal, so a stale row is identifiable rather than half-parsed", () => {
 	const result = AssetMetadataSchema.safeParse({
 		...envelope,
 		version: 2,
@@ -201,7 +202,7 @@ Deno.test("the version is a literal, so a stale row is identifiable rather than 
 	assertEquals(result.success, false);
 });
 
-Deno.test("notes carry the reason a field is null, bounded so a client cannot write an essay", () => {
+test("notes carry the reason a field is null, bounded so a client cannot write an essay", () => {
 	const parsed = AssetMetadataSchema.parse({
 		...envelope,
 		media: { kind: "generic" },
@@ -221,7 +222,7 @@ Deno.test("notes carry the reason a field is null, bounded so a client cannot wr
 
 // #region Duration formatting
 
-Deno.test("durationLabelOf prints the audio clock below an hour", () => {
+test("durationLabelOf prints the audio clock below an hour", () => {
 	assertEquals(durationLabelOf(0), "0:00");
 	assertEquals(durationLabelOf(1_000), "0:01");
 	assertEquals(durationLabelOf(65_000), "1:05");
@@ -229,19 +230,19 @@ Deno.test("durationLabelOf prints the audio clock below an hour", () => {
 	assertEquals(durationLabelOf(3_599_000), "59:59");
 });
 
-Deno.test("durationLabelOf grows a third field only where audio never reaches", () => {
+test("durationLabelOf grows a third field only where audio never reaches", () => {
 	// A two-hour video reading "120:00" is not a shorter label, it is a wrong-looking one.
 	assertEquals(durationLabelOf(3_600_000), "1:00:00");
 	assertEquals(durationLabelOf(7_384_000), "2:03:04");
 });
 
-Deno.test("durationLabelOf clamps an unreadable duration to zero rather than printing nonsense", () => {
+test("durationLabelOf clamps an unreadable duration to zero rather than printing nonsense", () => {
 	assertEquals(durationLabelOf(-1), "0:00");
 	assertEquals(durationLabelOf(Number.NaN), "0:00");
 	assertEquals(durationLabelOf(Number.POSITIVE_INFINITY), "0:00");
 });
 
-Deno.test("every durationLabelOf output fits the schema's 12-character bound", () => {
+test("every durationLabelOf output fits the schema's 12-character bound", () => {
 	for (const ms of [0, 999, 59_999, 3_599_999, 3_600_000, 86_399_000, 359_999_000]) {
 		const label = durationLabelOf(ms);
 		assertEquals(label.length <= 12, true, `too long: ${label}`);

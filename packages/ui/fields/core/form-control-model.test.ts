@@ -1,14 +1,15 @@
 import { assertEquals } from "@std/assert";
 import { formControlRows } from "./form-control-model.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a labelled hint goes behind the ? and still describes the control", () => {
+test("a labelled hint goes behind the ? and still describes the control", () => {
 	const rows = formControlRows({ rootId: "f", label: "Email", hint: "We reply here." });
 	assertEquals(rows.behindHint, true);
 	assertEquals(rows.row, null);
 	assertEquals(rows.describedBy, "f-about");
 });
 
-Deno.test("inline, and without a label, the hint is the visible row", () => {
+test("inline, and without a label, the hint is the visible row", () => {
 	const inline = formControlRows({
 		rootId: "f",
 		label: "Email",
@@ -24,7 +25,7 @@ Deno.test("inline, and without a label, the hint is the visible row", () => {
 	assertEquals([bare.behindHint, bare.row?.id], [false, "f-hint"]);
 });
 
-Deno.test("a note always shows beside a hidden hint, and both describe the control", () => {
+test("a note always shows beside a hidden hint, and both describe the control", () => {
 	const rows = formControlRows({
 		rootId: "f",
 		label: "Message",
@@ -35,7 +36,7 @@ Deno.test("a note always shows beside a hidden hint, and both describe the contr
 	assertEquals(rows.describedBy, "f-hint f-about");
 });
 
-Deno.test("an error replaces the hint and the note, and is the only description", () => {
+test("an error replaces the hint and the note, and is the only description", () => {
 	const rows = formControlRows({
 		rootId: "f",
 		label: "Message",

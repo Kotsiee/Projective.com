@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { DataColumn } from "../types/data-table.ts";
 import { nextSorts, sortKeyOf, sortRowsBy } from "./table-sort.ts";
+import { test } from "@projective/testing";
 
 interface Row {
 	id: string;
@@ -26,7 +27,7 @@ const rows: Row[] = [
 const idsOf = (list: Row[]) => list.map((r) => r.id);
 
 // #region sortKeyOf
-Deno.test("a column sorts under its id, its sortKey, or not at all", () => {
+test("a column sorts under its id, its sortKey, or not at all", () => {
 	assertEquals(sortKeyOf(columns[0]), "name");
 	assertEquals(sortKeyOf(columns[2]), "recent");
 	assertEquals(sortKeyOf(columns[3]), null);
@@ -35,7 +36,7 @@ Deno.test("a column sorts under its id, its sortKey, or not at all", () => {
 // #endregion
 
 // #region nextSorts
-Deno.test("a plain click cycles asc → desc → none under the three-state cycle", () => {
+test("a plain click cycles asc → desc → none under the three-state cycle", () => {
 	const opts = { append: false, cycle: "asc-desc-none" as const };
 	const a = nextSorts([], "name", opts);
 	assertEquals(a, [{ key: "name", dir: "asc" }]);
@@ -44,7 +45,7 @@ Deno.test("a plain click cycles asc → desc → none under the three-state cycl
 	assertEquals(nextSorts(d, "name", opts), []);
 });
 
-Deno.test("the two-state cycle never clears", () => {
+test("the two-state cycle never clears", () => {
 	const opts = { append: false, cycle: "asc-desc" as const };
 	assertEquals(nextSorts([{ key: "name", dir: "desc" }], "name", opts), [{
 		key: "name",
@@ -52,7 +53,7 @@ Deno.test("the two-state cycle never clears", () => {
 	}]);
 });
 
-Deno.test("a column's first click can start descending", () => {
+test("a column's first click can start descending", () => {
 	const opts = { append: false, cycle: "asc-desc-none" as const, firstDir: "desc" as const };
 	const first = nextSorts([], "recent", opts);
 	assertEquals(first, [{ key: "recent", dir: "desc" }]);
@@ -60,7 +61,7 @@ Deno.test("a column's first click can start descending", () => {
 	assertEquals(nextSorts([{ key: "recent", dir: "asc" }], "recent", opts), []);
 });
 
-Deno.test("a plain click on another column replaces the sort", () => {
+test("a plain click on another column replaces the sort", () => {
 	assertEquals(
 		nextSorts([{ key: "name", dir: "asc" }, { key: "size", dir: "desc" }], "recent", {
 			append: false,
@@ -70,7 +71,7 @@ Deno.test("a plain click on another column replaces the sort", () => {
 	);
 });
 
-Deno.test("a plain click on a column of a multi-sort keeps only that column", () => {
+test("a plain click on a column of a multi-sort keeps only that column", () => {
 	assertEquals(
 		nextSorts([{ key: "name", dir: "asc" }, { key: "size", dir: "desc" }], "size", {
 			append: false,
@@ -80,7 +81,7 @@ Deno.test("a plain click on a column of a multi-sort keeps only that column", ()
 	);
 });
 
-Deno.test("Shift+click appends, steps in place, then removes", () => {
+test("Shift+click appends, steps in place, then removes", () => {
 	const opts = { append: true, cycle: "asc-desc-none" as const };
 	const two = nextSorts([{ key: "name", dir: "asc" }], "size", opts);
 	assertEquals(two, [{ key: "name", dir: "asc" }, { key: "size", dir: "asc" }]);
@@ -91,7 +92,7 @@ Deno.test("Shift+click appends, steps in place, then removes", () => {
 // #endregion
 
 // #region sortRowsBy
-Deno.test("text sorts naturally and case-insensitively", () => {
+test("text sorts naturally and case-insensitively", () => {
 	assertEquals(idsOf(sortRowsBy(rows, [{ key: "name", dir: "asc" }], columns)), [
 		"2",
 		"5",
@@ -101,12 +102,12 @@ Deno.test("text sorts naturally and case-insensitively", () => {
 	]);
 });
 
-Deno.test("empty values sort last in both directions", () => {
+test("empty values sort last in both directions", () => {
 	assertEquals(idsOf(sortRowsBy(rows, [{ key: "size", dir: "asc" }], columns)).at(-1), "2");
 	assertEquals(idsOf(sortRowsBy(rows, [{ key: "size", dir: "desc" }], columns)).at(-1), "2");
 });
 
-Deno.test("multi-key sorts break ties in priority order and stay stable", () => {
+test("multi-key sorts break ties in priority order and stay stable", () => {
 	assertEquals(
 		idsOf(
 			sortRowsBy(rows, [{ key: "size", dir: "desc" }, { key: "recent", dir: "desc" }], columns),
@@ -115,7 +116,7 @@ Deno.test("multi-key sorts break ties in priority order and stay stable", () => 
 	);
 });
 
-Deno.test("dates sort by instant under their sortKey; unknown keys leave the order alone", () => {
+test("dates sort by instant under their sortKey; unknown keys leave the order alone", () => {
 	assertEquals(idsOf(sortRowsBy(rows, [{ key: "recent", dir: "asc" }], columns)), [
 		"2",
 		"3",

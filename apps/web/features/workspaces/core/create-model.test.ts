@@ -32,6 +32,7 @@ import {
 	tierProps,
 	visibleSuggestions,
 } from "./create-model.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const at = (status: HandleCheckState["status"], handle = "northern-grid"): HandleCheckState => ({
@@ -71,7 +72,7 @@ const phase = (over: Partial<HandleFieldPhase> = {}): HandleFieldPhase => ({
 // #endregion
 
 // #region Copy
-Deno.test("copy: the title and the commit name the route's kind — the dialog never asks (BU1)", () => {
+test("copy: the title and the commit name the route's kind — the dialog never asks (BU1)", () => {
 	assertEquals(createCopy("team").header, "Create a team");
 	assertEquals(createCopy("team").submit, "Create team");
 	assertEquals(createCopy("business").header, "Create a business");
@@ -79,7 +80,7 @@ Deno.test("copy: the title and the commit name the route's kind — the dialog n
 	assert(!("intro" in createCopy("team")), "the dialog carries no intro paragraph");
 });
 
-Deno.test("copy: a business's placeholders are neutral and agree; a team's are unchanged (BU1)", () => {
+test("copy: a business's placeholders are neutral and agree; a team's are unchanged (BU1)", () => {
 	const business = createCopy("business");
 	assertEquals(business.namePlaceholder, "Acme Studio");
 	assertEquals(business.handlePlaceholder, "acme-studio");
@@ -92,7 +93,7 @@ Deno.test("copy: a business's placeholders are neutral and agree; a team's are u
 // #endregion
 
 // #region Fields
-Deno.test("name: required, 2–80 characters after trimming — the database's bounds", () => {
+test("name: required, 2–80 characters after trimming — the database's bounds", () => {
 	assertEquals(nameProblem(""), "Give it a name.");
 	assertEquals(nameProblem("   "), "Give it a name.");
 	assertEquals(nameProblem(" a "), "Names are at least 2 characters.");
@@ -107,14 +108,14 @@ Deno.test("name: required, 2–80 characters after trimming — the database's b
 	}
 });
 
-Deno.test("handle input: lower-cased, a typed @ dropped, spaces hyphenated — nothing silently eaten", () => {
+test("handle input: lower-cased, a typed @ dropped, spaces hyphenated — nothing silently eaten", () => {
 	assertEquals(normalizeHandleInput("Northern"), "northern");
 	assertEquals(normalizeHandleInput("@@Grid"), "grid");
 	assertEquals(normalizeHandleInput("north grid"), "north-grid");
 	assertEquals(normalizeHandleInput("grid_co"), "grid_co", "the claim rule explains it instead");
 });
 
-Deno.test("handle from name: accents folded, runs hyphenated, ends trimmed, capped at 40", () => {
+test("handle from name: accents folded, runs hyphenated, ends trimmed, capped at 40", () => {
 	assertEquals(handleFromName("Northern Grid Collective"), "northern-grid-collective");
 	assertEquals(handleFromName("  Café Ünïon & Co. "), "cafe-union-co");
 	assertEquals(handleFromName("—"), "");
@@ -124,7 +125,7 @@ Deno.test("handle from name: accents folded, runs hyphenated, ends trimmed, capp
 // #endregion
 
 // #region The gate
-Deno.test("gate: open only for a valid name + an AVAILABLE handle + nothing in flight", () => {
+test("gate: open only for a valid name + an AVAILABLE handle + nothing in flight", () => {
 	assert(createGateOpen(gate()));
 	assert(!createGateOpen(gate({ name: "a" })), "short name");
 	assert(!createGateOpen(gate({ submitting: true })), "in flight");
@@ -135,14 +136,14 @@ Deno.test("gate: open only for a valid name + an AVAILABLE handle + nothing in f
 // #endregion
 
 // #region One filled control
-Deno.test("tiers: each renders the ui's tone for it — 2 structural, 4 neutral outlined, 5 text", () => {
+test("tiers: each renders the ui's tone for it — 2 structural, 4 neutral outlined, 5 text", () => {
 	assertEquals(tierProps(2), { structural: true });
 	assertEquals(tierProps(4), { severity: "neutral", variant: "outlined" });
 	assertEquals(tierProps(5), { variant: "text" });
 	assertEquals([isFilled(2), isFilled(4), isFilled(5)], [true, false, false]);
 });
 
-Deno.test("actions: exactly ONE filled control in every state, and it is the tier-2 create", () => {
+test("actions: exactly ONE filled control in every state, and it is the tier-2 create", () => {
 	const kinds: WorkspaceKind[] = ["team", "business"];
 	const states: CreateGateInput[] = [
 		gate(),
@@ -173,7 +174,7 @@ Deno.test("actions: exactly ONE filled control in every state, and it is the tie
 	}
 });
 
-Deno.test("retry: 'Check again' only after an unanswered probe, as a tier-4 utility", () => {
+test("retry: 'Check again' only after an unanswered probe, as a tier-4 utility", () => {
 	assertEquals(recheckAction(at("taken")), null);
 	assertEquals(recheckAction(INITIAL_HANDLE_CHECK), null);
 	assertEquals(recheckAction(failedProbe), {
@@ -184,7 +185,7 @@ Deno.test("retry: 'Check again' only after an unanswered probe, as a tier-4 util
 	});
 });
 
-Deno.test("footer: Cancel is tier 5 and always live; the commit is gated and says when it is working", () => {
+test("footer: Cancel is tier 5 and always live; the commit is gated and says when it is working", () => {
 	const [cancel, create] = createFooterActions("team", gate({ handle: at("checking") }));
 	assertEquals([cancel.label, cancel.tier, cancel.disabled], ["Cancel", 5, false]);
 	assertEquals([create.label, create.tier, create.disabled], ["Create team", 2, true]);
@@ -194,7 +195,7 @@ Deno.test("footer: Cancel is tier 5 and always live; the commit is gated and say
 // #endregion
 
 // #region The handle's live line
-Deno.test("live line: one fixed sentence while checking, whatever the handle — typing is not news", () => {
+test("live line: one fixed sentence while checking, whatever the handle — typing is not news", () => {
 	const lines = ["n", "no", "northern", "northern-grid"].map((h) =>
 		handleLiveLine(at("checking", h), phase())
 	);
@@ -202,7 +203,7 @@ Deno.test("live line: one fixed sentence while checking, whatever the handle —
 	assert(!HANDLE_CHECKING.includes("@"), "the pending line never echoes the handle");
 });
 
-Deno.test("live line: a verdict names the handle; an unanswered probe says so", () => {
+test("live line: a verdict names the handle; an unanswered probe says so", () => {
 	assertEquals(handleLiveLine(at("available"), phase()), {
 		tone: "available",
 		text: "@northern-grid is available",
@@ -211,7 +212,7 @@ Deno.test("live line: a verdict names the handle; an unanswered probe says so", 
 	assertEquals(handleLiveLine(INITIAL_HANDLE_CHECK, phase()), null);
 });
 
-Deno.test("live line: a refused MIRRORED handle is explained there once the name is left — never earlier", () => {
+test("live line: a refused MIRRORED handle is explained there once the name is left — never earlier", () => {
 	const refused: HandleCheckState[] = [
 		takenWithAlternatives,
 		{ ...at("reserved", "settings"), reason: HANDLE_REFUSALS.reserved },
@@ -239,7 +240,7 @@ Deno.test("live line: a refused MIRRORED handle is explained there once the name
 	assert(!liveLineExplains(phase({ nameLeft: true, handleRevealed: true })));
 });
 
-Deno.test("suggestions: shown once the live line or the field explains the taken handle", () => {
+test("suggestions: shown once the live line or the field explains the taken handle", () => {
 	assertEquals(visibleSuggestions(takenWithAlternatives, phase()), []);
 	assertEquals(
 		visibleSuggestions(takenWithAlternatives, phase({ nameLeft: true })),
@@ -259,7 +260,7 @@ Deno.test("suggestions: shown once the live line or the field explains the taken
 // #endregion
 
 // #region Keys
-Deno.test("Enter: only a plain, settled Enter walks the name forward", () => {
+test("Enter: only a plain, settled Enter walks the name forward", () => {
 	const key = (over: Partial<Parameters<typeof isPlainEnter>[0]> = {}) => ({
 		key: "Enter",
 		isComposing: false,
@@ -279,7 +280,7 @@ Deno.test("Enter: only a plain, settled Enter walks the name forward", () => {
 // #endregion
 
 // #region Refusals
-Deno.test("refusals: routed by their typed details, never by their sentence", () => {
+test("refusals: routed by their typed details, never by their sentence", () => {
 	assertEquals(
 		classifyCreateRefusal({
 			message: TEAM_PERSONA_REFUSAL,

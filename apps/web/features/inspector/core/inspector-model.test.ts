@@ -16,6 +16,7 @@ import {
 	workspaceCommand,
 } from "./inspector-model.ts";
 import { createInspectorShell, resolveShellOptions } from "./inspector-shell.ts";
+import { test } from "@projective/testing";
 
 const ID = "f3f21bc4-161f-4c1a-94d9-d1d0376bc346";
 const SLUG = "fil-abcdefghjk";
@@ -62,28 +63,28 @@ function asset(overrides: Partial<InspectAsset> = {}): InspectAsset {
 	});
 }
 
-Deno.test("metaLine joins category, upper-cased extension and size", () => {
+test("metaLine joins category, upper-cased extension and size", () => {
 	assertEquals(metaLine(asset()), "Image · PNG · 29.6 KB");
 	assertEquals(metaLine(asset({ ext: "" })), "Image · 29.6 KB");
 });
 
-Deno.test("exactBytes groups digits and handles the singular", () => {
+test("exactBytes groups digits and handles the singular", () => {
 	assertEquals(exactBytes(30316), "30,316 bytes");
 	assertEquals(exactBytes(1), "1 byte");
 });
 
-Deno.test("shortHash keeps short hashes and elides long ones", () => {
+test("shortHash keeps short hashes and elides long ones", () => {
 	assertEquals(shortHash("abc"), "abc");
 	assertEquals(shortHash("0123456789abcdefghijklmnop"), "0123456789…klmnop");
 });
 
-Deno.test("visibilityText says 'Only you' only to the manager", () => {
+test("visibilityText says 'Only you' only to the manager", () => {
 	assertEquals(visibilityText({ visibility: "private", canManage: true }), "Only you");
 	assertEquals(visibilityText({ visibility: "private", canManage: false }), "Private");
 	assertEquals(visibilityText({ visibility: "link", canManage: false }), "Anyone with the link");
 });
 
-Deno.test("fileDetails omits absent facts and appends canvas facts", () => {
+test("fileDetails omits absent facts and appends canvas facts", () => {
 	const rows = fileDetails(asset(), [{ label: "Aspect ratio", value: "16:9" }, {
 		label: "Empty",
 		value: " ",
@@ -99,19 +100,19 @@ Deno.test("fileDetails omits absent facts and appends canvas facts", () => {
 	assertEquals(audio.map((r) => r.key), ["name", "type", "size", "duration", "pages"]);
 });
 
-Deno.test("accessDetails shows downloads only when the count is visible", () => {
+test("accessDetails shows downloads only when the count is visible", () => {
 	assertEquals(accessDetails(asset()).map((r) => r.key), ["visibility", "downloads"]);
 	assertEquals(accessDetails(asset({ downloadCount: null })).map((r) => r.key), ["visibility"]);
 });
 
-Deno.test("accessDetails follows a tier saved after the page painted", () => {
+test("accessDetails follows a tier saved after the page painted", () => {
 	const owned = asset({ visibility: "private", canManage: true });
 	assertEquals(accessDetails(owned)[0].value, "Only you");
 	assertEquals(accessDetails(owned, "restricted")[0].value, "Specific people");
 	assertEquals(accessDetails(asset({ canManage: false }), "restricted")[0].value, "Shared with you");
 });
 
-Deno.test("inspectorLink carries the share slug only for share access", () => {
+test("inspectorLink carries the share slug only for share access", () => {
 	const origin = "https://projective.example";
 	assertEquals(inspectorLink(origin, asset({ share: "abc" })), `${origin}/inspect/${SLUG}`);
 	assertEquals(
@@ -123,7 +124,7 @@ Deno.test("inspectorLink carries the share slug only for share access", () => {
 	);
 });
 
-Deno.test("absoluteLink prefixes same-origin paths only", () => {
+test("absoluteLink prefixes same-origin paths only", () => {
 	assertEquals(absoluteLink("https://p.example", "/share/x"), "https://p.example/share/x");
 	assertEquals(absoluteLink("https://p.example", "share/x"), "https://p.example/share/x");
 	assertEquals(
@@ -132,7 +133,7 @@ Deno.test("absoluteLink prefixes same-origin paths only", () => {
 	);
 });
 
-Deno.test("initialPanelOpen: closed on mobile, else the stored choice, else open", () => {
+test("initialPanelOpen: closed on mobile, else the stored choice, else open", () => {
 	assertEquals(initialPanelOpen("1", true), false);
 	assertEquals(initialPanelOpen("0", false), false);
 	assertEquals(initialPanelOpen("1", false), true);
@@ -140,7 +141,7 @@ Deno.test("initialPanelOpen: closed on mobile, else the stored choice, else open
 	assertEquals(initialPanelOpen("garbage", false), true);
 });
 
-Deno.test("workspaceCommand maps bare keys and ignores modified presses", () => {
+test("workspaceCommand maps bare keys and ignores modified presses", () => {
 	const stroke = (
 		key: string,
 		mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {},
@@ -158,7 +159,7 @@ Deno.test("workspaceCommand maps bare keys and ignores modified presses", () => 
 	assertEquals(workspaceCommand(stroke("r")), null);
 });
 
-Deno.test("shell: fail moves to error, announce re-fires identical messages, panel toggles", () => {
+test("shell: fail moves to error, announce re-fires identical messages, panel toggles", () => {
 	const shell = createInspectorShell(asset());
 	assertEquals(shell.status.value, "loading");
 	shell.fail("  ");
@@ -184,7 +185,7 @@ Deno.test("shell: fail moves to error, announce re-fires identical messages, pan
 	assertEquals(shell.fullscreen.value, false);
 });
 
-Deno.test("fileOpenHref sends stored files to the inspector and everything else to its URL", () => {
+test("fileOpenHref sends stored files to the inspector and everything else to its URL", () => {
 	assertEquals(
 		fileOpenHref({ slug: SLUG, source: "supabase", status: "uploaded", url: "/x" }),
 		`/inspect/${SLUG}`,
@@ -201,7 +202,7 @@ Deno.test("fileOpenHref sends stored files to the inspector and everything else 
 	assertEquals(fileOpenHref({ source: "supabase", status: "uploaded", url: "/x" }), "/x");
 });
 
-Deno.test("Share hands out the inspector page, which opens only for people with access, while the file is private or restricted", () => {
+test("Share hands out the inspector page, which opens only for people with access, while the file is private or restricted", () => {
 	for (const visibility of ["private", "restricted"] as const) {
 		assertEquals(shareTargetOf(asset(), { visibility, shareUrl: null }), {
 			href: `/inspect/${SLUG}`,
@@ -211,7 +212,7 @@ Deno.test("Share hands out the inspector page, which opens only for people with 
 	assertEquals(shareTargetOf(asset(), { visibility: "link", shareUrl: null }).reach, "with-access");
 });
 
-Deno.test("Share hands out the live share link, or a public file's page, for anyone", () => {
+test("Share hands out the live share link, or a public file's page, for anyone", () => {
 	assertEquals(shareTargetOf(asset(), { visibility: "link", shareUrl: "/share/s1" }), {
 		href: "/share/s1",
 		reach: "anyone",
@@ -226,7 +227,7 @@ Deno.test("Share hands out the live share link, or a public file's page, for any
 	);
 });
 
-Deno.test("Share passes on the share slug a visitor arrived with, which opens for whoever holds it", () => {
+test("Share passes on the share slug a visitor arrived with, which opens for whoever holds it", () => {
 	assertEquals(
 		shareTargetOf(asset({ share: "slug1", access: "share" }), {
 			visibility: "private",
@@ -236,7 +237,7 @@ Deno.test("Share passes on the share slug a visitor arrived with, which opens fo
 	);
 });
 
-Deno.test("shell options default to the standalone page and freeze", () => {
+test("shell options default to the standalone page and freeze", () => {
 	assertEquals(resolveShellOptions(), { urlSync: true, print: true, embedded: false });
 	assertEquals(resolveShellOptions({ embedded: true, print: false }), {
 		urlSync: true,
@@ -254,7 +255,7 @@ Deno.test("shell options default to the standalone page and freeze", () => {
 	assertEquals(embedded.panelOpen.value, false);
 });
 
-Deno.test("embedDetails drops the name by default and honours omitted keys", () => {
+test("embedDetails drops the name by default and honours omitted keys", () => {
 	const facts = [{ label: "Aspect ratio", value: "16:9" }];
 	assertEquals(embedDetails(asset(), facts).map((r) => r.key), [
 		"type",

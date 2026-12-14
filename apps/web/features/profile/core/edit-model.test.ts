@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { ProfileEditModel } from "@projective/types/profile";
 import { draftOf, errorFor, errorsFromIssues, isDirty, patchOf } from "./edit-model.ts";
+import { test } from "@projective/testing";
 
 const SECTIONS = {
 	identity: true,
@@ -54,13 +55,13 @@ function model(): ProfileEditModel {
 	};
 }
 
-Deno.test("an untouched draft sends nothing", () => {
+test("an untouched draft sends nothing", () => {
 	const base = draftOf(model());
 	assertEquals(patchOf(base, draftOf(model()), SECTIONS, true), {});
 	assertEquals(isDirty(base, draftOf(model()), SECTIONS, true), false);
 });
 
-Deno.test("only the changed fields and sections travel", () => {
+test("only the changed fields and sections travel", () => {
 	const base = draftOf(model());
 	const draft = { ...base, headline: " Analytical engines ", skills: ["Mathematics", " Poetry "] };
 	assertEquals(patchOf(base, draft, SECTIONS, true), {
@@ -69,7 +70,7 @@ Deno.test("only the changed fields and sections travel", () => {
 	});
 });
 
-Deno.test("a current role drops its end year, and verification never travels", () => {
+test("a current role drops its end year, and verification never travels", () => {
 	const base = draftOf(model());
 	const draft = {
 		...base,
@@ -83,7 +84,7 @@ Deno.test("a current role drops its end year, and verification never travels", (
 });
 
 // #region Months
-Deno.test("an unset month is no edit, whether the row omits it or holds null", () => {
+test("an unset month is no edit, whether the row omits it or holds null", () => {
 	const stored = model();
 	stored.experience = stored.experience.map((e) => ({ ...e, startMonth: null, endMonth: null }));
 	const base = draftOf(stored);
@@ -104,7 +105,7 @@ Deno.test("an unset month is no edit, whether the row omits it or holds null", (
 	assertEquals(isDirty(base, reordered, SECTIONS, true), false);
 });
 
-Deno.test("a month change travels with the whole list", () => {
+test("a month change travels with the whole list", () => {
 	const base = draftOf(model());
 	const draft = { ...base, experience: base.experience.map((e) => ({ ...e, startMonth: 3 })) };
 	const patch = patchOf(base, draft, SECTIONS, true);
@@ -112,7 +113,7 @@ Deno.test("a month change travels with the whole list", () => {
 	assertEquals(patch.experience?.[0].endMonth, null);
 });
 
-Deno.test("a current role drops its end month with its end year", () => {
+test("a current role drops its end month with its end year", () => {
 	const base = draftOf(model());
 	const draft = {
 		...base,
@@ -122,7 +123,7 @@ Deno.test("a current role drops its end month with its end year", () => {
 	assertEquals([sent?.startMonth, sent?.endYear, sent?.endMonth], [3, null, null]);
 });
 
-Deno.test("an ended role keeps its end month; with no end year it sends none", () => {
+test("an ended role keeps its end month; with no end year it sends none", () => {
 	const base = draftOf(model());
 	const ended = {
 		...base,
@@ -142,7 +143,7 @@ Deno.test("an ended role keeps its end month; with no end year it sends none", (
 	assertEquals([sent?.endYear, sent?.endMonth], [null, null]);
 });
 
-Deno.test("a certification stored without months is untouched by a draft that holds nulls", () => {
+test("a certification stored without months is untouched by a draft that holds nulls", () => {
 	const base = draftOf(model());
 	const nulls = {
 		...base,
@@ -156,7 +157,7 @@ Deno.test("a certification stored without months is untouched by a draft that ho
 	assertEquals(isDirty(base, nulls, SECTIONS, true), false);
 });
 
-Deno.test("a certification's issue month travels; an expiry month with no expiry year does not", () => {
+test("a certification's issue month travels; an expiry month with no expiry year does not", () => {
 	const base = draftOf(model());
 	const draft = {
 		...base,
@@ -181,7 +182,7 @@ Deno.test("a certification's issue month travels; an expiry month with no expiry
 	assertEquals([kept?.expiresYear, kept?.expiresMonth], ["2024", 6]);
 });
 
-Deno.test("a qualification's months travel; an end month with no end year does not", () => {
+test("a qualification's months travel; an end month with no end year does not", () => {
 	const stored = model();
 	stored.education = [{
 		id: "2c1d0e9f-8a7b-4c6d-9e5f-4a3b2c1d0e9f",
@@ -208,19 +209,19 @@ Deno.test("a qualification's months travel; an end month with no end year does n
 });
 // #endregion
 
-Deno.test("an entity edits its name, never first/last", () => {
+test("an entity edits its name, never first/last", () => {
 	const base = draftOf({ ...model(), ownerType: "team", name: "Crew" });
 	const draft = { ...base, name: "Crew Two", firstName: "Ignored" };
 	assertEquals(patchOf(base, draft, SECTIONS, false), { name: "Crew Two" });
 });
 
-Deno.test("a section this kind cannot edit is never sent", () => {
+test("a section this kind cannot edit is never sent", () => {
 	const base = draftOf(model());
 	const draft = { ...base, skills: ["New"] };
 	assertEquals(patchOf(base, draft, { ...SECTIONS, skills: false }, true), {});
 });
 
-Deno.test("errors resolve by field, then by row", () => {
+test("errors resolve by field, then by row", () => {
 	const errors = errorsFromIssues([
 		{ path: ["experience", 0, "startYear"], message: "Use a four-digit year." },
 		{ path: ["certifications", 1], message: "Check the link." },

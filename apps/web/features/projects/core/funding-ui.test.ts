@@ -12,6 +12,7 @@ import {
 	previewFunding,
 	previewPrepaidStages,
 } from "./funding-ui.ts";
+import { test } from "@projective/testing";
 
 /*
  * The funding line tells a client to pay and a freelancer whether to start. The copy and the one
@@ -34,7 +35,7 @@ function f(over: Partial<FundingStatus> = {}): FundingStatus {
 const line = (funding: FundingStatus, side: "client" | "provider" = "client", extra = {}) =>
 	fundingSentence({ funding, side, freelancer: "Ana", dateLabel: null, ...extra });
 
-Deno.test("client copy, one sentence per state", () => {
+test("client copy, one sentence per state", () => {
 	assertEquals(
 		line(f({ state: "draft", nextAction: "describe" })),
 		"Add a description to make this payable.",
@@ -70,7 +71,7 @@ Deno.test("client copy, one sentence per state", () => {
 	);
 });
 
-Deno.test("a ticket paid ahead of its claim asks the client for nothing", () => {
+test("a ticket paid ahead of its claim asks the client for nothing", () => {
 	const ahead = f({
 		state: "draft",
 		nextAction: "none",
@@ -80,7 +81,7 @@ Deno.test("a ticket paid ahead of its claim asks the client for nothing", () => 
 	assertEquals(fundingAction(ahead, "client"), null);
 });
 
-Deno.test("freelancer copy: wait until funded, then start", () => {
+test("freelancer copy: wait until funded, then start", () => {
 	assertEquals(line(f(), "provider"), "Waiting for the client to fund this. Don't start yet.");
 	assertEquals(
 		line(f({ state: "processing" }), "provider"),
@@ -89,7 +90,7 @@ Deno.test("freelancer copy: wait until funded, then start", () => {
 	assertEquals(line(f({ state: "funded", canStart: true }), "provider"), "Funded. You can start.");
 });
 
-Deno.test("one control per state, and a blocked Start explains itself", () => {
+test("one control per state, and a blocked Start explains itself", () => {
 	assertEquals(fundingAction(f(), "client"), "fund");
 	assertEquals(fundingAction(f({ state: "in_review", nextAction: "review" }), "client"), "review");
 	assertEquals(
@@ -102,19 +103,19 @@ Deno.test("one control per state, and a blocked Start explains itself", () => {
 	assertEquals(fundingAction(f({ state: "in_review" }), "provider"), null);
 });
 
-Deno.test("a priced ticket nobody has bought is tagged Needs funding; Draft keeps meaning not payable", () => {
+test("a priced ticket nobody has bought is tagged Needs funding; Draft keeps meaning not payable", () => {
 	assertEquals(fundingTagState(f({ state: "draft", nextAction: "fund" })), "needs_funding");
 	assertEquals(fundingTagState(f({ state: "draft", nextAction: "describe" })), "draft");
 	assertEquals(fundingTagState(f({ state: "funded", nextAction: "start_work" })), "funded");
 });
 
-Deno.test("the dev preview forces a state but keeps the real amount", () => {
+test("the dev preview forces a state but keeps the real amount", () => {
 	const forced = previewFunding(f(), "funded");
 	assertEquals([forced.state, forced.canStart, forced.amountLabel], ["funded", true, "$450"]);
 	assertEquals(previewFunding(f(), "auto"), f());
 });
 
-Deno.test("O·WP6 L-08: the money sentence states the server's ask, each currency's total apart", () => {
+test("O·WP6 L-08: the money sentence states the server's ask, each currency's total apart", () => {
 	const fmt = (minor: number, currency: string) => `${currency} ${minor}`;
 	assertEquals(fundingAskSentence(null, fmt), null);
 	assertEquals(fundingAskSentence({ count: 0, ids: [], totals: [] }, fmt), null);
@@ -139,7 +140,7 @@ Deno.test("O·WP6 L-08: the money sentence states the server's ask, each currenc
 	);
 });
 
-Deno.test("business billing variants: auto-funded from wallet, and the invoice date on a release", () => {
+test("business billing variants: auto-funded from wallet, and the invoice date on a release", () => {
 	assertEquals(
 		line(f({ state: "funded", nextAction: "start_work", autoFunded: true })),
 		"Auto-funded from wallet: $450 held in escrow. Ana can start.",
@@ -157,7 +158,7 @@ Deno.test("business billing variants: auto-funded from wallet, and the invoice d
 	);
 });
 
-Deno.test("a session seat speaks its own lifecycle: reserved → confirmed → released after the session", () => {
+test("a session seat speaks its own lifecycle: reserved → confirmed → released after the session", () => {
 	const seat = (funding: FundingStatus, side: "client" | "provider" = "client") =>
 		fundingSentence({
 			funding,
@@ -199,7 +200,7 @@ Deno.test("a session seat speaks its own lifecycle: reserved → confirmed → r
 	);
 });
 
-Deno.test("a Draft ticket offers its next step; a payable, prepaid or later one offers none", () => {
+test("a Draft ticket offers its next step; a payable, prepaid or later one offers none", () => {
 	assertEquals(draftStep(f({ state: "draft", nextAction: "describe" })), "describe");
 	assertEquals(draftStep(f({ state: "draft", nextAction: "set_price" })), "price");
 	assertEquals(draftStep(f({ state: "draft", nextAction: "fund" })), null);
@@ -207,14 +208,14 @@ Deno.test("a Draft ticket offers its next step; a payable, prepaid or later one 
 	assertEquals(draftStep(f({ state: "needs_funding", nextAction: "fund" })), null);
 });
 
-Deno.test("prepaid later stages are named in one sentence (Decision #430)", () => {
+test("prepaid later stages are named in one sentence (Decision #430)", () => {
 	assertEquals(prepaidSentence([]), null);
 	assertEquals(prepaidSentence(["Design"]), "Design is prepaid.");
 	assertEquals(prepaidSentence(["Design", "Build"]), "Design and Build are prepaid.");
 	assertEquals(prepaidSentence(["Design", "Build", "QA"]), "Design, Build and QA are prepaid.");
 });
 
-Deno.test("the prepaid-stage preview replaces the real ids only when forced", () => {
+test("the prepaid-stage preview replaces the real ids only when forced", () => {
 	assertEquals(previewPrepaidStages(["b"], "auto", ["b", "c"]), ["b"]);
 	assertEquals(previewPrepaidStages(undefined, undefined, ["b"]), []);
 	assertEquals(previewPrepaidStages(["b"], "none", ["b", "c"]), []);
@@ -223,7 +224,7 @@ Deno.test("the prepaid-stage preview replaces the real ids only when forced", ()
 	assertEquals(previewPrepaidStages(["c"], "some", []), []);
 });
 
-Deno.test("a refunded prepaid stage is named with what came back, or the refusal (Decision #556)", () => {
+test("a refunded prepaid stage is named with what came back, or the refusal (Decision #556)", () => {
 	const card = { stages: [{ stageId: "b", name: "Build" }] } as Parameters<
 		typeof prepaidRefundNotice
 	>[0];
@@ -244,7 +245,7 @@ Deno.test("a refunded prepaid stage is named with what came back, or the refusal
 	);
 });
 
-Deno.test("the stage editor says how many tickets keep the price they prepaid at (Decision #556)", () => {
+test("the stage editor says how many tickets keep the price they prepaid at (Decision #556)", () => {
 	assertEquals(prepaidPriceHint(undefined), null);
 	assertEquals(prepaidPriceHint(0), null);
 	assertEquals(prepaidPriceHint(1), "1 ticket prepaid here keeps the price it was bought at.");

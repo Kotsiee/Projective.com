@@ -29,11 +29,12 @@ import {
 	ZOOM_RANGE_DEFAULT,
 	zoomedScrollX,
 } from "./time-scale.ts";
+import { test } from "@projective/testing";
 
 const ORIGIN = Date.parse("2026-07-13T00:00:00Z");
 
 // #region Time ⇄ pixels
-Deno.test("xOfMs / msAtX — round-trip at every zoom the tiers span", () => {
+test("xOfMs / msAtX — round-trip at every zoom the tiers span", () => {
 	for (const ppd of [PX_PER_DAY_MIN, 1.5, 6, 26, 44, 300, 800, 1600, PX_PER_DAY_MAX]) {
 		for (
 			const ms of [ORIGIN - 400 * DAY, ORIGIN, ORIGIN + 17 * HOUR + 23 * MIN, ORIGIN + 900 * DAY]
@@ -44,13 +45,13 @@ Deno.test("xOfMs / msAtX — round-trip at every zoom the tiers span", () => {
 	}
 });
 
-Deno.test("xOfMs — one day is exactly pxPerDay wide and the origin sits at zero", () => {
+test("xOfMs — one day is exactly pxPerDay wide and the origin sits at zero", () => {
 	assertEquals(xOfMs(ORIGIN, ORIGIN, 44), 0);
 	assertEquals(xOfMs(ORIGIN + DAY, ORIGIN, 44), 44);
 	assertEquals(xOfMs(ORIGIN - 2 * DAY, ORIGIN, 10), -20);
 });
 
-Deno.test("clampZoom — bounded, and a non-finite request lands on the default rather than NaN", () => {
+test("clampZoom — bounded, and a non-finite request lands on the default rather than NaN", () => {
 	assertEquals(clampZoom(0.0001), PX_PER_DAY_MIN);
 	assertEquals(clampZoom(1e9), PX_PER_DAY_MAX);
 	assertEquals(clampZoom(44), 44);
@@ -58,14 +59,14 @@ Deno.test("clampZoom — bounded, and a non-finite request lands on the default 
 	assertEquals(clampZoom(50, [10, 20]), 20);
 });
 
-Deno.test("daysVisible — a viewport's width in days, zero at a degenerate zoom", () => {
+test("daysVisible — a viewport's width in days, zero at a degenerate zoom", () => {
 	assertEquals(daysVisible(880, 44), 20);
 	assertEquals(daysVisible(880, 0), 0);
 });
 // #endregion
 
 // #region The zoom anchor
-Deno.test("zoomedScrollX — the instant under the cursor does not move across a zoom", () => {
+test("zoomedScrollX — the instant under the cursor does not move across a zoom", () => {
 	const scrollX = 1234.5;
 	const viewX = 317;
 	for (const from of [8, 44, 300]) {
@@ -77,7 +78,7 @@ Deno.test("zoomedScrollX — the instant under the cursor does not move across a
 	}
 });
 
-Deno.test("zoomedScrollX — twenty compounding notches through one captured anchor never drift", () => {
+test("zoomedScrollX — twenty compounding notches through one captured anchor never drift", () => {
 	// The whole reason the anchor is captured once: re-deriving it from the previous step's offset
 	// feeds every step's rounding into the next. Solved from the captured instant, the error at the
 	// twentieth notch is the error at the first.
@@ -94,7 +95,7 @@ Deno.test("zoomedScrollX — twenty compounding notches through one captured anc
 // #endregion
 
 // #region Tiers
-Deno.test("tierFor — the header only ever gets FINER as the zoom deepens", () => {
+test("tierFor — the header only ever gets FINER as the zoom deepens", () => {
 	let prevBottom = Number.POSITIVE_INFINITY;
 	let prevTop = Number.POSITIVE_INFINITY;
 	for (let ppd = PX_PER_DAY_MIN; ppd <= PX_PER_DAY_MAX; ppd *= 1.05) {
@@ -107,7 +108,7 @@ Deno.test("tierFor — the header only ever gets FINER as the zoom deepens", () 
 	}
 });
 
-Deno.test("tierFor — a bottom cell is never narrower than a two-character label needs", () => {
+test("tierFor — a bottom cell is never narrower than a two-character label needs", () => {
 	// Days at 26px/day, weeks at 6px/day (42px), months at 1.5px/day (~46px), quarters at 0.6 (~55px),
 	// six-hourly at 300px/day (75px), two-hourly at 800 (67px), hourly at 1600 (67px).
 	for (let ppd = PX_PER_DAY_MIN; ppd <= PX_PER_DAY_MAX; ppd *= 1.03) {
@@ -128,13 +129,13 @@ Deno.test("tierFor — a bottom cell is never narrower than a two-character labe
 	}
 });
 
-Deno.test("tierFor — a non-finite zoom resolves to the default tier rather than throwing", () => {
+test("tierFor — a non-finite zoom resolves to the default tier rather than throwing", () => {
 	assertEquals(tierFor(Number.NaN), tierFor(PX_PER_DAY_DEFAULT));
 });
 // #endregion
 
 // #region Ticks
-Deno.test("ticksFor(day) — crosses a spring-forward day as a 23-hour cell and never duplicates a key", () => {
+test("ticksFor(day) — crosses a spring-forward day as a 23-hour cell and never duplicates a key", () => {
 	const tz = "America/New_York";
 	const start = Date.parse("2026-03-06T12:00:00Z");
 	const end = start + 5 * DAY;
@@ -148,7 +149,7 @@ Deno.test("ticksFor(day) — crosses a spring-forward day as a 23-hour cell and 
 	assert(ticks[ticks.length - 1].ms > end, "the last tick is past the range end");
 });
 
-Deno.test("ticksFor(day) — a fall-back day is a 25-hour cell", () => {
+test("ticksFor(day) — a fall-back day is a 25-hour cell", () => {
 	const tz = "Europe/London";
 	const start = Date.parse("2026-10-23T12:00:00Z");
 	const ticks = ticksFor("day", start, start + 5 * DAY, tz);
@@ -156,7 +157,7 @@ Deno.test("ticksFor(day) — a fall-back day is a 25-hour cell", () => {
 	assert(gaps.includes(25 * HOUR), `expected one 25h day, got ${gaps.map((g) => g / HOUR)}`);
 });
 
-Deno.test("ticksFor(hour, step 6) — re-anchors at midnight so a stride lands on 0/6/12/18 across DST", () => {
+test("ticksFor(hour, step 6) — re-anchors at midnight so a stride lands on 0/6/12/18 across DST", () => {
 	const tz = "America/New_York";
 	const start = Date.parse("2026-03-08T00:00:00-05:00");
 	const ticks = ticksFor("hour", start, start + DAY, tz, { hourStep: 6 });
@@ -167,7 +168,7 @@ Deno.test("ticksFor(hour, step 6) — re-anchors at midnight so a stride lands o
 	assertEquals(ticks[0].major, true, "midnight is a major tick");
 });
 
-Deno.test("ticksFor(month) — January is the major boundary, and labels carry three widths", () => {
+test("ticksFor(month) — January is the major boundary, and labels carry three widths", () => {
 	const ticks = ticksFor(
 		"month",
 		Date.parse("2026-11-15T00:00:00Z"),
@@ -183,7 +184,7 @@ Deno.test("ticksFor(month) — January is the major boundary, and labels carry t
 	assertEquals(nov?.major, false);
 });
 
-Deno.test("ticksFor(week) — weeks start on Monday and the week holding the 1st is major", () => {
+test("ticksFor(week) — weeks start on Monday and the week holding the 1st is major", () => {
 	const ticks = ticksFor(
 		"week",
 		Date.parse("2026-07-01T00:00:00Z"),
@@ -197,7 +198,7 @@ Deno.test("ticksFor(week) — weeks start on Monday and the week holding the 1st
 	assertEquals(ticks[1].major, false); // Mon Jul 6
 });
 
-Deno.test("ticksFor(year / quarter) — quarters count from January", () => {
+test("ticksFor(year / quarter) — quarters count from January", () => {
 	const q = ticksFor(
 		"quarter",
 		Date.parse("2026-05-01T00:00:00Z"),
@@ -216,14 +217,14 @@ Deno.test("ticksFor(year / quarter) — quarters count from January", () => {
 	assertEquals(y.map((t) => t.label), ["2026", "2027", "2028"]);
 });
 
-Deno.test("ticksFor — an inverted or non-finite range yields nothing, and a huge one is capped", () => {
+test("ticksFor — an inverted or non-finite range yields nothing, and a huge one is capped", () => {
 	assertEquals(ticksFor("day", 10, 0, "UTC"), []);
 	assertEquals(ticksFor("day", Number.NaN, 0, "UTC"), []);
 	const many = ticksFor("hour", 0, 400 * DAY, "UTC");
 	assert(many.length <= 600, `capped, got ${many.length}`);
 });
 
-Deno.test("unitStart / unitNext — floor and step agree for every unit", () => {
+test("unitStart / unitNext — floor and step agree for every unit", () => {
 	const tz = "Europe/London";
 	const ms = Date.parse("2026-07-17T16:20:00Z");
 	for (const unit of ["hour", "day", "week", "month", "quarter", "year"] as const) {
@@ -237,7 +238,7 @@ Deno.test("unitStart / unitNext — floor and step agree for every unit", () => 
 // #endregion
 
 // #region Weekends
-Deno.test("weekendSpans — only Saturdays and Sundays, merged into one span per weekend", () => {
+test("weekendSpans — only Saturdays and Sundays, merged into one span per weekend", () => {
 	const spans = weekendSpans(
 		Date.parse("2026-07-13T00:00:00Z"),
 		Date.parse("2026-07-27T00:00:00Z"),
@@ -250,13 +251,13 @@ Deno.test("weekendSpans — only Saturdays and Sundays, merged into one span per
 	}
 });
 
-Deno.test("weekendSpans — declines a multi-year range rather than emitting hundreds of slivers", () => {
+test("weekendSpans — declines a multi-year range rather than emitting hundreds of slivers", () => {
 	assertEquals(weekendSpans(0, 5 * 365 * DAY, "UTC"), []);
 });
 // #endregion
 
 // #region Fit + snap + labels
-Deno.test("fitZoom — the range spans the viewport less the pad on each side", () => {
+test("fitZoom — the range spans the viewport less the pad on each side", () => {
 	const range = { start: ORIGIN, end: ORIGIN + 20 * DAY };
 	const ppd = fitZoom(range, 1000, 0.1);
 	assertAlmostEquals(xOfMs(range.end, ORIGIN, ppd) - xOfMs(range.start, ORIGIN, ppd), 800, 1e-9);
@@ -265,7 +266,7 @@ Deno.test("fitZoom — the range spans the viewport less the pad on each side", 
 	assertEquals(fitZoom({ start: ORIGIN, end: ORIGIN + 1e6 * DAY }, 1000), ZOOM_RANGE_DEFAULT[0]);
 });
 
-Deno.test("snapTo — quarter-hours at the hourly tier, the NEARER zoned midnight at a day tier", () => {
+test("snapTo — quarter-hours at the hourly tier, the NEARER zoned midnight at a day tier", () => {
 	const tz = "America/New_York";
 	const hourly = tierFor(1600);
 	assertEquals(
@@ -283,7 +284,7 @@ Deno.test("snapTo — quarter-hours at the hourly tier, the NEARER zoned midnigh
 	assertEquals(snapTo(noon - 2 * HOUR, daily, tz), Date.parse("2026-03-08T05:00:00Z")); // that day's midnight (EST)
 });
 
-Deno.test("durationLabel — reads at the grain a human would say it", () => {
+test("durationLabel — reads at the grain a human would say it", () => {
 	assertEquals(durationLabel(0, 0), "Instant");
 	assertEquals(durationLabel(0, 45 * MIN), "45 min");
 	assertEquals(durationLabel(0, 3 * HOUR + 30 * MIN), "3 h 30 min");
@@ -293,7 +294,7 @@ Deno.test("durationLabel — reads at the grain a human would say it", () => {
 	assertEquals(durationLabel(0, 200 * DAY), "7 mo");
 });
 
-Deno.test("AXIS_LIMIT_DAYS — two centuries each way stays exact in a double at the deepest zoom", () => {
+test("AXIS_LIMIT_DAYS — two centuries each way stays exact in a double at the deepest zoom", () => {
 	const x = xOfMs(ORIGIN + AXIS_LIMIT_DAYS * DAY, ORIGIN, PX_PER_DAY_MAX);
 	assert(Number.isSafeInteger(Math.round(x)));
 });

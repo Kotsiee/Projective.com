@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { type ListingDetail, ListingDetailSchema } from "../catalogue/catalogue.ts";
 import { listingCardItem } from "./listing-card.ts";
+import { test } from "@projective/testing";
 
 // #region Fixture
 function listing(overrides: Record<string, unknown>): ListingDetail {
@@ -75,14 +76,14 @@ function slot(position: number, kind: "image" | "video", src: string, size?: [nu
 // #endregion
 
 // #region Money
-Deno.test("listingCardItem — the card is priced in the listing's own currency", () => {
+test("listingCardItem — the card is priced in the listing's own currency", () => {
 	// Without these two fields the explore card fell back to its USD default, so a pound listing
 	// previewed as dollars beside a console that said pounds.
 	const item = listingCardItem(listing({}));
 	assertEquals([item.currency, item.priceMinor, item.price], ["GBP", 120_000, "£1,200"]);
 });
 
-Deno.test("listingCardItem — minor units follow the currency's exponent", () => {
+test("listingCardItem — minor units follow the currency's exponent", () => {
 	const item = listingCardItem(listing({
 		kind: "product",
 		serviceType: null,
@@ -97,14 +98,14 @@ Deno.test("listingCardItem — minor units follow the currency's exponent", () =
 	]);
 });
 
-Deno.test("listingCardItem — an unpriced listing carries no figure rather than a zero", () => {
+test("listingCardItem — an unpriced listing carries no figure rather than a zero", () => {
 	const item = listingCardItem(listing({ pricing: NO_PRICE }));
 	assertEquals([item.priceMinor, item.price], [undefined, "Set a price"]);
 });
 // #endregion
 
 // #region Media
-Deno.test("listingCardItem — the card's media is the slot-1 cover still", () => {
+test("listingCardItem — the card's media is the slot-1 cover still", () => {
 	const covered = listingCardItem(
 		listing({ media: [slot(2, "video", "/v.mp4"), slot(1, "image", "/cover.webp")] }),
 	);
@@ -113,7 +114,7 @@ Deno.test("listingCardItem — the card's media is the slot-1 cover still", () =
 	assertEquals(uncovered.media, undefined);
 });
 
-Deno.test("listingCardItem — a product tile is sized from its cover, and keeps its masonry weight", () => {
+test("listingCardItem — a product tile is sized from its cover, and keeps its masonry weight", () => {
 	const item = listingCardItem(listing({
 		kind: "product",
 		serviceType: null,
@@ -129,7 +130,7 @@ Deno.test("listingCardItem — a product tile is sized from its cover, and keeps
 // #endregion
 
 // #region Facts
-Deno.test("listingCardItem — a rating appears only with reviews, at one decimal", () => {
+test("listingCardItem — a rating appears only with reviews, at one decimal", () => {
 	assertEquals(listingCardItem(listing({})).rating, undefined);
 	const rated = listingCardItem(listing({
 		metrics: {
@@ -145,7 +146,7 @@ Deno.test("listingCardItem — a rating appears only with reviews, at one decima
 	assertEquals(rated.rating, { asHelper: { value: 4.8, count: 6 } });
 });
 
-Deno.test("listingCardItem — a service whose model is not chosen yet draws as a One-Off", () => {
+test("listingCardItem — a service whose model is not chosen yet draws as a One-Off", () => {
 	// A draft mid-edit: the title field has just been cleared.
 	const item = listingCardItem({ ...listing({ serviceType: null }), title: "" });
 	assertEquals(item.type === "services" && [item.serviceType, item.title], [
@@ -154,7 +155,7 @@ Deno.test("listingCardItem — a service whose model is not chosen yet draws as 
 	]);
 });
 
-Deno.test("listingCardItem — the Newest key is when it went live, else the last edit", () => {
+test("listingCardItem — the Newest key is when it went live, else the last edit", () => {
 	assertEquals(
 		listingCardItem(listing({ listedAt: "2026-08-01T00:00:00Z" })).createdAt,
 		"2026-08-01T00:00:00Z",

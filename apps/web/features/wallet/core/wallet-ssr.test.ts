@@ -18,6 +18,8 @@ import type { WalletContext } from "@server/services/finance/wallet-scope.ts";
 import type { State } from "@web/utils/state.ts";
 import { resolveWalletHome, walletLaneSeedFor } from "./wallet-ssr.ts";
 import type { WalletView } from "./wallet-model.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Harness
 /** Run `fn` against a database that answers every request with a 500, recording each request. */
@@ -30,7 +32,7 @@ async function offline(fn: (requests: string[]) => Promise<void>): Promise<void>
 		STRIPE_SECRET_KEY: undefined,
 	};
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(env)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(env)) prior.set(key, process.env[key]);
 	const realFetch = globalThis.fetch;
 	const realError = console.error;
 	const requests: string[] = [];
@@ -46,16 +48,16 @@ async function offline(fn: (requests: string[]) => Promise<void>): Promise<void>
 	console.error = () => {};
 	try {
 		for (const [key, value] of Object.entries(env)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn(requests);
 	} finally {
 		globalThis.fetch = realFetch;
 		console.error = realError;
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -96,7 +98,7 @@ const PAGES: readonly [string, WalletView][] = [
 // #endregion
 
 // #region One resolution per render
-Deno.test("WP2: every wallet page resolves its context once, and the lane beside it reads nothing", () =>
+test("WP2: every wallet page resolves its context once, and the lane beside it reads nothing", () =>
 	offline(async (requests) => {
 		for (const [path, view] of PAGES) {
 			requests.length = 0;
@@ -150,7 +152,7 @@ function counting(failing: string[] = []) {
 	return { reads, resolutions: () => resolved };
 }
 
-Deno.test("WP2: the page keeps what the lane paints — its overview, the resolved wallet and its schedules", () =>
+test("WP2: the page keeps what the lane paints — its overview, the resolved wallet and its schedules", () =>
 	offline(async (requests) => {
 		const url = new URL(`http://localhost/wallet?w=team:${TEAM}`);
 		const state: Pick<State, "walletLane"> = {};
@@ -174,7 +176,7 @@ Deno.test("WP2: the page keeps what the lane paints — its overview, the resolv
 		assertEquals([fake.resolutions(), resolutions(requests)], [1, 0]);
 	}));
 
-Deno.test("WP2: a part the page could not read is drawn by the lane exactly as its own failed read was", () =>
+test("WP2: a part the page could not read is drawn by the lane exactly as its own failed read was", () =>
 	offline(async () => {
 		const url = new URL(`http://localhost/wallet?w=team:${TEAM}`);
 		const seedWith = async (failing: string[]) => {

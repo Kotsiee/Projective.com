@@ -14,6 +14,8 @@ import {
 	setPayout,
 } from "./wallet-actions.ts";
 import type { WalletAccount, WalletContext } from "./wallet-scope.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const FOREIGN = "business:7c2d9e8f-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
 
@@ -52,7 +54,7 @@ function contextOf(
 	return { requested, resolved, target, accounts: [PERSONAL] } as unknown as WalletContext;
 }
 
-Deno.test("an action naming a wallet the viewer cannot open is refused before any door (Audit R5)", () => {
+test("an action naming a wallet the viewer cannot open is refused before any door (Audit R5)", () => {
 	// The read fell back to the personal wallet; the action must not run there.
 	const out = actionTarget(contextOf(FOREIGN, "personal", PERSONAL));
 	assert(!("account" in out), "no account comes back, so no door is called and nothing moves");
@@ -63,7 +65,7 @@ Deno.test("an action naming a wallet the viewer cannot open is refused before an
 	]);
 });
 
-Deno.test("an action on the wallet it names runs there; the rollup stays read-only", () => {
+test("an action on the wallet it names runs there; the rollup stays read-only", () => {
 	const own = actionTarget(contextOf("personal", "personal", PERSONAL));
 	assert("account" in own);
 	assertEquals(own.account, PERSONAL);
@@ -85,14 +87,14 @@ async function moneyOn(fn: () => Promise<void>): Promise<void> {
 		FINANCE_BACKEND_LIVE: "true",
 		USE_MOCKS: "false",
 		VITE_USE_MOCKS: undefined,
-		SUPABASE_URL: Deno.env.get("SUPABASE_URL") ?? "http://127.0.0.1:59999",
-		SUPABASE_ANON_KEY: Deno.env.get("SUPABASE_ANON_KEY") ?? "anon-key",
+		SUPABASE_URL: process.env.SUPABASE_URL ?? "http://127.0.0.1:59999",
+		SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "anon-key",
 	};
-	const prior = new Map(Object.keys(vars).map((key) => [key, Deno.env.get(key)]));
+	const prior = new Map(Object.keys(vars).map((key) => [key, process.env[key]]));
 	const apply = (values: Iterable<[string, string | undefined]>) => {
 		for (const [key, value] of values) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	apply(Object.entries(vars));
@@ -109,7 +111,7 @@ const ACTOR = {
 	contextType: "personal",
 } as ReadActor;
 
-Deno.test("a vault scope with no context id is refused, never read as the personal wallet", () =>
+test("a vault scope with no context id is refused, never read as the personal wallet", () =>
 	moneyOn(async () => {
 		const split = await distribute(
 			{
@@ -142,7 +144,7 @@ const SCHEDULE: PayoutScheduleInput = {
 	instant: false,
 };
 
-Deno.test("every payout mode reaches the wallet: no mode is locked now that schedules run", () =>
+test("every payout mode reaches the wallet: no mode is locked now that schedules run", () =>
 	moneyOn(async () => {
 		assertFalse("schedule_not_running" in LOCK_REASON, "the schedule lock is gone (DB4)");
 		for (const mode of ["scheduled_weekly", "scheduled_monthly", "threshold"] as const) {
@@ -156,7 +158,7 @@ Deno.test("every payout mode reaches the wallet: no mode is locked now that sche
 		}
 	}));
 
-Deno.test("the save door's refusals: Instant is planned, authority and a field are worded", () => {
+test("the save door's refusals: Instant is planned, authority and a field are worded", () => {
 	const instant = payoutScheduleRefusal({
 		code: "0A000",
 		message: "instant_payout_planned: Instant payouts are planned and not available yet",
@@ -184,7 +186,7 @@ Deno.test("the save door's refusals: Instant is planned, authority and a field a
 	assertEquals(Object.keys(destination.errors ?? {}), ["destinationId"]);
 });
 
-Deno.test("enrolling in the smoother is locked while it is planned; leaving it never is", () =>
+test("enrolling in the smoother is locked while it is planned; leaving it never is", () =>
 	moneyOn(async () => {
 		const enrol = await enrolSmoother(
 			{ targetMonthlyMinor: 300_000, currency: "USD" },
@@ -233,7 +235,7 @@ function scheduleOf(account: WalletAccount, input: PayoutScheduleInput) {
 	return out;
 }
 
-Deno.test("a multi-currency account saves the schedule in the currency it named", () => {
+test("a multi-currency account saves the schedule in the currency it named", () => {
 	assertEquals(scheduleOf(TWO_CURRENCIES, { ...SCHEDULE, currency: "eur" }).p_currency, "EUR");
 	assertEquals(
 		scheduleOf(TWO_CURRENCIES, {
@@ -262,7 +264,7 @@ Deno.test("a multi-currency account saves the schedule in the currency it named"
 	assertEquals(["ok" in absent && absent.ok, "status" in absent && absent.status], [false, 409]);
 });
 
-Deno.test("a missing currency is the wallet's only one, and on a multi-currency wallet fails closed", () => {
+test("a missing currency is the wallet's only one, and on a multi-currency wallet fails closed", () => {
 	assertEquals(scheduleOf(PERSONAL, SCHEDULE).p_currency, "USD", "one currency: nothing to guess");
 	const unnamed = payoutScheduleArgs(TWO_CURRENCIES, SCHEDULE);
 	assert("ok" in unnamed && !unnamed.ok, "two currencies: refused, never a guess");
@@ -276,7 +278,7 @@ Deno.test("a missing currency is the wallet's only one, and on a multi-currency 
 // #endregion
 
 // #region Recurring rules (FCA A13)
-Deno.test("each recurring-rule action asks the door for its one change", () => {
+test("each recurring-rule action asks the door for its one change", () => {
 	const target = {
 		scope: "personal" as const,
 		contextId: "",
@@ -294,7 +296,7 @@ Deno.test("each recurring-rule action asks the door for its one change", () => {
 	});
 });
 
-Deno.test("a resume or a new amount says the charge now runs on the editor's authority", () => {
+test("a resume or a new amount says the charge now runs on the editor's authority", () => {
 	const target = {
 		scope: "personal" as const,
 		contextId: "",
@@ -320,7 +322,7 @@ Deno.test("a resume or a new amount says the charge now runs on the editor's aut
 });
 // #endregion
 
-Deno.test("a pot save asks the door for exactly the pot named, on the wallet resolved", () => {
+test("a pot save asks the door for exactly the pot named, on the wallet resolved", () => {
 	const args = savePotArgs({
 		scope: "personal",
 		contextId: "",

@@ -34,6 +34,8 @@ import {
 	LANDING_SHELL_ISLANDS,
 	pageIslands,
 } from "./js-budget.ts";
+import { test } from "@projective/testing";
+import { type Dirent, readdirSync, readFileSync } from "node:fs";
 
 // #region Fixture tree
 const FIXTURE_FILES: Readonly<Record<string, string>> = {
@@ -91,14 +93,14 @@ const FIXTURE: WalkOptions = {
 // #endregion
 
 // #region Walk on the fixture
-Deno.test("joinPath folds . and .. with forward slashes", () => {
+test("joinPath folds . and .. with forward slashes", () => {
 	assertEquals(
 		joinPath("apps/web/features/a/components", "../islands/./B.tsx"),
 		"apps/web/features/a/islands/B.tsx",
 	);
 });
 
-Deno.test("isIslandPath matches scripts under islands/, not their tests or stylesheets", () => {
+test("isIslandPath matches scripts under islands/, not their tests or stylesheets", () => {
 	assert(isIslandPath("apps/web/features/a/islands/A.island.tsx"));
 	assert(isIslandPath("packages/ui/fields/islands/Input.tsx"));
 	assert(!isIslandPath("apps/web/features/a/islands/A.test.ts"));
@@ -106,7 +108,7 @@ Deno.test("isIslandPath matches scripts under islands/, not their tests or style
 	assert(!isIslandPath("apps/web/features/a/components/A.tsx"));
 });
 
-Deno.test("createResolver follows relative paths, aliases and package exports, and leaves registries alone", () => {
+test("createResolver follows relative paths, aliases and package exports, and leaves registries alone", () => {
 	const resolve = FIXTURE.resolve;
 	const from = "apps/web/features/site/routes/Page.tsx";
 	assertEquals(
@@ -120,7 +122,7 @@ Deno.test("createResolver follows relative paths, aliases and package exports, a
 	assertEquals(resolve("npm:preact@10", from), null);
 });
 
-Deno.test("parseImports skips type-only and commented imports, keeps side effects, and splits default from names", () => {
+test("parseImports skips type-only and commented imports, keeps side effects, and splits default from names", () => {
 	const imports = parseImports(FIXTURE_FILES["apps/web/features/site/routes/Page.tsx"]);
 	assertEquals(imports.map((statement) => statement.specifier), [
 		"@features/site/components/Shell.tsx",
@@ -135,7 +137,7 @@ Deno.test("parseImports skips type-only and commented imports, keeps side effect
 	assertEquals(imports[3].whole, true);
 });
 
-Deno.test("islandsRenderedBy traces barrel names, stops at islands, and skips lazy imports and the dev tools", () => {
+test("islandsRenderedBy traces barrel names, stops at islands, and skips lazy imports and the dev tools", () => {
 	assertEquals(islandsRenderedBy(["apps/web/features/site/routes/Page.tsx"], FIXTURE), [
 		"apps/web/features/site/islands/Hero.island.tsx",
 		"apps/web/features/site/islands/Newsletter.island.tsx",
@@ -144,7 +146,7 @@ Deno.test("islandsRenderedBy traces barrel names, stops at islands, and skips la
 	]);
 });
 
-Deno.test("islandBindingsOf: a component an island re-exports as its default renders that island anywhere", () => {
+test("islandBindingsOf: a component an island re-exports as its default renders that island anywhere", () => {
 	const files: Readonly<Record<string, string>> = {
 		"apps/web/features/site/routes/Prices.tsx": [
 			'import { Money } from "@projective/ui/display";',
@@ -194,7 +196,7 @@ Deno.test("islandBindingsOf: a component an island re-exports as its default ren
 	assertEquals(islandsRenderedBy(["apps/web/features/site/routes/Prices.tsx"], walk), []);
 });
 
-Deno.test("islandsImportedBy lists only a module's direct island imports", () => {
+test("islandsImportedBy lists only a module's direct island imports", () => {
 	assertEquals(islandsImportedBy("apps/web/features/site/islands/Hero.island.tsx", FIXTURE), [
 		"apps/web/features/site/islands/Inner.island.tsx",
 	]);
@@ -208,7 +210,7 @@ const ROOT = new URL("../../../../../", import.meta.url);
 
 const readRepo: SourceReader = (path) => {
 	try {
-		return Deno.readTextFileSync(new URL(path, ROOT));
+		return readFileSync(new URL(path, ROOT), "utf8");
 	} catch {
 		return null;
 	}
@@ -220,17 +222,17 @@ const SKIPPED_DIRS = new Set(["node_modules", "_fresh", ".vite", "dist", "covera
 /** Every island module under `dir` (repository-relative), recursively. */
 function islandModulesUnder(dir: string): string[] {
 	const out: string[] = [];
-	let entries: Deno.DirEntry[];
+	let entries: Dirent[];
 	try {
-		entries = [...Deno.readDirSync(new URL(`${dir}/`, ROOT))];
+		entries = [...readdirSync(new URL(`${dir}/`, ROOT), { withFileTypes: true })];
 	} catch {
 		return out;
 	}
 	for (const entry of entries) {
 		const path = `${dir}/${entry.name}`;
-		if (entry.isDirectory && !SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith(".")) {
+		if (entry.isDirectory() && !SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith(".")) {
 			out.push(...islandModulesUnder(path));
-		} else if (entry.isFile && isIslandPath(path)) out.push(path);
+		} else if (entry.isFile() && isIslandPath(path)) out.push(path);
 	}
 	return out;
 }
@@ -252,11 +254,11 @@ function repoWalk(): WalkOptions {
 
 const paths = (islands: readonly BudgetIsland[]) => islands.map((island) => island.path).sort();
 
-Deno.test("APP_ISLANDS is exactly what _app.tsx renders on every page", () => {
+test("APP_ISLANDS is exactly what _app.tsx renders on every page", () => {
 	assertEquals(paths(APP_ISLANDS), islandsRenderedBy([ISLAND_SOURCES.app], repoWalk()));
 });
 
-Deno.test("LANDING_LAYOUT_ISLANDS are islands the public layout mounts", () => {
+test("LANDING_LAYOUT_ISLANDS are islands the public layout mounts", () => {
 	const imported = islandsImportedBy(ISLAND_SOURCES.layout, repoWalk());
 	for (const island of LANDING_LAYOUT_ISLANDS) {
 		assert(
@@ -282,7 +284,7 @@ function landingBranch(): string {
 /** An island's component name as the layout imports it: its file name without `.island.tsx`. */
 const componentOf = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\..*$/, "");
 
-Deno.test("the landing branch mounts exactly LANDING_LAYOUT_ISLANDS: no ticket host, no eager chat host", () => {
+test("the landing branch mounts exactly LANDING_LAYOUT_ISLANDS: no ticket host, no eager chat host", () => {
 	const branch = landingBranch();
 	const declared = new Set(LANDING_LAYOUT_ISLANDS.map((island) => island.path));
 	for (const path of islandsImportedBy(ISLAND_SOURCES.layout, repoWalk())) {
@@ -299,7 +301,7 @@ Deno.test("the landing branch mounts exactly LANDING_LAYOUT_ISLANDS: no ticket h
 	);
 });
 
-Deno.test("LANDING_SHELL_ISLANDS and LANDING_FOOTER_ISLANDS are together exactly what LandingShell renders", () => {
+test("LANDING_SHELL_ISLANDS and LANDING_FOOTER_ISLANDS are together exactly what LandingShell renders", () => {
 	const walk = repoWalk();
 	assertEquals(paths(LANDING_FOOTER_ISLANDS), islandsRenderedBy([ISLAND_SOURCES.footer], walk));
 	assertEquals(
@@ -308,24 +310,28 @@ Deno.test("LANDING_SHELL_ISLANDS and LANDING_FOOTER_ISLANDS are together exactly
 	);
 });
 
-Deno.test("every landing page controller has a budget page", () => {
+test("every landing page controller has a budget page", () => {
 	const controllers: string[] = [];
-	for (const entry of Deno.readDirSync(new URL("apps/web/features/landing/routes/", ROOT))) {
-		if (entry.isFile && /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name)) {
+	for (
+		const entry of readdirSync(new URL("apps/web/features/landing/routes/", ROOT), {
+			withFileTypes: true,
+		})
+	) {
+		if (entry.isFile() && /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name)) {
 			controllers.push(`apps/web/features/landing/routes/${entry.name}`);
 		}
 	}
 	assertEquals(LANDING_PAGES.map((page) => page.controller).sort(), controllers.sort());
 });
 
-Deno.test("each budget page lists exactly the islands its controller renders", () => {
+test("each budget page lists exactly the islands its controller renders", () => {
 	const walk = repoWalk();
 	for (const page of LANDING_PAGES) {
 		assertEquals(paths(page.islands), islandsRenderedBy([page.controller], walk), page.path);
 	}
 });
 
-Deno.test("every declared island is an island module that exists, listed once per page", () => {
+test("every declared island is an island module that exists, listed once per page", () => {
 	for (const page of LANDING_PAGES) {
 		const all = pageIslands(page).map((island) => island.path);
 		assertEquals(all.length, new Set(all).size, `${page.path} lists an island twice`);

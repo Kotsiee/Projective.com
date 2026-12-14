@@ -14,6 +14,7 @@ import {
 	requireStepUp,
 	stepUpResponse,
 } from "./sensitive-guard.ts";
+import { test } from "@projective/testing";
 
 /**
  * sensitive-guard_test — the route half of the sensitive-action guard (MFA2, Decision #729): one
@@ -54,7 +55,7 @@ function ports(ageSeconds: number, live: "live" | "revoked" = "live") {
 // #endregion
 
 // #region Answers
-Deno.test("stepUpResponse: a code is asked for with stepUp, the reason and the header", async () => {
+test("stepUpResponse: a code is asked for with stepUp, the reason and the header", async () => {
 	const res = stepUpResponse(
 		new Request("http://localhost/"),
 		fail(401, {
@@ -74,7 +75,7 @@ Deno.test("stepUpResponse: a code is asked for with stepUp, the reason and the h
 	});
 });
 
-Deno.test("stepUpResponse: a revoked session clears the cookies and carries no stepUp", async () => {
+test("stepUpResponse: a revoked session clears the cookies and carries no stepUp", async () => {
 	const res = stepUpResponse(
 		new Request("http://localhost/"),
 		fail(401, { message: STEP_UP_COPY.session_revoked, details: { reason: "session_revoked" } }),
@@ -90,7 +91,7 @@ Deno.test("stepUpResponse: a revoked session clears the cookies and carries no s
 	assertEquals("stepUp" in body, false);
 });
 
-Deno.test("stepUpResponse: any other result is left to the route's own mapper", () => {
+test("stepUpResponse: any other result is left to the route's own mapper", () => {
 	const req = new Request("http://localhost/");
 	assertEquals(stepUpResponse(req, { ok: true, status: 200, data: {} }), null);
 	assertEquals(stepUpResponse(req, fail(401, { message: "Your session has expired." })), null);
@@ -106,7 +107,7 @@ Deno.test("stepUpResponse: any other result is left to the route's own mapper", 
 // #endregion
 
 // #region Guards
-Deno.test("requireSensitive: a live session with a fresh code goes on", async () => {
+test("requireSensitive: a live session with a fresh code goes on", async () => {
 	ports(60);
 	try {
 		assertEquals(await requireSensitive(ctx()), null);
@@ -115,7 +116,7 @@ Deno.test("requireSensitive: a live session with a fresh code goes on", async ()
 	}
 });
 
-Deno.test("requireSensitive: a stale code asks; requireLiveSession alone does not", async () => {
+test("requireSensitive: a stale code asks; requireLiveSession alone does not", async () => {
 	ports(3_600);
 	try {
 		const asked = await requireSensitive(ctx());
@@ -128,7 +129,7 @@ Deno.test("requireSensitive: a stale code asks; requireLiveSession alone does no
 	}
 });
 
-Deno.test("requireSensitive: a revoked session answers before any code is asked for", async () => {
+test("requireSensitive: a revoked session answers before any code is asked for", async () => {
 	ports(3_600, "revoked");
 	try {
 		const res = await requireSensitive(ctx());
@@ -140,7 +141,7 @@ Deno.test("requireSensitive: a revoked session answers before any code is asked 
 	}
 });
 
-Deno.test("requireSensitive: a factorless person goes on only where the action allows it", async () => {
+test("requireSensitive: a factorless person goes on only where the action allows it", async () => {
 	setSessionGuardPortsForTesting({
 		live: () => true,
 		claims: () =>
@@ -166,7 +167,7 @@ Deno.test("requireSensitive: a factorless person goes on only where the action a
 	}
 });
 
-Deno.test("requireSensitive: a guest passes through to the route's own signed-out answer", async () => {
+test("requireSensitive: a guest passes through to the route's own signed-out answer", async () => {
 	let asked = false;
 	setSessionGuardPortsForTesting({
 		claims: () => {

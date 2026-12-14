@@ -15,6 +15,7 @@ import {
 	SUBMISSION_REMINDER_DAYS,
 	submissionAutoApproveAt,
 } from "./submissions.ts";
+import { test } from "@projective/testing";
 
 const lf = (path: string) => readRepoFile(path).replace(/\r\n/g, "\n");
 const PARAMS = lf("supabase/migrations/00005001_seed_platform_params.sql");
@@ -32,7 +33,7 @@ function functionBody(name: string): string {
 	return DOORS.slice(start, DOORS.indexOf("\n$$;", start));
 }
 
-Deno.test("the approve window is the seeded dial and the SQL helper's fallback", () => {
+test("the approve window is the seeded dial and the SQL helper's fallback", () => {
 	const seeded = PARAMS.match(/\('submission_auto_approve_days', '(\d+)'::jsonb/);
 	assert(seeded, "submission_auto_approve_days is not seeded");
 	assertEquals(Number(seeded[1]), SUBMISSION_AUTO_APPROVE_DAYS);
@@ -42,7 +43,7 @@ Deno.test("the approve window is the seeded dial and the SQL helper's fallback",
 	);
 });
 
-Deno.test("the reminder days are the seeded dial and the SQL helper's fallback", () => {
+test("the reminder days are the seeded dial and the SQL helper's fallback", () => {
 	const seeded = PARAMS.match(/\('submission_reminder_days', '(\[[^\]]*\])'::jsonb/);
 	assert(seeded, "submission_reminder_days is not seeded");
 	assertEquals(JSON.parse(seeded[1]), [...SUBMISSION_REMINDER_DAYS]);
@@ -55,7 +56,7 @@ Deno.test("the reminder days are the seeded dial and the SQL helper's fallback",
 	}
 });
 
-Deno.test("the DTO's clock is the sweep's and the serializer's: sent (else created) + the window", () => {
+test("the DTO's clock is the sweep's and the serializer's: sent (else created) + the window", () => {
 	assertStringIncludes(
 		functionBody("projects.fn_auto_approve_stale_submissions"),
 		"AND COALESCE(ss.sent_at, ss.created_at) <= v_cutoff",
@@ -72,7 +73,7 @@ Deno.test("the DTO's clock is the sweep's and the serializer's: sent (else creat
 	assertEquals(submissionAutoApproveAt("not a date"), null);
 });
 
-Deno.test("the label is UTC, and the words follow the unit's state", () => {
+test("the label is UTC, and the words follow the unit's state", () => {
 	assertEquals(formatAutoApproveDate("2026-12-12T23:30:00Z"), "Dec 12, 2026");
 	assertEquals(formatAutoApproveDate("2026-12-31T23:59:59-05:00"), "Jan 1, 2027");
 	assertEquals(formatAutoApproveDate("nope"), null);
@@ -89,7 +90,7 @@ Deno.test("the label is UTC, and the words follow the unit's state", () => {
 	assertEquals(autoApproveText({ status: "pending_review", autoApproveLabel: null }), null);
 });
 
-Deno.test("the reminders are the catalogue's ghosting reminder, armed and cancelled by the row's own trigger", () => {
+test("the reminders are the catalogue's ghosting reminder, armed and cancelled by the row's own trigger", () => {
 	assertStringIncludes(functionBody("projects.fn_arm_submission_reminders"), "'submission.awaiting_review'");
 	assertStringIncludes(
 		functionBody("projects.fn_arm_submission_reminders"),
@@ -103,7 +104,7 @@ Deno.test("the reminders are the catalogue's ghosting reminder, armed and cancel
 	);
 });
 
-Deno.test("the sweep is an hourly job only the service role runs, and a client inserts only unsent drafts", () => {
+test("the sweep is an hourly job only the service role runs, and a client inserts only unsent drafts", () => {
 	assertStringIncludes(JOBS, "('projects-auto-approve-submissions', 'sql', '26 * * * *',");
 	assertStringIncludes(JOBS, "'SELECT projects.fn_auto_approve_stale_submissions();'");
 	assertStringIncludes(

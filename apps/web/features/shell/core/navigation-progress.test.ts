@@ -12,6 +12,7 @@ import {
 	type NavigateFacts,
 	tracksNavigation,
 } from "./navigation-progress.ts";
+import { test } from "@projective/testing";
 
 const HERE = "https://projective.test/explore?q=brand";
 
@@ -27,7 +28,7 @@ function facts(over: Partial<NavigateFacts>): NavigateFacts {
 }
 
 // #region tracksNavigation
-Deno.test("a same-origin page load gets the line, whatever started it", () => {
+test("a same-origin page load gets the line, whatever started it", () => {
 	assertEquals(tracksNavigation(facts({}), HERE), true);
 	assertEquals(tracksNavigation(facts({ navigationType: "replace" }), HERE), true);
 	assertEquals(tracksNavigation(facts({ navigationType: "traverse" }), HERE), true);
@@ -40,13 +41,13 @@ Deno.test("a same-origin page load gets the line, whatever started it", () => {
 	assertEquals(tracksNavigation(facts({ url: "/@theo" }), HERE), true);
 });
 
-Deno.test("a reload is a real round trip and keeps the line; a push onto the same address does not", () => {
+test("a reload is a real round trip and keeps the line; a push onto the same address does not", () => {
 	assertEquals(tracksNavigation(facts({ url: HERE, navigationType: "reload" }), HERE), true);
 	assertEquals(tracksNavigation(facts({ url: HERE, navigationType: "push" }), HERE), false);
 	assertEquals(tracksNavigation(facts({ url: HERE, navigationType: "replace" }), HERE), false);
 });
 
-Deno.test("same-document changes, fragment jumps and downloads never get the line", () => {
+test("same-document changes, fragment jumps and downloads never get the line", () => {
 	assertEquals(tracksNavigation(facts({ sameDocument: true }), HERE), false);
 	assertEquals(
 		tracksNavigation(facts({ url: `${HERE}#reviews`, hashChange: true, sameDocument: true }), HERE),
@@ -55,7 +56,7 @@ Deno.test("same-document changes, fragment jumps and downloads never get the lin
 	assertEquals(tracksNavigation(facts({ download: true }), HERE), false);
 });
 
-Deno.test("other origins, other schemes and /api/ doors never get the line", () => {
+test("other origins, other schemes and /api/ doors never get the line", () => {
 	assertEquals(tracksNavigation(facts({ url: "https://checkout.stripe.com/c/pay" }), HERE), false);
 	assertEquals(tracksNavigation(facts({ url: "mailto:hello@projective.test" }), HERE), false);
 	assertEquals(tracksNavigation(facts({ url: "/api/files/fil-1/download" }), HERE), false);
@@ -64,11 +65,11 @@ Deno.test("other origins, other schemes and /api/ doors never get the line", () 
 // #endregion
 
 // #region Hand-off codec
-Deno.test("a fresh hand-off round-trips to the fraction the outgoing line stood at", () => {
+test("a fresh hand-off round-trips to the fraction the outgoing line stood at", () => {
 	assertEquals(decodeHandoff(encodeHandoff(0.72, 1_000), 1_400), 0.72);
 });
 
-Deno.test("a stale, future-dated, malformed or out-of-range hand-off finishes nothing", () => {
+test("a stale, future-dated, malformed or out-of-range hand-off finishes nothing", () => {
 	assertEquals(decodeHandoff(null, 0), null);
 	assertEquals(decodeHandoff("", 0), null);
 	assertEquals(decodeHandoff("{not json", 0), null);
@@ -110,14 +111,14 @@ function runPrepaint(stored: string | null, now: number): { root: FakeRoot; left
 	return { root, left: store.get(SessionKeys.NAV_PROGRESS_HANDOFF) ?? null };
 }
 
-Deno.test("the pre-paint script marks the root from a fresh hand-off and consumes it once", () => {
+test("the pre-paint script marks the root from a fresh hand-off and consumes it once", () => {
 	const { root, left } = runPrepaint(encodeHandoff(0.72, 1_000), 1_300);
 	assertEquals(root.attrs.get(NAV_PROGRESS_ATTRIBUTE), NAV_PROGRESS_HANDOFF_VALUE);
 	assertEquals(root.props.get(NAV_PROGRESS_FROM_PROPERTY), "0.72");
 	assertEquals(left, null);
 });
 
-Deno.test("the pre-paint script agrees with decodeHandoff on every rejected case", () => {
+test("the pre-paint script agrees with decodeHandoff on every rejected case", () => {
 	for (
 		const [stored, now] of [
 			[encodeHandoff(0.5, 0), 12_000],

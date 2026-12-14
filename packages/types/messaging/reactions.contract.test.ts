@@ -9,6 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { readRepoFile } from "../core/table-contract.ts";
 import { isReactionEmoji, REACTION_EMOJI, ReactToMessageSchema } from "./mod.ts";
+import { test } from "@projective/testing";
 
 const TABLES = readRepoFile("supabase/migrations/00000016_tables_comms.sql").replace(/\r\n/g, "\n");
 const CATALOG = readRepoFile("supabase/migrations/00005010_seed_notification_catalog.sql").replace(
@@ -23,7 +24,7 @@ function reactionsTable(): string {
 	return TABLES.slice(start, TABLES.indexOf("\n);", start));
 }
 
-Deno.test("comms.message_reactions: the emoji CHECK lists exactly REACTION_EMOJI, in order", () => {
+test("comms.message_reactions: the emoji CHECK lists exactly REACTION_EMOJI, in order", () => {
 	const body = reactionsTable();
 	const check = body.match(
 		/CONSTRAINT message_reactions_emoji_set CHECK \(\s*emoji = ANY \(ARRAY\[([^\]]+)\]::text\[\]\)\s*\)/,
@@ -36,13 +37,13 @@ Deno.test("comms.message_reactions: the emoji CHECK lists exactly REACTION_EMOJI
 	assertEquals(listed, [...REACTION_EMOJI]);
 });
 
-Deno.test("comms.message_reactions: no other emoji bound remains to admit free text", () => {
+test("comms.message_reactions: no other emoji bound remains to admit free text", () => {
 	const body = reactionsTable();
 	assertEquals(body.includes("char_length(emoji)"), false);
 	assertEquals((body.match(/CHECK \(\s*emoji/g) ?? []).length, 1);
 });
 
-Deno.test("REACTION_EMOJI: six distinct graphemes, and nothing else is one", () => {
+test("REACTION_EMOJI: six distinct graphemes, and nothing else is one", () => {
 	assertEquals(new Set(REACTION_EMOJI).size, REACTION_EMOJI.length);
 	for (const emoji of REACTION_EMOJI) assert(isReactionEmoji(emoji), emoji);
 	for (const other of ["🙌", "👍🏽", "", "nice", "❤"]) {
@@ -50,7 +51,7 @@ Deno.test("REACTION_EMOJI: six distinct graphemes, and nothing else is one", () 
 	}
 });
 
-Deno.test("ReactToMessageSchema: one chat and one emoji of the set", () => {
+test("ReactToMessageSchema: one chat and one emoji of the set", () => {
 	assert(ReactToMessageSchema.safeParse({ conversationId: "cht-abcdefghjk", emoji: "👍" }).success);
 	assert(
 		ReactToMessageSchema.safeParse({ projectId: "prj-x", channelId: "stg-y", emoji: "✅" }).success,
@@ -71,7 +72,7 @@ Deno.test("ReactToMessageSchema: one chat and one emoji of the set", () => {
 	);
 });
 
-Deno.test("the reaction notice's type is in the seeded catalog, in-app only", () => {
+test("the reaction notice's type is in the seeded catalog, in-app only", () => {
 	const row = CATALOG.match(/\('message\.reaction',[^\n]*\n/);
 	assert(row, "message.reaction is not seeded");
 	assert(row[0].includes("ARRAY['in_app']::comms.notification_channel[]"), row[0]);

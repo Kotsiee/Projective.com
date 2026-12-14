@@ -15,10 +15,11 @@ import {
 	parseView,
 	tabUnread,
 } from "./notification-model.ts";
+import { test } from "@projective/testing";
 
 const [a, b, c] = NOTIFICATION_FIXTURES as NotificationInboxItem[];
 
-Deno.test("deep links decode, and marketing never becomes a tab", () => {
+test("deep links decode, and marketing never becomes a tab", () => {
 	assertEquals(parseTab("money"), "money");
 	assertEquals(parseTab("marketing"), "all");
 	assertEquals(parseView("archived"), "archived");
@@ -38,7 +39,7 @@ Deno.test("deep links decode, and marketing never becomes a tab", () => {
 	assertEquals(parseQuery("x".repeat(140)).length, 100);
 });
 
-Deno.test("tab counts read the sparse summary", () => {
+test("tab counts read the sparse summary", () => {
 	const s = { unread: 4, unseen: 1, total: 9, byCategory: { money: 3 } };
 	assertEquals(tabUnread(s, "all"), 4);
 	assertEquals(tabUnread(s, "money"), 3);
@@ -46,13 +47,13 @@ Deno.test("tab counts read the sparse summary", () => {
 	assertEquals(tabUnread(null, "all"), 0);
 });
 
-Deno.test("the meta line is category · context · time · group", () => {
+test("the meta line is category · context · time · group", () => {
 	const now = Date.parse(c.createdAt) + 3 * 3_600_000;
 	assertEquals(metaLine(c, now), "Messages · 3h ago · 3 updates");
 	assertEquals(metaLine(b, Date.parse(b.createdAt) + 60_000), "Work · Brand system · 1m ago");
 });
 
-Deno.test("a live merge prepends only newer unknown rows and refreshes known ones", () => {
+test("a live merge prepends only newer unknown rows and refreshes known ones", () => {
 	const readB = { ...b, isUnread: false };
 	const merged = mergeHead([b, c], [a, readB]);
 	assertEquals(merged.added, 1);
@@ -62,14 +63,14 @@ Deno.test("a live merge prepends only newer unknown rows and refreshes known one
 	assertEquals(mergeHead([a], [c]).added, 0);
 });
 
-Deno.test("arrivals: total or unseen rising, never a write lowering them", () => {
+test("arrivals: total or unseen rising, never a write lowering them", () => {
 	const s = { unread: 2, unseen: 2, total: 5, byCategory: {} };
 	assertEquals(hasArrivals(null, s), false);
 	assertEquals(hasArrivals(s, { ...s, total: 6 }), true);
 	assertEquals(hasArrivals(s, { ...s, unseen: 0, unread: 1 }), false);
 });
 
-Deno.test("the announcer speaks at once, then sums a burst into one message", () => {
+test("the announcer speaks at once, then sums a burst into one message", () => {
 	using time = new FakeTime(0);
 	const said: string[] = [];
 	const announcer = createAnnouncer((m) => said.push(m), 8_000);

@@ -19,6 +19,7 @@ import {
 	collectWallet,
 	recordCount,
 } from "./data-export-collectors.ts";
+import { test } from "@projective/testing";
 
 const CTX = { origin: "https://projective.test/" };
 const AT = "2026-11-18T10:00:00+00:00";
@@ -27,7 +28,7 @@ function keys(value: unknown): string[] {
 	return value && typeof value === "object" ? Object.keys(value) : [];
 }
 
-Deno.test("profile: keeps the listed fields, drops anything else", () => {
+test("profile: keeps the listed fields, drops anything else", () => {
 	const file = collectProfile({
 		account: {
 			user_id: "u1",
@@ -68,7 +69,7 @@ Deno.test("profile: keeps the listed fields, drops anything else", () => {
 	assertFalse(keys(file).includes("identity_provider_ref"));
 });
 
-Deno.test("emails: every address, nothing else", () => {
+test("emails: every address, nothing else", () => {
 	const file = collectEmails([{
 		email: "a@x.test",
 		is_primary: true,
@@ -79,7 +80,7 @@ Deno.test("emails: every address, nothing else", () => {
 	assertEquals(file, [{ email: "a@x.test", is_primary: true, verified_at: AT, created_at: AT }]);
 });
 
-Deno.test("preferences: display, notifications and categories", () => {
+test("preferences: display, notifications and categories", () => {
 	const file = collectPreferences({
 		display: {
 			theme: "system",
@@ -107,7 +108,7 @@ Deno.test("preferences: display, notifications and categories", () => {
 	assertEquals(file.notification_categories.length, 1);
 });
 
-Deno.test("projects: each project gets the absolute address it opens at", () => {
+test("projects: each project gets the absolute address it opens at", () => {
 	const [project] = collectProjects([{
 		slug: "prj-abc2345678",
 		role: "owner",
@@ -130,7 +131,7 @@ Deno.test("projects: each project gets the absolute address it opens at", () => 
 	assertFalse(keys(project).includes("owner_user_id"));
 });
 
-Deno.test("contributions: the four kinds of work elsewhere", () => {
+test("contributions: the four kinds of work elsewhere", () => {
 	const file = collectContributions({
 		memberships: [{ project_slug: "prj-x", project_title: "X", role: "assignee", joined_at: AT }],
 		stage_assignments: [],
@@ -146,7 +147,7 @@ Deno.test("contributions: the four kinds of work elsewhere", () => {
 	assertEquals(recordCount(file), 2);
 });
 
-Deno.test("messages: sent messages and thread metadata; other participants only by handle", () => {
+test("messages: sent messages and thread metadata; other participants only by handle", () => {
 	const file = collectMessages({
 		direct: [{
 			id: "m1",
@@ -186,7 +187,7 @@ Deno.test("messages: sent messages and thread metadata; other participants only 
 	);
 });
 
-Deno.test("files: a manifest with sign-in links, never a storage path, share slug or signed URL", () => {
+test("files: a manifest with sign-in links, never a storage path, share slug or signed URL", () => {
 	const [entry] = collectFiles([{
 		id: "f1",
 		slug: "fil-abcdefghjk",
@@ -217,12 +218,12 @@ Deno.test("files: a manifest with sign-in links, never a storage path, share slu
 	assertFalse(JSON.stringify(entry).includes("token="));
 });
 
-Deno.test("files and projects refuse a malformed answer instead of exporting nothing", () => {
+test("files and projects refuse a malformed answer instead of exporting nothing", () => {
 	assertThrows(() => collectFiles({ not: "a list" }, CTX));
 	assertThrows(() => collectProjects([null], CTX));
 });
 
-Deno.test("wallet: only a client or earnings wallet, with its ledger", () => {
+test("wallet: only a client or earnings wallet, with its ledger", () => {
 	const file = collectWallet([{
 		id: "w1",
 		kind: "freelancer",
@@ -249,12 +250,12 @@ Deno.test("wallet: only a client or earnings wallet, with its ledger", () => {
 	assertThrows(() => collectWallet([{ ...file[0], kind: "team" }]));
 });
 
-Deno.test("invoices: issued, statements and orders", () => {
+test("invoices: issued, statements and orders", () => {
 	const file = collectInvoices({ issued: [], statements: [], orders: [] });
 	assertEquals(recordCount(file), 0);
 });
 
-Deno.test("reviews: received ones never carry the reviewer", () => {
+test("reviews: received ones never carry the reviewer", () => {
 	const file = collectReviews({
 		written: [],
 		received: [{
@@ -272,12 +273,12 @@ Deno.test("reviews: received ones never carry the reviewer", () => {
 	assertFalse(keys(file.received[0]).includes("reviewer_user_id"));
 });
 
-Deno.test("saved: collections and bookmarks", () => {
+test("saved: collections and bookmarks", () => {
 	const file = collectSaved({ collections: [{ name: "Later", created_at: AT }], bookmarks: [] });
 	assertEquals(file.collections[0].name, "Later");
 });
 
-Deno.test("calendar: entries never carry a meeting link or passcode", () => {
+test("calendar: entries never carry a meeting link or passcode", () => {
 	const file = collectCalendar({
 		entries: [{
 			id: "e1",
@@ -304,7 +305,7 @@ Deno.test("calendar: entries never carry a meeting link or passcode", () => {
 	assertFalse(keys(file.entries[0]).includes("meeting_passcode"));
 });
 
-Deno.test("notifications: never the actor or payload", () => {
+test("notifications: never the actor or payload", () => {
 	const [notice] = collectNotifications([{
 		type: "escrow.released",
 		category: "money",
@@ -323,7 +324,7 @@ Deno.test("notifications: never the actor or payload", () => {
 	assertFalse(keys(notice).includes("payload"));
 });
 
-Deno.test("search: queries and recent views, never an embedding", () => {
+test("search: queries and recent views, never an embedding", () => {
 	const file = collectSearch({
 		queries: [{
 			query: "logo",
@@ -338,7 +339,7 @@ Deno.test("search: queries and recent views, never an embedding", () => {
 	assertFalse(keys(file.queries[0]).includes("query_embedding"));
 });
 
-Deno.test("security: sign-ins, sessions and activity, never a refresh-token key", () => {
+test("security: sign-ins, sessions and activity, never a refresh-token key", () => {
 	const file = collectSecurity({
 		sign_ins: [{ action: "login", provider: "email", ip_address: "127.0.0.1", at: AT }],
 		sessions: [{
@@ -356,13 +357,13 @@ Deno.test("security: sign-ins, sessions and activity, never a refresh-token key"
 	assertFalse(keys(file.sessions[0]).includes("refresh_token_hmac_key"));
 });
 
-Deno.test("collectDomain dispatches every domain", () => {
+test("collectDomain dispatches every domain", () => {
 	for (const domain of DataExportDomain.options) {
 		assertThrows(() => collectDomain(domain, "not a domain answer", CTX), Error, undefined, domain);
 	}
 });
 
-Deno.test("recordCount: a list's length, or an object's arrays plus its single records", () => {
+test("recordCount: a list's length, or an object's arrays plus its single records", () => {
 	assertEquals(recordCount([1, 2, 3]), 3);
 	assertEquals(recordCount({ a: [1, 2], b: { x: 1 }, c: null }), 3);
 	assertEquals(recordCount(null), 0);

@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { once } from "./request-memo.ts";
+import { test } from "@projective/testing";
 
 /** A `run` that counts its calls and answers `value`. */
 function counting<T>(value: T) {
@@ -11,7 +12,7 @@ function counting<T>(value: T) {
 	return { calls, run };
 }
 
-Deno.test("once — regions of one request share one read", async () => {
+test("once — regions of one request share one read", async () => {
 	const url = new URL("https://projective.test/teams/acme");
 	const { calls, run } = counting("roster");
 	const [lane, header] = [once(url, "roster|u1|", run), once(url, "roster|u1|", run)];
@@ -23,14 +24,14 @@ Deno.test("once — regions of one request share one read", async () => {
 	assertEquals(calls.count, 2, "a different key is a different read");
 });
 
-Deno.test("once — two requests never share a read, even for the same href", async () => {
+test("once — two requests never share a read, even for the same href", async () => {
 	const { calls, run } = counting("agenda");
 	await once(new URL("https://projective.test/calendar"), "calendar|u1|", run);
 	await once(new URL("https://projective.test/calendar"), "calendar|u1|", run);
 	assertEquals(calls.count, 2, "the read after a mutation must not be served the earlier answer");
 });
 
-Deno.test("once — a rejection leaves the memo, so a retry in the same request runs again", async () => {
+test("once — a rejection leaves the memo, so a retry in the same request runs again", async () => {
 	const req = new Request("https://projective.test/projects");
 	let calls = 0;
 	const run = () => ++calls === 1 ? Promise.reject(new Error("down")) : Promise.resolve("ok");

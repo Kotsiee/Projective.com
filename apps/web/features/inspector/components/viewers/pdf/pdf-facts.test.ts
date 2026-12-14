@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { documentFacts, pageSizeLabel, parsePdfDate, readPdfInfo } from "./pdf-facts.ts";
+import { test } from "@projective/testing";
 
-Deno.test("parsePdfDate reads full, partial and offset dates", () => {
+test("parsePdfDate reads full, partial and offset dates", () => {
 	assertEquals(parsePdfDate("D:20240315103000Z")?.toISOString(), "2024-03-15T10:30:00.000Z");
 	assertEquals(parsePdfDate("D:20240315103000+02'00'")?.toISOString(), "2024-03-15T08:30:00.000Z");
 	assertEquals(parsePdfDate("D:20240315103000-05'30")?.toISOString(), "2024-03-15T16:00:00.000Z");
@@ -11,7 +12,7 @@ Deno.test("parsePdfDate reads full, partial and offset dates", () => {
 	assertEquals(parsePdfDate("yesterday"), null);
 });
 
-Deno.test("readPdfInfo keeps trimmed strings and ignores everything else", () => {
+test("readPdfInfo keeps trimmed strings and ignores everything else", () => {
 	const info = readPdfInfo({
 		Title: "  Annual   report ",
 		Author: "",
@@ -32,14 +33,14 @@ Deno.test("readPdfInfo keeps trimmed strings and ignores everything else", () =>
 	assertEquals(readPdfInfo({ Title: "x".repeat(400) }).title?.length, 300);
 });
 
-Deno.test("pageSizeLabel names common papers either way up", () => {
+test("pageSizeLabel names common papers either way up", () => {
 	assertEquals(pageSizeLabel(595.28, 841.89), "A4 · 210 × 297 mm");
 	assertEquals(pageSizeLabel(841.89, 595.28), "A4 landscape · 297 × 210 mm");
 	assertEquals(pageSizeLabel(612, 792), "Letter · 8.5 × 11 in");
 	assertEquals(pageSizeLabel(500, 500), "176 × 176 mm");
 });
 
-Deno.test("documentFacts orders the rows and skips unknowns and known page counts", () => {
+test("documentFacts orders the rows and skips unknowns and known page counts", () => {
 	const info = readPdfInfo({ Title: "Plan", PDFFormatVersion: "1.4", Producer: "Skia" });
 	const format = (d: Date) => d.toISOString().slice(0, 10);
 	assertEquals(

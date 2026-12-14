@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { DraftAttachment } from "../types/composer-types.ts";
 import { canShareAsLink, toggleAttachmentMode } from "./composer-model.ts";
+import { test } from "@projective/testing";
 
 const card = (over: Partial<DraftAttachment>): DraftAttachment => ({
 	id: "att-1",
@@ -15,7 +16,7 @@ const card = (over: Partial<DraftAttachment>): DraftAttachment => ({
 	...over,
 });
 
-Deno.test("only an upload in the sender's own personal library may be shared as a link", () => {
+test("only an upload in the sender's own personal library may be shared as a link", () => {
 	assertEquals(canShareAsLink({ canManage: true, ownerType: "user", source: "supabase" }), true);
 	assertEquals(canShareAsLink({ canManage: true, ownerType: "user", source: "link" }), false);
 	assertEquals(canShareAsLink({ canManage: false, ownerType: "user", source: "supabase" }), false);
@@ -26,14 +27,14 @@ Deno.test("only an upload in the sender's own personal library may be shared as 
 	);
 });
 
-Deno.test("toggling switches one card between a copy and a link", () => {
+test("toggling switches one card between a copy and a link", () => {
 	const tray = [card({}), card({ id: "att-2" })];
 	const once = toggleAttachmentMode(tray, "att-1");
 	assertEquals(once.map((a) => a.mode), ["link", "copy"]);
 	assertEquals(toggleAttachmentMode(once, "att-1").map((a) => a.mode), ["copy", "copy"]);
 });
 
-Deno.test("a card that may not link stays a copy", () => {
+test("a card that may not link stays a copy", () => {
 	const tray = [card({ canLink: false })];
 	assertEquals(toggleAttachmentMode(tray, "att-1")[0].mode, "copy");
 });

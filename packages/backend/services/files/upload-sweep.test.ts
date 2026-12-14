@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { type StaleUpload, sweepStaleUploads, type UploadSweepDeps } from "./upload-sweep.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-11-30T12:00:00Z");
 
@@ -42,7 +43,7 @@ const ROWS: StaleUpload[] = [
 	{ id: "c", storage_path: "u/c/file.png", status: "scanning" },
 ];
 
-Deno.test("sweep: stale rows are marked error first; only the marked rows' objects are deleted", async () => {
+test("sweep: stale rows are marked error first; only the marked rows' objects are deleted", async () => {
 	const h = harness(ROWS);
 	const result = await sweepStaleUploads(100, h.deps);
 	assertEquals(result.data, { swept: 2, retried: 0 });
@@ -55,14 +56,14 @@ Deno.test("sweep: stale rows are marked error first; only the marked rows' objec
 	);
 });
 
-Deno.test("sweep: when Storage refuses, the rows are put back so no object is orphaned", async () => {
+test("sweep: when Storage refuses, the rows are put back so no object is orphaned", async () => {
 	const h = harness(ROWS, { remove: () => Promise.resolve(false) });
 	const result = await sweepStaleUploads(100, h.deps);
 	assertEquals(result.data, { swept: 0, retried: 2 });
 	assertEquals(h.calls.restored, ["a", "c"]);
 });
 
-Deno.test("sweep: nothing stale, nothing written", async () => {
+test("sweep: nothing stale, nothing written", async () => {
 	const h = harness([]);
 	const result = await sweepStaleUploads(100, h.deps);
 	assertEquals(result.data, { swept: 0, retried: 0 });

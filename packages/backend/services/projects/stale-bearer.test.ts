@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { isStaleBearer } from "./stale-bearer.ts";
+import { test } from "@projective/testing";
 
-Deno.test("isStaleBearer: PostgREST's stale-token answers survive our own wrapping", () => {
+test("isStaleBearer: PostgREST's stale-token answers survive our own wrapping", () => {
 	for (
 		const message of [
 			"projects.projects slug read failed: JWT expired",
@@ -16,7 +17,7 @@ Deno.test("isStaleBearer: PostgREST's stale-token answers survive our own wrappi
 	}
 });
 
-Deno.test("isStaleBearer: a database that is down, or a rule, is not a session problem", () => {
+test("isStaleBearer: a database that is down, or a rule, is not a session problem", () => {
 	for (
 		const message of [
 			"projects.projects read failed: TypeError: fetch failed",

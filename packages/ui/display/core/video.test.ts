@@ -15,6 +15,7 @@ import {
 	stepRatio,
 	volumeGlyph,
 } from "./video.ts";
+import { test } from "@projective/testing";
 
 /**
  * Tests for the video player's pure rules. Each is a CLAIM the surface makes to a reader — that a
@@ -24,7 +25,7 @@ import {
  */
 
 // #region Source
-Deno.test("isPlayableSource — a real URL plays; nothing, an empty string and the stub `#` do not", () => {
+test("isPlayableSource — a real URL plays; nothing, an empty string and the stub `#` do not", () => {
 	assertEquals(isPlayableSource("https://cdn.example/reel.mp4"), true);
 	assertEquals(isPlayableSource("/media/clip.webm"), true);
 	assertEquals(isPlayableSource(undefined), false);
@@ -42,7 +43,7 @@ const rest = {
 	dragging: false,
 } as const;
 
-Deno.test("controlsVisible — hover, focus, a tap and a held drag each reveal both variants", () => {
+test("controlsVisible — hover, focus, a tap and a held drag each reveal both variants", () => {
 	for (const variant of ["compact", "full"] as const) {
 		assertEquals(controlsVisible({ ...rest, variant }), false, `${variant} at rest, playing`);
 		assertEquals(controlsVisible({ ...rest, variant, hover: true }), true, `${variant} hover`);
@@ -56,7 +57,7 @@ Deno.test("controlsVisible — hover, focus, a tap and a held drag each reveal b
 	}
 });
 
-Deno.test("controlsVisible — only the full transport shows while the video is not playing", () => {
+test("controlsVisible — only the full transport shows while the video is not playing", () => {
 	// A paused hero frame reads as a still; the bar is what says otherwise.
 	assertEquals(controlsVisible({ ...rest, variant: "full", playing: false }), true);
 	// A tile that has not been started is media only — the caption's own rule.
@@ -65,7 +66,7 @@ Deno.test("controlsVisible — only the full transport shows while the video is 
 // #endregion
 
 // #region Sliders
-Deno.test("clampRatio — bounds the range and turns a zero-width NaN into 0", () => {
+test("clampRatio — bounds the range and turns a zero-width NaN into 0", () => {
 	assertEquals(clampRatio(-0.2), 0);
 	assertEquals(clampRatio(1.7), 1);
 	assertEquals(clampRatio(0.42), 0.42);
@@ -73,7 +74,7 @@ Deno.test("clampRatio — bounds the range and turns a zero-width NaN into 0", (
 	assertEquals(clampRatio(Infinity), 0);
 });
 
-Deno.test("pointerRatio — the pointer's share of the track, mirrored under RTL", () => {
+test("pointerRatio — the pointer's share of the track, mirrored under RTL", () => {
 	assertEquals(pointerRatio(125, 100, 100, false), 0.25);
 	// Under dir="rtl" the track BEGINS at its right edge, so the same pointer names 75%.
 	assertEquals(pointerRatio(125, 100, 100, true), 0.75);
@@ -84,7 +85,7 @@ Deno.test("pointerRatio — the pointer's share of the track, mirrored under RTL
 	assertEquals(pointerRatio(125, 100, 0, false), 0);
 });
 
-Deno.test("stepRatio — arrows step, pages page, Home/End jump, other keys are left alone", () => {
+test("stepRatio — arrows step, pages page, Home/End jump, other keys are left alone", () => {
 	assertEquals(stepRatio(0.5, "ArrowRight"), 0.5 + SLIDER_KEY_STEP);
 	assertEquals(stepRatio(0.5, "ArrowUp"), 0.5 + SLIDER_KEY_STEP);
 	assertEquals(stepRatio(0.5, "ArrowLeft"), 0.5 - SLIDER_KEY_STEP);
@@ -102,7 +103,7 @@ Deno.test("stepRatio — arrows step, pages page, Home/End jump, other keys are 
 // #endregion
 
 // #region Rate
-Deno.test("nextRate — cycles the list and wraps; an unknown current restarts at the first", () => {
+test("nextRate — cycles the list and wraps; an unknown current restarts at the first", () => {
 	assertEquals(nextRate([1, 1.5, 2], 1), 1.5);
 	assertEquals(nextRate([1, 1.5, 2], 1.5), 2);
 	assertEquals(nextRate([1, 1.5, 2], 2), 1);
@@ -114,14 +115,14 @@ Deno.test("nextRate — cycles the list and wraps; an unknown current restarts a
 // #endregion
 
 // #region Labels
-Deno.test("volumeGlyph — silent is struck through, whether muted or at zero", () => {
+test("volumeGlyph — silent is struck through, whether muted or at zero", () => {
 	assertEquals(volumeGlyph(true, 0.8), "volume-off");
 	assertEquals(volumeGlyph(false, 0), "volume-off");
 	assertEquals(volumeGlyph(false, 0.3), "volume");
 	assertEquals(volumeGlyph(false, 1), "volume");
 });
 
-Deno.test("clockLabel / seekValueText — a time against the duration, the elapsed alone before it", () => {
+test("clockLabel / seekValueText — a time against the duration, the elapsed alone before it", () => {
 	assertEquals(clockLabel(34, 124), "0:34 / 2:04");
 	assertEquals(seekValueText(34, 124), "0:34 of 2:04");
 	// Metadata not yet reported: no duration to promise.
@@ -134,7 +135,7 @@ Deno.test("clockLabel / seekValueText — a time against the duration, the elaps
 	assertEquals(clockLabel(NaN, 60), "0:00 / 1:00");
 });
 
-Deno.test("progressRatio / hasDuration — the fill is 0 until there is a duration to divide by", () => {
+test("progressRatio / hasDuration — the fill is 0 until there is a duration to divide by", () => {
 	assertEquals(hasDuration(124), true);
 	assertEquals(hasDuration(0), false);
 	assertEquals(hasDuration(NaN), false);

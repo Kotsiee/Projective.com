@@ -25,6 +25,8 @@ import {
 	PROJECTS_DRAFTS,
 	PROJECTS_PROPOSALS,
 } from "./sub-views.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The workspace footer rig (Teams work order L2): every control at its Button Interaction Matrix tier,
@@ -82,7 +84,7 @@ const LANES: readonly RigLane[] = ["expanded", "rail", "off-canvas"];
 // #endregion
 
 // #region One filled control
-Deno.test("rig: never more than one filled control, in any state", () => {
+test("rig: never more than one filled control, in any state", () => {
 	const states: SaveState[] = ["idle", "saving", "saved", "error"];
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const module of MODULES) {
@@ -121,7 +123,7 @@ Deno.test("rig: never more than one filled control, in any state", () => {
 	}
 });
 
-Deno.test("rig: Save (tier 3) and Discard (tier 5) render only while the editor is dirty", () => {
+test("rig: Save (tier 3) and Discard (tier 5) render only while the editor is dirty", () => {
 	for (const module of POLICY_MODULES) {
 		assertEquals(keys(inConsole({ module, dirty: false })), ["invite", "settings"]);
 		const dirty = rigModel(inConsole({ module, dirty: true }));
@@ -134,14 +136,14 @@ Deno.test("rig: Save (tier 3) and Discard (tier 5) render only while the editor 
 	}
 });
 
-Deno.test("rig: no Save without the money right, nor outside an editor", () => {
+test("rig: no Save without the money right, nor outside an editor", () => {
 	assert(!keys(inConsole({ dirty: true, canManageMoney: false })).includes("save"));
 	for (const module of ["overview", "members", "roles"]) {
 		assert(!keys(inConsole({ module, dirty: true })).includes("save"), module);
 	}
 });
 
-Deno.test("rig: Settings' name and visibility save through the same tier-3 Save (C6)", () => {
+test("rig: Settings' name and visibility save through the same tier-3 Save (C6)", () => {
 	const settings = inConsole({ module: PROFILE_EDITOR_MODULE, dirty: true });
 	assertEquals(keys(settings), ["invite", "discard", "save"]);
 	assertEquals(rigFilledCount(rigModel(settings)), 1);
@@ -155,7 +157,7 @@ Deno.test("rig: Settings' name and visibility save through the same tier-3 Save 
 	]);
 });
 
-Deno.test("rig: the Roles matrix saves through the same tier-3 Save, for manage_roles, on both kinds (C3)", () => {
+test("rig: the Roles matrix saves through the same tier-3 Save, for manage_roles, on both kinds (C3)", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		const roles = inConsole({ kind, module: ROLES_EDITOR_MODULE, canManageRoles: true });
 		assert(editorOpen({ ...roles }), kind);
@@ -184,7 +186,7 @@ Deno.test("rig: the Roles matrix saves through the same tier-3 Save, for manage_
 	);
 });
 
-Deno.test("rig: a business's Settings is not an editor — only a team's mounts one (C6)", () => {
+test("rig: a business's Settings is not an editor — only a team's mounts one (C6)", () => {
 	// /businesses/:handle/settings is still a placeholder: no status line, no Save, the utilities' fold.
 	assert(
 		!editorOpen({
@@ -205,13 +207,13 @@ Deno.test("rig: a business's Settings is not an editor — only a team's mounts 
 	assert(rigModel(inConsole({ kind: "business", module: "spend" })).statusLine);
 });
 
-Deno.test("rig: the commit is 'Save' beside 'Discard' — the status line already says 'changes'", () => {
+test("rig: the commit is 'Save' beside 'Discard' — the status line already says 'changes'", () => {
 	const dirty = rigModel(inConsole({ dirty: true }));
 	assertEquals(dirty.actions.slice(-2).map((a) => a.label), ["Discard", "Save"]);
 	assertEquals(dirty.status?.text, "Unsaved changes");
 });
 
-Deno.test("rig: what the trailing side holds — the width its words need before they fold", () => {
+test("rig: what the trailing side holds — the width its words need before they fold", () => {
 	assertEquals(rigModel(onRoster()).holds, "create");
 	assertEquals(rigModel(onRoster({ canCreate: false })).holds, "create");
 	for (const module of MODULES) {
@@ -236,7 +238,7 @@ Deno.test("rig: what the trailing side holds — the width its words need before
 	assertEquals(rigModel(inConsole({ dirty: true, canManageMoney: false })).holds, "utilities");
 });
 
-Deno.test("rig: while a save is in flight Save shows progress and Discard holds", () => {
+test("rig: while a save is in flight Save shows progress and Discard holds", () => {
 	const model = rigModel(inConsole({ dirty: true, saveState: "saving" }));
 	const save = model.actions.find((a) => a.key === "save");
 	const discard = model.actions.find((a) => a.key === "discard");
@@ -246,7 +248,7 @@ Deno.test("rig: while a save is in flight Save shows progress and Discard holds"
 // #endregion
 
 // #region Save status
-Deno.test("rig: the save status says what the buttons are for, then that it landed", () => {
+test("rig: the save status says what the buttons are for, then that it landed", () => {
 	assertEquals(saveStatus(true, "idle"), { text: "Unsaved changes", tone: "unsaved" });
 	assertEquals(saveStatus(true, "saving"), { text: "Saving…", tone: "saving" });
 	assertEquals(saveStatus(true, "error"), { text: "Could not save", tone: "error" });
@@ -257,7 +259,7 @@ Deno.test("rig: the save status says what the buttons are for, then that it land
 	assertEquals(rigModel(inConsole({ canManageMoney: false, dirty: true })).status, null);
 });
 
-Deno.test("rig: the status line stays mounted for the whole life of a policy editor", () => {
+test("rig: the status line stays mounted for the whole life of a policy editor", () => {
 	// A live region that exists before it speaks, and somewhere for focus to land when the Save or
 	// Discard the reader pressed goes inert or leaves.
 	for (const module of POLICY_MODULES) {
@@ -276,7 +278,7 @@ Deno.test("rig: the status line stays mounted for the whole life of a policy edi
 // #endregion
 
 // #region Utilities and links
-Deno.test("rig: Invite is an in-place button on every module — it never navigates (Decision #318)", () => {
+test("rig: Invite is an in-place button on every module — it never navigates (Decision #318)", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const module of [...MODULES, null]) {
 			const invite = rigModel(inConsole({ kind, module })).actions.find((a) => a.key === "invite");
@@ -286,7 +288,7 @@ Deno.test("rig: Invite is an in-place button on every module — it never naviga
 	assert(!keys(inConsole({ canInvite: false })).includes("invite"));
 });
 
-Deno.test("rig: exactly one host mounts the invite modal on every module — the screen or the lane", () => {
+test("rig: exactly one host mounts the invite modal on every module — the screen or the lane", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const module of [...MODULES, null]) {
 			const expected = module === "members" || module === "invitations" ||
@@ -306,7 +308,7 @@ Deno.test("rig: exactly one host mounts the invite modal on every module — the
 	assert(!/\?invite=1/.test(source("./lane-model.ts")));
 });
 
-Deno.test("rig: Settings is a link, never offered on Settings itself", () => {
+test("rig: Settings is a link, never offered on Settings itself", () => {
 	const settings = rigModel(inConsole({ kind: "business", module: "spend" })).actions
 		.find((a) => a.key === "settings");
 	assert(settings?.control === "link");
@@ -315,14 +317,14 @@ Deno.test("rig: Settings is a link, never offered on Settings itself", () => {
 	assert(!keys(inConsole({ canManageSettings: false })).includes("settings"));
 });
 
-Deno.test("rig: the roster index holds the zoom and New (tier 4) — or nothing to create", () => {
+test("rig: the roster index holds the zoom and New (tier 4) — or nothing to create", () => {
 	const roster = rigModel(onRoster());
 	assertEquals(roster.zoom, { label: "Teams view zoom" });
 	assertEquals(roster.actions, [{ key: "create", control: "button", tier: 4, label: "New team" }]);
 	assertEquals(rigModel(onRoster({ canCreate: false })).actions, []);
 });
 
-Deno.test("rig: the roster's first run offers no New — the canvas's empty state carries the create", () => {
+test("rig: the roster's first run offers no New — the canvas's empty state carries the create", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		const first = rigModel(onRoster({ kind, firstRun: true }));
 		assertEquals(first.actions, [], kind);
@@ -332,7 +334,7 @@ Deno.test("rig: the roster's first run offers no New — the canvas's empty stat
 	assertEquals(keys(inConsole({ module: "members", firstRun: true })), ["invite", "settings"]);
 });
 
-Deno.test("rig: with the lane off-canvas the roster's New is the tier-2 create (#245 (k))", () => {
+test("rig: with the lane off-canvas the roster's New is the tier-2 create (#245 (k))", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		const label = kind === "team" ? "New team" : "New business";
 		const bare = rigModel(onRoster({ kind, lane: "off-canvas" }));
@@ -352,7 +354,7 @@ Deno.test("rig: with the lane off-canvas the roster's New is the tier-2 create (
 	}
 });
 
-Deno.test("rig: a plan-capped roster offers no New in any layout, and says the lane's reason wherever the expanded lane is not drawn", () => {
+test("rig: a plan-capped roster offers no New in any layout, and says the lane's reason wherever the expanded lane is not drawn", () => {
 	const reason = "Your plan includes 1 business — archive one or upgrade to create another.";
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		const capped = { kind, canCreate: false, createBlockedReason: reason };
@@ -381,7 +383,7 @@ Deno.test("rig: a plan-capped roster offers no New in any layout, and says the l
 	assertEquals(rosterCreateNote("team", ` ${reason} `), reason);
 });
 
-Deno.test("rig: the roster's first run holds no New and no note in any layout", () => {
+test("rig: the roster's first run holds no New and no note in any layout", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const canCreate of [true, false]) {
 			const { withLane, withRail, withoutLane } = rigLayouts(
@@ -395,7 +397,7 @@ Deno.test("rig: the roster's first run holds no New and no note in any layout", 
 	}
 });
 
-Deno.test("rig: rigLayouts answers every layout on the roster, and the lane and phone in a console", () => {
+test("rig: rigLayouts answers every layout on the roster, and the lane and phone in a console", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const canCreate of [true, false]) {
 			const input = { kind, canCreate, createBlockedReason: "Upgrade to add another." };
@@ -431,7 +433,7 @@ Deno.test("rig: rigLayouts answers every layout on the roster, and the lane and 
 // #endregion
 
 // #region View switching
-Deno.test("rig: the zoom and the Org chart toggle ride the Members people readings only", () => {
+test("rig: the zoom and the Org chart toggle ride the Members people readings only", () => {
 	const people = rigModel(inConsole({ module: "members", view: MEMBERS_PEOPLE }));
 	assertEquals(people.zoom, { label: "People view zoom" });
 	assertEquals(people.chartZoom, null);
@@ -463,7 +465,7 @@ function onProjects(
 	return inConsole({ kind, module: "projects", view, projects: { emptyViews, canCreateProject } });
 }
 
-Deno.test("rig (#724): a team's Projects carries the zoom and Browse projects — a link, never a fill", () => {
+test("rig (#724): a team's Projects carries the zoom and Browse projects — a link, never a fill", () => {
 	const active = rigModel(onProjects("team", PROJECTS_ACTIVE));
 	assertEquals(active.zoom, { label: "Projects view zoom" });
 	const browse = active.actions.find((a) => a.key === "browse");
@@ -481,7 +483,7 @@ Deno.test("rig (#724): a team's Projects carries the zoom and Browse projects �
 	assert(!empty.actions.some((a) => a.key === "browse"));
 });
 
-Deno.test("rig (#724): a business's Create project is the tier-2 create, only for whoever may, and only once there is a portfolio", () => {
+test("rig (#724): a business's Create project is the tier-2 create, only for whoever may, and only once there is a portfolio", () => {
 	const model = rigModel(onProjects("business", PROJECTS_COMMISSIONED));
 	const create = model.actions.find((a) => a.key === "createProject");
 	assert(create?.control === "button" && create.tier === 2, "Create project is not tier 2");
@@ -503,7 +505,7 @@ Deno.test("rig (#724): a business's Create project is the tier-2 create, only fo
 	}
 });
 
-Deno.test("rig (#724): at most one fill on Projects, in every view, layout and permission", () => {
+test("rig (#724): at most one fill on Projects, in every view, layout and permission", () => {
 	const views = [PROJECTS_ACTIVE, PROJECTS_PROPOSALS, PROJECTS_COMMISSIONED, PROJECTS_DRAFTS, null];
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const view of views) {
@@ -532,7 +534,7 @@ Deno.test("rig (#724): at most one fill on Projects, in every view, layout and p
  * editor answers its pulses through the one bridge.
  */
 function source(file: string): string {
-	return Deno.readTextFileSync(new URL(file, import.meta.url))
+	return readFileSync(new URL(file, import.meta.url), "utf8")
 		.replaceAll("\r\n", "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -558,7 +560,7 @@ function buttonElements(text: string): string[] {
 
 const RIG = source("../islands/WorkspaceFooterRig.island.tsx");
 
-Deno.test("footer rig: no raw <button>, no raw or action-styled <a> — Buttons and ui Links", () => {
+test("footer rig: no raw <button>, no raw or action-styled <a> — Buttons and ui Links", () => {
 	assert(!/<button\b/.test(RIG), "the rig renders a raw <button>");
 	assert(!/<a\b/.test(RIG), "the rig renders a raw <a>");
 	assert(!/wsp-footerrig__action\b/.test(RIG), "the rig still draws the ghost action");
@@ -566,7 +568,7 @@ Deno.test("footer rig: no raw <button>, no raw or action-styled <a> — Buttons 
 	assert(!/\bRigButton\b/.test(RIG), "RigButton is back");
 });
 
-Deno.test("footer rig: the filled Buttons are Save and the roster's promoted New; Discard and the toggle are text, utilities outlined", () => {
+test("footer rig: the filled Buttons are Save and the roster's promoted New; Discard and the toggle are text, utilities outlined", () => {
 	const buttons = buttonElements(RIG);
 	const filled = buttons.filter((b) => !/\bvariant="(outlined|text)"/.test(b));
 	assertEquals(filled.length, 3, `filled: ${filled.join(" | ")}`);
@@ -599,14 +601,14 @@ Deno.test("footer rig: the filled Buttons are Save and the roster's promoted New
 	assert(toggles.every((b) => /aria-label=\{chart\.label\}/.test(b)));
 });
 
-Deno.test("footer rig (#319): the chart's zoom is the shared ZoomSlider, asking the canvas", () => {
+test("footer rig (#319): the chart's zoom is the shared ZoomSlider, asking the canvas", () => {
 	assert(/<ZoomSlider\b/.test(RIG), "the chart zoom is not the ui ZoomSlider");
 	assert(/requestChartZoom\(/.test(RIG), "the slider writes the canvas instead of asking it");
 	assert(/requestChartFit\(\)/.test(RIG), "no Fit");
 	assert(/rig\.chartZoom\s*\?/.test(RIG), "the chart zoom is drawn off the model");
 });
 
-Deno.test("footer rig: below --bp-md a control swaps to its icon-only Button, never a restyled one", () => {
+test("footer rig: below --bp-md a control swaps to its icon-only Button, never a restyled one", () => {
 	// Two presentations per utility; the stylesheet picks one by viewport and never reaches inside the
 	// shared Button (no `.ui-button__label`, no `--btn-*` override). The Org chart toggle is icon-only
 	// in every layout (Decision #319), so it has one.
@@ -618,7 +620,7 @@ Deno.test("footer rig: below --bp-md a control swaps to its icon-only Button, ne
 	assert(!/wsp-footerrig__(fold|toggle)\b/.test(RIG), "the folded-label hack is back");
 });
 
-Deno.test("footer rig: the folds ask the rig's own room, and the commit never shrinks", () => {
+test("footer rig: the folds ask the rig's own room, and the commit never shrinks", () => {
 	// The trailing side names what it holds, so the sheet's container queries fold at the width its
 	// words need; Discard and Save carry the class that keeps them from shrinking into a wrap.
 	assert(/class="wsp-footerrig__actions" data-holds=\{rig\.holds\}/.test(RIG));
@@ -627,7 +629,7 @@ Deno.test("footer rig: the folds ask the rig's own room, and the commit never sh
 	assert(commits.some((b) => /onClick=\{props\.onSave\}/.test(b)));
 	assert(commits.some((b) => /onClick=\{props\.onDiscard\}/.test(b)));
 	assert(!/wsp-footerrig__spacer/.test(RIG), "the trailing side fills the rig; no spacer");
-	const sheet = Deno.readTextFileSync(new URL("../styles/workspace-chrome.css", import.meta.url));
+	const sheet = readFileSync(new URL("../styles/workspace-chrome.css", import.meta.url), "utf8");
 	for (const holds of ["create", "utilities", "editor", "commit"]) {
 		assert(
 			new RegExp(
@@ -658,10 +660,10 @@ function mediaBlocks(sheet: string): { query: string; body: string }[] {
 
 /** A sheet's text with its comments removed and its line endings unified. */
 function sheetText(url: URL): string {
-	return Deno.readTextFileSync(url).replaceAll("\r\n", "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+	return readFileSync(url, "utf8").replaceAll("\r\n", "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-Deno.test("footer rig: the roster draws both layouts, and the sheet paints one with the frame's own lane query (#245 (k))", () => {
+test("footer rig: the roster draws both layouts, and the sheet paints one with the frame's own lane query (#245 (k))", () => {
 	// The island draws each layout's answer in its own wrapper; the reason rides only where the
 	// expanded lane is not drawn: the phone's in its layout, the rail's in the lane's.
 	assert(/rigLayouts\(\{/.test(RIG), "the rig reads every layout");
@@ -723,7 +725,7 @@ Deno.test("footer rig: the roster draws both layouts, and the sheet paints one w
 	);
 });
 
-Deno.test("footer rig: a Save or Discard that held focus hands it on, signal-driven", () => {
+test("footer rig: a Save or Discard that held focus hands it on, signal-driven", () => {
 	assert(!/\buseEffect\b/.test(RIG), "the rig keys an effect on a signal's value");
 	assert(
 		/useSignalEffect\(\(\) => \{[\s\S]*?policyDirty\.value;[\s\S]*?saveState\.value;/.test(RIG),
@@ -742,7 +744,7 @@ Deno.test("footer rig: a Save or Discard that held focus hands it on, signal-dri
 	assert(/main\.ui-page-canvas__body/.test(RIG), "a press whose band hid lands focus on <main>");
 });
 
-Deno.test("policy editors answer Save and Discard through usePolicyBridge, never a useEffect", () => {
+test("policy editors answer Save and Discard through usePolicyBridge, never a useEffect", () => {
 	for (
 		const file of [
 			"../islands/PayoutPolicyScreen.island.tsx",
@@ -762,7 +764,7 @@ Deno.test("policy editors answer Save and Discard through usePolicyBridge, never
 // #endregion
 
 // #region The empty band (Decision #308)
-Deno.test("rig: a console page with nothing beside the lane hides the band there, keeping the phone rig", () => {
+test("rig: a console page with nothing beside the lane hides the band there, keeping the phone rig", () => {
 	// Overview has no zoom, no editor and no create; its Invite member and Settings are the lane's.
 	const overview = rigLayouts(
 		inConsole({ kind: "business", module: "overview", canManageMoney: false }),
@@ -781,14 +783,14 @@ Deno.test("rig: a console page with nothing beside the lane hides the band there
 	assertEquals(rigBandEmpty(bare), "always");
 });
 
-Deno.test("rig: a band with a zoom, an editor's status or a create is never hidden", () => {
+test("rig: a band with a zoom, an editor's status or a create is never hidden", () => {
 	// Members has the zoom; a dirty policy editor mounts its status line; the roster has its New.
 	assertEquals(rigBandEmpty(rigLayouts(inConsole({ module: "members" }))), null);
 	assertEquals(rigBandEmpty(rigLayouts(inConsole({ module: "payouts", dirty: true }))), null);
 	assertEquals(rigBandEmpty(rigLayouts(onRoster({ canCreate: true }))), null);
 });
 
-Deno.test("rig: an idle editor hides its band until it has something to say", () => {
+test("rig: an idle editor hides its band until it has something to say", () => {
 	for (const module of [...POLICY_MODULES, PROFILE_EDITOR_MODULE, ROLES_EDITOR_MODULE]) {
 		const kind: WorkspaceKind = module === "spend" || module === "billing" ? "business" : "team";
 		const at = (over: Partial<RigInput>) =>

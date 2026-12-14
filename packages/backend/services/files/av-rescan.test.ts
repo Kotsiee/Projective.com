@@ -8,6 +8,7 @@ import {
 	type RescanRow,
 } from "./av-rescan.ts";
 import type { MalwareScanOutcome } from "./malware-scan.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-11-30T12:00:00Z");
 
@@ -78,7 +79,7 @@ function harness(
 	return { deps, updates, quarantined, removed, hits, listed };
 }
 
-Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quarantined and logged", async () => {
+test("rescan — clean refreshes metadata.av; a hit leaves storage, is quarantined and logged", async () => {
 	const h = harness({
 		a: { kind: "clean", record: record("clean") },
 		b: { kind: "infected", record: record("infected") },
@@ -103,7 +104,7 @@ Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quar
 	assertEquals(h.hits, ["b"]);
 });
 
-Deno.test("rescan — a file another run already quarantined is not logged or told twice (PRD-D16)", async () => {
+test("rescan — a file another run already quarantined is not logged or told twice (PRD-D16)", async () => {
 	const h = harness(
 		{ b: { kind: "infected", record: record("infected") } },
 		{ quarantine: () => Promise.resolve(false) },
@@ -114,7 +115,7 @@ Deno.test("rescan — a file another run already quarantined is not logged or to
 	assertEquals(h.updates, [], "a hit never writes the row outside the door");
 });
 
-Deno.test("rescan — gate off scans nothing; a node that does not answer is a 503", async () => {
+test("rescan — gate off scans nothing; a node that does not answer is a 503", async () => {
 	const off = await rescanRecentOriginals(
 		50,
 		harness({}, { currentDbVersion: () => Promise.resolve(undefined) }).deps,
@@ -149,7 +150,7 @@ const CLAMD = {
 };
 const ENGINES_UP = { clamd: true, presidio_analyzer: true, presidio_anonymizer: true };
 
-Deno.test("clamdDbVersion — a 200, or a 503 with only Presidio down, names clamd's database", () => {
+test("clamdDbVersion — a 200, or a 503 with only Presidio down, names clamd's database", () => {
 	assertEquals(
 		clamdDbVersion(200, { ok: true, details: { engines: ENGINES_UP, clamd: CLAMD } }),
 		"27900",
@@ -163,7 +164,7 @@ Deno.test("clamdDbVersion — a 200, or a 503 with only Presidio down, names cla
 	}
 });
 
-Deno.test("clamdDbVersion — clamd down or absent, no details, a typed error or a broken body is null", () => {
+test("clamdDbVersion — clamd down or absent, no details, a typed error or a broken body is null", () => {
 	const clamdDown = { ok: false, details: { engines: { ...ENGINES_UP, clamd: false } } };
 	assertEquals(clamdDbVersion(503, clamdDown), null);
 	assertEquals(
@@ -185,7 +186,7 @@ Deno.test("clamdDbVersion — clamd down or absent, no details, a typed error or
 	assertEquals(clamdDbVersion(200, null), null);
 });
 
-Deno.test("rescan — a Presidio outage still rescans against clamd's database (PRD-D22)", async () => {
+test("rescan — a Presidio outage still rescans against clamd's database (PRD-D22)", async () => {
 	const presidioDown = {
 		ok: false,
 		details: {
@@ -215,7 +216,7 @@ Deno.test("rescan — a Presidio outage still rescans against clamd's database (
 });
 // #endregion
 
-Deno.test("backfill — walks on by cursor and says when another batch may follow", async () => {
+test("backfill — walks on by cursor and says when another batch may follow", async () => {
 	const h = harness({ a: { kind: "clean", record: record("clean") }, b: "missing" });
 	const result = await backfillUnscanned(2, "0000", h.deps);
 	assertEquals(h.listed[0], { afterId: "0000" });

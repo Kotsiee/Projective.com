@@ -6,6 +6,7 @@ import {
 	AuthUnknownError,
 } from "supabaseClient";
 import { isRefreshRejection, refreshFailure } from "./refresh-outcome.ts";
+import { test } from "@projective/testing";
 
 /**
  * The refresh-error split, pinned against the error classes auth-js actually constructs: a refused
@@ -13,7 +14,7 @@ import { isRefreshRejection, refreshFailure } from "./refresh-outcome.ts";
  */
 
 // #region Refused grants
-Deno.test("a spent or revoked refresh token is a definitive 401", () => {
+test("a spent or revoked refresh token is a definitive 401", () => {
 	const refused = [
 		new AuthApiError(
 			"Invalid Refresh Token: Refresh Token Not Found",
@@ -33,7 +34,7 @@ Deno.test("a spent or revoked refresh token is a definitive 401", () => {
 // #endregion
 
 // #region Outages
-Deno.test("a network failure, 5xx, rate limit or unreadable body is a 503", () => {
+test("a network failure, 5xx, rate limit or unreadable body is a 503", () => {
 	const transient: unknown[] = [
 		new AuthRetryableFetchError("Failed to fetch", 0),
 		new AuthRetryableFetchError("Bad gateway", 502),

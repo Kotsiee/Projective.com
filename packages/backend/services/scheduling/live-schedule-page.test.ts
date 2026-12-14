@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { SupabaseClient } from "supabaseClient";
 import { readSchedulePage, type SchedulePageMeta } from "./live-schedule-page.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The PUBLIC schedule page — `/[handle]/availability` and a session listing's schedule — tested for
@@ -110,7 +112,7 @@ function publishedSchedule(overrides: Partial<Answers> = {}): Answers {
 }
 // #endregion
 
-Deno.test("public schedule — every commitment is a bare busy span, and nothing more", async () => {
+test("public schedule — every commitment is a bare busy span, and nothing more", async () => {
 	const page = await readSchedulePage(OWNER, META, WINDOW, stubClient(publishedSchedule()));
 	assert(page, "expected a page for a published schedule");
 	assertStrictEquals(page!.events.length, 1);
@@ -135,7 +137,7 @@ Deno.test("public schedule — every commitment is a bare busy span, and nothing
 	}
 });
 
-Deno.test("public schedule — a blackout's span is public, its label only when the owner said so", async () => {
+test("public schedule — a blackout's span is public, its label only when the owner said so", async () => {
 	const page = await readSchedulePage(OWNER, META, WINDOW, stubClient(publishedSchedule()));
 	const labels = page!.availability.blackouts.map((b) => b.label);
 	assertEquals(labels, ["Unavailable", "Conference"]);
@@ -143,11 +145,11 @@ Deno.test("public schedule — a blackout's span is public, its label only when 
 	assertStrictEquals(page!.availability.blackouts[0].start, Date.parse("2026-10-05T00:00:00Z"));
 });
 
-Deno.test("public schedule — the label mask lives in the database, and a visitor cannot read the table", () => {
+test("public schedule — the label mask lives in the database, and a visitor cannot read the table", () => {
 	// The page renders whatever `get_public_blackouts` returns, so the rule that makes it safe is SQL.
 	// Pin it: the function masks an unpublished label, and the table's SELECT policy admits no visitor.
 	const root = new URL("../../../../supabase/migrations/", import.meta.url);
-	const read = (f: string) => Deno.readTextFileSync(new URL(f, root)).replace(/\r\n/g, "\n");
+	const read = (f: string) => readFileSync(new URL(f, root), "utf8").replace(/\r\n/g, "\n");
 	const fn = read("00001520_functions_scheduling_free_busy.sql");
 	assert(
 		fn.includes(
@@ -161,7 +163,7 @@ Deno.test("public schedule — the label mask lives in the database, and a visit
 	assert(i >= 0 && !/\banon\b/.test(policy), "blackout_dates is readable by a visitor again");
 });
 
-Deno.test("public schedule — one layer: working hours alone, a day split by price drawn whole", async () => {
+test("public schedule — one layer: working hours alone, a day split by price drawn whole", async () => {
 	const page = await readSchedulePage(OWNER, META, WINDOW, stubClient(publishedSchedule()));
 	assertEquals(page!.availability.rules, [
 		{ weekday: 1, startMinute: 540, endMinute: 1020, kind: "working_hours" },
@@ -170,19 +172,19 @@ Deno.test("public schedule — one layer: working hours alone, a day split by pr
 	assertStrictEquals(page!.timezone, "Europe/Dublin");
 });
 
-Deno.test("public schedule — the page carries the instant it was resolved against", async () => {
+test("public schedule — the page carries the instant it was resolved against", async () => {
 	// The week the calendar opens on and the clock its labels are measured by. Without it the island
 	// falls back to a clock of its own, and the SSR paint and the hydrated grid disagree.
 	const page = await readSchedulePage(OWNER, META, WINDOW, stubClient(publishedSchedule()));
 	assertStrictEquals(page!.now, NOW);
 });
 
-Deno.test("public schedule — no call settings is no call offer, not an empty one", async () => {
+test("public schedule — no call settings is no call offer, not an empty one", async () => {
 	const page = await readSchedulePage(OWNER, META, WINDOW, stubClient(publishedSchedule()));
 	assertStrictEquals(page!.callOffer, undefined);
 });
 
-Deno.test("public schedule — an unpublished schedule is no page at all", async () => {
+test("public schedule — an unpublished schedule is no page at all", async () => {
 	const draft = publishedSchedule({
 		tables: { schedules: { id: "sched-1", timezone: "Europe/Dublin", is_published: false } },
 	});
@@ -192,7 +194,7 @@ Deno.test("public schedule — an unpublished schedule is no page at all", async
 	assertStrictEquals(await readSchedulePage(OWNER, META, WINDOW, stubClient(none)), null);
 });
 
-Deno.test("public schedule — a failed read is reported, never rendered as an empty week", async () => {
+test("public schedule — a failed read is reported, never rendered as an empty week", async () => {
 	for (const fail of ["schedules", "availability_rules", "get_public_blackouts", "get_free_busy"]) {
 		const page = await readSchedulePage(
 			OWNER,

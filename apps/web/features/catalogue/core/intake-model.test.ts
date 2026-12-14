@@ -24,6 +24,7 @@ import {
 	withRangeFigure,
 	withRangeMode,
 } from "./intake-model.ts";
+import { test } from "@projective/testing";
 
 function question(id: string, patch: Partial<IntakeField> = {}): IntakeField {
 	return {
@@ -38,14 +39,14 @@ function question(id: string, patch: Partial<IntakeField> = {}): IntakeField {
 	};
 }
 
-Deno.test("ids are generated, unique within the list, and never reuse a taken one", () => {
+test("ids are generated, unique within the list, and never reuse a taken one", () => {
 	assertEquals(nextFieldId([]), "q1");
 	assertEquals(nextFieldId([{ id: "q2" }]), "q3");
 	assertEquals(nextFieldId([{ id: "q1" }, { id: "q3" }]), "q4");
 	assertEquals(nextFieldId([{ id: "brief" }]), "q2");
 });
 
-Deno.test("option values derive from labels and stay unique", () => {
+test("option values derive from labels and stay unique", () => {
 	assertEquals(optionValue("Brand guidelines", []), "brand-guidelines");
 	assertEquals(
 		optionValue("Brand guidelines", [{ value: "brand-guidelines" }]),
@@ -54,7 +55,7 @@ Deno.test("option values derive from labels and stay unique", () => {
 	assertEquals(optionValue("!!!", []), "option");
 });
 
-Deno.test("a fresh choice question is answerable as it stands", () => {
+test("a fresh choice question is answerable as it stands", () => {
 	const field = { ...newIntakeField("radio", []), label: "Tier" };
 	assertEquals(field.options.length, 1);
 	assertEquals(intakeProblems([field]), []);
@@ -62,7 +63,7 @@ Deno.test("a fresh choice question is answerable as it stands", () => {
 	assertEquals(intakeRefusal([field], { [field.id]: field.options[0].value }), null);
 });
 
-Deno.test("switching kind keeps facets and gives a choice kind an option", () => {
+test("switching kind keeps facets and gives a choice kind an option", () => {
 	const text = question("q1", { placeholder: "e.g. 500" });
 	const select = withKind(text, "select");
 	assertEquals(select.options.length, 1);
@@ -70,7 +71,7 @@ Deno.test("switching kind keeps facets and gives a choice kind an option", () =>
 	assertEquals(withKind(select, "text").options, select.options);
 });
 
-Deno.test("option edits keep values stable", () => {
+test("option edits keep values stable", () => {
 	let field = withKind(question("q1"), "checkboxes");
 	field = withOptionAdded(field, "Logo");
 	field = withOptionAdded(field, "Logo");
@@ -80,7 +81,7 @@ Deno.test("option edits keep values stable", () => {
 	assertEquals(withOptionRemoved(field, 0).options.length, 2);
 });
 
-Deno.test("intakeProblems is the seller-side inverse of intakeRefusal", () => {
+test("intakeProblems is the seller-side inverse of intakeRefusal", () => {
 	assertEquals(intakeProblems([question("q1", { label: " " })])[0].message, "Write question 1.");
 	assertEquals(
 		intakeProblems([question("q1", { kind: "select", options: [] })])[0].message,
@@ -111,7 +112,7 @@ Deno.test("intakeProblems is the seller-side inverse of intakeRefusal", () => {
 	assertEquals(intakeProblems([question("q1"), question("q2", { kind: "boolean" })]), []);
 });
 
-Deno.test("the publish lock allows wording and option edits only", () => {
+test("the publish lock allows wording and option edits only", () => {
 	const before = [
 		question("q1"),
 		question("q2", { kind: "radio", options: [{ value: "a", label: "A" }] }),
@@ -143,7 +144,7 @@ Deno.test("the publish lock allows wording and option edits only", () => {
 	);
 });
 
-Deno.test("the publish lock ignores the key order jsonb stores a question in", () => {
+test("the publish lock ignores the key order jsonb stores a question in", () => {
 	const stored = [question("q1", { hint: "A date is fine" })];
 	const reordered = stored.map((f) =>
 		Object.fromEntries(Object.entries(f).reverse()) as unknown as IntakeField
@@ -162,7 +163,7 @@ const after = (id: string, source: string) =>
 	question(id, { condition: { fieldId: source, anyOf: [true], effect: "show" } });
 const ids = (fields: readonly IntakeField[]) => fields.map((f) => f.id);
 
-Deno.test("nodes carry the depth and the question each follow-up hangs under", () => {
+test("nodes carry the depth and the question each follow-up hangs under", () => {
 	const fields = [yesNo("a"), after("b", "a"), question("c"), after("d", "z")];
 	assertEquals(
 		intakeNodes(fields).map((n) => [n.field.id, n.depth, n.parentId]),
@@ -170,7 +171,7 @@ Deno.test("nodes carry the depth and the question each follow-up hangs under", (
 	);
 });
 
-Deno.test("branch order puts each follow-up straight after its question, and stays valid", () => {
+test("branch order puts each follow-up straight after its question, and stays valid", () => {
 	const fields = [yesNo("a"), question("c"), after("b", "a")];
 	const ordered = toBranchOrder(fields);
 	assertEquals(ids(ordered), ["a", "b", "c"]);
@@ -178,7 +179,7 @@ Deno.test("branch order puts each follow-up straight after its question, and sta
 	assertEquals(toBranchOrder(ordered), ordered);
 });
 
-Deno.test("a branch moves whole, only past a sibling, never above what it follows", () => {
+test("a branch moves whole, only past a sibling, never above what it follows", () => {
 	const fields = [yesNo("a"), after("b", "a"), yesNo("c"), after("d", "c"), after("e", "c")];
 	assertEquals(ids(moveBranch(fields, "c", "a")), ["c", "d", "e", "a", "b"]);
 	assertEquals(ids(moveBranch(fields, "a", "c")), ["c", "d", "e", "a", "b"]);
@@ -187,13 +188,13 @@ Deno.test("a branch moves whole, only past a sibling, never above what it follow
 	assertEquals(intakeProblems(moveBranch(fields, "c", "a")), []);
 });
 
-Deno.test("removing a question removes its follow-ups with it", () => {
+test("removing a question removes its follow-ups with it", () => {
 	const fields = [yesNo("a"), after("b", "a"), after("c", "b"), question("d")];
 	assertEquals(ids(removeBranch(fields, "a")), ["d"]);
 	assertEquals(ids(removeBranch(fields, "b")), ["a", "d"]);
 });
 
-Deno.test("a palette drop lands before the branch it was dropped on, or at the end", () => {
+test("a palette drop lands before the branch it was dropped on, or at the end", () => {
 	const fields = [yesNo("a"), after("b", "a"), question("c")];
 	const fresh = newIntakeField("number", fields);
 	assertEquals(ids(insertQuestion(fields, fresh, "b")), [fresh.id, "a", "b", "c"]);
@@ -202,7 +203,7 @@ Deno.test("a palette drop lands before the branch it was dropped on, or at the e
 	assertEquals(insertQuestion(fields, fresh, "b")[0].condition, undefined);
 });
 
-Deno.test("a follow-up joins the end of its question's branch, asked on its first answer", () => {
+test("a follow-up joins the end of its question's branch, asked on its first answer", () => {
 	const fields = [yesNo("a"), after("b", "a"), question("c")];
 	const added = addFollowUp(fields, "a", "text");
 	assert(added);
@@ -215,7 +216,7 @@ Deno.test("a follow-up joins the end of its question's branch, asked on its firs
 	assertEquals(canBeFollowed(fields[2]), false);
 });
 
-Deno.test("the summary counts questions, required ones and follow-ups", () => {
+test("the summary counts questions, required ones and follow-ups", () => {
 	assertEquals(intakeSummary([]), []);
 	assertEquals(intakeSummary([yesNo("a"), { ...after("b", "a"), required: true }]), [
 		"2 questions",
@@ -226,7 +227,7 @@ Deno.test("the summary counts questions, required ones and follow-ups", () => {
 // #endregion
 
 // #region Number follow-ups (MARKETPLACE SC13, Decision #639 (2))
-Deno.test("a number can be followed: the follow-up starts above its starting value", () => {
+test("a number can be followed: the follow-up starts above its starting value", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "pages", kind: "number", label: "Pages", min: 1, defaultValue: 8 },
 	]);
@@ -237,7 +238,7 @@ Deno.test("a number can be followed: the follow-up starts above its starting val
 	assertEquals(intakeRefusal(next, { pages: 9 })?.fieldId ?? null, null);
 });
 
-Deno.test("a number range changes mode and figures, and never turns around", () => {
+test("a number range changes mode and figures, and never turns around", () => {
 	const parent = { defaultValue: 8, min: 1, step: 2 };
 	const above = { fieldId: "pages", greaterThan: 8, effect: "show" as const };
 	assertEquals(withRangeMode(above, "below", parent), {
@@ -257,7 +258,7 @@ Deno.test("a number range changes mode and figures, and never turns around", () 
 });
 // #endregion
 
-Deno.test("file questions — the palette's seventh tile; never followed; its cap is locked once published (SC13)", () => {
+test("file questions — the palette's seventh tile; never followed; its cap is locked once published (SC13)", () => {
 	assertEquals(PALETTE_KINDS.length, 7);
 	assertEquals(PALETTE_KINDS[6], "file");
 	assertEquals(INTAKE_KIND_LABELS.file, "File upload");

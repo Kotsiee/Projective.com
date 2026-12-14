@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { purgeDeletedFiles, type PurgeDeps, type PurgeObject } from "./purge.ts";
+import { test } from "@projective/testing";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const B = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -28,7 +29,7 @@ function deps(over: Partial<PurgeDeps> = {}) {
 	return { d, removed, released };
 }
 
-Deno.test("purge: one removal per bucket, every claimed file purged, nothing handed back", async () => {
+test("purge: one removal per bucket, every claimed file purged, nothing handed back", async () => {
 	const { d, removed, released } = deps();
 	const run = await purgeDeletedFiles(100, d);
 	assertEquals(run.ok && run.data, { purged: 2, failed: 0 });
@@ -36,14 +37,14 @@ Deno.test("purge: one removal per bucket, every claimed file purged, nothing han
 	assertEquals(released, []);
 });
 
-Deno.test("purge: a bucket Storage refuses hands its files back to the next run", async () => {
+test("purge: a bucket Storage refuses hands its files back to the next run", async () => {
 	const { d, released } = deps({ remove: (bucket) => Promise.resolve(bucket !== "workspace") });
 	const run = await purgeDeletedFiles(100, d);
 	assertEquals(run.ok && run.data, { purged: 1, failed: 1 });
 	assertEquals(released, [[B]]);
 });
 
-Deno.test("purge: a claim the database refuses answers 503 and deletes nothing", async () => {
+test("purge: a claim the database refuses answers 503 and deletes nothing", async () => {
 	const { d, removed } = deps({
 		claim: () => Promise.resolve({ data: null, error: { message: "down" } }),
 	});
@@ -53,7 +54,7 @@ Deno.test("purge: a claim the database refuses answers 503 and deletes nothing",
 	assertEquals(removed, []);
 });
 
-Deno.test("purge: an empty claim does nothing", async () => {
+test("purge: an empty claim does nothing", async () => {
 	const { d, removed } = deps({ claim: () => Promise.resolve({ data: [], error: null }) });
 	const run = await purgeDeletedFiles(100, d);
 	assertEquals(run.ok && run.data, { purged: 0, failed: 0 });

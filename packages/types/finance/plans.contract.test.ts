@@ -20,6 +20,8 @@ import {
 	PublicPlanRowSchema,
 	PublicPlanSchema,
 } from "./plan-catalogue.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * plans.contract — the plan ladder's agreements with the database (SBP S1; Decision #252 (m), ruling
@@ -40,7 +42,7 @@ import {
 const MIGRATIONS = new URL("../../../supabase/migrations/", import.meta.url);
 
 function migration(name: string): string {
-	return Deno.readTextFileSync(new URL(name, MIGRATIONS)).replaceAll("\r\n", "\n");
+	return readFileSync(new URL(name, MIGRATIONS), "utf8").replaceAll("\r\n", "\n");
 }
 
 /** The body of one `CREATE OR REPLACE FUNCTION` in a migration, up to its closing `$$;`. */
@@ -61,7 +63,7 @@ const DAY = 86_400_000;
 // #endregion
 
 // #region Held states
-Deno.test("plans contract: HELD_PLAN_STATES is fn_active_plan's state list", () => {
+test("plans contract: HELD_PLAN_STATES is fn_active_plan's state list", () => {
 	const body = functionBody(BILLING, "finance.fn_active_plan");
 	const match = /s\.state IN \(([^)]*)\)/.exec(body);
 	assert(match, "fn_active_plan filters s.state IN (…)");
@@ -74,7 +76,7 @@ Deno.test("plans contract: HELD_PLAN_STATES is fn_active_plan's state list", () 
 	);
 });
 
-Deno.test("plans contract: fn_active_plan grants the grace to past_due only, from the platform param", () => {
+test("plans contract: fn_active_plan grants the grace to past_due only, from the platform param", () => {
 	const body = functionBody(BILLING, "finance.fn_active_plan");
 	assert(/WHEN s\.state = 'past_due'/.test(body), "the grace is past_due's");
 	assert(body.includes("pp.key = 'subscription_grace_days'"), "the grace is the platform param");
@@ -83,7 +85,7 @@ Deno.test("plans contract: fn_active_plan grants the grace to past_due only, fro
 	assertEquals(Number(seeded[1]), 7);
 });
 
-Deno.test("plans contract: holdsPlan answers the probe's cases", () => {
+test("plans contract: holdsPlan answers the probe's cases", () => {
 	const now = new Date("2026-11-27T12:00:00Z");
 	const at = (offsetMs: number) => new Date(now.getTime() + offsetMs).toISOString();
 	const cases: [string, string, string | null, number, boolean][] = [
@@ -108,7 +110,7 @@ Deno.test("plans contract: holdsPlan answers the probe's cases", () => {
 	}
 });
 
-Deno.test("plans contract: a missing, negative or malformed grace reads as no grace", () => {
+test("plans contract: a missing, negative or malformed grace reads as no grace", () => {
 	assertEquals(subscriptionGraceDaysFrom(7), 7);
 	assertEquals(subscriptionGraceDaysFrom("7"), 7);
 	assertEquals(subscriptionGraceDaysFrom(undefined), 0);
@@ -127,7 +129,7 @@ function builtKeys(sql: string): string[] {
 	) => m[1] ?? m[2]);
 }
 
-Deno.test("plans contract: the catalogue RPC builds exactly the keys the row schemas parse", () => {
+test("plans contract: the catalogue RPC builds exactly the keys the row schemas parse", () => {
 	const body = functionBody(BILLING, "finance.get_public_plan_catalogue");
 	const split = body.indexOf("'entitlements', COALESCE");
 	const pricesAt = body.indexOf("'prices', COALESCE");
@@ -159,7 +161,7 @@ Deno.test("plans contract: the catalogue RPC builds exactly the keys the row sch
 	);
 });
 
-Deno.test("plans contract: the mapper fills every key of the camelCase catalogue", () => {
+test("plans contract: the mapper fills every key of the camelCase catalogue", () => {
 	const camel = (key: string) => key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 	assertEquals(
 		Object.keys(PublicPlanRowSchema.shape).map(camel).sort(),
@@ -231,7 +233,7 @@ Deno.test("plans contract: the mapper fills every key of the camelCase catalogue
 	);
 });
 
-Deno.test("plans contract: the seeded plans are PlanCode, and a price row is monthly or annual", () => {
+test("plans contract: the seeded plans are PlanCode, and a price row is monthly or annual", () => {
 	const insert = PLAN_SEED.slice(
 		PLAN_SEED.indexOf("INSERT INTO finance.plans"),
 		PLAN_SEED.indexOf("ON CONFLICT (code) DO NOTHING;"),
@@ -247,7 +249,7 @@ Deno.test("plans contract: the seeded plans are PlanCode, and a price row is mon
 	]);
 });
 
-Deno.test("plans contract: the catalogue is anon's door, and anon holds no plan table read", () => {
+test("plans contract: the catalogue is anon's door, and anon holds no plan table read", () => {
 	const grants = migration("00002510_permissions_function_grants.sql");
 	assert(
 		grants.includes("REVOKE ALL ON FUNCTION finance.get_public_plan_catalogue () FROM PUBLIC;"),
@@ -266,7 +268,7 @@ Deno.test("plans contract: the catalogue is anon's door, and anon holds no plan 
 // #endregion
 
 // #region Business plan gates (#472)
-Deno.test("plans contract: business_plan_gates_enforced is seeded on now that /pricing sells the plan", () => {
+test("plans contract: business_plan_gates_enforced is seeded on now that /pricing sells the plan", () => {
 	const seeded = /\('business_plan_gates_enforced',\s*'(true|false)'::jsonb/.exec(PARAMS);
 	assert(seeded, "00005001 seeds business_plan_gates_enforced");
 	assertEquals(seeded[1], "true");
@@ -285,7 +287,7 @@ function seededLadder(): { code: string; audience: string; sortOrder: number }[]
 	].map((m) => ({ code: m[1], audience: m[2], sortOrder: Number(m[3]) }));
 }
 
-Deno.test("plans contract: the allowance read names its upgrade by code, the key its row parses", () => {
+test("plans contract: the allowance read names its upgrade by code, the key its row parses", () => {
 	const body = functionBody(BILLING, "finance.get_proposal_allowance");
 	const built = [...body.matchAll(/'([a-z_]+)',\s/g)].map((m) => m[1]);
 	for (const key of Object.keys(ProposalAllowanceRowSchema.shape)) {
@@ -298,7 +300,7 @@ Deno.test("plans contract: the allowance read names its upgrade by code, the key
 	);
 });
 
-Deno.test("plans contract: NEXT_PLAN is each audience's seeded ladder, in sort_order", () => {
+test("plans contract: NEXT_PLAN is each audience's seeded ladder, in sort_order", () => {
 	const ladder = seededLadder();
 	assertEquals(ladder.map((plan) => plan.code).sort(), [...PlanCode.options].sort());
 	for (const plan of ladder) {
@@ -309,7 +311,7 @@ Deno.test("plans contract: NEXT_PLAN is each audience's seeded ladder, in sort_o
 	}
 });
 
-Deno.test("plans contract: nextPlanFor climbs one rung and stops at the top", () => {
+test("plans contract: nextPlanFor climbs one rung and stops at the top", () => {
 	assertEquals(nextPlanFor("individual_free"), "individual_pro");
 	assertEquals(nextPlanFor("team_free"), "team_pro");
 	assertEquals(nextPlanFor("team_pro"), "team_agency");

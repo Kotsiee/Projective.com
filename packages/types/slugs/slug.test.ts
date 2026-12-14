@@ -17,19 +17,20 @@ import {
 	slugEntityOf,
 	slugPattern,
 } from "./slug.ts";
+import { test } from "@projective/testing";
 
 /** Enough draws for a per-symbol expectation in the hundreds, so a missing symbol is conclusive. */
 const DRAWS = 4000;
 
 // #region Format
-Deno.test("the alphabet is exactly 32 symbols, which is what makes `byte % 32` unbiased", () => {
+test("the alphabet is exactly 32 symbols, which is what makes `byte % 32` unbiased", () => {
 	// 256 is a whole multiple of 32. At 31 symbols the same modulo would be biased toward the first
 	// symbols — a defect that produces perfectly working addresses, so nothing would ever report it.
 	assertEquals(SLUG_ALPHABET.length, 32);
 	assertEquals(256 % SLUG_ALPHABET.length, 0);
 });
 
-Deno.test("no confusable group keeps two of its members", () => {
+test("no confusable group keeps two of its members", () => {
 	// The property is that a reader can never have to choose between two symbols, NOT that every
 	// confusable character is banned. `o` is fine once `0` is gone, and keeping it is what makes the
 	// alphabet 32 wide instead of 31 — so a test written as "none of 0,o,1,l,i is present" would fail
@@ -46,7 +47,7 @@ Deno.test("no confusable group keeps two of its members", () => {
 	assertMatch(SLUG_ALPHABET, /^[a-z0-9]+$/, "a slug is interpolated into a URL path segment");
 });
 
-Deno.test("the four prefixes are distinct and equal-width", () => {
+test("the four prefixes are distinct and equal-width", () => {
 	const prefixes = Object.values(SLUG_PREFIXES);
 	assertEquals(new Set(prefixes).size, prefixes.length, "two entities share a prefix");
 	for (const p of prefixes) assertMatch(p, /^[a-z]{3}$/);
@@ -54,7 +55,7 @@ Deno.test("the four prefixes are distinct and equal-width", () => {
 // #endregion
 
 // #region Mint
-Deno.test("a minted slug has the right prefix, the right length, and only legal symbols", () => {
+test("a minted slug has the right prefix, the right length, and only legal symbols", () => {
 	for (const entity of SLUGGED_ENTITIES) {
 		const value = mintSlug(entity);
 		assertMatch(value, slugPattern(entity));
@@ -66,7 +67,7 @@ Deno.test("a minted slug has the right prefix, the right length, and only legal 
 	}
 });
 
-Deno.test("every symbol of the alphabet is actually reachable", () => {
+test("every symbol of the alphabet is actually reachable", () => {
 	// A one-character mistake in the index arithmetic — an off-by-one on `+ 1`, a `substr` that starts
 	// at the wrong place — silently strands a symbol at one end. With DRAWS x 10 characters the
 	// expectation per symbol is well over a thousand, so an absence here is arithmetic, not luck.
@@ -81,7 +82,7 @@ Deno.test("every symbol of the alphabet is actually reachable", () => {
 	);
 });
 
-Deno.test("the draw is not detectably biased", () => {
+test("the draw is not detectably biased", () => {
 	// A chi-square-flavoured sanity bound rather than a real test of the CSPRNG: what is being checked
 	// is the mapping from bytes to symbols, and the way that goes wrong (`% 31` over 32 symbols, or a
 	// modulo over a non-power-of-two alphabet) skews hard enough to fail a loose bound like this one.
@@ -100,7 +101,7 @@ Deno.test("the draw is not detectably biased", () => {
 	}
 });
 
-Deno.test("minting does not repeat itself in any run a person would notice", () => {
+test("minting does not repeat itself in any run a person would notice", () => {
 	// Not a uniqueness guarantee — 50 bits collides eventually, which is precisely why the insert
 	// retries. It is a guard against a minter that is accidentally deterministic (a seeded PRNG, a
 	// cached value, a hoisted `getRandomValues` call), which is the failure that makes every project
@@ -112,7 +113,7 @@ Deno.test("minting does not repeat itself in any run a person would notice", () 
 // #endregion
 
 // #region Recognise
-Deno.test("a slug is recognised as its own entity and as no other", () => {
+test("a slug is recognised as its own entity and as no other", () => {
 	for (const owner of SLUGGED_ENTITIES) {
 		const value = mintSlug(owner);
 		assertEquals(slugEntityOf(value), owner);
@@ -124,7 +125,7 @@ Deno.test("a slug is recognised as its own entity and as no other", () => {
 	}
 });
 
-Deno.test("near-misses are refused", () => {
+test("near-misses are refused", () => {
 	const body = SLUG_ALPHABET.slice(0, SLUG_BODY_LENGTH);
 	const cases: [string, string][] = [
 		[`prj-${body.slice(1)}`, "one symbol short"],
@@ -144,7 +145,7 @@ Deno.test("near-misses are refused", () => {
 	}
 });
 
-Deno.test("the pattern is a fresh instance, so it carries no matcher state", () => {
+test("the pattern is a fresh instance, so it carries no matcher state", () => {
 	// A cached global regex would return alternating answers for the same input via `lastIndex`. There
 	// is no `g` flag today; this asserts nothing starts depending on that staying true.
 	const value = mintSlug("project");

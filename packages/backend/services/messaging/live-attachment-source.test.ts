@@ -9,11 +9,12 @@ import {
 import { findAttachmentSources } from "./workspace-fixtures.ts";
 import { findConversations } from "./conversation-fixtures.ts";
 import { findConversationMessagePage } from "./messages-fixtures.ts";
+import { test } from "@projective/testing";
 
 const ROOM = "178b022d-abe2-4784-bbef-d740aa0ed5c0";
 
 // #region Addresses
-Deno.test("dmMessageHref and projectMessageHref carry the message as ?m=", () => {
+test("dmMessageHref and projectMessageHref carry the message as ?m=", () => {
 	assertEquals(dmMessageHref("thread-1", "m-1"), "/messages/thread-1?m=m-1");
 	assertEquals(
 		projectMessageHref("prj-67ss4hwneu", "stg-3f4gvyycwv", "m-1"),
@@ -21,7 +22,7 @@ Deno.test("dmMessageHref and projectMessageHref carry the message as ?m=", () =>
 	);
 });
 
-Deno.test("roomSegment: a stage's shared room is its slug, never its uuid", () => {
+test("roomSegment: a stage's shared room is its slug, never its uuid", () => {
 	assertEquals(
 		roomSegment({ id: ROOM, stage_id: "s-1", visibility: "stage_all" }, "stg-3f4gvyycwv", null),
 		"stg-3f4gvyycwv",
@@ -32,7 +33,7 @@ Deno.test("roomSegment: a stage's shared room is its slug, never its uuid", () =
 	);
 });
 
-Deno.test("roomSegment: a project-wide primary room is `discussion`; a side room keeps its id", () => {
+test("roomSegment: a project-wide primary room is `discussion`; a side room keeps its id", () => {
 	assertEquals(
 		roomSegment({ id: ROOM, stage_id: null, visibility: "project_all" }, null, ROOM),
 		"discussion",
@@ -55,7 +56,7 @@ Deno.test("roomSegment: a project-wide primary room is `discussion`; a side room
 	);
 });
 
-Deno.test("bySourceRecency: newest first, id as the tiebreak", () => {
+test("bySourceRecency: newest first, id as the tiebreak", () => {
 	const at = (messageId: string, createdAt: string) =>
 		({ messageId, createdAt }) as AttachmentSource;
 	const sorted = [
@@ -68,7 +69,7 @@ Deno.test("bySourceRecency: newest first, id as the tiebreak", () => {
 // #endregion
 
 // #region Fixture branch
-Deno.test("findAttachmentSources: a fixture tile resolves to its message, schema-valid", () => {
+test("findAttachmentSources: a fixture tile resolves to its message, schema-valid", () => {
 	let found = false;
 	for (const conversation of findConversations({}).conversations) {
 		const page = findConversationMessagePage({ conversationId: conversation.id, limit: 100 });
@@ -90,7 +91,7 @@ Deno.test("findAttachmentSources: a fixture tile resolves to its message, schema
 	assertEquals(found, true);
 });
 
-Deno.test("findAttachmentSources: no conversation, or an unknown key, is an empty answer", () => {
+test("findAttachmentSources: no conversation, or an unknown key, is an empty answer", () => {
 	assertEquals(findAttachmentSources("anything", null), []);
 	assertEquals(findAttachmentSources("not-a-tile", "dm-nobody-here"), []);
 });

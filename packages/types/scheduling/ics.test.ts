@@ -9,6 +9,7 @@ import {
 	parseIcsDuration,
 	unfoldIcsLines,
 } from "./ics.ts";
+import { test } from "@projective/testing";
 
 /**
  * The iCalendar reader, tested against the three properties of the format that actually break
@@ -38,7 +39,7 @@ function calendar(...event: string[]): string {
 // #endregion
 
 // #region Folding
-Deno.test("unfoldIcsLines rejoins a folded content line before any field is split", () => {
+test("unfoldIcsLines rejoins a folded content line before any field is split", () => {
 	// The fold marker — CRLF plus ONE space or tab — is removed whole, so a producer that folds
 	// mid-word rejoins with no seam. That is why unfolding cannot be done after the split.
 	const folded = ics(
@@ -54,13 +55,13 @@ Deno.test("unfoldIcsLines rejoins a folded content line before any field is spli
 	assert(!lines[0].includes("\t"));
 });
 
-Deno.test("unfolding accepts LF-only input from a lenient producer", () => {
+test("unfolding accepts LF-only input from a lenient producer", () => {
 	// Two leading spaces: the first is the fold marker, the second is real content.
 	const lines = unfoldIcsLines("SUMMARY:Split\n  over two lines\nLOCATION:Room 2\n");
 	assertEquals(lines, ["SUMMARY:Split over two lines", "LOCATION:Room 2"]);
 });
 
-Deno.test("a folded SUMMARY survives the whole parse", () => {
+test("a folded SUMMARY survives the whole parse", () => {
 	const file = calendar(
 		"UID:folded@projective",
 		"DTSTART:20260717T090000Z",
@@ -77,7 +78,7 @@ Deno.test("a folded SUMMARY survives the whole parse", () => {
 // #endregion
 
 // #region Escaping
-Deno.test("icsUnescape decodes every escape in ONE pass", () => {
+test("icsUnescape decodes every escape in ONE pass", () => {
 	assertEquals(icsUnescape("Smith\\, John"), "Smith, John");
 	assertEquals(icsUnescape("a\\;b"), "a;b");
 	assertEquals(icsUnescape("line one\\nline two"), "line one\nline two");
@@ -85,18 +86,18 @@ Deno.test("icsUnescape decodes every escape in ONE pass", () => {
 	assertEquals(icsUnescape("C:\\\\Users"), "C:\\Users");
 });
 
-Deno.test("an escaped backslash followed by a literal n is NOT a newline", () => {
+test("an escaped backslash followed by a literal n is NOT a newline", () => {
 	// The regression a sequential replace chain produces in either order: `\\n` is backslash + "n".
 	assertEquals(icsUnescape("path\\\\next"), "path\\next");
 	assert(!icsUnescape("path\\\\next").includes("\n"));
 });
 
-Deno.test("an unknown escape yields the escaped character, and a trailing backslash survives", () => {
+test("an unknown escape yields the escaped character, and a trailing backslash survives", () => {
 	assertEquals(icsUnescape("a\\qb"), "aqb");
 	assertEquals(icsUnescape("trailing\\"), "trailing\\");
 });
 
-Deno.test("escaped commas, semicolons and newlines round-trip through a full parse", () => {
+test("escaped commas, semicolons and newlines round-trip through a full parse", () => {
 	const file = calendar(
 		"UID:escaped@projective",
 		"DTSTART:20260717T090000Z",
@@ -113,7 +114,7 @@ Deno.test("escaped commas, semicolons and newlines round-trip through a full par
 // #endregion
 
 // #region Property lines
-Deno.test("a quoted parameter containing a colon does not cut the line early", () => {
+test("a quoted parameter containing a colon does not cut the line early", () => {
 	const file = calendar(
 		'DTSTART;TZID="Europe/London":20260717T090000',
 		"UID:quoted@projective",
@@ -123,7 +124,7 @@ Deno.test("a quoted parameter containing a colon does not cut the line early", (
 	assertEquals(events[0].summary, "Standup");
 });
 
-Deno.test("properties of a nested VALARM never overwrite the event's own", () => {
+test("properties of a nested VALARM never overwrite the event's own", () => {
 	const file = ics(
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
@@ -148,7 +149,7 @@ Deno.test("properties of a nested VALARM never overwrite the event's own", () =>
 // #endregion
 
 // #region Time
-Deno.test("a Z-suffixed DTSTART is read as an absolute instant", () => {
+test("a Z-suffixed DTSTART is read as an absolute instant", () => {
 	const file = calendar(
 		"UID:utc@projective",
 		"DTSTART:20260717T093000Z",
@@ -160,7 +161,7 @@ Deno.test("a Z-suffixed DTSTART is read as an absolute instant", () => {
 	assertEquals(events[0].end, Date.parse("2026-07-17T10:30:00Z"));
 });
 
-Deno.test("a TZID wall-clock time is DST-corrected, not read as UTC", () => {
+test("a TZID wall-clock time is DST-corrected, not read as UTC", () => {
 	const file = calendar(
 		"UID:tz@projective",
 		"DTSTART;TZID=Europe/London:20260717T100000",
@@ -173,7 +174,7 @@ Deno.test("a TZID wall-clock time is DST-corrected, not read as UTC", () => {
 	assertEquals(events[0].end, Date.parse("2026-07-17T10:00:00Z"));
 });
 
-Deno.test("a floating time resolves in the supplied zone and says so", () => {
+test("a floating time resolves in the supplied zone and says so", () => {
 	const file = calendar(
 		"UID:floating@projective",
 		"DTSTART:20260117T100000",
@@ -187,7 +188,7 @@ Deno.test("a floating time resolves in the supplied zone and says so", () => {
 	assert(warnings.some((w) => w.includes("Europe/London")));
 });
 
-Deno.test("an unknown TZID falls back rather than failing the entry", () => {
+test("an unknown TZID falls back rather than failing the entry", () => {
 	const file = calendar(
 		"UID:badzone@projective",
 		"DTSTART;TZID=Mars/Olympus:20260717T100000",
@@ -199,7 +200,7 @@ Deno.test("an unknown TZID falls back rather than failing the entry", () => {
 	assertEquals(events[0].start, Date.parse("2026-07-17T10:00:00Z"));
 });
 
-Deno.test("VALUE=DATE is a whole day and defaults to a day long", () => {
+test("VALUE=DATE is a whole day and defaults to a day long", () => {
 	const file = calendar(
 		"UID:allday@projective",
 		"DTSTART;VALUE=DATE:20260720",
@@ -211,7 +212,7 @@ Deno.test("VALUE=DATE is a whole day and defaults to a day long", () => {
 	assertEquals(events[0].end - events[0].start, 86_400_000);
 });
 
-Deno.test("DURATION is honoured when DTEND is absent", () => {
+test("DURATION is honoured when DTEND is absent", () => {
 	const file = calendar(
 		"UID:dur@projective",
 		"DTSTART:20260717T090000Z",
@@ -222,7 +223,7 @@ Deno.test("DURATION is honoured when DTEND is absent", () => {
 	assertEquals(events[0].end - events[0].start, 90 * 60_000);
 });
 
-Deno.test("parseIcsDuration reads weeks, days and time components", () => {
+test("parseIcsDuration reads weeks, days and time components", () => {
 	assertEquals(parseIcsDuration("P1W"), 7 * 86_400_000);
 	assertEquals(parseIcsDuration("P2DT3H"), 2 * 86_400_000 + 3 * 3_600_000);
 	assertEquals(parseIcsDuration("PT45M"), 45 * 60_000);
@@ -230,7 +231,7 @@ Deno.test("parseIcsDuration reads weeks, days and time components", () => {
 	assertEquals(parseIcsDuration("not a duration"), null);
 });
 
-Deno.test("an end at or before the start is widened rather than drawn as zero", () => {
+test("an end at or before the start is widened rather than drawn as zero", () => {
 	const file = calendar(
 		"UID:zero@projective",
 		"DTSTART:20260717T090000Z",
@@ -243,12 +244,12 @@ Deno.test("an end at or before the start is widened rather than drawn as zero", 
 // #endregion
 
 // #region Refusals
-Deno.test("an empty file is refused", () => {
+test("an empty file is refused", () => {
 	const err = assertThrows(() => parseIcsCalendar("   \r\n  "), IcsParseError);
 	assertEquals((err as IcsParseError).code, "empty");
 });
 
-Deno.test("a file that is not a calendar is refused", () => {
+test("a file that is not a calendar is refused", () => {
 	const err = assertThrows(
 		() => parseIcsCalendar("name,date\r\nStandup,2026-07-17\r\n"),
 		IcsParseError,
@@ -256,7 +257,7 @@ Deno.test("a file that is not a calendar is refused", () => {
 	assertEquals((err as IcsParseError).code, "not_a_calendar");
 });
 
-Deno.test("a truncated calendar is refused rather than importing the fragment", () => {
+test("a truncated calendar is refused rather than importing the fragment", () => {
 	const err = assertThrows(
 		() =>
 			parseIcsCalendar(ics(
@@ -271,7 +272,7 @@ Deno.test("a truncated calendar is refused rather than importing the fragment", 
 	assertEquals((err as IcsParseError).code, "unterminated");
 });
 
-Deno.test("a calendar whose every entry is unusable is refused, not silently empty", () => {
+test("a calendar whose every entry is unusable is refused, not silently empty", () => {
 	const err = assertThrows(
 		() =>
 			parseIcsCalendar(calendar(
@@ -283,7 +284,7 @@ Deno.test("a calendar whose every entry is unusable is refused, not silently emp
 	assertEquals((err as IcsParseError).code, "no_events");
 });
 
-Deno.test("one broken entry is skipped with a warning while the rest import", () => {
+test("one broken entry is skipped with a warning while the rest import", () => {
 	const file = ics(
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
@@ -308,12 +309,12 @@ Deno.test("one broken entry is skipped with a warning while the rest import", ()
 	assert(result.warnings.some((w) => w.includes("Bad one")));
 });
 
-Deno.test("an oversized file is refused before it is scanned", () => {
+test("an oversized file is refused before it is scanned", () => {
 	const err = assertThrows(() => parseIcsCalendar("x".repeat(5 * 1024 * 1024 + 1)), IcsParseError);
 	assertEquals((err as IcsParseError).code, "too_large");
 });
 
-Deno.test("the size ceiling counts BYTES, not UTF-16 code units", () => {
+test("the size ceiling counts BYTES, not UTF-16 code units", () => {
 	// Three UTF-8 bytes per character, so this is ~7.5 MB of file in 2.6M code units — comfortably
 	// under a `String.length` ceiling and comfortably over the 5 MB one the constant actually names.
 	const wide = "日".repeat(2_600_000);
@@ -322,7 +323,7 @@ Deno.test("the size ceiling counts BYTES, not UTF-16 code units", () => {
 	assertEquals((err as IcsParseError).code, "too_large");
 });
 
-Deno.test("a VALUE=DATE entry is anchored at local midnight in the reading zone", () => {
+test("a VALUE=DATE entry is anchored at local midnight in the reading zone", () => {
 	const file = calendar(
 		"UID:allday-tz@projective",
 		"DTSTART;VALUE=DATE:20260720",
@@ -335,7 +336,7 @@ Deno.test("a VALUE=DATE entry is anchored at local midnight in the reading zone"
 	assertEquals(events[0].end - events[0].start, 86_400_000);
 });
 
-Deno.test("a file beyond the event ceiling truncates with a warning", () => {
+test("a file beyond the event ceiling truncates with a warning", () => {
 	const body: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0"];
 	for (let i = 0; i < ICS_MAX_EVENTS + 5; i++) {
 		body.push(
@@ -355,7 +356,7 @@ Deno.test("a file beyond the event ceiling truncates with a warning", () => {
 // #endregion
 
 // #region Projection
-Deno.test("projection stamps the source and carries cancellation through", () => {
+test("projection stamps the source and carries cancellation through", () => {
 	const file = ics(
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
@@ -390,7 +391,7 @@ Deno.test("projection stamps the source and carries cancellation through", () =>
 // #endregion
 
 // #region Importer hints (Decision #442)
-Deno.test("a midnight-to-midnight timed block reads as all-day only when asked", () => {
+test("a midnight-to-midnight timed block reads as all-day only when asked", () => {
 	const file = calendar(
 		"UID:launch-1",
 		"DTSTART;TZID=Europe/London:20261120T000000",
@@ -407,7 +408,7 @@ Deno.test("a midnight-to-midnight timed block reads as all-day only when asked",
 	assertEquals(new Date(launch.end).toISOString(), "2026-11-22T00:00:00.000Z");
 });
 
-Deno.test("a midnight span is re-anchored in the reading zone, on the dates of its own zone", () => {
+test("a midnight span is re-anchored in the reading zone, on the dates of its own zone", () => {
 	// Midnight in New York is 05:00 in London: drawn as timed, it would straddle two London days.
 	const file = calendar(
 		"UID:ny-1",
@@ -422,7 +423,7 @@ Deno.test("a midnight span is re-anchored in the reading zone, on the dates of i
 	assertEquals(day.end - day.start, 86_400_000);
 });
 
-Deno.test("a block that starts at midnight but ends mid-day stays timed", () => {
+test("a block that starts at midnight but ends mid-day stays timed", () => {
 	const file = calendar(
 		"UID:x",
 		"DTSTART:20261120T000000Z",
@@ -435,7 +436,7 @@ Deno.test("a block that starts at midnight but ends mid-day stays timed", () => 
 	);
 });
 
-Deno.test("every occurrence of a series names its rule, and an entry names its join link", () => {
+test("every occurrence of a series names its rule, and an entry names its join link", () => {
 	const file = calendar(
 		"UID:weekly",
 		"DTSTART:20261102T090000Z",
@@ -454,7 +455,7 @@ Deno.test("every occurrence of a series names its rule, and an entry names its j
 	assertEquals(single.events[0].transparent, undefined);
 });
 
-Deno.test("an entry marked TRANSP:TRANSPARENT says its time is free", () => {
+test("an entry marked TRANSP:TRANSPARENT says its time is free", () => {
 	const free = parseIcsCalendar(
 		calendar("UID:f", "DTSTART;VALUE=DATE:20261120", "TRANSP:TRANSPARENT", "SUMMARY:Holiday"),
 	);

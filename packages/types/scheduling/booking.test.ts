@@ -7,6 +7,7 @@ import {
 	zonedParts,
 	zoneOffsetMinutes,
 } from "./booking.ts";
+import { test } from "@projective/testing";
 
 /**
  * The slot grid's zoned-time helpers, pinned.
@@ -21,7 +22,7 @@ import {
 
 const DAY = 86_400_000;
 
-Deno.test("a day key is the local ISO date, not the UTC one", () => {
+test("a day key is the local ISO date, not the UTC one", () => {
 	// 23:30 UTC on the 20th is already the 21st in Tokyo (+09) and still the 20th in New York (-04).
 	const t = Date.parse("2026-07-20T23:30:00Z");
 	assertEquals(dayKeyInZone(t, "UTC"), "2026-07-20");
@@ -29,13 +30,13 @@ Deno.test("a day key is the local ISO date, not the UTC one", () => {
 	assertEquals(dayKeyInZone(t, "America/New_York"), "2026-07-20");
 });
 
-Deno.test("an unknown zone degrades to UTC rather than throwing", () => {
+test("an unknown zone degrades to UTC rather than throwing", () => {
 	// A grid drawn in the wrong zone is a bug; one that throws inside a render body removes the picker
 	// and everything under it.
 	assertEquals(dayKeyInZone(Date.parse("2026-07-20T12:00:00Z"), "Not/AZone"), "2026-07-20");
 });
 
-Deno.test("zoned parts read the local wall clock", () => {
+test("zoned parts read the local wall clock", () => {
 	const t = Date.parse("2026-07-20T23:30:00Z");
 	const tokyo = zonedParts(t, "Asia/Tokyo");
 	assertEquals([tokyo.year, tokyo.month, tokyo.dayOfMonth], [2026, 6, 21]);
@@ -44,7 +45,7 @@ Deno.test("zoned parts read the local wall clock", () => {
 	assertEquals(tokyo.weekday, 2);
 });
 
-Deno.test("zone offsets are signed correctly and follow DST", () => {
+test("zone offsets are signed correctly and follow DST", () => {
 	assertEquals(zoneOffsetMinutes(Date.parse("2026-07-20T12:00:00Z"), "UTC"), 0);
 	// London is +01:00 in July (BST) and +00:00 in January (GMT).
 	assertEquals(zoneOffsetMinutes(Date.parse("2026-07-20T12:00:00Z"), "Europe/London"), 60);
@@ -53,7 +54,7 @@ Deno.test("zone offsets are signed correctly and follow DST", () => {
 	assertEquals(zoneOffsetMinutes(Date.parse("2026-07-20T12:00:00Z"), "America/New_York"), -240);
 });
 
-Deno.test("local midnight is the real local midnight, in every zone", () => {
+test("local midnight is the real local midnight, in every zone", () => {
 	const t = Date.parse("2026-07-20T23:30:00Z");
 	assertEquals(new Date(zonedMidnight(t, "UTC")).toISOString(), "2026-07-20T00:00:00.000Z");
 	// 21 July 00:00 in Tokyo is 20 July 15:00 UTC.
@@ -63,7 +64,7 @@ Deno.test("local midnight is the real local midnight, in every zone", () => {
 	assertEquals(new Date(zonedMidnight(t, "Europe/London")).toISOString(), "2026-07-20T23:00:00.000Z");
 });
 
-Deno.test("local midnight survives a spring-forward day", () => {
+test("local midnight survives a spring-forward day", () => {
 	// London springs forward at 01:00 UTC on 29 March 2026. Midday that day is 12:00 BST.
 	const midday = Date.parse("2026-03-29T12:00:00Z");
 	const midnight = zonedMidnight(midday, "Europe/London");
@@ -74,7 +75,7 @@ Deno.test("local midnight survives a spring-forward day", () => {
 	assertEquals(dayKeyInZone(midnight - 1, "Europe/London"), "2026-03-28");
 });
 
-Deno.test("local midnight survives a fall-back day", () => {
+test("local midnight survives a fall-back day", () => {
 	// London falls back at 02:00 BST on 25 October 2026.
 	const midday = Date.parse("2026-10-25T12:00:00Z");
 	const midnight = zonedMidnight(midday, "Europe/London");
@@ -82,7 +83,7 @@ Deno.test("local midnight survives a fall-back day", () => {
 	assertEquals(new Date(midnight).toISOString(), "2026-10-24T23:00:00.000Z");
 });
 
-Deno.test("stepping days is CALENDAR-aware, so a 25-hour day is not rendered twice", () => {
+test("stepping days is CALENDAR-aware, so a 25-hour day is not rendered twice", () => {
 	// 25 October 2026 is a fall-back day in London: 25 hours long. `midnight + 24h` is still inside it,
 	// so a rail stepping by a fixed day would emit 25 October twice, collide its key in the slot map,
 	// and lose the last day of the window. A spring-forward day survives the naive version, which is
@@ -93,7 +94,7 @@ Deno.test("stepping days is CALENDAR-aware, so a 25-hour day is not rendered twi
 	assertEquals(dayKeyInZone(addDaysInZone(start, 1, "Europe/London"), "Europe/London"), "2026-10-26");
 });
 
-Deno.test("a fortnight of calendar steps produces 14 DISTINCT contiguous days across a transition", () => {
+test("a fortnight of calendar steps produces 14 DISTINCT contiguous days across a transition", () => {
 	// The rail's actual shape, across the fall-back boundary.
 	const start = zonedMidnight(Date.parse("2026-10-20T12:00:00Z"), "Europe/London");
 	const keys = Array.from({ length: 14 }, (_, i) => dayKeyInZone(addDaysInZone(start, i, "Europe/London"), "Europe/London"));
@@ -104,13 +105,13 @@ Deno.test("a fortnight of calendar steps produces 14 DISTINCT contiguous days ac
 	assertEquals(keys.includes("2026-11-01"), true);
 });
 
-Deno.test("calendar steps run backwards and across a year boundary", () => {
+test("calendar steps run backwards and across a year boundary", () => {
 	const start = zonedMidnight(Date.parse("2027-01-01T12:00:00Z"), "Europe/London");
 	assertEquals(dayKeyInZone(addDaysInZone(start, -1, "Europe/London"), "Europe/London"), "2026-12-31");
 	assertEquals(dayKeyInZone(addDaysInZone(start, -32, "Europe/London"), "Europe/London"), "2026-11-30");
 });
 
-Deno.test("same-day comparison is zone-relative", () => {
+test("same-day comparison is zone-relative", () => {
 	const a = Date.parse("2026-07-20T22:00:00Z");
 	const b = Date.parse("2026-07-20T23:30:00Z");
 	assertEquals(sameDayInZone(a, b, "UTC"), true);

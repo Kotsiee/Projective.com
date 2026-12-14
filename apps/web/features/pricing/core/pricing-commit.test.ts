@@ -8,6 +8,7 @@ import {
 	pricingNotice,
 	signInHref,
 } from "./pricing-commit.ts";
+import { test } from "@projective/testing";
 
 /**
  * `/pricing`'s commits (SBP S4; Decision #618): each column offers only what the checkout and portal
@@ -59,7 +60,7 @@ function buyer(current: PricingCurrent | null, over: Partial<PricingBuyer> = {})
 }
 // #endregion
 
-Deno.test("a team owner on the free plan chooses Pro Team at checkout, per cycle", () => {
+test("a team owner on the free plan chooses Pro Team at checkout, per cycle", () => {
 	const b = buyer(held());
 	assertEquals(planCommit(TEAM_PRO, "team", "monthly", false, b), {
 		kind: "checkout",
@@ -71,7 +72,7 @@ Deno.test("a team owner on the free plan chooses Pro Team at checkout, per cycle
 	assertEquals(planCommit(TEAM_FREE, "team", "monthly", true, b), { kind: "yours", manage: false });
 });
 
-Deno.test("a subject already paying changes plan in the portal and manages the held one", () => {
+test("a subject already paying changes plan in the portal and manages the held one", () => {
 	const b = buyer(held({ planCode: "team_pro", state: "active" }));
 	assertEquals(planCommit(AGENCY, "team", "monthly", false, b), {
 		kind: "portal",
@@ -83,7 +84,7 @@ Deno.test("a subject already paying changes plan in the portal and manages the h
 	assertEquals(planCommit(AGENCY, "team", "monthly", false, pastDue).kind, "portal");
 });
 
-Deno.test("a member without the billing right is told who can; the held plan offers no Manage", () => {
+test("a member without the billing right is told who can; the held plan offers no Manage", () => {
 	const b = buyer(held({ planCode: "team_pro", state: "active", canManage: false }));
 	assertEquals(planCommit(AGENCY, "team", "monthly", false, b), {
 		kind: "note",
@@ -92,7 +93,7 @@ Deno.test("a member without the billing right is told who can; the held plan off
 	assertEquals(planCommit(TEAM_PRO, "team", "monthly", true, b), { kind: "yours", manage: false });
 });
 
-Deno.test("a viewer acting as another kind of account is told where to choose it", () => {
+test("a viewer acting as another kind of account is told where to choose it", () => {
 	const personal = buyer(held({ audience: "individual", plane: "individual" }), {
 		subject: { type: "personal" },
 	});
@@ -102,7 +103,7 @@ Deno.test("a viewer acting as another kind of account is told where to choose it
 	});
 });
 
-Deno.test("a guest signs in and comes back to the plan on its cycle", () => {
+test("a guest signs in and comes back to the plan on its cycle", () => {
 	const guest = buyer(null);
 	assertEquals(planCommit(TEAM_PRO, "team", "annual", false, guest), {
 		kind: "signin",
@@ -112,7 +113,7 @@ Deno.test("a guest signs in and comes back to the plan on its cycle", () => {
 	assertEquals(signInHref("not_a_plan", "monthly"), "/login?redirectTo=%2Fpricing");
 });
 
-Deno.test("where plans cannot be bought, a paid plan says so and offers nothing", () => {
+test("where plans cannot be bought, a paid plan says so and offers nothing", () => {
 	const closed = buyer(held(), { open: false });
 	assertEquals(planCommit(TEAM_PRO, "team", "monthly", false, closed), {
 		kind: "note",
@@ -134,7 +135,7 @@ Deno.test("where plans cannot be bought, a paid plan says so and offers nothing"
 	);
 });
 
-Deno.test("the notice: a simulation, else Stripe's return, else a failed renewal", () => {
+test("the notice: a simulation, else Stripe's return, else a failed renewal", () => {
 	assertStrictEquals(pricingNotice(null, "active"), null);
 	assertEquals(pricingNotice("success", null), "success");
 	assertEquals(pricingNotice("cancelled", "active"), "cancelled");

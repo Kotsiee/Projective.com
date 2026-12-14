@@ -31,6 +31,8 @@ import {
 	SIMILARITY_CACHE_TTL_MS,
 	SimilarityCache,
 } from "./similarity-cache.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Fixtures
 const OWNER_A = { handle: "@ana", name: "Ana", avatar: "", kind: "freelancer" as const };
@@ -74,14 +76,14 @@ function params(q: string, overrides: Partial<ExploreParams> = {}): ExploreParam
 const ids = (items: ReadonlyArray<{ id: string }>) => items.map((it) => it.id);
 // #endregion
 
-Deno.test("nearestKindsFor — the category's scope in the database's vocabulary", () => {
+test("nearestKindsFor — the category's scope in the database's vocabulary", () => {
 	assertEquals(nearestKindsFor("all"), null);
 	assertEquals(nearestKindsFor("services"), ["service_blueprint"]);
 	assertEquals(nearestKindsFor("freelancers"), ["freelancer", "team"]);
 	assertEquals(nearestKindsFor("users"), ["user", "business"]);
 });
 
-Deno.test("similarityFrom — resolves rows to items, drops strangers, keeps the first score", () => {
+test("similarityFrom — resolves rows to items, drops strangers, keeps the first score", () => {
 	const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 	const items = new Map([[uuid(1), "svc-logo"], [uuid(2), "svc-brand"]]);
 	const sim = similarityFrom(
@@ -96,7 +98,7 @@ Deno.test("similarityFrom — resolves rows to items, drops strangers, keeps the
 	assertEquals([...sim], [["svc-brand", 0.42], ["svc-logo", 0.38]]);
 });
 
-Deno.test("stable when off — no similarity data changes nothing, and a zero weight is today's order", () => {
+test("stable when off — no similarity data changes nothing, and a zero weight is today's order", () => {
 	for (const q of ["logo", "", "brnd identity"]) {
 		const p = params(q);
 		assertEquals(ids(semanticResults(CORPUS, p, undefined, new Map())), ids(getResults(CORPUS, p)));
@@ -110,7 +112,7 @@ Deno.test("stable when off — no similarity data changes nothing, and a zero we
 	);
 });
 
-Deno.test("re-rank — similarity lifts a closer candidate on the default sort", () => {
+test("re-rank — similarity lifts a closer candidate on the default sort", () => {
 	const p = params("logo");
 	assertEquals(ids(getResults(CORPUS, p)), ["svc-logo", "svc-logo-pack"]);
 	const closer = new Map([["svc-logo-pack", 0.42], ["svc-logo", 0.1]]);
@@ -123,7 +125,7 @@ Deno.test("re-rank — similarity lifts a closer candidate on the default sort",
 	);
 });
 
-Deno.test("extras — a typo finds its neighbours, under both similarity floors", () => {
+test("extras — a typo finds its neighbours, under both similarity floors", () => {
 	const p = params("brnd identity");
 	assertEquals(getResults(CORPUS, p), [], "the text match finds nothing");
 	const similarity = new Map([
@@ -144,7 +146,7 @@ Deno.test("extras — a typo finds its neighbours, under both similarity floors"
 	);
 });
 
-Deno.test("extras — pass the same facets and scope, and are capped", () => {
+test("extras — pass the same facets and scope, and are capped", () => {
 	const similarity = new Map([["svc-brand", 0.42], ["svc-landing", 0.4]]);
 	const web = params("brnd identity", { filters: { cat: ["web"] } });
 	assertEquals(ids(semanticResults(CORPUS, web, undefined, similarity)), ["svc-landing"]);
@@ -156,7 +158,7 @@ Deno.test("extras — pass the same facets and scope, and are capped", () => {
 	assertEquals(semanticResults(many, params("zz"), undefined, crowd).length, SEMANTIC_EXTRA_LIMIT);
 });
 
-Deno.test("re-rank — under Best match an exact title stays first, whatever the similarity", () => {
+test("re-rank — under Best match an exact title stays first, whatever the similarity", () => {
 	const kit = service("svc-kit", "Brand kit", "branding", 300);
 	const system = service("svc-kit-system", "Brand kit and logo system", "branding", 900, OWNER_B);
 	const corpus = [kit, system];
@@ -174,7 +176,7 @@ Deno.test("re-rank — under Best match an exact title stays first, whatever the
 	);
 });
 
-Deno.test("extras — an explicit sort the reader chose still decides the order", () => {
+test("extras — an explicit sort the reader chose still decides the order", () => {
 	const p = params("logo", { sort: "price_asc" });
 	const similarity = new Map([["svc-pack", 0.5], ["svc-brand", 0.45], ["svc-logo", 0.1]]);
 	assertEquals(
@@ -309,7 +311,7 @@ async function withQuietWarnings<T>(run: (warnings: string[]) => Promise<T>): Pr
 	}
 }
 
-Deno.test("search — with the gate off nothing calls Voyage and the payload is today's", async () => {
+test("search — with the gate off nothing calls Voyage and the payload is today's", async () => {
 	primeServices();
 	let calls = 0;
 	setEmbeddingDepsForTesting({
@@ -337,7 +339,7 @@ Deno.test("search — with the gate off nothing calls Voyage and the payload is 
 	}
 });
 
-Deno.test("search — a Voyage outage falls back to today's results, logged once, never an error", async () => {
+test("search — a Voyage outage falls back to today's results, logged once, never an error", async () => {
 	primeServices();
 	let calls = 0;
 	setEmbeddingDepsForTesting({
@@ -366,7 +368,7 @@ Deno.test("search — a Voyage outage falls back to today's results, logged once
 	}
 });
 
-Deno.test("search — a database failure after a good query vector falls back too", async () => {
+test("search — a database failure after a good query vector falls back too", async () => {
 	primeServices();
 	const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) => (i === 0 ? 1 : 0));
 	setEmbeddingDepsForTesting({
@@ -376,8 +378,8 @@ Deno.test("search — a database failure after a good query vector falls back to
 			),
 		apiKey: () => "pa-test",
 	});
-	const saved = Deno.env.get("SUPABASE_URL");
-	Deno.env.delete("SUPABASE_URL");
+	const saved = process.env.SUPABASE_URL;
+	delete process.env.SUPABASE_URL;
 	try {
 		await withQuietWarnings(async (warnings) => {
 			const res = await ExploreBackendService.search({ params: params("logo"), semantic: true });
@@ -387,7 +389,7 @@ Deno.test("search — a database failure after a good query vector falls back to
 			assertEquals(warnings.length, 1);
 		});
 	} finally {
-		if (saved !== undefined) Deno.env.set("SUPABASE_URL", saved);
+		if (saved !== undefined) process.env.SUPABASE_URL = saved;
 		setEmbeddingDepsForTesting(null);
 		primeCatalogForTesting(null);
 	}
@@ -432,7 +434,7 @@ function resetSimilarityTest(): void {
 	primeCatalogForTesting(null);
 }
 
-Deno.test("similarity cache — a later page reuses the first page's neighbours", async () => {
+test("similarity cache — a later page reuses the first page's neighbours", async () => {
 	primeServices();
 	vectorDeps();
 	const calls = countingNearest({ now: 0 });
@@ -456,7 +458,7 @@ Deno.test("similarity cache — a later page reuses the first page's neighbours"
 	}
 });
 
-Deno.test("similarity cache — another category is another lookup", async () => {
+test("similarity cache — another category is another lookup", async () => {
 	primeServices();
 	vectorDeps();
 	const calls = countingNearest({ now: 0 });
@@ -476,7 +478,7 @@ Deno.test("similarity cache — another category is another lookup", async () =>
 	}
 });
 
-Deno.test("similarity cache — an entry expires after its TTL", async () => {
+test("similarity cache — an entry expires after its TTL", async () => {
 	primeServices();
 	vectorDeps();
 	const clock = { now: 0 };
@@ -495,7 +497,7 @@ Deno.test("similarity cache — an entry expires after its TTL", async () => {
 	}
 });
 
-Deno.test("similarity cache — an empty neighbourhood or a failure is never remembered", async () => {
+test("similarity cache — an empty neighbourhood or a failure is never remembered", async () => {
 	primeServices();
 	vectorDeps();
 	const empty = countingNearest({ now: 0 }, []);
@@ -521,7 +523,7 @@ Deno.test("similarity cache — an empty neighbourhood or a failure is never rem
 	}
 });
 
-Deno.test("SimilarityCache — bounded LRU: reading refreshes recency, the oldest is evicted", () => {
+test("SimilarityCache — bounded LRU: reading refreshes recency, the oldest is evicted", () => {
 	const cache = new SimilarityCache(2, 1_000, () => 0);
 	const entry = (score: number) => ({
 		similarity: new Map([["svc-logo", score]]),
@@ -545,7 +547,7 @@ Deno.test("SimilarityCache — bounded LRU: reading refreshes recency, the oldes
 // #endregion
 
 // #region The caller's query-embedding budget (COMMS SR2, CAS S30)
-Deno.test("client budget — the 31st embedded search in a minute ranks heuristically, with its reason", async () => {
+test("client budget — the 31st embedded search in a minute ranks heuristically, with its reason", async () => {
 	primeServices();
 	const clock = { t: 0 };
 	const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) => (i === 0 ? 1 : 0));
@@ -616,7 +618,7 @@ function freshIsolate(kv: Deno.Kv, deps: Parameters<typeof setSimilarityDepsForT
 	vectorDeps();
 }
 
-Deno.test("shared tier — two isolates on one KV make one fn_nearest call; another category misses", async () => {
+test("shared tier — two isolates on one KV make one fn_nearest call; another category misses", async () => {
 	primeServices();
 	const { kv, writes } = stubKv();
 	const calls: Array<DiscoveryEntityKind[] | null> = [];
@@ -657,7 +659,7 @@ Deno.test("shared tier — two isolates on one KV make one fn_nearest call; anot
 	}
 });
 
-Deno.test("shared tier — an empty neighbourhood is answered but never stored", async () => {
+test("shared tier — an empty neighbourhood is answered but never stored", async () => {
 	primeServices();
 	const { kv, writes } = stubKv();
 	const deps = {
@@ -697,7 +699,7 @@ const REORDER_ROWS: NearestEntityRow[] = [
 	},
 ];
 
-Deno.test("paging — a semantic page 1 and a heuristic page 2 are disjoint, contiguous slices of one order", async () => {
+test("paging — a semantic page 1 and a heuristic page 2 are disjoint, contiguous slices of one order", async () => {
 	primeServices();
 	vectorDeps();
 	const clock = { now: 0 };
@@ -790,7 +792,7 @@ function primeWithContextWeight(weight: number): void {
 	);
 }
 
-Deno.test("context — a signed-in browse in the recommended order re-ranks by the viewer's context", async () => {
+test("context — a signed-in browse in the recommended order re-ranks by the viewer's context", async () => {
 	primeWithContextWeight(1);
 	const calls = contextNearest();
 	try {
@@ -817,7 +819,7 @@ Deno.test("context — a signed-in browse in the recommended order re-ranks by t
 	}
 });
 
-Deno.test("context — never a guest, a typed search (N4), a field order or a switched-off context", async () => {
+test("context — never a guest, a typed search (N4), a field order or a switched-off context", async () => {
 	primeWithContextWeight(1);
 	const calls = contextNearest();
 	try {
@@ -855,7 +857,7 @@ Deno.test("context — never a guest, a typed search (N4), a field order or a sw
 	}
 });
 
-Deno.test("context — a failed context read ranks without it, warned once", async () => {
+test("context — a failed context read ranks without it, warned once", async () => {
 	primeWithContextWeight(1);
 	setContextDepsForTesting({ nearestForViewer: () => Promise.reject(new Error("down")) });
 	try {

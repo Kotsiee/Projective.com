@@ -12,6 +12,7 @@ import {
 	readPaintOf,
 	rememberFilesPage,
 } from "./files-cache.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ROOT: AssetListParams = { scope: "hub", sort: "date", dir: "desc" };
@@ -49,7 +50,7 @@ function offPage(): void {
 // #endregion
 
 // #region Keys
-Deno.test("filesListKey is prefixed, and names the scope and every input that was sent", () => {
+test("filesListKey is prefixed, and names the scope and every input that was sent", () => {
 	const key = filesListKey({
 		...ROOT,
 		subjectId: "usr-1",
@@ -64,12 +65,12 @@ Deno.test("filesListKey is prefixed, and names the scope and every input that wa
 	assert(key.includes("categories=Image"));
 });
 
-Deno.test("filesListKey leaves the cursor out: every page of a listing is one first-page entry", () => {
+test("filesListKey leaves the cursor out: every page of a listing is one first-page entry", () => {
 	assertEquals(filesListKey({ ...ROOT, cursor: "itm-9" }), filesListKey(ROOT));
 	assertEquals(filesListKey({ ...ROOT, cursor: null }), filesListKey(ROOT));
 });
 
-Deno.test("filesListKey reads a facet as a set, and an absent and a null subject as one request", () => {
+test("filesListKey reads a facet as a set, and an absent and a null subject as one request", () => {
 	assertEquals(
 		filesListKey({ ...ROOT, categories: ["Video", "Image"], sources: ["link", "supabase"] }),
 		filesListKey({
@@ -83,7 +84,7 @@ Deno.test("filesListKey reads a facet as a set, and an absent and a null subject
 	assertEquals(filesListKey({ ...ROOT, query: "  " }), filesListKey(ROOT));
 });
 
-Deno.test("filesListKey tells apart a folder named a/b from the nested pair, and every other input", () => {
+test("filesListKey tells apart a folder named a/b from the nested pair, and every other input", () => {
 	assertNotEquals(
 		filesListKey({ ...ROOT, path: ["a/b"] }),
 		filesListKey({ ...ROOT, path: ["a", "b"] }),
@@ -106,13 +107,13 @@ Deno.test("filesListKey tells apart a folder named a/b from the nested pair, and
 // #endregion
 
 // #region Paint
-Deno.test("readPaintOf paints a held listing at once, re-reading only a stale one", () => {
+test("readPaintOf paints a held listing at once, re-reading only a stale one", () => {
 	assertEquals(readPaintOf({ stale: false }, true, 0), "fresh");
 	assertEquals(readPaintOf({ stale: true }, true, 0), "quiet");
 	assertEquals(readPaintOf({ stale: true }, false, 12), "quiet");
 });
 
-Deno.test("readPaintOf stands placeholders in for a new place, and keeps the same place's rows", () => {
+test("readPaintOf stands placeholders in for a new place, and keeps the same place's rows", () => {
 	assertEquals(readPaintOf(null, true, 12), "placeholders");
 	assertEquals(readPaintOf(null, false, 0), "placeholders");
 	assertEquals(readPaintOf(null, false, 12), "dim");
@@ -120,7 +121,7 @@ Deno.test("readPaintOf stands placeholders in for a new place, and keeps the sam
 // #endregion
 
 // #region Entries
-Deno.test("rememberFilesPage stores an answer readFilesPage paints, fresh for the TTL", () => {
+test("rememberFilesPage stores an answer readFilesPage paints, fresh for the TTL", () => {
 	onPage();
 	try {
 		const key = filesListKey(ROOT);
@@ -134,7 +135,7 @@ Deno.test("rememberFilesPage stores an answer readFilesPage paints, fresh for th
 	}
 });
 
-Deno.test("rememberFilesPage refuses an answer that left before a write landed", () => {
+test("rememberFilesPage refuses an answer that left before a write landed", () => {
 	onPage();
 	try {
 		const key = filesListKey(ROOT);
@@ -148,7 +149,7 @@ Deno.test("rememberFilesPage refuses an answer that left before a write landed",
 	}
 });
 
-Deno.test("invalidateFilesCache drops every hub listing and nothing outside the slice", () => {
+test("invalidateFilesCache drops every hub listing and nothing outside the slice", () => {
 	onPage();
 	try {
 		const root = filesListKey(ROOT);
@@ -165,7 +166,7 @@ Deno.test("invalidateFilesCache drops every hub listing and nothing outside the 
 	}
 });
 
-Deno.test("readFilesPage ignores an entry that no longer has the listing's shape", () => {
+test("readFilesPage ignores an entry that no longer has the listing's shape", () => {
 	onPage();
 	try {
 		const key = filesListKey(ROOT);
@@ -176,7 +177,7 @@ Deno.test("readFilesPage ignores an entry that no longer has the listing's shape
 	}
 });
 
-Deno.test("the slice is inert on the server: an answer is accepted, and nothing is painted", () => {
+test("the slice is inert on the server: an answer is accepted, and nothing is painted", () => {
 	offPage();
 	const key = filesListKey(ROOT);
 	assert(rememberFilesPage(key, page(), filesCacheEpoch()));

@@ -17,6 +17,7 @@ import {
 	pricedBands,
 	type RuleRow,
 } from "./preset-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * preset-model_test — the pure half of presets: the weekly mirror (full and partial), the door
@@ -55,7 +56,7 @@ const template = (key: string) => {
 // #endregion
 
 // #region Mirror
-Deno.test("mirror: an all-weekly preset mirrors fully, as working hours", () => {
+test("mirror: an all-weekly preset mirrors fully, as working hours", () => {
 	const { bands, full } = mirrorProjection(template("general"), TODAY);
 	assertEquals(full, true);
 	assertEquals(bands.filter((b) => b.weekday === 3), [
@@ -72,14 +73,14 @@ Deno.test("mirror: an all-weekly preset mirrors fully, as working hours", () => 
 	assertEquals(bands.some((b) => b.weekday === 0 || b.weekday === 6), false);
 });
 
-Deno.test("mirror: a bi-weekly rule is left out and the projection is partial", () => {
+test("mirror: a bi-weekly rule is left out and the projection is partial", () => {
 	const { bands, full } = mirrorProjection(template("vip_intensive"), TODAY);
 	assertEquals(full, false);
 	assertEquals(bands.some((b) => b.weekday === 6), false);
 	assertEquals(bands.filter((b) => b.weekday === 2).length, 2);
 });
 
-Deno.test("mirror: overlapping weekly rules merge; future, ending and non-add rules are partial", () => {
+test("mirror: overlapping weekly rules merge; future, ending and non-add rules are partial", () => {
 	const merged = mirrorProjection({
 		timezone: "UTC",
 		rules: [
@@ -114,7 +115,7 @@ Deno.test("mirror: overlapping weekly rules merge; future, ending and non-add ru
 	}
 });
 
-Deno.test("mirror: an inactive rule neither mirrors nor makes it partial", () => {
+test("mirror: an inactive rule neither mirrors nor makes it partial", () => {
 	const out = mirrorProjection({
 		timezone: "UTC",
 		rules: [
@@ -126,7 +127,7 @@ Deno.test("mirror: an inactive rule neither mirrors nor makes it partial", () =>
 	assertEquals(out.bands.length, 5);
 });
 
-Deno.test("mirror: a priced rule splits the day where its price changes; an overlap takes the higher", () => {
+test("mirror: a priced rule splits the day where its price changes; an overlap takes the higher", () => {
 	const out = mirrorProjection({
 		timezone: "UTC",
 		rules: [
@@ -186,7 +187,7 @@ Deno.test("mirror: a priced rule splits the day where its price changes; an over
 	]);
 });
 
-Deno.test("priced bands: touching pieces at one price join, gaps stay gaps", () => {
+test("priced bands: touching pieces at one price join, gaps stay gaps", () => {
 	assertEquals(
 		pricedBands([
 			rule({ id: "am", bands: [{ start: 540, end: 720 }], fee: GBP(5000) }),
@@ -201,7 +202,7 @@ Deno.test("priced bands: touching pieces at one price join, gaps stay gaps", () 
 	assertEquals(pricedBands([]), []);
 });
 
-Deno.test("priced bands: the day splits where the rule colour changes; a shared piece of two colours has none", () => {
+test("priced bands: the day splits where the rule colour changes; a shared piece of two colours has none", () => {
 	assertEquals(
 		pricedBands([
 			rule({ id: "am", bands: [{ start: 540, end: 720 }], colorToken: "--swatch-blue" }),
@@ -220,7 +221,7 @@ Deno.test("priced bands: the day splits where the rule colour changes; a shared 
 // #endregion
 
 // #region Payload
-Deno.test("payload: snake_case, canonical RRULEs, client ids dropped and uuids kept", () => {
+test("payload: snake_case, canonical RRULEs, client ids dropped and uuids kept", () => {
 	const keep = "0b0f6a52-7c43-4d0e-9a2f-3f0a7d6c1e11";
 	const body = presetPayload({
 		name: "General",
@@ -261,7 +262,7 @@ Deno.test("payload: snake_case, canonical RRULEs, client ids dropped and uuids k
 	]);
 });
 
-Deno.test("rows: a saved preset reads back as the drafts that were saved", () => {
+test("rows: a saved preset reads back as the drafts that were saved", () => {
 	const drafts = [
 		rule({
 			id: "11111111-1111-4111-8111-111111111111",
@@ -339,7 +340,7 @@ Deno.test("rows: a saved preset reads back as the drafts that were saved", () =>
 	assertEquals(preset.rules, drafts);
 });
 
-Deno.test("rows: a stored RRULE no pattern expresses is refused, never approximated", () => {
+test("rows: a stored RRULE no pattern expresses is refused, never approximated", () => {
 	assertThrows(() =>
 		presetFromRows(
 			{
@@ -378,7 +379,7 @@ Deno.test("rows: a stored RRULE no pattern expresses is refused, never approxima
 	);
 });
 
-Deno.test("rows: a stored call-window rule is left out, and a colour that is no swatch reads as none", () => {
+test("rows: a stored call-window rule is left out, and a colour that is no swatch reads as none", () => {
 	const row = (id: string, kind: RuleRow["kind"], color: string | null): RuleRow => ({
 		id,
 		preset_id: "p",
@@ -419,7 +420,7 @@ Deno.test("rows: a stored call-window rule is left out, and a colour that is no 
 // #endregion
 
 // #region Fork
-Deno.test("fork: the source's rules under fresh client ids, scoped to the service", () => {
+test("fork: the source's rules under fresh client ids, scoped to the service", () => {
 	const source: AvailabilityPreset = {
 		id: "lib",
 		slug: "avp-2222222222",
@@ -443,7 +444,7 @@ Deno.test("fork: the source's rules under fresh client ids, scoped to the servic
 // #endregion
 
 // #region Window
-Deno.test("window: today to today + horizon in local dates, local midnights as instants", () => {
+test("window: today to today + horizon in local dates, local midnights as instants", () => {
 	const w = compileWindow("2026-03-23" as IsoDate, 13, "Europe/London");
 	assertEquals(w.range, { from: "2026-03-23", to: "2026-04-05" });
 	assertEquals(new Date(w.from).toISOString(), "2026-03-23T00:00:00.000Z");
@@ -455,7 +456,7 @@ Deno.test("window: today to today + horizon in local dates, local midnights as i
 // #endregion
 
 // #region Refusals
-Deno.test("refusals: field-keyed 422s, 403s, 404 and the minor's refusal", () => {
+test("refusals: field-keyed 422s, 403s, 404 and the minor's refusal", () => {
 	const name = presetRefusal({
 		code: "22023",
 		message: "name: another preset in this library has that name",

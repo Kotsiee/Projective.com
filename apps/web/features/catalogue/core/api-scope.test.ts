@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { catalogueApiPath, pageCatalogueTeam } from "./api-scope.ts";
+import { test } from "@projective/testing";
 
 /*
  * api-scope (Decision #312; #500 (e)): a team catalogue page speaks for the team on its catalogue calls
@@ -28,7 +29,7 @@ function onPage(pathname: string | undefined, run: () => void): void {
 	}
 }
 
-Deno.test("a team catalogue page scopes its catalogue and preset calls to the team", () => {
+test("a team catalogue page scopes its catalogue and preset calls to the team", () => {
 	onPage("/teams/northloop/catalogue/svc-abc123", () => {
 		assertEquals(pageCatalogueTeam(), "northloop");
 		assertEquals(catalogueApiPath("/api/catalogue/update"), "/api/catalogue/update?team=northloop");
@@ -44,7 +45,7 @@ Deno.test("a team catalogue page scopes its catalogue and preset calls to the te
 	});
 });
 
-Deno.test("a person's catalogue page scopes nothing", () => {
+test("a person's catalogue page scopes nothing", () => {
 	onPage("/catalogue/svc-abc123", () => {
 		assertEquals(catalogueApiPath("/api/scheduling/presets"), "/api/scheduling/presets");
 		assertEquals(catalogueApiPath("/api/catalogue/update"), "/api/catalogue/update");

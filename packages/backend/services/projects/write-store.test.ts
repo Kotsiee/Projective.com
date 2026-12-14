@@ -15,6 +15,7 @@ import {
 	SETUP_VERSION_ORIGIN,
 	ticketIncludesStage,
 } from "@projective/types/projects";
+import { test } from "@projective/testing";
 
 /**
  * write-store_test — the properties the projects write path is only correct because of.
@@ -92,7 +93,7 @@ function commitOf(overrides: Partial<CommitTicket> = {}): CommitTicket {
 // #endregion
 
 // #region Cache invalidation
-Deno.test("invalidatePrefix drops a tenant's entries and leaves every other tenant's alone", () => {
+test("invalidatePrefix drops a tenant's entries and leaves every other tenant's alone", () => {
 	const cache = new ArcCache<string>({ maxEntries: 32, ttlMs: 60_000 });
 	const mine = { userId: "u-alice", contextId: "" };
 	const theirs = { userId: "u-bob", contextId: "" };
@@ -108,7 +109,7 @@ Deno.test("invalidatePrefix drops a tenant's entries and leaves every other tena
 	assertEquals(cache.get(cacheKey(theirs, "projects.board", { slug: SLUG })), "theirs-board");
 });
 
-Deno.test("invalidatePrefix forgets the ghost too, so a re-set cannot shift the adaptation", () => {
+test("invalidatePrefix forgets the ghost too, so a re-set cannot shift the adaptation", () => {
 	// A ghost is capacity evidence — "I evicted this and I may have been wrong". After an
 	// invalidation that evidence describes a value that no longer exists, and letting the next `set`
 	// of the same key act on it would move `p` on the strength of a key the cache was told to forget.
@@ -128,7 +129,7 @@ Deno.test("invalidatePrefix forgets the ghost too, so a re-set cannot shift the 
 // #endregion
 
 // #region Persistence — the acceptance criterion
-Deno.test("a committed ticket is on the board the next read returns", async () => {
+test("a committed ticket is on the board the next read returns", async () => {
 	resetWriteStore();
 	const before = await ProjectBackendService.board({ projectId: SLUG, view: "stages" }, ALICE);
 	const countBefore = before.data!.page.cards.length;
@@ -142,7 +143,7 @@ Deno.test("a committed ticket is on the board the next read returns", async () =
 	assert(after.data!.page.cards.some((c) => c.id === card.id));
 });
 
-Deno.test("a committed ticket is given a server id, never the client's optimistic one", async () => {
+test("a committed ticket is given a server id, never the client's optimistic one", async () => {
 	resetWriteStore();
 	const written = await ProjectBackendService.commitTicket(
 		commitOf({ clientId: "optimistic-42" }),
@@ -151,7 +152,7 @@ Deno.test("a committed ticket is given a server id, never the client's optimisti
 	assertNotEquals(written.data!.card.id, "optimistic-42");
 });
 
-Deno.test("a committed ticket's description and stage briefs are stored sanitised", async () => {
+test("a committed ticket's description and stage briefs are stored sanitised", async () => {
 	resetWriteStore();
 	const base = commitOf();
 	const written = await ProjectBackendService.commitTicket(
@@ -169,7 +170,7 @@ Deno.test("a committed ticket's description and stage briefs are stored sanitise
 	assertEquals(card.stages[0].brief, "<p>Brief</p>");
 });
 
-Deno.test("a moved ticket keeps its new column across a fresh board read", async () => {
+test("a moved ticket keeps its new column across a fresh board read", async () => {
 	resetWriteStore();
 	const board = await ProjectBackendService.board({ projectId: SLUG, view: "stages" }, ALICE);
 	const target = board.data!.page.cards.find((c) =>
@@ -191,7 +192,7 @@ Deno.test("a moved ticket keeps its new column across a fresh board read", async
 	assertEquals(reread.stageId, "stage-1");
 });
 
-Deno.test("the stub refuses work on an unheld ticket, mirroring the no-hold-no-work gate", async () => {
+test("the stub refuses work on an unheld ticket, mirroring the no-hold-no-work gate", async () => {
 	// `trg_ticket_escrow_sync` raises PF402 on entering claimed / in_progress / in_review without a held
 	// escrow (Decision #165); the stub answers the same refusal rather than moving the card.
 	resetWriteStore();
@@ -209,7 +210,7 @@ Deno.test("the stub refuses work on an unheld ticket, mirroring the no-hold-no-w
 	assertEquals([refused.ok, refused.status, refused.errors?.status], [false, 402, "needs_funding"]);
 });
 
-Deno.test("a move applies sortOrder only in the backlog lane, mirroring the ordering guard", async () => {
+test("a move applies sortOrder only in the backlog lane, mirroring the ordering guard", async () => {
 	// `fn_ticket_ordering_guard` RAISES when `sort_order` changes while `status <> 'backlog'`. A stub
 	// that reordered anyway would accept a drag that the database refuses the day the gate flips.
 	resetWriteStore();
@@ -237,7 +238,7 @@ Deno.test("a move applies sortOrder only in the backlog lane, mirroring the orde
 	assertEquals(inside.data!.card.sortOrder, 9);
 });
 
-Deno.test("a saved configuration survives the next setup read and re-derives the ladder", async () => {
+test("a saved configuration survives the next setup read and re-derives the ladder", async () => {
 	resetWriteStore();
 	const saved = await ProjectBackendService.updateProject(
 		SLUG,
@@ -253,7 +254,7 @@ Deno.test("a saved configuration survives the next setup read and re-derives the
 	assert(reread.data!.setup.completeness < 100);
 });
 
-Deno.test("a save made from a stale copy is refused with the current version, never merged (ST1)", async () => {
+test("a save made from a stale copy is refused with the current version, never merged (ST1)", async () => {
 	resetWriteStore();
 	const read = await ProjectBackendService.setup(SLUG, ALICE);
 	const version = read.data!.setup.updatedAt;
@@ -288,7 +289,7 @@ Deno.test("a save made from a stale copy is refused with the current version, ne
 	assert(next.ok, next.message);
 });
 
-Deno.test("a save that names no version is refused 428, never accepted (ST1)", async () => {
+test("a save that names no version is refused 428, never accepted (ST1)", async () => {
 	resetWriteStore();
 	const unversioned = await ProjectBackendService.updateProject(
 		SLUG,
@@ -300,7 +301,7 @@ Deno.test("a save that names no version is refused 428, never accepted (ST1)", a
 	assertNotEquals(read.data!.setup.title, "Old client");
 });
 
-Deno.test("a saved title reaches the detail projection the sidebar renders", async () => {
+test("a saved title reaches the detail projection the sidebar renders", async () => {
 	resetWriteStore();
 	await ProjectBackendService.updateProject(
 		SLUG,
@@ -311,7 +312,7 @@ Deno.test("a saved title reaches the detail projection the sidebar renders", asy
 	assertEquals(detail.data!.detail.title, "Renamed");
 });
 
-Deno.test("archiving twice reports the instant of the first decision, not the second", async () => {
+test("archiving twice reports the instant of the first decision, not the second", async () => {
 	resetWriteStore();
 	const first = await ProjectBackendService.archiveProject(SLUG, {}, ALICE);
 	const second = await ProjectBackendService.archiveProject(SLUG, {}, ALICE);
@@ -320,7 +321,7 @@ Deno.test("archiving twice reports the instant of the first decision, not the se
 // #endregion
 
 // #region Isolation
-Deno.test("one viewer's stub writes are invisible to another", async () => {
+test("one viewer's stub writes are invisible to another", async () => {
 	resetWriteStore();
 	await ProjectBackendService.commitTicket(commitOf(), ALICE);
 
@@ -329,13 +330,13 @@ Deno.test("one viewer's stub writes are invisible to another", async () => {
 	assertEquals(hers.data!.page.cards.length, his.data!.page.cards.length + 1);
 });
 
-Deno.test("the overlay bucket key cannot be collided by two contexts of one user", () => {
+test("the overlay bucket key cannot be collided by two contexts of one user", () => {
 	// The same person acting personally and acting as a team is reading two different feeds — the
 	// distinction `ReadActor` exists to draw, and the one a single-field key would collapse.
 	assertNotEquals(writeOwnerOf(actorOf("u", "team-a")), writeOwnerOf(actorOf("u", "team-b")));
 });
 
-Deno.test("a write is refused when nobody is signed in", async () => {
+test("a write is refused when nobody is signed in", async () => {
 	resetWriteStore();
 	const guest = actorOf("");
 	const result = await ProjectBackendService.commitTicket(commitOf(), guest);
@@ -345,7 +346,7 @@ Deno.test("a write is refused when nobody is signed in", async () => {
 // #endregion
 
 // #region Messages
-Deno.test("a sent message lands on the latest page and not on an older cursor page", async () => {
+test("a sent message lands on the latest page and not on an older cursor page", async () => {
 	resetWriteStore();
 	const sent = await ProjectBackendService.sendMessage(sendOf("Kicking off the audit."), ALICE);
 	assert(sent.ok, sent.message);
@@ -365,7 +366,7 @@ Deno.test("a sent message lands on the latest page and not on an older cursor pa
 	assert(!older.data!.page.messages.some((m) => m.id === sent.data!.message.id));
 });
 
-Deno.test("a sent message is attributed to the viewer the corpus already knows", async () => {
+test("a sent message is attributed to the viewer the corpus already knows", async () => {
 	resetWriteStore();
 	const sent = await ProjectBackendService.sendMessage(sendOf("Second note."), ALICE);
 
@@ -382,7 +383,7 @@ Deno.test("a sent message is attributed to the viewer the corpus already knows",
 	assertEquals(sent.data!.message.sender!.avatar, fixtureOwn!.sender!.avatar);
 });
 
-Deno.test("the channel fixtures carry formatting that spells its text and quotes of their own channel", () => {
+test("the channel fixtures carry formatting that spells its text and quotes of their own channel", () => {
 	const latest = findMessagePage({ projectId: SLUG, channelId: CHANNEL })!;
 	// The page the route serialises must satisfy the SSOT — a quote over its bounds or a Delta the
 	// schema rejects fails here rather than in a browser.
@@ -403,7 +404,7 @@ Deno.test("the channel fixtures carry formatting that spells its text and quotes
 	assert(latest.pinned.some((m) => m.replyTo !== null), "the pinned banner keeps its quote");
 });
 
-Deno.test("a stub reply quotes a message of its own channel and refuses any other", async () => {
+test("a stub reply quotes a message of its own channel and refuses any other", async () => {
 	resetWriteStore();
 	const corpus = findMessagePage({ projectId: SLUG, channelId: CHANNEL })!.messages;
 	const memo = corpus.find((m) => m.isOwn && m.audio !== null)!;
@@ -457,7 +458,7 @@ Deno.test("a stub reply quotes a message of its own channel and refuses any othe
 // #endregion
 
 // #region Derivation
-Deno.test("a ticket's cost comes from the stage's rate, never from the payload", () => {
+test("a ticket's cost comes from the stage's rate, never from the payload", () => {
 	// `stage-0` is priced at 40000 minor units in the corpus. A payload claiming otherwise must not
 	// move the figure: a price the client sent is a price the client chose (Decision #64).
 	const board = findProjectSetup(SLUG)!;
@@ -510,7 +511,7 @@ Deno.test("a ticket's cost comes from the stage's rate, never from the payload",
 	assertEquals(card.stages[0].unitPriceCents, 40_000);
 });
 
-Deno.test("intensity moves the cost on the price scale and the capacity on the W_i scale", () => {
+test("intensity moves the cost on the price scale and the capacity on the W_i scale", () => {
 	const stage = {
 		id: "stage-0",
 		slug: "stg-a1b2c3d4e5",
@@ -570,7 +571,7 @@ Deno.test("intensity moves the cost on the price scale and the capacity on the W
 	assertEquals(high.workload, 2);
 });
 
-Deno.test("a stage sold at one fixed intensity holds the ticket to its intensity and price", () => {
+test("a stage sold at one fixed intensity holds the ticket to its intensity and price", () => {
 	const fixed = {
 		id: "stage-f",
 		slug: "stg-f1f2f3f4f5",
@@ -625,7 +626,7 @@ Deno.test("a stage sold at one fixed intensity holds the ticket to its intensity
 	assertEquals(card.dueDate, "2026-12-02");
 });
 
-Deno.test("an unpriced ticket reports null, never zero", () => {
+test("an unpriced ticket reports null, never zero", () => {
 	// An unknown price and a free ticket are different facts, and a footer that renders `$0` for the
 	// first has answered a question nobody asked it.
 	const card = buildStubCard(
@@ -639,7 +640,7 @@ Deno.test("an unpriced ticket reports null, never zero", () => {
 	assertEquals(card.budgetLabel, null);
 });
 
-Deno.test("committing never invents escrow", async () => {
+test("committing never invents escrow", async () => {
 	resetWriteStore();
 	const written = await ProjectBackendService.commitTicket(commitOf(), ALICE);
 	assertEquals(written.data!.card.escrowHeld, false);
@@ -649,7 +650,7 @@ Deno.test("committing never invents escrow", async () => {
 // #endregion
 
 // #region Setup patch reconciliation
-Deno.test("setupPatchFrom creates and updates stages by id, and keeps the ones it omits", () => {
+test("setupPatchFrom creates and updates stages by id, and keeps the ones it omits", () => {
 	const base = findProjectSetup(SLUG)!;
 	const keep = base.stages[0];
 
@@ -674,7 +675,7 @@ Deno.test("setupPatchFrom creates and updates stages by id, and keeps the ones i
 	assert(base.stages.length > 2);
 });
 
-Deno.test("a minted stage id is never reused after a removal", () => {
+test("a minted stage id is never reused after a removal", () => {
 	const base = findProjectSetup(SLUG)!;
 	const first = setupPatchFrom({ stages: [{ name: "One" }] }, base);
 	const second = setupPatchFrom({ stages: [{ name: "Two" }] }, base);
@@ -683,7 +684,7 @@ Deno.test("a minted stage id is never reused after a removal", () => {
 	assertNotEquals(first.stages![0].id, second.stages![0].id);
 });
 
-Deno.test("setupPatchFrom carries only the fields the payload actually sent", () => {
+test("setupPatchFrom carries only the fields the payload actually sent", () => {
 	const base = findProjectSetup(SLUG)!;
 	const patch = setupPatchFrom({ title: "Only the title" }, base);
 	assertEquals(patch.title, "Only the title");

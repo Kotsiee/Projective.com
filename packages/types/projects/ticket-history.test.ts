@@ -7,6 +7,8 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { cardHistoryFacts, ticketDeletable, ticketHasHistory, TicketStatus } from "./board.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const PROBE = new URL("../../../supabase/probes/ticket_archive_and_removal.sql", import.meta.url);
 
@@ -49,8 +51,8 @@ function truthTable(sql: string): TruthRow[] {
 }
 // #endregion
 
-Deno.test("ticketHasHistory answers every row of the SQL rule's truth table", async () => {
-	const rows = truthTable(await Deno.readTextFile(PROBE));
+test("ticketHasHistory answers every row of the SQL rule's truth table", async () => {
+	const rows = truthTable(await readFile(PROBE, "utf8"));
 	assert(rows.length >= 10, `read only ${rows.length} rows from the probe`);
 	for (const row of rows) {
 		const got = ticketHasHistory({
@@ -65,19 +67,19 @@ Deno.test("ticketHasHistory answers every row of the SQL rule's truth table", as
 	}
 });
 
-Deno.test("a client's move between New and Ready is not history; entering work is", () => {
+test("a client's move between New and Ready is not history; entering work is", () => {
 	const none = { claimed: false, escrow: false, submission: false, report: false, commerce: false };
 	assertEquals(ticketHasHistory({ ...none, enteredStatuses: ["backlog", "todo"] }), false);
 	assertEquals(ticketHasHistory({ ...none, enteredStatuses: ["todo", "in_progress"] }), true);
 });
 
-Deno.test("ticketDeletable reads only the server's flag, and an unflagged card archives", () => {
+test("ticketDeletable reads only the server's flag, and an unflagged card archives", () => {
 	assertEquals(ticketDeletable({ deletable: true }), true);
 	assertEquals(ticketDeletable({ deletable: false }), false);
 	assertEquals(ticketDeletable({}), false);
 });
 
-Deno.test("cardHistoryFacts: what a board card carries counts as history the SQL rule counts", () => {
+test("cardHistoryFacts: what a board card carries counts as history the SQL rule counts", () => {
 	const pristine = {
 		claimed: false,
 		claimedAt: null,

@@ -18,6 +18,7 @@ import {
 } from "./timeline.ts";
 import type { StageDisplayStatus } from "./stage-status.ts";
 import type { ProjectStatus } from "./summary.ts";
+import { test } from "@projective/testing";
 
 /** The display status a factory stage of a projected status shows by default (PM-S3). */
 const DISPLAY_OF: Record<ProjectStatus, StageDisplayStatus> = {
@@ -134,7 +135,7 @@ function board(
 }
 
 // #region Project scope
-Deno.test("project scope: a scheduled stage is a bar, an unscheduled one is an empty lane", () => {
+test("project scope: a scheduled stage is a bar, an unscheduled one is an empty lane", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -155,7 +156,7 @@ Deno.test("project scope: a scheduled stage is a bar, an unscheduled one is an e
 	TimelinePageSchema.parse(page);
 });
 
-Deno.test("project scope: a stage with only one date is a milestone named for which date it is", () => {
+test("project scope: a stage with only one date is a milestone named for which date it is", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -174,7 +175,7 @@ Deno.test("project scope: a stage with only one date is a milestone named for wh
 	assertEquals(starts.label, "Build starts");
 });
 
-Deno.test("project scope: a stage dependency becomes a link only when the predecessor is drawn", () => {
+test("project scope: a stage dependency becomes a link only when the predecessor is drawn", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -193,7 +194,7 @@ Deno.test("project scope: a stage dependency becomes a link only when the predec
 	assertEquals(byId.get("stage-item:s3")?.dependsOn, []);
 });
 
-Deno.test("project scope: a ticket's item follows its dates, and an undated one is counted, not drawn", () => {
+test("project scope: a ticket's item follows its dates, and an undated one is counted, not drawn", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [stage({ id: "s1", order: 0 })],
@@ -229,7 +230,7 @@ Deno.test("project scope: a ticket's item follows its dates, and an undated one 
 	assertEquals(lane?.meta, "4 tickets · 1 undated");
 });
 
-Deno.test("a due date before the claim collapses to the deadline milestone, never a negative span", () => {
+test("a due date before the claim collapses to the deadline milestone, never a negative span", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [stage({ id: "s1", order: 0 })],
@@ -245,7 +246,7 @@ Deno.test("a due date before the claim collapses to the deadline milestone, neve
 	assertEquals(item.end, item.start);
 });
 
-Deno.test("overdue is derived from the instant given, and never claimed of finished work", () => {
+test("overdue is derived from the instant given, and never claimed of finished work", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -279,7 +280,7 @@ Deno.test("overdue is derived from the instant given, and never claimed of finis
 	assertEquals(earlier.items[0].status, "In progress");
 });
 
-Deno.test("a stage is drawn by its display status, derived from its work (PM-S3)", () => {
+test("a stage is drawn by its display status, derived from its work (PM-S3)", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -319,7 +320,7 @@ Deno.test("a stage is drawn by its display status, derived from its work (PM-S3)
 	assertEquals(page.lanes.find((l) => l.id === "stage:stuck")?.sublabel, "In progress · Blocked");
 });
 
-Deno.test("a waiting stage's lane says when it starts, from the DTO, instead of its status (PM-D7b)", () => {
+test("a waiting stage's lane says when it starts, from the DTO, instead of its status (PM-D7b)", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -337,7 +338,7 @@ Deno.test("a waiting stage's lane says when it starts, from the DTO, instead of 
 	assertEquals(sublabel("launch"), "Opens 19 Jul");
 });
 
-Deno.test("stage progress is completed tickets over all, and null for a stage with none", () => {
+test("stage progress is completed tickets over all, and null for a stage with none", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [
@@ -362,7 +363,7 @@ Deno.test("stage progress is completed tickets over all, and null for a stage wi
 	assertEquals(byId.get("stage-item:s2")?.progress, null);
 });
 
-Deno.test("only a client may move a ticket, and a claim milestone is never movable", () => {
+test("only a client may move a ticket, and a claim milestone is never movable", () => {
 	const make = (viewerIsClient: boolean) =>
 		buildProjectTimeline(
 			board({
@@ -384,7 +385,7 @@ Deno.test("only a client may move a ticket, and a claim milestone is never movab
 	assert(make(true).lanes.every((l) => l.creatable));
 });
 
-Deno.test("the range spans every drawn item and is null when nothing is dated", () => {
+test("the range spans every drawn item and is null when nothing is dated", () => {
 	const page = buildProjectTimeline(
 		board({
 			stages: [stage({ id: "s1", order: 0, startAt: at(-3), endAt: at(2) })],
@@ -402,7 +403,7 @@ Deno.test("the range spans every drawn item and is null when nothing is dated", 
 // #endregion
 
 // #region Channel scope
-Deno.test("channel scope: the stage leads, then one lane per ticket carrying the assignee", () => {
+test("channel scope: the stage leads, then one lane per ticket carrying the assignee", () => {
 	const page = buildProjectTimeline(
 		board({
 			scope: "channel",
@@ -435,7 +436,7 @@ Deno.test("channel scope: the stage leads, then one lane per ticket carrying the
 	assertEquals(page.undatedCount, 1);
 });
 
-Deno.test("channel scope: with no cards there is no stage lane, because none can be identified", () => {
+test("channel scope: with no cards there is no stage lane, because none can be identified", () => {
 	const page = buildProjectTimeline(
 		board({
 			scope: "channel",
@@ -452,7 +453,7 @@ Deno.test("channel scope: with no cards there is no stage lane, because none can
 // #endregion
 
 // #region Ticket timeline
-Deno.test("ticket timeline: one lane per required stage, steps from the execution bands, links band to band", () => {
+test("ticket timeline: one lane per required stage, steps from the execution bands, links band to band", () => {
 	const stages = [
 		stage({ id: "s1", order: 0, name: "Research", startAt: at(0), endAt: at(3) }),
 		stage({ id: "s2", order: 1, name: "Design", startAt: at(3), endAt: at(7) }),
@@ -499,7 +500,7 @@ Deno.test("ticket timeline: one lane per required stage, steps from the executio
 	assertEquals(tl.range, { start: at(0), end: at(10) });
 });
 
-Deno.test("ticket timeline: a stage the board no longer has keeps its lane from the ticket's own record", () => {
+test("ticket timeline: a stage the board no longer has keeps its lane from the ticket's own record", () => {
 	const ticket = card({
 		id: "t",
 		stages: [ref("gone", "Removed stage", 0, "cancelled")],
@@ -513,7 +514,7 @@ Deno.test("ticket timeline: a stage the board no longer has keeps its lane from 
 // #endregion
 
 // #region Accents
-Deno.test("accents are token NAMES, never colours", () => {
+test("accents are token NAMES, never colours", () => {
 	const all = [
 		...(["draft", "active", "on_hold", "completed", "cancelled"] as const).map(stageAccentFor),
 		...(
@@ -548,7 +549,7 @@ Deno.test("accents are token NAMES, never colours", () => {
 // #region Stage due dates
 const dueDay = (days: number) => at(days).slice(0, 10);
 
-Deno.test("project scope: a ticket dated stage by stage is drawn on each stage it is due in", () => {
+test("project scope: a ticket dated stage by stage is drawn on each stage it is due in", () => {
 	const dated = card({
 		id: "t1",
 		stageId: "s1",
@@ -577,7 +578,7 @@ Deno.test("project scope: a ticket dated stage by stage is drawn on each stage i
 	assertFalse(page.items.some((i) => i.id === "ticket-item:t1"), "no second, whole-ticket item");
 });
 
-Deno.test("a stage the ticket is not dated in draws nothing; an unclaimed first step is a milestone", () => {
+test("a stage the ticket is not dated in draws nothing; an unclaimed first step is a milestone", () => {
 	const dated = card({
 		id: "t2",
 		stages: [
@@ -595,7 +596,7 @@ Deno.test("a stage the ticket is not dated in draws nothing; an unclaimed first 
 	assertEquals(mine[0].laneId, "stage:s1");
 });
 
-Deno.test("the ticket modal's timeline links the ticket's own steps, not the stage windows", () => {
+test("the ticket modal's timeline links the ticket's own steps, not the stage windows", () => {
 	const dated = card({
 		id: "t3",
 		stages: [

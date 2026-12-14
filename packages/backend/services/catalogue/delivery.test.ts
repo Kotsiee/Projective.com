@@ -13,6 +13,7 @@ import {
 	versionFile,
 	versionFiles,
 } from "./delivery.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const BUYER = "11111111-1111-4111-8111-111111111111";
@@ -55,7 +56,7 @@ const ACTIVE = { status: "active", holder_type: "user", holder_id: BUYER, versio
 // #endregion
 
 // #region The holder
-Deno.test("a personal context holds as its person; an entity context as the entity", () => {
+test("a personal context holds as its person; an entity context as the entity", () => {
 	assertEquals(holderOf(actor()), { type: "user", id: BUYER });
 	assertEquals(holderOf(actor({ contextType: "business", contextId: BUSINESS })), {
 		type: "business",
@@ -65,7 +66,7 @@ Deno.test("a personal context holds as its person; an entity context as the enti
 	assertEquals(holderOf(actor({ userId: "" })), null);
 });
 
-Deno.test("a business member acting personally does not hold the business's purchase", () => {
+test("a business member acting personally does not hold the business's purchase", () => {
 	const row = { holder_type: "business", holder_id: BUSINESS };
 	assertEquals(actsAsHolder(actor(), row), false);
 	assertEquals(actsAsHolder(actor({ contextType: "business", contextId: BUSINESS }), row), true);
@@ -73,7 +74,7 @@ Deno.test("a business member acting personally does not hold the business's purc
 // #endregion
 
 // #region The gate
-Deno.test("the gate passes only an active entitlement the acting context holds, with files", () => {
+test("the gate passes only an active entitlement the acting context holds, with files", () => {
 	assertEquals(entitlementRefusal(actor(), ACTIVE), null);
 	assertEquals(entitlementRefusal(actor(), null), "no_entitlement");
 	assertEquals(
@@ -85,7 +86,7 @@ Deno.test("the gate passes only an active entitlement the acting context holds, 
 	assertEquals(entitlementRefusal(actor(), { ...ACTIVE, version_id: null }), "no_files");
 });
 
-Deno.test("a refunded or a foreign entitlement is refused by the holder check before the status", () => {
+test("a refunded or a foreign entitlement is refused by the holder check before the status", () => {
 	// A foreign row the caller's JWT could read (a stale cache, an operator) still answers as not theirs.
 	assertEquals(
 		entitlementRefusal(actor({ userId: STRANGER, contextId: STRANGER }), {
@@ -96,14 +97,14 @@ Deno.test("a refunded or a foreign entitlement is refused by the holder check be
 	);
 });
 
-Deno.test("only a file of the version is served, and a malformed entry never is", () => {
+test("only a file of the version is served, and a malformed entry never is", () => {
 	assertEquals(versionFile(MANIFEST, FILE_B)?.name, "Guide.pdf");
 	assertEquals(versionFile(MANIFEST, STRANGER), undefined);
 	assertEquals(versionFiles([...MANIFEST, { fileId: "not-a-uuid", name: "" }, null]).length, 2);
 	assertEquals(versionFiles({ not: "an array" }), []);
 });
 
-Deno.test("a malformed address is a 404 before any session or database is consulted", async () => {
+test("a malformed address is a 404 before any session or database is consulted", async () => {
 	const request = {
 		method: "GET" as const,
 		range: null,
@@ -119,7 +120,7 @@ Deno.test("a malformed address is a 404 before any session or database is consul
 // #endregion
 
 // #region Headers
-Deno.test("the delivery class: no-store, an attachment named by the version, same-origin, sandboxed", () => {
+test("the delivery class: no-store, an attachment named by the version, same-origin, sandboxed", () => {
 	const h = deliveryHeaders({ name: "Brand kit — final.zip", mime: "text/html" });
 	assertEquals(h.get("cache-control"), "private, no-store");
 	assert(h.get("content-disposition")!.startsWith("attachment; filename="));
@@ -138,7 +139,7 @@ Deno.test("the delivery class: no-store, an attachment named by the version, sam
 // #endregion
 
 // #region What counts as delivered (ruling A8)
-Deno.test("a whole 200 or a 0-to-last 206 counts as delivered; anything less does not", () => {
+test("a whole 200 or a 0-to-last 206 counts as delivered; anything less does not", () => {
 	assertEquals(deliveredWhole(200, new Headers({ "content-length": "4000" }), 4000), true);
 	assertEquals(deliveredWhole(200, new Headers({ "content-length": "4000" }), 3999), false);
 	assertEquals(
@@ -157,7 +158,7 @@ Deno.test("a whole 200 or a 0-to-last 206 counts as delivered; anything less doe
 	assertEquals(deliveredWhole(200, new Headers(), 10), false);
 });
 
-Deno.test("the counting body reports what it passed on, and an aborted body reports nothing", async () => {
+test("the counting body reports what it passed on, and an aborted body reports nothing", async () => {
 	let seen: number | null = null;
 	const body = countingBody(new Blob([new Uint8Array(1500), new Uint8Array(500)]).stream(), (n) => {
 		seen = n;
@@ -175,7 +176,7 @@ Deno.test("the counting body reports what it passed on, and an aborted body repo
 // #endregion
 
 // #region The purchases view
-Deno.test("a purchase lists its files; only an active, ready one carries their addresses", () => {
+test("a purchase lists its files; only an active, ready one carries their addresses", () => {
 	const row = {
 		id: "e",
 		slug: "ent-23456789ab",

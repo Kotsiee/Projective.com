@@ -8,6 +8,7 @@ import {
 import type { ReadActor } from "../read-actor.ts";
 import { allProjects } from "./fixtures.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Overview's composed read over the fixture corpus (Decision #144).
@@ -32,7 +33,7 @@ function kindsOf(workspaces: readonly ProjectWorkspace[]): Set<NextActionKind> {
 	return new Set(workspaces.flatMap((w) => w.nextActions.map((a) => a.kind)));
 }
 
-Deno.test("every composed Overview parses against its schema, for both viewers", async () => {
+test("every composed Overview parses against its schema, for both viewers", async () => {
 	for (const viewer of ["owner", "participant"] as const) {
 		const workspaces = await workspacesFor(viewer);
 		assert(workspaces.length > 0, `no ${viewer} Overview composed at all`);
@@ -47,21 +48,21 @@ Deno.test("every composed Overview parses against its schema, for both viewers",
 	}
 });
 
-Deno.test("the corpus reaches every owner action the Overview can list", async () => {
+test("the corpus reaches every owner action the Overview can list", async () => {
 	const seen = kindsOf(await workspacesFor("owner"));
 	for (const kind of ["review_submissions", "decide_applications", "set_pricing"] as const) {
 		assert(seen.has(kind), `no fixture produces the owner action "${kind}"`);
 	}
 });
 
-Deno.test("the corpus reaches every participant action the Overview can list", async () => {
+test("the corpus reaches every participant action the Overview can list", async () => {
 	const seen = kindsOf(await workspacesFor("participant"));
 	for (const kind of ["deliver_work", "revise_work"] as const) {
 		assert(seen.has(kind), `no fixture produces the participant action "${kind}"`);
 	}
 });
 
-Deno.test("an owner is never handed a participant's action, nor the reverse", async () => {
+test("an owner is never handed a participant's action, nor the reverse", async () => {
 	for (const w of await workspacesFor("owner")) {
 		for (const a of w.nextActions) {
 			assert(!["deliver_work", "revise_work"].includes(a.kind), `${w.slug}: owner got ${a.kind}`);
@@ -77,7 +78,7 @@ Deno.test("an owner is never handed a participant's action, nor the reverse", as
 	}
 });
 
-Deno.test("prices and unpriced flags are the owner's alone", async () => {
+test("prices and unpriced flags are the owner's alone", async () => {
 	for (const w of await workspacesFor("participant")) {
 		for (const s of w.stages) {
 			assertEquals(s.price, null, `${w.slug}: a participant was shown ${s.name}'s price`);
@@ -86,7 +87,7 @@ Deno.test("prices and unpriced flags are the owner's alone", async () => {
 	}
 });
 
-Deno.test("a participant sees ticket counts only on the stages they are seated on", async () => {
+test("a participant sees ticket counts only on the stages they are seated on", async () => {
 	for (const w of await workspacesFor("participant")) {
 		for (const s of w.stages) {
 			if (!s.mine) assertEquals(s.tickets, null, `${w.slug}: counted tickets on ${s.name}`);
@@ -94,7 +95,7 @@ Deno.test("a participant sees ticket counts only on the stages they are seated o
 	}
 });
 
-Deno.test("every stage run is in order and every action links into this engagement", async () => {
+test("every stage run is in order and every action links into this engagement", async () => {
 	for (const viewer of ["owner", "participant"] as const) {
 		for (const w of await workspacesFor(viewer)) {
 			w.stages.forEach((s, i) => assertEquals(s.ordinal, i + 1, `${w.slug}: ordinal`));

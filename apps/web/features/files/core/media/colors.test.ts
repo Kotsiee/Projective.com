@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { ColorSummarySchema, HexColorSchema } from "../../types/file-types.ts";
 import { averageColor, colorSummary, dominantColors } from "./colors.ts";
+import { test } from "@projective/testing";
 
 /**
  * The colour summariser, with the weighting rule pinned by its FAILURE case.
@@ -47,7 +48,7 @@ function lightnessOf(hex: string): number {
 // #endregion
 
 // #region The weighting rule
-Deno.test("a faint cast in the shadows does not outvote a genuinely colourful highlight", () => {
+test("a faint cast in the shadows does not outvote a genuinely colourful highlight", () => {
 	// 48 of 64 pixels are a near-black blue-green; 16 are a warm mid-tone.
 	//
 	//   rgb(2, 26, 50)     relative saturation (50 - 2) / 50  = 0.96
@@ -66,7 +67,7 @@ Deno.test("a faint cast in the shadows does not outvote a genuinely colourful hi
 	);
 });
 
-Deno.test("the shadow is still reported, just not first", () => {
+test("the shadow is still reported, just not first", () => {
 	// The rule ranks; it does not censor. A reader asking for three dominants gets the frame's actual
 	// second colour rather than a synthetic one.
 	const image = paint(8, 8, (_x, y) => (y < 6 ? [2, 26, 50, 255] : [210, 120, 90, 255]));
@@ -77,14 +78,14 @@ Deno.test("the shadow is still reported, just not first", () => {
 // #endregion
 
 // #region Averages
-Deno.test("the average includes the extremes the vote excludes", () => {
+test("the average includes the extremes the vote excludes", () => {
 	// Independently computed: r (48·2 + 16·210) / 64 = 54, g (48·26 + 16·120) / 64 = 49.5, b
 	// (48·50 + 16·90) / 64 = 60.
 	const image = paint(8, 8, (_x, y) => (y < 6 ? [2, 26, 50, 255] : [210, 120, 90, 255]));
 	assertEquals(averageColor(image), "#36323c");
 });
 
-Deno.test("a fully transparent bitmap has no colours at all", () => {
+test("a fully transparent bitmap has no colours at all", () => {
 	// Not `#000000`: a reader would believe that, and a black placeholder behind a cut-out logo is a
 	// visible mistake rather than a missing answer.
 	const image = paint(4, 4, () => [12, 200, 90, 0]);
@@ -93,7 +94,7 @@ Deno.test("a fully transparent bitmap has no colours at all", () => {
 	assertEquals(colorSummary(image), null);
 });
 
-Deno.test("an image made entirely of extremes falls back to its own average", () => {
+test("an image made entirely of extremes falls back to its own average", () => {
 	// Every pixel is skipped by the vote, so there is no bucket to elect. The mean is the honest
 	// answer for something with no dominant hue — and it is an answer, not an empty array.
 	const image = paint(4, 4, () => [0, 0, 0, 255]);
@@ -102,12 +103,12 @@ Deno.test("an image made entirely of extremes falls back to its own average", ()
 // #endregion
 
 // #region Distinctness
-Deno.test("a smooth gradient reports one colour, not three shades of one colour", () => {
+test("a smooth gradient reports one colour, not three shades of one colour", () => {
 	const image = paint(16, 16, (x) => [60 + x, 90 + x, 180 + x, 255]);
 	assertEquals(dominantColors(image, 3).length, 1);
 });
 
-Deno.test("genuinely separate colours come back separately, most prominent first", () => {
+test("genuinely separate colours come back separately, most prominent first", () => {
 	const image = paint(9, 9, (_x, y) => {
 		if (y < 5) return [200, 60, 60, 255];
 		if (y < 8) return [60, 200, 60, 255];
@@ -117,7 +118,7 @@ Deno.test("genuinely separate colours come back separately, most prominent first
 	assertEquals(dominant, ["#c83c3c", "#3cc83c", "#3c3cc8"]);
 });
 
-Deno.test("the count is a maximum, never a quota to pad out", () => {
+test("the count is a maximum, never a quota to pad out", () => {
 	const image = paint(8, 8, () => [200, 60, 60, 255]);
 	assertEquals(dominantColors(image, 3).length, 1);
 	assertEquals(dominantColors(image, 0), []);
@@ -125,7 +126,7 @@ Deno.test("the count is a maximum, never a quota to pad out", () => {
 // #endregion
 
 // #region SSOT conformance
-Deno.test("every colour is the one spelling HexColorSchema accepts", () => {
+test("every colour is the one spelling HexColorSchema accepts", () => {
 	const image = paint(16, 16, (x, y) => [x * 15, y * 15, 255 - x * 8, 255]);
 	const summary = colorSummary(image);
 	assert(summary !== null);

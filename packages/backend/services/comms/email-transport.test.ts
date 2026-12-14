@@ -3,6 +3,8 @@ import type { ClaimedDelivery } from "@projective/types/comms";
 import { configuredTransport, type MailMessage } from "../mail/transport.ts";
 import { buildDispatchPayload } from "./dispatch-payload.ts";
 import { buildNotificationEmail, emailDispatchTransport } from "./email-transport.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const APP = "https://staging.projective.test";
 
@@ -39,7 +41,7 @@ function capture() {
 	};
 }
 
-Deno.test("buildNotificationEmail — the title, one line, the link; never the body or the payload", () => {
+test("buildNotificationEmail — the title, one line, the link; never the body or the payload", () => {
 	const d = delivery();
 	const message = buildNotificationEmail(
 		d,
@@ -57,7 +59,7 @@ Deno.test("buildNotificationEmail — the title, one line, the link; never the b
 	assertEquals(message.text.split("\n").filter(Boolean).length, 4);
 });
 
-Deno.test("emailDispatchTransport — a send answers sent with Resend's message id, keyed by the delivery id", async () => {
+test("emailDispatchTransport — a send answers sent with Resend's message id, keyed by the delivery id", async () => {
 	const { sent, mail } = capture();
 	const transport = emailDispatchTransport(mail, {
 		appUrl: APP,
@@ -69,7 +71,7 @@ Deno.test("emailDispatchTransport — a send answers sent with Resend's message 
 	assertEquals(sent[0].idempotencyKey, d.deliveryId);
 });
 
-Deno.test("emailDispatchTransport — Marketing carries the RFC 8058 one-click pair, or is refused without one", async () => {
+test("emailDispatchTransport — Marketing carries the RFC 8058 one-click pair, or is refused without one", async () => {
 	const { sent, mail } = capture();
 	const signing = emailDispatchTransport(mail, {
 		appUrl: APP,
@@ -96,7 +98,7 @@ Deno.test("emailDispatchTransport — Marketing carries the RFC 8058 one-click p
 	assertEquals(sent.length, 1);
 });
 
-Deno.test("emailDispatchTransport — no address is a failure, and no mail transport is no email transport", async () => {
+test("emailDispatchTransport — no address is a failure, and no mail transport is no email transport", async () => {
 	const { mail } = capture();
 	const transport = emailDispatchTransport(mail, {
 		appUrl: APP,
@@ -111,15 +113,15 @@ Deno.test("emailDispatchTransport — no address is a failure, and no mail trans
 	assertEquals(emailDispatchTransport(null), null);
 });
 
-Deno.test("configuredTransport — RESEND_API_KEY=XXXX-XXXX is no transport", () => {
-	const keep = ["RESEND_API_KEY", "MAIL_FROM"].map((k) => [k, Deno.env.get(k)] as const);
+test("configuredTransport — RESEND_API_KEY=XXXX-XXXX is no transport", () => {
+	const keep = ["RESEND_API_KEY", "MAIL_FROM"].map((k) => [k, process.env[k]] as const);
 	try {
-		Deno.env.set("RESEND_API_KEY", "XXXX-XXXX");
-		Deno.env.set("MAIL_FROM", "Projective <no-reply@notify.example.test>");
+		process.env.RESEND_API_KEY = "XXXX-XXXX";
+		process.env.MAIL_FROM = "Projective <no-reply@notify.example.test>";
 		assertEquals(configuredTransport(), null);
-		Deno.env.set("RESEND_API_KEY", "re_live_key");
+		process.env.RESEND_API_KEY = "re_live_key";
 		assert(configuredTransport() !== null);
 	} finally {
-		for (const [k, v] of keep) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+		for (const [k, v] of keep) v === undefined ? delete process.env[k] : (process.env[k] = v);
 	}
 });

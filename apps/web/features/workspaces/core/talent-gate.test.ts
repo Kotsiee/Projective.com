@@ -16,6 +16,7 @@ import {
 	importWithoutGlyphs,
 	type RegistryApi,
 } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Talent module's gate (Decision #230 (i), #241): a business member opens the bench only with `hire`
@@ -103,40 +104,40 @@ async function talentFor(
 }
 // #endregion
 
-Deno.test("talent gate: hire opens the bench — owner, admin, and a member granted it", () => {
+test("talent gate: hire opens the bench — owner, admin, and a member granted it", () => {
 	assertEquals(mayViewModule("talent", "business", OWNER), true);
 	assertEquals(mayViewModule("talent", "business", ADMIN), true);
 	assertEquals(mayViewModule("talent", "business", HIRER), true);
 });
 
-Deno.test("talent gate: a plain business member without hire does not see it", () => {
+test("talent gate: a plain business member without hire does not see it", () => {
 	assertEquals(mayViewModule("talent", "business", MEMBER), false);
 	assertEquals(hubKeys(MEMBER).includes("talent"), false);
 });
 
-Deno.test("talent gate: a team never has the module, whatever the role", () => {
+test("talent gate: a team never has the module, whatever the role", () => {
 	for (const role of WorkspaceRole.options) {
 		const caps = presetCapabilities(role, "team");
 		assertEquals(mayViewModule("talent", "team", caps), false, role);
 	}
 });
 
-Deno.test("talent gate: Talent is a business's Core operations hub (Decision #306)", () => {
+test("talent gate: Talent is a business's Core operations hub (Decision #306)", () => {
 	const talent = hubsForViewer("business", ADMIN).find((h) => h.hub.key === "talent");
 	assertEquals(talent?.hub.zone, "operations");
 	assertEquals(hubKeys(ADMIN).includes("talent"), true);
 });
 
-Deno.test("talent gate: a holder of hire renders the page", async () => {
+test("talent gate: a holder of hire renders the page", async () => {
 	assertEquals(await talentFor(HIRER), null);
 	assertEquals(await talentFor(OWNER), null);
 });
 
-Deno.test("talent gate: a member without hire gets ONE 303 to the console root, ?view= dropped", async () => {
+test("talent gate: a member without hire gets ONE 303 to the console root, ?view= dropped", async () => {
 	assertEquals(await talentFor(MEMBER), { status: 303, location: "/businesses/heliafinance" });
 });
 
-Deno.test("talent gate: a non-member gets ONE 303 to the roster's unavailable notice", async () => {
+test("talent gate: a non-member gets ONE 303 to the roster's unavailable notice", async () => {
 	assertEquals(await talentFor(null), {
 		status: 303,
 		location: "/businesses?notice=unavailable",

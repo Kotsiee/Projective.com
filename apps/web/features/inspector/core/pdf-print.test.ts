@@ -8,6 +8,7 @@ import {
 	printPages,
 	printScale,
 } from "./pdf-print.ts";
+import { test } from "@projective/testing";
 
 function pages(result: PageRangeResult): number[] {
 	if (!result.ok) throw new Error(`expected pages, got "${result.error}"`);
@@ -19,26 +20,26 @@ function refusal(result: PageRangeResult): string {
 	return result.error;
 }
 
-Deno.test("parsePageRange reads pages and ranges in document order", () => {
+test("parsePageRange reads pages and ranges in document order", () => {
 	assertEquals(pages(parsePageRange("1-3, 7", 10)), [1, 2, 3, 7]);
 	assertEquals(pages(parsePageRange("7, 1-3", 10)), [1, 2, 3, 7]);
 	assertEquals(pages(parsePageRange("  4  ", 10)), [4]);
 	assertEquals(pages(parsePageRange("2-2", 10)), [2]);
 });
 
-Deno.test("parsePageRange merges overlaps and skips empty items", () => {
+test("parsePageRange merges overlaps and skips empty items", () => {
 	assertEquals(pages(parsePageRange("1-4, 3-5, 4,,", 10)), [1, 2, 3, 4, 5]);
 	assertEquals(pages(parsePageRange("1;3", 10)), [1, 3]);
 });
 
-Deno.test("parsePageRange accepts open ranges and dashes", () => {
+test("parsePageRange accepts open ranges and dashes", () => {
 	assertEquals(pages(parsePageRange("8-", 10)), [8, 9, 10]);
 	assertEquals(pages(parsePageRange("-3", 10)), [1, 2, 3]);
 	assertEquals(pages(parsePageRange("2–4", 10)), [2, 3, 4]);
 	assertEquals(pages(parsePageRange("2 - 4", 10)), [2, 3, 4]);
 });
 
-Deno.test("parsePageRange refuses empty, malformed, backwards and out-of-range input", () => {
+test("parsePageRange refuses empty, malformed, backwards and out-of-range input", () => {
 	assert(refusal(parsePageRange("", 10)).startsWith("Enter the pages"));
 	assert(refusal(parsePageRange(" , ", 10)).startsWith("Enter the pages"));
 	assert(refusal(parsePageRange("abc", 10)).includes('"abc"'));
@@ -56,7 +57,7 @@ Deno.test("parsePageRange refuses empty, malformed, backwards and out-of-range i
 	assert(refusal(parsePageRange("1", 0)).includes("no pages"));
 });
 
-Deno.test("printPages resolves all, current and custom", () => {
+test("printPages resolves all, current and custom", () => {
 	assertEquals(pages(printPages("all", "", 2, 3)), [1, 2, 3]);
 	assertEquals(pages(printPages("current", "", 2, 3)), [2]);
 	assertEquals(pages(printPages("current", "", 9, 3)), [3]);
@@ -65,7 +66,7 @@ Deno.test("printPages resolves all, current and custom", () => {
 	assert(!printPages("all", "", 1, 0).ok);
 });
 
-Deno.test("printScale follows the DPI and caps huge pages", () => {
+test("printScale follows the DPI and caps huge pages", () => {
 	assertEquals(printScale(612, 792, PRINT_DPI.draft), 150 / 72);
 	assertEquals(printScale(612, 792, PRINT_DPI.high), 300 / 72);
 	const capped = printScale(14400, 14400, PRINT_DPI.high);
@@ -74,7 +75,7 @@ Deno.test("printScale follows the DPI and caps huge pages", () => {
 	assert(Math.abs(pixels - PRINT_MAX_PIXELS) / PRINT_MAX_PIXELS < 1e-9);
 });
 
-Deno.test("printOrientation follows the page", () => {
+test("printOrientation follows the page", () => {
 	assertEquals(printOrientation(612, 792), "portrait");
 	assertEquals(printOrientation(792, 612), "landscape");
 	assertEquals(printOrientation(500, 500), "portrait");

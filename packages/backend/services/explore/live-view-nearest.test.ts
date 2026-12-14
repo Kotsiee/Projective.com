@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from "@std/assert";
 import type { NearestEntityRow } from "@projective/types/explore";
 import type { CatalogEntity } from "./live-catalog.ts";
 import { nearestNeighbours } from "./live-view.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-view-nearest_test — the Similar rail's neighbours in their Q11 tier (D-17; Decision #341,
@@ -31,7 +32,7 @@ const ROWS = [{
 	similarity: 0.9,
 }] as unknown as NearestEntityRow[];
 
-Deno.test("Similar rail — one search per entity and catalogue load, whoever views it", async () => {
+test("Similar rail — one search per entity and catalogue load, whoever views it", async () => {
 	const { calls, read } = search(ROWS);
 	const load = { loadedAt: 1_000 };
 	for (let i = 0; i < 10; i++) {
@@ -44,7 +45,7 @@ Deno.test("Similar rail — one search per entity and catalogue load, whoever vi
 	assertEquals(calls.count, 3, "another entity is its own entry");
 });
 
-Deno.test("Similar rail — concurrent views share one search", async () => {
+test("Similar rail — concurrent views share one search", async () => {
 	const { calls, read } = search(ROWS);
 	await Promise.all(
 		Array.from(
@@ -55,7 +56,7 @@ Deno.test("Similar rail — concurrent views share one search", async () => {
 	assertEquals(calls.count, 1);
 });
 
-Deno.test("Similar rail — an empty neighbourhood and a failure are never stored", async () => {
+test("Similar rail — an empty neighbourhood and a failure are never stored", async () => {
 	const empty = search([]);
 	assertEquals(
 		await nearestNeighbours({ loadedAt: 4_000 }, entity("nearest-d"), [], empty.read),

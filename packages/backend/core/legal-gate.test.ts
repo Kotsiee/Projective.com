@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { legalAcceptanceRefusal } from "./legal-gate.ts";
+import { test } from "@projective/testing";
 
 const DEED = {
 	code: "PN409",
@@ -7,7 +8,7 @@ const DEED = {
 	details: '{"version": "1.0", "document": "ip-transfer-deed"}',
 };
 
-Deno.test("the gate's PN409 is a 409 naming the document and the version in effect", () => {
+test("the gate's PN409 is a 409 naming the document and the version in effect", () => {
 	assertEquals(legalAcceptanceRefusal(DEED), {
 		status: 409,
 		message: "Accept the IP Transfer Deed (version 1.0) to continue.",
@@ -20,7 +21,7 @@ Deno.test("the gate's PN409 is a 409 naming the document and the version in effe
 	);
 });
 
-Deno.test("any other error, or a detail that is not a commit document, is not the gate's", () => {
+test("any other error, or a detail that is not a commit document, is not the gate's", () => {
 	assertEquals(legalAcceptanceRefusal({ ...DEED, code: "PC409" }), null);
 	assertEquals(legalAcceptanceRefusal({ ...DEED, details: null }), null);
 	assertEquals(

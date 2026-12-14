@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { previewHref, previewRows } from "./nav-preview-menu.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
 
-Deno.test("preview rows say loading, failed and empty with one inert row", () => {
+test("preview rows say loading, failed and empty with one inert row", () => {
 	for (const state of [undefined, { status: "loading" } as const]) {
 		const [row] = previewRows("messages", state, NOW, "en");
 		assertEquals([row.label, row.disabled], ["Loading…", true]);
@@ -15,7 +16,7 @@ Deno.test("preview rows say loading, failed and empty with one inert row", () =>
 	);
 });
 
-Deno.test("a preview item is an Open row with its picture, pin, time and detail", () => {
+test("a preview item is an Open row with its picture, pin, time and detail", () => {
 	const [row] = previewRows(
 		"messages",
 		{
@@ -38,7 +39,7 @@ Deno.test("a preview item is an Open row with its picture, pin, time and detail"
 	assertEquals(row.items?.length, 5, "Open · new tab · new window · separator · Copy link");
 });
 
-Deno.test("each destination opens at its own route", () => {
+test("each destination opens at its own route", () => {
 	assertEquals(previewHref("projects", "prj-ab"), "/projects/prj-ab");
 	assertEquals(previewHref("teams", "studio"), "/teams/studio");
 	assertEquals(previewHref("businesses", "acme"), "/businesses/acme");

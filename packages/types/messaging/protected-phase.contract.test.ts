@@ -12,6 +12,7 @@ import { readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { DmThreadMarketplaceWindowRowSchema, PROTECTED_PHASE_DIALS } from "./conversations.ts";
 import { ApplicationDecisionRowSchema } from "../projects/apply.ts";
 import { InvitationRevokedRowSchema, InvitationRowStatus } from "../projects/members.ts";
+import { test } from "@projective/testing";
 
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 const COMMS_TABLES = lf(readRepoFile("supabase/migrations/00000016_tables_comms.sql"));
@@ -23,7 +24,7 @@ const READERS =
 
 const T = "2026-11-30T12:00:00.000Z";
 
-Deno.test("comms.dm_threads carries the window columns the row schema names", () => {
+test("comms.dm_threads carries the window columns the row schema names", () => {
 	const columns = tableColumns(COMMS_TABLES, "comms.dm_threads");
 	for (const key of Object.keys(DmThreadMarketplaceWindowRowSchema.shape)) {
 		assert(columns.includes(key), `comms.dm_threads.${key} is gone`);
@@ -47,7 +48,7 @@ Deno.test("comms.dm_threads carries the window columns the row schema names", ()
 	);
 });
 
-Deno.test("the decision instants are the projects columns the row schemas name", () => {
+test("the decision instants are the projects columns the row schemas name", () => {
 	assert(tableColumns(PROJECT_TABLES, "projects.project_applications").includes("decided_at"));
 	assert(tableColumns(PROJECT_TABLES, "projects.project_invitations").includes("revoked_at"));
 	assert(
@@ -67,7 +68,7 @@ Deno.test("the decision instants are the projects columns the row schemas name",
 	assert(!InvitationRevokedRowSchema.safeParse({ status: "declined", revoked_at: T }).success);
 });
 
-Deno.test("InvitationRowStatus is the invitations status CHECK, value for value", () => {
+test("InvitationRowStatus is the invitations status CHECK, value for value", () => {
 	const match = PROJECT_TABLES.match(
 		/project_invitations_status_check CHECK \(status IN \(([^)]*)\)\)/,
 	);
@@ -76,7 +77,7 @@ Deno.test("InvitationRowStatus is the invitations status CHECK, value for value"
 	assertEquals(values, [...InvitationRowStatus.options]);
 });
 
-Deno.test("both dials are seeded at, and fall back to, PROTECTED_PHASE_DIALS", () => {
+test("both dials are seeded at, and fall back to, PROTECTED_PHASE_DIALS", () => {
 	for (const [key, days] of Object.entries(PROTECTED_PHASE_DIALS)) {
 		assert(PARAMS.includes(`('${key}', '${days}'::jsonb,`), `${key} is not seeded at ${days}`);
 		const reader = new RegExp(`WHERE p\\.key = '${key}'[\\s\\S]*?\\), (\\d+)\\);`).exec(READERS);

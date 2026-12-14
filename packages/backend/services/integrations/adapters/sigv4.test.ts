@@ -7,6 +7,7 @@ import {
 	signRequest,
 	uriEncode,
 } from "./sigv4.ts";
+import { test } from "@projective/testing";
 
 /*
  * Vectors from the AWS SigV4 test suite (as vendored by botocore, `tests/unit/auth/aws4_testsuite`) and
@@ -28,7 +29,7 @@ const BASE = {
 const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const UNRESERVED = "-._~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-Deno.test("sigv4: get-vanilla — canonical request, string to sign and header match the suite", async () => {
+test("sigv4: get-vanilla — canonical request, string to sign and header match the suite", async () => {
 	const signed = await signRequest({ ...BASE, canonicalPath: "/", query: [] }, SUITE, EMPTY);
 	assertEquals(
 		signed.canonicalRequest,
@@ -47,7 +48,7 @@ Deno.test("sigv4: get-vanilla — canonical request, string to sign and header m
 	assertEquals(signed.headers["x-amz-date"], "20150830T123600Z");
 });
 
-Deno.test("sigv4: query order, UTF-8 query, UTF-8 path and unreserved characters match the suite", async () => {
+test("sigv4: query order, UTF-8 query, UTF-8 path and unreserved characters match the suite", async () => {
 	const cases: [string, [string, string][], string][] = [
 		[
 			"/",
@@ -68,7 +69,7 @@ Deno.test("sigv4: query order, UTF-8 query, UTF-8 path and unreserved characters
 	}
 });
 
-Deno.test("sigv4: the S3 reference's pre-signed GET reproduces exactly", async () => {
+test("sigv4: the S3 reference's pre-signed GET reproduces exactly", async () => {
 	const url = await presignUrl(
 		{
 			method: "GET",
@@ -96,7 +97,7 @@ Deno.test("sigv4: the S3 reference's pre-signed GET reproduces exactly", async (
 	);
 });
 
-Deno.test("sigv4: a session token is signed, and keys encode the way AWS canonicalises them", async () => {
+test("sigv4: a session token is signed, and keys encode the way AWS canonicalises them", async () => {
 	const signed = await signRequest(
 		{ ...BASE, canonicalPath: "/", query: [] },
 		{ ...SUITE, sessionToken: "session/token" },

@@ -7,6 +7,7 @@ import {
 	InviteProjectMemberInputSchema,
 } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /**
  * membership-writes_test — "Create stage", "Invite people" and "Change role" through the fat service's
@@ -36,7 +37,7 @@ async function roster() {
 	return res.data.page;
 }
 
-Deno.test("a created stage is answered as the board projects it, and the next board read has it", async () => {
+test("a created stage is answered as the board projects it, and the next board read has it", async () => {
 	reset();
 	const res = await ProjectBackendService.createStage(
 		STAGED,
@@ -55,7 +56,7 @@ Deno.test("a created stage is answered as the board projects it, and the next bo
 	assertEquals(stages.at(-1)?.id, res.data.stage.id, "appended after every existing stage");
 });
 
-Deno.test("a created stage keeps the baseline rate and the CREATE category it was given", async () => {
+test("a created stage keeps the baseline rate and the CREATE category it was given", async () => {
 	reset();
 	const res = await ProjectBackendService.createStage(
 		STAGED,
@@ -72,7 +73,7 @@ Deno.test("a created stage keeps the baseline rate and the CREATE category it wa
 	assertEquals(saved?.unitPriceCents, 42_500, "the rate survives a re-read");
 });
 
-Deno.test("a stage create needs an identity", async () => {
+test("a stage create needs an identity", async () => {
 	reset();
 	const res = await ProjectBackendService.createStage(
 		PROJECT,
@@ -82,7 +83,7 @@ Deno.test("a stage create needs an identity", async () => {
 	assertEquals(res.status, 401);
 });
 
-Deno.test("a role change persists across reads, and the viewer cannot change their own", async () => {
+test("a role change persists across reads, and the viewer cannot change their own", async () => {
 	reset();
 	const page = await roster();
 	const target = page.members.find((m) => !m.isViewer && m.role !== "owner" && m.role !== "client");
@@ -104,7 +105,7 @@ Deno.test("a role change persists across reads, and the viewer cannot change the
 	}
 });
 
-Deno.test("invitations land in the queue a re-read returns; a duplicate is refused per address", async () => {
+test("invitations land in the queue a re-read returns; a duplicate is refused per address", async () => {
 	reset();
 	const sent = await ProjectBackendService.inviteMember(
 		PROJECT,
@@ -134,7 +135,7 @@ Deno.test("invitations land in the queue a re-read returns; a duplicate is refus
 	assertEquals(partial.data.refused.map((r) => r.code), ["duplicate"]);
 });
 
-Deno.test("the outbound ceiling is shared with the Hire flow and answers 429 once spent", async () => {
+test("the outbound ceiling is shared with the Hire flow and answers 429 once spent", async () => {
 	reset();
 	const addresses = Array.from({ length: INVITE_BATCH_MAX }, (_, i) => `p${i}@example.org`);
 	const first = await ProjectBackendService.inviteMember(
@@ -151,7 +152,7 @@ Deno.test("the outbound ceiling is shared with the Hire flow and answers 429 onc
 	assertEquals(over.status, 429);
 });
 
-Deno.test("the invite schema normalises case, drops repeats and refuses a non-address", () => {
+test("the invite schema normalises case, drops repeats and refuses a non-address", () => {
 	const parsed = InviteProjectMemberInputSchema.parse({
 		addresses: ["Ada@Example.org", "ada@example.org", "@Juno"],
 	});
@@ -165,7 +166,7 @@ Deno.test("the invite schema normalises case, drops repeats and refuses a non-ad
 	);
 });
 
-Deno.test("the invite schema takes a per-recipient role and refuses one nobody may be granted", () => {
+test("the invite schema takes a per-recipient role and refuses one nobody may be granted", () => {
 	const parsed = InviteProjectMemberInputSchema.parse({
 		recipients: [
 			{ type: "handle", value: "Ravi", roleId: "manager" },
@@ -183,7 +184,7 @@ Deno.test("the invite schema takes a per-recipient role and refuses one nobody m
 	assertEquals(owner.success, false);
 });
 
-Deno.test("a ticket-management grant needs an admin/manager seat, persists, and ends with the seat (Decision #294)", async () => {
+test("a ticket-management grant needs an admin/manager seat, persists, and ends with the seat (Decision #294)", async () => {
 	reset();
 	const page = await roster();
 	const target = page.members.find((m) => !m.isViewer && m.role !== "owner" && m.role !== "client");

@@ -7,6 +7,7 @@ import {
 	previewCalendarText,
 	readCalendarFile,
 } from "./calendar-import.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.UTC(2026, 9, 23, 12);
 const CONTEXT = { timezone: "Europe/London", now: NOW };
@@ -36,7 +37,7 @@ const WORK = ics(
 );
 
 // #region File checks
-Deno.test("each offered extension is accepted with the media types systems report for it", () => {
+test("each offered extension is accepted with the media types systems report for it", () => {
 	assertEquals(checkCalendarFile({ name: "Work.ICS", type: "text/calendar", size: 100 }).ok, true);
 	assertEquals(checkCalendarFile({ name: "phone.vcs", type: "", size: 100 }).ok, true);
 	assertEquals(
@@ -49,7 +50,7 @@ Deno.test("each offered extension is accepted with the media types systems repor
 	);
 });
 
-Deno.test("a wrong extension, a contradicting media type or a bad size is refused before reading", () => {
+test("a wrong extension, a contradicting media type or a bad size is refused before reading", () => {
 	assertEquals(checkCalendarFile({ name: "photo.png", type: "image/png", size: 100 }).ok, false);
 	const renamed = checkCalendarFile({ name: "evil.ics", type: "image/png", size: 100 });
 	assert(!renamed.ok && renamed.message.includes("image/png"));
@@ -65,7 +66,7 @@ Deno.test("a wrong extension, a contradicting media type or a bad size is refuse
 // #endregion
 
 // #region Preview
-Deno.test("a preview names the calendar and sorts its entries", () => {
+test("a preview names the calendar and sorts its entries", () => {
 	const read = previewCalendarText(WORK, "work.ics", CONTEXT);
 	assert(read.ok);
 	assertEquals(read.preview.calendarName, "Work");
@@ -74,20 +75,20 @@ Deno.test("a preview names the calendar and sorts its entries", () => {
 	assertEquals(read.preview.cancelled, 0);
 });
 
-Deno.test("a calendar with no name of its own is named after its file", () => {
+test("a calendar with no name of its own is named after its file", () => {
 	const read = previewCalendarText(WORK.replace("X-WR-CALNAME:Work\r\n", ""), "team.ics", CONTEXT);
 	assert(read.ok);
 	assertEquals(read.preview.calendarName, "team.ics");
 });
 
-Deno.test("a file that is not a calendar is refused in the parser's own words", () => {
+test("a file that is not a calendar is refused in the parser's own words", () => {
 	assertEquals(previewCalendarText("Subject,Start\r\nSync,2026-10-23\r\n", "a.ics", CONTEXT), {
 		ok: false,
 		message: ICS_REFUSAL_COPY.not_a_calendar,
 	});
 });
 
-Deno.test("a repeating entry is expanded a year either side of the import, and says so", () => {
+test("a repeating entry is expanded a year either side of the import, and says so", () => {
 	const read = previewCalendarText(
 		ics(
 			"BEGIN:VCALENDAR",
@@ -113,7 +114,7 @@ Deno.test("a repeating entry is expanded a year either side of the import, and s
 	assert(warnings.some((w) => w.startsWith("1 repeating event")));
 });
 
-Deno.test("a picked File is checked, read and previewed", async () => {
+test("a picked File is checked, read and previewed", async () => {
 	const ok = await readCalendarFile(new File([WORK], "work.ics", { type: "text/calendar" }), CONTEXT);
 	assert(ok.ok && ok.preview.items.length === 2);
 	const refused = await readCalendarFile(new File([WORK], "work.pdf", { type: "" }), CONTEXT);
@@ -122,7 +123,7 @@ Deno.test("a picked File is checked, read and previewed", async () => {
 // #endregion
 
 // #region Native import (Decision #442)
-Deno.test("a midnight-to-midnight block is read as a whole day", () => {
+test("a midnight-to-midnight block is read as a whole day", () => {
 	const read = previewCalendarText(
 		ics(
 			"BEGIN:VCALENDAR",
@@ -142,7 +143,7 @@ Deno.test("a midnight-to-midnight block is read as a whole day", () => {
 	assertEquals(read.preview.items[0].allDay, true);
 });
 
-Deno.test("cancelled entries are counted and left out, and a file of nothing else is refused", () => {
+test("cancelled entries are counted and left out, and a file of nothing else is refused", () => {
 	const cancelled = (uid: string) => [
 		"BEGIN:VEVENT",
 		`UID:${uid}`,
@@ -161,7 +162,7 @@ Deno.test("cancelled entries are counted and left out, and a file of nothing els
 	assertEquals(previewCalendarText(only, "off.ics", CONTEXT).ok, false);
 });
 
-Deno.test("a drag in the air is judged by the media type it shows, never refused for a blank one", () => {
+test("a drag in the air is judged by the media type it shows, never refused for a blank one", () => {
 	assertEquals(dragVerdict([{ kind: "file", type: "text/calendar" }]), "ok");
 	assertEquals(dragVerdict([{ kind: "file", type: "" }]), "ok");
 	assertEquals(dragVerdict([{ kind: "file", type: "image/png" }]), "wrong");

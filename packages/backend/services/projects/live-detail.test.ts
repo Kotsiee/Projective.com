@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { ProjectDetailSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { dmRowUnread, fetchProjectDetail, isClientSideRole } from "./live-detail.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-detail_test — the sidebar's project detail read against a fake PostgREST.
@@ -71,10 +73,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -133,8 +135,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -305,7 +307,7 @@ function happyRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 // #endregion
 
 // #region isClientSideRole
-Deno.test("isClientSideRole admits exactly the buying-side seats, case- and space-insensitively", () => {
+test("isClientSideRole admits exactly the buying-side seats, case- and space-insensitively", () => {
 	for (const role of ["client", "owner", "admin", "manager", " Owner ", "CLIENT"]) {
 		assertEquals(isClientSideRole(role), true, role);
 	}
@@ -316,7 +318,7 @@ Deno.test("isClientSideRole admits exactly the buying-side seats, case- and spac
 // #endregion
 
 // #region Happy path
-Deno.test("fetchProjectDetail maps a well-formed project onto a schema-valid ProjectDetail", async () => {
+test("fetchProjectDetail maps a well-formed project onto a schema-valid ProjectDetail", async () => {
 	await withPostgrest(happyRoutes(), async () => {
 		const detail = await fetchProjectDetail(OWNER, SLUG);
 		assert(detail);
@@ -335,7 +337,7 @@ Deno.test("fetchProjectDetail maps a well-formed project onto a schema-valid Pro
 	});
 });
 
-Deno.test("fetchProjectDetail lists the owner once, first, then participants with mapped roles", async () => {
+test("fetchProjectDetail lists the owner once, first, then participants with mapped roles", async () => {
 	await withPostgrest(happyRoutes(), async () => {
 		const detail = await fetchProjectDetail(OWNER, SLUG);
 		assert(detail);
@@ -351,7 +353,7 @@ Deno.test("fetchProjectDetail lists the owner once, first, then participants wit
 	});
 });
 
-Deno.test("fetchProjectDetail builds the channel tree: general, one shared room per stage, hired-team rooms", async () => {
+test("fetchProjectDetail builds the channel tree: general, one shared room per stage, hired-team rooms", async () => {
 	await withPostgrest(happyRoutes(), async () => {
 		const detail = await fetchProjectDetail(OWNER, SLUG);
 		assert(detail);
@@ -403,7 +405,7 @@ Deno.test("fetchProjectDetail builds the channel tree: general, one shared room 
 	});
 });
 
-Deno.test("a stage the display read answers nothing for derives from the tickets this read saw (PM-S3)", async () => {
+test("a stage the display read answers nothing for derives from the tickets this read saw (PM-S3)", async () => {
 	await withPostgrest(
 		happyRoutes({
 			"projects.rpc.get_stage_display_statuses": null,
@@ -428,7 +430,7 @@ Deno.test("a stage the display read answers nothing for derives from the tickets
 // #endregion
 
 // #region Read state and the Private Messages group (PROJECTS CH3)
-Deno.test("a room is unread exactly when comms.unread_rooms names it, asked with the project's row id", async () => {
+test("a room is unread exactly when comms.unread_rooms names it, asked with the project's row id", async () => {
 	await withPostgrest(
 		happyRoutes({ "comms.rpc.unread_rooms": ["c-s1", "c-general"] }),
 		async (calls) => {
@@ -446,7 +448,7 @@ Deno.test("a room is unread exactly when comms.unread_rooms names it, asked with
 	);
 });
 
-Deno.test("a failed unread read marks no room unread rather than failing the project", async () => {
+test("a failed unread read marks no room unread rather than failing the project", async () => {
 	await withPostgrest(
 		happyRoutes({ "comms.rpc.unread_rooms": pgFail("42501", "permission denied", 403) }),
 		async () => {
@@ -460,7 +462,7 @@ Deno.test("a failed unread read marks no room unread rather than failing the pro
 /** The uuid of the `i`th thread in the Private Messages fixture. */
 const threadId = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 
-Deno.test("the Private Messages group lists every stamped thread, past the RPCs' 200-id runs, groups included", async () => {
+test("the Private Messages group lists every stamped thread, past the RPCs' 200-id runs, groups included", async () => {
 	const count = 230;
 	const threads = Array.from({ length: count }, (_, k) => ({
 		thread_id: threadId(k + 1),
@@ -533,7 +535,7 @@ Deno.test("the Private Messages group lists every stamped thread, past the RPCs'
 	);
 });
 
-Deno.test("dmRowUnread is the inbox's rule: somebody else wrote the newest message after the last read", () => {
+test("dmRowUnread is the inbox's rule: somebody else wrote the newest message after the last read", () => {
 	const me = OWNER_ID;
 	const tail = (sender: string, at: string) => ({ sender_user_id: sender, created_at: at });
 	assertEquals(dmRowUnread(null, null, me), false);
@@ -551,14 +553,14 @@ Deno.test("dmRowUnread is the inbox's rule: somebody else wrote the newest messa
 // #endregion
 
 // #region Authorization-relevant reads
-Deno.test("fetchProjectDetail answers null — after ONE read — for a slug RLS hides from this viewer", async () => {
+test("fetchProjectDetail answers null — after ONE read — for a slug RLS hides from this viewer", async () => {
 	await withPostgrest(happyRoutes({ "projects.projects": [] }), async (calls) => {
 		assertEquals(await fetchProjectDetail(OWNER, SLUG), null);
 		assertEquals(calls.length, 1, "nothing else is read for a project the viewer cannot see");
 	});
 });
 
-Deno.test("a hired freelancer is not the client side; a manager participant is", async () => {
+test("a hired freelancer is not the client side; a manager participant is", async () => {
 	await withPostgrest(happyRoutes(), async () => {
 		const detail = await fetchProjectDetail(actorOf(FREELANCER_ID), SLUG);
 		assert(detail);
@@ -581,7 +583,7 @@ Deno.test("a hired freelancer is not the client side; a manager participant is",
 // #endregion
 
 // #region Degradation of secondary reads
-Deno.test("withheld secondary reads (participants · hired teams · names) degrade instead of throwing", async () => {
+test("withheld secondary reads (participants · hired teams · names) degrade instead of throwing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		happyRoutes({
@@ -605,7 +607,7 @@ Deno.test("withheld secondary reads (participants · hired teams · names) degra
 	);
 });
 
-Deno.test("a failed DETAIL-row read drops the owner seat and viewerIsClient, while viewerRole still says owner", async () => {
+test("a failed DETAIL-row read drops the owner seat and viewerIsClient, while viewerRole still says owner", async () => {
 	// Documents current behaviour: `fetchDetailRow` swallows its error, so `owner_user_id` resolves to
 	// "" — the members list loses its owner and `resolveViewerIsClient` answers false for the owner
 	// themselves, even though the summary read (a separate query) still reports `viewerRole: owner`.
@@ -630,7 +632,7 @@ Deno.test("a failed DETAIL-row read drops the owner seat and viewerIsClient, whi
 // #endregion
 
 // #region Load-bearing failures THROW (documented contract; the service answers 503)
-Deno.test("fetchProjectDetail THROWS when the project read fails", async () => {
+test("fetchProjectDetail THROWS when the project read fails", async () => {
 	await withPostgrest(
 		happyRoutes({ "projects.projects": pgFail("PGRST301", "JWT expired", 401) }),
 		async () => {
@@ -643,7 +645,7 @@ Deno.test("fetchProjectDetail THROWS when the project read fails", async () => {
 	);
 });
 
-Deno.test("fetchProjectDetail THROWS when the stage read fails (42501)", async () => {
+test("fetchProjectDetail THROWS when the stage read fails (42501)", async () => {
 	await withPostgrest(
 		happyRoutes({
 			"projects.project_stages": (req: FakeRequest) =>
@@ -661,7 +663,7 @@ Deno.test("fetchProjectDetail THROWS when the stage read fails (42501)", async (
 	);
 });
 
-Deno.test("fetchProjectDetail THROWS when the channel read fails", async () => {
+test("fetchProjectDetail THROWS when the channel read fails", async () => {
 	await withPostgrest(
 		happyRoutes({ "comms.project_channels": pgFail("XX000", "internal error", 500) }),
 		async () => {
@@ -688,7 +690,7 @@ function strangerRoutes(over: Record<string, Route> = {}): Record<string, Route>
 	});
 }
 
-Deno.test("access is the database's own predicate, asked with the project's row id", async () => {
+test("access is the database's own predicate, asked with the project's row id", async () => {
 	await withPostgrest(
 		strangerRoutes({ "projects.rpc.has_project_access": true }),
 		async (calls) => {
@@ -703,7 +705,7 @@ Deno.test("access is the database's own predicate, asked with the project's row 
 	);
 });
 
-Deno.test("a viewer the predicate refuses is a prospect, though viewerRole still reads member", async () => {
+test("a viewer the predicate refuses is a prospect, though viewerRole still reads member", async () => {
 	await withPostgrest(
 		strangerRoutes({ "projects.rpc.has_project_access": false }),
 		async () => {
@@ -716,7 +718,7 @@ Deno.test("a viewer the predicate refuses is a prospect, though viewerRole still
 	);
 });
 
-Deno.test("the client side is the owner whatever the predicate answers", async () => {
+test("the client side is the owner whatever the predicate answers", async () => {
 	await withPostgrest(happyRoutes({ "projects.rpc.has_project_access": false }), async () => {
 		const detail = await fetchProjectDetail(OWNER, SLUG);
 		assert(detail);
@@ -724,7 +726,7 @@ Deno.test("the client side is the owner whatever the predicate answers", async (
 	});
 });
 
-Deno.test("a failed predicate falls back to the seat signals this read holds instead of guessing", async () => {
+test("a failed predicate falls back to the seat signals this read holds instead of guessing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	// A hire whose participant row is readable keeps their workspace when the RPC fails…
 	await withPostgrest(happyRoutes({ "projects.rpc.has_project_access": denied }), async () => {

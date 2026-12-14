@@ -1,13 +1,14 @@
 import { assertEquals } from "@std/assert";
 import type { Stripe } from "../../core/stripe.ts";
 import { invoiceFactsOf, subscriptionFactsOf } from "./subscription-events.ts";
+import { test } from "@projective/testing";
 
 /**
  * The facts a plan event's door reads (SBP S4), taken from the subscription and invoice the webhook
  * re-read from Stripe: ids, statuses, items and amounts, nothing else.
  */
 
-Deno.test("subscriptionFactsOf: the subject from metadata, each item's Price, quantity and period", () => {
+test("subscriptionFactsOf: the subject from metadata, each item's Price, quantity and period", () => {
 	const facts = subscriptionFactsOf({
 		id: "sub_1",
 		customer: { id: "cus_1", object: "customer" },
@@ -49,7 +50,7 @@ Deno.test("subscriptionFactsOf: the subject from metadata, each item's Price, qu
 	});
 });
 
-Deno.test("invoiceFactsOf: the paid payment's PaymentIntent, the amount, upper-case currency", () => {
+test("invoiceFactsOf: the paid payment's PaymentIntent, the amount, upper-case currency", () => {
 	assertEquals(
 		invoiceFactsOf({
 			id: "in_1",
@@ -77,7 +78,7 @@ Deno.test("invoiceFactsOf: the paid payment's PaymentIntent, the amount, upper-c
 	);
 });
 
-Deno.test("invoiceFactsOf: a failed invoice keeps what was due and names no payment", () => {
+test("invoiceFactsOf: a failed invoice keeps what was due and names no payment", () => {
 	assertEquals(
 		invoiceFactsOf({
 			id: "in_2",

@@ -5,6 +5,7 @@ import {
 	type SessionWorkspace,
 } from "@projective/types/projects";
 import { previewSeatCancel, seatCancelCopy } from "./seat-cancel-view.ts";
+import { test } from "@projective/testing";
 
 /**
  * The seat's Cancel states its outcome before the press (audit S-22; Decision #343, ruling C2 (b)).
@@ -51,7 +52,7 @@ function workspace(
 	};
 }
 
-Deno.test("seatCancelCopy — each outcome is stated before the press, in the session's terms", () => {
+test("seatCancelCopy — each outcome is stated before the press, in the session's terms", () => {
 	assertEquals(seatCancelCopy(workspace("group", "refund"))?.outcome, "Full refund");
 	const grace = seatCancelCopy(workspace("group", "grace", "2026-11-27T12:30:00.000Z"))!;
 	assertEquals(grace.outcome, "Full refund: inside your hour's grace");
@@ -80,7 +81,7 @@ Deno.test("seatCancelCopy — each outcome is stated before the press, in the se
 	assertEquals(seatCancelCopy(workspace("normal", "refund"))?.action, "Cancel my booking");
 });
 
-Deno.test("seatCancelCopy — the figures are the platform's, never literals", () => {
+test("seatCancelCopy — the figures are the platform's, never literals", () => {
 	const ws = workspace("group", "grace");
 	const longer = {
 		...ws,
@@ -91,7 +92,7 @@ Deno.test("seatCancelCopy — the figures are the platform's, never literals", (
 	assert(copy.detail.includes("36-hour notice"), copy.detail);
 });
 
-Deno.test("seatCancelCopy — nothing to cancel offers no control", () => {
+test("seatCancelCopy — nothing to cancel offers no control", () => {
 	assertStrictEquals(seatCancelCopy(workspace("normal", "nothing")), null);
 	assertStrictEquals(seatCancelCopy(workspace("group", null)), null);
 	const cancelled = workspace("group", "refund");
@@ -101,7 +102,7 @@ Deno.test("seatCancelCopy — nothing to cancel offers no control", () => {
 	);
 });
 
-Deno.test("previewSeatCancel — the switcher replaces the stated outcome only, on an active seat", () => {
+test("previewSeatCancel — the switcher replaces the stated outcome only, on an active seat", () => {
 	const ws = workspace("group", "refund");
 	assertStrictEquals(previewSeatCancel(ws, "auto", NOW), ws);
 	assertEquals(previewSeatCancel(ws, "forfeit", NOW).membership?.cancel, {

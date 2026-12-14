@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { type AssetListPage, AssetListPageSchema } from "@projective/types/files";
 import { type FolderRow, type ItemRow, toAssetFolder, toAssetItem } from "./asset-row.ts";
 import { sealArchivedPage } from "./archived-drive.ts";
+import { test } from "@projective/testing";
 
 const MEMBER = "950d68d1-8777-4bbe-ae59-3343e3e7f858";
 const TEAM = "3d1c1a52-6e0f-4a43-9e57-7a2b1f6c0b11";
@@ -84,13 +85,13 @@ function memberPage(): AssetListPage {
 	};
 }
 
-Deno.test("the fixture is a member's own drive — every row is theirs to manage", () => {
+test("the fixture is a member's own drive — every row is theirs to manage", () => {
 	const page = memberPage();
 	assertEquals(page.items.every((a) => a.canManage), true);
 	assertEquals(page.folders.every((f) => f.canManage), true);
 });
 
-Deno.test("an archived entity's drive answers read-only, with every asset and folder unmanaged", () => {
+test("an archived entity's drive answers read-only, with every asset and folder unmanaged", () => {
 	const sealed = sealArchivedPage(memberPage());
 	assertEquals(sealed.readOnly, true);
 	assertEquals(sealed.items.map((a) => a.canManage), [false, false]);
@@ -99,7 +100,7 @@ Deno.test("an archived entity's drive answers read-only, with every asset and fo
 	assertEquals(AssetListPageSchema.safeParse(sealed).success, true);
 });
 
-Deno.test("sealing keeps everything a reader sees: names, visibility, crumbs, totals", () => {
+test("sealing keeps everything a reader sees: names, visibility, crumbs, totals", () => {
 	const page = memberPage();
 	const sealed = sealArchivedPage(page);
 	assertEquals(sealed.items.map((a) => [a.id, a.name, a.visibility]), page.items.map((a) => [a.id, a.name, a.visibility]));
@@ -108,7 +109,7 @@ Deno.test("sealing keeps everything a reader sees: names, visibility, crumbs, to
 	assertEquals([sealed.total, sealed.hasMore, sealed.scope], [2, false, "workspace"]);
 });
 
-Deno.test("an archived drive offers no removal of a member's own mount either (#568 (c))", () => {
+test("an archived drive offers no removal of a member's own mount either (#568 (c))", () => {
 	const page = memberPage();
 	const mountCtx = {
 		viewerId: MEMBER,

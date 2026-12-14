@@ -4,10 +4,12 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { clientKey, DEV_REMOTE_HEADER, isPlaceholderAddr } from "./client-key.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const placeholder: Deno.Addr = { transport: "tcp", hostname: "localhost", port: 1234 };
 
-Deno.test("clientKey: a real peer's hostname, a unix socket's transport", () => {
+test("clientKey: a real peer's hostname, a unix socket's transport", () => {
 	assertEquals(
 		clientKey({ transport: "tcp", hostname: "203.0.113.7", port: 51234 }),
 		"203.0.113.7",
@@ -16,7 +18,7 @@ Deno.test("clientKey: a real peer's hostname, a unix socket's transport", () => 
 	assertEquals(clientKey({ transport: "unix", path: "/tmp/app.sock" }), "unix");
 });
 
-Deno.test("clientKey: the dev peer header splits Fresh's one placeholder bucket", () => {
+test("clientKey: the dev peer header splits Fresh's one placeholder bucket", () => {
 	assert(isPlaceholderAddr(placeholder));
 	const a = new Headers({ [DEV_REMOTE_HEADER]: "127.0.0.11" });
 	const b = new Headers({ [DEV_REMOTE_HEADER]: " ::ffff:127.0.0.12 " });
@@ -26,7 +28,7 @@ Deno.test("clientKey: the dev peer header splits Fresh's one placeholder bucket"
 	assertEquals(clientKey(placeholder, new Headers({ [DEV_REMOTE_HEADER]: "  " })), "localhost");
 });
 
-Deno.test("clientKey: a real peer never reads the header, so it cannot be forged", () => {
+test("clientKey: a real peer never reads the header, so it cannot be forged", () => {
 	const forged = new Headers({ [DEV_REMOTE_HEADER]: "198.51.100.1" });
 	const real: Deno.Addr = { transport: "tcp", hostname: "203.0.113.7", port: 51234 };
 	assertEquals(clientKey(real, forged), "203.0.113.7");
@@ -36,8 +38,8 @@ Deno.test("clientKey: a real peer never reads the header, so it cannot be forged
 	assertEquals(clientKey(loopback, forged), "localhost");
 });
 
-Deno.test("the dev-server plugin writes the header this helper reads", async () => {
-	const config = await Deno.readTextFile(new URL("../../../vite.config.ts", import.meta.url));
+test("the dev-server plugin writes the header this helper reads", async () => {
+	const config = await readFile(new URL("../../../vite.config.ts", import.meta.url), "utf8");
 	assert(config.includes(`"${DEV_REMOTE_HEADER}"`), "vite.config.ts names the same header");
 	assert(config.includes("projective:dev-client-address"));
 	const listed = config.lastIndexOf("devClientAddress(),");

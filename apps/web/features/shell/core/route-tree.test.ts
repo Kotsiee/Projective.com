@@ -5,8 +5,9 @@
  */
 import { assert, assertFalse } from "@std/assert";
 import { staticRouteServes } from "./route-tree.ts";
+import { test } from "@projective/testing";
 
-Deno.test("staticRouteServes — finds a page in every route group, at any depth", () => {
+test("staticRouteServes — finds a page in every route group, at any depth", () => {
 	assert(staticRouteServes("/"), "(public)/index.tsx");
 	assert(staticRouteServes("/home"), "(dashboard)/home/index.tsx");
 	assert(staticRouteServes("/home/analytics"), "(dashboard)/home/analytics.tsx");
@@ -17,12 +18,12 @@ Deno.test("staticRouteServes — finds a page in every route group, at any depth
 	assert(staticRouteServes("/catalogue"));
 });
 
-Deno.test("staticRouteServes — reads the link's path, ignoring its query and fragment", () => {
+test("staticRouteServes — reads the link's path, ignoring its query and fragment", () => {
 	assert(staticRouteServes("/projects?create=1"));
 	assert(staticRouteServes("/catalogue?create=service#top"));
 });
 
-Deno.test("staticRouteServes — a dynamic route that 404s the address is not a page", () => {
+test("staticRouteServes — a dynamic route that 404s the address is not a page", () => {
 	assertFalse(staticRouteServes("/articles/new"), "the editorial reader's [slug]");
 	assertFalse(staticRouteServes("/services/new"));
 	assertFalse(staticRouteServes("/products/new"));

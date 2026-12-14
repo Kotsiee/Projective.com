@@ -7,6 +7,7 @@ import {
 	whenSeen,
 	withRead,
 } from "./read-marks.ts";
+import { test } from "@projective/testing";
 
 /**
  * The read mark's client half (CAS M10, PRD-C11): it is sent once, only when the page is visible,
@@ -66,7 +67,7 @@ async function withFetch(
 // #endregion
 
 // #region whenSeen
-Deno.test("whenSeen: a visible page acts at once, exactly once, and leaves no listener", () => {
+test("whenSeen: a visible page acts at once, exactly once, and leaves no listener", () => {
 	const doc = fakeDocument("visible");
 	let runs = 0;
 	whenSeen(doc, () => runs++);
@@ -76,7 +77,7 @@ Deno.test("whenSeen: a visible page acts at once, exactly once, and leaves no li
 	assertEquals(doc.listeners(), 0);
 });
 
-Deno.test("whenSeen: a background tab waits for its first visibilitychange to visible", () => {
+test("whenSeen: a background tab waits for its first visibilitychange to visible", () => {
 	const doc = fakeDocument("hidden");
 	let runs = 0;
 	whenSeen(doc, () => runs++);
@@ -90,7 +91,7 @@ Deno.test("whenSeen: a background tab waits for its first visibilitychange to vi
 	assertEquals(doc.listeners(), 0);
 });
 
-Deno.test("whenSeen: cancelling before the page is seen sends nothing and drops the listener", () => {
+test("whenSeen: cancelling before the page is seen sends nothing and drops the listener", () => {
 	const doc = fakeDocument("hidden");
 	let runs = 0;
 	const cancel = whenSeen(doc, () => runs++);
@@ -102,7 +103,7 @@ Deno.test("whenSeen: cancelling before the page is seen sends nothing and drops 
 // #endregion
 
 // #region withRead
-Deno.test("withRead: a marked conversation loses its dot; others keep theirs", () => {
+test("withRead: a marked conversation loses its dot; others keep theirs", () => {
 	assertEquals(withRead(ROW, { "dm-mara": true }).unread, false);
 	assertEquals(withRead(ROW, { "dm-theo": true }).unread, true);
 	assertEquals(withRead(ROW, {}), ROW, "an unmarked row is the same object");
@@ -110,7 +111,7 @@ Deno.test("withRead: a marked conversation loses its dot; others keep theirs", (
 // #endregion
 
 // #region markConversationSeen
-Deno.test("markConversationSeen: a bodiless background POST, kept alive across navigation", async () => {
+test("markConversationSeen: a bodiless background POST, kept alive across navigation", async () => {
 	await withFetch(204, async (sent) => {
 		assert(await markConversationSeen("dm-mara"));
 		assertEquals(sent.length, 1);
@@ -126,14 +127,14 @@ Deno.test("markConversationSeen: a bodiless background POST, kept alive across n
 	});
 });
 
-Deno.test("markConversationSeen: a refusal leaves the thread unread and says nothing", async () => {
+test("markConversationSeen: a refusal leaves the thread unread and says nothing", async () => {
 	await withFetch(404, async () => {
 		assertEquals(await markConversationSeen("dm-mara"), false);
 		assertEquals(readMarks.value, {});
 	});
 });
 
-Deno.test("markConversationSeen: the id is one path segment, whatever it is spelled with", async () => {
+test("markConversationSeen: the id is one path segment, whatever it is spelled with", async () => {
 	await withFetch(204, async (sent) => {
 		await markConversationSeen("grp/../../x");
 		assertEquals(sent[0].url, "/api/messaging/conversations/grp%2F..%2F..%2Fx/read");

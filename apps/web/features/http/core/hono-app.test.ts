@@ -5,6 +5,7 @@ import { DEV_API_ROUTER_HEADER, servedByHono } from "@features/http/core/api-pre
 import type { FreshApiContext } from "@features/http/core/fresh-context.ts";
 import { honoApiMount } from "@features/http/core/fresh-mount.ts";
 import { honoPaths, loadApiApp } from "@features/http/core/hono-app.ts";
+import { test } from "@projective/testing";
 
 /**
  * The mount inside a real Fresh `App`, in `main.ts`'s position: what reaches Fresh's error route,
@@ -132,7 +133,7 @@ const get = (path: string, init?: RequestInit) => new Request(`http://localhost$
 
 // #region Routing
 
-Deno.test("hono-app: a switched-over route runs its middleware chain, then its handler", async () => {
+test("hono-app: a switched-over route runs its middleware chain, then its handler", async () => {
 	const h = harness(["/api/items"]);
 	const res = await h.serve(get("/api/items/a%20b"));
 	assertEquals(await res.json(), { id: "a b", route: "/api/items/:id", marker: "root" });
@@ -141,7 +142,7 @@ Deno.test("hono-app: a switched-over route runs its middleware chain, then its h
 	assertEquals(await (await h.serve(get("/api/items", { method: "POST" }))).text(), "made");
 });
 
-Deno.test("hono-app: the handler gets the Request, URL, state and connection Fresh received", async () => {
+test("hono-app: the handler gets the Request, URL, state and connection Fresh received", async () => {
 	const h = harness(["/api/items"]);
 	await h.serve(get("/api//items///x"));
 	const ctx = h.received.ctx!;
@@ -152,7 +153,7 @@ Deno.test("hono-app: the handler gets the Request, URL, state and connection Fre
 	assertEquals(Object.getPrototypeOf(ctx.params), null);
 });
 
-Deno.test("hono-app: a path no route matches falls through to Fresh before any middleware runs", async () => {
+test("hono-app: a path no route matches falls through to Fresh before any middleware runs", async () => {
 	const h = harness(["/api/items"]);
 	const res = await h.serve(get("/api/items/fresh-only/deeper"));
 	assertEquals(res.status, 404);
@@ -160,7 +161,7 @@ Deno.test("hono-app: a path no route matches falls through to Fresh before any m
 	assertEquals(await (await h.serve(get("/elsewhere"))).text(), "page");
 });
 
-Deno.test("hono-app: only listed prefixes are served, a whole segment at a time", async () => {
+test("hono-app: only listed prefixes are served, a whole segment at a time", async () => {
 	const h = harness(["/api/items"]);
 	assertEquals(await (await h.serve(get("/api/other/ping"))).text(), "fresh pong");
 	assertEquals(servedByHono("/api/items", ["/api/items"]), true);
@@ -172,7 +173,7 @@ Deno.test("hono-app: only listed prefixes are served, a whole segment at a time"
 	assertEquals(await (await all.serve(get("/api/other/ping"))).text(), "pong");
 });
 
-Deno.test("hono-app: the app is built on the first request it serves, once", async () => {
+test("hono-app: the app is built on the first request it serves, once", async () => {
 	const h = harness(["/api/items"]);
 	await h.serve(get("/elsewhere"));
 	await h.serve(get("/api/other/ping"));
@@ -182,7 +183,7 @@ Deno.test("hono-app: the app is built on the first request it serves, once", asy
 	assertEquals(h.loads(), 1);
 });
 
-Deno.test("hono-app: a build that fails is that request's error answer and is tried again", async () => {
+test("hono-app: a build that fails is that request's error answer and is tried again", async () => {
 	let attempts = 0;
 	const errors: unknown[] = [];
 	const app = new App<State>()
@@ -220,7 +221,7 @@ Deno.test("hono-app: a build that fails is that request's error answer and is tr
 
 // #region Methods
 
-Deno.test("hono-app: HEAD answers with GET's status and headers and no body", async () => {
+test("hono-app: HEAD answers with GET's status and headers and no body", async () => {
 	const h = harness(["/api/items"]);
 	const res = await h.serve(get("/api/items", { method: "HEAD" }));
 	assertEquals(res.status, 200);
@@ -229,7 +230,7 @@ Deno.test("hono-app: HEAD answers with GET's status and headers and no body", as
 	assertEquals(await res.text(), "");
 });
 
-Deno.test("hono-app: a method the file has no handler for is Fresh's 404, after the chain ran", async () => {
+test("hono-app: a method the file has no handler for is Fresh's 404, after the chain ran", async () => {
 	const h = harness(["/api/items"]);
 	for (const method of ["DELETE", "OPTIONS", "PATCH"]) {
 		const res = await h.serve(get("/api/items", { method }));
@@ -243,7 +244,7 @@ Deno.test("hono-app: a method the file has no handler for is Fresh's 404, after 
 
 // #region Errors
 
-Deno.test("hono-app: a thrown error reaches Fresh's error route with the state the chain built", async () => {
+test("hono-app: a thrown error reaches Fresh's error route with the state the chain built", async () => {
 	const h = harness(["/api/items"]);
 	const res = await h.serve(get("/api/items/boom"));
 	assertEquals(res.status, 500);
@@ -251,7 +252,7 @@ Deno.test("hono-app: a thrown error reaches Fresh's error route with the state t
 	assertStrictEquals(h.errors[0], thrown);
 });
 
-Deno.test("hono-app: a handler that answers no Response is a 500 through the error route", async () => {
+test("hono-app: a handler that answers no Response is a 500 through the error route", async () => {
 	const h = harness(["/api/items"]);
 	const res = await h.serve(get("/api/items/odd"));
 	assertEquals(res.status, 500);
@@ -262,7 +263,7 @@ Deno.test("hono-app: a handler that answers no Response is a 500 through the err
 
 // #region Dev header
 
-Deno.test("hono-app: in development the dev header picks the router for an /api path", async () => {
+test("hono-app: in development the dev header picks the router for an /api path", async () => {
 	const dev = harness(["/api/items"], true);
 	const asFresh = await dev.serve(
 		get("/api/items", { headers: { [DEV_API_ROUTER_HEADER]: "fresh" } }),
@@ -285,7 +286,7 @@ Deno.test("hono-app: in development the dev header picks the router for an /api 
 	assertEquals(page.headers.get(DEV_API_ROUTER_HEADER), null);
 });
 
-Deno.test("hono-app: outside development the dev header is ignored", async () => {
+test("hono-app: outside development the dev header is ignored", async () => {
 	const prod = harness(["/api/items"], false);
 	const res = await prod.serve(
 		get("/api/other/ping", { headers: { [DEV_API_ROUTER_HEADER]: "hono" } }),
@@ -302,7 +303,7 @@ Deno.test("hono-app: outside development the dev header is ignored", async () =>
 
 // #region Paths
 
-Deno.test("hono-app: a catch-all registers its own path and one-or-more segments", () => {
+test("hono-app: a catch-all registers its own path and one-or-more segments", () => {
 	assertEquals(honoPaths([{ kind: "static", text: "api" }, { kind: "catchAll", text: "path" }]), [
 		"/api",
 		"/api/:path{.+}",

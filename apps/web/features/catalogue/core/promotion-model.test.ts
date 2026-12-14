@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { type ListingPromotion, promotionStateOf } from "@projective/types/catalogue";
 import { promotionEndLabel, promotionPlanName, simulatePromotion } from "./promotion-model.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-11-18T12:00:00.000Z");
 
@@ -14,7 +15,7 @@ const REAL: ListingPromotion = {
 	elsewhere: null,
 };
 
-Deno.test("promotion state — a running flight shows first, then why it cannot start, then the offer", () => {
+test("promotion state — a running flight shows first, then why it cannot start, then the offer", () => {
 	const live = {
 		placementId: "00000000-0000-4000-8000-000000000001",
 		surface: "explore_results" as const,
@@ -46,11 +47,11 @@ Deno.test("promotion state — a running flight shows first, then why it cannot 
 	});
 });
 
-Deno.test("simulation — auto is the server's answer, untouched", () => {
+test("simulation — auto is the server's answer, untouched", () => {
 	assertEquals(simulatePromotion(REAL, "auto", NOW), REAL);
 });
 
-Deno.test("simulation — each forced state draws a published listing in that state", () => {
+test("simulation — each forced state draws a published listing in that state", () => {
 	assertEquals(promotionStateOf(simulatePromotion(REAL, "not_entitled", NOW)).kind, "not_entitled");
 	assertEquals(promotionStateOf(simulatePromotion(REAL, "available", NOW)).kind, "available");
 	const live = simulatePromotion(REAL, "live", NOW);
@@ -65,7 +66,7 @@ Deno.test("simulation — each forced state draws a published listing in that st
 	assertEquals(elsewhere.elsewhere?.slug, "", "a simulated elsewhere links nowhere");
 });
 
-Deno.test("words — the end date and the plan a seller needs", () => {
+test("words — the end date and the plan a seller needs", () => {
 	assertEquals(promotionEndLabel("2026-11-25T12:00:00.000Z"), "25 Nov");
 	assertEquals(promotionEndLabel("not a date"), "");
 	assertEquals(promotionPlanName("team"), "Pro Team");

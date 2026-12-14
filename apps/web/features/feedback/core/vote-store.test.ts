@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { createVoteStore, type VoteAnswer } from "./vote-store.ts";
+import { test } from "@projective/testing";
 
 const IDEA = { slug: "fbk-kbyrph7gdt", viewerVoted: false, voteCount: 4 };
 
@@ -21,7 +22,7 @@ function deferred(): {
 	};
 }
 
-Deno.test("a press flips at once, then settles on the server's true count", async () => {
+test("a press flips at once, then settles on the server's true count", async () => {
 	const store = createVoteStore();
 	store.seed([IDEA]);
 	const sender = deferred();
@@ -34,7 +35,7 @@ Deno.test("a press flips at once, then settles on the server's true count", asyn
 	assertEquals(sender.calls, [true]);
 });
 
-Deno.test("a refusal rolls the idea back exactly and keeps the message for an inline error", async () => {
+test("a refusal rolls the idea back exactly and keeps the message for an inline error", async () => {
 	const store = createVoteStore();
 	store.seed([{ ...IDEA, viewerVoted: true, voteCount: 9 }]);
 	const outcome = await store.toggle(
@@ -50,7 +51,7 @@ Deno.test("a refusal rolls the idea back exactly and keeps the message for an in
 	});
 });
 
-Deno.test("a network failure is a refusal too", async () => {
+test("a network failure is a refusal too", async () => {
 	const store = createVoteStore();
 	store.seed([IDEA]);
 	const outcome = await store.toggle(IDEA.slug, () => Promise.reject(new Error("offline")));
@@ -59,7 +60,7 @@ Deno.test("a network failure is a refusal too", async () => {
 	assertEquals(typeof store.get(IDEA.slug)?.error, "string");
 });
 
-Deno.test("a second press while one is in flight is ignored, and a refresh never overwrites it", async () => {
+test("a second press while one is in flight is ignored, and a refresh never overwrites it", async () => {
 	const store = createVoteStore();
 	store.seed([IDEA]);
 	const sender = deferred();
@@ -75,7 +76,7 @@ Deno.test("a second press while one is in flight is ignored, and a refresh never
 	assertEquals(store.get(IDEA.slug)?.count, 6);
 });
 
-Deno.test("an idea the store has never seen is not sent", async () => {
+test("an idea the store has never seen is not sent", async () => {
 	const store = createVoteStore();
 	const outcome = await store.toggle(
 		"fbk-2222222222",
@@ -84,7 +85,7 @@ Deno.test("an idea the store has never seen is not sent", async () => {
 	assertEquals(outcome.sent, false);
 });
 
-Deno.test("a retraction never drops a count below zero", async () => {
+test("a retraction never drops a count below zero", async () => {
 	const store = createVoteStore();
 	store.seed([{ ...IDEA, viewerVoted: true, voteCount: 0 }]);
 	const sender = deferred();

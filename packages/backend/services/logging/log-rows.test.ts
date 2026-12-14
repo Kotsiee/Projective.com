@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { formatVital, scrubPath, toLogRows, toVitalRows } from "./log-rows.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.UTC(2026, 9, 12);
 
-Deno.test("only warn and error entries become rows", () => {
+test("only warn and error entries become rows", () => {
 	const rows = toLogRows(
 		[
 			{ id: "a", level: "info", message: "noise", at: NOW },
@@ -21,7 +22,7 @@ Deno.test("only warn and error entries become rows", () => {
 	assertEquals(rows[0].path, "/explore");
 });
 
-Deno.test("a skewed client clock falls back to the receipt time", () => {
+test("a skewed client clock falls back to the receipt time", () => {
 	const [far] = toLogRows(
 		[{ id: "a", level: "warn", message: "w", at: NOW + 7 * 86_400_000 }],
 		undefined,
@@ -36,7 +37,7 @@ Deno.test("a skewed client clock falls back to the receipt time", () => {
 	assertEquals(bad.occurred_at, new Date(NOW).toISOString());
 });
 
-Deno.test("vitals become metric rows keyed by page view and metric", () => {
+test("vitals become metric rows keyed by page view and metric", () => {
 	const rows = toVitalRows(
 		[
 			{
@@ -64,12 +65,12 @@ Deno.test("vitals become metric rows keyed by page view and metric", () => {
 	});
 });
 
-Deno.test("formatVital prints CLS unitless and timings in ms", () => {
+test("formatVital prints CLS unitless and timings in ms", () => {
 	assertEquals(formatVital({ name: "INP", value: 199.5 }), "INP 200ms");
 	assertEquals(formatVital({ name: "CLS", value: 0 }), "CLS 0.000");
 });
 
-Deno.test("scrubPath — a guest's link never reaches a log, and nothing else changes", () => {
+test("scrubPath — a guest's link never reaches a log, and nothing else changes", () => {
 	const token = "ab".repeat(32);
 	assertEquals(scrubPath(`/rsvp/${token}`), "/rsvp/:token");
 	assertEquals(scrubPath(`/rsvp/${token}/`), "/rsvp/:token/");

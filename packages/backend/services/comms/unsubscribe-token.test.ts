@@ -5,11 +5,12 @@ import {
 	verifyUnsubscribeToken,
 } from "./unsubscribe-token.ts";
 import { MarketingUnsubscribeService, UNSUBSCRIBED } from "./MarketingUnsubscribeService.ts";
+import { test } from "@projective/testing";
 
 const SECRET = "s".repeat(48);
 const USER = "0b8e6c4a-2d1f-4e3b-8a7c-9d0e1f2a3b4c";
 
-Deno.test("unsubscribe token — round-trips the person, and carries no address", async () => {
+test("unsubscribe token — round-trips the person, and carries no address", async () => {
 	const token = (await signUnsubscribeToken(USER, SECRET))!;
 	assert(token && !token.includes("@") && !token.includes(USER));
 	assertEquals(await verifyUnsubscribeToken(token, SECRET), USER);
@@ -21,7 +22,7 @@ Deno.test("unsubscribe token — round-trips the person, and carries no address"
 	]);
 });
 
-Deno.test("unsubscribe token — a tampered id or signature, another key, or junk verifies as nobody", async () => {
+test("unsubscribe token — a tampered id or signature, another key, or junk verifies as nobody", async () => {
 	const token = (await signUnsubscribeToken(USER, SECRET))!;
 	const [id, sig] = token.split(".");
 	const otherUser =
@@ -43,14 +44,14 @@ Deno.test("unsubscribe token — a tampered id or signature, another key, or jun
 	assertEquals(await verifyUnsubscribeToken(token, "t".repeat(48)), null);
 });
 
-Deno.test("unsubscribe token — no well-formed dispatcher secret, no link", async () => {
+test("unsubscribe token — no well-formed dispatcher secret, no link", async () => {
 	for (const secret of [undefined, "XXXX-XXXX", "short"]) {
 		assertEquals(await signUnsubscribeToken(USER, secret), null, String(secret));
 	}
 	assertEquals(await signUnsubscribeToken("not-a-uuid", SECRET), null);
 });
 
-Deno.test("MarketingUnsubscribeService — a link this server did not sign is a 404; a signed one unsubscribes", async () => {
+test("MarketingUnsubscribeService — a link this server did not sign is a 404; a signed one unsubscribes", async () => {
 	const calls: string[] = [];
 	const rpc = (userId: string) => {
 		calls.push(userId);
@@ -71,7 +72,7 @@ Deno.test("MarketingUnsubscribeService — a link this server did not sign is a 
 	assertEquals(done.message, UNSUBSCRIBED);
 });
 
-Deno.test("MarketingUnsubscribeService — every outcome says Marketing email is off, and where to turn it back on (PRD-E16)", async () => {
+test("MarketingUnsubscribeService — every outcome says Marketing email is off, and where to turn it back on (PRD-E16)", async () => {
 	const token = await signUnsubscribeToken(USER, SECRET);
 	const verify = (t: string | null) => verifyUnsubscribeToken(t, SECRET);
 	for (const outcome of ["unsubscribed", "already", "no_address"] as const) {

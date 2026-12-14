@@ -1,8 +1,9 @@
 /** A signed-in reader's form opens with their own name and address (Decision #276). */
 import { assertEquals } from "@std/assert";
 import { contactPrefillFromClaims, NO_PREFILL } from "./contact-prefill.ts";
+import { test } from "@projective/testing";
 
-Deno.test("contactPrefillFromClaims: full name, then name, then first + last; metadata email, then the claim", () => {
+test("contactPrefillFromClaims: full name, then name, then first + last; metadata email, then the claim", () => {
 	assertEquals(
 		contactPrefillFromClaims({
 			sub: "u",
@@ -32,7 +33,7 @@ Deno.test("contactPrefillFromClaims: full name, then name, then first + last; me
 	);
 });
 
-Deno.test("contactPrefillFromClaims: a guest, an unusable name or a malformed address leaves the field empty", () => {
+test("contactPrefillFromClaims: a guest, an unusable name or a malformed address leaves the field empty", () => {
 	assertEquals(contactPrefillFromClaims(null), { ...NO_PREFILL });
 	assertEquals(contactPrefillFromClaims(undefined), { ...NO_PREFILL });
 	assertEquals(

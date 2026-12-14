@@ -9,12 +9,14 @@
  * The island and the components import CSS, so they are read as text, never imported.
  */
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const FEATURE = new URL("../", import.meta.url);
 
 /** A source file with its comments stripped, so prose about a pattern never trips the gate on it. */
 function read(rel: string): string {
-	return Deno.readTextFileSync(new URL(rel, FEATURE))
+	return readFileSync(new URL(rel, FEATURE), "utf8")
 		.replaceAll("\r\n", "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -39,7 +41,7 @@ function offenders(pattern: RegExp): string[] {
 	return Object.entries(FILES).filter(([, src]) => pattern.test(src)).map(([name]) => name);
 }
 
-Deno.test("roles: ui controls only — the roster row is the one native button", () => {
+test("roles: ui controls only — the roster row is the one native button", () => {
 	assertEquals(offenders(/<select\b/), [], "a native <select> — use the ui Select");
 	assertEquals(offenders(/<input\b/), [], "a raw <input> — use a ui field");
 	assertEquals(offenders(/<label\b/), [], "a hand-rolled label — FormControl owns the label");
@@ -54,7 +56,7 @@ Deno.test("roles: ui controls only — the roster row is the one native button",
 	assert(/aria-controls=\{props\.canvasId\}/.test(ROSTER), "a row says which canvas it drives");
 });
 
-Deno.test("roles: a master-detail — the matrix and every hand-built grid are gone", () => {
+test("roles: a master-detail — the matrix and every hand-built grid are gone", () => {
 	assertEquals(offenders(/PermissionMatrix|wsp-matrix|role="grid"|role="gridcell"/), []);
 	assert(/<RoleRoster\b/.test(ISLAND) && /<RoleCanvas\b/.test(ISLAND));
 	assert(/<ToggleSwitch\b/.test(CANVAS), "a capability is a ToggleSwitch row");
@@ -85,7 +87,7 @@ Deno.test("roles: a master-detail — the matrix and every hand-built grid are g
 	assertEquals(offenders(/matchMedia|useMediaQuery|innerWidth/), []);
 });
 
-Deno.test("roles: the footer band is the catalogue's rig — save line, auto-save, the role's actions", () => {
+test("roles: the footer band is the catalogue's rig — save line, auto-save, the role's actions", () => {
 	// The body grows no Save, no notice line and no action row of its own (Decision #321).
 	assert(!/usePolicyBridge|useModuleCommit\(/.test(ISLAND), "the body reaches for another rig");
 	assertEquals(offenders(/label="Save"|label=\{?"Save"/), [], "a Save button in the body");
@@ -118,7 +120,7 @@ Deno.test("roles: the footer band is the catalogue's rig — save line, auto-sav
 	);
 });
 
-Deno.test("roles: the decluttered screen — no remits, notices, counts or badges in the roster", () => {
+test("roles: the decluttered screen — no remits, notices, counts or badges in the roster", () => {
 	// The screen's own files — a dialog's refusal notice is the dialog's, and stays.
 	const removed =
 		/wsp-roles__(row-summary|notices|section-count|action-note|actions)\b|<Badge\b|<InlineNotice\b/;
@@ -135,7 +137,7 @@ Deno.test("roles: the decluttered screen — no remits, notices, counts or badge
 	);
 });
 
-Deno.test("roles: archive is confirmed as danger and calls the role-archive door", () => {
+test("roles: archive is confirmed as danger and calls the role-archive door", () => {
 	assert(
 		/<ConfirmDialog[\s\S]*?acceptSeverity="danger"/.test(ISLAND),
 		"archive is not a danger confirm",
@@ -149,7 +151,7 @@ Deno.test("roles: archive is confirmed as danger and calls the role-archive door
 	);
 });
 
-Deno.test("roles: the dialogs' fields are FormControls; ONE clone field replaces Start from + Based on", () => {
+test("roles: the dialogs' fields are FormControls; ONE clone field replaces Start from + Based on", () => {
 	const fields = DIALOGS.match(/<(InputText|Select|Textarea)\b/g) ?? [];
 	const wrapped = DIALOGS.match(
 		/\{\(\{ id, describedBy[^}]*\}\) => \(\s*(<div ref=\{nameScope\}>\s*)?<(InputText|Select|Textarea)\b/g,
@@ -169,9 +171,9 @@ Deno.test("roles: the dialogs' fields are FormControls; ONE clone field replaces
 	assert(canvasButtons.every((b) => /\{\.\.\.rolesTierProps\(/.test(b)), "a canvas button's tone");
 });
 
-Deno.test("roles: the domain mark is an IconShell glyph, and the sheet draws no hatch", () => {
+test("roles: the domain mark is an IconShell glyph, and the sheet draws no hatch", () => {
 	assert(/IconShell/.test(FILES["components/role-glyphs.tsx"]));
-	const sheet = Deno.readTextFileSync(new URL("styles/workspace-roles.css", FEATURE));
+	const sheet = readFileSync(new URL("styles/workspace-roles.css", FEATURE), "utf8");
 	const css = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
 	assert(!/gradient|hatch/.test(css), "a hatch is back");
 	assert(

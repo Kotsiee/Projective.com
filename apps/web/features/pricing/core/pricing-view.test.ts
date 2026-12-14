@@ -10,6 +10,7 @@ import {
 	planOffer,
 	resolvePricingView,
 } from "./pricing-view.ts";
+import { test } from "@projective/testing";
 
 /**
  * `/pricing`'s view resolution (SBP S6; SUBSCRIPTIONS_AUDIT §4.2): which plane and cycle open, which
@@ -80,7 +81,7 @@ function view(search: string, holder: Parameters<typeof resolvePricingView>[2] =
 }
 // #endregion
 
-Deno.test("a guest opens on Individual, monthly, with Pro emphasised and a bare address", () => {
+test("a guest opens on Individual, monthly, with Pro emphasised and a bare address", () => {
 	const resolved = view("");
 	assertStrictEquals(resolved.plane, "individual");
 	assertStrictEquals(resolved.cycle, "monthly");
@@ -93,7 +94,7 @@ Deno.test("a guest opens on Individual, monthly, with Pro emphasised and a bare 
 	assertStrictEquals(resolved.search, "");
 });
 
-Deno.test("target=team_pro&cycle=annual opens the Team plane on Pro Team's annual price", () => {
+test("target=team_pro&cycle=annual opens the Team plane on Pro Team's annual price", () => {
 	const resolved = view("?target=team_pro&cycle=annual");
 	assertStrictEquals(resolved.plane, "team");
 	assertStrictEquals(resolved.cycle, "annual");
@@ -101,7 +102,7 @@ Deno.test("target=team_pro&cycle=annual opens the Team plane on Pro Team's annua
 	assertStrictEquals(resolved.search, "?target=team_pro&cycle=annual");
 });
 
-Deno.test("a target implies its plane over ?plane=, and the contradicted plane leaves the address", () => {
+test("a target implies its plane over ?plane=, and the contradicted plane leaves the address", () => {
 	const resolved = view("?plane=individual&target=team_agency");
 	assertStrictEquals(resolved.plane, "team");
 	assertStrictEquals(resolved.emphasis.team, "team_agency");
@@ -109,18 +110,18 @@ Deno.test("a target implies its plane over ?plane=, and the contradicted plane l
 	assertStrictEquals(resolved.search, "?target=team_agency");
 });
 
-Deno.test("an unknown target, plane or cycle is dropped, never refused", () => {
+test("an unknown target, plane or cycle is dropped, never refused", () => {
 	const resolved = view("?plane=galaxy&target=team_platinum&cycle=weekly");
 	assertStrictEquals(resolved.plane, "individual");
 	assertStrictEquals(resolved.cycle, "monthly");
 	assertStrictEquals(resolved.search, "");
 });
 
-Deno.test("monthly is the default and is never written to the address", () => {
+test("monthly is the default and is never written to the address", () => {
 	assertStrictEquals(view("?plane=business&cycle=monthly").search, "?plane=business");
 });
 
-Deno.test("annual drops when the plane has no annual price", () => {
+test("annual drops when the plane has no annual price", () => {
 	const noAnnual: PricingCatalogue = {
 		planes: [{
 			plane: "team",
@@ -133,14 +134,14 @@ Deno.test("annual drops when the plane has no annual price", () => {
 	assertStrictEquals(resolved.search, "?plane=team");
 });
 
-Deno.test("a signed-in viewer opens on their acting plane, their plan marked", () => {
+test("a signed-in viewer opens on their acting plane, their plan marked", () => {
 	const resolved = view("", { planCode: "team_free", plane: "team" });
 	assertStrictEquals(resolved.plane, "team");
 	assertStrictEquals(resolved.currentCode, "team_free");
 	assertStrictEquals(resolved.search, "", "the holder's plane is a default, not an address");
 });
 
-Deno.test("an explicit plane outranks the holder's; a target outranks both", () => {
+test("an explicit plane outranks the holder's; a target outranks both", () => {
 	assertStrictEquals(
 		view("?plane=business", { planCode: "team_free", plane: "team" }).plane,
 		"business",
@@ -151,11 +152,11 @@ Deno.test("an explicit plane outranks the holder's; a target outranks both", () 
 	);
 });
 
-Deno.test("a held plan the catalogue does not list is not marked", () => {
+test("a held plan the catalogue does not list is not marked", () => {
 	assertStrictEquals(view("", { planCode: "legacy_plan", plane: "team" }).currentCode, null);
 });
 
-Deno.test("planeColumns flattens a plane's audiences in order", () => {
+test("planeColumns flattens a plane's audiences in order", () => {
 	assertEquals(
 		planeColumns(CATALOGUE, "business").map((column) => `${column.audience}:${column.plan.code}`),
 		[
@@ -167,7 +168,7 @@ Deno.test("planeColumns flattens a plane's audiences in order", () => {
 	);
 });
 
-Deno.test("planeMatrix: one row per lever any plan grants, a missing grant null, a flag true", () => {
+test("planeMatrix: one row per lever any plan grants, a missing grant null, a flag true", () => {
 	const withLevers: PricingCatalogue = {
 		planes: [{
 			plane: "team",
@@ -196,7 +197,7 @@ Deno.test("planeMatrix: one row per lever any plan grants, a missing grant null,
 	assertEquals(planeMatrix(withLevers, "business"), { plans: [], rows: [] });
 });
 
-Deno.test("planeMatrix: a lever only a richer plan grants sits after its predecessor, not at the end", () => {
+test("planeMatrix: a lever only a richer plan grants sits after its predecessor, not at the end", () => {
 	const ladder: PricingCatalogue = {
 		planes: [{
 			plane: "team",
@@ -232,7 +233,7 @@ Deno.test("planeMatrix: a lever only a richer plan grants sits after its predece
 });
 
 // #region Offer (Decision #674)
-Deno.test("annualSavingMinor: twelve monthly payments less the annual price, from the plan's own prices", () => {
+test("annualSavingMinor: twelve monthly payments less the annual price, from the plan's own prices", () => {
 	assertStrictEquals(annualSavingMinor(plan("individual_pro", "pro", 1299, 9900)), 5688);
 	assertStrictEquals(annualSavingMinor(plan("team_pro", "pro", 2900, 28000)), 6800);
 	assertStrictEquals(annualSavingMinor(plan("team_agency", "enterprise", 8900)), null);
@@ -240,7 +241,7 @@ Deno.test("annualSavingMinor: twelve monthly payments less the annual price, fro
 	assertStrictEquals(annualSavingMinor(plan("odd", "pro", 1000, 12000)), null);
 });
 
-Deno.test("planeAnnualSaving: the largest whole percentage, rounded down, never a flat claim", () => {
+test("planeAnnualSaving: the largest whole percentage, rounded down, never a flat claim", () => {
 	assertEquals(planeAnnualSaving(CATALOGUE, "individual"), { percent: 36, upTo: false });
 	assertEquals(planeAnnualSaving(CATALOGUE, "team"), { percent: 19, upTo: false });
 	assertEquals(planeAnnualSaving(CATALOGUE, "business"), { percent: 18, upTo: false });
@@ -256,7 +257,7 @@ Deno.test("planeAnnualSaving: the largest whole percentage, rounded down, never 
 	assertEquals(planeAnnualSaving(mixed, "team"), { percent: 25, upTo: true });
 });
 
-Deno.test("planOffer: a paid plan's figures carry Free's, and its perks read as a delta over Free", () => {
+test("planOffer: a paid plan's figures carry Free's, and its perks read as a delta over Free", () => {
 	const free: PricingPlan = {
 		...plan("individual_free", "free", 0),
 		label: "Free",
@@ -308,7 +309,7 @@ Deno.test("planOffer: a paid plan's figures carry Free's, and its perks read as 
 	});
 });
 
-Deno.test("planOffer: a plan missing one of Free's levers lists its own perks, unprefixed", () => {
+test("planOffer: a plan missing one of Free's levers lists its own perks, unprefixed", () => {
 	const free: PricingPlan = {
 		...plan("team_free", "free", 0),
 		levers: [{ label: "Seats", value: "3" }, { label: "Co-op splits", value: null }],
@@ -326,7 +327,7 @@ Deno.test("planOffer: a plan missing one of Free's levers lists its own perks, u
 	assertEquals([offer.everything, offer.perks], [false, ["Custom treasury export"]]);
 });
 
-Deno.test("annualLabel: the saving names itself, 'up to' when plans differ, bare when none", () => {
+test("annualLabel: the saving names itself, 'up to' when plans differ, bare when none", () => {
 	assertStrictEquals(annualLabel({ percent: 36, upTo: false }), "Annual · save 36%");
 	assertStrictEquals(annualLabel({ percent: 25, upTo: true }), "Annual · save up to 25%");
 	assertStrictEquals(annualLabel(null), "Annual");

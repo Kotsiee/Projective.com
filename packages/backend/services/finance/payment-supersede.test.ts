@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { CheckoutOrderLink, InboundPayment } from "@projective/types/finance";
 import { supersedes } from "./PaymentBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * A checkout attempt for lines that already have a live card payment (Decision #435): the same figure
@@ -52,17 +53,17 @@ const LIVE: InboundPayment = {
 
 const UNQUOTED: CheckoutOrderLink = { ...LINK, fxQuoteId: undefined };
 
-Deno.test("#435: the same charge on the same quote resumes the live payment", () => {
+test("#435: the same charge on the same quote resumes the live payment", () => {
 	assertEquals(supersedes({ ...LIVE }, LINK, LIVE), false);
 });
 
-Deno.test("#435: a new currency, amount or quote supersedes the live payment", () => {
+test("#435: a new currency, amount or quote supersedes the live payment", () => {
 	assertEquals(supersedes({ ...LIVE, currency: "USD", amountCents: 5_000 }, UNQUOTED, LIVE), true);
 	assertEquals(supersedes({ ...LIVE, amountCents: 4_061 }, LINK, LIVE), true);
 	assertEquals(supersedes({ ...LIVE }, { ...LINK, fxQuoteId: NEWER }, LIVE), true);
 });
 
-Deno.test("#435: a live payment with no quote is superseded by one that converts, and resumed by one that does not", () => {
+test("#435: a live payment with no quote is superseded by one that converts, and resumed by one that does not", () => {
 	const plain: InboundPayment = { ...LIVE, checkout: UNQUOTED, fxQuoteId: null };
 	assertEquals(supersedes({ ...plain }, LINK, plain), true);
 	assertEquals(supersedes({ ...plain }, UNQUOTED, plain), false);

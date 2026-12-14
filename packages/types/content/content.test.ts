@@ -24,6 +24,7 @@ import {
 	TableNodeSchema,
 } from "./mod.ts";
 import { SAMPLE_DOC, SampleDocSchema } from "./fixtures.ts";
+import { test } from "@projective/testing";
 
 /** A minimal valid document, for mutation. */
 function doc(sections: unknown[]): unknown {
@@ -41,7 +42,7 @@ function doc(sections: unknown[]): unknown {
 const P = { type: "p", content: "x" };
 
 // #region Links and images
-Deno.test("links: internal paths, fragments, https, mailto and tel are allowed", () => {
+test("links: internal paths, fragments, https, mailto and tel are allowed", () => {
 	for (
 		const href of [
 			"/help/fees",
@@ -56,7 +57,7 @@ Deno.test("links: internal paths, fragments, https, mailto and tel are allowed",
 	}
 });
 
-Deno.test("links: script schemes, protocol-relative and bare relative targets are refused", () => {
+test("links: script schemes, protocol-relative and bare relative targets are refused", () => {
 	for (
 		const href of [
 			"javascript:alert(1)",
@@ -80,13 +81,13 @@ Deno.test("links: script schemes, protocol-relative and bare relative targets ar
 	assertFalse(bad.success);
 });
 
-Deno.test("external hrefs are exactly the absolute http(s) ones", () => {
+test("external hrefs are exactly the absolute http(s) ones", () => {
 	assert(isExternalHref("https://placehold.co"));
 	assertFalse(isExternalHref("/help"));
 	assertFalse(isExternalHref("mailto:a@b.c"));
 });
 
-Deno.test("images: same-origin paths, https, and loopback http; dimensions and alt are required", () => {
+test("images: same-origin paths, https, and loopback http; dimensions and alt are required", () => {
 	assert(isSafeImageSrc("/test_images/banner_1.jpg"));
 	assert(isSafeImageSrc("https://placehold.co/600x400?text=Figure"));
 	// A local Supabase storage URL (SUPABASE_PUBLIC_URL is http://127.0.0.1:54321 in development).
@@ -120,7 +121,7 @@ Deno.test("images: same-origin paths, https, and loopback http; dimensions and a
 // #endregion
 
 // #region Nodes
-Deno.test("every node type parses, and the vocabulary is closed", () => {
+test("every node type parses, and the vocabulary is closed", () => {
 	const samples: Record<(typeof CONTENT_NODE_TYPES)[number], unknown> = {
 		p: P,
 		h3: { type: "h3", text: "Sub" },
@@ -147,7 +148,7 @@ Deno.test("every node type parses, and the vocabulary is closed", () => {
 	assertFalse(ContentNodeSchema.safeParse({ type: "dl", items: [] }).success);
 });
 
-Deno.test("keys are a run; list markers style ordered lists only", () => {
+test("keys are a run; list markers style ordered lists only", () => {
 	assert(
 		ContentNodeSchema.safeParse({ type: "p", content: ["Press ", { type: "kbd", text: "/" }] })
 			.success,
@@ -179,14 +180,14 @@ Deno.test("keys are a run; list markers style ordered lists only", () => {
 	);
 });
 
-Deno.test("a raw-HTML-shaped run is refused: runs have a closed vocabulary", () => {
+test("a raw-HTML-shaped run is refused: runs have a closed vocabulary", () => {
 	assertFalse(
 		ContentNodeSchema.safeParse({ type: "p", content: [{ type: "html", text: "<i>x</i>" }] })
 			.success,
 	);
 });
 
-Deno.test("a table row must match the header's width", () => {
+test("a table row must match the header's width", () => {
 	assert(
 		TableNodeSchema.safeParse({ type: "table", head: ["a", "b"], rows: [["1", "2"]] }).success,
 	);
@@ -195,7 +196,7 @@ Deno.test("a table row must match the header's width", () => {
 	assert(z.prettifyError(short.error).includes("Row 1 has 1 cells; the header has 2"));
 });
 
-Deno.test("a callout holds only paragraphs and lists", () => {
+test("a callout holds only paragraphs and lists", () => {
 	const nested = {
 		type: "callout",
 		tone: "tip",
@@ -211,7 +212,7 @@ Deno.test("a callout holds only paragraphs and lists", () => {
 // #endregion
 
 // #region Document
-Deno.test("the sample fixture parses and carries every node type", () => {
+test("the sample fixture parses and carries every node type", () => {
 	assert(SampleDocSchema.safeParse(SAMPLE_DOC).success);
 	const types = new Set(SAMPLE_DOC.sections.flatMap((s) => s.body.map((n) => n.type)));
 	assertEquals([...types].sort(), [...CONTENT_NODE_TYPES].sort());
@@ -223,7 +224,7 @@ Deno.test("the sample fixture parses and carries every node type", () => {
 	);
 });
 
-Deno.test("section ids and explicit heading ids must be unique", () => {
+test("section ids and explicit heading ids must be unique", () => {
 	assert(DocSchema.safeParse(doc([{ id: "a", heading: "A", body: [P] }])).success);
 	const dupSections = DocSchema.safeParse(doc([
 		{ id: "a", heading: "A", body: [P] },
@@ -237,20 +238,20 @@ Deno.test("section ids and explicit heading ids must be unique", () => {
 	assert(z.prettifyError(dupHeading.error).includes('Heading id "a" repeats'));
 });
 
-Deno.test("an anchor may not take an id the layout owns", () => {
+test("an anchor may not take an id the layout owns", () => {
 	const r = DocSchema.safeParse(doc([{ id: "main-content", heading: "A", body: [P] }]));
 	assertFalse(r.success);
 	assert(z.prettifyError(r.error).includes("reserved by the layout"));
 });
 
-Deno.test("anchor ids are lower-case kebab", () => {
+test("anchor ids are lower-case kebab", () => {
 	for (const id of ["Fees", "fees_1", "-fees", "fees-", "fe--es", "f ees"]) {
 		assertFalse(DocSchema.safeParse(doc([{ id, heading: "A", body: [P] }])).success, id);
 	}
 	assert(DocSchema.safeParse(doc([{ id: "1-4-0", heading: "A", body: [P] }])).success);
 });
 
-Deno.test("consumers extend the core and keep its anchor rule", () => {
+test("consumers extend the core and keep its anchor rule", () => {
 	const Legal = DocSchema.extend({
 		effectiveAt: IsoDateSchema,
 		versions: z.array(DocVersionSchema),
@@ -271,7 +272,7 @@ Deno.test("consumers extend the core and keep its anchor rule", () => {
 	assert(DocBaseSchema.omit({ version: true }).safeParse(value).success);
 });
 
-Deno.test("overriding an existing key: .extend throws, .safeExtend keeps the anchor rule", () => {
+test("overriding an existing key: .extend throws, .safeExtend keeps the anchor rule", () => {
 	assertThrows(() => DocSchema.extend({ version: SemverSchema }), Error, "safeExtend");
 	const Release = DocSchema.safeExtend({ version: SemverSchema });
 	const base = doc([{ id: "a", heading: "A", body: [P] }]) as Record<string, unknown>;
@@ -287,7 +288,7 @@ Deno.test("overriding an existing key: .extend throws, .safeExtend keeps the anc
 	assertFalse(Rebuilt.safeParse(repeated).success);
 });
 
-Deno.test("the anchor check refines a picked or partial shape without throwing", () => {
+test("the anchor check refines a picked or partial shape without throwing", () => {
 	const Listing = DocBaseSchema.pick({ id: true, slug: true, title: true, summary: true })
 		.superRefine(checkDocAnchors);
 	assert(Listing.safeParse({ id: "d", slug: "d", title: "D", summary: "S" }).success);
@@ -301,7 +302,7 @@ Deno.test("the anchor check refines a picked or partial shape without throwing",
 	);
 });
 
-Deno.test("type level: defineContent checks body nodes at compile time", () => {
+test("type level: defineContent checks body nodes at compile time", () => {
 	const valid = doc([{ id: "a", heading: "A", body: [P] }]) as z.input<typeof DocSchema>;
 	if (false as boolean) {
 		defineContent(DocSchema, {
@@ -318,7 +319,7 @@ Deno.test("type level: defineContent checks body nodes at compile time", () => {
 	assert(true);
 });
 
-Deno.test("defineContent returns the parsed module and names a broken one", () => {
+test("defineContent returns the parsed module and names a broken one", () => {
 	const ok = defineContent(
 		DocSchema,
 		doc([{ id: "a", heading: "A", body: [P] }]) as z.input<typeof DocSchema>,
@@ -330,7 +331,7 @@ Deno.test("defineContent returns the parsed module and names a broken one", () =
 	assert(err instanceof Error && err.message.startsWith('Invalid content module "broken"'));
 });
 
-Deno.test("shared primitives: ISO dates and semantic versions", () => {
+test("shared primitives: ISO dates and semantic versions", () => {
 	assert(IsoDateSchema.safeParse("2026-10-17").success);
 	assertFalse(IsoDateSchema.safeParse("2026-13-01").success);
 	for (const v of ["1.0.0", "0.12.3", "2.0.0-beta.1"]) assert(SemverSchema.safeParse(v).success, v);

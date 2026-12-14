@@ -17,6 +17,8 @@ import {
 	type ProvisionEnterpriseInput,
 	usernameCandidates,
 } from "./AuthBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The username → account resolution behind a password sign-in. The lookup is a service-role read
@@ -25,14 +27,14 @@ import {
  */
 
 // #region usernameCandidates
-Deno.test("usernameCandidates asks for the value as typed and lowercased, once each", () => {
+test("usernameCandidates asks for the value as typed and lowercased, once each", () => {
 	assertEquals(usernameCandidates("Ada_L"), ["Ada_L", "ada_l"]);
 	assertEquals(usernameCandidates("ada_l"), ["ada_l"]);
 });
 // #endregion
 
 // #region pickUsernameMatch
-Deno.test("pickUsernameMatch prefers the row spelt exactly as typed", () => {
+test("pickUsernameMatch prefers the row spelt exactly as typed", () => {
 	const rows = [
 		{ user_id: "u-lower", username: "ada" },
 		{ user_id: "u-exact", username: "Ada" },
@@ -40,22 +42,22 @@ Deno.test("pickUsernameMatch prefers the row spelt exactly as typed", () => {
 	assertEquals(pickUsernameMatch("Ada", rows)?.user_id, "u-exact");
 });
 
-Deno.test("pickUsernameMatch falls back to the canonical lowercase row", () => {
+test("pickUsernameMatch falls back to the canonical lowercase row", () => {
 	const rows = [{ user_id: "u-lower", username: "ada" }];
 	assertEquals(pickUsernameMatch("ADA", rows)?.user_id, "u-lower");
 });
 
-Deno.test("pickUsernameMatch is null when nothing matches", () => {
+test("pickUsernameMatch is null when nothing matches", () => {
 	assertEquals(pickUsernameMatch("ada", []), null);
 	assertEquals(pickUsernameMatch("ada", [{ user_id: "x", username: "adam" }]), null);
 });
 // #endregion
 
 // #region The stub branch — reachable with the gate off, and identifier-agnostic
-Deno.test("authenticate (stub) accepts an email or a username identically", async () => {
+test("authenticate (stub) accepts an email or a username identically", async () => {
 	// The master mock switch ANDs every live gate off, whatever the shell's AUTH_BACKEND_LIVE says.
-	const prior = Deno.env.get("USE_MOCKS");
-	Deno.env.set("USE_MOCKS", "true");
+	const prior = process.env.USE_MOCKS;
+	process.env.USE_MOCKS = "true";
 	try {
 		for (const identifier of ["ada@example.com", "ada"]) {
 			const result = await AuthBackendService.authenticate({
@@ -69,27 +71,27 @@ Deno.test("authenticate (stub) accepts an email or a username identically", asyn
 			assertEquals(result.data?.email, undefined);
 		}
 	} finally {
-		if (prior === undefined) Deno.env.delete("USE_MOCKS");
-		else Deno.env.set("USE_MOCKS", prior);
+		if (prior === undefined) delete process.env.USE_MOCKS;
+		else process.env.USE_MOCKS = prior;
 	}
 });
 // #endregion
 
 // #region ownerHandleCandidates
-Deno.test("ownerHandleCandidates derives first-last, then the alternatives, then a random variant", () => {
+test("ownerHandleCandidates derives first-last, then the alternatives, then a random variant", () => {
 	const out = ownerHandleCandidates("Ada", "Lovelace", "a1b2c3");
 	assertEquals(out[0], "ada-lovelace");
 	assertEquals(out[1], "ada-lovelace-hq");
 	assertEquals(out.at(-1), "ada-lovelace-a1b2c3");
 });
 
-Deno.test("ownerHandleCandidates drops accents and falls back to `owner` when no Latin letter is left", () => {
+test("ownerHandleCandidates drops accents and falls back to `owner` when no Latin letter is left", () => {
 	assertEquals(ownerHandleCandidates("José", "Núñez", "a1b2c3")[0], "jose-nunez");
 	assertEquals(ownerHandleCandidates("王", "小明", "a1b2c3")[0], "owner");
 	assertEquals(ownerHandleCandidates("12", "O'Brien", "a1b2c3")[0], "o-brien");
 });
 
-Deno.test("ownerHandleCandidates: every candidate fits the sign-up shape and the namespace rule", () => {
+test("ownerHandleCandidates: every candidate fits the sign-up shape and the namespace rule", () => {
 	const names = [["Ada", "Lovelace"], ["Bartholomew-Maximilian", "Featherstonehaugh"], ["A", "B"]];
 	for (const [first, last] of names) {
 		for (const handle of ownerHandleCandidates(first, last)) {
@@ -133,8 +135,8 @@ async function withFake(
 ): Promise<void> {
 	const calls: FakeCall[] = [];
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(LIVE_ENV).map((key) => [key, Deno.env.get(key)] as const);
-	for (const [key, value] of Object.entries(LIVE_ENV)) Deno.env.set(key, value);
+	const saved = Object.keys(LIVE_ENV).map((key) => [key, process.env[key]] as const);
+	for (const [key, value] of Object.entries(LIVE_ENV)) process.env[key] = value;
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const text = await request.text();
@@ -157,8 +159,8 @@ async function withFake(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -231,7 +233,7 @@ const TAKEN = {
 	json: { code: "23505", message: "That handle is taken.", details: null, hint: null },
 };
 
-Deno.test("enterprise (live): create_enterprise gets the owner block; a taken handle moves to the next", async () => {
+test("enterprise (live): create_enterprise gets the owner block; a taken handle moves to the next", async () => {
 	const answer = (username: string) => username === "ada-lovelace" ? TAKEN : { json: "ent-1" };
 	await withFakeSupabase(answer, async (calls) => {
 		const result = await joinEnterprise();
@@ -251,7 +253,7 @@ Deno.test("enterprise (live): create_enterprise gets the owner block; a taken ha
 	});
 });
 
-Deno.test("enterprise (live): every derived handle taken → refused, and the owner is deleted", async () => {
+test("enterprise (live): every derived handle taken → refused, and the owner is deleted", async () => {
 	await withFakeSupabase(() => TAKEN, async (calls) => {
 		const result = await joinEnterprise();
 		assertEquals(result.status, 422);
@@ -264,7 +266,7 @@ Deno.test("enterprise (live): every derived handle taken → refused, and the ow
 	});
 });
 
-Deno.test("enterprise (live): any other RPC failure is not retried, and the owner is deleted", async () => {
+test("enterprise (live): any other RPC failure is not retried, and the owner is deleted", async () => {
 	const refused = {
 		status: 403,
 		json: { code: "PM403", message: "workspace", details: null, hint: null },
@@ -277,7 +279,7 @@ Deno.test("enterprise (live): any other RPC failure is not retried, and the owne
 	});
 });
 
-Deno.test("enterprise: an owner under 18 is refused before anything is written", async () => {
+test("enterprise: an owner under 18 is refused before anything is written", async () => {
 	await withFakeSupabase(() => ({ json: "ent-1" }), async (calls) => {
 		const minor = await joinEnterprise({ ...OWNER, dob: yearsAgo(16) });
 		assertEquals(minor.errors?.dob, ENTERPRISE_OWNER_MINOR_REFUSAL);
@@ -288,7 +290,7 @@ Deno.test("enterprise: an owner under 18 is refused before anything is written",
 	});
 });
 
-Deno.test("enterprise (live): an owner's refused name is a 422 under the owner's field, before any account exists (PRD-D24)", async () => {
+test("enterprise (live): an owner's refused name is a 422 under the owner's field, before any account exists (PRD-D24)", async () => {
 	const refused = "Public text can't include email addresses.";
 	await withFake(
 		(call) =>
@@ -357,7 +359,7 @@ function flags(calls: FakeCall[]): FakeCall[] {
 	return calls.filter((c) => c.path === "/rest/v1/log_entries");
 }
 
-Deno.test("owner completion (live): a private client profile at the first free handle, under the owner's JWT", async () => {
+test("owner completion (live): a private client profile at the first free handle, under the owner's JWT", async () => {
 	await withFake(ownerRoute(["ada-lovelace"]), async (calls) => {
 		const result = await completeOwner();
 		assertEquals(result.ok, true);
@@ -387,7 +389,7 @@ Deno.test("owner completion (live): a private client profile at the first free h
 	});
 });
 
-Deno.test("owner completion (live): a refused name is a 422 under its field, before any handle is probed (PRD-D24)", async () => {
+test("owner completion (live): a refused name is a 422 under its field, before any handle is probed (PRD-D24)", async () => {
 	const refused = "Public text can't include phone numbers.";
 	const route = ownerRoute([]);
 	await withFake(
@@ -406,7 +408,7 @@ Deno.test("owner completion (live): a refused name is a 422 under its field, bef
 	);
 });
 
-Deno.test("owner completion (live): a handle claimed between the check and the write moves on", async () => {
+test("owner completion (live): a handle claimed between the check and the write moves on", async () => {
 	const duplicate = {
 		status: 409,
 		json: {
@@ -422,7 +424,7 @@ Deno.test("owner completion (live): a handle claimed between the check and the w
 	});
 });
 
-Deno.test("owner completion (live): a profile that already exists is a success, not a retry", async () => {
+test("owner completion (live): a profile that already exists is a success, not a retry", async () => {
 	const done = {
 		status: 409,
 		json: { code: "23505", message: "User has already completed onboarding" },
@@ -434,7 +436,7 @@ Deno.test("owner completion (live): a profile that already exists is a success, 
 	});
 });
 
-Deno.test("owner completion (live): any other refusal is not retried", async () => {
+test("owner completion (live): any other refusal is not retried", async () => {
 	const refused = {
 		status: 400,
 		json: { code: "22023", message: "username and dob are required" },
@@ -447,7 +449,7 @@ Deno.test("owner completion (live): any other refusal is not retried", async () 
 	});
 });
 
-Deno.test("owner completion (live): every derived handle taken → refused, nothing written", async () => {
+test("owner completion (live): every derived handle taken → refused, nothing written", async () => {
 	const all = ownerHandleCandidates("Ada", "Lovelace");
 	const taken = (call: FakeCall) =>
 		call.path === "/rest/v1/rpc/check_handle"
@@ -461,7 +463,7 @@ Deno.test("owner completion (live): every derived handle taken → refused, noth
 	});
 });
 
-Deno.test("owner completion (live): under 18 is refused, the account is kept, and one row flags it", async () => {
+test("owner completion (live): under 18 is refused, the account is kept, and one row flags it", async () => {
 	await withFake(ownerRoute([]), async (calls) => {
 		const minor = await completeOwner({ dob: yearsAgo(16) });
 		assertEquals(minor.errors?.dob, ENTERPRISE_OWNER_MINOR_REFUSAL);
@@ -497,7 +499,7 @@ Deno.test("owner completion (live): under 18 is refused, the account is kept, an
 	});
 });
 
-Deno.test("owner completion (live): no session → 401, and nothing is written", async () => {
+test("owner completion (live): no session → 401, and nothing is written", async () => {
 	await withFake(ownerRoute([]), async (calls) => {
 		const result = await completeOwner({ accessToken: undefined });
 		assertEquals(result.status, 401);
@@ -505,9 +507,9 @@ Deno.test("owner completion (live): no session → 401, and nothing is written",
 	});
 });
 
-Deno.test("owner completion (stub): success touches nothing, and the age refusals still hold", async () => {
-	const prior = Deno.env.get("USE_MOCKS");
-	Deno.env.set("USE_MOCKS", "true");
+test("owner completion (stub): success touches nothing, and the age refusals still hold", async () => {
+	const prior = process.env.USE_MOCKS;
+	process.env.USE_MOCKS = "true";
 	try {
 		const adult = await completeOwner();
 		assertEquals(adult.ok, true);
@@ -515,8 +517,8 @@ Deno.test("owner completion (stub): success touches nothing, and the age refusal
 		const minor = await completeOwner({ dob: yearsAgo(15) });
 		assertEquals(minor.errors?.dob, ENTERPRISE_OWNER_MINOR_REFUSAL);
 	} finally {
-		if (prior === undefined) Deno.env.delete("USE_MOCKS");
-		else Deno.env.set("USE_MOCKS", prior);
+		if (prior === undefined) delete process.env.USE_MOCKS;
+		else process.env.USE_MOCKS = prior;
 	}
 });
 // #endregion
@@ -548,7 +550,7 @@ function exchange() {
 	});
 }
 
-Deno.test("OAuth exchange (live): a returning identity is read as itself, and is not new", async () => {
+test("OAuth exchange (live): a returning identity is read as itself, and is not new", async () => {
 	await withFake(googleRoute({ json: [{ user_id: OWNER_ID }] }), async (calls) => {
 		const result = await exchange();
 		assertEquals(result.isNewUser, false);
@@ -560,13 +562,13 @@ Deno.test("OAuth exchange (live): a returning identity is read as itself, and is
 	});
 });
 
-Deno.test("OAuth exchange (live): no profile is a new identity", async () => {
+test("OAuth exchange (live): no profile is a new identity", async () => {
 	await withFake(googleRoute({ json: [] }), async () => {
 		assertEquals((await exchange()).isNewUser, true);
 	});
 });
 
-Deno.test("OAuth exchange (live): a refused read never sends a returning user to /join", async () => {
+test("OAuth exchange (live): a refused read never sends a returning user to /join", async () => {
 	const refused = {
 		status: 403,
 		json: { code: "42501", message: "permission denied for schema org" },
@@ -593,7 +595,7 @@ function joinWithGoogle() {
 	});
 }
 
-Deno.test("OAuth join (live): a profile that already exists is a success, not a dead end", async () => {
+test("OAuth join (live): a profile that already exists is a success, not a dead end", async () => {
 	const done = {
 		status: 409,
 		json: { code: "23505", message: "User has already completed onboarding" },
@@ -605,7 +607,7 @@ Deno.test("OAuth join (live): a profile that already exists is a success, not a 
 	});
 });
 
-Deno.test("OAuth join (live): a username someone else holds is still refused", async () => {
+test("OAuth join (live): a username someone else holds is still refused", async () => {
 	const taken = {
 		status: 409,
 		json: {
@@ -641,7 +643,7 @@ function recoveryRoute(call: FakeCall): FakeAnswer {
 	return { status: 404, json: {} };
 }
 
-Deno.test("resetPassword (live) sets the password on the session its recovery code minted", async () => {
+test("resetPassword (live) sets the password on the session its recovery code minted", async () => {
 	await withFake(recoveryRoute, async (calls) => {
 		const result = await AuthBackendService.resetPassword({
 			email: "ada@example.com",
@@ -662,7 +664,7 @@ Deno.test("resetPassword (live) sets the password on the session its recovery co
 	});
 });
 
-Deno.test("resetPassword (live) refuses a code GoTrue rejects without touching the password", async () => {
+test("resetPassword (live) refuses a code GoTrue rejects without touching the password", async () => {
 	const refuse = (call: FakeCall): FakeAnswer =>
 		call.path === "/auth/v1/verify"
 			? {

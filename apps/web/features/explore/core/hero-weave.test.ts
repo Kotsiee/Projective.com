@@ -1,9 +1,10 @@
 import { assert, assertEquals } from "@std/assert";
 import { buildWeave, WEAVE_FILLET, WEAVE_PATH, WEAVE_TILE } from "./hero-weave.ts";
+import { test } from "@projective/testing";
 
 const key = (p: [number, number]) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 
-Deno.test("the straps interlace: every strap alternates over and under, one over at every crossing", () => {
+test("the straps interlace: every strap alternates over and under, one over at every crossing", () => {
 	const { runs, over, consistent } = buildWeave();
 	assert(runs.length > 0);
 	assert(consistent, "the over/under two-colouring must have no conflict");
@@ -16,7 +17,7 @@ Deno.test("the straps interlace: every strap alternates over and under, one over
 	}
 });
 
-Deno.test("the interlace repeats on the tile, so the pattern is seamless", () => {
+test("the interlace repeats on the tile, so the pattern is seamless", () => {
 	const { runs, over } = buildWeave();
 	const at = new Map(runs.map((r, i) => [`${key(r.a)}|${key(r.b)}`, i] as const));
 	let checked = 0;
@@ -30,7 +31,7 @@ Deno.test("the interlace repeats on the tile, so the pattern is seamless", () =>
 	assert(checked > 20);
 });
 
-Deno.test("straps cross only at their midpoints: no stray interior crossings", () => {
+test("straps cross only at their midpoints: no stray interior crossings", () => {
 	const { runs } = buildWeave();
 	const segs = runs.flatMap((r) => [[r.a, r.mid], [r.mid, r.b]] as [number, number][][]);
 	let stray = 0;
@@ -48,7 +49,7 @@ Deno.test("straps cross only at their midpoints: no stray interior crossings", (
 	assertEquals(stray, 0);
 });
 
-Deno.test("the path is straight strap edges and small filleted turns: no circles, no arcs", () => {
+test("the path is straight strap edges and small filleted turns: no circles, no arcs", () => {
 	assert(WEAVE_PATH.includes("Q"), "turns are rounded");
 	assert(!/[AaCc]/.test(WEAVE_PATH), "no arc or curve beyond the micro-fillets");
 	assert(WEAVE_FILLET >= 2.5 && WEAVE_FILLET <= 3.5);

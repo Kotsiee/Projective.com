@@ -1,10 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
 import { EMBED_FRAME_ORIGINS, embedFor, embedForUrl, youtubeStart } from "./embed.ts";
+import { test } from "@projective/testing";
 
 const DRIVE_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
 const LOOM_ID = "0123456789abcdef0123456789abcdef";
 
-Deno.test("embedForUrl: Drive file links of every shape preview at /file/d/{id}/preview", () => {
+test("embedForUrl: Drive file links of every shape preview at /file/d/{id}/preview", () => {
 	for (
 		const url of [
 			`https://drive.google.com/file/d/${DRIVE_ID}/view?usp=sharing`,
@@ -19,7 +20,7 @@ Deno.test("embedForUrl: Drive file links of every shape preview at /file/d/{id}/
 	}
 });
 
-Deno.test("embedForUrl: Google Docs, Sheets and Slides open their own preview", () => {
+test("embedForUrl: Google Docs, Sheets and Slides open their own preview", () => {
 	const cases: [string, string, string][] = [
 		["document", "Google Docs", "document"],
 		["spreadsheets", "Google Sheets", "spreadsheets"],
@@ -35,7 +36,7 @@ Deno.test("embedForUrl: Google Docs, Sheets and Slides open their own preview", 
 	assertEquals(embedForUrl("https://docs.google.com/document/d/e/2PACX-pub/pub"), null);
 });
 
-Deno.test("embedForUrl: YouTube watch, short, live and youtu.be links play on the no-cookie host", () => {
+test("embedForUrl: YouTube watch, short, live and youtu.be links play on the no-cookie host", () => {
 	for (
 		const url of [
 			"https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -59,7 +60,7 @@ Deno.test("embedForUrl: YouTube watch, short, live and youtu.be links play on th
 	assertEquals(embedForUrl("https://www.youtube.com/@channel"), null);
 });
 
-Deno.test("youtubeStart reads seconds and h/m/s offsets, and refuses anything else", () => {
+test("youtubeStart reads seconds and h/m/s offsets, and refuses anything else", () => {
 	assertEquals(youtubeStart("90"), 90);
 	assertEquals(youtubeStart("90s"), 90);
 	assertEquals(youtubeStart("1h2m3s"), 3723);
@@ -68,7 +69,7 @@ Deno.test("youtubeStart reads seconds and h/m/s offsets, and refuses anything el
 	assertEquals(youtubeStart(null), null);
 });
 
-Deno.test("embedForUrl: Vimeo keeps an unlisted video's hash, and only a hash", () => {
+test("embedForUrl: Vimeo keeps an unlisted video's hash, and only a hash", () => {
 	assertEquals(
 		embedForUrl("https://vimeo.com/76979871")?.src,
 		"https://player.vimeo.com/video/76979871",
@@ -84,7 +85,7 @@ Deno.test("embedForUrl: Vimeo keeps an unlisted video's hash, and only a hash", 
 	assertEquals(embedForUrl("https://vimeo.com/channels/staffpicks"), null);
 });
 
-Deno.test("embedForUrl: Loom shares and Figma files resolve; Figma's address is rebuilt, not passed", () => {
+test("embedForUrl: Loom shares and Figma files resolve; Figma's address is rebuilt, not passed", () => {
 	assertEquals(
 		embedForUrl(`https://www.loom.com/share/${LOOM_ID}`)?.src,
 		`https://www.loom.com/embed/${LOOM_ID}`,
@@ -100,7 +101,7 @@ Deno.test("embedForUrl: Loom shares and Figma files resolve; Figma's address is 
 	assertEquals(embedForUrl("https://www.figma.com/community/file/123"), null);
 });
 
-Deno.test("embedForUrl: only https, no credentials, no ports, no lookalike hosts", () => {
+test("embedForUrl: only https, no credentials, no ports, no lookalike hosts", () => {
 	for (
 		const url of [
 			"http://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -118,7 +119,7 @@ Deno.test("embedForUrl: only https, no credentials, no ports, no lookalike hosts
 	assertEquals(embedForUrl(null), null);
 });
 
-Deno.test("every embed loads from an allowlisted origin, sandboxed without top navigation", () => {
+test("every embed loads from an allowlisted origin, sandboxed without top navigation", () => {
 	const samples = [
 		`https://drive.google.com/file/d/${DRIVE_ID}/view`,
 		`https://docs.google.com/document/d/${DRIVE_ID}/edit`,
@@ -135,7 +136,7 @@ Deno.test("every embed loads from an allowlisted origin, sandboxed without top n
 	}
 });
 
-Deno.test("embedFor: a link by its address, a connected Drive file by its page or its id", () => {
+test("embedFor: a link by its address, a connected Drive file by its page or its id", () => {
 	assertEquals(
 		embedFor({ source: "link", link: { url: "https://youtu.be/dQw4w9WgXcQ" } })?.provider,
 		"youtube",

@@ -15,6 +15,7 @@ import {
 	normaliseIntakeAnswers,
 	visibleIntakeIds,
 } from "./intake.ts";
+import { test } from "@projective/testing";
 
 /**
  * The intake rule, pinned.
@@ -56,7 +57,7 @@ const fields = [
 	IntakeFieldSchema.parse({ id: "notes", kind: "textarea", label: "Notes", maxLength: 20 }),
 ];
 
-Deno.test("emptyIntakeAnswers: a toggle starts false, a multi-choice empty, everything else null", () => {
+test("emptyIntakeAnswers: a toggle starts false, a multi-choice empty, everything else null", () => {
 	assertEquals(emptyIntakeAnswers(fields), {
 		words: null,
 		brand: false,
@@ -66,7 +67,7 @@ Deno.test("emptyIntakeAnswers: a toggle starts false, a multi-choice empty, ever
 	});
 });
 
-Deno.test("intakeRefusal: the first required field without an answer refuses, in document order", () => {
+test("intakeRefusal: the first required field without an answer refuses, in document order", () => {
 	const refusal = intakeRefusal(fields, { ...emptyIntakeAnswers(fields), tier: "lite" });
 	assertEquals(refusal?.fieldId, "words");
 	assertEquals(refusal?.code, "required");
@@ -77,14 +78,14 @@ Deno.test("intakeRefusal: the first required field without an answer refuses, in
 	);
 });
 
-Deno.test("intakeRefusal: a number is held to its bounds", () => {
+test("intakeRefusal: a number is held to its bounds", () => {
 	const base = { brand: false, tier: "lite", channels: [], notes: null };
 	assertEquals(intakeRefusal(fields, { ...base, words: 50 })?.code, "below_min");
 	assertEquals(intakeRefusal(fields, { ...base, words: 9000 })?.code, "above_max");
 	assertEquals(intakeRefusal(fields, { ...base, words: "lots" })?.code, "not_a_number");
 });
 
-Deno.test("intakeRefusal: a choice must be one the seller offers, and a cap is a cap", () => {
+test("intakeRefusal: a choice must be one the seller offers, and a cap is a cap", () => {
 	const base = { words: 500, brand: true, notes: null };
 	assertEquals(
 		intakeRefusal(fields, { ...base, tier: "gold", channels: [] })?.code,
@@ -101,18 +102,18 @@ Deno.test("intakeRefusal: a choice must be one the seller offers, and a cap is a
 	assertEquals(intakeRefusal(fields, { ...base, tier: "lite", channels: ["web", "print"] }), null);
 });
 
-Deno.test("intakeRefusal: text is held to its ceiling, and an optional blank is fine", () => {
+test("intakeRefusal: text is held to its ceiling, and an optional blank is fine", () => {
 	const base = { words: 500, brand: true, tier: "lite", channels: [] };
 	assertEquals(intakeRefusal(fields, { ...base, notes: "x".repeat(21) })?.code, "too_long");
 	assertEquals(intakeRefusal(fields, { ...base, notes: "   " }), null);
 });
 
-Deno.test("normaliseIntakeAnswers: an answer to a field the seller removed is dropped, not refused", () => {
+test("normaliseIntakeAnswers: an answer to a field the seller removed is dropped, not refused", () => {
 	const kept = normaliseIntakeAnswers(fields, { words: 500, gone: "stale", brand: true });
 	assertEquals(Object.keys(kept), ["words", "brand"]);
 });
 
-Deno.test("intakeAnswerLines: answered fields only, choices by their label, numbers with their unit", () => {
+test("intakeAnswerLines: answered fields only, choices by their label, numbers with their unit", () => {
 	assertEquals(
 		intakeAnswerLines(fields, {
 			words: 1200,
@@ -130,7 +131,7 @@ Deno.test("intakeAnswerLines: answered fields only, choices by their label, numb
 	);
 });
 
-Deno.test("follow-ups — a question shows only while the answer it follows matches", () => {
+test("follow-ups — a question shows only while the answer it follows matches", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "brand", kind: "boolean", label: "Do you have brand guidelines?" },
 		{
@@ -171,7 +172,7 @@ Deno.test("follow-ups — a question shows only while the answer it follows matc
 	]);
 });
 
-Deno.test("intakeListRefusal — a follow-up names an earlier yes/no or choice, and answers it offers", () => {
+test("intakeListRefusal — a follow-up names an earlier yes/no or choice, and answers it offers", () => {
 	const base = { id: "a", kind: "boolean", label: "A" } as const;
 	assertEquals(intakeListRefusal(IntakeFieldsSchema.parse([base])), null);
 	assertEquals(
@@ -197,7 +198,7 @@ Deno.test("intakeListRefusal — a follow-up names an earlier yes/no or choice, 
 	);
 });
 
-Deno.test("the guide price — linear per unit past the included amount, from the starting value when unanswered", () => {
+test("the guide price — linear per unit past the included amount, from the starting value when unanswered", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{
 			id: "pages",
@@ -217,7 +218,7 @@ Deno.test("the guide price — linear per unit past the included amount, from th
 	assertEquals(intakePriceAdjustment(IntakeFieldsSchema.parse([{ id: "n", kind: "number", label: "N" }]), { n: 3 }), null);
 });
 
-Deno.test("the publish lock — a starting value and pricing may change, a follow-up rule may not", () => {
+test("the publish lock — a starting value and pricing may change, a follow-up rule may not", () => {
 	const before = IntakeFieldsSchema.parse([
 		{ id: "a", kind: "boolean", label: "A" },
 		{ id: "n", kind: "number", label: "N", defaultValue: 2 },
@@ -235,7 +236,7 @@ Deno.test("the publish lock — a starting value and pricing may change, a follo
 });
 
 // #region Numeric follow-ups (MARKETPLACE SC13, Decision #639 (2))
-Deno.test("numeric follow-ups — a figure above or below the seller's line opens the branch", () => {
+test("numeric follow-ups — a figure above or below the seller's line opens the branch", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "pages", kind: "number", label: "Pages", min: 1, max: 200, defaultValue: 8 },
 		{
@@ -265,7 +266,7 @@ Deno.test("numeric follow-ups — a figure above or below the seller's line open
 	assertEquals([...visibleIntakeIds(fields, { pages: 25 })], ["pages", "index", "mid"]);
 });
 
-Deno.test("numeric follow-ups — an untouched number reads the seller's starting value, as the guide price does", () => {
+test("numeric follow-ups — an untouched number reads the seller's starting value, as the guide price does", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "pages", kind: "number", label: "Pages", defaultValue: 12 },
 		{
@@ -290,7 +291,7 @@ Deno.test("numeric follow-ups — an untouched number reads the seller's startin
 	assertEquals([...visibleIntakeIds(noStart, {})], ["pages"]);
 });
 
-Deno.test("numeric follow-ups — a number follows a range, a choice follows answers, never the other way", () => {
+test("numeric follow-ups — a number follows a range, a choice follows answers, never the other way", () => {
 	const num = { id: "n", kind: "number", label: "N" } as const;
 	const yes = { id: "y", kind: "boolean", label: "Y" } as const;
 	assertEquals(
@@ -345,7 +346,7 @@ Deno.test("numeric follow-ups — a number follows a range, a choice follows ans
 	);
 });
 
-Deno.test("numeric follow-ups — the publish lock holds the line a follow-up is drawn at", () => {
+test("numeric follow-ups — the publish lock holds the line a follow-up is drawn at", () => {
 	const before = IntakeFieldsSchema.parse([
 		{ id: "pages", kind: "number", label: "Pages" },
 		{
@@ -368,7 +369,7 @@ const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const C = "33333333-3333-4333-8333-333333333333";
 
-Deno.test("file answers — a question may take one to five of the buyer's files", () => {
+test("file answers — a question may take one to five of the buyer's files", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "brief", kind: "file", label: "Your brief", required: true, maxFiles: 2 },
 		{ id: "one", kind: "file", label: "A sample" },
@@ -396,7 +397,7 @@ Deno.test("file answers — a question may take one to five of the buyer's files
 	);
 });
 
-Deno.test("file answers — the files a seller is sent are the ones the buyer is asked for", () => {
+test("file answers — the files a seller is sent are the ones the buyer is asked for", () => {
 	const fields = IntakeFieldsSchema.parse([
 		{ id: "has", kind: "boolean", label: "Do you have a brief?" },
 		{ id: "brief", kind: "file", label: "Upload it", condition: { fieldId: "has", anyOf: [true] } },
@@ -410,7 +411,7 @@ Deno.test("file answers — the files a seller is sent are the ones the buyer is
 	}]);
 });
 
-Deno.test("file answers — the publish lock refuses turning a question into a file question", () => {
+test("file answers — the publish lock refuses turning a question into a file question", () => {
 	const before = IntakeFieldsSchema.parse([{ id: "q", kind: "text", label: "Brief" }]);
 	const after = IntakeFieldsSchema.parse([{ id: "q", kind: "file", label: "Brief" }]);
 	assertEquals(typeof intakeLockRefusal(before, after), "string");
@@ -418,7 +419,7 @@ Deno.test("file answers — the publish lock refuses turning a question into a f
 	assertEquals(typeof intakeLockRefusal(after, fewer), "string");
 });
 
-Deno.test("file answers — what an answer's upload may be: pictures, PDF, text, Office and ZIP, 10 MB", () => {
+test("file answers — what an answer's upload may be: pictures, PDF, text, Office and ZIP, 10 MB", () => {
 	for (
 		const ok of [
 			"image/png",

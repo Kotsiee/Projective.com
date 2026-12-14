@@ -8,6 +8,7 @@ import {
 	screenShareCookie,
 	screenShareRootAttributes,
 } from "./screen-share-context.ts";
+import { test } from "@projective/testing";
 
 function request(cookie: string | null): Request {
 	return new Request("https://app.example.test/", { headers: cookie ? { cookie } : {} });
@@ -54,7 +55,7 @@ function runRestorer(
 	return run;
 }
 
-Deno.test("screen share cookie — on only for the exact value 1", () => {
+test("screen share cookie — on only for the exact value 1", () => {
 	assertEquals(resolveScreenShare(request("pj.screen_share=1")), true);
 	assertEquals(resolveScreenShare(request("pj.a11y=x; pj.screen_share=1; pj.currency=EUR")), true);
 	assertEquals(resolveScreenShare(request(null)), false);
@@ -67,7 +68,7 @@ Deno.test("screen share cookie — on only for the exact value 1", () => {
 	assertEquals(parseScreenShare(null), false);
 });
 
-Deno.test("screen share cookie — the builder writes the mirror, Secure only on HTTPS", () => {
+test("screen share cookie — the builder writes the mirror, Secure only on HTTPS", () => {
 	assertEquals(
 		screenShareCookie(true, false),
 		"pj.screen_share=1; path=/; max-age=31536000; samesite=lax",
@@ -89,30 +90,30 @@ Deno.test("screen share cookie — the builder writes the mirror, Secure only on
 	assertEquals(resolveScreenShare(request(pair)), true);
 });
 
-Deno.test("screen share — only ON becomes an attribute", () => {
+test("screen share — only ON becomes an attribute", () => {
 	assertEquals(screenShareRootAttributes(true), { "data-screen-share": "active" });
 	assertEquals(screenShareRootAttributes(false), {});
 });
 
-Deno.test("pre-paint restorer — its literal key is LocalKeys.SCREEN_SHARE", () => {
+test("pre-paint restorer — its literal key is LocalKeys.SCREEN_SHARE", () => {
 	const run = runRestorer("", "1");
 	assertEquals(run.keysRead, [LocalKeys.SCREEN_SHARE]);
 	assertEquals(LocalKeys.SCREEN_SHARE, "pj.local.screenShare");
 });
 
-Deno.test("pre-paint restorer — its cookie format is screenShareCookie's", () => {
+test("pre-paint restorer — its cookie format is screenShareCookie's", () => {
 	assertEquals(runRestorer("", "1", "http:").written, screenShareCookie(true, false));
 	assertEquals(runRestorer("", "1", "https:").written, screenShareCookie(true, true));
 	assert(SCREEN_SHARE_PREPAINT_SCRIPT.includes(`"${SCREEN_SHARE_COOKIE}=`));
 });
 
-Deno.test("pre-paint restorer — localStorage alone paints the mode and re-writes the cookie", () => {
+test("pre-paint restorer — localStorage alone paints the mode and re-writes the cookie", () => {
 	const run = runRestorer("pj.a11y=contrast-high", "1");
 	assertEquals(run.attributes.get("data-screen-share"), "active");
 	assertEquals(run.written, screenShareCookie(true, false));
 });
 
-Deno.test("pre-paint restorer — nothing stored, nothing painted", () => {
+test("pre-paint restorer — nothing stored, nothing painted", () => {
 	for (const stored of [null, "", "0", "true"]) {
 		const run = runRestorer("", stored);
 		assertEquals(run.attributes.size, 0, String(stored));
@@ -120,14 +121,14 @@ Deno.test("pre-paint restorer — nothing stored, nothing painted", () => {
 	}
 });
 
-Deno.test("pre-paint restorer — a cookie of exactly 1 paints, and is never re-written", () => {
+test("pre-paint restorer — a cookie of exactly 1 paints, and is never re-written", () => {
 	const run = runRestorer("pj.currency=EUR; pj.screen_share=1", null);
 	assertEquals(run.attributes.get("data-screen-share"), "active");
 	assertEquals(run.written, null);
 	assertEquals(run.keysRead, []);
 });
 
-Deno.test("pre-paint restorer — any other cookie value is the server's answer: off", () => {
+test("pre-paint restorer — any other cookie value is the server's answer: off", () => {
 	for (const cookie of ["pj.screen_share=", "pj.screen_share=0", "pj.screen_share=11"]) {
 		const run = runRestorer(cookie, "1");
 		assertEquals(run.attributes.size, 0, cookie);
@@ -135,7 +136,7 @@ Deno.test("pre-paint restorer — any other cookie value is the server's answer:
 	}
 });
 
-Deno.test("pre-paint restorer — storage that throws leaves the page alone", () => {
+test("pre-paint restorer — storage that throws leaves the page alone", () => {
 	const run = runRestorer("", "1", "https:", true);
 	assertEquals(run.attributes.size, 0);
 	assertEquals(run.written, null);

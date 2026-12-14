@@ -24,6 +24,7 @@ import {
 	SITEMAP_FIXTURE_REFUSED,
 	sitemapFixtureCatalog,
 } from "@server/services/explore/sitemap-fixtures.ts";
+import { test } from "@projective/testing";
 
 const SOURCES: SitemapSources = {
 	help: [
@@ -50,7 +51,7 @@ const SOURCES: SitemapSources = {
 	legal: [],
 };
 
-Deno.test("entries: the static pages, help, the changelog and the articles, each once", () => {
+test("entries: the static pages, help, the changelog and the articles, each once", () => {
 	const entries = sitemapEntries(SOURCES);
 	assertEquals(entries.map((e) => e.path), [
 		...STATIC_SITEMAP_PATHS,
@@ -71,12 +72,12 @@ Deno.test("entries: the static pages, help, the changelog and the articles, each
 	assertEquals(new Set(entries.map((e) => e.path)).size, entries.length);
 });
 
-Deno.test("entries: the landing pages lead — the home page, then its features index", () => {
+test("entries: the landing pages lead — the home page, then its features index", () => {
 	const entries = sitemapEntries(SOURCES);
 	assertEquals(entries.slice(0, 2), [{ path: "/" }, { path: "/features" }]);
 });
 
-Deno.test("entries: lastmod is the day each changed; a hub takes its newest, a static page none", () => {
+test("entries: lastmod is the day each changed; a hub takes its newest, a static page none", () => {
 	const by = new Map(sitemapEntries(SOURCES).map((e) => [e.path, e.lastmod]));
 	assertEquals(by.get("/about"), undefined);
 	assertEquals(by.get("/help"), "2026-10-17");
@@ -88,7 +89,7 @@ Deno.test("entries: lastmod is the day each changed; a hub takes its newest, a s
 	assertEquals(by.get("/articles/no-hold-no-work"), "2026-10-14", "a date-time becomes its day");
 });
 
-Deno.test("entries: empty sources still list every hub, with no lastmod; legal pages come last", () => {
+test("entries: empty sources still list every hub, with no lastmod; legal pages come last", () => {
 	const legal: SitemapEntry[] = [{ path: "/legal", lastmod: "2026-11-01" }, {
 		path: "/legal/terms",
 		lastmod: "2026-11-01",
@@ -106,7 +107,7 @@ Deno.test("entries: empty sources still list every hub, with no lastmod; legal p
 	assertEquals(entries.find((e) => e.path === "/changelog")?.lastmod, undefined);
 });
 
-Deno.test("document: a sitemaps.org urlset of absolute, escaped URLs on the given origin", () => {
+test("document: a sitemaps.org urlset of absolute, escaped URLs on the given origin", () => {
 	const xml = buildSitemapXml([
 		{ path: "/" },
 		{ path: "/help/a", lastmod: "2026-10-17" },
@@ -125,7 +126,7 @@ Deno.test("document: a sitemaps.org urlset of absolute, escaped URLs on the give
 	assertEquals((xml.match(/<url>/g) ?? []).length, 3);
 });
 
-Deno.test("document: XML escaping, and the one-file ceiling", () => {
+test("document: XML escaping, and the one-file ceiling", () => {
 	assertEquals(escapeXml(`a&b<c>"d'`), "a&amp;b&lt;c&gt;&quot;d&apos;");
 	const tooMany = Array.from({ length: SITEMAP_URL_LIMIT + 1 }, (_, i) => ({ path: `/p/${i}` }));
 	assertThrows(() => buildSitemapXml(tooMany, "https://projective.example"), RangeError);
@@ -142,7 +143,7 @@ const MARKETPLACE: CatalogueSitemapSources = {
 	profiles: [{ handle: "@studio" }, { handle: "ana" }, { handle: "@acme" }],
 };
 
-Deno.test("listings: each at its canonical /view/:slug, on its row's day, in path order", () => {
+test("listings: each at its canonical /view/:slug, on its row's day, in path order", () => {
 	assertEquals(listingSitemapEntries(MARKETPLACE), [
 		{ path: "/view/art-aaaa222222", lastmod: "2026-10-05" },
 		{ path: "/view/prd-mmmm222222", lastmod: "2026-10-20" },
@@ -150,7 +151,7 @@ Deno.test("listings: each at its canonical /view/:slug, on its row's day, in pat
 	]);
 });
 
-Deno.test("profiles: each at /@handle with no lastmod, in path order, never twice", () => {
+test("profiles: each at /@handle with no lastmod, in path order, never twice", () => {
 	const twice = { ...MARKETPLACE, profiles: [...MARKETPLACE.profiles, { handle: "@ana" }] };
 	assertEquals(profileSitemapEntries(twice), [
 		{ path: "/@acme" },
@@ -161,7 +162,7 @@ Deno.test("profiles: each at /@handle with no lastmod, in path order, never twic
 // #endregion
 
 // #region Addresses
-Deno.test("request: no query is the index; a section and a page from 2 is one file", () => {
+test("request: no query is the index; a section and a page from 2 is one file", () => {
 	const read = (query: string) => readSitemapRequest(new URLSearchParams(query));
 	assertEquals(read(""), { kind: "index" });
 	assertEquals(read("section=pages"), { kind: "file", section: "pages", page: 1 });
@@ -169,7 +170,7 @@ Deno.test("request: no query is the index; a section and a page from 2 is one fi
 	assertEquals(read("page=2&section=profiles"), { kind: "file", section: "profiles", page: 2 });
 });
 
-Deno.test("request: every other spelling is no file", () => {
+test("request: every other spelling is no file", () => {
 	for (
 		const query of [
 			"page=2",
@@ -190,7 +191,7 @@ Deno.test("request: every other spelling is no file", () => {
 	}
 });
 
-Deno.test("file path: the index's own path with the section, and the page from 2", () => {
+test("file path: the index's own path with the section, and the page from 2", () => {
 	assertEquals(sitemapFilePath("pages", 1), "/sitemap.xml?section=pages");
 	assertEquals(sitemapFilePath("listings", 3), "/sitemap.xml?section=listings&page=3");
 	assertEquals(
@@ -204,14 +205,14 @@ Deno.test("file path: the index's own path with the section, and the page from 2
 const many = (n: number): SitemapEntry[] =>
 	Array.from({ length: n }, (_, i) => ({ path: `/view/svc-${String(i).padStart(10, "0")}` }));
 
-Deno.test("chunks: at most the URL limit each, in order, none empty", () => {
+test("chunks: at most the URL limit each, in order, none empty", () => {
 	const chunks = chunkSitemapEntries(many(7), ORIGIN, { urls: 3, bytes: SITEMAP_BYTE_LIMIT });
 	assertEquals(chunks.map((c) => c.length), [3, 3, 1]);
 	assertEquals(chunks.flat(), many(7));
 	assertEquals(chunkSitemapEntries([], ORIGIN), []);
 });
 
-Deno.test("chunks: never past the byte limit, and as full as it allows", () => {
+test("chunks: never past the byte limit, and as full as it allows", () => {
 	const entries = many(40);
 	const bytes = new TextEncoder().encode(buildSitemapXml(entries.slice(0, 5), ORIGIN)).length;
 	const chunks = chunkSitemapEntries(entries, ORIGIN, { urls: SITEMAP_URL_LIMIT, bytes });
@@ -225,7 +226,7 @@ Deno.test("chunks: never past the byte limit, and as full as it allows", () => {
 	);
 });
 
-Deno.test("files: sections in index order, an empty section has none, each dated by its newest", () => {
+test("files: sections in index order, an empty section has none, each dated by its newest", () => {
 	const files = sitemapFiles(
 		{
 			pages: [{ path: "/" }, { path: "/help", lastmod: "2026-10-17" }],
@@ -245,7 +246,7 @@ Deno.test("files: sections in index order, an empty section has none, each dated
 	);
 });
 
-Deno.test("index: a sitemaps.org sitemapindex of absolute, escaped file addresses", () => {
+test("index: a sitemaps.org sitemapindex of absolute, escaped file addresses", () => {
 	const xml = buildSitemapIndexXml([
 		{ path: "/sitemap.xml?section=pages", lastmod: "2026-10-17" },
 		{ path: "/sitemap.xml?section=listings&page=2" },
@@ -264,7 +265,7 @@ Deno.test("index: a sitemaps.org sitemapindex of absolute, escaped file addresse
 // #endregion
 
 // #region End to end
-Deno.test("end to end: no private, unlisted, minor, archived, draft or brief URL is ever emitted", () => {
+test("end to end: no private, unlisted, minor, archived, draft or brief URL is ever emitted", () => {
 	const marketplace = sitemapSourcesOf(sitemapFixtureCatalog());
 	const files = sitemapFiles({
 		pages: sitemapEntries(SOURCES),

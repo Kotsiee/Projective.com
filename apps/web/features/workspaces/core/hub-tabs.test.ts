@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { WorkspaceCapability, WorkspaceKind } from "@projective/types/workspace";
 import { importWithoutGlyphs } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The header band's hub strip (Decisions #306, #319): a multi-module hub is ONE strip of link tabs, one
@@ -46,7 +47,7 @@ const strip = (
 	kind: WorkspaceKind = "team",
 ) => hubTabs({ kind, handle: "north-loop", capabilities, module, view });
 
-Deno.test("hub tabs (#319): Members is Members · Roles, as links, whatever the sub-view", () => {
+test("hub tabs (#319): Members is Members · Roles, as links, whatever the sub-view", () => {
 	const roster = strip("members");
 	assertEquals(roster?.title, "Members");
 	assertEquals(roster?.tabs.map((t) => [t.label, t.href]), [
@@ -61,7 +62,7 @@ Deno.test("hub tabs (#319): Members is Members · Roles, as links, whatever the 
 	assertEquals(strip("invitations")?.active, 0);
 });
 
-Deno.test("hub tabs (#319): the Members tab returns a reader to the org chart they left", () => {
+test("hub tabs (#319): the Members tab returns a reader to the org chart they left", () => {
 	const href = (reading: string | null) =>
 		hubTabs({
 			kind: "business",
@@ -78,7 +79,7 @@ Deno.test("hub tabs (#319): the Members tab returns a reader to the org chart th
 	assertEquals(strip("finance")?.tabs.every((t) => !t.href.includes("?")), true);
 });
 
-Deno.test("hub tabs: a hub the viewer reaches one module of draws no strip", () => {
+test("hub tabs: a hub the viewer reaches one module of draws no strip", () => {
 	// Without manage_roles the roster is Members (+ its Invitations alias): no hub strip.
 	const noRoles = OWNER.filter((c) => c !== "manage_roles");
 	assertEquals(strip("members", null, noRoles), null);
@@ -88,7 +89,7 @@ Deno.test("hub tabs: a hub the viewer reaches one module of draws no strip", () 
 	assertEquals(strip("settings"), null);
 });
 
-Deno.test("hub tabs: the vault and overview hubs per kind", () => {
+test("hub tabs: the vault and overview hubs per kind", () => {
 	assertEquals(strip("payouts")?.tabs.map((t) => t.label), ["Finance", "Payouts"]);
 	assertEquals(strip("payouts")?.active, 1);
 	const business = strip("spend", null, OWNER, "business");

@@ -19,13 +19,14 @@ import {
 	mimeFromName,
 	phaseForFileStatus,
 } from "./attachments.ts";
+import { test } from "@projective/testing";
 
 const MB = 1024 * 1024;
 const ascii = (s: string) => new TextEncoder().encode(s);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const EXE = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]);
 
-Deno.test("the limits are the contact bucket's own", () => {
+test("the limits are the contact bucket's own", () => {
 	assertEquals(CONTACT_ATTACHMENT_MAX_BYTES, BUCKETS.contact.maxBytes);
 	assertEquals(CONTACT_ATTACHMENT_MAX_BYTES, 10 * MB);
 	assertEquals([...CONTACT_ATTACHMENT_MIME], [...(BUCKETS.contact.allowedMime ?? [])]);
@@ -38,7 +39,7 @@ Deno.test("the limits are the contact bucket's own", () => {
 	);
 });
 
-Deno.test("contactAttachmentProblem: empty, too large, or a type the bucket does not take", () => {
+test("contactAttachmentProblem: empty, too large, or a type the bucket does not take", () => {
 	assertEquals(contactAttachmentProblem({ name: "a.png", type: "image/png", size: 2048 }), null);
 	assertEquals(
 		contactAttachmentProblem({ name: "notes.txt", type: "", size: 10 }),
@@ -60,7 +61,7 @@ Deno.test("contactAttachmentProblem: empty, too large, or a type the bucket does
 	assert(contactAttachmentProblem({ name: "a.zip", type: "", size: 10 })?.includes("isn't a type"));
 });
 
-Deno.test("mimeFromName: the six accepted extensions, case-blind", () => {
+test("mimeFromName: the six accepted extensions, case-blind", () => {
 	assertEquals(mimeFromName("A.JPG"), "image/jpeg");
 	assertEquals(mimeFromName("scan.jpeg"), "image/jpeg");
 	assertEquals(mimeFromName("doc.PDF"), "application/pdf");
@@ -71,7 +72,7 @@ Deno.test("mimeFromName: the six accepted extensions, case-blind", () => {
 	assertEquals(mimeFromName("noext"), null);
 });
 
-Deno.test("classifyContactBytes: the bytes decide, not the name", () => {
+test("classifyContactBytes: the bytes decide, not the name", () => {
 	assertEquals(classifyContactBytes(sniffBytes(PNG), "image/png", PNG), {
 		ok: true,
 		mime: "image/png",
@@ -107,13 +108,13 @@ Deno.test("classifyContactBytes: the bytes decide, not the name", () => {
 	assert(!video.ok && !video.hostile, "a recognised type the bucket does not take");
 });
 
-Deno.test("looksLikeText: no NUL byte, valid UTF-8", () => {
+test("looksLikeText: no NUL byte, valid UTF-8", () => {
 	assert(looksLikeText(ascii("héllo wörld")));
 	assertFalse(looksLikeText(new Uint8Array([0x68, 0x00, 0x69])));
 	assertFalse(looksLikeText(new Uint8Array([0xc3, 0x28])));
 });
 
-Deno.test("formatBytes: people's units", () => {
+test("formatBytes: people's units", () => {
 	assertEquals(formatBytes(0), "0 B");
 	assertEquals(formatBytes(512), "512 B");
 	assertEquals(formatBytes(2048), "2 KB");
@@ -122,7 +123,7 @@ Deno.test("formatBytes: people's units", () => {
 	assertEquals(formatBytes(Number.NaN), "0 B");
 });
 
-Deno.test("phaseForFileStatus: the files pipeline's states as the dropzone shows them", () => {
+test("phaseForFileStatus: the files pipeline's states as the dropzone shows them", () => {
 	assertEquals(phaseForFileStatus("pending_upload"), "uploading");
 	assertEquals(phaseForFileStatus("scanning"), "scanning");
 	assertEquals(phaseForFileStatus("uploaded"), "ready");
@@ -130,7 +131,7 @@ Deno.test("phaseForFileStatus: the files pipeline's states as the dropzone shows
 	assertEquals(phaseForFileStatus("quarantined"), "refused");
 });
 
-Deno.test("ContactAttachmentInitSchema: the up-front check is part of the declaration", () => {
+test("ContactAttachmentInitSchema: the up-front check is part of the declaration", () => {
 	assert(
 		ContactAttachmentInitSchema.safeParse({ name: "a.png", mimeType: "image/png", sizeBytes: 10 })
 			.success,

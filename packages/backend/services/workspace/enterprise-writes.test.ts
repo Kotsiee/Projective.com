@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { UpdateEnterpriseSchema } from "@projective/types/org";
 import { enterpriseScreenFields, updateEnterprise } from "./enterprise-writes.ts";
 import type { LiveActor } from "./live-support.ts";
+import { test } from "@projective/testing";
 
 /**
  * enterprise-writes_test — an organisation's edit screens its names before the service-role door
@@ -18,7 +19,7 @@ const OWNER: LiveActor = {
 const ENTERPRISE = "3e2d1c0b-9a8f-4e7d-8c6b-5a4f3e2d1c0b";
 const proven = () => Promise.resolve({ ok: true as const, userId: OWNER.userId });
 
-Deno.test("the screen reads the legal and trading names, nothing else", () => {
+test("the screen reads the legal and trading names, nothing else", () => {
 	const patch = UpdateEnterpriseSchema.parse({
 		legalName: "Probe Holdings Ltd",
 		tradingName: "Probe",
@@ -31,7 +32,7 @@ Deno.test("the screen reads the legal and trading names, nothing else", () => {
 	});
 });
 
-Deno.test("a malformed enterprise id is a 404 before anything is screened", async () => {
+test("a malformed enterprise id is a 404 before anything is screened", async () => {
 	const res = await updateEnterprise("not-an-id", { tradingName: "Probe" }, OWNER, {
 		acting: () => {
 			throw new Error("the actor was read");
@@ -41,7 +42,7 @@ Deno.test("a malformed enterprise id is a 404 before anything is screened", asyn
 	assertEquals(Object.keys(res.errors ?? {}), ["enterpriseId"]);
 });
 
-Deno.test("a flagged trading name is a 422 on tradingName, and the door is never called", async () => {
+test("a flagged trading name is a 422 on tradingName, and the door is never called", async () => {
 	const res = await updateEnterprise(
 		ENTERPRISE,
 		{ tradingName: "A flagged name" },
@@ -53,7 +54,7 @@ Deno.test("a flagged trading name is a 422 on tradingName, and the door is never
 	assertEquals(Object.keys(res.errors ?? {}), ["tradingName"]);
 });
 
-Deno.test("an actor whose token cannot be proven is a 401", async () => {
+test("an actor whose token cannot be proven is a 401", async () => {
 	const res = await updateEnterprise(ENTERPRISE, { tradingName: "Probe" }, OWNER, {
 		acting: () => Promise.resolve({ ok: false as const, status: 401 as const }),
 		screen: { development: true, gate: false },
@@ -61,7 +62,7 @@ Deno.test("an actor whose token cannot be proven is a 401", async () => {
 	assertEquals(res.status, 401);
 });
 
-Deno.test("the screen being unavailable is a 503, and the door is never called", async () => {
+test("the screen being unavailable is a 503, and the door is never called", async () => {
 	const res = await updateEnterprise(
 		ENTERPRISE,
 		{ legalName: "Probe Holdings Ltd" },

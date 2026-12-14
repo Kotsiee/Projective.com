@@ -12,6 +12,8 @@ import {
 	stageWindows,
 	viewerIsClientOf,
 } from "./live-board.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-board_test — the board read and the ticket deep-link lookup against a fake PostgREST, plus the
@@ -83,10 +85,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -145,8 +147,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -381,14 +383,14 @@ function windowRow(id: string, over: Partial<StageWindowRow> = {}): StageWindowR
 	};
 }
 
-Deno.test("STAGE_WINDOW_COLUMNS names exactly the id and the six scheduling columns", () => {
+test("STAGE_WINDOW_COLUMNS names exactly the id and the six scheduling columns", () => {
 	assertEquals(
 		STAGE_WINDOW_COLUMNS,
 		"id, fixed_start_date, start_dependency_stage_id, start_dependency_lag_days, file_duration_mode, file_duration_days, file_due_date",
 	);
 });
 
-Deno.test("stageWindows resolves a fixed start, a relative duration and a fixed deadline", () => {
+test("stageWindows resolves a fixed start, a relative duration and a fixed deadline", () => {
 	const windows = stageWindows([
 		windowRow("a", {
 			fixed_start_date: "2026-11-02T00:00:00Z",
@@ -418,7 +420,7 @@ Deno.test("stageWindows resolves a fixed start, a relative duration and a fixed 
 	assertEquals(windows.get("c"), { startAt: "2026-11-02T00:00:00.000Z", endAt: null });
 });
 
-Deno.test("stageWindows chains dependencies regardless of row order, adding the lag", () => {
+test("stageWindows chains dependencies regardless of row order, adding the lag", () => {
 	// Listed child-first: the fixed point still resolves the whole chain.
 	const windows = stageWindows([
 		windowRow("c", { start_dependency_stage_id: "b", file_duration_days: 1 }),
@@ -440,7 +442,7 @@ Deno.test("stageWindows chains dependencies regardless of row order, adding the 
 	});
 });
 
-Deno.test("stageWindows plans a negative delay that many days before the predecessor's end (#608 (a))", () => {
+test("stageWindows plans a negative delay that many days before the predecessor's end (#608 (a))", () => {
 	const windows = stageWindows([
 		windowRow("a", { fixed_start_date: "2026-11-01T00:00:00Z", file_duration_days: 5 }),
 		windowRow("b", {
@@ -456,7 +458,7 @@ Deno.test("stageWindows plans a negative delay that many days before the predece
 	});
 });
 
-Deno.test("stageWindows leaves a dependency cycle and an end-less predecessor unresolved", () => {
+test("stageWindows leaves a dependency cycle and an end-less predecessor unresolved", () => {
 	const windows = stageWindows([
 		windowRow("x", { start_dependency_stage_id: "y", file_duration_days: 1 }),
 		windowRow("y", { start_dependency_stage_id: "x", file_duration_days: 1 }),
@@ -473,7 +475,7 @@ Deno.test("stageWindows leaves a dependency cycle and an end-less predecessor un
 // #endregion
 
 // #region fetchBoardPage — happy path (client side)
-Deno.test("fetchBoardPage maps a well-formed engagement onto a schema-valid BoardPage", async () => {
+test("fetchBoardPage maps a well-formed engagement onto a schema-valid BoardPage", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -491,7 +493,7 @@ Deno.test("fetchBoardPage maps a well-formed engagement onto a schema-valid Boar
 	});
 });
 
-Deno.test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, window and caps", async () => {
+test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, window and caps", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -519,7 +521,7 @@ Deno.test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, 
 	});
 });
 
-Deno.test("fetchBoardPage: Chain Reaction history rows read as funding entries naming the stage", async () => {
+test("fetchBoardPage: Chain Reaction history rows read as funding entries naming the stage", async () => {
 	const chain = (id: string, action_type: string, at: string) => ({
 		id,
 		ticket_id: T1,
@@ -551,7 +553,7 @@ Deno.test("fetchBoardPage: Chain Reaction history rows read as funding entries n
 	});
 });
 
-Deno.test("fetchBoardPage: a lapsed claim's history row reads as the claimant's, never as an edit", async () => {
+test("fetchBoardPage: a lapsed claim's history row reads as the claimant's, never as an edit", async () => {
 	const lapsed = (id: string, next: string, prepaid: boolean, at: string) => ({
 		id,
 		ticket_id: T1,
@@ -581,7 +583,7 @@ Deno.test("fetchBoardPage: a lapsed claim's history row reads as the claimant's,
 	});
 });
 
-Deno.test("fetchBoardPage: the ghosting auto-approve's history row reads as the client letting it approve", async () => {
+test("fetchBoardPage: the ghosting auto-approve's history row reads as the client letting it approve", async () => {
 	const routes = boardRoutes({
 		"projects.ticket_history": [{
 			id: "aa1",
@@ -606,7 +608,7 @@ Deno.test("fetchBoardPage: the ghosting auto-approve's history row reads as the 
 	});
 });
 
-Deno.test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history and contributors", async () => {
+test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history and contributors", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -652,7 +654,7 @@ Deno.test("fetchBoardPage card mapping: stages, funding, freeze, checklist, hist
 	});
 });
 
-Deno.test("fetchBoardPage: a nameless ticket is titled, and a card in an unreadable stage lands in New", async () => {
+test("fetchBoardPage: a nameless ticket is titled, and a card in an unreadable stage lands in New", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -663,7 +665,7 @@ Deno.test("fetchBoardPage: a nameless ticket is titled, and a card in an unreada
 	});
 });
 
-Deno.test("fetchBoardPage reads each stage's intensity and due date, a fixed stage at its seller's", async () => {
+test("fetchBoardPage reads each stage's intensity and due date, a fixed stage at its seller's", async () => {
 	const FIXED = stage(S3, {
 		name: "Handover",
 		sort_order: 2,
@@ -704,7 +706,7 @@ Deno.test("fetchBoardPage reads each stage's intensity and due date, a fixed sta
 	});
 });
 
-Deno.test("fetchBoardPage prices every stage at its own rate: a ticket's own price is never read (Decision #598)", async () => {
+test("fetchBoardPage prices every stage at its own rate: a ticket's own price is never read (Decision #598)", async () => {
 	const priced = ticket(T1, {
 		current_stage_id: S1,
 		unit_price_cents: 50000,
@@ -730,7 +732,7 @@ Deno.test("fetchBoardPage prices every stage at its own rate: a ticket's own pri
 	});
 });
 
-Deno.test("fetchBoardPage applies query and priority filters after counting the full load", async () => {
+test("fetchBoardPage applies query and priority filters after counting the full load", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG, query: "AUDIT" });
 		assert(page);
@@ -743,7 +745,7 @@ Deno.test("fetchBoardPage applies query and priority filters after counting the 
 	});
 });
 
-Deno.test("fetchBoardPage scoped to a stage slug shows that stage's cards; an unknown slug shows none", async () => {
+test("fetchBoardPage scoped to a stage slug shows that stage's cards; an unknown slug shows none", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG, channelId: S1_SLUG });
 		assert(page);
@@ -758,7 +760,7 @@ Deno.test("fetchBoardPage scoped to a stage slug shows that stage's cards; an un
 // #endregion
 
 // #region fetchBoardPage — authorization on the read
-Deno.test("a provider is handed only paid tickets in stages they are onboarded to", async () => {
+test("a provider is handed only paid tickets in stages they are onboarded to", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(PROVIDER, { projectId: SLUG });
 		assert(page);
@@ -772,7 +774,7 @@ Deno.test("a provider is handed only paid tickets in stages they are onboarded t
 	});
 });
 
-Deno.test("a provider whose assignment was declined or is pending funding is not onboarded by it", async () => {
+test("a provider whose assignment was declined or is pending funding is not onboarded by it", async () => {
 	for (const status of ["declined", "pending_funding"]) {
 		await withPostgrest(
 			boardRoutes({
@@ -796,7 +798,7 @@ Deno.test("a provider whose assignment was declined or is pending funding is not
 	}
 });
 
-Deno.test("CURRENT BEHAVIOUR: a CANCELLED assignment still onboards the provider and shows them paid tickets", async () => {
+test("CURRENT BEHAVIOUR: a CANCELLED assignment still onboards the provider and shows them paid tickets", async () => {
 	// Documented, not endorsed. `countsAsOnboarded` is the setup surface's price-LOCK deny-list
 	// (`declined`, `pending_funding`), where keeping `cancelled` is deliberate. The board reuses it for
 	// VISIBILITY, so a freelancer whose seat was cancelled keeps reading that stage's paid tickets —
@@ -823,7 +825,7 @@ Deno.test("CURRENT BEHAVIOUR: a CANCELLED assignment still onboards the provider
 	);
 });
 
-Deno.test("fetchBoardPage answers null — after ONE read — for a project RLS hides", async () => {
+test("fetchBoardPage answers null — after ONE read — for a project RLS hides", async () => {
 	await withPostgrest(boardRoutes({ "projects.projects": [] }), async (calls) => {
 		assertEquals(await fetchBoardPage(OWNER, { projectId: SLUG }), null);
 		assertEquals(calls.length, 1);
@@ -870,7 +872,7 @@ function teamSeat(stageId: string, status = "accepted") {
 	return { project_stage_id: stageId, status, team_id: TEAM_ID };
 }
 
-Deno.test("a member of the team holding a service's seat sees that stage's paid cards", async () => {
+test("a member of the team holding a service's seat sees that stage's paid cards", async () => {
 	const routes = boardRoutes({
 		"projects.projects": [TEAM_SERVICE_ROW],
 		"projects.tickets": SERVICE_TICKETS,
@@ -888,7 +890,7 @@ Deno.test("a member of the team holding a service's seat sees that stage's paid 
 	});
 });
 
-Deno.test("the seller of a team's service sees every stage its team seat is onboarded to", async () => {
+test("the seller of a team's service sees every stage its team seat is onboarded to", async () => {
 	const routes = boardRoutes({
 		"projects.projects": [TEAM_SERVICE_ROW],
 		"projects.tickets": SERVICE_TICKETS,
@@ -904,7 +906,7 @@ Deno.test("the seller of a team's service sees every stage its team seat is onbo
 	});
 });
 
-Deno.test("a seat read through the definer answers to the same deny-list as an RLS-read one", async () => {
+test("a seat read through the definer answers to the same deny-list as an RLS-read one", async () => {
 	for (const status of ["declined", "pending_funding"]) {
 		const routes = boardRoutes({
 			"projects.projects": [TEAM_SERVICE_ROW],
@@ -921,7 +923,7 @@ Deno.test("a seat read through the definer answers to the same deny-list as an R
 	}
 });
 
-Deno.test("a hired freelancer RLS hides their own seat from still sees their stage's paid cards", async () => {
+test("a hired freelancer RLS hides their own seat from still sees their stage's paid cards", async () => {
 	const routes = boardRoutes({
 		"projects.stage_assignments": [],
 		"projects.tickets": [ticket(T2, { current_stage_id: S2, payment_status: "released" })],
@@ -935,7 +937,7 @@ Deno.test("a hired freelancer RLS hides their own seat from still sees their sta
 	});
 });
 
-Deno.test("the client side never reads seats, and a failed seat read falls back to the RLS rows", async () => {
+test("the client side never reads seats, and a failed seat read falls back to the RLS rows", async () => {
 	await withPostgrest(boardRoutes(), async (calls) => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page?.viewerIsClient);
@@ -952,7 +954,7 @@ Deno.test("the client side never reads seats, and a failed seat read falls back 
 // #endregion
 
 // #region fetchBoardPage — failures
-Deno.test("fetchBoardPage: failed secondary reads degrade (USD, no history, no rosters) instead of throwing", async () => {
+test("fetchBoardPage: failed secondary reads degrade (USD, no history, no rosters) instead of throwing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		boardRoutes({
@@ -979,7 +981,7 @@ Deno.test("fetchBoardPage: failed secondary reads degrade (USD, no history, no r
 	);
 });
 
-Deno.test("fetchBoardPage THROWS when the tickets read fails (42501)", async () => {
+test("fetchBoardPage THROWS when the tickets read fails (42501)", async () => {
 	await withPostgrest(
 		boardRoutes({
 			"projects.tickets": pgFail("42501", "permission denied for table tickets", 403),
@@ -994,7 +996,7 @@ Deno.test("fetchBoardPage THROWS when the tickets read fails (42501)", async () 
 	);
 });
 
-Deno.test("fetchBoardPage THROWS when the stages read fails", async () => {
+test("fetchBoardPage THROWS when the stages read fails", async () => {
 	await withPostgrest(
 		boardRoutes({
 			"projects.project_stages": (req: FakeRequest) =>
@@ -1010,7 +1012,7 @@ Deno.test("fetchBoardPage THROWS when the stages read fails", async () => {
 	);
 });
 
-Deno.test("fetchBoardPage THROWS when the project read fails", async () => {
+test("fetchBoardPage THROWS when the project read fails", async () => {
 	await withPostgrest(
 		boardRoutes({ "projects.projects": pgFail("PGRST301", "JWT expired", 401) }),
 		async () => {
@@ -1025,7 +1027,7 @@ Deno.test("fetchBoardPage THROWS when the project read fails", async () => {
 // #endregion
 
 // #region fetchTicketLocation
-Deno.test("fetchTicketLocation resolves a ticket slug to its project's slug in two reads", async () => {
+test("fetchTicketLocation resolves a ticket slug to its project's slug in two reads", async () => {
 	await withPostgrest({
 		"projects.tickets": [{ project_id: PROJECT_UUID }],
 		"projects.projects": [{ slug: SLUG }],
@@ -1037,7 +1039,7 @@ Deno.test("fetchTicketLocation resolves a ticket slug to its project's slug in t
 	});
 });
 
-Deno.test("fetchTicketLocation refuses a malformed slug without a query, and answers null for a hidden ticket", async () => {
+test("fetchTicketLocation refuses a malformed slug without a query, and answers null for a hidden ticket", async () => {
 	await withPostgrest({ "projects.tickets": [] }, async (calls) => {
 		assertEquals(await fetchTicketLocation(OWNER, "prj-abcdefghjk"), null);
 		assertEquals(await fetchTicketLocation(OWNER, T1), null);
@@ -1054,7 +1056,7 @@ Deno.test("fetchTicketLocation refuses a malformed slug without a query, and ans
 	});
 });
 
-Deno.test("fetchTicketLocation THROWS when either read fails", async () => {
+test("fetchTicketLocation THROWS when either read fails", async () => {
 	await withPostgrest({
 		"projects.tickets": pgFail("42501", "permission denied for table tickets", 403),
 	}, async () => {
@@ -1078,7 +1080,7 @@ Deno.test("fetchTicketLocation THROWS when either read fails", async () => {
 // #endregion
 
 // #region Client side
-Deno.test("the owner of an instantiated pipeline service is its client side", () => {
+test("the owner of an instantiated pipeline service is its client side", () => {
 	assertEquals(viewerIsClientOf("service", "owner"), true);
 	assertEquals(viewerIsClientOf("service", "client"), true);
 	assertEquals(viewerIsClientOf("service", "admin"), false);
@@ -1089,7 +1091,7 @@ Deno.test("the owner of an instantiated pipeline service is its client side", ()
 // #endregion
 
 // #region Activity copy
-Deno.test("stageMoveSummary names the stage as the board does, never 'the … stage'", () => {
+test("stageMoveSummary names the stage as the board does, never 'the … stage'", () => {
 	assertEquals(
 		stageMoveSummary({ toStageId: "s", toStageName: "Another stage", toStatus: "todo" }),
 		"moved it to Another stage",
@@ -1108,7 +1110,7 @@ Deno.test("stageMoveSummary names the stage as the board does, never 'the … st
 	);
 });
 
-Deno.test("chainSummary names the hand-over when the freelancer could not carry on (#593 flag (a))", () => {
+test("chainSummary names the hand-over when the freelancer could not carry on (#593 flag (a))", () => {
 	assertEquals(
 		chainSummary("chain_held", "Build", "no_seat"),
 		"moved it on to Build, open to claim, as its freelancer has no seat there",
@@ -1127,7 +1129,7 @@ Deno.test("chainSummary names the hand-over when the freelancer could not carry 
 	);
 });
 
-Deno.test("chainSummary names the next stage, or says 'the next stage' when it cannot", () => {
+test("chainSummary names the next stage, or says 'the next stage' when it cannot", () => {
 	assertEquals(chainSummary("chain_held", "Build"), "held its escrow for Build on approval");
 	assertEquals(chainSummary("chain_held", null), "held its escrow for the next stage on approval");
 	assertEquals(chainSummary("chain_off", "Build"), "moved it on to Build, to be funded there");
@@ -1136,7 +1138,7 @@ Deno.test("chainSummary names the next stage, or says 'the next stage' when it c
 // #endregion
 
 // #region Attachment history (Decision #679)
-Deno.test("a ticket's file history reads as what was done, counted from the row", () => {
+test("a ticket's file history reads as what was done, counted from the row", () => {
 	assertEquals(
 		attachmentSummary("attachment_added", { count: 1, file_ids: ["a"] }),
 		"attached a file",
@@ -1153,7 +1155,7 @@ Deno.test("a ticket's file history reads as what was done, counted from the row"
 	);
 });
 
-Deno.test("a count that is missing or malformed reads as one file, never a wrong number", () => {
+test("a count that is missing or malformed reads as one file, never a wrong number", () => {
 	assertEquals(attachmentSummary("attachment_added", null), "attached a file");
 	assertEquals(attachmentSummary("attachment_removed", { count: "7" }), "removed a file");
 	assertEquals(attachmentSummary("attachment", { count: 0 }), "attached a file");

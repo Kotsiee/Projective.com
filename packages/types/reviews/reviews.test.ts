@@ -6,6 +6,7 @@ import {
 	reviewStateOf,
 	SubmitReviewInputSchema,
 } from "./mod.ts";
+import { test } from "@projective/testing";
 
 const COMMENT =
 	"A clear brief, a handoff our team could build from, and every question answered inside a day.....";
@@ -46,7 +47,7 @@ function review(
 	};
 }
 
-Deno.test("reviews: a reviewable's state follows its review and its window", () => {
+test("reviews: a reviewable's state follows its review and its window", () => {
 	assertEquals(reviewStateOf(item(null)), "open");
 	assertEquals(reviewStateOf(item(null, false)), "closed");
 	assertEquals(reviewStateOf(item(review())), "reviewed");
@@ -54,7 +55,7 @@ Deno.test("reviews: a reviewable's state follows its review and its window", () 
 	assertEquals(reviewStateOf(item(review({ withdrawn: true, editable: false }))), "withdrawn");
 });
 
-Deno.test("reviews: a submission needs 100 characters, half stars, and drops an empty headline", () => {
+test("reviews: a submission needs 100 characters, half stars, and drops an empty headline", () => {
 	const base = {
 		anchorKind: "project",
 		anchorId: "22222222-2222-4222-8222-222222222222",
@@ -83,7 +84,7 @@ Deno.test("reviews: a submission needs 100 characters, half stars, and drops an 
 	);
 });
 
-Deno.test("reviews: a reply is 1 to 1,000 characters", () => {
+test("reviews: a reply is 1 to 1,000 characters", () => {
 	assertEquals(ReviewReplyInputSchema.safeParse({ body: "Thank you." }).success, true);
 	assertEquals(ReviewReplyInputSchema.safeParse({ body: "   " }).success, false);
 	assertEquals(ReviewReplyInputSchema.safeParse({ body: "x".repeat(1001) }).success, false);

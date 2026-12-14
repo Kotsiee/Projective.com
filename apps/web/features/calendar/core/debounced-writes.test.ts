@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { type DebounceClock, debouncedWrites } from "./debounced-writes.ts";
+import { test } from "@projective/testing";
 
 /** A clock that only moves when the test says so. */
 function fakeClock(): DebounceClock & { advance(ms: number): void } {
@@ -36,7 +37,7 @@ function harness() {
 	return { clock, sent, writes };
 }
 
-Deno.test("a quick run of changes to one key is sent once, merged, after the key goes quiet", () => {
+test("a quick run of changes to one key is sent once, merged, after the key goes quiet", () => {
 	const { clock, sent, writes } = harness();
 	writes.schedule("a", ["teal"]);
 	clock.advance(300);
@@ -52,7 +53,7 @@ Deno.test("a quick run of changes to one key is sent once, merged, after the key
 	assertFalse(writes.pending("a"));
 });
 
-Deno.test("each key waits on its own", () => {
+test("each key waits on its own", () => {
 	const { clock, sent, writes } = harness();
 	writes.schedule("a", ["1"]);
 	clock.advance(400);
@@ -63,7 +64,7 @@ Deno.test("each key waits on its own", () => {
 	assertEquals(sent, [["a", ["1"]], ["b", ["2"]]]);
 });
 
-Deno.test("flush sends what is waiting now, and nothing twice", () => {
+test("flush sends what is waiting now, and nothing twice", () => {
 	const { clock, sent, writes } = harness();
 	writes.schedule("a", ["1"]);
 	writes.schedule("b", ["2"]);
@@ -77,7 +78,7 @@ Deno.test("flush sends what is waiting now, and nothing twice", () => {
 	assertEquals(sent.length, 2);
 });
 
-Deno.test("a change made after a send starts a new write", () => {
+test("a change made after a send starts a new write", () => {
 	const { clock, sent, writes } = harness();
 	writes.schedule("a", ["1"]);
 	clock.advance(500);

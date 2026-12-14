@@ -3,6 +3,7 @@ import type { CalendarEvent } from "@projective/types/scheduling";
 import { addZonedDays, zonedParts, zonedTimeToMs } from "@ui/calendar/core/time.ts";
 import type { CalendarRange } from "@ui/calendar/core/types.ts";
 import { eventsForRange, firstOccurrence, listRows, spreadDaily } from "./event-series.ts";
+import { test } from "@projective/testing";
 
 const TZ = "Europe/London";
 const midnight = (d: number) => zonedTimeToMs(2026, 10, d, 0, 0, TZ);
@@ -28,7 +29,7 @@ const week: CalendarRange = {
 	allDay: true,
 };
 
-Deno.test("eventsForRange — a spanning range is one all-day event over every day", () => {
+test("eventsForRange — a spanning range is one all-day event over every day", () => {
 	const made = eventsForRange(week, "Leave", TZ, mint);
 	assertEquals(made.length, 1);
 	assertEquals(made[0].title, "Leave");
@@ -36,7 +37,7 @@ Deno.test("eventsForRange — a spanning range is one all-day event over every d
 	assertEquals(made[0].end - made[0].start, 5 * 86_400_000);
 });
 
-Deno.test("eventsForRange — a daily range is one timed event per day", () => {
+test("eventsForRange — a daily range is one timed event per day", () => {
 	const daily = { ...week, daily: { startMinute: 9 * 60 + 30, endMinute: 10 * 60 } };
 	const made = eventsForRange(daily, "Stand-up", TZ, mint);
 	assertEquals(made.map((e) => hhmm(e.start)), [
@@ -50,14 +51,14 @@ Deno.test("eventsForRange — a daily range is one timed event per day", () => {
 	assertEquals(new Set(made.map((e) => e.id)).size, 5);
 });
 
-Deno.test("firstOccurrence — the full modal opens on the series' first day", () => {
+test("firstOccurrence — the full modal opens on the series' first day", () => {
 	const daily = { ...week, daily: { startMinute: 14 * 60, endMinute: 15 * 60 } };
 	const first = firstOccurrence(daily, TZ);
 	assertEquals(hhmm(first.start), "5 14:00");
 	assertEquals(hhmm(first.end), "5 15:00");
 });
 
-Deno.test("listRows — a series is one row, on its next occurrence", () => {
+test("listRows — a series is one row, on its next occurrence", () => {
 	const day = (d: number) => midnight(d) + 9 * 3_600_000;
 	const at = (id: string, d: number, over: Partial<CalendarEvent> = {}) => ({
 		...mint({ start: day(d), end: day(d) + 3_600_000 }),
@@ -80,7 +81,7 @@ Deno.test("listRows — a series is one row, on its next occurrence", () => {
 	assertEquals(ids("series-1"), ["series-1", "alone", "other-2"]);
 });
 
-Deno.test("spreadDaily — an edit's time of day and length carry to every day", () => {
+test("spreadDaily — an edit's time of day and length carry to every day", () => {
 	const edited = mint({
 		start: zonedTimeToMs(2026, 10, 5, 11, 15, TZ),
 		end: zonedTimeToMs(2026, 10, 5, 12, 45, TZ),

@@ -25,6 +25,8 @@ import { DEMO_BOARD } from "../core/demos/board-fixtures.ts";
 import { DEMO_TITLE_ID, DemoStageHeader, DemoStageView } from "./DemoStageView.tsx";
 import { BoardPicture } from "./demos/BoardPicture.tsx";
 import { BookingPoster } from "./demos/BookingPicture.tsx";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region Fixtures
 const FEE_BP = 500;
@@ -119,7 +121,7 @@ function count(hay: string, needle: string): number {
 // #endregion
 
 // #region Head
-Deno.test("one h2 under the section header, labelling the section, and the notes always shown", () => {
+test("one h2 under the section header, labelling the section, and the notes always shown", () => {
 	const html = render();
 	assertEquals(count(html, "<h2"), 1);
 	assertEquals(count(html, "<h1"), 0, "the page's one h1 is the hero's");
@@ -132,7 +134,7 @@ Deno.test("one h2 under the section header, labelling the section, and the notes
 // #endregion
 
 // #region Tabs
-Deno.test("a tablist of four tabs, each a link that opens its tab with no JavaScript", () => {
+test("a tablist of four tabs, each a link that opens its tab with no JavaScript", () => {
 	const html = render();
 	assertEquals(tagsWith(html, "role", "tablist").length, 1);
 	assertEquals(attrOf(tagsWith(html, "role", "tablist")[0], "aria-label"), "Examples");
@@ -148,7 +150,7 @@ Deno.test("a tablist of four tabs, each a link that opens its tab with no JavaSc
 	});
 });
 
-Deno.test("server-rendered, every tab is its own tab stop: with no JavaScript all four are reachable", () => {
+test("server-rendered, every tab is its own tab stop: with no JavaScript all four are reachable", () => {
 	for (const active of DEMO_IDS) {
 		const tabs = tagsWith(render({ active }), "role", "tab");
 		const selected = tabs.filter((tab) => attrOf(tab, "aria-selected") === "true");
@@ -161,7 +163,7 @@ Deno.test("server-rendered, every tab is its own tab stop: with no JavaScript al
 	}
 });
 
-Deno.test("hydrated, exactly the open tab holds the roving tab stop, deep links included", () => {
+test("hydrated, exactly the open tab holds the roving tab stop, deep links included", () => {
 	for (const active of DEMO_IDS) {
 		const tabs = tagsWith(render({ active, roving: true }), "role", "tab");
 		const selected = tabs.filter((tab) => attrOf(tab, "aria-selected") === "true");
@@ -177,7 +179,7 @@ Deno.test("hydrated, exactly the open tab holds the roving tab stop, deep links 
 // #endregion
 
 // #region Panels
-Deno.test("one panel per tab, tied to its tab, every closed one hidden", () => {
+test("one panel per tab, tied to its tab, every closed one hidden", () => {
 	for (const active of DEMO_IDS) {
 		const panels = tagsWith(render({ active }), "role", "tabpanel");
 		assertEquals(panels.length, 4);
@@ -192,7 +194,7 @@ Deno.test("one panel per tab, tied to its tab, every closed one hidden", () => {
 	}
 });
 
-Deno.test("every panel reserves its viewport and carries its crawlable description and caption", () => {
+test("every panel reserves its viewport and carries its crawlable description and caption", () => {
 	const html = render();
 	assertEquals(tagsWith(html, "data-state", "poster").length, 4, "no viewport is missing");
 	for (const id of DEMO_IDS) {
@@ -214,7 +216,7 @@ Deno.test("every panel reserves its viewport and carries its crawlable descripti
 	}
 });
 
-Deno.test("the Work board's poster is the real kanban, held still and named as one picture", () => {
+test("the Work board's poster is the real kanban, held still and named as one picture", () => {
 	const board = panelOf(render(), "board");
 	assertMatch(board, new RegExp(`role="img" aria-label="${BOARD_POSTER_LABEL}"`));
 	assert(board.includes("inert"));
@@ -233,7 +235,7 @@ Deno.test("the Work board's poster is the real kanban, held still and named as o
 	assertMatch(poster, /data-lane="1"/);
 });
 
-Deno.test("every poster is a server-rendered still of its demo, named as one picture — no placeholder", () => {
+test("every poster is a server-rendered still of its demo, named as one picture — no placeholder", () => {
 	const html = render({ active: "booking" });
 	assertFalse(html.includes("placehold.co"), "§8: the placeholders are retired");
 	for (const id of DEMO_IDS) {
@@ -249,14 +251,14 @@ Deno.test("every poster is a server-rendered still of its demo, named as one pic
 	assertFalse(/<button|<select|role="button"|tabindex=/.test(still), "nothing to press");
 });
 
-Deno.test("DemoStage hands every poster to the island, each the demo's own server-rendered parts", () => {
-	const source = Deno.readTextFileSync(new URL("./DemoStage.tsx", import.meta.url));
+test("DemoStage hands every poster to the island, each the demo's own server-rendered parts", () => {
+	const source = readFileSync(new URL("./DemoStage.tsx", import.meta.url), "utf8");
 	assert(source.includes("paymentsPoster={<PaymentsPoster feeBp={feeBp} />}"));
 	assert(source.includes("bookingPoster={<BookingPoster />}"));
 	assert(source.includes("splitsPoster={<TeamPayPoster feeBp={feeBp} />}"));
 });
 
-Deno.test("no fee from the server: every description drops its fee clause", () => {
+test("no fee from the server: every description drops its fee clause", () => {
 	const html = render({ feeBp: null });
 	for (const id of DEMO_IDS) {
 		assertFalse(/fee/.test(demoDescription(id, null)));
@@ -266,7 +268,7 @@ Deno.test("no fee from the server: every description drops its fee clause", () =
 // #endregion
 
 // #region Controls
-Deno.test("Start again keeps its room on the server but is not shown until a demo is live", () => {
+test("Start again keeps its room on the server but is not shown until a demo is live", () => {
 	const html = render();
 	const resets = tagsWith(html, "data-ready", "false");
 	assertEquals(resets.length, 4);
@@ -277,7 +279,7 @@ Deno.test("Start again keeps its room on the server but is not shown until a dem
 	assert(html.includes(">Start again</button>"));
 });
 
-Deno.test("live: the open panel shows the demo, keeps its description quietly, and can reset", () => {
+test("live: the open panel shows the demo, keeps its description quietly, and can reset", () => {
 	const html = render({ live: <div id="live-demo" />, onReset: () => {} });
 	const board = panelOf(html, "board");
 	assert(board.includes('<div id="live-demo"></div>'));
@@ -291,7 +293,7 @@ Deno.test("live: the open panel shows the demo, keeps its description quietly, a
 	assertEquals(tagsWith(html, "data-state", "poster").length, 3);
 });
 
-Deno.test("the host's live region is polite and starts silent", () => {
+test("the host's live region is polite and starts silent", () => {
 	const html = render();
 	assertMatch(
 		html,
@@ -299,8 +301,8 @@ Deno.test("the host's live region is polite and starts silent", () => {
 	);
 });
 
-Deno.test("DemoStage composes exactly these parts around the island", () => {
-	const source = Deno.readTextFileSync(new URL("./DemoStage.tsx", import.meta.url));
+test("DemoStage composes exactly these parts around the island", () => {
+	const source = readFileSync(new URL("./DemoStage.tsx", import.meta.url), "utf8");
 	assert(
 		source.includes(
 			'<section id={DEMO_SECTION_ID} class="lp-demo" aria-labelledby={DEMO_TITLE_ID}>',

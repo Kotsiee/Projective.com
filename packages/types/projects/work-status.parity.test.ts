@@ -16,6 +16,7 @@ import {
 	WORK_LOCKED_STATUSES,
 	WORK_STATUSES,
 } from "./work-status.ts";
+import { test } from "@projective/testing";
 
 // #region The matrix
 interface MatrixRow {
@@ -73,18 +74,18 @@ const SETS: Sets = {
 // #endregion
 
 // #region Parity
-Deno.test("work-status parity: the probe's table names every ticket status once", () => {
+test("work-status parity: the probe's table names every ticket status once", () => {
 	const rows = readMatrix();
 	assertEquals(rows.map((r) => r.status), [...TicketStatus.options]);
 });
 
-Deno.test("work-status parity: the TypeScript sets answer every row as the SQL predicates do", () => {
+test("work-status parity: the TypeScript sets answer every row as the SQL predicates do", () => {
 	assertEquals(mismatches(readMatrix(), SETS), []);
 });
 
 for (const row of readMatrix()) {
 	const status = row.status as TicketStatus;
-	Deno.test(`work-status parity: ${status} — the predicates and the card rule agree`, () => {
+	test(`work-status parity: ${status} — the predicates and the card rule agree`, () => {
 		assertEquals(isWorkStatus(status), row.inWork);
 		assertEquals(isWorkLockedStatus(status), row.workLocked);
 		assertEquals(ticketWorkLocked({ claimed: true, status }), row.workLocked);
@@ -96,7 +97,7 @@ for (const row of readMatrix()) {
 	});
 }
 
-Deno.test("work-status parity: a status added to one side only is caught", () => {
+test("work-status parity: a status added to one side only is caught", () => {
 	const rows = readMatrix();
 	const plus = (set: ReadonlySet<string>, status: string) => new Set([...set, status]);
 	assertEquals(mismatches(rows, { ...SETS, work: plus(SETS.work, "completed") }), [
@@ -112,7 +113,7 @@ Deno.test("work-status parity: a status added to one side only is caught", () =>
 // #endregion
 
 // #region The SQL side names each set once
-Deno.test("work-status parity: 00001140 restates none of the three sets inline", () => {
+test("work-status parity: 00001140 restates none of the three sets inline", () => {
 	const sql = readRepoFile(
 		"supabase/migrations/00001140_functions_projects_automation_workload.sql",
 	)

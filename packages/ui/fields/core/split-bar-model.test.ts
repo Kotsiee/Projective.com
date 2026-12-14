@@ -14,6 +14,7 @@ import {
 	type SplitSegment,
 	splitTotal,
 } from "./split-bar-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The split model is the only place `SplitBar` decides what a share becomes, so the invariant is
@@ -45,7 +46,7 @@ function rng(seed: number): () => number {
 // #endregion
 
 // #region Invariant
-Deno.test("sum stays exactly 10 000 over 10k random drags, nudges and keys", () => {
+test("sum stays exactly 10 000 over 10k random drags, nudges and keys", () => {
 	const rand = rng(0x5b17);
 	let split: readonly SplitSegment[] = [
 		seg("a", 2000),
@@ -81,7 +82,7 @@ Deno.test("sum stays exactly 10 000 over 10k random drags, nudges and keys", () 
 	}
 });
 
-Deno.test("assertBalancedSplit rejects drift, fractions and negatives", () => {
+test("assertBalancedSplit rejects drift, fractions and negatives", () => {
 	assertBalancedSplit(three());
 	assertThrows(() => assertBalancedSplit([seg("a", 5000), seg("b", 4999)]));
 	assertThrows(() => assertBalancedSplit([seg("a", 5000.5), seg("b", 4999.5)]));
@@ -89,7 +90,7 @@ Deno.test("assertBalancedSplit rejects drift, fractions and negatives", () => {
 	assertThrows(() => assertBalancedSplit([]));
 });
 
-Deno.test("an unbalanced input (server drift) locks every handle rather than compounding it", () => {
+test("an unbalanced input (server drift) locks every handle rather than compounding it", () => {
 	const drifted = [seg("a", 5000), seg("b", 4000)];
 	assert(handleRange(drifted, 0).locked);
 	assertStrictEquals(nudgeHandle(drifted, 0, 100), drifted);
@@ -97,14 +98,14 @@ Deno.test("an unbalanced input (server drift) locks every handle rather than com
 // #endregion
 
 // #region Neighbour-only moves
-Deno.test("a handle trades only between its two neighbours", () => {
+test("a handle trades only between its two neighbours", () => {
 	const out = setHandle(three(), 0, 5000);
 	assertEquals(out.map((s) => s.bp), [5000, 3250, 1750]);
 	const out2 = setHandle(three(), 1, 1000);
 	assertEquals(out2.map((s) => s.bp), [4250, 1000, 4750]);
 });
 
-Deno.test("dragHandleTo places the boundary absolutely and is idempotent", () => {
+test("dragHandleTo places the boundary absolutely and is idempotent", () => {
 	const once = dragHandleTo(three(), 1, 9000);
 	assertEquals(once.map((s) => s.bp), [4250, 4750, 1000]);
 	assertEquals(boundaryAt(once, 1), 9000);
@@ -114,14 +115,14 @@ Deno.test("dragHandleTo places the boundary absolutely and is idempotent", () =>
 	assertEquals(dragHandleTo(three(), 0, 3333.6).map((s) => s.bp), [3334, 4916, 1750]);
 });
 
-Deno.test("dragging past the pair clamps at the pair's ends", () => {
+test("dragging past the pair clamps at the pair's ends", () => {
 	assertEquals(dragHandleTo(three(), 0, -500).map((s) => s.bp), [0, 8250, 1750]);
 	assertEquals(dragHandleTo(three(), 0, 99_999).map((s) => s.bp), [8250, 0, 1750]);
 });
 // #endregion
 
 // #region Held + min
-Deno.test("a held neighbour locks the handle on both sides and is never changed", () => {
+test("a held neighbour locks the handle on both sides and is never changed", () => {
 	const split = [seg("a", 3000), seg("b", 3000, { held: true }), seg("c", 4000)];
 	assert(handleRange(split, 0).locked);
 	assert(handleRange(split, 1).locked);
@@ -130,7 +131,7 @@ Deno.test("a held neighbour locks the handle on both sides and is never changed"
 	assertStrictEquals(keyToSplit(split, 0, { key: "End" }), split);
 });
 
-Deno.test("min floors clamp both neighbours", () => {
+test("min floors clamp both neighbours", () => {
 	const split = [seg("a", 5000, { min: 1000 }), seg("b", 5000, { min: 2500 })];
 	const range = handleRange(split, 0);
 	assertEquals([range.min, range.max, range.locked], [1000, 7500, false]);
@@ -138,14 +139,14 @@ Deno.test("min floors clamp both neighbours", () => {
 	assertEquals(setHandle(split, 0, 10_000).map((s) => s.bp), [7500, 2500]);
 });
 
-Deno.test("floors that leave no room lock the handle", () => {
+test("floors that leave no room lock the handle", () => {
 	const split = [seg("a", 5000, { min: 5000 }), seg("b", 5000, { min: 5000 })];
 	assert(handleRange(split, 0).locked);
 });
 // #endregion
 
 // #region Keyboard
-Deno.test("arrows step 1%, Shift 0.1%, Page 10%, Home/End to the floor/ceiling", () => {
+test("arrows step 1%, Shift 0.1%, Page 10%, Home/End to the floor/ceiling", () => {
 	const k = (key: string, shiftKey = false, rtl = false) =>
 		keyToSplit(three(), 0, { key, shiftKey, rtl })?.map((s) => s.bp);
 	assertEquals(k("ArrowRight"), [4350, 3900, 1750]);
@@ -160,7 +161,7 @@ Deno.test("arrows step 1%, Shift 0.1%, Page 10%, Home/End to the floor/ceiling",
 	assertEquals(keyToSplit(three(), 0, { key: "Tab" }), null);
 });
 
-Deno.test("horizontal arrows follow the reading direction under RTL; vertical ones do not", () => {
+test("horizontal arrows follow the reading direction under RTL; vertical ones do not", () => {
 	const k = (key: string) => keyToSplit(three(), 0, { key, rtl: true })?.map((s) => s.bp);
 	assertEquals(k("ArrowRight"), [4150, 4100, 1750]);
 	assertEquals(k("ArrowLeft"), [4350, 3900, 1750]);
@@ -169,7 +170,7 @@ Deno.test("horizontal arrows follow the reading direction under RTL; vertical on
 // #endregion
 
 // #region Text
-Deno.test("value text and label name both neighbours with two-decimal percentages", () => {
+test("value text and label name both neighbours with two-decimal percentages", () => {
 	assertEquals(formatSplitPercent(4250), "42.50%");
 	assertEquals(formatSplitPercent(1), "0.01%");
 	assertEquals(handleValueText(three(), 1), "B 40.00% · C 17.50%");

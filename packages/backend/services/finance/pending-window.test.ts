@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { PendingReleaseSchema } from "@projective/types/finance";
 import { clearingKindLabel, type PendingRowRaw, stillClearing } from "./pending-window.ts";
+import { test } from "@projective/testing";
 
 const raw = (over: Partial<PendingRowRaw> = {}): PendingRowRaw => ({
 	id: "p1",
@@ -15,17 +16,17 @@ const raw = (over: Partial<PendingRowRaw> = {}): PendingRowRaw => ({
 	...over,
 });
 
-Deno.test("stillClearing keeps an untouched release at its full amount", () => {
+test("stillClearing keeps an untouched release at its full amount", () => {
 	assertEquals(stillClearing([raw()]).map((p) => p.amount_cents), [10_000]);
 });
 
-Deno.test("stillClearing counts only what a chargeback left", () => {
+test("stillClearing counts only what a chargeback left", () => {
 	assertEquals(stillClearing([raw({ recovered_cents: 2_500 })]).map((p) => p.amount_cents), [
 		7_500,
 	]);
 });
 
-Deno.test("stillClearing drops a row a chargeback emptied", () => {
+test("stillClearing drops a row a chargeback emptied", () => {
 	assertEquals(
 		stillClearing([raw({ recovered_cents: 10_000 }), raw({ id: "p2", amount_cents: 300 })]).map((
 			p,
@@ -36,7 +37,7 @@ Deno.test("stillClearing drops a row a chargeback emptied", () => {
 	);
 });
 
-Deno.test("stillClearing reads bigint strings and clamps a nonsense recovery", () => {
+test("stillClearing reads bigint strings and clamps a nonsense recovery", () => {
 	const rows = stillClearing([
 		raw({ amount_cents: "4200", recovered_cents: "200" }),
 		raw({ id: "p2", recovered_cents: -50 }),
@@ -45,7 +46,7 @@ Deno.test("stillClearing reads bigint strings and clamps a nonsense recovery", (
 	assertEquals(rows.map((p) => p.amount_cents), [4_000, 10_000, 10_000]);
 });
 
-Deno.test("clearingKindLabel names a sale and a release", () => {
+test("clearingKindLabel names a sale and a release", () => {
 	assertEquals(clearingKindLabel({ order_id: "o1" }), "Sale clearing");
 	assertEquals(clearingKindLabel({ order_id: null }), "Release clearing");
 });
@@ -69,7 +70,7 @@ const row = {
 	createdAt: "2026-10-13T10:00:00.000Z",
 };
 
-Deno.test("PendingReleaseSchema accepts a release keyed to one escrow", () => {
+test("PendingReleaseSchema accepts a release keyed to one escrow", () => {
 	assertEquals(PendingReleaseSchema.safeParse(row).success, true);
 	assertEquals(
 		PendingReleaseSchema.safeParse({
@@ -82,13 +83,13 @@ Deno.test("PendingReleaseSchema accepts a release keyed to one escrow", () => {
 	);
 });
 
-Deno.test("PendingReleaseSchema refuses no source, two sources and an over-recovery", () => {
+test("PendingReleaseSchema refuses no source, two sources and an over-recovery", () => {
 	assertEquals(PendingReleaseSchema.safeParse({ ...row, escrowId: null }).success, false);
 	assertEquals(PendingReleaseSchema.safeParse({ ...row, orderId: row.walletId }).success, false);
 	assertEquals(PendingReleaseSchema.safeParse({ ...row, recoveredCents: 10_001 }).success, false);
 });
 
-Deno.test("PendingReleaseSchema refuses a row on hold that names no dispute", () => {
+test("PendingReleaseSchema refuses a row on hold that names no dispute", () => {
 	assertEquals(PendingReleaseSchema.safeParse({ ...row, state: "on_hold" }).success, false);
 	assertEquals(
 		PendingReleaseSchema.safeParse({ ...row, state: "on_hold", holdChargebackId: row.walletId })

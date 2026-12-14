@@ -7,6 +7,7 @@ import {
 	previewSessionFiles,
 	revealMetaLine,
 } from "./session-files-view.ts";
+import { test } from "@projective/testing";
 
 /** The sidebar's UTC label, as `sittingLabel` writes it. */
 const WHEN = (iso: string) => {
@@ -46,15 +47,15 @@ const FILE: SessionFile = {
 	refunded: false,
 };
 
-Deno.test("a refunded sitting's file is not listed", () => {
+test("a refunded sitting's file is not listed", () => {
 	assertEquals(listedFiles([FILE, { ...FILE, fileId: "x", refunded: true }]).length, 1);
 });
 
-Deno.test("each file says where it belongs and what it is", () => {
+test("each file says where it belongs and what it is", () => {
 	assertEquals(fileMetaLine(FILE), "Session 2 · PDF · 2 KB");
 });
 
-Deno.test("a shut file says when it opens, by its policy", () => {
+test("a shut file says when it opens, by its policy", () => {
 	assertEquals(fileOpensLine(FILE, WHEN), "Opens as the session starts · Thu 3 Dec · 18:00 UTC");
 	assertEquals(
 		fileOpensLine({ ...FILE, revealPolicy: "on_session_complete" }, WHEN),
@@ -67,7 +68,7 @@ Deno.test("a shut file says when it opens, by its policy", () => {
 	assertEquals(fileOpensLine({ ...FILE, open: true }, WHEN), null);
 });
 
-Deno.test("the host's row names the sitting, its time and its files", () => {
+test("the host's row names the sitting, its time and its files", () => {
 	assertEquals(
 		revealMetaLine({
 			eventId: FILE.fileId,
@@ -81,7 +82,7 @@ Deno.test("the host's row names the sitting, its time and its files", () => {
 	);
 });
 
-Deno.test("the dev preview opens, shuts or empties the server's list, and auto leaves it", () => {
+test("the dev preview opens, shuts or empties the server's list, and auto leaves it", () => {
 	const attendee: SessionFiles = {
 		role: "attendee",
 		files: [FILE, { ...FILE, open: true, refunded: true }],

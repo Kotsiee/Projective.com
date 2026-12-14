@@ -1,6 +1,7 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { formatMoney, type FundingCharge, type StageFundingQuote } from "@projective/types/finance";
 import { stageFundingPlan, stageLockSentence } from "./stage-funding.ts";
+import { test } from "@projective/testing";
 
 function quote(over: Partial<StageFundingQuote> = {}): StageFundingQuote {
 	return {
@@ -42,7 +43,7 @@ function charge(q: StageFundingQuote, walletCovers: boolean): FundingCharge {
 	};
 }
 
-Deno.test("a wallet that covers the stage is offered first, the card always", () => {
+test("a wallet that covers the stage is offered first, the card always", () => {
 	const plan = stageFundingPlan(quote(), charge(quote(), true));
 	assertEquals(plan.blocked, null);
 	assertEquals(plan.methods, ["wallet", "card"]);
@@ -50,14 +51,14 @@ Deno.test("a wallet that covers the stage is offered first, the card always", ()
 	assertStringIncludes(plan.walletLabel, "Business wallet");
 });
 
-Deno.test("a wallet short of the stage leaves only the card — fund_stage is all or nothing", () => {
+test("a wallet short of the stage leaves only the card — fund_stage is all or nothing", () => {
 	const short = quote({ walletBalanceMinor: 119_999 });
 	assertEquals(stageFundingPlan(short, charge(short, false)).methods, ["card"]);
 	const exact = quote({ walletBalanceMinor: 120_000 });
 	assertEquals(stageFundingPlan(exact, charge(exact, true)).methods, ["wallet", "card"]);
 });
 
-Deno.test("O·WP6 L-20: the wallet is offered on the server's walletCovers, never on a client comparison", () => {
+test("O·WP6 L-20: the wallet is offered on the server's walletCovers, never on a client comparison", () => {
 	// A balance that reads as enough beside the amount is not offered when the server says it is short —
 	// the charge is judged in its own currency, which the island cannot see.
 	const rich = quote({ currency: "GBP", amountMinor: 10_000, walletBalanceMinor: 12_000 });
@@ -70,21 +71,21 @@ Deno.test("O·WP6 L-20: the wallet is offered on the server's walletCovers, neve
 	);
 });
 
-Deno.test("an individual payer's wallet is named as their own", () => {
+test("an individual payer's wallet is named as their own", () => {
 	const plan = stageFundingPlan(
 		quote({ payer: { scope: "personal", id: "00000000-0000-4000-8000-000000000004" } }),
 	);
 	assertStringIncludes(plan.walletLabel, "Your wallet");
 });
 
-Deno.test("unpriced tickets block both methods before anything is charged", () => {
+test("unpriced tickets block both methods before anything is charged", () => {
 	const one = stageFundingPlan(quote({ unpricedCount: 1 }));
 	assertEquals(one.methods, []);
 	assertStringIncludes(one.blocked ?? "", "A ticket in this stage has no price yet");
 	assertStringIncludes(stageFundingPlan(quote({ unpricedCount: 2 })).blocked ?? "", "2 tickets");
 });
 
-Deno.test("a finished stage, or one with nothing waiting, cannot be funded", () => {
+test("a finished stage, or one with nothing waiting, cannot be funded", () => {
 	assertStringIncludes(
 		stageFundingPlan(quote({ fundable: false, stageStatus: "paid" })).blocked ?? "",
 		"finished",
@@ -95,7 +96,7 @@ Deno.test("a finished stage, or one with nothing waiting, cannot be funded", () 
 	);
 });
 
-Deno.test("each outcome says where the money is", () => {
+test("each outcome says where the money is", () => {
 	assertStringIncludes(stageLockSentence("locked"), "held");
 	assertStringIncludes(stageLockSentence("declined"), "Nothing was charged");
 	assertStringIncludes(
@@ -105,7 +106,7 @@ Deno.test("each outcome says where the money is", () => {
 	assertStringIncludes(stageLockSentence("timeout"), "as soon as it clears");
 });
 
-Deno.test("the plan's figures are exact MoneyView values: the charge and the wallet's Available", () => {
+test("the plan's figures are exact MoneyView values: the charge and the wallet's Available", () => {
 	const plan = stageFundingPlan(quote(), charge(quote(), true));
 	assertEquals(plan.amount, {
 		minor: 120_000,

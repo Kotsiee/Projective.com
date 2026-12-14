@@ -9,6 +9,7 @@ import {
 	SetPresenceInputSchema,
 	syncsWithCalendar,
 } from "./presence.ts";
+import { test } from "@projective/testing";
 
 /**
  * The status model of Decision #718: five statuses, a separate calendar sync, and Available whenever
@@ -31,7 +32,7 @@ function doc(patch: Partial<PresenceDocument> = {}): PresenceDocument {
 	};
 }
 
-Deno.test("presence: five concrete statuses, no auto", () => {
+test("presence: five concrete statuses, no auto", () => {
 	assertEquals([...PRESENCE_STATUSES], ["available", "busy", "tentative", "focus", "not_working"]);
 	assertEquals(Object.keys(PRESENCE_STATUS_LABEL).includes("auto"), false);
 	assertEquals(
@@ -40,13 +41,13 @@ Deno.test("presence: five concrete statuses, no auto", () => {
 	);
 });
 
-Deno.test("presence: synced with no calendar and no hours reads Available, never nothing", () => {
+test("presence: synced with no calendar and no hours reads Available, never nothing", () => {
 	const r = effectivePresence(doc(), null, NOW);
 	assertEquals(r?.tone, "available");
 	assertEquals(r?.source, "default");
 });
 
-Deno.test("presence: an older read without the flag counts as synced", () => {
+test("presence: an older read without the flag counts as synced", () => {
 	const parsed = PresenceDocumentSchema.parse({
 		availabilityStatus: "busy",
 		availabilityNote: null,
@@ -57,7 +58,7 @@ Deno.test("presence: an older read without the flag counts as synced", () => {
 	assertEquals(syncsWithCalendar(undefined), true);
 });
 
-Deno.test("presence: synced, the calendar then the hours decide; outside hours reads Not working", () => {
+test("presence: synced, the calendar then the hours decide; outside hours reads Not working", () => {
 	const busy = doc({ calendarNow: { state: "busy", until: LATER } });
 	assertEquals(effectivePresence(busy, null, NOW)?.tone, "busy");
 	assertEquals(effectivePresence(busy, null, NOW)?.source, "calendar");
@@ -68,7 +69,7 @@ Deno.test("presence: synced, the calendar then the hours decide; outside hours r
 	assertEquals(away?.source, "hours");
 });
 
-Deno.test("presence: a status with a clear time stands over the sync until it lapses", () => {
+test("presence: a status with a clear time stands over the sync until it lapses", () => {
 	const focus = doc({
 		availabilityStatus: "focus",
 		availabilityUntil: LATER,
@@ -86,13 +87,13 @@ Deno.test("presence: a status with a clear time stands over the sync until it la
 	assertEquals([after?.tone, after?.source, after?.note], ["available", "default", null]);
 });
 
-Deno.test("presence: with the sync on, a status with no clear time is only the last pick", () => {
+test("presence: with the sync on, a status with no clear time is only the last pick", () => {
 	const last = doc({ availabilityStatus: "busy" });
 	assertEquals(manualStatusStands(last, NOW), false);
 	assertEquals(effectivePresence(last, null, NOW)?.tone, "available");
 });
 
-Deno.test("presence: with the sync off, the status stands; lapsed, it reads Available", () => {
+test("presence: with the sync off, the status stands; lapsed, it reads Available", () => {
 	const off = doc({
 		availabilityStatus: "not_working",
 		autoFromCalendar: false,
@@ -108,11 +109,11 @@ Deno.test("presence: with the sync off, the status stands; lapsed, it reads Avai
 	assertEquals([r?.tone, r?.source], ["available", "default"]);
 });
 
-Deno.test("presence: someone else's hidden status draws no dot", () => {
+test("presence: someone else's hidden status draws no dot", () => {
 	assertEquals(effectivePresence(null, null, NOW), null);
 });
 
-Deno.test("presence: the write takes the sync switch on its own", () => {
+test("presence: the write takes the sync switch on its own", () => {
 	assertEquals(SetPresenceInputSchema.safeParse({ autoFromCalendar: false }).success, true);
 	assertEquals(SetPresenceInputSchema.safeParse({ availabilityStatus: "auto" }).success, false);
 	assertEquals(SetPresenceInputSchema.safeParse({}).success, false);

@@ -1,8 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { debounce } from "./debounce.ts";
 import { fakeClock } from "./debounce.testing.ts";
+import { test } from "@projective/testing";
 
-Deno.test("debounce: a burst runs once, with the last call's arguments, after the quiet period", () => {
+test("debounce: a burst runs once, with the last call's arguments, after the quiet period", () => {
 	const clock = fakeClock();
 	const seen: string[] = [];
 	const run = debounce((value: string) => seen.push(value), 400, clock);
@@ -20,7 +21,7 @@ Deno.test("debounce: a burst runs once, with the last call's arguments, after th
 	assertEquals(run.pending, false);
 });
 
-Deno.test("debounce: cancel drops the pending call; flush runs it now", () => {
+test("debounce: cancel drops the pending call; flush runs it now", () => {
 	const clock = fakeClock();
 	const seen: number[] = [];
 	const run = debounce((value: number) => seen.push(value), 100, clock);

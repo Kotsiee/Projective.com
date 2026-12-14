@@ -10,6 +10,7 @@ import {
 	twoStepHref,
 } from "./two-step-signin.ts";
 import type { State } from "@web/utils/state.ts";
+import { test } from "@projective/testing";
 
 /**
  * The sign-in code step (Decision #612 (C)): a session whose owner uses two-step verification is
@@ -44,7 +45,7 @@ function requestWith(cookie: string): Request {
 }
 // #endregion
 
-Deno.test("two-step sign-in: only an enrolled person's aal1 session is held", () => {
+test("two-step sign-in: only an enrolled person's aal1 session is held", () => {
 	assertEquals(needsTwoStep(ENROLLED_AAL1), true);
 	assertEquals(needsTwoStep(ENROLLED_AAL2), false);
 	assertEquals(needsTwoStep(PLAIN_AAL1), false);
@@ -52,7 +53,7 @@ Deno.test("two-step sign-in: only an enrolled person's aal1 session is held", ()
 	assertEquals(needsTwoStep(undefined), false);
 });
 
-Deno.test("two-step sign-in: a held session round-trips, and only the factor routes receive it", () => {
+test("two-step sign-in: a held session round-trips, and only the factor routes receive it", () => {
 	const req = new Request("http://localhost:3000/api/auth/login");
 	const set = holdSessionCookie(req, {
 		accessToken: ENROLLED_AAL1,
@@ -75,7 +76,7 @@ Deno.test("two-step sign-in: a held session round-trips, and only the factor rou
 	assertEquals(readHeldSession(requestWith(`${TWO_STEP_PENDING_COOKIE}=not-base64!`)), null);
 });
 
-Deno.test("two-step sign-in: the factor routes act as the held session when there is one", () => {
+test("two-step sign-in: the factor routes act as the held session when there is one", () => {
 	const req = new Request("http://localhost:3000/api/auth/mfa/factors");
 	const set = holdSessionCookie(req, { accessToken: ENROLLED_AAL1, refreshToken: "r-1" });
 	const value = set.slice(TWO_STEP_PENDING_COOKIE.length + 1, set.indexOf(";"));
@@ -93,7 +94,7 @@ Deno.test("two-step sign-in: the factor routes act as the held session when ther
 	assertEquals([plain.held, plain.actor.userId], [null, "u-2"]);
 });
 
-Deno.test("two-step sign-in: an old aal1 session of an enrolled person owes its code; the step keeps redirectTo", () => {
+test("two-step sign-in: an old aal1 session of an enrolled person owes its code; the step keeps redirectTo", () => {
 	assertEquals(owesTwoStep({ twoStep: true, aal: "aal1" } as never), true);
 	assertEquals(owesTwoStep({ twoStep: true, aal: "aal2" } as never), false);
 	// A stub session's token says nothing: no gate.

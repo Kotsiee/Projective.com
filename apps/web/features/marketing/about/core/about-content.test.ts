@@ -9,6 +9,8 @@ import {
 	ABOUT_QUOTE,
 	ABOUT_TOUR_COPY,
 } from "./about-content.ts";
+import { test } from "@projective/testing";
+import { stat } from "node:fs/promises";
 
 /**
  * The page's claims, pinned: every public sentence of `/about` lives in `about-content.ts`, and these
@@ -32,7 +34,7 @@ function allCopy(): string {
 	].join("\n");
 }
 
-Deno.test("about-content: the friction and the model are four short statements each", () => {
+test("about-content: the friction and the model are four short statements each", () => {
 	assertEquals(ABOUT_CONTRAST.map((s) => s.label), ["The friction", "The model"]);
 	for (const side of ABOUT_CONTRAST) {
 		assertEquals(side.statements.length, 4);
@@ -40,11 +42,11 @@ Deno.test("about-content: the friction and the model are four short statements e
 	}
 });
 
-Deno.test("about-content: the standfirst is two sentences", () => {
+test("about-content: the standfirst is two sentences", () => {
 	assertEquals(ABOUT_HERO.standfirst.split(/(?<=[.!?])\s+/).length, 2);
 });
 
-Deno.test("about-content: no certification, compliance badge or invented vocabulary is claimed", () => {
+test("about-content: no certification, compliance badge or invented vocabulary is claimed", () => {
 	const text = allCopy();
 	for (
 		const banned of [
@@ -62,7 +64,7 @@ Deno.test("about-content: no certification, compliance badge or invented vocabul
 	}
 });
 
-Deno.test("about-content: no placeholder founder is published — the list waits for the real ones", async () => {
+test("about-content: no placeholder founder is published — the list waits for the real ones", async () => {
 	// Empty today (the band is not drawn); any founder added later is a real person with a real,
 	// web-served portrait — never "XXXX" copy, never a stock image from /test_images.
 	assertEquals(ABOUT_FOUNDERS.length, 0);
@@ -72,13 +74,13 @@ Deno.test("about-content: no placeholder founder is published — the list waits
 		}
 		assertEquals(founder.avatar.src.startsWith("/test_images/"), false, founder.avatar.src);
 		const file = new URL(`../../../../static${founder.avatar.src}`, import.meta.url);
-		const info = await Deno.stat(file);
-		assertEquals(info.isFile, true, founder.avatar.src);
+		const info = await stat(file);
+		assertEquals(info.isFile(), true, founder.avatar.src);
 		assertEquals(founder.avatar.w > 0 && founder.avatar.h > 0, true);
 	}
 });
 
-Deno.test("about-content: credentials link only to the fixed legal slugs, or not at all", () => {
+test("about-content: credentials link only to the fixed legal slugs, or not at all", () => {
 	const LEGAL = new Set([
 		"terms",
 		"privacy",
@@ -96,14 +98,14 @@ Deno.test("about-content: credentials link only to the fixed legal slugs, or not
 	}
 });
 
-Deno.test("about-content: the walkthrough leads on to the features index", () => {
+test("about-content: the walkthrough leads on to the features index", () => {
 	assertEquals(ABOUT_TOUR_COPY.more, {
 		label: "See everything Projective does",
 		href: "/features",
 	});
 });
 
-Deno.test("about-content: the closing band's actions", () => {
+test("about-content: the closing band's actions", () => {
 	assertEquals(ABOUT_CTA.primary.guestHref, "/join");
 	assertEquals(ABOUT_CTA.primary.memberHref, "/projects?create=1");
 	assertEquals(ABOUT_CTA.secondary.href, "/contact?intent=sales");

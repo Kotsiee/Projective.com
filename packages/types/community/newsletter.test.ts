@@ -29,6 +29,8 @@ import {
 	NewsletterUnsubscribeReason,
 	NewsletterUnsubscribeRpcResultSchema,
 } from "./newsletter.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The newsletter's Zod SSOT against its request contract and against the table's CHECKs. The CHECK
@@ -40,12 +42,13 @@ const MIGRATION = new URL(
 	"../../../supabase/migrations/00000025_tables_community.sql",
 	import.meta.url,
 );
-const sql = Deno.readTextFileSync(MIGRATION).replace(/\r\n/g, "\n");
-const writer = Deno.readTextFileSync(
+const sql = readFileSync(MIGRATION, "utf8").replace(/\r\n/g, "\n");
+const writer = readFileSync(
 	new URL(
 		"../../../supabase/migrations/00001320_functions_editorial_community.sql",
 		import.meta.url,
 	),
+	"utf8",
 ).replace(/\r\n/g, "\n");
 
 /** The quoted literals inside the first `ARRAY[…]` / `IN (…)` following `marker`. */
@@ -58,12 +61,12 @@ function literalsAfter(marker: string, open: string, close: string): string[] {
 }
 
 // #region Request shape
-Deno.test("topic is optional and defaults to the platform newsletter", () => {
+test("topic is optional and defaults to the platform newsletter", () => {
 	const parsed = NewsletterSubscribeSchema.parse({ email: "a@b.co" });
 	assertEquals(parsed, { email: "a@b.co", source: "footer", topic: "general" });
 });
 
-Deno.test("the changelog topic is accepted", () => {
+test("the changelog topic is accepted", () => {
 	const parsed = NewsletterSubscribeSchema.parse({
 		email: "  reader@example.com ",
 		source: "landing",
@@ -73,7 +76,7 @@ Deno.test("the changelog topic is accepted", () => {
 	assertEquals(parsed.email, "reader@example.com");
 });
 
-Deno.test("an unknown topic or source is refused, naming the field", () => {
+test("an unknown topic or source is refused, naming the field", () => {
 	const topic = NewsletterSubscribeSchema.safeParse({ email: "a@b.co", topic: "weekly" });
 	assertFalse(topic.success);
 	assertEquals(topic.error.issues[0].path, ["topic"]);
@@ -83,7 +86,7 @@ Deno.test("an unknown topic or source is refused, naming the field", () => {
 	assertEquals(source.error.issues[0].path, ["source"]);
 });
 
-Deno.test("the changelog's capture is its own source", () => {
+test("the changelog's capture is its own source", () => {
 	const parsed = NewsletterSubscribeSchema.parse({
 		email: "reader@example.com",
 		source: "changelog",
@@ -92,13 +95,13 @@ Deno.test("the changelog's capture is its own source", () => {
 	assertEquals([parsed.source, parsed.topic], ["changelog", "changelog"]);
 });
 
-Deno.test("a malformed address is still refused on the email field", () => {
+test("a malformed address is still refused on the email field", () => {
 	const parsed = NewsletterSubscribeSchema.safeParse({ email: "not-an-address", topic: "general" });
 	assertFalse(parsed.success);
 	assertEquals(parsed.error.issues[0].path, ["email"]);
 });
 
-Deno.test("an address over 254 characters is a field error; 254 is accepted", () => {
+test("an address over 254 characters is a field error; 254 is accepted", () => {
 	const at = (n: number) => `${"a".repeat(n - "@example.com".length)}@example.com`;
 	assert(NewsletterSubscribeSchema.safeParse({ email: at(NEWSLETTER_EMAIL_MAX) }).success);
 	const long = NewsletterSubscribeSchema.safeParse({ email: at(NEWSLETTER_EMAIL_MAX + 1) });
@@ -111,29 +114,29 @@ Deno.test("an address over 254 characters is a field error; 254 is accepted", ()
 // #endregion
 
 // #region Twins of the table
-Deno.test("NEWSLETTER_TOPICS mirrors newsletter_subscriptions_topics_check value for value", () => {
+test("NEWSLETTER_TOPICS mirrors newsletter_subscriptions_topics_check value for value", () => {
 	const allowed = literalsAfter("topics <@ ARRAY[", "ARRAY[", "]");
 	assertEquals([...NEWSLETTER_TOPICS], allowed);
 	assertEquals(NewsletterTopic.options, allowed);
 	assert(sql.includes("topics text[] NOT NULL DEFAULT ARRAY['general']::text[]"));
 });
 
-Deno.test("a pending re-subscribe holds the same topic set as the row's topics", () => {
+test("a pending re-subscribe holds the same topic set as the row's topics", () => {
 	const allowed = literalsAfter("resubscribe_topics <@ ARRAY[", "ARRAY[", "]");
 	assertEquals([...NEWSLETTER_TOPICS], allowed);
 });
 
-Deno.test("NEWSLETTER_EMAIL_MAX is the table's CHECK and the writer's guard", () => {
+test("NEWSLETTER_EMAIL_MAX is the table's CHECK and the writer's guard", () => {
 	assert(sql.includes(`CHECK (char_length(email) <= ${NEWSLETTER_EMAIL_MAX})`));
 	assert(writer.includes(`char_length(v_email) > ${NEWSLETTER_EMAIL_MAX}`));
 });
 
-Deno.test("NewsletterSource mirrors newsletter_subscriptions_source_check value for value", () => {
+test("NewsletterSource mirrors newsletter_subscriptions_source_check value for value", () => {
 	const allowed = literalsAfter("newsletter_subscriptions_source_check CHECK", "IN (", ")");
 	assertEquals(NewsletterSource.options, allowed);
 });
 
-Deno.test("the writer's result parses, and a drifted one does not", () => {
+test("the writer's result parses, and a drifted one does not", () => {
 	const ok = NewsletterSubscribeRpcResultSchema.safeParse({
 		email: "a@b.co",
 		topic: "changelog",
@@ -179,7 +182,7 @@ function quotesEvery(body: string, values: readonly string[]): string[] {
 	return values.filter((value) => !body.includes(`'${value}'`));
 }
 
-Deno.test("every outcome the Zod enums name is one the doors return", () => {
+test("every outcome the Zod enums name is one the doors return", () => {
 	assertEquals(
 		quotesEvery(functionBody("subscribe_newsletter"), NewsletterSubscribeOutcome.options),
 		[],
@@ -194,7 +197,7 @@ Deno.test("every outcome the Zod enums name is one the doors return", () => {
 	);
 });
 
-Deno.test("NewsletterUnsubscribeReason mirrors the unsubscribe door's reasons value for value", () => {
+test("NewsletterUnsubscribeReason mirrors the unsubscribe door's reasons value for value", () => {
 	const body = functionBody("unsubscribe_newsletter");
 	const list = body.slice(body.indexOf("NOT IN ("), body.indexOf(")", body.indexOf("NOT IN (")));
 	assertEquals(
@@ -203,7 +206,7 @@ Deno.test("NewsletterUnsubscribeReason mirrors the unsubscribe door's reasons va
 	);
 });
 
-Deno.test("the resend spacing and the link's life are the doors' own intervals", () => {
+test("the resend spacing and the link's life are the doors' own intervals", () => {
 	assert(
 		functionBody("subscribe_newsletter").includes(
 			`now() - interval '${NEWSLETTER_RESEND_AFTER_MINUTES} minutes'`,
@@ -217,12 +220,12 @@ Deno.test("the resend spacing and the link's life are the doors' own intervals",
 	}
 });
 
-Deno.test("every topic has a reader-facing label", () => {
+test("every topic has a reader-facing label", () => {
 	assertEquals(Object.keys(NEWSLETTER_TOPIC_LABELS).sort(), [...NEWSLETTER_TOPICS].sort());
 	assert(Object.values(NEWSLETTER_TOPIC_LABELS).every((label) => label.trim().length > 0));
 });
 
-Deno.test("the link read, confirm and unsubscribe answers parse; an unknown token reads null", () => {
+test("the link read, confirm and unsubscribe answers parse; an unknown token reads null", () => {
 	assert(
 		NewsletterLinkRpcResultSchema.safeParse({
 			subscribed: false,
@@ -242,7 +245,7 @@ Deno.test("the link read, confirm and unsubscribe answers parse; an unknown toke
 	assert(NewsletterUnsubscribeRpcResultSchema.safeParse({ outcome: "unsubscribed" }).success);
 });
 
-Deno.test("a Turnstile token is optional and bounded", () => {
+test("a Turnstile token is optional and bounded", () => {
 	assertEquals(NewsletterSubscribeSchema.parse({ email: "a@b.co" }).captchaToken, undefined);
 	assertEquals(
 		NewsletterSubscribeSchema.parse({ email: "a@b.co", captchaToken: " tok " }).captchaToken,
@@ -254,7 +257,7 @@ Deno.test("a Turnstile token is optional and bounded", () => {
 	);
 });
 
-Deno.test("the table carries confirmation_sent_at, and a pending topic may sit on a confirmed row", () => {
+test("the table carries confirmation_sent_at, and a pending topic may sit on a confirmed row", () => {
 	assert(sql.includes("confirmation_sent_at timestamptz,"));
 	assert(
 		sql.includes(
@@ -272,7 +275,7 @@ function notInList(body: string): string[] {
 	return [...body.slice(from, body.indexOf(")", from)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
-Deno.test("NewsletterUnsubscribedReason mirrors the reason CHECK, and the link's reasons are a subset", () => {
+test("NewsletterUnsubscribedReason mirrors the reason CHECK, and the link's reasons are a subset", () => {
 	const allowed = literalsAfter("unsubscribed_reason IN (", "IN (", ")");
 	assertEquals(NewsletterUnsubscribedReason.options, allowed);
 	assert(NewsletterUnsubscribeReason.options.every((r) => allowed.includes(r)));
@@ -281,7 +284,7 @@ Deno.test("NewsletterUnsubscribedReason mirrors the reason CHECK, and the link's
 	assert(body.includes("'provider'") && body.includes("'complaint'"));
 });
 
-Deno.test("the table carries the provider columns, bounded like the Zod row", () => {
+test("the table carries the provider columns, bounded like the Zod row", () => {
 	for (
 		const column of [
 			"provider_contact_ref text,",
@@ -295,7 +298,7 @@ Deno.test("the table carries the provider columns, bounded like the Zod row", ()
 	assertEquals(literalsAfter("provider_topics <@ ARRAY[", "ARRAY[", "]"), [...NEWSLETTER_TOPICS]);
 });
 
-Deno.test("the sync's actions, the record's actions and the provider's events are the doors' own", () => {
+test("the sync's actions, the record's actions and the provider's events are the doors' own", () => {
 	assertEquals(
 		notInList(functionBody("record_newsletter_sync")),
 		NewsletterSyncRecordAction.options,
@@ -319,7 +322,7 @@ Deno.test("the sync's actions, the record's actions and the provider's events ar
 	);
 });
 
-Deno.test("the batch reads the flag and the params this module names", () => {
+test("the batch reads the flag and the params this module names", () => {
 	assert(
 		functionBody("fn_newsletter_provider_sync_enabled").includes(
 			`'${NEWSLETTER_PROVIDER_SYNC_FLAG}'`,
@@ -328,8 +331,9 @@ Deno.test("the batch reads the flag and the params this module names", () => {
 	const batch = functionBody("newsletter_sync_batch");
 	assert(batch.includes(`'${NEWSLETTER_PARAM_KEYS.segmentId}'`));
 	assert(batch.includes(`'${NEWSLETTER_PARAM_KEYS.topicIds}'`));
-	const seed = Deno.readTextFileSync(
+	const seed = readFileSync(
 		new URL("../../../supabase/migrations/00005001_seed_platform_params.sql", import.meta.url),
+		"utf8",
 	).replace(/\r\n/g, "\n");
 	for (const key of Object.values(NEWSLETTER_PARAM_KEYS)) assert(seed.includes(`('${key}',`), key);
 	assert(seed.includes(`VALUES ('${NEWSLETTER_PROVIDER_SYNC_FLAG}', false,`));
@@ -337,7 +341,7 @@ Deno.test("the batch reads the flag and the params this module names", () => {
 	assert(seed.includes(`'{${NEWSLETTER_TOPICS.map((t) => `"${t}": null`).join(", ")}}'::jsonb`));
 });
 
-Deno.test("a batch parses; a row carrying anything more of the subscription does not", () => {
+test("a batch parses; a row carrying anything more of the subscription does not", () => {
 	const row = {
 		id: "0b0e7d5c-34a1-4b7a-9d61-2f1f5c2e9a10",
 		email: "a@b.co",
@@ -359,7 +363,7 @@ Deno.test("a batch parses; a row carrying anything more of the subscription does
 	assertFalse(NewsletterSyncRowSchema.safeParse({ ...row, action: "create" }).success);
 });
 
-Deno.test("the provider config needs the segment and every topic id", () => {
+test("the provider config needs the segment and every topic id", () => {
 	const topicIds = { general: "t-general", changelog: "t-changelog" };
 	assert(NewsletterProviderConfigSchema.safeParse({ segmentId: "seg", topicIds }).success);
 	assertFalse(NewsletterProviderConfigSchema.safeParse({ segmentId: null, topicIds }).success);
@@ -373,7 +377,7 @@ Deno.test("the provider config needs the segment and every topic id", () => {
 	assertFalse(NewsletterProviderConfigSchema.safeParse({ segmentId: " ", topicIds }).success);
 });
 
-Deno.test("the provider door's answer parses, and a drifted one does not", () => {
+test("the provider door's answer parses, and a drifted one does not", () => {
 	assert(NewsletterProviderEventRpcResultSchema.safeParse({ outcome: "topics_removed" }).success);
 	assertFalse(NewsletterProviderEventRpcResultSchema.safeParse({ outcome: "removed" }).success);
 });

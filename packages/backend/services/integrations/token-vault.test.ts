@@ -7,6 +7,8 @@
 import { assert, assertEquals, assertNotEquals, assertRejects, assertThrows } from "@std/assert";
 import { type SealedSecret, SealedSecretSchema } from "@projective/types/integrations";
 import { activeKeyId, assertVaultKeyAllowed, reseal, seal, unseal } from "./token-vault.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const CONNECTION = "c0a8012e-0000-4000-8000-000000000001";
 const KEY = "ab".repeat(32);
@@ -31,9 +33,9 @@ const ENV: Record<string, string | undefined> = {
 /** Run `body` with the integrations gate on and a key configured, restoring the environment after. */
 async function withVault(body: () => unknown, env: typeof ENV = {}) {
 	const merged = { ...ENV, ...env };
-	const saved = Object.keys(merged).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(merged).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(merged)) apply(name, value);
 	try {
 		await body();
@@ -155,7 +157,7 @@ async function openByHand(
 }
 // #endregion
 
-Deno.test("a sealed row round-trips each token, and holds neither as plaintext", () =>
+test("a sealed row round-trips each token, and holds neither as plaintext", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		SealedSecretSchema.parse(sealed);
@@ -167,7 +169,7 @@ Deno.test("a sealed row round-trips each token, and holds neither as plaintext",
 		assert(!JSON.stringify(sealed).includes(TOKENS.access_token));
 	}));
 
-Deno.test("key_id is env: and the first 8 hex of sha256(key)", () =>
+test("key_id is env: and the first 8 hex of sha256(key)", () =>
 	withVault(async () => {
 		const raw = Uint8Array.from({ length: 32 }, () => 0xab);
 		const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
@@ -175,7 +177,7 @@ Deno.test("key_id is env: and the first 8 hex of sha256(key)", () =>
 		assertEquals(await activeKeyId(), `env:${hex.slice(0, 8)}`);
 	}));
 
-Deno.test("the strand: with key B active and key A gone, a row sealed under A refuses before any decryption", () =>
+test("the strand: with key B active and key A gone, a row sealed under A refuses before any decryption", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		await withVault(
@@ -189,7 +191,7 @@ Deno.test("the strand: with key B active and key A gone, a row sealed under A re
 		);
 	}));
 
-Deno.test("one flipped ciphertext byte fails the tag loudly", () =>
+test("one flipped ciphertext byte fails the tag loudly", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		await assertRejects(
@@ -210,7 +212,7 @@ Deno.test("one flipped ciphertext byte fails the tag loudly", () =>
 		);
 	}));
 
-Deno.test("a ciphertext moved to another connection or another column fails the tag", () =>
+test("a ciphertext moved to another connection or another column fails the tag", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		const elsewhere = "c0a8012e-0000-4000-8000-000000000002";
@@ -223,7 +225,7 @@ Deno.test("a ciphertext moved to another connection or another column fails the 
 		await assertRejects(() => unseal(CONNECTION, swapped, "refresh_token"), Error, "tag check");
 	}));
 
-Deno.test("two seals of one plaintext share no DEK, nonce or ciphertext", () =>
+test("two seals of one plaintext share no DEK, nonce or ciphertext", () =>
 	withVault(async () => {
 		const first = await seal(CONNECTION, TOKENS);
 		const second = await seal(CONNECTION, TOKENS);
@@ -240,7 +242,7 @@ Deno.test("two seals of one plaintext share no DEK, nonce or ciphertext", () =>
 		assertNotEquals(first.nonce, first.refresh_token_nonce);
 	}));
 
-Deno.test("with the gate off the vault refuses rather than encode", () =>
+test("with the gate off the vault refuses rather than encode", () =>
 	withVault(async () => {
 		await assertRejects(() => seal(CONNECTION, TOKENS), Error, "disabled");
 		await assertRejects(
@@ -251,7 +253,7 @@ Deno.test("with the gate off the vault refuses rather than encode", () =>
 		await assertRejects(() => reseal(CONNECTION, {} as SealedSecret), Error, "disabled");
 	}, { INTEGRATIONS_BACKEND_LIVE: "false" }));
 
-Deno.test("a row sealed under A opens with B active and A as the previous key; seal() uses B alone", () =>
+test("a row sealed under A opens with B active and A as the previous key; seal() uses B alone", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		await withVault(async () => {
@@ -263,7 +265,7 @@ Deno.test("a row sealed under A opens with B active and A as the previous key; s
 		}, { ENCRYPTION_KEY: OTHER_KEY, ENCRYPTION_KEY_PREVIOUS: KEY });
 	}));
 
-Deno.test("reseal() moves a row to the active key with a fresh DEK and fresh nonces, and B alone opens it", () =>
+test("reseal() moves a row to the active key with a fresh DEK and fresh nonces, and B alone opens it", () =>
 	withVault(async () => {
 		const plaintexts = { ...TOKENS, api_secret: "s3-secret-access-key" };
 		const sealed = await seal(CONNECTION, plaintexts);
@@ -299,7 +301,7 @@ Deno.test("reseal() moves a row to the active key with a fresh DEK and fresh non
 		}, { ENCRYPTION_KEY: OTHER_KEY, ENCRYPTION_KEY_PREVIOUS: KEY });
 	}));
 
-Deno.test("reseal() keeps exactly the kinds a row holds: an S3 key pair stays without a refresh token", () =>
+test("reseal() keeps exactly the kinds a row holds: an S3 key pair stays without a refresh token", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, { access_token: "AKIAEXAMPLE", api_secret: "s3-secret" });
 		await withVault(async () => {
@@ -311,7 +313,7 @@ Deno.test("reseal() keeps exactly the kinds a row holds: an S3 key pair stays wi
 		}, { ENCRYPTION_KEY: OTHER_KEY, ENCRYPTION_KEY_PREVIOUS: KEY });
 	}));
 
-Deno.test("the AAD stays <connection_id>|<kind>|<key_id>, for a row written by hand and after a reseal", () =>
+test("the AAD stays <connection_id>|<kind>|<key_id>, for a row written by hand and after a reseal", () =>
 	withVault(async () => {
 		const byHand = await sealByHand(KEY, CONNECTION, TOKENS);
 		assertEquals(await unseal(CONNECTION, byHand, "refresh_token"), TOKENS.refresh_token);
@@ -330,7 +332,7 @@ Deno.test("the AAD stays <connection_id>|<kind>|<key_id>, for a row written by h
 		}, { ENCRYPTION_KEY: OTHER_KEY, ENCRYPTION_KEY_PREVIOUS: KEY });
 	}));
 
-Deno.test("reseal() of a row the ring cannot open throws, and quotes no plaintext", () =>
+test("reseal() of a row the ring cannot open throws, and quotes no plaintext", () =>
 	withVault(async () => {
 		const sealed = await seal(CONNECTION, TOKENS);
 		const altered = { ...sealed, refresh_token_cipher: flipped(sealed.refresh_token_cipher!) };
@@ -349,7 +351,7 @@ Deno.test("reseal() of a row the ring cannot open throws, and quotes no plaintex
 		);
 	}));
 
-Deno.test("the ring refuses a malformed previous key, the active key twice, and colliding key_ids", () =>
+test("the ring refuses a malformed previous key, the active key twice, and colliding key_ids", () =>
 	withVault(async () => {
 		assertEquals(await keyIdByHand(COLLIDING[0]), await keyIdByHand(COLLIDING[1]));
 		const refusals: [Record<string, string>, string][] = [
@@ -383,7 +385,7 @@ Deno.test("the ring refuses a malformed previous key, the active key twice, and 
 		);
 	}));
 
-Deno.test("no refusal quotes a key", () =>
+test("no refusal quotes a key", () =>
 	withVault(async () => {
 		for (
 			const env of [
@@ -403,7 +405,7 @@ Deno.test("no refusal quotes a key", () =>
 		}
 	}));
 
-Deno.test("the boot refuses a missing, placeholder or short key while the gate is on", () =>
+test("the boot refuses a missing, placeholder or short key while the gate is on", () =>
 	withVault(async () => {
 		assertVaultKeyAllowed();
 		for (const bad of [undefined, "XXXX-XXXX", "ab".repeat(16), "zz".repeat(32)]) {

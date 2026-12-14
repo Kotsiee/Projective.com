@@ -26,6 +26,7 @@ import {
 	UNPUBLISHED_NOTE,
 } from "./slot-preview.ts";
 import { COMPILE_HORIZON_DAYS } from "./preset-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * slot-preview_test — "Preview bookable slots" (Decision #702) over stubbed reads: the preview of an
@@ -160,7 +161,7 @@ const at = (iso: string) => Date.parse(iso);
 // #endregion
 
 // #region Pure parts
-Deno.test("followsTemplate: a live binding decides; none, or an archived one, follows the default", () => {
+test("followsTemplate: a live binding decides; none, or an archived one, follows the default", () => {
 	const live = new Set([DEFAULT_ID, LIBRARY_ID]);
 	const library = { id: LIBRARY_ID, isDefault: false };
 	const fallback = { id: DEFAULT_ID, isDefault: true };
@@ -173,7 +174,7 @@ Deno.test("followsTemplate: a live binding decides; none, or an archived one, fo
 	assert(!followsTemplate({ presetId: "archived" }, library, live));
 });
 
-Deno.test("previewOptions: calls only on the default and only as offered, then services by title", () => {
+test("previewOptions: calls only on the default and only as offered, then services by title", () => {
 	const services = [{ slug: "svc-b", title: "Workshop" }, { slug: "svc-a", title: "Audit" }];
 	assertEquals(
 		previewOptions({ isDefault: true }, OFFER, services).map((o) => [o.key, o.label]),
@@ -195,7 +196,7 @@ Deno.test("previewOptions: calls only on the default and only as offered, then s
 	assertEquals(previewOptions({ isDefault: true }, null, []), []);
 });
 
-Deno.test("pickOption: the asked booker while it still books the template, else the first", () => {
+test("pickOption: the asked booker while it still books the template, else the first", () => {
 	const options = previewOptions({ isDefault: true }, OFFER, []);
 	assertEquals(pickOption(options, { kind: "call", callType: "paid" })?.key, "call:paid");
 	assertEquals(
@@ -205,7 +206,7 @@ Deno.test("pickOption: the asked booker while it still books the template, else 
 	assertEquals(pickOption([], null), null);
 });
 
-Deno.test("draftGridSource: a closed schedule stays closed whatever the template says", () => {
+test("draftGridSource: a closed schedule stays closed whatever the template says", () => {
 	const closed = source({
 		closedReason: "This provider has not published their availability yet.",
 	});
@@ -213,7 +214,7 @@ Deno.test("draftGridSource: a closed schedule stays closed whatever the template
 	assertEquals(drafted.source, closed);
 });
 
-Deno.test("draftGridSource: a service path compiles the template over the save's horizon", () => {
+test("draftGridSource: a service path compiles the template over the save's horizon", () => {
 	const drafted = draftGridSource(source(), template([rule({ id: "r1" })]), "service", NOW);
 	const compiled = drafted.source.compiled;
 	assert(compiled);
@@ -235,7 +236,7 @@ Deno.test("draftGridSource: a service path compiles the template over the save's
 // #endregion
 
 // #region The dry run
-Deno.test("previewSlots: an unchanged default template previews exactly the handshake's grid", async () => {
+test("previewSlots: an unchanged default template previews exactly the handshake's grid", async () => {
 	const p = await preview(ask(template([rule({ id: "r1" })])), deps(context()));
 	assertEquals(p.chosen, "call:courtesy");
 	assertEquals(p.note, null);
@@ -263,7 +264,7 @@ Deno.test("previewSlots: an unchanged default template previews exactly the hand
 	assertEquals(slots[1].startsAt - slots[0].startsAt, 30 * 60_000);
 });
 
-Deno.test("previewSlots: the week asked for is the week answered, though the rail starts later", async () => {
+test("previewSlots: the week asked for is the week answered, though the rail starts later", async () => {
 	// Tuesday evening: the notice floor is Wednesday, so the booking rail runs Wednesday to Tuesday.
 	const tuesdayEvening = at("2026-03-03T18:00:00Z");
 	const monday = at("2026-03-02T00:00:00Z");
@@ -282,7 +283,7 @@ Deno.test("previewSlots: the week asked for is the week answered, though the rai
 	assert(flat(p).every((s) => s.startsAt < at("2026-03-09T00:00:00Z")));
 });
 
-Deno.test("previewSlots: an unsaved edit moves the slots — a Saturday rule opens Saturday", async () => {
+test("previewSlots: an unsaved edit moves the slots — a Saturday rule opens Saturday", async () => {
 	const draft = template([
 		rule({ id: "r1" }),
 		rule({
@@ -300,7 +301,7 @@ Deno.test("previewSlots: an unsaved edit moves the slots — a Saturday rule ope
 	assert(saturday.every((s) => s.available));
 });
 
-Deno.test("previewSlots: the paid call cuts the hours at its own length", async () => {
+test("previewSlots: the paid call cuts the hours at its own length", async () => {
 	const p = await preview(
 		ask(template([rule({ id: "r1" })]), { booker: { kind: "call", callType: "paid" } }),
 		deps(context()),
@@ -309,7 +310,7 @@ Deno.test("previewSlots: the paid call cuts the hours at its own length", async 
 	assertEquals(p.grid?.durationMinutes, 45);
 });
 
-Deno.test("previewSlots: calls see only the default's weekly part, and the preview says so", async () => {
+test("previewSlots: calls see only the default's weekly part, and the preview says so", async () => {
 	const draft = template([
 		rule({ id: "r1" }),
 		rule({
@@ -325,7 +326,7 @@ Deno.test("previewSlots: calls see only the default's weekly part, and the previ
 	assert(flat(p).some((s) => s.startsAt === at("2026-03-04T12:00:00Z")));
 });
 
-Deno.test("previewSlots: a following service books against the template compiled", async () => {
+test("previewSlots: a following service books against the template compiled", async () => {
 	const draft = template(
 		[rule({
 			id: "r1",
@@ -382,7 +383,7 @@ Deno.test("previewSlots: a following service books against the template compiled
 	assertEquals(flat(later).map((s) => s.reason), ["taken"]);
 });
 
-Deno.test("previewSlots: a cohort with no seat to offer shows every time as full", async () => {
+test("previewSlots: a cohort with no seat to offer shows every time as full", async () => {
 	const p = await preview(
 		ask(template([rule({ id: "r1" })]), { booker: { kind: "service", listingId: "svc-cohort" } }),
 		deps(
@@ -402,7 +403,7 @@ Deno.test("previewSlots: a cohort with no seat to offer shows every time as full
 	assert(flat(p).filter((s) => s.startsAt > NOW + 720 * 60_000).every((s) => s.reason === "full"));
 });
 
-Deno.test("previewSlots: no schedule, unpublished, and nobody booking all answer a sentence, not a grid", async () => {
+test("previewSlots: no schedule, unpublished, and nobody booking all answer a sentence, not a grid", async () => {
 	const none = await preview(
 		ask(template([rule({ id: "r1" })])),
 		deps(context({ schedule: null })),
@@ -428,7 +429,7 @@ Deno.test("previewSlots: no schedule, unpublished, and nobody booking all answer
 	assertEquals([lonely.grid, lonely.chosen, lonely.note], [null, null, NOBODY_LIBRARY_NOTE]);
 });
 
-Deno.test("previewSlots: the template is judged as Save judges it", async () => {
+test("previewSlots: the template is judged as Save judges it", async () => {
 	const zone = await ScheduleBackendService.previewSlots(
 		ask(template([rule({ id: "r1" })], { timezone: "America/New_York" })),
 		OWNER,
@@ -448,7 +449,7 @@ Deno.test("previewSlots: the template is judged as Save judges it", async () => 
 	assertEquals(overlap.errors, { "rules.0": "Two times in this rule overlap." });
 });
 
-Deno.test("previewSlots: 401 without a session, 503 when a read could not answer", async () => {
+test("previewSlots: 401 without a session, 503 when a read could not answer", async () => {
 	const guest = await ScheduleBackendService.previewSlots(
 		ask(template([rule({ id: "r1" })])),
 		{ userId: "", contextId: "", contextType: "personal" },

@@ -9,8 +9,9 @@ import {
 	resolveA11yContext,
 	serializeA11y,
 } from "./a11y-context.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a11y cookie — round-trips every overlay", () => {
+test("a11y cookie — round-trips every overlay", () => {
 	const overlays: A11yOverlays = {
 		contrast: "high",
 		font: "dyslexic",
@@ -27,7 +28,7 @@ Deno.test("a11y cookie — round-trips every overlay", () => {
 	assertEquals(parseA11y(serializeA11y(overlays)), overlays);
 });
 
-Deno.test("a11y cookie — the keyboard half drops a protected or unknown shortcut", () => {
+test("a11y cookie — the keyboard half drops a protected or unknown shortcut", () => {
 	assertEquals(parseA11y("keysoff-save.toggle-sidebar.save.<x>").keysOff, ["save"]);
 	assertEquals(parseA11y("tips-yes").tips, false);
 	assertEquals(
@@ -36,7 +37,7 @@ Deno.test("a11y cookie — the keyboard half drops a protected or unknown shortc
 	);
 });
 
-Deno.test("a11y cookie — missing, junk and tampered values degrade field by field to no overlay", () => {
+test("a11y cookie — missing, junk and tampered values degrade field by field to no overlay", () => {
 	assertEquals(parseA11y(null), DEFAULT_A11Y);
 	assertEquals(parseA11y(""), DEFAULT_A11Y);
 	assertEquals(parseA11y("%E0%A4%A"), DEFAULT_A11Y);
@@ -50,7 +51,7 @@ Deno.test("a11y cookie — missing, junk and tampered values degrade field by fi
 	});
 });
 
-Deno.test("a11y cookie — the cookie value needs no quoting", () => {
+test("a11y cookie — the cookie value needs no quoting", () => {
 	const value = serializeA11y({
 		contrast: "high",
 		font: "sans",
@@ -67,7 +68,7 @@ Deno.test("a11y cookie — the cookie value needs no quoting", () => {
 	);
 });
 
-Deno.test("root attributes — only overlays that are on are written, so the OS media queries still apply", () => {
+test("root attributes — only overlays that are on are written, so the OS media queries still apply", () => {
 	assertEquals(a11yRootAttributes(DEFAULT_A11Y), {});
 	assertEquals(
 		a11yRootAttributes({
@@ -88,7 +89,7 @@ Deno.test("root attributes — only overlays that are on are written, so the OS 
 	);
 });
 
-Deno.test("resolveA11yContext — finds the cookie among others, and defaults without it", () => {
+test("resolveA11yContext — finds the cookie among others, and defaults without it", () => {
 	const req = (cookie?: string) => new Request("http://x/", { headers: cookie ? { cookie } : {} });
 	assertEquals(resolveA11yContext(req()), DEFAULT_A11Y);
 	assertEquals(
@@ -99,13 +100,13 @@ Deno.test("resolveA11yContext — finds the cookie among others, and defaults wi
 	);
 });
 
-Deno.test("a11y cookie — an older cookie without a direction reads as auto", () => {
+test("a11y cookie — an older cookie without a direction reads as auto", () => {
 	assertEquals(parseA11y("contrast-high_font-sans_cvd-none_motion-standard").dir, "auto");
 	assertEquals(parseA11y("dir-sideways").dir, "auto");
 	assertEquals(a11yRootAttributes({ ...DEFAULT_A11Y, dir: "auto" }), {});
 });
 
-Deno.test("a11y root — auto follows the viewer's language; an explicit choice wins", () => {
+test("a11y root — auto follows the viewer's language; an explicit choice wins", () => {
 	assertEquals(a11yRootAttributes({ ...DEFAULT_A11Y, dir: "auto" }, "ar-AE"), { dir: "rtl" });
 	assertEquals(a11yRootAttributes({ ...DEFAULT_A11Y, dir: "auto" }, "en-GB"), {});
 	assertEquals(a11yRootAttributes({ ...DEFAULT_A11Y, dir: "ltr" }, "he-IL"), { dir: "ltr" });

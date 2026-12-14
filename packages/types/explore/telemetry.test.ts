@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { DiscoveryEventBatchSchema } from "./telemetry.ts";
+import { test } from "@projective/testing";
 
 const view = {
 	name: "discovery.view",
@@ -14,7 +15,7 @@ const impression = {
 	at: 1,
 } as const;
 
-Deno.test("a listing page's batch is its one view", () => {
+test("a listing page's batch is its one view", () => {
 	const parsed = DiscoveryEventBatchSchema.safeParse({
 		sessionId: "session-0001",
 		surface: "view.entity",
@@ -24,7 +25,7 @@ Deno.test("a listing page's batch is its one view", () => {
 	assertEquals(parsed.data.events[0].name, "discovery.view");
 });
 
-Deno.test("a view is refused from a discovery surface", () => {
+test("a view is refused from a discovery surface", () => {
 	const parsed = DiscoveryEventBatchSchema.safeParse({
 		sessionId: "session-0001",
 		surface: "explore.results",
@@ -34,7 +35,7 @@ Deno.test("a view is refused from a discovery surface", () => {
 	assertEquals(parsed.error.issues[0].path, ["events", 1, "name"]);
 });
 
-Deno.test("a listing page sends nothing but one view", () => {
+test("a listing page sends nothing but one view", () => {
 	for (const events of [[impression], [view, view]]) {
 		const parsed = DiscoveryEventBatchSchema.safeParse({
 			sessionId: "session-0001",
@@ -45,7 +46,7 @@ Deno.test("a listing page sends nothing but one view", () => {
 	}
 });
 
-Deno.test("a view names a service or a product, nothing else", () => {
+test("a view names a service or a product, nothing else", () => {
 	const parsed = DiscoveryEventBatchSchema.safeParse({
 		sessionId: "session-0001",
 		surface: "view.entity",

@@ -12,10 +12,12 @@ import { mintSlug } from "../slugs/slug.ts";
 import { parseRRule, serialiseRRule } from "./rrule.ts";
 import { AvailabilityPresetRowSchema, RRuleText, SchedulingEventRowSchema } from "./rows.ts";
 import { type CalendarEvent, CalendarEventSchema } from "./scheduling.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 /** File text with whitespace collapsed, so an assertion never depends on line endings or wrapping. */
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000022_tables_scheduling.sql";
 const TRIGGERS_SQL = "supabase/migrations/00001860_triggers_scheduling.sql";
@@ -64,7 +66,7 @@ function eventRow(over: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 // #region The column and the schema
-Deno.test("the events RRULE CHECK is the shape RRuleText parses, within the same 400", () => {
+test("the events RRULE CHECK is the shape RRuleText parses, within the same 400", () => {
 	const sql = read(TABLES_SQL);
 	assertStringIncludes(
 		sql,
@@ -80,7 +82,7 @@ Deno.test("the events RRULE CHECK is the shape RRuleText parses, within the same
 	assertFalse(RRuleText.safeParse(ofLength(401)).success);
 });
 
-Deno.test("a series is one level deep and on one anchor, in the table and in the row schema", () => {
+test("a series is one level deep and on one anchor, in the table and in the row schema", () => {
 	const sql = read(TABLES_SQL);
 	assertStringIncludes(
 		sql,
@@ -105,7 +107,7 @@ Deno.test("a series is one level deep and on one anchor, in the table and in the
 	);
 });
 
-Deno.test("a client role may read both columns, or every /calendar read is refused", () => {
+test("a client role may read both columns, or every /calendar read is refused", () => {
 	// SELECT on scheduling.events is column-level (the room is withheld), and live-calendar.ts selects
 	// both recurrence columns under the user's JWT.
 	const grant = read(GRANTS_SQL).match(
@@ -118,7 +120,7 @@ Deno.test("a client role may read both columns, or every /calendar read is refus
 	}
 });
 
-Deno.test("a master keeps its gaps as civil dates, and nothing else keeps any (Decision #712)", () => {
+test("a master keeps its gaps as civil dates, and nothing else keeps any (Decision #712)", () => {
 	const sql = read(TABLES_SQL);
 	assertStringIncludes(sql, "recurrence_exdates date[] NOT NULL DEFAULT '{}'");
 	assertStringIncludes(
@@ -142,7 +144,7 @@ Deno.test("a master keeps its gaps as civil dates, and nothing else keeps any (D
 	);
 });
 
-Deno.test("an edit to a series is written whole, by one door the caller may run (Decision #712)", () => {
+test("an edit to a series is written whole, by one door the caller may run (Decision #712)", () => {
 	const functions = read("supabase/migrations/00001510_functions_scheduling.sql");
 	assertStringIncludes(
 		functions,
@@ -157,7 +159,7 @@ Deno.test("an edit to a series is written whole, by one door the caller may run 
 // #endregion
 
 // #region Round trips
-Deno.test("row round trip: a master, an occurrence and a one-off parse back to themselves", () => {
+test("row round trip: a master, an occurrence and a one-off parse back to themselves", () => {
 	for (
 		const row of [
 			eventRow({ recurrenceRule: RULE }),
@@ -172,7 +174,7 @@ Deno.test("row round trip: a master, an occurrence and a one-off parse back to t
 	);
 });
 
-Deno.test("projection round trip: CalendarEvent carries both fields through JSON", () => {
+test("projection round trip: CalendarEvent carries both fields through JSON", () => {
 	const base = {
 		title: "Studio hours",
 		kind: "general",
@@ -189,7 +191,7 @@ Deno.test("projection round trip: CalendarEvent carries both fields through JSON
 	);
 });
 
-Deno.test("a preset row carries the minted avp- address, and no other entity's", () => {
+test("a preset row carries the minted avp- address, and no other entity's", () => {
 	const row = {
 		id: MASTER_ID,
 		scheduleId: "33333333-3333-4333-8333-333333333333",
@@ -212,7 +214,7 @@ Deno.test("a preset row carries the minted avp- address, and no other entity's",
 // #endregion
 
 // #region RFC 5545
-Deno.test("RFC 5545: any part order or case parses, and the stored form is the serialiser's", () => {
+test("RFC 5545: any part order or case parses, and the stored form is the serialiser's", () => {
 	const parsed = parseRRule(RULE);
 	assert(parsed.ok);
 	assertEquals(parsed.value.freq, "WEEKLY");
@@ -230,7 +232,7 @@ Deno.test("RFC 5545: any part order or case parses, and the stored form is the s
 	}
 });
 
-Deno.test("RFC 5545: the parser refuses what it cannot mean, and says which way", () => {
+test("RFC 5545: the parser refuses what it cannot mean, and says which way", () => {
 	const refusals: Record<string, string> = {
 		"": "empty",
 		"WEEKLY": "malformed",

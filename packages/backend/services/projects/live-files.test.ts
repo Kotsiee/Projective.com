@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { FileListPageSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { fetchFilePage } from "./live-files.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-files_test — the project Files tab (every attachment posted to the project's channels) against
@@ -73,10 +75,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -139,8 +141,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -313,7 +315,7 @@ function fileRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 // #endregion
 
 // #region Happy path
-Deno.test("fetchFilePage maps the attachment chain onto a schema-valid FileListPage", async () => {
+test("fetchFilePage maps the attachment chain onto a schema-valid FileListPage", async () => {
 	await withPostgrest(fileRoutes(), async () => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -332,7 +334,7 @@ Deno.test("fetchFilePage maps the attachment chain onto a schema-valid FileListP
 	});
 });
 
-Deno.test("fetchFilePage file facts: classification, size, folder trail, message context, link card", async () => {
+test("fetchFilePage file facts: classification, size, folder trail, message context, link card", async () => {
 	await withPostgrest(fileRoutes(), async () => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -377,7 +379,7 @@ Deno.test("fetchFilePage file facts: classification, size, folder trail, message
 // #endregion
 
 // #region Authorization-relevant facets and scope
-Deno.test("only the item's owner may manage it or see its share slug", async () => {
+test("only the item's owner may manage it or see its share slug", async () => {
 	await withPostgrest(fileRoutes(), async () => {
 		const owner = await fetchFilePage(OWNER, { projectId: SLUG });
 		const asOwner = owner!.items.find((f) => f.id === "a-1")!;
@@ -391,7 +393,7 @@ Deno.test("only the item's owner may manage it or see its share slug", async () 
 	});
 });
 
-Deno.test("a channel-scoped read lists only that channel; a channel of another project yields an empty page", async () => {
+test("a channel-scoped read lists only that channel; a channel of another project yields an empty page", async () => {
 	await withPostgrest(fileRoutes(), async (calls) => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG, channelId: C_STAGE });
 		assert(page);
@@ -413,7 +415,7 @@ Deno.test("a channel-scoped read lists only that channel; a channel of another p
 	});
 });
 
-Deno.test("fetchFilePage answers null for a slug that resolves to nothing", async () => {
+test("fetchFilePage answers null for a slug that resolves to nothing", async () => {
 	await withPostgrest(fileRoutes({ "projects.projects": [] }), async (calls) => {
 		assertEquals(await fetchFilePage(OWNER, { projectId: SLUG }), null);
 		assertEquals(calls.length, 1);
@@ -422,7 +424,7 @@ Deno.test("fetchFilePage answers null for a slug that resolves to nothing", asyn
 // #endregion
 
 // #region Filters, sort, paging
-Deno.test("fetchFilePage filters by kind and name, sorts, and pages with a cursor", async () => {
+test("fetchFilePage filters by kind and name, sorts, and pages with a cursor", async () => {
 	await withPostgrest(fileRoutes(), async () => {
 		const links = await fetchFilePage(OWNER, { projectId: SLUG, kinds: ["link"] });
 		assertEquals(links?.items.map((f) => f.id), ["a-2"]);
@@ -449,7 +451,7 @@ Deno.test("fetchFilePage filters by kind and name, sorts, and pages with a curso
 	});
 });
 
-Deno.test("an engagement with no messages short-circuits to an empty page", async () => {
+test("an engagement with no messages short-circuits to an empty page", async () => {
 	await withPostgrest(fileRoutes({ "comms.project_messages": [] }), async (calls) => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -461,7 +463,7 @@ Deno.test("an engagement with no messages short-circuits to an empty page", asyn
 // #endregion
 
 // #region Reader names (T&S P2c)
-Deno.test("a shared file reads under the name the database answers for its reader", async () => {
+test("a shared file reads under the name the database answers for its reader", async () => {
 	const masked = [{
 		file_id: "i-brief",
 		display_name: "Brief, call [phone hidden].pdf",
@@ -481,7 +483,7 @@ Deno.test("a shared file reads under the name the database answers for its reade
 	});
 });
 
-Deno.test("a reader's names fail closed: an unanswered door shows a neutral name with its extension", async () => {
+test("a reader's names fail closed: an unanswered door shows a neutral name with its extension", async () => {
 	await withPostgrest(
 		fileRoutes({ "comms.rpc.attachment_names": pgFail("57014", "canceling statement", 500) }),
 		async () => {
@@ -520,7 +522,7 @@ function projectFileRoutes(over: Record<string, Route> = {}): Record<string, Rou
 	});
 }
 
-Deno.test("project scope lists the client's project files beside the channel attachments", async () => {
+test("project scope lists the client's project files beside the channel attachments", async () => {
 	await withPostgrest(projectFileRoutes(), async () => {
 		const page = await fetchFilePage(actorOf(FREELANCER_ID), { projectId: SLUG });
 		assert(page);
@@ -536,7 +538,7 @@ Deno.test("project scope lists the client's project files beside the channel att
 	});
 });
 
-Deno.test("projectFiles lists only the project files and keeps the channel counts whole", async () => {
+test("projectFiles lists only the project files and keeps the channel counts whole", async () => {
 	await withPostgrest(projectFileRoutes(), async () => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG, projectFiles: true });
 		assert(page);
@@ -549,7 +551,7 @@ Deno.test("projectFiles lists only the project files and keeps the channel count
 	});
 });
 
-Deno.test("a channel-scoped read never reads the project files", async () => {
+test("a channel-scoped read never reads the project files", async () => {
 	await withPostgrest(projectFileRoutes(), async (calls) => {
 		const page = await fetchFilePage(OWNER, { projectId: SLUG, channelId: C_STAGE });
 		assert(page);
@@ -559,7 +561,7 @@ Deno.test("a channel-scoped read never reads the project files", async () => {
 	});
 });
 
-Deno.test("a Task engagement is flagged so the tree drops its Channels header", async () => {
+test("a Task engagement is flagged so the tree drops its Channels header", async () => {
 	await withPostgrest(
 		projectFileRoutes({
 			"projects.projects": [{
@@ -577,7 +579,7 @@ Deno.test("a Task engagement is flagged so the tree drops its Channels header", 
 	);
 });
 
-Deno.test("fetchFilePage THROWS when projects.project_attachments fails (42501)", async () => {
+test("fetchFilePage THROWS when projects.project_attachments fails (42501)", async () => {
 	await withPostgrest(
 		projectFileRoutes({
 			"projects.project_attachments": pgFail("42501", "permission denied", 403),
@@ -594,7 +596,7 @@ Deno.test("fetchFilePage THROWS when projects.project_attachments fails (42501)"
 // #endregion
 
 // #region Degradation and failures
-Deno.test("failed enrichments (parties, folders, downloads) degrade instead of throwing", async () => {
+test("failed enrichments (parties, folders, downloads) degrade instead of throwing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		fileRoutes({
@@ -624,7 +626,7 @@ for (
 		["files.items", "files.items read failed", "42501"],
 	] as const
 ) {
-	Deno.test(`fetchFilePage THROWS when ${route} fails (${code})`, async () => {
+	test(`fetchFilePage THROWS when ${route} fails (${code})`, async () => {
 		await withPostgrest(fileRoutes({ [route]: pgFail(code, "denied", 403) }), async () => {
 			await assertRejects(
 				() => fetchFilePage(OWNER, { projectId: SLUG }),

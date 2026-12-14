@@ -29,6 +29,7 @@ import {
 	teamPayView,
 	teamSplitPlan,
 } from "./split-model.ts";
+import { test } from "@projective/testing";
 
 const BP = PLATFORM_FEE_BP;
 const COOP_10: SplitRule = {
@@ -44,7 +45,7 @@ const stake = (memberId: string, percentBp: number, active = true): SplitStakeIn
 });
 
 // #region The worked example — §5 C4, N2–N5
-Deno.test("plan: N2–N4 — £1,900 to a 10% vault and an even three-way split, the spare penny to the vault", () => {
+test("plan: N2–N4 — £1,900 to a 10% vault and an even three-way split, the spare penny to the vault", () => {
 	// payout 190000; vault = 190000 × 1000 / 10000 = 19000; pool 171000;
 	// 171000 × 3334 / 10000 = 57011 (57011.4); 171000 × 3333 / 10000 = 56994 (56994.3); dust 1.
 	const plan = teamSplitPlan(190_000, COOP_10, [
@@ -69,7 +70,7 @@ Deno.test("plan: N2–N4 — £1,900 to a 10% vault and an even three-way split,
 	});
 });
 
-Deno.test("plan: N5 — custom 50 / 30 / 20 divides the £1,710 pool exactly; the vault is unchanged", () => {
+test("plan: N5 — custom 50 / 30 / 20 divides the £1,710 pool exactly; the vault is unchanged", () => {
 	// 171000 × 5000 / 10000 = 85500; × 3000 = 51300; × 2000 = 34200; dust 0.
 	const plan = teamSplitPlan(190_000, COOP_10, [
 		stake("owner", 5_000),
@@ -80,7 +81,7 @@ Deno.test("plan: N5 — custom 50 / 30 / 20 divides the £1,710 pool exactly; th
 	assertEquals([plan.vaultMinor, plan.dustMinor, plan.vaultTotalMinor], [19_000, 0, 19_000]);
 });
 
-Deno.test("plan: matches plans read back from the live finance.fn_team_split_plan (seeded teams)", () => {
+test("plan: matches plans read back from the live finance.fn_team_split_plan (seeded teams)", () => {
 	// `SELECT finance.fn_team_split_plan(team_id, p)` over the three seeded co_op teams (10% vault) on
 	// the local database, 2026-10-19; member ids are the seed's own.
 	const teams: Record<string, SplitStakeInput[]> = {
@@ -135,7 +136,7 @@ Deno.test("plan: matches plans read back from the live finance.fn_team_split_pla
 // #endregion
 
 // #region Every branch of the function
-Deno.test("plan: no payout is an empty plan with no rule (00001200:124-127)", () => {
+test("plan: no payout is an empty plan with no rule (00001200:124-127)", () => {
 	const empty = {
 		payoutMinor: 0,
 		ruleType: null,
@@ -152,7 +153,7 @@ Deno.test("plan: no payout is an empty plan with no rule (00001200:124-127)", ()
 	assertEquals(teamSplitPlan(null, COOP_10, [stake("a", 10_000)]), empty);
 });
 
-Deno.test("plan: benevolent_dictator pays everything into the vault (00001200:133-137)", () => {
+test("plan: benevolent_dictator pays everything into the vault (00001200:133-137)", () => {
 	const plan = teamSplitPlan(190_000, {
 		ruleType: "benevolent_dictator",
 		vaultBp: 1_000,
@@ -172,7 +173,7 @@ Deno.test("plan: benevolent_dictator pays everything into the vault (00001200:13
 	});
 });
 
-Deno.test("plan: finders_fee takes the finder's cut first, then the vault's, then the stakes (00001200:138-143)", () => {
+test("plan: finders_fee takes the finder's cut first, then the vault's, then the stakes (00001200:138-143)", () => {
 	// finder = 190000 × 1500 / 10000 = 28500; rest 161500; vault = 16150; pool 145350;
 	// 145350 × 6000 / 10000 = 87210; × 4000 = 58140; dust 0.
 	const plan = teamSplitPlan(190_000, {
@@ -188,7 +189,7 @@ Deno.test("plan: finders_fee takes the finder's cut first, then the vault's, the
 	assertEquals(plan.dustMinor, 0);
 });
 
-Deno.test("plan: a finders_fee rule with no finder, or a zero cut, names no finder (00001200:138, :161)", () => {
+test("plan: a finders_fee rule with no finder, or a zero cut, names no finder (00001200:138, :161)", () => {
 	const noFinder = teamSplitPlan(190_000, {
 		ruleType: "finders_fee",
 		vaultBp: 1_000,
@@ -209,13 +210,13 @@ Deno.test("plan: a finders_fee rule with no finder, or a zero cut, names no find
 	assertEquals([zeroCut.finderMinor, zeroCut.finderUserId], [0, null]);
 });
 
-Deno.test("plan: no rule is co_op with no vault cut (00001200:105, :159-160)", () => {
+test("plan: no rule is co_op with no vault cut (00001200:105, :159-160)", () => {
 	const plan = teamSplitPlan(1_000, null, [stake("a", 5_000), stake("b", 5_000)]);
 	assertEquals([plan.ruleType, plan.vaultBp, plan.vaultMinor], ["co_op", 0, 0]);
 	assertEquals(plan.members.map((member) => member.amountMinor), [500, 500]);
 });
 
-Deno.test("plan: inactive members and zero stakes are paid nothing; their share is dust the vault keeps (00001200:148-149)", () => {
+test("plan: inactive members and zero stakes are paid nothing; their share is dust the vault keeps (00001200:148-149)", () => {
 	const plan = teamSplitPlan(190_000, COOP_10, [
 		stake("a", 5_000),
 		stake("b", 3_000, false),
@@ -227,7 +228,7 @@ Deno.test("plan: inactive members and zero stakes are paid nothing; their share 
 	assertEquals(plan.vaultTotalMinor, 19_000 + 51_300);
 });
 
-Deno.test("plan: it always adds up to the payout, to the penny (N4; supabase/probes/team_split_properties.sql)", () => {
+test("plan: it always adds up to the payout, to the penny (N4; supabase/probes/team_split_properties.sql)", () => {
 	const splits = [[10_000], [5_000, 5_000], [3_334, 3_333, 3_333], [7_001, 2_999], [
 		2_500,
 		2_500,
@@ -250,7 +251,7 @@ Deno.test("plan: it always adds up to the payout, to the penny (N4; supabase/pro
 	}
 });
 
-Deno.test("plan: each share is the product's projectedShare of the pool", () => {
+test("plan: each share is the product's projectedShare of the pool", () => {
 	const plan = teamSplitPlan(190_007, COOP_10, [
 		stake("a", 3_334),
 		stake("b", 3_333),
@@ -264,7 +265,7 @@ Deno.test("plan: each share is the product's projectedShare of the pool", () => 
 // #endregion
 
 // #region The even split and the split's reading — the product's own
-Deno.test("even split: floor(10000 / n) each, the spare points on the owner — as mappers.ts evenSplit", () => {
+test("even split: floor(10000 / n) each, the spare points on the owner — as mappers.ts evenSplit", () => {
 	for (
 		const ids of [["owner", "b"], ["owner", "b", "c"], ["a", "owner", "c", "d", "e", "f", "g"]]
 	) {
@@ -283,7 +284,7 @@ Deno.test("even split: floor(10000 / n) each, the spare points on the owner — 
 	assert(splitIsBalanced(customSplitOf().map((s) => ({ shareBp: s.bp }))));
 });
 
-Deno.test("split model: even within one basis point, custom otherwise — as deriveSplitModel", () => {
+test("split model: even within one basis point, custom otherwise — as deriveSplitModel", () => {
 	const cases = [[3_334, 3_333, 3_333], [5_000, 3_000, 2_000], [5_000, 5_000], [5_001, 4_999], [
 		10_000,
 	]];
@@ -295,7 +296,7 @@ Deno.test("split model: even within one basis point, custom otherwise — as der
 	assert(!stakesAddUp([{ bp: 5_000 }, { bp: 4_000 }]));
 });
 
-Deno.test("fixture: a co_op rule the product's own SplitRuleType accepts; preview lines it could show", () => {
+test("fixture: a co_op rule the product's own SplitRuleType accepts; preview lines it could show", () => {
 	assert(SplitRuleType.safeParse(TEAM_PAY_FIXTURE.rule.ruleType).success);
 	const view = teamPayView(evenSplitOf(), BP);
 	for (const row of [...view.members, view.vault]) {
@@ -312,7 +313,7 @@ Deno.test("fixture: a co_op rule the product's own SplitRuleType accepts; previe
 // #endregion
 
 // #region The picture and the copy
-Deno.test("view: the £2,000 stage — fee £100, £1,900 split, the vault £190.01 with the spare penny (C4, N2–N4)", () => {
+test("view: the £2,000 stage — fee £100, £1,900 split, the vault £190.01 with the spare penny (C4, N2–N4)", () => {
 	const view = teamPayView(evenSplitOf(), BP);
 	assertEquals([view.feeMinor, view.payoutMinor, view.vaultCutMinor, view.dustMinor], [
 		10_000,
@@ -330,7 +331,7 @@ Deno.test("view: the £2,000 stage — fee £100, £1,900 split, the vault £190
 	assert(view.whole);
 });
 
-Deno.test("view: custom shares change the amounts and leave the vault unchanged (N5)", () => {
+test("view: custom shares change the amounts and leave the vault unchanged (N5)", () => {
 	const view = teamPayView(customSplitOf(), BP);
 	assertEquals(view.members.map((row) => rowText(row)), [
 		"Owner · 50% · £855.00 · clears in 7 days",
@@ -341,7 +342,7 @@ Deno.test("view: custom shares change the amounts and leave the vault unchanged 
 	assertEquals(view.model, "custom");
 });
 
-Deno.test("view: without the fee every amount is hidden, the shares stay (§4)", () => {
+test("view: without the fee every amount is hidden, the shares stay (§4)", () => {
 	const view = teamPayView(evenSplitOf(), null);
 	assertEquals([view.feeMinor, view.payoutMinor, view.plan, view.dustMinor], [
 		null,
@@ -353,7 +354,7 @@ Deno.test("view: without the fee every amount is hidden, the shares stay (§4)",
 	assertEquals(rowText(view.vault), "Team vault · 10% · clears in 7 days");
 });
 
-Deno.test("copy: shares as the rows write them", () => {
+test("copy: shares as the rows write them", () => {
 	assertEquals([sharePercent(3_334), sharePercent(5_000), sharePercent(4_250), sharePercent(1)], [
 		"33.34%",
 		"50%",
@@ -362,7 +363,7 @@ Deno.test("copy: shares as the rows write them", () => {
 	]);
 });
 
-Deno.test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
+test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
 	assertEquals(teamPayFrames(BP).map((frame) => frame.lines), [
 		["A £2,000 stage is approved. The 5% fee leaves £1,900.00."],
 		["The team keeps 10% in its shared vault: £190.00."],
@@ -381,7 +382,7 @@ Deno.test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
 	]);
 });
 
-Deno.test("frames: without the fee no amount is said (§4)", () => {
+test("frames: without the fee no amount is said (§4)", () => {
 	assertEquals(teamPayFrames(null).map((frame) => frame.lines), [
 		["A £2,000 stage is approved."],
 		["The team keeps 10% in its shared vault."],
@@ -396,7 +397,7 @@ Deno.test("frames: without the fee no amount is said (§4)", () => {
 	}
 });
 
-Deno.test("copy: the fixed lines, verbatim (§4.4), and the live region's summary", () => {
+test("copy: the fixed lines, verbatim (§4.4), and the live region's summary", () => {
 	assertEquals(TEAM_PAY_COPY.vaultLine, "This team keeps 10% in its vault.");
 	assertEquals(TEAM_PAY_COPY.validation, "Shares must add up to 100%.");
 	assertEquals(
@@ -411,7 +412,7 @@ Deno.test("copy: the fixed lines, verbatim (§4.4), and the live region's summar
 	);
 });
 
-Deno.test("copy: no banned word, and no lead-heavy template or tax pot (§4, §6 V5)", () => {
+test("copy: no banned word, and no lead-heavy template or tax pot (§4, §6 V5)", () => {
 	const banned = /\b(escrow|release|squad|lead-heavy|tax pot|instant payout|until you approve)\b/i;
 	const text = [
 		...teamPayFrames(BP).flatMap((frame) => frame.lines),

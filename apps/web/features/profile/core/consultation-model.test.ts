@@ -10,6 +10,7 @@ import {
 	minuteOfDay,
 	platformOptions,
 } from "./consultation-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The custom start-time arithmetic, pinned on a real DST day.
@@ -76,7 +77,7 @@ const grid: SlotGrid = {
 	closedReason: null,
 };
 
-Deno.test("minuteOfDay / instantOf round-trip on a fall-back day", () => {
+test("minuteOfDay / instantOf round-trip on a fall-back day", () => {
 	assertEquals(minuteOfDay(START_1420, TZ), 14 * 60 + 20);
 	assertEquals(instantOf(DAY_START, 14 * 60 + 20, TZ), START_1420);
 	// Before the transition (01:30 BST) the same rule still lands on the clock's own minute.
@@ -84,12 +85,12 @@ Deno.test("minuteOfDay / instantOf round-trip on a fall-back day", () => {
 	assertEquals(minuteOfDay(early, TZ), 90);
 });
 
-Deno.test("customStartBounds spans the first band's start to the last band's end less the duration", () => {
+test("customStartBounds spans the first band's start to the last band's end less the duration", () => {
 	assertEquals(customStartBounds(grid, DAY_KEY), { min: 9 * 60, max: 17 * 60 - 20 });
 	assertEquals(customStartBounds(grid, "2026-10-26"), null);
 });
 
-Deno.test("customStartProblem: the band, the notice floor and a held slot each refuse in words", () => {
+test("customStartProblem: the band, the notice floor and a held slot each refuse in words", () => {
 	// Inside a band, clear of the held 15:00 slot.
 	assertEquals(customStartProblem(grid, DAY_KEY, START_1420), null);
 	assertEquals(customEnd(START_1420, grid), START_1420 + 20 * 60_000);
@@ -115,7 +116,7 @@ Deno.test("customStartProblem: the band, the notice floor and a held slot each r
 	);
 });
 
-Deno.test("flavour and platform defaults", () => {
+test("flavour and platform defaults", () => {
 	const offer = {
 		acceptsCalls: true,
 		courtesyEnabled: true,

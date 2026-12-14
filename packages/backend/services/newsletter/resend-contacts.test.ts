@@ -5,6 +5,7 @@ import {
 	resendContacts,
 	type TopicSubscription,
 } from "./resend-contacts.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Resend contacts client: the exact requests the sync sends (the address only in a create's body
@@ -39,7 +40,7 @@ const TOPICS: TopicSubscription[] = [
 	{ id: "t-changelog", subscription: "opt_out" },
 ];
 
-Deno.test("a create sends the address, subscribed, the segment and every topic — nothing more", async () => {
+test("a create sends the address, subscribed, the segment and every topic — nothing more", async () => {
 	const { sent, send } = recorder();
 	const answer = await resendContacts("re_key", send).create("a@b.co", "seg-1", TOPICS);
 	assertEquals(answer, { ok: true, id: "ct-1" });
@@ -59,7 +60,7 @@ Deno.test("a create sends the address, subscribed, the segment and every topic �
 	}]);
 });
 
-Deno.test("the other calls address the contact by id, and the topics call sends a bare array", async () => {
+test("the other calls address the contact by id, and the topics call sends a bare array", async () => {
 	const { sent, send } = recorder();
 	const client = resendContacts("re_key", send);
 	await client.resubscribe("ct-1");
@@ -80,7 +81,7 @@ Deno.test("the other calls address the contact by id, and the topics call sends 
 	assertEquals(sent[3].body, undefined);
 });
 
-Deno.test("statuses: 429 and 5xx end a pass, 404 and 409 steer, any other 4xx is a refusal", () => {
+test("statuses: 429 and 5xx end a pass, 404 and 409 steer, any other 4xx is a refusal", () => {
 	assertEquals(classify(200), { ok: true, id: null });
 	assertEquals(classify(429), { ok: false, kind: "rate_limited", status: 429 });
 	assertEquals(classify(503), { ok: false, kind: "unavailable", status: 503 });
@@ -89,7 +90,7 @@ Deno.test("statuses: 429 and 5xx end a pass, 404 and 409 steer, any other 4xx is
 	assertEquals(classify(422), { ok: false, kind: "refused", status: 422 });
 });
 
-Deno.test("a delete of a contact already gone counts as done; a network failure is unavailable", async () => {
+test("a delete of a contact already gone counts as done; a network failure is unavailable", async () => {
 	assertEquals(await resendContacts("re_key", recorder(404, {}).send).remove("ct-1"), {
 		ok: true,
 		id: "ct-1",
@@ -102,7 +103,7 @@ Deno.test("a delete of a contact already gone counts as done; a network failure 
 	});
 });
 
-Deno.test("an answer with no id is ok with a null id", async () => {
+test("an answer with no id is ok with a null id", async () => {
 	assertEquals(
 		await resendContacts("re_key", recorder(200, {}).send).create("a@b.co", "s", TOPICS),
 		{
@@ -112,7 +113,7 @@ Deno.test("an answer with no id is ok with a null id", async () => {
 	);
 });
 
-Deno.test("pacing leaves at least the gap between two calls", async () => {
+test("pacing leaves at least the gap between two calls", async () => {
 	let clock = 1_000;
 	const waits: number[] = [];
 	const { send } = recorder();

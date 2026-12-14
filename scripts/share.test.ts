@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { storageAllowed, tunnelUrl } from "./share.ts";
+import { test } from "@projective/testing";
 
-Deno.test("tunnelUrl: finds the assigned host, never cloudflared's own API host", () => {
+test("tunnelUrl: finds the assigned host, never cloudflared's own API host", () => {
 	assertEquals(
 		tunnelUrl("failed to request quick Tunnel: Post https://api.trycloudflare.com/tunnel"),
 		null,
@@ -14,7 +15,7 @@ Deno.test("tunnelUrl: finds the assigned host, never cloudflared's own API host"
 	assertEquals(tunnelUrl("|  https://cold-river-blue-sky.trycloudflare.co"), null);
 });
 
-Deno.test("storageAllowed: only the browser-facing storage routes, with their methods", () => {
+test("storageAllowed: only the browser-facing storage routes, with their methods", () => {
 	assert(storageAllowed("GET", "/storage/v1/object/public/avatars/u/a.png"));
 	// No signed read reaches a browser (ASSET_DELIVERY §5.3), so the tunnel forwards none.
 	assertFalse(storageAllowed("GET", "/storage/v1/object/sign/project/p/brief.pdf"));

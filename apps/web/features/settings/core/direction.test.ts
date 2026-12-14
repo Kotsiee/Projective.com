@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { resolveUserContext } from "@projective/types/auth";
 import { paintedDirection } from "./direction.ts";
+import { test } from "@projective/testing";
 
 /** The account direction a token's presentation claim carries (Decision #341, ruling E1 Q9). */
 function claimDirection(layoutDirection: string, locale = "en-GB") {
@@ -11,14 +12,14 @@ function claimDirection(layoutDirection: string, locale = "en-GB") {
 	return { dir: ctx.layoutDirection!, locale: ctx.locale };
 }
 
-Deno.test("no dev override: the claim's direction paints, auto by the locale", () => {
+test("no dev override: the claim's direction paints, auto by the locale", () => {
 	const ltr = claimDirection("ltr");
 	assertEquals(paintedDirection(ltr.dir, ltr.locale, null), "ltr");
 	const auto = claimDirection("auto", "ar-EG");
 	assertEquals(paintedDirection(auto.dir, auto.locale, null), "rtl");
 });
 
-Deno.test("the Dev Context Switcher's direction axis wins over the claim", () => {
+test("the Dev Context Switcher's direction axis wins over the claim", () => {
 	for (const claimed of ["ltr", "rtl", "auto"]) {
 		const { dir, locale } = claimDirection(claimed);
 		for (const simulated of ["ltr", "rtl", "auto"] as const) {

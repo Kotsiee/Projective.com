@@ -12,11 +12,13 @@ import {
 	wideNode,
 	zoneRuns,
 } from "./delivery-tour.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const STEPS = tourSteps("5%");
 
 // #region Content
-Deno.test("tourSteps: the eight steps of the work order, in order, each with two lines", () => {
+test("tourSteps: the eight steps of the work order, in order, each with two lines", () => {
 	assertEquals(STEPS.map((s) => s.label), [
 		"Fund",
 		"Prepaid escrow",
@@ -34,26 +36,26 @@ Deno.test("tourSteps: the eight steps of the work order, in order, each with two
 	}
 });
 
-Deno.test("tourSteps: the live fee is written into the release step, never a literal", () => {
+test("tourSteps: the live fee is written into the release step, never a literal", () => {
 	const release = tourSteps("2.5%").find((s) => s.id === "accept-release");
 	assertEquals(release?.lines[1].includes("2.5% platform fee"), true);
 });
 
-Deno.test("tourSteps: the money's place only ever moves forward along the rail", () => {
+test("tourSteps: the money's place only ever moves forward along the rail", () => {
 	const order = STEPS.map((s) => TOUR_ZONE_ORDER.indexOf(s.zone));
 	for (let i = 1; i < order.length; i++) assertEquals(order[i] >= order[i - 1], true);
 	assertEquals(STEPS[0].zone, "client");
 	assertEquals(STEPS[STEPS.length - 1].zone, "available");
 });
 
-Deno.test("tourSteps: product words only (owner ruling (c))", () => {
+test("tourSteps: product words only (owner ruling (c))", () => {
 	const text = STEPS.flatMap((s) => [s.label, ...s.lines]).join(" ");
 	for (const banned of ["Squad", "Contributor", "micro-agenc", "TVL"]) {
 		assertEquals(text.includes(banned), false, banned);
 	}
 });
 
-Deno.test("zoneRuns: one bracket per contiguous place", () => {
+test("zoneRuns: one bracket per contiguous place", () => {
 	assertEquals(zoneRuns(STEPS), [
 		{ zone: "client", from: 0, to: 0 },
 		{ zone: "escrow", from: 1, to: 5 },
@@ -64,7 +66,7 @@ Deno.test("zoneRuns: one bracket per contiguous place", () => {
 // #endregion
 
 // #region Keyboard
-Deno.test("stepperKeyTarget: arrows wrap both ways, Home / End jump, other keys are ignored", () => {
+test("stepperKeyTarget: arrows wrap both ways, Home / End jump, other keys are ignored", () => {
 	assertEquals(stepperKeyTarget("ArrowRight", 0, 8), 1);
 	assertEquals(stepperKeyTarget("ArrowDown", 7, 8), 0);
 	assertEquals(stepperKeyTarget("ArrowLeft", 0, 8), 7);
@@ -78,13 +80,13 @@ Deno.test("stepperKeyTarget: arrows wrap both ways, Home / End jump, other keys 
 // #endregion
 
 // #region Autoplay
-Deno.test("autoplayNext: one pass, resting on the last step", () => {
+test("autoplayNext: one pass, resting on the last step", () => {
 	assertEquals(autoplayNext(0, 8), 1);
 	assertEquals(autoplayNext(6, 8), 7);
 	assertEquals(autoplayNext(7, 8), null);
 });
 
-Deno.test("autoplayRuns: only in auto mode, motion allowed, on screen, not hovered, tab visible", () => {
+test("autoplayRuns: only in auto mode, motion allowed, on screen, not hovered, tab visible", () => {
 	const open = {
 		mode: "auto",
 		motionAllowed: true,
@@ -102,7 +104,7 @@ Deno.test("autoplayRuns: only in auto mode, motion allowed, on screen, not hover
 	}
 });
 
-Deno.test("tourControl: Pause while playing, Play to resume, Replay at the end", () => {
+test("tourControl: Pause while playing, Play to resume, Replay at the end", () => {
 	assertEquals(tourControl("auto", false), { label: "Pause", next: "paused", rewind: false });
 	assertEquals(tourControl("paused", false), { label: "Play", next: "auto", rewind: false });
 	assertEquals(tourControl("manual", false), { label: "Play", next: "auto", rewind: false });
@@ -112,7 +114,7 @@ Deno.test("tourControl: Pause while playing, Play to resume, Replay at the end",
 // #endregion
 
 // #region Geometry
-Deno.test("geometry: the CSS token offsets are node(i) − node(0) on each layout", () => {
+test("geometry: the CSS token offsets are node(i) − node(0) on each layout", () => {
 	// delivery-tour.css hard-codes these translations; this pins them to the geometry.
 	const wide = Array.from({ length: 8 }, (_, i) => wideNode(i).x - wideNode(0).x);
 	assertEquals(wide, [0, 110, 220, 330, 440, 550, 660, 770]);
@@ -132,8 +134,8 @@ Deno.test("geometry: the CSS token offsets are node(i) − node(0) on each layou
 	}
 });
 
-Deno.test("geometry: the stylesheet's token translations are exactly the node offsets", async () => {
-	const css = await Deno.readTextFile(new URL("../styles/delivery-tour.css", import.meta.url));
+test("geometry: the stylesheet's token translations are exactly the node offsets", async () => {
+	const css = await readFile(new URL("../styles/delivery-tour.css", import.meta.url), "utf8");
 	const rule =
 		/\.abt-tour__fig--(wide|narrow)\[data-step="(\d)"\]\s+\.abt-tour__token\s*\{\s*transform:\s*translate\((\d+)(?:px)?,\s*(\d+)(?:px)?\);?\s*\}/g;
 	const found = new Map<string, [number, number]>();

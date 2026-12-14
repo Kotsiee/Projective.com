@@ -14,6 +14,7 @@ import { findBoardPage } from "./board-fixtures.ts";
 import { findMemberRoster } from "./members-fixtures.ts";
 import { findProjectSetup } from "./setup-fixtures.ts";
 import { findFilePage } from "./files-fixtures.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Overview's composition over the stub corpus: the brief every viewer reads, the People list, the
@@ -41,7 +42,7 @@ function sources(slug: string, viewer: "owner" | "participant") {
 	};
 }
 
-Deno.test("a Task composes a brief, names no stage on its people and presents one Discussion", () => {
+test("a Task composes a brief, names no stage on its people and presents one Discussion", () => {
 	const s = sources(TASK_SLUG, "owner");
 	const ws = composeWorkspace(s.base, s);
 	assert(ws.brief);
@@ -58,7 +59,7 @@ Deno.test("a Task composes a brief, names no stage on its people and presents on
 	assertEquals(ws.claimable, []);
 });
 
-Deno.test("a Task's files tree lists its Discussion and private threads, never its stage room", () => {
+test("a Task's files tree lists its Discussion and private threads, never its stage room", () => {
 	const page = findFilePage({ projectId: TASK_SLUG });
 	assert(page);
 	assertEquals(page.task, true);
@@ -67,7 +68,7 @@ Deno.test("a Task's files tree lists its Discussion and private threads, never i
 	assert(page.channels.every((c) => c.kind === "general" || c.kind === "dm"));
 });
 
-Deno.test("a pipeline keeps its stage rooms and lists stages on its people", () => {
+test("a pipeline keeps its stage rooms and lists stages on its people", () => {
 	const slug = pipelineSlug();
 	const s = sources(slug, "owner");
 	const ws = composeWorkspace(s.base, s);
@@ -77,7 +78,7 @@ Deno.test("a pipeline keeps its stage rooms and lists stages on its people", () 
 	assert(ws.channels.length > 1);
 });
 
-Deno.test("briefOf words the NDA, the budget model and the skills exactly as configured", () => {
+test("briefOf words the NDA, the budget model and the skills exactly as configured", () => {
 	const setup = findProjectSetup(pipelineSlug());
 	assert(setup);
 	const custom: ProjectSetup = {
@@ -138,7 +139,7 @@ function card(over: Partial<BoardCard>): BoardCard {
 	} as BoardCard;
 }
 
-Deno.test("O·WP6 L-06: the claimable list is the board read's claimable flag, re-checked by nothing", () => {
+test("O·WP6 L-06: the claimable list is the board read's claimable flag, re-checked by nothing", () => {
 	const slug = pipelineSlug();
 	const s = sources(slug, "participant");
 	assert(s.board);
@@ -162,7 +163,7 @@ Deno.test("O·WP6 L-06: the claimable list is the board read's claimable flag, r
 	assertEquals(composeWorkspace(s.base, { ...s, board: null }).claimable, []);
 });
 
-Deno.test("active submissions walk the viewer's tree, returned work first, drafts left out", () => {
+test("active submissions walk the viewer's tree, returned work first, drafts left out", () => {
 	const slug = pipelineSlug();
 	const s = sources(slug, "participant");
 	const tree: SubmissionListPage["tree"] = [{
@@ -197,7 +198,7 @@ Deno.test("active submissions walk the viewer's tree, returned work first, draft
 	assertEquals(owner.submissions, []);
 });
 
-Deno.test("Ready to start? walks brief → freelancer → first stage funded, and leaves once work starts", () => {
+test("Ready to start? walks brief → freelancer → first stage funded, and leaves once work starts", () => {
 	const slug = pipelineSlug();
 	const s = sources(slug, "owner");
 	assert(s.board);

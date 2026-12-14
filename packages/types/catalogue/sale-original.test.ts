@@ -9,6 +9,7 @@ import {
 	SALE_ORIGINAL_UPLOAD_CHUNK_BYTES,
 	saleOriginalMaxBytes,
 } from "./sale-original.ts";
+import { test } from "@projective/testing";
 
 /*
  * sale-original (MARKETPLACE SC9 phase 2, Decision #658; ASSET §8.3): a product file's format is
@@ -117,7 +118,7 @@ function refusal(b: Uint8Array, name: string): string {
 // #endregion
 
 // #region Admitted
-Deno.test("images and vectors are admitted by their bytes", () => {
+test("images and vectors are admitted by their bytes", () => {
 	assertEquals(format(bytes([0x89], "PNG\r\n\x1a\n", new Array(20).fill(0)), "a.png"), "png");
 	assertEquals(format(bytes([0xff, 0xd8, 0xff, 0xe0], new Array(20).fill(0)), "a.jpg"), "jpeg");
 	assertEquals(
@@ -133,7 +134,7 @@ Deno.test("images and vectors are admitted by their bytes", () => {
 	assertEquals(format(bytes('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), "a.svg"), "svg");
 });
 
-Deno.test("documents: PDF, EPUB and the three OOXML formats", () => {
+test("documents: PDF, EPUB and the three OOXML formats", () => {
 	assertEquals(format(bytes("%PDF-1.7\n1 0 obj << >> endobj\n"), "a.pdf"), "pdf");
 	const word = zipOf([["[Content_Types].xml", "<Types/>"], ["word/document.xml", "<w/>"]]);
 	const excel = zipOf([["[Content_Types].xml", "<Types/>"], ["xl/workbook.xml", "<x/>"]]);
@@ -150,7 +151,7 @@ Deno.test("documents: PDF, EPUB and the three OOXML formats", () => {
 	});
 });
 
-Deno.test("audio and video", () => {
+test("audio and video", () => {
 	assertEquals(
 		format(bytes("RIFF", [0, 0, 0, 0], "WAVEfmt ", new Array(20).fill(0)), "a.wav"),
 		"wav",
@@ -175,7 +176,7 @@ Deno.test("audio and video", () => {
 	);
 });
 
-Deno.test("3D and CAD, binary and text", () => {
+test("3D and CAD, binary and text", () => {
 	assertEquals(format(bytes("glTF", [2, 0, 0, 0], new Array(20).fill(0)), "a.glb"), "glb");
 	assertEquals(format(enc.encode('{"asset":{"version":"2.0"},"scenes":[]}'), "a.gltf"), "gltf");
 	assertEquals(
@@ -196,7 +197,7 @@ Deno.test("3D and CAD, binary and text", () => {
 	assertEquals(format(zipOf([["scene.usdc", "PXR-USDC"]]), "a.usdz"), "usdz");
 });
 
-Deno.test("fonts and archives", () => {
+test("fonts and archives", () => {
 	assertEquals(format(bytes("OTTO", new Array(20).fill(0)), "a.otf"), "otf");
 	assertEquals(format(bytes([0, 1, 0, 0], new Array(20).fill(0)), "a.ttf"), "ttf");
 	assertEquals(format(bytes("wOF2", new Array(20).fill(0)), "a.woff2"), "woff2");
@@ -222,7 +223,7 @@ Deno.test("fonts and archives", () => {
 	});
 });
 
-Deno.test("the whitelist lists §8.3's forty formats, each once", () => {
+test("the whitelist lists §8.3's forty formats, each once", () => {
 	const all = Object.values(SALE_ORIGINAL_FORMATS).flat();
 	assertEquals(new Set(all).size, all.length, "no format is listed twice");
 	assertEquals(all.length, 40);
@@ -230,12 +231,12 @@ Deno.test("the whitelist lists §8.3's forty formats, each once", () => {
 // #endregion
 
 // #region Refused
-Deno.test("a program is refused whatever its name says", () => {
+test("a program is refused whatever its name says", () => {
 	assert(refusal(bytes("MZ", new Array(60).fill(0)), "kit.zip").includes("A program"));
 	assert(refusal(bytes([0x7f], "ELF", new Array(60).fill(0)), "tool").includes("A program"));
 });
 
-Deno.test("formats outside the list are named in the refusal", () => {
+test("formats outside the list are named in the refusal", () => {
 	assert(refusal(bytes("GIF89a", new Array(20).fill(0)), "a.gif").startsWith("A GIF"));
 	assert(refusal(bytes("Rar!", [0x1a, 7, 0], new Array(20).fill(0)), "a.rar").startsWith("A RAR"));
 	assert(refusal(bytes("wOFF", new Array(20).fill(0)), "a.woff").startsWith("A WOFF"));
@@ -257,13 +258,13 @@ Deno.test("formats outside the list are named in the refusal", () => {
 	);
 });
 
-Deno.test("a lone script or text file belongs in a kit", () => {
+test("a lone script or text file belongs in a kit", () => {
 	const reason = refusal(enc.encode("export const x = 1;\n"), "index.ts");
 	assert(reason.startsWith("A .ts file can't be sold on its own"), reason);
 	assert(reason.includes("ZIP or TAR"));
 });
 
-Deno.test("an encrypted PDF and a macro-enabled document are refused, saying why", () => {
+test("an encrypted PDF and a macro-enabled document are refused, saying why", () => {
 	assert(
 		refusal(bytes("%PDF-1.7\ntrailer << /Encrypt 5 0 R >>\n"), "locked.pdf").includes("encrypted"),
 	);
@@ -276,7 +277,7 @@ Deno.test("an encrypted PDF and a macro-enabled document are refused, saying why
 	assertEquals(refusal(new Uint8Array(0), "empty.png"), "This file is empty.");
 });
 
-Deno.test("the name never decides the family", () => {
+test("the name never decides the family", () => {
 	// A PNG named .zip is a PNG; a ZIP named .png is a ZIP.
 	assertEquals(format(bytes([0x89], "PNG\r\n\x1a\n", new Array(20).fill(0)), "kit.zip"), "png");
 	assertEquals(format(zipOf([["a.txt", "a"]]), "photo.png"), "zip");
@@ -295,7 +296,7 @@ function sample(
 	return { head, tail, size, zipNames, whole: false };
 }
 
-Deno.test("a sample judges a large file from its head, as the whole file would be", () => {
+test("a sample judges a large file from its head, as the whole file would be", () => {
 	const wav = pad(bytes("RIFF", [0, 0, 0, 0], "WAVE"), 64);
 	assertEquals(
 		(classifySaleOriginalSample(sample(wav, 900 * 1024 * 1024), "take.wav") as { format: string })
@@ -310,7 +311,7 @@ Deno.test("a sample judges a large file from its head, as the whole file would b
 	);
 });
 
-Deno.test("a sample reads a ZIP's kind from its directory names, and a PDF's lock from its tail", () => {
+test("a sample reads a ZIP's kind from its directory names, and a PDF's lock from its tail", () => {
 	const zipHead = pad(bytes("PK", [3, 4]), 64);
 	const docm = sample(zipHead, 300 * 1024 * 1024, new Uint8Array(0), [
 		"[Content_Types].xml",
@@ -335,7 +336,7 @@ Deno.test("a sample reads a ZIP's kind from its directory names, and a PDF's loc
 	assertEquals(open.ok && open.format, "pdf");
 });
 
-Deno.test("a sample checks a binary STL's triangle count against the file's real size", () => {
+test("a sample checks a binary STL's triangle count against the file's real size", () => {
 	const head = new Uint8Array(84);
 	new DataView(head.buffer).setUint32(80, 2_000_000, true);
 	const right = classifySaleOriginalSample(sample(head, 84 + 2_000_000 * 50), "part.stl");
@@ -343,7 +344,7 @@ Deno.test("a sample checks a binary STL's triangle count against the file's real
 	assert(!classifySaleOriginalSample(sample(head, 84 + 2_000_000 * 50 + 7), "part.stl").ok);
 });
 
-Deno.test("the upload ceiling is the param in MiB, never past what the scanner reads in full", () => {
+test("the upload ceiling is the param in MiB, never past what the scanner reads in full", () => {
 	assertEquals(SALE_ORIGINAL_SCAN_CEILING_BYTES, 2_147_483_645);
 	assertEquals(saleOriginalMaxBytes(2048), SALE_ORIGINAL_SCAN_CEILING_BYTES); // 2 GiB is 3 bytes too many
 	assertEquals(saleOriginalMaxBytes(512), 512 * 1024 * 1024);
@@ -355,7 +356,7 @@ Deno.test("the upload ceiling is the param in MiB, never past what the scanner r
 	assertEquals(SALE_ORIGINAL_UPLOAD_CHUNK_BYTES, 6 * 1024 * 1024);
 });
 
-Deno.test("every whitelisted format has the type it is stored with", () => {
+test("every whitelisted format has the type it is stored with", () => {
 	for (const formats of Object.values(SALE_ORIGINAL_FORMATS)) {
 		for (const f of formats) assert(SALE_ORIGINAL_MIME[f], `${f} has no stored type`);
 	}
@@ -363,7 +364,7 @@ Deno.test("every whitelisted format has the type it is stored with", () => {
 // #endregion
 
 // #region Decision #662: the one rule read from the name
-Deno.test("a type that runs on a double-click is refused whatever its bytes, a ZIP under .iso included", () => {
+test("a type that runs on a double-click is refused whatever its bytes, a ZIP under .iso included", () => {
 	const png = bytes([0x89], "PNG\r\n\x1a\n", new Array(20).fill(0));
 	const zipHead = bytes("PK", [3, 4], new Array(40).fill(0));
 	for (

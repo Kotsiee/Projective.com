@@ -9,6 +9,8 @@
 import { assertEquals } from "@std/assert";
 import { currencyExponent as uiExponent } from "@ui/display/core/currency-store.ts";
 import { currencyExponent } from "./wallet.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const CORE = new URL(
 	"../../../supabase/migrations/00001200_functions_finance_core.sql",
@@ -17,7 +19,7 @@ const CORE = new URL(
 
 /** `fn_currency_exponent`'s listed codes and their exponents, parsed from the migration. */
 function sqlExponents(): Map<string, number> {
-	const sql = Deno.readTextFileSync(CORE).replace(/\r\n/g, "\n");
+	const sql = readFileSync(CORE, "utf8").replace(/\r\n/g, "\n");
 	const start = sql.indexOf("CREATE OR REPLACE FUNCTION finance.fn_currency_exponent");
 	const end = sql.indexOf("\n$$;", start);
 	if (start < 0 || end < 0) throw new Error("finance.fn_currency_exponent not found in 00001200");
@@ -42,7 +44,7 @@ function* everyCode(): Generator<string> {
 	}
 }
 
-Deno.test("C10: the TS, UI and SQL exponents agree on every three-letter code", () => {
+test("C10: the TS, UI and SQL exponents agree on every three-letter code", () => {
 	const sql = sqlExponents();
 	let listed = 0;
 	for (const code of everyCode()) {
@@ -57,7 +59,7 @@ Deno.test("C10: the TS, UI and SQL exponents agree on every three-letter code", 
 	assertEquals([...sql.values()].filter((e) => e === 3).length, 7);
 });
 
-Deno.test("C10: every side reads a code as SQL does, case-blind and trimmed", () => {
+test("C10: every side reads a code as SQL does, case-blind and trimmed", () => {
 	for (const raw of ["kwd", " KWD ", "jpy", "\tisk", "gbp "]) {
 		const sql = sqlExponents().get(raw.trim().toUpperCase()) ?? 2;
 		assertEquals([currencyExponent(raw), uiExponent(raw)], [sql, sql], JSON.stringify(raw));

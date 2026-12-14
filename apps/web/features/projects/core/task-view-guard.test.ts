@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import type { SessionContext } from "@web/utils/api-session.ts";
 import { taskAbsentViewRedirect, typeAbsentViewRedirect } from "./task-view-guard.ts";
+import { test } from "@projective/testing";
 
 /**
  * The guards behind the views a type does not answer, pinned against the fixture corpus. First the
@@ -47,7 +48,7 @@ const VIEWERS: [string, SessionContext][] = [
 // #endregion
 
 // #region A Task
-Deno.test("a Task's timeline or calendar sends the reader to the page it was a view of", async () => {
+test("a Task's timeline or calendar sends the reader to the page it was a view of", async () => {
 	for (const destination of [`/projects/${TASK}`, `/projects/${TASK}/stg-9768fe95yr`]) {
 		const res = await taskAbsentViewRedirect(ctx(), TASK, destination);
 		assert(res, destination);
@@ -57,7 +58,7 @@ Deno.test("a Task's timeline or calendar sends the reader to the page it was a v
 	}
 });
 
-Deno.test("the redirect is never permanent, so a Task converted back gets its views again", async () => {
+test("the redirect is never permanent, so a Task converted back gets its views again", async () => {
 	const res = await taskAbsentViewRedirect(ctx(), TASK, `/projects/${TASK}`);
 	assert(res);
 	assert(res.status !== 301 && res.status !== 308, `${res.status}`);
@@ -66,13 +67,13 @@ Deno.test("the redirect is never permanent, so a Task converted back gets its vi
 // #endregion
 
 // #region Every other archetype
-Deno.test("a pipeline, a one-off and a session render the view", async () => {
+test("a pipeline, a one-off and a session render the view", async () => {
 	for (const slug of [PIPELINE, ONE_OFF, SESSION]) {
 		assertEquals(await taskAbsentViewRedirect(ctx(), slug, `/projects/${slug}`), null, slug);
 	}
 });
 
-Deno.test("a staged engagement renders the view in every lifecycle state", async () => {
+test("a staged engagement renders the view in every lifecycle state", async () => {
 	for (const slug of [COMPLETED, ON_HOLD, DRAFT]) {
 		assertEquals(await taskAbsentViewRedirect(ctx(), slug, `/projects/${slug}`), null, slug);
 	}
@@ -80,7 +81,7 @@ Deno.test("a staged engagement renders the view in every lifecycle state", async
 // #endregion
 
 // #region A miss
-Deno.test("a slug that resolves to nothing is left to the route's own miss", async () => {
+test("a slug that resolves to nothing is left to the route's own miss", async () => {
 	for (
 		const slug of ["prj-doesnotexist", "", "discussion", "00000000-0000-0000-0000-000000000000"]
 	) {
@@ -90,7 +91,7 @@ Deno.test("a slug that resolves to nothing is left to the route's own miss", asy
 // #endregion
 
 // #region The viewer does not enter into it
-Deno.test("every viewer gets the same answer — the guard reads the type, not the seat", async () => {
+test("every viewer gets the same answer — the guard reads the type, not the seat", async () => {
 	for (const [who, c] of VIEWERS) {
 		const task = await taskAbsentViewRedirect(c, TASK, `/projects/${TASK}`);
 		assertEquals(task?.status, 303, who);
@@ -100,7 +101,7 @@ Deno.test("every viewer gets the same answer — the guard reads the type, not t
 // #endregion
 
 // #region A ticket link rides along
-Deno.test("a well-formed ?tkv= survives the redirect; anything else is dropped with the view", async () => {
+test("a well-formed ?tkv= survives the redirect; anything else is dropped with the view", async () => {
 	const at = (search: string): SessionContext => ({
 		req: new Request(`http://localhost/projects/${TASK}/timeline${search}`),
 		state: {},
@@ -122,7 +123,7 @@ const PIPELINE_STAGE = "stg-ucpv5tnt6o";
 const ONE_OFF_STAGE = "stg-zmtpkf6c56";
 const SESSION_STAGE = "stg-a49n92n7z6";
 
-Deno.test("/board answers 303 to the engagement on a Task, a one-off and a session", async () => {
+test("/board answers 303 to the engagement on a Task, a one-off and a session", async () => {
 	for (const slug of [TASK, ONE_OFF, SESSION]) {
 		const res = await typeAbsentViewRedirect(ctx(), slug, "board", "project");
 		assertEquals(res?.status, 303, slug);
@@ -131,7 +132,7 @@ Deno.test("/board answers 303 to the engagement on a Task, a one-off and a sessi
 	assertEquals(await typeAbsentViewRedirect(ctx(), PIPELINE, "board", "project"), null);
 });
 
-Deno.test("a room's tasks answers 303 to the room in a Task's discussion and on a one-off stage", async () => {
+test("a room's tasks answers 303 to the room in a Task's discussion and on a one-off stage", async () => {
 	const task = await typeAbsentViewRedirect(ctx(), TASK, "tasks", { channelId: "discussion" });
 	assertEquals(task?.headers.get("location"), `/projects/${TASK}/discussion`);
 	const oneOff = await typeAbsentViewRedirect(ctx(), ONE_OFF, "tasks", {
@@ -148,7 +149,7 @@ Deno.test("a room's tasks answers 303 to the room in a Task's discussion and on 
 	assertEquals(general?.headers.get("location"), `/projects/${PIPELINE}/discussion`);
 });
 
-Deno.test("a room's calendar answers 303 to the room on every type: no tab set carries it", async () => {
+test("a room's calendar answers 303 to the room on every type: no tab set carries it", async () => {
 	for (
 		const [slug, room] of [
 			[TASK, "discussion"],
@@ -163,7 +164,7 @@ Deno.test("a room's calendar answers 303 to the room on every type: no tab set c
 	}
 });
 
-Deno.test("both Submissions routes answer 303 on a session, and render on a staged engagement", async () => {
+test("both Submissions routes answer 303 on a session, and render on a staged engagement", async () => {
 	const project = await typeAbsentViewRedirect(ctx(), SESSION, "submissions", "project");
 	assertEquals(project?.headers.get("location"), `/projects/${SESSION}`);
 	const room = await typeAbsentViewRedirect(ctx(), SESSION, "submissions", {
@@ -179,7 +180,7 @@ Deno.test("both Submissions routes answer 303 on a session, and render on a stag
 	);
 });
 
-Deno.test("the type guard reads the type, not the seat, and leaves a miss to the route", async () => {
+test("the type guard reads the type, not the seat, and leaves a miss to the route", async () => {
 	for (const [who, c] of VIEWERS) {
 		const res = await typeAbsentViewRedirect(c, TASK, "board", "project");
 		assertEquals(res?.headers.get("location"), `/projects/${TASK}`, who);

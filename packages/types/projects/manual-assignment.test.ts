@@ -11,6 +11,7 @@ import {
 	isSelfClaimable,
 	SetStageAssignmentModeSchema,
 } from "./board.ts";
+import { test } from "@projective/testing";
 
 type Gate = Pick<
 	BoardCard,
@@ -28,13 +29,13 @@ const ready: Gate = {
 const manual = { assignmentMode: "manual" as const };
 const openPull = { assignmentMode: "open_pull" as const };
 
-Deno.test("a Ready, described, unclaimed ticket on a manual stage is offered a pin", () => {
+test("a Ready, described, unclaimed ticket on a manual stage is offered a pin", () => {
 	assertEquals(isPinnable(ready, manual), true);
 	assertEquals(isPinnable(ready, openPull), false);
 	assertEquals(isPinnable(ready, { assignmentMode: "round_robin" }), false);
 });
 
-Deno.test("no pin is offered on held, undescribed, frozen, personal, stageless or New work", () => {
+test("no pin is offered on held, undescribed, frozen, personal, stageless or New work", () => {
 	for (
 		const over of [
 			{ claimed: true },
@@ -50,14 +51,14 @@ Deno.test("no pin is offered on held, undescribed, frozen, personal, stageless o
 	}
 });
 
-Deno.test("on a manual stage only the pinned freelancer may claim, and that claim is the acceptance", () => {
+test("on a manual stage only the pinned freelancer may claim, and that claim is the acceptance", () => {
 	assertEquals(isSelfClaimable(ready, manual), false);
 	assertEquals(isSelfClaimable({ ...ready, pinnedToViewer: false }, manual), false);
 	assertEquals(isSelfClaimable({ ...ready, pinnedToViewer: true }, manual), true);
 	assertEquals(isSelfClaimable(ready, openPull), true);
 });
 
-Deno.test("a client routes a stage by open pull or by hand, never by a planned mode", () => {
+test("a client routes a stage by open pull or by hand, never by a planned mode", () => {
 	const base = { projectId: "prj-abcdefghjk", stageId: "s1" };
 	assertEquals(SetStageAssignmentModeSchema.safeParse({ ...base, mode: "manual" }).success, true);
 	assertEquals(

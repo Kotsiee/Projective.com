@@ -10,6 +10,7 @@ import {
 	type VerificationPollDeps,
 	type VerificationPollInput,
 } from "./verification-status.ts";
+import { test } from "@projective/testing";
 
 /**
  * `/verify`'s confirmation poll (Decision #185). The endpoint used to take a bare `email` and answer
@@ -48,7 +49,7 @@ function poll(overrides: Partial<VerificationPollInput> = {}): VerificationPollI
 }
 
 // #region Unknown email
-Deno.test("a caller with only an email (known or unknown) gets the uniform answer and no lookup", async () => {
+test("a caller with only an email (known or unknown) gets the uniform answer and no lookup", async () => {
 	const h = await harness(new Set([USER]));
 	// The input has no email field at all: whatever address a caller puts in the query string never
 	// reaches the service, so a registered address and an unregistered one cannot answer differently.
@@ -59,7 +60,7 @@ Deno.test("a caller with only an email (known or unknown) gets the uniform answe
 	assertEquals(h.lookups, []);
 });
 
-Deno.test("an unbound caller's body is identical to a still-pending account's", async () => {
+test("an unbound caller's body is identical to a still-pending account's", async () => {
 	const h = await harness(new Set());
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const pending = await resolveVerificationStatus(poll({ pendingToken: token }), h.deps);
@@ -70,7 +71,7 @@ Deno.test("an unbound caller's body is identical to a still-pending account's", 
 // #endregion
 
 // #region Mismatched cookie
-Deno.test("a cookie minted under another key earns the uniform answer and no lookup", async () => {
+test("a cookie minted under another key earns the uniform answer and no lookup", async () => {
 	const h = await harness(new Set([USER]));
 	const foreign = await mintPendingVerification(
 		USER,
@@ -82,7 +83,7 @@ Deno.test("a cookie minted under another key earns the uniform answer and no loo
 	assertEquals(h.lookups, []);
 });
 
-Deno.test("a cookie whose user id was swapped earns the uniform answer and no lookup", async () => {
+test("a cookie whose user id was swapped earns the uniform answer and no lookup", async () => {
 	const h = await harness(new Set([USER, "0a0b0c0d-1e1f-4a2b-8c3d-4e5f60718293"]));
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const swapped = token.replace(USER, "0a0b0c0d-1e1f-4a2b-8c3d-4e5f60718293");
@@ -91,7 +92,7 @@ Deno.test("a cookie whose user id was swapped earns the uniform answer and no lo
 	assertEquals(h.lookups, []);
 });
 
-Deno.test("an expired cookie earns the uniform answer and no lookup", async () => {
+test("an expired cookie earns the uniform answer and no lookup", async () => {
 	const h = await harness(new Set([USER]));
 	const stale = await mintPendingVerification(USER, h.deps.key!, NOW - 2 * 60 * 60 * 1000);
 	const result = await resolveVerificationStatus(poll({ pendingToken: stale }), h.deps);
@@ -99,7 +100,7 @@ Deno.test("an expired cookie earns the uniform answer and no lookup", async () =
 	assertEquals(h.lookups, []);
 });
 
-Deno.test("with no server key every cookie is ignored", async () => {
+test("with no server key every cookie is ignored", async () => {
 	const h = await harness(new Set([USER]));
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const result = await resolveVerificationStatus(poll({ pendingToken: token }), {
@@ -112,7 +113,7 @@ Deno.test("with no server key every cookie is ignored", async () => {
 // #endregion
 
 // #region Rate limit
-Deno.test("polls past the ceiling are refused with 429 and a retry time, per pending account", async () => {
+test("polls past the ceiling are refused with 429 and a retry time, per pending account", async () => {
 	const h = await harness(new Set());
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	for (let i = 0; i < VERIFICATION_POLL_RULE.max; i++) {
@@ -133,7 +134,7 @@ Deno.test("polls past the ceiling are refused with 429 and a retry time, per pen
 	assertEquals(h.lookups.length, VERIFICATION_POLL_RULE.max);
 });
 
-Deno.test("unbound polls are limited per client address", async () => {
+test("unbound polls are limited per client address", async () => {
 	const h = await harness(new Set());
 	for (let i = 0; i < VERIFICATION_POLL_RULE.max; i++) {
 		assertEquals((await resolveVerificationStatus(poll(), h.deps)).status, 200);
@@ -147,7 +148,7 @@ Deno.test("unbound polls are limited per client address", async () => {
 // #endregion
 
 // #region Success path
-Deno.test("a confirmed account polled from a signed-in browser continues in", async () => {
+test("a confirmed account polled from a signed-in browser continues in", async () => {
 	const h = await harness(new Set([USER]));
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const result = await resolveVerificationStatus(
@@ -159,14 +160,14 @@ Deno.test("a confirmed account polled from a signed-in browser continues in", as
 	assertEquals(h.lookups, [USER]);
 });
 
-Deno.test("a confirmed account polled from a browser without a session is told to sign in", async () => {
+test("a confirmed account polled from a browser without a session is told to sign in", async () => {
 	const h = await harness(new Set([USER]));
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const result = await resolveVerificationStatus(poll({ pendingToken: token }), h.deps);
 	assertEquals(result.data, { verified: true, signedIn: false, redirectTo: "/home" });
 });
 
-Deno.test("a failed confirmation lookup is a 503, not a false 'pending'", async () => {
+test("a failed confirmation lookup is a 503, not a false 'pending'", async () => {
 	const h = await harness(new Set());
 	const token = await mintPendingVerification(USER, h.deps.key!, NOW);
 	const result = await resolveVerificationStatus(poll({ pendingToken: token }), {

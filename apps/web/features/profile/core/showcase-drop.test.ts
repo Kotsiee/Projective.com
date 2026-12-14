@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { planShowcaseDrop } from "./showcase-drop.ts";
+import { test } from "@projective/testing";
 
 const file = (name: string, type: string) => new File([new Uint8Array(4)], name, { type });
 const png = (n: string) => file(`${n}.png`, "image/png");
@@ -9,18 +10,18 @@ const plan = (files: File[], target: number | null, filled: number[]) => {
 	return { at: drops.map((d) => [d.position, d.file.name]), refused };
 };
 
-Deno.test("the slot under the pointer fills first, then the empty slots in order", () => {
+test("the slot under the pointer fills first, then the empty slots in order", () => {
 	assertEquals(plan([png("a"), png("b"), png("c")], 4, [1, 2, 4]), {
 		at: [[4, "a.png"], [3, "b.png"], [5, "c.png"]],
 		refused: null,
 	});
 });
 
-Deno.test("a drop on the grid's gaps fills the empty slots in order", () => {
+test("a drop on the grid's gaps fills the empty slots in order", () => {
 	assertEquals(plan([png("a"), mp4("b")], null, [2]).at, [[1, "a.png"], [3, "b.mp4"]]);
 });
 
-Deno.test("a video never lands on slot 1; it moves on to the next slot that may hold it", () => {
+test("a video never lands on slot 1; it moves on to the next slot that may hold it", () => {
 	assertEquals(plan([mp4("v"), png("p")], 1, []).at, [[2, "v.mp4"], [1, "p.png"]]);
 	assertEquals(plan([mp4("v")], 1, [2, 3, 4, 5, 6]), {
 		at: [],
@@ -28,7 +29,7 @@ Deno.test("a video never lands on slot 1; it moves on to the next slot that may 
 	});
 });
 
-Deno.test("a full showcase replaces only the target; the rest, and non-media, are named", () => {
+test("a full showcase replaces only the target; the rest, and non-media, are named", () => {
 	assertEquals(
 		plan([png("a"), png("b"), file("c.pdf", "application/pdf")], 3, [1, 2, 3, 4, 5, 6]),
 		{

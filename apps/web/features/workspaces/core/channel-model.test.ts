@@ -10,10 +10,11 @@ import {
 	channelTabHref,
 	channelTabOfPath,
 } from "./channel-model.ts";
+import { test } from "@projective/testing";
 
 /** The entity channels' client rules (Decision #306): the typed name's fold and its refusals. */
 
-Deno.test("channels: a typed name folds to the address it will have", () => {
+test("channels: a typed name folds to the address it will have", () => {
 	assertEquals(channelNameFrom("Delivery Sync"), "delivery-sync");
 	assertEquals(channelNameFrom("#client-updates"), "client-updates");
 	assertEquals(channelNameFrom("  Café  & Co.  "), "cafe-co");
@@ -23,7 +24,7 @@ Deno.test("channels: a typed name folds to the address it will have", () => {
 	assertEquals(channelNameFrom(`${"a".repeat(CHANNEL_NAME_MAX - 1)} b`).endsWith("-"), false);
 });
 
-Deno.test("channels: a name is refused before it is sent, never after", () => {
+test("channels: a name is refused before it is sent, never after", () => {
 	const existing = [{ slug: "general" }, { slug: "delivery-sync" }];
 	assertEquals(channelNameRefusal("", existing), "Give the channel a name.");
 	assertEquals(channelNameRefusal("a", existing), "Channel names are at least 2 characters.");
@@ -33,7 +34,7 @@ Deno.test("channels: a name is refused before it is sent, never after", () => {
 });
 
 // #region Views, marks and edits (Decision #308)
-Deno.test("channels: a channel's views are addresses — Chat at its root, Files beneath it", () => {
+test("channels: a channel's views are addresses — Chat at its root, Files beneath it", () => {
 	assertEquals(channelTabOfPath("/teams/north-loop/channels/general"), "chat");
 	assertEquals(channelTabOfPath("/teams/north-loop/channels/general/files"), "files");
 	assertEquals(channelTabOfPath("/businesses/acme/channels/general/files/"), "files");
@@ -42,7 +43,7 @@ Deno.test("channels: a channel's views are addresses — Chat at its root, Files
 	assertEquals(channelTabHref("/teams/n/channels/general", "files"), "/teams/n/channels/general/files");
 });
 
-Deno.test("channels: the mark is the image, else the emoji, else the #", () => {
+test("channels: the mark is the image, else the emoji, else the #", () => {
 	assertEquals(channelMarkOf({ avatar: "https://x/y.webp", emoji: "🚀" }), {
 		kind: "photo",
 		src: "https://x/y.webp",
@@ -51,7 +52,7 @@ Deno.test("channels: the mark is the image, else the emoji, else the #", () => {
 	assertEquals(channelMarkOf({}), { kind: "hash" });
 });
 
-Deno.test("channels: an edit is refused per field before it is sent, as update_entity_channel would", () => {
+test("channels: an edit is refused per field before it is sent, as update_entity_channel would", () => {
 	assertEquals(channelEditRefusals({ name: "Team room", topic: "", emoji: "🚀" }), {});
 	assertEquals(channelEditRefusals({ name: "", topic: "", emoji: "" }), {});
 	assertEquals(
@@ -62,7 +63,7 @@ Deno.test("channels: an edit is refused per field before it is sent, as update_e
 	assertEquals(channelEditRefusals({ name: "", topic: "", emoji: "👍🏽" }), {});
 });
 
-Deno.test("channels: an untouched draft changes nothing, a trimmed one compares as stored", () => {
+test("channels: an untouched draft changes nothing, a trimmed one compares as stored", () => {
 	const channel = { name: "Team room", topic: null, emoji: null };
 	assertEquals(channelEditChanged(channel, { name: " Team room ", topic: "", emoji: "" }), false);
 	assertEquals(channelEditChanged(channel, { name: "Team room", topic: "Ships", emoji: "" }), true);

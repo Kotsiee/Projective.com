@@ -1,5 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { answerHealth, type HealthDeps } from "./health-ssr.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /*
  * GET /api/ops/health (OPS5): without the bearer it is a 404 that reads nothing; with it, 200 {ok:true}
@@ -21,7 +23,7 @@ const req = (authorization?: string) =>
 		headers: authorization ? { authorization } : {},
 	});
 
-Deno.test("no bearer, or the wrong one, is a 404 that reads nothing", async () => {
+test("no bearer, or the wrong one, is a 404 that reads nothing", async () => {
 	const reads: string[] = [];
 	const res = await answerHealth(req(), deps(false, true, reads));
 	assertEquals(res.status, 404);
@@ -30,7 +32,7 @@ Deno.test("no bearer, or the wrong one, is a 404 that reads nothing", async () =
 	assertEquals(reads, []);
 });
 
-Deno.test("a healthy platform is 200 {ok: true}; anything else 503 {ok: false}; never cached", async () => {
+test("a healthy platform is 200 {ok: true}; anything else 503 {ok: false}; never cached", async () => {
 	const reads: string[] = [];
 	const healthy = await answerHealth(req("Bearer x"), deps(true, true, reads));
 	assertEquals([healthy.status, await healthy.json()], [200, { ok: true }]);
@@ -41,17 +43,17 @@ Deno.test("a healthy platform is 200 {ok: true}; anything else 503 {ok: false}; 
 	assertEquals(reads.length, 2);
 });
 
-Deno.test("the live guard refuses without OPS_HEALTH_TOKEN, and with a short one", async () => {
-	const prior = Deno.env.get("OPS_HEALTH_TOKEN");
+test("the live guard refuses without OPS_HEALTH_TOKEN, and with a short one", async () => {
+	const prior = process.env.OPS_HEALTH_TOKEN;
 	try {
-		Deno.env.delete("OPS_HEALTH_TOKEN");
+		delete process.env.OPS_HEALTH_TOKEN;
 		assertEquals((await answerHealth(req("Bearer anything"))).status, 404);
-		Deno.env.set("OPS_HEALTH_TOKEN", "short");
+		process.env.OPS_HEALTH_TOKEN = "short";
 		assertEquals((await answerHealth(req("Bearer short"))).status, 404);
-		Deno.env.set("OPS_HEALTH_TOKEN", "XXXX-XXXX");
+		process.env.OPS_HEALTH_TOKEN = "XXXX-XXXX";
 		assertEquals((await answerHealth(req("Bearer XXXX-XXXX"))).status, 404);
 	} finally {
-		if (prior === undefined) Deno.env.delete("OPS_HEALTH_TOKEN");
-		else Deno.env.set("OPS_HEALTH_TOKEN", prior);
+		if (prior === undefined) delete process.env.OPS_HEALTH_TOKEN;
+		else process.env.OPS_HEALTH_TOKEN = prior;
 	}
 });

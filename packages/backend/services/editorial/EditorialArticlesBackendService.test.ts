@@ -9,6 +9,7 @@ import {
 	ARTICLES,
 	ARTICLES_TABLE,
 } from "./content/articles.ts";
+import { test } from "@projective/testing";
 
 /**
  * EditorialArticlesBackendService on the fixture road (the content source through the same row parse
@@ -19,7 +20,7 @@ import {
 const NOW = new Date("2026-10-17T12:00:00Z");
 const fixture = { source: "fixture" as const, now: NOW };
 
-Deno.test("index: every visible article, newest first, one page, with per-topic counts", async () => {
+test("index: every visible article, newest first, one page, with per-topic counts", async () => {
 	const result = await Articles.index({ topics: [], page: 1 }, fixture);
 	assert(result.ok && result.data);
 	const index = result.data;
@@ -42,7 +43,7 @@ Deno.test("index: every visible article, newest first, one page, with per-topic 
 	assert(index.items.length <= ARTICLES_PAGE_SIZE);
 });
 
-Deno.test("index: the topic filter is any-of and canonicalised; counts stay unfiltered", async () => {
+test("index: the topic filter is any-of and canonicalised; counts stay unfiltered", async () => {
 	const result = await Articles.index(
 		{ topics: ["team-structure", "async-collaboration"], page: 1 },
 		fixture,
@@ -58,7 +59,7 @@ Deno.test("index: the topic filter is any-of and canonicalised; counts stay unfi
 	assertEquals(result.data.publishedTotal, 6);
 });
 
-Deno.test("index: a page past the last is a 404; an empty result is page 1 of 1", async () => {
+test("index: a page past the last is a 404; an empty result is page 1 of 1", async () => {
 	const missing = await Articles.index({ topics: [], page: 2 }, fixture);
 	assertEquals(missing.status, 404);
 	const early = await Articles.index({ topics: ["escrow-and-trust"], page: 1 }, {
@@ -75,7 +76,7 @@ Deno.test("index: a page past the last is a 404; an empty result is page 1 of 1"
 	assertEquals(early.data.publishedTotal, 1);
 });
 
-Deno.test("article: the reader's page — view, author and three related articles", async () => {
+test("article: the reader's page — view, author and three related articles", async () => {
 	const result = await Articles.article("no-hold-no-work", fixture);
 	assert(result.ok && result.data);
 	const { article, author, related } = result.data;
@@ -88,7 +89,7 @@ Deno.test("article: the reader's page — view, author and three related article
 	assert(related.every((card) => card.slug !== "no-hold-no-work"));
 });
 
-Deno.test("article: unknown, not-yet-published and malformed slugs are all a plain 404", async () => {
+test("article: unknown, not-yet-published and malformed slugs are all a plain 404", async () => {
 	assertEquals((await Articles.article("nothing-here", fixture)).status, 404);
 	const beforePublication = await Articles.article("ending-a-stage-early-fairly", {
 		source: "fixture",
@@ -98,7 +99,7 @@ Deno.test("article: unknown, not-yet-published and malformed slugs are all a pla
 	assertEquals((await Articles.article("No-Hold-No-Work", fixture)).status, 404);
 });
 
-Deno.test("movedTo: a renamed article's old slug resolves to the new one; nothing else does", async () => {
+test("movedTo: a renamed article's old slug resolves to the new one; nothing else does", async () => {
 	// The live road over a stubbed PostgREST: the old row archived, the new one listing its slug.
 	const authors = rowsFromRecords(ARTICLE_AUTHORS_TABLE, ARTICLE_AUTHORS.records);
 	const [first, ...rest] = ARTICLES.records;
@@ -126,7 +127,7 @@ Deno.test("movedTo: a renamed article's old slug resolves to the new one; nothin
 	assertEquals((await Articles.movedTo(first.slug, fixture)).data, null);
 });
 
-Deno.test("listed: every visible article's slug and dates, newest first — never a hidden one", async () => {
+test("listed: every visible article's slug and dates, newest first — never a hidden one", async () => {
 	const result = await Articles.listed(fixture);
 	assert(result.ok && result.data);
 	const index = await Articles.index({ topics: [], page: 1 }, fixture);

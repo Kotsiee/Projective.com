@@ -14,9 +14,12 @@
 import { assert, assertEquals } from "@std/assert";
 import { fieldModifiers, resolveFieldVerdict, statusMark } from "./field.ts";
 import type { FieldStatus } from "../types/mod.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 // #region The emitted modifier
-Deno.test("fieldModifiers — `open` emits the modifier under the block it was GIVEN", () => {
+test("fieldModifiers — `open` emits the modifier under the block it was GIVEN", () => {
 	assert(fieldModifiers("ui-field", { open: true }).includes("ui-field--open"));
 	assert(!fieldModifiers("ui-field", { open: true }).includes("ui-select--open"));
 	assert(!fieldModifiers("ui-field", { open: false }).includes("ui-field--open"));
@@ -47,8 +50,8 @@ function rulesOf(css: string): string {
 }
 
 for (const { sheet, part } of OPEN_STATE_SHEETS) {
-	Deno.test(`${sheet} — the open-state rule keys off \`.ui-field--open\`, not the component block`, async () => {
-		const css = rulesOf(await Deno.readTextFile(new URL(sheet, stylesDir)));
+	test(`${sheet} — the open-state rule keys off \`.ui-field--open\`, not the component block`, async () => {
+		const css = rulesOf(await readFile(new URL(sheet, stylesDir), "utf8"));
 
 		assert(
 			css.includes(`.ui-field--open .${part}`),
@@ -95,8 +98,8 @@ const CONTAINMENT = "triggerRef: rootRef,";
 const islandsDir = new URL("../islands/", import.meta.url);
 
 for (const { island, guard } of DELEGATING_ISLANDS) {
-	Deno.test(`${island} — the field root delegates clicks that miss the trigger`, async () => {
-		const src = await Deno.readTextFile(new URL(island, islandsDir));
+	test(`${island} — the field root delegates clicks that miss the trigger`, async () => {
+		const src = await readFile(new URL(island, islandsDir), "utf8");
 		assert(
 			src.includes("onClick={onSurfaceClick}"),
 			`${island} must hand its ROOT an \`onSurfaceClick\` handler, or a click on the chevron reaches ` +
@@ -128,7 +131,7 @@ for (const { island, guard } of DELEGATING_ISLANDS) {
  */
 const PROBLEM = "A title is required.";
 
-Deno.test("resolveFieldVerdict — an untouched field never paints, however wrong its value", () => {
+test("resolveFieldVerdict — an untouched field never paints, however wrong its value", () => {
 	const v = resolveFieldVerdict({ problem: PROBLEM, touched: false, focused: false });
 	assertEquals(v.status, "default");
 	assertEquals(v.hintStatus, "default");
@@ -136,7 +139,7 @@ Deno.test("resolveFieldVerdict — an untouched field never paints, however wron
 	assertEquals(v.revealed, false);
 });
 
-Deno.test("resolveFieldVerdict — the off-click is what earns the verdict", () => {
+test("resolveFieldVerdict — the off-click is what earns the verdict", () => {
 	const v = resolveFieldVerdict({ problem: PROBLEM, touched: true, focused: false });
 	assertEquals(v.status, "invalid");
 	assertEquals(v.hintStatus, "invalid");
@@ -144,7 +147,7 @@ Deno.test("resolveFieldVerdict — the off-click is what earns the verdict", () 
 	assertEquals(v.revealed, true);
 });
 
-Deno.test("resolveFieldVerdict — focus clears the CONTROL's paint and keeps the explanation", () => {
+test("resolveFieldVerdict — focus clears the CONTROL's paint and keeps the explanation", () => {
 	const v = resolveFieldVerdict({ problem: PROBLEM, touched: true, focused: true });
 	assertEquals(
 		v.status,
@@ -156,14 +159,14 @@ Deno.test("resolveFieldVerdict — focus clears the CONTROL's paint and keeps th
 	assertEquals(v.revealed, true);
 });
 
-Deno.test("resolveFieldVerdict — a submit reveals a field nobody has touched", () => {
+test("resolveFieldVerdict — a submit reveals a field nobody has touched", () => {
 	const v = resolveFieldVerdict({ problem: PROBLEM, touched: false, focused: false, reveal: true });
 	assertEquals(v.status, "invalid");
 	assertEquals(v.message, PROBLEM);
 	assertEquals(v.revealed, true);
 });
 
-Deno.test("resolveFieldVerdict — no status is ever an error while the field holds focus", () => {
+test("resolveFieldVerdict — no status is ever an error while the field holds focus", () => {
 	const statuses: FieldStatus[] = ["invalid", "required", "gate", "warning"];
 	for (const problemStatus of statuses) {
 		for (const touched of [false, true]) {
@@ -186,7 +189,7 @@ Deno.test("resolveFieldVerdict — no status is ever an error while the field ho
 	}
 });
 
-Deno.test("resolveFieldVerdict — a clean field is silent unless a resolved status was asked for", () => {
+test("resolveFieldVerdict — a clean field is silent unless a resolved status was asked for", () => {
 	const quiet = resolveFieldVerdict({ problem: null, touched: true, focused: false });
 	assertEquals(quiet.status, "default");
 	assertEquals(quiet.message, null);
@@ -201,7 +204,7 @@ Deno.test("resolveFieldVerdict — a clean field is silent unless a resolved sta
 	assertEquals(confirmed.message, null);
 });
 
-Deno.test("resolveFieldVerdict — the painted status is the caller's, not a hard-coded `invalid`", () => {
+test("resolveFieldVerdict — the painted status is the caller's, not a hard-coded `invalid`", () => {
 	const gated = resolveFieldVerdict({
 		problem: PROBLEM,
 		touched: true,
@@ -235,12 +238,12 @@ function rulesIn(css: string): { selector: string; body: string }[] {
 	return out;
 }
 
-const fieldRules = rulesIn(rulesOf(await Deno.readTextFile(new URL("field.css", stylesDir))));
+const fieldRules = rulesIn(rulesOf(await readFile(new URL("field.css", stylesDir), "utf8")));
 
 for (const status of VALIDATION_STATUSES) {
 	const mentions = (rule: { selector: string }) => rule.selector.includes(`.ui-field--${status}`);
 
-	Deno.test(`field.css — \`${status}\` paints its colour channels only at REST`, () => {
+	test(`field.css — \`${status}\` paints its colour channels only at REST`, () => {
 		const painting = fieldRules.filter((r) => mentions(r) && r.body.includes("--field-border"));
 		assert(painting.length > 0, `no rule gives \`.ui-field--${status}\` a border colour at all.`);
 		for (const rule of painting) {
@@ -252,7 +255,7 @@ for (const status of VALIDATION_STATUSES) {
 		}
 	});
 
-	Deno.test(`field.css — \`${status}\` keeps its MARK through focus`, () => {
+	test(`field.css — \`${status}\` keeps its MARK through focus`, () => {
 		const marking = fieldRules.filter((r) => mentions(r) && r.body.includes("--field-mark"));
 		assert(
 			marking.length > 0,
@@ -273,7 +276,7 @@ for (const status of VALIDATION_STATUSES) {
 		);
 	});
 
-	Deno.test(`field.css — \`${status}\` opens the mark slot unconditionally`, () => {
+	test(`field.css — \`${status}\` opens the mark slot unconditionally`, () => {
 		const opener = fieldRules.find((r) =>
 			r.selector.includes(`.ui-field--${status} > .ui-field__mark`) &&
 			r.body.includes("inline-size")
@@ -286,7 +289,7 @@ for (const status of VALIDATION_STATUSES) {
 	});
 }
 
-Deno.test("field.css — no validation status declares `box-shadow`, so the focus ring composes", () => {
+test("field.css — no validation status declares `box-shadow`, so the focus ring composes", () => {
 	for (const rule of fieldRules) {
 		const isStatusRule = VALIDATION_STATUSES.some((s) => rule.selector.includes(`.ui-field--${s}`));
 		if (!isStatusRule) continue;
@@ -300,7 +303,7 @@ Deno.test("field.css — no validation status declares `box-shadow`, so the focu
 	}
 });
 
-Deno.test("field.css — the focus state still declares a ring of its own", () => {
+test("field.css — the focus state still declares a ring of its own", () => {
 	const focus = fieldRules.filter((r) =>
 		r.selector.includes(".ui-field--focused") && r.body.includes("box-shadow")
 	);
@@ -319,8 +322,8 @@ Deno.test("field.css — the focus state still declares a ring of its own", () =
  * That shipped — the editable text stayed 15px on a phone, only the placeholder (which sets no font)
  * reached 16px — and nothing but a computed style in a touch browser could show it.
  */
-Deno.test("field.css — the 16px touch floor is declared after the base rule it overrides", async () => {
-	const css = rulesOf(await Deno.readTextFile(new URL("field.css", stylesDir)));
+test("field.css — the 16px touch floor is declared after the base rule it overrides", async () => {
+	const css = rulesOf(await readFile(new URL("field.css", stylesDir), "utf8"));
 	const floor = css.search(/@media[^{]*pointer:\s*coarse[^{]*\{\s*\.ui-field__input\b/);
 	assert(floor >= 0, "the coarse-pointer floor on `.ui-field__input` is gone.");
 	assert(
@@ -366,8 +369,8 @@ const FOCUS_INDICATOR_RULES: readonly [string, string][] = [
 ];
 
 for (const [sheet, fragment] of FOCUS_INDICATOR_RULES) {
-	Deno.test(`${sheet} — \`${fragment}\` spends the focus glow`, async () => {
-		const rules = rulesIn(rulesOf(await Deno.readTextFile(new URL(sheet, stylesDir))));
+	test(`${sheet} — \`${fragment}\` spends the focus glow`, async () => {
+		const rules = rulesIn(rulesOf(await readFile(new URL(sheet, stylesDir), "utf8")));
 		const matching = rules.filter((r) => r.selector.includes(fragment));
 		assert(matching.length > 0, `no rule in ${sheet} selects \`${fragment}\` any more.`);
 		for (const rule of matching) {
@@ -380,8 +383,8 @@ for (const [sheet, fragment] of FOCUS_INDICATOR_RULES) {
 	});
 }
 
-Deno.test("index.css — the focus glow is declared, and paints outside the control", () => {
-	const tokens = Deno.readTextFileSync(new URL("../../styles/index.css", import.meta.url));
+test("index.css — the focus glow is declared, and paints outside the control", () => {
+	const tokens = readFileSync(new URL("../../styles/index.css", import.meta.url), "utf8");
 	const declared = tokens.match(/--fld-focus-glow:([^;]*);/);
 	assert(declared, "\`--fld-focus-glow\` is not declared; every rule above resolves to nothing.");
 	const value = declared[1];
@@ -420,9 +423,9 @@ Deno.test("index.css — the focus glow is declared, and paints outside the cont
  * the app's: the package is what promises the indicator, so the package is what should fail when
  * something downstream quietly withdraws it.
  */
-Deno.test("global.css — the focus neutralisation exempts the form controls", () => {
+test("global.css — the focus neutralisation exempts the form controls", () => {
 	const url = new URL("../../../../apps/web/styles/global.css", import.meta.url);
-	const css = rulesOf(Deno.readTextFileSync(url));
+	const css = rulesOf(readFileSync(url, "utf8"));
 	const restoring = rulesIn(css).filter((r) => r.body.includes("var(--fld-focus-glow)"));
 	assert(
 		restoring.length > 0,
@@ -455,8 +458,8 @@ Deno.test("global.css — the focus neutralisation exempts the form controls", (
  * specificity, so source order decides between them. Declared first, the floor is reset by the
  * shorthand and every field on a phone stays at the 15px ramp — the size iOS Safari zooms on focus.
  */
-Deno.test("field.css — the coarse-pointer 16px floor comes AFTER `.ui-field__input`'s `font: inherit`", async () => {
-	const css = rulesOf(await Deno.readTextFile(new URL("field.css", stylesDir)));
+test("field.css — the coarse-pointer 16px floor comes AFTER `.ui-field__input`'s `font: inherit`", async () => {
+	const css = rulesOf(await readFile(new URL("field.css", stylesDir), "utf8"));
 	const reset = css.search(/\.ui-field__input\s*\{[^}]*font:\s*inherit/);
 	const floor = css.search(/@media[^{]*pointer:\s*coarse[^{]*\{\s*\.ui-field__input/);
 	assert(
@@ -475,15 +478,15 @@ Deno.test("field.css — the coarse-pointer 16px floor comes AFTER `.ui-field__i
  * A Select-family trigger is a button that inherits the field's font, not an input, so the floor must
  * raise the FIELD as well: otherwise a Billing day Select sits at 15px beside a 16px MoneyInput.
  */
-Deno.test("field.css — the coarse-pointer floor raises `.ui-field`, which every trigger inherits", async () => {
-	const css = rulesOf(await Deno.readTextFile(new URL("field.css", stylesDir)));
+test("field.css — the coarse-pointer floor raises `.ui-field`, which every trigger inherits", async () => {
+	const css = rulesOf(await readFile(new URL("field.css", stylesDir), "utf8"));
 	const block = /@media[^{]*pointer:\s*coarse[^{]*\{([^}]*)\{/.exec(css);
 	assert(block, "field.css has no coarse-pointer floor.");
 	assert(
 		/(^|,)\s*\.ui-field\s*(,|$)/.test(block[1]),
 		"the coarse-pointer floor no longer selects `.ui-field`: Select-family triggers stay at 15px on a phone.",
 	);
-	const select = rulesOf(await Deno.readTextFile(new URL("select.css", stylesDir)));
+	const select = rulesOf(await readFile(new URL("select.css", stylesDir), "utf8"));
 	assert(
 		/\.ui-select__trigger\s*\{[^}]*font:\s*inherit/.test(select),
 		"`.ui-select__trigger` no longer inherits the field's font — re-check how it meets the floor.",

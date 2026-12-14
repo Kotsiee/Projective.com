@@ -5,6 +5,7 @@ import {
 	ChangelogReleaseRowSchema,
 	ChangelogVersionSchema,
 } from "./changelog.ts";
+import { test } from "@projective/testing";
 
 /**
  * The release row schema is the changelog's SSOT: it validates every authored record before the
@@ -33,17 +34,17 @@ function withField(field: string, value: unknown): Record<string, unknown> {
 	return { ...row, [field]: value };
 }
 
-Deno.test("a well-formed release row parses unchanged", () => {
+test("a well-formed release row parses unchanged", () => {
 	const parsed = ChangelogReleaseRowSchema.parse(row);
 	assertEquals(parsed, row as typeof parsed);
 });
 
-Deno.test("a PostgREST date and an empty gallery parse", () => {
+test("a PostgREST date and an empty gallery parse", () => {
 	assert(ChangelogReleaseRowSchema.safeParse(withField("images", [])).success);
 	assert(ChangelogReleaseRowSchema.safeParse(withField("released_on", "2026-01-31")).success);
 });
 
-Deno.test("versions are lower-case semantic versions", () => {
+test("versions are lower-case semantic versions", () => {
 	for (const ok of ["0.1.0", "1.4.12", "2.0.0-beta.1", "10.0.0-rc-2"]) {
 		assert(ChangelogVersionSchema.safeParse(ok).success, ok);
 	}
@@ -52,7 +53,7 @@ Deno.test("versions are lower-case semantic versions", () => {
 	}
 });
 
-Deno.test("categories: at least one, each known, none twice", () => {
+test("categories: at least one, each known, none twice", () => {
 	assertFalse(ChangelogReleaseRowSchema.safeParse(withField("categories", [])).success);
 	assertFalse(ChangelogReleaseRowSchema.safeParse(withField("categories", ["gossip"])).success);
 	assertFalse(
@@ -60,14 +61,14 @@ Deno.test("categories: at least one, each known, none twice", () => {
 	);
 });
 
-Deno.test("every category has a label, in filter order", () => {
+test("every category has a label, in filter order", () => {
 	assertEquals(Object.keys(CHANGELOG_CATEGORY_LABEL), [...CHANGELOG_CATEGORIES]);
 	for (const category of CHANGELOG_CATEGORIES) {
 		assert(CHANGELOG_CATEGORY_LABEL[category].length > 0);
 	}
 });
 
-Deno.test("a body may not carry an image node — pictures belong to the gallery", () => {
+test("a body may not carry an image node — pictures belong to the gallery", () => {
 	const result = ChangelogReleaseRowSchema.safeParse(
 		withField("body", [
 			{ type: "p", content: "Intro" },
@@ -78,7 +79,7 @@ Deno.test("a body may not carry an image node — pictures belong to the gallery
 	assert(result.error?.issues.some((issue) => issue.path.join(".") === "body.1"));
 });
 
-Deno.test("a body sub-heading takes a generated id, never an explicit one", () => {
+test("a body sub-heading takes a generated id, never an explicit one", () => {
 	assert(
 		ChangelogReleaseRowSchema.safeParse(
 			withField("body", [{ type: "h3", text: "Fixes" }, { type: "p", content: "x" }]),
@@ -91,7 +92,7 @@ Deno.test("a body sub-heading takes a generated id, never an explicit one", () =
 	);
 });
 
-Deno.test("an empty body, a blank title and an unsafe image are refused", () => {
+test("an empty body, a blank title and an unsafe image are refused", () => {
 	assertFalse(ChangelogReleaseRowSchema.safeParse(withField("body", [])).success);
 	assertFalse(ChangelogReleaseRowSchema.safeParse(withField("title", "   ")).success);
 	assertFalse(
@@ -106,7 +107,7 @@ Deno.test("an empty body, a blank title and an unsafe image are refused", () => 
 	);
 });
 
-Deno.test("every picture carries a caption", () => {
+test("every picture carries a caption", () => {
 	const { caption: _caption, ...uncaptioned } = row.images[0];
 	assertFalse(ChangelogReleaseRowSchema.safeParse(withField("images", [uncaptioned])).success);
 	assertFalse(

@@ -7,6 +7,7 @@ import {
 	DataExportManifestSchema,
 } from "@projective/types/org";
 import { buildArchive, buildManifest, type DataExportArchiveInput } from "./data-export-archive.ts";
+import { test } from "@projective/testing";
 
 const EMPTY: { [D in DataExportDomain]: unknown } = {
 	profile: {
@@ -49,7 +50,7 @@ function input(
 	};
 }
 
-Deno.test("the manifest lists every domain in order, with its file and record count", () => {
+test("the manifest lists every domain in order, with its file and record count", () => {
 	const manifest = buildManifest(input());
 	assertEquals(manifest.manifest_version, DATA_EXPORT_MANIFEST_VERSION);
 	assertEquals(manifest.domains.map((d) => d.domain), [...DataExportDomain.options]);
@@ -60,13 +61,13 @@ Deno.test("the manifest lists every domain in order, with its file and record co
 	});
 });
 
-Deno.test("a missing domain file is refused, not silently left out", () => {
+test("a missing domain file is refused, not silently left out", () => {
 	const files = new Map(Object.entries(EMPTY)) as Map<DataExportDomain, unknown>;
 	files.delete("messages");
 	assertThrows(() => buildManifest(input(files)), Error, "messages");
 });
 
-Deno.test("the ZIP opens, and every file in it validates against its schema", () => {
+test("the ZIP opens, and every file in it validates against its schema", () => {
 	const { bytes } = buildArchive(input());
 	const entries = unzipSync(bytes);
 	const manifest = DataExportManifestSchema.parse(JSON.parse(strFromU8(entries["manifest.json"])));

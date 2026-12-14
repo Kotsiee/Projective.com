@@ -14,9 +14,10 @@ import {
 	visit,
 } from "./explore-history.ts";
 import { profileHandleOf } from "./routing.ts";
+import { test } from "@projective/testing";
 
 // #region Eligibility
-Deno.test("isExploreUrl — the tree is /explore, /view and the /@handle namespace, query included", () => {
+test("isExploreUrl — the tree is /explore, /view and the /@handle namespace, query included", () => {
 	assertEquals(isExploreUrl("/explore"), true);
 	assertEquals(isExploreUrl("/explore?category=design&price=100,500"), true);
 	assertEquals(isExploreUrl("/view/sv-brand-identity-sprint?type=services"), true);
@@ -27,7 +28,7 @@ Deno.test("isExploreUrl — the tree is /explore, /view and the /@handle namespa
 	assertEquals(isExploreUrl("/%40juno"), true);
 });
 
-Deno.test("isExploreUrl — everything else is outside the tree", () => {
+test("isExploreUrl — everything else is outside the tree", () => {
 	for (
 		const url of [
 			"/",
@@ -43,7 +44,7 @@ Deno.test("isExploreUrl — everything else is outside the tree", () => {
 	}
 });
 
-Deno.test("profileHandleOf — the bare lower-cased handle, or null", () => {
+test("profileHandleOf — the bare lower-cased handle, or null", () => {
 	assertEquals(profileHandleOf("/@Juno/reviews"), "juno");
 	assertEquals(profileHandleOf("/%40kenji"), "kenji");
 	assertEquals(profileHandleOf("/explore"), null);
@@ -51,21 +52,21 @@ Deno.test("profileHandleOf — the bare lower-cased handle, or null", () => {
 	assertEquals(profileHandleOf("/@"), null);
 });
 
-Deno.test("urlOf — pathname and search, nothing else", () => {
+test("urlOf — pathname and search, nothing else", () => {
 	assertEquals(urlOf({ pathname: "/explore", search: "?q=design" }), "/explore?q=design");
 	assertEquals(urlOf({ pathname: "/@juno", search: "" }), "/@juno");
 });
 // #endregion
 
 // #region Forward visits
-Deno.test("visit — an eligible page pushes, a repeat of the top does not", () => {
+test("visit — an eligible page pushes, a repeat of the top does not", () => {
 	const a = visit([], "/explore?category=design");
 	assertEquals(a, ["/explore?category=design"]);
 	assertEquals(visit(a, "/explore?category=design"), a);
 	assertEquals(visit(a, "/@juno"), ["/explore?category=design", "/@juno"]);
 });
 
-Deno.test("visit — a page outside the tree records one break, never two, and none at the start", () => {
+test("visit — a page outside the tree records one break, never two, and none at the start", () => {
 	assertEquals(visit([], "/projects"), []);
 	const chain = ["/explore", "/@juno"];
 	const broken = visit(chain, "/projects");
@@ -73,12 +74,12 @@ Deno.test("visit — a page outside the tree records one break, never two, and n
 	assertEquals(visit(broken, "/messages"), broken);
 });
 
-Deno.test("visit — a forward link to an earlier page is a NEW step, not a return", () => {
+test("visit — a forward link to an earlier page is a NEW step, not a return", () => {
 	const stack = ["/@juno", "/@kenji"];
 	assertEquals(visit(stack, "/@juno"), ["/@juno", "/@kenji", "/@juno"]);
 });
 
-Deno.test("visit — the stack is capped from the OLD end", () => {
+test("visit — the stack is capped from the OLD end", () => {
 	let stack: string[] = [];
 	for (let i = 0; i < HISTORY_MAX + 5; i++) stack = visit(stack, `/view/item-${i}`);
 	assertEquals(stack.length, HISTORY_MAX);
@@ -88,29 +89,29 @@ Deno.test("visit — the stack is capped from the OLD end", () => {
 // #endregion
 
 // #region Returns
-Deno.test("returnTo — walks the stack back to the entry, discarding what was above it", () => {
+test("returnTo — walks the stack back to the entry, discarding what was above it", () => {
 	const stack = ["/explore?q=a", "/@juno", "/@juno/view/pr-1", HISTORY_BREAK];
 	assertEquals(returnTo(stack, "/@juno"), ["/explore?q=a", "/@juno"]);
 	assertEquals(returnTo(stack, "/explore?q=a"), ["/explore?q=a"]);
 });
 
-Deno.test("returnTo — a URL the stack never held is a forward visit", () => {
+test("returnTo — a URL the stack never held is a forward visit", () => {
 	assertEquals(returnTo(["/explore"], "/@ivy"), ["/explore", "/@ivy"]);
 	assertEquals(returnTo([], "/@ivy"), ["/@ivy"]);
 });
 
-Deno.test("returnTo — the break marker is never a return target", () => {
+test("returnTo — the break marker is never a return target", () => {
 	assertEquals(returnTo(["/explore", HISTORY_BREAK], HISTORY_BREAK), ["/explore", HISTORY_BREAK]);
 });
 
-Deno.test("ensureTop — a reload leaves a stack whose top is the page alone", () => {
+test("ensureTop — a reload leaves a stack whose top is the page alone", () => {
 	assertEquals(ensureTop(["/explore", "/@juno"], "/@juno"), ["/explore", "/@juno"]);
 	assertEquals(ensureTop(["/explore"], "/@juno"), ["/explore", "/@juno"]);
 });
 // #endregion
 
 // #region In-place URL changes
-Deno.test("retop — re-records the entry with the URL the page left with", () => {
+test("retop — re-records the entry with the URL the page left with", () => {
 	const stack = ["/explore", "/@juno/reviews"];
 	assertEquals(retop(stack, 1, "/@juno/reviews?as=client"), [
 		"/explore",
@@ -122,7 +123,7 @@ Deno.test("retop — re-records the entry with the URL the page left with", () =
 	]);
 });
 
-Deno.test("retop — a break stays a break, a page never becomes one, and a bad index is a no-op", () => {
+test("retop — a break stays a break, a page never becomes one, and a bad index is a no-op", () => {
 	const stack = ["/explore", HISTORY_BREAK];
 	assertEquals(retop(stack, 1, "/@juno"), stack);
 	assertEquals(retop(stack, 0, "/projects"), stack);
@@ -132,20 +133,20 @@ Deno.test("retop — a break stays a break, a page never becomes one, and a bad 
 // #endregion
 
 // #region Back target
-Deno.test("backTarget — the previous page of the tree, filters intact", () => {
+test("backTarget — the previous page of the tree, filters intact", () => {
 	const stack = ["/explore?category=design&price=100,500", "/@juno", "/@juno/view/pr-1"];
 	assertEquals(backTarget(stack, 2), "/@juno");
 	assertEquals(backTarget(stack, 1), "/explore?category=design&price=100,500");
 });
 
-Deno.test("backTarget — the tree's root when there is nothing beneath, or a break beneath", () => {
+test("backTarget — the tree's root when there is nothing beneath, or a break beneath", () => {
 	assertEquals(backTarget(["/@juno"], 0), EXPLORE_FALLBACK);
 	assertEquals(backTarget(["/explore", HISTORY_BREAK, "/@juno"], 2), EXPLORE_FALLBACK);
 	assertEquals(backTarget([], -1), EXPLORE_FALLBACK);
 	assertEquals(backTarget(["/@juno"], 0, "/@juno"), "/@juno");
 });
 
-Deno.test("backTarget — the browser's Back then Back again unwinds the whole chain", () => {
+test("backTarget — the browser's Back then Back again unwinds the whole chain", () => {
 	let stack = visit([], "/explore?q=brand");
 	stack = visit(stack, "/@juno");
 	stack = visit(stack, "/@juno/view/sv-1?type=services");
@@ -160,7 +161,7 @@ Deno.test("backTarget — the browser's Back then Back again unwinds the whole c
 	assertEquals(stack, ["/explore?q=brand"]);
 });
 
-Deno.test("backTarget — an excursion outside the tree is bridged by the browser's own Back", () => {
+test("backTarget — an excursion outside the tree is bridged by the browser's own Back", () => {
 	let stack = visit([], "/explore?q=brand");
 	stack = visit(stack, "/@juno");
 	stack = visit(stack, "/checkout");
@@ -172,14 +173,14 @@ Deno.test("backTarget — an excursion outside the tree is bridged by the browse
 // #endregion
 
 // #region Labels + parsing
-Deno.test("backLabel — names the destination the visible word cannot", () => {
+test("backLabel — names the destination the visible word cannot", () => {
 	assertEquals(backLabel("/explore?category=design"), "Back to Explore");
 	assertEquals(backLabel("/@juno/reviews"), "Back to @juno");
 	assertEquals(backLabel("/view/sv-1?type=services"), "Back to the listing");
 	assertEquals(backLabel("/projects"), "Back");
 });
 
-Deno.test("parseStack — malformed storage reads as empty", () => {
+test("parseStack — malformed storage reads as empty", () => {
 	assertEquals(parseStack(null), []);
 	assertEquals(parseStack("not json"), []);
 	assertEquals(parseStack('{"a":1}'), []);

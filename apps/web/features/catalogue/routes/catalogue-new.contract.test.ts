@@ -5,6 +5,8 @@ import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBac
 import { type CataloguePage, EMPTY_FACET_COUNTS } from "@projective/types/catalogue";
 import { handler as workspace } from "./workspace-handler.ts";
 import { handler as consoleRoute } from "./console-handler.ts";
+import { test } from "@projective/testing";
+import { readdir } from "node:fs/promises";
 
 /**
  * catalogue-new.contract_test — creation is the console's Quick-Init modal and never a page
@@ -20,10 +22,11 @@ const ROUTES = new URL("../../../routes/", import.meta.url);
 
 async function routeFiles(dir: URL, prefix = ""): Promise<string[]> {
 	const out: string[] = [];
-	for await (const entry of Deno.readDir(dir)) {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
 		const rel = `${prefix}${entry.name}`;
-		if (entry.isDirectory) out.push(...await routeFiles(new URL(`${entry.name}/`, dir), `${rel}/`));
-		else out.push(rel);
+		if (entry.isDirectory()) {
+			out.push(...await routeFiles(new URL(`${entry.name}/`, dir), `${rel}/`));
+		} else out.push(rel);
 	}
 	return out;
 }
@@ -66,13 +69,13 @@ const EMPTY_PAGE: CataloguePage = {
 };
 // #endregion
 
-Deno.test("no route file answers catalogue/new", async () => {
+test("no route file answers catalogue/new", async () => {
 	const files = await routeFiles(ROUTES);
 	assertEquals(files.some((f) => f.endsWith("catalogue/[id].tsx")), true);
 	assertEquals(files.filter((f) => /(^|\/)catalogue\/new(\.|\/|$)/.test(f)), []);
 });
 
-Deno.test("/catalogue/new is a 303 to the create modal, and nothing is read", async () => {
+test("/catalogue/new is a 303 to the create modal, and nothing is read", async () => {
 	const detail = stub(
 		CatalogueBackendService,
 		"detail",
@@ -93,7 +96,7 @@ Deno.test("/catalogue/new is a 303 to the create modal, and nothing is read", as
 	}
 });
 
-Deno.test("a console scoped to one listing is a 303 to its workspace, unread", async () => {
+test("a console scoped to one listing is a 303 to its workspace, unread", async () => {
 	const list = stub(
 		CatalogueBackendService,
 		"list",

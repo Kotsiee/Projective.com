@@ -7,6 +7,7 @@ import {
 	type ServiceViewExtra,
 } from "@projective/types/explore";
 import { resolveArchetype } from "@features/view/core/entity-archetype.ts";
+import { test } from "@projective/testing";
 
 /**
  * The catalogue edits a listing with the form `formArchetypeOf` picks, and `/view` sells it with the
@@ -33,7 +34,7 @@ function composedView(serviceType: ServiceType): EntityView {
 	} as EntityView;
 }
 
-Deno.test("formArchetypeOf agrees with resolveArchetype for every ServiceType", () => {
+test("formArchetypeOf agrees with resolveArchetype for every ServiceType", () => {
 	for (const type of ServiceTypeEnum.options) {
 		const form = formArchetypeOf("service", type);
 		assertEquals(resolveArchetype(rawView(type)), form, `${type} (raw)`);
@@ -41,7 +42,7 @@ Deno.test("formArchetypeOf agrees with resolveArchetype for every ServiceType", 
 	}
 });
 
-Deno.test("formArchetypeOf agrees with resolveArchetype for a product", () => {
+test("formArchetypeOf agrees with resolveArchetype for a product", () => {
 	const view = { item: { type: "products" } } as EntityView;
 	assertEquals(resolveArchetype(view), formArchetypeOf("product", null));
 });

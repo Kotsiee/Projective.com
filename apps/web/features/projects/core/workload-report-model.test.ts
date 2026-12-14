@@ -9,6 +9,7 @@ import {
 	workloadReportFacts,
 	workloadReportSentence,
 } from "./workload-report-model.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
 
@@ -38,14 +39,14 @@ function card(over: Partial<BoardCard> = {}): BoardCard {
 	} as BoardCard;
 }
 
-Deno.test("the countdown reads hours and minutes left, ending now once passed", () => {
+test("the countdown reads hours and minutes left, ending now once passed", () => {
 	assertEquals(workloadCountdown("2026-11-30T06:00:00Z", NOW), "42h 0m left");
 	assertEquals(workloadCountdown("2026-11-28T12:30:00Z", NOW), "30m left");
 	assertEquals(workloadCountdown("2026-11-28T11:00:00Z", NOW), "ending now");
 	assertEquals(workloadCountdown(null, NOW), null);
 });
 
-Deno.test("an open report's facts are tabular figures and a fixed UTC end; a closed one says how it ended", () => {
+test("an open report's facts are tabular figures and a fixed UTC end; a closed one says how it ended", () => {
 	const facts = workloadReportFacts(OPEN, 1, NOW);
 	assertEquals(facts[0], "Workload report");
 	assert(facts.slice(1).every((f) => typeof f === "object" && f.tabular === true));
@@ -63,7 +64,7 @@ Deno.test("an open report's facts are tabular figures and a fixed UTC end; a clo
 	]);
 });
 
-Deno.test("the sentence speaks to the reporter or the answering reviewer, and to nobody once closed", () => {
+test("the sentence speaks to the reporter or the answering reviewer, and to nobody once closed", () => {
 	assert(
 		workloadReportSentence({ ...OPEN, viewerIsReporter: true, viewerCanAnswer: false })?.startsWith(
 			"Work is paused until",
@@ -74,7 +75,7 @@ Deno.test("the sentence speaks to the reporter or the answering reviewer, and to
 	assertEquals(workloadReportSentence({ ...OPEN, status: "expired_penalized" }), null);
 });
 
-Deno.test("the dialogs' commits follow the doors' rules", () => {
+test("the dialogs' commits follow the doors' rules", () => {
 	assertEquals(suggestedWorkloadDefault(1), 1.5);
 	assertEquals(suggestedWorkloadDefault(99.9), 99.99);
 	assertEquals(
@@ -102,7 +103,7 @@ Deno.test("the dialogs' commits follow the doors' rules", () => {
 	assertEquals(canRaiseWorkload({ next: null, current: 1, busy: false }), false);
 });
 
-Deno.test("the dev axis forces the report: none, open as reporter or client, adjusted, lapsed", () => {
+test("the dev axis forces the report: none, open as reporter or client, adjusted, lapsed", () => {
 	const base = card({ workloadReport: OPEN, status: "reported_hidden" });
 	assertEquals(forceWorkloadReport(base, "auto", NOW), base);
 	assertEquals(forceWorkloadReport(base, undefined, NOW), base);

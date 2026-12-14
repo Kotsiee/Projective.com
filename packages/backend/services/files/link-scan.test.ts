@@ -23,21 +23,22 @@ import {
 	REPUTATION_UNCHECKED,
 	scanLink,
 } from "./link-scan.ts";
+import { test } from "@projective/testing";
 
 // #region Address ranges (the brief's list, then the forms that bypass a naive guard)
-Deno.test("loopback 127.0.0.0/8 is refused", () => {
+test("loopback 127.0.0.0/8 is refused", () => {
 	for (const ip of ["127.0.0.1", "127.1.2.3", "127.255.255.254"]) {
 		assert(isForbiddenAddress(ip), ip);
 	}
 });
 
-Deno.test("link-local 169.254.0.0/16 — the cloud metadata endpoint included — is refused", () => {
+test("link-local 169.254.0.0/16 — the cloud metadata endpoint included — is refused", () => {
 	for (const ip of ["169.254.169.254", "169.254.0.1", "169.254.255.255"]) {
 		assert(isForbiddenAddress(ip), ip);
 	}
 });
 
-Deno.test("the three RFC 1918 ranges are refused, to their exact edges", () => {
+test("the three RFC 1918 ranges are refused, to their exact edges", () => {
 	for (
 		const ip of [
 			"10.0.0.1",
@@ -55,7 +56,7 @@ Deno.test("the three RFC 1918 ranges are refused, to their exact edges", () => {
 	}
 });
 
-Deno.test("multicast, broadcast, CGNAT, unspecified and documentation ranges are refused", () => {
+test("multicast, broadcast, CGNAT, unspecified and documentation ranges are refused", () => {
 	for (
 		const ip of [
 			"224.0.0.1",
@@ -72,11 +73,11 @@ Deno.test("multicast, broadcast, CGNAT, unspecified and documentation ranges are
 	}
 });
 
-Deno.test("public IPv4 addresses are allowed", () => {
+test("public IPv4 addresses are allowed", () => {
 	for (const ip of ["93.184.216.34", "8.8.8.8", "1.1.1.1"]) assertFalse(isForbiddenAddress(ip), ip);
 });
 
-Deno.test("IPv6 loopback, unspecified, link-local, unique-local and multicast are refused in every spelling", () => {
+test("IPv6 loopback, unspecified, link-local, unique-local and multicast are refused in every spelling", () => {
 	for (
 		const ip of [
 			"::1",
@@ -94,7 +95,7 @@ Deno.test("IPv6 loopback, unspecified, link-local, unique-local and multicast ar
 	}
 });
 
-Deno.test("IPv4 smuggled inside IPv6 is unwrapped and judged as IPv4", () => {
+test("IPv4 smuggled inside IPv6 is unwrapped and judged as IPv4", () => {
 	for (
 		const ip of [
 			"::ffff:127.0.0.1",
@@ -113,13 +114,13 @@ Deno.test("IPv4 smuggled inside IPv6 is unwrapped and judged as IPv4", () => {
 	assertFalse(isForbiddenAddress("2606:4700:4700::1111"));
 });
 
-Deno.test("anything that is not an address is refused, never waved through", () => {
+test("anything that is not an address is refused, never waved through", () => {
 	for (const ip of ["", "not-an-ip", "300.1.1.1", "1.2.3", "1::2::3", "12345::"]) {
 		assert(isForbiddenAddress(ip), JSON.stringify(ip));
 	}
 });
 
-Deno.test("parseIPv6 expands compressed and dotted forms", () => {
+test("parseIPv6 expands compressed and dotted forms", () => {
 	assertEquals(parseIPv6("::ffff:127.0.0.1"), [0, 0, 0, 0, 0, 0xffff, 0x7f00, 1]);
 	assertEquals(parseIPv6("[2001:db8::1]"), [0x2001, 0xdb8, 0, 0, 0, 0, 0, 1]);
 	assertEquals(parseIPv6("1:2:3:4:5:6:7:8"), [1, 2, 3, 4, 5, 6, 7, 8]);
@@ -128,7 +129,7 @@ Deno.test("parseIPv6 expands compressed and dotted forms", () => {
 // #endregion
 
 // #region URL guards
-Deno.test("only https on the standard port to a public, non-local name is fetchable", () => {
+test("only https on the standard port to a public, non-local name is fetchable", () => {
 	assert(isFetchableUrl("https://example.com/a"));
 	assert(isFetchableUrl("https://example.com:443/a"));
 	assert(isFetchableUrl("https://93.184.216.34/"));
@@ -151,7 +152,7 @@ Deno.test("only https on the standard port to a public, non-local name is fetcha
 	}
 });
 
-Deno.test("a link's face can be suspicious before anything is fetched", () => {
+test("a link's face can be suspicious before anything is fetched", () => {
 	assertEquals(urlSuspicion("http://192.168.1.1/admin")?.code, "private_target");
 	assertEquals(urlSuspicion("https://router.lan/")?.code, "private_target");
 	assertEquals(urlSuspicion("https://93.184.216.34/login")?.code, "ip_literal");
@@ -198,7 +199,7 @@ const redirect = (to: string): RawResponse => ({
 	truncated: false,
 });
 
-Deno.test("DNS rebinding: one private answer among public ones refuses the hop", async () => {
+test("DNS rebinding: one private answer among public ones refuses the hop", async () => {
 	const calls: Call[] = [];
 	const outcome = await guardedFetch("https://rebind.example/", {
 		transport: fakeTransport({ "rebind.example": ["93.184.216.34", "10.0.0.7"] }, {}, calls),
@@ -208,7 +209,7 @@ Deno.test("DNS rebinding: one private answer among public ones refuses the hop",
 	assertEquals(calls.length, 0, "no connection was opened");
 });
 
-Deno.test("the connection goes to the address that was checked", async () => {
+test("the connection goes to the address that was checked", async () => {
 	const calls: Call[] = [];
 	const outcome = await guardedFetch("https://site.example/page", {
 		transport: fakeTransport(
@@ -221,7 +222,7 @@ Deno.test("the connection goes to the address that was checked", async () => {
 	assertEquals(calls, [{ url: "https://site.example/page", address: "93.184.216.34" }]);
 });
 
-Deno.test("a redirect into the metadata endpoint is refused on the hop that names it", async () => {
+test("a redirect into the metadata endpoint is refused on the hop that names it", async () => {
 	const calls: Call[] = [];
 	const outcome = await guardedFetch("https://public.example/", {
 		transport: fakeTransport(
@@ -235,7 +236,7 @@ Deno.test("a redirect into the metadata endpoint is refused on the hop that name
 	assertEquals(calls.length, 1);
 });
 
-Deno.test("a redirect to a name that resolves privately is refused", async () => {
+test("a redirect to a name that resolves privately is refused", async () => {
 	const outcome = await guardedFetch("https://public.example/", {
 		transport: fakeTransport(
 			{ "public.example": ["93.184.216.34"], "inner.example": ["192.168.0.5"] },
@@ -246,7 +247,7 @@ Deno.test("a redirect to a name that resolves privately is refused", async () =>
 	if (!outcome.ok) assertEquals(outcome.failure.kind, "refused");
 });
 
-Deno.test(`more than ${MAX_REDIRECTS} redirects is refused`, async () => {
+test(`more than ${MAX_REDIRECTS} redirects is refused`, async () => {
 	const outcome = await guardedFetch("https://a.example/", {
 		transport: fakeTransport(
 			{ "a.example": ["93.184.216.34"] },
@@ -262,7 +263,7 @@ Deno.test(`more than ${MAX_REDIRECTS} redirects is refused`, async () => {
 	if (!outcome.ok) assertEquals(outcome.failure.reason, "The link redirects too many times.");
 });
 
-Deno.test("a timeout and an unresolvable name are unreachable, not refused", async () => {
+test("a timeout and an unresolvable name are unreachable, not refused", async () => {
 	const slow = await guardedFetch("https://slow.example/", {
 		transport: fakeTransport({ "slow.example": ["93.184.216.34"] }, {
 			"https://slow.example/": "timeout",
@@ -301,7 +302,7 @@ const LISTED = {
 	threat: { threatTypes: ["SOCIAL_ENGINEERING"], expireTime: "2026-10-30T12:05:00.123456789Z" },
 };
 
-Deno.test("Web Risk: {} is clean; the link and three threat lists ride the query, the key only the header", async () => {
+test("Web Risk: {} is clean; the link and three threat lists ride the query, the key only the header", async () => {
 	const lookups: Lookup[] = [];
 	const link = "https://example.com/a b?x=1&y=2#top";
 	assertEquals(
@@ -320,7 +321,7 @@ Deno.test("Web Risk: {} is clean; the link and three threat lists ride the query
 	assertFalse(lookups[0].url.includes(KEY), "the key never rides the URL");
 });
 
-Deno.test("Web Risk: a listing names its threat and carries expireTime out", async () => {
+test("Web Risk: a listing names its threat and carries expireTime out", async () => {
 	assertEquals(
 		await checkReputation("https://bad.example/", {
 			key: KEY,
@@ -330,7 +331,7 @@ Deno.test("Web Risk: a listing names its threat and carries expireTime out", asy
 	);
 });
 
-Deno.test("Web Risk: a refused key is said once, by its status alone, never with the link or the key", async () => {
+test("Web Risk: a refused key is said once, by its status alone, never with the link or the key", async () => {
 	resetRefusalWarning();
 	const lines: string[] = [];
 	for (const status of [403, 403, 401, 500]) {
@@ -346,7 +347,7 @@ Deno.test("Web Risk: a refused key is said once, by its status alone, never with
 	assertFalse(lines[0].includes("secret-brief") || lines[0].includes(KEY));
 });
 
-Deno.test("Web Risk: a non-2xx answer or a 2.5 s stall is unavailable", async () => {
+test("Web Risk: a non-2xx answer or a 2.5 s stall is unavailable", async () => {
 	for (const status of [400, 403, 429, 500, 503]) {
 		const answer = await checkReputation("https://example.com/", {
 			key: KEY,
@@ -367,7 +368,7 @@ Deno.test("Web Risk: a non-2xx answer or a 2.5 s stall is unavailable", async ()
 	assert(waited >= 2_400 && waited < 10_000, `gave up after ${waited} ms`);
 });
 
-Deno.test("Web Risk: production with no key warns once at boot; elsewhere, or with a key, it is quiet", () => {
+test("Web Risk: production with no key warns once at boot; elsewhere, or with a key, it is quiet", () => {
 	const line = linkReputationBootWarning("production", null);
 	assert(line?.includes("LINK_SAFETY_API_KEY") && line.includes("unscannable"), line ?? "no line");
 	assertEquals(linkReputationBootWarning("production", KEY), null);
@@ -384,7 +385,7 @@ const PAGE = `<!doctype html><html><head>
 <link rel="icon" href="/static/icon.png">
 </head><body>body text</body></html>`;
 
-Deno.test("a reachable page is safe, with its facts and a re-hosted icon", async () => {
+test("a reachable page is safe, with its facts and a re-hosted icon", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://studio.example/work", {
 		live: true,
@@ -403,7 +404,7 @@ Deno.test("a reachable page is safe, with its facts and a re-hosted icon", async
 	assertEquals(scan.faviconUrl, "https://cdn/x.png");
 });
 
-Deno.test("the icon is asked of Google for the domain first, then of the page", async () => {
+test("the icon is asked of Google for the domain first, then of the page", async () => {
 	clearScanCache();
 	const asked: string[] = [];
 	await scanLink("https://studio.example/work", {
@@ -423,7 +424,7 @@ Deno.test("the icon is asked of Google for the domain first, then of the page", 
 	]);
 });
 
-Deno.test("Google's answer wins, and the page's own icon is then left alone", async () => {
+test("Google's answer wins, and the page's own icon is then left alone", async () => {
 	clearScanCache();
 	const asked: string[] = [];
 	const scan = await scanLink("https://studio.example/work", {
@@ -445,7 +446,7 @@ const SHARE_PAGE = `<!doctype html><html><head>
 <meta property="og:image" content="/media/card.jpg">
 </head><body></body></html>`;
 
-Deno.test("a safe page's share image is re-hosted, resolved against the page", async () => {
+test("a safe page's share image is re-hosted, resolved against the page", async () => {
 	clearScanCache();
 	const asked: string[] = [];
 	const scan = await scanLink("https://studio.example/work", {
@@ -464,7 +465,7 @@ Deno.test("a safe page's share image is re-hosted, resolved against the page", a
 	assertEquals(scan.imageUrl, "https://cdn/card.webp");
 });
 
-Deno.test("a share image that fails to re-host costs the link nothing", async () => {
+test("a share image that fails to re-host costs the link nothing", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://studio.example/work", {
 		live: true,
@@ -479,7 +480,7 @@ Deno.test("a share image that fails to re-host costs the link nothing", async ()
 	assertEquals(scan.imageUrl, null);
 });
 
-Deno.test("a flagged link's pictures are never fetched", async () => {
+test("a flagged link's pictures are never fetched", async () => {
 	clearScanCache();
 	const asked: string[] = [];
 	const remember = (url: string) => {
@@ -499,7 +500,7 @@ Deno.test("a flagged link's pictures are never fetched", async () => {
 	assertEquals(asked, []);
 });
 
-Deno.test("a listed site is blocked, whatever the page says", async () => {
+test("a listed site is blocked, whatever the page says", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://bad.example/", {
 		live: true,
@@ -513,7 +514,7 @@ Deno.test("a listed site is blocked, whatever the page says", async () => {
 	assertEquals(scan.faviconUrl, null);
 });
 
-Deno.test("a listing is remembered until its expireTime, not for the flagged day", async () => {
+test("a listing is remembered until its expireTime, not for the flagged day", async () => {
 	clearScanCache();
 	const listedAt = Date.parse(LISTED.threat.expireTime) - 5 * 60_000;
 	const scan = await scanLink("http://listed.example/", {
@@ -531,7 +532,7 @@ Deno.test("a listing is remembered until its expireTime, not for the flagged day
 	assertEquals(cachedScan("http://listed.example/", listedAt + 6 * 60_000), null);
 });
 
-Deno.test("a link into a private network is suspicious and is never sent to the reputation feed", async () => {
+test("a link into a private network is suspicious and is never sent to the reputation feed", async () => {
 	clearScanCache();
 	let asked = false;
 	const scan = await scanLink("http://192.168.1.1/admin", {
@@ -545,7 +546,7 @@ Deno.test("a link into a private network is suspicious and is never sent to the 
 	assertFalse(asked);
 });
 
-Deno.test("a page that cannot be reached is unscannable — not suspicious", async () => {
+test("a page that cannot be reached is unscannable — not suspicious", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://down.example/", {
 		live: true,
@@ -558,7 +559,7 @@ Deno.test("a page that cannot be reached is unscannable — not suspicious", asy
 	assertEquals(scan.verdict, "unscannable");
 });
 
-Deno.test("plain http is not opened", async () => {
+test("plain http is not opened", async () => {
 	clearScanCache();
 	const scan = await scanLink("http://example.com/", {
 		live: true,
@@ -568,7 +569,7 @@ Deno.test("plain http is not opened", async () => {
 	assertEquals(scan.verdict, "unscannable");
 });
 
-Deno.test("with the gate down nothing touches the network, and the test threat host still flags", async () => {
+test("with the gate down nothing touches the network, and the test threat host still flags", async () => {
 	clearScanCache();
 	const offline = { live: false, reputation: () => Promise.reject(new Error("network")) };
 	assertEquals(
@@ -579,7 +580,7 @@ Deno.test("with the gate down nothing touches the network, and the test threat h
 	assertEquals([plain.verdict, plain.title], ["unscannable", "Pricing plans"]);
 });
 
-Deno.test("a verdict is remembered; one link is scanned once", async () => {
+test("a verdict is remembered; one link is scanned once", async () => {
 	clearScanCache();
 	let scans = 0;
 	const deps = {
@@ -603,7 +604,7 @@ Deno.test("a verdict is remembered; one link is scanned once", async () => {
 // #endregion
 
 // #region No check, no "safe" (LK1)
-Deno.test("LK1 (a): offline, an ordinary https link is not checked, so never safe", async () => {
+test("LK1 (a): offline, an ordinary https link is not checked, so never safe", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://example.com/", {
 		live: false,
@@ -615,7 +616,7 @@ Deno.test("LK1 (a): offline, an ordinary https link is not checked, so never saf
 	assertEquals([scan.description, scan.faviconUrl, scan.imageUrl], [null, null, null]);
 });
 
-Deno.test("LK1 (b): live, a page that answers without a reputation answer is unscannable, with Google's icon only", async () => {
+test("LK1 (b): live, a page that answers without a reputation answer is unscannable, with Google's icon only", async () => {
 	clearScanCache();
 	const rehosted: string[] = [];
 	const scan = await scanLink("https://studio.example/work", {
@@ -645,7 +646,7 @@ Deno.test("LK1 (b): live, a page that answers without a reputation answer is uns
 	);
 });
 
-Deno.test("#682 (a): a page that answers 404 is unscannable and keeps Google's icon", async () => {
+test("#682 (a): a page that answers 404 is unscannable and keeps Google's icon", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://gone.example/old", {
 		live: true,
@@ -660,7 +661,7 @@ Deno.test("#682 (a): a page that answers 404 is unscannable and keeps Google's i
 	assertEquals(scan.faviconUrl, "https://cdn/g.png");
 });
 
-Deno.test("#682 (a): a hop the guards refuse is suspicious, and no icon is fetched for it", async () => {
+test("#682 (a): a hop the guards refuse is suspicious, and no icon is fetched for it", async () => {
 	clearScanCache();
 	const asked: string[] = [];
 	const scan = await scanLink("https://public.example/", {
@@ -678,7 +679,7 @@ Deno.test("#682 (a): a hop the guards refuse is suspicious, and no icon is fetch
 	assertEquals(asked, []);
 });
 
-Deno.test("#682 (a): an icon that will not re-host leaves an unscannable link its glyph", async () => {
+test("#682 (a): an icon that will not re-host leaves an unscannable link its glyph", async () => {
 	clearScanCache();
 	const scan = await scanLink("http://plain.example/", {
 		live: true,
@@ -688,7 +689,7 @@ Deno.test("#682 (a): an icon that will not re-host leaves an unscannable link it
 	assertEquals([scan.verdict, scan.faviconUrl], ["unscannable", null]);
 });
 
-Deno.test("LK1 (c): live, a clean reputation and a page that answers is safe, as before", async () => {
+test("LK1 (c): live, a clean reputation and a page that answers is safe, as before", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://studio.example/work", {
 		live: true,
@@ -702,7 +703,7 @@ Deno.test("LK1 (c): live, a clean reputation and a page that answers is safe, as
 	assertEquals(scan.title, "Brand Identity & Strategy");
 });
 
-Deno.test("LK1 (d): offline, Google's test threat host is still blocked", async () => {
+test("LK1 (d): offline, Google's test threat host is still blocked", async () => {
 	clearScanCache();
 	const scan = await scanLink("https://testsafebrowsing.appspot.com/s/malware.html", {
 		live: false,
@@ -711,7 +712,7 @@ Deno.test("LK1 (d): offline, Google's test threat host is still blocked", async 
 	assertEquals(scan.verdict, "blocked");
 });
 
-Deno.test("LK1: live, a listed site stays blocked; with no key every page reads unscannable", async () => {
+test("LK1: live, a listed site stays blocked; with no key every page reads unscannable", async () => {
 	clearScanCache();
 	const transport = fakeTransport({ "studio.example": ["93.184.216.34"] }, {
 		"https://studio.example/work": html(PAGE),
@@ -732,7 +733,7 @@ Deno.test("LK1: live, a listed site stays blocked; with no key every page reads 
 	assertEquals([keyless.verdict, keyless.reason], ["unscannable", REPUTATION_UNCHECKED]);
 });
 
-Deno.test("LK1: an unscannable verdict is remembered for minutes, not the safe hour", async () => {
+test("LK1: an unscannable verdict is remembered for minutes, not the safe hour", async () => {
 	clearScanCache();
 	const at = Date.parse("2026-11-30T12:00:00Z");
 	await scanLink("https://example.com/", { live: false, now: () => at });
@@ -744,7 +745,7 @@ Deno.test("LK1: an unscannable verdict is remembered for minutes, not the safe h
 // #region Wire parsing
 const bytes = (s: string) => new TextEncoder().encode(s);
 
-Deno.test("a response head parses only once it is complete", () => {
+test("a response head parses only once it is complete", () => {
 	assertEquals(parseResponseHead(bytes("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n")), null);
 	const head = parseResponseHead(bytes("HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nbody"));
 	assertEquals(head?.status, 302);
@@ -752,7 +753,7 @@ Deno.test("a response head parses only once it is complete", () => {
 	assertEquals(head?.bodyStart, 39);
 });
 
-Deno.test("a chunked body decodes, capped, and knows when it is complete", () => {
+test("a chunked body decodes, capped, and knows when it is complete", () => {
 	const raw = bytes("5\r\nhello\r\n7;ext=1\r\n, world\r\n0\r\n\r\n");
 	const full = decodeChunked(raw, 100);
 	assertEquals([new TextDecoder().decode(full.body), full.complete], ["hello, world", true]);
@@ -760,7 +761,7 @@ Deno.test("a chunked body decodes, capped, and knows when it is complete", () =>
 	assertEquals([new TextDecoder().decode(capped.body), capped.complete], ["hello, ", false]);
 });
 
-Deno.test("Content-Length is the origin's claim; the cap is the platform's", () => {
+test("Content-Length is the origin's claim; the cap is the platform's", () => {
 	const headers = new Headers({ "content-length": "999999" });
 	const { body, truncated } = finishBody(headers, new Uint8Array(20), 10);
 	assertEquals([body.length, truncated], [10, true]);
@@ -768,7 +769,7 @@ Deno.test("Content-Length is the origin's claim; the cap is the platform's", () 
 // #endregion
 
 // #region Page facts + icons
-Deno.test("OpenGraph wins, entities decode, the real icon beats the touch icon", () => {
+test("OpenGraph wins, entities decode, the real icon beats the touch icon", () => {
 	const facts = extractPageFacts(PAGE, "https://studio.example/work");
 	assertEquals(facts, {
 		title: "Brand Identity & Strategy",
@@ -778,7 +779,7 @@ Deno.test("OpenGraph wins, entities decode, the real icon beats the touch icon",
 	});
 });
 
-Deno.test("the share image is read from OpenGraph, then Twitter, and made absolute", () => {
+test("the share image is read from OpenGraph, then Twitter, and made absolute", () => {
 	const imageOf = (tags: string) =>
 		extractPageFacts(`<html><head>${tags}</head>`, "https://a.example/p/q").imageUrl;
 	assertEquals(
@@ -800,7 +801,7 @@ Deno.test("the share image is read from OpenGraph, then Twitter, and made absolu
 	assertEquals(imageOf("<title>none</title>"), null);
 });
 
-Deno.test("a page with no icon falls back to the origin's /favicon.ico; the body is not the summary", () => {
+test("a page with no icon falls back to the origin's /favicon.ico; the body is not the summary", () => {
 	const facts = extractPageFacts(
 		"<html><head><title> A  &#8212; B </title></head><body><title>x</title>",
 		"https://a.example/p/q",
@@ -813,7 +814,7 @@ Deno.test("a page with no icon falls back to the origin's /favicon.ico; the body
 	});
 });
 
-Deno.test("favicons are identified by their bytes; SVG is refused; an ICO gives up its PNG", () => {
+test("favicons are identified by their bytes; SVG is refused; an ICO gives up its PNG", () => {
 	const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 	assertEquals(sniffFavicon(png)?.mime, "image/png");
 	assertEquals(sniffFavicon(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]))?.ext, "jpg");

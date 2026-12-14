@@ -8,6 +8,7 @@ import {
 	settlementRateLabels,
 } from "./checkout-model.ts";
 import type { BuyerCharge, CheckoutFxQuote, MoneyView } from "../types/checkout-types.ts";
+import { test } from "@projective/testing";
 
 const QUOTE = {
 	rateLabel: "1 USD = 0.7874 GBP",
@@ -15,7 +16,7 @@ const QUOTE = {
 	originCurrency: "USD",
 } as const;
 
-Deno.test("a converted charge states the exact figure, the locked rate and the bank caveat", () => {
+test("a converted charge states the exact figure, the locked rate and the bank caveat", () => {
 	assertEquals(fxBreakdownLines("charged", { currency: "USD", display: "US$1,220.00" }, QUOTE), [
 		"Charged in USD: US$1,220.00",
 		"Rate: 1 USD = 0.7874 GBP (locked 1 Aug 2026 00:00 UTC)",
@@ -23,14 +24,14 @@ Deno.test("a converted charge states the exact figure, the locked rate and the b
 	]);
 });
 
-Deno.test("a held balance states its own currency and no bank caveat", () => {
+test("a held balance states its own currency and no bank caveat", () => {
 	assertEquals(fxBreakdownLines("held", { currency: "USD", display: "US$40.00" }, QUOTE), [
 		"Held in USD: US$40.00",
 		"Rate: 1 USD = 0.7874 GBP (locked 1 Aug 2026 00:00 UTC)",
 	]);
 });
 
-Deno.test("a rate for another pair is never printed against this figure", () => {
+test("a rate for another pair is never printed against this figure", () => {
 	assertEquals(fxBreakdownLines("held", { currency: "EUR", display: "€40.00" }, QUOTE), [
 		"Held in EUR: €40.00",
 	]);
@@ -70,7 +71,7 @@ const CONVERSION: CheckoutFxQuote = {
 const CHARGE: BuyerCharge = { ...money(7_807, "GBP", "£78.07"), quote: CONVERSION };
 const LISTED = money(9_000, "EUR", "€90.00");
 
-Deno.test("#435: a charge converted into the buyer's currency states the listing, the rate and the margin, not the bank caveat", () => {
+test("#435: a charge converted into the buyer's currency states the listing, the rate and the margin, not the bank caveat", () => {
 	assertEquals(conversionBreakdownLines(CHARGE, LISTED, CONVERSION), [
 		"Charged in GBP: £78.07",
 		"Listed at €90.00 EUR",
@@ -88,14 +89,14 @@ Deno.test("#435: a charge converted into the buyer's currency states the listing
 	);
 });
 
-Deno.test("#730: a previewed rate says it is fixed when the buyer pays, never that it is locked", () => {
+test("#730: a previewed rate says it is fixed when the buyer pays, never that it is locked", () => {
 	assertEquals(
 		conversionBreakdownLines(CHARGE, LISTED, { ...CONVERSION, indicative: true }).at(2),
 		"Rate: 1 GBP = 1.17 EUR (as of 1 Aug 2026 00:00 UTC, fixed when you pay)",
 	);
 });
 
-Deno.test("#435/#730: the listed reference and the write's witness come from the session; no quote id travels", () => {
+test("#435/#730: the listed reference and the write's witness come from the session; no quote id travels", () => {
 	const session = { buyerCharge: CHARGE, originTotals: { currency: "EUR", total: LISTED } };
 	assertEquals(listedReference(session), { value: LISTED, rateLabel: "1 GBP = 1.17 EUR" });
 	assertEquals(chargeWitness(session), { expectedCharge: { minor: 7_807, currency: "GBP" } });
@@ -108,7 +109,7 @@ Deno.test("#435/#730: the listed reference and the write's witness come from the
 	assertEquals(chargeWitness({ buyerCharge: null }), { expectedCharge: null });
 });
 
-Deno.test("a converted settlement marks its figures with the oldest rate's date, stale when it is", () => {
+test("a converted settlement marks its figures with the oldest rate's date, stale when it is", () => {
 	const settlement = {
 		rates: [
 			{ currency: "USD", rate: 0.7874, label: "1 USD = 0.7874 GBP" },
@@ -126,7 +127,7 @@ Deno.test("a converted settlement marks its figures with the oldest rate's date,
 	assertEquals(settlementRateLabels(settlement), ["1 USD = 0.7874 GBP", "1 EUR = 0.8722 GBP"]);
 });
 
-Deno.test("a same-currency settlement is exact and states no rate", () => {
+test("a same-currency settlement is exact and states no rate", () => {
 	const settlement = { rates: [], fxAsOf: null, stale: false };
 	assertEquals(settlementEstimate(settlement), {
 		estimated: false,

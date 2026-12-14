@@ -11,6 +11,8 @@ import type { ReadActor } from "@server/services/read-actor.ts";
 import { setSharedKvForTesting } from "@projective/backend/core/kv.ts";
 import type { State } from "@web/utils/state.ts";
 import { sinceHandlers } from "./since-handler.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * `GET /api/messaging/since` (MS3; Decision #339 ruling N2, CAS M6): the long-poll an open chat holds.
@@ -58,17 +60,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -168,7 +170,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // #endregion
 
 // #region Who may poll
-Deno.test("since: a guest is a 401, and the answer is never stored", async () => {
+test("since: a guest is a 401, and the answer is never stored", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const { res } = await poll({ ref: CONVERSATION });
 		assertEquals(res.status, 401);
@@ -177,13 +179,13 @@ Deno.test("since: a guest is a 401, and the answer is never stored", async () =>
 	});
 });
 
-Deno.test("since: a poll with no ref is a 400", async () => {
+test("since: a poll with no ref is a 400", async () => {
 	await onFixtures(watchableKv(), async () => {
 		assertEquals((await poll({}, { state: persona("noref") })).res.status, 400);
 	});
 });
 
-Deno.test("since: a conversation or room the viewer cannot read is a 404, at once", async () => {
+test("since: a conversation or room the viewer cannot read is a 404, at once", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("outsider");
 		for (const ref of ["cht-23456789zz", "11111111-1111-4111-8111-111111111111"]) {
@@ -196,7 +198,7 @@ Deno.test("since: a conversation or room the viewer cannot read is a 404, at onc
 	});
 });
 
-Deno.test("since: on the live backend a caller with no token is a 401, not held", async () => {
+test("since: on the live backend a caller with no token is a 401, not held", async () => {
 	setSharedKvForTesting(watchableKv());
 	try {
 		await withEnv(LIVE, async () => {
@@ -210,7 +212,7 @@ Deno.test("since: on the live backend a caller with no token is a 401, not held"
 // #endregion
 
 // #region The hold
-Deno.test("since: an up-to-date poll with no write is a 304 after the hold", async () => {
+test("since: an up-to-date poll with no write is a 304 after the hold", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("quiet");
 		const newest = await newestOf(state);
@@ -224,7 +226,7 @@ Deno.test("since: an up-to-date poll with no write is a 304 after the hold", asy
 	});
 });
 
-Deno.test("since: a send during the hold wakes it with the new message", async () => {
+test("since: a send during the hold wakes it with the new message", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("woken");
 		const newest = await newestOf(state);
@@ -245,7 +247,7 @@ Deno.test("since: a send during the hold wakes it with the new message", async (
 	});
 });
 
-Deno.test("since: a client behind the chat is answered at once with what it missed", async () => {
+test("since: a client behind the chat is answered at once with what it missed", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("behind");
 		const before = await newestOf(state);
@@ -260,7 +262,7 @@ Deno.test("since: a client behind the chat is answered at once with what it miss
 	});
 });
 
-Deno.test("since: a project room is polled by its project and room, and woken by a room send", async () => {
+test("since: a project room is polled by its project and room, and woken by a room send", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("room");
 		const quiet = await poll(ROOM, { state });
@@ -291,7 +293,7 @@ async function sentAndHeld(state: State, text: string) {
 	return { message, etag };
 }
 
-Deno.test("since: an edit during the hold wakes it with the message's new words", async () => {
+test("since: an edit during the hold wakes it with the message's new words", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("edited");
 		const { message, etag } = await sentAndHeld(state, "Frist draft");
@@ -322,7 +324,7 @@ Deno.test("since: an edit during the hold wakes it with the message's new words"
 	});
 });
 
-Deno.test("since: a delete for everyone reaches the poll as a tombstone", async () => {
+test("since: a delete for everyone reaches the poll as a tombstone", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("deleted");
 		const { message, etag } = await sentAndHeld(state, "Take this back");
@@ -343,7 +345,7 @@ Deno.test("since: a delete for everyone reaches the poll as a tombstone", async 
 	});
 });
 
-Deno.test("since: a client that names no mark is sent the changes it may have missed", async () => {
+test("since: a client that names no mark is sent the changes it may have missed", async () => {
 	await onFixtures(watchableKv(), async () => {
 		const state = persona("unmarked");
 		const message = await send(state, undefined, "Before the page");
@@ -363,7 +365,7 @@ Deno.test("since: a client that names no mark is sent the changes it may have mi
 // #endregion
 
 // #region Without KV
-Deno.test("since: without KV an up-to-date poll is answered at once with Retry-After: 5", async () => {
+test("since: without KV an up-to-date poll is answered at once with Retry-After: 5", async () => {
 	await onFixtures(null, async () => {
 		const state = persona("nokv");
 		const newest = await newestOf(state);

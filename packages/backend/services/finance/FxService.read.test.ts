@@ -2,6 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import { DISPLAY_CURRENCIES, PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { setSharedKvForTesting } from "../../core/kv.ts";
 import { FxService } from "./FxService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * FxService.read_test — the live table read (FA C20, Decision #588 flag (a)): ONE request per table
@@ -44,11 +46,11 @@ async function live(
 		SUPABASE_URL: "http://127.0.0.1:59999",
 		SUPABASE_ANON_KEY: "anon-key",
 	};
-	const prior = new Map(Object.keys(vars).map((key) => [key, Deno.env.get(key)]));
+	const prior = new Map(Object.keys(vars).map((key) => [key, process.env[key]]));
 	const apply = (values: Iterable<[string, string | undefined]>) => {
 		for (const [key, value] of values) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	const realFetch = globalThis.fetch;
@@ -75,7 +77,7 @@ async function live(
 }
 // #endregion
 
-Deno.test("FX read — one request per table load, to the newest-rate view, never one per quote", async () => {
+test("FX read — one request per table load, to the newest-rate view, never one per quote", async () => {
 	const asOf = new Date().toISOString();
 	await live(() => viewRows(QUOTES, asOf), async (requests) => {
 		const table = await FxService.rates();
@@ -98,7 +100,7 @@ Deno.test("FX read — one request per table load, to the newest-rate view, neve
 	});
 });
 
-Deno.test("FX read — an answer missing a quote is used but never held", async () => {
+test("FX read — an answer missing a quote is used but never held", async () => {
 	const asOf = new Date().toISOString();
 	const missing = QUOTES[QUOTES.length - 1];
 	await live(() => viewRows(QUOTES.filter((q) => q !== missing), asOf), async (requests) => {
@@ -112,7 +114,7 @@ Deno.test("FX read — an answer missing a quote is used but never held", async 
 	});
 });
 
-Deno.test("FX read — a failed read answers the unavailable table and is never held", async () => {
+test("FX read — a failed read answers the unavailable table and is never held", async () => {
 	await live(() => null, async (requests) => {
 		const table = await FxService.rates();
 		assertEquals(table.provider, "unavailable");

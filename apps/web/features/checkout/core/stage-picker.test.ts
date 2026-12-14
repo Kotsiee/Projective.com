@@ -14,6 +14,7 @@ import {
 	type TicketLineFacts,
 	toggleStage,
 } from "./stage-picker.ts";
+import { test } from "@projective/testing";
 
 const money = (minor: number) => ({
 	minor,
@@ -68,14 +69,14 @@ const THREE = quote([
 	stage("b", 1, "later", true),
 ]);
 
-Deno.test("rows follow the ticket's order and a blocked ticket offers no checkbox", () => {
+test("rows follow the ticket's order and a blocked ticket offers no checkbox", () => {
 	assertEquals(stagePickerRows(THREE).map((r) => r.stageId), ["a", "b", "c"]);
 	assert(stagePickerRows(THREE).every((r) => r.fundable));
 	const blocked = quote([stage("a", 0, "now", true)], "description");
 	assertEquals(stagePickerRows(blocked)[0].fundable, false);
 });
 
-Deno.test("a selection keeps only fundable stages, in order, each once", () => {
+test("a selection keeps only fundable stages, in order, each once", () => {
 	const mixed = quote([
 		stage("a", 0, "funded", false),
 		stage("b", 1, "later", true),
@@ -86,7 +87,7 @@ Deno.test("a selection keeps only fundable stages, in order, each once", () => {
 	assertEquals(toggleStage(THREE, ["a", "c"], "a", false), ["c"]);
 });
 
-Deno.test("select all covers every fundable stage and reports partial selections", () => {
+test("select all covers every fundable stage and reports partial selections", () => {
 	assertEquals(selectAllStages(THREE, true), ["a", "b", "c"]);
 	assertEquals(selectAllStages(THREE, false), []);
 	assertEquals(selectAllState(THREE, []), "none");
@@ -94,7 +95,7 @@ Deno.test("select all covers every fundable stage and reports partial selections
 	assertEquals(selectAllState(THREE, ["c", "a", "b"]), "all");
 });
 
-Deno.test("paying ahead is noticed and the phase note follows the selection", () => {
+test("paying ahead is noticed and the phase note follows the selection", () => {
 	assert(!selectsLaterStage(THREE, ["a"]));
 	assert(selectsLaterStage(THREE, ["a", "c"]));
 	assertEquals(stagePhaseNote("later", true), "Prepaid now · held when the ticket reaches it");
@@ -104,7 +105,7 @@ Deno.test("paying ahead is noticed and the phase note follows the selection", ()
 	assert(!sameSelection(["a"], ["a", "b"]));
 });
 
-Deno.test("the picker opens on the ticket's basket stages, else the stage it is funded in", () => {
+test("the picker opens on the ticket's basket stages, else the stage it is funded in", () => {
 	const line = (ticketId: string, stageId: string, savedForLater = false): TicketLineFacts => ({
 		ticketId,
 		stageId,
@@ -118,7 +119,7 @@ Deno.test("the picker opens on the ticket's basket stages, else the stage it is 
 	assertEquals(initialStageSelection(nowFunded, []), ["b"]);
 });
 
-Deno.test("the dev preview marks later stages prepaid or offers prepaid ones again", () => {
+test("the dev preview marks later stages prepaid or offers prepaid ones again", () => {
 	const later = previewQuote(THREE, "later");
 	assertEquals(later.stages.filter((s) => s.phase === "prepaid").map((s) => s.stageId).sort(), [
 		"b",
@@ -139,7 +140,7 @@ Deno.test("the dev preview marks later stages prepaid or offers prepaid ones aga
 	assertEquals(stagePickerRows(some).filter((r) => r.fundable).map((r) => r.stageId), ["a", "c"]);
 });
 
-Deno.test("a basket line naming its stage by slug is the same stage as the quote's row id (#430)", () => {
+test("a basket line naming its stage by slug is the same stage as the quote's row id (#430)", () => {
 	const q = quote([stage("a", 0, "now", true), stage("b", 1, "later", true), stage("c", 2, "later", true)]);
 	assertEquals(normaliseSelection(q, ["stg-c", "a", "stg-zzz"]), ["a", "c"]);
 	assertEquals(initialStageSelection(q, ["stg-b"]), ["b"]);

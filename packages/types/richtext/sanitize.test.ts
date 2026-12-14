@@ -1,15 +1,16 @@
 import { assertEquals } from "@std/assert";
 import { sanitizeRichText } from "./sanitize.ts";
+import { test } from "@projective/testing";
 
 // #region What the editor writes survives untouched
-Deno.test("sanitizeRichText — the editor's own output is returned exactly as written", () => {
+test("sanitizeRichText — the editor's own output is returned exactly as written", () => {
 	const html = "<h2>Agenda</h2><p>Bring the <strong>draft</strong>, <em>notes</em>, " +
 		"<u>budget</u> and <s>slides</s>.</p><ol><li>Intro</li><li>Review</li></ol>" +
 		"<ul><li>Q&amp;A</li></ul><p><br></p>";
 	assertEquals(sanitizeRichText(html), html);
 });
 
-Deno.test("sanitizeRichText — Quill's every-space nbsp reads as words that can wrap", () => {
+test("sanitizeRichText — Quill's every-space nbsp reads as words that can wrap", () => {
 	assertEquals(
 		sanitizeRichText("<p>Walk&nbsp;through&nbsp;the&nbsp;<strong>plan</strong></p>"),
 		"<p>Walk through the <strong>plan</strong></p>",
@@ -18,7 +19,7 @@ Deno.test("sanitizeRichText — Quill's every-space nbsp reads as words that can
 	assertEquals(sanitizeRichText("<p>&amp;nbsp;</p>"), "<p>&amp;nbsp;</p>");
 });
 
-Deno.test("sanitizeRichText — idempotent, and plain text is escaped rather than lost", () => {
+test("sanitizeRichText — idempotent, and plain text is escaped rather than lost", () => {
 	const once = sanitizeRichText("a < b && c > d <3 <p>x</p>");
 	assertEquals(once, "a &lt; b &amp;&amp; c &gt; d &lt;3 <p>x</p>");
 	assertEquals(sanitizeRichText(once), once);
@@ -26,7 +27,7 @@ Deno.test("sanitizeRichText — idempotent, and plain text is escaped rather tha
 // #endregion
 
 // #region Script vectors
-Deno.test("sanitizeRichText — a script is removed with its content", () => {
+test("sanitizeRichText — a script is removed with its content", () => {
 	assertEquals(
 		sanitizeRichText("<p>hi</p><script>alert(1)</script><p>bye</p>"),
 		"<p>hi</p><p>bye</p>",
@@ -37,7 +38,7 @@ Deno.test("sanitizeRichText — a script is removed with its content", () => {
 	assertEquals(sanitizeRichText("<style>p{}</style><svg><script>x</script></svg>ok"), "ok");
 });
 
-Deno.test("sanitizeRichText — every attribute is dropped, so no handler or URL survives", () => {
+test("sanitizeRichText — every attribute is dropped, so no handler or URL survives", () => {
 	assertEquals(sanitizeRichText('<img src=x onerror="alert(1)">'), "");
 	assertEquals(sanitizeRichText('<p onclick="alert(1)" style="x">hi</p>'), "<p>hi</p>");
 	assertEquals(sanitizeRichText('<a href="javascript:alert(1)">click</a>'), "click");
@@ -45,7 +46,7 @@ Deno.test("sanitizeRichText — every attribute is dropped, so no handler or URL
 	assertEquals(sanitizeRichText('<li data-list="checked">x</li>'), "<li>x</li>");
 });
 
-Deno.test("sanitizeRichText — quoting and malformed tags cannot smuggle markup through", () => {
+test("sanitizeRichText — quoting and malformed tags cannot smuggle markup through", () => {
 	// A `>` inside a quoted value does not end the tag early.
 	assertEquals(sanitizeRichText('<img alt=">" src=x onerror=alert(1)>ok'), "ok");
 	// An unterminated tag is shown as the text it is, never parsed as an element.
@@ -59,7 +60,7 @@ Deno.test("sanitizeRichText — quoting and malformed tags cannot smuggle markup
 	assertEquals(sanitizeRichText("<p/onmouseover=alert(1)>x</p >"), "<p>x</p>");
 });
 
-Deno.test("sanitizeRichText — an unknown element is unwrapped to its text", () => {
+test("sanitizeRichText — an unknown element is unwrapped to its text", () => {
 	assertEquals(sanitizeRichText("<div><span class=x>a</span><b>b</b></div>"), "ab");
 	assertEquals(sanitizeRichText("<BR/></br>"), "<br>");
 });

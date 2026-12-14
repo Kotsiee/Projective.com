@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { OVERSIGHT_ROLES } from "@projective/types/projects";
 import { findMemberRoster } from "./members-fixtures.ts";
 import { findProjectDetail } from "./detail-fixtures.ts";
+import { test } from "@projective/testing";
 
 /**
  * members-fixtures_test — the stub roster honours the stage roster rule (Decision #145): a stage page
@@ -16,7 +17,7 @@ function stageSlugs(): string[] {
 	return detail.channels.stages.map((stage) => stage.slug);
 }
 
-Deno.test("a stage roster lists only its assignees and the oversight roles", () => {
+test("a stage roster lists only its assignees and the oversight roles", () => {
 	for (const slug of stageSlugs()) {
 		const page = findMemberRoster({ projectId: PROJECT, channelId: slug });
 		assert(page);
@@ -35,7 +36,7 @@ Deno.test("a stage roster lists only its assignees and the oversight roles", () 
 	}
 });
 
-Deno.test("an unassigned participant stays on the project roster", () => {
+test("an unassigned participant stays on the project roster", () => {
 	const project = findMemberRoster({ projectId: PROJECT });
 	assert(project);
 	const [first] = stageSlugs();

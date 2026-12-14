@@ -18,10 +18,12 @@ import { EntryFieldsSchema } from "./scheduling.ts";
 import { OccurrenceSpanSchema } from "./presets.ts";
 import { SaveOwnerAvailabilitySchema } from "./owner-availability.ts";
 import { SWATCH_COLOR_TOKENS, swatchAccent } from "./swatches.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 /** File text with whitespace collapsed, so an assertion never depends on line endings or wrapping. */
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000022_tables_scheduling.sql";
 const FUNCTIONS_SQL = "supabase/migrations/00001510_functions_scheduling.sql";
@@ -45,7 +47,7 @@ const draft = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-Deno.test("a price is positive minor units with an upper-case currency, both or neither, on both sides", () => {
+test("a price is positive minor units with an upper-case currency, both or neither, on both sides", () => {
 	const sql = read(TABLES_SQL);
 	for (const table of ["availability_rule", "recurrence_rule"]) {
 		assertStringIncludes(
@@ -66,7 +68,7 @@ Deno.test("a price is positive minor units with an upper-case currency, both or 
 	assert("feeAmountMinor" in AvailabilityRuleRowSchema.shape);
 });
 
-Deno.test("a rule that removes hours has no price; one that adds them may", () => {
+test("a rule that removes hours has no price; one that adds them may", () => {
 	assertStringIncludes(
 		read(TABLES_SQL),
 		"CONSTRAINT ck_recurrence_rule_subtract_fee CHECK (effect <> 'subtract' OR fee_amount_minor IS NULL)",
@@ -87,7 +89,7 @@ Deno.test("a rule that removes hours has no price; one that adds them may", () =
 	assert(AvailabilityRuleDraftSchema.safeParse(draft({ effect: "subtract", bands: [] })).success);
 });
 
-Deno.test("a colour is a token name or a picked hex, and a written one is a swatch or a hex", () => {
+test("a colour is a token name or a picked hex, and a written one is a swatch or a hex", () => {
 	const sql = read(TABLES_SQL);
 	const ruleColour =
 		"color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$' OR color_token ~ '^#[0-9a-f]{6}$')";
@@ -138,7 +140,7 @@ Deno.test("a colour is a token name or a picked hex, and a written one is a swat
 	assert(SchedulingEventRowSchema.shape.accent.safeParse("--swatch-teal").success);
 });
 
-Deno.test("one layer: every door writes working hours and refuses a call window", () => {
+test("one layer: every door writes working hours and refuses a call window", () => {
 	const sql = read(FUNCTIONS_SQL);
 	const owner = fn(sql, "scheduling.save_owner_availability");
 	assertStringIncludes(owner, "COALESCE(v_rule ->> 'kind', 'working_hours') <> 'working_hours'");
@@ -164,7 +166,7 @@ Deno.test("one layer: every door writes working hours and refuses a call window"
 	assertFalse("bands" in SaveOwnerAvailabilitySchema.shape);
 });
 
-Deno.test("a call is booked inside working hours, and touching bands read as one span", () => {
+test("a call is booked inside working hours, and touching bands read as one span", () => {
 	const sql = read(FUNCTIONS_SQL);
 	assertStringIncludes(
 		fn(sql, "scheduling.fn_call_window_covers"),
@@ -175,7 +177,7 @@ Deno.test("a call is booked inside working hours, and touching bands read as one
 	assertStringIncludes(covers, "GROUP BY runs.run");
 });
 
-Deno.test("the price at a start is a definer that answers only a readable schedule, granted by name", () => {
+test("the price at a start is a definer that answers only a readable schedule, granted by name", () => {
 	const body = fn(read(FUNCTIONS_SQL), "scheduling.fn_resolved_slot_fee");
 	assertStringIncludes(body, "SECURITY DEFINER SET search_path = ''");
 	assertStringIncludes(

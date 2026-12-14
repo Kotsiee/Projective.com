@@ -13,6 +13,8 @@ import {
 	resolveHandle,
 	stageNameMap,
 } from "./live-invites.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-invites_test — the invitation write path against a fake PostgREST.
@@ -84,10 +86,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -146,8 +148,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -235,7 +237,7 @@ const OFFER_ONE_STAGE = { stages: [{ stageId: STAGE_A }] } as unknown as Paramet
 // #endregion
 
 // #region resolveHandle
-Deno.test("resolveHandle strips the @, compares lowercase and prefers the exact lowercase row", async () => {
+test("resolveHandle strips the @, compares lowercase and prefers the exact lowercase row", async () => {
 	await withPostgrest({
 		"org.users_public": [
 			{ user_id: "u-mixed", username: "Sam" },
@@ -251,7 +253,7 @@ Deno.test("resolveHandle strips the @, compares lowercase and prefers the exact 
 	});
 });
 
-Deno.test("resolveHandle falls back to the first row when no row matches the lowercase form", async () => {
+test("resolveHandle falls back to the first row when no row matches the lowercase form", async () => {
 	await withPostgrest(
 		{ "org.users_public": [{ user_id: "u-mixed", username: "Sam" }] },
 		async () => {
@@ -260,7 +262,7 @@ Deno.test("resolveHandle falls back to the first row when no row matches the low
 	);
 });
 
-Deno.test("resolveHandle answers null for an unknown handle, and for a bare @ without a query", async () => {
+test("resolveHandle answers null for an unknown handle, and for a bare @ without a query", async () => {
 	await withPostgrest({ "org.users_public": [] }, async (calls) => {
 		assertEquals(await resolveHandle(OWNER, "@nobody"), null);
 		assertEquals(await resolveHandle(OWNER, "@@  "), null);
@@ -268,7 +270,7 @@ Deno.test("resolveHandle answers null for an unknown handle, and for a bare @ wi
 	});
 });
 
-Deno.test("resolveHandle THROWS on a refused read (42501) — the module's documented outage contract", async () => {
+test("resolveHandle THROWS on a refused read (42501) — the module's documented outage contract", async () => {
 	await withPostgrest({
 		"org.users_public": pgFail("42501", "permission denied for table users_public", 403),
 	}, async () => {
@@ -282,7 +284,7 @@ Deno.test("resolveHandle THROWS on a refused read (42501) — the module's docum
 // #endregion
 
 // #region inviteRefusalFrom · reopensAtFrom
-Deno.test("inviteRefusalFrom: a duplicate open seat is a 409 pinned to stages, with the ERROR: prefix stripped", () => {
+test("inviteRefusalFrom: a duplicate open seat is a 409 pinned to stages, with the ERROR: prefix stripped", () => {
 	for (
 		const message of [
 			"ERROR: An invitation is already pending for this stage.",
@@ -297,7 +299,7 @@ Deno.test("inviteRefusalFrom: a duplicate open seat is a 409 pinned to stages, w
 	}
 });
 
-Deno.test("inviteRefusalFrom: the 48-day cooldown is a 422 carrying the reopening instant from DETAIL", () => {
+test("inviteRefusalFrom: the 48-day cooldown is a 422 carrying the reopening instant from DETAIL", () => {
 	const refusal = inviteRefusalFrom(
 		"You can invite this freelancer to this project again after 2026-11-01.",
 		"reopens_at=2026-11-01T09:30:00+00:00",
@@ -314,7 +316,7 @@ Deno.test("inviteRefusalFrom: the 48-day cooldown is a 422 carrying the reopenin
 	assertEquals(vague.details, { reopensAt: null });
 });
 
-Deno.test("inviteRefusalFrom: a foreign stage is unknown_stage; a closed project is refused", () => {
+test("inviteRefusalFrom: a foreign stage is unknown_stage; a closed project is refused", () => {
 	const foreign = inviteRefusalFrom("That stage is not part of this project.");
 	assertEquals(foreign.status, 422);
 	assertEquals(foreign.errors, { stages: "unknown_stage" });
@@ -332,14 +334,14 @@ Deno.test("inviteRefusalFrom: a foreign stage is unknown_stage; a closed project
 	}
 });
 
-Deno.test("inviteRefusalFrom: an ownership refusal falls through to refusalFrom's 403 in the database's words", () => {
+test("inviteRefusalFrom: an ownership refusal falls through to refusalFrom's 403 in the database's words", () => {
 	const refusal = inviteRefusalFrom("Only the project owner may invite people.");
 	assertEquals(refusal.status, 403);
 	assertEquals(refusal.message, "Only the project owner may invite people.");
 	assertEquals(refusal.errors, { projectId: "not_permitted" });
 });
 
-Deno.test("inviteRefusalFrom: an expired token is a 401 and an unknown failure a generic 502", async () => {
+test("inviteRefusalFrom: an expired token is a 401 and an unknown failure a generic 502", async () => {
 	const stale = inviteRefusalFrom("JWT expired");
 	assertEquals(stale.status, 401);
 	assertEquals(stale.errors, { projectId: "session_expired" });
@@ -354,7 +356,7 @@ Deno.test("inviteRefusalFrom: an expired token is a 401 and an unknown failure a
 	assertEquals(permanent.errors, { projectId: "write_blocked" });
 });
 
-Deno.test("reopensAtFrom reads only a parseable reopens_at=… token", () => {
+test("reopensAtFrom reads only a parseable reopens_at=… token", () => {
 	assertEquals(reopensAtFrom("reopens_at=2026-12-24T00:00:00Z extra"), "2026-12-24T00:00:00.000Z");
 	assertEquals(reopensAtFrom("nothing here"), null);
 	assertEquals(reopensAtFrom("reopens_at=not-a-date"), null);
@@ -364,7 +366,7 @@ Deno.test("reopensAtFrom reads only a parseable reopens_at=… token", () => {
 // #endregion
 
 // #region stageNameMap
-Deno.test("stageNameMap maps id → name, scoped to the project, with a fallback and a clamp", async () => {
+test("stageNameMap maps id → name, scoped to the project, with a fallback and a clamp", async () => {
 	await withPostgrest({
 		"projects.project_stages": [
 			{ id: STAGE_A, name: "Discovery" },
@@ -381,7 +383,7 @@ Deno.test("stageNameMap maps id → name, scoped to the project, with a fallback
 	});
 });
 
-Deno.test("stageNameMap degrades to an empty map on a failed read instead of throwing", async () => {
+test("stageNameMap degrades to an empty map on a failed read instead of throwing", async () => {
 	await withPostgrest({
 		"projects.project_stages": pgFail("42501", "permission denied for table project_stages", 403),
 	}, async () => {
@@ -392,7 +394,7 @@ Deno.test("stageNameMap degrades to an empty map on a failed read instead of thr
 // #endregion
 
 // #region insertInvitations
-Deno.test("insertInvitations issues one RPC per offered stage and returns the re-read queue rows", async () => {
+test("insertInvitations issues one RPC per offered stage and returns the re-read queue rows", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"org.users_public": [{ user_id: SELLER_ID, username: "sam" }],
@@ -427,13 +429,13 @@ Deno.test("insertInvitations issues one RPC per offered stage and returns the re
 	});
 });
 
-Deno.test("insertInvitations answers null for a project this caller cannot see", async () => {
+test("insertInvitations answers null for a project this caller cannot see", async () => {
 	await withPostgrest({ "projects.projects": [] }, async () => {
 		assertEquals(await insertInvitations(OWNER, HIRE, OFFER_ONE_STAGE, NOW), null);
 	});
 });
 
-Deno.test("insertInvitations refuses an unknown handle with a 404 naming it", async () => {
+test("insertInvitations refuses an unknown handle with a 404 naming it", async () => {
 	await withPostgrest({ "projects.projects": [PROJECT_ROW], "org.users_public": [] }, async () => {
 		const outcome = await insertInvitations(OWNER, HIRE, OFFER_ONE_STAGE, NOW);
 		assert(outcome && "refusal" in outcome);
@@ -442,7 +444,7 @@ Deno.test("insertInvitations refuses an unknown handle with a 404 naming it", as
 	});
 });
 
-Deno.test("insertInvitations maps a P0001 duplicate raise to a 409 refusal instead of throwing", async () => {
+test("insertInvitations maps a P0001 duplicate raise to a 409 refusal instead of throwing", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"org.users_public": [{ user_id: SELLER_ID, username: "sam" }],
@@ -458,7 +460,7 @@ Deno.test("insertInvitations maps a P0001 duplicate raise to a 409 refusal inste
 	});
 });
 
-Deno.test("insertInvitations maps a 42501 ownership raise to a 403 refusal", async () => {
+test("insertInvitations maps a 42501 ownership raise to a 403 refusal", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"org.users_public": [{ user_id: SELLER_ID, username: "sam" }],
@@ -474,7 +476,7 @@ Deno.test("insertInvitations maps a 42501 ownership raise to a 403 refusal", asy
 	});
 });
 
-Deno.test("insertInvitations refuses a non-uuid stage before any RPC is issued", async () => {
+test("insertInvitations refuses a non-uuid stage before any RPC is issued", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"org.users_public": [{ user_id: SELLER_ID, username: "sam" }],
@@ -488,7 +490,7 @@ Deno.test("insertInvitations refuses a non-uuid stage before any RPC is issued",
 	});
 });
 
-Deno.test("insertInvitations reports an issued-but-unreadable invitation as a placeholder row", async () => {
+test("insertInvitations reports an issued-but-unreadable invitation as a placeholder row", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"org.users_public": [{ user_id: SELLER_ID, username: "sam" }],
@@ -503,7 +505,7 @@ Deno.test("insertInvitations reports an issued-but-unreadable invitation as a pl
 	});
 });
 
-Deno.test("insertInvitations THROWS when the project lookup itself fails (outage, not a miss)", async () => {
+test("insertInvitations THROWS when the project lookup itself fails (outage, not a miss)", async () => {
 	await withPostgrest({
 		"projects.projects": pgFail("XX000", "connection reset", 503),
 	}, async () => {
@@ -517,7 +519,7 @@ Deno.test("insertInvitations THROWS when the project lookup itself fails (outage
 // #endregion
 
 // #region applyInviteAction
-Deno.test("applyInviteAction cancels a pending invitation through act_on_invitation", async () => {
+test("applyInviteAction cancels a pending invitation through act_on_invitation", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow()],
@@ -536,7 +538,7 @@ Deno.test("applyInviteAction cancels a pending invitation through act_on_invitat
 	});
 });
 
-Deno.test("applyInviteAction dismisses an answered record through act_on_invitation", async () => {
+test("applyInviteAction dismisses an answered record through act_on_invitation", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow({ status: "declined" })],
@@ -553,7 +555,7 @@ Deno.test("applyInviteAction dismisses an answered record through act_on_invitat
 	});
 });
 
-Deno.test("applyInviteAction maps a refused act_on_invitation to a refusal rather than throwing", async () => {
+test("applyInviteAction maps a refused act_on_invitation to a refusal rather than throwing", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow()],
@@ -573,7 +575,7 @@ Deno.test("applyInviteAction maps a refused act_on_invitation to a refusal rathe
 	});
 });
 
-Deno.test("applyInviteAction refuses to cancel an answered invitation and to dismiss an open one", async () => {
+test("applyInviteAction refuses to cancel an answered invitation and to dismiss an open one", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow({ status: "accepted" })],
@@ -601,7 +603,7 @@ Deno.test("applyInviteAction refuses to cancel an answered invitation and to dis
 	});
 });
 
-Deno.test("applyInviteAction: an already-dismissed record is an idempotent no-op", async () => {
+test("applyInviteAction: an already-dismissed record is an idempotent no-op", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [
@@ -618,7 +620,7 @@ Deno.test("applyInviteAction: an already-dismissed record is an idempotent no-op
 	});
 });
 
-Deno.test("applyInviteAction: a non-uuid or unseen invitation is a plain miss (null)", async () => {
+test("applyInviteAction: a non-uuid or unseen invitation is a plain miss (null)", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [],
@@ -634,7 +636,7 @@ Deno.test("applyInviteAction: a non-uuid or unseen invitation is a plain miss (n
 	});
 });
 
-Deno.test("applyInviteAction THROWS when the invitation pre-check read fails", async () => {
+test("applyInviteAction THROWS when the invitation pre-check read fails", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": pgFail(
@@ -653,7 +655,7 @@ Deno.test("applyInviteAction THROWS when the invitation pre-check read fails", a
 // #endregion
 
 // #region forceInviteDecision
-Deno.test("forceInviteDecision refuses a caller who is not the inviter before the service role is touched", async () => {
+test("forceInviteDecision refuses a caller who is not the inviter before the service role is touched", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow({ inviter_user_id: SELLER_ID })],
@@ -669,7 +671,7 @@ Deno.test("forceInviteDecision refuses a caller who is not the inviter before th
 	});
 });
 
-Deno.test("forceInviteDecision refuses an answered or email-addressed invitation", async () => {
+test("forceInviteDecision refuses an answered or email-addressed invitation", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow({ status: "declined" })],
@@ -696,7 +698,7 @@ Deno.test("forceInviteDecision refuses an answered or email-addressed invitation
 	});
 });
 
-Deno.test("forceInviteDecision records the answer AS THE INVITEE and returns the re-read row", async () => {
+test("forceInviteDecision records the answer AS THE INVITEE and returns the re-read row", async () => {
 	const accepted = invitationRow({ status: "accepted", accepted_at: "2026-10-05T11:00:00Z" });
 	let decided = false;
 	await withPostgrest({
@@ -725,7 +727,7 @@ Deno.test("forceInviteDecision records the answer AS THE INVITEE and returns the
 	});
 });
 
-Deno.test("forceInviteDecision maps an RPC failure to a refusal", async () => {
+test("forceInviteDecision maps an RPC failure to a refusal", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_invitations": [invitationRow()],
@@ -747,7 +749,7 @@ Deno.test("forceInviteDecision maps an RPC failure to a refusal", async () => {
 // #endregion
 
 // #region removeMemberRow
-Deno.test("removeMemberRow returns the RPC's applied counts, floored at zero", async () => {
+test("removeMemberRow returns the RPC's applied counts, floored at zero", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.rpc.remove_project_member": {
@@ -784,7 +786,7 @@ Deno.test("removeMemberRow returns the RPC's applied counts, floored at zero", a
 	});
 });
 
-Deno.test("removeMemberRow: 'not on this project' is a miss (null); other raises are refusals", async () => {
+test("removeMemberRow: 'not on this project' is a miss (null); other raises are refusals", async () => {
 	const input = { projectId: SLUG, memberId: MEMBER_ID, stageId: null } as Parameters<
 		typeof removeMemberRow
 	>[1];
@@ -809,7 +811,7 @@ Deno.test("removeMemberRow: 'not on this project' is a miss (null); other raises
 	});
 });
 
-Deno.test("removeMemberRow: an RPC that returns nothing is a refusal, not a fabricated success", async () => {
+test("removeMemberRow: an RPC that returns nothing is a refusal, not a fabricated success", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW],
 		"projects.rpc.remove_project_member": null,
@@ -827,7 +829,7 @@ Deno.test("removeMemberRow: an RPC that returns nothing is a refusal, not a fabr
 	});
 });
 
-Deno.test("removeMemberRow screens malformed ids before the RPC", async () => {
+test("removeMemberRow screens malformed ids before the RPC", async () => {
 	await withPostgrest({ "projects.projects": [PROJECT_ROW] }, async (calls) => {
 		assertEquals(
 			await removeMemberRow(
@@ -854,7 +856,7 @@ Deno.test("removeMemberRow screens malformed ids before the RPC", async () => {
 // #endregion
 
 // #region fetchSentInvitations
-Deno.test("fetchSentInvitations groups each owned project's queue and totals across them", async () => {
+test("fetchSentInvitations groups each owned project's queue and totals across them", async () => {
 	await withPostgrest({
 		"projects.projects": [PROJECT_ROW, {
 			...PROJECT_ROW,
@@ -880,7 +882,7 @@ Deno.test("fetchSentInvitations groups each owned project's queue and totals acr
 	});
 });
 
-Deno.test("fetchSentInvitations THROWS when the owned-projects read fails", async () => {
+test("fetchSentInvitations THROWS when the owned-projects read fails", async () => {
 	await withPostgrest({
 		"projects.projects": pgFail("42501", "permission denied for table projects", 403),
 	}, async () => {

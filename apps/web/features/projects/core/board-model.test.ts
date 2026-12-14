@@ -32,6 +32,7 @@ import {
 	statusTone,
 	viewerCanClaim,
 } from "./board-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The board's pure model, pinned. Two of its answers carry money: the column a card is drawn in, and
@@ -126,7 +127,7 @@ const STAGE_BOARD: BoardColumn[] = buildBoardColumns([], "stages", "stage");
 // #endregion
 
 // #region Column derivation
-Deno.test("the pipeline is New, every stage in order, then Completed", () => {
+test("the pipeline is New, every stage in order, then Completed", () => {
 	assertEquals(PIPELINE.map((c) => c.id), [
 		NEW_COLUMN_ID,
 		stageColumnId("a"),
@@ -137,12 +138,12 @@ Deno.test("the pipeline is New, every stage in order, then Completed", () => {
 	assertEquals(PIPELINE.map((c) => c.order), [0, 1, 2, 3, 4]);
 });
 
-Deno.test("an engagement with no stages still has both bookends, and nothing between", () => {
+test("an engagement with no stages still has both bookends, and nothing between", () => {
 	const empty = buildBoardColumns([], "stages", "project");
 	assertEquals(empty.map((c) => c.id), [NEW_COLUMN_ID, COMPLETED_COLUMN_ID]);
 });
 
-Deno.test("the Statuses view and a stage board both draw the five frozen status lanes", () => {
+test("the Statuses view and a stage board both draw the five frozen status lanes", () => {
 	const lanes = ["backlog", "todo", "in_progress", "in_review", "completed"].map((s) =>
 		statusColumnId(s as "backlog")
 	);
@@ -152,14 +153,14 @@ Deno.test("the Statuses view and a stage board both draw the five frozen status 
 // #endregion
 
 // #region Placement
-Deno.test("on the pipeline a done card sits in Completed whatever stage it was routed to", () => {
+test("on the pipeline a done card sits in Completed whatever stage it was routed to", () => {
 	assertEquals(
 		boardCardColumn(card({ status: "completed", stageId: "b" }), "stages", "project"),
 		COMPLETED_COLUMN_ID,
 	);
 });
 
-Deno.test("on the pipeline a routed card sits in its stage, an unrouted one in New", () => {
+test("on the pipeline a routed card sits in its stage, an unrouted one in New", () => {
 	for (const status of ALL_STATUSES.filter((s) => s !== "completed")) {
 		assertEquals(
 			boardCardColumn(card({ status, stageId: "b" }), "stages", "project"),
@@ -174,7 +175,7 @@ Deno.test("on the pipeline a routed card sits in its stage, an unrouted one in N
 	}
 });
 
-Deno.test("every status lands in a lane that exists, on both status boards", () => {
+test("every status lands in a lane that exists, on both status boards", () => {
 	const expected: Record<TicketStatus, string> = {
 		backlog: statusColumnId("backlog"),
 		todo: statusColumnId("todo"),
@@ -207,7 +208,7 @@ Deno.test("every status lands in a lane that exists, on both status boards", () 
 const claimed = card({ claimed: true, escrowHeld: true, status: "claimed", stageId: "b" });
 const free = card({ claimed: false, status: "todo", stageId: "b" });
 
-Deno.test("a drop back into the column it came from is free, whatever the card or column", () => {
+test("a drop back into the column it came from is free, whatever the card or column", () => {
 	for (const c of [claimed, free]) {
 		for (const col of PIPELINE) {
 			assertEquals(classifyMove(c, col.id, col.id, PIPELINE), "free", col.id);
@@ -215,18 +216,18 @@ Deno.test("a drop back into the column it came from is free, whatever the card o
 	}
 });
 
-Deno.test("a drop into an already-completed stage re-opens it as a revision, claimed or not", () => {
+test("a drop into an already-completed stage re-opens it as a revision, claimed or not", () => {
 	const into = stageColumnId("a");
 	assertEquals(classifyMove(free, NEW_COLUMN_ID, into, PIPELINE), "revision");
 	// Revision outranks the claimed charge: the stage re-opens before anything is paid out.
 	assertEquals(classifyMove(claimed, stageColumnId("b"), into, PIPELINE), "revision");
 });
 
-Deno.test("a claimed card crossing into another live stage incurs the stage charge", () => {
+test("a claimed card crossing into another live stage incurs the stage charge", () => {
 	assertEquals(classifyMove(claimed, stageColumnId("b"), stageColumnId("c"), PIPELINE), "claimed");
 });
 
-Deno.test("moving to the end: a claimed card into Completed releases escrow; an unclaimed one is free", () => {
+test("moving to the end: a claimed card into Completed releases escrow; an unclaimed one is free", () => {
 	assertEquals(classifyMove(claimed, stageColumnId("b"), COMPLETED_COLUMN_ID, PIPELINE), "claimed");
 	assertEquals(classifyMove(free, stageColumnId("b"), COMPLETED_COLUMN_ID, PIPELINE), "free");
 	const done = statusColumnId("completed");
@@ -234,7 +235,7 @@ Deno.test("moving to the end: a claimed card into Completed releases escrow; an 
 	assertEquals(classifyMove(free, statusColumnId("in_review"), done, STAGE_BOARD), "free");
 });
 
-Deno.test("ordinary status progression inside a stage carries no charge, even when claimed", () => {
+test("ordinary status progression inside a stage carries no charge, even when claimed", () => {
 	const lanes = STAGE_BOARD.filter((c) => c.status !== "completed");
 	for (const from of lanes) {
 		for (const to of lanes) {
@@ -247,23 +248,23 @@ Deno.test("ordinary status progression inside a stage carries no charge, even wh
 	}
 });
 
-Deno.test("an unclaimed card moves between live stages freely", () => {
+test("an unclaimed card moves between live stages freely", () => {
 	assertEquals(classifyMove(free, NEW_COLUMN_ID, stageColumnId("b"), PIPELINE), "free");
 	assertEquals(classifyMove(free, stageColumnId("b"), stageColumnId("c"), PIPELINE), "free");
 });
 
-Deno.test("a claimed card dragged back to New is classified free", () => {
+test("a claimed card dragged back to New is classified free", () => {
 	assertEquals(classifyMove(claimed, stageColumnId("b"), NEW_COLUMN_ID, PIPELINE), "free");
 });
 
-Deno.test("an unknown destination column is classified free (no warning modal)", () => {
+test("an unknown destination column is classified free (no warning modal)", () => {
 	assertEquals(classifyMove(claimed, stageColumnId("b"), "stage-gone", PIPELINE), "free");
 	assertEquals(classifyMove(claimed, stageColumnId("b"), COMPLETED_COLUMN_ID, []), "free");
 });
 // #endregion
 
 // #region Labels + tones
-Deno.test("status labels carry the product relabels (New = backlog, Ready = todo)", () => {
+test("status labels carry the product relabels (New = backlog, Ready = todo)", () => {
 	const labels = Object.fromEntries(ALL_STATUSES.map((s) => [s, statusLabel(s)]));
 	assertEquals(labels, {
 		backlog: "New",
@@ -277,7 +278,7 @@ Deno.test("status labels carry the product relabels (New = backlog, Ready = todo
 	});
 });
 
-Deno.test("every status has a tone, and only backlog falls through to neutral", () => {
+test("every status has a tone, and only backlog falls through to neutral", () => {
 	const tones = Object.fromEntries(ALL_STATUSES.map((s) => [s, statusTone(s)]));
 	assertEquals(tones, {
 		backlog: "neutral",
@@ -291,7 +292,7 @@ Deno.test("every status has a tone, and only backlog falls through to neutral", 
 	});
 });
 
-Deno.test("priority labels and tones", () => {
+test("priority labels and tones", () => {
 	const ps: TicketPriority[] = ["urgent", "high", "normal", "low"];
 	assertEquals(ps.map(priorityLabel), ["Urgent", "High", "Normal", "Low"]);
 	assertEquals(ps.map(priorityTone), ["danger", "warning", "neutral", "muted"]);
@@ -308,16 +309,16 @@ const DECK = [
 	card({ id: "3", title: "Refine the motion pass", priority: "high", assignee: null }),
 ];
 
-Deno.test("an empty column filters and sorts to an empty column", () => {
+test("an empty column filters and sorts to an empty column", () => {
 	assertEquals(filterCards([], { query: "x", priorities: ["high"], assignees: ["juno"] }), []);
 	assertEquals(sortCards([], "priority", "asc"), []);
 });
 
-Deno.test("no filters keep every card", () => {
+test("no filters keep every card", () => {
 	assertEquals(filterCards(DECK, { query: "  ", priorities: [], assignees: [] }).length, 3);
 });
 
-Deno.test("the search is trimmed, case-insensitive and title-only", () => {
+test("the search is trimmed, case-insensitive and title-only", () => {
 	const ids = (q: string) =>
 		filterCards(DECK, { query: q, priorities: [], assignees: [] }).map((c) => c.id);
 	assertEquals(ids("  CHECKOUT "), ["1"]);
@@ -325,7 +326,7 @@ Deno.test("the search is trimmed, case-insensitive and title-only", () => {
 	assertEquals(ids("nothing like it"), []);
 });
 
-Deno.test("priority and assignee filters intersect", () => {
+test("priority and assignee filters intersect", () => {
 	const ids = (priorities: string[], assignees: string[]) =>
 		filterCards(DECK, { query: "", priorities, assignees }).map((c) => c.id);
 	assertEquals(ids(["urgent", "high"], []), ["1", "3"]);
@@ -335,7 +336,7 @@ Deno.test("priority and assignee filters intersect", () => {
 	assertEquals(ids(["low"], ["juno"]), []);
 });
 
-Deno.test("assignee options de-duplicate by handle, then by name for the handle-less", () => {
+test("assignee options de-duplicate by handle, then by name for the handle-less", () => {
 	const opts = assigneeOptions([JUNO, { ...JUNO, name: "Juno P." }, ARI, ARI]);
 	assertEquals(opts, [
 		{ value: "juno", label: "Juno Park" },
@@ -354,32 +355,32 @@ const SORTABLE = [
 ];
 const order = (cards: BoardCard[]) => cards.map((c) => c.id);
 
-Deno.test("an empty sort key keeps the backend's manual order (the same array)", () => {
+test("an empty sort key keeps the backend's manual order (the same array)", () => {
 	assertStrictEquals(sortCards(SORTABLE, "", "desc"), SORTABLE);
 });
 
-Deno.test("a keyed sort returns a new array and leaves the input in manual order", () => {
+test("a keyed sort returns a new array and leaves the input in manual order", () => {
 	const sorted = sortCards(SORTABLE, "title", "asc");
 	assertNotStrictEquals(sorted, SORTABLE);
 	assertEquals(order(SORTABLE), ["a", "b", "c", "d"]);
 });
 
-Deno.test("priority sorts urgent-first ascending, and ties keep manual order", () => {
+test("priority sorts urgent-first ascending, and ties keep manual order", () => {
 	assertEquals(order(sortCards(SORTABLE, "priority", "asc")), ["b", "c", "d", "a"]);
 	assertEquals(order(sortCards(SORTABLE, "priority", "desc")), ["a", "c", "d", "b"]);
 });
 
-Deno.test("title sorts by locale compare, both directions", () => {
+test("title sorts by locale compare, both directions", () => {
 	assertEquals(order(sortCards(SORTABLE, "title", "asc")), ["b", "a", "d", "c"]);
 	assertEquals(order(sortCards(SORTABLE, "title", "desc")), ["c", "d", "a", "b"]);
 });
 
-Deno.test("any other key sorts by last update", () => {
+test("any other key sorts by last update", () => {
 	assertEquals(order(sortCards(SORTABLE, "updated", "desc")), ["c", "a", "b", "d"]);
 	assertEquals(order(sortCards(SORTABLE, "updated", "asc")), ["d", "b", "a", "c"]);
 });
 
-Deno.test("a single-card column sorts to itself", () => {
+test("a single-card column sorts to itself", () => {
 	assertEquals(order(sortCards([SORTABLE[0]], "priority", "desc")), ["a"]);
 });
 // #endregion
@@ -388,16 +389,16 @@ Deno.test("a single-card column sorts to itself", () => {
 const CLAIMABLE = card({ status: "todo", stageId: "b", hasDescription: true });
 const SEATED = ["b"];
 
-Deno.test("a seated provider is offered Claim on a described, ready, open-pull ticket", () => {
+test("a seated provider is offered Claim on a described, ready, open-pull ticket", () => {
 	assert(viewerCanClaim(CLAIMABLE, STAGES, SEATED, false));
 });
 
-Deno.test("Claim is withheld from the client side and from unseated providers", () => {
+test("Claim is withheld from the client side and from unseated providers", () => {
 	assert(!viewerCanClaim(CLAIMABLE, STAGES, SEATED, true));
 	assert(!viewerCanClaim(CLAIMABLE, STAGES, [], false));
 });
 
-Deno.test("Claim is withheld from tickets the database would refuse on sight", () => {
+test("Claim is withheld from tickets the database would refuse on sight", () => {
 	const roundRobin = { ...STAGES[1], assignmentMode: "round_robin" as const };
 	const routed = STAGES.map((s) => (s.id === "b" ? roundRobin : s));
 	assert(!viewerCanClaim(CLAIMABLE, routed, SEATED, false));
@@ -408,7 +409,7 @@ Deno.test("Claim is withheld from tickets the database would refuse on sight", (
 	assert(!viewerCanClaim({ ...CLAIMABLE, personal: true }, STAGES, SEATED, false));
 });
 
-Deno.test("O·WP6 L-06: the server's claimable flag withdraws Claim, and only withdraws it", () => {
+test("O·WP6 L-06: the server's claimable flag withdraws Claim, and only withdraws it", () => {
 	// The door's refusal the open rule cannot see (a cap, the seat, a dispute) hides Claim…
 	assert(!viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false));
 	// …unless the viewer's own gauge explains it, where Claim stays beside the cap's sentence (#550).
@@ -424,7 +425,7 @@ Deno.test("O·WP6 L-06: the server's claimable flag withdraws Claim, and only wi
 	);
 });
 
-Deno.test("only an unclaimed card dropped into In Progress is a claim", () => {
+test("only an unclaimed card dropped into In Progress is a claim", () => {
 	const inProgress = STAGE_BOARD.find((c) => c.id === statusColumnId("in_progress"))!;
 	const review = STAGE_BOARD.find((c) => c.id === statusColumnId("in_review"))!;
 	assert(isClaimDrop(CLAIMABLE, inProgress));
@@ -443,7 +444,7 @@ const col = (id: string, cols: BoardColumn[] = PIPELINE): BoardColumn => {
 const CLIENT_PIPELINE = { isClient: true, boardKind: "project" as const };
 const PROVIDER_STAGE = { isClient: false, boardKind: "stage" as const };
 
-Deno.test("an untouched ticket is free to go anywhere on the pipeline, New and Completed included", () => {
+test("an untouched ticket is free to go anywhere on the pipeline, New and Completed included", () => {
 	const routed = card({ stageId: "b", status: "todo" });
 	for (const id of [NEW_COLUMN_ID, stageColumnId("a"), stageColumnId("c"), COMPLETED_COLUMN_ID]) {
 		assertEquals(boardDropRefusal(routed, col(id), CLIENT_PIPELINE), null, id);
@@ -452,7 +453,7 @@ Deno.test("an untouched ticket is free to go anywhere on the pipeline, New and C
 	assertEquals(boardDropRefusal(parked, col(NEW_COLUMN_ID), CLIENT_PIPELINE), null);
 });
 
-Deno.test("funding is no bar to New; claimed or delivered work keeps its stage", () => {
+test("funding is no bar to New; claimed or delivered work keeps its stage", () => {
 	const funded = card({ stageId: "b", status: "todo", escrowHeld: true });
 	assertEquals(boardDropRefusal(funded, col(NEW_COLUMN_ID), CLIENT_PIPELINE), null);
 	const paid = card({ stageId: "b", status: "todo", paymentScope: "full" });
@@ -470,7 +471,7 @@ Deno.test("funding is no bar to New; claimed or delivered work keeps its stage",
 	assertEquals(boardDropRefusal(reviewed, col(stageColumnId("c")), CLIENT_PIPELINE), null);
 });
 
-Deno.test("nobody but the client moves on the project board, and nobody but the client confirms Done", () => {
+test("nobody but the client moves on the project board, and nobody but the client confirms Done", () => {
 	const routed = card({ stageId: "b" });
 	assertEquals(
 		boardDropRefusal(routed, col(stageColumnId("c")), { isClient: false, boardKind: "project" }),
@@ -480,7 +481,7 @@ Deno.test("nobody but the client moves on the project board, and nobody but the 
 	assertEquals(boardDropRefusal(routed, done, PROVIDER_STAGE), DROP_REFUSAL.clientOnlyDone);
 });
 
-Deno.test("In Progress is a claim: the client is refused it, a provider is not", () => {
+test("In Progress is a claim: the client is refused it, a provider is not", () => {
 	const ready = card({ stageId: "b", status: "todo" });
 	const lane = col(statusColumnId("in_progress"), STATUS_LANES);
 	assertEquals(boardDropRefusal(ready, lane, CLIENT_PIPELINE), DROP_REFUSAL.claimStarts);
@@ -488,7 +489,7 @@ Deno.test("In Progress is a claim: the client is refused it, a provider is not",
 	assertEquals(boardDropRefusal({ ...ready, personal: true }, lane, CLIENT_PIPELINE), null);
 });
 
-Deno.test("Review is reached by a submission, and a claimed card's way back to New is the client's", () => {
+test("Review is reached by a submission, and a claimed card's way back to New is the client's", () => {
 	const ready = card({ stageId: "b", status: "todo" });
 	const review = col(statusColumnId("in_review"), STAGE_BOARD);
 	assertEquals(boardDropRefusal(ready, review, PROVIDER_STAGE), DROP_REFUSAL.submitReviews);
@@ -500,7 +501,7 @@ Deno.test("Review is reached by a submission, and a claimed card's way back to N
 	);
 });
 
-Deno.test("a claimed card whose escrow is not held is locked out of work, on either view", () => {
+test("a claimed card whose escrow is not held is locked out of work, on either view", () => {
 	const waiting = card({ stageId: "b", status: "todo", claimed: true, escrowHeld: false });
 	assertEquals(
 		boardDropRefusal(waiting, col(statusColumnId("in_progress"), STAGE_BOARD), PROVIDER_STAGE),
@@ -512,7 +513,7 @@ Deno.test("a claimed card whose escrow is not held is locked out of work, on eit
 	);
 });
 
-Deno.test("the New bookend sends no stage; every other column keeps or names one", () => {
+test("the New bookend sends no stage; every other column keeps or names one", () => {
 	const routed = card({ stageId: "b", status: "todo" });
 	assertEquals(columnTarget(routed, col(NEW_COLUMN_ID)), { status: "backlog", stageId: null });
 	assertEquals(columnTarget(routed, col(COMPLETED_COLUMN_ID)), { status: "completed", stageId: "b" });
@@ -530,7 +531,7 @@ const listing = (...ids: string[]) =>
 		TicketStageRefSchema.parse({ stageId, name: `Stage ${stageId}`, order, status: "active", required: true })
 	);
 
-Deno.test("a ticket enters only the stages it lists, with the shared sentence", () => {
+test("a ticket enters only the stages it lists, with the shared sentence", () => {
 	const listed = card({ stageId: "b", status: "todo", stages: listing("a", "b") });
 	assertEquals(boardDropRefusal(listed, col(stageColumnId("a")), CLIENT_PIPELINE), null);
 	assertEquals(
@@ -540,7 +541,7 @@ Deno.test("a ticket enters only the stages it lists, with the shared sentence", 
 	assertEquals(DROP_REFUSAL.stageNotIncluded, STAGE_NOT_INCLUDED_MESSAGE);
 });
 
-Deno.test("New and Completed are not stages, a ticket listing none goes anywhere, and its own stage never refuses", () => {
+test("New and Completed are not stages, a ticket listing none goes anywhere, and its own stage never refuses", () => {
 	const listed = card({ stageId: "b", status: "todo", stages: listing("a", "b") });
 	assertEquals(boardDropRefusal(listed, col(NEW_COLUMN_ID), CLIENT_PIPELINE), null);
 	assertEquals(boardDropRefusal(listed, col(COMPLETED_COLUMN_ID), CLIENT_PIPELINE), null);
@@ -556,7 +557,7 @@ Deno.test("New and Completed are not stages, a ticket listing none goes anywhere
 	assertEquals(boardDropRefusal(newLane, col(stageColumnId("b")), CLIENT_PIPELINE), null);
 });
 
-Deno.test("claimed work under way keeps the work lock's reason over the stage lock's", () => {
+test("claimed work under way keeps the work lock's reason over the stage lock's", () => {
 	const working = card({
 		stageId: "b",
 		status: "in_progress",

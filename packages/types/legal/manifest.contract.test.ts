@@ -17,6 +17,7 @@ import {
 	LEGAL_VERSIONS,
 	legalAcceptanceKind,
 } from "./manifest.ts";
+import { test } from "@projective/testing";
 
 const SEED = readRepoFile("supabase/migrations/00005050_seed_reference_data.sql");
 const ENUMS = readRepoFile("supabase/migrations/00000003_enums_core.sql");
@@ -30,7 +31,7 @@ function enumLabels(type: string): string[] {
 	return [...statement[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
 }
 
-Deno.test("org.legal_document_versions seeds exactly LEGAL_VERSIONS, newest first per document", () => {
+test("org.legal_document_versions seeds exactly LEGAL_VERSIONS, newest first per document", () => {
 	const statement = SEED.match(/INSERT INTO\s+org\.legal_document_versions\b[^;]*;/);
 	if (!statement) throw new Error("no INSERT INTO org.legal_document_versions in 00005050");
 	const seeded = [
@@ -42,12 +43,12 @@ Deno.test("org.legal_document_versions seeds exactly LEGAL_VERSIONS, newest firs
 	assertEquals(seeded, manifest);
 });
 
-Deno.test("the acceptance enums are the manifest's vocabularies", () => {
+test("the acceptance enums are the manifest's vocabularies", () => {
 	assertEquals(enumLabels("org.legal_acceptance_kind"), [...LEGAL_ACCEPTANCE_KINDS]);
 	assertEquals(enumLabels("org.legal_acceptance_surface"), [...LEGAL_ACCEPTANCE_SURFACES]);
 });
 
-Deno.test("org.legal_document_versions and org.legal_acceptances ⇄ their row schemas: zero drift", () => {
+test("org.legal_document_versions and org.legal_acceptances ⇄ their row schemas: zero drift", () => {
 	for (
 		const [table, schema] of [
 			["org.legal_document_versions", LegalDocumentVersionRowSchema],
@@ -59,7 +60,7 @@ Deno.test("org.legal_document_versions and org.legal_acceptances ⇄ their row s
 	}
 });
 
-Deno.test("the version CHECK lists every accepted document", () => {
+test("the version CHECK lists every accepted document", () => {
 	const at = ORG_SQL.indexOf("CONSTRAINT legal_document_versions_slug_check");
 	const open = ORG_SQL.indexOf("IN (", at) + 4;
 	const slugs = [...ORG_SQL.slice(open, ORG_SQL.indexOf(")", open)).matchAll(/'([^']*)'/g)].map((
@@ -68,7 +69,7 @@ Deno.test("the version CHECK lists every accepted document", () => {
 	assertEquals(slugs, [...ACCEPTED_LEGAL_SLUGS]);
 });
 
-Deno.test("the current version is the newest in effect, else the oldest", () => {
+test("the current version is the newest in effect, else the oldest", () => {
 	assertEquals(currentLegalVersion("terms", "2026-11-18"), "2.0");
 	assertEquals(currentLegalVersion("terms", "2026-09-01"), "1.0");
 	assertEquals(currentLegalVersion("terms", "2026-01-01"), "1.0");
@@ -82,7 +83,7 @@ Deno.test("the current version is the newest in effect, else the oldest", () => 
 	assertEquals(currentLegalVersion("escrow-terms", "2026-11-18"), "2.0");
 });
 
-Deno.test("privacy is shown, the terms and the AUP are accepted", () => {
+test("privacy is shown, the terms and the AUP are accepted", () => {
 	assertEquals(ACCEPTED_LEGAL_SLUGS.map(legalAcceptanceKind), [
 		"accepted",
 		"accepted",
@@ -92,7 +93,7 @@ Deno.test("privacy is shown, the terms and the AUP are accepted", () => {
 	]);
 });
 
-Deno.test("each commit document's surface is the one org.fn_legal_commit_surface answers", () => {
+test("each commit document's surface is the one org.fn_legal_commit_surface answers", () => {
 	const FUNCTIONS = readRepoFile("supabase/migrations/00001010_functions_org_onboarding.sql");
 	const body = FUNCTIONS.slice(FUNCTIONS.indexOf("FUNCTION org.fn_legal_commit_surface"));
 	const sql = [...body.slice(0, body.indexOf("$$;")).matchAll(/WHEN '([^']+)' THEN '([^']+)'/g)]

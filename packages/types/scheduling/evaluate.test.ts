@@ -19,6 +19,7 @@ import {
 	type RulePattern,
 } from "./recurrence.ts";
 import { SCHEDULE_TEMPLATES, TEMPLATE_ANCHOR } from "./templates.ts";
+import { test } from "@projective/testing";
 
 /**
  * The evaluator against plan §5.2: precedence, tie-breaks, whole-day removal, the rules each span
@@ -79,7 +80,7 @@ const AFTERNOONS_21ST = rule("21st", monthlyDate([21]), [h(15, 17)], {
 // #endregion
 
 // #region Band algebra
-Deno.test("band algebra works on sorted, merged half-open intervals", () => {
+test("band algebra works on sorted, merged half-open intervals", () => {
 	assertEquals(unionBands([h(9, 12), h(14, 17)], [h(12, 13), h(16, 18)]), [h(9, 13), h(14, 18)]);
 	assertEquals(unionBands([{ start: 60, end: 60 }]), []);
 	assertEquals(subtractBands([h(9, 17)], [h(12, 13), h(16, 18)]), [h(9, 12), h(13, 16)]);
@@ -90,7 +91,7 @@ Deno.test("band algebra works on sorted, merged half-open intervals", () => {
 // #endregion
 
 // #region Precedence
-Deno.test("precedence: add, then replace, then subtract", () => {
+test("precedence: add, then replace, then subtract", () => {
 	const midweek = rule("wed-break", weekly([3]), [{ start: 960, end: 990 }], {
 		effect: "subtract",
 	});
@@ -109,7 +110,7 @@ Deno.test("precedence: add, then replace, then subtract", () => {
 	assertEquals(dayBandsFor(p, d("2026-11-21")), [h(15, 17)]);
 });
 
-Deno.test("a subtract with no bands removes the whole day", () => {
+test("a subtract with no bands removes the whole day", () => {
 	const p = preset([WEEKDAYS_9_TO_5, SKIP_12TH]);
 	assertEquals(dayBandsFor(p, d("2026-10-12")), []);
 	// Thursday the 12th of November is the exception: the rule does not occur.
@@ -118,7 +119,7 @@ Deno.test("a subtract with no bands removes the whole day", () => {
 	assertEquals(occursOn(SKIP_12TH, d("2026-11-12")), false);
 });
 
-Deno.test("replace ties go to priority, then the latest startsOn, then the lowest id", () => {
+test("replace ties go to priority, then the latest startsOn, then the lowest id", () => {
 	const a = rule("b-rule", monthlyDate([21]), [h(10, 11)], { effect: "replace" });
 	const b = rule("a-rule", monthlyDate([21]), [h(12, 13)], { effect: "replace" });
 	const later = rule("later", monthlyDate([21]), [h(14, 15)], {
@@ -135,7 +136,7 @@ Deno.test("replace ties go to priority, then the latest startsOn, then the lowes
 	assertEquals(dayBandsFor(preset([a, b, later, urgent]), date), [h(16, 17)]);
 });
 
-Deno.test("inactive rules and dates outside a rule's range do nothing", () => {
+test("inactive rules and dates outside a rule's range do nothing", () => {
 	const off = rule("off", weekly([1]), [h(9, 17)], { active: false });
 	const bounded = rule("bounded", weekly([1]), [h(9, 17)], {
 		startsOn: d("2026-10-01"),
@@ -149,7 +150,7 @@ Deno.test("inactive rules and dates outside a rule's range do nothing", () => {
 // #endregion
 
 // #region Attribution
-Deno.test("each span names the rules that drew it, and touching spans join their rules", () => {
+test("each span names the rules that drew it, and touching spans join their rules", () => {
 	const morning = rule("morning", weekly([1]), [h(9, 12)]);
 	const afternoon = rule("afternoon", weekly([1]), [h(12, 15)]);
 	const evening = rule("evening", weekly([1]), [h(18, 20)]);
@@ -173,7 +174,7 @@ Deno.test("each span names the rules that drew it, and touching spans join their
 	]);
 });
 
-Deno.test("a replace rule names itself alone on the day it wins", () => {
+test("a replace rule names itself alone on the day it wins", () => {
 	const spans = evaluate(preset([WEEKDAYS_9_TO_5, AFTERNOONS_21ST]), {
 		from: d("2026-10-21"),
 		to: d("2026-10-21"),
@@ -181,7 +182,7 @@ Deno.test("a replace rule names itself alone on the day it wins", () => {
 	assertEquals(spans.map((s) => s.ruleIds), [["21st"]]);
 });
 
-Deno.test("a subtract that splits a band leaves both pieces to the rule that drew them", () => {
+test("a subtract that splits a band leaves both pieces to the rule that drew them", () => {
 	const lunch = rule("lunch", weekly([1]), [h(12, 13)], { effect: "subtract" });
 	const spans = evaluate(preset([WEEKDAYS_9_TO_5, lunch]), {
 		from: d("2026-10-12"),
@@ -192,7 +193,7 @@ Deno.test("a subtract that splits a band leaves both pieces to the rule that dre
 // #endregion
 
 // #region Timeline
-Deno.test("evaluate yields absolute working-hours spans with their rules", () => {
+test("evaluate yields absolute working-hours spans with their rules", () => {
 	const spans = evaluate(preset([rule("work", weekly([1]), [h(9, 17)])]), {
 		from: d("2026-10-12"),
 		to: d("2026-10-13"),
@@ -207,7 +208,7 @@ Deno.test("evaluate yields absolute working-hours spans with their rules", () =>
 	]);
 });
 
-Deno.test("bands split at midnight join into one span across the day boundary", () => {
+test("bands split at midnight join into one span across the day boundary", () => {
 	const late = rule("late", weekly([1]), [{ start: 1380, end: 1440 }]);
 	const early = rule("early", weekly([2]), [{ start: 0, end: 60 }]);
 	const spans = evaluate(preset([late, early], "Europe/London"), {
@@ -222,7 +223,7 @@ Deno.test("bands split at midnight join into one span across the day boundary", 
 	}]);
 });
 
-Deno.test("blackouts are cut out of the evaluated spans", () => {
+test("blackouts are cut out of the evaluated spans", () => {
 	const spans = evaluate(
 		preset([rule("work", weekly([1, 2]), [h(9, 17)])]),
 		{ from: d("2026-10-12"), to: d("2026-10-13") },
@@ -248,7 +249,7 @@ function spanIso(date: string, start: number, end: number, tz: string): [string,
 	return [new Date(s.startsAt).toISOString(), new Date(s.endsAt).toISOString()];
 }
 
-Deno.test("DST Europe/London 2026-03-29: a band starting in the gap starts at its end", () => {
+test("DST Europe/London 2026-03-29: a band starting in the gap starts at its end", () => {
 	assertEquals(spanIso("2026-03-29", 540, 1020, "Europe/London"), [
 		"2026-03-29T08:00:00.000Z",
 		"2026-03-29T16:00:00.000Z",
@@ -277,7 +278,7 @@ Deno.test("DST Europe/London 2026-03-29: a band starting in the gap starts at it
 	);
 });
 
-Deno.test("DST Europe/London 2026-10-25: a band in the repeated hour takes its first occurrence", () => {
+test("DST Europe/London 2026-10-25: a band in the repeated hour takes its first occurrence", () => {
 	assertEquals(spanIso("2026-10-25", 90, 150, "Europe/London"), [
 		"2026-10-25T00:30:00.000Z",
 		"2026-10-25T02:30:00.000Z",
@@ -299,7 +300,7 @@ Deno.test("DST Europe/London 2026-10-25: a band in the repeated hour takes its f
 	]);
 });
 
-Deno.test("DST America/New_York 2026-03-08: the spring gap and a 23-hour day", () => {
+test("DST America/New_York 2026-03-08: the spring gap and a 23-hour day", () => {
 	assertEquals(spanIso("2026-03-08", 150, 240, "America/New_York"), [
 		"2026-03-08T07:00:00.000Z",
 		"2026-03-08T08:00:00.000Z",
@@ -314,7 +315,7 @@ Deno.test("DST America/New_York 2026-03-08: the spring gap and a 23-hour day", (
 	]);
 });
 
-Deno.test("DST Australia/Sydney 2026-04-05: the autumn overlap takes AEDT first", () => {
+test("DST Australia/Sydney 2026-04-05: the autumn overlap takes AEDT first", () => {
 	assertEquals(spanIso("2026-04-05", 150, 210, "Australia/Sydney"), [
 		"2026-04-04T15:30:00.000Z",
 		"2026-04-04T17:30:00.000Z",
@@ -338,7 +339,7 @@ Deno.test("DST Australia/Sydney 2026-04-05: the autumn overlap takes AEDT first"
 // #endregion
 
 // #region Explain
-Deno.test("explain: Mon 9–5", () => {
+test("explain: Mon 9–5", () => {
 	const mon = rule("mon", weekly([1]), [h(9, 17)], { label: "Mondays" });
 	assertEquals(explain(preset([mon]), d("2026-10-12")), {
 		bands: [h(9, 17)],
@@ -349,14 +350,14 @@ Deno.test("explain: Mon 9–5", () => {
 	assertEquals(explain(preset([mon]), d("2026-10-13")).contributed, []);
 });
 
-Deno.test("explain: Wed 6–12 + 14–19 is one rule with two bands", () => {
+test("explain: Wed 6–12 + 14–19 is one rule with two bands", () => {
 	const wed = rule("wed", weekly([3]), [h(6, 12), h(14, 19)]);
 	const work = explain(preset([wed]), d("2026-10-14"));
 	assertEquals(work.bands, [h(6, 12), h(14, 19)]);
 	assertEquals(work.contributed.map((r) => r.ruleId), ["wed"]);
 });
 
-Deno.test("explain: bi-weekly contributes on alternate weeks only", () => {
+test("explain: bi-weekly contributes on alternate weeks only", () => {
 	const fortnight = rule("fortnight", weekly([3], 2), [h(9, 17)], { startsOn: d("2026-10-06") });
 	const contributed = (date: string) =>
 		explain(preset([fortnight]), d(date)).contributed.map((r) => r.ruleId);
@@ -367,7 +368,7 @@ Deno.test("explain: bi-weekly contributes on alternate weeks only", () => {
 	]);
 });
 
-Deno.test("explain: monthly by date and by weekday", () => {
+test("explain: monthly by date and by weekday", () => {
 	const byDate = rule("by-date", monthlyDate([1, 15]), [h(9, 12)]);
 	const byWeekday = rule("last-fri", {
 		type: "monthly_weekday",
@@ -382,7 +383,7 @@ Deno.test("explain: monthly by date and by weekday", () => {
 	assertEquals(explain(p, d("2026-10-23")).contributed, []);
 });
 
-Deno.test("explain: skip the 12th unless Thu/Fri", () => {
+test("explain: skip the 12th unless Thu/Fri", () => {
 	const p = preset([WEEKDAYS_9_TO_5, SKIP_12TH]);
 	const monday = explain(p, d("2026-10-12"));
 	assertEquals(monday.bands, []);
@@ -397,7 +398,7 @@ Deno.test("explain: skip the 12th unless Thu/Fri", () => {
 	assertEquals([thursday.bands, thursday.removedBy], [[h(9, 17)], []]);
 });
 
-Deno.test("explain: the 21st 15–17 override replaces working hours", () => {
+test("explain: the 21st 15–17 override replaces working hours", () => {
 	const loser = rule("loser", monthlyDate([21]), [h(9, 10)], { effect: "replace", priority: 10 });
 	const work = explain(preset([WEEKDAYS_9_TO_5, AFTERNOONS_21ST, loser]), d("2026-10-21"));
 	assertEquals(work.bands, [h(15, 17)]);
@@ -415,7 +416,7 @@ Deno.test("explain: the 21st 15–17 override replaces working hours", () => {
 const kinds = (p: PresetLike, today?: string) =>
 	validate(p, today ? { today: d(today) } : {}).map((i) => i.kind);
 
-Deno.test("validate reports each issue kind", () => {
+test("validate reports each issue kind", () => {
 	const overlapping = rule("overlap", weekly([1]), [h(9, 12), h(11, 14)]);
 	assertEquals(kinds(preset([overlapping])), ["overlapping_bands"] satisfies IssueKind[]);
 
@@ -437,7 +438,7 @@ Deno.test("validate reports each issue kind", () => {
 	assertEquals(kinds(preset([ended]), "2026-10-14"), ["empty_next_30_days"]);
 });
 
-Deno.test("templates are valid presets with no issues", () => {
+test("templates are valid presets with no issues", () => {
 	for (const template of SCHEDULE_TEMPLATES) {
 		const parsed = AvailabilityPresetSchema.safeParse({
 			...template,
@@ -452,7 +453,7 @@ Deno.test("templates are valid presets with no issues", () => {
 	}
 });
 
-Deno.test("templates match plan §5.5, one layer each", () => {
+test("templates match plan §5.5, one layer each", () => {
 	const general = SCHEDULE_TEMPLATES.find((t) => t.key === "general");
 	if (!general) throw new Error("missing general template");
 	assertEquals(dayBandsFor(general, d("2026-10-14")), [{ start: 540, end: 1050 }]);

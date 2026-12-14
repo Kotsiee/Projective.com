@@ -17,6 +17,8 @@ import {
 	START_TEAM_HREF,
 } from "./footer-links.ts";
 import { MEGA_MENUS } from "./megamenu-data.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Route tree
 const ROUTES = new URL("../../../routes/", import.meta.url);
@@ -27,9 +29,9 @@ const NOT_A_ROUTE = /\.(test|spec|d)\.(tsx|ts)$/;
 /** Every page/handler route as its URL segments (`[param]` kept as written), groups descended. */
 function routePatterns(dir: URL, prefix: string[] = []): string[][] {
 	const out: string[][] = [];
-	for (const entry of Deno.readDirSync(dir)) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
 		if (entry.name.startsWith("_") || entry.name === "api") continue;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			const group = /^\(.+\)$/.test(entry.name);
 			out.push(
 				...routePatterns(new URL(`${entry.name}/`, dir), group ? prefix : [...prefix, entry.name]),
@@ -115,7 +117,7 @@ const TODAY = "2026-10-18";
 const ALL_FOOTER_LINKS: FooterLink[] = footerGroups(TODAY).flatMap((g) => g.links);
 // #endregion
 
-Deno.test("the route reader finds the public pages and the dynamic ones", () => {
+test("the route reader finds the public pages and the dynamic ones", () => {
 	assertEquals(routeFor("/about"), { pattern: "/about", dynamic: false });
 	assertEquals(routeFor("/"), { pattern: "/", dynamic: false });
 	assertEquals(routeFor("/legal/terms"), { pattern: "/legal/[slug]", dynamic: true });
@@ -127,7 +129,7 @@ Deno.test("the route reader finds the public pages and the dynamic ones", () => 
 	assert(deadLinkReason("/explore?category=squads") !== null);
 });
 
-Deno.test("every footer link reaches a page that exists", () => {
+test("every footer link reaches a page that exists", () => {
 	const dead = ALL_FOOTER_LINKS
 		.map((link) => ({ link, reason: deadLinkReason(link.href) }))
 		.filter((x) => x.reason !== null)
@@ -135,7 +137,7 @@ Deno.test("every footer link reaches a page that exists", () => {
 	assertEquals(dead, []);
 });
 
-Deno.test("every megamenu link reaches a page that exists", () => {
+test("every megamenu link reaches a page that exists", () => {
 	const links = MEGA_MENUS.flatMap((menu) => [
 		menu.viewAll,
 		...menu.columns.flatMap((c) => c.links),
@@ -147,13 +149,13 @@ Deno.test("every megamenu link reaches a page that exists", () => {
 	assertEquals(dead, []);
 });
 
-Deno.test("every megamenu pillar's tagline fits its one line (30 characters at most)", () => {
+test("every megamenu pillar's tagline fits its one line (30 characters at most)", () => {
 	const long = MEGA_MENUS.filter((menu) => menu.tagline.length > 30)
 		.map((menu) => `${menu.label}: ${menu.tagline}`);
 	assertEquals(long, []);
 });
 
-Deno.test("the footer's groups: two audience stacks, then Company & legal", () => {
+test("the footer's groups: two audience stacks, then Company & legal", () => {
 	const groups = footerGroups(TODAY);
 	assertEquals(groups.map((g) => g.title), [
 		"For talent & teams",
@@ -193,7 +195,7 @@ Deno.test("the footer's groups: two audience stacks, then Company & legal", () =
 	assertEquals(words.filter((w) => /squad|micro-agency|status|operational/i.test(w)), []);
 });
 
-Deno.test("the landing pages' footer names no Products surface until delivery ships", () => {
+test("the landing pages' footer names no Products surface until delivery ships", () => {
 	const talent = (products: boolean) =>
 		footerGroups(TODAY, { products }).find((g) => g.title === "For talent & teams")!.links
 			.map((l) => l.label);
@@ -209,13 +211,14 @@ Deno.test("the landing pages' footer names no Products surface until delivery sh
 			.some((l) => /product/i.test(l.label) || l.href.includes("product")),
 		false,
 	);
-	const shell = Deno.readTextFileSync(
+	const shell = readFileSync(
 		new URL("../../landing/components/LandingShell.tsx", import.meta.url),
+		"utf8",
 	);
 	assertEquals(shell.includes("<PublicFooter products={false} claimsGate />"), true);
 });
 
-Deno.test("the landing pages' footer holds to their claims gate; every other page keeps the titles", () => {
+test("the landing pages' footer holds to their claims gate; every other page keeps the titles", () => {
 	const landing = footerGroups(TODAY, { products: false, claimsGate: true });
 	const labels = landing.flatMap((g) => g.links).map((l) => l.label);
 	// Decision #283 (C) keeps "escrow" to four slots and (D) bans "IP"; nothing measures a trend.
@@ -236,14 +239,15 @@ Deno.test("the landing pages' footer holds to their claims gate; every other pag
 	for (const slug of Object.keys(PLAIN_LEGAL_LABELS)) assertEquals(isLegalSlug(slug), true, slug);
 	assertEquals(newsletterNote(true), "We only use your email for updates.");
 	assertEquals(newsletterNote(), "We only use your email for updates. Unsubscribe any time.");
-	const footer = Deno.readTextFileSync(
+	const footer = readFileSync(
 		new URL("../components/PublicFooter.tsx", import.meta.url),
+		"utf8",
 	);
 	assertEquals(footer.includes("footerGroups(legalToday(), { products, claimsGate })"), true);
 	assertEquals(footer.includes("newsletterNote(claimsGate)"), true);
 });
 
-Deno.test("the product overview and its pricing are named once each", () => {
+test("the product overview and its pricing are named once each", () => {
 	assertEquals(ALL_FOOTER_LINKS.filter((l) => l.href === "/features").length, 1);
 	assertEquals(ALL_FOOTER_LINKS.filter((l) => l.href === PRICING_HREF).map((l) => l.label), [
 		"Pricing",
@@ -253,7 +257,7 @@ Deno.test("the product overview and its pricing are named once each", () => {
 	]);
 });
 
-Deno.test("an action's words lead to where it is taken — never a browse page, never sign-up", () => {
+test("an action's words lead to where it is taken — never a browse page, never sign-up", () => {
 	const named = (label: string) => ALL_FOOTER_LINKS.find((l) => l.label === label)?.href;
 	assertEquals(named("Showcase your services"), LIST_SERVICE_HREF);
 	assertEquals(named("Sell your products"), LIST_PRODUCT_HREF);

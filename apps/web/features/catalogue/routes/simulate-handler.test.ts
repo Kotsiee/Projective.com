@@ -6,6 +6,7 @@ import { cspHeaderFor } from "@web/utils/csp.ts";
 import { mintSlug } from "@projective/types/slugs";
 import { handler } from "./simulate-handler.ts";
 import { catalogueChromeFor, simulatedSlugOf, simulateHref } from "../core/simulate-path.ts";
+import { test } from "@projective/testing";
 
 /**
  * simulate-handler — `/catalogue/[id]/simulate` (Decision #217 (j)) answers a listing that is not the
@@ -40,7 +41,7 @@ function frameAncestors(headers: Headers): string | null {
 }
 // #endregion
 
-Deno.test("simulate: a listing that is not the caller's is a 404 that frames only for 'self'", async () => {
+test("simulate: a listing that is not the caller's is a 404 that frames only for 'self'", async () => {
 	const preview = stub(
 		CatalogueBackendService,
 		"previewView",
@@ -57,7 +58,7 @@ Deno.test("simulate: a listing that is not the caller's is a 404 that frames onl
 	}
 });
 
-Deno.test("simulate: a non-slug id is a 404 and is never read", async () => {
+test("simulate: a non-slug id is a 404 and is never read", async () => {
 	const preview = stub(
 		CatalogueBackendService,
 		"previewView",
@@ -75,7 +76,7 @@ Deno.test("simulate: a non-slug id is a 404 and is never read", async () => {
 	}
 });
 
-Deno.test("simulate: an unreachable marketplace is a 503, not a not-found", async () => {
+test("simulate: an unreachable marketplace is a 503, not a not-found", async () => {
 	const preview = stub(
 		CatalogueBackendService,
 		"previewView",
@@ -90,7 +91,7 @@ Deno.test("simulate: an unreachable marketplace is a 503, not a not-found", asyn
 	}
 });
 
-Deno.test("simulate path: bare chrome on the simulation only, and the href round-trips", () => {
+test("simulate path: bare chrome on the simulation only, and the href round-trips", () => {
 	const at = (path: string) => catalogueChromeFor(new URL(`https://app.example.test${path}`));
 	assertEquals(at(`/catalogue/${SERVICE}/simulate`), "bare");
 	assertEquals(at(`/catalogue/${SERVICE}/simulate/`), "bare");
@@ -102,7 +103,7 @@ Deno.test("simulate path: bare chrome on the simulation only, and the href round
 	assertEquals(simulatedSlugOf("/catalogue/new/simulate"), null);
 });
 
-Deno.test("simulate path: a team's simulation is bare too, and keeps its team", () => {
+test("simulate path: a team's simulation is bare too, and keeps its team", () => {
 	const at = (path: string) => catalogueChromeFor(new URL(`https://app.example.test${path}`));
 	assertEquals(at(`/teams/north-loop/catalogue/${SERVICE}/simulate`), "bare");
 	assertEquals(at(`/teams/north-loop/catalogue/${SERVICE}`), null);

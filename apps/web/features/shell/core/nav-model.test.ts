@@ -2,11 +2,12 @@ import { assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, PERSONAL_MEMBER_CONTEXT, type UserContext } from "@projective/types/auth";
 import { isExploreSurface, isForeignProfilePath } from "./explore-surface.ts";
 import { globalNav } from "./nav-model.ts";
+import { test } from "@projective/testing";
 
 const me = { ...PERSONAL_MEMBER_CONTEXT, handle: "@juno" };
 
 // #region Foreign vs own profile
-Deno.test("isForeignProfilePath — somebody else's profile is foreign, the viewer's own is not", () => {
+test("isForeignProfilePath — somebody else's profile is foreign, the viewer's own is not", () => {
 	assertEquals(isForeignProfilePath("/@kenji", me), true);
 	assertEquals(isForeignProfilePath("/@kenji/reviews", me), true);
 	assertEquals(isForeignProfilePath("/@juno", me), false);
@@ -14,11 +15,11 @@ Deno.test("isForeignProfilePath — somebody else's profile is foreign, the view
 	assertEquals(isForeignProfilePath("/@juno", { ...me, handle: "juno" }), false);
 });
 
-Deno.test("isForeignProfilePath — a context with no handle reads every profile as foreign", () => {
+test("isForeignProfilePath — a context with no handle reads every profile as foreign", () => {
 	assertEquals(isForeignProfilePath("/@juno", { handle: null }), true);
 });
 
-Deno.test("isForeignProfilePath — a non-profile path is never foreign", () => {
+test("isForeignProfilePath — a non-profile path is never foreign", () => {
 	for (const path of ["/explore", "/view/sv-1", "/projects", "/", "/messages"]) {
 		assertEquals(isForeignProfilePath(path, me), false, path);
 	}
@@ -28,7 +29,7 @@ Deno.test("isForeignProfilePath — a non-profile path is never foreign", () => 
 // #region The one predicate both bars read
 // `globalNav` and `bottomNavItems` both build glyph VNodes (a CSS import away from a plain test), so
 // the predicate they share is pinned here — each lights Explore on exactly `isExploreSurface`.
-Deno.test("isExploreSurface — the search, the viewer and a stranger's profile", () => {
+test("isExploreSurface — the search, the viewer and a stranger's profile", () => {
 	assertEquals(isExploreSurface("/explore", me), true);
 	assertEquals(isExploreSurface("/explore/anything", me), true);
 	assertEquals(isExploreSurface("/view/sv-brand-identity-sprint", me), true);
@@ -36,14 +37,14 @@ Deno.test("isExploreSurface — the search, the viewer and a stranger's profile"
 	assertEquals(isExploreSurface("/@kenji/view/pr-1", me), true);
 });
 
-Deno.test("isExploreSurface — dark on the viewer's own profile and off the tree", () => {
+test("isExploreSurface — dark on the viewer's own profile and off the tree", () => {
 	assertEquals(isExploreSurface("/@juno", me), false);
 	assertEquals(isExploreSurface("/@juno/reviews", me), false);
 	assertEquals(isExploreSurface("/projects", me), false);
 	assertEquals(isExploreSurface("/messages", me), false);
 });
 
-Deno.test("isExploreSurface — a context with no handle reads every profile as a stranger's", () => {
+test("isExploreSurface — a context with no handle reads every profile as a stranger's", () => {
 	// The rail gates a GUEST itself (`isAuthed &&`); the predicate answers for the handle it is given.
 	assertEquals(isExploreSurface("/explore", GUEST_CONTEXT), true);
 	assertEquals(isExploreSurface("/@kenji", GUEST_CONTEXT), true);
@@ -55,13 +56,13 @@ const freelancer = { ...PERSONAL_MEMBER_CONTEXT, isClient: false, isFreelancer: 
 const hasTeams = (ctx: UserContext): boolean =>
 	globalNav("/home", ctx).some((i) => i.key === "teams");
 
-Deno.test("globalNav — the Teams entry is the freelancer's, not the client's or the operator's", () => {
+test("globalNav — the Teams entry is the freelancer's, not the client's or the operator's", () => {
 	assertEquals(hasTeams(freelancer), true);
 	assertEquals(hasTeams(PERSONAL_MEMBER_CONTEXT), false);
 	assertEquals(hasTeams({ ...freelancer, isClient: true, isOperator: true }), false);
 });
 
-Deno.test("globalNav — a member acting as a team keeps Teams; a minor never sees it", () => {
+test("globalNav — a member acting as a team keeps Teams; a minor never sees it", () => {
 	assertEquals(hasTeams({ ...freelancer, contextType: "team", isOperator: true }), true);
 	assertEquals(hasTeams({ ...freelancer, restricted: true }), false);
 });
@@ -74,23 +75,23 @@ const client: UserContext = { ...PERSONAL_MEMBER_CONTEXT, ...fresh };
 const keysOf = (ctx: UserContext): string[] => globalNav("/home", ctx).map((i) => i.key);
 const hasBusinesses = (ctx: UserContext): boolean => keysOf(ctx).includes("business");
 
-Deno.test("globalNav — a client adult and a freelancer see Businesses (they may create one)", () => {
+test("globalNav — a client adult and a freelancer see Businesses (they may create one)", () => {
 	assertEquals(hasBusinesses(client), true);
 	assertEquals(hasBusinesses({ ...client, isClient: false, isFreelancer: true }), true);
 });
 
-Deno.test("globalNav — a minor never sees Businesses", () => {
+test("globalNav — a minor never sees Businesses", () => {
 	assertEquals(hasBusinesses({ ...client, restricted: true }), false);
 	assertEquals(hasBusinesses({ ...client, restricted: true, belongsToBusiness: true }), false);
 });
 
-Deno.test("globalNav — an enterprise context sees Businesses only through a membership", () => {
+test("globalNav — an enterprise context sees Businesses only through a membership", () => {
 	const enterprise: UserContext = { ...client, contextType: "enterprise", role: "admin" };
 	assertEquals(hasBusinesses(enterprise), false);
 	assertEquals(hasBusinesses({ ...enterprise, belongsToBusiness: true }), true);
 });
 
-Deno.test("globalNav — a business member with no allowance left keeps Businesses", () => {
+test("globalNav — a business member with no allowance left keeps Businesses", () => {
 	assertEquals(
 		hasBusinesses({ ...client, belongsToBusiness: true, businessHeadroom: false }),
 		true,
@@ -98,7 +99,7 @@ Deno.test("globalNav — a business member with no allowance left keeps Business
 	assertEquals(hasBusinesses({ ...client, businessHeadroom: false }), false);
 });
 
-Deno.test("globalNav — acting as a business shows Businesses and no seller surface", () => {
+test("globalNav — acting as a business shows Businesses and no seller surface", () => {
 	const acting: UserContext = {
 		...client,
 		contextType: "business",
@@ -117,7 +118,7 @@ Deno.test("globalNav — acting as a business shows Businesses and no seller sur
 
 // #region Every entry leads somewhere real (Decision #296 (C), UI gate 11)
 
-Deno.test("globalNav — no Analytics entry for any context (Decision #360)", () => {
+test("globalNav — no Analytics entry for any context (Decision #360)", () => {
 	for (
 		const ctx of [
 			freelancer,
@@ -132,7 +133,7 @@ Deno.test("globalNav — no Analytics entry for any context (Decision #360)", ()
 	}
 });
 
-Deno.test("globalNav — no fixture disclosures: Projects and Catalogue are plain links", () => {
+test("globalNav — no fixture disclosures: Projects and Catalogue are plain links", () => {
 	for (const ctx of [freelancer, client]) {
 		for (const item of globalNav("/home", ctx)) {
 			if (item.key === "projects" || item.key === "catalogue") {

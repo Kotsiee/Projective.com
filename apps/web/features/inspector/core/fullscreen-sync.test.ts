@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { createFullscreenSync, type FullscreenHost } from "./fullscreen-sync.ts";
+import { test } from "@projective/testing";
 
 interface FakeHost extends FullscreenHost {
 	requests: number;
@@ -53,7 +54,7 @@ function fakeHost(
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-Deno.test("fullscreen-sync: the theater takes the whole document fullscreen and gives it back", async () => {
+test("fullscreen-sync: the theater takes the whole document fullscreen and gives it back", async () => {
 	const host = fakeHost();
 	let left = 0;
 	const sync = createFullscreenSync(host, () => left++);
@@ -65,7 +66,7 @@ Deno.test("fullscreen-sync: the theater takes the whole document fullscreen and 
 	assertEquals([host.exits, host.active(), left], [1, false, 0]);
 });
 
-Deno.test("fullscreen-sync: Escape in the browser's fullscreen closes the theater once", async () => {
+test("fullscreen-sync: Escape in the browser's fullscreen closes the theater once", async () => {
 	const host = fakeHost();
 	let left = 0;
 	const sync = createFullscreenSync(host, () => {
@@ -79,7 +80,7 @@ Deno.test("fullscreen-sync: Escape in the browser's fullscreen closes the theate
 	assertEquals([left, host.exits], [1, 0]);
 });
 
-Deno.test("fullscreen-sync: a refusal, a throw or no support leaves the theater standing alone", async () => {
+test("fullscreen-sync: a refusal, a throw or no support leaves the theater standing alone", async () => {
 	for (const opts of [{ refuse: true }, { throws: true }, { supported: false }]) {
 		const host = fakeHost(opts);
 		let left = 0;
@@ -92,7 +93,7 @@ Deno.test("fullscreen-sync: a refusal, a throw or no support leaves the theater 
 	}
 });
 
-Deno.test("fullscreen-sync: a fullscreen somebody else entered is never taken over or exited", async () => {
+test("fullscreen-sync: a fullscreen somebody else entered is never taken over or exited", async () => {
 	const host = fakeHost();
 	let left = 0;
 	const sync = createFullscreenSync(host, () => left++);
@@ -106,7 +107,7 @@ Deno.test("fullscreen-sync: a fullscreen somebody else entered is never taken ov
 	assertEquals([host.exits, left], [0, 0]);
 });
 
-Deno.test("fullscreen-sync: closing before the browser answers still gives the screen back", async () => {
+test("fullscreen-sync: closing before the browser answers still gives the screen back", async () => {
 	let active = false;
 	let resolve: () => void = () => {};
 	let exits = 0;
@@ -133,7 +134,7 @@ Deno.test("fullscreen-sync: closing before the browser answers still gives the s
 	assertEquals([active, exits], [false, 1]);
 });
 
-Deno.test("fullscreen-sync: after dispose the browser's changes reach nobody", async () => {
+test("fullscreen-sync: after dispose the browser's changes reach nobody", async () => {
 	const host = fakeHost();
 	let left = 0;
 	const sync = createFullscreenSync(host, () => left++);

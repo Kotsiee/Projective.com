@@ -9,6 +9,7 @@ import {
 	requestFacts,
 	shouldRefuseWhileOffline,
 } from "./offline.ts";
+import { test } from "@projective/testing";
 
 /**
  * offline_test — the two verdicts, pinned case by case.
@@ -23,14 +24,14 @@ const ORIGIN = "https://app.example.test";
 const HERE = `${ORIGIN}/projects?tab=open`;
 
 // #region Requests
-Deno.test("isMutatingMethod — the four write verbs, any case; everything else is a read", () => {
+test("isMutatingMethod — the four write verbs, any case; everything else is a read", () => {
 	for (const m of ["POST", "post", "PUT", "PATCH", "delete"]) assert(isMutatingMethod(m), m);
 	for (const m of ["GET", "get", "HEAD", "OPTIONS", undefined]) {
 		assert(!isMutatingMethod(m), `${m}`);
 	}
 });
 
-Deno.test("requestFacts — string, URL and Request inputs; init wins over the Request", () => {
+test("requestFacts — string, URL and Request inputs; init wins over the Request", () => {
 	const a = requestFacts("/api/projects/create", { method: "post" }, HERE);
 	assertEquals(a.url.href, `${ORIGIN}/api/projects/create`);
 	assertEquals(a.method, "post");
@@ -55,7 +56,7 @@ Deno.test("requestFacts — string, URL and Request inputs; init wins over the R
 	assertEquals(d.backgroundHeader, "0");
 });
 
-Deno.test("readHeader — Headers, tuple list and record, case-insensitively", () => {
+test("readHeader — Headers, tuple list and record, case-insensitively", () => {
 	assertEquals(readHeader(new Headers({ "X-Pj-Background": "1" }), BACKGROUND_HEADER), "1");
 	assertEquals(readHeader([["X-PJ-BACKGROUND", "1"]], BACKGROUND_HEADER), "1");
 	assertEquals(readHeader({ "X-Pj-Background": "1" }, BACKGROUND_HEADER), "1");
@@ -63,7 +64,7 @@ Deno.test("readHeader — Headers, tuple list and record, case-insensitively", (
 	assertEquals(readHeader(undefined, BACKGROUND_HEADER), null);
 });
 
-Deno.test("shouldRefuseWhileOffline — a same-origin user-facing write, and only that", () => {
+test("shouldRefuseWhileOffline — a same-origin user-facing write, and only that", () => {
 	const refuse = (input: string, init?: RequestInit) =>
 		shouldRefuseWhileOffline(requestFacts(input, init, HERE), ORIGIN);
 
@@ -88,7 +89,7 @@ Deno.test("shouldRefuseWhileOffline — a same-origin user-facing write, and onl
 	);
 });
 
-Deno.test("offlineWriteResponse — a 503 carrying the app's own envelope, never cacheable", async () => {
+test("offlineWriteResponse — a 503 carrying the app's own envelope, never cacheable", async () => {
 	const res = offlineWriteResponse();
 	assertEquals(res.status, 503);
 	assertEquals(res.headers.get("cache-control"), "no-store");
@@ -115,7 +116,7 @@ function click(over: Partial<NavigationClickFacts> = {}): NavigationClickFacts {
 	};
 }
 
-Deno.test("internalNavigationOf — a plain click on a different same-origin page", () => {
+test("internalNavigationOf — a plain click on a different same-origin page", () => {
 	const dest = internalNavigationOf(click(), HERE);
 	assert(dest);
 	assertEquals(dest.href, `${ORIGIN}/explore`);
@@ -124,7 +125,7 @@ Deno.test("internalNavigationOf — a plain click on a different same-origin pag
 	assertEquals(abs?.href, `${ORIGIN}/wallet?w=team:1`);
 });
 
-Deno.test("internalNavigationOf — everything the browser should keep is left alone", () => {
+test("internalNavigationOf — everything the browser should keep is left alone", () => {
 	const cases: [string, Partial<NavigationClickFacts>][] = [
 		["a handler already prevented it", { defaultPrevented: true }],
 		["the opt-out attribute", { optedOut: true }],

@@ -1,4 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * Money in Settings reaches the screen through `MoneyView` only (SUBSCRIPTIONS_AUDIT D11, SBP S5;
@@ -14,25 +16,26 @@ const SETTINGS = new URL("../", import.meta.url);
 
 /** Every `.ts` / `.tsx` file under `dir`, recursively. */
 async function* sources(dir: URL): AsyncGenerator<URL> {
-	for await (const entry of Deno.readDir(dir)) {
-		if (entry.isDirectory) yield* sources(new URL(`${entry.name}/`, dir));
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) yield* sources(new URL(`${entry.name}/`, dir));
 		else if (/\.tsx?$/.test(entry.name)) yield new URL(entry.name, dir);
 	}
 }
 
-Deno.test("no settings module formats money itself", async () => {
+test("no settings module formats money itself", async () => {
 	const offenders: string[] = [];
 	for await (const file of sources(SETTINGS)) {
 		if (file.pathname.endsWith("money-rendering.test.ts")) continue;
-		const text = await Deno.readTextFile(file);
+		const text = await readFile(file, "utf8");
 		if (/\bformatMoney\b/.test(text)) offenders.push(file.pathname.split("/features/")[1]);
 	}
 	assertEquals(offenders, []);
 });
 
-Deno.test("the plan block prices every plan through MoneyView from its GBP origin", async () => {
-	const text = await Deno.readTextFile(
+test("the plan block prices every plan through MoneyView from its GBP origin", async () => {
+	const text = await readFile(
 		new URL("../components/sections/billing/PlanBlock.tsx", import.meta.url),
+		"utf8",
 	);
 	assert(/import \{ MoneyView \} from "@projective\/ui\/display"/.test(text));
 	assert(

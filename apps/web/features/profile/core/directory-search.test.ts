@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { directorySearch, lookupUrl, optionsOf } from "./directory-search.ts";
 import { CREDENTIAL_MAX_BYTES, credentialFileProblem } from "./credential-upload.ts";
+import { test } from "@projective/testing";
 
 /**
  * The dialogs' client half (Decision #694): the lookup URL each field asks, what counts as an answer,
@@ -15,7 +16,7 @@ const option = {
 	meta: ["United Kingdom"],
 };
 
-Deno.test("the lookup URL carries the query, and the issuer only when there is one", () => {
+test("the lookup URL carries the query, and the issuer only when there is one", () => {
 	assertEquals(
 		lookupUrl("universities", "St Mary's & co"),
 		"/api/lookup/universities?q=St+Mary%27s+%26+co",
@@ -27,14 +28,14 @@ Deno.test("the lookup URL carries the query, and the issuer only when there is o
 	assertEquals(lookupUrl("certifications", "aws", null), "/api/lookup/certifications?q=aws");
 });
 
-Deno.test("only a well-formed answer yields options", () => {
+test("only a well-formed answer yields options", () => {
 	assertEquals(optionsOf({ data: { kind: "universities", options: [option] } }), [option]);
 	assertEquals(optionsOf({ data: { kind: "nope", options: [option] } }), []);
 	assertEquals(optionsOf({ error: "Sign in to search the directory." }), []);
 	assertEquals(optionsOf(null), []);
 });
 
-Deno.test("a search follows the issuer picked since, and a failure is no suggestions", async () => {
+test("a search follows the issuer picked since, and a failure is no suggestions", async () => {
 	const realFetch = globalThis.fetch;
 	const asked: string[] = [];
 	let issuer: string | null = null;
@@ -65,7 +66,7 @@ Deno.test("a search follows the issuer picked since, and a failure is no suggest
 	}
 });
 
-Deno.test("an expired session is renewed and the search retried; a dead one stays on the page", async () => {
+test("an expired session is renewed and the search retried; a dead one stays on the page", async () => {
 	const realFetch = globalThis.fetch;
 	const realLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
 	const asked: string[] = [];
@@ -112,7 +113,7 @@ Deno.test("an expired session is renewed and the search retried; a dead one stay
 	}
 });
 
-Deno.test("a certificate is a PDF, PNG or JPG between one byte and 10 MB", () => {
+test("a certificate is a PDF, PNG or JPG between one byte and 10 MB", () => {
 	assertEquals(credentialFileProblem({ name: "aws-cert.PDF", size: 2048 }), null);
 	assertEquals(credentialFileProblem({ name: "scan.jpeg", size: 1 }), null);
 	assertEquals(credentialFileProblem({ name: "scan.png", size: CREDENTIAL_MAX_BYTES }), null);

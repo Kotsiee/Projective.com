@@ -7,9 +7,11 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { PrepaidStageRowSchema } from "./ticket-funding.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const LIFECYCLE_SQL = "supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql";
 const FUNDING_SQL = "supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql";
@@ -28,7 +30,7 @@ const reader = functionBody(read(LIFECYCLE_SQL), "projects.get_project_prepaid_s
 const door = functionBody(read(FUNDING_SQL), "projects.refund_ticket_stage_reservation");
 const grants = read(GRANTS_SQL).replace(/\s+/g, " ");
 
-Deno.test("the prepaid-stage reader answers exactly the Zod row's keys: ids, never an amount", () => {
+test("the prepaid-stage reader answers exactly the Zod row's keys: ids, never an amount", () => {
 	const table = /RETURNS TABLE \(([^)]*)\)/.exec(reader);
 	assert(table, "get_project_prepaid_stages no longer returns a table");
 	const columns = table[1].split(",").map((c) => c.trim().split(/\s+/)[0]);
@@ -37,7 +39,7 @@ Deno.test("the prepaid-stage reader answers exactly the Zod row's keys: ids, nev
 	assert(!/amount|payer|wallet/i.test(table[1]), "the reader answers more than which stages");
 });
 
-Deno.test("the reader and the door are pinned-path definers that check their own authority", () => {
+test("the reader and the door are pinned-path definers that check their own authority", () => {
 	for (const body of [reader, door]) {
 		assertStringIncludes(body, "SECURITY DEFINER");
 		assertStringIncludes(body, "SET search_path = ''");
@@ -48,7 +50,7 @@ Deno.test("the reader and the door are pinned-path definers that check their own
 	assertStringIncludes(door, "ERRCODE = 'PF409'");
 });
 
-Deno.test("the door moves money only through the finance primitive, never a direct escrow write", () => {
+test("the door moves money only through the finance primitive, never a direct escrow write", () => {
 	assertStringIncludes(
 		door,
 		"finance.fn_refund_ticket_reservations(p_ticket_id, p_stage_id, 'refunded_by_payer')",
@@ -59,7 +61,7 @@ Deno.test("the door moves money only through the finance primitive, never a dire
 	);
 });
 
-Deno.test("both are granted to signed-in callers by name, never to anon", () => {
+test("both are granted to signed-in callers by name, never to anon", () => {
 	for (
 		const fn of [
 			"projects.get_project_prepaid_stages (uuid)",

@@ -7,6 +7,7 @@ import {
 	pushFilesEntry,
 	syncFilesEntry,
 } from "./files-history.ts";
+import { test } from "@projective/testing";
 
 /** A browser history small enough to read: entries and a cursor. */
 function fakeHistory(start: unknown = null) {
@@ -31,7 +32,7 @@ function fakeHistory(start: unknown = null) {
 	return fake;
 }
 
-Deno.test("back stops at the folder the hub opened on, and forward needs a back first", () => {
+test("back stops at the folder the hub opened on, and forward needs a back first", () => {
 	const browser = fakeHistory();
 	pinFilesEntry();
 	assertEquals([canGoBack.value, canGoForward.value], [false, false]);
@@ -46,7 +47,7 @@ Deno.test("back stops at the folder the hub opened on, and forward needs a back 
 	assertEquals([canGoBack.value, canGoForward.value], [false, true]);
 });
 
-Deno.test("pushing after a back drops what lay ahead", () => {
+test("pushing after a back drops what lay ahead", () => {
 	const browser = fakeHistory();
 	pinFilesEntry();
 	pushFilesEntry("/files/a");
@@ -55,7 +56,7 @@ Deno.test("pushing after a back drops what lay ahead", () => {
 	assertEquals([canGoBack.value, canGoForward.value], [true, false]);
 });
 
-Deno.test("every entry stays in this document, the first included", () => {
+test("every entry stays in this document, the first included", () => {
 	const browser = fakeHistory({ fClientNav: true, fromFresh: 1 });
 	pinFilesEntry();
 	assertEquals(browser.state, { fClientNav: false, fromFresh: 1, fhIndex: 0 });
@@ -63,7 +64,7 @@ Deno.test("every entry stays in this document, the first included", () => {
 	assertEquals(browser.state, { fClientNav: false, fhIndex: 1 });
 });
 
-Deno.test("a reload deep in the visit keeps Back, and cannot know what lay ahead", () => {
+test("a reload deep in the visit keeps Back, and cannot know what lay ahead", () => {
 	fakeHistory({ fhIndex: 3 });
 	pinFilesEntry();
 	assertEquals([canGoBack.value, canGoForward.value], [true, false]);

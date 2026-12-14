@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { addressAfterSend, conversationHref, movedConversationHref } from "./conversation-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * conversation-model — the address rules the `/messages` routes and the composer share (Decision #339
@@ -9,12 +10,12 @@ import { addressAfterSend, conversationHref, movedConversationHref } from "./con
 
 const REF = "cht-23456789ab";
 
-Deno.test("conversationHref: the inbox route of an address", () => {
+test("conversationHref: the inbox route of an address", () => {
 	assertEquals(conversationHref(REF), `/messages/${REF}`);
 	assertEquals(conversationHref("dm-mara"), "/messages/dm-mara");
 });
 
-Deno.test("addressAfterSend: the first send to a dm- page moves it to the thread, tab kept", () => {
+test("addressAfterSend: the first send to a dm- page moves it to the thread, tab kept", () => {
 	assertEquals(addressAfterSend("/messages/dm-mara", "dm-mara", REF), `/messages/${REF}`);
 	assertEquals(
 		addressAfterSend("/messages/dm-mara/files", "dm-mara", REF),
@@ -22,7 +23,7 @@ Deno.test("addressAfterSend: the first send to a dm- page moves it to the thread
 	);
 });
 
-Deno.test("addressAfterSend: nothing moves off the conversation, at the ref, or without one", () => {
+test("addressAfterSend: nothing moves off the conversation, at the ref, or without one", () => {
 	// A pop-out over another page sends to the dm- address, but the page is not that conversation.
 	assertEquals(addressAfterSend("/projects/prj-23456789ab", "dm-mara", REF), null);
 	assertEquals(addressAfterSend("/messages/dm-marab", "dm-mara", REF), null);
@@ -32,7 +33,7 @@ Deno.test("addressAfterSend: nothing moves off the conversation, at the ref, or 
 	assertEquals(addressAfterSend("/messages/dm-mara", "dm-mara", null), null);
 });
 
-Deno.test("movedConversationHref: a moved address keeps its tab and query", () => {
+test("movedConversationHref: a moved address keeps its tab and query", () => {
 	const location = `/messages/${REF}`;
 	assertEquals(
 		movedConversationHref(new URL("https://x.test/messages/dm-mara"), location),

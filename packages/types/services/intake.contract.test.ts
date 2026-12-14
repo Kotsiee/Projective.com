@@ -10,9 +10,11 @@
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { INTAKE_FIELDS_MAX } from "./intake.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const INTAKE_COLUMNS = [
 	{
@@ -32,7 +34,7 @@ const INTAKE_COLUMNS = [
 	},
 ] as const;
 
-Deno.test("every intake column caps its array at INTAKE_FIELDS_MAX, in the SQL", () => {
+test("every intake column caps its array at INTAKE_FIELDS_MAX, in the SQL", () => {
 	for (const { file, column, constraint } of INTAKE_COLUMNS) {
 		const sql = read(file);
 		const at = sql.indexOf(`CONSTRAINT ${constraint} CHECK (`);
@@ -47,7 +49,7 @@ Deno.test("every intake column caps its array at INTAKE_FIELDS_MAX, in the SQL",
 	}
 });
 
-Deno.test("an intake column defaults to an empty array, never NULL", () => {
+test("an intake column defaults to an empty array, never NULL", () => {
 	for (const { file, column } of INTAKE_COLUMNS) {
 		assertStringIncludes(read(file), `${column} jsonb NOT NULL DEFAULT '[]'::jsonb`);
 	}

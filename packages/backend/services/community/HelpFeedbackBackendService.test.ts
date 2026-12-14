@@ -7,6 +7,7 @@ import {
 	HelpFeedbackBackendService,
 	type HelpFeedbackRpc,
 } from "./HelpFeedbackBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * The "Was this helpful?" service: what it refuses before anything is written, the per-process
@@ -29,7 +30,7 @@ function stubRpc(answer: { data: unknown; error: { code?: string; message: strin
 	return { rpc, calls };
 }
 
-Deno.test("refused before anything is written: no answer, a comment with Yes, a comment too long", async () => {
+test("refused before anything is written: no answer, a comment with Yes, a comment too long", async () => {
 	const { rpc, calls } = stubRpc({ data: { recorded: true, duplicate: false }, error: null });
 	const deps = { live: true, rpc, limiter: limiter() };
 	const cases: unknown[] = [
@@ -45,7 +46,7 @@ Deno.test("refused before anything is written: no answer, a comment with Yes, a 
 	assertEquals(calls.length, 0);
 });
 
-Deno.test("live: a guest votes with no token; a member votes as themselves; a blank comment is none", async () => {
+test("live: a guest votes with no token; a member votes as themselves; a blank comment is none", async () => {
 	const { rpc, calls } = stubRpc({ data: { recorded: true, duplicate: false }, error: null });
 	const deps = { live: true, rpc, limiter: limiter() };
 	const a = await HelpFeedbackBackendService.submit({ slug: "fees", helpful: true }, guest, deps);
@@ -72,7 +73,7 @@ Deno.test("live: a guest votes with no token; a member votes as themselves; a bl
 	]);
 });
 
-Deno.test("live: a duplicate vote answers the same thanks", async () => {
+test("live: a duplicate vote answers the same thanks", async () => {
 	const { rpc } = stubRpc({ data: { recorded: false, duplicate: true }, error: null });
 	const result = await HelpFeedbackBackendService.submit(
 		{ slug: "fees", helpful: true },
@@ -83,7 +84,7 @@ Deno.test("live: a duplicate vote answers the same thanks", async () => {
 	assertEquals(result.message, HELP_FEEDBACK_THANKS);
 });
 
-Deno.test("live: the writer's refusals map to statuses", async () => {
+test("live: the writer's refusals map to statuses", async () => {
 	const cases: Array<[string | undefined, number]> = [
 		["PH404", 404],
 		["PH429", 429],
@@ -111,7 +112,7 @@ Deno.test("live: the writer's refusals map to statuses", async () => {
 	assertEquals(drifted.status, 502);
 });
 
-Deno.test("the per-process limits: per signed-in voter, and a looser one per guest address", async () => {
+test("the per-process limits: per signed-in voter, and a looser one per guest address", async () => {
 	const { rpc, calls } = stubRpc({ data: { recorded: true, duplicate: false }, error: null });
 	const deps = { live: true, rpc, limiter: limiter(), guestLimiter: guestLimiter() };
 	for (let i = 0; i < HELP_FEEDBACK_RULE.max; i++) {
@@ -147,7 +148,7 @@ Deno.test("the per-process limits: per signed-in voter, and a looser one per gue
 	assertEquals(guestRefused.status, 429);
 });
 
-Deno.test("fixture road: a published article is thanked, a missing one is a 404, nothing is written", async () => {
+test("fixture road: a published article is thanked, a missing one is a 404, nothing is written", async () => {
 	const { rpc, calls } = stubRpc({ data: null, error: null });
 	const deps = { live: false, rpc, limiter: limiter(), now: NOW };
 	const known = await HelpFeedbackBackendService.submit(

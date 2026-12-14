@@ -29,6 +29,8 @@ import { SessionBackendService } from "../services/sessions/SessionBackendServic
 import { NotificationCenterBackendService } from "../services/user/NotificationCenterBackendService.ts";
 import { channelThread } from "../services/workspace/live-channels.ts";
 import { SlidingWindowLimiter } from "../core/rate-limit.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * LD4 (PRD-B5): in production no domain's fixture road is reachable. Every registry entry with a
@@ -73,11 +75,11 @@ async function withEnv<T>(
 	vars: Record<string, string | undefined>,
 	fn: () => Promise<T>,
 ): Promise<T> {
-	const prior = Object.fromEntries(Object.keys(vars).map((k) => [k, Deno.env.get(k)]));
+	const prior = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
 	const apply = (values: Record<string, string | undefined>) => {
 		for (const [key, value] of Object.entries(values)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	apply(vars);
@@ -211,7 +213,7 @@ async function refusedBy(domain: MockDomain, probe: () => Promise<unknown>): Pro
 
 const refusing = MOCK_DOMAINS.filter((d) => MOCK_REGISTRY[d].production?.road === "refuses");
 
-Deno.test("every fixture road carries a production ruling, and only these three serve", () => {
+test("every fixture road carries a production ruling, and only these three serve", () => {
 	for (const domain of MOCK_DOMAINS) {
 		const info = MOCK_REGISTRY[domain];
 		assertEquals(
@@ -230,29 +232,29 @@ Deno.test("every fixture road carries a production ruling, and only these three 
 	);
 });
 
-Deno.test("every refusing road has a representative call here", () => {
+test("every refusing road has a representative call here", () => {
 	assertEquals(Object.keys(PROBES).sort(), [...refusing].sort());
 });
 
 for (const domain of refusing) {
-	Deno.test(`production, gates off: ${domain}'s fixture road answers 503`, async () => {
+	test(`production, gates off: ${domain}'s fixture road answers 503`, async () => {
 		const probe = PROBES[domain];
 		assert(probe, `${domain} has no probe`);
 		const refused = await withEnv(gatesOff("production"), () => refusedBy(domain, probe));
 		assert(refused, `${domain}: production must refuse rather than serve its fixture road`);
 	});
 
-	Deno.test(`DENO_ENV unset, gates off: ${domain}'s fixture road answers 503`, async () => {
+	test(`DENO_ENV unset, gates off: ${domain}'s fixture road answers 503`, async () => {
 		const probe = PROBES[domain];
 		assert(probe, `${domain} has no probe`);
 		const refused = await withEnv(gatesOff(""), async () => {
-			Deno.env.delete("DENO_ENV");
+			delete process.env.DENO_ENV;
 			return await refusedBy(domain, probe);
 		});
 		assert(refused, `${domain}: an unset DENO_ENV counts as production`);
 	});
 
-	Deno.test(`development, gates off: ${domain} still answers from its fixture road`, async () => {
+	test(`development, gates off: ${domain} still answers from its fixture road`, async () => {
 		const probe = PROBES[domain];
 		assert(probe, `${domain} has no probe`);
 		const refused = await withEnv(

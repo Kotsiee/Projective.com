@@ -13,6 +13,7 @@ import {
 	ticketDueMode,
 	ticketTotals,
 } from "./ticket-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The stage SEED rule (Decision: board-composed tickets default to the whole pipeline).
@@ -49,34 +50,34 @@ function stageOf(n: number): BoardStageRef {
 
 const STAGES = [stageOf(0), stageOf(1), stageOf(2)];
 
-Deno.test("a stage column seeds itself, whoever opens it", () => {
+test("a stage column seeds itself, whoever opens it", () => {
 	for (const selectAll of [true, false]) {
 		const seeded = seedStageSelection("stg-1", STAGES, selectAll);
 		assertEquals(seeded.map((s) => s.id), ["stg-1"]);
 	}
 });
 
-Deno.test("the New lane seeds the whole pipeline for an owning seat, in board order", () => {
+test("the New lane seeds the whole pipeline for an owning seat, in board order", () => {
 	assertEquals(
 		seedStageSelection(null, STAGES, true).map((s) => s.id),
 		["stg-0", "stg-1", "stg-2"],
 	);
 });
 
-Deno.test("the New lane seeds nothing for a seat without the right", () => {
+test("the New lane seeds nothing for a seat without the right", () => {
 	assertEquals(seedStageSelection(null, STAGES, false), []);
 });
 
-Deno.test("an origin stage the engagement does not have seeds nothing", () => {
+test("an origin stage the engagement does not have seeds nothing", () => {
 	assertEquals(seedStageSelection("stg-gone", STAGES, true), []);
 });
 
-Deno.test("the seed never exceeds what the write payload accepts", () => {
+test("the seed never exceeds what the write payload accepts", () => {
 	const many = Array.from({ length: TICKET_MAX_STAGES + 7 }, (_, i) => stageOf(i));
 	assertEquals(seedStageSelection(null, many, true).length, TICKET_MAX_STAGES);
 });
 
-Deno.test("a New-lane ticket carries the seeded pipeline, ordered and priced", () => {
+test("a New-lane ticket carries the seeded pipeline, ordered and priced", () => {
 	const card = newTicketCard(null, STAGES, "USD", null, { selectAllStages: true });
 	assertEquals(card.stages.map((s) => s.stageId), ["stg-0", "stg-1", "stg-2"]);
 	assertEquals(card.stages.map((s) => s.order), [0, 1, 2]);
@@ -87,20 +88,20 @@ Deno.test("a New-lane ticket carries the seeded pipeline, ordered and priced", (
 	assertEquals(card.stageId, null);
 });
 
-Deno.test("without the option a New-lane ticket is still composed empty", () => {
+test("without the option a New-lane ticket is still composed empty", () => {
 	const card = newTicketCard(null, STAGES, "USD");
 	assertEquals(card.stages, []);
 	assertEquals(card.budgetCents, null);
 });
 
-Deno.test("a draft prices in the board's currency, not dollars", () => {
+test("a draft prices in the board's currency, not dollars", () => {
 	const card = newTicketCard(null, STAGES, "GBP", null, { selectAllStages: true });
 	assertEquals(card.currency, "GBP");
 	assertEquals(card.budgetLabel, "£600");
 	assertEquals(ticketTotals(card).totalLabel, "£600");
 });
 
-Deno.test("formatTicketMoney follows the currency's minor-unit exponent", () => {
+test("formatTicketMoney follows the currency's minor-unit exponent", () => {
 	assertEquals(formatTicketMoney(9_950, "USD"), "$99.50");
 	assertEquals(formatTicketMoney(5_000, "JPY"), "¥5,000");
 });
@@ -114,7 +115,7 @@ const FIXED: BoardStageRef = {
 };
 const TIERED: BoardStageRef = { ...stageOf(4), id: "stg-tiered", lowPriceCents: 20_000 };
 
-Deno.test("a stage sold at one fixed intensity seeds and holds that intensity at its one price", () => {
+test("a stage sold at one fixed intensity seeds and holds that intensity at its one price", () => {
 	const card = newTicketCard(null, [FIXED, TIERED], "USD", null, { selectAllStages: true });
 	assertEquals(card.stages.map((s) => s.intensity), ["high", "standard"]);
 	assertEquals(card.stages[0].costCents, 40_000);
@@ -125,7 +126,7 @@ Deno.test("a stage sold at one fixed intensity seeds and holds that intensity at
 	assertEquals(raised.workload, 2.5);
 });
 
-Deno.test("the ticket default prints its price multiplier; a stage prints the price it sets", () => {
+test("the ticket default prints its price multiplier; a stage prints the price it sets", () => {
 	assertEquals(INTENSITY_OPTIONS.map((o) => o.label), [
 		"Low (0.75×)",
 		"Standard (1.0×)",
@@ -142,7 +143,7 @@ Deno.test("the ticket default prints its price multiplier; a stage prints the pr
 // #endregion
 
 // #region Due dates
-Deno.test("the due date is the ticket's own, its one stage's, or the latest of several", () => {
+test("the due date is the ticket's own, its one stage's, or the latest of several", () => {
 	assertEquals(ticketDueMode({ stages: [] }), "ticket");
 	const one = newTicketCard("stg-1", STAGES, "USD");
 	assertEquals(ticketDueMode(one), "stage");
@@ -150,7 +151,7 @@ Deno.test("the due date is the ticket's own, its one stage's, or the latest of s
 	assertEquals(ticketDueMode(many), "derived");
 });
 
-Deno.test("stage dates derive the ticket's, and clearing the last clears it", () => {
+test("stage dates derive the ticket's, and clearing the last clears it", () => {
 	const card = newTicketCard(null, STAGES, "USD", null, { selectAllStages: true });
 	const a = patchStageDue(card, "stg-0", "2026-12-01", STAGES);
 	const b = patchStageDue(a, "stg-2", "2026-12-09", STAGES);
@@ -175,7 +176,7 @@ function fileOn(assetId: string): BoardCard["attachments"][number] {
 	return { id: assetId, assetId } as BoardCard["attachments"][number];
 }
 
-Deno.test("a save sends the files added and removed since the ticket was read, not the set", () => {
+test("a save sends the files added and removed since the ticket was read, not the set", () => {
 	const read = {
 		...newTicketCard("stg-1", STAGES, "USD"),
 		attachments: [fileOn("f-a"), fileOn("f-b")],
@@ -186,7 +187,7 @@ Deno.test("a save sends the files added and removed since the ticket was read, n
 	assertEquals(sent.detachIds, ["f-a"]);
 });
 
-Deno.test("a new ticket attaches every staged file, and an untouched one sends no change", () => {
+test("a new ticket attaches every staged file, and an untouched one sends no change", () => {
 	const fresh = { ...newTicketCard("stg-1", STAGES, "USD"), attachments: [fileOn("f-a")] };
 	const created = ticketCommitPayload("prj-x", fresh.id, fresh, null);
 	assertEquals(created.attachIds, ["f-a"]);

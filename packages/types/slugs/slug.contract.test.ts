@@ -23,9 +23,11 @@ import {
 	SLUGGED_ENTITIES,
 	type SluggedEntity,
 } from "./slug.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const FUNCTIONS_SQL = "supabase/migrations/00001001_functions_security_context.sql";
 /**
@@ -192,7 +194,7 @@ const SLUGGED_TABLES: readonly SluggedTable[] = [
 ];
 
 // #region The minter
-Deno.test("security.mint_slug draws from the SAME alphabet as mintSlug", () => {
+test("security.mint_slug draws from the SAME alphabet as mintSlug", () => {
 	const sql = read(FUNCTIONS_SQL);
 	assertStringIncludes(
 		sql,
@@ -202,7 +204,7 @@ Deno.test("security.mint_slug draws from the SAME alphabet as mintSlug", () => {
 	);
 });
 
-Deno.test("security.mint_slug produces the SAME number of symbols", () => {
+test("security.mint_slug produces the SAME number of symbols", () => {
 	const sql = read(FUNCTIONS_SQL);
 	assertStringIncludes(
 		sql,
@@ -214,7 +216,7 @@ Deno.test("security.mint_slug produces the SAME number of symbols", () => {
 	assertStringIncludes(sql, `% ${SLUG_ALPHABET.length}) + 1`);
 });
 
-Deno.test("no SQL slug helper is callable over PostgREST", () => {
+test("no SQL slug helper is callable over PostgREST", () => {
 	// `security` is an exposed schema and CREATE FUNCTION grants EXECUTE to PUBLIC by default, so the
 	// revoke is what keeps these off the public API. Nothing legitimate breaks by revoking BECAUSE the
 	// guard is a definer (below) — not, as this comment used to claim, because a trigger runs as the
@@ -226,7 +228,7 @@ Deno.test("no SQL slug helper is callable over PostgREST", () => {
 	}
 });
 
-Deno.test("every slug guard is SECURITY DEFINER, or every insert into a slugged table fails", () => {
+test("every slug guard is SECURITY DEFINER, or every insert into a slugged table fails", () => {
 	// THE REGRESSION THIS EXISTS FOR. A trigger function runs as the INVOKING role: Postgres checks
 	// EXECUTE on the trigger function once, at CREATE TRIGGER time, but a call the body then makes to
 	// another function is checked at runtime against whoever fired it. So while this guard was
@@ -252,7 +254,7 @@ Deno.test("every slug guard is SECURITY DEFINER, or every insert into a slugged 
 	}
 });
 
-Deno.test("the ref guard mints on EVERY insert, so no caller chooses a thread's address", () => {
+test("the ref guard mints on EVERY insert, so no caller chooses a thread's address", () => {
 	// fn_slug_guard keeps a supplied slug; a conversation's address must not be choosable at all
 	// (Decision #339 ruling N1), so its guard has no "only when NULL" branch.
 	const sql = read(FUNCTIONS_SQL);
@@ -265,7 +267,7 @@ Deno.test("the ref guard mints on EVERY insert, so no caller chooses a thread's 
 	);
 });
 
-Deno.test("the minter is never granted to a client role", () => {
+test("the minter is never granted to a client role", () => {
 	// The other half of the same rule, and the wrong fix somebody will reach for first. Answering a
 	// `permission denied for function mint_slug` with a GRANT makes `POST /rpc/mint_slug` callable by
 	// anyone signed in — and by `anon` — which is the exact surface the REVOKE removes. The guard
@@ -284,7 +286,7 @@ Deno.test("the minter is never granted to a client role", () => {
 // #endregion
 
 // #region The columns
-Deno.test("every slugged entity has exactly one table here", () => {
+test("every slugged entity has exactly one table here", () => {
 	assertEquals(
 		SLUGGED_TABLES.map((t) => t.entity).sort(),
 		[...SLUGGED_ENTITIES].sort(),
@@ -292,7 +294,7 @@ Deno.test("every slugged entity has exactly one table here", () => {
 	);
 });
 
-Deno.test("every slugged table's CHECK is exactly the pattern this module produces", () => {
+test("every slugged table's CHECK is exactly the pattern this module produces", () => {
 	for (const t of SLUGGED_TABLES) {
 		const sql = read(t.file);
 		const expected = `CHECK (${t.column} ~ '^${
@@ -307,7 +309,7 @@ Deno.test("every slugged table's CHECK is exactly the pattern this module produc
 	}
 });
 
-Deno.test("every slugged column is NOT NULL with no DEFAULT, and UNIQUE", () => {
+test("every slugged column is NOT NULL with no DEFAULT, and UNIQUE", () => {
 	for (const t of SLUGGED_TABLES) {
 		const sql = read(t.file);
 		// NO DEFAULT is the load-bearing half: the trigger fills the column BEFORE the NOT NULL is
@@ -329,7 +331,7 @@ Deno.test("every slugged column is NOT NULL with no DEFAULT, and UNIQUE", () => 
 	}
 });
 
-Deno.test("every slugged table has a fill-and-pin trigger, with the RIGHT prefix", () => {
+test("every slugged table has a fill-and-pin trigger, with the RIGHT prefix", () => {
 	const sql = TRIGGER_FILES.map(read).join("\n");
 	for (const t of SLUGGED_TABLES) {
 		assertStringIncludes(

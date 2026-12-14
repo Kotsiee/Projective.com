@@ -17,6 +17,7 @@ import {
 	purchaseReviewLink,
 	purchasesHref,
 } from "./entitlements.ts";
+import { test } from "@projective/testing";
 
 // #region Sources
 const TABLES_SQL = readRepoFile("supabase/migrations/00000023_tables_catalogue.sql");
@@ -39,7 +40,7 @@ for (
 		["catalogue.entitlements", Object.keys(ProductEntitlementRowSchema.shape)],
 	] as const
 ) {
-	Deno.test(`${table} ⇄ its row schema: zero drift`, () => {
+	test(`${table} ⇄ its row schema: zero drift`, () => {
 		const drift = columnDrift(tableColumns(TABLES_SQL, table), [...keys]);
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
@@ -47,7 +48,7 @@ for (
 // #endregion
 
 // #region Vocabularies
-Deno.test("the entitlement enums are their Postgres types, member for member, in order", () => {
+test("the entitlement enums are their Postgres types, member for member, in order", () => {
 	assertEquals(
 		literalsAfter(DOMAIN_ENUMS_SQL, "CREATE TYPE catalogue.entitlement_status AS ENUM ("),
 		[...EntitlementStatus.options],
@@ -62,7 +63,7 @@ Deno.test("the entitlement enums are their Postgres types, member for member, in
 	);
 });
 
-Deno.test("the checkout door reads the A8 tick under the key the checkout writes", () => {
+test("the checkout door reads the A8 tick under the key the checkout writes", () => {
 	assert(
 		WALLET_SQL.includes(`metadata -> '${DELIVERY_TERMS_KEY}' = 'true'::jsonb`),
 		"place_wallet_order no longer reads the A8 key",
@@ -71,7 +72,7 @@ Deno.test("the checkout door reads the A8 tick under the key the checkout writes
 // #endregion
 
 // #region Addresses
-Deno.test("a download address encodes each segment and names no storage location", () => {
+test("a download address encodes each segment and names no storage location", () => {
 	assertEquals(
 		downloadHref("ent-23456789ab", "0b9b0f8e-6c1d-4c4e-9f43-0d3a3f0b1c2d"),
 		"/api/downloads/ent-23456789ab/0b9b0f8e-6c1d-4c4e-9f43-0d3a3f0b1c2d",
@@ -84,7 +85,7 @@ Deno.test("a download address encodes each segment and names no storage location
 	);
 });
 
-Deno.test("a purchase offers its review only to a person, while active and once delivered", () => {
+test("a purchase offers its review only to a person, while active and once delivered", () => {
 	const base = {
 		slug: "ent-23456789ab",
 		status: "active",

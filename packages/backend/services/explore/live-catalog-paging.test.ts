@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { PAGE_ROWS, type PageReader, readAllPages } from "./live-catalog.ts";
+import { test } from "@projective/testing";
 
 // #region Fake paged source
 /** A table of `count` rows behind a reader that, like PostgREST, never returns more than PAGE_ROWS. */
@@ -19,7 +20,7 @@ function pagedTable(count: number): { read: PageReader; calls: Array<string | nu
 }
 // #endregion
 
-Deno.test("readAllPages — loads every row past the 1,000-row cap", async () => {
+test("readAllPages — loads every row past the 1,000-row cap", async () => {
 	const { read, calls } = pagedTable(2_500);
 	const rows = await readAllPages<{ id: string }>("t", "id", read);
 	assertEquals(rows.length, 2_500);
@@ -27,13 +28,13 @@ Deno.test("readAllPages — loads every row past the 1,000-row cap", async () =>
 	assertEquals(calls, [null, "row-000999", "row-001999"]);
 });
 
-Deno.test("readAllPages — an exact multiple of the cap ends on an empty page", async () => {
+test("readAllPages — an exact multiple of the cap ends on an empty page", async () => {
 	const { read, calls } = pagedTable(2 * PAGE_ROWS);
 	assertEquals((await readAllPages<{ id: string }>("t", "id", read)).length, 2 * PAGE_ROWS);
 	assertEquals(calls.length, 3);
 });
 
-Deno.test("readAllPages — a page error fails the load instead of truncating it", async () => {
+test("readAllPages — a page error fails the load instead of truncating it", async () => {
 	const read: PageReader = (after) =>
 		Promise.resolve(
 			after === null

@@ -9,8 +9,9 @@ import {
 	toMonthValue,
 	yearsBetween,
 } from "./month-value.ts";
+import { test } from "@projective/testing";
 
-Deno.test("parseMonthValue — ISO month, a year alone, or nothing", () => {
+test("parseMonthValue — ISO month, a year alone, or nothing", () => {
 	assertEquals(parseMonthValue("2019-03"), { year: 2019, month: 3 });
 	assertEquals(parseMonthValue("2019"), { year: 2019, month: null });
 	assertEquals(parseMonthValue(""), null);
@@ -18,7 +19,7 @@ Deno.test("parseMonthValue — ISO month, a year alone, or nothing", () => {
 	assertEquals(parseMonthValue("19-03"), null);
 });
 
-Deno.test("toMonthValue / formatMonthValue — a month pads, a year stands alone", () => {
+test("toMonthValue / formatMonthValue — a month pads, a year stands alone", () => {
 	assertEquals(toMonthValue({ year: 2019, month: 3 }), "2019-03");
 	assertEquals(toMonthValue({ year: 2019, month: null }), "2019");
 	assertEquals(toMonthValue(null), "");
@@ -27,7 +28,7 @@ Deno.test("toMonthValue / formatMonthValue — a month pads, a year stands alone
 	assertEquals(formatMonthValue(""), "");
 });
 
-Deno.test("parseMonthText — the forms people type", () => {
+test("parseMonthText — the forms people type", () => {
 	const mar = { year: 2019, month: 3 };
 	for (const text of ["Mar 2019", "march 2019", "MARCH, 2019", "2019 Mar", "03/2019", "3-2019"]) {
 		assertEquals(parseMonthText(text), mar, text);
@@ -38,7 +39,7 @@ Deno.test("parseMonthText — the forms people type", () => {
 	assertEquals(parseMonthText("2019"), { year: 2019, month: null });
 });
 
-Deno.test("parseMonthText — a clear is null, an unfinished entry is undefined", () => {
+test("parseMonthText — a clear is null, an unfinished entry is undefined", () => {
 	assertEquals(parseMonthText("   "), null);
 	assertEquals(parseMonthText("Mar"), undefined);
 	assertEquals(parseMonthText("Ma 2019"), undefined, "two letters name no month");
@@ -47,14 +48,14 @@ Deno.test("parseMonthText — a clear is null, an unfinished entry is undefined"
 	assertEquals(parseMonthText("1 Mar 2019"), undefined);
 });
 
-Deno.test("resolveBound — a bare year widens to its first or last month", () => {
+test("resolveBound — a bare year widens to its first or last month", () => {
 	assertEquals(resolveBound("2020", "min"), { year: 2020, month: 1 });
 	assertEquals(resolveBound("2020", "max"), { year: 2020, month: 12 });
 	assertEquals(resolveBound("2020-06", "max"), { year: 2020, month: 6 });
 	assertEquals(resolveBound(undefined, "min"), null);
 });
 
-Deno.test("monthAllowed / clampMonthParts — bounds are inclusive", () => {
+test("monthAllowed / clampMonthParts — bounds are inclusive", () => {
 	const min = { year: 2019, month: 3 };
 	const max = { year: 2026, month: 12 };
 	assertEquals(monthAllowed(2019, 3, min, max), true);
@@ -67,7 +68,7 @@ Deno.test("monthAllowed / clampMonthParts — bounds are inclusive", () => {
 	assertEquals(clampMonthParts({ year: 2020, month: 5 }, min, max), { year: 2020, month: 5 });
 });
 
-Deno.test("yearsBetween — every year, oldest first, whichever way round", () => {
+test("yearsBetween — every year, oldest first, whichever way round", () => {
 	assertEquals(yearsBetween({ year: 2024, month: 1 }, { year: 2026, month: 6 }), [2024, 2025, 2026]);
 	assertEquals(yearsBetween({ year: 2026, month: 1 }, { year: 2024, month: 6 }), [2024, 2025, 2026]);
 });

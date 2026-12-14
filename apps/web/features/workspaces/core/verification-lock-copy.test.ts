@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { lockLinkLabel, lockNextStep } from "./verification-lock-copy.ts";
+import { test } from "@projective/testing";
 
 /**
  * `VerificationLock`'s next step per kind × state × right: a pending check asks nothing of anyone,
@@ -7,7 +8,7 @@ import { lockLinkLabel, lockNextStep } from "./verification-lock-copy.ts";
  * built), a viewer who cannot open Verification is told who can, and no duration is ever promised.
  */
 
-Deno.test("lock: pending asks nothing, and only a business's billing holder is sent to the module", () => {
+test("lock: pending asks nothing, and only a business's billing holder is sent to the module", () => {
 	assertEquals(
 		lockNextStep("business", "pending", true),
 		"The Verification page shows anything still outstanding.",
@@ -21,7 +22,7 @@ Deno.test("lock: pending asks nothing, and only a business's billing holder is s
 	}
 });
 
-Deno.test("lock: an unverified entity names who acts, or what still works for the one who can", () => {
+test("lock: an unverified entity names who acts, or what still works for the one who can", () => {
 	assertEquals(
 		lockNextStep("business", "unverified", false),
 		"Ask the owner to verify the business.",
@@ -42,7 +43,7 @@ Deno.test("lock: an unverified entity names who acts, or what still works for th
 	);
 });
 
-Deno.test("lock: no sentence promises a duration", () => {
+test("lock: no sentence promises a duration", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const state of ["unverified", "pending"] as const) {
 			for (const canManage of [true, false]) {
@@ -53,7 +54,7 @@ Deno.test("lock: no sentence promises a duration", () => {
 	}
 });
 
-Deno.test("lock: the link label is an instruction per state", () => {
+test("lock: the link label is an instruction per state", () => {
 	assertEquals(lockLinkLabel("business", "pending"), "See what's outstanding");
 	assertEquals(lockLinkLabel("business", "unverified"), "Finish KYB");
 	assertEquals(lockLinkLabel("team", "unverified"), "Finish KYC");

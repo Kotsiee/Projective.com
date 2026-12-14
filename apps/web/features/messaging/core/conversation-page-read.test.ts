@@ -6,6 +6,9 @@ import { ok } from "@server/services/ServiceResult.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { resolveConversation } from "./conversations-ssr.ts";
 import middleware from "../../../routes/(dashboard)/messages/[conversationId]/_middleware.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFile } from "node:fs/promises";
 
 /**
  * PRD-C11 (SAC3): rendering `/messages/[conversationId]` writes nothing. The read mark is a person's
@@ -49,7 +52,7 @@ const STUBS: Record<string, string> = {
 
 /** The route's source with its render-only imports stubbed and every other specifier resolved. */
 async function routeUrl(): Promise<string> {
-	let source = await Deno.readTextFile(ROUTE);
+	let source = await readFile(ROUTE, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		const target = STUBS[spec] ?? import.meta.resolve(spec);
@@ -76,17 +79,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -130,7 +133,7 @@ async function countingMarkRead(fn: () => Promise<void>): Promise<number> {
 // #endregion
 
 // #region The GET writes nothing
-Deno.test("conversation page: rendering the thread never marks it read", async () => {
+test("conversation page: rendering the thread never marks it read", async () => {
 	await withEnv(FIXTURES, async () => {
 		let rendered: { type: unknown; props: Record<string, unknown> } | null = null;
 		const calls = await countingMarkRead(async () => {
@@ -144,7 +147,7 @@ Deno.test("conversation page: rendering the thread never marks it read", async (
 	});
 });
 
-Deno.test("conversation page: a conversation that does not resolve renders the not-found, unmarked", async () => {
+test("conversation page: a conversation that does not resolve renders the not-found, unmarked", async () => {
 	await withEnv(FIXTURES, async () => {
 		let rendered: { type: unknown } | null = null;
 		const calls = await countingMarkRead(async () => {
@@ -206,7 +209,7 @@ async function countingRoute(
 	return calls;
 }
 
-Deno.test("one /messages/cht-… request resolves the conversation once across the page and its three slots", async () => {
+test("one /messages/cht-… request resolves the conversation once across the page and its three slots", async () => {
 	await withEnv(FIXTURES, async () => {
 		const reads = await countingRoute(
 			() => Promise.resolve(ok({ detail: DETAIL, location: null })),
@@ -229,7 +232,7 @@ Deno.test("one /messages/cht-… request resolves the conversation once across t
 	});
 });
 
-Deno.test("conversation route: a dm- address whose pair has a thread is a 303 to its cht- address", async () => {
+test("conversation route: a dm- address whose pair has a thread is a 303 to its cht- address", async () => {
 	await withEnv(FIXTURES, async () => {
 		await countingRoute(
 			() => Promise.resolve(ok({ detail: DETAIL, location: `/messages/${REF}` }, { status: 303 })),
@@ -242,7 +245,7 @@ Deno.test("conversation route: a dm- address whose pair has a thread is a 303 to
 	});
 });
 
-Deno.test("conversation route: an address that resolves to nothing answers a real 404", async () => {
+test("conversation route: an address that resolves to nothing answers a real 404", async () => {
 	await withEnv(FIXTURES, async () => {
 		const res = await runMiddleware(middlewareCtx("22222222-3333-4444-8555-666666666666"));
 		assertEquals(res.status, 404);

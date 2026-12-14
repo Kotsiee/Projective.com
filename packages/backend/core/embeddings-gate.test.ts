@@ -8,20 +8,22 @@ import {
 	resolveEmbeddingsGate,
 } from "./embeddings-gate.ts";
 import { embeddingsStatus, isContextRankingLive, isEmbeddingsLive } from "./supabase.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -42,7 +44,7 @@ const CONFIGURED: Record<string, string | undefined> = {
 	DENO_ENV: "development",
 };
 
-Deno.test("embeddings gate — the full env × cookie × dev/prod × key truth table", () => {
+test("embeddings gate — the full env × cookie × dev/prod × key truth table", () => {
 	const overrides: Array<EmbeddingsOverride | null> = [null, "on", "off"];
 	let rows = 0;
 	for (const envEnabled of [false, true]) {
@@ -73,7 +75,7 @@ Deno.test("embeddings gate — the full env × cookie × dev/prod × key truth t
 	assertEquals(rows, 24);
 });
 
-Deno.test("embeddings gate — USE_MOCKS or an unconfigured Supabase keeps it off whatever else says on", () => {
+test("embeddings gate — USE_MOCKS or an unconfigured Supabase keeps it off whatever else says on", () => {
 	const on = {
 		keyPresent: true,
 		envEnabled: true,
@@ -94,7 +96,7 @@ Deno.test("embeddings gate — USE_MOCKS or an unconfigured Supabase keeps it of
 	);
 });
 
-Deno.test("isEmbeddingsLive — follows EMBEDDINGS_ENABLED when no request is given", () => {
+test("isEmbeddingsLive — follows EMBEDDINGS_ENABLED when no request is given", () => {
 	withEnv({ ...CONFIGURED, EMBEDDINGS_ENABLED: undefined }, () => {
 		assertFalse(isEmbeddingsLive(), "the default is off");
 	});
@@ -103,7 +105,7 @@ Deno.test("isEmbeddingsLive — follows EMBEDDINGS_ENABLED when no request is gi
 	});
 });
 
-Deno.test("isEmbeddingsLive — the development cookie overrides the environment both ways", () => {
+test("isEmbeddingsLive — the development cookie overrides the environment both ways", () => {
 	withEnv({ ...CONFIGURED, EMBEDDINGS_ENABLED: "false" }, () => {
 		assert(isEmbeddingsLive(requestWith("pj.a11y=x; pj.dev.embeddings=on")));
 		assertFalse(isEmbeddingsLive(requestWith("pj.dev.embeddings=off")));
@@ -115,7 +117,7 @@ Deno.test("isEmbeddingsLive — the development cookie overrides the environment
 	});
 });
 
-Deno.test("isEmbeddingsLive — production ignores the cookie completely", () => {
+test("isEmbeddingsLive — production ignores the cookie completely", () => {
 	withEnv({ ...CONFIGURED, DENO_ENV: "production", EMBEDDINGS_ENABLED: "false" }, () => {
 		assertFalse(isEmbeddingsLive(requestWith("pj.dev.embeddings=on")));
 		assertEquals(embeddingsStatus(requestWith("pj.dev.embeddings=on")).override, null);
@@ -125,7 +127,7 @@ Deno.test("isEmbeddingsLive — production ignores the cookie completely", () =>
 	});
 });
 
-Deno.test("isEmbeddingsLive — turning it on through the cookie still requires the key", () => {
+test("isEmbeddingsLive — turning it on through the cookie still requires the key", () => {
 	withEnv({ ...CONFIGURED, VOYAGE_API_KEY: undefined }, () => {
 		assertFalse(isEmbeddingsLive(requestWith("pj.dev.embeddings=on")));
 		assertFalse(embeddingsStatus().keyPresent);
@@ -138,7 +140,7 @@ Deno.test("isEmbeddingsLive — turning it on through the cookie still requires 
 	});
 });
 
-Deno.test("readEmbeddingsOverride — reads only its own cookie and only its own vocabulary", () => {
+test("readEmbeddingsOverride — reads only its own cookie and only its own vocabulary", () => {
 	assertEquals(readEmbeddingsOverride(null), null);
 	assertEquals(readEmbeddingsOverride("pj.dev.embeddings=on"), "on");
 	assertEquals(readEmbeddingsOverride("a=1; pj.dev.embeddings=off; b=2"), "off");
@@ -152,7 +154,7 @@ Deno.test("readEmbeddingsOverride — reads only its own cookie and only its own
 	);
 });
 
-Deno.test("hasVoyageKey — blank, the placeholder and a key of another shape are absent", () => {
+test("hasVoyageKey — blank, the placeholder and a key of another shape are absent", () => {
 	assertFalse(hasVoyageKey(undefined));
 	assertFalse(hasVoyageKey("   "));
 	assertFalse(hasVoyageKey("XXXX-XXXX"));
@@ -160,7 +162,7 @@ Deno.test("hasVoyageKey — blank, the placeholder and a key of another shape ar
 	assert(hasVoyageKey("pa-abc123"));
 });
 
-Deno.test("an Atlas-shaped key leaves the gate off, like no key at all", () => {
+test("an Atlas-shaped key leaves the gate off, like no key at all", () => {
 	withEnv({ ...CONFIGURED, VOYAGE_API_KEY: "al-test-key-not-real" }, () => {
 		assertFalse(isEmbeddingsLive(requestWith("pj.dev.embeddings=on")));
 		assertFalse(embeddingsStatus().keyPresent);
@@ -168,7 +170,7 @@ Deno.test("an Atlas-shaped key leaves the gate off, like no key at all", () => {
 });
 
 // #region Context-aware ranking (Decision #585)
-Deno.test("context ranking gate — follows the embeddings switch; a dev override reaches past it", () => {
+test("context ranking gate — follows the embeddings switch; a dev override reaches past it", () => {
 	const base = {
 		useMocks: false,
 		supabaseConfigured: true,
@@ -191,7 +193,7 @@ Deno.test("context ranking gate — follows the embeddings switch; a dev overrid
 	assertFalse(resolveContextRankingGate({ ...base, override: "on", supabaseConfigured: false }));
 });
 
-Deno.test("isContextRankingLive — the cookie counts in development only, and never with mocks", () => {
+test("isContextRankingLive — the cookie counts in development only, and never with mocks", () => {
 	withEnv({ ...CONFIGURED, EMBEDDINGS_ENABLED: "false", VOYAGE_API_KEY: undefined }, () => {
 		assertFalse(isContextRankingLive(), "the default follows EMBEDDINGS_ENABLED: off");
 		assert(isContextRankingLive(requestWith("pj.dev.context-ranking=on")));
@@ -209,7 +211,7 @@ Deno.test("isContextRankingLive — the cookie counts in development only, and n
 	});
 });
 
-Deno.test("readContextRankingOverride — reads only its own cookie and only its own vocabulary", () => {
+test("readContextRankingOverride — reads only its own cookie and only its own vocabulary", () => {
 	assertEquals(readContextRankingOverride(null), null);
 	assertEquals(readContextRankingOverride("pj.dev.embeddings=on"), null);
 	assertEquals(readContextRankingOverride("a=1; pj.dev.context-ranking=off"), "off");

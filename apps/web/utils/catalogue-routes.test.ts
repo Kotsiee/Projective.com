@@ -5,6 +5,7 @@ import { handler as mediaReorder } from "../routes/api/catalogue/media/reorder.t
 import { handler as batch } from "../routes/api/catalogue/batch.ts";
 import { handler as duplicate } from "../routes/api/catalogue/duplicate.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * catalogue-routes_test — the HTTP contract of the catalogue writes added for the item workspace:
@@ -45,7 +46,7 @@ const ROUTES: Array<[string, unknown]> = [
 // #endregion
 
 // #region 401
-Deno.test("catalogue writes: signed out is a 401 on every new route, whatever the body", async () => {
+test("catalogue writes: signed out is a 401 on every new route, whatever the body", async () => {
 	for (const [path, handlers] of ROUTES) {
 		const { status, body } = await post(handlers, path, { anything: true });
 		assertEquals(status, 401, path);
@@ -55,7 +56,7 @@ Deno.test("catalogue writes: signed out is a 401 on every new route, whatever th
 // #endregion
 
 // #region 422
-Deno.test("catalogue writes: a refused body is a 422 keyed by field path", async () => {
+test("catalogue writes: a refused body is a 422 keyed by field path", async () => {
 	const cases: Array<[string, unknown, unknown, string[]]> = [
 		[
 			"/api/catalogue/media",
@@ -80,7 +81,7 @@ Deno.test("catalogue writes: a refused body is a 422 keyed by field path", async
 	}
 });
 
-Deno.test("catalogue writes: a body that is not JSON is a 422, not a crash", async () => {
+test("catalogue writes: a body that is not JSON is a 422, not a crash", async () => {
 	const url = new URL("https://app.example.test/api/catalogue/duplicate");
 	const req = new Request(url, { method: "POST", body: "{not json" });
 	const res = await (duplicate as Record<string, Handler>).POST({
@@ -94,7 +95,7 @@ Deno.test("catalogue writes: a body that is not JSON is a 422, not a crash", asy
 // #endregion
 
 // #region Age gate
-Deno.test("catalogue batch: publishing refuses a restricted account before the service", async () => {
+test("catalogue batch: publishing refuses a restricted account before the service", async () => {
 	const { status, body } = await post(batch, "/api/catalogue/batch", {
 		ids: ["svc-one", "prd-two"],
 		action: "status",
@@ -104,7 +105,7 @@ Deno.test("catalogue batch: publishing refuses a restricted account before the s
 	assertEquals(body?.message, RESTRICTED_REFUSAL);
 });
 
-Deno.test("catalogue batch: a batch that does not publish is not age-gated", async () => {
+test("catalogue batch: a batch that does not publish is not age-gated", async () => {
 	for (const action of [{ action: "status", status: "paused" }, { action: "duplicate" }]) {
 		const { status } = await post(
 			batch,

@@ -7,6 +7,8 @@ import {
 	publishStep,
 } from "./publish-model.ts";
 import { readinessPartHref } from "./readiness-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * Publish is offered to a draft's `manage_settings` holder alone (Decision #719); pressing it opens the
@@ -14,7 +16,7 @@ import { readinessPartHref } from "./readiness-model.ts";
  */
 
 // #region Who is offered it
-Deno.test("publish: a draft offers it to an owner, named for its kind", () => {
+test("publish: a draft offers it to an owner, named for its kind", () => {
 	assertEquals(
 		publishAction({
 			kind: "team",
@@ -33,7 +35,7 @@ Deno.test("publish: a draft offers it to an owner, named for its kind", () => {
 	);
 });
 
-Deno.test("publish: never for a live or archived entity, nor a viewer without manage_settings", () => {
+test("publish: never for a live or archived entity, nor a viewer without manage_settings", () => {
 	const owner = presetCapabilities("owner", "business");
 	assertEquals(publishAction({ kind: "business", status: "active", capabilities: owner }), null);
 	assertEquals(publishAction({ kind: "business", status: "archived", capabilities: owner }), null);
@@ -60,7 +62,7 @@ const draft = (overrides: Partial<PublishReadInput> = {}): PublishReadInput => (
 	...overrides,
 });
 
-Deno.test("publish (#720): a profile part left opens its editor, never the confirm", () => {
+test("publish (#720): a profile part left opens its editor, never the confirm", () => {
 	const next = {
 		key: "brand_mark",
 		label: "Upload the brand mark",
@@ -69,14 +71,14 @@ Deno.test("publish (#720): a profile part left opens its editor, never the confi
 	assertEquals(publishStep(draft({ publishBlocker: next })), { kind: "finish", next });
 });
 
-Deno.test("publish (#720): nothing left asks to confirm; a live entity re-reads", () => {
+test("publish (#720): nothing left asks to confirm; a live entity re-reads", () => {
 	const step = publishStep(draft());
 	assertEquals(step.kind, "confirm");
 	assertEquals(publishStep(draft({ status: "active" })), { kind: "live" });
 	assertEquals(publishStep(draft({ status: "archived" })), { kind: "live" });
 });
 
-Deno.test("publish (#720): the confirm says what the page does, what going live lets it do, and that it stays live", () => {
+test("publish (#720): the confirm says what the page does, what going live lets it do, and that it stays live", () => {
 	assertEquals(publishConfirm(draft()), {
 		header: "Publish Acme?",
 		message:
@@ -102,12 +104,13 @@ Deno.test("publish (#720): the confirm says what the page does, what going live 
 	);
 });
 
-Deno.test("publish (#720): org.fn_publish_blocker opens a business part where the readiness rows do", () => {
-	const sql = Deno.readTextFileSync(
+test("publish (#720): org.fn_publish_blocker opens a business part where the readiness rows do", () => {
+	const sql = readFileSync(
 		new URL(
 			"../../../../../supabase/migrations/00001020_functions_org_entities.sql",
 			import.meta.url,
 		),
+		"utf8",
 	).replace(/\r\n/g, "\n");
 	const start = sql.indexOf("FUNCTION org.fn_publish_blocker");
 	const body = sql.slice(start, sql.indexOf("$$;", start));

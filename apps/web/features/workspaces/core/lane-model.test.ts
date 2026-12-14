@@ -8,6 +8,8 @@ import {
 	type WorkspaceSummary,
 } from "@projective/types/workspace";
 import { importWithoutGlyphs, type RegistryApi } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The workspace lane's four zones (Teams work order L1; the console zones of Decision #306), pinned at
@@ -359,7 +361,7 @@ function everyComposition(): Zones[] {
 // #endregion
 
 // #region Zone composition per (kind, view, caps)
-Deno.test("lane: the team roster is title + count, then search · Invitations · partition, the list, New team", () => {
+test("lane: the team roster is title + count, then search · Invitations · partition, the list, New team", () => {
 	const zones = lane.laneZones(roster());
 	assertEquals(zones.header, {
 		mode: "roster",
@@ -377,7 +379,7 @@ Deno.test("lane: the team roster is title + count, then search · Invitations ·
 	assertEquals(lane.laneZoneOrder(zones), ["header", "context", "views", "footer"]);
 });
 
-Deno.test("lane: the business roster speaks its own nouns", () => {
+test("lane: the business roster speaks its own nouns", () => {
 	const zones = lane.laneZones(roster({ kind: "business", liveCount: 1, invitationCount: 0 }));
 	assertEquals(zones.header.mode === "roster" && zones.header.title, "Businesses");
 	assertEquals(zones.header.mode === "roster" && zones.header.meta, [
@@ -386,11 +388,11 @@ Deno.test("lane: the business roster speaks its own nouns", () => {
 	assertEquals(zones.footer.create, { action: "create", label: "New business" });
 });
 
-Deno.test("lane: a roster the viewer may not add to has no create action at all", () => {
+test("lane: a roster the viewer may not add to has no create action at all", () => {
 	assertEquals(lane.laneZones(roster({ canCreate: false })).footer.create, null);
 });
 
-Deno.test("lane (R1): in the roster's first run the footer holds no create and no note", () => {
+test("lane (R1): in the roster's first run the footer holds no create and no note", () => {
 	// The canvas's empty state carries the one structural create — and the plan's reason when there
 	// is none — so the rig holds neither, for either kind and whatever the plan says.
 	for (const kind of ["team", "business"] as const) {
@@ -419,7 +421,7 @@ Deno.test("lane (R1): in the roster's first run the footer holds no create and n
 	);
 });
 
-Deno.test("lane: a withheld create leaves the plan's reason in its place, and only then", () => {
+test("lane: a withheld create leaves the plan's reason in its place, and only then", () => {
 	const reason = "Your plan includes 1 business — archive one or upgrade to create another.";
 	assertEquals(
 		lane.laneZones(roster({ kind: "business", canCreate: false, createBlockedReason: reason }))
@@ -444,7 +446,7 @@ Deno.test("lane: a withheld create leaves the plan's reason in its place, and on
 	}
 });
 
-Deno.test("lane (#306, #307, #316, #332): a team console is Core operations · Catalogue · Channels, Settings in the footer", () => {
+test("lane (#306, #307, #316, #332): a team console is Core operations · Catalogue · Channels, Settings in the footer", () => {
 	const zones = lane.laneZones(inConsole());
 	const views = consoleViews(zones);
 	assertEquals(views.sections.map((s) => [s.id, s.label]), [
@@ -477,7 +479,7 @@ Deno.test("lane (#306, #307, #316, #332): a team console is Core operations · C
 	assertEquals(views.activeHub, "overview");
 });
 
-Deno.test("lane (#306): a business console speaks its own hubs", () => {
+test("lane (#306): a business console speaks its own hubs", () => {
 	const views = consoleViews(lane.laneZones(inConsole({ kind: "business", handle: "acme" })));
 	assertEquals(views.sections[0].rows.map((r) => r.key), [
 		"overview",
@@ -494,7 +496,7 @@ Deno.test("lane (#306): a business console speaks its own hubs", () => {
 	assertEquals(keys(vault?.modules ?? []), ["finance", "spend", "billing"]);
 });
 
-Deno.test("lane (#306): every module the viewer may open is reachable from exactly one row", () => {
+test("lane (#306): every module the viewer may open is reachable from exactly one row", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const capabilities of [OWNER, NO_INVITE, MEMBER]) {
 			const zones = lane.laneZones(inConsole({ kind, capabilities }));
@@ -525,7 +527,7 @@ Deno.test("lane (#306): every module the viewer may open is reachable from exact
 	assertEquals(hubsForViewer("team", MEMBER).some((h) => h.hub.key === "vault"), false);
 });
 
-Deno.test("lane (#306): the row of the module being rendered is the active one", () => {
+test("lane (#306): the row of the module being rendered is the active one", () => {
 	for (
 		const [module, hub] of [
 			["roles", "roster"],
@@ -552,12 +554,12 @@ Deno.test("lane (#306): the row of the module being rendered is the active one",
 	}
 });
 
-Deno.test("lane (#306): an archived entity offers no New channel", () => {
+test("lane (#306): an archived entity offers no New channel", () => {
 	const views = consoleViews(lane.laneZones(inConsole({ status: "archived" })));
 	assertEquals(views.channels?.canCreate, false);
 });
 
-Deno.test("lane (#316): only a team member holding the catalogue gate gets the Catalogue section", () => {
+test("lane (#316): only a team member holding the catalogue gate gets the Catalogue section", () => {
 	assertEquals(
 		consoleViews(lane.laneZones(inConsole({ kind: "business", handle: "acme" }))).catalogue,
 		null,
@@ -577,7 +579,7 @@ Deno.test("lane (#316): only a team member holding the catalogue gate gets the C
 	}
 });
 
-Deno.test("lane (#316): on the console the title is the current page and + opens the modal in place", () => {
+test("lane (#316): on the console the title is the current page and + opens the modal in place", () => {
 	const zone = catalogueOf(lane.laneZones(inConsole({ module: "catalogue", listing: null })));
 	assertEquals(zone.current, true);
 	assertEquals(zone.listing, null);
@@ -586,7 +588,7 @@ Deno.test("lane (#316): on the console the title is the current page and + opens
 	assertEquals(zone.canCreate, true);
 });
 
-Deno.test("lane (#316): off the console + links to the console with the create modal open", () => {
+test("lane (#316): off the console + links to the console with the create modal open", () => {
 	for (
 		const input of [
 			inConsole(),
@@ -611,11 +613,11 @@ Deno.test("lane (#316): off the console + links to the console with the create m
 	);
 });
 
-Deno.test("lane (#316): an archived team offers no New listing", () => {
+test("lane (#316): an archived team offers no New listing", () => {
 	assertEquals(catalogueOf(lane.laneZones(inConsole({ status: "archived" }))).canCreate, false);
 });
 
-Deno.test("lane (#316): the section reads the console's resting statuses, newest first, one lane's worth", () => {
+test("lane (#316): the section reads the console's resting statuses, newest first, one lane's worth", () => {
 	assertEquals(lane.LANE_LISTING_PARAMS, {
 		type: "all",
 		status: ["draft", "published", "paused"],
@@ -624,7 +626,7 @@ Deno.test("lane (#316): the section reads the console's resting statuses, newest
 	});
 });
 
-Deno.test("lane (#316): a catalogue page projects to the lane's first page and the console's total", () => {
+test("lane (#316): a catalogue page projects to the lane's first page and the console's total", () => {
 	const items = Array.from({ length: lane.LANE_LISTING_LIMIT + 5 }, (_, i) => ({
 		...listing({ id: `svc-item-${i}`, title: `Item ${i}` }),
 		price: { kind: "fixed" },
@@ -636,7 +638,7 @@ Deno.test("lane (#316): a catalogue page projects to the lane's first page and t
 	assertEquals(listings.items[0], listing({ id: "svc-item-0", title: "Item 0" }));
 });
 
-Deno.test("lane (#316): listing rows link into the team's item workspace, the rendered one marked", () => {
+test("lane (#316): listing rows link into the team's item workspace, the rendered one marked", () => {
 	const zone = catalogueOf(
 		lane.laneZones(inConsole({ module: "catalogue", listing: "prd-type-kit" })),
 	);
@@ -657,7 +659,7 @@ Deno.test("lane (#316): listing rows link into the team's item workspace, the re
 	assertEquals(more, null);
 });
 
-Deno.test("lane (#316): a catalogue larger than the lane hands the rest to the console", () => {
+test("lane (#316): a catalogue larger than the lane hands the rest to the console", () => {
 	const zone = catalogueOf(lane.laneZones(inConsole()));
 	const { rows, more } = lane.laneListingRows({ items: [listing()], total: 34 }, zone);
 	assertEquals(rows.length, 1);
@@ -665,7 +667,7 @@ Deno.test("lane (#316): a catalogue larger than the lane hands the rest to the c
 	assertEquals(lane.laneListingRows({ items: [], total: 0 }, zone), { rows: [], more: null });
 });
 
-Deno.test("lane: the console header carries Back, the lifecycle Tag and the kebab; the search opens Z2", () => {
+test("lane: the console header carries Back, the lifecycle Tag and the kebab; the search opens Z2", () => {
 	const draft = lane.laneZones(inConsole({ status: "draft" }));
 	assert(draft.header.mode === "console");
 	assertEquals(draft.header.back, { href: "/teams", label: "Back to all teams" });
@@ -684,7 +686,7 @@ Deno.test("lane: the console header carries Back, the lifecycle Tag and the keba
 	assertEquals(acting.header.menuLabel, "Business actions");
 });
 
-Deno.test("lane (#719): a draft's header offers Publish to a manage_settings holder alone", () => {
+test("lane (#719): a draft's header offers Publish to a manage_settings holder alone", () => {
 	const draft = lane.laneZones(inConsole({ status: "draft" }));
 	assert(draft.header.mode === "console");
 	assertEquals(draft.header.publish, { label: "Publish team" });
@@ -698,7 +700,7 @@ Deno.test("lane (#719): a draft's header offers Publish to a manage_settings hol
 	assertEquals(member.header.publish, null);
 });
 
-Deno.test("lane: the console identity opens the Profile for an editor, else the live public page", () => {
+test("lane: the console identity opens the Profile for an editor, else the live public page", () => {
 	// An `edit_profile` holder: the console's own Profile, current while it is the page rendered.
 	const editor = lane.laneZones(inConsole());
 	assert(editor.header.mode === "console");
@@ -735,7 +737,7 @@ Deno.test("lane: the console identity opens the Profile for an editor, else the 
 	assertEquals(member.header.identity, null);
 });
 
-Deno.test("lane (#306): the console footer is the acting pill, Invite member and Settings", () => {
+test("lane (#306): the console footer is the acting pill, Invite member and Settings", () => {
 	const off = lane.laneZones(inConsole({ status: "draft" }));
 	assertEquals(off.footer.actAs?.label, "Act as team");
 	const acting = lane.laneZones(inConsole({ acting: true, kind: "business" }));
@@ -749,7 +751,7 @@ Deno.test("lane (#306): the console footer is the acting pill, Invite member and
 	}
 });
 
-Deno.test("lane (#319): a console keeps the search and draws no segmented control", () => {
+test("lane (#319): a console keeps the search and draws no segmented control", () => {
 	// Members' People · Org chart moved to the footer rig, beside the zoom it shares a reading with.
 	for (
 		const module of ["overview", "members", "projects", "invitations", "payouts", "settings", null]
@@ -763,7 +765,7 @@ Deno.test("lane (#319): a console keeps the search and draws no segmented contro
 // #endregion
 
 // #region The footer's Invite member
-Deno.test("lane: no Invite member inside a console without invite_members", () => {
+test("lane: no Invite member inside a console without invite_members", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const capabilities of [NO_INVITE, MEMBER]) {
 			for (const module of ["overview", "members", "invitations", "projects"]) {
@@ -774,7 +776,7 @@ Deno.test("lane: no Invite member inside a console without invite_members", () =
 	}
 });
 
-Deno.test("lane: Invite member is the same in-place action on every module (Decision #318)", () => {
+test("lane: Invite member is the same in-place action on every module (Decision #318)", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const module of ["members", "invitations", "payouts", "projects", "settings", null]) {
 			assertEquals(
@@ -788,7 +790,7 @@ Deno.test("lane: Invite member is the same in-place action on every module (Deci
 
 // Model-only: the zone ORDER the island renders. That the rendered lane follows it — each zone's
 // controls inside its own zone, the zones emitted in this order — is the source scan further down.
-Deno.test("lane (model): the zone order is Z1 → Z2 → Z3 → Z4 in every composition", () => {
+test("lane (model): the zone order is Z1 → Z2 → Z3 → Z4 in every composition", () => {
 	const rank = { header: 1, context: 2, views: 3, footer: 4 } as Record<string, number>;
 	for (const zones of everyComposition()) {
 		const order = lane.laneZoneOrder(zones);
@@ -802,7 +804,7 @@ Deno.test("lane (model): the zone order is Z1 → Z2 → Z3 → Z4 in every comp
 // #endregion
 
 // #region The shared roster partition
-Deno.test("lane: the canvas-only Archived partition reads as All in the lane", () => {
+test("lane: the canvas-only Archived partition reads as All in the lane", () => {
 	assertEquals(lane.lanePartition("archived"), "all");
 	for (const tab of ["all", "owned", "member", "invitations"]) {
 		assertEquals(lane.lanePartition(tab), tab);
@@ -821,7 +823,7 @@ Deno.test("lane: the canvas-only Archived partition reads as All in the lane", (
 // #endregion
 
 // #region Roster rows
-Deno.test("lane: roster rows list owned entities first, keep server order, and hide archived", () => {
+test("lane: roster rows list owned entities first, keep server order, and hide archived", () => {
 	const items = [
 		summary({ id: "a", name: "Alpha", handle: "alpha", isOwner: false }),
 		summary({ id: "b", name: "Bravo", handle: "bravo", isOwner: true, role: "owner" }),
@@ -845,7 +847,7 @@ Deno.test("lane: roster rows list owned entities first, keep server order, and h
 	assertEquals(lane.laneRailEntities(items).map((r) => r.id), all.rows.map((r) => r.id));
 });
 
-Deno.test("lane: the Invitations partition lists invitations, searchable by name or handle", () => {
+test("lane: the Invitations partition lists invitations, searchable by name or handle", () => {
 	const invites = [
 		invite({ id: "1" }),
 		invite({ id: "2", workspaceName: "Kiln", workspaceHandle: "kiln" }),
@@ -857,7 +859,7 @@ Deno.test("lane: the Invitations partition lists invitations, searchable by name
 	assertEquals(found.rows.map((r) => r.id), ["2"]);
 });
 
-Deno.test("lane: a row's facts are one meta line — role · members · status — never chips", () => {
+test("lane: a row's facts are one meta line — role · members · status — never chips", () => {
 	assertEquals(lane.laneEntityMeta(summary({ role: "owner", memberCount: 4, status: "active" })), [
 		"Owner",
 		{ text: "4 members", tabular: true },
@@ -874,7 +876,7 @@ Deno.test("lane: a row's facts are one meta line — role · members · status �
 	]);
 });
 
-Deno.test("lane: the reset shows only while a partition or a search is engaged", () => {
+test("lane: the reset shows only while a partition or a search is engaged", () => {
 	assertEquals(lane.rosterFiltered("all", ""), false);
 	assertEquals(lane.rosterFiltered("all", "   "), false);
 	assertEquals(lane.rosterFiltered("owned", ""), true);
@@ -883,7 +885,7 @@ Deno.test("lane: the reset shows only while a partition or a search is engaged",
 // #endregion
 
 // #region Signals, switch copy and the More memory
-Deno.test("lane: module signals are a count for a queue and a dot for attention", () => {
+test("lane: module signals are a count for a queue and a dot for attention", () => {
 	const signals = lane.laneSignals({
 		invites: [{}, {}],
 		spend: { approvals: { pending: [{}] } },
@@ -925,13 +927,13 @@ Deno.test("lane: module signals are a count for a queue and a dot for attention"
 	);
 });
 
-Deno.test("lane: verification is spelled out in words per kind", () => {
+test("lane: verification is spelled out in words per kind", () => {
 	assertEquals(lane.verificationWords("team", "unverified"), "KYC needed");
 	assertEquals(lane.verificationWords("business", "pending"), "KYB in review");
 	assertEquals(lane.verificationWords("team", "verified"), "KYC verified");
 });
 
-Deno.test("lane: the acting switch keeps its visible label at the start of its accessible name", () => {
+test("lane: the acting switch keeps its visible label at the start of its accessible name", () => {
 	for (const acting of [true, false]) {
 		const copy = lane.contextSwitchCopy("team", "North Loop", acting);
 		assert(
@@ -947,7 +949,7 @@ Deno.test("lane: the acting switch keeps its visible label at the start of its a
 	assertEquals(lane.contextSwitchCopy("business", "Acme", false).label, "Act as business");
 });
 
-Deno.test("lane (#306): a hub's mark folds its modules' — counts summed, else a dot", () => {
+test("lane (#306): a hub's mark folds its modules' — counts summed, else a dot", () => {
 	const signals = { invitations: { count: 2 }, spend: { count: 1 }, settings: { dot: true } };
 	assertEquals(lane.hubSignal([{ key: "members" }, { key: "invitations" }], signals), { count: 2 });
 	assertEquals(
@@ -960,7 +962,7 @@ Deno.test("lane (#306): a hub's mark folds its modules' — counts summed, else 
 	assertEquals(lane.channelUnreadLabel(3), "3 unread");
 });
 
-Deno.test("lane (#306): the console search groups views, channels, projects and people", () => {
+test("lane (#306): the console search groups views, channels, projects and people", () => {
 	const sources = {
 		rows: [
 			{
@@ -1034,7 +1036,7 @@ const SWITCH = "../components/ContextSwitchControl.tsx";
  * so a tag named in prose (`<Button severity="neutral">` in a JSDoc) is never read as one drawn.
  */
 function source(file: string): string {
-	return Deno.readTextFileSync(new URL(file, import.meta.url))
+	return readFileSync(new URL(file, import.meta.url), "utf8")
 		.replaceAll("\r\n", "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -1066,13 +1068,13 @@ function zoneCases(text: string): { cases: { id: string; body: string }[]; rest:
 	return { cases, rest: rest + text.slice(at) };
 }
 
-Deno.test("lane: no raw <button> in the lane island, the rail or the acting switch", () => {
+test("lane: no raw <button> in the lane island, the rail or the acting switch", () => {
 	for (const file of [LANE, RAIL, SWITCH]) {
 		assert(!/<button\b/.test(source(file)), `${file} renders a raw <button>`);
 	}
 });
 
-Deno.test("lane: the one LaneCreateButton is the only filled control the lane and the rail draw", () => {
+test("lane: the one LaneCreateButton is the only filled control the lane and the rail draw", () => {
 	for (const file of [LANE, RAIL, SWITCH]) {
 		const text = source(file);
 		// `Button` defaults to `variant="filled"`: every one here must say outlined (tier 4) or text
@@ -1092,7 +1094,7 @@ Deno.test("lane: the one LaneCreateButton is the only filled control the lane an
 	assertEquals(opens(source(SWITCH), "LaneCreateButton"), 0);
 });
 
-Deno.test("lane: each zone's controls render inside their own zone, emitted in laneZoneOrder", () => {
+test("lane: each zone's controls render inside their own zone, emitted in laneZoneOrder", () => {
 	const text = source(LANE);
 	const { cases, rest } = zoneCases(text);
 	assertEquals(cases.map((c) => c.id), [
@@ -1186,7 +1188,7 @@ Deno.test("lane: each zone's controls render inside their own zone, emitted in l
 	assert(!/(?<![-\w])order\s*:|-reverse\b/.test(css), "workspace-chrome.css reorders a flow");
 });
 
-Deno.test("lane: no raw storage access, and no control assigns location", () => {
+test("lane: no raw storage access, and no control assigns location", () => {
 	const text = source(LANE);
 	assert(!/globalThis\.(localStorage|sessionStorage)/.test(text), "raw storage access");
 	for (const file of [LANE, RAIL]) {

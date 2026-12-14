@@ -1,9 +1,10 @@
 import { assertEquals } from "@std/assert";
 import { loadNavPreview, NAV_PREVIEW_STALE_MS, navPreviews } from "./nav-preview-state.ts";
+import { test } from "@projective/testing";
 
 const row = { ref: "t-1", title: "Mara", image: null, detail: "Hi", at: null, pinned: false };
 
-Deno.test("a preview is read once per stale window, and a failed first read retries", async () => {
+test("a preview is read once per stale window, and a failed first read retries", async () => {
 	const realFetch = globalThis.fetch;
 	const asked: string[] = [];
 	let failing = true;

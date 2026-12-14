@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { UpdateEnterpriseSchema } from "./enterprises.ts";
+import { test } from "@projective/testing";
 
-Deno.test("UpdateEnterprise — a partial of the editable keys is accepted", () => {
+test("UpdateEnterprise — a partial of the editable keys is accepted", () => {
 	assert(UpdateEnterpriseSchema.safeParse({ tradingName: "Acme" }).success);
 	assert(UpdateEnterpriseSchema.safeParse({ billingEmail: "", employeeScale: "" }).success);
 	assert(
@@ -9,7 +10,7 @@ Deno.test("UpdateEnterprise — a partial of the editable keys is accepted", () 
 	);
 });
 
-Deno.test("UpdateEnterprise — platform-owned and unknown keys are refused, like the RPC", () => {
+test("UpdateEnterprise — platform-owned and unknown keys are refused, like the RPC", () => {
 	for (
 		const key of ["handle", "status", "verificationLevel", "ownerUserId", "logoFileId", "rating"]
 	) {
@@ -17,11 +18,11 @@ Deno.test("UpdateEnterprise — platform-owned and unknown keys are refused, lik
 	}
 });
 
-Deno.test("UpdateEnterprise — an empty patch is refused", () => {
+test("UpdateEnterprise — an empty patch is refused", () => {
 	assertEquals(UpdateEnterpriseSchema.safeParse({}).success, false);
 });
 
-Deno.test("UpdateEnterprise — bounds mirror org.update_enterprise", () => {
+test("UpdateEnterprise — bounds mirror org.update_enterprise", () => {
 	assertEquals(UpdateEnterpriseSchema.safeParse({ legalName: "  " }).success, false);
 	assertEquals(UpdateEnterpriseSchema.safeParse({ corporateEmail: "nope" }).success, false);
 	assertEquals(UpdateEnterpriseSchema.safeParse({ defaultCurrency: "EURO" }).success, false);

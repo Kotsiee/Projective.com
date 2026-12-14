@@ -1,5 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { type BackendGate, MOCK_DOMAINS, MOCK_REGISTRY, type MockDomain } from "./registry.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 
 /**
  * The registry describes the service layer as it is (LD3, PRD-B4). This test reads the code, not the
@@ -46,8 +48,8 @@ function code(source: string): string {
 }
 
 function* sources(dir: URL): Generator<URL> {
-	for (const entry of Deno.readDirSync(dir)) {
-		if (entry.isDirectory) yield* sources(new URL(`${entry.name}/`, dir));
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) yield* sources(new URL(`${entry.name}/`, dir));
 		else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
 			yield new URL(entry.name, dir);
 		}
@@ -65,15 +67,15 @@ function scan(dir: string): DirScan {
 	let touchesDb = false;
 	const gates = new Set<string>();
 	for (const file of sources(new URL(`${dir}/`, SERVICES))) {
-		const text = code(Deno.readTextFileSync(file));
+		const text = code(readFileSync(file, "utf8"));
 		if (DB_CALL.test(text)) touchesDb = true;
 		for (const match of text.matchAll(PREDICATE)) gates.add(gateOfPredicate(match[1]));
 	}
 	return { touchesDb, gates: [...gates].sort() };
 }
 
-const SERVICE_DIRS = [...Deno.readDirSync(SERVICES)]
-	.filter((entry) => entry.isDirectory)
+const SERVICE_DIRS = [...readdirSync(SERVICES, { withFileTypes: true })]
+	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name)
 	.sort();
 
@@ -92,7 +94,7 @@ function isDomain(dir: string): dir is MockDomain {
 // #endregion
 
 // #region Registry ⇄ code
-Deno.test("the scan sees the service layer (guards against a scanner that finds nothing)", () => {
+test("the scan sees the service layer (guards against a scanner that finds nothing)", () => {
 	assert(
 		SERVICE_DIRS.length >= 20,
 		`expected the service directories, found ${SERVICE_DIRS.length}`,
@@ -101,12 +103,12 @@ Deno.test("the scan sees the service layer (guards against a scanner that finds 
 	assertEquals(SCANS.get("projects")?.gates, ["PROJECTS_BACKEND_LIVE"]);
 });
 
-Deno.test("every service directory that reaches the database has a registry entry", () => {
+test("every service directory that reaches the database has a registry entry", () => {
 	const missing = SERVICE_DIRS.filter((dir) => SCANS.get(dir)!.touchesDb && !isDomain(dir));
 	assertEquals(missing, [], `services with database calls and no MOCK_REGISTRY entry: ${missing}`);
 });
 
-Deno.test("every registry entry is a service directory", () => {
+test("every registry entry is a service directory", () => {
 	const stray = MOCK_DOMAINS.filter((domain) => !SCANS.has(domain));
 	assertEquals(
 		stray,
@@ -115,7 +117,7 @@ Deno.test("every registry entry is a service directory", () => {
 	);
 });
 
-Deno.test("each entry's liveImplemented matches whether its code reaches the database", () => {
+test("each entry's liveImplemented matches whether its code reaches the database", () => {
 	for (const domain of MOCK_DOMAINS) {
 		const found = SCANS.get(domain)?.touchesDb ?? false;
 		assertEquals(
@@ -128,7 +130,7 @@ Deno.test("each entry's liveImplemented matches whether its code reaches the dat
 	}
 });
 
-Deno.test("each entry's gates are the predicates its code consults (none when gate is null)", () => {
+test("each entry's gates are the predicates its code consults (none when gate is null)", () => {
 	for (const domain of MOCK_DOMAINS) {
 		const { gate, alsoGatedBy = [] } = MOCK_REGISTRY[domain];
 		const declared = gate ? [gate, ...alsoGatedBy].sort() : [...alsoGatedBy];
@@ -147,7 +149,7 @@ Deno.test("each entry's gates are the predicates its code consults (none when ga
 // #endregion
 
 // #region Entry shape
-Deno.test("an always-live entry says why, and has no fixture road", () => {
+test("an always-live entry says why, and has no fixture road", () => {
 	for (const domain of MOCK_DOMAINS) {
 		const info = MOCK_REGISTRY[domain];
 		if (info.gate) continue;
@@ -157,7 +159,7 @@ Deno.test("an always-live entry says why, and has no fixture road", () => {
 	}
 });
 
-Deno.test("a gated entry names what its gate covers", () => {
+test("a gated entry names what its gate covers", () => {
 	for (const domain of MOCK_DOMAINS) {
 		const info = MOCK_REGISTRY[domain];
 		if (!info.gate) continue;
@@ -166,13 +168,13 @@ Deno.test("a gated entry names what its gate covers", () => {
 	}
 });
 
-Deno.test("every fixture module the registry names exists", () => {
+test("every fixture module the registry names exists", () => {
 	for (const domain of MOCK_DOMAINS) {
 		for (const module of MOCK_REGISTRY[domain].modules) {
 			const url = new URL(module, BACKEND);
 			let exists = false;
 			try {
-				exists = Deno.statSync(url).isFile;
+				exists = statSync(url).isFile();
 			} catch { /* reported below */ }
 			assert(exists, `${domain}: ${module} does not exist under packages/backend/`);
 		}
@@ -181,8 +183,8 @@ Deno.test("every fixture module the registry names exists", () => {
 // #endregion
 
 // #region No dead flag
-Deno.test("every *_BACKEND_LIVE the server reads is some entry's gate", () => {
-	const env = Deno.readTextFileSync(new URL("core/env.ts", BACKEND));
+test("every *_BACKEND_LIVE the server reads is some entry's gate", () => {
+	const env = readFileSync(new URL("core/env.ts", BACKEND), "utf8");
 	const read = [...env.matchAll(/firstEnv\("([A-Z_]+_BACKEND_LIVE)"\)/g)].map((m) => m[1]).sort();
 	const used = new Set(USED_GATES);
 	assert(read.length > 0, "env.ts reads the backend gates");
@@ -190,8 +192,8 @@ Deno.test("every *_BACKEND_LIVE the server reads is some entry's gate", () => {
 	assertEquals(dead, [], `flags env.ts reads that gate no registry domain: ${dead}`);
 });
 
-Deno.test("every predicate core/supabase.ts exports is consulted by a service", () => {
-	const supabase = code(Deno.readTextFileSync(new URL("core/supabase.ts", BACKEND)));
+test("every predicate core/supabase.ts exports is consulted by a service", () => {
+	const supabase = code(readFileSync(new URL("core/supabase.ts", BACKEND), "utf8"));
 	const exported = [...supabase.matchAll(/export function is([A-Z][A-Za-z]*)BackendLive\(/g)]
 		.map((m) => gateOfPredicate(m[1]));
 	const consulted = new Set([...SCANS.values()].flatMap((s) => s.gates));
@@ -199,8 +201,8 @@ Deno.test("every predicate core/supabase.ts exports is consulted by a service", 
 	assertEquals(dead, [], `predicates no service consults: ${dead}`);
 });
 
-Deno.test(".env.example offers exactly the gates the registry uses", () => {
-	const example = Deno.readTextFileSync(new URL(".env.example", REPO));
+test(".env.example offers exactly the gates the registry uses", () => {
+	const example = readFileSync(new URL(".env.example", REPO), "utf8");
 	const offered = [...example.matchAll(/^([A-Z_]+_BACKEND_LIVE)=/gm)].map((m) => m[1]).sort();
 	assertEquals(offered, [...USED_GATES].sort());
 });

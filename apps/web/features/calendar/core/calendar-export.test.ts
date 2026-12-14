@@ -8,6 +8,7 @@ import {
 	exportFacets,
 	selectForExport,
 } from "./calendar-export.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.UTC(2026, 9, 23, 12);
 const H = 3_600_000;
@@ -68,7 +69,7 @@ function ids(criteria: Partial<ExportCriteria>): string[] {
 }
 
 // #region Facets
-Deno.test("facets list only what unmasked entries contain, in first-seen order", () => {
+test("facets list only what unmasked entries contain, in first-seen order", () => {
 	const facets = exportFacets(EVENTS);
 	assertEquals(facets.kinds, ["sync", "deadline", "general"]);
 	assertEquals(facets.statuses, ["confirmed", "tentative"]);
@@ -81,35 +82,35 @@ Deno.test("facets list only what unmasked entries contain, in first-seen order",
 // #endregion
 
 // #region Selection
-Deno.test("a masked block is never selected, only counted", () => {
+test("a masked block is never selected, only counted", () => {
 	const all = selectForExport(EVENTS, ALL, NOW);
 	assertEquals(all.events.map((e) => e.id), ["past", "live", "due", "file"]);
 	assertEquals(all.withheld, 1);
 });
 
-Deno.test("upcoming includes what is in progress, and past is everything that has ended", () => {
+test("upcoming includes what is in progress, and past is everything that has ended", () => {
 	assertEquals(ids({ range: "upcoming" }), ["live", "due", "file"]);
 	assertEquals(ids({ range: "past" }), ["past"]);
 });
 
-Deno.test("a custom range keeps entries that overlap it, instants included", () => {
+test("a custom range keeps entries that overlap it, instants included", () => {
 	assertEquals(ids({ range: "custom", from: NOW + 72 * H, to: NOW + 72 * H }), ["due"]);
 	assertEquals(ids({ range: "custom", from: NOW, to: NOW + 80 * H }), ["live", "due"]);
 });
 
-Deno.test("each filter narrows, and they combine", () => {
+test("each filter narrows, and they combine", () => {
 	assertEquals(ids({ kinds: ["sync"] }), ["past", "live"]);
 	assertEquals(ids({ statuses: ["tentative"] }), ["live"]);
 	assertEquals(ids({ organiser: "inesduarte" }), ["past"]);
 	assertEquals(ids({ kinds: ["sync"], range: "upcoming" }), ["live"]);
 });
 
-Deno.test("the calendars filter is a layer switch and never drops an entry with no calendar", () => {
+test("the calendars filter is a layer switch and never drops an entry with no calendar", () => {
 	assertEquals(ids({ sources: ["projective"] }), ["past", "due", "file"]);
 	assertEquals(ids({ sources: [] }), ["file"]);
 });
 
-Deno.test("a custom range is usable only with both ends in order", () => {
+test("a custom range is usable only with both ends in order", () => {
 	assertEquals(customRangeError(ALL), null);
 	assertEquals(customRangeError({ ...ALL, range: "custom" }), "Choose both a start and an end.");
 	assertEquals(
@@ -121,7 +122,7 @@ Deno.test("a custom range is usable only with both ends in order", () => {
 // #endregion
 
 // #region Files
-Deno.test("each format is named by the day and carries its own media type", () => {
+test("each format is named by the day and carries its own media type", () => {
 	const chosen = selectForExport(EVENTS, ALL, NOW).events;
 	const context = { timezone: TZ, now: NOW, origin: "https://projective.test" };
 

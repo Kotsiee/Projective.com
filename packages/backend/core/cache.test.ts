@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertNotEquals, assertRejects, assertThrows } from "@std/assert";
 import { ArcCache, cacheKey, tenantPrefix } from "./cache.ts";
+import { test } from "@projective/testing";
 
 /**
  * cache_test — the ARC policy and the tenant-scoping rule, proven by execution.
@@ -13,35 +14,35 @@ import { ArcCache, cacheKey, tenantPrefix } from "./cache.ts";
 
 // #region Keys
 
-Deno.test("cacheKey is order-independent over object keys", () => {
+test("cacheKey is order-independent over object keys", () => {
 	const tenant = { userId: "u1", contextId: "" };
 	const a = cacheKey(tenant, "projects.list", { view: "all", scope: "x", limit: 20 });
 	const b = cacheKey(tenant, "projects.list", { limit: 20, scope: "x", view: "all" });
 	assertEquals(a, b);
 });
 
-Deno.test("cacheKey preserves array order — order is semantic in these params", () => {
+test("cacheKey preserves array order — order is semantic in these params", () => {
 	const tenant = { userId: "u1", contextId: "" };
 	const a = cacheKey(tenant, "submissions", { path: ["stage-1", "ivy"] });
 	const b = cacheKey(tenant, "submissions", { path: ["ivy", "stage-1"] });
 	assertNotEquals(a, b);
 });
 
-Deno.test("cacheKey treats an omitted optional and an explicit undefined as one request", () => {
+test("cacheKey treats an omitted optional and an explicit undefined as one request", () => {
 	const tenant = { userId: "u1", contextId: "" };
 	const a = cacheKey(tenant, "projects.files", { projectId: "p", channelId: undefined });
 	const b = cacheKey(tenant, "projects.files", { projectId: "p" });
 	assertEquals(a, b);
 });
 
-Deno.test("cacheKey keeps null distinct from absent — null means project scope here", () => {
+test("cacheKey keeps null distinct from absent — null means project scope here", () => {
 	const tenant = { userId: "u1", contextId: "" };
 	const withNull = cacheKey(tenant, "projects.files", { projectId: "p", channelId: null });
 	const without = cacheKey(tenant, "projects.files", { projectId: "p" });
 	assertNotEquals(withNull, without);
 });
 
-Deno.test("cacheKey distinguishes values held in internal slots, not own properties", () => {
+test("cacheKey distinguishes values held in internal slots, not own properties", () => {
 	// `Object.entries` returns [] for a Date, a Map and a Set, so without explicit branches all three
 	// serialise to `{}` and two different ranges collapse onto ONE key — serving January's rows to a
 	// June request for the whole TTL, with no error and no way to see it from a call site.
@@ -57,7 +58,7 @@ Deno.test("cacheKey distinguishes values held in internal slots, not own propert
 	assertNotEquals(cacheKey(t, "ns", new Set([1, 2])), cacheKey(t, "ns", new Set([1, 3])));
 });
 
-Deno.test("cacheKey is stable for equal Dates, Maps and Sets regardless of insertion order", () => {
+test("cacheKey is stable for equal Dates, Maps and Sets regardless of insertion order", () => {
 	const t = { userId: "u1", contextId: "" };
 	assertEquals(cacheKey(t, "ns", new Date(0)), cacheKey(t, "ns", new Date(0)));
 	assertEquals(
@@ -67,13 +68,13 @@ Deno.test("cacheKey is stable for equal Dates, Maps and Sets regardless of inser
 	assertEquals(cacheKey(t, "ns", new Set([1, 2])), cacheKey(t, "ns", new Set([2, 1])));
 });
 
-Deno.test("cacheKey does not throw on an Invalid Date", () => {
+test("cacheKey does not throw on an Invalid Date", () => {
 	// `toISOString()` throws on one; `getTime()` yields NaN, which serialises fine.
 	const t = { userId: "u1", contextId: "" };
 	assertEquals(typeof cacheKey(t, "ns", new Date("nonsense")), "string");
 });
 
-Deno.test("cacheKey separates tenants, contexts, and namespaces", () => {
+test("cacheKey separates tenants, contexts, and namespaces", () => {
 	const params = { projectId: "p" };
 	const userA = cacheKey({ userId: "a", contextId: "" }, "projects.detail", params);
 	const userB = cacheKey({ userId: "b", contextId: "" }, "projects.detail", params);
@@ -84,7 +85,7 @@ Deno.test("cacheKey separates tenants, contexts, and namespaces", () => {
 	assertNotEquals(userA, otherNs, "two endpoints with identical params must not collide");
 });
 
-Deno.test("a user id cannot be crafted to collide with another tenant's key", () => {
+test("a user id cannot be crafted to collide with another tenant's key", () => {
 	// The delimiter is a byte no id in this system can contain, so no choice of `userId` lets one
 	// tenant's key be spelled by another.
 	const honest = cacheKey({ userId: "a", contextId: "team-1" }, "ns", 1);
@@ -92,14 +93,14 @@ Deno.test("a user id cannot be crafted to collide with another tenant's key", ()
 	assertNotEquals(honest, attacker);
 });
 
-Deno.test("tenantPrefix matches that tenant's keys and no other's", () => {
+test("tenantPrefix matches that tenant's keys and no other's", () => {
 	const mine = { userId: "u1", contextId: "" };
 	const theirs = { userId: "u2", contextId: "" };
 	assert(cacheKey(mine, "ns", 1).startsWith(tenantPrefix(mine)));
 	assert(!cacheKey(theirs, "ns", 1).startsWith(tenantPrefix(mine)));
 });
 
-Deno.test("tenantPrefix does not match a user whose id merely starts with the same characters", () => {
+test("tenantPrefix does not match a user whose id merely starts with the same characters", () => {
 	// `u1` must not clear `u10`'s entries. The trailing delimiter in the prefix is what prevents it.
 	const shortId = { userId: "u1", contextId: "" };
 	const longerId = { userId: "u10", contextId: "" };
@@ -110,7 +111,7 @@ Deno.test("tenantPrefix does not match a user whose id merely starts with the sa
 
 // #region Construction
 
-Deno.test("refuses a capacity or TTL that would silently disable the cache", () => {
+test("refuses a capacity or TTL that would silently disable the cache", () => {
 	assertThrows(() => new ArcCache({ maxEntries: 0, ttlMs: 1000 }));
 	assertThrows(() => new ArcCache({ maxEntries: 4, ttlMs: 0 }));
 });
@@ -119,7 +120,7 @@ Deno.test("refuses a capacity or TTL that would silently disable the cache", () 
 
 // #region Basic behaviour
 
-Deno.test("stores and returns a value; a miss is undefined", () => {
+test("stores and returns a value; a miss is undefined", () => {
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 1000 });
 	cache.set("a", "A");
 	assertEquals(cache.get("a"), "A");
@@ -129,7 +130,7 @@ Deno.test("stores and returns a value; a miss is undefined", () => {
 	assertEquals(stats.misses, 1);
 });
 
-Deno.test("never exceeds maxEntries resident, under sustained insertion", () => {
+test("never exceeds maxEntries resident, under sustained insertion", () => {
 	const cache = new ArcCache<number>({ maxEntries: 8, ttlMs: 60_000 });
 	for (let i = 0; i < 500; i++) {
 		cache.set(`k${i}`, i);
@@ -137,7 +138,7 @@ Deno.test("never exceeds maxEntries resident, under sustained insertion", () => 
 	}
 });
 
-Deno.test("bounds the resident set even when keys are re-touched, promoting into t2", () => {
+test("bounds the resident set even when keys are re-touched, promoting into t2", () => {
 	const cache = new ArcCache<number>({ maxEntries: 8, ttlMs: 60_000 });
 	for (let i = 0; i < 300; i++) {
 		const key = `k${i % 40}`;
@@ -147,7 +148,7 @@ Deno.test("bounds the resident set even when keys are re-touched, promoting into
 	}
 });
 
-Deno.test("expires an entry past its TTL and reports it as an expiration", () => {
+test("expires an entry past its TTL and reports it as an expiration", () => {
 	let clock = 1_000;
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 100, now: () => clock });
 	cache.set("a", "A");
@@ -158,7 +159,7 @@ Deno.test("expires an entry past its TTL and reports it as an expiration", () =>
 	assertEquals(cache.stats().expirations, 1);
 });
 
-Deno.test("an expired entry is re-settable and serves the fresh value", () => {
+test("an expired entry is re-settable and serves the fresh value", () => {
 	let clock = 0;
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 100, now: () => clock });
 	cache.set("a", "stale");
@@ -168,7 +169,7 @@ Deno.test("an expired entry is re-settable and serves the fresh value", () => {
 	assertEquals(cache.get("a"), "fresh");
 });
 
-Deno.test("expiry on a nearly-empty cache does not evict live neighbours", () => {
+test("expiry on a nearly-empty cache does not evict live neighbours", () => {
 	// The regression this pins. Expiry used to demote the aged-out key into a ghost list, which is
 	// capacity evidence the cache had not actually produced: with 5 entries in a 512-slot cache the
 	// refresh of an expired key hit ARC's Case II, called REPLACE, and evicted one of the four live
@@ -197,7 +198,7 @@ Deno.test("expiry on a nearly-empty cache does not evict live neighbours", () =>
 	);
 });
 
-Deno.test("a full cache still evicts on a ghost hit — the guard is fullness, not a disable", () => {
+test("a full cache still evicts on a ghost hit — the guard is fullness, not a disable", () => {
 	// The other half: the fullness guard must not turn REPLACE off. With the cache genuinely at
 	// capacity, re-admitting a ghosted key still has to displace something.
 	const cache = new ArcCache<number>({ maxEntries: 4, ttlMs: 60_000 });
@@ -210,7 +211,7 @@ Deno.test("a full cache still evicts on a ghost hit — the guard is fullness, n
 	assert(cache.stats().evictions > 0, "a full cache under churn must be evicting");
 });
 
-Deno.test("delete removes a key from resident and ghost lists alike", () => {
+test("delete removes a key from resident and ghost lists alike", () => {
 	const cache = new ArcCache<string>({ maxEntries: 2, ttlMs: 60_000 });
 	cache.set("a", "A");
 	cache.delete("a");
@@ -221,7 +222,7 @@ Deno.test("delete removes a key from resident and ghost lists alike", () => {
 
 // #region The property ARC exists for
 
-Deno.test("scan resistance: a long one-shot scan does not evict the hot working set", () => {
+test("scan resistance: a long one-shot scan does not evict the hot working set", () => {
 	// This is the test that separates ARC from LRU. The working set is touched TWICE so it is
 	// promoted to `t2`; the scan is 400 distinct keys each touched once, which is 50x the capacity.
 	// Under LRU the working set is gone. Under ARC `t2` is defended.
@@ -243,7 +244,7 @@ Deno.test("scan resistance: a long one-shot scan does not evict the hot working 
 	);
 });
 
-Deno.test("a plain-LRU baseline fails the same scan, confirming the test has teeth", () => {
+test("a plain-LRU baseline fails the same scan, confirming the test has teeth", () => {
 	// Guards against the test above passing for the wrong reason. If this baseline ever survives,
 	// the scan is too short to be a scan and the assertion above proves nothing.
 	const capacity = 8;
@@ -266,7 +267,7 @@ Deno.test("a plain-LRU baseline fails the same scan, confirming the test has tee
 	assertEquals(survivors.length, 0, "an LRU must lose the working set to this scan");
 });
 
-Deno.test("a pure scan does NOT move p — a scan is not evidence about the working set", () => {
+test("a pure scan does NOT move p — a scan is not evidence about the working set", () => {
 	// Worth pinning, because it is the behaviour that made the first version of the test below wrong.
 	// With `b1` empty and `t1` full, ARC's Case IV(i) evicts from `t1` outright and records no ghost,
 	// so a one-shot scan produces no ghost hits and no adaptation. That is correct: a scan should
@@ -277,7 +278,7 @@ Deno.test("a pure scan does NOT move p — a scan is not evidence about the work
 	assertEquals(cache.stats().ghostHits, 0);
 });
 
-Deno.test("adapts p upward when recency is repeatedly under-served", () => {
+test("adapts p upward when recency is repeatedly under-served", () => {
 	// To exercise adaptation the ghost lists have to be reachable, which needs `t2` occupied so that
 	// `|t1| + |b1| < c` and evictions route through REPLACE (recording a ghost) rather than through
 	// the ghostless Case IV(i) branch. So: promote a small frequent set, then cycle a recency set
@@ -300,7 +301,7 @@ Deno.test("adapts p upward when recency is repeatedly under-served", () => {
 	assert(cache.stats().p > 0, "p should have adapted away from its initial 0");
 });
 
-Deno.test("adapts p downward when the frequent set is the one being evicted", () => {
+test("adapts p downward when the frequent set is the one being evicted", () => {
 	// The mirror of the test above: a `b2` ghost hit means frequency was under-weighted, so `p` — the
 	// target size of the RECENCY list — must shrink to give `t2` more room.
 	const cache = new ArcCache<number>({ maxEntries: 4, ttlMs: 60_000 });
@@ -334,7 +335,7 @@ Deno.test("adapts p downward when the frequent set is the one being evicted", ()
 	);
 });
 
-Deno.test("p never leaves [0, maxEntries]", () => {
+test("p never leaves [0, maxEntries]", () => {
 	const capacity = 6;
 	const cache = new ArcCache<number>({ maxEntries: capacity, ttlMs: 60_000 });
 	for (let i = 0; i < 2000; i++) {
@@ -345,7 +346,7 @@ Deno.test("p never leaves [0, maxEntries]", () => {
 	}
 });
 
-Deno.test("the directory (resident + ghosts) stays bounded at 2x capacity", () => {
+test("the directory (resident + ghosts) stays bounded at 2x capacity", () => {
 	const capacity = 6;
 	const cache = new ArcCache<number>({ maxEntries: capacity, ttlMs: 60_000 });
 	for (let i = 0; i < 1000; i++) cache.set(`k${i}`, i);
@@ -358,7 +359,7 @@ Deno.test("the directory (resident + ghosts) stays bounded at 2x capacity", () =
 
 // #region Tenant isolation
 
-Deno.test("clearTenant drops only the named tenant's entries", () => {
+test("clearTenant drops only the named tenant's entries", () => {
 	const cache = new ArcCache<string>({ maxEntries: 32, ttlMs: 60_000 });
 	const mine = { userId: "u1", contextId: "" };
 	const theirs = { userId: "u2", contextId: "" };
@@ -373,7 +374,7 @@ Deno.test("clearTenant drops only the named tenant's entries", () => {
 	assertEquals(cache.get(theirsKey), "THEIRS");
 });
 
-Deno.test("two tenants asking the identical question never share an answer", () => {
+test("two tenants asking the identical question never share an answer", () => {
 	// The disclosure this cache could cause if keys omitted identity, stated as a test.
 	const cache = new ArcCache<string>({ maxEntries: 32, ttlMs: 60_000 });
 	const question = { projectId: "p-1", channelId: null };
@@ -384,7 +385,7 @@ Deno.test("two tenants asking the identical question never share an answer", () 
 	assertEquals(cache.get(mallory), undefined, "mallory must miss and be forced through RLS");
 });
 
-Deno.test("switching acting context does not serve the previous context's answer", () => {
+test("switching acting context does not serve the previous context's answer", () => {
 	const cache = new ArcCache<string>({ maxEntries: 32, ttlMs: 60_000 });
 	const question = { view: "all" };
 	const personal = cacheKey({ userId: "u1", contextId: "" }, "projects.list", question);
@@ -397,7 +398,7 @@ Deno.test("switching acting context does not serve the previous context's answer
 
 // #region Read-through
 
-Deno.test("through computes on a miss and serves from cache on the next call", async () => {
+test("through computes on a miss and serves from cache on the next call", async () => {
 	const cache = new ArcCache<number>({ maxEntries: 4, ttlMs: 60_000 });
 	let computed = 0;
 	const compute = () => {
@@ -409,7 +410,7 @@ Deno.test("through computes on a miss and serves from cache on the next call", a
 	assertEquals(computed, 1, "the second call must not recompute");
 });
 
-Deno.test("through recomputes once the TTL has passed", async () => {
+test("through recomputes once the TTL has passed", async () => {
 	let clock = 0;
 	const cache = new ArcCache<number>({ maxEntries: 4, ttlMs: 100, now: () => clock });
 	let computed = 0;
@@ -423,7 +424,7 @@ Deno.test("through recomputes once the TTL has passed", async () => {
 	assertEquals(computed, 2);
 });
 
-Deno.test("a rejected compute is not cached and does not poison the key", async () => {
+test("a rejected compute is not cached and does not poison the key", async () => {
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 60_000 });
 	let attempt = 0;
 	const compute = () => {
@@ -457,7 +458,7 @@ function deferredCompute<T>() {
 	};
 }
 
-Deno.test("concurrent misses on one key share one compute", async () => {
+test("concurrent misses on one key share one compute", async () => {
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 60_000 });
 	const { started, compute } = deferredCompute<string>();
 	const first = cache.through("k", compute);
@@ -469,7 +470,7 @@ Deno.test("concurrent misses on one key share one compute", async () => {
 	assertEquals(started.length, 1);
 });
 
-Deno.test("a flight's rejection reaches only its own callers, and the next miss recomputes", async () => {
+test("a flight's rejection reaches only its own callers, and the next miss recomputes", async () => {
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 60_000 });
 	const { started, compute } = deferredCompute<string>();
 	const first = cache.through("k", compute);
@@ -490,7 +491,7 @@ Deno.test("a flight's rejection reaches only its own callers, and the next miss 
 	assertEquals(await cache.through("s", () => Promise.resolve("ok")), "ok");
 });
 
-Deno.test("an invalidation during a flight: later reads start afresh, the older answer is not stored", async () => {
+test("an invalidation during a flight: later reads start afresh, the older answer is not stored", async () => {
 	// A read that began before a write must not answer a read issued after it (the write's
 	// invalidation is what promises the next GET sees the mutation), nor be cached over the fresh one.
 	const cache = new ArcCache<string>({ maxEntries: 4, ttlMs: 60_000 });

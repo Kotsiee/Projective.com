@@ -10,9 +10,10 @@ import {
 	formatMoney as typesFormatMoney,
 } from "@projective/types/finance/format";
 import { currencyExponent, formatMoney, fxRateLabel, spokenMoneyLabel } from "./currency-store.ts";
+import { test } from "@projective/testing";
 
 // #region One function
-Deno.test("the store re-exports the types leaf's formatMoney and currencyExponent", () => {
+test("the store re-exports the types leaf's formatMoney and currencyExponent", () => {
 	assertStrictEquals(formatMoney, typesFormatMoney);
 	assertStrictEquals(currencyExponent, typesExponent);
 });
@@ -29,14 +30,14 @@ const RATE_ROWS: readonly [number, string][] = [
 ];
 
 for (const [rate, text] of RATE_ROWS) {
-	Deno.test(`fxRateLabel(${rate}) is ${text}`, () => {
+	test(`fxRateLabel(${rate}) is ${text}`, () => {
 		assertEquals(fxRateLabel(rate), text);
 	});
 }
 // #endregion
 
 // #region The spoken label
-Deno.test("spokenMoneyLabel names the estimate, then the agreed figure and the rate", () => {
+test("spokenMoneyLabel names the estimate, then the agreed figure and the rate", () => {
 	assertEquals(
 		spokenMoneyLabel("£78.50", { display: "€90.00", currency: "EUR" }, 0.872222),
 		"approximately £78.50, converted from €90.00 EUR at a rate of 0.872222",
@@ -48,11 +49,11 @@ Deno.test("spokenMoneyLabel names the estimate, then the agreed figure and the r
 	);
 });
 
-Deno.test("a figure with no origin speaks its own text", () => {
+test("a figure with no origin speaks its own text", () => {
 	assertEquals(spokenMoneyLabel("£78.50", null, 1), "£78.50");
 });
 
-Deno.test("spokenMoneyLabel says a sign as a word, so a debit is never heard as a credit", () => {
+test("spokenMoneyLabel says a sign as a word, so a debit is never heard as a credit", () => {
 	assertEquals(spokenMoneyLabel("£2,059.06", null, 1, null, "en-GB", "−"), "minus £2,059.06");
 	assertEquals(spokenMoneyLabel("£4,106.30", null, 1, null, "en-GB", "+"), "plus £4,106.30");
 	assertEquals(spokenMoneyLabel("£12.00", null, 1, null, "en-GB", null), "£12.00");
@@ -87,7 +88,7 @@ Deno.test("spokenMoneyLabel says a sign as a word, so a debit is never heard as 
 // #endregion
 
 // #region The estimate (Decision #337, ruling M5 (f))
-Deno.test("spokenMoneyLabel states a converted figure's rate date, and that it is stale", () => {
+test("spokenMoneyLabel states a converted figure's rate date, and that it is stale", () => {
 	assertEquals(
 		spokenMoneyLabel("£78.50", { display: "€90.00", currency: "EUR" }, 0.872222, {
 			estimated: true,
@@ -99,7 +100,7 @@ Deno.test("spokenMoneyLabel states a converted figure's rate date, and that it i
 	);
 });
 
-Deno.test("spokenMoneyLabel states a total's estimate and the currencies it leaves out", () => {
+test("spokenMoneyLabel states a total's estimate and the currencies it leaves out", () => {
 	assertEquals(
 		spokenMoneyLabel("£1,234.56", null, 1, {
 			estimated: true,

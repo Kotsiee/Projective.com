@@ -10,6 +10,7 @@ import {
 import { ArticlesIndexView, indexSummary } from "./ArticlesIndexView.tsx";
 import { ArticleReaderView } from "./ArticleReaderView.tsx";
 import { ArticleMissingView } from "./ArticleMissingView.tsx";
+import { test } from "@projective/testing";
 
 /**
  * The article surfaces as the server renders them (P6): exactly one `<h1>`, the landmarks and roles a
@@ -45,7 +46,7 @@ const StaticDocument = (props: DocumentPageProps) => (
 );
 
 // #region Index
-Deno.test("index: one h1, a lead, two features and the grid, every picture's box reserved", async () => {
+test("index: one h1, a lead, two features and the grid, every picture's box reserved", async () => {
 	const html = renderToString(<ArticlesIndexView index={await index()} />);
 	assertEquals(count(html, "<h1"), 1);
 	assertEquals(count(html, 'class="artl-tile artl-tile--lead"'), 1);
@@ -76,7 +77,7 @@ Deno.test("index: one h1, a lead, two features and the grid, every picture's box
 	assert(count(html, "artl-meta__sep") > 0);
 });
 
-Deno.test("index: the topic filter is a nav of links whose chosen chips are aria-current", async () => {
+test("index: the topic filter is a nav of links whose chosen chips are aria-current", async () => {
 	const filtered = await index(["value-pricing"]);
 	const html = renderToString(<ArticlesIndexView index={filtered} />);
 	assertMatch(html, /<nav class="artl-topics" aria-labelledby="artl-topics-label">/);
@@ -96,7 +97,7 @@ Deno.test("index: the topic filter is a nav of links whose chosen chips are aria
 	);
 });
 
-Deno.test("index: nothing matching is an empty state that offers every topic, still one h1", () => {
+test("index: nothing matching is an empty state that offers every topic, still one h1", () => {
 	const empty: EditorialArticleIndex = {
 		topics: ["escrow-and-trust"],
 		items: [],
@@ -120,7 +121,7 @@ Deno.test("index: nothing matching is an empty state that offers every topic, st
 	assertEquals(count(html, "artl-pager"), 0);
 });
 
-Deno.test("index: a later page is the grid alone, with a pager keeping the filter", async () => {
+test("index: a later page is the grid alone, with a pager keeping the filter", async () => {
 	const many = await index();
 	const html = renderToString(
 		<ArticlesIndexView index={{ ...many, page: 2, pageCount: 3, topics: ["agile-delivery"] }} />,
@@ -135,7 +136,7 @@ Deno.test("index: a later page is the grid alone, with a pager keeping the filte
 // #endregion
 
 // #region Reader
-Deno.test("reader: one h1, the article landmark, the TOC nav, the byline address and the cover", async () => {
+test("reader: one h1, the article landmark, the TOC nav, the byline address and the cover", async () => {
 	const result = await EditorialArticlesBackendService.article("no-hold-no-work", fixture);
 	assert(result.ok && result.data);
 	const page = result.data;
@@ -175,7 +176,7 @@ Deno.test("reader: one h1, the article landmark, the TOC nav, the byline address
 	}
 });
 
-Deno.test("reader: exactly one call to action, inside the reading, guest-aware", async () => {
+test("reader: exactly one call to action, inside the reading, guest-aware", async () => {
 	const result = await EditorialArticlesBackendService.article("agile-delivery-in-stages", fixture);
 	assert(result.ok && result.data);
 	const guest = renderToString(
@@ -201,7 +202,7 @@ Deno.test("reader: exactly one call to action, inside the reading, guest-aware",
 	assertMatch(member, /href="\/projects\?create=1"/);
 });
 
-Deno.test("reader: the footer holds the author, the topics as filter links and related reading", async () => {
+test("reader: the footer holds the author, the topics as filter links and related reading", async () => {
 	const result = await EditorialArticlesBackendService.article(
 		"ending-a-stage-early-fairly",
 		fixture,
@@ -218,7 +219,7 @@ Deno.test("reader: the footer holds the author, the topics as filter links and r
 	assertMatch(html, /href="\/articles"[^>]*>.*All articles/s);
 });
 
-Deno.test("reader: an address with no visible article is a notice in the reading frame, one h1", () => {
+test("reader: an address with no visible article is a notice in the reading frame, one h1", () => {
 	const html = renderToString(<ArticleMissingView carrier={<i class="probe-carrier" />} />);
 	assertEquals(count(html, /<h1[\s>]/), 1);
 	assertMatch(html, /class="ui-doc artl-notice"/);

@@ -7,6 +7,7 @@ import {
 import type { PdfBlock } from "../../core/pdf.ts";
 import { renderPdf } from "../../core/pdf.ts";
 import { disputeSummaryDocument, disputeSummaryFilename } from "./dispute-summary-pdf.ts";
+import { test } from "@projective/testing";
 
 /*
  * The case summary PDF (PROJECTS EX3): it must name the case, the sides as the ticket's (never "claimant"),
@@ -107,7 +108,7 @@ function text(blocks: PdfBlock[]): string[] {
 }
 // #endregion
 
-Deno.test("the summary names the case, its sides, timeline, offers, ruling and the vault's hash", () => {
+test("the summary names the case, its sides, timeline, offers, ruling and the vault's hash", () => {
 	const doc = disputeSummaryDocument(CASE, VAULT);
 	const lines = text(doc.blocks);
 	for (
@@ -133,7 +134,7 @@ Deno.test("the summary names the case, its sides, timeline, offers, ruling and t
 	assertEquals(lines.filter((l) => l.startsWith("The checkout flow")).length > 0, true);
 });
 
-Deno.test("with no vault for its reader the summary leaves the vault out, and the file still renders", () => {
+test("with no vault for its reader the summary leaves the vault out, and the file still renders", () => {
 	const lines = text(disputeSummaryDocument(CASE, null).blocks);
 	assert(!lines.includes("Evidence Vault"));
 	const bytes = renderPdf(disputeSummaryDocument(CASE, VAULT));

@@ -32,6 +32,8 @@ import { locksQuote, quoteRow, withStandInPostgrest } from "./fx-quotes.testing.
 import { type BasketView, PROMO_NOT_APPLICABLE, promoExcludedLine } from "./live-basket.ts";
 import { PROCESSOR_ANSWERS } from "./PaymentBackendService.ts";
 import { type CheckoutTax, type CheckoutTaxInput, NO_TAX } from "./checkout-tax.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The checkout service: "wallet covers" counts only the wallet that pays (FCA N7), and a payment
@@ -75,7 +77,7 @@ function walletRoute(charge: MoneyView | null) {
 // #endregion
 
 // #region Wallet covers (N7)
-Deno.test("a GBP 80 item is not offered the wallet: the GBP wallet holds 50, and the EUR 100 never counts", () => {
+test("a GBP 80 item is not offered the wallet: the GBP wallet holds 50, and the EUR 100 never counts", () => {
 	const route = walletRoute(gbp(8_000));
 	assertEquals(route?.available, false);
 	assert(route?.reason?.includes("GBP wallet") && !route.reason.includes("€"));
@@ -91,7 +93,7 @@ Deno.test("a GBP 80 item is not offered the wallet: the GBP wallet holds 50, and
 	);
 });
 
-Deno.test("a GBP 40 item is offered the wallet, and the standing covers it", () => {
+test("a GBP 40 item is offered the wallet, and the standing covers it", () => {
 	assertEquals(walletRoute(gbp(4_000))?.available, true);
 	const standing = walletStandingOf(payingWalletOf(WALLETS, gbp(4_000)), WALLETS, MONEY);
 	assertEquals([standing.available.currency, standing.shortfall.minor, standing.covers], [
@@ -101,11 +103,11 @@ Deno.test("a GBP 40 item is offered the wallet, and the standing covers it", () 
 	]);
 });
 
-Deno.test("an item in a currency with no wallet has nothing to pay from", () => {
+test("an item in a currency with no wallet has nothing to pay from", () => {
 	assertEquals(payingWalletOf(WALLETS, { ...gbp(100), currency: "USD" })?.availableMinor, 0);
 });
 
-Deno.test("lines in two currencies have no paying wallet: refused, and never read as covering", () => {
+test("lines in two currencies have no paying wallet: refused, and never read as covering", () => {
 	assertEquals(payingWalletOf(WALLETS, null), null);
 	assertEquals(walletRoute(null)?.available, false);
 	const standing = walletStandingOf(null, WALLETS, MONEY);
@@ -371,14 +373,14 @@ function moneySwitchOn(): () => void {
 		FINANCE_BACKEND_LIVE: "true",
 		USE_MOCKS: "false",
 		VITE_USE_MOCKS: undefined,
-		SUPABASE_URL: Deno.env.get("SUPABASE_URL") ?? "http://127.0.0.1:59999",
-		SUPABASE_ANON_KEY: Deno.env.get("SUPABASE_ANON_KEY") ?? "anon-key",
+		SUPABASE_URL: process.env.SUPABASE_URL ?? "http://127.0.0.1:59999",
+		SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "anon-key",
 	};
-	const prior = new Map(Object.keys(vars).map((key) => [key, Deno.env.get(key)]));
+	const prior = new Map(Object.keys(vars).map((key) => [key, process.env[key]]));
 	const apply = (values: Iterable<[string, string | undefined]>) => {
 		for (const [key, value] of values) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	};
 	apply(Object.entries(vars));
@@ -514,7 +516,7 @@ const product = (id: string, minor: number, currency = "GBP"): Line => ({ id, mi
 // #endregion
 
 // #region The charge is what is checked (C8)
-Deno.test("C8: a moved rate moves the display total, not the charge, and the charge the buyer saw still pays", async () => {
+test("C8: a moved rate moves the display total, not the charge, and the charge the buyer saw still pays", async () => {
 	const world: World = { lines: [product("line-usd", 5_000, "USD")] };
 	await withCheckout(world, async (spy) => {
 		const before = await sessionOf();
@@ -542,7 +544,7 @@ Deno.test("C8: a moved rate moves the display total, not the charge, and the cha
 	});
 });
 
-Deno.test("price_changed: a charge that moved since the buyer saw it is refused before any money call", async () => {
+test("price_changed: a charge that moved since the buyer saw it is refused before any money call", async () => {
 	const world: World = { lines: [product("line-usd", 5_500, "USD")] };
 	await withCheckout(world, async (spy) => {
 		const result = await create(
@@ -554,7 +556,7 @@ Deno.test("price_changed: a charge that moved since the buyer saw it is refused 
 	});
 });
 
-Deno.test("price_changed: the same amount in another currency is not the charge the buyer saw", async () => {
+test("price_changed: the same amount in another currency is not the charge the buyer saw", async () => {
 	const world: World = { lines: [product("line-usd", 5_000, "USD")] };
 	await withCheckout(world, async (spy) => {
 		const result = await create(
@@ -565,7 +567,7 @@ Deno.test("price_changed: the same amount in another currency is not the charge 
 	});
 });
 
-Deno.test("a page that sends no expected charge is told to reload, and is never charged", async () => {
+test("a page that sends no expected charge is told to reload, and is never charged", async () => {
 	const world: World = { lines: [product("line-gbp", 4_000)] };
 	await withCheckout(world, async (spy) => {
 		const stale = payFor(world);
@@ -577,7 +579,7 @@ Deno.test("a page that sends no expected charge is told to reload, and is never 
 	});
 });
 
-Deno.test("N23: the on-account standing is read in the charge's currency, never the display one", async () => {
+test("N23: the on-account standing is read in the charge's currency, never the display one", async () => {
 	await withCheckout({ lines: [product("line-usd", 5_000, "USD")] }, async (spy) => {
 		await sessionOf();
 		assertEquals(spy.standings, ["USD"]);
@@ -586,7 +588,7 @@ Deno.test("N23: the on-account standing is read in the charge's currency, never 
 // #endregion
 
 // #region Promo codes (CO8)
-Deno.test("promo mismatch: a code that changed while the buyer paid is refused, never charged", async () => {
+test("promo mismatch: a code that changed while the buyer paid is refused, never charged", async () => {
 	const world: World = { lines: [product("line-gbp", 5_000)], promoCode: "SAVE10" };
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -604,7 +606,7 @@ Deno.test("promo mismatch: a code that changed while the buyer paid is refused, 
 	});
 });
 
-Deno.test("CO8: a promo beside a ticket line is refused before Stripe is touched", async () => {
+test("CO8: a promo beside a ticket line is refused before Stripe is touched", async () => {
 	const world: World = {
 		lines: [{
 			id: "line-ticket",
@@ -642,7 +644,7 @@ Deno.test("CO8: a promo beside a ticket line is refused before Stripe is touched
 	});
 });
 
-Deno.test("promoExcludedLine: tickets, revisions, seats and sessions take no code; products do; unselected lines don't count", () => {
+test("promoExcludedLine: tickets, revisions, seats and sessions take no code; products do; unselected lines don't count", () => {
 	const money = projector("GBP");
 	const line = (over: Partial<Line>) =>
 		itemOf(money, { id: "l", minor: 1_000, currency: "GBP", ...over });
@@ -663,7 +665,7 @@ Deno.test("promoExcludedLine: tickets, revisions, seats and sessions take no cod
 // #endregion
 
 // #region Attempt keys, cards and currencies
-Deno.test("a prior key replays the order it placed, before anything is read or charged", async () => {
+test("a prior key replays the order it placed, before anything is read or charged", async () => {
 	const world: World = {
 		lines: [product("line-gbp", 4_000)],
 		prior: {
@@ -685,7 +687,7 @@ Deno.test("a prior key replays the order it placed, before anything is read or c
 	});
 });
 
-Deno.test("card-id ownership: a card the owner does not hold is refused, never charged", async () => {
+test("card-id ownership: a card the owner does not hold is refused, never charged", async () => {
 	const world: World = { lines: [product("line-gbp", 4_000)], cards: [card("card-a")] };
 	await withCheckout(world, async (spy) => {
 		const expectedCharge = { minor: 4_000, currency: "GBP" };
@@ -705,7 +707,7 @@ Deno.test("card-id ownership: a card the owner does not hold is refused, never c
 	});
 });
 
-Deno.test("lines in two currencies are refused by the session's blockers, before any route is tried", async () => {
+test("lines in two currencies are refused by the session's blockers, before any route is tried", async () => {
 	const world: World = { lines: [product("line-gbp", 4_000), product("line-usd", 5_000, "USD")] };
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -719,7 +721,7 @@ Deno.test("lines in two currencies are refused by the session's blockers, before
 	});
 });
 
-Deno.test("a live card payment the rails could not resume is payment_in_progress, the code that keeps the key", async () => {
+test("a live card payment the rails could not resume is payment_in_progress, the code that keeps the key", async () => {
 	const world: World = {
 		lines: [product("line-gbp", 4_000)],
 		chargeCard: () =>
@@ -744,7 +746,7 @@ Deno.test("a live card payment the rails could not resume is payment_in_progress
 // #endregion
 
 // #region The checkoutPayment simulation (CO29)
-Deno.test("checkoutPayment: each processor answer replaces the card charge, and nothing reaches the rails", async () => {
+test("checkoutPayment: each processor answer replaces the card charge, and nothing reaches the rails", async () => {
 	const world: World = { lines: [product("line-gbp", 4_000)], cards: [card("card-a")] };
 	await withCheckout(world, async (spy) => {
 		const byCard = payFor(world, {
@@ -768,7 +770,7 @@ Deno.test("checkoutPayment: each processor answer replaces the card charge, and 
 	});
 });
 
-Deno.test("checkoutPayment: the door's PC409s replace the wallet order; the processor's leave it alone", async () => {
+test("checkoutPayment: the door's PC409s replace the wallet order; the processor's leave it alone", async () => {
 	const world: World = { lines: [product("line-gbp", 4_000)] };
 	await withCheckout(world, async (spy) => {
 		const byWallet = payFor(world, { expectedCharge: { minor: 4_000, currency: "GBP" } });
@@ -791,7 +793,7 @@ Deno.test("checkoutPayment: the door's PC409s replace the wallet order; the proc
 	});
 });
 
-Deno.test("checkoutPayment: a simulation never hides a real refusal", async () => {
+test("checkoutPayment: a simulation never hides a real refusal", async () => {
 	const world: World = { lines: [product("line-gbp", 4_500)] };
 	await withCheckout(world, async () => {
 		const stale = payFor(world, {
@@ -851,7 +853,7 @@ const usdOrder = (over: Partial<World> = {}): World => ({
 
 const IN_GBP = { expectedCharge: { minor: 4_060, currency: "GBP" } };
 
-Deno.test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD listing, and the read locks nothing", async () => {
+test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD listing, and the read locks nothing", async () => {
 	await withCheckout(usdOrder(), async (spy) => {
 		const session = await sessionOf();
 		assertEquals(
@@ -890,7 +892,7 @@ Deno.test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the U
 	});
 });
 
-Deno.test("GET gate (PRD-C31): reading a checkout in the buyer's own currency locks no quote", async () => {
+test("GET gate (PRD-C31): reading a checkout in the buyer's own currency locks no quote", async () => {
 	await withCheckout(usdOrder({ liveQuotes: true }), async () => {
 		const { value: session, calls } = await withStandInPostgrest(
 			() => sessionOf(),
@@ -918,7 +920,7 @@ Deno.test("GET gate (PRD-C31): reading a checkout in the buyer's own currency lo
 	});
 });
 
-Deno.test("#435: ?pay_in= the order's currency charges the listing price, with the conversion still on offer", async () => {
+test("#435: ?pay_in= the order's currency charges the listing price, with the conversion still on offer", async () => {
 	await withCheckout(usdOrder(), async () => {
 		const read = await CheckoutBackendService.session({ payIn: "usd" }, ACTOR);
 		assert(read.ok && read.data);
@@ -936,7 +938,7 @@ Deno.test("#435: ?pay_in= the order's currency charges the listing price, with t
 	});
 });
 
-Deno.test("#435: a refused preview leaves the order's currency, with the door's reason or none", async () => {
+test("#435: a refused preview leaves the order's currency, with the door's reason or none", async () => {
 	const stale = "Today's exchange rate isn't in yet.";
 	await withCheckout(usdOrder({ preview: () => ({ ok: false, reason: stale }) }), async () => {
 		const session = await sessionOf();
@@ -949,7 +951,7 @@ Deno.test("#435: a refused preview leaves the order's currency, with the door's 
 	});
 });
 
-Deno.test("#435: a same-currency order prices and locks nothing", async () => {
+test("#435: a same-currency order prices and locks nothing", async () => {
 	const world = usdOrder({ lines: [product("line-gbp", 4_000)] });
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -963,7 +965,7 @@ Deno.test("#435: a same-currency order prices and locks nothing", async () => {
 	});
 });
 
-Deno.test("#730: the wallet commit locks the quote at the confirmed figure, and the order is held to its USD total", async () => {
+test("#730: the wallet commit locks the quote at the confirmed figure, and the order is held to its USD total", async () => {
 	const world = usdOrder();
 	await withCheckout(world, async (spy) => {
 		const result = await create(payFor(world, IN_GBP));
@@ -988,7 +990,7 @@ Deno.test("#730: the wallet commit locks the quote at the confirmed figure, and 
 	});
 });
 
-Deno.test("#730: the card commit locks the quote, charges the GBP figure and binds the quote to the order", async () => {
+test("#730: the card commit locks the quote, charges the GBP figure and binds the quote to the order", async () => {
 	const world = usdOrder({ cards: [card("card-a")] });
 	await withCheckout(world, async (spy) => {
 		const result = await create(payFor(world, { provider: "card", cardId: "card-a", ...IN_GBP }));
@@ -1003,7 +1005,7 @@ Deno.test("#730: the card commit locks the quote, charges the GBP figure and bin
 	});
 });
 
-Deno.test("#730: a rate that moved since the page is price_changed naming the new figure, and nothing is charged", async () => {
+test("#730: a rate that moved since the page is price_changed naming the new figure, and nothing is charged", async () => {
 	const world = usdOrder({
 		cards: [card("card-a")],
 		lock: () => ({ ok: false, reason: null, changed: { minor: 4_100, currency: "GBP" } }),
@@ -1020,7 +1022,7 @@ Deno.test("#730: a rate that moved since the page is price_changed naming the ne
 	});
 });
 
-Deno.test("#730: a lock the door refuses says why; a conversion no longer offered names the order's own total", async () => {
+test("#730: a lock the door refuses says why; a conversion no longer offered names the order's own total", async () => {
 	const cases = [
 		["Today's rate isn't in yet.", "quote_expired", "isn't in yet"],
 		[null, "price_changed", formatMoney(5_000, "USD")],
@@ -1036,7 +1038,7 @@ Deno.test("#730: a lock the door refuses says why; a conversion no longer offere
 	}
 });
 
-Deno.test("#436: a quote a card payment already paid on is honoured past its window from the wallet", async () => {
+test("#436: a quote a card payment already paid on is honoured past its window from the wallet", async () => {
 	const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 	const world = usdOrder({
 		lock: () => ({ ok: true, quote: usdQuote({ expiresAt: past }), paid: true }),
@@ -1051,7 +1053,7 @@ Deno.test("#436: a quote a card payment already paid on is honoured past its win
 	});
 });
 
-Deno.test("#436: the read and the commit offer a paid quote only against the paying wallet's Available", async () => {
+test("#436: the read and the commit offer a paid quote only against the paying wallet's Available", async () => {
 	const world = usdOrder({ wallets: new Map([["GBP", 4_100], ["USD", 0]]) });
 	await withCheckout(world, async (spy) => {
 		await sessionOf();
@@ -1061,7 +1063,7 @@ Deno.test("#436: the read and the commit offer a paid quote only against the pay
 	});
 });
 
-Deno.test("#436: a paid quote never starts a second card payment", async () => {
+test("#436: a paid quote never starts a second card payment", async () => {
 	const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 	const paid = {
 		lock: (): QuoteLock => ({ ok: true, quote: usdQuote({ expiresAt: past }), paid: true }),
@@ -1083,7 +1085,7 @@ Deno.test("#436: a paid quote never starts a second card payment", async () => {
 	});
 });
 
-Deno.test("#435: a confirmed figure in the order's own currency pays the listing, and no quote is locked", async () => {
+test("#435: a confirmed figure in the order's own currency pays the listing, and no quote is locked", async () => {
 	const world = usdOrder();
 	await withCheckout(world, async (spy) => {
 		const result = await create(
@@ -1109,7 +1111,7 @@ const oneOff = (over: Partial<Line> = {}): Line => ({
 	...over,
 });
 
-Deno.test("a One-Off carrying its brief is paid from the wallet: the order door re-prices its unit", async () => {
+test("a One-Off carrying its brief is paid from the wallet: the order door re-prices its unit", async () => {
 	const world: World = { lines: [oneOff()] };
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -1127,7 +1129,7 @@ Deno.test("a One-Off carrying its brief is paid from the wallet: the order door 
 	});
 });
 
-Deno.test("a One-Off or Task with no brief is not refused as unpayable: it is sent back to its listing", async () => {
+test("a One-Off or Task with no brief is not refused as unpayable: it is sent back to its listing", async () => {
 	for (const kind of ["one_off_service", "single_service_task"] as const) {
 		const world: World = { lines: [oneOff({ kind, metadata: { requirements: "   " } })] };
 		await withCheckout(world, async (spy) => {
@@ -1142,7 +1144,7 @@ Deno.test("a One-Off or Task with no brief is not refused as unpayable: it is se
 	}
 });
 
-Deno.test("a business account pays a One-Off or Task from its wallet: no blocker, the order door re-prices it (Decision #751)", async () => {
+test("a business account pays a One-Off or Task from its wallet: no blocker, the order door re-prices it (Decision #751)", async () => {
 	for (const kind of ["one_off_service", "single_service_task"] as const) {
 		const world: World = { lines: [oneOff({ kind })], ownerType: "business" };
 		await withCheckout(world, async (spy) => {
@@ -1162,7 +1164,7 @@ Deno.test("a business account pays a One-Off or Task from its wallet: no blocker
 	}
 });
 
-Deno.test("a team or enterprise account is told before Pay that a One-Off is bought from a personal or business account", async () => {
+test("a team or enterprise account is told before Pay that a One-Off is bought from a personal or business account", async () => {
 	for (const ownerType of ["team", "enterprise"] as const) {
 		const world: World = { lines: [oneOff()], ownerType };
 		await withCheckout(world, async (spy) => {
@@ -1178,7 +1180,7 @@ Deno.test("a team or enterprise account is told before Pay that a One-Off is bou
 	}
 });
 
-Deno.test("scopedBuyerAllowed: a person or a business buys a One-Off or Task, a team or an enterprise does not", () => {
+test("scopedBuyerAllowed: a person or a business buys a One-Off or Task, a team or an enterprise does not", () => {
 	assertEquals(
 		(["user", "freelancer", "business", "team", "enterprise"] as const).map(scopedBuyerAllowed),
 		[true, true, true, false, false],
@@ -1189,7 +1191,7 @@ Deno.test("scopedBuyerAllowed: a person or a business buys a One-Off or Task, a 
 	);
 });
 
-Deno.test("no promo code applies beside a One-Off: it is an escrow line", async () => {
+test("no promo code applies beside a One-Off: it is an escrow line", async () => {
 	const world: World = { lines: [oneOff(), product("line-gbp", 4_000)], promoCode: "SAVE10" };
 	await withCheckout(world, async () => {
 		const session = await sessionOf();
@@ -1222,7 +1224,7 @@ function gbVat(input: CheckoutTaxInput): CheckoutTax {
 	};
 }
 
-Deno.test("CK4: switched off, the session and the wallet order are today's: no tax, no note, no calculation", async () => {
+test("CK4: switched off, the session and the wallet order are today's: no tax, no note, no calculation", async () => {
 	const world: World = { lines: [product("line-gbp", 1_000)] };
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -1247,7 +1249,7 @@ Deno.test("CK4: switched off, the session and the wallet order are today's: no t
 	});
 });
 
-Deno.test("CK4: a GB consumer buying a digital product, switched on, sees the tax line and pays net + tax", async () => {
+test("CK4: a GB consumer buying a digital product, switched on, sees the tax line and pays net + tax", async () => {
 	const world: World = { lines: [product("line-gbp", 1_000)], tax: gbVat };
 	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
@@ -1275,7 +1277,7 @@ Deno.test("CK4: a GB consumer buying a digital product, switched on, sees the ta
 	});
 });
 
-Deno.test("CK4: the charge the buyer saw without the tax is price_changed once the tax applies", async () => {
+test("CK4: the charge the buyer saw without the tax is price_changed once the tax applies", async () => {
 	const world: World = { lines: [product("line-gbp", 1_000)], tax: gbVat };
 	await withCheckout(world, async (spy) => {
 		const result = await create(
@@ -1286,7 +1288,7 @@ Deno.test("CK4: the charge the buyer saw without the tax is price_changed once t
 	});
 });
 
-Deno.test("CK4: a card payment charges net + tax and carries the calculation to the webhook's placement", async () => {
+test("CK4: a card payment charges net + tax and carries the calculation to the webhook's placement", async () => {
 	const world: World = { lines: [product("line-gbp", 1_000)], tax: gbVat };
 	await withCheckout(world, async (spy) => {
 		const result = await create(payFor(world, {

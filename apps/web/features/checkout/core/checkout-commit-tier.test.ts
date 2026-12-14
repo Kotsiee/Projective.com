@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import type { CardPaymentHandoff } from "@projective/types/finance";
 import { cardStepPending } from "./card-step.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * Pins the checkout's commit contract (DESIGN_SYSTEM §B.8.1 tier 1, Decision #157): every commit is a
@@ -11,13 +13,13 @@ import { cardStepPending } from "./card-step.ts";
 const root = new URL("../", import.meta.url);
 
 async function read(path: string): Promise<string> {
-	return (await Deno.readTextFile(new URL(path, root))).replace(/\r\n/g, "\n");
+	return (await readFile(new URL(path, root), "utf8")).replace(/\r\n/g, "\n");
 }
 
 async function sources(dir: string, ext: string): Promise<Map<string, string>> {
 	const out = new Map<string, string>();
-	for await (const entry of Deno.readDir(new URL(dir, root))) {
-		if (entry.isFile && entry.name.endsWith(ext)) {
+	for (const entry of await readdir(new URL(dir, root), { withFileTypes: true })) {
+		if (entry.isFile() && entry.name.endsWith(ext)) {
 			out.set(`${dir}${entry.name}`, await read(`${dir}${entry.name}`));
 		}
 	}
@@ -47,14 +49,14 @@ const COMMITS: ReadonlyArray<readonly [string, number]> = [
 	["islands/SaveDetailsModal.island.tsx", 1],
 ];
 
-Deno.test("checkout stylesheets declare no private commit pair", async () => {
+test("checkout stylesheets declare no private commit pair", async () => {
 	for (const [path, css] of await sources("styles/", ".css")) {
 		assert(!/--checkout-commit-/.test(css), `${path} declares a --checkout-commit-* token`);
 		assert(!/\.cko-commit\b/.test(css), `${path} styles the retired .cko-commit class`);
 	}
 });
 
-Deno.test("no checkout markup carries the retired commit class or the warning ramp", async () => {
+test("no checkout markup carries the retired commit class or the warning ramp", async () => {
 	const markup = new Map([
 		...await sources("components/", ".tsx"),
 		...await sources("islands/", ".tsx"),
@@ -65,7 +67,7 @@ Deno.test("no checkout markup carries the retired commit class or the warning ra
 	}
 });
 
-Deno.test("every checkout commit is a tier-1 accent pill", async () => {
+test("every checkout commit is a tier-1 accent pill", async () => {
 	for (const [path, expected] of COMMITS) {
 		const accent = buttonTags(await read(path)).filter((tag) => /severity="accent"/.test(tag));
 		assertEquals(accent.length, expected, `${path} accent commits`);
@@ -76,7 +78,7 @@ Deno.test("every checkout commit is a tier-1 accent pill", async () => {
 	}
 });
 
-Deno.test("the basket's Proceed to Checkout anchor wears the accent Button classes", async () => {
+test("the basket's Proceed to Checkout anchor wears the accent Button classes", async () => {
 	const tsx = await read("islands/CheckoutBasketScreen.island.tsx");
 	const cta = tsx.match(/class="([^"]*\bbsk-summary__cta\b[^"]*)"/);
 	assert(cta, "bsk-summary__cta not found");
@@ -85,7 +87,7 @@ Deno.test("the basket's Proceed to Checkout anchor wears the accent Button class
 	}
 });
 
-Deno.test("the business gate's Add money anchor wears the accent Button classes; Request approval is tier 3", async () => {
+test("the business gate's Add money anchor wears the accent Button classes; Request approval is tier 3", async () => {
 	const tsx = await read("components/BusinessSpendGate.tsx");
 	const add = tsx.match(/class="([^"]*\bcko-gate__add\b[^"]*)"/);
 	assert(add, "cko-gate__add not found");
@@ -118,14 +120,14 @@ const HANDOFF: CardPaymentHandoff = {
 	confirmation: "collect",
 };
 
-Deno.test("a pending card step owns the commit, so the rail's Buy Now steps out", () => {
+test("a pending card step owns the commit, so the rail's Buy Now steps out", () => {
 	assert(cardStepPending({ status: "requires_action", payment: HANDOFF }));
 	assert(!cardStepPending({ status: "requires_action", payment: undefined }));
 	assert(!cardStepPending({ status: "failed", payment: HANDOFF }));
 	assert(!cardStepPending(null));
 });
 
-Deno.test("the rail's accent Buy Now renders only while no card step or gate fill holds the commit", async () => {
+test("the rail's accent Buy Now renders only while no card step or gate fill holds the commit", async () => {
 	const tsx = await read("islands/CheckoutPaymentScreen.island.tsx");
 	assert(
 		/const cardStep = cardStepPending\(result\);/.test(tsx),

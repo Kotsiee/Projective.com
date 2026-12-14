@@ -43,6 +43,7 @@ import {
 	resetLabel,
 	telemetryDeck,
 } from "./overview-deck.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const TEAM_STEPS: SetupStepId[] = ["invite", "money", "profile", "verification", "publish"];
@@ -213,7 +214,7 @@ const controls = (steps: { id: string; action: { tier: number; filled: boolean }
 // #endregion
 
 // #region The one filled control
-Deno.test("hero: exactly one filled control in every setup state the owner can act on", () => {
+test("hero: exactly one filled control in every setup state the owner can act on", () => {
 	for (const [kind, ids] of [["team", TEAM_STEPS], ["business", BUSINESS_STEPS]] as const) {
 		for (let mask = 0; mask < 1 << ids.length; mask++) {
 			const steps = stepsOf(ids, mask);
@@ -239,7 +240,7 @@ Deno.test("hero: exactly one filled control in every setup state the owner can a
 	}
 });
 
-Deno.test("hero: the overview carries exactly the hero's fill — every zone, every state", () => {
+test("hero: the overview carries exactly the hero's fill — every zone, every state", () => {
 	for (let mask = 0; mask < 1 << TEAM_STEPS.length; mask++) {
 		const detail = teamDetail(OWNER, { setup: stepsOf(TEAM_STEPS, mask) });
 		const model = overviewModel(detail, { dismissed: false });
@@ -247,7 +248,7 @@ Deno.test("hero: the overview carries exactly the hero's fill — every zone, ev
 	}
 });
 
-Deno.test("hero: invite is tier 2, publish tier 3, the rest tier-4 links; publish only as the step at hand", () => {
+test("hero: invite is tier 2, publish tier 3, the rest tier-4 links; publish only as the step at hand", () => {
 	const fresh = setupHero({
 		kind: "team",
 		name: "Northloop",
@@ -300,7 +301,7 @@ Deno.test("hero: invite is tier 2, publish tier 3, the rest tier-4 links; publis
 	});
 });
 
-Deno.test("hero: a done step reads Done; an open one its note", () => {
+test("hero: a done step reads Done; an open one its note", () => {
 	const hero = setupHero({
 		kind: "team",
 		name: "N",
@@ -316,7 +317,7 @@ Deno.test("hero: a done step reads Done; an open one its note", () => {
 	]);
 });
 
-Deno.test("hero: a control names the act in a word or two, never the step's long label", () => {
+test("hero: a control names the act in a word or two, never the step's long label", () => {
 	// The labels `setupSteps` sends (packages/backend/services/workspace/mappers.ts).
 	const sent: Record<WorkspaceKind, Partial<Record<SetupStepId, string>>> = {
 		team: {
@@ -360,7 +361,7 @@ Deno.test("hero: a control names the act in a word or two, never the step's long
 // #endregion
 
 // #region No dead controls
-Deno.test("plain member: the hero shows where the team is, and offers nothing", () => {
+test("plain member: the hero shows where the team is, and offers nothing", () => {
 	const detail = teamDetail(PLAIN, { setup: stepsOf(TEAM_STEPS, 0, () => false) });
 	const model = overviewModel(detail, { dismissed: false });
 	assert(model.hero);
@@ -369,7 +370,7 @@ Deno.test("plain member: the hero shows where the team is, and offers nothing", 
 	assertEquals(model.hero.steps.find((s) => s.current)?.id, "invite");
 });
 
-Deno.test("plain member: no money tile and no money — the read answered none", () => {
+test("plain member: no money tile and no money — the read answered none", () => {
 	const detail = teamDetail(PLAIN, {
 		allowance: null,
 		members: [member("m-1"), member("m-2")],
@@ -388,7 +389,7 @@ Deno.test("plain member: no money tile and no money — the read answered none",
 	assertStrictEquals(model.cashFlow, null);
 });
 
-Deno.test("partial rights: the fill goes to the first step the viewer can act on", () => {
+test("partial rights: the fill goes to the first step the viewer can act on", () => {
 	const onlyProfile = setupHero({
 		kind: "team",
 		name: "N",
@@ -420,7 +421,7 @@ Deno.test("partial rights: the fill goes to the first step the viewer can act on
 	]);
 });
 
-Deno.test("partial rights: Publish is never the fill while the steps before it are open", () => {
+test("partial rights: Publish is never the fill while the steps before it are open", () => {
 	// A custom role holding manage_settings alone (Decision #250 lets one be built): the owner is
 	// verified, but the invite, the split and the profile are still open. The DB would accept the
 	// publish; the band must not hand them the one-way commit ahead of the steps that come first.
@@ -455,7 +456,7 @@ Deno.test("partial rights: Publish is never the fill while the steps before it a
 	);
 });
 
-Deno.test("partial rights: an admin is never offered the owner's identity check", () => {
+test("partial rights: an admin is never offered the owner's identity check", () => {
 	const admin = presetCapabilities("admin", "team");
 	// Invite, split and profile done: the owner's check is the step at hand.
 	const steps = stepsOf(TEAM_STEPS, 0b00111, (id) => canActOnSetupStep("team", id, admin));
@@ -479,7 +480,7 @@ Deno.test("partial rights: an admin is never offered the owner's identity check"
 	});
 });
 
-Deno.test("hero: a link step with no page offers no control", () => {
+test("hero: a link step with no page offers no control", () => {
 	const steps = stepsOf(TEAM_STEPS, 0b00001).map((s) => s.id === "money" ? { ...s, href: "" } : s);
 	const hero = setupHero({ kind: "team", name: "N", steps, dismissed: false })!;
 	assertEquals(controls(hero.steps), [
@@ -491,7 +492,7 @@ Deno.test("hero: a link step with no page offers no control", () => {
 	]);
 });
 
-Deno.test("hero: Publish is a draft's — an archived, never-published team is offered no Publish", () => {
+test("hero: Publish is a draft's — an archived, never-published team is offered no Publish", () => {
 	// Every other step done and Publish open, as a read that keeps the step open while archived would
 	// send it: the status door would refuse `active` (`restore_target` — it restores as a draft), so
 	// the hero offers nothing there and Settings' Restore is the way back.
@@ -542,7 +543,7 @@ const bizSteps = (mask: number, caps: readonly WorkspaceCapability[], inReview =
 const bizDetail = (caps: readonly WorkspaceCapability[], over: Record<string, unknown> = {}) =>
 	teamDetail(caps, { kind: "business", canPropose: true, ...over });
 
-Deno.test("business hero: a fresh owner — Invite member is the fill; Publish an unfilled tier 3 beside it", () => {
+test("business hero: a fresh owner — Invite member is the fill; Publish an unfilled tier 3 beside it", () => {
 	const hero = setupHero({
 		kind: "business",
 		name: "Probe Co",
@@ -580,7 +581,7 @@ Deno.test("business hero: a fresh owner — Invite member is the fill; Publish a
 	]);
 });
 
-Deno.test("business hero: KYB with the reviewers → Add money is the one fill, amber, into the top-up", () => {
+test("business hero: KYB with the reviewers → Add money is the one fill, amber, into the top-up", () => {
 	const detail = bizDetail(BIZ_OWNER, {
 		verification: "pending",
 		setup: bizSteps(0b00001, BIZ_OWNER, true),
@@ -609,7 +610,7 @@ Deno.test("business hero: KYB with the reviewers → Add money is the one fill, 
 	assertEquals(fund.href.endsWith("&do=top_up&back=%2Fbusinesses%2Fnorthloop"), true);
 });
 
-Deno.test("business hero: a plain member (contribute only) is offered Add money and nothing else", () => {
+test("business hero: a plain member (contribute only) is offered Add money and nothing else", () => {
 	const model = overviewModel(bizDetail(BIZ_MEMBER, { setup: bizSteps(0, BIZ_MEMBER) }), {
 		dismissed: false,
 	});
@@ -625,7 +626,7 @@ Deno.test("business hero: a plain member (contribute only) is offered Add money 
 	assertEquals(model.hero.steps.find((s) => s.current)?.id, "invite");
 });
 
-Deno.test("business hero: a settings-only role may publish whenever — the fill when it is theirs first", () => {
+test("business hero: a settings-only role may publish whenever — the fill when it is theirs first", () => {
 	const settingsOnly: WorkspaceCapability[] = ["manage_settings"];
 	const hero = setupHero({
 		kind: "business",
@@ -643,7 +644,7 @@ Deno.test("business hero: a settings-only role may publish whenever — the fill
 	// The team rule is unchanged: a team's Publish waits for the steps before it (see above).
 });
 
-Deno.test("business hero: never two fills and never two ambers, for any viewer in any state", () => {
+test("business hero: never two fills and never two ambers, for any viewer in any state", () => {
 	const viewers: readonly WorkspaceCapability[][] = [
 		BIZ_OWNER,
 		BIZ_ADMIN,
@@ -689,7 +690,7 @@ Deno.test("business hero: never two fills and never two ambers, for any viewer i
 // #endregion
 
 // #region Zones
-Deno.test("zones: the hero carries the two-member rule and the lock; dismissed, the notices return", () => {
+test("zones: the hero carries the two-member rule and the lock; dismissed, the notices return", () => {
 	const detail = teamDetail(OWNER);
 	const shown = overviewModel(detail, { dismissed: false });
 	assert(shown.hero);
@@ -704,7 +705,7 @@ Deno.test("zones: the hero carries the two-member rule and the lock; dismissed, 
 	assertEquals(overviewModel(teamDetail(PLAIN), { dismissed: true }).propose, { canInvite: false });
 });
 
-Deno.test("zones: an active, verified, two-member team draws no hero and no notices", () => {
+test("zones: an active, verified, two-member team draws no hero and no notices", () => {
 	const detail = teamDetail(OWNER, {
 		status: "active",
 		verification: "verified",
@@ -720,7 +721,7 @@ Deno.test("zones: an active, verified, two-member team draws no hero and no noti
 	assertEquals(model.projectsHref, "/teams/northloop/projects");
 });
 
-Deno.test("zones: the two-member rule is a team's — a business is never told it", () => {
+test("zones: the two-member rule is a team's — a business is never told it", () => {
 	const detail = teamDetail(OWNER, {
 		kind: "business",
 		canPropose: true,
@@ -729,7 +730,7 @@ Deno.test("zones: the two-member rule is a team's — a business is never told i
 	assertStrictEquals(overviewModel(detail, { dismissed: true }).propose, null);
 });
 
-Deno.test("zones: a business's lock is the hero's to say while it shows the step (BU6)", () => {
+test("zones: a business's lock is the hero's to say while it shows the step (BU6)", () => {
 	const detail = bizDetail(BIZ_OWNER, {
 		verification: "pending",
 		setup: bizSteps(0, BIZ_OWNER, true),
@@ -743,7 +744,7 @@ Deno.test("zones: a business's lock is the hero's to say while it shows the step
 	assertEquals([hidden.lock, hidden.standIn.lock], [true, false]);
 });
 
-Deno.test("zones: a draft business's not-active notice stands in for the hero's Publish (BU6)", () => {
+test("zones: a draft business's not-active notice stands in for the hero's Publish (BU6)", () => {
 	const detail = bizDetail(BIZ_OWNER, { setup: bizSteps(0b00001, BIZ_OWNER) });
 	const shown = overviewModel(detail, { dismissed: false });
 	assert(shown.hero);
@@ -790,7 +791,7 @@ Deno.test("zones: a draft business's not-active notice stands in for the hero's 
 	assertStrictEquals(overviewModel(teamDetail(OWNER), { dismissed: true }).draft, null);
 });
 
-Deno.test("zones: an archived business draws no hero — no Add money into a wallet that cannot pay out (BU6)", () => {
+test("zones: an archived business draws no hero — no Add money into a wallet that cannot pay out (BU6)", () => {
 	// Never funded, its Publish done (it is not a draft): the steps alone would hand a contribute-only
 	// member the amber Add money.
 	for (const caps of [BIZ_OWNER, BIZ_MEMBER]) {
@@ -815,7 +816,7 @@ Deno.test("zones: an archived business draws no hero — no Add money into a wal
 	);
 });
 
-Deno.test("zones: what the hero carries stands in behind the guard, and only that", () => {
+test("zones: what the hero carries stands in behind the guard, and only that", () => {
 	// A one-person, unverified team with the hero up: the lock and the two-member rule are the
 	// hero's to say, so they wait as stand-ins for a viewer whose dismissal the guard finds.
 	const shown = overviewModel(teamDetail(OWNER), { dismissed: false });
@@ -852,7 +853,7 @@ const SAM_INVITE = {
 	expiresAt: null,
 };
 
-Deno.test("deck: a finance holder's team — vault, workload, proposals, members, money first", () => {
+test("deck: a finance holder's team — vault, workload, proposals, members, money first", () => {
 	const detail = teamDetail(OWNER, {
 		payout: PAYOUT,
 		allowance: ALLOWANCE,
@@ -889,7 +890,7 @@ Deno.test("deck: a finance holder's team — vault, workload, proposals, members
 	assertEquals(filledControls(overviewModel(detail, { dismissed: false })), 1);
 });
 
-Deno.test("deck: workload is the members' summed W_i against the sum of their OWN caps", () => {
+test("deck: workload is the members' summed W_i against the sum of their OWN caps", () => {
 	const detail = teamDetail(PLAIN, {
 		members: [loaded("m-1", 3, 10), loaded("m-2", 4.5, 8), {
 			...loaded("m-3", 9, 9),
@@ -924,7 +925,7 @@ Deno.test("deck: workload is the members' summed W_i against the sum of their OW
 	assert(!telemetryDeck(bizDetail(BIZ_OWNER), null).some((t) => t.key === "workload"));
 });
 
-Deno.test("deck: standing is the earned rung — only once the ladder applies, never a business's", () => {
+test("deck: standing is the earned rung — only once the ladder applies, never a business's", () => {
 	const ranked = teamDetail(PLAIN, {
 		standing: "Trusted",
 		allowance: { ...ALLOWANCE, standingLevel: 3, standingBonus: 20 },
@@ -947,12 +948,12 @@ Deno.test("deck: standing is the earned rung — only once the ladder applies, n
 	);
 });
 
-Deno.test("deck: the allowance tile needs the allowance; an unparseable reset is left out", () => {
+test("deck: the allowance tile needs the allowance; an unparseable reset is left out", () => {
 	assert(!telemetryDeck(teamDetail(OWNER), null).some((t) => t.key === "proposals"));
 	assertStrictEquals(resetLabel("not a date"), null);
 });
 
-Deno.test("deck: members carry the invitations out and the plan headroom the read answered", () => {
+test("deck: members carry the invitations out and the plan headroom the read answered", () => {
 	const team = telemetryDeck(
 		teamDetail(PLAIN, {
 			members: [member("m-1"), member("m-2"), { ...member("m-3"), state: "left" }],
@@ -975,7 +976,7 @@ Deno.test("deck: members carry the invitations out and the plan headroom the rea
 	assertEquals(open.facts.map((f) => f.text), ["1 manager"]);
 });
 
-Deno.test("deck: a business folds its money tiles in per currency, for Finance viewers only", () => {
+test("deck: a business folds its money tiles in per currency, for Finance viewers only", () => {
 	const tile = (currency: string, minor: number) => ({
 		currency,
 		available: money(minor, currency),
@@ -1038,7 +1039,7 @@ Deno.test("deck: a business folds its money tiles in per currency, for Finance v
 	));
 });
 
-Deno.test("formatWi: one decimal at most, whole numbers bare", () => {
+test("formatWi: one decimal at most, whole numbers bare", () => {
 	assertEquals([formatWi(0), formatWi(2), formatWi(2.25), formatWi(7.04), formatWi(-1)], [
 		"0",
 		"2",
@@ -1089,7 +1090,7 @@ const VIEWER_CAN = {
 	archive: false,
 };
 
-Deno.test("attention: spend requests for a viewer who may decide — never their own", () => {
+test("attention: spend requests for a viewer who may decide — never their own", () => {
 	const items = attentionItems(
 		bizDetail(BIZ_OWNER, { spend: SPEND, viewerCan: VIEWER_CAN, verification: "verified" }),
 	);
@@ -1117,7 +1118,7 @@ Deno.test("attention: spend requests for a viewer who may decide — never their
 	);
 });
 
-Deno.test("attention: invitations for whoever may chase them; verification is never repeated here", () => {
+test("attention: invitations for whoever may chase them; verification is never repeated here", () => {
 	const invites = [SAM_INVITE, { ...SAM_INVITE, id: "i-2", name: "", email: "ada@x.io" }, {
 		...SAM_INVITE,
 		id: "i-3",
@@ -1133,7 +1134,7 @@ Deno.test("attention: invitations for whoever may chase them; verification is ne
 	assertEquals(attentionItems(teamDetail(PLAIN, { invites })), []);
 });
 
-Deno.test("attention: on-hold engagements once per project; next milestones as the read words them", () => {
+test("attention: on-hold engagements once per project; next milestones as the read words them", () => {
 	const hold = (slug: string, stage: string) => ({
 		...engagement(slug, stage),
 		projectStatus: "on_hold",
@@ -1177,7 +1178,7 @@ Deno.test("attention: on-hold engagements once per project; next milestones as t
 // #endregion
 
 // #region Cash flow and layout (Decision #306)
-Deno.test("cash flow: a team's payout holders, a business's Finance viewers — nobody else", () => {
+test("cash flow: a team's payout holders, a business's Finance viewers — nobody else", () => {
 	assertEquals(cashFlowSource(teamDetail(OWNER, { payout: PAYOUT })), {
 		wallet: "team:team-1",
 		walletHref: "/wallet?w=team:team-1",
@@ -1194,7 +1195,7 @@ Deno.test("cash flow: a team's payout holders, a business's Finance viewers — 
 	assertEquals(flowIsEmpty([]), true);
 });
 
-Deno.test("layout: every grid row fills twelve columns; the chart leads only when it renders", () => {
+test("layout: every grid row fills twelve columns; the chart leads only when it renders", () => {
 	for (const withFlow of [true, false]) {
 		const regions = overviewRegions(withFlow);
 		const rows = new Map<number, number>();
@@ -1214,7 +1215,7 @@ Deno.test("layout: every grid row fills twelve columns; the chart leads only whe
 	assertEquals(overviewModel(teamDetail(PLAIN), { dismissed: false }).regions[0].key, "attention");
 });
 
-Deno.test("one fill: the command center adds none, in every setup state, for either kind", () => {
+test("one fill: the command center adds none, in every setup state, for either kind", () => {
 	for (let mask = 0; mask < 1 << TEAM_STEPS.length; mask++) {
 		const team = overviewModel(
 			teamDetail(OWNER, {
@@ -1250,7 +1251,7 @@ Deno.test("one fill: the command center adds none, in every setup state, for eit
 // #endregion
 
 // #region Money and counts
-Deno.test("money band: BB9's tiles for whoever may open Finance — and only them (BD18, BD19)", () => {
+test("money band: BB9's tiles for whoever may open Finance — and only them (BD18, BD19)", () => {
 	const tile = (currency: string, minor: number) => ({
 		currency,
 		available: money(minor, currency),
@@ -1283,7 +1284,7 @@ Deno.test("money band: BB9's tiles for whoever may open Finance — and only the
 	assertStrictEquals(businessMoney(teamDetail(OWNER)), null);
 });
 
-Deno.test("walletBalanceFacts: one figure per currency in its own currency, or that the wallet is empty", () => {
+test("walletBalanceFacts: one figure per currency in its own currency, or that the wallet is empty", () => {
 	const tile = (currency: string, minor: number) => ({
 		currency,
 		available: money(minor, currency),
@@ -1302,7 +1303,7 @@ Deno.test("walletBalanceFacts: one figure per currency in its own currency, or t
 	]);
 });
 
-Deno.test("metrics: a team's live projects are its distinct engaged projects", () => {
+test("metrics: a team's live projects are its distinct engaged projects", () => {
 	const engagement = (projectSlug: string, stageSlug: string) => ({
 		projectSlug,
 		title: projectSlug,
@@ -1326,7 +1327,7 @@ Deno.test("metrics: a team's live projects are its distinct engaged projects", (
 // #endregion
 
 // #region Previews
-Deno.test("projects: the first three live engagements, by slug, with their project's completion", () => {
+test("projects: the first three live engagements, by slug, with their project's completion", () => {
 	const engagement = (n: number, status: "active" | "on_hold" = "active") => ({
 		projectSlug: `prj-p${n}`,
 		title: `Project ${n}`,
@@ -1364,7 +1365,7 @@ Deno.test("projects: the first three live engagements, by slug, with their proje
 	assert(rows.every((r) => /^\/projects\/prj-[a-z0-9]+$/.test(r.href)));
 });
 
-Deno.test("projects: a business previews its commissions in delivery", () => {
+test("projects: a business previews its commissions in delivery", () => {
 	const project = (n: number, state: "active" | "proposal" | "completed") => ({
 		id: `prj-b${n}`,
 		title: `Brief ${n}`,
@@ -1387,7 +1388,7 @@ Deno.test("projects: a business previews its commissions in delivery", () => {
 	]);
 });
 
-Deno.test("activity: sentence and [when, module], newest eight", () => {
+test("activity: sentence and [when, module], newest eight", () => {
 	const entries = Array.from({ length: 10 }, (_, i) => ({
 		id: `a${i}`,
 		kind: i % 2 === 0 ? "member" as const : "money" as const,
@@ -1406,7 +1407,7 @@ Deno.test("activity: sentence and [when, module], newest eight", () => {
 // #endregion
 
 // #region Dismissal
-Deno.test("dismissal guard: reads the viewer's key and marks the stack before the hero paints", () => {
+test("dismissal guard: reads the viewer's key and marks the stack before the hero paints", () => {
 	const key = heroDismissKey(teamDetail(OWNER));
 	const guard = heroDismissGuard(key);
 	assertEquals(guard.includes(JSON.stringify(key)), true);
@@ -1433,7 +1434,7 @@ Deno.test("dismissal guard: reads the viewer's key and marks the stack before th
 	assertEquals(run(null), []);
 });
 
-Deno.test("dismissal: per entity and per viewer; storage failures never throw", () => {
+test("dismissal: per entity and per viewer; storage failures never throw", () => {
 	const detail = teamDetail(OWNER);
 	assertEquals(heroDismissKey(detail), "pj.wsp.setup-hero.dismissed:team:team-1:m-1");
 	assertEquals(

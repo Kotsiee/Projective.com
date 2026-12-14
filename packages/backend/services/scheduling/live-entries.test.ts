@@ -13,6 +13,7 @@ import {
 	updateEntry,
 } from "./live-entries.ts";
 import { fakeSeriesDoor, stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-entries_test — a host's own `/calendar` entries over a stub database: a past create is refused
@@ -79,7 +80,7 @@ const fields = (start: number, over: Partial<EntryFields> = {}): EntryFields => 
 // #endregion
 
 // #region Create
-Deno.test("create: a past start is written like any other", async () => {
+test("create: a past start is written like any other", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const before = s.events.length;
@@ -92,7 +93,7 @@ Deno.test("create: a past start is written like any other", async () => {
 	assertEquals(s.events.length, before + 2);
 });
 
-Deno.test("create: today's all-day entry is creatable after midnight; an end before its start is not", async () => {
+test("create: today's all-day entry is creatable after midnight; an end before its start is not", async () => {
 	const { deps } = stack(store());
 	const midnight = Date.parse("2026-10-25T00:00:00Z");
 	const allDay = { ...fields(midnight), end: midnight + 24 * HOUR, allDay: true };
@@ -105,7 +106,7 @@ Deno.test("create: today's all-day entry is creatable after midnight; an end bef
 	assertEquals(backwards.status, 422);
 });
 
-Deno.test("create: a series is one insert on the caller's own schedule, answered as re-read", async () => {
+test("create: a series is one insert on the caller's own schedule, answered as re-read", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const res = await createEntries(
@@ -125,7 +126,7 @@ Deno.test("create: a series is one insert on the caller's own schedule, answered
 	assertEquals(res.data?.events.map((e) => e.id), made.map((r) => r.id));
 });
 
-Deno.test("create: the agenda is stored sanitised — script and handlers gone, the editor's tags kept", async () => {
+test("create: the agenda is stored sanitised — script and handlers gone, the editor's tags kept", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const agenda = "<p>Bring <strong>notes</strong></p><script>alert(1)</script>" +
@@ -147,7 +148,7 @@ Deno.test("create: the agenda is stored sanitised — script and handlers gone, 
 	assertEquals(blank.description, null);
 });
 
-Deno.test("create: the first entry opens an unpublished schedule in the profile's zone", async () => {
+test("create: the first entry opens an unpublished schedule in the profile's zone", async () => {
 	const s = store();
 	s.schedules = s.schedules.filter((x) => x.owner_id !== HOST.userId);
 	const { deps } = stack(s, HOST.userId, {
@@ -161,7 +162,7 @@ Deno.test("create: the first entry opens an unpublished schedule in the profile'
 	assertEquals(s.events.at(-1)?.schedule_id, opened?.id);
 });
 
-Deno.test("create: a zone it cannot read opens no schedule, so the default is never fixed on one", async () => {
+test("create: a zone it cannot read opens no schedule, so the default is never fixed on one", async () => {
 	const s = store();
 	s.schedules = s.schedules.filter((x) => x.owner_id !== HOST.userId);
 	const { deps } = stack(s, HOST.userId, {
@@ -175,7 +176,7 @@ Deno.test("create: a zone it cannot read opens no schedule, so the default is ne
 // #region The room
 const ROOM = { provider: "zoom", link: null, passcode: null } as const;
 
-Deno.test("connected: an entry from a connected calendar is read-only, whoever's schedule it is on", async () => {
+test("connected: an entry from a connected calendar is read-only, whoever's schedule it is on", async () => {
 	const s = store();
 	s.events[0].source_connection_id = "33333333-3333-4333-8333-333333333333";
 	const { deps } = stack(s);
@@ -186,7 +187,7 @@ Deno.test("connected: an entry from a connected calendar is read-only, whoever's
 	assertEquals(s.events[0].archived_at, null);
 });
 
-Deno.test("room: a saved entry's room goes through the door, once for a whole series", async () => {
+test("room: a saved entry's room goes through the door, once for a whole series", async () => {
 	const { deps, calls } = stack(store());
 	const res = await createEntries(
 		{ entries: [fields(NOW + HOUR), fields(NOW + 25 * HOUR)], room: ROOM },
@@ -200,7 +201,7 @@ Deno.test("room: a saved entry's room goes through the door, once for a whole se
 	assertEquals(doors[0].args.p_provider, "zoom");
 });
 
-Deno.test("room: an edit that says nothing leaves it alone, and null takes it away", async () => {
+test("room: an edit that says nothing leaves it alone, and null takes it away", async () => {
 	const { deps, calls } = stack(store());
 	await updateEntry({ eventId: ENTRY, ...fields(NOW + HOUR) }, HOST, deps);
 	assertEquals(calls.filter((c) => c.name === "set_entry_room").length, 0);
@@ -211,7 +212,7 @@ Deno.test("room: an edit that says nothing leaves it alone, and null takes it aw
 	assertEquals(door.args.p_events, [ENTRY]);
 });
 
-Deno.test("room: a refused room does not lose the saved entry", async () => {
+test("room: a refused room does not lose the saved entry", async () => {
 	const { deps } = stack(store(), HOST.userId, {
 		set_entry_room: () => ({ error: { code: "42501", message: "no" } }),
 	});
@@ -221,7 +222,7 @@ Deno.test("room: a refused room does not lose the saved entry", async () => {
 // #endregion
 
 // #region Host-only edit and delete
-Deno.test("edit: the host edits their own entry even though it is in the past", async () => {
+test("edit: the host edits their own entry even though it is in the past", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const res = await updateEntry(
@@ -278,7 +279,7 @@ function seriesStack(s: StubStore) {
 	return stack(s, HOST.userId, fakeSeriesDoor());
 }
 
-Deno.test("series: a new rule on a saved series re-lays it — the rows keep their ids, new slots are laid", async () => {
+test("series: a new rule on a saved series re-lays it — the rows keep their ids, new slots are laid", async () => {
 	const s = seriesStore();
 	const res = await updateEntry(
 		{
@@ -300,7 +301,7 @@ Deno.test("series: a new rule on a saved series re-lays it — the rows keep the
 	assertEquals(res.data?.series.length, 5);
 });
 
-Deno.test("series: a rule that lays fewer takes the rest off, unlinked, and says which", async () => {
+test("series: a rule that lays fewer takes the rest off, unlinked, and says which", async () => {
 	const s = seriesStore();
 	const res = await updateEntry(
 		{
@@ -320,7 +321,7 @@ Deno.test("series: a rule that lays fewer takes the rest off, unlinked, and says
 	}
 });
 
-Deno.test("series: what is set on one occurrence reaches every one — title, place, time, length, room, alerts", async () => {
+test("series: what is set on one occurrence reaches every one — title, place, time, length, room, alerts", async () => {
 	const s = seriesStore();
 	const { deps, calls } = seriesStack(s);
 	const at = WED + 2 * WEEK + HOUR;
@@ -355,7 +356,7 @@ Deno.test("series: what is set on one occurrence reaches every one — title, pl
 	);
 });
 
-Deno.test("series: a day moved on one occurrence moves the whole series, and its rule turns with it", async () => {
+test("series: a day moved on one occurrence moves the whole series, and its rule turns with it", async () => {
 	const s = seriesStore();
 	const at = WED + WEEK + 24 * HOUR;
 	const res = await updateEntry(
@@ -371,7 +372,7 @@ Deno.test("series: a day moved on one occurrence moves the whole series, and its
 	);
 });
 
-Deno.test("detach: one occurrence leaves with its edit, and the series keeps a gap on its date", async () => {
+test("detach: one occurrence leaves with its edit, and the series keeps a gap on its date", async () => {
 	const s = seriesStore();
 	const at = WED + 2 * WEEK;
 	const res = await updateEntry(
@@ -394,7 +395,7 @@ Deno.test("detach: one occurrence leaves with its edit, and the series keeps a g
 	assertEquals(res.data?.removed, []);
 });
 
-Deno.test("detach: a later series edit never reaches the detached entry, nor lays its date again", async () => {
+test("detach: a later series edit never reaches the detached entry, nor lays its date again", async () => {
 	const s = seriesStore();
 	const { deps } = seriesStack(s);
 	const at = WED + 2 * WEEK;
@@ -438,7 +439,7 @@ Deno.test("detach: a later series edit never reaches the detached entry, nor lay
 	assertEquals(row(s, SERIES[2]).title, "Moved one-off");
 });
 
-Deno.test("detach: the master leaves too — the series moves onto an archived copy that keeps its first date", async () => {
+test("detach: the master leaves too — the series moves onto an archived copy that keeps its first date", async () => {
 	const s = seriesStore();
 	const { deps } = seriesStack(s);
 	const res = await updateEntry(
@@ -464,7 +465,7 @@ Deno.test("detach: the master leaves too — the series moves onto an archived c
 	assertEquals(live.every((r) => r.title === "Standup v2"), true);
 });
 
-Deno.test("stop: taking the rule off from an occurrence keeps it, alone, and takes the rest off", async () => {
+test("stop: taking the rule off from an occurrence keeps it, alone, and takes the rest off", async () => {
 	const s = seriesStore();
 	const res = await updateEntry(
 		{
@@ -486,7 +487,7 @@ Deno.test("stop: taking the rule off from an occurrence keeps it, alone, and tak
 	for (const id of res.data?.removed ?? []) assertEquals(row(s, id).status, "cancelled");
 });
 
-Deno.test("edit: without a scope an edit reaches its one row, and a rule is ignored", async () => {
+test("edit: without a scope an edit reaches its one row, and a rule is ignored", async () => {
 	const s = seriesStore();
 	const res = await updateEntry(
 		{
@@ -502,7 +503,7 @@ Deno.test("edit: without a scope an edit reaches its one row, and a rule is igno
 	assertEquals(row(s, SERIES[0]).recurrence_rule, "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=4");
 });
 
-Deno.test("first cadence: a standalone entry takes a rule — its occurrences laid after it, alerts copied", async () => {
+test("first cadence: a standalone entry takes a rule — its occurrences laid after it, alerts copied", async () => {
 	const s = store();
 	s.event_reminders = [{ event_id: ENTRY, user_id: HOST.userId, reminders: [HOUR_EMAIL] }];
 	const start = NOW + HOUR;
@@ -529,7 +530,7 @@ Deno.test("first cadence: a standalone entry takes a rule — its occurrences la
 	assertEquals(s.event_reminders[2].reminders, [HOUR_EMAIL]);
 });
 
-Deno.test("first cadence: an entry with guests takes none, and nothing is written", async () => {
+test("first cadence: an entry with guests takes none, and nothing is written", async () => {
 	const s = store();
 	s.event_attendees = [
 		{ id: "a1", event_id: ENTRY, user_id: OTHER, role: "attendee", archived_at: null },
@@ -551,7 +552,7 @@ Deno.test("first cadence: an entry with guests takes none, and nothing is writte
 	assertEquals(calls.filter((c) => c.name === "write_series"), []);
 });
 
-Deno.test("series: a rule the expansion refuses is a 422 on the rule, and nothing is written", async () => {
+test("series: a rule the expansion refuses is a 422 on the rule, and nothing is written", async () => {
 	const s = seriesStore();
 	const { deps, calls } = seriesStack(s);
 	const res = await updateEntry(
@@ -571,7 +572,7 @@ Deno.test("series: a rule the expansion refuses is a 422 on the rule, and nothin
 // #endregion
 
 // #region Host-only edit and delete, continued
-Deno.test("edit: a new agenda is written sanitised, and an edit without one clears it", async () => {
+test("edit: a new agenda is written sanitised, and an edit without one clears it", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const edit = (description?: string) =>
@@ -582,7 +583,7 @@ Deno.test("edit: a new agenda is written sanitised, and an edit without one clea
 	assertEquals(s.events[0].description, null);
 });
 
-Deno.test("edit / delete: an entry on somebody else's schedule is a 403, and nothing is written", async () => {
+test("edit / delete: an entry on somebody else's schedule is a 403, and nothing is written", async () => {
 	const s = store();
 	s.events[0].schedule_id = THEIRS;
 	const { deps, updates } = stack(s);
@@ -593,7 +594,7 @@ Deno.test("edit / delete: an entry on somebody else's schedule is a 403, and not
 	assertEquals(s.events[0].title, "Dentist");
 });
 
-Deno.test("edit: an engagement's event is never the host's to edit here", async () => {
+test("edit: an engagement's event is never the host's to edit here", async () => {
 	const s = store();
 	s.events[0].project_id = "9f9f9f9f-0000-4000-8000-000000000009";
 	const { deps } = stack(s);
@@ -603,7 +604,7 @@ Deno.test("edit: an engagement's event is never the host's to edit here", async 
 	);
 });
 
-Deno.test("delete: soft — the row stays, cancelled and archived; a second delete is a 404", async () => {
+test("delete: soft — the row stays, cancelled and archived; a second delete is a 404", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const res = await removeEntry({ eventId: ENTRY }, HOST, deps);
@@ -618,7 +619,7 @@ Deno.test("delete: soft — the row stays, cancelled and archived; a second dele
 	);
 });
 
-Deno.test("edit: a derived entry's id (a due date) is a 403, never a database error", async () => {
+test("edit: a derived entry's id (a due date) is a 403, never a database error", async () => {
 	const { deps, updates } = stack(store());
 	const res = await updateEntry({ eventId: "due-stg-abc", ...fields(NOW + HOUR) }, HOST, deps);
 	assertEquals(res.status, 403);
@@ -651,7 +652,7 @@ function teamStack(s: StubStore, manages: boolean) {
 	});
 }
 
-Deno.test("owner: a manager's entry lands on the team's schedule, named by its handle", async () => {
+test("owner: a manager's entry lands on the team's schedule, named by its handle", async () => {
 	const s = teamStore();
 	const { deps, calls } = teamStack(s, true);
 	const res = await createEntries({ entries: [fields(NOW + HOUR)], owner: TEAM }, HOST, deps);
@@ -666,7 +667,7 @@ Deno.test("owner: a manager's entry lands on the team's schedule, named by its h
 	assertEquals(calls.some((c) => c.name === "get_own_private_profile"), false);
 });
 
-Deno.test("owner: a member without manage_calendar is told who can, and nothing is written", async () => {
+test("owner: a member without manage_calendar is told who can, and nothing is written", async () => {
 	const s = teamStore();
 	const { deps } = teamStack(s, false);
 	const res = await createEntries({ entries: [fields(NOW + HOUR)], owner: TEAM }, HOST, deps);
@@ -674,7 +675,7 @@ Deno.test("owner: a member without manage_calendar is told who can, and nothing 
 	assertEquals(s.events.length, 1);
 });
 
-Deno.test("owner: an entity's entry joins no routine, and nothing is asked of the database", async () => {
+test("owner: an entity's entry joins no routine, and nothing is asked of the database", async () => {
 	const s = teamStore();
 	const { deps, calls } = teamStack(s, true);
 	const routineId = "abababab-0000-4000-8000-00000000000a";
@@ -689,7 +690,7 @@ Deno.test("owner: an entity's entry joins no routine, and nothing is asked of th
 	assertEquals(ownerRefusal({ entries: [fields(NOW + HOUR, { routineId })] }), null);
 });
 
-Deno.test("entity: a manager edits and removes the team's entry, whoever made it", async () => {
+test("entity: a manager edits and removes the team's entry, whoever made it", async () => {
 	const s = teamStore();
 	s.events[0].created_by = OTHER;
 	const { deps } = teamStack(s, true);
@@ -700,7 +701,7 @@ Deno.test("entity: a manager edits and removes the team's entry, whoever made it
 	assertEquals(s.events[0].archived_at, new Date(NOW).toISOString());
 });
 
-Deno.test("entity: a member who does not manage the calendar is told who can, and nothing is written", async () => {
+test("entity: a member who does not manage the calendar is told who can, and nothing is written", async () => {
 	const s = teamStore();
 	const { deps, updates } = teamStack(s, false);
 	const edit = await updateEntry({ eventId: ENTRY, ...fields(NOW + HOUR) }, HOST, deps);
@@ -710,7 +711,7 @@ Deno.test("entity: a member who does not manage the calendar is told who can, an
 	assertEquals(updates.length, 0);
 });
 
-Deno.test("hostRefusal: an entity's row is judged on the seat; an engagement's never is", () => {
+test("hostRefusal: an entity's row is judged on the seat; an engagement's never is", () => {
 	const row: EntryRow = {
 		id: ENTRY,
 		schedule_id: TEAM_SCHEDULE,
@@ -729,7 +730,7 @@ Deno.test("hostRefusal: an entity's row is judged on the seat; an engagement's n
 // #endregion
 
 // #region The RLS path
-Deno.test("RLS: a write the policy refuses is a 403 with nothing written, whatever the app check said", async () => {
+test("RLS: a write the policy refuses is a 403 with nothing written, whatever the app check said", async () => {
 	// The actor's id is an unverified decode; here it claims the host while the token is somebody
 	// else's, so the app-level check passes and the policy is what refuses.
 	const s = store();
@@ -756,7 +757,7 @@ function reminderStack(s: StubStore, seats: readonly string[]) {
 	return { deps: { db: stub.client, reread, now: NOW } satisfies EntryDeps };
 }
 
-Deno.test("reminders: any seat sets their own, even on an entry they could never edit", async () => {
+test("reminders: any seat sets their own, even on an entry they could never edit", async () => {
 	const s = store();
 	s.events[0].schedule_id = THEIRS;
 	const { deps } = reminderStack(s, [ENTRY]);
@@ -774,7 +775,7 @@ Deno.test("reminders: any seat sets their own, even on an entry they could never
 	}]);
 });
 
-Deno.test("reminders: a second write replaces the first, and [] is kept as none", async () => {
+test("reminders: a second write replaces the first, and [] is kept as none", async () => {
 	const s = store();
 	const { deps } = reminderStack(s, [ENTRY]);
 	await setEntryReminders({ eventId: ENTRY, reminders: [TEN_IN_APP] }, HOST, deps);
@@ -782,7 +783,7 @@ Deno.test("reminders: a second write replaces the first, and [] is kept as none"
 	assertEquals(s.event_reminders.map((r) => r.reminders), [[]]);
 });
 
-Deno.test("reminders: null returns to the default without touching anyone else's", async () => {
+test("reminders: null returns to the default without touching anyone else's", async () => {
 	const s = store();
 	s.event_reminders = [
 		{ event_id: ENTRY, user_id: HOST.userId, reminders: [TEN_IN_APP] },
@@ -793,7 +794,7 @@ Deno.test("reminders: null returns to the default without touching anyone else's
 	assertEquals(s.event_reminders.map((r) => r.user_id), [OTHER]);
 });
 
-Deno.test("reminders: an entry not on the caller's calendar is a 403 with nothing written", async () => {
+test("reminders: an entry not on the caller's calendar is a 403 with nothing written", async () => {
 	const s = store();
 	const { deps } = reminderStack(s, []);
 	const res = await setEntryReminders({ eventId: ENTRY, reminders: [TEN_IN_APP] }, HOST, deps);
@@ -801,7 +802,7 @@ Deno.test("reminders: an entry not on the caller's calendar is a 403 with nothin
 	assertEquals(s.event_reminders, undefined);
 });
 
-Deno.test("reminders: what has no row, or alerts elsewhere, takes none", async () => {
+test("reminders: what has no row, or alerts elsewhere, takes none", async () => {
 	const { deps } = reminderStack(store(), [ENTRY]);
 	const input = { reminders: [TEN_IN_APP] };
 	// A stage's due date is derived: nothing to hang an alert on.
@@ -822,7 +823,7 @@ Deno.test("reminders: what has no row, or alerts elsewhere, takes none", async (
 	assertEquals(res.status, 404);
 });
 
-Deno.test("reminders: a create keeps its list on every entry of a series", async () => {
+test("reminders: a create keeps its list on every entry of a series", async () => {
 	const s = store();
 	const stub = stubSchedulingClient(s, {}, rlsAs(s, HOST.userId));
 	const deps: EntryDeps = {
@@ -841,14 +842,14 @@ Deno.test("reminders: a create keeps its list on every entry of a series", async
 	assertEquals(s.event_reminders[0].reminders, [HOUR_EMAIL]);
 });
 
-Deno.test("reminders: a create that says nothing writes no row, so the default stands", async () => {
+test("reminders: a create that says nothing writes no row, so the default stands", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	assert((await createEntries({ entries: [fields(NOW + HOUR)] }, HOST, deps)).ok);
 	assertEquals(s.event_reminders, undefined);
 });
 
-Deno.test("service: no session is a 401 before any database is asked", async () => {
+test("service: no session is a 401 before any database is asked", async () => {
 	const anonymous: ReadActor = { userId: "", contextId: "", contextType: "personal" };
 	const res = await ScheduleBackendService.createEntries(
 		{ entries: [fields(NOW + HOUR)] },

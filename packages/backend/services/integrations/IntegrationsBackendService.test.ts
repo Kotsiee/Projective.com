@@ -17,6 +17,8 @@ import { useWebhookFailureDoor } from "../ops/OpsHealthService.ts";
 import { IntegrationsBackendService as Service } from "./IntegrationsBackendService.ts";
 import { seal, unseal } from "./token-vault.ts";
 import { clearAssumedRoles } from "./adapters/aws.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 // #region Kit
 const ADA: ReadActor = {
@@ -152,9 +154,9 @@ async function world(
 ) {
 	const calls: Call[] = [];
 	const env = { ...ENV, ...routes.env };
-	const saved = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(env).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(env)) apply(name, value);
 
 	const realFetch = globalThis.fetch;
@@ -294,7 +296,7 @@ async function secretRow(tokens: Parameters<typeof seal>[1]): Promise<Connection
 // #endregion
 
 // #region Starting a consent
-Deno.test("start: the consent is opened under the caller's JWT, with PKCE and only the asked-for scopes", () =>
+test("start: the consent is opened under the caller's JWT, with PKCE and only the asked-for scopes", () =>
 	world({
 		db: {
 			"integrations.providers": providers("google"),
@@ -329,7 +331,7 @@ Deno.test("start: the consent is opened under the caller's JWT, with PKCE and on
 		assertEquals(res.data!.expiresAt, "2026-11-04T12:10:00.000Z");
 	}));
 
-Deno.test("start: Zoom's consent names no scopes, because Zoom refuses them in the URL", () =>
+test("start: Zoom's consent names no scopes, because Zoom refuses them in the URL", () =>
 	world({
 		db: {
 			"integrations.providers": () => [
@@ -342,7 +344,7 @@ Deno.test("start: Zoom's consent names no scopes, because Zoom refuses them in t
 		assertEquals(new URL(res.data!.authorizeUrl).searchParams.has("scope"), false);
 	}));
 
-Deno.test("connections: a provider is offered only where it can really be connected", () =>
+test("connections: a provider is offered only where it can really be connected", () =>
 	world({
 		env: { ZOOM_CLIENT_ID: undefined, GOOGLE_INTEGRATION_CLIENT_SECRET: "XXXX-XXXX" },
 		db: {
@@ -364,7 +366,7 @@ Deno.test("connections: a provider is offered only where it can really be connec
 		);
 	}));
 
-Deno.test("connections: with the gate off nothing can be started, so no OAuth provider is offered", () =>
+test("connections: with the gate off nothing can be started, so no OAuth provider is offered", () =>
 	world({
 		env: { INTEGRATIONS_BACKEND_LIVE: "false" },
 		db: {
@@ -375,7 +377,7 @@ Deno.test("connections: with the gate off nothing can be started, so no OAuth pr
 		assertEquals((await Service.connections(ADA)).data?.providers[0].isEnabled, false);
 	}));
 
-Deno.test("start: Microsoft's {tenant} is filled from the env, common by default", () =>
+test("start: Microsoft's {tenant} is filled from the env, common by default", () =>
 	world({
 		db: {
 			"integrations.providers": providers("outlook"),
@@ -386,7 +388,7 @@ Deno.test("start: Microsoft's {tenant} is filled from the env, common by default
 		assertMatch(res.data!.authorizeUrl, /^https:\/\/login\.microsoftonline\.com\/common\/oauth2/);
 	}));
 
-Deno.test("start: refused in words, and nothing is written", async () => {
+test("start: refused in words, and nothing is written", async () => {
 	const refusal = (
 		input: Parameters<typeof Service.startConnection>[0],
 		row: Record<string, unknown> | null,
@@ -420,7 +422,7 @@ Deno.test("start: refused in words, and nothing is written", async () => {
 // #endregion
 
 // #region Completing a consent
-Deno.test("callback: the state is spent, the code exchanged, and the tokens reach the definer sealed", () =>
+test("callback: the state is spent, the code exchanged, and the tokens reach the definer sealed", () =>
 	world({
 		provider: googleAnswers(),
 		db: {
@@ -462,7 +464,7 @@ Deno.test("callback: the state is spent, the code exchanged, and the tokens reac
 		assertEquals(await unseal(store.json.p_connection_id, secret, "refresh_token"), "refresh-1");
 	}));
 
-Deno.test("callback: an already-linked account is re-sealed under its existing connection id", () =>
+test("callback: an already-linked account is re-sealed under its existing connection id", () =>
 	world({
 		provider: googleAnswers(),
 		db: {
@@ -479,7 +481,7 @@ Deno.test("callback: an already-linked account is re-sealed under its existing c
 		assertEquals(await unseal(CONNECTION, stores[1].json.p_secret, "access_token"), "access-1");
 	}));
 
-Deno.test("callback: a spent, unknown or expired state is refused before any provider call", () =>
+test("callback: a spent, unknown or expired state is refused before any provider call", () =>
 	world({
 		db: { "integrations.consent_states": () => [] },
 	}, async (calls) => {
@@ -489,7 +491,7 @@ Deno.test("callback: a spent, unknown or expired state is refused before any pro
 		assertEquals(named(calls, "/token").length, 0);
 	}));
 
-Deno.test("callback: a browser signed in as someone else cannot finish another person's consent", () =>
+test("callback: a browser signed in as someone else cannot finish another person's consent", () =>
 	world({
 		provider: googleAnswers(),
 		db: { "integrations.consent_states": () => [consentRow()] },
@@ -502,7 +504,7 @@ Deno.test("callback: a browser signed in as someone else cannot finish another p
 		assertEquals(named(calls, "/token").length, 0);
 	}));
 
-Deno.test("callback: another person's state is never spent: the caller is part of the spend (PRD-C32)", () =>
+test("callback: another person's state is never spent: the caller is part of the spend (PRD-C32)", () =>
 	world({
 		provider: googleAnswers(),
 		// As PostgREST answers it: a row matches only when every filter does.
@@ -519,7 +521,7 @@ Deno.test("callback: another person's state is never spent: the caller is part o
 		assertEquals(named(calls, "/token").length, 0);
 	}));
 
-Deno.test("callback: a signed-out browser spends nothing", () =>
+test("callback: a signed-out browser spends nothing", () =>
 	world({
 		db: { "integrations.consent_states": () => [consentRow()] },
 	}, async (calls) => {
@@ -531,7 +533,7 @@ Deno.test("callback: a signed-out browser spends nothing", () =>
 		assertEquals(named(calls, "integrations.consent_states").length, 0);
 	}));
 
-Deno.test("callback: a declined consent spends the state and still returns where it started", () =>
+test("callback: a declined consent spends the state and still returns where it started", () =>
 	world({
 		db: { "integrations.consent_states": () => [consentRow()] },
 	}, async (calls) => {
@@ -542,7 +544,7 @@ Deno.test("callback: a declined consent spends the state and still returns where
 		assertEquals(named(calls, "/token").length, 0);
 	}));
 
-Deno.test("callback: when the store fails, the fresh grant is revoked at the provider", () =>
+test("callback: when the store fails, the fresh grant is revoked at the provider", () =>
 	world({
 		provider: googleAnswers(),
 		db: {
@@ -558,7 +560,7 @@ Deno.test("callback: when the store fails, the fresh grant is revoked at the pro
 		assertEquals(revoke.url.searchParams.get("token"), "refresh-1");
 	}));
 
-Deno.test("callback: an unticked scope records a narrowed consent", () =>
+test("callback: an unticked scope records a narrowed consent", () =>
 	world({
 		provider: googleAnswers({
 			scope: `openid ${FREEBUSY_SCOPE} ${CALENDAR_SCOPE} ${MEET_CREATE_SCOPE}`,
@@ -575,7 +577,7 @@ Deno.test("callback: an unticked scope records a narrowed consent", () =>
 		assertEquals(store.json.p_granted_scopes.length, 4);
 	}));
 
-Deno.test("callback: a grant covering nothing that was asked for is revoked, not stored", () =>
+test("callback: a grant covering nothing that was asked for is revoked, not stored", () =>
 	world({
 		provider: googleAnswers({ scope: "openid email" }),
 		db: {
@@ -588,7 +590,7 @@ Deno.test("callback: a grant covering nothing that was asked for is revoked, not
 		assertEquals(named(calls, "/revoke").length, 1);
 	}));
 
-Deno.test("callback: Zoom authenticates at the token endpoint with HTTP Basic, not the form", () =>
+test("callback: Zoom authenticates at the token endpoint with HTTP Basic, not the form", () =>
 	world({
 		provider: (call) =>
 			call.url.pathname === "/oauth/token"
@@ -613,7 +615,7 @@ Deno.test("callback: Zoom authenticates at the token endpoint with HTTP Basic, n
 // #endregion
 
 // #region Refresh
-Deno.test("refresh: a rotated token lands in one commit, conditional on the token it replaced", () =>
+test("refresh: a rotated token lands in one commit, conditional on the token it replaced", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "old-access", refresh_token: "old-refresh" });
 		await world({
@@ -645,7 +647,7 @@ Deno.test("refresh: a rotated token lands in one commit, conditional on the toke
 		});
 	}));
 
-Deno.test("refresh: a provider that does not rotate keeps the refresh token and its expiry", () =>
+test("refresh: a provider that does not rotate keeps the refresh token and its expiry", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "old-access", refresh_token: "old-refresh" });
 		await world({
@@ -664,7 +666,7 @@ Deno.test("refresh: a provider that does not rotate keeps the refresh token and 
 		});
 	}));
 
-Deno.test("refresh: invalid_grant is recorded as terminal and nothing is committed", () =>
+test("refresh: invalid_grant is recorded as terminal and nothing is committed", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "dead" });
 		await world({
@@ -686,7 +688,7 @@ Deno.test("refresh: invalid_grant is recorded as terminal and nothing is committ
 		});
 	}));
 
-Deno.test("refresh: a transient failure is not terminal, and one bad row never stops the rest", () =>
+test("refresh: a transient failure is not terminal, and one bad row never stops the rest", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "r" });
 		const claim = { provider_slug: "google", auth_config: AUTH_CONFIG.google, secret };
@@ -709,7 +711,7 @@ Deno.test("refresh: a transient failure is not terminal, and one bad row never s
 		});
 	}));
 
-Deno.test("refresh: a row sealed under another key fails on its row, without calling the provider", () =>
+test("refresh: a row sealed under another key fails on its row, without calling the provider", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "r" });
 		await world({
@@ -727,7 +729,7 @@ Deno.test("refresh: a row sealed under another key fails on its row, without cal
 		});
 	}));
 
-Deno.test("refresh: refused while the integrations gate is off", () =>
+test("refresh: refused while the integrations gate is off", () =>
 	world({ env: { INTEGRATIONS_BACKEND_LIVE: "false" } }, async (calls) => {
 		assertEquals((await Service.refreshDue()).status, 503);
 		assertEquals((await Service.renewChannels()).status, 503);
@@ -736,7 +738,7 @@ Deno.test("refresh: refused while the integrations gate is off", () =>
 // #endregion
 
 // #region Channels
-Deno.test("channels: a Graph subscription is extended in place and Graph's expiry is stored", () =>
+test("channels: a Graph subscription is extended in place and Graph's expiry is stored", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access" });
 		const channel = {
@@ -768,7 +770,7 @@ Deno.test("channels: a Graph subscription is extended in place and Graph's expir
 		});
 	}));
 
-Deno.test("channels: a Google channel is replaced and the old one stopped", () =>
+test("channels: a Google channel is replaced and the old one stopped", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access" });
 		const channel = {
@@ -802,7 +804,7 @@ Deno.test("channels: a Google channel is replaced and the old one stopped", () =
 		});
 	}));
 
-Deno.test("channels: a subscription Graph dropped is opened again on the same row", () =>
+test("channels: a subscription Graph dropped is opened again on the same row", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access" });
 		const channel = {
@@ -834,7 +836,7 @@ Deno.test("channels: a subscription Graph dropped is opened again on the same ro
 		});
 	}));
 
-Deno.test("channels: a refused renewal is counted on its row", () =>
+test("channels: a refused renewal is counted on its row", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access" });
 		const channel = {
@@ -864,7 +866,7 @@ Deno.test("channels: a refused renewal is counted on its row", () =>
 // #endregion
 
 // #region Revocation
-Deno.test("revoke: the definer closes the connection first, then the provider is told", () =>
+test("revoke: the definer closes the connection first, then the provider is told", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access", refresh_token: "the-refresh" });
 		await world({
@@ -889,7 +891,7 @@ Deno.test("revoke: the definer closes the connection first, then the provider is
 		});
 	}));
 
-Deno.test("revoke: push channels stop and the Projective calendar goes, after the door, before the grant", () =>
+test("revoke: push channels stop and the Projective calendar goes, after the door, before the grant", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access", refresh_token: "the-refresh" });
 		const channel = {
@@ -931,7 +933,7 @@ Deno.test("revoke: push channels stop and the Projective calendar goes, after th
 		});
 	}));
 
-Deno.test("revoke: a provider that will not close anything still leaves the connection closed", () =>
+test("revoke: a provider that will not close anything still leaves the connection closed", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access", refresh_token: "the-refresh" });
 		await world({
@@ -963,7 +965,7 @@ Deno.test("revoke: a provider that will not close anything still leaves the conn
 		});
 	}));
 
-Deno.test("revoke: a provider that refuses the first token gets the other, and a refusal changes nothing", () =>
+test("revoke: a provider that refuses the first token gets the other, and a refusal changes nothing", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "the-access", refresh_token: "the-refresh" });
 		await world({
@@ -989,7 +991,7 @@ Deno.test("revoke: a provider that refuses the first token gets the other, and a
 		});
 	}));
 
-Deno.test("revoke: Microsoft has no per-grant endpoint, so nothing is called", () =>
+test("revoke: Microsoft has no per-grant endpoint, so nothing is called", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "r" });
 		await world({
@@ -1005,7 +1007,7 @@ Deno.test("revoke: Microsoft has no per-grant endpoint, so nothing is called", (
 		});
 	}));
 
-Deno.test("revoke: a row that will not open still closes the connection", () =>
+test("revoke: a row that will not open still closes the connection", () =>
 	world({
 		provider: () => json({}),
 		db: {
@@ -1019,7 +1021,7 @@ Deno.test("revoke: a row that will not open still closes the connection", () =>
 		assertEquals(named(calls, "/revoke").length, 0);
 	}));
 
-Deno.test("revoke: someone else's connection answers 404, and a closed one writes nothing", async () => {
+test("revoke: someone else's connection answers 404, and a closed one writes nothing", async () => {
 	await world({
 		db: { "integrations.v_my_connections": () => [] },
 	}, async (calls) => {
@@ -1090,7 +1092,7 @@ function presenceDoor() {
 	};
 }
 
-Deno.test("webhook: a bad signature is refused before anything touches the database", () =>
+test("webhook: a bad signature is refused before anything touches the database", () =>
 	world({}, async (calls) => {
 		const forged = await zoomDelivery(JOINED, "not-the-secret");
 		assertEquals((await zoomCall(forged)).status, 400);
@@ -1099,7 +1101,7 @@ Deno.test("webhook: a bad signature is refused before anything touches the datab
 		assertEquals(calls.length, 0, "no delivery row, no read");
 	}));
 
-Deno.test("webhook: the Zoom handshake is answered only on a signed delivery", () =>
+test("webhook: the Zoom handshake is answered only on a signed delivery", () =>
 	world({}, async (calls) => {
 		const body = { event: "endpoint.url_validation", payload: { plainToken: "plain" } };
 		const signed = await zoomCall(await zoomDelivery(body));
@@ -1113,7 +1115,7 @@ Deno.test("webhook: the Zoom handshake is answered only on a signed delivery", (
 		assertEquals(calls.length, 0);
 	}));
 
-Deno.test("webhook: a presence delivery records once, and a replay is a 2xx no-op", async () => {
+test("webhook: a presence delivery records once, and a replay is a 2xx no-op", async () => {
 	const door = presenceDoor();
 	await world({
 		db: { "integrations.rpc.fn_record_presence_delivery": door.route },
@@ -1134,7 +1136,7 @@ Deno.test("webhook: a presence delivery records once, and a replay is a 2xx no-o
 	});
 });
 
-Deno.test("webhook: a host is known by their Zoom account, a guest by their registration", async () => {
+test("webhook: a host is known by their Zoom account, a guest by their registration", async () => {
 	const door = presenceDoor();
 	const with_ = (participant: Record<string, unknown>, event = JOINED.event, event_ts = JOINED.event_ts) =>
 		zoomDelivery({
@@ -1181,7 +1183,7 @@ Deno.test("webhook: a host is known by their Zoom account, a guest by their regi
 	);
 });
 
-Deno.test("accessToken: a live token comes straight back", () =>
+test("accessToken: a live token comes straight back", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "live", refresh_token: "r" });
 		await world({
@@ -1198,7 +1200,7 @@ Deno.test("accessToken: a live token comes straight back", () =>
 		});
 	}));
 
-Deno.test("accessToken: an expiring token is refreshed through the same commit as the job", () =>
+test("accessToken: an expiring token is refreshed through the same commit as the job", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "old", refresh_token: "r" });
 		const fresh = await secretRow({ access_token: "new", refresh_token: "r2" });
@@ -1220,14 +1222,14 @@ Deno.test("accessToken: an expiring token is refreshed through the same commit a
 		});
 	}));
 
-Deno.test("accessToken: gone, or being refreshed elsewhere, gives no token", () =>
+test("accessToken: gone, or being refreshed elsewhere, gives no token", () =>
 	world({
 		db: { "integrations.rpc.fn_claim_connection_token": () => ({ busy: true }) },
 	}, async () => {
 		assertEquals(await Service.accessToken(CONNECTION), null);
 	}));
 
-Deno.test("webhook: an event nobody handles is acknowledged, a failed write asks for redelivery", () =>
+test("webhook: an event nobody handles is acknowledged, a failed write asks for redelivery", () =>
 	world({
 		db: {
 			"integrations.rpc.fn_record_presence_delivery": () => new DbError("connection reset"),
@@ -1239,7 +1241,7 @@ Deno.test("webhook: an event nobody handles is acknowledged, a failed write asks
 		assertEquals((await zoomCall(await zoomDelivery(JOINED))).status, 503);
 	}));
 
-Deno.test("webhook: every refusal reaches the ops record as facts only, an unknown path as `unknown` (OPS5)", () =>
+test("webhook: every refusal reaches the ops record as facts only, an unknown path as `unknown` (OPS5)", () =>
 	world({
 		db: {
 			"integrations.rpc.fn_record_presence_delivery": () => new DbError("connection reset"),
@@ -1277,7 +1279,7 @@ Deno.test("webhook: every refusal reaches the ops record as facts only, an unkno
 		]);
 	}));
 
-Deno.test("webhook: an unset secret refuses everything, and an unknown provider is a 404", () =>
+test("webhook: an unset secret refuses everything, and an unknown provider is a 404", () =>
 	world({ env: { ZOOM_WEBHOOK_SECRET: "XXXX-XXXX" } }, async () => {
 		const delivery = await zoomDelivery(JOINED);
 		assertEquals((await zoomCall(delivery)).status, 503);
@@ -1287,7 +1289,7 @@ Deno.test("webhook: an unset secret refuses everything, and an unknown provider 
 		}
 	}));
 
-Deno.test("webhook: app_deauthorized revokes through the definer, carrying its delivery id", () =>
+test("webhook: app_deauthorized revokes through the definer, carrying its delivery id", () =>
 	world({
 		db: { "integrations.rpc.fn_deauthorize_connection": () => 1 },
 	}, async (calls) => {
@@ -1303,14 +1305,14 @@ Deno.test("webhook: app_deauthorized revokes through the definer, carrying its d
 		assertEquals(call.json.p_delivery_id, "app_deauthorized:zoom-user:1762257600000");
 	}));
 
-Deno.test("webhook: a forged app_deauthorized revokes nothing", () =>
+test("webhook: a forged app_deauthorized revokes nothing", () =>
 	world({}, async (calls) => {
 		const body = { event: "app_deauthorized", payload: { user_id: "zoom-user" } };
 		assertEquals((await zoomCall(await zoomDelivery(body, "not-the-secret"))).status, 400);
 		assertEquals(calls.length, 0);
 	}));
 
-Deno.test("webhook: a Google push verifies against its channel's stored token, in the row's provider", () =>
+test("webhook: a Google push verifies against its channel's stored token, in the row's provider", () =>
 	world({
 		db: {
 			"integrations.webhook_subscriptions": (call) =>
@@ -1342,7 +1344,7 @@ Deno.test("webhook: a Google push verifies against its channel's stored token, i
 		assertEquals(calls.filter((c) => c.host !== "postgrest.fake").length, 0, "the job reads, not the webhook");
 	}));
 
-Deno.test("webhook: Graph's validationToken is echoed unsigned; its notifications need the clientState", () =>
+test("webhook: Graph's validationToken is echoed unsigned; its notifications need the clientState", () =>
 	world({
 		db: {
 			"integrations.webhook_subscriptions": () => [{ verification_token: "client-state" }],
@@ -1370,7 +1372,7 @@ Deno.test("webhook: Graph's validationToken is echoed unsigned; its notification
 		);
 	}));
 
-Deno.test("webhook: a Graph batch is judged per subscription, so one bad secret spoils only itself", () =>
+test("webhook: a Graph batch is judged per subscription, so one bad secret spoils only itself", () =>
 	world({
 		db: {
 			"integrations.webhook_subscriptions": (call) =>
@@ -1409,7 +1411,7 @@ Deno.test("webhook: a Graph batch is judged per subscription, so one bad secret 
 		assertEquals((await deliver([{ subscriptionId: "sub-2", clientState: "forged" }])).status, 400);
 	}));
 
-Deno.test("webhook: a lifecycle notice brings the renewal forward, and a missed one only reads again", () =>
+test("webhook: a lifecycle notice brings the renewal forward, and a missed one only reads again", () =>
 	world({
 		db: {
 			"integrations.webhook_subscriptions": () => [{ verification_token: "client-state" }],
@@ -1435,7 +1437,7 @@ Deno.test("webhook: a lifecycle notice brings the renewal forward, and a missed 
 		);
 	}));
 
-Deno.test("webhook: a failed mark asks for a redelivery", () =>
+test("webhook: a failed mark asks for a redelivery", () =>
 	world({
 		db: {
 			"integrations.webhook_subscriptions": () => [{ verification_token: "t" }],
@@ -1454,7 +1456,7 @@ Deno.test("webhook: a failed mark asks for a redelivery", () =>
 // #endregion
 
 // #region Publishing
-Deno.test("publishing: only the caller's own connection, and only one granted the calendar", async () => {
+test("publishing: only the caller's own connection, and only one granted the calendar", async () => {
 	const input = { connectionId: CONNECTION, syncDirection: "bidirectional" } as const;
 	await world({ db: { "integrations.v_my_connections": () => [] } }, async (calls) => {
 		assertEquals((await Service.setSyncDirection(input, ADA)).status, 404);
@@ -1482,7 +1484,7 @@ Deno.test("publishing: only the caller's own connection, and only one granted th
 	});
 });
 
-Deno.test("publishing: turning it off needs no write scope, so a narrowed grant can still stop", () =>
+test("publishing: turning it off needs no write scope, so a narrowed grant can still stop", () =>
 	world({
 		db: {
 			"integrations.v_my_connections": () => [{ ...connectionRow("google"), granted_kinds: ["freebusy"] }],
@@ -1515,7 +1517,7 @@ async function driveClaim() {
 	return { provider_slug: "google_drive", auth_config: {}, secret };
 }
 
-Deno.test("browse: one level arrives through the adapter, carrying the connection's own token", () =>
+test("browse: one level arrives through the adapter, carrying the connection's own token", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1544,7 +1546,7 @@ Deno.test("browse: one level arrives through the adapter, carrying the connectio
 		});
 	}));
 
-Deno.test("browse: a grant the provider refuses asks for a reconnect, in words", () =>
+test("browse: a grant the provider refuses asks for a reconnect, in words", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1560,7 +1562,7 @@ Deno.test("browse: a grant the provider refuses asks for a reconnect, in words",
 		});
 	}));
 
-Deno.test("browse: a Google project without the Drive API blames neither the account nor the grant", () =>
+test("browse: a Google project without the Drive API blames neither the account nor the grant", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1584,7 +1586,7 @@ Deno.test("browse: a Google project without the Drive API blames neither the acc
 		});
 	}));
 
-Deno.test("browse: with the gate off no token is claimed and no provider is called", () =>
+test("browse: with the gate off no token is claimed and no provider is called", () =>
 	world({
 		env: { INTEGRATIONS_BACKEND_LIVE: undefined },
 		db: { "integrations.v_my_connections": () => [driveRow()] },
@@ -1595,7 +1597,7 @@ Deno.test("browse: with the gate off no token is claimed and no provider is call
 		assertEquals(named(calls, "/drive/v3/files").length, 0);
 	}));
 
-Deno.test("browse: a connection for calendars only is refused before any token is read", () =>
+test("browse: a connection for calendars only is refused before any token is read", () =>
 	world({
 		db: { "integrations.v_my_connections": () => [connectionRow("google")] },
 	}, async (calls) => {
@@ -1604,7 +1606,7 @@ Deno.test("browse: a connection for calendars only is refused before any token i
 		assertEquals(named(calls, "integrations.rpc.fn_claim_connection_token").length, 0);
 	}));
 
-Deno.test("browseLocation: the trail names each level on the first page, and only there", () =>
+test("browseLocation: the trail names each level on the first page, and only there", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1720,7 +1722,7 @@ const IMPORT = {
 /** The writes to `files.items`, and whose credentials sent them. */
 const itemWrites = (calls: Call[]) => named(calls, "files.items").filter((c) => c.method !== "GET");
 
-Deno.test("import: a Drive file is filed in the chosen folder as a reference, written by the service role", () =>
+test("import: a Drive file is filed in the chosen folder as a reference, written by the service role", () =>
 	world({}, async () => {
 		await world(await mountWorld(null), async (calls) => {
 			const res = await Service.importAsset(IMPORT, ADA);
@@ -1749,7 +1751,7 @@ Deno.test("import: a Drive file is filed in the chosen folder as a reference, wr
 		});
 	}));
 
-Deno.test("import: the same file again is the same row, filed where it was asked for; a removed one comes back", () =>
+test("import: the same file again is the same row, filed where it was asked for; a removed one comes back", () =>
 	world({}, async () => {
 		const prior = {
 			id: ITEM,
@@ -1768,7 +1770,7 @@ Deno.test("import: the same file again is the same row, filed where it was asked
 		});
 	}));
 
-Deno.test("import: a file already in another library stays there, and nothing is written", () =>
+test("import: a file already in another library stays there, and nothing is written", () =>
 	world({}, async () => {
 		const prior = { id: ITEM, owner_type: "team", owner_entity_id: "t1", deleted_at: null };
 		await world(await mountWorld(prior), async (calls) => {
@@ -1779,7 +1781,7 @@ Deno.test("import: a file already in another library stays there, and nothing is
 		});
 	}));
 
-Deno.test("import: someone else's library is refused before any token is read", () =>
+test("import: someone else's library is refused before any token is read", () =>
 	world({ db: {} }, async (calls) => {
 		const res = await Service.importAsset({ ...IMPORT, ownerId: MALLORY.userId }, ADA);
 		assertEquals(res.status, 403);
@@ -1837,7 +1839,7 @@ const STS_OK =
 const LIST_OK =
 	`<ListBucketResult><Name>studio-assets</Name><IsTruncated>false</IsTruncated></ListBucketResult>`;
 
-Deno.test("s3 open: the caller's pending connection comes back with its ExternalId and the platform account", () =>
+test("s3 open: the caller's pending connection comes back with its ExternalId and the platform account", () =>
 	world({
 		env: S3_ENV,
 		db: { "integrations.rpc.fn_open_s3_connection": () => CONNECTION },
@@ -1853,7 +1855,7 @@ Deno.test("s3 open: the caller's pending connection comes back with its External
 		assertEquals(open.headers.get("authorization"), "Bearer ada-jwt");
 	}));
 
-Deno.test("s3 save: an AWS bucket is listed through its role before it is stored, with no key", () => {
+test("s3 save: an AWS bucket is listed through its role before it is stored, with no key", () => {
 	clearAssumedRoles();
 	return world({
 		env: S3_ENV,
@@ -1880,7 +1882,7 @@ Deno.test("s3 save: an AWS bucket is listed through its role before it is stored
 	});
 });
 
-Deno.test("s3 save: a bucket that refuses the role is stored nowhere, and says why", () => {
+test("s3 save: a bucket that refuses the role is stored nowhere, and says why", () => {
 	clearAssumedRoles();
 	return world({
 		env: S3_ENV,
@@ -1899,7 +1901,7 @@ Deno.test("s3 save: a bucket that refuses the role is stored nowhere, and says w
 	});
 });
 
-Deno.test("s3 save: a connection already set up is refused before any bucket is asked", () =>
+test("s3 save: a connection already set up is refused before any bucket is asked", () =>
 	world({ env: S3_ENV, db: s3World("active") }, async (calls) => {
 		const res = await Service.saveS3Connection(AWS_SAVE, ADA);
 		assertEquals(res.status, 409);
@@ -1907,7 +1909,7 @@ Deno.test("s3 save: a connection already set up is refused before any bucket is 
 	}));
 // #endregion
 
-Deno.test("drive tree: a folder's children follow Drive's cursor past the first page, folders only", () =>
+test("drive tree: a folder's children follow Drive's cursor past the first page, folders only", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1934,7 +1936,7 @@ Deno.test("drive tree: a folder's children follow Drive's cursor past the first 
 		});
 	}));
 
-Deno.test("drive search: the hub's search is Drive's to match, so its pages are pages of matches", () =>
+test("drive search: the hub's search is Drive's to match, so its pages are pages of matches", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1973,7 +1975,7 @@ function pictured(
 			: host();
 }
 
-Deno.test("thumbnail: the picture comes back as sniffed bytes, read under the caller's own connection", () =>
+test("thumbnail: the picture comes back as sniffed bytes, read under the caller's own connection", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -1994,7 +1996,7 @@ Deno.test("thumbnail: the picture comes back as sniffed bytes, read under the ca
 		});
 	}));
 
-Deno.test("thumbnail: a file Drive cannot picture is a 404, with no picture request", () =>
+test("thumbnail: a file Drive cannot picture is a 404, with no picture request", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -2010,7 +2012,7 @@ Deno.test("thumbnail: a file Drive cannot picture is a 404, with no picture requ
 		});
 	}));
 
-Deno.test("thumbnail: someone else's connection is a 404, and no token is claimed", () =>
+test("thumbnail: someone else's connection is a 404, and no token is claimed", () =>
 	world({
 		db: { "integrations.v_my_connections": () => [] },
 	}, async (calls) => {
@@ -2019,7 +2021,7 @@ Deno.test("thumbnail: someone else's connection is a 404, and no token is claime
 		assertEquals(named(calls, "integrations.rpc.fn_claim_connection_token").length, 0);
 	}));
 
-Deno.test("thumbnail: a picture address off Google's hosts is a 502 that names no address", () =>
+test("thumbnail: a picture address off Google's hosts is a 502 that names no address", () =>
 	world({}, async () => {
 		const claim = await driveClaim();
 		await world({
@@ -2036,7 +2038,7 @@ Deno.test("thumbnail: a picture address off Google's hosts is a 502 that names n
 		});
 	}));
 
-Deno.test("thumbnail: signed out is a 401 before anything is read", () =>
+test("thumbnail: signed out is a 401 before anything is read", () =>
 	world({}, async (calls) => {
 		const signedOut: ReadActor = { ...ADA, userId: "", accessToken: "" };
 		const res = await Service.thumbnail({ connectionId: CONNECTION, id: "P1" }, signedOut);
@@ -2046,7 +2048,7 @@ Deno.test("thumbnail: signed out is a 401 before anything is read", () =>
 // #endregion
 
 // #region Shared Google grant
-Deno.test("revoke: Drive leaves the shared Google grant alone while Calendar still needs it", () =>
+test("revoke: Drive leaves the shared Google grant alone while Calendar still needs it", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "r" });
 		const calendar = { ...connectionRow("google"), id: "c0a8012e-0000-4000-8000-000000000002" };
@@ -2067,7 +2069,7 @@ Deno.test("revoke: Drive leaves the shared Google grant alone while Calendar sti
 		});
 	}));
 
-Deno.test("revoke: Drive revokes at Google when nothing else shares the grant", () =>
+test("revoke: Drive revokes at Google when nothing else shares the grant", () =>
 	world({}, async () => {
 		const secret = await secretRow({ access_token: "a", refresh_token: "r" });
 		await world({
@@ -2087,7 +2089,7 @@ Deno.test("revoke: Drive revokes at Google when nothing else shares the grant", 
 // #endregion
 
 // #region Cron bearer
-Deno.test("cron: only the exact bearer authorises, and an unset or short secret authorises nothing", () =>
+test("cron: only the exact bearer authorises, and an unset or short secret authorises nothing", () =>
 	world({ env: { INTEGRATIONS_CRON_SECRET: "c".repeat(32) } }, async () => {
 		assert(Service.isCronAuthorised(`Bearer ${"c".repeat(32)}`));
 		assertFalse(Service.isCronAuthorised(`Bearer ${"d".repeat(32)}`));

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { FINANCIAL_REFUSAL_ERROR, PII_REFUSAL_ERROR } from "@projective/types/comms";
 import { attachmentCapFailure, sendFailureOf } from "./composer-send.ts";
+import { test } from "@projective/testing";
 
 /**
  * A refusal's tone colours both the composer pill's border and its toast: a refused or failed send
@@ -8,7 +9,7 @@ import { attachmentCapFailure, sendFailureOf } from "./composer-send.ts";
  * `warning`.
  */
 
-Deno.test("sendFailureOf — a contact-detail refusal is danger, in the server's own words", () => {
+test("sendFailureOf — a contact-detail refusal is danger, in the server's own words", () => {
 	const failure = sendFailureOf("Links to messaging apps can't be shared yet.", {
 		text: PII_REFUSAL_ERROR,
 	});
@@ -16,14 +17,14 @@ Deno.test("sendFailureOf — a contact-detail refusal is danger, in the server's
 	assertEquals(failure.title, "Links to messaging apps can't be shared yet.");
 });
 
-Deno.test("sendFailureOf — any other refusal is a failed send", () => {
+test("sendFailureOf — any other refusal is a failed send", () => {
 	const failure = sendFailureOf("Too many messages — try again in a moment.");
 	assertEquals(failure.tone, "danger");
 	assertEquals(failure.title, "Too many messages — try again in a moment.");
 	assertEquals(sendFailureOf(undefined).title, "That message could not be sent.");
 });
 
-Deno.test("attachmentCapFailure — names the cap and how many files were left out", () => {
+test("attachmentCapFailure — names the cap and how many files were left out", () => {
 	const one = attachmentCapFailure(10, 1);
 	assertEquals(one.tone, "warning");
 	assertEquals(one.title, "A message can carry up to 10 attachments.");
@@ -39,14 +40,14 @@ Deno.test("attachmentCapFailure — names the cap and how many files were left o
  * hands the draft back (`edit`); a blocked attachment is never retried (`blocked`); anything else
  * can be sent again as it was (`retry`).
  */
-Deno.test("sendFailureOf — recovery: contact and bank details are edited, never retried", () => {
+test("sendFailureOf — recovery: contact and bank details are edited, never retried", () => {
 	assertEquals(sendFailureOf("No contact details.", { text: PII_REFUSAL_ERROR }).recovery, "edit");
 	const bank = sendFailureOf(undefined, { text: FINANCIAL_REFUSAL_ERROR });
 	assertEquals(bank.recovery, "edit");
 	assertEquals(bank.tone, "danger");
 });
 
-Deno.test("sendFailureOf — recovery: a blocked attachment is blocked, with its reason", () => {
+test("sendFailureOf — recovery: a blocked attachment is blocked, with its reason", () => {
 	const explicit = sendFailureOf("Explicit media can't be sent.", {
 		attachmentIds: "explicit_content",
 	}, {
@@ -67,7 +68,7 @@ Deno.test("sendFailureOf — recovery: a blocked attachment is blocked, with its
 	assertEquals(suggestive.blockReason, "suggestive_content");
 });
 
-Deno.test("sendFailureOf — recovery: a block between two people is refused, in the server's words", () => {
+test("sendFailureOf — recovery: a block between two people is refused, in the server's words", () => {
 	const neutral = sendFailureOf("You can't message this person.", undefined, {
 		refusal: "unavailable",
 	});
@@ -84,6 +85,6 @@ Deno.test("sendFailureOf — recovery: a block between two people is refused, in
 	);
 });
 
-Deno.test("sendFailureOf — recovery: anything else is retried as it was", () => {
+test("sendFailureOf — recovery: anything else is retried as it was", () => {
 	assertEquals(sendFailureOf("Network error").recovery, "retry");
 });

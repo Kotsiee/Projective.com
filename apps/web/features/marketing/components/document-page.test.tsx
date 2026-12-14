@@ -15,6 +15,7 @@ import { jsonLdGraph, organizationJsonLd, pageMeta } from "../core/seo.ts";
 import { PageMetaTags } from "./PageMetaTags.tsx";
 import { JsonLd } from "./JsonLd.tsx";
 import { defaultDocMeta, DocumentPageView, STATIC_DOCUMENT_ISLANDS } from "./DocumentPageView.tsx";
+import { test } from "@projective/testing";
 
 const ORIGIN = "https://projective.app";
 
@@ -32,7 +33,7 @@ function head(html: string): string {
 }
 
 // #region Head
-Deno.test("PageMetaTags: canonical, alternates, robots, the Open Graph block and the card", () => {
+test("PageMetaTags: canonical, alternates, robots, the Open Graph block and the card", () => {
 	const html = head(renderToString(
 		<PageMetaTags
 			meta={pageMeta({
@@ -74,7 +75,7 @@ Deno.test("PageMetaTags: canonical, alternates, robots, the Open Graph block and
 	assertMatch(html, /<meta name="twitter:card" content="summary_large_image">/);
 });
 
-Deno.test("PageMetaTags: no alternates, no image — no alternate link, a summary card", () => {
+test("PageMetaTags: no alternates, no image — no alternate link, a summary card", () => {
 	const html = head(renderToString(
 		<PageMetaTags
 			meta={pageMeta({ title: "Help", description: "d", path: "/help", origin: ORIGIN })}
@@ -86,7 +87,7 @@ Deno.test("PageMetaTags: no alternates, no image — no alternate link, a summar
 	assertMatch(html, /<meta name="twitter:card" content="summary">/);
 });
 
-Deno.test("JsonLd: one script node with its id, a script-safe body, and the hydration anchor", () => {
+test("JsonLd: one script node with its id, a script-safe body, and the hydration anchor", () => {
 	const graph = jsonLdGraph({
 		...organizationJsonLd(ORIGIN),
 		description: "</script><script>alert(1)</script>",
@@ -103,7 +104,7 @@ Deno.test("JsonLd: one script node with its id, a script-safe body, and the hydr
 // #endregion
 
 // #region Document composite
-Deno.test("defaultDocMeta: a machine-readable date, the version, the reading time", () => {
+test("defaultDocMeta: a machine-readable date, the version, the reading time", () => {
 	const html = renderToString(<>{defaultDocMeta(SAMPLE_DOC)}</>);
 	assertEquals(
 		html,
@@ -113,7 +114,7 @@ Deno.test("defaultDocMeta: a machine-readable date, the version, the reading tim
 	);
 });
 
-Deno.test("DocumentPageView: header, a TOC for a multi-section doc, the body, no <main>", () => {
+test("DocumentPageView: header, a TOC for a multi-section doc, the body, no <main>", () => {
 	const html = renderToString(
 		<DocumentPageView doc={SAMPLE_DOC} eyebrow="Help" islands={STATIC_DOCUMENT_ISLANDS} />,
 	);
@@ -128,7 +129,7 @@ Deno.test("DocumentPageView: header, a TOC for a multi-section doc, the body, no
 	assertFalse(html.includes("ui-reading-progress"), "the static islands render no progress bar");
 });
 
-Deno.test("DocumentPageView: labels, a custom TOC tree and the variant hooks are forwarded", () => {
+test("DocumentPageView: labels, a custom TOC tree and the variant hooks are forwarded", () => {
 	const html = renderToString(
 		<DocumentPageView
 			doc={SAMPLE_DOC}
@@ -159,7 +160,7 @@ Deno.test("DocumentPageView: labels, a custom TOC tree and the variant hooks are
 	assertMatch(html, /<span class="ui-doc-section__tldr-label">Plain-English summary<\/span>/);
 });
 
-Deno.test("DocumentPageView: a one-section document has no TOC unless asked", () => {
+test("DocumentPageView: a one-section document has no TOC unless asked", () => {
 	const single: Doc = { ...SAMPLE_DOC, sections: [SAMPLE_DOC.sections[0]] };
 	const bare = renderToString(<DocumentPageView doc={single} islands={STATIC_DOCUMENT_ISLANDS} />);
 	assertFalse(bare.includes("<nav"));

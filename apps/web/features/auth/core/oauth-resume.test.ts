@@ -7,6 +7,7 @@ import {
 	resumeIndex,
 } from "./oauth-resume.ts";
 import type { StepMeta } from "./wizardStore.ts";
+import { test } from "@projective/testing";
 
 const NOW = 1_800_000_000_000;
 const place: JoinResume = {
@@ -22,11 +23,11 @@ const step = (id: StepMeta["id"]): StepMeta => ({ id, tag: "", label: "", option
 const OAUTH_FREELANCER = [step("intent"), step("purpose"), step("specialize"), step("identity")];
 const OAUTH_CLIENT = [step("intent"), step("purpose"), step("identity")];
 
-Deno.test("a saved place reads back as it was written", () => {
+test("a saved place reads back as it was written", () => {
 	assertEquals(decodeResume(encodeResume(place), NOW), place);
 });
 
-Deno.test("nothing, garbage, a stale place or a future one reads as no place", () => {
+test("nothing, garbage, a stale place or a future one reads as no place", () => {
 	assertEquals(decodeResume(null, NOW), null);
 	assertEquals(decodeResume("{not json", NOW), null);
 	assertEquals(decodeResume(JSON.stringify([1, 2]), NOW), null);
@@ -38,7 +39,7 @@ Deno.test("nothing, garbage, a stale place or a future one reads as no place", (
 	assertEquals(decodeResume(JSON.stringify({ ...place, step: "elsewhere" }), NOW), null);
 });
 
-Deno.test("only the shapes the wizard uses come back: a known intent, short string tags, five at most", () => {
+test("only the shapes the wizard uses come back: a known intent, short string tags, five at most", () => {
 	const raw = JSON.stringify({
 		...place,
 		intent: "admin",
@@ -51,7 +52,7 @@ Deno.test("only the shapes the wizard uses come back: a known intent, short stri
 	assertEquals(read.skills, ["x".repeat(40)]);
 });
 
-Deno.test("a saved step lands on the same step of the Google path, or the nearest one it has", () => {
+test("a saved step lands on the same step of the Google path, or the nearest one it has", () => {
 	assertEquals(resumeIndex(OAUTH_FREELANCER, "specialize"), 2);
 	assertEquals(resumeIndex(OAUTH_FREELANCER, "purpose"), 1);
 	assertEquals(resumeIndex(OAUTH_FREELANCER, "account"), 0);

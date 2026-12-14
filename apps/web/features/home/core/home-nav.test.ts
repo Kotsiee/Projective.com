@@ -8,6 +8,8 @@ import {
 	homeTabLabel,
 	homeTabOf,
 } from "./home-nav.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * home-nav.test — `/home`'s in-place tab swap (Decision #704): the addresses the swap host owns, the
@@ -16,7 +18,7 @@ import {
  */
 
 // #region Addresses
-Deno.test("home-nav: the three tab addresses are Home's to swap, and nothing else", () => {
+test("home-nav: the three tab addresses are Home's to swap, and nothing else", () => {
 	assertEquals(homeTabOf("/home"), "overview");
 	assertEquals(homeTabOf("/home/"), "overview");
 	assertEquals(homeTabOf("/home/activity"), "activity");
@@ -26,7 +28,7 @@ Deno.test("home-nav: the three tab addresses are Home's to swap, and nothing els
 	}
 });
 
-Deno.test("home-nav: an arrival is announced by the tab's own name", () => {
+test("home-nav: an arrival is announced by the tab's own name", () => {
 	assertEquals(homeTabLabel("overview"), "Overview");
 	assertEquals(homeTabLabel("activity"), "Activity");
 	assertEquals(homeTabLabel("analytics"), "Analytics");
@@ -34,7 +36,7 @@ Deno.test("home-nav: an arrival is announced by the tab's own name", () => {
 // #endregion
 
 // #region Keys and channel
-Deno.test("home-nav: each render takes a fresh stamp, and an island's key carries it and its part", () => {
+test("home-nav: each render takes a fresh stamp, and an island's key carries it and its part", () => {
 	const a = homeStamp();
 	const b = homeStamp();
 	assert(a !== b);
@@ -43,7 +45,7 @@ Deno.test("home-nav: each render takes a fresh stamp, and an island's key carrie
 	assertEquals(homeIslandKey(null, "nav"), undefined);
 });
 
-Deno.test("home-nav: one partial, and the channel's two events", () => {
+test("home-nav: one partial, and the channel's two events", () => {
 	assertEquals(HOME_BODY_PARTIAL, "home-body");
 	assertEquals(HOME_NAV_EVENT, "pj:home-nav");
 	assertEquals(HOME_NAV_START_EVENT, "pj:home-nav-start");
@@ -70,11 +72,11 @@ const VIEWS = [
 	"HomeReadinessSlot.tsx",
 ];
 
-Deno.test("home-nav: every island inside the swapped body takes the request's key (Decision #51)", () => {
+test("home-nav: every island inside the swapped body takes the request's key (Decision #51)", () => {
 	const misses: string[] = [];
 	let found = 0;
 	for (const view of VIEWS) {
-		const src = Deno.readTextFileSync(new URL(`../components/${view}`, import.meta.url));
+		const src = readFileSync(new URL(`../components/${view}`, import.meta.url), "utf8");
 		for (const tag of ISLAND_TAGS) {
 			for (const match of src.matchAll(new RegExp(`<${tag}\\b([^>]*?)/?>`, "gs"))) {
 				found++;

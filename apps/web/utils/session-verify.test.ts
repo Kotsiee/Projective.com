@@ -8,6 +8,8 @@ import dashboardGuard from "../routes/(dashboard)/_middleware.ts";
 import authScreenGuard from "../routes/(public)/(auth)/_middleware.ts";
 import { resolveRequestViewer } from "./session.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * session-verify_test — the `sb-access-token` cookie is verified, not trusted by presence (Decision
@@ -82,8 +84,8 @@ async function live<T>(
 		SUPABASE_URL: `https://p${++project}.example.test`,
 		SUPABASE_ANON_KEY: "anon",
 	};
-	const previous = Object.fromEntries(Object.keys(env).map((k) => [k, Deno.env.get(k)]));
-	for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+	const previous = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+	for (const [k, v] of Object.entries(env)) process.env[k] = v;
 	const fetchStub = stub(globalThis, "fetch", (input: string | URL | Request) => {
 		const url = input instanceof Request ? input.url : String(input);
 		if (url.endsWith("/auth/v1/.well-known/jwks.json") && !jwksDown) {
@@ -98,8 +100,8 @@ async function live<T>(
 		refreshStub.restore();
 		fetchStub.restore();
 		for (const [k, v] of Object.entries(previous)) {
-			if (v === undefined) Deno.env.delete(k);
-			else Deno.env.set(k, v);
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
 		}
 	}
 }
@@ -135,7 +137,7 @@ function clears(cookies: string[]): boolean {
 // #endregion
 
 // #region Dashboard guard
-Deno.test("dashboard guard: a valid token is admitted with no renewal", async () => {
+test("dashboard guard: a valid token is admitted with no renewal", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", { "sb-access-token": await userToken(3600) });
 		const { res, state, reached } = await chain(dashboardGuard, req);
@@ -148,7 +150,7 @@ Deno.test("dashboard guard: a valid token is admitted with no renewal", async ()
 	});
 });
 
-Deno.test("dashboard guard: a tampered token without a refresh cookie is cleared and sent to sign-in", async () => {
+test("dashboard guard: a tampered token without a refresh cookie is cleared and sent to sign-in", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects?tab=board", { "sb-access-token": await tamperedToken() });
 		const { res, reached } = await chain(dashboardGuard, req);
@@ -163,7 +165,7 @@ Deno.test("dashboard guard: a tampered token without a refresh cookie is cleared
 	});
 });
 
-Deno.test("dashboard guard: a tampered token with a refresh cookie renews instead", async () => {
+test("dashboard guard: a tampered token with a refresh cookie renews instead", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", {
 			"sb-access-token": await tamperedToken(),
@@ -176,7 +178,7 @@ Deno.test("dashboard guard: a tampered token with a refresh cookie renews instea
 	});
 });
 
-Deno.test("dashboard guard: an expired token with a refresh cookie renews in place", async () => {
+test("dashboard guard: an expired token with a refresh cookie renews in place", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", {
 			"sb-access-token": await userToken(-3600),
@@ -193,7 +195,7 @@ Deno.test("dashboard guard: an expired token with a refresh cookie renews in pla
 	});
 });
 
-Deno.test("dashboard guard: an expired token whose refresh is refused is cleared and sent to sign-in", async () => {
+test("dashboard guard: an expired token whose refresh is refused is cleared and sent to sign-in", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", {
 			"sb-access-token": await userToken(-3600),
@@ -207,7 +209,7 @@ Deno.test("dashboard guard: an expired token whose refresh is refused is cleared
 	}, { refresh: REJECTED });
 });
 
-Deno.test("dashboard guard: an expired token without a refresh cookie is cleared and sent to sign-in", async () => {
+test("dashboard guard: an expired token without a refresh cookie is cleared and sent to sign-in", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", { "sb-access-token": await userToken(-3600) });
 		const { res, reached } = await chain(dashboardGuard, req);
@@ -219,7 +221,7 @@ Deno.test("dashboard guard: an expired token without a refresh cookie is cleared
 	});
 });
 
-Deno.test("dashboard guard: unobtainable signing keys answer 503 and keep the cookies", async () => {
+test("dashboard guard: unobtainable signing keys answer 503 and keep the cookies", async () => {
 	await live(async (refreshes) => {
 		const req = request("/projects", {
 			"sb-access-token": await userToken(3600),
@@ -233,7 +235,7 @@ Deno.test("dashboard guard: unobtainable signing keys answer 503 and keep the co
 // #endregion
 
 // #region Auth-screen guard
-Deno.test("auth-screen guard: a valid token is bounced off /login", async () => {
+test("auth-screen guard: a valid token is bounced off /login", async () => {
 	await live(async () => {
 		const req = request("/login", { "sb-access-token": await userToken(3600) });
 		const { res, reached } = await chain(authScreenGuard, req);
@@ -243,7 +245,7 @@ Deno.test("auth-screen guard: a valid token is bounced off /login", async () => 
 	});
 });
 
-Deno.test("auth-screen guard: a tampered or expired token reaches /login as a guest", async () => {
+test("auth-screen guard: a tampered or expired token reaches /login as a guest", async () => {
 	await live(async () => {
 		for (const token of [await tamperedToken(), await userToken(-3600)]) {
 			const req = request("/login", {
@@ -261,9 +263,9 @@ Deno.test("auth-screen guard: a tampered or expired token reaches /login as a gu
 // #endregion
 
 // #region Stub mode
-Deno.test("stub auth in development: an opaque dev session is still admitted by presence", async () => {
-	const prior = Deno.env.get("DENO_ENV");
-	Deno.env.set("DENO_ENV", "development");
+test("stub auth in development: an opaque dev session is still admitted by presence", async () => {
+	const prior = process.env.DENO_ENV;
+	process.env.DENO_ENV = "development";
 	try {
 		const req = request("/projects", { "sb-access-token": "opaque-dev-session" });
 		const { res, state, reached } = await chain(dashboardGuard, req);
@@ -271,20 +273,20 @@ Deno.test("stub auth in development: an opaque dev session is still admitted by 
 		assertEquals(res.status, 200);
 		assertEquals(state.isAuthenticated, true);
 	} finally {
-		if (prior === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", prior);
+		if (prior === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = prior;
 	}
 });
 
-Deno.test("stub auth with DENO_ENV unset: production, so an opaque session is not trusted", async () => {
-	const prior = Deno.env.get("DENO_ENV");
-	Deno.env.delete("DENO_ENV");
+test("stub auth with DENO_ENV unset: production, so an opaque session is not trusted", async () => {
+	const prior = process.env.DENO_ENV;
+	delete process.env.DENO_ENV;
 	try {
 		const req = request("/projects", { "sb-access-token": "opaque-dev-session" });
 		const { reached } = await chain(dashboardGuard, req);
 		assertEquals(reached, false);
 	} finally {
-		if (prior !== undefined) Deno.env.set("DENO_ENV", prior);
+		if (prior !== undefined) process.env.DENO_ENV = prior;
 	}
 });
 // #endregion

@@ -8,6 +8,7 @@ import {
 	isFilterActive,
 	setOptionsOf,
 } from "./table-filter.ts";
+import { test } from "@projective/testing";
 
 interface Row {
 	id: string;
@@ -62,7 +63,7 @@ const rows: Row[] = [
 ];
 const idsOf = (list: Row[]) => list.map((r) => r.id);
 
-Deno.test("each type offers its default editor; unflagged columns offer none", () => {
+test("each type offers its default editor; unflagged columns offer none", () => {
 	assertEquals(filterSpecOf(columns[0]), { kind: "text" });
 	assertEquals(filterSpecOf(columns[1]), { kind: "range" });
 	assertEquals(filterSpecOf(columns[3]), { kind: "set" });
@@ -70,20 +71,20 @@ Deno.test("each type offers its default editor; unflagged columns offer none", (
 	assertEquals(filterSpecOf(columns[5]), null);
 });
 
-Deno.test("text filters match case-insensitive substrings", () => {
+test("text filters match case-insensitive substrings", () => {
 	assertEquals(idsOf(filterRowsBy(rows, { name: { kind: "text", query: "BRIEF" } }, columns)), [
 		"1",
 		"3",
 	]);
 });
 
-Deno.test("size ranges are in MB", () => {
+test("size ranges are in MB", () => {
 	assertEquals(idsOf(filterRowsBy(rows, { size: { kind: "range", min: 1, max: 10 } }, columns)), [
 		"1",
 	]);
 });
 
-Deno.test("money ranges are in each currency's major units; an empty amount never matches", () => {
+test("money ranges are in each currency's major units; an empty amount never matches", () => {
 	assertEquals(idsOf(filterRowsBy(rows, { price: { kind: "range", min: 10, max: 20 } }, columns)), [
 		"1",
 	]);
@@ -93,7 +94,7 @@ Deno.test("money ranges are in each currency's major units; an empty amount neve
 	);
 });
 
-Deno.test("set filters keep rows whose value is chosen", () => {
+test("set filters keep rows whose value is chosen", () => {
 	assertEquals(idsOf(filterRowsBy(rows, { status: { kind: "set", values: ["Live"] } }, columns)), [
 		"1",
 		"3",
@@ -104,7 +105,7 @@ Deno.test("set filters keep rows whose value is chosen", () => {
 	}]);
 });
 
-Deno.test("date ranges include the whole of both edge days", () => {
+test("date ranges include the whole of both edge days", () => {
 	assertEquals(
 		idsOf(
 			filterRowsBy(
@@ -118,7 +119,7 @@ Deno.test("date ranges include the whole of both edge days", () => {
 	assertEquals(dayEdge("not a day", "start"), null);
 });
 
-Deno.test("filters AND across columns, and inactive filters pass everything", () => {
+test("filters AND across columns, and inactive filters pass everything", () => {
 	assertEquals(
 		idsOf(
 			filterRowsBy(rows, {
@@ -132,7 +133,7 @@ Deno.test("filters AND across columns, and inactive filters pass everything", ()
 	assertEquals(isFilterActive({ kind: "text", query: "  " }), false);
 });
 
-Deno.test("highlighting splits around every case-insensitive hit", () => {
+test("highlighting splits around every case-insensitive hit", () => {
 	assertEquals(highlightParts("Brief brief", "BRIEF"), [
 		{ text: "Brief", match: true },
 		{ text: " ", match: false },

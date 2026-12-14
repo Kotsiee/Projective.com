@@ -6,10 +6,11 @@ import {
 	toCohortCancellation,
 	toListingCohorts,
 } from "./cohorts-model.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-18T12:00:00.000Z");
 
-Deno.test("the fixture world follows the clientPipeline axis and maps onto the SSOT", () => {
+test("the fixture world follows the clientPipeline axis and maps onto the SSOT", () => {
 	const listing = { title: "Design systems workshop", cohortSize: 16, sessionCount: 3 };
 	const empty = toListingCohorts(fixtureListingCohorts("empty", NOW, listing));
 	assertEquals(empty.cohorts, []);
@@ -30,7 +31,7 @@ Deno.test("the fixture world follows the clientPipeline axis and maps onto the S
 	assert(under.cohorts[0].seatsPaid < under.cohorts[0].minSeats!);
 });
 
-Deno.test("a raw cohort the SSOT cannot read is dropped, and figures are clamped", () => {
+test("a raw cohort the SSOT cannot read is dropped, and figures are clamped", () => {
 	const raw = fixtureListingCohorts("auto", NOW, { title: "Workshop" });
 	const good = raw.cohorts![0];
 	const bad: RawListingCohort = { ...good, cohort_id: "x", status: "paused" };
@@ -43,7 +44,7 @@ Deno.test("a raw cohort the SSOT cannot read is dropped, and figures are clamped
 	assertEquals(mapped.cohorts[0].seatsPaid, 0);
 });
 
-Deno.test("a cancellation maps its reason, refunds and the places it put back", () => {
+test("a cancellation maps its reason, refunds and the places it put back", () => {
 	assertEquals(
 		toCohortCancellation({
 			cohort_id: "00000000-0000-4000-8000-000000000001",

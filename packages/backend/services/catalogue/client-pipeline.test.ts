@@ -12,6 +12,7 @@ import {
 	toClientKey,
 	toEngagements,
 } from "./client-pipeline.ts";
+import { test } from "@projective/testing";
 
 /**
  * client-pipeline_test — RPC rows to the board: which rows survive the mapping, the lanes (derived,
@@ -60,14 +61,14 @@ const map = (rows: ClientEngagementRow[]) => toEngagements(rows, LISTINGS, new M
 // #endregion
 
 // #region Mapping
-Deno.test("handles become client keys; an invalid or missing handle is no client", () => {
+test("handles become client keys; an invalid or missing handle is no client", () => {
 	assertEquals(toClientKey("Ada_Lin"), "@ada_lin");
 	assertEquals(toClientKey("@kofi"), "@kofi");
 	assertEquals(toClientKey("a"), null);
 	assertEquals(toClientKey(null), null);
 });
 
-Deno.test("rows outside the scope, without a buyer, or malformed are dropped", () => {
+test("rows outside the scope, without a buyer, or malformed are dropped", () => {
 	const kept = map([
 		row("ada", "inquiry", "primary", 1),
 		row(null, "order", "confirmed", 2),
@@ -79,7 +80,7 @@ Deno.test("rows outside the scope, without a buyer, or malformed are dropped", (
 	]);
 });
 
-Deno.test("a team's or business's order is the entity, reached through its owner", () => {
+test("a team's or business's order is the entity, reached through its owner", () => {
 	const identities = new Map([
 		["@heliafinance", { handle: "@heliafinance", name: "Helia Finance", avatar: "" }],
 		["@priyaraman", { handle: "@priyaraman", name: "Priya Raman", avatar: "" }],
@@ -112,7 +113,7 @@ Deno.test("a team's or business's order is the entity, reached through its owner
 	assertEquals(person.client, { handle: "@ada", name: "ada", avatar: "" });
 });
 
-Deno.test("a pre-sale engagement is active once the same buyer orders the same listing", () => {
+test("a pre-sale engagement is active once the same buyer orders the same listing", () => {
 	const [inquiry, , elsewhere] = map([
 		row("ada", "inquiry", "primary", 1),
 		row("ada", "order", "confirmed", 2, { amount_minor: 5_000, currency: "usd" }),
@@ -123,7 +124,7 @@ Deno.test("a pre-sale engagement is active once the same buyer orders the same l
 // #endregion
 
 // #region Board
-Deno.test("lanes group buyers; action-required leads, by severity, then recency", () => {
+test("lanes group buyers; action-required leads, by severity, then recency", () => {
 	const engagements = map([
 		row("inquirer", "inquiry", "primary", 1),
 		row("buyer", "order", "confirmed", 2),
@@ -151,7 +152,7 @@ Deno.test("lanes group buyers; action-required leads, by severity, then recency"
 	assertEquals(reviser.actionReasons, ["revision_requested", "submission_pending"]);
 });
 
-Deno.test("one buyer's engagements fold into one card at their most urgent lane", () => {
+test("one buyer's engagements fold into one card at their most urgent lane", () => {
 	const board = buildPipeline(
 		map([
 			row("ada", "order", "refunded", 50),
@@ -167,14 +168,14 @@ Deno.test("one buyer's engagements fold into one card at their most urgent lane"
 	assertEquals(board.clients[0].engagements.map((e) => e.kind), ["inquiry", "order", "order"]);
 });
 
-Deno.test("a truncated read says so", () => {
+test("a truncated read says so", () => {
 	assertEquals(buildPipeline([], "USD", null, true).hasMore, true);
 	assertEquals(buildPipeline([], "USD", null, false).hasMore, false);
 });
 // #endregion
 
 // #region Gross
-Deno.test("gross counts paid orders and sittings, never refunds or project budgets", () => {
+test("gross counts paid orders and sittings, never refunds or project budgets", () => {
 	const engagements = map([
 		row("ada", "order", "confirmed", 1, { amount_minor: 5_000, currency: "EUR" }),
 		row("ada", "session_booking", "active", 2, { amount_minor: 2_000, currency: "EUR" }),
@@ -184,7 +185,7 @@ Deno.test("gross counts paid orders and sittings, never refunds or project budge
 	assertEquals(grossLabelOf(engagements, "USD", null), "€70");
 });
 
-Deno.test("mixed currencies convert into the display currency", () => {
+test("mixed currencies convert into the display currency", () => {
 	const engagements = map([
 		row("ada", "order", "confirmed", 1, { amount_minor: 5_000, currency: "EUR" }),
 		row("ada", "order", "confirmed", 2, { amount_minor: 5_000, currency: "USD" }),
@@ -201,7 +202,7 @@ function opened(at: string, handle: string, kind: EngagementKind, listing = LIST
 	return row(handle, kind, "open", 1, { opened_at: at, listing_id: listing });
 }
 
-Deno.test("an inquiry is a buyer's first contact on a listing in the window; converted when they then paid", () => {
+test("an inquiry is a buyer's first contact on a listing in the window; converted when they then paid", () => {
 	const day = (d: number) => new Date(Date.UTC(2026, 9, d)).toISOString();
 	const result = inquiryConversion(
 		map([
@@ -223,7 +224,7 @@ Deno.test("an inquiry is a buyer's first contact on a listing in the window; con
 	assertEquals(result, { inquiries: 4, converted: 2, complete: true });
 });
 
-Deno.test("a cut read is marked incomplete, and no engagements is no inquiry", () => {
+test("a cut read is marked incomplete, and no engagements is no inquiry", () => {
 	assertEquals(inquiryConversion([], SINCE, false), {
 		inquiries: 0,
 		converted: 0,

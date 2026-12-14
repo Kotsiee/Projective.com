@@ -10,11 +10,12 @@ import {
 	ticketShareHref,
 	withTicketParam,
 } from "./ticket-link.ts";
+import { test } from "@projective/testing";
 
 const SLUG = "tkt-abcdefghjk";
 
 // #region Reading + shape
-Deno.test("readTicketParam returns the raw value, present or malformed, and null when absent", () => {
+test("readTicketParam returns the raw value, present or malformed, and null when absent", () => {
 	assertEquals(readTicketParam(`?tkv=${SLUG}`), SLUG);
 	assertEquals(readTicketParam(`?tab=files&tkv=${SLUG}&x=1`), SLUG);
 	// Malformed is STILL returned — the host has to know there is something to strip.
@@ -24,7 +25,7 @@ Deno.test("readTicketParam returns the raw value, present or malformed, and null
 	assertEquals(readTicketParam(""), null);
 });
 
-Deno.test("isTicketSlug accepts only the minted ticket shape", () => {
+test("isTicketSlug accepts only the minted ticket shape", () => {
 	assert(isTicketSlug(SLUG));
 	assertFalse(isTicketSlug("prj-abcdefghjk"), "a project slug is not a ticket address");
 	assertFalse(isTicketSlug("tkt-abcdefghj"), "nine symbols");
@@ -35,7 +36,7 @@ Deno.test("isTicketSlug accepts only the minted ticket shape", () => {
 // #endregion
 
 // #region Writing
-Deno.test("withTicketParam sets, replaces and strips while preserving every other parameter", () => {
+test("withTicketParam sets, replaces and strips while preserving every other parameter", () => {
 	assertEquals(withTicketParam("/messages", SLUG), `/messages?tkv=${SLUG}`);
 	assertEquals(
 		withTicketParam("/explore?category=services&sort=recent", SLUG),
@@ -54,7 +55,7 @@ Deno.test("withTicketParam sets, replaces and strips while preserving every othe
 	assertEquals(withTicketParam("/messages", null), "/messages", "nothing to strip");
 });
 
-Deno.test("withTicketParam leaves a hash and a `?review=1` hand-off intact", () => {
+test("withTicketParam leaves a hash and a `?review=1` hand-off intact", () => {
 	assertEquals(
 		withTicketParam("/projects/prj-a/chat#m-42", SLUG),
 		`/projects/prj-a/chat?tkv=${SLUG}#m-42`,
@@ -65,14 +66,14 @@ Deno.test("withTicketParam leaves a hash and a `?review=1` hand-off intact", () 
 	);
 });
 
-Deno.test("withTicketParam is idempotent, so a sync loop can compare before it writes", () => {
+test("withTicketParam is idempotent, so a sync loop can compare before it writes", () => {
 	const once = withTicketParam("/wallet?w=team:1", SLUG);
 	assertEquals(withTicketParam(once, SLUG), once);
 });
 // #endregion
 
 // #region Where it may open
-Deno.test("the landing, help, share and auth routes never open a ticket", () => {
+test("the landing, help, share and auth routes never open a ticket", () => {
 	for (
 		const path of [
 			"/",
@@ -91,7 +92,7 @@ Deno.test("the landing, help, share and auth routes never open a ticket", () => 
 	}
 });
 
-Deno.test("exactly the two committing checkout steps are excluded, not the flow around them", () => {
+test("exactly the two committing checkout steps are excluded, not the flow around them", () => {
 	assertFalse(ticketDeepLinkAllowed("/checkout/details"));
 	assertFalse(ticketDeepLinkAllowed("/checkout/payment"));
 	assert(ticketDeepLinkAllowed("/checkout"), "the basket step");
@@ -99,7 +100,7 @@ Deno.test("exactly the two committing checkout steps are excluded, not the flow 
 	assert(ticketDeepLinkAllowed("/basket"));
 });
 
-Deno.test("product surfaces are allowed, including the ones a ticket link is pasted into", () => {
+test("product surfaces are allowed, including the ones a ticket link is pasted into", () => {
 	for (
 		const path of [
 			"/projects",
@@ -120,7 +121,7 @@ Deno.test("product surfaces are allowed, including the ones a ticket link is pas
 // #endregion
 
 // #region The surface registry
-Deno.test("a registered surface is offered the slug first, and unregistering withdraws it", () => {
+test("a registered surface is offered the slug first, and unregistering withdraws it", () => {
 	resetTicketSurfaces();
 	const opened: string[] = [];
 	const off = registerTicketSurface({
@@ -138,7 +139,7 @@ Deno.test("a registered surface is offered the slug first, and unregistering wit
 	resetTicketSurfaces();
 });
 
-Deno.test("registration notifies a waiting host, so hydration order does not matter", () => {
+test("registration notifies a waiting host, so hydration order does not matter", () => {
 	resetTicketSurfaces();
 	let notified = 0;
 	const stop = onTicketSurfaceChange(() => notified++);
@@ -153,7 +154,7 @@ Deno.test("registration notifies a waiting host, so hydration order does not mat
 // #endregion
 
 // #region Copy link (Decision #338, ruling P7)
-Deno.test("Copy link on one of the engagement's own pages reopens the ticket there, as ?tkv=tkt-…", () => {
+test("Copy link on one of the engagement's own pages reopens the ticket there, as ?tkv=tkt-…", () => {
 	const share = (current: string) =>
 		ticketShareHref({
 			current,
@@ -172,7 +173,7 @@ Deno.test("Copy link on one of the engagement's own pages reopens the ticket the
 	assertEquals(share("/projects/prj-ghnkqoopo4"), "/projects/prj-ghnkqoopo4?tkv=tkt-abcdefgh23");
 });
 
-Deno.test("off the engagement, Copy link names its board where the type has one, else the engagement", () => {
+test("off the engagement, Copy link names its board where the type has one, else the engagement", () => {
 	for (
 		const current of ["/checkout", "/messages/dm-ivy", "/projects/prj-ghnkqoopo4x/board", null]
 	) {
@@ -199,7 +200,7 @@ Deno.test("off the engagement, Copy link names its board where the type has one,
 	}
 });
 
-Deno.test("Copy link never carries the retired ?ticket=<uuid>", () => {
+test("Copy link never carries the retired ?ticket=<uuid>", () => {
 	const href = ticketShareHref({
 		current: "/projects/prj-cujw52gg3p",
 		projectSlug: "prj-cujw52gg3p",

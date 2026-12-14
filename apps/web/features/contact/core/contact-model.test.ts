@@ -9,6 +9,7 @@ import {
 	readyAttachmentIds,
 	submissionInput,
 } from "./contact-model.ts";
+import { test } from "@projective/testing";
 
 const FILE = "00000000-0000-4000-8000-0000000000a1";
 const filled = {
@@ -20,7 +21,7 @@ const filled = {
 	reportType: "vulnerability",
 };
 
-Deno.test("the empty form opens every select on a real choice, so the no-JS form can be sent", () => {
+test("the empty form opens every select on a real choice, so the no-JS form can be sent", () => {
 	assertEquals(EMPTY_CONTACT_FORM.companySize, "not-say");
 	assertEquals(EMPTY_CONTACT_FORM.budget, "not-sure");
 	assertEquals(EMPTY_CONTACT_FORM.topic, "other");
@@ -29,7 +30,7 @@ Deno.test("the empty form opens every select on a real choice, so the no-JS form
 	assert(checkSubmission(submissionInput("support", filled, [])).ok);
 });
 
-Deno.test("submissionInput: only the intent's fields travel; sales never carries files", () => {
+test("submissionInput: only the intent's fields travel; sales never carries files", () => {
 	const sales = submissionInput("sales", filled, [FILE]);
 	assertFalse("attachmentIds" in sales);
 	assertFalse("topic" in sales);
@@ -40,7 +41,7 @@ Deno.test("submissionInput: only the intent's fields travel; sales never carries
 	assertEquals(dispute.engagementSlug, "prj-a");
 });
 
-Deno.test("submissionInput: an anonymous report drops name, address and files", () => {
+test("submissionInput: an anonymous report drops name, address and files", () => {
 	const anon = submissionInput("security", { ...filled, anonymous: true }, [FILE]);
 	assertFalse("name" in anon);
 	assertFalse("email" in anon);
@@ -51,7 +52,7 @@ Deno.test("submissionInput: an anonymous report drops name, address and files", 
 	assertEquals(named.attachmentIds, [FILE]);
 });
 
-Deno.test("checkSubmission: one person-readable message per field", () => {
+test("checkSubmission: one person-readable message per field", () => {
 	const res = checkSubmission(
 		submissionInput("security", { ...filled, reportType: "", email: "nope", message: "hi" }, []),
 	);
@@ -64,7 +65,7 @@ Deno.test("checkSubmission: one person-readable message per field", () => {
 	assertEquals(firstErrorField("support", {}), null);
 });
 
-Deno.test("attachments: only admitted files are sent; files on their way hold the request", () => {
+test("attachments: only admitted files are sent; files on their way hold the request", () => {
 	const entries = {
 		a: { phase: "ready" as const, attachmentId: FILE },
 		b: { phase: "scanning" as const },
@@ -76,7 +77,7 @@ Deno.test("attachments: only admitted files are sent; files on their way hold th
 	assertEquals(attachmentsInFlight({}), 0);
 });
 
-Deno.test("counterText: grouped, tabular-friendly", () => {
+test("counterText: grouped, tabular-friendly", () => {
 	assertEquals(counterText(0, 5000), "0 / 5,000");
 	assertEquals(counterText(1234, 5000), "1,234 / 5,000");
 });

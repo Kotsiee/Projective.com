@@ -5,6 +5,8 @@ import { handler as devices } from "../routes/api/notifications/devices.ts";
 import { handler as deviceStatus } from "../routes/api/notifications/devices/status.ts";
 import { toB64Url } from "@server/services/comms/transport-webpush.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * `GET /api/notifications/push/config` and `POST`/`DELETE /api/notifications/devices` (COMMS NT4):
@@ -44,7 +46,7 @@ async function withVapid(
 	on: boolean,
 	fn: (publicKey: string | null) => Promise<void>,
 ): Promise<void> {
-	const prior = VAPID_NAMES.map((name) => [name, Deno.env.get(name)] as const);
+	const prior = VAPID_NAMES.map((name) => [name, process.env[name]] as const);
 	try {
 		if (on) {
 			const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -54,17 +56,17 @@ async function withVapid(
 			const publicKey = toB64Url(
 				new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)),
 			);
-			Deno.env.set("VAPID_PUBLIC_KEY", publicKey);
-			Deno.env.set("VAPID_PRIVATE_KEY", (await crypto.subtle.exportKey("jwk", pair.privateKey)).d!);
-			Deno.env.set("VAPID_SUBJECT", "mailto:ops@example.test");
+			process.env.VAPID_PUBLIC_KEY = publicKey;
+			process.env.VAPID_PRIVATE_KEY = (await crypto.subtle.exportKey("jwk", pair.privateKey)).d!;
+			process.env.VAPID_SUBJECT = "mailto:ops@example.test";
 			await fn(publicKey);
 		} else {
-			VAPID_NAMES.forEach((name) => Deno.env.set(name, "XXXX-XXXX"));
+			VAPID_NAMES.forEach((name) => (process.env[name] = "XXXX-XXXX"));
 			await fn(null);
 		}
 	} finally {
 		prior.forEach(([name, value]) =>
-			value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value)
+			value === undefined ? delete process.env[name] : (process.env[name] = value)
 		);
 	}
 }
@@ -76,7 +78,7 @@ const SUBSCRIPTION = {
 };
 // #endregion
 
-Deno.test("push config — 404 and no-store while VAPID is unconfigured; the public key once it is", async () => {
+test("push config — 404 and no-store while VAPID is unconfigured; the public key once it is", async () => {
 	await withVapid(false, async () => {
 		const res = await call(config, "GET", "/api/notifications/push/config");
 		assertEquals([res.status, res.headers.get("cache-control")], [404, "no-store"]);
@@ -88,7 +90,7 @@ Deno.test("push config — 404 and no-store while VAPID is unconfigured; the pub
 	});
 });
 
-Deno.test("devices POST — unconfigured is a 404; a malformed body or a non-push endpoint is a 422", async () => {
+test("devices POST — unconfigured is a 404; a malformed body or a non-push endpoint is a 422", async () => {
 	await withVapid(false, async () => {
 		assertEquals(
 			(await call(devices, "POST", "/api/notifications/devices", SUBSCRIPTION)).status,
@@ -110,7 +112,7 @@ Deno.test("devices POST — unconfigured is a 404; a malformed body or a non-pus
 	});
 });
 
-Deno.test("devices — a guest registers nothing; DELETE needs an endpoint", async () => {
+test("devices — a guest registers nothing; DELETE needs an endpoint", async () => {
 	await withVapid(true, async () => {
 		const guest = await call(devices, "POST", "/api/notifications/devices", SUBSCRIPTION, {});
 		assertEquals(guest.status, 401);
@@ -118,7 +120,7 @@ Deno.test("devices — a guest registers nothing; DELETE needs an endpoint", asy
 	});
 });
 
-Deno.test("devices/status — needs an endpoint in the body, and a guest has no device", async () => {
+test("devices/status — needs an endpoint in the body, and a guest has no device", async () => {
 	assertEquals(
 		(await call(deviceStatus, "POST", "/api/notifications/devices/status", {})).status,
 		422,

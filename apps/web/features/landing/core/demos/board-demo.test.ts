@@ -44,6 +44,7 @@ import {
 	stepCounter,
 	ticketMoney,
 } from "./board-demo.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 const FEE = { feeBp: PLATFORM_FEE_BP };
@@ -56,7 +57,7 @@ const fresh = (feeBp: number | null = PLATFORM_FEE_BP) => createBoard(DEMO_BOARD
 // #endregion
 
 // #region Fixture
-Deno.test("the demo board: one task per lane, and the followed task waits in Ready, unpaid", () => {
+test("the demo board: one task per lane, and the followed task waits in Ready, unpaid", () => {
 	const board = fresh();
 	assertEquals(board.cards.map((card) => card.status), [...BOARD_LANES]);
 	const focus = cardById(board, DEMO_FOCUS_CARD);
@@ -71,7 +72,7 @@ Deno.test("the demo board: one task per lane, and the followed task waits in Rea
 // #endregion
 
 // #region Model additions
-Deno.test("previewStart says what a move would do without doing it", () => {
+test("previewStart says what a move would do without doing it", () => {
 	const board = fresh();
 	assertEquals(previewStart(board, DEMO_FOCUS_CARD, "in_progress"), {
 		kind: "refused",
@@ -88,7 +89,7 @@ Deno.test("previewStart says what a move would do without doing it", () => {
 	assertEquals(previewStart(board, "missing", "todo"), null);
 });
 
-Deno.test("an unclaimed task's start always reaches the reducer: the claim is the attempt", () => {
+test("an unclaimed task's start always reaches the reducer: the claim is the attempt", () => {
 	const board = fresh();
 	assertEquals(dropRefusalOf(board, DEMO_FOCUS_CARD, "in_progress"), null);
 	const refused = reduceBoard(board, start(DEMO_FOCUS_CARD, "in_progress"));
@@ -97,7 +98,7 @@ Deno.test("an unclaimed task's start always reaches the reducer: the claim is th
 	assertEquals(refused.walletMinor, board.walletMinor);
 });
 
-Deno.test("a claimed task with nothing held is refused at the lane, as the product's column lock", () => {
+test("a claimed task with nothing held is refused at the lane, as the product's column lock", () => {
 	// Approve Design on a wallet too short for Launch: the same task waits in Ready, claimed.
 	const short = createBoard({ ...DEMO_BOARD, walletMinor: 0 }, FEE);
 	const waiting = run(short, [
@@ -116,7 +117,7 @@ Deno.test("a claimed task with nothing held is refused at the lane, as the produ
 	);
 });
 
-Deno.test("moves the board never makes are refused at the lane; planning and work moves are not", () => {
+test("moves the board never makes are refused at the lane; planning and work moves are not", () => {
 	const board = fresh();
 	assertEquals(dropRefusalOf(board, DEMO_FOCUS_CARD, "backlog"), null);
 	assertEquals(dropRefusalOf(board, DEMO_FOCUS_CARD, "in_review"), "start_first");
@@ -134,7 +135,7 @@ Deno.test("moves the board never makes are refused at the lane; planning and wor
 // #endregion
 
 // #region Live region and status line
-Deno.test("the live region says §4.4's words for every outcome", () => {
+test("the live region says §4.4's words for every outcome", () => {
 	const board = fresh();
 	const refused = reduceBoard(board, start(DEMO_FOCUS_CARD, "in_progress"));
 	assertEquals(
@@ -156,7 +157,7 @@ Deno.test("the live region says §4.4's words for every outcome", () => {
 	assertEquals(boardAnnouncement(board), null);
 });
 
-Deno.test("without a fee the approval says the team is paid, and never a figure", () => {
+test("without a fee the approval says the team is paid, and never a figure", () => {
 	const approved = run(fresh(null), [
 		pay(DEMO_FOCUS_CARD),
 		start(DEMO_FOCUS_CARD, "in_progress"),
@@ -174,7 +175,7 @@ Deno.test("without a fee the approval says the team is paid, and never a figure"
 	});
 });
 
-Deno.test("an approval on a short wallet says where the task waits", () => {
+test("an approval on a short wallet says where the task waits", () => {
 	const short = createBoard({ ...DEMO_BOARD, walletMinor: 0 }, FEE);
 	const approved = run(short, [approve("case-study")]);
 	assertEquals(
@@ -184,7 +185,7 @@ Deno.test("an approval on a short wallet says where the task waits", () => {
 	assertEquals(fundingTagOf(cardById(approved, "case-study")!), "needs_funding");
 });
 
-Deno.test("the status line: a refusal's reason, then the Team paid moment with the team's net", () => {
+test("the status line: a refusal's reason, then the Team paid moment with the team's net", () => {
 	const board = fresh();
 	assertEquals(boardNotice(board), null);
 	assertEquals(boardNotice(reduceBoard(board, start(DEMO_FOCUS_CARD, "in_progress"))), {
@@ -203,13 +204,13 @@ Deno.test("the status line: a refusal's reason, then the Team paid moment with t
 	assertEquals(boardNotice(reduceBoard(board, pay(DEMO_FOCUS_CARD))), null);
 });
 
-Deno.test("a card's price prints exactly as the product's board card prints it", () => {
+test("a card's price prints exactly as the product's board card prints it", () => {
 	for (const minor of [0, 100, 15_000, 25_000, 40_000, 200_000, 250_000, 1_050, 99, 123_456]) {
 		assertEquals(ticketMoney(minor), formatTicketMoney(minor, "GBP"), String(minor));
 	}
 });
 
-Deno.test("money is GBP en-GB, and the small labels read as §4.4 writes them", () => {
+test("money is GBP en-GB, and the small labels read as §4.4 writes them", () => {
 	assertEquals(demoMoney(190_000), "£1,900.00");
 	assertEquals(demoMoney(60_000), "£600.00");
 	assertEquals(moveLabel("Logo v2"), "Move to… “Logo v2”");
@@ -226,7 +227,7 @@ Deno.test("money is GBP en-GB, and the small labels read as §4.4 writes them", 
 });
 // #endregion
 
-Deno.test("a card's name says what its face shows: title, stage, tag and price", () => {
+test("a card's name says what its face shows: title, stage, tag and price", () => {
 	const board = fresh();
 	const view = (id: string, state = board) => cardView(cardById(state, id)!);
 	assertEquals(
@@ -239,7 +240,7 @@ Deno.test("a card's name says what its face shows: title, stage, tag and price",
 	assertEquals(cardLabel(view("logo-v2")), "Logo v2, Design, £400", "a work lane wears no tag");
 });
 
-Deno.test("one filled money control on the board: the followed task's, else the next in lane order", () => {
+test("one filled money control on the board: the followed task's, else the next in lane order", () => {
 	const board = fresh();
 	// Opening: Homepage design's Pay leads; Case study's Approve and pay waits, outlined.
 	assert(canPay(board, DEMO_FOCUS_CARD));
@@ -263,7 +264,7 @@ Deno.test("one filled money control on the board: the followed task's, else the 
 });
 
 // #region Frames
-Deno.test("each frame is announced whole: its step, its caption and its second line", () => {
+test("each frame is announced whole: its step, its caption and its second line", () => {
 	const frames = boardFrames(PLATFORM_FEE_BP);
 	assertEquals(
 		frameAnnouncement(frames[5], 5, frames.length),
@@ -275,7 +276,7 @@ Deno.test("each frame is announced whole: its step, its caption and its second l
 	);
 });
 
-Deno.test("six frames follow one task through the §4.4 story, captioned", () => {
+test("six frames follow one task through the §4.4 story, captioned", () => {
 	const frames = boardFrames(PLATFORM_FEE_BP);
 	assertEquals(frames.length, 6);
 	assertEquals(frames.map((frame) => frame.caption), [
@@ -322,7 +323,7 @@ Deno.test("six frames follow one task through the §4.4 story, captioned", () =>
 	assertEquals(frames[4].frame.beat, { cardId: DEMO_FOCUS_CARD, kind: "team_paid" });
 });
 
-Deno.test("the frames are the script the live board plays, and drop the fee figure without a fee", () => {
+test("the frames are the script the live board plays, and drop the fee figure without a fee", () => {
 	const played = run(fresh(), DEMO_SCRIPT);
 	assertEquals(played.last?.kind, "approved");
 	const frames = boardFrames(null);
@@ -334,7 +335,7 @@ Deno.test("the frames are the script the live board plays, and drop the fee figu
 	);
 });
 
-Deno.test("no board copy uses a banned word or an approval absolute (#281, #283)", () => {
+test("no board copy uses a banned word or an approval absolute (#281, #283)", () => {
 	const banned =
 		/\b(squad|micro-agency|escrow|release|next card)\b|until you approve|only paid when you approve|instant/i;
 	const lines = [

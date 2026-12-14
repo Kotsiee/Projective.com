@@ -20,6 +20,8 @@ import {
 	utcWeekday,
 	withdrawConfirmMessage,
 } from "./projects-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * A team console's Projects module (Teams work order C5): the allowance band's gate — exactly one
@@ -86,7 +88,7 @@ const HEADCOUNTS: readonly (number | null)[] = [0, 1, 2, 3, null];
 const BIND: readonly (boolean | null)[] = [true, false, null];
 const FLAGS = [true, false] as const;
 
-Deno.test("band gate: exactly one filled control or none, per (status, members, bind_seat)", () => {
+test("band gate: exactly one filled control or none, per (status, members, bind_seat)", () => {
 	for (const s of STATUSES) {
 		for (const members of HEADCOUNTS) {
 			for (const canBindSeat of BIND) {
@@ -156,7 +158,7 @@ Deno.test("band gate: exactly one filled control or none, per (status, members, 
 	}
 });
 
-Deno.test("band gate: an unpublished team — publish it, a tier-4 link to Settings", () => {
+test("band gate: an unpublished team — publish it, a tier-4 link to Settings", () => {
 	const input = {
 		members: 3,
 		canBindSeat: true,
@@ -179,7 +181,7 @@ Deno.test("band gate: an unpublished team — publish it, a tier-4 link to Setti
 	);
 });
 
-Deno.test("band gate: a new draft team of one is told both — publish it AND invite a member", () => {
+test("band gate: a new draft team of one is told both — publish it AND invite a member", () => {
 	const gate = bandGate({
 		status: "draft",
 		members: 1,
@@ -198,7 +200,7 @@ Deno.test("band gate: a new draft team of one is told both — publish it AND in
 	assertStrictEquals(gate.viewerNote, null);
 });
 
-Deno.test("band gate: an archived team — restore it; the link only for a viewer who may restore", () => {
+test("band gate: an archived team — restore it; the link only for a viewer who may restore", () => {
 	const input = {
 		status: "archived" as const,
 		members: 1,
@@ -228,7 +230,7 @@ Deno.test("band gate: an archived team — restore it; the link only for a viewe
 	assertStrictEquals(bandFilledCount(bandGate({ ...input, canRestore: true })), 0);
 });
 
-Deno.test("band gate: under two members — the sentence and Invite member, for an inviter only", () => {
+test("band gate: under two members — the sentence and Invite member, for an inviter only", () => {
 	const input = {
 		status: "active" as const,
 		canBindSeat: true,
@@ -244,7 +246,7 @@ Deno.test("band gate: under two members — the sentence and Invite member, for 
 	assertEquals(bandGate({ ...input, members: 2, canInvite: true }).items, []);
 });
 
-Deno.test("band gate: a viewer without bind_seat is told as Meta, never offered a control", () => {
+test("band gate: a viewer without bind_seat is told as Meta, never offered a control", () => {
 	const input = {
 		members: 3,
 		canInvite: true,
@@ -281,7 +283,7 @@ const NO_RIGHTS = {
 	settingsHref: SETTINGS,
 };
 
-Deno.test("band: the weekly meter is used over granted, tabular, with the buffer and refill day", () => {
+test("band: the weekly meter is used over granted, tabular, with the buffer and refill day", () => {
 	const band = allowanceBand({ allowance: status(), ...OWNER_RIGHTS });
 	assertStrictEquals(band.title, "Proposals this week");
 	assertEquals(band.meter, {
@@ -300,7 +302,7 @@ Deno.test("band: the weekly meter is used over granted, tabular, with the buffer
 	assertStrictEquals(bandGated(band.gate), false);
 });
 
-Deno.test("band: the meter clamps a spent week and reads an empty grant as empty", () => {
+test("band: the meter clamps a spent week and reads an empty grant as empty", () => {
 	const over = allowanceBand({
 		allowance: status({ weeklyConsumed: 60, weeklyGranted: 50 }),
 		...NO_RIGHTS,
@@ -314,7 +316,7 @@ Deno.test("band: the meter clamps a spent week and reads an empty grant as empty
 	assertEquals(none.meta, ["refills Mon"]);
 });
 
-Deno.test("band: the gate reads the allowance's team facts, not anything else", () => {
+test("band: the gate reads the allowance's team facts, not anything else", () => {
 	const band = allowanceBand({
 		allowance: status({ teamStatus: "active", teamMemberCount: 1, canBindSeat: true }),
 		...OWNER_RIGHTS,
@@ -338,7 +340,7 @@ Deno.test("band: the gate reads the allowance's team facts, not anything else", 
 	);
 });
 
-Deno.test("band: no allowance answered — no meter, no gate, a sentence instead of a guess", () => {
+test("band: no allowance answered — no meter, no gate, a sentence instead of a guess", () => {
 	const band = allowanceBand({ allowance: null, ...OWNER_RIGHTS });
 	assertStrictEquals(band.meter, null);
 	assertEquals(band.meta, []);
@@ -349,7 +351,7 @@ Deno.test("band: no allowance answered — no meter, no gate, a sentence instead
 // #endregion
 
 // #region Formatting
-Deno.test("formatting: Wᵢ figures drop trailing zeros; dates are UTC and locale-free", () => {
+test("formatting: Wᵢ figures drop trailing zeros; dates are UTC and locale-free", () => {
 	assertStrictEquals(formatWi(3), "3");
 	assertStrictEquals(formatWi(2.5), "2.5");
 	assertStrictEquals(formatWi(7.256), "7.26");
@@ -362,7 +364,7 @@ Deno.test("formatting: Wᵢ figures drop trailing zeros; dates are UTC and local
 // #endregion
 
 // #region Proposals
-Deno.test("proposals: the team's pending applications only, newest first", () => {
+test("proposals: the team's pending applications only, newest first", () => {
 	const rows = teamProposals([
 		sent({ id: "older", createdAt: "2026-10-10T10:00:00.000Z" }),
 		sent({ id: "newer", createdAt: "2026-10-14T10:00:00.000Z" }),
@@ -376,7 +378,7 @@ Deno.test("proposals: the team's pending applications only, newest first", () =>
 	assertEquals(proposalsSummary([]), []);
 });
 
-Deno.test("proposals: a row links the project, says stage · role · when, and asks the server about Withdraw", () => {
+test("proposals: a row links the project, says stage · role · when, and asks the server about Withdraw", () => {
 	const [row] = teamProposals([sent({ roleTitle: "Researcher" })], TEAM);
 	assertStrictEquals(row.title, "Checkout rebuild");
 	assertStrictEquals(row.href, "/projects/prj-abc123");
@@ -388,7 +390,7 @@ Deno.test("proposals: a row links the project, says stage · role · when, and a
 	assertEquals(teamProposals([sent({ stageName: null })], TEAM)[0].meta[0], "stg-def456");
 });
 
-Deno.test("proposals: two proposals on one project get Withdraw names that tell them apart", () => {
+test("proposals: two proposals on one project get Withdraw names that tell them apart", () => {
 	const rows = teamProposals([
 		sent({ id: "a", stageName: "Discovery", createdAt: "2026-10-12T10:00:00.000Z" }),
 		sent({ id: "b", stageName: "Build", createdAt: "2026-10-13T10:00:00.000Z" }),
@@ -404,7 +406,7 @@ Deno.test("proposals: two proposals on one project get Withdraw names that tell 
 	);
 });
 
-Deno.test("proposals: after a withdrawal focus goes to the next Withdraw, else the previous, else none", () => {
+test("proposals: after a withdrawal focus goes to the next Withdraw, else the previous, else none", () => {
 	const rows = teamProposals([
 		sent({ id: "1", createdAt: "2026-10-15T10:00:00.000Z" }),
 		sent({ id: "2", createdAt: "2026-10-14T10:00:00.000Z", canWithdraw: false }),
@@ -422,7 +424,7 @@ Deno.test("proposals: after a withdrawal focus goes to the next Withdraw, else t
 	assertStrictEquals(focusAfterWithdraw(rows, "missing"), null);
 });
 
-Deno.test("proposals: the Withdraw confirm names no pool owner while #154 (b) is open", () => {
+test("proposals: the Withdraw confirm names no pool owner while #154 (b) is open", () => {
 	const message = withdrawConfirmMessage({ title: "Checkout rebuild" });
 	assertStrictEquals(
 		message,
@@ -438,7 +440,7 @@ Deno.test("proposals: the Withdraw confirm names no pool owner while #154 (b) is
  * these read its source: what it fills, what it withdraws with, and that the dispatcher reaches it.
  */
 function source(file: string): string {
-	return Deno.readTextFileSync(new URL(file, import.meta.url))
+	return readFileSync(new URL(file, import.meta.url), "utf8")
 		.replaceAll("\r\n", "\n")
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -465,7 +467,7 @@ function buttonElements(text: string): string[] {
 	return out;
 }
 
-Deno.test("projects module (#724): both kinds render EntityProjectsScreen, never ModulePlaceholder", () => {
+test("projects module (#724): both kinds render EntityProjectsScreen, never ModulePlaceholder", () => {
 	const at = DISPATCH.indexOf('case "projects":');
 	assert(at >= 0, "the dispatcher has no projects case");
 	const block = DISPATCH.slice(at, DISPATCH.indexOf("case ", at + 10));
@@ -474,7 +476,7 @@ Deno.test("projects module (#724): both kinds render EntityProjectsScreen, never
 	assert(!/TeamProjectsScreen/.test(DISPATCH), "the retired screen is still imported");
 });
 
-Deno.test("projects screen: every fill is a structural create or invite, or the empty state's one link; Withdraw is tier 5", () => {
+test("projects screen: every fill is a structural create or invite, or the empty state's one link; Withdraw is tier 5", () => {
 	const buttons = buttonElements(SCREEN);
 	const filled = buttons.filter((b) => !/\bvariant="(outlined|text|link)"/.test(b));
 	// The gate's Invite member, the empty state's Create a project, and its Browse open projects.
@@ -492,7 +494,7 @@ Deno.test("projects screen: every fill is a structural create or invite, or the 
 	assert(/<ConfirmDialog\b[\s\S]*?acceptSeverity="danger"/.test(SCREEN), "no danger confirm");
 });
 
-Deno.test("projects screen: it is the band tabs' panel and reads the shared sub-view", () => {
+test("projects screen: it is the band tabs' panel and reads the shared sub-view", () => {
 	assert(/subViewsFor\("projects", ws\.kind, ws\.viewerCapabilities\)/.test(SCREEN));
 	assert(/id=\{SUB_VIEW_PANEL_ID\}/.test(SCREEN), "the body is not the sub-view panel");
 	assert(/role: "tabpanel" as const,\s*"aria-labelledby": `\$\{SUB_VIEW_PANEL_ID\}-tab-/.test(SCREEN));
@@ -501,7 +503,7 @@ Deno.test("projects screen: it is the band tabs' panel and reads the shared sub-
 	assert(!/style=/.test(SCREEN), "an inline style");
 });
 
-Deno.test("projects screen: Withdraw is named per row, confirmed owner-neutrally, and keeps focus", () => {
+test("projects screen: Withdraw is named per row, confirmed owner-neutrally, and keeps focus", () => {
 	assert(/aria-label=\{row\.withdrawLabel\}/.test(SCREEN), "Withdraw's name is not the row's own");
 	assert(/message=\{withdrawFor\.value \? withdrawConfirmMessage\(/.test(SCREEN));
 	assert(!/weekly allowance/.test(SCREEN), "the confirm's sentence is written in the island");
@@ -512,7 +514,7 @@ Deno.test("projects screen: Withdraw is named per row, confirmed owner-neutrally
 	assert(/data-proposal=\{row\.id\}/.test(SCREEN));
 });
 
-Deno.test("projects screen (#724): money and drafts are the read's, never decided in the browser", () => {
+test("projects screen (#724): money and drafts are the read's, never decided in the browser", () => {
 	assert(/const seesMoney = read\?\.seesMoney \?\? false;/.test(SCREEN));
 	assert(/sortOptions\(seesMoney\)/.test(SCREEN), "Value is offered without the read's word");
 	const table = source("../components/ProjectsTable.tsx");
@@ -522,9 +524,10 @@ Deno.test("projects screen (#724): money and drafts are the read's, never decide
 	assert(/if \(seesMoney && project\.held/.test(card), "the card's escrow is not gated");
 });
 
-Deno.test("projects sheet: no rule styles a class nothing renders", () => {
-	const sheet = Deno.readTextFileSync(
+test("projects sheet: no rule styles a class nothing renders", () => {
+	const sheet = readFileSync(
 		new URL("../styles/workspace-projects.css", import.meta.url),
+		"utf8",
 	).replace(/\/\*[\s\S]*?\*\//g, "");
 	const rendered = [
 		SCREEN,
@@ -539,9 +542,10 @@ Deno.test("projects sheet: no rule styles a class nothing renders", () => {
 	}
 });
 
-Deno.test("projects screen: its regions are grouped (§7)", () => {
-	const raw = Deno.readTextFileSync(
+test("projects screen: its regions are grouped (§7)", () => {
+	const raw = readFileSync(
 		new URL("../islands/EntityProjectsScreen.island.tsx", import.meta.url),
+		"utf8",
 	);
 	const opened = raw.match(/#region\b/g)?.length ?? 0;
 	assert(opened >= 6, `only ${opened} regions`);

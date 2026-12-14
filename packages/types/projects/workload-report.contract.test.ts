@@ -15,6 +15,7 @@ import {
 	WORKLOAD_REPORT_WINDOW_HOURS,
 	WorkloadFigure,
 } from "./workload.ts";
+import { test } from "@projective/testing";
 
 const FNS = readRepoFile("supabase/migrations/00001140_functions_projects_automation_workload.sql")
 	.replaceAll("\r\n", "\n");
@@ -37,7 +38,7 @@ function dial(key: string): string | null {
 	return PARAMS.match(new RegExp(`\\('${key}', '([^']*)'::jsonb`))?.[1] ?? null;
 }
 
-Deno.test("canFileWorkloadReport is file_workload_report's precondition: the assignee, work under way, none open", () => {
+test("canFileWorkloadReport is file_workload_report's precondition: the assignee, work under way, none open", () => {
 	const door = body("file_workload_report");
 	assert(door.includes("t.current_assignee_id = auth.uid()"));
 	assert(door.includes("NOT projects.fn_is_work_locked_status(v_status)"), "the work-locked set");
@@ -68,7 +69,7 @@ Deno.test("canFileWorkloadReport is file_workload_report's precondition: the ass
 	);
 });
 
-Deno.test("canAnswerWorkloadReport is answer_workload_report's: review authority, not the reporter, an open report on a hidden ticket", () => {
+test("canAnswerWorkloadReport is answer_workload_report's: review authority, not the reporter, an open report on a hidden ticket", () => {
 	const door = body("answer_workload_report");
 	assert(door.includes("projects.can_review_project(t.project_id)"));
 	assert(door.includes("v_uid = v_reporter OR v_uid = t.current_assignee_id"));
@@ -88,7 +89,7 @@ Deno.test("canAnswerWorkloadReport is answer_workload_report's: review authority
 	assertEquals(canAnswerWorkloadReport({ ...base, ticketStatus: "in_progress" }), false);
 });
 
-Deno.test("the reason and W_i bounds are the doors' (2000 characters; above the current, at most 99.99)", () => {
+test("the reason and W_i bounds are the doors' (2000 characters; above the current, at most 99.99)", () => {
 	assert(
 		body("file_workload_report").includes(
 			`pg_catalog.char_length(p_reason) > ${WORKLOAD_REPORT_REASON_MAX}`,
@@ -110,7 +111,7 @@ Deno.test("the reason and W_i bounds are the doors' (2000 characters; above the 
 	]);
 });
 
-Deno.test("resumedTicketStatus is fn_resume_reported_ticket's rule: held escrow or a personal project resumes work, else todo", () => {
+test("resumedTicketStatus is fn_resume_reported_ticket's rule: held escrow or a personal project resumes work, else todo", () => {
 	const fn = body("fn_resume_reported_ticket");
 	assert(fn.includes("projects.fn_is_personal_project(t.project_id)"));
 	assert(fn.includes("e.status = 'held'"));
@@ -124,7 +125,7 @@ Deno.test("resumedTicketStatus is fn_resume_reported_ticket's rule: held escrow 
 	assertEquals(resumedTicketStatus({ escrowHeld: false, personal: false }), "todo");
 });
 
-Deno.test("the window and the penalty dials are seeded as Decision #597 sized them", () => {
+test("the window and the penalty dials are seeded as Decision #597 sized them", () => {
 	assertEquals(dial("workload_report_window_hours"), String(WORKLOAD_REPORT_WINDOW_HOURS));
 	assertEquals(
 		[
@@ -138,7 +139,7 @@ Deno.test("the window and the penalty dials are seeded as Decision #597 sized th
 	);
 });
 
-Deno.test("the notices are catalogued and the doors are granted to authenticated", () => {
+test("the notices are catalogued and the doors are granted to authenticated", () => {
 	for (
 		const key of ["workload_report.filed", "workload_report.answered", "workload_report.lapsed"]
 	) {

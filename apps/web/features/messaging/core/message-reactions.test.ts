@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { hasMyReaction, withMyReaction } from "./message-reactions.ts";
+import { test } from "@projective/testing";
 
 /**
  * The reaction bucket a press draws (COMMS MS5): the viewer joins or leaves a bucket, an empty bucket
@@ -9,7 +10,7 @@ import { hasMyReaction, withMyReaction } from "./message-reactions.ts";
 
 const BOTH = [{ emoji: "👍", count: 2, mine: true }, { emoji: "🎉", count: 1, mine: false }];
 
-Deno.test("withMyReaction: joining a bucket, or opening one", () => {
+test("withMyReaction: joining a bucket, or opening one", () => {
 	assertEquals(withMyReaction(BOTH, "🎉", true), [
 		{ emoji: "👍", count: 2, mine: true },
 		{ emoji: "🎉", count: 2, mine: true },
@@ -17,7 +18,7 @@ Deno.test("withMyReaction: joining a bucket, or opening one", () => {
 	assertEquals(withMyReaction([], "✅", true), [{ emoji: "✅", count: 1, mine: true }]);
 });
 
-Deno.test("withMyReaction: leaving a bucket, and an empty bucket goes", () => {
+test("withMyReaction: leaving a bucket, and an empty bucket goes", () => {
 	assertEquals(withMyReaction(BOTH, "👍", false), [
 		{ emoji: "👍", count: 1, mine: false },
 		{ emoji: "🎉", count: 1, mine: false },
@@ -25,13 +26,13 @@ Deno.test("withMyReaction: leaving a bucket, and an empty bucket goes", () => {
 	assertEquals(withMyReaction([{ emoji: "👀", count: 1, mine: true }], "👀", false), []);
 });
 
-Deno.test("withMyReaction: a press that changes nothing changes nothing", () => {
+test("withMyReaction: a press that changes nothing changes nothing", () => {
 	assertEquals(withMyReaction(BOTH, "👍", true), BOTH);
 	assertEquals(withMyReaction(BOTH, "🎉", false), BOTH);
 	assertEquals(withMyReaction(BOTH, "😂", false), BOTH);
 });
 
-Deno.test("withMyReaction: a press and its rollback draw what was there", () => {
+test("withMyReaction: a press and its rollback draw what was there", () => {
 	for (const emoji of ["👍", "🎉", "😂"]) {
 		const next = !hasMyReaction(BOTH, emoji);
 		assertEquals(withMyReaction(withMyReaction(BOTH, emoji, next), emoji, !next), BOTH, emoji);

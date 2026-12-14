@@ -11,6 +11,7 @@ import {
 	snapshotFrame,
 	takeFileTrigger,
 } from "./file-frame.ts";
+import { test } from "@projective/testing";
 
 function asset(id: string, name = `${id}.png`): AssetItem {
 	return {
@@ -56,7 +57,7 @@ function asset(id: string, name = `${id}.png`): AssetItem {
 	};
 }
 
-Deno.test("file frame: push replaces the top, seeds the group and records the trigger beneath", () => {
+test("file frame: push replaces the top, seeds the group and records the trigger beneath", () => {
 	const stack = createModalStack<"review" | "file", { fileId?: string }>();
 	const review = stack.open("review", "unit");
 	const files = [asset("a"), asset("b"), asset("c")];
@@ -71,7 +72,7 @@ Deno.test("file frame: push replaces the top, seeds the group and records the tr
 	assertEquals(seed.startIndex, 1);
 });
 
-Deno.test("file frame: the cached group is a copy of the caller's array", () => {
+test("file frame: the cached group is a copy of the caller's array", () => {
 	const stack = createModalStack<"file", undefined>();
 	const files = [asset("a")];
 	const frame = openFileFrame(stack, "file", undefined, files, "a", "open");
@@ -79,7 +80,7 @@ Deno.test("file frame: the cached group is a copy of the caller's array", () => 
 	assertEquals(fileFrameSeed(stack, frame.uid).files.length, 1);
 });
 
-Deno.test("file frame: open starts a new chain and records no trigger", () => {
+test("file frame: open starts a new chain and records no trigger", () => {
 	const stack = createModalStack<"review" | "file", undefined>();
 	const review = stack.open("review", "unit");
 	const frame = openFileFrame(stack, "file", undefined, [asset("a")], "a", "open");
@@ -88,14 +89,14 @@ Deno.test("file frame: open starts a new chain and records no trigger", () => {
 	assertEquals(stack.has(review.uid, FILE_FRAME_TRIGGER), false);
 });
 
-Deno.test("file frame: a start id missing from the group opens on the first file", () => {
+test("file frame: a start id missing from the group opens on the first file", () => {
 	const stack = createModalStack<"file", undefined>();
 	const frame = openFileFrame(stack, "file", undefined, [asset("a"), asset("b")], "zz", "open");
 	assertEquals(fileFrameSeed(stack, frame.uid).startIndex, 0);
 	assertEquals(fileFrameSeed(stack, 999), { files: [], startIndex: 0 });
 });
 
-Deno.test("file frame: the trigger is read once, then cleared", () => {
+test("file frame: the trigger is read once, then cleared", () => {
 	const stack = createModalStack<"review" | "file", undefined>();
 	const review = stack.open("review", "unit");
 	openFileFrame(stack, "file", undefined, [asset("a")], "a");
@@ -104,7 +105,7 @@ Deno.test("file frame: the trigger is read once, then cleared", () => {
 	assertEquals(takeFileTrigger(stack, review.uid), null);
 });
 
-Deno.test("file frame: patchFile rewrites one file and keeps the others by reference", () => {
+test("file frame: patchFile rewrites one file and keeps the others by reference", () => {
 	const files = [asset("a"), asset("b")];
 	const next = patchFile(files, "b", (f) => ({ ...f, starred: true }));
 	assertStrictEquals(next[0], files[0]);
@@ -112,7 +113,7 @@ Deno.test("file frame: patchFile rewrites one file and keeps the others by refer
 	assertEquals(files[1].starred, false);
 });
 
-Deno.test("frame snapshot: carries written keys into a new frame, skipping unwritten ones", () => {
+test("frame snapshot: carries written keys into a new frame, skipping unwritten ones", () => {
 	const stack = createModalStack<"review", undefined>();
 	const first = stack.open("review", "unit");
 	stack.write(first.uid, "guidelines", "Tighten the kerning");
@@ -127,7 +128,7 @@ Deno.test("frame snapshot: carries written keys into a new frame, skipping unwri
 	assertEquals(stack.has(second.uid, "draftNote"), false);
 });
 
-Deno.test("file frame: click intent follows the browser's new-tab convention", () => {
+test("file frame: click intent follows the browser's new-tab convention", () => {
 	const plain = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false };
 	assertEquals(fileOpenIntent(plain), "preview");
 	assertEquals(fileOpenIntent({ ...plain, ctrlKey: true }), "tab");

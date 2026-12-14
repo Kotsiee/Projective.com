@@ -3,6 +3,8 @@ import type { ProjectFeedParams } from "@projective/types/projects";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import type { ReadActor } from "../read-actor.ts";
 import type { ServiceResult } from "../ServiceResult.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-gate_test — PRD-B1: with `PROJECTS_BACKEND_LIVE` on, a read answers from the database or
@@ -28,17 +30,17 @@ async function withEnv<T>(
 	fn: () => Promise<T>,
 ): Promise<T> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		return await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -275,7 +277,7 @@ function resolveCorpus(): Promise<Corpus> {
 }
 // #endregion
 
-Deno.test("the read table names every public method of the service", () => {
+test("the read table names every public method of the service", () => {
 	const statics = Object.getOwnPropertyNames(ProjectBackendService).filter((name) =>
 		typeof (ProjectBackendService as unknown as Record<string, unknown>)[name] === "function" &&
 		!PRIVATE.has(name)
@@ -287,7 +289,7 @@ Deno.test("the read table names every public method of the service", () => {
 	}
 });
 
-Deno.test("gate off: the fixture road answers every read that has one", async () => {
+test("gate off: the fixture road answers every read that has one", async () => {
 	const corpus = await resolveCorpus();
 	await withEnv(OFF, async () => {
 		for (const [name, read] of Object.entries(READS)) {
@@ -298,7 +300,7 @@ Deno.test("gate off: the fixture road answers every read that has one", async ()
 	});
 });
 
-Deno.test("gate on: a caller with no token gets 401 and no data, before any request", async () => {
+test("gate on: a caller with no token gets 401 and no data, before any request", async () => {
 	const corpus = await resolveCorpus();
 	await withEnv(LIVE, async () => {
 		for (const actor of [TOKENLESS, GUEST]) {
@@ -494,12 +496,12 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 	archiveDraft: (c, a) => ProjectBackendService.archiveDraft({ projectId: c.slug }, a),
 };
 
-Deno.test("the write table names every write but the two documented exceptions", () => {
+test("the write table names every write but the two documented exceptions", () => {
 	const covered = new Set([...Object.keys(WRITE_CASES), "instantiateService", "sweepStaleDrafts"]);
 	assertEquals([...WRITES].filter((name) => !covered.has(name)), []);
 });
 
-Deno.test("gate on: a tokenless writer gets 401 before any request, never the stub store", async () => {
+test("gate on: a tokenless writer gets 401 before any request, never the stub store", async () => {
 	const corpus = await resolveCorpus();
 	await withEnv(LIVE, async () => {
 		const { value: results, requests } = await withDeadDatabase(async () => {
@@ -517,7 +519,7 @@ Deno.test("gate on: a tokenless writer gets 401 before any request, never the st
 	});
 });
 
-Deno.test("gate on: an unreachable database is a 503 with no data, never the fixtures", async () => {
+test("gate on: an unreachable database is a 503 with no data, never the fixtures", async () => {
 	const corpus = await resolveCorpus();
 	await withEnv(LIVE, async () => {
 		const wrong: string[] = [];

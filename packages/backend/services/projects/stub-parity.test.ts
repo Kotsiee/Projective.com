@@ -14,6 +14,7 @@ import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { CLAIM_REFUSAL } from "./live-claim.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /**
  * Stub parity (audit S9): the stub branch refuses what `claim_ticket`, `move_ticket` and the ticket
@@ -64,7 +65,7 @@ function commitOf(card: BoardCard, overrides: Partial<CommitTicket> = {}): Commi
 // #endregion
 
 // #region claimTicket
-Deno.test("claimTicket (stub): a ticket that is not Ready is refused as not open", async () => {
+test("claimTicket (stub): a ticket that is not Ready is refused as not open", async () => {
 	resetWriteStore();
 	const card = await cardOf(TICKET);
 	const parked = await ProjectBackendService.moveTicket({
@@ -86,7 +87,7 @@ Deno.test("claimTicket (stub): a ticket that is not Ready is refused as not open
 	]);
 });
 
-Deno.test("O·WP6 (stub): the board carries the server's answers — a claimable flag on every card, the ask summed", async () => {
+test("O·WP6 (stub): the board carries the server's answers — a claimable flag on every card, the ask summed", async () => {
 	resetWriteStore();
 	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
 	assert(board.ok && board.data, board.message);
@@ -103,7 +104,7 @@ Deno.test("O·WP6 (stub): the board carries the server's answers — a claimable
 // #endregion
 
 // #region moveTicket
-Deno.test("moveTicket (stub): a move against a stale reading is refused 409; a chained move is not", async () => {
+test("moveTicket (stub): a move against a stale reading is refused 409; a chained move is not", async () => {
 	resetWriteStore();
 	const card = await cardOf(TICKET);
 	const stale = await ProjectBackendService.moveTicket({
@@ -138,7 +139,7 @@ Deno.test("moveTicket (stub): a move against a stale reading is refused 409; a c
 	assertEquals(second.ok, true, second.message);
 });
 
-Deno.test("moveTicket (stub): the client cannot relocate a ticket a freelancer is working", async () => {
+test("moveTicket (stub): the client cannot relocate a ticket a freelancer is working", async () => {
 	resetWriteStore();
 	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
 	assert(board.data?.page.viewerIsClient, "the fixture viewer is the client");
@@ -157,7 +158,7 @@ Deno.test("moveTicket (stub): the client cannot relocate a ticket a freelancer i
 	);
 });
 
-Deno.test("moveTicket (stub): claimed work keeps its stage; a funded unclaimed ticket goes to New", async () => {
+test("moveTicket (stub): claimed work keeps its stage; a funded unclaimed ticket goes to New", async () => {
 	resetWriteStore();
 	const funded = await cardOf(TICKET);
 	assert(
@@ -194,7 +195,7 @@ Deno.test("moveTicket (stub): claimed work keeps its stage; a funded unclaimed t
 	]);
 });
 
-Deno.test("moveTicket (stub): a ticket enters only the stages it lists (Decision #428)", async () => {
+test("moveTicket (stub): a ticket enters only the stages it lists (Decision #428)", async () => {
 	resetWriteStore();
 	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
 	const page = board.data?.page;
@@ -222,7 +223,7 @@ Deno.test("moveTicket (stub): a ticket enters only the stages it lists (Decision
 // #endregion
 
 // #region commitTicket
-Deno.test("commitTicket (stub): a claimed ticket's terms are locked; an unchanged save passes", async () => {
+test("commitTicket (stub): a claimed ticket's terms are locked; an unchanged save passes", async () => {
 	resetWriteStore();
 	const card = await claimed();
 	for (
@@ -245,7 +246,7 @@ Deno.test("commitTicket (stub): a claimed ticket's terms are locked; an unchange
 // #endregion
 
 // #region A stage's display status (PM-S3)
-Deno.test("the stub board's stage status is the live rule over the stub's own tickets", async () => {
+test("the stub board's stage status is the live rule over the stub's own tickets", async () => {
 	resetWriteStore();
 	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
 	const page = board.data?.page;

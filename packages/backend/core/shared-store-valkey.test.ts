@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { connectSharedStore } from "./kv.ts";
 import { valkeyStore } from "./shared-store-valkey.ts";
 import { sharedStoreConformance } from "./shared-store.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * shared_store_valkey_test — the conformance suite on a real Valkey server (Decision #757). It runs
@@ -46,7 +47,7 @@ sharedStoreConformance({
 	},
 });
 
-Deno.test({
+test({
 	name: "Valkey — SHARED_STORE_URL naming a server opens the Valkey store",
 	ignore: !url,
 	sanitizeResources: false,
@@ -61,7 +62,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "Valkey — an unreachable server is a miss, a refused write and no watch, never a throw",
 	ignore: !url,
 	sanitizeResources: false,

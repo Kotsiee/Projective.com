@@ -8,6 +8,8 @@ import {
 } from "./data-source.ts";
 import { useMocks } from "./supabase.ts";
 import { MOCK_DOMAINS, MOCK_REGISTRY } from "../mocks/registry.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The contract these tests defend is the one that makes `USE_MOCKS` safe to add to a live codebase:
@@ -29,17 +31,17 @@ import { MOCK_DOMAINS, MOCK_REGISTRY } from "../mocks/registry.ts";
 /** Run `fn` with `vars` applied, restoring the previous environment afterwards. */
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -64,13 +66,13 @@ const ALL_LIVE: Record<string, string> = {
 	CONTACT_BACKEND_LIVE: "true",
 };
 
-Deno.test("USE_MOCKS unset is off — the pre-existing default is preserved", () => {
+test("USE_MOCKS unset is off — the pre-existing default is preserved", () => {
 	withEnv({ USE_MOCKS: undefined }, () => {
 		assertFalse(useMocks(), "an unset USE_MOCKS must not force mocks");
 	});
 });
 
-Deno.test("USE_MOCKS=false leaves every per-domain gate in charge", () => {
+test("USE_MOCKS=false leaves every per-domain gate in charge", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {
 		assertFalse(useMocks());
 		for (const domain of MOCK_DOMAINS) {
@@ -82,7 +84,7 @@ Deno.test("USE_MOCKS=false leaves every per-domain gate in charge", () => {
 	});
 });
 
-Deno.test("USE_MOCKS=true overrides every gate, even all-live", () => {
+test("USE_MOCKS=true overrides every gate, even all-live", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "true" }, () => {
 		assert(useMocks());
 		for (const report of resolveAllDataSources()) {
@@ -97,7 +99,7 @@ Deno.test("USE_MOCKS=true overrides every gate, even all-live", () => {
 	});
 });
 
-Deno.test("an always-live domain is live when configured and unavailable under USE_MOCKS", () => {
+test("an always-live domain is live when configured and unavailable under USE_MOCKS", () => {
 	const always = MOCK_DOMAINS.find((d) => MOCK_REGISTRY[d].gate === null);
 	assert(always, "the registry has always-live domains");
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {
@@ -110,7 +112,7 @@ Deno.test("an always-live domain is live when configured and unavailable under U
 	});
 });
 
-Deno.test("a gate that is off serves the domain's fixture road", () => {
+test("a gate that is off serves the domain's fixture road", () => {
 	const gated = MOCK_DOMAINS.find((d) => MOCK_REGISTRY[d].gate && MOCK_REGISTRY[d].fixtureRoad);
 	assert(gated, "the registry has a gated domain with a fixture road");
 	const gate = MOCK_REGISTRY[gated].gate!;
@@ -121,7 +123,7 @@ Deno.test("a gate that is off serves the domain's fixture road", () => {
 	});
 });
 
-Deno.test("describeDataSources computes its counts", () => {
+test("describeDataSources computes its counts", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {
 		const summary = describeDataSources();
 		assert(summary.startsWith(`${MOCK_DOMAINS.length} of ${MOCK_DOMAINS.length} domains`), summary);
@@ -132,13 +134,13 @@ Deno.test("describeDataSources computes its counts", () => {
 	});
 });
 
-Deno.test("VITE_USE_MOCKS is not read: USE_MOCKS is the switch's one name (CFG1)", () => {
+test("VITE_USE_MOCKS is not read: USE_MOCKS is the switch's one name (CFG1)", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: undefined, VITE_USE_MOCKS: "true" }, () => {
 		assertFalse(useMocks());
 	});
 });
 
-Deno.test("the switch is ONE-WAY — it can never force a domain live", () => {
+test("the switch is ONE-WAY — it can never force a domain live", () => {
 	// Every gate off. No value of USE_MOCKS may produce a live gated domain. (An always-live domain
 	// has no gate to close; the one-way property is about the gates.)
 	const allOff = Object.fromEntries(Object.keys(ALL_LIVE).map((k) => [k, "false"]));
@@ -159,7 +161,7 @@ Deno.test("the switch is ONE-WAY — it can never force a domain live", () => {
 	}
 });
 
-Deno.test("an unconfigured Supabase is reported distinctly from a closed gate", () => {
+test("an unconfigured Supabase is reported distinctly from a closed gate", () => {
 	// These look identical from the outside — both serve fixtures — but only one is a misconfiguration,
 	// and collapsing them is what makes this class of problem slow to diagnose.
 	withEnv({
@@ -179,7 +181,7 @@ Deno.test("an unconfigured Supabase is reported distinctly from a closed gate", 
 	});
 });
 
-Deno.test("production: a refusing road answers its unavailable state; a serving road still serves", () => {
+test("production: a refusing road answers its unavailable state; a serving road still serves", () => {
 	withEnv({
 		...ALL_LIVE,
 		DENO_ENV: "production",
@@ -199,7 +201,7 @@ Deno.test("production: a refusing road answers its unavailable state; a serving 
 	});
 });
 
-Deno.test("the boot report: nothing outside production; in production the table and one warning per gate off", () => {
+test("the boot report: nothing outside production; in production the table and one warning per gate off", () => {
 	withEnv({ ...ALL_LIVE, COMMUNITY_BACKEND_LIVE: "false" }, () => {
 		assertEquals(dataSourceBootReport("development"), null);
 	});
@@ -228,7 +230,7 @@ Deno.test("the boot report: nothing outside production; in production the table 
 	});
 });
 
-Deno.test("reachesDatabase is independent of the gate and reports the honest state", () => {
+test("reachesDatabase is independent of the gate and reports the honest state", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {
 		const auth = resolveDataSource("auth");
 		assert(auth.isLive);
@@ -248,7 +250,7 @@ Deno.test("reachesDatabase is independent of the gate and reports the honest sta
 	});
 });
 
-Deno.test("every registry domain resolves and names a real gate", () => {
+test("every registry domain resolves and names a real gate", () => {
 	// Guards the switch in gateValue(): a domain added to the registry without a matching case would
 	// otherwise fall through and return undefined, silently reporting every environment as mocked.
 	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {

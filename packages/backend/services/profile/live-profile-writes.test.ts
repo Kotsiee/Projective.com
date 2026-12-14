@@ -6,6 +6,7 @@ import {
 	refusalFrom,
 	savePayload,
 } from "./live-profile-writes.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-profile-writes_test — the snake_case piece `org.save_portfolio_piece` reads (Decisions #439,
@@ -14,7 +15,7 @@ import {
  * item list as no key at all, because the door reads a present `null` as "clear it".
  */
 
-Deno.test("a new piece travels with its renditions, not the library assets", () => {
+test("a new piece travels with its renditions, not the library assets", () => {
 	const input = SavePortfolioPieceSchema.parse({
 		title: " Calm onboarding ",
 		client: "  ",
@@ -38,7 +39,7 @@ Deno.test("a new piece travels with its renditions, not the library assets", () 
 	);
 });
 
-Deno.test("an edit that keeps its items and cover sends neither key", () => {
+test("an edit that keeps its items and cover sends neither key", () => {
 	const input = SavePortfolioPieceSchema.parse({
 		id: "6f1d2b8e-4a1c-4c55-9d1e-2f6b0e3a7c10",
 		title: "Night mode",
@@ -57,7 +58,7 @@ Deno.test("an edit that keeps its items and cover sends neither key", () => {
 	});
 });
 
-Deno.test("clearing the cover sends an explicit null", () => {
+test("clearing the cover sends an explicit null", () => {
 	const input = SavePortfolioPieceSchema.parse({
 		id: "6f1d2b8e-4a1c-4c55-9d1e-2f6b0e3a7c10",
 		title: "Night mode",
@@ -69,7 +70,7 @@ Deno.test("clearing the cover sends an explicit null", () => {
 });
 
 // #region Role months
-Deno.test("a role's months travel as start_month / end_month; a year-only role sends nulls", () => {
+test("a role's months travel as start_month / end_month; a year-only role sends nulls", () => {
 	const patch = ProfileSavePatchSchema.parse({
 		experience: [
 			{
@@ -111,7 +112,7 @@ Deno.test("a role's months travel as start_month / end_month; a year-only role s
 	);
 });
 
-Deno.test("refusalFrom: a month refusal lands on the role's row", () => {
+test("refusalFrom: a month refusal lands on the role's row", () => {
 	assertEquals(
 		refusalFrom({ code: "22023", message: "experience.1: an end month needs an end year" }).errors,
 		{ "experience.1": "An end month needs an end year" },
@@ -120,7 +121,7 @@ Deno.test("refusalFrom: a month refusal lands on the role's row", () => {
 // #endregion
 
 // #region Qualification and certification months (Decision #695)
-Deno.test("a qualification's months travel; an end month without an end year never does", () => {
+test("a qualification's months travel; an end month without an end year never does", () => {
 	const patch = ProfileSavePatchSchema.parse({
 		education: [
 			{
@@ -147,7 +148,7 @@ Deno.test("a qualification's months travel; an end month without an end year nev
 	);
 });
 
-Deno.test("a certification's months travel; no expiry year sends no expiry month", () => {
+test("a certification's months travel; no expiry year sends no expiry month", () => {
 	const patch = ProfileSavePatchSchema.parse({
 		certifications: [
 			{
@@ -171,7 +172,7 @@ Deno.test("a certification's months travel; no expiry year sends no expiry month
 	);
 });
 
-Deno.test("refusalFrom: a qualification's or certification's month refusal lands on its row", () => {
+test("refusalFrom: a qualification's or certification's month refusal lands on its row", () => {
 	assertEquals(
 		refusalFrom({ code: "22023", message: "education.0: an end month needs an end year" }).errors,
 		{ "education.0": "An end month needs an end year" },
@@ -188,7 +189,7 @@ Deno.test("refusalFrom: a qualification's or certification's month refusal lands
 // #endregion
 
 // #region Public copy (T&S P2a, #634)
-Deno.test("refusalFrom: public copy in the story is a 422 on story, the field the editor shows", () => {
+test("refusalFrom: public copy in the story is a 422 on story, the field the editor shows", () => {
 	const result = refusalFrom({
 		code: "22023",
 		message: "bio: Public text can't include bank account numbers.",
@@ -199,7 +200,7 @@ Deno.test("refusalFrom: public copy in the story is a 422 on story, the field th
 	assertEquals(result.errors, { story: "Public text can't include bank account numbers." });
 });
 
-Deno.test("refusalFrom: public copy in the headline is a 422 on headline", () => {
+test("refusalFrom: public copy in the headline is a 422 on headline", () => {
 	assertEquals(
 		refusalFrom({
 			code: "22023",
@@ -212,7 +213,7 @@ Deno.test("refusalFrom: public copy in the headline is a 422 on headline", () =>
 });
 
 // The rest of the profile (PRD-D17): each refusal lands on the control the editor draws.
-Deno.test("refusalFrom: a ledger row's public copy lands on that row's own field", () => {
+test("refusalFrom: a ledger row's public copy lands on that row's own field", () => {
 	const floor = (column: string, sentence: string) =>
 		refusalFrom({
 			code: "22023",
@@ -231,7 +232,7 @@ Deno.test("refusalFrom: a ledger row's public copy lands on that row's own field
 	});
 });
 
-Deno.test("refusalFrom: a portfolio client, an organisation's name and a skill name their form fields", () => {
+test("refusalFrom: a portfolio client, an organisation's name and a skill name their form fields", () => {
 	const floor = (column: string) =>
 		refusalFrom({
 			code: "22023",
@@ -246,7 +247,7 @@ Deno.test("refusalFrom: a portfolio client, an organisation's name and a skill n
 	assertEquals(floor("alt"), { alt: "Public text can't include phone numbers." });
 });
 
-Deno.test("profileScreenFields: each ledger row is one field on its row; a person's name is the floor's", () => {
+test("profileScreenFields: each ledger row is one field on its row; a person's name is the floor's", () => {
 	const patch = ProfileSavePatchSchema.parse({
 		firstName: "Sam",
 		lastName: "Lee",

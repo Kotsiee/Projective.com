@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { LedgerHealthSchema, LedgerSectionId } from "@projective/types/finance";
 import { type RawLedgerHealth, toLedgerHealth } from "./LedgerHealthService.ts";
+import { test } from "@projective/testing";
 
 /*
  * finance.get_ledger_health → LedgerHealth (FBP DB16). The operator reads these figures to decide
@@ -179,7 +180,7 @@ function raw(): RawLedgerHealth {
 }
 // #endregion
 
-Deno.test("toLedgerHealth keeps every term, sign and currency, A–Z", () => {
+test("toLedgerHealth keeps every term, sign and currency, A–Z", () => {
 	const health = toLedgerHealth(raw());
 	assertEquals(LedgerHealthSchema.safeParse(health).success, true);
 	assertEquals(health.conservation.currencies.map((c) => c.currency), ["EUR", "USD"]);
@@ -193,7 +194,7 @@ Deno.test("toLedgerHealth keeps every term, sign and currency, A–Z", () => {
 	assertEquals(health.conservation.currencies[0].imbalanceMinor, 4321);
 });
 
-Deno.test("toLedgerHealth keeps a night with its figures and drops one without", () => {
+test("toLedgerHealth keeps a night with its figures and drops one without", () => {
 	const nights = toLedgerHealth(raw()).conservation.nights;
 	assertEquals(nights.length, 1);
 	assertEquals(nights[0], {
@@ -207,7 +208,7 @@ Deno.test("toLedgerHealth keeps a night with its figures and drops one without",
 	});
 });
 
-Deno.test("toLedgerHealth maps the open drift and the 30-day log", () => {
+test("toLedgerHealth maps the open drift and the 30-day log", () => {
 	const drift = toLedgerHealth(raw()).drift;
 	assertEquals(drift.wallets[0].balanceMinor - drift.wallets[0].ledgerSumMinor, 1);
 	assertEquals(drift.conversions[0], {
@@ -222,7 +223,7 @@ Deno.test("toLedgerHealth maps the open drift and the 30-day log", () => {
 	assertEquals(drift.asOf, "2026-11-18T22:10:04.120771+00:00");
 });
 
-Deno.test("toLedgerHealth of nothing is an empty, valid read", () => {
+test("toLedgerHealth of nothing is an empty, valid read", () => {
 	const health = toLedgerHealth(null);
 	assertEquals(LedgerHealthSchema.safeParse(health).success, true);
 	assertEquals(health.conservation.currencies, []);
@@ -234,7 +235,7 @@ Deno.test("toLedgerHealth of nothing is an empty, valid read", () => {
 	assertEquals(health.conversions.currencies, []);
 });
 
-Deno.test("toLedgerHealth maps own-wallet conversions per currency, the net signed", () => {
+test("toLedgerHealth maps own-wallet conversions per currency, the net signed", () => {
 	const conversions = toLedgerHealth(raw()).conversions;
 	assertEquals(conversions.currencies.map((c) => c.currency), ["EUR", "GBP"]);
 	assertEquals(conversions.currencies[1], {
@@ -250,7 +251,7 @@ Deno.test("toLedgerHealth maps own-wallet conversions per currency, the net sign
 	assertEquals(LedgerHealthSchema.safeParse(toLedgerHealth(raw())).success, true);
 });
 
-Deno.test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figureless night dropped", () => {
+test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figureless night dropped", () => {
 	const journal = toLedgerHealth(raw()).journal;
 	assertEquals(journal.trialBalance[1], {
 		currency: "USD",
@@ -270,7 +271,7 @@ Deno.test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figur
 	assertEquals(journal.asOf, "2026-11-18T22:10:04.120771+00:00");
 });
 
-Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments, Stripe, the journal and conversions, in that order", () => {
+test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments, Stripe, the journal and conversions, in that order", () => {
 	assertEquals(LedgerSectionId.options, [
 		"conservation",
 		"drift",

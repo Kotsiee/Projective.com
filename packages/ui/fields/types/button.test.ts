@@ -1,12 +1,13 @@
 import { assertEquals } from "@std/assert";
 import type { ButtonProps } from "./button.ts";
+import { test } from "@projective/testing";
 
 /**
  * The tone contract is enforced by the type checker, so these cases are asserted at compile time:
  * each `@ts-expect-error` fails the check if the line beneath it ever compiles. The runtime body only
  * keeps the values referenced.
  */
-Deno.test("structural is a filled-only tone on the semantic ramps (§B.8.1 tier 2)", () => {
+test("structural is a filled-only tone on the semantic ramps (§B.8.1 tier 2)", () => {
 	const legal: ButtonProps[] = [
 		{ structural: true },
 		{ structural: true, variant: "filled" },
@@ -33,7 +34,7 @@ Deno.test("structural is a filled-only tone on the semantic ramps (§B.8.1 tier 
 	assertEquals(illegal.length, 5);
 });
 
-Deno.test("the href mode takes every tone, and an anchor is not a submit control", () => {
+test("the href mode takes every tone, and an anchor is not a submit control", () => {
 	const legal: ButtonProps[] = [
 		{ href: "/checkout/pay" },
 		{ href: "/checkout/pay", severity: "accent", rounded: true },

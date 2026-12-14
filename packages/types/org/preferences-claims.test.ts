@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { touchesTokenClaims } from "./preferences.ts";
+import { test } from "@projective/testing";
 
-Deno.test("touchesTokenClaims — the keys the access-token hook stamps", () => {
+test("touchesTokenClaims — the keys the access-token hook stamps", () => {
 	assertEquals(touchesTokenClaims({ locale: "fr-FR" }), true);
 	assertEquals(touchesTokenClaims({ preferredDisplayCurrency: "EUR" }), true);
 	assertEquals(touchesTokenClaims({ preferredDisplayCurrency: null }), true);

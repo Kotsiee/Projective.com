@@ -1,13 +1,14 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import { EmptyStateMarkup as EmptyState } from "../core/empty-state.tsx";
+import { test } from "@projective/testing";
 
 /** Where each slot's class first appears in the markup, or -1. */
 function at(html: string, part: string): number {
 	return html.indexOf(`class="ui-empty__${part}"`);
 }
 
-Deno.test("the body slot renders between the description and the actions", () => {
+test("the body slot renders between the description and the actions", () => {
 	const html = renderToString(
 		<EmptyState
 			title="Hire as a company"
@@ -31,7 +32,7 @@ Deno.test("the body slot renders between the description and the actions", () =>
 	);
 });
 
-Deno.test("no body is drawn when children are absent, false or null", () => {
+test("no body is drawn when children are absent, false or null", () => {
 	for (const children of [undefined, false, null]) {
 		const html = renderToString(
 			<EmptyState title="Start a team" description="One sentence.">{children}</EmptyState>,
@@ -41,7 +42,7 @@ Deno.test("no body is drawn when children are absent, false or null", () => {
 	}
 });
 
-Deno.test("the root is a status region; the title's heading level changes its tag, not its class", () => {
+test("the root is a status region; the title's heading level changes its tag, not its class", () => {
 	assertEquals(
 		renderToString(<EmptyState title="Nothing here" size="sm" class="x" />),
 		'<div class="ui-empty ui-empty--sm x" role="status"><p class="ui-empty__title">Nothing here</p></div>',

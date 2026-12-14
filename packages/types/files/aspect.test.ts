@@ -11,6 +11,7 @@ import {
 	withinShowcaseBounds,
 } from "./aspect.ts";
 import type { AssetMetadata } from "./metadata.ts";
+import { test } from "@projective/testing";
 
 /**
  * The showcase band, pinned.
@@ -28,7 +29,7 @@ const envelope = (media: AssetMetadata["media"]): AssetMetadata => ({
 	notes: [],
 });
 
-Deno.test("the band is 4:5 to 16:9, inclusive", () => {
+test("the band is 4:5 to 16:9, inclusive", () => {
 	assertEquals(SHOWCASE_ASPECT_MIN, 4 / 5);
 	assertEquals(SHOWCASE_ASPECT_MAX, 16 / 9);
 	assertEquals(withinShowcaseBounds(4 / 5), true);
@@ -39,14 +40,14 @@ Deno.test("the band is 4:5 to 16:9, inclusive", () => {
 	assertEquals(withinShowcaseBounds(Number.NaN), false);
 });
 
-Deno.test("a ratio inside the band governs the tile whole", () => {
+test("a ratio inside the band governs the tile whole", () => {
 	const fit = showcaseAspectOf({ width: 800, height: 600, aspectRatio: 1.3333 });
 	assertEquals(fit.ratio, 1.3333);
 	assertEquals(fit.natural, 1.3333);
 	assertEquals(fit.fit, "natural");
 });
 
-Deno.test("a ratio outside the band is clamped to the nearer bound and reported as a crop", () => {
+test("a ratio outside the band is clamped to the nearer bound and reported as a crop", () => {
 	const tower = showcaseAspectOf(0.5);
 	assertEquals(tower.ratio, SHOWCASE_ASPECT_MIN);
 	assertEquals(tower.natural, 0.5);
@@ -57,7 +58,7 @@ Deno.test("a ratio outside the band is clamped to the nearer bound and reported 
 	assertEquals(strip.fit, "cover");
 });
 
-Deno.test("nothing known takes the default and is not called a crop", () => {
+test("nothing known takes the default and is not called a crop", () => {
 	for (const source of [undefined, null, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
 		const fit = showcaseAspectOf(source);
 		assertEquals(fit.ratio, SHOWCASE_ASPECT_DEFAULT, `source ${source}`);
@@ -66,13 +67,13 @@ Deno.test("nothing known takes the default and is not called a crop", () => {
 	assertEquals(clampShowcaseAspect(Number.NaN), SHOWCASE_ASPECT_DEFAULT);
 });
 
-Deno.test("aspectRatioOf rounds to the 4dp the extractor stores", () => {
+test("aspectRatioOf rounds to the 4dp the extractor stores", () => {
 	assertEquals(aspectRatioOf(800, 600), 1.3333);
 	assertEquals(aspectRatioOf(1920, 1080), 1.7778);
 	assertEquals(aspectRatioOf(0, 600), SHOWCASE_ASPECT_DEFAULT);
 });
 
-Deno.test("mediaDimensionsOf reads images and video frames, and nothing else", () => {
+test("mediaDimensionsOf reads images and video frames, and nothing else", () => {
 	const image = envelope({
 		kind: "image",
 		width: 1200,
@@ -99,7 +100,7 @@ Deno.test("mediaDimensionsOf reads images and video frames, and nothing else", (
 	assertEquals(mediaDimensionsOf(null), undefined);
 });
 
-Deno.test("the note is raised only outside the band and names the side that overflowed", () => {
+test("the note is raised only outside the band and names the side that overflowed", () => {
 	assertEquals(showcaseAspectNote({ width: 800, height: 800, aspectRatio: 1 }), null);
 	assertEquals(showcaseAspectNote(undefined), null);
 	const tall = showcaseAspectNote({ width: 500, height: 1000, aspectRatio: 0.5 });

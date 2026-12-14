@@ -15,6 +15,8 @@ import {
 	SEMANTIC_EXTRA_MIN_SIMILARITY,
 	SEMANTIC_EXTRA_RELATIVE,
 } from "./semantic.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../../", import.meta.url);
 const FINANCE_MODEL = "documentation/business/finance-model.md";
@@ -29,7 +31,7 @@ interface BlendRow {
 
 /** The finance model as LF text. */
 function financeModel(): string {
-	return Deno.readTextFileSync(new URL(FINANCE_MODEL, REPO)).replace(/\r\n/g, "\n");
+	return readFileSync(new URL(FINANCE_MODEL, REPO), "utf8").replace(/\r\n/g, "\n");
 }
 
 /** Pull §16.7's "Semantic blend" row's dials out of `doc`; throws when the section or row moved. */
@@ -63,11 +65,11 @@ const CODE: BlendRow = {
 	extras: SEMANTIC_EXTRA_LIMIT,
 };
 
-Deno.test("semantic blend — the code's dials equal finance-model §16.7's row", () => {
+test("semantic blend — the code's dials equal finance-model §16.7's row", () => {
 	assertEquals(CODE, readBlendRow(financeModel()));
 });
 
-Deno.test("semantic blend — a dial edited in §16.7 alone breaks the parity", () => {
+test("semantic blend — a dial edited in §16.7 alone breaks the parity", () => {
 	const doc = financeModel();
 	for (
 		const [from, to] of [

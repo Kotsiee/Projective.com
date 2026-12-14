@@ -6,6 +6,7 @@ import {
 	type WebhookFailureDoor,
 	webhookOutcomeClass,
 } from "./OpsHealthService.ts";
+import { test } from "@projective/testing";
 
 /*
  * OPS5: the webhook failure record and the heartbeat. The database folds each call into one row per
@@ -38,7 +39,7 @@ function clock(start = Date.UTC(2026, 10, 19, 2, 0, 0)) {
 const FORGED: WebhookFailure = { provider: "stripe", status: 400, reason: "signature_invalid" };
 // #endregion
 
-Deno.test("an outcome's class: a 5xx is a failure, a signature reason a signature, any other 4xx refused", () => {
+test("an outcome's class: a 5xx is a failure, a signature reason a signature, any other 4xx refused", () => {
 	assertEquals(webhookOutcomeClass(500, "handler_failed"), "failure");
 	assertEquals(webhookOutcomeClass(503, "not_configured"), "failure");
 	assertEquals(webhookOutcomeClass(400, "signature_invalid"), "signature");
@@ -47,7 +48,7 @@ Deno.test("an outcome's class: a 5xx is a failure, a signature reason a signatur
 	assertEquals(webhookOutcomeClass(404, "unknown_provider"), "refused");
 });
 
-Deno.test("the first ten forged posts of a minute are written one by one, so a threshold of 5 is exact", async () => {
+test("the first ten forged posts of a minute are written one by one, so a threshold of 5 is exact", async () => {
 	const calls: Call[] = [];
 	const c = clock();
 	const rec = createWebhookFailureRecorder(fakeDoor(calls), c.now);
@@ -56,7 +57,7 @@ Deno.test("the first ten forged posts of a minute are written one by one, so a t
 	assertEquals(calls.every((x) => x.count === 1 && x.outcome === "signature"), true);
 });
 
-Deno.test("a flood is a handful of calls a minute, and the per-minute counter loses nothing", async () => {
+test("a flood is a handful of calls a minute, and the per-minute counter loses nothing", async () => {
 	const calls: Call[] = [];
 	const c = clock();
 	const rec = createWebhookFailureRecorder(fakeDoor(calls), c.now);
@@ -71,7 +72,7 @@ Deno.test("a flood is a handful of calls a minute, and the per-minute counter lo
 	assertEquals(calls.reduce((sum, x) => sum + x.count, 0), 1001);
 });
 
-Deno.test("each provider and class has its own counter", async () => {
+test("each provider and class has its own counter", async () => {
 	const calls: Call[] = [];
 	const c = clock();
 	const rec = createWebhookFailureRecorder(fakeDoor(calls), c.now);
@@ -98,7 +99,7 @@ Deno.test("each provider and class has its own counter", async () => {
 	assertEquals(calls[1].eventId, "evt_1");
 });
 
-Deno.test("a failure that is not facts only is dropped, and a door that fails never throws", async () => {
+test("a failure that is not facts only is dropped, and a door that fails never throws", async () => {
 	const calls: Call[] = [];
 	const rec = createWebhookFailureRecorder(fakeDoor(calls, true));
 	await rec.record({
@@ -112,7 +113,7 @@ Deno.test("a failure that is not facts only is dropped, and a door that fails ne
 	assertEquals(calls.length, 1, "the failing door was called, and its error stayed inside");
 });
 
-Deno.test("the heartbeat is ok only when the database answers, the watcher ran and no alert waited", async () => {
+test("the heartbeat is ok only when the database answers, the watcher ran and no alert waited", async () => {
 	const read = (value: unknown) => () => Promise.resolve(value);
 	assertEquals(await heartbeat({ live: true, read: read({ watch: true, alerts: true }) }), {
 		ok: true,

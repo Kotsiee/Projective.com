@@ -8,6 +8,7 @@ import {
 	type TicketMoveViewer,
 	TicketStatus,
 } from "./board.ts";
+import { test } from "@projective/testing";
 
 /**
  * board.matrix_test — the parity test of the ticket move rule (PM-WP6; Decision #338, ruling P5 (e);
@@ -98,7 +99,7 @@ function readMatrix(): MatrixRow[] {
 
 const STATUSES = TicketStatus.options;
 
-Deno.test("move matrix: the probe's table is whole — 24 rows of 64 cells, every role known", () => {
+test("move matrix: the probe's table is whole — 24 rows of 64 cells, every role known", () => {
 	const rows = readMatrix();
 	assertEquals(rows.length, 24);
 	for (const row of rows) {
@@ -108,7 +109,7 @@ Deno.test("move matrix: the probe's table is whole — 24 rows of 64 cells, ever
 	assertEquals(STATUSES.length, 8);
 });
 
-Deno.test("move matrix: ticketMoveAllowed answers every cell as the database does", () => {
+test("move matrix: ticketMoveAllowed answers every cell as the database does", () => {
 	const wrong: string[] = [];
 	for (const row of readMatrix()) {
 		STATUSES.forEach((from, i) => {
@@ -130,7 +131,7 @@ Deno.test("move matrix: ticketMoveAllowed answers every cell as the database doe
 	assertEquals(wrong, []);
 });
 
-Deno.test("move matrix: a refusal is always worded, an allowed move never is", () => {
+test("move matrix: a refusal is always worded, an allowed move never is", () => {
 	for (const viewer of Object.values(ROLES)) {
 		for (const assigned of [false, true]) {
 			for (const from of STATUSES) {
@@ -151,7 +152,7 @@ Deno.test("move matrix: a refusal is always worded, an allowed move never is", (
 	}
 });
 
-Deno.test("move matrix: a card's targets are the matrix's row, and staying put is always allowed", () => {
+test("move matrix: a card's targets are the matrix's row, and staying put is always allowed", () => {
 	const targets = boardMoveTargets({ assigned: true, status: "in_review" }, ROLES.owner);
 	assertEquals(targets.sameStage, ["backlog", "todo", "in_progress", "completed"]);
 	assertEquals(targets.otherStage, ["backlog", "todo", "in_progress", "in_review", "completed"]);

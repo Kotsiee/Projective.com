@@ -6,6 +6,7 @@ import {
 	INVITE_SHARE_TARGETS,
 	SHARE_TARGETS,
 } from "./share-targets.ts";
+import { test } from "@projective/testing";
 
 /*
  * A share intent that is wrong fails at the far end, in somebody else's app, with an empty
@@ -19,7 +20,7 @@ const req = {
 	text: "Worth a look",
 };
 
-Deno.test("every listed target is either an intent with a URL or the one documented paste-mode target", () => {
+test("every listed target is either an intent with a URL or the one documented paste-mode target", () => {
 	for (const spec of SHARE_TARGETS) {
 		const url = externalShareUrl(spec.key, req);
 		if (spec.mode === "intent") {
@@ -31,7 +32,7 @@ Deno.test("every listed target is either an intent with a URL or the one documen
 	}
 });
 
-Deno.test("the URL is escaped exactly once — the ampersand in the query survives as %26", () => {
+test("the URL is escaped exactly once — the ampersand in the query survives as %26", () => {
 	const fb = externalShareUrl("facebook", req)!;
 	assertStringIncludes(
 		fb,
@@ -43,7 +44,7 @@ Deno.test("the URL is escaped exactly once — the ampersand in the query surviv
 	assertStringIncludes(tg, "&text=Brand%20Identity%20Sprint%20%E2%80%94%20Worth%20a%20look");
 });
 
-Deno.test("WhatsApp carries the link inside its text, X and Telegram carry it as a parameter", () => {
+test("WhatsApp carries the link inside its text, X and Telegram carry it as a parameter", () => {
 	const wa = externalShareUrl("whatsapp", req)!;
 	assertStringIncludes(wa, "https://wa.me/?text=");
 	assertStringIncludes(decodeURIComponent(wa.slice("https://wa.me/?text=".length)), req.url);
@@ -54,7 +55,7 @@ Deno.test("WhatsApp carries the link inside its text, X and Telegram carry it as
 	assertEquals(snap, `https://www.snapchat.com/scan?attachmentUrl=${encodeURIComponent(req.url)}`);
 });
 
-Deno.test("a request with no note carries only the title, and no dangling separator", () => {
+test("a request with no note carries only the title, and no dangling separator", () => {
 	assertEquals(composeShareText({ title: "Only a title" }), "Only a title");
 	assertEquals(composeShareText({ title: "", text: "Only text" }), "Only text");
 	assertEquals(composeShareText({ title: "  ", text: "  " }), "");
@@ -62,7 +63,7 @@ Deno.test("a request with no note carries only the title, and no dangling separa
 	assertEquals(tg.includes("&text="), false);
 });
 
-Deno.test("the internal message leads with the note, else the title, and ends with the link on its own line", () => {
+test("the internal message leads with the note, else the title, and ends with the link on its own line", () => {
 	assertEquals(
 		composeInternalMessage(req, "Thought of you"),
 		`Thought of you\n${req.url}`,
@@ -77,7 +78,7 @@ Deno.test("the internal message leads with the note, else the title, and ends wi
 	);
 });
 
-Deno.test("LinkedIn carries the link alone; Email puts the title in the subject and the link in the body", () => {
+test("LinkedIn carries the link alone; Email puts the title in the subject and the link in the body", () => {
 	const li = externalShareUrl("linkedin", req)!;
 	assertStringIncludes(li, "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2F");
 	const mail = externalShareUrl("email", req)!;
@@ -86,7 +87,7 @@ Deno.test("LinkedIn carries the link alone; Email puts the title in the subject 
 	assertStringIncludes(body, req.url);
 });
 
-Deno.test("the invite targets are a subset of the share targets", () => {
+test("the invite targets are a subset of the share targets", () => {
 	const all = new Set(SHARE_TARGETS.map((spec) => spec.key));
 	for (const spec of INVITE_SHARE_TARGETS) assertEquals(all.has(spec.key), true, spec.key);
 	assertEquals(INVITE_SHARE_TARGETS.map((spec) => spec.key), ["whatsapp", "linkedin", "x", "email"]);

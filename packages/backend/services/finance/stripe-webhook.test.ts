@@ -8,6 +8,7 @@ import {
 	requireLedgerRow,
 	SETTLEMENT_MISMATCH,
 } from "./stripe-webhook.ts";
+import { test } from "@projective/testing";
 
 /** A minimal event of a given type around a data object — the fields the planner reads, no more. */
 function event(type: string, object: Record<string, unknown>): Stripe.Event {
@@ -24,7 +25,7 @@ function event(type: string, object: Record<string, unknown>): Stripe.Event {
 	} as unknown as Stripe.Event;
 }
 
-Deno.test("payment_intent.succeeded settles what was RECEIVED, in upper-case currency", () => {
+test("payment_intent.succeeded settles what was RECEIVED, in upper-case currency", () => {
 	assertEquals(
 		planStripeEvent(event("payment_intent.succeeded", {
 			id: "pi_1",
@@ -43,7 +44,7 @@ Deno.test("payment_intent.succeeded settles what was RECEIVED, in upper-case cur
 	);
 });
 
-Deno.test("a succeeded intent Projective did not create is acknowledged as ignored, never retried", () => {
+test("a succeeded intent Projective did not create is acknowledged as ignored, never retried", () => {
 	const base = { id: "pi_1", amount: 5000, amount_received: 5000, currency: "usd" };
 	assertEquals(planStripeEvent(event("payment_intent.succeeded", base)).kind, "ignore");
 	assertEquals(
@@ -61,7 +62,7 @@ const outcome = (over: Partial<EventOutcome>): EventOutcome => ({
 	...over,
 });
 
-Deno.test("a settlement is acknowledged only with the ledger row it produced (Decision #200)", () => {
+test("a settlement is acknowledged only with the ledger row it produced (Decision #200)", () => {
 	const tx = "0b5c8a1e-7f2d-4e3a-9c6b-1d2e3f4a5b6c";
 	const applied = outcome({
 		raw: { outcome: "applied", transaction_id: tx, status: "settled_unapplied" },
@@ -74,7 +75,7 @@ Deno.test("a settlement is acknowledged only with the ledger row it produced (De
 	assertEquals(requireLedgerRow(replayed), replayed);
 });
 
-Deno.test("a settlement without a ledger row throws, so the webhook answers 5xx and Stripe retries", () => {
+test("a settlement without a ledger row throws, so the webhook answers 5xx and Stripe retries", () => {
 	// Not bound yet (an off-session deposit's success beat its bind), or the amount / currency differ.
 	assertThrows(() =>
 		requireLedgerRow(
@@ -97,7 +98,7 @@ Deno.test("a settlement without a ledger row throws, so the webhook answers 5xx 
 	);
 });
 
-Deno.test("a settlement that can never match its payment is acknowledged into reconciliation, not retried", () => {
+test("a settlement that can never match its payment is acknowledged into reconciliation, not retried", () => {
 	const quiet = console.warn;
 	console.warn = () => {};
 	try {
@@ -119,7 +120,7 @@ Deno.test("a settlement that can never match its payment is acknowledged into re
 	}
 });
 
-Deno.test("a card captured for an archived business is acknowledged into reconciliation, not retried", () => {
+test("a card captured for an archived business is acknowledged into reconciliation, not retried", () => {
 	const quiet = console.warn;
 	console.warn = () => {};
 	try {
@@ -148,7 +149,7 @@ Deno.test("a card captured for an archived business is acknowledged into reconci
 	}
 });
 
-Deno.test("only a reconciliation marker turns a ledgerless settlement into a 2xx", () => {
+test("only a reconciliation marker turns a ledgerless settlement into a 2xx", () => {
 	// An unbound success (transient — the bind is coming) still throws, so Stripe retries it.
 	assertThrows(() =>
 		requireLedgerRow(outcome({ outcome: "unmatched", raw: { transaction_id: null } }))
@@ -175,12 +176,12 @@ Deno.test("only a reconciliation marker turns a ledgerless settlement into a 2xx
 	);
 });
 
-Deno.test("a succeeded intent missing its amount is ignored, never half-applied", () => {
+test("a succeeded intent missing its amount is ignored, never half-applied", () => {
 	const plan = planStripeEvent(event("payment_intent.succeeded", { id: "pi_1", currency: "usd" }));
 	assertEquals(plan.kind, "ignore");
 });
 
-Deno.test("a failed payment carries the decline CODE, not the processor's prose", () => {
+test("a failed payment carries the decline CODE, not the processor's prose", () => {
 	assertEquals(
 		planStripeEvent(event("payment_intent.payment_failed", {
 			id: "pi_1",
@@ -205,7 +206,7 @@ Deno.test("a failed payment carries the decline CODE, not the processor's prose"
 	);
 });
 
-Deno.test("identity events carry only the session id and an error CODE — never extracted data", () => {
+test("identity events carry only the session id and an error CODE — never extracted data", () => {
 	assertEquals(
 		planStripeEvent(event("identity.verification_session.verified", {
 			id: "vs_1",
@@ -236,7 +237,7 @@ Deno.test("identity events carry only the session id and an error CODE — never
 	);
 });
 
-Deno.test("a transfer names its payout only through a well-formed id in its metadata", () => {
+test("a transfer names its payout only through a well-formed id in its metadata", () => {
 	const base = { id: "tr_1", amount: 5000, currency: "gbp", destination: "acct_1" };
 	assertEquals(
 		planStripeEvent(event("transfer.created", {
@@ -266,7 +267,7 @@ Deno.test("a transfer names its payout only through a well-formed id in its meta
 	);
 });
 
-Deno.test("a dispute resolves its PaymentIntent whether it arrives as an id or expanded", () => {
+test("a dispute resolves its PaymentIntent whether it arrives as an id or expanded", () => {
 	const base = { id: "du_1", amount: 3200000, currency: "usd", reason: "fraudulent" };
 	assertEquals(
 		planStripeEvent(event("charge.dispute.created", { ...base, payment_intent: "pi_1" })),
@@ -289,11 +290,11 @@ Deno.test("a dispute resolves its PaymentIntent whether it arrives as an id or e
 	assertEquals(orphan.kind === "dispute_created" ? orphan.paymentIntent : "wrong kind", null);
 });
 
-Deno.test("any other event type is planned as ignore", () => {
+test("any other event type is planned as ignore", () => {
 	assertEquals(planStripeEvent(event("charge.succeeded", { id: "ch_1" })).kind, "ignore");
 });
 
-Deno.test("charge.dispute.closed carries its final status and the facts to record a case it beat (FA H4)", () => {
+test("charge.dispute.closed carries its final status and the facts to record a case it beat (FA H4)", () => {
 	assertEquals(
 		planStripeEvent(event("charge.dispute.closed", {
 			id: "du_1",
@@ -329,7 +330,7 @@ Deno.test("charge.dispute.closed carries its final status and the facts to recor
 	assertEquals(planStripeEvent(event("charge.dispute.closed", { status: "won" })).kind, "ignore");
 });
 
-Deno.test("a dispute event missing its amount or currency is ignored, never half-applied", () => {
+test("a dispute event missing its amount or currency is ignored, never half-applied", () => {
 	assertEquals(
 		planStripeEvent(
 			event("charge.dispute.created", { id: "du_1", amount: 500, payment_intent: "pi_1" }),
@@ -344,7 +345,7 @@ Deno.test("a dispute event missing its amount or currency is ignored, never half
 	);
 });
 
-Deno.test("charge.dispute.updated and the funds events carry the dispute's facts and Stripe's status (FA H3)", () => {
+test("charge.dispute.updated and the funds events carry the dispute's facts and Stripe's status (FA H3)", () => {
 	const dispute = {
 		id: "du_1",
 		amount: 4200,
@@ -375,7 +376,7 @@ Deno.test("charge.dispute.updated and the funds events carry the dispute's facts
 	}
 });
 
-Deno.test("charge.refunded carries the CUMULATIVE amount refunded and its intent (FA H3)", () => {
+test("charge.refunded carries the CUMULATIVE amount refunded and its intent (FA H3)", () => {
 	assertEquals(
 		planStripeEvent(event("charge.refunded", {
 			id: "ch_1",
@@ -407,7 +408,7 @@ Deno.test("charge.refunded carries the CUMULATIVE amount refunded and its intent
 	]);
 });
 
-Deno.test("a refunded charge with no PaymentIntent, or no amount, is ignored", () => {
+test("a refunded charge with no PaymentIntent, or no amount, is ignored", () => {
 	assertEquals(
 		planStripeEvent(event("charge.refunded", { id: "ch_1", amount_refunded: 500, currency: "usd" }))
 			.kind,
@@ -421,7 +422,7 @@ Deno.test("a refunded charge with no PaymentIntent, or no amount, is ignored", (
 	);
 });
 
-Deno.test("a door that released its claim is never acknowledged; every other outcome is", () => {
+test("a door that released its claim is never acknowledged; every other outcome is", () => {
 	assertThrows(() =>
 		requireClaimKept(outcome({
 			outcome: "unmatched",
@@ -435,7 +436,7 @@ Deno.test("a door that released its claim is never acknowledged; every other out
 	}
 });
 
-Deno.test("account.updated takes only the account id — the state is re-read from Stripe", () => {
+test("account.updated takes only the account id — the state is re-read from Stripe", () => {
 	assertEquals(
 		planStripeEvent(event("account.updated", {
 			id: "acct_1",
@@ -447,7 +448,7 @@ Deno.test("account.updated takes only the account id — the state is re-read fr
 	);
 });
 
-Deno.test("setup_intent.succeeded saves a card only for a SetupIntent Projective started", () => {
+test("setup_intent.succeeded saves a card only for a SetupIntent Projective started", () => {
 	const ours = planStripeEvent(event("setup_intent.succeeded", {
 		id: "seti_1",
 		status: "succeeded",
@@ -486,7 +487,7 @@ function connectEvent(
 	return { ...event(type, object), ...(account ? { account } : {}) } as unknown as Stripe.Event;
 }
 
-Deno.test("transfer.reversed carries the CUMULATIVE amount reversed, so a replay credits nothing twice", () => {
+test("transfer.reversed carries the CUMULATIVE amount reversed, so a replay credits nothing twice", () => {
 	assertEquals(
 		planStripeEvent(event("transfer.reversed", {
 			id: "tr_1",
@@ -513,7 +514,7 @@ Deno.test("transfer.reversed carries the CUMULATIVE amount reversed, so a replay
 	assertEquals(unreadable.kind, "ignore");
 });
 
-Deno.test("a connected account's payout.failed carries the account, the payout and the failure CODE", () => {
+test("a connected account's payout.failed carries the account, the payout and the failure CODE", () => {
 	assertEquals(
 		planStripeEvent(connectEvent("payout.failed", "acct_1", {
 			id: "po_1",
@@ -552,7 +553,7 @@ Deno.test("a connected account's payout.failed carries the account, the payout a
 	);
 });
 
-Deno.test("the platform's OWN payout to its bank is not a withdrawal and is ignored", () => {
+test("the platform's OWN payout to its bank is not a withdrawal and is ignored", () => {
 	const plan = planStripeEvent(
 		connectEvent("payout.failed", null, { id: "po_1", amount: 4000, currency: "gbp" }),
 	);
@@ -565,7 +566,7 @@ Deno.test("the platform's OWN payout to its bank is not a withdrawal and is igno
 	);
 });
 
-Deno.test("a connected account's payout.canceled is a bank outcome with no failure code (ruling M9)", () => {
+test("a connected account's payout.canceled is a bank outcome with no failure code (ruling M9)", () => {
 	assertEquals(
 		planStripeEvent(connectEvent("payout.canceled", "acct_1", {
 			id: "po_3",
@@ -593,7 +594,7 @@ const planMetadata = {
 	projective_cycle: "monthly",
 };
 
-Deno.test("checkout.session.completed for a plan plans the subscription it made, by id only", () => {
+test("checkout.session.completed for a plan plans the subscription it made, by id only", () => {
 	assertEquals(
 		planStripeEvent(event("checkout.session.completed", {
 			id: "cs_test_1",
@@ -614,7 +615,7 @@ Deno.test("checkout.session.completed for a plan plans the subscription it made,
 	);
 });
 
-Deno.test("a Checkout Session that is not a plan Projective started is ignored", () => {
+test("a Checkout Session that is not a plan Projective started is ignored", () => {
 	const base = { id: "cs_test_1", subscription: "sub_1", metadata: planMetadata };
 	assertEquals(
 		planStripeEvent(event("checkout.session.completed", { ...base, mode: "payment" })).kind,
@@ -634,7 +635,7 @@ Deno.test("a Checkout Session that is not a plan Projective started is ignored",
 	);
 });
 
-Deno.test("customer.subscription.* plans a re-read of the subscription, for each of the three", () => {
+test("customer.subscription.* plans a re-read of the subscription, for each of the three", () => {
 	for (
 		const type of [
 			"customer.subscription.created",
@@ -663,7 +664,7 @@ Deno.test("customer.subscription.* plans a re-read of the subscription, for each
 	);
 });
 
-Deno.test("invoice.paid and invoice.payment_failed plan the invoice and its subscription", () => {
+test("invoice.paid and invoice.payment_failed plan the invoice and its subscription", () => {
 	for (const type of ["invoice.paid", "invoice.payment_failed"] as const) {
 		assertEquals(
 			planStripeEvent(event(type, {
@@ -678,7 +679,7 @@ Deno.test("invoice.paid and invoice.payment_failed plan the invoice and its subs
 	}
 });
 
-Deno.test("an invoice that is not a plan subscription's is ignored", () => {
+test("an invoice that is not a plan subscription's is ignored", () => {
 	assertEquals(
 		planStripeEvent(event("invoice.paid", { id: "in_1", parent: null })).kind,
 		"ignore",

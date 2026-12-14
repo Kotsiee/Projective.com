@@ -9,6 +9,7 @@ import {
 	type RulePattern,
 } from "./recurrence.ts";
 import { expandRRule, parseRRule } from "./rrule.ts";
+import { test } from "@projective/testing";
 
 /** The plan §5.3 normalisation table, the authoring refusals, and `rruleToDraft`'s equivalences. */
 
@@ -22,7 +23,7 @@ function input(
 	return { pattern, condition: { unlessWeekdays }, startsOn: START, endsOn };
 }
 
-Deno.test("the plan §5.3 table compiles to its RRULEs", () => {
+test("the plan §5.3 table compiles to its RRULEs", () => {
 	assertEquals(
 		draftToRRule(input({ type: "weekly", days: [1, 2, 3, 4, 5], interval: 1 })),
 		"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
@@ -49,7 +50,7 @@ Deno.test("the plan §5.3 table compiles to its RRULEs", () => {
 	);
 });
 
-Deno.test("the other patterns compile, an end date becomes UNTIL", () => {
+test("the other patterns compile, an end date becomes UNTIL", () => {
 	assertEquals(
 		draftToRRule(input({ type: "yearly", month: 2, day: 29, interval: 1 }, [0, 6])),
 		"FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO,TU,WE,TH,FR",
@@ -69,7 +70,7 @@ Deno.test("the other patterns compile, an end date becomes UNTIL", () => {
 	);
 });
 
-Deno.test("a condition RRULE cannot express is refused, never approximated", () => {
+test("a condition RRULE cannot express is refused, never approximated", () => {
 	assertThrows(
 		() => draftToRRule(input({ type: "weekly", days: [1], interval: 1 }, [2])),
 		RecurrenceError,
@@ -93,7 +94,7 @@ Deno.test("a condition RRULE cannot express is refused, never approximated", () 
 	);
 });
 
-Deno.test("the draft schema reports a refusal under condition", () => {
+test("the draft schema reports a refusal under condition", () => {
 	const result = AvailabilityRuleDraftSchema.safeParse({
 		id: "r1",
 		effect: "add",
@@ -107,7 +108,7 @@ Deno.test("the draft schema reports a refusal under condition", () => {
 	assertEquals(result.error?.issues[0].path, ["condition"]);
 });
 
-Deno.test("the draft schema applies its defaults and refuses a midnight-crossing band", () => {
+test("the draft schema applies its defaults and refuses a midnight-crossing band", () => {
 	const base = {
 		id: "r1",
 		effect: "add",
@@ -131,7 +132,7 @@ Deno.test("the draft schema applies its defaults and refuses a midnight-crossing
 	);
 });
 
-Deno.test("a daily rule starts at two, refuses an exception, and a yearly interval defaults to one", () => {
+test("a daily rule starts at two, refuses an exception, and a yearly interval defaults to one", () => {
 	const base = {
 		id: "r1",
 		effect: "add",
@@ -154,7 +155,7 @@ Deno.test("a daily rule starts at two, refuses an exception, and a yearly interv
 	});
 });
 
-Deno.test("the new intervals land on their anchor's dates", () => {
+test("the new intervals land on their anchor's dates", () => {
 	const dates = (pattern: RulePattern, to: IsoDate) => {
 		const parsed = parseRRule(draftToRRule(input(pattern)));
 		if (!parsed.ok) throw new Error("unparsable");
@@ -172,7 +173,7 @@ Deno.test("the new intervals land on their anchor's dates", () => {
 	]);
 });
 
-Deno.test("rruleToDraft reads equivalent spellings and refuses what no pattern expresses", () => {
+test("rruleToDraft reads equivalent spellings and refuses what no pattern expresses", () => {
 	const weekly = { condition: { unlessWeekdays: [] }, endsOn: null };
 	assertEquals(rruleToDraft("FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1", START), {
 		...weekly,

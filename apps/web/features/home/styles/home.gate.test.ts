@@ -19,6 +19,8 @@ import {
 	registerCommonGates,
 	stripComments,
 } from "@web/utils/css-gate.testing.ts";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Sources
 const STYLES_DIR = new URL("./", import.meta.url);
@@ -37,11 +39,13 @@ function markup(): Source[] {
 	const out: Source[] = [];
 	for (const dir of ["components", "islands", "routes"]) {
 		const url = new URL(`${dir}/`, FEATURE_DIR);
-		for (const entry of Deno.readDirSync(url)) {
-			if (!entry.isFile || !entry.name.endsWith(".tsx") || entry.name.includes(".test.")) continue;
+		for (const entry of readdirSync(url, { withFileTypes: true })) {
+			if (!entry.isFile() || !entry.name.endsWith(".tsx") || entry.name.includes(".test.")) {
+				continue;
+			}
 			out.push({
 				name: `${dir}/${entry.name}`,
-				src: stripComments(Deno.readTextFileSync(new URL(entry.name, url))),
+				src: stripComments(readFileSync(new URL(entry.name, url), "utf8")),
 			});
 		}
 	}
@@ -58,20 +62,20 @@ function hits(pattern: RegExp, only?: (file: Source) => boolean): string[] {
 // #endregion
 
 // #region Stylesheet
-Deno.test("home styles: the sheet was found", () => {
+test("home styles: the sheet was found", () => {
 	assert(SHEETS.length >= 1, `expected home.css, read ${SHEETS.length}`);
 });
 
 registerCommonGates({ label: "home styles", sheets: SHEETS });
 
-Deno.test("home styles: no four-sided border — contours belong to the primitives' controls", () => {
+test("home styles: no four-sided border — contours belong to the primitives' controls", () => {
 	assertNone(
 		offences(/(?<![-\w])border\s*:|border-(top|right|bottom|left|inline|block)\s*:/),
 		"a full or two-sided border on a home surface (§B.4):",
 	);
 });
 
-Deno.test("home styles: a line is one hairline, never a bespoke stroke", () => {
+test("home styles: a line is one hairline, never a bespoke stroke", () => {
 	assertNone(
 		offences(/border-(block|inline)-(start|end)\s*:(?!\s*var\(--hairline\)\s*;)/),
 		"a divider that is not var(--hairline) (§B.4 tier 4):",
@@ -80,37 +84,37 @@ Deno.test("home styles: a line is one hairline, never a bespoke stroke", () => {
 // #endregion
 
 // #region Markup
-Deno.test("home markup: the sources were found", () => {
+test("home markup: the sources were found", () => {
 	assert(
 		FILES.length >= 8,
 		`expected the home components, islands and routes, read ${FILES.length}`,
 	);
 });
 
-Deno.test("home markup: no pill, chip, tag or badge around metadata (§B.11)", () => {
+test("home markup: no pill, chip, tag or badge around metadata (§B.11)", () => {
 	assertNone(
 		hits(/<(Tag|Chip|Badge|Pill)\b|\bui-(tag|chip|badge|pill)\b/),
 		"a contained fact — render it as MetaLine text:",
 	);
 });
 
-Deno.test("home markup: no hand-joined facts — MetaLine sets the separators (§B.11.2)", () => {
+test("home markup: no hand-joined facts — MetaLine sets the separators (§B.11.2)", () => {
 	assertNone(
 		hits(/`[^`]*\s·\s[^`]*`|"[^"\n]*\s·\s[^"\n]*"/, (f) => !f.name.startsWith("routes/")),
 		"a hand-rolled middot join:",
 	);
 });
 
-Deno.test("home markup: icons only through Icon — no raw svg, no symbol glyph (§B.7)", () => {
+test("home markup: icons only through Icon — no raw svg, no symbol glyph (§B.7)", () => {
 	assertNone(hits(/<svg\b/), "a raw <svg>:");
 	assertNone(hits(/[→←↑↓✓✔✗✕★☆▸▾›‹•]/), "a Unicode symbol standing in for an icon:");
 });
 
-Deno.test("home markup: no inline style", () => {
+test("home markup: no inline style", () => {
 	assertNone(hits(/\bstyle=\{/), "an inline style — drive it from a class:");
 });
 
-Deno.test("home markup: money only through MoneyView — no server display string printed (§B.14)", () => {
+test("home markup: money only through MoneyView — no server display string printed (§B.14)", () => {
 	assertNone(
 		hits(
 			/\.(display|availableDisplay|priceDisplay)\b|display\.(inEscrow|clearing7d|available|activeEscrow|availablePool|awaitingApproval)\b/,
@@ -129,7 +133,7 @@ Deno.test("home markup: money only through MoneyView — no server display strin
 	}
 });
 
-Deno.test("home markup: the Overview's figures read in the viewer's display currency, never pinned (Decision #677)", () => {
+test("home markup: the Overview's figures read in the viewer's display currency, never pinned (Decision #677)", () => {
 	const overview = FILES.find((f) => f.name === "components/HomeOverviewView.tsx")!;
 	assert(
 		!/displayCurrency=/.test(overview.src),
@@ -137,7 +141,7 @@ Deno.test("home markup: the Overview's figures read in the viewer's display curr
 	);
 });
 
-Deno.test("home markup: no fill placed by hand — the band's Create and the setup step are the only fills (§B.8.2)", () => {
+test("home markup: no fill placed by hand — the band's Create and the setup step are the only fills (§B.8.2)", () => {
 	assertNone(
 		hits(/severity="accent"|variant="filled"|\bstructural\b(?!\s*tier)/),
 		"a hand-placed fill:",
@@ -153,7 +157,7 @@ Deno.test("home markup: no fill placed by hand — the band's Create and the set
 	);
 });
 
-Deno.test("home markup: a meeting's room and a client's name are omit-tier under screen sharing (§B.14)", () => {
+test("home markup: a meeting's room and a client's name are omit-tier under screen sharing (§B.14)", () => {
 	const overview = FILES.find((f) => f.name === "components/HomeOverviewView.tsx")!;
 	assert(
 		/<Obscure tier="omit"[^>]*>\s*\{room\}\s*<\/Obscure>/.test(overview.src),
@@ -169,13 +173,13 @@ Deno.test("home markup: a meeting's room and a client's name are omit-tier under
 	);
 });
 
-Deno.test("home markup: the band's tabs and the filters are a TabStrip, never a pill TabMenu", () => {
+test("home markup: the band's tabs and the filters are a TabStrip, never a pill TabMenu", () => {
 	assertNone(hits(/\bTabMenu\b|\bTabView\b/), "a TabMenu / TabView on Home:");
 	const strip = FILES.find((f) => f.name === "islands/HomeTabStrip.island.tsx");
 	assert(strip && /<TabStrip\b/.test(strip.src));
 });
 
-Deno.test("home markup: no island reaches the server (client bundle leak)", () => {
+test("home markup: no island reaches the server (client bundle leak)", () => {
 	assertNone(
 		hits(
 			/from\s+"(?:@server\/|[^"]*home-ssr\.ts|[^"]*home-model\.ts)/,

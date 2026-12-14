@@ -1,8 +1,10 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import { DrawerRegions } from "./DrawerRegions.tsx";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/drawer.css", import.meta.url));
+const css = readFileSync(new URL("../styles/drawer.css", import.meta.url), "utf8");
 
 /** The declarations of one top-level rule in drawer.css. */
 function rule(selector: string): string {
@@ -11,7 +13,7 @@ function rule(selector: string): string {
 	return css.slice(at, css.indexOf("}", at));
 }
 
-Deno.test("footer renders after the scroll body, not inside it", () => {
+test("footer renders after the scroll body, not inside it", () => {
 	const html = renderToString(
 		<DrawerRegions footer={<button type="button">Pay</button>}>
 			<p>Line</p>
@@ -24,14 +26,14 @@ Deno.test("footer renders after the scroll body, not inside it", () => {
 	);
 });
 
-Deno.test("no footer region without a footer", () => {
+test("no footer region without a footer", () => {
 	assertFalse(renderToString(<DrawerRegions>x</DrawerRegions>).includes("ui-drawer__footer"));
 	assertFalse(
 		renderToString(<DrawerRegions footer={false}>x</DrawerRegions>).includes("ui-drawer__footer"),
 	);
 });
 
-Deno.test("only the body scrolls; the footer is pinned behind one hairline", () => {
+test("only the body scrolls; the footer is pinned behind one hairline", () => {
 	assert(rule(".ui-drawer__body").includes("overflow: auto"));
 	const footer = rule(".ui-drawer__footer");
 	assert(footer.includes("flex: none"));
@@ -40,7 +42,7 @@ Deno.test("only the body scrolls; the footer is pinned behind one hairline", () 
 	assertFalse(footer.includes("overflow"));
 });
 
-Deno.test("header tools sit against the close button at its size, in its muted ink", () => {
+test("header tools sit against the close button at its size, in its muted ink", () => {
 	const tools = rule(".ui-drawer__tools");
 	assert(tools.includes("flex: none"));
 	assert(tools.includes("margin-inline-start: auto"));

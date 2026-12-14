@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { createThumbQueue, type ThumbLane } from "./thumb-queue.ts";
+import { test } from "@projective/testing";
 
 /** A job the test finishes by hand. */
 function gate() {
@@ -19,7 +20,7 @@ function queue(concurrency: Partial<Record<ThumbLane, number>> = {}) {
 	});
 }
 
-Deno.test("a lane runs no more than its limit at once, and the rest wait", async () => {
+test("a lane runs no more than its limit at once, and the rest wait", async () => {
 	const q = queue({ net: 2 });
 	const gates = [gate(), gate(), gate()];
 	let started = 0;
@@ -38,7 +39,7 @@ Deno.test("a lane runs no more than its limit at once, and the rest wait", async
 	assertEquals(q.stats(), { waiting: 0, running: 0 });
 });
 
-Deno.test("the newest request goes first, because that is the card in view", async () => {
+test("the newest request goes first, because that is the card in view", async () => {
 	const q = queue();
 	const order: string[] = [];
 	const first = gate();
@@ -55,7 +56,7 @@ Deno.test("the newest request goes first, because that is the card in view", asy
 	assertEquals(order, ["new", "middle", "old"]);
 });
 
-Deno.test("asking again for a queued job moves it to the front", async () => {
+test("asking again for a queued job moves it to the front", async () => {
 	const q = queue();
 	const order: string[] = [];
 	const first = gate();
@@ -73,7 +74,7 @@ Deno.test("asking again for a queued job moves it to the front", async () => {
 	assertEquals(order, ["a", "b"]);
 });
 
-Deno.test("two cards showing one file share one job", async () => {
+test("two cards showing one file share one job", async () => {
 	const q = queue();
 	let runs = 0;
 	const g = gate();
@@ -91,7 +92,7 @@ Deno.test("two cards showing one file share one job", async () => {
 	assertEquals(runs, 1);
 });
 
-Deno.test("a card scrolled away before its turn never starts", async () => {
+test("a card scrolled away before its turn never starts", async () => {
 	const q = queue();
 	const first = gate();
 	let ran = false;
@@ -109,7 +110,7 @@ Deno.test("a card scrolled away before its turn never starts", async () => {
 	assertEquals(ran, false);
 });
 
-Deno.test("a running job is aborted once nobody wants it, and frees its lane", async () => {
+test("a running job is aborted once nobody wants it, and frees its lane", async () => {
 	const q = queue();
 	let aborted = false;
 	const leaving = live();
@@ -127,7 +128,7 @@ Deno.test("a running job is aborted once nobody wants it, and frees its lane", a
 	assertEquals(q.stats(), { waiting: 0, running: 0 });
 });
 
-Deno.test("a job one card still wants survives another card leaving", async () => {
+test("a job one card still wants survives another card leaving", async () => {
 	const q = queue();
 	const g = gate();
 	let aborted = false;
@@ -145,7 +146,7 @@ Deno.test("a job one card still wants survives another card leaving", async () =
 	assertEquals(aborted, false);
 });
 
-Deno.test("a failed job answers null and the next one still runs", async () => {
+test("a failed job answers null and the next one still runs", async () => {
 	const q = queue();
 	const failed = q.request("bad", "net", () => Promise.reject(new Error("boom")), live().signal);
 	const next = q.request("good", "net", () => Promise.resolve("ok"), live().signal);
@@ -153,7 +154,7 @@ Deno.test("a failed job answers null and the next one still runs", async () => {
 	assertEquals(await next, "ok");
 });
 
-Deno.test("heavy lanes wait for an idle moment; the light lane does not", async () => {
+test("heavy lanes wait for an idle moment; the light lane does not", async () => {
 	const waited: string[] = [];
 	const q = createThumbQueue({
 		concurrency: { net: 1, decode: 1, gpu: 1 },
@@ -168,7 +169,7 @@ Deno.test("heavy lanes wait for an idle moment; the light lane does not", async 
 	assertEquals(waited, ["idle"]);
 });
 
-Deno.test("an already-aborted request does nothing", async () => {
+test("an already-aborted request does nothing", async () => {
 	const q = queue();
 	const gone = live();
 	gone.abort();

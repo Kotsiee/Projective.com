@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { checkMeetingLink, MEETING_LINK_REFUSAL, meetingLinkLabel } from "./meeting-links.ts";
+import { test } from "@projective/testing";
 
 const accepted = (raw: string): { provider?: string; platform?: string; stream?: unknown } => {
 	const check = checkMeetingLink(raw);
@@ -12,7 +13,7 @@ const refusal = (raw: string) => {
 	return check.ok ? null : check.message;
 };
 
-Deno.test("the three integrated providers name themselves, subdomains included", () => {
+test("the three integrated providers name themselves, subdomains included", () => {
 	assertEquals(accepted("https://meet.google.com/abc-defg-hij"), {
 		provider: "google",
 		platform: "google_meet",
@@ -24,7 +25,7 @@ Deno.test("the three integrated providers name themselves, subdomains included",
 	assertEquals(accepted("https://teams.live.com/meet/9876").provider, "microsoft_teams");
 });
 
-Deno.test("every other supported app is a custom room with its own label", () => {
+test("every other supported app is a custom room with its own label", () => {
 	const links: [string, string][] = [
 		["https://whereby.com/acme-standup", "Whereby"],
 		["https://acme.whereby.com/standup", "Whereby"],
@@ -47,7 +48,7 @@ Deno.test("every other supported app is a custom room with its own label", () =>
 	assertEquals(accepted("https://meet.jit.si/x").provider, "custom");
 });
 
-Deno.test("an arbitrary website is refused, lookalikes included", () => {
+test("an arbitrary website is refused, lookalikes included", () => {
 	for (
 		const link of [
 			"https://instagram.com/someone",
@@ -64,7 +65,7 @@ Deno.test("an arbitrary website is refused, lookalikes included", () => {
 	}
 });
 
-Deno.test("an app's home page or a non-room path is not a meeting", () => {
+test("an app's home page or a non-room path is not a meeting", () => {
 	for (
 		const link of [
 			"https://meet.google.com/",
@@ -79,14 +80,14 @@ Deno.test("an app's home page or a non-room path is not a meeting", () => {
 	}
 });
 
-Deno.test("anything but a plain https address is refused", () => {
+test("anything but a plain https address is refused", () => {
 	assertEquals(refusal("http://zoom.us/j/1"), MEETING_LINK_REFUSAL.notHttps);
 	assertEquals(refusal("javascript:alert(1)"), MEETING_LINK_REFUSAL.notHttps);
 	assertEquals(refusal("meet.google.com/abc"), MEETING_LINK_REFUSAL.notUrl);
 	assertEquals(refusal("https://user:pw@meet.jit.si/x"), MEETING_LINK_REFUSAL.credentials);
 });
 
-Deno.test("a YouTube link names the stream for the server to check, and only those shapes", () => {
+test("a YouTube link names the stream for the server to check, and only those shapes", () => {
 	const id = "dQw4w9WgXcQ";
 	for (
 		const link of [
@@ -114,7 +115,7 @@ Deno.test("a YouTube link names the stream for the server to check, and only tho
 	}
 });
 
-Deno.test("a Twitch channel names the stream; a past broadcast or clip is refused", () => {
+test("a Twitch channel names the stream; a past broadcast or clip is refused", () => {
 	assertEquals(accepted("https://www.twitch.tv/SomeStreamer"), {
 		provider: "custom",
 		platform: "twitch",

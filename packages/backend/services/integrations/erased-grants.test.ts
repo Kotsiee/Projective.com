@@ -7,6 +7,8 @@ import { assertEquals } from "@std/assert";
 import type { ErasedGrant } from "@projective/types/org";
 import { revokeErasedGrant } from "./erased-grants.ts";
 import { seal } from "./token-vault.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const CONNECTION = "c0a8012e-0000-4000-8000-0000000000c3";
 const TOKENS = { access_token: "ya29.erased-access", refresh_token: "1//erased-refresh" };
@@ -68,9 +70,9 @@ async function world(
 ) {
 	const sent: Sent[] = [];
 	const merged = { ...ENV, ...env };
-	const saved = Object.keys(merged).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(merged).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(merged)) apply(name, value);
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
@@ -117,7 +119,7 @@ async function claimed(
 
 const tokenOf = (sent: Sent) => sent.url.searchParams.get("token");
 
-Deno.test("erased grant: the refresh token is sent first and an accepted one is revoked", async () => {
+test("erased grant: the refresh token is sent first and an accepted one is revoked", async () => {
 	const grant = await claimed();
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "revoked");
@@ -127,7 +129,7 @@ Deno.test("erased grant: the refresh token is sent first and an accepted one is 
 	});
 });
 
-Deno.test("erased grant: a refused refresh token falls through to the access token", async () => {
+test("erased grant: a refused refresh token falls through to the access token", async () => {
 	const grant = await claimed();
 	await world((s) => tokenOf(s) === TOKENS.refresh_token ? 400 : 200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "revoked");
@@ -135,7 +137,7 @@ Deno.test("erased grant: a refused refresh token falls through to the access tok
 	});
 });
 
-Deno.test("erased grant: a provider that knows neither token closes the row", async () => {
+test("erased grant: a provider that knows neither token closes the row", async () => {
 	const grant = await claimed();
 	await world(400, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "closed");
@@ -143,7 +145,7 @@ Deno.test("erased grant: a provider that knows neither token closes the row", as
 	});
 });
 
-Deno.test("erased grant: a provider error or no network leaves the row for the next run", async () => {
+test("erased grant: a provider error or no network leaves the row for the next run", async () => {
 	const grant = await claimed();
 	await world(503, async () => {
 		assertEquals(await revokeErasedGrant(grant), "retry");
@@ -153,7 +155,7 @@ Deno.test("erased grant: a provider error or no network leaves the row for the n
 	});
 });
 
-Deno.test("erased grant: a sealed access token alone is still revoked", async () => {
+test("erased grant: a sealed access token alone is still revoked", async () => {
 	const grant = await claimed("google", GOOGLE, { access_token: TOKENS.access_token });
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "revoked");
@@ -161,7 +163,7 @@ Deno.test("erased grant: a sealed access token alone is still revoked", async ()
 	});
 });
 
-Deno.test("erased grant: Zoom is asked with its client's basic credentials", async () => {
+test("erased grant: Zoom is asked with its client's basic credentials", async () => {
 	const grant = await claimed("zoom", ZOOM);
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "revoked");
@@ -170,7 +172,7 @@ Deno.test("erased grant: Zoom is asked with its client's basic credentials", asy
 	});
 });
 
-Deno.test("erased grant: a provider with no revoke endpoint closes the row without a call", async () => {
+test("erased grant: a provider with no revoke endpoint closes the row without a call", async () => {
 	const grant = await claimed("outlook", OUTLOOK);
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "closed");
@@ -178,7 +180,7 @@ Deno.test("erased grant: a provider with no revoke endpoint closes the row witho
 	});
 });
 
-Deno.test("erased grant: a catalogue row with no OAuth config closes the row without a call", async () => {
+test("erased grant: a catalogue row with no OAuth config closes the row without a call", async () => {
 	const grant = await claimed("google", null);
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "closed");
@@ -186,7 +188,7 @@ Deno.test("erased grant: a catalogue row with no OAuth config closes the row wit
 	});
 });
 
-Deno.test("erased grant: no client for the provider in this environment waits for one that has it", async () => {
+test("erased grant: no client for the provider in this environment waits for one that has it", async () => {
 	const grant = await claimed();
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "retry");
@@ -194,7 +196,7 @@ Deno.test("erased grant: no client for the provider in this environment waits fo
 	}, { GOOGLE_INTEGRATION_CLIENT_SECRET: "XXXX-XXXX" });
 });
 
-Deno.test("erased grant: a closed vault (gate off or no key) waits without opening anything", async () => {
+test("erased grant: a closed vault (gate off or no key) waits without opening anything", async () => {
 	const grant = await claimed();
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "retry");
@@ -206,7 +208,7 @@ Deno.test("erased grant: a closed vault (gate off or no key) waits without openi
 	}, { ENCRYPTION_KEY: undefined });
 });
 
-Deno.test("erased grant: a seal that will not open (another key, another connection) is closed, never sent", async () => {
+test("erased grant: a seal that will not open (another key, another connection) is closed, never sent", async () => {
 	const grant = await claimed();
 	await world(200, async (sent) => {
 		assertEquals(await revokeErasedGrant(grant), "closed");

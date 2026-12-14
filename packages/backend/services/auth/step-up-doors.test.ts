@@ -4,6 +4,7 @@ import { refusalFrom } from "../workspace/live-support.ts";
 import { refusalOf } from "../finance/live-payments.ts";
 import { lifecycleFailure } from "../user/account-lifecycle-refusals.ts";
 import { emailFailure } from "../user/emails-refusals.ts";
+import { test } from "@projective/testing";
 
 /**
  * step-up-doors_test — the six sensitive actions' door mappers (MFA2, Decision #729) all answer
@@ -20,7 +21,7 @@ const MAPPERS = {
 };
 
 for (const [door, map] of Object.entries(MAPPERS)) {
-	Deno.test(`step-up doors: ${door} maps each PT401 reason to the guard's envelope`, () => {
+	test(`step-up doors: ${door} maps each PT401 reason to the guard's envelope`, () => {
 		for (const reason of ["step_up_required", "two_step_required", "session_revoked"] as const) {
 			const res = map({ code: "PT401", message: `${reason}: refused`, details: reason });
 			assertEquals(res.status, 401);

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { DiscoveryEventBatch } from "@projective/types/explore";
 import { type EntityLookup, EVENT_WEIGHT, toInterestRows } from "./interest-rows.ts";
+import { test } from "@projective/testing";
 
 const lookup: EntityLookup = (itemId) =>
 	itemId === "logo-design"
@@ -14,7 +15,7 @@ const batch = (events: DiscoveryEventBatch["events"], query?: string): Discovery
 	events,
 });
 
-Deno.test("an impression resolves its public id to the entity uuid and carries its slot", () => {
+test("an impression resolves its public id to the entity uuid and carries its slot", () => {
 	const { rows, dropped } = toInterestRows(
 		lookup,
 		batch([{
@@ -38,7 +39,7 @@ Deno.test("an impression resolves its public id to the entity uuid and carries i
 	}]);
 });
 
-Deno.test("an id outside the public catalogue is dropped, not stored", () => {
+test("an id outside the public catalogue is dropped, not stored", () => {
 	const { rows, dropped } = toInterestRows(
 		lookup,
 		batch([
@@ -54,7 +55,7 @@ Deno.test("an id outside the public catalogue is dropped, not stored", () => {
 	assertEquals(rows[0].query, null);
 });
 
-Deno.test("rail depth has no entity, no weight, and a rounded depth", () => {
+test("rail depth has no entity, no weight, and a rounded depth", () => {
 	const { rows } = toInterestRows(
 		lookup,
 		batch([{ name: "discovery.rail_depth", rail: "teams", depth: 0.4567, items: 12, at: 1 }]),
@@ -95,7 +96,7 @@ const viewBatch = (itemId: string): DiscoveryEventBatch => ({
 	events: [{ name: "discovery.view", itemId, itemType: "services", at: 1 }],
 });
 
-Deno.test("a listing's page view is one 'view' row with the page as its surface", () => {
+test("a listing's page view is one 'view' row with the page as its surface", () => {
 	const { rows, dropped } = toInterestRows(owned, viewBatch("logo-design"));
 	assertEquals(dropped, 0);
 	assertEquals(rows, [{
@@ -109,13 +110,13 @@ Deno.test("a listing's page view is one 'view' row with the page as its surface"
 	}]);
 });
 
-Deno.test("the seller's own view of their listing is dropped, never stored", () => {
+test("the seller's own view of their listing is dropped, never stored", () => {
 	const { rows, dropped } = toInterestRows(owned, viewBatch("logo-design"), new Set(["@ada"]));
 	assertEquals(rows, []);
 	assertEquals(dropped, 1);
 });
 
-Deno.test("a view is stored only for a service or a product listing", () => {
+test("a view is stored only for a service or a product listing", () => {
 	const { rows, dropped } = toInterestRows(owned, viewBatch("brand-brief"));
 	assertEquals(rows, []);
 	assertEquals(dropped, 1);

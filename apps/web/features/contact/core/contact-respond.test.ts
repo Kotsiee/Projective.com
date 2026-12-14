@@ -12,8 +12,9 @@ import {
 	unreadableBody,
 	unsupportedBody,
 } from "./contact-respond.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a receipt answers at the service's status, as the envelope, never cacheable", async () => {
+test("a receipt answers at the service's status, as the envelope, never cacheable", async () => {
 	const result: ServiceResult<{ reference: string }> = {
 		ok: true,
 		status: 201,
@@ -28,7 +29,7 @@ Deno.test("a receipt answers at the service's status, as the envelope, never cac
 	assertEquals(body.data, { reference: "CT-7K4Q-2M9X" });
 });
 
-Deno.test("a 429 carries Retry-After in whole seconds from details.retryAt", async () => {
+test("a 429 carries Retry-After in whole seconds from details.retryAt", async () => {
 	const retryAt = new Date(Date.now() + 90_500).toISOString();
 	const res = toContactResponse({
 		ok: false,
@@ -43,7 +44,7 @@ Deno.test("a 429 carries Retry-After in whole seconds from details.retryAt", asy
 	assertEquals((await res.json()).details.retryAt, retryAt);
 });
 
-Deno.test("a 429 without a readable retryAt sets no Retry-After; field errors travel in the body", async () => {
+test("a 429 without a readable retryAt sets no Retry-After; field errors travel in the body", async () => {
 	const limited = toContactResponse({ ok: false, status: 429, details: { retryAt: "soon" } });
 	assertEquals(limited.headers.get("retry-after"), null);
 	const invalid = toContactResponse({
@@ -57,7 +58,7 @@ Deno.test("a 429 without a readable retryAt sets no Retry-After; field errors tr
 	assertEquals((await invalid.json()).errors, { email: "Enter a valid email address." });
 });
 
-Deno.test("an unreadable body is a 422, a body not declared as JSON a 415 — both no-store", async () => {
+test("an unreadable body is a 422, a body not declared as JSON a 415 — both no-store", async () => {
 	const unreadable = unreadableBody();
 	assertEquals(unreadable.status, 422);
 	assertEquals(unreadable.headers.get("cache-control"), "no-store");
@@ -67,7 +68,7 @@ Deno.test("an unreadable body is a 422, a body not declared as JSON a 415 — bo
 	assertEquals(unsupported.headers.get("cache-control"), "no-store");
 });
 
-Deno.test("isJsonRequest: only application/json (any parameters, any case) is the JSON road", () => {
+test("isJsonRequest: only application/json (any parameters, any case) is the JSON road", () => {
 	const post = (type: string | null) =>
 		new Request("http://127.0.0.1/api/contact", {
 			method: "POST",
@@ -86,7 +87,7 @@ Deno.test("isJsonRequest: only application/json (any parameters, any case) is th
 	);
 });
 
-Deno.test("clientKey: the hostname of a network address, the transport of a unix one", () => {
+test("clientKey: the hostname of a network address, the transport of a unix one", () => {
 	assertEquals(
 		clientKey({ transport: "tcp", hostname: "203.0.113.7", port: 51234 }),
 		"203.0.113.7",

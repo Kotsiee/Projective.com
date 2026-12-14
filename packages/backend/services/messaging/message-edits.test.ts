@@ -3,6 +3,8 @@ import { MESSAGE_SEND_RULE, MessagingBackendService } from "./MessagingBackendSe
 import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import type { ChatRef, SendMessageInput } from "@projective/types/messaging";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * PROJECTS CH1: the author's edit and delete for everyone, through the service. The fixture backend
@@ -17,17 +19,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -83,7 +85,7 @@ const MESSAGE = "7a010c3d-0a24-4910-a512-71b47c30fc63";
 // #endregion
 
 // #region The fixture backend
-Deno.test("stub: the author edits a message just sent, every read shows it, then deletes it", async () => {
+test("stub: the author edits a message just sent, every read shows it, then deletes it", async () => {
 	const me: ReadActor = { userId: "u-ch1-edit", contextId: "", contextType: "personal" };
 	await withEnv(OFF, async () => {
 		const sent = await MessagingBackendService.sendMessage(me, THREAD, textMessage("First draft"), {
@@ -130,7 +132,7 @@ Deno.test("stub: the author edits a message just sent, every read shows it, then
 	});
 });
 
-Deno.test("stub: somebody else's message is refused, and an old one of mine can only be deleted", async () => {
+test("stub: somebody else's message is refused, and an old one of mine can only be deleted", async () => {
 	const me: ReadActor = { userId: "u-ch1-other", contextId: "", contextType: "personal" };
 	await withEnv(OFF, async () => {
 		const page = await MessagingBackendService.messages({ conversationId: "dm-mara" }, me);
@@ -162,7 +164,7 @@ Deno.test("stub: somebody else's message is refused, and an old one of mine can 
 	});
 });
 
-Deno.test("stub: a message the chat does not hold is a 404, and a guest is a 401", async () => {
+test("stub: a message the chat does not hold is a 404, and a guest is a 401", async () => {
 	await withEnv(OFF, async () => {
 		const me: ReadActor = { userId: "u-ch1-miss", contextId: "", contextType: "personal" };
 		assertEquals((await MessagingBackendService.deleteMessage("nope", THREAD, me)).status, 404);
@@ -180,7 +182,7 @@ const LIVE_ME: ReadActor = {
 	accessToken: "token-e1",
 };
 
-Deno.test("live: an edit calls comms.edit_message and answers what the message now reads", async () => {
+test("live: an edit calls comms.edit_message and answers what the message now reads", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withRpc(
 			(name) =>
@@ -220,7 +222,7 @@ Deno.test("live: an edit calls comms.edit_message and answers what the message n
 	});
 });
 
-Deno.test("live: the doors' refusals keep their words, and a message nobody can read is a 404", async () => {
+test("live: the doors' refusals keep their words, and a message nobody can read is a 404", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		const cases: [string, number][] = [
 			["PM410", 409],

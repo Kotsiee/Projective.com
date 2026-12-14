@@ -4,6 +4,8 @@ import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { MONEY_WRITES_OFF, MONEY_WRITES_OFF_CODE } from "../finance/money-gate.ts";
 import type { ReadActor } from "../read-actor.ts";
 import type { ServiceResult } from "../ServiceResult.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * PRD-B7 (Decision #734, the owner's ruling on #497 (a)): with `FINANCE_BACKEND_LIVE` off, every
@@ -34,7 +36,7 @@ async function offline(
 ): Promise<void> {
 	const env = { ...LIVE, ...vars };
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(env)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(env)) prior.set(key, process.env[key]);
 	const realFetch = globalThis.fetch;
 	const warn = console.warn;
 	const error = console.error;
@@ -52,8 +54,8 @@ async function offline(
 	console.error = () => {};
 	try {
 		for (const [key, value] of Object.entries(env)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn(requests);
 	} finally {
@@ -61,8 +63,8 @@ async function offline(
 		console.warn = warn;
 		console.error = error;
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -189,7 +191,7 @@ const MONEYLESS_STEPS: [label: string, run: Step][] = [
 // #endregion
 
 // #region Off: every money step refuses 503 before any request
-Deno.test("money switch off: every project step that moves money answers 503 before a single request", () =>
+test("money switch off: every project step that moves money answers 503 before a single request", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const [what, run] of MONEY_STEPS) {
 			requests.length = 0;
@@ -201,7 +203,7 @@ Deno.test("money switch off: every project step that moves money answers 503 bef
 		}
 	}));
 
-Deno.test("money switch off: a caller with no session is told to sign in, not that payments are off", () =>
+test("money switch off: a caller with no session is told to sign in, not that payments are off", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const [what, run] of MONEY_STEPS) {
 			assertEquals((await run(TOKENLESS)).status, 401, what);
@@ -211,7 +213,7 @@ Deno.test("money switch off: a caller with no session is told to sign in, not th
 		assertEquals(requests, []);
 	}));
 
-Deno.test("money switch off: the steps that move no money still reach their doors", () =>
+test("money switch off: the steps that move no money still reach their doors", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false" }, async (requests) => {
 		for (const [what, run] of MONEYLESS_STEPS) {
 			requests.length = 0;
@@ -223,7 +225,7 @@ Deno.test("money switch off: the steps that move no money still reach their door
 // #endregion
 
 // #region On: unchanged
-Deno.test("money switch on: every project step that moves money goes on to the database", () =>
+test("money switch on: every project step that moves money goes on to the database", () =>
 	offline({ FINANCE_BACKEND_LIVE: "true" }, async (requests) => {
 		for (const [what, run] of MONEY_STEPS) {
 			requests.length = 0;
@@ -254,7 +256,7 @@ const FEED: ProjectFeedParams = {
 	serviceId: "",
 };
 
-Deno.test("money switch off, fixture road: the stub still answers, simulated and holding nothing", () =>
+test("money switch off, fixture road: the stub still answers, simulated and holding nothing", () =>
 	offline({ FINANCE_BACKEND_LIVE: "false", PROJECTS_BACKEND_LIVE: "false" }, async (requests) => {
 		const feed = await ProjectBackendService.list(FEED, TOKENLESS);
 		assert(feed.ok && feed.data && feed.data.items.length > 0, "the fixture road serves a feed");

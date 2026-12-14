@@ -3,6 +3,8 @@ import { SWATCHES } from "@ui/fields/core/swatches.ts";
 import { SWATCH_COLOR_TOKENS, SWATCH_NAMES } from "@projective/types/scheduling";
 import { FOLDER_COLORS } from "@features/files/core/folder-colors.ts";
 import { getTonalForeground, parseCssColor, toHsl, TONAL_INK_TARGET } from "@ui/core/colour.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The swatch palette agrees across its three homes (Decision #408): the picker's cells
@@ -11,8 +13,9 @@ import { getTonalForeground, parseCssColor, toHsl, TONAL_INK_TARGET } from "@ui/
  * deepened just far enough for white text, and Amber keeps its fill with a deep tone of its own hue.
  */
 
-const css = Deno.readTextFileSync(
+const css = readFileSync(
 	new URL("../../../../../packages/ui/styles/index.css", import.meta.url),
+	"utf8",
 );
 
 function token(name: string): string {
@@ -35,7 +38,7 @@ function contrast(a: string, b: string): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
-Deno.test("the picker's cells are the stored vocabulary, in order and by name", () => {
+test("the picker's cells are the stored vocabulary, in order and by name", () => {
 	assertEquals(SWATCHES.map((s) => s.slug), [...SWATCH_COLOR_TOKENS]);
 	assertEquals(SWATCHES.map((s) => s.label), SWATCH_COLOR_TOKENS.map((t) => SWATCH_NAMES[t]));
 });
@@ -59,7 +62,7 @@ function resolved(ink: string): string {
 	return tone[1];
 }
 
-Deno.test("each colour is a declared token pair whose hue is the /files folder menu's, in its order", () => {
+test("each colour is a declared token pair whose hue is the /files folder menu's, in its order", () => {
 	const colours = SWATCHES.slice(1);
 	assertEquals(colours.length, FOLDER_COLORS.length);
 	colours.forEach((swatch, i) => {
@@ -72,7 +75,7 @@ Deno.test("each colour is a declared token pair whose hue is the /files folder m
 	assertEquals(token("--swatch-amber"), FOLDER_COLORS[3].hex.toLowerCase());
 });
 
-Deno.test("each declared ink is the one the shared block rule picks for its fill", () => {
+test("each declared ink is the one the shared block rule picks for its fill", () => {
 	for (const swatch of SWATCHES.slice(1)) {
 		const fill = token(`--swatch-${swatch.slug}`);
 		assertEquals(
@@ -83,7 +86,7 @@ Deno.test("each declared ink is the one the shared block rule picks for its fill
 	}
 });
 
-Deno.test("white carries every strong swatch's title, deepened no further than it needs", () => {
+test("white carries every strong swatch's title, deepened no further than it needs", () => {
 	for (const swatch of SWATCHES.slice(1)) {
 		if (token(`--on-swatch-${swatch.slug}`) !== "var(--swatch-ink-light)") continue;
 		const ratio = contrast(token(`--swatch-${swatch.slug}`), "#ffffff");
@@ -91,7 +94,7 @@ Deno.test("white carries every strong swatch's title, deepened no further than i
 	}
 });
 
-Deno.test("Amber's deep tone reads at 7:1, and black takes over under high contrast", () => {
+test("Amber's deep tone reads at 7:1, and black takes over under high contrast", () => {
 	const fill = token("--swatch-amber");
 	const tone = resolved(token("--on-swatch-amber"));
 	assert(contrast(fill, tone) >= TONAL_INK_TARGET, contrast(fill, tone).toFixed(2));

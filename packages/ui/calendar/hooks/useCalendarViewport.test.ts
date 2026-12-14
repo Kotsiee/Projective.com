@@ -14,6 +14,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { visibleFractionOf, zoomMinuteAtY, zoomYAtMinute } from "./useCalendarViewport.ts";
 import { SPRING_STANDARD, springStep } from "../../core/motion.ts";
+import { test } from "@projective/testing";
 
 const RANGE_START = -180;
 const RANGE_END = 1620;
@@ -24,7 +25,7 @@ function solve(minute: number, anchorY: number, pph: number, h: number): number 
 	return Math.min(max, Math.max(0, zoomYAtMinute(minute, RANGE_START, pph) - anchorY));
 }
 
-Deno.test("anchored zoom holds the captured minute under the cursor on every frame", () => {
+test("anchored zoom holds the captured minute under the cursor on every frame", () => {
 	const h = 700;
 	const anchorY = 213.5;
 	let pph = 48;
@@ -47,7 +48,7 @@ Deno.test("anchored zoom holds the captured minute under the cursor on every fra
 	assert(pph > 120, `spring should be near target, got ${pph}`);
 });
 
-Deno.test("re-reading the minute each frame drifts; re-solving from the captured one does not", () => {
+test("re-reading the minute each frame drifts; re-solving from the captured one does not", () => {
 	const h = 700;
 	const anchorY = 213.5;
 	const start = 48;
@@ -78,7 +79,7 @@ Deno.test("re-reading the minute each frame drifts; re-solving from the captured
 	assert(heldDrift < 0.2, `held drift is one rounding, got ${heldDrift}`);
 });
 
-Deno.test("a clamped anchor is restored exactly once the zoom leaves the boundary", () => {
+test("a clamped anchor is restored exactly once the zoom leaves the boundary", () => {
 	const h = 700;
 	const anchorY = 40;
 	const minute = zoomMinuteAtY(0 + anchorY, RANGE_START, 48); // near the very top of the axis
@@ -87,7 +88,7 @@ Deno.test("a clamped anchor is restored exactly once the zoom leaves the boundar
 	assertAlmostEquals(zoomMinuteAtY(back + anchorY, RANGE_START, 48), minute, 1e-9);
 });
 
-Deno.test("visibleFractionOf is the viewport's share of a 24h period, clamped", () => {
+test("visibleFractionOf is the viewport's share of a 24h period, clamped", () => {
 	assertAlmostEquals(visibleFractionOf(576, 48), 0.5, 1e-12);
 	assertEquals(visibleFractionOf(4000, 48), 1);
 	assertEquals(visibleFractionOf(0, 48), 0);

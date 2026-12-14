@@ -1,15 +1,16 @@
 import { assertEquals } from "@std/assert";
 import { fail, ok } from "@server/services/ServiceResult.ts";
 import { feedbackNotFound, feedbackResponse } from "./feedback-respond.ts";
+import { test } from "@projective/testing";
 
-Deno.test("an answer is the flat envelope at the service's status, never cached", async () => {
+test("an answer is the flat envelope at the service's status, never cached", async () => {
 	const res = feedbackResponse(ok({ voted: true, voteCount: 3 }));
 	assertEquals(res.status, 200);
 	assertEquals(res.headers.get("cache-control"), "private, no-store");
 	assertEquals(await res.json(), { ok: true, voted: true, voteCount: 3 });
 });
 
-Deno.test("a 429 carries Retry-After from details.retryAt", async () => {
+test("a 429 carries Retry-After from details.retryAt", async () => {
 	const retryAt = new Date(Date.now() + 90_000).toISOString();
 	const res = feedbackResponse(fail(429, { message: "Slow down.", details: { retryAt } }));
 	assertEquals(res.status, 429);
@@ -18,7 +19,7 @@ Deno.test("a 429 carries Retry-After from details.retryAt", async () => {
 	assertEquals((await res.json()).details, { retryAt });
 });
 
-Deno.test("a refusal keeps its field errors; a non-idea address is a plain 404", async () => {
+test("a refusal keeps its field errors; a non-idea address is a plain 404", async () => {
 	const res = feedbackResponse(
 		fail(422, { message: "Check it.", errors: { title: "Too short." } }),
 	);

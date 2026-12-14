@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { isOnline } from "./network.ts";
 import { installOfflineFetchGuard, refuseOfflineWrite } from "./offline-guards.ts";
 import { lastWriteRefusal } from "./offline-state.ts";
+import { test } from "@projective/testing";
 
 /**
  * offline-guards_test — the fetch guard, exercised against a stubbed `location` and the shared
@@ -28,7 +29,7 @@ function withLocation<T>(run: () => T): T {
 	}
 }
 
-Deno.test("refuseOfflineWrite — online: never refuses, records nothing", () => {
+test("refuseOfflineWrite — online: never refuses, records nothing", () => {
 	isOnline.value = true;
 	lastWriteRefusal.value = null;
 	withLocation(() => {
@@ -37,7 +38,7 @@ Deno.test("refuseOfflineWrite — online: never refuses, records nothing", () =>
 	assertEquals(lastWriteRefusal.value, null);
 });
 
-Deno.test("refuseOfflineWrite — offline: refuses a write with the envelope and reports it once", async () => {
+test("refuseOfflineWrite — offline: refuses a write with the envelope and reports it once", async () => {
 	isOnline.value = false;
 	lastWriteRefusal.value = null;
 	try {
@@ -65,7 +66,7 @@ Deno.test("refuseOfflineWrite — offline: refuses a write with the envelope and
 	}
 });
 
-Deno.test("refuseOfflineWrite — without a `location` there is nothing to compare against", () => {
+test("refuseOfflineWrite — without a `location` there is nothing to compare against", () => {
 	isOnline.value = false;
 	try {
 		assertEquals(refuseOfflineWrite("/api/projects/create", { method: "POST" }), null);
@@ -74,7 +75,7 @@ Deno.test("refuseOfflineWrite — without a `location` there is nothing to compa
 	}
 });
 
-Deno.test("installOfflineFetchGuard — wraps once, refuses offline writes, restores on the last release", async () => {
+test("installOfflineFetchGuard — wraps once, refuses offline writes, restores on the last release", async () => {
 	const native = globalThis.fetch;
 	let calls = 0;
 	// A stand-in native fetch that never touches the network.

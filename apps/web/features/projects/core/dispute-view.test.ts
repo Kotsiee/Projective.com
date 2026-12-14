@@ -13,8 +13,9 @@ import {
 	previewDisputes,
 	visibleDisputes,
 } from "./dispute-view.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the audit line reads time in the room and names the strict threshold", () => {
+test("the audit line reads time in the room and names the strict threshold", () => {
 	const audit: DisputeAudit = {
 		verdict: "ambiguous",
 		presenceOutcome: "successful",
@@ -38,7 +39,7 @@ Deno.test("the audit line reads time in the room and names the strict threshold"
 	);
 });
 
-Deno.test("a log line names the party and flags weaker evidence", () => {
+test("a log line names the party and flags weaker evidence", () => {
 	const at = "2026-10-13T10:00:00.000Z";
 	assertEquals(disputeRoomLine({ party: "host", action: "joined", at, weak: false }), "Provider joined");
 	assertEquals(
@@ -117,13 +118,13 @@ function workspace(role: SessionWorkspace["role"]): SessionWorkspace {
 }
 // #endregion
 
-Deno.test("times read in UTC with the zone named", () => {
+test("times read in UTC with the zone named", () => {
 	assertEquals(disputeTimeLabel("2026-10-15T09:05:00.000Z"), "15 Oct, 09:05 UTC");
 	assertEquals(disputeTimeLabel(null), null);
 	assertEquals(disputeTimeLabel("not a date"), null);
 });
 
-Deno.test("each side reads its own sentence", () => {
+test("each side reads its own sentence", () => {
 	const d = summary();
 	assertEquals(
 		disputeSentence(d, "claimant").startsWith("The provider has been asked to respond by 15 Oct"),
@@ -140,7 +141,7 @@ Deno.test("each side reads its own sentence", () => {
 	assertEquals(disputeStatusLabel("under_review"), "Under review");
 });
 
-Deno.test("the section lists every live claim and only the latest ruling", () => {
+test("the section lists every live claim and only the latest ruling", () => {
 	const list = [
 		summary({ id: "a", status: "under_review" }),
 		summary({ id: "b", status: "resolved_release" }),
@@ -152,7 +153,7 @@ Deno.test("the section lists every live claim and only the latest ruling", () =>
 	assertEquals(liveDisputeFor(list, null), null);
 });
 
-Deno.test("the dev axis previews each state over the real workspace", () => {
+test("the dev axis previews each state over the real workspace", () => {
 	const ws = workspace("attendee");
 	assertEquals(previewDisputes(ws, "auto", NOW), ws);
 	assertEquals(previewDisputes(ws, "none", NOW).disputes, []);
@@ -164,7 +165,7 @@ Deno.test("the dev axis previews each state over the real workspace", () => {
 	assertEquals(split.claimable, null);
 });
 
-Deno.test("a previewed case is a valid case on the viewer's side", () => {
+test("a previewed case is a valid case on the viewer's side", () => {
 	for (const role of ["attendee", "host"] as const) {
 		const ws = workspace(role);
 		for (const status of ["open", "awaiting_response", "under_review", "resolved_split"] as const) {

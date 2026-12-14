@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { invitationLink, type InvitationMailRow, invitationMessage } from "./invitation-mailer.ts";
 import { inviteMailLinks } from "./invite-mail-notice.ts";
+import { test } from "@projective/testing";
 
 const ROW: InvitationMailRow = {
 	mail_id: "m1",
@@ -15,14 +16,14 @@ const ROW: InvitationMailRow = {
 
 const LINKS = inviteMailLinks("https://projective.example", "p4yl0ad.s1gn");
 
-Deno.test("invitationLink — the invitation's own /invite/<token> on the app's origin", () => {
+test("invitationLink — the invitation's own /invite/<token> on the app's origin", () => {
 	assertEquals(
 		invitationLink("https://projective.example/", ROW.token),
 		`https://projective.example/invite/${ROW.token}`,
 	);
 });
 
-Deno.test("invitationMessage — names the inviter, the stage and the project, and carries the link", () => {
+test("invitationMessage — names the inviter, the stage and the project, and carries the link", () => {
 	const message = invitationMessage(ROW, "https://projective.example", LINKS);
 	assertEquals(message.to, ROW.email);
 	assertEquals(message.subject, "Helia Moreno invited you to Discovery on Projective");
@@ -32,14 +33,14 @@ Deno.test("invitationMessage — names the inviter, the stage and the project, a
 	assertStringIncludes(message.text, "9 December 2026");
 });
 
-Deno.test("invitationMessage — says which address opens it, and that ignoring it is safe", () => {
+test("invitationMessage — says which address opens it, and that ignoring it is safe", () => {
 	const { text } = invitationMessage(ROW, "https://projective.example", LINKS);
 	assertStringIncludes(text, `sign up with ${ROW.email}`);
 	assertStringIncludes(text, "you can ignore it");
 	assert(!/remind/i.test(text), "one transactional mail: it promises no reminder");
 });
 
-Deno.test("invitationMessage — a whole-project invitation with no inviter name still reads", () => {
+test("invitationMessage — a whole-project invitation with no inviter name still reads", () => {
 	const { subject, text } = invitationMessage(
 		{ ...ROW, stage_name: null, inviter_name: null, role: "admin", expires_at: null },
 		"https://projective.example",
@@ -50,7 +51,7 @@ Deno.test("invitationMessage — a whole-project invitation with no inviter name
 	assert(!text.includes("expires"), "no expiry, no expiry line");
 });
 
-Deno.test("invitationMessage — says why it came, that no account was made, and how to stop it (#753)", () => {
+test("invitationMessage — says why it came, that no account was made, and how to stop it (#753)", () => {
 	const { text, headers } = invitationMessage(ROW, "https://projective.example", LINKS);
 	assertStringIncludes(text, "Why you're getting this");
 	assertStringIncludes(

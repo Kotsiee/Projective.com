@@ -9,6 +9,7 @@ import {
 } from "./HelpStillStuck.tsx";
 import { HelpHit } from "./HelpHit.tsx";
 import { HelpNotFound } from "./HelpNotFound.tsx";
+import { test } from "@projective/testing";
 
 /** The help centre's island-free components, rendered to markup. */
 
@@ -27,7 +28,7 @@ const hit: HelpCentreSearchResult = {
 	highlights: { title: [[4, 9]], snippet: [[14, 19]] },
 };
 
-Deno.test("Still stuck? — Contact support always, the disputes link only when signed in, the fill last", () => {
+test("Still stuck? — Contact support always, the disputes link only when signed in, the fill last", () => {
 	const guest = render(<HelpStillStuck signedIn={false} />);
 	const member = render(<HelpStillStuck signedIn />);
 	assert(guest.includes(`href="${HELP_CONTACT_HREF.replace("&", "&amp;")}"`));
@@ -44,7 +45,7 @@ Deno.test("Still stuck? — Contact support always, the disputes link only when 
 	assertEquals(member.match(/ui-button--filled/g)?.length, 1, "one fill in the region");
 });
 
-Deno.test("a hit marks its matched runs, as a plain link or as a listbox option", () => {
+test("a hit marks its matched runs, as a plain link or as a listbox option", () => {
 	const plain = render(<HelpHit result={hit} />);
 	assert(plain.includes("How <mark>stage</mark> funding works"));
 	assert(plain.includes("You pay for a <mark>stage</mark> before"));
@@ -55,7 +56,7 @@ Deno.test("a hit marks its matched runs, as a plain link or as a listbox option"
 	assert(option.includes('tabindex="-1"'));
 });
 
-Deno.test("not found: one h1 in the help frame, the search slot, a way back to /help and Still stuck?", () => {
+test("not found: one h1 in the help frame, the search slot, a way back to /help and Still stuck?", () => {
 	const html = render(
 		<HelpNotFound search={<div class="probe-search" />} signedIn={false} />,
 	);

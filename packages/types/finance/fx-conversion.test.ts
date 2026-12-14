@@ -15,13 +15,15 @@ import {
 	SETTLEMENT_CURRENCIES,
 } from "./fx.ts";
 import { currencyExponent } from "./wallet.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const PROBE = new URL("../../../supabase/probes/fx_rounding_parity.sql", import.meta.url);
 const PARAMS = new URL(
 	"../../../supabase/migrations/00005001_seed_platform_params.sql",
 	import.meta.url,
 );
-const read = (url: URL) => Deno.readTextFileSync(url).replace(/\r\n/g, "\n");
+const read = (url: URL) => readFileSync(url, "utf8").replace(/\r\n/g, "\n");
 
 interface Vector {
 	toMinor: number;
@@ -60,7 +62,7 @@ function probeVectors(): Vector[] {
 	return vectors;
 }
 
-Deno.test("quoteConversionMinor charges exactly what finance.fn_fx_quote_minor charges, vector for vector", () => {
+test("quoteConversionMinor charges exactly what finance.fn_fx_quote_minor charges, vector for vector", () => {
 	for (const v of probeVectors()) {
 		const got = quoteConversionMinor({
 			toMinor: v.toMinor,
@@ -78,7 +80,7 @@ Deno.test("quoteConversionMinor charges exactly what finance.fn_fx_quote_minor c
 	}
 });
 
-Deno.test("the settlement currencies are the platform param's, in its order", () => {
+test("the settlement currencies are the platform param's, in its order", () => {
 	const m = /\('settlement_currencies', '(\[[^']+\])'::jsonb/.exec(read(PARAMS));
 	if (!m) throw new Error("settlement_currencies not found in 00005001");
 	assertEquals([...SETTLEMENT_CURRENCIES], JSON.parse(m[1]));
@@ -93,7 +95,7 @@ Deno.test("the settlement currencies are the platform param's, in its order", ()
 	]);
 });
 
-Deno.test("a billing country pays in its own currency when Projective settles it, else in GBP", () => {
+test("a billing country pays in its own currency when Projective settles it, else in GBP", () => {
 	assertEquals(currencyForCountry("GB"), "GBP");
 	assertEquals(currencyForCountry("DE"), "EUR");
 	assertEquals(currencyForCountry("US"), "USD");
@@ -104,7 +106,7 @@ Deno.test("a billing country pays in its own currency when Projective settles it
 	assertEquals(currencyForCountry(""), "GBP");
 });
 
-Deno.test("a pinned refund returns what was paid: whole exactly, part rounded up, never more", () => {
+test("a pinned refund returns what was paid: whole exactly, part rounded up, never more", () => {
 	assertEquals(pinnedRefundMinor(9_000, 9_000, 7_807), 7_807);
 	assertEquals(pinnedRefundMinor(4_500, 9_000, 7_807), 3_904);
 	assertEquals(pinnedRefundMinor(1, 9_000, 7_807), 1);
@@ -112,7 +114,7 @@ Deno.test("a pinned refund returns what was paid: whole exactly, part rounded up
 	assertEquals(pinnedRefundMinor(0, 9_000, 7_807), 0);
 });
 
-Deno.test("a stored rate parses to ten exact places, and nothing else is a rate", () => {
+test("a stored rate parses to ten exact places, and nothing else is a rate", () => {
 	assertEquals(parseFixedRate("1.17"), 11_700_000_000n);
 	assertEquals(parseFixedRate("192"), 1_920_000_000_000n);
 	assertEquals(parseFixedRate(1.2700000001), 12_700_000_001n);

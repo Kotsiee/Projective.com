@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { BusinessSpendPolicy } from "@projective/types/workspace";
 import { isSimulatedRequest, simulateQueue } from "./dev-spend.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Dev Context Switcher's `spendRequests` axis (Decision #246): each position draws one lifecycle
@@ -46,14 +47,14 @@ const policy: BusinessSpendPolicy = {
 };
 const viewer = { memberId: "m-priya", name: "Priya Raman" };
 
-Deno.test("simulateQueue: auto is the server's queue, untouched", () => {
+test("simulateQueue: auto is the server's queue, untouched", () => {
 	const out = simulateQueue(policy, "auto", viewer);
 	assertStrictEquals(out.approvals, policy.approvals);
 	assertEquals([out.simulated, out.undecidable], [false, false]);
 	assertStrictEquals(simulateQueue(policy, undefined, viewer).approvals, policy.approvals);
 });
 
-Deno.test("simulateQueue: each position draws its lifecycle, every made-up row marked", () => {
+test("simulateQueue: each position draws its lifecycle, every made-up row marked", () => {
 	assertEquals(simulateQueue(policy, "empty", viewer).approvals, { pending: [], decided: [] });
 
 	const others = simulateQueue(policy, "others_pending", viewer);

@@ -1,4 +1,6 @@
 import { assert, assertMatch } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region The ledger row's links
 /**
@@ -10,7 +12,7 @@ import { assert, assertMatch } from "@std/assert";
  * line (a `MetaLine`) and its items clip on the inline axis alone (`overflow-x: clip`), so the
  * ellipsis holds and the padding is not clipped away below the text.
  */
-const css = Deno.readTextFileSync(new URL("../styles/wallet-ledger.css", import.meta.url))
+const css = readFileSync(new URL("../styles/wallet-ledger.css", import.meta.url), "utf8")
 	.replace(/\r\n/g, "\n");
 
 /** The declarations of the one top-level rule whose selector is exactly `selector`. */
@@ -21,7 +23,7 @@ function rule(selector: string): string {
 	return css.slice(at, css.indexOf("}", at));
 }
 
-Deno.test("ledger link — its padding lifts it to the 24px target floor, downward only", () => {
+test("ledger link — its padding lifts it to the 24px target floor, downward only", () => {
 	const body = rule(".wlt-lrow__link");
 	assertMatch(body, /padding-block-end: max\(0px, calc\(var\(--fld-hit\) - 1em\)\);/);
 	assert(
@@ -30,7 +32,7 @@ Deno.test("ledger link — its padding lifts it to the 24px target floor, downwa
 	);
 });
 
-Deno.test("ledger meta line and its items — clip the inline axis only", () => {
+test("ledger meta line and its items — clip the inline axis only", () => {
 	const item = ".wlt-lrow__meta > .ui-meta-line__item";
 	for (const selector of [".wlt-lrow__meta", item]) {
 		const body = rule(selector);

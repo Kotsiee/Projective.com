@@ -13,6 +13,7 @@ import type { ReadActor } from "../read-actor.ts";
 import { assemble, type CatalogInputs, primeCatalogForTesting } from "../explore/live-catalog.ts";
 import type { CreateProject, HireInvitation, ProjectFeedParams } from "@projective/types/projects";
 import { JUNO_HIRE_INTAKE, stubProfileOverview } from "../profile/test-doubles.ts";
+import { test } from "@projective/testing";
 
 /**
  * hire-from-profile_test — the reads a profile's Add-to-project and Hire flows depend on, exercised
@@ -218,7 +219,7 @@ function inviteOf(projectId: string, stages: HireInvitation["stages"]): HireInvi
 // #endregion
 
 // #region A created draft has a roster and takes a placeholder
-Deno.test("a project minted through the stub create has a roster the hire brief can read", async () => {
+test("a project minted through the stub create has a roster the hire brief can read", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.ok && created.data);
@@ -233,7 +234,7 @@ Deno.test("a project minted through the stub create has a roster the hire brief 
 	assertEquals(brief.data.brief.pricingModel, "per_ticket_stage");
 });
 
-Deno.test("hiring onto an unpriced draft is a staged placeholder the roster then lists", async () => {
+test("hiring onto an unpriced draft is a staged placeholder the roster then lists", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.ok && created.data);
@@ -260,7 +261,7 @@ Deno.test("hiring onto an unpriced draft is a staged placeholder the roster then
 	);
 });
 
-Deno.test("a PRICED draft is still a placeholder — nothing is live to invite anybody into", async () => {
+test("a PRICED draft is still a placeholder — nothing is live to invite anybody into", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(
 		payloadOf({ baselineAmountCents: 50_000 }),
@@ -280,7 +281,7 @@ Deno.test("a PRICED draft is still a placeholder — nothing is live to invite a
 	assertEquals(hired.data.total, 50_000);
 });
 
-Deno.test("the seller's intake is enforced on the way in, by field", async () => {
+test("the seller's intake is enforced on the way in, by field", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.ok && created.data);
@@ -301,7 +302,7 @@ Deno.test("the seller's intake is enforced on the way in, by field", async () =>
 	assertEquals(refused.errors?.["answers.scope"], "required");
 });
 
-Deno.test("a created draft's roster is invisible to another viewer", async () => {
+test("a created draft's roster is invisible to another viewer", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.ok && created.data);
@@ -319,7 +320,7 @@ function instantiate(idempotencyKey: string, over: { currency?: string } = {}) {
 	);
 }
 
-Deno.test("Add-to-projects mints a draft the feed, the detail and the hire brief all resolve", async () => {
+test("Add-to-projects mints a draft the feed, the detail and the hire brief all resolve", async () => {
 	resetWriteStore();
 	resetDraftStore();
 	primePipelineListing();
@@ -356,7 +357,7 @@ Deno.test("Add-to-projects mints a draft the feed, the detail and the hire brief
 	assertEquals(brief.data.brief.stages.length, 4);
 });
 
-Deno.test("instantiation refuses a currency the listing is not priced in, as the door does (PC409)", async () => {
+test("instantiation refuses a currency the listing is not priced in, as the door does (PC409)", async () => {
 	resetWriteStore();
 	resetDraftStore();
 	primePipelineListing();
@@ -369,7 +370,7 @@ Deno.test("instantiation refuses a currency the listing is not priced in, as the
 	assert(accepted.ok, accepted.message);
 });
 
-Deno.test("instantiation refuses a guest and an unknown listing", async () => {
+test("instantiation refuses a guest and an unknown listing", async () => {
 	resetDraftStore();
 	primePipelineListing();
 	const guest = await ProjectBackendService.instantiateService(
@@ -384,7 +385,7 @@ Deno.test("instantiation refuses a guest and an unknown listing", async () => {
 	assertEquals(missing.status, 404);
 });
 
-Deno.test("a repeat instantiation returns the same draft and mints no second project", async () => {
+test("a repeat instantiation returns the same draft and mints no second project", async () => {
 	resetWriteStore();
 	resetDraftStore();
 	primePipelineListing();
@@ -399,7 +400,7 @@ Deno.test("a repeat instantiation returns the same draft and mints no second pro
 	assertEquals(feed.data.items.filter((item) => item.slug === first.data!.draft.slug).length, 1);
 });
 
-Deno.test("archiving an instantiated draft removes it from the feed", async () => {
+test("archiving an instantiated draft removes it from the feed", async () => {
 	resetWriteStore();
 	resetDraftStore();
 	primePipelineListing();
@@ -415,7 +416,7 @@ Deno.test("archiving an instantiated draft removes it from the feed", async () =
 // #endregion
 
 // #region Re-invitation cooldown + rate limit
-Deno.test("hireCooldowns: a seller who declined inside 48 days is locked on that project, and only there", async () => {
+test("hireCooldowns: a seller who declined inside 48 days is locked on that project, and only there", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	// `@juno` has a 5-day-old decline on every third fixture project; `@kenji`'s declines are 60
@@ -436,7 +437,7 @@ Deno.test("hireCooldowns: a seller who declined inside 48 days is locked on that
 	);
 });
 
-Deno.test("hire: a locked project refuses the send with the date it lifts; the brief carries it", async () => {
+test("hire: a locked project refuses the send with the date it lifts; the brief carries it", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	const cooldowns = (await ProjectBackendService.hireCooldowns("@juno", ALICE)).data ?? {};
@@ -459,7 +460,7 @@ Deno.test("hire: a locked project refuses the send with the date it lifts; the b
 	assertEquals(other.data.brief.cooldownUntil, null);
 });
 
-Deno.test("hire: the eleventh send inside ten minutes is refused, and a refused offer never counts", async () => {
+test("hire: the eleventh send inside ten minutes is refused, and a refused offer never counts", async () => {
 	resetWriteStore();
 	hireLimiter.reset();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);

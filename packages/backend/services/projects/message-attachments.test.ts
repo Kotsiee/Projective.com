@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { MessageAttachmentSchema, MessageAudioSchema } from "@projective/types/projects";
 import { type FileRow, memoFactsOf, toAttachment, toMessageMedia } from "./message-attachments.ts";
+import { test } from "@projective/testing";
 
 const FILE_ID = "7a010c3d-0a24-4910-a512-71b47c30fc63";
 const LINK = { id: "a528d5a3-393c-4adb-8bba-33f8b3e59c88" };
@@ -21,7 +22,7 @@ function file(over: Partial<FileRow> = {}): FileRow {
 	};
 }
 
-Deno.test("toAttachment: a stored image is a proxy md tile keyed by its link row", () => {
+test("toAttachment: a stored image is a proxy md tile keyed by its link row", () => {
 	const tile = MessageAttachmentSchema.parse(toAttachment(LINK, file()));
 	assertEquals(tile.id, LINK.id);
 	assertEquals(tile.kind, "image");
@@ -30,7 +31,7 @@ Deno.test("toAttachment: a stored image is a proxy md tile keyed by its link row
 	assertEquals([tile.width, tile.height, tile.blurhash], [null, null, null]);
 });
 
-Deno.test("toAttachment: the upload-time envelope supplies dimensions and the BlurHash", () => {
+test("toAttachment: the upload-time envelope supplies dimensions and the BlurHash", () => {
 	const tile = MessageAttachmentSchema.parse(toAttachment(
 		LINK,
 		file({
@@ -57,7 +58,7 @@ Deno.test("toAttachment: the upload-time envelope supplies dimensions and the Bl
 	assertEquals(tile.blurhash, "LEHV6nWB2yk8pyo0adR*.7kCMdnj");
 });
 
-Deno.test("toAttachment: a document streams its original; an unsettled upload has no address", () => {
+test("toAttachment: a document streams its original; an unsettled upload has no address", () => {
 	const pdf = toAttachment(
 		LINK,
 		file({ display_name: "brief.pdf", original_name: "brief.pdf", mime_type: "application/pdf" }),
@@ -67,7 +68,7 @@ Deno.test("toAttachment: a document streams its original; an unsettled upload ha
 	assertEquals([pending.kind, pending.url, pending.assetId], ["file", "", FILE_ID]);
 });
 
-Deno.test("toAttachment: a link keeps its target; a blank MIME is null", () => {
+test("toAttachment: a link keeps its target; a blank MIME is null", () => {
 	const link = toAttachment(
 		LINK,
 		file({
@@ -95,7 +96,7 @@ const voice = () =>
 		file({ mime_type: "audio/webm", display_name: "voice.webm", original_name: "voice.webm" }),
 	]]);
 
-Deno.test("toMessageMedia: a memo row is the player, not a tile", () => {
+test("toMessageMedia: a memo row is the player, not a tile", () => {
 	const media = toMessageMedia([MEMO], voice());
 	assertEquals(media.attachments, []);
 	assertEquals(MessageAudioSchema.parse(media.audio), {
@@ -106,14 +107,14 @@ Deno.test("toMessageMedia: a memo row is the player, not a tile", () => {
 	});
 });
 
-Deno.test("toMessageMedia: a memo whose file cannot play stays a tile", () => {
+test("toMessageMedia: a memo whose file cannot play stays a tile", () => {
 	const pending = new Map([[FILE_ID, file({ mime_type: "audio/webm", status: "pending_upload" })]]);
 	const media = toMessageMedia([MEMO], pending);
 	assertEquals(media.audio, null);
 	assertEquals(media.attachments.map((a) => a.id), [MEMO.id]);
 });
 
-Deno.test("toMessageMedia: stored facts the player cannot draw degrade to a tile", () => {
+test("toMessageMedia: stored facts the player cannot draw degrade to a tile", () => {
 	for (
 		const bad of [{ audio_peaks: [1.5] }, { audio_peaks: "x" }, { audio_duration_ms: -1 }, {
 			audio_peaks: null,
@@ -129,7 +130,7 @@ Deno.test("toMessageMedia: stored facts the player cannot draw degrade to a tile
 	});
 });
 
-Deno.test("toMessageMedia: other files keep their order around the memo", () => {
+test("toMessageMedia: other files keep their order around the memo", () => {
 	const doc = "d4c2e1b3-6f5a-4b7c-8d9e-0f1a2b3c4d5e";
 	const files = new Map([
 		...voice(),

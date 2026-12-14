@@ -3,6 +3,7 @@ import { strFromU8 } from "fflate";
 import type { AuditPackProjectPart } from "@projective/types/legal";
 import { auditPackFiles, type AuditPackParts, safeFileName } from "./audit-pack-contents.ts";
 import { isSafePackPath } from "./audit-pack-archive.ts";
+import { test } from "@projective/testing";
 
 /**
  * The files of a project's audit pack (LEGAL LG5, Decisions #530 (B), #646): the client's pack holds
@@ -120,7 +121,7 @@ const LINKS = () => ({
 });
 const AT = new Date("2026-11-30T16:00:00.000Z");
 
-Deno.test("the client's pack holds the invoices, escrows and receipts, and no payout statement", () => {
+test("the client's pack holds the invoices, escrows and receipts, and no payout statement", () => {
 	const paths = auditPackFiles(parts("client"), { generatedAt: AT, recordLinks: LINKS }).map((f) =>
 		f.path
 	);
@@ -130,7 +131,7 @@ Deno.test("the client's pack holds the invoices, escrows and receipts, and no pa
 	assertFalse(paths.some((p) => p.startsWith("payouts/")));
 });
 
-Deno.test("a payee's pack holds their payout statement, and no invoice, escrow or receipt", () => {
+test("a payee's pack holds their payout statement, and no invoice, escrow or receipt", () => {
 	const paths = auditPackFiles(parts("payee"), { generatedAt: AT, recordLinks: LINKS }).map((f) =>
 		f.path
 	);
@@ -138,7 +139,7 @@ Deno.test("a payee's pack holds their payout statement, and no invoice, escrow o
 	assertFalse(paths.some((p) => p.startsWith("invoices/") || p.startsWith("money/")));
 });
 
-Deno.test("the NDA's bytes are in the pack, and no storage address leaves with project.json", () => {
+test("the NDA's bytes are in the pack, and no storage address leaves with project.json", () => {
 	const files = auditPackFiles(parts("client"), { generatedAt: AT, recordLinks: LINKS });
 	const nda = files.find((f) => f.path.startsWith("nda/"));
 	assertEquals(nda?.path, "nda/Our NDA -signed-.pdf");
@@ -149,7 +150,7 @@ Deno.test("the NDA's bytes are in the pack, and no storage address leaves with p
 	assertStringIncludes(projectJson, '"file": "nda/Our NDA -signed-.pdf"');
 });
 
-Deno.test("the README comes first, says which pack it is and how to check it", () => {
+test("the README comes first, says which pack it is and how to check it", () => {
 	const files = auditPackFiles(parts("payee"), { generatedAt: AT, recordLinks: LINKS });
 	assertEquals(files[0].path, "README.txt");
 	const text = strFromU8(files[0].bytes);
@@ -158,7 +159,7 @@ Deno.test("the README comes first, says which pack it is and how to check it", (
 	assertStringIncludes(text, `${files.length + 2} files.`);
 });
 
-Deno.test("every path is safe inside the ZIP, a hostile file name included", () => {
+test("every path is safe inside the ZIP, a hostile file name included", () => {
 	const hostile = parts("client");
 	hostile.project.nda.document!.name = "../../etc/passwd";
 	for (const file of auditPackFiles(hostile, { generatedAt: AT, recordLinks: LINKS })) {

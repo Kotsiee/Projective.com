@@ -6,6 +6,8 @@
  * (ruling A2, Decision #499); the four public buckets' addresses wait for phase 4 (§4.2).
  */
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { type Dirent, readdirSync, readFileSync } from "node:fs";
 
 // #region Policy
 /** The repository root, from `packages/backend/core/`. */
@@ -40,17 +42,17 @@ function findSignedReads(path: string, text: string): string[] {
 }
 
 function* walk(dir: string): Generator<string> {
-	let entries: Iterable<Deno.DirEntry>;
+	let entries: Iterable<Dirent>;
 	try {
-		entries = Deno.readDirSync(new URL(dir, ROOT));
+		entries = readdirSync(new URL(dir, ROOT), { withFileTypes: true });
 	} catch {
 		return;
 	}
 	for (const entry of entries) {
 		if (entry.name.startsWith(".")) continue;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			if (!SKIP_DIRS.has(entry.name)) yield* walk(`${dir}${entry.name}/`);
-		} else if (entry.isFile && SCANNED.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+		} else if (entry.isFile() && SCANNED.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
 			yield `${dir}${entry.name}`;
 		}
 	}
@@ -58,20 +60,20 @@ function* walk(dir: string): Generator<string> {
 // #endregion
 
 // #region Gate
-Deno.test("nothing mints a signed read URL or names a private storage read address", () => {
+test("nothing mints a signed read URL or names a private storage read address", () => {
 	const found: string[] = [];
 	let scanned = 0;
 	for (const root of SCAN_ROOTS) {
 		for (const path of walk(root)) {
 			scanned++;
-			found.push(...findSignedReads(path, Deno.readTextFileSync(new URL(path, ROOT))));
+			found.push(...findSignedReads(path, readFileSync(new URL(path, ROOT), "utf8")));
 		}
 	}
 	assert(scanned > 500, `the scan read only ${scanned} files — is the root right?`);
 	assertEquals(found, [], "every private read streams through the app (ASSET_DELIVERY §5.3)");
 });
 
-Deno.test("the scanner catches a planted signer and route, and spares the transport and uploads", () => {
+test("the scanner catches a planted signer and route, and spares the transport and uploads", () => {
 	const planted =
 		"const a = 1;\nawait s.createSignedUrl(p, 60);\nconst u = `${b}/storage/v1/object/sign/x`;";
 	assertEquals(findSignedReads("packages/x.ts", planted), [

@@ -19,6 +19,7 @@ import { ACCEPTABLE_USE_VERSIONS } from "./content/acceptable-use.ts";
 import { ESCROW_TERMS_VERSIONS } from "./content/escrow-terms.ts";
 import { IP_TRANSFER_DEED_VERSIONS } from "./content/ip-transfer-deed.ts";
 import { versionStatuses } from "./versions.ts";
+import { test } from "@projective/testing";
 
 const CONTENT: Readonly<Record<AcceptedLegalSlug, readonly LegalDoc[]>> = {
 	terms: TERMS_VERSIONS,
@@ -30,14 +31,14 @@ const CONTENT: Readonly<Record<AcceptedLegalSlug, readonly LegalDoc[]>> = {
 
 for (const slug of ACCEPTED_LEGAL_SLUGS) {
 	const versions = CONTENT[slug];
-	Deno.test(`the ${slug} manifest lists every content version, newest first`, () => {
+	test(`the ${slug} manifest lists every content version, newest first`, () => {
 		assertEquals(
 			LEGAL_VERSIONS[slug].map((v) => [v.version, v.effectiveDate]),
 			versions.map((v) => [v.version, v.effectiveDate]),
 		);
 	});
 
-	Deno.test(`the ${slug} version recorded today is the one /legal/${slug} shows as current`, () => {
+	test(`the ${slug} version recorded today is the one /legal/${slug} shows as current`, () => {
 		const today = utcToday();
 		const current = versionStatuses(versions, today).find((v) => v.status === "current");
 		assertEquals(currentLegalVersion(slug, today), current?.version);

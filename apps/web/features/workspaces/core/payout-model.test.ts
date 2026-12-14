@@ -50,6 +50,8 @@ import {
 	withSegments,
 } from "./payout-model.ts";
 import { rigFilledCount, type RigInput, rigModel } from "./rig-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The team Payouts module (Teams work order C4) as pure rules: the one bp ⇄ % conversion, the
@@ -109,13 +111,13 @@ function prng(seed: number): () => number {
 // #endregion
 
 // #region bp ⇄ %
-Deno.test("percentToBp ⇄ bpToPercent: every basis point round-trips exactly", () => {
+test("percentToBp ⇄ bpToPercent: every basis point round-trips exactly", () => {
 	for (let bp = 0; bp <= SPLIT_TOTAL_BP; bp++) {
 		assertStrictEquals(percentToBp(bpToPercent(bp)), bp, `bp ${bp}`);
 	}
 });
 
-Deno.test("formatBp: two decimals, always", () => {
+test("formatBp: two decimals, always", () => {
 	assertEquals(formatBp(0), "0.00%");
 	assertEquals(formatBp(1), "0.01%");
 	assertEquals(formatBp(4250), "42.50%");
@@ -123,7 +125,7 @@ Deno.test("formatBp: two decimals, always", () => {
 	assertEquals(formatBp(10_000), "100.00%");
 });
 
-Deno.test("percentToBp: stores integers — rounded on the decimal, clamped to 0–100%", () => {
+test("percentToBp: stores integers — rounded on the decimal, clamped to 0–100%", () => {
 	assertStrictEquals(percentToBp(12.345), 1235);
 	assertStrictEquals(percentToBp(0.29), 29);
 	assertStrictEquals(percentToBp(33.333), 3333);
@@ -138,7 +140,7 @@ Deno.test("percentToBp: stores integers — rounded on the decimal, clamped to 0
 // #endregion
 
 // #region Templates and plan locks
-Deno.test("templateChoices: a locked template is disabled — unless it is the saved one", () => {
+test("templateChoices: a locked template is disabled — unless it is the saved one", () => {
 	const free = templateChoices(["co_op"], "co_op");
 	assertEquals(free.map((c) => [c.value, c.locked, c.disabled]), [
 		["co_op", false, false],
@@ -150,7 +152,7 @@ Deno.test("templateChoices: a locked template is disabled — unless it is the s
 	assert(templateChoices([...ALL], "co_op").every((c) => !c.locked && !c.disabled));
 });
 
-Deno.test("lockedNotice: names the locked templates, or the saved one the plan no longer covers", () => {
+test("lockedNotice: names the locked templates, or the saved one the plan no longer covers", () => {
 	assertEquals(lockedNotice([...ALL], "co_op"), null);
 	assertEquals(
 		lockedNotice(["co_op"], "co_op"),
@@ -166,7 +168,7 @@ Deno.test("lockedNotice: names the locked templates, or the saved one the plan n
 	);
 });
 
-Deno.test("ruleFields and the template sentences", () => {
+test("ruleFields and the template sentences", () => {
 	assertEquals(ruleFields("co_op"), { vault: true, finder: false });
 	assertEquals(ruleFields("finders_fee"), { vault: true, finder: true });
 	assertEquals(ruleFields("benevolent_dictator"), { vault: false, finder: false });
@@ -176,7 +178,7 @@ Deno.test("ruleFields and the template sentences", () => {
 // #endregion
 
 // #region Zones
-Deno.test("payoutSections: four zones; Member stakes gives way under benevolent_dictator", () => {
+test("payoutSections: four zones; Member stakes gives way under benevolent_dictator", () => {
 	assertEquals(payoutSections("co_op"), ["rule", "stakes", "preview", "access"]);
 	assertEquals(payoutSections("finders_fee"), ["rule", "stakes", "preview", "access"]);
 	assertEquals(payoutSections("benevolent_dictator"), ["rule", "preview", "access"]);
@@ -184,7 +186,7 @@ Deno.test("payoutSections: four zones; Member stakes gives way under benevolent_
 	assertEquals(stakesMode("co_op"), "split");
 });
 
-Deno.test("payoutEditable: manage_finances on a team that is not archived", () => {
+test("payoutEditable: manage_finances on a team that is not archived", () => {
 	assert(payoutEditable(true, "active"));
 	assert(payoutEditable(true, "draft"));
 	assert(!payoutEditable(true, "archived"));
@@ -193,7 +195,7 @@ Deno.test("payoutEditable: manage_finances on a team that is not archived", () =
 // #endregion
 
 // #region The draft and the save
-Deno.test("draftFrom: the saved rule's cuts; benevolent_dictator opens with no vault cut to carry", () => {
+test("draftFrom: the saved rule's cuts; benevolent_dictator opens with no vault cut to carry", () => {
 	assertEquals(draftFrom(SAVED), {
 		ruleType: "co_op",
 		vaultBp: 1000,
@@ -205,14 +207,14 @@ Deno.test("draftFrom: the saved rule's cuts; benevolent_dictator opens with no v
 	assertEquals(draftFrom({ rule: DICTATOR, stakes: STAKES }).vaultBp, 0);
 });
 
-Deno.test("a clean draft is not dirty and sends nothing", () => {
+test("a clean draft is not dirty and sends nothing", () => {
 	const draft = draftFrom(SAVED);
 	assert(!payoutDirty(draft, SAVED));
 	assertEquals(saveBody("t1", draft, SAVED), null);
 	assertEquals(saveBlock(draft, SAVED, [...ALL]), null);
 });
 
-Deno.test("saveBody: one request — only the changed rule, only the changed stakes", () => {
+test("saveBody: one request — only the changed rule, only the changed stakes", () => {
 	const draft = draftFrom(SAVED);
 	const cut: PayoutDraft = { ...draft, vaultBp: 1500 };
 	assertEquals(saveBody("t1", cut, SAVED), {
@@ -238,7 +240,7 @@ Deno.test("saveBody: one request — only the changed rule, only the changed sta
 	assertEquals(Object.keys(both ?? {}).sort(), ["rule", "stakes", "workspaceId"]);
 });
 
-Deno.test("saveBody: a finder's fee carries its finder; benevolent_dictator sends no stakes", () => {
+test("saveBody: a finder's fee carries its finder; benevolent_dictator sends no stakes", () => {
 	const draft: PayoutDraft = {
 		...draftFrom(SAVED),
 		ruleType: "finders_fee",
@@ -265,7 +267,7 @@ Deno.test("saveBody: a finder's fee carries its finder; benevolent_dictator send
 	assert(!payoutDirty({ ...hidden, ruleType: "co_op", stakes: STAKES }, SAVED));
 });
 
-Deno.test("ruleChanged: only the parameters the template uses count", () => {
+test("ruleChanged: only the parameters the template uses count", () => {
 	const saved = FINDERS;
 	const draft = draftFrom({ rule: saved, stakes: STAKES });
 	assert(!ruleChanged(draft, saved));
@@ -276,7 +278,7 @@ Deno.test("ruleChanged: only the parameters the template uses count", () => {
 	assert(!ruleChanged({ ...dictator, vaultBp: 2500 }, DICTATOR));
 });
 
-Deno.test("ruleProblems: a finder and a cut of at least 1 bp that fits beside the vault's", () => {
+test("ruleProblems: a finder and a cut of at least 1 bp that fits beside the vault's", () => {
 	const draft: PayoutDraft = { ...draftFrom(SAVED), ruleType: "finders_fee" };
 	assertEquals(Object.keys(ruleProblems(draft)).sort(), ["finder", "finderCut"]);
 	assertEquals(ruleInputOf(draft), null);
@@ -295,7 +297,7 @@ Deno.test("ruleProblems: a finder and a cut of at least 1 bp that fits beside th
 	assertEquals(ruleProblems(draftFrom(SAVED)), {});
 });
 
-Deno.test("saveBlock: a locked template, a rule problem, then drift — each before any request", () => {
+test("saveBlock: a locked template, a rule problem, then drift — each before any request", () => {
 	const base = draftFrom(SAVED);
 	assertEquals(saveBlock({ ...base, ruleType: "finders_fee" }, SAVED, ["co_op"]), {
 		reason: "locked",
@@ -326,7 +328,7 @@ Deno.test("saveBlock: a locked template, a rule problem, then drift — each bef
 	);
 });
 
-Deno.test("a refused Save that carried the rule and the stakes re-reads, and the saved rule stops reading as unsaved", () => {
+test("a refused Save that carried the rule and the stakes re-reads, and the saved rule stops reading as unsaved", () => {
 	const moved = [stake("ana", 4000), stake("ben", 4000), stake("cy", 2000)];
 	const draft: PayoutDraft = { ...draftFrom(SAVED), vaultBp: 1500, stakes: moved };
 	const body = saveBody("t1", draft, SAVED)!;
@@ -347,7 +349,7 @@ Deno.test("a refused Save that carried the rule and the stakes re-reads, and the
 	});
 });
 
-Deno.test("selectTemplate: returning to a saved template the plan no longer unlocks restores its cuts", () => {
+test("selectTemplate: returning to a saved template the plan no longer unlocks restores its cuts", () => {
 	const saved: PayoutSaved = { rule: FINDERS, stakes: STAKES };
 	const away = selectTemplate(draftFrom(saved), "co_op", saved, ["co_op"]);
 	const edited: PayoutDraft = { ...away, vaultBp: 2500 };
@@ -358,7 +360,7 @@ Deno.test("selectTemplate: returning to a saved template the plan no longer unlo
 	assertEquals(selectTemplate(edited, "finders_fee", saved, [...ALL]).vaultBp, 2500);
 });
 
-Deno.test("refusalNotice: the plan gate offers the plans; anything else is the database's sentence", () => {
+test("refusalNotice: the plan gate offers the plans; anything else is the database's sentence", () => {
 	assertEquals(
 		refusalNotice(
 			{
@@ -379,7 +381,7 @@ Deno.test("refusalNotice: the plan gate offers the plans; anything else is the d
 // #endregion
 
 // #region Stakes, drift and the even split
-Deno.test("restoreWhole: back to exactly 100%, held stakes untouched, the remainder on the largest", () => {
+test("restoreWhole: back to exactly 100%, held stakes untouched, the remainder on the largest", () => {
 	const rand = prng(7);
 	for (let round = 0; round < 200; round++) {
 		const n = 2 + Math.floor(rand() * 7);
@@ -413,7 +415,7 @@ Deno.test("restoreWhole: back to exactly 100%, held stakes untouched, the remain
 	);
 });
 
-Deno.test("withEvenSplit: equal unheld stakes, the remainder on the owner", () => {
+test("withEvenSplit: equal unheld stakes, the remainder on the owner", () => {
 	const even = withEvenSplit(STAKES, "ben");
 	assertEquals(even.map((s) => s.shareBp), [3333, 3334, 3333]);
 	assert(isEvenSplit(even, "ben"));
@@ -422,7 +424,7 @@ Deno.test("withEvenSplit: equal unheld stakes, the remainder on the owner", () =
 	assertEquals(held.map((s) => s.shareBp), [5000, 2500, 2500]);
 });
 
-Deno.test("withEvenSplit places every point where the server's even template does", () => {
+test("withEvenSplit places every point where the server's even template does", () => {
 	assertStrictEquals(serverEvenSplit, evenSplit, "mappers.ts re-exports the one even split");
 	for (const owner of ["ben", "cy", null, "not-a-member"]) {
 		const client = withEvenSplit(STAKES, owner).map((s) => ({
@@ -433,7 +435,7 @@ Deno.test("withEvenSplit places every point where the server's even template doe
 	}
 });
 
-Deno.test("the drift notice offers Rebalance only when it would change the split", () => {
+test("the drift notice offers Rebalance only when it would change the split", () => {
 	const short = [stake("ana", 5000), stake("ben", 3000), stake("cy", 1000)];
 	assert(offersRebalance(short, true));
 	assert(!offersRebalance(short, false), "a reader who may not edit gets no action");
@@ -458,7 +460,7 @@ Deno.test("the drift notice offers Rebalance only when it would change the split
 	assert(driftSentence(-1000).endsWith(" Rebalance them before you save."));
 });
 
-Deno.test("driftSentence and the legend's tabular facts", () => {
+test("driftSentence and the legend's tabular facts", () => {
 	assert(driftSentence(-1250).startsWith("The stakes add up to 87.50%, not 100%"));
 	assert(driftSentence(300).startsWith("The stakes add up to 103.00%"));
 	assertEquals(legendItems(withHeld(STAKES, "cy", true)), [
@@ -470,7 +472,7 @@ Deno.test("driftSentence and the legend's tabular facts", () => {
 	assert(!stakesChanged(withHeld(STAKES, "cy", false), STAKES));
 });
 
-Deno.test("SplitBar keyboard over the stakes: arrows 1%, Shift 0.1%, PageUp 10%, value text announced", () => {
+test("SplitBar keyboard over the stakes: arrows 1%, Shift 0.1%, PageUp 10%, value text announced", () => {
 	const segments = segmentsOf(STAKES);
 	const right = keyToSplit(segments, 0, { key: "ArrowRight" })!;
 	assertEquals(right.map((s) => s.bp), [5100, 2900, 2000]);
@@ -575,7 +577,7 @@ function rawPreview(
 	};
 }
 
-Deno.test("ledgerRows: the total row equals the amount priced — 50 random amounts, every template", () => {
+test("ledgerRows: the total row equals the amount priced — 50 random amounts, every template", () => {
 	const rand = prng(20261018);
 	for (let round = 0; round < 50; round++) {
 		const gross = 1 + Math.floor(rand() * 100_000_000_000);
@@ -609,7 +611,7 @@ Deno.test("ledgerRows: the total row equals the amount priced — 50 random amou
 	}
 });
 
-Deno.test("ledgerRows: the plan's order and words — fee, finder, vault, members, dust, total", () => {
+test("ledgerRows: the plan's order and words — fee, finder, vault, members, dust, total", () => {
 	const preview = toSplitPreview(
 		rawPreview(100_000, 500, FINDERS, [6000, 4000]),
 		PREVIEW_PEOPLE,
@@ -641,7 +643,7 @@ Deno.test("ledgerRows: the plan's order and words — fee, finder, vault, member
 	);
 });
 
-Deno.test("ledgerRows: the member rows take the stakes' order, everything else stays where the plan put it", () => {
+test("ledgerRows: the member rows take the stakes' order, everything else stays where the plan put it", () => {
 	const preview = toSplitPreview(
 		rawPreview(100_000, 500, FINDERS, [5000, 3000, 2000]),
 		PREVIEW_PEOPLE,
@@ -675,7 +677,7 @@ Deno.test("ledgerRows: the member rows take the stakes' order, everything else s
 	assertEquals(ledgerRows(preview).map((r) => r.key), plan.map((r) => r.key));
 });
 
-Deno.test("formatBpIn: the locale's percentage, two decimals, the fixed text in English for every bp", () => {
+test("formatBpIn: the locale's percentage, two decimals, the fixed text in English for every bp", () => {
 	for (let bp = 0; bp <= SPLIT_TOTAL_BP; bp++) {
 		assertStrictEquals(formatBpIn(bp, "en-GB"), formatBp(bp), `${bp} bp`);
 	}
@@ -684,7 +686,7 @@ Deno.test("formatBpIn: the locale's percentage, two decimals, the fixed text in 
 	assertStrictEquals(formatBpIn(1, "de-DE").replace(/\s/g, " "), "0,01 %");
 });
 
-Deno.test("ledgerRows: with a locale, every rate reads in it — the figures' own number format", () => {
+test("ledgerRows: with a locale, every rate reads in it — the figures' own number format", () => {
 	const preview = toSplitPreview(
 		rawPreview(100_000, 500, FINDERS, [6000, 4000]),
 		PREVIEW_PEOPLE,
@@ -705,7 +707,7 @@ Deno.test("ledgerRows: with a locale, every rate reads in it — the figures' ow
 	);
 });
 
-Deno.test("defaultPreviewMinor: 1,000 in the currency's own minor units", () => {
+test("defaultPreviewMinor: 1,000 in the currency's own minor units", () => {
 	assertStrictEquals(defaultPreviewMinor("GBP"), 100_000);
 	assertStrictEquals(defaultPreviewMinor("USD"), 100_000);
 	assertStrictEquals(defaultPreviewMinor("JPY"), 1_000);
@@ -713,7 +715,7 @@ Deno.test("defaultPreviewMinor: 1,000 in the currency's own minor units", () => 
 // #endregion
 
 // #region Who can move money
-Deno.test("vaultAccessItems: the projection in words, or plainly none", () => {
+test("vaultAccessItems: the projection in words, or plainly none", () => {
 	const owner: VaultAccess = {
 		memberId: "ana",
 		name: "Ana",
@@ -747,7 +749,7 @@ function pageSources(): Map<string, string> {
 	const out = new Map<string, string>();
 	const visit = (url: URL): void => {
 		if (out.has(url.href)) return;
-		const src = Deno.readTextFileSync(url);
+		const src = readFileSync(url, "utf8");
 		out.set(url.href, src);
 		for (const m of src.matchAll(/from\s+"(\.{1,2}\/[^"]+\.tsx)"/g)) {
 			const next = new URL(m[1], url);
@@ -817,7 +819,7 @@ function rigFor(dirty: boolean): RigInput {
 	};
 }
 
-Deno.test("the page body's source: every section, and not one filled control in it", () => {
+test("the page body's source: every section, and not one filled control in it", () => {
 	const sources = pageSources();
 	const files = [...sources.keys()].map((href) => href.slice(href.lastIndexOf("/") + 1));
 	for (
@@ -848,7 +850,7 @@ Deno.test("the page body's source: every section, and not one filled control in 
 	assert(/ui-button ui-button--neutral ui-button--outlined ui-button--size-sm/.test(plans[0]));
 });
 
-Deno.test("the scanner catches a filled control the body might add", () => {
+test("the scanner catches a filled control the body might add", () => {
 	const fake = new Map([
 		["x/A.tsx", `<Button label="Go" onClick={() => go(a > b)} />`],
 		["x/B.tsx", `<ToggleButton value={v} />`],
@@ -858,7 +860,7 @@ Deno.test("the scanner catches a filled control the body might add", () => {
 	assertEquals(bodyFills(fake).map((hit) => hit.split(":")[0]), ["A.tsx", "B.tsx", "C.tsx"]);
 });
 
-Deno.test("with the rig, the page draws exactly one filled control — tier-3 Save, only when dirty", () => {
+test("with the rig, the page draws exactly one filled control — tier-3 Save, only when dirty", () => {
 	const body = bodyFills(pageSources()).length;
 	for (const dirty of [true, false]) {
 		const rig = rigModel(rigFor(dirty));

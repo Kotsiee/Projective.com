@@ -4,6 +4,7 @@ import { findSubmissionPage } from "./submissions-fixtures.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /**
  * The stub twin of the Submissions read keeps the live rules (PM-WP9; Decision #338, rulings P5 (d)
@@ -24,7 +25,7 @@ function walk(
 	]);
 }
 
-Deno.test("stub: the project tree's stages are stg- slugs, its units are numbers, and no segment is a uuid", () => {
+test("stub: the project tree's stages are stg- slugs, its units are numbers, and no segment is a uuid", () => {
 	const page = findSubmissionPage({ projectId: PROJECT, asFreelancer: false });
 	assert(page);
 	assert(page.tree.length > 0);
@@ -37,7 +38,7 @@ Deno.test("stub: the project tree's stages are stg- slugs, its units are numbers
 	}
 });
 
-Deno.test("stub: numbers are unique on a stage, and a unit keeps its number in the freelancer's view", () => {
+test("stub: numbers are unique on a stage, and a unit keeps its number in the freelancer's view", () => {
 	const full = findSubmissionPage({ projectId: PROJECT, asFreelancer: false });
 	const own = findSubmissionPage({ projectId: PROJECT, asFreelancer: true });
 	assert(full && own);
@@ -68,7 +69,7 @@ Deno.test("stub: numbers are unique on a stage, and a unit keeps its number in t
 	}
 });
 
-Deno.test("stub: a reviewer's tree holds no draft; the freelancer's own view does", () => {
+test("stub: a reviewer's tree holds no draft; the freelancer's own view does", () => {
 	const full = findSubmissionPage({ projectId: PROJECT, asFreelancer: false });
 	const own = findSubmissionPage({ projectId: PROJECT, asFreelancer: true });
 	assert(full && own);
@@ -80,7 +81,7 @@ Deno.test("stub: a reviewer's tree holds no draft; the freelancer's own view doe
 	);
 });
 
-Deno.test("stub: a unit's address resolves, its row id is not its address, and the stage id rides beside it", () => {
+test("stub: a unit's address resolves, its row id is not its address, and the stage id rides beside it", () => {
 	const root = findSubmissionPage({ projectId: PROJECT, asFreelancer: false });
 	assert(root);
 	const [path] = walk(root.tree).find(([, n]) => n.kind === "unit")!;
@@ -92,7 +93,7 @@ Deno.test("stub: a unit's address resolves, its row id is not its address, and t
 	assert(page.stageId, "the stage the path is inside");
 });
 
-Deno.test("stub: an unknown trailing segment and a uuid segment are 404s, through the service too", async () => {
+test("stub: an unknown trailing segment and a uuid segment are 404s, through the service too", async () => {
 	resetWriteStore();
 	const root = findSubmissionPage({ projectId: PROJECT, asFreelancer: false });
 	assert(root);

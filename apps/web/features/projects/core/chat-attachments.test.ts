@@ -9,6 +9,7 @@ import {
 	chatFeedScope,
 	chatPreviewContext,
 } from "./chat-attachments.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ASSET = "8b0c5a3e-1f2d-4c6b-9a7e-2d3f4a5b6c7d";
@@ -61,12 +62,12 @@ function message(
 // #endregion
 
 // #region Scope
-Deno.test("chatFeedScope: a conversation mounts with one id for both keys", () => {
+test("chatFeedScope: a conversation mounts with one id for both keys", () => {
 	assertEquals(chatFeedScope(CONVERSATION, CONVERSATION).kind, "conversation");
 	assertEquals(chatFeedScope("prj-abcdefghij", "stg-3f4gvyycwv").kind, "project");
 });
 
-Deno.test("chatPreviewContext: a conversation previews as messages, a room as its project", () => {
+test("chatPreviewContext: a conversation previews as messages, a room as its project", () => {
 	assertEquals(chatPreviewContext(chatFeedScope(CONVERSATION, CONVERSATION)), {
 		kind: "messages",
 		conversationId: CONVERSATION,
@@ -79,36 +80,36 @@ Deno.test("chatPreviewContext: a conversation previews as messages, a room as it
 // #endregion
 
 // #region Tiles
-Deno.test("attachmentPicture: a stored image reads the proxy's md rendition with candidates", () => {
+test("attachmentPicture: a stored image reads the proxy's md rendition with candidates", () => {
 	const picture = attachmentPicture(attachment());
 	assertEquals(picture.src, `/api/media/proxy/${ASSET}?tier=md`);
 	assertEquals(picture.srcset?.startsWith(`/api/media/proxy/${ASSET}?tier=sm `), true);
 });
 
-Deno.test("attachmentPicture: a stored video never puts its bytes in an img", () => {
+test("attachmentPicture: a stored video never puts its bytes in an img", () => {
 	const picture = attachmentPicture(
 		attachment({ kind: "video", url: `/api/media/proxy/${ASSET}`, ext: "mp4" }),
 	);
 	assertEquals(picture, { src: null, srcset: null });
 });
 
-Deno.test("attachmentPicture: a fixture tile draws its own address, never the link row id", () => {
+test("attachmentPicture: a fixture tile draws its own address, never the link row id", () => {
 	const fixture = attachment({ assetId: undefined, url: "https://images.example/p.jpg" });
 	assertEquals(attachmentPicture(fixture), { src: "https://images.example/p.jpg", srcset: null });
 	const video = attachment({ assetId: null, kind: "video", url: "https://images.example/v.jpg" });
 	assertEquals(attachmentPicture(video).src, "https://images.example/v.jpg");
 });
 
-Deno.test("attachmentPicture: a file tile draws no picture", () => {
+test("attachmentPicture: a file tile draws no picture", () => {
 	assertEquals(attachmentPicture(attachment({ kind: "pdf", ext: "pdf" })).src, null);
 });
 
-Deno.test("attachmentPlaceholder: the upload's BlurHash, else nothing", () => {
+test("attachmentPlaceholder: the upload's BlurHash, else nothing", () => {
 	assertEquals(attachmentPlaceholder(attachment()), { blurhash: HASH, color: null });
 	assertEquals(attachmentPlaceholder(attachment({ blurhash: null })), undefined);
 });
 
-Deno.test("attachmentOpenHref: the inspector for a stored file, else the own address untiered", () => {
+test("attachmentOpenHref: the inspector for a stored file, else the own address untiered", () => {
 	assertEquals(attachmentOpenHref(attachment()), `/inspect/${SLUG}`);
 	assertEquals(
 		attachmentOpenHref(attachment({ assetId: null, url: "/api/files/object/x?tier=md&share=s" })),
@@ -123,7 +124,7 @@ Deno.test("attachmentOpenHref: the inspector for a stored file, else the own add
 // #endregion
 
 // #region Preview rows
-Deno.test("attachmentItems: rows carry the stored id apart from a non-uuid row id", () => {
+test("attachmentItems: rows carry the stored id apart from a non-uuid row id", () => {
 	const [row] = attachmentItems(message([attachment()]), chatFeedScope(CONVERSATION, CONVERSATION));
 	assertEquals(row.id, `msg-1:${LINK_ROW}`);
 	assertEquals(row.assetId, ASSET);
@@ -135,7 +136,7 @@ Deno.test("attachmentItems: rows carry the stored id apart from a non-uuid row i
 	assertEquals([row.width, row.height], [2400, 1600]);
 });
 
-Deno.test("attachmentItems: the message is the provenance the modal paints", () => {
+test("attachmentItems: the message is the provenance the modal paints", () => {
 	const [row] = attachmentItems(
 		message([attachment()]),
 		chatFeedScope("prj-abcdefghij", "stg-3f4gvyycwv"),
@@ -150,7 +151,7 @@ Deno.test("attachmentItems: the message is the provenance the modal paints", () 
 	assertEquals(dm.channelKind, "dm");
 });
 
-Deno.test("attachmentItems: a fixture row keeps its own address and has no stored id", () => {
+test("attachmentItems: a fixture row keeps its own address and has no stored id", () => {
 	const rows = attachmentItems(
 		message([
 			attachment({ assetId: undefined, url: "https://images.example/p.jpg" }),
@@ -167,7 +168,7 @@ Deno.test("attachmentItems: a fixture row keeps its own address and has no store
 	assertEquals(rows[1].thumbnailUrl, null);
 });
 
-Deno.test("attachmentItems: a bubble kind backs up a name the taxonomy cannot place", () => {
+test("attachmentItems: a bubble kind backs up a name the taxonomy cannot place", () => {
 	const [row] = attachmentItems(
 		message([attachment({ name: "clip", ext: "", mimeType: null, kind: "video" })]),
 		chatFeedScope(CONVERSATION, CONVERSATION),
@@ -178,7 +179,7 @@ Deno.test("attachmentItems: a bubble kind backs up a name the taxonomy cannot pl
 // #endregion
 
 // #region Lightbox
-Deno.test("attachmentGallery: two or more pictures page as lg renditions over sm thumbnails", () => {
+test("attachmentGallery: two or more pictures page as lg renditions over sm thumbnails", () => {
 	const other = "9c1d6b4f-2a3e-4d7c-8b8f-3e4a5b6c7d8e";
 	const gallery = attachmentGallery(
 		message([attachment(), attachment({ id: "row-2", assetId: other, name: " " })]),
@@ -199,7 +200,7 @@ Deno.test("attachmentGallery: two or more pictures page as lg renditions over sm
 	]);
 });
 
-Deno.test("attachmentGallery: one picture, or any non-picture, keeps the file modal", () => {
+test("attachmentGallery: one picture, or any non-picture, keeps the file modal", () => {
 	assertEquals(attachmentGallery(message([attachment()])), null);
 	assertEquals(
 		attachmentGallery(
@@ -209,7 +210,7 @@ Deno.test("attachmentGallery: one picture, or any non-picture, keeps the file mo
 	);
 });
 
-Deno.test("attachmentGallery: a fixture picture draws its own address", () => {
+test("attachmentGallery: a fixture picture draws its own address", () => {
 	const url = "https://images.example/p.jpg";
 	const gallery = attachmentGallery(
 		message([attachment({ assetId: undefined, url }), attachment({ assetId: null, url })]),

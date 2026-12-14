@@ -6,6 +6,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { FEEDBACK_DEMO_IDEAS, FEEDBACK_DEMO_PEOPLE } from "./feedback-fixtures.ts";
+import { test } from "@projective/testing";
 
 const SEEDS = new URL("../../../../supabase/seeds/gen/", import.meta.url);
 
@@ -25,7 +26,7 @@ const sql = await import(new URL("sql.ts", SEEDS).href) as {
 	slugFor(prefix: string, key: string): string;
 };
 
-Deno.test("the fixture board holds the seed world's ideas, field for field and in order", () => {
+test("the fixture board holds the seed world's ideas, field for field and in order", () => {
 	const fixture = FEEDBACK_DEMO_IDEAS.map(({ id: _id, slug: _slug, ...spec }) => spec);
 	assertEquals(
 		JSON.parse(JSON.stringify(fixture)),
@@ -33,14 +34,14 @@ Deno.test("the fixture board holds the seed world's ideas, field for field and i
 	);
 });
 
-Deno.test("each fixture idea carries the id and fbk- slug the seed derives from its key", () => {
+test("each fixture idea carries the id and fbk- slug the seed derives from its key", () => {
 	for (const idea of FEEDBACK_DEMO_IDEAS) {
 		assertEquals(idea.id, sql.uuidFor("feedback-idea", idea.key), idea.key);
 		assertEquals(idea.slug, sql.slugFor("fbk", idea.key), idea.key);
 	}
 });
 
-Deno.test("each demo person is the seeded persona — the same account, name and picture", () => {
+test("each demo person is the seeded persona — the same account, name and picture", () => {
 	for (const [key, person] of Object.entries(FEEDBACK_DEMO_PEOPLE)) {
 		const seeded = world.PERSONAS.find((p) => p.key === key);
 		assertEquals(seeded?.handle, person.handle, key);
@@ -50,7 +51,7 @@ Deno.test("each demo person is the seeded persona — the same account, name and
 	}
 });
 
-Deno.test("everyone who wrote or voted for a demo idea is a demo person", () => {
+test("everyone who wrote or voted for a demo idea is a demo person", () => {
 	const named = new Set(FEEDBACK_DEMO_IDEAS.flatMap((i) => [i.author, ...i.voters]));
 	assertEquals([...named].filter((k) => !(k in FEEDBACK_DEMO_PEOPLE)), []);
 });

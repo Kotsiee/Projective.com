@@ -26,6 +26,7 @@ import {
 	TYPE_KEY_NEW_MESSAGE,
 	type TypeMuteRow,
 } from "./live-settings.ts";
+import { test } from "@projective/testing";
 
 /*
  * The write path is held to one property: whatever it writes reads back, through the READER's own
@@ -237,7 +238,7 @@ const EMPTY: World = { prefs: null, category: null, mutes: [], rules: [] };
 
 // #region Round trips
 
-Deno.test("every representable save reads back exactly, from any starting state", () => {
+test("every representable save reads back exactly, from any starting state", () => {
 	const starts: Record<string, World> = {
 		"no prefs row": EMPTY,
 		"global inbox off": { ...EMPTY, prefs: { ...defaultPrefsRow(), in_app: false } },
@@ -288,7 +289,7 @@ Deno.test("every representable save reads back exactly, from any starting state"
 	}
 });
 
-Deno.test("no save silences an event toggle the person left on", () => {
+test("no save silences an event toggle the person left on", () => {
 	for (let bits = 0; bits < 16; bits += 1) {
 		const event = {
 			newMessage: (bits & 1) !== 0,
@@ -312,7 +313,7 @@ Deno.test("no save silences an event toggle the person left on", () => {
 	}
 });
 
-Deno.test("group activity and service inquiries share one switch: one on keeps both on", () => {
+test("group activity and service inquiries share one switch: one on keeps both on", () => {
 	const back = readBack(
 		save(EMPTY, settingsOf({ notifications: notifications({ groupActivity: false }) })),
 		NOW,
@@ -320,7 +321,7 @@ Deno.test("group activity and service inquiries share one switch: one on keeps b
 	assertEquals([back.groupActivity, back.serviceInquiries], [true, true]);
 });
 
-Deno.test("auto-responses replace-set: update, insert, delete — and the reader sees the result", () => {
+test("auto-responses replace-set: update, insert, delete — and the reader sees the result", () => {
 	const world: World = {
 		...EMPTY,
 		rules: [
@@ -358,7 +359,7 @@ Deno.test("auto-responses replace-set: update, insert, delete — and the reader
 	assert(back[1].id !== "ar-custom-3", "a new rule takes a database id");
 });
 
-Deno.test("an unchanged rule is not rewritten", () => {
+test("an unchanged rule is not rewritten", () => {
 	const world: World = {
 		...EMPTY,
 		rules: [ruleRow({ id: "aaaaaaaa-0000-4000-8000-000000000001" })],
@@ -367,7 +368,7 @@ Deno.test("an unchanged rule is not rewritten", () => {
 	assertEquals(plan.rules, { update: [], insert: [], remove: [] });
 });
 
-Deno.test("rows the modal never showed are never deleted", () => {
+test("rows the modal never showed are never deleted", () => {
 	const world: World = {
 		...EMPTY,
 		rules: [
@@ -384,7 +385,7 @@ Deno.test("rows the modal never showed are never deleted", () => {
 
 // #region Event toggles
 
-Deno.test("planCategory writes only to change the effective value, and inherits when it can", () => {
+test("planCategory writes only to change the effective value, and inherits when it can", () => {
 	assertEquals(planCategory(true, null, true), { kind: "keep" });
 	assertEquals(planCategory(false, true, false), { kind: "inherit" });
 	assertEquals(planCategory(false, null, true), { kind: "set", inApp: false });
@@ -392,7 +393,7 @@ Deno.test("planCategory writes only to change the effective value, and inherits 
 	assertEquals(planCategory(true, null, false), { kind: "set", inApp: true });
 });
 
-Deno.test("planMute touches only the inbox transport", () => {
+test("planMute touches only the inbox transport", () => {
 	const all = { type_key: TYPE_KEY_NEW_MESSAGE, muted_until: null, channels: null };
 	assertEquals(planMute(all, true, NOW), {
 		kind: "upsert",
@@ -426,7 +427,7 @@ Deno.test("planMute touches only the inbox transport", () => {
 	assertEquals(planMute(all, false, NOW), { kind: "keep" });
 });
 
-Deno.test("with the category going off, existing mutes are left alone", () => {
+test("with the category going off, existing mutes are left alone", () => {
 	const world: World = {
 		...EMPTY,
 		mutes: [{ type_key: TYPE_KEY_MENTION, muted_until: null, channels: ["push"] }],
@@ -450,7 +451,7 @@ Deno.test("with the category going off, existing mutes are left alone", () => {
 
 // #region notification_prefs
 
-Deno.test("muteAll: an indefinite snooze that the reader decodes, and a running one is kept", () => {
+test("muteAll: an indefinite snooze that the reader decodes, and a running one is kept", () => {
 	const errors: Record<string, string> = {};
 	const on = (muteAll: boolean) => settingsOf({ notifications: notifications({ muteAll }) });
 
@@ -468,7 +469,7 @@ Deno.test("muteAll: an indefinite snooze that the reader decodes, and a running 
 	assertEquals(errors, {});
 });
 
-Deno.test("quiet hours: the completeness CHECK is a 422 before Postgres sees it", () => {
+test("quiet hours: the completeness CHECK is a 422 before Postgres sees it", () => {
 	const result = planSettingsWrite(
 		settingsOf({
 			notifications: notifications({ quietHoursEnabled: true, quietStart: "", quietEnd: "06:00" }),
@@ -497,7 +498,7 @@ Deno.test("quiet hours: the completeness CHECK is a 422 before Postgres sees it"
 	]);
 });
 
-Deno.test("quiet hours: a legacy-only window round-trips, and turning quiet hours off clears it", () => {
+test("quiet hours: a legacy-only window round-trips, and turning quiet hours off clears it", () => {
 	const legacy: World = {
 		...EMPTY,
 		prefs: { ...defaultPrefsRow(), quiet_hours: LEGACY_ACTIVE },
@@ -518,7 +519,7 @@ Deno.test("quiet hours: a legacy-only window round-trips, and turning quiet hour
 	assertEquals(readBack(apply(legacy, cleared, NOW), NOW).notifications.quietHoursEnabled, false);
 });
 
-Deno.test("parseClockTime mirrors the reader's clock format", () => {
+test("parseClockTime mirrors the reader's clock format", () => {
 	assertEquals(parseClockTime(""), null);
 	assertEquals(parseClockTime("  "), null);
 	assertEquals(parseClockTime("9:05"), "09:05");
@@ -533,7 +534,7 @@ Deno.test("parseClockTime mirrors the reader's clock format", () => {
 
 // #region Rule validation
 
-Deno.test("a rule the tables cannot hold is refused with a field error, not stored", () => {
+test("a rule the tables cannot hold is refused with a field error, not stored", () => {
 	const result = planSettingsWrite(
 		settingsOf({
 			autoResponses: [
@@ -572,7 +573,7 @@ Deno.test("a rule the tables cannot hold is refused with a field error, not stor
 	]);
 });
 
-Deno.test("#691: a reply's marks are stored with it, read back, and never outlive their words", () => {
+test("#691: a reply's marks are stored with it, read back, and never outlive their words", () => {
 	const bold = {
 		ops: [{ insert: "Thanks", attributes: { bold: true as const } }, { insert: " — back Monday." }],
 	};
@@ -606,7 +607,7 @@ Deno.test("#691: a reply's marks are stored with it, read back, and never outliv
 	assertEquals(readBack(drifted, NOW).autoResponses.map((r) => r.messageDelta), [null, null]);
 });
 
-Deno.test("#691: a reply whose marks spell other words is refused, not stored plain", () => {
+test("#691: a reply whose marks spell other words is refused, not stored plain", () => {
 	const result = planSettingsWrite(
 		settingsOf({
 			autoResponses: [
@@ -623,7 +624,7 @@ Deno.test("#691: a reply whose marks spell other words is refused, not stored pl
 	assertEquals(Object.keys(result.errors), ["autoResponses.0.message"]);
 });
 
-Deno.test("a service or product rule with no id answers every inquiry of its kind", () => {
+test("a service or product rule with no id answers every inquiry of its kind", () => {
 	const result = planSettingsWrite(
 		settingsOf({
 			autoResponses: [
@@ -652,7 +653,7 @@ Deno.test("a service or product rule with no id answers every inquiry of its kin
 	);
 });
 
-Deno.test("only the trigger's own scope column is written", () => {
+test("only the trigger's own scope column is written", () => {
 	const plan = planOrFail(
 		EMPTY,
 		settingsOf({
@@ -663,7 +664,7 @@ Deno.test("only the trigger's own scope column is written", () => {
 	assertEquals(plan.rules.insert[0].keyword, null);
 });
 
-Deno.test("more rules than the reader's window is refused", () => {
+test("more rules than the reader's window is refused", () => {
 	const many = Array.from(
 		{ length: AUTO_RESPONSE_CAP + 1 },
 		(_, index) => rule({ id: `ar-custom-${index + 1}` }),

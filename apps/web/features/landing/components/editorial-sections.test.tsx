@@ -13,6 +13,7 @@ import {
 	PROTECTION_TITLE_ID,
 	protectionFlow,
 } from "./PaymentProtection.tsx";
+import { test } from "@projective/testing";
 
 // #region Helpers
 /** The text a reader gets: tags dropped, entities decoded, white space collapsed. */
@@ -78,7 +79,7 @@ function assertNoBanned(text: string): void {
 // #endregion
 
 // #region Payment protection
-Deno.test("PaymentProtection: one labelled band, the deck's copy, escrow once", () => {
+test("PaymentProtection: one labelled band, the deck's copy, escrow once", () => {
 	const html = renderToString(<PaymentProtection termsHref="/legal/escrow-terms" feeBp={500} />);
 	const text = textOf(html);
 	assertLandmark(html, PROTECTION_SECTION_ID, PROTECTION_TITLE_ID);
@@ -98,7 +99,7 @@ Deno.test("PaymentProtection: one labelled band, the deck's copy, escrow once", 
 	assertNoBanned(text);
 });
 
-Deno.test("PaymentProtection: the terms link only once the terms are served; help always", () => {
+test("PaymentProtection: the terms link only once the terms are served; help always", () => {
 	const without = renderToString(<PaymentProtection termsHref={null} />);
 	assertMatch(without, /<a class="lp-section__link" href="\/help">Get help with payments<\/a>/);
 	assertFalse(without.includes(PROTECTION_COPY.termsLink));
@@ -109,7 +110,7 @@ Deno.test("PaymentProtection: the terms link only once the terms are served; hel
 	);
 });
 
-Deno.test("PaymentProtection: the rail's fee and the Fair Exit figures follow the server's rate", () => {
+test("PaymentProtection: the rail's fee and the Fair Exit figures follow the server's rate", () => {
 	const at = (feeBp: number | null) =>
 		textOf(renderToString(<PaymentProtection termsHref={null} feeBp={feeBp} />));
 	const five = at(500);

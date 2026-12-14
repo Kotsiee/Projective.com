@@ -74,6 +74,7 @@ import {
 	walletSummary,
 	workspaceAttention,
 } from "./home-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * home-model — the builders that arrange the reads into the `/home` view model: each checklist per
@@ -160,7 +161,7 @@ function page(events: CalendarEvent[]): SchedulePage {
 // #endregion
 
 // #region Checklists
-Deno.test("a freelancer's checklist: email, profile, payout readiness, hours, a first offer", () => {
+test("a freelancer's checklist: email, profile, payout readiness, hours, a first offer", () => {
 	const list = personChecklist("freelancer", FACTS);
 	assertEquals(list.steps.map((s) => [s.key, s.done]), [
 		["email", true],
@@ -181,7 +182,7 @@ Deno.test("a freelancer's checklist: email, profile, payout readiness, hours, a 
 	assert(list.steps[1].href.includes("maris"));
 });
 
-Deno.test("payout readiness offers the identity check first, the payout account once it has passed", () => {
+test("payout readiness offers the identity check first, the payout account once it has passed", () => {
 	const before = personChecklist("freelancer", {
 		...FACTS,
 		progress: { ...PROGRESS, completedKeys: [...PROGRESS.completedKeys, "profile_copy"] },
@@ -195,12 +196,12 @@ Deno.test("payout readiness offers the identity check first, the payout account 
 	assertEquals(after.primaryCta?.label, "Add a payout account");
 });
 
-Deno.test("a step whose fact could not be read is left out, never counted", () => {
+test("a step whose fact could not be read is left out, never counted", () => {
 	const list = personChecklist("freelancer", { ...FACTS, payoutReady: null, hasOffer: null });
 	assertEquals(list.steps.map((s) => s.key), ["email", "profile", "hours"]);
 });
 
-Deno.test("a client's checklist: email, the profile basics, a first engagement — nothing of selling", () => {
+test("a client's checklist: email, the profile basics, a first engagement — nothing of selling", () => {
 	const list = personChecklist("client", { ...FACTS, hasEngagement: true });
 	assertEquals(list.steps.map((s) => [s.key, s.done]), [["email", true], ["profile", false], [
 		"first_project",
@@ -209,7 +210,7 @@ Deno.test("a client's checklist: email, the profile basics, a first engagement �
 	assertEquals(list.primaryCta?.label, "Write your headline and story");
 });
 
-Deno.test("a 13–17 account's checklist is its profile steps alone, hours left out as not applicable", () => {
+test("a 13–17 account's checklist is its profile steps alone, hours left out as not applicable", () => {
 	const list = personChecklist("restricted", {
 		...FACTS,
 		progress: { ...PROGRESS, notApplicableKeys: ["working_hours"] },
@@ -227,7 +228,7 @@ Deno.test("a 13–17 account's checklist is its profile steps alone, hours left 
 	);
 });
 
-Deno.test("everything done leaves no call to action", () => {
+test("everything done leaves no call to action", () => {
 	const list = personChecklist("client", {
 		...FACTS,
 		hasEngagement: true,
@@ -264,7 +265,7 @@ function detail(steps: SetupStep[], over: Partial<WorkspaceDetail> = {}): Worksp
 	} as unknown as WorkspaceDetail;
 }
 
-Deno.test("an entity's checklist is its console's steps, each linking where it is done", () => {
+test("an entity's checklist is its console's steps, each linking where it is done", () => {
 	const list = entityChecklist(detail([
 		{
 			id: "invite",
@@ -310,7 +311,7 @@ Deno.test("an entity's checklist is its console's steps, each linking where it i
 	});
 });
 
-Deno.test("the setup function's suggested action picks the one next step, not the list's order", () => {
+test("the setup function's suggested action picks the one next step, not the list's order", () => {
 	const list = personChecklist("freelancer", {
 		...FACTS,
 		identityVerified: true,
@@ -326,7 +327,7 @@ Deno.test("the setup function's suggested action picks the one next step, not th
 	);
 });
 
-Deno.test("the identity check is the next step's tier 3, and a done suggestion falls back to order", () => {
+test("the identity check is the next step's tier 3, and a done suggestion falls back to order", () => {
 	const identity = personChecklist("freelancer", {
 		...FACTS,
 		progress: { ...PROGRESS, nextSuggestedAction: "verify_identity" },
@@ -343,7 +344,7 @@ Deno.test("the identity check is the next step's tier 3, and a done suggestion f
 	);
 });
 
-Deno.test("a business's Add money opens its wallet's top-up and is the money step", () => {
+test("a business's Add money opens its wallet's top-up and is the money step", () => {
 	const list = entityChecklist(detail([
 		{
 			id: "invite",
@@ -371,7 +372,7 @@ Deno.test("a business's Add money opens its wallet's top-up and is the money ste
 // #endregion
 
 // #region Header links + activity filters
-Deno.test("the header's links: a person's profile and settings, an entity's console", () => {
+test("the header's links: a person's profile and settings, an entity's console", () => {
 	assertEquals(
 		headerLinks({
 			home: PERSONAL_HOME,
@@ -397,7 +398,7 @@ Deno.test("the header's links: a person's profile and settings, an entity's cons
 	assertEquals(team.topUp, null, "no top-up where this viewer may not add money");
 });
 
-Deno.test("a 13–17 account's header links no wallet at all", () => {
+test("a 13–17 account's header links no wallet at all", () => {
 	const minor = resolveHomeContext({ ...CONTEXT, restricted: true });
 	const links = headerLinks({
 		home: minor,
@@ -408,7 +409,7 @@ Deno.test("a 13–17 account's header links no wallet at all", () => {
 	assertEquals([links.wallet, links.topUp], [null, null]);
 });
 
-Deno.test("activity filters: money never for 13–17, team only for a team or business", () => {
+test("activity filters: money never for 13–17, team only for a team or business", () => {
 	assertEquals(activityCategories(PERSONAL_HOME), ["all", "money", "work"]);
 	assertEquals(activityCategories(TEAM_HOME), ["all", "money", "work", "team"]);
 	assertEquals(activityCategories({ kind: "restricted" }), ["all", "work"]);
@@ -420,7 +421,7 @@ Deno.test("activity filters: money never for 13–17, team only for a team or bu
 	assertEquals([...categorySources("all")].sort(), ["ledger", "members", "submissions"]);
 });
 
-Deno.test("a membership event needs its instant; money lines stay with the ledger", () => {
+test("a membership event needs its instant; money lines stay with the ledger", () => {
 	const entry = {
 		id: "a-1",
 		kind: "member",
@@ -456,7 +457,7 @@ const TEAM_HOME: HomeContext = resolveHomeContext({
 });
 const PERSONAL_HOME: HomeContext = resolveHomeContext(CONTEXT);
 
-Deno.test("a personal home leaves out what is filed under the viewer's own team or business", () => {
+test("a personal home leaves out what is filed under the viewer's own team or business", () => {
 	const rows = [
 		row({ id: "own", scopeType: "personal", scopeId: "u-1" }),
 		row({ id: "client's", scopeType: "personal", scopeId: "u-9", viewerRole: "freelancer" }),
@@ -470,7 +471,7 @@ Deno.test("a personal home leaves out what is filed under the viewer's own team 
 	assertEquals(kept.map((r) => r.id), ["own", "client's", "other business"]);
 });
 
-Deno.test("an entity's home reads its own rows and the projects its console delivers", () => {
+test("an entity's home reads its own rows and the projects its console delivers", () => {
 	const rows = [
 		row({ id: "team's", scopeType: "team", scopeId: "t-1" }),
 		row({ id: "delivered", scopeType: "personal", scopeId: "u-9" }),
@@ -483,7 +484,7 @@ Deno.test("an entity's home reads its own rows and the projects its console deli
 	assertEquals(kept.map((r) => r.id), ["team's", "delivered"]);
 });
 
-Deno.test("work in flight is live or paused — or a 13–17 account's own personal draft", () => {
+test("work in flight is live or paused — or a 13–17 account's own personal draft", () => {
 	assert(isActiveRow({ status: "active" }));
 	assert(isActiveRow({ status: "on_hold" }));
 	assert(!isActiveRow({ status: "draft" }));
@@ -491,7 +492,7 @@ Deno.test("work in flight is live or paused — or a 13–17 account's own perso
 	assert(!isActiveRow({ status: "completed" }));
 });
 
-Deno.test("active work shows four with their links, counts them all, and prefers the live roll-up", () => {
+test("active work shows four with their links, counts them all, and prefers the live roll-up", () => {
 	const rows = [1, 2, 3, 4, 5].map((n) => row({ id: `p-${n}`, slug: `prj-${n}`, title: `P${n}` }));
 	const rollups = new Map([["p-1", {
 		completed: 2,
@@ -518,7 +519,7 @@ Deno.test("active work shows four with their links, counts them all, and prefers
 // #endregion
 
 // #region Schedule
-Deno.test("upcoming keeps confirmed sittings and confirmed calls inside the window, soonest first", () => {
+test("upcoming keeps confirmed sittings and confirmed calls inside the window, soonest first", () => {
 	const items = upcomingItems(
 		page([
 			event({ id: "later", start: NOW + 47 * 60 * MIN, end: NOW + 48 * 60 * MIN }),
@@ -551,7 +552,7 @@ Deno.test("upcoming keeps confirmed sittings and confirmed calls inside the wind
 	assertEquals(items.items[0].timeZone, "Europe/London");
 });
 
-Deno.test("the join opens the lead minutes before the start", () => {
+test("the join opens the lead minutes before the start", () => {
 	const soon = upcomingItems(
 		page([event({ start: NOW + 9 * MIN, end: NOW + 69 * MIN })]),
 		10,
@@ -562,7 +563,7 @@ Deno.test("the join opens the lead minutes before the start", () => {
 	assertEquals(soon.items[0].joinOpensAt, new Date(NOW - MIN).toISOString());
 });
 
-Deno.test("an app room is carried as its path; a provider's link as it is; nothing else", () => {
+test("an app room is carried as its path; a provider's link as it is; nothing else", () => {
 	assertEquals(
 		roomPath("https://app.projective.example/meet/rom-abc123?x=1"),
 		"/meet/rom-abc123?x=1",
@@ -597,7 +598,7 @@ function overview(over: Partial<WalletOverview>): WalletOverview {
 	} as unknown as WalletOverview;
 }
 
-Deno.test("the header's balance carries cents and the server's figure; top-up only when offered and open", () => {
+test("the header's balance carries cents and the server's figure; top-up only when offered and open", () => {
 	assertEquals(walletSummary(overview({}), "/wallet?w=personal"), {
 		availableCents: 12345,
 		currency: "GBP",
@@ -616,7 +617,7 @@ Deno.test("the header's balance carries cents and the server's figure; top-up on
 	);
 });
 
-Deno.test("Create is the shell's menu: a freelancer gets every create flow it may use", () => {
+test("Create is the shell's menu: a freelancer gets every create flow it may use", () => {
 	assertEquals(homeCreateActions(CONTEXT).map((a) => a.key), [
 		"project",
 		"team",
@@ -626,13 +627,13 @@ Deno.test("Create is the shell's menu: a freelancer gets every create flow it ma
 	]);
 });
 
-Deno.test("Create for a business context offers no seller flows; a 13–17 account keeps only Project", () => {
+test("Create for a business context offers no seller flows; a 13–17 account keeps only Project", () => {
 	const business = homeCreateActions({ ...CONTEXT, contextType: "business", isFreelancer: false });
 	assert(!business.some((a) => a.key === "service" || a.key === "product" || a.key === "team"));
 	assertEquals(homeCreateActions({ ...CONTEXT, restricted: true }).map((a) => a.key), ["project"]);
 });
 
-Deno.test("Home's switcher lists exactly the kinds the account popover lists", () => {
+test("Home's switcher lists exactly the kinds the account popover lists", () => {
 	const summary = (kind: "team" | "business", id: string) =>
 		({
 			id,
@@ -657,7 +658,7 @@ Deno.test("Home's switcher lists exactly the kinds the account popover lists", (
 	assertEquals(kinds({ ...CONTEXT, restricted: true }), ["personal"]);
 });
 
-Deno.test("a crest is the stamp's glyph and claim; none draws nothing", () => {
+test("a crest is the stamp's glyph and claim; none draws nothing", () => {
 	assertEquals(badgeOf("vault_verified"), { badge: "shield-check", label: "Payout verified" });
 	assertEquals(badgeOf("none"), { badge: "none", label: null });
 	assertEquals(badgeOf(null), { badge: "none", label: null });
@@ -665,7 +666,7 @@ Deno.test("a crest is the stamp's glyph and claim; none draws nothing", () => {
 // #endregion
 
 // #region Console attention + activity
-Deno.test("an entity's join and spend requests become attention items, spend only for a decider", () => {
+test("an entity's join and spend requests become attention items, spend only for a decider", () => {
 	const request = {
 		id: "sr-1",
 		memberId: "m-1",
@@ -712,7 +713,7 @@ Deno.test("an entity's join and spend requests become attention items, spend onl
 	assertEquals(decider[1].amount?.cents, 9000);
 });
 
-Deno.test("a ledger line becomes a signed money event in its family", () => {
+test("a ledger line becomes a signed money event in its family", () => {
 	const line = {
 		id: "7a010c3d-0a24-4910-a512-71b47c30fc63",
 		direction: "credit",
@@ -738,7 +739,7 @@ Deno.test("a ledger line becomes a signed money event in its family", () => {
 // #endregion
 
 // #region The contract
-Deno.test("a minimal overview view model satisfies the SSOT schema", () => {
+test("a minimal overview view model satisfies the SSOT schema", () => {
 	const home = PERSONAL_HOME;
 	const parsed = HomeViewModelSchema.safeParse({
 		tab: "overview",
@@ -788,7 +789,7 @@ Deno.test("a minimal overview view model satisfies the SSOT schema", () => {
 // #endregion
 
 // #region The Overview's grid (Decision #676)
-Deno.test("the seller's pulse: escrow held, clearing, available and held workload, in cents", () => {
+test("the seller's pulse: escrow held, clearing, available and held workload, in cents", () => {
 	const pulse = homePulse({
 		home: { kind: "personal", persona: "freelancer" },
 		overview: overview({}),
@@ -814,7 +815,7 @@ Deno.test("the seller's pulse: escrow held, clearing, available and held workloa
 	assertEquals(unread.side === "seller" ? unread.workload : "buyer", null, "no read, no figure");
 });
 
-Deno.test("a buyer's pulse is the buyer analytics' figures, engagements passed through", () => {
+test("a buyer's pulse is the buyer analytics' figures, engagements passed through", () => {
 	const pulse = homePulse({
 		home: { kind: "personal", persona: "client" },
 		overview: overview({}),
@@ -847,7 +848,7 @@ function sent(over: Partial<SentApplication>): SentApplication {
 	} as SentApplication;
 }
 
-Deno.test("proposals in flight: pending only, newest first, three listed, every pending counted", () => {
+test("proposals in flight: pending only, newest first, three listed, every pending counted", () => {
 	const view = proposalsView([
 		sent({ id: "a-1", createdAt: "2026-11-20T10:00:00.000Z", stageName: "Discovery" }),
 		sent({ id: "a-2", createdAt: "2026-11-28T10:00:00.000Z", roleTitle: "Motion designer" }),
@@ -873,7 +874,7 @@ function listing(over: Record<string, unknown>): ListingSummary {
 	} as unknown as ListingSummary;
 }
 
-Deno.test("drafts: owned project drafts and draft listings, newest first, three at most", () => {
+test("drafts: owned project drafts and draft listings, newest first, three at most", () => {
 	const drafts = draftsOf(
 		[
 			row({
@@ -922,7 +923,7 @@ function brief(over: Record<string, unknown>): ProjectItem {
 	} as unknown as ProjectItem;
 }
 
-Deno.test("a matched brief carries its budget as a structured amount, its type in words, its link", () => {
+test("a matched brief carries its budget as a structured amount, its type in words, its link", () => {
 	const [first, second] = briefsOf([
 		brief({}),
 		brief({ id: "prj-dddddddddd", classification: "pipeline", budgetMinor: undefined }),
@@ -940,7 +941,7 @@ Deno.test("a matched brief carries its budget as a structured amount, its type i
 	assertEquals(second.budget, null, "no budget, no figure");
 });
 
-Deno.test("a brief the principal already works on or has applied to is no lead, and the list stops at three", () => {
+test("a brief the principal already works on or has applied to is no lead, and the list stops at three", () => {
 	const items = [
 		"prj-aaaaaaaaaa",
 		"prj-bbbbbbbbbb",
@@ -975,7 +976,7 @@ function team(over: Record<string, unknown>): WorkspaceSummary {
 	} as unknown as WorkspaceSummary;
 }
 
-Deno.test("teams: owned first, then the busiest; archived teams and businesses left out", () => {
+test("teams: owned first, then the busiest; archived teams and businesses left out", () => {
 	const faces = Array.from({ length: 7 }, (_, i) => ({ name: `M${i}`, avatar: "" }));
 	const view = teamsOf(
 		[
@@ -998,7 +999,7 @@ Deno.test("teams: owned first, then the busiest; archived teams and businesses l
 	assertEquals(view.createHref, "/teams/new");
 });
 
-Deno.test("commission: the wallet's rung read as rates, the ladder in level order, the fee beside it", () => {
+test("commission: the wallet's rung read as rates, the ladder in level order, the fee beside it", () => {
 	const commission = commissionOf({
 		level: 2,
 		label: "Established",
@@ -1045,7 +1046,7 @@ function setupWith(workload: { current: number; cap: number } | null): AccountSe
 	};
 }
 
-Deno.test("identity: availability is derived from the hours and the held load, and links to the hours", () => {
+test("identity: availability is derived from the hours and the held load, and links to the hours", () => {
 	const at = (workload: { current: number; cap: number } | null, home = PERSONAL_HOME) =>
 		personIdentity({
 			home,
@@ -1151,7 +1152,7 @@ function digest(over: Partial<CatalogueDigest> = {}): CatalogueDigest {
 
 const REACH: ProfileReach = { windowDays: 30, floored: false, viewers: 7, returning: 2 };
 
-Deno.test("the Analytics range is one of four windows; anything else is 30d, read as the wallet's own window", () => {
+test("the Analytics range is one of four windows; anything else is 30d, read as the wallet's own window", () => {
 	assertEquals(analyticsRangeFrom("7d"), "7d");
 	assertEquals(analyticsRangeFrom("90d"), "90d");
 	assertEquals(analyticsRangeFrom("12m"), "12m");
@@ -1164,7 +1165,7 @@ Deno.test("the Analytics range is one of four windows; anything else is 30d, rea
 	);
 });
 
-Deno.test("a bucket is named by its grain in the viewer's locale, and a bad locale falls back", () => {
+test("a bucket is named by its grain in the viewer's locale, and a bad locale falls back", () => {
 	assertEquals(flowBucketName("2026-10-05", "day", "en-GB"), "Mon 5 Oct");
 	assertEquals(flowBucketName("2026-10-05", "week", "en-GB"), "Week of 5 Oct");
 	assertEquals(flowBucketName("2026-10-01", "month", "en-GB"), "October 2026");
@@ -1175,7 +1176,7 @@ Deno.test("a bucket is named by its grain in the viewer's locale, and a bad loca
 	assert(us.includes("Oct") && us.includes("5") && us !== "Mon 5 Oct", us);
 });
 
-Deno.test("the Money In chart is the wallet's own window: its buckets named, its totals carried", () => {
+test("the Money In chart is the wallet's own window: its buckets named, its totals carried", () => {
 	const flow = flowOf(activityView({ grain: "week" }), "90d", "en-GB");
 	assertEquals(flow.range, "90d");
 	assertEquals(flow.currency, "GBP");
@@ -1209,7 +1210,7 @@ Deno.test("the Money In chart is the wallet's own window: its buckets named, its
 	);
 });
 
-Deno.test("net earnings are earned lines less the platform's FX margin and refunds; null when a currency is left out", () => {
+test("net earnings are earned lines less the platform's FX margin and refunds; null when a currency is left out", () => {
 	const month = activityView({
 		byKind: [
 			slice("escrow_release", 100_000, 0),
@@ -1236,7 +1237,7 @@ Deno.test("net earnings are earned lines less the platform's FX margin and refun
 	assertEquals(netEarningsOf(null, "en-GB"), null);
 });
 
-Deno.test("shares are whole basis points that always sum to 10,000", () => {
+test("shares are whole basis points that always sum to 10,000", () => {
 	assertEquals(sharesBp([1, 1, 1]), [3334, 3333, 3333]);
 	assertEquals(sharesBp([300, 100]), [7500, 2500]);
 	assertEquals(sharesBp([5]), [10_000]);
@@ -1244,7 +1245,7 @@ Deno.test("shares are whole basis points that always sum to 10,000", () => {
 	assertEquals(sharesBp([]), []);
 });
 
-Deno.test("the revenue mix is the database's classes in a fixed order; nothing earned is empty, a lost currency is null", () => {
+test("the revenue mix is the database's classes in a fixed order; nothing earned is empty, a lost currency is null", () => {
 	const income: IncomeSourcesView = {
 		firstDay: "2026-11-01",
 		timezone: "Europe/London",
@@ -1270,7 +1271,7 @@ Deno.test("the revenue mix is the database's classes in a fixed order; nothing e
 	assertEquals(revenueMixOf(null), null);
 });
 
-Deno.test("reach keeps the floor, draws no invented series, and names listing reach only when there is a catalogue", () => {
+test("reach keeps the floor, draws no invented series, and names listing reach only when there is a catalogue", () => {
 	assertEquals(reachOf(REACH, digest()), {
 		floored: false,
 		viewers: 7,
@@ -1289,7 +1290,7 @@ Deno.test("reach keeps the floor, draws no invented series, and names listing re
 	assertEquals(reachOf(REACH, digest({ active: false })).listings, null);
 });
 
-Deno.test("offerings link to each listing's Analytics tab, under the team's catalogue on a team home", () => {
+test("offerings link to each listing's Analytics tab, under the team's catalogue on a team home", () => {
 	const mine = offeringsOf(digest(), "en-GB");
 	assertEquals(mine.map((o) => o.href), [
 		"/catalogue/svc-brand?tab=analytics",
@@ -1311,7 +1312,7 @@ Deno.test("offerings link to each listing's Analytics tab, under the team's cata
 	]);
 });
 
-Deno.test("conversion is a whole percent of inquiries; none to divide by is null, a cut read is no figure at all", () => {
+test("conversion is a whole percent of inquiries; none to divide by is null, a cut read is no figure at all", () => {
 	assertEquals(conversionOf({ inquiries: 4, converted: 3, complete: true }), {
 		inquiries: 4,
 		converted: 3,
@@ -1323,7 +1324,7 @@ Deno.test("conversion is a whole percent of inquiries; none to divide by is null
 	assertEquals(conversionOf(null), null);
 });
 
-Deno.test("the seller bento fails per tile, and a team home has no reach", () => {
+test("the seller bento fails per tile, and a team home has no reach", () => {
 	const base = {
 		range: "90d" as const,
 		locale: "en-GB",
@@ -1370,7 +1371,7 @@ Deno.test("the seller bento fails per tile, and a team home has no reach", () =>
 	assert(!("flow" in before) && !("reach" in before), "no bento without its reads");
 });
 
-Deno.test("a buyer's Analytics carries the spend chart's window when it was read", () => {
+test("a buyer's Analytics carries the spend chart's window when it was read", () => {
 	const view = buyerAnalytics({
 		overview: overview({}),
 		activity: null,

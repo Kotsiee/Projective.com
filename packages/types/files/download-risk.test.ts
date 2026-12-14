@@ -12,6 +12,7 @@ import {
 	RUNS_CODE_EXTENSIONS,
 } from "./download-risk.ts";
 import type { AssetMetadata } from "./metadata.ts";
+import { test } from "@projective/testing";
 
 const AT = "2026-12-01T12:00:00.000Z";
 const envelope = (over: Partial<AssetMetadata> = {}): AssetMetadata => ({
@@ -23,7 +24,7 @@ const envelope = (over: Partial<AssetMetadata> = {}): AssetMetadata => ({
 	...over,
 });
 
-Deno.test("openingExtension: the last extension, after the dots and spaces Windows drops", () => {
+test("openingExtension: the last extension, after the dots and spaces Windows drops", () => {
 	const cases: Array<[string, string]> = [
 		["brief.pdf", "pdf"],
 		["Invoice.PDF.vbs", "vbs"],
@@ -39,7 +40,7 @@ Deno.test("openingExtension: the last extension, after the dots and spaces Windo
 	for (const [name, ext] of cases) assertEquals(openingExtension(name), ext, name);
 });
 
-Deno.test("refusedUploadReason: shortcuts, Windows scripts and disk images; developer scripts pass", () => {
+test("refusedUploadReason: shortcuts, Windows scripts and disk images; developer scripts pass", () => {
 	for (
 		const name of ["a.lnk", "a.URL", "a.vbs", "a.wsf", "a.hta", "a.iso", "a.img", "a.vhdx", "a.msi"]
 	) {
@@ -50,13 +51,13 @@ Deno.test("refusedUploadReason: shortcuts, Windows scripts and disk images; deve
 	}
 });
 
-Deno.test("the two lists never overlap", () => {
+test("the two lists never overlap", () => {
 	for (const ext of RUNS_CODE_EXTENSIONS) {
 		assertEquals(REFUSED_UPLOAD_EXTENSIONS.has(ext), false, ext);
 	}
 });
 
-Deno.test("downloadRisk: locked outranks macros, which outranks a type that runs code", () => {
+test("downloadRisk: locked outranks macros, which outranks a type that runs code", () => {
 	assertEquals(downloadRisk({ name: "brief.pdf" }), null);
 	assertEquals(downloadRisk({ name: "brief.pdf", metadata: envelope() }), null);
 	assertEquals(downloadRisk({ name: "deploy.ps1" }), "runs_code");
@@ -75,7 +76,7 @@ Deno.test("downloadRisk: locked outranks macros, which outranks a type that runs
 	);
 });
 
-Deno.test("downloadRisk: the scan's flags count as the admission's marks do", () => {
+test("downloadRisk: the scan's flags count as the admission's marks do", () => {
 	const av = (flags: Array<"macros" | "encrypted">) =>
 		envelope({
 			av: { engine: "clamav 1.5.4", db_version: "28198", verdict: "clean", flags, at: AT },
@@ -84,12 +85,12 @@ Deno.test("downloadRisk: the scan's flags count as the admission's marks do", ()
 	assertEquals(downloadRisk({ name: "letter.docx", metadata: av(["macros"]) }), "macros");
 });
 
-Deno.test("downloadRisk: a name without an extension falls back to the stored type's", () => {
+test("downloadRisk: a name without an extension falls back to the stored type's", () => {
 	assertEquals(downloadRisk({ name: "deploy", ext: "PS1" }), "runs_code");
 	assertEquals(downloadRisk({ name: "notes.txt", ext: "ps1" }), null);
 });
 
-Deno.test("every reason has words, and the anchor attribute names it", () => {
+test("every reason has words, and the anchor attribute names it", () => {
 	for (const risk of DownloadRiskSchema.options) {
 		assertEquals(DOWNLOAD_RISK_COPY[risk].header.length > 0, true);
 		assertEquals(downloadRiskAttributes(risk), { [DOWNLOAD_RISK_ATTRIBUTE]: risk });

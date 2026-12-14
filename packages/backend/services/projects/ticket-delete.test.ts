@@ -3,11 +3,12 @@ import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { deleteTicketResultOf } from "./live-ticket-delete.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 const ALICE: ReadActor = { userId: "u-alice", contextId: "", contextType: "personal" };
 const PROJECT = "prj-8mzxqqn6w8";
 
-Deno.test("deleteTicket (stub): a pristine ticket is deleted, leaves the board and stays gone on re-read", async () => {
+test("deleteTicket (stub): a pristine ticket is deleted, leaves the board and stays gone on re-read", async () => {
 	resetWriteStore();
 	const ticketId = `${PROJECT}-t1`;
 	const before = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
@@ -20,7 +21,7 @@ Deno.test("deleteTicket (stub): a pristine ticket is deleted, leaves the board a
 	assertEquals(again.status, 404);
 });
 
-Deno.test("deleteTicket (stub): a claimed, funded or submitted-against ticket is archived, never refused", async () => {
+test("deleteTicket (stub): a claimed, funded or submitted-against ticket is archived, never refused", async () => {
 	resetWriteStore();
 	const ticketId = `${PROJECT}-t2`;
 	const before = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
@@ -31,7 +32,7 @@ Deno.test("deleteTicket (stub): a claimed, funded or submitted-against ticket is
 	assertEquals(board.data?.page.cards.some((c) => c.id === ticketId), false);
 });
 
-Deno.test("deleteTicket: an anonymous caller is refused before any write", async () => {
+test("deleteTicket: an anonymous caller is refused before any write", async () => {
 	const res = await ProjectBackendService.deleteTicket(
 		{ projectId: PROJECT, ticketId: `${PROJECT}-t1` },
 		{ userId: "", contextId: "", contextType: "personal" },
@@ -39,7 +40,7 @@ Deno.test("deleteTicket: an anonymous caller is refused before any write", async
 	assertEquals(res.ok, false);
 });
 
-Deno.test("deleteTicketResultOf carries the door's archive figures onto the wire shape", () => {
+test("deleteTicketResultOf carries the door's archive figures onto the wire shape", () => {
 	assertEquals(
 		deleteTicketResultOf({
 			ticket_id: "t",

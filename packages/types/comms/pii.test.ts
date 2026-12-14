@@ -15,9 +15,10 @@ import {
 	piiRefusalMessage,
 } from "./pii.ts";
 import { PII_FIXTURES } from "./pii.fixtures.ts";
+import { test } from "@projective/testing";
 
 // #region The corpus
-Deno.test("the corpus: maskPii masks every category Tier 1 refuses, and leaves negatives as written", () => {
+test("the corpus: maskPii masks every category Tier 1 refuses, and leaves negatives as written", () => {
 	const ids = new Set<string>();
 	for (const fixture of PII_FIXTURES) {
 		assert(!ids.has(fixture.id), `duplicate corpus id ${fixture.id}`);
@@ -36,14 +37,14 @@ Deno.test("the corpus: maskPii masks every category Tier 1 refuses, and leaves n
 	}
 });
 
-Deno.test("the corpus: a masked text masks to itself (idempotent, as the triggers need on edit)", () => {
+test("the corpus: a masked text masks to itself (idempotent, as the triggers need on edit)", () => {
 	for (const fixture of PII_FIXTURES) {
 		const once = maskPii(fixture.text).masked;
 		assertEquals(maskPii(once).categories, [], `${fixture.id} re-masks`);
 	}
 });
 
-Deno.test("categories are reported in pass order, each once", () => {
+test("categories are reported in pass order, each once", () => {
 	for (const fixture of PII_FIXTURES) {
 		const order = maskPii(fixture.text).categories.map((c) => PII_CATEGORIES.indexOf(c));
 		assertEquals(order, [...order].sort((a, b) => a - b), fixture.id);
@@ -53,18 +54,18 @@ Deno.test("categories are reported in pass order, each once", () => {
 // #endregion
 
 // #region The rules behind the corpus
-Deno.test("an ISO date is not a phone (#147 (e)); a phone after one still is", () => {
+test("an ISO date is not a phone (#147 (e)); a phone after one still is", () => {
 	assertEquals(maskPii("Delivered 2026-10-29").categories, []);
 	assertEquals(maskPii("2026-10-29 07700 900123").masked, "2026-10-29 [phone hidden]");
 });
 
-Deno.test("a card is told from a long reference by Luhn, and a card beside an expiry is still found", () => {
+test("a card is told from a long reference by Luhn, and a card beside an expiry is still found", () => {
 	assertEquals(maskPii("4111 1111 1111 1111").masked, "[card hidden]");
 	assertEquals(maskPii("Reference 4111111111111112").categories, []);
 	assertEquals(maskPii("4111 1111 1111 1111 12/28").masked, "[card hidden] 12/28");
 });
 
-Deno.test("a placeholder is never read as a bank word (PRD-D25)", () => {
+test("a placeholder is never read as a bank word (PRD-D25)", () => {
 	assertEquals(
 		maskPii("sort code 01-04-35 32644353, or ring +44 7700 900123"),
 		{
@@ -85,19 +86,19 @@ Deno.test("a placeholder is never read as a bank word (PRD-D25)", () => {
 	);
 });
 
-Deno.test("the bare words paypal and zelle are not links; their link shapes are", () => {
+test("the bare words paypal and zelle are not links; their link shapes are", () => {
 	assertEquals(maskPii("I prefer paypal; zelle is slow").categories, []);
 	assertEquals(maskPii("paypal.me/hannah and zelle.com").masked, "[link hidden] and [link hidden]");
 });
 
-Deno.test("a Russian sentence keeps its letters; a lookalike inside a link is folded", () => {
+test("a Russian sentence keeps its letters; a lookalike inside a link is folded", () => {
 	assertEquals(normalizePii("Привет, как дела?"), "Привет, как дела?");
 	assertEquals(normalizePii("pаypal.me"), "paypal.me");
 });
 // #endregion
 
 // #region The vocabularies the SQL twin copies
-Deno.test("CF_RANGES is exactly \\p{Cf}", () => {
+test("CF_RANGES is exactly \\p{Cf}", () => {
 	const inRanges = (cp: number) => CF_RANGES.some(([a, b]) => cp >= a && cp <= b);
 	for (let cp = 0; cp <= 0x10ffff; cp++) {
 		if (cp >= 0xd800 && cp <= 0xdfff) continue;
@@ -106,7 +107,7 @@ Deno.test("CF_RANGES is exactly \\p{Cf}", () => {
 	}
 });
 
-Deno.test("the fold tables map one character to one, and are stable under NFKC", () => {
+test("the fold tables map one character to one, and are stable under NFKC", () => {
 	assertEquals([...FOLD_FROM].length, [...FOLD_TO].length);
 	assertEquals([...CONFUSABLES_FROM].length, [...CONFUSABLES_TO].length);
 	for (const ch of [...FOLD_FROM, ...CONFUSABLES_FROM]) assertEquals(ch.normalize("NFKC"), ch);
@@ -114,7 +115,7 @@ Deno.test("the fold tables map one character to one, and are stable under NFKC",
 	assert(/^[A-Za-z]+$/.test(CONFUSABLES_TO));
 });
 
-Deno.test("the check digits", () => {
+test("the check digits", () => {
 	assert(luhnValid("4111111111111111"));
 	assert(!luhnValid("4111111111111112"));
 	assert(ibanValid("GB82WEST12345698765432"));
@@ -124,7 +125,7 @@ Deno.test("the check digits", () => {
 // #endregion
 
 // #region The refusal's words
-Deno.test("a refusal names the categories in plain words", () => {
+test("a refusal names the categories in plain words", () => {
 	assertEquals(
 		piiRefusalMessage(["phone"]),
 		"Phone numbers can't be shared until the project is complete.",

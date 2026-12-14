@@ -9,8 +9,9 @@ import {
 	POOL_SIZE,
 	workerUrl,
 } from "./pipeline.ts";
+import { test } from "@projective/testing";
 
-Deno.test({
+test({
 	name: "MediaPipeline: jobs run in a Worker, in parallel, and a refusal names the input",
 	// Workers are torn down explicitly below; the sanitizers would otherwise flag the pool.
 	sanitizeOps: false,
@@ -47,7 +48,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"MediaPipeline: a stills job decodes once and fits the whole original within each edge, never upscaling (T&S SN3)",
 	sanitizeOps: false,
@@ -75,7 +76,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"MediaPipeline: past MAX_QUEUED waiting jobs, one more is refused at once as unavailable (SEC V5)",
 	sanitizeOps: false,

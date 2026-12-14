@@ -7,8 +7,9 @@ import {
 	parseLandingSim,
 	serviceSideAccess,
 } from "./landing-sim.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a simulation round-trips through its cookie value", () => {
+test("a simulation round-trips through its cookie value", () => {
 	const cases: LandingSim[] = [
 		{ access: "prospect", status: null, side: null },
 		{ access: null, status: "draft", side: null },
@@ -23,14 +24,14 @@ Deno.test("a simulation round-trips through its cookie value", () => {
 	}
 });
 
-Deno.test("simulating nothing has one spelling: no cookie at all", () => {
+test("simulating nothing has one spelling: no cookie at all", () => {
 	assertEquals(encodeLandingSim(NO_LANDING_SIM), null);
 	assertEquals(parseLandingSim(undefined), NO_LANDING_SIM);
 	assertEquals(parseLandingSim(""), NO_LANDING_SIM);
 	assertFalse(isLandingSimActive(NO_LANDING_SIM));
 });
 
-Deno.test("an unrecognised value is ignored axis by axis, never trusted", () => {
+test("an unrecognised value is ignored axis by axis, never trusted", () => {
 	// A hand-edited cookie must not be able to invent an access level the type does not have.
 	assertEquals(parseLandingSim("access=admin&status=draft"), {
 		access: null,
@@ -51,13 +52,13 @@ Deno.test("an unrecognised value is ignored axis by axis, never trusted", () => 
 	assertEquals(parseLandingSim("garbage"), NO_LANDING_SIM);
 });
 
-Deno.test("any axis alone makes the simulation active", () => {
+test("any axis alone makes the simulation active", () => {
 	assert(isLandingSimActive({ access: "owner", status: null, side: null }));
 	assert(isLandingSimActive({ access: null, status: "on_hold", side: null }));
 	assert(isLandingSimActive({ access: null, status: null, side: "provider" }));
 });
 
-Deno.test("a service side stands its client on the owner side and its provider as the configurer", () => {
+test("a service side stands its client on the owner side and its provider as the configurer", () => {
 	const client = { ...NO_LANDING_SIM, side: "client" as const };
 	const provider = { ...NO_LANDING_SIM, side: "provider" as const };
 	assertEquals(serviceSideAccess(client, true), { access: "owner", canConfigure: false });

@@ -34,10 +34,12 @@ import {
 } from "./coordination.ts";
 import { GUEST_ADDRESS_MAILS_DAILY_MAX, GUEST_INVITES_DAILY_MAX } from "./guests.ts";
 import { EVENT_ROSTER_MAX } from "./invitations.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 /** File text with line endings normalised, so an assertion never depends on how git checked it out. */
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const FN_SQL = "supabase/migrations/00001510_functions_scheduling.sql";
 const TRIGGER_SQL = "supabase/migrations/00001860_triggers_scheduling.sql";
@@ -70,20 +72,20 @@ function seededParam(key: string): number {
 	return Number(m[1]);
 }
 
-Deno.test("the invitation door caps an entry at the SAME seats the TypeScript rule does", () => {
+test("the invitation door caps an entry at the SAME seats the TypeScript rule does", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.invite_to_event");
 	const caps = [...body.matchAll(/v_seats\s*>\s*(\d+)/g)].map((m) => Number(m[1]));
 	assertEquals(caps, [EVENT_ROSTER_MAX]);
 });
 
-Deno.test("the invitation door limits a person's email invitations at the SAME daily figure", () => {
+test("the invitation door limits a person's email invitations at the SAME daily figure", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.invite_to_event");
 	const caps = [...body.matchAll(/fn_spend_guest_quota\(v_caller::text, [^,]+, (\d+)\)/g)]
 		.map((m) => Number(m[1]));
 	assertEquals(caps, [GUEST_INVITES_DAILY_MAX]);
 });
 
-Deno.test("an address has the SAME daily limit at the door and at the sweep", () => {
+test("an address has the SAME daily limit at the door and at the sweep", () => {
 	const sql = read(FN_SQL);
 	const door = [
 		...functionBody(sql, "scheduling.invite_to_event")
@@ -98,7 +100,7 @@ Deno.test("an address has the SAME daily limit at the door and at the sweep", ()
 	assertEquals(sweep, [GUEST_ADDRESS_MAILS_DAILY_MAX]);
 });
 
-Deno.test("the ballot-cap trigger refuses at the SAME count the TypeScript rule does", () => {
+test("the ballot-cap trigger refuses at the SAME count the TypeScript rule does", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.fn_cap_reschedule_proposals");
 	const caps = [...body.matchAll(/v_count\s*>=\s*(\d+)/g)].map((m) => Number(m[1]));
 	assertEquals(caps, [RESCHEDULE_PROPOSALS_MAX]);
@@ -111,7 +113,7 @@ Deno.test("the ballot-cap trigger refuses at the SAME count the TypeScript rule 
 	assertStringIncludes(body, "ERRCODE = 'check_violation'");
 });
 
-Deno.test("the trigger is attached BEFORE INSERT on reschedule_proposals", () => {
+test("the trigger is attached BEFORE INSERT on reschedule_proposals", () => {
 	const sql = read(TRIGGER_SQL).replace(/\s+/g, " ");
 	assertStringIncludes(
 		sql,
@@ -119,7 +121,7 @@ Deno.test("the trigger is attached BEFORE INSERT on reschedule_proposals", () =>
 	);
 });
 
-Deno.test("the schema parses a full round and refuses one slot more", () => {
+test("the schema parses a full round and refuses one slot more", () => {
 	const slot = (i: number) => ({
 		id: `p${i}`,
 		start: i * 3_600_000,
@@ -143,7 +145,7 @@ Deno.test("the schema parses a full round and refuses one slot more", () => {
 	assert(!EventRescheduleSchema.safeParse(round(RESCHEDULE_PROPOSALS_MAX + 1)).success);
 });
 
-Deno.test("a discovery call's move door locks out by the call's class, as lockoutHoursFor does", () => {
+test("a discovery call's move door locks out by the call's class, as lockoutHoursFor does", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.propose_call_time"));
 	assertStringIncludes(
 		body,
@@ -155,7 +157,7 @@ Deno.test("a discovery call's move door locks out by the call's class, as lockou
 	assertEquals(lockoutHoursFor({ callType: "courtesy" }, 24), RESCHEDULE_LOCKOUT_HOURS);
 });
 
-Deno.test("the SQL money predicate is isMoneyBearing: a sitting's mirror, or a paid call", () => {
+test("the SQL money predicate is isMoneyBearing: a sitting's mirror, or a paid call", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_event_is_money_bearing"));
 	assertStringIncludes(body, "e.source_session_event_id IS NOT NULL");
 	assertStringIncludes(body, "c.event_id = e.id AND c.call_type = 'paid'::scheduling.call_type");
@@ -165,7 +167,7 @@ Deno.test("the SQL money predicate is isMoneyBearing: a sitting's mirror, or a p
 	assert(!isMoneyBearing({}));
 });
 
-Deno.test("the SQL windows are lockoutHoursFor / voteLeadHoursFor: the money window, else the 12-hour defaults", () => {
+test("the SQL windows are lockoutHoursFor / voteLeadHoursFor: the money window, else the 12-hour defaults", () => {
 	const sql = read(FN_SQL);
 	const notice = seededParam("session_cancel_notice_hours");
 	for (
@@ -194,7 +196,7 @@ Deno.test("the SQL windows are lockoutHoursFor / voteLeadHoursFor: the money win
 	});
 });
 
-Deno.test("the SQL vote deadline is the TypeScript one: lead before the earliest slot, capped at the lockout", () => {
+test("the SQL vote deadline is the TypeScript one: lead before the earliest slot, capped at the lockout", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_vote_deadline"));
 	// Both terms by the event's class, from the one predicate.
 	assertStringIncludes(body, "scheduling.fn_event_is_money_bearing(e.id) AS money");
@@ -231,14 +233,14 @@ Deno.test("the SQL vote deadline is the TypeScript one: lead before the earliest
 	assertEquals(voteResolvesAt([slot(140), slot(150)], start), start - RESCHEDULE_LOCKOUT_HOURS * H);
 });
 
-Deno.test("the seed stamps a vote deadline by the same rule and the same constants", () => {
+test("the seed stamps a vote deadline by the same rule and the same constants", () => {
 	const seed = read(SEED_TS);
 	assertStringIncludes(seed, "interval '${VOTE_RESOLUTION_LEAD_HOURS} hours'");
 	assertStringIncludes(seed, "interval '${RESCHEDULE_LOCKOUT_HOURS} hours'");
 	assertStringIncludes(seed, "LEAST(");
 });
 
-Deno.test("the write guard refuses a closed round under the round's lock, with the code the writer maps", () => {
+test("the write guard refuses a closed round under the round's lock, with the code the writer maps", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.fn_guard_reschedule_write");
 	assertStringIncludes(body, "WHERE r.id = NEW.reschedule_id\n    FOR UPDATE;");
 	assertStringIncludes(body, "ERRCODE = 'object_not_in_prerequisite_state'");
@@ -249,7 +251,7 @@ Deno.test("the write guard refuses a closed round under the round's lock, with t
 	assertStringIncludes(read(WRITER_TS), 'const ROUND_NOT_OPEN = "55000";');
 });
 
-Deno.test("the guard and the deadline stamp are attached where the writes happen", () => {
+test("the guard and the deadline stamp are attached where the writes happen", () => {
 	const sql = read(TRIGGER_SQL).replace(/\s+/g, " ");
 	for (
 		const ddl of [
@@ -260,7 +262,7 @@ Deno.test("the guard and the deadline stamp are attached where the writes happen
 	) assertStringIncludes(sql, ddl);
 });
 
-Deno.test("closing a round locks it before testing it, and approves an accepted attendee slot", () => {
+test("closing a round locks it before testing it, and approves an accepted attendee slot", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.close_reschedule_round");
 	const lock = body.indexOf("FOR UPDATE;");
 	const close = body.indexOf("SET status = p_status");
@@ -271,7 +273,7 @@ Deno.test("closing a round locks it before testing it, and approves an accepted 
 	);
 });
 
-Deno.test("the session workspace counts the voters eligibleVoterCount counts", () => {
+test("the session workspace counts the voters eligibleVoterCount counts", () => {
 	// Decision #343, ruling C6 D5: one denominator. `eligibleVoterCount` leaves out the host and a
 	// guest (a seat with no account) and keeps optional seats; so do the workspace and the guard.
 	const workspace = flat(functionBody(read(SESSIONS_SQL), "projects.get_session_workspace"));
@@ -300,7 +302,7 @@ Deno.test("the session workspace counts the voters eligibleVoterCount counts", (
 	) assertStringIncludes(guard, term);
 });
 
-Deno.test("the ballot trigger holds the attendee quota and the length rule the planner applies", () => {
+test("the ballot trigger holds the attendee quota and the length rule the planner applies", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.fn_cap_reschedule_proposals");
 	const quota = [...body.matchAll(/v_mine\s*>=\s*(\d+)/g)].map((m) => Number(m[1]));
 	assertEquals(quota, [RESCHEDULE_ATTENDEE_PROPOSALS_MAX]);
@@ -318,7 +320,7 @@ Deno.test("the ballot trigger holds the attendee quota and the length rule the p
 	assert(body.indexOf("FOR UPDATE") < body.indexOf("INTO v_mine"));
 });
 
-Deno.test("every ballot refusal names a planner reason the writer maps back", () => {
+test("every ballot refusal names a planner reason the writer maps back", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.fn_cap_reschedule_proposals");
 	const hints = [...body.matchAll(/HINT = '([a-z_]+)'/g)].map((m) => m[1]);
 	assertEquals(hints, ["duration_changed", "ballot_full", "proposer_quota"]);
@@ -330,7 +332,7 @@ Deno.test("every ballot refusal names a planner reason the writer maps back", ()
 	assertStringIncludes(writer, 'error.message?.includes("ck_proposal_span")');
 });
 
-Deno.test("no stored slot runs past the TypeScript ceiling", () => {
+test("no stored slot runs past the TypeScript ceiling", () => {
 	const table = flat(read(TABLE_SQL));
 	const ceiling = [
 		...table.matchAll(
@@ -340,7 +342,7 @@ Deno.test("no stored slot runs past the TypeScript ceiling", () => {
 	assertEquals(ceiling, [RESCHEDULE_SLOT_MAX_HOURS]);
 });
 
-Deno.test("a courtesy no-show's dials are seeded and read with the same defaults", () => {
+test("a courtesy no-show's dials are seeded and read with the same defaults", () => {
 	// Decision #343, ruling C6 D7, at the weight Decision #419 rules: 2 points, lapsing after 90 days,
 	// one per pair in 30. A default is only a fallback for a missing row, so it must say the same.
 	const body = functionBody(read(FN_SQL), "scheduling.fn_charge_call_no_show");
@@ -453,7 +455,7 @@ function assemble(fixture: SettleFixture): { roster: EventAttendee[]; round: Eve
 const outcome = (r: EventReschedule) =>
 	r.status === "resolved" ? `resolved:${r.resolvedProposalId}` : r.status;
 
-Deno.test("the vote sweep counts the voters eligibleVoterCount counts, and only their ballots", () => {
+test("the vote sweep counts the voters eligibleVoterCount counts, and only their ballots", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_settle_votes"));
 	const seat = [
 		"a.event_id = r.event_id",
@@ -476,7 +478,7 @@ Deno.test("the vote sweep counts the voters eligibleVoterCount counts, and only 
 	assertStringIncludes(read(READER_TS), "votesOfVoters(proposals, roster)");
 });
 
-Deno.test("the vote sweep carries a slot at voteQuorum: strictly more than half", () => {
+test("the vote sweep carries a slot at voteQuorum: strictly more than half", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_settle_votes"));
 	const carry = body.match(/IF v_winner IS NOT NULL AND (\w+) \* (\d+) > (\w+) THEN/);
 	assert(carry, "fn_settle_votes no longer states its majority as `votes * 2 > voters`");
@@ -490,13 +492,13 @@ Deno.test("the vote sweep carries a slot at voteQuorum: strictly more than half"
 	}
 });
 
-Deno.test("the vote sweep's leader is voteTally's, drawn from the ballot isProposalOnBallot draws", () => {
+test("the vote sweep's leader is voteTally's, drawn from the ballot isProposalOnBallot draws", () => {
 	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_settle_votes"));
 	assertStringIncludes(body, "AND (p.proposed_by_role = 'host' OR p.approved)");
 	assertStringIncludes(body, "ORDER BY t.votes DESC, p.starts_at, p.id LIMIT 1;");
 });
 
-Deno.test("the vote sweep takes what settleVote settles, past fn_vote_deadline, under the round lock", () => {
+test("the vote sweep takes what settleVote settles, past fn_vote_deadline, under the round lock", () => {
 	const raw = functionBody(read(FN_SQL), "scheduling.fn_settle_votes");
 	const body = flat(raw);
 	// Every argument has a default, because the job calls it bare; the job's row names it exactly.
@@ -533,7 +535,7 @@ Deno.test("the vote sweep takes what settleVote settles, past fn_vote_deadline, 
 	assertStringIncludes(body, "'scheduling-settle-votes', 'settle_failed', 'error',");
 });
 
-Deno.test("the vote sweep writes the read path's own history line", () => {
+test("the vote sweep writes the read path's own history line", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.fn_settle_votes");
 	const reader = read(READER_TS);
 	for (
@@ -553,7 +555,7 @@ Deno.test("the vote sweep writes the read path's own history line", () => {
 	assertStringIncludes(body, `'${fallback[1]}'`);
 });
 
-Deno.test("settleVote settles every settle_votes.sql fixture the way the SQL sweep must", () => {
+test("settleVote settles every settle_votes.sql fixture the way the SQL sweep must", () => {
 	const fixtures = contractFixtures();
 	assert(fixtures.length >= 10, `only ${fixtures.length} contract fixtures`);
 	const discriminating = ["guest_ballots", "withdrawn_ballot", "host_ballot"];

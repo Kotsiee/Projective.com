@@ -28,6 +28,8 @@ import {
 } from "./demos/payments-model.ts";
 import { faqEntries } from "./faq.ts";
 import { PROTECTION_COPY } from "../components/PaymentProtection.tsx";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const PARAMS_SQL = new URL(
 	"../../../../../supabase/migrations/00005001_seed_platform_params.sql",
@@ -35,7 +37,7 @@ const PARAMS_SQL = new URL(
 );
 
 // #region Parity with the SSOT
-Deno.test("parity: the tiers are @projective/types/projects' FAIR_EXIT_TIERS, in order", () => {
+test("parity: the tiers are @projective/types/projects' FAIR_EXIT_TIERS, in order", () => {
 	assertEquals([...FAIR_EXIT_TIERS], [...SSOT_TIERS]);
 	assertEquals([...DEMO_TIERS], [...SSOT_TIERS], "the demo re-exports the same tiers");
 	for (let n = -1; n <= 101; n++) {
@@ -43,7 +45,7 @@ Deno.test("parity: the tiers are @projective/types/projects' FAIR_EXIT_TIERS, in
 	}
 });
 
-Deno.test("parity: the floors are the SSOT's FairExitFloorTier, and the demo's floor is one of them", () => {
+test("parity: the floors are the SSOT's FairExitFloorTier, and the demo's floor is one of them", () => {
 	for (let n = -1; n <= 101; n++) {
 		assertEquals(
 			(FAIR_EXIT_FLOOR_TIERS as readonly number[]).includes(n),
@@ -54,8 +56,8 @@ Deno.test("parity: the floors are the SSOT's FairExitFloorTier, and the demo's f
 	assert(SsotFloorTier.safeParse(FAIR_EXIT_DEMO_FLOOR).success);
 });
 
-Deno.test("parity: the contest window is the seeded fair_exit_contest_hours", async () => {
-	const sql = await Deno.readTextFile(PARAMS_SQL);
+test("parity: the contest window is the seeded fair_exit_contest_hours", async () => {
+	const sql = await readFile(PARAMS_SQL, "utf8");
 	const seeded = sql.match(/'fair_exit_contest_hours',\s*'(\d+)'::jsonb/);
 	assert(seeded, "fair_exit_contest_hours is seeded");
 	assertEquals(CONTEST_WINDOW_HOURS, Number(seeded[1]));
@@ -64,7 +66,7 @@ Deno.test("parity: the contest window is the seeded fair_exit_contest_hours", as
 // #endregion
 
 // #region The rule, as the landing says it
-Deno.test("a client only raises the floor: the tiers offered over a floor are the ones at or above it", () => {
+test("a client only raises the floor: the tiers offered over a floor are the ones at or above it", () => {
 	assertEquals(tiersFrom(0), [0, 25, 50, 75, 100]);
 	assertEquals(tiersFrom(50), [50, 75, 100]);
 	assertEquals(tiersFrom(100), [100]);
@@ -76,7 +78,7 @@ Deno.test("a client only raises the floor: the tiers offered over a floor are th
 /** A tier set other than the SSOT's, written out: the old 25/50/75 pick above all. */
 const STALE_TIERS = /\b25%, 50%,? or 75%|\b25, 50 (or|and) 75\b/;
 
-Deno.test("no landing surface restates another tier set or a refund 'straight back'", () => {
+test("no landing surface restates another tier set or a refund 'straight back'", () => {
 	const text = [
 		...paymentsFrames(500).flatMap((frame) => frame.lines),
 		...paymentsFrames(null).flatMap((frame) => frame.lines),

@@ -10,6 +10,8 @@ import {
 	sendNewsletterConfirmation,
 	topicPhrase,
 } from "./newsletter-mailer.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The newsletter's confirmation mail (PRD-E11): the confirm link and the RFC 8058 pair, and nothing
@@ -19,14 +21,14 @@ import {
 const APP = "https://app.example.test/";
 const TOKEN = "0b0e7d5c-34a1-4b7a-9d61-2f1f5c2e9a10";
 
-Deno.test("the links: the confirm page and the one-click endpoint, on the app origin", () => {
+test("the links: the confirm page and the one-click endpoint, on the app origin", () => {
 	assertEquals(newsletterLinks(APP, TOKEN), {
 		confirm: `https://app.example.test/newsletter/confirm?token=${TOKEN}`,
 		unsubscribe: `https://app.example.test/api/newsletter/unsubscribe?token=${TOKEN}`,
 	});
 });
 
-Deno.test("the mail carries the link, the topic names and the List-Unsubscribe pair, and nothing else", () => {
+test("the mail carries the link, the topic names and the List-Unsubscribe pair, and nothing else", () => {
 	const links = newsletterLinks(APP, TOKEN);
 	const message = newsletterConfirmationMessage(
 		"reader@example.com",
@@ -51,7 +53,7 @@ Deno.test("the mail carries the link, the topic names and the List-Unsubscribe p
 	});
 });
 
-Deno.test("the send hands the transport that message, and development logs the link instead", async () => {
+test("the send hands the transport that message, and development logs the link instead", async () => {
 	const sent: MailMessage[] = [];
 	const transport: MailTransport = {
 		send: (message) => {
@@ -82,7 +84,7 @@ Deno.test("the send hands the transport that message, and development logs the l
 	]);
 });
 
-Deno.test("topic names read as one phrase", () => {
+test("topic names read as one phrase", () => {
 	assertEquals(topicPhrase(["general"]), "The Projective newsletter");
 	assertEquals(
 		topicPhrase(["changelog", "general"]),
@@ -91,7 +93,7 @@ Deno.test("topic names read as one phrase", () => {
 });
 
 // #region The newsletter's own sender (#480 (a), PRD-E14)
-Deno.test("a sender is one address, with or without a display name, and nothing that could inject", () => {
+test("a sender is one address, with or without a display name, and nothing that could inject", () => {
 	assert(isNewsletterSender("Projective <news@news.example.com>"));
 	assert(isNewsletterSender("news@news.example.com"));
 	assert(!isNewsletterSender(null));
@@ -101,7 +103,7 @@ Deno.test("a sender is one address, with or without a display name, and nothing 
 	assert(!isNewsletterSender("a@b.co, c@d.co"));
 });
 
-Deno.test("the sender param is read once a minute, and a malformed one reads as unset", async () => {
+test("the sender param is read once a minute, and a malformed one reads as unset", async () => {
 	let reads = 0;
 	const read = (value: unknown) => () => {
 		reads++;
@@ -121,10 +123,10 @@ Deno.test("the sender param is read once a minute, and a malformed one reads as 
 	assertEquals(await newsletterSender(() => Promise.reject(new Error("down")), t0 + 240_000), null);
 });
 
-Deno.test("with a key, newsletter mail leaves from the newsletter's sender, else MAIL_FROM with one warning", async () => {
-	const keep = ["RESEND_API_KEY", "MAIL_FROM"].map((k) => [k, Deno.env.get(k)] as const);
-	Deno.env.set("RESEND_API_KEY", "re_test_key");
-	Deno.env.set("MAIL_FROM", "Projective <no-reply@notify.example.com>");
+test("with a key, newsletter mail leaves from the newsletter's sender, else MAIL_FROM with one warning", async () => {
+	const keep = ["RESEND_API_KEY", "MAIL_FROM"].map((k) => [k, process.env[k]] as const);
+	process.env.RESEND_API_KEY = "re_test_key";
+	process.env.MAIL_FROM = "Projective <no-reply@notify.example.com>";
 	const sentFrom: string[] = [];
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = ((_: unknown, init?: RequestInit) => {
@@ -150,7 +152,7 @@ Deno.test("with a key, newsletter mail leaves from the newsletter's sender, else
 		assert(!warnings[0].includes("@"));
 	} finally {
 		globalThis.fetch = realFetch;
-		for (const [k, v] of keep) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+		for (const [k, v] of keep) v === undefined ? delete process.env[k] : (process.env[k] = v);
 	}
 });
 // #endregion

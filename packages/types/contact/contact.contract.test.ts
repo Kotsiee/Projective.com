@@ -27,10 +27,12 @@ import {
 	ContactSecurityReport,
 	ContactSupportTopic,
 } from "./intake.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const MIGRATIONS = new URL("../../../supabase/migrations/", import.meta.url);
 const read = (file: string) =>
-	Deno.readTextFileSync(new URL(file, MIGRATIONS)).replace(/\r\n/g, "\n");
+	readFileSync(new URL(file, MIGRATIONS), "utf8").replace(/\r\n/g, "\n");
 
 const TABLES = read("00000013_tables_ops.sql");
 const DOOR = read("00001655_functions_ops_contact.sql");
@@ -45,19 +47,19 @@ function checkValues(sql: string, constraint: string): string[] {
 	return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-Deno.test("intents: the table's CHECK and the writer's guard are CONTACT_INTENTS", () => {
+test("intents: the table's CHECK and the writer's guard are CONTACT_INTENTS", () => {
 	assertEquals(checkValues(TABLES, "contact_requests_intent_check"), [...CONTACT_INTENTS]);
 	const guard = /p_intent NOT IN \(([^)]*)\)/.exec(DOOR);
 	assert(guard, "the writer's intent guard");
 	assertEquals([...guard[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), [...CONTACT_INTENTS]);
 });
 
-Deno.test("statuses: the table's CHECK is CONTACT_REQUEST_STATUSES", () => {
+test("statuses: the table's CHECK is CONTACT_REQUEST_STATUSES", () => {
 	assertEquals(checkValues(TABLES, "contact_requests_status_check"), [...CONTACT_REQUEST_STATUSES]);
 	assert(/status text NOT NULL DEFAULT 'backlog'/.test(TABLES), "a request arrives in backlog");
 });
 
-Deno.test("transitions: the record guard allows exactly CONTACT_STATUS_TRANSITIONS", () => {
+test("transitions: the record guard allows exactly CONTACT_STATUS_TRANSITIONS", () => {
 	const allowed = new Map<string, string[]>();
 	for (
 		const m of DOOR.matchAll(/OLD\.status = '(\w+)' AND NEW\.status (?:IN \(([^)]*)\)|= '(\w+)')/g)
@@ -72,7 +74,7 @@ Deno.test("transitions: the record guard allows exactly CONTACT_STATUS_TRANSITIO
 	}
 });
 
-Deno.test("reference: the table's CHECK and the generator's alphabet are the TypeScript twin's", () => {
+test("reference: the table's CHECK and the generator's alphabet are the TypeScript twin's", () => {
 	const check = /contact_requests_reference_check CHECK \(reference ~ '([^']+)'\)/.exec(TABLES);
 	assert(check, "reference CHECK");
 	assertEquals(check[1], CONTACT_REFERENCE_PATTERN.source);
@@ -81,7 +83,7 @@ Deno.test("reference: the table's CHECK and the generator's alphabet are the Typ
 	assertEquals(alphabet[1], CONTACT_REFERENCE_ALPHABET);
 });
 
-Deno.test("payload keys: the writer's whitelist per intent is CONTACT_PAYLOAD_KEYS", () => {
+test("payload keys: the writer's whitelist per intent is CONTACT_PAYLOAD_KEYS", () => {
 	const block = /v_allowed := CASE p_intent([\s\S]*?)END;/.exec(DOOR);
 	assert(block, "the whitelist");
 	const lists = new Map<string, string[]>();
@@ -96,7 +98,7 @@ Deno.test("payload keys: the writer's whitelist per intent is CONTACT_PAYLOAD_KE
 	}
 });
 
-Deno.test("limits: message, name, email and attachment counts match the writer and the table", () => {
+test("limits: message, name, email and attachment counts match the writer and the table", () => {
 	assert(DOOR.includes(`< ${CONTACT_LIMITS.messageMin}`), "message minimum");
 	assert(DOOR.includes(`> ${CONTACT_LIMITS.messageMax}`), "message maximum");
 	assert(TABLES.includes(`BETWEEN 1 AND ${CONTACT_LIMITS.messageMax}`), "message CHECK");
@@ -108,7 +110,7 @@ Deno.test("limits: message, name, email and attachment counts match the writer a
 	assert(DOOR.includes(`cardinality(v_ids) > ${CONTACT_LIMITS.attachments}`), "attachments");
 });
 
-Deno.test("ceilings: the writer's hourly PR429 limits are CONTACT_DB_CEILINGS", () => {
+test("ceilings: the writer's hourly PR429 limits are CONTACT_DB_CEILINGS", () => {
 	assert(
 		DOOR.includes(`IF v_recent >= ${CONTACT_DB_CEILINGS.perEmailPerHour} THEN`),
 		"per address",
@@ -131,7 +133,7 @@ function declaredList(name: string): string[] {
 	return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-Deno.test("closed choices: the writer's lists are the SSOT's, value for value", () => {
+test("closed choices: the writer's lists are the SSOT's, value for value", () => {
 	assertEquals(declaredList("v_company_sizes"), CONTACT_COMPANY_SIZES.map((o) => o.value));
 	assertEquals(declaredList("v_company_sizes"), [...ContactCompanySize.options]);
 	assertEquals(declaredList("v_budgets"), CONTACT_BUDGETS.map((o) => o.value));
@@ -146,7 +148,7 @@ Deno.test("closed choices: the writer's lists are the SSOT's, value for value", 
 	]);
 });
 
-Deno.test("field values: the writer caps each free-text key at the SSOT's limit", () => {
+test("field values: the writer caps each free-text key at the SSOT's limit", () => {
 	assert(
 		DOOR.includes(
 			`pg_catalog.btrim(p_payload ->> 'company')) NOT BETWEEN 1 AND ${CONTACT_LIMITS.company}`,
@@ -169,7 +171,7 @@ Deno.test("field values: the writer caps each free-text key at the SSOT's limit"
 	assert(DOOR.includes("WHERE k NOT IN ('slug', 'title', 'format')"), "engagement keys");
 });
 
-Deno.test("sender: a request is keyed on the identity, so an account mid-/join can send one", () => {
+test("sender: a request is keyed on the identity, so an account mid-/join can send one", () => {
 	assert(
 		/contact_requests_user_id_fkey FOREIGN KEY \(user_id\) REFERENCES auth\.users \(id\) ON DELETE SET NULL/
 			.test(TABLES),
@@ -177,7 +179,7 @@ Deno.test("sender: a request is keyed on the identity, so an account mid-/join c
 	);
 });
 
-Deno.test("bucket: the seed row is BUCKETS.contact", () => {
+test("bucket: the seed row is BUCKETS.contact", () => {
 	const m = /VALUES \(\s*'contact',\s*'contact',\s*(true|false),\s*(\d+),\s*ARRAY\[([^\]]*)\]/.exec(
 		BUCKET_SEED,
 	);
@@ -189,7 +191,7 @@ Deno.test("bucket: the seed row is BUCKETS.contact", () => {
 	]);
 });
 
-Deno.test("files.asset_purpose carries `contact`, member for member with AssetPurpose", () => {
+test("files.asset_purpose carries `contact`, member for member with AssetPurpose", () => {
 	const m = /CREATE TYPE files\.asset_purpose AS ENUM \(([^)]*)\);/.exec(ENUMS);
 	assert(m, "asset_purpose");
 	assertEquals([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), [...AssetPurpose.options]);

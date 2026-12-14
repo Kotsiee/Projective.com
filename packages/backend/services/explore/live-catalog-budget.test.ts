@@ -29,6 +29,8 @@ import {
 	setCatalogBudgetForTesting,
 	setCatalogReaderForTesting,
 } from "./live-catalog.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-catalog-budget_test — every catalogue load is measured (Decision #341, ruling E1 Q12): its
@@ -240,7 +242,7 @@ async function marketplace(units: number): Promise<Catalog> {
 }
 // #endregion
 
-Deno.test("measureCatalog — counts each item type and the rows held beside the items", async () => {
+test("measureCatalog — counts each item type and the rows held beside the items", async () => {
 	const catalog = await marketplace(1);
 	const m = measureCatalog(catalog, 12);
 	assertEquals(m.items.services, 5);
@@ -257,7 +259,7 @@ Deno.test("measureCatalog — counts each item type and the rows held beside the
 	assertEquals(m.at, catalog.loadedAt);
 });
 
-Deno.test("catalogBytes — the UTF-8 length of the load's JSON, written one element at a time", async () => {
+test("catalogBytes — the UTF-8 length of the load's JSON, written one element at a time", async () => {
 	const catalog = await marketplace(3);
 	assertEquals(catalogBytes(catalog), new TextEncoder().encode(catalogJson(catalog)).length);
 	const multibyte = {
@@ -267,7 +269,7 @@ Deno.test("catalogBytes — the UTF-8 length of the load's JSON, written one ele
 	assertEquals(catalogBytes(multibyte), new TextEncoder().encode(catalogJson(multibyte)).length);
 });
 
-Deno.test("catalogBytes — a shared object is counted once, as it is held once", async () => {
+test("catalogBytes — a shared object is counted once, as it is held once", async () => {
 	const catalog = await marketplace(2);
 	const json = JSON.parse(catalogJson(catalog));
 	assertEquals(json.byId.length, catalog.items.length);
@@ -288,7 +290,7 @@ Deno.test("catalogBytes — a shared object is counted once, as it is held once"
 	assert(catalogBytes(catalog) < new TextEncoder().encode(doubled).length * 0.75);
 });
 
-Deno.test("measureCatalog — counts and size grow with the marketplace", async () => {
+test("measureCatalog — counts and size grow with the marketplace", async () => {
 	const one = measureCatalog(await marketplace(1), 0);
 	const ten = measureCatalog(await marketplace(10), 0);
 	for (const [type, n] of Object.entries(one.items)) {
@@ -299,7 +301,7 @@ Deno.test("measureCatalog — counts and size grow with the marketplace", async 
 	assertAlmostEquals(ten.bytes / one.bytes, 10, 1.5);
 });
 
-Deno.test("loadCatalog — a load past max_rows records its measure", async () => {
+test("loadCatalog — a load past max_rows records its measure", async () => {
 	const units = Math.ceil((PAGE_ROWS + 1) / PUBLISHED.length);
 	const source = await marketplace(units);
 	assertEquals(source.items.filter((i) => i.type === "services").length, units * 5);
@@ -347,11 +349,11 @@ const HOUR = 3_600_000;
 /** 2026-12-11 09:00 UTC. */
 const MORNING = Date.UTC(2026, 11, 11, 9);
 
-Deno.test("CATALOG_BUDGET — the ruled budget: 32 MiB of JSON, or a 1 s p95 over twelve loads", () => {
+test("CATALOG_BUDGET — the ruled budget: 32 MiB of JSON, or a 1 s p95 over twelve loads", () => {
 	assertEquals({ ...CATALOG_BUDGET }, { bytes: 32 * 1024 * 1024, reloadP95Ms: 1000, window: 12 });
 });
 
-Deno.test("reloadP95 — interpolated between the two nearest ranks", () => {
+test("reloadP95 — interpolated between the two nearest ranks", () => {
 	assertEquals(reloadP95([]), 0);
 	assertEquals(reloadP95([420]), 420);
 	const ramp = Array.from({ length: 12 }, (_, i) => (i + 1) * 100);
@@ -361,7 +363,7 @@ Deno.test("reloadP95 — interpolated between the two nearest ranks", () => {
 	assertEquals(reloadP95([...Array(10).fill(100), 1000, 1000]), 1000, "two slow loads set it");
 });
 
-Deno.test("catalogBudgetBreaches — the size at its budget, the p95 once the window is full", () => {
+test("catalogBudgetBreaches — the size at its budget, the p95 once the window is full", () => {
 	const budget = CATALOG_BUDGET;
 	assertEquals(catalogBudgetBreaches(measureOf(budget.bytes - 1), []), []);
 	assertEquals(catalogBudgetBreaches(measureOf(budget.bytes), []), [
@@ -383,7 +385,7 @@ Deno.test("catalogBudgetBreaches — the size at its budget, the p95 once the wi
 	);
 });
 
-Deno.test("loadCatalog — past the budget, the isolate warns once that day and once the next", async () => {
+test("loadCatalog — past the budget, the isolate warns once that day and once the next", async () => {
 	const source = await marketplace(2);
 	const bytes = catalogBytes({ ...source, loadedAt: MORNING });
 	const warnings: { message: string; breaches: CatalogBudgetBreach[] }[] = [];
@@ -418,7 +420,7 @@ Deno.test("loadCatalog — past the budget, the isolate warns once that day and 
 	}
 });
 
-Deno.test("loadCatalog — a slow window of reloads warns, naming the p95", async () => {
+test("loadCatalog — a slow window of reloads warns, naming the p95", async () => {
 	const source = await marketplace(1);
 	const warnings: CatalogBudgetBreach[][] = [];
 	setCatalogReaderForTesting(() =>
@@ -446,12 +448,12 @@ Deno.test("loadCatalog — a slow window of reloads warns, naming the p95", asyn
 	}
 });
 
-Deno.test("loadCatalog — by default the warning goes to the ops log as a server warning", async () => {
+test("loadCatalog — by default the warning goes to the ops log as a server warning", async () => {
 	const source = await marketplace(1);
 	const lines: string[] = [];
 	const warn = console.warn;
-	const live = Deno.env.get("LOGGING_BACKEND_LIVE");
-	Deno.env.set("LOGGING_BACKEND_LIVE", "false");
+	const live = process.env.LOGGING_BACKEND_LIVE;
+	process.env.LOGGING_BACKEND_LIVE = "false";
 	console.warn = (...args: unknown[]) => lines.push(args.map(String).join(" "));
 	const load = reloader(source);
 	try {
@@ -463,8 +465,8 @@ Deno.test("loadCatalog — by default the warning goes to the ops log as a serve
 		assert(budgetLines[0].includes("past its in-isolate budget"));
 	} finally {
 		console.warn = warn;
-		if (live === undefined) Deno.env.delete("LOGGING_BACKEND_LIVE");
-		else Deno.env.set("LOGGING_BACKEND_LIVE", live);
+		if (live === undefined) delete process.env.LOGGING_BACKEND_LIVE;
+		else process.env.LOGGING_BACKEND_LIVE = live;
 		setCatalogBudgetForTesting(null);
 		setCatalogReaderForTesting(null);
 		primeCatalogForTesting(null);

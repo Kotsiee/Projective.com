@@ -5,6 +5,7 @@ import {
 	hostDownloadGate,
 	pendingRiskyDownload,
 } from "./download-risk-gate.ts";
+import { test } from "@projective/testing";
 
 /** Run `body` with `globalThis.confirm` answering `answer`, recording what it was asked. */
 async function withConfirm(
@@ -24,7 +25,7 @@ async function withConfirm(
 	}
 }
 
-Deno.test("a download with no reason to ask goes ahead without a question", async () => {
+test("a download with no reason to ask goes ahead without a question", async () => {
 	await withConfirm(false, async (asked) => {
 		assertEquals(await confirmRiskyDownload(null, "brief.pdf"), true);
 		assertEquals(await confirmFileDownload({ name: "brief.pdf" }), true);
@@ -32,7 +33,7 @@ Deno.test("a download with no reason to ask goes ahead without a question", asyn
 	});
 });
 
-Deno.test("with no bridge on the page, the browser's own prompt asks, never a silent download", async () => {
+test("with no bridge on the page, the browser's own prompt asks, never a silent download", async () => {
 	await withConfirm(false, async (asked) => {
 		assertEquals(await confirmFileDownload({ name: "deploy.ps1" }), false);
 		assertEquals(asked.length, 1);
@@ -41,7 +42,7 @@ Deno.test("with no bridge on the page, the browser's own prompt asks, never a si
 	});
 });
 
-Deno.test("with the bridge hosting, the question waits on its answer, and a second replaces the first", async () => {
+test("with the bridge hosting, the question waits on its answer, and a second replaces the first", async () => {
 	const release = hostDownloadGate();
 	try {
 		const first = confirmRiskyDownload("encrypted", "brief.zip");
@@ -59,7 +60,7 @@ Deno.test("with the bridge hosting, the question waits on its answer, and a seco
 	}
 });
 
-Deno.test("the bridge unmounting cancels the question it was showing", async () => {
+test("the bridge unmounting cancels the question it was showing", async () => {
 	const release = hostDownloadGate();
 	const answer = confirmRiskyDownload("runs_code", "site.html");
 	release();

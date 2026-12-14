@@ -18,6 +18,7 @@ import {
 	UNSAVED_PRESET_ID,
 	upcomingWindowCount,
 } from "./availability-model.ts";
+import { test } from "@projective/testing";
 
 function preset(id: string, patch: Partial<AvailabilityPreset> = {}): AvailabilityPreset {
 	const [general] = SCHEDULE_TEMPLATES;
@@ -43,11 +44,11 @@ const FORK = preset("fork", { scope: "service", blueprintId: "bp-1", name: "Gene
 const ARCHIVED = preset("old", { archivedAt: "2026-09-01T00:00:00Z" });
 const ALL = [VIP, FORK, ARCHIVED, DEFAULT];
 
-Deno.test("the library lists live library presets, the default first", () => {
+test("the library lists live library presets, the default first", () => {
 	assertEquals(libraryPresets(ALL).map((p) => p.id), ["general", "vip"]);
 });
 
-Deno.test("a listing books against its binding, else the default, else nothing", () => {
+test("a listing books against its binding, else the default, else nothing", () => {
 	const bound: ListingAvailabilityBinding = { mode: "preset", presetId: "vip", presetName: "VIP" };
 	assertEquals(effectivePreset(bound, ALL)?.id, "vip");
 	assertEquals(
@@ -58,7 +59,7 @@ Deno.test("a listing books against its binding, else the default, else nothing",
 	assertEquals(effectivePreset(null, [VIP]), null);
 });
 
-Deno.test("the binding line names a linked or a forked binding", () => {
+test("the binding line names a linked or a forked binding", () => {
 	assertEquals(bindingView({ mode: "default", presetId: null, presetName: "General" }, DEFAULT), {
 		mode: "linked",
 		presetName: "General",
@@ -75,7 +76,7 @@ Deno.test("the binding line names a linked or a forked binding", () => {
 	assertEquals(bindingView(null, null), null);
 });
 
-Deno.test("saveInputOf creates an unsaved preset, re-scopes a fork, and refuses a broken rule", () => {
+test("saveInputOf creates an unsaved preset, re-scopes a fork, and refuses a broken rule", () => {
 	const starter = starterPreset("Europe/London");
 	assertEquals(starter.id, UNSAVED_PRESET_ID);
 	const created = saveInputOf(starter);
@@ -111,12 +112,12 @@ Deno.test("saveInputOf creates an unsaved preset, re-scopes a fork, and refuses 
 	assertEquals(refused.message, "The end date is before the start date.");
 });
 
-Deno.test("upcoming windows count working-hours spans in the next 30 days", () => {
+test("upcoming windows count working-hours spans in the next 30 days", () => {
 	assertEquals(upcomingWindowCount(DEFAULT, TODAY), 22);
 	assertEquals(upcomingWindowCount({ timezone: "Europe/London", rules: [] }, TODAY), 0);
 });
 
-Deno.test("the strip shows each day's working hours in the preset's zone", () => {
+test("the strip shows each day's working hours in the preset's zone", () => {
 	const days = stripDays(DEFAULT, TODAY, 5);
 	assertEquals(days.map((d) => `${d.weekday} ${d.day} ${d.hours}`), [
 		"Wed 14 09:00–17:30",
@@ -131,7 +132,7 @@ Deno.test("the strip shows each day's working hours in the preset's zone", () =>
 	);
 });
 
-Deno.test("the mirror note speaks only when the profile copy is partial", () => {
+test("the mirror note speaks only when the profile copy is partial", () => {
 	assertEquals(mirroredNote(null), null);
 	assertEquals(mirroredNote({ full: true }), null);
 	assert(mirroredNote({ full: false })?.includes("weekly part"));

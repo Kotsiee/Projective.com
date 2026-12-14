@@ -8,12 +8,13 @@ import {
 	SessionPlanVersionFileSchema,
 } from "./session-files.ts";
 import { SessionFileRevealPolicy } from "../explore/stored.ts";
+import { test } from "@projective/testing";
 
 // The shapes below are what projects.session_files, projects.session_file_location and a frozen
 // manifest hold (00001155 region 17, 00001170; Decision #638), key for key.
 const FILE_ID = "11111111-1111-4111-8111-111111111111";
 
-Deno.test("a frozen manifest entry parses as the freeze writes it", () => {
+test("a frozen manifest entry parses as the freeze writes it", () => {
 	assert(
 		SessionPlanVersionFileSchema.safeParse({
 			fileId: FILE_ID,
@@ -27,7 +28,7 @@ Deno.test("a frozen manifest entry parses as the freeze writes it", () => {
 	);
 });
 
-Deno.test("an attendee's list and a host's list parse as the door answers them", () => {
+test("an attendee's list and a host's list parse as the door answers them", () => {
 	const attendee = SessionFilesSchema.parse({
 		role: "attendee",
 		files: [{
@@ -59,7 +60,7 @@ Deno.test("an attendee's list and a host's list parse as the door answers them",
 	assertEquals(host.role, "host");
 });
 
-Deno.test("a location names its frozen version and the file", () => {
+test("a location names its frozen version and the file", () => {
 	assert(
 		SessionFileLocationSchema.safeParse({
 			versionId: FILE_ID,
@@ -76,7 +77,7 @@ Deno.test("a location names its frozen version and the file", () => {
 	);
 });
 
-Deno.test("every policy has its label and its hint, and the file address is the route's", () => {
+test("every policy has its label and its hint, and the file address is the route's", () => {
 	for (const policy of SessionFileRevealPolicy.options) {
 		assert(SESSION_FILE_POLICY_LABEL[policy].length > 0);
 		assert(SESSION_FILE_POLICY_HINT[policy].length > 0);

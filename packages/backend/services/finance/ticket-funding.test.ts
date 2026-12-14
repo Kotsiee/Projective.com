@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { BoardCardSchema, TicketStageRefSchema } from "@projective/types/projects";
 import { fixtureTicketQuote, ticketFundingQuoteOf } from "./ticket-funding.ts";
+import { test } from "@projective/testing";
 
 /*
  * The ticket funding quote (Decision #428): the database row mapped onto the SSOT, and the dev fixture
@@ -52,7 +53,7 @@ function card(over: Record<string, unknown> = {}) {
 }
 // #endregion
 
-Deno.test("fixture: a New ticket's first stage is held now, and each later stage can be prepaid (#430)", () => {
+test("fixture: a New ticket's first stage is held now, and each later stage can be prepaid (#430)", () => {
 	const quote = fixtureTicketQuote(card(), "project", "prj-1");
 	assertEquals(quote.fundingStageId, "a");
 	assertEquals(quote.amount.minor, 40_000);
@@ -64,7 +65,7 @@ Deno.test("fixture: a New ticket's first stage is held now, and each later stage
 	assertEquals([quote.blocked, quote.escrowTtlHours, quote.engagement], [null, 168, "project"]);
 });
 
-Deno.test("fixture: a held stage and a prepaid one are paid for; the rest stays fundable", () => {
+test("fixture: a held stage and a prepaid one are paid for; the rest stays fundable", () => {
 	const funding = {
 		state: "funded",
 		amountMinor: 40_000,
@@ -94,14 +95,14 @@ Deno.test("fixture: a held stage and a prepaid one are paid for; the rest stays 
 	assertEquals(all.blocked, "paid");
 });
 
-Deno.test("fixture: a service waits 120h; a ticket in its second stage shows the first as done", () => {
+test("fixture: a service waits 120h; a ticket in its second stage shows the first as done", () => {
 	const quote = fixtureTicketQuote(card({ stageId: "b", status: "todo" }), "service", "prj-1");
 	assertEquals(quote.escrowTtlHours, 120);
 	assertEquals(quote.stages.map((s) => s.phase), ["done", "now"]);
 	assertEquals(quote.amount.minor, 60_000);
 });
 
-Deno.test("fixture: blocked in fund_ticket's order", () => {
+test("fixture: blocked in fund_ticket's order", () => {
 	assertEquals(
 		fixtureTicketQuote(card({ hasDescription: false }), "project", "p").blocked,
 		"description",
@@ -123,7 +124,7 @@ Deno.test("fixture: blocked in fund_ticket's order", () => {
 	assertEquals(held.stages[0].phase, "funded");
 });
 
-Deno.test("the database row maps onto the SSOT, failing closed on an unknown block", () => {
+test("the database row maps onto the SSOT, failing closed on an unknown block", () => {
 	const quote = ticketFundingQuoteOf({
 		project_id: "p-uuid",
 		ticket_id: "t-uuid",

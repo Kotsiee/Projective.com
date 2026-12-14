@@ -7,14 +7,15 @@ import {
 	LOCALE_PARENT,
 	SUPPORTED_LOCALES,
 } from "./locales.ts";
+import { test } from "@projective/testing";
 
-Deno.test("SUPPORTED_LOCALES: seven base languages and four regional variants, en-GB first", () => {
+test("SUPPORTED_LOCALES: seven base languages and four regional variants, en-GB first", () => {
 	assertEquals(SUPPORTED_LOCALES.length, 11);
 	assertEquals(SUPPORTED_LOCALES[0], BASE_LOCALE);
 	assertEquals(Object.keys(LOCALE_PARENT).sort(), [...SUPPORTED_LOCALES].sort());
 });
 
-Deno.test("fallbackChain: every chain is the work order's, ending at en-GB", () => {
+test("fallbackChain: every chain is the work order's, ending at en-GB", () => {
 	assertEquals(fallbackChain("en-GB"), ["en-GB"]);
 	assertEquals(fallbackChain("en-US"), ["en-US", "en-GB"]);
 	assertEquals(fallbackChain("en-CA"), ["en-CA", "en-GB"]);
@@ -28,7 +29,7 @@ Deno.test("fallbackChain: every chain is the work order's, ending at en-GB", () 
 	}
 });
 
-Deno.test("isLocaleCode: only the exact spelling of a dictionary locale", () => {
+test("isLocaleCode: only the exact spelling of a dictionary locale", () => {
 	assertEquals(isLocaleCode("es-419"), true);
 	assertEquals(isLocaleCode("ar"), true);
 	assertEquals(isLocaleCode("ar-AE"), false);
@@ -36,14 +37,14 @@ Deno.test("isLocaleCode: only the exact spelling of a dictionary locale", () => 
 	assertEquals(isLocaleCode(undefined), false);
 });
 
-Deno.test("dictionaryLocaleFor: an exact dictionary locale, case and underscore ignored", () => {
+test("dictionaryLocaleFor: an exact dictionary locale, case and underscore ignored", () => {
 	assertEquals(dictionaryLocaleFor("fr-CA"), "fr-CA");
 	assertEquals(dictionaryLocaleFor(" en_us "), "en-US");
 	assertEquals(dictionaryLocaleFor("ES-419"), "es-419");
 	assertEquals(dictionaryLocaleFor("ar"), "ar");
 });
 
-Deno.test("dictionaryLocaleFor: every offered formatting locale reads its nearest dictionary", () => {
+test("dictionaryLocaleFor: every offered formatting locale reads its nearest dictionary", () => {
 	assertEquals(dictionaryLocaleFor("es-MX"), "es-419");
 	assertEquals(dictionaryLocaleFor("es-US"), "es-419");
 	assertEquals(dictionaryLocaleFor("es-AR"), "es-419");
@@ -58,7 +59,7 @@ Deno.test("dictionaryLocaleFor: every offered formatting locale reads its neares
 	assertEquals(dictionaryLocaleFor("de-AT"), "de-DE");
 });
 
-Deno.test("dictionaryLocaleFor: a language with no dictionary, junk or nothing reads en-GB", () => {
+test("dictionaryLocaleFor: a language with no dictionary, junk or nothing reads en-GB", () => {
 	assertEquals(dictionaryLocaleFor("nl-NL"), "en-GB");
 	assertEquals(dictionaryLocaleFor("ja-JP"), "en-GB");
 	assertEquals(dictionaryLocaleFor("he-IL"), "en-GB");

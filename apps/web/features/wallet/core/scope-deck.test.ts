@@ -16,6 +16,7 @@ import {
 	stepForKey,
 	swipeOutcome,
 } from "./scope-deck.ts";
+import { test } from "@projective/testing";
 
 const money = (minor: number): MoneyAggregate => ({
 	minor,
@@ -48,18 +49,18 @@ function switcher(accounts: WalletRef[], active: WalletRef = accounts[0]): Walle
 	return { active, accounts, aggregate: ALL, requested: w, resolved: w };
 }
 
-Deno.test("scopeDeck lists the personal wallet first, then the vaults, then the rollup", () => {
+test("scopeDeck lists the personal wallet first, then the vaults, then the rollup", () => {
 	const deck = scopeDeck(switcher([TEAM, PERSONAL, BUSINESS], TEAM));
 	assertEquals(deck.map(deckParam), ["personal", "team:t1", "business:b1", "aggregate"]);
 });
 
-Deno.test("scopeDeck offers no rollup over a single account unless the rollup is on screen", () => {
+test("scopeDeck offers no rollup over a single account unless the rollup is on screen", () => {
 	assertEquals(scopeDeck(switcher([PERSONAL])).map(deckParam), ["personal"]);
 	assertEquals(showsAggregate(switcher([PERSONAL], ALL)), true);
 	assertEquals(scopeDeck(switcher([PERSONAL], ALL)).map(deckParam), ["personal", "aggregate"]);
 });
 
-Deno.test("deckPosition wraps at both ends, so both chevrons always lead somewhere", () => {
+test("deckPosition wraps at both ends, so both chevrons always lead somewhere", () => {
 	const deck = scopeDeck(switcher([PERSONAL, TEAM, BUSINESS]));
 	const first = deckPosition(deck, "personal");
 	assertEquals([first.index, first.count], [0, 4]);
@@ -69,14 +70,14 @@ Deno.test("deckPosition wraps at both ends, so both chevrons always lead somewhe
 	assertEquals(last.next && deckParam(last.next), "personal");
 });
 
-Deno.test("deckPosition has no neighbours with a single wallet, and falls back to the first", () => {
+test("deckPosition has no neighbours with a single wallet, and falls back to the first", () => {
 	const lone = deckPosition(scopeDeck(switcher([PERSONAL])), "personal");
 	assertEquals([lone.prev, lone.next, lone.count], [null, null, 1]);
 	const unknown = deckPosition(scopeDeck(switcher([PERSONAL, TEAM])), "team:gone");
 	assertEquals(unknown.index, 0);
 });
 
-Deno.test("scopeHref keeps the page, the display currency and a non-default window", () => {
+test("scopeHref keeps the page, the display currency and a non-default window", () => {
 	assertEquals(
 		scopeHref(TEAM, "analytics", "GBP", "3m"),
 		"/wallet/analytics?w=team%3At1&display=GBP&flow=3m",
@@ -88,7 +89,7 @@ Deno.test("scopeHref keeps the page, the display currency and a non-default wind
 	assertEquals(neighbourOf(at, "prev")?.name, "All accounts");
 });
 
-Deno.test("swipeOutcome commits past the share or on a flick, mirrored under RTL", () => {
+test("swipeOutcome commits past the share or on a flick, mirrored under RTL", () => {
 	const width = 400;
 	assertEquals(swipeOutcome({ dx: -120, width, velocity: 0, rtl: false }), "next");
 	assertEquals(swipeOutcome({ dx: 120, width, velocity: 0, rtl: false }), "prev");
@@ -105,14 +106,14 @@ Deno.test("swipeOutcome commits past the share or on a flick, mirrored under RTL
 	assertEquals(swipeOutcome({ dx: Number.NaN, width, velocity: Number.NaN, rtl: false }), null);
 });
 
-Deno.test("leaveOffset sends the slide out on the side its content leaves by", () => {
+test("leaveOffset sends the slide out on the side its content leaves by", () => {
 	assertEquals(leaveOffset("next", 300, false), -300);
 	assertEquals(leaveOffset("prev", 300, false), 300);
 	assertEquals(leaveOffset("next", 300, true), 300);
 	assertEquals(leaveOffset("prev", 300, true), -300);
 });
 
-Deno.test("stepForKey mirrors the arrows under RTL and ignores every other key", () => {
+test("stepForKey mirrors the arrows under RTL and ignores every other key", () => {
 	assertEquals(stepForKey("ArrowRight", false), "next");
 	assertEquals(stepForKey("ArrowLeft", false), "prev");
 	assertEquals(stepForKey("ArrowRight", true), "prev");

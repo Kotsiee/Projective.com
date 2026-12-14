@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { type HistoryWriter, pushInPlaceEntry } from "./history-entry.ts";
+import { test } from "@projective/testing";
 
 /** A history stand-in that records every write and tracks the current entry. */
 function fakeHistory(initial: unknown, url = "/explore?q=one") {
@@ -24,7 +25,7 @@ function fakeHistory(initial: unknown, url = "/explore?q=one") {
 	return { h, entries, writes, current: () => index };
 }
 
-Deno.test("the page's first entry is re-stamped fClientNav false before a push, keeping its other keys and URL", () => {
+test("the page's first entry is re-stamped fClientNav false before a push, keeping its other keys and URL", () => {
 	const fresh = { fClientNav: true, index: 0, scrollX: 0, scrollY: 240 };
 	const { h, entries, writes } = fakeHistory(fresh);
 	pushInPlaceEntry("/explore?q=two", h);
@@ -35,7 +36,7 @@ Deno.test("the page's first entry is re-stamped fClientNav false before a push, 
 	});
 });
 
-Deno.test("the pushed entry carries fClientNav false and the new address", () => {
+test("the pushed entry carries fClientNav false and the new address", () => {
 	const { h, entries, current } = fakeHistory({ fClientNav: true, index: 0 });
 	pushInPlaceEntry("/explore?q=two&category=services", h);
 	assertEquals(current(), 1);
@@ -45,7 +46,7 @@ Deno.test("the pushed entry carries fClientNav false and the new address", () =>
 	});
 });
 
-Deno.test("an entry with no state, or a primitive one, is stamped from empty", () => {
+test("an entry with no state, or a primitive one, is stamped from empty", () => {
 	for (const initial of [null, undefined, "x", 7]) {
 		const { h, entries } = fakeHistory(initial);
 		pushInPlaceEntry("/explore?q=two", h);
@@ -53,7 +54,7 @@ Deno.test("an entry with no state, or a primitive one, is stamped from empty", (
 	}
 });
 
-Deno.test("a drawer entry's own keys survive when a refinement is pushed on top of it", () => {
+test("a drawer entry's own keys survive when a refinement is pushed on top of it", () => {
 	const { h, entries } = fakeHistory(
 		{ fClientNav: false, pjItem: "svc-1" },
 		"/explore?q=one&item=svc-1",

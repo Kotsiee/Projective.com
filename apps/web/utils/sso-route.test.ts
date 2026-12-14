@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { handler } from "../routes/api/auth/sso.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * sso-route_test — `POST /api/auth/sso` exists only while the Enterprise SSO entry is on (IDENTITY
@@ -17,19 +19,19 @@ async function withEnv(
 	values: Partial<Record<typeof KEYS[number], string>>,
 	fn: () => Promise<void>,
 ): Promise<void> {
-	const before = KEYS.map((key) => Deno.env.get(key));
+	const before = KEYS.map((key) => process.env[key]);
 	try {
 		for (const key of KEYS) {
 			const value = values[key];
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		KEYS.forEach((key, i) => {
 			const value = before[i];
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		});
 	}
 }
@@ -52,7 +54,7 @@ function post(body: unknown, cookie?: string) {
 
 const LOOKUP = { domain: "acme.com", redirectTo: "/dashboard" };
 
-Deno.test("sso route: answers 404 while AUTH_SSO_ENABLED is unset, whatever the body", async () => {
+test("sso route: answers 404 while AUTH_SSO_ENABLED is unset, whatever the body", async () => {
 	await withEnv({}, async () => {
 		for (const body of [LOOKUP, { domain: "" }, null]) {
 			const res = await post(body);
@@ -62,7 +64,7 @@ Deno.test("sso route: answers 404 while AUTH_SSO_ENABLED is unset, whatever the 
 	});
 });
 
-Deno.test("sso route: a pj.dev.sso=on cookie is ignored outside development", async () => {
+test("sso route: a pj.dev.sso=on cookie is ignored outside development", async () => {
 	for (const DENO_ENV of [undefined, "production", "staging"]) {
 		await withEnv({ DENO_ENV }, async () => {
 			const res = await post(LOOKUP, "pj.dev.sso=on");
@@ -72,7 +74,7 @@ Deno.test("sso route: a pj.dev.sso=on cookie is ignored outside development", as
 	}
 });
 
-Deno.test("sso route: pj.dev.sso=on opens it in development, and =off closes it under the env", async () => {
+test("sso route: pj.dev.sso=on opens it in development, and =off closes it under the env", async () => {
 	await withEnv({ DENO_ENV: "development" }, async () => {
 		const res = await post(LOOKUP, "pj.dev.sso=on");
 		assertEquals(res.status, 200);
@@ -85,7 +87,7 @@ Deno.test("sso route: pj.dev.sso=on opens it in development, and =off closes it 
 	});
 });
 
-Deno.test("sso route: AUTH_SSO_ENABLED=true opens it and still validates the domain", async () => {
+test("sso route: AUTH_SSO_ENABLED=true opens it and still validates the domain", async () => {
 	await withEnv({ AUTH_SSO_ENABLED: "true" }, async () => {
 		const bad = await post({ domain: "" });
 		assertEquals(bad.status, 422);

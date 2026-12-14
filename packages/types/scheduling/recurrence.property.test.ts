@@ -13,6 +13,7 @@ import {
 	type RRuleParts,
 	serialiseRRule,
 } from "./rrule.ts";
+import { test } from "@projective/testing";
 
 /**
  * Round-trip properties over seeded random inputs (mulberry32 — deterministic, so a failure
@@ -152,7 +153,7 @@ function randomDraft(g: Gen): RecurrenceInput {
 
 const RUNS = 2000;
 
-Deno.test("parse ∘ serialise = id over canonical parts", () => {
+test("parse ∘ serialise = id over canonical parts", () => {
 	const g = new Gen(mulberry32(0x5eed));
 	for (let i = 0; i < RUNS; i++) {
 		const parts = randomParts(g);
@@ -163,7 +164,7 @@ Deno.test("parse ∘ serialise = id over canonical parts", () => {
 	}
 });
 
-Deno.test("rruleToDraft ∘ draftToRRule = id over valid drafts", () => {
+test("rruleToDraft ∘ draftToRRule = id over valid drafts", () => {
 	const g = new Gen(mulberry32(0xca1));
 	const seen = new Set<string>();
 	for (let i = 0; i < RUNS; i++) {

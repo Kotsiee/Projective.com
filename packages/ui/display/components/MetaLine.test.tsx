@@ -1,8 +1,10 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import { MetaLineMarkup as MetaLine } from "../core/meta-line.tsx";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/meta-line.css", import.meta.url));
+const css = readFileSync(new URL("../styles/meta-line.css", import.meta.url), "utf8");
 
 /** The declarations of one top-level rule in meta-line.css. */
 function rule(selector: string): string {
@@ -11,7 +13,7 @@ function rule(selector: string): string {
 	return css.slice(at, css.indexOf("}", at));
 }
 
-Deno.test("falsy entries drop; facts join with one aria-hidden middot; figures are tabular", () => {
+test("falsy entries drop; facts join with one aria-hidden middot; figures are tabular", () => {
 	const html = renderToString(
 		<MetaLine items={["Owner", null, { text: "4 members", tabular: true }]} />,
 	);
@@ -25,14 +27,14 @@ Deno.test("falsy entries drop; facts join with one aria-hidden middot; figures a
 	);
 });
 
-Deno.test("every separator is aria-hidden and there is one fewer than there are facts", () => {
+test("every separator is aria-hidden and there is one fewer than there are facts", () => {
 	const html = renderToString(<MetaLine items={["a", "", "b", false, undefined, "c"]} />);
 	assertEquals(html.match(/ui-meta-line__item"/g)?.length, 3);
 	assertEquals(html.match(/ui-meta-line__sep/g)?.length, 2);
 	assertEquals(html.match(/ui-meta-line__sep" aria-hidden="true"/g)?.length, 2);
 });
 
-Deno.test("element, size, class and title pass through", () => {
+test("element, size, class and title pass through", () => {
 	const html = renderToString(
 		<MetaLine as="span" size="xs" class="x" items={[{ text: "3d ago", title: "14 Oct 2026" }]} />,
 	);
@@ -43,7 +45,7 @@ Deno.test("element, size, class and title pass through", () => {
 	);
 });
 
-Deno.test("a node entry renders in place of its text, in the same item and separators", () => {
+test("a node entry renders in place of its text, in the same item and separators", () => {
 	const html = renderToString(
 		<MetaLine
 			as="span"
@@ -66,11 +68,11 @@ Deno.test("a node entry renders in place of its text, in the same item and separ
 	assertEquals(renderToString(<MetaLine items={[{ text: "", node: <b>x</b> }]} />), "");
 });
 
-Deno.test("nothing renders when every entry is falsy", () => {
+test("nothing renders when every entry is falsy", () => {
 	assertEquals(renderToString(<MetaLine items={[null, "", { text: "" }]} />), "");
 });
 
-Deno.test("the line is type only — Meta register ink, no container", () => {
+test("the line is type only — Meta register ink, no container", () => {
 	const root = rule(".ui-meta-line");
 	assert(root.includes("color: var(--text-secondary)"));
 	assert(root.includes("font-size: var(--text-sm)"));

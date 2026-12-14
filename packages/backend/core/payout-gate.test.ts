@@ -6,6 +6,7 @@ import {
 	readPayoutGateDetails,
 } from "@projective/types/finance";
 import { isPayoutNotReady, payoutNotReadyRefusal } from "./payout-gate.ts";
+import { test } from "@projective/testing";
 
 const SELF = {
 	code: "PK403",
@@ -15,7 +16,7 @@ const SELF = {
 	details: null,
 };
 
-Deno.test("only the earning gate's PK403 is a payout-not-ready refusal", () => {
+test("only the earning gate's PK403 is a payout-not-ready refusal", () => {
 	assert(isPayoutNotReady(SELF));
 	assert(isPayoutNotReady({ ...SELF, message: `ERROR:  ${SELF.message}` }));
 	assertFalse(isPayoutNotReady({ code: "PK403", message: "verification: verify your identity" }));
@@ -23,7 +24,7 @@ Deno.test("only the earning gate's PK403 is a payout-not-ready refusal", () => {
 	assertFalse(isPayoutNotReady(null));
 });
 
-Deno.test("the caller's own refusal links to Settings → Verification", () => {
+test("the caller's own refusal links to Settings → Verification", () => {
 	const refusal = payoutNotReadyRefusal(SELF);
 	assertEquals(refusal.status, 403);
 	assertEquals(
@@ -39,7 +40,7 @@ Deno.test("the caller's own refusal links to Settings → Verification", () => {
 	assertEquals(readPayoutGateDetails(refusal.details), refusal.details);
 });
 
-Deno.test("someone else's refusal carries no link, and a lead sees the team's handles", () => {
+test("someone else's refusal carries no link, and a lead sees the team's handles", () => {
 	const other = payoutNotReadyRefusal({
 		...SELF,
 		hint: "other",
@@ -57,7 +58,7 @@ Deno.test("someone else's refusal carries no link, and a lead sees the team's ha
 	assertEquals(notLead.details.members, null);
 });
 
-Deno.test("a buyer refused for the seller's readiness is told the seller has to act, with no link or names", () => {
+test("a buyer refused for the seller's readiness is told the seller has to act, with no link or names", () => {
 	const seller = payoutNotReadyRefusal({
 		code: "PK403",
 		message:
@@ -77,7 +78,7 @@ Deno.test("a buyer refused for the seller's readiness is told the seller has to 
 	);
 });
 
-Deno.test("an unknown hint never offers the fix link, and an empty message falls back", () => {
+test("an unknown hint never offers the fix link, and an empty message falls back", () => {
 	const refusal = payoutNotReadyRefusal({
 		code: "PK403",
 		message: "payout_not_ready:",
@@ -88,12 +89,12 @@ Deno.test("an unknown hint never offers the fix link, and an empty message falls
 	assertEquals(refusal.message, PAYOUT_NOT_READY_REFUSAL);
 });
 
-Deno.test("other refusals' details are not read as the gate's", () => {
+test("other refusals' details are not read as the gate's", () => {
 	assertEquals(readPayoutGateDetails({ reason: "age_restricted" }), null);
 	assertEquals(readPayoutGateDetails(undefined), null);
 });
 
-Deno.test("the dev override reads only not_ready", () => {
+test("the dev override reads only not_ready", () => {
 	assertEquals(parsePayoutOverride(" not_ready "), "not_ready");
 	assertEquals(parsePayoutOverride("ready"), null);
 	assertEquals(parsePayoutOverride("maybe"), null);

@@ -3,6 +3,7 @@ import type { MailMessage } from "../mail/transport.ts";
 import { inviteMailLinks } from "../mail/invite-mail-notice.ts";
 import { type SeatLinkMailRow, seatLinkMessage } from "../mail/seat-link-mailer.ts";
 import { type SeatLinkMailDeps, SeatLinkMailService } from "./SeatLinkMailService.ts";
+import { test } from "@projective/testing";
 
 const ROW: SeatLinkMailRow = {
 	mail_id: "m1",
@@ -44,14 +45,14 @@ function sweep(
 	return { run, finished, claimed, sent, lines };
 }
 
-Deno.test("sendDue — each claimed seat link is mailed to its address and finished as sent", async () => {
+test("sendDue — each claimed seat link is mailed to its address and finished as sent", async () => {
 	const { run, finished, sent } = sweep([ROW], "sent");
 	assertEquals((await run).data, { sent: 1, failed: 0 });
 	assertEquals(finished, [{ p_mail: "m1", p_sent: true }]);
 	assertEquals(sent[0].to, ROW.email);
 });
 
-Deno.test("sendDue — each mail carries the links signed for its own row", async () => {
+test("sendDue — each mail carries the links signed for its own row", async () => {
 	const { run, sent } = sweep([ROW], "sent");
 	await run;
 	assertStringIncludes(sent[0].text, "https://projective.example/mail/stop?token=tok-m1");
@@ -62,33 +63,33 @@ Deno.test("sendDue — each mail carries the links signed for its own row", asyn
 	);
 });
 
-Deno.test("sendDue — the development console counts as delivered and shows the link", async () => {
+test("sendDue — the development console counts as delivered and shows the link", async () => {
 	const { run, lines } = sweep([ROW], "logged");
 	await run;
 	assert(lines[0].includes(`https://projective.example/invite/${ROW.code}`));
 });
 
-Deno.test("sendDue — what could not go is finished unsent, to be tried again", async () => {
+test("sendDue — what could not go is finished unsent, to be tried again", async () => {
 	const { run, finished } = sweep([ROW], "unavailable");
 	assertEquals((await run).data, { sent: 0, failed: 1 });
 	assertEquals(finished, [{ p_mail: "m1", p_sent: false }]);
 });
 
-Deno.test("sendDue — with no key to sign the links nothing is claimed and the run answers 503", async () => {
+test("sendDue — with no key to sign the links nothing is claimed and the run answers 503", async () => {
 	const { run, claimed, sent } = sweep([ROW], "sent", { linksAvailable: () => Promise.resolve(false) });
 	const result = await run;
 	assertEquals([result.ok, result.status], [false, 503]);
 	assertEquals([claimed.length, sent.length], [0, 0]);
 });
 
-Deno.test("sendDue — a row whose links cannot be signed is finished unsent, never mailed bare", async () => {
+test("sendDue — a row whose links cannot be signed is finished unsent, never mailed bare", async () => {
 	const { run, finished, sent } = sweep([ROW], "sent", { sign: () => Promise.resolve(null) });
 	assertEquals((await run).data, { sent: 0, failed: 1 });
 	assertEquals(finished, [{ p_mail: "m1", p_sent: false }]);
 	assertEquals(sent.length, 0);
 });
 
-Deno.test("sendDue — a refused claim sends nothing and says so", async () => {
+test("sendDue — a refused claim sends nothing and says so", async () => {
 	const result = await SeatLinkMailService.sendDue(25, {
 		appUrl: "https://projective.example",
 		door: () => Promise.resolve({ data: null, error: { message: "boom" } }),
@@ -99,7 +100,7 @@ Deno.test("sendDue — a refused claim sends nothing and says so", async () => {
 	assertEquals(result.ok, false);
 });
 
-Deno.test("the message names the buyer, the listing, the first session and the link, and says it is the only one", () => {
+test("the message names the buyer, the listing, the first session and the link, and says it is the only one", () => {
 	const m = seatLinkMessage(ROW, "https://projective.example", LINKS);
 	assertEquals(m.subject, "Helia Moreno shared a seat with you on Projective");
 	assertStringIncludes(
@@ -111,7 +112,7 @@ Deno.test("the message names the buyer, the listing, the first session and the l
 	assertStringIncludes(m.text, "this is the only email about this seat");
 });
 
-Deno.test("the message ends by saying why it came, with both links and the one-click headers", () => {
+test("the message ends by saying why it came, with both links and the one-click headers", () => {
 	const m = seatLinkMessage(ROW, "https://projective.example", LINKS);
 	assertStringIncludes(
 		m.text,
@@ -123,7 +124,7 @@ Deno.test("the message ends by saying why it came, with both links and the one-c
 	assertEquals(m.headers?.["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
 });
 
-Deno.test("the message stands without the names a person wrote, or a first session", () => {
+test("the message stands without the names a person wrote, or a first session", () => {
 	const m = seatLinkMessage(
 		{ ...ROW, sponsor_name: null, listing_title: null, cohort_name: null, first_start: null },
 		"https://projective.example",

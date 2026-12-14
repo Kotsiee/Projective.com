@@ -13,6 +13,7 @@ import {
 	settingsSectionHref,
 	settingsSectionsFor,
 } from "./console-settings.ts";
+import { test } from "@projective/testing";
 
 /** A team's and a business's Settings sections, their gates and the hub's attention list (#713). */
 
@@ -20,7 +21,7 @@ const keys = (kind: WorkspaceKind, caps: readonly WorkspaceCapability[]) =>
 	settingsSectionsFor(kind, caps).map((s) => s.key);
 
 // #region Sections and gates
-Deno.test("sections: an owner opens every section, in tree order, on both kinds", () => {
+test("sections: an owner opens every section, in tree order, on both kinds", () => {
 	for (const kind of ["team", "business"] as const) {
 		assertEquals(keys(kind, presetCapabilities("owner", kind)), [
 			"general",
@@ -32,7 +33,7 @@ Deno.test("sections: an owner opens every section, in tree order, on both kinds"
 	}
 });
 
-Deno.test("sections: a plain member holds none, so Settings is not theirs to open", () => {
+test("sections: a plain member holds none, so Settings is not theirs to open", () => {
 	for (const kind of ["team", "business"] as const) {
 		const caps = presetCapabilities("member", kind);
 		assertEquals(canOpenConsoleSettings(kind, caps), keys(kind, caps).length > 0);
@@ -40,7 +41,7 @@ Deno.test("sections: a plain member holds none, so Settings is not theirs to ope
 	assertEquals(canOpenConsoleSettings("team", []), false);
 });
 
-Deno.test("sections: a business's Verification and Billing follow its billing right", () => {
+test("sections: a business's Verification and Billing follow its billing right", () => {
 	const admin = presetCapabilities("admin", "business");
 	assertEquals(keys("business", admin).includes("billing"), false);
 	assertEquals(keys("business", admin).includes("verification"), false);
@@ -49,11 +50,11 @@ Deno.test("sections: a business's Verification and Billing follow its billing ri
 	assertEquals(keys("business", granted).includes("verification"), true);
 });
 
-Deno.test("sections: a profile editor opens General alone", () => {
+test("sections: a profile editor opens General alone", () => {
 	assertEquals(keys("team", ["edit_profile"]), ["general"]);
 });
 
-Deno.test("resolve: an unknown or withheld ?view= reads as the hub", () => {
+test("resolve: an unknown or withheld ?view= reads as the hub", () => {
 	const owner = presetCapabilities("owner", "team");
 	assertEquals(resolveSettingsSection("team", owner, "lifecycle"), "lifecycle");
 	assertEquals(resolveSettingsSection("team", owner, "notifications"), null);
@@ -61,7 +62,7 @@ Deno.test("resolve: an unknown or withheld ?view= reads as the hub", () => {
 	assertEquals(resolveSettingsSection("team", ["edit_profile"], "billing"), null);
 });
 
-Deno.test("href: the hub is the bare address, a leaf its ?view=", () => {
+test("href: the hub is the bare address, a leaf its ?view=", () => {
 	assertEquals(settingsSectionHref("team", "northloop", null), "/teams/northloop/settings");
 	assertEquals(settingsSectionHref("team", "northloop", "overview"), "/teams/northloop/settings");
 	assertEquals(
@@ -70,7 +71,7 @@ Deno.test("href: the hub is the bare address, a leaf its ?view=", () => {
 	);
 });
 
-Deno.test("search: every word must be in the title or what the section is for", () => {
+test("search: every word must be in the title or what the section is for", () => {
 	const row = { label: "Billing & plan", description: "The plan, its seats and invoices." };
 	assertEquals(sectionMatches(row, ""), true);
 	assertEquals(sectionMatches(row, "seats"), true);
@@ -95,11 +96,11 @@ const facts = (over: Partial<AttentionInput> = {}): AttentionInput => ({
 	...over,
 });
 
-Deno.test("attention: a settled, live entity has nothing to say", () => {
+test("attention: a settled, live entity has nothing to say", () => {
 	assertEquals(settingsAttention(facts()), []);
 });
 
-Deno.test("attention: unfinished verification warns, in review informs, before anything else", () => {
+test("attention: unfinished verification warns, in review informs, before anything else", () => {
 	const items = settingsAttention(facts({ verification: "unverified", status: "draft" }));
 	assertEquals(items.map((i) => [i.key, i.tone]), [["verification", "warning"], [
 		"publish",
@@ -110,7 +111,7 @@ Deno.test("attention: unfinished verification warns, in review informs, before a
 	assertEquals(settingsAttention(facts({ verification: "pending" }))[0].tone, "info");
 });
 
-Deno.test("attention: requests to join and full seats, each for whoever may act on it", () => {
+test("attention: requests to join and full seats, each for whoever may act on it", () => {
 	const items = settingsAttention(facts({
 		joinRequests: [{}, {}] as unknown as WorkspaceDetail["joinRequests"],
 		seats: { used: 3, limit: 3 },
@@ -130,7 +131,7 @@ Deno.test("attention: requests to join and full seats, each for whoever may act 
 	);
 });
 
-Deno.test("attention: a business is never told about seats", () => {
+test("attention: a business is never told about seats", () => {
 	assertEquals(
 		settingsAttention(facts({
 			kind: "business",

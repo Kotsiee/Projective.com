@@ -5,6 +5,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { lowestActivePrice } from "./items.ts";
+import { test } from "@projective/testing";
 
 /** Prices → the floor, worked by hand. */
 const ROWS: readonly [readonly number[], number | null][] = [
@@ -26,12 +27,12 @@ const ROWS: readonly [readonly number[], number | null][] = [
 ];
 
 for (const [prices, floor] of ROWS) {
-	Deno.test(`lowestActivePrice([${prices}]) is ${floor}`, () => {
+	test(`lowestActivePrice([${prices}]) is ${floor}`, () => {
 		assertEquals(lowestActivePrice(prices), floor);
 	});
 }
 
-Deno.test("the floor never reorders its input", () => {
+test("the floor never reorders its input", () => {
 	const prices = [103, 1, 101, 100, 102];
 	lowestActivePrice(prices);
 	assertEquals(prices, [103, 1, 101, 100, 102]);

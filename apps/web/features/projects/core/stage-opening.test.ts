@@ -5,18 +5,19 @@
  */
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { applyStageStart, withStageStarts } from "./stage-opening.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const WAITING = { waitingFor: "Design", opensAt: null };
 const OPEN = { waitingFor: null, opensAt: null };
 
-Deno.test("applyStageStart: auto keeps the server's opening; open clears it", () => {
+test("applyStageStart: auto keeps the server's opening; open clears it", () => {
 	assertStrictEquals(applyStageStart(WAITING, "auto", NOW), WAITING);
 	assertStrictEquals(applyStageStart(WAITING, undefined, NOW), WAITING);
 	assertEquals(applyStageStart(WAITING, "open", NOW), OPEN);
 });
 
-Deno.test("applyStageStart: waiting and opening_scheduled name the real predecessor, else a stand-in", () => {
+test("applyStageStart: waiting and opening_scheduled name the real predecessor, else a stand-in", () => {
 	assertEquals(applyStageStart(WAITING, "waiting", NOW), WAITING);
 	assertEquals(applyStageStart(OPEN, "waiting", NOW), {
 		waitingFor: "the stage before it",
@@ -28,7 +29,7 @@ Deno.test("applyStageStart: waiting and opening_scheduled name the real predeces
 	});
 });
 
-Deno.test("withStageStarts: auto returns the same list; an override lays itself over every stage", () => {
+test("withStageStarts: auto returns the same list; an override lays itself over every stage", () => {
 	const stages = [{ id: "a", ...OPEN }, { id: "b", ...WAITING }];
 	assertStrictEquals(withStageStarts(stages, "auto", NOW), stages);
 	assertStrictEquals(withStageStarts(stages, undefined, NOW), stages);

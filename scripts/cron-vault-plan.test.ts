@@ -31,6 +31,7 @@ import {
 	type VaultState,
 	vetBearers,
 } from "./cron-vault-plan.ts";
+import { test } from "@projective/testing";
 
 /** A fresh 48-character value, like the proof's env file. */
 function value(): string {
@@ -42,7 +43,7 @@ function value(): string {
 const ALL: Capabilities = { registry: true, vault: true, cron: true, dispatches: true };
 
 // #region Registry
-Deno.test("the bearer list comes from the http rows, each name once, sorted, enabled or not", () => {
+test("the bearer list comes from the http rows, each name once, sorted, enabled or not", () => {
 	const rows: RegistryRow[] = [
 		{
 			name: "finance-recurring-deposits",
@@ -71,7 +72,7 @@ Deno.test("the bearer list comes from the http rows, each name once, sorted, ena
 	]);
 });
 
-Deno.test("a job added to the registry adds its bearer with no edit to the tool", () => {
+test("a job added to the registry adds its bearer with no edit to the tool", () => {
 	const before: RegistryRow[] = [
 		{ name: "ops-deliver-alerts", kind: "http", enabled: true, secretName: "OPS_CRON_SECRET" },
 	];
@@ -88,7 +89,7 @@ Deno.test("a job added to the registry adds its bearer with no edit to the tool"
 	]);
 });
 
-Deno.test("parseRegistry reads the registry query's rows and refuses a malformed one", () => {
+test("parseRegistry reads the registry query's rows and refuses a malformed one", () => {
 	assertEquals(
 		parseRegistry([{ name: "a-job", kind: "http", enabled: true, secret_name: "A_SECRET" }]),
 		[{ name: "a-job", kind: "http", enabled: true, secretName: "A_SECRET" }],
@@ -104,7 +105,7 @@ Deno.test("parseRegistry reads the registry query's rows and refuses a malformed
 // #endregion
 
 // #region Value guards
-Deno.test("a bearer is refused when missing, the placeholder, holding whitespace or under 32", () => {
+test("a bearer is refused when missing, the placeholder, holding whitespace or under 32", () => {
 	assertEquals(valueProblem(undefined), "missing");
 	assertEquals(valueProblem(""), "missing");
 	assertEquals(valueProblem("XXXX-XXXX"), "placeholder");
@@ -116,12 +117,12 @@ Deno.test("a bearer is refused when missing, the placeholder, holding whitespace
 	assertEquals(valueProblem(value()), null);
 });
 
-Deno.test("length counts characters, as Postgres length() does", () => {
+test("length counts characters, as Postgres length() does", () => {
 	assertEquals(valueProblem("é".repeat(31)), "short");
 	assertEquals(valueProblem("é".repeat(32)), null);
 });
 
-Deno.test("two names holding one value are both refused as duplicates", () => {
+test("two names holding one value are both refused as duplicates", () => {
 	const shared = value();
 	const verdicts = vetBearers(["A_SECRET", "B_SECRET", "C_SECRET", "D_SECRET"], {
 		A_SECRET: shared,
@@ -136,7 +137,7 @@ Deno.test("two names holding one value are both refused as duplicates", () => {
 	]);
 });
 
-Deno.test("a verdict names the bearer and the file, never the value", () => {
+test("a verdict names the bearer and the file, never the value", () => {
 	const secret = value();
 	const env = { A_SECRET: secret, B_SECRET: secret };
 	for (const verdict of vetBearers(["A_SECRET", "B_SECRET"], env)) {
@@ -152,7 +153,7 @@ Deno.test("a verdict names the bearer and the file, never the value", () => {
 // #endregion
 
 // #region CRON_APP_URL guard
-Deno.test("locally CRON_APP_URL is exactly host.docker.internal on the dev server's port", () => {
+test("locally CRON_APP_URL is exactly host.docker.internal on the dev server's port", () => {
 	assertEquals(localAppUrl(undefined), "http://host.docker.internal:3000");
 	assertEquals(
 		appUrlProblem("http://host.docker.internal:3000", { kind: "local", port: undefined }),
@@ -167,7 +168,7 @@ Deno.test("locally CRON_APP_URL is exactly host.docker.internal on the dev serve
 	assert(appUrlProblem(null, { kind: "local", port: undefined }));
 });
 
-Deno.test("hosted CRON_APP_URL is a public https origin equal to APP_URL's", () => {
+test("hosted CRON_APP_URL is a public https origin equal to APP_URL's", () => {
 	const hosted = { kind: "hosted" as const, appUrl: "https://staging.example.com/" };
 	assertEquals(appUrlProblem("https://staging.example.com", hosted), null);
 	assertEquals(appUrlProblem("https://staging.example.com/", hosted), null);
@@ -202,7 +203,7 @@ Deno.test("hosted CRON_APP_URL is a public https origin equal to APP_URL's", () 
 	}
 });
 
-Deno.test("loopback, private, link-local and Docker hosts are private; public ones are not", () => {
+test("loopback, private, link-local and Docker hosts are private; public ones are not", () => {
 	for (
 		const host of [
 			"localhost",
@@ -241,7 +242,7 @@ Deno.test("loopback, private, link-local and Docker hosts are private; public on
 	}
 });
 
-Deno.test("an env file's CRON_APP_URL defaults to APP_URL's origin", () => {
+test("an env file's CRON_APP_URL defaults to APP_URL's origin", () => {
 	assertEquals(
 		hostedAppUrl({ APP_URL: "https://staging.example.com/path" }),
 		"https://staging.example.com",
@@ -255,7 +256,7 @@ Deno.test("an env file's CRON_APP_URL defaults to APP_URL's origin", () => {
 // #endregion
 
 // #region Digest compare
-Deno.test("the Deno digest is the hex sha256 Postgres computes, over UTF-8 bytes", async () => {
+test("the Deno digest is the hex sha256 Postgres computes, over UTF-8 bytes", async () => {
 	// Both values read back from `encode(sha256(convert_to(v, 'UTF8')), 'hex')` on Postgres 17.
 	assertEquals(
 		await sha256Hex("abc"),
@@ -267,7 +268,7 @@ Deno.test("the Deno digest is the hex sha256 Postgres computes, over UTF-8 bytes
 	);
 });
 
-Deno.test("digests compare equal only when both are present and identical", async () => {
+test("digests compare equal only when both are present and identical", async () => {
 	const a = await sha256Hex(value());
 	const b = await sha256Hex(value());
 	assert(sameDigest(a, a));
@@ -279,7 +280,7 @@ Deno.test("digests compare equal only when both are present and identical", asyn
 // #endregion
 
 // #region SQL
-Deno.test("the check query computes the digest in the database and names nothing absent", () => {
+test("the check query computes the digest in the database and names nothing absent", () => {
 	const sql = checkSql(ALL);
 	assertStringIncludes(sql, "pg_catalog.sha256(pg_catalog.convert_to(s.decrypted_secret, 'UTF8'))");
 	assertStringIncludes(sql, "LEFT JOIN cron.job c");
@@ -312,7 +313,7 @@ async function expectedFor(secret: string): Promise<ExpectedBearer> {
 
 const HOSTED = { kind: "hosted" as const, appUrl: "https://staging.example.com" };
 
-Deno.test("--check is ready when every bearer is present, long enough, equal and scheduled", async () => {
+test("--check is ready when every bearer is present, long enough, equal and scheduled", async () => {
 	const finance = value();
 	const account = value();
 	const state: VaultState = {
@@ -336,7 +337,7 @@ Deno.test("--check is ready when every bearer is present, long enough, equal and
 	}
 });
 
-Deno.test("a missing secret fails the check, naming the job and the secret", async () => {
+test("a missing secret fails the check, naming the job and the secret", async () => {
 	const account = value();
 	const missing: VaultJobState = {
 		...(await readyJob("finance-recurring-deposits", "FINANCE_CRON_SECRET", value())),
@@ -364,7 +365,7 @@ Deno.test("a missing secret fails the check, naming the job and the secret", asy
 	);
 });
 
-Deno.test("a value that differs from the env file fails with 'differs', printing neither", async () => {
+test("a value that differs from the env file fails with 'differs', printing neither", async () => {
 	const inVault = value();
 	const inFile = value();
 	const state: VaultState = {
@@ -384,7 +385,7 @@ Deno.test("a value that differs from the env file fails with 'differs', printing
 	assertFalse(text.includes(inVault) || text.includes(inFile));
 });
 
-Deno.test("a short Vault value, no cron entry and an inactive one each fail the check", async () => {
+test("a short Vault value, no cron entry and an inactive one each fail the check", async () => {
 	const secret = value();
 	const expected = new Map([["A_SECRET", await expectedFor(secret)]]);
 	const base = await readyJob("a-job", "A_SECRET", secret);
@@ -406,7 +407,7 @@ Deno.test("a short Vault value, no cron entry and an inactive one each fail the 
 	}
 });
 
-Deno.test("an env file without the bearer fails the check for its jobs", async () => {
+test("an env file without the bearer fails the check for its jobs", async () => {
 	const state: VaultState = {
 		appUrl: "https://staging.example.com",
 		capabilities: ALL,
@@ -417,7 +418,7 @@ Deno.test("an env file without the bearer fails the check for its jobs", async (
 	assertStringIncludes(result.lines.join("\n"), ".env.staging has no A_SECRET");
 });
 
-Deno.test("CRON_APP_URL missing or private fails the check; its origin is printed when ready", async () => {
+test("CRON_APP_URL missing or private fails the check; its origin is printed when ready", async () => {
 	const secret = value();
 	const expected = new Map([["A_SECRET", await expectedFor(secret)]]);
 	const job = await readyJob("a-job", "A_SECRET", secret);
@@ -446,7 +447,7 @@ Deno.test("CRON_APP_URL missing or private fails the check; its origin is printe
 	assertStringIncludes(ok.lines[0], "https://staging.example.com");
 });
 
-Deno.test("a refusal after the value was written fails the check; one before it or a 5xx does not", async () => {
+test("a refusal after the value was written fails the check; one before it or a 5xx does not", async () => {
 	const secret = value();
 	const expected = new Map([["A_SECRET", await expectedFor(secret)]]);
 	const base = await readyJob("a-job", "A_SECRET", secret);
@@ -479,7 +480,7 @@ Deno.test("a refusal after the value was written fails the check; one before it 
 	}
 });
 
-Deno.test("without pg_cron or Vault every job is not ready, and says why", async () => {
+test("without pg_cron or Vault every job is not ready, and says why", async () => {
 	const secret = value();
 	const job = await readyJob("a-job", "A_SECRET", secret);
 	const result = evaluateCheck(
@@ -496,7 +497,7 @@ Deno.test("without pg_cron or Vault every job is not ready, and says why", async
 	assertStringIncludes(result.lines.join("\n"), "pg_cron is not installed");
 });
 
-Deno.test("the last outcome reads as never, pending, failed or a status", () => {
+test("the last outcome reads as never, pending, failed or a status", () => {
 	assertEquals(describeLast(null), "never dispatched");
 	assertEquals(
 		describeLast({
@@ -527,7 +528,7 @@ Deno.test("the last outcome reads as never, pending, failed or a status", () => 
 	);
 });
 
-Deno.test("parseVaultState reads the check document", () => {
+test("parseVaultState reads the check document", () => {
 	const state = parseVaultState({
 		app_url: "https://staging.example.com",
 		jobs: [{
@@ -549,7 +550,7 @@ Deno.test("parseVaultState reads the check document", () => {
 // #endregion
 
 // #region Arguments
-Deno.test("the modes parse, and a stray argument is refused without being echoed", () => {
+test("the modes parse, and a stray argument is refused without being echoed", () => {
 	assertEquals(parseArgs([]), { kind: "default" });
 	assertEquals(parseArgs(["--all"]), { kind: "all" });
 	assertEquals(parseArgs(["--check"]), { kind: "check-local" });
@@ -572,7 +573,7 @@ Deno.test("the modes parse, and a stray argument is refused without being echoed
 	assert("error" in parseArgs(["--env-file", "a", "--env-file", "b"]));
 });
 
-Deno.test("--operator-file rides with --env-file, in either mode, and never alone", () => {
+test("--operator-file rides with --env-file, in either mode, and never alone", () => {
 	assertEquals(
 		parseArgs(["--env-file", ".env.staging", "--operator-file", ".env.staging.operator"]),
 		{ kind: "write-env", envFile: ".env.staging", operatorFile: ".env.staging.operator" },
@@ -595,7 +596,7 @@ Deno.test("--operator-file rides with --env-file, in either mode, and never alon
 // #endregion
 
 // #region Connection string
-Deno.test("without an operator file the connection keys come from the env file", () => {
+test("without an operator file the connection keys come from the env file", () => {
 	assertEquals(
 		connectionKeys({ CRON_VAULT_DB_URL: "u", CRON_VAULT_DB_CA: "ca.crt" }, null, {
 			env: ".env.staging",
@@ -604,7 +605,7 @@ Deno.test("without an operator file the connection keys come from the env file",
 	);
 });
 
-Deno.test("with an operator file the connection keys come from it alone; nothing else does", () => {
+test("with an operator file the connection keys come from it alone; nothing else does", () => {
 	const keys = connectionKeys(
 		{ APP_URL: "https://staging.example.com", FINANCE_CRON_SECRET: value() },
 		{ CRON_VAULT_DB_URL: "u", CRON_VAULT_DB_CA: "ca.crt", FINANCE_CRON_SECRET: value() },
@@ -613,7 +614,7 @@ Deno.test("with an operator file the connection keys come from it alone; nothing
 	assertEquals(keys, { dbUrl: "u", ca: "ca.crt", source: ".env.staging.operator" });
 });
 
-Deno.test("a host's env file that holds an operator credential is refused, naming no value", () => {
+test("a host's env file that holds an operator credential is refused, naming no value", () => {
 	const url = `postgresql://postgres:${value()}@db.example.com:5432/postgres`;
 	const refused = connectionKeys(
 		{ CRON_VAULT_DB_URL: url },
@@ -638,7 +639,7 @@ Deno.test("a host's env file that holds an operator credential is refused, namin
 	);
 });
 
-Deno.test("CRON_VAULT_DB_URL parses, labels without the password and marks loopback", () => {
+test("CRON_VAULT_DB_URL parses, labels without the password and marks loopback", () => {
 	const password = value();
 	const parsed = parseDbUrl(
 		`postgresql://postgres.ref:${password}@aws-0-eu.pooler.supabase.com:5432/postgres`,
@@ -659,7 +660,7 @@ Deno.test("CRON_VAULT_DB_URL parses, labels without the password and marks loopb
 // #endregion
 
 // #region Redaction
-Deno.test("the redactor removes every listed value from a line", () => {
+test("the redactor removes every listed value from a line", () => {
 	const a = value();
 	const b = value();
 	const redact = redactor([a, b, undefined, ""]);

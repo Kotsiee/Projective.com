@@ -1,4 +1,6 @@
 import { assert } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region The segments' ARIA
 /**
@@ -12,8 +14,8 @@ import { assert } from "@std/assert";
 const SEGMENTS = new URL("../components/DateSegmentedInput.tsx", import.meta.url);
 const PICKER = new URL("../islands/DatePicker.tsx", import.meta.url);
 
-Deno.test("DateSegmentedInput — a spinbutton segment carries no popup state", async () => {
-	const src = await Deno.readTextFile(SEGMENTS);
+test("DateSegmentedInput — a spinbutton segment carries no popup state", async () => {
+	const src = await readFile(SEGMENTS, "utf8");
 	assert(
 		src.includes('role="spinbutton"'),
 		"the segments are no longer spinbuttons: revisit this test",
@@ -26,8 +28,8 @@ Deno.test("DateSegmentedInput — a spinbutton segment carries no popup state", 
 	);
 });
 
-Deno.test("DatePicker — the calendar button keeps the popup state the segments leave", async () => {
-	const src = await Deno.readTextFile(PICKER);
+test("DatePicker — the calendar button keeps the popup state the segments leave", async () => {
+	const src = await readFile(PICKER, "utf8");
 	const at = src.indexOf('aria-label="Open calendar"');
 	assert(at >= 0, "the calendar button is gone");
 	const head = src.slice(at, src.indexOf(">", at));

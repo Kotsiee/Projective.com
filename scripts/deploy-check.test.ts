@@ -22,11 +22,13 @@ import {
 	RULES,
 	run,
 } from "./deploy-check.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Harness
 type Target = typeof HOSTED_TARGETS[number];
 
-const read = (path: string) => Deno.readTextFile(new URL(path, import.meta.url));
+const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
 const FIXTURES: Record<Target, Record<string, string>> = {
 	staging: parseDotenv((await read("./deploy-check.staging.fixture.env")).replaceAll("\r", "")),
@@ -128,7 +130,7 @@ async function failsOn(
 
 // #region The complete fixtures pass
 for (const target of HOSTED_TARGETS) {
-	Deno.test(`deploy:check — the complete ${target} fixture passes every rule`, async () => {
+	test(`deploy:check — the complete ${target} fixture passes every rule`, async () => {
 		assertEquals(checkEnv({ env: FIXTURES[target], target, gates: GATES }).findings, []);
 		const { code, out } = await check(target, FIXTURES[target]);
 		assertEquals(code, 0, out);
@@ -137,7 +139,7 @@ for (const target of HOSTED_TARGETS) {
 	});
 }
 
-Deno.test("deploy:check — the staging fixture fails as production, and the production one as staging", async () => {
+test("deploy:check — the staging fixture fails as production, and the production one as staging", async () => {
 	assertEquals((await check("production", FIXTURES.staging)).code, 1);
 	assertEquals((await check("staging", FIXTURES.production)).code, 1);
 	assert(broken("production", FIXTURES.staging).includes("stripe-mode"));
@@ -147,7 +149,7 @@ Deno.test("deploy:check — the staging fixture fails as production, and the pro
 // #endregion
 
 // #region One broken variant per rule
-Deno.test("rule required — a required key missing, empty or still the placeholder", async () => {
+test("rule required — a required key missing, empty or still the placeholder", async () => {
 	await failsOn("staging", { RESEND_API_KEY: null }, "required", "RESEND_API_KEY");
 	await failsOn("staging", { MAIL_FROM: "XXXX-XXXX" }, "required", "MAIL_FROM");
 	await failsOn(
@@ -162,18 +164,18 @@ Deno.test("rule required — a required key missing, empty or still the placehol
 	);
 });
 
-Deno.test("rule required — the FX feed's two keys are required in production only (#573 (c))", async () => {
+test("rule required — the FX feed's two keys are required in production only (#573 (c))", async () => {
 	await failsOn("production", { FX_FEED_URL: null }, "required", "FX_FEED_URL");
 	await failsOn("production", { FX_FEED_API_KEY: "XXXX-XXXX" }, "required", "FX_FEED_API_KEY");
 	assertFalse(broken("staging", variant("staging", { FX_FEED_URL: null })).includes("required"));
 });
 
-Deno.test("rule deno-env — DENO_ENV must be production on every hosted target", async () => {
+test("rule deno-env — DENO_ENV must be production on every hosted target", async () => {
 	await failsOn("staging", { DENO_ENV: "development" }, "deno-env", "DENO_ENV");
 	await failsOn("production", { DENO_ENV: null }, "deno-env", "DENO_ENV");
 });
 
-Deno.test("rule app-url — APP_URL is a bare https origin on a public host", async () => {
+test("rule app-url — APP_URL is a bare https origin on a public host", async () => {
 	await failsOn("staging", { APP_URL: "http://staging.example.com" }, "app-url", "APP_URL");
 	await failsOn("staging", { APP_URL: "https://localhost:3000" }, "app-url", "APP_URL");
 	await failsOn("staging", { APP_URL: "https://staging.example.com/" }, "app-url", "APP_URL");
@@ -181,7 +183,7 @@ Deno.test("rule app-url — APP_URL is a bare https origin on a public host", as
 	await failsOn("production", { APP_URL: "app.example.com" }, "app-url", "APP_URL");
 });
 
-Deno.test("rule supabase-url — SUPABASE_URL and SUPABASE_PUBLIC_URL are never local", async () => {
+test("rule supabase-url — SUPABASE_URL and SUPABASE_PUBLIC_URL are never local", async () => {
 	await failsOn(
 		"staging",
 		{ SUPABASE_URL: "http://127.0.0.1:54321" },
@@ -203,7 +205,7 @@ Deno.test("rule supabase-url — SUPABASE_URL and SUPABASE_PUBLIC_URL are never 
 	await failsOn("production", { SUPABASE_URL: null }, "supabase-url", "SUPABASE_URL");
 });
 
-Deno.test("rule stripe-mode — live keys only in production, test keys only in staging", async () => {
+test("rule stripe-mode — live keys only in production, test keys only in staging", async () => {
 	await failsOn(
 		"staging",
 		{ STRIPE_SECRET_KEY: "sk_live_fixture-not-a-real-key" },
@@ -237,7 +239,7 @@ Deno.test("rule stripe-mode — live keys only in production, test keys only in 
 	await failsOn("staging", { STRIPE_SECRET_KEY: null }, "stripe-mode", "STRIPE_SECRET_KEY");
 });
 
-Deno.test("rule stripe-webhooks — each destination's signing secret is present and a whsec_", async () => {
+test("rule stripe-webhooks — each destination's signing secret is present and a whsec_", async () => {
 	await failsOn(
 		"staging",
 		{ STRIPE_THIN_WEBHOOK_SECRET: null },
@@ -258,7 +260,7 @@ Deno.test("rule stripe-webhooks — each destination's signing secret is present
 	);
 });
 
-Deno.test("rule encryption-key — ENCRYPTION_KEY is 64 hex characters", async () => {
+test("rule encryption-key — ENCRYPTION_KEY is 64 hex characters", async () => {
 	await failsOn("staging", { ENCRYPTION_KEY: "0".repeat(63) }, "encryption-key", "ENCRYPTION_KEY");
 	await failsOn(
 		"production",
@@ -269,7 +271,7 @@ Deno.test("rule encryption-key — ENCRYPTION_KEY is 64 hex characters", async (
 	await failsOn("production", { ENCRYPTION_KEY: null }, "encryption-key", "ENCRYPTION_KEY");
 });
 
-Deno.test("rule cron-secret — every bearer is at least 32 characters and no two are equal", async () => {
+test("rule cron-secret — every bearer is at least 32 characters and no two are equal", async () => {
 	await failsOn(
 		"staging",
 		{ FINANCE_CRON_SECRET: "fixture-too-short" },
@@ -293,7 +295,7 @@ Deno.test("rule cron-secret — every bearer is at least 32 characters and no tw
 	);
 });
 
-Deno.test("rule turnstile — Cloudflare's published test keys are refused (#447)", async () => {
+test("rule turnstile — Cloudflare's published test keys are refused (#447)", async () => {
 	await failsOn(
 		"staging",
 		{ TURNSTILE_SITE_KEY: "1x00000000000000000000AA" },
@@ -315,13 +317,13 @@ Deno.test("rule turnstile — Cloudflare's published test keys are refused (#447
 	);
 });
 
-Deno.test("rule use-mocks — the no-database switch set true", async () => {
+test("rule use-mocks — the no-database switch set true", async () => {
 	await failsOn("staging", { USE_MOCKS: "true" }, "use-mocks", "USE_MOCKS");
 	await failsOn("production", { USE_MOCKS: "TRUE" }, "use-mocks", "USE_MOCKS");
 	assertEquals(broken("production", variant("production", { USE_MOCKS: "false" })), []);
 });
 
-Deno.test("rule gates — every live gate set as the release declares it", async () => {
+test("rule gates — every live gate set as the release declares it", async () => {
 	await failsOn("staging", { FINANCE_BACKEND_LIVE: "false" }, "gates", "FINANCE_BACKEND_LIVE");
 	await failsOn("production", { EMBEDDINGS_ENABLED: "true" }, "gates", "EMBEDDINGS_ENABLED");
 	await failsOn("staging", { AUTH_SSO_ENABLED: "true" }, "gates", "AUTH_SSO_ENABLED");
@@ -342,7 +344,7 @@ Deno.test("rule gates — every live gate set as the release declares it", async
 	assertStringIncludes(out, "FILES_BACKEND_LIVE  is not declared for staging");
 });
 
-Deno.test("rule alerts — production's alert channels are set and well formed", async () => {
+test("rule alerts — production's alert channels are set and well formed", async () => {
 	await failsOn("production", { OPS_ALERT_EMAIL: null }, "alerts", "OPS_ALERT_EMAIL");
 	await failsOn(
 		"production",
@@ -360,7 +362,7 @@ Deno.test("rule alerts — production's alert channels are set and well formed",
 	assertFalse(broken("staging", variant("staging", {})).includes("alerts"));
 });
 
-Deno.test("rule confined — development overrides and operator credentials stay off a host", async () => {
+test("rule confined — development overrides and operator credentials stay off a host", async () => {
 	await failsOn(
 		"staging",
 		{ STRIPE_API_BASE: "http://localhost:12111" },
@@ -403,7 +405,7 @@ Deno.test("rule confined — development overrides and operator credentials stay
 	);
 });
 
-Deno.test("every rule has a broken variant above", () => {
+test("every rule has a broken variant above", () => {
 	const exercised = new Set(
 		outputs.flatMap((out) => [...out.matchAll(/✗ ([a-z-]+)/g)].map((match) => match[1])),
 	);
@@ -412,7 +414,7 @@ Deno.test("every rule has a broken variant above", () => {
 // #endregion
 
 // #region Notes, the CLI and secrecy
-Deno.test("notes — an unknown key, a CLI-only key and a planned key break nothing", async () => {
+test("notes — an unknown key, a CLI-only key and a planned key break nothing", async () => {
 	const env = variant("staging", {
 		STRIPE_WEBHOOK_SECRT: "whsec_fixture-typo",
 		SUPABASE_AUTH_SMTP_PASS: "fixture-smtp-pass",
@@ -425,7 +427,7 @@ Deno.test("notes — an unknown key, a CLI-only key and a planned key break noth
 	assertStringIncludes(out, "TWILIO_AUTH_TOKEN  is planned (COMMS NT5)");
 });
 
-Deno.test("cli — a bad argument, an unreadable file or a bad gates file cannot run (exit 2)", async () => {
+test("cli — a bad argument, an unreadable file or a bad gates file cannot run (exit 2)", async () => {
 	const files = { "host.env": envFile(FIXTURES.staging), "gates.json": GATES_JSON };
 	assertEquals((await cli([], files)).code, 2);
 	assertEquals((await cli(["--target", "staging"], files)).code, 2);
@@ -467,7 +469,7 @@ Deno.test("cli — a bad argument, an unreadable file or a bad gates file cannot
 	assertEquals(defaultGates.code, 0, defaultGates.out);
 });
 
-Deno.test("secrecy — no value from any fixture or variant ever reaches the output", () => {
+test("secrecy — no value from any fixture or variant ever reaches the output", () => {
 	const values = new Set<string>();
 	for (const env of Object.values(FIXTURES)) {
 		for (const value of Object.values(env)) if (value.length >= 12) values.add(value);
@@ -492,7 +494,7 @@ Deno.test("secrecy — no value from any fixture or variant ever reaches the out
 // #endregion
 
 // #region The manifest and the committed gates file
-Deno.test("manifest — names are unique, planned keys name their work order, confined keys are never required hosted", () => {
+test("manifest — names are unique, planned keys name their work order, confined keys are never required hosted", () => {
 	const names = ENV_MANIFEST.map((entry) => entry.name);
 	assertEquals(new Set(names).size, names.length);
 	for (const entry of ENV_MANIFEST) {
@@ -524,7 +526,7 @@ Deno.test("manifest — names are unique, planned keys name their work order, co
 	);
 });
 
-Deno.test("deploy/release-gates.json declares exactly the live gates, as booleans, for both targets", async () => {
+test("deploy/release-gates.json declares exactly the live gates, as booleans, for both targets", async () => {
 	const parsed = JSON.parse(await read("../deploy/release-gates.json"));
 	for (const target of HOSTED_TARGETS) {
 		const result = gatesFor(parsed, target);
@@ -533,7 +535,7 @@ Deno.test("deploy/release-gates.json declares exactly the live gates, as boolean
 	}
 });
 
-Deno.test("isLocalHost — loopback, private networks and development names", () => {
+test("isLocalHost — loopback, private networks and development names", () => {
 	for (
 		const host of [
 			"localhost",

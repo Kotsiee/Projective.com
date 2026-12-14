@@ -7,6 +7,7 @@ import {
 	LARGE_UPLOAD_UNAVAILABLE,
 	type LargeUploadDeps,
 } from "./large-uploads.ts";
+import { test } from "@projective/testing";
 
 /*
  * large-uploads (MARKETPLACE SC9 phase 2, Decision #659): a claimed large upload to sell is admitted
@@ -59,7 +60,7 @@ function harness(judged: LargeJudgement | Error, opts: { copyOk?: boolean } = {}
 	return { deps, log, marks, promoted };
 }
 
-Deno.test("an admitted large file is copied, promoted with the server's digest, recorded, and left quarantine", async () => {
+test("an admitted large file is copied, promoted with the server's digest, recorded, and left quarantine", async () => {
 	const h = harness({
 		kind: "judged",
 		judgement: {
@@ -93,7 +94,7 @@ Deno.test("an admitted large file is copied, promoted with the server's digest, 
 	assertEquals((update.metadata as { av?: unknown }).av, RECORD);
 });
 
-Deno.test("a refused large file is deleted and its row says why; an infected one is quarantined with its record", async () => {
+test("a refused large file is deleted and its row says why; an infected one is quarantined with its record", async () => {
 	const refused = harness({
 		kind: "judged",
 		judgement: {
@@ -136,7 +137,7 @@ Deno.test("a refused large file is deleted and its row says why; an infected one
 	assertEquals(infected.promoted, []);
 });
 
-Deno.test("a check that cannot run, or a copy that fails, puts the row back to wait with its bytes", async () => {
+test("a check that cannot run, or a copy that fails, puts the row back to wait with its bytes", async () => {
 	for (const judged of [{ kind: "unavailable" } as const, new Error("storage hiccup")]) {
 		const h = harness(judged);
 		await admitLargeUpload(ROW, DEST, {}, h.deps);

@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { ReadActor } from "../read-actor.ts";
 import { clearScanCache, LINK_CHECKS_OFF } from "../files/link-scan.ts";
 import { LinkPreviewBackendService } from "./LinkPreviewBackendService.ts";
+import { test } from "@projective/testing";
 
 /*
  * What a link inside a message shows its reader, and what the `/exit` interstitial says about it.
@@ -19,7 +20,7 @@ const reader = (userId: string): ReadActor => ({
 const GUEST = reader("");
 const BLOCKED = "https://testsafebrowsing.appspot.com/s/phishing.html";
 
-Deno.test("previews: a guest is refused; a reader gets verdicts, and offline no link is safe", async () => {
+test("previews: a guest is refused; a reader gets verdicts, and offline no link is safe", async () => {
 	clearScanCache();
 	const refused = await LinkPreviewBackendService.previews([BLOCKED], GUEST, HOST);
 	assertEquals(refused.status, 401);
@@ -54,7 +55,7 @@ Deno.test("previews: a guest is refused; a reader gets verdicts, and offline no 
 	assertEquals(odd.title, null);
 });
 
-Deno.test("previews: a plain internal link gets no card, and the batch answers only what it can", async () => {
+test("previews: a plain internal link gets no card, and the batch answers only what it can", async () => {
 	clearScanCache();
 	const res = await LinkPreviewBackendService.previews(
 		[`http://${HOST}/settings`, "not a link"],
@@ -65,7 +66,7 @@ Deno.test("previews: a plain internal link gets no card, and the batch answers o
 	assertEquals(res.data.previews, {});
 });
 
-Deno.test("exitCheck: a guest never triggers a scan, but a link's suspicious shape is still reported", async () => {
+test("exitCheck: a guest never triggers a scan, but a link's suspicious shape is still reported", async () => {
 	clearScanCache();
 	const unchecked = await LinkPreviewBackendService.exitCheck(BLOCKED, GUEST, HOST);
 	assert(unchecked.ok && unchecked.data);
@@ -93,7 +94,7 @@ Deno.test("exitCheck: a guest never triggers a scan, but a link's suspicious sha
 	}
 });
 
-Deno.test("exitCheck: an internal link comes back as a same-origin path, and a non-link is refused", async () => {
+test("exitCheck: an internal link comes back as a same-origin path, and a non-link is refused", async () => {
 	const internal = await LinkPreviewBackendService.exitCheck(
 		"https://projective.io//evil.com/x?y=1",
 		GUEST,

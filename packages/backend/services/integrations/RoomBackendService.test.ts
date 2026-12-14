@@ -2,6 +2,8 @@ import { assertEquals } from "@std/assert";
 import type { ReadActor } from "../read-actor.ts";
 import { IntegrationsBackendService } from "./IntegrationsBackendService.ts";
 import { RoomBackendService } from "./RoomBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /*
  * The three sweeps and the join (Decisions #383 and #392). What is pinned is what money and access turn
@@ -38,10 +40,12 @@ async function world(
 	body: (calls: Call[]) => Promise<void>,
 ) {
 	const calls: Call[] = [];
-	const saved = Object.keys(ENV).map((name) => [name, Deno.env.get(name)] as const);
-	const unmocked = ["USE_MOCKS", "VITE_USE_MOCKS"].map((name) => [name, Deno.env.get(name)] as const);
-	for (const [name, value] of Object.entries(ENV)) Deno.env.set(name, value);
-	for (const [name] of unmocked) Deno.env.delete(name);
+	const saved = Object.keys(ENV).map((name) => [name, process.env[name]] as const);
+	const unmocked = ["USE_MOCKS", "VITE_USE_MOCKS"].map((name) =>
+		[name, process.env[name]] as const
+	);
+	for (const [name, value] of Object.entries(ENV)) process.env[name] = value;
+	for (const [name] of unmocked) delete process.env[name];
 
 	const realToken = IntegrationsBackendService.accessToken;
 	IntegrationsBackendService.accessToken = () =>
@@ -67,8 +71,8 @@ async function world(
 		globalThis.fetch = realFetch;
 		IntegrationsBackendService.accessToken = realToken;
 		for (const [name, value] of [...saved, ...unmocked]) {
-			if (value === undefined) Deno.env.delete(name);
-			else Deno.env.set(name, value);
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
 		}
 	}
 }
@@ -96,7 +100,7 @@ const SLUG = "rom-23456789ab";
 // #endregion
 
 // #region Mint
-Deno.test("mint: a made room is attached with its meeting, its host and whether it can register", () =>
+test("mint: a made room is attached with its meeting, its host and whether it can register", () =>
 	world({
 		db: { claim_rooms_to_mint: () => [ROOM] },
 		provider: (call) =>
@@ -113,7 +117,7 @@ Deno.test("mint: a made room is attached with its meeting, its host and whether 
 		assertEquals(named(calls, "fail_room").length, 0);
 	}));
 
-Deno.test("mint: what the queue says about money reaches the provider, and what the provider confirms is kept", () =>
+test("mint: what the queue says about money reaches the provider, and what the provider confirms is kept", () =>
 	world({
 		db: {
 			claim_rooms_to_mint:
@@ -133,7 +137,7 @@ Deno.test("mint: what the queue says about money reaches the provider, and what 
 		assertEquals([attach.json.p_registration, attach.json.p_guarded], [true, true]);
 	}));
 
-Deno.test("mint: a room the queue does not call paid stays open", () =>
+test("mint: a room the queue does not call paid stays open", () =>
 	world({
 		db: { claim_rooms_to_mint: () => [ROOM] },
 		provider: (call) =>
@@ -149,7 +153,7 @@ Deno.test("mint: a room the queue does not call paid stays open", () =>
 		assertEquals(named(calls, "attach_room")[0].json.p_guarded, false);
 	}));
 
-Deno.test("mint: no connected account stops at once and tells the host", () =>
+test("mint: no connected account stops at once and tells the host", () =>
 	world({
 		db: { claim_rooms_to_mint: () => [{ ...ROOM, connection_id: null }] },
 	}, async (calls) => {
@@ -158,7 +162,7 @@ Deno.test("mint: no connected account stops at once and tells the host", () =>
 		assertEquals(failed.json, { p_room: ROOM.room_id, p_error: "no_connection", p_final: true });
 	}));
 
-Deno.test("mint: a refusal that cannot change is final, and an outage or a busy token goes back in the queue", async () => {
+test("mint: a refusal that cannot change is final, and an outage or a busy token goes back in the queue", async () => {
 	const failure = async (routes: Parameters<typeof world>[0]) => {
 		let args: Call | undefined;
 		await world({ ...routes, db: { claim_rooms_to_mint: () => [ROOM] } }, async (calls) => {
@@ -176,9 +180,9 @@ Deno.test("mint: a refusal that cannot change is final, and an outage or a busy 
 	});
 });
 
-Deno.test("the sweeps stay off while the integrations gate is", async () => {
+test("the sweeps stay off while the integrations gate is", async () => {
 	await world({}, async (calls) => {
-		Deno.env.set("INTEGRATIONS_BACKEND_LIVE", "false");
+		process.env.INTEGRATIONS_BACKEND_LIVE = "false";
 		assertEquals((await RoomBackendService.mintDue()).status, 503);
 		assertEquals(calls.length, 0);
 	});
@@ -186,7 +190,7 @@ Deno.test("the sweeps stay off while the integrations gate is", async () => {
 // #endregion
 
 // #region Sync
-Deno.test("sync: a cancelled room is taken down, a moved one follows, and neither blocks on a refusal", () =>
+test("sync: a cancelled room is taken down, a moved one follows, and neither blocks on a refusal", () =>
 	world({
 		db: {
 			claim_rooms_to_sync: () => [
@@ -203,7 +207,7 @@ Deno.test("sync: a cancelled room is taken down, a moved one follows, and neithe
 		assertEquals(moved.json.p_error, "3000");
 	}));
 
-Deno.test("sync: a Meet space has no time and nothing to take down, so it settles with no call", () =>
+test("sync: a Meet space has no time and nothing to take down, so it settles with no call", () =>
 	world({
 		db: { claim_rooms_to_sync: () => [{ ...ROOM, provider: "google", closing: true, provider_meeting_id: "spaces/a" }] },
 	}, async (calls) => {
@@ -215,7 +219,7 @@ Deno.test("sync: a Meet space has no time and nothing to take down, so it settle
 // #region Reconcile
 const READ = { ...ROOM, provider_meeting_id: "77" };
 
-Deno.test("reconcile: every stretch is recorded as the provider's, then the room is stamped", () =>
+test("reconcile: every stretch is recorded as the provider's, then the room is stamped", () =>
 	world({
 		db: { claim_rooms_to_reconcile: () => [READ] },
 		provider: () =>
@@ -235,7 +239,7 @@ Deno.test("reconcile: every stretch is recorded as the provider's, then the room
 		assertEquals(named(calls, "room_reconciled")[0].json, { p_room: ROOM.room_id });
 	}));
 
-Deno.test("reconcile: a failed read is never stamped as read, because that would let a refund fire", () =>
+test("reconcile: a failed read is never stamped as read, because that would let a refund fire", () =>
 	world({
 		db: { claim_rooms_to_reconcile: () => [READ] },
 		provider: () => json({ code: 200, message: "Only available for paid users" }, 400),
@@ -256,7 +260,7 @@ const OPEN = {
 	provider_meeting_id: "77",
 };
 
-Deno.test("join: a host gets a fresh link, read at the moment of joining", () =>
+test("join: a host gets a fresh link, read at the moment of joining", () =>
 	world({
 		db: { room_join: () => ({ ...OPEN, role: "host" }) },
 		provider: () => json({ start_url: "https://zoom.us/s/77?zak=fresh", join_url: OPEN.url }),
@@ -264,7 +268,7 @@ Deno.test("join: a host gets a fresh link, read at the moment of joining", () =>
 		assertEquals((await RoomBackendService.join(SLUG, ADA)).data?.url, "https://zoom.us/s/77?zak=fresh");
 	}));
 
-Deno.test("join: an attendee's first join makes their own link, for the person the door names", () =>
+test("join: an attendee's first join makes their own link, for the person the door names", () =>
 	world({
 		db: {
 			room_join: () => ({
@@ -284,7 +288,7 @@ Deno.test("join: an attendee's first join makes their own link, for the person t
 		});
 	}));
 
-Deno.test("guest join: a guest's first join makes their own link, saved against their seat", () =>
+test("guest join: a guest's first join makes their own link, saved against their seat", () =>
 	world({
 		db: {
 			guest_room_join: () => ({
@@ -310,7 +314,7 @@ Deno.test("guest join: a guest's first join makes their own link, saved against 
 		});
 	}));
 
-Deno.test("guest join: a refused code is said in the page's words, and hands over no link", () =>
+test("guest join: a refused code is said in the page's words, and hands over no link", () =>
 	world({ db: { guest_room_join: () => ({ state: "wrong_code" }) } }, async (calls) => {
 		const res = await RoomBackendService.joinAsGuest("a".repeat(64), "000000", "device");
 		assertEquals(res.ok, false);
@@ -320,7 +324,7 @@ Deno.test("guest join: a refused code is said in the page's words, and hands ove
 		assertEquals(calls.length, 1);
 	}));
 
-Deno.test("join: a guarded room's first join approves them through the batch door", () =>
+test("join: a guarded room's first join approves them through the batch door", () =>
 	world({
 		db: {
 			room_join: () => ({
@@ -351,7 +355,7 @@ Deno.test("join: a guarded room's first join approves them through the batch doo
 		assertEquals(named(calls, "save_room_registrant")[0].json.p_registrant_id, "reg-9");
 	}));
 
-Deno.test("join: a room whose link is no way in says try again, and never hands that link out", async () => {
+test("join: a room whose link is no way in says try again, and never hands that link out", async () => {
 	const register = {
 		room_id: ROOM.room_id,
 		user_id: "u",
@@ -376,7 +380,7 @@ Deno.test("join: a room whose link is no way in says try again, and never hands 
 	});
 });
 
-Deno.test("join: somebody who already holds their link on a guarded room needs no provider", () =>
+test("join: somebody who already holds their link on a guarded room needs no provider", () =>
 	world({
 		db: {
 			room_join: () => ({
@@ -391,7 +395,7 @@ Deno.test("join: somebody who already holds their link on a guarded room needs n
 		assertEquals((await RoomBackendService.join(SLUG, ADA)).data?.url, "https://zoom.us/w/already");
 	}));
 
-Deno.test("join: a provider being down leaves the room's own link, and nobody is stopped", () =>
+test("join: a provider being down leaves the room's own link, and nobody is stopped", () =>
 	world({
 		db: {
 			room_join: () => ({ ...OPEN, register: { room_id: "r", user_id: "u", email: "e", first_name: "f" } }),
@@ -403,7 +407,7 @@ Deno.test("join: a provider being down leaves the room's own link, and nobody is
 		assertEquals(res.data?.url, OPEN.url);
 	}));
 
-Deno.test("join: a room that is not open asks no provider, and a malformed address asks nobody", async () => {
+test("join: a room that is not open asks no provider, and a malformed address asks nobody", async () => {
 	await world({ db: { room_join: () => ({ state: "upcoming", url: null }) } }, async (calls) => {
 		assertEquals((await RoomBackendService.join(SLUG, ADA)).data?.state, "upcoming");
 		assertEquals(calls.length, 1);

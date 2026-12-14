@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { CalendarEvent, EventAttendee, RoomLobbyRow } from "@projective/types/scheduling";
 import { composeLobby, HOST_SEAT } from "./MeetLobbyBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * MeetLobbyBackendService_test — the lobby's composition (Decision #703). Who may read a room, and
@@ -66,7 +67,7 @@ function entry(roster: EventAttendee[], over: Partial<CalendarEvent> = {}): Cale
 }
 // #endregion
 
-Deno.test("the host is drawn first from the organiser when the roster holds no row for them", () => {
+test("the host is drawn first from the organiser when the roster holds no row for them", () => {
 	const lobby = composeLobby({
 		slug: "rom-abc",
 		origin: "https://projective.test/",
@@ -83,7 +84,7 @@ Deno.test("the host is drawn first from the organiser when the roster holds no r
 	assertEquals(lobby.hostEarly, true);
 });
 
-Deno.test("a check-in lands on its seat, the host's on the host row, and the earliest one wins", () => {
+test("a check-in lands on its seat, the host's on the host row, and the earliest one wins", () => {
 	const at = (min: number) => new Date(START + min * 60_000).toISOString();
 	const lobby = composeLobby({
 		slug: "rom-abc",
@@ -106,7 +107,7 @@ Deno.test("a check-in lands on its seat, the host's on the host row, and the ear
 	]);
 });
 
-Deno.test("only an invitee of an entry is offered an answer; the host and a sitting are not", () => {
+test("only an invitee of an entry is offered an answer; the host and a sitting are not", () => {
 	const invitee = composeLobby({
 		slug: "rom-abc",
 		origin: "https://projective.test",

@@ -7,6 +7,7 @@ import {
 	verifyAuditPack,
 } from "./audit-pack-archive.ts";
 import { canonicalJson, parseSigningKey, type SigningKey } from "./transfer-record-signing.ts";
+import { test } from "@projective/testing";
 
 /**
  * A project's audit pack as a signed bundle (LEGAL LG5, Decision #646): the manifest lists every file
@@ -53,7 +54,7 @@ function rezip(bytes: Uint8Array, path: string, replacement: Uint8Array): Uint8A
 	return zipSync(entries);
 }
 
-Deno.test("the manifest lists every file with its SHA-256 and size, and the pack verifies", async () => {
+test("the manifest lists every file with its SHA-256 and size, and the pack verifies", async () => {
 	const key = await freshKey();
 	const built = await pack(key);
 	assertEquals(built.fileCount, FILES.length + 2);
@@ -78,7 +79,7 @@ Deno.test("the manifest lists every file with its SHA-256 and size, and the pack
 	assertEquals(check.signature?.keyId, key.keyId);
 });
 
-Deno.test("a changed file is caught by its hash", async () => {
+test("a changed file is caught by its hash", async () => {
 	const built = await pack(await freshKey());
 	const check = await verifyAuditPack(
 		rezip(built.bytes, "project.json", strToU8('{"title":"Brand refresh!"}\n')),
@@ -87,14 +88,14 @@ Deno.test("a changed file is caught by its hash", async () => {
 	assert(check.problems.some((p) => p.includes("project.json")));
 });
 
-Deno.test("a file the manifest does not list makes the pack not valid", async () => {
+test("a file the manifest does not list makes the pack not valid", async () => {
 	const built = await pack(await freshKey());
 	const check = await verifyAuditPack(rezip(built.bytes, "extra.txt", strToU8("slipped in")));
 	assertFalse(check.valid);
 	assert(check.problems.some((p) => p.includes("extra.txt")));
 });
 
-Deno.test("an edited manifest fails its signature", async () => {
+test("an edited manifest fails its signature", async () => {
 	const built = await pack(await freshKey());
 	const edited = canonicalJson({ ...built.manifest, side: "payee" });
 	const check = await verifyAuditPack(rezip(built.bytes, "manifest.json", strToU8(edited)));
@@ -102,7 +103,7 @@ Deno.test("an edited manifest fails its signature", async () => {
 	assert(check.problems.includes("The signature does not verify."));
 });
 
-Deno.test("a pack signed with a key nobody published is not valid", async () => {
+test("a pack signed with a key nobody published is not valid", async () => {
 	const built = await pack(await freshKey());
 	const other = await freshKey();
 	const check = await verifyAuditPack(built.bytes, [other.publicKey]);
@@ -110,7 +111,7 @@ Deno.test("a pack signed with a key nobody published is not valid", async () => 
 	assert(check.problems.includes("The pack is signed with a key that is not published."));
 });
 
-Deno.test("a path that is unsafe, reserved or listed twice is refused", async () => {
+test("a path that is unsafe, reserved or listed twice is refused", async () => {
 	const key = await freshKey();
 	for (
 		const path of ["../escape.txt", "/abs.txt", "manifest.json", "signature.json", "a/../b.txt"]
@@ -130,7 +131,7 @@ Deno.test("a path that is unsafe, reserved or listed twice is refused", async ()
 	);
 });
 
-Deno.test("anything that is not a pack is not valid, never a throw", async () => {
+test("anything that is not a pack is not valid, never a throw", async () => {
 	assertFalse((await verifyAuditPack(new Uint8Array([1, 2, 3]))).valid);
 	assertFalse((await verifyAuditPack(zipSync({ "README.txt": strToU8("hi") }))).valid);
 });

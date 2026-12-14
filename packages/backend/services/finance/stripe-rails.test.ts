@@ -13,6 +13,7 @@ import {
 	setupIntentParams,
 	transfersCapabilityOf,
 } from "./stripe-rails.ts";
+import { test } from "@projective/testing";
 
 const PAYMENT: InboundPayment = {
 	id: "b5121fc8-ee24-48ac-ab0f-9d07f0a6748a",
@@ -40,7 +41,7 @@ const PAYMENT: InboundPayment = {
 	succeededAt: null,
 };
 
-Deno.test("a card payment is a PLATFORM charge: no destination, no fee skim, no hard-coded methods", () => {
+test("a card payment is a PLATFORM charge: no destination, no fee skim, no hard-coded methods", () => {
 	const params = paymentIntentParams(PAYMENT) as unknown as Record<string, unknown>;
 	for (
 		const forbidden of [
@@ -62,7 +63,7 @@ Deno.test("a card payment is a PLATFORM charge: no destination, no fee skim, no 
 	);
 });
 
-Deno.test("a card SetupIntent is card-only and off-session, matching the deferred card form", () => {
+test("a card SetupIntent is card-only and off-session, matching the deferred card form", () => {
 	const params = setupIntentParams("cus_123", {
 		ownerType: "team",
 		ownerId: PAYMENT.walletId,
@@ -86,7 +87,7 @@ Deno.test("a card SetupIntent is card-only and off-session, matching the deferre
 	});
 });
 
-Deno.test("a top-up names no stage in its metadata", () => {
+test("a top-up names no stage in its metadata", () => {
 	const params = paymentIntentParams({
 		...PAYMENT,
 		purpose: "wallet_topup",
@@ -96,7 +97,7 @@ Deno.test("a top-up names no stage in its metadata", () => {
 	assert(!("projective_stage_id" in (params.metadata as Record<string, string>)));
 });
 
-Deno.test("a payout account is a v2 Express RECIPIENT with application-held fees and losses", () => {
+test("a payout account is a v2 Express RECIPIENT with application-held fees and losses", () => {
 	const params = connectAccountParams({
 		ownerType: "freelancer",
 		ownerId: PAYMENT.createdBy,
@@ -126,7 +127,7 @@ Deno.test("a payout account is a v2 Express RECIPIENT with application-held fees
 	assertEquals(params.contact_email, "juno@projective.dev");
 });
 
-Deno.test("a payout account with no address on file omits contact_email rather than sending null", () => {
+test("a payout account with no address on file omits contact_email rather than sending null", () => {
 	const params = connectAccountParams({
 		ownerType: "team",
 		ownerId: PAYMENT.createdBy,
@@ -137,7 +138,7 @@ Deno.test("a payout account with no address on file omits contact_email rather t
 	assert(!("contact_email" in params));
 });
 
-Deno.test("a verified account gets an UPDATE link; anything else resumes onboarding", () => {
+test("a verified account gets an UPDATE link; anything else resumes onboarding", () => {
 	const urls = {
 		refreshUrl: "https://app.test/api/finance/connect/refresh",
 		returnUrl: "https://app.test/api/finance/connect/return",
@@ -155,7 +156,7 @@ Deno.test("a verified account gets an UPDATE link; anything else resumes onboard
 	assertEquals(onboard.use_case.account_onboarding.refresh_url, urls.refreshUrl);
 });
 
-Deno.test("the capability path is read defensively", () => {
+test("the capability path is read defensively", () => {
 	const active = {
 		configuration: {
 			recipient: { capabilities: { stripe_balance: { stripe_transfers: { status: "active" } } } },
@@ -174,7 +175,7 @@ Deno.test("the capability path is read defensively", () => {
 	);
 });
 
-Deno.test("the identity check is a live-captured document with a matching selfie, keyed by Projective ids", () => {
+test("the identity check is a live-captured document with a matching selfie, keyed by Projective ids", () => {
 	const params = identitySessionParams(
 		"case-1",
 		"user-1",
@@ -194,7 +195,7 @@ Deno.test("the identity check is a live-captured document with a matching selfie
 	assertEquals(params.metadata, { projective_case_id: "case-1", projective_user_id: "user-1" });
 });
 
-Deno.test("a pulled session is a decision only once Stripe has reached one", () => {
+test("a pulled session is a decision only once Stripe has reached one", () => {
 	assertEquals(identityDecisionOf({ status: "verified", livemode: false }), {
 		eventType: "identity.verification_session.verified",
 		errorCode: null,
@@ -219,7 +220,7 @@ Deno.test("a pulled session is a decision only once Stripe has reached one", () 
 	assertEquals(identityDecisionOf(null), null);
 });
 
-Deno.test("a pulled decision applies under one deterministic, door-shaped event id", () => {
+test("a pulled decision applies under one deterministic, door-shaped event id", () => {
 	const verified = identityDecisionOf({ status: "verified" })!;
 	const id = identityPullEventId("vs_1Abc", verified);
 	assertEquals(id, "evt_pull_vs_1Abc_verified");
@@ -234,7 +235,7 @@ Deno.test("a pulled decision applies under one deterministic, door-shaped event 
 	assert(identityPullEventId("vs_" + "x".repeat(400), verified).length <= 254);
 });
 
-Deno.test("Stripe failures classify by type: refused vs transient vs misconfigured", () => {
+test("Stripe failures classify by type: refused vs transient vs misconfigured", () => {
 	assertEquals(
 		classifyStripeError({ type: "StripeInvalidRequestError", code: "parameter_invalid" }).kind,
 		"refused",
@@ -264,7 +265,7 @@ function intentDouble(status: string) {
 	return { stripe, calls };
 }
 
-Deno.test("#435: a superseded intent is cancelled only while nobody has paid it, under one idempotency key", async () => {
+test("#435: a superseded intent is cancelled only while nobody has paid it, under one idempotency key", async () => {
 	for (const status of ["requires_payment_method", "requires_confirmation", "requires_action"]) {
 		const { stripe, calls } = intentDouble(status);
 		assertEquals(await cancelSupersededIntent(stripe, "pi_old"), {

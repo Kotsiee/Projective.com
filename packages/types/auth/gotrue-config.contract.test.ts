@@ -6,6 +6,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/toml";
 import { PASSWORD_MIN_LENGTH, PasswordSchema } from "./password.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region GoTrue's rule
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
@@ -106,17 +108,17 @@ function drift(settings: GoTrueSettings): string[] {
 
 const CONFIG = settingsOf(
 	parse(
-		await Deno.readTextFile(new URL("../../../supabase/config.toml", import.meta.url)),
+		await readFile(new URL("../../../supabase/config.toml", import.meta.url), "utf8"),
 	) as Record<string, unknown>,
 );
 
-Deno.test("gotrue config: local GoTrue enforces the app's password rule, nonce and change guard", () => {
+test("gotrue config: local GoTrue enforces the app's password rule, nonce and change guard", () => {
 	assertEquals(CONFIG.minimumPasswordLength, PASSWORD_MIN_LENGTH);
 	assertEquals(CONFIG.skipNonceCheck.google, false, "Google's nonce is checked");
 	assertEquals(drift(CONFIG), []);
 });
 
-Deno.test("gotrue config: the contract catches each flipped value", () => {
+test("gotrue config: the contract catches each flipped value", () => {
 	const flips: Record<string, GoTrueSettings> = {
 		"minimum 6": { ...CONFIG, minimumPasswordLength: 6 },
 		"minimum 12": { ...CONFIG, minimumPasswordLength: 12 },

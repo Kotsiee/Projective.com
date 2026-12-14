@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { messageTargetOf } from "./live-catalog.ts";
+import { test } from "@projective/testing";
 
 /**
  * Who a discovery owner's Message reaches (Decision #422 (b)): a team's or a business's owner as
@@ -7,7 +8,7 @@ import { messageTargetOf } from "./live-catalog.ts";
  * when an entity's row names no owner — never the entity's own slug.
  */
 
-Deno.test("messageTargetOf — a team's and a business's owner", () => {
+test("messageTargetOf — a team's and a business's owner", () => {
 	for (const entity_type of ["team", "business"] as const) {
 		assertEquals(
 			messageTargetOf({ entity_type, contact_handle: "kwamemensah", contact_name: "Kwame Mensah" }),
@@ -17,7 +18,7 @@ Deno.test("messageTargetOf — a team's and a business's owner", () => {
 	}
 });
 
-Deno.test("messageTargetOf — an owner with no name is titled by their handle", () => {
+test("messageTargetOf — an owner with no name is titled by their handle", () => {
 	assertEquals(
 		messageTargetOf({ entity_type: "business", contact_handle: "priyaraman", contact_name: null }),
 		{ handle: "@priyaraman", name: "priyaraman" },
@@ -28,7 +29,7 @@ Deno.test("messageTargetOf — an owner with no name is titled by their handle",
 	);
 });
 
-Deno.test("messageTargetOf — nobody for a person, or an entity naming no owner", () => {
+test("messageTargetOf — nobody for a person, or an entity naming no owner", () => {
 	for (const entity_type of ["user", "freelancer"] as const) {
 		assertEquals(
 			messageTargetOf({ entity_type, contact_handle: "someone", contact_name: "Someone" }),

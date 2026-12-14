@@ -1,6 +1,9 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { ComponentChildren, JSX } from "preact";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 /**
  * PageCanvas, rendered — the canvas body is the page's one `<main>`, and the optional `footer` slot is
@@ -22,7 +25,7 @@ const JSX_PRAGMA = `/** @jsxRuntime classic */\n/** @jsx h */\n/** @jsxFrag Frag
 
 /** `file`'s source as an importable data URL: stylesheets dropped, `swaps` applied, the rest resolved. */
 async function cssFree(file: URL, swaps: Record<string, string> = {}): Promise<string> {
-	let source = (await Deno.readTextFile(file)).replace(/^import\s+"[^"]+\.css";\s*$/gm, "");
+	let source = (await readFile(file, "utf8")).replace(/^import\s+"[^"]+\.css";\s*$/gm, "");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		const target = swaps[spec] ??
@@ -47,7 +50,7 @@ const { PageCanvas } = await import(
 
 const count = (html: string, needle: string): number => html.split(needle).length - 1;
 
-Deno.test("PageCanvas: the footer slot follows </main> — one main, and the footer outside it", () => {
+test("PageCanvas: the footer slot follows </main> — one main, and the footer outside it", () => {
 	const html = renderToString(
 		<PageCanvas footer={<footer class="site-foot">Site</footer>}>
 			<p>Page</p>
@@ -62,7 +65,7 @@ Deno.test("PageCanvas: the footer slot follows </main> — one main, and the foo
 	assert(html.indexOf("<p>Page</p>") < mainEnd, "the page stays inside <main>");
 });
 
-Deno.test("PageCanvas: no footer, or a withheld one, renders no slot", () => {
+test("PageCanvas: no footer, or a withheld one, renders no slot", () => {
 	for (const footer of [undefined, null]) {
 		const html = renderToString(<PageCanvas footer={footer}>Page</PageCanvas>);
 		assertFalse(html.includes("ui-page-canvas__footer"));
@@ -70,8 +73,8 @@ Deno.test("PageCanvas: no footer, or a withheld one, renders no slot", () => {
 	}
 });
 
-Deno.test("page-canvas.css: the slot is positioned, and below --bp-md it takes the BottomNav clearance", () => {
-	const css = Deno.readTextFileSync(new URL("../styles/page-canvas.css", import.meta.url));
+test("page-canvas.css: the slot is positioned, and below --bp-md it takes the BottomNav clearance", () => {
+	const css = readFileSync(new URL("../styles/page-canvas.css", import.meta.url), "utf8");
 	const slot = css.slice(css.indexOf(".ui-page-canvas__footer {"));
 	assert(/^\.ui-page-canvas__footer \{[^}]*position: relative;/m.test(slot), "positioned");
 	const mobile = css.slice(css.indexOf("@media (max-width: 767px)"));

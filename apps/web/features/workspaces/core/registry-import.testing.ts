@@ -1,4 +1,5 @@
 import type { WorkspaceCapability, WorkspaceKind } from "@projective/types/workspace";
+import { readFile } from "node:fs/promises";
 
 /**
  * registry-import.testing — loads a workspace `core/` module for `deno test` with its glyph import
@@ -74,7 +75,7 @@ function dataUrl(source: string, type: "typescript" | "javascript"): string {
 
 /** The stub: every name the glyph module exports, as `null` (`cloneGlyph` as the identity). */
 async function glyphStub(): Promise<string> {
-	const source = await Deno.readTextFile(GLYPHS);
+	const source = await readFile(GLYPHS, "utf8");
 	const names = [...source.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1]);
 	const lines = names.map((name) =>
 		name === "cloneGlyph" ? "export const cloneGlyph = (g) => g;" : `export const ${name} = null;`
@@ -85,7 +86,7 @@ async function glyphStub(): Promise<string> {
 /** Whether a module reaches the glyph module through its own relative imports. */
 async function reachesGlyphs(file: URL): Promise<boolean> {
 	if (file.href === GLYPHS.href) return true;
-	const source = await Deno.readTextFile(file);
+	const source = await readFile(file, "utf8");
 	for (const [, spec] of source.matchAll(/\bfrom\s+"(\.[^"]+)"/g)) {
 		if (await reachesGlyphs(new URL(spec, file))) return true;
 	}
@@ -94,7 +95,7 @@ async function reachesGlyphs(file: URL): Promise<boolean> {
 
 /** A `data:` URL for `file`'s source with every (transitive) glyph import replaced by the stub. */
 async function glyphFreeUrl(file: URL): Promise<string> {
-	let source = await Deno.readTextFile(file);
+	let source = await readFile(file, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		let target: string;

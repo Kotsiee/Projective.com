@@ -16,6 +16,7 @@ import {
 	windowsFor,
 } from "./analytics-model.ts";
 import type { ScopedListing } from "./listing-scope.ts";
+import { test } from "@projective/testing";
 
 /**
  * analytics-model_test — the arithmetic behind the Analytics read: the sufficiency thresholds
@@ -78,7 +79,7 @@ function tile(tiles: readonly MetricTile[], key: MetricTile["key"]): MetricTile 
 // #endregion
 
 // #region Window
-Deno.test("the window ends on the last rolled-up day, never today", () => {
+test("the window ends on the last rolled-up day, never today", () => {
 	assertEquals(lastRolledUpDay(new Date("2026-10-14T02:29:00Z")), "2026-10-12");
 	assertEquals(lastRolledUpDay(new Date("2026-10-14T02:30:00Z")), "2026-10-13");
 	assertEquals(lastRolledUpDay(new Date("2026-10-14T23:59:00Z")), "2026-10-13");
@@ -90,14 +91,14 @@ Deno.test("the window ends on the last rolled-up day, never today", () => {
 	assertEquals(out.window.label, "Oct 7 – Oct 13 · today not included");
 });
 
-Deno.test("a row from today (outside the window) is never counted", () => {
+test("a row from today (outside the window) is never counted", () => {
 	const out = buildAnalytics(inputs([rollup(A, "2026-10-14", "listing.orders", 9)]));
 	assertEquals(tile(out.tiles, "orders").value, 0);
 });
 // #endregion
 
 // #region Thresholds
-Deno.test("conversion is withheld below the rate denominator and shown at it", () => {
+test("conversion is withheld below the rate denominator and shown at it", () => {
 	const below = buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.views", RATE_MIN_DENOMINATOR - 1),
 		rollup(A, ASOF, "listing.orders", 3),
@@ -113,7 +114,7 @@ Deno.test("conversion is withheld below the rate denominator and shown at it", (
 	assertEquals([shown.value, shown.sufficient, shown.display], [0.15, true, "15.0%"]);
 });
 
-Deno.test("churn and funnel rates honour the same threshold", () => {
+test("churn and funnel rates honour the same threshold", () => {
 	const out = buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.impressions", 100),
 		rollup(A, ASOF, "listing.views", 30),
@@ -130,7 +131,7 @@ Deno.test("churn and funnel rates honour the same threshold", () => {
 	]);
 });
 
-Deno.test("keywords under five sessions are never listed; clicks join by query", () => {
+test("keywords under five sessions are never listed; clicks join by query", () => {
 	const out = buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.query_impressions", 40, { q: "logo design" }, 6),
 		rollup(A, ASOF, "listing.query_clicks", 4, { q: "logo design" }, 1),
@@ -141,7 +142,7 @@ Deno.test("keywords under five sessions are never listed; clicks join by query",
 	]);
 });
 
-Deno.test("deltas compare with the previous window and state the direction", () => {
+test("deltas compare with the previous window and state the direction", () => {
 	const prevDay = windowsFor("30d", ASOF).previous.through;
 	const out = buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.orders", 6),
@@ -152,14 +153,14 @@ Deno.test("deltas compare with the previous window and state the direction", () 
 	assertEquals(tile(out.tiles, "churn").delta, null);
 });
 
-Deno.test("Standing impact with no CREATE category in scope is not a fabricated zero", () => {
+test("Standing impact with no CREATE category in scope is not a fabricated zero", () => {
 	const t = tile(buildAnalytics(inputs([], { standing: null })).tiles, "standing_impact");
 	assertEquals([t.value, t.sufficient, t.display], [null, false, "No CREATE category"]);
 });
 // #endregion
 
 // #region Currency
-Deno.test("gross in one currency stays in it, whatever the display currency", () => {
+test("gross in one currency stays in it, whatever the display currency", () => {
 	const out = buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.gross_minor", 12_000, { currency: "EUR" }, 1),
 		rollup(B, ASOF, "listing.gross_minor", 3_000, { currency: "eur" }, 1),
@@ -168,7 +169,7 @@ Deno.test("gross in one currency stays in it, whatever the display currency", ()
 	assertEquals(tile(out.tiles, "gross").value, 150);
 });
 
-Deno.test("mixed currencies convert into the display currency; an unpriced one counts as nothing", () => {
+test("mixed currencies convert into the display currency; an unpriced one counts as nothing", () => {
 	const convert: MinorConverter = (minor, from, to) =>
 		to === "GBP" && from === "USD"
 			? Math.round(minor * 0.8)
@@ -187,7 +188,7 @@ Deno.test("mixed currencies convert into the display currency; an unpriced one c
 // #endregion
 
 // #region Shape
-Deno.test("long windows bucket the revenue weekly; short ones daily", () => {
+test("long windows bucket the revenue weekly; short ones daily", () => {
 	const daily = buildAnalytics(inputs([]));
 	assertEquals([daily.bucket, daily.revenue.length], ["day", 30]);
 	const weekly = buildAnalytics(inputs([], { period: "90d", windows: windowsFor("90d", ASOF) }));
@@ -200,7 +201,7 @@ Deno.test("long windows bucket the revenue weekly; short ones daily", () => {
 	]);
 });
 
-Deno.test("the heatmap appears only for a scope that sells sessions", () => {
+test("the heatmap appears only for a scope that sells sessions", () => {
 	const slot = rollup(B, ASOF, "listing.booking_slot", 2, { dow: 2, hour: 10 });
 	const withSessions = buildAnalytics(inputs([slot]));
 	assertEquals(withSessions.heatmap.length, 168);
@@ -208,7 +209,7 @@ Deno.test("the heatmap appears only for a scope that sells sessions", () => {
 	assertEquals(buildAnalytics(inputs([slot], { listings: [A] })).heatmap, []);
 });
 
-Deno.test("top listings are console-only, ranked by gross, and ignore rows outside the scope", () => {
+test("top listings are console-only, ranked by gross, and ignore rows outside the scope", () => {
 	const rows = [
 		rollup(A, ASOF, "listing.gross_minor", 5_000, { currency: "USD" }, 1),
 		rollup(B, ASOF, "listing.gross_minor", 9_000, { currency: "USD" }, 1),
@@ -225,7 +226,7 @@ Deno.test("top listings are console-only, ranked by gross, and ignore rows outsi
 	assertEquals(tile(item.tiles, "gross").value, 50);
 });
 
-Deno.test("every read parses against the contract", () => {
+test("every read parses against the contract", () => {
 	CatalogueAnalyticsSchema.parse(buildAnalytics(inputs([
 		rollup(A, ASOF, "listing.views", 25),
 		rollup(A, ASOF, "listing.orders", 2),
@@ -249,7 +250,7 @@ function digestInputs(rows: RollupRow[], extra: Partial<DigestInputs> = {}): Dig
 	};
 }
 
-Deno.test("the digest totals reach across every listing and ranks listings by orders, then views", () => {
+test("the digest totals reach across every listing and ranks listings by orders, then views", () => {
 	const C = listing(3, { kind: "product", model: null });
 	const digest = digestOf(digestInputs([
 		rollup(A, ASOF, "listing.impressions", 100),
@@ -281,7 +282,7 @@ Deno.test("the digest totals reach across every listing and ranks listings by or
 	assertEquals(digest.active, true);
 });
 
-Deno.test("the digest keeps five listings, eight phrases past the session floor, and converts mixed gross", () => {
+test("the digest keeps five listings, eight phrases past the session floor, and converts mixed gross", () => {
 	const many = Array.from({ length: 7 }, (_, i) => listing(i + 1));
 	const rows = many.flatMap((l, i) => [
 		rollup(l, ASOF, "listing.views", 100 - i),
@@ -308,7 +309,7 @@ Deno.test("the digest keeps five listings, eight phrases past the session floor,
 	);
 });
 
-Deno.test("with nothing published and nothing in the window the digest has nothing to report", () => {
+test("with nothing published and nothing in the window the digest has nothing to report", () => {
 	const idle = digestOf(digestInputs([], { live: 0 }));
 	assertEquals(idle.active, false);
 	assertEquals(idle.totals, { impressions: 0, clicks: 0, views: 0 });

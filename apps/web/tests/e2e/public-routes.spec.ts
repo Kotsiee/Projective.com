@@ -8,6 +8,12 @@ import {
 	type Page,
 	type Route,
 } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { mkdtempSync } from "node:fs";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * public-routes.spec — the public routes' integration smoke (Decision #279, work order P8 items 4–5):
@@ -46,11 +52,11 @@ import {
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_PUBLIC_BASE_URL") ?? "http://127.0.0.1:13380";
-const ARTIFACTS = Deno.env.get("E2E_ARTIFACTS") ??
-	Deno.makeTempDirSync({ prefix: "pj-e2e-public-" });
-const SHOTS = Deno.env.get("E2E_SHOTS") ?? `${ARTIFACTS}/shots`;
-const ONLY = Deno.env.get("E2E_PUBLIC_ONLY") ?? "";
+const BASE = process.env.E2E_PUBLIC_BASE_URL ?? "http://127.0.0.1:13380";
+const ARTIFACTS = process.env.E2E_ARTIFACTS ??
+	mkdtempSync(join(tmpdir(), "pj-e2e-public-"));
+const SHOTS = process.env.E2E_SHOTS ?? `${ARTIFACTS}/shots`;
+const ONLY = process.env.E2E_PUBLIC_ONLY ?? "";
 /** The axe-core rule tags a public page must pass. */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 /**
@@ -58,7 +64,7 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
  * build (`deno task build`, then serve `apps/web/_fresh/server.js` with the same gates) for the
  * Lighthouse-like figure — the dev server inlines each module's CSS and serves modules unbundled.
  */
-const BUDGET_BASE = Deno.env.get("E2E_PUBLIC_BUDGET_BASE_URL") ?? BASE;
+const BUDGET_BASE = process.env.E2E_PUBLIC_BUDGET_BASE_URL ?? BASE;
 /** The layout-shift budget (Lighthouse's "good" is 0.1; the work order asks for half). */
 const CLS_BUDGET = 0.05;
 
@@ -118,7 +124,7 @@ interface Variant {
 	scheme: "light" | "dark";
 }
 
-const VARIANT_FILTER = (Deno.env.get("E2E_PUBLIC_VARIANTS") ?? "").split(",").filter(Boolean);
+const VARIANT_FILTER = (process.env.E2E_PUBLIC_VARIANTS ?? "").split(",").filter(Boolean);
 
 const VARIANTS: readonly Variant[] = [375, 768, 1280].flatMap((width) =>
 	(["light", "dark"] as const).map((scheme) => ({
@@ -131,12 +137,12 @@ const VARIANTS: readonly Variant[] = [375, 768, 1280].flatMap((width) =>
 
 // #region Harness
 async function executable(): Promise<string | undefined> {
-	const env = Deno.env.get("E2E_CHROMIUM");
+	const env = process.env.E2E_CHROMIUM;
 	if (env) return env;
 	for (const candidate of ["/opt/pw-browsers/chromium", "/opt/pw-browsers/chromium/chrome"]) {
 		try {
-			const info = await Deno.stat(candidate);
-			if (info.isFile) return candidate;
+			const info = await stat(candidate);
+			if (info.isFile()) return candidate;
 		} catch { /* absent */ }
 	}
 	return undefined;
@@ -478,12 +484,12 @@ function summarise(findings: Finding[], pages: readonly PublicPage[]): PageRepor
 }
 // #endregion
 
-Deno.test({
+test({
 	name: "public routes — every page × width × scheme: structure, landmarks, assets, axe",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		const findings: Finding[] = [];
 		const add = (page: string, variant: string, kind: Finding["kind"], detail: string) =>
@@ -596,7 +602,7 @@ Deno.test({
 		} finally {
 			await browser.close();
 			const report = summarise(findings, PAGES);
-			await Deno.writeTextFile(
+			await writeFile(
 				`${ARTIFACTS}/public-routes-report.json`,
 				JSON.stringify({ findings, report }, null, "\t"),
 			);
@@ -616,7 +622,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "public routes — the feeds, the PDF, the sitemap and robots.txt",
 	sanitizeOps: false,
 	sanitizeResources: false,
@@ -740,12 +746,12 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "public routes — layout-shift budget on a mid-tier phone",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		const results: Array<{
 			path: string;
@@ -882,7 +888,7 @@ Deno.test({
 			}
 		} finally {
 			await browser.close();
-			await Deno.writeTextFile(
+			await writeFile(
 				`${ARTIFACTS}/public-routes-cls.json`,
 				JSON.stringify(results, null, "\t"),
 			);

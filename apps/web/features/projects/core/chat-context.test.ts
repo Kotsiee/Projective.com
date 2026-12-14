@@ -9,6 +9,7 @@ import {
 	withoutMessageAnchor,
 } from "./chat-context.ts";
 import type { ProjectChannel, ProjectDetail, StageChannel } from "../types/projects-types.ts";
+import { test } from "@projective/testing";
 
 /**
  * The lane's Discussion link is the one way into an engagement's primary conversation on EVERY
@@ -65,7 +66,7 @@ function detailOf(
 const PIPELINE = { format: "pipeline", structure: "standard" } as const;
 // #endregion
 
-Deno.test("every archetype's discussion has the same address", () => {
+test("every archetype's discussion has the same address", () => {
 	assertEquals(discussionHref("prj-abcdefghij"), "/projects/prj-abcdefghij/discussion");
 	const task = detailOf({}, { stages: [stage("stg-2222222222", 0)] });
 	const pipeline = detailOf(PIPELINE, {
@@ -76,7 +77,7 @@ Deno.test("every archetype's discussion has the same address", () => {
 	assertEquals(discussionLinkOf(pipeline)?.href, "/projects/prj-abcdefghij/discussion");
 });
 
-Deno.test("a Task's discussion is its stage room, and its unread is that room's", () => {
+test("a Task's discussion is its stage room, and its unread is that room's", () => {
 	const d = detailOf({}, {
 		stages: [stage("stg-2222222222", 0, true)],
 		general: [general("general", false)],
@@ -87,14 +88,14 @@ Deno.test("a Task's discussion is its stage room, and its unread is that room's"
 	assertEquals(link.unread, true);
 });
 
-Deno.test("the FIRST stage by order is a Task's room, never the array's first element", () => {
+test("the FIRST stage by order is a Task's room, never the array's first element", () => {
 	const d = detailOf({}, { stages: [stage("stg-bbbbbbbbbb", 1), stage("stg-aaaaaaaaaa", 0)] });
 	const link = discussionLinkOf(d);
 	assert(link?.room.kind === "stage");
 	assertEquals(link.room.stage.slug, "stg-aaaaaaaaaa");
 });
 
-Deno.test("a staged engagement's discussion is its project-wide room, never a stage", () => {
+test("a staged engagement's discussion is its project-wide room, never a stage", () => {
 	const d = detailOf(PIPELINE, {
 		stages: [stage("stg-aaaaaaaaaa", 0, true)],
 		general: [general("general", false)],
@@ -104,7 +105,7 @@ Deno.test("a staged engagement's discussion is its project-wide room, never a st
 	assertEquals(link.unread, false, "a stage's chatter is not the discussion's");
 });
 
-Deno.test("with no room the address could open there is no link", () => {
+test("with no room the address could open there is no link", () => {
 	// A Task with neither room, and a staged engagement with no project-wide room (a live project made
 	// before creation provisioned one): a Discussion entry leading nowhere would do nothing.
 	assertEquals(discussionLinkOf(detailOf({})), null);
@@ -116,7 +117,7 @@ Deno.test("with no room the address could open there is no link", () => {
 	);
 });
 
-Deno.test("the discussion is a channel segment; the project views are not", () => {
+test("the discussion is a channel segment; the project views are not", () => {
 	assertEquals(activeChannelIdOf("/projects/prj-a/discussion"), "discussion");
 	assertEquals(activeChannelIdOf("/projects/prj-a/discussion/files"), "discussion");
 	for (const view of ["board", "timeline", "files", "members", "submissions", "calendar"]) {
@@ -127,7 +128,7 @@ Deno.test("the discussion is a channel segment; the project views are not", () =
 // #region Message links
 const ROOM_UUID = "22222222-3333-4444-8555-666666666666";
 
-Deno.test("a room's message link names the message in the query, by slug only", () => {
+test("a room's message link names the message in the query, by slug only", () => {
 	assertEquals(
 		channelMessageHref("prj-67ss4hwneu", "stg-3f4gvyycwv", "m-1"),
 		"/projects/prj-67ss4hwneu/stg-3f4gvyycwv/chat?m=m-1",
@@ -140,7 +141,7 @@ Deno.test("a room's message link names the message in the query, by slug only", 
 	assertEquals(channelMessageHref(ROOM_UUID, ROOM_UUID, "m-1"), null);
 });
 
-Deno.test("a conversation's message link is the inbox route by its address, never a uuid", () => {
+test("a conversation's message link is the inbox route by its address, never a uuid", () => {
 	assertEquals(
 		conversationMessageHref("cht-2345678abc", "m-1"),
 		"/messages/cht-2345678abc?m=m-1",
@@ -149,7 +150,7 @@ Deno.test("a conversation's message link is the inbox route by its address, neve
 	assertEquals(conversationMessageHref(ROOM_UUID, "m-1"), null);
 });
 
-Deno.test("the anchor is read from ?m=, else a legacy #m- fragment", () => {
+test("the anchor is read from ?m=, else a legacy #m- fragment", () => {
 	assertEquals(messageAnchorOf("?m=abc", ""), "abc");
 	assertEquals(messageAnchorOf("?tab=x&m=abc", "#m-old"), "abc");
 	assertEquals(messageAnchorOf("", "#m-old%20id"), "old id");
@@ -158,7 +159,7 @@ Deno.test("the anchor is read from ?m=, else a legacy #m- fragment", () => {
 	assertEquals(messageAnchorOf("?x=1", "#top"), null);
 });
 
-Deno.test("stripping the anchor keeps every other part of the address", () => {
+test("stripping the anchor keeps every other part of the address", () => {
 	assertEquals(withoutMessageAnchor("/messages/c", "?m=abc", ""), "/messages/c");
 	assertEquals(
 		withoutMessageAnchor("/projects/p/discussion/chat", "?tkv=t&m=abc", "#m-abc"),

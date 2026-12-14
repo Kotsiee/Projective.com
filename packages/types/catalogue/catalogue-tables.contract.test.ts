@@ -23,6 +23,7 @@ import {
 } from "./rows.ts";
 import { SaleRequestRowSchema } from "./sale-requests.ts";
 import { SaleOriginalCheckRowSchema } from "./sale-original.ts";
+import { test } from "@projective/testing";
 
 // #region Sources
 const TABLES_SQL = readRepoFile("supabase/migrations/00000023_tables_catalogue.sql");
@@ -48,13 +49,13 @@ function literalsAfter(sql: string, anchor: string): string[] {
 
 // #region Columns
 for (const [table, schema] of ROWS) {
-	Deno.test(`${table} ⇄ its row schema: zero drift`, () => {
+	test(`${table} ⇄ its row schema: zero drift`, () => {
 		const drift = columnDrift(tableColumns(TABLES_SQL, table), Object.keys(schema.shape));
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
 }
 
-Deno.test("a column added to catalogue.listings with no Zod key fails the contract", () => {
+test("a column added to catalogue.listings with no Zod key fails the contract", () => {
 	const head = "CREATE TABLE catalogue.listings (";
 	assert(TABLES_SQL.includes(head), "CREATE TABLE catalogue.listings not found");
 	const widened = TABLES_SQL.replace(head, `${head}\n    added_column text,`);
@@ -65,7 +66,7 @@ Deno.test("a column added to catalogue.listings with no Zod key fails the contra
 	assertEquals(drift.missingKeys, ["added_column"]);
 });
 
-Deno.test("every listing reader selects table columns, and exactly its schema's keys", () => {
+test("every listing reader selects table columns, and exactly its schema's keys", () => {
 	const columns = new Set(tableColumns(TABLES_SQL, "catalogue.listings"));
 	const readers = [
 		[CatalogueListingRowSchema, LISTING_ROW_COLUMNS],
@@ -79,7 +80,7 @@ Deno.test("every listing reader selects table columns, and exactly its schema's 
 	}
 });
 
-Deno.test("the derived listing columns are the ones trg_listings_derived guards", () => {
+test("the derived listing columns are the ones trg_listings_derived guards", () => {
 	const trigger = DERIVED_SQL.indexOf("CREATE TRIGGER trg_listings_derived");
 	assert(trigger >= 0, "trg_listings_derived not found in 00001895");
 	const guarded = literalsAfter(DERIVED_SQL.slice(trigger), "fn_guard_derived_columns(");
@@ -88,7 +89,7 @@ Deno.test("the derived listing columns are the ones trg_listings_derived guards"
 // #endregion
 
 // #region Vocabularies
-Deno.test("the listing enums are their Postgres enum types, member for member, in order", () => {
+test("the listing enums are their Postgres enum types, member for member, in order", () => {
 	assertEquals(
 		literalsAfter(DOMAIN_ENUMS_SQL, "CREATE TYPE catalogue.listing_kind AS ENUM ("),
 		[...CatalogueKind.options],
@@ -147,11 +148,11 @@ function parses(fields: Record<string, unknown>): boolean {
 	return CatalogueListingRowSchema.safeParse({ ...DEFAULTS, ...fields }).success;
 }
 
-Deno.test("a row of column defaults parses, and unchanged", () => {
+test("a row of column defaults parses, and unchanged", () => {
 	assertEquals(CatalogueListingRowSchema.parse(DEFAULTS), DEFAULTS);
 });
 
-Deno.test("every column CHECK is mirrored at its boundary", () => {
+test("every column CHECK is mirrored at its boundary", () => {
 	assertEquals([1, 500].map((n) => parses({ seats_per_session: n })), [true, true]);
 	assertEquals([0, 501].map((n) => parses({ seats_per_session: n })), [false, false]);
 	assertEquals([0, 99].map((n) => parses({ free_revisions: n })), [true, true]);
@@ -168,7 +169,7 @@ Deno.test("every column CHECK is mirrored at its boundary", () => {
 	assertEquals(parses({ create_category: "invent" }), false);
 });
 
-Deno.test("a varchar limit counts characters as Postgres does, not UTF-16 units", () => {
+test("a varchar limit counts characters as Postgres does, not UTF-16 units", () => {
 	const astral = "🎨".repeat(70);
 	assertEquals(astral.length, 140);
 	assertEquals(parses({ seo_title: astral }), true);
@@ -177,7 +178,7 @@ Deno.test("a varchar limit counts characters as Postgres does, not UTF-16 units"
 	assertEquals(parses({ seo_description: "a".repeat(161) }), false);
 });
 
-Deno.test("a bigint or numeric column sent as a decimal string parses to its number", () => {
+test("a bigint or numeric column sent as a decimal string parses to its number", () => {
 	const row = CatalogueListingRowSchema.parse({
 		...DEFAULTS,
 		amount_cents: "120000",

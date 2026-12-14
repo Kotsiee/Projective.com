@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertNotEquals, assertThrows } from "@std/assert";
 import { BlurHashSchema } from "../../types/file-types.ts";
 import { componentsFor, encodeBlurHash } from "./blurhash.ts";
+import { test } from "@projective/testing";
 
 /**
  * The BlurHash encoder, pinned against facts that do NOT come from this encoder.
@@ -86,15 +87,15 @@ function decode83(text: string): number {
 // #endregion
 
 // #region Analytic vectors
-Deno.test("a 1x1 black image at 1x1 components encodes to the analytic hash 000000", () => {
+test("a 1x1 black image at 1x1 components encodes to the analytic hash 000000", () => {
 	assertEquals(encodeBlurHash(solid(1, 1, 0, 0, 0), 1, 1, 1, 1), "000000");
 });
 
-Deno.test("a 1x1 white image at 1x1 components encodes to the analytic hash 00TSUA", () => {
+test("a 1x1 white image at 1x1 components encodes to the analytic hash 00TSUA", () => {
 	assertEquals(encodeBlurHash(solid(1, 1, 255, 255, 255), 1, 1, 1, 1), "00TSUA");
 });
 
-Deno.test("the DC term is the mean, so a solid colour hashes the same at any resolution", () => {
+test("the DC term is the mean, so a solid colour hashes the same at any resolution", () => {
 	// Not a tautology about this encoder: the DC coefficient IS defined as the mean, so a solid
 	// colour must produce the identical hash whatever the sample size was. An encoder that folded a
 	// resolution-dependent scale into the DC would fail here and nowhere else.
@@ -104,7 +105,7 @@ Deno.test("the DC term is the mean, so a solid colour hashes the same at any res
 	);
 });
 
-Deno.test("a solid colour's DC decodes back to that exact colour", () => {
+test("a solid colour's DC decodes back to that exact colour", () => {
 	const hash = encodeBlurHash(solid(4, 4, 0x3f, 0xa9, 0xf5), 4, 4, 4, 3);
 	// Characters 0 and 1 are the size flag and the AC maximum; the DC is the next four.
 	const dc = decode83(hash.slice(2, 6));
@@ -115,13 +116,13 @@ Deno.test("a solid colour's DC decodes back to that exact colour", () => {
 // #endregion
 
 // #region Format structure
-Deno.test("a 4x3 hash is 28 characters and begins with L, matching the canonical sample's shape", () => {
+test("a 4x3 hash is 28 characters and begins with L, matching the canonical sample's shape", () => {
 	const hash = encodeBlurHash(solid(16, 12, 90, 140, 200), 16, 12, 4, 3);
 	assertEquals(hash.length, 28);
 	assertEquals(hash[0], "L");
 });
 
-Deno.test("the first character encodes the component grid", () => {
+test("the first character encodes the component grid", () => {
 	// (cx - 1) + (cy - 1) * 9, read straight back out of the hash.
 	for (const [cx, cy] of [[1, 1], [2, 2], [4, 3], [4, 4], [9, 1], [1, 9]] as const) {
 		const hash = encodeBlurHash(solid(8, 8, 12, 200, 90), 8, 8, cx, cy);
@@ -130,7 +131,7 @@ Deno.test("the first character encodes the component grid", () => {
 	}
 });
 
-Deno.test("every hash satisfies the SSOT's charset and bounds", () => {
+test("every hash satisfies the SSOT's charset and bounds", () => {
 	const images: Array<[Uint8ClampedArray, number, number, number, number]> = [
 		[solid(1, 1, 0, 0, 0), 1, 1, 1, 1],
 		[solid(64, 64, 255, 255, 255), 64, 64, 9, 9],
@@ -144,7 +145,7 @@ Deno.test("every hash satisfies the SSOT's charset and bounds", () => {
 // #endregion
 
 // #region Symmetry
-Deno.test("transposing an image transposes its coefficients", () => {
+test("transposing an image transposes its coefficients", () => {
 	// The strongest claim available without a second implementation: if the x and y axes were
 	// swapped, or one basis were computed against the wrong dimension, a left/right split and a
 	// top/bottom split of the SAME two colours could not produce hashes whose AC pairs are each
@@ -169,7 +170,7 @@ Deno.test("transposing an image transposes its coefficients", () => {
 // #endregion
 
 // #region Bounds and refusals
-Deno.test("component counts are clamped so the hash always fits the SSOT's length bound", () => {
+test("component counts are clamped so the hash always fits the SSOT's length bound", () => {
 	// 9x9 would be 166 characters; BlurHashSchema stops at 160, so the larger axis is reduced until
 	// it fits rather than the row being rejected after the work of computing it.
 	const hash = encodeBlurHash(solid(16, 16, 100, 100, 100), 16, 16, 40, 40);
@@ -177,14 +178,14 @@ Deno.test("component counts are clamped so the hash always fits the SSOT's lengt
 	assert(BlurHashSchema.safeParse(hash).success);
 });
 
-Deno.test("a pixel buffer that disagrees with its dimensions is refused", () => {
+test("a pixel buffer that disagrees with its dimensions is refused", () => {
 	// Encoding it anyway would describe a different image than the caller asked about, and a
 	// confidently wrong placeholder is worse than none — the extractors catch this and record it.
 	assertThrows(() => encodeBlurHash(solid(4, 4, 0, 0, 0), 8, 8, 2, 2), RangeError);
 	assertThrows(() => encodeBlurHash(new Uint8ClampedArray(0), 0, 0, 1, 1), RangeError);
 });
 
-Deno.test("componentsFor spends its budget on the axis with the detail in it", () => {
+test("componentsFor spends its budget on the axis with the detail in it", () => {
 	assertEquals(componentsFor(800, 800), [4, 4]);
 	const [wideX, wideY] = componentsFor(1920, 1080);
 	assert(wideX > wideY, `expected a landscape grid, got ${wideX}x${wideY}`);
@@ -201,7 +202,7 @@ Deno.test("componentsFor spends its budget on the axis with the detail in it", (
  * published format with no code shared with this encoder, so a hash that survives the trip proves
  * both read the format the same way — a self-round-trip beside the encoder could not.
  */
-Deno.test("a hash this encoder writes decodes, through the package decoder, to the image it saw", async () => {
+test("a hash this encoder writes decodes, through the package decoder, to the image it saw", async () => {
 	const { decodeBlurHash, blurHashAverage } = await import("@projective/ui/display/blurhash");
 	const size = 32;
 	// A horizontal red→blue ramp over a vertical green ramp: every channel varies on one axis.

@@ -1,7 +1,8 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { removalHeader, removalMessage } from "./removal-copy.ts";
+import { test } from "@projective/testing";
 
-Deno.test("a mounted file's removal says it stays at its provider and only the reference goes", () => {
+test("a mounted file's removal says it stays at its provider and only the reference goes", () => {
 	const rows = { assetIds: ["a"], folderIds: [], name: "brief.pdf", unmountFrom: "Google Drive" };
 	assertEquals(removalHeader(rows), "Remove brief.pdf from Library?");
 	assertStringIncludes(removalMessage(rows), "It stays in Google Drive");
@@ -9,7 +10,7 @@ Deno.test("a mounted file's removal says it stays at its provider and only the r
 	assertStringIncludes(removalMessage(rows), "add it again");
 });
 
-Deno.test("a stored file or folder keeps the delete wording", () => {
+test("a stored file or folder keeps the delete wording", () => {
 	const file = { assetIds: ["a"], folderIds: [], name: "logo.png" };
 	assertEquals(removalHeader(file), "Delete logo.png?");
 	assertEquals(

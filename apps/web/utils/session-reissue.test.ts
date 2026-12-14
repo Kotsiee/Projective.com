@@ -25,6 +25,7 @@ import dashboardGuard from "../routes/(dashboard)/_middleware.ts";
 import { ensureSession } from "./session.ts";
 import { resolveTokenContext } from "./user-context.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * session-reissue_test — what happens to the browser's session cookies when a refresh fails, and how
@@ -88,7 +89,7 @@ function clears(cookies: string[]): boolean {
 // #endregion
 
 // #region POST /api/auth/refresh
-Deno.test("refresh: a refused grant clears both session cookies and answers 401", async () => {
+test("refresh: a refused grant clears both session cookies and answers 401", async () => {
 	await withRefresh(REJECTED, async () => {
 		const { status, cookies } = await call(refreshRoute, "/api/auth/refresh");
 		assertEquals(status, 401);
@@ -96,7 +97,7 @@ Deno.test("refresh: a refused grant clears both session cookies and answers 401"
 	});
 });
 
-Deno.test("refresh: an unreachable or failing GoTrue keeps the cookies and answers 503", async () => {
+test("refresh: an unreachable or failing GoTrue keeps the cookies and answers 503", async () => {
 	await withRefresh(UNAVAILABLE, async () => {
 		const { status, body, cookies } = await call(refreshRoute, "/api/auth/refresh");
 		assertEquals(status, 503);
@@ -105,7 +106,7 @@ Deno.test("refresh: an unreachable or failing GoTrue keeps the cookies and answe
 	});
 });
 
-Deno.test("refresh: a renewed session mints the rotated cookies", async () => {
+test("refresh: a renewed session mints the rotated cookies", async () => {
 	await withRefresh(RENEWED, async () => {
 		const { status, cookies } = await call(refreshRoute, "/api/auth/refresh");
 		assertEquals(status, 200);
@@ -150,7 +151,7 @@ const MUTATIONS = [
 ];
 
 for (const mutation of MUTATIONS) {
-	Deno.test(`${mutation.name}: success re-issues the session server-side`, async () => {
+	test(`${mutation.name}: success re-issues the session server-side`, async () => {
 		const service = mutation.stubService();
 		try {
 			await withRefresh(RENEWED, async (refreshes) => {
@@ -174,7 +175,7 @@ for (const mutation of MUTATIONS) {
 	for (
 		const [label, outcome] of [["a refused", REJECTED], ["an unavailable", UNAVAILABLE]] as const
 	) {
-		Deno.test(`${mutation.name}: ${label} re-issue keeps the old cookies and flags claimsStale`, async () => {
+		test(`${mutation.name}: ${label} re-issue keeps the old cookies and flags claimsStale`, async () => {
 			const service = mutation.stubService();
 			try {
 				await withRefresh(outcome, async () => {
@@ -190,7 +191,7 @@ for (const mutation of MUTATIONS) {
 	}
 }
 
-Deno.test("context switch: a refused switch never touches the session", async () => {
+test("context switch: a refused switch never touches the session", async () => {
 	const service = stub(
 		ContextBackendService,
 		"switchContext",
@@ -246,7 +247,7 @@ function stubProvision(result: ServiceResult<AuthPayload>) {
 	return stub(AuthBackendService, "provisionAccount", () => Promise.resolve(result));
 }
 
-Deno.test("join: an OAuth sign-up's completion re-issues the session with the new persona", async () => {
+test("join: an OAuth sign-up's completion re-issues the session with the new persona", async () => {
 	const service = stubProvision(COMPLETED);
 	try {
 		await withRefresh(RENEWED, async (refreshes) => {
@@ -272,7 +273,7 @@ Deno.test("join: an OAuth sign-up's completion re-issues the session with the ne
 for (
 	const [label, outcome] of [["a refused", REJECTED], ["an unavailable", UNAVAILABLE]] as const
 ) {
-	Deno.test(`join: ${label} re-issue after an OAuth completion keeps the cookies and flags claimsStale`, async () => {
+	test(`join: ${label} re-issue after an OAuth completion keeps the cookies and flags claimsStale`, async () => {
 		const service = stubProvision(COMPLETED);
 		try {
 			await withRefresh(outcome, async () => {
@@ -291,7 +292,7 @@ for (
 	});
 }
 
-Deno.test("join: a refused OAuth completion never touches the session", async () => {
+test("join: a refused OAuth completion never touches the session", async () => {
 	const service = stubProvision(
 		fail(422, { message: "We couldn't finish setting up your account." }),
 	);
@@ -312,7 +313,7 @@ Deno.test("join: a refused OAuth completion never touches the session", async ()
 	}
 });
 
-Deno.test("join: a password sign-up has no session of its own, so nothing is renewed", async () => {
+test("join: a password sign-up has no session of its own, so nothing is renewed", async () => {
 	// The request still carries a session from whoever used this browser before; renewing it here would
 	// re-issue THEIR session, not create one for the new account.
 	const service = stubProvision(ok({ requiresVerification: true, redirectTo: "/home" }));
@@ -334,7 +335,7 @@ Deno.test("join: a password sign-up has no session of its own, so nothing is ren
 	}
 });
 
-Deno.test("join: an owner's and a terms completion re-issue the session too", async () => {
+test("join: an owner's and a terms completion re-issue the session too", async () => {
 	const owner = stub(AuthBackendService, "completeOwnerProfile", () => Promise.resolve(COMPLETED));
 	const terms = stub(
 		LegalAcceptanceBackendService,
@@ -377,7 +378,7 @@ function expiredAccess(): Request {
 	});
 }
 
-Deno.test("ensureSession: a refused grant clears the dead session", async () => {
+test("ensureSession: a refused grant clears the dead session", async () => {
 	await withRefresh(REJECTED, async () => {
 		const session = await ensureSession(expiredAccess());
 		assertEquals(session.authenticated, false);
@@ -386,7 +387,7 @@ Deno.test("ensureSession: a refused grant clears the dead session", async () => 
 	});
 });
 
-Deno.test("ensureSession: an unavailable GoTrue keeps the cookies for the next request", async () => {
+test("ensureSession: an unavailable GoTrue keeps the cookies for the next request", async () => {
 	await withRefresh(UNAVAILABLE, async () => {
 		const session = await ensureSession(expiredAccess());
 		assertEquals(session.authenticated, false);
@@ -401,7 +402,7 @@ async function guard(): Promise<Response> {
 	return await (dashboardGuard as Handler)({ req, url: new URL(req.url), state: {}, next });
 }
 
-Deno.test("dashboard guard: a dead session bounces to sign-in and clears the cookies", async () => {
+test("dashboard guard: a dead session bounces to sign-in and clears the cookies", async () => {
 	await withRefresh(REJECTED, async () => {
 		const res = await guard();
 		assertEquals(res.status, 302);
@@ -410,7 +411,7 @@ Deno.test("dashboard guard: a dead session bounces to sign-in and clears the coo
 	});
 });
 
-Deno.test("dashboard guard: an outage answers 503 in place instead of sending anyone to sign-in", async () => {
+test("dashboard guard: an outage answers 503 in place instead of sending anyone to sign-in", async () => {
 	await withRefresh(UNAVAILABLE, async () => {
 		const error = await assertRejects(() => guard(), HttpError);
 		assertEquals(error.status, 503);
@@ -453,7 +454,7 @@ const LIFECYCLE: { lifecycle: AccountLifecycle } = {
 	},
 };
 
-Deno.test("preferences: a claim-bearing field re-issues the session", async () => {
+test("preferences: a claim-bearing field re-issues the session", async () => {
 	for (
 		const patch of [
 			{ locale: "fr-FR" },
@@ -491,7 +492,7 @@ function claimToken(active: Record<string, unknown>): string {
 	return `${b64({ alg: "ES256", typ: "JWT" })}.${b64(claims)}.c2ln`;
 }
 
-Deno.test("preferences: after a direction save, the next /api/user/me reads it from the token, not the row", async () => {
+test("preferences: after a direction save, the next /api/user/me reads it from the token, not the row", async () => {
 	// The token GoTrue mints on the re-issue: the access-token hook stamped the saved direction.
 	const minted = claimToken({
 		handle: "alice",
@@ -555,7 +556,7 @@ Deno.test("preferences: after a direction save, the next /api/user/me reads it f
 	}
 });
 
-Deno.test("preferences: a field the token does not carry leaves the session alone", async () => {
+test("preferences: a field the token does not carry leaves the session alone", async () => {
 	const service = stub(
 		SettingsBackendService,
 		"updatePreferences",
@@ -579,7 +580,7 @@ Deno.test("preferences: a field the token does not carry leaves the session alon
 	}
 });
 
-Deno.test("handle: a changed handle re-issues the session, or flags it stale", async () => {
+test("handle: a changed handle re-issues the session, or flags it stale", async () => {
 	const service = stub(
 		AccountLifecycleBackendService,
 		"changeHandle",
@@ -599,7 +600,7 @@ Deno.test("handle: a changed handle re-issues the session, or flags it stale", a
 	}
 });
 
-Deno.test("lifecycle: only a freelancer-profile change re-issues the session", async () => {
+test("lifecycle: only a freelancer-profile change re-issues the session", async () => {
 	const schedule = stub(
 		AccountLifecycleBackendService,
 		"schedule",
@@ -636,7 +637,7 @@ Deno.test("lifecycle: only a freelancer-profile change re-issues the session", a
 	}
 });
 
-Deno.test("lifecycle: the explicit flag reaches the service for the freelancer profile only (ERA2)", async () => {
+test("lifecycle: the explicit flag reaches the service for the freelancer profile only (ERA2)", async () => {
 	const schedule = stub(
 		AccountLifecycleBackendService,
 		"schedule",

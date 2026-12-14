@@ -8,6 +8,7 @@ import {
 	type RescanRow,
 	rescanStaleLinks,
 } from "./link-rescan.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -34,7 +35,7 @@ const scanned = (verdict: LinkScan["verdict"]): LinkScan => ({
 });
 
 // #region Which rows are due
-Deno.test("rescan: only a stored unscannable link older than the dial is due", () => {
+test("rescan: only a stored unscannable link older than the dial is due", () => {
 	const rows = [
 		row({ id: "old" }),
 		row({ id: "fresh", link_scanned_at: ago(LINK_RESCAN_MINUTES - 1) }),
@@ -47,14 +48,14 @@ Deno.test("rescan: only a stored unscannable link older than the dial is due", (
 	assertEquals(dueForRescan(rows, NOW).map((r) => r.id), ["old", "never"]);
 });
 
-Deno.test("rescan: one read starts a bounded number of rescans", () => {
+test("rescan: one read starts a bounded number of rescans", () => {
 	const rows = Array.from({ length: MAX_RESCANS_PER_READ + 3 }, (_, i) => row({ id: `r${i}` }));
 	assertEquals(dueForRescan(rows, NOW).length, MAX_RESCANS_PER_READ);
 });
 // #endregion
 
 // #region What a rescan writes
-Deno.test("rescan: a safe verdict brings the page's facts; any other writes the verdict alone", () => {
+test("rescan: a safe verdict brings the page's facts; any other writes the verdict alone", () => {
 	assertEquals(rescanColumns(scanned("safe")), {
 		link_scan_status: "safe",
 		link_scanned_at: "2026-11-30T12:00:00.000Z",
@@ -69,7 +70,7 @@ Deno.test("rescan: a safe verdict brings the page's facts; any other writes the 
 	});
 });
 
-Deno.test("rescan: a passing outage ends; the stored verdict is written over once", async () => {
+test("rescan: a passing outage ends; the stored verdict is written over once", async () => {
 	const writes: [string, Record<string, string | null>][] = [];
 	const changed = await rescanStaleLinks([
 		row({ id: "a" }),
@@ -87,7 +88,7 @@ Deno.test("rescan: a passing outage ends; the stored verdict is written over onc
 	assertEquals(writes.map(([id, c]) => [id, c.link_scan_status]), [["a", "safe"]]);
 });
 
-Deno.test("rescan: with the gate down nothing is asked or written", async () => {
+test("rescan: with the gate down nothing is asked or written", async () => {
 	let asked = false;
 	const changed = await rescanStaleLinks([row()], {
 		live: false,
@@ -101,7 +102,7 @@ Deno.test("rescan: with the gate down nothing is asked or written", async () => 
 	assertEquals([changed, asked], [0, false]);
 });
 
-Deno.test("rescan: a failing scan or write never reaches the read that started it", async () => {
+test("rescan: a failing scan or write never reaches the read that started it", async () => {
 	const warn = console.warn;
 	const logged: string[] = [];
 	console.warn = (...args: unknown[]) => logged.push(args.join(" "));

@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { SupabaseClient } from "supabaseClient";
 import { HelpBackendService } from "./HelpBackendService.ts";
 import { HELP_ARTICLE_CONTENT, HELP_ARTICLES, HELP_CATEGORY_CONTENT } from "./content/help.ts";
+import { test } from "@projective/testing";
 
 /**
  * HelpBackendService on both roads. The property worth defending: a live read of the seeded rows
@@ -28,7 +29,7 @@ const seeded = {
 /** After the newest article's publication (the `integrations` topic, 2026-12-08), so all are shown. */
 const NOW = new Date("2026-12-09T12:00:00Z");
 
-Deno.test("fixture road: every published article is organised into its topic", async () => {
+test("fixture road: every published article is organised into its topic", async () => {
 	const result = await HelpBackendService.snapshot({ source: "fixture", now: NOW });
 	assert(result.ok && result.data);
 	assertEquals(result.data.source, "fixture");
@@ -36,7 +37,7 @@ Deno.test("fixture road: every published article is organised into its topic", a
 	assertEquals(result.data.library.topics.length, 9);
 });
 
-Deno.test("live road: the seeded rows organise and search exactly as the fixture road", async () => {
+test("live road: the seeded rows organise and search exactly as the fixture road", async () => {
 	const live = await HelpBackendService.snapshot({
 		source: "live",
 		client: seededClient(seeded),
@@ -56,7 +57,7 @@ Deno.test("live road: the seeded rows organise and search exactly as the fixture
 	assertEquals(a.data?.results[0]?.slug, "how-stage-funding-works");
 });
 
-Deno.test("an article before its publication date, or archived, is hidden on both roads", async () => {
+test("an article before its publication date, or archived, is hidden on both roads", async () => {
 	const early = await HelpBackendService.snapshot({
 		source: "fixture",
 		now: new Date("2026-10-16T23:59:59Z"),
@@ -76,7 +77,7 @@ Deno.test("an article before its publication date, or archived, is hidden on bot
 	assertEquals(live.data?.library.article(String(seeded.help_articles[0].slug)), null);
 });
 
-Deno.test("an unexposed schema is a 503, a drifted row a 500 — never a half-built centre", async () => {
+test("an unexposed schema is a 503, a drifted row a 500 — never a half-built centre", async () => {
 	const down = await HelpBackendService.snapshot({
 		source: "live",
 		client: seededClient({}, { code: "PGRST106", message: "not exposed" }),
@@ -91,7 +92,7 @@ Deno.test("an unexposed schema is a 503, a drifted row a 500 — never a half-bu
 	assertEquals(drifted.status, 500);
 });
 
-Deno.test("search: an empty query answers no results; the query is echoed", async () => {
+test("search: an empty query answers no results; the query is echoed", async () => {
 	const empty = await HelpBackendService.search("", { source: "fixture", now: NOW });
 	assertEquals(empty.data, { query: "", results: [] });
 	const hit = await HelpBackendService.search("escrow", { source: "fixture", now: NOW });
@@ -99,7 +100,7 @@ Deno.test("search: an empty query answers no results; the query is echoed", asyn
 	assertEquals(hit.data?.results[0]?.href, "/help/escrow-and-payments/what-is-escrow");
 });
 
-Deno.test("the default read is cached until cleared", async () => {
+test("the default read is cached until cleared", async () => {
 	HelpBackendService.clearCache();
 	const first = await HelpBackendService.snapshot({ source: "fixture" });
 	const second = await HelpBackendService.snapshot({ source: "fixture" });

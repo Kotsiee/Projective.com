@@ -14,9 +14,10 @@ import {
 	isFeedbackVotable,
 	isLegalFeedbackMove,
 } from "./feedback.ts";
+import { test } from "@projective/testing";
 
 // #region States and labels
-Deno.test("the board's labels are the owner's words for the unified states", () => {
+test("the board's labels are the owner's words for the unified states", () => {
 	assertEquals(FEEDBACK_STATE_LABEL, {
 		backlog: "Under review",
 		ready: "Planned",
@@ -26,7 +27,7 @@ Deno.test("the board's labels are the owner's words for the unified states", () 
 	});
 });
 
-Deno.test("every tab maps to one stored state and back; Archived has no tab", () => {
+test("every tab maps to one stored state and back; Archived has no tab", () => {
 	for (const filter of FEEDBACK_STATUS_FILTERS) {
 		assertEquals(feedbackFilterOf(FEEDBACK_FILTER_STATE[filter]), filter);
 	}
@@ -34,7 +35,7 @@ Deno.test("every tab maps to one stored state and back; Archived has no tab", ()
 	assertEquals(new Set(Object.values(FEEDBACK_FILTER_STATE)).size, FEEDBACK_STATUS_FILTERS.length);
 });
 
-Deno.test("legal moves: Archived is terminal, Shipped only archives, nothing moves to itself", () => {
+test("legal moves: Archived is terminal, Shipped only archives, nothing moves to itself", () => {
 	assertEquals(FEEDBACK_MOVES.archived, []);
 	assertEquals(FEEDBACK_MOVES.complete, ["archived"]);
 	assert(isLegalFeedbackMove("backlog", "ready"));
@@ -46,7 +47,7 @@ Deno.test("legal moves: Archived is terminal, Shipped only archives, nothing mov
 	}
 });
 
-Deno.test("voting is open under review, planned and in progress, closed once shipped or archived", () => {
+test("voting is open under review, planned and in progress, closed once shipped or archived", () => {
 	assert(isFeedbackVotable("backlog"));
 	assert(isFeedbackVotable("ready"));
 	assert(isFeedbackVotable("in_progress"));
@@ -59,7 +60,7 @@ Deno.test("voting is open under review, planned and in progress, closed once shi
 const AUTHOR = "6ce1906f-caab-4708-a19e-df3d8960666e";
 const OTHER = "1fee216e-a637-4619-a90a-4ae03bb1ed8b";
 
-Deno.test("public states are visible to a guest; Backlog only to its author; Archived to nobody but operators", () => {
+test("public states are visible to a guest; Backlog only to its author; Archived to nobody but operators", () => {
 	const guest = { userId: null, isOperator: false };
 	const author = { userId: AUTHOR, isOperator: false };
 	const other = { userId: OTHER, isOperator: false };
@@ -79,14 +80,14 @@ Deno.test("public states are visible to a guest; Backlog only to its author; Arc
 // #endregion
 
 // #region Request shapes
-Deno.test("an idea address is an fbk- slug", () => {
+test("an idea address is an fbk- slug", () => {
 	assert(FeedbackIdeaSlugSchema.safeParse("fbk-kbyrph7gdt").success);
 	assertFalse(FeedbackIdeaSlugSchema.safeParse("prj-kbyrph7gdt").success);
 	assertFalse(FeedbackIdeaSlugSchema.safeParse("fbk-KBYRPH7GDT").success);
 	assertFalse(FeedbackIdeaSlugSchema.safeParse("6ce1906f-caab-4708-a19e-df3d8960666e").success);
 });
 
-Deno.test("the create body trims, bounds and requires the problem it solves", () => {
+test("the create body trims, bounds and requires the problem it solves", () => {
 	const ok = FeedbackIdeaCreateSchema.safeParse({
 		title: "  Export my invoices  ",
 		category: "escrow_payments",
@@ -128,7 +129,7 @@ Deno.test("the create body trims, bounds and requires the problem it solves", ()
 	);
 });
 
-Deno.test("the board query defaults to Top and 60, and refuses an unknown tab", () => {
+test("the board query defaults to Top and 60, and refuses an unknown tab", () => {
 	assertEquals(FeedbackBoardQuerySchema.parse({}), { sort: "top", limit: 60 });
 	assertEquals(FeedbackBoardQuerySchema.parse({ status: "shipped", sort: "new", limit: "5" }), {
 		status: "shipped",
@@ -139,7 +140,7 @@ Deno.test("the board query defaults to Top and 60, and refuses an unknown tab", 
 	assertFalse(FeedbackBoardQuerySchema.safeParse({ limit: "500" }).success);
 });
 
-Deno.test("a moderation asks for a move, a response or both", () => {
+test("a moderation asks for a move, a response or both", () => {
 	assert(FeedbackModerationSchema.safeParse({ status: "ready" }).success);
 	assert(FeedbackModerationSchema.safeParse({ response: "" }).success);
 	assertFalse(FeedbackModerationSchema.safeParse({ note: "Only a note" }).success);

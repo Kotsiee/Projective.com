@@ -2,8 +2,10 @@ import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import { PermissionMatrixGrid, type PermissionMatrixProps } from "./PermissionMatrixGrid.tsx";
 import type { PermissionCellState } from "../core/permission-matrix-nav.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/permission-matrix.css", import.meta.url));
+const css = readFileSync(new URL("../styles/permission-matrix.css", import.meta.url), "utf8");
 
 const states: Record<string, PermissionCellState> = {
 	"spend:owner": "allowed",
@@ -44,7 +46,7 @@ function tags(html: string, fragment: string): string[] {
 	);
 }
 
-Deno.test("grid semantics: caption, column and row headers, group headers", () => {
+test("grid semantics: caption, column and row headers, group headers", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} onToggle={() => {}} />);
 	assertMatch(html, /<table[^>]*role="grid"/);
 	assertMatch(html, /<caption[^>]*>Role permissions<\/caption>/);
@@ -54,7 +56,7 @@ Deno.test("grid semantics: caption, column and row headers, group headers", () =
 	assertFalse(html.includes("aria-readonly"));
 });
 
-Deno.test("every cell is a named toggle button with exactly one tab stop", () => {
+test("every cell is a named toggle button with exactly one tab stop", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} onToggle={() => {}} />);
 	const cells = tags(html, "data-pm-row");
 	assertEquals(cells.length, 6);
@@ -67,7 +69,7 @@ Deno.test("every cell is a named toggle button with exactly one tab stop", () =>
 	assert(cells.some((t) => t.includes('aria-label="Invite members for Member: Locked"')));
 });
 
-Deno.test("pressed and disabled states follow the cell and its column", () => {
+test("pressed and disabled states follow the cell and its column", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} onToggle={() => {}} />);
 	const cell = (label: string) => tags(html, `aria-label="${label}`)[0];
 
@@ -92,7 +94,7 @@ Deno.test("pressed and disabled states follow the cell and its column", () => {
 	assert(owner.includes('aria-describedby="pm-locked pm-hint-0"'));
 });
 
-Deno.test("a locked column gives its own reason; a fixed cell keeps its state and gives its own", () => {
+test("a locked column gives its own reason; a fixed cell keeps its state and gives its own", () => {
 	const html = renderToString(
 		<PermissionMatrixGrid
 			{...base}
@@ -133,14 +135,14 @@ Deno.test("a locked column gives its own reason; a fixed cell keeps its state an
 	assertFalse(admin.includes('aria-describedby="pm-locked'));
 });
 
-Deno.test("a read-only matrix ignores cellLock", () => {
+test("a read-only matrix ignores cellLock", () => {
 	const html = renderToString(
 		<PermissionMatrixGrid {...base} cellLock={() => "Never shown."} />,
 	);
 	assertFalse(html.includes("Never shown."));
 });
 
-Deno.test("column actions render in the header beside the label, outside the grid's cells", () => {
+test("column actions render in the header beside the label, outside the grid's cells", () => {
 	const html = renderToString(
 		<PermissionMatrixGrid
 			{...base}
@@ -159,7 +161,7 @@ Deno.test("column actions render in the header beside the label, outside the gri
 	assertEquals(tags(html, "data-pm-row").length, 6);
 });
 
-Deno.test("no column seats a control: labels keep their own line", () => {
+test("no column seats a control: labels keep their own line", () => {
 	for (const columnActions of [undefined, () => null]) {
 		const html = renderToString(
 			<PermissionMatrixGrid {...base} onToggle={() => {}} columnActions={columnActions} />,
@@ -169,7 +171,7 @@ Deno.test("no column seats a control: labels keep their own line", () => {
 	}
 });
 
-Deno.test("column meta: one line from a string, one line per entry from a list", () => {
+test("column meta: one line from a string, one line per entry from a list", () => {
 	const html = renderToString(
 		<PermissionMatrixGrid
 			{...base}
@@ -189,14 +191,14 @@ Deno.test("column meta: one line from a string, one line per entry from a list",
 	);
 });
 
-Deno.test("glyphs are decorative and off draws none", () => {
+test("glyphs are decorative and off draws none", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} onToggle={() => {}} />);
 	const glyphs = tags(html, 'class="ui-permission-matrix__glyph"');
 	assertEquals(glyphs.length, 5); // six cells, one off
 	assert(glyphs.every((t) => t.includes('aria-hidden="true"')));
 });
 
-Deno.test("read-only: no buttons, focusable named gridcells, aria-readonly", () => {
+test("read-only: no buttons, focusable named gridcells, aria-readonly", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} />);
 	assertFalse(html.includes("<button"));
 	assertMatch(html, /<table[^>]*aria-readonly="true"/);
@@ -207,12 +209,12 @@ Deno.test("read-only: no buttons, focusable named gridcells, aria-readonly", () 
 	assert(cells.some((t) => t.includes('aria-label="Approve spend for Owner: Allowed"')));
 });
 
-Deno.test("the caption can be visually hidden but never dropped", () => {
+test("the caption can be visually hidden but never dropped", () => {
 	const html = renderToString(<PermissionMatrixGrid {...base} captionHidden />);
 	assertMatch(html, /<caption class="[^"]*ui-visually-hidden[^"]*">Role permissions<\/caption>/);
 });
 
-Deno.test("stylesheet: opaque fills, token durations, press removed under both motion channels", () => {
+test("stylesheet: opaque fills, token durations, press removed under both motion channels", () => {
 	assertFalse(/color-mix\([^)]*transparent/.test(css), "no translucent mixes");
 	assertFalse(/\d+m?s\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "no literal durations");
 	assertFalse(/#[0-9a-f]{3,8}\b/i.test(css), "no literal colours");
@@ -226,14 +228,14 @@ Deno.test("stylesheet: opaque fills, token durations, press removed under both m
 	assert(css.includes("--pm-locked: var(--surface-2)"));
 });
 
-Deno.test("stylesheet: a seated header's label line is the control's height in every column", () => {
+test("stylesheet: a seated header's label line is the control's height in every column", () => {
 	assert(css.includes("--pm-action-size: var(--fld-h-sm)"));
 	const row = css.match(/\.ui-permission-matrix__colhead-row \{[^}]*\}/)?.[0] ?? "";
 	assert(row.includes("min-block-size: var(--pm-action-size)"), row);
 	assert(row.includes("align-items: center"), row);
 });
 
-Deno.test("stylesheet: the narrow step asks the matrix's own width, never the viewport", () => {
+test("stylesheet: the narrow step asks the matrix's own width, never the viewport", () => {
 	assert(css.includes("container: ui-pm / inline-size"));
 	assert(/@container ui-pm \(width < 480px\)/.test(css), "the step sits at --bp-sm");
 	assertFalse(/@media[^{]*width/.test(css), "no viewport breakpoint");

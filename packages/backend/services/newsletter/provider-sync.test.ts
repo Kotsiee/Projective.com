@@ -2,6 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import type { NewsletterSyncRow, NewsletterTopic } from "@projective/types/community";
 import { NewsletterProviderSync, type ProviderSyncDeps } from "./provider-sync.ts";
 import type { ContactCall, ContactsClient, TopicSubscription } from "./resend-contacts.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * One pass of the provider sync against a stub provider (CD1 step 5's acceptance). The list stands in
@@ -151,7 +153,7 @@ const subs = (general: boolean, changelog: boolean): TopicSubscription[] => [
 ];
 // #endregion
 
-Deno.test("only confirmed, unsuppressed rows reach the provider, with the address and topics only", async () => {
+test("only confirmed, unsuppressed rows reach the provider, with the address and topics only", async () => {
 	const db = list([
 		row("new", { topics: ["changelog", "general"] }),
 		row("unconfirmed", { confirmed: false }),
@@ -183,7 +185,7 @@ Deno.test("only confirmed, unsuppressed rows reach the provider, with the addres
 	assertEquals([second.data!.read, again.calls.length], [0, 0]);
 });
 
-Deno.test("an unsubscribe removes the contact, and a suppression does too", async () => {
+test("an unsubscribe removes the contact, and a suppression does too", async () => {
 	const db = list([
 		row("left", { unsubscribed: true, ref: "ct-left", synced: 10 }),
 		row("bounced", { suppressed: true, ref: "ct-bounced", synced: 10 }),
@@ -203,7 +205,7 @@ Deno.test("an unsubscribe removes the contact, and a suppression does too", asyn
 	]]);
 });
 
-Deno.test("a known contact gets its segment and topics; its own opt-out is lifted only after a confirm", async () => {
+test("a known contact gets its segment and topics; its own opt-out is lifted only after a confirm", async () => {
 	const db = list([
 		row("changed", { ref: "ct-a", synced: 8, version: 10, confirmedAt: 5 }),
 		row("reconfirmed", {
@@ -227,7 +229,7 @@ Deno.test("a known contact gets its segment and topics; its own opt-out is lifte
 	assertEquals(db.records.map((r) => r.p_version), [iso(10), iso(11)]);
 });
 
-Deno.test("an address the provider already holds is found and updated, not created twice", async () => {
+test("an address the provider already holds is found and updated, not created twice", async () => {
 	const db = list([row("exists")]);
 	const stub = provider({
 		create: [{ ok: false, kind: "exists", status: 409 }],
@@ -244,7 +246,7 @@ Deno.test("an address the provider already holds is found and updated, not creat
 	assertEquals(db.rows[0].ref, "ct-old");
 });
 
-Deno.test("a contact deleted at the provider before its event arrived is created again", async () => {
+test("a contact deleted at the provider before its event arrived is created again", async () => {
 	const db = list([row("vanished", { ref: "ct-gone", synced: 8 })]);
 	const stub = provider({ addToSegment: [{ ok: false, kind: "not_found", status: 404 }] });
 	await NewsletterProviderSync.run(50, deps(db, stub));
@@ -252,7 +254,7 @@ Deno.test("a contact deleted at the provider before its event arrived is created
 	assertEquals(db.rows[0].ref, "ct-1");
 });
 
-Deno.test("a 429 or an outage ends the pass; what was not done is not recorded", async () => {
+test("a 429 or an outage ends the pass; what was not done is not recorded", async () => {
 	for (const kind of ["rate_limited", "unavailable"] as const) {
 		const db = list([
 			row("one", { version: 1 }),
@@ -270,7 +272,7 @@ Deno.test("a 429 or an outage ends the pass; what was not done is not recorded",
 	}
 });
 
-Deno.test("a refusal is recorded only in a pass where the provider took another address", async () => {
+test("a refusal is recorded only in a pass where the provider took another address", async () => {
 	const refused: ContactCall = { ok: false, kind: "refused", status: 422 };
 	const missing: ContactCall = { ok: false, kind: "not_found", status: 404 };
 
@@ -289,7 +291,7 @@ Deno.test("a refusal is recorded only in a pass where the provider took another 
 	assertEquals([b.data!.refused, b.data!.failed, allBad.records.length], [0, 2, 0]);
 });
 
-Deno.test("the pass stops at its time budget", async () => {
+test("the pass stops at its time budget", async () => {
 	let clock = 0;
 	const db = list([row("one", { version: 1 }), row("two", { version: 2 })]);
 	const stub = provider();
@@ -308,7 +310,7 @@ Deno.test("the pass stops at its time budget", async () => {
 	assertEquals([result.data!.upserted, result.data!.stopped], [1, "budget"]);
 });
 
-Deno.test("nothing is read or sent while stubbed, unconfigured or switched off", async () => {
+test("nothing is read or sent while stubbed, unconfigured or switched off", async () => {
 	const cases: Array<[string, Partial<ProviderSyncDeps>, ReturnType<typeof list>]> = [
 		["stub", { live: false }, list([row("a")])],
 		["unconfigured", { apiKey: "XXXX-XXXX" }, list([row("a")])],
@@ -330,7 +332,7 @@ Deno.test("nothing is read or sent while stubbed, unconfigured or switched off",
 	}
 });
 
-Deno.test("a batch read error is a 503 and a drifted batch a 502; the limit is bounded", async () => {
+test("a batch read error is a 503 and a drifted batch a 502; the limit is bounded", async () => {
 	const stub = provider();
 	const down = await NewsletterProviderSync.run(50, {
 		...deps(list([]), stub),
@@ -355,16 +357,16 @@ Deno.test("a batch read error is a 503 and a drifted batch a 502; the limit is b
 	assertEquals(limits, [50, 5, 200]);
 });
 
-Deno.test("only the dispatcher's bearer opens the sync", () => {
+test("only the dispatcher's bearer opens the sync", () => {
 	const secret = "s".repeat(40);
-	const before = Deno.env.get("COMMS_DISPATCH_SECRET");
-	Deno.env.set("COMMS_DISPATCH_SECRET", secret);
+	const before = process.env.COMMS_DISPATCH_SECRET;
+	process.env.COMMS_DISPATCH_SECRET = secret;
 	try {
 		assert(NewsletterProviderSync.isAuthorised(`Bearer ${secret}`));
 		assert(!NewsletterProviderSync.isAuthorised(`Bearer ${"t".repeat(40)}`));
 		assert(!NewsletterProviderSync.isAuthorised(null));
 	} finally {
-		if (before === undefined) Deno.env.delete("COMMS_DISPATCH_SECRET");
-		else Deno.env.set("COMMS_DISPATCH_SECRET", before);
+		if (before === undefined) delete process.env.COMMS_DISPATCH_SECRET;
+		else process.env.COMMS_DISPATCH_SECRET = before;
 	}
 });

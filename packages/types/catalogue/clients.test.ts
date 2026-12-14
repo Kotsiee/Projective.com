@@ -9,6 +9,7 @@ import {
 	laneOf,
 } from "./clients.ts";
 import { rateOrNull } from "./analytics.ts";
+import { test } from "@projective/testing";
 
 function engagement(
 	kind: EngagementKind,
@@ -59,11 +60,11 @@ const TABLE: ReadonlyArray<[ClientEngagement, ClientLane]> = [
 	],
 ];
 
-Deno.test("laneOf places every engagement by its recorded state", () => {
+test("laneOf places every engagement by its recorded state", () => {
 	for (const [e, lane] of TABLE) assertEquals(laneOf(e), lane, `${e.kind}/${e.status}`);
 });
 
-Deno.test("an action reason outranks a closed status", () => {
+test("an action reason outranks a closed status", () => {
 	for (const kind of Object.keys(CLOSED_STATUSES) as EngagementKind[]) {
 		for (const status of CLOSED_STATUSES[kind]) {
 			assertEquals(laneOf(engagement(kind, status)), "closed");
@@ -75,7 +76,7 @@ Deno.test("an action reason outranks a closed status", () => {
 	}
 });
 
-Deno.test("a client sits in their most urgent lane", () => {
+test("a client sits in their most urgent lane", () => {
 	const open = engagement("inquiry", "open");
 	const order = engagement("order", "confirmed");
 	const closed = engagement("order", "refunded");
@@ -86,7 +87,7 @@ Deno.test("a client sits in their most urgent lane", () => {
 	assertEquals(clientLaneOf([]), "closed");
 });
 
-Deno.test("rateOrNull withholds a rate below twenty in the denominator", () => {
+test("rateOrNull withholds a rate below twenty in the denominator", () => {
 	assertEquals(rateOrNull(3, 19), null);
 	assertEquals(rateOrNull(5, 20), 0.25);
 	assertEquals(rateOrNull(0, 0), null);

@@ -12,6 +12,7 @@ import {
 	releasePageMeta,
 } from "./changelog-meta.ts";
 import { galleriesFor } from "./galleries.ts";
+import { test } from "@projective/testing";
 
 const origin = "https://projective.test";
 
@@ -50,7 +51,7 @@ function node(graph: { "@graph": Array<Record<string, unknown>> }, type: string)
 	return found;
 }
 
-Deno.test("feed meta: canonical /changelog, the RSS alternate, a website preview", () => {
+test("feed meta: canonical /changelog, the RSS alternate, a website preview", () => {
 	const meta = pageMeta(feedPageMeta(origin));
 	assertEquals(meta.canonical, "https://projective.test/changelog");
 	assertEquals(meta.title, "Changelog · Projective");
@@ -63,7 +64,7 @@ Deno.test("feed meta: canonical /changelog, the RSS alternate, a website preview
 	}]);
 });
 
-Deno.test("feed views: page 1 and filters are canonical at /changelog, later pages at themselves", () => {
+test("feed views: page 1 and filters are canonical at /changelog, later pages at themselves", () => {
 	const home = feedViewMeta(origin, { categories: [], page: 1 });
 	assertEquals(home.canonical, "https://projective.test/changelog");
 	assertEquals(home.title, "Changelog · Projective");
@@ -79,7 +80,7 @@ Deno.test("feed views: page 1 and filters are canonical at /changelog, later pag
 	assertEquals(filtered.og.url, filtered.canonical);
 });
 
-Deno.test("feed graph: only the feed itself carries the CollectionPage", () => {
+test("feed graph: only the feed itself carries the CollectionPage", () => {
 	const types = (graph: { "@graph": Array<Record<string, unknown>> }) =>
 		graph["@graph"].map((n) => n["@type"]);
 	const home = feedJsonLd(origin, [release], "2026-10-11", { categories: [], page: 1 });
@@ -90,7 +91,7 @@ Deno.test("feed graph: only the feed itself carries the CollectionPage", () => {
 	}
 });
 
-Deno.test("previews are raster: placeholders are asked for as PNG, real pictures pass through", () => {
+test("previews are raster: placeholders are asked for as PNG, real pictures pass through", () => {
 	assertEquals(
 		CHANGELOG_OG_IMAGE.src,
 		"https://placehold.co/1200x630.png?text=Projective+changelog",
@@ -106,7 +107,7 @@ Deno.test("previews are raster: placeholders are asked for as PNG, real pictures
 	assertFalse(pageMeta(feedPageMeta(origin)).og.image?.url.endsWith(".svg"));
 });
 
-Deno.test("feed graph: a CollectionPage whose ItemList is the page's releases", () => {
+test("feed graph: a CollectionPage whose ItemList is the page's releases", () => {
 	const graph = feedJsonLd(origin, [release, bare], "2026-10-11");
 	const page = node(graph, "CollectionPage");
 	assertEquals(page.dateModified, "2026-10-11");
@@ -120,7 +121,7 @@ Deno.test("feed graph: a CollectionPage whose ItemList is the page's releases", 
 	assertEquals(JSON.parse(serializeJsonLd(graph)), JSON.parse(JSON.stringify(graph)));
 });
 
-Deno.test("release meta: an article on its own canonical path, its first picture as the preview", () => {
+test("release meta: an article on its own canonical path, its first picture as the preview", () => {
 	const meta = pageMeta(releasePageMeta(origin, release));
 	assertEquals(meta.canonical, "https://projective.test/changelog/0.12.0");
 	assertEquals(meta.og.type, "article");
@@ -130,7 +131,7 @@ Deno.test("release meta: an article on its own canonical path, its first picture
 	assertEquals(pageMeta(releasePageMeta(origin, bare)).og.image, undefined);
 });
 
-Deno.test("release graph: a TechArticle about Projective at this softwareVersion, with a breadcrumb", () => {
+test("release graph: a TechArticle about Projective at this softwareVersion, with a breadcrumb", () => {
 	const graph = releaseJsonLd(origin, release);
 	const article = node(graph, "TechArticle");
 	assertEquals(article.headline, "Funding before work");
@@ -152,7 +153,7 @@ Deno.test("release graph: a TechArticle about Projective at this softwareVersion
 	node(graph, "WebPage");
 });
 
-Deno.test("galleries: one per release with pictures, keyed by its anchor, captions kept", () => {
+test("galleries: one per release with pictures, keyed by its anchor, captions kept", () => {
 	assertEquals(releaseLabel(release), "v0.12.0 — Funding before work");
 	assertEquals(galleriesFor([release, bare]), [{
 		entry: "v0-12-0",

@@ -3,29 +3,30 @@ import { deviceStatusOf, PushDeviceBackendService } from "./PushDeviceBackendSer
 import { configuredChannels } from "./dispatch-transports.ts";
 import { toB64Url } from "./transport-webpush.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /** Push is configured only with all three VAPID keys; the config read and registration follow. */
 
 async function withVapid(on: boolean, fn: () => Promise<void> | void): Promise<void> {
 	const names = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"];
-	const keep = names.map((n) => [n, Deno.env.get(n)] as const);
+	const keep = names.map((n) => [n, process.env[n]] as const);
 	try {
 		if (on) {
 			const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
 				"sign",
 			]) as CryptoKeyPair;
-			Deno.env.set(
-				"VAPID_PUBLIC_KEY",
-				toB64Url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
+			process.env.VAPID_PUBLIC_KEY = toB64Url(
+				new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)),
 			);
-			Deno.env.set("VAPID_PRIVATE_KEY", (await crypto.subtle.exportKey("jwk", pair.privateKey)).d!);
-			Deno.env.set("VAPID_SUBJECT", "mailto:ops@example.test");
+			process.env.VAPID_PRIVATE_KEY = (await crypto.subtle.exportKey("jwk", pair.privateKey)).d!;
+			process.env.VAPID_SUBJECT = "mailto:ops@example.test";
 		} else {
-			for (const n of names) Deno.env.set(n, "XXXX-XXXX");
+			for (const n of names) process.env[n] = "XXXX-XXXX";
 		}
 		await fn();
 	} finally {
-		for (const [n, v] of keep) v === undefined ? Deno.env.delete(n) : Deno.env.set(n, v);
+		for (const [n, v] of keep) v === undefined ? delete process.env[n] : (process.env[n] = v);
 	}
 }
 
@@ -38,7 +39,7 @@ const SUBSCRIPTION = {
 	keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) },
 };
 
-Deno.test("config — 404 while VAPID is the placeholder; the public key once it is configured", async () => {
+test("config — 404 while VAPID is the placeholder; the public key once it is configured", async () => {
 	await withVapid(false, () => {
 		const res = PushDeviceBackendService.config();
 		assertEquals([res.ok, res.status], [false, 404]);
@@ -46,12 +47,12 @@ Deno.test("config — 404 while VAPID is the placeholder; the public key once it
 	});
 	await withVapid(true, () => {
 		const res = PushDeviceBackendService.config();
-		assertEquals([res.ok, res.data?.publicKey === Deno.env.get("VAPID_PUBLIC_KEY")], [true, true]);
+		assertEquals([res.ok, res.data?.publicKey === process.env.VAPID_PUBLIC_KEY], [true, true]);
 		assertEquals(configuredChannels().push, true);
 	});
 });
 
-Deno.test("register — not configured is a 404; an endpoint that is no push service is a 422, before any database call", async () => {
+test("register — not configured is a 404; an endpoint that is no push service is a 422, before any database call", async () => {
 	await withVapid(false, async () => {
 		assertEquals((await PushDeviceBackendService.register(ACTOR, SUBSCRIPTION, null)).status, 404);
 	});
@@ -61,7 +62,7 @@ Deno.test("register — not configured is a 404; an endpoint that is no push ser
 	});
 });
 
-Deno.test("status — the newest row for the endpoint decides: live, stopped by the system, or neither", () => {
+test("status — the newest row for the endpoint decides: live, stopped by the system, or neither", () => {
 	const revoked = (revoked_reason: string) => ({
 		revoked_at: "2026-11-25T09:00:00Z",
 		revoked_reason,

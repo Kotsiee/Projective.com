@@ -18,23 +18,25 @@ import {
 	resolveCalendarPrefs,
 	takesReminders,
 } from "./reminders.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 const FN_SQL = "supabase/migrations/00001510_functions_scheduling.sql";
 
-Deno.test("entryClassOf — the row's shape decides, never its kind alone", () => {
+test("entryClassOf — the row's shape decides, never its kind alone", () => {
 	assertEquals(entryClassOf({ kind: "sync", start: 0, end: 60 }), "event");
 	assertEquals(entryClassOf({ kind: "general", start: 0, end: 60 }), "event");
 	assertEquals(entryClassOf({ kind: "general", start: 60, end: 60 }), "reminder");
 	assertEquals(entryClassOf({ kind: "session", start: 60, end: 60 }), "reminder");
 });
 
-Deno.test("entryClassOf — a deadline is a Reminder even with a span a seed gave it", () => {
+test("entryClassOf — a deadline is a Reminder even with a span a seed gave it", () => {
 	assertEquals(entryClassOf({ kind: "deadline", start: 0, end: 60 }), "reminder");
 });
 
-Deno.test("reminderLeadLabel — says the largest whole unit, and the singular", () => {
+test("reminderLeadLabel — says the largest whole unit, and the singular", () => {
 	assertEquals(reminderLeadLabel(0), "At the time");
 	assertEquals(reminderLeadLabel(1), "1 minute before");
 	assertEquals(reminderLeadLabel(10), "10 minutes before");
@@ -49,7 +51,7 @@ Deno.test("reminderLeadLabel — says the largest whole unit, and the singular",
 	);
 });
 
-Deno.test("REMINDER_CHANNEL_LABEL — every channel has its word, the dropdown's order", () => {
+test("REMINDER_CHANNEL_LABEL — every channel has its word, the dropdown's order", () => {
 	assertEquals(REMINDER_CHANNEL_LABEL, {
 		in_app: "In-app",
 		email: "Email",
@@ -58,7 +60,7 @@ Deno.test("REMINDER_CHANNEL_LABEL — every channel has its word, the dropdown's
 	assertEquals(Object.keys(REMINDER_CHANNEL_LABEL), [...ReminderChannel.options]);
 });
 
-Deno.test("normalizeReminders — nearest first, one alert per lead, capped", () => {
+test("normalizeReminders — nearest first, one alert per lead, capped", () => {
 	assertEquals(
 		normalizeReminders([
 			{ minutes: 60, channel: "email" },
@@ -75,7 +77,7 @@ Deno.test("normalizeReminders — nearest first, one alert per lead, capped", ()
 	assertEquals(normalizeReminders(many).length, REMINDERS_MAX);
 });
 
-Deno.test("normalizeReminders — a both absorbs either way at its lead, and stays as written", () => {
+test("normalizeReminders — a both absorbs either way at its lead, and stays as written", () => {
 	assertEquals(normalizeReminders([{ minutes: 10, channel: "both" }]), [
 		{ minutes: 10, channel: "both" },
 	]);
@@ -115,7 +117,7 @@ Deno.test("normalizeReminders — a both absorbs either way at its lead, and sta
 	);
 });
 
-Deno.test("REMINDER_CHANNEL_DELIVERIES — a both is the two ways, each other channel itself", () => {
+test("REMINDER_CHANNEL_DELIVERIES — a both is the two ways, each other channel itself", () => {
 	assertEquals(REMINDER_CHANNEL_DELIVERIES, {
 		in_app: ["in_app"],
 		email: ["email"],
@@ -123,7 +125,7 @@ Deno.test("REMINDER_CHANNEL_DELIVERIES — a both is the two ways, each other ch
 	});
 });
 
-Deno.test("nextReminder — the nearest in-app lead not in use, skipping at-the-time", () => {
+test("nextReminder — the nearest in-app lead not in use, skipping at-the-time", () => {
 	assertEquals(nextReminder([]), { minutes: 5, channel: "in_app" });
 	assertEquals(nextReminder([{ minutes: 5, channel: "in_app" }]), {
 		minutes: 10,
@@ -138,7 +140,7 @@ Deno.test("nextReminder — the nearest in-app lead not in use, skipping at-the-
 	assertEquals(nextReminder(all), null);
 });
 
-Deno.test("nextReminder — a both uses its lead for in-app", () => {
+test("nextReminder — a both uses its lead for in-app", () => {
 	assertEquals(nextReminder([{ minutes: 5, channel: "both" }]), {
 		minutes: 10,
 		channel: "in_app",
@@ -147,7 +149,7 @@ Deno.test("nextReminder — a both uses its lead for in-app", () => {
 	assertEquals(nextReminder(all), null);
 });
 
-Deno.test("EntryRemindersSchema — refuses what the producer would drop", () => {
+test("EntryRemindersSchema — refuses what the producer would drop", () => {
 	assert(EntryRemindersSchema.safeParse([]).success);
 	assert(EntryRemindersSchema.safeParse([{ minutes: 0, channel: "email" }]).success);
 	assert(EntryRemindersSchema.safeParse([{ minutes: 10, channel: "both" }]).success);
@@ -165,7 +167,7 @@ Deno.test("EntryRemindersSchema — refuses what the producer would drop", () =>
 	);
 });
 
-Deno.test("takesReminders — provider rows, sittings, and nobody's time take none", () => {
+test("takesReminders — provider rows, sittings, and nobody's time take none", () => {
 	const row = {
 		kind: "sync",
 		status: "confirmed",
@@ -184,7 +186,7 @@ Deno.test("takesReminders — provider rows, sittings, and nobody's time take no
 	}
 });
 
-Deno.test("resolveCalendarPrefs — field by field, never throws", () => {
+test("resolveCalendarPrefs — field by field, never throws", () => {
 	assertEquals(resolveCalendarPrefs(null), DEFAULT_CALENDAR_PREFS);
 	assertEquals(resolveCalendarPrefs({}), DEFAULT_CALENDAR_PREFS);
 	assertEquals(resolveCalendarPrefs({ calendar_inspect_mode: "drawer" }).inspectMode, "panel");
@@ -197,7 +199,7 @@ Deno.test("resolveCalendarPrefs — field by field, never throws", () => {
 	);
 });
 
-Deno.test("ui_settings — the calendar keys are accepted, an unknown value is not", () => {
+test("ui_settings — the calendar keys are accepted, an unknown value is not", () => {
 	const accepts = (uiSettings: unknown) =>
 		UserPreferencesUpdateSchema.safeParse({ uiSettings }).success;
 	assert(accepts({ calendar_inspect_mode: "popover" }));
@@ -215,7 +217,7 @@ function functionBody(name: string): string {
 	return sql.slice(start, sql.indexOf("\n$$;", start));
 }
 
-Deno.test("contract — the producer's default is the one a surface shows", () => {
+test("contract — the producer's default is the one a surface shows", () => {
 	assert(
 		functionBody("scheduling.fn_event_alerts").includes(
 			`'${JSON.stringify(DEFAULT_ENTRY_REMINDERS)}'::jsonb`,
@@ -223,7 +225,7 @@ Deno.test("contract — the producer's default is the one a surface shows", () =
 	);
 });
 
-Deno.test("contract — the producer keeps the schema's caps and channels", () => {
+test("contract — the producer keeps the schema's caps and channels", () => {
 	const rows = functionBody("scheduling.fn_reminder_rows");
 	const sqlList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(", ");
 	assert(rows.includes(`m <= ${REMINDER_LEAD_MAX_MINUTES}`));
@@ -231,7 +233,7 @@ Deno.test("contract — the producer keeps the schema's caps and channels", () =
 	assert(rows.includes(`IN (${sqlList(ReminderChannel.options)})`), "a channel left the SQL list");
 });
 
-Deno.test("contract — the producer expands a both as REMINDER_CHANNEL_DELIVERIES does", () => {
+test("contract — the producer expands a both as REMINDER_CHANNEL_DELIVERIES does", () => {
 	const rows = functionBody("scheduling.fn_reminder_rows");
 	assert(
 		rows.includes(
@@ -247,7 +249,7 @@ Deno.test("contract — the producer expands a both as REMINDER_CHANNEL_DELIVERI
 	assert(rows.indexOf(`LIMIT ${REMINDERS_MAX}`) < rows.indexOf("WHEN 'both' THEN"));
 });
 
-Deno.test("contract — the database's eligibility is takesReminders", () => {
+test("contract — the database's eligibility is takesReminders", () => {
 	const fn = functionBody("scheduling.fn_event_takes_reminders");
 	for (const column of ["source_connection_id", "source_session_event_id", "archived_at"]) {
 		assert(fn.includes(`e.${column} IS NULL`), `${column} left the SQL rule`);

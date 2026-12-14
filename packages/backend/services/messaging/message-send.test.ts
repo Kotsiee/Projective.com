@@ -3,6 +3,8 @@ import { MESSAGE_SEND_RULE, MessagingBackendService } from "./MessagingBackendSe
 import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import type { SendMessageInput } from "@projective/types/messaging";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * message-send_test — a send with files is one write (CAS M15, PROJECTS CH4).
@@ -24,17 +26,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -247,7 +249,7 @@ function refusedFileRoutes(sender: string): Record<string, Route> {
 // #endregion
 
 // #region All or nothing
-Deno.test("a thread send whose file cannot be linked fails whole, as one write", async () => {
+test("a thread send whose file cannot be linked fails whole, as one write", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d1");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest(refusedFileRoutes(me.userId), async (calls) => {
@@ -271,7 +273,7 @@ Deno.test("a thread send whose file cannot be linked fails whole, as one write",
 	});
 });
 
-Deno.test("a room send whose file cannot be linked fails whole, as one write", async () => {
+test("a room send whose file cannot be linked fails whole, as one write", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d2");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest(refusedFileRoutes(me.userId), async (calls) => {
@@ -291,7 +293,7 @@ Deno.test("a room send whose file cannot be linked fails whole, as one write", a
 	});
 });
 
-Deno.test("a copy id that could never be linked refuses the send before any write", async () => {
+test("a copy id that could never be linked refuses the send before any write", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d3");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest(refusedFileRoutes(me.userId), async (calls) => {
@@ -324,7 +326,7 @@ function memoSend(): SendMessageInput {
 	};
 }
 
-Deno.test("a memo send names its upload, and the echo is the player its link row rebuilds", async () => {
+test("a memo send names its upload, and the echo is the player its link row rebuilds", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d4");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -378,7 +380,7 @@ Deno.test("a memo send names its upload, and the echo is the player its link row
 	});
 });
 
-Deno.test("a memo the database refuses names the memo", async () => {
+test("a memo the database refuses names the memo", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d5");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -402,7 +404,7 @@ Deno.test("a memo the database refuses names the memo", async () => {
 // #endregion
 
 // #region Pre-hire attachment screen (Decision #684)
-Deno.test("a first contact whose pictures cannot be screened writes nothing", async () => {
+test("a first contact whose pictures cannot be screened writes nothing", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d6");
 	// Production, with the screen's gate off: a pre-hire thread's pictures are never sent unscreened.
 	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
@@ -432,7 +434,7 @@ Deno.test("a first contact whose pictures cannot be screened writes nothing", as
 	});
 });
 
-Deno.test("a connected pair's pictures go through unscreened, in production too", async () => {
+test("a connected pair's pictures go through unscreened, in production too", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d7");
 	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
 		// Neither door holds (`fn_send_is_pre_engagement` and `fn_send_reaches_minor` answer false), so
@@ -455,7 +457,7 @@ Deno.test("a connected pair's pictures go through unscreened, in production too"
 	});
 });
 
-Deno.test("a minor's conversation screens its pictures even between connected people", async () => {
+test("a minor's conversation screens its pictures even between connected people", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d8");
 	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
 		await withPostgrest({

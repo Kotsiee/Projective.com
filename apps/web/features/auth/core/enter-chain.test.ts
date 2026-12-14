@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { ENTER_CHAIN_SELECTOR, resolveEnterMove } from "./enter-chain.ts";
+import { test } from "@projective/testing";
 
 /**
  * The ordering rule behind Enter on `/join`. The DOM half (which element is focused) needs a
@@ -7,34 +8,34 @@ import { ENTER_CHAIN_SELECTOR, resolveEnterMove } from "./enter-chain.ts";
  */
 
 // #region resolveEnterMove
-Deno.test("resolveEnterMove steps to the next unit", () => {
+test("resolveEnterMove steps to the next unit", () => {
 	assertEquals(resolveEnterMove(["email", "dob", "password"], "email"), {
 		kind: "next",
 		index: 1,
 	});
 });
 
-Deno.test("resolveEnterMove skips every field of the SAME unit — a segmented date is one stop", () => {
+test("resolveEnterMove skips every field of the SAME unit — a segmented date is one stop", () => {
 	// day / month / year all carry the `dob` unit; Enter on any of them lands on the password.
 	const units = ["email", "dob", "dob", "dob", "password", "confirm"];
 	assertEquals(resolveEnterMove(units, "dob"), { kind: "next", index: 4 });
 });
 
-Deno.test("resolveEnterMove ends the chain on the last unit, however many segments it has", () => {
+test("resolveEnterMove ends the chain on the last unit, however many segments it has", () => {
 	assertEquals(resolveEnterMove(["first", "last", "username", "dob", "dob", "dob"], "dob"), {
 		kind: "end",
 	});
 	assertEquals(resolveEnterMove(["only"], "only"), { kind: "end" });
 });
 
-Deno.test("resolveEnterMove leaves a target that is not in the chain alone", () => {
+test("resolveEnterMove leaves a target that is not in the chain alone", () => {
 	assertEquals(resolveEnterMove(["email", "password"], "toggle"), { kind: "outside" });
 	assertEquals(resolveEnterMove([], "email"), { kind: "outside" });
 });
 // #endregion
 
 // #region The selector's shape
-Deno.test("the chain selector admits inputs and select triggers, and refuses what owns Enter", () => {
+test("the chain selector admits inputs and select triggers, and refuses what owns Enter", () => {
 	// Radios and checkboxes are picked, not stepped past; hidden/disabled/readonly never join.
 	for (const refused of ['[type="hidden"]', '[type="radio"]', '[type="checkbox"]', "[disabled]"]) {
 		assertEquals(

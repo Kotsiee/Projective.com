@@ -10,11 +10,13 @@ import { HOSTED_TARGETS, manifestEntry } from "@projective/backend/core/env-mani
 import { HTTP_PORT, INSTANCE, REGION, REPOSITORY } from "../deploy/digitalocean/app-spec.ts";
 import { LIVENESS_PATH } from "../deploy/liveness.ts";
 import { hostEnvs, isEnvNamed, run } from "./deploy-spec.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 // #region Harness
 type Target = typeof HOSTED_TARGETS[number];
 
-const read = (path: string) => Deno.readTextFile(new URL(path, import.meta.url));
+const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
 const FIXTURE_TEXT: Record<Target, string> = {
 	staging: await read("./deploy-check.staging.fixture.env"),
@@ -92,7 +94,7 @@ function secretish(target: Target): string[] {
 
 // #region Rendering
 for (const target of HOSTED_TARGETS) {
-	Deno.test(`deploy:spec renders ${target}'s spec from its checked fixture`, async () => {
+	test(`deploy:spec renders ${target}'s spec from its checked fixture`, async () => {
 		const outcome = await render(target);
 		assertEquals(outcome.code, 0, outcome.out);
 		const spec = specOf(outcome, target);
@@ -122,7 +124,7 @@ for (const target of HOSTED_TARGETS) {
 	});
 }
 
-Deno.test("deploy:spec: production answers www and 301s it to the apex; staging has one host", async () => {
+test("deploy:spec: production answers www and 301s it to the apex; staging has one host", async () => {
 	const production = specOf(await render("production"), "production");
 	const apex = new URL(FIXTURES.production.APP_URL).hostname;
 	assertEquals(production.domains, [
@@ -142,7 +144,7 @@ Deno.test("deploy:spec: production answers www and 301s it to the apex; staging 
 	assertEquals(staging.ingress.rules.length, 1);
 });
 
-Deno.test("deploy:spec: the host gets every live app key, secrets as SECRET, in file order", async () => {
+test("deploy:spec: the host gets every live app key, secrets as SECRET, in file order", async () => {
 	for (const target of HOSTED_TARGETS) {
 		const envs: { key: string; value: string; scope: string; type: string }[] =
 			specOf(await render(target), target).services[0].envs;
@@ -161,7 +163,7 @@ Deno.test("deploy:spec: the host gets every live app key, secrets as SECRET, in 
 	}
 });
 
-Deno.test("deploy:spec: a CLI-only or unknown key stays behind and is named, never valued", async () => {
+test("deploy:spec: a CLI-only or unknown key stays behind and is named, never valued", async () => {
 	const env = `${FIXTURE_TEXT.staging}\nSUPABASE_AUTH_SMTP_ADMIN_EMAIL=ops-probe@example.com\nNOT_A_KNOWN_KEY=zz-probe-value-zz\n`;
 	const outcome = await render("staging", { env });
 	assertEquals(outcome.code, 0, outcome.out);
@@ -174,7 +176,7 @@ Deno.test("deploy:spec: a CLI-only or unknown key stays behind and is named, nev
 	assertFalse(outcome.out.includes("zz-probe-value-zz"));
 });
 
-Deno.test("deploy:spec: two renders of one file are byte-identical", async () => {
+test("deploy:spec: two renders of one file are byte-identical", async () => {
 	const first = (await render("staging")).written.get(".env.staging.app.json");
 	const second = (await render("staging")).written.get(".env.staging.app.json");
 	assertEquals(first, second);
@@ -182,7 +184,7 @@ Deno.test("deploy:spec: two renders of one file are byte-identical", async () =>
 // #endregion
 
 // #region Refusals
-Deno.test("deploy:spec refuses an env file that breaks deploy:check, and writes nothing", async () => {
+test("deploy:spec refuses an env file that breaks deploy:check, and writes nothing", async () => {
 	const broken = FIXTURE_TEXT.staging.replace(/^ENCRYPTION_KEY=.*$/m, "ENCRYPTION_KEY=XXXX-XXXX");
 	const outcome = await render("staging", { env: broken });
 	assertEquals(outcome.code, 1);
@@ -195,7 +197,7 @@ Deno.test("deploy:spec refuses an env file that breaks deploy:check, and writes 
 	assertEquals(liveKeyInStaging.written.size, 0);
 });
 
-Deno.test("deploy:spec: a bad argument exits 2 and writes nothing", async () => {
+test("deploy:spec: a bad argument exits 2 and writes nothing", async () => {
 	const base = ["--env-file", "host.env", "--target", "staging"];
 	const cases: string[][] = [
 		[...base, "--digest", "sha256:abc", "--vpc-id", VPC, "--out", ".env.staging.app.json"],
@@ -216,7 +218,7 @@ Deno.test("deploy:spec: a bad argument exits 2 and writes nothing", async () => 
 	assertEquals((await render("staging", { args: ["--help"] })).code, 0);
 });
 
-Deno.test("deploy:spec never prints a value", async () => {
+test("deploy:spec never prints a value", async () => {
 	for (const target of HOSTED_TARGETS) {
 		const outcome = await render(target);
 		assertEquals(outcome.code, 0);
@@ -226,7 +228,7 @@ Deno.test("deploy:spec never prints a value", async () => {
 	}
 });
 
-Deno.test("isEnvNamed: only an .env.* basename holds rendered values", () => {
+test("isEnvNamed: only an .env.* basename holds rendered values", () => {
 	for (const ok of [".env.staging.app.json", "ops/.env.production.app.json", "C:\\ops\\.env.staging.json"]) {
 		assert(isEnvNamed(ok), ok);
 	}
@@ -235,7 +237,7 @@ Deno.test("isEnvNamed: only an .env.* basename holds rendered values", () => {
 	}
 });
 
-Deno.test("hostEnvs keeps operator and development keys out even if a file holds them", () => {
+test("hostEnvs keeps operator and development keys out even if a file holds them", () => {
 	const { envs, omitted } = hostEnvs({
 		APP_URL: "https://staging.example.com",
 		CRON_VAULT_DB_URL: "postgresql://probe",

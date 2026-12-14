@@ -4,6 +4,7 @@ import {
 	type HipoUniversity,
 	universityRows,
 } from "./directory-universities.ts";
+import { test } from "@projective/testing";
 
 const entry = (over: Partial<HipoUniversity>): HipoUniversity => ({
 	name: "University of Bolton",
@@ -15,7 +16,7 @@ const entry = (over: Partial<HipoUniversity>): HipoUniversity => ({
 	...over,
 });
 
-Deno.test("universityRows: a repeated name and country merges into one row, domains unioned", () => {
+test("universityRows: a repeated name and country merges into one row, domains unioned", () => {
 	const rows = universityRows([
 		entry({}),
 		entry({
@@ -30,7 +31,7 @@ Deno.test("universityRows: a repeated name and country merges into one row, doma
 	assertEquals(rows[0].stateProvince, "England");
 });
 
-Deno.test("universityRows: drops entries with no usable domain; same name in two countries stays two", () => {
+test("universityRows: drops entries with no usable domain; same name in two countries stays two", () => {
 	const rows = universityRows([
 		entry({ domains: [] }),
 		entry({ domains: ["not a domain"] }),
@@ -48,7 +49,7 @@ Deno.test("universityRows: drops entries with no usable domain; same name in two
 	]);
 });
 
-Deno.test("emitUniversitySeed: quotes are escaped and the upsert never names a logo column", () => {
+test("emitUniversitySeed: quotes are escaped and the upsert never names a logo column", () => {
 	const sql = emitUniversitySeed(
 		[entry({ name: "King's College London", domains: ["kcl.ac.uk"] })],
 		"abc",

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { SchedulePage } from "@projective/types/scheduling";
 import { restrictBooking } from "./booking-gate.ts";
+import { test } from "@projective/testing";
 
 const PAGE = {
 	scope: "availability",
@@ -25,11 +26,11 @@ const PAGE = {
 	now: 0,
 } as unknown as SchedulePage;
 
-Deno.test("an adult viewer's page passes through untouched", () => {
+test("an adult viewer's page passes through untouched", () => {
 	assertEquals(restrictBooking(PAGE, false), PAGE);
 });
 
-Deno.test("a restricted viewer's page books nothing and carries no call offer", () => {
+test("a restricted viewer's page books nothing and carries no call offer", () => {
 	const page = restrictBooking(PAGE, true);
 	assertEquals(page.viewerCanBook, false);
 	assertEquals("callOffer" in page, false);
@@ -37,7 +38,7 @@ Deno.test("a restricted viewer's page books nothing and carries no call offer", 
 	assertEquals(PAGE.viewerCanBook, true, "the input page is not mutated");
 });
 
-Deno.test("no page stays no page", () => {
+test("no page stays no page", () => {
 	assertEquals(restrictBooking(null, true), null);
 	assertEquals(restrictBooking(undefined, true), undefined);
 });

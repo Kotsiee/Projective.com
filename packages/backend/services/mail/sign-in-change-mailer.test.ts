@@ -4,15 +4,16 @@ import {
 	sendSignInChangedNotice,
 	signInChangedMessage,
 } from "./sign-in-change-mailer.ts";
+import { test } from "@projective/testing";
 
-Deno.test("maskAddress — keeps the first letter and the domain", () => {
+test("maskAddress — keeps the first letter and the domain", () => {
 	assertEquals(maskAddress("jane.doe@example.com"), "j•••@example.com");
 	assertEquals(maskAddress("a@b.io"), "a•••@b.io");
 	assertEquals(maskAddress("no-at-sign"), "•••");
 	assertEquals(maskAddress("@example.com"), "•••");
 });
 
-Deno.test("the notice goes to the OLD address and never spells out the new one", () => {
+test("the notice goes to the OLD address and never spells out the new one", () => {
 	const message = signInChangedMessage(
 		"ada@work.example",
 		"ada.lovelace@home.example",
@@ -25,7 +26,7 @@ Deno.test("the notice goes to the OLD address and never spells out the new one",
 	assertEquals(/https?:\/\/\S*token/i.test(message.text), false);
 });
 
-Deno.test("sendSignInChangedNotice — logged in development, unavailable in production", async () => {
+test("sendSignInChangedNotice — logged in development, unavailable in production", async () => {
 	const lines: string[] = [];
 	const dev = await sendSignInChangedNotice(
 		{ to: "ada@work.example", newAddress: "ada@home.example", appUrl: "http://localhost" },

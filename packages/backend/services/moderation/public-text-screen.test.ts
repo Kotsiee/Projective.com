@@ -4,6 +4,7 @@ import {
 	PUBLIC_TEXT_SCREEN_UNAVAILABLE,
 } from "@projective/types/ops";
 import { type PublicTextScreenDeps, screenPublicText } from "./public-text-screen.ts";
+import { test } from "@projective/testing";
 
 const CONFIG = { apiUser: "1234567", apiSecret: "s3cret-".repeat(4) };
 
@@ -47,7 +48,7 @@ function deps(
 	};
 }
 
-Deno.test("clean public text saves, every non-empty field screened once", async () => {
+test("clean public text saves, every non-empty field screened once", async () => {
 	const h = deps(() => Response.json(answer()));
 	const out = await screenPublicText(
 		"profile",
@@ -60,7 +61,7 @@ Deno.test("clean public text saves, every non-empty field screened once", async 
 	assertEquals(h.sent.sort(), ["Brand designer", "I design brands for small studios."]);
 });
 
-Deno.test("flagged text is a 422 naming each field, the text itself never echoed", async () => {
+test("flagged text is a 422 naming each field, the text itself never echoed", async () => {
 	const h = deps((text) =>
 		Response.json(text.includes("SLUR") ? answer({ discriminatory: 0.92 }) : answer())
 	);
@@ -85,13 +86,13 @@ Deno.test("flagged text is a 422 naming each field, the text itself never echoed
 	);
 });
 
-Deno.test("an insult below the threshold and a sexual word (not a ruled class) still save", async () => {
+test("an insult below the threshold and a sexual word (not a ruled class) still save", async () => {
 	const h = deps(() => Response.json(answer({ toxic: 0.6, sexual: 0.99 })));
 	const out = await screenPublicText("article", { body: "x" }, null, h.deps);
 	assert(out.ok);
 });
 
-Deno.test("the screen fails closed: a timeout, a server error, a changed body or a refused text is a 503", async () => {
+test("the screen fails closed: a timeout, a server error, a changed body or a refused text is a 503", async () => {
 	for (
 		const reply of [
 			() => null,
@@ -115,7 +116,7 @@ Deno.test("the screen fails closed: a timeout, a server error, a changed body or
 	assertEquals((await screenPublicText("profile", { headline: "x" }, null, typo.deps)).status, 503);
 });
 
-Deno.test("long copy is screened whole, in parts", async () => {
+test("long copy is screened whole, in parts", async () => {
 	const h = deps((text) =>
 		Response.json(text.includes("THREAT") ? answer({ violent: 0.97 }) : answer())
 	);
@@ -125,7 +126,7 @@ Deno.test("long copy is screened whole, in parts", async () => {
 	assertEquals(h.sent.length, 2);
 });
 
-Deno.test("gate off: production refuses with a 503, development saves with one log line; overrides are development-only", async () => {
+test("gate off: production refuses with a 503, development saves with one log line; overrides are development-only", async () => {
 	const h = deps(() => Response.json(answer()));
 	const prod = await screenPublicText("profile", { headline: "x" }, null, {
 		...h.deps,
@@ -161,7 +162,7 @@ Deno.test("gate off: production refuses with a 503, development saves with one l
 	assertEquals(h.sent, ["x"]);
 });
 
-Deno.test("nothing to screen asks nobody", async () => {
+test("nothing to screen asks nobody", async () => {
 	const h = deps(() => Response.json(answer()));
 	const out = await screenPublicText("profile", { headline: null, story: "" }, null, h.deps);
 	assert(out.ok);

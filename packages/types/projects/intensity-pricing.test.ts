@@ -10,6 +10,7 @@ import {
 	workloadIntensity,
 	WORKLOAD_MULTIPLIER,
 } from "./board.ts";
+import { test } from "@projective/testing";
 
 /**
  * Intensity is one choice read on two axes: capacity ($W_i$, 0.5 / 1 / 2 — the caps are summed on
@@ -34,7 +35,7 @@ function ref(over: Partial<TicketStageRef>): TicketStageRef {
 	};
 }
 
-Deno.test("capacity and price read intensity on separate scales", () => {
+test("capacity and price read intensity on separate scales", () => {
 	assertEquals(WORKLOAD_MULTIPLIER, { low: 0.5, standard: 1, high: 2 });
 	assertEquals(INTENSITY_PRICE_MULTIPLIER, { low: 0.75, standard: 1, high: 1.5 });
 	assertEquals(workloadIntensity("low"), 0.5);
@@ -43,32 +44,32 @@ Deno.test("capacity and price read intensity on separate scales", () => {
 	assertEquals(stageCostCents(40_000, "high"), 60_000);
 });
 
-Deno.test("an unpriced stage stays unpriced at every intensity", () => {
+test("an unpriced stage stays unpriced at every intensity", () => {
 	assertEquals(stageCostCents(null, "low"), null);
 	assertEquals(stageCostCents(null, "high"), null);
 });
 
-Deno.test("the seller's own tier price wins where set; the multiplier answers the rest", () => {
+test("the seller's own tier price wins where set; the multiplier answers the rest", () => {
 	const terms = { lowPriceCents: 25_000, highPriceCents: null };
 	assertEquals(stageCostCents(40_000, "low", terms), 25_000);
 	assertEquals(stageCostCents(40_000, "standard", terms), 40_000);
 	assertEquals(stageCostCents(40_000, "high", terms), 60_000);
 });
 
-Deno.test("a stage sold at one fixed intensity costs its rate, whatever is asked", () => {
+test("a stage sold at one fixed intensity costs its rate, whatever is asked", () => {
 	const terms = { intensityLocked: true, lowPriceCents: 1, highPriceCents: 999_999 };
 	assertEquals(stageCostCents(40_000, "low", terms), 40_000);
 	assertEquals(stageCostCents(40_000, "high", terms), 40_000);
 });
 
-Deno.test("absent stage terms read as standard and unlocked", () => {
+test("absent stage terms read as standard and unlocked", () => {
 	assertEquals(stageDefaultIntensity(null), "standard");
 	assertEquals(stageDefaultIntensity({ defaultIntensity: "high" }), "high");
 	assertEquals(stageIntensityLocked(undefined), false);
 	assertEquals(stageIntensityLocked({ intensityLocked: true }), true);
 });
 
-Deno.test("the breakdown names how each line was priced", () => {
+test("the breakdown names how each line was priced", () => {
 	const lines = ticketCostLines(
 		[
 			ref({ stageId: "stg-a", intensity: "high", order: 0 }),
@@ -88,7 +89,7 @@ Deno.test("the breakdown names how each line was priced", () => {
 	assertEquals(lines[0].multiplier, 1.5);
 });
 
-Deno.test("the ticket is due on its latest stage date, by calendar day", () => {
+test("the ticket is due on its latest stage date, by calendar day", () => {
 	assertEquals(ticketDueFromStages([]), null);
 	assertEquals(ticketDueFromStages([{ dueAt: null }, {}]), null);
 	assertEquals(

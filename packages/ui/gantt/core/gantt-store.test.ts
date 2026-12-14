@@ -8,6 +8,7 @@ import { signal } from "@preact/signals";
 import { DAY } from "../../calendar/core/time.ts";
 import { createGanttStore, ROW_SCALE_RANGE, ZOOM_ANCHOR_HOLD_MS } from "./gantt-store.ts";
 import { PX_PER_DAY_MAX, PX_PER_DAY_MIN } from "./time-scale.ts";
+import { test } from "@projective/testing";
 
 const ORIGIN = Date.parse("2026-07-13T00:00:00Z");
 
@@ -19,7 +20,7 @@ function make(ppd = 40) {
 	return store;
 }
 
-Deno.test("scrollTo / scrollBy — Y is clamped to the lane range, X is free", () => {
+test("scrollTo / scrollBy — Y is clamped to the lane range, X is free", () => {
 	const s = make();
 	s.scrollTo(-5000, -10);
 	assertEquals(s.scrollX.value, -5000);
@@ -31,7 +32,7 @@ Deno.test("scrollTo / scrollBy — Y is clamped to the lane range, X is free", (
 	assertEquals(s.scrollY.value, 150);
 });
 
-Deno.test("centerOn / visibleRange — the instant lands mid-viewport", () => {
+test("centerOn / visibleRange — the instant lands mid-viewport", () => {
 	const s = make(40);
 	const target = ORIGIN + 30 * DAY;
 	s.centerOn(target);
@@ -40,7 +41,7 @@ Deno.test("centerOn / visibleRange — the instant lands mid-viewport", () => {
 	assertAlmostEquals((range.end - range.start) / DAY, 20, 1e-9);
 });
 
-Deno.test("setZoom without an anchor — the viewport CENTRE holds still", () => {
+test("setZoom without an anchor — the viewport CENTRE holds still", () => {
 	const s = make(40);
 	s.centerOn(ORIGIN + 10 * DAY);
 	const before = s.visibleRange.value;
@@ -51,7 +52,7 @@ Deno.test("setZoom without an anchor — the viewport CENTRE holds still", () =>
 	assertAlmostEquals((after.end - after.start) / DAY, 10, 1e-9);
 });
 
-Deno.test("setZoom with a cursor anchor — the instant under the cursor holds still across a burst", () => {
+test("setZoom with a cursor anchor — the instant under the cursor holds still across a burst", () => {
 	const s = make(40);
 	s.centerOn(ORIGIN + 10 * DAY);
 	const viewX = 150;
@@ -72,7 +73,7 @@ Deno.test("setZoom with a cursor anchor — the instant under the cursor holds s
 	);
 });
 
-Deno.test("setZoomAnchor — a live anchor at the same place is EXTENDED, not re-derived", () => {
+test("setZoomAnchor — a live anchor at the same place is EXTENDED, not re-derived", () => {
 	const s = make(40);
 	const now = 5_000;
 	s.setZoomAnchor(100, now);
@@ -83,7 +84,7 @@ Deno.test("setZoomAnchor — a live anchor at the same place is EXTENDED, not re
 	assertAlmostEquals(s.msAtViewX(100), held, 1);
 });
 
-Deno.test("setZoom / zoomBy — clamped to the zoom range", () => {
+test("setZoom / zoomBy — clamped to the zoom range", () => {
 	const s = make(40);
 	s.setZoom(1e9);
 	assertEquals(s.pxPerDay.value, PX_PER_DAY_MAX);
@@ -91,7 +92,7 @@ Deno.test("setZoom / zoomBy — clamped to the zoom range", () => {
 	assertEquals(s.pxPerDay.value, PX_PER_DAY_MIN);
 });
 
-Deno.test("fitRange — the range fills the viewport less the pad, centred", () => {
+test("fitRange — the range fills the viewport less the pad, centred", () => {
 	const s = make(40);
 	const range = { start: ORIGIN + 3 * DAY, end: ORIGIN + 43 * DAY };
 	s.fitRange(range, 0.1);
@@ -99,7 +100,7 @@ Deno.test("fitRange — the range fills the viewport less the pad, centred", () 
 	assertAlmostEquals(s.viewXOf(range.end), 720, 1e-6);
 });
 
-Deno.test("a host-owned zoom signal is written back into, and respected on construction", () => {
+test("a host-owned zoom signal is written back into, and respected on construction", () => {
 	const zoom = signal(1e9);
 	const s = createGanttStore({ originMs: ORIGIN, timezone: "UTC", pxPerDay: zoom });
 	assertEquals(zoom.value, PX_PER_DAY_MAX, "clamped on construction");
@@ -109,7 +110,7 @@ Deno.test("a host-owned zoom signal is written back into, and respected on const
 	assertEquals(s.pxPerDay, zoom, "the store holds the host's signal, not a copy");
 });
 
-Deno.test("adoptZoom — a host's direct write scales the axis about the viewport centre", () => {
+test("adoptZoom — a host's direct write scales the axis about the viewport centre", () => {
 	const zoom = signal(40);
 	const s = createGanttStore({ originMs: ORIGIN, timezone: "UTC", pxPerDay: zoom });
 	s.viewportW.value = 800;
@@ -128,7 +129,7 @@ Deno.test("adoptZoom — a host's direct write scales the axis about the viewpor
 	assertEquals(zoom.value, PX_PER_DAY_MAX, "a write past the bounds is clamped");
 });
 
-Deno.test("scaleRows — bounded, and the vertical offset stays inside the shorter content", () => {
+test("scaleRows — bounded, and the vertical offset stays inside the shorter content", () => {
 	const s = make();
 	s.scrollTo(undefined, 200);
 	s.scaleRows(0.5);
@@ -138,7 +139,7 @@ Deno.test("scaleRows — bounded, and the vertical offset stays inside the short
 	assertEquals(s.rowScale.value, ROW_SCALE_RANGE[1]);
 });
 
-Deno.test("revealX / revealLane — no-ops when in view, minimal moves when not", () => {
+test("revealX / revealLane — no-ops when in view, minimal moves when not", () => {
 	const s = make(40);
 	s.scrollTo(0, 0);
 	s.revealX(100, 200);
@@ -153,7 +154,7 @@ Deno.test("revealX / revealLane — no-ops when in view, minimal moves when not"
 	assertEquals(s.scrollY.value, 200);
 });
 
-Deno.test("geometry — the hovered lane's expansion reaches contentH and maxScrollY", () => {
+test("geometry — the hovered lane's expansion reaches contentH and maxScrollY", () => {
 	const s = make();
 	assertEquals(s.contentH.value, 400);
 	s.hoverLane.value = 3;
@@ -163,7 +164,7 @@ Deno.test("geometry — the hovered lane's expansion reaches contentH and maxScr
 	assertEquals(s.geometry(), { rowH: 40, laneCount: 10, hoverLane: 3, expandPx: 20 });
 });
 
-Deno.test("endFly — clears fly mode and is idempotent", () => {
+test("endFly — clears fly mode and is idempotent", () => {
 	const s = make();
 	s.fly.value = { x: 10, y: 10 };
 	s.endFly();

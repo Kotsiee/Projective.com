@@ -21,9 +21,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { INVITE_COOLDOWN_DAYS } from "./hire.ts";
 import { DERIVED_INVITE_STATUSES, InviteStatus } from "./members.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const TABLE_SQL = "supabase/migrations/00000015_tables_projects.sql";
 const RPC_SQL = "supabase/migrations/00001130_functions_projects_stages.sql";
@@ -38,7 +40,7 @@ function functionBody(sql: string, name: string): string {
 }
 
 // #region The cooldown has one value
-Deno.test("invite_to_project enforces the SAME cooldown the TypeScript rule does", () => {
+test("invite_to_project enforces the SAME cooldown the TypeScript rule does", () => {
 	const body = functionBody(read(RPC_SQL), "projects.invite_to_project");
 	const intervals = [...body.matchAll(/interval '(\d+) days'/g)].map((m) => Number(m[1]));
 	// 14 is the offer's expiry; the other figure is the cooldown, and it must be the SSOT's.
@@ -48,7 +50,7 @@ Deno.test("invite_to_project enforces the SAME cooldown the TypeScript rule does
 // #endregion
 
 // #region The status vocabulary is one column
-Deno.test("the status CHECK is the Zod enum, less its derived states, plus exactly `revoked`", () => {
+test("the status CHECK is the Zod enum, less its derived states, plus exactly `revoked`", () => {
 	const sql = read(TABLE_SQL);
 	const match = sql.match(/project_invitations_status_check CHECK \(status IN \(([^)]*)\)\)/);
 	assert(match, "the status CHECK is gone or renamed");
@@ -58,7 +60,7 @@ Deno.test("the status CHECK is the Zod enum, less its derived states, plus exact
 	assertEquals(db, zod);
 });
 
-Deno.test("wrong_recipient is derived from wrong_recipient_at, which only a withdrawn or lapsed email row holds", () => {
+test("wrong_recipient is derived from wrong_recipient_at, which only a withdrawn or lapsed email row holds", () => {
 	const sql = read(TABLE_SQL).replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
 	assertStringIncludes(sql, "wrong_recipient_at timestamp with time zone");
 	assertStringIncludes(
@@ -68,7 +70,7 @@ Deno.test("wrong_recipient is derived from wrong_recipient_at, which only a with
 	assertEquals([...DERIVED_INVITE_STATUSES], ["wrong_recipient"]);
 });
 
-Deno.test("dismissed_at exists and is barred from an open offer", () => {
+test("dismissed_at exists and is barred from an open offer", () => {
 	const sql = read(TABLE_SQL);
 	assertStringIncludes(sql, "dismissed_at timestamp with time zone");
 	assertStringIncludes(
@@ -79,7 +81,7 @@ Deno.test("dismissed_at exists and is barred from an open offer", () => {
 // #endregion
 
 // #region The grants are what the module docblocks claim
-Deno.test("fn_apply_invitation_decision has no client grant; the two doors do", () => {
+test("fn_apply_invitation_decision has no client grant; the two doors do", () => {
 	const sql = read(RPC_SQL);
 	assertStringIncludes(
 		sql,

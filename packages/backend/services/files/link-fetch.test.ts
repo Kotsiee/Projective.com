@@ -10,6 +10,7 @@ import {
 	resolveAddresses,
 	type TlsConnect,
 } from "./link-fetch.ts";
+import { test } from "@projective/testing";
 
 /**
  * link-fetch.test — the pinned socket's own guarantees, which `link-scan.test.ts` cannot see through
@@ -87,7 +88,7 @@ const OK = ["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"];
 // #endregion
 
 // #region Pinning and TLS identity
-Deno.test("the socket opens to the checked address, and TLS names and checks the URL's host", async () => {
+test("the socket opens to the checked address, and TLS names and checks the URL's host", async () => {
 	const peer = fakePeer({ handshake: "ok", answer: OK });
 	const response = await pinnedRequest(
 		GET("https://bucket.example.com/key?part=1"),
@@ -109,7 +110,7 @@ Deno.test("the socket opens to the checked address, and TLS names and checks the
 	assert(peer.log.destroyed, "the socket is closed once the answer is read");
 });
 
-Deno.test("the certificate is checked against the URL's host, whatever name the TLS layer passes", () => {
+test("the certificate is checked against the URL's host, whatever name the TLS layer passes", () => {
 	const options = pinnedTlsOptions("bucket.example.com", "93.184.216.34", 443);
 	const check = options.checkServerIdentity;
 	assert(check);
@@ -125,7 +126,7 @@ Deno.test("the certificate is checked against the URL's host, whatever name the 
 	);
 });
 
-Deno.test("an IP-literal host sends no SNI and is checked as that address", async () => {
+test("an IP-literal host sends no SNI and is checked as that address", async () => {
 	const peer = fakePeer({ handshake: "ok", answer: OK });
 	await pinnedRequest(
 		GET("https://203.0.113.9:9000/bucket"),
@@ -145,7 +146,7 @@ Deno.test("an IP-literal host sends no SNI and is checked as that address", asyn
 	assert(check("203.0.113.9", certificate("IP Address:203.0.113.10")) instanceof Error);
 });
 
-Deno.test("a failed handshake (an untrusted certificate) is thrown, and nothing is sent", async () => {
+test("a failed handshake (an untrusted certificate) is thrown, and nothing is sent", async () => {
 	const peer = fakePeer({ handshake: new Error("self-signed certificate") });
 	await assertRejects(
 		() =>
@@ -163,7 +164,7 @@ Deno.test("a failed handshake (an untrusted certificate) is thrown, and nothing 
 	assert(peer.log.destroyed);
 });
 
-Deno.test("a pinned request is https only, and opens no socket otherwise", async () => {
+test("a pinned request is https only, and opens no socket otherwise", async () => {
 	const peer = fakePeer({ handshake: "ok", answer: OK });
 	await assertRejects(
 		() =>
@@ -182,7 +183,7 @@ Deno.test("a pinned request is https only, and opens no socket otherwise", async
 // #endregion
 
 // #region Deadline
-Deno.test("a deadline already passed opens no socket and is timed out", async () => {
+test("a deadline already passed opens no socket and is timed out", async () => {
 	const peer = fakePeer({ handshake: "ok", answer: OK });
 	await assertRejects(
 		() =>
@@ -199,7 +200,7 @@ Deno.test("a deadline already passed opens no socket and is timed out", async ()
 	assertEquals(peer.log.connects, 0);
 });
 
-Deno.test("a peer that never finishes the handshake is closed at the deadline: timed out", async () => {
+test("a peer that never finishes the handshake is closed at the deadline: timed out", async () => {
 	const peer = fakePeer({ handshake: "never" });
 	const started = Date.now();
 	await assertRejects(
@@ -212,7 +213,7 @@ Deno.test("a peer that never finishes the handshake is closed at the deadline: t
 	assert(peer.log.destroyed);
 });
 
-Deno.test("a peer that stalls mid-body is timed out, never answered with what arrived", async () => {
+test("a peer that stalls mid-body is timed out, never answered with what arrived", async () => {
 	const peer = fakePeer({
 		handshake: "ok",
 		answer: ["HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nonly ten.."],
@@ -233,7 +234,7 @@ Deno.test("a peer that stalls mid-body is timed out, never answered with what ar
 	assert(peer.log.destroyed);
 });
 
-Deno.test("a HEAD answer ends at its head, without waiting for the body it declares", async () => {
+test("a HEAD answer ends at its head, without waiting for the body it declares", async () => {
 	const peer = fakePeer({
 		handshake: "ok",
 		answer: ['HTTP/1.1 200 OK\r\nContent-Length: 500\r\nETag: "v1"\r\n\r\n'],
@@ -283,7 +284,7 @@ function silentResolver(servers: string[], aaaa: string[]) {
 	return { make, log };
 }
 
-Deno.test("a family unanswered at the timeout is cancelled and adds nothing; the other's answers stand", async () => {
+test("a family unanswered at the timeout is cancelled and adds nothing; the other's answers stand", async () => {
 	using time = new FakeTime();
 	const fake = silentResolver(["192.0.2.53"], ["2001:db8::1"]);
 	const started = Date.now();
@@ -300,7 +301,7 @@ Deno.test("a family unanswered at the timeout is cancelled and adds nothing; the
 	assertEquals(fake.log.tries, 1);
 });
 
-Deno.test("a per-server timeout gives each distinct server the whole bound", async () => {
+test("a per-server timeout gives each distinct server the whole bound", async () => {
 	using time = new FakeTime();
 	const fake = silentResolver(["192.0.2.53", "192.0.2.53", "198.51.100.53", "198.51.100.53"], []);
 	const started = Date.now();
@@ -317,7 +318,7 @@ Deno.test("a per-server timeout gives each distinct server the whole bound", asy
 	assertEquals(fake.log.tries, 15);
 });
 
-Deno.test("a timeout set outright wins over a per-server one", async () => {
+test("a timeout set outright wins over a per-server one", async () => {
 	using time = new FakeTime();
 	const fake = silentResolver(["192.0.2.53", "198.51.100.53"], []);
 	const started = Date.now();

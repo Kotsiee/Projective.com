@@ -8,6 +8,7 @@ import {
 	summariseUploads,
 	uploadLabel,
 } from "./upload-progress.ts";
+import { test } from "@projective/testing";
 
 function task(phase: UploadPhase, patch: Partial<UploadTask> = {}): UploadTask {
 	return {
@@ -32,13 +33,13 @@ function task(phase: UploadPhase, patch: Partial<UploadTask> = {}): UploadTask {
 
 const MATCH = { verdict: "exact_duplicate", existing: { id: "a-1" } as AssetItem } as const;
 
-Deno.test("an empty or all-cancelled queue says nothing", () => {
+test("an empty or all-cancelled queue says nothing", () => {
 	assertEquals(summariseUploads([]).tone, "idle");
 	assertEquals(summariseUploads([task("cancelled")]).tone, "idle");
 	assertEquals(uploadLabel(summariseUploads([])), "");
 });
 
-Deno.test("a running batch counts the file in hand, leaving cancelled files out of the total", () => {
+test("a running batch counts the file in hand, leaving cancelled files out of the total", () => {
 	const report = summariseUploads([
 		task("done"),
 		task("done"),
@@ -52,13 +53,13 @@ Deno.test("a running batch counts the file in hand, leaving cancelled files out 
 	assertEquals(report.fraction, 250 / 400);
 });
 
-Deno.test("the position never runs past the total", () => {
+test("the position never runs past the total", () => {
 	const report = summariseUploads([task("done"), task("finalising")]);
 	assertEquals([report.position, report.total, report.tone], [2, 2, "active"]);
 	assertEquals(report.fraction, 1);
 });
 
-Deno.test("a duplicate prompt holds the batch in attention while other files run", () => {
+test("a duplicate prompt holds the batch in attention while other files run", () => {
 	const report = summariseUploads([
 		task("ready", { verdict: MATCH }),
 		task("uploading", { progress: 0.2 }),
@@ -77,7 +78,7 @@ Deno.test("a duplicate prompt holds the batch in attention while other files run
 	);
 });
 
-Deno.test("a finished batch succeeds, carries its notes, or reports what did not land", () => {
+test("a finished batch succeeds, carries its notes, or reports what did not land", () => {
 	assertEquals(
 		uploadLabel(summariseUploads([task("done"), task("done"), task("cancelled")])),
 		"2 files uploaded",
@@ -97,7 +98,7 @@ Deno.test("a finished batch succeeds, carries its notes, or reports what did not
 	);
 });
 
-Deno.test("a zero-byte file still moves the bar", () => {
+test("a zero-byte file still moves the bar", () => {
 	const report = summariseUploads([
 		task("done", { sizeBytes: 0 }),
 		task("queued", { sizeBytes: 0 }),
@@ -105,7 +106,7 @@ Deno.test("a zero-byte file still moves the bar", () => {
 	assertEquals(report.fraction, 0.5);
 });
 
-Deno.test("time remaining needs a real span and real movement", () => {
+test("time remaining needs a real span and real movement", () => {
 	assertEquals(secondsRemaining([], 100), null);
 	assertEquals(secondsRemaining([{ at: 0, bytes: 0 }, { at: 1000, bytes: 50 }], 100), null);
 	assertEquals(secondsRemaining([{ at: 0, bytes: 10 }, { at: 3000, bytes: 10 }], 100), null);
@@ -114,7 +115,7 @@ Deno.test("time remaining needs a real span and real movement", () => {
 	assertEquals(secondsRemaining([{ at: 0, bytes: 0 }, { at: 4000, bytes: 400 }], 900), 9);
 });
 
-Deno.test("samples older than the rate window are dropped", () => {
+test("samples older than the rate window are dropped", () => {
 	const now = 50_000;
 	const kept = pruneSamples([
 		{ at: now - RATE_WINDOW_MS - 1, bytes: 0 },
@@ -124,7 +125,7 @@ Deno.test("samples older than the rate window are dropped", () => {
 	assertEquals(kept.map((s) => s.bytes), [1, 2]);
 });
 
-Deno.test("time remaining reads in seconds, then minutes, then hours, never zero", () => {
+test("time remaining reads in seconds, then minutes, then hours, never zero", () => {
 	assertEquals(remainingLabel(0.2), "~1s remaining");
 	assertEquals(remainingLabel(44.1), "~45s remaining");
 	assertEquals(remainingLabel(150), "~3 min remaining");

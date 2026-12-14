@@ -11,6 +11,7 @@ import {
 	MIN_COMPRESS_BYTES,
 	planCompression,
 } from "./compression.ts";
+import { test } from "@projective/testing";
 
 // #region [Helpers]
 const BIG = "<!DOCTYPE html><p>" + "Hire a ready-made team. ".repeat(200) + "</p>";
@@ -40,7 +41,7 @@ async function gunzip(res: Response): Promise<string> {
 // #endregion
 
 // #region [Types]
-Deno.test("compression: text, JSON, JavaScript, XML, manifests and SVG are compressible", () => {
+test("compression: text, JSON, JavaScript, XML, manifests and SVG are compressible", () => {
 	for (
 		const type of [
 			"text/html; charset=utf-8",
@@ -63,7 +64,7 @@ Deno.test("compression: text, JSON, JavaScript, XML, manifests and SVG are compr
 	) assert(isCompressibleType(type), type);
 });
 
-Deno.test("compression: event streams, binaries and a missing type are never compressed", () => {
+test("compression: event streams, binaries and a missing type are never compressed", () => {
 	for (
 		const type of [
 			"text/event-stream",
@@ -84,7 +85,7 @@ Deno.test("compression: event streams, binaries and a missing type are never com
 // #endregion
 
 // #region [Accept-Encoding]
-Deno.test("compression: Accept-Encoding is honoured, q=0 included", () => {
+test("compression: Accept-Encoding is honoured, q=0 included", () => {
 	const cases: [string | null, boolean][] = [
 		[BROWSER, true],
 		["gzip", true],
@@ -110,7 +111,7 @@ Deno.test("compression: Accept-Encoding is honoured, q=0 included", () => {
 // #endregion
 
 // #region [Plan]
-Deno.test("compression: an eligible answer is gzip for a gzip client and identity for the rest", () => {
+test("compression: an eligible answer is gzip for a gzip client and identity for the rest", () => {
 	assertEquals(planCompression(get(), html()), "gzip");
 	assertEquals(
 		planCompression(get("/", { "accept-encoding": "gzip;q=0, br" }), html()),
@@ -119,7 +120,7 @@ Deno.test("compression: an eligible answer is gzip for a gzip client and identit
 	assertEquals(planCompression(new Request("http://localhost/"), html()), "identity");
 });
 
-Deno.test("compression: HEAD, Range requests and bodiless or partial statuses pass untouched", () => {
+test("compression: HEAD, Range requests and bodiless or partial statuses pass untouched", () => {
 	assertEquals(planCompression(get("/", {}, "HEAD"), html()), "pass");
 	assertEquals(planCompression(get("/", { range: "bytes=0-99" }), html()), "pass");
 	for (const status of [204, 205, 304]) {
@@ -138,7 +139,7 @@ Deno.test("compression: HEAD, Range requests and bodiless or partial statuses pa
 	);
 });
 
-Deno.test("compression: an existing encoding, no-transform, an event stream and a file transfer pass untouched", () => {
+test("compression: an existing encoding, no-transform, an event stream and a file transfer pass untouched", () => {
 	assertEquals(
 		planCompression(get(), html(BIG, { headers: { "content-encoding": "br" } })),
 		"pass",
@@ -185,7 +186,7 @@ Deno.test("compression: an existing encoding, no-transform, an event stream and 
 	);
 });
 
-Deno.test("compression: a body known to be tiny passes; an unknown length is compressed", () => {
+test("compression: a body known to be tiny passes; an unknown length is compressed", () => {
 	const tiny = html("<p>ok</p>", { headers: { "content-length": "9" } });
 	assertEquals(planCompression(get(), tiny), "pass");
 	const edge = html(BIG, { headers: { "content-length": String(MIN_COMPRESS_BYTES) } });
@@ -195,7 +196,7 @@ Deno.test("compression: a body known to be tiny passes; an unknown length is com
 // #endregion
 
 // #region [Apply]
-Deno.test("compression: a gzip answer keeps status and headers, adds Vary, drops Content-Length, weakens the ETag", async () => {
+test("compression: a gzip answer keeps status and headers, adds Vary, drops Content-Length, weakens the ETag", async () => {
 	const res = applyCompression(
 		get(),
 		html(BIG, {
@@ -220,12 +221,12 @@ Deno.test("compression: a gzip answer keeps status and headers, adds Vary, drops
 	assertEquals(await gunzip(res), BIG);
 });
 
-Deno.test("compression: a weak ETag stays as it is", () => {
+test("compression: a weak ETag stays as it is", () => {
 	const res = applyCompression(get(), html(BIG, { headers: { etag: 'W/"v1"' } }));
 	assertEquals(res.headers.get("etag"), 'W/"v1"');
 });
 
-Deno.test("compression: an identity answer gains only Vary and keeps its body", async () => {
+test("compression: an identity answer gains only Vary and keeps its body", async () => {
 	const original = html(BIG, { headers: { "content-length": "5000" } });
 	const res = applyCompression(get("/", { "accept-encoding": "identity" }), original);
 	assertStrictEquals(res, original);
@@ -235,13 +236,13 @@ Deno.test("compression: an identity answer gains only Vary and keeps its body", 
 	assertEquals(await res.text(), BIG);
 });
 
-Deno.test("compression: a passed answer is returned as the same object", () => {
+test("compression: a passed answer is returned as the same object", () => {
 	const original = new Response(BIG, { headers: { "content-type": "image/png" } });
 	assertStrictEquals(applyCompression(get(), original), original);
 	assertEquals(original.headers.get("vary"), null);
 });
 
-Deno.test("compression: Vary is merged once and never added beside *", () => {
+test("compression: Vary is merged once and never added beside *", () => {
 	const cases: [string | null, string][] = [
 		[null, "Accept-Encoding"],
 		["", "Accept-Encoding"],
@@ -257,7 +258,7 @@ Deno.test("compression: Vary is merged once and never added beside *", () => {
 	}
 });
 
-Deno.test("compression: a streamed body is forwarded chunk by chunk, not held until it closes", async () => {
+test("compression: a streamed body is forwarded chunk by chunk, not held until it closes", async () => {
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => (release = resolve));
 	const encoder = new TextEncoder();
@@ -318,7 +319,7 @@ function appWith(
 		.handler();
 }
 
-Deno.test("compression middleware: production pages are gzipped; HEAD and binaries are not", async () => {
+test("compression middleware: production pages are gzipped; HEAD and binaries are not", async () => {
 	const serve = appWith("production");
 	const page = await serve(get("/page"));
 	assertEquals(page.headers.get("content-encoding"), "gzip");
@@ -332,7 +333,7 @@ Deno.test("compression middleware: production pages are gzipped; HEAD and binari
 	assertEquals((await png.arrayBuffer()).byteLength, 4096);
 });
 
-Deno.test("compression middleware: the long-poll's answer is compressed and its tag still parses; its 304 is untouched", async () => {
+test("compression middleware: the long-poll's answer is compressed and its tag still parses; its 304 is untouched", async () => {
 	const serve = appWith("production");
 	const answer = await serve(get("/since"));
 	assertEquals(answer.status, 200);
@@ -350,14 +351,14 @@ Deno.test("compression middleware: the long-poll's answer is compressed and its 
 	assertEquals(quiet.headers.get("etag"), '"msg-59"');
 });
 
-Deno.test("compression middleware: development answers pass through for Vite's HTML rewrite", async () => {
+test("compression middleware: development answers pass through for Vite's HTML rewrite", async () => {
 	const page = await appWith("development")(get("/page"));
 	assertEquals(page.headers.get("content-encoding"), null);
 	assertEquals(page.headers.get("vary"), null);
 	assertEquals(await page.text(), BIG);
 });
 
-Deno.test("compression middleware: `development: true` passes through even where Fresh's mode reads production (the Vite dev server)", async () => {
+test("compression middleware: `development: true` passes through even where Fresh's mode reads production (the Vite dev server)", async () => {
 	// Fresh's Vite plugin never sets the app's mode, so under `deno task dev` it stays at App's
 	// default; main.ts passes IS_DEV instead, and the dev server's `res.text()` must get plain HTML.
 	const page = await appWith("production", { development: true })(get("/page"));

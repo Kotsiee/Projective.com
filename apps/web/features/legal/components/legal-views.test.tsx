@@ -15,6 +15,7 @@ import {
 } from "./LegalDocumentView.tsx";
 import { LegalHubView } from "./LegalHubView.tsx";
 import { LegalMissingView } from "./LegalMissingView.tsx";
+import { test } from "@projective/testing";
 
 const TODAY = "2026-10-17";
 
@@ -40,7 +41,7 @@ function count(hay: string, needle: string | RegExp): number {
 }
 
 // #region Document
-Deno.test("legal document: one h1, the draft disclosure, the version and dates, numbered clauses", () => {
+test("legal document: one h1, the draft disclosure, the version and dates, numbered clauses", () => {
 	const html = renderDoc("escrow-terms");
 	assertEquals(count(html, /<h1[\s>]/g), 1);
 	assertEquals(count(html, "<main"), 0, "the shell owns the main landmark");
@@ -68,7 +69,7 @@ Deno.test("legal document: one h1, the draft disclosure, the version and dates, 
 	);
 });
 
-Deno.test("legal document: the rail is a 'Legal documents' nav of every document, this one current", () => {
+test("legal document: the rail is a 'Legal documents' nav of every document, this one current", () => {
 	const html = renderDoc("privacy");
 	assertMatch(html, /<nav id="doc-toc" class="ui-toc" aria-label="Legal documents">/);
 	for (
@@ -89,7 +90,7 @@ Deno.test("legal document: the rail is a 'Legal documents' nav of every document
 	assert(html.includes('href="#what-we-collect"'), "the current document expands into its clauses");
 });
 
-Deno.test("legal document: the meta rail carries the version controls; the foot links help and the hub", () => {
+test("legal document: the meta rail carries the version controls; the foot links help and the hub", () => {
 	const html = renderDoc("terms");
 	assertMatch(html, /<aside class="ui-doc__meta" aria-label="Versions and downloads">/);
 	assert(html.includes('data-static-controls="terms"'));
@@ -97,7 +98,7 @@ Deno.test("legal document: the meta rail carries the version controls; the foot 
 	assert(html.includes('href="/legal"'));
 });
 
-Deno.test("legal document: an old version says what replaced it and links the current one", () => {
+test("legal document: an old version says what replaced it and links the current one", () => {
 	const html = renderDoc("terms", "v=1.0");
 	assert(html.includes("You are reading version 1.0, which was replaced by version 2.0"));
 	assert(html.includes("Read the current version"));
@@ -109,7 +110,7 @@ Deno.test("legal document: an old version says what replaced it and links the cu
 	);
 });
 
-Deno.test("legal document: comparing marks changed clauses, ins/del with spoken labels, folds the rest", () => {
+test("legal document: comparing marks changed clauses, ins/del with spoken labels, folds the rest", () => {
 	const html = renderDoc("terms", "compare=1.0");
 	assert(html.includes("Showing what changed from version 1.0 to version 2.0"));
 	assert(html.includes("Stop comparing"));
@@ -145,7 +146,7 @@ Deno.test("legal document: comparing marks changed clauses, ins/del with spoken 
 	);
 });
 
-Deno.test("legal document: a compared table is drawn as a table — caption, column and row headers", () => {
+test("legal document: a compared table is drawn as a table — caption, column and row headers", () => {
 	const html = renderDoc("escrow-terms", "compare=1.0");
 	const release = html.slice(html.indexOf('id="release-change"'), html.indexOf('id="fees"'));
 	assertMatch(
@@ -156,13 +157,13 @@ Deno.test("legal document: a compared table is drawn as a table — caption, col
 	assertMatch(release, /<td ?>[^]*?<ins class="lgl-diff__ins/);
 });
 
-Deno.test("legal document: a single-version document offers no compare and says why", () => {
+test("legal document: a single-version document offers no compare and says why", () => {
 	const html = renderDoc("cookies");
 	assertFalse(html.includes("What changed in version"));
 	assertFalse(html.includes("lgl-compare"));
 });
 
-Deno.test("versionOptionLabel and compareCounts read as sentences", () => {
+test("versionOptionLabel and compareCounts read as sentences", () => {
 	assertEquals(
 		versionOptionLabel({
 			version: "2.0",
@@ -196,7 +197,7 @@ Deno.test("versionOptionLabel and compareCounts read as sentences", () => {
 // #endregion
 
 // #region Hub
-Deno.test("legal hub: one h1, the library draft disclosure, every document as a plain list row", () => {
+test("legal hub: one h1, the library draft disclosure, every document as a plain list row", () => {
 	const groups = LEGAL_GROUPS.map((g) => ({
 		id: g.id,
 		label: g.label,
@@ -226,7 +227,7 @@ Deno.test("legal hub: one h1, the library draft disclosure, every document as a 
 // #endregion
 
 // #region Not found
-Deno.test("not found: an unknown document names the hub; an unknown version names today's too", () => {
+test("not found: an unknown document names the hub; an unknown version names today's too", () => {
 	const doc = tidy(renderToString(<LegalMissingView document={null} />));
 	assertEquals(count(doc, /<h1[\s>]/), 1);
 	assertMatch(doc, /class="ui-doc lgl-notice"/);

@@ -4,6 +4,7 @@
  */
 import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { createModuleLoader } from "./demo-loader.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 /** A promise settled from outside, and how many times its import was called. */
@@ -27,7 +28,7 @@ function deferredImport<T>() {
 }
 // #endregion
 
-Deno.test("one import per id while it is in flight; every caller gets the same promise", async () => {
+test("one import per id while it is in flight; every caller gets the same promise", async () => {
 	const board = deferredImport<string>();
 	const loader = createModuleLoader({ board: board.run });
 	const first = loader.load("board");
@@ -42,7 +43,7 @@ Deno.test("one import per id while it is in flight; every caller gets the same p
 	assertEquals(board.calls(), 1, "an arrived module is never imported again");
 });
 
-Deno.test("a press during a warm-up's import hears that import fail", async () => {
+test("a press during a warm-up's import hears that import fail", async () => {
 	const booking = deferredImport<string>();
 	const loader = createModuleLoader({ booking: booking.run });
 	const warmed: string[] = [];
@@ -54,7 +55,7 @@ Deno.test("a press during a warm-up's import hears that import fail", async () =
 	assertEquals(booking.calls(), 1);
 });
 
-Deno.test("a failed import is forgotten: the next request imports again", async () => {
+test("a failed import is forgotten: the next request imports again", async () => {
 	const splits = deferredImport<string>();
 	const loader = createModuleLoader({ splits: splits.run });
 	const first = loader.load("splits");

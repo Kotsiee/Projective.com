@@ -16,6 +16,8 @@ import {
 	stageDisplayLine,
 	StageDisplayStatus,
 } from "./stage-status.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 const PROBE = new URL("../../../supabase/probes/stage_display_status.sql", import.meta.url);
 
@@ -39,7 +41,7 @@ function list(raw: string): string[] {
 }
 
 async function truthTable(): Promise<TruthRow[]> {
-	const sql = await Deno.readTextFile(PROBE);
+	const sql = await readFile(PROBE, "utf8");
 	const start = sql.indexOf("-- #region Truth table");
 	const end = sql.indexOf("-- #endregion", start);
 	assert(start >= 0 && end > start, "the probe carries its truth table region");
@@ -67,7 +69,7 @@ async function truthTable(): Promise<TruthRow[]> {
 // #endregion
 
 // #region Parity with the SQL rule
-Deno.test("parity: every row of the probe's truth table derives the same in TypeScript", async () => {
+test("parity: every row of the probe's truth table derives the same in TypeScript", async () => {
 	const rows = await truthTable();
 	assert(rows.length >= 30, `the table is read whole (${rows.length} rows)`);
 	for (const row of rows) {
@@ -81,7 +83,7 @@ Deno.test("parity: every row of the probe's truth table derives the same in Type
 	}
 });
 
-Deno.test("parity: the table reaches every display status and every stored settlement", async () => {
+test("parity: the table reaches every display status and every stored settlement", async () => {
 	const rows = await truthTable();
 	assertEquals(new Set(rows.map((r) => r.status)), new Set(StageDisplayStatus.options));
 	assertEquals(new Set(rows.map((r) => r.settlement)), new Set(StageStatus.options));
@@ -90,7 +92,7 @@ Deno.test("parity: the table reaches every display status and every stored settl
 // #endregion
 
 // #region The words
-Deno.test("every display status has a word and a tone", () => {
+test("every display status has a word and a tone", () => {
 	for (const status of StageDisplayStatus.options) {
 		assert(STAGE_DISPLAY_LABEL[status].length > 0, status);
 		assert(STAGE_DISPLAY_TONE[status], status);
@@ -102,12 +104,12 @@ Deno.test("every display status has a word and a tone", () => {
 	);
 });
 
-Deno.test("the blocked flag reads after the status as one line", () => {
+test("the blocked flag reads after the status as one line", () => {
 	assertEquals(stageDisplayLine({ status: "in_progress", blocked: false }), "In progress");
 	assertEquals(stageDisplayLine({ status: "in_progress", blocked: true }), "In progress · Blocked");
 });
 
-Deno.test("the visible-tickets fallback is the same rule, with nothing passed through and no dispute", () => {
+test("the visible-tickets fallback is the same rule, with nothing passed through and no dispute", () => {
 	assertEquals(stageDisplayFromTickets("open", []), { status: "draft", blocked: false });
 	assertEquals(
 		stageDisplayFromTickets("in_progress", [{ status: "backlog" }, { status: "in_progress" }]),

@@ -5,6 +5,8 @@ import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { setSharedKvForTesting } from "../../core/kv.ts";
 import type { SendMessageInput } from "@projective/types/messaging";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * CAS M24: the fixture corpus answers only while `MESSAGING_BACKEND_LIVE` is off. With the gate on, a
@@ -28,17 +30,17 @@ async function withEnv(
 	fn: () => Promise<void>,
 ): Promise<void> {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -227,7 +229,7 @@ function participantOf(userId: string, threadId: string) {
 // #endregion
 
 // #region The live gate
-Deno.test("live gate on: a tokenless reader gets 401 and no fixture data", async () => {
+test("live gate on: a tokenless reader gets 401 and no fixture data", async () => {
 	await withEnv(LIVE, async () => {
 		const results = [
 			await MessagingBackendService.conversations({ role: "freelancer" }, TOKENLESS),
@@ -246,7 +248,7 @@ Deno.test("live gate on: a tokenless reader gets 401 and no fixture data", async
 	});
 });
 
-Deno.test("live gate on: a guest gets 401 from the gated reads, never the corpus", async () => {
+test("live gate on: a guest gets 401 from the gated reads, never the corpus", async () => {
 	await withEnv(LIVE, async () => {
 		const contacts = await MessagingBackendService.contacts(undefined, undefined, GUEST);
 		assertEquals(contacts.status, 401);
@@ -255,7 +257,7 @@ Deno.test("live gate on: a guest gets 401 from the gated reads, never the corpus
 	});
 });
 
-Deno.test("live gate on: a tokenless sender is refused rather than written to the stub store", async () => {
+test("live gate on: a tokenless sender is refused rather than written to the stub store", async () => {
 	await withEnv(LIVE, async () => {
 		const sent = await MessagingBackendService.sendMessage(
 			TOKENLESS,
@@ -266,7 +268,7 @@ Deno.test("live gate on: a tokenless sender is refused rather than written to th
 	});
 });
 
-Deno.test("live gate off: the fixture backend still answers", async () => {
+test("live gate off: the fixture backend still answers", async () => {
 	await withEnv(OFF, async () => {
 		const res = await MessagingBackendService.conversations({ role: "freelancer" }, TOKENLESS);
 		assert(res.ok);
@@ -276,7 +278,7 @@ Deno.test("live gate off: the fixture backend still answers", async () => {
 	});
 });
 
-Deno.test("live gate off: an inquiry offers no Add members and refuses one in the database's words (#482)", async () => {
+test("live gate off: an inquiry offers no Add members and refuses one in the database's words (#482)", async () => {
 	await withEnv(OFF, async () => {
 		const res = await MessagingBackendService.conversation("dm-omar", TOKENLESS);
 		assert(res.ok);
@@ -295,7 +297,7 @@ Deno.test("live gate off: an inquiry offers no Add members and refuses one in th
 // #endregion
 
 // #region The one send door (MS2)
-Deno.test("one door: a thread send and a room send both go through sendMessage(ref)", async () => {
+test("one door: a thread send and a room send both go through sendMessage(ref)", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c1");
 	const limiter = new SlidingWindowLimiter(MESSAGE_SEND_RULE);
 	await withEnv(FAKE_LIVE, async () => {
@@ -351,7 +353,7 @@ Deno.test("one door: a thread send and a room send both go through sendMessage(r
 	assertEquals(limiter.peek(me.userId).remaining, MESSAGE_SEND_RULE.max - 2);
 });
 
-Deno.test("one door: a thread opened inside a project stamps the message with it", async () => {
+test("one door: a thread opened inside a project stamps the message with it", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c2");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -373,7 +375,7 @@ Deno.test("one door: a thread opened inside a project stamps the message with it
 	});
 });
 
-Deno.test("one door: the 31st message in a minute is a 429 with details.retryAt", async () => {
+test("one door: the 31st message in a minute is a 429 with details.retryAt", async () => {
 	const me: ReadActor = { userId: "u-rate-limit", contextId: "", contextType: "personal" };
 	const limiter = new SlidingWindowLimiter(MESSAGE_SEND_RULE);
 	await withEnv(OFF, async () => {
@@ -399,7 +401,7 @@ Deno.test("one door: the 31st message in a minute is a 429 with details.retryAt"
 	});
 });
 
-Deno.test("one door: a non-participant's thread send is a 404 and writes nothing", async () => {
+test("one door: a non-participant's thread send is a 404 and writes nothing", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c3");
 	await withEnv(FAKE_LIVE, async () => {
 		// RLS hides a thread the caller is not in, so its ref resolves to nothing.
@@ -418,7 +420,7 @@ Deno.test("one door: a non-participant's thread send is a 404 and writes nothing
 // #endregion
 
 // #region cht- addresses (MS2)
-Deno.test("addresses: a uuid conversation id is a 404 on every read and on the send", async () => {
+test("addresses: a uuid conversation id is a 404 on every read and on the send", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c4");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({ "comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]) }, async (
@@ -445,7 +447,7 @@ Deno.test("addresses: a uuid conversation id is a 404 on every read and on the s
 	});
 });
 
-Deno.test("addresses: a cht- ref the viewer is in renders the conversation at that address", async () => {
+test("addresses: a cht- ref the viewer is in renders the conversation at that address", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c5");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -473,7 +475,7 @@ Deno.test("addresses: a cht- ref the viewer is in renders the conversation at th
 	});
 });
 
-Deno.test("addresses: dm-<handle> with a thread answers 303 to /messages/cht-…", async () => {
+test("addresses: dm-<handle> with a thread answers 303 to /messages/cht-…", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c6");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -498,7 +500,7 @@ Deno.test("addresses: dm-<handle> with a thread answers 303 to /messages/cht-…
 	});
 });
 
-Deno.test("addresses: dm-<handle> with no thread renders the virtual conversation", async () => {
+test("addresses: dm-<handle> with no thread renders the virtual conversation", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c7");
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
@@ -524,7 +526,7 @@ Deno.test("addresses: dm-<handle> with no thread renders the virtual conversatio
 // #endregion
 
 // #region The inbox read model (MS2, RED D-04 / D-13)
-Deno.test("inbox: N threads' previews come from ONE inbox_tails call, and two pages share one row set", async () => {
+test("inbox: N threads' previews come from ONE inbox_tails call, and two pages share one row set", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000c8");
 	const threads = [1, 2, 3].map((n) => ({
 		id: `1111111${n}-1111-4111-8111-111111111111`,
@@ -613,7 +615,7 @@ function threadRoutes(members: readonly string[], sender: string): Record<string
 	};
 }
 
-Deno.test("version keys: a thread send bumps the thread and every participant's inbox", async () => {
+test("version keys: a thread send bumps the thread and every participant's inbox", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d1");
 	const { kv, writes } = recordingKv();
 	await withKv(kv, async () => {
@@ -640,7 +642,7 @@ Deno.test("version keys: a thread send bumps the thread and every participant's 
 	);
 });
 
-Deno.test("version keys: another participant's send makes a recipient's cached inbox miss (D-22)", async () => {
+test("version keys: another participant's send makes a recipient's cached inbox miss (D-22)", async () => {
 	const sender = liveActor("00000000-0000-4000-8000-0000000000d2");
 	const recipient = liveActor("00000000-0000-4000-8000-0000000000d3");
 	await withKv(recordingKv().kv, async () => {
@@ -677,7 +679,7 @@ function changeProbes(calls: readonly FakeRequest[]): FakeRequest[] {
 	);
 }
 
-Deno.test("since (live): an up-to-date tag is unchanged; an older one reads forward, fifty at a time", async () => {
+test("since (live): an up-to-date tag is unchanged; an older one reads forward, fifty at a time", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d4");
 	const newest = storedDm(OTHER, "hi").id;
 	const anchor = "00000000-0000-4000-8000-00000000aaaa";
@@ -742,7 +744,7 @@ Deno.test("since (live): an up-to-date tag is unchanged; an older one reads forw
 	});
 });
 
-Deno.test("since (live): an edit and a delete after the mark are carried, and the mark moves to the later", async () => {
+test("since (live): an edit and a delete after the mark are carried, and the mark moves to the later", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d6");
 	const newest = storedDm(OTHER, "hi").id;
 	const edited = {
@@ -793,7 +795,7 @@ Deno.test("since (live): an edit and a delete after the mark are carried, and th
 	});
 });
 
-Deno.test("since (live): a client that names no mark is read from a minute back", async () => {
+test("since (live): a client that names no mark is read from a minute back", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d7");
 	await withKv(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
@@ -817,7 +819,7 @@ Deno.test("since (live): a client that names no mark is read from a minute back"
 	});
 });
 
-Deno.test("version keys: an edit bumps the thread and every participant's inbox", async () => {
+test("version keys: an edit bumps the thread and every participant's inbox", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d8");
 	const { kv, writes } = recordingKv();
 	await withKv(kv, async () => {
@@ -853,7 +855,7 @@ Deno.test("version keys: an edit bumps the thread and every participant's inbox"
 	);
 });
 
-Deno.test("since (live): a thread the viewer is not in is a 404, and a uuid asks nothing", async () => {
+test("since (live): a thread the viewer is not in is a 404, and a uuid asks nothing", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d5");
 	await withKv(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
@@ -875,7 +877,7 @@ Deno.test("since (live): a thread the viewer is not in is a 404, and a uuid asks
 // #endregion
 
 // #region Chat actions (COMMS MS5)
-Deno.test("chat actions: a guest is a 401 and the fixture backend a 503 — never a stub write", async () => {
+test("chat actions: a guest is a 401 and the fixture backend a 503 — never a stub write", async () => {
 	const ref = { kind: "thread" as const, ref: REF };
 	assertEquals((await MessagingBackendService.deleteConversation(REF, GUEST)).status, 401);
 	assertEquals(
@@ -893,7 +895,7 @@ Deno.test("chat actions: a guest is a 401 and the fixture backend a 503 — neve
 	});
 });
 
-Deno.test("chat actions: delete-for-me is the door's own write, and the viewer's inbox version moves", async () => {
+test("chat actions: delete-for-me is the door's own write, and the viewer's inbox version moves", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e2");
 	const { kv, writes } = recordingKv();
 	await withKv(kv, async () => {
@@ -911,7 +913,7 @@ Deno.test("chat actions: delete-for-me is the door's own write, and the viewer's
 	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
 });
 
-Deno.test("chat actions: a mute bumps the viewer's inbox version, so another device reads it", async () => {
+test("chat actions: a mute bumps the viewer's inbox version, so another device reads it", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e3");
 	const { kv, writes } = recordingKv();
 	await withKv(kv, async () => {
@@ -929,7 +931,7 @@ Deno.test("chat actions: a mute bumps the viewer's inbox version, so another dev
 	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
 });
 
-Deno.test("chat actions: a reaction is the viewer's own row, and the chat's polls wake", async () => {
+test("chat actions: a reaction is the viewer's own row, and the chat's polls wake", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e4");
 	const message = storedDm(OTHER, "hi").id;
 	const { kv, writes } = recordingKv();
@@ -967,7 +969,7 @@ Deno.test("chat actions: a reaction is the viewer's own row, and the chat's poll
 	assert(bumped.has(`cache/v/messaging/${OTHER}`), "the author's inbox scope is bumped");
 });
 
-Deno.test("chat actions: a message the viewer cannot read is a 404 and nothing is written", async () => {
+test("chat actions: a message the viewer cannot read is a 404 and nothing is written", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e5");
 	await withKv(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {

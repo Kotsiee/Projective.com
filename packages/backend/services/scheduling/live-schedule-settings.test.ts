@@ -4,6 +4,7 @@ import type { ReadActor } from "../read-actor.ts";
 import { addBlackout, removeBlackout } from "./live-schedule-settings.ts";
 import { listPresets } from "./live-presets.ts";
 import { fakePresetDoors, stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-schedule-settings_test — time off is whole local days in the schedule's zone (across a BST
@@ -46,7 +47,7 @@ const DAYS = {
 };
 // #endregion
 
-Deno.test("a blackout runs from local midnight to the midnight after its last day", async () => {
+test("a blackout runs from local midnight to the midnight after its last day", async () => {
 	const { store, deps } = stack();
 	const res = await addBlackout({ ...DAYS, label: "Holiday" }, OWNER, deps);
 	assert(res.ok && res.data);
@@ -55,7 +56,7 @@ Deno.test("a blackout runs from local midnight to the midnight after its last da
 	assertEquals(res.data.blackouts.map((b) => b.label), ["Holiday"]);
 });
 
-Deno.test("a blackout's label stays private unless the owner opts in, and reads back as stored", async () => {
+test("a blackout's label stays private unless the owner opts in, and reads back as stored", async () => {
 	const { store, deps } = stack();
 	await addBlackout({ ...DAYS, label: "Surgery" }, OWNER, deps);
 	const shared = await addBlackout(
@@ -76,7 +77,7 @@ Deno.test("a blackout's label stays private unless the owner opts in, and reads 
 	]);
 });
 
-Deno.test("a backwards range and a schedule never saved are refused before any write", async () => {
+test("a backwards range and a schedule never saved are refused before any write", async () => {
 	const backwards = stack();
 	const refused = await addBlackout(
 		{ startsOn: DAYS.endsOn, endsOn: DAYS.startsOn, label: "Off", labelIsPublic: false },
@@ -92,7 +93,7 @@ Deno.test("a backwards range and a schedule never saved are refused before any w
 	assertEquals(none.store.blackout_dates.length, 0);
 });
 
-Deno.test("removing a blackout takes only the owner's own row", async () => {
+test("removing a blackout takes only the owner's own row", async () => {
 	const { store, deps } = stack();
 	store.blackout_dates.push({
 		id: "b-other",
@@ -112,7 +113,7 @@ Deno.test("removing a blackout takes only the owner's own row", async () => {
 	assertEquals(store.blackout_dates.map((b) => b.id), ["b-other"]);
 });
 
-Deno.test("the presets read carries the schedule's settings", async () => {
+test("the presets read carries the schedule's settings", async () => {
 	const { deps } = stack();
 	await addBlackout({ ...DAYS, label: "Holiday" }, OWNER, deps);
 	const res = await listPresets(OWNER, deps);

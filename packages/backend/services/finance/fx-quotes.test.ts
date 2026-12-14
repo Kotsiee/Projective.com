@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { lockQuote } from "./fx-quotes.ts";
+import { test } from "@projective/testing";
 
-Deno.test("#436: a development off override answers no conversion before any read", async () => {
+test("#436: a development off override answers no conversion before any read", async () => {
 	const lock = await lockQuote(
 		{
 			userId: "u-1",

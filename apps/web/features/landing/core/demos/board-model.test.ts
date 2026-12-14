@@ -58,6 +58,7 @@ import {
 	start,
 } from "./board-model.ts";
 import { DEMO_BOARD, DEMO_SCRIPT, HERO_BOARD, HERO_LOOP } from "./board-fixtures.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 const FEE = { feeBp: PLATFORM_FEE_BP };
@@ -163,7 +164,7 @@ const REACHABLE = explore(ROOTS, 2);
 // #endregion
 
 // #region The product's shapes and rules
-Deno.test("the hero and demo fixtures parse as the product's board card, stage and funding shapes", () => {
+test("the hero and demo fixtures parse as the product's board card, stage and funding shapes", () => {
 	const shape = BoardCardSchema.pick({
 		id: true,
 		title: true,
@@ -215,7 +216,7 @@ Deno.test("the hero and demo fixtures parse as the product's board card, stage a
 	}
 });
 
-Deno.test("funding is what deriveFundingState derives, on every reachable board", () => {
+test("funding is what deriveFundingState derives, on every reachable board", () => {
 	for (const state of REACHABLE) {
 		for (const c of state.cards) {
 			const ours = fundingOf(c);
@@ -229,7 +230,7 @@ Deno.test("funding is what deriveFundingState derives, on every reachable board"
 	}
 });
 
-Deno.test("the lanes are the product's five ticket_status lanes, and every card sits in its own", () => {
+test("the lanes are the product's five ticket_status lanes, and every card sits in its own", () => {
 	assertEquals(LANE_LABEL, TICKET_COLUMN_LABEL);
 	assertEquals(BOARD_LANES, TICKET_STATUS_COLUMNS);
 	assertFalse(Object.values(LANE_LABEL).includes("Needs funding"), "a tag, never a column");
@@ -238,7 +239,7 @@ Deno.test("the lanes are the product's five ticket_status lanes, and every card 
 	}
 });
 
-Deno.test("the header counts what the product's fundingAskOf counts", () => {
+test("the header counts what the product's fundingAskOf counts", () => {
 	for (const state of REACHABLE) {
 		const theirs = fundingAskOf(
 			state.cards.map((c) => ({ id: c.id, funding: productFunding(c) })),
@@ -253,7 +254,7 @@ Deno.test("the header counts what the product's fundingAskOf counts", () => {
 	}
 });
 
-Deno.test("the tag reads what the product's fundingTagState reads, and agrees with the header", () => {
+test("the tag reads what the product's fundingTagState reads, and agrees with the header", () => {
 	for (const state of REACHABLE) {
 		const asked = new Set(fundingNeeded(state).ids);
 		for (const c of state.cards) {
@@ -265,7 +266,7 @@ Deno.test("the tag reads what the product's fundingTagState reads, and agrees wi
 	}
 });
 
-Deno.test("the tags' words and tones are the product's, a release reading Team paid", () => {
+test("the tags' words and tones are the product's, a release reading Team paid", () => {
 	for (const [tag, label] of Object.entries(FUNDING_TAG_LABEL) as Array<[FundingTag, string]>) {
 		if (tag === "team_paid") {
 			assertEquals(label, "Team paid");
@@ -276,7 +277,7 @@ Deno.test("the tags' words and tones are the product's, a release reading Team p
 	}
 });
 
-Deno.test("a card in a work lane wears no tag: its lane says it, as on the product's card", () => {
+test("a card in a work lane wears no tag: its lane says it, as on the product's card", () => {
 	for (const state of REACHABLE) {
 		for (const c of state.cards) {
 			const view = cardView(c);
@@ -287,7 +288,7 @@ Deno.test("a card in a work lane wears no tag: its lane says it, as on the produ
 	}
 });
 
-Deno.test("a claimed task is refused work exactly where the product's column lock refuses it", () => {
+test("a claimed task is refused work exactly where the product's column lock refuses it", () => {
 	let checked = 0;
 	for (const state of REACHABLE) {
 		for (const c of state.cards) {
@@ -313,7 +314,7 @@ Deno.test("a claimed task is refused work exactly where the product's column loc
 // #endregion
 
 // #region The hero board (§4.1)
-Deno.test("the hero board's middle frame: one card per lane, tagged as the product's card tags it", () => {
+test("the hero board's middle frame: one card per lane, tagged as the product's card tags it", () => {
 	const board = createBoard(HERO_BOARD, FEE);
 	const views = board.cards.map(cardView);
 	assertEquals(views.map((v) => [v.title, v.lane]), [
@@ -336,7 +337,7 @@ Deno.test("the hero board's middle frame: one card per lane, tagged as the produ
 	assertEquals([needs.count, needs.totalMinor, needs.ids], [1, 40_000, ["logo-v2"]]);
 });
 
-Deno.test("the hero loop: Team paid where it stands, then the same task moves to its funded next stage", () => {
+test("the hero loop: Team paid where it stands, then the same task moves to its funded next stage", () => {
 	const frames = scriptFrames(createBoard(HERO_BOARD, FEE), HERO_LOOP);
 	assertEquals(frames.length, 3);
 	const study = (i: number) => frames[i].cards.find((c) => c.id === "case-study");
@@ -369,7 +370,7 @@ Deno.test("the hero loop: Team paid where it stands, then the same task moves to
 // #endregion
 
 // #region Starting work (B3, B4, K2–K6)
-Deno.test("an unfunded task cannot start: the claim tries the wallet and, short, is refused", () => {
+test("an unfunded task cannot start: the claim tries the wallet and, short, is refused", () => {
 	const board = createBoard(HERO_BOARD, FEE);
 	const next = reduceBoard(board, start("logo-v2", "in_progress"));
 	assertEquals(next.last, {
@@ -383,7 +384,7 @@ Deno.test("an unfunded task cannot start: the claim tries the wallet and, short,
 	assertEquals(fundingTagOf(card(next, "logo-v2")), "needs_funding");
 });
 
-Deno.test("V1: unpaid reads Needs funding, a refused start keeps it, pay → Funded, then work", () => {
+test("V1: unpaid reads Needs funding, a refused start keeps it, pay → Funded, then work", () => {
 	let board = v1Board(0);
 	// A described, priced ticket nobody has paid for: the product's card reads Needs funding
 	// (`fundingTagState`), though its state is Draft (Decision #288 (G) on #287 FLAG (B)).
@@ -414,14 +415,14 @@ Deno.test("V1: unpaid reads Needs funding, a refused start keeps it, pay → Fun
 	assertEquals(cardView(card(board, "homepage")).awaitsApproval, true);
 });
 
-Deno.test("a claim takes the hold from the wallet when the balance covers the exact price", () => {
+test("a claim takes the hold from the wallet when the balance covers the exact price", () => {
 	const board = reduceBoard(v1Board(250_000), start("homepage", "in_progress"));
 	assertEquals(board.last?.kind, "started");
 	assertEquals(board.walletMinor, 50_000);
 	assertEquals(card(board, "homepage").escrow, "held");
 });
 
-Deno.test("a claim makes the claimer the assignee, so a work lane never shows an unassigned card", () => {
+test("a claim makes the claimer the assignee, so a work lane never shows an unassigned card", () => {
 	const noor = { name: "Noor", avatar: "/test_images/profile_6.jpg" };
 	const board = (walletMinor: number) =>
 		createBoard({ ...v1Board(walletMinor).origin, freelancer: noor }, FEE);
@@ -446,7 +447,7 @@ Deno.test("a claim makes the claimer the assignee, so a work lane never shows an
 	}
 });
 
-Deno.test("a client cannot start an unclaimed task; a freelancer starts it by claiming it", () => {
+test("a client cannot start an unclaimed task; a freelancer starts it by claiming it", () => {
 	const funded = reduceBoard(v1Board(0), pay("homepage"));
 	const next = reduceBoard(funded, start("homepage", "in_progress", "client"));
 	assertEquals(next.last, {
@@ -458,7 +459,7 @@ Deno.test("a client cannot start an unclaimed task; a freelancer starts it by cl
 	assertEquals(card(next, "homepage").status, "todo");
 });
 
-Deno.test("a Draft can be neither paid for nor claimed, and only approval completes a task", () => {
+test("a Draft can be neither paid for nor claimed, and only approval completes a task", () => {
 	const board = createBoard(HERO_BOARD, FEE);
 	assertEquals(reduceBoard(board, pay("launch-emails")).last, {
 		kind: "refused",
@@ -478,7 +479,7 @@ Deno.test("a Draft can be neither paid for nor claimed, and only approval comple
 	assertEquals(skip?.kind === "refused" && skip.reason, "start_first");
 });
 
-Deno.test("planning moves outside work need no money", () => {
+test("planning moves outside work need no money", () => {
 	const board = reduceBoard(createBoard(HERO_BOARD, FEE), start("launch-emails", "todo", "client"));
 	assertEquals(board.last, { kind: "moved", cardId: "launch-emails", lane: "todo" });
 	assertEquals(fundingTagOf(card(board, "launch-emails")), "draft");
@@ -486,7 +487,7 @@ Deno.test("planning moves outside work need no money", () => {
 // #endregion
 
 // #region Approving (C4, D1, D2, E1)
-Deno.test("approve pays the team the price minus the platform fee, truncated like SQL", () => {
+test("approve pays the team the price minus the platform fee, truncated like SQL", () => {
 	const board = reduceBoard(createBoard(HERO_BOARD, FEE), approve("case-study"));
 	const outcome = board.last;
 	assert(outcome?.kind === "approved");
@@ -506,7 +507,7 @@ Deno.test("approve pays the team the price minus the platform fee, truncated lik
 	assertEquals(payoutOf(150_000, 500), { feeMinor: 7_500, netMinor: 142_500 });
 });
 
-Deno.test("the fee basis points come from the server, and an unknown fee leaves the net unknown", () => {
+test("the fee basis points come from the server, and an unknown fee leaves the net unknown", () => {
 	const at = (feeBp: number | null) => {
 		const outcome = reduceBoard(createBoard(HERO_BOARD, { feeBp }), approve("case-study")).last;
 		assert(outcome?.kind === "approved");
@@ -517,7 +518,7 @@ Deno.test("the fee basis points come from the server, and an unknown fee leaves 
 	assertEquals([at(null).feeMinor, at(null).netMinor, at(null).grossMinor], [null, null, 15_000]);
 });
 
-Deno.test("Chain Reaction funds the SAME task's next stage from the wallet — never the next card", () => {
+test("Chain Reaction funds the SAME task's next stage from the wallet — never the next card", () => {
 	const before = createBoard(HERO_BOARD, FEE);
 	const after = reduceBoard(before, approve("case-study"));
 	const outcome = after.last;
@@ -532,7 +533,7 @@ Deno.test("Chain Reaction funds the SAME task's next stage from the wallet — n
 	}
 });
 
-Deno.test("when the wallet is short the next stage waits, Needs funding, until the client pays", () => {
+test("when the wallet is short the next stage waits, Needs funding, until the client pays", () => {
 	let board = run(v1Board(0), [
 		pay("homepage"),
 		start("homepage", "in_progress"),
@@ -560,7 +561,7 @@ Deno.test("when the wallet is short the next stage waits, Needs funding, until t
 	assertEquals(card(board, "homepage").status, "in_progress");
 });
 
-Deno.test("with Chain Reaction off the task moves on unpaid, asking to be funded, and nothing is held", () => {
+test("with Chain Reaction off the task moves on unpaid, asking to be funded, and nothing is held", () => {
 	const board = run(v1Board(500_000, false), [
 		pay("homepage"),
 		start("homepage", "in_progress"),
@@ -577,7 +578,7 @@ Deno.test("with Chain Reaction off the task moves on unpaid, asking to be funded
 	assertEquals(board.walletMinor, 500_000);
 });
 
-Deno.test("the final stage completes the task: Completed, Team paid", () => {
+test("the final stage completes the task: Completed, Team paid", () => {
 	const board = run(createBoard(HERO_BOARD, FEE), [
 		approve("case-study"),
 		start("case-study", "in_review"),
@@ -594,7 +595,7 @@ Deno.test("the final stage completes the task: Completed, Team paid", () => {
 // #endregion
 
 // #region Reset and determinism
-Deno.test("reset returns to the fixture and keeps the server's fee", () => {
+test("reset returns to the fixture and keeps the server's fee", () => {
 	const played = run(createBoard(HERO_BOARD, { feeBp: 333 }), [
 		approve("case-study"),
 		pay("logo-v2"),
@@ -608,7 +609,7 @@ Deno.test("reset returns to the fixture and keeps the server's fee", () => {
 	assertEquals(back.last, { kind: "reset" });
 });
 
-Deno.test("the reducer is pure and deterministic", () => {
+test("the reducer is pure and deterministic", () => {
 	const script: BoardAction[] = [
 		start("logo-v2", "in_progress"),
 		pay("logo-v2"),
@@ -630,7 +631,7 @@ Deno.test("the reducer is pure and deterministic", () => {
 	assertEquals(reduceBoard(board, approve("nobody")), board);
 });
 
-Deno.test("a refusal moves no card and no money", () => {
+test("a refusal moves no card and no money", () => {
 	let refusals = 0;
 	for (const state of explore(ROOTS, 1)) {
 		for (const action of everyAction(state)) {

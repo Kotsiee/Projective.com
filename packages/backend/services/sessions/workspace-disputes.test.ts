@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { SessionWorkspaceSchema } from "@projective/types/projects";
 import { fixtureWorkspace } from "./session-fixtures.ts";
 import { toSessionWorkspace } from "./workspace-model.ts";
+import { test } from "@projective/testing";
 
 /*
  * The workspace's no-show fields (Decision #212): the claims the viewer is party to and the one sitting
@@ -12,7 +13,7 @@ const NOW = Date.parse("2026-10-13T12:00:00.000Z");
 const PROJECT = "33333333-3333-4333-8333-333333333333";
 const DISPUTE = "44444444-4444-4444-8444-444444444444";
 
-Deno.test("an attendee's reportable sitting and claims map onto the workspace", () => {
+test("an attendee's reportable sitting and claims map onto the workspace", () => {
 	const raw = fixtureWorkspace(PROJECT, "prj-abcdefghjk", "normal", "attendee", NOW);
 	const sitting = raw.sittings[0];
 	const ws = toSessionWorkspace({
@@ -46,7 +47,7 @@ Deno.test("an attendee's reportable sitting and claims map onto the workspace", 
 	assertEquals(ws.disputes[0].sessionEventId, sitting.id);
 });
 
-Deno.test("a host is never offered a sitting to report, and a pre-#212 read has no claims", () => {
+test("a host is never offered a sitting to report, and a pre-#212 read has no claims", () => {
 	const raw = fixtureWorkspace(PROJECT, "prj-abcdefghjk", "normal", "host", NOW);
 	const ws = toSessionWorkspace({ ...raw, claimable_sitting_id: raw.sittings[0].id }, NOW);
 	assertEquals(ws.claimable, null);

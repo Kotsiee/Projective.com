@@ -26,6 +26,7 @@ import {
 	toStoredPayload,
 } from "./intake.ts";
 import { HELP_CENTRE_CATEGORY_SLUGS } from "../editorial/help-categories.ts";
+import { test } from "@projective/testing";
 
 const MESSAGE = "My payout has not arrived seven days after the stage was approved.";
 const FILE = "00000000-0000-4000-8000-0000000000a1";
@@ -43,7 +44,7 @@ function issues(input: Record<string, unknown>): string[] {
 }
 
 // #region Intents
-Deno.test("parseContactIntent: the four intents, anything else is support", () => {
+test("parseContactIntent: the four intents, anything else is support", () => {
 	assertEquals(parseContactIntent("sales"), "sales");
 	assertEquals(parseContactIntent("security"), "security");
 	assertEquals(parseContactIntent("SALES"), DEFAULT_CONTACT_INTENT);
@@ -53,7 +54,7 @@ Deno.test("parseContactIntent: the four intents, anything else is support", () =
 	assertEquals(parseContactIntent("press"), "support");
 });
 
-Deno.test("intentTakesAttachments: every intent but sales", () => {
+test("intentTakesAttachments: every intent but sales", () => {
 	assertFalse(intentTakesAttachments("sales"));
 	assert(intentTakesAttachments("support"));
 	assert(intentTakesAttachments("dispute"));
@@ -62,7 +63,7 @@ Deno.test("intentTakesAttachments: every intent but sales", () => {
 // #endregion
 
 // #region Submissions
-Deno.test("sales: company, size and budget are required choices", () => {
+test("sales: company, size and budget are required choices", () => {
 	const s = parse({
 		intent: "sales",
 		name: " Ada ",
@@ -90,7 +91,7 @@ Deno.test("sales: company, size and budget are required choices", () => {
 	);
 });
 
-Deno.test("support: account email optional but well formed; topic required; attachments defaulted", () => {
+test("support: account email optional but well formed; topic required; attachments defaulted", () => {
 	const s = parse({
 		intent: "support",
 		name: "Ada",
@@ -118,7 +119,7 @@ Deno.test("support: account email optional but well formed; topic required; atta
 	);
 });
 
-Deno.test("message: 20 to 5,000 characters after trimming", () => {
+test("message: 20 to 5,000 characters after trimming", () => {
 	const base = { intent: "support", name: "Ada", email: "ada@example.com", topic: "other" };
 	assertEquals(issues({ ...base, message: "   too short     " }), ["message"]);
 	assertEquals(issues({ ...base, message: "x".repeat(5001) }), ["message"]);
@@ -126,7 +127,7 @@ Deno.test("message: 20 to 5,000 characters after trimming", () => {
 	parse({ ...base, message: "x".repeat(20) });
 });
 
-Deno.test("storable text: a NUL or a lone surrogate is the field's 422, never the writer's 503", () => {
+test("storable text: a NUL or a lone surrogate is the field's 422, never the writer's 503", () => {
 	const base = { intent: "support", name: "Ada", email: "ada@example.com", topic: "other" };
 	assertEquals(issues({ ...base, message: `${MESSAGE} \u0000` }), ["message"]);
 	assertEquals(issues({ ...base, message: `${MESSAGE} \ud800` }), ["message"]);
@@ -145,14 +146,14 @@ Deno.test("storable text: a NUL or a lone surrogate is the field's 422, never th
 	parse({ ...base, message: `${MESSAGE}\r\nSecond line.\tTabbed.` });
 });
 
-Deno.test("email: a malformed or over-long reply address is refused", () => {
+test("email: a malformed or over-long reply address is refused", () => {
 	const base = { intent: "support", name: "Ada", topic: "other", message: MESSAGE };
 	assertEquals(issues({ ...base, email: "ada@example" }), ["email"]);
 	assertEquals(issues({ ...base, email: `${"a".repeat(250)}@x.io` }), ["email"]);
 	assertEquals(issues({ ...base, email: "" }), ["email"]);
 });
 
-Deno.test("attachments: at most five, each a uuid", () => {
+test("attachments: at most five, each a uuid", () => {
 	const base = {
 		intent: "support",
 		name: "Ada",
@@ -165,7 +166,7 @@ Deno.test("attachments: at most five, each a uuid", () => {
 	parse({ ...base, attachmentIds: Array(5).fill(FILE) });
 });
 
-Deno.test("security: anonymous drops identity and refuses files; otherwise name and email are required", () => {
+test("security: anonymous drops identity and refuses files; otherwise name and email are required", () => {
 	const anon = parse({
 		intent: "security",
 		anonymous: true,
@@ -214,14 +215,14 @@ Deno.test("security: anonymous drops identity and refuses files; otherwise name 
 	);
 });
 
-Deno.test("an unknown intent is refused", () => {
+test("an unknown intent is refused", () => {
 	assertEquals(
 		issues({ intent: "press", name: "Ada", email: "ada@example.com", message: MESSAGE }),
 		["intent"],
 	);
 });
 
-Deno.test("the honeypot parses (the service, not the schema, decides what a filled one means)", () => {
+test("the honeypot parses (the service, not the schema, decides what a filled one means)", () => {
 	const s = parse({
 		intent: "support",
 		name: "Ada",
@@ -235,7 +236,7 @@ Deno.test("the honeypot parses (the service, not the schema, decides what a fill
 // #endregion
 
 // #region Stored payload
-Deno.test("toStoredPayload: only the intent's keys, no address, no files, no empty strings", () => {
+test("toStoredPayload: only the intent's keys, no address, no files, no empty strings", () => {
 	const cases: ContactSubmission[] = [
 		parse({
 			intent: "sales",
@@ -295,14 +296,14 @@ Deno.test("toStoredPayload: only the intent's keys, no address, no files, no emp
 	);
 });
 
-Deno.test("engagementHref: the engagement's own workspace", () => {
+test("engagementHref: the engagement's own workspace", () => {
 	assertEquals(engagementHref("prj-abc"), "/projects/prj-abc");
 	assertEquals(engagementHref("a b"), "/projects/a%20b");
 });
 // #endregion
 
 // #region Reference
-Deno.test("formatContactReference: CT-XXXX-XXXX over Crockford base32, every symbol reachable", () => {
+test("formatContactReference: CT-XXXX-XXXX over Crockford base32, every symbol reachable", () => {
 	assertEquals(CONTACT_REFERENCE_ALPHABET.length, 32);
 	assertFalse(/[ILOU]/.test(CONTACT_REFERENCE_ALPHABET));
 	assertEquals(formatContactReference(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7])), "CT-0123-4567");
@@ -320,7 +321,7 @@ Deno.test("formatContactReference: CT-XXXX-XXXX over Crockford base32, every sym
 	assertThrows(() => formatContactReference(new Uint8Array(7)), RangeError);
 });
 
-Deno.test("isContactReference: shape only, upper case, no ambiguous letters", () => {
+test("isContactReference: shape only, upper case, no ambiguous letters", () => {
 	assert(isContactReference("CT-7K4Q-2M9X"));
 	assertFalse(isContactReference("ct-7k4q-2m9x"));
 	assertFalse(isContactReference("CT-7K4Q-2M9"));
@@ -338,7 +339,7 @@ Deno.test("isContactReference: shape only, upper case, no ambiguous letters", ()
 // #endregion
 
 // #region Lifecycle
-Deno.test("the machine: backlog → in_progress | archived → complete → archived; archived is terminal", () => {
+test("the machine: backlog → in_progress | archived → complete → archived; archived is terminal", () => {
 	assert(canMoveContactRequest("backlog", "in_progress"));
 	assert(canMoveContactRequest("backlog", "archived"));
 	assert(canMoveContactRequest("in_progress", "complete"));
@@ -352,7 +353,7 @@ Deno.test("the machine: backlog → in_progress | archived → complete → arch
 // #endregion
 
 // #region Support topics
-Deno.test("support topics: one per help-centre category, then Something else (Decision #279)", () => {
+test("support topics: one per help-centre category, then Something else (Decision #279)", () => {
 	assertEquals([...ContactSupportTopic.options], [...HELP_CENTRE_CATEGORY_SLUGS, "other"]);
 	assertFalse(ContactSupportTopic.safeParse("payments").success, "the old local list is gone");
 	assertEquals(

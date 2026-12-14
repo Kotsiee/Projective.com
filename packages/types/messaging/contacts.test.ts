@@ -11,6 +11,7 @@ import {
 	sortRankedContacts,
 	uniqueContactIds,
 } from "./contacts.ts";
+import { test } from "@projective/testing";
 
 /*
  * The ranking is a CLAIM about the reader's own relationships — "you follow each other", "you were
@@ -43,12 +44,12 @@ function ranked(
 }
 
 // #region Null states
-Deno.test("no evidence at all ranks as `none` with no reason and no instant", () => {
+test("no evidence at all ranks as `none` with no reason and no instant", () => {
 	const rank = deriveContactRank(emptyEvidence());
 	assertEquals(rank, { tier: "none", reason: null, lastInteractionAt: null });
 });
 
-Deno.test("being followed WITHOUT following back earns no tier — it is their choice, not the viewer's", () => {
+test("being followed WITHOUT following back earns no tier — it is their choice, not the viewer's", () => {
 	const rank = deriveContactRank({ ...emptyEvidence(), followsMe: "2026-07-01T00:00:00Z" });
 	assertEquals(rank.tier, "none");
 	// …but the instant still counts toward recency, so it is not lost.
@@ -57,7 +58,7 @@ Deno.test("being followed WITHOUT following back earns no tier — it is their c
 // #endregion
 
 // #region Tier precedence
-Deno.test("a shared workspace outranks everything, and names the most recently joined one", () => {
+test("a shared workspace outranks everything, and names the most recently joined one", () => {
 	const rank = deriveContactRank({
 		sharedEntities: [
 			{ kind: "team", id: "t1", name: "Northwind Studio", since: "2025-01-01T00:00:00Z" },
@@ -74,7 +75,7 @@ Deno.test("a shared workspace outranks everything, and names the most recently j
 	assertEquals(rank.lastInteractionAt, "2026-07-16T00:00:00Z");
 });
 
-Deno.test("mutual follow outranks a one-way follow, which outranks collaboration, which outranks a thread", () => {
+test("mutual follow outranks a one-way follow, which outranks collaboration, which outranks a thread", () => {
 	const mutual = deriveContactRank({
 		...emptyEvidence(),
 		followsThem: "2026-07-01T00:00:00Z",
@@ -113,7 +114,7 @@ Deno.test("mutual follow outranks a one-way follow, which outranks collaboration
 // #endregion
 
 // #region Ordering
-Deno.test("sorting is tier first, then most recent interaction, then name; a blank instant sorts last within its tier", () => {
+test("sorting is tier first, then most recent interaction, then name; a blank instant sorts last within its tier", () => {
 	const list = [
 		ranked("zed", "none", null),
 		ranked("old-team", "shared_entity", "2026-01-01T00:00:00Z"),
@@ -138,7 +139,7 @@ Deno.test("sorting is tier first, then most recent interaction, then name; a bla
 	}
 });
 
-Deno.test("grouping omits empty tiers and keeps TIER_ORDER", () => {
+test("grouping omits empty tiers and keeps TIER_ORDER", () => {
 	const groups = groupContactsByTier([
 		ranked("c", "conversed", null),
 		ranked("s", "shared_entity", null),
@@ -150,7 +151,7 @@ Deno.test("grouping omits empty tiers and keeps TIER_ORDER", () => {
 // #endregion
 
 // #region Search + labels
-Deno.test("the search predicate matches name or handle, ignores case and a leading @", () => {
+test("the search predicate matches name or handle, ignores case and a leading @", () => {
 	const c = { name: "Ivy Chen", handle: "ivy" };
 	assert(contactMatches(c, "ivy"));
 	assert(contactMatches(c, "@IVY"));
@@ -160,7 +161,7 @@ Deno.test("the search predicate matches name or handle, ignores case and a leadi
 	assert(!contactMatches({ name: "Nobody", handle: null }, "ivy"));
 });
 
-Deno.test("the recency label is coarse and pinned to the clock it is given", () => {
+test("the recency label is coarse and pinned to the clock it is given", () => {
 	assertEquals(interactionLabel(null, NOW), null);
 	assertEquals(interactionLabel("not a date", NOW), null);
 	assertEquals(interactionLabel(new Date(NOW - 10_000).toISOString(), NOW), "Just now");
@@ -175,7 +176,7 @@ Deno.test("the recency label is coarse and pinned to the clock it is given", () 
 // #endregion
 
 // #region Writes
-Deno.test("a create needs at least one contact and trims its optional text", () => {
+test("a create needs at least one contact and trims its optional text", () => {
 	assert(!CreateConversationSchema.safeParse({ contactIds: [] }).success);
 	const parsed = CreateConversationSchema.parse({
 		contactIds: ["mara"],
@@ -186,7 +187,7 @@ Deno.test("a create needs at least one contact and trims its optional text", () 
 	assertEquals(parsed.message, "hi");
 });
 
-Deno.test("an inquiry about a listing goes to one contact, by listing uuid", () => {
+test("an inquiry about a listing goes to one contact, by listing uuid", () => {
 	const listing = "2a178edd-ae09-4fc4-ab47-e61bbfbfcfc2";
 	const ok = (contactIds: string[], subjectListingId: string) =>
 		CreateConversationSchema.safeParse({ contactIds, subjectListingId }).success;
@@ -195,7 +196,7 @@ Deno.test("an inquiry about a listing goes to one contact, by listing uuid", () 
 	assert(!ok(["mara"], "svc-abc"));
 });
 
-Deno.test("contact ids are de-duplicated in order, blanks dropped", () => {
+test("contact ids are de-duplicated in order, blanks dropped", () => {
 	assertEquals(uniqueContactIds(["a", " b ", "a", "", "c", "b"]), ["a", "b", "c"]);
 });
 // #endregion

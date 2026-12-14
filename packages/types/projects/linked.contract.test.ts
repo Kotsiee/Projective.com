@@ -7,6 +7,7 @@
 import { assert, assertMatch, assertStringIncludes } from "@std/assert";
 import { readRepoFile, snakeOf, tableColumns } from "../core/table-contract.ts";
 import { ProjectLinkSourceSchema } from "./create.ts";
+import { test } from "@projective/testing";
 
 const TABLES_SQL = readRepoFile("supabase/migrations/00000015_tables_projects.sql");
 const FK_SQL = readRepoFile("supabase/migrations/00000035_tables_fk_projects_provenance.sql");
@@ -17,7 +18,7 @@ const GRANTS_SQL = readRepoFile("supabase/migrations/00002510_permissions_functi
 /** The payload keys the project service sends for a link (`createProjectPayload`). */
 const PAYLOAD_KEYS = ["source_project_id", "source_ticket_id"] as const;
 
-Deno.test("projects.projects carries both provenance columns", () => {
+test("projects.projects carries both provenance columns", () => {
 	const cols = tableColumns(TABLES_SQL, "projects.projects");
 	for (const c of PAYLOAD_KEYS) assert(cols.includes(c), `projects.projects has no ${c}`);
 	// The slug-addressed input names the same two facts the columns store. `fileIds` is not a fact of
@@ -28,7 +29,7 @@ Deno.test("projects.projects carries both provenance columns", () => {
 	);
 });
 
-Deno.test("both provenance FKs SET NULL, never CASCADE", () => {
+test("both provenance FKs SET NULL, never CASCADE", () => {
 	assertMatch(
 		TABLES_SQL,
 		/projects_source_project_id_fkey FOREIGN KEY \(source_project_id\) REFERENCES projects\.projects\(id\) ON DELETE SET NULL/,
@@ -40,7 +41,7 @@ Deno.test("both provenance FKs SET NULL, never CASCADE", () => {
 	assert(!/source_(project|ticket)_id[^;]*ON DELETE CASCADE/.test(TABLES_SQL + FK_SQL));
 });
 
-Deno.test("a ticket pointer needs its pipeline, and a project is never its own source", () => {
+test("a ticket pointer needs its pipeline, and a project is never its own source", () => {
 	assertStringIncludes(
 		TABLES_SQL,
 		"ck_projects_source_ticket_project CHECK (source_ticket_id IS NULL OR source_project_id IS NOT NULL)",
@@ -51,7 +52,7 @@ Deno.test("a ticket pointer needs its pipeline, and a project is never its own s
 	);
 });
 
-Deno.test("the create door reads the payload keys, checks the link and writes the history row", () => {
+test("the create door reads the payload keys, checks the link and writes the history row", () => {
 	for (const k of PAYLOAD_KEYS) assertStringIncludes(CREATE_SQL, `payload->>'${k}'`);
 	assertStringIncludes(
 		CREATE_SQL,
@@ -60,7 +61,7 @@ Deno.test("the create door reads the payload keys, checks the link and writes th
 	assertStringIncludes(CREATE_SQL, "'spawned_project'");
 });
 
-Deno.test("no client role writes the provenance, and only signed-in callers list pipelines", () => {
+test("no client role writes the provenance, and only signed-in callers list pipelines", () => {
 	assertMatch(DERIVED_SQL, /trg_projects_derived[\s\S]*?'source_project_id', 'source_ticket_id'/);
 	assertStringIncludes(
 		GRANTS_SQL,

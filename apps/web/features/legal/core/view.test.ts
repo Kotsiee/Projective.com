@@ -17,6 +17,7 @@ import {
 	resolveLegalDocument,
 	resolveLegalPdf,
 } from "./view.ts";
+import { test } from "@projective/testing";
 
 const TODAY = "2026-10-17";
 const q = (query = "") => new URLSearchParams(query);
@@ -28,13 +29,13 @@ function view(request: LegalDocumentRequest): LegalDocumentView {
 }
 
 // #region Registry
-Deno.test("registry: the hub groups hold every document exactly once", () => {
+test("registry: the hub groups hold every document exactly once", () => {
 	const grouped = LEGAL_GROUPS.flatMap((g) => g.slugs);
 	assertEquals([...grouped].sort(), [...LEGAL_DOCUMENT_SLUGS].sort());
 	assertEquals(new Set(grouped).size, grouped.length);
 });
 
-Deno.test("registry: `workspace` (and anything unknown) never resolves as a document", () => {
+test("registry: `workspace` (and anything unknown) never resolves as a document", () => {
 	assertEquals(legalFamily("workspace"), undefined);
 	assertEquals(legalFamily("refunds"), undefined);
 	assertEquals(legalFamily("TERMS"), undefined);
@@ -42,7 +43,7 @@ Deno.test("registry: `workspace` (and anything unknown) never resolves as a docu
 	assertEquals(resolveLegalPdf("workspace", q(), TODAY), { kind: "not-found" });
 });
 
-Deno.test("registry: today's current version is the newest in effect", () => {
+test("registry: today's current version is the newest in effect", () => {
 	const terms = legalFamily("terms")!;
 	assertEquals(currentVersion(terms, TODAY).version, "2.0");
 	assertEquals(currentVersion(terms, "2026-09-01").version, "1.0");
@@ -53,7 +54,7 @@ Deno.test("registry: today's current version is the newest in effect", () => {
 // #endregion
 
 // #region Document request
-Deno.test("resolveLegalDocument: the bare address shows today's version, a draft, noindex", () => {
+test("resolveLegalDocument: the bare address shows today's version, a draft, noindex", () => {
 	const v = view(resolveLegalDocument("terms", q(), TODAY));
 	assertEquals(v.doc.version, "2.0");
 	assertEquals(v.shown.status, "current");
@@ -64,7 +65,7 @@ Deno.test("resolveLegalDocument: the bare address shows today's version, a draft
 	assertEquals(v.diff, null);
 });
 
-Deno.test("resolveLegalDocument: ?v= pins a version, including the current one", () => {
+test("resolveLegalDocument: ?v= pins a version, including the current one", () => {
 	const old = view(resolveLegalDocument("terms", q("v=1.0"), TODAY));
 	assertEquals(old.doc.version, "1.0");
 	assertEquals(old.shown.status, "superseded");
@@ -74,13 +75,13 @@ Deno.test("resolveLegalDocument: ?v= pins a version, including the current one",
 	assert(pinned.pinned);
 });
 
-Deno.test("resolveLegalDocument: unknown versions are a 404", () => {
+test("resolveLegalDocument: unknown versions are a 404", () => {
 	assertEquals(resolveLegalDocument("terms", q("v=9.0"), TODAY), { kind: "not-found" });
 	assertEquals(resolveLegalDocument("terms", q("compare=0.1"), TODAY), { kind: "not-found" });
 	assertEquals(resolveLegalDocument("nope", q(), TODAY), { kind: "not-found" });
 });
 
-Deno.test("resolveLegalDocument: empty parameters (a no-JS form) redirect to the clean address", () => {
+test("resolveLegalDocument: empty parameters (a no-JS form) redirect to the clean address", () => {
 	assertEquals(resolveLegalDocument("terms", q("v=&compare="), TODAY), {
 		kind: "redirect",
 		location: "/legal/terms",
@@ -95,7 +96,7 @@ Deno.test("resolveLegalDocument: empty parameters (a no-JS form) redirect to the
 	});
 });
 
-Deno.test("resolveLegalDocument: comparing with itself drops compare; with a newer one swaps", () => {
+test("resolveLegalDocument: comparing with itself drops compare; with a newer one swaps", () => {
 	assertEquals(resolveLegalDocument("terms", q("v=1.0&compare=1.0"), TODAY), {
 		kind: "redirect",
 		location: "/legal/terms?v=1.0",
@@ -106,7 +107,7 @@ Deno.test("resolveLegalDocument: comparing with itself drops compare; with a new
 	});
 });
 
-Deno.test("resolveLegalDocument: ?compare= diffs today's version against an older one", () => {
+test("resolveLegalDocument: ?compare= diffs today's version against an older one", () => {
 	const v = view(resolveLegalDocument("escrow-terms", q("compare=1.0"), TODAY));
 	assertEquals(v.doc.version, "2.0");
 	assertEquals(v.compare?.version, "1.0");
@@ -121,7 +122,7 @@ Deno.test("resolveLegalDocument: ?compare= diffs today's version against an olde
 	assertFalse(ids.includes("what-escrow-is"), "an unchanged clause is not in the rail");
 });
 
-Deno.test("resolveLegalDocument: Terms 1.0 → 2.0 shows every kind of change", () => {
+test("resolveLegalDocument: Terms 1.0 → 2.0 shows every kind of change", () => {
 	const { diff } = view(resolveLegalDocument("terms", q("compare=1.0"), TODAY));
 	const status = Object.fromEntries(diff!.clauses.map((c) => [c.id, c.status]));
 	assertEquals(status["roles"], "unchanged");
@@ -132,7 +133,7 @@ Deno.test("resolveLegalDocument: Terms 1.0 → 2.0 shows every kind of change", 
 // #endregion
 
 // #region Rail & PDF
-Deno.test("legalRailEntries: every document, the current one expanded and marked", () => {
+test("legalRailEntries: every document, the current one expanded and marked", () => {
 	const entries = legalRailEntries(
 		"privacy",
 		[{ id: "x", text: "X", level: 2, children: [] }],
@@ -146,7 +147,7 @@ Deno.test("legalRailEntries: every document, the current one expanded and marked
 	assertEquals(new Set(entries.map((e) => e.id)).size, entries.length);
 });
 
-Deno.test("resolveLegalPdf: the current version, or a pinned one; compare is ignored", () => {
+test("resolveLegalPdf: the current version, or a pinned one; compare is ignored", () => {
 	const current = resolveLegalPdf("terms", q(), TODAY);
 	assertEquals(current.kind === "pdf" && [current.doc.version, current.current], ["2.0", true]);
 	const old = resolveLegalPdf("terms", q("v=1.0&compare=2.0"), TODAY);

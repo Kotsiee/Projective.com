@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { WorkspaceCapability } from "@projective/types/workspace";
 import { importWithoutGlyphs, type RegistryApi } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The console's hubs (Decision #306, superseding #228 (C) and #232's primary views), pinned at the
@@ -42,7 +43,7 @@ const hubKeys = (kind: "team" | "business", caps: readonly WorkspaceCapability[]
 	hubsForViewer(kind, caps).map((h) => h.hub.key);
 // #endregion
 
-Deno.test("registry: every module but channels sits in exactly one hub", () => {
+test("registry: every module but channels sits in exactly one hub", () => {
 	const listed = NAV_HUBS.flatMap((h) => h.modules);
 	assertEquals(new Set(listed).size, listed.length, "a module sits in two hubs");
 	assertEquals(
@@ -54,7 +55,7 @@ Deno.test("registry: every module but channels sits in exactly one hub", () => {
 	assertEquals(hubOf(null), null);
 });
 
-Deno.test("registry: a team owner's hubs, in lane order", () => {
+test("registry: a team owner's hubs, in lane order", () => {
 	assertEquals(hubKeys("team", OWNER), [
 		"overview",
 		"profile",
@@ -80,7 +81,7 @@ Deno.test("registry: a team owner's hubs, in lane order", () => {
 	assertEquals(settings?.label, "Team settings");
 });
 
-Deno.test("registry: a business owner's hubs, in lane order", () => {
+test("registry: a business owner's hubs, in lane order", () => {
 	assertEquals(hubKeys("business", OWNER), [
 		"overview",
 		"profile",
@@ -97,7 +98,7 @@ Deno.test("registry: a business owner's hubs, in lane order", () => {
 	assertEquals(vault?.label, "Wallet");
 });
 
-Deno.test("registry: a hub lists only the modules the viewer may open", () => {
+test("registry: a hub lists only the modules the viewer may open", () => {
 	const roster = hubsForViewer("team", NO_ROLES).find((h) => h.hub.key === "roster");
 	assertEquals(keys(roster?.modules ?? []), ["members", "invitations"]);
 	for (const kind of ["team", "business"] as const) {
@@ -112,7 +113,7 @@ Deno.test("registry: a hub lists only the modules the viewer may open", () => {
 	}
 });
 
-Deno.test("registry: a capability-less member keeps the permissionless hubs", () => {
+test("registry: a capability-less member keeps the permissionless hubs", () => {
 	for (const kind of ["team", "business"] as const) {
 		assertEquals(hubKeys(kind, []), [
 			"overview",

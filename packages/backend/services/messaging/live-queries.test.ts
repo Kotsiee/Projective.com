@@ -1,12 +1,13 @@
 import { assertEquals } from "@std/assert";
 import { groupsAddedAfterHistory, toConversationSummary } from "./live-queries.ts";
+import { test } from "@projective/testing";
 
 // #region A group newcomer's inbox row (PRD-C33, Decision #509)
 const JOINED = "2026-11-18T12:00:00.000Z";
 const BEFORE = "2026-11-18T11:00:00.000Z";
 const AFTER = "2026-11-18T12:30:00.000Z";
 
-Deno.test("groupsAddedAfterHistory names a group whose every message predates the viewer", () => {
+test("groupsAddedAfterHistory names a group whose every message predates the viewer", () => {
 	const joinedAt = new Map([
 		["g-before", JOINED],
 		["g-after", JOINED],
@@ -29,7 +30,7 @@ Deno.test("groupsAddedAfterHistory names a group whose every message predates th
 	assertEquals([...added], ["g-before"]);
 });
 
-Deno.test("a newcomer's empty-to-them group dates its row from when they were added", () => {
+test("a newcomer's empty-to-them group dates its row from when they were added", () => {
 	const row = {
 		id: "g-before",
 		ref: "cht-23456789ab",

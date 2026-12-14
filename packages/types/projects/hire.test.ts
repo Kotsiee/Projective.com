@@ -16,6 +16,7 @@ import {
 } from "./hire.ts";
 import type { MemberRosterPage } from "./members.ts";
 import { blankStage, reconcileSetup } from "./setup.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Hire invitation's rules, pinned.
@@ -111,7 +112,7 @@ const roster: MemberRosterPage = {
 	total: 2,
 };
 
-Deno.test("hirePricingModelFor: the model follows the engagement's shape", () => {
+test("hirePricingModelFor: the model follows the engagement's shape", () => {
 	assertEquals(hirePricingModelFor("pipeline", "standard"), "per_ticket_stage");
 	assertEquals(hirePricingModelFor("one_off", "one_off"), "per_stage");
 	assertEquals(hirePricingModelFor("one_off", "single_stage"), "task");
@@ -120,7 +121,7 @@ Deno.test("hirePricingModelFor: the model follows the engagement's shape", () =>
 	assertEquals(hirePricingModelFor("pipeline", "single_stage"), "task");
 });
 
-Deno.test("buildHireBrief: a pipeline lists every stage with its price and its members", () => {
+test("buildHireBrief: a pipeline lists every stage with its price and its members", () => {
 	const brief = buildHireBrief(setupFor("pipeline", "standard"), roster);
 	assertEquals(brief.pricingModel, "per_ticket_stage");
 	assertEquals(brief.currency, "GBP");
@@ -138,7 +139,7 @@ Deno.test("buildHireBrief: a pipeline lists every stage with its price and its m
 	assert(brief.canInvite);
 });
 
-Deno.test("buildHireBrief: a single-stage one-off exposes its root stage and a task price", () => {
+test("buildHireBrief: a single-stage one-off exposes its root stage and a task price", () => {
 	const brief = buildHireBrief(
 		setupFor("one_off", "single_stage", [priced("stg-root", 0, 90_000)]),
 		roster,
@@ -148,7 +149,7 @@ Deno.test("buildHireBrief: a single-stage one-off exposes its root stage and a t
 	assertEquals(brief.taskPriceCents, 90_000);
 });
 
-Deno.test("hireForCreatedProject: a fresh draft's every stage at configured terms, and the rule accepts it", () => {
+test("hireForCreatedProject: a fresh draft's every stage at configured terms, and the rule accepts it", () => {
 	const brief = buildHireBrief(
 		setupFor("pipeline", "standard", [priced("stg-root", 0, null)], "draft"),
 		roster,
@@ -163,7 +164,7 @@ Deno.test("hireForCreatedProject: a fresh draft's every stage at configured term
 	assertEquals(resolveHireOffer(brief, input).placeholder, true);
 });
 
-Deno.test("hireForCreatedProject: a task model sends the whole-project offer with no stages", () => {
+test("hireForCreatedProject: a task model sends the whole-project offer with no stages", () => {
 	const brief = buildHireBrief(
 		setupFor("one_off", "single_task", [priced("stg-root", 0, null)], "draft"),
 		roster,
@@ -174,7 +175,7 @@ Deno.test("hireForCreatedProject: a task model sends the whole-project offer wit
 	assertEquals(hireInvitationRefusal(brief, input), null);
 });
 
-Deno.test("buildHireBrief: a Direct Deliverable is priced at the project level", () => {
+test("buildHireBrief: a Direct Deliverable is priced at the project level", () => {
 	const brief = buildHireBrief(
 		setupFor("one_off", "single_task", [priced("stg-root", 0, null)]),
 		roster,
@@ -184,7 +185,7 @@ Deno.test("buildHireBrief: a Direct Deliverable is priced at the project level",
 	assertEquals(brief.taskPriceCents, 250_000);
 });
 
-Deno.test("buildHireBrief: a viewer without the invite capability cannot send", () => {
+test("buildHireBrief: a viewer without the invite capability cannot send", () => {
 	const brief = buildHireBrief(setupFor("pipeline", "standard"), {
 		...roster,
 		viewerCaps: { ...roster.viewerCaps, canInvite: false },
@@ -211,7 +212,7 @@ const offer = (stages: HireInvitation["stages"], taskPriceCents: number | null =
 	answers: {},
 });
 
-Deno.test("hireInvitationRefusal: a stage model needs at least one known, unique stage", () => {
+test("hireInvitationRefusal: a stage model needs at least one known, unique stage", () => {
 	assertEquals(hireInvitationRefusal(pipeline, offer([]))?.errors.stages, "required");
 	assertEquals(
 		hireInvitationRefusal(pipeline, offer([{ stageId: "stg-zzz", priceCents: 10 }]))?.errors.stages,
@@ -235,7 +236,7 @@ Deno.test("hireInvitationRefusal: a stage model needs at least one known, unique
 	);
 });
 
-Deno.test("hireInvitationRefusal: a task model needs its one price and no stages", () => {
+test("hireInvitationRefusal: a task model needs its one price and no stages", () => {
 	const task = buildHireBrief(
 		setupFor("one_off", "single_stage", [priced("stg-root", 0, 90_000)]),
 		roster,
@@ -257,7 +258,7 @@ Deno.test("hireInvitationRefusal: a task model needs its one price and no stages
 	assertEquals(hireInvitationRefusal(task, offer([], 90_000)), null);
 });
 
-Deno.test("hireInvitationTotalCents: one ticket per selected stage, or the task price", () => {
+test("hireInvitationTotalCents: one ticket per selected stage, or the task price", () => {
 	assertEquals(
 		hireInvitationTotalCents(
 			offer([{ stageId: "stg-a", priceCents: 40_000 }, { stageId: "stg-b", priceCents: 12_500 }]),
@@ -268,7 +269,7 @@ Deno.test("hireInvitationTotalCents: one ticket per selected stage, or the task 
 	assertEquals(hireInvitationTotalCents(offer([])), 0);
 });
 
-Deno.test("hireInvitationRefusal: a live project refuses an unpriced stage; a draft takes a placeholder", () => {
+test("hireInvitationRefusal: a live project refuses an unpriced stage; a draft takes a placeholder", () => {
 	// `stg-b` carries no configured rate. On the LIVE pipeline that is a gap the client must close.
 	const live = hireInvitationRefusal(pipeline, offer([{ stageId: "stg-b", priceCents: null }]));
 	assertEquals(live?.errors.stages, "unpriced");
@@ -290,7 +291,7 @@ Deno.test("hireInvitationRefusal: a live project refuses an unpriced stage; a dr
 	assertEquals(pricedDraft.totalCents, 40_000);
 });
 
-Deno.test("resolveHireOffer: a caller's figure wins over the configured rate, else the rate applies", () => {
+test("resolveHireOffer: a caller's figure wins over the configured rate, else the rate applies", () => {
 	const resolved = resolveHireOffer(
 		pipeline,
 		offer([{ stageId: "stg-a", priceCents: 55_000 }]),
@@ -313,7 +314,7 @@ Deno.test("resolveHireOffer: a caller's figure wins over the configured rate, el
 	});
 });
 
-Deno.test("activeInviteCooldown: a decline inside 48 days locks the pair; older, pending or other people do not", () => {
+test("activeInviteCooldown: a decline inside 48 days locks the pair; older, pending or other people do not", () => {
 	const NOW = Date.parse("2026-07-17T16:20:00.000Z");
 	const day = 86_400_000;
 	const declined = (daysAgo: number, handle = "@juno") => ({
@@ -344,7 +345,7 @@ Deno.test("activeInviteCooldown: a decline inside 48 days locks the pair; older,
 	assertEquals(activeInviteCooldown([declined(5, "Juno")], "@JUNO", NOW) !== null, true);
 });
 
-Deno.test("hireInvitationRefusal: an active cooldown refuses with the date it lifts", () => {
+test("hireInvitationRefusal: an active cooldown refuses with the date it lifts", () => {
 	const NOW = Date.parse("2026-07-17T16:20:00.000Z");
 	const day = 86_400_000;
 	const withCooldown: MemberRosterPage = {
@@ -401,33 +402,33 @@ const pricedPipeline = buildHireBrief(
 	roster,
 );
 
-Deno.test("stageInviteRefusal: a member can be invited onto a stage they do not hold", () => {
+test("stageInviteRefusal: a member can be invited onto a stage they do not hold", () => {
 	const input = { projectId: "prj-test000001", handle: "@priya", stageIds: ["stg-b"] };
 	assertEquals(stageInviteRefusal(pricedPipeline, input, noPending), null);
 });
 
-Deno.test("stageInviteRefusal: a stage they already hold is refused, by name", () => {
+test("stageInviteRefusal: a stage they already hold is refused, by name", () => {
 	const input = { projectId: "prj-test000001", handle: "priya", stageIds: ["stg-a"] };
 	assertEquals(stageInviteRefusal(pricedPipeline, input, noPending)?.errors, {
 		stageIds: "already_assigned",
 	});
 });
 
-Deno.test("stageInviteRefusal: an open invitation to the stage is not sent twice", () => {
+test("stageInviteRefusal: an open invitation to the stage is not sent twice", () => {
 	const input = { projectId: "prj-test000001", handle: "priya", stageIds: ["stg-b"] };
 	assertEquals(stageInviteRefusal(pricedPipeline, input, new Set(["stg-b"]))?.errors, {
 		stageIds: "already_invited",
 	});
 });
 
-Deno.test("stageInviteRefusal: somebody not on the roster is sent to the profile hire flow", () => {
+test("stageInviteRefusal: somebody not on the roster is sent to the profile hire flow", () => {
 	const input = { projectId: "prj-test000001", handle: "stranger", stageIds: ["stg-b"] };
 	assertEquals(stageInviteRefusal(pricedPipeline, input, noPending)?.errors, {
 		handle: "not_a_member",
 	});
 });
 
-Deno.test("stageInviteRefusal: a single-seat engagement has no further stage", () => {
+test("stageInviteRefusal: a single-seat engagement has no further stage", () => {
 	const task = buildHireBrief(
 		setupFor("one_off", "single_task", [priced("stg-root", 0, 90_000)]),
 		roster,
@@ -436,12 +437,12 @@ Deno.test("stageInviteRefusal: a single-seat engagement has no further stage", (
 	assertEquals(stageInviteRefusal(task, input, noPending)?.errors, { stageIds: "not_applicable" });
 });
 
-Deno.test("stageInviteRefusal: the hire rule still applies, so a live unpriced stage is refused", () => {
+test("stageInviteRefusal: the hire rule still applies, so a live unpriced stage is refused", () => {
 	const input = { projectId: "prj-test000001", handle: "priya", stageIds: ["stg-b"] };
 	assertEquals(stageInviteRefusal(pipeline, input, noPending)?.errors, { stages: "unpriced" });
 });
 
-Deno.test("stageInviteAsHire: stages at configured terms, no message, no intake", () => {
+test("stageInviteAsHire: stages at configured terms, no message, no intake", () => {
 	const hire = stageInviteAsHire({ projectId: "p", handle: "priya", stageIds: ["stg-a", "stg-b"] });
 	assertEquals(hire.stages, [
 		{ stageId: "stg-a", priceCents: null },

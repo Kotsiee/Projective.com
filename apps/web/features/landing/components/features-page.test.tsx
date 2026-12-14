@@ -43,6 +43,7 @@ import { DEMO_SECTION_ID } from "../core/demo-stage.ts";
 import { PROTECTION_SECTION_ID } from "./PaymentProtection.tsx";
 import { PRICING_SECTION_ID } from "./PricingView.tsx";
 import { landingNavAnchors } from "../core/header.ts";
+import { test } from "@projective/testing";
 
 // #region HTML reading
 /** One element of the rendered markup. */
@@ -166,7 +167,7 @@ function rows(page: Node): Node[] {
 // #endregion
 
 // #region Headings and landmarks
-Deno.test("one h1: the page's title and its subline", () => {
+test("one h1: the page's title and its subline", () => {
 	const page = render();
 	const h1 = find(page, (n) => n.tag === "h1");
 	assertEquals(h1.length, 1);
@@ -175,7 +176,7 @@ Deno.test("one h1: the page's title and its subline", () => {
 	assert(find(page, (n) => n.tag === "p" && n.text === FEATURES_COPY.lead).length === 1);
 });
 
-Deno.test("five chapters, each a section labelled by its one h2, in order, with the index linking each", () => {
+test("five chapters, each a section labelled by its one h2, in order, with the index linking each", () => {
 	const page = render();
 	const sections = chapters(page);
 	assertEquals(sections.map((s) => s.attrs.id), FEATURE_CHAPTERS.map((c) => c.id));
@@ -197,7 +198,7 @@ Deno.test("five chapters, each a section labelled by its one h2, in order, with 
 	assertEquals(editorial, ["money", "trust"]);
 });
 
-Deno.test("an h3 per printed feature, in catalogue order; V10 and V11 are held and never printed", () => {
+test("an h3 per printed feature, in catalogue order; V10 and V11 are held and never printed", () => {
 	const page = render();
 	const printed = printedFeatures();
 	const list = rows(page);
@@ -220,7 +221,7 @@ Deno.test("an h3 per printed feature, in catalogue order; V10 and V11 are held a
 // #endregion
 
 // #region Controls
-Deno.test("Try it only on the demo rows: named Try it: {title}, a working link to the demo with no script", () => {
+test("Try it only on the demo rows: named Try it: {title}, a working link to the demo with no script", () => {
 	const page = render();
 	const printed = printedFeatures();
 	const isTry = (n: Node) => n.tag === "a" && hasClass("lp-features__try")(n);
@@ -243,7 +244,7 @@ Deno.test("Try it only on the demo rows: named Try it: {title}, a working link t
 	}
 });
 
-Deno.test("Learn more only where a help article exists, named with the feature", () => {
+test("Learn more only where a help article exists, named with the feature", () => {
 	const page = render();
 	const printed = printedFeatures();
 	for (const row of rows(page)) {
@@ -257,7 +258,7 @@ Deno.test("Learn more only where a help article exists, named with the feature",
 	}
 });
 
-Deno.test("Coming soon rows are static text: no link, no button, their own words labelling them", () => {
+test("Coming soon rows are static text: no link, no button, their own words labelling them", () => {
 	const page = render();
 	const soon = chapters(page).find((s) => s.attrs.id === "coming-soon")!;
 	assertEquals(find(soon, (n) => n.tag === "a" || n.tag === "button").length, 0);
@@ -271,7 +272,7 @@ Deno.test("Coming soon rows are static text: no link, no button, their own words
 	assertFalse(find(soon, (n) => n.tag === "img").length > 0, "Coming soon has no picture");
 });
 
-Deno.test("stills: real components only, each a named picture; a chapter with none prints bare", () => {
+test("stills: real components only, each a named picture; a chapter with none prints bare", () => {
 	const page = render();
 	const placeholders = find(
 		page,
@@ -296,7 +297,7 @@ Deno.test("stills: real components only, each a named picture; a chapter with no
 // #endregion
 
 // #region Structured data, section, ids
-Deno.test("JSON-LD: the WebPage's ItemList names exactly the visible rows, with their visible words", () => {
+test("JSON-LD: the WebPage's ItemList names exactly the visible rows, with their visible words", () => {
 	const page = render();
 	const script = find(page, (n) => n.tag === "script" && n.attrs.id === FEATURES_JSONLD_ID);
 	assertEquals(script.length, 1);
@@ -315,7 +316,7 @@ Deno.test("JSON-LD: the WebPage's ItemList names exactly the visible rows, with 
 	assertEquals(list.numberOfItems, visible.length);
 });
 
-Deno.test("?section= marks its chapter for the island: the target, a focusable h2, the index's place", () => {
+test("?section= marks its chapter for the island: the target, a focusable h2, the index's place", () => {
 	const plain = render();
 	assertEquals(find(plain, (n) => SECTION_TARGET_ATTR in n.attrs).length, 0);
 	assertEquals(find(plain, (n) => "aria-current" in n.attrs).length, 0);
@@ -327,7 +328,7 @@ Deno.test("?section= marks its chapter for the island: the target, a focusable h
 	assertEquals(current.map((n) => n.attrs.href), ["#money"]);
 });
 
-Deno.test("after the index: the demo stage, Payment protection, Pricing, the questions, then the end", () => {
+test("after the index: the demo stage, Payment protection, Pricing, the questions, then the end", () => {
 	const page = render();
 	const order = [
 		DEMO_SECTION_ID,
@@ -348,7 +349,7 @@ Deno.test("after the index: the demo stage, Payment protection, Pricing, the que
 	);
 });
 
-Deno.test("JSON-LD: the FAQPage asks exactly the visible questions, on /features", () => {
+test("JSON-LD: the FAQPage asks exactly the visible questions, on /features", () => {
 	const page = render();
 	const script = find(page, (n) => n.tag === "script" && n.attrs.id === FEATURES_JSONLD_ID);
 	const graph = JSON.parse(script[0].raw) as { "@graph": Array<Record<string, unknown>> };
@@ -358,17 +359,17 @@ Deno.test("JSON-LD: the FAQPage asks exactly the visible questions, on /features
 	assertEquals(asked, faqEntries(500).map((entry) => entry.question));
 });
 
-Deno.test("the header bar's anchors land on sections this page renders", () => {
+test("the header bar's anchors land on sections this page renders", () => {
 	const ids = find(render(), (n) => typeof n.attrs.id === "string").map((n) => n.attrs.id);
 	for (const anchor of landingNavAnchors()) assert(ids.includes(anchor), `#${anchor} is missing`);
 });
 
-Deno.test("no grid background: the head and the final call to action sit on the solid canvas", () => {
+test("no grid background: the head and the final call to action sit on the solid canvas", () => {
 	const page = render();
 	assertEquals(find(page, (n) => hasClass("lp-bg")(n)).length, 0);
 });
 
-Deno.test("the page ends with the final call to action and its search; no id twice", () => {
+test("the page ends with the final call to action and its search; no id twice", () => {
 	const page = render("trust");
 	const final = find(page, (n) => n.tag === "section" && n.attrs.id === FINAL_SECTION_ID);
 	assertEquals(final.length, 1);

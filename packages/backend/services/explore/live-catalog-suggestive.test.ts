@@ -22,6 +22,8 @@ import {
 	type ProfileRow,
 	withheldCatalog,
 } from "./live-catalog.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The explore catalogue is one load shared by every visitor, so it cannot leave a picture out for one
@@ -44,13 +46,13 @@ const SHOWCASE_PATH = `${MARIS}/showcase/s1.webp`;
 const COVER_PATH = `${MARIS}/articles/c1.webp`;
 
 async function withStorage<T>(run: () => Promise<T> | T): Promise<T> {
-	const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
-	Deno.env.set("SUPABASE_PUBLIC_URL", STORAGE);
+	const previous = process.env.SUPABASE_PUBLIC_URL;
+	process.env.SUPABASE_PUBLIC_URL = STORAGE;
 	try {
 		return await run();
 	} finally {
-		if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
-		else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+		if (previous === undefined) delete process.env.SUPABASE_PUBLIC_URL;
+		else process.env.SUPABASE_PUBLIC_URL = previous;
 	}
 }
 
@@ -147,7 +149,7 @@ const lookup = (token: string) => Promise.resolve(token === "token-teen");
 // #endregion
 
 // #region The withheld variant
-Deno.test("withheldCatalog — an adult's load draws every marked picture", () =>
+test("withheldCatalog — an adult's load draws every marked picture", () =>
 	withStorage(() => {
 		const full = assemble(inputs(true));
 		const text = drawn(full);
@@ -163,7 +165,7 @@ Deno.test("withheldCatalog — an adult's load draws every marked picture", () =
 		);
 	}));
 
-Deno.test("withheldCatalog — a viewer under 18 is drawn none of them, as if they were never there", () =>
+test("withheldCatalog — a viewer under 18 is drawn none of them, as if they were never there", () =>
 	withStorage(() => {
 		const full = assemble(inputs(true));
 		const withheld = withheldCatalog(full);
@@ -190,7 +192,7 @@ Deno.test("withheldCatalog — a viewer under 18 is drawn none of them, as if th
 		assert(text.includes(BANNER_PATH), "the unmarked banner is still drawn");
 	}));
 
-Deno.test("withheldCatalog — the same items, in the full load's order, with its ranking", () =>
+test("withheldCatalog — the same items, in the full load's order, with its ranking", () =>
 	withStorage(() => {
 		const full = assemble(inputs(true));
 		const withheld = withheldCatalog(full);
@@ -200,7 +202,7 @@ Deno.test("withheldCatalog — the same items, in the full load's order, with it
 		assertEquals(withheld.loadedAt, full.loadedAt);
 	}));
 
-Deno.test("withheldCatalog — derived once per load; a load with nothing marked is its own", () =>
+test("withheldCatalog — derived once per load; a load with nothing marked is its own", () =>
 	withStorage(() => {
 		const full = assemble(inputs(true));
 		const withheld = withheldCatalog(full);
@@ -212,7 +214,7 @@ Deno.test("withheldCatalog — derived once per load; a load with nothing marked
 // #endregion
 
 // #region Who is served which
-Deno.test("loadCatalog — a viewer under 18 is served the withheld load; an adult and a guest the load", () =>
+test("loadCatalog — a viewer under 18 is served the withheld load; an adult and a guest the load", () =>
 	withStorage(async () => {
 		const full = assemble(inputs(true));
 		primeCatalogForTesting(full, { serve: true });
@@ -230,7 +232,7 @@ Deno.test("loadCatalog — a viewer under 18 is served the withheld load; an adu
 		}
 	}));
 
-Deno.test("peekCatalog — a synchronous read withholds until the viewer's answer settles", () =>
+test("peekCatalog — a synchronous read withholds until the viewer's answer settles", () =>
 	withStorage(async () => {
 		const full = assemble(inputs(true));
 		primeCatalogForTesting(full);

@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { handler as payoutSchedules } from "../routes/api/finance/cron/payout-schedules.ts";
 import { handler as fxFeed } from "../routes/api/finance/cron/fx.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * finance-cron-routes_test — the HTTP contract of two scheduler doors: the payout schedules
@@ -33,9 +35,9 @@ function post(
 
 /** Run `body` with an environment, restoring it after. */
 async function withEnv(env: Record<string, string | undefined>, body: () => Promise<void>) {
-	const saved = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(env).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(env)) apply(name, value);
 	try {
 		await body();
@@ -45,7 +47,7 @@ async function withEnv(env: Record<string, string | undefined>, body: () => Prom
 }
 // #endregion
 
-Deno.test("payout schedules cron: a wrong or missing bearer is a 404 with no body", () =>
+test("payout schedules cron: a wrong or missing bearer is a 404 with no body", () =>
 	withEnv({ FINANCE_CRON_SECRET: SECRET }, async () => {
 		const attempts: HeadersInit[] = [
 			{},
@@ -60,7 +62,7 @@ Deno.test("payout schedules cron: a wrong or missing bearer is a 404 with no bod
 		}
 	}));
 
-Deno.test("payout schedules cron: an unset or short secret closes the route, even to its own value", () =>
+test("payout schedules cron: an unset or short secret closes the route, even to its own value", () =>
 	withEnv({ FINANCE_CRON_SECRET: undefined }, async () => {
 		assertEquals((await post({ authorization: "Bearer " })).status, 404);
 		await withEnv({ FINANCE_CRON_SECRET: "short" }, async () => {
@@ -68,7 +70,7 @@ Deno.test("payout schedules cron: an unset or short secret closes the route, eve
 		});
 	}));
 
-Deno.test("payout schedules cron: the right bearer reaches the service, which refuses while the processor is off", () =>
+test("payout schedules cron: the right bearer reaches the service, which refuses while the processor is off", () =>
 	withEnv({ FINANCE_CRON_SECRET: SECRET, FINANCE_BACKEND_LIVE: "false" }, async () => {
 		const res = await post({ authorization: `Bearer ${SECRET}` });
 		assertEquals(res.status, 503);
@@ -77,7 +79,7 @@ Deno.test("payout schedules cron: the right bearer reaches the service, which re
 
 const FX_PATH = "/api/finance/cron/fx";
 
-Deno.test("fx feed cron: a wrong, missing or short bearer is a 404 with no body", () =>
+test("fx feed cron: a wrong, missing or short bearer is a 404 with no body", () =>
 	withEnv({ FINANCE_CRON_SECRET: SECRET }, async () => {
 		const attempts: HeadersInit[] = [
 			{},
@@ -95,7 +97,7 @@ Deno.test("fx feed cron: a wrong, missing or short bearer is a 404 with no body"
 		});
 	}));
 
-Deno.test("fx feed cron: the right bearer reaches the service, which refuses with no database", () =>
+test("fx feed cron: the right bearer reaches the service, which refuses with no database", () =>
 	withEnv({ FINANCE_CRON_SECRET: SECRET, USE_MOCKS: "true" }, async () => {
 		const res = await post({ authorization: `Bearer ${SECRET}` }, fxFeed, FX_PATH);
 		assertEquals(res.status, 503);

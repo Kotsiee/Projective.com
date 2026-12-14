@@ -22,6 +22,7 @@ import {
 	splitGroup,
 	tallyPlan,
 } from "./import-plan.ts";
+import { test } from "@projective/testing";
 
 const TZ = "Europe/London";
 const HOUR = 3_600_000;
@@ -52,7 +53,7 @@ function plan(items: ImportItem[], existing: CalendarEvent[] = []) {
 }
 
 // #region Rules
-Deno.test("inferRule — daily, weekly on several days, every other week, monthly and yearly", () => {
+test("inferRule — daily, weekly on several days, every other week, monthly and yearly", () => {
 	const at = (...days: number[]) => days.map((d) => ({ start: MON + d * DAY }));
 	assertEquals(inferRule(at(0, 1, 2, 3), TZ), "FREQ=DAILY");
 	assertEquals(inferRule(at(0, 2, 4, 7, 9, 11), TZ), "FREQ=WEEKLY;BYDAY=MO,WE,FR");
@@ -63,13 +64,13 @@ Deno.test("inferRule — daily, weekly on several days, every other week, monthl
 	assertEquals(inferRule(yearly, TZ), "FREQ=YEARLY");
 });
 
-Deno.test("inferRule — refuses a set no one rule reproduces, and two entries on one day", () => {
+test("inferRule — refuses a set no one rule reproduces, and two entries on one day", () => {
 	assertEquals(inferRule([0, 1, 9].map((d) => ({ start: MON + d * DAY })), TZ), null);
 	assertEquals(inferRule([{ start: MON }, { start: MON + HOUR }], TZ), null);
 	assertEquals(inferRule([{ start: MON }], TZ), null);
 });
 
-Deno.test("inferRule — an unprompted merge needs the pattern to recur, not just to fit one week", () => {
+test("inferRule — an unprompted merge needs the pattern to recur, not just to fit one week", () => {
 	const oneWeek = [0, 1, 5].map((d) => ({ start: MON + d * DAY }));
 	assertEquals(inferRule(oneWeek, TZ), "FREQ=WEEKLY;BYDAY=MO,TU,SA");
 	assertEquals(inferRule(oneWeek, TZ, { repeated: true }), null);
@@ -77,7 +78,7 @@ Deno.test("inferRule — an unprompted merge needs the pattern to recur, not jus
 	assertEquals(inferRule(twoWeeks, TZ, { repeated: true }), "FREQ=WEEKLY;BYDAY=MO,TU");
 });
 
-Deno.test("inferRule — every rule it offers expands back to exactly the dates it was given", () => {
+test("inferRule — every rule it offers expands back to exactly the dates it was given", () => {
 	const days = [0, 2, 7, 9, 14, 16];
 	const rule = inferRule(days.map((d) => ({ start: MON + d * DAY })), TZ);
 	assert(rule);
@@ -90,7 +91,7 @@ Deno.test("inferRule — every rule it offers expands back to exactly the dates 
 	);
 });
 
-Deno.test("normaliseRule — drops the file's bound, keeps the platform grammar, refuses the rest", () => {
+test("normaliseRule — drops the file's bound, keeps the platform grammar, refuses the rest", () => {
 	assertEquals(normaliseRule("RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=TU"), "FREQ=WEEKLY;BYDAY=TU");
 	assertEquals(normaliseRule("FREQ=DAILY;UNTIL=20270101T000000Z"), "FREQ=DAILY");
 	assertEquals(normaliseRule("FREQ=HOURLY"), null);
@@ -98,7 +99,7 @@ Deno.test("normaliseRule — drops the file's bound, keeps the platform grammar,
 // #endregion
 
 // #region Planning
-Deno.test("buildImportPlan — a run of identical entries becomes one repeating entry", () => {
+test("buildImportPlan — a run of identical entries becomes one repeating entry", () => {
 	const items = [0, 7, 14, 21].map((d) => item(MON + d * DAY));
 	const p = plan(items);
 	assertEquals(p.groups.length, 1);
@@ -107,7 +108,7 @@ Deno.test("buildImportPlan — a run of identical entries becomes one repeating 
 	assertEquals(tallyPlan(p), { entries: 4, series: 1, singles: 0, routines: 0, onCalendar: 0 });
 });
 
-Deno.test("buildImportPlan — entries that differ in time, agenda or place stay apart", () => {
+test("buildImportPlan — entries that differ in time, agenda or place stay apart", () => {
 	const base = [0, 7].map((d) => item(MON + d * DAY));
 	const late = item(MON + 14 * DAY + HOUR);
 	const elsewhere = item(MON + 21 * DAY, { location: "Studio" });
@@ -117,7 +118,7 @@ Deno.test("buildImportPlan — entries that differ in time, agenda or place stay
 	assert(AUTO_MERGE_MIN > base.length, "two alike are not enough to merge unasked");
 });
 
-Deno.test("buildImportPlan — the file's own series is kept whole by UID with its rule", () => {
+test("buildImportPlan — the file's own series is kept whole by UID with its rule", () => {
 	const series = [0, 7, 14].map((d) =>
 		item(MON + d * DAY, { uid: "s", rrule: "FREQ=WEEKLY;COUNT=3" })
 	);
@@ -128,7 +129,7 @@ Deno.test("buildImportPlan — the file's own series is kept whole by UID with i
 	assertEquals(kept.rule, "FREQ=WEEKLY");
 });
 
-Deno.test("buildImportPlan — what is already on the calendar, or twice in the file, is never written twice", () => {
+test("buildImportPlan — what is already on the calendar, or twice in the file, is never written twice", () => {
 	const a = item(MON);
 	const copy = { ...item(MON), key: "copy" };
 	const b = item(MON + DAY, { title: "Review" });
@@ -152,7 +153,7 @@ Deno.test("buildImportPlan — what is already on the calendar, or twice in the 
 // #endregion
 
 // #region The reader's choices
-Deno.test("mergeGroups — singles merge into a series, and a pattern that is not one is refused", () => {
+test("mergeGroups — singles merge into a series, and a pattern that is not one is refused", () => {
 	const p = plan([0, 2, 4].map((d) => item(MON + d * DAY, { title: `Run ${d}` })));
 	const ids = p.groups.map((g) => g.id);
 	const merged = mergeGroups(p, ids, TZ);
@@ -164,14 +165,14 @@ Deno.test("mergeGroups — singles merge into a series, and a pattern that is no
 	assert(!refused.ok && refused.message.includes("routine"));
 });
 
-Deno.test("splitGroup — a series goes back to single entries", () => {
+test("splitGroup — a series goes back to single entries", () => {
 	const p = plan([0, 7, 14].map((d) => item(MON + d * DAY)));
 	const split = splitGroup(p, p.groups[0].id);
 	assertEquals(split.groups.length, 3);
 	assert(split.groups.every((g) => g.rule === null && g.items.length === 1));
 });
 
-Deno.test("assignRoutine — the chosen groups go into a new routine, created once", () => {
+test("assignRoutine — the chosen groups go into a new routine, created once", () => {
 	const p = plan([item(MON, { title: "Gym" }), item(MON + 2 * DAY, { title: "Swim" })]);
 	const ids = p.groups.map((g) => g.id);
 	assertEquals(assignRoutine(p, ids, { name: "  ", behavior: "passive" }).ok, false);
@@ -189,7 +190,7 @@ Deno.test("assignRoutine — the chosen groups go into a new routine, created on
 // #endregion
 
 // #region Laying it down
-Deno.test("importBatches — a series is one master with its rule, bounded at its last date", () => {
+test("importBatches — a series is one master with its rule, bounded at its last date", () => {
 	const p = plan([0, 7, 14].map((d) => item(MON + d * DAY)));
 	const [batch] = importBatches(p, TZ);
 	assertEquals(batch.entries.length, 3);
@@ -197,7 +198,7 @@ Deno.test("importBatches — a series is one master with its rule, bounded at it
 	assert(batch.entries.slice(1).every((e) => e.recurrenceRule === undefined));
 });
 
-Deno.test("importBatches — a series past the door's cap is laid down in bounded batches, none lost", () => {
+test("importBatches — a series past the door's cap is laid down in bounded batches, none lost", () => {
 	const days = Array.from({ length: ENTRY_BATCH_MAX + 5 }, (_, i) => i);
 	const p = plan(days.map((d) => item(MON + d * DAY)));
 	const batches = importBatches(p, TZ);
@@ -207,7 +208,7 @@ Deno.test("importBatches — a series past the door's cap is laid down in bounde
 	assert(batches.every((b) => b.entries[0].recurrenceRule?.startsWith("FREQ=DAILY;UNTIL=")));
 });
 
-Deno.test("importBatches — singles share a batch; one with a join link gets its own room", () => {
+test("importBatches — singles share a batch; one with a join link gets its own room", () => {
 	const p = plan([
 		item(MON, { title: "A" }),
 		item(MON + DAY, { title: "B" }),
@@ -220,7 +221,7 @@ Deno.test("importBatches — singles share a batch; one with a join link gets it
 	assertEquals(batches.find((b) => !b.room)?.entries.length, 2);
 });
 
-Deno.test("entryFieldsOf — an Event, an all-day Event, or a Reminder, each holding its time", () => {
+test("entryFieldsOf — an Event, an all-day Event, or a Reminder, each holding its time", () => {
 	const timed = entryFieldsOf(item(MON, { location: " Studio " }));
 	assertEquals(timed.kind, "sync");
 	assertEquals(timed.location, "Studio");
@@ -234,12 +235,12 @@ Deno.test("entryFieldsOf — an Event, an all-day Event, or a Reminder, each hol
 	assertEquals(entryFieldsOf(item(MON, { transparent: true })).availabilityBehavior, "passive");
 });
 
-Deno.test("buildImportPlan — free and busy copies of one entry are never merged together", () => {
+test("buildImportPlan — free and busy copies of one entry are never merged together", () => {
 	const items = [0, 7, 14].map((d) => item(MON + d * DAY, { transparent: d === 7 }));
 	assert(plan(items).groups.every((g) => g.origin === "single"));
 });
 
-Deno.test("agendaHtml — plain text becomes escaped paragraphs; HTML passes to the sanitiser", () => {
+test("agendaHtml — plain text becomes escaped paragraphs; HTML passes to the sanitiser", () => {
 	assertEquals(
 		agendaHtml("Bring <notes>\nand coffee\n\nThanks"),
 		"<p>Bring &lt;notes&gt;<br>and coffee</p><p>Thanks</p>",
@@ -249,7 +250,7 @@ Deno.test("agendaHtml — plain text becomes escaped paragraphs; HTML passes to 
 	assert((agendaHtml("x".repeat(9000)) ?? "").length <= 8000);
 });
 
-Deno.test("importRoomOf — a named link on an allowed platform, a known provider in prose, nothing guessed", () => {
+test("importRoomOf — a named link on an allowed platform, a known provider in prose, nothing guessed", () => {
 	assertEquals(
 		importRoomOf({ url: null, location: "https://whereby.com/team-room", description: null })
 			?.provider,

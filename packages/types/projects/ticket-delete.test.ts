@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { type BoardCard, cardHistoryFacts, ticketHasHistory } from "./board.ts";
+import { test } from "@projective/testing";
 
 /**
  * What Delete does to a stub card (PM-WP4b): the card's own facts through the TS mirror of
@@ -36,13 +37,13 @@ const funding = (
 	reason: null,
 });
 
-Deno.test("a ticket nothing has happened to is deleted", () => {
+test("a ticket nothing has happened to is deleted", () => {
 	assertEquals(deletes(), true);
 	assertEquals(deletes({ funding: funding("draft", "describe") }), true);
 	assertEquals(deletes({ funding: funding("needs_funding", "fund") }), true);
 });
 
-Deno.test("a claimed, held, paid or submitted-against ticket is archived, never deleted", () => {
+test("a claimed, held, paid or submitted-against ticket is archived, never deleted", () => {
 	assertEquals(deletes({ claimed: true }), false);
 	assertEquals(deletes({ claimedAt: "2026-11-01T10:00:00Z" }), false);
 	assertEquals(deletes({ escrowHeld: true }), false);
@@ -51,7 +52,7 @@ Deno.test("a claimed, held, paid or submitted-against ticket is archived, never 
 	assertEquals(deletes({ frozen: true }), false);
 });
 
-Deno.test("a ticket paid ahead or with a purchase in flight has history", () => {
+test("a ticket paid ahead or with a purchase in flight has history", () => {
 	assertEquals(deletes({ funding: funding("draft", "none") }), false);
 	assertEquals(deletes({ funding: funding("processing", "await_payment") }), false);
 	assertEquals(deletes({ funding: funding("funded", "start_work") }), false);

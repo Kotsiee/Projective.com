@@ -6,6 +6,8 @@ import {
 	FX_RATE_MAX_AGE_HOURS,
 	PLATFORM_BASE_CURRENCY,
 } from "./fx.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * fx-feed.contract — the daily FX feed's three agreements with the database (FBP DB17; Decision
@@ -22,18 +24,18 @@ import {
 const MIGRATIONS = new URL("../../../supabase/migrations/", import.meta.url);
 
 function migration(name: string): string {
-	return Deno.readTextFileSync(new URL(name, MIGRATIONS));
+	return readFileSync(new URL(name, MIGRATIONS), "utf8");
 }
 // #endregion
 
-Deno.test("fx feed contract: the staleness window is one value in TypeScript and the database", () => {
+test("fx feed contract: the staleness window is one value in TypeScript and the database", () => {
 	const params = migration("00005001_seed_platform_params.sql");
 	const match = /\('fx_rate_max_age_hours',\s*'(\d+)'::jsonb/.exec(params);
 	assert(match, "00005001 seeds fx_rate_max_age_hours");
 	assertEquals(Number(match[1]), FX_RATE_MAX_AGE_HOURS);
 });
 
-Deno.test("fx feed contract: a feed quotes exactly the display currencies the seed floor holds", () => {
+test("fx feed contract: a feed quotes exactly the display currencies the seed floor holds", () => {
 	const seed = migration("00005050_seed_reference_data.sql");
 	const floor = [
 		...seed.matchAll(
@@ -48,7 +50,7 @@ Deno.test("fx feed contract: a feed quotes exactly the display currencies the se
 	assert(core.includes("WHERE r.provider = 'seed'"), "fn_fx_feed_currencies reads the seed floor");
 });
 
-Deno.test("fx feed contract: the door applies the rate and provider patterns this package exports", () => {
+test("fx feed contract: the door applies the rate and provider patterns this package exports", () => {
 	const core = migration("00001200_functions_finance_core.sql");
 	assert(core.includes(String.raw`'^[0-9]{1,10}(\.[0-9]{1,10})?$'`), "the rate pattern");
 	assert(core.includes("'^[a-z0-9][a-z0-9_.-]{0,59}$'"), "the provider pattern");

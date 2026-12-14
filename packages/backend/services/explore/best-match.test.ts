@@ -12,6 +12,8 @@ import type {
 } from "@projective/types/explore";
 import { getResults } from "./query.ts";
 import { NO_WEIGHTS, type RankingWeights, resolveWeights } from "./ranking.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The Best match relevance fixture: what a reader should see first for a typed search.
@@ -35,7 +37,7 @@ const SEED = new URL(
 );
 
 function seededWeights(): RankingWeights {
-	const sql = Deno.readTextFileSync(SEED);
+	const sql = readFileSync(SEED, "utf8");
 	const block = sql.slice(sql.indexOf("INSERT INTO search.search_weights"));
 	const rows = [
 		...block.slice(0, block.indexOf(";")).matchAll(
@@ -509,19 +511,19 @@ const CASES: Case[] = [
 ];
 
 for (const c of CASES) {
-	Deno.test(`best match — "${c.q}" (${c.category}): ${c.rule}`, () => {
+	test(`best match — "${c.q}" (${c.category}): ${c.rule}`, () => {
 		assertEquals(bestMatch(c.q, c.category).slice(0, 3), c.top);
 	});
 }
 // #endregion
 
 // #region Contract
-Deno.test("the fixture covers at least twenty queries, each with its top three", () => {
+test("the fixture covers at least twenty queries, each with its top three", () => {
 	assert(CASES.length >= 20);
 	for (const c of CASES) assertEquals(c.top.length, 3, c.q);
 });
 
-Deno.test("best match reorders the text filter's result set and never changes it", () => {
+test("best match reorders the text filter's result set and never changes it", () => {
 	for (const c of CASES) {
 		const recommended = getResults(
 			CORPUS,
@@ -533,7 +535,7 @@ Deno.test("best match reorders the text filter's result set and never changes it
 	}
 });
 
-Deno.test("repeating a word in a summary never outranks the word in a title", () => {
+test("repeating a word in a summary never outranks the word in a title", () => {
 	const ranked = bestMatch("logo", "services");
 	const stuffed = ranked.indexOf("svc-guidelines");
 	for (const id of ["svc-logo-design", "svc-logo-brand", "svc-logo-refresh"]) {
@@ -541,7 +543,7 @@ Deno.test("repeating a word in a summary never outranks the word in a title", ()
 	}
 });
 
-Deno.test("with text_relevance switched off, best match is the recommended order behind exact titles", () => {
+test("with text_relevance switched off, best match is the recommended order behind exact titles", () => {
 	const off = { ...WEIGHTS, text_relevance: 0 };
 	assertEquals(bestMatch("logo design", "services", off).slice(0, 3), [
 		"svc-logo-design",
@@ -556,7 +558,7 @@ Deno.test("with text_relevance switched off, best match is the recommended order
 	);
 });
 
-Deno.test("stop-word-only and wordless queries degrade to the filter's set in a stable order", () => {
+test("stop-word-only and wordless queries degrade to the filter's set in a stable order", () => {
 	for (const q of ["the", "for a", "a", "of the", "—", "!!!"]) {
 		for (const category of ["all", "services", "articles"] as const) {
 			const params: ExploreParams = { q, category, sort: "best_match", filters: {} };
@@ -576,7 +578,7 @@ Deno.test("stop-word-only and wordless queries degrade to the filter's set in a 
 	);
 });
 
-Deno.test("recommended ignores the query: the same items rank by quality alone", () => {
+test("recommended ignores the query: the same items rank by quality alone", () => {
 	const ranked = getResults(
 		CORPUS,
 		{ q: "logo design", category: "services", sort: "recommended", filters: {} },

@@ -34,12 +34,14 @@ import {
 	toViewerCan,
 	trendOf,
 } from "./live-money.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const NOW = Date.parse("2026-09-28T12:00:00Z");
 
 // #region Refusals
 
-Deno.test("refusalFrom: 22023 is a field-keyed 422 with the sentence after `field: `", () => {
+test("refusalFrom: 22023 is a field-keyed 422 with the sentence after `field: `", () => {
 	const res = refusalFrom({
 		code: "22023",
 		message: "reportsTo: that would make a reporting loop",
@@ -49,7 +51,7 @@ Deno.test("refusalFrom: 22023 is a field-keyed 422 with the sentence after `fiel
 	assertEquals(res.errors, { reportsTo: "That would make a reporting loop." });
 });
 
-Deno.test("refusalFrom: snake_case fields are camelCased; a subject prefix keys no field", () => {
+test("refusalFrom: snake_case fields are camelCased; a subject prefix keys no field", () => {
 	assertEquals(refusalFrom({ code: "22023", message: "spend_limit_minor: too big" }).errors, {
 		spendLimitMinor: "Too big.",
 	});
@@ -63,7 +65,7 @@ Deno.test("refusalFrom: snake_case fields are camelCased; a subject prefix keys 
 	assertEquals([subject.status, subject.errors], [422, undefined]);
 });
 
-Deno.test("refusalFrom: a plan gate's PK402 is a 402 naming the entitlement the plan lacks", () => {
+test("refusalFrom: a plan gate's PK402 is a 402 naming the entitlement the plan lacks", () => {
 	const res = refusalFrom({
 		code: "PK402",
 		message: "entitlement: this split template is part of Pro Team — upgrade the team to use it",
@@ -78,7 +80,7 @@ Deno.test("refusalFrom: a plan gate's PK402 is a 402 naming the entitlement the 
 	assertEquals(res.details, { reason: "entitlement", entitlement: "split_template_finders_fee" });
 });
 
-Deno.test("refusalFrom: the Teams persona gate is a 403 carrying the `persona` code", () => {
+test("refusalFrom: the Teams persona gate is a 403 carrying the `persona` code", () => {
 	const res = refusalFrom({
 		code: "PK403",
 		message: "persona_not_freelancer: Teams are for freelancer accounts",
@@ -90,7 +92,7 @@ Deno.test("refusalFrom: the Teams persona gate is a 403 carrying the `persona` c
 	assertEquals(res.details, { reason: "persona", actor: "self", persona: "operator" });
 });
 
-Deno.test("refusalFrom: the status map", () => {
+test("refusalFrom: the status map", () => {
 	assertEquals(
 		refusalFrom({ code: "42501", message: "member: you cannot manage this member" }).status,
 		403,
@@ -124,7 +126,7 @@ Deno.test("refusalFrom: the status map", () => {
 	assertEquals(refusalFrom({ code: "PGRST301", message: "JWT expired" }).status, 401);
 });
 
-Deno.test("refusalFrom: the withdraw door's refusals (finance.withdraw_spend_approval, #246)", () => {
+test("refusalFrom: the withdraw door's refusals (finance.withdraw_spend_approval, #246)", () => {
 	const of = (code: string, message: string) => {
 		const res = refusalFrom({ code, message }, "withdraw_spend_approval");
 		return [res.status, res.message];
@@ -145,7 +147,7 @@ Deno.test("refusalFrom: the withdraw door's refusals (finance.withdraw_spend_app
 	assertEquals(of("42501", "auth: sign in first")[0], 401);
 });
 
-Deno.test("withdrawSpend: a malformed id is refused before any call, keyed to its field", async () => {
+test("withdrawSpend: a malformed id is refused before any call, keyed to its field", async () => {
 	// No database behind this actor: a call would throw, so passing proves nothing was called.
 	const actor = { userId: "u", accessToken: "test" } as unknown as LiveActor;
 	const id = "5f0c2a8e-1d3b-4c6e-9a7f-2b4d6e8f0a1c";
@@ -157,7 +159,7 @@ Deno.test("withdrawSpend: a malformed id is refused before any call, keyed to it
 	assert(badRequest.errors?.requestId);
 });
 
-Deno.test("refusalFrom: anything unexplained is a generic 500 that never echoes the database", () => {
+test("refusalFrom: anything unexplained is a generic 500 that never echoes the database", () => {
 	const original = console.error;
 	console.error = () => {};
 	try {
@@ -173,7 +175,7 @@ Deno.test("refusalFrom: anything unexplained is a generic 500 that never echoes 
 	}
 });
 
-Deno.test("inviteAnswerRefusal: the seat cap is a typed 409; every other refusal maps as refusalFrom does", () => {
+test("inviteAnswerRefusal: the seat cap is a typed 409; every other refusal maps as refusalFrom does", () => {
 	const full = inviteAnswerRefusal({
 		code: "55000",
 		message: "plan: this team's plan has 5 seats, and they are all taken or offered",
@@ -209,7 +211,7 @@ Deno.test("inviteAnswerRefusal: the seat cap is a typed 409; every other refusal
 	]);
 });
 
-Deno.test("sentence / splitRefusal", () => {
+test("sentence / splitRefusal", () => {
 	assertEquals(
 		sentence("the split must total 100% (it is over by 5%)"),
 		"The split must total 100% (it is over by 5%)",
@@ -226,7 +228,7 @@ Deno.test("sentence / splitRefusal", () => {
 
 // #region Patches
 
-Deno.test("memberPatch carries only the keys the input sets — null is a change, absent is not", () => {
+test("memberPatch carries only the keys the input sets — null is a change, absent is not", () => {
 	assertEquals(memberPatch({ kind: "team", workspaceId: "w", memberId: "m" }), {});
 	assertEquals(
 		memberPatch({
@@ -257,7 +259,7 @@ Deno.test("memberPatch carries only the keys the input sets — null is a change
 	);
 });
 
-Deno.test("spendPatch maps the spend policy onto save_spend_policy's keys", () => {
+test("spendPatch maps the spend policy onto save_spend_policy's keys", () => {
 	assertEquals(spendPatch({ workspaceId: "b" }), {});
 	assertEquals(
 		spendPatch({
@@ -276,7 +278,7 @@ Deno.test("spendPatch maps the spend policy onto save_spend_policy's keys", () =
 	);
 });
 
-Deno.test("spendPatch: a limits entry carries only the keys that moved (a restated ceiling is a ceiling set)", () => {
+test("spendPatch: a limits entry carries only the keys that moved (a restated ceiling is a ceiling set)", () => {
 	assertEquals(
 		spendPatch({
 			workspaceId: "b",
@@ -294,12 +296,13 @@ Deno.test("spendPatch: a limits entry carries only the keys that moved (a restat
 	);
 });
 
-Deno.test("spendPatch's limit keys are the ones finance.save_spend_policy reads", () => {
-	const sql = Deno.readTextFileSync(
+test("spendPatch's limit keys are the ones finance.save_spend_policy reads", () => {
+	const sql = readFileSync(
 		new URL(
 			"../../../../supabase/migrations/00001210_functions_finance_kyc_wallet.sql",
 			import.meta.url,
 		),
+		"utf8",
 	);
 	const start = sql.indexOf("CREATE OR REPLACE FUNCTION finance.save_spend_policy(");
 	assert(start >= 0, "finance.save_spend_policy is no longer defined");
@@ -341,7 +344,7 @@ const members: MoneyMember[] = [
 	{ memberId: "m-new", userId: "u-new", isOwner: false, person: undefined, capabilities: [] },
 ];
 
-Deno.test("buildPayoutPolicy: projected shares come from the preview plan; a member with no agreement holds 0", () => {
+test("buildPayoutPolicy: projected shares come from the preview plan; a member with no agreement holds 0", () => {
 	const facts: TeamMoneyFacts = {
 		agreements: new Map([["u-owner", { bp: 6000, held: false }], ["u-lead", {
 			bp: 4000,
@@ -400,7 +403,7 @@ Deno.test("buildPayoutPolicy: projected shares come from the preview plan; a mem
 	assertEquals(even.map((s) => s.projected.minor), [2850, 2849, 2849]);
 });
 
-Deno.test("buildPayoutPolicy: no release held → nothing projected, but the standing vault rule still shows", () => {
+test("buildPayoutPolicy: no release held → nothing projected, but the standing vault rule still shows", () => {
 	const policy = buildPayoutPolicy(members.slice(0, 2), {
 		agreements: new Map([["u-owner", { bp: 5000, held: false }], ["u-lead", {
 			bp: 5000,
@@ -442,7 +445,7 @@ Deno.test("buildPayoutPolicy: no release held → nothing projected, but the sta
 	assertEquals(policy.templates.length, 1);
 });
 
-Deno.test("buildPayoutPolicy: the active template travels in the payout block; none stored reads as co_op 0", () => {
+test("buildPayoutPolicy: the active template travels in the payout block; none stored reads as co_op 0", () => {
 	const facts = (rule: TeamMoneyFacts["rule"]): TeamMoneyFacts => ({
 		agreements: new Map([["u-owner", { bp: 10_000, held: false }]]),
 		preview: null,
@@ -476,7 +479,7 @@ Deno.test("buildPayoutPolicy: the active template travels in the payout block; n
 	assertEquals(none.vaultBp, 0);
 });
 
-Deno.test("splitRuleArgs: a finder travels only under finders_fee; benevolent_dictator sends 10 000", () => {
+test("splitRuleArgs: a finder travels only under finders_fee; benevolent_dictator sends 10 000", () => {
 	assertEquals(splitRuleArgs("t1", { ruleType: "co_op", vaultBp: 1500 }), {
 		p_team_id: "t1",
 		p_rule_type: "co_op",
@@ -504,12 +507,13 @@ Deno.test("splitRuleArgs: a finder travels only under finders_fee; benevolent_di
 	});
 });
 
-Deno.test("splitRuleArgs names exactly the parameters finance.save_split_rule declares", () => {
-	const sql = Deno.readTextFileSync(
+test("splitRuleArgs names exactly the parameters finance.save_split_rule declares", () => {
+	const sql = readFileSync(
 		new URL(
 			"../../../../supabase/migrations/00001210_functions_finance_kyc_wallet.sql",
 			import.meta.url,
 		),
+		"utf8",
 	);
 	const start = sql.indexOf("CREATE OR REPLACE FUNCTION finance.save_split_rule(");
 	assert(start >= 0, "finance.save_split_rule is no longer defined");
@@ -551,7 +555,7 @@ function envelope(memberId: string, userId: string, extra: Partial<RawEnvelope> 
 	};
 }
 
-Deno.test("buildSpendPolicy: the SQL's envelopes, approvers and queue — mapped, never recomputed", () => {
+test("buildSpendPolicy: the SQL's envelopes, approvers and queue — mapped, never recomputed", () => {
 	const people = new Map([
 		["u-owner", { username: "kwame", name: "Kwame", avatar: null }],
 		["u-lead", { username: "sam", name: "Sam", avatar: null }],
@@ -673,7 +677,7 @@ Deno.test("buildSpendPolicy: the SQL's envelopes, approvers and queue — mapped
 	assertStrictEquals(policy.verificationPrompt, null);
 });
 
-Deno.test("buildSpendPolicy: the editor's flags and each request's ref are the SQL's", () => {
+test("buildSpendPolicy: the editor's flags and each request's ref are the SQL's", () => {
 	const people = new Map([["u-lead", { username: "sam", name: "Sam", avatar: null }]]);
 	const row: RawApproval = {
 		id: "s9",
@@ -741,7 +745,7 @@ Deno.test("buildSpendPolicy: the editor's flags and each request's ref are the S
 	assertEquals([gone.state, gone.expiresLabel, gone.ref], ["withdrawn", null, null]);
 });
 
-Deno.test("spendRefOf: each ref table is named, and linked only where the viewer may open it", () => {
+test("spendRefOf: each ref table is named, and linked only where the viewer may open it", () => {
 	const ctx = { businessId: "b-1", handle: "heliafinance" };
 	const project = { project_title: "Brand sprint", project_slug: "prj-abc", opens: true };
 	assertEquals(
@@ -817,13 +821,13 @@ Deno.test("spendRefOf: each ref table is named, and linked only where the viewer
 	assertStrictEquals(spendRefOf("orders", "o-1", { title: "x", opens: true }, ctx, NOW), null);
 });
 
-Deno.test("expiryLabel: a future expiry in UTC; none once past", () => {
+test("expiryLabel: a future expiry in UTC; none once past", () => {
 	assertEquals(expiryLabel("2026-10-04T23:30:00Z", NOW), "Expires 4 Oct");
 	assertStrictEquals(expiryLabel("2026-09-01T00:00:00Z", NOW), null);
 	assertStrictEquals(expiryLabel(null, NOW), null);
 });
 
-Deno.test("toSpendLimit: no ceiling has no remainder; a drifted period reads monthly; the fraction is clamped", () => {
+test("toSpendLimit: no ceiling has no remainder; a drifted period reads monthly; the fraction is clamped", () => {
 	const limit = toSpendLimit(
 		envelope("m", "u", { period: "fortnightly", used_fraction: "7", spent_minor: "-5" }),
 		undefined,
@@ -837,7 +841,7 @@ Deno.test("toSpendLimit: no ceiling has no remainder; a drifted period reads mon
 	assertEquals(limit.spent.currency, "EUR");
 });
 
-Deno.test("toViewerCan: only an explicit true grants — a missing or null flag is a refusal", () => {
+test("toViewerCan: only an explicit true grants — a missing or null flag is a refusal", () => {
 	const can = toViewerCan({ edit_policy: true, decide: null, start_kyb: true, archive: false });
 	assertEquals(can, {
 		editPolicy: true,
@@ -853,7 +857,7 @@ Deno.test("toViewerCan: only an explicit true grants — a missing or null flag 
 	assertEquals(Object.values(toViewerCan(null)).every((v) => v === false), true);
 });
 
-Deno.test("toKyb: the resume link only for a startKyb holder whose business has an account", () => {
+test("toKyb: the resume link only for a startKyb holder whose business has an account", () => {
 	const raw = {
 		status: "pending",
 		verified_at: null,
@@ -877,7 +881,7 @@ Deno.test("toKyb: the resume link only for a startKyb holder whose business has 
 	assertStrictEquals(toKyb(raw, "b-1", true, false).processorConnected, false);
 });
 
-Deno.test("toMoneyTile: every figure in its own currency, never a negative", () => {
+test("toMoneyTile: every figure in its own currency, never a negative", () => {
 	const tile = toMoneyTile({
 		currency: "gbp",
 		available_minor: "12000",
@@ -897,7 +901,7 @@ Deno.test("toMoneyTile: every figure in its own currency, never a negative", () 
 	]);
 });
 
-Deno.test("trendOf: earnings for a team, spend for a business, empty when nothing moved", () => {
+test("trendOf: earnings for a team, spend for a business, empty when nothing moved", () => {
 	const flow = [{ label: "a", start: "2026-10-01", inMinor: 0, outMinor: 50, netMinor: -50 }, {
 		label: "b",
 		start: "2026-10-02",
@@ -1054,7 +1058,7 @@ async function readStubbed(raw: RawDetail, kind: "team" | "business" = "team") {
 	}
 }
 
-Deno.test("readDetail: one RPC per detail read — get_workspace_detail, nothing else", async () => {
+test("readDetail: one RPC per detail read — get_workspace_detail, nothing else", async () => {
 	const { res, rpcCalls, rpcArgs } = await readStubbed(rawTeamDetail(true));
 	assert(res.ok);
 	assertEquals(rpcCalls, 1);
@@ -1064,7 +1068,7 @@ Deno.test("readDetail: one RPC per detail read — get_workspace_detail, nothing
 	}]);
 });
 
-Deno.test("readDetail: the payout block maps the rule, the vault wallet and the members' stakes", async () => {
+test("readDetail: the payout block maps the rule, the vault wallet and the members' stakes", async () => {
 	const { detail } = await readStubbed(rawTeamDetail(true));
 	assert(detail);
 	const payout = detail.payout;
@@ -1080,7 +1084,7 @@ Deno.test("readDetail: the payout block maps the rule, the vault wallet and the 
 	]]);
 });
 
-Deno.test("readDetail: a member without manage_finances receives no payout block", async () => {
+test("readDetail: a member without manage_finances receives no payout block", async () => {
 	const { detail } = await readStubbed(rawTeamDetail(false));
 	assert(detail);
 	assertStrictEquals(detail.payout, null);
@@ -1091,7 +1095,7 @@ Deno.test("readDetail: a member without manage_finances receives no payout block
 	]);
 });
 
-Deno.test("readDetail: payout readiness per member and per pending invite, exactly as the read answered (M4)", async () => {
+test("readDetail: payout readiness per member and per pending invite, exactly as the read answered (M4)", async () => {
 	const raw = rawTeamDetail(false);
 	raw.members = [
 		{ ...raw.members[0], payout_ready: true },
@@ -1135,7 +1139,7 @@ Deno.test("readDetail: payout readiness per member and per pending invite, exact
 	assertEquals(plain.members.map((m) => m.payoutReady), [null, null]);
 });
 
-Deno.test("readDetail: engagements carry slugs and faces, never a user id", async () => {
+test("readDetail: engagements carry slugs and faces, never a user id", async () => {
 	const { detail } = await readStubbed(rawTeamDetail(true));
 	assert(detail);
 	assertEquals(detail.engagements.length, 1);
@@ -1180,7 +1184,7 @@ function rawDraftTeam(capabilities: string[], self: "u-owner" | "u-lead" = "u-le
 	};
 }
 
-Deno.test("readDetail: a plain member reads no money movement and no step they cannot act on", async () => {
+test("readDetail: a plain member reads no money movement and no step they cannot act on", async () => {
 	const { detail } = await readStubbed(rawDraftTeam(["view_analytics"]));
 	assert(detail);
 	assertEquals(detail.activity.map((a) => a.kind), ["member"]);
@@ -1195,7 +1199,7 @@ Deno.test("readDetail: a plain member reads no money movement and no step they c
 	assertEquals(detail.setup.filter((s) => s.actionable), []);
 });
 
-Deno.test("readDetail: a finance holder reads the money movements; steps follow the viewer's rights", async () => {
+test("readDetail: a finance holder reads the money movements; steps follow the viewer's rights", async () => {
 	const { detail } = await readStubbed(rawDraftTeam(["manage_finances", "manage_settings"]));
 	assert(detail);
 	assertEquals(detail.activity.map((a) => a.kind), ["member", "money"]);
@@ -1210,7 +1214,7 @@ Deno.test("readDetail: a finance holder reads the money movements; steps follow 
 	]);
 });
 
-Deno.test("readDetail: only the owner is offered the owner's identity check, in their own settings", async () => {
+test("readDetail: only the owner is offered the owner's identity check, in their own settings", async () => {
 	const owner = await readStubbed(rawDraftTeam(["manage_finances", "manage_settings"], "u-owner"));
 	assert(owner.detail);
 	const step = owner.detail.setup.find((s) => s.id === "verification")!;
@@ -1392,7 +1396,7 @@ function rawBusinessDetail(viewer: BusinessViewer): RawDetail {
 	};
 }
 
-Deno.test("readDetail (business): one RPC per detail read — the spend facts ride the console read", async () => {
+test("readDetail (business): one RPC per detail read — the spend facts ride the console read", async () => {
 	for (const viewer of ["owner", "admin", "member", "spender"] as const) {
 		const { res, rpcCalls, rpcArgs } = await readStubbed(rawBusinessDetail(viewer), "business");
 		assert(res.ok, viewer);
@@ -1404,7 +1408,7 @@ Deno.test("readDetail (business): one RPC per detail read — the spend facts ri
 	}
 });
 
-Deno.test("readDetail (business): the owner reads every envelope, the tiles in every currency, the flags", async () => {
+test("readDetail (business): the owner reads every envelope, the tiles in every currency, the flags", async () => {
 	const { detail } = await readStubbed(rawBusinessDetail("owner"), "business");
 	assert(detail?.spend);
 	assertEquals(detail.spend.limits.map((l) => [l.handle, l.limitMinor, l.remainingMinor]), [
@@ -1427,7 +1431,7 @@ Deno.test("readDetail (business): the owner reads every envelope, the tiles in e
 	assert(detail.kyb?.connectOnboardingUrl?.startsWith("/api/finance/connect/refresh?"));
 });
 
-Deno.test("readDetail (business): the setup steps ride the read's funded and limits_offered facts (BU6)", async () => {
+test("readDetail (business): the setup steps ride the read's funded and limits_offered facts (BU6)", async () => {
 	const free = await readStubbed(rawBusinessDetail("owner"), "business");
 	assert(free.detail);
 	// Business Free: no spending-rules step; funded, verified, two members and active — all done.
@@ -1457,7 +1461,7 @@ Deno.test("readDetail (business): the setup steps ride the read's funded and lim
 	]);
 });
 
-Deno.test("readDetail (business): an admin decides and edits but cannot pay or start KYB", async () => {
+test("readDetail (business): an admin decides and edits but cannot pay or start KYB", async () => {
 	const { detail } = await readStubbed(rawBusinessDetail("admin"), "business");
 	assert(detail?.viewerCan);
 	const can = detail.viewerCan;
@@ -1472,7 +1476,7 @@ Deno.test("readDetail (business): an admin decides and edits but cannot pay or s
 	assertEquals(detail.archiveBlockers, []);
 });
 
-Deno.test("readDetail (business): a plain member sees no envelope, no queue, nobody's ceiling", async () => {
+test("readDetail (business): a plain member sees no envelope, no queue, nobody's ceiling", async () => {
 	const { detail } = await readStubbed(rawBusinessDetail("member"), "business");
 	assert(detail);
 	assertStrictEquals(detail.spend, null);
@@ -1482,7 +1486,7 @@ Deno.test("readDetail (business): a plain member sees no envelope, no queue, nob
 	assertEquals(detail.moneyTiles.length, 2);
 });
 
-Deno.test("readDetail (business): a member who may spend reads only their own envelope", async () => {
+test("readDetail (business): a member who may spend reads only their own envelope", async () => {
 	const { detail } = await readStubbed(rawBusinessDetail("spender"), "business");
 	assert(detail?.spend);
 	assertEquals(detail.spend.limits.map((l) => [l.memberId, l.spentMinor, l.usedFraction]), [
@@ -1496,7 +1500,7 @@ Deno.test("readDetail (business): a member who may spend reads only their own en
 	assert(detail.viewerCan?.requestSpend && !detail.viewerCan.decide);
 });
 
-Deno.test("readDetail (business): the manager headroom and the envelope flag are the read's (BU7)", async () => {
+test("readDetail (business): the manager headroom and the envelope flag are the read's (BU7)", async () => {
 	const owner = rawBusinessDetail("owner");
 	const read = await readStubbed({
 		...owner,
@@ -1523,7 +1527,7 @@ Deno.test("readDetail (business): the manager headroom and the envelope flag are
 	assertStrictEquals((await readStubbed(owner, "business")).detail?.managers, null);
 });
 
-Deno.test("readDetail (team): no business blocks", async () => {
+test("readDetail (team): no business blocks", async () => {
 	const { detail } = await readStubbed(rawTeamDetail(true));
 	assert(detail);
 	assertEquals([detail.moneyTiles, detail.viewerCan, detail.kyb], [[], null, null]);
@@ -1532,7 +1536,7 @@ Deno.test("readDetail (team): no business blocks", async () => {
 	assertStrictEquals(stray.detail?.managers, null);
 });
 
-Deno.test("readDetail (team): seats map as the read gives them; a drifted or absent shape is null", async () => {
+test("readDetail (team): seats map as the read gives them; a drifted or absent shape is null", async () => {
 	const capped = await readStubbed({ ...rawTeamDetail(false), seats: { used: 5, limit: 15 } });
 	assertEquals(capped.detail?.seats, { used: 5, limit: 15 });
 	const unlimited = await readStubbed({ ...rawTeamDetail(false), seats: { used: 3, limit: null } });
@@ -1543,7 +1547,7 @@ Deno.test("readDetail (team): seats map as the read gives them; a drifted or abs
 	assertStrictEquals(absent.detail?.seats, null);
 });
 
-Deno.test("readDetail (team): the archive blockers ride the read, so Settings shows them first (C6)", async () => {
+test("readDetail (team): the archive blockers ride the read, so Settings shows them first (C6)", async () => {
 	const raw: RawDetail = {
 		...rawTeamDetail(true),
 		archive_blockers: [
@@ -1562,7 +1566,7 @@ Deno.test("readDetail (team): the archive blockers ride the read, so Settings sh
 	assertStrictEquals(detail.restoreTarget, null);
 });
 
-Deno.test("readDetail: the restore target is read only while archived; the publish step is the roster's", async () => {
+test("readDetail: the restore target is read only while archived; the publish step is the roster's", async () => {
 	const archived = (target: unknown) => ({
 		...rawTeamDetail(true),
 		entity_status: "archived",
@@ -1590,7 +1594,7 @@ Deno.test("readDetail: the restore target is read only while archived; the publi
 	assertStrictEquals(active.detail?.restoreTarget, null);
 });
 
-Deno.test("statusRefusal: a team's two archive refusals reach Settings as typed codes", () => {
+test("statusRefusal: a team's two archive refusals reach Settings as typed codes", () => {
 	const escrow = statusRefusal({
 		code: "55000",
 		message: "status: money is held in escrow for this team — let it release first",
@@ -1653,7 +1657,7 @@ Deno.test("statusRefusal: a team's two archive refusals reach Settings as typed 
 	assertEquals([other.status, other.details], [422, undefined]);
 });
 
-Deno.test("statusRefusal: a restore that names the wrong target says where it lands", () => {
+test("statusRefusal: a restore that names the wrong target says where it lands", () => {
 	const res = statusRefusal({
 		code: "22023",
 		message:
@@ -1669,7 +1673,7 @@ Deno.test("statusRefusal: a restore that names the wrong target says where it la
 	);
 });
 
-Deno.test("statusRefusal (#720): a Publish refused for an unfinished profile names the part and its editor", () => {
+test("statusRefusal (#720): a Publish refused for an unfinished profile names the part and its editor", () => {
 	const next = {
 		key: "brand_mark",
 		label: "Upload the brand mark",
@@ -1693,7 +1697,7 @@ Deno.test("statusRefusal (#720): a Publish refused for an unfinished profile nam
 	);
 });
 
-Deno.test("readDetail (#720): what a draft must finish before Publish is read only while it is a draft", async () => {
+test("readDetail (#720): what a draft must finish before Publish is read only while it is a draft", async () => {
 	const next = { key: "headline", label: "Write a headline", href: "/teams/fern/profile#headline" };
 	const draft = await readStubbed({
 		...rawTeamDetail(true),

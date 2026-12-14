@@ -17,6 +17,7 @@ import {
 	simulationFacts,
 	simulationOutcome,
 } from "./simulation.ts";
+import { test } from "@projective/testing";
 
 /**
  * booking-commits — with the owner's buyer simulation armed (Decision #217 (j)), pressing every CTA a
@@ -120,7 +121,7 @@ function reset(): void {
 }
 // #endregion
 
-Deno.test("simulation: no CTA reaches basket, checkout, booking or services", async () => {
+test("simulation: no CTA reaches basket, checkout, booking or services", async () => {
 	reset();
 	seedSimulation(FACTS);
 	try {
@@ -143,7 +144,7 @@ Deno.test("simulation: no CTA reaches basket, checkout, booking or services", as
 	}
 });
 
-Deno.test("simulation off: the same commits reach their real endpoints", async () => {
+test("simulation off: the same commits reach their real endpoints", async () => {
 	reset();
 	try {
 		const seen = await recordingFetch(async () => {

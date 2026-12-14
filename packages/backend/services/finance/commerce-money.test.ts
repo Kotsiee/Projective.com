@@ -7,6 +7,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { FxRateTable } from "@projective/types/finance";
 import { projectorFor } from "./commerce-money.ts";
+import { test } from "@projective/testing";
 
 const FEED = "openexchangerates";
 const NOW = "2026-11-27T12:00:00.000Z";
@@ -30,7 +31,7 @@ const TABLE: FxRateTable = {
 const gbp = projectorFor("GBP", TABLE);
 
 // #region C13: aggregates
-Deno.test("C13: a currency with no rate is named in excluded, never added and never dropped", () => {
+test("C13: a currency with no rate is named in excluded, never added and never dropped", () => {
 	const total = gbp.aggregate([
 		{ minor: 1_000, currency: "GBP" },
 		{ minor: 1_270, currency: "USD" },
@@ -43,7 +44,7 @@ Deno.test("C13: a currency with no rate is named in excluded, never added and ne
 	assertEquals(total.origin, null, "a sum of several currencies has no origin");
 });
 
-Deno.test("C13: a sum held only in the display currency is exact, not an estimate", () => {
+test("C13: a sum held only in the display currency is exact, not an estimate", () => {
 	const total = gbp.aggregate([{ minor: 1_000, currency: "GBP" }, { minor: 250, currency: "gbp" }]);
 	assertEquals(
 		[total.minor, total.estimated, total.asOf, total.stale, total.excluded, total.origin],
@@ -53,7 +54,7 @@ Deno.test("C13: a sum held only in the display currency is exact, not an estimat
 	assertEquals(gbp.aggregate([]).estimated, false);
 });
 
-Deno.test("C13: each currency is summed where it is held and converted once", () => {
+test("C13: each currency is summed where it is held and converted once", () => {
 	// Three one-cent lines: converted one by one each rounds to 1p (3p); summed first, 3¢ is 2p.
 	const total = gbp.aggregate([1, 1, 1].map((minor) => ({ minor, currency: "USD" })));
 	assertEquals(total.minor, 2);
@@ -67,7 +68,7 @@ Deno.test("C13: each currency is summed where it is held and converted once", ()
 	]);
 });
 
-Deno.test("C13: a stale rate marks the total stale, and asOf is the oldest rate used", () => {
+test("C13: a stale rate marks the total stale, and asOf is the oldest rate used", () => {
 	const total = gbp.aggregate([
 		{ minor: 1_270, currency: "USD" },
 		{ minor: 1_170, currency: "EUR" },
@@ -82,7 +83,7 @@ Deno.test("C13: a stale rate marks the total stale, and asOf is the oldest rate 
 	assertEquals([fresh.stale, fresh.asOf], [false, HOUR_AGO], "the older of two fresh rates");
 });
 
-Deno.test("C13: a combined figure carries every part's marks; a part in another currency is never added", () => {
+test("C13: a combined figure carries every part's marks; a part in another currency is never added", () => {
 	const held = gbp.aggregate([{ minor: 1_270, currency: "USD" }, { minor: 9, currency: "JPY" }]);
 	const exact = gbp.aggregate([{ minor: 500, currency: "GBP" }]);
 	const capital = gbp.combine([held, exact]);
@@ -101,7 +102,7 @@ Deno.test("C13: a combined figure carries every part's marks; a part in another 
 // #endregion
 
 // #region C6: a converted price states its rate's age
-Deno.test("C6: a converted price carries the age, provider and staleness of the rate it used", () => {
+test("C6: a converted price carries the age, provider and staleness of the rate it used", () => {
 	const fresh = gbp.price(1_270, "USD");
 	assertEquals(fresh.minor, 1_000);
 	assertEquals(fresh.origin, {
@@ -123,7 +124,7 @@ Deno.test("C6: a converted price carries the age, provider and staleness of the 
 // #endregion
 
 // #region C9: every origin's rate, at four significant figures
-Deno.test("C9: NGN's rate label keeps four significant figures, not four decimal places", () => {
+test("C9: NGN's rate label keeps four significant figures, not four decimal places", () => {
 	const s = gbp.settlementFor([gbp.price(198_000, "NGN")]);
 	assertEquals(s.rateLabel, "1 NGN = 0.0005051 GBP");
 	assertEquals(s.rates, [{ currency: "NGN", rate: 1 / 1980, label: "1 NGN = 0.0005051 GBP" }]);
@@ -132,7 +133,7 @@ Deno.test("C9: NGN's rate label keeps four significant figures, not four decimal
 	assertEquals(s.asOfLabel, "1 Aug 2026 00:00 UTC");
 });
 
-Deno.test("C9: every origin currency gets its own rate; the oldest observation is the one stated", () => {
+test("C9: every origin currency gets its own rate; the oldest observation is the one stated", () => {
 	const s = gbp.settlementFor([
 		gbp.price(1_270, "USD"),
 		gbp.price(198_000, "NGN"),
@@ -144,7 +145,7 @@ Deno.test("C9: every origin currency gets its own rate; the oldest observation i
 	assertEquals([s.fxAsOf, s.stale, s.provider], [SEEDED, true, "seed"]);
 });
 
-Deno.test("C9: a same-currency checkout quotes no rate at all", () => {
+test("C9: a same-currency checkout quotes no rate at all", () => {
 	const s = gbp.settlementFor([gbp.price(100, "GBP"), gbp.derived(300)]);
 	assertEquals(
 		[s.fxRate, s.rateLabel, s.asOfLabel, s.originCurrency, s.rates, s.stale, s.provider],
@@ -154,7 +155,7 @@ Deno.test("C9: a same-currency checkout quotes no rate at all", () => {
 // #endregion
 
 // #region C12: the viewer's locale
-Deno.test("C12: every figure and rate is written in the viewer's locale", () => {
+test("C12: every figure and rate is written in the viewer's locale", () => {
 	const de = projectorFor("GBP", TABLE, "de-DE");
 	assertEquals(de.locale, "de-DE");
 	assertEquals(
@@ -172,7 +173,7 @@ Deno.test("C12: every figure and rate is written in the viewer's locale", () => 
 	assert(de.aggregate([{ minor: 1_270, currency: "USD" }]).display.includes("10,00"));
 });
 
-Deno.test("C12: an absent or unknown locale writes in en-GB", () => {
+test("C12: an absent or unknown locale writes in en-GB", () => {
 	for (const locale of [undefined, null, "", "xx-YY", "not a locale"]) {
 		const p = projectorFor("GBP", TABLE, locale);
 		assertEquals([p.locale, p.derived(123_456).display], ["en-GB", "£1,234.56"], String(locale));

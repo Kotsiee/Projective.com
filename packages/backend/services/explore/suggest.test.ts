@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { suggestFrom, trendingTerms } from "./suggest.ts";
 import type { ExploreItem, ProfileItem, ServiceItem } from "@projective/types/explore";
+import { test } from "@projective/testing";
 
 /**
  * The typeahead's matching contract: prefix, not substring; a phrase prefix outranks a word prefix;
@@ -51,7 +52,7 @@ const corpus: ExploreItem[] = [
 ];
 // #endregion
 
-Deno.test("a phrase prefix outranks a word prefix, and a mid-word match is not a match", () => {
+test("a phrase prefix outranks a word prefix, and a mid-word match is not a match", () => {
 	const s = suggestFrom(corpus, { q: "bran", scope: "all" }, NOW);
 	assertEquals(s.hits.map((h) => h.id), ["sv-refresh", "sv-zebra"]);
 	assertEquals(s.terms[0], { label: "Branding", kind: "category", count: 3 });
@@ -59,7 +60,7 @@ Deno.test("a phrase prefix outranks a word prefix, and a mid-word match is not a
 	assertEquals(suggestFrom(corpus, { q: "ebra", scope: "all" }, NOW).hits, []);
 });
 
-Deno.test("an @ query searches handles only", () => {
+test("an @ query searches handles only", () => {
 	const s = suggestFrom(corpus, { q: "@br", scope: "all" }, NOW);
 	assertEquals(s.hits, []);
 	assertEquals(s.terms, []);
@@ -67,18 +68,18 @@ Deno.test("an @ query searches handles only", () => {
 	assertEquals(suggestFrom(corpus, { q: "@", scope: "all" }, NOW).handles, []);
 });
 
-Deno.test("a listing scope has no people section", () => {
+test("a listing scope has no people section", () => {
 	assertEquals(suggestFrom(corpus, { q: "bra", scope: "services" }, NOW).handles, []);
 });
 
-Deno.test("an empty query answers with trending only, recent listings first", () => {
+test("an empty query answers with trending only, recent listings first", () => {
 	const s = suggestFrom(corpus, { q: "  ", scope: "all" }, NOW);
 	assertEquals(s.hits, []);
 	assertEquals(s.trending, ["Branding", "Figma"]);
 	assertEquals(trendingTerms([person("old", "Old Hand")], NOW), ["Figma"]);
 });
 
-Deno.test("trending items' topics lead, in activity order; out-of-scope ids are ignored", () => {
+test("trending items' topics lead, in activity order; out-of-scope ids are ignored", () => {
 	const s = suggestFrom(corpus, { q: "", scope: "all" }, NOW, ["juno", "gone"]);
 	assertEquals(s.trending, ["Figma", "Branding"]);
 	const services = suggestFrom(corpus, { q: "", scope: "services" }, NOW, ["juno"]);

@@ -13,6 +13,7 @@ import {
 	projectHrefOf,
 	projectsOnPage,
 } from "./entity-agenda.ts";
+import { test } from "@projective/testing";
 
 const H = 3_600_000;
 
@@ -25,7 +26,7 @@ const SCOPE = {
 	projects: [{ id: "prj-a", title: "Monarch" }, { id: "prj-b", title: "Halcyon" }],
 };
 
-Deno.test("entityKindOf: deadlines, milestones and points in time are dates; spans are sessions", () => {
+test("entityKindOf: deadlines, milestones and points in time are dates; spans are sessions", () => {
 	assertEquals(entityKindOf(entry("d", { kind: "deadline" })), "dates");
 	assertEquals(entityKindOf(entry("m", { kind: "milestone" })), "dates");
 	assertEquals(entityKindOf(entry("r", { kind: "general", end: 10 * H })), "dates");
@@ -33,7 +34,7 @@ Deno.test("entityKindOf: deadlines, milestones and points in time are dates; spa
 	assertEquals(entityKindOf(entry("g", { kind: "general" })), "sessions");
 });
 
-Deno.test("kindGroupsOnPage offers only the kinds present, dates first", () => {
+test("kindGroupsOnPage offers only the kinds present, dates first", () => {
 	assertEquals(kindGroupsOnPage([entry("s")]), ["sessions"]);
 	assertEquals(kindGroupsOnPage([entry("s"), entry("d", { kind: "deadline" })]), [
 		"dates",
@@ -41,7 +42,7 @@ Deno.test("kindGroupsOnPage offers only the kinds present, dates first", () => {
 	]);
 });
 
-Deno.test("groupByProject leads with the entity's own entries and keeps row order", () => {
+test("groupByProject leads with the entity's own entries and keeps row order", () => {
 	const rows = [
 		entry("1", { projectId: "prj-b" }),
 		entry("2"),
@@ -56,7 +57,7 @@ Deno.test("groupByProject leads with the entity's own entries and keeps row orde
 	]);
 });
 
-Deno.test("projectsOnPage lists what is on the page, own first, then the scope's order", () => {
+test("projectsOnPage lists what is on the page, own first, then the scope's order", () => {
 	const events = [
 		entry("1", { projectId: "prj-b" }),
 		entry("2", { projectId: "prj-x" }),
@@ -69,7 +70,7 @@ Deno.test("projectsOnPage lists what is on the page, own first, then the scope's
 	]);
 });
 
-Deno.test("entryStatusOf: overdue deadlines, tentative dates, cancelled anything; sessions say nothing", () => {
+test("entryStatusOf: overdue deadlines, tentative dates, cancelled anything; sessions say nothing", () => {
 	const now = 12 * H;
 	assertEquals(entryStatusOf(entry("d", { kind: "deadline", start: 11 * H, end: 11 * H }), now), {
 		label: "Overdue",
@@ -90,7 +91,7 @@ Deno.test("entryStatusOf: overdue deadlines, tentative dates, cancelled anything
 	assertEquals(entryStatusOf(entry("s", { start: 1 * H, end: 2 * H }), now), null);
 });
 
-Deno.test("entityRowActions: authoring rows only on the entity's own entries its manager hosts", () => {
+test("entityRowActions: authoring rows only on the entity's own entries its manager hosts", () => {
 	const own = entry("o", { viewerIsMember: true, viewerIsHost: true });
 	assertEquals(entityRowActions(own, true), ["view", "edit", "copy", "delete"]);
 	assertEquals(entityRowActions(own, false), ["view", "copy"]);
@@ -102,20 +103,20 @@ Deno.test("entityRowActions: authoring rows only on the entity's own entries its
 	assertEquals(entityRowActions(entry("m", { viewerIsMember: true }), true), ["view", "copy"]);
 });
 
-Deno.test("effectiveAuthoring: the dev axis overrides the real capability both ways", () => {
+test("effectiveAuthoring: the dev axis overrides the real capability both ways", () => {
 	assertEquals(effectiveAuthoring(false, "manager"), true);
 	assertEquals(effectiveAuthoring(true, "member"), false);
 	assertEquals(effectiveAuthoring(true, "auto"), true);
 	assertEquals(effectiveAuthoring(false, undefined), false);
 });
 
-Deno.test("projectHrefOf and entryLinkOf build the addresses the menu opens and copies", () => {
+test("projectHrefOf and entryLinkOf build the addresses the menu opens and copies", () => {
 	assertEquals(projectHrefOf({ projectId: "prj-a" }), "/projects/prj-a");
 	assertEquals(projectHrefOf({}), null);
 	assertEquals(entryLinkOf("/teams/nova/calendar", "abc"), "/teams/nova/calendar?event=abc");
 });
 
-Deno.test("entriesOnDay keeps spans touching the day and points inside it, in start order", () => {
+test("entriesOnDay keeps spans touching the day and points inside it, in start order", () => {
 	const day = [24 * H, 48 * H] as const;
 	const rows = [
 		entry("late", { start: 30 * H, end: 31 * H }),

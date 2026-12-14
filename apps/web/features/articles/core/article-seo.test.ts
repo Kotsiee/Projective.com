@@ -9,6 +9,7 @@ import {
 	articlesIndexMeta,
 	articlesIndexTitle,
 } from "./article-seo.ts";
+import { test } from "@projective/testing";
 
 /**
  * The `<head>` and structured data of the article surfaces (P6): one canonical per page (an article
@@ -27,7 +28,7 @@ function node(graph: { "@graph": Array<Record<string, unknown>> }, type: string)
 	return found;
 }
 
-Deno.test("index titles name the filter and the page", () => {
+test("index titles name the filter and the page", () => {
 	assertEquals(articlesIndexTitle({ topics: [], page: 1 }), "Articles");
 	assertEquals(
 		articlesIndexTitle({ topics: ["value-pricing"], page: 1 }),
@@ -39,7 +40,7 @@ Deno.test("index titles name the filter and the page", () => {
 	);
 });
 
-Deno.test("page 1 of a filtered view is canonical at /articles and leads with the lead's cover", async () => {
+test("page 1 of a filtered view is canonical at /articles and leads with the lead's cover", async () => {
 	const result = await EditorialArticlesBackendService.index(
 		{ topics: ["value-pricing"], page: 1 },
 		fixture,
@@ -65,7 +66,7 @@ Deno.test("page 1 of a filtered view is canonical at /articles and leads with th
 	assertEquals(crumbs.map((c) => c.item), [`${ORIGIN}/`, `${ORIGIN}/articles`]);
 });
 
-Deno.test("a later index page is its own canonical, in the head and in the CollectionPage", async () => {
+test("a later index page is its own canonical, in the head and in the CollectionPage", async () => {
 	const result = await EditorialArticlesBackendService.index({ topics: [], page: 1 }, fixture);
 	assert(result.ok && result.data);
 	assertEquals(articlesIndexCanonicalPath({ topics: [], page: 1 }), "/articles");
@@ -89,7 +90,7 @@ Deno.test("a later index page is its own canonical, in the head and in the Colle
 	assertEquals((page.breadcrumb as { "@id": string })["@id"], crumbs["@id"]);
 });
 
-Deno.test("an article: one canonical, an article OG block, and an Article with author, image and count", async () => {
+test("an article: one canonical, an article OG block, and an Article with author, image and count", async () => {
 	const result = await EditorialArticlesBackendService.article("no-hold-no-work", fixture);
 	assert(result.ok && result.data);
 	const meta = articleMeta(result.data, ORIGIN);

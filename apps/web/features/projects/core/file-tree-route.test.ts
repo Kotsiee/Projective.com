@@ -9,6 +9,7 @@ import {
 	selectionOfSearch,
 	selectionTitle,
 } from "./file-tree-route.ts";
+import { test } from "@projective/testing";
 
 const ROUTES: FileChannelRoutes = { "room-general": "room-general", "room-stage": "stg-brand" };
 
@@ -23,7 +24,7 @@ const CHANNELS = {
 	dms: [{ chatId: "d1" }],
 };
 
-Deno.test("fileChannelRoutes routes the discussion by `discussion`, a stage by its slug, the rest by id", () => {
+test("fileChannelRoutes routes the discussion by `discussion`, a stage by its slug, the rest by id", () => {
 	const routes = fileChannelRoutes(
 		{ format: "pipeline", structure: "standard", channels: CHANNELS } as never,
 	);
@@ -33,7 +34,7 @@ Deno.test("fileChannelRoutes routes the discussion by `discussion`, a stage by i
 	assertEquals(roomOfRef(routes, "unknown"), "unknown");
 });
 
-Deno.test("fileChannelRoutes gives a Task's root stage room the discussion address", () => {
+test("fileChannelRoutes gives a Task's root stage room the discussion address", () => {
 	const routes = fileChannelRoutes(
 		{ format: "one_off", structure: "single_task", channels: CHANNELS } as never,
 	);
@@ -41,7 +42,7 @@ Deno.test("fileChannelRoutes gives a Task's root stage room the discussion addre
 	assertEquals(routes.g1, "g1");
 });
 
-Deno.test("selectionOfSearch reads all, the project node, and a channel by its route ref", () => {
+test("selectionOfSearch reads all, the project node, and a channel by its route ref", () => {
 	assertEquals(selectionOfSearch(""), { kind: "all" });
 	assertEquals(selectionOfSearch("?in="), { kind: "all" });
 	assertEquals(selectionOfSearch("?in=project"), { kind: "project" });
@@ -51,7 +52,7 @@ Deno.test("selectionOfSearch reads all, the project node, and a channel by its r
 	});
 });
 
-Deno.test("searchWithSelection writes the route ref and keeps every other parameter", () => {
+test("searchWithSelection writes the route ref and keeps every other parameter", () => {
 	assertEquals(
 		searchWithSelection("?tkv=t1", { kind: "channel", id: "room-stage" }, ROUTES),
 		"?tkv=t1&in=stg-brand",
@@ -61,7 +62,7 @@ Deno.test("searchWithSelection writes the route ref and keeps every other parame
 	assertEquals(searchWithSelection("", { kind: "project" }), "?in=project");
 });
 
-Deno.test("selectionHref addresses a node from a channel's own Files route", () => {
+test("selectionHref addresses a node from a channel's own Files route", () => {
 	assertEquals(selectionHref("prj-x", { kind: "all" }, ROUTES), "/projects/prj-x/files");
 	assertEquals(
 		selectionHref("prj-x", { kind: "project" }, ROUTES),
@@ -74,7 +75,7 @@ Deno.test("selectionHref addresses a node from a channel's own Files route", () 
 	assertEquals(selectionHref("prj-x", { kind: "channel", id: "room-gone" }, ROUTES), null);
 });
 
-Deno.test("selectionTitle names the node in view", () => {
+test("selectionTitle names the node in view", () => {
 	const channels = [{ id: "room-stage", name: "Brand identity", kind: "stage" as const, count: 3 }];
 	assertEquals(selectionTitle({ kind: "all" }, channels), "All files");
 	assertEquals(selectionTitle({ kind: "project" }, channels), "Project files");
@@ -82,7 +83,7 @@ Deno.test("selectionTitle names the node in view", () => {
 	assertEquals(selectionTitle({ kind: "channel", id: "room-gone" }, channels), "Channel files");
 });
 
-Deno.test("sameSelection compares nodes, a channel by its room", () => {
+test("sameSelection compares nodes, a channel by its room", () => {
 	assertEquals(sameSelection({ kind: "all" }, { kind: "all" }), true);
 	assertEquals(sameSelection({ kind: "channel", id: "a" }, { kind: "channel", id: "a" }), true);
 	assertEquals(sameSelection({ kind: "channel", id: "a" }, { kind: "channel", id: "b" }), false);

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { type ProjectNavActivity, QUIET_NAV_ACTIVITY } from "../types/projects-types.ts";
 import { currentNavView, navViewOf, viewStatusOf } from "./nav-activity-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The lane's activity marks, pinned: a figure only where the number is the news, a dot everywhere
@@ -18,7 +19,7 @@ const busy: ProjectNavActivity = {
 	members: { count: 4 },
 };
 
-Deno.test("a quiet viewer gets no mark on any view", () => {
+test("a quiet viewer gets no mark on any view", () => {
 	for (
 		const view of [
 			"overview",
@@ -34,7 +35,7 @@ Deno.test("a quiet viewer gets no mark on any view", () => {
 	}
 });
 
-Deno.test("discussion counts cap at 9+ and speak the figure", () => {
+test("discussion counts cap at 9+ and speak the figure", () => {
 	assertEquals(viewStatusOf("discussion", busy), {
 		label: "9+ unread messages",
 		count: "9+",
@@ -46,27 +47,27 @@ Deno.test("discussion counts cap at 9+ and speak the figure", () => {
 	);
 });
 
-Deno.test("submissions and members are figures; the rest are dots", () => {
+test("submissions and members are figures; the rest are dots", () => {
 	assertEquals(viewStatusOf("submissions", busy)?.count, "1");
 	assertEquals(viewStatusOf("members", busy)?.count, "4");
 	assertEquals(viewStatusOf("overview", busy)?.count, null);
 	assertEquals(viewStatusOf("files", busy)?.count, null);
 });
 
-Deno.test("board and timeline tones map to distinct mark tones", () => {
+test("board and timeline tones map to distinct mark tones", () => {
 	assertEquals(viewStatusOf("board", busy)?.tone, "neutral");
 	assertEquals(viewStatusOf("board", { ...busy, board: { tone: "new" } })?.tone, "accent");
 	assertEquals(viewStatusOf("timeline", busy)?.tone, "alert");
 	assertEquals(viewStatusOf("timeline", { ...busy, timeline: { tone: "update" } })?.tone, "accent");
 });
 
-Deno.test("only lane views carry activity", () => {
+test("only lane views carry activity", () => {
 	assertEquals(navViewOf("discussion"), "discussion");
 	assertEquals(navViewOf("details"), null);
 	assertEquals(navViewOf("calendar"), null);
 });
 
-Deno.test("the current view is the first current link that is a lane view", () => {
+test("the current view is the first current link that is a lane view", () => {
 	const links = [{ key: "details" }, { key: "files" }, { key: "members" }];
 	assertEquals(currentNavView(links, (l) => l.key !== "members"), "files");
 	assertEquals(currentNavView(links, (l) => l.key === "details"), null);

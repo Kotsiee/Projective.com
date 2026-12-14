@@ -13,6 +13,8 @@ import {
 	toggleCarriedFile,
 	withTicketFiles,
 } from "./ticket-files.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /*
  * A ticket's own files and the two linked-project file flows (Decision #679). The save sends a diff,
@@ -39,14 +41,14 @@ function uuid(n: number): string {
 // #endregion
 
 // #region The save's diff
-Deno.test("a save sends only the files added and removed since the ticket was read", () => {
+test("a save sends only the files added and removed since the ticket was read", () => {
 	assertEquals(ticketAttachmentChange([held(A), held(B)], [held(B), held(C)]), {
 		attach: [C],
 		detach: [A],
 	});
 });
 
-Deno.test("an unchanged set, or a reordered one, changes nothing", () => {
+test("an unchanged set, or a reordered one, changes nothing", () => {
 	assertEquals(ticketAttachmentChange([held(A), held(B)], [held(B), held(A)]), {
 		attach: [],
 		detach: [],
@@ -54,7 +56,7 @@ Deno.test("an unchanged set, or a reordered one, changes nothing", () => {
 	assertEquals(ticketAttachmentChange([], []), { attach: [], detach: [] });
 });
 
-Deno.test("a row with no registry asset behind it is never attached or detached", () => {
+test("a row with no registry asset behind it is never attached or detached", () => {
 	const fixture = { assetId: null } as Pick<TicketAttachment, "assetId">;
 	assertEquals(ticketAttachmentChange([fixture], []), { attach: [], detach: [] });
 	assertEquals(ticketAttachmentChange([], [fixture, held(A)]), { attach: [A], detach: [] });
@@ -62,19 +64,19 @@ Deno.test("a row with no registry asset behind it is never attached or detached"
 // #endregion
 
 // #region Staging in the tab
-Deno.test("staged files come first, once each, as attached by the viewer", () => {
+test("staged files come first, once each, as attached by the viewer", () => {
 	const next = withTicketFiles([held(A)], [asset(B), asset(A), asset(B)], ME);
 	assertEquals(next.map((f) => f.assetId), [B, A]);
 	assertEquals(next[0].origin, "attached");
 	assertEquals(next[0].sender, ME);
 });
 
-Deno.test("an asset without its own assetId is staged under its id", () => {
+test("an asset without its own assetId is staged under its id", () => {
 	const bare = { id: C, assetId: undefined, name: "brief.pdf" } as unknown as AssetItem;
 	assertEquals(withTicketFiles([], [bare], ME)[0].assetId, C);
 });
 
-Deno.test("staging never takes a ticket past its ceiling", () => {
+test("staging never takes a ticket past its ceiling", () => {
 	const full = Array.from({ length: MAX_TICKET_ATTACHMENTS }, (_, i) => held(uuid(i)));
 	const next = withTicketFiles(full, [asset(A)], ME);
 	assertEquals(next.length, MAX_TICKET_ATTACHMENTS);
@@ -82,24 +84,24 @@ Deno.test("staging never takes a ticket past its ceiling", () => {
 // #endregion
 
 // #region Files to share on a linked create
-Deno.test("ticking keeps the ticket's order, and unticking removes only that file", () => {
+test("ticking keeps the ticket's order, and unticking removes only that file", () => {
 	const files = [{ id: A }, { id: B }, { id: C }];
 	assertEquals(toggleCarriedFile(files, [], C, true), [C]);
 	assertEquals(toggleCarriedFile(files, [C], A, true), [A, C]);
 	assertEquals(toggleCarriedFile(files, [A, C], A, false), [C]);
 });
 
-Deno.test("a tick against a file no longer listed is dropped", () => {
+test("a tick against a file no longer listed is dropped", () => {
 	assertEquals(toggleCarriedFile([{ id: A }], [B], A, true), [A]);
 });
 
-Deno.test("no more than the create door's cap is ever carried", () => {
+test("no more than the create door's cap is ever carried", () => {
 	const files = Array.from({ length: MAX_CARRIED_FILES + 2 }, (_, i) => ({ id: uuid(i) }));
 	const all = files.reduce<string[]>((ids, f) => toggleCarriedFile(files, ids, f.id, true), []);
 	assertEquals(all.length, MAX_CARRIED_FILES);
 });
 
-Deno.test("files travel only with a ticket, and only as many as the cap", () => {
+test("files travel only with a ticket, and only as many as the cap", () => {
 	const link = { projectSlug: "prj-p2pe33ne23", ticketSlug: "tkt-t2cket2345" };
 	assert(ProjectLinkSourceSchema.safeParse({ ...link, fileIds: [A, B] }).success);
 	assert(
@@ -111,7 +113,7 @@ Deno.test("files travel only with a ticket, and only as many as the cap", () => 
 	assert(!ProjectLinkSourceSchema.safeParse({ ...link, fileIds: ["not-a-uuid"] }).success);
 });
 
-Deno.test("a file offered to share is addressed by its files.items uuid", () => {
+test("a file offered to share is addressed by its files.items uuid", () => {
 	const file = { id: A, name: "brief.pdf", kind: "doc", sizeLabel: "2.4 MB" };
 	assert(LinkSourceFileSchema.safeParse(file).success);
 	assert(!LinkSourceFileSchema.safeParse({ ...file, id: "fil-abc" }).success);
@@ -119,7 +121,7 @@ Deno.test("a file offered to share is addressed by its files.items uuid", () => 
 // #endregion
 
 // #region Copy-back
-Deno.test("a copy-back's ticket is addressed by slugs, never a uuid (#88)", () => {
+test("a copy-back's ticket is addressed by slugs, never a uuid (#88)", () => {
 	const ticket = { projectSlug: "prj-p2pe33ne23", ticketSlug: "tkt-t2cket2345", title: "Logo" };
 	assert(CopyDeliverablesResultSchema.safeParse({ copied: 2, ticket }).success);
 	assert(CopyDeliverablesResultSchema.safeParse({ copied: 0, ticket: null }).success);
@@ -137,8 +139,8 @@ const TABLES_SQL = new URL(
 	import.meta.url,
 );
 
-Deno.test("the row schema names every column of projects.ticket_attachments, and only those", async () => {
-	const sql = (await Deno.readTextFile(TABLES_SQL)).replace(/\r\n/g, "\n");
+test("the row schema names every column of projects.ticket_attachments, and only those", async () => {
+	const sql = (await readFile(TABLES_SQL, "utf8")).replace(/\r\n/g, "\n");
 	const start = sql.indexOf("CREATE TABLE projects.ticket_attachments");
 	assert(start >= 0, "projects.ticket_attachments is no longer defined in 00000015");
 	const body = sql.slice(start, sql.indexOf("\n);", start));
@@ -148,8 +150,8 @@ Deno.test("the row schema names every column of projects.ticket_attachments, and
 	assertEquals(columns.sort(), Object.keys(TicketAttachmentRowSchema.shape).sort());
 });
 
-Deno.test("the origin enum matches the column's CHECK", async () => {
-	const sql = (await Deno.readTextFile(TABLES_SQL)).replace(/\r\n/g, "\n");
+test("the origin enum matches the column's CHECK", async () => {
+	const sql = (await readFile(TABLES_SQL, "utf8")).replace(/\r\n/g, "\n");
 	const start = sql.indexOf("CREATE TABLE projects.ticket_attachments");
 	const body = sql.slice(start, sql.indexOf("\n);", start));
 	for (const origin of TicketAttachmentOrigin.options) {

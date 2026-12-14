@@ -8,6 +8,7 @@ import {
 	SHARE_SEND_MAX,
 	toggleRecipient,
 } from "./share-select.ts";
+import { test } from "@projective/testing";
 
 const person = (id: string, name = id): RankedContact => ({
 	id,
@@ -23,7 +24,7 @@ const person = (id: string, name = id): RankedContact => ({
 	lastInteractionLabel: null,
 });
 
-Deno.test("select: a press adds or removes one person; past the cap it is refused", () => {
+test("select: a press adds or removes one person; past the cap it is refused", () => {
 	assertEquals(toggleRecipient([], "a"), { selected: ["a"], refused: null });
 	assertEquals(toggleRecipient(["a", "b"], "a"), { selected: ["b"], refused: null });
 	const full = Array.from({ length: SHARE_SEND_MAX }, (_, i) => `p${i}`);
@@ -32,14 +33,14 @@ Deno.test("select: a press adds or removes one person; past the cap it is refuse
 	assertEquals(over.refused, `Send to up to ${SHARE_SEND_MAX} people at a time.`);
 });
 
-Deno.test("select: chosen people a search leaves out are pinned ahead, in the order chosen", () => {
+test("select: chosen people a search leaves out are pinned ahead, in the order chosen", () => {
 	const known = new Map([["a", person("a")], ["c", person("c")]]);
 	assertEquals(pinnedPeople([person("b"), person("c")], ["a", "c"], known).map((p) => p.id), ["a"]);
 	assertEquals(pinnedPeople([person("a")], ["a"], known), []);
 	assertEquals(pinnedPeople([], ["z"], known), []);
 });
 
-Deno.test("grid: arrows move by one and by a row, clamped; other keys do nothing", () => {
+test("grid: arrows move by one and by a row, clamped; other keys do nothing", () => {
 	assertEquals(gridMove(0, "ArrowRight", 6, 4), 1);
 	assertEquals(gridMove(0, "ArrowLeft", 6, 4), 0);
 	assertEquals(gridMove(1, "ArrowDown", 6, 4), 5);
@@ -51,7 +52,7 @@ Deno.test("grid: arrows move by one and by a row, clamped; other keys do nothing
 	assertEquals(gridMove(0, "ArrowRight", 0, 4), null);
 });
 
-Deno.test("send: everyone reached is one toast; a refusal keeps who is left with the reason", () => {
+test("send: everyone reached is one toast; a refusal keeps who is left with the reason", () => {
 	assertEquals(sendLabel(3), "Send to 3");
 	const one = sendSummary([{ id: "a", name: "Ana", ok: true, message: null }]);
 	assertEquals(one, { sent: ["a"], failed: [], toast: "Sent to Ana", error: null });

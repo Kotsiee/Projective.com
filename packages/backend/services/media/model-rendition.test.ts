@@ -9,6 +9,7 @@ import {
 	textureMimeOf,
 } from "./model-rendition.ts";
 import { MediaRejectedError } from "./pipeline.ts";
+import { test } from "@projective/testing";
 
 /**
  * model-rendition_test — what a portfolio glTF model must be before it is published (Decision #688):
@@ -54,7 +55,7 @@ function rejects(bytes: Uint8Array, message: string): void {
 	assertEquals(error.message, message);
 }
 
-Deno.test("a GLB with an embedded texture passes and hands the texture to the gate", () => {
+test("a GLB with an embedded texture passes and hands the texture to the gate", () => {
 	const bin = new Uint8Array([...PNG]);
 	const model = glb({
 		...base,
@@ -71,7 +72,7 @@ Deno.test("a GLB with an embedded texture passes and hands the texture to the ga
 	assertStrictEquals(out.glb, model);
 });
 
-Deno.test("a texture's format is read from its bytes, not its declaration", () => {
+test("a texture's format is read from its bytes, not its declaration", () => {
 	const bin = new Uint8Array([...JPEG]);
 	const out = inspectGltf(glb({
 		...base,
@@ -82,7 +83,7 @@ Deno.test("a texture's format is read from its bytes, not its declaration", () =
 	assertEquals(out.textures[0].mime, "image/jpeg");
 });
 
-Deno.test("a self-contained .gltf is packed into one GLB the page loads without data: fetches", () => {
+test("a self-contained .gltf is packed into one GLB the page loads without data: fetches", () => {
 	const png64 = btoa(String.fromCharCode(...PNG));
 	const json = {
 		...base,
@@ -114,7 +115,7 @@ Deno.test("a self-contained .gltf is packed into one GLB the page loads without 
 	assertEquals([...bin.subarray(5, 7)], [2, 3]);
 });
 
-Deno.test("anything loaded from elsewhere is refused", () => {
+test("anything loaded from elsewhere is refused", () => {
 	rejects(
 		new TextEncoder().encode(JSON.stringify({ ...base, buffers: [{ uri: "mesh.bin" }] })),
 		MODEL_EXTERNAL,
@@ -127,7 +128,7 @@ Deno.test("anything loaded from elsewhere is refused", () => {
 	);
 });
 
-Deno.test("compressed geometry or textures are refused", () => {
+test("compressed geometry or textures are refused", () => {
 	rejects(glb({ ...base, extensionsUsed: ["KHR_draco_mesh_compression"] }), MODEL_COMPRESSED);
 	rejects(glb({ ...base, extensionsRequired: ["KHR_texture_basisu"] }), MODEL_COMPRESSED);
 	rejects(glb({ ...base, extensionsUsed: ["EXT_meshopt_compression"] }), MODEL_COMPRESSED);
@@ -144,14 +145,14 @@ Deno.test("compressed geometry or textures are refused", () => {
 	);
 });
 
-Deno.test("glTF 1.0, a model with no mesh, and junk are unreadable", () => {
+test("glTF 1.0, a model with no mesh, and junk are unreadable", () => {
 	rejects(glb({ asset: { version: "1.0" }, meshes: [{}] }), MODEL_UNREADABLE);
 	rejects(glb({ asset: { version: "2.0" } }), MODEL_UNREADABLE);
 	rejects(new TextEncoder().encode("not a model"), MODEL_UNREADABLE);
 	rejects(new Uint8Array([0x67, 0x6c, 0x54, 0x46, 1, 0, 0, 0, 12, 0, 0, 0]), MODEL_UNREADABLE);
 });
 
-Deno.test("a bufferView past its buffer is unreadable", () => {
+test("a bufferView past its buffer is unreadable", () => {
 	const bin = new Uint8Array([...PNG]);
 	rejects(
 		glb({
@@ -164,12 +165,12 @@ Deno.test("a bufferView past its buffer is unreadable", () => {
 	);
 });
 
-Deno.test("more textures than the gate screens is refused", () => {
+test("more textures than the gate screens is refused", () => {
 	const images = Array.from({ length: 17 }, () => ({ uri: "data:image/png;base64,AAAA" }));
 	rejects(glb({ ...base, images }), MODEL_TOO_MANY_TEXTURES);
 });
 
-Deno.test("textureMimeOf and isGltfName", () => {
+test("textureMimeOf and isGltfName", () => {
 	assertEquals(textureMimeOf(PNG), "image/png");
 	assertEquals(textureMimeOf(JPEG), "image/jpeg");
 	assertEquals(

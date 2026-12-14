@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { afterPanelLeaves, type HandoffClock } from "./overlay-handoff.ts";
+import { test } from "@projective/testing";
 
 /**
  * The drawer → dialog hand-off (Decision #123): the dialog opens only once the drawer's panel has left
@@ -37,7 +38,7 @@ function fakeClock() {
 }
 // #endregion
 
-Deno.test("hand-off: waits for the panel to leave, refocuses its opener, then opens the dialog", () => {
+test("hand-off: waits for the panel to leave, refocuses its opener, then opens the dialog", () => {
 	const { clock, advance } = fakeClock();
 	const log: string[] = [];
 	let mounted = true;
@@ -57,7 +58,7 @@ Deno.test("hand-off: waits for the panel to leave, refocuses its opener, then op
 	assertEquals(log, ["refocus", "open"], "once");
 });
 
-Deno.test("hand-off: a panel already gone hands off at once", () => {
+test("hand-off: a panel already gone hands off at once", () => {
 	const { clock, pending } = fakeClock();
 	const log: string[] = [];
 	afterPanelLeaves({
@@ -70,7 +71,7 @@ Deno.test("hand-off: a panel already gone hands off at once", () => {
 	assertEquals(pending(), 0);
 });
 
-Deno.test("hand-off: a panel that never leaves cannot strand the act — it hands off at the cap", () => {
+test("hand-off: a panel that never leaves cannot strand the act — it hands off at the cap", () => {
 	const { clock, advance } = fakeClock();
 	const log: string[] = [];
 	afterPanelLeaves({
@@ -86,7 +87,7 @@ Deno.test("hand-off: a panel that never leaves cannot strand the act — it hand
 	assertEquals(log, ["refocus", "open"]);
 });
 
-Deno.test("hand-off: cancelled mid-wait, nothing runs", () => {
+test("hand-off: cancelled mid-wait, nothing runs", () => {
 	const { clock, advance, pending } = fakeClock();
 	const log: string[] = [];
 	let mounted = true;

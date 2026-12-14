@@ -6,8 +6,9 @@ import {
 	stripeReturnOf,
 	withoutStripeReturn,
 } from "./stripe-flow.ts";
+import { test } from "@projective/testing";
 
-Deno.test("the deferred card form is setup mode, card-only and lowercases its currency", () => {
+test("the deferred card form is setup mode, card-only and lowercases its currency", () => {
 	assertEquals(cardSetupElementsOptions(" GBP "), {
 		mode: "setup",
 		currency: "gbp",
@@ -16,7 +17,7 @@ Deno.test("the deferred card form is setup mode, card-only and lowercases its cu
 	assertEquals(cardSetupElementsOptions("usd").allowedPaymentMethodTypes, ["card"]);
 });
 
-Deno.test("a setup return is read off the address; a malformed or status-less one is ignored", () => {
+test("a setup return is read off the address; a malformed or status-less one is ignored", () => {
 	const setup = new URLSearchParams(
 		"w=team%3Aabc&setup_intent=seti_123&setup_intent_client_secret=seti_123_secret_x&redirect_status=succeeded",
 	);
@@ -37,7 +38,7 @@ Deno.test("a setup return is read off the address; a malformed or status-less on
 	assertEquals(stripeReturnOf(new URLSearchParams("w=personal")), null);
 });
 
-Deno.test("stripping a return removes ONLY Stripe's params and keeps the wallet scope", () => {
+test("stripping a return removes ONLY Stripe's params and keeps the wallet scope", () => {
 	const url = new URL(
 		"https://app.test/wallet/transactions?w=team%3Aabc&display=GBP&setup_intent=seti_1&setup_intent_client_secret=s&redirect_status=succeeded&flow=90d#methods",
 	);
@@ -52,7 +53,7 @@ Deno.test("stripping a return removes ONLY Stripe's params and keeps the wallet 
 	assertEquals(withoutStripeReturn(untouched).href, untouched.href);
 });
 
-Deno.test("the return path is the page in view with its query, never a bare /wallet", () => {
+test("the return path is the page in view with its query, never a bare /wallet", () => {
 	assertEquals(
 		returnPathOf({ pathname: "/wallet", search: "?w=team:abc&display=GBP" }),
 		"/wallet?w=team:abc&display=GBP",

@@ -25,6 +25,8 @@ import {
 	findProjectSetup,
 	isOnboardingSim,
 } from "./setup-fixtures.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /** Every configuration an owner can actually open, resolved once. */
 function ownerSetups(): ProjectSetup[] {
@@ -34,7 +36,7 @@ function ownerSetups(): ProjectSetup[] {
 }
 
 // #region Reachability
-Deno.test("the corpus reaches every structure the setup form renders a section set for", () => {
+test("the corpus reaches every structure the setup form renders a section set for", () => {
 	const seen = new Set(ownerSetups().map((s) => s.structure));
 	for (const structure of ["standard", "one_off", "single_task", "single_stage"] as const) {
 		assert(
@@ -45,7 +47,7 @@ Deno.test("the corpus reaches every structure the setup form renders a section s
 	}
 });
 
-Deno.test("the corpus reaches a DRAFT engagement — the state View A is designed around", () => {
+test("the corpus reaches a DRAFT engagement — the state View A is designed around", () => {
 	const drafts = ownerSetups().filter((s) => s.status === "draft");
 	assert(
 		drafts.length > 0,
@@ -59,7 +61,7 @@ Deno.test("the corpus reaches a DRAFT engagement — the state View A is designe
 	);
 });
 
-Deno.test("the corpus reaches a session engagement, and its kind is resolved rather than guessed", () => {
+test("the corpus reaches a session engagement, and its kind is resolved rather than guessed", () => {
 	const sessions = ownerSetups().filter((s) => s.format === "session");
 	assert(
 		sessions.length > 0,
@@ -73,7 +75,7 @@ Deno.test("the corpus reaches a session engagement, and its kind is resolved rat
 	}
 });
 
-Deno.test("a Direct Deliverable is staffed by roles and takes no stages", () => {
+test("a Direct Deliverable is staffed by roles and takes no stages", () => {
 	const direct = ownerSetups().filter((s) => s.structure === "single_task");
 	assert(direct.length > 0, "No Direct Deliverable fixture.");
 	for (const s of direct) {
@@ -85,7 +87,7 @@ Deno.test("a Direct Deliverable is staffed by roles and takes no stages", () => 
 	}
 });
 
-Deno.test("a staged engagement is never asked to staff roles", () => {
+test("a staged engagement is never asked to staff roles", () => {
 	for (const s of ownerSetups().filter((x) => x.structure !== "single_task")) {
 		const staffing = s.steps.find((step) => step.key === "roles" || step.key === "stages");
 		assertEquals(staffing?.key, "stages", `${s.slug}: the staffing step must be stages.`);
@@ -95,7 +97,7 @@ Deno.test("a staged engagement is never asked to staff roles", () => {
 // #endregion
 
 // #region Coherence
-Deno.test("every resolved setup agrees with the helpers that derive its own ladder", () => {
+test("every resolved setup agrees with the helpers that derive its own ladder", () => {
 	for (const s of ownerSetups()) {
 		assertEquals(s.completeness, setupCompleteness(s.steps), `${s.slug}: completeness disagrees.`);
 		assertEquals(s.previewReady, previewReady(s.steps), `${s.slug}: previewReady disagrees.`);
@@ -103,7 +105,7 @@ Deno.test("every resolved setup agrees with the helpers that derive its own ladd
 	}
 });
 
-Deno.test("resolution is deterministic — a re-read is the same projection", () => {
+test("resolution is deterministic — a re-read is the same projection", () => {
 	// SSR paints one answer and the client refetch paints another only if this is not true, and the
 	// symptom is a form that appears to lose the owner's work on hydration.
 	for (const s of ownerSetups()) {
@@ -111,7 +113,7 @@ Deno.test("resolution is deterministic — a re-read is the same projection", ()
 	}
 });
 
-Deno.test("an unknown slug is a miss, not a fabricated blank project", () => {
+test("an unknown slug is a miss, not a fabricated blank project", () => {
 	assertEquals(findProjectSetup("no-such-engagement"), null);
 });
 // #endregion
@@ -150,20 +152,20 @@ const threeStages = () => [
 	blankStage("s3", "Delivery", 2),
 ];
 
-Deno.test("auto changes nothing at all", () => {
+test("auto changes nothing at all", () => {
 	// The default, and the one value that must be indistinguishable from the axis not existing.
 	const real = setupOf(threeStages());
 	assertEquals(applyOnboardingSim(real, "auto"), real);
 });
 
-Deno.test("none clears every count, project and stage alike", () => {
+test("none clears every count, project and stage alike", () => {
 	const staffed = setupOf(threeStages().map((s) => ({ ...s, onboardedCount: 4 })));
 	const simulated = applyOnboardingSim(staffed, "none");
 	assertEquals(simulated.onboardedCount, 0);
 	assertEquals(simulated.stages.map((s) => s.onboardedCount), [0, 0, 0]);
 });
 
-Deno.test("first_stage staffs exactly the first stage", () => {
+test("first_stage staffs exactly the first stage", () => {
 	// The state a real fixture cannot be relied on to produce, and the only one that distinguishes a
 	// per-stage lock from a per-project one.
 	const simulated = applyOnboardingSim(setupOf(threeStages()), "first_stage");
@@ -171,13 +173,13 @@ Deno.test("first_stage staffs exactly the first stage", () => {
 	assertEquals(simulated.onboardedCount, 1);
 });
 
-Deno.test("all_stages staffs every stage and totals them", () => {
+test("all_stages staffs every stage and totals them", () => {
 	const simulated = applyOnboardingSim(setupOf(threeStages()), "all_stages");
 	assertEquals(simulated.stages.map((s) => s.onboardedCount), [1, 1, 1]);
 	assertEquals(simulated.onboardedCount, 3);
 });
 
-Deno.test("a role-staffed engagement is still simulated as staffed", () => {
+test("a role-staffed engagement is still simulated as staffed", () => {
 	// It renders no stage list, so a total derived purely from stages would leave the one shape whose
 	// price lives on the project row permanently unlocked however the switcher was set — which is the
 	// floor's whole reason for existing.
@@ -186,7 +188,7 @@ Deno.test("a role-staffed engagement is still simulated as staffed", () => {
 	assertEquals(simulated.onboardedCount, 1);
 });
 
-Deno.test("a simulated projection re-derives its ladder rather than carrying the real one", () => {
+test("a simulated projection re-derives its ladder rather than carrying the real one", () => {
 	// It goes back through `reconcileSetup`, so the percentage and the Preview gate describe the
 	// simulated shape. A spread would leave the derived trio describing a project that is no longer
 	// the one being rendered.
@@ -195,7 +197,7 @@ Deno.test("a simulated projection re-derives its ladder rather than carrying the
 	assertEquals(simulated.completeness, setupOf(threeStages()).completeness);
 });
 
-Deno.test("only the four members are accepted from the wire", () => {
+test("only the four members are accepted from the wire", () => {
 	// The route's guard. Anything else is dropped rather than cast, so a caller cannot smuggle a value
 	// the service has no branch for.
 	for (const ok of ["auto", "none", "first_stage", "all_stages"]) assert(isOnboardingSim(ok));
@@ -204,15 +206,15 @@ Deno.test("only the four members are accepted from the wire", () => {
 	}
 });
 
-Deno.test("the simulation is refused outside development", () => {
+test("the simulation is refused outside development", () => {
 	// It moves a lock and it arrives on a caller-controlled query string, so the environment — read by
 	// the SERVER, never asserted by the client — has the last word. Decision #72 had to retrofit this
 	// shape after an ungated dev overlay turned out to be a privilege-forgery primitive in production.
-	const prior = Deno.env.get("DENO_ENV");
+	const prior = process.env.DENO_ENV;
 	try {
-		Deno.env.set("DENO_ENV", "production");
+		process.env.DENO_ENV = "production";
 		assertEquals(effectiveOnboardingSim("all_stages"), "auto");
-		Deno.env.set("DENO_ENV", "development");
+		process.env.DENO_ENV = "development";
 		assertEquals(effectiveOnboardingSim("all_stages"), "all_stages");
 		// `auto` and absence are the same request either way.
 		assertEquals(effectiveOnboardingSim(undefined), "auto");
@@ -221,8 +223,8 @@ Deno.test("the simulation is refused outside development", () => {
 		assertEquals(effectiveOnboardingSim("bogus"), "auto");
 		assertEquals(effectiveOnboardingSim(null), "auto");
 	} finally {
-		if (prior === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", prior);
+		if (prior === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = prior;
 	}
 });
 // #endregion

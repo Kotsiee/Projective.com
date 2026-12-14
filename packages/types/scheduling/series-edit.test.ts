@@ -10,6 +10,7 @@ import {
 	type SeriesState,
 	shiftRule,
 } from "./series-edit.ts";
+import { test } from "@projective/testing";
 
 /** A civil date, as the planner takes one. */
 const d = (date: string) => date as IsoDate;
@@ -52,7 +53,7 @@ function series(plan: SeriesPlan | SeriesRefusal): Extract<SeriesPlan, { mode: "
 const dates = (starts: number[], tz = UTC) => starts.map((s) => dateInZone(s, tz));
 
 // #region Rules
-Deno.test("a day's shift turns the weekdays, and the month day and UNTIL follow the anchor", () => {
+test("a day's shift turns the weekdays, and the month day and UNTIL follow the anchor", () => {
 	assertEquals(
 		shiftRule("FREQ=WEEKLY;BYDAY=WE;WKST=MO", 1, d("2026-12-03")),
 		"FREQ=WEEKLY;BYDAY=TH;WKST=MO",
@@ -82,7 +83,7 @@ Deno.test("a day's shift turns the weekdays, and the month day and UNTIL follow 
 // #endregion
 
 // #region The whole series
-Deno.test("an edit that moves nothing keeps every row on its own slot", () => {
+test("an edit that moves nothing keeps every row on its own slot", () => {
 	const plan = series(
 		planSeriesEdit(weekly(), {
 			id: "c2",
@@ -98,7 +99,7 @@ Deno.test("an edit that moves nothing keeps every row on its own slot", () => {
 	assertEquals(plan.rule, "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=4");
 });
 
-Deno.test("a later time and a longer span on one occurrence reach every occurrence", () => {
+test("a later time and a longer span on one occurrence reach every occurrence", () => {
 	const at = WED + 7 * D;
 	const plan = series(
 		planSeriesEdit(weekly(), { id: "c1", was: at, start: at + H, end: at + 3 * H }, UTC),
@@ -109,7 +110,7 @@ Deno.test("a later time and a longer span on one occurrence reach every occurren
 	assertEquals(plan.insert, []);
 });
 
-Deno.test("a day moved on one occurrence moves the series and its rule by that day, ids and gaps with it", () => {
+test("a day moved on one occurrence moves the series and its rule by that day, ids and gaps with it", () => {
 	const at = WED + 7 * D;
 	const state = weekly(4, {
 		exdates: [d("2026-12-16")],
@@ -128,7 +129,7 @@ Deno.test("a day moved on one occurrence moves the series and its rule by that d
 	assertEquals([plan.archive, plan.insert], [[], []]);
 });
 
-Deno.test("a rule that lays more occurrences fills the new slots; one that lays fewer takes rows off", () => {
+test("a rule that lays more occurrences fills the new slots; one that lays fewer takes rows off", () => {
 	const more = series(
 		planSeriesEdit(weekly(), {
 			id: "m",
@@ -162,7 +163,7 @@ Deno.test("a rule that lays more occurrences fills the new slots; one that lays 
 	assertEquals(fewer.insert, []);
 });
 
-Deno.test("an occurrence taken off on its own stays off, as a date, through a series edit", () => {
+test("an occurrence taken off on its own stays off, as a date, through a series edit", () => {
 	const state = weekly(4, {
 		live: weekly().live.filter((r) => r.id !== "c2"),
 		gaps: [{ id: "c2", start: WED + 14 * D }],
@@ -178,7 +179,7 @@ Deno.test("an occurrence taken off on its own stays off, as a date, through a se
 	assertEquals(plan.insert, []);
 });
 
-Deno.test("a master taken off keeps DTSTART but lays nothing there", () => {
+test("a master taken off keeps DTSTART but lays nothing there", () => {
 	const state = weekly(3, {
 		anchorArchived: true,
 		live: weekly(3).live.filter((r) => r.id !== "m"),
@@ -198,7 +199,7 @@ Deno.test("a master taken off keeps DTSTART but lays nothing there", () => {
 	assertEquals(plan.insert, []);
 });
 
-Deno.test("a 09:00 series stays at 09:00 on the wall clock across the clocks going back", () => {
+test("a 09:00 series stays at 09:00 on the wall clock across the clocks going back", () => {
 	const start = Date.UTC(2026, 9, 21, 8); // Wed 21 Oct 2026, 09:00 BST
 	const state: SeriesState = {
 		anchorId: "m",
@@ -217,7 +218,7 @@ Deno.test("a 09:00 series stays at 09:00 on the wall clock across the clocks goi
 	assertEquals(dates(plan.insert.map((s) => s.start), LONDON), [d("2026-10-28"), d("2026-11-04")]);
 });
 
-Deno.test("a whole-day series keeps whole days across a DST change", () => {
+test("a whole-day series keeps whole days across a DST change", () => {
 	const start = Date.UTC(2026, 9, 24, 23); // Sun 25 Oct 2026, 00:00 BST
 	const plan = series(
 		planFirstCadence({ id: "m", start, end: start + 25 * H }, "FREQ=DAILY;COUNT=2", LONDON, true),
@@ -229,7 +230,7 @@ Deno.test("a whole-day series keeps whole days across a DST change", () => {
 // #endregion
 
 // #region Stopping, detaching, starting
-Deno.test("stopping from a later occurrence keeps it alone and takes the rest off", () => {
+test("stopping from a later occurrence keeps it alone and takes the rest off", () => {
 	const plan = stopped(
 		planSeriesEdit(weekly(), {
 			id: "c2",
@@ -244,7 +245,7 @@ Deno.test("stopping from a later occurrence keeps it alone and takes the rest of
 	assertEquals(plan.unlink, ["c2"]);
 });
 
-Deno.test("stopping from the master unlinks every occurrence, so the rule can come off", () => {
+test("stopping from the master unlinks every occurrence, so the rule can come off", () => {
 	const state = weekly(3, { gaps: [{ id: "g", start: WED + 21 * D }] });
 	const plan = stopped(
 		planSeriesEdit(state, { id: "m", was: WED, start: WED, end: WED + H, rule: null }, UTC),
@@ -253,7 +254,7 @@ Deno.test("stopping from the master unlinks every occurrence, so the rule can co
 	assertEquals(plan.unlink, ["c1", "c2", "g"]);
 });
 
-Deno.test("a detached occurrence leaves a gap on the date it held; the master leaves none", () => {
+test("a detached occurrence leaves a gap on the date it held; the master leaves none", () => {
 	const later = planDetach(weekly(), {
 		id: "c1",
 		was: WED + 7 * D,
@@ -270,7 +271,7 @@ Deno.test("a detached occurrence leaves a gap on the date it held; the master le
 	assertEquals(master.exdates, []);
 });
 
-Deno.test("a series edit after a detach never lays the detached date again", () => {
+test("a series edit after a detach never lays the detached date again", () => {
 	const detached = planDetach(weekly(), {
 		id: "c1",
 		was: WED + 7 * D,
@@ -302,7 +303,7 @@ Deno.test("a series edit after a detach never lays the detached date again", () 
 	]);
 });
 
-Deno.test("a first cadence lays the rule's later occurrences after the entry", () => {
+test("a first cadence lays the rule's later occurrences after the entry", () => {
 	const plan = series(
 		planFirstCadence({ id: "e", start: WED, end: WED + H }, "FREQ=DAILY;COUNT=3", UTC),
 	);
@@ -314,13 +315,13 @@ Deno.test("a first cadence lays the rule's later occurrences after the entry", (
 	assertEquals(plan.rule, "FREQ=DAILY;COUNT=3");
 });
 
-Deno.test("an open-ended rule lays the batch cap and says it runs on", () => {
+test("an open-ended rule lays the batch cap and says it runs on", () => {
 	const plan = series(planFirstCadence({ id: "e", start: WED, end: WED + H }, "FREQ=DAILY", UTC));
 	assertEquals(plan.keep.length + plan.insert.length, 42);
 	assertEquals(plan.clipped, true);
 });
 
-Deno.test("a rule the expansion refuses is refused, not laid", () => {
+test("a rule the expansion refuses is refused, not laid", () => {
 	const plan = planFirstCadence({ id: "e", start: WED, end: WED + H }, "FREQ=WEEKLY;COUNT=0", UTC);
 	assert("message" in plan);
 });

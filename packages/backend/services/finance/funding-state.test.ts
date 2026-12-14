@@ -13,6 +13,7 @@ import {
 	paymentFundingState,
 	rollupFundingState,
 } from "./funding-state.ts";
+import { test } from "@projective/testing";
 
 // Every transition of PRODUCT_MANAGEMENT.md §3.6, one fact change at a time.
 
@@ -34,7 +35,7 @@ const payment = (over: Partial<FundingPaymentInput> = {}): FundingPaymentInput =
 });
 const stateOf = (...args: Parameters<typeof deriveFundingState>) => deriveFundingState(...args).state;
 
-Deno.test("Draft: the next act is to describe, price or fund the ticket", () => {
+test("Draft: the next act is to describe, price or fund the ticket", () => {
 	assertEquals(deriveFundingState(ticket({ hasDescription: false })).nextAction, "describe");
 	assertEquals(deriveFundingState(ticket({ amountMinor: null })).nextAction, "set_price");
 	assertEquals(deriveFundingState(ticket({ amountMinor: 0 })).nextAction, "set_price");
@@ -44,32 +45,32 @@ Deno.test("Draft: the next act is to describe, price or fund the ticket", () => 
 	FundingStatusSchema.parse(draft);
 });
 
-Deno.test("Draft → Funded: the lock trigger fired and the hold was made", () => {
+test("Draft → Funded: the lock trigger fired and the hold was made", () => {
 	const funded = deriveFundingState(ticket({ status: "claimed", paymentStatus: "escrow_funded" }));
 	assertEquals([funded.state, funded.canStart, funded.nextAction], ["funded", true, "start_work"]);
 	assertEquals(stateOf(ticket({ status: "todo" }), escrow("held")), "funded");
 });
 
-Deno.test("Draft → Needs funding: the hold was refused", () => {
+test("Draft → Needs funding: the hold was refused", () => {
 	const nf = deriveFundingState(ticket({ paymentStatus: "needs_funding" }));
 	assertEquals([nf.state, nf.nextAction, nf.canStart], ["needs_funding", "fund", false]);
 	assertEquals(deriveFundingState(ticket({ paymentStatus: "needs_funding", amountMinor: null })).nextAction, "set_price");
 });
 
-Deno.test("Needs funding → Funded (wallet hold) and → Payment processing (card Buy Now)", () => {
+test("Needs funding → Funded (wallet hold) and → Payment processing (card Buy Now)", () => {
 	assertEquals(stateOf(ticket({ status: "claimed", paymentStatus: "needs_funding" }), escrow("held")), "funded");
 	const processing = deriveFundingState(ticket({ paymentStatus: "needs_funding" }), null, payment());
 	assertEquals([processing.state, processing.nextAction], ["processing", "await_payment"]);
 	assertEquals(stateOf(ticket(), null, payment({ status: "requires_payment" })), "processing");
 });
 
-Deno.test("Payment processing → Funded once the webhook settled and the lock held", () => {
+test("Payment processing → Funded once the webhook settled and the lock held", () => {
 	const settled = payment({ status: "succeeded", lockStatus: "locked" });
 	assertEquals(stateOf(ticket({ status: "claimed", paymentStatus: "escrow_funded" }), null, settled), "funded");
 	assertEquals(stateOf(ticket(), null, payment({ status: "succeeded", lockStatus: "pending" })), "processing");
 });
 
-Deno.test("Payment processing → Failed: the card failed, or the lock was refused after settling", () => {
+test("Payment processing → Failed: the card failed, or the lock was refused after settling", () => {
 	const declined = deriveFundingState(ticket(), null, payment({ status: "failed", failureReason: "Card declined" }));
 	assertEquals([declined.state, declined.nextAction, declined.reason], ["failed", "retry_payment", "Card declined"]);
 	const lockFailed = deriveFundingState(
@@ -80,17 +81,17 @@ Deno.test("Payment processing → Failed: the card failed, or the lock was refus
 	assertEquals([lockFailed.state, lockFailed.reason], ["failed", "Less arrived than the stage needs."]);
 });
 
-Deno.test("Payment processing → Needs funding when the payer abandons", () => {
+test("Payment processing → Needs funding when the payer abandons", () => {
 	assertEquals(stateOf(ticket({ paymentStatus: "needs_funding" }), null, payment({ status: "canceled" })), "needs_funding");
 	assertEquals(stateOf(ticket(), null, payment({ status: "canceled" })), "draft");
 });
 
-Deno.test("Failed → Payment processing (retry) and → Funded (wallet hold)", () => {
+test("Failed → Payment processing (retry) and → Funded (wallet hold)", () => {
 	assertEquals(stateOf(ticket(), null, payment({ status: "processing" })), "processing");
 	assertEquals(stateOf(ticket({ status: "claimed" }), escrow("held"), payment({ status: "failed" })), "funded");
 });
 
-Deno.test("Funded → In progress → In review ⇄ In progress → Released", () => {
+test("Funded → In progress → In review ⇄ In progress → Released", () => {
 	const held = { paymentStatus: "escrow_funded" };
 	const working = deriveFundingState(ticket({ ...held, status: "in_progress" }));
 	assertEquals([working.state, working.nextAction, working.canStart], ["in_progress", "submit", false]);
@@ -102,14 +103,14 @@ Deno.test("Funded → In progress → In review ⇄ In progress → Released", (
 	assertEquals(stateOf(ticket({ status: "in_review" }), escrow("disputed")), "in_review");
 });
 
-Deno.test("→ Refunded is terminal per escrow; a re-pooled ticket reads Draft again", () => {
+test("→ Refunded is terminal per escrow; a re-pooled ticket reads Draft again", () => {
 	assertEquals(stateOf(ticket({ status: "cancelled", paymentStatus: "refunded" })), "refunded");
 	assertEquals(stateOf(ticket({ status: "cancelled" }), escrow("refunded")), "refunded");
 	// fn_release_expired_claims refunds, clears the assignee and resets the ticket to backlog / refunded.
 	assertEquals(stateOf(ticket({ status: "backlog" }), escrow("refunded")), "draft");
 });
 
-Deno.test("a refunded ticket that is open again is a Draft its client funds again (PM-WP4b, S13)", () => {
+test("a refunded ticket that is open again is a Draft its client funds again (PM-WP4b, S13)", () => {
 	// A removal before work started refunds and re-pools the ticket: payment_status reads 'refunded'.
 	const repooled = deriveFundingState(ticket({ status: "backlog", paymentStatus: "refunded" }));
 	assertEquals([repooled.state, repooled.nextAction], ["draft", "fund"]);
@@ -124,7 +125,7 @@ Deno.test("a refunded ticket that is open again is a Draft its client funds agai
 	assertEquals(stateOf(ticket({ status: "todo", paymentStatus: "escrow_funded" })), "funded");
 });
 
-Deno.test("a cancelled or archived ticket that was refunded reads Refunded (PM-WP4b)", () => {
+test("a cancelled or archived ticket that was refunded reads Refunded (PM-WP4b)", () => {
 	// Deleting a ticket with history archives it cancelled; its refund is its last word.
 	const archived = deriveFundingState(ticket({ status: "cancelled", paymentStatus: "refunded" }));
 	assertEquals([archived.state, archived.nextAction, archived.canStart], [
@@ -138,13 +139,13 @@ Deno.test("a cancelled or archived ticket that was refunded reads Refunded (PM-W
 	);
 });
 
-Deno.test("Work without a held escrow (predates the gate) needs funding", () => {
+test("Work without a held escrow (predates the gate) needs funding", () => {
 	assertEquals(stateOf(ticket({ status: "in_progress" })), "needs_funding");
 	assertEquals(stateOf(ticket({ status: "claimed", paymentStatus: "partially_released" })), "needs_funding");
 	assertEquals(deriveFundingState(ticket({ status: "cancelled" })).nextAction, "none");
 });
 
-Deno.test("rollupFundingState leads with the most urgent state and sums its tickets", () => {
+test("rollupFundingState leads with the most urgent state and sums its tickets", () => {
 	assertEquals(rollupFundingState([]), null);
 	const rollup = rollupFundingState([
 		deriveFundingState(ticket({ status: "in_progress", paymentStatus: "escrow_funded" })),
@@ -162,7 +163,7 @@ Deno.test("rollupFundingState leads with the most urgent state and sums its tick
 	assertEquals(rollupFundingState([deriveFundingState(ticket({ amountMinor: null }))])?.amountMinor, null);
 });
 
-Deno.test("O·WP6 L-08: a roll-up never adds one currency to another", () => {
+test("O·WP6 L-08: a roll-up never adds one currency to another", () => {
 	const rollup = rollupFundingState([
 		deriveFundingState(
 			ticket({ paymentStatus: "needs_funding", amountMinor: 10_000, currency: "gbp" }),
@@ -175,7 +176,7 @@ Deno.test("O·WP6 L-08: a roll-up never adds one currency to another", () => {
 	FundingRollupSchema.parse(rollup);
 });
 
-Deno.test("O·WP6 L-08: fundingAskOf counts what asks to be paid and sums each currency apart", () => {
+test("O·WP6 L-08: fundingAskOf counts what asks to be paid and sums each currency apart", () => {
 	const f = (over: Partial<FundingTicketInput>) => deriveFundingState(ticket(over));
 	const ask = fundingAskOf([
 		{
@@ -204,7 +205,7 @@ Deno.test("O·WP6 L-08: fundingAskOf counts what asks to be paid and sums each c
 	assertEquals(fundingAskOf([{ id: "h", funding: ahead }]).count, 0);
 });
 
-Deno.test("paymentFundingState: the poll's answer from the payment alone", () => {
+test("paymentFundingState: the poll's answer from the payment alone", () => {
 	const p = (over: Partial<FundingPaymentInput>) => ({
 		...payment(over),
 		amountCents: 45_000,
@@ -227,7 +228,7 @@ Deno.test("paymentFundingState: the poll's answer from the payment alone", () =>
 	assertEquals(paymentFundingState(p({ status: "canceled", lockStatus: "failed" })).state, "needs_funding");
 });
 
-Deno.test("Funded, paid ahead of any claim: the prepaid escrow is held and the claim binds it (#197)", () => {
+test("Funded, paid ahead of any claim: the prepaid escrow is held and the claim binds it (#197)", () => {
 	const ahead = deriveFundingState(ticket({ paidAhead: true }));
 	assertEquals([ahead.state, ahead.nextAction, ahead.canStart], ["funded", "start_work", true]);
 	// Live reads carry no flag: a prepaid ticket is simply `escrow_funded` with nobody on it.

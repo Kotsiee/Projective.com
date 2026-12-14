@@ -3,6 +3,7 @@ import type { UserContext } from "@projective/types/auth";
 import { handler } from "../routes/api/projects/ticket/workload-report.ts";
 import { resetWriteStore } from "@server/services/projects/write-store.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * workload-report-route_test — `POST /api/projects/ticket/workload-report` (PM-WP5a) is thin: a signed-out
@@ -22,13 +23,13 @@ function post(body: unknown, state: State = { userContext: ALICE }): Promise<Res
 	);
 }
 
-Deno.test("workload-report route: signed out is a 401 before the body is read", async () => {
+test("workload-report route: signed out is a 401 before the body is read", async () => {
 	const res = await post({ action: "file" }, {} as State);
 	assertEquals(res.status, 401);
 	await res.body?.cancel();
 });
 
-Deno.test("workload-report route: an unknown action or a missing reason is a 422 naming the field", async () => {
+test("workload-report route: an unknown action or a missing reason is a 422 naming the field", async () => {
 	const unknown = await post({ action: "dismiss", projectId: "prj-ghnkqoopo4", ticketId: "t" });
 	assertEquals(unknown.status, 422);
 	await unknown.body?.cancel();
@@ -52,7 +53,7 @@ Deno.test("workload-report route: an unknown action or a missing reason is a 422
 	await low.body?.cancel();
 });
 
-Deno.test("workload-report route: a valid report reaches the service and answers with the card", async () => {
+test("workload-report route: a valid report reaches the service and answers with the card", async () => {
 	resetWriteStore();
 	const res = await post({
 		action: "file",

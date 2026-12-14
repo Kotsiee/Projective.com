@@ -8,13 +8,14 @@
 import { assert, assertEquals } from "@std/assert";
 import { dayWindow } from "./layout.ts";
 import { addZonedDays, zonedParts } from "./time.ts";
+import { test } from "@projective/testing";
 
 /** The Day timeline's own axis + window budget, restated so the test reads as the view does. */
 const WINDOW_DAYS = 1500;
 const MAX_DAYS = 14;
 
 // #region The day window (`components/DayTimeline.tsx`)
-Deno.test("dayWindow — a nonsense viewport falls back to the focused day, never to the year 40,000", () => {
+test("dayWindow — a nonsense viewport falls back to the focused day, never to the year 40,000", () => {
 	/*
 	 * `minAt` divides by a caller-owned zoom, so `NaN` and `Infinity` are values this really receives —
 	 * a zoom mid-interpolation, a restored zero. Letting one through produced day indices thousands of
@@ -37,7 +38,7 @@ Deno.test("dayWindow — a nonsense viewport falls back to the focused day, neve
 	);
 });
 
-Deno.test("dayWindow — both ends stay inside the axis, and the start never passes the end", () => {
+test("dayWindow — both ends stay inside the axis, and the start never passes the end", () => {
 	const far = dayWindow(true, 0, 9e15, 9e15, WINDOW_DAYS, MAX_DAYS);
 	assert(far.startIdx >= -WINDOW_DAYS && far.endIdx <= WINDOW_DAYS, "clamped into the axis");
 	assert(far.startIdx <= far.endIdx, "a window that runs backwards lays out nothing at all");
@@ -46,7 +47,7 @@ Deno.test("dayWindow — both ends stay inside the axis, and the start never pas
 	assert(back.startIdx <= back.endIdx);
 });
 
-Deno.test("dayWindow — an ordinary viewport spans what is on screen, capped at MAX_DAYS", () => {
+test("dayWindow — an ordinary viewport spans what is on screen, capped at MAX_DAYS", () => {
 	assertEquals(dayWindow(true, 0, 6.7, 7.6, WINDOW_DAYS, MAX_DAYS), { startIdx: 5, endIdx: 9 });
 	// A shallow zoom that would put hundreds of days on screen is capped rather than honoured, and the
 	// cap counts the days actually EMITTED — a budget that quietly laid out two more than it names
@@ -57,7 +58,7 @@ Deno.test("dayWindow — an ordinary viewport spans what is on screen, capped at
 // #endregion
 
 // #region The instant clamp
-Deno.test("zonedParts — a non-finite or out-of-range instant CLAMPS rather than throwing", () => {
+test("zonedParts — a non-finite or out-of-range instant CLAMPS rather than throwing", () => {
 	/*
 	 * These helpers are called from a render body, so a throw does not degrade one label — it removes
 	 * the component and every child below it from the tree. A day timeline lost its scrollbar this way:
@@ -73,7 +74,7 @@ Deno.test("zonedParts — a non-finite or out-of-range instant CLAMPS rather tha
 	assert(Number.isFinite(addZonedDays(9e15, 1500, "Europe/London")));
 });
 
-Deno.test("zonedParts — an ORDINARY instant is untouched by the clamp", () => {
+test("zonedParts — an ORDINARY instant is untouched by the clamp", () => {
 	const p = zonedParts(Date.UTC(2026, 6, 13, 9, 30), "UTC");
 	assertEquals([p.year, p.month, p.day, p.hour, p.minute], [2026, 7, 13, 9, 30]);
 });

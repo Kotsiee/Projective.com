@@ -6,6 +6,8 @@ import {
 	transferRecordView,
 } from "./transfer-record-payload.ts";
 import { canonicalJson } from "./transfer-record-signing.ts";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * The transfer record's payload (LEGAL_COMPLIANCE LG4, Decision #643): built from the claim's facts
@@ -13,11 +15,12 @@ import { canonicalJson } from "./transfer-record-signing.ts";
  * and no key the issue door (`projects.issue_ip_transfer_deed`) does not compare with the database.
  */
 
-const SQL = await Deno.readTextFile(
+const SQL = await readFile(
 	new URL(
 		"../../../../supabase/migrations/00001180_functions_projects_ip_transfer_deeds.sql",
 		import.meta.url,
 	),
+	"utf8",
 );
 
 const FACTS: TransferFacts = {
@@ -91,7 +94,7 @@ const STAMP = {
 	fileHashes: new Map([["99999999-9999-4999-8999-999999999999", "ab".repeat(32)]]),
 };
 
-Deno.test("the payload carries the facts unchanged, the envelope, and each file without its storage address", () => {
+test("the payload carries the facts unchanged, the envelope, and each file without its storage address", () => {
 	const payload = buildTransferPayload(FACTS, STAMP);
 	assertEquals(
 		payload.escrow,
@@ -113,7 +116,7 @@ Deno.test("the payload carries the facts unchanged, the envelope, and each file 
 	assert(!canonicalJson(payload).includes(FACTS.deedId), "the row id is not part of the record");
 });
 
-Deno.test("a stored file with no hash of its bytes refuses the whole payload", () => {
+test("a stored file with no hash of its bytes refuses the whole payload", () => {
 	assertThrows(() => buildTransferPayload(FACTS, { ...STAMP, fileHashes: new Map() }));
 	assertThrows(() =>
 		buildTransferPayload(FACTS, {
@@ -123,7 +126,7 @@ Deno.test("a stored file with no hash of its bytes refuses the whole payload", (
 	);
 });
 
-Deno.test("every key of the payload is one the issue door compares with the database", () => {
+test("every key of the payload is one the issue door compares with the database", () => {
 	const payload = buildTransferPayload(FACTS, STAMP);
 	const envelope = ["type", "version", "slug", "keyId", "issuedAt", "files"];
 	for (const key of Object.keys(payload)) {
@@ -153,7 +156,7 @@ const ROW: IssuedRecordRow = {
 	assignee_business_id: FACTS.assignee.id,
 };
 
-Deno.test("a party's view is read from the signed payload, with the viewer's side", () => {
+test("a party's view is read from the signed payload, with the viewer's side", () => {
 	const maker = transferRecordView(ROW, FACTS.assignor.id);
 	assertEquals(maker?.projectTitle, "Brand refresh");
 	assertEquals(maker?.fileCount, 2);

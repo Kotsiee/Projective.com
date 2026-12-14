@@ -10,20 +10,21 @@ import {
 	spell,
 	tokenize,
 } from "./diff.ts";
+import { test } from "@projective/testing";
 
 // #region Words
-Deno.test("tokenize: words keep inner apostrophes, points and commas; punctuation stands alone", () => {
+test("tokenize: words keep inner apostrophes, points and commas; punctuation stands alone", () => {
 	assertEquals(tokenize("Don't pay £1,000."), ["Don't", " ", "pay", " ", "£", "1,000", "."]);
 	assertEquals(tokenize("5% of 2.5"), ["5", "%", " ", "of", " ", "2.5"]);
 	assertEquals(tokenize(""), []);
 });
 
-Deno.test("diffWords: identical text is one equal run; empty is nothing", () => {
+test("diffWords: identical text is one equal run; empty is nothing", () => {
 	assertEquals(diffWords("same text", "same text"), [{ op: "equal", text: "same text" }]);
 	assertEquals(diffWords("", ""), []);
 });
 
-Deno.test("diffWords: a replaced word reads as delete then insert", () => {
+test("diffWords: a replaced word reads as delete then insert", () => {
 	assertEquals(diffWords("a 5% fee", "a 6% fee"), [
 		{ op: "equal", text: "a " },
 		{ op: "delete", text: "5" },
@@ -32,7 +33,7 @@ Deno.test("diffWords: a replaced word reads as delete then insert", () => {
 	]);
 });
 
-Deno.test("diffWords: an insertion opening with punctuation, or after a deleted space, takes no gap", () => {
+test("diffWords: an insertion opening with punctuation, or after a deleted space, takes no gap", () => {
 	const punctuation = diffWords("under 13, and an adult", "under 13. An adult");
 	const inserted = punctuation.find((s) => s.op === "insert")!;
 	assert(/^[.]/.test(inserted.text), inserted.text);
@@ -41,7 +42,7 @@ Deno.test("diffWords: an insertion opening with punctuation, or after a deleted 
 	assertEquals(diffWords("held", "held for 7 days").some((s) => s.gap), false);
 });
 
-Deno.test("diffWords: a space alone between two changes joins them into one phrase", () => {
+test("diffWords: a space alone between two changes joins them into one phrase", () => {
 	assertEquals(diffWords("pay the client now", "refund a payer now"), [
 		{ op: "delete", text: "pay the client" },
 		{ op: "insert", text: "refund a payer", gap: true },
@@ -49,7 +50,7 @@ Deno.test("diffWords: a space alone between two changes joins them into one phra
 	]);
 });
 
-Deno.test("diffWords: insertions and deletions at the edges", () => {
+test("diffWords: insertions and deletions at the edges", () => {
 	assertEquals(diffWords("held", "held for 7 days"), [
 		{ op: "equal", text: "held" },
 		{ op: "insert", text: " for 7 days" },
@@ -62,7 +63,7 @@ Deno.test("diffWords: insertions and deletions at the edges", () => {
 	assertEquals(diffWords("old", ""), [{ op: "delete", text: "old" }]);
 });
 
-Deno.test("diffWords: every diff spells both sides back exactly", () => {
+test("diffWords: every diff spells both sides back exactly", () => {
 	const pairs: Array<[string, string]> = [
 		[
 			"The escrow is released 24 hours after the session ends.",
@@ -97,7 +98,7 @@ const section = (
 	body,
 });
 
-Deno.test("clauseUnits: summary first, then one unit per paragraph, item, row and term", () => {
+test("clauseUnits: summary first, then one unit per paragraph, item, row and term", () => {
 	const units = clauseUnits(section("fees", "Fees", [
 		{ type: "p", content: [{ type: "strong", text: "5%" }, " of each release."] },
 		{ type: "h3", text: "Exceptions" },
@@ -121,7 +122,7 @@ Deno.test("clauseUnits: summary first, then one unit per paragraph, item, row an
 	]);
 });
 
-Deno.test("diffUnits: identical units anchor; the gap between pairs in order; leftovers are whole", () => {
+test("diffUnits: identical units anchor; the gap between pairs in order; leftovers are whole", () => {
 	const p = (text: string) => ({ kind: "paragraph" as const, text, depth: 0 });
 	const blocks = diffUnits([p("one"), p("two"), p("three")], [
 		p("one"),
@@ -137,7 +138,7 @@ Deno.test("diffUnits: identical units anchor; the gap between pairs in order; le
 	assertEquals(blocks[2].spans, [{ op: "insert", text: "new" }]);
 });
 
-Deno.test("clauseUnits: a table's caption, header row and body rows are tagged with their part and cells", () => {
+test("clauseUnits: a table's caption, header row and body rows are tagged with their part and cells", () => {
 	const units = clauseUnits(section("tiers", "Tiers", [
 		{
 			type: "table",
@@ -159,7 +160,7 @@ Deno.test("clauseUnits: a table's caption, header row and body rows are tagged w
 	}]);
 });
 
-Deno.test("diffUnits: a changed table row is diffed cell by cell; an unchanged cell keeps its authored content", () => {
+test("diffUnits: a changed table row is diffed cell by cell; an unchanged cell keeps its authored content", () => {
 	const tableOf = (paid: string, refunded: string) =>
 		clauseUnits(section("t", "T", [
 			{
@@ -187,7 +188,7 @@ Deno.test("diffUnits: a changed table row is diffed cell by cell; an unchanged c
 	assertEquals(row.cells[2].content, "the rest");
 });
 
-Deno.test("diffUnits: a row whose cell count changed is a removal and an addition, never a word diff", () => {
+test("diffUnits: a row whose cell count changed is a removal and an addition, never a word diff", () => {
 	const two = clauseUnits(section("t", "T", [{ type: "table", head: ["A", "B"], rows: [] }]));
 	const three = clauseUnits(
 		section("t", "T", [{ type: "table", head: ["A", "B", "C"], rows: [] }]),
@@ -195,7 +196,7 @@ Deno.test("diffUnits: a row whose cell count changed is a removal and an additio
 	assertEquals(diffUnits(two, three).map((b) => b.status), ["removed", "added"]);
 });
 
-Deno.test("diffUnits: an unchanged, added or removed unit keeps its authored content (links survive)", () => {
+test("diffUnits: an unchanged, added or removed unit keeps its authored content (links survive)", () => {
 	const link = [{ type: "link" as const, href: "#age", text: "the age rule" }];
 	const before = clauseUnits(section("s", "S", [p("Same."), p("Gone.")]));
 	const after = clauseUnits(
@@ -231,7 +232,7 @@ const AFTER = {
 	],
 };
 
-Deno.test("diffDocuments: clauses matched by id, in the newer order, each with its status and numbers", () => {
+test("diffDocuments: clauses matched by id, in the newer order, each with its status and numbers", () => {
 	const diff = diffDocuments(BEFORE, AFTER);
 	assertEquals(diff.from, "1.0");
 	assertEquals(diff.to, "2.0");
@@ -248,7 +249,7 @@ Deno.test("diffDocuments: clauses matched by id, in the newer order, each with i
 	assertEquals(diff.counts, { unchanged: 1, changed: 2, added: 1, removed: 1 });
 });
 
-Deno.test("diffDocuments: a heading-only change is a change, with the heading's own word diff", () => {
+test("diffDocuments: a heading-only change is a change, with the heading's own word diff", () => {
 	const closing = diffDocuments(BEFORE, AFTER).clauses.find((c) => c.id === "closing")!;
 	assertEquals(closing.blocks.map((b) => b.status), ["equal"]);
 	assertEquals(closing.headingSpans, [
@@ -257,7 +258,7 @@ Deno.test("diffDocuments: a heading-only change is a change, with the heading's 
 	]);
 });
 
-Deno.test("diffDocuments: a removed clause before every survivor goes first", () => {
+test("diffDocuments: a removed clause before every survivor goes first", () => {
 	const diff = diffDocuments(
 		{
 			version: "1.0",
@@ -271,12 +272,12 @@ Deno.test("diffDocuments: a removed clause before every survivor goes first", ()
 	]]);
 });
 
-Deno.test("diffDocuments: identical versions are all unchanged", () => {
+test("diffDocuments: identical versions are all unchanged", () => {
 	const diff = diffDocuments(BEFORE, { ...BEFORE, version: "1.1" });
 	assert(diff.clauses.every((c) => c.status === "unchanged"));
 });
 
-Deno.test("clauseRuns: consecutive unchanged clauses fold into one run", () => {
+test("clauseRuns: consecutive unchanged clauses fold into one run", () => {
 	const diff = diffDocuments(
 		{ version: "1.0", sections: ["a", "b", "c", "d"].map((id) => section(id, id, [p(id)])) },
 		{

@@ -5,8 +5,9 @@ import {
 	PublicNameRefusalSchema,
 	SETUP_STEP_ORDER,
 } from "./onboarding.ts";
+import { test } from "@projective/testing";
 
-Deno.test("setup progress — the RPC row parses into camelCase", () => {
+test("setup progress — the RPC row parses into camelCase", () => {
 	const parsed = ProfileSetupProgressRowSchema.safeParse({
 		score: 40,
 		completed_keys: ["account", "email_verified", "skills"],
@@ -21,7 +22,7 @@ Deno.test("setup progress — the RPC row parses into camelCase", () => {
 	});
 });
 
-Deno.test("setup progress — a finished profile has no next action", () => {
+test("setup progress — a finished profile has no next action", () => {
 	const parsed = ProfileSetupProgressRowSchema.safeParse({
 		score: 100,
 		completed_keys: [...SETUP_STEP_ORDER],
@@ -31,7 +32,7 @@ Deno.test("setup progress — a finished profile has no next action", () => {
 	assertEquals(pendingSetupSteps(parsed.data), []);
 });
 
-Deno.test("setup progress — refuses an unknown step, action or out-of-range score", () => {
+test("setup progress — refuses an unknown step, action or out-of-range score", () => {
 	const base = { score: 40, completed_keys: ["account"], next_suggested_action: null };
 	assert(
 		!ProfileSetupProgressRowSchema.safeParse({ ...base, completed_keys: ["login_streak"] }).success,
@@ -44,7 +45,7 @@ Deno.test("setup progress — refuses an unknown step, action or out-of-range sc
 	assert(!ProfileSetupProgressRowSchema.safeParse({ ...base, score: 40.5 }).success);
 });
 
-Deno.test("setup progress — a step that does not apply is neither pending nor counted against the person", () => {
+test("setup progress — a step that does not apply is neither pending nor counted against the person", () => {
 	const parsed = ProfileSetupProgressRowSchema.parse({
 		score: 50,
 		completed_keys: ["account", "email_verified"],
@@ -57,7 +58,7 @@ Deno.test("setup progress — a step that does not apply is neither pending nor 
 	assertEquals(legacy.notApplicableKeys, []);
 });
 
-Deno.test("PublicNameRefusal — org.check_public_name's answer: either half, both, or none", () => {
+test("PublicNameRefusal — org.check_public_name's answer: either half, both, or none", () => {
 	assertEquals(PublicNameRefusalSchema.parse({}), {});
 	const both = {
 		first_name: "Public text can't include email addresses.",
@@ -68,7 +69,7 @@ Deno.test("PublicNameRefusal — org.check_public_name's answer: either half, bo
 	assert(!PublicNameRefusalSchema.safeParse({ first_name: "" }).success);
 });
 
-Deno.test("pendingSetupSteps — checklist order, whatever order the keys arrive in", () => {
+test("pendingSetupSteps — checklist order, whatever order the keys arrive in", () => {
 	assertEquals(
 		pendingSetupSteps({
 			score: 50,

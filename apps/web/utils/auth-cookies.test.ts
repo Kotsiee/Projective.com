@@ -19,6 +19,8 @@ import {
 	sessionSetCookies,
 } from "./auth-cookies.ts";
 import { ensureSession } from "./session.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * auth-cookies_test — the `Secure` attribute follows the scheme the browser used (Decision #201), and
@@ -34,14 +36,14 @@ const THIRTY_DAYS = "Max-Age=2592000";
 
 function withDenoEnv(value: string | undefined, fn: () => void | Promise<void>) {
 	return async () => {
-		const prior = Deno.env.get("DENO_ENV");
-		if (value === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", value);
+		const prior = process.env.DENO_ENV;
+		if (value === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = value;
 		try {
 			await fn();
 		} finally {
-			if (prior === undefined) Deno.env.delete("DENO_ENV");
-			else Deno.env.set("DENO_ENV", prior);
+			if (prior === undefined) delete process.env.DENO_ENV;
+			else process.env.DENO_ENV = prior;
 		}
 	};
 }
@@ -76,7 +78,7 @@ const TRANSIENT = { cookie: `${SESSION_TRANSIENT_COOKIE}=1` };
 // #endregion
 
 // #region Secure
-Deno.test(
+test(
 	"secure: plain http on localhost stays insecure in development",
 	withDenoEnv("development", () => {
 		const req = request(LOCAL);
@@ -85,7 +87,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"secure: an https request is Secure without DENO_ENV",
 	withDenoEnv("staging", () => {
 		const req = request(STAGING);
@@ -97,7 +99,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"secure: X-Forwarded-Proto https behind a TLS-terminating proxy, first hop wins",
 	withDenoEnv("development", () => {
 		const internal = "http://10.0.0.4:8000/api/auth/login";
@@ -108,14 +110,14 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"secure: an unset DENO_ENV is production, so always Secure (IW-M1)",
 	withDenoEnv(undefined, () => {
 		assert(isSecureRequest(request(LOCAL)));
 	}),
 );
 
-Deno.test(
+test(
 	"secure: production is always Secure",
 	withDenoEnv("production", () => {
 		assert(isSecureRequest(request(LOCAL)));
@@ -124,7 +126,7 @@ Deno.test(
 // #endregion
 
 // #region Lifetime
-Deno.test(
+test(
 	"lifetime: remember=true keeps a 30-day refresh cookie and no transient flag",
 	withDenoEnv("development", () => {
 		const cookies = sessionSetCookies(request(LOCAL), { ...TOKENS, remember: true });
@@ -133,7 +135,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"lifetime: remember=false makes the refresh cookie a session cookie and sets the flag",
 	withDenoEnv("development", () => {
 		const cookies = sessionSetCookies(request(LOCAL), { ...TOKENS, remember: false });
@@ -146,7 +148,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"lifetime: a renewal inherits the request's choice",
 	withDenoEnv("development", () => {
 		const transient = sessionSetCookies(request(LOCAL, TRANSIENT), TOKENS);
@@ -161,7 +163,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"lifetime: signing in with remember=true over a transient session clears the flag",
 	withDenoEnv("development", () => {
 		const cookies = sessionSetCookies(request(LOCAL, TRANSIENT), { ...TOKENS, remember: true });
@@ -170,7 +172,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"lifetime: sign-out clears the flag only when the browser holds it",
 	withDenoEnv("development", () => {
 		assertEquals(sessionClearCookies(request(LOCAL)).length, 2);
@@ -183,7 +185,7 @@ Deno.test(
 
 // #region Routes
 for (const remember of [false, true]) {
-	Deno.test(
+	test(
 		`login: remember=${remember} reaches the service and sets the matching refresh lifetime over https`,
 		withDenoEnv("development", async () => {
 			let seen: AuthenticateInput | undefined;
@@ -213,7 +215,7 @@ const RENEWED: ServiceResult<AuthPayload> = ok({}, {
 	session: { accessToken: "new-acc", refreshToken: "new-ref", expiresIn: 3600 },
 });
 
-Deno.test(
+test(
 	"refresh: a transient session stays transient across the renewal",
 	withDenoEnv("development", async () => {
 		const s = stub(AuthBackendService, "refreshSession", () => Promise.resolve(RENEWED));
@@ -237,7 +239,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"refresh: a remembered session keeps its 30 days",
 	withDenoEnv("development", async () => {
 		const s = stub(AuthBackendService, "refreshSession", () => Promise.resolve(RENEWED));
@@ -256,7 +258,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"ensureSession: the dashboard guard's silent renewal keeps a transient session transient",
 	withDenoEnv("development", async () => {
 		const s = stub(AuthBackendService, "refreshSession", () => Promise.resolve(RENEWED));
@@ -275,7 +277,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"logout: clears the session and its transient flag",
 	withDenoEnv("development", async () => {
 		const s = stub(AuthBackendService, "signOut", () => Promise.resolve(ok({})));

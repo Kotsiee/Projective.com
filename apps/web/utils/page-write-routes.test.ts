@@ -1,5 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { refuseCrossSitePageWrite, refuseCrossSiteWrite } from "./csrf.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * page-write-routes_test — the gate for PRD-C12: every route outside `routes/api` that accepts a
@@ -37,9 +39,9 @@ const IMPORTED = /import\s*\{[^}]*\bhandler\b[^}]*\}\s*from\s*["']([^"']+)["']/;
 /** Every route file under `routes/`, by its path relative to it, with `api/` kept apart. */
 async function routeFiles(dir: URL = ROUTES, rel = ""): Promise<string[]> {
 	const files: string[] = [];
-	for await (const entry of Deno.readDir(dir)) {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
 		const path = `${rel}${entry.name}`;
-		if (entry.isDirectory) {
+		if (entry.isDirectory()) {
 			files.push(
 				...await routeFiles(new URL(`${encodeURIComponent(entry.name)}/`, dir), `${path}/`),
 			);
@@ -80,7 +82,7 @@ function resolve(specifier: string, from: URL): URL {
 
 /** The module that defines a route file's `handler`, following re-exports; `null` when it has none. */
 async function handlerModule(file: URL, depth = 0): Promise<{ url: URL; source: string } | null> {
-	const source = await Deno.readTextFile(file);
+	const source = await readFile(file, "utf8");
 	if (depth > 4) throw new Error(`handler re-export chain too deep at ${file.pathname}`);
 	const reExport = source.match(RE_EXPORT);
 	if (reExport) return handlerModule(resolve(reExport[1], file), depth + 1);
@@ -127,7 +129,7 @@ function write(path: string, method: string, headers: Record<string, string>): R
 	});
 }
 
-Deno.test("the route patterns are derived the way Fresh registers them", () => {
+test("the route patterns are derived the way Fresh registers them", () => {
 	assertEquals(patternOf("(standalone)/rsvp/[token].tsx"), "/rsvp/:token");
 	assertEquals(patternOf("[handle]/index.tsx"), "/:handle");
 	assertEquals(patternOf("(public)/(auth)/verify/confirm.tsx"), "/verify/confirm");
@@ -135,7 +137,7 @@ Deno.test("the route patterns are derived the way Fresh registers them", () => {
 	assertEquals(samplePath("/rsvp/:token"), "/rsvp/token-sample");
 });
 
-Deno.test("the walk follows every page route's handler into its feature, so the list is not vacuous", async () => {
+test("the walk follows every page route's handler into its feature, so the list is not vacuous", async () => {
 	let handlers = 0;
 	for (const rel of await routeFiles()) {
 		if (rel.startsWith("api/") || rel.split("/").at(-1)!.startsWith("_")) continue;
@@ -151,7 +153,7 @@ Deno.test("the walk follows every page route's handler into its feature, so the 
 	);
 });
 
-Deno.test("every page route that answers a write is listed: /rsvp/:token and /legal/workspace/audit-packs", async () => {
+test("every page route that answers a write is listed: /rsvp/:token and /legal/workspace/audit-packs", async () => {
 	const found = await pageWriteRoutes();
 	assertEquals(
 		found,
@@ -161,7 +163,7 @@ Deno.test("every page route that answers a write is listed: /rsvp/:token and /le
 	);
 });
 
-Deno.test("the page write guard refuses a cross-site write to every listed page and passes its own form", async () => {
+test("the page write guard refuses a cross-site write to every listed page and passes its own form", async () => {
 	for (const [pattern, methods] of Object.entries(await pageWriteRoutes())) {
 		const path = samplePath(pattern);
 		for (const method of methods) {
@@ -194,7 +196,7 @@ Deno.test("the page write guard refuses a cross-site write to every listed page 
 	}
 });
 
-Deno.test("no page route is registered under /api/, where the page guard stands aside", async () => {
+test("no page route is registered under /api/, where the page guard stands aside", async () => {
 	for (const rel of await routeFiles()) {
 		if (rel.startsWith("api/")) continue;
 		const pattern = patternOf(rel);
@@ -202,8 +204,8 @@ Deno.test("no page route is registered under /api/, where the page guard stands 
 	}
 });
 
-Deno.test("the root middleware runs the page guard first, with the matched route; /api keeps its own", async () => {
-	const root = await Deno.readTextFile(new URL("_middleware.ts", ROUTES));
+test("the root middleware runs the page guard first, with the matched route; /api keeps its own", async () => {
+	const root = await readFile(new URL("_middleware.ts", ROUTES), "utf8");
 	const guard = root.indexOf(
 		"refuseCrossSitePageWrite(ctx.req, ctx.route, appUrlEnv())",
 	);
@@ -212,7 +214,7 @@ Deno.test("the root middleware runs the page guard first, with the matched route
 	const body = root.slice(root.indexOf("export default define.middleware"));
 	assert(body.indexOf("refuseCrossSitePageWrite(") < body.indexOf("resolveRequestViewer("));
 	assert(body.indexOf("refuseCrossSitePageWrite(") < body.indexOf("ctx.next()"));
-	const api = await Deno.readTextFile(new URL("api/_middleware.ts", ROUTES));
+	const api = await readFile(new URL("api/_middleware.ts", ROUTES), "utf8");
 	assert(api.includes("refuseCrossSiteWrite(ctx.req, appUrlEnv())"));
 });
 // #endregion

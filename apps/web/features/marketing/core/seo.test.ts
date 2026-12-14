@@ -34,11 +34,12 @@ import {
 	webPageJsonLd,
 	webSiteJsonLd,
 } from "./seo.ts";
+import { test } from "@projective/testing";
 
 const ORIGIN = "https://projective.app";
 
 // #region URLs & titles
-Deno.test("absoluteUrl joins an origin and a path, and passes absolute URLs through", () => {
+test("absoluteUrl joins an origin and a path, and passes absolute URLs through", () => {
 	assertEquals(absoluteUrl(ORIGIN, "/legal"), "https://projective.app/legal");
 	assertEquals(absoluteUrl(`${ORIGIN}/`, "legal"), "https://projective.app/legal");
 	assertEquals(
@@ -47,7 +48,7 @@ Deno.test("absoluteUrl joins an origin and a path, and passes absolute URLs thro
 	);
 });
 
-Deno.test("canonicalUrl gives one spelling per page", () => {
+test("canonicalUrl gives one spelling per page", () => {
 	for (
 		const path of ["/legal/terms", "/legal/terms/", "/legal/terms?ref=footer", "/legal//terms#fees"]
 	) {
@@ -57,7 +58,7 @@ Deno.test("canonicalUrl gives one spelling per page", () => {
 	assertEquals(canonicalUrl(ORIGIN, "/?q=x"), "https://projective.app/");
 });
 
-Deno.test("documentTitle adds the brand once", () => {
+test("documentTitle adds the brand once", () => {
 	assertEquals(documentTitle("Privacy Policy"), "Privacy Policy · Projective");
 	assertEquals(documentTitle("Privacy Policy · Projective"), "Privacy Policy · Projective");
 	const landing = "Projective — Hire a ready-made team with payment protection";
@@ -67,7 +68,7 @@ Deno.test("documentTitle adds the brand once", () => {
 // #endregion
 
 // #region pageMeta
-Deno.test("pageMeta: title, canonical, robots and the Open Graph block", () => {
+test("pageMeta: title, canonical, robots and the Open Graph block", () => {
 	const meta = pageMeta({
 		title: "Terms of Service",
 		description: "The rules of the platform.",
@@ -87,7 +88,7 @@ Deno.test("pageMeta: title, canonical, robots and the Open Graph block", () => {
 	assertEquals(meta.twitterCard, "summary");
 });
 
-Deno.test("pageMeta: noindex, an absolute preview image with its size, article times", () => {
+test("pageMeta: noindex, an absolute preview image with its size, article times", () => {
 	const meta = pageMeta({
 		title: "How stage payments work",
 		description: "d",
@@ -114,14 +115,14 @@ Deno.test("pageMeta: noindex, an absolute preview image with its size, article t
 	assertEquals(meta.twitterCard, "summary_large_image");
 });
 
-Deno.test("applyPageMeta fills the state _app reads", () => {
+test("applyPageMeta fills the state _app reads", () => {
 	const state: { title?: string; description?: string; meta?: PageMeta } = {};
 	const meta = pageMeta({ title: "Help", description: "Answers.", path: "/help", origin: ORIGIN });
 	applyPageMeta(state, meta);
 	assertEquals(state, { title: "Help · Projective", description: "Answers.", meta });
 });
 
-Deno.test("pageMeta: a content image is taken as is; alternates are made absolute", () => {
+test("pageMeta: a content image is taken as is; alternates are made absolute", () => {
 	const meta = pageMeta({
 		title: "Changelog",
 		description: "d",
@@ -162,7 +163,7 @@ function assertNode(node: JsonLdNode, type: string): void {
 	if (node["@id"]) assert(/^https:\/\/[^#]+#[a-z]+$/.test(node["@id"]), String(node["@id"]));
 }
 
-Deno.test("serializeJsonLd cannot break out of its script element", () => {
+test("serializeJsonLd cannot break out of its script element", () => {
 	const separators = String.fromCharCode(0x2028, 0x2029);
 	const hostile = `</script><script>alert(1)</script> & ${separators}`;
 	const json = serializeJsonLd({ name: hostile });
@@ -172,13 +173,13 @@ Deno.test("serializeJsonLd cannot break out of its script element", () => {
 	assertEquals(JSON.parse(json).name, hostile);
 });
 
-Deno.test("jsonLdGraph: one context, nodes in order, falsy entries dropped", () => {
+test("jsonLdGraph: one context, nodes in order, falsy entries dropped", () => {
 	const graph = jsonLdGraph(organizationJsonLd(ORIGIN), null, false, webSiteJsonLd(ORIGIN));
 	assertEquals(graph["@context"], "https://schema.org");
 	assertEquals(graph["@graph"].map((n) => n["@type"]), ["Organization", "WebSite"]);
 });
 
-Deno.test("Organization and WebSite: the publisher every node points at", () => {
+test("Organization and WebSite: the publisher every node points at", () => {
 	const org = organizationJsonLd(ORIGIN);
 	assertNode(org, "Organization");
 	assertEquals(org["@id"], "https://projective.app/#org");
@@ -188,7 +189,7 @@ Deno.test("Organization and WebSite: the publisher every node points at", () => 
 	assertEquals(site.publisher, { "@id": "https://projective.app/#org" });
 });
 
-Deno.test("WebPage and its About / Contact / Collection kinds", () => {
+test("WebPage and its About / Contact / Collection kinds", () => {
 	const input = {
 		origin: ORIGIN,
 		path: "/about/",
@@ -222,7 +223,7 @@ Deno.test("WebPage and its About / Contact / Collection kinds", () => {
 	]);
 });
 
-Deno.test("BreadcrumbList: positions from 1, absolute items, id on the page it belongs to", () => {
+test("BreadcrumbList: positions from 1, absolute items, id on the page it belongs to", () => {
 	const crumbs = breadcrumbListJsonLd(ORIGIN, [
 		{ name: "Help", path: "/help" },
 		{ name: "Payments", path: "/help/payments" },
@@ -240,7 +241,7 @@ Deno.test("BreadcrumbList: positions from 1, absolute items, id on the page it b
 	]);
 });
 
-Deno.test("Article / TechArticle: required properties, platform author by default", () => {
+test("Article / TechArticle: required properties, platform author by default", () => {
 	const input = {
 		origin: ORIGIN,
 		path: "/articles/stage-payments",
@@ -287,7 +288,7 @@ Deno.test("Article / TechArticle: required properties, platform author by defaul
 	assert((long.headline as string).length <= 110);
 });
 
-Deno.test("Article: a content cover becomes an ImageObject; content authors map; version and about", () => {
+test("Article: a content cover becomes an ImageObject; content authors map; version and about", () => {
 	const release = techArticleJsonLd({
 		origin: ORIGIN,
 		path: "/changelog/1-4-0",
@@ -322,7 +323,7 @@ Deno.test("Article: a content cover becomes an ImageObject; content authors map;
 	});
 });
 
-Deno.test("WebPage carries a document's version when given", () => {
+test("WebPage carries a document's version when given", () => {
 	const page = webPageJsonLd({
 		origin: ORIGIN,
 		path: "/legal/terms",
@@ -336,7 +337,7 @@ Deno.test("WebPage carries a document's version when given", () => {
 	);
 });
 
-Deno.test("FAQPage: every question carries one accepted answer, from content-module FAQ items", () => {
+test("FAQPage: every question carries one accepted answer, from content-module FAQ items", () => {
 	const faq = faqPageJsonLd({
 		origin: ORIGIN,
 		path: "/help/payouts",
@@ -360,7 +361,7 @@ Deno.test("FAQPage: every question carries one accepted answer, from content-mod
 // #endregion
 
 // #region Item list
-Deno.test("ItemList: positions from 1, each entry's visible name and description, absolute anchors", () => {
+test("ItemList: positions from 1, each entry's visible name and description, absolute anchors", () => {
 	const list = itemListJsonLd({
 		origin: ORIGIN,
 		path: "/features?section=money",

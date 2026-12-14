@@ -11,11 +11,12 @@ import {
 	matrixKeyIntent,
 	moveFocus,
 } from "./permission-matrix-nav.ts";
+import { test } from "@projective/testing";
 
 const dims: MatrixDims = { rows: 3, cols: 4 };
 const k = (key: string, ctrlKey = false, metaKey = false) => ({ key, ctrlKey, metaKey });
 
-Deno.test("arrows move one cell", () => {
+test("arrows move one cell", () => {
 	const at = { row: 1, col: 1 };
 	assertEquals(moveFocus(at, k("ArrowRight"), dims), { row: 1, col: 2 });
 	assertEquals(moveFocus(at, k("ArrowLeft"), dims), { row: 1, col: 0 });
@@ -23,7 +24,7 @@ Deno.test("arrows move one cell", () => {
 	assertEquals(moveFocus(at, k("ArrowUp"), dims), { row: 0, col: 1 });
 });
 
-Deno.test("arrows hold at every edge instead of wrapping", () => {
+test("arrows hold at every edge instead of wrapping", () => {
 	assertEquals(moveFocus({ row: 0, col: 3 }, k("ArrowRight"), dims), { row: 0, col: 3 });
 	assertEquals(moveFocus({ row: 1, col: 0 }, k("ArrowLeft"), dims), { row: 1, col: 0 });
 	assertEquals(moveFocus({ row: 2, col: 2 }, k("ArrowDown"), dims), { row: 2, col: 2 });
@@ -35,23 +36,23 @@ Deno.test("arrows hold at every edge instead of wrapping", () => {
 	});
 });
 
-Deno.test("Home/End go to the ends of the current row", () => {
+test("Home/End go to the ends of the current row", () => {
 	assertEquals(moveFocus({ row: 2, col: 2 }, k("Home"), dims), { row: 2, col: 0 });
 	assertEquals(moveFocus({ row: 2, col: 1 }, k("End"), dims), { row: 2, col: 3 });
 });
 
-Deno.test("Ctrl or Cmd + Home/End go to the ends of the grid", () => {
+test("Ctrl or Cmd + Home/End go to the ends of the grid", () => {
 	assertEquals(moveFocus({ row: 2, col: 2 }, k("Home", true), dims), { row: 0, col: 0 });
 	assertEquals(moveFocus({ row: 0, col: 1 }, k("End", true), dims), { row: 2, col: 3 });
 	assertEquals(moveFocus({ row: 1, col: 1 }, k("End", false, true), dims), { row: 2, col: 3 });
 });
 
-Deno.test("a stale position is clamped before it moves", () => {
+test("a stale position is clamped before it moves", () => {
 	assertEquals(clampPos({ row: 9, col: -2 }, dims), { row: 2, col: 0 });
 	assertEquals(moveFocus({ row: 9, col: 9 }, k("ArrowLeft"), dims), { row: 2, col: 2 });
 });
 
-Deno.test("non-grid keys and empty grids are let through", () => {
+test("non-grid keys and empty grids are let through", () => {
 	assertEquals(moveFocus({ row: 0, col: 0 }, k("Tab"), dims), null);
 	assertEquals(matrixKeyIntent(k("a"), { row: 0, col: 0 }, dims, () => true), { kind: "none" });
 	assertEquals(moveFocus({ row: 0, col: 0 }, k("ArrowDown"), { rows: 0, cols: 3 }), null);
@@ -60,7 +61,7 @@ Deno.test("non-grid keys and empty grids are let through", () => {
 	});
 });
 
-Deno.test("Space and Enter toggle a toggleable cell and refuse a locked one", () => {
+test("Space and Enter toggle a toggleable cell and refuse a locked one", () => {
 	const locked = (at: { row: number; col: number }) => !(at.row === 1 && at.col === 2);
 	for (const key of [" ", "Enter"]) {
 		assertEquals(matrixKeyIntent(k(key), { row: 0, col: 0 }, dims, locked), {
@@ -74,7 +75,7 @@ Deno.test("Space and Enter toggle a toggleable cell and refuse a locked one", ()
 	}
 });
 
-Deno.test("locked cells are skipped for toggle but stay focusable for reading", () => {
+test("locked cells are skipped for toggle but stay focusable for reading", () => {
 	const canToggle = () => false;
 	// Navigation lands on them exactly as on any other cell.
 	assertEquals(matrixKeyIntent(k("ArrowDown"), { row: 0, col: 0 }, dims, canToggle), {
@@ -84,7 +85,7 @@ Deno.test("locked cells are skipped for toggle but stay focusable for reading", 
 	assertEquals(matrixKeyIntent(k("Enter"), { row: 1, col: 0 }, dims, canToggle).kind, "refuse");
 });
 
-Deno.test("toggle rule: locked state, locked column and read-only all refuse", () => {
+test("toggle rule: locked state, locked column and read-only all refuse", () => {
 	assertEquals(cellToggleable("off", {}, true), true);
 	assertEquals(cellToggleable("conditional", {}, true), true);
 	assertEquals(cellToggleable("locked", {}, true), false);
@@ -92,14 +93,14 @@ Deno.test("toggle rule: locked state, locked column and read-only all refuse", (
 	assertEquals(cellToggleable("allowed", {}, false), false);
 });
 
-Deno.test("toggle rule: a cell the consumer fixed refuses whatever state it draws", () => {
+test("toggle rule: a cell the consumer fixed refuses whatever state it draws", () => {
 	assertEquals(cellToggleable("off", {}, true, "You can't grant what you don't hold."), false);
 	assertEquals(cellToggleable("allowed", {}, true, "Fixed."), false);
 	assertEquals(cellToggleable("off", {}, true, null), true);
 	assertEquals(cellToggleable("off", {}, true, ""), true);
 });
 
-Deno.test("lock reason: the cell's own, then the column's, then the matrix's", () => {
+test("lock reason: the cell's own, then the column's, then the matrix's", () => {
 	const fallback = "Fixed for this role.";
 	assertEquals(cellLockReason("off", {}, "Not yours to grant.", fallback), "Not yours to grant.");
 	assertEquals(
@@ -123,7 +124,7 @@ Deno.test("lock reason: the cell's own, then the column's, then the matrix's", (
 	assertEquals(cellLockReason("off", { locked: false }, undefined, fallback), null);
 });
 
-Deno.test("lock reason ids: one per distinct sentence, the matrix hint keeps the base id", () => {
+test("lock reason ids: one per distinct sentence, the matrix hint keeps the base id", () => {
 	const ids = lockReasonIds(
 		["Preset.", null, "Not yours.", "Preset.", "Fallback.", "Not yours."],
 		"Fallback.",
@@ -137,7 +138,7 @@ Deno.test("lock reason ids: one per distinct sentence, the matrix hint keeps the
 	assertEquals([...lockReasonIds([], "Fallback.", "x")], [["Fallback.", "x"]]);
 });
 
-Deno.test("pressed state and accessible name", () => {
+test("pressed state and accessible name", () => {
 	assertEquals(cellPressed("allowed"), "true");
 	assertEquals(cellPressed("off"), "false");
 	assertEquals(cellPressed("conditional"), "mixed");
@@ -148,7 +149,7 @@ Deno.test("pressed state and accessible name", () => {
 	);
 });
 
-Deno.test("rows split into consecutive group runs, indices preserved", () => {
+test("rows split into consecutive group runs, indices preserved", () => {
 	const runs = groupRuns([
 		{ key: "a", label: "A", group: "Money" },
 		{ key: "b", label: "B", group: "Money" },

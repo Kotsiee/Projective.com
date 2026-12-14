@@ -2,8 +2,9 @@ import { assert, assertEquals } from "@std/assert";
 import { ticketDeleteCopy, ticketDeleteLabel, ticketDeleteMode } from "./ticket-delete-model.ts";
 import { REMOVAL_RECOURSE, removalLineOf, removalLines } from "./removal-preview-model.ts";
 import type { RemovalTicketOutcome } from "../types/projects-types.ts";
+import { test } from "@projective/testing";
 
-Deno.test("Delete or Archive follows the server's flag, and the dev axis forces it", () => {
+test("Delete or Archive follows the server's flag, and the dev axis forces it", () => {
 	assertEquals(ticketDeleteMode({ deletable: true }), "delete");
 	assertEquals(ticketDeleteMode({ deletable: false }), "archive");
 	assertEquals(ticketDeleteMode({}), "archive");
@@ -16,7 +17,7 @@ Deno.test("Delete or Archive follows the server's flag, and the dev axis forces 
 	]);
 });
 
-Deno.test("an archive's confirmation states the money rule; a delete's says no money moves", () => {
+test("an archive's confirmation states the money rule; a delete's says no money moves", () => {
 	const del = ticketDeleteCopy("delete", "Logo pass");
 	assertEquals([del.header, del.accept, del.money.length], [
 		"Delete this ticket?",
@@ -45,7 +46,7 @@ const outcome = (over: Partial<RemovalTicketOutcome>): RemovalTicketOutcome => (
 	...over,
 });
 
-Deno.test("each ticket's removal line says what its money does, in the server's figures", () => {
+test("each ticket's removal line says what its money does, in the server's figures", () => {
 	const fair = removalLineOf(outcome({}), 48);
 	assert(fair.detail.includes("50% floor") && fair.detail.includes("48-hour"), fair.detail);
 	assert(!fair.blocks);

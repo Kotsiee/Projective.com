@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { ELIGIBILITY_BLOCK_REASONS, ELIGIBILITY_NOTICES } from "@projective/types/finance";
 import { APPLY_AS_SELF, applyAsDefault, eligibilityRefusal, showsRefusal } from "./apply-as.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The apply modal's two pure rules (Teams work order C5): the default applicant while acting as a team
@@ -11,14 +13,14 @@ const TEAM = "6a4f2d0e-0c5b-4c11-9a52-1f3b7c9d0e21";
 const OTHER = "0b7e3c11-5d2a-4f6e-8a1c-2e9f4b6d7a30";
 
 // #region Default applicant
-Deno.test("apply as: acting as a team the viewer may bind defaults to that team", () => {
+test("apply as: acting as a team the viewer may bind defaults to that team", () => {
 	assertStrictEquals(
 		applyAsDefault({ actingTeamId: TEAM, offeredTeamIds: [OTHER, TEAM], canBindSeat: true }),
 		TEAM,
 	);
 });
 
-Deno.test("apply as: anything short of a bindable, offered acting team stays on Yourself", () => {
+test("apply as: anything short of a bindable, offered acting team stays on Yourself", () => {
 	const cases = [
 		{ actingTeamId: null, offeredTeamIds: [TEAM], canBindSeat: true },
 		{ actingTeamId: TEAM, offeredTeamIds: [TEAM], canBindSeat: false },
@@ -34,7 +36,7 @@ Deno.test("apply as: anything short of a bindable, offered acting team stays on 
 // #endregion
 
 // #region Eligibility refusals
-Deno.test("refusal: a pre-flight 422 tagged with an eligibility reason becomes the notice", () => {
+test("refusal: a pre-flight 422 tagged with an eligibility reason becomes the notice", () => {
 	for (const reason of ELIGIBILITY_BLOCK_REASONS) {
 		const refusal = eligibilityRefusal({
 			ok: false,
@@ -51,7 +53,7 @@ Deno.test("refusal: a pre-flight 422 tagged with an eligibility reason becomes t
 	});
 });
 
-Deno.test("refusal: the door's own untagged sentence is recognised word for word", () => {
+test("refusal: the door's own untagged sentence is recognised word for word", () => {
 	assertEquals(
 		eligibilityRefusal({
 			ok: false,
@@ -70,7 +72,7 @@ Deno.test("refusal: the door's own untagged sentence is recognised word for word
 	);
 });
 
-Deno.test("refusal: success, a meter and any other failure are not eligibility notices", () => {
+test("refusal: success, a meter and any other failure are not eligibility notices", () => {
 	assertStrictEquals(eligibilityRefusal({ ok: true }), null);
 	assertStrictEquals(
 		eligibilityRefusal({
@@ -86,7 +88,7 @@ Deno.test("refusal: success, a meter and any other failure are not eligibility n
 	);
 });
 
-Deno.test("refusal: not drawn twice when the re-read allowance already states it", () => {
+test("refusal: not drawn twice when the re-read allowance already states it", () => {
 	const refusal = { reason: "team_not_active" as const, text: ELIGIBILITY_NOTICES.team_not_active };
 	assert(showsRefusal(refusal, undefined));
 	assert(showsRefusal(refusal, "team_too_small"));
@@ -101,11 +103,12 @@ Deno.test("refusal: not drawn twice when the re-read allowance already states it
  * the default goes through `applyAsDefault`, a pick is never overridden, and an eligibility refusal is
  * an InlineNotice rather than the error line.
  */
-const MODAL = Deno.readTextFileSync(
+const MODAL = readFileSync(
 	new URL("../islands/ProjectApplyModal.island.tsx", import.meta.url),
+	"utf8",
 ).replaceAll("\r\n", "\n");
 
-Deno.test("apply modal: the default applicant is applyAsDefault's, and only until the reader picks", () => {
+test("apply modal: the default applicant is applyAsDefault's, and only until the reader picks", () => {
 	assert(/applicant\.value = choice;/.test(MODAL));
 	assert(/const choice = applyAsDefault\(\{/.test(MODAL));
 	assert(/canBindSeat: res\.status\?\.canBindSeat \?\? null/.test(MODAL));
@@ -114,7 +117,7 @@ Deno.test("apply modal: the default applicant is applyAsDefault's, and only unti
 	assert(!/useSignal<string>\(actingTeamId \?\? SELF\)/.test(MODAL), "no blind preselect");
 });
 
-Deno.test("apply modal: an eligibility refusal renders as the modal's InlineNotice", () => {
+test("apply modal: an eligibility refusal renders as the modal's InlineNotice", () => {
 	assert(/const eligibility = eligibilityRefusal\(res\);/.test(MODAL));
 	assert(
 		/showsRefusal\(refusal\.value, status\?\.blockReason\)[\s\S]*?<InlineNotice\b/.test(MODAL),

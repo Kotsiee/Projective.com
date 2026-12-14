@@ -8,8 +8,9 @@ import {
 	toUserEmails,
 	verifyOutcomeFor,
 } from "./emails-refusals.ts";
+import { test } from "@projective/testing";
 
-Deno.test("emailRefusalMessage — every refusal code has its own calm sentence", () => {
+test("emailRefusalMessage — every refusal code has its own calm sentence", () => {
 	const sentences = EmailRefusal.options.map((code) => emailRefusalMessage(code));
 	for (const sentence of sentences) {
 		assert(sentence.length > 10 && sentence.endsWith("."), sentence);
@@ -18,7 +19,7 @@ Deno.test("emailRefusalMessage — every refusal code has its own calm sentence"
 	assertEquals(new Set(sentences).size, sentences.length);
 });
 
-Deno.test("emailRefusalCode — reads only P0001 + an exact code", () => {
+test("emailRefusalCode — reads only P0001 + an exact code", () => {
 	assertEquals(emailRefusalCode({ code: "P0001", message: "email_exists" }), "email_exists");
 	assertEquals(emailRefusalCode({ code: "P0001", message: " token_used " }), "token_used");
 	assertEquals(emailRefusalCode({ code: "P0001", message: "email exists" }), null);
@@ -26,14 +27,14 @@ Deno.test("emailRefusalCode — reads only P0001 + an exact code", () => {
 	assertEquals(emailRefusalCode(null), null);
 });
 
-Deno.test("emailFailure — email_invalid is keyed to the field (422)", () => {
+test("emailFailure — email_invalid is keyed to the field (422)", () => {
 	const result = emailFailure({ code: "P0001", message: "email_invalid" });
 	assertEquals(result.ok, false);
 	assertEquals(result.status, 422);
 	assertEquals(typeof result.errors?.email, "string");
 });
 
-Deno.test("emailFailure — refusals carry their status and code", () => {
+test("emailFailure — refusals carry their status and code", () => {
 	const cases: [string, number][] = [
 		["email_exists", 409],
 		["email_limit", 409],
@@ -66,14 +67,14 @@ Deno.test("emailFailure — refusals carry their status and code", () => {
 	);
 });
 
-Deno.test("emailRefusal — a wrong password is keyed to the password field", () => {
+test("emailRefusal — a wrong password is keyed to the password field", () => {
 	const result = emailRefusal("password_incorrect");
 	assertEquals(result.status, 422);
 	assertEquals(result.errors, { password: emailRefusalMessage("password_incorrect") });
 	assertEquals(result.details?.refusal, "password_incorrect");
 });
 
-Deno.test("emailFailure — sign_in_limit carries the definer's DETAIL as retryAt", () => {
+test("emailFailure — sign_in_limit carries the definer's DETAIL as retryAt", () => {
 	const limited = emailFailure({
 		code: "P0001",
 		message: "sign_in_limit",
@@ -92,12 +93,12 @@ Deno.test("emailFailure — sign_in_limit carries the definer's DETAIL as retryA
 	);
 });
 
-Deno.test("emailRefusal — the sign-in conflict never says the address is taken", () => {
+test("emailRefusal — the sign-in conflict never says the address is taken", () => {
 	const sentence = emailRefusalMessage("sign_in_unavailable");
 	assertEquals(/taken|in use|another|already|registered/i.test(sentence), false, sentence);
 });
 
-Deno.test("emailFailure — session, onboarding and anything else", () => {
+test("emailFailure — session, onboarding and anything else", () => {
 	assertEquals(emailFailure({ code: "28000", message: "not_authenticated" }).status, 401);
 	assertEquals(emailFailure({ code: "PGRST301", message: "JWT expired" }).status, 401);
 	assertEquals(emailFailure({ code: "42501", message: "profile_required" }).status, 403);
@@ -106,7 +107,7 @@ Deno.test("emailFailure — session, onboarding and anything else", () => {
 	assertEquals(emailFailure({}).ok, false);
 });
 
-Deno.test("verifyOutcomeFor — the five confirmation refusals, nothing else", () => {
+test("verifyOutcomeFor — the five confirmation refusals, nothing else", () => {
 	const at = (message: string) => verifyOutcomeFor({ code: "P0001", message });
 	assertEquals(at("token_invalid"), "invalid");
 	assertEquals(at("token_expired"), "expired");
@@ -118,7 +119,7 @@ Deno.test("verifyOutcomeFor — the five confirmation refusals, nothing else", (
 	assertEquals(verifyOutcomeFor(undefined), null);
 });
 
-Deno.test("toUserEmails — maps snake_case rows, keeps order, drops a malformed row", () => {
+test("toUserEmails — maps snake_case rows, keeps order, drops a malformed row", () => {
 	const emails = toUserEmails([
 		{
 			id: "a",

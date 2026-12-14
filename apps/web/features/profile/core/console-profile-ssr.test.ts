@@ -4,6 +4,7 @@ import { ProfileBackendService } from "@server/services/profile/ProfileBackendSe
 import { fail, ok } from "@server/services/ServiceResult.ts";
 import { resolveConsoleProfile } from "./console-profile-ssr.ts";
 import { ownerContextFor } from "./owner-ssr.ts";
+import { test } from "@projective/testing";
 
 // #region Stubs
 /** The profile reads, answered from `profiles` (bare handle → facts) and `models` (bare handle). */
@@ -41,7 +42,7 @@ const owned = { isOwner: true, follows: false };
 const ctx = () => ({ req: new Request("http://localhost/teams/acme/profile"), state: {} });
 // #endregion
 
-Deno.test("a team's console Profile gets every owner block /@handle gives it, in Edit mode", async () => {
+test("a team's console Profile gets every owner block /@handle gives it, in Edit mode", async () => {
 	const restore = stubReads(
 		{ acme: { kind: "team", viewer: owned } },
 		{ acme: { ownerType: "team", name: "Acme" } },
@@ -67,7 +68,7 @@ Deno.test("a team's console Profile gets every owner block /@handle gives it, in
 	}
 });
 
-Deno.test("View as a visitor follows the same ?preview=1 flag as the page", async () => {
+test("View as a visitor follows the same ?preview=1 flag as the page", async () => {
 	const restore = stubReads(
 		{ north: { kind: "business", viewer: owned } },
 		{ north: { ownerType: "business", name: "North" } },
@@ -84,7 +85,7 @@ Deno.test("View as a visitor follows the same ?preview=1 flag as the page", asyn
 	}
 });
 
-Deno.test("no tab for a viewer the database does not name as the profile's manager", async () => {
+test("no tab for a viewer the database does not name as the profile's manager", async () => {
 	const restore = stubReads(
 		{
 			acme: { kind: "team", viewer: { isOwner: false, follows: false } },
@@ -104,7 +105,7 @@ Deno.test("no tab for a viewer the database does not name as the profile's manag
 	}
 });
 
-Deno.test("the page and the console share one owner rule", () => {
+test("the page and the console share one owner rule", () => {
 	const profile = { handle: "acme", kind: "team", viewer: owned } as ProfileView;
 	const model = { ownerType: "team" } as ProfileEditModel;
 	const req = new Request("http://localhost/@acme");

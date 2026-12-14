@@ -18,6 +18,7 @@ import { SCREEN_SHARE_COOKIE } from "@web/utils/screen-share-context.ts";
 import { CookieKeys } from "@web/utils/storage-keys.ts";
 import { CONTACT_RECEIPT_COOKIE } from "@features/contact/core/contact-form.ts";
 import { COOKIES_VERSIONS } from "./cookies.ts";
+import { test } from "@projective/testing";
 
 /** The two classes a cookie may have. There is no third: see the note in `cookies.ts`. */
 type CookieClass = "essential" | "preference";
@@ -56,7 +57,7 @@ function listed(sectionId: string): string[] {
 	);
 }
 
-Deno.test("cookies: every cookie in the policy has a class, and every class is essential or preference", () => {
+test("cookies: every cookie in the policy has a class, and every class is essential or preference", () => {
 	for (const cls of Object.keys(SECTION_OF) as CookieClass[]) {
 		const expected = Object.entries(CLASSES).filter(([, c]) => c === cls).map(([name]) => name);
 		assertEquals(listed(SECTION_OF[cls]).sort(), expected.sort(), `${cls} cookies`);
@@ -64,7 +65,7 @@ Deno.test("cookies: every cookie in the policy has a class, and every class is e
 	assertEquals(new Set(Object.values(CLASSES)), new Set<CookieClass>(["essential", "preference"]));
 });
 
-Deno.test("cookies: no other section lists a cookie, so a third (non-essential) class cannot slip in", () => {
+test("cookies: no other section lists a cookie, so a third (non-essential) class cannot slip in", () => {
 	const doc = COOKIES_VERSIONS[0];
 	const lists = doc.sections.filter((s) => s.body.some((node) => node.type === "dl"));
 	assertEquals(lists.map((s) => s.id).sort(), Object.values(SECTION_OF).sort());

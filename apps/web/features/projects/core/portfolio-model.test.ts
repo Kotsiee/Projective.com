@@ -11,6 +11,7 @@ import {
 	portfolioHref,
 	stageBurnOf,
 } from "./portfolio-model.ts";
+import { test } from "@projective/testing";
 
 /** A minimal row — only the fields the portfolio model reads vary between cases. */
 function row(over: Partial<ProjectSummary>): ProjectSummary {
@@ -38,19 +39,19 @@ function row(over: Partial<ProjectSummary>): ProjectSummary {
 	};
 }
 
-Deno.test("parsePortfolioFilter falls back to all for anything unrecognised", () => {
+test("parsePortfolioFilter falls back to all for anything unrecognised", () => {
 	assertEquals(parsePortfolioFilter("on_hold"), "on_hold");
 	assertEquals(parsePortfolioFilter("cancelled"), "all");
 	assertEquals(parsePortfolioFilter(""), "all");
 	assertEquals(parsePortfolioFilter(null), "all");
 });
 
-Deno.test("portfolioHref gives the default filter the bare address", () => {
+test("portfolioHref gives the default filter the bare address", () => {
 	assertEquals(portfolioHref("all"), "/projects");
 	assertEquals(portfolioHref("draft"), "/projects?status=draft");
 });
 
-Deno.test("countByFilter counts every row under all and each lifecycle under its own", () => {
+test("countByFilter counts every row under all and each lifecycle under its own", () => {
 	const items = [
 		row({ status: "draft" }),
 		row({ status: "active" }),
@@ -62,7 +63,7 @@ Deno.test("countByFilter counts every row under all and each lifecycle under its
 	assertEquals(filterPortfolio(items, "all").length, 4);
 });
 
-Deno.test("stageBurnOf is null without a stage count and clamps a bad completed count", () => {
+test("stageBurnOf is null without a stage count and clamps a bad completed count", () => {
 	assertEquals(stageBurnOf(row({})), null);
 	assertEquals(stageBurnOf(row({ completedStages: 0, totalStages: 0 })), null);
 	assertEquals(stageBurnOf(row({ completedStages: 9, totalStages: 4 })), {
@@ -72,7 +73,7 @@ Deno.test("stageBurnOf is null without a stage count and clamps a bad completed 
 	});
 });
 
-Deno.test("aggregateBurn sums stages rather than averaging percentages", () => {
+test("aggregateBurn sums stages rather than averaging percentages", () => {
 	const items = [
 		row({ completedStages: 1, totalStages: 2 }), // 50%
 		row({ completedStages: 0, totalStages: 8 }), // 0%
@@ -84,7 +85,7 @@ Deno.test("aggregateBurn sums stages rather than averaging percentages", () => {
 	assertEquals(aggregateBurn([row({})]), null);
 });
 
-Deno.test("meterSegments draws one segment per stage up to the cap, then quantises", () => {
+test("meterSegments draws one segment per stage up to the cap, then quantises", () => {
 	assertEquals(meterSegments({ completed: 2, total: 5, ratio: 0.4 }), { filled: 2, total: 5 });
 	assertEquals(meterSegments({ completed: 15, total: 60, ratio: 0.25 }, 20), {
 		filled: 5,
@@ -92,7 +93,7 @@ Deno.test("meterSegments draws one segment per stage up to the cap, then quantis
 	});
 });
 
-Deno.test("statusLabelFor — a personal project's standing draft reads Personal, nothing else changes", () => {
+test("statusLabelFor — a personal project's standing draft reads Personal, nothing else changes", () => {
 	assertEquals(statusLabelFor("draft", true), "Personal");
 	assertEquals(statusLabelFor("draft", false), "Draft");
 	assertEquals(statusLabelFor("draft", undefined), "Draft");

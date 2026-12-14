@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { AssetTreeNode } from "../types/file-types.ts";
 import { resolveTreePath, treeIsStale } from "./folder-tree.ts";
+import { test } from "@projective/testing";
 
 // #region Fixture
 function folder(id: string, label: string, children: AssetTreeNode[] = []): AssetTreeNode {
@@ -22,7 +23,7 @@ const ROOTS: AssetTreeNode[] = [
 ];
 // #endregion
 
-Deno.test("resolveTreePath matches a folder by id or, case-insensitively, by name", () => {
+test("resolveTreePath matches a folder by id or, case-insensitively, by name", () => {
 	assertEquals(resolveTreePath(ROOTS, ["f-drafts", "f-v2"]), {
 		path: ["f-drafts", "f-v2"],
 		complete: true,
@@ -34,7 +35,7 @@ Deno.test("resolveTreePath matches a folder by id or, case-insensitively, by nam
 	assertEquals(resolveTreePath(ROOTS, []), { path: [], complete: true });
 });
 
-Deno.test("resolveTreePath keeps the deepest prefix of an address the tree cannot reach", () => {
+test("resolveTreePath keeps the deepest prefix of an address the tree cannot reach", () => {
 	assertEquals(resolveTreePath(ROOTS, ["Drafts", "Probe"]), {
 		path: ["f-drafts"],
 		complete: false,
@@ -42,7 +43,7 @@ Deno.test("resolveTreePath keeps the deepest prefix of an address the tree canno
 	assertEquals(resolveTreePath(ROOTS, ["gone"]), { path: [], complete: false });
 });
 
-Deno.test("treeIsStale agrees with a listing that shows the tree's own children", () => {
+test("treeIsStale agrees with a listing that shows the tree's own children", () => {
 	assertEquals(
 		treeIsStale(ROOTS, [], [{ id: "f-brief", name: "Brief" }, { id: "f-drafts", name: "Drafts" }]),
 		false,
@@ -51,12 +52,12 @@ Deno.test("treeIsStale agrees with a listing that shows the tree's own children"
 	assertEquals(treeIsStale(ROOTS, ["f-brief"], []), false);
 });
 
-Deno.test("treeIsStale catches a folder added, removed or renamed through the listing", () => {
+test("treeIsStale catches a folder added, removed or renamed through the listing", () => {
 	assertEquals(treeIsStale(ROOTS, ["f-brief"], [{ id: "f-new", name: "New" }]), true);
 	assertEquals(treeIsStale(ROOTS, ["f-drafts"], []), true);
 	assertEquals(treeIsStale(ROOTS, ["f-drafts"], [{ id: "f-v2", name: "v3" }]), true);
 });
 
-Deno.test("treeIsStale reads a location the tree cannot reach as stale", () => {
+test("treeIsStale reads a location the tree cannot reach as stale", () => {
 	assertEquals(treeIsStale(ROOTS, ["Probe"], []), true);
 });

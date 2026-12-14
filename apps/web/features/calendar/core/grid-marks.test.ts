@@ -3,6 +3,7 @@ import type { CalendarEvent, EventAttendee, EventMeeting } from "@projective/typ
 import { draftMeeting } from "./meeting-link.ts";
 import { effectiveAccent } from "@ui/calendar/core/kinds.ts";
 import { entryMark, facesOf, gridEvents, meetingMarkOf } from "./grid-marks.ts";
+import { test } from "@projective/testing";
 
 const event = (over: Partial<CalendarEvent>) =>
 	({ id: "e", title: "", kind: "sync", start: 0, end: 1, ...over }) as CalendarEvent;
@@ -21,7 +22,7 @@ const person = (id: string, over: Partial<EventAttendee> = {}) =>
 	}) as EventAttendee;
 const custom = (joinUrl: string): EventMeeting => ({ ...draftMeeting("custom"), joinUrl });
 
-Deno.test("a card has faces only with more than one person on it, and never the viewer's", () => {
+test("a card has faces only with more than one person on it, and never the viewer's", () => {
 	assertEquals(facesOf(event({})), undefined);
 	assertEquals(
 		facesOf(event({ roster: [person("me", { role: "host", isViewer: true })] })),
@@ -41,7 +42,7 @@ Deno.test("a card has faces only with more than one person on it, and never the 
 	assertEquals(facesOf(event({ masked: true, roster: [person("a"), person("b")] })), undefined);
 });
 
-Deno.test("the meeting mark follows a provider or a link that passes the allow-list", () => {
+test("the meeting mark follows a provider or a link that passes the allow-list", () => {
 	assertEquals(meetingMarkOf(event({})), undefined);
 	const meet = meetingMarkOf(event({ meeting: draftMeeting("google") }));
 	assertEquals(meet?.label, "Google Meet");
@@ -57,7 +58,7 @@ Deno.test("the meeting mark follows a provider or a link that passes the allow-l
 	assertEquals(meetingMarkOf(event({ meeting: draftMeeting("custom") })), undefined);
 });
 
-Deno.test("an entry with nothing to draw passes through, and a copy is stable across calls", () => {
+test("an entry with nothing to draw passes through, and a copy is stable across calls", () => {
 	const plain = event({});
 	const met = event({ meeting: draftMeeting("zoom") });
 	const [a, b] = gridEvents([plain, met]);
@@ -66,7 +67,7 @@ Deno.test("an entry with nothing to draw passes through, and a copy is stable ac
 	assertStrictEquals(gridEvents([met])[0], b);
 });
 
-Deno.test("a row's dot is its card's colour: the entry's own accent, else its state's", () => {
+test("a row's dot is its card's colour: the entry's own accent, else its state's", () => {
 	const paint = (over: Partial<CalendarEvent>) => entryMark(event(over)).paint;
 	assertEquals(paint({ accent: "--swatch-teal" }), "var(--swatch-teal)");
 	assertEquals(paint({ accent: "#a1b2c3" }), "#a1b2c3");
@@ -78,7 +79,7 @@ Deno.test("a row's dot is its card's colour: the entry's own accent, else its st
 	);
 });
 
-Deno.test("a wash is drawn by what makes its card legible: tentative by its edge, busy by its ink", () => {
+test("a wash is drawn by what makes its card legible: tentative by its edge, busy by its ink", () => {
 	const tentative = effectiveAccent("sync", "tentative", false);
 	const busy = effectiveAccent("sync", "busy", false);
 	assertEquals(entryMark(event({ status: "tentative" })), {
@@ -96,7 +97,7 @@ Deno.test("a wash is drawn by what makes its card legible: tentative by its edge
 	);
 });
 
-Deno.test("a row's dot is a ring where its card is a ghost: open to bookings, or unanswered", () => {
+test("a row's dot is a ring where its card is a ghost: open to bookings, or unanswered", () => {
 	const hollow = (over: Partial<CalendarEvent>) => entryMark(event(over)).hollow;
 	assert(hollow({ availabilityBehavior: "passive" }));
 	assert(hollow({ userAttendeeStatus: "pending" }));

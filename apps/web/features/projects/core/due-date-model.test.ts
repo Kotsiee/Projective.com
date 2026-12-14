@@ -9,6 +9,7 @@ import {
 	forceDueDateProposal,
 	proposalNeedsStage,
 } from "./due-date-model.ts";
+import { test } from "@projective/testing";
 
 /** due-date-model_test — the ticket view's due-date agreement, pure half (PM-WP6 step 7). */
 
@@ -28,14 +29,14 @@ const PROPOSAL: DueDateProposal = {
 	viewerAnswers: true,
 };
 
-Deno.test("due date: a day reads as the board writes dates, in UTC", () => {
+test("due date: a day reads as the board writes dates, in UTC", () => {
 	assertEquals(dayLabel("2030-06-20"), "20 Jun 2030");
 	assertEquals(dayLabel("2030-01-05T23:00:00Z"), "5 Jan 2030");
 	assertEquals(dayLabel(null), null);
 	assertEquals(dayLabel("soon"), null);
 });
 
-Deno.test("due date: the proposal is one meta line — what, to when, from when, who and when", () => {
+test("due date: the proposal is one meta line — what, to when, from when, who and when", () => {
 	assertEquals(dueDateProposalFacts(PROPOSAL, "Design"), [
 		"Date proposal",
 		"Design",
@@ -56,7 +57,7 @@ Deno.test("due date: the proposal is one meta line — what, to when, from when,
 	);
 });
 
-Deno.test("due date: the sentence says what the reader does next, or who answers", () => {
+test("due date: the sentence says what the reader does next, or who answers", () => {
 	assertEquals(
 		dueDateProposalSentence(PROPOSAL).startsWith("The freelancer proposes a new date."),
 		true,
@@ -75,7 +76,7 @@ Deno.test("due date: the sentence says what the reader does next, or who answers
 	);
 });
 
-Deno.test("due date: the form sends a date from today on, with its stage when one is asked", () => {
+test("due date: the form sends a date from today on, with its stage when one is asked", () => {
 	const base = {
 		date: "2030-06-20",
 		stageId: "s1",
@@ -105,13 +106,13 @@ const card = (
 		...extra,
 	}) as unknown as BoardCard;
 
-Deno.test("due date: a ticket dated by its stages names a stage; one dated as a whole does not", () => {
+test("due date: a ticket dated by its stages names a stage; one dated as a whole does not", () => {
 	assertEquals(proposalNeedsStage(card([{ stageId: "a", dueAt: "2030-06-10" }])), true);
 	assertEquals(proposalNeedsStage(card([{ stageId: "a" }])), false);
 	assertEquals(proposalNeedsStage(card([])), false);
 });
 
-Deno.test("due date: the dev axis forces the proposal as its proposer or its answerer reads it", () => {
+test("due date: the dev axis forces the proposal as its proposer or its answerer reads it", () => {
 	const plain = card([{ stageId: "a" }]);
 	assertEquals(forceDueDateProposal(plain, undefined, true), plain);
 	assertEquals(forceDueDateProposal(plain, "auto", true), plain);

@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { MessagingBackendService } from "./MessagingBackendService.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * chat-read_test — the project chat's read door, `MessagingBackendService.markChatRead(ref)`
@@ -24,17 +26,17 @@ type Route = unknown | ((req: FakeRequest) => unknown);
 
 async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>) {
 	const prior = new Map<string, string | undefined>();
-	for (const key of Object.keys(vars)) prior.set(key, Deno.env.get(key));
+	for (const key of Object.keys(vars)) prior.set(key, process.env[key]);
 	try {
 		for (const [key, value] of Object.entries(vars)) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		await fn();
 	} finally {
 		for (const [key, value] of prior) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -107,7 +109,7 @@ const ROOM = "33333333-3333-4333-8333-333333333333";
 const ROOM_REF = { kind: "room", ref: "prj-23456789ab", channel: ROOM } as const;
 // #endregion
 
-Deno.test("a room ref moves the viewer's own mark through comms.mark_room_read", async () => {
+test("a room ref moves the viewer's own mark through comms.mark_room_read", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
 			"projects.projects": [{ id: PROJECT }],
@@ -126,7 +128,7 @@ Deno.test("a room ref moves the viewer's own mark through comms.mark_room_read",
 	});
 });
 
-Deno.test("a room the viewer cannot read is a 404, whether unresolved or refused 42501", async () => {
+test("a room the viewer cannot read is a 404, whether unresolved or refused 42501", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({ "projects.projects": [] }, async (calls) => {
 			assertEquals((await MessagingBackendService.markChatRead(ROOM_REF, ME)).status, 404);
@@ -148,7 +150,7 @@ Deno.test("a room the viewer cannot read is a 404, whether unresolved or refused
 	});
 });
 
-Deno.test("a thread ref is the inbox's own read: a uuid is a 404 with no database call", async () => {
+test("a thread ref is the inbox's own read: a uuid is a 404 with no database call", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({}, async (calls) => {
 			const res = await MessagingBackendService.markChatRead(
@@ -161,7 +163,7 @@ Deno.test("a thread ref is the inbox's own read: a uuid is a 404 with no databas
 	});
 });
 
-Deno.test("the fixture backend keeps its own flags: a room or a thread mark moves nothing", async () => {
+test("the fixture backend keeps its own flags: a room or a thread mark moves nothing", async () => {
 	await withEnv(OFF, async () => {
 		const room = await MessagingBackendService.markChatRead(ROOM_REF, ME);
 		assert(room.ok);
@@ -175,7 +177,7 @@ Deno.test("the fixture backend keeps its own flags: a room or a thread mark move
 	});
 });
 
-Deno.test("a signed-in viewer with no token is a 401 on the live path", async () => {
+test("a signed-in viewer with no token is a 401 on the live path", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		const tokenless: ReadActor = {
 			userId: ME.userId,
@@ -192,7 +194,7 @@ const FERN = "00000000-0000-4000-8000-0000000000f1";
 const THREAD = "11111111-1111-4111-8111-111111111111";
 const REF = "cht-23456789ab";
 
-Deno.test("bring-in names the project and the person by id and answers the thread's cht- address", async () => {
+test("bring-in names the project and the person by id and answers the thread's cht- address", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
 			"projects.projects": [{ id: PROJECT }],
@@ -211,7 +213,7 @@ Deno.test("bring-in names the project and the person by id and answers the threa
 	});
 });
 
-Deno.test("bring-in refuses in the door's own words, and answers 404 for what the caller cannot see", async () => {
+test("bring-in refuses in the door's own words, and answers 404 for what the caller cannot see", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		const refusal = (code: string, message: string) => ({
 			"projects.projects": [{ id: PROJECT }],
@@ -243,7 +245,7 @@ Deno.test("bring-in refuses in the door's own words, and answers 404 for what th
 	});
 });
 
-Deno.test("take-out resolves the thread by its cht- address and says whether it moved", async () => {
+test("take-out resolves the thread by its cht- address and says whether it moved", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
 			"projects.projects": [{ id: PROJECT }],
@@ -262,7 +264,7 @@ Deno.test("take-out resolves the thread by its cht- address and says whether it 
 	});
 });
 
-Deno.test("the fixture backend has no thread to bring in: a 503 the roster reads as its own fallback", async () => {
+test("the fixture backend has no thread to bring in: a 503 the roster reads as its own fallback", async () => {
 	await withEnv(OFF, async () => {
 		const res = await MessagingBackendService.bringDmIntoProject(
 			{ projectId: "prj-23456789ab", handle: HANDLE },

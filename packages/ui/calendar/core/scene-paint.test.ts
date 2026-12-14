@@ -22,6 +22,7 @@ import {
 	stickyLadderTop,
 } from "./scene-paint.ts";
 import type { CalendarEvent } from "./types.ts";
+import { test } from "@projective/testing";
 
 // #region A recording 2D context
 interface Op {
@@ -447,7 +448,7 @@ function scene(extra: Partial<GridScene> = {}): GridScene {
 // #endregion
 
 // #region The background-tab rule
-Deno.test("paintScene — a complete frame with `requestAnimationFrame` removed from the environment", () => {
+test("paintScene — a complete frame with `requestAnimationFrame` removed from the environment", () => {
 	const raf = globalThis.requestAnimationFrame;
 	// Deleted outright, not stubbed: the assertion is that nothing in the path so much as reaches for
 	// a frame. A hidden tab does not remove the function, it simply never calls back — which is the
@@ -472,7 +473,7 @@ Deno.test("paintScene — a complete frame with `requestAnimationFrame` removed 
 	}
 });
 
-Deno.test("paintScene — the same scene paints the same frame twice, so nothing accumulates", () => {
+test("paintScene — the same scene paints the same frame twice, so nothing accumulates", () => {
 	const a = recorder();
 	paintScene(a.ctx, scene(), PALETTE, BOX);
 	const b = recorder();
@@ -485,7 +486,7 @@ Deno.test("paintScene — the same scene paints the same frame twice, so nothing
 // #endregion
 
 // #region Order and culling
-Deno.test("paintScene — the now-line is drawn AFTER the cards, so a card can never hide it", () => {
+test("paintScene — the now-line is drawn AFTER the cards, so a card can never hide it", () => {
 	const { ops } = paint(scene({ now: { y: 100, column: 0 } }));
 	const card = ops.findIndex((o) =>
 		o.op === "fill" && o.fill === PALETTE.accents["--cal-ev-confirmed"].fill
@@ -494,7 +495,7 @@ Deno.test("paintScene — the now-line is drawn AFTER the cards, so a card can n
 	assert(card >= 0 && now > card, `expected the now-line after the card, got ${card} then ${now}`);
 });
 
-Deno.test("paintScene — the chrome is drawn last, in the order the hit test walks it backwards", () => {
+test("paintScene — the chrome is drawn last, in the order the hit test walks it backwards", () => {
 	const { ops } = paint(scene({
 		scrollbar: { progress: 0.5, frozen: null, opacity: 1, active: false, lever: null },
 		present: { direction: "down", text: "Now", hover: false, focused: false },
@@ -504,13 +505,13 @@ Deno.test("paintScene — the chrome is drawn last, in the order the hit test wa
 	assert(bar >= 0 && pill > bar, "the pill must draw over the gauge, as the hit test assumes");
 });
 
-Deno.test("paintScene — a card scrolled off the viewport is not drawn at all", () => {
+test("paintScene — a card scrolled off the viewport is not drawn at all", () => {
 	const off = scene({ scrollTop: 100_000 });
 	const { ops } = paint(off);
 	assertEquals(ops.some((o) => o.op === "text:Design sync"), false);
 });
 
-Deno.test("paintScene — a card with no resolvable accent draws nothing rather than a default colour", () => {
+test("paintScene — a card with no resolvable accent draws nothing rather than a default colour", () => {
 	const anon = cards().map((c) => ({ ...c, accent: "--nobody-declared-this" }));
 	const { ops } = paint(scene({ events: anon }));
 	// The fallback is empty on every channel, so the card's fill is an empty string — the canvas
@@ -520,7 +521,7 @@ Deno.test("paintScene — a card with no resolvable accent draws nothing rather 
 	);
 });
 
-Deno.test("paintScene — a hovered card takes the hover fill, and only that card", () => {
+test("paintScene — a hovered card takes the hover fill, and only that card", () => {
 	const list = cards();
 	const { ops } = paint(scene({ events: list, hoverId: list[0].id }));
 	assert(
@@ -528,7 +529,7 @@ Deno.test("paintScene — a hovered card takes the hover fill, and only that car
 	);
 });
 
-Deno.test("paintScene — the focus ring follows the accessible layer's focus onto the canvas", () => {
+test("paintScene — the focus ring follows the accessible layer's focus onto the canvas", () => {
 	const list = cards();
 	const { ops } = paint(scene({ events: list, focusId: list[0].id }));
 	assert(
@@ -539,7 +540,7 @@ Deno.test("paintScene — the focus ring follows the accessible layer's focus on
 // #endregion
 
 // #region Focus indicators (the accessible layer's only visible presentation)
-Deno.test("paintScene — every focus ring is TWO-TONE, halo inside and ink outside", () => {
+test("paintScene — every focus ring is TWO-TONE, halo inside and ink outside", () => {
 	/*
 	 * A single tone cannot clear 3:1 against both the card's accent-tinted fill and the grid behind it
 	 * across a generated palette (`theme-engine.ts` shows the arithmetic), and unlike a DOM ring this
@@ -554,7 +555,7 @@ Deno.test("paintScene — every focus ring is TWO-TONE, halo inside and ink outs
 	assert(ink > halo, "the ink must be drawn outside the halo, i.e. after it");
 });
 
-Deno.test("paintScene — the SCROLL REGION's own focus is drawn, because its element is clipped away", () => {
+test("paintScene — the SCROLL REGION's own focus is drawn, because its element is clipped away", () => {
 	/*
 	 * The region is the only control that scrolls the grid, and it is a 1px `clip-path`ed box — its own
 	 * `:focus-visible` outline is cropped to nothing. Without this a sighted keyboard reader tabs into
@@ -571,7 +572,7 @@ Deno.test("paintScene — the SCROLL REGION's own focus is drawn, because its el
 	assertEquals(last?.stroke, PALETTE.focusRing);
 });
 
-Deno.test("paintScene — the return-to-present pill draws a ring when its parallel control has focus", () => {
+test("paintScene — the return-to-present pill draws a ring when its parallel control has focus", () => {
 	const base = { direction: "down" as const, text: "Now", hover: false };
 	const idle = paint(scene({ present: { ...base, focused: false } }));
 	const held = paint(scene({ present: { ...base, focused: true } }));
@@ -581,7 +582,7 @@ Deno.test("paintScene — the return-to-present pill draws a ring when its paral
 	assertEquals(rings(held), 1);
 });
 
-Deno.test("paintScene — the pill's hover ring takes its weight from the palette, not a literal", () => {
+test("paintScene — the pill's hover ring takes its weight from the palette, not a literal", () => {
 	const base = { direction: "down" as const, text: "Now", hover: false, focused: false };
 	const rest = paint(scene({ present: base }));
 	const over = paint(scene({ present: { ...base, hover: true } }));
@@ -593,7 +594,7 @@ Deno.test("paintScene — the pill's hover ring takes its weight from the palett
 // #endregion
 
 // #region Values that must come from the token layer
-Deno.test("paintScene — the open-dyslexic overlay's TRACKING reaches canvas text", () => {
+test("paintScene — the open-dyslexic overlay's TRACKING reaches canvas text", () => {
 	/*
 	 * The overlay is a family swap PLUS letter spacing, word spacing and leading — `styles/index.css`
 	 * calls all three documented reading aids rather than a preference. Taking only the family would
@@ -607,7 +608,7 @@ Deno.test("paintScene — the open-dyslexic overlay's TRACKING reaches canvas te
 	assertEquals(hour?.tracking, PALETTE.hourText.letterSpacing);
 });
 
-Deno.test("paintScene — a PASSIVE card is a ghost: the quiet wash, the neutral ink and the hatch", () => {
+test("paintScene — a PASSIVE card is a ghost: the quiet wash, the neutral ink and the hatch", () => {
 	const passive = cards().map((c) => ({ ...c, passive: true }));
 	const { ops } = paint(scene({ events: passive }));
 	assert(
@@ -620,7 +621,7 @@ Deno.test("paintScene — a PASSIVE card is a ghost: the quiet wash, the neutral
 	assert(!solid.some((o) => o.op === "stroke" && o.stroke === PALETTE.passiveHatch));
 });
 
-Deno.test("paintScene — a GHOST is drawn as a passive card, and comes up solid under the pointer", () => {
+test("paintScene — a GHOST is drawn as a passive card, and comes up solid under the pointer", () => {
 	const ghost = cards().map((c) => ({ ...c, ghost: true }));
 	const hatch = (o: { op: string; stroke?: unknown }) =>
 		o.op === "stroke" && o.stroke === PALETTE.passiveHatch;
@@ -638,7 +639,7 @@ Deno.test("paintScene — a GHOST is drawn as a passive card, and comes up solid
 	);
 });
 
-Deno.test("paintScene — a MASKED card's title is stepped down on the second channel too", () => {
+test("paintScene — a MASKED card's title is stepped down on the second channel too", () => {
 	const masked = cards().map((c) => ({ ...c, masked: true, title: "Busy" }));
 	const { ops } = paint(scene({ events: masked }));
 	const title = ops.find((o) => o.op === "text:Busy");
@@ -647,7 +648,7 @@ Deno.test("paintScene — a MASKED card's title is stepped down on the second ch
 	assertEquals(title?.fill, PALETTE.maskedText.color);
 });
 
-Deno.test("paintScene — a cancelled card fades by the palette's alpha, never a literal", () => {
+test("paintScene — a cancelled card fades by the palette's alpha, never a literal", () => {
 	const off = cards().map((c) => ({ ...c, cancelled: true }));
 	const { ops } = paint(scene({ events: off }));
 	assert(
@@ -656,7 +657,7 @@ Deno.test("paintScene — a cancelled card fades by the palette's alpha, never a
 	);
 });
 
-Deno.test("paintScene — provenance draws no blank dots; faces and the meeting mark are drawn", () => {
+test("paintScene — provenance draws no blank dots; faces and the meeting mark are drawn", () => {
 	// A ROOMY card, deliberately: the identity stack is metadata, and metadata is now drawn whole or
 	// omitted (see the omit-not-clip suite). On a one-hour card at the default zoom the stack no
 	// longer fits beside the time and there is no room below it for a row of its own, so the honest
@@ -679,7 +680,7 @@ Deno.test("paintScene — provenance draws no blank dots; faces and the meeting 
 	assertEquals(circles(met), 1);
 });
 
-Deno.test("paintScene — the meeting mark has a white disc on a line of its own under the time", () => {
+test("paintScene — the meeting mark has a white disc on a line of its own under the time", () => {
 	const met = cards(96).map((c) => ({
 		...c,
 		faces: [{ id: "a", initials: "AB", isHost: true }, { id: "b", initials: "CD", isHost: false }],
@@ -704,7 +705,7 @@ Deno.test("paintScene — the meeting mark has a white disc on a line of its own
 // #endregion
 
 // #region Omit, never clip
-Deno.test("paintScene — metadata that does not fit is OMITTED, never ellipsised", () => {
+test("paintScene — metadata that does not fit is OMITTED, never ellipsised", () => {
 	/*
 	 * `09:0…` is not a time and `Meeting room 4, second…` is not a place: a truncated FACT still reads
 	 * as a fact, so a reader spends attention on it and comes away with a wrong answer. The title is
@@ -727,7 +728,7 @@ Deno.test("paintScene — metadata that does not fit is OMITTED, never ellipsise
 	);
 });
 
-Deno.test("paintScene — the same item IS drawn once it fits whole", () => {
+test("paintScene — the same item IS drawn once it fits whole", () => {
 	// The other half of the rule: omission has to be a measurement, not a policy of never drawing a
 	// third line. Same card, same ladder, a location short enough to fit.
 	const shortish = cards(96).map((c) => ({ ...c, location: "Room 4" }));
@@ -735,7 +736,7 @@ Deno.test("paintScene — the same item IS drawn once it fits whole", () => {
 	assert(ops.some((o) => o.op === "text:Room 4"), "a location that fits must be drawn");
 });
 
-Deno.test("paintScene — a row with no vertical room left is dropped rather than clipped", () => {
+test("paintScene — a row with no vertical room left is dropped rather than clipped", () => {
 	// A one-hour card at the default zoom has room for the title and the time and nothing else, so the
 	// location's row is never taken — even though it would fit the card's WIDTH comfortably.
 	const tight = cards(48).map((c) => ({ ...c, location: "Room 4" }));
@@ -744,7 +745,7 @@ Deno.test("paintScene — a row with no vertical room left is dropped rather tha
 	assertEquals(ops.some((o) => o.op === "text:Room 4"), false);
 });
 
-Deno.test("paintScene — the ladder is anchored to the TOP, not centred in the card", () => {
+test("paintScene — the ladder is anchored to the TOP, not centred in the card", () => {
 	/*
 	 * Two cards that START together must put their titles on the same line however long they run, or a
 	 * column of them has no alignment to scan down. Centring drifted with height — a three-hour card
@@ -769,7 +770,7 @@ Deno.test("paintScene — the ladder is anchored to the TOP, not centred in the 
 // #endregion
 
 // #region The sticky ladder (Decision #442)
-Deno.test("stickyLadderTop — at rest, sliding under the top edge, and stopping at the card's bottom", () => {
+test("stickyLadderTop — at rest, sliding under the top edge, and stopping at the card's bottom", () => {
 	// A 300px card whose 40px ladder starts at its own top pad (8).
 	assertEquals(stickyLadderTop(108, 392, 40, 8), 108, "a card on screen keeps its natural top");
 	// The card's top has scrolled 100px above the viewport: the ladder rides one pad below the edge.
@@ -780,7 +781,7 @@ Deno.test("stickyLadderTop — at rest, sliding under the top edge, and stopping
 	assertEquals(stickyLadderTop(-20, 15, 40, 8), -20);
 });
 
-Deno.test("ladderHeight — counts only the rungs that fit, never more than the painter can draw", () => {
+test("ladderHeight — counts only the rungs that fit, never more than the painter can draw", () => {
 	const ev = { time: "09:00 – 17:00", location: "Studio", faces: [], meeting: null };
 	assertEquals(ladderHeight(ev, 0, 400, 14, 12, 18), 14 + 1 + 12 + 1 + 12);
 	// Room for the title and the time only.
@@ -792,7 +793,7 @@ Deno.test("ladderHeight — counts only the rungs that fit, never more than the 
 	assertEquals(ladderHeight(met, 0, 46, 14, 12, 18), 14 + 1 + 12 + 1 + 18);
 });
 
-Deno.test("paintScene — a tall card scrolled past keeps its title and time on screen", () => {
+test("paintScene — a tall card scrolled past keeps its title and time on screen", () => {
 	/*
 	 * An eight-hour card at 48px/h is 384px tall. Scrolled so its top is 200px above the viewport, the
 	 * painted title used to sit at a negative y, off the canvas; it now rides just below the top edge,
@@ -827,7 +828,7 @@ Deno.test("paintScene — a tall card scrolled past keeps its title and time on 
 // #endregion
 
 // #region The instant pin
-Deno.test("paintScene — an instant is drawn as a RULE, never as a card box", () => {
+test("paintScene — an instant is drawn as a RULE, never as a card box", () => {
 	/*
 	 * `end === start` means the event occupies no minutes. Any box at all would give it a height the
 	 * reader can measure off the hour scale and be wrong about, so the mark carries the one thing that
@@ -848,7 +849,7 @@ Deno.test("paintScene — an instant is drawn as a RULE, never as a card box", (
 	);
 });
 
-Deno.test("paintScene — the pin's rule is the palette's thickness, snapped to the pixel grid", () => {
+test("paintScene — the pin's rule is the palette's thickness, snapped to the pixel grid", () => {
 	const { ops } = paint(scene({ events: pin() }));
 	const rule = ops.find((o) => o.op === "fillRect" && o.fill === PALETTE.pinInk);
 	assert(rule, "no rule drawn");
@@ -860,7 +861,7 @@ Deno.test("paintScene — the pin's rule is the palette's thickness, snapped to 
 	);
 });
 
-Deno.test("paintScene — a pin carries its own START time, not the range every other card shows", () => {
+test("paintScene — a pin carries its own START time, not the range every other card shows", () => {
 	// `SceneEvent.time` is always a range because every other card needs one, and an instant's range
 	// is the same instant twice — "14:00 – 14:00" states a duration the event does not have.
 	const { ops } = paint(scene({ events: pin() }));
@@ -868,7 +869,7 @@ Deno.test("paintScene — a pin carries its own START time, not the range every 
 	assertEquals(ops.some((o) => o.op.startsWith("text:02:00 –")), false);
 });
 
-Deno.test("paintScene — an instant is never collapsed into the bubble treatment", () => {
+test("paintScene — an instant is never collapsed into the bubble treatment", () => {
 	// The bubble threshold is a DURATION heuristic ("too short to be a card"), and a point in time has
 	// no duration to be short. At any zoom the pin path answers, so no bubble pill is ever drawn.
 	for (const zoom of [12, 48, 240]) {
@@ -879,7 +880,7 @@ Deno.test("paintScene — an instant is never collapsed into the bubble treatmen
 // #endregion
 
 // #region Nesting
-Deno.test("paintScene — a nested card is drawn INSIDE its parent, and after it", () => {
+test("paintScene — a nested card is drawn INSIDE its parent, and after it", () => {
 	const slots = nestedPair();
 	assertEquals(slots.find((s) => s.eventId === "inner")?.mode, "nested");
 	const { ops } = paint(scene({ events: slots }));
@@ -890,7 +891,7 @@ Deno.test("paintScene — a nested card is drawn INSIDE its parent, and after it
 	assert(child > parent, "a parent painted second would simply erase its own children");
 });
 
-Deno.test("paintScene — a nested card separates from its container on two channels", () => {
+test("paintScene — a nested card separates from its container on two channels", () => {
 	/*
 	 * Its parent is very often the same accent — a review inside a workshop is the same kind of thing
 	 * — and two identical solids stacked are one solid. So the child takes the token layer's own
@@ -911,7 +912,7 @@ Deno.test("paintScene — a nested card separates from its container on two chan
 // #endregion
 
 // #region The stack
-Deno.test("paintScene — a stack's silhouettes step DOWN only, never sideways", () => {
+test("paintScene — a stack's silhouettes step DOWN only, never sideways", () => {
 	/*
 	 * A diagonal step put a slice of every silhouette outside its own column, where it read as a card
 	 * in the NEXT column — and on a grid whose columns are days, a shadow leaning into tomorrow is a
@@ -938,7 +939,7 @@ Deno.test("paintScene — a stack's silhouettes step DOWN only, never sideways",
 	);
 });
 
-Deno.test("paintScene — the `+N` chip is drawn into the box the hit test unfolds by", () => {
+test("paintScene — the `+N` chip is drawn into the box the hit test unfolds by", () => {
 	/*
 	 * It used to size itself from `measureText`, so the coin the reader could see and the coin they
 	 * were pressing were two different rectangles. One rect now, resolved from the palette, so it
@@ -960,14 +961,14 @@ Deno.test("paintScene — the `+N` chip is drawn into the box the hit test unfol
 // #endregion
 
 // #region Hover: expansion and lift
-Deno.test("hoverExpansionFor — nothing to reveal, nothing to grow", () => {
+test("hoverExpansionFor — nothing to reveal, nothing to grow", () => {
 	// A one-hour card at the default zoom already shows its title and its time, and has no location,
 	// no faces and no provenance to hide. Expanding it would be motion in exchange for nothing.
 	const [ev] = cards(48);
 	assertEquals(hoverExpansionFor(ev, PALETTE), 0);
 });
 
-Deno.test("hoverExpansionFor — a card hiding a row asks for exactly enough to show it", () => {
+test("hoverExpansionFor — a card hiding a row asks for exactly enough to show it", () => {
 	/*
 	 * The property that matters is not the NUMBER but that the painter agrees with it: a card expanded
 	 * by what this returns must actually draw the row the expansion was for. Asserting the arithmetic
@@ -985,12 +986,12 @@ Deno.test("hoverExpansionFor — a card hiding a row asks for exactly enough to 
 	assert(open.ops.some((o) => o.op === "text:Room 4"), "the expansion revealed nothing");
 });
 
-Deno.test("hoverExpansionFor — a pin never expands, having no ladder to lengthen", () => {
+test("hoverExpansionFor — a pin never expands, having no ladder to lengthen", () => {
 	const [instant] = pin();
 	assertEquals(hoverExpansionFor(instant, PALETTE), 0);
 });
 
-Deno.test("hoverExpansionFor — is pure, and needs no canvas and no clock", () => {
+test("hoverExpansionFor — is pure, and needs no canvas and no clock", () => {
 	const raf = globalThis.requestAnimationFrame;
 	// deno-lint-ignore no-explicit-any
 	delete (globalThis as any).requestAnimationFrame;
@@ -1004,7 +1005,7 @@ Deno.test("hoverExpansionFor — is pure, and needs no canvas and no clock", () 
 	}
 });
 
-Deno.test("paintScene — the hovered card is painted LAST, over every neighbour", () => {
+test("paintScene — the hovered card is painted LAST, over every neighbour", () => {
 	// A lift that its neighbours paint over is not a lift. The hovered card is lifted out of its own
 	// bucket rather than reordered within it, so it clears pins and bubbles too.
 	const list = [...cards(), ...pin()];
@@ -1016,7 +1017,7 @@ Deno.test("paintScene — the hovered card is painted LAST, over every neighbour
 	assert(hoveredCard > pinRule, "the hovered card must be raised above the pin beside it");
 });
 
-Deno.test("paintScene — the hovered card lifts with the palette's shadow, and only its body", () => {
+test("paintScene — the hovered card lifts with the palette's shadow, and only its body", () => {
 	const list = cards();
 	const { ops } = paint(scene({ events: list, hoverId: list[0].id }));
 	const body = ops.find((o) =>
@@ -1030,7 +1031,7 @@ Deno.test("paintScene — the hovered card lifts with the palette's shadow, and 
 	assertEquals(title?.shadow ?? "", "");
 });
 
-Deno.test("paintScene — an unhovered card casts no shadow at all", () => {
+test("paintScene — an unhovered card casts no shadow at all", () => {
 	const { ops } = paint(scene());
 	assert(
 		!ops.some((o) => o.shadow === PALETTE.liftShadow),
@@ -1040,7 +1041,7 @@ Deno.test("paintScene — an unhovered card casts no shadow at all", () => {
 // #endregion
 
 // #region The gauge's lever
-Deno.test("paintScene — a grabbed handle morphs into the ball, and travels by the lever", () => {
+test("paintScene — a grabbed handle morphs into the ball, and travels by the lever", () => {
 	/*
 	 * The lever is rate-based: it measures from where the pointer took hold, not from depth, so the
 	 * handle's offset is clamped to the TRACK rather than to the scrollable range. `morph` arrives
@@ -1064,7 +1065,7 @@ Deno.test("paintScene — a grabbed handle morphs into the ball, and travels by 
 	);
 });
 
-Deno.test("paintScene — a releasing ball slides home with the morph rather than jumping", () => {
+test("paintScene — a releasing ball slides home with the morph rather than jumping", () => {
 	const bar = { progress: 0.5, frozen: 60, opacity: 1, active: false };
 	const half = paint(scene({
 		scrollbar: { ...bar, lever: { grabY: 250, ballY: 380, deflection: 0.5, morph: 0.5 } },
@@ -1075,7 +1076,7 @@ Deno.test("paintScene — a releasing ball slides home with the morph rather tha
 	assertEquals(ball.args[1], 315);
 });
 
-Deno.test("paintScene — the lever's travel is clamped inside the viewport", () => {
+test("paintScene — the lever's travel is clamped inside the viewport", () => {
 	const held = paint(scene({
 		scrollbar: {
 			progress: 0.5,
@@ -1096,7 +1097,7 @@ Deno.test("paintScene — the lever's travel is clamped inside the viewport", ()
 // #endregion
 
 // #region Cost
-Deno.test("paintScene — a bar treatment costs the VIEWPORT, not the card it belongs to", () => {
+test("paintScene — a bar treatment costs the VIEWPORT, not the card it belongs to", () => {
 	/*
 	 * A masked all-day busy block at the island's top zoom is some 4,000px tall against a ~500px
 	 * viewport. Iterating its full height issues hundreds of `fillRect`s or a couple of thousand path
@@ -1125,7 +1126,7 @@ Deno.test("paintScene — a bar treatment costs the VIEWPORT, not the card it be
 // #endregion
 
 // #region Mirroring
-Deno.test("paintScene — under `dir=rtl` the first column is drawn at the trailing edge", () => {
+test("paintScene — under `dir=rtl` the first column is drawn at the trailing edge", () => {
 	const ltr = paint(scene({ hours: [], markers: [] }), PALETTE, BOX);
 	const rtl = paint(scene({ hours: [], markers: [] }), PALETTE, { ...BOX, rtl: true });
 	const cardX = (r: { ops: Op[] }) => {
@@ -1142,7 +1143,7 @@ Deno.test("paintScene — under `dir=rtl` the first column is drawn at the trail
 	assert(b > BOX.width / 2, `expected column 0 near the trailing edge in RTL, got ${b}`);
 });
 
-Deno.test("paintScene — text is never drawn through the mirror, or it would come out backwards", () => {
+test("paintScene — text is never drawn through the mirror, or it would come out backwards", () => {
 	const { ops } = paint(scene(), PALETTE, { ...BOX, rtl: true });
 	const label = ops.find((o) => o.op === "text:00:00");
 	assert(label, "the hour scale must still be drawn under RTL");
@@ -1159,7 +1160,7 @@ function paint(s: GridScene, palette: ScenePalette = PALETTE, box: GridBox = BOX
 	return r;
 }
 
-Deno.test("sceneCost — counts what a frame will draw, without drawing it", () => {
+test("sceneCost — counts what a frame will draw, without drawing it", () => {
 	// The numbers feed a renderer-tier decision (root CLAUDE.md §8 Decision #1), so they have to mean
 	// something specific rather than being a vague "complexity" score. Asserted against the shared
 	// `scene()` fixture so the count tracks the real scene shape rather than a hand-built stand-in.
@@ -1176,7 +1177,7 @@ Deno.test("sceneCost — counts what a frame will draw, without drawing it", () 
 	assertEquals(cost.textRuns, cardCount * 2 + (s.hours?.length ?? 0) + (s.markers?.length ?? 0));
 });
 
-Deno.test("sceneCost — an empty scene costs nothing but its lattice", () => {
+test("sceneCost — an empty scene costs nothing but its lattice", () => {
 	// A single column has no seams: a separator at either edge would be a border, and §B.4 reserves
 	// those for interactive things.
 	const cost = sceneCost({ scrollTop: 0, columns: 1, rules: [], bands: [], blackouts: [] });
@@ -1184,7 +1185,7 @@ Deno.test("sceneCost — an empty scene costs nothing but its lattice", () => {
 	assertEquals(cost.textRuns, 0);
 });
 
-Deno.test("sceneCost — counting never depends on a frame, or on drawing", () => {
+test("sceneCost — counting never depends on a frame, or on drawing", () => {
 	// The whole point of costing separately from painting: it must be answerable with no canvas, no
 	// context and no rAF, which is also why the numbers are trustworthy in a background tab.
 	const rafBefore = globalThis.requestAnimationFrame;
@@ -1204,7 +1205,7 @@ Deno.test("sceneCost — counting never depends on a frame, or on drawing", () =
  * measuring a real canvas in a browser, and none of the breaks were visible in the source.
  */
 
-Deno.test("paintPin — a deadline's rule is a MARK, not a ruling across the column", () => {
+test("paintPin — a deadline's rule is a MARK, not a ruling across the column", () => {
 	/*
 	 * Drawn edge to edge, a deadline rule lands on the same horizontal an hour label occupies in the
 	 * gutter and the eye joins the two — the mark stops reading as an event and starts reading as a
@@ -1225,7 +1226,7 @@ Deno.test("paintPin — a deadline's rule is a MARK, not a ruling across the col
 	assert(Math.abs(half - full / 2) <= 1, `expected half of ${full}, got ${half}`);
 });
 
-Deno.test("paintPin — the rule is never shorter than the chip it carries", () => {
+test("paintPin — the rule is never shorter than the chip it carries", () => {
 	// A chip with no rule under it is a sticker rather than a moment, so the fraction has a floor.
 	const { ops } = paint(scene({ events: pin(96) }), { ...PALETTE, pinWidthFrac: 0.01 });
 	const rect = ops.find((o) => o.op === "fillRect" && o.fill === PALETTE.pinInk);
@@ -1236,7 +1237,7 @@ Deno.test("paintPin — the rule is never shorter than the chip it carries", () 
 	);
 });
 
-Deno.test("paintNow — the dot sits on the GUTTER axis, whichever column today is", () => {
+test("paintNow — the dot sits on the GUTTER axis, whichever column today is", () => {
 	/*
 	 * A horizontal position on this grid is read against ONE vertical scale — the hour gutter — so the
 	 * mark that says "you are here" belongs on that axis rather than out at whichever column happens
@@ -1248,7 +1249,7 @@ Deno.test("paintNow — the dot sits on the GUTTER axis, whichever column today 
 	assertEquals(dot.args[0], 56, "the dot must be centred on the gutter axis");
 });
 
-Deno.test("paintNow — a lead-in joins the dot to a rule that is columns away", () => {
+test("paintNow — a lead-in joins the dot to a rule that is columns away", () => {
 	const far = paint(scene({ now: { y: 100, column: 5 } })).ops
 		.filter((o) => o.op === "fillRect" && o.fill === PALETTE.now);
 	// Two runs: the day's own rule at full strength, and the quiet lead-in back to the gutter.
@@ -1264,7 +1265,7 @@ Deno.test("paintNow — a lead-in joins the dot to a rule that is columns away",
 	assertEquals(near.length, 1, "a rule already at the gutter needs no lead-in");
 });
 
-Deno.test("paintCard — a BARE card draws its fill and its shape, and no text at all", () => {
+test("paintCard — a BARE card draws its fill and its shape, and no text at all", () => {
 	// The lattice is stripped: `paintGrid` draws the hour labels and the period marker with text of
 	// its own, and this assertion is about the CARD's text.
 	const bare_ = { hours: [], markers: [], rules: [], bands: [] };
@@ -1284,7 +1285,7 @@ Deno.test("paintCard — a BARE card draws its fill and its shape, and no text a
 	);
 });
 
-Deno.test("paintEvents — a receded card is faded ONCE, over every part of itself", () => {
+test("paintEvents — a receded card is faded ONCE, over every part of itself", () => {
 	/*
 	 * A card's pixels are drawn in four places that do not share a save — the stack silhouettes run
 	 * before `paintCard`'s own, the `+N` chip runs after its restore, and the pin and bubble paths
@@ -1304,7 +1305,7 @@ Deno.test("paintEvents — a receded card is faded ONCE, over every part of itse
 	);
 });
 
-Deno.test("paintEvents — recession COMPOSES with the cancelled fade, never replaces it", () => {
+test("paintEvents — recession COMPOSES with the cancelled fade, never replaces it", () => {
 	// `globalAlpha` is absolute rather than cumulative, so a second assignment would silently discard
 	// the first and a cancelled card in a dimmed background would come back to full strength.
 	const both = cards().map((c) => ({ ...c, recede: "drag" as const, cancelled: true }));
@@ -1318,7 +1319,7 @@ Deno.test("paintEvents — recession COMPOSES with the cancelled fade, never rep
 	);
 });
 
-Deno.test("paintEvents — the highlighted card is ringed in its OWN verified ink", () => {
+test("paintEvents — the highlighted card is ringed in its OWN verified ink", () => {
 	const ink = PALETTE.accents["--cal-ev-confirmed"].onAccent;
 	const ringed = (evs: SceneEvent[]) =>
 		paint(scene({ events: evs })).ops.find((o) => o.op === "stroke" && o.stroke === ink);
@@ -1329,7 +1330,7 @@ Deno.test("paintEvents — the highlighted card is ringed in its OWN verified in
 	assert(!ringed(cards()), "an unhighlighted card must not be ringed");
 });
 
-Deno.test("paintSelection — a DRAFT is dashed and a live gesture is not", () => {
+test("paintSelection — a DRAFT is dashed and a live gesture is not", () => {
 	/*
 	 * A dash is the one shape channel that reads as "provisional" without spending a colour, and the
 	 * palette has already given its four colours four meanings. A gesture still in flight stays SOLID:
@@ -1350,7 +1351,7 @@ Deno.test("paintSelection — a DRAFT is dashed and a live gesture is not", () =
 	);
 });
 
-Deno.test("paintSelection — the DRAFT is mirrored exactly as a card is under `dir=rtl`", () => {
+test("paintSelection — the DRAFT is mirrored exactly as a card is under `dir=rtl`", () => {
 	/*
 	 * The draft is the one new drawn thing the reader can also GRAB, so the two coordinate systems have
 	 * to agree about it: `draftRect` (which the hit test resolves it through) answers in LOGICAL
@@ -1377,7 +1378,7 @@ Deno.test("paintSelection — the DRAFT is mirrored exactly as a card is under `
 	);
 });
 
-Deno.test("draftRect — the box the painter draws is the box the pointer grabs", () => {
+test("draftRect — the box the painter draws is the box the pointer grabs", () => {
 	/*
 	 * ONE RECTANGLE, TWO CALLERS. A box computed inside the painter and a box computed inside the hit
 	 * test are two boxes, and the reader finds out by aiming at a resize edge a few pixels from the one
@@ -1435,7 +1436,7 @@ function slotInk(ops: Op[]) {
 	);
 }
 
-Deno.test("paintScene — a slot is drawn OVER the cards and UNDER the now-line", () => {
+test("paintScene — a slot is drawn OVER the cards and UNDER the now-line", () => {
 	const { ops } = paint(scene({
 		now: { y: 100, column: 0 },
 		slots: [{ column: 0, y: 96, h: 24, open: true }],
@@ -1449,7 +1450,7 @@ Deno.test("paintScene — a slot is drawn OVER the cards and UNDER the now-line"
 	assert(now > slot, `expected the now-line after the slot, got ${slot} then ${now}`);
 });
 
-Deno.test("paintScene — an open slot is FILLED and a held one is HOLLOW, both on the halo", () => {
+test("paintScene — an open slot is FILLED and a held one is HOLLOW, both on the halo", () => {
 	const { ops } = paint(scene({
 		events: [],
 		slots: [{ column: 0, y: 0, h: 24, open: true }, { column: 1, y: 0, h: 24, open: false }],
@@ -1467,7 +1468,7 @@ Deno.test("paintScene — an open slot is FILLED and a held one is HOLLOW, both 
 	assertEquals(ink[1].dash, []);
 });
 
-Deno.test("paintScene — a slot sits at its column's TRAILING edge, mirrored under rtl", () => {
+test("paintScene — a slot sits at its column's TRAILING edge, mirrored under rtl", () => {
 	const s = scene({ events: [], slots: [{ column: 2, y: 10, h: 24, open: true }] });
 	const geo = columnGeometry(s, BOX.width);
 	const startOf = (ops: Op[]) => {
@@ -1486,7 +1487,7 @@ Deno.test("paintScene — a slot sits at its column's TRAILING edge, mirrored un
 	assertEquals(rtl, [BOX.width - right + w / 2, 10]);
 });
 
-Deno.test("paintScene — a slot scrolled off the viewport, or with no palette ink, is not drawn", () => {
+test("paintScene — a slot scrolled off the viewport, or with no palette ink, is not drawn", () => {
 	const off = paint(
 		scene({ events: [], scrollTop: 100_000, slots: [{ column: 0, y: 0, h: 24, open: true }] }),
 	);
@@ -1498,7 +1499,7 @@ Deno.test("paintScene — a slot scrolled off the viewport, or with no palette i
 	assertEquals(blank.ops.some((o) => o.fill === PALETTE.slotHalo), false);
 });
 
-Deno.test("paintScene — a held slot too small to hollow is left out rather than drawn as open", () => {
+test("paintScene — a held slot too small to hollow is left out rather than drawn as open", () => {
 	const { ops } = paint(scene({
 		events: [],
 		slots: [{ column: 0, y: 0, h: 5, open: false }, { column: 1, y: 0, h: 5, open: true }],
@@ -1507,7 +1508,7 @@ Deno.test("paintScene — a held slot too small to hollow is left out rather tha
 	assertEquals(slotInk(ops).map((o) => o.op), ["fill"]);
 });
 
-Deno.test("paintScene — slots draw nothing that animates: two paints of one scene are identical", () => {
+test("paintScene — slots draw nothing that animates: two paints of one scene are identical", () => {
 	const s = scene({
 		slots: [{ column: 0, y: 0, h: 24, open: true }, { column: 3, y: 48, h: 24, open: false }],
 	});

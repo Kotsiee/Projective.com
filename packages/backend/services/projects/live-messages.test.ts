@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { MessagePageSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { fetchChannelMessagePage } from "./live-messages.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-messages_test — one page of a project channel's history against a fake PostgREST.
@@ -72,10 +74,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -134,8 +136,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -252,7 +254,7 @@ const PARAMS = { projectId: SLUG, channelId: CHANNEL_ID, limit: 2 };
 // #endregion
 
 // #region Happy path
-Deno.test("fetchChannelMessagePage maps one page onto a schema-valid MessagePage, oldest first", async () => {
+test("fetchChannelMessagePage maps one page onto a schema-valid MessagePage, oldest first", async () => {
 	await withPostgrest(messageRoutes(), async () => {
 		const page = await fetchChannelMessagePage(OWNER, PARAMS, NOW);
 		assert(page);
@@ -267,7 +269,7 @@ Deno.test("fetchChannelMessagePage maps one page onto a schema-valid MessagePage
 	});
 });
 
-Deno.test("fetchChannelMessagePage: labels, ownership, sender, reply quote, pins, reactions, favourites", async () => {
+test("fetchChannelMessagePage: labels, ownership, sender, reply quote, pins, reactions, favourites", async () => {
 	await withPostgrest(messageRoutes(), async () => {
 		const page = await fetchChannelMessagePage(OWNER, PARAMS, NOW);
 		assert(page);
@@ -295,7 +297,7 @@ Deno.test("fetchChannelMessagePage: labels, ownership, sender, reply quote, pins
 	});
 });
 
-Deno.test("fetchChannelMessagePage clamps the page size and asks for one extra row", async () => {
+test("fetchChannelMessagePage clamps the page size and asks for one extra row", async () => {
 	await withPostgrest(messageRoutes(), async (calls) => {
 		await fetchChannelMessagePage(OWNER, { projectId: SLUG, channelId: CHANNEL_ID }, NOW);
 		const pageRead = () =>
@@ -309,7 +311,7 @@ Deno.test("fetchChannelMessagePage clamps the page size and asks for one extra r
 	});
 });
 
-Deno.test("fetchChannelMessagePage draws a deleted message as a tombstone and carries the room's edit rules", async () => {
+test("fetchChannelMessagePage draws a deleted message as a tombstone and carries the room's edit rules", async () => {
 	const gone = {
 		...ROW_M2,
 		body: "Words the author took back",
@@ -337,7 +339,7 @@ Deno.test("fetchChannelMessagePage draws a deleted message as a tombstone and ca
 	);
 });
 
-Deno.test("fetchChannelMessagePage pages backwards from a cursor with a (created_at, id) tie-break", async () => {
+test("fetchChannelMessagePage pages backwards from a cursor with a (created_at, id) tie-break", async () => {
 	await withPostgrest(
 		messageRoutes({ "comms.project_messages": messagesRoute({ page: [ROW_M1] }) }),
 		async (calls) => {
@@ -355,7 +357,7 @@ Deno.test("fetchChannelMessagePage pages backwards from a cursor with a (created
 	);
 });
 
-Deno.test("a voice memo survives a reload: its player, duration and waveform come back from the link row", async () => {
+test("a voice memo survives a reload: its player, duration and waveform come back from the link row", async () => {
 	const memoFile = "77777777-7777-4777-8777-777777777777";
 	const memoLink = "88888888-8888-4888-8888-888888888888";
 	const peaks = [0.125, 0.5, 0.875, 0.25];
@@ -410,7 +412,7 @@ Deno.test("a voice memo survives a reload: its player, duration and waveform com
 // #endregion
 
 // #region Authorization-relevant resolution
-Deno.test("a non-owner may not pin", async () => {
+test("a non-owner may not pin", async () => {
 	await withPostgrest(messageRoutes(), async () => {
 		const page = await fetchChannelMessagePage(actorOf(FREELANCER_ID), PARAMS, NOW);
 		assert(page);
@@ -419,7 +421,7 @@ Deno.test("a non-owner may not pin", async () => {
 	});
 });
 
-Deno.test("a channel id that belongs to ANOTHER project than the URL names is null", async () => {
+test("a channel id that belongs to ANOTHER project than the URL names is null", async () => {
 	await withPostgrest(
 		messageRoutes({
 			"comms.project_channels": [{ id: CHANNEL_ID, project_id: OTHER_PROJECT }],
@@ -431,7 +433,7 @@ Deno.test("a channel id that belongs to ANOTHER project than the URL names is nu
 	);
 });
 
-Deno.test("a channel RLS hides is null; a non-uuid segment on an unknown project is null without a read", async () => {
+test("a channel RLS hides is null; a non-uuid segment on an unknown project is null without a read", async () => {
 	await withPostgrest(messageRoutes({ "comms.project_channels": [] }), async () => {
 		assertEquals(await fetchChannelMessagePage(OWNER, PARAMS, NOW), null);
 	});
@@ -444,7 +446,7 @@ Deno.test("a channel RLS hides is null; a non-uuid segment on an unknown project
 	});
 });
 
-Deno.test("an unresolvable project segment still opens a channel addressed by its own uuid (DM-style)", async () => {
+test("an unresolvable project segment still opens a channel addressed by its own uuid (DM-style)", async () => {
 	await withPostgrest(messageRoutes({ "projects.projects": [] }), async () => {
 		const page = await fetchChannelMessagePage(OWNER, PARAMS, NOW);
 		assert(page);
@@ -455,7 +457,7 @@ Deno.test("an unresolvable project segment still opens a channel addressed by it
 // #endregion
 
 // #region Degradation
-Deno.test("failed enrichments degrade: total falls back to a floor, no pins, reactions or favourites", async () => {
+test("failed enrichments degrade: total falls back to a floor, no pins, reactions or favourites", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		messageRoutes({
@@ -483,7 +485,7 @@ Deno.test("failed enrichments degrade: total falls back to a floor, no pins, rea
 	);
 });
 
-Deno.test("a reply whose original cannot be read is quoted as unavailable, not dropped", async () => {
+test("a reply whose original cannot be read is quoted as unavailable, not dropped", async () => {
 	await withPostgrest(
 		messageRoutes({
 			"comms.project_messages": messagesRoute({ fail: "originals" }),
@@ -499,7 +501,7 @@ Deno.test("a reply whose original cannot be read is quoted as unavailable, not d
 // #endregion
 
 // #region Load-bearing failures THROW (documented contract)
-Deno.test("fetchChannelMessagePage THROWS when the channel read fails", async () => {
+test("fetchChannelMessagePage THROWS when the channel read fails", async () => {
 	await withPostgrest(
 		messageRoutes({
 			"comms.project_channels": pgFail("PGRST301", "JWT expired", 401),
@@ -514,7 +516,7 @@ Deno.test("fetchChannelMessagePage THROWS when the channel read fails", async ()
 	);
 });
 
-Deno.test("fetchChannelMessagePage THROWS when the page read fails (42501)", async () => {
+test("fetchChannelMessagePage THROWS when the page read fails (42501)", async () => {
 	await withPostgrest(
 		messageRoutes({
 			"comms.project_messages": messagesRoute({ fail: "page" }),

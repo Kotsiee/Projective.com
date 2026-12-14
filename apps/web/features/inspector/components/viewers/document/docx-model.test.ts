@@ -13,8 +13,9 @@ import {
 	scrubDocxTree,
 	stepDocxZoom,
 } from "./docx-model.ts";
+import { test } from "@projective/testing";
 
-Deno.test("zoom ladder steps, clamps and formats", () => {
+test("zoom ladder steps, clamps and formats", () => {
 	assertEquals(stepDocxZoom(1, 1), 1.1);
 	assertEquals(stepDocxZoom(1, -1), 0.9);
 	assertEquals(stepDocxZoom(1.17, 1), 1.25);
@@ -27,7 +28,7 @@ Deno.test("zoom ladder steps, clamps and formats", () => {
 	assertEquals(formatDocxZoom(0.6666), "67%");
 });
 
-Deno.test("fitDocxZoom fits the widest page; auto never enlarges", () => {
+test("fitDocxZoom fits the widest page; auto never enlarges", () => {
 	assertEquals(fitDocxZoom(408, 816, "fit"), 0.5);
 	assertEquals(fitDocxZoom(1632, 816, "fit"), 2);
 	assertEquals(fitDocxZoom(1632, 816, "auto"), 1);
@@ -37,7 +38,7 @@ Deno.test("fitDocxZoom fits the widest page; auto never enlarges", () => {
 	assertEquals(fitDocxZoom(10, 816, "fit"), DOCX_ZOOM_MIN);
 });
 
-Deno.test("scrubDocxTree rewrites non-hex symbol characters across every rendered part", () => {
+test("scrubDocxTree rewrites non-hex symbol characters across every rendered part", () => {
 	const evil = { type: "symbol", char: "41;<img src=x onerror=alert(1)>", font: "Symbol" };
 	const fine = { type: "symbol", char: "F0B7", font: "Symbol" };
 	const huge = { type: "symbol", char: "FFFFFF" };
@@ -57,7 +58,7 @@ Deno.test("scrubDocxTree rewrites non-hex symbol characters across every rendere
 	assertEquals(scrubDocxTree(roots), 0);
 });
 
-Deno.test("scrubDocxTree tolerates cycles and foreign values", () => {
+test("scrubDocxTree tolerates cycles and foreign values", () => {
 	const loop: Record<string, unknown> = { type: "paragraph", children: [] };
 	(loop.children as unknown[]).push(loop, null, 3, "text");
 	assertEquals(scrubDocxTree([loop, undefined]), 0);
@@ -65,7 +66,7 @@ Deno.test("scrubDocxTree tolerates cycles and foreign values", () => {
 	assertEquals(docxRenderRoots({ parts: "nope" }), []);
 });
 
-Deno.test("docxFeatures detects header/footer content, note references and tracked changes", () => {
+test("docxFeatures detects header/footer content, note references and tracked changes", () => {
 	const plain = {
 		documentPart: { body: { type: "document", children: [{ type: "paragraph", children: [] }] } },
 		parts: [{ rootElement: { type: "header", children: [] } }, { notes: [{ type: "footnote" }] }],
@@ -87,7 +88,7 @@ Deno.test("docxFeatures detects header/footer content, note references and track
 	assertEquals(docxFeatures(undefined), { headersFooters: false, notes: false, changes: false });
 });
 
-Deno.test("safeDocxHref keeps anchors and web links, drops script and file targets", () => {
+test("safeDocxHref keeps anchors and web links, drops script and file targets", () => {
 	assertEquals(safeDocxHref("#_Toc123"), { href: "#_Toc123", external: false });
 	assertEquals(safeDocxHref(" https://example.com/a b "), {
 		href: "https://example.com/a%20b",
@@ -106,7 +107,7 @@ Deno.test("safeDocxHref keeps anchors and web links, drops script and file targe
 	assertEquals(safeDocxHref(null), null);
 });
 
-Deno.test("docxProperties and docxFacts read core and extended properties", () => {
+test("docxProperties and docxFacts read core and extended properties", () => {
 	const props = docxProperties({
 		corePropsPart: { props: { title: " Plan ", creator: "Chloe", description: "x" } },
 		extendedPropsPart: { props: { pages: 12, words: 3456, application: "Microsoft Office Word" } },

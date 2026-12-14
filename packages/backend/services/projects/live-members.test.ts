@@ -3,6 +3,8 @@ import { MemberRosterPageSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { projectsDb } from "./live-support.ts";
 import { fetchDeclinedInvitations, fetchInvitations, fetchMemberRoster } from "./live-members.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * live-members_test — the Members roster, the invitation queue and the declined-invitation lookup
@@ -74,10 +76,10 @@ async function withPostgrest<T>(
 ): Promise<T> {
 	const calls: FakeRequest[] = [];
 	const realFetch = globalThis.fetch;
-	const savedEnv = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
-	Deno.env.set("SUPABASE_URL", "http://postgrest.fake");
-	Deno.env.set("SUPABASE_ANON_KEY", "XXXX-XXXX");
-	Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "XXXX-XXXX");
+	const savedEnv = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	process.env.SUPABASE_SERVICE_ROLE_KEY = "XXXX-XXXX";
 
 	const json = (payload: unknown, status: number, headers: Record<string, string> = {}) =>
 		new Response(JSON.stringify(payload), {
@@ -136,8 +138,8 @@ async function withPostgrest<T>(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of savedEnv) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -313,7 +315,7 @@ function rosterRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 // #endregion
 
 // #region fetchMemberRoster — happy path (managing viewer)
-Deno.test("fetchMemberRoster maps the roster onto a schema-valid page, authority first", async () => {
+test("fetchMemberRoster maps the roster onto a schema-valid page, authority first", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);
@@ -344,7 +346,7 @@ Deno.test("fetchMemberRoster maps the roster onto a schema-valid page, authority
 	});
 });
 
-Deno.test("fetchMemberRoster derives workload, held stages and the removal impact from the tables", async () => {
+test("fetchMemberRoster derives workload, held stages and the removal impact from the tables", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);
@@ -359,7 +361,7 @@ Deno.test("fetchMemberRoster derives workload, held stages and the removal impac
 	});
 });
 
-Deno.test("fetchMemberRoster exposes only the VIEWER's own email (the primary one)", async () => {
+test("fetchMemberRoster exposes only the VIEWER's own email (the primary one)", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);
@@ -368,7 +370,7 @@ Deno.test("fetchMemberRoster exposes only the VIEWER's own email (the primary on
 	});
 });
 
-Deno.test("fetchMemberRoster's invitation queue: revoked dropped, expiry wins over status, acceptance links its member", async () => {
+test("fetchMemberRoster's invitation queue: revoked dropped, expiry wins over status, acceptance links its member", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);
@@ -390,7 +392,7 @@ Deno.test("fetchMemberRoster's invitation queue: revoked dropped, expiry wins ov
 	});
 });
 
-Deno.test("fetchMemberRoster's request queue resolves a seat target to its stage (seat beats stage)", async () => {
+test("fetchMemberRoster's request queue resolves a seat target to its stage (seat beats stage)", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);
@@ -406,7 +408,7 @@ Deno.test("fetchMemberRoster's request queue resolves a seat target to its stage
 // #endregion
 
 // #region fetchMemberRoster — authorization
-Deno.test("a non-managing, unassigned viewer sees only themselves and leadership, and no queues", async () => {
+test("a non-managing, unassigned viewer sees only themselves and leadership, and no queues", async () => {
 	await withPostgrest(rosterRoutes(), async (calls) => {
 		const page = await fetchMemberRoster(actorOf(IDLE_ID), { projectId: SLUG });
 		assert(page);
@@ -423,7 +425,7 @@ Deno.test("a non-managing, unassigned viewer sees only themselves and leadership
 	});
 });
 
-Deno.test("an assigned freelancer also sees colleagues who share a stage", async () => {
+test("an assigned freelancer also sees colleagues who share a stage", async () => {
 	await withPostgrest(
 		rosterRoutes({
 			"projects.stage_assignments": [
@@ -454,7 +456,7 @@ Deno.test("an assigned freelancer also sees colleagues who share a stage", async
 	);
 });
 
-Deno.test("a stranger reading a visible engagement is a guest with no seat and no capabilities", async () => {
+test("a stranger reading a visible engagement is a guest with no seat and no capabilities", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(actorOf(STRANGER_ID), { projectId: SLUG });
 		assert(page);
@@ -465,7 +467,7 @@ Deno.test("a stranger reading a visible engagement is a guest with no seat and n
 	});
 });
 
-Deno.test("fetchMemberRoster answers null for a slug that resolves to nothing", async () => {
+test("fetchMemberRoster answers null for a slug that resolves to nothing", async () => {
 	await withPostgrest(rosterRoutes({ "projects.projects": [] }), async (calls) => {
 		assertEquals(await fetchMemberRoster(OWNER, { projectId: SLUG }), null);
 		assertEquals(calls.length, 1);
@@ -474,7 +476,7 @@ Deno.test("fetchMemberRoster answers null for a slug that resolves to nothing", 
 // #endregion
 
 // #region fetchMemberRoster — channel scope
-Deno.test("a stage channel lists its assignees and oversight, never an unassigned participant", async () => {
+test("a stage channel lists its assignees and oversight, never an unassigned participant", async () => {
 	await withPostgrest(
 		rosterRoutes({
 			"comms.project_channels": [{
@@ -502,7 +504,7 @@ Deno.test("a stage channel lists its assignees and oversight, never an unassigne
 	);
 });
 
-Deno.test("a channel segment that is not a uuid or slug collapses to project scope without a channel read", async () => {
+test("a channel segment that is not a uuid or slug collapses to project scope without a channel read", async () => {
 	await withPostgrest(rosterRoutes(), async (calls) => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG, channelId: "general" });
 		assert(page);
@@ -514,7 +516,7 @@ Deno.test("a channel segment that is not a uuid or slug collapses to project sco
 // #endregion
 
 // #region fetchMemberRoster — failures
-Deno.test("fetchMemberRoster: failed secondary reads degrade instead of throwing", async () => {
+test("fetchMemberRoster: failed secondary reads degrade instead of throwing", async () => {
 	const denied = pgFail("42501", "permission denied", 403);
 	await withPostgrest(
 		rosterRoutes({
@@ -541,7 +543,7 @@ Deno.test("fetchMemberRoster: failed secondary reads degrade instead of throwing
 	);
 });
 
-Deno.test("fetchMemberRoster THROWS when the project read fails", async () => {
+test("fetchMemberRoster THROWS when the project read fails", async () => {
 	await withPostgrest(
 		rosterRoutes({
 			"projects.projects": pgFail("PGRST301", "JWT expired", 401),
@@ -556,7 +558,7 @@ Deno.test("fetchMemberRoster THROWS when the project read fails", async () => {
 	);
 });
 
-Deno.test("fetchMemberRoster THROWS when the participant read fails (42501)", async () => {
+test("fetchMemberRoster THROWS when the participant read fails (42501)", async () => {
 	await withPostgrest(
 		rosterRoutes({
 			"projects.project_participants": pgFail(
@@ -577,7 +579,7 @@ Deno.test("fetchMemberRoster THROWS when the participant read fails (42501)", as
 // #endregion
 
 // #region fetchMemberRoster — session format
-Deno.test("a session engagement carries its seat picture and each attendee's standing", async () => {
+test("a session engagement carries its seat picture and each attendee's standing", async () => {
 	await withPostgrest(
 		rosterRoutes({
 			"projects.projects": [{ ...PROJECT_ROW, format: "session" }],
@@ -609,7 +611,7 @@ Deno.test("a session engagement carries its seat picture and each attendee's sta
 // #endregion
 
 // #region fetchInvitations (exported for live-invites)
-Deno.test("fetchInvitations scopes to the project, hides dismissed rows, and degrades to [] on error", async () => {
+test("fetchInvitations scopes to the project, hides dismissed rows, and degrades to [] on error", async () => {
 	await withPostgrest({
 		"projects.project_invitations": [invitation("inv-1", { target_email: "ada@example.org" })],
 		"org.rpc.get_party_cards": PARTY_CARDS,
@@ -650,7 +652,7 @@ Deno.test("fetchInvitations scopes to the project, hides dismissed rows, and deg
 // #endregion
 
 // #region fetchDeclinedInvitations
-Deno.test("fetchDeclinedInvitations keys this viewer's declined invitations by project slug", async () => {
+test("fetchDeclinedInvitations keys this viewer's declined invitations by project slug", async () => {
 	await withPostgrest({
 		"org.users_public": [{ user_id: FREELANCER_ID }],
 		"projects.project_invitations": [
@@ -670,7 +672,7 @@ Deno.test("fetchDeclinedInvitations keys this viewer's declined invitations by p
 	});
 });
 
-Deno.test("fetchDeclinedInvitations answers {} for an empty handle, an unknown seller, or any failed read", async () => {
+test("fetchDeclinedInvitations answers {} for an empty handle, an unknown seller, or any failed read", async () => {
 	await withPostgrest({ "org.users_public": [] }, async (calls) => {
 		assertEquals(await fetchDeclinedInvitations(OWNER, "@"), {});
 		assertEquals(calls.length, 0);

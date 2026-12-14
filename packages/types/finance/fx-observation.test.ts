@@ -3,6 +3,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { type FxRateTable, observedBefore, pairObservation } from "./fx.ts";
+import { test } from "@projective/testing";
 
 const TABLE: FxRateTable = {
 	base: "GBP",
@@ -16,14 +17,14 @@ const TABLE: FxRateTable = {
 	},
 };
 
-Deno.test("a pair through the base reads one quote; a cross pair the older of two", () => {
+test("a pair through the base reads one quote; a cross pair the older of two", () => {
 	assertEquals(pairObservation(TABLE, "GBP", "USD"), TABLE.observed?.USD);
 	assertEquals(pairObservation(TABLE, "usd", "gbp"), TABLE.observed?.USD);
 	assertEquals(pairObservation(TABLE, "USD", "EUR"), TABLE.observed?.EUR);
 	assertEquals(pairObservation(TABLE, "EUR", "USD"), TABLE.observed?.EUR);
 });
 
-Deno.test("the identity reads no rate; an unobserved quote answers with the table's own facts", () => {
+test("the identity reads no rate; an unobserved quote answers with the table's own facts", () => {
 	assertEquals(pairObservation(TABLE, "EUR", "eur"), null);
 	assertEquals(pairObservation(TABLE, "GBP", "JPY"), {
 		asOf: TABLE.asOf,
@@ -38,7 +39,7 @@ Deno.test("the identity reads no rate; an unobserved quote answers with the tabl
 	});
 });
 
-Deno.test("a stale leg makes the pair stale even when the other leg is older", () => {
+test("a stale leg makes the pair stale even when the other leg is older", () => {
 	const table: FxRateTable = {
 		...TABLE,
 		observed: {
@@ -53,7 +54,7 @@ Deno.test("a stale leg makes the pair stale even when the other leg is older", (
 	});
 });
 
-Deno.test("an unreadable instant counts as the earliest", () => {
+test("an unreadable instant counts as the earliest", () => {
 	assertEquals(
 		[observedBefore("nope", "2026-01-01"), observedBefore("2026-01-01", "nope")],
 		[true, false],

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { WalletService } from "./WalletService.ts";
+import { test } from "@projective/testing";
 
 /**
  * A statement, bill or receipt PDF is fetched, never followed (Audit R10, R11): only a PDF answer is
@@ -22,7 +23,7 @@ function stubFetch(answer: (url: string, init?: RequestInit) => Response): {
 	return { calls, restore: () => (globalThis.fetch = original) };
 }
 
-Deno.test("a PDF answer is a file named by its disposition", async () => {
+test("a PDF answer is a file named by its disposition", async () => {
 	const stub = stubFetch(() =>
 		new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
 			status: 200,
@@ -43,7 +44,7 @@ Deno.test("a PDF answer is a file named by its disposition", async () => {
 	}
 });
 
-Deno.test("a 403 is the refusal's own sentence, never a file", async () => {
+test("a 403 is the refusal's own sentence, never a file", async () => {
 	const stub = stubFetch(() =>
 		Response.json(
 			{ ok: false, code: "forbidden", message: "You can't download this statement." },
@@ -60,7 +61,7 @@ Deno.test("a 403 is the refusal's own sentence, never a file", async () => {
 	}
 });
 
-Deno.test("an answer that is neither a PDF nor a refusal says the download failed", async () => {
+test("an answer that is neither a PDF nor a refusal says the download failed", async () => {
 	const stub = stubFetch(() =>
 		new Response("<html>gateway</html>", { status: 502, headers: { "content-type": "text/html" } })
 	);
@@ -72,7 +73,7 @@ Deno.test("an answer that is neither a PDF nor a refusal says the download faile
 	}
 });
 
-Deno.test("only the finance PDF doors are fetched", async () => {
+test("only the finance PDF doors are fetched", async () => {
 	const stub = stubFetch(() => new Response("never", { status: 200 }));
 	try {
 		for (const href of ["https://evil.test/a.pdf", "/api/wallet/export", "//evil.test/x"]) {

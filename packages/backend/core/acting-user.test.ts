@@ -1,13 +1,14 @@
 import { assertEquals } from "@std/assert";
 import type { AccessTokenVerdict, AccessTokenVerifier } from "./access-token.ts";
 import { actingUserId } from "./acting-user.ts";
+import { test } from "@projective/testing";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const verifier = (verdict: AccessTokenVerdict): AccessTokenVerifier => ({
 	verify: () => Promise.resolve(verdict),
 });
 
-Deno.test("the acting user is the verified token's sub, and only when it is the actor's", async () => {
+test("the acting user is the verified token's sub, and only when it is the actor's", async () => {
 	const valid = verifier({ status: "valid", payload: { sub: ME, aud: "authenticated" } });
 	assertEquals(
 		await actingUserId({ userId: ME, accessToken: "t" }, { verifying: true, verifier: valid }),
@@ -23,7 +24,7 @@ Deno.test("the acting user is the verified token's sub, and only when it is the 
 	);
 });
 
-Deno.test("a tampered or expired token is a 401; keys that cannot be read are a 503; no session is a 401", async () => {
+test("a tampered or expired token is a 401; keys that cannot be read are a 503; no session is a 401", async () => {
 	for (const reason of ["signature", "expired", "not_a_session"] as const) {
 		assertEquals(
 			await actingUserId({ userId: ME, accessToken: "t" }, {
@@ -47,7 +48,7 @@ Deno.test("a tampered or expired token is a 401; keys that cannot be read are a 
 	});
 });
 
-Deno.test("with nothing to verify against (a stub session outside production) the actor is taken as it is", async () => {
+test("with nothing to verify against (a stub session outside production) the actor is taken as it is", async () => {
 	assertEquals(await actingUserId({ userId: ME, accessToken: "opaque" }, { verifying: false }), {
 		ok: true,
 		userId: ME,

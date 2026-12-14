@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { PUBLIC_COPY_HINT, publicCopyField, publicCopyRefusal } from "./public-copy.ts";
+import { test } from "@projective/testing";
 
-Deno.test("publicCopyRefusal: the floor's tagged refusal names the column's field and its sentence", () => {
+test("publicCopyRefusal: the floor's tagged refusal names the column's field and its sentence", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",
@@ -17,7 +18,7 @@ Deno.test("publicCopyRefusal: the floor's tagged refusal names the column's fiel
 	);
 });
 
-Deno.test("publicCopyRefusal: a refusal re-raised without the HINT is read from its sentence", () => {
+test("publicCopyRefusal: a refusal re-raised without the HINT is read from its sentence", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",
@@ -33,7 +34,7 @@ Deno.test("publicCopyRefusal: a refusal re-raised without the HINT is read from 
 	);
 });
 
-Deno.test("publicCopyRefusal: a link refusal keeps its own sentence", () => {
+test("publicCopyRefusal: a link refusal keeps its own sentence", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",
@@ -46,7 +47,7 @@ Deno.test("publicCopyRefusal: a link refusal keeps its own sentence", () => {
 	);
 });
 
-Deno.test("publicCopyRefusal: an alias maps a column the form names differently", () => {
+test("publicCopyRefusal: an alias maps a column the form names differently", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",
@@ -58,7 +59,7 @@ Deno.test("publicCopyRefusal: an alias maps a column the form names differently"
 	);
 });
 
-Deno.test("publicCopyRefusal: any other 22023 is not the floor's", () => {
+test("publicCopyRefusal: any other 22023 is not the floor's", () => {
 	assertEquals(
 		publicCopyRefusal({ code: "22023", message: "headline: must be 160 characters or fewer" }),
 		null,
@@ -73,14 +74,14 @@ Deno.test("publicCopyRefusal: any other 22023 is not the floor's", () => {
 	assertEquals(publicCopyRefusal(null), null);
 });
 
-Deno.test("publicCopyField: camelCase, and a *_text twin is its rich column's field", () => {
+test("publicCopyField: camelCase, and a *_text twin is its rich column's field", () => {
 	assertEquals(publicCopyField("seo_description"), "seoDescription");
 	assertEquals(publicCopyField("body_text"), "body");
 	assertEquals(publicCopyField("stage_template"), "stageTemplate");
 	assertEquals(publicCopyField("reply_comment", { reply_comment: "body" }), "body");
 });
 
-Deno.test("publicCopyRefusal: a list row's refusal keeps its row in the field (PRD-D17)", () => {
+test("publicCopyRefusal: a list row's refusal keeps its row in the field (PRD-D17)", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",
@@ -106,7 +107,7 @@ Deno.test("publicCopyRefusal: a list row's refusal keeps its row in the field (P
 	assertEquals(publicCopyField("education.1.field"), "education.1.field");
 });
 
-Deno.test("publicCopyRefusal: a row's other refusal is not the floor's", () => {
+test("publicCopyRefusal: a row's other refusal is not the floor's", () => {
 	assertEquals(
 		publicCopyRefusal({
 			code: "22023",

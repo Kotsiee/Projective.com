@@ -5,8 +5,9 @@ import {
 	projectCompleteConsequences,
 	projectCompleteCopy,
 } from "./project-complete-model.ts";
+import { test } from "@projective/testing";
 
-Deno.test("Reopen is the client side's, on a completed engagement only", () => {
+test("Reopen is the client side's, on a completed engagement only", () => {
 	assert(canReopenEngagement("project", "owner", "completed"));
 	assert(canReopenEngagement("service", "client", "completed"));
 	assertFalse(
@@ -19,7 +20,7 @@ Deno.test("Reopen is the client side's, on a completed engagement only", () => {
 	}
 });
 
-Deno.test("every blocked reason has words, naming the kind", () => {
+test("every blocked reason has words, naming the kind", () => {
 	for (const reason of ProjectCompleteBlocked.options) {
 		assert(projectCompleteBlockedText(reason, "service").length > 0, reason);
 	}
@@ -28,7 +29,7 @@ Deno.test("every blocked reason has words, naming the kind", () => {
 	assertEquals(projectCompleteCopy("service").reopen, "Reopen service");
 });
 
-Deno.test("the consequences count what closes", () => {
+test("the consequences count what closes", () => {
 	const base = { kind: "project", completable: true, blocked: null } as const;
 	assertEquals(projectCompleteConsequences({ ...base, ticketsToClose: 0, stagesToClose: 0 }), [
 		"its reviews open",

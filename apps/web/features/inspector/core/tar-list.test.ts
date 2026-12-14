@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { listTar, paxPath, TarReadError } from "./tar-list.ts";
+import { test } from "@projective/testing";
 
 // #region A hand-built tar
 const encoder = new TextEncoder();
@@ -53,7 +54,7 @@ function streamOf(bytes: Uint8Array, chunk = 137): ReadableStream<Uint8Array> {
 }
 // #endregion
 
-Deno.test("a walk lists names, sizes and folders across chunk boundaries", async () => {
+test("a walk lists names, sizes and folders across chunk boundaries", async () => {
 	const { entries, truncated } = await listTar(streamOf(tarOf([
 		{ name: "src/", type: "5" },
 		{ name: "src/main.ts", content: "x".repeat(1000) },
@@ -68,7 +69,7 @@ Deno.test("a walk lists names, sizes and folders across chunk boundaries", async
 	assertEquals(truncated, false);
 });
 
-Deno.test("a ustar prefix, a GNU long name and a pax path are all honoured", async () => {
+test("a ustar prefix, a GNU long name and a pax path are all honoured", async () => {
 	const long = `${"deep/".repeat(30)}file.txt`;
 	const record = `path=${long}\n`;
 	const size = String(record.length + 4);
@@ -84,7 +85,7 @@ Deno.test("a ustar prefix, a GNU long name and a pax path are all honoured", asy
 	assertEquals(entries[2].size, 2);
 });
 
-Deno.test("the listing stops at its ceiling and says so", async () => {
+test("the listing stops at its ceiling and says so", async () => {
 	const { entries, truncated } = await listTar(
 		streamOf(tarOf([{ name: "a" }, { name: "b" }, { name: "c" }])),
 		{ maxEntries: 2 },
@@ -93,12 +94,12 @@ Deno.test("the listing stops at its ceiling and says so", async () => {
 	assertEquals(truncated, true);
 });
 
-Deno.test("bytes that are not a tar are refused on the first block", async () => {
+test("bytes that are not a tar are refused on the first block", async () => {
 	const junk = new Uint8Array(BLOCK * 2).fill(65);
 	await assertRejects(() => listTar(streamOf(junk)), TarReadError);
 });
 
-Deno.test("a gzip stream of a tar lists the same way", async () => {
+test("a gzip stream of a tar lists the same way", async () => {
 	const gz = new Blob([tarOf([{ name: "only.txt", content: "z" }]) as BlobPart]).stream()
 		.pipeThrough(new CompressionStream("gzip"))
 		.pipeThrough(new DecompressionStream("gzip"));
@@ -106,6 +107,6 @@ Deno.test("a gzip stream of a tar lists the same way", async () => {
 	assertEquals(entries.map((e) => e.path), ["only.txt"]);
 });
 
-Deno.test("paxPath ignores a header with no path record", () => {
+test("paxPath ignores a header with no path record", () => {
 	assertEquals(paxPath(encoder.encode("12 uid=1000\n")), null);
 });

@@ -14,6 +14,7 @@ import {
 	NEUTRAL_BLOCK_REFUSAL,
 	PersonBlockRowSchema,
 } from "./blocks.ts";
+import { test } from "@projective/testing";
 
 const ORG_SQL = readRepoFile("supabase/migrations/00000011_tables_org.sql");
 const GATE_SQL = readRepoFile("supabase/migrations/00001043_functions_org_blocks.sql");
@@ -25,7 +26,7 @@ function body(sql: string, name: string): string {
 	return sql.slice(at, sql.indexOf("$$;", sql.indexOf("AS $$", at)));
 }
 
-Deno.test("org.person_blocks ⇄ PersonBlockRowSchema: zero drift", () => {
+test("org.person_blocks ⇄ PersonBlockRowSchema: zero drift", () => {
 	const drift = columnDrift(
 		tableColumns(ORG_SQL, "org.person_blocks"),
 		Object.keys(PersonBlockRowSchema.shape),
@@ -33,13 +34,13 @@ Deno.test("org.person_blocks ⇄ PersonBlockRowSchema: zero drift", () => {
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("fn_refuse_if_blocked raises the mapped SQLSTATE and hints", () => {
+test("fn_refuse_if_blocked raises the mapped SQLSTATE and hints", () => {
 	const gate = body(GATE_SQL, "org.fn_refuse_if_blocked");
 	assertStringIncludes(gate, `ERRCODE = '${BLOCK_REFUSAL_CODE}'`);
 	for (const hint of BlockRefusalKind.options) assertStringIncludes(gate, `'${hint}'`);
 });
 
-Deno.test("the neutral sentences are the SQL's own, one per action and no more", () => {
+test("the neutral sentences are the SQL's own, one per action and no more", () => {
 	const gate = body(GATE_SQL, "org.fn_refuse_if_blocked");
 	for (const action of BLOCKED_ACTIONS) {
 		const sentence = NEUTRAL_BLOCK_REFUSAL[action].replaceAll("'", "''");
@@ -53,7 +54,7 @@ Deno.test("the neutral sentences are the SQL's own, one per action and no more",
 	}
 });
 
-Deno.test("every guarded door calls the one gate", () => {
+test("every guarded door calls the one gate", () => {
 	const doors: Array<[string, string]> = [
 		["supabase/migrations/00001160_functions_files.sql", "files.set_item_access"],
 		["supabase/migrations/00001300_functions_comms_channels.sql", "comms.get_or_create_dm_thread"],

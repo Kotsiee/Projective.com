@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { blurHashAverage, decodeBlurHash, isBlurHash } from "./blurhash.ts";
+import { test } from "@projective/testing";
 
 /**
  * The BlurHash decoder, pinned against facts that do NOT come from this decoder.
@@ -24,19 +25,19 @@ import { blurHashAverage, decodeBlurHash, isBlurHash } from "./blurhash.ts";
 const SAMPLE = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
 
 // #region isBlurHash
-Deno.test("isBlurHash accepts the published sample and the analytic vectors", () => {
+test("isBlurHash accepts the published sample and the analytic vectors", () => {
 	assert(isBlurHash(SAMPLE));
 	assert(isBlurHash("000000"));
 	assert(isBlurHash("00TSUA"));
 });
 
-Deno.test("isBlurHash rejects a length that disagrees with the size flag", () => {
+test("isBlurHash rejects a length that disagrees with the size flag", () => {
 	// `L` declares 4x3 → 28 characters; one short and one long are both refused.
 	assertStrictEquals(isBlurHash(SAMPLE.slice(0, 27)), false);
 	assertStrictEquals(isBlurHash(SAMPLE + "0"), false);
 });
 
-Deno.test("isBlurHash rejects characters outside the alphabet, empties and non-strings", () => {
+test("isBlurHash rejects characters outside the alphabet, empties and non-strings", () => {
 	assertStrictEquals(isBlurHash("00TSU!"), false);
 	assertStrictEquals(isBlurHash(""), false);
 	assertStrictEquals(isBlurHash(null), false);
@@ -45,13 +46,13 @@ Deno.test("isBlurHash rejects characters outside the alphabet, empties and non-s
 // #endregion
 
 // #region blurHashAverage
-Deno.test("blurHashAverage reads the DC term as a lower-case #rrggbb", () => {
+test("blurHashAverage reads the DC term as a lower-case #rrggbb", () => {
 	assertEquals(blurHashAverage("000000"), "#000000");
 	assertEquals(blurHashAverage("00TSUA"), "#ffffff");
 	assertEquals(blurHashAverage(SAMPLE), "#979695");
 });
 
-Deno.test("blurHashAverage is total over garbage", () => {
+test("blurHashAverage is total over garbage", () => {
 	assertStrictEquals(blurHashAverage(""), null);
 	assertStrictEquals(blurHashAverage("not a hash"), null);
 	assertStrictEquals(blurHashAverage(SAMPLE.slice(0, 10)), null);
@@ -60,7 +61,7 @@ Deno.test("blurHashAverage is total over garbage", () => {
 // #endregion
 
 // #region decodeBlurHash
-Deno.test("decodeBlurHash of a 1x1 hash is a solid field of its DC colour", () => {
+test("decodeBlurHash of a 1x1 hash is a solid field of its DC colour", () => {
 	const black = decodeBlurHash("000000", 4, 3);
 	assert(black);
 	assertEquals(black.length, 4 * 3 * 4);
@@ -74,7 +75,7 @@ Deno.test("decodeBlurHash of a 1x1 hash is a solid field of its DC colour", () =
 	}
 });
 
-Deno.test("decodeBlurHash of the sample is a plausible field whose mean is its DC", () => {
+test("decodeBlurHash of the sample is a plausible field whose mean is its DC", () => {
 	const w = 32;
 	const h = 32;
 	const px = decodeBlurHash(SAMPLE, w, h);
@@ -101,7 +102,7 @@ Deno.test("decodeBlurHash of the sample is a plausible field whose mean is its D
 	assert(spread > 16, `spread ${spread}`);
 });
 
-Deno.test("decodeBlurHash is total over malformed input and degenerate sizes", () => {
+test("decodeBlurHash is total over malformed input and degenerate sizes", () => {
 	assertStrictEquals(decodeBlurHash("", 8, 8), null);
 	assertStrictEquals(decodeBlurHash(SAMPLE.slice(0, 20), 8, 8), null);
 	assertStrictEquals(decodeBlurHash(SAMPLE, 0, 8), null);
@@ -109,7 +110,7 @@ Deno.test("decodeBlurHash is total over malformed input and degenerate sizes", (
 	assertStrictEquals(decodeBlurHash(SAMPLE, Number.NaN, 8), null);
 });
 
-Deno.test("decodeBlurHash punch scales contrast without moving the mean", () => {
+test("decodeBlurHash punch scales contrast without moving the mean", () => {
 	const flat = decodeBlurHash(SAMPLE, 16, 16, 1);
 	const punched = decodeBlurHash(SAMPLE, 16, 16, 2);
 	assert(flat && punched);

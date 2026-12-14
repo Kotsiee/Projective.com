@@ -9,6 +9,7 @@ import {
 	packStatusLine,
 	parsePackChoice,
 } from "./audit-packs.ts";
+import { test } from "@projective/testing";
 
 /**
  * The audit packs page's words and addresses (LEGAL LG5, Decision #646): one choice per project and
@@ -34,7 +35,7 @@ const PACK: AuditPackSummary = {
 	forDispute: false,
 };
 
-Deno.test("one choice per project and side, its value round-tripping", () => {
+test("one choice per project and side, its value round-tripping", () => {
 	const choices = packChoices([
 		{
 			slug: "prj-2a3b4c5d6e",
@@ -67,7 +68,7 @@ Deno.test("one choice per project and side, its value round-tripping", () => {
 	assertEquals(parsePackChoice(null), null);
 });
 
-Deno.test("a pack's status line, and a download only while it is ready", () => {
+test("a pack's status line, and a download only while it is ready", () => {
 	assertEquals(packStatusLine(PACK, NOW), "Ready until 7 Dec 2026");
 	assertEquals(packDownloadable(PACK, NOW), true);
 	assertEquals(packStatusLine({ ...PACK, status: "building" }, NOW), "Being prepared");
@@ -80,7 +81,7 @@ Deno.test("a pack's status line, and a download only while it is ready", () => {
 	assertEquals(packDownloadable({ ...PACK, status: "expired" }, NOW), false);
 });
 
-Deno.test("sizes and the download's address", () => {
+test("sizes and the download's address", () => {
 	assertEquals(packSize(null), null);
 	assertEquals(packSize(512), "512 B");
 	assertEquals(packSize(421_888), "412 KB");

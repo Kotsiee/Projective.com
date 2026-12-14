@@ -8,6 +8,9 @@ import {
 	type Page,
 } from "npm:playwright-core@1.56.1";
 import { runWithInput } from "./command.testing.ts";
+import { test, type TestContext } from "@projective/testing";
+import process from "node:process";
+import { mkdir, readFile } from "node:fs/promises";
 
 /**
  * ticket-funding.spec — a ticket is bought stage by stage in a real browser, on the live path (work
@@ -59,13 +62,13 @@ import { runWithInput } from "./command.testing.ts";
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://127.0.0.1:13041";
+const BASE = process.env.E2E_BASE_URL ?? "http://127.0.0.1:13041";
 const ROOT = new URL("../../../../", import.meta.url);
-const DOCKER = Deno.env.get("E2E_DOCKER") ?? "docker";
-const CONTAINER = Deno.env.get("E2E_DB_CONTAINER") ?? "supabase_db_Projective";
-const PATIENCE = Number(Deno.env.get("E2E_PATIENCE_MS") ?? "180000");
-const SHOTS = Deno.env.get("E2E_SHOTS") ?? null;
-const TRACE = Deno.env.get("E2E_TRACE") === "1";
+const DOCKER = process.env.E2E_DOCKER ?? "docker";
+const CONTAINER = process.env.E2E_DB_CONTAINER ?? "supabase_db_Projective";
+const PATIENCE = Number(process.env.E2E_PATIENCE_MS ?? "180000");
+const SHOTS = process.env.E2E_SHOTS ?? null;
+const TRACE = process.env.E2E_TRACE === "1";
 /** Helia wallet redesign: three stages, Helia Finance pays (Seed.md). */
 const PROJECT = "prj-6ndtxa9u9x";
 /** The client who runs it, and the freelancer on its Discovery stage. */
@@ -90,9 +93,9 @@ const VARIANTS = [
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
@@ -100,9 +103,9 @@ async function password(): Promise<string> {
 
 /** A Stripe secret from the environment, else `.env.local`; a live key refuses the run. */
 async function stripeSecret(name: "STRIPE_SECRET_KEY" | "STRIPE_WEBHOOK_SECRET"): Promise<string> {
-	let value = Deno.env.get(name) ?? "";
+	let value = process.env[name] ?? "";
 	if (!value) {
-		const local = await Deno.readTextFile(new URL(".env.local", ROOT)).catch(() => "");
+		const local = await readFile(new URL(".env.local", ROOT), "utf8").catch(() => "");
 		const line = local.split(/\r?\n/).find((l) => l.startsWith(`${name}=`));
 		value = (line?.slice(name.length + 1) ?? "").trim().replace(/^["']|["']$/g, "");
 	}
@@ -218,7 +221,7 @@ async function vaultCents(): Promise<number> {
 }
 
 async function launch(): Promise<Browser> {
-	const executablePath = Deno.env.get("E2E_CHROMIUM");
+	const executablePath = process.env.E2E_CHROMIUM;
 	if (executablePath) return await chromium.launch({ executablePath, headless: true });
 	try {
 		return await chromium.launch({ headless: true });
@@ -395,7 +398,7 @@ async function buyNowClosed(page: Page): Promise<void> {
  * and any dialog are printed, so a failure on a slow server says where it stopped. Whether it passed.
  */
 async function journey(
-	t: Deno.TestContext,
+	t: TestContext,
 	name: string,
 	page: Page,
 	fn: () => Promise<void>,
@@ -412,7 +415,7 @@ async function journey(
 			})).catch(() => null);
 			console.error(`${name} stopped at ${JSON.stringify(at)}`);
 			if (SHOTS) {
-				await Deno.mkdir(SHOTS, { recursive: true });
+				await mkdir(SHOTS, { recursive: true });
 				await page.screenshot({ path: `${SHOTS}/failure-${name.slice(0, 1)}.png` }).catch(() => {});
 			}
 			await page.setViewportSize({ width: VARIANTS[0].width, height: VARIANTS[0].height });
@@ -429,7 +432,7 @@ async function journey(
 async function shoot(page: Page, step: string, restore?: () => Promise<void>): Promise<void> {
 	trace(`shoot ${step}`);
 	if (!SHOTS) return;
-	await Deno.mkdir(SHOTS, { recursive: true });
+	await mkdir(SHOTS, { recursive: true });
 	for (const [i, v] of [...VARIANTS, VARIANTS[0]].entries()) {
 		await page.setViewportSize({ width: v.width, height: v.height });
 		await page.emulateMedia({ colorScheme: v.scheme });
@@ -608,7 +611,7 @@ function forwardWebhooks(since: number): { stop: () => Promise<number> } {
 }
 // #endregion
 
-Deno.test({
+test({
 	name: "Ticket funding: the basket by wallet, prepaid stages, Buy now by card, and the refusals",
 	sanitizeOps: false,
 	sanitizeResources: false,

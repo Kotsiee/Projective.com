@@ -8,6 +8,7 @@ import { handler as filesList } from "../routes/api/files/list.ts";
 import { handler as authJoin } from "../routes/api/auth/join.ts";
 import { handler as walletAction } from "../routes/api/wallet/action.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * thin-routes_test — the HTTP contract of the `/api/*` routes that delegate parsing, eligibility and
@@ -49,7 +50,7 @@ const signedIn: State = { userContext: ALICE };
 // #endregion
 
 // #region /api/projects/:id + /api/projects/setup
-Deno.test("projects/:id: a signed-out write is a 401 on every verb", async () => {
+test("projects/:id: a signed-out write is a 401 on every verb", async () => {
 	for (const method of ["PUT", "PATCH", "DELETE"]) {
 		const { status, body } = await call(projectById, method, "/api/projects/prj-x", {
 			body: {},
@@ -60,7 +61,7 @@ Deno.test("projects/:id: a signed-out write is a 401 on every verb", async () =>
 	}
 });
 
-Deno.test("projects/:id: a malformed edit is a field-keyed 422", async () => {
+test("projects/:id: a malformed edit is a field-keyed 422", async () => {
 	const { status, body } = await call(projectById, "PATCH", "/api/projects/prj-x?sim=bogus", {
 		body: { title: 42 },
 		params: { id: "prj-x" },
@@ -71,7 +72,7 @@ Deno.test("projects/:id: a malformed edit is a field-keyed 422", async () => {
 	assertEquals(Object.keys(body?.errors as object), ["title"]);
 });
 
-Deno.test("projects/:id: an unknown sim value is dropped, not refused", async () => {
+test("projects/:id: an unknown sim value is dropped, not refused", async () => {
 	const { status } = await call(projectById, "PATCH", "/api/projects/prj-none?sim=bogus", {
 		body: { title: "Renamed" },
 		params: { id: "prj-none" },
@@ -80,13 +81,13 @@ Deno.test("projects/:id: an unknown sim value is dropped, not refused", async ()
 	assertEquals(status, 404);
 });
 
-Deno.test("projects/:id: OPTIONS advertises the write verbs only", async () => {
+test("projects/:id: OPTIONS advertises the write verbs only", async () => {
 	const { status, res } = await call(projectById, "OPTIONS", "/api/projects/prj-x");
 	assertEquals(status, 204);
 	assertEquals(res.headers.get("Allow"), "PUT, PATCH, DELETE, OPTIONS");
 });
 
-Deno.test("projects/setup: a missing slug is a 400; an unknown sim is ignored", async () => {
+test("projects/setup: a missing slug is a 400; an unknown sim is ignored", async () => {
 	assertEquals((await call(projectSetup, "GET", "/api/projects/setup")).status, 400);
 	assertEquals(
 		(await call(projectSetup, "GET", "/api/projects/setup?slug=prj-none&sim=bogus")).status,
@@ -96,7 +97,7 @@ Deno.test("projects/setup: a missing slug is a 400; an unknown sim is ignored", 
 // #endregion
 
 // #region /api/projects/create
-Deno.test("projects/create: 401 signed out, 422 keyed by control when malformed", async () => {
+test("projects/create: 401 signed out, 422 keyed by control when malformed", async () => {
 	assertEquals((await call(projectCreate, "POST", "/api/projects/create", { body: {} })).status, 401);
 	const { status, body } = await call(projectCreate, "POST", "/api/projects/create", {
 		body: { title: "Long enough title", format: "pipeline", currency: "Dollars" },
@@ -106,7 +107,7 @@ Deno.test("projects/create: 401 signed out, 422 keyed by control when malformed"
 	assertEquals(Object.keys(body?.errors as object), ["currency"]);
 });
 
-Deno.test("projects/create: a settlement currency wins; any other falls back to the caller's own (DB9)", async () => {
+test("projects/create: a settlement currency wins; any other falls back to the caller's own (DB9)", async () => {
 	// The fallback is the caller's confirmed country's currency, never the display currency (ruling M5 (b)).
 	const state = (home: string): State => ({
 		userContext: { ...ALICE, homeCurrency: home },
@@ -134,7 +135,7 @@ Deno.test("projects/create: a settlement currency wins; any other falls back to 
 // #endregion
 
 // #region /api/files/list
-Deno.test("files/list: a missing or unknown scope is the scope 400", async () => {
+test("files/list: a missing or unknown scope is the scope 400", async () => {
 	for (const q of ["", "?scope=nope"]) {
 		const { status, body } = await call(filesList, "GET", `/api/files/list${q}`);
 		assertEquals(status, 400);
@@ -142,7 +143,7 @@ Deno.test("files/list: a missing or unknown scope is the scope 400", async () =>
 	}
 });
 
-Deno.test("files/list: unknown filter values are dropped; an out-of-range one is refused", async () => {
+test("files/list: unknown filter values are dropped; an out-of-range one is refused", async () => {
 	const dropped = await call(
 		filesList,
 		"GET",
@@ -168,7 +169,7 @@ const INDIVIDUAL = {
 	acceptTerms: true,
 };
 
-Deno.test("auth/join: no body is a 400; a malformed one a 422", async () => {
+test("auth/join: no body is a 400; a malformed one a 422", async () => {
 	assertEquals((await call(authJoin, "POST", "/api/auth/join")).status, 400);
 	assertEquals(
 		(await call(authJoin, "POST", "/api/auth/join", { body: { type: "individual" } })).status,
@@ -176,7 +177,7 @@ Deno.test("auth/join: no body is a 400; a malformed one a 422", async () => {
 	);
 });
 
-Deno.test("auth/join: the age gate and the password rule are enforced server-side", async () => {
+test("auth/join: the age gate and the password rule are enforced server-side", async () => {
 	const young = new Date();
 	young.setFullYear(young.getFullYear() - 10);
 	const tooYoung = await call(authJoin, "POST", "/api/auth/join", {
@@ -202,7 +203,7 @@ Deno.test("auth/join: the age gate and the password rule are enforced server-sid
 // #endregion
 
 // #region /api/wallet/action
-Deno.test("wallet/action: a missing action is a 400 before identity is checked", async () => {
+test("wallet/action: a missing action is a 400 before identity is checked", async () => {
 	for (const body of [undefined, {}, { action: 5 }]) {
 		const res = await call(walletAction, "POST", "/api/wallet/action", { body });
 		assertEquals(res.status, 400);
@@ -210,14 +211,14 @@ Deno.test("wallet/action: a missing action is a 400 before identity is checked",
 	}
 });
 
-Deno.test("wallet/action: signed out is a 401, even for an unknown action", async () => {
+test("wallet/action: signed out is a 401, even for an unknown action", async () => {
 	for (const action of ["top_up", "nope"]) {
 		const res = await call(walletAction, "POST", "/api/wallet/action", { body: { action } });
 		assertEquals(res.status, 401, action);
 	}
 });
 
-Deno.test("wallet/action: an unknown action is a 400; a malformed known one a field-keyed 422", async () => {
+test("wallet/action: an unknown action is a 400; a malformed known one a field-keyed 422", async () => {
 	const unknown = await call(walletAction, "POST", "/api/wallet/action", {
 		body: { action: "nope" },
 		state: signedIn,

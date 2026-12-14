@@ -14,6 +14,7 @@ import {
 	toArticleCard,
 	toArticleView,
 } from "./articles-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * articles-model — the pure rules of Projective's article index and reader (P6): reading time from
@@ -48,7 +49,7 @@ function record(
 // #endregion
 
 // #region Reading time
-Deno.test("word count reads the title, standfirst, headings, summary lines and every body node", () => {
+test("word count reads the title, standfirst, headings, summary lines and every body node", () => {
 	const article = record("a", "2026-10-01T00:00:00.000Z", ["agile-delivery"], 0);
 	article.title = "Three word title";
 	article.standfirst = "Two words";
@@ -76,7 +77,7 @@ Deno.test("word count reads the title, standfirst, headings, summary lines and e
 	assertEquals(articleWordCount(article), 27);
 });
 
-Deno.test("reading time rounds to whole minutes at 230 wpm and is never under one minute", () => {
+test("reading time rounds to whole minutes at 230 wpm and is never under one minute", () => {
 	assertEquals(ARTICLE_WORDS_PER_MINUTE, 230);
 	assertEquals(articleReadMinutes(0), 1);
 	assertEquals(articleReadMinutes(1), 1);
@@ -88,7 +89,7 @@ Deno.test("reading time rounds to whole minutes at 230 wpm and is never under on
 	assertEquals(articleReadMinutes(-5), 1);
 });
 
-Deno.test("a tile carries the computed reading time; the view adds the word count and sections", () => {
+test("a tile carries the computed reading time; the view adds the word count and sections", () => {
 	const article = record("a", "2026-10-01T00:00:00.000Z", ["agile-delivery"], 920);
 	const card = toArticleCard(article, "Projective Editorial");
 	const words = articleWordCount(article);
@@ -103,7 +104,7 @@ Deno.test("a tile carries the computed reading time; the view adds the word coun
 // #endregion
 
 // #region Ordering, filter, pages
-Deno.test("newest first, ties broken by slug, across timestamp spellings", () => {
+test("newest first, ties broken by slug, across timestamp spellings", () => {
 	const items = [
 		record("b", "2026-10-01T08:00:00Z", ["agile-delivery"]),
 		record("a", "2026-10-01T08:00:00.000Z", ["agile-delivery"]),
@@ -113,7 +114,7 @@ Deno.test("newest first, ties broken by slug, across timestamp spellings", () =>
 	assertEquals([...items].sort(compareNewestFirst).map((item) => item.slug), ["c", "a", "b", "d"]);
 });
 
-Deno.test("the topic filter is any-of, keeps order, and an empty filter keeps everything", () => {
+test("the topic filter is any-of, keeps order, and an empty filter keeps everything", () => {
 	const items = [
 		record("a", "2026-10-03T00:00:00Z", ["agile-delivery", "value-pricing"]),
 		record("b", "2026-10-02T00:00:00Z", ["team-structure"]),
@@ -128,7 +129,7 @@ Deno.test("the topic filter is any-of, keeps order, and an empty filter keeps ev
 	assertEquals(filterByTopics(items, ["escrow-and-trust"]), []);
 });
 
-Deno.test("topic counts name every topic, count an article once per topic, and start at zero", () => {
+test("topic counts name every topic, count an article once per topic, and start at zero", () => {
 	const counts = countTopics([
 		{ topics: ["agile-delivery", "value-pricing"] },
 		{ topics: ["agile-delivery"] },
@@ -142,7 +143,7 @@ Deno.test("topic counts name every topic, count an article once per topic, and s
 	});
 });
 
-Deno.test("pagination: slices, counts pages, gives an empty list one page, refuses out-of-range", () => {
+test("pagination: slices, counts pages, gives an empty list one page, refuses out-of-range", () => {
 	const items = Array.from({ length: 25 }, (_, i) => i);
 	assertEquals(paginate(items, 1, 12), {
 		items: items.slice(0, 12),
@@ -162,7 +163,7 @@ Deno.test("pagination: slices, counts pages, gives an empty list one page, refus
 // #endregion
 
 // #region Related
-Deno.test("related reading: most shared topics, then the primary topic, then newest; never itself", () => {
+test("related reading: most shared topics, then the primary topic, then newest; never itself", () => {
 	const self = record("self", "2026-10-10T00:00:00Z", ["escrow-and-trust", "value-pricing"]);
 	const pool = [
 		self,
@@ -180,7 +181,7 @@ Deno.test("related reading: most shared topics, then the primary topic, then new
 	assertEquals(relatedArticles(self, pool, 0), []);
 });
 
-Deno.test("related reading tops up with the newest others when too few share a topic", () => {
+test("related reading tops up with the newest others when too few share a topic", () => {
 	const self = record("self", "2026-10-10T00:00:00Z", ["team-structure"]);
 	const pool = [
 		record("shares", "2026-01-01T00:00:00Z", ["team-structure"]),
@@ -195,7 +196,7 @@ Deno.test("related reading tops up with the newest others when too few share a t
 // #endregion
 
 // #region Renames
-Deno.test("a former slug resolves to the visible article that lists it, newest first", () => {
+test("a former slug resolves to the visible article that lists it, newest first", () => {
 	const renamed = {
 		...record("new-name", "2026-10-01T00:00:00Z", ["value-pricing"]),
 		formerSlugs: ["old-name"],
@@ -213,7 +214,7 @@ Deno.test("a former slug resolves to the visible article that lists it, newest f
 	assertEquals(successorFor("plain", [plain]), null);
 });
 
-Deno.test("former slugs must name an archived article of the set, never itself, and one claimant", () => {
+test("former slugs must name an archived article of the set, never itself, and one claimant", () => {
 	const archived = {
 		...record("old-name", "2026-09-01T00:00:00Z", ["value-pricing"]),
 		status: "archived" as const,

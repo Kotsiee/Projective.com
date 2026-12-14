@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { EmailInvitationState, type EmailInvitationView } from "@projective/types/projects";
 import { EMAIL_SETTINGS_HREF, emailInvitationCopy } from "./email-invitation-copy.ts";
+import { test } from "@projective/testing";
 
 const OPEN: EmailInvitationView = {
 	state: "open",
@@ -13,13 +14,13 @@ const OPEN: EmailInvitationView = {
 	expiresAt: null,
 };
 
-Deno.test("emailInvitationCopy — only an open invitation can be answered", () => {
+test("emailInvitationCopy — only an open invitation can be answered", () => {
 	for (const state of EmailInvitationState.options) {
 		assertEquals(emailInvitationCopy({ ...OPEN, state }).canAnswer, state === "open", state);
 	}
 });
 
-Deno.test("emailInvitationCopy — open names the inviter, the stage, the project and the role", () => {
+test("emailInvitationCopy — open names the inviter, the stage, the project and the role", () => {
 	const copy = emailInvitationCopy(OPEN);
 	assertEquals(copy.title, "Join Discovery");
 	assertEquals(
@@ -28,14 +29,14 @@ Deno.test("emailInvitationCopy — open names the inviter, the stage, the projec
 	);
 });
 
-Deno.test("emailInvitationCopy — accepted opens the project", () => {
+test("emailInvitationCopy — accepted opens the project", () => {
 	assertEquals(emailInvitationCopy({ ...OPEN, state: "accepted" }).next, {
 		label: "Open the project",
 		href: "/projects/prj-6ndtxa9u9x",
 	});
 });
 
-Deno.test("emailInvitationCopy — not_yours names the masked address and where to add one", () => {
+test("emailInvitationCopy — not_yours names the masked address and where to add one", () => {
 	const copy = emailInvitationCopy({
 		...OPEN,
 		state: "not_yours",
@@ -46,7 +47,7 @@ Deno.test("emailInvitationCopy — not_yours names the masked address and where 
 	assertEquals(copy.next?.href, EMAIL_SETTINGS_HREF);
 });
 
-Deno.test("emailInvitationCopy — an invalid link reads without any project fields", () => {
+test("emailInvitationCopy — an invalid link reads without any project fields", () => {
 	const copy = emailInvitationCopy({
 		state: "invalid",
 		projectSlug: null,

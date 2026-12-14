@@ -14,6 +14,7 @@ import {
 	AUDIT_PACKS_HREF,
 	auditPackDownloadHref,
 } from "../core/audit-packs.ts";
+import { test } from "@projective/testing";
 
 const NOW = new Date("2026-11-30T16:00:00.000Z");
 
@@ -69,7 +70,7 @@ const render = (
 	notice: Parameters<typeof AuditPacksView>[0]["notice"] = null,
 ) => renderToString(<AuditPacksView state={state} notice={notice} now={NOW} />);
 
-Deno.test("the request form posts its one field to the page", () => {
+test("the request form posts its one field to the page", () => {
 	const html = render(STATE);
 	assertStringIncludes(
 		html,
@@ -84,7 +85,7 @@ Deno.test("the request form posts its one field to the page", () => {
 	);
 });
 
-Deno.test("a ready pack's one control is its download; one being prepared has none", () => {
+test("a ready pack's one control is its download; one being prepared has none", () => {
 	const html = render(STATE);
 	assertStringIncludes(html, `href="${auditPackDownloadHref("apk-2a3b4c5d6e")}"`);
 	assertFalse(html.includes(auditPackDownloadHref("apk-3b4c5d6e7f")));
@@ -94,14 +95,14 @@ Deno.test("a ready pack's one control is its download; one being prepared has no
 	assertFalse(html.includes("lgl-card"), "a pack is a plain row, never a card");
 });
 
-Deno.test("a stale sign-in is offered a fresh one", () => {
+test("a stale sign-in is offered a fresh one", () => {
 	assertStringIncludes(
 		render({ ...STATE, signInFresh: false }),
 		`href="${AUDIT_PACK_SIGN_IN_HREF.replaceAll("&", "&amp;")}"`,
 	);
 });
 
-Deno.test("a 13–17 account and a closing account are offered nothing", () => {
+test("a 13–17 account and a closing account are offered nothing", () => {
 	const minor = render({ ...STATE, minor: true, projects: [], packs: [] });
 	assertStringIncludes(minor, "available to accounts under 18");
 	assertFalse(minor.includes("<form"));
@@ -110,7 +111,7 @@ Deno.test("a 13–17 account and a closing account are offered nothing", () => {
 	assertFalse(closing.includes("<form"));
 });
 
-Deno.test("what happened to a request is said once, a refusal in words", () => {
+test("what happened to a request is said once, a refusal in words", () => {
 	assertStringIncludes(render(STATE, { kind: "requested" }), "Requested.");
 	const refused = render(STATE, {
 		kind: "refused",
@@ -125,7 +126,7 @@ Deno.test("what happened to a request is said once, a refusal in words", () => {
 	);
 });
 
-Deno.test("a failed read is said in words, with no form and no list", () => {
+test("a failed read is said in words, with no form and no list", () => {
 	const html = render({ error: "Your audit packs couldn't be read just now." });
 	assertStringIncludes(html, "Your audit packs couldn't be read just now.");
 	assertFalse(html.includes("<form"));

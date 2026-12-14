@@ -6,6 +6,7 @@ import {
 	type VoyageDeps,
 	voyageEmbed,
 } from "./voyage-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * Voyage pinned (Decision #339 (d); #340, ruling T5; Decision #412 flag (d)): every call goes to
@@ -33,7 +34,7 @@ function stubDeps(key: string): { deps: VoyageDeps; urls: string[] } {
 
 const POLICY = { timeoutMs: 1_000, deadlineMs: 2_000, baseBackoffMs: 1, maxBackoffMs: 1 };
 
-Deno.test("a Voyage platform key counts; an Atlas-shaped or other key is absent, like the placeholder", () => {
+test("a Voyage platform key counts; an Atlas-shaped or other key is absent, like the placeholder", () => {
 	assert(hasVoyageKey("pa-1a2b3c4d5e6f7g8h9i0j"));
 	assert(hasVoyageKey("  pa-1a2b3c4d5e6f  "), "surrounding whitespace is trimmed");
 	for (
@@ -52,7 +53,7 @@ Deno.test("a Voyage platform key counts; an Atlas-shaped or other key is absent,
 	}
 });
 
-Deno.test("an Atlas-shaped key never leaves the process: the call is unconfigured", async () => {
+test("an Atlas-shaped key never leaves the process: the call is unconfigured", async () => {
 	const { deps, urls } = stubDeps("al-1a2b3c4d5e6f7g8h");
 	const outcome = await voyageEmbed(["logo design"], "query", POLICY, deps);
 	assertFalse(outcome.ok);
@@ -60,7 +61,7 @@ Deno.test("an Atlas-shaped key never leaves the process: the call is unconfigure
 	assertEquals(urls, [], "nothing was sent");
 });
 
-Deno.test("the URL is api.voyageai.com unless a test points the client at a mock", async () => {
+test("the URL is api.voyageai.com unless a test points the client at a mock", async () => {
 	assertEquals(embeddingsUrlFor(), "https://api.voyageai.com/v1/embeddings");
 	assertEquals(embeddingsUrlFor(undefined), VOYAGE_PLATFORM_EMBEDDINGS_URL);
 	assertEquals(embeddingsUrlFor("  "), VOYAGE_PLATFORM_EMBEDDINGS_URL);

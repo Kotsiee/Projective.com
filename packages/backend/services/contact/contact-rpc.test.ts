@@ -11,12 +11,13 @@ import {
 	submitRefusal,
 	submitRpcArgs,
 } from "./contact-rpc.ts";
+import { test } from "@projective/testing";
 
 const MESSAGE = "The stage was approved but nothing was delivered to us.";
 const FILE = "00000000-0000-4000-8000-0000000000a1";
 const parse = (v: Record<string, unknown>): ContactSubmission => ContactSubmissionSchema.parse(v);
 
-Deno.test("submitRpcArgs: the reply address lower-cased, payload without address or files", () => {
+test("submitRpcArgs: the reply address lower-cased, payload without address or files", () => {
 	const args = submitRpcArgs(parse({
 		intent: "support",
 		name: "Ada",
@@ -32,7 +33,7 @@ Deno.test("submitRpcArgs: the reply address lower-cased, payload without address
 	assertEquals(args.p_payload, { name: "Ada", topic: "escrow-and-payments", message: MESSAGE });
 });
 
-Deno.test("submitRpcArgs: an anonymous report sends no address and no files", () => {
+test("submitRpcArgs: an anonymous report sends no address and no files", () => {
 	const args = submitRpcArgs(
 		parse({ intent: "security", anonymous: true, reportType: "abuse", message: MESSAGE }),
 	);
@@ -42,7 +43,7 @@ Deno.test("submitRpcArgs: an anonymous report sends no address and no files", ()
 	assertEquals(args.p_payload, { reportType: "abuse", message: MESSAGE });
 });
 
-Deno.test("submitRpcArgs: a dispute stores the RESOLVED engagement, never the client's slug", () => {
+test("submitRpcArgs: a dispute stores the RESOLVED engagement, never the client's slug", () => {
 	const s = parse({
 		intent: "dispute",
 		name: "Ada",
@@ -62,7 +63,7 @@ Deno.test("submitRpcArgs: a dispute stores the RESOLVED engagement, never the cl
 	);
 });
 
-Deno.test("receiptFromRpc: the writer's document, or null when it drifted", () => {
+test("receiptFromRpc: the writer's document, or null when it drifted", () => {
 	assertEquals(
 		receiptFromRpc({
 			id: "00000000-0000-4000-8000-000000000001",
@@ -82,7 +83,7 @@ Deno.test("receiptFromRpc: the writer's document, or null when it drifted", () =
 	assertEquals(receiptFromRpc(null), null);
 });
 
-Deno.test("receiptFromRpc: a real receipt's timestamp has the honeypot's shape (Decision #276)", () => {
+test("receiptFromRpc: a real receipt's timestamp has the honeypot's shape (Decision #276)", () => {
 	const row = {
 		id: "00000000-0000-4000-8000-000000000001",
 		reference: "CT-0MX7-K931",
@@ -98,14 +99,14 @@ Deno.test("receiptFromRpc: a real receipt's timestamp has the honeypot's shape (
 	assertEquals(receiptFromRpc({ ...row, created_at: "not a time" }), null);
 });
 
-Deno.test("localReceipt: a well-formed reference in backlog", () => {
+test("localReceipt: a well-formed reference in backlog", () => {
 	const r = localReceipt("security", new Date("2026-10-17T10:00:00Z"));
 	assertMatch(r.reference, /^CT-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
 	assertEquals(r.status, "backlog");
 	assertEquals(r.receivedAt, "2026-10-17T10:00:00.000Z");
 });
 
-Deno.test("fieldOfRefusal: the writer's sentences name the field the form marks", () => {
+test("fieldOfRefusal: the writer's sentences name the field the form marks", () => {
 	assertEquals(fieldOfRefusal("contact: message must be 20 to 5000 characters"), "message");
 	assertEquals(fieldOfRefusal("contact: email must be a valid reply address"), "email");
 	assertEquals(fieldOfRefusal("contact: name must be 1 to 120 characters"), "name");
@@ -116,7 +117,7 @@ Deno.test("fieldOfRefusal: the writer's sentences name the field the form marks"
 	assertEquals(fieldOfRefusal("contact: payload must be an object"), null);
 });
 
-Deno.test("submitRefusal: PR429 → 429, 22023 → 422 naming the field, 42501 → 401, else 503", () => {
+test("submitRefusal: PR429 → 429, 22023 → 422 naming the field, 42501 → 401, else 503", () => {
 	assertEquals(submitRefusal({ code: "PR429", message: "contact: …" }).status, 429);
 	const invalid = submitRefusal({
 		code: "22023",

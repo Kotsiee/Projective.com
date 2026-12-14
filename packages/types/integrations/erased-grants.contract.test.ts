@@ -10,6 +10,7 @@ import { assert, assertEquals } from "@std/assert";
 import { columnDrift, readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { ErasedGrantSchema } from "../org/account-lifecycle.ts";
 import { ErasedGrantRowSchema } from "./secrets.ts";
+import { test } from "@projective/testing";
 
 const TABLES = readRepoFile("supabase/migrations/00000020_tables_integrations.sql").replace(
 	/\r\n/g,
@@ -21,7 +22,7 @@ const DOORS = readRepoFile("supabase/migrations/00001060_functions_org_account_l
 		"\n",
 	);
 
-Deno.test("integrations.erased_grants: every column has a key and every key a column", () => {
+test("integrations.erased_grants: every column has a key and every key a column", () => {
 	const drift = columnDrift(
 		tableColumns(TABLES, "integrations.erased_grants"),
 		Object.keys(ErasedGrantRowSchema.shape),
@@ -29,7 +30,7 @@ Deno.test("integrations.erased_grants: every column has a key and every key a co
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 });
 
-Deno.test("integrations.erased_grants holds no person and no API secret", () => {
+test("integrations.erased_grants holds no person and no API secret", () => {
 	const columns = tableColumns(TABLES, "integrations.erased_grants");
 	for (const column of columns) {
 		assert(
@@ -39,7 +40,7 @@ Deno.test("integrations.erased_grants holds no person and no API secret", () => 
 	}
 });
 
-Deno.test("security.claim_erased_grants returns exactly the keys the sweep parses", () => {
+test("security.claim_erased_grants returns exactly the keys the sweep parses", () => {
 	const start = DOORS.indexOf("CREATE OR REPLACE FUNCTION security.claim_erased_grants(");
 	assert(start >= 0, "security.claim_erased_grants is gone");
 	const table = DOORS.slice(DOORS.indexOf("RETURNS TABLE (", start), DOORS.indexOf("\n)\n", start));

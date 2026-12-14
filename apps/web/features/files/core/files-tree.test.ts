@@ -11,6 +11,7 @@ import {
 	rowActionsOf,
 	selectedRow,
 } from "./files-tree.ts";
+import { test } from "@projective/testing";
 
 const CONNECTION = "c0a8012e-0000-4000-8000-000000000001";
 
@@ -52,7 +53,7 @@ const TREE: AssetTreeNode[] = [
 	node({ segment: CONNECTION, nodeKind: "drive", label: "Google", readOnly: true }),
 ];
 
-Deno.test("the three roots hold their own populations, whatever exists", () => {
+test("the three roots hold their own populations, whatever exists", () => {
 	const [library, projects, drives] = laneTree(TREE, {});
 	assertEquals([library.key, projects.key, drives.key], [LIBRARY_KEY, PROJECTS_KEY, DRIVES_KEY]);
 	assertEquals(library.children.map((row) => row.label), ["Brand"]);
@@ -61,7 +62,7 @@ Deno.test("the three roots hold their own populations, whatever exists", () => {
 	assertEquals(laneTree([], {}).map((row) => row.children.length), [0, 0, 0]);
 });
 
-Deno.test("a mounted row is lazy until its children arrive, and an empty answer ends that", () => {
+test("a mounted row is lazy until its children arrive, and an empty answer ends that", () => {
 	const lazy = laneTree(TREE, {})[2].children[0];
 	assertEquals([lazy.lazy, lazy.fileCount], [true, null]);
 
@@ -80,12 +81,12 @@ Deno.test("a mounted row is lazy until its children arrive, and an empty answer 
 	assertEquals(opened.children.map((row) => row.path), [["drives", CONNECTION, "G1"]]);
 });
 
-Deno.test("a library folder is never lazy and keeps its real count of nothing", () => {
+test("a library folder is never lazy and keeps its real count of nothing", () => {
 	const brand = laneTree(TREE, {})[0].children[0];
 	assertEquals([brand.lazy, brand.fileCount], [false, 0]);
 });
 
-Deno.test("a location selects its row, however the address spells a folder", () => {
+test("a location selects its row, however the address spells a folder", () => {
 	assertEquals(selectedRow(TREE, []), LIBRARY_KEY);
 	assertEquals(selectedRow(TREE, ["f1", "f2"]), "f1/f2");
 	assertEquals(selectedRow(TREE, ["Brand", "Logos"]), "f1/f2");
@@ -94,7 +95,7 @@ Deno.test("a location selects its row, however the address spells a folder", () 
 	assertEquals(selectedRow(TREE, ["gone"]), LIBRARY_KEY);
 });
 
-Deno.test("a deep link opens its ancestors and reads each lazy level on the way", () => {
+test("a deep link opens its ancestors and reads each lazy level on the way", () => {
 	assertEquals(openChain(["f1", "f2"]), ["f1"]);
 	assertEquals(openChain(["drives", CONNECTION, "G1", "G2"]), [
 		`drives/${CONNECTION}`,
@@ -108,13 +109,13 @@ Deno.test("a deep link opens its ancestors and reads each lazy level on the way"
 	assertEquals(lazyPrefixes(["f1", "f2"]), []);
 });
 
-Deno.test("a filter keeps every ancestor of a match", () => {
+test("a filter keeps every ancestor of a match", () => {
 	const rows = filterRows(laneTree(TREE, {}), "logos");
 	assertEquals(rows.map((row) => row.label), ["Library"]);
 	assertEquals(rows[0].children[0].children.map((row) => row.label), ["Logos"]);
 });
 
-Deno.test("each row offers what the brief lists, and a read-only one offers nothing", () => {
+test("each row offers what the brief lists, and a read-only one offers nothing", () => {
 	const [library, projects, drives] = laneTree(TREE, {});
 	assertEquals(rowActionsOf(library), ["new-folder"]);
 	assertEquals(rowActionsOf(library.children[0]), ["new-folder", "folder-color", "delete-folder"]);
@@ -124,7 +125,7 @@ Deno.test("each row offers what the brief lists, and a read-only one offers noth
 	assertEquals(rowActionsOf(drives.children[0]), ["connect-drive", "disconnect-drive"]);
 });
 
-Deno.test("an archived library's rows take no writes", () => {
+test("an archived library's rows take no writes", () => {
 	const sealed = TREE.map((n) => n.nodeKind === "root" ? { ...n, readOnly: true } : n);
 	assertEquals(rowActionsOf(laneTree(sealed, {})[0]), []);
 });

@@ -12,6 +12,7 @@ import {
 	shapeChart,
 	zoomAbout,
 } from "./org-chart-layout.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Members org chart's geometry (Decision #319): the reporting structure it is honest about, where
@@ -26,7 +27,7 @@ const p = (id: string, reportsTo: string | null = null): P => ({ id, reportsTo }
 const ids = (list: readonly { id: string }[]) => list.map((m) => m.id);
 
 // #region Shape
-Deno.test("org chart: managers, reports and the order given", () => {
+test("org chart: managers, reports and the order given", () => {
 	const shape = shapeChart([
 		p("kwame"),
 		p("samuel", "kwame"),
@@ -40,7 +41,7 @@ Deno.test("org chart: managers, reports and the order given", () => {
 	assertEquals(shape.unplaced, []);
 });
 
-Deno.test("org chart: a missing manager, a cycle and a rootless roster are not placed", () => {
+test("org chart: a missing manager, a cycle and a rootless roster are not placed", () => {
 	const shape = shapeChart([
 		p("owner"),
 		p("stale", "gone"),
@@ -60,7 +61,7 @@ Deno.test("org chart: a missing manager, a cycle and a rootless roster are not p
 // #endregion
 
 // #region Layout
-Deno.test("org chart: a manager is centred over their reports, one level per row", () => {
+test("org chart: a manager is centred over their reports, one level per row", () => {
 	const layout = layoutChart([p("m"), p("a", "m"), p("b", "m")]);
 	const at = (id: string) => layout.nodes.find((n) => n.member.id === id)!;
 	assertEquals(ids(layout.nodes.map((n) => n.member)), ["m", "a", "b"]);
@@ -79,7 +80,7 @@ Deno.test("org chart: a manager is centred over their reports, one level per row
 	});
 });
 
-Deno.test("org chart: subtrees never overlap, and several people at the top sit side by side", () => {
+test("org chart: subtrees never overlap, and several people at the top sit side by side", () => {
 	const layout = layoutChart([
 		p("r1"),
 		p("a", "r1"),
@@ -105,7 +106,7 @@ Deno.test("org chart: subtrees never overlap, and several people at the top sit 
 	assertEquals([r2.y, r2.level, r2.parentId], [0, 1, null]);
 });
 
-Deno.test("org chart: a closed branch keeps its card and its count, and hides its reports", () => {
+test("org chart: a closed branch keeps its card and its count, and hides its reports", () => {
 	const members = [p("m"), p("a", "m"), p("a1", "a"), p("b", "m")];
 	const layout = layoutChart(members, new Set(["a"]));
 	const a = layout.nodes.find((n) => n.member.id === "a")!;
@@ -116,7 +117,7 @@ Deno.test("org chart: a closed branch keeps its card and its count, and hides it
 	assertEquals(layoutChart(members, new Set()).nodes.find((n) => n.member.id === "b")?.open, false);
 });
 
-Deno.test("org chart: the unplaced group sits under the trees, its label above it", () => {
+test("org chart: the unplaced group sits under the trees, its label above it", () => {
 	const layout = layoutChart([p("m"), p("a", "m"), p("lost", "gone")]);
 	const lost = layout.nodes.at(-1)!;
 	assertEquals([lost.member.id, lost.unplaced, lost.level], ["lost", true, 1]);
@@ -125,7 +126,7 @@ Deno.test("org chart: the unplaced group sits under the trees, its label above i
 	assert(lost.y > layout.unplacedLabel.y);
 });
 
-Deno.test("org chart: nobody → an empty chart at the origin", () => {
+test("org chart: nobody → an empty chart at the origin", () => {
 	const layout = layoutChart([]);
 	assertEquals([layout.nodes, layout.edges, layout.unplacedLabel], [[], [], null]);
 	assertEquals(layout.bounds, { x: 0, y: 0, width: 0, height: 0 });
@@ -133,7 +134,7 @@ Deno.test("org chart: nobody → an empty chart at the origin", () => {
 // #endregion
 
 // #region Connectors
-Deno.test("org chart: a connector runs straight when aligned, else elbows at the midline", () => {
+test("org chart: a connector runs straight when aligned, else elbows at the midline", () => {
 	assertEquals(connectorPath(100, 0, 100, 64), "M100 0V64");
 	const d = connectorPath(100, 0, 300, 64);
 	assert(d.startsWith("M100 0V22"), d);
@@ -145,7 +146,7 @@ Deno.test("org chart: a connector runs straight when aligned, else elbows at the
 // #endregion
 
 // #region Viewport
-Deno.test("org chart: fit centres the chart and never blows a small one past its cap", () => {
+test("org chart: fit centres the chart and never blows a small one past its cap", () => {
 	const view = fitView({ x: 0, y: 0, width: 400, height: 200 }, 1000, 600, {
 		pad: 40,
 		min: 0.25,
@@ -161,14 +162,14 @@ Deno.test("org chart: fit centres the chart and never blows a small one past its
 	assertEquals(big.x, (1000 - 4000 * 0.25) / 2);
 });
 
-Deno.test("org chart: zooming about a point keeps that point under the pointer", () => {
+test("org chart: zooming about a point keeps that point under the pointer", () => {
 	const before = { x: 10, y: 20, k: 1 };
 	const after = zoomAbout(before, 2, 110, 220);
 	// Canvas (100, 200) was at screen (110, 220) and still is.
 	assertEquals([100 * after.k + after.x, 200 * after.k + after.y], [110, 220]);
 });
 
-Deno.test("org chart: reveal moves only as far as it must, and not at all when on screen", () => {
+test("org chart: reveal moves only as far as it must, and not at all when on screen", () => {
 	const view = { x: 0, y: 0, k: 1 };
 	const box = { x: 0, y: 0, width: 100, height: 50 };
 	assertEquals(revealBox(view, { ...box, x: 100, y: 100 }, 800, 600, 20), view);

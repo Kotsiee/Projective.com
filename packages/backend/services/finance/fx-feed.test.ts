@@ -11,6 +11,7 @@ import {
 	OPEN_EXCHANGE_RATES_PROVIDER,
 	openExchangeRatesFeed,
 } from "./fx-feed.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Open Exchange Rates adapter (FBP DB17 step 1; Decision #471 (A); the vendor, Decision #573):
@@ -137,7 +138,7 @@ const json = (status: number, body: string) =>
 // #endregion
 
 // #region The recorded body
-Deno.test("openExchangeRatesFeed: the recorded body reads into the 12 exact rates", async () => {
+test("openExchangeRatesFeed: the recorded body reads into the 12 exact rates", async () => {
 	const { fetcher } = transport(() => json(200, RECORDED_BODY));
 	const snapshot = await openExchangeRatesFeed({ url: URL_LATEST, apiKey: APP_ID, fetch: fetcher })
 		.fetchLatest();
@@ -150,7 +151,7 @@ Deno.test("openExchangeRatesFeed: the recorded body reads into the 12 exact rate
 	assertEquals(Object.keys(snapshot.rates).sort(), [...FEED_CURRENCIES].sort());
 });
 
-Deno.test("openExchangeRatesFeed: asks for GBP and the 12, with the App ID only in the header", async () => {
+test("openExchangeRatesFeed: asks for GBP and the 12, with the App ID only in the header", async () => {
 	const { requests, fetcher } = transport(() => json(200, RECORDED_BODY));
 	await openExchangeRatesFeed({
 		url: `${URL_LATEST}?app_id=${APP_ID}`,
@@ -170,7 +171,7 @@ Deno.test("openExchangeRatesFeed: asks for GBP and the 12, with the App ID only 
 	assertEquals(request.headers.get("authorization"), `Token ${APP_ID}`);
 });
 
-Deno.test("refreshRates: the recorded body records 12 rows exactly as quoted, and a re-run nothing", () =>
+test("refreshRates: the recorded body records 12 rows exactly as quoted, and a re-run nothing", () =>
 	capturing(async () => {
 		const { fetcher } = transport(() => json(200, RECORDED_BODY));
 		const feed = openExchangeRatesFeed({ url: URL_LATEST, apiKey: APP_ID, fetch: fetcher });
@@ -228,7 +229,7 @@ const REFUSALS: { name: string; code: string; respond: () => Response | Promise<
 ];
 
 for (const refusal of REFUSALS) {
-	Deno.test(`openExchangeRatesFeed: ${refusal.name} → FxFeedError ${refusal.code}, and no App ID in it`, async () => {
+	test(`openExchangeRatesFeed: ${refusal.name} → FxFeedError ${refusal.code}, and no App ID in it`, async () => {
 		const { fetcher } = transport(refusal.respond);
 		const feed = openExchangeRatesFeed({ url: URL_LATEST, apiKey: APP_ID, fetch: fetcher });
 		const error = await assertRejects(() => feed.fetchLatest(), FxFeedError);
@@ -237,7 +238,7 @@ for (const refusal of REFUSALS) {
 		assert(!error.message.includes("app_id="), error.message);
 	});
 
-	Deno.test(`refreshRates: ${refusal.name} records nothing, and no log line holds the App ID`, () =>
+	test(`refreshRates: ${refusal.name} records nothing, and no log line holds the App ID`, () =>
 		capturing(async (lines) => {
 			const { fetcher } = transport(refusal.respond);
 			const feed = openExchangeRatesFeed({ url: URL_LATEST, apiKey: APP_ID, fetch: fetcher });
@@ -255,7 +256,7 @@ for (const refusal of REFUSALS) {
 		}));
 }
 
-Deno.test("openExchangeRatesFeed: the vendor's error code is named, free text is not", async () => {
+test("openExchangeRatesFeed: the vendor's error code is named, free text is not", async () => {
 	const { fetcher } = transport(() =>
 		json(
 			401,
@@ -276,7 +277,7 @@ Deno.test("openExchangeRatesFeed: the vendor's error code is named, free text is
 // #endregion
 
 // #region Configuration
-Deno.test("configuredFxFeed: null until both keys are real and the URL is https", () => {
+test("configuredFxFeed: null until both keys are real and the URL is https", () => {
 	assertEquals(configuredFxFeed({ fxFeedUrl: undefined, fxFeedApiKey: undefined }), null);
 	assertEquals(configuredFxFeed({ fxFeedUrl: URL_LATEST, fxFeedApiKey: undefined }), null);
 	assertEquals(configuredFxFeed({ fxFeedUrl: URL_LATEST, fxFeedApiKey: "XXXX-XXXX" }), null);

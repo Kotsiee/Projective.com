@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { CheckoutFxQuote, FundingCharge, MoneyView } from "@projective/types/finance";
 import { fundingConversionOf, fundingMethods, rateMoved } from "./funding-charge.ts";
 import { stageFundingPlan } from "./stage-funding.ts";
+import { test } from "@projective/testing";
 
 const money = (minor: number, currency: string, display: string): MoneyView => ({
 	minor,
@@ -54,7 +55,7 @@ function listed(over: Partial<FundingCharge["payIn"]> = {}): FundingCharge {
 	};
 }
 
-Deno.test("#436: a converted funding states what it is listed at, the margin and the other currency", () => {
+test("#436: a converted funding states what it is listed at, the margin and the other currency", () => {
 	assertEquals(fundingConversionOf(converted()), {
 		listed: "Listed at €90.00 EUR at 1 GBP = 1.17 EUR",
 		margin: "Includes the 1.5% conversion margin: £1.15",
@@ -70,7 +71,7 @@ Deno.test("#436: a converted funding states what it is listed at, the margin and
 	assertEquals(fundingConversionOf(free).margin, "No conversion margin");
 });
 
-Deno.test("#436: paying in the project's currency offers the payer's own back; one currency offers nothing", () => {
+test("#436: paying in the project's currency offers the payer's own back; one currency offers nothing", () => {
 	assertEquals(
 		fundingConversionOf(listed({ billing: "GBP", conversion: true })).switchTo,
 		{ currency: "GBP", label: "Pay in GBP instead" },
@@ -87,7 +88,7 @@ Deno.test("#436: paying in the project's currency offers the payer's own back; o
 	);
 });
 
-Deno.test("#436/#730: a converted stage offers the wallet on the server's walletCovers, and its card always", () => {
+test("#436/#730: a converted stage offers the wallet on the server's walletCovers, and its card always", () => {
 	const stage = {
 		projectId: "00000000-0000-4000-8000-000000000001",
 		stageId: "00000000-0000-4000-8000-000000000002",
@@ -116,7 +117,7 @@ Deno.test("#436/#730: a converted stage offers the wallet on the server's wallet
 	assertEquals(stageFundingPlan(stage, listed()).methods, ["card"]);
 });
 
-Deno.test("O·WP6 L-20: a paid revision whose round costs more than the wallet holds is not offered the wallet", () => {
+test("O·WP6 L-20: a paid revision whose round costs more than the wallet holds is not offered the wallet", () => {
 	// A €90.00 round against a €20.00 Available: the server says the wallet is short.
 	const short = listed();
 	assertEquals([short.walletAvailableMinor < short.charge.minor, short.walletCovers], [
@@ -126,7 +127,7 @@ Deno.test("O·WP6 L-20: a paid revision whose round costs more than the wallet h
 	assertEquals(fundingMethods(short), ["card"]);
 });
 
-Deno.test("O·WP6 L-20: the paid revision's wallet follows the server's walletCovers in both directions", () => {
+test("O·WP6 L-20: the paid revision's wallet follows the server's walletCovers in both directions", () => {
 	assertEquals(fundingMethods(converted()), ["wallet", "card"]);
 	assertEquals(fundingMethods(converted({ walletCovers: false })), ["card"]);
 	// The server's answer wins over the figures beside it: the island never compares them itself.
@@ -145,7 +146,7 @@ Deno.test("O·WP6 L-20: the paid revision's wallet follows the server's walletCo
 	);
 });
 
-Deno.test("O·WP6 L-20: a paid revision is judged in the charge's currency, not the one it is shown in", () => {
+test("O·WP6 L-20: a paid revision is judged in the charge's currency, not the one it is shown in", () => {
 	// A €90.00 round paid in USD at $98.00: the $95.00 Available reads as covering it beside the
 	// round's €90.00, but the charge is $98.00, so the server says it does not.
 	const usd = converted({
@@ -158,7 +159,7 @@ Deno.test("O·WP6 L-20: a paid revision is judged in the charge's currency, not 
 	assertEquals(fundingMethods(usd), ["card"]);
 });
 
-Deno.test("#730: only a price_changed refusal restates the figure", () => {
+test("#730: only a price_changed refusal restates the figure", () => {
 	assertEquals(
 		rateMoved({ reason: "price_changed", chargeMinor: 7_900, chargeCurrency: "GBP" }),
 		true,

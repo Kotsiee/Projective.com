@@ -19,12 +19,13 @@ import {
 	videoFacts,
 	waveformNote,
 } from "./media-model.ts";
+import { test } from "@projective/testing";
 
 function stroke(key: string, mods: Partial<MediaKeyStroke> = {}): MediaKeyStroke {
 	return { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods };
 }
 
-Deno.test("clampRate: snaps to quarter steps inside 0.5–2", () => {
+test("clampRate: snaps to quarter steps inside 0.5–2", () => {
 	assertEquals(clampRate(1.1), 1);
 	assertEquals(clampRate(1.2), 1.25);
 	assertEquals(clampRate(0.1), 0.5);
@@ -32,21 +33,21 @@ Deno.test("clampRate: snaps to quarter steps inside 0.5–2", () => {
 	assertEquals(clampRate(Number.NaN), 1);
 });
 
-Deno.test("stepRate: moves one step and stops at the ends", () => {
+test("stepRate: moves one step and stops at the ends", () => {
 	assertEquals(stepRate(1, 1), 1.25);
 	assertEquals(stepRate(1, -1), 0.75);
 	assertEquals(stepRate(2, 1), 2);
 	assertEquals(stepRate(0.5, -1), 0.5);
 });
 
-Deno.test("formatRate and PLAYER_RATES: normal speed first, trimmed labels", () => {
+test("formatRate and PLAYER_RATES: normal speed first, trimmed labels", () => {
 	assertEquals(PLAYER_RATES[0], 1);
 	assertEquals(formatRate(1), "1×");
 	assertEquals(formatRate(1.25), "1.25×");
 	assertEquals(formatRate(0.5), "0.5×");
 });
 
-Deno.test("seekTarget: clamps into the media and refuses an unknown length", () => {
+test("seekTarget: clamps into the media and refuses an unknown length", () => {
 	assertEquals(seekTarget(5, -10, 60), 0);
 	assertEquals(seekTarget(55, 10, 60), 60);
 	assertEquals(seekTarget(20, 10, 60), 30);
@@ -55,7 +56,7 @@ Deno.test("seekTarget: clamps into the media and refuses an unknown length", () 
 	assertEquals(seekTarget(5, 5, Number.POSITIVE_INFINITY), null);
 });
 
-Deno.test("nextTurn and isSideways: quarter turns wrap both ways", () => {
+test("nextTurn and isSideways: quarter turns wrap both ways", () => {
 	assertEquals(nextTurn(0, 1), 90);
 	assertEquals(nextTurn(270, 1), 0);
 	assertEquals(nextTurn(0, -1), 270);
@@ -65,7 +66,7 @@ Deno.test("nextTurn and isSideways: quarter turns wrap both ways", () => {
 	assertEquals(isSideways(180), false);
 });
 
-Deno.test("clockOf and preciseClock: minutes, hours and milliseconds", () => {
+test("clockOf and preciseClock: minutes, hours and milliseconds", () => {
 	assertEquals(clockOf(0), "0:00");
 	assertEquals(clockOf(125.4), "2:05");
 	assertEquals(clockOf(3725), "1:02:05");
@@ -75,7 +76,7 @@ Deno.test("clockOf and preciseClock: minutes, hours and milliseconds", () => {
 	assertEquals(preciseClock(-1), "0:00.000");
 });
 
-Deno.test("frameFileName: strips the extension and unsafe characters", () => {
+test("frameFileName: strips the extension and unsafe characters", () => {
 	assertEquals(frameFileName("clip.webm", 12.345), "clip-frame-0-12-345.png");
 	assertEquals(frameFileName("a/b:c?.mp4", 0), "a-b-c-frame-0-00-000.png");
 	assertEquals(frameFileName(".mov", 1), "mov-frame-0-01-000.png");
@@ -83,13 +84,13 @@ Deno.test("frameFileName: strips the extension and unsafe characters", () => {
 	assertEquals(frameFileName("tab\there.mp4", 1), "tabhere-frame-0-01-000.png");
 });
 
-Deno.test("channelLabel: mono, stereo and multichannel", () => {
+test("channelLabel: mono, stereo and multichannel", () => {
 	assertEquals(channelLabel(1), "Mono");
 	assertEquals(channelLabel(2), "Stereo");
 	assertEquals(channelLabel(6), "6 channels");
 });
 
-Deno.test("videoFacts: only what Details does not already say", () => {
+test("videoFacts: only what Details does not already say", () => {
 	const stored = { width: 1920, height: 1080, durationLabel: "0:42" };
 	assertEquals(videoFacts(stored, { width: 1920, height: 1080, durationS: 42 }), []);
 	assertEquals(videoFacts(stored, { width: 1280, height: 720, durationS: 42 }), [
@@ -103,7 +104,7 @@ Deno.test("videoFacts: only what Details does not already say", () => {
 	assertEquals(videoFacts(bare, { width: 0, height: 0, durationS: Number.NaN }), []);
 });
 
-Deno.test("audioFacts and waveformNote: length, channels and why a waveform is flat", () => {
+test("audioFacts and waveformNote: length, channels and why a waveform is flat", () => {
 	assertEquals(
 		audioFacts({ durationLabel: null }, { durationS: 61, channels: 2, waveform: "decode" }),
 		[{ label: "Duration", value: "1:01" }, { label: "Channels", value: "Stereo" }],
@@ -117,7 +118,7 @@ Deno.test("audioFacts and waveformNote: length, channels and why a waveform is f
 	assertEquals(waveformNote("failed"), "This browser couldn't read the waveform");
 });
 
-Deno.test("mediaCommand: playback keys for both canvases", () => {
+test("mediaCommand: playback keys for both canvases", () => {
 	assertEquals(mediaCommand(stroke(" "), "audio"), { type: "toggle-play" });
 	assertEquals(mediaCommand(stroke("K"), "video"), { type: "toggle-play" });
 	assertEquals(mediaCommand(stroke("ArrowLeft"), "audio"), { type: "seek", delta: -5 });
@@ -130,7 +131,7 @@ Deno.test("mediaCommand: playback keys for both canvases", () => {
 	assertEquals(mediaCommand(stroke("m"), "audio"), { type: "mute" });
 });
 
-Deno.test("mediaCommand: picture keys are video-only; modified presses are ignored", () => {
+test("mediaCommand: picture keys are video-only; modified presses are ignored", () => {
 	assertEquals(mediaCommand(stroke(","), "video"), { type: "frame", direction: -1 });
 	assertEquals(mediaCommand(stroke(","), "audio"), null);
 	assertEquals(mediaCommand(stroke("R", { shiftKey: true }), "video"), {
@@ -144,12 +145,12 @@ Deno.test("mediaCommand: picture keys are video-only; modified presses are ignor
 	assertEquals(mediaCommand(stroke("i"), "video"), null);
 });
 
-Deno.test("VIDEO_SHORTCUTS: never claims a workspace key", () => {
+test("VIDEO_SHORTCUTS: never claims a workspace key", () => {
 	const claimed = VIDEO_SHORTCUTS.flatMap((s) => s.keys).map((k) => k.toLowerCase());
 	for (const key of ["f", "i", "?"]) assertEquals(claimed.includes(key), false);
 });
 
-Deno.test("Space: a tap toggles play on release, a quick second tap asks for fullscreen", () => {
+test("Space: a tap toggles play on release, a quick second tap asks for fullscreen", () => {
 	const space = createSpaceGesture();
 	assertEquals(space.down(0), null);
 	assertEquals(space.up(80), "toggle-play");
@@ -161,7 +162,7 @@ Deno.test("Space: a tap toggles play on release, a quick second tap asks for ful
 	assertEquals(space.up(2060), "toggle-play");
 });
 
-Deno.test("Space: a hold boosts once past the threshold and lets go on release or lost focus", () => {
+test("Space: a hold boosts once past the threshold and lets go on release or lost focus", () => {
 	const space = createSpaceGesture();
 	assertEquals(space.down(0), null);
 	assertEquals(space.down(100), null);

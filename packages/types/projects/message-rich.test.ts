@@ -11,6 +11,7 @@ import {
 } from "./message-rich.ts";
 import { SendProjectMessageSchema } from "./messages.ts";
 import { SendConversationMessageSchema } from "../messaging/send.ts";
+import { test } from "@projective/testing";
 
 /**
  * The rich-message rules, pinned.
@@ -34,7 +35,7 @@ function delta(...ops: MessageDelta["ops"]): MessageDelta {
 }
 
 // #region normalizeMessageDelta
-Deno.test("normalize: adjacent runs with the same marks merge into one", () => {
+test("normalize: adjacent runs with the same marks merge into one", () => {
 	assertEquals(
 		normalizeMessageDelta([op("Hello "), op("there "), op("world")]),
 		delta({ insert: "Hello there world" }),
@@ -53,7 +54,7 @@ Deno.test("normalize: adjacent runs with the same marks merge into one", () => {
 	);
 });
 
-Deno.test("normalize: the document is trimmed at both edges, and a formatted edge keeps its marks", () => {
+test("normalize: the document is trimmed at both edges, and a formatted edge keeps its marks", () => {
 	assertEquals(
 		normalizeMessageDelta([
 			op("\n  "),
@@ -77,7 +78,7 @@ Deno.test("normalize: the document is trimmed at both edges, and a formatted edg
 	assertEquals(messageDeltaText(normalizeMessageDelta([op("a  \n\n  b\n")])!), "a  \n\n  b");
 });
 
-Deno.test("normalize: its text is the composer's trimmed plain text, character for character", () => {
+test("normalize: its text is the composer's trimmed plain text, character for character", () => {
 	const raw = [
 		op("  Draft "),
 		op("v2", { bold: true }),
@@ -89,14 +90,14 @@ Deno.test("normalize: its text is the composer's trimmed plain text, character f
 	assertEquals(messageDeltaText(normalizeMessageDelta(raw)!), plain);
 });
 
-Deno.test("normalize: CRLF and a bare CR fold to LF", () => {
+test("normalize: CRLF and a bare CR fold to LF", () => {
 	assertEquals(
 		normalizeMessageDelta([op("one\r\ntwo\rthree")]),
 		delta({ insert: "one\ntwo\nthree" }),
 	);
 });
 
-Deno.test("normalize: embeds, unknown attributes and false marks are dropped", () => {
+test("normalize: embeds, unknown attributes and false marks are dropped", () => {
 	assertEquals(
 		normalizeMessageDelta([
 			op({ image: "https://example.com/x.png" }),
@@ -112,7 +113,7 @@ Deno.test("normalize: embeds, unknown attributes and false marks are dropped", (
 	assertEquals(normalizeMessageDelta([null, 7, "str", op("kept")]), delta({ insert: "kept" }));
 });
 
-Deno.test("normalize: a mark on a bare newline formats nothing and is dropped", () => {
+test("normalize: a mark on a bare newline formats nothing and is dropped", () => {
 	// Quill hangs BLOCK formats on the newline; a message has no blocks, so the newline is plain and
 	// merges into its plain neighbours.
 	assertEquals(
@@ -121,13 +122,13 @@ Deno.test("normalize: a mark on a bare newline formats nothing and is dropped", 
 	);
 });
 
-Deno.test("normalize: nothing but whitespace or embeds is null, never an empty Delta", () => {
+test("normalize: nothing but whitespace or embeds is null, never an empty Delta", () => {
 	assertEquals(normalizeMessageDelta([]), null);
 	assertEquals(normalizeMessageDelta([op("   \n\t"), op("\n", { bold: true })]), null);
 	assertEquals(normalizeMessageDelta([op({ image: "x" }), op("")]), null);
 });
 
-Deno.test("normalize: a normalised Delta normalises to itself", () => {
+test("normalize: a normalised Delta normalises to itself", () => {
 	const once = normalizeMessageDelta([
 		op(" Ship ", { bold: true }),
 		op("it"),
@@ -138,14 +139,14 @@ Deno.test("normalize: a normalised Delta normalises to itself", () => {
 // #endregion
 
 // #region messageDeltaFor
-Deno.test("delta for: a Delta that spells the shown body is rendered", () => {
+test("delta for: a Delta that spells the shown body is rendered", () => {
 	const d = normalizeMessageDelta([op("Final", { bold: true }), op(" call")])!;
 	assertEquals(messageDeltaFor(d, "Final call"), d);
 	// The stored column is raw jsonb — a structurally equal object parses just the same.
 	assertEquals(messageDeltaFor(JSON.parse(JSON.stringify(d)), "Final call"), d);
 });
 
-Deno.test("delta for: a clamped or rewritten body falls back to plain text", () => {
+test("delta for: a clamped or rewritten body falls back to plain text", () => {
 	const d = normalizeMessageDelta([op("Mail me at "), op("juno@example.com", { bold: true })])!;
 	// The read clamps the body; the Delta now spells more than is shown.
 	assertEquals(messageDeltaFor(d, "Mail me at juno"), null);
@@ -153,7 +154,7 @@ Deno.test("delta for: a clamped or rewritten body falls back to plain text", () 
 	assertEquals(messageDeltaFor(d, "Mail me at [email hidden]"), null);
 });
 
-Deno.test("delta for: anything that is not a valid Delta is null", () => {
+test("delta for: anything that is not a valid Delta is null", () => {
 	for (
 		const raw of [
 			null,
@@ -174,7 +175,7 @@ Deno.test("delta for: anything that is not a valid Delta is null", () => {
 // #endregion
 
 // #region Send schemas
-Deno.test("send: a Delta must spell exactly the text, on both send schemas", () => {
+test("send: a Delta must spell exactly the text, on both send schemas", () => {
 	const d = normalizeMessageDelta([op("Ship", { bold: true }), op(" it")])!;
 	const project = { projectId: "prj-1", channelId: "general" };
 	const conversation = { conversationId: "dm-juno" };
@@ -204,13 +205,13 @@ Deno.test("send: a Delta must spell exactly the text, on both send schemas", () 
 // #endregion
 
 // #region Replies
-Deno.test("reply excerpt: whitespace collapses to one line", () => {
+test("reply excerpt: whitespace collapses to one line", () => {
 	assertEquals(replyExcerpt("  Could we\n\n push the\ttype?  "), "Could we push the type?");
 	assertEquals(replyExcerpt(""), "");
 	assertEquals(replyExcerpt(" \n "), "");
 });
 
-Deno.test("reply excerpt: capped with an ellipsis, never a second copy of the original", () => {
+test("reply excerpt: capped with an ellipsis, never a second copy of the original", () => {
 	const exact = "x".repeat(REPLY_EXCERPT_MAX);
 	assertEquals(replyExcerpt(exact), exact);
 
@@ -221,7 +222,7 @@ Deno.test("reply excerpt: capped with an ellipsis, never a second copy of the or
 	assertEquals(replyExcerpt(`a${" ".repeat(500)}b`), "a b");
 });
 
-Deno.test("reply: an unavailable original names nobody and quotes nothing", () => {
+test("reply: an unavailable original names nobody and quotes nothing", () => {
 	const gone = unavailableReply("00000000-0000-4000-a000-000000000001");
 	assertEquals(MessageReplySchema.parse(gone), gone);
 	assertEquals(gone.available, false);

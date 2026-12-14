@@ -8,6 +8,7 @@ import {
 	prefetchTargetOf,
 	warmerFor,
 } from "./link-prefetch.ts";
+import { test } from "@projective/testing";
 
 const here = {
 	href: "https://projective.test/projects?view=board",
@@ -16,11 +17,11 @@ const here = {
 	search: "?view=board",
 };
 
-Deno.test("link prefetch — intent waits ~80ms", () => {
+test("link prefetch — intent waits ~80ms", () => {
 	assertEquals(PREFETCH_INTENT_MS, 80);
 });
 
-Deno.test("link prefetch — only same-origin http(s) links to another page are targets", () => {
+test("link prefetch — only same-origin http(s) links to another page are targets", () => {
 	assertEquals(prefetchTargetOf("/wallet", here)?.pathname, "/wallet");
 	assertEquals(prefetchTargetOf("/saved?tab=people", here)?.search, "?tab=people");
 	assertEquals(prefetchTargetOf("https://evil.test/wallet", here), null, "another origin");
@@ -32,7 +33,7 @@ Deno.test("link prefetch — only same-origin http(s) links to another page are 
 	assertEquals(prefetchTargetOf("http://[bad", here), null, "unparseable");
 });
 
-Deno.test("link prefetch — documents only for the shell's side-effect-free destinations", () => {
+test("link prefetch — documents only for the shell's side-effect-free destinations", () => {
 	for (const path of ["/home", "/explore", "/projects", "/files", "/wallet", "/saved"]) {
 		assert(documentPrefetchable(path), path);
 	}
@@ -44,13 +45,13 @@ Deno.test("link prefetch — documents only for the shell's side-effect-free des
 	assert(!DOCUMENT_PREFETCH_PATHS.has("/messages"));
 });
 
-Deno.test("link prefetch — client-read pages carry a lazily loaded data warmer", () => {
+test("link prefetch — client-read pages carry a lazily loaded data warmer", () => {
 	assert(warmerFor("/saved") !== null);
 	assertEquals(warmerFor("/projects"), null);
 	assertEquals(warmerFor("toString"), null, "no prototype keys");
 });
 
-Deno.test("link prefetch — Save-Data and 2G connections are left alone", () => {
+test("link prefetch — Save-Data and 2G connections are left alone", () => {
 	assertEquals(connectionConstrained(undefined), false);
 	assertEquals(connectionConstrained({ effectiveType: "4g" }), false);
 	assertEquals(connectionConstrained({ saveData: true, effectiveType: "4g" }), true);
@@ -59,7 +60,7 @@ Deno.test("link prefetch — Save-Data and 2G connections are left alone", () =>
 	assertEquals(connectionConstrained({ effectiveType: "3g" }), false);
 });
 
-Deno.test("link prefetch — a no-op on the server", () => {
+test("link prefetch — a no-op on the server", () => {
 	assertEquals(typeof document, "undefined");
 	prefetchRoute("/saved");
 });

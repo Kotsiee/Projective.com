@@ -12,6 +12,7 @@ import {
 	signInMoveOf,
 	type SignInPreparation,
 } from "./sign-in-change.ts";
+import { test } from "@projective/testing";
 
 /**
  * The sign-in change (Decision #451): the order of its steps and every refusal, over fake ports.
@@ -92,7 +93,7 @@ function fakePorts(options: FakeOptions = {}) {
 	return { ports, calls, reports };
 }
 
-Deno.test("a move re-authenticates against the CURRENT address, then moves, records, ends, tells", async () => {
+test("a move re-authenticates against the CURRENT address, then moves, records, ends, tells", async () => {
 	const { ports, calls } = fakePorts();
 	const result = await runSignInChange(ports, NEW.id, INPUT);
 	assert(result.ok);
@@ -115,7 +116,7 @@ Deno.test("a move re-authenticates against the CURRENT address, then moves, reco
 	);
 });
 
-Deno.test("a wrong password is a field-keyed 422 and nothing moves", async () => {
+test("a wrong password is a field-keyed 422 and nothing moves", async () => {
 	const { ports, calls } = fakePorts({ check: "incorrect" });
 	const result = await runSignInChange(ports, NEW.id, INPUT);
 	assertEquals(result.status, 422);
@@ -124,7 +125,7 @@ Deno.test("a wrong password is a field-keyed 422 and nothing moves", async () =>
 	assertEquals(calls.some((call) => call.startsWith("move:")), false);
 });
 
-Deno.test("an unconfirmed address is refused before the password is asked for", async () => {
+test("an unconfirmed address is refused before the password is asked for", async () => {
 	const { ports, calls } = fakePorts({
 		prepare: emailFailure({ code: "P0001", message: "sign_in_unverified" }),
 	});
@@ -134,7 +135,7 @@ Deno.test("an unconfirmed address is refused before the password is asked for", 
 	assertEquals(calls.some((call) => call.startsWith("password:")), false);
 });
 
-Deno.test("the two-in-three-days limit is a 429 with when to try again, before the password", async () => {
+test("the two-in-three-days limit is a 429 with when to try again, before the password", async () => {
 	const { ports, calls } = fakePorts({
 		prepare: emailFailure({
 			code: "P0001",
@@ -149,7 +150,7 @@ Deno.test("the two-in-three-days limit is a 429 with when to try again, before t
 	assertEquals(calls.some((call) => call.startsWith("password:")), false);
 });
 
-Deno.test("another account's sign-in address answers the one generic refusal", async () => {
+test("another account's sign-in address answers the one generic refusal", async () => {
 	const { ports, calls } = fakePorts({ move: "conflict" });
 	const result = await runSignInChange(ports, NEW.id, INPUT);
 	assertEquals(result.status, 409);
@@ -159,7 +160,7 @@ Deno.test("another account's sign-in address answers the one generic refusal", a
 	assertEquals(calls.some((call) => call.startsWith("record:")), false);
 });
 
-Deno.test("a clash that slips in before GoTrue's opaque 500 still answers the generic refusal", async () => {
+test("a clash that slips in before GoTrue's opaque 500 still answers the generic refusal", async () => {
 	const { ports } = fakePorts({
 		move: "unavailable",
 		prepareAgain: emailFailure({ code: "P0001", message: "sign_in_unavailable" }),
@@ -169,28 +170,28 @@ Deno.test("a clash that slips in before GoTrue's opaque 500 still answers the ge
 	assertEquals(result.details?.refusal, "sign_in_unavailable");
 });
 
-Deno.test("a failed move with no clash behind it is an outage, never a success", async () => {
+test("a failed move with no clash behind it is an outage, never a success", async () => {
 	const { ports, calls } = fakePorts({ move: "unavailable" });
 	const result = await runSignInChange(ports, NEW.id, INPUT);
 	assertEquals(result.status, 503);
 	assertEquals(calls.some((call) => call.startsWith("record:")), false);
 });
 
-Deno.test("an address that is not the caller's is a 404 before anything else", async () => {
+test("an address that is not the caller's is a 404 before anything else", async () => {
 	const { ports, calls } = fakePorts();
 	const result = await runSignInChange(ports, "0b9e6a2e-0000-4000-8000-0000000000ff", INPUT);
 	assertEquals(result.status, 404);
 	assertEquals(calls, ["list"]);
 });
 
-Deno.test("GoTrue's bot-check refusal is the retryable CAPTCHA message", async () => {
+test("GoTrue's bot-check refusal is the retryable CAPTCHA message", async () => {
 	const { ports } = fakePorts({ check: "captcha" });
 	const result = await runSignInChange(ports, NEW.id, INPUT);
 	assertEquals(result.status, 400);
 	assertEquals(result.message, CAPTCHA_REFUSAL);
 });
 
-Deno.test("once GoTrue has moved, a failed record is reported, never answered as a refusal", async () => {
+test("once GoTrue has moved, a failed record is reported, never answered as a refusal", async () => {
 	const { ports, calls, reports } = fakePorts({
 		record: emailFailure({ code: "PGRST000", message: "down" }),
 		ended: false,
@@ -204,7 +205,7 @@ Deno.test("once GoTrue has moved, a failed record is reported, never answered as
 	assert(calls.includes("end-others"));
 });
 
-Deno.test("passwordCheckOf — GoTrue's password-grant refusals", () => {
+test("passwordCheckOf — GoTrue's password-grant refusals", () => {
 	assertEquals(passwordCheckOf({ status: 400, code: "invalid_credentials" }), "incorrect");
 	assertEquals(passwordCheckOf({ status: 400, code: "captcha_failed" }), "captcha");
 	assertEquals(passwordCheckOf({ status: 400, code: "email_not_confirmed" }), "ok");
@@ -213,7 +214,7 @@ Deno.test("passwordCheckOf — GoTrue's password-grant refusals", () => {
 	assertEquals(passwordCheckOf({}), "unavailable");
 });
 
-Deno.test("signInMoveOf — a held address is a conflict; anything else an outage", () => {
+test("signInMoveOf — a held address is a conflict; anything else an outage", () => {
 	assertEquals(signInMoveOf({ status: 422, code: "email_exists" }), "conflict");
 	assertEquals(
 		signInMoveOf({

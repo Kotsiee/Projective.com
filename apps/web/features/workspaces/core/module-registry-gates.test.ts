@@ -13,6 +13,7 @@ import {
 import { importWithoutGlyphs, type RegistryApi } from "./registry-import.testing.ts";
 import { businessMoney } from "./overview-model.ts";
 import { type ConsoleSettingsSection, settingsSectionsFor } from "./console-settings.ts";
+import { test } from "@projective/testing";
 
 /**
  * The money and admin module gates (BUSINESSES_AUDIT BF29, BF30; Decision #230 (d)), per preset and
@@ -53,23 +54,23 @@ const opens = (kind: WorkspaceKind, caps: readonly WorkspaceCapability[]): strin
 ];
 // #endregion
 
-Deno.test("gates: the business owner opens all four", () => {
+test("gates: the business owner opens all four", () => {
 	assertEquals(opens("business", OWNER), ["finance", "spend", "billing", "verification"]);
 });
 
-Deno.test("gates: the admin preset runs the money but holds no billing right", () => {
+test("gates: the admin preset runs the money but holds no billing right", () => {
 	assertEquals(opens("business", ADMIN), ["finance", "spend"]);
 });
 
-Deno.test("gates: the owner's billing grant opens Billing and Verification for that admin", () => {
+test("gates: the owner's billing grant opens Billing and Verification for that admin", () => {
 	assertEquals(opens("business", BILLING_ADMIN), ["finance", "spend", "billing", "verification"]);
 });
 
-Deno.test("gates: a plain member sees the pool they pay into, nothing else", () => {
+test("gates: a plain member sees the pool they pay into, nothing else", () => {
 	assertEquals(opens("business", MEMBER), ["finance"]);
 });
 
-Deno.test("gates: an approve-only role opens Spend and sees the queue, not the editor", () => {
+test("gates: an approve-only role opens Spend and sees the queue, not the editor", () => {
 	assertEquals(opens("business", APPROVER), ["spend"]);
 	assertEquals(spendAccess(APPROVER), {
 		envelope: false,
@@ -79,7 +80,7 @@ Deno.test("gates: an approve-only role opens Spend and sees the queue, not the e
 	});
 });
 
-Deno.test("gates: a spender gets their envelope and the pool, not the queue", () => {
+test("gates: a spender gets their envelope and the pool, not the queue", () => {
 	assertEquals(opens("business", SPENDER), ["finance", "spend"]);
 	assertEquals(spendAccess(SPENDER), {
 		envelope: true,
@@ -89,11 +90,11 @@ Deno.test("gates: a spender gets their envelope and the pool, not the queue", ()
 	});
 });
 
-Deno.test("gates: the policy editor sees the queue and the editor", () => {
+test("gates: the policy editor sees the queue and the editor", () => {
 	assertEquals(spendAccess(ADMIN), { envelope: true, queue: true, decide: true, editor: true });
 });
 
-Deno.test("gates: a team keeps Verification on settings; its billing right opens no Billing module", () => {
+test("gates: a team keeps Verification on settings; its billing right opens no Billing module", () => {
 	// The owner holds the team's billing right (#618 (5)) — it buys the plan, and a team has no
 	// Billing module to open.
 	const owner = presetCapabilities("owner", "team");
@@ -103,14 +104,14 @@ Deno.test("gates: a team keeps Verification on settings; its billing right opens
 	assertEquals(opens("team", presetCapabilities("member", "team")), []);
 });
 
-Deno.test("co-owner: an admin seat holding every reserved right, and nothing less", () => {
+test("co-owner: an admin seat holding every reserved right, and nothing less", () => {
 	assertEquals(isCoOwner("business", "admin", [...ADMIN, ...OWNER_RESERVED]), true);
 	assertEquals(isCoOwner("business", "admin", BILLING_ADMIN), false);
 	assertEquals(isCoOwner("business", "owner", OWNER), false);
 	assertEquals(isCoOwner("team", "admin", [...ADMIN, ...OWNER_RESERVED]), false);
 });
 
-Deno.test("co-owner: the admin preset is unchanged — it lacks exactly the reserved rights", () => {
+test("co-owner: the admin preset is unchanged — it lacks exactly the reserved rights", () => {
 	assertEquals(
 		OWNER.filter((c) => !ADMIN.includes(c)),
 		[...OWNER_RESERVED].sort((a, b) => OWNER.indexOf(a) - OWNER.indexOf(b)),
@@ -167,7 +168,7 @@ const VIEWERS: readonly WorkspaceCapability[][] = [
 	[],
 ];
 
-Deno.test("setup steps: a step a viewer may act on always lands on a module they may open", () => {
+test("setup steps: a step a viewer may act on always lands on a module they may open", () => {
 	for (const kind of ["team", "business"] as const) {
 		for (const caps of VIEWERS) {
 			for (const step of SetupStepId.options) {
@@ -179,7 +180,7 @@ Deno.test("setup steps: a step a viewer may act on always lands on a module they
 	}
 });
 
-Deno.test("setup steps: a team's steps are actionable exactly when their module opens", () => {
+test("setup steps: a team's steps are actionable exactly when their module opens", () => {
 	for (const caps of VIEWERS) {
 		for (const step of ["invite", "money", "profile"] as const) {
 			assertEquals(
@@ -197,7 +198,7 @@ Deno.test("setup steps: a team's steps are actionable exactly when their module 
 	}
 });
 
-Deno.test("setup steps: a team's owner verification is the owner's alone; a business's KYB its module's", () => {
+test("setup steps: a team's owner verification is the owner's alone; a business's KYB its module's", () => {
 	for (const caps of VIEWERS) {
 		const who = `[${caps.join(", ")}]`;
 		// No right an admin can hold finishes the owner's own identity check (Decision #196)...
@@ -215,7 +216,7 @@ Deno.test("setup steps: a team's owner verification is the owner's alone; a busi
 	}
 });
 
-Deno.test("setup steps: a business's Add money is actionable exactly when Finance opens — never a team's", () => {
+test("setup steps: a business's Add money is actionable exactly when Finance opens — never a team's", () => {
 	for (const caps of VIEWERS) {
 		const who = `[${caps.join(", ")}]`;
 		assertEquals(
@@ -241,7 +242,7 @@ const business = (caps: readonly WorkspaceCapability[]): WorkspaceDetail =>
 		moneyTiles: [],
 	}) as unknown as WorkspaceDetail;
 
-Deno.test("money band: a business member sees it exactly when Finance opens for them (BD18)", () => {
+test("money band: a business member sees it exactly when Finance opens for them (BD18)", () => {
 	for (const caps of VIEWERS) {
 		assertEquals(
 			businessMoney(business(caps)) !== null,

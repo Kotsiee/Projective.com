@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { accessRefusal, toAccessTargets, toItemAccess } from "./access-dto.ts";
+import { test } from "@projective/testing";
 
 const FILE = "6d43f88f-84c7-4454-a2e1-c3bd6a2839e2";
 const PERSON = "11111111-1111-4111-8111-111111111111";
@@ -34,7 +35,7 @@ const ownerRead = {
 	ownerId: "33333333-3333-4333-8333-333333333333",
 };
 
-Deno.test("the owner's read keeps the grants, the message shares and the live share link", () => {
+test("the owner's read keeps the grants, the message shares and the live share link", () => {
 	const access = toItemAccess(ownerRead, "slug1");
 	assertEquals(access.standing, "owner");
 	assertEquals(access.grants.map((g) => [g.kind, g.role]), [["user", "viewer"], ["team", "editor"]]);
@@ -44,14 +45,14 @@ Deno.test("the owner's read keeps the grants, the message shares and the live sh
 	assertEquals(toItemAccess({ ...ownerRead, standing: "viewer", grants: [] }, null).ownerId, null);
 });
 
-Deno.test("an editor is never told the message shares or the share link, even if handed them", () => {
+test("an editor is never told the message shares or the share link, even if handed them", () => {
 	const access = toItemAccess({ ...ownerRead, standing: "editor" }, "slug1");
 	assertEquals(access.messageShares, null);
 	assertEquals(access.shareUrl, null);
 	assertEquals(access.grants.length, 2);
 });
 
-Deno.test("an entity's library carries its member switch; a drifted answer is a failure", () => {
+test("an entity's library carries its member switch; a drifted answer is a failure", () => {
 	const access = toItemAccess({
 		...ownerRead,
 		grants: [],
@@ -73,7 +74,7 @@ Deno.test("an entity's library carries its member switch; a drifted answer is a 
 	assertThrows(() => toItemAccess({ ...ownerRead, visibility: "everyone" }, null));
 });
 
-Deno.test("the picker's targets keep their kind and order", () => {
+test("the picker's targets keep their kind and order", () => {
 	const list = toAccessTargets([
 		{ kind: "team", id: TEAM, name: "Northloop", detail: "Team", avatar: null },
 		{ kind: "project", id: FILE, name: "Aurora rebrand", detail: "Project", avatar: null },
@@ -82,7 +83,7 @@ Deno.test("the picker's targets keep their kind and order", () => {
 	assertEquals(toAccessTargets(null).targets, []);
 });
 
-Deno.test("each refusal is answered with what it means", () => {
+test("each refusal is answered with what it means", () => {
 	assertEquals(accessRefusal({ code: "PF404", message: "No such file" })?.status, 404);
 	assertEquals(
 		accessRefusal({ code: "42501", message: "Only the owner can change who can see this" }),
@@ -104,7 +105,7 @@ Deno.test("each refusal is answered with what it means", () => {
 	assertEquals(accessRefusal({ code: "XX000", message: "boom" }), null);
 });
 
-Deno.test("accessRefusal: a block between the sharer and a named person (Decision #749)", () => {
+test("accessRefusal: a block between the sharer and a named person (Decision #749)", () => {
 	assertEquals(
 		accessRefusal({
 			code: "PB403",

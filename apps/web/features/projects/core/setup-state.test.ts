@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import type { ProjectSetup } from "../types/projects-types.ts";
 import { firstBlocker } from "./setup-validation.ts";
+import { test } from "@projective/testing";
 
 /**
  * The setup store's save gate.
@@ -40,22 +41,22 @@ function stageWith(over: Record<string, unknown>): ProjectSetup["stages"] {
 // #endregion
 
 // #region firstBlocker
-Deno.test("a complete draft has no blocker", () => {
+test("a complete draft has no blocker", () => {
 	assertEquals(firstBlocker(setupOf()), null);
 });
 
-Deno.test("a draft with no stages and no roles has no blocker", () => {
+test("a draft with no stages and no roles has no blocker", () => {
 	// Emptiness of a LIST is the completeness ladder's business, not the save gate's: the server
 	// accepts it, so refusing here would block a save the owner is entitled to make.
 	assertEquals(firstBlocker(setupOf({ stages: [], roles: [] })), null);
 });
 
-Deno.test("a blank or whitespace-only title blocks the save", () => {
+test("a blank or whitespace-only title blocks the save", () => {
 	assertStringIncludes(firstBlocker(setupOf({ title: "" })) ?? "", "name before saving");
 	assertStringIncludes(firstBlocker(setupOf({ title: "   " })) ?? "", "name before saving");
 });
 
-Deno.test("a nameless stage is named by the format's own noun", () => {
+test("a nameless stage is named by the format's own noun", () => {
 	const stages = stageWith({ name: " " });
 	assertEquals(firstBlocker(setupOf({ stages })), "Every stage needs a name.");
 	assertEquals(
@@ -65,23 +66,23 @@ Deno.test("a nameless stage is named by the format's own noun", () => {
 	assertEquals(firstBlocker(setupOf({ format: "session", stages })), "Every session needs a name.");
 });
 
-Deno.test("an empty task step blocks the save", () => {
+test("an empty task step blocks the save", () => {
 	// Reachable by design: "Add step" adds an empty row, and Save pressed straight after it lands here.
 	const stages = stageWith({ tasks: [{ id: "t1", text: "" }] });
 	assertStringIncludes(firstBlocker(setupOf({ stages })) ?? "", "task list needs some text");
 });
 
-Deno.test("an unnamed stage role blocks the save", () => {
+test("an unnamed stage role blocks the save", () => {
 	const stages = stageWith({ roles: [{ id: "r1", name: "" }] });
 	assertStringIncludes(firstBlocker(setupOf({ stages })) ?? "", "named role on a stage");
 });
 
-Deno.test("an unnamed team role blocks the save", () => {
+test("an unnamed team role blocks the save", () => {
 	const roles = [{ id: "pr1", name: "  " }] as ProjectSetup["roles"];
 	assertEquals(firstBlocker(setupOf({ roles })), "Every team role needs a name.");
 });
 
-Deno.test("the title outranks every row-level blocker", () => {
+test("the title outranks every row-level blocker", () => {
 	// The more specific answer wins: with everything blank at once, the owner is told the one thing
 	// at the top of the form rather than a row somewhere below it.
 	const blocker = firstBlocker(

@@ -14,6 +14,8 @@ import {
 	resolveProposalAllowance,
 	TEAM_NOT_ACTIVE_NOTICE,
 } from "./allowance.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The proposal allowance's resolution rules, tested where they are defined. The cases are the ones a
@@ -54,7 +56,7 @@ function row(overrides: Partial<ProposalAllowanceRow> = {}): ProposalAllowanceRo
 	};
 }
 
-Deno.test("a healthy allowance applies, with no reason and no refill while the buffer is full", () => {
+test("a healthy allowance applies, with no reason and no refill while the buffer is full", () => {
 	const status = resolveProposalAllowance(row());
 	assertStrictEquals(status.canApply, true);
 	assertStrictEquals(status.blockReason, undefined);
@@ -67,7 +69,7 @@ Deno.test("a healthy allowance applies, with no reason and no refill while the b
 	});
 });
 
-Deno.test("the next refill is one window after the drip clock, only while below the cap", () => {
+test("the next refill is one window after the drip clock, only while below the cap", () => {
 	assertStrictEquals(
 		nextBufferRefillAt(9, 12, "2026-10-07T06:00:00.000Z", 10),
 		"2026-10-07T16:00:00.000Z",
@@ -76,18 +78,18 @@ Deno.test("the next refill is one window after the drip clock, only while below 
 	assertStrictEquals(nextBufferRefillAt(0, 0, "2026-10-07T06:00:00.000Z", 10), null);
 });
 
-Deno.test("an empty buffer is reported but does NOT refuse while enforcement is off", () => {
+test("an empty buffer is reported but does NOT refuse while enforcement is off", () => {
 	const status = resolveProposalAllowance(row({ buffer_units: 0 }));
 	assertStrictEquals(status.blockReason, "buffer_exhausted");
 	assertStrictEquals(status.canApply, true);
 });
 
-Deno.test("an empty buffer refuses once enforcement is on", () => {
+test("an empty buffer refuses once enforcement is on", () => {
 	const status = resolveProposalAllowance(row({ buffer_units: 0, enforced: true }));
 	assertStrictEquals(status.canApply, false);
 });
 
-Deno.test("eligibility rules refuse regardless of the enforcement switch", () => {
+test("eligibility rules refuse regardless of the enforcement switch", () => {
 	assertStrictEquals(refusesApplication("team_too_small", false), true);
 	assertStrictEquals(refusesApplication("team_not_active", false), true);
 	assertStrictEquals(refusesApplication("missing_permission", false), true);
@@ -99,7 +101,7 @@ Deno.test("eligibility rules refuse regardless of the enforcement switch", () =>
 	assertStrictEquals(team.canApply, false);
 });
 
-Deno.test("a draft or archived team is refused as team_not_active, even unenforced", () => {
+test("a draft or archived team is refused as team_not_active, even unenforced", () => {
 	for (const status of ["draft", "archived"] as const) {
 		const team = resolveProposalAllowance(
 			row({ subject_type: "team", team_status: status, team_member_count: 3, can_bind_seat: true }),
@@ -111,9 +113,10 @@ Deno.test("a draft or archived team is refused as team_not_active, even unenforc
 	}
 });
 
-Deno.test("each eligibility reason is told in the apply door's own sentence", () => {
-	const doors = Deno.readTextFileSync(
+test("each eligibility reason is told in the apply door's own sentence", () => {
+	const doors = readFileSync(
 		new URL("../../../supabase/migrations/00001130_functions_projects_stages.sql", import.meta.url),
+		"utf8",
 	);
 	for (const reason of ["missing_permission", "team_too_small"] as const) {
 		const sentence = ELIGIBILITY_NOTICES[reason];
@@ -134,7 +137,7 @@ Deno.test("each eligibility reason is told in the apply door's own sentence", ()
 	assertStrictEquals(isEligibilityReason(undefined), false);
 });
 
-Deno.test("the most fundamental reason wins in the database's order, then the week, then the buffer", () => {
+test("the most fundamental reason wins in the database's order, then the week, then the buffer", () => {
 	const base = { weeklyRemaining: 0, bufferUnits: 0, bufferCap: 12 };
 	assertStrictEquals(
 		allowanceBlockReason({ ...base, teamStatus: "draft", teamMemberCount: 1, canBindSeat: false }),
@@ -158,7 +161,7 @@ Deno.test("the most fundamental reason wins in the database's order, then the we
 	);
 });
 
-Deno.test("the buffer notice carries a live countdown to the refill instant", () => {
+test("the buffer notice carries a live countdown to the refill instant", () => {
 	const status = resolveProposalAllowance(
 		row({ buffer_units: 0, buffer_refreshed_at: "2026-10-07T06:12:30.000Z", enforced: true }),
 	);
@@ -171,7 +174,7 @@ Deno.test("the buffer notice carries a live countdown to the refill instant", ()
 	);
 });
 
-Deno.test("the weekly notice offers the catalogue's upgrade, and says so when it will not block", () => {
+test("the weekly notice offers the catalogue's upgrade, and says so when it will not block", () => {
 	const status = resolveProposalAllowance(row({ consumed_units: 50 }));
 	const text = allowanceNoticeText(allowanceNotice(status)!, Date.parse(NOW));
 	assertStrictEquals(
@@ -180,7 +183,7 @@ Deno.test("the weekly notice offers the catalogue's upgrade, and says so when it
 	);
 });
 
-Deno.test("a paid plan is offered no upgrade", () => {
+test("a paid plan is offered no upgrade", () => {
 	const status = resolveProposalAllowance(
 		row({
 			plan_tier: "pro",
@@ -192,13 +195,13 @@ Deno.test("a paid plan is offered no upgrade", () => {
 	assertStrictEquals(status.upgrade, null);
 });
 
-Deno.test("an upgrade the catalogue names by a code PlanCode does not know links to every plan", () => {
+test("an upgrade the catalogue names by a code PlanCode does not know links to every plan", () => {
 	const status = resolveProposalAllowance(row({ upgrade_plan_code: "individual_max" }));
 	assertEquals(status.upgrade?.planCode, null);
 	assertEquals(status.upgrade?.planLabel, "Individual Pro");
 });
 
-Deno.test("countdowns are zero-padded, never negative, and the short form rounds up", () => {
+test("countdowns are zero-padded, never negative, and the short form rounds up", () => {
 	assertStrictEquals(formatCountdown(((4 * 60 + 12) * 60 + 30) * 1000), "04h 12m 30s");
 	assertStrictEquals(formatCountdown(-5000), "00h 00m 00s");
 	assertStrictEquals(formatCountdownShort((2 * 60 + 45) * 60_000), "2h 45m");

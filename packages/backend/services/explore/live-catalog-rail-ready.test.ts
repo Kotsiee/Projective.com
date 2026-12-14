@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { ExploreItem } from "@projective/types/explore";
 import { type CatalogEntity, onCuratedPeopleRail } from "./live-catalog.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Home's curated people rails show only sellers past Discovery Readiness's gate and threshold
@@ -20,18 +21,18 @@ const catalog = {
 	]),
 };
 
-Deno.test("onCuratedPeopleRail — a rail-ready freelancer or team stands on the rail", () => {
+test("onCuratedPeopleRail — a rail-ready freelancer or team stands on the rail", () => {
 	assertEquals(onCuratedPeopleRail(catalog, item("ready", "freelancers")), true);
 	assertEquals(onCuratedPeopleRail(catalog, item("studio", "teams")), true);
 });
 
-Deno.test("onCuratedPeopleRail — a seller short of the gate or the threshold does not", () => {
+test("onCuratedPeopleRail — a seller short of the gate or the threshold does not", () => {
 	assertEquals(onCuratedPeopleRail(catalog, item("unready", "freelancers")), false);
 	assertEquals(onCuratedPeopleRail(catalog, item("draftteam", "teams")), false);
 	assertEquals(onCuratedPeopleRail(catalog, item("unknown", "freelancers")), false);
 });
 
-Deno.test("onCuratedPeopleRail — every other type passes untouched", () => {
+test("onCuratedPeopleRail — every other type passes untouched", () => {
 	for (
 		const type of ["services", "products", "projects", "articles", "users", "businesses"] as const
 	) {
@@ -39,7 +40,7 @@ Deno.test("onCuratedPeopleRail — every other type passes untouched", () => {
 	}
 });
 
-Deno.test("onCuratedPeopleRail — a filter keeps the catalogue's order", () => {
+test("onCuratedPeopleRail — a filter keeps the catalogue's order", () => {
 	const ranked = ["unready", "studio", "ready", "draftteam"].map((id) =>
 		item(id, id === "studio" || id === "draftteam" ? "teams" : "freelancers")
 	);

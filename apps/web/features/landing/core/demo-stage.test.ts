@@ -22,9 +22,10 @@ import {
 	tabFocusTarget,
 	urlWithDemo,
 } from "./demo-stage.ts";
+import { test } from "@projective/testing";
 
 // #region URL ⇄ tab
-Deno.test("the four tabs, in the §4.4 order, the Work board first and by default", () => {
+test("the four tabs, in the §4.4 order, the Work board first and by default", () => {
 	assertEquals([...DEMO_IDS], ["board", "payments", "booking", "splits"]);
 	assertEquals(DEFAULT_DEMO, "board");
 	assertEquals(DEMO_IDS.map((id) => DEMO_TABS[id].label), [
@@ -35,7 +36,7 @@ Deno.test("the four tabs, in the §4.4 order, the Work board first and by defaul
 	]);
 });
 
-Deno.test("?demo= opens exactly the tab it names; anything else opens the Work board", () => {
+test("?demo= opens exactly the tab it names; anything else opens the Work board", () => {
 	for (const id of DEMO_IDS) {
 		assert(isDemoId(id));
 		assertEquals(parseDemoId(id), id);
@@ -49,7 +50,7 @@ Deno.test("?demo= opens exactly the tab it names; anything else opens the Work b
 	assertEquals(demoFromUrl(new URL("https://example.test/?q=x&demo=booking")), "booking");
 });
 
-Deno.test("each tab links to itself on the page's stage, and the link parses back to the tab", () => {
+test("each tab links to itself on the page's stage, and the link parses back to the tab", () => {
 	for (const id of DEMO_IDS) {
 		const href = demoHref(id);
 		assertEquals(href, `/features?demo=${id}#demo`);
@@ -59,7 +60,7 @@ Deno.test("each tab links to itself on the page's stage, and the link parses bac
 	assertEquals(demoHref("splits", "/"), "/?demo=splits#demo");
 });
 
-Deno.test("opening a tab writes ?demo= and keeps the path, the other parameters and the hash", () => {
+test("opening a tab writes ?demo= and keeps the path, the other parameters and the hash", () => {
 	assertEquals(urlWithDemo("https://example.test/", "payments"), "/?demo=payments");
 	assertEquals(
 		urlWithDemo("https://example.test/?demo=board#demo", "booking"),
@@ -72,7 +73,7 @@ Deno.test("opening a tab writes ?demo= and keeps the path, the other parameters 
 	for (const id of DEMO_IDS) assertEquals(demoFromUrl(urlWithDemo("https://a.test/?x=1", id)), id);
 });
 
-Deno.test("only a link to this page's #demo that names a tab is the host's to open in place", () => {
+test("only a link to this page's #demo that names a tab is the host's to open in place", () => {
 	assertEquals(samePageDemoLink("/?demo=board#demo", "/"), "board");
 	assertEquals(samePageDemoLink("?demo=payments#demo", "/"), "payments");
 	assertEquals(samePageDemoLink("/?demo=board", "/"), null, "no #demo: an ordinary link");
@@ -82,7 +83,7 @@ Deno.test("only a link to this page's #demo that names a tab is the host's to op
 	assertEquals(samePageDemoLink("/explore?q=logo", "/"), null);
 });
 
-Deno.test("each tab and its panel point at each other, and the panel at its description", () => {
+test("each tab and its panel point at each other, and the panel at its description", () => {
 	const all = DEMO_IDS.flatMap((id) => Object.values(demoDomIds(id)));
 	assertEquals(new Set(all).size, all.length);
 	assertEquals(demoDomIds("board"), {
@@ -92,7 +93,7 @@ Deno.test("each tab and its panel point at each other, and the panel at its desc
 	});
 });
 
-Deno.test("roving focus: arrows wrap, Home and End jump, other keys are not the tablist's", () => {
+test("roving focus: arrows wrap, Home and End jump, other keys are not the tablist's", () => {
 	assertEquals(tabFocusTarget("ArrowRight", 0, 4), 1);
 	assertEquals(tabFocusTarget("ArrowRight", 3, 4), 0);
 	assertEquals(tabFocusTarget("ArrowLeft", 0, 4), 3);
@@ -107,7 +108,7 @@ Deno.test("roving focus: arrows wrap, Home and End jump, other keys are not the 
 // #endregion
 
 // #region Words
-Deno.test("the fee prints from basis points with no trailing zeros", () => {
+test("the fee prints from basis points with no trailing zeros", () => {
 	assertEquals(platformFeeLabel(500), "5%");
 	assertEquals(platformFeeLabel(250), "2.5%");
 	assertEquals(platformFeeLabel(125), "1.25%");
@@ -115,7 +116,7 @@ Deno.test("the fee prints from basis points with no trailing zeros", () => {
 	assertEquals(platformFeeLabel(0), "0%");
 });
 
-Deno.test("the stage's words are §4.4's, and every caption is under 15 words", () => {
+test("the stage's words are §4.4's, and every caption is under 15 words", () => {
 	assertEquals(DEMO_STAGE_COPY.eyebrow, "See it work");
 	assertEquals(DEMO_STAGE_COPY.title, "See a project run, step by step.");
 	assertEquals(DEMO_STAGE_COPY.note, "Example only. No real money moves.");
@@ -136,7 +137,7 @@ Deno.test("the stage's words are §4.4's, and every caption is under 15 words", 
 	}
 });
 
-Deno.test("descriptions name the server's fee, and drop every fee clause without one", () => {
+test("descriptions name the server's fee, and drop every fee clause without one", () => {
 	assertEquals(
 		demoDescription("payments", 500),
 		"Follow a £5,000 project in three stages. Each stage's money is held safely before work starts. When you approve, the team is paid, minus the 5% fee.",
@@ -157,7 +158,7 @@ Deno.test("descriptions name the server's fee, and drop every fee clause without
 	);
 });
 
-Deno.test("no page copy uses a banned word or the absolutes #281 forbids", () => {
+test("no page copy uses a banned word or the absolutes #281 forbids", () => {
 	const banned =
 		/\b(squad|micro-agency|tvl|escrow|release|next card)\b|until you approve|only paid when you approve|instant payout/i;
 	const copy = [

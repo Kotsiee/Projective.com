@@ -12,6 +12,7 @@ import {
 	stageQuoteFor,
 	withForcedCancelFloors,
 } from "./project-cancel-model.ts";
+import { test } from "@projective/testing";
 
 const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";
@@ -58,7 +59,7 @@ function preview(over: Partial<ProjectCancelPreview> = {}): ProjectCancelPreview
 	};
 }
 
-Deno.test("a bought service's client, or a brief's owner side, may cancel before it ends", () => {
+test("a bought service's client, or a brief's owner side, may cancel before it ends", () => {
 	assert(canCancelEngagement("service", "client", "draft"));
 	assert(canCancelEngagement("service", "client", "active"));
 	assert(canCancelEngagement("service", "client", "on_hold"));
@@ -78,7 +79,7 @@ Deno.test("a bought service's client, or a brief's owner side, may cancel before
 	}
 });
 
-Deno.test("a simulated service side stands in for the server's role, on a service only", () => {
+test("a simulated service side stands in for the server's role, on a service only", () => {
 	assertEquals(effectiveServiceRole("service", "freelancer", "client"), "client");
 	assertEquals(effectiveServiceRole("service", "client", "provider"), "freelancer");
 	assertEquals(effectiveServiceRole("service", "client", "auto"), "client");
@@ -100,7 +101,7 @@ Deno.test("a simulated service side stands in for the server's role, on a servic
 	);
 });
 
-Deno.test("one dialog words a brief and a service", () => {
+test("one dialog words a brief and a service", () => {
 	assertEquals(projectCancelCopy("project").header, "Cancel this project?");
 	assertEquals(projectCancelCopy("project").keep, "Keep project");
 	assertEquals(projectCancelCopy("service").commit, "Cancel service");
@@ -110,7 +111,7 @@ Deno.test("one dialog words a brief and a service", () => {
 	);
 });
 
-Deno.test("every stage holding claimed work opens on its lowest floor and shows that tier's quote", () => {
+test("every stage holding claimed work opens on its lowest floor and shows that tier's quote", () => {
 	const p = preview();
 	const tiers = defaultProjectCancelTiers(p);
 	assertEquals(tiers, { [S1]: 50, [S2]: 0 });
@@ -121,7 +122,7 @@ Deno.test("every stage holding claimed work opens on its lowest floor and shows 
 	assertEquals(defaultProjectCancelTiers(null), {});
 });
 
-Deno.test("a forced dev floor stands in for every stage's floors; auto keeps the server's", () => {
+test("a forced dev floor stands in for every stage's floors; auto keeps the server's", () => {
 	const p = preview();
 	assertEquals(withForcedCancelFloors(p, null), p);
 	const forced = withForcedCancelFloors(p, 100);
@@ -131,7 +132,7 @@ Deno.test("a forced dev floor stands in for every stage's floors; auto keeps the
 	assertEquals(forced.stages[0].tiers, p.stages[0].tiers, "the figures stay the server's");
 });
 
-Deno.test("the commit is the money-moving one only when cancelling moves money", () => {
+test("the commit is the money-moving one only when cancelling moves money", () => {
 	assert(projectCancelMovesMoney(preview()), "refunds and a settlement");
 	assert(projectCancelMovesMoney(preview({ stages: [] })), "a refund alone moves money");
 	assert(projectCancelMovesMoney(preview({ returnedCents: 0 })), "a settlement alone moves money");
@@ -140,7 +141,7 @@ Deno.test("the commit is the money-moving one only when cancelling moves money",
 	assertFalse(projectCancelMovesMoney(null));
 });
 
-Deno.test("the confirm needs a cancellable preview, a tier on every stage and nothing in flight", () => {
+test("the confirm needs a cancellable preview, a tier on every stage and nothing in flight", () => {
 	const p = preview();
 	const tiers = defaultProjectCancelTiers(p);
 	assert(canConfirmProjectCancel(p, tiers, false));
@@ -161,7 +162,7 @@ Deno.test("the confirm needs a cancellable preview, a tier on every stage and no
 	);
 });
 
-Deno.test("a blocked engagement says why, in its own noun", () => {
+test("a blocked engagement says why, in its own noun", () => {
 	assert(projectCancelBlockedText("ended", "service").includes("This service has already ended"));
 	assert(projectCancelBlockedText("ended").includes("This project has already ended"));
 	assert(projectCancelBlockedText("dispute").includes("dispute is open"));
@@ -169,7 +170,7 @@ Deno.test("a blocked engagement says why, in its own noun", () => {
 	assert(projectCancelBlockedText("settling").includes("paid out"));
 });
 
-Deno.test("the meta line counts the tickets it closes", () => {
+test("the meta line counts the tickets it closes", () => {
 	assertEquals(projectCancelConsequences(preview()), [
 		"3 open tickets will be cancelled",
 		"this cannot be undone",
@@ -183,7 +184,7 @@ Deno.test("the meta line counts the tickets it closes", () => {
 	]);
 });
 
-Deno.test("a refused archive over held money hands over to Cancel", () => {
+test("a refused archive over held money hands over to Cancel", () => {
 	assert(isSettleFirstRefusal({ status: "settle_first" }));
 	assertFalse(isSettleFirstRefusal({ status: "not_allowed" }));
 	assertFalse(isSettleFirstRefusal(undefined));

@@ -9,6 +9,7 @@ import {
 	stepId,
 	toggleId,
 } from "./message-selection.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 function msg(id: string, over: Partial<ChatMessage> = {}): ChatMessage {
@@ -37,25 +38,25 @@ const IDS = ["a", "b", "c", "d"];
 // #endregion
 
 // #region Navigation
-Deno.test("selectableIds skips system notices — nothing on them can be replied to or copied", () => {
+test("selectableIds skips system notices — nothing on them can be replied to or copied", () => {
 	const list = [msg("a"), msg("s", { type: "system", sender: null }), msg("b")];
 	assertEquals(selectableIds(list), ["a", "b"]);
 });
 
-Deno.test("stepId moves one message and clamps at both ends", () => {
+test("stepId moves one message and clamps at both ends", () => {
 	assertEquals(stepId(IDS, "b", -1), "a");
 	assertEquals(stepId(IDS, "b", 1), "c");
 	assertEquals(stepId(IDS, "a", -1), "a");
 	assertEquals(stepId(IDS, "d", 1), "d");
 });
 
-Deno.test("stepId starts at the newest message when there is no usable cursor", () => {
+test("stepId starts at the newest message when there is no usable cursor", () => {
 	assertEquals(stepId(IDS, null, -1), "d");
 	assertEquals(stepId(IDS, "gone", 1), "d");
 	assertEquals(stepId([], null, 1), null);
 });
 
-Deno.test("rangeIds covers both ends inclusively, in feed order, whichever end is first", () => {
+test("rangeIds covers both ends inclusively, in feed order, whichever end is first", () => {
 	assertEquals(rangeIds(IDS, "b", "d"), ["b", "c", "d"]);
 	assertEquals(rangeIds(IDS, "d", "b"), ["b", "c", "d"]);
 	assertEquals(rangeIds(IDS, "c", "c"), ["c"]);
@@ -63,7 +64,7 @@ Deno.test("rangeIds covers both ends inclusively, in feed order, whichever end i
 	assertEquals(rangeIds(IDS, "gone", "b"), ["b"]);
 });
 
-Deno.test("toggleId adds and removes, keeping feed order rather than click order", () => {
+test("toggleId adds and removes, keeping feed order rather than click order", () => {
 	assertEquals(toggleId(IDS, ["c"], "a"), ["a", "c"]);
 	assertEquals(toggleId(IDS, ["a", "c"], "a"), ["c"]);
 	assertEquals(toggleId(IDS, ["a"], "a"), []);
@@ -71,11 +72,11 @@ Deno.test("toggleId adds and removes, keeping feed order rather than click order
 // #endregion
 
 // #region Copy
-Deno.test("one copied message is exactly its own words", () => {
+test("one copied message is exactly its own words", () => {
 	assertEquals(clipboardText([msg("a"), msg("b")], ["b"]), "text of b");
 });
 
-Deno.test("several copied messages read as a transcript with who and when", () => {
+test("several copied messages read as a transcript with who and when", () => {
 	const list = [msg("a"), msg("b", { isOwn: true, text: "mine" })];
 	assertEquals(
 		clipboardText(list, ["a", "b"]),
@@ -83,7 +84,7 @@ Deno.test("several copied messages read as a transcript with who and when", () =
 	);
 });
 
-Deno.test("a text-less message still contributes a line to a copy", () => {
+test("a text-less message still contributes a line to a copy", () => {
 	const memo = msg("v", {
 		text: "",
 		audio: { url: "", durationMs: 1000, durationLabel: "0:01", peaks: [] },
@@ -106,7 +107,7 @@ Deno.test("a text-less message still contributes a line to a copy", () => {
 // #endregion
 
 // #region Reply target
-Deno.test("replyTargetOf quotes the sender, a one-line excerpt and what a text-less original was", () => {
+test("replyTargetOf quotes the sender, a one-line excerpt and what a text-less original was", () => {
 	assertEquals(replyTargetOf(msg("a", { text: "line one\n\nline   two" })), {
 		id: "a",
 		senderName: "Mara Ellis",
@@ -128,22 +129,22 @@ Deno.test("replyTargetOf quotes the sender, a one-line excerpt and what a text-l
 const VIEWPORT = { width: 1200, height: 800 };
 const MENU = { width: 200, height: 240 };
 
-Deno.test("the menu opens beside another person's bubble, on its outer side", () => {
+test("the menu opens beside another person's bubble, on its outer side", () => {
 	const anchor = { left: 100, top: 300, right: 400, bottom: 340 };
 	assertEquals(placeMenu(anchor, MENU, false, VIEWPORT), { x: 408, y: 300 });
 });
 
-Deno.test("the menu opens to the left of the viewer's own bubble", () => {
+test("the menu opens to the left of the viewer's own bubble", () => {
 	const anchor = { left: 700, top: 300, right: 1100, bottom: 340 };
 	assertEquals(placeMenu(anchor, MENU, true, VIEWPORT), { x: 492, y: 300 });
 });
 
-Deno.test("beside the bubble, the menu slides up rather than leave the viewport", () => {
+test("beside the bubble, the menu slides up rather than leave the viewport", () => {
 	const anchor = { left: 100, top: 700, right: 400, bottom: 740 };
 	assertEquals(placeMenu(anchor, MENU, false, VIEWPORT).y, 800 - 240 - 8);
 });
 
-Deno.test("with no room beside the bubble the menu drops below it, or above when below is off-screen", () => {
+test("with no room beside the bubble the menu drops below it, or above when below is off-screen", () => {
 	const narrow = { width: 380, height: 800 };
 	const low = { left: 20, top: 600, right: 300, bottom: 640 };
 	const high = { left: 20, top: 100, right: 300, bottom: 140 };

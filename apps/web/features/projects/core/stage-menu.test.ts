@@ -12,6 +12,7 @@ import {
 	type StageMenuPeer,
 	stagePhases,
 } from "./stage-menu.ts";
+import { test } from "@projective/testing";
 
 function stageOf(n: number): BoardStageRef {
 	return {
@@ -62,7 +63,7 @@ const noop: StageMenuActions = {
 const keys = (rows: MenuItem[]) => rows.filter((r) => !r.separator).map((r) => r.key);
 const row = (rows: MenuItem[], key: string) => rows.find((r) => r.key === key);
 
-Deno.test("stagePhases — the worked band runs, the bands before it are done", () => {
+test("stagePhases — the worked band runs, the bands before it are done", () => {
 	const phases = stagePhases(ticket({ claimed: true, status: "in_progress", stageId: "stg-2" }));
 	assertEquals(Object.fromEntries(phases), {
 		"stg-0": "done",
@@ -72,20 +73,20 @@ Deno.test("stagePhases — the worked band runs, the bands before it are done", 
 	});
 });
 
-Deno.test("stagePhases — completed is done throughout, unrouted is upcoming throughout", () => {
+test("stagePhases — completed is done throughout, unrouted is upcoming throughout", () => {
 	const done = stagePhases(ticket({ claimed: true, status: "completed", stageId: "stg-3" }));
 	assert([...done.values()].every((p) => p === "done"));
 	const fresh = stagePhases(ticket());
 	assert([...fresh.values()].every((p) => p === "upcoming"));
 });
 
-Deno.test("pipelineLocks — an unclaimed ticket locks nothing", () => {
+test("pipelineLocks — an unclaimed ticket locks nothing", () => {
 	const locks = pipelineLocks(ticket());
 	assertEquals(locks.ticket, null);
 	assertEquals(locks.stages.size, 0);
 });
 
-Deno.test("pipelineLocks — a claimed ticket locks every stage, upcoming ones included (#291)", () => {
+test("pipelineLocks — a claimed ticket locks every stage, upcoming ones included (#291)", () => {
 	const locks = pipelineLocks(
 		ticket({
 			claimed: true,
@@ -103,7 +104,7 @@ Deno.test("pipelineLocks — a claimed ticket locks every stage, upcoming ones i
 	assert(locks.stages.get("stg-3")?.startsWith("This stage hasn't started"));
 });
 
-Deno.test("removalRefusal — the last stage stays, and a lock outranks the count", () => {
+test("removalRefusal — the last stage stays, and a lock outranks the count", () => {
 	assertEquals(removalRefusal(1, null), LAST_STAGE_REFUSAL);
 	assertEquals(removalRefusal(2, null), null);
 	assertEquals(removalRefusal(1, "locked"), "locked");
@@ -118,7 +119,7 @@ function peers(...sameBand: string[]): StageMenuPeer[] {
 	}));
 }
 
-Deno.test("stageMenuModel — the first stage offers no Move up but does offer parallel", () => {
+test("stageMenuModel — the first stage offers no Move up but does offer parallel", () => {
 	const rows = stageMenuModel(
 		{ zone: "included", index: 0, count: 3, peers: peers(), lock: null },
 		noop,
@@ -130,7 +131,7 @@ Deno.test("stageMenuModel — the first stage offers no Move up but does offer p
 	]);
 });
 
-Deno.test("stageMenuModel — a grouped stage offers Run sequentially and refuses its own partner", () => {
+test("stageMenuModel — a grouped stage offers Run sequentially and refuses its own partner", () => {
 	const rows = stageMenuModel(
 		{ zone: "included", index: 1, count: 3, peers: peers("stg-a"), lock: null },
 		noop,
@@ -148,7 +149,7 @@ Deno.test("stageMenuModel — a grouped stage offers Run sequentially and refuse
 	assertEquals(sub[1].disabled, undefined);
 });
 
-Deno.test("stageMenuModel — the only stage keeps Remove, refused with the reason", () => {
+test("stageMenuModel — the only stage keeps Remove, refused with the reason", () => {
 	const rows = stageMenuModel(
 		{ zone: "included", index: 0, count: 1, peers: [], lock: null },
 		noop,
@@ -157,7 +158,7 @@ Deno.test("stageMenuModel — the only stage keeps Remove, refused with the reas
 	assertEquals(row(rows, "stage-remove")?.disabledReason, LAST_STAGE_REFUSAL);
 });
 
-Deno.test("stageMenuModel — a locked stage keeps Configure live and refuses the rest", () => {
+test("stageMenuModel — a locked stage keeps Configure live and refuses the rest", () => {
 	const rows = stageMenuModel(
 		{ zone: "included", index: 1, count: 3, peers: peers("stg-a"), lock: "locked" },
 		noop,
@@ -171,7 +172,7 @@ Deno.test("stageMenuModel — a locked stage keeps Configure live and refuses th
 	assertEquals(row(rows, "stage-parallel")?.items, undefined);
 });
 
-Deno.test("stageMenuModel — an available stage offers Include, refused at the cap", () => {
+test("stageMenuModel — an available stage offers Include, refused at the cap", () => {
 	const open = stageMenuModel({ zone: "available", count: 3, lock: null }, noop);
 	assertEquals(keys(open), ["stage-include"]);
 	assertEquals(open[0].disabled, undefined);
@@ -179,7 +180,7 @@ Deno.test("stageMenuModel — an available stage offers Include, refused at the 
 	assertEquals(full[0].disabledReason, STAGE_CAP_REFUSAL);
 });
 
-Deno.test("stageMenuModel — rows run their commands", () => {
+test("stageMenuModel — rows run their commands", () => {
 	const calls: string[] = [];
 	const run: StageMenuActions = {
 		configure: () => calls.push("configure"),

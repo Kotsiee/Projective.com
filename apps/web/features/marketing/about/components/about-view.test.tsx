@@ -11,6 +11,7 @@ import { TourFigure } from "./TourFigure.tsx";
 import { tourSteps } from "../core/delivery-tour.ts";
 import { aboutJsonLd } from "../core/about-seo.ts";
 import type { Founder } from "../core/about-content.ts";
+import { test } from "@projective/testing";
 
 const FULL: PublicMetrics = {
 	asOf: "2026-10-17T21:07:08.982Z",
@@ -65,7 +66,7 @@ function count(hay: string, needle: string): number {
 }
 
 // #region Page
-Deno.test("AboutView: one h1, no second <main>, every band named by its heading", () => {
+test("AboutView: one h1, no second <main>, every band named by its heading", () => {
 	const html = render(FULL);
 	assertEquals(count(html, "<h1"), 1);
 	assertFalse(html.includes("<main"));
@@ -89,7 +90,7 @@ Deno.test("AboutView: one h1, no second <main>, every band named by its heading"
 	assert(html.includes('id="tour-slot"'));
 });
 
-Deno.test("AboutView: bands alternate solid tones, with or without founders, and nothing is a card", () => {
+test("AboutView: bands alternate solid tones, with or without founders, and nothing is a card", () => {
 	for (const founders of [undefined, [FOUNDER]]) {
 		const html = render(FULL, false, founders);
 		const tones = bandTones(html);
@@ -100,7 +101,7 @@ Deno.test("AboutView: bands alternate solid tones, with or without founders, and
 	}
 });
 
-Deno.test("AboutView: every published figure prints with its label and an as-of time", () => {
+test("AboutView: every published figure prints with its label and an as-of time", () => {
 	const html = render(FULL);
 	for (const key of ["protected", "stages", "median", "fee"]) {
 		assert(html.includes(`data-metric="${key}"`), key);
@@ -116,7 +117,7 @@ Deno.test("AboutView: every published figure prints with its label and an as-of 
 	assertFalse(html.includes("records — we don't publish"));
 });
 
-Deno.test("AboutView: figures below the threshold have no tile, and one sentence says why", () => {
+test("AboutView: figures below the threshold have no tile, and one sentence says why", () => {
 	const html = render(FEE_ONLY);
 	assertEquals(count(html, 'class="abt-metric"'), 1);
 	assert(html.includes('data-metric="fee"'));
@@ -124,7 +125,7 @@ Deno.test("AboutView: figures below the threshold have no tile, and one sentence
 	assert(html.includes("at least 10 records"));
 });
 
-Deno.test("AboutView: a failed read shows no figures and says so — never a stale guess", () => {
+test("AboutView: a failed read shows no figures and says so — never a stale guess", () => {
 	const html = render(null);
 	assertEquals(count(html, 'class="abt-metric"'), 0);
 	assert(html.includes("Live figures can"));
@@ -133,7 +134,7 @@ Deno.test("AboutView: a failed read shows no figures and says so — never a sta
 	assert(html.includes("How delivery works"));
 });
 
-Deno.test("AboutView: the walkthrough's band ends with one plain link to the features index", () => {
+test("AboutView: the walkthrough's band ends with one plain link to the features index", () => {
 	const html = render(FULL);
 	assertEquals(count(html, 'href="/features"'), 1);
 	const tour = html.indexOf('id="tour-slot"');
@@ -144,7 +145,7 @@ Deno.test("AboutView: the walkthrough's band ends with one plain link to the fea
 	assert(link < html.indexOf('id="abt-creds-heading"'), "inside the walkthrough's band");
 });
 
-Deno.test("AboutView: the closing band — the escape first, the one filled action last", () => {
+test("AboutView: the closing band — the escape first, the one filled action last", () => {
 	const guest = render(FULL);
 	const outlined = guest.indexOf("ui-button--neutral ui-button--outlined");
 	const filled = guest.indexOf("ui-button--primary ui-button--filled");
@@ -155,14 +156,14 @@ Deno.test("AboutView: the closing band — the escape first, the one filled acti
 	assert(render(FULL, true).includes('href="/projects?create=1"'));
 });
 
-Deno.test("AboutView: no founders band — and no portrait — until real founders exist", () => {
+test("AboutView: no founders band — and no portrait — until real founders exist", () => {
 	const html = render(FULL);
 	assertFalse(html.includes("abt-founder"));
 	assertFalse(html.includes("The people building it"));
 	assertEquals(html.match(/<img [^>]+>/g) ?? [], []);
 });
 
-Deno.test("AboutView: founder avatars are sized, decorative and lazy", () => {
+test("AboutView: founder avatars are sized, decorative and lazy", () => {
 	const html = render(FULL, false, [FOUNDER, { ...FOUNDER, id: "bo", name: "Bo Example" }]);
 	const imgs = html.match(/<img [^>]+>/g) ?? [];
 	assertEquals(imgs.length, 2);
@@ -176,7 +177,7 @@ Deno.test("AboutView: founder avatars are sized, decorative and lazy", () => {
 // #endregion
 
 // #region Diagram
-Deno.test("TourFigure: eight nodes, the active one marked, a title and a description", () => {
+test("TourFigure: eight nodes, the active one marked, a title and a description", () => {
 	const steps = tourSteps("5%");
 	for (const layout of ["wide", "narrow"] as const) {
 		const svg = renderToString(<TourFigure layout={layout} steps={steps} active={2} idBase="t" />);
@@ -195,7 +196,7 @@ Deno.test("TourFigure: eight nodes, the active one marked, a title and a descrip
 	}
 });
 
-Deno.test("TourFigure: the narrow layout splits the escrow bracket across its two rows", () => {
+test("TourFigure: the narrow layout splits the escrow bracket across its two rows", () => {
 	const steps = tourSteps("5%");
 	const wide = renderToString(<TourFigure layout="wide" steps={steps} active={0} idBase="t" />);
 	const narrow = renderToString(<TourFigure layout="narrow" steps={steps} active={0} idBase="t" />);
@@ -206,7 +207,7 @@ Deno.test("TourFigure: the narrow layout splits the escrow bracket across its tw
 // #endregion
 
 // #region Structured data
-Deno.test("aboutJsonLd: AboutPage about the Organization, inside the WebSite, with a breadcrumb", () => {
+test("aboutJsonLd: AboutPage about the Organization, inside the WebSite, with a breadcrumb", () => {
 	const graph = aboutJsonLd("https://projective.app");
 	const parsed = JSON.parse(JSON.stringify(graph));
 	const types = parsed["@graph"].map((n: { "@type": string }) => n["@type"]);

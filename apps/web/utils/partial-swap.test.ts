@@ -9,8 +9,9 @@ import {
 	partialNavChannel,
 	untrackedUnmount,
 } from "./partial-swap.ts";
+import { test } from "@projective/testing";
 
-Deno.test("untrackedUnmount: a cleanup's signal read during a render subscribes nothing", () => {
+test("untrackedUnmount: a cleanup's signal read during a render subscribes nothing", () => {
 	const source = signal(0);
 	const vnode = {} as VNode;
 	const cleanup = () => void source.value;
@@ -43,7 +44,7 @@ Deno.test("untrackedUnmount: a cleanup's signal read during a render subscribes 
 	untrackedUnmount(undefined)(vnode);
 });
 
-Deno.test("installUntrackedUnmount: wraps the hook it finds, once", () => {
+test("installUntrackedUnmount: wraps the hook it finds, once", () => {
 	const flag = Symbol.for("projective.partial-swap.untracked-unmount");
 	const hooks = preactOptions as typeof preactOptions & Record<symbol, unknown>;
 	const before = hooks.unmount;
@@ -77,14 +78,14 @@ Deno.test("installUntrackedUnmount: wraps the hook it finds, once", () => {
 	}
 });
 
-Deno.test("clientNavTaken: only a prevented click whose address Fresh pushed", () => {
+test("clientNavTaken: only a prevented click whose address Fresh pushed", () => {
 	const dest = new URL("https://app.test/wallet/invoices");
 	assert(clientNavTaken(true, "https://app.test/wallet/invoices", dest));
 	assertFalse(clientNavTaken(false, "https://app.test/wallet/invoices", dest));
 	assertFalse(clientNavTaken(true, "https://app.test/wallet", dest));
 });
 
-Deno.test("isClientNavState: only entries Fresh's client navigation pushed", () => {
+test("isClientNavState: only entries Fresh's client navigation pushed", () => {
 	assert(isClientNavState({ fClientNav: true }));
 	assertFalse(isClientNavState({ fClientNav: "true" }));
 	assertFalse(isClientNavState({}));
@@ -92,7 +93,7 @@ Deno.test("isClientNavState: only entries Fresh's client navigation pushed", () 
 	assertFalse(isClientNavState("fClientNav"));
 });
 
-Deno.test("isSwapAnswer: a partial fetch that started with or after the swap", () => {
+test("isSwapAnswer: a partial fetch that started with or after the swap", () => {
 	const partial = "https://app.test/home/activity?fresh-partial=true";
 	assert(isSwapAnswer({ name: partial, startTime: 120 }, 100));
 	assert(isSwapAnswer({ name: partial, startTime: 100 }, 100));
@@ -101,7 +102,7 @@ Deno.test("isSwapAnswer: a partial fetch that started with or after the swap", (
 	assertFalse(isSwapAnswer({ name: "not a url", startTime: 120 }, 100));
 });
 
-Deno.test("partialNavChannel: scoped event names, round trip and unsubscribe", () => {
+test("partialNavChannel: scoped event names, round trip and unsubscribe", () => {
 	const channel = partialNavChannel<{ view: string }, { to: string }>("wallet");
 	assertEquals(channel.arrivalEvent, "pj:wallet-nav");
 	assertEquals(channel.startEvent, "pj:wallet-nav-start");

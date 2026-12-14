@@ -12,6 +12,7 @@ import {
 	ModerationBackendService,
 	type Tier3Deps,
 } from "./ModerationBackendService.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const NODE = { url: "http://127.0.0.1:8443", token: "t".repeat(64) };
@@ -107,7 +108,7 @@ function harness(
 // #endregion
 
 // #region Gates
-Deno.test("drain — skipped with the gate off or the node unconfigured: nothing is leased", async () => {
+test("drain — skipped with the gate off or the node unconfigured: nothing is leased", async () => {
 	const off = harness([], () => [], { gate: false });
 	assertEquals(
 		(await ModerationBackendService.drainQueue(100, off.deps)).data?.skipped,
@@ -121,12 +122,12 @@ Deno.test("drain — skipped with the gate off or the node unconfigured: nothing
 	assertEquals(off.leased + none.leased, 0);
 });
 
-Deno.test("drain — no live database is a 503", async () => {
+test("drain — no live database is a 503", async () => {
 	const h = harness([], () => [], { databaseLive: false });
 	assertEquals((await ModerationBackendService.drainQueue(100, h.deps)).status, 503);
 });
 
-Deno.test("drain — unreadable dials or queue is a 503, and nothing is scored", async () => {
+test("drain — unreadable dials or queue is a 503, and nothing is scored", async () => {
 	const dials = harness([], () => [], { readDials: () => Promise.resolve(null) });
 	assertEquals((await ModerationBackendService.drainQueue(100, dials.deps)).status, 503);
 	const queue = harness([], () => [], {
@@ -138,7 +139,7 @@ Deno.test("drain — unreadable dials or queue is a 503, and nothing is scored",
 // #endregion
 
 // #region One message
-Deno.test("one message — leakage over the threshold files one Presidio finding: ids, categories, scores, no text", async () => {
+test("one message — leakage over the threshold files one Presidio finding: ids, categories, scores, no text", async () => {
 	const body = "ring me, my mobile is 07700 900123";
 	const h = harness([windowRow(1, body, { is_subject: true })], () => [
 		{ entity_type: "PHONE_NUMBER", start: 22, end: 34, score: 0.75 },
@@ -168,7 +169,7 @@ Deno.test("one message — leakage over the threshold files one Presidio finding
 	assertEquals(h.completed, [[ROW]]);
 });
 
-Deno.test("one message — a pending Presidio finding on it files nothing more", async () => {
+test("one message — a pending Presidio finding on it files nothing more", async () => {
 	const h = harness([
 		windowRow(1, "my mobile is 07700 900123", { is_subject: true, leak_pending: true }),
 	], () => [
@@ -179,7 +180,7 @@ Deno.test("one message — a pending Presidio finding on it files nothing more",
 	assertEquals(h.completed, [[ROW]]);
 });
 
-Deno.test("one message — a price and an order number score under the threshold: no finding", async () => {
+test("one message — a price and an order number score under the threshold: no finding", async () => {
 	const h = harness([windowRow(1, "Stage 2 is £1,250, order 88231", { is_subject: true })], () => [
 		{ entity_type: "PHONE_NUMBER", start: 25, end: 30, score: 0.4 },
 	]);
@@ -204,7 +205,7 @@ function splitAnswer(text: string): RecognizerResult[] {
 		: [];
 }
 
-Deno.test("window — a number split over four messages files one evasion_fragmentation finding, ids only", async () => {
+test("window — a number split over four messages files one evasion_fragmentation finding, ids only", async () => {
 	const h = harness(SPLIT, splitAnswer);
 	const result = await ModerationBackendService.drainQueue(100, h.deps);
 	assertEquals(result.data, {
@@ -232,7 +233,7 @@ Deno.test("window — a number split over four messages files one evasion_fragme
 	}
 });
 
-Deno.test("window — a message already cited by a pending fragmentation finding files nothing more", async () => {
+test("window — a message already cited by a pending fragmentation finding files nothing more", async () => {
 	const held = SPLIT.map((m, i) => (i === 2 ? { ...m, fragment_pending: true } : m));
 	const h = harness(held, splitAnswer);
 	await ModerationBackendService.drainQueue(100, h.deps);
@@ -240,7 +241,7 @@ Deno.test("window — a message already cited by a pending fragmentation finding
 	assertEquals(h.completed, [[ROW]]);
 });
 
-Deno.test("window — a window of one message is scored alone", async () => {
+test("window — a window of one message is scored alone", async () => {
 	const h = harness([windowRow(1, "thanks!", { is_subject: true })], () => []);
 	await ModerationBackendService.drainQueue(100, h.deps);
 	assertEquals(h.sent, ["thanks!"]);
@@ -248,7 +249,7 @@ Deno.test("window — a window of one message is scored alone", async () => {
 // #endregion
 
 // #region Failing open
-Deno.test("fail open — the node down backs the row off with its code and finishes nothing", async () => {
+test("fail open — the node down backs the row off with its code and finishes nothing", async () => {
 	const h = harness(SPLIT, () => ({ error: "http_503" }));
 	const result = await ModerationBackendService.drainQueue(100, h.deps);
 	assertEquals(result.ok, true);
@@ -258,14 +259,14 @@ Deno.test("fail open — the node down backs the row off with its code and finis
 	assertEquals(h.filed, []);
 });
 
-Deno.test("fail open — a finding the sink refused backs the row off", async () => {
+test("fail open — a finding the sink refused backs the row off", async () => {
 	const h = harness(SPLIT, splitAnswer, { file: () => Promise.resolve(false) });
 	await ModerationBackendService.drainQueue(100, h.deps);
 	assertEquals(h.retried, [[ROW, "file_failed"]]);
 	assertEquals(h.completed, []);
 });
 
-Deno.test("a message gone before the drain (deleted, erased) is finished unscored", async () => {
+test("a message gone before the drain (deleted, erased) is finished unscored", async () => {
 	const h = harness([], () => []);
 	const result = await ModerationBackendService.drainQueue(100, h.deps);
 	assertEquals(result.data?.dropped, 1);
@@ -275,7 +276,7 @@ Deno.test("a message gone before the drain (deleted, erased) is finished unscore
 // #endregion
 
 // #region The analyzer call
-Deno.test("analyzeOnNode — Presidio's shape to the contract route with the bearer; its answer read strictly", async () => {
+test("analyzeOnNode — Presidio's shape to the contract route with the bearer; its answer read strictly", async () => {
 	let seen: { url: string; init: RequestInit } | null = null;
 	const answer = [{ entity_type: "PHONE_NUMBER", start: 0, end: 11, score: 0.4 }];
 	const out = await analyzeOnNode(
@@ -302,7 +303,7 @@ Deno.test("analyzeOnNode — Presidio's shape to the contract route with the bea
 	assertEquals(JSON.parse(new TextDecoder().decode(s.init.body as Uint8Array)).text, "07700900123");
 });
 
-Deno.test("analyzeOnNode — a pattern Presidio refuses, a typed 503, no answer and a changed shape are named codes", async () => {
+test("analyzeOnNode — a pattern Presidio refuses, a typed 503, no answer and a changed shape are named codes", async () => {
 	const request = {
 		text: "x",
 		language: "en",

@@ -7,15 +7,16 @@ import {
 	UserPreferencesUpdateSchema,
 } from "./preferences.ts";
 import { NotificationCenterUpdateSchema } from "../comms/preferences.ts";
+import { test } from "@projective/testing";
 
-Deno.test("preferences contract — carries no email/push toggle", () => {
+test("preferences contract — carries no email/push toggle", () => {
 	assertFalse("notificationEmail" in UserPreferencesSchema.shape);
 	assertFalse("notificationPush" in UserPreferencesSchema.shape);
 	assertFalse("notificationEmail" in UserPreferencesUpdateSchema.shape);
 	assertFalse("notificationPush" in UserPreferencesUpdateSchema.shape);
 });
 
-Deno.test("preferences PATCH — refuses the toggles rather than storing a copy", () => {
+test("preferences PATCH — refuses the toggles rather than storing a copy", () => {
 	for (const patch of [{ notificationEmail: false }, { notificationPush: true }]) {
 		const parsed = UserPreferencesUpdateSchema.safeParse(patch);
 		assertFalse(parsed.success, JSON.stringify(patch));
@@ -26,13 +27,13 @@ Deno.test("preferences PATCH — refuses the toggles rather than storing a copy"
 	);
 });
 
-Deno.test("notification centre — the one save that accepts the email/push toggles", () => {
+test("notification centre — the one save that accepts the email/push toggles", () => {
 	const parsed = NotificationCenterUpdateSchema.safeParse({ prefs: { email: false, push: true } });
 	assert(parsed.success);
 	assertEquals(parsed.data.prefs, { email: false, push: true });
 });
 
-Deno.test("splitPreferencesPatch — the display half is display only", () => {
+test("splitPreferencesPatch — the display half is display only", () => {
 	assertEquals(splitPreferencesPatch({ theme: "dark", locale: "fr-FR", dateFormat: null }), {
 		appearance: { theme: "dark" },
 		display: { locale: "fr-FR", dateFormat: null },
@@ -40,7 +41,7 @@ Deno.test("splitPreferencesPatch — the display half is display only", () => {
 	});
 });
 
-Deno.test("splitPreferencesPatch — ui_settings is its own half, never display", () => {
+test("splitPreferencesPatch — ui_settings is its own half, never display", () => {
 	const ui = { show_tooltip_shortcuts: true };
 	assertEquals(splitPreferencesPatch({ locale: "fr-FR", uiSettings: ui }), {
 		appearance: {},
@@ -49,7 +50,7 @@ Deno.test("splitPreferencesPatch — ui_settings is its own half, never display"
 	});
 });
 
-Deno.test("ui_settings — a protected or unknown shortcut cannot be switched off", () => {
+test("ui_settings — a protected or unknown shortcut cannot be switched off", () => {
 	const patch = (ids: string[]) =>
 		UserPreferencesUpdateSchema.safeParse({ uiSettings: { disabled_shortcuts: ids } }).success;
 	assert(patch(["save"]));
@@ -57,7 +58,7 @@ Deno.test("ui_settings — a protected or unknown shortcut cannot be switched of
 	assertFalse(UserPreferencesUpdateSchema.safeParse({ uiSettings: { theme: "dark" } }).success);
 });
 
-Deno.test("ui_settings — a stored value resolves field by field and never throws", () => {
+test("ui_settings — a stored value resolves field by field and never throws", () => {
 	assertEquals(resolveUiSettings({}), DEFAULT_UI_SETTINGS);
 	assertEquals(resolveUiSettings(null), DEFAULT_UI_SETTINGS);
 	assertEquals(

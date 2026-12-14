@@ -6,12 +6,13 @@ import type {
 import { SCHEDULE_TEMPLATES } from "@projective/types/scheduling";
 import { isoDate, SCHEDULER_TEMPLATES, schedulerEngine } from "./scheduler-engine.ts";
 import { schedulerPresetOf, starterPreset } from "./availability-model.ts";
+import { test } from "@projective/testing";
 
 const engine: SchedulerEngine = schedulerEngine;
 
 const GENERAL: SchedulerPreset = starterPreset("Europe/London");
 
-Deno.test("the adapter implements every SchedulerEngine method", () => {
+test("the adapter implements every SchedulerEngine method", () => {
 	const methods: (keyof SchedulerEngine)[] = [
 		"evaluate",
 		"explain",
@@ -24,7 +25,7 @@ Deno.test("the adapter implements every SchedulerEngine method", () => {
 	assertEquals(SCHEDULER_TEMPLATES.map((t) => t.key), SCHEDULE_TEMPLATES.map((t) => t.key));
 });
 
-Deno.test("evaluate end to end: General weekdays in London across the autumn clock change", () => {
+test("evaluate end to end: General weekdays in London across the autumn clock change", () => {
 	const spans = engine.evaluate(GENERAL, { from: "2026-10-23", to: "2026-10-26" });
 	assertEquals(spans.every((s) => s.kind === "working_hours"), true);
 	assertEquals(
@@ -37,7 +38,7 @@ Deno.test("evaluate end to end: General weekdays in London across the autumn clo
 	assertEquals(spans[0].ruleIds, ["general-work"]);
 });
 
-Deno.test("explain, describe and validate read the scheduler's plain dates", () => {
+test("explain, describe and validate read the scheduler's plain dates", () => {
 	const day = engine.explain(GENERAL, "2026-10-26");
 	assertEquals(day.bands, [{ start: 540, end: 1050 }]);
 	assertEquals(day.contributed.map((r) => r.ruleId), ["general-work"]);
@@ -45,7 +46,7 @@ Deno.test("explain, describe and validate read the scheduler's plain dates", () 
 	assertEquals(engine.validate(GENERAL, { today: "2026-10-14" }), []);
 });
 
-Deno.test("RRULE round trip through the adapter", () => {
+test("RRULE round trip through the adapter", () => {
 	const rule = {
 		...GENERAL.rules[0],
 		pattern: { type: "monthly_weekday" as const, ordinal: -1, weekday: 5, interval: 1 },
@@ -59,7 +60,7 @@ Deno.test("RRULE round trip through the adapter", () => {
 	assertEquals(engine.parseRRule("FREQ=SECONDLY", rule.startsOn).ok, false);
 });
 
-Deno.test("a malformed date is a bug, thrown rather than guessed at", () => {
+test("a malformed date is a bug, thrown rather than guessed at", () => {
 	assertThrows(() => isoDate("14/10/2026"), RangeError);
 	assertEquals(isoDate("2026-10-14"), "2026-10-14");
 	assertEquals(

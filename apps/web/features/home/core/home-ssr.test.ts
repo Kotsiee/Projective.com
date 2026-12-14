@@ -3,6 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import { resolveUserContext } from "@projective/types/auth";
 import { HomeViewModelSchema } from "@projective/types/home";
 import { loadHomeData } from "./home-ssr.ts";
+import { test } from "@projective/testing";
 
 /**
  * loadHomeData across the four homes (Decision #633) — personal, team, business and a 13–17 account —
@@ -52,7 +53,7 @@ const MINOR: Active = {
 // #endregion
 
 // #region Context switching
-Deno.test("each context resolves its own home: personal, team, business, restricted", async () => {
+test("each context resolves its own home: personal, team, business, restricted", async () => {
 	for (
 		const [active, kind, persona] of [
 			[PERSONAL, "personal", "freelancer"],
@@ -72,7 +73,7 @@ Deno.test("each context resolves its own home: personal, team, business, restric
 	}
 });
 
-Deno.test("an adult's home reads a wallet and a basket; a team or business acts as itself", async () => {
+test("an adult's home reads a wallet and a basket; a team or business acts as itself", async () => {
 	for (const active of [PERSONAL, TEAM, BUSINESS]) {
 		const result = await loadHomeData(request(active), "overview");
 		assert("home" in result && result.home.tab === "overview");
@@ -89,7 +90,7 @@ Deno.test("an adult's home reads a wallet and a basket; a team or business acts 
 	assertEquals(team.home.header.links.profile, "/teams/northloop");
 });
 
-Deno.test("a 13–17 account's home strips the wallet, the basket and every money link", async () => {
+test("a 13–17 account's home strips the wallet, the basket and every money link", async () => {
 	const result = await loadHomeData(request(MINOR), "overview");
 	assert("home" in result && result.home.tab === "overview");
 	assertEquals(result.home.header.wallet, null);
@@ -104,7 +105,7 @@ Deno.test("a 13–17 account's home strips the wallet, the basket and every mone
 	assert(result.home.header.switcher.ok && result.home.header.switcher.data.length === 1);
 });
 
-Deno.test("a 13–17 account asking for analytics is sent home; its activity has no money filter", async () => {
+test("a 13–17 account asking for analytics is sent home; its activity has no money filter", async () => {
 	assertEquals(await loadHomeData(request(MINOR, "/home/analytics"), "analytics"), {
 		redirect: "/home",
 	});
@@ -116,7 +117,7 @@ Deno.test("a 13–17 account asking for analytics is sent home; its activity has
 	}
 });
 
-Deno.test("analytics answers for every adult home, seller-side or buyer-side by the context", async () => {
+test("analytics answers for every adult home, seller-side or buyer-side by the context", async () => {
 	for (const active of [PERSONAL, TEAM, BUSINESS]) {
 		const result = await loadHomeData(request(active, "/home/analytics"), "analytics");
 		assert("home" in result && result.home.tab === "analytics");
@@ -124,7 +125,7 @@ Deno.test("analytics answers for every adult home, seller-side or buyer-side by 
 	}
 });
 
-Deno.test("?range= picks the chart's window; an unknown range reads as 30d and is never redirected", async () => {
+test("?range= picks the chart's window; an unknown range reads as 30d and is never redirected", async () => {
 	const cases = [["?range=7d", "7d"], ["?range=12m", "12m"], ["?range=all", "30d"], [
 		"",
 		"30d",

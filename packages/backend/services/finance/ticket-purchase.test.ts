@@ -7,6 +7,7 @@ import {
 	ticketStagePriceCents,
 	ticketStageRefusal,
 } from "./live-basket.ts";
+import { test } from "@projective/testing";
 
 /*
  * Single-ticket purchase (Decision #166) — the basket's pricing and gates for ONE board ticket, the
@@ -47,7 +48,7 @@ function ledgerAfterBuying(tickets: TicketFact[], boughtId: string) {
 }
 // #endregion
 
-Deno.test("funding one ticket of three holds only that ticket's price; the stage stays partially funded", () => {
+test("funding one ticket of three holds only that ticket's price; the stage stays partially funded", () => {
 	// A ticket carries no price of its own (Decision #598): tickets in one stage differ by intensity.
 	const at = (id: string, intensity: "low" | "standard" | "high") =>
 		ticket(id, { required_stages: [{ stage_id: STAGE.id, order: 0, intensity }] });
@@ -68,12 +69,12 @@ Deno.test("funding one ticket of three holds only that ticket's price; the stage
 	assertEquals(again("c"), { price: { minor: 37_500, currency: "USD" }, closed: null });
 });
 
-Deno.test("the purchasing gate: a ticket with no description is not purchasable", () => {
+test("the purchasing gate: a ticket with no description is not purchasable", () => {
 	const out = ticketPurchase(ticket("d", { text_description: "   " }), STAGE, PROJECT, OWNER);
 	assertEquals(out.closed, "Add a description to this ticket before it can be bought.");
 });
 
-Deno.test("an unclaimed ticket is bought prepaid: nobody need hold it yet (Decision #197)", () => {
+test("an unclaimed ticket is bought prepaid: nobody need hold it yet (Decision #197)", () => {
 	const unclaimed = ticket("e", { current_assignee_id: null });
 	assertEquals(ticketPurchase(unclaimed, STAGE, PROJECT, OWNER), {
 		price: { minor: 25_000, currency: "USD" },
@@ -81,7 +82,7 @@ Deno.test("an unclaimed ticket is bought prepaid: nobody need hold it yet (Decis
 	});
 });
 
-Deno.test("a New ticket is bought in the first stage it lists, by its own order (Decision #428)", () => {
+test("a New ticket is bought in the first stage it lists, by its own order (Decision #428)", () => {
 	const fresh = ticket("n", {
 		current_stage_id: null,
 		current_assignee_id: null,
@@ -99,7 +100,7 @@ Deno.test("a New ticket is bought in the first stage it lists, by its own order 
 	);
 });
 
-Deno.test("only the project's own client pays: its business, else its owner as an individual", () => {
+test("only the project's own client pays: its business, else its owner as an individual", () => {
 	const business = { ownerType: "business" as const, ownerId: "biz", isEntity: true };
 	const ofBusiness = { ...PROJECT, client_business_id: "biz" };
 	assertEquals(ticketPurchase(ticket("f"), STAGE, ofBusiness, business).closed, null);
@@ -113,7 +114,7 @@ Deno.test("only the project's own client pays: its business, else its owner as a
 	);
 });
 
-Deno.test("a stage the ticket no longer runs through, unpriced or finished says why it can't be bought", () => {
+test("a stage the ticket no longer runs through, unpriced or finished says why it can't be bought", () => {
 	assertEquals(
 		ticketPurchase(ticket("g", { current_stage_id: "stage-2" }), STAGE, PROJECT, OWNER).closed,
 		"This ticket no longer runs through this stage — remove it from your basket.",
@@ -132,7 +133,7 @@ Deno.test("a stage the ticket no longer runs through, unpriced or finished says 
 	);
 });
 
-Deno.test("a ticket is bought as its project's kind", () => {
+test("a ticket is bought as its project's kind", () => {
 	assertEquals(
 		ticketKindOf({ format: "pipeline", structure_variation: "standard" }),
 		"project_ticket",
@@ -150,7 +151,7 @@ Deno.test("a ticket is bought as its project's kind", () => {
 // #region Stages bought one by one (Decision #430)
 const LISTED = [{ stage_id: STAGE.id, order: 0 }, { stage_id: "stage-2", order: 1 }];
 
-Deno.test("each stage is priced at the ticket's intensity there, by the seller's own tier terms", () => {
+test("each stage is priced at the ticket's intensity there, by the seller's own tier terms", () => {
 	const at = (intensity: string) =>
 		ticket("p", { required_stages: [{ stage_id: STAGE.id, order: 0, intensity }] });
 	assertEquals(ticketStagePriceCents(at("standard"), STAGE), 25_000);
@@ -161,7 +162,7 @@ Deno.test("each stage is priced at the ticket's intensity there, by the seller's
 	assertEquals(ticketStagePriceCents(at("high"), { ...STAGE, unitPriceCents: null }), null);
 });
 
-Deno.test("a stage the ticket has moved past is refused; a later one can be prepaid", () => {
+test("a stage the ticket has moved past is refused; a later one can be prepaid", () => {
 	const inSecond = ticket("q", { current_stage_id: "stage-2", required_stages: LISTED });
 	assertEquals(ticketStageRefusal(inSecond, STAGE), "passed");
 	assertEquals(
@@ -172,7 +173,7 @@ Deno.test("a stage the ticket has moved past is refused; a later one can be prep
 	assertEquals(ticketStageRefusal(inFirst, { ...STAGE, id: "stage-2" }), null);
 });
 
-Deno.test("a prepaid stage and a held funding stage are already paid for", () => {
+test("a prepaid stage and a held funding stage are already paid for", () => {
 	const t = ticket("s", { required_stages: LISTED });
 	const escrows = { held: true, reservedStageIds: new Set(["stage-2"]) };
 	assertEquals(ticketStageRefusal(t, STAGE, escrows), "held");
@@ -184,14 +185,14 @@ Deno.test("a prepaid stage and a held funding stage are already paid for", () =>
 	);
 });
 
-Deno.test("a ticket sitting in a stage it does not list is bought there (#421)", () => {
+test("a ticket sitting in a stage it does not list is bought there (#421)", () => {
 	const unlisted = ticket("u", { required_stages: [] });
 	assertEquals(ticketStageRefusal(unlisted, STAGE), null);
 	assertEquals(ticketStageRefusal(unlisted, { ...STAGE, id: "stage-2" }), "not_listed");
 });
 // #endregion
 
-Deno.test("a dated ticket on a project with the bonus terms is priced with its deadline bonus (FBP DB13)", () => {
+test("a dated ticket on a project with the bonus terms is priced with its deadline bonus (FBP DB13)", () => {
 	const terms = { ...PROJECT, allow_deadline_bonuses: true };
 	const dated = ticket("bonus", { due_date: "2030-06-10T00:00:00Z" });
 	assertEquals(ticketPurchase(dated, STAGE, terms, OWNER).price?.minor, 27_500);

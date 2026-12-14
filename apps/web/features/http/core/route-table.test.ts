@@ -9,6 +9,7 @@ import {
 	routeParams,
 	urlSegments,
 } from "@features/http/core/route-table.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 
@@ -22,7 +23,7 @@ const noop = () => Promise.resolve({});
 
 // #region Segments and patterns
 
-Deno.test("route-table: each segment syntax maps to Fresh's pattern", () => {
+test("route-table: each segment syntax maps to Fresh's pattern", () => {
 	assertEquals(freshPattern(segmentsOf("/api/projects/[id]")), "/api/projects/:id");
 	assertEquals(freshPattern(segmentsOf("/api/registry/[...path]")), "/api/registry/:path*");
 	assertEquals(freshPattern(segmentsOf("/api/(group)/help/index")), "/api/help");
@@ -32,7 +33,7 @@ Deno.test("route-table: each segment syntax maps to Fresh's pattern", () => {
 	assertEquals(matchKind(segmentsOf("/api/x/[...rest]")), "catchAll");
 });
 
-Deno.test("route-table: syntax Fresh routes differently is refused, not guessed", () => {
+test("route-table: syntax Fresh routes differently is refused, not guessed", () => {
 	for (
 		const id of [
 			"/api/[[opt]]",
@@ -46,7 +47,7 @@ Deno.test("route-table: syntax Fresh routes differently is refused, not guessed"
 	}
 });
 
-Deno.test("route-table: route ids skip special, test and private files", () => {
+test("route-table: route ids skip special, test and private files", () => {
 	assertEquals(routeIdOf("/routes/api/help/index.ts", "/routes"), "/api/help/index");
 	assertEquals(routeIdOf("/routes/api/_middleware.ts", "/routes"), null);
 	assertEquals(routeIdOf("/routes/_error.tsx", "/routes"), null);
@@ -61,7 +62,7 @@ Deno.test("route-table: route ids skip special, test and private files", () => {
 
 // #region Params
 
-Deno.test("route-table: params decode as Fresh's decodeURI does", () => {
+test("route-table: params decode as Fresh's decodeURI does", () => {
 	const segments = segmentsOf("/api/x/[id]/[...rest]");
 	const params = routeParams(segments, "/api/x/a%20b/one/two%2Fthree");
 	assertEquals({ ...params }, { id: "a b", rest: "one/two%2Fthree" });
@@ -73,7 +74,7 @@ Deno.test("route-table: params decode as Fresh's decodeURI does", () => {
 
 // #region Precedence
 
-Deno.test("route-table: statics first, then literal before param before catch-all", () => {
+test("route-table: statics first, then literal before param before catch-all", () => {
 	const ids = [
 		"/api/x/[...rest]",
 		"/api/x/[id]",
@@ -100,7 +101,7 @@ Deno.test("route-table: statics first, then literal before param before catch-al
 
 // #region Table
 
-Deno.test("route-table: each route runs its directories' middleware, outermost first", () => {
+test("route-table: each route runs its directories' middleware, outermost first", () => {
 	const table = buildRouteTable({
 		root: "/routes",
 		scope: "/api/",
@@ -129,7 +130,7 @@ Deno.test("route-table: each route runs its directories' middleware, outermost f
 	} as Record<string, string[]>);
 });
 
-Deno.test("route-table: two files answering one pattern fail the build", () => {
+test("route-table: two files answering one pattern fail the build", () => {
 	assertThrows(
 		() =>
 			buildRouteTable({

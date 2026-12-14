@@ -25,6 +25,8 @@ import {
 	VIDEO_UNCHECKABLE,
 } from "./publication-gate.ts";
 import { PrivateZoneError } from "../moderation/sightengine.ts";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 // #region Fixtures
 const CONFIG = { url: "http://node.test", token: "t".repeat(40) };
@@ -171,7 +173,7 @@ const REQUEST: PublicationRequest = {
 };
 // #endregion
 
-Deno.test("a clean picture is screened once on the 1280 px still, its verdict kept, its stills handed back", async () => {
+test("a clean picture is screened once on the 1280 px still, its verdict kept, its stills handed back", async () => {
 	const h = harness({ "/screen/image": json(verdict()) });
 	const out = await screenForPublication({ ...REQUEST, publishEdges: [2560] }, h.deps);
 	assertEquals(h.jobs[0].edges, [1280, 2560]);
@@ -196,7 +198,7 @@ Deno.test("a clean picture is screened once on the 1280 px still, its verdict ke
 	assertEquals(h.findings.length, 0);
 });
 
-Deno.test("nudity is refused with a 422 naming it, one notice, one nudenet finding, ids and scores only", async () => {
+test("nudity is refused with a 422 naming it, one notice, one nudenet finding, ids and scores only", async () => {
 	const h = harness({
 		"/screen/image": json(
 			verdict({ categories: [{ label: "FEMALE_BREAST_EXPOSED", score: 0.81, frame: 0 }] }),
@@ -225,7 +227,7 @@ Deno.test("nudity is refused with a 422 naming it, one notice, one nudenet findi
 	assertEquals(h.hosted.length, 0, "a picture the node refused is never sent to Sightengine");
 });
 
-Deno.test("contact details the node missed are caught by Tier 1 over the OCR text, which is never kept", async () => {
+test("contact details the node missed are caught by Tier 1 over the OCR text, which is never kept", async () => {
 	const text = "Message me on ana.ruiz@example.com";
 	const h = harness({ "/screen/image": json(verdict({}, [text])) });
 	const error = await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaFlaggedError);
@@ -239,7 +241,7 @@ Deno.test("contact details the node missed are caught by Tier 1 over the OCR tex
 	);
 });
 
-Deno.test("an animated GIF is screened frame by frame too, and an animation the node cannot sample is refused", async () => {
+test("an animated GIF is screened frame by frame too, and an animation the node cannot sample is refused", async () => {
 	const gif = { ...REQUEST, mime: "image/gif" };
 	const clean = harness({
 		"/screen/image": json(verdict()),
@@ -286,7 +288,7 @@ Deno.test("an animated GIF is screened frame by frame too, and an animation the 
 	assertEquals(refused.message, ANIMATION_UNCHECKABLE);
 });
 
-Deno.test("the gate fails closed: a node that does not answer, a typed 503 or a body off the contract is a 503", async () => {
+test("the gate fails closed: a node that does not answer, a typed 503 or a body off the contract is a 503", async () => {
 	for (
 		const answer of [
 			() => null,
@@ -304,7 +306,7 @@ Deno.test("the gate fails closed: a node that does not answer, a typed 503 or a 
 	}
 });
 
-Deno.test("with the gate off, production refuses every publication and development publishes unscreened", async () => {
+test("with the gate off, production refuses every publication and development publishes unscreened", async () => {
 	const prod = harness({}, { gate: false });
 	await assertRejects(() => screenForPublication(REQUEST, prod.deps), MediaUnavailableError);
 	const noNode = harness({}, { config: null });
@@ -316,7 +318,7 @@ Deno.test("with the gate off, production refuses every publication and developme
 	assertEquals([dev.calls.length, dev.records.length], [0, 0]);
 });
 
-Deno.test("pj.dev.moderation simulates each verdict in development only", async () => {
+test("pj.dev.moderation simulates each verdict in development only", async () => {
 	const flagged = harness({}, { development: true });
 	await assertRejects(
 		() => screenForPublication({ ...REQUEST, override: "flagged" }, flagged.deps),
@@ -345,7 +347,7 @@ const LINGERIE = [
 	{ label: "FEMALE_GENITALIA_COVERED", score: 0.69, frame: 0 },
 ];
 
-Deno.test("every publication also sends the suggestive tier, which never enters the param's refusing set", () => {
+test("every publication also sends the suggestive tier, which never enters the param's refusing set", () => {
 	const param = { FEMALE_BREAST_EXPOSED: 0.6, EMAIL_ADDRESS: 0.6 };
 	assertEquals(publicationThresholds(param), { ...param, ...SUGGESTIVE_IMAGE_THRESHOLDS });
 	// An absent or ill-formed param falls back to the platform defaults it is seeded with: a request's
@@ -361,7 +363,7 @@ Deno.test("every publication also sends the suggestive tier, which never enters 
 	}
 });
 
-Deno.test("an adult's suggestive picture publishes, marked: a clean verdict with its covered labels apart, no finding", async () => {
+test("an adult's suggestive picture publishes, marked: a clean verdict with its covered labels apart, no finding", async () => {
 	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) });
 	const out = await screenForPublication(REQUEST, h.deps);
 	assert(out.screened);
@@ -379,7 +381,7 @@ Deno.test("an adult's suggestive picture publishes, marked: a clean verdict with
 	assertEquals(h.findings.length, 0, "suggestive media breaks no rule for an adult");
 });
 
-Deno.test("a clean picture is not marked, and nobody's age is asked", async () => {
+test("a clean picture is not marked, and nobody's age is asked", async () => {
 	const h = harness({ "/screen/image": json(verdict()) });
 	const out = await screenForPublication(REQUEST, h.deps);
 	assertFalse(out.suggestive);
@@ -387,7 +389,7 @@ Deno.test("a clean picture is not marked, and nobody's age is asked", async () =
 	assertEquals(h.ages, []);
 });
 
-Deno.test("a publisher under 18 cannot publish a suggestive picture: a 422, the notice, a child_safety finding", async () => {
+test("a publisher under 18 cannot publish a suggestive picture: a 422, the notice, a child_safety finding", async () => {
 	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
 		isMinor: () => Promise.resolve(true),
 	});
@@ -408,7 +410,7 @@ Deno.test("a publisher under 18 cannot publish a suggestive picture: a 422, the 
 	assertEquals(h.hosted.length, 0, "nothing refused is sent to Sightengine");
 });
 
-Deno.test("a publisher's age that cannot be read keeps the verdict and refuses with a 503 (fail closed)", async () => {
+test("a publisher's age that cannot be read keeps the verdict and refuses with a 503 (fail closed)", async () => {
 	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
 		isMinor: () => Promise.resolve(null),
 	});
@@ -417,14 +419,14 @@ Deno.test("a publisher's age that cannot be read keeps the verdict and refuses w
 	assertEquals([h.hosted.length, h.findings.length], [0, 0]);
 });
 
-Deno.test("a marked verdict the database would not keep is not published: the mark is what withholds it", async () => {
+test("a marked verdict the database would not keep is not published: the mark is what withholds it", async () => {
 	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
 		record: () => Promise.resolve(false),
 	});
 	await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaUnavailableError);
 });
 
-Deno.test("exposed and covered labels together refuse as nudity; the finding cites the exposed label, the row is marked", async () => {
+test("exposed and covered labels together refuse as nudity; the finding cites the exposed label, the row is marked", async () => {
 	const h = harness({
 		"/screen/image": json(verdict({
 			categories: [{ label: "FEMALE_BREAST_EXPOSED", score: 0.85, frame: 0 }, LINGERIE[1]],
@@ -441,7 +443,7 @@ Deno.test("exposed and covered labels together refuse as nudity; the finding cit
 	assertEquals(h.ages, [], "a refused picture needs no age");
 });
 
-Deno.test("one covered frame of an animation marks the whole publication", async () => {
+test("one covered frame of an animation marks the whole publication", async () => {
 	const gif = { ...REQUEST, mime: "image/gif" };
 	const h = harness({
 		"/screen/image": json(verdict()),
@@ -463,7 +465,7 @@ Deno.test("one covered frame of an animation marks the whole publication", async
 	]);
 });
 
-Deno.test("pj.dev.moderation=suggestive marks a publication in development, and still refuses a minor's", async () => {
+test("pj.dev.moderation=suggestive marks a publication in development, and still refuses a minor's", async () => {
 	const dev = harness({}, { development: true });
 	const out = await screenForPublication({ ...REQUEST, override: "suggestive" }, dev.deps);
 	assert(out.suggestive);
@@ -489,14 +491,14 @@ Deno.test("pj.dev.moderation=suggestive marks a publication in development, and 
 	assertEquals(forged.calls.length, 1);
 });
 
-Deno.test("the override cookie reads the suggestive position", () => {
+test("the override cookie reads the suggestive position", () => {
 	assertEquals(parseModerationOverride("suggestive"), "suggestive");
 	assertEquals(parseModerationOverride(" suggestive "), "suggestive");
 	assertEquals(parseModerationOverride("SUGGESTIVE"), null);
 });
 // #endregion
 
-Deno.test("a video: its poster is screened as a picture, its REMUXED bytes on /screen/video, every frame on Sightengine", async () => {
+test("a video: its poster is screened as a picture, its REMUXED bytes on /screen/video, every frame on Sightengine", async () => {
 	const remuxed = new Uint8Array([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70]);
 	const video = {
 		...REQUEST,
@@ -559,7 +561,7 @@ Deno.test("a video: its poster is screened as a picture, its REMUXED bytes on /s
 	await assertRejects(() => screenForPublication(video, down.deps), MediaUnavailableError);
 });
 
-Deno.test("Sightengine: violence on one sampled frame refuses the whole animation, with a notice and a sightengine finding", async () => {
+test("Sightengine: violence on one sampled frame refuses the whole animation, with a notice and a sightengine finding", async () => {
 	const gif = { ...REQUEST, mime: "image/gif" };
 	const h = harness({
 		"/screen/image": json(verdict()),
@@ -582,7 +584,7 @@ Deno.test("Sightengine: violence on one sampled frame refuses the whole animatio
 	assertEquals(h.findings[0].evidence.scores, { physical_violence: 0.93 });
 });
 
-Deno.test("Sightengine: a hate symbol is refused; a combat sport, a temple's swastika and a raised finger publish", async () => {
+test("Sightengine: a hate symbol is refused; a combat sport, a temple's swastika and a raised finger publish", async () => {
 	const hate = harness({ "/screen/image": json(verdict()) }, {
 		hostedAnswer: () => json(sightengine({ nazi: 0.9, supremacist: 0.8 }))(),
 	});
@@ -604,7 +606,7 @@ Deno.test("Sightengine: a hate symbol is refused; a combat sport, a temple's swa
 	assertEquals(benign.findings.length, 0);
 });
 
-Deno.test("Sightengine fails closed: a timeout, a server error or a changed body is a 503; a picture it will not read is a 422", async () => {
+test("Sightengine fails closed: a timeout, a server error or a changed body is a 503; a picture it will not read is a 422", async () => {
 	for (
 		const answer of [
 			() => null,
@@ -633,7 +635,7 @@ Deno.test("Sightengine fails closed: a timeout, a server error or a changed body
 	assertEquals(refused.message, PICTURE_UNCHECKABLE);
 });
 
-Deno.test("Sightengine off: production refuses every publication, development publishes after the node alone", async () => {
+test("Sightengine off: production refuses every publication, development publishes after the node alone", async () => {
 	const prod = harness({ "/screen/image": json(verdict()) }, { hostedGate: false });
 	await assertRejects(() => screenForPublication(REQUEST, prod.deps), MediaUnavailableError);
 	const noKeys = harness({ "/screen/image": json(verdict()) }, { hostedConfig: null });
@@ -655,7 +657,7 @@ Deno.test("Sightengine off: production refuses every publication, development pu
 	await assertRejects(() => screenForPublication(REQUEST, typo.deps), MediaUnavailableError);
 });
 
-Deno.test("a private-zone picture cannot reach Sightengine: no target can be built for it", async () => {
+test("a private-zone picture cannot reach Sightengine: no target can be built for it", async () => {
 	let fetched = 0;
 	const ctx = {
 		development: false,
@@ -682,20 +684,20 @@ Deno.test("a private-zone picture cannot reach Sightengine: no target can be bui
 	assertEquals(fetched, 0, "nothing was sent");
 });
 
-Deno.test("a clean verdict the database would not keep is not published", async () => {
+test("a clean verdict the database would not keep is not published", async () => {
 	const h = harness({ "/screen/image": json(verdict()) }, { record: () => Promise.resolve(false) });
 	await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaUnavailableError);
 });
 
-Deno.test("every object write to a public bucket passes the gate first; re-hosted favicons are the one exception", async () => {
+test("every object write to a public bucket passes the gate first; re-hosted favicons are the one exception", async () => {
 	const root = new URL("../", import.meta.url);
 	const writers = new Map<string, string>();
 	const walk = async (dir: URL) => {
-		for await (const entry of Deno.readDir(dir)) {
-			const url = new URL(entry.name + (entry.isDirectory ? "/" : ""), dir);
-			if (entry.isDirectory) await walk(url);
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+			if (entry.isDirectory()) await walk(url);
 			else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
-				const text = await Deno.readTextFile(url);
+				const text = await readFile(url, "utf8");
 				if (
 					/\buploadObject\(|\.storage\.from\([^)]*\)\s*\.upload\(/.test(text) &&
 					!/export async function uploadObject/.test(text)

@@ -5,10 +5,11 @@ import {
 	PricingViewerSim,
 	simulatedHolder,
 } from "./pricing-sim.ts";
+import { test } from "@projective/testing";
 
 /** The `pricingViewer` dev axis (SBP S6): a cookie round trip, and the holder each position means. */
 
-Deno.test("every position round-trips through the cookie, and auto removes it", () => {
+test("every position round-trips through the cookie, and auto removes it", () => {
 	for (const viewer of PricingViewerSim.options) {
 		const encoded = encodePricingSim(viewer);
 		assertStrictEquals(parsePricingSim(encoded), viewer);
@@ -16,12 +17,12 @@ Deno.test("every position round-trips through the cookie, and auto removes it", 
 	assertStrictEquals(encodePricingSim("auto"), null);
 });
 
-Deno.test("an unrecognised cookie reads as auto", () => {
+test("an unrecognised cookie reads as auto", () => {
 	assertStrictEquals(parsePricingSim("platinum"), "auto");
 	assertStrictEquals(parsePricingSim(undefined), "auto");
 });
 
-Deno.test("auto keeps the real holder, guest has none, a plan position stands in for it", () => {
+test("auto keeps the real holder, guest has none, a plan position stands in for it", () => {
 	const real = { planCode: "business_pro", plane: "business" as const };
 	assertStrictEquals(simulatedHolder("auto", real), real);
 	assertStrictEquals(simulatedHolder("guest", real), null);

@@ -11,18 +11,20 @@ import {
 	savedTransition,
 	scrollMessage,
 } from "./preview-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
-const css = Deno.readTextFileSync(new URL("../styles/preview.css", import.meta.url));
+const css = readFileSync(new URL("../styles/preview.css", import.meta.url), "utf8");
 
 // #region Scale
-Deno.test("preview scale: desktop fits the 1280px frame by width and never magnifies", () => {
+test("preview scale: desktop fits the 1280px frame by width and never magnifies", () => {
 	assertEquals(previewScale("desktop", { width: 640, height: 400 }), 0.5);
 	assertEquals(previewScale("desktop", { width: 960, height: 10 }), 0.75);
 	assertEquals(previewScale("desktop", { width: 1280, height: 900 }), 1);
 	assertEquals(previewScale("desktop", { width: 2560, height: 900 }), 1);
 });
 
-Deno.test("preview scale: mobile fits the whole device, bezel included, both ways", () => {
+test("preview scale: mobile fits the whole device, bezel included, both ways", () => {
 	const device = deviceSize("mobile");
 	assertEquals(device, {
 		width: MOBILE_VIEWPORT.width + 2 * MOBILE_BEZEL,
@@ -35,7 +37,7 @@ Deno.test("preview scale: mobile fits the whole device, bezel included, both way
 	assertEquals(previewScale("mobile", { width: 4000, height: 4000 }), 1);
 });
 
-Deno.test("preview scale: an unmeasured box draws at 1, and the floor holds", () => {
+test("preview scale: an unmeasured box draws at 1, and the floor holds", () => {
 	assertEquals(previewScale("desktop", { width: 0, height: 0 }), 1);
 	assertEquals(previewScale("mobile", { width: Number.NaN, height: -1 }), 1);
 	assertEquals(previewScale("desktop", { width: 10, height: 10 }), MIN_PREVIEW_SCALE);
@@ -44,7 +46,7 @@ Deno.test("preview scale: an unmeasured box draws at 1, and the floor holds", ()
 	assertEquals(s, Math.round((1000 / DESKTOP_FRAME_WIDTH) * 10_000) / 10_000);
 });
 
-Deno.test("preview scale: the model's device sizes are the stylesheet's", () => {
+test("preview scale: the model's device sizes are the stylesheet's", () => {
 	assert(css.includes(`--cat-preview-bezel: ${MOBILE_BEZEL}px;`));
 	assert(css.includes(`--cat-preview-desktop-w: ${DESKTOP_FRAME_WIDTH}px;`));
 	assert(css.includes(`--cat-preview-mobile-vw: ${MOBILE_VIEWPORT.width}px;`));
@@ -54,7 +56,7 @@ Deno.test("preview scale: the model's device sizes are the stylesheet's", () => 
 // #endregion
 
 // #region Leaving the frame
-Deno.test("preview frame: only a link to another document leaves the frame", () => {
+test("preview frame: only a link to another document leaves the frame", () => {
 	const here = new URL("https://app.example.test/catalogue/svc-abc/simulate");
 	assertEquals(leavesFrame("#evp-reviews", here), false);
 	assertEquals(leavesFrame("/catalogue/svc-abc/simulate#more", here), false);
@@ -68,7 +70,7 @@ Deno.test("preview frame: only a link to another document leaves the frame", () 
 // #endregion
 
 // #region Reload and scroll
-Deno.test("preview reload: only a save landing (saving → saved) reloads the frame", () => {
+test("preview reload: only a save landing (saving → saved) reloads the frame", () => {
 	assertEquals(savedTransition("saving", "saved"), true);
 	assertEquals(savedTransition("dirty", "saved"), false);
 	assertEquals(savedTransition("saved", "saved"), false);
@@ -76,7 +78,7 @@ Deno.test("preview reload: only a save landing (saving → saved) reloads the fr
 	assertEquals(savedTransition("saving", "conflict"), false);
 });
 
-Deno.test("preview scroll: messages are built clamped and read defensively", () => {
+test("preview scroll: messages are built clamped and read defensively", () => {
 	assertEquals(scrollMessage("report", 120.6), {
 		type: "pj:preview-scroll",
 		phase: "report",

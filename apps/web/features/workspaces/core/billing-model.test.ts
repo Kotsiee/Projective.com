@@ -19,6 +19,7 @@ import {
 	termsReadOnlyReason,
 	topUpHrefFor,
 } from "./billing-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Billing module's decisions (BU3, Decision #247): one amber control per page, every Pay through a
@@ -68,7 +69,7 @@ const PAID = invoice("cc", {
 });
 
 // #region One amber per page
-Deno.test("two payable invoices: exactly one tier-1 Pay, on the OLDEST; the other gets a row Pay", () => {
+test("two payable invoices: exactly one tier-1 Pay, on the OLDEST; the other gets a row Pay", () => {
 	const commits = billingCommits({
 		canPay: true,
 		rows: [B, A, PAID],
@@ -81,12 +82,12 @@ Deno.test("two payable invoices: exactly one tier-1 Pay, on the OLDEST; the othe
 	assertEquals(oldestPayable([B, A, PAID])?.id, A.id);
 });
 
-Deno.test("below the floor beside a Pay, Top up drops to tier 4 — still one amber", () => {
+test("below the floor beside a Pay, Top up drops to tier 4 — still one amber", () => {
 	const commits = billingCommits({ canPay: true, rows: [B, A], belowFloor: true, canTopUp: true });
 	assertEquals([commits.pay?.id, commits.topUp], [A.id, { tier: 4 }]);
 });
 
-Deno.test("below the floor with no Pay, Top up is the page's one amber", () => {
+test("below the floor with no Pay, Top up is the page's one amber", () => {
 	assertEquals(
 		billingCommits({ canPay: true, rows: [PAID], belowFloor: true, canTopUp: true }).topUp,
 		{ tier: 1 },
@@ -100,7 +101,7 @@ Deno.test("below the floor with no Pay, Top up is the page's one amber", () => {
 	assertEquals([cannotPay.pay, cannotPay.rowPay.size, cannotPay.topUp], [null, 0, { tier: 1 }]);
 });
 
-Deno.test("without the right to add money there is no Top up control at all", () => {
+test("without the right to add money there is no Top up control at all", () => {
 	assertEquals(
 		billingCommits({ canPay: false, rows: [], belowFloor: true, canTopUp: false }).topUp,
 		null,
@@ -111,7 +112,7 @@ Deno.test("without the right to add money there is no Top up control at all", ()
 	);
 });
 
-Deno.test("the invariant: never two tier-1 controls, whatever the inputs", () => {
+test("the invariant: never two tier-1 controls, whatever the inputs", () => {
 	for (const canPay of [true, false]) {
 		for (const belowFloor of [true, false]) {
 			for (const canTopUp of [true, false]) {
@@ -138,7 +139,7 @@ const CTX = {
 	currency: "USD",
 };
 
-Deno.test("a covered invoice reviews the amount, the wallet it leaves and the balance before and after", () => {
+test("a covered invoice reviews the amount, the wallet it leaves and the balance before and after", () => {
 	const review = reviewFor(A, CTX);
 	// The commit's amount is its own figure ("Pay" · "US$1,200.00"), set tabular inside the pill.
 	assertEquals([review.mode, review.total, review.commitLabel, review.commitFigure], [
@@ -155,7 +156,7 @@ Deno.test("a covered invoice reviews the amount, the wallet it leaves and the ba
 	]);
 });
 
-Deno.test("a wallet short of the invoice: the review says by how much and hands off to the top-up", () => {
+test("a wallet short of the invoice: the review says by how much and hands off to the top-up", () => {
 	const short = invoice("dd", {
 		covered: false,
 		balanceAfterLabel: null,
@@ -176,7 +177,7 @@ Deno.test("a wallet short of the invoice: the review says by how much and hands 
 	);
 });
 
-Deno.test("an invoice in another currency: a top-up adds the billing currency, so no hand-off is offered", () => {
+test("an invoice in another currency: a top-up adds the billing currency, so no hand-off is offered", () => {
 	const eur = invoice("ee", {
 		currency: "EUR",
 		amountDueLabel: "€640.00",
@@ -197,7 +198,7 @@ Deno.test("an invoice in another currency: a top-up adds the billing currency, s
 	);
 });
 
-Deno.test("an invoice paid while its review was open: no figure, no commit, just what it now reads", () => {
+test("an invoice paid while its review was open: no figure, no commit, just what it now reads", () => {
 	const paid = invoice("ff", {
 		status: "paid",
 		amountDueMinor: 0,
@@ -212,7 +213,7 @@ Deno.test("an invoice paid while its review was open: no figure, no commit, just
 	assertEquals(review.consequence, "Nothing is due on this invoice now.");
 });
 
-Deno.test("a Pay refused for good re-reviews with no commit — never the same Pay on Try again", () => {
+test("a Pay refused for good re-reviews with no commit — never the same Pay on Try again", () => {
 	const review = reviewFor(A, { ...CTX, blocked: true });
 	assertEquals([review.mode, review.commitLabel, review.commitFigure, review.commitHref], [
 		"none",
@@ -224,7 +225,7 @@ Deno.test("a Pay refused for good re-reviews with no commit — never the same P
 	assertEquals(review.rows.map((r) => r.label), ["Invoice", "From", "Balance now"]);
 });
 
-Deno.test("which refused Pays are final: inactive, KYB, or a re-read that can no longer pay", () => {
+test("which refused Pays are final: inactive, KYB, or a re-read that can no longer pay", () => {
 	const canPay = { canPay: true } as BusinessBillingView;
 	const cannot = { canPay: false } as BusinessBillingView;
 	assertEquals(
@@ -240,7 +241,7 @@ Deno.test("which refused Pays are final: inactive, KYB, or a re-read that can no
 	assertEquals(payRefusalIsFinal({}), false);
 });
 
-Deno.test("after a final refusal the page says the review's sentence; KYB links to Verification", () => {
+test("after a final refusal the page says the review's sentence; KYB links to Verification", () => {
 	const ctx = { business: "Helia Finance", handle: "heliafinance", kybStatus: "pending" };
 	assertEquals(refusalGate("kyb_required", "Verify first.", ctx), {
 		kind: "kyb",
@@ -255,7 +256,7 @@ Deno.test("after a final refusal the page says the review's sentence; KYB links 
 	assertEquals(refusalGate(undefined, "No right.", ctx).action, null);
 });
 
-Deno.test("the top-up hand-off opens the business wallet and comes back to this Billing module", () => {
+test("the top-up hand-off opens the business wallet and comes back to this Billing module", () => {
 	const url = new URL(CTX.topUpHref, "https://projective.test");
 	assertEquals(url.searchParams.get("w"), `business:${HELIA}`);
 	assertEquals(walletIntentOf(url.searchParams), {
@@ -267,7 +268,7 @@ Deno.test("the top-up hand-off opens the business wallet and comes back to this 
 // #endregion
 
 // #region Refusals
-Deno.test("a refused save or Pay reads the refusal map's sentence for the codes it words", () => {
+test("a refused save or Pay reads the refusal map's sentence for the codes it words", () => {
 	const ctx = { business: "Helia Finance" };
 	assertEquals(
 		billingRefusalSentence(
@@ -295,7 +296,7 @@ Deno.test("a refused save or Pay reads the refusal map's sentence for the codes 
 	);
 });
 
-Deno.test("a refusal the map does not word keeps the server's sentence, else the fallback", () => {
+test("a refusal the map does not word keeps the server's sentence, else the fallback", () => {
 	const ctx = { business: "Helia Finance" };
 	assertEquals(
 		billingRefusalSentence(
@@ -329,11 +330,11 @@ const GATE = {
 	handle: "atlaslabs",
 };
 
-Deno.test("an active, verified business has no gate", () => {
+test("an active, verified business has no gate", () => {
 	assertEquals(billingGate({ ...GATE, status: "active", kyb: KYB({ status: "verified" }) }), null);
 });
 
-Deno.test("KYB in review: the map's sentence and See verification, landing on the Verification module", () => {
+test("KYB in review: the map's sentence and See verification, landing on the Verification module", () => {
 	assertEquals(billingGate({ ...GATE, status: "active", kyb: KYB({ status: "pending" }) }), {
 		kind: "kyb",
 		sentence: "Atlas Labs' verification is still in review. You can pay once it clears.",
@@ -356,7 +357,7 @@ Deno.test("KYB in review: the map's sentence and See verification, landing on th
 	);
 });
 
-Deno.test("an inactive business is said before KYB; a draft is published from the Overview, an archive is the owner's to restore", () => {
+test("an inactive business is said before KYB; a draft is published from the Overview, an archive is the owner's to restore", () => {
 	const draft = billingGate({ ...GATE, status: "draft", kyb: KYB({ status: "pending" }) });
 	assertEquals(draft, {
 		kind: "draft",
@@ -384,7 +385,7 @@ const TERMS = {
 	canEdit: true,
 };
 
-Deno.test("Helia — monthly on Business Free: the day is fixed, the Business Pro notice shows, per transaction stays open", () => {
+test("Helia — monthly on Business Free: the day is fixed, the Business Pro notice shows, per transaction stays open", () => {
 	const t = termsAvailability({ ...TERMS, planAllowsMonthly: false, mode: "intervaled_monthly" });
 	assertEquals([t.modeDisabled, t.monthlyOptionDisabled, t.dayDisabled, t.notice], [
 		false,
@@ -401,7 +402,7 @@ Deno.test("Helia — monthly on Business Free: the day is fixed, the Business Pr
 	assertEquals(perTx.hint.includes(ONE_WAY), false);
 });
 
-Deno.test("Atlas — KYB pending on per transaction: monthly cannot be chosen", () => {
+test("Atlas — KYB pending on per transaction: monthly cannot be chosen", () => {
 	const t = termsAvailability({ ...TERMS, kybVerified: false, mode: "per_transaction" });
 	assertEquals([t.modeDisabled, t.monthlyOptionDisabled, t.notice, t.hint], [
 		false,
@@ -411,12 +412,12 @@ Deno.test("Atlas — KYB pending on per transaction: monthly cannot be chosen", 
 	]);
 });
 
-Deno.test("a draft business: the invoicing switch closes (auto-funding and the floor are not terms)", () => {
+test("a draft business: the invoicing switch closes (auto-funding and the floor are not terms)", () => {
 	const t = termsAvailability({ ...TERMS, status: "draft", mode: "per_transaction" });
 	assertEquals([t.modeDisabled, t.dayDisabled, t.notice], [true, true, null]);
 });
 
-Deno.test("the plan gate is said before KYB, as the database refuses", () => {
+test("the plan gate is said before KYB, as the database refuses", () => {
 	const t = termsAvailability({
 		...TERMS,
 		kybVerified: false,
@@ -426,7 +427,7 @@ Deno.test("the plan gate is said before KYB, as the database refuses", () => {
 	assertEquals(t.notice, "entitlement");
 });
 
-Deno.test("the billing right without the footer's Save: the terms are read-only and say why", () => {
+test("the billing right without the footer's Save: the terms are read-only and say why", () => {
 	const t = termsAvailability({ ...TERMS, canSave: false, mode: "intervaled_monthly" });
 	assertEquals([t.modeDisabled, t.monthlyOptionDisabled, t.dayDisabled, t.notice, t.hint], [
 		true,
@@ -451,7 +452,7 @@ Deno.test("the billing right without the footer's Save: the terms are read-only 
 	);
 });
 
-Deno.test("a verified business on Business Pro: everything open", () => {
+test("a verified business on Business Pro: everything open", () => {
 	const t = termsAvailability({ ...TERMS, mode: "intervaled_monthly" });
 	assertEquals([t.modeDisabled, t.monthlyOptionDisabled, t.dayDisabled, t.notice], [
 		false,
@@ -461,7 +462,7 @@ Deno.test("a verified business on Business Pro: everything open", () => {
 	]);
 });
 
-Deno.test("the Business Pro lock is never a dead end: the owner sees plans, anyone else whom to ask", () => {
+test("the Business Pro lock is never a dead end: the owner sees plans, anyone else whom to ask", () => {
 	assertEquals(planWayForward(true), {
 		link: { label: "See plans", href: "/pricing?target=business_pro" },
 		ask: null,
@@ -474,7 +475,7 @@ Deno.test("the Business Pro lock is never a dead end: the owner sees plans, anyo
 // #endregion
 
 // #region Copy
-Deno.test("the billing day picker runs 1st to 28th", () => {
+test("the billing day picker runs 1st to 28th", () => {
 	const options = billingDayOptions();
 	assertEquals(options.length, 28);
 	assertEquals([options[0], options[1], options[2], options[20], options[27]], [
@@ -486,7 +487,7 @@ Deno.test("the billing day picker runs 1st to 28th", () => {
 	]);
 });
 
-Deno.test("the Invoices meta says the billing day from data, and figures are tabular", () => {
+test("the Invoices meta says the billing day from data, and figures are tabular", () => {
 	const view = {
 		invoicingMode: "intervaled_monthly",
 		billingDay: 28,

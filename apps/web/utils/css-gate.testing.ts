@@ -19,6 +19,8 @@
  * reason: a resource path is a name, not a value.
  */
 import { assert } from "@std/assert";
+import { test } from "@projective/testing";
+import { readdirSync, readFileSync } from "node:fs";
 
 // #region Sources
 /** One stylesheet, read for gating. */
@@ -40,13 +42,13 @@ export function stripComments(src: string): string {
 
 /** Every `.css` file directly in `dir`, sorted by name, comments blanked and line endings normalised. */
 export function readSheets(dir: URL): Sheet[] {
-	return [...Deno.readDirSync(dir)]
-		.filter((entry) => entry.isFile && entry.name.endsWith(".css"))
+	return [...readdirSync(dir, { withFileTypes: true })]
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
 		.map((entry) => entry.name)
 		.sort()
 		.map((name) => ({
 			name,
-			css: stripComments(Deno.readTextFileSync(new URL(name, dir)).replace(/\r\n?/g, "\n")),
+			css: stripComments(readFileSync(new URL(name, dir), "utf8").replace(/\r\n?/g, "\n")),
 		}));
 }
 
@@ -55,11 +57,11 @@ export function readFeatureTsx(
 	dir: URL,
 	out: { name: string; src: string }[] = [],
 ): { name: string; src: string }[] {
-	for (const entry of Deno.readDirSync(dir)) {
-		if (entry.isDirectory) readFeatureTsx(new URL(`${entry.name}/`, dir), out);
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) readFeatureTsx(new URL(`${entry.name}/`, dir), out);
 		else if (entry.name.endsWith(".tsx")) {
 			const url = new URL(entry.name, dir);
-			out.push({ name: url.pathname.split("/features/")[1], src: Deno.readTextFileSync(url) });
+			out.push({ name: url.pathname.split("/features/")[1], src: readFileSync(url, "utf8") });
 		}
 	}
 	return out;
@@ -267,7 +269,7 @@ export function registerCommonGates(options: CommonGateOptions): void {
 	const offences = offencesIn(sheets);
 	const pxException = options.pxException ?? (() => false);
 
-	Deno.test(`${label}: no color-mix() against transparent`, () => {
+	test(`${label}: no color-mix() against transparent`, () => {
 		// The acceptance pattern verbatim, plus a paren-balanced read: `[^)]*` stops at the first `)`
 		// inside a nested `var()`, so on its own it misses `color-mix(in srgb, var(--x) 8%, transparent)`.
 		const literal = offences(/color-mix\([^)]*transparent/);
@@ -278,7 +280,7 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		assertNone([...new Set([...literal, ...balanced])], "translucent color-mix() (§B.4.2):");
 	});
 
-	Deno.test(`${label}: no literal font-weight`, () => {
+	test(`${label}: no literal font-weight`, () => {
 		// The longhand, and a weight inside the `font` shorthand (`font: 600 1rem/1.2 …`).
 		assertNone(
 			[
@@ -291,11 +293,11 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		);
 	});
 
-	Deno.test(`${label}: no heading heavier than --fw-semibold`, () => {
+	test(`${label}: no heading heavier than --fw-semibold`, () => {
 		assertNone(offences(/var\(--fw-bold\)/), "--fw-bold on this surface (§A.4):");
 	});
 
-	Deno.test(`${label}: no literal duration outside var()`, () => {
+	test(`${label}: no literal duration outside var()`, () => {
 		assertNone(
 			offences(
 				/\b\d+ms\b|\b\d+(\.\d+)?s\b/,
@@ -306,29 +308,29 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		);
 	});
 
-	Deno.test(`${label}: no hex colour`, () => {
+	test(`${label}: no hex colour`, () => {
 		assertNone(
 			offences(/#[0-9a-f]{3,8}\b/i, undefined, withoutUrls),
 			"hex colour — use a theme token:",
 		);
 	});
 
-	Deno.test(`${label}: no rgb()/rgba()`, () => {
+	test(`${label}: no rgb()/rgba()`, () => {
 		assertNone(offences(/rgba?\(/), "rgb()/rgba() — use a theme token:");
 	});
 
-	Deno.test(`${label}: no backdrop-filter`, () => {
+	test(`${label}: no backdrop-filter`, () => {
 		assertNone(offences(/backdrop-filter/), "backdrop-filter on this surface (§B.4.3):");
 	});
 
-	Deno.test(`${label}: no px breakpoint`, () => {
+	test(`${label}: no px breakpoint`, () => {
 		assertNone(
 			offences(/@media[^{]*\d+px/, (sheet, index) => !pxException(sheet, index)),
 			`px in @media — ${options.pxBreakpointFix ?? "spell the breakpoint in rem"}:`,
 		);
 	});
 
-	Deno.test(`${label}: no outline: none without a ring in the same rule`, () => {
+	test(`${label}: no outline: none without a ring in the same rule`, () => {
 		// `outline: 0` and a zero `outline-width` hide the outline exactly as `none` does. The ring must
 		// be a real `box-shadow` declaration, not a custom property whose name happens to end in one.
 		assertNone(
@@ -343,7 +345,7 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		);
 	});
 
-	Deno.test(`${label}: px literals live only in token declarations`, () => {
+	test(`${label}: px literals live only in token declarations`, () => {
 		assertNone(
 			offences(
 				/(\d*\.?\d+)px\b/,
@@ -356,7 +358,7 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		);
 	});
 
-	Deno.test(`${label}: every reduced-motion rule has both channels`, () => {
+	test(`${label}: every reduced-motion rule has both channels`, () => {
 		const missing: string[] = [];
 		for (const sheet of sheets) {
 			const flat = sheet.css.replace(/\s+/g, " ");
@@ -374,7 +376,7 @@ export function registerCommonGates(options: CommonGateOptions): void {
 		assertNone(missing, 'prefers-reduced-motion rule with no :root[data-motion="reduced"] twin:');
 	});
 
-	Deno.test(`${label}: an opt-in animation stops under the in-app reduced-motion switch`, () => {
+	test(`${label}: an opt-in animation stops under the in-app reduced-motion switch`, () => {
 		// A `no-preference` block runs its animation for everyone whose OS has not asked for reduced
 		// motion — including a reader who switched motion off in the app. Each animated selector must be
 		// scoped out of `:root[data-motion="reduced"]` or reset there.
@@ -430,11 +432,11 @@ export const SKIPPED_DIRS: ReadonlySet<string> = new Set([
 export function walkFiles(root: URL, dir: string, name: RegExp): string[] {
 	const out: string[] = [];
 	const visit = (rel: string) => {
-		for (const entry of Deno.readDirSync(new URL(`${rel}/`, root))) {
+		for (const entry of readdirSync(new URL(`${rel}/`, root), { withFileTypes: true })) {
 			if (SKIPPED_DIRS.has(entry.name)) continue;
 			const path = `${rel}/${entry.name}`;
-			if (entry.isDirectory) visit(path);
-			else if (entry.isFile && name.test(entry.name)) out.push(path);
+			if (entry.isDirectory()) visit(path);
+			else if (entry.isFile() && name.test(entry.name)) out.push(path);
 		}
 	};
 	visit(dir);
@@ -445,7 +447,7 @@ export function walkFiles(root: URL, dir: string, name: RegExp): string[] {
 export function readTreeSheets(root: URL, dirs: string[]): Sheet[] {
 	return dirs.flatMap((dir) => walkFiles(root, dir, /\.css$/)).map((name) => ({
 		name,
-		css: stripComments(Deno.readTextFileSync(new URL(name, root)).replace(/\r\n?/g, "\n")),
+		css: stripComments(readFileSync(new URL(name, root), "utf8").replace(/\r\n?/g, "\n")),
 	}));
 }
 

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { guestCodeMessage, guestLink, type GuestMailRow, guestMessage } from "./guest-mailer.ts";
+import { test } from "@projective/testing";
 
 const ROW: GuestMailRow = {
 	mail_id: "m1",
@@ -15,11 +16,11 @@ const ROW: GuestMailRow = {
 };
 const APP = "https://projective.example/";
 
-Deno.test("guestLink — absolute, on the rsvp page, one slash", () => {
+test("guestLink — absolute, on the rsvp page, one slash", () => {
 	assertEquals(guestLink(APP, "abc"), "https://projective.example/rsvp/abc");
 });
 
-Deno.test("guestMessage — an invitation names the host, the time and the link", () => {
+test("guestMessage — an invitation names the host, the time and the link", () => {
 	const message = guestMessage(ROW, APP);
 	assertEquals(message.to, "guest@example.com");
 	assertEquals(message.subject, "Invitation: Quarterly review");
@@ -29,25 +30,25 @@ Deno.test("guestMessage — an invitation names the host, the time and the link"
 	assert(message.text.includes("Stop these emails"));
 });
 
-Deno.test("guestMessage — a new time asks again, on its own link", () => {
+test("guestMessage — a new time asks again, on its own link", () => {
 	const message = guestMessage({ ...ROW, kind: "moved" }, APP);
 	assertEquals(message.subject, "New time: Quarterly review");
 	assert(message.text.includes("Can you still make it?"));
 	assert(message.text.includes(`/rsvp/${ROW.token}`));
 });
 
-Deno.test("guestMessage — a withdrawal says how to stop these, on a link that does nothing else", () => {
+test("guestMessage — a withdrawal says how to stop these, on a link that does nothing else", () => {
 	const message = guestMessage({ ...ROW, kind: "withdrawn" }, APP);
 	assertEquals(message.subject, "Cancelled: Quarterly review");
 	assert(message.text.includes("Stop these emails"));
 	assert(message.text.includes(`/rsvp/${ROW.token}`));
 });
 
-Deno.test("guestMessage — a host with no name still reads as a sentence", () => {
+test("guestMessage — a host with no name still reads as a sentence", () => {
 	assert(guestMessage({ ...ROW, host_name: null }, APP).text.startsWith("Someone invited you"));
 });
 
-Deno.test("guestCodeMessage — says what it is for and how long it lasts", () => {
+test("guestCodeMessage — says what it is for and how long it lasts", () => {
 	const message = guestCodeMessage("guest@example.com", "Quarterly review", "123456");
 	assertEquals(message.subject, "Your code for Quarterly review");
 	assert(message.text.includes("123456"));

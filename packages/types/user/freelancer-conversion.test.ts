@@ -4,15 +4,16 @@ import {
 	FreelancerConversionResultSchema,
 	MAX_STARTER_SKILLS,
 } from "./freelancer-conversion.ts";
+import { test } from "@projective/testing";
 
 const slugs = (n: number) => Array.from({ length: n }, (_, i) => `skill-${i + 1}`);
 
-Deno.test("EnableFreelancerInput — one to ten known-shape slugs are accepted", () => {
+test("EnableFreelancerInput — one to ten known-shape slugs are accepted", () => {
 	assert(EnableFreelancerInputSchema.safeParse({ skills: ["figma"] }).success);
 	assert(EnableFreelancerInputSchema.safeParse({ skills: slugs(MAX_STARTER_SKILLS) }).success);
 });
 
-Deno.test("EnableFreelancerInput — an empty list and an eleventh skill are refused", () => {
+test("EnableFreelancerInput — an empty list and an eleventh skill are refused", () => {
 	assertEquals(EnableFreelancerInputSchema.safeParse({ skills: [] }).success, false);
 	assertEquals(
 		EnableFreelancerInputSchema.safeParse({ skills: slugs(MAX_STARTER_SKILLS + 1) }).success,
@@ -21,18 +22,18 @@ Deno.test("EnableFreelancerInput — an empty list and an eleventh skill are ref
 	assertEquals(EnableFreelancerInputSchema.safeParse({}).success, false);
 });
 
-Deno.test("EnableFreelancerInput — free text is not a slug", () => {
+test("EnableFreelancerInput — free text is not a slug", () => {
 	for (const bad of ["Motion Design", "ux_research", "-figma", "figma-", "a--b", ""]) {
 		assertEquals(EnableFreelancerInputSchema.safeParse({ skills: [bad] }).success, false, bad);
 	}
 });
 
-Deno.test("EnableFreelancerInput — slugs are normalised and de-duplicated in order", () => {
+test("EnableFreelancerInput — slugs are normalised and de-duplicated in order", () => {
 	const parsed = EnableFreelancerInputSchema.parse({ skills: [" Figma ", "ux", "figma"] });
 	assertEquals(parsed.skills, ["figma", "ux"]);
 });
 
-Deno.test("FreelancerConversionResult — the RPC's answer, camel-cased", () => {
+test("FreelancerConversionResult — the RPC's answer, camel-cased", () => {
 	const ok = FreelancerConversionResultSchema.safeParse({
 		freelancerProfileId: "2bdebf14-f7dc-40af-acd8-fe22cb9916fd",
 		handle: "theo",

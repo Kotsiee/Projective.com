@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { formatMoney, splitMoney } from "./currency-store.ts";
+import { test } from "@projective/testing";
 
 /**
  * Tests for {@link splitMoney} — the split that lets a figure de-emphasise its minor units without
@@ -11,7 +12,7 @@ import { formatMoney, splitMoney } from "./currency-store.ts";
  * cases deliberately cross those axes rather than sampling one of them.
  */
 
-Deno.test("splitMoney — a prefix-symbol 2dp amount splits into symbol / major / minor", () => {
+test("splitMoney — a prefix-symbol 2dp amount splits into symbol / major / minor", () => {
 	assertEquals(splitMoney("£1,246.29", "GBP"), {
 		symbol: "£",
 		major: "1,246",
@@ -20,7 +21,7 @@ Deno.test("splitMoney — a prefix-symbol 2dp amount splits into symbol / major 
 	});
 });
 
-Deno.test("splitMoney — a zero-decimal currency has no minor run", () => {
+test("splitMoney — a zero-decimal currency has no minor run", () => {
 	// The trap: `,362` is a thousands group, not 2dp. Keying off `currencyExponent` rather than
 	// "the last separator" is what stops ¥14,362 rendering as ¥14 with a raised 362.
 	assertEquals(splitMoney("JP¥14,362", "JPY"), {
@@ -31,7 +32,7 @@ Deno.test("splitMoney — a zero-decimal currency has no minor run", () => {
 	});
 });
 
-Deno.test("splitMoney — a comma-decimal locale splits on the comma, not the dot", () => {
+test("splitMoney — a comma-decimal locale splits on the comma, not the dot", () => {
 	// de-DE: dots group, the comma is the decimal. The mirror image of the GBP case.
 	assertEquals(splitMoney("1.234,56 €", "EUR"), {
 		symbol: "",
@@ -41,7 +42,7 @@ Deno.test("splitMoney — a comma-decimal locale splits on the comma, not the do
 	});
 });
 
-Deno.test("splitMoney — a suffixed currency keeps its trailing run out of the number", () => {
+test("splitMoney — a suffixed currency keeps its trailing run out of the number", () => {
 	assertEquals(splitMoney("348.58 AED", "AED"), {
 		symbol: "",
 		major: "348",
@@ -50,13 +51,13 @@ Deno.test("splitMoney — a suffixed currency keeps its trailing run out of the 
 	});
 });
 
-Deno.test("splitMoney — an unparseable string returns itself, rendering as if unsplit", () => {
+test("splitMoney — an unparseable string returns itself, rendering as if unsplit", () => {
 	// The wallet renders an em dash for an absent figure. It must survive untouched rather than
 	// throwing or being silently emptied.
 	assertEquals(splitMoney("—", "GBP"), { symbol: "", major: "—", minor: null, suffix: "" });
 });
 
-Deno.test("splitMoney — reassembling the parts reproduces the input exactly, for every offerable currency", () => {
+test("splitMoney — reassembling the parts reproduces the input exactly, for every offerable currency", () => {
 	// The invariant that matters: the split is lossless. If it were not, a figure would render with a
 	// character missing and nothing would catch it — the parts are re-joined by the DOM, not by code.
 	const codes = ["GBP", "USD", "EUR", "JPY", "AED", "INR", "CHF", "ZAR", "NGN", "SGD"];

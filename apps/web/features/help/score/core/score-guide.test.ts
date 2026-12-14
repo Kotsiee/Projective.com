@@ -6,6 +6,8 @@ import {
 	BUSINESS_READINESS_GUIDE,
 	scoreGuide,
 } from "./score-guide.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * `/help/discovery-score`'s model (Decision #716): every number the page quotes is one the scores
@@ -13,14 +15,15 @@ import {
  */
 
 // #region The business steps, pinned to the SQL
-const SQL = Deno.readTextFileSync(
+const SQL = readFileSync(
 	new URL(
 		"../../../../../../supabase/migrations/00001020_functions_org_entities.sql",
 		import.meta.url,
 	),
+	"utf8",
 ).replace(/\r\n/g, "\n");
 
-Deno.test("BUSINESS_READINESS_GUIDE — each row is org.fn_compute_business_setup_score's own (key, label, points, phase)", () => {
+test("BUSINESS_READINESS_GUIDE — each row is org.fn_compute_business_setup_score's own (key, label, points, phase)", () => {
 	const start = SQL.indexOf("FUNCTION org.fn_compute_business_setup_score");
 	assert(start >= 0, "the function is in 00001020");
 	const body = SQL.slice(start, SQL.indexOf("$$;", start));
@@ -54,7 +57,7 @@ Deno.test("BUSINESS_READINESS_GUIDE — each row is org.fn_compute_business_setu
 // #endregion
 
 // #region The page's figures
-Deno.test("scoreGuide — each score's points add up to its scale", () => {
+test("scoreGuide — each score's points add up to its scale", () => {
 	const g = scoreGuide();
 	const setup = (phases: { points: number }[]) => phases.reduce((sum, p) => sum + p.points, 0);
 	assertEquals(setup(g.personal.phases), g.setupMax);
@@ -67,7 +70,7 @@ Deno.test("scoreGuide — each score's points add up to its scale", () => {
 	}
 });
 
-Deno.test("scoreGuide — the four phases in order, the 50-point rails bar, the tiers", () => {
+test("scoreGuide — the four phases in order, the 50-point rails bar, the tiers", () => {
 	const g = scoreGuide();
 	assertEquals(
 		g.journey.map((p) => `${p.phase} ${p.label}`),
@@ -82,7 +85,7 @@ Deno.test("scoreGuide — the four phases in order, the 50-point rails bar, the 
 	]);
 });
 
-Deno.test("scoreGuide — a person starts at Account, a team at Phase 2, a business at Profile & trust", () => {
+test("scoreGuide — a person starts at Account, a team at Phase 2, a business at Profile & trust", () => {
 	const g = scoreGuide();
 	assertEquals(g.personal.phases.map((p) => p.phase), ["Phase 1", "Phase 2", "Phase 3"]);
 	assertEquals(g.team.phases.map((p) => p.phase), ["Phase 2", "Phase 3"]);
@@ -116,7 +119,7 @@ Deno.test("scoreGuide — a person starts at Account, a team at Phase 2, a busin
 	]);
 });
 
-Deno.test("scoreGuide — the sections carry the anchors the modals' footer links open", () => {
+test("scoreGuide — the sections carry the anchors the modals' footer links open", () => {
 	const g = scoreGuide();
 	assertEquals([g.personal.anchor, g.team.anchor, g.business.anchor], [
 		"personal",
@@ -125,7 +128,7 @@ Deno.test("scoreGuide — the sections carry the anchors the modals' footer link
 	]);
 });
 
-Deno.test("scoreGuide — the habits name the signals they earn", () => {
+test("scoreGuide — the habits name the signals they earn", () => {
 	const g = scoreGuide();
 	assertEquals(g.habits.map((h) => [h.id, h.pointsLabel]), [
 		["showcase", "up to +17 pts"],

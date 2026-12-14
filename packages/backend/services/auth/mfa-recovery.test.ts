@@ -10,6 +10,7 @@ import {
 	startRecovery,
 } from "./mfa-recovery.ts";
 import { twoStepRecoveryMessage } from "../mail/two-step-recovery-mailer.ts";
+import { test } from "@projective/testing";
 
 /**
  * Recovery when an authenticator is lost (Decision #612 (A)): the password, then a code mailed to
@@ -37,7 +38,7 @@ function ports(overrides: Partial<RecoveryPorts> = {}): RecoveryPorts & { record
 // #endregion
 
 // #region The sealed code
-Deno.test("recovery: the right code, for the same account, inside ten minutes, checks out", async () => {
+test("recovery: the right code, for the same account, inside ten minutes, checks out", async () => {
 	const sealed = await sealRecoveryCode(KEY, USER, "042913", NOW);
 	assertEquals(sealed.includes("042913"), false);
 	assertEquals(await checkRecoveryCode(KEY, sealed, USER, "042913", NOW + 60), "ok");
@@ -48,7 +49,7 @@ Deno.test("recovery: the right code, for the same account, inside ten minutes, c
 	);
 });
 
-Deno.test("recovery: another account, another key or a tampered cookie proves nothing", async () => {
+test("recovery: another account, another key or a tampered cookie proves nothing", async () => {
 	const sealed = await sealRecoveryCode(KEY, USER, "042913", NOW);
 	assertEquals(await checkRecoveryCode(KEY, sealed, "someone-else", "042913", NOW), "invalid");
 	const otherKey = await recoveryKey("a-different-secret");
@@ -60,7 +61,7 @@ Deno.test("recovery: another account, another key or a tampered cookie proves no
 	assertEquals(await checkRecoveryCode(KEY, `${head}`, USER, "042913", NOW), "invalid");
 });
 
-Deno.test("recovery: codes are six digits, and an out-of-range draw is redrawn, never folded", () => {
+test("recovery: codes are six digits, and an out-of-range draw is redrawn, never folded", () => {
 	const draws = [0xffff_ffff, 1_234_567];
 	const code = newRecoveryCode((buffer) => {
 		buffer[0] = draws.shift()!;
@@ -72,7 +73,7 @@ Deno.test("recovery: codes are six digits, and an out-of-range draw is redrawn, 
 // #endregion
 
 // #region The flow
-Deno.test("recovery: a wrong password sends nothing", async () => {
+test("recovery: a wrong password sends nothing", async () => {
 	let sent = false;
 	const result = await startRecovery(
 		ports({
@@ -88,7 +89,7 @@ Deno.test("recovery: a wrong password sends nothing", async () => {
 	assertEquals([result.status, typeof result.errors?.password, sent], [422, "string", false]);
 });
 
-Deno.test("recovery: an account without two-step verification has nothing to reset", async () => {
+test("recovery: an account without two-step verification has nothing to reset", async () => {
 	const result = await startRecovery(
 		ports({ account: () => Promise.resolve({ email: "ada@example.com", twoStep: false }) }),
 		{ password: "right" },
@@ -97,7 +98,7 @@ Deno.test("recovery: an account without two-step verification has nothing to res
 	assertEquals(result.status, 409);
 });
 
-Deno.test("recovery: the password then the code record ONE request carrying both proofs", async () => {
+test("recovery: the password then the code record ONE request carrying both proofs", async () => {
 	const p = ports();
 	const started = await startRecovery(p, { password: "right" }, "111111");
 	assertEquals([started.ok, started.data?.delivery], [true, "sent"]);
@@ -109,7 +110,7 @@ Deno.test("recovery: the password then the code record ONE request carrying both
 	assertEquals((await confirmRecovery(p, "expired")).status, 410);
 });
 
-Deno.test("recovery: the email says what the code is for, and what to do if it wasn't you", () => {
+test("recovery: the email says what the code is for, and what to do if it wasn't you", () => {
 	const mail = twoStepRecoveryMessage("ada@example.com", "042913", "https://projective.test/");
 	assertStringIncludes(mail.text, "042913");
 	assertStringIncludes(mail.text, "10 minutes");

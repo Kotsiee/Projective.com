@@ -6,6 +6,7 @@ import {
 	assetMediaSrcset,
 	assetPlaceholder,
 } from "./asset-media.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ASSET_ID = "8b0c5a3e-1f2d-4c6b-9a7e-2d3f4a5b6c7d";
@@ -25,28 +26,28 @@ function ref(overrides: Partial<AssetMediaRef> = {}): AssetMediaRef {
 // #endregion
 
 // #region assetMediaSrc
-Deno.test("assetMediaSrc reads a stored image's tier through the proxy", () => {
+test("assetMediaSrc reads a stored image's tier through the proxy", () => {
 	assertEquals(assetMediaSrc(ref(), "sm"), `/api/media/proxy/${ASSET_ID}?tier=sm`);
 	assertEquals(assetMediaSrc(ref(), "md"), `/api/media/proxy/${ASSET_ID}?tier=md`);
 });
 
-Deno.test("assetMediaSrc defaults to the original through the proxy", () => {
+test("assetMediaSrc defaults to the original through the proxy", () => {
 	assertEquals(assetMediaSrc(ref()), `/api/media/proxy/${ASSET_ID}`);
 	assertEquals(assetMediaSrc(ref(), "original"), `/api/media/proxy/${ASSET_ID}`);
 });
 
-Deno.test("assetMediaSrc prefers assetId over the row id", () => {
+test("assetMediaSrc prefers assetId over the row id", () => {
 	const row = ref({ id: LINK_ID, assetId: ASSET_ID });
 	assertEquals(assetMediaSrc(row, "sm"), `/api/media/proxy/${ASSET_ID}?tier=sm`);
 	assertEquals(assetMediaSrc(ref({ assetId: null }), "sm"), `/api/media/proxy/${ASSET_ID}?tier=sm`);
 });
 
-Deno.test("assetMediaSrc carries an explicit share slug", () => {
+test("assetMediaSrc carries an explicit share slug", () => {
 	assertEquals(assetMediaSrc(ref(), "sm", "abc"), `/api/media/proxy/${ASSET_ID}?tier=sm&share=abc`);
 	assertEquals(assetMediaSrc(ref(), "original", "abc"), `/api/media/proxy/${ASSET_ID}?share=abc`);
 });
 
-Deno.test("assetMediaSrc inherits the share slug from the row's own address unless told none", () => {
+test("assetMediaSrc inherits the share slug from the row's own address unless told none", () => {
 	const shared = ref({ url: `/api/files/object/${ASSET_ID}?share=s1`, thumbnailUrl: null });
 	assertEquals(assetMediaSrc(shared, "sm"), `/api/media/proxy/${ASSET_ID}?tier=sm&share=s1`);
 	assertEquals(assetMediaSrc(shared, "sm", null), `/api/media/proxy/${ASSET_ID}?tier=sm`);
@@ -54,7 +55,7 @@ Deno.test("assetMediaSrc inherits the share slug from the row's own address unle
 	assertEquals(assetMediaSrc(external, "sm"), `/api/media/proxy/${ASSET_ID}?tier=sm`);
 });
 
-Deno.test("assetMediaSrc keeps a video's poster for a tier and proxies its original", () => {
+test("assetMediaSrc keeps a video's poster for a tier and proxies its original", () => {
 	const poster = "data:image/jpeg;base64,AAAA";
 	const video = ref({ kind: "video", thumbnailUrl: poster });
 	assertEquals(assetMediaSrc(video, "sm"), poster);
@@ -62,7 +63,7 @@ Deno.test("assetMediaSrc keeps a video's poster for a tier and proxies its origi
 	assertEquals(assetMediaSrc(ref({ kind: "video", thumbnailUrl: null }), "sm"), null);
 });
 
-Deno.test("assetMediaSrc falls back to the producer's URLs without stored bytes", () => {
+test("assetMediaSrc falls back to the producer's URLs without stored bytes", () => {
 	const fixture = ref({
 		id: "fx-file-1",
 		url: "https://images.example/a.jpg",
@@ -84,7 +85,7 @@ Deno.test("assetMediaSrc falls back to the producer's URLs without stored bytes"
 	assertEquals(assetMediaSrc(drive, "sm"), "https://drive.example/t.png");
 });
 
-Deno.test("assetMediaSrc never borrows a link's page URL as a picture", () => {
+test("assetMediaSrc never borrows a link's page URL as a picture", () => {
 	const link = ref({
 		source: "link",
 		kind: "image",
@@ -94,7 +95,7 @@ Deno.test("assetMediaSrc never borrows a link's page URL as a picture", () => {
 	assertEquals(assetMediaSrc(link, "sm"), null);
 });
 
-Deno.test("assetMediaSrc treats '#' and blank addresses as nothing", () => {
+test("assetMediaSrc treats '#' and blank addresses as nothing", () => {
 	const doc = ref({ id: "fx-doc", kind: "doc", url: "#", thumbnailUrl: "  " });
 	assertEquals(assetMediaSrc(doc, "sm"), null);
 	assertEquals(assetMediaSrc(doc), null);
@@ -102,7 +103,7 @@ Deno.test("assetMediaSrc treats '#' and blank addresses as nothing", () => {
 // #endregion
 
 // #region assetMediaSrcset
-Deno.test("assetMediaSrcset lists the three library tiers for a stored raster image", () => {
+test("assetMediaSrcset lists the three library tiers for a stored raster image", () => {
 	assertEquals(
 		assetMediaSrcset(ref({ ext: "png" })),
 		[
@@ -113,12 +114,12 @@ Deno.test("assetMediaSrcset lists the three library tiers for a stored raster im
 	);
 });
 
-Deno.test("assetMediaSrcset scopes every candidate to the share slug", () => {
+test("assetMediaSrcset scopes every candidate to the share slug", () => {
 	const set = assetMediaSrcset(ref(), "s1") ?? "";
 	assertEquals(set.split(", ").every((c) => c.includes("&share=s1 ")), true);
 });
 
-Deno.test("assetMediaSrcset is null for vectors, non-images and unstored rows", () => {
+test("assetMediaSrcset is null for vectors, non-images and unstored rows", () => {
 	assertEquals(assetMediaSrcset(ref({ ext: "SVG" })), null);
 	assertEquals(assetMediaSrcset(ref({ kind: "video" })), null);
 	assertEquals(assetMediaSrcset(ref({ id: "fx-file-1" })), null);
@@ -128,7 +129,7 @@ Deno.test("assetMediaSrcset is null for vectors, non-images and unstored rows", 
 // #endregion
 
 // #region assetPlaceholder
-Deno.test("assetPlaceholder lifts an image's hash and average tone", () => {
+test("assetPlaceholder lifts an image's hash and average tone", () => {
 	const metadata = AssetMetadataSchema.parse({
 		version: 1,
 		source: "server",
@@ -148,7 +149,7 @@ Deno.test("assetPlaceholder lifts an image's hash and average tone", () => {
 	});
 });
 
-Deno.test("assetPlaceholder is undefined without metadata", () => {
+test("assetPlaceholder is undefined without metadata", () => {
 	assertEquals(assetPlaceholder({}), undefined);
 	assertEquals(assetPlaceholder({ metadata: null }), undefined);
 });

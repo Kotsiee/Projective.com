@@ -8,9 +8,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { ExperienceEditSchema } from "./edit.ts";
 import { DataExportProfileSchema } from "../org/data-export-archive.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000011_tables_org.sql";
 const FUNCTIONS_SQL = "supabase/migrations/00001040_functions_org_profiles.sql";
@@ -35,7 +37,7 @@ function issue(row: Record<string, unknown>): [string, string] | null {
 
 // #region Zod
 
-Deno.test("a role's months are optional integers 1–12", () => {
+test("a role's months are optional integers 1–12", () => {
 	assertEquals(issue(ROLE), null);
 	assertEquals(issue({ ...ROLE, startMonth: null, endMonth: null }), null);
 	assertEquals(issue({ ...ROLE, startMonth: 1, endYear: "2020", endMonth: 12 }), null);
@@ -46,11 +48,11 @@ Deno.test("a role's months are optional integers 1–12", () => {
 	assertEquals(issue({ ...ROLE, startMonth: "3" })?.[0], "startMonth");
 });
 
-Deno.test("an end month needs an end year, and the refusal sits under the year", () => {
+test("an end month needs an end year, and the refusal sits under the year", () => {
 	assertEquals(issue({ ...ROLE, endMonth: 6 }), ["endYear", "Add the year this role ended."]);
 });
 
-Deno.test("within one year the end month can't precede the start month", () => {
+test("within one year the end month can't precede the start month", () => {
 	const sameYear = { ...ROLE, startMonth: 6, endYear: "2019" };
 	assertEquals(issue({ ...sameYear, endMonth: 3 }), [
 		"endYear",
@@ -64,7 +66,7 @@ Deno.test("within one year the end month can't precede the start month", () => {
 	assertEquals(issue({ ...ROLE, endYear: "2019", endMonth: 3 }), null);
 });
 
-Deno.test("a year-only end before the start is still refused, now as a date", () => {
+test("a year-only end before the start is still refused, now as a date", () => {
 	assertEquals(issue({ ...ROLE, endYear: "2018" }), [
 		"endYear",
 		"The end date can't be before the start date.",
@@ -75,7 +77,7 @@ Deno.test("a year-only end before the start is still refused, now as a date", ()
 
 // #region SQL agreement
 
-Deno.test("the columns are nullable smallints with the three named CHECKs", () => {
+test("the columns are nullable smallints with the three named CHECKs", () => {
 	const sql = read(TABLES_SQL);
 	const table = sql.slice(sql.indexOf("CREATE TABLE org.experience_entries ("));
 	const create = table.slice(0, table.indexOf(");"));
@@ -95,7 +97,7 @@ Deno.test("the columns are nullable smallints with the three named CHECKs", () =
 	);
 });
 
-Deno.test("the save door reads, checks and writes both months", () => {
+test("the save door reads, checks and writes both months", () => {
 	const save = body(FUNCTIONS_SQL, "org.fn_save_profile");
 	assertStringIncludes(save, "v_item -> 'start_month'");
 	assertStringIncludes(save, "v_item -> 'end_month'");
@@ -110,7 +112,7 @@ Deno.test("the save door reads, checks and writes both months", () => {
 	);
 });
 
-Deno.test("the profile read and the data export carry both months", () => {
+test("the profile read and the data export carry both months", () => {
 	const view = body(FUNCTIONS_SQL, "org.get_profile_experience");
 	assertStringIncludes(view, "'start_month', e.start_month");
 	assertStringIncludes(view, "'end_month', e.end_month");
@@ -119,7 +121,7 @@ Deno.test("the profile read and the data export carry both months", () => {
 	assertStringIncludes(exported, "'end_month', x.end_month");
 });
 
-Deno.test("the archive keeps an exported role's months", () => {
+test("the archive keeps an exported role's months", () => {
 	const file = DataExportProfileSchema.parse({
 		account: null,
 		profile: null,

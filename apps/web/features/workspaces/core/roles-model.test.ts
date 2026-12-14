@@ -87,6 +87,8 @@ import {
 	toggleRoleCap,
 	VIEW_LOCK,
 } from "./roles-model.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The Roles module's rules (Decision #320, rebuilding Teams work order C3): the four capability
@@ -201,14 +203,14 @@ const TEAM_CAP: RoleCapContext = {
 
 const KINDS: WorkspaceKind[] = ["team", "business"];
 
-Deno.test("domains: every capability sits in exactly one of the four domains", () => {
+test("domains: every capability sits in exactly one of the four domains", () => {
 	assertEquals(CAPABILITY_GROUPS.map((g) => g.key), ["people", "work", "money", "admin"]);
 	const listed = CAPABILITY_GROUPS.flatMap((g) => g.capabilities);
 	assertEquals(listed.length, new Set(listed).size, "a capability in two domains");
 	assertEquals([...listed].sort(), [...CapabilityEnum.options].sort(), "a capability in no domain");
 });
 
-Deno.test("domains: worded for the kind — a team delivers from a vault, a business buys from a wallet", () => {
+test("domains: worded for the kind — a team delivers from a vault, a business buys from a wallet", () => {
 	assertEquals(capabilityGroupsFor("team").map((g) => g.title), [
 		"People & access",
 		"Projects & delivery",
@@ -228,7 +230,7 @@ Deno.test("domains: worded for the kind — a team delivers from a vault, a busi
 // #endregion
 
 // #region Roster
-Deno.test("roster: presets most-privileged first, then custom roles in the server's order", () => {
+test("roster: presets most-privileged first, then custom roles in the server's order", () => {
 	assertEquals(orderedRoles(ROLES).map((r) => r.id), [
 		"r-owner",
 		"r-admin",
@@ -261,7 +263,7 @@ Deno.test("roster: presets most-privileged first, then custom roles in the serve
 	assertEquals(rosterSections([byId("r-owner")], {})[1].rows, []);
 });
 
-Deno.test("roster: a role with no written summary says what it allows, on its kind", () => {
+test("roster: a role with no written summary says what it allows, on its kind", () => {
 	const line = (capabilities: WorkspaceCapability[], summary = "  ") =>
 		roleSummaryLine({ summary, preset: null, capabilities }, "team");
 	assertEquals(line([]), "No permissions yet — a seat and nothing more.");
@@ -285,7 +287,7 @@ Deno.test("roster: a role with no written summary says what it allows, on its ki
 	);
 });
 
-Deno.test("roster: opens on the first custom role, else the first preset below the owner", () => {
+test("roster: opens on the first custom role, else the first preset below the owner", () => {
 	assertEquals(initialRoleId(ROLES), "r-designer");
 	assertEquals(initialRoleId(ROLES.filter((r) => r.preset !== null)), "r-admin");
 	assertEquals(initialRoleId([byId("r-owner")]), "r-owner");
@@ -322,7 +324,7 @@ function canvasFor(
 /** Every row of a canvas, in order. */
 const rowsOf = (canvas: ReturnType<typeof canvasFor>) => canvas.domains.flatMap((d) => d.rows);
 
-Deno.test("canvas: exactly the capabilities the kind renders, in its domains — imported, never re-listed", () => {
+test("canvas: exactly the capabilities the kind renders, in its domains — imported, never re-listed", () => {
 	for (const kind of KINDS) {
 		const roles = [role("x-custom", null, "member", [], "Custom", 0)];
 		const canvas = canvasFor("x-custom", viewer("owner", kind), { roles });
@@ -342,7 +344,7 @@ Deno.test("canvas: exactly the capabilities the kind renders, in its domains —
 	assert(team.includes("manage_billing"), "a team renders manage_billing");
 });
 
-Deno.test("canvas: every row says what it does; a consequential one says its consequence and is flagged", () => {
+test("canvas: every row says what it does; a consequential one says its consequence and is flagged", () => {
 	for (const kind of KINDS) {
 		for (const cap of capabilitiesForKind(kind)) {
 			const line = capabilityLine(cap, kind);
@@ -356,7 +358,7 @@ Deno.test("canvas: every row says what it does; a consequential one says its con
 	}
 });
 
-Deno.test("canvas: on follows the draft; the owner holds everything; a rule shows only while on", () => {
+test("canvas: on follows the draft; the owner holds everything; a rule shows only while on", () => {
 	const designer = canvasFor("r-designer");
 	assertEquals(
 		rowsOf(designer).filter((r) => r.on).map((r) => r.capability),
@@ -390,7 +392,7 @@ Deno.test("canvas: on follows the draft; the owner holds everything; a rule show
 	assert(rowsOf(owner).every((r) => r.on && r.rule === null));
 });
 
-Deno.test("canvas: a preset, a role not below the viewer, or no Change roles — read-only, said once", () => {
+test("canvas: a preset, a role not below the viewer, or no Change roles — read-only, said once", () => {
 	const owner = viewer("owner");
 	assertEquals(roleLock(byId("r-admin"), owner), PRESET_LOCK);
 	assertStrictEquals(roleLock(byId("r-designer"), owner), null);
@@ -422,7 +424,7 @@ Deno.test("canvas: a preset, a role not below the viewer, or no Change roles —
 	assert(PRESET_LOCK.includes("Clone"), "the preset's sentence names its way out");
 });
 
-Deno.test("canvas: on a role the viewer may edit, a row they may not grant says why", () => {
+test("canvas: on a role the viewer may edit, a row they may not grant says why", () => {
 	const lead = {
 		...viewer("lead"),
 		caps: [...LEAD_CAPS, "manage_roles" as const],
@@ -459,7 +461,7 @@ Deno.test("canvas: on a role the viewer may edit, a row they may not grant says 
 	);
 });
 
-Deno.test("canvas: the header's meta names the role's kind and rank, its holders, its reach and an edit", () => {
+test("canvas: the header's meta names the role's kind and rank, its holders, its reach and an edit", () => {
 	assertEquals(canvasMeta(byId("r-admin"), { allowed: 12, total: 14 }, false), [
 		"Preset role",
 		"1 member",
@@ -476,7 +478,7 @@ Deno.test("canvas: the header's meta names the role's kind and rank, its holders
 // #endregion
 
 // #region Cells
-Deno.test("cell locks: anything on may be taken away; off needs the grant, and never a reserved right", () => {
+test("cell locks: anything on may be taken away; off needs the grant, and never a reserved right", () => {
 	const lead = viewer("lead");
 	// On: always removable, even what the viewer lacks.
 	assertStrictEquals(cellLock("withdraw_funds", true, lead), null);
@@ -497,7 +499,7 @@ Deno.test("cell locks: anything on may be taken away; off needs the grant, and n
 	assert(mayGrantToRole("spend_funds", owner));
 });
 
-Deno.test("cell locks: while a write is in flight every editable row waits, and says so", () => {
+test("cell locks: while a write is in flight every editable row waits, and says so", () => {
 	const owner = viewer("owner");
 	assertEquals(cellLock("view_analytics", true, owner, true), BUSY_LOCK);
 	assertEquals(cellLock("view_analytics", false, owner, true), BUSY_LOCK);
@@ -506,7 +508,7 @@ Deno.test("cell locks: while a write is in flight every editable row waits, and 
 // #endregion
 
 // #region Draft
-Deno.test("draft: a toggle adds or removes in canonical order; toggling back leaves nothing to save", () => {
+test("draft: a toggle adds or removes in canonical order; toggling back leaves nothing to save", () => {
 	const designer = byId("r-designer");
 	const once = toggleRoleCap({}, designer, "invite_members");
 	assertEquals(once["r-designer"], ["invite_members", "publish_listings", "view_analytics"]);
@@ -518,7 +520,7 @@ Deno.test("draft: a toggle adds or removes in canonical order; toggling back lea
 	assertEquals(removed["r-designer"], ["publish_listings"]);
 });
 
-Deno.test("draft: presets never count as dirty, and a role the detail dropped is pruned", () => {
+test("draft: presets never count as dirty, and a role the detail dropped is pruned", () => {
 	const draft: RoleDraft = {
 		"r-admin": [],
 		"r-gone": ["view_analytics"],
@@ -530,7 +532,7 @@ Deno.test("draft: presets never count as dirty, and a role the detail dropped is
 // #endregion
 
 // #region Save
-Deno.test("save: one write per edited custom role, keeping its name, summary and rank", () => {
+test("save: one write per edited custom role, keeping its name, summary and rank", () => {
 	let draft = toggleRoleCap({}, byId("r-designer"), "manage_projects");
 	draft = toggleRoleCap(draft, byId("r-treasurer"), "view_analytics");
 	const plan = roleSavePlan(ROLES, draft, viewer("owner"));
@@ -547,7 +549,7 @@ Deno.test("save: one write per edited custom role, keeping its name, summary and
 	});
 });
 
-Deno.test("save: a role still allowing what the viewer can't grant is held back with its reason", () => {
+test("save: a role still allowing what the viewer can't grant is held back with its reason", () => {
 	// An admin edits Treasurer (base admin) but it still allows withdraw_funds, which they lack.
 	const admin = viewer("admin");
 	const draft = toggleRoleCap(
@@ -569,7 +571,7 @@ Deno.test("save: a role still allowing what the viewer can't grant is held back 
 // #endregion
 
 // #region Role actions
-Deno.test("actions: none on a preset or without manage_roles; Edit details only on an editable role", () => {
+test("actions: none on a preset or without manage_roles; Edit details only on an editable role", () => {
 	const owner = viewer("owner");
 	assertEquals(roleActionRows(byId("r-admin"), owner, []), []);
 	assertEquals(roleActionRows(byId("r-designer"), { ...owner, canManage: false }, []), []);
@@ -609,7 +611,7 @@ Deno.test("actions: none on a preset or without manage_roles; Edit details only 
 	assertStrictEquals(roleActionRows(byId("r-designer"), owner, [])[0].hint, null);
 });
 
-Deno.test("archive: refused with the count and the reason while anybody holds or is offered the role", () => {
+test("archive: refused with the count and the reason while anybody holds or is offered the role", () => {
 	assertEquals(
 		archiveBlock({ memberCount: 3 }, 0),
 		"3 members hold this role — move them all to another role first.",
@@ -641,7 +643,7 @@ Deno.test("archive: refused with the count and the reason while anybody holds or
 	}
 });
 
-Deno.test("archive: the detail's own invitation count wins — a role manager may read no queue", () => {
+test("archive: the detail's own invitation count wins — a role manager may read no queue", () => {
 	const scout = { ...role("r-scout", null, "member", [], "Scout", 0), pendingInvites: 2 };
 	// A manage_roles holder without invite_members reads an empty queue, but the count is theirs.
 	assertEquals(pendingInvitesFor(scout, []), 2);
@@ -657,7 +659,7 @@ Deno.test("archive: the detail's own invitation count wins — a role manager ma
 	assertEquals(pendingInvitesFor(legacy, [invite("i1", "r-scout")]), 1);
 });
 
-Deno.test("actions: Archive is refused in place, never hidden — free, it says nothing extra", () => {
+test("actions: Archive is refused in place, never hidden — free, it says nothing extra", () => {
 	const held = role("r-held", null, "member", ["view_analytics"], "Held", 2);
 	const archive = roleActionRows(held, viewer("owner"), []).at(-1)!;
 	assertEquals(archive, {
@@ -673,7 +675,7 @@ Deno.test("actions: Archive is refused in place, never hidden — free, it says 
 // #endregion
 
 // #region Role editor
-Deno.test("templates: Contributor is data — base member, view_analytics, team only", () => {
+test("templates: Contributor is data — base member, view_analytics, team only", () => {
 	const contributor = ROLE_TEMPLATES.find((t) => t.key === "contributor");
 	assertEquals(contributor?.basePreset, "member");
 	assertEquals(contributor?.capabilities, ["view_analytics"]);
@@ -706,7 +708,7 @@ Deno.test("templates: Contributor is data — base member, view_analytics, team 
 /** A business's admin preset, as the business kind renders it. */
 const BUSINESS_ADMIN = presetCapabilities("admin", "business");
 
-Deno.test("templates: a business offers Project Manager and Observer — data, never presets (#230 (b))", () => {
+test("templates: a business offers Project Manager and Observer — data, never presets (#230 (b))", () => {
 	assertEquals(templatesForKind("business").map((t) => t.key), ["project_manager", "observer"]);
 	const pm = ROLE_TEMPLATES.find((t) => t.key === "project_manager")!;
 	const observer = ROLE_TEMPLATES.find((t) => t.key === "observer")!;
@@ -768,7 +770,7 @@ const SUMMARY_NAMES: Readonly<Record<string, RegExp>> = {
 	archive_entity: /\barchiv/i,
 };
 
-Deno.test("templates: a summary names every consequential right its template carries", () => {
+test("templates: a summary names every consequential right its template carries", () => {
 	assertEquals(Object.keys(SUMMARY_NAMES).sort(), [...CONSEQUENTIAL].sort(), "one rule each");
 	for (const t of ROLE_TEMPLATES) {
 		for (const c of t.capabilities.filter((c) => CONSEQUENTIAL.includes(c))) {
@@ -781,7 +783,7 @@ Deno.test("templates: a summary names every consequential right its template car
 	assert(!pm.capabilities.includes("manage_roles"));
 });
 
-Deno.test("templates: the business start points carry the template's list, labelled as a template", () => {
+test("templates: the business start points carry the template's list, labelled as a template", () => {
 	const points = startPoints("business", []);
 	const pm = startPointOf(points, "template:project_manager");
 	assertEquals(pm.label, "Project Manager template");
@@ -797,7 +799,7 @@ Deno.test("templates: the business start points carry the template's list, label
 	);
 });
 
-Deno.test("templates: a seed passes grant-what-you-hold — whole for an owner or admin, clamped below", () => {
+test("templates: a seed passes grant-what-you-hold — whole for an owner or admin, clamped below", () => {
 	const points = startPoints("business", []);
 	const pmPoint = startPointOf(points, "template:project_manager");
 	const pm = ROLE_TEMPLATES.find((t) => t.key === "project_manager")!;
@@ -827,9 +829,10 @@ Deno.test("templates: a seed passes grant-what-you-hold — whole for an owner o
 	);
 });
 
-Deno.test("templates: the probe's copies of the two business lists match role-templates.ts", () => {
-	const probe = Deno.readTextFileSync(
+test("templates: the probe's copies of the two business lists match role-templates.ts", () => {
+	const probe = readFileSync(
 		new URL("../../../../../supabase/probes/business_members_roles.sql", import.meta.url),
+		"utf8",
 	);
 	const listAfter = (marker: string) => {
 		const at = probe.indexOf(marker);
@@ -847,7 +850,7 @@ Deno.test("templates: the probe's copies of the two business lists match role-te
 	}
 });
 
-Deno.test("clone sources: a clean slate, the kind's templates, then every role, presets first", () => {
+test("clone sources: a clean slate, the kind's templates, then every role, presets first", () => {
 	const points = startPoints("team", ROLES);
 	assertEquals(points.map((p) => p.key), [
 		BLANK_START,
@@ -902,7 +905,7 @@ Deno.test("clone sources: a clean slate, the kind's templates, then every role, 
 	);
 });
 
-Deno.test("ranks: never owner, never at or above the author, no lead on a business", () => {
+test("ranks: never owner, never at or above the author, no lead on a business", () => {
 	assertEquals(baseOptions("team", 4), ["admin", "lead", "member"]);
 	assertEquals(baseOptions("team", 3), ["lead", "member"]);
 	assertEquals(baseOptions("team", 2), ["member"]);
@@ -916,7 +919,7 @@ Deno.test("ranks: never owner, never at or above the author, no lead on a busine
 	assertEquals(clampBase("member", []), "member");
 });
 
-Deno.test("seed: only what the author may grant, the rest named; the rank clamped below theirs", () => {
+test("seed: only what the author may grant, the rest named; the rank clamped below theirs", () => {
 	const points = startPoints("team", ROLES);
 	const lead = viewer("lead");
 	const copyOfAdmin = seedFrom(startPointOf(points, "role:r-admin"), lead);
@@ -952,7 +955,7 @@ Deno.test("seed: only what the author may grant, the rest named; the rank clampe
 	});
 });
 
-Deno.test("name: required, bounded, unique ignoring case — a rename may keep its own", () => {
+test("name: required, bounded, unique ignoring case — a rename may keep its own", () => {
 	assertEquals(roleNameProblem("  ", ROLES), "Give the role a name.");
 	assertEquals(
 		roleNameProblem("x".repeat(ROLE_NAME_MAX + 1), ROLES),
@@ -965,7 +968,7 @@ Deno.test("name: required, bounded, unique ignoring case — a rename may keep i
 	assertStrictEquals(roleNameProblem("Purchaser", ROLES), null);
 });
 
-Deno.test("description: optional, at most the database's 160 characters", () => {
+test("description: optional, at most the database's 160 characters", () => {
 	assertEquals(ROLE_SUMMARY_MAX, 160);
 	assertStrictEquals(roleSummaryProblem(""), null);
 	assertStrictEquals(roleSummaryProblem("x".repeat(ROLE_SUMMARY_MAX)), null);
@@ -975,7 +978,7 @@ Deno.test("description: optional, at most the database's 160 characters", () => 
 	);
 });
 
-Deno.test("dialog input: create sends the clone's seed; edit keeps the role's capabilities", () => {
+test("dialog input: create sends the clone's seed; edit keeps the role's capabilities", () => {
 	const ws = { kind: "team" as const, id: "ws-1" };
 	assertEquals(
 		roleEditorInput(ws, {
@@ -1014,7 +1017,7 @@ Deno.test("dialog input: create sends the clone's seed; edit keeps the role's ca
 	);
 });
 
-Deno.test("editor copy: the example name fits the kind; the intro and notice follow the start", () => {
+test("editor copy: the example name fits the kind; the intro and notice follow the start", () => {
 	// purchase is a business's alone, so a team is never shown a Purchaser.
 	assertEquals(ROLE_NAME_EXAMPLE, { team: "Designer", business: "Purchaser" });
 	assert(!capabilitiesForKind("team").includes("purchase"));
@@ -1057,7 +1060,7 @@ Deno.test("editor copy: the example name fits the kind; the intro and notice fol
 // #endregion
 
 // #region Buttons
-Deno.test("buttons: each dialog holds one filled control — Create role tier 2, Save changes tier 3", () => {
+test("buttons: each dialog holds one filled control — Create role tier 2, Save changes tier 3", () => {
 	for (const saving of [false, true]) {
 		const create = roleEditorFooter("create", saving);
 		const edit = roleEditorFooter("edit", saving);
@@ -1073,7 +1076,7 @@ Deno.test("buttons: each dialog holds one filled control — Create role tier 2,
 	assertEquals(roleEditorFooter("edit", false)[1].label, "Save changes");
 });
 
-Deno.test("buttons: tiers draw the matrix's tones; the roster's New role is a slim tier 5 for manage_roles", () => {
+test("buttons: tiers draw the matrix's tones; the roster's New role is a slim tier 5 for manage_roles", () => {
 	assertEquals(rolesTierProps(2), { structural: true });
 	assertEquals(rolesTierProps(3), { variant: "filled" });
 	assertEquals(rolesTierProps(4), { severity: "neutral", variant: "outlined" });
@@ -1084,7 +1087,7 @@ Deno.test("buttons: tiers draw the matrix's tones; the roster's New role is a sl
 	assertEquals(rolesFilledCount([{ tier: 5 }]), 0);
 });
 
-Deno.test("footer rig: the save line follows the catalogue's — auto-save offers nothing to press", () => {
+test("footer rig: the save line follows the catalogue's — auto-save offers nothing to press", () => {
 	assertEquals(rolesSaveLabel("saving", null, 0, true), { text: "Saving…", actions: [] });
 	assertEquals(rolesSaveLabel("dirty", null, 0, true), { text: "Unsaved changes", actions: [] });
 	assertEquals(rolesSaveLabel("dirty", null, 0, false), {
@@ -1100,7 +1103,7 @@ Deno.test("footer rig: the save line follows the catalogue's — auto-save offer
 	assert(ROLES_AUTOSAVE_MS > 0);
 });
 
-Deno.test("footer rig: a custom role's actions, a preset's Clone, nothing without Change roles", () => {
+test("footer rig: a custom role's actions, a preset's Clone, nothing without Change roles", () => {
 	const owner = viewer("owner");
 	assertEquals(rigActions(byId("r-designer"), owner, []).map((a) => [a.key, a.label]), [
 		["edit", "Edit role details"],
@@ -1119,7 +1122,7 @@ Deno.test("footer rig: a custom role's actions, a preset's Clone, nothing withou
 	);
 });
 
-Deno.test("copy: the screen's fixed sentences are swept per kind, and a business's never says lead", () => {
+test("copy: the screen's fixed sentences are swept per kind, and a business's never says lead", () => {
 	for (const kind of KINDS) {
 		const copy = rolesScreenCopy(kind, { kind, payout: null, spend: null, canPropose: false });
 		assert(copy.length > 30, `${kind}: ${copy.length}`);
@@ -1134,7 +1137,7 @@ Deno.test("copy: the screen's fixed sentences are swept per kind, and a business
 	assertEquals(business.filter((line) => /\blead\b/i.test(line)), []);
 });
 
-Deno.test("viewer: rank from the viewer's own row, capabilities from the server", () => {
+test("viewer: rank from the viewer's own row, capabilities from the server", () => {
 	const v = rolesViewerOf({
 		kind: "team",
 		viewerCapabilities: LEAD_CAPS,
@@ -1196,7 +1199,7 @@ function capContext(used: number, limit: number | null, extra: Partial<RoleCapCo
 
 const B_OWNER_VIEWER = viewer("owner", "business");
 
-Deno.test("manager cap: re-ranking a role to admin counts its holders and invitations, before the press", () => {
+test("manager cap: re-ranking a role to admin counts its holders and invitations, before the press", () => {
 	// Scouts → admin at 2 of 3: its one holder becomes a manager — 3 of 3, allowed.
 	assertStrictEquals(rankCapProblem(bRole("b-scouts"), "admin", capContext(2, 3)), null);
 	assertEquals(
@@ -1219,7 +1222,7 @@ Deno.test("manager cap: re-ranking a role to admin counts its holders and invita
 	);
 });
 
-Deno.test("manager cap: a role edit counts the holders whose seat changes and the invitations offering it", () => {
+test("manager cap: a role edit counts the holders whose seat changes and the invitations offering it", () => {
 	const ctx = capContext(2, 3);
 	// Manage projects on Buyers: one holder becomes a manager (the other already is one, by a grant),
 	// and its pending invitation starts to count — two seats.
@@ -1252,7 +1255,7 @@ Deno.test("manager cap: a role edit counts the holders whose seat changes and th
 	);
 });
 
-Deno.test("manager cap: the switch that would pass the ceiling is locked with the cap's sentence", () => {
+test("manager cap: the switch that would pass the ceiling is locked with the cap's sentence", () => {
 	// 2 of 3: ticking Manage projects on Buyers would make it 4 — locked; on Scouts it makes 3 — free.
 	const ctx = capContext(2, 3);
 	assertEquals(
@@ -1308,7 +1311,7 @@ Deno.test("manager cap: the switch that would pass the ceiling is locked with th
 	assertEquals([reader.capped, reader.lock], [false, VIEW_LOCK], "read-only");
 });
 
-Deno.test("manager cap: Save holds back the write that would pass the ceiling, in Save's order", () => {
+test("manager cap: Save holds back the write that would pass the ceiling, in Save's order", () => {
 	const ctx = capContext(2, 3);
 	// Buyers (+2) and Scouts (+1) ticked, saved in that order: Buyers would make it 4 of 3, so it is
 	// held back; Scouts still fits (3 of 3).

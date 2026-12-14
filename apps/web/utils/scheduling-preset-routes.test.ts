@@ -5,6 +5,7 @@ import { handler as archive } from "../routes/api/scheduling/presets/archive.ts"
 import { handler as availability } from "../routes/api/catalogue/availability.ts";
 import { handler as horizon } from "../routes/api/scheduling/cron/horizon.ts";
 import type { State } from "./state.ts";
+import { test } from "@projective/testing";
 
 /**
  * scheduling-preset-routes_test — the HTTP contract of the availability-preset routes (Decision
@@ -53,7 +54,7 @@ const ROUTES: Array<[string, unknown, string]> = [
 // #endregion
 
 // #region Minors
-Deno.test("preset routes: a restricted account is refused first, whatever the body", async () => {
+test("preset routes: a restricted account is refused first, whatever the body", async () => {
 	for (const [path, handlers, method] of ROUTES) {
 		const { status, body } = await call(handlers, method, path, {
 			body: method === "GET" ? undefined : { anything: true },
@@ -66,7 +67,7 @@ Deno.test("preset routes: a restricted account is refused first, whatever the bo
 // #endregion
 
 // #region 401
-Deno.test("preset routes: signed out is a 401 on every route", async () => {
+test("preset routes: signed out is a 401 on every route", async () => {
 	for (const [path, handlers, method] of ROUTES) {
 		const { status } = await call(handlers, method, path, {
 			body: method === "GET" ? undefined : { anything: true },
@@ -77,7 +78,7 @@ Deno.test("preset routes: signed out is a 401 on every route", async () => {
 // #endregion
 
 // #region 422
-Deno.test("preset routes: a refused body is a 422 keyed by field path", async () => {
+test("preset routes: a refused body is a 422 keyed by field path", async () => {
 	const cases: Array<[string, unknown, string, unknown, string[]]> = [
 		[
 			"/api/scheduling/presets",
@@ -102,7 +103,7 @@ Deno.test("preset routes: a refused body is a 422 keyed by field path", async ()
 	}
 });
 
-Deno.test("preset routes: a rule whose recurrence RRULE cannot express is a 422 on that rule", async () => {
+test("preset routes: a rule whose recurrence RRULE cannot express is a 422 on that rule", async () => {
 	const res = await call(presets, "PUT", "/api/scheduling/presets", {
 		state: signedIn,
 		body: {
@@ -126,7 +127,7 @@ Deno.test("preset routes: a rule whose recurrence RRULE cannot express is a 422 
 // #endregion
 
 // #region Cron
-Deno.test("horizon cron: no bearer, or the wrong one, is a 404", async () => {
+test("horizon cron: no bearer, or the wrong one, is a 404", async () => {
 	for (
 		const headers of [{}, {
 			authorization: "Bearer not-the-secret-not-the-secret-123",

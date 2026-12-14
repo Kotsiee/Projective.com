@@ -13,20 +13,21 @@ import {
 	PREFLIGHT_CONTEXT,
 	respellRuns,
 } from "./outbound.ts";
+import { test } from "@projective/testing";
 
 const PROTECTED: OutboundContext = { contactProtected: true, preEngagement: false };
 const UNLOCKED: OutboundContext = { contactProtected: false, preEngagement: false };
 const FIRST_CONTACT: OutboundContext = { contactProtected: true, preEngagement: true };
 const FUNDED: OutboundContext = { contactProtected: true, preEngagement: false };
 
-Deno.test("the two kinds split every category, once each", () => {
+test("the two kinds split every category, once each", () => {
 	assertEquals(
 		[...PII_FINANCIAL_CATEGORIES, ...PII_CONTACT_CATEGORIES].sort(),
 		[...PII_CATEGORIES].sort(),
 	);
 });
 
-Deno.test("bank details are refused in every phase, the Unlock and the pre-flight included", () => {
+test("bank details are refused in every phase, the Unlock and the pre-flight included", () => {
 	for (const context of [PROTECTED, UNLOCKED, FIRST_CONTACT, PREFLIGHT_CONTEXT]) {
 		for (
 			const text of [
@@ -46,14 +47,14 @@ Deno.test("bank details are refused in every phase, the Unlock and the pre-fligh
 	}
 });
 
-Deno.test("a payment handle, card or IBAN is financial too", () => {
+test("a payment handle, card or IBAN is financial too", () => {
 	for (const text of ["Venmo: hannah-cole", "4111 1111 1111 1111", "GB82WEST12345698765432"]) {
 		const verdict = inspectOutboundMessage(text, UNLOCKED);
 		assertEquals(verdict.action === "block" && verdict.reason, "bank_details", text);
 	}
 });
 
-Deno.test("a social handle is refused only in the protected phase", () => {
+test("a social handle is refused only in the protected phase", () => {
 	for (const text of ["IG: ahmed.kotwal", "Twitter: ahmed.k"]) {
 		const held = inspectOutboundMessage(text, PROTECTED);
 		assertEquals(held.action === "block" && held.reason, "off_platform_contact", text);
@@ -63,13 +64,13 @@ Deno.test("a social handle is refused only in the protected phase", () => {
 	}
 });
 
-Deno.test("a financial detail beside a contact one answers with the financial sentence", () => {
+test("a financial detail beside a contact one answers with the financial sentence", () => {
 	const verdict = inspectOutboundMessage("IG: ahmed.kotwal, sort code 01-04-35", PROTECTED);
 	assertEquals(verdict.action === "block" && verdict.reason, "bank_details");
 	assertEquals(verdict.action === "block" && verdict.categories, ["bank_account"]);
 });
 
-Deno.test("profanity sends: masked before an engagement is funded, as written after", () => {
+test("profanity sends: masked before an engagement is funded, as written after", () => {
 	assertEquals(inspectOutboundMessage("Fucking wanker", FIRST_CONTACT), {
 		action: "allow",
 		text: "F****** w*****",
@@ -82,7 +83,7 @@ Deno.test("profanity sends: masked before an engagement is funded, as written af
 	});
 });
 
-Deno.test("runs are respelt over a mask by code point, keeping their marks; a length mismatch is null", () => {
+test("runs are respelt over a mask by code point, keeping their marks; a length mismatch is null", () => {
 	const runs = [{ insert: "🙂 Fucking " }, { insert: "wanker", attributes: { bold: true } }];
 	assertEquals(respellRuns(runs, "🙂 F****** w*****"), [
 		{ insert: "🙂 F****** " },
@@ -91,7 +92,7 @@ Deno.test("runs are respelt over a mask by code point, keeping their marks; a le
 	assertEquals(respellRuns(runs, "too short"), null);
 });
 
-Deno.test("the send door's link-aware categories are used when it passes them", () => {
+test("the send door's link-aware categories are used when it passes them", () => {
 	const verdict = inspectOutboundMessage("see the link", UNLOCKED, ["payment_link"]);
 	assertEquals(verdict.action === "block" && verdict.categories, ["payment_link"]);
 });

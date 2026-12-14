@@ -5,6 +5,8 @@ import { handler as channels } from "../routes/api/integrations/cron/channels.ts
 import { handler as refresh } from "../routes/api/integrations/cron/refresh.ts";
 import { handler as webhook } from "../routes/api/integrations/webhooks/[provider].ts";
 import { handler as oldWebhook } from "../routes/api/sessions/webhooks/[provider].ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * integrations-routes_test — the HTTP contract of the connector routes: what goes over the wire, which
@@ -36,9 +38,9 @@ function call(
 
 /** Run `body` with an environment, restoring it after. */
 async function withEnv(env: Record<string, string | undefined>, body: () => Promise<void>) {
-	const saved = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+	const saved = Object.keys(env).map((name) => [name, process.env[name]] as const);
 	const apply = (name: string, value: string | undefined) =>
-		value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+		value === undefined ? delete process.env[name] : (process.env[name] = value);
 	for (const [name, value] of Object.entries(env)) apply(name, value);
 	try {
 		await body();
@@ -49,7 +51,7 @@ async function withEnv(env: Record<string, string | undefined>, body: () => Prom
 // #endregion
 
 // #region Cron
-Deno.test("cron: a wrong or missing bearer is a 404 on both routes, with no body", () =>
+test("cron: a wrong or missing bearer is a 404 on both routes, with no body", () =>
 	withEnv({ INTEGRATIONS_CRON_SECRET: SECRET }, async () => {
 		for (const [route, path] of [[refresh, "refresh"], [channels, "channels"]] as const) {
 			const attempts: HeadersInit[] = [{}, { authorization: `Bearer ${"d".repeat(32)}` }];
@@ -61,7 +63,7 @@ Deno.test("cron: a wrong or missing bearer is a 404 on both routes, with no body
 		}
 	}));
 
-Deno.test("cron: an unset secret closes both routes, even to an empty bearer", () =>
+test("cron: an unset secret closes both routes, even to an empty bearer", () =>
 	withEnv({ INTEGRATIONS_CRON_SECRET: undefined }, async () => {
 		const headers = { authorization: "Bearer " };
 		assertEquals(
@@ -74,7 +76,7 @@ Deno.test("cron: an unset secret closes both routes, even to an empty bearer", (
 		);
 	}));
 
-Deno.test("cron: the right bearer reaches the service, which refuses while the gate is off", () =>
+test("cron: the right bearer reaches the service, which refuses while the gate is off", () =>
 	withEnv({ INTEGRATIONS_CRON_SECRET: SECRET, INTEGRATIONS_BACKEND_LIVE: "false" }, async () => {
 		const headers = { authorization: `Bearer ${SECRET}` };
 		const res = await call(refresh, "POST", "/api/integrations/cron/refresh?limit=5", { headers });
@@ -84,11 +86,11 @@ Deno.test("cron: the right bearer reaches the service, which refuses while the g
 // #endregion
 
 // #region Webhook
-Deno.test("webhook: the old presence path is the same handler", () => {
+test("webhook: the old presence path is the same handler", () => {
 	assertStrictEquals(oldWebhook, webhook);
 });
 
-Deno.test("webhook: Graph's handshake comes back as text/plain, with sniffing off", async () => {
+test("webhook: Graph's handshake comes back as text/plain, with sniffing off", async () => {
 	const res = await call(
 		webhook,
 		"POST",
@@ -104,7 +106,7 @@ Deno.test("webhook: Graph's handshake comes back as text/plain, with sniffing of
 	assertEquals(await res.text(), "abc");
 });
 
-Deno.test("webhook: a bad signature is refused as a JSON body, an unknown provider as a 404", () =>
+test("webhook: a bad signature is refused as a JSON body, an unknown provider as a 404", () =>
 	withEnv({ ZOOM_WEBHOOK_SECRET: "zoom-webhook-secret" }, async () => {
 		const forged = await call(webhook, "POST", "/api/sessions/webhooks/zoom", {
 			params: { provider: "zoom" },
@@ -121,7 +123,7 @@ Deno.test("webhook: a bad signature is refused as a JSON body, an unknown provid
 		await unknown.body?.cancel();
 	}));
 
-Deno.test("webhook: a body over the cap is a 413, on the header and on the bytes", async () => {
+test("webhook: a body over the cap is a 413, on the header and on the bytes", async () => {
 	const big = "x".repeat(262_145);
 	const res = await call(webhook, "POST", "/api/integrations/webhooks/zoom", {
 		params: { provider: "zoom" },
@@ -133,13 +135,13 @@ Deno.test("webhook: a body over the cap is a 413, on the header and on the bytes
 // #endregion
 
 // #region Callback
-Deno.test("callback: no state lands on Settings with only a coarse marker", async () => {
+test("callback: no state lands on Settings with only a coarse marker", async () => {
 	const res = await call(callback, "GET", "/api/integrations/callback?code=abc");
 	assertEquals(res.status, 302);
 	assertEquals(res.headers.get("location"), "https://app.example.test/settings?connect=failed");
 });
 
-Deno.test("callback: a declined consent returns to the stored path, never one from the request", () =>
+test("callback: a declined consent returns to the stored path, never one from the request", () =>
 	withEnv({
 		USE_MOCKS: undefined,
 		VITE_USE_MOCKS: undefined,

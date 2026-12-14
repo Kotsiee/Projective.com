@@ -3,6 +3,7 @@ import type { UserContext } from "@projective/types/auth";
 import { EmailsBackendService } from "@server/services/user/EmailsBackendService.ts";
 import { handler } from "../routes/api/user/emails/verify.ts";
 import { refuseCrossSiteWrite } from "./csrf.ts";
+import { test } from "@projective/testing";
 
 /**
  * `GET | POST /api/user/emails/verify` (PRD-C11): opening the mailed link spends nothing; the
@@ -54,7 +55,7 @@ async function countingConfirm(fn: () => Promise<void>): Promise<string[]> {
 // #endregion
 
 // #region Opening the link
-Deno.test("email verify: opening the link spends nothing and hands the token to the settings page", async () => {
+test("email verify: opening the link spends nothing and hands the token to the settings page", async () => {
 	let res: Response | null = null;
 	const spent = await countingConfirm(async () => {
 		res = await call("GET", `?token=${TOKEN}`);
@@ -68,7 +69,7 @@ Deno.test("email verify: opening the link spends nothing and hands the token to 
 	assertEquals(opened?.headers.get("referrer-policy"), "no-referrer");
 });
 
-Deno.test("email verify: a link with no usable token lands on the invalid outcome, unspent", async () => {
+test("email verify: a link with no usable token lands on the invalid outcome, unspent", async () => {
 	const spent = await countingConfirm(async () => {
 		for (const query of ["", "?token=", `?token=${"a".repeat(257)}`]) {
 			const res = await call("GET", query);
@@ -78,14 +79,14 @@ Deno.test("email verify: a link with no usable token lands on the invalid outcom
 	assertEquals(spent, []);
 });
 
-Deno.test("email verify: the token is carried as one encoded query value", async () => {
+test("email verify: the token is carried as one encoded query value", async () => {
 	const res = await call("GET", `?token=${encodeURIComponent("a&b=c#d")}`);
 	assertEquals(res.headers.get("location"), "/settings/account?email-token=a%26b%3Dc%23d#emails");
 });
 // #endregion
 
 // #region The press
-Deno.test("email verify: the press spends the token once and answers the outcome", async () => {
+test("email verify: the press spends the token once and answers the outcome", async () => {
 	let res: Response | null = null;
 	const spent = await countingConfirm(async () => {
 		res = await call("POST", "", { token: TOKEN });
@@ -98,7 +99,7 @@ Deno.test("email verify: the press spends the token once and answers the outcome
 	assertEquals(body.outcome, "verified");
 });
 
-Deno.test("email verify: a press without a token is a 422 that reaches no service", async () => {
+test("email verify: a press without a token is a 422 that reaches no service", async () => {
 	const spent = await countingConfirm(async () => {
 		for (const body of [{}, { token: "" }, { token: 42 }, null]) {
 			assertEquals((await call("POST", "", body)).status, 422, JSON.stringify(body));
@@ -107,7 +108,7 @@ Deno.test("email verify: a press without a token is a 422 that reaches no servic
 	assertEquals(spent, []);
 });
 
-Deno.test("email verify: a press from another site is refused by the origin guard", () => {
+test("email verify: a press from another site is refused by the origin guard", () => {
 	const req = new Request(`${ORIGIN}/api/user/emails/verify`, {
 		method: "POST",
 		headers: { origin: "https://evil.example", "content-type": "application/json" },

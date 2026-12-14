@@ -19,6 +19,7 @@ import {
 	transferJsonHref,
 	transferPdfHref,
 } from "../core/transfer-records.ts";
+import { test } from "@projective/testing";
 
 const RECORD: TransferRecordView = {
 	slug: "ipt-2a3b4c5d6e",
@@ -61,7 +62,7 @@ function noDeed(html: string): boolean {
 	return !/deed/i.test(words(html).replaceAll("IP Transfer Deed", ""));
 }
 
-Deno.test("a record row: its work, its facts in one line, its side, and its three controls", () => {
+test("a record row: its work, its facts in one line, its side, and its three controls", () => {
 	const html = renderToString(<TransferRecordsView records={[RECORD]} />);
 	assert(html.includes("Final logo") && html.includes("Brand refresh · Logo"));
 	assert(words(html).includes("Issued 30 Nov 2026"));
@@ -79,7 +80,7 @@ Deno.test("a record row: its work, its facts in one line, its side, and its thre
 	assert(noDeed(html), "reader-facing words say transfer record");
 });
 
-Deno.test("an empty list says when a record comes; a failed read says so in words", () => {
+test("an empty list says when a record comes; a failed read says so in words", () => {
 	const empty = words(renderToString(<TransferRecordsView records={[]} />));
 	assert(empty.includes("No transfer record yet"));
 	const failed = words(
@@ -92,7 +93,7 @@ Deno.test("an empty list says when a record comes; a failed read says so in word
 	assert(failed.includes("couldn't be read just now"));
 });
 
-Deno.test("the workspace index explains the record, shows the latest and how to check one", () => {
+test("the workspace index explains the record, shows the latest and how to check one", () => {
 	const html = renderToString(<LegalWorkspaceView latest={[RECORD]} more />);
 	assert(words(html).includes("IP workspace"));
 	assert(words(html).includes("signed transfer record"));
@@ -106,7 +107,7 @@ Deno.test("the workspace index explains the record, shows the latest and how to 
 	assert(noDeed(html));
 });
 
-Deno.test("the check: a GET form, then valid with a date, not valid, or a malformed question", () => {
+test("the check: a GET form, then valid with a date, not valid, or a malformed question", () => {
 	const form = renderToString(<TransferCheckView record="" sha256="" outcome={null} />);
 	assert(
 		form.includes('method="get"') && form.includes('name="record"') &&

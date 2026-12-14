@@ -11,9 +11,10 @@ import {
 	STAGE_WAITING_PREFIX,
 	stageOpeningLine,
 } from "./board.ts";
+import { test } from "@projective/testing";
 
 // #region stageOpeningLine
-Deno.test("stageOpeningLine: a known opening says its day, a wait names the stage, an open stage says nothing", () => {
+test("stageOpeningLine: a known opening says its day, a wait names the stage, an open stage says nothing", () => {
 	const day = (iso: string) => `day(${iso})`;
 	assertEquals(
 		stageOpeningLine({ waitingFor: "Design", opensAt: "2026-12-03T09:00:00Z" }, day),
@@ -26,7 +27,7 @@ Deno.test("stageOpeningLine: a known opening says its day, a wait names the stag
 	assertEquals(stageOpeningLine({ waitingFor: null, opensAt: null }, day), null);
 });
 
-Deno.test("the refusal prefix opens the database's sentence (projects.fn_stage_waiting_message)", () => {
+test("the refusal prefix opens the database's sentence (projects.fn_stage_waiting_message)", () => {
 	assertEquals(
 		`${STAGE_WAITING_PREFIX}Design completes.`,
 		"This stage starts when Design completes.",
@@ -35,7 +36,7 @@ Deno.test("the refusal prefix opens the database's sentence (projects.fn_stage_w
 // #endregion
 
 // #region openingDayLabel
-Deno.test("openingDayLabel prints the UTC day, so the server's render and the island's agree", () => {
+test("openingDayLabel prints the UTC day, so the server's render and the island's agree", () => {
 	assertEquals(openingDayLabel("2026-12-03T09:00:00Z"), "3 Dec");
 	// Late on the 3rd in UTC is still the 3rd, whatever zone the test runs in.
 	assertEquals(openingDayLabel("2026-12-03T23:30:00Z"), "3 Dec");
@@ -52,7 +53,7 @@ const OPEN_TICKET = {
 	personal: false,
 } as const;
 
-Deno.test("isSelfClaimable: a waiting stage takes no claim until it opens, whatever its mode", () => {
+test("isSelfClaimable: a waiting stage takes no claim until it opens, whatever its mode", () => {
 	assertEquals(
 		isSelfClaimable(OPEN_TICKET, { assignmentMode: "open_pull", waitingFor: null }),
 		true,

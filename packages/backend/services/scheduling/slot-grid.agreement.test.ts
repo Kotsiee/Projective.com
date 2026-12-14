@@ -10,6 +10,7 @@ import {
 	type SlotQuery,
 } from "@projective/types/scheduling";
 import { buildGrid, type GridBand, type GridSource, judgeCustomStart } from "./slot-grid.ts";
+import { test } from "@projective/testing";
 
 /**
  * slot-grid.agreement_test — the grid never offers a slot the booking gate refuses.
@@ -183,7 +184,7 @@ function sqlBandCovers(
 }
 // #endregion
 
-Deno.test("slot grid ⇔ booking gate: 200 generated presets × every listed slot and random starts", () => {
+test("slot grid ⇔ booking gate: 200 generated presets × every listed slot and random starts", () => {
 	const rand = prng(217);
 	let listed = 0;
 	let accepted = 0;

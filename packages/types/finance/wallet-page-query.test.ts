@@ -1,11 +1,12 @@
 import { assertEquals } from "@std/assert";
 import { parseWalletPageQuery, walletPageRedirect, walletPageSearch } from "./wallet.ts";
+import { test } from "@projective/testing";
 
 const TEAM = "team:0b5e3a52-3d0c-4c2e-9f61-2a7c1d9e8f00";
 
 const parse = (qs: string) => parseWalletPageQuery(new URLSearchParams(qs));
 
-Deno.test("a canonical address parses as itself and is not corrected", () => {
+test("a canonical address parses as itself and is not corrected", () => {
 	const qs =
 		`w=${TEAM}&currency=EUR&flow=3m&display=EUR&tz=Europe%2FLondon&do=top_up&back=%2Fcheckout&q=acme&dir=in` +
 		"&kind=escrow_release,topup";
@@ -29,7 +30,7 @@ Deno.test("a canonical address parses as itself and is not corrected", () => {
 	);
 });
 
-Deno.test("an empty address is every default, uncorrected", () => {
+test("an empty address is every default, uncorrected", () => {
 	assertEquals(parse(""), {
 		value: {
 			w: null,
@@ -47,7 +48,7 @@ Deno.test("an empty address is every default, uncorrected", () => {
 	});
 });
 
-Deno.test("normalised spellings are kept but the address is corrected", () => {
+test("normalised spellings are kept but the address is corrected", () => {
 	const upper = parse(`w=${TEAM.toUpperCase().replace("TEAM", "team")}`);
 	assertEquals([upper.value.w, upper.corrected], [TEAM, true]);
 	const legacy = parse("flow=quarter");
@@ -62,7 +63,7 @@ Deno.test("normalised spellings are kept but the address is corrected", () => {
 	assertEquals([q.value.q, q.corrected], ["acme", true]);
 });
 
-Deno.test("unknown or unsafe values are dropped and the address is corrected", () => {
+test("unknown or unsafe values are dropped and the address is corrected", () => {
 	for (
 		const qs of [
 			"w=team:not-a-uuid",
@@ -88,13 +89,13 @@ Deno.test("unknown or unsafe values are dropped and the address is corrected", (
 	}
 });
 
-Deno.test("the canonical search keeps params the schema does not name", () => {
+test("the canonical search keeps params the schema does not name", () => {
 	const base = new URLSearchParams("notice=wallet-unavailable&do=nope&w=personal");
 	const { value } = parseWalletPageQuery(base);
 	assertEquals(walletPageSearch(value, base), "w=personal&notice=wallet-unavailable");
 });
 
-Deno.test("a corrected address redirects to its canonical form; a canonical one renders", () => {
+test("a corrected address redirects to its canonical form; a canonical one renders", () => {
 	assertEquals(
 		walletPageRedirect(new URLSearchParams("flow=quarter&display=eur&utm_source=mail")),
 		"flow=3m&display=EUR&utm_source=mail",
@@ -103,7 +104,7 @@ Deno.test("a corrected address redirects to its canonical form; a canonical one 
 	assertEquals(walletPageRedirect(new URLSearchParams("")), null);
 });
 
-Deno.test("a wallet the viewer cannot open redirects to the resolved one, without do or back", () => {
+test("a wallet the viewer cannot open redirects to the resolved one, without do or back", () => {
 	const asked = new URLSearchParams(`w=${TEAM}&display=EUR&do=top_up&back=%2Fcheckout%2Fpay`);
 	assertEquals(
 		walletPageRedirect(asked, { requested: TEAM, resolved: "personal" }),
@@ -125,7 +126,7 @@ Deno.test("a wallet the viewer cannot open redirects to the resolved one, withou
 	);
 });
 
-Deno.test("#435: a ?currency= the account holds no wallet in is dropped; one it holds renders", () => {
+test("#435: a ?currency= the account holds no wallet in is dropped; one it holds renders", () => {
 	const asked = new URLSearchParams("w=personal&currency=JPY&flow=3m");
 	assertEquals(
 		walletPageRedirect(asked, { requested: "personal", resolved: "personal", currency: null }),

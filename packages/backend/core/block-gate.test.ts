@@ -1,8 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { NEUTRAL_BLOCK_REFUSAL } from "@projective/types/org";
 import { blockRefusal, isBlockRefusal } from "./block-gate.ts";
+import { test } from "@projective/testing";
 
-Deno.test("blockRefusal: the blocker reads their own sentence, flagged blocked_by_you", () => {
+test("blockRefusal: the blocker reads their own sentence, flagged blocked_by_you", () => {
 	const refusal = blockRefusal({
 		code: "PB403",
 		hint: "blocked_by_you",
@@ -15,7 +16,7 @@ Deno.test("blockRefusal: the blocker reads their own sentence, flagged blocked_b
 	});
 });
 
-Deno.test("blockRefusal: the other side reads the neutral sentence, flagged unavailable", () => {
+test("blockRefusal: the other side reads the neutral sentence, flagged unavailable", () => {
 	const refusal = blockRefusal({
 		code: "PB403",
 		hint: "unavailable",
@@ -26,13 +27,13 @@ Deno.test("blockRefusal: the other side reads the neutral sentence, flagged unav
 	assertEquals(refusal?.details.refusal, "unavailable");
 });
 
-Deno.test("blockRefusal: a missing hint is neutral, an empty message gets a neutral fallback", () => {
+test("blockRefusal: a missing hint is neutral, an empty message gets a neutral fallback", () => {
 	const refusal = blockRefusal({ code: "PB403", message: "  " });
 	assertEquals(refusal?.details.refusal, "unavailable");
 	assertEquals(refusal?.message, "You can't do that with this person.");
 });
 
-Deno.test("blockRefusal: any other error is not a block", () => {
+test("blockRefusal: any other error is not a block", () => {
 	assertEquals(blockRefusal({ code: "42501", message: "nope" }), null);
 	assertEquals(blockRefusal(null), null);
 	assertEquals(isBlockRefusal({ code: "PB403" }), true);

@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { isAutomatedAgent } from "./automated-agent.ts";
+import { test } from "@projective/testing";
 
 const PEOPLE = [
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -26,14 +27,14 @@ const AUTOMATION = [
 	"Deno/2.1.4",
 ];
 
-Deno.test("a person's browser is not automation", () => {
+test("a person's browser is not automation", () => {
 	for (const ua of PEOPLE) assertEquals(isAutomatedAgent(ua), false, ua);
 });
 
-Deno.test("crawlers, unfurlers, headless browsers and HTTP clients are", () => {
+test("crawlers, unfurlers, headless browsers and HTTP clients are", () => {
 	for (const ua of AUTOMATION) assertEquals(isAutomatedAgent(ua), true, ua);
 });
 
-Deno.test("a request with no User-Agent is automation", () => {
+test("a request with no User-Agent is automation", () => {
 	for (const ua of [null, undefined, "", "   "]) assertEquals(isAutomatedAgent(ua), true);
 });

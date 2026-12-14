@@ -14,6 +14,7 @@ import {
 } from "./conversation-store.ts";
 import { appendConversationMessage, writeOwnerOf } from "./write-store.ts";
 import { findConversationSummary } from "./conversation-fixtures.ts";
+import { test } from "@projective/testing";
 
 /*
  * The store is the stub path's answer to "does a group I just created still exist after a reload",
@@ -32,7 +33,7 @@ const mara = contact("mara-t", "Mara Ellison");
 const priya = contact("priya-t", "Priya Nair");
 const lena = contact("lena-t", "Lena Fischer");
 
-Deno.test("a nameless group is titled after its members' first names", () => {
+test("a nameless group is titled after its members' first names", () => {
 	assertEquals(defaultGroupTitle([]), "New group");
 	assertEquals(defaultGroupTitle([mara, priya]), "Mara, Priya");
 	assertEquals(
@@ -41,7 +42,7 @@ Deno.test("a nameless group is titled after its members' first names", () => {
 	);
 });
 
-Deno.test("a created group resolves by id and lists for its starter at once, empty, and for nobody else", () => {
+test("a created group resolves by id and lists for its starter at once, empty, and for nobody else", () => {
 	const group = rememberCreatedGroup(me, "  Design crew ", [mara, priya]);
 	assertEquals(group.kind, "group");
 	assertEquals(group.title, "Design crew");
@@ -89,14 +90,14 @@ Deno.test("a created group resolves by id and lists for its starter at once, emp
 	assertEquals(overlayCreatedConversations(empty, {}, other).conversations.length, 0);
 });
 
-Deno.test("a DM is remembered idempotently under its unified id", () => {
+test("a DM is remembered idempotently under its unified id", () => {
 	const first = rememberCreatedDm(me, contact("ivy-t", "Ivy Chen"));
 	const again = rememberCreatedDm(me, contact("ivy-t", "Ivy Chen"));
 	assertEquals(first.id, "dm-ivy-t");
 	assertEquals(again, first);
 });
 
-Deno.test("adding a third person turns a DM into a group; a repeat adds nobody", () => {
+test("adding a third person turns a DM into a group; a repeat adds nobody", () => {
 	const dm = rememberCreatedDm(me, contact("theo-t", "Theo Marsh"));
 	const { summary, added } = addCreatedMembers(me, dm, [lena, contact("theo-t", "Theo Marsh")]);
 	assertEquals(added, 1);
@@ -110,7 +111,7 @@ Deno.test("adding a third person turns a DM into a group; a repeat adds nobody",
 	assertEquals(repeat.summary.participants.length, 2);
 });
 
-Deno.test("the overlay replaces a corpus row of the same id rather than duplicating it, newest first", () => {
+test("the overlay replaces a corpus row of the same id rather than duplicating it, newest first", () => {
 	const dm = rememberCreatedDm(me, contact("omar-t", "Omar Haddad"));
 	appendConversationMessage(writeOwnerOf(me), dm.id, {
 		id: "m2",
@@ -154,7 +155,7 @@ Deno.test("the overlay replaces a corpus row of the same id rather than duplicat
 	assertEquals(archivedOnly.conversations.length, 0);
 });
 
-Deno.test("a group photo set in this process applies to that group only, and can be cleared", () => {
+test("a group photo set in this process applies to that group only, and can be cleared", () => {
 	const group = rememberCreatedGroup(me, "Photo crew", [mara, priya]);
 	const dm = rememberCreatedDm(me, contact("sam-t", "Sam Ortiz"));
 	assertEquals(withStubPhoto(group).avatar, null);

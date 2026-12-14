@@ -1,4 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readdir, readFile } from "node:fs/promises";
 
 /**
  * The money switch's static gate (PRD-B3, LD2). Every `.rpc(…)` a finance service makes is one of:
@@ -202,9 +204,9 @@ function offenders(
 async function financeSources(): Promise<Map<string, string>> {
 	const dir = new URL("./", import.meta.url);
 	const out = new Map<string, string>();
-	for await (const entry of Deno.readDir(dir)) {
-		if (!entry.isFile || !entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
-		out.set(entry.name, await Deno.readTextFile(new URL(entry.name, dir)));
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (!entry.isFile() || !entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
+		out.set(entry.name, await readFile(new URL(entry.name, dir), "utf8"));
 	}
 	return out;
 }
@@ -212,9 +214,9 @@ async function financeSources(): Promise<Map<string, string>> {
 async function migrations(): Promise<string> {
 	const dir = new URL("../../../../supabase/migrations/", import.meta.url);
 	const parts: string[] = [];
-	for await (const entry of Deno.readDir(dir)) {
-		if (entry.isFile && entry.name.endsWith(".sql")) {
-			parts.push(await Deno.readTextFile(new URL(entry.name, dir)));
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (entry.isFile() && entry.name.endsWith(".sql")) {
+			parts.push(await readFile(new URL(entry.name, dir), "utf8"));
 		}
 	}
 	return parts.join("\n");
@@ -222,7 +224,7 @@ async function migrations(): Promise<string> {
 // #endregion
 
 // #region Gate
-Deno.test("money gate: every finance door that can write is called through the money switch", async () => {
+test("money gate: every finance door that can write is called through the money switch", async () => {
 	const readOnly = readOnlyDoors(await migrations());
 	const sources = await financeSources();
 	const calls = [...sources].flatMap(([file, source]) => doorCalls(file, source));
@@ -241,7 +243,7 @@ Deno.test("money gate: every finance door that can write is called through the m
 	);
 });
 
-Deno.test("money gate: the classifier sees money doors as writes and reads as reads", async () => {
+test("money gate: the classifier sees money doors as writes and reads as reads", async () => {
 	const readOnly = readOnlyDoors(await migrations());
 	for (const door of KNOWN_WRITES) assert(!readOnly.has(door), `${door} must classify as a write`);
 	for (const door of ["list_ledger", "get_billing_settings", "get_dispute"]) {
@@ -249,7 +251,7 @@ Deno.test("money gate: the classifier sees money doors as writes and reads as re
 	}
 });
 
-Deno.test("money gate: each gated helper passes the switch itself", async () => {
+test("money gate: each gated helper passes the switch itself", async () => {
 	const sources = await financeSources();
 	for (const [file, helpers] of Object.entries(GATED_HELPERS)) {
 		const lines = (sources.get(file) ?? "").split(/\r?\n/);
@@ -266,7 +268,7 @@ Deno.test("money gate: each gated helper passes the switch itself", async () => 
 	}
 });
 
-Deno.test("money gate: an ungated write is caught, a gated one and a read are not", () => {
+test("money gate: an ungated write is caught, a gated one and a read are not", () => {
 	const source = [
 		"export async function sneaky(accessToken: string) {",
 		'\tawait getUserClient(accessToken).schema("finance").rpc("transfer_funds", {});',

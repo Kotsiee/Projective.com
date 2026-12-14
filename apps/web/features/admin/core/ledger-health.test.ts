@@ -26,6 +26,7 @@ import {
 	tieStatus,
 	untiedCurrencies,
 } from "./ledger-health.ts";
+import { test } from "@projective/testing";
 
 /*
  * The ledger page's model (FBP DB16). An operator reads the identity from these groups, so a term in
@@ -59,7 +60,7 @@ function usd(): ConservationCurrency {
 	};
 }
 
-Deno.test("conservationGroups: the five sides in equation order, each total the sum of its terms", () => {
+test("conservationGroups: the five sides in equation order, each total the sum of its terms", () => {
 	const groups = conservationGroups(usd());
 	assertEquals(groups.map((g) => g.label), ["In", "Out", "Held", "Fees kept", "Losses"]);
 	const [inG, outG, held, fees, losses] = groups;
@@ -69,13 +70,13 @@ Deno.test("conservationGroups: the five sides in equation order, each total the 
 	assertEquals(losses.terms, []);
 });
 
-Deno.test("conservationStatus: zero is balanced, either sign is out of balance", () => {
+test("conservationStatus: zero is balanced, either sign is out of balance", () => {
 	assertEquals(conservationStatus({ imbalanceMinor: 0 }).tone, "success");
 	assertEquals(conservationStatus({ imbalanceMinor: 4321 }).label, "Out of balance");
 	assertEquals(conservationStatus({ imbalanceMinor: -1 }).tone, "danger");
 });
 
-Deno.test("the journal: every account and tie is worded, a gap is a gap, currencies counted once", () => {
+test("the journal: every account and tie is worded, a gap is a gap, currencies counted once", () => {
 	for (const code of JournalAccountCode.options) {
 		assertEquals(Boolean(JOURNAL_ACCOUNT_LABEL[code]), true);
 	}
@@ -103,7 +104,7 @@ Deno.test("the journal: every account and tie is worded, a gap is a gap, currenc
 	]);
 });
 
-Deno.test("every section and every escrow-age kind has copy", () => {
+test("every section and every escrow-age kind has copy", () => {
 	for (const id of LedgerSectionId.options) {
 		assertEquals(Boolean(LEDGER_SECTION_COPY[id].title), true);
 	}
@@ -112,7 +113,7 @@ Deno.test("every section and every escrow-age kind has copy", () => {
 	}
 });
 
-Deno.test("an alert's status and group read as a person would say them", () => {
+test("an alert's status and group read as a person would say them", () => {
 	assertEquals(alertStatus({ status: "sent", attempts: 1 }).label, "Sent");
 	assertEquals(alertStatus({ status: "pending", attempts: 0 }).tone, "warning");
 	assertEquals(alertStatus({ status: "pending", attempts: 2 }).label, "Retrying");
@@ -127,14 +128,14 @@ Deno.test("an alert's status and group read as a person would say them", () => {
 	);
 });
 
-Deno.test("daysText and shortId", () => {
+test("daysText and shortId", () => {
 	assertEquals(daysText(9.9), "9.9 d");
 	assertEquals(daysText(12), "12.0 d");
 	assertEquals(shortId("2f6a0b0e-6d43-4ad0-9a54-6b0a6f9d1c11"), "2f6a0b0e");
 	assertEquals(shortId(null), "—");
 });
 
-Deno.test("an AML signal's facts read as one plain line, and its person by handle", () => {
+test("an AML signal's facts read as one plain line, and its person by handle", () => {
 	const base = {
 		id: "a1000000-0000-4000-8000-000000000001",
 		subjectUserId: "1fee216e-a637-4619-a90a-4ae03bb1ed8b",

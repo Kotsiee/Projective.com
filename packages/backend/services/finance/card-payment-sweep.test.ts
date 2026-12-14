@@ -3,6 +3,7 @@ import type { Stripe } from "../../core/stripe.ts";
 import type { UnsettledCardPayment } from "./live-payments.ts";
 import { type CardSweepDeps, sweepCardPayment } from "./PaymentBackendService.ts";
 import { planCardSweep, STALE_INTENT_MS, type SweptIntent } from "./stripe-rails.ts";
+import { test } from "@projective/testing";
 
 /**
  * The card-payment recovery sweep (FINANCE_COMPLETENESS_AUDIT N1, FINANCE_AUDIT CO15): a succeeded
@@ -102,7 +103,7 @@ const PAY_STALE = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 const PAY_PAID = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 // #endregion
 
-Deno.test("the sweep cancels an intent still unpaid 25 hours on, and leaves a succeeded one to settle", async () => {
+test("the sweep cancels an intent still unpaid 25 hours on, and leaves a succeeded one to settle", async () => {
 	const settled: string[] = [];
 	const { stripe, cancels } = fakeStripe([
 		intent("pi_stale", PAY_STALE, "requires_payment_method", 25),
@@ -121,7 +122,7 @@ Deno.test("the sweep cancels an intent still unpaid 25 hours on, and leaves a su
 	assertEquals(settled, ["evt_sweep_pi_paid"]);
 });
 
-Deno.test("a younger intent, a processing one and an authorised one are left for the next sweep", async () => {
+test("a younger intent, a processing one and an authorised one are left for the next sweep", async () => {
 	for (
 		const [status, hoursAgo] of [["requires_action", 23], ["processing", 30], [
 			"requires_capture",
@@ -134,7 +135,7 @@ Deno.test("a younger intent, a processing one and an authorised one are left for
 	}
 });
 
-Deno.test("the intent is re-read before it is canceled: one the payer came back to is left alone", async () => {
+test("the intent is re-read before it is canceled: one the payer came back to is left alone", async () => {
 	// The sweep's look finds it waiting; by the cancel's re-read the bank has answered.
 	const { stripe, cancels } = fakeStripe(
 		[intent("pi_back", PAY_STALE, "requires_action", 26)],
@@ -150,7 +151,7 @@ Deno.test("the intent is re-read before it is canceled: one the payer came back 
 	]);
 });
 
-Deno.test("a sweep run twice cancels once", async () => {
+test("a sweep run twice cancels once", async () => {
 	const { stripe, cancels } = fakeStripe([
 		intent("pi_stale", PAY_STALE, "requires_confirmation", 48),
 	]);
@@ -159,7 +160,7 @@ Deno.test("a sweep run twice cancels once", async () => {
 	assertEquals([first.outcome, second.outcome, cancels.length], ["canceled", "unpaid", 1]);
 });
 
-Deno.test("an unbound payment's intent is found by its projective_payment_id", async () => {
+test("an unbound payment's intent is found by its projective_payment_id", async () => {
 	const { stripe, cancels } = fakeStripe([
 		intent("pi_lost_bind", PAY_STALE, "requires_payment_method", 25),
 	]);
@@ -167,7 +168,7 @@ Deno.test("an unbound payment's intent is found by its projective_payment_id", a
 	assertEquals([result.outcome, cancels.map((c) => c.id)], ["canceled", ["pi_lost_bind"]]);
 });
 
-Deno.test("planCardSweep: a succeeded intent is settled before any stale one is canceled; 24 hours is the line", () => {
+test("planCardSweep: a succeeded intent is settled before any stale one is canceled; 24 hours is the line", () => {
 	const swept = (id: string, status: string, ageMs: number): SweptIntent => ({
 		id,
 		status,

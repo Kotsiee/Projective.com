@@ -6,6 +6,7 @@ import {
 	tombstoneKey,
 	tombstonePut,
 } from "./erasure-tombstone-bucket.ts";
+import { test } from "@projective/testing";
 
 const T: ErasureLogRow = {
 	subject_id: "aaaaaaaa-0000-4000-8000-000000000001",
@@ -21,7 +22,7 @@ const ENV = {
 };
 
 // #region Config
-Deno.test("tombstone bucket: configured only when the address and both halves of the key are set", () => {
+test("tombstone bucket: configured only when the address and both halves of the key are set", () => {
 	assertEquals(tombstoneBucketConfig(ENV), {
 		bucketUrl: "https://objects.example.test/erasure-tombstones",
 		region: "eu-west-2",
@@ -34,7 +35,7 @@ Deno.test("tombstone bucket: configured only when the address and both halves of
 	assertEquals(tombstoneBucketConfig({ ...ENV, erasureTombstoneSecretAccessKey: "" }), null);
 });
 
-Deno.test("tombstone bucket: the committed placeholder never reads as a key", () => {
+test("tombstone bucket: the committed placeholder never reads as a key", () => {
 	assertEquals(
 		tombstoneBucketConfig({ ...ENV, erasureTombstoneAccessKeyId: "XXXX-XXXX" }),
 		null,
@@ -46,7 +47,7 @@ Deno.test("tombstone bucket: the committed placeholder never reads as a key", ()
 	assertEquals(tombstoneBucketConfig({ ...ENV, erasureTombstoneBucketUrl: "XXXX-XXXX" }), null);
 });
 
-Deno.test("tombstone bucket: an address that is not an absolute http(s) URL leaves the copy off", () => {
+test("tombstone bucket: an address that is not an absolute http(s) URL leaves the copy off", () => {
 	for (
 		const url of ["objects.example.test/bucket", "ftp://objects.example.test/bucket", "/bucket"]
 	) {
@@ -54,7 +55,7 @@ Deno.test("tombstone bucket: an address that is not an absolute http(s) URL leav
 	}
 });
 
-Deno.test("tombstone bucket: an unset region signs as auto", () => {
+test("tombstone bucket: an unset region signs as auto", () => {
 	assertEquals(
 		tombstoneBucketConfig({ ...ENV, erasureTombstoneRegion: undefined })?.region,
 		"auto",
@@ -63,7 +64,7 @@ Deno.test("tombstone bucket: an unset region signs as auto", () => {
 // #endregion
 
 // #region Object
-Deno.test("tombstone bucket: one object per subject, scope and time, holding the tombstone alone", () => {
+test("tombstone bucket: one object per subject, scope and time, holding the tombstone alone", () => {
 	assertEquals(tombstoneKey(T), `tombstones/${T.subject_id}/account/${T.erased_at}.json`);
 	assertEquals(JSON.parse(tombstoneBody(T)), T);
 	assertEquals(
@@ -74,7 +75,7 @@ Deno.test("tombstone bucket: one object per subject, scope and time, holding the
 // #endregion
 
 // #region Put
-Deno.test("tombstone bucket: a signed PUT of the JSON body to the encoded key under the bucket's path", async () => {
+test("tombstone bucket: a signed PUT of the JSON body to the encoded key under the bucket's path", async () => {
 	const config = tombstoneBucketConfig(ENV)!;
 	const sent: Request[] = [];
 	const put = tombstonePut(config, (input, init) => {
@@ -103,7 +104,7 @@ Deno.test("tombstone bucket: a signed PUT of the JSON body to the encoded key un
 	assert(!auth.includes(ENV.erasureTombstoneSecretAccessKey));
 });
 
-Deno.test("tombstone bucket: a refused status or a network failure answers false", async () => {
+test("tombstone bucket: a refused status or a network failure answers false", async () => {
 	const config = tombstoneBucketConfig(ENV)!;
 	const refused = tombstonePut(config, () => Promise.resolve(new Response("no", { status: 403 })));
 	assertEquals(await refused(T), false);

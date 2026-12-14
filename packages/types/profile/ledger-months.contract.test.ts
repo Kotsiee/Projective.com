@@ -9,9 +9,11 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { CertificationEditSchema, EducationEditSchema } from "./edit.ts";
 import { DataExportProfileSchema } from "../org/data-export-archive.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000011_tables_org.sql";
 const FUNCTIONS_SQL = "supabase/migrations/00001040_functions_org_profiles.sql";
@@ -29,7 +31,7 @@ function body(file: string, name: string): string {
  * the statement may hold a `);` of its own.
  */
 function table(name: string): string {
-	const sql = Deno.readTextFileSync(new URL(TABLES_SQL, REPO)).replace(/\r\n/g, "\n");
+	const sql = readFileSync(new URL(TABLES_SQL, REPO), "utf8").replace(/\r\n/g, "\n");
 	const start = sql.indexOf(`CREATE TABLE ${name} (`);
 	assert(start >= 0, `${name} is created in ${TABLES_SQL}`);
 	return sql.slice(start, sql.indexOf("\n);", start)).replace(/\s+/g, " ");
@@ -55,7 +57,7 @@ const cert = (row: Record<string, unknown>) =>
 
 // #region Zod — education
 
-Deno.test("a qualification's months are optional integers 1–12, and survive the parse", () => {
+test("a qualification's months are optional integers 1–12, and survive the parse", () => {
 	assertEquals(degree({}), null);
 	assertEquals(degree({ startMonth: null, endMonth: null }), null);
 	const row = EducationEditSchema.parse({ ...DEGREE, startMonth: 9, endYear: "2016", endMonth: 6 });
@@ -67,11 +69,11 @@ Deno.test("a qualification's months are optional integers 1–12, and survive th
 	assertEquals(degree({ startMonth: "9" })?.[0], "startMonth");
 });
 
-Deno.test("a qualification's end month needs an end year, and the refusal sits under the year", () => {
+test("a qualification's end month needs an end year, and the refusal sits under the year", () => {
 	assertEquals(degree({ endMonth: 6 }), ["endYear", "Add the year this ended."]);
 });
 
-Deno.test("a qualification's end can't precede its start, by year or within one year by month", () => {
+test("a qualification's end can't precede its start, by year or within one year by month", () => {
 	const before = ["endYear", "The end date can't be before the start date."];
 	assertEquals(degree({ endYear: "2013" }), before);
 	assertEquals(degree({ startMonth: 9, endYear: "2014", endMonth: 3 }), before);
@@ -85,7 +87,7 @@ Deno.test("a qualification's end can't precede its start, by year or within one 
 
 // #region Zod — certifications
 
-Deno.test("a certification's months are optional integers 1–12, and survive the parse", () => {
+test("a certification's months are optional integers 1–12, and survive the parse", () => {
 	assertEquals(cert({}), null);
 	assertEquals(cert({ issuedMonth: null, expiresMonth: null }), null);
 	const row = CertificationEditSchema.parse({
@@ -101,11 +103,11 @@ Deno.test("a certification's months are optional integers 1–12, and survive th
 	}
 });
 
-Deno.test("an expiry month needs an expiry year, and the refusal sits under the year", () => {
+test("an expiry month needs an expiry year, and the refusal sits under the year", () => {
 	assertEquals(cert({ expiresMonth: 3 }), ["expiresYear", "Add the year it expires."]);
 });
 
-Deno.test("a certification can't expire before it was issued, by year or within one year by month", () => {
+test("a certification can't expire before it was issued, by year or within one year by month", () => {
 	const before = ["expiresYear", "It can't expire before it was issued."];
 	assertEquals(cert({ expiresYear: "2021" }), before);
 	assertEquals(cert({ issuedMonth: 6, expiresYear: "2022", expiresMonth: 5 }), before);
@@ -117,7 +119,7 @@ Deno.test("a certification can't expire before it was issued, by year or within 
 
 // #region SQL agreement
 
-Deno.test("education carries two nullable month columns with three named CHECKs", () => {
+test("education carries two nullable month columns with three named CHECKs", () => {
 	const create = table("org.education_entries");
 	assertStringIncludes(create, "start_month smallint,");
 	assertStringIncludes(create, "end_month smallint,");
@@ -135,7 +137,7 @@ Deno.test("education carries two nullable month columns with three named CHECKs"
 	);
 });
 
-Deno.test("certifications carry two nullable month columns with three named CHECKs", () => {
+test("certifications carry two nullable month columns with three named CHECKs", () => {
 	const create = table("org.certifications");
 	assertStringIncludes(create, "issued_month smallint,");
 	assertStringIncludes(create, "expires_month smallint,");
@@ -153,7 +155,7 @@ Deno.test("certifications carry two nullable month columns with three named CHEC
 	);
 });
 
-Deno.test("the save door reads, checks and writes both ledgers' months", () => {
+test("the save door reads, checks and writes both ledgers' months", () => {
 	const save = body(FUNCTIONS_SQL, "org.fn_save_profile");
 	for (
 		const refusal of [
@@ -175,7 +177,7 @@ Deno.test("the save door reads, checks and writes both ledgers' months", () => {
 	assertStringIncludes(save, "v_expires_month::smallint");
 });
 
-Deno.test("the profile read and the data export carry both ledgers' months", () => {
+test("the profile read and the data export carry both ledgers' months", () => {
 	const view = body(FUNCTIONS_SQL, "org.get_profile_experience");
 	assertStringIncludes(view, "'start_month', d.start_month");
 	assertStringIncludes(view, "'end_month', d.end_month");
@@ -188,7 +190,7 @@ Deno.test("the profile read and the data export carry both ledgers' months", () 
 	assertStringIncludes(exported, "'expires_month', c.expires_month");
 });
 
-Deno.test("the archive keeps an exported qualification's and certification's months", () => {
+test("the archive keeps an exported qualification's and certification's months", () => {
 	const file = DataExportProfileSchema.parse({
 		account: null,
 		profile: null,

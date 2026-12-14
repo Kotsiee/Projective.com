@@ -5,6 +5,7 @@ import {
 	PERSON_NAME_FIELDS,
 	publicNameRefusal,
 } from "./public-name.ts";
+import { test } from "@projective/testing";
 
 /**
  * public-name_test — `/join` answers a name the floor refuses under the form's own field (PRD-D24,
@@ -14,29 +15,29 @@ import {
 const PHONE = "Public text can't include phone numbers.";
 const EMAIL = "Public text can't include email addresses.";
 
-Deno.test("a clean name is no refusal", () => {
+test("a clean name is no refusal", () => {
 	assertEquals(publicNameRefusal({}), null);
 });
 
-Deno.test("a refused half is a 422 under the individual form's field", () => {
+test("a refused half is a 422 under the individual form's field", () => {
 	const res = publicNameRefusal({ last_name: PHONE }, PERSON_NAME_FIELDS);
 	assertEquals(res?.status, 422);
 	assertEquals(res?.message, PHONE);
 	assertEquals(res?.errors, { lastName: PHONE });
 });
 
-Deno.test("an enterprise owner's name lands under the owner's fields, both halves at once", () => {
+test("an enterprise owner's name lands under the owner's fields, both halves at once", () => {
 	const res = publicNameRefusal({ first_name: EMAIL, last_name: PHONE }, OWNER_NAME_FIELDS);
 	assertEquals(res?.message, EMAIL);
 	assertEquals(res?.errors, { ownerFirstName: EMAIL, ownerLastName: PHONE });
 });
 
-Deno.test("an answer that does not parse is no refusal: the floor still holds at provisioning", () => {
+test("an answer that does not parse is no refusal: the floor still holds at provisioning", () => {
 	assertEquals(publicNameRefusal(null), null);
 	assertEquals(publicNameRefusal({ full_name: PHONE }), null);
 });
 
-Deno.test("checkPublicName asks the floor and keys its answer", async () => {
+test("checkPublicName asks the floor and keys its answer", async () => {
 	const calls: string[][] = [];
 	const res = await checkPublicName("07700", "900123", PERSON_NAME_FIELDS, (first, last) => {
 		calls.push([first, last]);
@@ -46,7 +47,7 @@ Deno.test("checkPublicName asks the floor and keys its answer", async () => {
 	assertEquals(res?.errors, { lastName: PHONE });
 });
 
-Deno.test("a check that errors or throws never fails the sign-up", async () => {
+test("a check that errors or throws never fails the sign-up", async () => {
 	const quiet = console.error;
 	console.error = () => {};
 	try {

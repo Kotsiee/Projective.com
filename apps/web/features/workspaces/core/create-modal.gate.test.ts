@@ -8,9 +8,11 @@
  * The island imports CSS, so it is read as text, never imported.
  */
 import { assert, assertEquals } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const FEATURE = new URL("../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, FEATURE));
+const read = (rel: string) => readFileSync(new URL(rel, FEATURE), "utf8");
 
 const ISLAND = read("islands/CreateWorkspaceModal.island.tsx");
 const DRIVERS = [
@@ -20,14 +22,14 @@ const DRIVERS = [
 	read("core/create-model.ts"),
 ].join("\n");
 
-Deno.test("create dialog: no raw role=radio, native select, raw button or inline style", () => {
+test("create dialog: no raw role=radio, native select, raw button or inline style", () => {
 	assert(!/role=["']radio/.test(ISLAND), "a hand-rolled radio — use SelectButton / RadioGroup");
 	assert(!/<select\b/.test(ISLAND), "a native select");
 	assert(!/<button\b/.test(ISLAND), "a raw <button> — use the ui Button on the matrix");
 	assert(!/\bstyle=/.test(ISLAND), "an inline style");
 });
 
-Deno.test("create dialog: no timer anywhere in the island, its hook or its models", () => {
+test("create dialog: no timer anywhere in the island, its hook or its models", () => {
 	assert(
 		!/\bsetTimeout\s*\(/.test(DRIVERS),
 		"setTimeout — debounce through @web/utils/debounce.ts",
@@ -37,7 +39,7 @@ Deno.test("create dialog: no timer anywhere in the island, its hook or its model
 	assert(ISLAND.includes("initialFocusRef={nameScope}"), "initial focus must land on the name");
 });
 
-Deno.test("create dialog: every Button takes its tone from the tier model; the fields are FormControls", () => {
+test("create dialog: every Button takes its tone from the tier model; the fields are FormControls", () => {
 	// The tier a create-model rule assigns is the tier on screen only if the island spells none itself
 	// — create-model.test.ts then holds the one-filled-control rule over what is rendered.
 	const buttons = ISLAND.split(/<Button\b/).slice(1).map((chunk) =>
@@ -59,14 +61,14 @@ Deno.test("create dialog: every Button takes its tone from the tier model; the f
 	assert(!/<label\b/.test(ISLAND), "a hand-rolled label — FormControl owns the label");
 });
 
-Deno.test("create dialog: the kind is never asked — it is the route's", () => {
+test("create dialog: the kind is never asked — it is the route's", () => {
 	assert(
 		!/<SelectButton\b|KIND_CHOICES|allowKindChoice|createKindMode/.test(ISLAND),
 		"a kind choice — the dialog's kind is its route's (BU1, #245)",
 	);
 });
 
-Deno.test("create dialog: the handle rule is the SSOT's, never a copied pattern or list", () => {
+test("create dialog: the handle rule is the SSOT's, never a copied pattern or list", () => {
 	assert(!/\[a-z0-9\]\[a-z0-9-\]\*/.test(DRIVERS), "a copy of the handle pattern");
 	assert(!/"settings",\s*"services"|new Set\(\[/.test(DRIVERS), "a copy of the reserved list");
 	assert(read("core/handle-check.ts").includes("localHandleRefusal"));

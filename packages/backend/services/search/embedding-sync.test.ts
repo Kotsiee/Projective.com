@@ -12,6 +12,7 @@ import {
 	setReembedDepsForTesting,
 } from "./embedding-sync.ts";
 import { entityKey } from "../explore/live-catalog.ts";
+import { test } from "@projective/testing";
 
 // #region Harness
 function report(considered: number): EmbeddingSyncReport {
@@ -69,7 +70,7 @@ async function settle(): Promise<void> {
 // #endregion
 
 // #region Settle window
-Deno.test("reembedInBackground — three writes of one item in the window make one sync holding it once", async () => {
+test("reembedInBackground — three writes of one item in the window make one sync holding it once", async () => {
 	const h = harness();
 	try {
 		reembedInBackground(["lst-a"], "a listing update");
@@ -87,7 +88,7 @@ Deno.test("reembedInBackground — three writes of one item in the window make o
 	}
 });
 
-Deno.test("reembedInBackground — ids from two writes make one sync holding both", async () => {
+test("reembedInBackground — ids from two writes make one sync holding both", async () => {
 	const h = harness();
 	try {
 		reembedInBackground(["lst-a"], "a listing update");
@@ -101,7 +102,7 @@ Deno.test("reembedInBackground — ids from two writes make one sync holding bot
 	}
 });
 
-Deno.test("reembedInBackground — nothing is queued while embeddings are off or the ids are empty", async () => {
+test("reembedInBackground — nothing is queued while embeddings are off or the ids are empty", async () => {
 	const h = harness();
 	try {
 		reembedInBackground([], "a listing update");
@@ -116,7 +117,7 @@ Deno.test("reembedInBackground — nothing is queued while embeddings are off or
 // #endregion
 
 // #region One run per item
-Deno.test("reembedInBackground — an id queued again while it runs gets a second sync after the first", async () => {
+test("reembedInBackground — an id queued again while it runs gets a second sync after the first", async () => {
 	const h = harness({ hold: true });
 	try {
 		reembedInBackground(["lst-a"], "a listing update");
@@ -144,7 +145,7 @@ Deno.test("reembedInBackground — an id queued again while it runs gets a secon
 	}
 });
 
-Deno.test("reembedInBackground — a run that throws is logged once and never reaches the caller", async () => {
+test("reembedInBackground — a run that throws is logged once and never reaches the caller", async () => {
 	const warnings: string[] = [];
 	const warn = console.warn;
 	console.warn = (message: string) => void warnings.push(message);
@@ -178,7 +179,7 @@ function backfillTarget(n: number): EmbeddingTarget {
 	};
 }
 
-Deno.test("scheduled backfill — with embeddings off it reads, embeds and stores nothing", async () => {
+test("scheduled backfill — with embeddings off it reads, embeds and stores nothing", async () => {
 	let loaded = 0;
 	let synced = 0;
 	setBackfillDepsForTesting({
@@ -203,7 +204,7 @@ Deno.test("scheduled backfill — with embeddings off it reads, embeds and store
 	}
 });
 
-Deno.test("scheduled backfill — embeds at most `limit` stale items and skips the current ones", async () => {
+test("scheduled backfill — embeds at most `limit` stale items and skips the current ones", async () => {
 	const targets = Array.from({ length: 8 }, (_, n) => backfillTarget(n));
 	const current = new Map(
 		[0, 1, 2].map((n) => [
@@ -236,7 +237,7 @@ Deno.test("scheduled backfill — embeds at most `limit` stale items and skips t
 	}
 });
 
-Deno.test("scheduled backfill — a refusal that waiting cannot fix is a 502; a rate limit is not", async () => {
+test("scheduled backfill — a refusal that waiting cannot fix is a 502; a rate limit is not", async () => {
 	setEmbeddingSyncDepsForTesting({ readEmbeddingStates: () => Promise.resolve(new Map()) });
 	try {
 		for (const [retryable, status] of [[false, 502], [true, 200]] as const) {

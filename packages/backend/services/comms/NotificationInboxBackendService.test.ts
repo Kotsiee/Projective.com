@@ -4,16 +4,17 @@ import {
 	NotificationInboxBackendService as Inbox,
 } from "./NotificationInboxBackendService.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 // The fixture branch: AUTH_BACKEND_LIVE is unset under `deno task test:unit`.
 const actor = (userId: string): ReadActor => ({ userId, contextId: "", contextType: "personal" });
 
-Deno.test("a guest is refused", async () => {
+test("a guest is refused", async () => {
 	assertEquals((await Inbox.list({}, actor(""))).status, 401);
 	assertEquals((await Inbox.markSeen(actor(""))).status, 401);
 });
 
-Deno.test("list pages newest-first by created_at and filters", async () => {
+test("list pages newest-first by created_at and filters", async () => {
 	const a = actor("inbox-paging");
 	const first = await Inbox.list({ limit: 2 }, a);
 	assertEquals(first.data!.items.length, 2);
@@ -29,7 +30,7 @@ Deno.test("list pages newest-first by created_at and filters", async () => {
 	assertEquals(unread.data!.items.length, unread.data!.summary.unread);
 });
 
-Deno.test("q matches title or body case-insensitively, and its wildcards are inert", async () => {
+test("q matches title or body case-insensitively, and its wildcards are inert", async () => {
 	const a = actor("inbox-search");
 	const hits = (await Inbox.list({ q: "LOVELACE" }, a)).data!.items;
 	assertEquals(hits.map((i) => i.title), ["Ada Lovelace applied to Brand system"]);
@@ -40,7 +41,7 @@ Deno.test("q matches title or body case-insensitively, and its wildcards are ine
 	assertEquals(inboxSearchTerm(undefined), null);
 });
 
-Deno.test("state writes move the summary, per user", async () => {
+test("state writes move the summary, per user", async () => {
 	const a = actor("inbox-writes");
 	const before = (await Inbox.summary(a)).data!;
 	const [top] = (await Inbox.list({ unreadOnly: true, limit: 1 }, a)).data!.items;
@@ -63,11 +64,11 @@ Deno.test("state writes move the summary, per user", async () => {
 	assertEquals((await Inbox.summary(actor("inbox-other"))).data, before);
 });
 
-Deno.test("a non-timestamp cursor is a 422", async () => {
+test("a non-timestamp cursor is a 422", async () => {
 	assertEquals((await Inbox.list({ before: "yesterday-ish" }, actor("inbox-cursor"))).status, 422);
 });
 
-Deno.test("the archived view lists dismissed rows only", async () => {
+test("the archived view lists dismissed rows only", async () => {
 	const a = actor("inbox-archived");
 	assertEquals((await Inbox.list({ archived: true }, a)).data!.items.length, 0);
 	const [top] = (await Inbox.list({}, a)).data!.items;

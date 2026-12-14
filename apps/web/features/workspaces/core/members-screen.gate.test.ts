@@ -35,9 +35,11 @@ import {
 	startPoints,
 } from "./roles-model.ts";
 import { templatesForKind } from "./role-templates.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const FEATURE = new URL("../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, FEATURE));
+const read = (rel: string) => readFileSync(new URL(rel, FEATURE), "utf8");
 
 const FILES: Record<string, string> = Object.fromEntries(
 	[
@@ -61,7 +63,7 @@ function offenders(pattern: RegExp): string[] {
 	return Object.entries(FILES).filter(([, src]) => pattern.test(src)).map(([name]) => name);
 }
 
-Deno.test("members: no native select, checkbox or radio, no wsp-select, no hand-rolled label", () => {
+test("members: no native select, checkbox or radio, no wsp-select, no hand-rolled label", () => {
 	assertEquals(offenders(/<select\b/), [], "a native <select> — use the ui Select");
 	assertEquals(offenders(/type=["']checkbox/), [], "a native checkbox — use the ui Checkbox");
 	assertEquals(offenders(/<input\b/), [], "a raw <input> — use a ui field");
@@ -83,13 +85,13 @@ Deno.test("members: no native select, checkbox or radio, no wsp-select, no hand-
 	);
 });
 
-Deno.test("members: facts are MetaLines — no capability or override chips, no inline style", () => {
+test("members: facts are MetaLines — no capability or override chips, no inline style", () => {
 	assertEquals(offenders(/wsp-capchip|wsp-override\b|wsp-override__/), [], "a chip for metadata");
 	assertEquals(offenders(/\bstyle=/), [], "an inline style — the ui component owns its style seam");
 	assertEquals(offenders(/styleVars\(/), [], "styleVars in feature code");
 });
 
-Deno.test("members: every field of the drawer and the dialogs is a FormControl", () => {
+test("members: every field of the drawer and the dialogs is a FormControl", () => {
 	const count = (rel: string) => (FILES[rel].match(/<FormControl\b/g) ?? []).length;
 	// The fourth is BU7's typed CONFIRM for an owner-reserved grant (Decision #238 (b), #249 (k)).
 	assertEquals(count("components/MemberEditForm.tsx"), 4, "role, title, reports to, confirm");
@@ -98,7 +100,7 @@ Deno.test("members: every field of the drawer and the dialogs is a FormControl",
 	assert(FILES["components/MemberEditForm.tsx"].includes("<ToggleSwitch"));
 });
 
-Deno.test("members: the dialogs' and inspector's buttons take their tone from the tier model", () => {
+test("members: the dialogs' and inspector's buttons take their tone from the tier model", () => {
 	for (
 		const rel of [
 			"components/OwnershipTransfer.tsx",
@@ -118,7 +120,7 @@ Deno.test("members: the dialogs' and inspector's buttons take their tone from th
 	}
 });
 
-Deno.test("members: the inspector docks in the panel, its quick actions tier 4, nothing boxed (#322)", () => {
+test("members: the inspector docks in the panel, its quick actions tier 4, nothing boxed (#322)", () => {
 	const dossier = FILES["components/MemberDetailPanel.tsx"];
 	assertEquals((dossier.match(/membersTierProps\(4\)/g) ?? []).length, 2, "Message, Edit member");
 	assert(!/<Card\b|ui-card|wsp-[a-z-]*(chip|pill|tag)\b/.test(dossier), "a box or pill in the panel");
@@ -132,7 +134,7 @@ Deno.test("members: the inspector docks in the panel, its quick actions tier 4, 
 	assert(!FILES["islands/MembersScreen.island.tsx"].includes("MemberDrawer"), "the drawer is gone");
 });
 
-Deno.test("members: Invite is the Universal Invite modal — one field, no tabs, the model's roles (#318, #405)", () => {
+test("members: Invite is the Universal Invite modal — one field, no tabs, the model's roles (#318, #405)", () => {
 	const invite = FILES["islands/InviteModal.island.tsx"];
 	assert(invite.includes("<UniversalInviteModal"), "the shared modal");
 	assert(invite.includes("onEnable:"), "the ask-to-join link's switch");
@@ -144,7 +146,7 @@ Deno.test("members: Invite is the Universal Invite modal — one field, no tabs,
 	assert(!/location\.(assign|href)|\?invite=1/.test(invite), "inviting never navigates");
 });
 
-Deno.test("members: the native sort select is gone; the table sorts by its own header", () => {
+test("members: the native sort select is gone; the table sorts by its own header", () => {
 	const screen = FILES["islands/MembersScreen.island.tsx"];
 	assert(!screen.includes("MEMBER_SORTS"), "the sort select's options");
 	assert(FILES["components/MemberTable.tsx"].includes("<DataTable"), "People is the DataTable");
@@ -201,7 +203,7 @@ function businessCopy(): string[] {
 	return out.filter((s) => s !== "");
 }
 
-Deno.test("members and roles: a business console's copy never says lead (BU7)", () => {
+test("members and roles: a business console's copy never says lead (BU7)", () => {
 	const copy = businessCopy();
 	assert(copy.length > 80, `the sweep reads the whole business copy (${copy.length} strings)`);
 	assertEquals(copy.filter((s) => LEAD.test(s)), [], "a business has no Lead preset");
@@ -210,7 +212,7 @@ Deno.test("members and roles: a business console's copy never says lead (BU7)", 
 	assert(!startPoints("business", []).some((p) => p.key === BLANK_START && LEAD.test(p.label)));
 });
 
-Deno.test("members: the availability dot is a team's alone — a business is buyer-side (BU7)", () => {
+test("members: the availability dot is a team's alone — a business is buyer-side (BU7)", () => {
 	// The card is the project roster's shell (Decision #319): availability is its presence dot, and
 	// both the dot and its words are given only on a team's card.
 	const card = FILES["components/MemberCard.tsx"];
@@ -223,7 +225,7 @@ Deno.test("members: the availability dot is a team's alone — a business is buy
 	assertEquals(card.match(/presence=\{/g)?.length, 1, "one availability dot");
 });
 
-Deno.test("members: the drawer's Title example is the kind's, never a literal", () => {
+test("members: the drawer's Title example is the kind's, never a literal", () => {
 	const drawer = FILES["components/MemberEditForm.tsx"];
 	assert(drawer.includes("placeholder={TITLE_EXAMPLE[ws.kind]}"), "the Title example by kind");
 	assert(!/placeholder="[^"]*\blead\b/i.test(drawer), "a hard-coded lead placeholder");

@@ -10,6 +10,7 @@ import {
 	planDomain,
 	runPaymentMethodDomains,
 } from "./payment-method-domains.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const ACTIVE = { status: "active", error: null } as const;
@@ -62,7 +63,7 @@ function account(held: DomainView[] = []) {
 // #endregion
 
 // #region Hosts
-Deno.test("hosts: the listed domains, normalised and de-duplicated, else APP_URL's host", () => {
+test("hosts: the listed domains, normalised and de-duplicated, else APP_URL's host", () => {
 	assertEquals(
 		paymentMethodDomainHosts({
 			domains:
@@ -86,7 +87,7 @@ Deno.test("hosts: the listed domains, normalised and de-duplicated, else APP_URL
 	);
 });
 
-Deno.test("hosts: a local, reserved, IP or malformed host is listed with its reason and never sent", () => {
+test("hosts: a local, reserved, IP or malformed host is listed with its reason and never sent", () => {
 	const hosts = paymentMethodDomainHosts({
 		domains: "localhost:13041 noor.localhost shop.test 127.0.0.1 http://[::1]:3000 intranet",
 		appUrl: "",
@@ -98,7 +99,7 @@ Deno.test("hosts: a local, reserved, IP or malformed host is listed with its rea
 // #endregion
 
 // #region Plan
-Deno.test("plan: register a missing domain, leave a disabled one, re-validate an inactive wallet", () => {
+test("plan: register a missing domain, leave a disabled one, re-validate an inactive wallet", () => {
 	const host = { host: "projective.app", source: "APP_URL" as const, skip: null };
 	assertEquals(planDomain(host, null), { kind: "register" });
 	assertEquals(planDomain(host, view("projective.app")), { kind: "ok" });
@@ -120,7 +121,7 @@ const HOSTS = paymentMethodDomainHosts({
 	appUrl: "",
 });
 
-Deno.test("a dry run reads each registrable host and writes nothing", async () => {
+test("a dry run reads each registrable host and writes nothing", async () => {
 	const stripe = account([
 		view("projective.app"),
 		view("www.projective.app", { inactive: { paypal: "Not enabled." } }),
@@ -136,7 +137,7 @@ Deno.test("a dry run reads each registrable host and writes nothing", async () =
 	assertEquals(report.ok, false, "staging is not registered yet");
 });
 
-Deno.test("apply registers what is missing, re-validates what is inactive, and a second apply changes nothing", async () => {
+test("apply registers what is missing, re-validates what is inactive, and a second apply changes nothing", async () => {
 	const stripe = account([
 		view("projective.app"),
 		view("www.projective.app", { inactive: { apple_pay: "Host the domain association file." } }),
@@ -155,7 +156,7 @@ Deno.test("apply registers what is missing, re-validates what is inactive, and a
 	assertEquals(second.rows.map((r) => r.done), ["unchanged", "unchanged", "unchanged", "skipped"]);
 });
 
-Deno.test("apply never re-enables a domain somebody disabled, and the run says it is not configured", async () => {
+test("apply never re-enables a domain somebody disabled, and the run says it is not configured", async () => {
 	const stripe = account([view("projective.app", { enabled: false })]);
 	const hosts = paymentMethodDomainHosts({ domains: "projective.app", appUrl: "" });
 	const report = await runPaymentMethodDomains(stripe.port, hosts, { apply: true });
@@ -164,7 +165,7 @@ Deno.test("apply never re-enables a domain somebody disabled, and the run says i
 	assertEquals(report.ok, false);
 });
 
-Deno.test("a failed Stripe call is reported redacted, and nothing but local hosts is not ok", async () => {
+test("a failed Stripe call is reported redacted, and nothing but local hosts is not ok", async () => {
 	const port: PaymentMethodDomainsPort = {
 		find: () =>
 			Promise.reject({
@@ -195,7 +196,7 @@ Deno.test("a failed Stripe call is reported redacted, and nothing but local host
 // #endregion
 
 // #region Keys
-Deno.test("the task refuses a missing or LIVE key, in every environment", () => {
+test("the task refuses a missing or LIVE key, in every environment", () => {
 	assert(domainsKeyRefusal(null));
 	const live = parseStripeSettings({
 		secretKey: "sk_live_51AbCdEfGhIjKlMnOp",
@@ -211,7 +212,7 @@ Deno.test("the task refuses a missing or LIVE key, in every environment", () => 
 // #endregion
 
 // #region Apple Pay's association file
-Deno.test("the association file is served verbatim only when one is configured", () => {
+test("the association file is served verbatim only when one is configured", () => {
 	assertEquals(appleDomainAssociation(undefined), null);
 	assertEquals(appleDomainAssociation("  "), null);
 	assertEquals(appleDomainAssociation("XXXX-XXXX"), null);

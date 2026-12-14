@@ -6,6 +6,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { bindHeroMorph, type PageSwapLike } from "./hero-morph.ts";
+import { test } from "@projective/testing";
 
 // #region Harness
 /** A `pageswap` event whose transition behaves as the engine's does: a skip rejects `ready`. */
@@ -62,7 +63,7 @@ async function withPage(
 }
 // #endregion
 
-Deno.test("hero morph — an un-armed exit skips its transition without an unhandled rejection", async () => {
+test("hero morph — an un-armed exit skips its transition without an unhandled rejection", async () => {
 	const swap = swapEvent();
 	const { unhandled } = await withPage({ armed: false, reduced: false }, () => {
 		globalThis.dispatchEvent(swap.event);
@@ -71,7 +72,7 @@ Deno.test("hero morph — an un-armed exit skips its transition without an unhan
 	assertEquals(unhandled, 0);
 });
 
-Deno.test("hero morph — an armed card navigation keeps its transition", async () => {
+test("hero morph — an armed card navigation keeps its transition", async () => {
 	const swap = swapEvent();
 	const { unhandled } = await withPage({ armed: true, reduced: false }, () => {
 		globalThis.dispatchEvent(swap.event);
@@ -80,7 +81,7 @@ Deno.test("hero morph — an armed card navigation keeps its transition", async 
 	assertEquals(unhandled, 0);
 });
 
-Deno.test("hero morph — reduced motion skips even an armed navigation, quietly", async () => {
+test("hero morph — reduced motion skips even an armed navigation, quietly", async () => {
 	const swap = swapEvent();
 	const { unhandled } = await withPage({ armed: true, reduced: true }, () => {
 		globalThis.dispatchEvent(swap.event);

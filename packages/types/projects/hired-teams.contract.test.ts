@@ -10,9 +10,11 @@
  * A test over FILE CONTENT (the `hire.contract.test.ts` technique), so it fails with no database.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const PREDICATE_SQL = "supabase/migrations/00001100_functions_projects_read_access.sql";
 const GATE_SQL = "supabase/migrations/00001300_functions_comms_channels.sql";
@@ -37,7 +39,7 @@ function deadStatusLists(body: string): string[][] {
 const predicate = functionBody(read(PREDICATE_SQL), "projects.get_viewer_hired_teams");
 const gate = functionBody(read(GATE_SQL), "comms.can_access_scope");
 
-Deno.test("the Teams predicate and the talent-room gate agree on what a live assignment is", () => {
+test("the Teams predicate and the talent-room gate agree on what a live assignment is", () => {
 	const gateLists = deadStatusLists(gate);
 	assert(gateLists.length > 0, "can_access_scope no longer excludes any assignment status");
 	const [predicateList, ...rest] = deadStatusLists(predicate);
@@ -45,7 +47,7 @@ Deno.test("the Teams predicate and the talent-room gate agree on what a live ass
 	for (const list of gateLists) assertEquals(predicateList, list);
 });
 
-Deno.test("the Teams predicate requires the same active team membership the gate does", () => {
+test("the Teams predicate requires the same active team membership the gate does", () => {
 	for (const body of [predicate, gate]) {
 		assertStringIncludes(body, "assignee_type = 'team'");
 		assertStringIncludes(body, "tm.user_id = auth.uid()");
@@ -53,7 +55,7 @@ Deno.test("the Teams predicate requires the same active team membership the gate
 	}
 });
 
-Deno.test("the Teams predicate is a pinned-path definer reachable by signed-in callers only", () => {
+test("the Teams predicate is a pinned-path definer reachable by signed-in callers only", () => {
 	assertStringIncludes(predicate, "SECURITY DEFINER");
 	assertStringIncludes(predicate, "SET search_path = ''");
 	// Whitespace-normalised: the SQL formatter reflows a grant across lines and spaces the argument list

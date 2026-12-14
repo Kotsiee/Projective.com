@@ -9,6 +9,7 @@ import type { ComponentChildren } from "preact";
 import { MoneyNoteMarkup } from "./money-note.tsx";
 import { ScreenShareContext } from "../../utils/core/screen-share.ts";
 import type { MoneyValue } from "./currency-store.ts";
+import { test } from "@projective/testing";
 
 function render(children: ComponentChildren, active = false): string {
 	return renderToString(
@@ -32,7 +33,7 @@ const total = (over: Partial<MoneyValue>): MoneyValue => ({
 	...over,
 });
 
-Deno.test("MoneyNote — the oldest date, stale if any is, every left-out currency, once", () => {
+test("MoneyNote — the oldest date, stale if any is, every left-out currency, once", () => {
 	const html = render(
 		<MoneyNoteMarkup
 			values={[
@@ -46,14 +47,14 @@ Deno.test("MoneyNote — the oldest date, stale if any is, every left-out curren
 	assert(html.includes("ui-meta-line__item--tabular"));
 });
 
-Deno.test("MoneyNote — exact figures with nothing left out say nothing", () => {
+test("MoneyNote — exact figures with nothing left out say nothing", () => {
 	const html = render(
 		<MoneyNoteMarkup values={[total({ estimated: false, asOf: null }), null, undefined]} />,
 	);
 	assertEquals(html, "");
 });
 
-Deno.test("MoneyNote — a held estimate and its rate statements, the rates dropped while sharing", () => {
+test("MoneyNote — a held estimate and its rate statements, the rates dropped while sharing", () => {
 	const estimate = { estimated: true, asOf: "2026-08-01T00:00:00Z", stale: true, excluded: [] };
 	const shown = text(
 		render(<MoneyNoteMarkup estimate={estimate} extra={["1 USD = 0.7874 GBP"]} />),
@@ -66,7 +67,7 @@ Deno.test("MoneyNote — a held estimate and its rate statements, the rates drop
 	assert(shared.includes("1 Aug 2026"), shared);
 });
 
-Deno.test("MoneyNote — rate statements only beside an estimate: a figure read in its origin has none", () => {
+test("MoneyNote — rate statements only beside an estimate: a figure read in its origin has none", () => {
 	const inOrigin = render(
 		<MoneyNoteMarkup
 			values={[total({ estimated: false, asOf: null })]}

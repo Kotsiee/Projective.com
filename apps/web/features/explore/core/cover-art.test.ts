@@ -1,13 +1,14 @@
 import { assert, assertEquals } from "@std/assert";
 import { coverArt, coverPatternId } from "./cover-art.ts";
+import { test } from "@projective/testing";
 
-Deno.test("cover art is deterministic for a handle, and normalises case and the leading @", () => {
+test("cover art is deterministic for a handle, and normalises case and the leading @", () => {
 	assertEquals(coverArt("@Maya"), coverArt("maya"));
 	assertEquals(coverArt("  maya "), coverArt("maya"));
 	assertEquals(coverArt("studio-north"), coverArt("studio-north"));
 });
 
-Deno.test("every knob stays inside its documented range", () => {
+test("every knob stays inside its documented range", () => {
 	for (let i = 0; i < 500; i++) {
 		const art = coverArt(`seller-${i}`);
 		assert(art.angle >= 0 && art.angle < 360 && art.angle % 15 === 0, `angle ${art.angle}`);
@@ -19,14 +20,14 @@ Deno.test("every knob stays inside its documented range", () => {
 	}
 });
 
-Deno.test("a rail of new sellers does not repeat in step", () => {
+test("a rail of new sellers does not repeat in step", () => {
 	const covers = ["maya", "theo", "ines", "studio-north", "kite-collective", "orla"].map((h) =>
 		JSON.stringify(coverArt(h))
 	);
 	assertEquals(new Set(covers).size, covers.length);
 });
 
-Deno.test("the pattern id is a safe document id", () => {
+test("the pattern id is a safe document id", () => {
 	assertEquals(coverPatternId("prf-9f2c"), "ex-cover-prf-9f2c");
 	assertEquals(coverPatternId("a b/c#d"), "ex-cover-a-b-c-d");
 });

@@ -1,9 +1,10 @@
 import { assert, assertEquals } from "@std/assert";
 import { scoreCardModel, simulatedScore } from "./score-model.ts";
 import { scoreStrip, stripNext } from "./score-strip.ts";
+import { test } from "@projective/testing";
 
 // #region The strip (Decision #677)
-Deno.test("scoreStrip — the ring is the score's share of 100, the facts are tier then the week", () => {
+test("scoreStrip — the ring is the score's share of 100, the facts are tier then the week", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	const strip = scoreStrip(scoreCardModel(s));
 	assertEquals(strip.percent, s.score);
@@ -11,7 +12,7 @@ Deno.test("scoreStrip — the ring is the score's share of 100, the facts are ti
 	assertEquals(strip.meta, ["Established", "+2 pts this week"]);
 });
 
-Deno.test("scoreStrip — segment A names the phase the owner stands in (Decision #690)", () => {
+test("scoreStrip — segment A names the phase the owner stands in (Decision #690)", () => {
 	const phase = (position: Parameters<typeof simulatedScore>[0]) =>
 		scoreStrip(scoreCardModel(simulatedScore(position, "freelancer", "ren")!)).phase;
 	assertEquals(
@@ -20,7 +21,7 @@ Deno.test("scoreStrip — segment A names the phase the owner stands in (Decisio
 	);
 });
 
-Deno.test("stripNext — in setup, the active phase's first open step in the journey's order", () => {
+test("stripNext — in setup, the active phase's first open step in the journey's order", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
 	// Phase 2 leads with the profile, part by part: the simulation's first open part.
 	assertEquals(stripNext(model), { label: "Add skills", href: "/@ren#skills", meta: "+2 pts" });
@@ -32,7 +33,7 @@ Deno.test("stripNext — in setup, the active phase's first open step in the jou
 	});
 });
 
-Deno.test("stripNext — each page offers the step done there (Decision #690)", () => {
+test("stripNext — each page offers the step done there (Decision #690)", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
 	assertEquals(stripNext(model, "settings"), {
 		label: "Verify your identity",
@@ -53,7 +54,7 @@ Deno.test("stripNext — each page offers the step done there (Decision #690)", 
 	assert(stripNext(grown, "profile")!.href.startsWith("/@ren#"));
 });
 
-Deno.test("stripNext — the gate's way forward outranks a growth action", () => {
+test("stripNext — the gate's way forward outranks a growth action", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	const gated = scoreCardModel({ ...s, blockers: ["availability"] });
 	assertEquals(stripNext(gated), {
@@ -63,7 +64,7 @@ Deno.test("stripNext — the gate's way forward outranks a growth action", () =>
 	});
 });
 
-Deno.test("stripNext — in growth, the card's top-ranked action with its points", () => {
+test("stripNext — in growth, the card's top-ranked action with its points", () => {
 	const model = scoreCardModel(simulatedScore("established", "freelancer", "ren")!);
 	assert(model.gate === null);
 	const next = stripNext(model)!;
@@ -72,7 +73,7 @@ Deno.test("stripNext — in growth, the card's top-ranked action with its points
 	assertEquals(next.meta, model.rows[0].points);
 });
 
-Deno.test("stripNext — a composite step offers its first open part, never the whole step", () => {
+test("stripNext — a composite step offers its first open part, never the whole step", () => {
 	const s = simulatedScore("setup", "freelancer", "ren")!;
 	const model = scoreCardModel({
 		...s,
@@ -92,7 +93,7 @@ Deno.test("stripNext — a composite step offers its first open part, never the 
 	});
 });
 
-Deno.test("stripNext — nothing left to do offers no step", () => {
+test("stripNext — nothing left to do offers no step", () => {
 	const model = scoreCardModel(simulatedScore("established", "freelancer", "ren")!);
 	assertEquals(stripNext({ ...model, rows: [], gate: null, complete: true }), null);
 	const done = model.rows.map((r) => ({ ...r, done: true }));
@@ -100,7 +101,7 @@ Deno.test("stripNext — nothing left to do offers no step", () => {
 });
 // #endregion
 
-Deno.test("stripNext — a growth action outranks a first offer left over as extra points", () => {
+test("stripNext — a growth action outranks a first offer left over as extra points", () => {
 	const model = scoreCardModel(simulatedScore("emerging", "freelancer", "ren")!);
 	assertEquals(model.rows[0].id, "setup_first_product", "the open offer leads the card's list");
 	const next = stripNext(model)!;

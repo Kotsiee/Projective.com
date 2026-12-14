@@ -1,10 +1,11 @@
 import { assertEquals } from "@std/assert";
 import { callSafetyNode, safetyNodeConfig, usableNodeToken, usableNodeUrl } from "./safety-node.ts";
+import { test } from "@projective/testing";
 
 const TOKEN = "a".repeat(64);
 
 // #region The placeholder rule (EPI §3.2)
-Deno.test("usableNodeUrl — an http(s) origin is usable; the placeholder, a path or credentials are absent", () => {
+test("usableNodeUrl — an http(s) origin is usable; the placeholder, a path or credentials are absent", () => {
 	assertEquals(usableNodeUrl("http://127.0.0.1:8443"), "http://127.0.0.1:8443");
 	assertEquals(usableNodeUrl("https://safety.internal:8443/"), "https://safety.internal:8443");
 	assertEquals(usableNodeUrl(" https://safety.internal:8443 "), "https://safety.internal:8443");
@@ -18,7 +19,7 @@ Deno.test("usableNodeUrl — an http(s) origin is usable; the placeholder, a pat
 	assertEquals(usableNodeUrl("https://safety.internal:8443/?x=1"), null);
 });
 
-Deno.test("usableNodeToken — at least 32 characters, no whitespace, never the placeholder", () => {
+test("usableNodeToken — at least 32 characters, no whitespace, never the placeholder", () => {
 	assertEquals(usableNodeToken(TOKEN), TOKEN);
 	assertEquals(usableNodeToken(` ${TOKEN} `), TOKEN);
 	assertEquals(usableNodeToken(undefined), null);
@@ -28,7 +29,7 @@ Deno.test("usableNodeToken — at least 32 characters, no whitespace, never the 
 	assertEquals(usableNodeToken(`${"a".repeat(20)} ${"a".repeat(20)}`), null);
 });
 
-Deno.test("safetyNodeConfig — configured only when both settings are usable", () => {
+test("safetyNodeConfig — configured only when both settings are usable", () => {
 	assertEquals(
 		safetyNodeConfig({ safetyNodeUrl: "http://127.0.0.1:8443", safetyNodeToken: TOKEN }),
 		{ url: "http://127.0.0.1:8443", token: TOKEN },
@@ -43,7 +44,7 @@ Deno.test("safetyNodeConfig — configured only when both settings are usable", 
 // #endregion
 
 // #region Requests
-Deno.test("callSafetyNode — sends the bearer and a well-formed request id; no answer is null", async () => {
+test("callSafetyNode — sends the bearer and a well-formed request id; no answer is null", async () => {
 	const config = { url: "http://127.0.0.1:8443", token: TOKEN };
 	let seen: { url: string; headers: Record<string, string> } | null = null;
 	const answered = await callSafetyNode(config, {

@@ -27,6 +27,7 @@ import {
 	type Sheet,
 	within,
 } from "@web/utils/css-gate.testing.ts";
+import { test } from "@projective/testing";
 
 // #region Sources
 const STYLES_DIR = new URL("./", import.meta.url);
@@ -87,7 +88,7 @@ function inFrameMirror(sheet: Sheet, index: number): boolean {
 // #endregion
 
 // #region The W1 acceptance gates
-Deno.test("workspace styles: the sheets were found", () => {
+test("workspace styles: the sheets were found", () => {
 	assert(SHEETS.length >= 9, `expected the nine workspace sheets, read ${SHEETS.length}`);
 });
 
@@ -99,7 +100,7 @@ registerCommonGates({
 	pxLiteralFix: "read a token (--space-*, --wsp-* geometry)",
 });
 
-Deno.test("workspace styles: the one px query is the frame's lane mirror, holding only the rig's swap (#245 (k))", () => {
+test("workspace styles: the one px query is the frame's lane mirror, holding only the rig's swap (#245 (k))", () => {
 	const found: string[] = [];
 	for (const sheet of SHEETS) {
 		for (const match of sheet.css.matchAll(/@media[^{]*\d+px[^{]*\{/g)) {
@@ -120,7 +121,7 @@ Deno.test("workspace styles: the one px query is the frame's lane mirror, holdin
 // #endregion
 
 // #region The rest of the sweep
-Deno.test("workspace styles: opacity only animates", () => {
+test("workspace styles: opacity only animates", () => {
 	// Enter/exit motion may fade: a `@keyframes` step, or an `@starting-style` entry state.
 	assertNone(
 		offences(/\bopacity\s*:/, (sheet, index) => {
@@ -133,7 +134,7 @@ Deno.test("workspace styles: opacity only animates", () => {
 	);
 });
 
-Deno.test("workspace styles: no four-sided inset ring on a card or row", () => {
+test("workspace styles: no four-sided inset ring on a card or row", () => {
 	assertNone(
 		offences(
 			/box-shadow:\s*inset 0 0 0 [^;]*var\(--(hairline-color|wsp-acting-ring|wsp-kind-edge)\)/,
@@ -142,7 +143,7 @@ Deno.test("workspace styles: no four-sided inset ring on a card or row", () => {
 	);
 });
 
-Deno.test("workspace styles: figure classes are tabular", () => {
+test("workspace styles: figure classes are tabular", () => {
 	const all = SHEETS.map((sheet) => sheet.css).join("\n");
 	const untabular = [
 		// The roster card's figure row and its setup percentage (R1). The roster's visible count line is
@@ -168,7 +169,7 @@ Deno.test("workspace styles: figure classes are tabular", () => {
 	assertNone(untabular, "figure class without tabular-nums (§A.4):");
 });
 
-Deno.test("workspace styles: the body and micro money steps keep the minor run whole", () => {
+test("workspace styles: the body and micro money steps keep the minor run whole", () => {
 	// MoneyView's contract (DESIGN_SYSTEM §C.1): only the larger steps shrink and fade the minor run.
 	const rules = SHEETS.flatMap((sheet) => blockSelectors(sheet.css, -1, sheet.css.length));
 	const split = [".wsp-money--body", ".wsp-money--micro"].flatMap((step) => {
@@ -182,7 +183,7 @@ Deno.test("workspace styles: the body and micro money steps keep the minor run w
 	assertNone(split, "a small money step splits its minor run (MoneyView body/micro):");
 });
 
-Deno.test("workspace styles: the dead rules stay deleted", () => {
+test("workspace styles: the dead rules stay deleted", () => {
 	assertNone(
 		offences(
 			/\.wsp-skel\b|\.wsp-lane__new\b|\.wsp-footerrig__action\[data-(variant|locked)|\.wsp-lane__(filter|switch|row|verify|foot|note)\b|\.wsp-rail__verify\b|\.wsp-verdict\b/,
@@ -250,14 +251,14 @@ Deno.test("workspace styles: the dead rules stay deleted", () => {
 	assertNone(offences(/\.wsp-create__(kind|label)\b/), "a deleted dead selector is back:");
 });
 
-Deno.test("workspace styles: the bands never reach inside a shared Button", () => {
+test("workspace styles: the bands never reach inside a shared Button", () => {
 	assertNone(
 		offences(/\.ui-button__(label|icon)\b|--btn-[a-z-]+\s*:/),
 		"a workspace sheet restyles the inside of ui Button:",
 	);
 });
 
-Deno.test("workspace styles: the stagger is a data-i ladder, not an inline style", () => {
+test("workspace styles: the stagger is a data-i ladder, not an inline style", () => {
 	const problems: string[] = [];
 	const step = (i: number) => new RegExp(`(^|\\n)\\[data-i="${i}"\\]\\s*\\{`);
 	const catchAll = /(^|\n)\[data-i\]\s*\{/g;

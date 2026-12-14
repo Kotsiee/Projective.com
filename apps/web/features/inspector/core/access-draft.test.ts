@@ -16,6 +16,7 @@ import {
 	tierNote,
 	toSetItemAccess,
 } from "./access-draft.ts";
+import { test } from "@projective/testing";
 
 const ITEM = "6d43f88f-84c7-4454-a2e1-c3bd6a2839e2";
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -46,13 +47,13 @@ const access = (over: Partial<ItemAccess> = {}): ItemAccess => ({
 
 const team = { kind: "team" as const, id: TEAM, name: "Northloop", detail: "Team", avatar: null };
 
-Deno.test("a fresh draft is the saved state and is clean", () => {
+test("a fresh draft is the saved state and is clean", () => {
 	const saved = draftOf(access());
 	assertEquals(saved.memberAccess, null);
 	assertEquals(isDirty(saved, draftOf(access())), false);
 });
 
-Deno.test("a draft carried onto a newer state keeps its own edits and takes the rest", () => {
+test("a draft carried onto a newer state keeps its own edits and takes the rest", () => {
 	const previous = draftOf(access());
 	const next = draftOf(access({ visibility: "link" }));
 	const edited = addGrantee(previous, team).draft;
@@ -64,7 +65,7 @@ Deno.test("a draft carried onto a newer state keeps its own edits and takes the 
 	assertEquals(ownTier.grants, next.grants);
 });
 
-Deno.test("an entity library's member switch is part of the draft", () => {
+test("an entity library's member switch is part of the draft", () => {
 	const saved = draftOf(access({
 		container: {
 			kind: "entity",
@@ -78,7 +79,7 @@ Deno.test("an entity library's member switch is part of the draft", () => {
 	assertEquals(isDirty(saved, { ...saved, memberAccess: false }), true);
 });
 
-Deno.test("adding a grantee starts at Can view; a second add is a no-op; the cap refuses", () => {
+test("adding a grantee starts at Can view; a second add is a no-op; the cap refuses", () => {
 	const saved = draftOf(access());
 	const added = addGrantee(saved, team);
 	assertEquals(added.refusal, null);
@@ -104,7 +105,7 @@ Deno.test("adding a grantee starts at Can view; a second add is a no-op; the cap
 	assertEquals(typeof addRefusalText("full"), "string");
 });
 
-Deno.test("reordering grants is not a change; a level change and a removal are", () => {
+test("reordering grants is not a change; a level change and a removal are", () => {
 	const saved = draftOf(access());
 	const two = addGrantee(saved, team).draft;
 	const swapped = { ...two, grants: [...two.grants].reverse() };
@@ -113,7 +114,7 @@ Deno.test("reordering grants is not a change; a level change and a removal are",
 	assertEquals(removeGrantee(two, `user:${ANA}`).grants.length, 1);
 });
 
-Deno.test("the save carries only what changed, and the grants as the whole list", () => {
+test("the save carries only what changed, and the grants as the whole list", () => {
 	const saved = draftOf(access());
 	assertEquals(toSetItemAccess(ITEM, saved, saved, "owner"), null);
 	assertEquals(toSetItemAccess(ITEM, saved, { ...saved, visibility: "link" }, "owner"), {
@@ -130,7 +131,7 @@ Deno.test("the save carries only what changed, and the grants as the whole list"
 	});
 });
 
-Deno.test("an editor never sends the tier or the member switch; a viewer sends nothing", () => {
+test("an editor never sends the tier or the member switch; a viewer sends nothing", () => {
 	const saved = { ...draftOf(access()), memberAccess: true };
 	const draft = { ...saved, visibility: "public" as const, memberAccess: false };
 	assertEquals(toSetItemAccess(ITEM, saved, draft, "editor"), null);
@@ -142,14 +143,14 @@ Deno.test("an editor never sends the tier or the member switch; a viewer sends n
 	assertEquals(toSetItemAccess(ITEM, saved, withTeam, "viewer"), null);
 });
 
-Deno.test("grants open the file at every tier but Private", () => {
+test("grants open the file at every tier but Private", () => {
 	assertEquals(grantsActive("private"), false);
 	for (const tier of ["restricted", "link", "public"] as const) {
 		assertEquals(grantsActive(tier), true);
 	}
 });
 
-Deno.test("Private names who still opens the file, following the draft's member switch", () => {
+test("Private names who still opens the file, following the draft's member switch", () => {
 	const container = {
 		kind: "entity" as const,
 		entityKind: "team" as const,
@@ -171,13 +172,13 @@ Deno.test("Private names who still opens the file, following the draft's member 
 	);
 });
 
-Deno.test("Private reads Only you to the owner of a personal file alone", () => {
+test("Private reads Only you to the owner of a personal file alone", () => {
 	assertEquals(tierLabel("private", { kind: "personal" }, true), "Only you");
 	assertEquals(tierLabel("private", { kind: "personal" }, false), "Private");
 	assertEquals(tierLabel("restricted", { kind: "personal" }, true), "Specific people");
 });
 
-Deno.test("a refused save's errors land on the rows they name", () => {
+test("a refused save's errors land on the rows they name", () => {
 	const sent = {
 		itemId: ITEM,
 		grants: [
@@ -196,7 +197,7 @@ Deno.test("a refused save's errors land on the rows they name", () => {
 	assertEquals(rowErrors(undefined, sent), {});
 });
 
-Deno.test("a simulation stands in for the server's standing; auto and signed-out leave it", () => {
+test("a simulation stands in for the server's standing; auto and signed-out leave it", () => {
 	assertEquals(shownStanding("viewer", "owner"), "owner");
 	assertEquals(shownStanding("owner", "auto"), "owner");
 	assertEquals(shownStanding("editor", "signed-out"), "editor");

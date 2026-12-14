@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { benchRehire, joinWindowAt, percentDone } from "./metrics.ts";
+import { test } from "@projective/testing";
 
 /** The command center's own derived figures. */
 
@@ -8,7 +9,7 @@ const END = START + 60 * 60_000;
 const MIN = 60_000;
 
 // #region Join window
-Deno.test("the join opens the lead minutes before the start and closes at the end", () => {
+test("the join opens the lead minutes before the start and closes at the end", () => {
 	assertEquals(joinWindowAt(START, END, 10, START - 11 * MIN), {
 		opensAt: START - 10 * MIN,
 		isWithin: false,
@@ -18,14 +19,14 @@ Deno.test("the join opens the lead minutes before the start and closes at the en
 	assertEquals(joinWindowAt(START, END, 10, END).isWithin, false);
 });
 
-Deno.test("a lead of zero opens at the start; a negative lead reads as zero", () => {
+test("a lead of zero opens at the start; a negative lead reads as zero", () => {
 	assertEquals(joinWindowAt(START, END, 0, START - 1).isWithin, false);
 	assertEquals(joinWindowAt(START, END, -5, START).opensAt, START);
 });
 // #endregion
 
 // #region Bench
-Deno.test("re-hire counts who was engaged twice or more, as a whole percentage", () => {
+test("re-hire counts who was engaged twice or more, as a whole percentage", () => {
 	assertEquals(benchRehire([{ engagements: 1 }, { engagements: 2 }, { engagements: 5 }]), {
 		size: 3,
 		rehired: 2,
@@ -33,13 +34,13 @@ Deno.test("re-hire counts who was engaged twice or more, as a whole percentage",
 	});
 });
 
-Deno.test("an empty bench reads 0%, never a division by nothing", () => {
+test("an empty bench reads 0%, never a division by nothing", () => {
 	assertEquals(benchRehire([]), { size: 0, rehired: 0, rehireRatePct: 0 });
 });
 // #endregion
 
 // #region Completeness
-Deno.test("a percentage of nothing is null; otherwise rounded and clamped", () => {
+test("a percentage of nothing is null; otherwise rounded and clamped", () => {
 	assertEquals(percentDone(0, 0), null);
 	assertEquals(percentDone(2, 3), 67);
 	assertEquals(percentDone(5, 5), 100);

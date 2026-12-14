@@ -1,8 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { aspectFraction, cssLengthPx } from "./catalogue-model.ts";
+import { test } from "@projective/testing";
 
 // #region Grid metrics
-Deno.test("cssLengthPx — px as written, rem against the root, anything else unreadable", () => {
+test("cssLengthPx — px as written, rem against the root, anything else unreadable", () => {
 	assertEquals(cssLengthPx("16px", 16), 16);
 	assertEquals(cssLengthPx(" 7.25rem", 16), 116);
 	assertEquals(cssLengthPx("1rem", 20), 20);
@@ -11,7 +12,7 @@ Deno.test("cssLengthPx — px as written, rem against the root, anything else un
 	assertEquals(cssLengthPx("", 16), null);
 });
 
-Deno.test("aspectFraction — height over width of an aspect-ratio value", () => {
+test("aspectFraction — height over width of an aspect-ratio value", () => {
 	assertEquals(aspectFraction("16 / 10"), 0.625);
 	assertEquals(aspectFraction(" 1 "), 1);
 	assertEquals(aspectFraction("4/5"), 1.25);

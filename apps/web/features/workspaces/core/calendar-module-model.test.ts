@@ -7,6 +7,7 @@ import {
 	entityCalendarView,
 	entityEventTarget,
 } from "./calendar-module-model.ts";
+import { test } from "@projective/testing";
 
 /** The Calendar module's pure decisions (Decision #308). */
 
@@ -38,7 +39,7 @@ function engagement(projectSlug: string): TeamEngagement {
 	};
 }
 
-Deno.test("the calendar reads the detail's projects, then a team's engagement projects, each once", () => {
+test("the calendar reads the detail's projects, then a team's engagement projects, each once", () => {
 	assertEquals(
 		entityCalendarProjectIds({
 			projects: [project("prj-a"), project("prj-b")],
@@ -48,19 +49,19 @@ Deno.test("the calendar reads the detail's projects, then a team's engagement pr
 	);
 });
 
-Deno.test("a business's calendar reads its commissions", () => {
+test("a business's calendar reads its commissions", () => {
 	assertEquals(entityCalendarProjectIds({ projects: [project("prj-z")], engagements: [] }), [
 		"prj-z",
 	]);
 });
 
-Deno.test("an entity with no projects reads none and says so", () => {
+test("an entity with no projects reads none and says so", () => {
 	assertEquals(entityCalendarProjectIds({ projects: [], engagements: [] }), []);
 	const view = entityCalendarView({ kind: "team", name: "Atelier Nova", projectCount: 0 });
 	assertEquals(view.emptyNote, "This team has no projects yet, so nothing is scheduled.");
 });
 
-Deno.test("the note counts the projects the union was read across, in the entity's own words", () => {
+test("the note counts the projects the union was read across, in the entity's own words", () => {
 	assertEquals(
 		entityCalendarView({ kind: "team", name: "Atelier Nova", projectCount: 1 }).note,
 		"Meetings, stage due dates and ticket deadlines across the 1 project Atelier Nova is delivering, with Atelier Nova's own events and reminders.",
@@ -71,14 +72,14 @@ Deno.test("the note counts the projects the union was read across, in the entity
 	);
 });
 
-Deno.test("a calendar manager is told how to add the entity's own entries", () => {
+test("a calendar manager is told how to add the entity's own entries", () => {
 	assertEquals(
 		entityCalendarView({ kind: "team", name: "Atelier Nova", projectCount: 0 }).authorNote,
 		"Double-click a time to add an event or reminder only Atelier Nova's members see.",
 	);
 });
 
-Deno.test("the scope names the entity's projects once and reads manage_calendar", () => {
+test("the scope names the entity's projects once and reads manage_calendar", () => {
 	const scope = entityCalendarScope(
 		{
 			kind: "team",
@@ -104,7 +105,7 @@ Deno.test("the scope names the entity's projects once and reads manage_calendar"
 	);
 });
 
-Deno.test("a write on an entity event is addressed to its own project", () => {
+test("a write on an entity event is addressed to its own project", () => {
 	assertEquals(entityEventTarget({ projectId: "prj-a" }), {
 		scope: "project",
 		projectId: "prj-a",
@@ -113,7 +114,7 @@ Deno.test("a write on an entity event is addressed to its own project", () => {
 	assertEquals(entityEventTarget({}), null);
 });
 
-Deno.test("the chrome reads the union as an agenda with no availability, booking or routines", () => {
+test("the chrome reads the union as an agenda with no availability, booking or routines", () => {
 	const events = [{ id: "e1", title: "Sync", kind: "sync" as const, start: 1, end: 2 }];
 	const page = entityAgendaPage({
 		scope: "entity",

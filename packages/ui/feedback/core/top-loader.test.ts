@@ -1,13 +1,14 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 import { createTopLoader, TOP_LOADER_TIMING, TOP_LOADER_TRICKLE } from "./top-loader.ts";
+import { test } from "@projective/testing";
 
 const { revealDelayMs, finishMs, fadeMs, safetyMs } = TOP_LOADER_TIMING;
 const FIRST = TOP_LOADER_TRICKLE[0].to;
 const LAST = TOP_LOADER_TRICKLE[TOP_LOADER_TRICKLE.length - 1].to;
 
 // #region Reveal threshold
-Deno.test("a job that ends inside the reveal threshold never shows the bar", () => {
+test("a job that ends inside the reveal threshold never shows the bar", () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -21,7 +22,7 @@ Deno.test("a job that ends inside the reveal threshold never shows the bar", () 
 	assertEquals(loader.busy.value, false);
 });
 
-Deno.test("a job still open at the threshold reveals the bar at the first step", () => {
+test("a job still open at the threshold reveals the bar at the first step", () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -35,7 +36,7 @@ Deno.test("a job still open at the threshold reveals the bar at the first step",
 // #endregion
 
 // #region Trickle
-Deno.test("the trickle decelerates through 12 → 45 → 72 → 88% and never reaches 100% on its own", () => {
+test("the trickle decelerates through 12 → 45 → 72 → 88% and never reaches 100% on its own", () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader({ safetyMs: Number.POSITIVE_INFINITY });
 
@@ -59,7 +60,7 @@ Deno.test("the trickle decelerates through 12 → 45 → 72 → 88% and never re
 // #endregion
 
 // #region Completion
-Deno.test("ending the last job snaps to 100%, fades, then rests at the first step", async () => {
+test("ending the last job snaps to 100%, fades, then rests at the first step", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -78,7 +79,7 @@ Deno.test("ending the last job snaps to 100%, fades, then rests at the first ste
 	assertEquals(loader.value.value, FIRST);
 });
 
-Deno.test("the bar completes only when the LAST open job ends, and an end is idempotent", async () => {
+test("the bar completes only when the LAST open job ends, and an end is idempotent", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -95,7 +96,7 @@ Deno.test("the bar completes only when the LAST open job ends, and an end is ide
 	assertEquals(loader.phase.value, "finishing");
 });
 
-Deno.test("done() ends every open job at once", async () => {
+test("done() ends every open job at once", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -108,7 +109,7 @@ Deno.test("done() ends every open job at once", async () => {
 	assertEquals(loader.busy.value, false);
 });
 
-Deno.test("a job opened in the same task the last one ended keeps the line going", async () => {
+test("a job opened in the same task the last one ended keeps the line going", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -122,7 +123,7 @@ Deno.test("a job opened in the same task the last one ended keeps the line going
 	assertEquals(loader.value.value >= before, true);
 });
 
-Deno.test("a job opened during the fade resumes the same line, nearly full, without a restart", async () => {
+test("a job opened during the fade resumes the same line, nearly full, without a restart", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -141,7 +142,7 @@ Deno.test("a job opened during the fade resumes the same line, nearly full, with
 // #endregion
 
 // #region Safety & reset
-Deno.test("a cycle completes itself after the safety timeout", () => {
+test("a cycle completes itself after the safety timeout", () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -155,7 +156,7 @@ Deno.test("a cycle completes itself after the safety timeout", () => {
 	assertEquals(loader.phase.value, "idle");
 });
 
-Deno.test("reset() drops straight to idle with no completion and cancels every timer", () => {
+test("reset() drops straight to idle with no completion and cancels every timer", () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 
@@ -171,7 +172,7 @@ Deno.test("reset() drops straight to idle with no completion and cancels every t
 // #endregion
 
 // #region track()
-Deno.test("track() ends its job however the work settles, and passes the outcome through", async () => {
+test("track() ends its job however the work settles, and passes the outcome through", async () => {
 	using time = new FakeTime(0);
 	const loader = createTopLoader();
 

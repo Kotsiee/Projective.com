@@ -14,6 +14,7 @@ import {
 } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import type { CreateProject, ProjectFeedParams, ProjectSetup } from "@projective/types/projects";
+import { test } from "@projective/testing";
 
 /**
  * create_test — the properties a project create is only correct because of.
@@ -115,7 +116,7 @@ function feedParams(): ProjectFeedParams {
 // #endregion
 
 // #region The write is visible to the read
-Deno.test("a created project is readable by the slug the create returned", async () => {
+test("a created project is readable by the slug the create returned", async () => {
 	resetWriteStore();
 	const { setup, slug } = await createAndRead();
 	assertEquals(setup.slug, slug);
@@ -123,7 +124,7 @@ Deno.test("a created project is readable by the slug the create returned", async
 	assertEquals(setup.status, "draft");
 });
 
-Deno.test("a create returns BOTH identifiers, and neither is empty", async () => {
+test("a create returns BOTH identifiers, and neither is empty", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);
@@ -132,7 +133,7 @@ Deno.test("a create returns BOTH identifiers, and neither is empty", async () =>
 	assertNotEquals(created.data.id, created.data.slug);
 });
 
-Deno.test("a created project resolves by its slug, and ONLY by its slug", async () => {
+test("a created project resolves by its slug, and ONLY by its slug", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);
@@ -151,7 +152,7 @@ Deno.test("a created project resolves by its slug, and ONLY by its slug", async 
 	assertEquals(byId.status, 404);
 });
 
-Deno.test("an anonymous caller cannot create a project", async () => {
+test("an anonymous caller cannot create a project", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), actorOf(""));
 	assertEquals(created.ok, false);
@@ -160,14 +161,14 @@ Deno.test("an anonymous caller cannot create a project", async () => {
 // #endregion
 
 // #region Addresses
-Deno.test("two projects with the same title get different addresses", async () => {
+test("two projects with the same title get different addresses", async () => {
 	resetWriteStore();
 	const first = await ProjectBackendService.create(payloadOf(), ALICE);
 	const second = await ProjectBackendService.create(payloadOf(), ALICE);
 	assertNotEquals(first.data?.slug, second.data?.slug);
 });
 
-Deno.test("a title with nothing sluggable still yields a usable address", async () => {
+test("a title with nothing sluggable still yields a usable address", async () => {
 	resetWriteStore();
 	// `ck_projects_slug_shape` is `^[a-z0-9-]{1,96}$`, so an empty slug is a REFUSED insert rather than
 	// merely an ugly one — and a title of pure punctuation or of a non-Latin script is an ordinary
@@ -177,7 +178,7 @@ Deno.test("a title with nothing sluggable still yields a usable address", async 
 	assert(/^[a-z0-9-]{1,96}$/.test(created.data.slug), `illegal slug: ${created.data.slug}`);
 });
 
-Deno.test("projectSlugFrom never emits a leading, trailing or uppercase character", () => {
+test("projectSlugFrom never emits a leading, trailing or uppercase character", () => {
 	assertEquals(projectSlugFrom("  Helia   Wallet Redesign  "), "helia-wallet-redesign");
 	assertEquals(projectSlugFrom("Ünïcödé"), "n-c-d");
 	assertEquals(projectSlugFrom("---"), "");
@@ -190,7 +191,7 @@ Deno.test("projectSlugFrom never emits a leading, trailing or uppercase characte
 // #endregion
 
 // #region The format vocabularies
-Deno.test("each offered format maps onto the two columns the database has", async () => {
+test("each offered format maps onto the two columns the database has", async () => {
 	// `ProjectCreateFormat` was narrowed to the two members `project_format` also carries, so the
 	// format half of this mapping is the identity function and there is no bridge left to go stale.
 	assertEquals(createFormatToColumns("one_off"), { format: "one_off", structure: "one_off" });
@@ -206,7 +207,7 @@ Deno.test("each offered format maps onto the two columns the database has", asyn
 	assertEquals(pipeline.setup.structure, "standard");
 });
 
-Deno.test("the stages toggle is what the second column records", () => {
+test("the stages toggle is what the second column records", () => {
 	// `hasStages` is never a column — it folds into `structure_variation`, and `hasStagesFor` reads it
 	// back out, so the pair cannot disagree with the stage list the way a real boolean beside it could.
 	// It is a Stage-2 control rather than a create one, which is why only the mapping is pinned here.
@@ -226,7 +227,7 @@ Deno.test("the stages toggle is what the second column records", () => {
 // #endregion
 
 // #region The root stage
-Deno.test("every created project is given exactly one stage", async () => {
+test("every created project is given exactly one stage", async () => {
 	resetWriteStore();
 	const { setup } = await createAndRead({ format: "one_off" });
 
@@ -244,7 +245,7 @@ Deno.test("every created project is given exactly one stage", async () => {
 	assertEquals(pipeline.setup.stages[0].name, "Stage 1");
 });
 
-Deno.test("the baseline price lands where its format means it", async () => {
+test("the baseline price lands where its format means it", async () => {
 	resetWriteStore();
 	// A one-off's baseline is the whole escrow figure, so it is the PROJECT budget as well as the
 	// single stage's price.
@@ -263,7 +264,7 @@ Deno.test("the baseline price lands where its format means it", async () => {
 	assertEquals(pipeline.setup.stages[0].unitPriceCents, 120_000);
 });
 
-Deno.test("an unpriced create stays unpriced rather than free", async () => {
+test("an unpriced create stays unpriced rather than free", async () => {
 	resetWriteStore();
 	// `null` and `0` are different facts: zero is a decision somebody took, and the pricing rung counts
 	// a number the owner supplied. A defaulted zero would satisfy it silently.
@@ -275,7 +276,7 @@ Deno.test("an unpriced create stays unpriced rather than free", async () => {
 // #endregion
 
 // #region Visibility is earned, never asked for
-Deno.test("a create records the intent and publishes nothing", async () => {
+test("a create records the intent and publishes nothing", async () => {
 	resetWriteStore();
 	const { setup } = await createAndRead({ format: "one_off", baselineAmountCents: 120_000 });
 
@@ -289,7 +290,7 @@ Deno.test("a create records the intent and publishes nothing", async () => {
 	assertEquals(setup.liveVisibility, "unlisted");
 });
 
-Deno.test("a complete draft is still a draft", async () => {
+test("a complete draft is still a draft", async () => {
 	resetWriteStore();
 	const { setup } = await createAndRead({ format: "one_off", baselineAmountCents: 120_000 });
 	// Publishing is an act the owner performs, not a threshold they cross — so readiness must not
@@ -301,7 +302,7 @@ Deno.test("a complete draft is still a draft", async () => {
 // #endregion
 
 // #region What the payload itself refuses
-Deno.test("the create schema refuses what the database would refuse later", () => {
+test("the create schema refuses what the database would refuse later", () => {
 	// Enforced by the SSOT rather than by the route, so the modal, the thin route and any other caller
 	// reach the same verdict — and the author is told what is wrong while the field is still in front of
 	// them, instead of receiving a `23514` they cannot act on.
@@ -323,7 +324,7 @@ Deno.test("the create schema refuses what the database would refuse later", () =
 // #endregion
 
 // #region The page the create navigates to
-Deno.test("the creator's own draft dispatches to the OWNER surface, not the member dashboard", async () => {
+test("the creator's own draft dispatches to the OWNER surface, not the member dashboard", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);
@@ -339,7 +340,7 @@ Deno.test("the creator's own draft dispatches to the OWNER surface, not the memb
 	assertEquals(detail.data?.detail.id, created.data.id);
 });
 
-Deno.test("a drafted project lists no channel it cannot open", async () => {
+test("a drafted project lists no channel it cannot open", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	const detail = await ProjectBackendService.detail(created.data!.slug, ALICE);
@@ -359,7 +360,7 @@ Deno.test("a drafted project lists no channel it cannot open", async () => {
 	assertEquals(setup.data?.setup.stages.length, 1);
 });
 
-Deno.test("a drafted project can never shadow a fixture engagement", async () => {
+test("a drafted project can never shadow a fixture engagement", async () => {
 	resetWriteStore();
 	// `createdSetup` is consulted BEFORE the fixture corpus, so a draft landing on a fixture's slug
 	// would not collide — it would REPLACE a fully populated engagement with a blank draft at the same
@@ -376,7 +377,7 @@ Deno.test("a drafted project can never shadow a fixture engagement", async () =>
 	assert(read.data!.setup.stages.length > 0, "the fixture must still have its stages");
 });
 
-Deno.test("a drafted project appears in the feed it was created from", async () => {
+test("a drafted project appears in the feed it was created from", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	const feed = await ProjectBackendService.list(feedParams(), ALICE);
@@ -389,7 +390,7 @@ Deno.test("a drafted project appears in the feed it was created from", async () 
 // #endregion
 
 // #region The surface the create navigates to can be used
-Deno.test("a freshly created project can be saved from the setup form", async () => {
+test("a freshly created project can be saved from the setup form", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);
@@ -415,7 +416,7 @@ Deno.test("a freshly created project can be saved from the setup form", async ()
 	assertEquals(read.data?.setup.description, "<p>Sharpened.</p>");
 });
 
-Deno.test("a freshly created project can be archived", async () => {
+test("a freshly created project can be archived", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);
@@ -443,7 +444,7 @@ async function withSellers(body: () => Promise<void>): Promise<void> {
 	}
 }
 
-Deno.test("a create with no invitee reports no invitation and a prj- address", async () => {
+test("a create with no invitee reports no invitation and a prj- address", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.ok && created.data, created.message);
@@ -451,7 +452,7 @@ Deno.test("a create with no invitee reports no invitation and a prj- address", a
 	assert(isSlug(created.data.slug, "project"), `not a prj- address: ${created.data.slug}`);
 });
 
-Deno.test("a profile-opened create invites the seller onto the new draft's root stage", async () => {
+test("a profile-opened create invites the seller onto the new draft's root stage", async () => {
 	await withSellers(async () => {
 		const created = await ProjectBackendService.create(
 			payloadOf({ inviteeHandle: "@nova", baselineAmountCents: 40_000 }),
@@ -469,7 +470,7 @@ Deno.test("a profile-opened create invites the seller onto the new draft's root 
 	});
 });
 
-Deno.test("a Task's invitation is the whole-project offer", async () => {
+test("a Task's invitation is the whole-project offer", async () => {
 	await withSellers(async () => {
 		const created = await ProjectBackendService.create(
 			payloadOf({ format: "one_off", hasStages: false, inviteeHandle: "nova" }),
@@ -480,7 +481,7 @@ Deno.test("a Task's invitation is the whole-project offer", async () => {
 	});
 });
 
-Deno.test("a refused invitation keeps the draft and says why", async () => {
+test("a refused invitation keeps the draft and says why", async () => {
 	await withSellers(async () => {
 		// Juno's intake has a required question the create modal does not ask, so `hire` refuses.
 		const created = await ProjectBackendService.create(
@@ -498,7 +499,7 @@ Deno.test("a refused invitation keeps the draft and says why", async () => {
 	});
 });
 
-Deno.test("an unknown invitee is refused without failing the create", async () => {
+test("an unknown invitee is refused without failing the create", async () => {
 	await withSellers(async () => {
 		const created = await ProjectBackendService.create(
 			payloadOf({ inviteeHandle: "@ghost" }),
@@ -509,7 +510,7 @@ Deno.test("an unknown invitee is refused without failing the create", async () =
 	});
 });
 
-Deno.test("the chosen currency is stored when it is offerable, and narrowed when it is not", async () => {
+test("the chosen currency is stored when it is offerable, and narrowed when it is not", async () => {
 	resetWriteStore();
 	const euro = await createAndRead({ currency: "EUR" });
 	assertEquals(euro.setup.budget.currency, "EUR");
@@ -517,7 +518,7 @@ Deno.test("the chosen currency is stored when it is offerable, and narrowed when
 	assertEquals(unknown.setup.budget.currency, "GBP");
 });
 
-Deno.test("the invitee field is optional, and blank is not a handle", () => {
+test("the invitee field is optional, and blank is not a handle", () => {
 	assertEquals(payloadOf().inviteeHandle, undefined);
 	assertEquals(
 		CreateProjectSchema.safeParse({ ...payloadOf(), inviteeHandle: "  " }).success,
@@ -527,7 +528,7 @@ Deno.test("the invitee field is optional, and blank is not a handle", () => {
 // #endregion
 
 // #region Isolation
-Deno.test("one viewer's created project is not visible to another", async () => {
+test("one viewer's created project is not visible to another", async () => {
 	resetWriteStore();
 	const created = await ProjectBackendService.create(payloadOf(), ALICE);
 	assert(created.data);

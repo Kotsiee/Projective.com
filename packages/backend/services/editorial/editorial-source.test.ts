@@ -9,6 +9,7 @@ import {
 	readEditorialTable,
 } from "./editorial-source.ts";
 import { EDITORIAL_SEEDS, EDITORIAL_SOURCES } from "./content/mod.ts";
+import { test } from "@projective/testing";
 
 /**
  * The editorial reader's two roads. The property worth defending: the fixture road and a live read
@@ -52,13 +53,13 @@ function stubClient(
 	return { client, asked };
 }
 
-Deno.test("fixture road: authored records come back through the row parse and mapping", async () => {
+test("fixture road: authored records come back through the row parse and mapping", async () => {
 	const result = await readEditorialTable(content, { source: "fixture" });
 	assert(result.ok);
 	assertEquals(result.data, { records: authored, source: "fixture" });
 });
 
-Deno.test("live road: the seeded rows map to the same records the fixture road serves", async () => {
+test("live road: the seeded rows map to the same records the fixture road serves", async () => {
 	const seeded = [{ slug: "funding", title: "How funding works", body: ["One."] }];
 	const { client, asked } = stubClient({ data: seeded, error: null });
 	const live = await readEditorialTable(content, { source: "live", client });
@@ -68,7 +69,7 @@ Deno.test("live road: the seeded rows map to the same records the fixture road s
 	assertEquals(live.data?.source, "live");
 });
 
-Deno.test("live road: an unexposed schema is a 503 carrying the PostgREST code", async () => {
+test("live road: an unexposed schema is a 503 carrying the PostgREST code", async () => {
 	const { client } = stubClient({
 		data: null,
 		error: { code: "PGRST106", message: "not exposed" },
@@ -78,7 +79,7 @@ Deno.test("live road: an unexposed schema is a 503 carrying the PostgREST code",
 	assertEquals(result.details, { table: "editorial.entries", code: "PGRST106" });
 });
 
-Deno.test("a drifted row is a 500 naming the table and row, not a crash", async () => {
+test("a drifted row is a 500 naming the table and row, not a crash", async () => {
 	const { client } = stubClient({ data: [{ slug: "x", title: 1, body: [] }], error: null });
 	const result = await readEditorialTable(content, { source: "live", client });
 	assertEquals(result.status, 500);
@@ -117,12 +118,12 @@ const releaseRecords: Release[] = [
 const releaseContent = editorialContent(releases, releaseRecords);
 const at = new Date("2026-10-17T00:00:00Z");
 
-Deno.test("a hidden record is hidden on the fixture road", async () => {
+test("a hidden record is hidden on the fixture road", async () => {
 	const result = await readEditorialTable(releaseContent, { source: "fixture", now: at });
 	assertEquals(result.data?.records.map((r) => r.slug), ["v1"]);
 });
 
-Deno.test("a hidden record is hidden on the live road, even when the policy lets it through", async () => {
+test("a hidden record is hidden on the live road, even when the policy lets it through", async () => {
 	// The stub answers every seeded row, as a `USING (true)` policy would: the predicate still hides.
 	const seeded = releaseContent.rows();
 	const { client } = stubClient({ data: seeded, error: null });
@@ -132,7 +133,7 @@ Deno.test("a hidden record is hidden on the live road, even when the policy lets
 	assertEquals(live.data?.records.map((r) => r.slug), ["v1"]);
 });
 
-Deno.test("visibility is asked at `now`: a scheduled record appears once its date passes", async () => {
+test("visibility is asked at `now`: a scheduled record appears once its date passes", async () => {
 	const later = await readEditorialTable(releaseContent, {
 		source: "fixture",
 		now: new Date("2026-11-02T00:00:00Z"),
@@ -140,12 +141,12 @@ Deno.test("visibility is asked at `now`: a scheduled record appears once its dat
 	assertEquals(later.data?.records.map((r) => r.slug), ["v1", "v2"]);
 });
 
-Deno.test("the generator still seeds every record, hidden ones included", () => {
+test("the generator still seeds every record, hidden ones included", () => {
 	assertEquals(releaseContent.rows().map((r) => r.slug), ["v1", "v2", "v3"]);
 });
 // #endregion
 
-Deno.test("an editorial table outside the editorial schema is refused", () => {
+test("an editorial table outside the editorial schema is refused", () => {
 	assertThrows(
 		() =>
 			defineEditorialTable({
@@ -157,11 +158,11 @@ Deno.test("an editorial table outside the editorial schema is refused", () => {
 	);
 });
 
-Deno.test("a surface cannot list one table twice", () => {
+test("a surface cannot list one table twice", () => {
 	assertThrows(() => defineEditorialSurface("help", [content, content]), TypeError, "twice");
 });
 
-Deno.test("every surface has exactly one content source and one category-5 seed file", () => {
+test("every surface has exactly one content source and one category-5 seed file", () => {
 	assertEquals(Object.keys(EDITORIAL_SOURCES).sort(), [...EDITORIAL_SURFACES].sort());
 	assertEquals(EDITORIAL_SEEDS.map((s) => s.source.surface).sort(), [...EDITORIAL_SURFACES].sort());
 	for (const seed of EDITORIAL_SEEDS) {

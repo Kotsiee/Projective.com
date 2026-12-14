@@ -15,6 +15,8 @@ import {
 	reusableNonce,
 } from "./one-tap.ts";
 import { AuthBackendService, ONE_TAP_REFUSED } from "./AuthBackendService.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * Google One Tap's nonce rules and the ID-token exchange. The pure half is pinned directly; the
@@ -33,12 +35,12 @@ function fakeIdToken(claims: Record<string, unknown>): string {
 }
 
 // #region Client id
-Deno.test("resolveOneTapClientId: a Google web client id is kept, trimmed", () => {
+test("resolveOneTapClientId: a Google web client id is kept, trimmed", () => {
 	assertEquals(resolveOneTapClientId(CLIENT_ID), CLIENT_ID);
 	assertEquals(resolveOneTapClientId(`  ${CLIENT_ID}\n`), CLIENT_ID);
 });
 
-Deno.test("resolveOneTapClientId: unset, the placeholder and other shapes render no prompt", () => {
+test("resolveOneTapClientId: unset, the placeholder and other shapes render no prompt", () => {
 	for (const value of [undefined, "", "XXXX-XXXX", "my-client", `${CLIENT_ID}.evil.com`]) {
 		assertEquals(resolveOneTapClientId(value), null, String(value));
 	}
@@ -46,7 +48,7 @@ Deno.test("resolveOneTapClientId: unset, the placeholder and other shapes render
 // #endregion
 
 // #region Nonce
-Deno.test("mintOneTapNonce: 32 random bytes as 43 base64url characters, stamped in seconds", () => {
+test("mintOneTapNonce: 32 random bytes as 43 base64url characters, stamped in seconds", () => {
 	const a = mintOneTapNonce(T0);
 	const b = mintOneTapNonce(T0);
 	assert(/^[A-Za-z0-9_-]{43}$/.test(a.raw), a.raw);
@@ -54,14 +56,14 @@ Deno.test("mintOneTapNonce: 32 random bytes as 43 base64url characters, stamped 
 	assertEquals(a.issuedAt, T0 / 1000);
 });
 
-Deno.test("hashNonce: the lower-case hex SHA-256 Google signs and GoTrue compares", async () => {
+test("hashNonce: the lower-case hex SHA-256 Google signs and GoTrue compares", async () => {
 	assertEquals(
 		await hashNonce("abc"),
 		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 	);
 });
 
-Deno.test("nonce cookie: round-trips while fresh, and refuses expired, future and foreign values", () => {
+test("nonce cookie: round-trips while fresh, and refuses expired, future and foreign values", () => {
 	const nonce = mintOneTapNonce(T0);
 	const value = encodeNonceCookie(nonce);
 	assertEquals(decodeNonceCookie(value, T0), nonce);
@@ -74,7 +76,7 @@ Deno.test("nonce cookie: round-trips while fresh, and refuses expired, future an
 	}
 });
 
-Deno.test("reusableNonce: every tab shares a nonce in its first half-life, then a new one is minted", () => {
+test("reusableNonce: every tab shares a nonce in its first half-life, then a new one is minted", () => {
 	const nonce = mintOneTapNonce(T0);
 	const value = encodeNonceCookie(nonce);
 	const half = (ONE_TAP_NONCE_TTL_SECONDS / 2) * 1000;
@@ -87,7 +89,7 @@ Deno.test("reusableNonce: every tab shares a nonce in its first half-life, then 
 // #endregion
 
 // #region Credential
-Deno.test("credentialNonce: reads the claim of a compact JWT, and nothing from anything else", () => {
+test("credentialNonce: reads the claim of a compact JWT, and nothing from anything else", () => {
 	assertEquals(credentialNonce(fakeIdToken({ nonce: "n-1", sub: "1" })), "n-1");
 	assertEquals(credentialNonce(fakeIdToken({ sub: "1" })), null);
 	assertEquals(credentialNonce(fakeIdToken({ nonce: 42 })), null);
@@ -100,7 +102,7 @@ Deno.test("credentialNonce: reads the claim of a compact JWT, and nothing from a
 	assertEquals(credentialNonce("a.b.c"), null);
 });
 
-Deno.test("credentialSubject: reads the sub claim, unverified, and nothing that is not a string", () => {
+test("credentialSubject: reads the sub claim, unverified, and nothing that is not a string", () => {
 	assertEquals(credentialSubject(fakeIdToken({ sub: "1081", nonce: "n" })), "1081");
 	assertEquals(credentialSubject(fakeIdToken({ nonce: "n" })), null);
 	assertEquals(credentialSubject(fakeIdToken({ sub: 1081 })), null);
@@ -108,7 +110,7 @@ Deno.test("credentialSubject: reads the sub claim, unverified, and nothing that 
 	assertEquals(credentialSubject(""), null);
 });
 
-Deno.test("credentialCarriesNonce: only a token signed over this browser's hashed nonce", async () => {
+test("credentialCarriesNonce: only a token signed over this browser's hashed nonce", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const hashed = await hashNonce(raw);
 	assert(await credentialCarriesNonce(fakeIdToken({ nonce: hashed }), raw));
@@ -154,8 +156,8 @@ async function withFake(
 ): Promise<void> {
 	const calls: FakeCall[] = [];
 	const realFetch = globalThis.fetch;
-	const saved = Object.keys(env).map((key) => [key, Deno.env.get(key)] as const);
-	for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
+	const saved = Object.keys(env).map((key) => [key, process.env[key]] as const);
+	for (const [key, value] of Object.entries(env)) process.env[key] = value;
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const text = await request.text();
@@ -178,8 +180,8 @@ async function withFake(
 	} finally {
 		globalThis.fetch = realFetch;
 		for (const [key, value] of saved) {
-			if (value === undefined) Deno.env.delete(key);
-			else Deno.env.set(key, value);
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 	}
 }
@@ -194,7 +196,7 @@ function goTrue(profiles: unknown[]) {
 			: { status: 404, json: {} };
 }
 
-Deno.test("googleOneTapClientId: off under stub or mock auth and without a usable client id", async () => {
+test("googleOneTapClientId: off under stub or mock auth and without a usable client id", async () => {
 	const expectations: [Record<string, string>, string | null][] = [
 		[LIVE_ENV, CLIENT_ID],
 		[{ ...LIVE_ENV, USE_MOCKS: "true" }, null],
@@ -209,7 +211,7 @@ Deno.test("googleOneTapClientId: off under stub or mock auth and without a usabl
 	}
 });
 
-Deno.test("beginGoogleOneTap: mints a cookie, then hands every tab the same hashed nonce", async () => {
+test("beginGoogleOneTap: mints a cookie, then hands every tab the same hashed nonce", async () => {
 	await withFake(LIVE_ENV, goTrue([]), async (calls) => {
 		const first = await AuthBackendService.beginGoogleOneTap({ cookieValue: undefined, nowMs: T0 });
 		assert(first?.cookie);
@@ -230,7 +232,7 @@ Deno.test("beginGoogleOneTap: mints a cookie, then hands every tab the same hash
 	});
 });
 
-Deno.test("exchangeGoogleIdToken: no nonce, or a token for another prompt, never reaches GoTrue", async () => {
+test("exchangeGoogleIdToken: no nonce, or a token for another prompt, never reaches GoTrue", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const other = await hashNonce(mintOneTapNonce(T0).raw);
 	await withFake(LIVE_ENV, goTrue([]), async (calls) => {
@@ -252,7 +254,7 @@ Deno.test("exchangeGoogleIdToken: no nonce, or a token for another prompt, never
 	});
 });
 
-Deno.test("exchangeGoogleIdToken: off here answers 404 without asking GoTrue", async () => {
+test("exchangeGoogleIdToken: off here answers 404 without asking GoTrue", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const credential = fakeIdToken({ nonce: await hashNonce(raw) });
 	await withFake({ ...LIVE_ENV, GOOGLE_ONE_TAP_CLIENT_ID: "" }, goTrue([]), async (calls) => {
@@ -262,7 +264,7 @@ Deno.test("exchangeGoogleIdToken: off here answers 404 without asking GoTrue", a
 	});
 });
 
-Deno.test("exchangeGoogleIdToken: GoTrue gets the ID-token grant with the RAW nonce; a new identity is new", async () => {
+test("exchangeGoogleIdToken: GoTrue gets the ID-token grant with the RAW nonce; a new identity is new", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const credential = fakeIdToken({ nonce: await hashNonce(raw) });
 	await withFake(LIVE_ENV, goTrue([]), async (calls) => {
@@ -283,7 +285,7 @@ Deno.test("exchangeGoogleIdToken: GoTrue gets the ID-token grant with the RAW no
 	});
 });
 
-Deno.test("exchangeGoogleIdToken: a returning account, or an unreadable profile, is never re-onboarded", async () => {
+test("exchangeGoogleIdToken: a returning account, or an unreadable profile, is never re-onboarded", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const credential = fakeIdToken({ nonce: await hashNonce(raw) });
 	await withFake(LIVE_ENV, goTrue([{ user_id: USER_ID }]), async () => {
@@ -301,7 +303,7 @@ Deno.test("exchangeGoogleIdToken: a returning account, or an unreadable profile,
 	);
 });
 
-Deno.test("exchangeGoogleIdToken: GoTrue's refusal becomes the one refusal, never its own text", async () => {
+test("exchangeGoogleIdToken: GoTrue's refusal becomes the one refusal, never its own text", async () => {
 	const raw = mintOneTapNonce(T0).raw;
 	const credential = fakeIdToken({ nonce: await hashNonce(raw) });
 	await withFake(

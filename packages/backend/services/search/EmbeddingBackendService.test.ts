@@ -40,6 +40,7 @@ import { estimateEmbeddingTokens } from "../../core/embedding-text.ts";
 import type { SharedStore } from "../../core/shared-store.ts";
 import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
 import type { CatalogEntity } from "../explore/live-catalog.ts";
+import { test } from "@projective/testing";
 
 const KEY = "pa-test-secret-key-1234567890";
 
@@ -95,7 +96,7 @@ function deps(fetchStub: typeof fetch, sleeps: number[] = [], clock = { t: 0 }):
 
 const POLICY = { timeoutMs: 1_000, deadlineMs: 60_000, baseBackoffMs: 100, maxBackoffMs: 5_000 };
 
-Deno.test("voyageEmbed — success sends model, input_type, output_dimension and the key, and normalises", async () => {
+test("voyageEmbed — success sends model, input_type, output_dimension and the key, and normalises", async () => {
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input, 11)]);
 	const out = await voyageEmbed(["logo design"], "query", POLICY, deps(fetch));
 	assert(out.ok);
@@ -116,7 +117,7 @@ Deno.test("voyageEmbed — success sends model, input_type, output_dimension and
 	assertAlmostEquals(Math.hypot(...out.vectors[0]), 1, 1e-9);
 });
 
-Deno.test("voyageEmbed — a 429 is retried after Retry-After, then succeeds", async () => {
+test("voyageEmbed — a 429 is retried after Retry-After, then succeeds", async () => {
 	const sleeps: number[] = [];
 	const { fetch, calls } = scripted([
 		() =>
@@ -133,7 +134,7 @@ Deno.test("voyageEmbed — a 429 is retried after Retry-After, then succeeds", a
 	assertEquals(sleeps, [2_000]);
 });
 
-Deno.test("voyageEmbed — a persistent 500 stops after two retries with backoff", async () => {
+test("voyageEmbed — a persistent 500 stops after two retries with backoff", async () => {
 	const sleeps: number[] = [];
 	const { fetch, calls } = scripted([() => new Response("boom", { status: 500 })]);
 	const out = await voyageEmbed(["a"], "document", POLICY, deps(fetch, sleeps));
@@ -145,7 +146,7 @@ Deno.test("voyageEmbed — a persistent 500 stops after two retries with backoff
 	assertEquals(sleeps, [100, 200]);
 });
 
-Deno.test("voyageEmbed — a 400 or 401 is not retried, and the key never reaches the detail", async () => {
+test("voyageEmbed — a 400 or 401 is not retried, and the key never reaches the detail", async () => {
 	const { fetch, calls } = scripted([
 		() =>
 			new Response(JSON.stringify({ detail: `Provided API key ${KEY} is invalid` }), {
@@ -161,7 +162,7 @@ Deno.test("voyageEmbed — a 400 or 401 is not retried, and the key never reache
 	assertStringIncludes(out.detail, "[redacted]");
 });
 
-Deno.test("voyageEmbed — network errors are retried; a missing key never calls out", async () => {
+test("voyageEmbed — network errors are retried; a missing key never calls out", async () => {
 	let attempts = 0;
 	const flaky: typeof fetch = (_input, init) => {
 		attempts++;
@@ -181,7 +182,7 @@ Deno.test("voyageEmbed — network errors are retried; a missing key never calls
 	assertEquals(calls.length, 0);
 });
 
-Deno.test("voyageEmbed — a hung request times out, and no attempt starts past the deadline", async () => {
+test("voyageEmbed — a hung request times out, and no attempt starts past the deadline", async () => {
 	const clock = { t: 0 };
 	const hung: typeof fetch = (_input, init) =>
 		new Promise((_resolve, reject) => {
@@ -202,7 +203,7 @@ Deno.test("voyageEmbed — a hung request times out, and no attempt starts past 
 	assertEquals(out.attempts, 1, "the 10 ms backoff would cross the 25 ms deadline");
 });
 
-Deno.test("voyageEmbed — a response with the wrong width is refused, not stored", async () => {
+test("voyageEmbed — a response with the wrong width is refused, not stored", async () => {
 	const { fetch } = scripted([
 		() => Response.json({ data: [{ embedding: [1, 0, 0], index: 0 }], usage: { total_tokens: 1 } }),
 	]);
@@ -211,7 +212,7 @@ Deno.test("voyageEmbed — a response with the wrong width is refused, not store
 	if (!out.ok) assertEquals(out.reason, "invalid_response");
 });
 
-Deno.test("embeddingsUrlFor — Voyage AI by default, whatever the key; an explicit mock host wins", () => {
+test("embeddingsUrlFor — Voyage AI by default, whatever the key; an explicit mock host wins", () => {
 	assertEquals(embeddingsUrlFor(), "https://api.voyageai.com/v1/embeddings");
 	assertEquals(
 		embeddingsUrlFor("http://127.0.0.1:8787/"),
@@ -224,7 +225,7 @@ Deno.test("embeddingsUrlFor — Voyage AI by default, whatever the key; an expli
 	);
 });
 
-Deno.test("planBatches — respects both the input and the token ceilings", () => {
+test("planBatches — respects both the input and the token ceilings", () => {
 	assertEquals(planBatches([1, 1, 1, 1, 1], { maxInputs: 2, maxTokens: 100 }), [[0, 1], [2, 3], [
 		4,
 	]]);
@@ -233,7 +234,7 @@ Deno.test("planBatches — respects both the input and the token ceilings", () =
 	assertEquals(planBatches([]), []);
 });
 
-Deno.test("embedDocuments — batches in order and adds up Voyage's token usage", async () => {
+test("embedDocuments — batches in order and adds up Voyage's token usage", async () => {
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input, 5)]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	try {
@@ -249,7 +250,7 @@ Deno.test("embedDocuments — batches in order and adds up Voyage's token usage"
 	}
 });
 
-Deno.test("embedDocuments — a batch that keeps failing fails the call (the caller falls back)", async () => {
+test("embedDocuments — a batch that keeps failing fails the call (the caller falls back)", async () => {
 	const { fetch } = scripted([() => new Response("unavailable", { status: 503 })]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	try {
@@ -262,7 +263,7 @@ Deno.test("embedDocuments — a batch that keeps failing fails the call (the cal
 	}
 });
 
-Deno.test("embedQuery — cached by the normalised query, shared while in flight, failures not cached", async () => {
+test("embedQuery — cached by the normalised query, shared while in flight, failures not cached", async () => {
 	let fail = true;
 	const { fetch, calls } = scripted([
 		(c) => fail ? new Response("down", { status: 500 }) : okResponse(c.body.input),
@@ -289,7 +290,7 @@ Deno.test("embedQuery — cached by the normalised query, shared while in flight
 	}
 });
 
-Deno.test("QueryVectorCache — least recently used goes first, and entries expire", () => {
+test("QueryVectorCache — least recently used goes first, and entries expire", () => {
 	let now = 0;
 	const cache = new QueryVectorCache(2, 1_000, () => now);
 	cache.set("a", [1]);
@@ -303,7 +304,7 @@ Deno.test("QueryVectorCache — least recently used goes first, and entries expi
 	assertEquals(cache.size, 1);
 });
 
-Deno.test("normaliseQuery — one key for one meaning", () => {
+test("normaliseQuery — one key for one meaning", () => {
 	assertEquals(normaliseQuery("  Brnd\tIdentity  "), "brnd identity");
 	assertEquals(normaliseQuery("ＬＯＧＯ"), "logo");
 	assertEquals(normaliseQuery("   "), "");
@@ -316,7 +317,7 @@ Deno.test("normaliseQuery — one key for one meaning", () => {
 	assertEquals(normaliseQuery("x".repeat(600)).length, 512);
 });
 
-Deno.test("isEmbeddableQuery — three characters and a letter", () => {
+test("isEmbeddableQuery — three characters and a letter", () => {
 	assertFalse(isEmbeddableQuery(normaliseQuery("a")));
 	assertFalse(isEmbeddableQuery(normaliseQuery("ab")));
 	assertFalse(isEmbeddableQuery(normaliseQuery("!!")));
@@ -327,7 +328,7 @@ Deno.test("isEmbeddableQuery — three characters and a letter", () => {
 	assertEquals(MIN_QUERY_CHARS, 3);
 });
 
-Deno.test("embedQuery — a query that is not embeddable never calls out", async () => {
+test("embedQuery — a query that is not embeddable never calls out", async () => {
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	try {
@@ -341,7 +342,7 @@ Deno.test("embedQuery — a query that is not embeddable never calls out", async
 	}
 });
 
-Deno.test("embedQuery — trailing punctuation shares the cache entry", async () => {
+test("embedQuery — trailing punctuation shares the cache entry", async () => {
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	try {
@@ -402,7 +403,7 @@ function fakeKv(read: (key: Deno.KvKey) => Promise<unknown>): {
 	return { kv: denoKvStore(kv as unknown as Deno.Kv), sets };
 }
 
-Deno.test("queryCacheKey — model and width namespaced, the query only as its digest", async () => {
+test("queryCacheKey — model and width namespaced, the query only as its digest", async () => {
 	const key = await queryCacheKey("logo design");
 	assertEquals(key.length, 6);
 	assertEquals(key.slice(0, 5), [
@@ -418,7 +419,7 @@ Deno.test("queryCacheKey — model and width namespaced, the query only as its d
 	assert((await queryCacheKey("brand identity"))[5] !== key[5]);
 });
 
-Deno.test("embedQuery — a store hit never calls Voyage and costs no tokens", async () => {
+test("embedQuery — a store hit never calls Voyage and costs no tokens", async () => {
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	const store = memoryStore();
 	await store.set(await queryCacheKey("brand identity"), vec(3, 1));
@@ -438,7 +439,7 @@ Deno.test("embedQuery — a store hit never calls Voyage and costs no tokens", a
 	}
 });
 
-Deno.test("embedQuery — a store miss calls Voyage once and stores the vector; failures are never stored", async () => {
+test("embedQuery — a store miss calls Voyage once and stores the vector; failures are never stored", async () => {
 	let down = true;
 	const { fetch, calls } = scripted([
 		(c) => down ? new Response("down", { status: 500 }) : okResponse(c.body.input, 4),
@@ -466,7 +467,7 @@ Deno.test("embedQuery — a store miss calls Voyage once and stores the vector; 
 	}
 });
 
-Deno.test("kvQueryVectorStore — round-trips Float32 bytes with a 7-day expiry", async () => {
+test("kvQueryVectorStore — round-trips Float32 bytes with a 7-day expiry", async () => {
 	const held = new Map<string, unknown>();
 	const { kv, sets } = fakeKv((key) => Promise.resolve(held.get(JSON.stringify(key)) ?? null));
 	const store = kvQueryVectorStore(() => Promise.resolve(kv));
@@ -483,7 +484,7 @@ Deno.test("kvQueryVectorStore — round-trips Float32 bytes with a 7-day expiry"
 	assertEquals(read, Array.from(Float32Array.from(vector)));
 });
 
-Deno.test("kvQueryVectorStore — a wrong-length value, a failed read and no KV are all misses", async () => {
+test("kvQueryVectorStore — a wrong-length value, a failed read and no KV are all misses", async () => {
 	const key = await queryCacheKey("logo design");
 	const short = fakeKv(() => Promise.resolve(new Uint8Array(4 * 512)));
 	assertEquals(await kvQueryVectorStore(() => Promise.resolve(short.kv)).get(key), null);
@@ -503,7 +504,7 @@ Deno.test("kvQueryVectorStore — a wrong-length value, a failed read and no KV 
 	}
 });
 
-Deno.test("kvQueryVectorStore — a read that hangs past 50 ms is a miss, and the search still embeds", async () => {
+test("kvQueryVectorStore — a read that hangs past 50 ms is a miss, and the search still embeds", async () => {
 	const hung = fakeKv(() => new Promise<never>(() => {}));
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch), kvQueryVectorStore(() => Promise.resolve(hung.kv)));
@@ -549,7 +550,7 @@ function stubIndex(failOnWrite?: number): { written: string[] } {
 	return { written };
 }
 
-Deno.test("syncEmbeddings — one Voyage request per chunk, so a failed request keeps the chunks before it", async () => {
+test("syncEmbeddings — one Voyage request per chunk, so a failed request keeps the chunks before it", async () => {
 	const targets = Array.from({ length: 6 }, (_, n) => syncTarget(n, 14_000));
 	const plan = planBatches(targets.map((t) => t.tokens), DOCUMENT_BATCH);
 	assertEquals(
@@ -580,7 +581,7 @@ Deno.test("syncEmbeddings — one Voyage request per chunk, so a failed request 
 	}
 });
 
-Deno.test("syncEmbeddings — the happy path embeds everything, one fetch per planned batch", async () => {
+test("syncEmbeddings — the happy path embeds everything, one fetch per planned batch", async () => {
 	const targets = [
 		...Array.from({ length: 140 }, (_, n) => syncTarget(n, 40)),
 		...Array.from({ length: 3 }, (_, n) => syncTarget(140 + n, 20_000)),
@@ -608,7 +609,7 @@ Deno.test("syncEmbeddings — the happy path embeds everything, one fetch per pl
 	}
 });
 
-Deno.test("syncEmbeddings — a refused write counts the rest of its chunk and every later one as failed", async () => {
+test("syncEmbeddings — a refused write counts the rest of its chunk and every later one as failed", async () => {
 	const targets = Array.from({ length: 10 }, (_, n) => syncTarget(n, 40));
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch));
@@ -626,7 +627,7 @@ Deno.test("syncEmbeddings — a refused write counts the rest of its chunk and e
 	}
 });
 
-Deno.test("setEmbeddingError — PV422 is the unit-length refusal, by kind and id only; any other code is a failure", () => {
+test("setEmbeddingError — PV422 is the unit-length refusal, by kind and id only; any other code is a failure", () => {
 	const entity: CatalogEntity = { kind: "team", id: "00000000-0000-4000-8000-000000000007" };
 	const refused = setEmbeddingError(entity, {
 		code: EMBEDDING_SQLSTATE.notUnitLength,
@@ -644,7 +645,7 @@ Deno.test("setEmbeddingError — PV422 is the unit-length refusal, by kind and i
 	assertStringIncludes(failed.message, "search.fn_set_embedding failed — a 1024-dimension vector");
 });
 
-Deno.test("syncEmbeddings — a vector refused as off unit length is logged and skipped; the sync goes on", async () => {
+test("syncEmbeddings — a vector refused as off unit length is logged and skipped; the sync goes on", async () => {
 	const targets = Array.from({ length: 6 }, (_, n) => syncTarget(n, 40));
 	const { fetch } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch));
@@ -711,7 +712,7 @@ function captureLogs(): { lines: string[]; restore: () => void } {
 
 const CLOSED = { open: false, until: null, failures: 0 };
 
-Deno.test("voyageEmbed — retryRateLimited: false returns a 429 at once, carrying its Retry-After", async () => {
+test("voyageEmbed — retryRateLimited: false returns a 429 at once, carrying its Retry-After", async () => {
 	const sleeps: number[] = [];
 	const { fetch, calls } = scripted([limited(60), (c) => okResponse(c.body.input)]);
 	const out = await voyageEmbed(
@@ -728,7 +729,7 @@ Deno.test("voyageEmbed — retryRateLimited: false returns a 429 at once, carryi
 	assertEquals(sleeps, []);
 });
 
-Deno.test("query breaker — three failed calls open it; cache hits are still served; one trial closes it", async () => {
+test("query breaker — three failed calls open it; cache hits are still served; one trial closes it", async () => {
 	const clock = { t: 0 };
 	const voyage = { up: true };
 	const { fetch, calls } = scripted([(c) => voyage.up ? okResponse(c.body.input) : down()]);
@@ -771,7 +772,7 @@ Deno.test("query breaker — three failed calls open it; cache hits are still se
 	}
 });
 
-Deno.test("query breaker — one trial at a time, and a failed trial re-opens it", async () => {
+test("query breaker — one trial at a time, and a failed trial re-opens it", async () => {
 	const clock = { t: 0 };
 	const gate: { hold: boolean; release?: (res: Response) => void } = { hold: false };
 	const { fetch, calls } = scripted([
@@ -806,7 +807,7 @@ Deno.test("query breaker — one trial at a time, and a failed trial re-opens it
 	}
 });
 
-Deno.test("query breaker — a 429 is not retried, and a Retry-After past the cooldown holds it open that long", async () => {
+test("query breaker — a 429 is not retried, and a Retry-After past the cooldown holds it open that long", async () => {
 	const clock = { t: 0 };
 	const sleeps: number[] = [];
 	const { fetch, calls } = scripted([limited(60)]);
@@ -839,7 +840,7 @@ Deno.test("query breaker — a 429 is not retried, and a Retry-After past the co
 	}
 });
 
-Deno.test("query breaker — a Retry-After holds it open for at most five minutes", async () => {
+test("query breaker — a Retry-After holds it open for at most five minutes", async () => {
 	const { fetch } = scripted([limited(3_600)]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	const logs = captureLogs();
@@ -854,7 +855,7 @@ Deno.test("query breaker — a Retry-After holds it open for at most five minute
 	}
 });
 
-Deno.test("query breaker — a refusal, a malformed answer or a missing key never trips it", async () => {
+test("query breaker — a refusal, a malformed answer or a missing key never trips it", async () => {
 	const { fetch, calls } = scripted([
 		() => new Response(JSON.stringify({ detail: "bad input" }), { status: 400 }),
 	]);
@@ -870,7 +871,7 @@ Deno.test("query breaker — a refusal, a malformed answer or a missing key neve
 	}
 });
 
-Deno.test("client budget — 30 query embeddings a minute per caller; the 31st is refused, others are not", async () => {
+test("client budget — 30 query embeddings a minute per caller; the 31st is refused, others are not", async () => {
 	const clock = { t: 0 };
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch, [], clock));
@@ -905,7 +906,7 @@ Deno.test("client budget — 30 query embeddings a minute per caller; the 31st i
 	}
 });
 
-Deno.test("query budget — a burst of 20 cache misses per isolate, then 5 a second", async () => {
+test("query budget — a burst of 20 cache misses per isolate, then 5 a second", async () => {
 	const clock = { t: 0 };
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch, [], clock));
@@ -942,7 +943,7 @@ Deno.test("query budget — a burst of 20 cache misses per isolate, then 5 a sec
 	}
 });
 
-Deno.test("embedDocuments — still retries a 429, and never trips the query breaker", async () => {
+test("embedDocuments — still retries a 429, and never trips the query breaker", async () => {
 	const { fetch, calls } = scripted([limited(1), limited(1), (c) => okResponse(c.body.input)]);
 	setEmbeddingDepsForTesting(deps(fetch));
 	try {

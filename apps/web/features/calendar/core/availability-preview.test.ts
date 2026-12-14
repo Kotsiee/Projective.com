@@ -15,6 +15,7 @@ import {
 	shownPreview,
 	slotMarksOf,
 } from "./availability-preview.ts";
+import { test } from "@projective/testing";
 
 /**
  * availability-preview_test — the pure half of "Preview bookable slots" (Decision #702): which week a
@@ -140,13 +141,13 @@ const WEEK = {
 // #endregion
 
 // #region Asking
-Deno.test("previewWindow: the grid's own Monday-first week around the focus", () => {
+test("previewWindow: the grid's own Monday-first week around the focus", () => {
 	assertEquals(previewWindow(WEDNESDAY, TZ), { from: MONDAY, days: 7 });
 	// Sunday still belongs to the week that began the Monday before.
 	assertEquals(previewWindow(at("2026-03-08T20:00:00Z"), TZ), { from: MONDAY, days: 7 });
 });
 
-Deno.test("previewAskOf: the unsaved template as Save sends it, for the focused week", () => {
+test("previewAskOf: the unsaved template as Save sends it, for the focused week", () => {
 	const draft = preset({
 		rules: [rule(), rule({ id: "r2", pattern: { type: "weekly", days: [6], interval: 1 } })],
 	});
@@ -165,7 +166,7 @@ Deno.test("previewAskOf: the unsaved template as Save sends it, for the focused 
 	});
 });
 
-Deno.test("previewAskOf: off, nothing open, or Month asks nothing and says nothing", () => {
+test("previewAskOf: off, nothing open, or Month asks nothing and says nothing", () => {
 	assertEquals(previewAskOf(false, preset(), "week", WEDNESDAY, null), {
 		kind: "skip",
 		reason: null,
@@ -177,14 +178,14 @@ Deno.test("previewAskOf: off, nothing open, or Month asks nothing and says nothi
 	});
 });
 
-Deno.test("previewAskOf: a template Save would refuse is not previewed; Save's reason is the answer", () => {
+test("previewAskOf: a template Save would refuse is not previewed; Save's reason is the answer", () => {
 	const ask = previewAskOf(true, preset({ name: "   " }), "week", WEDNESDAY, null);
 	assert(ask.kind === "skip" && typeof ask.reason === "string" && ask.reason.length > 0);
 });
 // #endregion
 
 // #region Answering
-Deno.test("slotMarksOf: open and held slots are marked; a slot refused by the clock is not", () => {
+test("slotMarksOf: open and held slots are marked; a slot refused by the clock is not", () => {
 	assertEquals(slotMarksOf(answer(WEEK)), [
 		{ start: at("2026-03-03T09:00:00Z"), end: at("2026-03-03T09:20:00Z"), open: true },
 		{ start: at("2026-03-03T09:30:00Z"), end: at("2026-03-03T09:50:00Z"), open: false },
@@ -194,7 +195,7 @@ Deno.test("slotMarksOf: open and held slots are marked; a slot refused by the cl
 	assertEquals(slotMarksOf(answer({}, { grid: null })), []);
 });
 
-Deno.test("previewSummary: the booker's counts, with the server's caveat kept", () => {
+test("previewSummary: the booker's counts, with the server's caveat kept", () => {
 	assertEquals(
 		previewSummary({ status: "ready", preview: answer(WEEK) }),
 		"Free call: 2 open slots, 1 held this week",
@@ -215,7 +216,7 @@ Deno.test("previewSummary: the booker's counts, with the server's caveat kept", 
 	);
 });
 
-Deno.test("previewSummary: no grid, a closed schedule, a failure and a first load each say why", () => {
+test("previewSummary: no grid, a closed schedule, a failure and a first load each say why", () => {
 	assertEquals(previewSummary({ status: "idle" }), "");
 	assertEquals(
 		previewSummary({
@@ -239,7 +240,7 @@ Deno.test("previewSummary: no grid, a closed schedule, a failure and a first loa
 	assertEquals(shownPreview({ status: "error", message: "x" }), null);
 });
 
-Deno.test("previewDays: the marks as days of times in the template's zone, held ones named", () => {
+test("previewDays: the marks as days of times in the template's zone, held ones named", () => {
 	assertEquals(previewDays(answer(WEEK), TZ), [
 		{
 			key: "2026-03-03",

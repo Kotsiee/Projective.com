@@ -10,6 +10,7 @@ import {
 	type TokenClaims,
 } from "./session-guard.ts";
 import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
+import { test } from "@projective/testing";
 
 /**
  * session-guard_test — the sensitive-action guard's server half (MFA2, Decision #729) over injected
@@ -106,7 +107,7 @@ function done() {
 // #endregion
 
 // #region Live session
-Deno.test("session guard: a live session goes on, and the answer is held for the TTL", async () => {
+test("session guard: a live session goes on, and the answer is held for the TTL", async () => {
 	const s = scene();
 	try {
 		assert((await SessionGuardService.check("t", LIVE_ONLY)).ok);
@@ -120,7 +121,7 @@ Deno.test("session guard: a live session goes on, and the answer is held for the
 	}
 });
 
-Deno.test("session guard: a revoked session is refused with session_revoked", async () => {
+test("session guard: a revoked session is refused with session_revoked", async () => {
 	const s = scene({ answers: ["revoked"] });
 	try {
 		const res = await SessionGuardService.check("t", FULL);
@@ -134,7 +135,7 @@ Deno.test("session guard: a revoked session is refused with session_revoked", as
 	}
 });
 
-Deno.test("session guard: signed out elsewhere is refused once the held answer lapses", async () => {
+test("session guard: signed out elsewhere is refused once the held answer lapses", async () => {
 	const s = scene({ answers: ["live", "revoked"] });
 	try {
 		assert((await SessionGuardService.check("t", LIVE_ONLY)).ok);
@@ -150,7 +151,7 @@ Deno.test("session guard: signed out elsewhere is refused once the held answer l
 	}
 });
 
-Deno.test("session guard: an outage is a 503 and is never held", async () => {
+test("session guard: an outage is a 503 and is never held", async () => {
 	const s = scene({ answers: ["outage", "live"] });
 	try {
 		assertEquals((await SessionGuardService.check("t", LIVE_ONLY)).status, 503);
@@ -161,7 +162,7 @@ Deno.test("session guard: an outage is a 503 and is never held", async () => {
 	}
 });
 
-Deno.test("session guard: a token PostgREST refuses is expired (401, no reason), not revoked", async () => {
+test("session guard: a token PostgREST refuses is expired (401, no reason), not revoked", async () => {
 	const s = scene({ answers: ["expired"] });
 	try {
 		const res = await SessionGuardService.check("t", LIVE_ONLY);
@@ -174,7 +175,7 @@ Deno.test("session guard: a token PostgREST refuses is expired (401, no reason),
 	}
 });
 
-Deno.test("session guard: without KV every check asks", async () => {
+test("session guard: without KV every check asks", async () => {
 	const s = scene({ kv: false });
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
@@ -185,7 +186,7 @@ Deno.test("session guard: without KV every check asks", async () => {
 	}
 });
 
-Deno.test("session guard: the answer is keyed by session id", async () => {
+test("session guard: the answer is keyed by session id", async () => {
 	const s = scene();
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
@@ -195,7 +196,7 @@ Deno.test("session guard: the answer is keyed by session id", async () => {
 	}
 });
 
-Deno.test("session guard: sign-out drops the held answer", async () => {
+test("session guard: sign-out drops the held answer", async () => {
 	const s = scene();
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
@@ -209,7 +210,7 @@ Deno.test("session guard: sign-out drops the held answer", async () => {
 	}
 });
 
-Deno.test("session guard: a token that no longer verifies is a 401; unknown keys a 503", async () => {
+test("session guard: a token that no longer verifies is a 401; unknown keys a 503", async () => {
 	scene({ claims: { kind: "invalid" } });
 	try {
 		assertEquals((await SessionGuardService.check("t", FULL)).status, 401);
@@ -226,7 +227,7 @@ Deno.test("session guard: a token that no longer verifies is a 401; unknown keys
 // #endregion
 
 // #region Step-up
-Deno.test("session guard: a fresh code goes on; a stale one asks with stepUp", async () => {
+test("session guard: a fresh code goes on; a stale one asks with stepUp", async () => {
 	scene();
 	try {
 		assert((await SessionGuardService.check("t", FULL)).ok);
@@ -252,7 +253,7 @@ Deno.test("session guard: a fresh code goes on; a stale one asks with stepUp", a
 	}
 });
 
-Deno.test("session guard: the window is the dial's", async () => {
+test("session guard: the window is the dial's", async () => {
 	scene({
 		windowMinutes: 30,
 		claims: {
@@ -271,7 +272,7 @@ Deno.test("session guard: the window is the dial's", async () => {
 	}
 });
 
-Deno.test("session guard: no authenticator → two_step_required unless factorless", async () => {
+test("session guard: no authenticator → two_step_required unless factorless", async () => {
 	scene({
 		claims: {
 			kind: "verified",
@@ -294,7 +295,7 @@ Deno.test("session guard: no authenticator → two_step_required unless factorle
 	}
 });
 
-Deno.test("session guard: a factorless pass says so, with the verified subject (Decision #743)", async () => {
+test("session guard: a factorless pass says so, with the verified subject (Decision #743)", async () => {
 	const check = (twoStep: boolean) =>
 		SessionGuardService.check("t", {
 			live: true,
@@ -336,7 +337,7 @@ Deno.test("session guard: a factorless pass says so, with the verified subject (
 	}
 });
 
-Deno.test("session guard: a stub session is factorless only when it says it has no authenticator", async () => {
+test("session guard: a stub session is factorless only when it says it has no authenticator", async () => {
 	scene({ claims: { kind: "stub" } });
 	const stub = (twoStep: boolean | undefined) =>
 		SessionGuardService.check("t", { live: true, stepUp: { factorlessOk: true, twoStep, stubAal: null } });
@@ -350,7 +351,7 @@ Deno.test("session guard: a stub session is factorless only when it says it has 
 	}
 });
 
-Deno.test("session guard: a live-only check never asks for a code", async () => {
+test("session guard: a live-only check never asks for a code", async () => {
 	scene({
 		claims: {
 			kind: "verified",
@@ -364,7 +365,7 @@ Deno.test("session guard: a live-only check never asks for a code", async () => 
 	}
 });
 
-Deno.test("session guard: a token held at two_step_pending is asked for the code, never the database", async () => {
+test("session guard: a token held at two_step_pending is asked for the code, never the database", async () => {
 	const s = scene({
 		claims: {
 			kind: "verified",
@@ -385,7 +386,7 @@ Deno.test("session guard: a token held at two_step_pending is asked for the code
 	}
 });
 
-Deno.test("session guard: a stub session skips the live check and follows the aal axis", async () => {
+test("session guard: a stub session skips the live check and follows the aal axis", async () => {
 	const s = scene({ claims: { kind: "stub" } });
 	const stub = (stubAal: "aal1" | "aal2" | null, twoStep?: boolean, factorlessOk = false) =>
 		SessionGuardService.check("t", { live: true, stepUp: { factorlessOk, twoStep, stubAal } });

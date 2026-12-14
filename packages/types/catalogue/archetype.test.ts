@@ -9,8 +9,9 @@ import {
 	sectionsFor,
 	serviceTypeOf,
 } from "./archetype.ts";
+import { test } from "@projective/testing";
 
-Deno.test("formArchetypeOf maps every delivery model onto its form", () => {
+test("formArchetypeOf maps every delivery model onto its form", () => {
 	assertEquals(formArchetypeOf("product", null), "product");
 	assertEquals(formArchetypeOf("product", "Pipeline"), "product");
 	assertEquals(formArchetypeOf("service", "Pipeline"), "pipeline");
@@ -21,7 +22,7 @@ Deno.test("formArchetypeOf maps every delivery model onto its form", () => {
 	assertEquals(formArchetypeOf("service", null), "one_off");
 });
 
-Deno.test("sectionsFor follows the plan §4.3 matrix", () => {
+test("sectionsFor follows the plan §4.3 matrix", () => {
 	const all: EditSection[] = [
 		"basics",
 		"offer",
@@ -40,27 +41,27 @@ Deno.test("sectionsFor follows the plan §4.3 matrix", () => {
 	assertEquals(sectionsFor("cohort", "Group Session"), all);
 });
 
-Deno.test("every form opens on Basics then the Offer, and ends on SEO", () => {
+test("every form opens on Basics then the Offer, and ends on SEO", () => {
 	for (const type of ServiceType.options) {
 		const sections = sectionsFor(formArchetypeOf("service", type), type);
 		assertEquals([sections[0], sections[1], sections.at(-1)], ["basics", "offer", "seo"]);
 	}
 });
 
-Deno.test("availability follows pricing and comes before media where it renders", () => {
+test("availability follows pricing and comes before media where it renders", () => {
 	for (const archetype of ["session", "cohort"] as const) {
 		const sections = sectionsFor(archetype, null);
 		assertEquals(sections.slice(2, 5), ["pricing", "availability", "media"]);
 	}
 });
 
-Deno.test("team roles belong to Direct Deliverable and Pipeline only", () => {
+test("team roles belong to Direct Deliverable and Pipeline only", () => {
 	const withRoles = ServiceType.options.filter(hasTeamRoles);
 	assertEquals(withRoles, ["Pipeline", "Direct Deliverable"]);
 	assertEquals(hasTeamRoles(null), false);
 });
 
-Deno.test("the delivery-model slug round-trips for every model", () => {
+test("the delivery-model slug round-trips for every model", () => {
 	for (const type of ServiceType.options) assertEquals(serviceTypeOf(deliveryModelOf(type)), type);
 	assertEquals(ServiceType.options.map(deliveryModelOf), DeliveryModel.options);
 });

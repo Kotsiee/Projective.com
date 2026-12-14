@@ -10,6 +10,7 @@ import { findBoardPage } from "./board-fixtures.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { test } from "@projective/testing";
 
 /*
  * board-funding_test — the board's funding and visibility rules exercised through the READ, not
@@ -52,7 +53,7 @@ const everyCorpusPage = () =>
 // #endregion
 
 // #region Provider visibility on the read
-Deno.test("a provider-side viewer is handed only tickets paid where they sit, in stages they are onboarded to", () => {
+test("a provider-side viewer is handed only tickets paid where they sit, in stages they are onboarded to", () => {
 	const page = findBoardPage({ projectId: PROVIDER_SLUG });
 	assert(page);
 	assert(!page.viewerIsClient);
@@ -67,7 +68,7 @@ Deno.test("a provider-side viewer is handed only tickets paid where they sit, in
 	assertEquals(page.total, page.cards.length);
 });
 
-Deno.test("the same project shows the client side every ticket, unpaid ones included", () => {
+test("the same project shows the client side every ticket, unpaid ones included", () => {
 	// The client fixture is a different engagement, so compare like with like: build the provider
 	// page's project as if it were unfiltered by counting what the fixture corpus GENERATES for it.
 	const provider = findBoardPage({ projectId: PROVIDER_SLUG })!;
@@ -86,7 +87,7 @@ Deno.test("the same project shows the client side every ticket, unpaid ones incl
 	assert(provider.cards.every((c) => ticketPaidHere(c)));
 });
 
-Deno.test("every funding state the card can render is reachable somewhere in the corpus", () => {
+test("every funding state the card can render is reachable somewhere in the corpus", () => {
 	const cards = everyCorpusPage().flatMap((p) => p.cards);
 	assert(cards.some((c) => c.paymentScope === "unpaid" && c.hasDescription), "unpaid, described");
 	assert(cards.some((c) => c.paymentScope === "full"), "paid in full");
@@ -105,7 +106,7 @@ Deno.test("every funding state the card can render is reachable somewhere in the
 	assert(cards.filter((c) => c.claimed && c.stageId !== null).every((c) => ticketPaidHere(c)));
 });
 
-Deno.test("the fat service applies the same scoping after the write overlay", async () => {
+test("the fat service applies the same scoping after the write overlay", async () => {
 	resetWriteStore();
 	const res = await ProjectBackendService.board({ projectId: PROVIDER_SLUG }, PROVIDER);
 	assert(res.ok && res.data);
@@ -117,7 +118,7 @@ Deno.test("the fat service applies the same scoping after the write overlay", as
 // #endregion
 
 // #region A move re-derives "paid here" from the destination, with no write to the purchase
-Deno.test("dragging a per-stage ticket into an unpaid stage turns it Unpaid; dragging it back turns it Paid", async () => {
+test("dragging a per-stage ticket into an unpaid stage turns it Unpaid; dragging it back turns it Paid", async () => {
 	resetWriteStore();
 	const first = await ProjectBackendService.board({ projectId: CLIENT_SLUG }, CLIENT);
 	assert(first.ok && first.data);
@@ -190,7 +191,7 @@ Deno.test("dragging a per-stage ticket into an unpaid stage turns it Unpaid; dra
 	assert(ticketPaidHere(back.data.card), "Paid again where it was bought");
 });
 
-Deno.test("a fully paid ticket stays paid wherever it is moved", async () => {
+test("a fully paid ticket stays paid wherever it is moved", async () => {
 	resetWriteStore();
 	const first = await ProjectBackendService.board({ projectId: CLIENT_SLUG }, CLIENT);
 	assert(first.ok && first.data);

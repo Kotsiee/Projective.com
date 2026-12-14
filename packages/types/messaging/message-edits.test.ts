@@ -11,6 +11,7 @@ import {
 	messageEditRefusalText,
 	tombstoneOf,
 } from "./message-edits.ts";
+import { test } from "@projective/testing";
 
 const SENT = "2026-11-24T12:00:00.000Z";
 const at = (minutes: number) => Date.parse(SENT) + minutes * 60_000;
@@ -37,7 +38,7 @@ function message(over: Partial<ChatMessage> = {}): ChatMessage {
 	};
 }
 
-Deno.test("messageEditOffer: the author edits inside the window and deletes at any time", () => {
+test("messageEditOffer: the author edits inside the window and deletes at any time", () => {
 	const rules = DEFAULT_MESSAGE_EDIT_RULES;
 	assertEquals(messageEditOffer(message(), rules, at(0)), { edit: null, delete: null });
 	assertEquals(messageEditOffer(message(), rules, at(15)), { edit: null, delete: null });
@@ -48,7 +49,7 @@ Deno.test("messageEditOffer: the author edits inside the window and deletes at a
 	});
 });
 
-Deno.test("messageEditOffer: nobody else, nothing deleted, no quote card, no notice", () => {
+test("messageEditOffer: nobody else, nothing deleted, no quote card, no notice", () => {
 	const rules = DEFAULT_MESSAGE_EDIT_RULES;
 	const none = (r: MessageEditRefusal) => ({ edit: r, delete: r });
 	assertEquals(messageEditOffer(message({ isOwn: false }), rules, at(1)), none("not_own"));
@@ -64,7 +65,7 @@ Deno.test("messageEditOffer: nobody else, nothing deleted, no quote card, no not
 	assertEquals(messageEditOffer(message({ type: "system" }), rules, at(1)), none("system"));
 });
 
-Deno.test("messageEditOffer: a frozen room offers neither, whatever the clock", () => {
+test("messageEditOffer: a frozen room offers neither, whatever the clock", () => {
 	for (const frozen of ["archived", "dispute"] as const) {
 		const rules = { ...DEFAULT_MESSAGE_EDIT_RULES, frozen };
 		assertEquals(messageEditOffer(message(), rules, at(1)), { edit: "frozen", delete: "frozen" });
@@ -79,13 +80,13 @@ Deno.test("messageEditOffer: a frozen room offers neither, whatever the clock", 
 	);
 });
 
-Deno.test("tombstoneOf keeps the place and drops everything it said", () => {
+test("tombstoneOf keeps the place and drops everything it said", () => {
 	const t = tombstoneOf(message({ text: "Secret", attachments: [] }));
 	assertEquals([t.id, t.createdAt, t.isOwn, t.deleted], ["m1", SENT, true, true]);
 	assertEquals([t.text, t.delta, t.reactions, t.pinned, t.audio], ["", null, [], false, null]);
 });
 
-Deno.test("applyMessageChange: an edit takes the words and stamp; a delete leaves a tombstone", () => {
+test("applyMessageChange: an edit takes the words and stamp; a delete leaves a tombstone", () => {
 	const edited = applyMessageChange(message(), {
 		id: "m1",
 		text: "Hello there",
@@ -108,7 +109,7 @@ Deno.test("applyMessageChange: an edit takes the words and stamp; a delete leave
 	assertEquals([gone.text, gone.deleted], ["", true]);
 });
 
-Deno.test("EditMessageSchema: words are required and the formatting must spell them", () => {
+test("EditMessageSchema: words are required and the formatting must spell them", () => {
 	const chat = { projectId: "prj-a", channelId: "cht-b" };
 	assertEquals(EditMessageSchema.safeParse({ ...chat, text: "   " }).success, false);
 	assertEquals(EditMessageSchema.safeParse({ ...chat, text: "x".repeat(8001) }).success, false);
@@ -126,7 +127,7 @@ Deno.test("EditMessageSchema: words are required and the formatting must spell t
 	assertEquals(EditMessageSchema.parse({ ...chat, text: "hi" }).delta, null);
 });
 
-Deno.test("an edit names exactly one chat, and its ref is the send's", () => {
+test("an edit names exactly one chat, and its ref is the send's", () => {
 	assertEquals(EditMessageSchema.safeParse({ text: "hi" }).success, false);
 	assertEquals(
 		EditMessageSchema.safeParse({

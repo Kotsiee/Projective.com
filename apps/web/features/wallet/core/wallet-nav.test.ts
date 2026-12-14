@@ -8,6 +8,7 @@ import {
 	walletSwapOwns,
 	walletViewOf,
 } from "./wallet-nav.ts";
+import { test } from "@projective/testing";
 
 /**
  * wallet-nav_test — the Wallet's in-place navigation (Decision #704). `walletSwapOwns` is the swap
@@ -20,7 +21,7 @@ const ORIGIN = "http://127.0.0.1:14723";
 const at = (href: string) => new URL(href, ORIGIN);
 const PERSONAL = { wallet: "personal", currency: null };
 
-Deno.test("walletViewOf — the four pages, and nothing else", () => {
+test("walletViewOf — the four pages, and nothing else", () => {
 	assertEquals(walletViewOf(at("/wallet")), "overview");
 	assertEquals(walletViewOf(at("/wallet/")), "overview");
 	assertEquals(walletViewOf(at("/wallet/transactions?w=personal")), "transactions");
@@ -32,7 +33,7 @@ Deno.test("walletViewOf — the four pages, and nothing else", () => {
 	assertEquals(walletViewOf(at("/walletx")), null);
 });
 
-Deno.test("walletSwapOwns — every page link the lane draws for this wallet", () => {
+test("walletSwapOwns — every page link the lane draws for this wallet", () => {
 	for (const view of ["overview", "transactions", "analytics", "invoices"] as const) {
 		const href = walletPageHref(view, "personal", "GBP", "3m", null);
 		assert(walletSwapOwns(at(href), PERSONAL), href);
@@ -41,7 +42,7 @@ Deno.test("walletSwapOwns — every page link the lane draws for this wallet", (
 	assert(walletSwapOwns(at(walletPageHref("analytics", "team:t-1", "EUR", null, "EUR")), narrowed));
 });
 
-Deno.test("walletSwapOwns — another wallet or currency wallet is a full load", () => {
+test("walletSwapOwns — another wallet or currency wallet is a full load", () => {
 	assertFalse(walletSwapOwns(at("/wallet/analytics?w=team:t-1"), PERSONAL));
 	assertFalse(walletSwapOwns(at("/wallet/analytics?w=personal&currency=EUR"), PERSONAL));
 	assertFalse(
@@ -51,12 +52,12 @@ Deno.test("walletSwapOwns — another wallet or currency wallet is a full load",
 	assertFalse(walletSwapOwns(at("/wallet/analytics"), PERSONAL));
 });
 
-Deno.test("walletSwapOwns — nothing off the wallet's four pages", () => {
+test("walletSwapOwns — nothing off the wallet's four pages", () => {
 	assertFalse(walletSwapOwns(at("/wallet/methods?w=personal"), PERSONAL));
 	assertFalse(walletSwapOwns(at("/settings/verification?w=personal"), PERSONAL));
 });
 
-Deno.test("the channel and the partial keep their names", () => {
+test("the channel and the partial keep their names", () => {
 	assertEquals(WALLET_BODY_PARTIAL, "wallet-body");
 	assertEquals(WALLET_NAV_EVENT, "pj:wallet-nav");
 	assertEquals(WALLET_NAV_START_EVENT, "pj:wallet-nav-start");

@@ -18,6 +18,7 @@
  * Test-only: nothing in a route, a slot or an island imports this file.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { readFile } from "node:fs/promises";
 
 // #region Stand-ins
 function dataUrl(source: string, type: "text/tsx" | "application/javascript"): string {
@@ -186,7 +187,7 @@ function cssFree(file: URL): Promise<string> {
 	const hit = loaded.get(file.href);
 	if (hit) return hit;
 	const job = (async () => {
-		let source = await Deno.readTextFile(file);
+		let source = await readFile(file, "utf8");
 		source = source.replace(/^import\s+"[^"]+\.css";\s*$/gm, "");
 		const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 		for (const spec of specs) {

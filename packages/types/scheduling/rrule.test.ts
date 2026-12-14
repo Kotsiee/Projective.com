@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { parseRRule, type RRuleRefusal, serialiseRRule } from "./rrule.ts";
+import { test } from "@projective/testing";
 
 /** The parser's refusals and the serialiser's canonical form. */
 
@@ -8,7 +9,7 @@ function refusalOf(s: string): RRuleRefusal | null {
 	return r.ok ? null : r.reason;
 }
 
-Deno.test("unsupported parts are refused by name, never ignored", () => {
+test("unsupported parts are refused by name, never ignored", () => {
 	assertEquals(refusalOf(""), "empty");
 	assertEquals(refusalOf("RRULE:"), "empty");
 	assertEquals(refusalOf("FREQ"), "malformed");
@@ -35,14 +36,14 @@ Deno.test("unsupported parts are refused by name, never ignored", () => {
 	assertEquals(refusalOf("FREQ=WEEKLY;WKST=XX"), "invalid_value");
 });
 
-Deno.test("a refusal carries the offending part and its copy", () => {
+test("a refusal carries the offending part and its copy", () => {
 	const r = parseRRule("FREQ=WEEKLY;COUNT=4");
 	if (r.ok) throw new Error("expected a refusal");
 	assertEquals(r.part, "COUNT");
 	assertEquals(r.message, "COUNT is not supported — set an end date instead.");
 });
 
-Deno.test("serialise emits the canonical order and omits the defaults", () => {
+test("serialise emits the canonical order and omits the defaults", () => {
 	const cases: [string, string][] = [
 		["WKST=SU;BYDAY=WE;INTERVAL=2;FREQ=WEEKLY", "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE;WKST=SU"],
 		["FREQ=WEEKLY;INTERVAL=1;WKST=MO;BYDAY=FR,MO,FR", "FREQ=WEEKLY;BYDAY=MO,FR"],

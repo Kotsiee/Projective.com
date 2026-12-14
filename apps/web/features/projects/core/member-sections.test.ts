@@ -7,6 +7,7 @@ import {
 	resolveMemberSection,
 	sessionSeatLine,
 } from "./member-sections.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Members tab's section and project-type rules, pinned. A wrong answer here offers a management
@@ -52,14 +53,14 @@ function page(overrides: Partial<MemberRosterPage> = {}): MemberRosterPage {
 	};
 }
 
-Deno.test("only a viewer who can invite is offered the two management queues", () => {
+test("only a viewer who can invite is offered the two management queues", () => {
 	assertEquals(memberSectionsFor(page()), ["members", "requests", "invitations"]);
 	assertEquals(memberSectionsFor(page({ viewerCaps: OBSERVER })), ["members"]);
 	assertEquals(memberSectionsFor(page({ scope: "conversation" })), ["members"]);
 	assertEquals(memberSectionsFor(null), ["members"]);
 });
 
-Deno.test("an address naming a section the viewer is not offered lands on Members", () => {
+test("an address naming a section the viewer is not offered lands on Members", () => {
 	assertEquals(
 		resolveMemberSection("requests", ["members", "requests", "invitations"]),
 		"requests",
@@ -69,7 +70,7 @@ Deno.test("an address naming a section the viewer is not offered lands on Member
 	assertEquals(resolveMemberSection(null, ["members", "requests"]), "members");
 });
 
-Deno.test("the section is written to the address, every other parameter kept", () => {
+test("the section is written to the address, every other parameter kept", () => {
 	const base = "https://projective.test/projects/prj-a/members?tkv=tkt-1";
 	assertEquals(
 		memberSectionHref(base, "requests"),
@@ -81,14 +82,14 @@ Deno.test("the section is written to the address, every other parameter kept", (
 	);
 });
 
-Deno.test("stages are a dimension on a pipeline only", () => {
+test("stages are a dimension on a pipeline only", () => {
 	assertEquals(memberContextFor(page()).showStages, true);
 	assertEquals(memberContextFor(page({ format: "one_off" })).showStages, false);
 	assertEquals(memberContextFor(page({ format: "session" })).showStages, false);
 	assertEquals(memberContextFor(page({ stages: [] })).showStages, false);
 });
 
-Deno.test("a session's mode follows the server, and the dev service type can re-shape it", () => {
+test("a session's mode follows the server, and the dev service type can re-shape it", () => {
 	const session = page({
 		format: "session",
 		session: { mode: "group", seatCap: 12, seatsTaken: 8, nextSlotLabel: null },
@@ -98,7 +99,7 @@ Deno.test("a session's mode follows the server, and the dev service type can re-
 	assertEquals(memberContextFor(page()).session, null);
 });
 
-Deno.test("the seat line states capacity in words, and nothing without a seat picture", () => {
+test("the seat line states capacity in words, and nothing without a seat picture", () => {
 	const capped = page({
 		format: "session",
 		session: { mode: "group", seatCap: 12, seatsTaken: 8, nextSlotLabel: null },

@@ -12,13 +12,15 @@ import {
 	SITTING_MAX_HOURS,
 	SITTING_TITLE_MAX,
 } from "./sessions.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 const SESSIONS_SQL = "supabase/migrations/00001155_functions_projects_sessions.sql";
 
 /** The body of one `CREATE OR REPLACE FUNCTION`, up to its closing dollar quote. */
 function functionBody(name: string): string {
-	const sql = Deno.readTextFileSync(new URL(SESSIONS_SQL, REPO));
+	const sql = readFileSync(new URL(SESSIONS_SQL, REPO), "utf8");
 	const start = sql.indexOf(`CREATE OR REPLACE FUNCTION ${name}(`);
 	assert(start >= 0, `${name} is no longer defined in ${SESSIONS_SQL}`);
 	const open = sql.indexOf("$$", start);
@@ -30,13 +32,13 @@ const COHORT = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
 const START = "2026-11-02T10:00:00.000Z";
 
 // #region The SQL states the same limits
-Deno.test("schedule_sitting refuses the span and title the schema refuses", () => {
+test("schedule_sitting refuses the span and title the schema refuses", () => {
 	const body = functionBody("projects.schedule_sitting");
 	assertStringIncludes(body, `INTERVAL '${SITTING_MAX_HOURS} hours'`);
 	assertStringIncludes(body, `pg_catalog.length(v_title) > ${SITTING_TITLE_MAX}`);
 });
 
-Deno.test("retitle_sitting refuses the title the schema refuses", () => {
+test("retitle_sitting refuses the title the schema refuses", () => {
 	assertStringIncludes(
 		functionBody("projects.retitle_sitting"),
 		`pg_catalog.length(v_title) > ${SITTING_TITLE_MAX}`,
@@ -45,7 +47,7 @@ Deno.test("retitle_sitting refuses the title the schema refuses", () => {
 // #endregion
 
 // #region The schema
-Deno.test("a sitting up to the maximum length is accepted, one minute over is not", () => {
+test("a sitting up to the maximum length is accepted, one minute over is not", () => {
 	const end = (hours: number, minutes = 0) =>
 		new Date(Date.parse(START) + hours * 3_600_000 + minutes * 60_000).toISOString();
 	const at = (endsAt: string) =>
@@ -63,7 +65,7 @@ Deno.test("a sitting up to the maximum length is accepted, one minute over is no
 	assertEquals(at(end(-1)), false);
 });
 
-Deno.test("a title is trimmed, never blank, and bounded", () => {
+test("a title is trimmed, never blank, and bounded", () => {
 	const parse = (title: string) =>
 		RetitleSittingInputSchema.safeParse({ sittingId: COHORT, title });
 	const ok = parse("  Week 2: critique  ");

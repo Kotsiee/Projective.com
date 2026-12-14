@@ -14,13 +14,14 @@ import {
 	ticketHref,
 } from "./deep-link.ts";
 import { provenanceHref } from "./linked.ts";
+import { test } from "@projective/testing";
 
 // #region The address
-Deno.test("the key is tkv", () => {
+test("the key is tkv", () => {
 	assertEquals(TICKET_PARAM, "tkv");
 });
 
-Deno.test("ticketHref: the ticket on its engagement's board, or the board itself", () => {
+test("ticketHref: the ticket on its engagement's board, or the board itself", () => {
 	assertEquals(
 		ticketHref("prj-abcdefghjk", "tkt-abcdefghjk"),
 		"/projects/prj-abcdefghjk/board?tkv=tkt-abcdefghjk",
@@ -33,7 +34,7 @@ Deno.test("ticketHref: the ticket on its engagement's board, or the board itself
 	);
 });
 
-Deno.test("a provenance back-link to a ticket is ticketHref", () => {
+test("a provenance back-link to a ticket is ticketHref", () => {
 	const pipeline = { slug: "prj-abcdefghjk", title: "Rebrand" };
 	const ticket = { slug: "tkt-abcdefghjk", title: "Logo" };
 	assertEquals(
@@ -72,12 +73,12 @@ const ROWS: readonly [string, boolean][] = [
 ];
 
 for (const [path, allowed] of ROWS) {
-	Deno.test(`ticketDeepLinkAllowed("${path}") is ${allowed}`, () => {
+	test(`ticketDeepLinkAllowed("${path}") is ${allowed}`, () => {
 		assertEquals(ticketDeepLinkAllowed(path), allowed);
 	});
 }
 
-Deno.test("every auth and landing route refuses the link", () => {
+test("every auth and landing route refuses the link", () => {
 	for (const path of [...AUTH_ROUTES, ...LANDING_ROUTES]) {
 		assertFalse(ticketDeepLinkAllowed(path), path);
 	}

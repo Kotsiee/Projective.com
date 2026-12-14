@@ -18,6 +18,7 @@ import {
 	type ShortcutPress,
 	type ShortcutTarget,
 } from "./shortcuts.ts";
+import { test } from "@projective/testing";
 
 const press = (patch: Partial<ShortcutKey>): ShortcutKey => ({
 	key: "b",
@@ -42,13 +43,13 @@ const target = (
 });
 
 // #region The chord
-Deno.test("isToggleSidebarShortcut — Ctrl+B and Cmd+B toggle", () => {
+test("isToggleSidebarShortcut — Ctrl+B and Cmd+B toggle", () => {
 	assertEquals(isToggleSidebarShortcut(press({})), true);
 	assertEquals(isToggleSidebarShortcut(press({ ctrlKey: false, metaKey: true })), true);
 	assertEquals(isToggleSidebarShortcut(press({ key: "B" })), true);
 });
 
-Deno.test("isToggleSidebarShortcut — a plain B, an extra modifier or both command keys do not", () => {
+test("isToggleSidebarShortcut — a plain B, an extra modifier or both command keys do not", () => {
 	assertEquals(isToggleSidebarShortcut(press({ ctrlKey: false })), false);
 	assertEquals(isToggleSidebarShortcut(press({ shiftKey: true })), false);
 	assertEquals(isToggleSidebarShortcut(press({ altKey: true })), false);
@@ -56,19 +57,19 @@ Deno.test("isToggleSidebarShortcut — a plain B, an extra modifier or both comm
 	assertEquals(isToggleSidebarShortcut(press({ key: "n", code: "KeyN" })), false);
 });
 
-Deno.test("isToggleSidebarShortcut — a held key or one a handler already took is ignored", () => {
+test("isToggleSidebarShortcut — a held key or one a handler already took is ignored", () => {
 	assertEquals(isToggleSidebarShortcut(press({ repeat: true })), false);
 	assertEquals(isToggleSidebarShortcut(press({ defaultPrevented: true })), false);
 });
 
-Deno.test("isToggleSidebarShortcut — the B key on a non-Latin layout matches by position", () => {
+test("isToggleSidebarShortcut — the B key on a non-Latin layout matches by position", () => {
 	assertEquals(isToggleSidebarShortcut(press({ key: "и", code: "KeyB" })), true);
 	assertEquals(isToggleSidebarShortcut(press({ key: "x", code: "KeyB" })), false);
 });
 // #endregion
 
 // #region Typing is never hijacked
-Deno.test("isEditableTarget — fields, editable regions and the rich-text editor bypass the shortcut", () => {
+test("isEditableTarget — fields, editable regions and the rich-text editor bypass the shortcut", () => {
 	assertEquals(isEditableTarget(target("INPUT")), true);
 	assertEquals(isEditableTarget(target("TEXTAREA")), true);
 	assertEquals(isEditableTarget(target("SELECT")), true);
@@ -77,7 +78,7 @@ Deno.test("isEditableTarget — fields, editable regions and the rich-text edito
 	assertEquals(isEditableTarget(target("BUTTON", [".ui-rte"])), true);
 });
 
-Deno.test("isEditableTarget — the page, a link or a button outside an editor does not", () => {
+test("isEditableTarget — the page, a link or a button outside an editor does not", () => {
 	assertEquals(isEditableTarget(target("BODY")), false);
 	assertEquals(isEditableTarget(target("A")), false);
 	assertEquals(isEditableTarget(target("BUTTON")), false);
@@ -87,14 +88,14 @@ Deno.test("isEditableTarget — the page, a link or a button outside an editor d
 // #endregion
 
 // #region The search slash
-Deno.test("isFocusSearchShortcut — a bare slash, with or without Shift, focuses search", () => {
+test("isFocusSearchShortcut — a bare slash, with or without Shift, focuses search", () => {
 	const slash = (patch: Partial<ShortcutKey>) =>
 		press({ key: "/", code: "Slash", ctrlKey: false, ...patch });
 	assertEquals(isFocusSearchShortcut(slash({})), true);
 	assertEquals(isFocusSearchShortcut(slash({ shiftKey: true })), true);
 });
 
-Deno.test("isFocusSearchShortcut — a command modifier, a held key or a taken key does not", () => {
+test("isFocusSearchShortcut — a command modifier, a held key or a taken key does not", () => {
 	const slash = (patch: Partial<ShortcutKey>) =>
 		press({ key: "/", code: "Slash", ctrlKey: false, ...patch });
 	assertEquals(isFocusSearchShortcut(slash({ ctrlKey: true })), false);
@@ -110,7 +111,7 @@ Deno.test("isFocusSearchShortcut — a command modifier, a held key or a taken k
 // #endregion
 
 // #region The header search
-Deno.test("isFocusHeaderSearchShortcut — Ctrl+/ or Cmd+/ focuses the header search", () => {
+test("isFocusHeaderSearchShortcut — Ctrl+/ or Cmd+/ focuses the header search", () => {
 	const slash = (patch: Partial<ShortcutKey>) =>
 		press({ key: "/", code: "Slash", ctrlKey: false, ...patch });
 	assertEquals(isFocusHeaderSearchShortcut(slash({ ctrlKey: true })), true);
@@ -121,13 +122,13 @@ Deno.test("isFocusHeaderSearchShortcut — Ctrl+/ or Cmd+/ focuses the header se
 	);
 });
 
-Deno.test("isFocusHeaderSearchShortcut — Shift on the Slash key is the lane's chord, not the header's", () => {
+test("isFocusHeaderSearchShortcut — Shift on the Slash key is the lane's chord, not the header's", () => {
 	const chord = press({ key: "/", code: "Slash", ctrlKey: true, shiftKey: true });
 	assertEquals(isFocusHeaderSearchShortcut(chord), false);
 	assertEquals(isFocusLaneSearchShortcut(chord), true);
 });
 
-Deno.test("isFocusHeaderSearchShortcut — a bare slash, both modifiers, Alt or another key does not", () => {
+test("isFocusHeaderSearchShortcut — a bare slash, both modifiers, Alt or another key does not", () => {
 	const slash = (patch: Partial<ShortcutKey>) =>
 		press({ key: "/", code: "Slash", ctrlKey: false, ...patch });
 	assertEquals(isFocusHeaderSearchShortcut(slash({})), false);
@@ -140,7 +141,7 @@ Deno.test("isFocusHeaderSearchShortcut — a bare slash, both modifiers, Alt or 
 	);
 });
 
-Deno.test("headerSearchShortcutLabel — ⌘ on Apple devices, Ctrl everywhere else", () => {
+test("headerSearchShortcutLabel — ⌘ on Apple devices, Ctrl everywhere else", () => {
 	const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
 	const ipad = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15";
 	const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0";
@@ -150,7 +151,7 @@ Deno.test("headerSearchShortcutLabel — ⌘ on Apple devices, Ctrl everywhere e
 	assertEquals(headerSearchShortcutLabel(""), "Ctrl /");
 });
 
-Deno.test("isAppleDevice — Mac and iOS platforms or user agents only", () => {
+test("isAppleDevice — Mac and iOS platforms or user agents only", () => {
 	assertEquals(isAppleDevice("MacIntel"), true);
 	assertEquals(isAppleDevice("iPhone"), true);
 	assertEquals(isAppleDevice("Win32"), false);
@@ -160,7 +161,7 @@ Deno.test("isAppleDevice — Mac and iOS platforms or user agents only", () => {
 // #endregion
 
 // #region The lane search
-Deno.test("isFocusLaneSearchShortcut — Ctrl+Shift+/ or Cmd+Shift+/, however the layout reports it", () => {
+test("isFocusLaneSearchShortcut — Ctrl+Shift+/ or Cmd+Shift+/, however the layout reports it", () => {
 	const chord = (patch: Partial<ShortcutKey>) =>
 		press({ key: "?", code: "Slash", ctrlKey: true, shiftKey: true, ...patch });
 	assertEquals(isFocusLaneSearchShortcut(chord({})), true);
@@ -169,7 +170,7 @@ Deno.test("isFocusLaneSearchShortcut — Ctrl+Shift+/ or Cmd+Shift+/, however th
 	assertEquals(isFocusLaneSearchShortcut(chord({ code: "Minus" })), true);
 });
 
-Deno.test("isFocusLaneSearchShortcut — no Shift, both modifiers, Alt, a held or taken key does not", () => {
+test("isFocusLaneSearchShortcut — no Shift, both modifiers, Alt, a held or taken key does not", () => {
 	const chord = (patch: Partial<ShortcutKey>) =>
 		press({ key: "?", code: "Slash", ctrlKey: true, shiftKey: true, ...patch });
 	assertEquals(isFocusLaneSearchShortcut(chord({ shiftKey: false, key: "/" })), false);
@@ -183,7 +184,7 @@ Deno.test("isFocusLaneSearchShortcut — no Shift, both modifiers, Alt, a held o
 // #endregion
 
 // #region The message finder
-Deno.test("isFindInThreadShortcut — ⌘F on Apple platforms, Ctrl+F elsewhere", () => {
+test("isFindInThreadShortcut — ⌘F on Apple platforms, Ctrl+F elsewhere", () => {
 	const f = (patch: Partial<ShortcutKey>) =>
 		press({ key: "f", code: "KeyF", ctrlKey: false, ...patch });
 	assertEquals(isFindInThreadShortcut(f({ ctrlKey: true }), false), true);
@@ -193,7 +194,7 @@ Deno.test("isFindInThreadShortcut — ⌘F on Apple platforms, Ctrl+F elsewhere"
 	assertEquals(isFindInThreadShortcut(f({ ctrlKey: true, repeat: true }), false), true);
 });
 
-Deno.test("isFindInThreadShortcut — the other platform's modifier, Shift, Alt or a taken key does not", () => {
+test("isFindInThreadShortcut — the other platform's modifier, Shift, Alt or a taken key does not", () => {
 	const f = (patch: Partial<ShortcutKey>) =>
 		press({ key: "f", code: "KeyF", ctrlKey: false, ...patch });
 	assertEquals(isFindInThreadShortcut(f({ ctrlKey: true }), true), false);
@@ -206,7 +207,7 @@ Deno.test("isFindInThreadShortcut — the other platform's modifier, Shift, Alt 
 	assertEquals(isFindInThreadShortcut(f({ ctrlKey: true, key: "g", code: "KeyG" }), false), false);
 });
 
-Deno.test("findInThreadShortcutLabel — ⌘F or Ctrl+F", () => {
+test("findInThreadShortcutLabel — ⌘F or Ctrl+F", () => {
 	assertEquals(findInThreadShortcutLabel(true), "⌘F");
 	assertEquals(findInThreadShortcutLabel(false), "Ctrl+F");
 });
@@ -217,7 +218,7 @@ const letter = (key: string, patch: Partial<ShortcutKey> = {}) =>
 	press({ key, code: `Key${key.toUpperCase()}`, ctrlKey: false, ...patch });
 const g = (at: number, taken = false): ShortcutPress => ({ key: "g", at, taken });
 
-Deno.test("isOpenFeedbackShortcut — g then f within the window opens the feedback board", () => {
+test("isOpenFeedbackShortcut — g then f within the window opens the feedback board", () => {
 	assertEquals(isOpenFeedbackShortcut(letter("f"), g(1000), 1400), true);
 	assertEquals(
 		isOpenFeedbackShortcut(letter("f"), g(1000), 1000 + FEEDBACK_SEQUENCE_WINDOW_MS),
@@ -225,7 +226,7 @@ Deno.test("isOpenFeedbackShortcut — g then f within the window opens the feedb
 	);
 });
 
-Deno.test("isOpenFeedbackShortcut — too late, out of order, or without the g does not", () => {
+test("isOpenFeedbackShortcut — too late, out of order, or without the g does not", () => {
 	assertEquals(
 		isOpenFeedbackShortcut(letter("f"), g(1000), 1001 + FEEDBACK_SEQUENCE_WINDOW_MS),
 		false,
@@ -239,7 +240,7 @@ Deno.test("isOpenFeedbackShortcut — too late, out of order, or without the g d
 	assertEquals(isOpenFeedbackShortcut(letter("g"), g(1000), 1100), false);
 });
 
-Deno.test("isOpenFeedbackShortcut — a g another handler took never arms the sequence", () => {
+test("isOpenFeedbackShortcut — a g another handler took never arms the sequence", () => {
 	assertEquals(isOpenFeedbackShortcut(letter("f"), g(1000, true), 1100), false);
 	assertEquals(
 		isOpenFeedbackShortcut(letter("f", { defaultPrevented: true }), g(1000), 1100),
@@ -247,7 +248,7 @@ Deno.test("isOpenFeedbackShortcut — a g another handler took never arms the se
 	);
 });
 
-Deno.test("isOpenFeedbackShortcut — modifiers and held keys never complete it, so no other binding collides", () => {
+test("isOpenFeedbackShortcut — modifiers and held keys never complete it, so no other binding collides", () => {
 	for (
 		const patch of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, {
 			repeat: true,
@@ -265,7 +266,7 @@ Deno.test("isOpenFeedbackShortcut — modifiers and held keys never complete it,
 	);
 });
 
-Deno.test("bareLetterOf — lowercase letters, and the key position on a non-Latin layout", () => {
+test("bareLetterOf — lowercase letters, and the key position on a non-Latin layout", () => {
 	assertEquals(bareLetterOf(letter("g")), "g");
 	assertEquals(bareLetterOf(press({ key: "п", code: "KeyG", ctrlKey: false })), "g");
 	assertEquals(bareLetterOf(press({ key: "а", code: "KeyF", ctrlKey: false })), "f");
@@ -275,7 +276,7 @@ Deno.test("bareLetterOf — lowercase letters, and the key position on a non-Lat
 // #endregion
 
 // #region Screen sharing mode — Ctrl/Cmd + Shift + S (Decision #297)
-Deno.test("isScreenShareShortcut — Ctrl or Cmd with Shift and S, either case", () => {
+test("isScreenShareShortcut — Ctrl or Cmd with Shift and S, either case", () => {
 	const s = (patch: Partial<ShortcutKey>) =>
 		press({ key: "S", code: "KeyS", shiftKey: true, ...patch });
 	assertEquals(isScreenShareShortcut(s({})), true);
@@ -285,7 +286,7 @@ Deno.test("isScreenShareShortcut — Ctrl or Cmd with Shift and S, either case",
 	assertEquals(isScreenShareShortcut(s({ metaKey: true })), true);
 });
 
-Deno.test("isScreenShareShortcut — no Shift, Alt, a held key or a taken key never fires it", () => {
+test("isScreenShareShortcut — no Shift, Alt, a held key or a taken key never fires it", () => {
 	const s = (patch: Partial<ShortcutKey>) =>
 		press({ key: "S", code: "KeyS", shiftKey: true, ...patch });
 	assertEquals(isScreenShareShortcut(s({ shiftKey: false, key: "s" })), false);
@@ -296,14 +297,14 @@ Deno.test("isScreenShareShortcut — no Shift, Alt, a held key or a taken key ne
 	assertEquals(isScreenShareShortcut(s({ key: "D", code: "KeyD" })), false);
 });
 
-Deno.test("isScreenShareShortcut — matched by position on a non-Latin layout, never by position on a Latin one", () => {
+test("isScreenShareShortcut — matched by position on a non-Latin layout, never by position on a Latin one", () => {
 	const s = (patch: Partial<ShortcutKey>) => press({ code: "KeyS", shiftKey: true, ...patch });
 	assertEquals(isScreenShareShortcut(s({ key: "Ы" })), true);
 	// Dvorak puts O on the KeyS position: a Latin letter is matched by itself, never by position.
 	assertEquals(isScreenShareShortcut(s({ key: "O" })), false);
 });
 
-Deno.test("screenShareShortcutLabel — the one hint every surface shows", () => {
+test("screenShareShortcutLabel — the one hint every surface shows", () => {
 	assertEquals(screenShareShortcutLabel(true), "⌘⇧S");
 	assertEquals(screenShareShortcutLabel(false), "Ctrl+Shift+S");
 });

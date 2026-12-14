@@ -17,6 +17,7 @@ import {
 	toPricingCatalogue,
 	toPricingPlan,
 } from "./pricing.ts";
+import { test } from "@projective/testing";
 
 /**
  * The display catalogue's pure rules (SBP S3): how an entitlement reads, how a marketing URL parses,
@@ -86,12 +87,12 @@ function annual(priceCents: number | null): PublicPlan["prices"][number] {
 // #endregion
 
 // #region describeEntitlements
-Deno.test("describeEntitlements: a limit reads as a count, singular for one", () => {
+test("describeEntitlements: a limit reads as a count, singular for one", () => {
 	assertEquals(describeEntitlements([limit("team_seats", 15)]), ["15 seats"]);
 	assertEquals(describeEntitlements([limit("departments", 1)]), ["1 department"]);
 });
 
-Deno.test("describeEntitlements: an unlimited limit reads Unlimited, whatever its value", () => {
+test("describeEntitlements: an unlimited limit reads Unlimited, whatever its value", () => {
 	assertEquals(
 		describeEntitlements([limit("team_seats", null, { isUnlimited: true })]),
 		["Unlimited seats"],
@@ -102,12 +103,12 @@ Deno.test("describeEntitlements: an unlimited limit reads Unlimited, whatever it
 	);
 });
 
-Deno.test("describeEntitlements: a flag shows only when the plan grants it", () => {
+test("describeEntitlements: a flag shows only when the plan grants it", () => {
 	assertEquals(describeEntitlements([flag("promoted_placement", true)]), ["Promoted placement"]);
 	assertEquals(describeEntitlements([flag("promoted_placement", false)]), []);
 });
 
-Deno.test("describeEntitlements: a Standing-scaled listing allowance never reads as a number", () => {
+test("describeEntitlements: a Standing-scaled listing allowance never reads as a number", () => {
 	const [pro] = describeEntitlements([
 		limit("published_listings", null, { scaling: "standing_base", multiplierBp: 20000 }),
 	]);
@@ -127,7 +128,7 @@ Deno.test("describeEntitlements: a Standing-scaled listing allowance never reads
 	);
 });
 
-Deno.test("describeEntitlements: a Standing bonus is named, never summed", () => {
+test("describeEntitlements: a Standing bonus is named, never summed", () => {
 	assertEquals(
 		describeEntitlements([limit("weekly_proposals", 150, { scaling: "standing_bonus" })]),
 		["150 proposals a week + your Standing bonus"],
@@ -135,17 +136,17 @@ Deno.test("describeEntitlements: a Standing bonus is named, never summed", () =>
 	assertEquals(describeEntitlements([limit("weekly_proposals", 300)]), ["300 proposals a week"]);
 });
 
-Deno.test("describeEntitlements: storage reads in GiB from its MiB column, grouped", () => {
+test("describeEntitlements: storage reads in GiB from its MiB column, grouped", () => {
 	assertEquals(describeEntitlements([limit("storage_megabytes", 25600)]), ["25 GiB storage"]);
 	assertEquals(describeEntitlements([limit("storage_megabytes", 2048000)]), ["2,000 GiB storage"]);
 	assertEquals(describeEntitlements([limit("storage_megabytes", 1500)]), ["1,500 MiB storage"]);
 });
 
-Deno.test("describeEntitlements: a zero or missing limit grants nothing and is left out", () => {
+test("describeEntitlements: a zero or missing limit grants nothing and is left out", () => {
 	assertEquals(describeEntitlements([limit("departments", 0), limit("teams_owned", null)]), []);
 });
 
-Deno.test("describeEntitlements: retired, hidden and unlisted keys are never described", () => {
+test("describeEntitlements: retired, hidden and unlisted keys are never described", () => {
 	assertEquals(
 		describeEntitlements([
 			flag("discovery_boost", true),
@@ -159,7 +160,7 @@ Deno.test("describeEntitlements: retired, hidden and unlisted keys are never des
 	);
 });
 
-Deno.test("describeEntitlements: a billed seat count reads 'included', never Unlimited", () => {
+test("describeEntitlements: a billed seat count reads 'included', never Unlimited", () => {
 	const unlimitedSeats = limit("team_seats", null, { isUnlimited: true });
 	assertEquals(
 		describeEntitlements([unlimitedSeats], { key: "team_seats", included: 10 }),
@@ -180,7 +181,7 @@ Deno.test("describeEntitlements: a billed seat count reads 'included', never Unl
 	assertEquals(describeEntitlements([unlimitedSeats]), ["Unlimited seats"]);
 });
 
-Deno.test("describeEntitlements: two keys that read the same are said once", () => {
+test("describeEntitlements: two keys that read the same are said once", () => {
 	assertEquals(
 		describeEntitlements([
 			limit("active_public_projects", null, { isUnlimited: true }),
@@ -190,11 +191,11 @@ Deno.test("describeEntitlements: two keys that read the same are said once", () 
 	);
 });
 
-Deno.test("describeEntitlements: every entitlement key is worded, retired ones as hidden", () => {
+test("describeEntitlements: every entitlement key is worded, retired ones as hidden", () => {
 	assertEquals([...HIGHLIGHT_ORDER].sort(), [...EntitlementKey.options].sort());
 });
 
-Deno.test("describeEntitlements: lines follow the matrix order, not the input's", () => {
+test("describeEntitlements: lines follow the matrix order, not the input's", () => {
 	assertEquals(
 		describeEntitlements([
 			flag("promoted_placement", true),
@@ -208,7 +209,7 @@ Deno.test("describeEntitlements: lines follow the matrix order, not the input's"
 // #endregion
 
 // #region describeLevers (SBP S6)
-Deno.test("describeLevers: each lever is a row label and the plan's grant, in matrix order", () => {
+test("describeLevers: each lever is a row label and the plan's grant, in matrix order", () => {
 	assertEquals(
 		describeLevers([
 			flag("promoted_placement", true),
@@ -227,7 +228,7 @@ Deno.test("describeLevers: each lever is a row label and the plan's grant, in ma
 	);
 });
 
-Deno.test("describeLevers: billed seats read 'included', unlimited reads Unlimited", () => {
+test("describeLevers: billed seats read 'included', unlimited reads Unlimited", () => {
 	assertEquals(
 		describeLevers([limit("team_seats", null, { isUnlimited: true })], {
 			key: "team_seats",
@@ -247,7 +248,7 @@ Deno.test("describeLevers: billed seats read 'included', unlimited reads Unlimit
 	);
 });
 
-Deno.test("describeLevers: a Standing-scaled value is relative, never a number", () => {
+test("describeLevers: a Standing-scaled value is relative, never a number", () => {
 	assertEquals(
 		describeLevers([
 			limit("published_listings", 4, { scaling: "standing_base", multiplierBp: 20000 }),
@@ -256,7 +257,7 @@ Deno.test("describeLevers: a Standing-scaled value is relative, never a number",
 	);
 });
 
-Deno.test("describeLevers: what the plan does not grant, and hidden keys, are absent", () => {
+test("describeLevers: what the plan does not grant, and hidden keys, are absent", () => {
 	assertEquals(
 		describeLevers([
 			flag("advanced_analytics", false),
@@ -269,7 +270,7 @@ Deno.test("describeLevers: what the plan does not grant, and hidden keys, are ab
 	);
 });
 
-Deno.test("describeLevers: two keys that name one row read once, the first winning", () => {
+test("describeLevers: two keys that name one row read once, the first winning", () => {
 	assertEquals(
 		describeLevers([
 			limit("active_public_projects", 5),
@@ -281,7 +282,7 @@ Deno.test("describeLevers: two keys that name one row read once, the first winni
 // #endregion
 
 // #region Query and link
-Deno.test("PricingQuerySchema: unknown values parse to undefined, never a refusal", () => {
+test("PricingQuerySchema: unknown values parse to undefined, never a refusal", () => {
 	assertEquals(
 		PricingQuerySchema.parse({ plane: "galaxy", cycle: "weekly", target: "nope", utm: "x" }),
 		{ plane: undefined, cycle: undefined, target: undefined },
@@ -292,7 +293,7 @@ Deno.test("PricingQuerySchema: unknown values parse to undefined, never a refusa
 	);
 });
 
-Deno.test("parsePricingQuery: reads search params and keeps the known values", () => {
+test("parsePricingQuery: reads search params and keeps the known values", () => {
 	const query = parsePricingQuery(
 		new URLSearchParams("plane=business&cycle=yearly&target=team_pro"),
 	);
@@ -301,7 +302,7 @@ Deno.test("parsePricingQuery: reads search params and keeps the known values", (
 	assertEquals(query.target, "team_pro");
 });
 
-Deno.test("pricingHref: one helper builds every /pricing link", () => {
+test("pricingHref: one helper builds every /pricing link", () => {
 	assertStrictEquals(pricingHref("team_pro", "annual"), "/pricing?target=team_pro&cycle=annual");
 	assertStrictEquals(pricingHref("individual_pro"), "/pricing?target=individual_pro");
 	assertStrictEquals(pricingHref(undefined, "annual"), "/pricing?cycle=annual");
@@ -311,7 +312,7 @@ Deno.test("pricingHref: one helper builds every /pricing link", () => {
 // #endregion
 
 // #region Catalogue
-Deno.test("toPricingPlan: each active price is a GBP figure by cycle, never converted", () => {
+test("toPricingPlan: each active price is a GBP figure by cycle, never converted", () => {
 	const shaped = toPricingPlan(plan({ prices: [monthly(2900), annual(28000)] }));
 	assertEquals(shaped?.prices, {
 		monthly: { minor: 2900, currency: "GBP" },
@@ -320,7 +321,7 @@ Deno.test("toPricingPlan: each active price is a GBP figure by cycle, never conv
 	assertStrictEquals(shaped?.customPriced, false);
 });
 
-Deno.test("toPricingPlan: no row and a null price both mean the cycle is not offered", () => {
+test("toPricingPlan: no row and a null price both mean the cycle is not offered", () => {
 	assertEquals(toPricingPlan(plan({ prices: [monthly(8900)] }))?.prices, {
 		monthly: { minor: 8900, currency: "GBP" },
 	});
@@ -329,13 +330,13 @@ Deno.test("toPricingPlan: no row and a null price both mean the cycle is not off
 	});
 });
 
-Deno.test("toPricingPlan: a free plan's £0 is a real price, not 'not offered'", () => {
+test("toPricingPlan: a free plan's £0 is a real price, not 'not offered'", () => {
 	assertEquals(toPricingPlan(plan({ priceCents: 0, prices: [monthly(0)] }))?.prices, {
 		monthly: { minor: 0, currency: "GBP" },
 	});
 });
 
-Deno.test("toPricingPlan: a custom-priced plan shows no figure", () => {
+test("toPricingPlan: a custom-priced plan shows no figure", () => {
 	const shaped = toPricingPlan(
 		plan({
 			code: "enterprise",
@@ -349,7 +350,7 @@ Deno.test("toPricingPlan: a custom-priced plan shows no figure", () => {
 	assertStrictEquals(shaped?.customPriced, true);
 });
 
-Deno.test("toPricingPlan: a seat-priced plan names its included seats and the seat price", () => {
+test("toPricingPlan: a seat-priced plan names its included seats and the seat price", () => {
 	const shaped = toPricingPlan(
 		plan({
 			code: "team_agency",
@@ -368,7 +369,7 @@ Deno.test("toPricingPlan: a seat-priced plan names its included seats and the se
 	assertStrictEquals(capped?.perSeat, undefined);
 });
 
-Deno.test("describeStats: an individual plan's three figures, Standing-scaled ones kept relative", () => {
+test("describeStats: an individual plan's three figures, Standing-scaled ones kept relative", () => {
 	const stats = describeStats([
 		limit("published_listings", null, { scaling: "standing_base", multiplierBp: 20000 }),
 		limit("active_public_projects", 15),
@@ -392,7 +393,7 @@ Deno.test("describeStats: an individual plan's three figures, Standing-scaled on
 	]);
 });
 
-Deno.test("describeStats: a seat-priced plan's seats read 'included'; storage reads its amount", () => {
+test("describeStats: a seat-priced plan's seats read 'included'; storage reads its amount", () => {
 	const seats = { key: "team_seats" as const, included: 15 };
 	const stats = describeStats(
 		[
@@ -410,7 +411,7 @@ Deno.test("describeStats: a seat-priced plan's seats read 'included'; storage re
 	]);
 });
 
-Deno.test("describeStats: a slot the plan grants nothing for is skipped, never a zero", () => {
+test("describeStats: a slot the plan grants nothing for is skipped, never a zero", () => {
 	const stats = describeStats([
 		limit("business_managers", 2),
 		limit("departments", 0),
@@ -419,7 +420,7 @@ Deno.test("describeStats: a slot the plan grants nothing for is skipped, never a
 	assertEquals(stats.map((stat) => stat.key), ["business_managers", "business_public_projects"]);
 });
 
-Deno.test("describePerks: what the figures say is not said again, Enterprise's second key included", () => {
+test("describePerks: what the figures say is not said again, Enterprise's second key included", () => {
 	const entitlements = [
 		limit("enterprise_seats", null, { isUnlimited: true }),
 		limit("active_public_projects", null, { isUnlimited: true }),
@@ -441,7 +442,7 @@ Deno.test("describePerks: what the figures say is not said again, Enterprise's s
 	]);
 });
 
-Deno.test("toPricingPlan: carries the figures and the perks beside the highlights", () => {
+test("toPricingPlan: carries the figures and the perks beside the highlights", () => {
 	const shaped = toPricingPlan(
 		plan({
 			entitlements: [
@@ -456,7 +457,7 @@ Deno.test("toPricingPlan: carries the figures and the perks beside the highlight
 	assertEquals(shaped?.highlights, ["10 seats", "500 GiB storage", "Finder's fee splits"]);
 });
 
-Deno.test("toPricingPlan: a plan priced outside GBP is outside the SSOT", () => {
+test("toPricingPlan: a plan priced outside GBP is outside the SSOT", () => {
 	assertStrictEquals(toPricingPlan(plan({ currency: "EUR" })), null);
 	assertStrictEquals(
 		toPricingPlan(
@@ -466,7 +467,7 @@ Deno.test("toPricingPlan: a plan priced outside GBP is outside the SSOT", () => 
 	);
 });
 
-Deno.test("toPricingCatalogue: planes in switcher order, enterprise under business", () => {
+test("toPricingCatalogue: planes in switcher order, enterprise under business", () => {
 	const catalogue = toPricingCatalogue([
 		plan({
 			code: "individual_free",
@@ -499,11 +500,11 @@ Deno.test("toPricingCatalogue: planes in switcher order, enterprise under busine
 	assertEquals(pricingCatalogueFor(catalogue).planes.length, 3);
 });
 
-Deno.test("toPricingCatalogue: one plan outside the SSOT withholds the whole list", () => {
+test("toPricingCatalogue: one plan outside the SSOT withholds the whole list", () => {
 	assertStrictEquals(toPricingCatalogue([plan(), plan({ currency: "USD" })]), null);
 });
 
-Deno.test("planHolderFor: the acting context names whose plan /pricing marks", () => {
+test("planHolderFor: the acting context names whose plan /pricing marks", () => {
 	assertEquals(planHolderFor({ userId: "u1", contextType: "personal", contextId: "u1" }), {
 		audience: "individual",
 		subjectTypes: ["user", "freelancer"],
@@ -522,7 +523,7 @@ Deno.test("planHolderFor: the acting context names whose plan /pricing marks", (
 	assertStrictEquals(planHolderFor({ userId: "", contextType: "personal", contextId: "" }), null);
 });
 
-Deno.test("planeOf: every audience has a plane", () => {
+test("planeOf: every audience has a plane", () => {
 	assertEquals(
 		(["individual", "team", "business", "enterprise"] as const).map(planeOf),
 		["individual", "team", "business", "business"],

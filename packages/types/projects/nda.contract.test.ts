@@ -19,9 +19,11 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { ndaDocumentFor, NdaMode, ndaRequiredFor, ndaSourceFor } from "./create.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO));
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8");
 
 const TABLE_SQL = "supabase/migrations/00000015_tables_projects.sql";
 const RPC_SQL = "supabase/migrations/00001100_functions_projects_read_access.sql";
@@ -43,7 +45,7 @@ function insertColumns(): string[] {
 }
 
 // #region The pair exists, and the phantom does not
-Deno.test("projects.projects stores the PAIR, and has no nda_mode column", () => {
+test("projects.projects stores the PAIR, and has no nda_mode column", () => {
 	const sql = read(TABLE_SQL);
 	assertStringIncludes(sql, "nda_required boolean NOT NULL");
 	assertStringIncludes(sql, "nda_source text NOT NULL DEFAULT 'platform'");
@@ -56,7 +58,7 @@ Deno.test("projects.projects stores the PAIR, and has no nda_mode column", () =>
 	);
 });
 
-Deno.test("create_project inserts nda_source, never nda_mode", () => {
+test("create_project inserts nda_source, never nda_mode", () => {
 	const cols = insertColumns();
 	assert(
 		cols.includes("nda_source"),
@@ -69,7 +71,7 @@ Deno.test("create_project inserts nda_source, never nda_mode", () => {
 	);
 });
 
-Deno.test("the pair is written together, so a row cannot half-describe its own terms", () => {
+test("the pair is written together, so a row cannot half-describe its own terms", () => {
 	const cols = insertColumns();
 	// Writing one without the other would let the boolean and the instrument disagree about whether
 	// work is confidential, which is the failure the pairing exists to prevent.
@@ -82,7 +84,7 @@ Deno.test("the pair is written together, so a row cannot half-describe its own t
 // #endregion
 
 // #region The mapping matches
-Deno.test("the SQL derives nda_required exactly as ndaRequiredFor does", () => {
+test("the SQL derives nda_required exactly as ndaRequiredFor does", () => {
 	// `ndaRequiredFor` is `mode !== "none"`; the SQL is `v_nda_mode <> 'none'`.
 	assertStringIncludes(read(RPC_SQL), "v_nda_mode <> 'none'::projects.nda_mode,");
 	assertEquals(ndaRequiredFor("none"), false);
@@ -90,7 +92,7 @@ Deno.test("the SQL derives nda_required exactly as ndaRequiredFor does", () => {
 	assertEquals(ndaRequiredFor("custom"), true);
 });
 
-Deno.test("the SQL derives nda_source exactly as ndaSourceFor does", () => {
+test("the SQL derives nda_source exactly as ndaSourceFor does", () => {
 	// `ndaSourceFor` is `mode === "custom" ? "custom" : "platform"`; the SQL is the same CASE.
 	assertStringIncludes(
 		read(RPC_SQL),
@@ -104,7 +106,7 @@ Deno.test("the SQL derives nda_source exactly as ndaSourceFor does", () => {
 	assertEquals(ndaSourceFor("none"), "platform");
 });
 
-Deno.test("every mode maps to a value the column's CHECK accepts", () => {
+test("every mode maps to a value the column's CHECK accepts", () => {
 	// The pair carries more states than the enum, so the mapping is total in one direction only. This
 	// asserts the direction that matters: no mode can produce a value the row would refuse.
 	const permitted = new Set(["platform", "custom"]);
@@ -114,7 +116,7 @@ Deno.test("every mode maps to a value the column's CHECK accepts", () => {
 	assertStringIncludes(read(TABLE_SQL), "nda_source IN ('platform', 'custom')");
 });
 
-Deno.test("only a custom NDA may name a document, in both the mapping and the CHECK", () => {
+test("only a custom NDA may name a document, in both the mapping and the CHECK", () => {
 	assertEquals(ndaDocumentFor("custom", "file-1"), "file-1");
 	assertEquals(ndaDocumentFor("platform_standard", "file-1"), null);
 	assertEquals(ndaDocumentFor("none", "file-1"), null);

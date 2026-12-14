@@ -2,6 +2,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { type Browser, chromium, type Page } from "npm:playwright-core@1.56.1";
 import { runWithInput } from "./command.testing.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFile } from "node:fs/promises";
 
 /**
  * screen-share.spec — screen sharing mode's merge gate (Decision #297, DESIGN_SYSTEM.md §B.14):
@@ -28,13 +31,13 @@ import { runWithInput } from "./command.testing.ts";
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://localhost:13041";
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:13041";
 const ROOT = new URL("../../../../", import.meta.url);
-const DOCKER = Deno.env.get("E2E_DOCKER") ?? "docker";
-const CONTAINER = Deno.env.get("E2E_DB_CONTAINER") ?? "supabase_db_Projective";
-const SHOTS = Deno.env.get("E2E_SHOTS");
-const ONLY = Deno.env.get("E2E_AREAS")?.split(",").map((a) => a.trim()).filter(Boolean);
-const PAGE_TIMEOUT = Number(Deno.env.get("E2E_TIMEOUT_MS") ?? 120_000);
+const DOCKER = process.env.E2E_DOCKER ?? "docker";
+const CONTAINER = process.env.E2E_DB_CONTAINER ?? "supabase_db_Projective";
+const SHOTS = process.env.E2E_SHOTS;
+const ONLY = process.env.E2E_AREAS?.split(",").map((a) => a.trim()).filter(Boolean);
+const PAGE_TIMEOUT = Number(process.env.E2E_TIMEOUT_MS ?? 120_000);
 
 interface Area {
 	area: string;
@@ -98,9 +101,9 @@ const DETECTORS: Array<[string, RegExp]> = [
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
@@ -117,7 +120,7 @@ async function sql(text: string): Promise<string[]> {
 }
 
 async function launch(): Promise<Browser> {
-	const executablePath = Deno.env.get("E2E_CHROMIUM");
+	const executablePath = process.env.E2E_CHROMIUM;
 	if (executablePath) return await chromium.launch({ executablePath, headless: true });
 	try {
 		return await chromium.launch({ headless: true });
@@ -280,7 +283,7 @@ async function sweep(javaScript: boolean): Promise<string[]> {
 	return findings;
 }
 
-Deno.test({
+test({
 	name: "screen sharing mode — no sensitive value reaches the frame on any walked surface",
 	sanitizeOps: false,
 	sanitizeResources: false,
@@ -290,7 +293,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "screen sharing mode — the server's first byte is already masked (JavaScript off)",
 	sanitizeOps: false,
 	sanitizeResources: false,
@@ -353,7 +356,7 @@ async function pressChordUntil(page: Page, on: boolean): Promise<void> {
 	throw new Error(`the chord never turned the mode ${on ? "on" : "off"}`);
 }
 
-Deno.test({
+test({
 	name:
 		"screen sharing mode — the chord, the top-bar mark, the account menu and Settings switch it, in every tab",
 	sanitizeOps: false,

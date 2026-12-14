@@ -7,6 +7,7 @@
 import { assertEquals } from "@std/assert";
 import { readRepoFile } from "../core/table-contract.ts";
 import { JOURNAL_ACCOUNT_KIND, JournalAccountCode, JournalTie } from "./journal.ts";
+import { test } from "@projective/testing";
 
 const TABLES = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 const CORE = readRepoFile("supabase/migrations/00001200_functions_finance_core.sql");
@@ -15,7 +16,7 @@ const VIEWS = readRepoFile("supabase/migrations/00003004_views_finance_integrati
 const sorted = (pairs: Array<[string, string]>) => pairs.sort(([a], [b]) => a.localeCompare(b));
 const expected = sorted(Object.entries(JOURNAL_ACCOUNT_KIND));
 
-Deno.test("the chart CHECK holds exactly JOURNAL_ACCOUNT_KIND", () => {
+test("the chart CHECK holds exactly JOURNAL_ACCOUNT_KIND", () => {
 	const check = TABLES.slice(
 		TABLES.indexOf("ck_journal_accounts_chart"),
 		TABLES.indexOf("ck_journal_accounts_system"),
@@ -27,7 +28,7 @@ Deno.test("the chart CHECK holds exactly JOURNAL_ACCOUNT_KIND", () => {
 	assertEquals([...JournalAccountCode.options].sort(), expected.map(([code]) => code).sort());
 });
 
-Deno.test("finance.fn_journal_account_kind answers JOURNAL_ACCOUNT_KIND", () => {
+test("finance.fn_journal_account_kind answers JOURNAL_ACCOUNT_KIND", () => {
 	const fn = CORE.slice(
 		CORE.indexOf("FUNCTION finance.fn_journal_account_kind"),
 		CORE.indexOf("FUNCTION finance.fn_journal_refuse"),
@@ -38,7 +39,7 @@ Deno.test("finance.fn_journal_account_kind answers JOURNAL_ACCOUNT_KIND", () => 
 	assertEquals(sorted(pairs), expected);
 });
 
-Deno.test("finance.v_journal_ties ties exactly JournalTie", () => {
+test("finance.v_journal_ties ties exactly JournalTie", () => {
 	const view = VIEWS.slice(VIEWS.indexOf("VIEW finance.v_journal_ties"));
 	const values = view.slice(
 		view.indexOf("CROSS JOIN LATERAL (VALUES"),

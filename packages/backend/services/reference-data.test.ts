@@ -7,6 +7,7 @@ import {
 	REFERENCE_VERSION,
 	setReferenceClientForTesting,
 } from "./reference-data.ts";
+import { test } from "@projective/testing";
 
 /**
  * reference-data_test — reference tables in their Q11 tier (D-24; Decision #341, ruling E1 Q11): one
@@ -55,7 +56,7 @@ const PARAMS = [
 ];
 // #endregion
 
-Deno.test("reference tier — two signed-in viewers share one read of platform_params", async () => {
+test("reference tier — two signed-in viewers share one read of platform_params", async () => {
 	await isolated(async () => {
 		const reads = fakeClients(PARAMS);
 		assertEquals(await platformParams("token-a", ["subscription_grace_days"]), {
@@ -70,7 +71,7 @@ Deno.test("reference tier — two signed-in viewers share one read of platform_p
 	});
 });
 
-Deno.test("reference tier — a failed read rejects and is never stored", async () => {
+test("reference tier — a failed read rejects and is never stored", async () => {
 	await isolated(async () => {
 		fakeClients([], { message: "permission denied" });
 		await assertRejects(() => platformParams("token-a", ["subscription_grace_days"]));
@@ -82,7 +83,7 @@ Deno.test("reference tier — a failed read rejects and is never stored", async 
 	});
 });
 
-Deno.test("reference tier — a reference version bump re-reads once", async () => {
+test("reference tier — a reference version bump re-reads once", async () => {
 	await isolated(async () => {
 		const reads = fakeClients([{ level: 1 }]);
 		const read = (token: string) =>

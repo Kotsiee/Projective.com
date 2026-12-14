@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { createIdleWake, type IdleClock, TOOLBAR_IDLE_MS } from "./idle-wake.ts";
+import { test } from "@projective/testing";
 
 function fakeClock(): IdleClock & { advance(ms: number): void; pending(): number } {
 	let now = 0;
@@ -30,7 +31,7 @@ function fakeClock(): IdleClock & { advance(ms: number): void; pending(): number
 	};
 }
 
-Deno.test("idle-wake: the toolbar sleeps 1.8s after the last sign of a hand", () => {
+test("idle-wake: the toolbar sleeps 1.8s after the last sign of a hand", () => {
 	assertEquals(TOOLBAR_IDLE_MS, 1800);
 	const clock = fakeClock();
 	const wake = createIdleWake({ clock });
@@ -41,7 +42,7 @@ Deno.test("idle-wake: the toolbar sleeps 1.8s after the last sign of a hand", ()
 	assertEquals(wake.awake.value, false);
 });
 
-Deno.test("idle-wake: activity shows it at once and restarts the idle period", () => {
+test("idle-wake: activity shows it at once and restarts the idle period", () => {
 	const clock = fakeClock();
 	const wake = createIdleWake({ clock });
 	clock.advance(TOOLBAR_IDLE_MS);
@@ -57,7 +58,7 @@ Deno.test("idle-wake: activity shows it at once and restarts the idle period", (
 	assertEquals(wake.awake.value, false);
 });
 
-Deno.test("idle-wake: a hold keeps it up for another period, and releasing lets it sleep", () => {
+test("idle-wake: a hold keeps it up for another period, and releasing lets it sleep", () => {
 	const clock = fakeClock();
 	let held = true;
 	const wake = createIdleWake({ clock, hold: () => held });
@@ -68,7 +69,7 @@ Deno.test("idle-wake: a hold keeps it up for another period, and releasing lets 
 	assertEquals(wake.awake.value, false);
 });
 
-Deno.test("idle-wake: dispose stops the timer and ignores later activity", () => {
+test("idle-wake: dispose stops the timer and ignores later activity", () => {
 	const clock = fakeClock();
 	const wake = createIdleWake({ clock, ms: 500 });
 	wake.dispose();

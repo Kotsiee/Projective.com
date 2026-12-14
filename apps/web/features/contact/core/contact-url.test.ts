@@ -8,17 +8,18 @@ import {
 	contactSentHref,
 	parseContactUrl,
 } from "./contact-url.ts";
+import { test } from "@projective/testing";
 
 const at = (q: string) => parseContactUrl(new URL(`https://projective.app/contact${q}`));
 
-Deno.test("parseContactUrl: the intent defaults to support, and an unknown one reads as the default", () => {
+test("parseContactUrl: the intent defaults to support, and an unknown one reads as the default", () => {
 	assertEquals(at("").intent, "support");
 	assertEquals(at("?intent=dispute").intent, "dispute");
 	assertEquals(at("?intent=Dispute").intent, "support");
 	assertEquals(at("?intent=press").intent, "support");
 });
 
-Deno.test("parseContactUrl: sent and error are exclusive; fields are read only with an error, and only known ones", () => {
+test("parseContactUrl: sent and error are exclusive; fields are read only with an error, and only known ones", () => {
 	assertEquals(at("?intent=sales&sent=1"), {
 		intent: "sales",
 		sent: true,
@@ -36,7 +37,7 @@ Deno.test("parseContactUrl: sent and error are exclusive; fields are read only w
 	assertEquals(at("?fields=email").fields, []);
 });
 
-Deno.test("hrefs: every intent spelled out; refusals and sign-in round-trip", () => {
+test("hrefs: every intent spelled out; refusals and sign-in round-trip", () => {
 	assertEquals(contactHref("support"), "/contact?intent=support");
 	assertEquals(contactSentHref("security"), "/contact?intent=security&sent=1");
 	assertEquals(

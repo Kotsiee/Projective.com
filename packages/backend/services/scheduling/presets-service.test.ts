@@ -13,6 +13,7 @@ import { bindListing } from "./live-preset-binding.ts";
 import { compilePreset } from "./live-occurrences.ts";
 import { presetPayload } from "./preset-model.ts";
 import { fakePresetDoors, stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * presets-service_test — the preset service over a stateful stub database: a save refuses hard issues
@@ -81,7 +82,7 @@ function input(rules: AvailabilityRuleDraft[]): SavePresetInput {
 // #endregion
 
 // #region savePreset
-Deno.test("savePreset: overlapping bands are a hard issue — a 422 naming the rule, nothing written", async () => {
+test("savePreset: overlapping bands are a hard issue — a 422 naming the rule, nothing written", async () => {
 	const { deps, calls } = stack(store());
 	const result = await savePreset(
 		input([rule({ id: "rule-1", bands: [{ start: 540, end: 720 }, { start: 660, end: 900 }] })]),
@@ -93,7 +94,7 @@ Deno.test("savePreset: overlapping bands are a hard issue — a 422 naming the r
 	assertEquals(calls.map((c) => c.name), []);
 });
 
-Deno.test("savePreset: a recurrence RRULE cannot express is refused before the evaluator", async () => {
+test("savePreset: a recurrence RRULE cannot express is refused before the evaluator", async () => {
 	const { deps, calls } = stack(store());
 	const result = await savePreset(
 		input([rule({ id: "rule-1", condition: { unlessWeekdays: [4] } })]),
@@ -105,7 +106,7 @@ Deno.test("savePreset: a recurrence RRULE cannot express is refused before the e
 	assertEquals(calls.length, 0);
 });
 
-Deno.test("savePreset: soft issues ride along; the save compiles and mirrors the new default", async () => {
+test("savePreset: soft issues ride along; the save compiles and mirrors the new default", async () => {
 	const s = store();
 	const { deps, calls } = stack(s);
 	const result = await savePreset(
@@ -160,7 +161,7 @@ Deno.test("savePreset: soft issues ride along; the save compiles and mirrors the
 	);
 });
 
-Deno.test("savePreset: a zone other than the schedule's is a 422 on timezone", async () => {
+test("savePreset: a zone other than the schedule's is a 422 on timezone", async () => {
 	const { deps } = stack(store());
 	const result = await savePreset(
 		{ ...input([rule({ id: "r" })]), timezone: "Asia/Tokyo" },
@@ -173,7 +174,7 @@ Deno.test("savePreset: a zone other than the schedule's is a 422 on timezone", a
 // #endregion
 
 // #region compileOccurrences
-Deno.test("compile: VIP Intensive across the spring-forward week lands on the right instants", async () => {
+test("compile: VIP Intensive across the spring-forward week lands on the right instants", async () => {
 	const s = store();
 	const { client, calls } = stack(s);
 	const vip = SCHEDULE_TEMPLATES.find((t) => t.key === "vip_intensive")!;
@@ -213,7 +214,7 @@ Deno.test("compile: VIP Intensive across the spring-forward week lands on the ri
 	assertEquals(outcome, { spans: 9, compiledThrough: "2026-04-05" });
 });
 
-Deno.test("compile: an archived preset is not compiled", async () => {
+test("compile: an archived preset is not compiled", async () => {
 	const s = store();
 	s.availability_presets = [{
 		id: "gone",
@@ -227,7 +228,7 @@ Deno.test("compile: an archived preset is not compiled", async () => {
 // #endregion
 
 // #region listPresets
-Deno.test("listPresets: usage names the timed services on each preset and the owner on the default", async () => {
+test("listPresets: usage names the timed services on each preset and the owner on the default", async () => {
 	const s = store();
 	const { deps } = stack(s);
 	const doors = fakePresetDoors();
@@ -329,7 +330,7 @@ function listingRow(id: string, blueprintId: string): CatalogueListingRow {
 	};
 }
 
-Deno.test("bindListing: override forks once, a second override rewrites that same fork", async () => {
+test("bindListing: override forks once, a second override rewrites that same fork", async () => {
 	const s = store();
 	s.service_blueprints = [{
 		id: COACHING_BLUEPRINT,
@@ -377,7 +378,7 @@ Deno.test("bindListing: override forks once, a second override rewrites that sam
 	assertEquals(reverted.data?.binding, { mode: "default", presetId: null, presetName: "Weekdays" });
 });
 
-Deno.test("bindListing: a stranger's listing is a 404 and a non-session listing a 422", async () => {
+test("bindListing: a stranger's listing is a 404 and a non-session listing a 422", async () => {
 	const s = store();
 	s.service_blueprints = [{
 		id: LOGO_BLUEPRINT,

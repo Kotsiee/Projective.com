@@ -10,6 +10,7 @@ import {
 	refusalBlocker,
 	SELLER_UNAVAILABLE_COPY,
 } from "./checkout-refusal.ts";
+import { test } from "@projective/testing";
 
 /**
  * How a database refusal at Pay becomes a checkout blocker (Decision #243). The business ones carry
@@ -36,7 +37,7 @@ function detail(extra: Record<string, unknown> = {}): string {
 }
 // #endregion
 
-Deno.test("55000 business_not_active: a refusal with its gate, never a throw", () => {
+test("55000 business_not_active: a refusal with its gate, never a throw", () => {
 	const blocker = refusalBlocker(
 		{ code: "55000", message: "business_not_active: publish the business first", details: null },
 		BASKET,
@@ -48,7 +49,7 @@ Deno.test("55000 business_not_active: a refusal with its gate, never a throw", (
 	assertEquals(blocker.message, "Publish the business first");
 });
 
-Deno.test("businessNotActiveBlocker: the card top-up's refusal is the wallet order's gate", () => {
+test("businessNotActiveBlocker: the card top-up's refusal is the wallet order's gate", () => {
 	assertEquals(businessNotActiveBlocker("This business is archived — restore it first."), {
 		code: "not_authorised",
 		message: "This business is archived — restore it first.",
@@ -69,7 +70,7 @@ Deno.test("businessNotActiveBlocker: the card top-up's refusal is the wallet ord
 	);
 });
 
-Deno.test("55000 without the business prefix is still not a checkout refusal", () => {
+test("55000 without the business prefix is still not a checkout refusal", () => {
 	assertEquals(
 		refusalBlocker({ code: "55000", message: "object in use", details: null }, BASKET, "business"),
 		null,
@@ -77,7 +78,7 @@ Deno.test("55000 without the business prefix is still not a checkout refusal", (
 	assertEquals(BLOCKER_FOR_SQLSTATE["55000"], undefined);
 });
 
-Deno.test("PA403 needs_approval: a spend_limit blocker bound to the ref the redeemer named", () => {
+test("PA403 needs_approval: a spend_limit blocker bound to the ref the redeemer named", () => {
 	const blocker = refusalBlocker(
 		{
 			code: "PA403",
@@ -94,7 +95,7 @@ Deno.test("PA403 needs_approval: a spend_limit blocker bound to the ref the rede
 	assertEquals(blocker.message, "This spend needs an approval before it can be made");
 });
 
-Deno.test("PA403 over_limit: the envelope's gate, falling back to this basket for the ref", () => {
+test("PA403 over_limit: the envelope's gate, falling back to this basket for the ref", () => {
 	const blocker = refusalBlocker(
 		{
 			code: "PA403",
@@ -109,7 +110,7 @@ Deno.test("PA403 over_limit: the envelope's gate, falling back to this basket fo
 	assertEquals(blocker.approvalRef, { refTable: "baskets", refId: BASKET });
 });
 
-Deno.test("PA403 with no gate prefix (a team) carries no business gate", () => {
+test("PA403 with no gate prefix (a team) carries no business gate", () => {
 	const blocker = refusalBlocker(
 		{
 			code: "PA403",
@@ -124,7 +125,7 @@ Deno.test("PA403 with no gate prefix (a team) carries no business gate", () => {
 	assertEquals(blocker.gate, undefined);
 });
 
-Deno.test("PK403 kyb_required: verification_required with the KYB gate", () => {
+test("PK403 kyb_required: verification_required with the KYB gate", () => {
 	const blocker = refusalBlocker(
 		{
 			code: "PK403",
@@ -140,7 +141,7 @@ Deno.test("PK403 kyb_required: verification_required with the KYB gate", () => {
 	assertEquals(blocker.approvalRef, undefined);
 });
 
-Deno.test("PK403 un-prefixed: KYB on a business basket, nothing on a team's", () => {
+test("PK403 un-prefixed: KYB on a business basket, nothing on a team's", () => {
 	const error = {
 		code: "PK403",
 		message: "Complete business verification (KYB) to pay from this account",
@@ -150,7 +151,7 @@ Deno.test("PK403 un-prefixed: KYB on a business basket, nothing on a team's", ()
 	assertEquals(refusalBlocker(error, BASKET, "team")?.gate, undefined);
 });
 
-Deno.test("PM403 (the age gate) keeps its own sentence and no gate", () => {
+test("PM403 (the age gate) keeps its own sentence and no gate", () => {
 	const blocker = orderRefusal(
 		"not_authorised",
 		{ code: "PM403", message: "age: restricted" },
@@ -161,7 +162,7 @@ Deno.test("PM403 (the age gate) keeps its own sentence and no gate", () => {
 	assertEquals(blocker.message, AGE_RESTRICTED.message);
 });
 
-Deno.test("PC409 sub-codes become their own blockers, in the checkout's words", () => {
+test("PC409 sub-codes become their own blockers, in the checkout's words", () => {
 	const pc409 = (message: string) =>
 		refusalBlocker({ code: "PC409", message, details: null }, BASKET, "user");
 	const changed = pc409(
@@ -193,7 +194,7 @@ Deno.test("PC409 sub-codes become their own blockers, in the checkout's words", 
 	assertEquals(live?.itemId, null);
 });
 
-Deno.test("any other PC409 stays price_changed with the database's own sentence", () => {
+test("any other PC409 stays price_changed with the database's own sentence", () => {
 	const moved = refusalBlocker(
 		{
 			code: "PC409",
@@ -224,7 +225,7 @@ Deno.test("any other PC409 stays price_changed with the database's own sentence"
 	);
 });
 
-Deno.test("#435: a quote that ran out, was used or is not this order's is quote_expired, and the page re-quotes", () => {
+test("#435: a quote that ran out, was used or is not this order's is quote_expired, and the page re-quotes", () => {
 	for (const prefix of ["quote_expired", "quote_used", "quote_invalid"]) {
 		const blocker = refusalBlocker(
 			{ code: "PC409", message: `${prefix}: the conversion quote can no longer be used` },
@@ -253,7 +254,7 @@ const SELLER_REFUSAL = {
 	hint: "seller",
 };
 
-Deno.test("PK403 payout_not_ready HINT seller: seller_unavailable, never the buyer's verification", () => {
+test("PK403 payout_not_ready HINT seller: seller_unavailable, never the buyer's verification", () => {
 	for (const owner of ["user", "team", "business"] as const) {
 		const blocker = refusalBlocker(SELLER_REFUSAL, BASKET, owner);
 		assert(blocker, `${owner}: the seller's refusal fell through to a 503`);
@@ -273,7 +274,7 @@ Deno.test("PK403 payout_not_ready HINT seller: seller_unavailable, never the buy
 	);
 });
 
-Deno.test("PK403 payout_not_ready HINT other: a named freelancer who is not the caller is the seller's side", () => {
+test("PK403 payout_not_ready HINT other: a named freelancer who is not the caller is the seller's side", () => {
 	const blocker = payoutNotReadyBlocker({
 		code: "PK403",
 		message:
@@ -283,7 +284,7 @@ Deno.test("PK403 payout_not_ready HINT other: a named freelancer who is not the 
 	assertEquals(blocker.code, "seller_unavailable");
 });
 
-Deno.test("PK403 payout_not_ready HINT self: verification_required, in the gate's own sentence", () => {
+test("PK403 payout_not_ready HINT self: verification_required, in the gate's own sentence", () => {
 	const blocker = refusalBlocker(
 		{
 			code: "PK403",
@@ -303,7 +304,7 @@ Deno.test("PK403 payout_not_ready HINT self: verification_required, in the gate'
 	assertEquals(blocker.gate, undefined, "a person's own verification is not KYB");
 });
 
-Deno.test("PK403 payout_not_ready HINT team: verification_required, naming the handles only when given", () => {
+test("PK403 payout_not_ready HINT team: verification_required, naming the handles only when given", () => {
 	const team = {
 		code: "PK403",
 		message:
@@ -321,7 +322,7 @@ Deno.test("PK403 payout_not_ready HINT team: verification_required, naming the h
 	assert(!member?.message.includes("@"), "a member who is not a lead is never told the handles");
 });
 
-Deno.test("a PK403 that is not the earning gate keeps its mapping (KYB stays verification_required)", () => {
+test("a PK403 that is not the earning gate keeps its mapping (KYB stays verification_required)", () => {
 	const kyb = refusalBlocker(
 		{ code: "PK403", message: "kyb_required: complete business verification", hint: "seller" },
 		BASKET,
@@ -332,11 +333,11 @@ Deno.test("a PK403 that is not the earning gate keeps its mapping (KYB stays ver
 });
 // #endregion
 
-Deno.test("an unmapped SQLSTATE is not a refusal (the caller throws, the route answers 503)", () => {
+test("an unmapped SQLSTATE is not a refusal (the caller throws, the route answers 503)", () => {
 	assertEquals(refusalBlocker({ code: "XX000", message: "boom" }, BASKET, "business"), null);
 });
 
-Deno.test("authorityBlocker: the purchasing right is the purchase gate; other rights carry none", () => {
+test("authorityBlocker: the purchasing right is the purchase gate; other rights carry none", () => {
 	assertEquals(
 		authorityBlocker("purchase", "You need the purchasing permission.").gate,
 		"purchase",

@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { resolveCta, type ServiceBookingOffer } from "@projective/types/services";
 import { seatCount } from "@projective/types/projects";
 import { previewWaitlistOffer } from "./waitlist-preview.ts";
+import { test } from "@projective/testing";
 
 const NOW = Date.parse("2026-11-18T12:00:00Z");
 
@@ -51,7 +52,7 @@ function cohortOffer(remaining: number): ServiceBookingOffer {
 	};
 }
 
-Deno.test("auto, and any format but a group session, leave the offer untouched", () => {
+test("auto, and any format but a group session, leave the offer untouched", () => {
 	const offer = cohortOffer(4);
 	assertEquals(previewWaitlistOffer(offer, "auto", NOW), offer);
 	assertEquals(previewWaitlistOffer(offer, undefined, NOW), offer);
@@ -59,7 +60,7 @@ Deno.test("auto, and any format but a group session, leave the offer untouched",
 	assertEquals(previewWaitlistOffer(session, "invited", NOW), session);
 });
 
-Deno.test("each previewed place resolves through the server's own CTA rules", () => {
+test("each previewed place resolves through the server's own CTA rules", () => {
 	const invited = previewWaitlistOffer(cohortOffer(0), "invited", NOW);
 	assertEquals(invited.cta.primary.kind, "reserve_seat");
 	assertEquals(invited.capacity?.remaining, 1);

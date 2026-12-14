@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { HelpCentreArticle, HelpCentreCategory } from "@projective/types/editorial";
 import { buildHelpLibrary, HELP_ROOT, helpArticlePath, helpCategoryPath } from "./help-library.ts";
+import { test } from "@projective/testing";
 
 /** The help library's ordering rules, on small synthetic records. */
 
@@ -43,7 +44,7 @@ const articles = [
 ];
 const library = buildHelpLibrary(categories, articles);
 
-Deno.test("topics follow category position, skip an empty category, and order their articles", () => {
+test("topics follow category position, skip an empty category, and order their articles", () => {
 	assertEquals(
 		library.topics.map((t) => [t.category.slug, t.articles.map((a) => a.slug)]),
 		[["start", ["start-a"]], ["payments", ["pay-a", "pay-b"]]],
@@ -51,13 +52,13 @@ Deno.test("topics follow category position, skip an empty category, and order th
 	assertEquals(library.topic("empty"), null);
 });
 
-Deno.test("reading order spans categories, and an article with no category is left out", () => {
+test("reading order spans categories, and an article with no category is left out", () => {
 	assertEquals(library.articles.map((a) => a.slug), ["start-a", "pay-a", "pay-b"]);
 	assertEquals(library.article("orphan"), null);
 	assertEquals(library.article("pay-a")?.slug, "pay-a");
 });
 
-Deno.test("neighbours stay inside the category", () => {
+test("neighbours stay inside the category", () => {
 	const payA = library.article("pay-a")!;
 	const payB = library.article("pay-b")!;
 	assertEquals(library.neighbours(payA).previous, null);
@@ -66,17 +67,17 @@ Deno.test("neighbours stay inside the category", () => {
 	assertEquals(library.neighbours(library.article("start-a")!).next, null);
 });
 
-Deno.test("related keeps the authored order and drops missing articles and itself", () => {
+test("related keeps the authored order and drops missing articles and itself", () => {
 	assertEquals(library.related(library.article("start-a")!).map((a) => a.slug), ["pay-b"]);
 });
 
-Deno.test("a role's start-here column and the FAQ", () => {
+test("a role's start-here column and the FAQ", () => {
 	assertEquals(library.startHere("client").map((a) => a.slug), ["pay-a", "pay-b"]);
 	assertEquals(library.startHere("team"), []);
 	assertEquals(library.faq().map((a) => a.slug), ["pay-a", "pay-b"]);
 });
 
-Deno.test("addresses", () => {
+test("addresses", () => {
 	assertEquals(HELP_ROOT, "/help");
 	assertEquals(helpCategoryPath("payments"), "/help/payments");
 	assertEquals(helpArticlePath({ category: "payments", slug: "pay-a" }), "/help/payments/pay-a");

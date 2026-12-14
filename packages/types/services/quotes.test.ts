@@ -12,6 +12,7 @@ import {
 	QuoteWithRowSchema,
 	termsReference,
 } from "./quotes.ts";
+import { test } from "@projective/testing";
 
 const HASH = "3f2a9c1e".repeat(8);
 
@@ -69,7 +70,7 @@ function row(extra: Partial<QuoteWithRow> = {}): QuoteWithRow {
 	});
 }
 
-Deno.test("quoteActionsOf — the buyer answers a pending offer, and only a live one", () => {
+test("quoteActionsOf — the buyer answers a pending offer, and only a live one", () => {
 	assertEquals(quoteActionsOf(row()), ["accept_offer", "decline_offer", "withdraw_request"]);
 	const expired = row({ offer: { ...row().offer!, expired: true } });
 	assertEquals(quoteActionsOf(expired), ["withdraw_request"]);
@@ -77,13 +78,13 @@ Deno.test("quoteActionsOf — the buyer answers a pending offer, and only a live
 	assertEquals(quoteActionsOf(row({ status: "sent", offer: null })), ["withdraw_request"]);
 });
 
-Deno.test("quoteActionsOf — an accepted offer goes to checkout until it is paid for", () => {
+test("quoteActionsOf — an accepted offer goes to checkout until it is paid for", () => {
 	const accepted = row({ status: "accepted", offer: { ...row().offer!, status: "accepted" } });
 	assertEquals(quoteActionsOf(accepted), ["checkout", "withdraw_request"]);
 	assertEquals(quoteActionsOf({ ...accepted, ordered: true }), []);
 });
 
-Deno.test("quoteActionsOf — an accepted offer past its expiry is not payable: withdraw, then ask again", () => {
+test("quoteActionsOf — an accepted offer past its expiry is not payable: withdraw, then ask again", () => {
 	const lapsed = row({
 		status: "accepted",
 		offer: { ...row().offer!, status: "accepted", expired: true },
@@ -97,7 +98,7 @@ Deno.test("quoteActionsOf — an accepted offer past its expiry is not payable: 
 	);
 });
 
-Deno.test("quoteActionsOf — the host prices, revises, withdraws and declines an open request", () => {
+test("quoteActionsOf — the host prices, revises, withdraws and declines an open request", () => {
 	assertEquals(quoteActionsOf(row({ role: "host" })), [
 		"send_offer",
 		"withdraw_offer",
@@ -114,14 +115,14 @@ Deno.test("quoteActionsOf — the host prices, revises, withdraws and declines a
 	}
 });
 
-Deno.test("quoteViewOf — a group-session listing is a private cohort; the listing links to /view", () => {
+test("quoteViewOf — a group-session listing is a private cohort; the listing links to /view", () => {
 	const view = quoteViewOf(row({ listing_delivery_model: "group_session" }));
 	assertEquals(view.listing.privateCohort, true);
 	assertEquals(view.listing.href, "/view/svc-23456789ab");
 	assertEquals(view.offer?.priceMinor, 450000);
 });
 
-Deno.test("QuoteActInputSchema — the expiry defaults to 14 days and stays within 3 to 30", () => {
+test("QuoteActInputSchema — the expiry defaults to 14 days and stays within 3 to 30", () => {
 	const base = {
 		action: "send_offer",
 		scope: "Scope",
@@ -137,7 +138,7 @@ Deno.test("QuoteActInputSchema — the expiry defaults to 14 days and stays with
 });
 
 
-Deno.test("quoteViewOf — the answers read back by their labels, the hash and the history carry over", () => {
+test("quoteViewOf — the answers read back by their labels, the hash and the history carry over", () => {
 	const view = quoteViewOf(row());
 	assertEquals(view.answerLines, ["Screens or pages: 4 pages"]);
 	assertEquals(view.offer?.termsHash, HASH);
@@ -146,7 +147,7 @@ Deno.test("quoteViewOf — the answers read back by their labels, the hash and t
 	assertEquals(termsReference(HASH), "3F2A9C1E");
 });
 
-Deno.test("quoteViewOf — a file answer is a link the viewer can open, apart from the text lines (SC13)", () => {
+test("quoteViewOf — a file answer is a link the viewer can open, apart from the text lines (SC13)", () => {
 	const file = "11111111-1111-4111-8111-111111111111";
 	const gone = "22222222-2222-4222-8222-222222222222";
 	const base = row();
@@ -212,7 +213,7 @@ function card(extra: Partial<QuoteCardRow> = {}): QuoteCardRow {
 	});
 }
 
-Deno.test("quote cards — the buyer accepts or declines only the request's live offer", () => {
+test("quote cards — the buyer accepts or declines only the request's live offer", () => {
 	assertEquals(quoteCardStateOf(card()), "pending");
 	assertEquals(quoteCardActionsOf(card()), ["accept_offer", "decline_offer"]);
 	const superseded = card({ offer: { ...card().offer!, status: "withdrawn", superseded: true } });
@@ -222,7 +223,7 @@ Deno.test("quote cards — the buyer accepts or declines only the request's live
 	assertEquals(quoteCardActionsOf(expired), []);
 });
 
-Deno.test("quote cards — an accepted offer goes to checkout until paid; the host may only withdraw", () => {
+test("quote cards — an accepted offer goes to checkout until paid; the host may only withdraw", () => {
 	const accepted = card({ request_status: "accepted", offer: { ...card().offer!, status: "accepted" } });
 	assertEquals(quoteCardActionsOf(accepted), ["checkout"]);
 	const paid = card({ request_status: "accepted", offer: { ...card().offer!, status: "accepted", ordered: true } });
@@ -233,7 +234,7 @@ Deno.test("quote cards — an accepted offer goes to checkout until paid; the ho
 	assertEquals(quoteCardOf(card()).terms?.priceMinor, 450000);
 });
 
-Deno.test("quote cards — a move with no offer has no state and no acts", () => {
+test("quote cards — a move with no offer has no state and no acts", () => {
 	const asked = card({ kind: "requested", by: "buyer", terms: null, terms_hash: null, offer: null });
 	assertEquals(quoteCardStateOf(asked), null);
 	assertEquals(quoteCardOf(asked).terms, null);

@@ -93,6 +93,7 @@ import {
 	viewerRankOf,
 	workloadText,
 } from "./members-model.ts";
+import { test } from "@projective/testing";
 
 /**
  * The Members module's rules (Teams work order C2): the rank rule over (viewerRank, targetRank, caps)
@@ -177,7 +178,7 @@ function check(
 // #endregion
 
 // #region The rank rule
-Deno.test("rank rule: available actions per (viewerRank, targetRank, caps)", () => {
+test("rank rule: available actions per (viewerRank, targetRank, caps)", () => {
 	const owner = roleRank("owner");
 	const admin = roleRank("admin");
 	const lead = roleRank("lead");
@@ -298,7 +299,7 @@ Deno.test("rank rule: available actions per (viewerRank, targetRank, caps)", () 
 	}
 });
 
-Deno.test("rank rule: the owner row never offers Leave or Remove, to anyone", () => {
+test("rank rule: the owner row never offers Leave or Remove, to anyone", () => {
 	for (const viewerRank of [1, 2, 3, 4]) {
 		for (const self of [true, false]) {
 			const keys = memberActionKeys(memberAbilities({
@@ -314,7 +315,7 @@ Deno.test("rank rule: the owner row never offers Leave or Remove, to anyone", ()
 	}
 });
 
-Deno.test("rank rule: a custom role ranks as its base preset", () => {
+test("rank rule: a custom role ranks as its base preset", () => {
 	const viewer = member("ana", "admin", { roleId: "r-treasurer" });
 	const target = member("bo", "lead", { roleId: "r-designer" });
 	const input = actionInputFor(viewer, target, ["manage_roles", "remove_members"]);
@@ -324,7 +325,7 @@ Deno.test("rank rule: a custom role ranks as its base preset", () => {
 	assertEquals(actionInputFor(null, target, OWNER_CAPS).viewerRank, 0);
 });
 
-Deno.test("row menu: only the rows the viewer has, terminal act last", () => {
+test("row menu: only the rows the viewer has, terminal act last", () => {
 	const target = member("bo", "member");
 	const seen: string[] = [];
 	const rows = memberMenu(
@@ -366,7 +367,7 @@ Deno.test("row menu: only the rows the viewer has, terminal act last", () => {
 // #endregion
 
 // #region Invite roles
-Deno.test("invite: the role list holds only roles the inviter may grant", () => {
+test("invite: the role list holds only roles the inviter may grant", () => {
 	const ids = (caps: readonly WorkspaceCapability[], rank: number) =>
 		grantableRoles(ROLES, caps, rank).map((r) => r.id);
 	assertEquals(ids(OWNER_CAPS, 4), ["r-admin", "r-lead", "r-member", "r-designer", "r-treasurer"]);
@@ -380,14 +381,14 @@ Deno.test("invite: the role list holds only roles the inviter may grant", () => 
 	assertEquals(ids(OWNER_CAPS, 0), [], "no seat, no rank: nothing to offer");
 });
 
-Deno.test("invite: a role at or above the inviter's rank is never offered, whatever it carries", () => {
+test("invite: a role at or above the inviter's rank is never offered, whatever it carries", () => {
 	// Every capability held, so only the rank decides.
 	for (const [rank, offered] of [[4, 5], [3, 3], [2, 1], [1, 0]] as const) {
 		assertEquals(grantableRoles(ROLES, OWNER_CAPS, rank).length, offered, `rank ${rank}`);
 	}
 });
 
-Deno.test("invite: the dialog opens on the seed if offerable, else Member, else the first", () => {
+test("invite: the dialog opens on the seed if offerable, else Member, else the first", () => {
 	const admin = grantableRoles(ROLES, ADMIN_CAPS, 3);
 	assertEquals(inviteRoleSeed(admin, "r-designer"), "r-designer");
 	assertEquals(inviteRoleSeed(admin, "r-admin"), "r-member");
@@ -400,7 +401,7 @@ Deno.test("invite: the dialog opens on the seed if offerable, else Member, else 
 	assertEquals(inviteRoleSeed([], null), "");
 });
 
-Deno.test("drawer: the role picker lists the held role and the grantable ones", () => {
+test("drawer: the role picker lists the held role and the grantable ones", () => {
 	const ids = assignableRoles(ROLES, ADMIN_CAPS, 3, "r-treasurer").map((r) => r.id);
 	assertEquals(ids, ["r-lead", "r-member", "r-designer", "r-treasurer"]);
 	assertEquals(
@@ -409,7 +410,7 @@ Deno.test("drawer: the role picker lists the held role and the grantable ones", 
 	);
 });
 
-Deno.test("viewerRankOf: the viewer's own seat by id, else the self row, else no rank", () => {
+test("viewerRankOf: the viewer's own seat by id, else the self row, else no rank", () => {
 	const ana = member("ana", "admin");
 	const bo = { ...member("bo", "lead"), isSelf: true };
 	assertEquals(viewerRankOf({ members: [ana, bo], viewerMemberId: ana.id }), 3);
@@ -417,7 +418,7 @@ Deno.test("viewerRankOf: the viewer's own seat by id, else the self row, else no
 	assertEquals(viewerRankOf({ members: [ana], viewerMemberId: "" }), 0);
 });
 
-Deno.test("roles: a custom role reads 'Name · based on Lead'; options carry the summary", () => {
+test("roles: a custom role reads 'Name · based on Lead'; options carry the summary", () => {
 	assertEquals(
 		roleText(member("bo", "lead", { roleId: "r-designer" }), ROLES),
 		"Designer · based on Lead",
@@ -431,7 +432,7 @@ Deno.test("roles: a custom role reads 'Name · based on Lead'; options carry the
 	}]);
 });
 
-Deno.test("roles: inside a MetaLine a custom role is ONE item — 'Name (based on Lead)', no middot", () => {
+test("roles: inside a MetaLine a custom role is ONE item — 'Name (based on Lead)', no middot", () => {
 	const designer = roleMetaText(member("bo", "lead", { roleId: "r-designer" }), ROLES);
 	assertEquals(designer, "Designer (based on Lead)");
 	assert(!designer.includes("·"), "its own middot would read as the MetaLine's separator");
@@ -444,7 +445,7 @@ Deno.test("roles: inside a MetaLine a custom role is ONE item — 'Name (based o
 // #region Invite handle lookup
 const NOBODY_HERE = new Set<string>(["ana"]);
 
-Deno.test("invite: TAKEN is not 'a person' — the server looks it up; AVAILABLE is nobody", () => {
+test("invite: TAKEN is not 'a person' — the server looks it up; AVAILABLE is nobody", () => {
 	// The namespace counts teams, businesses, enterprises and 90-day holds as taken too, so a taken
 	// handle is never announced as a person found — and no line is a success.
 	for (const held of ["ravi", "northloop", "acme-ltd", "renamed-person"]) {
@@ -478,7 +479,7 @@ Deno.test("invite: TAKEN is not 'a person' — the server looks it up; AVAILABLE
 	);
 });
 
-Deno.test("invite: the entity's own handle is refused, with no line and no Send", () => {
+test("invite: the entity's own handle is refused, with no line and no Send", () => {
 	const own = check("taken", "northloop");
 	assertEquals(
 		inviteHandleProblem(own, NOBODY_HERE, "team", "Northloop"),
@@ -501,7 +502,7 @@ Deno.test("invite: the entity's own handle is refused, with no line and no Send"
 	assert(inviteGateOpen({ ...gate, handle: check("taken", "other-team") }), "the server decides");
 });
 
-Deno.test("invite: a handle outside the entity charset is left for the server; a short one is refused", () => {
+test("invite: a handle outside the entity charset is left for the server; a short one is refused", () => {
 	const dotted = check("invalid", "ravi.k", "Lowercase letters, numbers and hyphens only.");
 	assertStrictEquals(inviteHandleProblem(dotted, NOBODY_HERE, "team"), null);
 	assertEquals(inviteHandleLine(dotted, NOBODY_HERE)?.tone, "unchecked");
@@ -516,14 +517,14 @@ Deno.test("invite: a handle outside the entity charset is left for the server; a
 	assertEquals(normalizeInviteHandle("  @Ravi K "), "ravik");
 });
 
-Deno.test("invite: email shape mirrors the server", () => {
+test("invite: email shape mirrors the server", () => {
 	assertStrictEquals(inviteEmailProblem("name@company.com"), null);
 	assertEquals(inviteEmailProblem(""), "Enter their email address.");
 	assertEquals(inviteEmailProblem("name@company"), "Enter a valid email address.");
 	assertEquals(inviteEmailProblem(`${"a".repeat(160)}@x.io`), "Enter a valid email address.");
 });
 
-Deno.test("invite: Send opens only for a role, a free seat and an addressee it has no reason to refuse", () => {
+test("invite: Send opens only for a role, a free seat and an addressee it has no reason to refuse", () => {
 	const base: InviteGateInput = {
 		mode: "handle",
 		handle: check("taken", "ravi"),
@@ -551,7 +552,7 @@ Deno.test("invite: Send opens only for a role, a free seat and an addressee it h
 	assert(!inviteGateOpen({ ...base, mode: "email", email: "nope" }));
 });
 
-Deno.test("invite: one filled control — Send (tier 3) beside Cancel (tier 5)", () => {
+test("invite: one filled control — Send (tier 3) beside Cancel (tier 5)", () => {
 	const footer = inviteFooter({
 		mode: "email",
 		handle: INITIAL_HANDLE_CHECK,
@@ -567,7 +568,7 @@ Deno.test("invite: one filled control — Send (tier 3) beside Cancel (tier 5)",
 	assertEquals(footer[1].label, "Send invitation");
 });
 
-Deno.test("invite: seat and pending facts; refusals by typed details", () => {
+test("invite: seat and pending facts; refusals by typed details", () => {
 	assertEquals(
 		inviteSeatItems({ used: 5, limit: 15 }, 2).map((i) => typeof i === "string" ? i : i.text),
 		[
@@ -604,7 +605,7 @@ Deno.test("invite: seat and pending facts; refusals by typed details", () => {
 // #endregion
 
 // #region Header & row facts
-Deno.test("header: '5 of 15 seats' and '2 pending invitations', tabular; head-count when uncapped", () => {
+test("header: '5 of 15 seats' and '2 pending invitations', tabular; head-count when uncapped", () => {
 	const none = { live: 0, lapsed: 0 };
 	assertEquals(
 		membersHeaderItems({
@@ -638,7 +639,7 @@ Deno.test("header: '5 of 15 seats' and '2 pending invitations', tabular; head-co
 	);
 });
 
-Deno.test("header: the seat title never tells a viewer who cannot see invitations how many are open", () => {
+test("header: the seat title never tells a viewer who cannot see invitations how many are open", () => {
 	// The console read hides the queue from anyone without invite_members, but answers `seats` to all.
 	assertEquals(
 		membersHeaderItems({
@@ -651,7 +652,7 @@ Deno.test("header: the seat title never tells a viewer who cannot see invitation
 	);
 });
 
-Deno.test("header: a lapsed invitation holds no seat, so it is never counted as pending", () => {
+test("header: a lapsed invitation holds no seat, so it is never counted as pending", () => {
 	const now = Date.parse("2026-10-18T12:00:00Z");
 	const invites = [
 		{ expiresAt: "2026-10-30T00:00:00Z" },
@@ -683,7 +684,7 @@ Deno.test("header: a lapsed invitation holds no seat, so it is never counted as 
 	);
 });
 
-Deno.test("row facts: overrides as '+2 granted · −1 revoked', sensitive grants counted", () => {
+test("row facts: overrides as '+2 granted · −1 revoked', sensitive grants counted", () => {
 	const m = member("bo", "member", {
 		overrides: { granted: ["withdraw_funds", "publish_listings"], revoked: ["view_analytics"] },
 	});
@@ -702,7 +703,7 @@ Deno.test("row facts: overrides as '+2 granted · −1 revoked', sensitive grant
 	assertStrictEquals(sensitiveLabel(plain), null);
 });
 
-Deno.test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'", () => {
+test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'", () => {
 	assert(showsStake("team", ["manage_finances"]));
 	assert(!showsStake("team", ADMIN_CAPS.filter((c) => c !== "manage_finances")));
 	assert(!showsStake("business", ["manage_finances"]));
@@ -716,7 +717,7 @@ Deno.test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'"
 	assertEquals(workloadText({ wi: 2.5, wiCap: 10 }), "2.5 / 10");
 });
 
-Deno.test("row facts: payout readiness (M4) — a member's only when unready, an invitee's both ways", () => {
+test("row facts: payout readiness (M4) — a member's only when unready, an invitee's both ways", () => {
 	assertEquals(memberPayoutText(false), NOT_PAYOUT_READY);
 	assertStrictEquals(
 		memberPayoutText(true),
@@ -732,7 +733,7 @@ Deno.test("row facts: payout readiness (M4) — a member's only when unready, an
 // #endregion
 
 // #region Ownership transfer
-Deno.test("transfer: candidates are active members other than the owner", () => {
+test("transfer: candidates are active members other than the owner", () => {
 	const members = [
 		member("own", "owner", { isSelf: true }),
 		member("ana", "admin"),
@@ -741,7 +742,7 @@ Deno.test("transfer: candidates are active members other than the owner", () => 
 	assertEquals(transferCandidates(members, "own").map((m) => m.id), ["ana"]);
 });
 
-Deno.test("transfer: the disclosure names the successor; refusals name them too", () => {
+test("transfer: the disclosure names the successor; refusals name them too", () => {
 	assertEquals(transferConsequences("team", "Ana", false), [
 		"You stay on as an Admin.",
 		"Withdrawals from the vault move to Ana.",
@@ -779,7 +780,7 @@ Deno.test("transfer: the disclosure names the successor; refusals name them too"
 	);
 });
 
-Deno.test("transfer: one filled control — the danger confirm — beside Cancel", () => {
+test("transfer: one filled control — the danger confirm — beside Cancel", () => {
 	const footer = transferFooter({ working: false, successorId: "", candidates: 2 });
 	assertEquals(footer.map((a) => [a.key, a.tier, a.danger ?? false]), [["cancel", 5, false], [
 		"transfer",
@@ -801,7 +802,7 @@ Deno.test("transfer: one filled control — the danger confirm — beside Cancel
 // #endregion
 
 // #region Member dossier (Decision #322)
-Deno.test("dossier: each domain lists only what the member holds, overrides said", () => {
+test("dossier: each domain lists only what the member holds, overrides said", () => {
 	const lead = member("lena", "lead", {
 		overrides: { granted: ["withdraw_funds"], revoked: ["invite_members"] },
 	});
@@ -822,7 +823,7 @@ Deno.test("dossier: each domain lists only what the member holds, overrides said
 	assert(people?.revoked.length === 1, "the revocation is named");
 });
 
-Deno.test("dossier: figures — joined, a team's workload, the stake only when seen", () => {
+test("dossier: figures — joined, a team's workload, the stake only when seen", () => {
 	const m = member("ana", "member", { wi: 0, wiCap: 10, shareBp: 10000 });
 	assertEquals(dossierFacts(m, "team", true, "1 Sept").map((f) => f.text), [
 		"Joined 1 Sept",
@@ -833,7 +834,7 @@ Deno.test("dossier: figures — joined, a team's workload, the stake only when s
 	assert(dossierFacts(m, "team", true, "").every((f) => f.tabular));
 });
 
-Deno.test("org node: workload and stake, else the joined date — the foot is never empty", () => {
+test("org node: workload and stake, else the joined date — the foot is never empty", () => {
 	const m = member("ana", "member", { wi: 2, wiCap: 10, shareBp: 5000 });
 	assertEquals(orgNodeMetrics(m, "team", true, "1 Sept").map((f) => f.text), [
 		"Workload 2 / 10",
@@ -845,7 +846,7 @@ Deno.test("org node: workload and stake, else the joined date — the foot is ne
 	]);
 });
 
-Deno.test("reporting line: an active manager, direct reports by name, leavers ignored", () => {
+test("reporting line: an active manager, direct reports by name, leavers ignored", () => {
 	const boss = member("boss", "admin");
 	const gone = member("gone", "lead", { state: "left" });
 	const zed = member("zed", "member", { reportsTo: "boss" });
@@ -862,7 +863,7 @@ Deno.test("reporting line: an active manager, direct reports by name, leavers ig
 // #endregion
 
 // #region Member drawer
-Deno.test("drawer: switches move the override sets relative to the role", () => {
+test("drawer: switches move the override sets relative to the role", () => {
 	const empty = { granted: [], revoked: [] };
 	assertEquals(toggleCapability(empty, { capability: "publish_listings", fromRole: false }, true), {
 		granted: ["publish_listings"],
@@ -884,7 +885,7 @@ Deno.test("drawer: switches move the override sets relative to the role", () => 
 	);
 });
 
-Deno.test("drawer: a switch exists only where the viewer may flip it", () => {
+test("drawer: a switch exists only where the viewer may flip it", () => {
 	const m = member("bo", "member");
 	const facets = draftFacets(m, "team", ROLES, m.roleId, m.overrides);
 	const lead = permissionGroups(facets, {
@@ -915,7 +916,7 @@ Deno.test("drawer: a switch exists only where the viewer may flip it", () => {
 	assert(CAPABILITY_GROUPS.length >= lead.length);
 });
 
-Deno.test("drawer: a business's owner-reserved rights switch only at the owner's hand", () => {
+test("drawer: a business's owner-reserved rights switch only at the owner's hand", () => {
 	const m = member("bo", "admin");
 	const kind: WorkspaceKind = "business";
 	const [billing] = draftFacets(m, kind, ROLES, m.roleId, m.overrides).filter((f) =>
@@ -935,7 +936,7 @@ Deno.test("drawer: a business's owner-reserved rights switch only at the owner's
 	);
 });
 
-Deno.test("drawer: a save sends only what changed", () => {
+test("drawer: a save sends only what changed", () => {
 	const m = member("bo", "member", { title: "Designer", reportsTo: "ana" });
 	const start = memberDraftOf(m);
 	assertStrictEquals(memberPatch(m, start), null);
@@ -961,7 +962,7 @@ Deno.test("drawer: a save sends only what changed", () => {
 	assertEquals(options.map((o) => o.value), [NOBODY, "ana"]);
 });
 
-Deno.test("drawer: Save (tier 3) only where the viewer may edit; Close is tier 5", () => {
+test("drawer: Save (tier 3) only where the viewer may edit; Close is tier 5", () => {
 	const editing = drawerFooter({ editable: true, dirty: false, saving: false });
 	assertEquals(editing.map((a) => [a.key, a.tier]), [["close", 5], ["save", 3]]);
 	assert(editing[1].disabled, "nothing to save yet");
@@ -971,7 +972,7 @@ Deno.test("drawer: Save (tier 3) only where the viewer may edit; Close is tier 5
 	assertEquals(filledCount(reading), 0);
 });
 
-Deno.test("drawer: the owner row's terminal act is the Transfer link — never Leave or Remove", () => {
+test("drawer: the owner row's terminal act is the Transfer link — never Leave or Remove", () => {
 	const owner = memberAbilities({
 		viewerRank: 4,
 		targetRank: 4,
@@ -1137,7 +1138,7 @@ const HANNAH = {
 	rolePreset: "admin" as const,
 };
 
-Deno.test("business: the Spending column is the server's call — every envelope, or none", () => {
+test("business: the Spending column is the server's call — every envelope, or none", () => {
 	assert(showsSpending(helia("owner")));
 	assert(showsSpending(helia("approver")), "an approver reads every envelope (#238 (E))");
 	assert(!showsSpending(helia("spender")), "a spender's limits hold only their own row");
@@ -1156,7 +1157,7 @@ Deno.test("business: the Spending column is the server's call — every envelope
 	);
 });
 
-Deno.test("business drawer: the envelope for the policy's editors (Edit or Open in Spend), read-only for readers", () => {
+test("business drawer: the envelope for the policy's editors (Edit or Open in Spend), read-only for readers", () => {
 	const edit = envelopeSection(helia("owner"), HANNAH);
 	assertEquals(edit?.link, {
 		label: "Edit in Spend",
@@ -1198,7 +1199,7 @@ Deno.test("business drawer: the envelope for the policy's editors (Edit or Open 
 	assertStrictEquals(envelopeSection({ ...helia("owner"), kind: "team" }, HANNAH), null);
 });
 
-Deno.test("business: the manager headroom heads Members — tabular, and absent while nothing caps it", () => {
+test("business: the manager headroom heads Members — tabular, and absent while nothing caps it", () => {
 	const none = { live: 1, lapsed: 0 };
 	const items = membersHeaderItems({
 		seats: null,
@@ -1228,7 +1229,7 @@ Deno.test("business: the manager headroom heads Members — tabular, and absent 
 	assert(!managersFull(null));
 });
 
-Deno.test("business: which roles take a manager seat mirrors org.fn_business_role_is_manager", () => {
+test("business: which roles take a manager seat mirrors org.fn_business_role_is_manager", () => {
 	const byId = (id: string) => B_ROLES.find((r) => r.id === id)!;
 	assert(inviteAddsManager("business", byId("r-admin")));
 	assert(inviteAddsManager("business", byId("r-deputy")), "admin-ranked");
@@ -1240,7 +1241,7 @@ Deno.test("business: which roles take a manager seat mirrors org.fn_business_rol
 	assert(!inviteAddsManager("business", null));
 });
 
-Deno.test("business invite: a manager's role at the cap closes Send and says why; Member reopens it", () => {
+test("business invite: a manager's role at the cap closes Send and says why; Member reopens it", () => {
 	const gate: InviteGateInput = {
 		mode: "handle",
 		handle: check("taken", "juno"),
@@ -1263,7 +1264,7 @@ Deno.test("business invite: a manager's role at the cap closes Send and says why
 	assert(inviteGateOpen({ ...gate, managers: undefined, roles: undefined }), "no headroom read");
 });
 
-Deno.test("business: the manager cap is the refusal map's entitlement sentence; plans are withheld", () => {
+test("business: the manager cap is the refusal map's entitlement sentence; plans are withheld", () => {
 	const owner = managerCapNotice({ business: "Helia Finance", limit: 2, viewerIsOwner: true });
 	assertEquals(
 		owner.sentence,
@@ -1297,7 +1298,7 @@ Deno.test("business: the manager cap is the refusal map's entitlement sentence; 
 	assertEquals(memberSaveRefusal({}, ctx), "Could not save those changes.");
 });
 
-Deno.test("business drawer: a change that makes somebody a manager is the one the cap checks", () => {
+test("business drawer: a change that makes somebody a manager is the one the cap checks", () => {
 	const plain = member("m-ren", "member", { roleId: "r-member" });
 	const saved = draftFacets(plain, "business", B_ROLES, "r-member", plain.overrides);
 	const to = (roleId: string, granted: WorkspaceCapability[] = []) => ({
@@ -1331,7 +1332,7 @@ Deno.test("business drawer: a change that makes somebody a manager is the one th
 	assert(!changeAddsManager({ ...to("r-admin"), kind: "team" }), "a team has no manager cap");
 });
 
-Deno.test("business drawer: a reserved grant owes the typed CONFIRM; taking one away owes nothing", () => {
+test("business drawer: a reserved grant owes the typed CONFIRM; taking one away owes nothing", () => {
 	const admin = member("m-hannah", "admin", { roleId: "r-admin" });
 	const saved = draftFacets(admin, "business", B_ROLES, "r-admin", admin.overrides);
 	const billing = draftFacets(admin, "business", B_ROLES, "r-admin", {
@@ -1376,7 +1377,7 @@ Deno.test("business drawer: a reserved grant owes the typed CONFIRM; taking one 
 	assertEquals(memberPatch(admin, { ...memberDraftOf(admin), title: "x" }), { title: "x" });
 });
 
-Deno.test("business drawer: the billing right goes only to an admin seat — offered, and kept, only there", () => {
+test("business drawer: the billing right goes only to an admin seat — offered, and kept, only there", () => {
 	const plain = member("m-ren", "member", { roleId: "r-member" });
 	const facets = draftFacets(plain, "business", B_ROLES, "r-member", plain.overrides);
 	const billing = facets.find((f) => f.capability === "manage_billing")!;
@@ -1398,7 +1399,7 @@ Deno.test("business drawer: the billing right goes only to an admin seat — off
 	assertStrictEquals(overridesAtRank("team", held, "admin"), held);
 });
 
-Deno.test("team drawer: the billing right switches only at the owner's hand, and only on an admin seat", () => {
+test("team drawer: the billing right switches only at the owner's hand, and only on an admin seat", () => {
 	const m = member("bo", "admin");
 	const kind: WorkspaceKind = "team";
 	const [billing] = draftFacets(m, kind, ROLES, m.roleId, m.overrides).filter((f) =>
@@ -1412,7 +1413,7 @@ Deno.test("team drawer: the billing right switches only at the owner's hand, and
 	assert(!capabilityToggleable(billing, { ...ctx, viewerIsOwner: true, draftRank: "member" }));
 });
 
-Deno.test("business: the Title example is never lead; a team's stays", () => {
+test("business: the Title example is never lead; a team's stays", () => {
 	assertEquals(TITLE_EXAMPLE.team, "Design lead");
 	assertEquals(TITLE_EXAMPLE.business, "Head of marketing");
 });

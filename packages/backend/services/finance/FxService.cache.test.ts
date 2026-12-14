@@ -3,6 +3,7 @@ import { FakeTime } from "@std/testing/time";
 import type { FxRateTable } from "@projective/types/finance";
 import { setSharedKvForTesting } from "../../core/kv.ts";
 import { FxService, setFxSourceForTesting } from "./FxService.ts";
+import { test } from "@projective/testing";
 
 /**
  * FxService.cache_test — the FX table in its Q11 tier (Decision #341, ruling E1 Q11; D-12, QW-7):
@@ -76,7 +77,7 @@ async function isolated(kv: Deno.Kv | null, run: () => Promise<void>): Promise<v
 const PAST_TTL_MS = 15 * 60_000 + 1_000;
 // #endregion
 
-Deno.test("FX tiers — N reads inside the TTL: one fill, then no KV read and no database read", async () => {
+test("FX tiers — N reads inside the TTL: one fill, then no KV read and no database read", async () => {
 	const { kv, reads } = stubKv();
 	await isolated(kv, async () => {
 		const time = new FakeTime();
@@ -103,7 +104,7 @@ Deno.test("FX tiers — N reads inside the TTL: one fill, then no KV read and no
 	});
 });
 
-Deno.test("FX tiers — concurrent reads at expiry share ONE database read", async () => {
+test("FX tiers — concurrent reads at expiry share ONE database read", async () => {
 	const { kv } = stubKv();
 	await isolated(kv, async () => {
 		const time = new FakeTime();
@@ -129,7 +130,7 @@ Deno.test("FX tiers — concurrent reads at expiry share ONE database read", asy
 	});
 });
 
-Deno.test("FX tiers — a KV hit (another isolate's fill) fills memory; the database is not read", async () => {
+test("FX tiers — a KV hit (another isolate's fill) fills memory; the database is not read", async () => {
 	const { kv, store, reads } = stubKv();
 	await isolated(kv, async () => {
 		const db = fakeDb();
@@ -145,7 +146,7 @@ Deno.test("FX tiers — a KV hit (another isolate's fill) fills memory; the data
 	});
 });
 
-Deno.test("FX tiers — invalidate() bumps the fx version: the next read refills once", async () => {
+test("FX tiers — invalidate() bumps the fx version: the next read refills once", async () => {
 	const { kv, writes } = stubKv();
 	await isolated(kv, async () => {
 		const db = fakeDb();
@@ -159,7 +160,7 @@ Deno.test("FX tiers — invalidate() bumps the fx version: the next read refills
 	});
 });
 
-Deno.test("FX tiers — the feed's write invalidates through refreshRates", async () => {
+test("FX tiers — the feed's write invalidates through refreshRates", async () => {
 	await isolated(null, async () => {
 		const db = fakeDb();
 		await FxService.rates();
@@ -175,7 +176,7 @@ Deno.test("FX tiers — the feed's write invalidates through refreshRates", asyn
 	});
 });
 
-Deno.test("FX tiers — an incomplete table and an unavailable one are answered, never stored", async () => {
+test("FX tiers — an incomplete table and an unavailable one are answered, never stored", async () => {
 	const { kv, writes } = stubKv();
 	await isolated(kv, async () => {
 		const partial = fakeDb({ complete: false });
@@ -191,7 +192,7 @@ Deno.test("FX tiers — an incomplete table and an unavailable one are answered,
 	});
 });
 
-Deno.test("FX tiers — without KV: memory → database, one read per TTL", async () => {
+test("FX tiers — without KV: memory → database, one read per TTL", async () => {
 	await isolated(null, async () => {
 		const db = fakeDb();
 		for (let i = 0; i < 30; i++) await FxService.rates();

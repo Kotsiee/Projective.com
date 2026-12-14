@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { cardRefundEffect } from "@projective/types/finance";
 import { cardRefundIdempotencyKey, refundParams } from "./stripe-rails.ts";
 import { refusalOf, toCardRefundQuote, toUnledgeredPayments } from "./CardRefundService.ts";
+import { test } from "@projective/testing";
 
 /**
  * CardRefundService_test — the pure halves of an operator's card refund (FBP MR3): the Stripe request
@@ -12,13 +13,13 @@ import { refusalOf, toCardRefundQuote, toUnledgeredPayments } from "./CardRefund
 const ROW = "3f2c1b0a-9e8d-4c7b-a6f5-e4d3c2b1a090";
 const PAYMENT = "8b0c7d3e-4f5a-4b6c-9d7e-1f2a3b4c5d6e";
 
-Deno.test("the idempotency key is derived from the card refund row, so a retry asks once", () => {
+test("the idempotency key is derived from the card refund row, so a retry asks once", () => {
 	assertEquals(cardRefundIdempotencyKey(ROW), `projective:card_refund:${ROW}`);
 	assertEquals(cardRefundIdempotencyKey(ROW), cardRefundIdempotencyKey(ROW));
 	assert(cardRefundIdempotencyKey(ROW) !== cardRefundIdempotencyKey(PAYMENT));
 });
 
-Deno.test("refundParams: the PaymentIntent, the recorded amount and Projective ids only", () => {
+test("refundParams: the PaymentIntent, the recorded amount and Projective ids only", () => {
 	const params = refundParams({
 		cardRefundId: ROW,
 		paymentId: PAYMENT,
@@ -33,7 +34,7 @@ Deno.test("refundParams: the PaymentIntent, the recorded amount and Projective i
 	assertEquals("reason" in params!, false);
 });
 
-Deno.test("refusals: a non-operator and an unknown payment are both a 404", () => {
+test("refusals: a non-operator and an unknown payment are both a 404", () => {
 	assertEquals(
 		refusalOf({
 			code: "42501",
@@ -47,7 +48,7 @@ Deno.test("refusals: a non-operator and an unknown payment are both a 404", () =
 	);
 });
 
-Deno.test("refusals: a stale sign-in asks to sign in again; an amount names the field and the refundable figure", () => {
+test("refusals: a stale sign-in asks to sign in again; an amount names the field and the refundable figure", () => {
 	const reauth = refusalOf({ code: "P0001", message: "reauth_required" });
 	assertEquals(reauth.status, 403);
 	assertEquals(reauth.details?.code, "reauth_required");
@@ -114,7 +115,7 @@ const QUOTE = {
 	}],
 };
 
-Deno.test("the quote maps onto its schema, wallet and refunds included", () => {
+test("the quote maps onto its schema, wallet and refunds included", () => {
 	const quote = toCardRefundQuote(QUOTE);
 	assertEquals(quote.refundableMinor, 7000);
 	assertEquals(quote.wallet.balanceMinor, 4500);
@@ -123,7 +124,7 @@ Deno.test("the quote maps onto its schema, wallet and refunds included", () => {
 	assertEquals(quote.refundCase, "topup_return");
 });
 
-Deno.test("the unledgered list maps each payment; an empty answer is an empty list", () => {
+test("the unledgered list maps each payment; an empty answer is an empty list", () => {
 	const { refunds: _r, sign_in_fresh: _s, ...facts } = QUOTE;
 	const read = toUnledgeredPayments({
 		as_of: "2026-11-27T11:00:00Z",
@@ -142,7 +143,7 @@ Deno.test("the unledgered list maps each payment; an empty answer is an empty li
 	assertEquals(toUnledgeredPayments(null).payments, []);
 });
 
-Deno.test("the wallet effect: a credited payment takes back what the wallet holds, the rest is a loss", () => {
+test("the wallet effect: a credited payment takes back what the wallet holds, the rest is a loss", () => {
 	const quote = toCardRefundQuote(QUOTE);
 	assertEquals(cardRefundEffect(quote, 4000), { takesMinor: 4000, lossMinor: 0 });
 	assertEquals(cardRefundEffect(quote, 7000), { takesMinor: 4500, lossMinor: 2500 });

@@ -1,11 +1,12 @@
 import { assertEquals } from "jsr:@std/assert@^1";
 import { basketIds, hydrateBasket } from "./basket-state.ts";
+import { test } from "@projective/testing";
 
 function settle(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-Deno.test("hydrateBasket: a guest never reads /api/basket, a signed-in reader reads it once", async () => {
+test("hydrateBasket: a guest never reads /api/basket, a signed-in reader reads it once", async () => {
 	const calls: string[] = [];
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = (input: string | URL | Request): Promise<Response> => {

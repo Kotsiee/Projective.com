@@ -8,6 +8,7 @@ import {
 	type DigestDoorDeps,
 	type DispatchDoorDeps,
 } from "./dispatch-ssr.ts";
+import { test } from "@projective/testing";
 
 /** The dispatcher's two doors: a wrong bearer is a 404 before anything is read; the right one, 200 and a count. */
 
@@ -37,7 +38,7 @@ function post(path: string, bearer: string | null, body?: unknown): Request {
 	});
 }
 
-Deno.test("POST /api/comms/dispatch — a wrong or missing bearer is a 404 and dispatches nothing", async () => {
+test("POST /api/comms/dispatch — a wrong or missing bearer is a 404 and dispatches nothing", async () => {
 	for (const bearer of [null, "t".repeat(40), "XXXX-XXXX"]) {
 		const deps = door();
 		const res = await answerDispatch(
@@ -50,7 +51,7 @@ Deno.test("POST /api/comms/dispatch — a wrong or missing bearer is a 404 and d
 	}
 });
 
-Deno.test("POST /api/comms/dispatch — the right bearer: 200 with the counts, for that notification", async () => {
+test("POST /api/comms/dispatch — the right bearer: 200 with the counts, for that notification", async () => {
 	const deps = door();
 	const res = await answerDispatch(
 		post("/api/comms/dispatch", SECRET, { notification_id: NOTIFICATION }),
@@ -62,7 +63,7 @@ Deno.test("POST /api/comms/dispatch — the right bearer: 200 with the counts, f
 	assertEquals(deps.calls, [[NOTIFICATION, 200]]);
 });
 
-Deno.test("POST /api/comms/dispatch — any body but { notification_id: uuid } is a 422", async () => {
+test("POST /api/comms/dispatch — any body but { notification_id: uuid } is a 422", async () => {
 	for (
 		const body of [undefined, {}, { notification_id: "not-a-uuid" }, {
 			notification_id: NOTIFICATION,
@@ -76,7 +77,7 @@ Deno.test("POST /api/comms/dispatch — any body but { notification_id: uuid } i
 	}
 });
 
-Deno.test("POST /api/comms/cron/dispatch — 404 without the bearer; with it, one bounded pass over everything due", async () => {
+test("POST /api/comms/cron/dispatch — 404 without the bearer; with it, one bounded pass over everything due", async () => {
 	const url = (q: string) => new URL(`http://localhost:3000/api/comms/cron/dispatch${q}`);
 	const denied = door();
 	assertEquals(
@@ -99,7 +100,7 @@ Deno.test("POST /api/comms/cron/dispatch — 404 without the bearer; with it, on
 	assertEquals(deps.calls, [[null, 200], [null, 500], [null, 200]]);
 });
 
-Deno.test("POST /api/comms/cron/digests — 404 without the bearer; with it, one pass bounded to 1–500, default 50", async () => {
+test("POST /api/comms/cron/digests — 404 without the bearer; with it, one pass bounded to 1–500, default 50", async () => {
 	const url = (q: string) => new URL(`http://localhost:3000/api/comms/cron/digests${q}`);
 	const calls: number[] = [];
 	const deps: DigestDoorDeps = {

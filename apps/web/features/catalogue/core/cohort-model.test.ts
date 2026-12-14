@@ -13,6 +13,7 @@ import {
 	enrollingCohort,
 	freshDraft,
 } from "./cohort-model.ts";
+import { test } from "@projective/testing";
 
 const at = (iso: string) => iso.slice(0, 16).replace("T", " ");
 
@@ -54,7 +55,7 @@ const DATA: ListingCohorts = {
 	cohorts: [cohort()],
 };
 
-Deno.test("the cohort reads and writes go to the catalogue routes, with the dev axis when set", () => {
+test("the cohort reads and writes go to the catalogue routes, with the dev axis when set", () => {
 	assertEquals(cohortsPath("svc-abcdefghjk"), "/api/catalogue/cohorts?listing=svc-abcdefghjk");
 	assertEquals(
 		cohortsPath("svc-abcdefghjk", "empty"),
@@ -66,7 +67,7 @@ Deno.test("the cohort reads and writes go to the catalogue routes, with the dev 
 	);
 });
 
-Deno.test("a cancel is addressed by the cohort's first sitting, and only a cancellable one resolves", () => {
+test("a cancel is addressed by the cohort's first sitting, and only a cancellable one resolves", () => {
 	assertEquals(cancelAddress(cohort()), "cancel:ssn-abcdefghj2");
 	assertEquals(cohortForAddress(DATA, "cancel:ssn-abcdefghj2")?.cohortId, cohort().cohortId);
 	assertEquals(cohortForAddress(DATA, "cancel:ssn-abcdefghj9"), null);
@@ -79,7 +80,7 @@ Deno.test("a cancel is addressed by the cohort's first sitting, and only a cance
 	assertEquals(enrollingCohort({ ...DATA, cohorts: [cohort({ phase: "closed" })] }), null);
 });
 
-Deno.test("a cohort's lines state its start, cadence, seats against the minimum, and the refund", () => {
+test("a cohort's lines state its start, cadence, seats against the minimum, and the refund", () => {
 	assertEquals(cohortWhenLine(cohort(), at), "2026-12-08 18:00 · Weekly · 3 sessions");
 	assertEquals(
 		cohortSeatsLine(cohort()),
@@ -90,7 +91,7 @@ Deno.test("a cohort's lines state its start, cadence, seats against the minimum,
 	assert(cancelConsequence(cohort({ seatsPaid: 0 })).startsWith("Nobody has booked a seat yet."));
 });
 
-Deno.test("a fresh draft proposes a week out, the listing's size, weekly, closing a day before", () => {
+test("a fresh draft proposes a week out, the listing's size, weekly, closing a day before", () => {
 	const now = Date.parse("2026-11-18T10:00:00");
 	const d = freshDraft(DATA, now);
 	assertEquals(d.maxSeats, 12);
@@ -104,7 +105,7 @@ Deno.test("a fresh draft proposes a week out, the listing's size, weekly, closin
 	assertEquals(new Date(starts[1]).getHours(), 18);
 });
 
-Deno.test("the draft becomes the route's input, refused where the database would refuse it", () => {
+test("the draft becomes the route's input, refused where the database would refuse it", () => {
 	const now = Date.parse("2026-11-18T10:00:00");
 	const ok = draftToInput("svc-abcdefghjk", freshDraft(DATA, now), 3);
 	assert(ok.ok);

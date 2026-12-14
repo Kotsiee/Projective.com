@@ -6,6 +6,7 @@ import {
 	toSessionBookings,
 } from "./workspace-model.ts";
 import { fixtureSessionAnswers } from "./session-fixtures.ts";
+import { test } from "@projective/testing";
 
 /**
  * The host's read of each booking's answers (MK-55, Decision #752): `projects.get_session_answers`
@@ -45,7 +46,7 @@ const row = (over: Partial<RawSessionBooking> = {}): RawSessionBooking => ({
 	...over,
 });
 
-Deno.test("each question the listing asks, in its order, with the answer in words", () => {
+test("each question the listing asks, in its order, with the answer in words", () => {
 	const [b] = toSessionBookings({ questions, bookings: [row()] }, new Map([[FILE, "/files/f-1"]]));
 	assertEquals(b.answers, [
 		{ label: "Your goal", value: "Ship it. Mail [email hidden]" },
@@ -69,7 +70,7 @@ Deno.test("each question the listing asks, in its order, with the answer in word
 	]);
 });
 
-Deno.test("a seat claimed through a link names its buyer and shows no answers of its own", () => {
+test("a seat claimed through a link names its buyer and shows no answers of its own", () => {
 	const raw: RawSessionAnswers = {
 		questions,
 		bookings: [
@@ -87,7 +88,7 @@ Deno.test("a seat claimed through a link names its buyer and shows no answers of
 	assertEquals([claimed.name, claimed.sharedBy, claimed.answers], ["@ben-ode", "Ana Ruiz", []]);
 });
 
-Deno.test("a withheld holder shows no answers; an unknown status and a bad date are dropped", () => {
+test("a withheld holder shows no answers; an unknown status and a bad date are dropped", () => {
 	const out = toSessionBookings({
 		questions,
 		bookings: [
@@ -100,13 +101,13 @@ Deno.test("a withheld holder shows no answers; an unknown status and a bad date 
 	assertEquals([out[0].withheld, out[0].answers], [true, []]);
 });
 
-Deno.test("no read, no bookings; the file ids the answers carry, once each", () => {
+test("no read, no bookings; the file ids the answers carry, once each", () => {
 	assertEquals(toSessionBookings(null), []);
 	assertEquals(sessionAnswerFileIds({ questions, bookings: [row(), row()] }), [FILE]);
 	assertEquals(sessionAnswerFileIds(null), []);
 });
 
-Deno.test("the fixture world's answers map: three on a group session, the claimed seat under its buyer", () => {
+test("the fixture world's answers map: three on a group session, the claimed seat under its buyer", () => {
 	const group = toSessionBookings(
 		fixtureSessionAnswers("prj-fixture", "group", Date.parse("2026-12-01T00:00:00Z")),
 	);

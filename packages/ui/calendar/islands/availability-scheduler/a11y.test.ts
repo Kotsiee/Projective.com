@@ -1,4 +1,6 @@
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const PARTS = [
 	"Root.tsx",
@@ -30,9 +32,10 @@ const INTERACTIVE = [
 ];
 const NAME_ATTR = /\s(aria-label|aria-labelledby|label|header)=/;
 
-const read = (file: string) => Deno.readTextFileSync(new URL(`./${file}`, import.meta.url));
-const css = Deno.readTextFileSync(
+const read = (file: string) => readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+const css = readFileSync(
 	new URL("../../styles/availability-scheduler.css", import.meta.url),
+	"utf8",
 );
 
 // #region JSX scan
@@ -104,7 +107,7 @@ const ALL = PARTS.flatMap(elements);
 // #endregion
 
 // #region Accessible names
-Deno.test("a11y: the scan finds the scheduler's interactive surface", () => {
+test("a11y: the scan finds the scheduler's interactive surface", () => {
 	assert(ALL.length >= 40, `only ${ALL.length} interactive elements found — the scanner is broken`);
 	for (
 		const tag of [
@@ -123,14 +126,14 @@ Deno.test("a11y: the scan finds the scheduler's interactive surface", () => {
 	}
 });
 
-Deno.test("a11y: every interactive element has an accessible name", () => {
+test("a11y: every interactive element has an accessible name", () => {
 	const unnamed = ALL.filter((el) => !named(el)).map((el) =>
 		`${el.file}: ${el.attrs.slice(0, 120)}`
 	);
 	assertEquals(unnamed, []);
 });
 
-Deno.test("a11y: icon-only buttons carry both a name and a glyph", () => {
+test("a11y: icon-only buttons carry both a name and a glyph", () => {
 	for (const el of ALL.filter((e) => e.tag === "Button" && /\biconOnly\b/.test(e.attrs))) {
 		assert(el.attrs.includes("aria-label="), `${el.file}: icon-only Button without aria-label`);
 		assert(
@@ -140,7 +143,7 @@ Deno.test("a11y: icon-only buttons carry both a name and a glyph", () => {
 	}
 });
 
-Deno.test("a11y: grids describe time and day, and the canvas announces politely", () => {
+test("a11y: grids describe time and day, and the canvas announces politely", () => {
 	const canvas = read("WeekCanvas.tsx");
 	for (
 		const attr of [
@@ -166,7 +169,7 @@ function rule(selector: string): string {
 	return css.slice(at, css.indexOf("}", at));
 }
 
-Deno.test("css: token-only, uncommented, no hardcoded colours or durations", () => {
+test("css: token-only, uncommented, no hardcoded colours or durations", () => {
 	assertFalse(/#[0-9a-fA-F]{3,8}\b/.test(css), "hex colour");
 	assertFalse(/\b\d+(\.\d+)?m?s\b/.test(css.replace(/var\([^)]*\)/g, "")), "literal duration");
 	assertFalse(css.includes("/*"), "comment");
@@ -174,7 +177,7 @@ Deno.test("css: token-only, uncommented, no hardcoded colours or durations", () 
 	assertFalse(/border-radius:\s*\d/.test(css), "literal radius");
 });
 
-Deno.test("css: bands follow the plan's tokens and the ghost derives from an existing alpha", () => {
+test("css: bands follow the plan's tokens and the ghost derives from an existing alpha", () => {
 	const working = rule(".ui-avsched__band--working");
 	assert(working.includes("background: var(--avsched-band-fill, var(--surface-3))"));
 	assert(working.includes("border: 1px solid var(--avsched-band-edge, var(--outline))"));
@@ -190,7 +193,7 @@ Deno.test("css: bands follow the plan's tokens and the ghost derives from an exi
 	assert(rule(".ui-avsched__band--dragging").includes("opacity: var(--avsched-ghost-opacity)"));
 });
 
-Deno.test("css: motion and press feedback are removed under both reduced-motion channels", () => {
+test("css: motion and press feedback are removed under both reduced-motion channels", () => {
 	assert(css.includes("@media (prefers-reduced-motion: reduce)"));
 	assert(css.includes(':root[data-motion="reduced"] .ui-avsched__band:active'));
 	const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
@@ -207,7 +210,7 @@ Deno.test("css: motion and press feedback are removed under both reduced-motion 
 	}
 });
 
-Deno.test("css: the container query targets a child of the container, never the container", () => {
+test("css: the container query targets a child of the container, never the container", () => {
 	assert(rule(".ui-avsched-scope").includes("container-type: inline-size"));
 	assertFalse(/@container[^{]*\{\s*\.ui-avsched-scope\b/.test(css));
 });

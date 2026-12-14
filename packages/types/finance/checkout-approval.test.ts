@@ -8,6 +8,7 @@ import {
 	CheckoutSpendRequestSchema,
 	SpendLimitBlockSchema,
 } from "./checkout.ts";
+import { test } from "@projective/testing";
 
 /**
  * The checkout's "needs approval" contract (Decision #243): a request is filed bound to the basket
@@ -30,7 +31,7 @@ const LIMIT = {
 };
 // #endregion
 
-Deno.test("CheckoutApprovalRequestSchema: the reason is trimmed and bound to 1–400 characters", () => {
+test("CheckoutApprovalRequestSchema: the reason is trimmed and bound to 1–400 characters", () => {
 	const ok = CheckoutApprovalRequestSchema.parse({
 		basketId: BASKET,
 		itemIds: [LINE],
@@ -53,7 +54,7 @@ Deno.test("CheckoutApprovalRequestSchema: the reason is trimmed and bound to 1�
 	);
 });
 
-Deno.test("CheckoutApprovalRequestSchema: at least one line, and no amount is taken from the client", () => {
+test("CheckoutApprovalRequestSchema: at least one line, and no amount is taken from the client", () => {
 	assert(
 		!CheckoutApprovalRequestSchema.safeParse({ basketId: BASKET, itemIds: [], reason: "Q4" })
 			.success,
@@ -67,7 +68,7 @@ Deno.test("CheckoutApprovalRequestSchema: at least one line, and no amount is ta
 	assertEquals("amountMinor" in parsed, false);
 });
 
-Deno.test("SpendLimitBlockSchema: the gate and the request default to none, and no /spend link is emitted", () => {
+test("SpendLimitBlockSchema: the gate and the request default to none, and no /spend link is emitted", () => {
 	const parsed = SpendLimitBlockSchema.parse({
 		...LIMIT,
 		requestHref: "/businesses/heliafinance/spend",
@@ -77,7 +78,7 @@ Deno.test("SpendLimitBlockSchema: the gate and the request default to none, and 
 	assertEquals("requestHref" in parsed, false);
 });
 
-Deno.test("SpendLimitBlockSchema: carries the gate and the member's pending request", () => {
+test("SpendLimitBlockSchema: carries the gate and the member's pending request", () => {
 	const parsed = SpendLimitBlockSchema.parse({
 		...LIMIT,
 		gate: "needs_approval",
@@ -96,7 +97,7 @@ Deno.test("SpendLimitBlockSchema: carries the gate and the member's pending requ
 	assert(!SpendLimitBlockSchema.safeParse({ ...LIMIT, gate: "purchase" }).success);
 });
 
-Deno.test("CheckoutSpendRequestSchema: only the four states the checkout shows", () => {
+test("CheckoutSpendRequestSchema: only the four states the checkout shows", () => {
 	const base = {
 		id: "c0ffee00-0000-4000-8000-000000000001",
 		amount: ZERO,
@@ -110,7 +111,7 @@ Deno.test("CheckoutSpendRequestSchema: only the four states the checkout shows",
 	assert(!CheckoutSpendRequestSchema.safeParse({ ...base, state: "rejected" }).success);
 });
 
-Deno.test("CheckoutBlockerSchema: every business gate parses, an unknown one is refused", () => {
+test("CheckoutBlockerSchema: every business gate parses, an unknown one is refused", () => {
 	for (const gate of CheckoutBusinessGate.options) {
 		const parsed = CheckoutBlockerSchema.parse({
 			code: "spend_limit",
@@ -134,7 +135,7 @@ Deno.test("CheckoutBlockerSchema: every business gate parses, an unknown one is 
 	);
 });
 
-Deno.test("CheckoutBusinessAccountSchema: approvers are bounded names", () => {
+test("CheckoutBusinessAccountSchema: approvers are bounded names", () => {
 	const account = CheckoutBusinessAccountSchema.parse({
 		approvers: ["Priya Raman"],
 		canAddFunds: true,
@@ -149,7 +150,7 @@ Deno.test("CheckoutBusinessAccountSchema: approvers are bounded names", () => {
 	);
 });
 
-Deno.test("CheckoutApprovalRequestSchema: the page's deep-link scope travels with the request", () => {
+test("CheckoutApprovalRequestSchema: the page's deep-link scope travels with the request", () => {
 	const scoped = CheckoutApprovalRequestSchema.parse({
 		basketId: BASKET,
 		itemIds: [LINE],
@@ -165,7 +166,7 @@ Deno.test("CheckoutApprovalRequestSchema: the page's deep-link scope travels wit
 	assertEquals(bare.preselect, undefined);
 });
 
-Deno.test("CheckoutSessionContextSchema: businessAccount defaults to null", () => {
+test("CheckoutSessionContextSchema: businessAccount defaults to null", () => {
 	const shape = CheckoutSessionContextSchema.shape.businessAccount;
 	assertEquals(shape.parse(undefined), null);
 });

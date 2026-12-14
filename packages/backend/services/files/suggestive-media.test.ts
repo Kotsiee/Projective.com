@@ -12,6 +12,7 @@ import {
 	withholdsSuggestive,
 	withoutSuggestive,
 } from "./suggestive-media.ts";
+import { test } from "@projective/testing";
 
 /**
  * The viewer pass behind Decision #686: a picture with the suggestive mark is never shown to a viewer
@@ -59,24 +60,24 @@ const PLAIN: MediaRef = {
 // #endregion
 
 // #region The viewer
-Deno.test("withholdsSuggestive — a viewer under 18 is withheld; an adult is not", async () => {
+test("withholdsSuggestive — a viewer under 18 is withheld; an adult is not", async () => {
 	const { lookup } = lookupRecording();
 	assertEquals(await withholdsSuggestive(TEEN, lookup), true);
 	assertEquals(await withholdsSuggestive(ADULT, lookup), false);
 });
 
-Deno.test("withholdsSuggestive — a guest is never asked, and is shown what an adult is (flag (a))", async () => {
+test("withholdsSuggestive — a guest is never asked, and is shown what an adult is (flag (a))", async () => {
 	const { asked, lookup } = lookupRecording();
 	assertEquals(await withholdsSuggestive(ANONYMOUS_READER, lookup), false);
 	assertEquals(asked, []);
 });
 
-Deno.test("withholdsSuggestive — an age the database could not answer withholds (fail closed)", async () => {
+test("withholdsSuggestive — an age the database could not answer withholds (fail closed)", async () => {
 	const { lookup } = lookupRecording();
 	assertEquals(await withholdsSuggestive(UNKNOWN, lookup), true);
 });
 
-Deno.test("withholdsSuggestive — one actor is asked once", async () => {
+test("withholdsSuggestive — one actor is asked once", async () => {
 	const { asked, lookup } = lookupRecording();
 	const actor = signedIn("teen");
 	await withholdsSuggestive(actor, lookup);
@@ -86,12 +87,12 @@ Deno.test("withholdsSuggestive — one actor is asked once", async () => {
 // #endregion
 
 // #region The request's viewer
-Deno.test("viewerWithholdsSuggestive — no request, no viewer: nothing is withheld from nobody", async () => {
+test("viewerWithholdsSuggestive — no request, no viewer: nothing is withheld from nobody", async () => {
 	assertEquals(await viewerWithholdsSuggestive(), false);
 	assertEquals(viewerWithholdsSuggestiveNow(), false);
 });
 
-Deno.test("viewerWithholdsSuggestive — the request's viewer is read lazily and asked once", async () => {
+test("viewerWithholdsSuggestive — the request's viewer is read lazily and asked once", async () => {
 	const { asked, lookup } = lookupRecording();
 	let reads = 0;
 	const actor = signedIn("teen");
@@ -108,7 +109,7 @@ Deno.test("viewerWithholdsSuggestive — the request's viewer is read lazily and
 	assertEquals(asked, [actor.accessToken]);
 });
 
-Deno.test("viewerWithholdsSuggestive — an adult viewer is shown marked pictures", async () => {
+test("viewerWithholdsSuggestive — an adult viewer is shown marked pictures", async () => {
 	const { lookup } = lookupRecording();
 	await runForViewer(() => signedIn("adult"), async () => {
 		assertEquals(await viewerWithholdsSuggestive(), false);
@@ -116,7 +117,7 @@ Deno.test("viewerWithholdsSuggestive — an adult viewer is shown marked picture
 	}, lookup);
 });
 
-Deno.test("viewerWithholdsSuggestive — a viewer nobody could identify is withheld", async () => {
+test("viewerWithholdsSuggestive — a viewer nobody could identify is withheld", async () => {
 	const { lookup } = lookupRecording();
 	await runForViewer(() => {
 		throw new Error("no session");
@@ -126,7 +127,7 @@ Deno.test("viewerWithholdsSuggestive — a viewer nobody could identify is withh
 	}, lookup);
 });
 
-Deno.test("viewerWithholdsSuggestiveNow — before the answer settles a signed-in viewer is withheld", async () => {
+test("viewerWithholdsSuggestiveNow — before the answer settles a signed-in viewer is withheld", async () => {
 	const { lookup } = lookupRecording();
 	await runForViewer(() => signedIn("adult"), async () => {
 		// Asked synchronously first: the lookup starts, and until it answers the viewer is withheld.
@@ -136,7 +137,7 @@ Deno.test("viewerWithholdsSuggestiveNow — before the answer settles a signed-i
 	}, lookup);
 });
 
-Deno.test("viewerWithholdsSuggestiveNow — a guest is shown without a lookup", async () => {
+test("viewerWithholdsSuggestiveNow — a guest is shown without a lookup", async () => {
 	const { asked, lookup } = lookupRecording();
 	await runForViewer(() => ANONYMOUS_READER, () => {
 		assertEquals(viewerWithholdsSuggestiveNow(), false);
@@ -145,7 +146,7 @@ Deno.test("viewerWithholdsSuggestiveNow — a guest is shown without a lookup", 
 	assertEquals(asked, []);
 });
 
-Deno.test("runForViewer — two requests keep their own viewers", async () => {
+test("runForViewer — two requests keep their own viewers", async () => {
 	const { lookup } = lookupRecording();
 	const [teen, adult] = await Promise.all([
 		runForViewer(() => signedIn("teen"), () => viewerWithholdsSuggestive(), lookup),
@@ -156,7 +157,7 @@ Deno.test("runForViewer — two requests keep their own viewers", async () => {
 // #endregion
 
 // #region The pass
-Deno.test("shownRef / withoutSuggestive / shownRefs — a withheld viewer loses only the marked picture", () => {
+test("shownRef / withoutSuggestive / shownRefs — a withheld viewer loses only the marked picture", () => {
 	assertStrictEquals(shownRef(MARKED, false), MARKED);
 	assertEquals(shownRef(MARKED, true), null);
 	assertStrictEquals(shownRef(PLAIN, true), PLAIN);
@@ -170,7 +171,7 @@ Deno.test("shownRef / withoutSuggestive / shownRefs — a withheld viewer loses 
 	assertEquals([...shownRefs(refs, true).keys()], [PLAIN.id]);
 });
 
-Deno.test("stripSuggestive — a marked reference reads as the database's absence for a withheld viewer", () => {
+test("stripSuggestive — a marked reference reads as the database's absence for a withheld viewer", () => {
 	const doc = {
 		handle: "maris",
 		avatar: MARKED,
@@ -200,7 +201,7 @@ Deno.test("stripSuggestive — a marked reference reads as the database's absenc
 // #endregion
 
 // #region One stored picture
-Deno.test("itemWithheldFrom — the per-picture door (the media proxy)", async () => {
+test("itemWithheldFrom — the per-picture door (the media proxy)", async () => {
 	const asked: string[] = [];
 	const lookup = (token: string, itemId: string) => {
 		asked.push(`${token}:${itemId}`);

@@ -6,25 +6,26 @@ import {
 	PROJECTS_CACHE_PREFIX,
 } from "./feed-cache.ts";
 import { DEFAULT_PROJECT_PARAMS, parseProjectParams } from "./projects-state.ts";
+import { test } from "@projective/testing";
 
 // #region Keys
-Deno.test("feedCacheKey: the resting params key to the bare lane prefix", () => {
+test("feedCacheKey: the resting params key to the bare lane prefix", () => {
 	assertEquals(feedCacheKey(DEFAULT_PROJECT_PARAMS), FEED_CACHE_PREFIX);
 });
 
-Deno.test("feedCacheKey: every lane key sits under the projects prefix writes invalidate", () => {
+test("feedCacheKey: every lane key sits under the projects prefix writes invalidate", () => {
 	const key = feedCacheKey({ ...DEFAULT_PROJECT_PARAMS, quick: ["starred"] });
 	assertEquals(key.startsWith(PROJECTS_CACHE_PREFIX), true);
 	assertEquals(key.startsWith(FEED_CACHE_PREFIX), true);
 });
 
-Deno.test("feedCacheKey: two spellings of one filter share an entry", () => {
+test("feedCacheKey: two spellings of one filter share an entry", () => {
 	const spelled = parseProjectParams("statuses=active&q=logo&sort=recent");
 	const canonical = parseProjectParams("q=logo&statuses=active");
 	assertEquals(feedCacheKey(spelled), feedCacheKey(canonical));
 });
 
-Deno.test("feedCacheKey: every input the answer reads changes the key", () => {
+test("feedCacheKey: every input the answer reads changes the key", () => {
 	const base = { ...DEFAULT_PROJECT_PARAMS, scopeId: "ctx-1" };
 	const variants = [
 		{ ...base, q: "logo" },
@@ -43,20 +44,20 @@ Deno.test("feedCacheKey: every input the answer reads changes the key", () => {
 // #endregion
 
 // #region List mode
-Deno.test("laneListMode: rows on screen stay up while a read is in flight", () => {
+test("laneListMode: rows on screen stay up while a read is in flight", () => {
 	assertEquals(laneListMode({ count: 3, loading: true, loadError: null }), "rows");
 	assertEquals(laneListMode({ count: 3, loading: false, loadError: null }), "rows");
 });
 
-Deno.test("laneListMode: an uncached read with nothing on screen draws placeholders, never the empty state", () => {
+test("laneListMode: an uncached read with nothing on screen draws placeholders, never the empty state", () => {
 	assertEquals(laneListMode({ count: 0, loading: true, loadError: null }), "placeholder");
 });
 
-Deno.test("laneListMode: a settled empty answer is the empty state", () => {
+test("laneListMode: a settled empty answer is the empty state", () => {
 	assertEquals(laneListMode({ count: 0, loading: false, loadError: null }), "empty");
 });
 
-Deno.test("laneListMode: a refusal keeps its sentence and retry, also while retrying", () => {
+test("laneListMode: a refusal keeps its sentence and retry, also while retrying", () => {
 	assertEquals(laneListMode({ count: 0, loading: false, loadError: "Down" }), "failure");
 	assertEquals(laneListMode({ count: 0, loading: true, loadError: "Down" }), "failure");
 });

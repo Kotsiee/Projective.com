@@ -1,7 +1,8 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { uploadTasksOf } from "./upload-tasks.ts";
+import { test } from "@projective/testing";
 
-Deno.test("each picked file becomes one queued task bound for the folder, with its own key", () => {
+test("each picked file becomes one queued task bound for the folder, with its own key", () => {
 	const files = [
 		new File(["abc"], "brief.pdf", { type: "application/pdf" }),
 		new File(["x"], "notes"),

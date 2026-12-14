@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { ok } from "@server/services/ServiceResult.ts";
 import { type AlertSweepDeps, answerAlertSweep } from "./alert-sweep-ssr.ts";
+import { test } from "@projective/testing";
 
 /*
  * POST /api/ops/cron/alerts (MR4, Decision #461): a wrong or missing bearer is a 404 that reaches
@@ -21,7 +22,7 @@ function deps(authorised: boolean, limits: number[]): AlertSweepDeps {
 
 const req = () => new Request("http://x.test/api/ops/cron/alerts", { method: "POST" });
 
-Deno.test("a wrong bearer is a 404 and runs no sweep", async () => {
+test("a wrong bearer is a 404 and runs no sweep", async () => {
 	const limits: number[] = [];
 	const res = await answerAlertSweep(
 		req(),
@@ -32,7 +33,7 @@ Deno.test("a wrong bearer is a 404 and runs no sweep", async () => {
 	assertEquals(limits, []);
 });
 
-Deno.test("the right bearer runs one sweep, its limit bounded", async () => {
+test("the right bearer runs one sweep, its limit bounded", async () => {
 	const limits: number[] = [];
 	const d = deps(true, limits);
 	assertEquals((await answerAlertSweep(req(), new URL("http://x.test/a?limit=50"), d)).status, 200);

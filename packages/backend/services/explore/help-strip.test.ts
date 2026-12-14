@@ -3,6 +3,7 @@ import type { HelpCentreArticle, HelpCentreCategory } from "@projective/types/ed
 import { buildHelpLibrary } from "../editorial/help-library.ts";
 import { HELP_ARTICLES, HELP_CATEGORIES } from "../editorial/content/help.ts";
 import { HELP_STRIP_SIZE, helpStripFrom } from "./help-strip.ts";
+import { test } from "@projective/testing";
 
 /** Explore Home's editorial break, read from the help centre (Decision #295, closing #279 (h)). */
 
@@ -30,7 +31,7 @@ function article(slug: string, cat: string, position: number): HelpCentreArticle
 	};
 }
 
-Deno.test("the strip lists the hub's opening topic, in reading order, and links each to its help page", () => {
+test("the strip lists the hub's opening topic, in reading order, and links each to its help page", () => {
 	const library = buildHelpLibrary(
 		[category("payments", 1), category("start", 0)],
 		[
@@ -59,12 +60,12 @@ Deno.test("the strip lists the hub's opening topic, in reading order, and links 
 	});
 });
 
-Deno.test("no help centre, or one with nothing to read, means no strip rather than an empty one", () => {
+test("no help centre, or one with nothing to read, means no strip rather than an empty one", () => {
 	assertEquals(helpStripFrom(null), null);
 	assertEquals(helpStripFrom(buildHelpLibrary([category("start", 0)], [])), null);
 });
 
-Deno.test("on the shipped help content the strip starts with Getting started — no member post, no /view link", () => {
+test("on the shipped help content the strip starts with Getting started — no member post, no /view link", () => {
 	const strip = helpStripFrom(buildHelpLibrary(HELP_CATEGORIES, HELP_ARTICLES));
 	assert(strip);
 	assert(strip.articles.length > 0);

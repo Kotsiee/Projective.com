@@ -18,10 +18,12 @@ import {
 import { SavePresetInputSchema } from "./presets.ts";
 import { RecurrenceRuleRowSchema } from "./rows.ts";
 import { SCHEDULE_TEMPLATES } from "./templates.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
 /** File text with line endings normalised, so an assertion never depends on how git checked it out. */
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\r\n/g, "\n");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\r\n/g, "\n");
 
 const TABLES_SQL = "supabase/migrations/00000022_tables_scheduling.sql";
 const FN_SQL = "supabase/migrations/00001510_functions_scheduling.sql";
@@ -38,7 +40,7 @@ function functionBody(sql: string, name: string): string {
 const RULE: AvailabilityRuleDraft = SCHEDULE_TEMPLATES[0].rules[0];
 const band = (hour: number) => ({ start: hour * 60, end: hour * 60 + 30 });
 
-Deno.test("the save door caps rules and bands at the figures the schemas parse", () => {
+test("the save door caps rules and bands at the figures the schemas parse", () => {
 	const body = functionBody(read(FN_SQL), "scheduling.save_availability_preset");
 	assertStringIncludes(body, "jsonb_array_length(v_rules) > 64");
 	assertStringIncludes(body, "jsonb_array_length(v_bands) > 6");
@@ -53,7 +55,7 @@ Deno.test("the save door caps rules and bands at the figures the schemas parse",
 	assert(!AvailabilityRuleDraftSchema.safeParse({ ...RULE, bands: bands(7) }).success);
 });
 
-Deno.test("the stored RRULE shape is the one the compiler emits, within the column's 400", () => {
+test("the stored RRULE shape is the one the compiler emits, within the column's 400", () => {
 	const sql = read(TABLES_SQL).replace(/\s+/g, " ");
 	assertStringIncludes(
 		sql,
@@ -80,7 +82,7 @@ Deno.test("the stored RRULE shape is the one the compiler emits, within the colu
 	assert(RecurrenceRuleRowSchema.shape.rrule.safeParse(longest).success);
 });
 
-Deno.test("every template rule compiles to an RRULE the database accepts", () => {
+test("every template rule compiles to an RRULE the database accepts", () => {
 	for (const template of SCHEDULE_TEMPLATES) {
 		for (const rule of template.rules) {
 			const rrule = draftToRRule(rule);
@@ -93,7 +95,7 @@ Deno.test("every template rule compiles to an RRULE the database accepts", () =>
 	}
 });
 
-Deno.test("the seed builds its presets from SCHEDULE_TEMPLATES, never a hand copy", () => {
+test("the seed builds its presets from SCHEDULE_TEMPLATES, never a hand copy", () => {
 	const seed = read(SEED_TS);
 	assertStringIncludes(seed, 'SCHEDULE_TEMPLATES.find((t) => t.key === "general")');
 	assertStringIncludes(seed, "draftToRRule(rule)");

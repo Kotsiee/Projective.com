@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { ProjectChannel, ProjectChannels } from "../types/projects-types.ts";
 import { detailWithChatReads, withChatReads } from "./chat-read-marks.ts";
+import { test } from "@projective/testing";
 
 /**
  * chat-read-marks_test — the tree's read overlay (PROJECTS CH3). The chat on screen posts its read
@@ -81,12 +82,12 @@ const unreadOf = (c: ProjectChannels) => ({
 	dms: c.dms.map((d) => d.unread),
 });
 
-Deno.test("no marks: the same channels back, untouched", () => {
+test("no marks: the same channels back, untouched", () => {
 	const channels = tree();
 	assertStrictEquals(withChatReads(channels, {}), channels);
 });
 
-Deno.test("a stage opened at its stg- address clears its own dot only", () => {
+test("a stage opened at its stg- address clears its own dot only", () => {
 	const out = withChatReads(tree(), { "stg-discovery1": true });
 	assertEquals(unreadOf(out), {
 		general: [true],
@@ -96,17 +97,17 @@ Deno.test("a stage opened at its stg- address clears its own dot only", () => {
 	});
 });
 
-Deno.test("the discussion address clears the project-wide room; a room id clears its room", () => {
+test("the discussion address clears the project-wide room; a room id clears its room", () => {
 	assertEquals(unreadOf(withChatReads(tree(), { discussion: true })).general, [false]);
 	assertEquals(unreadOf(withChatReads(tree(), { "r-team": true })).teams, [false]);
 	assertEquals(unreadOf(withChatReads(tree(), { "r-s2": true })).stages, [true, false]);
 });
 
-Deno.test("a project DM opened at its cht- ref clears that row only", () => {
+test("a project DM opened at its cht- ref clears that row only", () => {
 	assertEquals(unreadOf(withChatReads(tree(), { "cht-bcdefghjkm": true })).dms, [true, false]);
 });
 
-Deno.test("detailWithChatReads keeps the detail object when nothing was marked", () => {
+test("detailWithChatReads keeps the detail object when nothing was marked", () => {
 	const detail = { channels: tree() } as unknown as Parameters<typeof detailWithChatReads>[0];
 	assertStrictEquals(detailWithChatReads(detail, {}), detail);
 	const marked = detailWithChatReads(detail, { "stg-discovery1": true });

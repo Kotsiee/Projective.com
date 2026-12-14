@@ -7,6 +7,7 @@ import { handler as confirmApi } from "@web/routes/api/auth/confirm.ts";
 import apiGuard from "@web/routes/api/_middleware.ts";
 import { handler as confirmPage } from "./confirm-handler.ts";
 import { CONFIRM_FAILED_PATH } from "../core/confirm-link.ts";
+import { test } from "@projective/testing";
 
 /**
  * The email-confirmation link (Decision #445): a GET never spends the one-time token, so a mail
@@ -66,7 +67,7 @@ const NO_REFERRER_FORM = { origin: "null", "sec-fetch-site": "same-origin" };
 // #endregion
 
 // #region GET never spends the token
-Deno.test("GET /api/auth/confirm 303s to the confirm page with the same query and spends nothing", async () => {
+test("GET /api/auth/confirm 303s to the confirm page with the same query and spends nothing", async () => {
 	const spy = stubConfirm(ok({ redirectTo: "/home" }, { session: SESSION }));
 	try {
 		for (let opened = 0; opened < 2; opened++) {
@@ -83,7 +84,7 @@ Deno.test("GET /api/auth/confirm 303s to the confirm page with the same query an
 	}
 });
 
-Deno.test("GET /verify/confirm renders the button, never the exchange; noindex, no-store, no-referrer", async () => {
+test("GET /verify/confirm renders the button, never the exchange; noindex, no-store, no-referrer", async () => {
 	const spy = stubConfirm(ok({ redirectTo: "/home" }, { session: SESSION }));
 	try {
 		const answer = await get(confirmPage, `/verify/confirm${QUERY}`) as PageAnswer;
@@ -100,7 +101,7 @@ Deno.test("GET /verify/confirm renders the button, never the exchange; noindex, 
 	}
 });
 
-Deno.test("GET /verify/confirm with a malformed link goes to the failure notice", async () => {
+test("GET /verify/confirm with a malformed link goes to the failure notice", async () => {
 	for (const query of ["", "?token_hash=nothex&type=email", `?token_hash=${TOKEN}&type=recovery`]) {
 		const res = await get(confirmPage, `/verify/confirm${query}`) as Response;
 		assertEquals(res.status, 303, query);
@@ -110,7 +111,7 @@ Deno.test("GET /verify/confirm with a malformed link goes to the failure notice"
 // #endregion
 
 // #region POST is the person's press
-Deno.test("POST /api/auth/confirm from another site is refused before the token is read", async () => {
+test("POST /api/auth/confirm from another site is refused before the token is read", async () => {
 	const spy = stubConfirm(ok({ redirectTo: "/home" }, { session: SESSION }));
 	try {
 		assertEquals((await press(confirmPost({ origin: "https://evil.test" }))).status, 403);
@@ -123,7 +124,7 @@ Deno.test("POST /api/auth/confirm from another site is refused before the token 
 	}
 });
 
-Deno.test("a scanner's two GETs, then the person's POST: signed in with session cookies, on /home", async () => {
+test("a scanner's two GETs, then the person's POST: signed in with session cookies, on /home", async () => {
 	const spy = stubConfirm(ok({ redirectTo: "/home" }, { session: SESSION }));
 	try {
 		await get(confirmApi, `/api/auth/confirm${QUERY}`);
@@ -145,7 +146,7 @@ Deno.test("a scanner's two GETs, then the person's POST: signed in with session 
 	}
 });
 
-Deno.test("POST with an expired or spent token lands on the failure notice without cookies", async () => {
+test("POST with an expired or spent token lands on the failure notice without cookies", async () => {
 	const spy = stubConfirm(fail(422, { message: "That confirmation link has expired." }));
 	try {
 		const res = await press(confirmPost(SAME_ORIGIN));
@@ -157,7 +158,7 @@ Deno.test("POST with an expired or spent token lands on the failure notice witho
 	}
 });
 
-Deno.test("POST with a malformed body never reaches the service", async () => {
+test("POST with a malformed body never reaches the service", async () => {
 	const spy = stubConfirm(ok({ redirectTo: "/home" }, { session: SESSION }));
 	try {
 		const bad = await press(confirmPost(SAME_ORIGIN, { token_hash: "zz", type: "email" }));
@@ -174,7 +175,7 @@ Deno.test("POST with a malformed body never reaches the service", async () => {
 	}
 });
 
-Deno.test("a throttled press returns to the page with the token unspent", async () => {
+test("a throttled press returns to the page with the token unspent", async () => {
 	const spy = stubConfirm(fail(422, { message: "Spent." }));
 	const host = "203.0.113.45";
 	try {

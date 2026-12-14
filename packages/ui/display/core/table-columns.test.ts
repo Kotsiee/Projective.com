@@ -11,6 +11,7 @@ import {
 	resolveLayout,
 	toggleHidden,
 } from "./table-columns.ts";
+import { test } from "@projective/testing";
 
 interface Row {
 	id: string;
@@ -26,14 +27,14 @@ const columns: DataColumn<Row>[] = [
 	text("size", { width: 100, priority: 1, minWidth: 80, maxWidth: 160 }),
 ];
 
-Deno.test("with nothing saved the declared order and widths apply", () => {
+test("with nothing saved the declared order and widths apply", () => {
 	const layout = resolveLayout(columns, null);
 	assertEquals(layout.order, ["name", "owner", "date", "size"]);
 	assertEquals(layout.widths.owner, 180);
 	assertEquals(layout.hidden, []);
 });
 
-Deno.test("a saved layout drops unknown ids, clamps widths and places new columns", () => {
+test("a saved layout drops unknown ids, clamps widths and places new columns", () => {
 	const layout = resolveLayout(columns, {
 		order: ["size", "gone", "name", "owner"],
 		widths: { size: 999, owner: 210 },
@@ -45,13 +46,13 @@ Deno.test("a saved layout drops unknown ids, clamps widths and places new column
 	assertEquals(layout.hidden, ["owner"]);
 });
 
-Deno.test("defaultHidden columns start hidden only when nothing is saved", () => {
+test("defaultHidden columns start hidden only when nothing is saved", () => {
 	const withHidden = [...columns, text("notes", { defaultHidden: true })];
 	assertEquals(resolveLayout(withHidden, null).hidden, ["notes"]);
 	assertEquals(resolveLayout(withHidden, { hidden: [] }).hidden, []);
 });
 
-Deno.test("moving, hiding and ordering keep pinned columns first", () => {
+test("moving, hiding and ordering keep pinned columns first", () => {
 	const layout = resolveLayout(columns, null);
 	const moved = { ...layout, order: moveColumn(layout.order, "name", 3) };
 	assertEquals(moved.order, ["owner", "date", "size", "name"]);
@@ -59,12 +60,12 @@ Deno.test("moving, hiding and ordering keep pinned columns first", () => {
 	assertEquals(shown, ["name", "owner", "size"]);
 });
 
-Deno.test("widths clamp to a column's bounds", () => {
+test("widths clamp to a column's bounds", () => {
 	assertEquals(clampWidth(columns[3], 10), 80);
 	assertEquals(clampWidth(columns[3], 120.4), 120);
 });
 
-Deno.test("priority hiding drops the least important columns first and stops when they fit", () => {
+test("priority hiding drops the least important columns first and stops when they fit", () => {
 	const widths = resolveLayout(columns, null).widths;
 	assertEquals(priorityHidden(columns, widths, 1000, 40), []);
 	assertEquals(priorityHidden(columns, widths, 580, 40), ["size"]);
@@ -73,7 +74,7 @@ Deno.test("priority hiding drops the least important columns first and stops whe
 	assertEquals(priorityHidden(columns, widths, 0, 40), []);
 });
 
-Deno.test("the grid template fills, reserves lead/tail tracks and pads a fill-less table", () => {
+test("the grid template fills, reserves lead/tail tracks and pads a fill-less table", () => {
 	const widths = resolveLayout(columns, null).widths;
 	assertEquals(
 		gridTemplate(columns, widths, { lead: true, tail: true }),
@@ -85,7 +86,7 @@ Deno.test("the grid template fills, reserves lead/tail tracks and pads a fill-le
 	);
 });
 
-Deno.test("resizing after a fill column moves only the handle's edge", () => {
+test("resizing after a fill column moves only the handle's edge", () => {
 	const layout = resolveLayout(columns, null);
 	const grow = resizeColumn(layout, columns[1], 240, { columns, slack: 100 });
 	assertEquals(grow.widths, { name: 200, owner: 240, date: 100, size: 100 });
@@ -93,7 +94,7 @@ Deno.test("resizing after a fill column moves only the handle's edge", () => {
 	assertEquals(shrink.widths, { name: 200, owner: 150, date: 190, size: 100 });
 });
 
-Deno.test("compensation cascades within bounds and leaves the rest to the fill", () => {
+test("compensation cascades within bounds and leaves the rest to the fill", () => {
 	const layout = resolveLayout(columns, null);
 	const ctx = { columns, slack: 100 };
 	assertEquals(resizeColumn(layout, columns[1], 380, ctx).widths, {
@@ -112,7 +113,7 @@ Deno.test("compensation cascades within bounds and leaves the rest to the fill",
 	});
 });
 
-Deno.test("an overflowing table grows freely and only compensates past its overflow", () => {
+test("an overflowing table grows freely and only compensates past its overflow", () => {
 	const layout = resolveLayout(columns, null);
 	const grow = resizeColumn(layout, columns[1], 260, { columns, slack: -40 });
 	assertEquals(grow.widths, { name: 200, owner: 260, date: 160, size: 100 });
@@ -120,7 +121,7 @@ Deno.test("an overflowing table grows freely and only compensates past its overf
 	assertEquals(shrink.widths, { name: 200, owner: 120, date: 180, size: 100 });
 });
 
-Deno.test("without a fill before the handle the later columns just shift", () => {
+test("without a fill before the handle the later columns just shift", () => {
 	const layout = resolveLayout(columns, null);
 	const ctx = { columns, slack: 100 };
 	assertEquals(resizeColumn(layout, columns[1], 240).widths.date, 160);
@@ -131,7 +132,7 @@ Deno.test("without a fill before the handle the later columns just shift", () =>
 	);
 });
 
-Deno.test("pinned columns stack their sticky offsets", () => {
+test("pinned columns stack their sticky offsets", () => {
 	const widths = { a: 120, b: 90, c: 50 };
 	const pinned: DataColumn<Row>[] = [
 		text("a", { pinned: true }),

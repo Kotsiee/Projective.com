@@ -9,6 +9,7 @@ import {
 	returnNotice,
 	verificationStamps,
 } from "./verification-model.ts";
+import { test } from "@projective/testing";
 
 function account(status: ConnectAccountStatus["status"]): ConnectAccountStatus {
 	return {
@@ -35,19 +36,19 @@ function picture(overrides: Partial<VerificationStatus>): VerificationStatus {
 	};
 }
 
-Deno.test("an identity check in review offers no step — there is nothing to do but wait", () => {
+test("an identity check in review offers no step — there is nothing to do but wait", () => {
 	assertEquals(kycCopy("pending").action, null);
 	assertEquals(kycCopy("unverified").action, "Verify your identity");
 	assertEquals(kycCopy("verified").action, null);
 });
 
-Deno.test("only a member who manages billing is offered a business's KYB step", () => {
+test("only a member who manages billing is offered a business's KYB step", () => {
 	assertEquals(kybCopy("unverified", true).action, "Verify business");
 	assertEquals(kybCopy("unverified", false).action, null);
 	assertEquals(kybCopy("verified", true).action, null);
 });
 
-Deno.test("a disabled payout account offers no step; a missing one offers setup", () => {
+test("a disabled payout account offers no step; a missing one offers setup", () => {
 	assertEquals(payoutCopy(null).action, "Set up payouts");
 	assertEquals(
 		payoutCopy({
@@ -62,7 +63,7 @@ Deno.test("a disabled payout account offers no step; a missing one offers setup"
 	);
 });
 
-Deno.test("a return from Stripe's hosted flow is announced", () => {
+test("a return from Stripe's hosted flow is announced", () => {
 	assertEquals(returnNotice(new URLSearchParams("identity=returned"))?.tone, "info");
 	// The route pulls the decision first, so a decided check lands as decided.
 	assertEquals(
@@ -81,7 +82,7 @@ Deno.test("a return from Stripe's hosted flow is announced", () => {
 	assertEquals(returnNotice(new URLSearchParams("")), null);
 });
 
-Deno.test("one filled step: identity before payouts, nothing while the processor is offline", () => {
+test("one filled step: identity before payouts, nothing while the processor is offline", () => {
 	assertEquals(nextVerificationStep(picture({})), "kyc");
 	assertEquals(nextVerificationStep(picture({ kycStatus: "pending" })), "payouts");
 	assertEquals(
@@ -100,7 +101,7 @@ Deno.test("one filled step: identity before payouts, nothing while the processor
 	assertEquals(nextVerificationStep(picture({ processorConnected: false })), null);
 });
 
-Deno.test("the payout crest needs a verified identity AND a verified payout account", () => {
+test("the payout crest needs a verified identity AND a verified payout account", () => {
 	assertEquals(verificationStamps(picture({})), { identity: null, payouts: null });
 	assertEquals(
 		verificationStamps(picture({ kycStatus: "verified" })),
@@ -116,7 +117,7 @@ Deno.test("the payout crest needs a verified identity AND a verified payout acco
 	);
 });
 
-Deno.test("#691: a sandbox or seed payout account is a stand-in with no Stripe action", () => {
+test("#691: a sandbox or seed payout account is a stand-in with no Stripe action", () => {
 	assertEquals(isMockAccount({ ...account("verified"), accountId: "acct_DEVabc123" }), true);
 	assertEquals(
 		isMockAccount({ ...account("verified"), accountId: "acct_seed_marisdelacroix" }),

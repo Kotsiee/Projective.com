@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { StepUpAskReason } from "@projective/types/auth";
 import { runWithStepUp } from "./two-step-client.ts";
+import { test } from "@projective/testing";
 
 /**
  * two-step-client_test — `runWithStepUp`, the one helper the six sensitive actions share (Decision
@@ -28,7 +29,7 @@ function script(answers: Answer[]) {
 	};
 }
 
-Deno.test("runWithStepUp: an answer that asks nothing is returned as is", async () => {
+test("runWithStepUp: an answer that asks nothing is returned as is", async () => {
 	const s = script([{ ok: false, message: "Refused." }]);
 	const res = await runWithStepUp(s.action, s.dialog(true));
 	assertEquals(res.message, "Refused.");
@@ -36,7 +37,7 @@ Deno.test("runWithStepUp: an answer that asks nothing is returned as is", async 
 	assertEquals(s.asked, []);
 });
 
-Deno.test("runWithStepUp: a code verified retries once and answers the retry", async () => {
+test("runWithStepUp: a code verified retries once and answers the retry", async () => {
 	const s = script([{ ok: false, stepUp: true, reason: "step_up_required" }, { ok: true }]);
 	const res = await runWithStepUp(s.action, s.dialog(true));
 	assertEquals(res.ok, true);
@@ -44,20 +45,20 @@ Deno.test("runWithStepUp: a code verified retries once and answers the retry", a
 	assertEquals(s.asked, ["step_up_required"]);
 });
 
-Deno.test("runWithStepUp: a dismissed dialog answers the first refusal", async () => {
+test("runWithStepUp: a dismissed dialog answers the first refusal", async () => {
 	const s = script([{ ok: false, stepUp: true, message: "Enter a code." }, { ok: true }]);
 	const res = await runWithStepUp(s.action, s.dialog(false));
 	assertEquals(res.message, "Enter a code.");
 	assertEquals(s.runs(), 1);
 });
 
-Deno.test("runWithStepUp: two_step_required opens the dialog in that state", async () => {
+test("runWithStepUp: two_step_required opens the dialog in that state", async () => {
 	const s = script([{ ok: false, stepUp: true, reason: "two_step_required" }]);
 	await runWithStepUp(s.action, s.dialog(false));
 	assertEquals(s.asked, ["two_step_required"]);
 });
 
-Deno.test("runWithStepUp: MFA1's bare stepUp means a code, and a second ask is not looped", async () => {
+test("runWithStepUp: MFA1's bare stepUp means a code, and a second ask is not looped", async () => {
 	const s = script([{ ok: false, stepUp: true }, { ok: false, stepUp: true, message: "Again." }]);
 	const res = await runWithStepUp(s.action, s.dialog(true));
 	assertEquals(s.asked, ["step_up_required"]);

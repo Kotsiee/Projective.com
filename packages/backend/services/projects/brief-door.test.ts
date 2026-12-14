@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { takeBrief } from "./live-writes.ts";
 import { WriteBatch } from "./write-batch.ts";
+import { test } from "@projective/testing";
 
 /**
  * The project brief's two steps (T&S SN4; Decisions #621 (C), #650 (B)): a setup save's brief leaves
@@ -8,7 +9,7 @@ import { WriteBatch } from "./write-batch.ts";
  * the brief door answered. The door itself is `supabase/probes/public_copy_doors.sql`'s.
  */
 
-Deno.test("takeBrief moves the four brief columns out of a project patch, and only those", () => {
+test("takeBrief moves the four brief columns out of a project patch, and only those", () => {
 	const patch: Record<string, unknown> = {
 		title: "Northwind rebrand",
 		description: { html: "<p>Logo and type</p>" },
@@ -25,7 +26,7 @@ Deno.test("takeBrief moves the four brief columns out of a project patch, and on
 	assertEquals(takeBrief({ format: "one_off" }), null, "no brief, no door call");
 });
 
-Deno.test("rebase moves the batch's version check to the brief door's version, and only that project's", () => {
+test("rebase moves the batch's version check to the brief door's version, and only that project's", () => {
 	const batch = new WriteBatch();
 	batch.version("p1", "2026-12-01T10:00:00.000Z", "form");
 	batch.update("projects", "p1", { format: "pipeline" });

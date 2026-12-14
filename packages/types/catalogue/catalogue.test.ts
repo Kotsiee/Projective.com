@@ -15,6 +15,7 @@ import {
 	UpdateListingInputSchema,
 } from "./catalogue.ts";
 import { MilestoneSchema, type OneOffOffer, OneOffOfferSchema } from "./offer.ts";
+import { test } from "@projective/testing";
 
 const PRICING: ListingPricing = {
 	amount: 0,
@@ -79,7 +80,7 @@ const ONE_OFF: OneOffOffer = {
 	teamRoles: [],
 };
 
-Deno.test("an extra round revises a Pipeline's ticket and a One-Off's fee", () => {
+test("an extra round revises a Pipeline's ticket and a One-Off's fee", () => {
 	const both = pricing({ amount: 300, ticketPrice: 120 });
 	assertEquals(revisionBasePrice(both, "pipeline"), 120);
 	assertEquals(revisionBasePrice(both, "one_off"), 300);
@@ -88,14 +89,14 @@ Deno.test("an extra round revises a Pipeline's ticket and a One-Off's fee", () =
 	assertEquals(revisionBasePrice(PRICING, "one_off"), null);
 });
 
-Deno.test("the cap is half the price, floored to the currency's minor unit", () => {
+test("the cap is half the price, floored to the currency's minor unit", () => {
 	assertEquals(extraRevisionCap(pricing({ amount: 9.99 }), "one_off", "GBP"), 4.99);
 	assertEquals(extraRevisionCap(pricing({ amount: 999 }), "one_off", "JPY"), 499);
 	assertEquals(extraRevisionCap(pricing({ ticketPrice: 250 }), "pipeline", "USD"), 125);
 	assertEquals(extraRevisionCap(PRICING, "one_off", "GBP"), null);
 });
 
-Deno.test("a positive extra-round price is at most half the price it revises", () => {
+test("a positive extra-round price is at most half the price it revises", () => {
 	const fee = (extra: number | null) => pricing({ amount: 9.99, extraRevisionPrice: extra });
 	assertEquals(revisionPriceRefusal(fee(4.99), "one_off", "GBP"), null);
 	assertEquals(revisionPriceRefusal(fee(5), "one_off", "GBP"), EXTRA_REVISION_CAP_MESSAGE);
@@ -110,7 +111,7 @@ Deno.test("a positive extra-round price is at most half the price it revises", (
 	assertEquals(revisionPriceRefusal(pricing({ extraRevisionPrice: 10 }), "product", "GBP"), null);
 });
 
-Deno.test("unlimited revisions are a free extra round, apart from an unpriced one", () => {
+test("unlimited revisions are a free extra round, apart from an unpriced one", () => {
 	assertEquals(revisionsUnlimited({ extraRevisionPrice: 0 }), true);
 	assertEquals(revisionsUnlimited({ extraRevisionPrice: null }), false);
 	assertEquals(revisionsUnlimited({ extraRevisionPrice: 15 }), false);
@@ -121,7 +122,7 @@ const WITH_MILESTONE: OneOffOffer = OneOffOfferSchema.parse({
 	milestones: [MilestoneSchema.parse({ name: "Concepts" })],
 });
 
-Deno.test("a Direct Deliverable carries no milestones; a One-Off may", () => {
+test("a Direct Deliverable carries no milestones; a One-Off may", () => {
 	assertEquals(
 		offerModelRefusal(WITH_MILESTONE, "Direct Deliverable"),
 		DIRECT_DELIVERABLE_MILESTONES_MESSAGE,
@@ -130,7 +131,7 @@ Deno.test("a Direct Deliverable carries no milestones; a One-Off may", () => {
 	assertEquals(offerModelRefusal(WITH_MILESTONE, "One-Off"), null);
 });
 
-Deno.test("the update schema refuses milestones on a Direct Deliverable it names", () => {
+test("the update schema refuses milestones on a Direct Deliverable it names", () => {
 	const base = { id: "svc-23456789ab", expectedUpdatedAt: "2026-11-20T09:00:00.000Z" };
 	const dd = { ...base, serviceType: "Direct Deliverable", offer: WITH_MILESTONE };
 	assertEquals(UpdateListingInputSchema.safeParse(dd).success, false);
@@ -138,7 +139,7 @@ Deno.test("the update schema refuses milestones on a Direct Deliverable it names
 	assertEquals(UpdateListingInputSchema.safeParse({ ...dd, serviceType: "One-Off" }).success, true);
 });
 
-Deno.test("the update schema refuses an extra round above half the price", () => {
+test("the update schema refuses an extra round above half the price", () => {
 	const base = { id: "svc-23456789ab", expectedUpdatedAt: "2026-11-20T09:00:00.000Z" };
 	const over = { ...base, pricing: pricing({ amount: 100, extraRevisionPrice: 60 }) };
 	const within = { ...base, pricing: pricing({ amount: 100, extraRevisionPrice: 50 }) };
@@ -146,7 +147,7 @@ Deno.test("the update schema refuses an extra round above half the price", () =>
 	assertEquals(UpdateListingInputSchema.safeParse(within).success, true);
 });
 
-Deno.test("publish readiness lists what is missing in the Edit page's order", () => {
+test("publish readiness lists what is missing in the Edit page's order", () => {
 	assertEquals(publishReadiness(detail()).missing, [
 		"Add a title",
 		"Add at least one stage",
@@ -172,7 +173,7 @@ Deno.test("publish readiness lists what is missing in the Edit page's order", ()
 	]);
 });
 
-Deno.test("a product publishes only with a library file to deliver (MK-60)", () => {
+test("a product publishes only with a library file to deliver (MK-60)", () => {
 	const notes = { name: "Notes", label: "Notes", extension: ".txt", bytes: 1 };
 	const product = (attachments: unknown[]) =>
 		detail({

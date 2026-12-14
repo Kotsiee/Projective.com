@@ -16,6 +16,7 @@ import {
 	StandingTermKey,
 	standingTermPoints,
 } from "./standing.ts";
+import { test } from "@projective/testing";
 
 const FNS = readRepoFile("supabase/migrations/00001030_functions_org_standing.sql").replaceAll(
 	"\r\n",
@@ -38,7 +39,7 @@ function seeded(key: string): string | null {
 	return PARAMS.match(new RegExp(`\\('${key}', '([^']+)'::jsonb`))?.[1] ?? null;
 }
 
-Deno.test("standing terms — the recompute writes exactly the terms' keys, and the penalty", () => {
+test("standing terms — the recompute writes exactly the terms' keys, and the penalty", () => {
 	const body = recompute();
 	const block = body.slice(
 		body.indexOf("v_components := pg_catalog.jsonb_build_object("),
@@ -51,7 +52,7 @@ Deno.test("standing terms — the recompute writes exactly the terms' keys, and 
 	assertEquals(STANDING_TERMS.map((t) => t.key), StandingTermKey.options);
 });
 
-Deno.test("standing terms — every weight is a dial the recompute reads, seeded at its default", () => {
+test("standing terms — every weight is a dial the recompute reads, seeded at its default", () => {
 	const body = recompute();
 	for (const term of STANDING_TERMS) {
 		assert(
@@ -67,7 +68,7 @@ Deno.test("standing terms — every weight is a dial the recompute reads, seeded
 	);
 });
 
-Deno.test("standing terms — the minimum history and the baseline are the seeded dials", () => {
+test("standing terms — the minimum history and the baseline are the seeded dials", () => {
 	assertEquals(seeded("standing_min_delivery_history"), String(STANDING_MIN_DELIVERY_HISTORY));
 	assertEquals(seeded("standing_efficiency_baseline"), String(STANDING_EFFICIENCY_BASELINE));
 	assert(
@@ -82,7 +83,7 @@ Deno.test("standing terms — the minimum history and the baseline are the seede
 	);
 });
 
-Deno.test("standing terms — a term is measured from the minimum history, on its own evidence", () => {
+test("standing terms — a term is measured from the minimum history, on its own evidence", () => {
 	const record = {
 		deliverySamples: 5,
 		onTimeSamples: 3,
@@ -98,7 +99,7 @@ Deno.test("standing terms — a term is measured from the minimum history, on it
 	assertEquals([...EFFICIENCY_TERMS], ["on_time", "estimate_accuracy", "load_resilience"]);
 });
 
-Deno.test("standing terms — points are the weight's share of the total (#597 flag (c)), as the probe proves", () => {
+test("standing terms — points are the weight's share of the total (#597 flag (c)), as the probe proves", () => {
 	assertEquals(standingTermPoints(25, 100, 0.6667), 16.67);
 	// reliability_inputs.sql region 5: the two new weights raised to 25, 150 weight points in all.
 	assertEquals(standingTermPoints(25, 150, 0.6667), 11.11);
@@ -107,7 +108,7 @@ Deno.test("standing terms — points are the weight's share of the total (#597 f
 	assertEquals(standingTermPoints(25, 0, 1), 0);
 });
 
-Deno.test("standing terms — the composite weighs the efficiency terms, and is on time alone at 0", () => {
+test("standing terms — the composite weighs the efficiency terms, and is on time alone at 0", () => {
 	const figures = { on_time: 0.6667, estimate_accuracy: 0.6667, load_resilience: 0.4211 };
 	assertEquals(
 		efficiencyComposite({ on_time: 25, estimate_accuracy: 0, load_resilience: 0 }, figures),

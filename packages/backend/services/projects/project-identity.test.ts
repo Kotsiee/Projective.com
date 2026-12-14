@@ -25,6 +25,7 @@ import { isProjectSlug, matchesProjectKey } from "./project-identity.ts";
 import { UUID_RE } from "./live-support.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { resetWriteStore } from "./write-store.ts";
+import { test } from "@projective/testing";
 
 /** A signed-in actor with no live access, so every path under test answers from the fixtures. */
 function actor(userId = "u-owner"): ReadActor {
@@ -69,7 +70,7 @@ const BASE_CREATE = {
 };
 
 // #region Shape
-Deno.test("a uuid can no longer be mistaken for a project address", () => {
+test("a uuid can no longer be mistaken for a project address", () => {
 	// THE INVERSION. A lowercase uuid satisfies the OLD `^[a-z0-9-]{1,96}$` slug CHECK, which is what
 	// made `.eq("slug", <uuid>)` a legal query that silently matched nothing forever, and what forced
 	// every resolver to branch on the shape of its own route segment. The prefixed form is what removes
@@ -79,7 +80,7 @@ Deno.test("a uuid can no longer be mistaken for a project address", () => {
 	assert(!isProjectSlug(uuid), "a uuid must not satisfy the project slug pattern");
 });
 
-Deno.test("the shape test admits a real slug and refuses everything adjacent to one", () => {
+test("the shape test admits a real slug and refuses everything adjacent to one", () => {
 	assert(isProjectSlug(mintSlug("project")));
 	assert(!isProjectSlug("aurora-rebrand"), "a title-derived slug is no longer an address");
 	assert(!isProjectSlug(""));
@@ -91,7 +92,7 @@ Deno.test("the shape test admits a real slug and refuses everything adjacent to 
 	assert(!isProjectSlug(mintSlug("session")));
 });
 
-Deno.test("matchesProjectKey answers to the slug and to nothing else", () => {
+test("matchesProjectKey answers to the slug and to nothing else", () => {
 	const row = { id: crypto.randomUUID(), slug: mintSlug("project") };
 	assert(matchesProjectKey(row, row.slug));
 	// The inversion again, on the fixture side: the stub must not be more permissive than the live
@@ -102,7 +103,7 @@ Deno.test("matchesProjectKey answers to the slug and to nothing else", () => {
 // #endregion
 
 // #region Fixture roots
-Deno.test("every fixture project carries a canonical address", () => {
+test("every fixture project carries a canonical address", () => {
 	const rows = allProjects();
 	assert(rows.length > 0);
 	const seen = new Set<string>();
@@ -117,7 +118,7 @@ Deno.test("every fixture project carries a canonical address", () => {
 	}
 });
 
-Deno.test("every fixture read resolves by slug, and none of them resolves by uuid", () => {
+test("every fixture read resolves by slug, and none of them resolves by uuid", () => {
 	for (const row of allProjects()) {
 		assertEquals(findProject(row.slug)?.slug, row.slug, `findProject missed ${row.slug}`);
 		assertEquals(
@@ -140,7 +141,7 @@ Deno.test("every fixture read resolves by slug, and none of them resolves by uui
 // #endregion
 
 // #region Create
-Deno.test("create refuses without an identity — owner_user_id is what RLS checks", async () => {
+test("create refuses without an identity — owner_user_id is what RLS checks", async () => {
 	resetWriteStore();
 	const result = await ProjectBackendService.create({
 		...BASE_CREATE,
@@ -151,7 +152,7 @@ Deno.test("create refuses without an identity — owner_user_id is what RLS chec
 	assertEquals(result.status, 401);
 });
 
-Deno.test("a created project can immediately be OPENED by the address the client navigates to", async () => {
+test("a created project can immediately be OPENED by the address the client navigates to", async () => {
 	resetWriteStore();
 	const who = actor();
 	const made = expectData(
@@ -194,7 +195,7 @@ Deno.test("a created project can immediately be OPENED by the address the client
 	assertEquals((await ProjectBackendService.setup(made.id, who)).status, 404);
 });
 
-Deno.test("a one-off's baseline is the PROJECT budget, not a per-ticket rate", async () => {
+test("a one-off's baseline is the PROJECT budget, not a per-ticket rate", async () => {
 	resetWriteStore();
 	const who = actor();
 	const made = expectData(
@@ -215,7 +216,7 @@ Deno.test("a one-off's baseline is the PROJECT budget, not a per-ticket rate", a
 	assertEquals(opened.structure, "one_off");
 });
 
-Deno.test("two projects of the same name get two addresses — projects_slug_key is global", async () => {
+test("two projects of the same name get two addresses — projects_slug_key is global", async () => {
 	resetWriteStore();
 	const who = actor();
 	const input = { ...BASE_CREATE, title: "Website refresh" };
@@ -231,7 +232,7 @@ Deno.test("two projects of the same name get two addresses — projects_slug_key
 	}
 });
 
-Deno.test("the address bears no trace of the title it was created under", async () => {
+test("the address bears no trace of the title it was created under", async () => {
 	resetWriteStore();
 	const who = actor();
 	// Titles that a slugifier handles badly, plus one it handles perfectly. All four must produce the
@@ -253,7 +254,7 @@ Deno.test("the address bears no trace of the title it was created under", async 
 	}
 });
 
-Deno.test("RENAMING a project does not move its address", async () => {
+test("RENAMING a project does not move its address", async () => {
 	resetWriteStore();
 	const who = actor();
 	const made = expectData(
@@ -281,7 +282,7 @@ Deno.test("RENAMING a project does not move its address", async () => {
 	assertEquals(reopened.setup.title, "Something else entirely");
 });
 
-Deno.test("an edit saved against a fixture project is visible when it is read back", async () => {
+test("an edit saved against a fixture project is visible when it is read back", async () => {
 	resetWriteStore();
 	const who = actor();
 	const row = sample();
@@ -300,7 +301,7 @@ Deno.test("an edit saved against a fixture project is visible when it is read ba
 	assertEquals(reread.setup.slug, row.slug);
 });
 
-Deno.test("a stub-created project belongs to its creator and to nobody else", async () => {
+test("a stub-created project belongs to its creator and to nobody else", async () => {
 	resetWriteStore();
 	const mine = actor("u-owner");
 	const theirs = actor("u-stranger");
@@ -316,7 +317,7 @@ Deno.test("a stub-created project belongs to its creator and to nobody else", as
 // #endregion
 
 // #region Namespaces
-Deno.test("the four entity namespaces cannot be confused with one another", () => {
+test("the four entity namespaces cannot be confused with one another", () => {
 	// One slug of each kind, checked against every pattern. A prefix that overlapped — or a pattern
 	// that forgot to anchor — would let a stage address resolve a project, which is a cross-table
 	// lookup that returns nothing and reads as a missing row rather than as a wrong URL.

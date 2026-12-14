@@ -6,6 +6,7 @@ import {
 	NO_MOVE_AUTHORITY,
 	type ViewerMoveAuthority,
 } from "./live-move-authority.ts";
+import { test } from "@projective/testing";
 
 /**
  * live-move-authority_test — the board's per-card move and due-date flags (PM-WP6), from the viewer's
@@ -19,7 +20,7 @@ const MANAGER: ViewerMoveAuthority = {
 };
 const MEMBER: ViewerMoveAuthority = { ...NO_MOVE_AUTHORITY, isReviewer: true };
 
-Deno.test("move flags: a freelancer on the project moves no unclaimed ticket (P5 (a))", () => {
+test("move flags: a freelancer on the project moves no unclaimed ticket (P5 (a))", () => {
 	const flags = cardMoveFlags({ assigneeId: null, status: "todo" }, "u-free", NO_MOVE_AUTHORITY);
 	assertEquals(flags, { canMove: false, moveTargets: { sameStage: [], otherStage: [] } });
 	assertEquals(
@@ -28,7 +29,7 @@ Deno.test("move flags: a freelancer on the project moves no unclaimed ticket (P5
 	);
 });
 
-Deno.test("move flags: the assignee moves their own work between its columns, nowhere else", () => {
+test("move flags: the assignee moves their own work between its columns, nowhere else", () => {
 	const flags = cardMoveFlags(
 		{ assigneeId: "u-free", status: "in_progress" },
 		"u-free",
@@ -43,7 +44,7 @@ Deno.test("move flags: the assignee moves their own work between its columns, no
 	);
 });
 
-Deno.test("move flags: a member with review authority alone moves no claimed work (#596 (a))", () => {
+test("move flags: a member with review authority alone moves no claimed work (#596 (a))", () => {
 	assertEquals(
 		cardMoveFlags({ assigneeId: "u-free", status: "in_review" }, "u-member", MEMBER).canMove,
 		false,
@@ -59,7 +60,7 @@ Deno.test("move flags: a member with review authority alone moves no claimed wor
 	);
 });
 
-Deno.test("due date: either side of claimed work proposes, one person on both sides never does", () => {
+test("due date: either side of claimed work proposes, one person on both sides never does", () => {
 	const ticket = { assigneeId: "u-free", status: "in_progress" as const, proposalWaiting: false };
 	assertEquals(canProposeDueDate(ticket, "u-free", NO_MOVE_AUTHORITY), true);
 	assertEquals(canProposeDueDate(ticket, "u-owner", MANAGER), true);
@@ -80,7 +81,7 @@ Deno.test("due date: either side of claimed work proposes, one person on both si
 	);
 });
 
-Deno.test("due date: only the other side answers a proposal (#596 (c))", () => {
+test("due date: only the other side answers a proposal (#596 (c))", () => {
 	const ticket = { assigneeId: "u-free" };
 	const byFreelancer = { proposedBy: "u-free" };
 	assertEquals(answersDueDateProposal(byFreelancer, ticket, "u-owner", MANAGER), true);

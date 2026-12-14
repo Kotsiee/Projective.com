@@ -1,6 +1,12 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
 import { type Browser, type BrowserContext, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { mkdtempSync } from "node:fs";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * landing.spec — the front page's and `/features`' launch smoke (work order L6 of the retired
@@ -56,15 +62,15 @@ import { type Browser, type BrowserContext, chromium, type Page } from "npm:play
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_LANDING_URL") ?? Deno.env.get("E2E_BASE_URL") ??
+const BASE = process.env.E2E_LANDING_URL ?? process.env.E2E_BASE_URL ??
 	"http://localhost:13217";
 const ORIGIN = new URL(BASE).origin;
-const SITE = (Deno.env.get("E2E_SITE_ORIGIN") ?? ORIGIN).replace(/\/+$/, "");
+const SITE = (process.env.E2E_SITE_ORIGIN ?? ORIGIN).replace(/\/+$/, "");
 const ROOT = new URL("../../../../", import.meta.url);
-const IDENTIFIER = Deno.env.get("E2E_IDENTIFIER") ?? "marisdelacroix@projective.dev";
-const ARTIFACTS = Deno.env.get("E2E_ARTIFACTS") ??
-	Deno.makeTempDirSync({ prefix: "pj-e2e-landing-" });
-const SHOTS = Deno.env.get("E2E_SHOTS") ?? `${ARTIFACTS}/shots`;
+const IDENTIFIER = process.env.E2E_IDENTIFIER ?? "marisdelacroix@projective.dev";
+const ARTIFACTS = process.env.E2E_ARTIFACTS ??
+	mkdtempSync(join(tmpdir(), "pj-e2e-landing-"));
+const SHOTS = process.env.E2E_SHOTS ?? `${ARTIFACTS}/shots`;
 
 /** One page's head copy, word for word from the copy deck. */
 interface PageHead {
@@ -125,12 +131,12 @@ const HYDRATED_QUERY = '#get-started input[name="q"][aria-keyshortcuts="/"]';
 
 // #region Harness
 async function executable(): Promise<string | undefined> {
-	const env = Deno.env.get("E2E_CHROMIUM");
+	const env = process.env.E2E_CHROMIUM;
 	if (env) return env;
 	for (const candidate of ["/opt/pw-browsers/chromium", "/opt/pw-browsers/chromium/chrome"]) {
 		try {
-			const info = await Deno.stat(candidate);
-			if (info.isFile) return candidate;
+			const info = await stat(candidate);
+			if (info.isFile()) return candidate;
 		} catch { /* absent */ }
 	}
 	return undefined;
@@ -148,9 +154,9 @@ async function launch(): Promise<Browser> {
 
 /** The shared dev password: `E2E_PASSWORD`, else the one Seed.md documents. */
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
@@ -406,12 +412,12 @@ async function shot(page: Page, name: string, fullPage = false): Promise<void> {
 const label = (v: Variant) => `${v.width}-${v.scheme}`;
 // #endregion
 
-Deno.test({
+test({
 	name: "landing SEO — head, one h1, heading order and JSON-LD on / and /features",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		try {
 			for (const head of HEADS) {
@@ -551,7 +557,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "landing SEO — every head tag sits in the document's <head>",
 	sanitizeOps: false,
 	sanitizeResources: false,
@@ -600,7 +606,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "landing SEO — the sitemap lists / and /features; robots.txt lets crawlers in",
 	sanitizeOps: false,
 	sanitizeResources: false,
@@ -631,12 +637,12 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name: "landing smoke — / and /features at 375/768/1280/1600, light and dark",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		const findings: string[] = [];
 		const report: Array<Record<string, unknown>> = [];
@@ -693,7 +699,7 @@ Deno.test({
 			}
 		} finally {
 			await browser.close();
-			await Deno.writeTextFile(
+			await writeFile(
 				`${ARTIFACTS}/landing-smoke-report.json`,
 				JSON.stringify({ findings, report }, null, "\t"),
 			);
@@ -702,13 +708,13 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"landing search — /features' final search reaches /explore with q and category, with JavaScript and without",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		/**
 		 * Search from the final call to action: pick the category (the native select where it shows,
@@ -801,7 +807,7 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"landing redirects — /?demo= to /features#demo; a search or a session to /explore; /features?demo= opens its tab",
 	sanitizeOps: false,
@@ -927,13 +933,13 @@ Deno.test({
 	},
 });
 
-Deno.test({
+test({
 	name:
 		"landing Work board — a refused \"Move to…\" choice keeps focus on the card's menu, in /features' demo stage and its dialog",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn(t) {
-		await Deno.mkdir(SHOTS, { recursive: true });
+		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		/** `flows/LANDING.md` §4.4 Work board: the card waiting for its money, and what the board says. */
 		const MENU = "Move to… “Homepage design”";

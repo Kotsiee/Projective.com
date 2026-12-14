@@ -5,10 +5,11 @@ import {
 	subscriptionStateOfStripe,
 	subscriptionSubjectOf,
 } from "./plan-checkout.ts";
+import { test } from "@projective/testing";
 
 /** Buying a plan (SBP S4): the request contract and the reading of Stripe's subscription status. */
 
-Deno.test("subscriptionStateOfStripe: every Stripe status reads as the state the door records", () => {
+test("subscriptionStateOfStripe: every Stripe status reads as the state the door records", () => {
 	assertEquals(
 		["trialing", "active", "past_due", "unpaid", "paused", "canceled", "incomplete_expired"].map(
 			subscriptionStateOfStripe,
@@ -19,7 +20,7 @@ Deno.test("subscriptionStateOfStripe: every Stripe status reads as the state the
 	assertStrictEquals(subscriptionStateOfStripe("something_new"), null);
 });
 
-Deno.test("PlanCheckoutInputSchema: a personal plan names no id; an entity's must", () => {
+test("PlanCheckoutInputSchema: a personal plan names no id; an entity's must", () => {
 	assert(
 		PlanCheckoutInputSchema.safeParse({
 			planCode: "individual_pro",
@@ -60,7 +61,7 @@ Deno.test("PlanCheckoutInputSchema: a personal plan names no id; an entity's mus
 	assert(PlanPortalInputSchema.safeParse({ subject: { type: "personal" } }).success);
 });
 
-Deno.test("subscriptionSubjectOf: a person's plan is a user subscription", () => {
+test("subscriptionSubjectOf: a person's plan is a user subscription", () => {
 	assertStrictEquals(subscriptionSubjectOf({ type: "personal" }), "user");
 	assertStrictEquals(
 		subscriptionSubjectOf({ type: "business", id: "edb582e0-25d2-48a3-a0db-4a96f1d1a8d1" }),

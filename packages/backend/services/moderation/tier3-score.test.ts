@@ -10,14 +10,16 @@ import {
 } from "@projective/types/comms/pii-recognizers";
 import { DEFAULT_TIER3_CATEGORY_WEIGHTS, Tier3CategoryWeightsSchema } from "@projective/types/ops";
 import { crossingResults, fragmentJoin, leakageOf, messagesUnder } from "./tier3-score.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 // #region The recognisers
-Deno.test("recognisers — six, one per Projective entity, each a valid ad hoc recogniser", () => {
+test("recognisers — six, one per Projective entity, each a valid ad hoc recogniser", () => {
 	assertEquals(PII_RECOGNIZERS.map((r) => r.supported_entity), [...PJ_ENTITIES]);
 	for (const r of PII_RECOGNIZERS) assert(AdHocRecognizerSchema.safeParse(r).success, r.name);
 });
 
-Deno.test("recognisers — every pattern compiles with Presidio's flags", () => {
+test("recognisers — every pattern compiles with Presidio's flags", () => {
 	assertEquals(uncompilablePatterns(), []);
 	assertEquals(
 		uncompilablePatterns([{
@@ -30,7 +32,7 @@ Deno.test("recognisers — every pattern compiles with Presidio's flags", () => 
 	);
 });
 
-Deno.test("the analyzer request — every entity, the recognisers, the corpus threshold, and no decision process", () => {
+test("the analyzer request — every entity, the recognisers, the corpus threshold, and no decision process", () => {
 	const request = tier3AnalyzeRequest("call me");
 	assert(AnalyzeRequestSchema.safeParse(request).success);
 	assertEquals(request.entities, [...TIER3_ENTITIES]);
@@ -39,16 +41,17 @@ Deno.test("the analyzer request — every entity, the recognisers, the corpus th
 	assertEquals("return_decision_process" in request, false);
 });
 
-Deno.test("the seeded weights name every entity, from 0 to 1", () => {
+test("the seeded weights name every entity, from 0 to 1", () => {
 	assert(Tier3CategoryWeightsSchema.safeParse(DEFAULT_TIER3_CATEGORY_WEIGHTS).success);
 	assertEquals(Object.keys(DEFAULT_TIER3_CATEGORY_WEIGHTS).sort(), [...TIER3_ENTITIES].sort());
 	assertEquals(Tier3CategoryWeightsSchema.safeParse({ SOMETHING_ELSE: 1 }).success, false);
 	assertEquals(Tier3CategoryWeightsSchema.safeParse({ URL: 2 }).success, false);
 });
 
-Deno.test("the seeded weights and dials are 00005001's, key for key", () => {
-	const seed = Deno.readTextFileSync(
+test("the seeded weights and dials are 00005001's, key for key", () => {
+	const seed = readFileSync(
 		new URL("../../../../supabase/migrations/00005001_seed_platform_params.sql", import.meta.url),
+		"utf8",
 	).replaceAll("\r\n", "\n");
 	const at = seed.indexOf("('moderation_tier3_category_weights', '");
 	assert(at >= 0, "moderation_tier3_category_weights is seeded");
@@ -65,7 +68,7 @@ Deno.test("the seeded weights and dials are 00005001's, key for key", () => {
 // #endregion
 
 // #region Leakage
-Deno.test("leakage — the highest score times its weight; an unweighted entity counts for nothing", () => {
+test("leakage — the highest score times its weight; an unweighted entity counts for nothing", () => {
 	const l = leakageOf([
 		{ entity_type: "URL", start: 0, end: 5, score: 0.9 },
 		{ entity_type: "PHONE_NUMBER", start: 6, end: 17, score: 0.4 },
@@ -77,7 +80,7 @@ Deno.test("leakage — the highest score times its weight; an unweighted entity 
 	assertEquals(l.scores, { PHONE_NUMBER: 0.75, URL: 0.9 });
 });
 
-Deno.test("leakage — a bare phone number with no context (0.4) stays under the 0.65 threshold", () => {
+test("leakage — a bare phone number with no context (0.4) stays under the 0.65 threshold", () => {
 	const l = leakageOf(
 		[{ entity_type: "PHONE_NUMBER", start: 0, end: 11, score: 0.4 }],
 		DEFAULT_TIER3_CATEGORY_WEIGHTS,
@@ -92,7 +95,7 @@ Deno.test("leakage — a bare phone number with no context (0.4) stays under the
 // #endregion
 
 // #region The fragmentation window
-Deno.test("the join — a number split across messages reads whole, after its context words", () => {
+test("the join — a number split across messages reads whole, after its context words", () => {
 	const join = fragmentJoin(["my number is", "07700", "900", "123"]);
 	assertEquals(join.text, "my number is 07700900123");
 	const span = { entity_type: "PHONE_NUMBER", start: 13, end: 24, score: 0.75 };
@@ -100,14 +103,14 @@ Deno.test("the join — a number split across messages reads whole, after its co
 	assertEquals(crossingResults([span], join, 3), [span]);
 });
 
-Deno.test("the join — separators inside a digit fragment go; a leading plus stays", () => {
+test("the join — separators inside a digit fragment go; a leading plus stays", () => {
 	assertEquals(
 		fragmentJoin(["text me", "+44 7700", "- 900 -", "1 2 3"]).text,
 		"text me +447700900123",
 	);
 });
 
-Deno.test("the join — an address split at its @ and its dot rejoins", () => {
+test("the join — an address split at its @ and its dot rejoins", () => {
 	assertEquals(fragmentJoin(["hannah", "@gmail", ".com"]).text, "hannah@gmail.com");
 	assertEquals(
 		fragmentJoin(["write to", "hannah", "at gmail dot com"]).text,
@@ -115,14 +118,14 @@ Deno.test("the join — an address split at its @ and its dot rejoins", () => {
 	);
 });
 
-Deno.test("the join — line breaks read as spaces and empty messages leave no trace", () => {
+test("the join — line breaks read as spaces and empty messages leave no trace", () => {
 	const join = fragmentJoin(["see you\nat noon", "", "thanks"]);
 	assertEquals(join.text, "see you at noon thanks");
 	assertEquals(join.owner.filter((o) => o === 1).length, 0);
 	assertEquals(join.owner.length, [...join.text].length);
 });
 
-Deno.test("crossing — a finding inside one message, or one the subject is not part of, is not the window's", () => {
+test("crossing — a finding inside one message, or one the subject is not part of, is not the window's", () => {
 	const join = fragmentJoin(["call 07700 900123", "ok", "thanks"]);
 	const inside = { entity_type: "PHONE_NUMBER", start: 5, end: 17, score: 0.75 };
 	assertEquals(messagesUnder(inside, join), [0]);
@@ -134,7 +137,7 @@ Deno.test("crossing — a finding inside one message, or one the subject is not 
 	assertEquals(crossingResults([split], early, 1), [split]);
 });
 
-Deno.test("the join counts code points, as Presidio's offsets do", () => {
+test("the join counts code points, as Presidio's offsets do", () => {
 	const join = fragmentJoin(["🙂 my number is", "0770", "0900123"]);
 	const chars = [...join.text];
 	assertEquals(chars.length, join.owner.length);

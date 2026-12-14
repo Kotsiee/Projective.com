@@ -9,9 +9,11 @@ import {
 	PORTFOLIO_LIMITS,
 	SavePortfolioPieceSchema,
 } from "./edit.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../", import.meta.url);
-const read = (rel: string) => Deno.readTextFileSync(new URL(rel, REPO)).replace(/\s+/g, " ");
+const read = (rel: string) => readFileSync(new URL(rel, REPO), "utf8").replace(/\s+/g, " ");
 
 const TABLES_SQL = "supabase/migrations/00000011_tables_org.sql";
 const FUNCTIONS_SQL = "supabase/migrations/00001040_functions_org_profiles.sql";
@@ -30,7 +32,7 @@ function sqlBody(name: string): string {
 
 // #region Zod
 
-Deno.test("a new piece needs media; an edit may keep its own (Decision #688)", () => {
+test("a new piece needs media; an edit may keep its own (Decision #688)", () => {
 	const fresh = SavePortfolioPieceSchema.safeParse({ title: "Night mode", isPublic: true });
 	assertFalse(fresh.success);
 	assertEquals(fresh.error?.issues[0]?.path, ["media"]);
@@ -49,7 +51,7 @@ Deno.test("a new piece needs media; an edit may keep its own (Decision #688)", (
 	);
 });
 
-Deno.test("a piece holds one to five items, each kept by its file or added from the library", () => {
+test("a piece holds one to five items, each kept by its file or added from the library", () => {
 	const base = { id: ID, title: "x", isPublic: true };
 	const kept = { fileId: ASSET, caption: "  The opening frame  " };
 	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, media: [] }).success);
@@ -70,7 +72,7 @@ Deno.test("a piece holds one to five items, each kept by its file or added from 
 	);
 });
 
-Deno.test("the piece is strict, trimmed and held to its limits", () => {
+test("the piece is strict, trimmed and held to its limits", () => {
 	const base = { id: ID, isPublic: true };
 	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, title: "x", sortOrder: 0 }).success);
 	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, title: "   " }).success);
@@ -98,7 +100,7 @@ Deno.test("the piece is strict, trimmed and held to its limits", () => {
 	assertEquals(parsed.category, null);
 });
 
-Deno.test("an archive names one piece and nothing else", () => {
+test("an archive names one piece and nothing else", () => {
 	assert(ArchivePortfolioPieceSchema.safeParse({ id: ID }).success);
 	assertFalse(ArchivePortfolioPieceSchema.safeParse({ id: "not-a-uuid" }).success);
 	assertFalse(ArchivePortfolioPieceSchema.safeParse({ id: ID, hard: true }).success);
@@ -108,7 +110,7 @@ Deno.test("an archive names one piece and nothing else", () => {
 
 // #region SQL agreement
 
-Deno.test("the door's body holds the same limits as the Zod", () => {
+test("the door's body holds the same limits as the Zod", () => {
 	const door = sqlBody("org.fn_save_portfolio_piece");
 	assertStringIncludes(door, `NOT BETWEEN 1 AND ${PORTFOLIO_LIMITS.title}`);
 	assertStringIncludes(door, `COALESCE(v_client, '')) > ${PORTFOLIO_LIMITS.client}`);
@@ -121,7 +123,7 @@ Deno.test("the door's body holds the same limits as the Zod", () => {
 	assertStringIncludes(door, "SECURITY DEFINER SET search_path = ''");
 });
 
-Deno.test("the item table mirrors the item limits and kinds (Decision #688)", () => {
+test("the item table mirrors the item limits and kinds (Decision #688)", () => {
 	const tables = read(TABLES_SQL);
 	assertStringIncludes(tables, "CREATE TABLE org.portfolio_media (");
 	assertStringIncludes(tables, `CHECK (position BETWEEN 1 AND ${PORTFOLIO_LIMITS.items})`);
@@ -133,7 +135,7 @@ Deno.test("the item table mirrors the item limits and kinds (Decision #688)", ()
 	assertStringIncludes(door, "'model/gltf-binary', 'model/gltf+json'");
 });
 
-Deno.test("an archived piece leaves the read and is never deleted", () => {
+test("an archived piece leaves the read and is never deleted", () => {
 	assertStringIncludes(read(TABLES_SQL), "archived_at timestamp with time zone,");
 	const readFn = sqlBody("org.get_profile_portfolio");
 	assertStringIncludes(readFn, "AND pf.archived_at IS NULL");
@@ -144,7 +146,7 @@ Deno.test("an archived piece leaves the read and is never deleted", () => {
 	assertFalse(/DELETE FROM org\.portfolios/.test(sqlBody("org.fn_save_portfolio_piece")));
 });
 
-Deno.test("the save door is the service role's alone (PRD-D23, #748); the archive is a signed-in caller's", () => {
+test("the save door is the service role's alone (PRD-D23, #748); the archive is a signed-in caller's", () => {
 	const grants = read(GRANTS_SQL);
 	const save = "org.save_portfolio_piece (uuid, text, uuid, jsonb)";
 	assertStringIncludes(grants, `REVOKE ALL ON FUNCTION ${save} FROM public, anon, authenticated;`);

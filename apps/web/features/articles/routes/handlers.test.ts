@@ -6,6 +6,8 @@ import { EditorialArticlesBackendService } from "@server/services/editorial/Edit
 import type { PageMeta } from "@features/marketing/core/seo.ts";
 import { handler as indexHandler } from "./index-handler.ts";
 import { handler as readerHandler } from "./reader-handler.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * The two article routes' handlers (P6): canonical redirects, the 404s that never confirm a hidden
@@ -26,16 +28,16 @@ async function call(
 ): Promise<Answer> {
 	const url = new URL(`https://projective.test${path}`);
 	// Development: the canonical origin is the request's own (production reads `APP_URL`).
-	const prior = Deno.env.get("DENO_ENV");
-	Deno.env.set("DENO_ENV", "development");
+	const prior = process.env.DENO_ENV;
+	process.env.DENO_ENV = "development";
 	const res = await Promise.resolve((routeHandler as Record<string, Handler>).GET({
 		req: new Request(url),
 		url,
 		params,
 		state,
 	})).finally(() => {
-		if (prior === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", prior);
+		if (prior === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = prior;
 	});
 	if (res instanceof Response) {
 		return { status: res.status, location: res.headers.get("location") };
@@ -46,7 +48,7 @@ async function call(
 // #endregion
 
 // #region /articles
-Deno.test("/articles renders page 1 with its head facts set", async () => {
+test("/articles renders page 1 with its head facts set", async () => {
 	const state: State = {};
 	const res = await call(indexHandler, "/articles", {}, state);
 	assertEquals(res.status, 200);
@@ -54,7 +56,7 @@ Deno.test("/articles renders page 1 with its head facts set", async () => {
 	assertEquals(state.meta?.canonical, "https://projective.test/articles");
 });
 
-Deno.test("/articles redirects every non-canonical spelling of its filter (308)", async () => {
+test("/articles redirects every non-canonical spelling of its filter (308)", async () => {
 	assertEquals(await call(indexHandler, "/articles?page=1"), {
 		status: 308,
 		location: "/articles",
@@ -65,7 +67,7 @@ Deno.test("/articles redirects every non-canonical spelling of its filter (308)"
 	);
 });
 
-Deno.test("/articles: a page past the last is a 404; an unreachable store is a 503", async () => {
+test("/articles: a page past the last is a 404; an unreachable store is a 503", async () => {
 	const missing = await assertRejects(() => call(indexHandler, "/articles?page=7"), HttpError);
 	assertEquals(missing.status, 404);
 	const down = stub(
@@ -83,7 +85,7 @@ Deno.test("/articles: a page past the last is a 404; an unreachable store is a 5
 // #endregion
 
 // #region /articles/[slug]
-Deno.test("/articles/[slug] renders a visible article; the call to action follows the session", async () => {
+test("/articles/[slug] renders a visible article; the call to action follows the session", async () => {
 	const state: State = { isAuthenticated: true };
 	const res = await call(
 		readerHandler,
@@ -98,14 +100,14 @@ Deno.test("/articles/[slug] renders a visible article; the call to action follow
 	assertEquals(state.meta?.og.type, "article");
 });
 
-Deno.test("/articles/[slug]: the wrong case 308s to the stored spelling, query kept", async () => {
+test("/articles/[slug]: the wrong case 308s to the stored spelling, query kept", async () => {
 	assertEquals(
 		await call(readerHandler, "/articles/No-Hold-No-Work?ref=x", { slug: "No-Hold-No-Work" }),
 		{ status: 308, location: "/articles/no-hold-no-work?ref=x" },
 	);
 });
 
-Deno.test("/articles/[slug]: a malformed or unknown slug is an in-frame 404 notice, read or not", async () => {
+test("/articles/[slug]: a malformed or unknown slug is an in-frame 404 notice, read or not", async () => {
 	for (const slug of ["new", "not_a_slug", "nothing-here"]) {
 		const state: State = {};
 		const res = await call(readerHandler, `/articles/${slug}`, { slug }, state);
@@ -124,7 +126,7 @@ Deno.test("/articles/[slug]: a malformed or unknown slug is an in-frame 404 noti
 	}
 });
 
-Deno.test("/articles/[slug]: an unreachable store is still the error page's 503", async () => {
+test("/articles/[slug]: an unreachable store is still the error page's 503", async () => {
 	const down = stub(
 		EditorialArticlesBackendService,
 		"article",
@@ -141,7 +143,7 @@ Deno.test("/articles/[slug]: an unreachable store is still the error page's 503"
 	}
 });
 
-Deno.test("/articles/[slug]: a renamed article's former slug 308s to it, query kept", async () => {
+test("/articles/[slug]: a renamed article's former slug 308s to it, query kept", async () => {
 	const moved = stub(
 		EditorialArticlesBackendService,
 		"movedTo",

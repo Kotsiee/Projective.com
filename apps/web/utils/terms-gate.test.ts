@@ -1,6 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, type UserContext } from "@projective/types/auth";
 import { isTermsDueRequest } from "./terms-gate.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
 
 const current: UserContext = { ...GUEST_CONTEXT, role: "member", userId: "u1" };
 const due: UserContext = { ...current, termsDue: true };
@@ -11,19 +13,19 @@ function request(cookie?: string): Request {
 
 function withEnv(value: string | undefined, run: () => void) {
 	return () => {
-		const prior = Deno.env.get("DENO_ENV");
-		if (value === undefined) Deno.env.delete("DENO_ENV");
-		else Deno.env.set("DENO_ENV", value);
+		const prior = process.env.DENO_ENV;
+		if (value === undefined) delete process.env.DENO_ENV;
+		else process.env.DENO_ENV = value;
 		try {
 			run();
 		} finally {
-			if (prior === undefined) Deno.env.delete("DENO_ENV");
-			else Deno.env.set("DENO_ENV", prior);
+			if (prior === undefined) delete process.env.DENO_ENV;
+			else process.env.DENO_ENV = prior;
 		}
 	};
 }
 
-Deno.test(
+test(
 	"terms gate: only an explicit termsDue claim is due",
 	withEnv("production", () => {
 		assert(isTermsDueRequest(request(), due));
@@ -32,7 +34,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"terms gate: the switcher cookie overrides the token in development, both ways",
 	withEnv("development", () => {
 		assert(isTermsDueRequest(request("pj.dev.terms=due"), current));
@@ -41,7 +43,7 @@ Deno.test(
 	}),
 );
 
-Deno.test(
+test(
 	"terms gate: production and an unset DENO_ENV ignore the switcher cookie",
 	() => {
 		withEnv("production", () => {

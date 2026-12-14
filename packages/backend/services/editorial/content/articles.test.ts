@@ -24,6 +24,8 @@ import {
 	isEditorialArticleVisible,
 } from "./articles.ts";
 import { placeholderFigure } from "./articles/covers.ts";
+import { test } from "@projective/testing";
+import { readFile, stat } from "node:fs/promises";
 
 /**
  * The articles content source (P6, Decision #271): every record is a row the database accepts, the
@@ -94,7 +96,7 @@ function webpSize(bytes: Uint8Array, path: string): { w: number; h: number } {
 
 /** Intrinsic size of a JPEG (its first SOF marker), a WebP or an SVG (its width/height attributes). */
 async function intrinsicSize(path: string): Promise<{ w: number; h: number }> {
-	const bytes = await Deno.readFile(new URL(path.replace(/^\//, ""), STATIC));
+	const bytes = await readFile(new URL(path.replace(/^\//, ""), STATIC));
 	if (path.endsWith(".svg")) {
 		const text = new TextDecoder().decode(bytes);
 		const w = Number(/<svg[^>]*\swidth="(\d+)"/.exec(text)?.[1]);
@@ -120,7 +122,7 @@ async function intrinsicSize(path: string): Promise<{ w: number; h: number }> {
 // #endregion
 
 // #region The corpus
-Deno.test("every author and article is a row the database accepts (toRow + the Zod row parse)", () => {
+test("every author and article is a row the database accepts (toRow + the Zod row parse)", () => {
 	assertEquals(rowsFromRecords(ARTICLE_AUTHORS_TABLE, ARTICLE_AUTHORS.records).length, 1);
 	assertEquals(rowsFromRecords(ARTICLES_TABLE, articles).length, articles.length);
 	assertEquals(ARTICLES_CONTENT.tables.map((t) => t.table.table), [
@@ -129,7 +131,7 @@ Deno.test("every author and article is a row the database accepts (toRow + the Z
 	]);
 });
 
-Deno.test("the row schemas refuse every value the probe shows the CHECKs refusing", () => {
+test("the row schemas refuse every value the probe shows the CHECKs refusing", () => {
 	const [article] = rowsFromRecords(ARTICLES_TABLE, articles);
 	const [author] = rowsFromRecords(ARTICLE_AUTHORS_TABLE, ARTICLE_AUTHORS.records);
 	assert(EditorialArticleRowSchema.safeParse(article).success);
@@ -194,7 +196,7 @@ Deno.test("the row schemas refuse every value the probe shows the CHECKs refusin
 	);
 });
 
-Deno.test("at least six articles are published and visible now, each with a unique readable slug", () => {
+test("at least six articles are published and visible now, each with a unique readable slug", () => {
 	const now = new Date();
 	const visible = articles.filter((article) => isEditorialArticleVisible(article, now));
 	assert(visible.length >= 6, `only ${visible.length} visible articles`);
@@ -208,7 +210,7 @@ Deno.test("at least six articles are published and visible now, each with a uniq
 	}
 });
 
-Deno.test("every article is substantive (700+ words) and every topic has at least one article", () => {
+test("every article is substantive (700+ words) and every topic has at least one article", () => {
 	for (const article of articles) {
 		const words = articleWordCount(article);
 		assert(words >= 700, `${article.slug} has ${words} words`);
@@ -220,7 +222,7 @@ Deno.test("every article is substantive (700+ words) and every topic has at leas
 	assertEquals(primaries.size, EDITORIAL_ARTICLE_TOPICS.length, "every topic leads one article");
 });
 
-Deno.test("every article names an existing author; the byline is an honest team, not a person", () => {
+test("every article names an existing author; the byline is an honest team, not a person", () => {
 	const authors = new Map(ARTICLE_AUTHORS.records.map((author) => [author.slug, author]));
 	for (const article of articles) assert(authors.has(article.authorSlug), article.slug);
 	const editorial = authors.get("projective-editorial");
@@ -228,7 +230,7 @@ Deno.test("every article names an existing author; the byline is an honest team,
 	assertEquals(editorial?.href, null);
 });
 
-Deno.test("every internal article link resolves to a visible article", () => {
+test("every internal article link resolves to a visible article", () => {
 	const now = new Date();
 	for (const article of articles) {
 		for (const href of hrefsOf(article.sections)) {
@@ -241,7 +243,7 @@ Deno.test("every internal article link resolves to a visible article", () => {
 	}
 });
 
-Deno.test("every cover and avatar is a served static file whose declared size is its real size", async () => {
+test("every cover and avatar is a served static file whose declared size is its real size", async () => {
 	const pictures: ContentImage[] = [
 		...articles.map((article) => article.cover),
 		...ARTICLE_AUTHORS.records.map((author) => author.avatar),
@@ -252,21 +254,21 @@ Deno.test("every cover and avatar is a served static file whose declared size is
 		assertEquals(await intrinsicSize(picture.src), { w: picture.w, h: picture.h }, picture.src);
 		assert(picture.alt.trim().length > 0, `${picture.src} has no alt text`);
 		// A cover is a page's largest paint: keep every one light.
-		const { size } = await Deno.stat(new URL(picture.src.replace(/^\//, ""), STATIC));
+		const { size } = await stat(new URL(picture.src.replace(/^\//, ""), STATIC));
 		assert(size <= 256 * 1024, `${picture.src} is ${size} bytes`);
 	}
 });
 
-Deno.test("every article has its own cover, so no two are told apart by their titles alone", () => {
+test("every article has its own cover, so no two are told apart by their titles alone", () => {
 	const covers = articles.map((article) => article.cover.src);
 	assertEquals(new Set(covers).size, covers.length, covers.join(", "));
 });
 
-Deno.test("former slugs name archived articles, one claimant each (the rules no CHECK can state)", () => {
+test("former slugs name archived articles, one claimant each (the rules no CHECK can state)", () => {
 	assertEquals(formerSlugProblems(articles), []);
 });
 
-Deno.test("inline figures are labelled 1200×675 placeholders with real alt text", () => {
+test("inline figures are labelled 1200×675 placeholders with real alt text", () => {
 	assertEquals(placeholderFigure("Stage board"), "https://placehold.co/1200x675?text=Stage+board");
 	assertEquals(
 		placeholderFigure("Fees & splits"),
@@ -284,7 +286,7 @@ Deno.test("inline figures are labelled 1200×675 placeholders with real alt text
 // #endregion
 
 // #region Visibility and the two roads
-Deno.test("visibility: only a published article whose time has come is shown", () => {
+test("visibility: only a published article whose time has come is shown", () => {
 	const base = articles[0];
 	const now = new Date("2026-10-17T12:00:00Z");
 	const at = (status: EditorialArticleRecord["status"], publishedAt: string) =>
@@ -296,7 +298,7 @@ Deno.test("visibility: only a published article whose time has come is shown", (
 	assertFalse(at("archived", "2026-01-01T00:00:00Z"));
 });
 
-Deno.test("the live road maps PostgREST's rows to exactly the records the fixture road serves", async () => {
+test("the live road maps PostgREST's rows to exactly the records the fixture road serves", async () => {
 	const rows = rowsFromRecords(ARTICLES_TABLE, articles).map((row) => ({
 		...row,
 		// PostgREST spells timestamptz with an offset, not a Z.
@@ -316,7 +318,7 @@ Deno.test("the live road maps PostgREST's rows to exactly the records the fixtur
 	assertEquals(fixture.data?.records[0].publishedAt, "2026-08-26T08:00:00.000Z");
 });
 
-Deno.test("a future-dated article is hidden on both roads alike", async () => {
+test("a future-dated article is hidden on both roads alike", async () => {
 	const early = new Date("2026-09-10T00:00:00Z");
 	const fixture = await readEditorialTable(ARTICLES, { source: "fixture", now: early });
 	assertEquals(fixture.data?.records.map((article) => article.slug), [

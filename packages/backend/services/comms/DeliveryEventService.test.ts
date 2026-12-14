@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { DeliveryEventOutcome } from "@projective/types/comms";
 import { DeliveryEventService, eventArgs, verifySvixSignature } from "./DeliveryEventService.ts";
+import { test } from "@projective/testing";
 
 // #region Fixtures
 const KEY = new Uint8Array(24).map((_, i) => i * 7 + 3);
@@ -69,14 +70,14 @@ function deps(
 }
 // #endregion
 
-Deno.test("verifySvixSignature — a valid signature over the raw body passes; any of several v1 entries may match", async () => {
+test("verifySvixSignature — a valid signature over the raw body passes; any of several v1 entries may match", async () => {
 	assertEquals(await verifySvixSignature(BOUNCE, await signed(BOUNCE), SECRET, NOW), "ok");
 	const good = await sign("msg_2p5Q", NOW / 1000, BOUNCE);
 	const several = await signed(BOUNCE, { signature: `v1,bm9wZQ== ${good}` });
 	assertEquals(await verifySvixSignature(BOUNCE, several, SECRET, NOW), "ok");
 });
 
-Deno.test("verifySvixSignature — a tampered body, another key, or a missing header is refused", async () => {
+test("verifySvixSignature — a tampered body, another key, or a missing header is refused", async () => {
 	const headers = await signed(BOUNCE);
 	assertEquals(
 		await verifySvixSignature(BOUNCE.replace("Permanent", "Temporary"), headers, SECRET, NOW),
@@ -90,7 +91,7 @@ Deno.test("verifySvixSignature — a tampered body, another key, or a missing he
 	assertEquals(await verifySvixSignature(BOUNCE, bare, SECRET, NOW), "missing");
 });
 
-Deno.test("verifySvixSignature — 300 s of tolerance either way; 301 s is stale", async () => {
+test("verifySvixSignature — 300 s of tolerance either way; 301 s is stale", async () => {
 	for (const skew of [-300, 300]) {
 		const at = NOW / 1000 + skew;
 		assertEquals(
@@ -109,7 +110,7 @@ Deno.test("verifySvixSignature — 300 s of tolerance either way; 301 s is stale
 	}
 });
 
-Deno.test("verifySvixSignature — no secret, the placeholder, or a non-whsec value verifies nothing", async () => {
+test("verifySvixSignature — no secret, the placeholder, or a non-whsec value verifies nothing", async () => {
 	const headers = await signed(BOUNCE);
 	for (const secret of [undefined, "XXXX-XXXX", "whsec_", btoa("short")]) {
 		assertEquals(
@@ -120,7 +121,7 @@ Deno.test("verifySvixSignature — no secret, the placeholder, or a non-whsec va
 	}
 });
 
-Deno.test("handleResend — a tampered body or a 301-second-old timestamp is a 400 and records nothing", async () => {
+test("handleResend — a tampered body or a 301-second-old timestamp is a 400 and records nothing", async () => {
 	const tampered = deps();
 	const r1 = await DeliveryEventService.handleResend(
 		BOUNCE.replace("gone@", "other@"),
@@ -138,7 +139,7 @@ Deno.test("handleResend — a tampered body or a 301-second-old timestamp is a 4
 	assertEquals([r2.ok, r2.status, stale.calls.length], [false, 400, 0]);
 });
 
-Deno.test("handleResend — a valid event is a 200 and reaches the database as named arguments", async () => {
+test("handleResend — a valid event is a 200 and reaches the database as named arguments", async () => {
 	const live = deps();
 	const result = await DeliveryEventService.handleResend(BOUNCE, await signed(BOUNCE), live.deps);
 	assertEquals(result.status, 200);
@@ -154,7 +155,7 @@ Deno.test("handleResend — a valid event is a 200 and reaches the database as n
 	}]);
 });
 
-Deno.test("handleResend — a replay is still a 2xx; a database failure asks for a redelivery (503)", async () => {
+test("handleResend — a replay is still a 2xx; a database failure asks for a redelivery (503)", async () => {
 	const replay = deps(() => Promise.resolve("replayed"));
 	const r1 = await DeliveryEventService.handleResend(BOUNCE, await signed(BOUNCE), replay.deps);
 	assertEquals([r1.status, r1.data?.outcome], [200, "replayed"]);
@@ -166,7 +167,7 @@ Deno.test("handleResend — a replay is still a 2xx; a database failure asks for
 	assertEquals([r2.ok, r2.status], [false, 503]);
 });
 
-Deno.test("handleResend — a signed body that is not a Resend event is a 400", async () => {
+test("handleResend — a signed body that is not a Resend event is a 400", async () => {
 	for (const body of ["not json", JSON.stringify({ hello: "world" })]) {
 		const d = deps();
 		const r = await DeliveryEventService.handleResend(body, await signed(body), d.deps);
@@ -174,7 +175,7 @@ Deno.test("handleResend — a signed body that is not a Resend event is a 400", 
 	}
 });
 
-Deno.test("eventArgs — a delivered event with a single `to` string and no bounce", () => {
+test("eventArgs — a delivered event with a single `to` string and no bounce", () => {
 	assertEquals(
 		eventArgs("msg_1", { type: "email.delivered", data: { email_id: "e1", to: "a@example.test" } }),
 		{
@@ -196,7 +197,7 @@ const CONTACT = JSON.stringify({
 	data: { id: "ct-1", email: "reader@example.test", unsubscribed: true },
 });
 
-Deno.test("handleResend — a contact event is claimed, then handed to the newsletter, replays included", async () => {
+test("handleResend — a contact event is claimed, then handed to the newsletter, replays included", async () => {
 	for (const outcome of ["recorded", "replayed"] as const) {
 		const live = deps(() => Promise.resolve(outcome));
 		const seen: Array<[string, unknown]> = [];
@@ -214,7 +215,7 @@ Deno.test("handleResend — a contact event is claimed, then handed to the newsl
 	}
 });
 
-Deno.test("handleResend — the newsletter's door failing asks for a redelivery (503)", async () => {
+test("handleResend — the newsletter's door failing asks for a redelivery (503)", async () => {
 	const live = deps(() => Promise.resolve("recorded"));
 	const result = await DeliveryEventService.handleResend(CONTACT, await signed(CONTACT), {
 		...live.deps,

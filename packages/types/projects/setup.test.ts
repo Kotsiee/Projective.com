@@ -44,6 +44,7 @@ import {
 	timelinePresetApplies,
 	wouldCycle,
 } from "./setup.ts";
+import { test } from "@projective/testing";
 
 /**
  * The setup ladder's rules, pinned.
@@ -96,7 +97,7 @@ const step = (steps: readonly ProjectSetupStep[], key: string) => steps.find((s)
 
 // #region The ladder's shape
 
-Deno.test("a staged structure asks for stages and never mentions roles", () => {
+test("a staged structure asks for stages and never mentions roles", () => {
 	const steps = setupSteps(base);
 	assertEquals(keys(steps), [
 		"title",
@@ -110,7 +111,7 @@ Deno.test("a staged structure asks for stages and never mentions roles", () => {
 	assertEquals(requiredKeys(steps), ["title", "format", "pricing", "stages"]);
 });
 
-Deno.test("a Direct Deliverable asks for ROLES instead of stages — and does not REQUIRE them", () => {
+test("a Direct Deliverable asks for ROLES instead of stages — and does not REQUIRE them", () => {
 	const steps = setupSteps({ ...base, format: "one_off", structure: "single_task" });
 	// A Direct Deliverable takes no stages at all, so a Stages row would be a requirement its owner
 	// could never satisfy.
@@ -125,7 +126,7 @@ Deno.test("a Direct Deliverable asks for ROLES instead of stages — and does no
 	assert(step(steps, "roles")?.hint.startsWith("Optional"), "the hint says so rather than asking");
 });
 
-Deno.test("a role-staffed row whose format is NOT a one-off keeps the roles requirement", () => {
+test("a role-staffed row whose format is NOT a one-off keeps the roles requirement", () => {
 	// The create path cannot produce this pairing; a legacy or hand-written row can. The conservative
 	// answer for a shape nobody has reasoned about is to keep asking.
 	const steps = setupSteps({ ...base, format: "pipeline", structure: "single_task" });
@@ -135,7 +136,7 @@ Deno.test("a role-staffed row whose format is NOT a one-off keeps the roles requ
 	assertFalse(teamRolesRequired("one_off", "single_task"));
 });
 
-Deno.test("isFlatOneOff names exactly the stage-less one-offs", () => {
+test("isFlatOneOff names exactly the stage-less one-offs", () => {
 	assert(isFlatOneOff("one_off", "single_task"));
 	assert(isFlatOneOff("one_off", "single_stage"));
 	assertFalse(isFlatOneOff("one_off", "one_off"), "a one-off WITH milestones runs a sequence");
@@ -148,7 +149,7 @@ Deno.test("isFlatOneOff names exactly the stage-less one-offs", () => {
 	assert(isFlatOneOff("one_off", columnsForProjectType("task").structure));
 });
 
-Deno.test("the pricing hint names what the shape actually prices", () => {
+test("the pricing hint names what the shape actually prices", () => {
 	// A flat engagement draws ONE price field, which its Details section labels `Budget` (one-off) or
 	// `Ticket price` (pipeline) — a hint asking for "every milestone" there names a thing the shape
 	// does not have. A staged run keeps the per-item wording; a role-staffed one keeps its own.
@@ -161,19 +162,19 @@ Deno.test("the pricing hint names what the shape actually prices", () => {
 	assertEquals(hint("one_off", "single_task"), "Set the engagement's budget.");
 });
 
-Deno.test("the Timeline preset applies only where there is a stage run to describe", () => {
+test("the Timeline preset applies only where there is a stage run to describe", () => {
 	for (const structure of ["standard", "one_off", "single_stage", "single_task"] as const) {
 		assertEquals(timelinePresetApplies(structure), hasStages(structure), structure);
 	}
 });
 
-Deno.test("a session keeps the stage rule unchanged — a session IS the stage list", () => {
+test("a session keeps the stage rule unchanged — a session IS the stage list", () => {
 	const steps = setupSteps({ ...base, format: "session" });
 	assertEquals(requiredKeys(steps), ["title", "format", "pricing", "stages"]);
 	assertEquals(step(steps, "stages")?.label, "Sessions");
 });
 
-Deno.test("the staffing row is named for the format it belongs to", () => {
+test("the staffing row is named for the format it belongs to", () => {
 	assertEquals(step(setupSteps(base), "stages")?.label, "Stages");
 	assertEquals(step(setupSteps({ ...base, format: "one_off" }), "stages")?.label, "Milestones");
 	assertEquals(
@@ -186,18 +187,18 @@ Deno.test("the staffing row is named for the format it belongs to", () => {
 
 // #region What counts as done
 
-Deno.test("format is satisfied from creation — the baseline the create modal pre-fills", () => {
+test("format is satisfied from creation — the baseline the create modal pre-fills", () => {
 	// It carries a default at the modal, so it is a fact about the project rather than an errand.
 	assertEquals(step(setupSteps(base), "format")?.done, true);
 	assertEquals(step(setupSteps(base), "format")?.required, true);
 });
 
-Deno.test("a title of whitespace is not a title", () => {
+test("a title of whitespace is not a title", () => {
 	assertEquals(step(setupSteps({ ...base, title: "   " }), "title")?.done, false);
 	assertEquals(step(setupSteps({ ...base, title: "Rebrand" }), "title")?.done, true);
 });
 
-Deno.test("an emptied rich-text editor does not tick the description off", () => {
+test("an emptied rich-text editor does not tick the description off", () => {
 	// An emptied RichTextEditor emits markup, not "". Trimming alone would call this described.
 	assertEquals(
 		step(setupSteps({ ...base, description: "<p><br></p>" }), "description")?.done,
@@ -213,7 +214,7 @@ Deno.test("an emptied rich-text editor does not tick the description off", () =>
 	);
 });
 
-Deno.test("pricing counts a priced stage; the project amount answers only for a role-staffed shape", () => {
+test("pricing counts a priced stage; the project amount answers only for a role-staffed shape", () => {
 	assertEquals(step(setupSteps(base), "pricing")?.done, false);
 	assertEquals(
 		step(setupSteps({ ...base, stages: [priced("s1", 0, 120_00)] }), "pricing")?.done,
@@ -243,7 +244,7 @@ Deno.test("pricing counts a priced stage; the project amount answers only for a 
 	);
 });
 
-Deno.test("the Budget section's visibility and the pricing rung read ONE predicate", () => {
+test("the Budget section's visibility and the pricing rung read ONE predicate", () => {
 	// The invariant that keeps a project from being held back by a figure the form does not render:
 	// `pricedAtProjectLevel` decides whether the section exists, and `pricingSatisfied` branches on the
 	// same call. Wherever the section is absent, the rung must be measuring stages instead.
@@ -280,7 +281,7 @@ Deno.test("the Budget section's visibility and the pricing rung read ONE predica
 	}
 });
 
-Deno.test("a stage-bearing shape with no stages yet reads as unpriced, not as project-priced", () => {
+test("a stage-bearing shape with no stages yet reads as unpriced, not as project-priced", () => {
 	// It used to fall through to `budget.amountCents`. Once the Budget section became conditional that
 	// was a requirement with no field behind it anywhere on the page — the `stages` rung is what tells
 	// the owner to add one, and this rung measures it afterwards.
@@ -289,7 +290,7 @@ Deno.test("a stage-bearing shape with no stages yet reads as unpriced, not as pr
 	assertEquals(step(setupSteps(empty), "stages")?.done, false);
 });
 
-Deno.test("a FLAT project is priced by its ROOT stage, not by the rows the toggle left behind", () => {
+test("a FLAT project is priced by its ROOT stage, not by the rows the toggle left behind", () => {
 	// Turning stages off does not delete them — their tickets, submissions and escrow hang off those
 	// rows — so a flat project can carry several while its Details section renders one. Measuring the
 	// hidden remainder held publishing back from behind a section that does not show it, which is the
@@ -308,7 +309,7 @@ Deno.test("a FLAT project is priced by its ROOT stage, not by the rows the toggl
 	assertFalse(pricingSatisfied(noRoot));
 });
 
-Deno.test("a STAGED run is still measured in full — every stage is on the page", () => {
+test("a STAGED run is still measured in full — every stage is on the page", () => {
 	const staged = {
 		...base,
 		structure: "standard" as const,
@@ -318,7 +319,7 @@ Deno.test("a STAGED run is still measured in full — every stage is on the page
 	assertFalse(pricingSatisfied(staged));
 });
 
-Deno.test("a flat one-off's rolled-up budget ignores the stages it no longer shows", () => {
+test("a flat one-off's rolled-up budget ignores the stages it no longer shows", () => {
 	// Otherwise the listing would advertise a total made partly of prices nobody can see or change.
 	const setup = reconcileSetup(patchOf({
 		format: "one_off",
@@ -328,7 +329,7 @@ Deno.test("a flat one-off's rolled-up budget ignores the stages it no longer sho
 	assertEquals(setup.budget.amountCents, 250_00);
 });
 
-Deno.test("only a Direct Deliverable is priced at the project level", () => {
+test("only a Direct Deliverable is priced at the project level", () => {
 	assert(pricedAtProjectLevel("single_task"));
 	// A FLAT engagement prices its ROOT stage through the Details section, because
 	// `finance.fn_hold_ticket_escrow` reads `unit_price_cents` and can see no figure stored elsewhere.
@@ -337,7 +338,7 @@ Deno.test("only a Direct Deliverable is priced at the project level", () => {
 	assertFalse(pricedAtProjectLevel("one_off"));
 });
 
-Deno.test("EVERY stage must be priced, not merely one of them", () => {
+test("EVERY stage must be priced, not merely one of them", () => {
 	// The rule this replaced was `.some(...)`, which ticked pricing off for a run whose second
 	// milestone still cost nothing — and the escrow hold on that stage's first ticket would then be
 	// taken against a NULL.
@@ -348,7 +349,7 @@ Deno.test("EVERY stage must be priced, not merely one of them", () => {
 	assertEquals(step(setupSteps({ ...base, stages: fully }), "pricing")?.done, true);
 });
 
-Deno.test("a rolled-up project budget cannot stand in for an unpriced stage", () => {
+test("a rolled-up project budget cannot stand in for an unpriced stage", () => {
 	// `reconcileSetup` writes the running total of the PRICED stages into `budget.amountCents`, so a
 	// half-priced run carries a non-null project amount. A rule that consulted it first would read
 	// that partial sum as a finished answer.
@@ -361,7 +362,7 @@ Deno.test("a rolled-up project budget cannot stand in for an unpriced stage", ()
 	assertEquals(step(half.steps, "pricing")?.done, false);
 });
 
-Deno.test("a named role's bonus is NOT a primary figure", () => {
+test("a named role's bonus is NOT a primary figure", () => {
 	// It is an amount on top of the ticket price, so a project whose only number is a role bonus has
 	// priced nothing — and must not read as priced.
 	assertEquals(
@@ -390,12 +391,12 @@ Deno.test("a named role's bonus is NOT a primary figure", () => {
 	);
 });
 
-Deno.test("an unpriced stage does not satisfy pricing — null is not zero", () => {
+test("an unpriced stage does not satisfy pricing — null is not zero", () => {
 	// A stage silently defaulted to 0 would tick pricing off with a number nobody typed.
 	assertEquals(step(setupSteps({ ...base, stages: [stage] }), "pricing")?.done, false);
 });
 
-Deno.test("publish reads the lifecycle status, and an absent status is a draft", () => {
+test("publish reads the lifecycle status, and an absent status is a draft", () => {
 	assertEquals(step(setupSteps(base), "publish")?.done, false);
 	assertEquals(step(setupSteps({ ...base, status: "draft" }), "publish")?.done, false);
 	assertEquals(step(setupSteps({ ...base, status: "active" }), "publish")?.done, true);
@@ -405,7 +406,7 @@ Deno.test("publish reads the lifecycle status, and an absent status is a draft",
 
 // #region Completeness
 
-Deno.test("completeness is an integer in 0..100", () => {
+test("completeness is an integer in 0..100", () => {
 	const cases: ProjectSetupStepsInput[] = [
 		base,
 		{ ...base, title: "Rebrand" },
@@ -426,11 +427,11 @@ Deno.test("completeness is an integer in 0..100", () => {
 	}
 });
 
-Deno.test("an empty ladder is 0%, not NaN", () => {
+test("an empty ladder is 0%, not NaN", () => {
 	assertEquals(setupCompleteness([]), 0);
 });
 
-Deno.test("a fully configured project reads 100%", () => {
+test("a fully configured project reads 100%", () => {
 	const steps = setupSteps({
 		...base,
 		title: "Rebrand",
@@ -449,7 +450,7 @@ Deno.test("a fully configured project reads 100%", () => {
 
 // #region The Preview gate
 
-Deno.test("previewReady is EXACTLY every required step done", () => {
+test("previewReady is EXACTLY every required step done", () => {
 	const ready: ProjectSetupStep[] = [
 		{ key: "title", label: "Title", done: true, required: true, hint: "" },
 		{ key: "description", label: "Description", done: false, required: false, hint: "" },
@@ -463,7 +464,7 @@ Deno.test("previewReady is EXACTLY every required step done", () => {
 	assertEquals(previewReady(blocked), false);
 });
 
-Deno.test("an incomplete project can still be previewable — the bar is not the gate", () => {
+test("an incomplete project can still be previewable — the bar is not the gate", () => {
 	// Description, Rules and Publish are optional, so a previewable project reads well short of 100%.
 	const steps = setupSteps({
 		...base,
@@ -474,7 +475,7 @@ Deno.test("an incomplete project can still be previewable — the bar is not the
 	assert(setupCompleteness(steps) < 100);
 });
 
-Deno.test("a titled, priced Direct Deliverable with no roles IS previewable", () => {
+test("a titled, priced Direct Deliverable with no roles IS previewable", () => {
 	// A one-off without milestones: the roles are optional, so the gate waits only on the title and
 	// the price. The bar still reads short of 100% — the row is on the ladder and not done.
 	const steps = setupSteps({
@@ -488,7 +489,7 @@ Deno.test("a titled, priced Direct Deliverable with no roles IS previewable", ()
 	assert(setupCompleteness(steps) < 100);
 });
 
-Deno.test("an UNPRICED Direct Deliverable is still not previewable — relaxing roles did not relax pricing", () => {
+test("an UNPRICED Direct Deliverable is still not previewable — relaxing roles did not relax pricing", () => {
 	const steps = setupSteps({
 		...base,
 		format: "one_off",
@@ -503,7 +504,7 @@ Deno.test("an UNPRICED Direct Deliverable is still not previewable — relaxing 
 
 // #region reconcileSetup
 
-Deno.test("reconcileSetup RE-DERIVES the trio and never believes the caller", () => {
+test("reconcileSetup RE-DERIVES the trio and never believes the caller", () => {
 	// A client that posts completeness: 100 over an empty project must be overruled, not trusted.
 	const forged = {
 		slug: "rebrand",
@@ -521,7 +522,7 @@ Deno.test("reconcileSetup RE-DERIVES the trio and never believes the caller", ()
 	assertEquals(setup.previewReady, previewReady(setup.steps));
 });
 
-Deno.test("reconcileSetup fills a defaulted, coherent setup from nothing", () => {
+test("reconcileSetup fills a defaulted, coherent setup from nothing", () => {
 	const setup = reconcileSetup({});
 	assertEquals(setup.format, "pipeline");
 	assertEquals(setup.structure, "standard");
@@ -536,7 +537,7 @@ Deno.test("reconcileSetup fills a defaulted, coherent setup from nothing", () =>
 	assertEquals(setup.budget.amountCents, null);
 });
 
-Deno.test("a patch carrying one rule does not blank the others", () => {
+test("a patch carrying one rule does not blank the others", () => {
 	const setup = reconcileSetup(
 		{
 			slug: "rebrand",
@@ -552,7 +553,7 @@ Deno.test("a patch carrying one rule does not blank the others", () => {
 	assertEquals(setup.rules.timelinePreset, "sequential");
 });
 
-Deno.test("a patch replaces the stage array wholesale", () => {
+test("a patch replaces the stage array wholesale", () => {
 	// Create/update/remove reconciliation is an identity question answered against the database; two
 	// arrays cannot express it, so the fold must not pretend to merge them.
 	const setup = reconcileSetup(
@@ -563,7 +564,7 @@ Deno.test("a patch replaces the stage array wholesale", () => {
 	assertEquals(setup.stages[0].id, "stage-2");
 });
 
-Deno.test("reconcileSetup agrees with the standalone helpers on the same input", () => {
+test("reconcileSetup agrees with the standalone helpers on the same input", () => {
 	const input: ProjectSetupPatch = {
 		slug: "rebrand",
 		title: "Rebrand",
@@ -596,7 +597,7 @@ function patchOf(over: Partial<ProjectSetupPatch> = {}): ProjectSetupPatch {
 }
 
 // #region Publish intent versus live visibility
-Deno.test("a draft is unlisted whatever its owner intends", () => {
+test("a draft is unlisted whatever its owner intends", () => {
 	// The safety property, and the reason there are two fields at all. `liveVisibilityFor` does not
 	// consult the intent on a draft, does not consult readiness, and cannot be talked out of it by a
 	// payload — so no sequence of saves can put a half-written engagement on Explore.
@@ -605,7 +606,7 @@ Deno.test("a draft is unlisted whatever its owner intends", () => {
 	}
 });
 
-Deno.test("publishing promotes the intent verbatim", () => {
+test("publishing promotes the intent verbatim", () => {
 	assertEquals(liveVisibilityFor("active", "public"), "public");
 	assertEquals(liveVisibilityFor("active", "invite_only"), "invite_only");
 	// And a project pulled back to draft re-hides, rather than staying on Explore under a status that
@@ -613,7 +614,7 @@ Deno.test("publishing promotes the intent verbatim", () => {
 	assertEquals(liveVisibilityFor("draft", "public"), "unlisted");
 });
 
-Deno.test("reconcileSetup re-derives liveVisibility and never folds it from a patch", () => {
+test("reconcileSetup re-derives liveVisibility and never folds it from a patch", () => {
 	const draft = reconcileSetup(patchOf({
 		status: "draft",
 		rules: { ...DEFAULT_PROJECT_RULES, visibility: "public" },
@@ -638,7 +639,7 @@ Deno.test("reconcileSetup re-derives liveVisibility and never folds it from a pa
 	assertEquals(live.liveVisibility, "public");
 });
 
-Deno.test("a created project's intent is public and is not DEFAULT_PROJECT_RULES", () => {
+test("a created project's intent is public and is not DEFAULT_PROJECT_RULES", () => {
 	// Two different defaults for two different situations. `invite_only` is the fallback where nobody
 	// chose anything; `public` expresses the evident intent of someone who just created a project in
 	// order to hire against it. Collapsing them would either hide every new project from the people
@@ -661,7 +662,7 @@ Deno.test("a created project's intent is public and is not DEFAULT_PROJECT_RULES
  * Every assertion here is therefore about AGREEMENT between the two directions, not about either one
  * in isolation.
  */
-Deno.test("each type round-trips through its stored columns", () => {
+test("each type round-trips through its stored columns", () => {
 	for (const type of ProjectTypeChoice.options) {
 		const { format, structure } = columnsForProjectType(type);
 		assertEquals(
@@ -672,7 +673,7 @@ Deno.test("each type round-trips through its stored columns", () => {
 	}
 });
 
-Deno.test("a Task is a one-off with milestones off, and the ONLY one", () => {
+test("a Task is a one-off with milestones off, and the ONLY one", () => {
 	assertEquals(columnsForProjectType("task"), { format: "one_off", structure: "single_task" });
 	assertFalse(hasStages(columnsForProjectType("task").structure));
 	// The other two both carry a stage run. A type that lost its stages would silently take its
@@ -681,7 +682,7 @@ Deno.test("a Task is a one-off with milestones off, and the ONLY one", () => {
 	assert(hasStages(columnsForProjectType("pipeline").structure));
 });
 
-Deno.test("the type control writes the same columns the create payload does", () => {
+test("the type control writes the same columns the create payload does", () => {
 	// One mapping, reached two ways: the settings selector goes through `columnsForProjectType` and
 	// the create write through `createFormatToColumns`. They must not be two implementations.
 	for (const type of ProjectTypeChoice.options) {
@@ -694,7 +695,7 @@ Deno.test("the type control writes the same columns the create payload does", ()
 	}
 });
 
-Deno.test("no type writes the orphaned single_stage shape", () => {
+test("no type writes the orphaned single_stage shape", () => {
 	// `single_stage` was what the retired toggle wrote for a stage-less engagement of either format,
 	// and nothing in the product has a word for a pipeline with no stages. Rows already holding it
 	// still render; nothing may CREATE another.
@@ -707,7 +708,7 @@ Deno.test("no type writes the orphaned single_stage shape", () => {
 	}
 });
 
-Deno.test("a stored shape the selector cannot write still reads as a type", () => {
+test("a stored shape the selector cannot write still reads as a type", () => {
 	// Total over every legacy pair, because the selector renders whatever this returns: a stage-less
 	// one-off is a Task however it was recorded, and a stage-less PIPELINE is still a pipeline —
 	// calling it a Task would state a decision its owner never made.
@@ -719,7 +720,7 @@ Deno.test("a stored shape the selector cannot write still reads as a type", () =
 	assertEquals(projectTypeOf("session", "standard"), null);
 });
 
-Deno.test("a Task is exactly the stored pairs that read as one", () => {
+test("a Task is exactly the stored pairs that read as one", () => {
 	// Every surface that simplifies itself for a Task asks this one question, so it must agree with
 	// `projectTypeOf` on every pair — including the legacy `single_stage` one-off, which reads as a Task
 	// in the settings selector and would otherwise keep a Task's lane on one screen and not the next.
@@ -735,7 +736,7 @@ Deno.test("a Task is exactly the stored pairs that read as one", () => {
 	}
 });
 
-Deno.test("every type has a label and a hint", () => {
+test("every type has a label and a hint", () => {
 	// The maps are what three surfaces render. A member added to the enum without an entry here would
 	// type-check and then paint an empty segment.
 	for (const type of ProjectTypeChoice.options) {
@@ -747,13 +748,13 @@ Deno.test("every type has a label and a hint", () => {
 
 // #region Stage sequencing
 
-Deno.test("a stage may never wait for itself", () => {
+test("a stage may never wait for itself", () => {
 	const stages = [priced("a", 0, 100), priced("b", 1, 100)];
 	assert(wouldCycle(stages, "a", "a"));
 	assertFalse(wouldCycle(stages, "b", "a"));
 });
 
-Deno.test("a cycle is detected however long the chain", () => {
+test("a cycle is detected however long the chain", () => {
 	// a <- b <- c. Pointing `a` at `c` closes the loop, and nothing on the row itself says so.
 	const stages = [
 		{ ...priced("a", 0, 100), startsWithId: null },
@@ -765,7 +766,7 @@ Deno.test("a cycle is detected however long the chain", () => {
 	assertFalse(wouldCycle(stages, "c", "a"));
 });
 
-Deno.test("a graph that ALREADY contains a cycle terminates", () => {
+test("a graph that ALREADY contains a cycle terminates", () => {
 	// Not an optimisation — it is what makes the function total. A legacy row, a concurrent edit or a
 	// hand-written database change can produce this, and a validator that hangs on bad data is worse
 	// than one that rejects it.
@@ -776,7 +777,7 @@ Deno.test("a graph that ALREADY contains a cycle terminates", () => {
 	assertFalse(wouldCycle(stages, "c", "a"));
 });
 
-Deno.test("the predecessor dropdown offers no choice that would close a loop", () => {
+test("the predecessor dropdown offers no choice that would close a loop", () => {
 	const stages = [
 		{ ...priced("a", 0, 100), startsWithId: null },
 		{ ...priced("b", 1, 100), startsWithId: "a" },
@@ -795,21 +796,21 @@ Deno.test("the predecessor dropdown offers no choice that would close a loop", (
 	}
 });
 
-Deno.test("a sequential stage left at the stage above is stored waiting for it, by id (#593)", () => {
+test("a sequential stage left at the stage above is stored waiting for it, by id (#593)", () => {
 	assertEquals(resolveStageStart("sequential", null, "a"), {
 		dependency: "sequential",
 		startsWithId: "a",
 	});
 });
 
-Deno.test("a sequential stage with nothing above it starts with the project (#593)", () => {
+test("a sequential stage with nothing above it starts with the project (#593)", () => {
 	assertEquals(resolveStageStart("sequential", null, null), {
 		dependency: "parallel",
 		startsWithId: null,
 	});
 });
 
-Deno.test("a named predecessor and a parallel stage are stored as they are (#593)", () => {
+test("a named predecessor and a parallel stage are stored as they are (#593)", () => {
 	assertEquals(resolveStageStart("sequential", "b", "a"), {
 		dependency: "sequential",
 		startsWithId: "b",
@@ -820,7 +821,7 @@ Deno.test("a named predecessor and a parallel stage are stored as they are (#593
 	});
 });
 
-Deno.test("the stage guards' codes are the three the database raises, and nothing else (#593)", () => {
+test("the stage guards' codes are the three the database raises, and nothing else (#593)", () => {
 	assertEquals([...STAGE_GUARD_CODES], ["dependency_cycle", "dependency_foreign", "route_foreign"]);
 	for (const code of STAGE_GUARD_CODES) assert(isStageGuardCode(code));
 	for (const other of ["not_allowed", "self_dependency", "", null, undefined, 3]) {
@@ -831,7 +832,7 @@ Deno.test("the stage guards' codes are the three the database raises, and nothin
 
 // #region The budget roll-up
 
-Deno.test("a one-off's project budget is the sum of its milestone fees", () => {
+test("a one-off's project budget is the sum of its milestone fees", () => {
 	const setup = reconcileSetup(patchOf({
 		format: "one_off",
 		structure: "one_off",
@@ -840,7 +841,7 @@ Deno.test("a one-off's project budget is the sum of its milestone fees", () => {
 	assertEquals(setup.budget.amountCents, 250_00);
 });
 
-Deno.test("a PIPELINE's budget is never the sum of its stage prices", () => {
+test("a PIPELINE's budget is never the sum of its stage prices", () => {
 	// A pipeline stage's price is a per-TICKET rate over a stage that may run fifty tickets, so the
 	// sum is the cost of nothing — and `budget_amount_cents` is what the feed card and the public
 	// listing read. Rolling it up here would advertise a figure nobody is being charged.
@@ -852,7 +853,7 @@ Deno.test("a PIPELINE's budget is never the sum of its stage prices", () => {
 	assertEquals(setup.budget.amountCents, null);
 });
 
-Deno.test("a session's budget is not rolled up either — its price is one sitting's rate", () => {
+test("a session's budget is not rolled up either — its price is one sitting's rate", () => {
 	const setup = reconcileSetup(patchOf({
 		format: "session",
 		stages: [priced("s1", 0, 60_00)],
@@ -860,7 +861,7 @@ Deno.test("a session's budget is not rolled up either — its price is one sitti
 	assertEquals(setup.budget.amountCents, null);
 });
 
-Deno.test("an unpriced run keeps whatever budget it had rather than being blanked", () => {
+test("an unpriced run keeps whatever budget it had rather than being blanked", () => {
 	// Clearing it would discard a figure the create modal legitimately collected before any stage
 	// existed, on the way to storing nothing in its place.
 	const setup = reconcileSetup(patchOf({
@@ -872,7 +873,7 @@ Deno.test("an unpriced run keeps whatever budget it had rather than being blanke
 	assertEquals(setup.budget.amountCents, 900_00);
 });
 
-Deno.test("a role-staffed engagement keeps its typed amount — it has no stages to sum", () => {
+test("a role-staffed engagement keeps its typed amount — it has no stages to sum", () => {
 	const setup = reconcileSetup(patchOf({
 		structure: "single_task",
 		budget: { ...DEFAULT_PROJECT_BUDGET, amountCents: 400_00 },
@@ -882,7 +883,7 @@ Deno.test("a role-staffed engagement keeps its typed amount — it has no stages
 	assertEquals(setup.budget.amountCents, 400_00);
 });
 
-Deno.test("the roll-up leaves the currency and the type alone", () => {
+test("the roll-up leaves the currency and the type alone", () => {
 	const setup = reconcileSetup(patchOf({
 		format: "one_off",
 		structure: "one_off",
@@ -911,7 +912,7 @@ const staffed = (id: string, order: number, count: number) => ({
 	onboardedCount: count,
 });
 
-Deno.test("nobody onboarded leaves every term editable", () => {
+test("nobody onboarded leaves every term editable", () => {
 	const stages = [staffed("s1", 0, 0), staffed("s2", 1, 0)];
 	const input = { structure: "standard" as const, onboardedCount: 0 };
 	assertFalse(projectOnboarded(input));
@@ -920,7 +921,7 @@ Deno.test("nobody onboarded leaves every term editable", () => {
 	assertEquals(lockedStagePriceIds(input, stages).size, 0);
 });
 
-Deno.test("the price lock is PER STAGE, not per project", () => {
+test("the price lock is PER STAGE, not per project", () => {
 	// The whole reason it returns a set. A run whose second milestone has been staffed must still be
 	// priceable at its fourth, or staffing one stage freezes the engagement's remaining commercials.
 	const stages = [staffed("s1", 0, 2), staffed("s2", 1, 0), staffed("s3", 2, 1)];
@@ -928,14 +929,14 @@ Deno.test("the price lock is PER STAGE, not per project", () => {
 	assertEquals([...locked].sort(), ["s1", "s3"]);
 });
 
-Deno.test("the SHAPE locks on the project total, even when one stage is empty", () => {
+test("the SHAPE locks on the project total, even when one stage is empty", () => {
 	// Distinct from the rule above and deliberately coarser: turning a staffed pipeline flat, or
 	// switching its format, strands every provider hired onto any stage — so it is the project's
 	// count that decides, never an individual stage's.
 	assert(shapeLocked({ onboardedCount: 1 }));
 });
 
-Deno.test("a FLAT engagement locks its root stage on the PROJECT's count", () => {
+test("a FLAT engagement locks its root stage on the PROJECT's count", () => {
 	// A flat project's root stage IS the engagement — `pricedStages` collects only that one and
 	// `fn_hold_ticket_escrow` reads its price — so anybody hired anywhere was hired against it, even
 	// though the stage row itself carries no assignment of its own.
@@ -944,7 +945,7 @@ Deno.test("a FLAT engagement locks its root stage on the PROJECT's count", () =>
 	assertEquals([...locked], ["root"]);
 });
 
-Deno.test("a FLAT engagement still locks a hidden stage that has its own providers", () => {
+test("a FLAT engagement still locks a hidden stage that has its own providers", () => {
 	// Turning stages off does not delete the rows a staged run left behind — their tickets and escrow
 	// hang off them — so a stage the Details section never renders can still be staffed, and the write
 	// path must refuse a price change on it rather than let it be repriced out of sight.
@@ -953,7 +954,7 @@ Deno.test("a FLAT engagement still locks a hidden stage that has its own provide
 	assertEquals([...locked].sort(), ["hidden", "root"]);
 });
 
-Deno.test("a role-staffed engagement locks its project amount and no stage", () => {
+test("a role-staffed engagement locks its project amount and no stage", () => {
 	// Its figure lives on the project row, because `single_task` is the one structure with no stage to
 	// carry a price. Locking a stage there would freeze a control the form does not render.
 	const input = { structure: "single_task" as const, onboardedCount: 1 };
@@ -961,7 +962,7 @@ Deno.test("a role-staffed engagement locks its project amount and no stage", () 
 	assertEquals(lockedStagePriceIds(input, [staffed("s1", 0, 3)]).size, 0);
 });
 
-Deno.test("a staged engagement never locks the project amount", () => {
+test("a staged engagement never locks the project amount", () => {
 	// The Budget section does not render for it, and on a milestone run the amount is DERIVED from the
 	// stage fees — so a lock there would freeze a number nobody types and fight the roll-up.
 	assertFalse(projectPriceLocked({ structure: "standard", onboardedCount: 5 }));
@@ -969,7 +970,7 @@ Deno.test("a staged engagement never locks the project amount", () => {
 	assertFalse(projectPriceLocked({ structure: "single_stage", onboardedCount: 5 }));
 });
 
-Deno.test("the lock reason names what the reader can actually see", () => {
+test("the lock reason names what the reader can actually see", () => {
 	// A flat project has its stage list switched off, so explaining its frozen price by naming a stage
 	// points at something absent from the page.
 	assertEquals(priceLockReasonFor("standard"), STAGE_PRICE_LOCK_REASON);
@@ -978,7 +979,7 @@ Deno.test("the lock reason names what the reader can actually see", () => {
 	assertEquals(priceLockReasonFor("single_task"), PROJECT_PRICE_LOCK_REASON);
 });
 
-Deno.test("an assignment status nobody recognised counts as onboarded", () => {
+test("an assignment status nobody recognised counts as onboarded", () => {
 	// The deny-list's whole direction. `stage_assignments.status` is free text with no CHECK, so a
 	// value added tomorrow must LOCK: over-locking withholds an edit somebody can ask about, and
 	// under-locking reprices agreed work with nothing on screen to reveal it.
@@ -991,7 +992,7 @@ Deno.test("an assignment status nobody recognised counts as onboarded", () => {
 	assert(countsAsOnboarded("completed"));
 });
 
-Deno.test("the two states where no agreement was ever reached do not lock", () => {
+test("the two states where no agreement was ever reached do not lock", () => {
 	assertFalse(countsAsOnboarded("declined"));
 	// Decision #80 parks a blueprint-instantiated row here and documents it as the state where nobody
 	// is committed to anything — counting it would price-lock a draft from birth.
@@ -999,7 +1000,7 @@ Deno.test("the two states where no agreement was ever reached do not lock", () =
 	assertEquals([...ONBOARDED_ASSIGNMENT_EXCLUDED].sort(), ["declined", "pending_funding"]);
 });
 
-Deno.test("reconcileSetup re-grafts stage counts from the base and ignores the patch", () => {
+test("reconcileSetup re-grafts stage counts from the base and ignores the patch", () => {
 	// The un-forgeability property. A payload that asserted `onboardedCount: 0` would be unlocking the
 	// very field it is trying to change, in the one function every surface derives its locks from.
 	const setup = reconcileSetup(
@@ -1012,7 +1013,7 @@ Deno.test("reconcileSetup re-grafts stage counts from the base and ignores the p
 	assertEquals(setup.stages[0].unitPriceCents, 1);
 });
 
-Deno.test("a stage the base does not know has onboarded nobody", () => {
+test("a stage the base does not know has onboarded nobody", () => {
 	// A stage added a moment ago cannot be carrying providers, and reading `undefined` as anything but
 	// zero would lock a brand new row on its first render.
 	const setup = reconcileSetup(
@@ -1032,17 +1033,17 @@ Deno.test("a stage the base does not know has onboarded nobody", () => {
  * and each of these pins one of them, because a fix written against either alone leaves the other
  * shipping a dead control.
  */
-Deno.test("a run with two or more stages asks about timing", () => {
+test("a run with two or more stages asks about timing", () => {
 	assert(stageTimingApplies("standard", [priced("a", 0, 1), priced("b", 1, 1)]));
 	assert(stageTimingApplies("one_off", [priced("a", 0, 1), priced("b", 1, 1)]));
 });
 
-Deno.test("one stage has nothing to be sequenced against", () => {
+test("one stage has nothing to be sequenced against", () => {
 	assertFalse(stageTimingApplies("standard", [priced("only", 0, 1)]));
 	assertFalse(stageTimingApplies("standard", []));
 });
 
-Deno.test("a structure that does not use stages never asks, however many rows it kept", () => {
+test("a structure that does not use stages never asks, however many rows it kept", () => {
 	// The case a row count alone gets wrong. Turning stages OFF leaves the old rows in place — deleting
 	// them would destroy their tickets and submissions — so this shape routinely carries several while
 	// the surface speaks about one, and it has no sequence for any of them to sit in.
@@ -1051,7 +1052,7 @@ Deno.test("a structure that does not use stages never asks, however many rows it
 	assertFalse(stageTimingApplies("single_task", leftovers));
 });
 
-Deno.test("stage timing tracks the project type in both directions", () => {
+test("stage timing tracks the project type in both directions", () => {
 	// Read through the type mapping rather than against literals, so the predicate and the selector
 	// that drives it cannot drift apart: whatever structure a type produces is the one tested.
 	const stages = [priced("a", 0, 1), priced("b", 1, 1)];
@@ -1062,7 +1063,7 @@ Deno.test("stage timing tracks the project type in both directions", () => {
 	assertFalse(stageTimingApplies("single_stage", stages));
 });
 
-Deno.test("stage timing agrees with hasStages wherever hasStages has an opinion", () => {
+test("stage timing agrees with hasStages wherever hasStages has an opinion", () => {
 	// Not a restatement: it pins that the count is the ONLY thing this adds. If the two ever disagree
 	// on a multi-stage run, one of them has grown a rule the other does not know about.
 	const many = [priced("a", 0, 1), priced("b", 1, 1)];
@@ -1073,7 +1074,7 @@ Deno.test("stage timing agrees with hasStages wherever hasStages has an opinion"
 // #endregion
 
 // #region Personal projects (Decision #192)
-Deno.test("setupSteps: a personal project's ladder has no pricing, roles, terms or publish rung", () => {
+test("setupSteps: a personal project's ladder has no pricing, roles, terms or publish rung", () => {
 	const keys = setupSteps({ ...base, personal: true }).map((s) => s.key);
 	for (const dropped of ["pricing", "roles", "rules", "publish"]) {
 		assertFalse(keys.includes(dropped as ProjectSetupStep["key"]), dropped);
@@ -1082,7 +1083,7 @@ Deno.test("setupSteps: a personal project's ladder has no pricing, roles, terms 
 	assert(setupSteps(base).some((s) => s.key === "pricing"), "an ordinary project keeps its pricing rung");
 });
 
-Deno.test("reconcileSetup: personal comes from the base alone — a patch cannot switch it", () => {
+test("reconcileSetup: personal comes from the base alone — a patch cannot switch it", () => {
 	const personal = reconcileSetup({ ...patchOf(), personal: true });
 	assertEquals(personal.personal, true);
 	assertEquals(reconcileSetup(patchOf(), { personal: true }).personal, false);

@@ -1,4 +1,6 @@
 import { assert } from "@std/assert";
+import { test } from "@projective/testing";
+import { readFile } from "node:fs/promises";
 
 /**
  * Pins RED WP4 (audit SC-1, SC-2; U-02, U-03, U-05–U-08, U-10, U-13–U-16): every money-path choice and
@@ -14,7 +16,7 @@ import { assert } from "@std/assert";
 const features = new URL("../features/", import.meta.url);
 
 async function read(path: string): Promise<string> {
-	return (await Deno.readTextFile(new URL(path, features))).replace(/\r\n/g, "\n");
+	return (await readFile(new URL(path, features), "utf8")).replace(/\r\n/g, "\n");
 }
 
 /** What no file in a group may contain, with the reason the gate names when one does. */
@@ -76,7 +78,7 @@ const GATES: ReadonlyArray<readonly [string, readonly Ban[]]> = [
 ];
 
 for (const [path, bans] of GATES) {
-	Deno.test(`${path} draws its choices through @projective/ui`, async () => {
+	test(`${path} draws its choices through @projective/ui`, async () => {
 		const source = await read(path);
 		for (const ban of bans) {
 			const at = source.search(ban.pattern);

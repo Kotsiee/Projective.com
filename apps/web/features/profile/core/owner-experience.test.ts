@@ -11,6 +11,7 @@ import {
 	rowErrors,
 	saveRowPatch,
 } from "./owner-experience.ts";
+import { test } from "@projective/testing";
 
 const ROLE_A = "11111111-1111-4111-8111-111111111111";
 const ROLE_B = "22222222-2222-4222-8222-222222222222";
@@ -77,7 +78,7 @@ function model(): ProfileEditModel {
 	};
 }
 
-Deno.test("a block sends only the field it changed", () => {
+test("a block sends only the field it changed", () => {
 	assertEquals(blockPatch(model(), { headline: "Brand designer" }), {});
 	assertEquals(blockPatch(model(), { headline: "Identity designer" }), {
 		headline: "Identity designer",
@@ -85,13 +86,13 @@ Deno.test("a block sends only the field it changed", () => {
 	assertEquals(blockPatch(model(), { city: " Paris " }), { city: "Paris" });
 });
 
-Deno.test("a block outside the kind's sections sends nothing", () => {
+test("a block outside the kind's sections sends nothing", () => {
 	const team = { ...model(), kind: "team" as const, ownerType: "team" as const };
 	team.sections = { ...team.sections, skills: false };
 	assertEquals(blockPatch(team, { skills: ["x"] }), {});
 });
 
-Deno.test("the visitor's rows come from the stored model, with the read's logos", () => {
+test("the visitor's rows come from the stored model, with the read's logos", () => {
 	const entries = entriesOf(
 		model(),
 		logosOf({
@@ -124,7 +125,7 @@ Deno.test("the visitor's rows come from the stored model, with the read's logos"
 });
 
 // #region Months
-Deno.test("a role's months reach the visitor's row; a current role reads no end month", () => {
+test("a role's months reach the visitor's row; a current role reads no end month", () => {
 	const m = model();
 	m.experience = [
 		{ ...m.experience[0], startMonth: 3, endMonth: 7 },
@@ -135,7 +136,7 @@ Deno.test("a role's months reach the visitor's row; a current role reads no end 
 	assertEquals([ended.startMonth, ended.end, ended.endMonth], [1, "2020", 6]);
 });
 
-Deno.test("a year-only role reads no months, whether the model holds null or nothing", () => {
+test("a year-only role reads no months, whether the model holds null or nothing", () => {
 	const m = model();
 	m.experience = [{ ...m.experience[1], startMonth: null, endMonth: null }, m.experience[1]];
 	for (const row of entriesOf(m, new Map()).experience) {
@@ -143,13 +144,13 @@ Deno.test("a year-only role reads no months, whether the model holds null or not
 	}
 });
 
-Deno.test("a new role starts with no months", () => {
+test("a new role starts with no months", () => {
 	const blank = blankDraft("experience");
 	if (blank.ledger !== "experience") throw new Error("blank draft ledger");
 	assertEquals([blank.row.startMonth, blank.row.endMonth], [null, null]);
 });
 
-Deno.test("editing a role's months sends them, and the untouched rows send null months", () => {
+test("editing a role's months sends them, and the untouched rows send null months", () => {
 	const patch = saveRowPatch(model(), {
 		ledger: "experience",
 		row: { ...model().experience[1], startMonth: 9, endMonth: 4 },
@@ -160,7 +161,7 @@ Deno.test("editing a role's months sends them, and the untouched rows send null 
 	);
 });
 
-Deno.test("marking a role current drops its end month with its end year", () => {
+test("marking a role current drops its end month with its end year", () => {
 	const patch = saveRowPatch(model(), {
 		ledger: "experience",
 		row: { ...model().experience[1], startMonth: 9, endMonth: 4, isCurrent: true },
@@ -173,7 +174,7 @@ Deno.test("marking a role current drops its end month with its end year", () => 
 });
 // #endregion
 
-Deno.test("editing one row sends the whole list with the row replaced in place", () => {
+test("editing one row sends the whole list with the row replaced in place", () => {
 	const patch = saveRowPatch(model(), {
 		ledger: "experience",
 		row: {
@@ -191,7 +192,7 @@ Deno.test("editing one row sends the whole list with the row replaced in place",
 	]]);
 });
 
-Deno.test("adding appends a row with no id, at the index a refusal will name", () => {
+test("adding appends a row with no id, at the index a refusal will name", () => {
 	const m = model();
 	const blank = blankDraft("experience");
 	if (blank.ledger !== "experience") throw new Error("blank draft ledger");
@@ -204,7 +205,7 @@ Deno.test("adding appends a row with no id, at the index a refusal will name", (
 	assertEquals(appendIndex(m, "experience"), 2);
 });
 
-Deno.test("removing drops the row and keeps the platform's verified claim off the wire", () => {
+test("removing drops the row and keeps the platform's verified claim off the wire", () => {
 	assertEquals(removeRowPatch(model(), "experience", ROLE_A).experience?.map((e) => e.id), [
 		ROLE_B,
 	]);
@@ -217,7 +218,7 @@ Deno.test("removing drops the row and keeps the platform's verified claim off th
 	assertEquals("verified" in (certs.certifications?.[0] ?? {}), false);
 });
 
-Deno.test("a refusal is re-keyed to the row's own fields", () => {
+test("a refusal is re-keyed to the row's own fields", () => {
 	assertEquals(
 		rowErrors(
 			{ "experience.1.role": "Too long", "experience.1": "Check it", "education.1.school": "x" },

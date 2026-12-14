@@ -27,6 +27,7 @@ import {
 	sanitiseOffer,
 	SCOPE_MAX,
 } from "./offer-model.ts";
+import { test } from "@projective/testing";
 
 const ONE_OFF: OneOffOffer = {
 	archetype: "one_off",
@@ -36,7 +37,7 @@ const ONE_OFF: OneOffOffer = {
 	teamRoles: [],
 };
 
-Deno.test("list ops respect caps and leave out-of-range moves alone", () => {
+test("list ops respect caps and leave out-of-range moves alone", () => {
 	const list = ["a", "b", "c"];
 	assertStrictEquals(addItem(list, "d", 3), list);
 	assertEquals(addItem(list, "d", 4), ["a", "b", "c", "d"]);
@@ -46,7 +47,7 @@ Deno.test("list ops respect caps and leave out-of-range moves alone", () => {
 	assertStrictEquals(moveItem(list, 0, 5), list);
 });
 
-Deno.test("checklist: Enter opens a row below, Backspace on an empty row removes it", () => {
+test("checklist: Enter opens a row below, Backspace on an empty row removes it", () => {
 	assertEquals(checklistKey(["a", "b"], 0, "Enter", SCOPE_MAX), {
 		lines: ["a", "", "b"],
 		focus: 1,
@@ -65,7 +66,7 @@ Deno.test("checklist: Enter opens a row below, Backspace on an empty row removes
 	assertEquals(checklistKey(["a"], 0, "x", SCOPE_MAX), null);
 });
 
-Deno.test("sanitiseOffer drops empty rows and trims, and the result parses", () => {
+test("sanitiseOffer drops empty rows and trims, and the result parses", () => {
 	const clean = sanitiseOffer(ONE_OFF);
 	assert(clean.archetype === "one_off");
 	assertEquals(clean.scope, ["Two logo concepts", "Source files"]);
@@ -73,7 +74,7 @@ Deno.test("sanitiseOffer drops empty rows and trims, and the result parses", () 
 	assertEquals(cleanLines(["  ", "x "]), ["x"]);
 });
 
-Deno.test("offerProblem names an unnamed milestone, stage or role in its own words", () => {
+test("offerProblem names an unnamed milestone, stage or role in its own words", () => {
 	const unnamedMilestone: OneOffOffer = {
 		...ONE_OFF,
 		milestones: [newMilestone(1, "Milestone"), { ...newMilestone(2, "Milestone"), name: "  " }],
@@ -92,7 +93,7 @@ Deno.test("offerProblem names an unnamed milestone, stage or role in its own wor
 	assertEquals(offerProblem(ONE_OFF), null);
 });
 
-Deno.test("offerProblem holds a tiered stage whose own prices are out of order, and only a tiered one", () => {
+test("offerProblem holds a tiered stage whose own prices are out of order, and only a tiered one", () => {
 	const inverted = { ...newMilestone(1, "Stage"), priceCents: 10_000, lowPriceCents: 12_000 };
 	const tiered: PipelineOffer = {
 		archetype: "pipeline",
@@ -109,7 +110,7 @@ Deno.test("offerProblem holds a tiered stage whose own prices are out of order, 
 	assertEquals(offerProblem({ ...tiered, stages: [ordered] }), null);
 });
 
-Deno.test("problemRow places a problem on its row and names the field", () => {
+test("problemRow places a problem on its row and names the field", () => {
 	const problem = { path: "milestones.1.name", message: "Name milestone 2." };
 	assertEquals(problemRow(problem, "milestones"), {
 		index: 1,
@@ -126,12 +127,12 @@ Deno.test("problemRow places a problem on its row and names the field", () => {
 	assertEquals(problemRow(null, "milestones"), null);
 });
 
-Deno.test("offerProblem falls back to the schema for anything else", () => {
+test("offerProblem falls back to the schema for anything else", () => {
 	const tooLong: ListingOffer = { ...ONE_OFF, turnaroundDays: 400 };
 	assertEquals(offerProblem(tooLong)?.path, "turnaroundDays");
 });
 
-Deno.test("deliveryLabel follows the offer and stays silent where the offer decides nothing", () => {
+test("deliveryLabel follows the offer and stays silent where the offer decides nothing", () => {
 	assertEquals(deliveryLabel(ONE_OFF), "5-day delivery");
 	assertEquals(deliveryLabel({ ...ONE_OFF, turnaroundDays: null }), null);
 	assertEquals(
@@ -151,7 +152,7 @@ Deno.test("deliveryLabel follows the offer and stays silent where the offer deci
 	);
 });
 
-Deno.test("normaliseSessionPlan keeps one entry per sitting, drops trailing blanks, and empties a rolling offer", () => {
+test("normaliseSessionPlan keeps one entry per sitting, drops trailing blanks, and empties a rolling offer", () => {
 	const plan = [
 		{ title: " Discovery ", description: "" },
 		{ title: "", description: "" },
@@ -167,14 +168,14 @@ Deno.test("normaliseSessionPlan keeps one entry per sitting, drops trailing blan
 	assertEquals(normaliseSessionPlan({ count: 4, plan, rolling: true }), []);
 });
 
-Deno.test("nearestStop snaps a stored turnaround onto the slider's stops", () => {
+test("nearestStop snaps a stored turnaround onto the slider's stops", () => {
 	assertEquals(nearestStop(4), 3);
 	assertEquals(nearestStop(6), 5);
 	assertEquals(nearestStop(90), 30);
 	assertEquals(nearestStop(14), 14);
 });
 
-Deno.test("attachments: one row per file, extension-derived labels, uuid-only file ids", () => {
+test("attachments: one row per file, extension-derived labels, uuid-only file ids", () => {
 	const zip = attachmentOf({
 		id: "0b5f7c62-8e3b-4bd2-9f53-1f2b8a7c9d10",
 		name: "Brand kit",
@@ -200,7 +201,7 @@ Deno.test("attachments: one row per file, extension-derived labels, uuid-only fi
 	assertEquals(bytesLabel(512), "512 B");
 });
 
-Deno.test("LICENCE_SUMMARY never tells a seller a licence covers client work the buyer's terms deny (Decision #540 (A))", () => {
+test("LICENCE_SUMMARY never tells a seller a licence covers client work the buyer's terms deny (Decision #540 (A))", () => {
 	for (const key of ["personal", "commercial", "extended"] as const) {
 		const clientWork = licenceTerms(key, false).permissions.find((p) =>
 			p.label === "Use in client deliverables"

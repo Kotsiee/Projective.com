@@ -3,6 +3,7 @@ import { type FeeTaxClaim, platformFeeFor } from "@projective/types/finance";
 import { calculateTax, quoteOf, type TaxCalculationInput } from "./checkout-tax.ts";
 import { feeTaxRecord, type FeeTaxRecordArgs, feeTaxRequest } from "./fee-tax.ts";
 import { type FeeTaxDeps, feeStatementBlocks, sweepFeeTaxes } from "./FeeTaxBackendService.ts";
+import { test } from "@projective/testing";
 
 /**
  * The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). Tax-inclusive:
@@ -85,7 +86,7 @@ function deps(claims: FeeTaxClaim[], rate: number, where = "United Kingdom", tax
 	return { d, calls };
 }
 
-Deno.test("LG8 step 1: a GB consumer's 5% fee on a £100 release holds its tax inside the £5; the payout is unchanged", async () => {
+test("LG8 step 1: a GB consumer's 5% fee on a £100 release holds its tax inside the £5; the payout is unchanged", async () => {
 	const fee = platformFeeFor(10_000, 500);
 	assertEquals(fee, 500);
 	const payout = 10_000 - fee;
@@ -101,20 +102,20 @@ Deno.test("LG8 step 1: a GB consumer's 5% fee on a £100 release holds its tax i
 	assertEquals(10_000 - fee, payout, "the payout is still £95");
 });
 
-Deno.test("LG8: with the switch off nothing is requested, so the job calculates and records nothing", async () => {
+test("LG8: with the switch off nothing is requested, so the job calculates and records nothing", async () => {
 	const { d, calls } = deps([], 20);
 	const run = await sweepFeeTaxes(20, d);
 	assertEquals(run.claimed, 0);
 	assertEquals([calls.calculated.length, calls.recorded.length], [0, 0]);
 });
 
-Deno.test("LG8: with no tax code chosen the job claims nothing and says why", async () => {
+test("LG8: with no tax code chosen the job claims nothing and says why", async () => {
 	const { d, calls } = deps([claim({ country: "GB" })], 20, "United Kingdom", "VAT", null);
 	assertEquals(await sweepFeeTaxes(20, d), { claimed: 0, recorded: 0, notDue: 0, unlocated: 0, failed: 0, skipped: "tax_code_missing" });
 	assertEquals(calls.calculated.length, 0);
 });
 
-Deno.test("LG8: an EU business with a VAT ID is a reverse charge: no tax inside the fee", async () => {
+test("LG8: an EU business with a VAT ID is a reverse charge: no tax inside the fee", async () => {
 	const { d, calls } = deps([claim({ country: "Ireland", taxId: "IE 6388047V" }, 500, "EUR")], 0, "Ireland");
 	const run = await sweepFeeTaxes(20, d);
 	assertEquals([run.recorded, run.notDue], [0, 1]);
@@ -123,14 +124,14 @@ Deno.test("LG8: an EU business with a VAT ID is a reverse charge: no tax inside 
 	assertEquals([rec.p_tax_minor, rec.p_reverse_charge, rec.p_country, rec.p_tax_id], [0, true, "IE", "IE6388047V"]);
 });
 
-Deno.test("LG8: a US freelancer is located by state and postcode, and the tax is what Stripe returns inside the fee", async () => {
+test("LG8: a US freelancer is located by state and postcode, and the tax is what Stripe returns inside the fee", async () => {
 	const { d, calls } = deps([claim({ country: "US", state: "WA", city: "Seattle", postcode: "98109" }, 500, "USD")], 10.55, "Washington", "Sales Tax");
 	await sweepFeeTaxes(20, d);
 	assertEquals([calls.calculated[0].customer.state, calls.calculated[0].customer.postcode], ["WA", "98109"]);
 	assertEquals([calls.recorded[0].p_tax_minor, calls.recorded[0].p_rate_percent], [48, 10.55]);
 });
 
-Deno.test("LG8: no billing country is unlocated; a Stripe failure backs off and the rest still run", async () => {
+test("LG8: no billing country is unlocated; a Stripe failure backs off and the rest still run", async () => {
 	const located = claim({ country: "GB" });
 	const lost = { ...claim({ country: null }), id: "33333333-3333-4333-8333-333333333333" };
 	const failing = { ...claim({ country: "GB" }), id: "44444444-4444-4444-8444-444444444444" };
@@ -143,7 +144,7 @@ Deno.test("LG8: no billing country is unlocated; a Stripe failure backs off and 
 	assertEquals([calls.unlocated, calls.failed], [[lost.id], [failing.id]]);
 });
 
-Deno.test("LG8: CK4's calculation sends a fee line tax-inclusive, and a checkout line still exclusive", async () => {
+test("LG8: CK4's calculation sends a fee line tax-inclusive, and a checkout line still exclusive", async () => {
 	const sent: { line_items: { tax_behavior: string }[] }[] = [];
 	const stripe = {
 		tax: {
@@ -168,7 +169,7 @@ Deno.test("LG8: CK4's calculation sends a fee line tax-inclusive, and a checkout
 	assertEquals(feeTaxRecord(claim({ country: "GB" }), request, quote, TAX_CODE).p_tax_minor, 83);
 });
 
-Deno.test("LG8: the fee statement names Projective as supplier, pending, and each fee with the tax inside it", () => {
+test("LG8: the fee statement names Projective as supplier, pending, and each fee with the tax inside it", () => {
 	const text = JSON.stringify(feeStatementBlocks({
 		ownerType: "user",
 		ownerId: "22222222-2222-4222-8222-222222222222",

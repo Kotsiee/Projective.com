@@ -27,6 +27,8 @@ import {
 import { headerBand, headerFilledCount } from "./header-model.ts";
 import { rigFilledCount, rigModel } from "./rig-model.ts";
 import { importWithoutGlyphs } from "./registry-import.testing.ts";
+import { test } from "@projective/testing";
+import { readFileSync } from "node:fs";
 
 /**
  * The Settings module (Teams work order C6): Identity · Visibility · Lifecycle, and the ONE lifecycle
@@ -74,7 +76,7 @@ function input(overrides: Partial<SettingsInput> = {}): SettingsInput {
 // #endregion
 
 // #region The control set
-Deno.test("settings: the lifecycle control per (status, capabilities, blockers)", () => {
+test("settings: the lifecycle control per (status, capabilities, blockers)", () => {
 	const cases: [WorkspaceStatus, readonly WorkspaceCapability[], ArchiveBlocker[], string][] = [
 		["draft", OWNER, [], "archive"],
 		["draft", OWNER, [ESCROW], "blocked"],
@@ -100,7 +102,7 @@ Deno.test("settings: the lifecycle control per (status, capabilities, blockers)"
 	}
 });
 
-Deno.test("settings: a team with a held escrow shows the blocker, not the button", () => {
+test("settings: a team with a held escrow shows the blocker, not the button", () => {
 	const model = settingsModel(input({ archiveBlockers: [ESCROW] }));
 	const control = model.lifecycle.control;
 	assert(control.kind === "blocked");
@@ -132,7 +134,7 @@ Deno.test("settings: a team with a held escrow shows the blocker, not the button
 	assertEquals(band.menu.archive, false);
 });
 
-Deno.test("settings: live work points at Projects, in the server's order, counted", () => {
+test("settings: live work points at Projects, in the server's order, counted", () => {
 	const control = lifecycleControl(input({ archiveBlockers: [ESCROW, LIVE] }));
 	assert(control.kind === "blocked");
 	assertEquals(control.blockers.map((b) => b.code), ["escrow_held", "live_assignments"]);
@@ -146,7 +148,7 @@ Deno.test("settings: live work points at Projects, in the server's order, counte
 	});
 });
 
-Deno.test("settings: Archive is the danger control with a confirm that says where a restore lands", () => {
+test("settings: Archive is the danger control with a confirm that says where a restore lands", () => {
 	const active = lifecycleControl(input());
 	assert(active.kind === "archive");
 	assertEquals(active.label, "Archive team…");
@@ -161,7 +163,7 @@ Deno.test("settings: Archive is the danger control with a confirm that says wher
 	);
 });
 
-Deno.test("settings: a draft's Archive is worded for a draft — it never took work", () => {
+test("settings: a draft's Archive is worded for a draft — it never took work", () => {
 	// The status door archives a draft (`set_workspace_status`), so the control stays; but a draft
 	// never applied (the apply doors refuse a team that is not active, #228 (E)), so nothing it says
 	// may claim it stops taking work.
@@ -184,7 +186,7 @@ Deno.test("settings: a draft's Archive is worded for a draft — it never took w
 	assert(!/taking new work|active teams/.test(said), said);
 });
 
-Deno.test("settings: a refusal that raced the read replaces the Archive control — never a button that fails again", () => {
+test("settings: a refusal that raced the read replaces the Archive control — never a button that fails again", () => {
 	// The read said nothing blocks it; the archive came back refused naming both codes.
 	const raced = lifecycleControl(input({ raced: ["escrow_held", "live_assignments"] }));
 	assert(raced.kind === "blocked", "the raced codes stand in for the button");
@@ -223,7 +225,7 @@ Deno.test("settings: a refusal that raced the read replaces the Archive control 
 	assertEquals(settingsBodyFilledCount(settingsModel(input({ raced: ["escrow_held"] }))), 0);
 });
 
-Deno.test("settings: Restore names its target, as the server decides it (#250 (c))", () => {
+test("settings: Restore names its target, as the server decides it (#250 (c))", () => {
 	const target = (restoreTarget: RestoreTarget | null) =>
 		lifecycleControl(input({ status: "archived", restoreTarget }));
 	assertEquals(target("active"), {
@@ -248,7 +250,7 @@ Deno.test("settings: Restore names its target, as the server decides it (#250 (c
 // #endregion
 
 // #region One filled control per region
-Deno.test("settings: Publish is the header band's ONE filled action, only while draft, only for manage_settings", () => {
+test("settings: Publish is the header band's ONE filled action, only while draft, only for manage_settings", () => {
 	for (const status of STATUSES) {
 		const sets: (readonly WorkspaceCapability[])[] = [OWNER, ADMIN, SETTINGS_ONLY, [
 			"edit_profile",
@@ -268,7 +270,7 @@ Deno.test("settings: Publish is the header band's ONE filled action, only while 
 	);
 });
 
-Deno.test("settings: one filled control per region — band (Publish), body (Restore), rig (Save)", () => {
+test("settings: one filled control per region — band (Publish), body (Restore), rig (Save)", () => {
 	for (const status of STATUSES) {
 		for (const capabilities of [OWNER, ADMIN, SETTINGS_ONLY]) {
 			for (const archiveBlockers of [[], [ESCROW]]) {
@@ -315,7 +317,7 @@ Deno.test("settings: one filled control per region — band (Publish), body (Res
 // #endregion
 
 // #region Identity and visibility
-Deno.test("settings: the handle is read-only and says why; the name edits with edit_profile", () => {
+test("settings: the handle is read-only and says why; the name edits with edit_profile", () => {
 	const owner = settingsModel(input());
 	assertEquals(owner.identity, {
 		editable: true,
@@ -327,14 +329,14 @@ Deno.test("settings: the handle is read-only and says why; the name edits with e
 	assertEquals([settingsOnly.identity.editable, settingsOnly.visibility.editable], [false, false]);
 });
 
-Deno.test("settings: a name is judged as org.update_workspace judges it", () => {
+test("settings: a name is judged as org.update_workspace judges it", () => {
 	assertEquals(nameError("North Loop"), null);
 	assertEquals(nameError("  N "), "Give it a name of at least 2 characters.");
 	assertEquals(nameError("x".repeat(81)), "Keep the name to 80 characters.");
 	assertEquals(nameError("x".repeat(80)), null);
 });
 
-Deno.test("settings: Save sends only what moved; nothing moved is not dirty", () => {
+test("settings: Save sends only what moved; nothing moved is not dirty", () => {
 	const saved = { name: "North Loop", visibility: "public" as const };
 	assertEquals(identityPatch(saved, saved), {});
 	assert(!identityDirty(saved, { ...saved, name: " North Loop " }), "whitespace is not a change");
@@ -347,7 +349,7 @@ Deno.test("settings: Save sends only what moved; nothing moved is not dirty", ()
 	assert(identityDirty(saved, { name: "North Loop", visibility: "invite_only" }));
 });
 
-Deno.test("settings: visibility offers the three values and says what each means", () => {
+test("settings: visibility offers the three values and says what each means", () => {
 	assertEquals(VISIBILITY_OPTIONS.map((o) => o.value), ["public", "unlisted", "invite_only"]);
 	assertEquals(
 		visibilityHint("public", "northloop"),
@@ -365,7 +367,7 @@ Deno.test("settings: visibility offers the three values and says what each means
 	);
 });
 
-Deno.test("settings: a draft says what publishing does — the page, the two-member rule, no way back", () => {
+test("settings: a draft says what publishing does — the page, the two-member rule, no way back", () => {
 	const facts = (memberCount: number, visibility: SettingsInput["visibility"] = "public") =>
 		settingsModel(input({ status: "draft", memberCount, visibility })).lifecycle.facts;
 	assertEquals(facts(3), [
@@ -385,7 +387,7 @@ Deno.test("settings: a draft says what publishing does — the page, the two-mem
 	assertEquals(settingsModel(input()).lifecycle.tag, { label: "Active", severity: "success" });
 });
 
-Deno.test("settings: the status Tag is the lane header strip's, word for word", async () => {
+test("settings: the status Tag is the lane header strip's, word for word", async () => {
 	const lane = await importWithoutGlyphs<{ statusTag(status: WorkspaceStatus): unknown }>(
 		"./lane-model.ts",
 	);
@@ -394,7 +396,7 @@ Deno.test("settings: the status Tag is the lane header strip's, word for word", 
 // #endregion
 
 // #region Refusals that raced the read
-Deno.test("settings: a refused archive's codes are worded the same way, without counts", () => {
+test("settings: a refused archive's codes are worded the same way, without counts", () => {
 	assertEquals(refusedBlockers("escrow_held,live_assignments"), [
 		"escrow_held",
 		"live_assignments",
@@ -412,7 +414,7 @@ Deno.test("settings: a refused archive's codes are worded the same way, without 
 	);
 });
 
-Deno.test("settings: every blocker code either kind can raise has words and a link", () => {
+test("settings: every blocker code either kind can raise has words and a link", () => {
 	const codes: ArchiveBlockerCode[] = [
 		"escrow_held",
 		"live_assignments",
@@ -445,11 +447,12 @@ Deno.test("settings: every blocker code either kind can raise has words and a li
  * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
  * its wiring is read from source.
  */
-const ISLAND = Deno.readTextFileSync(
+const ISLAND = readFileSync(
 	new URL("../islands/TeamSettingsScreen.island.tsx", import.meta.url),
+	"utf8",
 );
 
-Deno.test("settings island: Publish rides the band, Save the rig, Archive confirms as a danger", () => {
+test("settings island: Publish rides the band, Save the rig, Archive confirms as a danger", () => {
 	assert(/useModuleCommit\(\(\) => \{[\s\S]*?model\.value\.commit/.test(ISLAND), "Publish → band");
 	assert(/usePolicyBridge\(\{ dirty, save, discard \}\)/.test(ISLAND), "Save/Discard → rig");
 	assert(
@@ -464,7 +467,7 @@ Deno.test("settings island: Publish rides the band, Save the rig, Archive confir
 	assert(/\{failed && \(/.test(ISLAND), "a refusal naming no blocker renders inline");
 });
 
-Deno.test("settings island: focus never falls to <body> after a lifecycle write", () => {
+test("settings island: focus never falls to <body> after a lifecycle write", () => {
 	// The pressed control is disabled while the write runs, so the browser lets go of it: every
 	// outcome hands focus to what now stands in its place.
 	assert(/adopt\(res\.data, true\);\s*focusLater\(statusRef\);/.test(ISLAND), "landed → status");
@@ -485,7 +488,7 @@ Deno.test("settings island: focus never falls to <body> after a lifecycle write"
 	assert(/el\.closest\("\[inert\]"\) && waits\+\+ < FOCUS_WAITS/.test(ISLAND), "outlasts the trap");
 });
 
-Deno.test("settings island: a raced refusal's codes replace Archive at once, then the detail is re-read", () => {
+test("settings island: a raced refusal's codes replace Archive at once, then the detail is re-read", () => {
 	// The codes feed the model (so `lifecycleControl` answers `blocked` and the button is gone)…
 	assert(/inputOf\(detail\.value, raced\.value\)/.test(ISLAND), "raced codes reach the model");
 	assert(
@@ -511,7 +514,7 @@ Deno.test("settings island: a raced refusal's codes replace Archive at once, the
 	assert(!/aria-label="Visibility"/.test(ISLAND));
 });
 
-Deno.test("settings island: ui controls only, signal state, no inline style", () => {
+test("settings island: ui controls only, signal state, no inline style", () => {
 	assert(!/<button\b|<a\s/.test(ISLAND), "no raw <button>/<a> — ui Button and Link");
 	assert(!/\buseState\b/.test(ISLAND), "signal-first");
 	assert(!/\bstyle=/.test(ISLAND), "no inline style");
@@ -526,7 +529,7 @@ Deno.test("settings island: ui controls only, signal state, no inline style", ()
 // #endregion
 
 // #region Dev Context Switcher
-Deno.test("settings: the teamSettings axis substitutes the lifecycle, and auto changes nothing", () => {
+test("settings: the teamSettings axis substitutes the lifecycle, and auto changes nothing", () => {
 	const real = input();
 	assertEquals(simulateSettings(real, "auto"), real);
 	assertEquals(simulateSettings(real, undefined), real);
@@ -551,7 +554,7 @@ Deno.test("settings: the teamSettings axis substitutes the lifecycle, and auto c
 // #endregion
 
 // #region The roster's restore line
-Deno.test("settings: the roster's restore line points only at a Publish that exists", () => {
+test("settings: the roster's restore line points only at a Publish that exists", () => {
 	assertEquals(
 		restoredNotice("team", "North Loop", "draft"),
 		"North Loop is back as a draft — publish it from its settings.",

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { parseIcsCalendar } from "./ics.ts";
+import { test } from "@projective/testing";
 
 // #region Helpers
 function ics(...lines: string[]): string {
@@ -19,7 +20,7 @@ function calendar(...events: string[][]): string {
 const H = 3_600_000;
 // #endregion
 
-Deno.test("a weekly series keeps its wall-clock time across a DST change", () => {
+test("a weekly series keeps its wall-clock time across a DST change", () => {
 	const { events } = parseIcsCalendar(calendar([
 		"UID:standup@test",
 		"DTSTART;TZID=Europe/London:20260319T090000",
@@ -36,7 +37,7 @@ Deno.test("a weekly series keeps its wall-clock time across a DST change", () =>
 	assert(events.every((e) => e.uid === "standup@test"));
 });
 
-Deno.test("a date-time UNTIL excludes an occurrence later on its own day", () => {
+test("a date-time UNTIL excludes an occurrence later on its own day", () => {
 	const { events } = parseIcsCalendar(calendar([
 		"UID:until@test",
 		"DTSTART:20260701T100000Z",
@@ -47,7 +48,7 @@ Deno.test("a date-time UNTIL excludes an occurrence later on its own day", () =>
 	assertEquals(events.map((e) => e.start), [Date.UTC(2026, 6, 1, 10), Date.UTC(2026, 6, 2, 10)]);
 });
 
-Deno.test("EXDATE removes an occurrence after COUNT, and RDATE adds one", () => {
+test("EXDATE removes an occurrence after COUNT, and RDATE adds one", () => {
 	const { events } = parseIcsCalendar(calendar([
 		"UID:exrd@test",
 		"DTSTART:20260701T100000Z",
@@ -65,7 +66,7 @@ Deno.test("EXDATE removes an occurrence after COUNT, and RDATE adds one", () => 
 	]);
 });
 
-Deno.test("a RECURRENCE-ID override replaces its occurrence, even when it comes first", () => {
+test("a RECURRENCE-ID override replaces its occurrence, even when it comes first", () => {
 	const { events } = parseIcsCalendar(calendar(
 		[
 			"UID:review@test",
@@ -87,7 +88,7 @@ Deno.test("a RECURRENCE-ID override replaces its occurrence, even when it comes 
 	assertEquals(events[1].start, Date.UTC(2026, 6, 2, 14));
 });
 
-Deno.test("an open series is clipped to the window, and the clipping is said once", () => {
+test("an open series is clipped to the window, and the clipping is said once", () => {
 	const { events, warnings } = parseIcsCalendar(
 		calendar(
 			[
@@ -119,7 +120,7 @@ Deno.test("an open series is clipped to the window, and the clipping is said onc
 	assert(clipped[0].includes("2026-01-01 – 2026-02-01"));
 });
 
-Deno.test("a rule the engine refuses keeps its first occurrence and says why", () => {
+test("a rule the engine refuses keeps its first occurrence and says why", () => {
 	const { events, warnings } = parseIcsCalendar(calendar([
 		"UID:hourly@test",
 		"DTSTART:20260701T090000Z",
@@ -131,7 +132,7 @@ Deno.test("a rule the engine refuses keeps its first occurrence and says why", (
 	assert(warnings.some((w) => w.includes("Pills") && w.includes("first occurrence")));
 });
 
-Deno.test("DTSTART is the first occurrence even when the rule would not select it", () => {
+test("DTSTART is the first occurrence even when the rule would not select it", () => {
 	const { events } = parseIcsCalendar(calendar([
 		"UID:sync@test",
 		"DTSTART:20260701T100000Z",
@@ -142,7 +143,7 @@ Deno.test("DTSTART is the first occurrence even when the rule would not select i
 	assertEquals(events.map((e) => e.start), [Date.UTC(2026, 6, 1, 10), Date.UTC(2026, 6, 3, 10)]);
 });
 
-Deno.test("an all-day series stays midnight to midnight on the short DST day", () => {
+test("an all-day series stays midnight to midnight on the short DST day", () => {
 	const { events } = parseIcsCalendar(
 		calendar([
 			"UID:leave@test",
@@ -159,7 +160,7 @@ Deno.test("an all-day series stays midnight to midnight on the short DST day", (
 	assertEquals(events[1].end, Date.UTC(2026, 2, 29, 23));
 });
 
-Deno.test("an all-day EXDATE removes that day from a timed series", () => {
+test("an all-day EXDATE removes that day from a timed series", () => {
 	const { events } = parseIcsCalendar(calendar([
 		"UID:class@test",
 		"DTSTART:20260701T100000Z",

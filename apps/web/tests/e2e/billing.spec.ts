@@ -2,6 +2,9 @@
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { type Browser, type BrowserContext, chromium, type Page } from "npm:playwright-core@1.56.1";
 import { runWithInput } from "./command.testing.ts";
+import { test } from "@projective/testing";
+import process from "node:process";
+import { readFile } from "node:fs/promises";
 
 /**
  * billing.spec — the business Billing module's acceptance journeys (work order BU3, Decision #247),
@@ -28,10 +31,10 @@ import { runWithInput } from "./command.testing.ts";
  */
 
 // #region Configuration
-const BASE = Deno.env.get("E2E_BASE_URL") ?? "http://localhost:13041";
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:13041";
 const ROOT = new URL("../../../../", import.meta.url);
-const DOCKER = Deno.env.get("E2E_DOCKER") ?? "docker";
-const CONTAINER = Deno.env.get("E2E_DB_CONTAINER") ?? "supabase_db_Projective";
+const DOCKER = process.env.E2E_DOCKER ?? "docker";
+const CONTAINER = process.env.E2E_DB_CONTAINER ?? "supabase_db_Projective";
 const BILLING = "/businesses/heliafinance/billing";
 /** Helia Finance's owner (the billing right) and an admin without it (Seed.md). */
 const OWNER = "priyaraman";
@@ -43,9 +46,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // #region Harness
 async function password(): Promise<string> {
-	const env = Deno.env.get("E2E_PASSWORD");
+	const env = process.env.E2E_PASSWORD;
 	if (env) return env;
-	const seed = await Deno.readTextFile(new URL("documentation/database/Seed.md", ROOT));
+	const seed = await readFile(new URL("documentation/database/Seed.md", ROOT), "utf8");
 	const match = seed.match(/uses the password \*\*`([^`]+)`\*\*/);
 	if (!match) throw new Error("Set E2E_PASSWORD: Seed.md no longer documents the dev password.");
 	return match[1];
@@ -97,7 +100,7 @@ async function insertFixtures(): Promise<string[]> {
 }
 
 async function launch(): Promise<Browser> {
-	const executablePath = Deno.env.get("E2E_CHROMIUM");
+	const executablePath = process.env.E2E_CHROMIUM;
 	if (executablePath) return await chromium.launch({ executablePath, headless: true });
 	try {
 		return await chromium.launch({ headless: true });
@@ -204,7 +207,7 @@ const BAND_PAY = ".wsp-billing__next button.ui-button--accent";
 const ROW_PAY = "button[aria-label^='Pay US$640.00']";
 // #endregion
 
-Deno.test({
+test({
 	name: "Billing: one amber control, every Pay through the review, final refusals end the Pay",
 	sanitizeOps: false,
 	sanitizeResources: false,

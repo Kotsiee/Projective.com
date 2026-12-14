@@ -20,8 +20,9 @@ import {
 	triangleCount,
 	usableBounds,
 } from "./model-scene.ts";
+import { test } from "@projective/testing";
 
-Deno.test("bounds helpers measure a box", () => {
+test("bounds helpers measure a box", () => {
 	const b = { min: [-1, 0, -2] as const, max: [1, 2, 2] as const };
 	assertEquals(boundsSize(b), [2, 2, 4]);
 	assertEquals(boundsCenter(b), [0, 1, 0]);
@@ -33,20 +34,20 @@ Deno.test("bounds helpers measure a box", () => {
 	assert(!usableBounds({ min: [0, 0, 0], max: [0, 0, 0] }));
 });
 
-Deno.test("gridStep picks 1-2-5 steps", () => {
+test("gridStep picks 1-2-5 steps", () => {
 	assertEquals(gridStep(10), 1);
 	assertEquals(gridStep(25), 2);
 	assertEquals(gridStep(0.4), 0.05);
 	assertEquals(gridStep(0), 1);
 });
 
-Deno.test("triangleCount uses the index, vertex count and instances", () => {
+test("triangleCount uses the index, vertex count and instances", () => {
 	assertEquals(triangleCount(36, 24), 12);
 	assertEquals(triangleCount(null, 9), 3);
 	assertEquals(triangleCount(6, 4, 10), 20);
 });
 
-Deno.test("aggregateStats counts shared materials and textures once", () => {
+test("aggregateStats counts shared materials and textures once", () => {
 	const stats = aggregateStats(
 		[
 			{ vertices: 24, triangles: 12, materials: ["m1"], textures: ["t1", "t2"] },
@@ -66,7 +67,7 @@ Deno.test("aggregateStats counts shared materials and textures once", () => {
 	});
 });
 
-Deno.test("formatting helpers", () => {
+test("formatting helpers", () => {
 	assertEquals(formatCount(1234567), "1,234,567");
 	assertEquals(formatLength(1.23456), "1.23");
 	assertEquals(formatLength(0.000456789), "0.000457");
@@ -82,7 +83,7 @@ Deno.test("formatting helpers", () => {
 	assertEquals(itemLabel("Walk", "Clip", 3), "Walk");
 });
 
-Deno.test("modelFacts omits empty counts and keeps reading order", () => {
+test("modelFacts omits empty counts and keeps reading order", () => {
 	const facts = modelFacts(
 		"stl",
 		{
@@ -110,7 +111,7 @@ Deno.test("modelFacts omits empty counts and keeps reading order", () => {
 	assertEquals(facts[5].value, "10 × 20 × 5 units");
 });
 
-Deno.test("resource names and OBJ material libraries", () => {
+test("resource names and OBJ material libraries", () => {
 	assertEquals(resourceName("textures/Wood%20Oak.png?x=1"), "Wood Oak.png");
 	assertEquals(resourceName("C:\\models\\scene.bin"), "scene.bin");
 	assertEquals(
@@ -120,7 +121,7 @@ Deno.test("resource names and OBJ material libraries", () => {
 	assertEquals(objMaterialLibraries("v 0 0 0"), []);
 });
 
-Deno.test("decodeDataUrl reads base64 and percent-encoded payloads", () => {
+test("decodeDataUrl reads base64 and percent-encoded payloads", () => {
 	const b64 = decodeDataUrl("data:application/octet-stream;base64,AAEC/w==");
 	assertEquals(b64?.type, "application/octet-stream");
 	assertEquals([...(b64?.bytes ?? [])], [0, 1, 2, 255]);
@@ -132,7 +133,7 @@ Deno.test("decodeDataUrl reads base64 and percent-encoded payloads", () => {
 	assertEquals(decodeDataUrl("data:nocomma"), null);
 });
 
-Deno.test("missing-resource wording", () => {
+test("missing-resource wording", () => {
 	assertEquals(missingNotice([]), null);
 	const one = missingNotice(["a.png", "a.png"]);
 	assert(one !== null && one.includes("1 separate file that isn't") && one.includes("a.png"));

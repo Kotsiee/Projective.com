@@ -7,21 +7,22 @@ import {
 	resolveLanguage,
 } from "./highlight-runtime.ts";
 import { highlightedLines } from "./code-lines.ts";
+import { test } from "@projective/testing";
 
-Deno.test("every language CODE_LANGUAGES names has a loader, plus markdown and plaintext", () => {
+test("every language CODE_LANGUAGES names has a loader, plus markdown and plaintext", () => {
 	const needed = new Set([...Object.values(CODE_LANGUAGES), "markdown", "plaintext"]);
 	const missing = [...needed].filter((id) => !(id in LANGUAGE_LOADERS));
 	assertEquals(missing, []);
 });
 
-Deno.test("every loader resolves to a highlight.js grammar", async () => {
+test("every loader resolves to a highlight.js grammar", async () => {
 	for (const [id, load] of Object.entries(LANGUAGE_LOADERS)) {
 		const mod = await load();
 		assertEquals(typeof mod.default, "function", id);
 	}
 });
 
-Deno.test("resolveLanguage maps extensions, fence aliases and ids", () => {
+test("resolveLanguage maps extensions, fence aliases and ids", () => {
 	assertEquals(resolveLanguage("ts"), "typescript");
 	assertEquals(resolveLanguage("TypeScript"), "typescript");
 	assertEquals(resolveLanguage("shell"), "bash");
@@ -31,7 +32,7 @@ Deno.test("resolveLanguage maps extensions, fence aliases and ids", () => {
 	assertEquals(resolveLanguage(""), null);
 });
 
-Deno.test("highlightCode escapes, colours and splits into balanced lines", async () => {
+test("highlightCode escapes, colours and splits into balanced lines", async () => {
 	const source = "const a = `x\n${b}` < 2; // <tag>";
 	const html = await highlightCode(source, "ts");
 	assert(html !== null);
@@ -46,7 +47,7 @@ Deno.test("highlightCode escapes, colours and splits into balanced lines", async
 	assertEquals(await highlightCode("x", "klingon"), null);
 });
 
-Deno.test("html embeds css and javascript grammars", async () => {
+test("html embeds css and javascript grammars", async () => {
 	const html = await highlightCode("<style>a{color:red}</style><script>let x</script>", "html");
 	assert(html !== null);
 	assert(html.includes("hljs-selector-tag") || html.includes("hljs-attribute"));

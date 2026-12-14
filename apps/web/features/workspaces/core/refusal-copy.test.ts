@@ -12,6 +12,7 @@ import {
 	SPEND_REQUEST_COPY,
 	type SpendRequestCopyState,
 } from "./refusal-copy.ts";
+import { test } from "@projective/testing";
 
 /**
  * The business refusal map (BU6 step 4, Decision #243) words every code the database raises for a
@@ -53,7 +54,7 @@ function assertPlain(text: string, where: string): void {
 }
 // #endregion
 
-Deno.test("every code the database raises for a business is a key of the map", () => {
+test("every code the database raises for a business is a key of the map", () => {
 	const expected = [
 		...BusinessAuthorityReason.options,
 		...SpendGateReason.options,
@@ -68,7 +69,7 @@ Deno.test("every code the database raises for a business is a key of the map", (
 	assert(!isBusinessRefusalCode("spend"));
 });
 
-Deno.test("every code reads as plain sentences in every context", () => {
+test("every code reads as plain sentences in every context", () => {
 	for (const code of BUSINESS_REFUSAL_CODES) {
 		const copy = BUSINESS_REFUSAL_COPY[code];
 		for (const [i, ctx] of CONTEXTS.entries()) {
@@ -83,7 +84,7 @@ Deno.test("every code reads as plain sentences in every context", () => {
 	}
 });
 
-Deno.test("the sentences name what the caller knows", () => {
+test("the sentences name what the caller knows", () => {
 	assertEquals(
 		BUSINESS_REFUSAL_COPY.needs_approval.sentence(FULL),
 		"This order needs approval from Priya Raman or Hannah Cole.",
@@ -134,7 +135,7 @@ Deno.test("the sentences name what the caller knows", () => {
 	assertEquals(BUSINESS_REFUSAL_COPY.over_limit.action?.(EMPTY), "Request approval");
 });
 
-Deno.test("no other approver: the owner is told where to add one, never to ask the owner", () => {
+test("no other approver: the owner is told where to add one, never to ask the owner", () => {
 	for (const code of ["needs_approval", "over_limit"] as const) {
 		assertEquals(
 			BUSINESS_REFUSAL_COPY[code].ask({ business: "Atlas Labs", approvers: [] }),
@@ -153,7 +154,7 @@ Deno.test("no other approver: the owner is told where to add one, never to ask t
 	}
 });
 
-Deno.test("no ask sends a member to a surface that cannot act on it (BU6, Decision #248)", () => {
+test("no ask sends a member to a surface that cannot act on it (BU6, Decision #248)", () => {
 	// Settings cannot publish or restore a business — the Overview publishes, the roster restores.
 	for (const code of BUSINESS_REFUSAL_CODES) {
 		for (const [i, ctx] of CONTEXTS.entries()) {
@@ -171,7 +172,7 @@ Deno.test("no ask sends a member to a surface that cannot act on it (BU6, Decisi
 	);
 });
 
-Deno.test("business_not_active asks for the one act the business's status needs, where it is known", () => {
+test("business_not_active asks for the one act the business's status needs, where it is known", () => {
 	const ask = BUSINESS_REFUSAL_COPY.business_not_active.ask;
 	// A draft is published, never restored; an archived business is restored, never published.
 	assertEquals(
@@ -188,7 +189,7 @@ Deno.test("business_not_active asks for the one act the business's status needs,
 	}
 });
 
-Deno.test("business_not_active tells the owner the act itself, never to ask the owner (#248 (k))", () => {
+test("business_not_active tells the owner the act itself, never to ask the owner (#248 (k))", () => {
 	const ask = BUSINESS_REFUSAL_COPY.business_not_active.ask;
 	assertEquals(ask({ businessStatus: "draft", ownsBusiness: true }), "Publish it first.");
 	assertEquals(ask({ businessStatus: "archived", ownsBusiness: true }), "Restore it first.");
@@ -198,7 +199,7 @@ Deno.test("business_not_active tells the owner the act itself, never to ask the 
 	}
 });
 
-Deno.test("approverList: none, one, two, three, and more", () => {
+test("approverList: none, one, two, three, and more", () => {
 	assertEquals(approverList([]), "");
 	assertEquals(approverList(undefined), "");
 	assertEquals(approverList(["Priya Raman"]), "Priya Raman");
@@ -207,12 +208,12 @@ Deno.test("approverList: none, one, two, three, and more", () => {
 	assertEquals(approverList(["A", "B", "C", "D", "E"]), "A, B or 3 others");
 });
 
-Deno.test("possessive: no doubled s", () => {
+test("possessive: no doubled s", () => {
 	assertEquals(possessive("Helia Finance"), "Helia Finance's");
 	assertEquals(possessive("Atlas Labs"), "Atlas Labs'");
 });
 
-Deno.test("every spend-request state reads as a plain sentence", () => {
+test("every spend-request state reads as a plain sentence", () => {
 	const states: SpendRequestCopyState[] = [
 		"pending",
 		"approved",
@@ -240,7 +241,7 @@ Deno.test("every spend-request state reads as a plain sentence", () => {
 	);
 });
 
-Deno.test("entitlement: the manager cap names the plan's ceiling and who counts (BU7)", () => {
+test("entitlement: the manager cap names the plan's ceiling and who counts (BU7)", () => {
 	const copy = BUSINESS_REFUSAL_COPY.entitlement;
 	assertEquals(
 		copy.sentence({ business: "Helia Finance", entitlement: "business_managers", limit: 2 }),
