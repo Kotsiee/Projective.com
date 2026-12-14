@@ -8,7 +8,7 @@
  * page test would (the island-bound `DocumentPage` imports CSS and cannot load under `deno test`).
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { type Doc, readingMinutes, type TocEntry } from "@projective/types/content";
 import { SAMPLE_DOC } from "@projective/types/content/fixtures";
 import { jsonLdGraph, organizationJsonLd, pageMeta } from "../core/seo.ts";
@@ -98,7 +98,9 @@ test("JsonLd: one script node with its id, a script-safe body, and the hydration
 	assertFalse(html.includes("</script><script>"), "the body cannot close its own element");
 	const body = html.slice(html.indexOf(">") + 1, html.indexOf("</script>"));
 	assertEquals(JSON.parse(body), graph, "the escapes parse back to the same graph");
-	assertMatch(html, /<span hidden aria-hidden="true" data-schema-anchor><\/span>$/);
+	// Either serialisation: `precompile` writes a true `data-*` bare, the automatic runtime
+	// `="true"` (#756 (G)(4)(a)).
+	assertMatch(html, /<span hidden aria-hidden="true" data-schema-anchor(="true")?><\/span>$/);
 	assertMatch(renderToString(<JsonLd graph={graph} id="help-jsonld" />), /id="help-jsonld"/);
 });
 // #endregion

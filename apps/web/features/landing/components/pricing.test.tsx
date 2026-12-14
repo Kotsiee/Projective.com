@@ -7,7 +7,7 @@
  * section is rendered from the parts it composes, with a stand-in where the island goes.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
 import { CALCULATOR_COPY, PRICING_COPY, splitStage } from "../core/pricing-calc.ts";
 import {
@@ -174,7 +174,9 @@ test("before hydration the controls are not shown, the default price is text (ga
 	);
 	assertFalse(/\sdisabled\b/.test(before), "never a dead control, disabled or not");
 	const after = calculator("ok", "2,000", true);
-	assertMatch(after, /<div class="lp-calc__controls" data-live="">/);
+	// Either serialisation: `precompile` writes `data-live=""`, the automatic runtime a bare
+	// `data-live` (#756 (G)(4)(a)).
+	assertMatch(after, /<div class="lp-calc__controls" data-live(="")?>/);
 	assertMatch(after, /<div class="lp-calc__static" aria-hidden="true">/);
 	assertFalse(/\sdisabled\b/.test(after));
 });

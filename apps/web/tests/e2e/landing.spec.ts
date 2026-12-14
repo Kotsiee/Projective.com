@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
-import { type Browser, type BrowserContext, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { test } from "@projective/testing";
 import process from "node:process";
 import { mkdtempSync } from "node:fs";

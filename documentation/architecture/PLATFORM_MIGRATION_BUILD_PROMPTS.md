@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 4 open, 1 partly done (RT8), 7 done (RT1, RT2,
-> RT3, RT4, RT5, RT6, RT7, §0.0). Runnable now: RT8 step 3, RT9.
+> **Verified against code 2026-12-13 at `30759819`.** 4 open, 8 done (RT1, RT2, RT3,
+> RT4, RT5, RT6, RT7, RT8; §0.0). Runnable now: RT9.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -33,6 +33,7 @@ so each can be rolled back on its own.
 | RT6 | A spike, kept on the local branch `spike/rt6` and never merged. Hono rendered `/explore`, a profile and a signed-in project page through the app's own `_app`, layouts and middlewares, on Deno and on Node, with Fresh's island sets, and islands marked by a build-time transform. The finding (#756 (G)) recommends comment-range markers (0 CSS fixes, Preact's public API only), adapts Fresh's MIT serialiser, gives laptop numbers against Fresh, and rewrites RT9's DESIGN. The marker waits on the owner's ruling (§0.3 2) | `7dddedb9` | `295d8116` |
 | RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `85a27c76` | `e0dcc362` |
 | RT5 | Hono serves every `/api` route inside today's server over the same handler files and `_middleware.ts` chain: `apps/web/features/http/core/` (route table, ctx adapter, Fresh mount; `HONO_API_PREFIXES = ["/api/"]`), `deno task api:parity` with a signed Stripe replay (#756 (C)(2)) | `4ec9edc6` (the layer `fd4159b0`; one commit per domain, `57e0f997`…`96160da1`) | `8a27ccf6` |
+| RT8 | Every script under `scripts/`, and the four a task runs from elsewhere, runs on Node through tsx and `scripts/script-runtime.ts`, whose `runCommand` keeps `Deno.Command` on Deno until RT11 (#756 (E)(g)). Every deno task has a `package.json` script of the same name; `test:unit` and `test:e2e*` run under Vitest on Node (`--mode e2e` for the browser specs). Every test file loads on Node 26 except Fresh's importers (RT10) and `kv.test.ts` (RT11): `vitest.setup.ts` (a `file:` fetch, `globalThis` events, Web Storage, alias resolution), `sourceModule` in `@projective/testing` for source-rewriting helpers, and bare specifiers pinned in `package.json`, axe-core as a test-only devDependency (#756 (h)) | `bc858b1a`, `RT8SHA` | `488966fb` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -45,7 +46,7 @@ Measured at `30759819` (Decision #756 (B)).
 | The Fresh build plugin and the `vite.config.ts` workarounds that exist only for it                                               | `@fresh/plugin-vite`; `pinDenoRegistrySpecifiers`, `dedupeFreshStaticAssets`                                  | RT9, RT10       |
 | Client navigation: Partials and `f-client-nav`                                                                                   | 17 files; `apps/web/utils/client-nav.ts` and `partial-swap.ts` already ours                                  | RT10            |
 | The 108 files that import `fresh` / `fresh/runtime`                                                                              | 108 files                                                                                                    | RT10            |
-| Scripts and tasks                                                                                                                | 18 scripts (123 `Deno.*` uses), every `deno task`: moved by RT8 steps 1–2; `test:node`'s fix list left (step 3) | RT8             |
+| Scripts and tasks                                                                                                                | 18 scripts (123 `Deno.*` uses), every `deno task`: moved by RT8 | RT8             |
 | The server entry, the image and the runtime cutover                                                                              | `deploy/server.ts`, `Dockerfile`, `deno.json` `serve`                                                        | RT11            |
 | Preact 10 → 11                                                                                                                   | `preact`, `@preact/signals`, `preact-render-to-string`                                                       | RT12            |
 
@@ -56,10 +57,9 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tools    | **RT8**  | Step 3 only: `test:node`'s fix list (steps 1–2 landed); `scripts/**`, the root `package.json` scripts | Now (RT4 met).                                                                                                                                                                                                               |
 | Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | Now. RT5 (whose route table it reuses) has landed, §0.3 2 is ruled (comment ranges, #756 (E)(a)), and RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
-| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT8–RT10 (RT1, RT2, RT3, RT4, RT5, RT6 and RT7 met) and OPS7.                                                                                                                                      |
+| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT9 and RT10 (RT1–RT8 met) and OPS7.                                                                                                                                                                   |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
 ### 0.3 Human stops on this path
@@ -171,104 +171,6 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 
 ## 2. Open prompts
 
-### RT8 — Scripts and tasks run on Node
-
-> **Status 2026-12-14:** partly done; step 3 is open and runnable. Steps 1–2 landed (`bc858b1a`,
-> #756 (E)(g)):
->
-> - **Scripts on Node.** Every script under `scripts/`, and the four a task runs from elsewhere
->   (`supabase/seeds/generate.ts` with `gen/resolve.ts`, `packages/i18n/scripts/audit-locales.ts`,
->   `packages/types/comms/pii-probe.ts`), reaches its runtime through `node:` built-ins and
->   `scripts/script-runtime.ts`: the entry-point test, `.env` loading by `@std/dotenv`'s rules, file
->   reads with Deno's error names, and `runCommand`. On Node they run through tsx 4.23.15, picked
->   over Node's type stripping because it reads `tsconfig.json`'s `paths` and all of TypeScript's
->   syntax (`$comment:tsx`). On Deno, `runCommand` still calls `Deno.Command`: Deno's
->   `node:child_process` reads the whole environment, which the narrow grants of `test:probes`,
->   `cron:vault` and `budget:landing` refuse (owner ruling, #756 (E)(g)); RT11 deletes that half.
->   Each header states the reach its deno task grants, since Node enforces none. `data-source.ts`'s
->   CLI block moved to `scripts/data-where.ts` (`data:where`), and `jpeg-js` left its inline `npm:`
->   specifier for a root devDependency. Three scripts' tests stubbed a missing file with
->   `new Deno.errors.NotFound` (#758 (F)); a plain error named `NotFound` replaced it.
-> - **Tasks on npm.** Every deno task has a root `package.json` script of the same name, in the same
->   order; `seed:generate`, which had no task, left. `dev`, `dev:mock`, `build` and `preview` hand
->   over to their deno task until RT10; `serve`, `check`, `lint` and `fmt:check` until RT11;
->   `test:unit` and the `test:e2e` tasks until step 3 (9 e2e specs import `npm:playwright-core`
->   inline). The root `package.json` `//` names each.
-> - **The env reader**, RT4's largest cause (710 tests): `core/env.ts` reads `process.env` on Node
->   and `Deno.env` on Deno; it still names Deno, so it keeps its allowlist line until RT11.
->
-> Every task that touches no shared or hosted state ran under `deno task`, `npm run` on Node 22.16
-> and tsx on Node 26.15 with the same exit code and output, except where the runtimes differ: Deno
-> prints a `punycode` deprecation warning (HEAD does too); fetch errors are worded differently; a
-> missing `--env-file` exits 9 on Node, which checks the path of any `--env-file` in its argv before
-> the script runs, where the script itself exits 2 on Deno; and `budget:landing`'s gzip figures read
-> about 1% smaller on Node, since the runtimes' `CompressionStream` deflate differently (every
-> verdict the same, and its Deno output equals HEAD's byte for byte). `embeddings:backfill` loads
-> the backend's cache, so it needs Node 24 or later (`Promise.try`). Not run: `share` (it opens
-> public tunnels), `gen-mock-placeholders` (it fetches from Unsplash and rewrites a committed file),
-> `db:reset` and `test:probes:fresh` (they rebuild the shared DB), and the hand-overs. On Deno,
-> `deno task check` and `lint` pass; `test:unit` stops at type-check on 10 errors in test files out
-> of step with `packages/types`, which HEAD has too, and with `--no-check` fails 28, none in a file
-> this change touches.
->
-> Step 3's fix list, re-measured at `bc858b1a`. On Node 26.15.0, RT11's target, 91 of the 1,269 test
-> files fail to load, and the rest run 11,390 tests: 11,304 pass, 58 fail and 28 skip (13 Valkey
-> conformance cases with no server to reach, 13 Deno KV ones with no Deno, and the 2 `test.denoOnly`
-> tests). 24 of the 58 are `deno test`'s own (it fails 28 at this commit; the other 4 are in files
-> that do not load) and are not counted below. The other 34, by cause, with the prompt that fixes
-> each (this step where none is named):
->
-> - **Files that do not load, 91.** `fresh` or `fresh/runtime` in the import graph, 39 (RT10).
->   Inline `npm:preact-render-to-string@^6.7.0`, 28, and `jsr:@std/assert@^1`, 11 (bare specifiers).
->   A source loaded as a `data:` TypeScript module, or an alias handed to `import.meta.resolve`,
->   neither of which Node's loader takes, 12, and 2 tests in files that load (`rig-model`,
->   `settings-model`). `kv.test.ts`, which reaches `Deno` at load, 1 (RT11).
-> - **The @jsquash codecs, 11 tests** (`image-codec`, `pipeline`). Their WASM loads by `fetch()` of
->   a `file:` URL, which Node's fetch refuses. Runtime code reaches the codecs only in the decoder's
->   Node child, which installs a `file:` fetch (`decoder-host.ts`): a Vitest setup file can install
->   the same one.
-> - **Browser globals Deno has and Node lacks, 8 tests in 5 files:** `globalThis` as an EventTarget
->   (`addEventListener`, `dispatchEvent`) and Web Storage.
-> - **ICU, 5 tests (RT11).** Node 26's ICU 78.3 (CLDR 48) writes en-GB compact figures in lower case
->   (`12.4k`, `£1.2m`) and de-CH's group mark as `'`, where Deno 2.9.6 and Node 22 (ICU 77.1) write
->   `12.4K` and `’`. Not only a test's problem: pages render the same figures, so RT11's parity step
->   compares them.
-> - **Vite's dynamic-import rule, 4 tests** (`live-catalog-version.test.ts`): it refuses an
->   `import()` whose path carries a computed query.
-> - **Vitest's 5 s default timeout**, which `deno test` does not have: 3 tests in this run
->   (`env-contract`, `lp-leak`, `slot-grid.agreement`), all of which pass when their files run
->   alone.
-> - **A Web Worker** (`new Worker`), which Node lacks: 1 test (`fingerprint.test.ts`).
->
-> On Node 22.16, the Node this machine has, 130 fail: 24 Deno's own, the 27 causes above that are
-> not ICU's or a timeout, and 79 that Node 26 does not have, so none of them needs a fix:
-> `Promise.try` (Node 24+), which `ArcCache.through` calls, 54 across the cache and the shared-tier
-> reads behind it; a Presidio recogniser pattern Node 22's V8 does not compile, 11 (`tier3-score`
-> and the moderation scoring behind it); `sessionStorage`, 13; and the decoder sandbox, which starts
-> no decoder below Node 25, 1. `tsc --noEmit`'s 14,594 errors, by cause, are in RT4's text at
-> `1b66419a`.
-
-```text
-PROMPT RT8: Make every script under scripts/ run on Node, and give every deno task a package.json
-script equivalent, with deno tasks kept working until RT11.
-
-ROLE: Tooling engineer.
-
-CONTEXT (steps 1–2 landed): every script runs on Node through tsx and scripts/script-runtime.ts,
-and every deno task has a package.json script of the same name (this prompt's status line).
-test:unit and the test:e2e scripts still hand over to their deno task.
-
-STEPS:
-  3. The fix list in this prompt's status line (RT4 step 5): work it down to zero failures in
-     test:node, or name each remaining one with its owner prompt. Then the package.json scripts
-     test:unit and test:e2e* take their Node forms (the e2e specs' inline npm:playwright-core
-     included).
-
-ACCEPTANCE: every task runs both ways; test:node has no unexplained failure.
-
-SAME CHANGE: the root CLAUDE.md Key Commands table names both forms until RT11.
-```
-
 ### RT9 — The page and island layer, built beside Fresh behind a build switch
 
 > **Status 2026-12-14:** open; runnable now. RT5 (the route table it reuses) has landed, §0.3 2 is
@@ -331,7 +233,9 @@ marker.
 
 ### RT10 — The renderer flips, client navigation moves, and Fresh leaves the tree
 
-> **Status 2026-12-13:** open; waits on RT9. Its production flip waits on the owner (§0.3 3).
+> **Status 2026-12-14:** open; waits on RT9. Its production flip waits on the owner (§0.3 3). On
+> Node, 40 test files do not load because `fresh` is in their import graph (RT8, measured on Node
+> 26.15 at `RT8SHA`); removing Fresh is what loads them, and `npm run test:unit` shows it.
 
 ```text
 PROMPT RT10: Flip PAGE_RENDERER to "own" on staging and then production (still on Deno), move
@@ -371,9 +275,13 @@ names Fresh.
 
 ### RT11 — The runtime cutover: Node serves production
 
-> **Status 2026-12-14:** open; waits on RT8–RT10 and OPS7 (RT1, RT2, RT3, RT4, RT5, RT6 and RT7
-> met). Not runnable. RT4's `test:node` fix list (RT8's status line) gives RT11 ICU 78's figures;
-> RT8 met the env reader (`core/env.ts` reads `process.env` on Node).
+> **Status 2026-12-14:** open; waits on RT9, RT10 and OPS7 (RT1–RT8 met). Not runnable. RT8 met
+> the env reader (`core/env.ts` reads `process.env` on Node) and the Node test lane: on Node 26.15
+> every unit test file loads except Fresh's importers (RT10) and `kv.test.ts`, which reaches `Deno`
+> at load (step 5). Five tests fail there on ICU alone: Node 26's ICU 78.3 (CLDR 48) writes en-GB
+> compact figures in lower case (`12.4k`, `£1.2m`) and de-CH's group mark as `'`, where Deno 2.9.6
+> and Node 22 (ICU 77.1) write `12.4K` and `’`. Pages render the same figures, so step 3 compares
+> them.
 
 ```text
 PROMPT RT11: Serve Projective on Node.js LTS: Hono as the server, serving /api (RT5) and pages
@@ -394,18 +302,19 @@ STEPS:
      network case is proven only from Node 25. The image keeps production
      dependencies only. Since RT4, the build stage's deno install also installs the package.json
      devDependencies (typescript, vitest, @types/node: about 35 MB unpacked on linux-x64; RT8's
-     tsx, with its esbuild binary, and jpeg-js add about 12 MB, measured on win32-x64), and the
-     runtime stage copies them in with /app.
+     tsx, with its esbuild binary, and jpeg-js add about 12 MB, and the e2e lane's playwright-core
+     and axe-core about 11 MB more, measured on win32-x64), and the runtime stage copies them
+     in with /app.
   3. Parity before cutover, Deno image against Node image on staging: TTFB p50/p95 on five routes,
      RPS, memory, JS bytes per route (budget:landing), Lighthouse on /, /explore and a profile.
      budget:landing's gzip figures read about 1% smaller on Node than on Deno for the same bytes
-     (the runtimes' CompressionStream deflate differently; RT8's status line): compare raw bytes
+     (the runtimes' CompressionStream deflate differently; RT8 measured it): compare raw bytes
      across runtimes, and re-pin the app baseline on Node.
   4. Staging cutover by DEPLOYMENT_RUNBOOK.md, with the rollback drill. Production only on the
      owner's word.
   5. Remove Deno: deno.json tasks, deno.lock, the allowlists, the Deno KV adapter
      (core/shared-store-deno-kv.ts and its branch in core/kv.ts, #757), the Deno test path in
-     packages/testing, the Deno Worker half of RT7's seam, the Deno.Command half of
+     packages/testing (sourceModule's data: URL included), the Deno Worker half of RT7's seam, the Deno.Command half of
      scripts/script-runtime.ts's runCommand (#756 (E)(g)) and core/env.ts's Deno.env read; give
      the package.json scripts serve, check, lint and fmt:check their Node forms first; amend
      #512 (f).

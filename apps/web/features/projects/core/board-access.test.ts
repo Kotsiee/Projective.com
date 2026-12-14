@@ -3,7 +3,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { DevSeamState } from "@web/utils/dev-seam.ts";
 import type { BoardAccess } from "./board-access.ts";
 import type { SessionKind } from "./session-model.ts";
-import { test } from "@projective/testing";
+import { sourceModule, test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 /**
@@ -27,24 +27,20 @@ const DEV_SEAM = "@web/utils/dev-seam.ts";
 const SEAM_STUB = "export function readDevSeam() { return null; }\n" +
 	"export function subscribeDevSeam() { return () => {}; }\n";
 
-function dataUrl(source: string, type: "typescript" | "javascript"): string {
-	return `data:application/${type},${encodeURIComponent(source)}`;
-}
-
 /** Load a module from its source with every (transitive) dev-seam import replaced by the stub. */
 async function seamFreeUrl(file: URL): Promise<string> {
 	let source = await readFile(file, "utf8");
 	const specs = new Set([...source.matchAll(/\bfrom\s+"([^"]+)"/g)].map((m) => m[1]));
 	for (const spec of specs) {
 		let target: string;
-		if (spec === DEV_SEAM) target = dataUrl(SEAM_STUB, "javascript");
+		if (spec === DEV_SEAM) target = await sourceModule(SEAM_STUB, "js");
 		else if (spec.startsWith(".")) {
 			const dep = new URL(spec, file);
 			target = (await readFile(dep, "utf8")).includes(DEV_SEAM) ? await seamFreeUrl(dep) : dep.href;
 		} else target = import.meta.resolve(spec);
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
-	return dataUrl(source, "typescript");
+	return await sourceModule(source, "ts");
 }
 
 const { resolveBoardAccess }: typeof import("./board-access.ts") = await import(

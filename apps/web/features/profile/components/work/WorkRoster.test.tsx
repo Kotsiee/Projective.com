@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { JSX } from "preact";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { DepartmentEntry, MemberEntry, ProfileKind } from "../../types/profile-types.ts";
-import { test } from "@projective/testing";
+import { sourceModule, test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 /**
@@ -22,18 +22,14 @@ import { readFile } from "node:fs/promises";
 const SOURCE = new URL("./WorkRoster.tsx", import.meta.url);
 const META_LINE = import.meta.resolve("@ui/display/core/meta-line.tsx");
 
-function dataUrl(source: string, type: "text/tsx" | "application/javascript"): string {
-	return `data:${type},${encodeURIComponent(source)}`;
-}
-
 const SWAPS: Record<string, string> = {
-	"@projective/ui/display": dataUrl(
+	"@projective/ui/display": await sourceModule(
 		`export { MetaLineMarkup as MetaLine } from "${META_LINE}";\n`,
-		"application/javascript",
+		"js",
 	),
-	"@web/components/UserAvatar.tsx": dataUrl(
+	"@web/components/UserAvatar.tsx": await sourceModule(
 		"export function UserAvatar() { return null; }\n",
-		"application/javascript",
+		"js",
 	),
 };
 
@@ -49,7 +45,7 @@ async function cssFreeUrl(): Promise<string> {
 	// the markup it renders is the same).
 	const jsx = `/** @jsxRuntime classic */\n/** @jsx h */\n/** @jsxFrag Fragment */\n` +
 		`import { Fragment, h } from "${import.meta.resolve("preact")}";\n`;
-	return dataUrl(jsx + source, "text/tsx");
+	return await sourceModule(jsx + source, "tsx");
 }
 
 /** `WorkRoster`'s signature, restated: `typeof import(…)` would pull the CSS back into the graph. */

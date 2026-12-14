@@ -9,7 +9,7 @@
  * parts it composes.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { DemoId } from "../core/demos/demo-contract.ts";
 import {
 	BOARD_POSTER_LABEL,

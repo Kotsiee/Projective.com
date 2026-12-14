@@ -126,7 +126,8 @@ test("hashing stays on the main thread where no worker can be constructed", asyn
 	}
 });
 
-test("the real worker answers with the digest the main thread computes", () => {
+// Node.js has no Web Worker: the module worker the browser runs is exercised on Deno only (RT11).
+test.denoOnly("the real worker answers with the digest the main thread computes", () => {
 	const answers: string[] = [];
 	const Listened = class extends Worker {
 		constructor(url: string | URL, options?: WorkerOptions) {

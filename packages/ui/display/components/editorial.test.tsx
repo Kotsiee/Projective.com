@@ -8,7 +8,7 @@
  * element; and that no author string can become markup.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import {
 	anchorDoc,
 	createAnchorRegistry,

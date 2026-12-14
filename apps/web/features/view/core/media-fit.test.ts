@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@^1";
+import { assertEquals } from "@std/assert";
 import { COVER_RATIO_MAX, COVER_RATIO_MIN, stageFitFor } from "./media-fit.ts";
 import { test } from "@projective/testing";
 

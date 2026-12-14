@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { PermissionMatrixGrid, type PermissionMatrixProps } from "./PermissionMatrixGrid.tsx";
 import type { PermissionCellState } from "../core/permission-matrix-nav.ts";
 import { test } from "@projective/testing";

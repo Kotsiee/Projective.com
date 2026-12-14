@@ -1,4 +1,5 @@
 import type { WorkspaceCapability, WorkspaceKind } from "@projective/types/workspace";
+import { sourceModule } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 /**
@@ -9,8 +10,9 @@ import { readFile } from "node:fs/promises";
  * `@projective/ui/icons`' `IconShell`, which imports a stylesheet; Deno refuses CSS modules, so ANY
  * reference to the registry — a static import, an `import type`, even `typeof import(…)` — puts the
  * stylesheet in the checked module graph and fails before a test runs. The registry's predicates never
- * touch a glyph, so each module on the path is loaded from its own source through a `data:` URL, with
- * `./workspace-glyphs.tsx` replaced by a module whose exports are all `null`.
+ * touch a glyph, so each module on the path is loaded from its own source (`sourceModule`, a
+ * `data:` URL under Deno), with `./workspace-glyphs.tsx` replaced by a module whose exports are all
+ * `null`.
  *
  * Because the real types cannot be named, the surfaces a test calls are restated below as plain
  * interfaces; a drifted signature fails the test that calls it at run time.
@@ -69,10 +71,6 @@ export interface ConsoleRouteApi {
 // #region Loader
 const GLYPHS = new URL("./workspace-glyphs.tsx", import.meta.url);
 
-function dataUrl(source: string, type: "typescript" | "javascript"): string {
-	return `data:application/${type},${encodeURIComponent(source)}`;
-}
-
 /** The stub: every name the glyph module exports, as `null` (`cloneGlyph` as the identity). */
 async function glyphStub(): Promise<string> {
 	const source = await readFile(GLYPHS, "utf8");
@@ -80,7 +78,7 @@ async function glyphStub(): Promise<string> {
 	const lines = names.map((name) =>
 		name === "cloneGlyph" ? "export const cloneGlyph = (g) => g;" : `export const ${name} = null;`
 	);
-	return dataUrl(lines.join("\n"), "javascript");
+	return await sourceModule(lines.join("\n"), "js");
 }
 
 /** Whether a module reaches the glyph module through its own relative imports. */
@@ -106,7 +104,7 @@ async function glyphFreeUrl(file: URL): Promise<string> {
 		} else target = import.meta.resolve(spec);
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
-	return dataUrl(source, "typescript");
+	return await sourceModule(source, "ts");
 }
 
 /**

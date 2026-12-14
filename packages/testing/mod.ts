@@ -17,6 +17,9 @@ export {
 	createTest,
 	DENO_ONLY_SUFFIX,
 	fromVitest,
+	runner,
+	runnerIn,
+	type RunnerName,
 	type RunnerScope,
 	type Test,
 	test,
@@ -28,3 +31,4 @@ export {
 	type TestStepDefinition,
 	type VitestTestApi,
 } from "./core/runner.ts";
+export { type SourceLanguage, sourceModule } from "./core/source-module.ts";

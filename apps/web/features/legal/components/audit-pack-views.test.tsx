@@ -6,7 +6,7 @@
  * `deno test` cannot load).
  */
 import { assert, assertFalse, assertStringIncludes } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { AuditPackState } from "@projective/types/legal";
 import { AuditPacksView } from "./AuditPackViews.tsx";
 import {

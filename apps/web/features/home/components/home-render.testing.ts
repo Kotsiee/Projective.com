@@ -2,11 +2,11 @@
  * home-render.testing — renders the `/home` interface for `deno test`, which refuses CSS modules.
  *
  * Every `@projective/ui` barrel imports a stylesheet, so the Home components cannot be imported as
- * they are. Each one is loaded from its own source through a `data:` URL instead (the
- * `WorkRoster.test.tsx` technique, applied recursively): its own CSS imports dropped, its relative
- * imports and any other feature's `.tsx` (`@features/…`) loaded the same way, and each
- * `@projective/ui` specifier swapped for a module that renders
- * the primitive's markup without its stylesheet.
+ * they are. Each one is loaded from its own source instead (`sourceModule`, a `data:` URL under
+ * Deno; the `WorkRoster.test.tsx` technique, applied recursively): its own CSS imports dropped, its
+ * relative imports and any other feature's `.tsx` (`@features/…`) loaded the same way, and each
+ * `@projective/ui` specifier swapped for a module that renders the primitive's markup without its
+ * stylesheet.
  *
  * Three stand-ins are the REAL components — `MetaLine` (`MetaLineMarkup`), `MoneyView` (its CSS-free
  * core) and `Obscure` (`ObscureMarkup`) — because the tests are about them: inline metadata, money
@@ -18,21 +18,18 @@
  * Test-only: nothing in a route, a slot or an island imports this file.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { sourceModule } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 // #region Stand-ins
-function dataUrl(source: string, type: "text/tsx" | "application/javascript"): string {
-	return `data:${type},${encodeURIComponent(source)}`;
-}
-
 const PREACT = import.meta.resolve("preact");
 const META_LINE = import.meta.resolve("@ui/display/core/meta-line.tsx");
 const MONEY_VIEW = import.meta.resolve("@ui/display/core/money-view.tsx");
 const OBSCURE = import.meta.resolve("@ui/utils/core/obscure.tsx");
 
 /** A stand-in module: plain JS over `h`, so it needs no JSX factory of its own. */
-function stub(body: string): string {
-	return dataUrl(`import { h, Fragment } from "${PREACT}";\n${body}\n`, "application/javascript");
+function stub(body: string): Promise<string> {
+	return sourceModule(`import { h, Fragment } from "${PREACT}";\n${body}\n`, "js");
 }
 
 const BUTTON = `
@@ -47,7 +44,7 @@ export function Button(props) {
 }`;
 
 const SWAPS: Record<string, string> = {
-	"@projective/ui/display": stub(`
+	"@projective/ui/display": await stub(`
 export { MetaLineMarkup as MetaLine } from "${META_LINE}";
 export { MoneyView } from "${MONEY_VIEW}";
 export function VerificationStampBadge({ stamp }) { return stamp === "none" ? null : h("i", { class: "ui-stamp", "data-stamp": stamp }); }
@@ -66,16 +63,16 @@ export function StatusDot({ status }) { return h("span", { class: "ui-status-dot
 export function Avatar({ label, shape, class: cls }) { return h("span", { class: "ui-avatar " + (cls || ""), "data-shape": shape ?? "circle", "aria-hidden": "true" }, label); }
 export function AvatarStack({ people, total, "aria-label": label }) { return h("span", { class: "ui-avatar-stack", "aria-label": label, "data-total": total ?? people.length }, people.map((p) => h("span", { class: "ui-avatar" }, p.name))); }
 `),
-	"@projective/ui/fields": stub(BUTTON + `
+	"@projective/ui/fields": await stub(BUTTON + `
 export function SelectButton({ options, value, "aria-label": label }) {
 	return h("div", { role: "radiogroup", "aria-label": label, class: "ui-select-button" },
 		options.map((o) => h("button", { type: "button", role: "radio", "aria-checked": o.value === value ? "true" : "false" }, o.label)));
 }`),
-	"@web/components/UserAvatar.tsx": stub(
+	"@web/components/UserAvatar.tsx": await stub(
 		`export function UserAvatar({ label }) { return h("span", { class: "ui-avatar", "data-shape": "circle", "aria-hidden": "true" }, label); }
 export function kindFallbackImage() { return undefined; }`,
 	),
-	"@projective/ui/feedback": stub(`
+	"@projective/ui/feedback": await stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
 export function Skeleton({ shape = "rect", class: cls }) { return h("span", { class: "ui-skeleton ui-skeleton--" + shape + " " + (cls || ""), "aria-hidden": "true" }); }
@@ -94,15 +91,15 @@ export function Drawer({ visible, labelledBy, class: cls, children }) {
 	return open ? h("div", { role: "dialog", "aria-labelledby": labelledBy, class: "ui-drawer " + (cls || "") }, children) : null;
 }
 `),
-	"@projective/ui/icons": stub(
+	"@projective/ui/icons": await stub(
 		`export function Icon({ name }) { return h("i", { class: "ui-icon", "data-icon": name, "aria-hidden": "true" }); }`,
 	),
-	"@projective/ui/layout": stub(
+	"@projective/ui/layout": await stub(
 		`export function ScrollRail({ label, children, class: cls }) { return h("ul", { class: "ui-scrollrail " + (cls || ""), "aria-label": label }, children); }`,
 	),
-	"@projective/ui/utils": stub(`export { ObscureMarkup as Obscure } from "${OBSCURE}";
+	"@projective/ui/utils": await stub(`export { ObscureMarkup as Obscure } from "${OBSCURE}";
 export function EmptyState({ title }) { return h("p", { class: "ui-empty" }, title); }`),
-	"@projective/ui/navigation": stub(`
+	"@projective/ui/navigation": await stub(`
 import { MetaLineMarkup as MetaLine } from "${META_LINE}";
 export function TabStrip({ label, items, activeKey, class: cls }) {
 	return h("nav", { class: "ui-tabstrip " + (cls || ""), "aria-label": label },
@@ -159,21 +156,21 @@ export function ActionMenu({ trigger, model, "aria-label": label }) {
 	return h(Fragment, null, [trigger ? trigger(api) : null,
 		h("ul", { hidden: true, "data-menu": label }, model.map((item) => h("li", { "data-url": item.url ?? "" }, item.label)))]);
 }`),
-	"@web/features/shell/components/ProfileProgressAvatar.tsx": stub(
+	"@web/features/shell/components/ProfileProgressAvatar.tsx": await stub(
 		`export function ProfileProgressAvatar({ percent }) { return h("span", { class: "shell-ring", "data-percent": percent ?? "" }); }`,
 	),
-	"@web/features/shell/components/UserStatusPicker.tsx": stub(
+	"@web/features/shell/components/UserStatusPicker.tsx": await stub(
 		`export function UserStatusPicker() { return null; }`,
 	),
-	"@features/workspaces/core/useContextSwitch.ts": stub(
+	"@features/workspaces/core/useContextSwitch.ts": await stub(
 		`export function useContextSwitch() { return { switching: { value: false }, error: { value: null }, switchTo: async () => true, exitToPersonal: async () => true }; }`,
 	),
-	"@features/projects/islands/ProjectNoticeHost.island.tsx": stub(
+	"@features/projects/islands/ProjectNoticeHost.island.tsx": await stub(
 		`export default function ProjectNoticeHost() { return null; }`,
 	),
 	// `dev-seam.ts` reaches `dev.ts`, which reads Vite's `import.meta.env.DEV` at module scope —
 	// undefined under `deno test` (the `notification-state.test.ts` technique).
-	"@web/utils/dev-seam.ts": stub(
+	"@web/utils/dev-seam.ts": await stub(
 		`export function readDevSeam() { return null; }\nexport function subscribeDevSeam() { return () => {}; }`,
 	),
 };
@@ -204,7 +201,7 @@ function cssFree(file: URL): Promise<string> {
 		}
 		const jsx = `/** @jsxRuntime classic */\n/** @jsx h */\n/** @jsxFrag Fragment */\n` +
 			`import { Fragment, h } from "${PREACT}";\n`;
-		return dataUrl(jsx + source, "text/tsx");
+		return await sourceModule(jsx + source, "tsx");
 	})();
 	loaded.set(file.href, job);
 	return job;

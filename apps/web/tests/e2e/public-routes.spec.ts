@@ -1,13 +1,13 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
-import axe from "npm:axe-core@4.10.3";
+import axe from "axe-core";
 import {
 	type Browser,
 	type BrowserContext,
 	chromium,
 	type Page,
 	type Route,
-} from "npm:playwright-core@1.56.1";
+} from "playwright-core";
 import { test } from "@projective/testing";
 import process from "node:process";
 import { mkdtempSync } from "node:fs";

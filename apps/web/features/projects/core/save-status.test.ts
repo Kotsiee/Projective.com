@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { relativeTime, resolveSaveStatus, type SaveStatusInput } from "./save-status.ts";
 import { test } from "@projective/testing";
 

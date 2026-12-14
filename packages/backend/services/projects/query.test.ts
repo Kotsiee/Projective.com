@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "jsr:@std/assert@^1";
+import { assert, assertEquals } from "@std/assert";
 import type { ProjectSummary } from "@projective/types/projects";
 import { allProjects } from "./fixtures.ts";
 import { applySort } from "./query.ts";

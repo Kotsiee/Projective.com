@@ -2637,6 +2637,7 @@
         "npm:@tabler/icons-preact@3.44.0",
         "npm:@types/node@24.2.0",
         "npm:@types/three@0.186.0",
+        "npm:axe-core@4.10.3",
         "npm:d3-array@3.2.4",
         "npm:d3-scale@4.0.2",
         "npm:d3-shape@3.2.0",
@@ -2652,6 +2653,8 @@
         "npm:omggif@1.0.10",
         "npm:pdfjs-dist@6.3.289",
         "npm:pixi.js@8.19.0",
+        "npm:playwright-core@1.56.1",
+        "npm:preact-render-to-string@6.7.0",
         "npm:preact@10.29.8",
         "npm:quill-delta-to-html@0.12.1",
         "npm:quill@2.0.3",
@@ -2676,12 +2679,14 @@
             "npm:@e965/xlsx@0.20.3",
             "npm:@preact/signals@2.9.2",
             "npm:@types/three@0.186.0",
+            "npm:axe-core@4.10.3",
             "npm:docx-preview@0.3.7",
             "npm:dompurify@3.4.15",
             "npm:highlight.js@11.11.1",
             "npm:hono@4.13.23",
             "npm:marked@17.0.6",
             "npm:pdfjs-dist@6.3.289",
+            "npm:playwright-core@1.56.1",
             "npm:preact@10.29.8",
             "npm:three@0.186.0",
             "npm:zod@4.4.3"
@@ -2707,6 +2712,7 @@
         "packageJson": {
           "dependencies": [
             "npm:@preact/signals@2.9.2",
+            "npm:preact-render-to-string@6.7.0",
             "npm:preact@10.29.8"
           ]
         }
@@ -2726,6 +2732,7 @@
             "npm:@preact/signals@2.9.2",
             "npm:d3-scale@4.0.2",
             "npm:d3-shape@3.2.0",
+            "npm:preact-render-to-string@6.7.0",
             "npm:preact@10.29.8",
             "npm:quill@2.0.3"
           ]

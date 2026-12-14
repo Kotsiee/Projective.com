@@ -7,7 +7,7 @@ import {
 	type Locator,
 	type Page,
 	type Request,
-} from "npm:playwright-core@1.56.1";
+} from "playwright-core";
 import { test } from "@projective/testing";
 import process from "node:process";
 import { mkdtempSync } from "node:fs";

@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@^1";
+import { assertEquals } from "@std/assert";
 import { basketIds, hydrateBasket } from "./basket-state.ts";
 import { test } from "@projective/testing";
 

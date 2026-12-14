@@ -5,7 +5,7 @@
  * `deno test`; the rail and the builders do not.)
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { CONTACT_INTENTS } from "@projective/types/contact";
 import { contactJsonLd, contactOrganizationJsonLd } from "./contact-jsonld.ts";
 import {

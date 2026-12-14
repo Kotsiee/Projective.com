@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { EmptyStateMarkup as EmptyState } from "../core/empty-state.tsx";
 import { test } from "@projective/testing";
 

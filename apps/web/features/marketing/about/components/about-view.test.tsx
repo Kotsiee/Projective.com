@@ -4,7 +4,7 @@
  * cannot load under `deno test`, so the composite is rendered with a stand-in for the island.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { PublicMetrics } from "@projective/types/marketing";
 import { AboutView } from "./AboutView.tsx";
 import { TourFigure } from "./TourFigure.tsx";
@@ -169,7 +169,9 @@ test("AboutView: founder avatars are sized, decorative and lazy", () => {
 	assertEquals(imgs.length, 2);
 	for (const img of imgs) {
 		assert(/width="\d+"/.test(img) && /height="\d+"/.test(img), img);
-		assert(img.includes('alt=""'), img);
+		// Either serialisation: `precompile` writes `alt=""`, the automatic runtime a bare `alt`
+		// (#756 (G)(4)(a)).
+		assert(/\salt(="")?[\s/>]/.test(img), img);
 		assert(img.includes('loading="lazy"'), img);
 	}
 	assert(html.includes("Ada Example") && html.includes("Bo Example"));

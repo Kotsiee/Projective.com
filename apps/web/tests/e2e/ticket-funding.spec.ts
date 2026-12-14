@@ -6,7 +6,7 @@ import {
 	chromium,
 	type Frame,
 	type Page,
-} from "npm:playwright-core@1.56.1";
+} from "playwright-core";
 import { runWithInput } from "./command.testing.ts";
 import { test, type TestContext } from "@projective/testing";
 import process from "node:process";

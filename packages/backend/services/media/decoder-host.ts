@@ -93,9 +93,10 @@ export function sandboxBreach(): string | null {
 
 /**
  * Make `fetch` read `file:` URLs from disk, as Deno's does, so the codecs load their WASM unchanged.
- * Every other URL goes to Node's own `fetch`, where the permission model refuses it.
+ * Every other URL goes to Node's own `fetch`, where the permission model refuses it. The Node test
+ * lane installs the same fetch (`vitest.setup.ts`).
  */
-function installFileFetch(): void {
+export function installFileFetch(): void {
 	const networkFetch = globalThis.fetch;
 	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(input instanceof Request ? input.url : String(input));

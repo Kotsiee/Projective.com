@@ -5,7 +5,7 @@
  * 5%), and nothing in it a filled money control.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import {
 	PaymentProtection,
 	PROTECTION_COPY,

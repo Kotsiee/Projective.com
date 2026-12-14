@@ -6,7 +6,7 @@ import { ok } from "@server/services/ServiceResult.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { resolveConversation } from "./conversations-ssr.ts";
 import middleware from "../../../routes/(dashboard)/messages/[conversationId]/_middleware.ts";
-import { test } from "@projective/testing";
+import { sourceModule, test } from "@projective/testing";
 import process from "node:process";
 import { readFile } from "node:fs/promises";
 
@@ -31,18 +31,13 @@ const ROUTE = new URL(
 	import.meta.url,
 );
 
-function dataUrl(source: string, type: "tsx" | "javascript"): string {
-	const media = type === "tsx" ? "text/tsx" : "application/javascript";
-	return `data:${media},${encodeURIComponent(source)}`;
-}
-
-const CHAT_STUB = dataUrl(
+const CHAT_STUB = await sourceModule(
 	"export default function ConversationChat() { return null; }\n",
-	"javascript",
+	"js",
 );
-const NOT_FOUND_STUB = dataUrl(
+const NOT_FOUND_STUB = await sourceModule(
 	"export function ConversationNotFound() { return null; }\n",
-	"javascript",
+	"js",
 );
 
 const STUBS: Record<string, string> = {
@@ -62,7 +57,7 @@ async function routeUrl(): Promise<string> {
 	// the JSX factory here, imported from the module the app resolves.
 	const pragma = `/** @jsxRuntime classic */\n/** @jsx h */\n/** @jsxFrag Fragment */\n` +
 		`import { Fragment, h } from "${import.meta.resolve("preact")}";\n`;
-	return dataUrl(pragma + source, "tsx");
+	return await sourceModule(pragma + source, "tsx");
 }
 
 type Page = (ctx: unknown) => Promise<{ type: unknown; props: Record<string, unknown> }>;

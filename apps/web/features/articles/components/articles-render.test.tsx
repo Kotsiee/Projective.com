@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { EditorialArticleIndex } from "@projective/types/editorial";
 import { EditorialArticlesBackendService } from "@server/services/editorial/EditorialArticlesBackendService.ts";
 import {
@@ -57,8 +57,9 @@ test("index: one h1, a lead, two features and the grid, every picture's box rese
 	for (const img of imgs) {
 		assertMatch(img, /\swidth="\d+"/);
 		assertMatch(img, /\sheight="\d+"/);
-		// A tile's cover is decoration: the title link names the card.
-		assertMatch(img, /\salt=""/);
+		// A tile's cover is decoration: the title link names the card. Either serialisation:
+		// `precompile` writes `alt=""`, the automatic runtime a bare `alt` (#756 (G)(4)(a)).
+		assertMatch(img, /\salt(="")?[\s/>]/);
 	}
 	assertEquals(imgs.filter((img) => img.includes('fetchpriority="high"')).length, 1);
 	assert(imgs[0].includes('fetchpriority="high"') && imgs[0].includes('loading="eager"'));

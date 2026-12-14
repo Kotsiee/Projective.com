@@ -70,8 +70,12 @@
 
   `deno task test:node` runs `test:unit`'s files under Vitest on Node through that config. It
   names `node`, since a bare `vitest` in a deno task runs under Deno's Node compatibility. It is
-  not a gate: `deno task test` stays the gate until RT11, and the lane's failures by cause are
-  RT8's fix list (`PLATFORM_MIGRATION_BUILD_PROMPTS.md`).
+  not a gate: `deno task test` stays the gate until RT11. `vitest.setup.ts` gives each file what
+  `deno test` gives it (RT8): a `fetch` that reads `file:` URLs, `globalThis` as an EventTarget,
+  in-memory Web Storage, and `import.meta.resolve` of the workspace aliases. `--mode e2e` runs the
+  browser specs under `apps/web/tests/e2e` instead, one file at a time and with no timeout. What
+  still fails on Node waits on RT10 (Fresh in a file's import graph) or RT11, as their status lines
+  in `PLATFORM_MIGRATION_BUILD_PROMPTS.md` record.
 
   npm dependencies live only in `package.json`, at exact versions, in the root and in each member
   whose code imports them; Deno 2 reads them natively. Their `$comment` lines stay in the root
@@ -88,10 +92,10 @@
   with Deno's error names, and child processes. Its `runCommand` still calls `Deno.Command` on Deno,
   until RT11 (Decision #756 (E)(g)): Deno's `node:child_process` reads the whole environment, which
   the narrow `--allow-env` grants refuse. `dev`, `dev:mock`, `build` and `preview` hand over to
-  their deno task until RT10; `serve`, `check`, `lint` and `fmt:check` until RT11; `test:unit` and
-  the `test:e2e` tasks until RT8 step 3. Node enforces no `--allow-*` flag, so each script's header
-  states the reach its deno task grants. A script that loads the backend's cache needs Node 24 or
-  later (`Promise.try`).
+  their deno task until RT10, and `serve`, `check`, `lint` and `fmt:check` until RT11. `test:unit`
+  and `test:node` are `vitest run`, and the `test:e2e` scripts `vitest run --mode e2e` over their
+  specs. Node enforces no `--allow-*` flag, so each script's header states the reach its deno task
+  grants. A script that loads the backend's cache needs Node 24 or later (`Promise.try`).
 
 ### 3. UI, Styling & Reactivity
 
@@ -5623,7 +5627,14 @@ and `only` to `only`, and the two sanitizer options are dropped. A test's contex
 which Vitest runs inline, in order. `test.denoOnly(...)` keeps an assertion only Deno can make,
 skipped on Node with its reason. Assertions stay on `@std/assert`, and stubs and fake time on
 `@std/testing`. A test reaches files, child processes and the environment through `node:fs`,
-`node:child_process` and `node:process`, never `Deno.*`.
+`node:child_process` and `node:process`, never `Deno.*`. A helper that loads a module from
+rewritten source (a stylesheet's importer swapped for a stub, a build flag fixed) takes its
+specifier from `sourceModule(source, language)`: a `data:` URL under Deno, and under Vitest a file
+in `node_modules/.projective-testing/` that Vite transforms, since Node runs no TypeScript from a
+`data:` URL (RT8). `runner` names the runner, for such a helper only. A test that reads rendered
+HTML matches what the markup means, not one serialisation of it: on Deno `apps/web` compiles JSX
+with `precompile`, and the automatic runtime writes an empty attribute bare (`alt`) and a true
+`data-*` as `="true"` (Decision #756 (G)(4)(a)).
 
 - **Controllers (Routes):** Integration tests using mock HTTP requests to verify correct status
   codes and Zod payload validation.

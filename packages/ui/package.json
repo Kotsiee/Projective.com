@@ -36,5 +36,8 @@
 		"d3-shape": "3.2.0",
 		"preact": "10.29.8",
 		"quill": "2.0.3"
+	},
+	"devDependencies": {
+		"preact-render-to-string": "6.7.0"
 	}
 }

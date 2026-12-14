@@ -13,22 +13,18 @@ import {
 } from "@projective/types/finance";
 import type * as DevContextModule from "./dev-context.ts";
 import type * as DevSeamModule from "@web/utils/dev-seam.ts";
-import { test } from "@projective/testing";
+import { sourceModule, test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 // #region Seam-free import
 // `dev-context.ts` reaches `@web/utils/dev.ts` twice (through `dev-seam.ts` and `logger.ts`), whose
 // `import.meta.env.DEV` is undefined under `deno test`. Same technique as
-// `projects/core/board-access.test.ts`: load the sources as `data:` modules with `dev.ts` swapped for a
-// literal and the logger for a silent stub, so the REAL write side and the REAL read side meet over
-// the same `<html data-dev-*>` contract they share in the browser.
+// `projects/core/board-access.test.ts`: load the sources as source modules (`sourceModule`) with
+// `dev.ts` swapped for a literal and the logger for a silent stub, so the REAL write side and the
+// REAL read side meet over the same `<html data-dev-*>` contract they share in the browser.
 const DEV_SEAM = "@web/utils/dev-seam.ts";
 const LOGGER = "@web/utils/logger.ts";
 const LOGGER_STUB = "export const logger = { debug() {}, info() {}, warn() {}, error() {} };\n";
-
-function dataUrl(source: string, type: "typescript" | "javascript"): string {
-	return `data:application/${type},${encodeURIComponent(source)}`;
-}
 
 /** Rewrite every import specifier of `source` (read from `file`) through `swap`, else resolve it. */
 async function rewrite(file: URL, swap: (spec: string) => string | null): Promise<string> {
@@ -39,12 +35,12 @@ async function rewrite(file: URL, swap: (spec: string) => string | null): Promis
 			(spec.startsWith(".") ? new URL(spec, file).href : import.meta.resolve(spec));
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
-	return dataUrl(source, "typescript");
+	return await sourceModule(source, "ts");
 }
 
 /** `dev-seam.ts` with `IS_DEV` fixed to `isDev` — `false` is what a production build compiles to. */
-function seamUrl(isDev: boolean): Promise<string> {
-	const flag = dataUrl(`export const IS_DEV = ${isDev};\n`, "javascript");
+async function seamUrl(isDev: boolean): Promise<string> {
+	const flag = await sourceModule(`export const IS_DEV = ${isDev};\n`, "js");
 	return rewrite(
 		new URL(import.meta.resolve(DEV_SEAM)),
 		(spec) => spec === "./dev.ts" ? flag : null,
@@ -52,12 +48,13 @@ function seamUrl(isDev: boolean): Promise<string> {
 }
 
 const devSeamUrl = await seamUrl(true);
+const loggerStubUrl = await sourceModule(LOGGER_STUB, "js");
 const seam: typeof DevSeamModule = await import(devSeamUrl);
 const prodSeam: typeof DevSeamModule = await import(await seamUrl(false));
 const ctx: typeof DevContextModule = await import(
 	await rewrite(new URL("./dev-context.ts", import.meta.url), (spec) => {
 		if (spec === DEV_SEAM) return devSeamUrl;
-		if (spec === LOGGER) return dataUrl(LOGGER_STUB, "javascript");
+		if (spec === LOGGER) return loggerStubUrl;
 		return null;
 	})
 );

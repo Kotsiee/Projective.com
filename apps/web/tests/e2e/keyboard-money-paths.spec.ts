@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import axe from "npm:axe-core@4.10.3";
-import { type Browser, chromium, type Locator, type Page } from "npm:playwright-core@1.56.1";
+import axe from "axe-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { test } from "@projective/testing";
 import process from "node:process";
 import { mkdir, readFile } from "node:fs/promises";

@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { ComponentChildren, JSX } from "preact";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
-import { test } from "@projective/testing";
+import { renderToString } from "preact-render-to-string";
+import { sourceModule, test } from "@projective/testing";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
@@ -32,7 +32,7 @@ async function cssFree(file: URL, swaps: Record<string, string> = {}): Promise<s
 			(spec.startsWith(".") ? new URL(spec, file).href : import.meta.resolve(spec));
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
-	return `data:text/tsx,${encodeURIComponent(JSX_PRAGMA + source)}`;
+	return await sourceModule(JSX_PRAGMA + source, "tsx");
 }
 
 /** `PageCanvas`'s signature, restated: `typeof import(…)` would pull the CSS back into the graph. */

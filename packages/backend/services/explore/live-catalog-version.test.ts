@@ -32,7 +32,9 @@ let isolates = 0;
 
 /** One simulated isolate: a fresh instance of the module whose corpus read is `source`. */
 async function isolate(source: Db): Promise<CatalogModule> {
-	const mod: CatalogModule = await import(`./live-catalog.ts?isolate=${++isolates}`);
+	const mod: CatalogModule = await import(
+		/* @vite-ignore */ `./live-catalog.ts?isolate=${++isolates}`
+	);
 	mod.setCatalogReaderForTesting(async () => {
 		source.reads++;
 		const rev = source.rev;

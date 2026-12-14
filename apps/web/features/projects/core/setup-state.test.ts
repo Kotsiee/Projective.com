@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import type { ProjectSetup } from "../types/projects-types.ts";
 import { firstBlocker } from "./setup-validation.ts";
 import { test } from "@projective/testing";

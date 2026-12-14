@@ -6,7 +6,7 @@
  * release page's neighbours.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import type { ChangelogRelease } from "@projective/types/editorial";
 import { ChangelogBackendService } from "@server/services/editorial/ChangelogBackendService.ts";
 import { ChangelogFeedView } from "./ChangelogFeedView.tsx";

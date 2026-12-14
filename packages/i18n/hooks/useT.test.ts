@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { h } from "preact";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { i18nFor } from "../core/dictionaries.ts";
 import {
 	I18N_SCRIPT_ID,

@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
-import { type Browser, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { runWithInput } from "./command.testing.ts";
 import { test } from "@projective/testing";
 import process from "node:process";

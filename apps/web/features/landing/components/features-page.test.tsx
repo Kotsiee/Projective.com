@@ -17,7 +17,7 @@
  * the demo stage and Pricing (each mounts an island).
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { renderToString } from "preact-render-to-string";
 import { FEATURES_TITLE_ID, FeaturesPageView } from "./FeaturesPageView.tsx";
 import { FINAL_SECTION_ID } from "./FinalCta.tsx";
 import { BoardPicture } from "./demos/BoardPicture.tsx";

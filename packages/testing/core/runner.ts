@@ -186,22 +186,42 @@ function withoutRunner(): Test {
 	return Object.assign(refuse as TestRegistrar, { denoOnly: refuse as TestRegistrar });
 }
 
+/** The two runners `@projective/testing` drives. */
+export type RunnerName = "deno" | "vitest";
+
+/** Which runner `scope` holds: Deno's `test` first, then Vitest's global `test`, else `null`. */
+export function runnerIn(scope: RunnerScope): RunnerName | null {
+	if (typeof scope.Deno?.test === "function") return "deno";
+	if (typeof scope.test === "function") return "vitest";
+	return null;
+}
+
 /**
  * Picks the runner in `scope`: Deno's `test` when present, else Vitest's global `test`. Under Deno
  * both `test` and `test.denoOnly` are `Deno.test`, bound, so every report keeps the caller's
  * location.
  */
 export function createTest(scope: RunnerScope): Test {
-	const denoTest = scope.Deno?.test;
-	if (typeof denoTest === "function") {
-		const bound = denoTest.bind(undefined) as TestRegistrar;
-		return Object.assign(bound, { denoOnly: denoTest.bind(undefined) as TestRegistrar });
+	switch (runnerIn(scope)) {
+		case "deno": {
+			const denoTest = scope.Deno!.test!;
+			const bound = denoTest.bind(undefined) as TestRegistrar;
+			return Object.assign(bound, { denoOnly: denoTest.bind(undefined) as TestRegistrar });
+		}
+		case "vitest":
+			return fromVitest(scope.test!);
+		default:
+			return withoutRunner();
 	}
-	if (typeof scope.test === "function") return fromVitest(scope.test);
-	return withoutRunner();
 }
 
 /** Registers a test with whichever runner is running this file. */
 export const test: Test = createTest(globalThis as RunnerScope);
+
+/**
+ * The runner running this file, for a test helper that works around one runner's module loader
+ * (`sourceModule`). Never a way to skip a test on one runner: that is `test.denoOnly`.
+ */
+export const runner: RunnerName | null = runnerIn(globalThis as RunnerScope);
 
 // #endregion

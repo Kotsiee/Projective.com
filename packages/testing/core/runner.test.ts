@@ -3,6 +3,8 @@ import {
 	createTest,
 	DENO_ONLY_SUFFIX,
 	fromVitest,
+	runner,
+	runnerIn,
 	test,
 	type TestDefinition,
 	type TestFn,
@@ -62,6 +64,20 @@ test("under Deno, test and test.denoOnly hand every call shape to Deno.test unch
 test("this file itself registers through Deno.test when deno test runs it", () => {
 	assertEquals(typeof test, "function");
 	assertEquals(typeof test.denoOnly, "function");
+});
+
+test("runnerIn names Deno first, then Vitest, and null with neither", () => {
+	const deno = fakeDeno();
+	const vitest = fakeVitest();
+	assertEquals(runnerIn({ Deno: { test: deno.registrar }, test: vitest.api }), "deno");
+	assertEquals(runnerIn({ test: vitest.api }), "vitest");
+	assertEquals(runnerIn({ Deno: {} }), null);
+	assertEquals(runnerIn({}), null);
+});
+
+test("runner names the runner running this file", () => {
+	assert(runner === "deno" || runner === "vitest");
+	assertEquals(runner, runnerIn(globalThis as Parameters<typeof runnerIn>[0]));
 });
 
 test("with no runner present, registering a test says which runners are supported", () => {
