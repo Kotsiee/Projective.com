@@ -53,6 +53,7 @@ export const HONO_API_PREFIXES: readonly string[] = [
 	"/api/files",
 	"/api/projects",
 	"/api/comms",
+	"/api/integrations",
 ];
 
 /**
