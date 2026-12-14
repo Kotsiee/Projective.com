@@ -22,7 +22,12 @@
  *
  * Exit codes: 0 written · 1 the env file breaks a `deploy:check` rule · 2 cannot run (a bad argument,
  * an unreadable file, an output name that is not `.env.*`).
+ *
+ * What it may touch, which the deno task grants (`--allow-read --allow-write`) and `npm run
+ * deploy:spec` (Node.js, tsx) leaves to the script: it reads the env file and the gates file, writes
+ * the one `--out` file, and makes no network call and no `process.env` read.
  */
+import process from "node:process";
 import { parse as parseDotenv } from "@std/dotenv";
 import {
 	HOSTED_TARGETS,
@@ -31,6 +36,7 @@ import {
 } from "@projective/backend/core/env-manifest.ts";
 import { type AppEnv, appSpec } from "../deploy/digitalocean/app-spec.ts";
 import { checkEnv, GATES_FILE, gatesFor } from "./deploy-check.ts";
+import { isEntryPoint, readText, writeText } from "./script-runtime.ts";
 
 // #region Pure rules
 /** A container image digest as DOCR reports it. */
@@ -202,12 +208,12 @@ export async function run(deps: DeploySpecDeps): Promise<number> {
 	return 0;
 }
 
-if (import.meta.main) {
-	Deno.exit(
+if (isEntryPoint(import.meta)) {
+	process.exit(
 		await run({
-			args: Deno.args,
-			readText: (path) => Deno.readTextFile(path),
-			writeText: (path, text) => Deno.writeTextFile(path, text, { mode: 0o600 }),
+			args: process.argv.slice(2),
+			readText,
+			writeText: (path, text) => writeText(path, text, { mode: 0o600 }),
 			print: (line) => console.log(line),
 		}),
 	);

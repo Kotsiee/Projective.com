@@ -81,6 +81,18 @@
   `deno.json` sets `compilerOptions`, so Deno never type-checks from a `tsconfig.json`: those files
   belong to Node tooling alone.
 
+  Every `deno task` has a root `package.json` script of the same name (RT8). A script that runs a
+  TypeScript file runs it through tsx (a root devDependency; `$comment:tsx`), which resolves the
+  `tsconfig.json` `paths` above. Scripts reach their runtime through `scripts/script-runtime.ts`:
+  `node:` built-ins for the entry-point test, `.env` loading by `@std/dotenv`'s rules, file reads
+  with Deno's error names, and child processes. Its `runCommand` still calls `Deno.Command` on Deno,
+  until RT11 (Decision #756 (E)(g)): Deno's `node:child_process` reads the whole environment, which
+  the narrow `--allow-env` grants refuse. `dev`, `dev:mock`, `build` and `preview` hand over to
+  their deno task until RT10; `serve`, `check`, `lint` and `fmt:check` until RT11; `test:unit` and
+  the `test:e2e` tasks until RT8 step 3. Node enforces no `--allow-*` flag, so each script's header
+  states the reach its deno task grants. A script that loads the backend's cache needs Node 24 or
+  later (`Promise.try`).
+
 ### 3. UI, Styling & Reactivity
 
 - **Pure CSS & BEM Only:** Do not use Tailwind CSS, styled-components, or inline styles. You must
@@ -767,7 +779,7 @@ Follows the standard seven-folder shape; populated as needed:
 
 - `core/env.ts` — the single, lazy, typed reader of the Environment Variable Contract (never throws
   at import; reads only the canonical contract names — the old `.env.development` aliases were
-  renamed, Decision #11).
+  renamed, Decision #11). It asks `Deno.env` on Deno until RT11, and `process.env` on Node.js.
 - `core/supabase.ts` — on-demand client provisioning: `getUserClient(jwt)` (RLS-scoped, the default)
   vs `getServiceClient()` (service-role, RLS-bypassing, narrow/audited use only), gated by
   `isSupabaseConfigured()` / `isAuthBackendLive()`.

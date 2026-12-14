@@ -15,8 +15,12 @@
  *
  * `deno task db:reset` leaves every vector empty; run this after it. The run is the same whatever
  * EMBEDDINGS_ENABLED says — that flag decides whether discovery READS the vectors.
+ *
+ * Runs the same under `npm run embeddings:backfill` (Node.js, tsx). What it may touch, as the deno
+ * task grants: it reads `.env.local`, `.env` and the environment, and calls the database's API and
+ * Voyage.
  */
-import { load } from "@std/dotenv";
+import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";
 import { embeddingsStatus, isSupabaseConfigured } from "@projective/backend/core/supabase.ts";
 import { loadCatalog } from "@server/services/explore/live-catalog.ts";
@@ -28,6 +32,7 @@ import {
 	syncEmbeddings,
 } from "@server/services/search/embedding-sync.ts";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "@projective/types/explore";
+import { load } from "./script-runtime.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
@@ -38,13 +43,14 @@ const MAX_ROUNDS = 3;
 const ROUND_WAIT_MS = 60_000;
 
 const KNOWN_FLAGS = new Set(["--dry-run", "--force"]);
-const unknown = Deno.args.filter((a) => !KNOWN_FLAGS.has(a));
+const args = process.argv.slice(2);
+const unknown = args.filter((a) => !KNOWN_FLAGS.has(a));
 if (unknown.length > 0) {
 	console.error(`Unknown flag(s): ${unknown.join(" ")}. Use --dry-run and/or --force.`);
-	Deno.exit(2);
+	process.exit(2);
 }
-const dryRun = Deno.args.includes("--dry-run");
-const force = Deno.args.includes("--force");
+const dryRun = args.includes("--dry-run");
+const force = args.includes("--force");
 
 function usd(tokens: number): string {
 	return `$${(tokens / 1_000_000 * USD_PER_MILLION_TOKENS).toFixed(6)}`;
@@ -57,7 +63,7 @@ function summary(report: EmbeddingSyncReport): string {
 
 if (!isSupabaseConfigured()) {
 	console.error("SUPABASE_URL / SUPABASE_ANON_KEY are not set — nothing to read.");
-	Deno.exit(1);
+	process.exit(1);
 }
 const env = serverEnv();
 const canReadState = !!env.supabaseServiceRoleKey;
@@ -88,17 +94,17 @@ console.log(
 );
 console.log(`≈ ${estimate} tokens · ≈ ${usd(estimate)} at $${USD_PER_MILLION_TOKENS} per 1M`);
 
-if (dryRun) Deno.exit(0);
+if (dryRun) process.exit(0);
 
 if (!canReadState) {
 	console.error(
 		"SUPABASE_SERVICE_ROLE_KEY is not set — search.fn_set_embedding is service-role only.",
 	);
-	Deno.exit(1);
+	process.exit(1);
 }
 if (!embeddingsStatus().keyPresent) {
 	console.error("VOYAGE_API_KEY is not set — put it in .env.local.");
-	Deno.exit(1);
+	process.exit(1);
 }
 
 let total: EmbeddingSyncReport | null = null;
@@ -131,7 +137,7 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
 	}
 }
 
-if (!total) Deno.exit(1);
+if (!total) process.exit(1);
 console.log(`Done: ${summary(total)}`);
 console.log(`Voyage billed ${total.tokens} tokens · ${usd(total.tokens)}`);
-Deno.exit(total.failed > 0 ? 1 : 0);
+process.exit(total.failed > 0 ? 1 : 0);

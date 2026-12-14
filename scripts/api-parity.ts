@@ -39,6 +39,10 @@
  *
  * Exit codes: 0 parity · 1 one or more answers differ · 2 cannot run (a bad flag, a non-local or
  * unreachable server, a failed sign-in, or a server that does not mark its answers).
+ *
+ * Runs the same under `npm run api:parity -- --base <url>` (Node.js, tsx). Node enforces no
+ * `--allow-*` flag; the deno task's grant is its whole reach: it reads the checkout and `.env.local`,
+ * reads two variables (`E2E_PASSWORD`, `STRIPE_WEBHOOK_SECRET`), and talks to the local server only.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { parse as parseDotenv } from "@std/dotenv";
@@ -46,6 +50,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { buildRouteTable, type RouteEntry } from "@features/http/core/route-table.ts";
 import { DEV_API_ROUTER_HEADER, servedByHono } from "@features/http/core/api-prefixes.ts";
+import { isEntryPoint } from "./script-runtime.ts";
 
 // #region Cases
 
@@ -591,6 +596,6 @@ async function main(): Promise<number> {
 	return counts.diff > 0 ? 1 : 0;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (isEntryPoint(import.meta)) process.exitCode = await main();
 
 // #endregion

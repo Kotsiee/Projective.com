@@ -22,8 +22,11 @@
  *
  * Exit codes: 0 every check passes (warnings allowed) · 1 one or more checks fail · 2 cannot run (no
  * usable key, a live key outside production, or the two keys in different modes).
+ *
+ * Runs the same under `npm run stripe:preflight` (Node.js, tsx). What it may touch, as the deno
+ * task grants: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com` only.
  */
-import { load } from "@std/dotenv";
+import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";
 import { isFinanceBackendLive } from "@projective/backend/core/supabase.ts";
 import {
@@ -40,6 +43,7 @@ import {
 	runStripePreflight,
 	stripePreflightPort,
 } from "@server/services/finance/stripe-preflight.ts";
+import { isEntryPoint, load } from "./script-runtime.ts";
 
 // #region Output
 const MARK = { pass: "pass", fail: "FAIL", warn: "warn" } as const;
@@ -95,7 +99,7 @@ export function formatReport(
 // #region Run
 function refuse(message: string): never {
 	console.error(`stripe:preflight cannot run: ${message}`);
-	Deno.exit(2);
+	process.exit(2);
 }
 
 async function main(): Promise<void> {
@@ -106,7 +110,7 @@ async function main(): Promise<void> {
 	const settings = stripeSettings();
 	if (!settings) refuse("STRIPE_SECRET_KEY is absent or not shaped like a Stripe secret key.");
 
-	const raw = Deno.env.get("STRIPE_PREFLIGHT_KEY")?.trim() ?? "";
+	const raw = process.env.STRIPE_PREFLIGHT_KEY?.trim() ?? "";
 	const preflight = raw ? parseStripeSettings({ secretKey: raw, appEnv: env.appEnv }) : null;
 	const guard = (name: string, secretKey: string) => {
 		try {
@@ -144,8 +148,8 @@ async function main(): Promise<void> {
 		ctx,
 	);
 	for (const line of formatReport(report, ctx, keySource)) console.log(line);
-	Deno.exit(report.ok ? 0 : 1);
+	process.exit(report.ok ? 0 : 1);
 }
 
-if (import.meta.main) await main();
+if (isEntryPoint(import.meta)) await main();
 // #endregion

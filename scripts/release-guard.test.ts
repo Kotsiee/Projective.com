@@ -17,6 +17,9 @@ import { readFile } from "node:fs/promises";
 
 // #region Harness
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
+
+/** A missing file as the scripts' `readText` reports it: an error named `NotFound`, as Deno names it. */
+const notFound = (path: string) => Object.assign(new Error(path), { name: "NotFound" });
 const DROP_FIXTURE = await read("./release-guard.drop.fixture.sql");
 const APPROVED_FIXTURE = await read("./release-guard.approved.fixture.sql");
 const INDEX = "- **#203** Scheduled work.\n- **#512** OPS6 release guard.\n";
@@ -29,8 +32,7 @@ async function guard(
 	const all: Record<string, string> = { "index.md": INDEX, ...files };
 	const code = await run({
 		args: [...args, "--decisions", "index.md"],
-		readText: (path) =>
-			path in all ? Promise.resolve(all[path]) : Promise.reject(new Deno.errors.NotFound(path)),
+		readText: (path) => path in all ? Promise.resolve(all[path]) : Promise.reject(notFound(path)),
 		print: (line) => lines.push(line),
 	});
 	return { code, out: lines.join("\n") };
@@ -159,9 +161,7 @@ test("cli — a clean delta passes, several files are judged together, bad input
 	const noIndex = await run({
 		args: ["x.sql", "--decisions", "nowhere.md"],
 		readText: (path) =>
-			path === "x.sql"
-				? Promise.resolve("SELECT 1;")
-				: Promise.reject(new Deno.errors.NotFound(path)),
+			path === "x.sql" ? Promise.resolve("SELECT 1;") : Promise.reject(notFound(path)),
 		print: (line) => lines.push(line),
 	});
 	assertEquals(noIndex, 2);

@@ -19,6 +19,11 @@
  * world changes:
  *
  *     deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+ *     npx tsx supabase/seeds/generate.ts
+ *
+ * Node.js enforces no `--allow-*` flag; the deno form's grant is its whole reach: it reads the
+ * checkout and `test_images/`, writes only `supabase/seeds/*.sql` and `supabase/seed-assets/`, and
+ * opens no network connection.
  *
  * ## Identity: deterministic UUIDs, not random ones
  *
@@ -42,6 +47,7 @@
  * so a psql meta-command such as `\ir` is a plain syntax error there.
  */
 
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { emitAssets } from "./gen/emit-assets.ts";
 import { emitCatalogue, emitMarketplace } from "./gen/emit-catalogue.ts";
 import { emitComms } from "./gen/emit-comms.ts";
@@ -76,7 +82,7 @@ const files: Array<[string, string]> = [
 
 const dir = new URL(".", import.meta.url);
 for (const [name, body] of files) {
-	await Deno.writeTextFile(new URL(name, dir), body.replace(/\r\n/g, "\n"));
+	await writeFile(new URL(name, dir), body.replace(/\r\n/g, "\n"));
 	console.log(`wrote supabase/seeds/${name} (${body.split("\n").length} lines)`);
 }
 // #endregion
@@ -86,16 +92,12 @@ const assetsRoot = new URL("../seed-assets/", dir);
 const imagesRoot = new URL("../../test_images/", dir);
 
 // Rebuild the tree from scratch so a renamed or removed asset does not linger as an orphan upload.
-try {
-	await Deno.remove(assetsRoot, { recursive: true });
-} catch (error) {
-	if (!(error instanceof Deno.errors.NotFound)) throw error;
-}
+await rm(assetsRoot, { recursive: true, force: true });
 let copied = 0;
 for (const asset of world.assets) {
 	const target = new URL(`${asset.bucket}/${asset.path}`, assetsRoot);
-	await Deno.mkdir(new URL(".", target), { recursive: true });
-	await Deno.copyFile(new URL(asset.source, imagesRoot), target);
+	await mkdir(new URL(".", target), { recursive: true });
+	await copyFile(new URL(asset.source, imagesRoot), target);
 	copied++;
 }
 
@@ -110,8 +112,8 @@ const PLATFORM_ASSETS: Array<{ source: string; bucket: string; path: string }> =
 ];
 for (const asset of PLATFORM_ASSETS) {
 	const target = new URL(`${asset.bucket}/${asset.path}`, assetsRoot);
-	await Deno.mkdir(new URL(".", target), { recursive: true });
-	await Deno.copyFile(new URL(asset.source, imagesRoot), target);
+	await mkdir(new URL(".", target), { recursive: true });
+	await copyFile(new URL(asset.source, imagesRoot), target);
 	copied++;
 }
 
@@ -125,8 +127,8 @@ for (const [productKey, files] of world.productFiles) {
 	for (const file of files) {
 		const path = `${world.productId(productKey)}/${world.productVersionId(productKey)}/${file.id}`;
 		const target = new URL(`originals/${path}`, assetsRoot);
-		await Deno.mkdir(new URL(".", target), { recursive: true });
-		await Deno.copyFile(new URL(file.source, imagesRoot), target);
+		await mkdir(new URL(".", target), { recursive: true });
+		await copyFile(new URL(file.source, imagesRoot), target);
 		copied++;
 	}
 }

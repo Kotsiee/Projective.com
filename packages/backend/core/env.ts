@@ -2,9 +2,10 @@
  * env.ts — the single, typed reader for the server-side environment contract.
  *
  * Only the FAT service layer (this package) and Fresh route/middleware code read the environment;
- * islands never do. Values are read lazily (`Deno.env.get`) so importing this module has no side
- * effects and never throws at load — a misconfigured environment degrades a feature to its stub path
- * rather than crashing the whole app (see {@link AuthBackendService}).
+ * islands never do. Values are read lazily (`Deno.env.get` on Deno, `process.env` on Node.js) so
+ * importing this module has no side effects and never throws at load — a misconfigured environment
+ * degrades a feature to its stub path rather than crashing the whole app (see
+ * {@link AuthBackendService}).
  *
  * Env-name contract (root CLAUDE.md §8 row 11, reconciled): the canonical names from the documented
  * Environment Variable Contract (`SYSTEM_ARCHITECTURE.md`) are the single source of truth —
@@ -23,13 +24,17 @@
  * Environment Variable Contract and `.env.example` to the same manifest.
  */
 
+import process from "node:process";
 import { isSchedulerBearer, manifestEntry } from "./env-manifest.ts";
 
-/** Read the first environment variable that is set among `names`, else `undefined`. */
+/**
+ * Read the first environment variable that is set among `names`, else `undefined`. On Deno it asks
+ * `Deno.env` (until RT11); where there is no `Deno` global, on Node.js, it reads `process.env`.
+ */
 function firstEnv(...names: string[]): string | undefined {
 	for (const name of names) {
 		try {
-			const value = Deno.env.get(name);
+			const value = typeof Deno === "undefined" ? process.env[name] : Deno.env.get(name);
 			if (value) return value;
 		} catch {
 			// --allow-env not granted (e.g. a restricted context) — treat as unset.

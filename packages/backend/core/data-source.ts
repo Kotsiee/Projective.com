@@ -255,19 +255,3 @@ export function reportDataSourcesAtBoot(): void {
 	}
 }
 // #endregion
-
-// #region CLI
-/**
- * `deno run --allow-env --allow-read packages/backend/core/data-source.ts`, or `npm run data:where`.
- *
- * Answers "am I on the database or on fixtures right now?" without starting the app. It loads
- * `.env.local` then `.env` the way `apps/web/main.ts` does (neither overwrites a variable already set),
- * so it reports what the server would actually resolve rather than what one file says in isolation.
- */
-if (import.meta.main) {
-	const { load } = await import("@std/dotenv");
-	await load({ envPath: ".env.local", export: true });
-	await load({ export: true });
-	console.log(describeDataSources());
-}
-// #endregion

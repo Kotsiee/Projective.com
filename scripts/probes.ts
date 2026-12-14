@@ -22,11 +22,19 @@
  * Every probe gets the psql variable `api_schemas`: config.toml's exposed schemas, comma-joined.
  * Exits 0 when every probe that ran passed, 1 when any failed, 2 when the database is unreachable.
  * `supabase/probes/*.ts` probes need a running app server and are not run here.
+ *
+ * Runs the same under `npm run test:probes` (Node.js, tsx). What it may touch, which the deno task
+ * grants and nothing more: it runs `docker` only, reads `supabase/probes` and `supabase/config.toml`,
+ * and reads one variable, `PROBES_DB_CONTAINER`.
  */
+
+import { readdir, readFile } from "node:fs/promises";
+import process from "node:process";
+import { runCommand } from "./script-runtime.ts";
 
 // #region Options
 const PROBES_DIR = "supabase/probes";
-const CONTAINER = Deno.env.get("PROBES_DB_CONTAINER") ?? "supabase_db_Projective";
+const CONTAINER = process.env.PROBES_DB_CONTAINER ?? "supabase_db_Projective";
 // ON_ERROR_STOP is forced here, not trusted to each file: a probe without it carries on in autocommit
 // after a failed guard and still exits 0.
 const PSQL = ["psql", "-d", "postgres", "-X", "-q", "-v", "ON_ERROR_STOP=1"];
@@ -36,10 +44,11 @@ const psqlUser = (commits: boolean) => ["-U", commits ? "supabase_admin" : "post
 const COMMIT_MARKERS = [":{?disposable}", "probe.allow_commit"];
 // The PostgREST-exposed schemas (`[api] schemas` in supabase/config.toml), passed to every probe as
 // the psql variable `api_schemas`, so a grant probe derives the app's schemas instead of listing them.
-const API_SCHEMAS = apiSchemas(await Deno.readTextFile("supabase/config.toml"));
+const API_SCHEMAS = apiSchemas(await readFile("supabase/config.toml", "utf8"));
 
-const flags = Deno.args.filter((a) => a.startsWith("--"));
-const names = Deno.args.filter((a) => !a.startsWith("--")).map((n) => n.replace(/\.sql$/, ""));
+const args = process.argv.slice(2);
+const flags = args.filter((a) => a.startsWith("--"));
+const names = args.filter((a) => !a.startsWith("--")).map((n) => n.replace(/\.sql$/, ""));
 const disposable = flags.includes("--disposable");
 const verbose = flags.includes("--verbose");
 const timeoutSec = Number(flags.find((f) => f.startsWith("--timeout="))?.split("=")[1] ?? 180);
@@ -64,24 +73,15 @@ interface ProbeResult {
 	detail: string;
 }
 
-const decoder = new TextDecoder();
-
 async function psql(sql: string, commits = false): Promise<{ code: number; out: string }> {
 	const env = commits ? ["-e", "PGOPTIONS=-c probe.allow_commit=on"] : [];
 	const vars = ["-v", `api_schemas=${API_SCHEMAS}`, ...(commits ? ["-v", "disposable=1"] : [])];
-	const child = new Deno.Command("docker", {
-		args: ["exec", "-i", ...env, CONTAINER, ...PSQL, ...psqlUser(commits), ...vars],
-		stdin: "piped",
-		stdout: "piped",
-		stderr: "piped",
-	}).spawn();
-	const timer = setTimeout(() => child.kill("SIGKILL"), timeoutSec * 1000);
-	const writer = child.stdin.getWriter();
-	await writer.write(new TextEncoder().encode(sql));
-	await writer.close();
-	const { code, stdout, stderr } = await child.output();
-	clearTimeout(timer);
-	return { code, out: decoder.decode(stdout) + decoder.decode(stderr) };
+	const { code, stdout, stderr } = await runCommand(
+		"docker",
+		["exec", "-i", ...env, CONTAINER, ...PSQL, ...psqlUser(commits), ...vars],
+		{ input: sql, timeoutMs: timeoutSec * 1000 },
+	);
+	return { code, out: stdout + stderr };
 }
 
 /** The line that explains a failure: psql's first `ERROR:` line, else the last non-empty line. */
@@ -111,21 +111,21 @@ const probe = await psql("SELECT 1;");
 if (probe.code !== 0) {
 	console.error(`Cannot reach the database in container ${CONTAINER}: ${reason(probe.out)}`);
 	console.error("Start the local stack (`npx supabase start`) or set PROBES_DB_CONTAINER.");
-	Deno.exit(2);
+	process.exit(2);
 }
 
 const files: string[] = [];
-for await (const entry of Deno.readDir(PROBES_DIR)) {
-	if (!entry.isFile || !entry.name.endsWith(".sql")) continue;
+for (const entry of await readdir(PROBES_DIR, { withFileTypes: true })) {
+	if (!entry.isFile() || !entry.name.endsWith(".sql")) continue;
 	const name = entry.name.replace(/\.sql$/, "");
 	if (names.length === 0 || names.includes(name)) files.push(name);
 }
 if (files.length === 0) {
 	console.error(`No probe matched ${names.join(", ")} in ${PROBES_DIR}.`);
-	Deno.exit(2);
+	process.exit(2);
 }
 const sources = new Map<string, string>();
-for (const name of files) sources.set(name, await Deno.readTextFile(`${PROBES_DIR}/${name}.sql`));
+for (const name of files) sources.set(name, await readFile(`${PROBES_DIR}/${name}.sql`, "utf8"));
 // Committing probes run last: the seed rows they leave behind would break the fixtures of later probes.
 const commitsRank = (name: string) =>
 	Number(COMMIT_MARKERS.some((m) => sources.get(name)!.includes(m)));
@@ -150,6 +150,6 @@ console.log(
 if (failed.length > 0) {
 	console.log("Failed:");
 	for (const r of failed) console.log(`  ${r.name}  — ${r.detail}`);
-	Deno.exit(1);
+	process.exit(1);
 }
 // #endregion

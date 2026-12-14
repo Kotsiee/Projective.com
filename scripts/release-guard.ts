@@ -13,11 +13,16 @@
  * naming a decision the index (`documentation/reference/decisions/README.md`) holds and the human
  * who approved it. Comments are ignored when scanning, so a commented-out statement never counts,
  * and string literals and function bodies are scanned, so `EXECUTE 'DROP TABLE …'` inside a `DO`
- * block does. Read-only and offline: it runs with `--allow-read` only.
+ * block does. Read-only and offline: it runs with `--allow-read` only, and under `npm run
+ * release:guard` (Node.js, tsx), where no flag enforces it, it still reads only the files it is given
+ * and the decision index.
  *
  * Exit codes: 0 nothing destructive, or every finding approved · 1 an unapproved finding, or a
  * malformed approval · 2 cannot run (no file, an unreadable file or index).
  */
+
+import process from "node:process";
+import { isEntryPoint, readText } from "./script-runtime.ts";
 
 // #region Rules
 /** Every rule the guard enforces. */
@@ -321,11 +326,11 @@ export async function run(deps: GuardDeps): Promise<number> {
 	return refused ? 1 : 0;
 }
 
-if (import.meta.main) {
-	Deno.exit(
+if (isEntryPoint(import.meta)) {
+	process.exit(
 		await run({
-			args: Deno.args,
-			readText: (path) => Deno.readTextFile(path),
+			args: process.argv.slice(2),
+			readText,
 			print: (line) => console.log(line),
 		}),
 	);

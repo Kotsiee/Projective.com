@@ -6,11 +6,18 @@
  * case as written.
  *
  *   deno task pii:probe          — rewrite the committed probe
+ *   npm run pii:probe            — the same, on Node.js
+ *
+ * Node.js enforces no `--allow-*` flag; the deno task's grant is its whole reach: it reads its own
+ * modules and writes `supabase/probes/pii_corpus.sql` only.
  *
  * `pii.contract.test.ts` fails while the committed file differs from {@link renderPiiCorpusProbe}, so
  * a corpus or pattern edit cannot land without the probe that checks it against the database.
  */
 import { writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { PII_FIXTURES } from "./pii.fixtures.ts";
 import { maskPii, PII_FINANCIAL_CATEGORIES } from "./pii.ts";
 import { PROFANITY_FIXTURES } from "./profanity.fixtures.ts";
@@ -194,7 +201,21 @@ export function renderPiiCorpusProbe(): string {
 	return `${HEADER}\n${block(lines)}\n${block(financial)}\n${block(profanity)}${FOOTER}`;
 }
 
-if (import.meta.main) {
+/**
+ * True when this file is the program rather than an import. `import.meta.main` answers on Deno and
+ * on Node.js from 24.2; where it is undefined, the path the process started decides.
+ */
+function startedAsProgram(): boolean {
+	if (typeof import.meta.main === "boolean") return import.meta.main;
+	const entry = process.argv[1];
+	if (entry === undefined) return false;
+	const started = pathToFileURL(resolve(entry)).href;
+	return process.platform === "win32"
+		? started.toLowerCase() === import.meta.url.toLowerCase()
+		: started === import.meta.url;
+}
+
+if (startedAsProgram()) {
 	await writeFile(PII_CORPUS_PROBE_PATH, renderPiiCorpusProbe());
 	console.log(
 		`wrote ${PII_CORPUS_PROBE_PATH} (${PII_FIXTURES.length} PII cases, ${PROFANITY_FIXTURES.length} profanity cases)`,

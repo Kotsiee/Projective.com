@@ -10,24 +10,28 @@
  *             scheduler sends it — so the app must be running (`deno task dev`).
  *
  * Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Exits non-zero when the run fails.
+ *
+ * `npm run cron:run <job>` runs it on Node.js (tsx). What it may touch, as the deno task grants: it
+ * reads `.env.local`, `.env` and the environment, and calls the database's API and the app.
  */
-import { load } from "@std/dotenv";
+import process from "node:process";
+import { load } from "./script-runtime.ts";
 import { ScheduledJobsBackendService } from "@server/services/ops/ScheduledJobsBackendService.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
 
-const [arg, ...rest] = Deno.args;
+const [arg, ...rest] = process.argv.slice(2);
 if (!arg || rest.length > 0) {
 	console.error("Usage: deno task cron:run <job> | --list");
-	Deno.exit(2);
+	process.exit(2);
 }
 
 if (arg === "--list") {
 	const listed = await ScheduledJobsBackendService.listJobs();
 	if (!listed.ok || !listed.data) {
 		console.error(listed.message);
-		Deno.exit(1);
+		process.exit(1);
 	}
 	for (const job of listed.data) {
 		const target = job.kind === "sql" ? job.command : `POST ${job.path} (${job.secretName})`;
@@ -35,7 +39,7 @@ if (arg === "--list") {
 			`${job.name.padEnd(34)} ${job.schedule.padEnd(14)} ${job.enabled ? "on " : "off"}  ${target}`,
 		);
 	}
-	Deno.exit(0);
+	process.exit(0);
 }
 
 const started = performance.now();
@@ -43,7 +47,7 @@ const run = await ScheduledJobsBackendService.runJob(arg);
 const ms = Math.round(performance.now() - started);
 if (!run.ok || !run.data) {
 	console.error(`${arg} failed (${run.status}, ${ms}ms): ${run.message}`);
-	Deno.exit(1);
+	process.exit(1);
 }
 const report = run.data;
 if (report.kind === "sql") {

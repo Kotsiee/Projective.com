@@ -79,17 +79,21 @@ surface gets all of it.
 
 ## Key Commands
 
-| Task                                          | Command                                                                    |
-| :-------------------------------------------- | :------------------------------------------------------------------------- |
-| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock`                                     |
-| Build / production serve                      | `deno task build` / `deno task start` (build + `deno task serve`)          |
-| Type-check (incl. all route files)            | `deno task check`                                                          |
-| Lint / format check                           | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) |
-| Unit tests / full gate                        | `deno task test:unit` / `deno task test` (check + lint + unit)             |
-| Node test lane (Vitest on Node; not a gate)   | `deno task test:node` (needs Node on PATH)                                 |
-| Rebuild local DB + seeds + assets             | `deno task db:reset`                                                       |
-| Regenerate committed seed SQL                 | `deno task db:seed:generate`                                               |
-| Translation coverage vs `en-GB`               | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`)          |
+| Task                                          | Deno (until RT11)                                                          | Node.js (`npm run`, RT8)                           |
+| :-------------------------------------------- | :------------------------------------------------------------------------- | :------------------------------------------------- |
+| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock`                                     | `npm run dev` / `npm run dev:mock` (on Deno, RT10) |
+| Build / production serve                      | `deno task build` / `deno task start` (build + `deno task serve`)          | `npm run build` / `npm run start` (on Deno)        |
+| Type-check (incl. all route files)            | `deno task check`                                                          | `npm run check` (on Deno, RT11)                    |
+| Lint / format check                           | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) | `npm run lint` / `npm run fmt:check` (on Deno)     |
+| Unit tests / full gate                        | `deno task test:unit` / `deno task test` (check + lint + unit)             | `npm run test:unit` / `npm run test` (on Deno)     |
+| Node test lane (Vitest on Node; not a gate)   | `deno task test:node` (needs Node on PATH)                                 | `npm run test:node`                                |
+| Rebuild local DB + seeds + assets             | `deno task db:reset`                                                       | `npm run db:reset`                                 |
+| Regenerate committed seed SQL                 | `deno task db:seed:generate`                                               | `npm run db:seed:generate`                         |
+| Translation coverage vs `en-GB`               | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`)          | `npm run i18n:audit -- --min <percent>`            |
+
+Every other `deno task` has an `npm run` script of the same name. On Node a script runs through tsx,
+and one that loads the backend's cache needs Node 24 or later. "(on Deno)" marks a script that still
+hands over to its deno task, until the prompt the root `package.json` `//` names.
 
 Secrets go in `.env.local` (server loads only `.env.local` then `.env`); `.env.example` is the only
 committed env file.

@@ -7,6 +7,7 @@
  * only place a dangling reference is cheap to find.
  */
 
+import { readFile } from "node:fs/promises";
 import { ARTICLES, PRODUCTS, SERVICES } from "./corpus.ts";
 import { imageSize, mimeOf } from "./images.ts";
 import { PORTFOLIO, SHOWCASES } from "./profiles.ts";
@@ -184,7 +185,7 @@ export function walletIdFor(ownerType: string, ownerId: string): string {
 const IMAGE_DIR = new URL("../../../test_images/", import.meta.url);
 
 async function readImage(name: string): Promise<{ bytes: Uint8Array; sha256: string }> {
-	const bytes = await Deno.readFile(new URL(name, IMAGE_DIR));
+	const bytes = new Uint8Array(await readFile(new URL(name, IMAGE_DIR)));
 	const digest = await crypto.subtle.digest("SHA-256", bytes);
 	const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 	return { bytes, sha256 };

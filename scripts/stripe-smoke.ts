@@ -15,9 +15,13 @@
  * through the real `PaymentBackendService` handlers; the ledger half (`stripe-smoke.sql`) runs in a
  * transaction that is rolled back, so the database is unchanged afterwards. Accounts v2 onboarding is
  * not served by stripe-mock — that half is recorded through its database doors, as the webhook would.
+ *
+ * Runs the same under `npm run smoke:stripe` (Node.js, tsx). What it may touch, as the deno task
+ * grants: it reads `.env.local`, `.env` and the environment (and sets the Stripe keys above in its own
+ * process), runs `docker` only, and reaches stripe-mock and the local database's API.
  */
+import process from "node:process";
 import Stripe from "stripe";
-import { load } from "@std/dotenv";
 import type { InboundPayment } from "@projective/types/finance";
 import {
 	bankPayoutContents,
@@ -32,23 +36,24 @@ import {
 } from "@server/services/finance/stripe-rails.ts";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
 import { planStripeEvent } from "@server/services/finance/stripe-webhook.ts";
+import { load, readText, runCommand } from "./script-runtime.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
 
-const MOCK = Deno.env.get("STRIPE_MOCK_URL") ?? "http://localhost:12111";
-const DB_CONTAINER = Deno.env.get("SMOKE_DB_CONTAINER") ?? "supabase_db_Projective";
+const MOCK = process.env.STRIPE_MOCK_URL ?? "http://localhost:12111";
+const DB_CONTAINER = process.env.SMOKE_DB_CONTAINER ?? "supabase_db_Projective";
 // Shape-valid fakes for stripe-mock (it accepts any key); never real credentials.
 const KEY = "sk_test_smoke" + "0".repeat(20);
 const WHSEC = "whsec_smoke" + "0".repeat(24);
 const CONNECT_WHSEC = "whsec_smokeconnect" + "0".repeat(20);
-Deno.env.set("STRIPE_SECRET_KEY", KEY);
-Deno.env.set("STRIPE_WEBHOOK_SECRET", WHSEC);
-Deno.env.set("STRIPE_THIN_WEBHOOK_SECRET", WHSEC);
-Deno.env.set("STRIPE_CONNECT_WEBHOOK_SECRET", CONNECT_WHSEC);
-Deno.env.set("STRIPE_API_BASE", MOCK);
-Deno.env.set("FINANCE_BACKEND_LIVE", "true");
-Deno.env.delete("USE_MOCKS");
+process.env.STRIPE_SECRET_KEY = KEY;
+process.env.STRIPE_WEBHOOK_SECRET = WHSEC;
+process.env.STRIPE_THIN_WEBHOOK_SECRET = WHSEC;
+process.env.STRIPE_CONNECT_WEBHOOK_SECRET = CONNECT_WHSEC;
+process.env.STRIPE_API_BASE = MOCK;
+process.env.FINANCE_BACKEND_LIVE = "true";
+delete process.env.USE_MOCKS;
 
 let failures = 0;
 function check(cond: boolean, what: string, detail?: unknown): void {
@@ -341,12 +346,10 @@ check(
 // #endregion
 
 // #region The ledger half, rolled back
-const sql = (await Deno.readTextFile(new URL("./stripe-smoke.sql", import.meta.url))).replaceAll(
-	"\r",
-	"",
-);
-const psql = new Deno.Command("docker", {
-	args: [
+const sql = (await readText(new URL("./stripe-smoke.sql", import.meta.url))).replaceAll("\r", "");
+const out = await runCommand(
+	"docker",
+	[
 		"exec",
 		"-i",
 		DB_CONTAINER,
@@ -366,21 +369,15 @@ const psql = new Deno.Command("docker", {
 		"-v",
 		`tr2=${regrouped.id}`,
 	],
-	stdin: "piped",
-	stdout: "piped",
-	stderr: "piped",
-}).spawn();
-const writer = psql.stdin.getWriter();
-await writer.write(new TextEncoder().encode(sql));
-await writer.close();
-const out = await psql.output();
-const log = new TextDecoder().decode(out.stderr).replaceAll("NOTICE:  ", "").trim();
+	{ input: sql },
+);
+const log = out.stderr.replaceAll("NOTICE:  ", "").trim();
 if (log) console.log(log);
 check(out.code === 0, "ledger: every database check passed (and was rolled back)");
 // #endregion
 
 if (failures > 0) {
 	console.error(`\n${failures} check(s) failed.`);
-	Deno.exit(1);
+	process.exit(1);
 }
 console.log("\nStripe smoke: all green.");

@@ -30,6 +30,9 @@ type Target = typeof HOSTED_TARGETS[number];
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
+/** A missing file as the scripts' `readText` reports it: an error named `NotFound`, as Deno names it. */
+const notFound = (path: string) => Object.assign(new Error(path), { name: "NotFound" });
+
 const FIXTURES: Record<Target, Record<string, string>> = {
 	staging: parseDotenv((await read("./deploy-check.staging.fixture.env")).replaceAll("\r", "")),
 	production: parseDotenv(
@@ -81,7 +84,7 @@ async function cli(args: string[], files: Record<string, string>): Promise<Outco
 	const code = await run({
 		args,
 		readText: (path) =>
-			path in files ? Promise.resolve(files[path]) : Promise.reject(new Deno.errors.NotFound(path)),
+			path in files ? Promise.resolve(files[path]) : Promise.reject(notFound(path)),
 		print: (line) => lines.push(line),
 	});
 	const out = lines.join("\n");

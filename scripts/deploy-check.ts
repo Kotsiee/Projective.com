@@ -5,7 +5,9 @@
  *
  * Read-only and offline: it reads the env file you name and `deploy/release-gates.json` (or
  * `--gates <path>`), and nothing else. It runs with `--allow-read` only, so it can neither reach the
- * network nor read the shell's environment. It prints rule ids and key names, never a value.
+ * network nor read the shell's environment. It prints rule ids and key names, never a value. Under
+ * `npm run deploy:check` (Node.js, tsx) no flag enforces that, and the script keeps to it itself: it
+ * reads those two files and makes no other read, no network call and no `process.env` read.
  *
  * The required keys are `requiredIn(target)` from `packages/backend/core/env-manifest.ts`; this file
  * keeps no list of its own. It checks presence and shape only. Whether the Stripe account behind the
@@ -15,6 +17,7 @@
  * Exit codes: 0 every rule holds · 1 one or more rules broken · 2 cannot run (a bad argument, an
  * unreadable env file, or a gates file that is not the expected JSON).
  */
+import process from "node:process";
 import { parse as parseDotenv } from "@std/dotenv";
 import {
 	ENV_MANIFEST,
@@ -27,6 +30,7 @@ import {
 	requiredIn,
 } from "@projective/backend/core/env-manifest.ts";
 import { isTurnstileTestKey } from "@projective/backend/core/turnstile.ts";
+import { isEntryPoint, readText } from "./script-runtime.ts";
 
 // #region Rules
 /** Every rule `deploy:check` enforces, in the order findings print. */
@@ -471,11 +475,11 @@ export async function run(deps: DeployCheckDeps): Promise<number> {
 	return 1;
 }
 
-if (import.meta.main) {
-	Deno.exit(
+if (isEntryPoint(import.meta)) {
+	process.exit(
 		await run({
-			args: Deno.args,
-			readText: (path) => Deno.readTextFile(path),
+			args: process.argv.slice(2),
+			readText,
 			print: (line) => console.log(line),
 		}),
 	);

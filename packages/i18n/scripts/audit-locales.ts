@@ -1,6 +1,6 @@
 /**
- * audit-locales — `deno task i18n:audit`: how much of `en-GB.json` every other dictionary covers,
- * and whether each one is sound.
+ * audit-locales — `deno task i18n:audit`, or `npm run i18n:audit` on Node.js: how much of
+ * `en-GB.json` every other dictionary covers, and whether each one is sound.
  *
  * Per locale it reports the messages the file itself supplies, the share its LANGUAGE covers before
  * the chain falls back to another language (`fr-CA` counts `fr-CA` + `fr-FR`; every `en-*` is 100%,
@@ -19,9 +19,14 @@
  * Flags: `--min <percent>` also fails a locale whose language coverage is under it; `--verbose` lists
  * the keys each locale borrows; `--json` prints the whole report as JSON. Read-only. Exit 0 sound ·
  * 1 a fault, or a locale under `--min` · 2 cannot run (no readable en-GB).
+ *
+ * Node.js enforces no `--allow-*` flag; the deno task's grant is its whole reach: it reads
+ * `packages/i18n/locales` and nothing else, and writes, connects and reads the environment never.
  */
 import { readdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { isPluralForms, messageKeys, PLURAL_CATEGORIES } from "../core/catalog.ts";
 import {
 	BASE_LOCALE,
@@ -332,5 +337,19 @@ async function main(args: readonly string[]): Promise<number> {
 	return report.faultCount > 0 || under.length > 0 ? 1 : 0;
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+/**
+ * True when this file is the program rather than an import. `import.meta.main` answers on Deno and
+ * on Node.js from 24.2; where it is undefined, the path the process started decides.
+ */
+function startedAsProgram(): boolean {
+	if (typeof import.meta.main === "boolean") return import.meta.main;
+	const entry = process.argv[1];
+	if (entry === undefined) return false;
+	const started = pathToFileURL(resolve(entry)).href;
+	return process.platform === "win32"
+		? started.toLowerCase() === import.meta.url.toLowerCase()
+		: started === import.meta.url;
+}
+
+if (startedAsProgram()) process.exit(await main(process.argv.slice(2)));
 // #endregion

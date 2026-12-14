@@ -33,8 +33,15 @@
  * No value is read from the command line, printed, logged or written to a file. The check compares
  * sha256 digests computed on each side, so a bearer never leaves the database; a write binds each
  * value as a statement parameter. Exit codes: 0 done or ready · 1 refused or not ready · 2 cannot run.
+ *
+ * `npm run cron:vault` runs the local modes on Node.js (tsx). `--env-file` still needs `deno task
+ * cron:vault` until RT11: its client, `@db/postgres`, connects through Deno's own sockets and TLS, so
+ * on Node it stops with exit 2 before reading the database. What it may touch, as the deno task
+ * grants: it runs `docker` only, reads the env files it is given (and `.env.local`, `.env`, the CA
+ * file), reads one variable (`PROBES_DB_CONTAINER`) and reaches the database it is pointed at.
  */
-import { load, parse as parseDotenv } from "@std/dotenv";
+import process from "node:process";
+import { parse as parseDotenv } from "@std/dotenv";
 import {
 	APP_URL_SECRET,
 	appUrlProblem,
@@ -66,16 +73,18 @@ import {
 	VAULT_UPDATE_SQL,
 	vetBearers,
 } from "./cron-vault-plan.ts";
+import { isEntryPoint, isNotFound, load, readText, runCommand } from "./script-runtime.ts";
 
-const CONTAINER = Deno.env.get("PROBES_DB_CONTAINER") ?? "supabase_db_Projective";
+const CONTAINER = process.env.PROBES_DB_CONTAINER ?? "supabase_db_Projective";
 
 // #region The local container
 /** Runs SQL in the local container's `postgres` database through psql on stdin. */
 async function localPsql(
 	sql: string,
 ): Promise<{ success: boolean; stdout: string; stderr: string }> {
-	const child = new Deno.Command("docker", {
-		args: [
+	const { code, stdout, stderr } = await runCommand(
+		"docker",
+		[
 			"exec",
 			"-i",
 			CONTAINER,
@@ -88,19 +97,9 @@ async function localPsql(
 			"ON_ERROR_STOP=1",
 			"-Atq",
 		],
-		stdin: "piped",
-		stdout: "piped",
-		stderr: "piped",
-	}).spawn();
-	const writer = child.stdin.getWriter();
-	await writer.write(new TextEncoder().encode(sql));
-	await writer.close();
-	const { success, stdout, stderr } = await child.output();
-	return {
-		success,
-		stdout: new TextDecoder().decode(stdout).trim(),
-		stderr: new TextDecoder().decode(stderr).trim(),
-	};
+		{ input: sql },
+	);
+	return { success: code === 0, stdout: stdout.trim(), stderr: stderr.trim() };
 }
 
 const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -131,9 +130,9 @@ SELECT count(*) FROM vault.secrets WHERE name IN (${
 async function localEnv(): Promise<Record<string, string>> {
 	const read = async (path: string) => {
 		try {
-			return parseDotenv(await Deno.readTextFile(path));
+			return parseDotenv(await readText(path));
 		} catch (error) {
-			if (error instanceof Deno.errors.NotFound) return {};
+			if (isNotFound(error)) return {};
 			throw error;
 		}
 	};
@@ -356,12 +355,10 @@ async function allMode(): Promise<number> {
 /** Reads an `--env-file`; `null` (and a message) when it cannot be read. */
 async function readEnvFile(path: string): Promise<Record<string, string> | null> {
 	try {
-		return parseDotenv(await Deno.readTextFile(path));
+		return parseDotenv(await readText(path));
 	} catch (error) {
 		console.error(
-			`cron:vault: cannot read ${path}: ${
-				error instanceof Deno.errors.NotFound ? "no such file" : "unreadable"
-			}.`,
+			`cron:vault: cannot read ${path}: ${isNotFound(error) ? "no such file" : "unreadable"}.`,
 		);
 		return null;
 	}
@@ -414,6 +411,12 @@ async function openEnvDatabase(
 	keys: ConnectionKeys,
 	print: (line: string) => void,
 ): Promise<{ client: PgClient; conn: DbConnection } | null> {
+	if (!("deno" in process.versions)) {
+		print(
+			"cron:vault: --env-file runs under `deno task cron:vault` until RT11: its Postgres client (@db/postgres) connects through Deno's own sockets and TLS.",
+		);
+		return null;
+	}
 	const conn = parseDbUrl(keys.dbUrl);
 	if ("problem" in conn) {
 		print(`cron:vault: ${conn.problem} in ${keys.source}.`);
@@ -422,7 +425,7 @@ async function openEnvDatabase(
 	let ca: string | undefined;
 	if (keys.ca) {
 		try {
-			ca = await Deno.readTextFile(keys.ca);
+			ca = await readText(keys.ca);
 		} catch {
 			print(`cron:vault: CRON_VAULT_DB_CA in ${keys.source} names a file that cannot be read.`);
 			return null;
@@ -592,5 +595,5 @@ async function main(args: readonly string[]): Promise<number> {
 	}
 }
 
-if (import.meta.main) Deno.exit(await main(Deno.args));
+if (isEntryPoint(import.meta)) process.exit(await main(process.argv.slice(2)));
 // #endregion

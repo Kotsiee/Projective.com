@@ -22,8 +22,11 @@
  *
  * Exit codes: 0 every registrable host is registered and enabled · 1 a host is not (or a call failed,
  * or no host can be registered) · 2 cannot run (no usable key, or a live one).
+ *
+ * Runs the same under `npm run stripe:domains` (Node.js, tsx). What it may touch, as the deno task
+ * grants: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com` only.
  */
-import { load } from "@std/dotenv";
+import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";
 import {
 	createStripeClient,
@@ -40,6 +43,7 @@ import {
 	paymentMethodDomainsPort,
 	runPaymentMethodDomains,
 } from "@server/services/finance/payment-method-domains.ts";
+import { isEntryPoint, load } from "./script-runtime.ts";
 
 // #region Output
 const DONE: Record<DomainRow["done"], string> = {
@@ -113,14 +117,15 @@ export function formatDomainsReport(
 // #region Run
 function refuse(message: string): never {
 	console.error(`stripe:domains cannot run: ${message}`);
-	Deno.exit(2);
+	process.exit(2);
 }
 
 async function main(): Promise<void> {
 	await load({ envPath: ".env.local", export: true });
 	await load({ export: true });
-	const apply = Deno.args.includes("--apply");
-	const unknown = Deno.args.filter((arg) => arg !== "--apply");
+	const args = process.argv.slice(2);
+	const apply = args.includes("--apply");
+	const unknown = args.filter((arg) => arg !== "--apply");
 	if (unknown.length) refuse(`unknown argument ${unknown.join(" ")} (the only flag is --apply).`);
 
 	const env = serverEnv();
@@ -145,8 +150,8 @@ async function main(): Promise<void> {
 	);
 	const keyKind = settings.restricted ? "restricted (rk_)" : "secret (sk_)";
 	for (const line of formatDomainsReport(report, settings.mode, keyKind)) console.log(line);
-	Deno.exit(report.ok ? 0 : 1);
+	process.exit(report.ok ? 0 : 1);
 }
 
-if (import.meta.main) await main();
+if (isEntryPoint(import.meta)) await main();
 // #endregion

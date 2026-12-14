@@ -4,6 +4,7 @@
  * `world_universities_and_domains.json` (https://github.com/Hipo/university-domains-list, MIT).
  *
  *   deno run --allow-read --allow-write scripts/directory-universities.ts <path-to-json>
+ *   npx tsx scripts/directory-universities.ts <path-to-json>
  *
  * Download the JSON from the repository's default branch first; the script records its SHA-256 in
  * the emitted header, so a regenerated file says exactly which copy of the data it holds.
@@ -28,7 +29,13 @@
  *
  * A root script like `editorial-generate.ts`: nothing imports it but its test. The emission is the
  * pure `emitUniversitySeed`, so the test and the script cannot disagree about what a file contains.
+ *
+ * Node.js enforces no `--allow-*` flag; what the deno form grants is the whole of what it does: it
+ * reads the JSON it is given and writes the one migration file, with no network and no environment.
  */
+import { readFile } from "node:fs/promises";
+import process from "node:process";
+import { isEntryPoint, writeText } from "./script-runtime.ts";
 
 // #region Types
 /** One entry of Hipo's dataset, as published (note the hyphenated `state-province`). */
@@ -181,15 +188,15 @@ export function emitUniversitySeed(source: readonly HipoUniversity[], sha256: st
 // #endregion
 
 // #region Run
-if (import.meta.main) {
-	const path = Deno.args[0];
+if (isEntryPoint(import.meta)) {
+	const path = process.argv[2];
 	if (!path) {
 		console.error(
 			"usage: deno run --allow-read --allow-write scripts/directory-universities.ts <json>",
 		);
-		Deno.exit(2);
+		process.exit(2);
 	}
-	const bytes = await Deno.readFile(path);
+	const bytes = new Uint8Array(await readFile(path));
 	const digest = await crypto.subtle.digest("SHA-256", bytes);
 	const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 	const source = JSON.parse(new TextDecoder().decode(bytes)) as HipoUniversity[];
@@ -198,7 +205,7 @@ if (import.meta.main) {
 		"../supabase/migrations/00005081_seed_org_directory_universities.sql",
 		import.meta.url,
 	);
-	await Deno.writeTextFile(target, sql);
+	await writeText(target, sql);
 	console.log(`wrote ${universityRows(source).length} universities to ${target.pathname}`);
 }
 // #endregion

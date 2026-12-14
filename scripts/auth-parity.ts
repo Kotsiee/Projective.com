@@ -18,9 +18,15 @@
  * Exit codes: 0 every key matches · 1 one or more keys drift · 2 cannot run (a missing or
  * placeholder variable, a malformed ref, a refused token, an unreachable API, a response or fixture
  * that is not a JSON object, or a bad argument).
+ *
+ * What it may touch, which the deno task grants and `npm run auth:parity` (Node.js, tsx) leaves to
+ * the script: it reads `supabase/config.toml`, `.env.local` and a `--fixture` file, reads two
+ * variables (`SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`) and calls `api.supabase.com` only.
  */
+import process from "node:process";
 import { parse as parseDotenv } from "@std/dotenv";
 import { parse as parseToml } from "@std/toml";
+import { isEntryPoint, isNotFound, readText } from "./script-runtime.ts";
 
 // #region The pinned keys
 /** How a hosted value is compared with the local one. */
@@ -467,21 +473,21 @@ export async function run(deps: ParityDeps): Promise<number> {
 async function envReader(): Promise<(name: string) => string | undefined> {
 	let local: Record<string, string> = {};
 	try {
-		local = parseDotenv(await Deno.readTextFile(new URL("../.env.local", import.meta.url)));
+		local = parseDotenv(await readText(new URL("../.env.local", import.meta.url)));
 	} catch (error) {
-		if (!(error instanceof Deno.errors.NotFound)) throw error;
+		if (!isNotFound(error)) throw error;
 	}
-	return (name) => Deno.env.get(name) || local[name] || undefined;
+	return (name) => process.env[name] || local[name] || undefined;
 }
 
-if (import.meta.main) {
+if (isEntryPoint(import.meta)) {
 	const code = await run({
-		args: Deno.args,
+		args: process.argv.slice(2),
 		env: await envReader(),
-		readText: (path) => Deno.readTextFile(path),
+		readText,
 		fetch: globalThis.fetch,
 		print: (line) => console.log(line),
 	});
-	Deno.exit(code);
+	process.exit(code);
 }
 // #endregion

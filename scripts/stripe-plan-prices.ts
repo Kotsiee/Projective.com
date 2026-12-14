@@ -16,27 +16,31 @@
  *
  * Refuses a live key unless `--live` is passed. Prices are account-specific, so the seed never carries
  * them: run this after every `deno task db:reset` that should sell plans. Prints ids, never keys.
+ *
+ * On Node.js: `npx tsx scripts/stripe-plan-prices.ts [--live]`. What it touches: `.env.local`,
+ * `.env` and the environment, Stripe's API and the database's API, nothing else (`-A` grants more).
  */
+import process from "node:process";
 import Stripe from "stripe";
-import { load } from "@std/dotenv";
 import { createClient } from "supabaseClient";
+import { load } from "./script-runtime.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
 
-const live = Deno.args.includes("--live");
-const key = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
+const live = process.argv.slice(2).includes("--live");
+const key = process.env.STRIPE_SECRET_KEY ?? "";
 if (!key.startsWith("sk_test_") && !(live && key.startsWith("sk_live_"))) {
 	console.error(
 		"Refusing: STRIPE_SECRET_KEY must be a test key (pass --live to set up a live account).",
 	);
-	Deno.exit(1);
+	process.exit(1);
 }
-const url = Deno.env.get("SUPABASE_URL") ?? "";
-const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const url = process.env.SUPABASE_URL ?? "";
+const service = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 if (!url || !service) {
 	console.error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
-	Deno.exit(1);
+	process.exit(1);
 }
 
 const stripe = new Stripe(key, {

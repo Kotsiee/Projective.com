@@ -17,8 +17,19 @@
  *
  * Not over the tunnel: Google sign-in (GoTrue's redirect allow-list is localhost), email (Mailpit is
  * local), Stripe webhooks. Testers sign in with a seed persona. Ctrl+C stops the server and tunnels.
+ *
+ * `npm run share` runs it on Node.js (tsx). The server it starts is still `deno serve` and the build
+ * `deno task build`, on either runtime, until RT11 moves the server. What it may touch, as the deno
+ * task grants: it runs `deno` and `cloudflared` only, reads `.env`, `.env.local`, `.env.share` and the
+ * environment, listens on loopback and reaches the local Supabase API.
  */
-import { loadSync } from "@std/dotenv";
+import { type ChildProcess, spawn as spawnChild } from "node:child_process";
+import { createServer as createHttpServer } from "node:http";
+import { type AddressInfo, createServer } from "node:net";
+import { constants } from "node:os";
+import process from "node:process";
+import { Readable } from "node:stream";
+import { isEntryPoint, isNotFound, loadSync, runCommand } from "./script-runtime.ts";
 
 // #region Pure helpers
 
@@ -62,12 +73,14 @@ export function storageProxy(upstream: string): (req: Request) => Promise<Respon
 		for (const name of ["authorization", "apikey", "cookie", "host"]) headers.delete(name);
 		// Identity, so the body passes through byte-for-byte under the upstream's own headers.
 		headers.set("accept-encoding", "identity");
+		// `duplex` is what Node's fetch needs to send a streamed body; Deno ignores it.
 		return await fetch(new URL(url.pathname + url.search, upstream), {
 			method: req.method,
 			headers,
 			body: req.body,
 			redirect: "manual",
-		});
+			duplex: "half",
+		} as RequestInit);
 	};
 }
 
@@ -82,8 +95,21 @@ const INSTALL_HINT =
   Linux    https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
 Then open a new terminal and run \`deno task share\` again.`;
 
+/** How a child ended: its code, or 128 plus the signal's number, as Deno reports it. */
+interface ExitStatus {
+	success: boolean;
+	code: number;
+}
+
+/** A process this script started, with how it ended, watched from the moment it starts. */
+interface Started {
+	name: string;
+	child: ChildProcess;
+	status: Promise<ExitStatus>;
+}
+
 /** Every process this script started, killed on exit. */
-const children: { name: string; child: Deno.ChildProcess }[] = [];
+const children: Started[] = [];
 
 function shutdown(code: number): never {
 	for (const { child } of children) {
@@ -93,52 +119,74 @@ function shutdown(code: number): never {
 			// Already exited.
 		}
 	}
-	Deno.exit(code);
+	process.exit(code);
 }
 
-function spawn(name: string, args: string[], env?: Record<string, string>): Deno.ChildProcess {
-	const child = new Deno.Command("deno", { args, env, stdin: "null" }).spawn();
-	children.push({ name, child });
-	return child;
+/** Registers `child` for {@link shutdown} and watches its exit before any event can be missed. */
+function track(name: string, child: ChildProcess): Started {
+	const status = new Promise<ExitStatus>((resolve) => {
+		child.once("error", (error) => {
+			console.error(`${name}: ${error.message}`);
+			resolve({ success: false, code: 1 });
+		});
+		child.once("exit", (code, signal) => {
+			const value = code ?? 128 + (signal ? constants.signals[signal] ?? 0 : 0);
+			resolve({ success: value === 0, code: value });
+		});
+	});
+	const started = { name, child, status };
+	children.push(started);
+	return started;
+}
+
+/** Runs `deno <args>` with this script's output, its environment plus `env`. */
+function spawn(name: string, args: string[], env?: Record<string, string>): Started {
+	const child = spawnChild("deno", args, {
+		env: { ...process.env, ...env },
+		stdio: ["ignore", "inherit", "inherit"],
+	});
+	return track(name, child);
 }
 
 async function hasCloudflared(): Promise<boolean> {
 	try {
-		await new Deno.Command("cloudflared", { args: ["--version"], stdout: "null", stderr: "null" })
-			.output();
+		await runCommand("cloudflared", ["--version"]);
 		return true;
 	} catch (error) {
-		if (error instanceof Deno.errors.NotFound) return false;
+		if (isNotFound(error)) return false;
 		throw error;
 	}
 }
 
 /** Starts a quick tunnel to a loopback port and resolves with its public URL. */
-async function openTunnel(name: string, port: number): Promise<string> {
-	const child = new Deno.Command("cloudflared", {
-		args: ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`],
-		stdin: "null",
-		stdout: "null",
-		stderr: "piped",
-	}).spawn();
-	children.push({ name, child });
-	const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
-	let log = "";
-	for (;;) {
-		const { value, done } = await reader.read();
-		if (done) {
-			throw new Error(`cloudflared (${name}) exited before assigning a URL:\n${log.slice(-2000)}`);
-		}
-		log += value;
-		const url = tunnelUrl(log);
-		if (url) {
-			// Keep draining: a full stderr pipe would stall cloudflared.
-			(async () => {
-				while (!(await reader.read()).done) { /* discard */ }
-			})();
-			return url;
-		}
-	}
+function openTunnel(name: string, port: number): Promise<string> {
+	const child = spawnChild(
+		"cloudflared",
+		["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`],
+		{ stdio: ["ignore", "ignore", "pipe"] },
+	);
+	const { status } = track(name, child);
+	return new Promise((resolve, reject) => {
+		let log = "";
+		let found = false;
+		// Read to the end even after the URL: a full stderr pipe would stall cloudflared.
+		child.stderr!.setEncoding("utf8").on("data", (chunk: string) => {
+			if (found) return;
+			log += chunk;
+			const url = tunnelUrl(log);
+			if (url) {
+				found = true;
+				resolve(url);
+			}
+		});
+		void status.then(() => {
+			if (!found) {
+				reject(
+					new Error(`cloudflared (${name}) exited before assigning a URL:\n${log.slice(-2000)}`),
+				);
+			}
+		});
+	});
 }
 
 /** Whether anything answers HTTP at `url` (any status: Kong answers 404 at its root). */
@@ -152,11 +200,58 @@ async function reachable(url: string): Promise<boolean> {
 	}
 }
 
-function freePort(): number {
-	const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
-	const { port } = listener.addr;
-	listener.close();
-	return port;
+/** A loopback port nothing listens on, found by binding port 0 and letting it go. */
+function freePort(): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address() as AddressInfo;
+			server.close(() => resolve(port));
+		});
+	});
+}
+
+/**
+ * Serves `handler` on a free loopback port through `node:http`, on either runtime, and resolves with
+ * the port. A request reaches it as a Web `Request` (its body streamed); a thrown error answers 500.
+ */
+function serveLoopback(handler: (req: Request) => Promise<Response>): Promise<number> {
+	const server = createHttpServer(async (incoming, outgoing) => {
+		try {
+			const headers = new Headers();
+			for (const [name, value] of Object.entries(incoming.headers)) {
+				for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+					headers.append(name, one);
+				}
+			}
+			const method = incoming.method ?? "GET";
+			const body = method === "GET" || method === "HEAD"
+				? undefined
+				: Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>;
+			const request = new Request(`http://127.0.0.1${incoming.url ?? "/"}`, {
+				method,
+				headers,
+				body,
+				duplex: "half",
+			} as RequestInit);
+			const response = await handler(request);
+			const flat: string[] = [];
+			response.headers.forEach((value, name) => flat.push(name, value));
+			outgoing.writeHead(response.status, flat);
+			if (response.body) {
+				for await (const chunk of response.body) outgoing.write(chunk);
+			}
+			outgoing.end();
+		} catch {
+			if (!outgoing.headersSent) outgoing.writeHead(500);
+			outgoing.end();
+		}
+	});
+	return new Promise((resolve, reject) => {
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+	});
 }
 
 // #endregion
@@ -164,17 +259,17 @@ function freePort(): number {
 // #region Main
 
 async function main(): Promise<void> {
-	Deno.addSignalListener("SIGINT", () => shutdown(130));
-	if (Deno.build.os !== "windows") Deno.addSignalListener("SIGTERM", () => shutdown(143));
+	process.on("SIGINT", () => shutdown(130));
+	if (process.platform !== "win32") process.on("SIGTERM", () => shutdown(143));
 
 	// The server's own precedence, with `.env.share` on top: it reaches the server as process env.
 	const shareEnv = loadSync({ envPath: ".env.share" });
 	const files = { ...loadSync(), ...loadSync({ envPath: ".env.local" }) };
-	const setting = (key: string) => shareEnv[key] || Deno.env.get(key) || files[key] || undefined;
+	const setting = (key: string) => shareEnv[key] || process.env[key] || files[key] || undefined;
 
 	if (!(await hasCloudflared())) {
 		console.error(INSTALL_HINT);
-		Deno.exit(1);
+		process.exit(1);
 	}
 
 	const supabaseUrl = setting("SUPABASE_URL");
@@ -193,13 +288,11 @@ async function main(): Promise<void> {
 	if (!build.success) shutdown(build.code);
 	children.pop(); // The finished build; only long-running processes from here.
 
-	const appPort = freePort();
-	const proxy = upstream
-		? Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, storageProxy(upstream))
-		: null;
+	const appPort = await freePort();
+	const proxyPort = upstream ? await serveLoopback(storageProxy(upstream)) : null;
 	const [appUrl, storageUrl] = await Promise.all([
 		openTunnel("app tunnel", appPort),
-		proxy ? openTunnel("storage tunnel", proxy.addr.port) : null,
+		proxyPort ? openTunnel("storage tunnel", proxyPort) : null,
 	]);
 
 	spawn(
@@ -237,12 +330,12 @@ async function main(): Promise<void> {
 `);
 
 	const ended = await Promise.race(
-		children.map(async ({ name, child }) => ({ name, status: await child.status })),
+		children.map(async ({ name, status }) => ({ name, status: await status })),
 	);
 	console.error(`${ended.name} exited (code ${ended.status.code}); stopping.`);
 	shutdown(ended.status.success ? 0 : 1);
 }
 
-if (import.meta.main) await main();
+if (isEntryPoint(import.meta)) await main();
 
 // #endregion

@@ -10,8 +10,12 @@
  * key, read from `.env.local` then `.env`. Idempotent: a second run finds only what the first could not
  * scan (an object missing from storage). Prints counts, never a file's name or bytes.
  * Exit 0 done · 1 the node stopped answering · 2 cannot run.
+ *
+ * Runs the same under `npm run files:av-backfill` (Node.js, tsx). What it may touch, as the deno
+ * task grants: it reads `.env.local`, `.env` and the environment, and calls the database's API, its
+ * storage and the safety node.
  */
-import { load } from "@std/dotenv";
+import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";
 import { isSupabaseConfigured } from "@projective/backend/core/supabase.ts";
 import {
@@ -19,11 +23,12 @@ import {
 	DEFAULT_AV_RESCAN_LIMIT,
 	isMalwareScanReady,
 } from "@server/services/files/av-rescan.ts";
+import { load } from "./script-runtime.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
 
-const args = [...Deno.args];
+const args = process.argv.slice(2);
 let limit = DEFAULT_AV_RESCAN_LIMIT;
 const at = args.indexOf("--limit");
 if (at !== -1) {
@@ -32,17 +37,17 @@ if (at !== -1) {
 }
 if (args.length > 0 || !Number.isInteger(limit) || limit < 1) {
 	console.error("Usage: deno task files:av-backfill [--limit N]");
-	Deno.exit(2);
+	process.exit(2);
 }
 if (!isSupabaseConfigured() || !serverEnv().supabaseServiceRoleKey) {
 	console.error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set — nothing to read.");
-	Deno.exit(2);
+	process.exit(2);
 }
 if (!isMalwareScanReady()) {
 	console.error(
 		"MALWARE_SCAN_LIVE is off, or SAFETY_NODE_URL / SAFETY_NODE_TOKEN are not usable — nothing scanned.",
 	);
-	Deno.exit(2);
+	process.exit(2);
 }
 
 const total = { scanned: 0, clean: 0, infected: 0, skipped: 0 };
@@ -54,7 +59,7 @@ for (;;) {
 		console.error(
 			`So far: scanned ${total.scanned} · clean ${total.clean} · infected ${total.infected} · skipped ${total.skipped}`,
 		);
-		Deno.exit(1);
+		process.exit(1);
 	}
 	const run = result.data!;
 	total.scanned += run.scanned;

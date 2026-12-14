@@ -30,7 +30,16 @@
  * working tree with uncommitted changes under the built paths on `--repin` (the pin must measure a
  * committed tree: a lazy landing chunk can move bytes into the shared baseline chunks), an
  * unresolvable merge base on `--repin`, or a bad argument.
+ *
+ * Runs under `npm run budget:landing` too (Node.js, tsx). What it may touch, as the deno task
+ * grants: it reads the checkout, runs `git` only, and writes only the baseline pin
+ * (`apps/web/features/landing/core/js-budget-baseline.json`, on `--repin`). Deno's and Node's
+ * `CompressionStream` deflate with different libraries at the same default level, so Node's gzip
+ * figures read about 1% smaller (one build's app baseline: 141.5 kB on Deno, 140.4 kB on Node, every
+ * verdict the same). The pin is a Deno figure: read a call that close on Deno until RT11 re-pins.
  */
+import { readdir, readFile, stat } from "node:fs/promises";
+import process from "node:process";
 import {
 	APP_BASELINE_PIN,
 	APP_ISLANDS,
@@ -54,6 +63,7 @@ import {
 	repinBaseline,
 	reportPage,
 } from "@features/landing/core/js-budget.ts";
+import { isNotFound, readText, runCommand, writeText } from "./script-runtime.ts";
 
 // #region Paths a re-pin needs committed
 /** What the build reads: a re-pin refuses while any of it has uncommitted changes. */
@@ -124,8 +134,8 @@ async function gzipSize(bytes: Uint8Array<ArrayBuffer>): Promise<number> {
 /** A file's modification time, or `null` when it cannot be read. */
 async function mtimeOf(url: URL): Promise<{ path: string; mtime: number } | null> {
 	try {
-		const mtime = (await Deno.stat(url)).mtime?.getTime();
-		return mtime === undefined ? null : { path: decodeURIComponent(url.pathname), mtime };
+		const mtime = (await stat(url)).mtime.getTime();
+		return { path: decodeURIComponent(url.pathname), mtime };
 	} catch {
 		return null;
 	}
@@ -134,10 +144,11 @@ async function mtimeOf(url: URL): Promise<{ path: string; mtime: number } | null
 /** The newest modification time of a build input under `dir` (recursive), with its file. */
 async function newestUnder(dir: URL): Promise<{ path: string; mtime: number } | null> {
 	let newest: { path: string; mtime: number } | null = null;
-	for await (const entry of Deno.readDir(dir)) {
-		const url = new URL(entry.isDirectory ? `${entry.name}/` : entry.name, dir);
-		if (!entry.isDirectory && NOT_BUILT.test(url.pathname)) continue;
-		const found = entry.isDirectory ? await newestUnder(url) : await mtimeOf(url);
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const isDirectory = entry.isDirectory();
+		const url = new URL(isDirectory ? `${entry.name}/` : entry.name, dir);
+		if (!isDirectory && NOT_BUILT.test(url.pathname)) continue;
+		const found = isDirectory ? await newestUnder(url) : await mtimeOf(url);
 		if (found !== null && (newest === null || found.mtime > newest.mtime)) newest = found;
 	}
 	return newest;
@@ -152,9 +163,8 @@ function relative(path: string): string {
 /** `git <args>`'s trimmed output in the repository, or `null` when git fails or is missing. */
 async function git(...args: string[]): Promise<string | null> {
 	try {
-		const out = await new Deno.Command("git", { args, cwd: ROOT, stdout: "piped", stderr: "null" })
-			.output();
-		return out.success ? new TextDecoder().decode(out.stdout).trim() : null;
+		const out = await runCommand("git", args, { cwd: ROOT });
+		return out.code === 0 ? out.stdout.trim() : null;
 	} catch {
 		return null;
 	}
@@ -176,15 +186,15 @@ function short(sha: string): string {
 // #endregion
 
 // #region Arguments
-const args = new Set(Deno.args);
+const args = new Set(process.argv.slice(2));
 if (args.has("--help") || args.has("-h")) {
 	console.log(USAGE);
-	Deno.exit(0);
+	process.exit(0);
 }
 const repin = args.delete("--repin");
 if (args.size > 0) {
 	console.error(`Unknown argument ${[...args].join(", ")}.\n\n${USAGE}`);
-	Deno.exit(2);
+	process.exit(2);
 }
 // #endregion
 
@@ -192,15 +202,15 @@ if (args.size > 0) {
 let manifest: ClientManifest;
 let builtAt: number;
 try {
-	manifest = JSON.parse(await Deno.readTextFile(MANIFEST)) as ClientManifest;
-	builtAt = (await Deno.stat(MANIFEST)).mtime?.getTime() ?? 0;
+	manifest = JSON.parse(await readText(MANIFEST)) as ClientManifest;
+	builtAt = (await stat(MANIFEST)).mtime.getTime();
 } catch (error) {
-	if (!(error instanceof Deno.errors.NotFound)) throw error;
+	if (!isNotFound(error)) throw error;
 	console.error(
 		`No production build at ${relative(decodeURIComponent(MANIFEST.pathname))}.\n` +
 			"Run `deno task build` first.",
 	);
-	Deno.exit(2);
+	process.exit(2);
 }
 
 const plans: Array<{ everyone: PagePlan; signedIn: PagePlan }> = [];
@@ -218,7 +228,7 @@ try {
 		`${error.message}\nThe build predates these islands (rebuild), or the lists in ` +
 			"apps/web/features/landing/core/js-budget.ts name a module that is no island.",
 	);
-	Deno.exit(2);
+	process.exit(2);
 }
 
 // The client entry is gzipped with its embedded build id replaced by a fixed stand-in, so the
@@ -226,7 +236,7 @@ try {
 const entryFile = manifest[clientEntryKey(manifest)].file;
 const sizes = new Map<string, ChunkSize>();
 for (const file of planFiles(manifest, plans.flatMap((plan) => [plan.everyone, plan.signedIn]))) {
-	const bytes = await Deno.readFile(new URL(file, CLIENT_DIR));
+	const bytes = new Uint8Array(await readFile(new URL(file, CLIENT_DIR)));
 	const measured = file === entryFile
 		? new TextEncoder().encode(normalizeBuildId(new TextDecoder().decode(bytes)))
 		: bytes;
@@ -275,7 +285,7 @@ if (repin) {
 			`Cannot re-pin: git merge-base HEAD ${MAIN_REFS.join(" / ")} does not resolve. ` +
 				"Re-pin in a checkout with main.",
 		);
-		Deno.exit(2);
+		process.exit(2);
 	}
 	const dirty = await git("status", "--porcelain", "--", ...CLEAN_PATHS);
 	if (dirty === null || dirty !== "") {
@@ -295,7 +305,7 @@ if (repin) {
 				"Re-pin a committed tree: commit or set the work aside, then " +
 				"`deno task build && deno task budget:landing --repin`.",
 		);
-		Deno.exit(2);
+		process.exit(2);
 	}
 	const behindSources = [...new Set([...staleBaseline, ...stale])];
 	if (Number(headSeconds) * 1000 > builtAt || behindSources.length > 0) {
@@ -306,7 +316,7 @@ if (repin) {
 			`Cannot re-pin: the build is older than ${behind}. ` +
 				"Run `deno task build && deno task budget:landing --repin`.",
 		);
-		Deno.exit(2);
+		process.exit(2);
 	}
 	const measured = Math.max(
 		...plans.map(({ everyone, signedIn }) =>
@@ -323,10 +333,10 @@ if (repin) {
 	);
 	if (!result.ok) {
 		console.error(`Re-pin refused: ${result.reason}`);
-		Deno.exit(1);
+		process.exit(1);
 	}
 	pin = result.pin;
-	await Deno.writeTextFile(
+	await writeText(
 		PIN_FILE,
 		`${JSON.stringify({ $comment: PIN_COMMENT, ...pin }, null, "\t")}\n`,
 	);
@@ -370,7 +380,7 @@ const over = reports.flatMap((report) =>
 );
 if (over.length > 0) {
 	console.error(`\nOver budget: ${over.join("; ")}.`);
-	Deno.exit(1);
+	process.exit(1);
 }
 console.log("\nWithin budget.");
 // #endregion

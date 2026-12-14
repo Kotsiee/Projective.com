@@ -3,6 +3,7 @@
  * for every Unsplash photograph the fixture corpus references.
  *
  *   deno run -A scripts/gen-mock-placeholders.ts
+ *   npx tsx scripts/gen-mock-placeholders.ts
  *
  * ## Why a generated table and not a computed one
  *
@@ -27,9 +28,14 @@
  * This file lives outside every workspace member on purpose: it imports the APP's encoder (the
  * backend may not) and writes into the BACKEND's mocks (the app may not). A root script is the one
  * place both are reachable, and nothing imports it.
+ *
+ * It reads the `.ts`/`.tsx` sources under the two roots, fetches from images.unsplash.com only, and
+ * writes the one table: the reach `-A` grants it on Deno is more than it uses, and Node.js enforces
+ * none of it.
  */
-import { walk } from "jsr:@std/fs@^1/walk";
-import { decode } from "npm:jpeg-js@0.4.4";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { decode } from "jpeg-js";
 import { componentsFor, encodeBlurHash } from "../apps/web/features/files/core/media/blurhash.ts";
 
 // #region Config
@@ -51,12 +57,21 @@ type Crop = keyof typeof CROPS;
 // #region Collect the corpus
 const SLUG = /(?:photo-)?(\d{10,13}-[0-9a-f]{12})/g;
 
+/** Every `.ts` and `.tsx` file under `dir`, at any depth; symbolic links are not followed. */
+async function* sourcesUnder(dir: string): AsyncGenerator<string> {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) yield* sourcesUnder(path);
+		else if (entry.isFile() && /\.tsx?$/.test(entry.name)) yield path;
+	}
+}
+
 async function collectSlugs(): Promise<string[]> {
 	const slugs = new Set<string>();
 	for (const root of ROOTS) {
-		for await (const entry of walk(root, { exts: [".ts", ".tsx"], includeDirs: false })) {
-			if (entry.path.endsWith(OUT.replaceAll("/", "\\")) || entry.path.endsWith(OUT)) continue;
-			const text = await Deno.readTextFile(entry.path);
+		for await (const path of sourcesUnder(root)) {
+			if (path.endsWith(OUT.replaceAll("/", "\\")) || path.endsWith(OUT)) continue;
+			const text = await readFile(path, "utf8");
 			for (const m of text.matchAll(SLUG)) slugs.add(m[1]);
 		}
 	}
@@ -137,6 +152,6 @@ async function worker() {
 	}
 }
 await Promise.all(Array.from({ length: 6 }, worker));
-await Deno.writeTextFile(OUT, emit(table));
+await writeFile(OUT, emit(table));
 console.log(`wrote ${OUT}: ${Object.keys(table).length} photographs with at least one hash`);
 // #endregion
