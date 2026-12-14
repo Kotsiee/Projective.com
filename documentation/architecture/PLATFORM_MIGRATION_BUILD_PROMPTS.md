@@ -26,7 +26,7 @@ so each can be rolled back on its own.
 
 | ID | What landed | Commit | Text at |
 | :- | :---------- | :----- | :------ |
-| RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `RT1SHA` | `068cb7ca` |
+| RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `698eed83` | `068cb7ca` |
 
 ### 0.1 What moves, and which prompt moves it
 
