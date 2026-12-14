@@ -77,7 +77,7 @@ One ⏸ row (PRD-F18) is excluded.
   safety node in production: N8 and a host) · PRD-F15 (holding
   period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment: config and runbook built, OPS6;
   OPS7 runs them on staging) · PRD-G12 (the runtime's end of support, Deno about 2027-10:
-  RT1, RT2 and RT7 landed; RT3–RT6, RT8–RT12) · PRD-K4 (CI) · PRD-M1
+  RT1, RT2, RT6 and RT7 landed; RT3–RT5, RT8–RT12) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
 ## A. Product surfaces & navigation
