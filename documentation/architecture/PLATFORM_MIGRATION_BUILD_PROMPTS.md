@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 9 open, 1 partly done, 2 done (RT1, RT2,
-> §0.0). Runnable now: RT3 (alone, §0.2), RT5 (after CFG1), RT6, RT7.
+> **Verified against code 2026-12-13 at `30759819`.** 8 open, 2 partly done, 2 done (RT1, RT2,
+> §0.0). Runnable now: RT3 (alone, §0.2), RT5 (step 3), RT6, RT7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -57,7 +57,7 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tests    | **RT3**  | Every `*.test.ts(x)` and the test tasks                                                                | Alone. It rewrites every test file, so run it when no other session is editing tests, from a script you re-run on the current tree just before committing (never a rebase of 1,245 edited files).                          |
 | Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
-| HTTP     | **RT5**  | `apps/web/main.ts`, the new Hono layer, `routes/api/**/_middleware.ts`, `routes/_middleware.ts` (read only) | After CFG1 lands: CFG1 edits `routes/api/_middleware.ts` and `routes/_middleware.ts`. Never beside OPS8.                                                                                                                 |
+| HTTP     | **RT5**  | `apps/web/features/http/core/api-prefixes.ts` (the switch-over); the four `_middleware.ts` files read only | Now (step 3). The owner ruled to run RT5 before CFG1 (2026-12-13): RT5 runs the `_middleware.ts` files through their own default exports, so CFG1 can edit them beside it. Never beside OPS8. |
 | Spike    | **RT6**  | Nothing in the shared tree (a copy outside it)                                                         | Now. Lands only its finding and the owner's ruling on §0.3 2.                                                                                                                                                                |
 | Backend  | **RT7**  | `packages/backend/services/media/pipeline.ts` and its decoder entry                                   | Now (RT1 met).                                                                                                                                                                                                               |
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
@@ -267,7 +267,12 @@ SAME CHANGE: this status line, with test:node's failures by cause.
 
 ### RT5 — Hono serves the `/api` routes, inside today's server
 
-> **Status 2026-12-13:** open; waits on CFG1.
+> **Status 2026-12-14:** partly done. Steps 1 and 2 landed in `fd4159b0` (the owner's sweep): the
+> layer in `apps/web/features/http/core/`, mounted in `main.ts` with `HONO_API_PREFIXES` empty, its
+> contract tests, and `deno task api:parity` (`scripts/api-parity.ts`). Step 3 is under way, and
+> `HONO_API_PREFIXES` is the record of what Hono serves. The owner ruled on 2026-12-13 to run RT5
+> before CFG1: RT5 only reads the four `_middleware.ts` files and runs their own default exports, so
+> a CFG1 edit reaches both routers. PRD-G12, the readiness row RT1 opened, moves when step 4 lands.
 
 ```text
 PROMPT RT5: Route every /api request through a Hono app mounted in front of Fresh's router, with
@@ -282,7 +287,8 @@ CONTEXT (measured at 30759819):
   - 461 /api handler files under apps/web/routes/api/, each `export const handler =
     define.handlers({ GET/POST/...(ctx) })`. They read only ctx.req (520), ctx.url (244),
     ctx.params (158), ctx.state (144), ctx.info (28) and ctx.next (3). None uses HttpError or
-    page(). 110 have a dynamic segment, 1 a catch-all, none a route group.
+    page(). 110 have a dynamic segment, 1 a catch-all, none a route group. routes/_middleware.ts
+    also reads ctx.route, so the adapter supplies it.
   - The middleware an /api request passes today, in order: routes/_middleware.ts (viewer,
     currency, a11y, screen share, lane width, CSP and frame headers, and the runWithCurrency /
     runWithScreenShare / runForViewer async scopes around ctx.next()), routes/api/_middleware.ts
@@ -296,7 +302,7 @@ CONTEXT (measured at 30759819):
 
 DESIGN (an architect default; say if you would change it before you start):
   - Location: apps/web/features/http/core/ (hono-app.ts, route-table.ts, fresh-context.ts),
-    exported through the feature's usual barrel. Check ROUTING.md and §4 before naming it, and
+    imported directly (features have no barrel). Check ROUTING.md and §4 before naming it, and
     rename if a better home exists. RT9 reuses route-table.ts for the page routes, so keep it
     free of Hono types outside the one registration function, and keep its segment rules in one
     table both callers read.
@@ -315,16 +321,15 @@ DESIGN (an architect default; say if you would change it before you start):
   - Errors: a thrown error in a Hono-served route reaches the same error answer Fresh gives today
     for that route. Measure what that is before writing the handler.
 
-STEPS:
-  1. The adapter, the route table and its contract test: for every file under routes/api, three
-     sample URLs resolve to the same file under Fresh's matcher and Hono's (Fresh's matching read
-     from its pinned source, not guessed).
-  2. A parity harness (scripts/api-parity.ts, dev only): replays a recorded set of requests
-     against the dev server with the prefix on and off and diffs status, headers (minus Date and
-     request ids) and body. Seed the set from the e2e specs and one request per route.
-  3. Switch prefixes one domain per commit: start with read-only GETs (/api/catalogue, /api/help,
-     /api/changelog), then the authenticated reads, then writes, then /api/finance and the
-     webhooks last, each with a parity run and a Stripe webhook replay (the signed-replay walk).
+STEPS (1 and 2 landed; see the status line):
+  3. Switch prefixes one domain per commit (44 top-level domains, measured at c56fbbfb), each
+     after `deno task api:parity --prefix <it> --stripe-replay` is clean, guest and signed in.
+     Order: the domains with no write file (/api/public and /api/registry, then /api/lookup,
+     /api/nav, /api/downloads and /api/settings, which read the session), then the read-mostly
+     ones (help, search, explore, licences, wallet), then the write domains from the smallest,
+     then the webhook domains (comms, integrations, sessions), and /api/finance last.
+     /api/changelog does not exist, and /api/catalogue (19 write files) is not read-only, so it
+     goes with the writes.
   4. When every prefix is on, the prefix list becomes "/api/" and Fresh no longer serves any /api
      path. The handler files stay where they are; moving them is not part of this prompt.
 
