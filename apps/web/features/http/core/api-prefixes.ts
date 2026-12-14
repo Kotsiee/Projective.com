@@ -13,6 +13,7 @@
 /** Each entry serves its own path and every path under it (`/api/help` serves `/api/help/...`). */
 export const HONO_API_PREFIXES: readonly string[] = [
 	"/api/public",
+	"/api/registry",
 ];
 
 /**
