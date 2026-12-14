@@ -48,6 +48,7 @@ export const HONO_API_PREFIXES: readonly string[] = [
 	"/api/scheduling",
 	"/api/auth",
 	"/api/user",
+	"/api/workspace",
 ];
 
 /**
