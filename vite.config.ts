@@ -831,7 +831,7 @@ function tsconfigAliases(): { find: RegExp; replacement: string }[] {
 // #endregion
 
 // #region Vite Configuration
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
 	const isProduction = mode === "production";
 	const renderer = pageRenderer();
 	// Where a build is written: `apps/web/_fresh` unless `PAGE_BUILD_OUT_DIR` names another directory
@@ -903,9 +903,12 @@ export default defineConfig(({ mode }) => {
 			},
 		},
 
-		ssr: {
-			noExternal: true,
-		},
+		/*
+		 * Every dependency is bundled into the server. Under `own` in development there is no Fresh
+		 * loader to turn a CommonJS package into ESM, so Vite's dev runner cannot inline one: there a
+		 * package under node_modules is left to the runtime's own import, as Node will load it.
+		 */
+		ssr: renderer === "own" && command === "serve" ? {} : { noExternal: true },
 
 		/*
 		 * There is deliberately no `optimizeDeps` here, and it is not an oversight — Vite's dependency
