@@ -68,6 +68,11 @@
 
   `packages/backend/core/workspace-alias.contract.test.ts` holds the mirrors equal.
 
+  `deno task test:node` runs `test:unit`'s files under Vitest on Node through that config. It
+  names `node`, since a bare `vitest` in a deno task runs under Deno's Node compatibility. It is
+  not a gate: `deno task test` stays the gate until RT11, and the lane's failures by cause are
+  RT8's fix list (`PLATFORM_MIGRATION_BUILD_PROMPTS.md`).
+
   npm dependencies live only in `package.json`, at exact versions, in the root and in each member
   whose code imports them; Deno 2 reads them natively. Their `$comment` lines stay in the root
   `deno.json`. `jsr:` imports stay in `deno.json` and are mirrored as `npm:@jsr/…` aliases
@@ -5599,14 +5604,14 @@ Courtesy Calls for the business rules and
 ## Testing Protocols
 
 Testing is mandatory. A test registers through `test` from `@projective/testing` (Decisions #756,
-#758), so one file runs under `deno test` (the gate, `deno task test:unit`) and under Vitest on
-Node. Under Deno, `test` is `Deno.test` itself, bound, so reports keep each test's own file and
-line. Under Vitest it calls the global `test`: `ignore` maps to `skip` and `only` to `only`, and
-the two sanitizer options are dropped. A test's context offers `step`, which Vitest runs inline,
-in order. `test.denoOnly(...)` keeps an assertion only Deno can make, skipped on Node with its
-reason. Assertions stay on `@std/assert`, and stubs and fake time on `@std/testing`. A test reaches
-files, child processes and the environment through `node:fs`, `node:child_process` and
-`node:process`, never `Deno.*`.
+#758), so one file runs under `deno test` (the gate, `deno task test:unit`) and under Vitest on Node
+(`deno task test:node`, not a gate). Under Deno, `test` is `Deno.test` itself, bound, so reports
+keep each test's own file and line. Under Vitest it calls the global `test`: `ignore` maps to `skip`
+and `only` to `only`, and the two sanitizer options are dropped. A test's context offers `step`,
+which Vitest runs inline, in order. `test.denoOnly(...)` keeps an assertion only Deno can make,
+skipped on Node with its reason. Assertions stay on `@std/assert`, and stubs and fake time on
+`@std/testing`. A test reaches files, child processes and the environment through `node:fs`,
+`node:child_process` and `node:process`, never `Deno.*`.
 
 - **Controllers (Routes):** Integration tests using mock HTTP requests to verify correct status
   codes and Zod payload validation.

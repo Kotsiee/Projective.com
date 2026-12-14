@@ -86,6 +86,7 @@ surface gets all of it.
 | Type-check (incl. all route files)            | `deno task check`                                                          |
 | Lint / format check                           | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) |
 | Unit tests / full gate                        | `deno task test:unit` / `deno task test` (check + lint + unit)             |
+| Node test lane (Vitest on Node; not a gate)   | `deno task test:node` (needs Node on PATH)                                 |
 | Rebuild local DB + seeds + assets             | `deno task db:reset`                                                       |
 | Regenerate committed seed SQL                 | `deno task db:seed:generate`                                               |
 | Translation coverage vs `en-GB`               | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`)          |
