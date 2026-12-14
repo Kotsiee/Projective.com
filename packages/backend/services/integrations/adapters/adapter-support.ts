@@ -10,7 +10,7 @@ import { driveThumbnailHref, type UserConnection } from "@projective/types/integ
 import type { z } from "zod";
 import { clamp, clampOr } from "../../../core/text.ts";
 import { fmtDateTime, fmtDay, fmtSize, fmtTime } from "../../files/asset-row.ts";
-import { pinnedRequest } from "../../files/link-fetch.ts";
+import { pinnedRequest, resolveAddresses } from "../../files/link-fetch.ts";
 import {
 	type StorageAdapterContext,
 	StorageAdapterError,
@@ -32,6 +32,12 @@ import {
 // #region Network
 
 const TIMEOUT_MS = 15_000;
+
+/**
+ * How many times a lookup asks each DNS server a name it does not answer: more than fit in
+ * {@link TIMEOUT_MS}, so the timeout, not the count, ends an unanswered lookup.
+ */
+const LOOKUP_TRIES = 15;
 const ERROR_SUMMARY_MAX = 160;
 const CURSOR_MAX = 600;
 
@@ -46,9 +52,14 @@ export function netOf(ctx: StorageAdapterContext): StorageNet {
 	return {
 		fetch: ctx.net?.fetch ?? ((url, init) => fetch(url, init)),
 		pinned: ctx.net?.pinned ?? pinnedFetch,
-		resolve: ctx.net?.resolve ?? resolveAll,
+		resolve: ctx.net?.resolve ?? lookUp,
 		now: ctx.net?.now ?? (() => new Date()),
 	};
+}
+
+/** Every A and AAAA address of `hostname`, each DNS server given {@link TIMEOUT_MS} to answer. */
+function lookUp(hostname: string): Promise<string[]> {
+	return resolveAddresses(hostname, { timeoutPerServerMs: TIMEOUT_MS, tries: LOOKUP_TRIES });
 }
 
 const NO_BODY_STATUSES = new Set([204, 205, 304]);
@@ -70,17 +81,6 @@ async function pinnedFetch(url: string, init: RequestInit, address: string): Pro
 		? null
 		: new Uint8Array(raw.body);
 	return new Response(body, { status: raw.status, headers: raw.headers });
-}
-
-async function resolveAll(hostname: string): Promise<string[]> {
-	const [v4, v6] = await Promise.allSettled([
-		Deno.resolveDns(hostname, "A"),
-		Deno.resolveDns(hostname, "AAAA"),
-	]);
-	return [
-		...(v4.status === "fulfilled" ? v4.value : []),
-		...(v6.status === "fulfilled" ? v6.value : []),
-	];
 }
 
 /** The bearer token an OAuth connector acts under, or a `misconfigured` refusal. */

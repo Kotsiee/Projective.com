@@ -338,6 +338,9 @@ STEPS:
   4. On staging, with the owner (OPS7): two testers on two networks each sign in wrongly until the
      throttle trips; the second is not throttled by the first. Record it in DEPLOYMENT_RUNBOOK.md
      §3 step 12.
+  5. clientKey and isPlaceholderAddr take an address type of their own in place of Deno.Addr
+     (apps/web/utils/remote-addr.ts follows clientKey's parameter), and client-key.ts's line
+     leaves RT1's allowlist (packages/backend/core/runtime-neutral.contract.test.ts, #756).
 
 ACCEPTANCE: check, lint, test:unit green; deploy:check fails a hosted env without the key.
 ```
@@ -488,7 +491,8 @@ FILES:
       the accessors the four direct reads need, without defaults where today's code has none;
       the header states which aliases remain, and why.
   - The direct-read files: read through env.ts instead (serverEnv(), or the DENO_ENV reader env.ts
-    already has).
+    already has). Each then names no Deno API: delete its line from RT1's allowlist
+    (packages/backend/core/runtime-neutral.contract.test.ts, Decision #756).
   - packages/backend/core/env-contract.contract.test.ts (new). Pure file reads, no network; follow
     gotrue-config.contract.test.ts and captcha.contract.test.ts. It fails when any of these hold:
       a name env.ts reads (any firstEnv argument) has no manifest entry, or an 'app' entry that is

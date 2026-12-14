@@ -20,6 +20,7 @@
  * this output by more than 0.01.
  */
 
+import { readFileSync } from "node:fs";
 import { buildScheme } from "@ui/system/core/theme-engine.ts";
 
 // #region Sheet
@@ -592,7 +593,7 @@ export function markdownTable(rows: readonly ContrastRow[]): string {
 // #endregion
 
 if (import.meta.main) {
-	const sheet = Deno.readTextFileSync(new URL("../styles/lp-theme.css", import.meta.url));
+	const sheet = readFileSync(new URL("../styles/lp-theme.css", import.meta.url), "utf8");
 	const rows = contrastTable(sheet);
 	console.log(markdownTable(rows));
 	const audited = rows.filter((r) => r.floor !== null);

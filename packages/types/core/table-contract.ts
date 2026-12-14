@@ -9,12 +9,14 @@
  * app imports it.
  */
 
+import { readFileSync } from "node:fs";
+
 // #region Migration text
 const REPO = new URL("../../../", import.meta.url);
 
 /** The text of a repository file, by its path from the repository root. */
 export function readRepoFile(rel: string): string {
-	return Deno.readTextFileSync(new URL(rel, REPO));
+	return readFileSync(new URL(rel, REPO), "utf8");
 }
 
 /** `sql` with its `--` line comments and `/* *\/` block comments blanked (string literals kept). */

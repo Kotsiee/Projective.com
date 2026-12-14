@@ -2037,8 +2037,8 @@ Seven decisions in that shape carry weight:
    (Decision #314, closing #313 (d)). It must be `https:` and not a local name or a private literal.
    Before every request its hostname is resolved, and the request is refused if any answer is
    private. The request then goes over a connection opened to the checked address:
-   `StorageNet.pinned`, backed by `link-fetch.ts`'s `pinnedRequest`, the same `Deno.connect` +
-   `Deno.startTls` socket the link scanner uses (`exchange()`). On that socket:
+   `StorageNet.pinned`, backed by `link-fetch.ts`'s `pinnedRequest`, the same `node:tls` socket
+   opened to the checked address that the link scanner uses (`exchange()`). On that socket:
    - TLS is verified against the hostname.
    - Redirects are returned, never followed.
    - Chunked bodies are decoded.
@@ -2116,8 +2116,8 @@ parses IPv4/IPv6 itself (mapped, NAT64, 6to4 and Teredo forms included) and refu
 link-local (including `169.254.169.254`), private, CGNAT, unique-local, multicast, reserved and
 unspecified ranges, IP literals, credentials in the URL, lookalike hosts and non-standard ports;
 `link-fetch.ts` allows `https:` only, **resolves DNS first and refuses the whole host if ANY answer is
-forbidden** (rebinding), then **connects to the pinned, checked address itself** (`Deno.connect` +
-`Deno.startTls` with the hostname, so SNI and certificate verification still name the host) and
+forbidden** (rebinding), then **connects to the pinned, checked address itself** (`node:tls` to the
+address with the hostname as SNI and certificate identity, so both still name the host) and
 speaks a minimal HTTP/1.1 (`Connection: close`, `Accept-Encoding: identity`, chunked decoding) with
 **no** ambient credential; it re-validates **every** redirect hop (max 2), enforces a hard 5 s
 deadline by closing the socket, and a **stream-enforced** 512 KiB cap (`Content-Length` is
@@ -3542,6 +3542,23 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   read, so the media decoder reads only the app and the cache. `scripts/deploy-image.test.ts` holds
   the task and the CMD equal; a new permission changes both, with its reason here. `deno task
   share` keeps `-A`: it runs on a developer's machine, never a hosted target.
+- **Runtime-neutral code (Decision #756):** runtime code under `packages/` and `apps/web/` calls
+  Web-standard APIs first (`fetch`, `URL`, `crypto.subtle`, streams) and `node:` built-ins second
+  (`node:fs`, `node:path`, `node:process`, `node:dns/promises`, `node:tls`), which Deno 2 runs
+  unchanged and Node.js LTS runs natively. It never names the `Deno` global. The link scanner's
+  pinned socket (`services/files/link-fetch.ts`, shared by the S3 adapter through `pinnedRequest`
+  and `resolveAddresses`) is the security-sensitive case. It resolves A and AAAA through
+  `node:dns`'s resolver, with the system resolver's bounds on a name no server answers: one try at
+  each server inside the scan's deadline, and 15 s at each server for an S3 endpoint. The guard
+  refuses the hop if any answer is forbidden. It then opens `node:tls` to the checked address, with
+  the URL's host as SNI (none for an IP literal) and as the certificate identity
+  (`pinnedTlsOptions`), under one deadline that destroys the socket.
+  `link-fetch.test.ts` pins each of these. `packages/backend/core/runtime-neutral.contract.test.ts`
+  fails when a non-test file names `Deno` (comments and string text stripped). Its allowlist holds
+  only the files another work order moves: `env.ts` and the direct env reads (CFG1, RT11),
+  `client-key.ts` (OPS8), Deno KV and its users (RT2) and the media decoder's Worker (RT7). Each of
+  those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
+  Test files and test support move under RT3.
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
   and validate request bodies before calling any Service. This prevents SQL injection and malformed
   data from reaching the logic layer. Every free-text field of a public write (contact, newsletter,

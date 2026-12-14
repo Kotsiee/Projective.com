@@ -10,6 +10,7 @@
  * `pii.contract.test.ts` fails while the committed file differs from {@link renderPiiCorpusProbe}, so
  * a corpus or pattern edit cannot land without the probe that checks it against the database.
  */
+import { writeFile } from "node:fs/promises";
 import { PII_FIXTURES } from "./pii.fixtures.ts";
 import { maskPii, PII_FINANCIAL_CATEGORIES } from "./pii.ts";
 import { PROFANITY_FIXTURES } from "./profanity.fixtures.ts";
@@ -194,7 +195,7 @@ export function renderPiiCorpusProbe(): string {
 }
 
 if (import.meta.main) {
-	await Deno.writeTextFile(PII_CORPUS_PROBE_PATH, renderPiiCorpusProbe());
+	await writeFile(PII_CORPUS_PROBE_PATH, renderPiiCorpusProbe());
 	console.log(
 		`wrote ${PII_CORPUS_PROBE_PATH} (${PII_FIXTURES.length} PII cases, ${PROFANITY_FIXTURES.length} profanity cases)`,
 	);

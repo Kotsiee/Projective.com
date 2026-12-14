@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 11 open, 1 partly done, 0 done. Runnable now:
-> RT1, RT2 (its 🧑 first), RT3 (alone, §0.2), RT5 (after CFG1), RT6.
+> **Verified against code 2026-12-13 at `30759819`.** 10 open, 1 partly done, 1 done (RT1, §0.0).
+> Runnable now: RT2 (its 🧑 first), RT3 (alone, §0.2), RT5 (after CFG1), RT6, RT7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -26,6 +26,7 @@ so each can be rolled back on its own.
 
 | ID | What landed | Commit | Text at |
 | :- | :---------- | :----- | :------ |
+| RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `RT1SHA` | `068cb7ca` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -33,7 +34,6 @@ Measured at `30759819` (Decision #756 (B)).
 
 | Coupling                                                                                                                         | Size                                                                                                         | Prompt          |
 | :------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :-------------- |
-| `Deno.*` in runtime code outside tests (env, files, DNS, sockets, TLS, cwd, stat)                                                | packages/backend 14 files · apps/web 23 · packages/types 2 · packages/i18n 1 · deploy 1                        | RT1             |
 | Deno KV (`packages/backend/core/kv.ts`; session guard, FX, similarity cache, embeddings)                                         | 1 core module, 5 users                                                                                       | RT2             |
 | `Deno.test` and `@std/assert` / `@std/testing`                                                                                   | 1,245 test files, 11,540 tests, 27 `t.step`, 25 sanitizer options, 14 `permissions` options                 | RT3             |
 | The Deno workspace and import map (aliases `@ui/`, `@web/`, `@features/`, `@server/services/`; 34 `npm:` and 11 `jsr:` entries) | 5 `deno.json` files                                                                                          | RT4             |
@@ -55,17 +55,16 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App      | **RT1**  | The non-test runtime files that call `Deno.*`, except the ones CFG1, OPS8, RT2 and RT7 hold             | Now. Never beside CFG1 or OPS8 ([OPERATIONS_BUILD_PROMPTS.md](../readiness/OPERATIONS_BUILD_PROMPTS.md)): leave `env.ts`, the four direct env reads CFG1 names and `apps/web/utils/client-key.ts` to them.                  |
 | App      | **RT2**  | `packages/backend/core/kv.ts`, its five users, SA §Deno KV                                             | Now, once the owner rules its 🧑 (§0.3 1).                                                                                                                                                                                   |
 | Tests    | **RT3**  | Every `*.test.ts(x)` and the test tasks                                                                | Alone. It rewrites every test file, so run it when no other session is editing tests, from a script you re-run on the current tree just before committing (never a rebase of 1,245 edited files).                          |
 | Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
 | HTTP     | **RT5**  | `apps/web/main.ts`, the new Hono layer, `routes/api/**/_middleware.ts`, `routes/_middleware.ts` (read only) | After CFG1 lands: CFG1 edits `routes/api/_middleware.ts` and `routes/_middleware.ts`. Never beside OPS8.                                                                                                                 |
 | Spike    | **RT6**  | Nothing in the shared tree (a copy outside it)                                                         | Now. Lands only its finding and the owner's ruling on §0.3 2.                                                                                                                                                                |
-| Backend  | **RT7**  | `packages/backend/services/media/pipeline.ts` and its decoder entry                                   | After RT1.                                                                                                                                                                                                                   |
+| Backend  | **RT7**  | `packages/backend/services/media/pipeline.ts` and its decoder entry                                   | Now (RT1 met).                                                                                                                                                                                                               |
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
 | Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT6's ruling and RT5 (it reuses RT5's route table); RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
-| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT1–RT10 and OPS7.                                                                                                                                                                              |
+| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT2–RT10 (RT1 met) and OPS7.                                                                                                                                                                    |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
 ### 0.3 Human stops on this path
@@ -173,63 +172,6 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 ---
 
 ## 2. Open prompts
-
-### RT1 — Runtime code calls Web-standard and `node:` APIs, not `Deno.*`
-
-> **Status 2026-12-13:** open; nothing landed.
-
-```text
-PROMPT RT1: Replace every Deno.* call in non-test runtime code under packages/ and apps/web/ with
-a Web-standard or node: equivalent, behaviour-neutral on Deno, and add a contract test that keeps
-it that way.
-
-ROLE: Platform engineer. App lane: no migration, no route change.
-
-CONTEXT (measured at 30759819; re-grep before you trust it):
-  - Find the set with:
-      grep -rlE '\bDeno\.' packages apps/web --include=*.ts --include=*.tsx \
-        --exclude=*.test.ts --exclude=*.test.tsx --exclude-dir=node_modules --exclude-dir=_fresh
-    packages/backend: 14 files, 73 uses (Deno.Kv/KvKey/openKv, env, resolveDns, connect,
-    startTls, Conn, statSync, cwd). packages/types: 2. packages/i18n: 1. apps/web: 23 files,
-    mostly Deno.env, readTextFile(Sync), readDirSync, stat, mkdir, makeTempDirSync, Command, Addr.
-    *.testing.ts files are test support: they belong to RT3, not here.
-  - NOT yours (other prompts hold them, §0.2): packages/backend/core/env.ts and the direct env
-    reads CFG1 lists (routes/api/_middleware.ts, routes/_middleware.ts, utils/csp.ts,
-    utils/app-env.ts, ScheduledJobsBackendService.ts); apps/web/utils/client-key.ts (OPS8);
-    core/kv.ts and the Deno.Kv types in its five users (RT2); services/media/pipeline.ts (RT7);
-    apps/web/main.ts's @std/dotenv load (RT11).
-  - SECURITY-SENSITIVE: packages/backend/services/files/link-fetch.ts and
-    services/integrations/adapters/adapter-support.ts use Deno.resolveDns + Deno.connect +
-    Deno.startTls. Read them whole before changing anything. If they resolve a host, refuse
-    private and reserved addresses, then connect to the resolved address (an SSRF guard against
-    DNS rebinding), the node:dns/promises + node:net + node:tls version must keep every one of
-    those guarantees: the same refusal list, the connection pinned to the checked address, SNI
-    and certificate verification against the original host name, the same timeouts. Their tests
-    are the proof; add a test for any guarantee no test pins today.
-
-STEPS:
-  1. List every hit with its replacement in your first message (file:line, today's call, the
-     runtime-neutral call). Env reads go through env.ts accessors; if env.ts lacks one, add the
-     accessor in your own #region and tell CFG1's session (or note it in CFG1's prompt).
-  2. Files and paths: node:fs/promises, node:fs, node:path, node:os, node:process. Deno.cwd() →
-     process.cwd(). Deno.Command → node:child_process (execFile, never a shell string).
-  3. DNS, sockets and TLS: as CONTEXT says, guarantee by guarantee.
-  4. Contract test packages/backend/core/runtime-neutral.contract.test.ts: pure file reads; it
-     fails when a non-test runtime file under packages/ or apps/web/ names Deno.*, except an
-     ALLOWLIST of path → the prompt that removes it (env.ts → CFG1/RT11, kv.ts → RT2,
-     pipeline.ts → RT7, main.ts → RT11, client-key.ts → OPS8, ...). Each later prompt deletes its
-     own allowlist line.
-  5. Open the readiness row #756 (E)(f) names: PRODUCTION_READINESS §G, "The runtime reaches end
-     of security support (Deno, about 2027-10)", PROD gate, Critical, work order RT1–RT12, with
-     the scoreboard updated (Decision #444).
-
-ACCEPTANCE: the contract test is green with only allowlisted files; deno task test is green; the
-link fetcher and adapter tests pass unchanged plus any you added; a dev-server walk of an upload
-with an external link, and of one integration connect, behaves as before.
-
-SAME CHANGE: SYSTEM_ARCHITECTURE §Runtime & API Security gains one paragraph, "Runtime-neutral
-code (Decision #756)", naming the rule and the contract test.
-```
 
 ### RT2 — Deno KV becomes one store interface with runtime-neutral adapters
 
@@ -515,7 +457,7 @@ numbers, and a rewritten DESIGN block for RT9. Then ask the owner to rule §0.3 
 
 ### RT7 — The media decoder sandbox works on both runtimes
 
-> **Status 2026-12-13:** open; waits on RT1.
+> **Status 2026-12-14:** open; nothing landed. Its wait on RT1 is met.
 
 ```text
 PROMPT RT7: Move the media pipeline's decoder from a Deno permission-scoped Worker to a sandbox
@@ -668,7 +610,7 @@ names Fresh.
 
 ### RT11 — The runtime cutover: Node serves production
 
-> **Status 2026-12-13:** open; waits on RT1–RT10 and OPS7. Not runnable.
+> **Status 2026-12-14:** open; waits on RT2–RT10 and OPS7 (RT1 met). Not runnable.
 
 ```text
 PROMPT RT11: Serve Projective on Node.js LTS: Hono as the server, serving /api (RT5) and pages

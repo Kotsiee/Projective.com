@@ -1,5 +1,6 @@
 import { IS_DEV } from "@web/utils/dev.ts";
 import { clientKey } from "@web/utils/client-key.ts";
+import type { RemoteAddr } from "@web/utils/remote-addr.ts";
 import {
 	embeddingsStatus,
 	isContextRankingLive,
@@ -47,7 +48,7 @@ export function embeddingsStatusFor(req: Request): EmbeddingsStatus {
  * else the client address `client-key.ts` resolves for the request.
  */
 export function discoveryClientFor(
-	remote: Deno.Addr,
+	remote: RemoteAddr,
 	req: Request,
 	userId: string | null | undefined,
 ): string {

@@ -20,6 +20,8 @@
  * the keys each locale borrows; `--json` prints the whole report as JSON. Read-only. Exit 0 sound ·
  * 1 a fault, or a locale under `--min` · 2 cannot run (no readable en-GB).
  */
+import { readdir, readFile } from "node:fs/promises";
+import process from "node:process";
 import { isPluralForms, messageKeys, PLURAL_CATEGORIES } from "../core/catalog.ts";
 import {
 	BASE_LOCALE,
@@ -265,9 +267,9 @@ function parseFlags(args: readonly string[]): Flags | string {
 
 async function readDictionaries(dir: URL): Promise<Map<string, DictionaryFile>> {
 	const files = new Map<string, DictionaryFile>();
-	for await (const entry of Deno.readDir(dir)) {
-		if (!entry.isFile || !entry.name.endsWith(".json")) continue;
-		const text = await Deno.readTextFile(new URL(entry.name, dir));
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+		const text = await readFile(new URL(entry.name, dir), "utf8");
 		try {
 			files.set(entry.name.slice(0, -".json".length), { json: JSON.parse(text) });
 		} catch (error) {
@@ -330,5 +332,5 @@ async function main(args: readonly string[]): Promise<number> {
 	return report.faultCount > 0 || under.length > 0 ? 1 : 0;
 }
 
-if (import.meta.main) Deno.exit(await main(Deno.args));
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));
 // #endregion

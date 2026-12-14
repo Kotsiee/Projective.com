@@ -1099,7 +1099,7 @@ exercise each branch without the node.
   multicast, reserved and unspecified ranges, including mapped, NAT64, 6to4 and Teredo forms.
 - `link-fetch.ts`: `https:` only. Resolves DNS first and refuses the whole host if **any** answer is
   forbidden (the DNS-rebinding guard). Then connects to the **pinned, checked address** with
-  `Deno.connect` + `Deno.startTls`, so SNI and certificate checks still name the host. Re-validates
+  `node:tls` (`pinnedTlsOptions`), so SNI and certificate checks still name the host. Re-validates
   every redirect (2 at most), has a 5 s deadline and a stream-enforced 512 KiB cap.
 - `link-favicon.ts`: **re-hosts** the favicon into `public_assets` (the same guarded fetch, an image
   sniff, 64 KiB) so viewers' IP addresses never reach the link author's host.

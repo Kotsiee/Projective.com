@@ -13,6 +13,7 @@ import {
 import { readCookies } from "@web/utils/auth-cookies.ts";
 import { isDevelopmentEnv } from "@web/utils/app-env.ts";
 import { clientKey } from "@web/utils/client-key.ts";
+import type { RemoteAddr } from "@web/utils/remote-addr.ts";
 import { toAuthResponse } from "./respond.ts";
 
 /**
@@ -52,7 +53,7 @@ function appHostnames(): string[] {
  * hostname. The fat service calls it before its write; `null` admits the request, otherwise it is
  * the {@link ServiceResult} refusal to answer with.
  */
-export function appCaptchaGate(req: Request, remoteAddr: Deno.Addr, action: CaptchaAction) {
+export function appCaptchaGate(req: Request, remoteAddr: RemoteAddr, action: CaptchaAction) {
 	return (token: string | undefined) =>
 		checkJoinCaptcha({
 			token,
@@ -71,7 +72,7 @@ export function appCaptchaGate(req: Request, remoteAddr: Deno.Addr, action: Capt
  */
 export async function refuseIfCaptchaFails(
 	req: Request,
-	remoteAddr: Deno.Addr,
+	remoteAddr: RemoteAddr,
 	action: CaptchaAction,
 	token: string | undefined,
 ): Promise<Response | null> {

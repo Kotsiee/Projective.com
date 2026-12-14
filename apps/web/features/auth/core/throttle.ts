@@ -5,6 +5,7 @@ import {
 	type AuthThrottleSubject,
 } from "@server/services/auth/auth-throttle.ts";
 import { clientKey } from "@web/utils/client-key.ts";
+import type { RemoteAddr } from "@web/utils/remote-addr.ts";
 import { toAuthResponse } from "./respond.ts";
 
 /**
@@ -16,7 +17,7 @@ import { toAuthResponse } from "./respond.ts";
 /** The request's throttle subject: its client address and the identifier it names, if any. */
 export function authSubject(
 	req: Request,
-	remoteAddr: Deno.Addr,
+	remoteAddr: RemoteAddr,
 	identifier?: string,
 ): AuthThrottleSubject {
 	return { clientKey: clientKey(remoteAddr, req.headers), identifier };

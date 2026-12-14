@@ -1,3 +1,11 @@
+import { Resolver } from "node:dns/promises";
+import { isIP } from "node:net";
+import {
+	checkServerIdentity,
+	connect as tlsConnect,
+	type ConnectionOptions,
+	type TLSSocket,
+} from "node:tls";
 import { isFetchableUrl, isForbiddenAddress, isIpLiteral } from "./link-guards.ts";
 
 /**
@@ -8,8 +16,8 @@ import { isFetchableUrl, isForbiddenAddress, isIpLiteral } from "./link-guards.t
  * - DNS is resolved FIRST and the hop is refused if ANY answer is a forbidden address — a name that
  *   resolves to one public and one private address is a rebinding attempt;
  * - the connection is made to the ADDRESS THAT WAS CHECKED. `fetch()` would resolve the name a second
- *   time, so this opens TCP to the pinned IP and upgrades it with TLS verified against the original
- *   hostname (`Deno.startTls`), then speaks a minimal HTTP/1.1 `GET` with `Connection: close`;
+ *   time, so this opens TCP to the pinned IP and speaks TLS over it verified against the original
+ *   hostname ({@link pinnedTlsOptions}), then a minimal HTTP/1.1 `GET` with `Connection: close`;
  * - at most `MAX_REDIRECTS` redirects, each re-validated from scratch;
  * - one deadline for the whole operation, enforced by closing the socket;
  * - the body is capped by READING it — `Content-Length` is the origin's claim, and a chunked response
@@ -219,30 +227,78 @@ export function finishBody(
 // #endregion
 
 // #region The real network
-async function writeAll(conn: Deno.Conn, bytes: Uint8Array): Promise<void> {
-	let written = 0;
-	while (written < bytes.length) written += await conn.write(bytes.subarray(written));
+/**
+ * Opens one TLS socket: `node:tls`'s `connect` on the real network, a fake in a test that reads the
+ * options and drives the socket without one.
+ */
+export type TlsConnect = (options: ConnectionOptions) => TLSSocket;
+
+/**
+ * The socket options of one pinned exchange. TCP goes to `address`, never to a name, so nothing
+ * resolves `hostname` again after the guard checked it. TLS is verified against `hostname`: it is the
+ * SNI (none when it is itself an IP literal, which SNI cannot carry), and the certificate's identity
+ * is checked against it, never against the address the socket went to. An untrusted chain is refused.
+ */
+export function pinnedTlsOptions(
+	hostname: string,
+	address: string,
+	port: number,
+): ConnectionOptions {
+	return {
+		host: address,
+		port,
+		servername: isIP(hostname) ? undefined : hostname,
+		rejectUnauthorized: true,
+		checkServerIdentity: (_name, cert) => checkServerIdentity(hostname, cert),
+	};
+}
+
+/** Settles once the TLS handshake completes; rejects if the socket fails or closes first. */
+function secureConnected(socket: TLSSocket): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const cleanup = () => {
+			socket.off("secureConnect", done);
+			socket.off("error", fail);
+			socket.off("close", closedEarly);
+		};
+		const done = () => {
+			cleanup();
+			resolve();
+		};
+		const fail = (error: Error) => {
+			cleanup();
+			reject(error);
+		};
+		const closedEarly = () => fail(new Error("The connection closed during the TLS handshake."));
+		socket.once("secureConnect", done);
+		socket.once("error", fail);
+		socket.once("close", closedEarly);
+	});
+}
+
+function writeAll(socket: TLSSocket, bytes: Uint8Array): Promise<void> {
+	return new Promise((resolve, reject) => {
+		socket.write(bytes, (error) => (error ? reject(error) : resolve()));
+	});
 }
 
 /**
- * Read one HTTP/1.1 response from a connection, at most `maxBytes` of body. A response `bodyless`
- * says carries none (a `HEAD` answer) ends at its head, whatever its `Content-Length` claims.
+ * Read one HTTP/1.1 response from a connection's byte stream, at most `maxBytes` of body. A response
+ * `bodyless` says carries none (a `HEAD` answer) ends at its head, whatever its `Content-Length`
+ * claims.
  */
 async function readResponse(
-	conn: Deno.Conn,
+	source: AsyncIterable<Uint8Array>,
 	maxBytes: number,
 	bodyless: (status: number) => boolean = () => false,
 ): Promise<RawResponse> {
-	const chunk = new Uint8Array(16 * 1024);
 	let buffer = new Uint8Array(0);
 	let head: ReturnType<typeof parseResponseHead> = null;
 	const slack = 64 * 1024;
-	while (true) {
-		const n = await conn.read(chunk);
-		if (n === null) break;
-		const next = new Uint8Array(buffer.length + n);
+	for await (const chunk of source) {
+		const next = new Uint8Array(buffer.length + chunk.length);
 		next.set(buffer);
-		next.set(chunk.subarray(0, n), buffer.length);
+		next.set(chunk, buffer.length);
 		buffer = next;
 		if (!head) {
 			head = parseResponseHead(buffer);
@@ -267,9 +323,13 @@ async function readResponse(
 	return { status: head.status, headers: head.headers, body, truncated };
 }
 
+/** Socket errors reach the caller through the handshake, the write and the read. */
+function ignoreSocketError(): void {}
+
 /**
- * One request/response over TCP opened to `address` — never to a name — upgraded with TLS verified
- * against `hostname`, under one deadline enforced by closing the socket.
+ * One request/response over TCP opened to `address` — never to a name — with TLS verified against
+ * `hostname` ({@link pinnedTlsOptions}), under one deadline enforced by destroying the socket: an
+ * exchange the deadline cut short throws `"timed out"`, never a partial response.
  */
 async function exchange(
 	hostname: string,
@@ -279,29 +339,26 @@ async function exchange(
 	deadline: number,
 	maxBytes: number,
 	bodyless?: (status: number) => boolean,
+	connect: TlsConnect = tlsConnect,
 ): Promise<RawResponse> {
 	const remaining = deadline - Date.now();
 	if (remaining <= 0) throw new Error("timed out");
-	let conn: Deno.Conn | null = null;
+	let socket: TLSSocket | null = null;
 	let closed = false;
 	const close = () => {
 		if (closed) return;
 		closed = true;
-		try {
-			conn?.close();
-		} catch {
-			// Already closed by the peer.
-		}
+		socket?.destroy();
 	};
 	const timer = setTimeout(close, remaining);
 	try {
-		const tcp = await Deno.connect({ hostname: address, port, transport: "tcp" });
-		conn = tcp;
+		socket = connect(pinnedTlsOptions(hostname, address, port));
+		socket.on("error", ignoreSocketError);
+		await secureConnected(socket);
+		await writeAll(socket, encoder.encode(head));
+		const response = await readResponse(socket, maxBytes, bodyless);
 		if (closed) throw new Error("timed out");
-		const tls = await Deno.startTls(tcp, { hostname });
-		conn = tls;
-		await writeAll(tls, encoder.encode(head));
-		return await readResponse(tls, maxBytes, bodyless);
+		return response;
 	} catch (error) {
 		if (closed) throw new Error("timed out");
 		throw error;
@@ -311,18 +368,79 @@ async function exchange(
 	}
 }
 
-/** The default transport: real DNS, real sockets. */
-export const networkTransport: LinkTransport = {
-	async resolve(hostname, deadline) {
-		const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+/** The part of `node:dns`'s `Resolver` a lookup uses. */
+export interface DnsResolver {
+	resolve4(hostname: string): Promise<string[]>;
+	resolve6(hostname: string): Promise<string[]>;
+	cancel(): void;
+	getServers(): string[];
+}
+
+/** How {@link resolveAddresses} asks DNS. */
+export interface LookupOptions {
+	/** A lookup still running after this many ms is cancelled and adds nothing. */
+	timeoutMs?: number;
+	/**
+	 * As {@link timeoutMs}, but for each distinct DNS server the resolver asks: the bound the system
+	 * resolver puts on a name no server answers. Ignored when `timeoutMs` is set.
+	 */
+	timeoutPerServerMs?: number;
+	/** How many times each server is asked a name it does not answer (`node:dns` `tries`). */
+	tries?: number;
+	/** Makes the resolver, given its `tries`: `node:dns`'s own, asking the system's servers, by default. */
+	resolver?: (options: { tries?: number }) => DnsResolver;
+}
+
+function systemResolver(options: { tries?: number }): DnsResolver {
+	return new Resolver(options);
+}
+
+/**
+ * Every A and AAAA answer for `hostname`, asked of DNS by `node:dns`'s resolver (not the system's
+ * `getaddrinfo`). A family that fails or has no records adds nothing, and so does one still running
+ * when its timeout ({@link LookupOptions}) cancels it.
+ */
+export async function resolveAddresses(
+	hostname: string,
+	options: LookupOptions = {},
+): Promise<string[]> {
+	const resolver = (options.resolver ?? systemResolver)(
+		options.tries === undefined ? {} : { tries: options.tries },
+	);
+	const timeoutMs = options.timeoutMs ??
+		(options.timeoutPerServerMs === undefined
+			? undefined
+			: options.timeoutPerServerMs * Math.max(1, new Set(resolver.getServers()).size));
+	const timer = timeoutMs === undefined
+		? undefined
+		: setTimeout(() => resolver.cancel(), timeoutMs);
+	try {
 		const [a, aaaa] = await Promise.allSettled([
-			Deno.resolveDns(hostname, "A", { signal }),
-			Deno.resolveDns(hostname, "AAAA", { signal }),
+			resolver.resolve4(hostname),
+			resolver.resolve6(hostname),
 		]);
 		return [
 			...(a.status === "fulfilled" ? a.value : []),
 			...(aaaa.status === "fulfilled" ? aaaa.value : []),
 		];
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * The link fetcher asks each DNS server once: a name no server answers fails after one try at each,
+ * well inside the deadline, which leaves a scan time for its icon fallback.
+ */
+const LINK_LOOKUP_TRIES = 1;
+
+/** The default transport: real DNS, real sockets. */
+export const networkTransport: LinkTransport = {
+	resolve(hostname, deadline) {
+		return resolveAddresses(hostname, {
+			timeoutMs: Math.max(1, deadline - Date.now()),
+			tries: LINK_LOOKUP_TRIES,
+		});
 	},
 	request(url, address, deadline, maxBytes, accept) {
 		return exchange(url.hostname, address, 443, requestHead(url, accept), deadline, maxBytes);
@@ -333,13 +451,14 @@ export const networkTransport: LinkTransport = {
  * Send one request to an address the CALLER has already resolved and checked, over TLS verified
  * against the URL's own hostname — the rebinding-proof half of {@link guardedFetch}, without its URL
  * rules or redirects (a redirect is returned, never followed). Throws on any network failure,
- * `"timed out"` once `deadline` passes.
+ * `"timed out"` once `deadline` passes. `connect` opens the socket; leave it out outside a test.
  */
 export function pinnedRequest(
 	request: PinnedRequest,
 	address: string,
 	deadline: number,
 	maxBytes: number,
+	connect: TlsConnect = tlsConnect,
 ): Promise<RawResponse> {
 	if (request.url.protocol !== "https:") {
 		return Promise.reject(new Error("A pinned request is https only."));
@@ -354,6 +473,7 @@ export function pinnedRequest(
 		deadline,
 		maxBytes,
 		(status) => request.method === "HEAD" || status === 204 || status === 304,
+		connect,
 	);
 }
 

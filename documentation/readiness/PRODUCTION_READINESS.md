@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **100%** |           14 |  14 |  0 |  0 |           0 |
 | **UAT**          | **89%** |           75 |  62 |  9 |  4 |           1 |
-| **Production**   | **78%** |          185 | 125 | 35 | 25 |           4 |
+| **Production**   | **77%** |          186 | 125 | 35 | 26 |           5 |
 
 One ⏸ row (PRD-F18) is excluded.
 
@@ -57,7 +57,7 @@ One ⏸ row (PRD-F18) is excluded.
 | D. Trust, safety & moderation      |   26 | 20 |  5 |  1 |   84% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 19 |  4 |  2 |   84% |
-| G. Scheduled jobs & operations     |   11 |  6 |  3 |  2 |   65% |
+| G. Scheduled jobs & operations     |   12 |  6 |  3 |  3 |   58% |
 | H. Secrets & configuration         |    5 |  3 |  1 |  1 |   83% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
@@ -76,7 +76,8 @@ One ⏸ row (PRD-F18) is excluded.
   SN3, a hosted node to prove; CSAM hashing: built with its switch off, T&S H1, pending counsel; the
   safety node in production: N8 and a host) · PRD-F15 (holding
   period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment: config and runbook built, OPS6;
-  OPS7 runs them on staging) · PRD-K4 (CI) · PRD-M1
+  OPS7 runs them on staging) · PRD-G12 (the runtime's end of support, Deno about 2027-10:
+  RT1 landed, RT2–RT12) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
 ## A. Product surfaces & navigation
@@ -278,6 +279,7 @@ Work orders for every open row, with the run order:
 | PRD-G10 | An alert says when its condition has cleared                                         | ❌     | Normal   | PROD | Found by OPS5 (#518 (a)): an alert repeats while its condition lasts and then goes quiet, but no channel ever says "resolved", so a person cannot tell a fixed problem from a silent sweep. OPS7 step 6 expects "one resolved message" after a drill; neither MR4 nor OPS5 has a resolve state. | —      |
 | PRD-G11 | A report's way out resumes an unfunded ticket too                                    | ✅     | Normal   | UAT  | PM-WP5a (#606, `b00e49b2`): `projects.fn_resume_reported_ticket` resumes a suspended ticket to `in_progress` when its escrow is held or its project is personal, and otherwise to `todo` with its assignee kept, where it waits for its hold like any unfunded ticket (no hold, no work, #165). No way out strands it: the client's raise, the lapse and a bad-faith dismissal each unhide it, and a move out of Hidden is refused (W6). Proven by `supabase/probes/workload_report_lifecycle.sql` region 11 on a legacy ticket under way with nothing held | PM-WP5a |
 | PRD-G9 | A hosted staging environment testers can reach                                        | ❌     | Critical | UAT  | Ruled #512 (b): UAT runs on hosted staging, not `deno task share`. Config and runbook built (OPS6, `51415704`): staging is App Platform `lon` + Supabase eu-west-2 + the safety node on the VPC, at `https://staging.<domain>` (DEPLOYMENT_RUNBOOK.md §2–§3). Left: OPS7 brings it up; OPS8 makes per-IP limits see each tester before any is invited | OPS7 · OPS8 |
+| PRD-G12 | The runtime reaches end of security support (Deno, about 2027-10)                    | ❌     | Critical | PROD | Decision #756 (A): Deno gets bug and security releases until about October 2027 and none after. The move to Node.js LTS is RT1–RT12 (`architecture/PLATFORM_MIGRATION_BUILD_PROMPTS.md`). RT1 landed (`RT1SHA`, #756): runtime code calls Web-standard and `node:` APIs, the link scanner's pinned socket included (`node:dns` + `node:tls`, its guarantees pinned by `link-fetch.test.ts`), held by `runtime-neutral.contract.test.ts` with an allowlist of the files CFG1, OPS8, RT2, RT7 and RT11 move. Production runs on Deno until RT11 cuts over. | RT1–RT12 |
 
 ## H. Secrets & configuration
 
@@ -628,3 +630,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | PRD-D19 + PRD-D21 + PRD-D25 (#750): PRD-D19 ❌ → ✅ (an entry on someone's own schedule is masked as its writer and everyone seated on it are, and asked again when a seat is taken), PRD-D21 ❌ → ✅ (every engagement text outside SEC L7's list is masked as its surfaces are, or as a marketplace pair's for a quote and a discovery call, refused as public copy for the rest of a brief, or argued exempt, and each writer runs Tier 1 first), PRD-D25 ❌ → ✅ (a masked bank detail no longer hides the text after it); PRD-D26 ❌ found by it (those surfaces are not queued for Tier 3) | 100% | 90% | 77% |
 | 2026-12-11 | OPS CFG2 (`fcd2c504`, #754): PRD-H2 ❌ → ✅ (the token vault's key rotates: a two-key ring, and a re-seal job that takes the refresh's own lease and commits only over what it read; drilled on a throwaway DB, 250 rows re-sealed onto the new key and every one opening once the old key was removed; the runbook is SA §The token vault) | 100% | 90% | 78% |
 | 2026-12-11 | OPS6 steps 4–6 (#512 ruled, `51415704`): PRD-G8 ❌ → 🟡 (the image, `deploy:spec`'s App Platform spec and `DEPLOYMENT_RUNBOOK.md`; executed on staging is OPS7's); new PRD-G9 ❌ (Critical, UAT: a hosted staging environment testers can reach, OPS7 + OPS8) | 100% | 89% | 78% |
+| 2026-12-14 | PLATFORM RT1 (`RT1SHA`, #756 (E)(f)): new PRD-G12 ❌ (Critical, PROD: the runtime reaches end of security support, Deno about 2027-10; RT1 landed, so runtime code names no Deno API outside an allowlist the later prompts shrink; RT2–RT12 open) | 100% | 89% | 77% |

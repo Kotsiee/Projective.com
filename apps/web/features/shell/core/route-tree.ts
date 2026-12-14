@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { hrefPath } from "./restricted-surfaces.ts";
 
 /**
@@ -6,8 +7,8 @@ import { hrefPath } from "./restricted-surfaces.ts";
  * exists; both tests answer "does a page serve this link?" through {@link staticRouteServes}, so the
  * two cannot walk the route tree differently.
  *
- * Reads the file system (`Deno.readDirSync`), so it is imported by tests only — never by an island or
- * a server module.
+ * Reads the file system (`node:fs` `readdirSync`), so it is imported by tests only — never by an
+ * island or a server module.
  */
 
 // #region Route tree
@@ -27,15 +28,15 @@ export const ROUTES_ROOT: URL = new URL("../../../routes/", import.meta.url);
 export function staticRouteServes(href: string, root: URL = ROUTES_ROOT): boolean {
 	const segments = hrefPath(href).split("/").filter(Boolean);
 	const search = (dir: URL, rest: string[]): boolean => {
-		for (const entry of Deno.readDirSync(dir)) {
-			if (entry.isDirectory && /^\(.+\)$/.test(entry.name)) {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			if (entry.isDirectory() && /^\(.+\)$/.test(entry.name)) {
 				if (search(new URL(`${entry.name}/`, dir), rest)) return true;
 			} else if (rest.length === 0) {
-				if (entry.isFile && /^index\.tsx?$/.test(entry.name)) return true;
-			} else if (entry.isDirectory && entry.name === rest[0]) {
+				if (entry.isFile() && /^index\.tsx?$/.test(entry.name)) return true;
+			} else if (entry.isDirectory() && entry.name === rest[0]) {
 				if (search(new URL(`${entry.name}/`, dir), rest.slice(1))) return true;
 			} else if (
-				rest.length === 1 && entry.isFile &&
+				rest.length === 1 && entry.isFile() &&
 				(entry.name === `${rest[0]}.tsx` || entry.name === `${rest[0]}.ts`)
 			) {
 				return true;
