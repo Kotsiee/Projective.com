@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 5 open, 1 partly done, 6 done (RT1, RT2, RT3,
-> RT4, RT6, RT7, §0.0). Runnable now: RT5 (step 3), RT8.
+> **Verified against code 2026-12-13 at `30759819`.** 5 open, 0 partly done, 7 done (RT1, RT2, RT3,
+> RT4, RT5, RT6, RT7, §0.0). Runnable now: RT8, RT9.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -32,6 +32,7 @@ so each can be rolled back on its own.
 | RT4 | Every workspace member resolves on Node: each member's `package.json` and `tsconfig.json` mirror its `deno.json`, every npm dependency is an exact version in `package.json` with `deno.lock` and `package-lock.json` in agreement, `vitest.config.ts` reads its aliases from `deno.json`, and `workspace-alias.contract.test.ts` holds all of it equal. `deno task test:node` runs the unit tests under Vitest on Node, not a gate; its failures by cause are RT8's fix list (#756) | `c56fbbfb`, `ad6c0799` | `1b66419a` |
 | RT6 | A spike, kept on the local branch `spike/rt6` and never merged. Hono rendered `/explore`, a profile and a signed-in project page through the app's own `_app`, layouts and middlewares, on Deno and on Node, with Fresh's island sets, and islands marked by a build-time transform. The finding (#756 (G)) recommends comment-range markers (0 CSS fixes, Preact's public API only), adapts Fresh's MIT serialiser, gives laptop numbers against Fresh, and rewrites RT9's DESIGN. The marker waits on the owner's ruling (§0.3 2) | `7dddedb9` | `295d8116` |
 | RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `85a27c76` | `e0dcc362` |
+| RT5 | Hono serves every `/api` route inside today's server over the same handler files and `_middleware.ts` chain: `apps/web/features/http/core/` (route table, ctx adapter, Fresh mount; `HONO_API_PREFIXES = ["/api/"]`), `deno task api:parity` with a signed Stripe replay (#756 (C)(2)) | `RT5SHA` (the layer `fd4159b0`; one commit per domain, `57e0f997`…`96160da1`) | `8a27ccf6` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -39,7 +40,6 @@ Measured at `30759819` (Decision #756 (B)).
 
 | Coupling                                                                                                                         | Size                                                                                                         | Prompt          |
 | :------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :-------------- |
-| The `/api` routes under Fresh's router                                                                                           | 461 handler files, 110 with a dynamic segment, 1 catch-all, 4 `_middleware.ts` on the path                  | RT5             |
 | Page rendering: routes, `_app` / `_layout` / `_middleware` / `_error`, `page()`, `HttpError`, `RouteConfig`                     | 150 page route files, 124 `define.page`, 87 `page()` imports, 1 `_app`, 5 `_layout`, 11 `_middleware` (the root one also runs for `/api`), 1 `_error`, 2 `RouteConfig` | RT9             |
 | Islands: discovery, marking, props serialisation (signals, JSX children), the boot script, per-island CSS                       | 413 islands; 137 server components and 71 routes render them; 198 island files use signal types; 102 take JSX children | RT9             |
 | The Fresh build plugin and the `vite.config.ts` workarounds that exist only for it                                               | `@fresh/plugin-vite`; `pinDenoRegistrySpecifiers`, `dedupeFreshStaticAssets`                                  | RT9, RT10       |
@@ -56,11 +56,10 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP     | **RT5**  | `apps/web/features/http/core/api-prefixes.ts` (the switch-over); the four `_middleware.ts` files read only | Now (step 3). The owner ruled to run RT5 before CFG1 (2026-12-13): RT5 runs the `_middleware.ts` files through their own default exports, so CFG1 can edit them beside it. Never beside OPS8. |
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | Now (RT4 met).                                                                                                                                                                                                               |
-| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT5 (it reuses RT5's route table). §0.3 2 is ruled (comment ranges, #756 (E)(a)), and RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
+| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | Now. RT5 (whose route table it reuses) has landed, §0.3 2 is ruled (comment ranges, #756 (E)(a)), and RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
-| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT5 and RT8–RT10 (RT1, RT2, RT3, RT4, RT6 and RT7 met) and OPS7.                                                                                                                                      |
+| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT8–RT10 (RT1, RT2, RT3, RT4, RT5, RT6 and RT7 met) and OPS7.                                                                                                                                      |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
 ### 0.3 Human stops on this path
@@ -172,81 +171,6 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 
 ## 2. Open prompts
 
-### RT5 — Hono serves the `/api` routes, inside today's server
-
-> **Status 2026-12-14:** partly done. Steps 1 and 2 landed in `fd4159b0` (the owner's sweep): the
-> layer in `apps/web/features/http/core/`, mounted in `main.ts` with `HONO_API_PREFIXES` empty, its
-> contract tests, and `deno task api:parity` (`scripts/api-parity.ts`). Step 3 is under way, and
-> `HONO_API_PREFIXES` is the record of what Hono serves. The owner ruled on 2026-12-13 to run RT5
-> before CFG1: RT5 only reads the four `_middleware.ts` files and runs their own default exports, so
-> a CFG1 edit reaches both routers. PRD-G12, the readiness row RT1 opened, moves when step 4 lands.
-
-```text
-PROMPT RT5: Route every /api request through a Hono app mounted in front of Fresh's router, with
-every URL, handler file, middleware order and response unchanged, switched over domain by domain.
-
-ROLE: Platform engineer. App lane: no migration. Runs on Deno; Hono is runtime-neutral.
-
-CONTEXT (measured at 30759819):
-  - apps/web/main.ts builds new App<State>() with compression(), staticFiles(),
-    trailingSlashes("never"), fsRoutes(). deploy/server.ts wraps the built _fresh/server.js with
-    the liveness answer.
-  - 461 /api handler files under apps/web/routes/api/, each `export const handler =
-    define.handlers({ GET/POST/...(ctx) })`. They read only ctx.req (520), ctx.url (244),
-    ctx.params (158), ctx.state (144), ctx.info (28) and ctx.next (3). None uses HttpError or
-    page(). 110 have a dynamic segment, 1 a catch-all, none a route group. routes/_middleware.ts
-    also reads ctx.route, so the adapter supplies it.
-  - The middleware an /api request passes today, in order: routes/_middleware.ts (viewer,
-    currency, a11y, screen share, lane width, CSP and frame headers, and the runWithCurrency /
-    runWithScreenShare / runForViewer async scopes around ctx.next()), routes/api/_middleware.ts
-    (refuseCrossSiteWrite), then routes/api/auth/_middleware.ts or
-    routes/api/explore/_middleware.ts where they apply. Read all four whole.
-  - Webhooks verify signatures over the raw body: api/finance/webhooks/stripe.ts, stripe-v2.ts,
-    api/comms/webhooks/resend.ts, api/integrations/webhooks/[provider].ts,
-    api/sessions/webhooks/[provider].ts. They must receive the untouched Request.
-  - Vite's import.meta.glob works in the SSR environment in dev and build, so the route table can
-    be built from the files without a generated file in git.
-
-DESIGN (an architect default; say if you would change it before you start):
-  - Location: apps/web/features/http/core/ (hono-app.ts, route-table.ts, fresh-context.ts),
-    imported directly (features have no barrel). Check ROUTING.md and §4 before naming it, and
-    rename if a better home exists. RT9 reuses route-table.ts for the page routes, so keep it
-    free of Hono types outside the one registration function, and keep its segment rules in one
-    table both callers read.
-  - Adapter: freshContext(c) builds the object the handlers read (req = c.req.raw, url, params,
-    state, info from the connection info Fresh received, next) so not one handler file changes.
-    The handlers stay typed by Fresh's define, so the type checker cannot catch a member the
-    adapter lacks: a contract test fails when a file under routes/api reads any ctx member
-    outside the six above.
-  - Route table: Fresh's segment syntax to Hono's ([id] → :id, [...rest] → a named wildcard,
-    index.ts → its directory, (group) stripped), registered in Fresh's precedence order (static,
-    then dynamic, then catch-all). _middleware.ts files run by directory, outermost first, by
-    calling their existing default export through the adapter: never re-implemented.
-  - Mount: in main.ts, after compression() and before fsRoutes(), a middleware that hands a
-    request to Hono when its path is under a prefix in HONO_API_PREFIXES (a code constant, not
-    env) and calls ctx.next() otherwise. trailingSlashes keeps running first, as today.
-  - Errors: a thrown error in a Hono-served route reaches the same error answer Fresh gives today
-    for that route. Measure what that is before writing the handler.
-
-STEPS (1 and 2 landed; see the status line):
-  3. Switch prefixes one domain per commit (44 top-level domains, measured at c56fbbfb), each
-     after `deno task api:parity --prefix <it> --stripe-replay` is clean, guest and signed in.
-     Order: the domains with no write file (/api/public and /api/registry, then /api/lookup,
-     /api/nav, /api/downloads and /api/settings, which read the session), then the read-mostly
-     ones (help, search, explore, licences, wallet), then the write domains from the smallest,
-     then the webhook domains (comms, integrations, sessions), and /api/finance last.
-     /api/changelog does not exist, and /api/catalogue (19 write files) is not read-only, so it
-     goes with the writes.
-  4. When every prefix is on, the prefix list becomes "/api/" and Fresh no longer serves any /api
-     path. The handler files stay where they are; moving them is not part of this prompt.
-
-ACCEPTANCE: parity harness clean for every prefix; deno task test green; the Stripe signed-replay
-walk passes; the e2e specs pass; no handler file edited.
-
-SAME CHANGE: ROUTING.md §Special files says /api is served by Hono over the same files and
-middleware; SYSTEM_ARCHITECTURE §2 names the layer; the readiness row RT1 opened moves.
-```
-
 ### RT8 — Scripts and tasks run on Node
 
 > **Status 2026-12-14:** open; runnable (RT4 met). Step 3's fix list is RT4's `deno task test:node`,
@@ -312,8 +236,9 @@ SAME CHANGE: the root CLAUDE.md Key Commands table names both forms until RT11.
 
 ### RT9 — The page and island layer, built beside Fresh behind a build switch
 
-> **Status 2026-12-14:** open; waits on RT5. §0.3 2 is ruled (comment ranges, #756 (E)(a)), and
-> RT4's steps 1–4, the Node resolution it builds on, have landed. Not runnable.
+> **Status 2026-12-14:** open; runnable now. RT5 (the route table it reuses) has landed, §0.3 2 is
+> ruled (comment ranges, #756 (E)(a)), and RT4's steps 1–4, the Node resolution it builds on, have
+> landed.
 
 ```text
 PROMPT RT9: Build the page and island layer the ruling on §0.3 2 names (comment ranges), as a
@@ -409,8 +334,9 @@ names Fresh.
 
 ### RT11 — The runtime cutover: Node serves production
 
-> **Status 2026-12-14:** open; waits on RT5, RT8–RT10 and OPS7 (RT1, RT2, RT3, RT4, RT6 and RT7 met). Not runnable.
-> RT4's `test:node` fix list (RT8's status line) gives RT11 the env reader and ICU 78's figures.
+> **Status 2026-12-14:** open; waits on RT8–RT10 and OPS7 (RT1, RT2, RT3, RT4, RT5, RT6 and RT7
+> met). Not runnable. RT4's `test:node` fix list (RT8's status line) gives RT11 the env reader and
+> ICU 78's figures.
 
 ```text
 PROMPT RT11: Serve Projective on Node.js LTS: Hono as the server, serving /api (RT5) and pages

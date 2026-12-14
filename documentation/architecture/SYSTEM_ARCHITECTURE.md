@@ -40,15 +40,15 @@
   validation, and Auth Guarding. All business logic, financial math, and database mutations MUST be
   abstracted into Services.
 - **The `/api` HTTP layer is Hono (Decision #756 (C)(2), RT5).** A Hono app
-  (`apps/web/features/http/core/`) mounted in front of Fresh's router in `main.ts` dispatches `/api`
-  requests. It serves the prefixes `HONO_API_PREFIXES` lists, and RT5 switches those over domain by
-  domain. The app reads the same `routes/api/**` handler files and runs the same `_middleware.ts`
-  chain. An adapter (`fresh-context.ts`) hands each file the only context members the files read:
-  `req` (the untouched Request, so webhook signatures still verify), `url`, `params`, `state`,
-  `info` and `next`, plus `route` for the root middleware. A handler cannot tell which router
-  called it, and `api-context.contract.test.ts` fails on any other member. The layer adds no
-  logic, so routes stay thin. Hono is runtime-neutral, so RT11 serves the same app on Node
-  (ROUTING.md §Special files).
+  (`apps/web/features/http/core/`) mounted in front of Fresh's router in `main.ts` serves every
+  `/api` path (`HONO_API_PREFIXES` is `["/api/"]`; RT5 switched them over one domain per commit). A
+  path no file answers goes on to Fresh's router. The app reads the same `routes/api/**` handler
+  files and runs the same `_middleware.ts` chain. An adapter (`fresh-context.ts`) hands each file
+  the only context members the files read: `req` (the untouched Request, so webhook signatures
+  still verify), `url`, `params`, `state`, `info` and `next`, plus `route` for the root middleware.
+  A handler cannot tell which router called it, and `api-context.contract.test.ts` fails on any
+  other member. The layer adds no logic, so routes stay thin. Hono is runtime-neutral, so RT11
+  serves the same app on Node (ROUTING.md §Special files).
 - **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
   `@projective/ui/layout` · `/navigation` · `/fields` · `/display` · `/feedback` · `/overlay` ·

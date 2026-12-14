@@ -11,52 +11,7 @@
 // #region Prefixes
 
 /** Each entry serves its own path and every path under it (`/api/help` serves `/api/help/...`). */
-export const HONO_API_PREFIXES: readonly string[] = [
-	"/api/public",
-	"/api/registry",
-	"/api/lookup",
-	"/api/nav",
-	"/api/downloads",
-	"/api/settings",
-	"/api/help",
-	"/api/search",
-	"/api/explore",
-	"/api/licences",
-	"/api/wallet",
-	"/api/links",
-	"/api/reports",
-	"/api/context",
-	"/api/cards",
-	"/api/entitlements",
-	"/api/logs",
-	"/api/messages",
-	"/api/ops",
-	"/api/feedback",
-	"/api/legal",
-	"/api/contact",
-	"/api/media",
-	"/api/reviews",
-	"/api/saved",
-	"/api/newsletter",
-	"/api/admin",
-	"/api/basket",
-	"/api/checkout",
-	"/api/notifications",
-	"/api/profile",
-	"/api/messaging",
-	"/api/services",
-	"/api/scheduling",
-	"/api/auth",
-	"/api/user",
-	"/api/workspace",
-	"/api/catalogue",
-	"/api/files",
-	"/api/projects",
-	"/api/comms",
-	"/api/integrations",
-	"/api/sessions",
-	"/api/finance",
-];
+export const HONO_API_PREFIXES: readonly string[] = ["/api/"];
 
 /**
  * In development only, a request may name its router, which is how `scripts/api-parity.ts` asks the

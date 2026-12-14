@@ -25,17 +25,18 @@ Parenthesized folders group routes **without** adding a URL segment:
   Twitter card. Structured data is not head state: a page renders `<JsonLd graph={…} />`
   (`features/marketing/components/JsonLd.tsx`).
 - `routes/_middleware.ts` — global security headers (no auth).
-- `/api/*` — **dispatched by the Hono layer** (`apps/web/features/http/core/`, Decision #756 (C)(2),
+- `/api/*` — **served by the Hono layer** (`apps/web/features/http/core/`, Decision #756 (C)(2),
   RT5) over the same handler files and the same `_middleware.ts` chain. The layer is mounted in
-  `main.ts` after `trailingSlashes()` and before Fresh's file router. The chain is
+  `main.ts` after `trailingSlashes()` and before Fresh's file router, and `HONO_API_PREFIXES`
+  (`api-prefixes.ts`) is `["/api/"]`, so Fresh's router serves no `routes/api` file. The chain is
   `routes/_middleware.ts`, then each `routes/api/**/_middleware.ts` from the outside in. Every answer
-  stays Fresh's. A path no file answers goes on to Fresh untouched. A method a file has no handler
-  for is Fresh's 404. A thrown error reaches `routes/_error.tsx`. While RT5 switches over,
-  `HONO_API_PREFIXES` (`api-prefixes.ts`) lists the prefixes Hono serves; Fresh's router serves
-  the rest. A prefix is listed only after `deno task api:parity --prefix <it>` is clean.
-  `route-table.ts` reads the file names as Fresh does: statics first, then a literal before a
-  `[param]` before a `[...rest]`. `api-routing.contract.test.ts` holds that to Fresh's own router
-  for every file. The handler files stay where they are.
+  stays as Fresh gave it. A path no file answers goes on to Fresh's router untouched, so it gets
+  today's answer. A method a file has no handler for is Fresh's 404. A thrown error reaches
+  `routes/_error.tsx`. `route-table.ts` reads the file names as Fresh does: statics first, then a
+  literal before a `[param]` before a `[...rest]`. `api-routing.contract.test.ts` holds that to
+  Fresh's own router for every file, and `deno task api:parity` compares the two routers' answers on
+  a dev server (the `x-projective-dev-api-router` header, honoured in development only). The handler
+  files stay where they are.
 - `routes/_error.tsx` — the root error route for every uncaught `HttpError` or exception. A 404
   renders "This page doesn’t exist", a 5xx renders "Something went wrong" and is recorded through
   `LogBackendService.recordServerError` (the console with its stack, plus an `ops.log_entries` row
