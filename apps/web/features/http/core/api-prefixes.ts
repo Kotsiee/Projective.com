@@ -34,6 +34,7 @@ export const HONO_API_PREFIXES: readonly string[] = [
 	"/api/feedback",
 	"/api/legal",
 	"/api/contact",
+	"/api/media",
 ];
 
 /**
