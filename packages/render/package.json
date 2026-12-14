@@ -1,0 +1,24 @@
+{
+	"name": "@projective/render",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./assets": "./core/assets.ts",
+		"./facade": "./core/facade.ts",
+		"./runtime": "./core/runtime.ts",
+		"./context": "./core/context.ts",
+		"./render": "./core/render.ts",
+		"./island": "./core/island.ts",
+		"./boot": "./core/boot.ts",
+		"./serialize": "./core/serialize.ts",
+		"./middlewares": "./core/middlewares.ts",
+		"./vite": "./core/vite-plugin.ts"
+	},
+	"dependencies": {
+		"@preact/signals": "2.9.2",
+		"preact": "10.29.8",
+		"preact-render-to-string": "6.7.0",
+		"vite": "7.2.2"
+	}
+}

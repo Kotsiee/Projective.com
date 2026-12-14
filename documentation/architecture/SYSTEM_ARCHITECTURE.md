@@ -49,6 +49,42 @@
   A handler cannot tell which router called it, and `api-context.contract.test.ts` fails on any
   other member. The layer adds no logic, so routes stay thin. Hono is runtime-neutral, so RT11
   serves the same app on Node (ROUTING.md §Special files).
+- **Pages and islands: Fresh, or our own layer, picked at build time (Decision #756 (C)(3), RT9).**
+  `PAGE_RENDERER` is read once by `vite.config.ts` and handed to the bundles as a define of the
+  same name: `fresh`, the default and what production ships until RT10, or `own`. Under `own`,
+  Fresh's plugin is not in the build and its router is not in the bundle.
+  - **The layer is `packages/render` (`@projective/render`).** It uses Preact's public API only:
+    `render`, `hydrate`, `h`, `Fragment`, the documented `options` hooks and
+    `preact-render-to-string`.
+  - **Its facade (`/facade`, `/runtime`) carries Fresh's app-facing names:** `page`, `HttpError`,
+    `createDefine`, `Context`, `RouteConfig`, `Partial`, `asset` and `IS_BROWSER`. The app's
+    `fresh` and `fresh/runtime` imports resolve to it under `own`, so route files keep their shape
+    (`facade.contract.test.ts`).
+  - **The server entry is `apps/web/server.ts`.** One Hono app serves `/api` from RT5's route
+    table and the pages from the same `routes/` tree (`features/http/core/page-app.ts`). It runs
+    the `_middleware.ts` chain and renders `_app`, then the layouts, then the page, with the page
+    rendered first, as Fresh orders it. `_error` answers an `HttpError`.
+  - **An island is marked by a comment range, never a wrapper element, so no CSS changes.** The
+    range is `<!--pj:island:<name>:<i>:<key>-->` … `<!--/pj:island-->`. A JSX prop is a slot,
+    `<!--pj:slot:<id>:<name>-->` … `<!--/pj:slot-->`, and a slot no island rendered is a
+    `<template id="pj-slot-…">`.
+  - **Islands boot from one module per page.** The page's boot module lists only the islands that
+    rendered. Props travel in Fresh's serialiser format, adapted with its MIT notice
+    (`core/serialize.ts`). The boot module mounts each range with `hydrate()` over a root fragment
+    (`core/boot.ts`).
+  - **The Vite plugin is `projectiveIslands()` (`/vite`).** It owns:
+    - island discovery: `discoverIslands`, `isDevToolsIsland` and `normalizeModuleIds` moved in,
+      and Fresh's build reads the same list;
+    - one client entry per island plus the boot module, with `preserveEntrySignatures: "strict"`;
+    - `virtual:pj-assets`, the per-island CSS;
+    - dev SSR through Vite inside the Hono app;
+    - static files with the `Cache-Control`, `ETag` and content types Fresh's `staticFiles()` gives.
+  - **Two dev-only scripts check the layer against Fresh.** `deno task page:parity` builds both
+    renderers side by side (`PAGE_BUILD_OUT_DIR`, under `apps/web/_fresh/parity/`). It asks every
+    page route of each, guest and signed in, and diffs the answers. `deno task hydration:walk`
+    loads routes in Chromium. It checks that every island mounts, that the listeners and console
+    errors match Fresh's, and where the DOM after `hydrate()` differs from the DOM after
+    `render()` (three kinds today, Decision #760 (c)).
 - **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
   `@projective/ui/layout` · `/navigation` · `/fields` · `/display` · `/feedback` · `/overlay` ·

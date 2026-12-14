@@ -1027,6 +1027,17 @@
 			],
 			"port": 14756,
 			"autoPort": false
+		},
+		{
+			"name": "web-rt5-contact",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:CONTACT_BACKEND_LIVE = 'false'; $env:PORT = '14757'; deno task dev --port 14757 --strictPort"
+			],
+			"port": 14757,
+			"autoPort": false
 		}
 	]
 }

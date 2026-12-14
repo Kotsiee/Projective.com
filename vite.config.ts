@@ -8,6 +8,12 @@ import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { VENDOR_TREES, type VendorTree } from "./apps/web/features/inspector/core/vendor-paths.ts";
 import { EMOJI_VENDOR_TREES } from "./packages/ui/fields/core/emoji-vendor.ts";
+import {
+	discoverIslands,
+	isDevToolsIsland,
+	normalizeModuleIds,
+	projectiveIslands,
+} from "./packages/render/core/vite-plugin.ts";
 
 // #region Helper Functions
 const ROOT = process.cwd();
@@ -58,51 +64,17 @@ const ISLAND_ROOTS = ["apps/web/features", "packages/ui"] as const;
  * returned here, so a single island module that throws while evaluating — a missing stylesheet, a
  * top-level `document` reference — takes down the whole app rather than one page.
  *
+ * The walk itself is `discoverIslands()` in `@projective/render/vite`, which the `own` renderer's
+ * plugin reads too, so both renderers see the same islands in the same order. A test colocated
+ * beside its island (`islands/…/*.test.ts`) is never an island: as an entry it drags `@std/assert`
+ * into the client graph and fails the build. A production build drops the developer-tools islands
+ * (`isDevToolsIsland()`), so the dev-only tools never enter the shipped client bundle.
+ *
  * @returns {string[]} An array of file:// URL strings for island components.
  */
 function discoverFeatureIslands(): string[] {
-	const islands: string[] = [];
-
-	for (const root of ISLAND_ROOTS) {
-		const rootPath = path.resolve(ROOT, root);
-
-		try {
-			for (
-				const entry of walkSync(rootPath, {
-					exts: [".tsx", ".ts", ".jsx"],
-					includeDirs: false,
-				})
-			) {
-				// A test colocated beside its island (`islands/…/*.test.ts`) is never an island: as an
-				// entry it drags `@std/assert` into the client graph and fails the build.
-				if (
-					(entry.path.includes("/islands/") || entry.path.includes("\\islands\\")) &&
-					!/\.test\.[jt]sx?$/.test(entry.path)
-				) {
-					// Convert absolute system path (POSIX or Windows) into a file:/// URL
-					const fileUrl = pathToFileURL(entry.path).href;
-					islands.push(fileUrl);
-				}
-			}
-		} catch (error) {
-			console.warn(
-				`⚠️ Could not walk "${root}" for islands:`,
-				error,
-			);
-		}
-	}
-
-	return islands;
-}
-
-/**
- * True for a developer-tools island path. In a PRODUCTION build these are stripped from the island
- * manifest so the DEV-ONLY Developer Tools (SpeedDial, draggable inspector windows, dev-context
- * switcher, and the logger's dev branches) never enter the shipped client bundle — the core Dev-Tools
- * production guardrail. Matches either path separator; discovered islands are `file://` URLs.
- */
-function isDevToolsIsland(url: string): boolean {
-	return /[/\\]devtools[/\\]/.test(url);
+	return discoverIslands(ISLAND_ROOTS.map((root) => path.resolve(ROOT, root)))
+		.map((file) => pathToFileURL(file).href);
 }
 
 /**
@@ -313,54 +285,6 @@ function pinDenoRegistrySpecifiers(): Plugin {
 				...options,
 				skipSelf: true,
 			});
-		},
-	};
-}
-
-/**
- * Collapses Windows path separators in resolved module ids, so one source file is never built as
- * two modules.
- *
- * Vite's own convention is forward slashes in module ids on every platform (`normalizePath`), but
- * two resolvers disagree here. An app import goes through the Deno import map — `_app.tsx` importing
- * `@web/features/shell/islands/ScrollIdle.island.tsx` resolves to a NATIVE
- * `C:\…\ScrollIdle.island.tsx` — while the island specifiers this config passes to
- * `fresh({ islandSpecifiers })` are `file://` URLs, which Vite's own resolver turns into
- * `C:/…/ScrollIdle.island.tsx`. Rollup keys modules by id string, so the same file is instantiated
- * twice.
- *
- * That is fatal specifically for islands, and silently so. The SSR renderer recognises an island by
- * looking its component FUNCTION up in the snapshot registry; the registry is built from the
- * `file://` (forward-slash) copy while every route renders the import-map (backslash) copy, so the
- * lookup misses on every island of every page. They render as plain server components, and because
- * `FreshRuntimeScript` only emits the bootstrap for islands actually encountered during a render,
- * the page also ships no hydration script at all — with no error at build time or request time.
- *
- * This is why the fault is **Windows-only** and never appears in `deno task dev`: on POSIX the two
- * forms are already byte-identical, and the dev server resolves each id once through a single
- * graph. It also stops the duplication cascading — a duplicated island drags its whole import
- * subtree in a second time.
- */
-function normalizeModuleIds(): Plugin {
-	return {
-		name: "projective:normalize-module-ids",
-		enforce: "pre",
-		async resolveId(source, importer, options) {
-			const resolved = await this.resolve(source, importer, {
-				...options,
-				skipSelf: true,
-			});
-
-			// Leave unresolved ids, externals, and virtual modules (`\0…`) exactly as they are —
-			// a virtual id is an opaque key, not a path, and may legitimately contain a backslash.
-			if (
-				resolved === null || resolved.external ||
-				resolved.id.startsWith("\0") || !resolved.id.includes("\\")
-			) {
-				return resolved;
-			}
-
-			return { ...resolved, id: resolved.id.replaceAll("\\", "/") };
 		},
 	};
 }
@@ -861,18 +785,78 @@ function recoverFailedSsrLoad(): Plugin {
 }
 // #endregion
 
+// #region Page renderer switch
+/**
+ * Which page and island layer builds the app (Decision #756 (C)(3), RT9): `fresh` (the default, and
+ * what production runs until RT10) or `own` (`@projective/render`). Read once, at build time, from
+ * `PAGE_RENDERER`, and handed to the bundles as the `PAGE_RENDERER` define. Under `own`, Fresh's
+ * plugin is not in the build and its router is not in the bundle: the app's `fresh` and
+ * `fresh/runtime` imports resolve to the layer's facade, and `apps/web/server.ts` is the server entry.
+ */
+type PageRenderer = "fresh" | "own";
+
+function pageRenderer(): PageRenderer {
+	const value = process.env.PAGE_RENDERER ?? "fresh";
+	if (value !== "fresh" && value !== "own") {
+		throw new Error(`PAGE_RENDERER must be "fresh" or "own", got "${value}".`);
+	}
+	return value;
+}
+
+/**
+ * The workspace's path aliases as Vite aliases, read from the root `tsconfig.json` (RT4 keeps it
+ * equal to the deno.json workspace). Fresh's plugin resolves these through Deno's import map; the
+ * `own` build has no Deno resolver, so it reads the mirror. Exact keys first, then prefixes, longest
+ * first.
+ */
+function tsconfigAliases(): { find: RegExp; replacement: string }[] {
+	const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, "tsconfig.json"), "utf8")) as {
+		compilerOptions: { paths: Record<string, string[]> };
+	};
+	const abs = (file: string) => normalizePath(path.resolve(ROOT, file));
+	const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+	const entries = Object.entries(tsconfig.compilerOptions.paths);
+	const exact = entries.filter(([key]) => !key.endsWith("/*")).map(([key, [target]]) => ({
+		find: new RegExp(`^${escape(key)}$`),
+		replacement: abs(target),
+	}));
+	const prefixes = entries.filter(([key]) => key.endsWith("/*"))
+		.sort(([a], [b]) => b.length - a.length)
+		.map(([key, [target]]) => ({
+			find: new RegExp(`^${escape(key.slice(0, -2))}/(.*)$`),
+			replacement: `${abs(target.slice(0, -2))}/$1`,
+		}));
+	return [...exact, ...prefixes];
+}
+// #endregion
+
 // #region Vite Configuration
 export default defineConfig(({ mode }) => {
 	const isProduction = mode === "production";
-	// Drop the developer-tools islands from production builds entirely (see isDevToolsIsland).
-	const islandSpecifiers = discoverFeatureIslands().filter(
-		(url) => !isProduction || !isDevToolsIsland(url),
-	);
+	const renderer = pageRenderer();
+	// Where a build is written: `apps/web/_fresh` unless `PAGE_BUILD_OUT_DIR` names another directory
+	// (the parity harness builds both renderers side by side). Unset, Fresh's config is untouched.
+	const outDir = process.env.PAGE_BUILD_OUT_DIR
+		? path.resolve(ROOT, process.env.PAGE_BUILD_OUT_DIR)
+		: null;
 
-	return {
-		root: "apps/web",
-
-		plugins: [
+	const plugins = renderer === "own"
+		? [
+			browserEntries(),
+			...projectiveIslands({
+				roots: ISLAND_ROOTS.map((root) => path.resolve(ROOT, root)),
+				clientEntry: path.resolve(ROOT, "apps/web/client.ts"),
+				serverEntry: path.resolve(ROOT, "apps/web/server.ts"),
+				outDir: outDir ?? path.resolve(ROOT, "apps/web/_fresh"),
+				production: isProduction,
+			}),
+			stripVendorSourcemaps(),
+			vendorAssets(),
+			devClientAddress(),
+			devWorkerEntries(),
+			recoverFailedSsrLoad(),
+		]
+		: [
 			pinDenoRegistrySpecifiers(),
 			browserEntries(),
 			normalizeModuleIds(),
@@ -884,9 +868,21 @@ export default defineConfig(({ mode }) => {
 			devWorkerEntries(),
 			recoverFailedSsrLoad(),
 			fresh({
-				islandSpecifiers,
+				// Drop the developer-tools islands from production builds entirely (see isDevToolsIsland).
+				islandSpecifiers: discoverFeatureIslands().filter(
+					(url) => !isProduction || !isDevToolsIsland(url),
+				),
 			}),
-		],
+		];
+
+	return {
+		root: "apps/web",
+
+		plugins,
+
+		define: { PAGE_RENDERER: JSON.stringify(renderer) },
+
+		...(renderer === "own" ? { resolve: { alias: tsconfigAliases() } } : {}),
 
 		server: {
 			port: devServerPort(),
@@ -933,6 +929,7 @@ export default defineConfig(({ mode }) => {
 		 */
 
 		build: {
+			...(outDir !== null && renderer === "fresh" ? { outDir } : {}),
 			sourcemap: false,
 			commonjsOptions: {
 				include: [/packages\//, /node_modules/],

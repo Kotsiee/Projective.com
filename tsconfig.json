@@ -141,6 +141,36 @@
 			"@projective/i18n/hooks": [
 				"./packages/i18n/hooks/useT.ts"
 			],
+			"@projective/render/assets": [
+				"./packages/render/core/assets.ts"
+			],
+			"@projective/render/boot": [
+				"./packages/render/core/boot.ts"
+			],
+			"@projective/render/context": [
+				"./packages/render/core/context.ts"
+			],
+			"@projective/render/facade": [
+				"./packages/render/core/facade.ts"
+			],
+			"@projective/render/island": [
+				"./packages/render/core/island.ts"
+			],
+			"@projective/render/middlewares": [
+				"./packages/render/core/middlewares.ts"
+			],
+			"@projective/render/render": [
+				"./packages/render/core/render.ts"
+			],
+			"@projective/render/runtime": [
+				"./packages/render/core/runtime.ts"
+			],
+			"@projective/render/serialize": [
+				"./packages/render/core/serialize.ts"
+			],
+			"@projective/render/vite": [
+				"./packages/render/core/vite-plugin.ts"
+			],
 			"@projective/testing": [
 				"./packages/testing/mod.ts"
 			],

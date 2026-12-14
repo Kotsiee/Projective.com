@@ -37,6 +37,13 @@ Parenthesized folders group routes **without** adding a URL segment:
   Fresh's own router for every file, and `deno task api:parity` compares the two routers' answers on
   a dev server (the `x-projective-dev-api-router` header, honoured in development only). The handler
   files stay where they are.
+- **Pages under a `PAGE_RENDERER=own` build** (Decision #756 (C)(3), RT9; the default build keeps
+  Fresh's router): `apps/web/server.ts` serves them from the same `routes/` files through
+  `@projective/render`, on the Hono app that serves `/api`. Each page runs the same `_middleware.ts`
+  chain from the outside in, renders inside its layouts and `_app`, and `_error.tsx` answers an
+  `HttpError`. The page table reads the file names as `route-table.ts` does, dot folders
+  (`/.well-known/`) included. `page-routing.contract.test.ts` holds it to Fresh's own router, and
+  `deno task page:parity` compares every page's answer from both builds. No URL changes.
 - `routes/_error.tsx` — the root error route for every uncaught `HttpError` or exception. A 404
   renders "This page doesn’t exist", a 5xx renders "Something went wrong" and is recorded through
   `LogBackendService.recordServerError` (the console with its stack, plus an `ops.log_entries` row

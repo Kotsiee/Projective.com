@@ -35,6 +35,7 @@
 		"./packages/types",
 		"./packages/i18n",
 		"./packages/testing",
+		"./packages/render",
 		"./apps/web"
 	],
 	"scripts": {
@@ -48,6 +49,8 @@
 		"budget:landing": "tsx scripts/landing-budget.ts",
 		"auth:parity": "tsx scripts/auth-parity.ts",
 		"api:parity": "tsx scripts/api-parity.ts",
+		"page:parity": "tsx scripts/page-parity.ts",
+		"hydration:walk": "tsx scripts/hydration-walk.ts",
 		"data:where": "tsx scripts/data-where.ts",
 		"db:reset": "npx supabase db reset --local --yes && npm run cron:vault",
 		"db:seed:generate": "tsx supabase/seeds/generate.ts",
