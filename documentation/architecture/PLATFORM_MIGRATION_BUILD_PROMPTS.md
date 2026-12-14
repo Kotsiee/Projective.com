@@ -27,7 +27,7 @@ so each can be rolled back on its own.
 | ID | What landed | Commit | Text at |
 | :- | :---------- | :----- | :------ |
 | RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `698eed83` | `068cb7ca` |
-| RT2 | The shared cache tier is one `SharedStore` interface (`core/shared-store.ts`) over Deno KV (moved unchanged), an in-process store and Valkey, picked by `SHARED_STORE_URL`; one conformance suite on every adapter (#757) | `RT2SHA` | `RT2SHA^` |
+| RT2 | The shared cache tier is one `SharedStore` interface (`core/shared-store.ts`) over Deno KV (moved unchanged), an in-process store and Valkey, picked by `SHARED_STORE_URL`; one conformance suite on every adapter (#757) | `fd4159b0` | `10ec81c2` |
 
 ### 0.1 What moves, and which prompt moves it
 
