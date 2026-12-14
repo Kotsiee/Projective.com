@@ -33,7 +33,7 @@ so each can be rolled back on its own.
 | RT6 | A spike, kept on the local branch `spike/rt6` and never merged. Hono rendered `/explore`, a profile and a signed-in project page through the app's own `_app`, layouts and middlewares, on Deno and on Node, with Fresh's island sets, and islands marked by a build-time transform. The finding (#756 (G)) recommends comment-range markers (0 CSS fixes, Preact's public API only), adapts Fresh's MIT serialiser, gives laptop numbers against Fresh, and rewrites RT9's DESIGN. The marker waits on the owner's ruling (§0.3 2) | `7dddedb9` | `295d8116` |
 | RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `85a27c76` | `e0dcc362` |
 | RT5 | Hono serves every `/api` route inside today's server over the same handler files and `_middleware.ts` chain: `apps/web/features/http/core/` (route table, ctx adapter, Fresh mount; `HONO_API_PREFIXES = ["/api/"]`), `deno task api:parity` with a signed Stripe replay (#756 (C)(2)) | `4ec9edc6` (the layer `fd4159b0`; one commit per domain, `57e0f997`…`96160da1`) | `8a27ccf6` |
-| RT8 | Every script under `scripts/`, and the four a task runs from elsewhere, runs on Node through tsx and `scripts/script-runtime.ts`, whose `runCommand` keeps `Deno.Command` on Deno until RT11 (#756 (E)(g)). Every deno task has a `package.json` script of the same name; `test:unit` and `test:e2e*` run under Vitest on Node (`--mode e2e` for the browser specs). Every test file loads on Node 26 except Fresh's importers (RT10) and `kv.test.ts` (RT11): `vitest.setup.ts` (a `file:` fetch, `globalThis` events, Web Storage, alias resolution), `sourceModule` in `@projective/testing` for source-rewriting helpers, and bare specifiers pinned in `package.json`, axe-core as a test-only devDependency (#756 (h)) | `bc858b1a`, `RT8SHA` | `488966fb` |
+| RT8 | Every script under `scripts/`, and the four a task runs from elsewhere, runs on Node through tsx and `scripts/script-runtime.ts`, whose `runCommand` keeps `Deno.Command` on Deno until RT11 (#756 (E)(g)). Every deno task has a `package.json` script of the same name; `test:unit` and `test:e2e*` run under Vitest on Node (`--mode e2e` for the browser specs). Every test file loads on Node 26 except Fresh's importers (RT10) and `kv.test.ts` (RT11): `vitest.setup.ts` (a `file:` fetch, `globalThis` events, Web Storage, alias resolution), `sourceModule` in `@projective/testing` for source-rewriting helpers, and bare specifiers pinned in `package.json`, axe-core as a test-only devDependency (#756 (h)) | `bc858b1a`, `14420b81` | `488966fb` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -235,7 +235,7 @@ marker.
 
 > **Status 2026-12-14:** open; waits on RT9. Its production flip waits on the owner (§0.3 3). On
 > Node, 40 test files do not load because `fresh` is in their import graph (RT8, measured on Node
-> 26.15 at `RT8SHA`); removing Fresh is what loads them, and `npm run test:unit` shows it.
+> 26.15 at `14420b81`); removing Fresh is what loads them, and `npm run test:unit` shows it.
 
 ```text
 PROMPT RT10: Flip PAGE_RENDERER to "own" on staging and then production (still on Deno), move
