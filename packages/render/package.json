@@ -11,6 +11,7 @@
 		"./render": "./core/render.ts",
 		"./island": "./core/island.ts",
 		"./boot": "./core/boot.ts",
+		"./navigation": "./core/navigation.ts",
 		"./serialize": "./core/serialize.ts",
 		"./middlewares": "./core/middlewares.ts",
 		"./vite": "./core/vite-plugin.ts"

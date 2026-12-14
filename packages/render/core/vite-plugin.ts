@@ -602,9 +602,40 @@ export function normalizeModuleIds(): Plugin {
 	};
 }
 
-/** A build id: 40 hex characters, as Fresh's are. */
-function newBuildId(): string {
-	return randomBytes(20).toString("hex");
+/**
+ * Where the build id outlives a config resolution: `globalThis`, under keys of the symbol registry.
+ * Vite resolves the config once per environment (the client's, then the server's), and each
+ * resolution may load this module anew, so module state would not carry it.
+ */
+const BUILD_ID_KEY = Symbol.for("projective.render.buildId");
+const DEFINED_BUILD_ID_KEY = Symbol.for("projective.render.definedBuildId");
+const held = globalThis as unknown as Record<symbol, string | undefined>;
+
+/**
+ * The build's id: 40 hex characters, as Fresh's are. Each resolution runs {@link projectiveIslands}
+ * anew, so the first one keeps its id on `globalThis` and every later one reads it back: both
+ * bundles carry the same id, which the partial answer's state script and the static file server
+ * compare.
+ */
+function buildIdOfProcess(): string {
+	return held[BUILD_ID_KEY] ??= randomBytes(20).toString("hex");
+}
+
+/** The global the bundles read the build id from. */
+const BUILD_ID_DEFINE = "__PJ_BUILD_ID__";
+
+/**
+ * Fails a config resolution whose build id differs from an earlier one in this process. The client
+ * and server bundles would then disagree, and every partial answer would read as another build's
+ * (Decision #761 (C)(7)), so a build that would ship that never finishes.
+ */
+function assertOneBuildId(resolved: ResolvedConfig): void {
+	const id = resolved.define?.[BUILD_ID_DEFINE];
+	if (typeof id !== "string") return;
+	const first = held[DEFINED_BUILD_ID_KEY] ??= id;
+	if (first !== id) {
+		throw new Error(`projectiveIslands: two build ids in one process, ${first} and ${id}`);
+	}
 }
 
 /** The page and island layer's build: `projective:islands` and the module-id normaliser. */
@@ -613,7 +644,7 @@ export function projectiveIslands(options: IslandsPluginOptions): Plugin[] {
 		!options.production || !isDevToolsIsland(f)
 	);
 	const islandSet = new Set(islands.map(posix));
-	const buildId = newBuildId();
+	const buildId = buildIdOfProcess();
 	let config: ResolvedConfig;
 	let table: Promise<NameTable> | null = null;
 
@@ -641,7 +672,7 @@ export function projectiveIslands(options: IslandsPluginOptions): Plugin[] {
 					],
 				},
 				esbuild: { jsx: "automatic", jsxImportSource: "preact" },
-				define: { __PJ_BUILD_ID__: JSON.stringify(buildId) },
+				define: { [BUILD_ID_DEFINE]: JSON.stringify(buildId) },
 				builder: {
 					async buildApp(builder) {
 						await builder.build(builder.environments.client);
@@ -678,6 +709,7 @@ export function projectiveIslands(options: IslandsPluginOptions): Plugin[] {
 
 		configResolved(resolved) {
 			config = resolved;
+			assertOneBuildId(resolved);
 		},
 
 		configureServer(server) {

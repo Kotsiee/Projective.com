@@ -25,7 +25,14 @@
  * - `<img>` and `<source>` URLs are pinned to the build (`?__frsh_c=`);
  * - a boolean `f-client-nav` is written as a string;
  * - a keyed element inside an island or a `<Partial>` carries `data-frsh-key`, and a keyed `title`,
- *   `meta`, `link`, `script`, `style`, `base`, `noscript` or `template` carries `data-key`.
+ *   `meta`, `link`, `script`, `style`, `base`, `noscript` or `template` carries `data-key`;
+ * - a `<Partial>` inside an island, or a second one of the same name, fails the render.
+ *
+ * A partial request (`?fresh-partial=true`, RT10) is answered with the whole page, as Fresh answers
+ * it, but where the boot script would go the body ends with a JSON state script,
+ * `<script type="application/json" id="pj-partial-<id>">`, which `X-Partial-Id` names: the build,
+ * each root island's chunk and export, and the props table. The client navigation runtime
+ * (`navigation.ts`) reads it to mount the answer's partials; nothing runs it.
  */
 
 import {
@@ -40,8 +47,18 @@ import {
 } from "preact";
 import { useContext } from "preact/hooks";
 import { isComputed, isSignal, type Stringifiers, stringify } from "./serialize.ts";
-import { assetFor, InsidePartial, pinImageAssets } from "./runtime.ts";
+import { assetFor, InsidePartial, Partial, type PartialProps, pinImageAssets } from "./runtime.ts";
 import { BUILD_ID } from "./build-id.ts";
+import {
+	CLIENT_NAV_ATTR,
+	DATA_KEY_ATTR,
+	ISLAND_CLOSE,
+	ISLAND_OPEN,
+	PARTIAL_SEARCH_PARAM,
+	PARTIAL_STATE_PREFIX,
+	SLOT_CLOSE,
+	SLOT_OPEN,
+} from "./markers.ts";
 
 // #region Types
 
@@ -99,13 +116,22 @@ export class RenderState {
 	readonly islandAssets = new Set<string>();
 	/** Stylesheets already linked. */
 	readonly injectedCss = new Set<string>();
+	/** The names of the partials rendered so far. */
+	readonly partials = new Set<string>();
+	/**
+	 * A partial request's id, which the answer's `X-Partial-Id` header and state script carry;
+	 * `null` for an ordinary page request.
+	 */
+	readonly partialId: string | null;
 	renderedHtmlTag = false;
 	renderedHtmlHead = false;
 	renderedHtmlBody = false;
 	hasRuntimeScript = false;
 
 	/** A state for one document of `url`, reading island assets from `assets`. */
-	constructor(readonly url: URL, readonly assets: ClientAssets, readonly basePath: string) {}
+	constructor(readonly url: URL, readonly assets: ClientAssets, readonly basePath: string) {
+		this.partialId = url.searchParams.has(PARTIAL_SEARCH_PARAM) ? crypto.randomUUID() : null;
+	}
 }
 
 let STATE: RenderState | null = null;
@@ -190,9 +216,9 @@ export function markIsland<T>(component: T, name: string): T {
 		return h(
 			Fragment,
 			null,
-			comment(`pj:island:${name}:${index}:${markerKey(key)}`),
+			comment(`${ISLAND_OPEN}${name}:${index}:${markerKey(key)}`),
 			h(InsideIsland.Provider, { value: true }, h(Original, next)),
-			comment("/pj:island"),
+			comment(ISLAND_CLOSE),
 		);
 	}
 	const original = Original as { displayName?: string; name?: string };
@@ -213,9 +239,9 @@ function Slot(props: SlotProps): AnyVNode {
 	return h(
 		InsideIsland.Provider,
 		{ value: false },
-		comment(`pj:slot:${props.id}:${props.name}`),
+		comment(`${SLOT_OPEN}${props.id}:${props.name}`),
 		props.children,
-		comment("/pj:slot"),
+		comment(SLOT_CLOSE),
 	);
 }
 
@@ -238,8 +264,6 @@ export const ISLAND_STRINGIFIERS: Stringifiers = {
 
 // #region Element rules
 
-const CLIENT_NAV_ATTR = "f-client-nav";
-const DATA_FRESH_KEY = "data-frsh-key";
 const HEAD_TYPES = new Set([
 	"title",
 	"meta",
@@ -287,7 +311,7 @@ function Patched({ type, elementKey, props }: PatchedProps): AnyVNode {
 		}
 		if (elementKey !== undefined) {
 			out = { ...out };
-			if (inIsland || inPartial) out[DATA_FRESH_KEY] = String(elementKey);
+			if (inIsland || inPartial) out[DATA_KEY_ATTR] = String(elementKey);
 			if (HEAD_TYPES.has(type) && elementKey) out["data-key"] = elementKey;
 		}
 	}
@@ -305,6 +329,32 @@ function appendChild(vnode: AnyVNode, child: AnyVNode): void {
 	if (props.children == null) props.children = child;
 	else if (Array.isArray(props.children)) props.children.push(child);
 	else props.children = [props.children, child];
+}
+
+/** True while {@link PartialFrame} creates its `Partial`, so the hook leaves that vnode alone. */
+let creatingPartial = false;
+
+/**
+ * A `<Partial>` as a page render meets it: it fails the render inside an island or under a name
+ * already rendered, as Fresh's does, because the browser could never swap either.
+ */
+function PartialFrame(props: PartialProps): AnyVNode {
+	const state = STATE;
+	if (state !== null) {
+		if (useContext(InsideIsland)) {
+			throw new Error(`<Partial> components cannot be used inside islands.`);
+		}
+		if (state.partials.has(props.name)) {
+			throw new Error(`Rendered response contains duplicate partial name: "${props.name}"`);
+		}
+		state.partials.add(props.name);
+	}
+	creatingPartial = true;
+	try {
+		return h(Partial, props);
+	} finally {
+		creatingPartial = false;
+	}
 }
 
 let installed = false;
@@ -330,6 +380,7 @@ function patchVNode(vnode: VNode): void {
 	pinImageAssets(type, props, BUILD_ID);
 	if (typeof type === "function") {
 		if (isMarkedIsland(type) && vnode.key != null) props[KEY_PROP] = vnode.key;
+		else if (type === Partial && !creatingPartial) (vnode as { type: unknown }).type = PartialFrame;
 		return;
 	}
 	if (typeof type !== "string") return;
@@ -402,17 +453,46 @@ function escapeScript(content: string): string {
 	return content.replaceAll(/<\/(style|script)/gi, "<\\/$1").replaceAll(/<!--/g, "\\u003C!--");
 }
 
-/** The boot module: imports the client entry's `boot` and each rendered island, then boots them. */
+/** The serialised props table of the document. */
+function propsTable(state: RenderState): string {
+	return stringify(state.islandProps, ISLAND_STRINGIFIERS);
+}
+
+/**
+ * A partial answer's state script: the build, each root island's chunk and export, and the props
+ * table, as `navigation.ts`'s `PartialState` reads them.
+ */
+function PartialStateScript({ state }: { state: RenderState }): AnyVNode {
+	const islands = [...state.islands].map((name) => {
+		const island = state.assets.islands[name];
+		return { name, file: `${state.basePath}${island.file}`, exportName: island.exportName };
+	});
+	const json = JSON.stringify({ build: BUILD_ID, islands, props: propsTable(state) });
+	return h("script", {
+		type: "application/json",
+		id: `${PARTIAL_STATE_PREFIX}${state.partialId}`,
+		nonce: state.nonce,
+		dangerouslySetInnerHTML: { __html: escapeScript(json) },
+	});
+}
+
+/**
+ * The boot module: imports the client entry's `boot` and each rendered island, then boots them. A
+ * page with a partial and no island boots too, so its partial can be swapped. A partial answer gets
+ * its state script instead.
+ */
 function BootScript(): AnyVNode | null {
 	const state = STATE;
-	if (state === null || state.islands.size === 0) return null;
+	if (state === null) return null;
+	if (state.partialId !== null) return h(PartialStateScript, { state });
+	if (state.islands.size === 0 && state.partials.size === 0) return null;
 	const names = [...state.islands];
 	const imports = names.map((name, i) => {
 		const island = state.assets.islands[name];
 		return `import { ${island.exportName} as i${i} } from "${state.basePath}${island.file}";`;
 	}).join("");
 	const registry = `{${names.map((name, i) => `${JSON.stringify(name)}:i${i}`).join(",")}}`;
-	const props = escapeScript(JSON.stringify(stringify(state.islandProps, ISLAND_STRINGIFIERS)));
+	const props = escapeScript(JSON.stringify(propsTable(state)));
 	const code =
 		`import { boot } from "${state.basePath}${state.assets.boot}";${imports}boot(${registry},${props});`;
 	return h("script", {

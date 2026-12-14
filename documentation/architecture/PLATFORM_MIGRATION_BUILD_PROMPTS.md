@@ -6,9 +6,9 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 3 open, 9 done (RT1, RT2, RT3,
-> RT4, RT5, RT6, RT7, RT8, RT9; §0.0). Runnable now: RT10's step 1; its staging flip waits on
-> OPS7 (the owner ruled #760's three flags on 2026-12-14).
+> **Verified against code 2026-12-13 at `30759819`.** 2 open, 1 partly done (RT10), 9 done (RT1,
+> RT2, RT3, RT4, RT5, RT6, RT7, RT8, RT9; §0.0). Runnable now: none. RT10's step 1 landed (#761);
+> its staging flip waits on OPS7 (the owner ruled #760's three flags on 2026-12-14).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -46,7 +46,7 @@ Measured at `30759819` (Decision #756 (B)).
 | Page rendering: routes, `_app` / `_layout` / `_middleware` / `_error`, `page()`, `HttpError`, `RouteConfig`                     | 150 route files outside `routes/api/`, 135 of them pages, 124 `define.page`, 87 `page()` imports, 1 `_app`, 5 `_layout`, 11 `_middleware` (the root one also runs for `/api`), 1 `_error`, 2 `RouteConfig`; RT9 built the layer beside Fresh | RT10            |
 | Islands: discovery, marking, props serialisation (signals, JSX children), the boot script, per-island CSS                       | 413 islands; 137 server components and 71 routes render them; 198 island files use signal types; 102 take JSX children; RT9 built the layer beside Fresh | RT10            |
 | The Fresh build plugin and the `vite.config.ts` workarounds that exist only for it                                               | `@fresh/plugin-vite`; `pinDenoRegistrySpecifiers`, `dedupeFreshStaticAssets`; RT9 built `projectiveIslands()` beside it | RT10            |
-| Client navigation: Partials and `f-client-nav`                                                                                   | 17 files; `apps/web/utils/client-nav.ts` and `partial-swap.ts` already ours                                  | RT10            |
+| Client navigation: Partials and `f-client-nav`                                                                                   | 30 files; under `own` our runtime swaps them (RT10 step 1, #761), and Fresh's does until the flip             | RT10            |
 | The 114 files that import `fresh` / `fresh/runtime`                                                                              | 114 files (at `8b306df6`)                                                                                    | RT10            |
 | Scripts and tasks                                                                                                                | 18 scripts (123 `Deno.*` uses), every `deno task`: moved by RT8 | RT8             |
 | The server entry, the image and the runtime cutover                                                                              | `deploy/server.ts`, `Dockerfile`, `deno.json` `serve`                                                        | RT11            |
@@ -59,7 +59,7 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Render   | **RT10** | The 114 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | Now for step 1 (RT9 met, `cc8eb05f`). The staging flip needs OPS7 (staging must exist; #760's flags are ruled); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
+| Render   | **RT10** | The 114 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | Step 1 landed (#761). The staging flip needs OPS7 (staging must exist; #760's flags are ruled); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
 | Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT10 (RT1–RT9 met) and OPS7.                                                                                                                                                                   |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
@@ -175,10 +175,12 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 
 ### RT10 — The renderer flips, client navigation moves, and Fresh leaves the tree
 
-> **Status 2026-12-14:** open; RT9 met (`cc8eb05f`), so step 1 is runnable. Its staging flip (step
-> 2) also waits on OPS7. The owner ruled #760's three flags on 2026-12-14: the six serialisation
-> deltas are accepted, own drops Fresh's ancestor stamping, and islands mount with `render()`, as
-> Fresh does. Its production flip waits on the owner (§0.3 3). On
+> **Status 2026-12-14:** open; step 1 landed (#761): under `own`, our client navigation runtime
+> swaps the five Partials in place, walked per surface beside Fresh. Not runnable: the staging flip
+> (step 2) waits on OPS7, the production flip on the owner (§0.3 3), and step 3 on production
+> running on "own". The owner ruled #760's three flags on 2026-12-14: the six serialisation deltas
+> are accepted, own drops Fresh's ancestor stamping, and islands mount with `render()`, as Fresh
+> does. On
 > Node, 40 test files do not load because `fresh` is in their import graph (RT8, measured on Node
 > 26.15 at `14420b81`); removing Fresh is what loads them, and `npm run test:unit` shows it.
 
@@ -189,23 +191,27 @@ Partials and f-client-nav onto our own client navigation, move the 114 "fresh" i
 
 ROLE: Framework engineer, with the owner for the production flip.
 
-CONTEXT (measured at 30759819):
-  - Partials and f-client-nav: 17 files (grep 'f-partial|f-client-nav|Partial name=' plus the
-    four files importing Partial from "fresh/runtime"). apps/web/utils/client-nav.ts and
-    apps/web/utils/partial-swap.ts are already ours: read them first.
+CONTEXT (measured at 30759819; client navigation as #761 built it):
+  - Client navigation is built (#761): packages/render/core/navigation.ts, the pj:partial range,
+    PartialHost (core/revive.ts) and the partial answer's X-Partial-Id state script. Under "own"
+    the five Partials (home-body, settings-body, settings-header, wallet-body,
+    catalogue-listing-body) swap in place, and apps/web/utils/client-nav.ts and partial-swap.ts
+    steer either runtime unchanged. It keeps Fresh's wire names: ?fresh-partial, f-client-nav,
+    the fClientNav history flag and data-frsh-key, which the runtime reads as a vnode key. Step 3
+    may rename them, in one change with the runtime, the two seams and the catalogue's
+    workspace-store.ts (it writes fClientNav: false entries); it never drops data-frsh-key.
+    No e2e spec asserts a swap: #761 (D) walked each surface, and a staging walk repeats it.
   - 114 files import from "fresh" or "fresh/runtime" (re-measured at 8b306df6); vite.config.ts
     carries pinDenoRegistrySpecifiers() and dedupeFreshStaticAssets(), which exist only for Fresh.
   - RT9's layer (#760): packages/render (@projective/render), apps/web/server.ts (the server entry
     under "own") and the PAGE_RENDERER switch in vite.config.ts. Under "own" the app's fresh and
     fresh/runtime imports already resolve to the facade. deno task page:parity and deno task
-    hydration:walk are the two checks; #760 (c) names what the walk finds today. The layer writes
-    Fresh's data-frsh-key and head data-key, and the harness ignores Fresh's markers: both go when
-    Partials do.
+    hydration:walk are the two checks; #760 (c) names what the walk finds today. The harness
+    compares partial ranges in one form and ignores Fresh's frsh:key ranges, which own never
+    writes (#761 (C)(6)). Whether head data-key retires with Partials (#760 (B)(1)) is step 3's
+    call.
 
 STEPS:
-  1. Client navigation: list each Partials use and what it does for the user. Each one moves to
-     our client-nav runtime with the same behaviour, or, where it only smooths a full navigation,
-     to cross-document View Transitions as a progressive enhancement. List the choice per file.
   2. Staging flip: deploy with PAGE_RENDERER "own"; RT9's parity harness and hydration walk on
      staging; the numbers (TTFB p50/p95 on five routes, JS bytes per route) next to Fresh's. Then
      ask the owner for the production flip; the rollback is a rebuild with "fresh".

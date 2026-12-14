@@ -73,6 +73,20 @@
     (`core/serialize.ts`). The boot module mounts each range with `render()` over a root fragment,
     as Fresh does (`core/boot.ts`, Decision #760 (c)). `hydrate()` waits until the hydration walk
     finds no server/client difference.
+  - **Client navigation is the layer's own under `own` (`core/navigation.ts`, Decision #761, RT10
+    step 1).** A `<Partial name>` writes `<!--pj:partial:<name>-->` … `<!--/pj:partial-->`, and the
+    page reads each range back as a `PartialHost` (`core/revive.ts`), its own root or, as on every
+    surface here, part of the `DesignSystemRoot` island's slot. The runtime takes the clicks Fresh's
+    takes (a plain primary click on a same-origin `<a>` whose nearest `f-client-nav` is not
+    `"false"`), pushes `{fClientNav, index, scrollX, scrollY}`, fetches the address with
+    `?fresh-partial=true`, merges the answer's `<head>` and swaps each named partial, so a keyed
+    island remounts and an unkeyed node is kept. A partial answer carries no boot script: its
+    `X-Partial-Id` header names a `<script id="pj-partial-<id>">` holding the build id, the
+    islands' chunks and the props. A failure, an answer from another build or one with none of the
+    page's partials reloads the page; a redirect to a page without them is followed. Back and
+    Forward swap and restore scroll, and reload while the first `[f-client-nav]` reads `"false"`
+    (a surface's hold). `apps/web/utils/client-nav.ts` and `partial-swap.ts` steer either runtime
+    unchanged.
   - **The Vite plugin is `projectiveIslands()` (`/vite`).** It owns:
     - island discovery: `discoverIslands`, `isDevToolsIsland` and `normalizeModuleIds` moved in,
       and Fresh's build reads the same list;

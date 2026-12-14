@@ -159,6 +159,9 @@
 			"@projective/render/middlewares": [
 				"./packages/render/core/middlewares.ts"
 			],
+			"@projective/render/navigation": [
+				"./packages/render/core/navigation.ts"
+			],
 			"@projective/render/render": [
 				"./packages/render/core/render.ts"
 			],

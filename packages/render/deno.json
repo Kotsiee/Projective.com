@@ -1,7 +1,7 @@
 {
 	"name": "@projective/render",
 	"version": "0.1.0",
-	"description": "The page and island layer of our own (Decision #756 (C)(3), RT9): the Fresh facade the app's routes import under PAGE_RENDERER=own, the renderer that runs _middleware, _layout, _app and _error in Fresh's order, comment-range island markers, Fresh's props serialiser (adapted, MIT), the boot module, static file serving and the projective:islands Vite plugin. Built behind the build-time PAGE_RENDERER switch, which defaults to fresh until RT10. See documentation/architecture/SYSTEM_ARCHITECTURE.md §2.",
+	"description": "The page and island layer of our own (Decision #756 (C)(3), RT9): the Fresh facade the app's routes import under PAGE_RENDERER=own, the renderer that runs _middleware, _layout, _app and _error in Fresh's order, comment-range island markers, Fresh's props serialiser (adapted, MIT), the boot module, the client navigation runtime that swaps <Partial> ranges in place (RT10 step 1, Decision #761), static file serving and the projective:islands Vite plugin. Built behind the build-time PAGE_RENDERER switch, which defaults to fresh until RT10. See documentation/architecture/SYSTEM_ARCHITECTURE.md §2.",
 	"exports": {
 		"./assets": "./core/assets.ts",
 		"./facade": "./core/facade.ts",
@@ -10,6 +10,7 @@
 		"./render": "./core/render.ts",
 		"./island": "./core/island.ts",
 		"./boot": "./core/boot.ts",
+		"./navigation": "./core/navigation.ts",
 		"./serialize": "./core/serialize.ts",
 		"./middlewares": "./core/middlewares.ts",
 		"./vite": "./core/vite-plugin.ts"

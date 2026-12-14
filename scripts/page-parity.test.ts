@@ -150,6 +150,16 @@ test("page-parity: the two renderers' writing of one page normalises to the same
 	);
 });
 
+test("page-parity: a partial range compares in one form, and a missing one survives", () => {
+	const fresh = normaliseHtml(
+		`<main><!--frsh:partial:wallet-body:0:--><p>x</p><!--/frsh:partial--></main>`,
+	);
+	const own = normaliseHtml(`<main><!--pj:partial:wallet-body--><p>x</p><!--/pj:partial--></main>`);
+	assertEquals(fresh, own);
+	assert(own.includes("<!--partial:wallet-body-->"), own);
+	assertNotEquals(fresh, normaliseHtml(`<main><p>x</p></main>`));
+});
+
 test("page-parity: a real difference survives normalisation", () => {
 	const own = OWN_PAGE.replace(`class="x"`, `class="y"`);
 	assertNotEquals(

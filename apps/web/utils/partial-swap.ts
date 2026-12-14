@@ -45,6 +45,12 @@ import {
  *
  * {@link partialNavChannel} gives a surface its two window events: arrival (`pj:<scope>-nav`, sent by
  * the body's sync island) and start (`pj:<scope>-nav-start`, sent by the host's `onStart`).
+ *
+ * Under `PAGE_RENDERER=own` the runtime that swaps is our own (`@projective/render/navigation`,
+ * Decision #761), not Fresh's. It keeps what this engine relies on: the click prevented and pushed
+ * before its first await, the `fClientNav` entries, the reload while the first `[f-client-nav]` reads
+ * `"false"`, and the resource timing of the `fresh-partial` fetch. Where Fresh would reject, it reloads
+ * the page itself, as {@link startPartialSwap}'s fallback does.
  */
 
 // #region Timing

@@ -11,6 +11,9 @@
  */
 
 import type { AnyComponent, FunctionComponent } from "preact";
+import { PARTIAL_SEARCH_PARAM } from "./markers.ts";
+
+export { PARTIAL_SEARCH_PARAM };
 
 // #region Types
 
@@ -112,9 +115,6 @@ export function headersFromInit(init?: ResponseInit): Headers {
 	if (init?.headers === undefined) return new Headers();
 	return init.headers instanceof Headers ? init.headers : new Headers(init.headers);
 }
-
-/** The query parameter Fresh's client navigation adds to ask for partials only. */
-export const PARTIAL_SEARCH_PARAM = "fresh-partial";
 
 /** Reads a context's composition. Set once, in the class's static block. */
 export let compositionOf: <S>(ctx: Context<S>) => Composition<S>;

@@ -20,7 +20,8 @@
  *    the page. A document missing its `html`, `head` or `body` is wrapped in them.
  *
  * The document answers `Content-Type: text/html; charset=utf-8`, and, when an island rendered, a
- * `Link` header preloading the boot module and each root island's chunk.
+ * `Link` header preloading the boot module and each root island's chunk. A partial request's
+ * answer also carries `X-Partial-Id`, the id of its state script (`island.ts`).
  */
 
 import { type AnyComponent, Fragment, type FunctionComponent, h, type VNode } from "preact";
@@ -43,6 +44,7 @@ import type {
 } from "./facade.ts";
 import { HttpError } from "./http-error.ts";
 import { type ClientAssets, installServerHooks, RenderState, withRenderState } from "./island.ts";
+import { PARTIAL_ID_HEADER } from "./markers.ts";
 
 // #region Types
 
@@ -384,6 +386,7 @@ export async function renderDocument<State>(
 
 	const state = new RenderState(ctx.url, env.assets, env.basePath);
 	for (const css of composition.styles ?? []) state.islandAssets.add(css);
+	if (state.partialId !== null) headers.set(PARTIAL_ID_HEADER, state.partialId);
 
 	let html: string;
 	try {

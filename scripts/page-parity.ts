@@ -448,8 +448,15 @@ const RAW_TEXT = /(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi;
  */
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
-/** Fresh's key and partial ranges: its reconciliation markers, which own leaves to RT10. */
-const FRESH_RANGE = /<!--\/?frsh:(?:key|partial)(?::[^>]*?)?-->/g;
+/** Fresh's key ranges: a reconciliation marker own does not write (Decision #760 (B)(1)). */
+const FRESH_RANGE = /<!--\/?frsh:key(?::[^>]*?)?-->/g;
+
+/**
+ * A partial range's opening marker on either side: Fresh's `frsh:partial:<name>:<mode>:<key>`, own's
+ * `pj:partial:<name>` (RT10). Both become `<!--partial:<name>-->`, so the comparison proves own
+ * writes each range where Fresh does.
+ */
+const PARTIAL_OPEN = /<!--(?:frsh:partial:([^:>]*)(?::[^>]*?)?|pj:partial:([^>]*?))-->/g;
 
 /** Client file URLs in their build-neutral names; the page's boot entry as `js:@boot`. */
 export function canonicalUrls(
@@ -620,9 +627,9 @@ export function unstamp(html: string): { html: string; stamped: StampedAnchor[] 
 }
 
 /**
- * A page's HTML in the one form both renderers are compared in: island markers and the boot script
- * renderer-neutral, Fresh's key and partial ranges dropped, volatile values masked, the accepted
- * deltas undone, one tag per line.
+ * A page's HTML in the one form both renderers are compared in: island, slot and partial markers
+ * and the boot script renderer-neutral, Fresh's key ranges dropped, volatile values masked, the
+ * accepted deltas undone, one tag per line.
  */
 export function normaliseHtml(html: string, assets: CanonicalAssets = new Map()): string {
 	const { islands, props, boot } = bootedIslands(html, assets);
@@ -633,6 +640,11 @@ export function normaliseHtml(html: string, assets: CanonicalAssets = new Map())
 	});
 	out = out
 		.replace(FRESH_RANGE, "")
+		.replace(
+			PARTIAL_OPEN,
+			(_, fresh: string | undefined, own: string | undefined) => `<!--partial:${fresh ?? own}-->`,
+		)
+		.replace(/<!--\/(?:frsh|pj):partial-->/g, "<!--/partial-->")
 		.replace(
 			/<!--(?:frsh|pj):island:([^:>]*):(\d+):([^>]*?)-->/g,
 			(_, name: string, i: string, key: string) =>

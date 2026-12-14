@@ -4,13 +4,15 @@
  * own `fresh/runtime` exports them. It loads in the browser as well as on the server, so it imports
  * nothing server-only.
  *
- * `Partial` renders its children and nothing else until RT10 replaces Fresh's client navigation:
- * there is no partial swap under this layer. It still tells the server renderer that its children
- * sit in a partial, because Fresh writes `data-frsh-key` on every keyed element there.
+ * `Partial` writes its children between `<!--pj:partial:<name>-->` and `<!--/pj:partial-->`, the
+ * range the boot module mounts and the client navigation runtime (`navigation.ts`, RT10) swaps,
+ * and tells the server renderer that its children sit in a partial, so a keyed element there
+ * carries `data-frsh-key` for the swap's diff.
  */
 
-import { type ComponentChildren, createContext, h, type VNode } from "preact";
+import { type ComponentChildren, createContext, Fragment, h, type VNode } from "preact";
 import { ASSET_CACHE_BUST_KEY, BUILD_ID } from "./build-id.ts";
+import { PARTIAL_CLOSE, PARTIAL_OPEN } from "./markers.ts";
 
 export { HttpError } from "./http-error.ts";
 
@@ -98,13 +100,30 @@ export interface PartialProps {
 	children?: ComponentChildren;
 	/** The partial's name, unique on the page. */
 	name: string;
-	/** How a swap would apply it (no swap happens under this layer until RT10). */
+	/**
+	 * How Fresh's runtime would apply it. This layer's runtime always replaces: the app uses no other
+	 * mode, so `prepend` and `append` are not ported.
+	 */
 	mode?: "replace" | "prepend" | "append";
 }
 
-/** Renders its children; marks them as inside a partial for the server renderer. */
+/** A Fragment preact-render-to-string writes as `<!--text-->` (its `UNSTABLE_comment` prop). */
+function comment(text: string): AnyVNode {
+	return h(Fragment, { UNSTABLE_comment: text } as Record<string, unknown>);
+}
+
+/**
+ * Writes its children inside a partial range, marked as inside a partial for the server renderer.
+ * Only the server renders it: in the browser a partial's content is read back from the range.
+ */
 export function Partial(props: PartialProps): AnyVNode {
-	return h(InsidePartial.Provider, { value: true }, props.children);
+	return h(
+		InsidePartial.Provider,
+		{ value: true },
+		comment(`${PARTIAL_OPEN}${props.name}`),
+		props.children,
+		comment(PARTIAL_CLOSE),
+	);
 }
 Partial.displayName = "Partial";
 

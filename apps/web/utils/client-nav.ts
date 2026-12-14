@@ -15,6 +15,10 @@
  * {@link clientNavigate} is the programmatic door: Fresh has no navigate API, so it clicks a transient
  * anchor that carries the attribute, which takes exactly the path a real link takes (and, where the
  * runtime is not booted, is an ordinary navigation).
+ *
+ * Under `PAGE_RENDERER=own` the runtime is our own (`@projective/render/navigation`, Decision #761).
+ * It keeps every name this module reads (the attribute, the query parameter, the history flag) and
+ * takes the same clicks (`client-nav.test.ts` holds the two rules equal), so nothing here changes.
  */
 
 // #region Attribute

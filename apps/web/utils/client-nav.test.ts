@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { type ClientNavClickFacts, clientNavDestination, isPartialFetch } from "./client-nav.ts";
 import { test } from "@projective/testing";
+import { navigationTarget } from "@projective/render/navigation";
 
 /**
  * client-nav_test — the restated rule of Fresh 2.3's client-nav click listener (Decision #699).
@@ -79,4 +80,29 @@ test("isPartialFetch — only Fresh's own partial request, never the page or a l
 	assertEquals(isPartialFetch("https://projective.test/settings?fresh-partial=false"), false);
 	assertEquals(isPartialFetch("https://projective.test/api/x?not-fresh-partial=true"), false);
 	assertEquals(isPartialFetch("not a url"), false);
+});
+
+test("clientNavDestination — agrees with our own runtime's rule on every case (RT10, #761)", () => {
+	const cases: Partial<ClientNavClickFacts>[] = [
+		{},
+		{ clientNav: "" },
+		{ target: "_self" },
+		{ href: HERE, rawHref: "/settings/account" },
+		{ href: `${HERE}#emails`, rawHref: "/settings/account#emails" },
+		{ clientNav: null },
+		{ clientNav: "false" },
+		{ defaultPrevented: true },
+		{ button: 1 },
+		{ button: 2 },
+		{ modified: true },
+		{ target: "_blank" },
+		{ target: "frame" },
+		{ href: `${HERE}#emails`, rawHref: "#emails" },
+		{ href: "", rawHref: null },
+		{ href: "https://elsewhere.test/settings", rawHref: "https://elsewhere.test/settings" },
+	];
+	for (const over of cases) {
+		const ours = navigationTarget(facts(over), HERE)?.href ?? null;
+		assertEquals(clientNavDestination(facts(over), HERE)?.href ?? null, ours, JSON.stringify(over));
+	}
 });
