@@ -1,0 +1,15 @@
+{
+	"name": "@projective/i18n",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./mod.ts",
+		"./dictionaries": "./core/dictionaries.ts",
+		"./hooks": "./hooks/useT.ts"
+	},
+	"dependencies": {
+		"@preact/signals": "2.9.2",
+		"preact": "10.29.8"
+	}
+}

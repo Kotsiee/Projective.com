@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 12 open, 0 partly done, 0 done. Runnable now:
-> RT1, RT2 (its 🧑 first), RT3 (alone, §0.2), RT4, RT5 (after CFG1), RT6.
+> **Verified against code 2026-12-13 at `30759819`.** 11 open, 1 partly done, 0 done. Runnable now:
+> RT1, RT2 (its 🧑 first), RT3 (alone, §0.2), RT5 (after CFG1), RT6.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -58,12 +58,12 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 | App      | **RT1**  | The non-test runtime files that call `Deno.*`, except the ones CFG1, OPS8, RT2 and RT7 hold             | Now. Never beside CFG1 or OPS8 ([OPERATIONS_BUILD_PROMPTS.md](../readiness/OPERATIONS_BUILD_PROMPTS.md)): leave `env.ts`, the four direct env reads CFG1 names and `apps/web/utils/client-key.ts` to them.                  |
 | App      | **RT2**  | `packages/backend/core/kv.ts`, its five users, SA §Deno KV                                             | Now, once the owner rules its 🧑 (§0.3 1).                                                                                                                                                                                   |
 | Tests    | **RT3**  | Every `*.test.ts(x)` and the test tasks                                                                | Alone. It rewrites every test file, so run it when no other session is editing tests, from a script you re-run on the current tree just before committing (never a rebase of 1,245 edited files).                          |
-| Build    | **RT4**  | Each member's `package.json`, `tsconfig.json`, `vitest.config.ts`, the alias contract test              | Now. Its Node test lane step waits on RT3.                                                                                                                                                                                   |
+| Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
 | HTTP     | **RT5**  | `apps/web/main.ts`, the new Hono layer, `routes/api/**/_middleware.ts`, `routes/_middleware.ts` (read only) | After CFG1 lands: CFG1 edits `routes/api/_middleware.ts` and `routes/_middleware.ts`. Never beside OPS8.                                                                                                                 |
 | Spike    | **RT6**  | Nothing in the shared tree (a copy outside it)                                                         | Now. Lands only its finding and the owner's ruling on §0.3 2.                                                                                                                                                                |
 | Backend  | **RT7**  | `packages/backend/services/media/pipeline.ts` and its decoder entry                                   | After RT1.                                                                                                                                                                                                                   |
-| Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4.                                                                                                                                                                                                                   |
-| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT6's ruling, RT4 and RT5 (it reuses RT5's route table). Never beside a session editing `vite.config.ts`.                                                                                                            |
+| Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
+| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT6's ruling and RT5 (it reuses RT5's route table); RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
 | Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT1–RT10 and OPS7.                                                                                                                                                                              |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
@@ -337,7 +337,22 @@ the root CLAUDE.md Key Commands stay as they are until RT8.
 
 ### RT4 — The workspace resolves on Node, and a Node test lane runs
 
-> **Status 2026-12-13:** open; step 5 waits on RT3.
+> **Status 2026-12-14:** partly done; step 5 waits on RT3. Steps 1–4 landed. Each member's
+> `package.json` and `tsconfig.json` mirror its `deno.json`. Every npm dependency is an exact
+> version in `package.json` (38 at the root, 8 of them `npm:@jsr/…` mirrors of the `jsr:`
+> imports), and `deno.lock` and `package-lock.json` resolve every package to the same version.
+> The root `vitest.config.ts` builds its aliases from `deno.json`, and
+> `packages/backend/core/workspace-alias.contract.test.ts` holds all of it equal (SA §2).
+> `tsc --noEmit` on Node runs in 13 s and reports 14,594 errors in 2,414 files. By cause:
+> - the `Deno` global: 12,619
+> - implicit `any`, mostly where the causes below leave a type unknown: 871
+> - CSS side-effect imports with no module declaration: 837
+> - `fresh` and `fresh/runtime`, which stay Deno-resolved until RT10: 113
+> - inline `npm:` and `jsr:` specifiers Node cannot resolve: 55 (`npm:preact-render-to-string`
+>   in 28 tests, `jsr:@std/assert@^1` in 11, `npm:playwright-core` in 9, `npm:axe-core` and
+>   `jsr:@std/fs` in 2 each, `jsr:@std/dotenv`, `npm:vite` and `npm:jpeg-js` in 1 each)
+> - `@std/testing`'s `FakeTime` against TypeScript's `Disposable`: 47
+> - others: 52
 
 ```text
 PROMPT RT4: Make every workspace member importable by Node tooling (Vite without Fresh's Deno
@@ -346,35 +361,24 @@ contract test, and add a Node test lane.
 
 ROLE: Build engineer. No runtime change: Deno remains the gate.
 
-CONTEXT (measured at 30759819):
-  - Root deno.json: 49 imports (34 npm:, 11 jsr:, the local aliases @ui/, @web/, @features/,
-    @server/services/). apps/web/deno.json: 5 (fresh, preact, @preact/signals ...). packages/ui:
-    9 npm:. packages/types: 2 npm:. packages/backend exposes each service through "exports".
-    nodeModulesDir is "auto" and a root package.json already exists: read both first.
-  - Deno 2 reads package.json dependencies natively, so declaring npm dependencies there serves
-    both runtimes. The aliases stay in deno.json for Deno and are mirrored for Node.
-  - The 11 jsr: imports: list them. @std/* install on Node through JSR's npm endpoint
-    (npm.jsr.io, scope @jsr); @fresh/* stays Deno-resolved until RT10 removes Fresh.
+CONTEXT (steps 1–4 landed):
+  - The root vitest.config.ts already holds the lane's settings. It covers the four roots test:unit
+    runs (packages/, apps/web/features/, apps/web/utils/, scripts/) with test:unit's file pattern
+    and the deno.json excludes. It sets environment node, globals true and DENO_ENV=development,
+    and takes its aliases from deno.json (packages/backend/core/workspace-alias.ts). vitest 5.1.2
+    and typescript 7.0.2 are root devDependencies; vitest needs Node ^22.12.
+  - RT3's shim (packages/testing) runs each test under Deno.test or Vitest and skips
+    test.denoOnly on Node. A test that imports an npm: or jsr: specifier inline does not resolve
+    on Node (the status line counts them): report those as one cause.
 
 STEPS:
-  1. One package.json per workspace member (name, private, type module, exports mirroring
-     deno.json's) and the root workspaces field; npm dependencies move from npm: import-map
-     entries to package.json at the exact same versions (deno.lock and the npm lockfile agree).
-  2. tsconfig.json (root + per member) with paths mirroring the aliases and jsxImportSource
-     preact, so tsc --noEmit type-checks under Node; it is not a gate yet.
-  3. vitest.config.ts with resolve.alias generated from deno.json at config load (one source of
-     truth), environment node, globals true, and the same DENO_ENV=development default
-     test:unit sets.
-  4. packages/backend/core/workspace-alias.contract.test.ts: fails when deno.json's aliases,
-     tsconfig paths and package.json versions disagree.
   5. (waits on RT3) A task test:node runs Vitest over the same roots test:unit runs. Not a gate:
      record pass, fail and skip counts in the commit message and list the failures by cause in
      this prompt's status line, as the fix list for RT8 and RT11.
 
-ACCEPTANCE: deno task test green and unchanged; the contract test green; npx tsc --noEmit runs
-(its error count recorded, not required to be zero); test:node runs to completion.
+ACCEPTANCE: deno task test green and unchanged; test:node runs to completion.
 
-SAME CHANGE: SYSTEM_ARCHITECTURE §2 (path aliases) names the mirrored files and the contract test.
+SAME CHANGE: this status line, with test:node's failures by cause.
 ```
 
 ### RT5 — Hono serves the `/api` routes, inside today's server
@@ -542,7 +546,8 @@ unstable comment.
 
 ### RT8 — Scripts and tasks run on Node
 
-> **Status 2026-12-13:** open; waits on RT4.
+> **Status 2026-12-14:** open; waits on RT4 step 5 (the fix list step 3 works down), which waits on
+> RT3.
 
 ```text
 PROMPT RT8: Make every script under scripts/ run on Node, and give every deno task a package.json
@@ -568,7 +573,8 @@ SAME CHANGE: the root CLAUDE.md Key Commands table names both forms until RT11.
 
 ### RT9 — The page and island layer, built beside Fresh behind a build switch
 
-> **Status 2026-12-13:** open; waits on RT6's ruling (§0.3 2), RT4 and RT5. Not runnable.
+> **Status 2026-12-14:** open; waits on RT6's ruling (§0.3 2) and RT5. RT4's steps 1–4, the Node
+> resolution it builds on, have landed. Not runnable.
 
 ```text
 PROMPT RT9: Build the page and island layer RT6's ruling names, as a workspace package of our own,
@@ -581,7 +587,9 @@ CONTEXT: RT6's finding (#756 (G)) and RT6's CONTEXT. Re-measure both against the
 
 DESIGN (replace this block with RT6's rewritten DESIGN before starting):
   - Package: packages/render (@projective/render; create the directory before listing it in the
-    workspace), core/ only. Check SYSTEM_ARCHITECTURE §2 and root CLAUDE.md §4 before naming it.
+    workspace, and give it the package.json, tsconfig.json and tsconfig paths RT4's alias
+    contract test checks), core/ only. Check SYSTEM_ARCHITECTURE §2 and root CLAUDE.md §4
+    before naming it.
   - A facade with Fresh's app-facing names (page, HttpError, createDefine, Context, Middleware,
     RouteConfig, Partial) so RT10 can later move the 108 importers by changing only the import
     specifier. Its types match how the app uses them today, not all of Fresh's.
@@ -673,7 +681,10 @@ STEPS:
   1. deploy/server.node.ts: @hono/node-server; liveness; the Hono app with /api and pages.
   2. The Dockerfile on the chosen even-numbered Node LTS image; .env loading by
      process.loadEnvFile in place of @std/dotenv; the permission set #512 (f) records, restated
-     for Node's permission model or recorded as dropped.
+     for Node's permission model or recorded as dropped. The image keeps production
+     dependencies only. Since RT4, the build stage's deno install also installs the package.json
+     devDependencies (typescript, vitest, @types/node: about 35 MB unpacked on linux-x64), and the
+     runtime stage copies them in with /app.
   3. Parity before cutover, Deno image against Node image on staging: TTFB p50/p95 on five routes,
      RPS, memory, JS bytes per route (budget:landing), Lighthouse on /, /explore and a profile.
   4. Staging cutover by DEPLOYMENT_RUNBOOK.md, with the rollback drill. Production only on the

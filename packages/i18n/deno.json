@@ -7,10 +7,5 @@
 		"./dictionaries": "./core/dictionaries.ts",
 		"./hooks": "./hooks/useT.ts"
 	},
-	"imports": {
-		"preact": "npm:preact@^10.29.0",
-		"preact/hooks": "npm:preact@^10.29.0/hooks",
-		"@preact/signals": "npm:@preact/signals@^2.9.0"
-	},
 	"exclude": ["dist", "coverage"]
 }

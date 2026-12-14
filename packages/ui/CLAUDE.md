@@ -49,7 +49,9 @@ populated as needed. No `src/` wrapper.
 
 ```
 packages/ui/
-├── deno.json           # sub-path exports, scoped npm deps
+├── deno.json           # sub-path exports (Deno)
+├── package.json        # the same exports for Node + this package's exact npm deps (RT4)
+├── tsconfig.json       # extends the root one; Node tooling only
 ├── mod.ts              # umbrella barrel (re-exports every taxonomy)
 ├── core/  types/       # PACKAGE-shared helpers (cx, styleVars, spacing, flex) & primitive types
 ├── styles/index.css    # framework-level token contract + synchronized theme transition

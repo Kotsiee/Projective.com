@@ -1,0 +1,373 @@
+{
+	"compilerOptions": {
+		"module": "preserve",
+		"moduleResolution": "bundler",
+		"lib": [
+			"ESNext",
+			"DOM",
+			"DOM.Iterable"
+		],
+		"types": [
+			"node"
+		],
+		"jsx": "react-jsx",
+		"jsxImportSource": "preact",
+		"strict": true,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"paths": {
+			"@features/*": [
+				"./apps/web/features/*"
+			],
+			"@projective/backend/core/data-source.ts": [
+				"./packages/backend/core/data-source.ts"
+			],
+			"@projective/backend/core/env-manifest.ts": [
+				"./packages/backend/core/env-manifest.ts"
+			],
+			"@projective/backend/core/env.ts": [
+				"./packages/backend/core/env.ts"
+			],
+			"@projective/backend/core/fixture-road.ts": [
+				"./packages/backend/core/fixture-road.ts"
+			],
+			"@projective/backend/core/kv.ts": [
+				"./packages/backend/core/kv.ts"
+			],
+			"@projective/backend/core/sso-gate.ts": [
+				"./packages/backend/core/sso-gate.ts"
+			],
+			"@projective/backend/core/stripe.ts": [
+				"./packages/backend/core/stripe.ts"
+			],
+			"@projective/backend/core/supabase.ts": [
+				"./packages/backend/core/supabase.ts"
+			],
+			"@projective/backend/core/turnstile.ts": [
+				"./packages/backend/core/turnstile.ts"
+			],
+			"@projective/backend/mocks": [
+				"./packages/backend/mocks/mod.ts"
+			],
+			"@projective/backend/mocks/assets.ts": [
+				"./packages/backend/mocks/assets.ts"
+			],
+			"@projective/backend/mocks/registry.ts": [
+				"./packages/backend/mocks/registry.ts"
+			],
+			"@projective/backend/services/ServiceResult.ts": [
+				"./packages/backend/services/ServiceResult.ts"
+			],
+			"@projective/backend/services/auth/AuthBackendService.ts": [
+				"./packages/backend/services/auth/AuthBackendService.ts"
+			],
+			"@projective/backend/services/catalogue/CatalogueBackendService.ts": [
+				"./packages/backend/services/catalogue/CatalogueBackendService.ts"
+			],
+			"@projective/backend/services/community/community-source.ts": [
+				"./packages/backend/services/community/community-source.ts"
+			],
+			"@projective/backend/services/context/ContextBackendService.ts": [
+				"./packages/backend/services/context/ContextBackendService.ts"
+			],
+			"@projective/backend/services/editorial/content/mod.ts": [
+				"./packages/backend/services/editorial/content/mod.ts"
+			],
+			"@projective/backend/services/editorial/editorial-source.ts": [
+				"./packages/backend/services/editorial/editorial-source.ts"
+			],
+			"@projective/backend/services/explore/ExploreBackendService.ts": [
+				"./packages/backend/services/explore/ExploreBackendService.ts"
+			],
+			"@projective/backend/services/files/FilesBackendService.ts": [
+				"./packages/backend/services/files/FilesBackendService.ts"
+			],
+			"@projective/backend/services/files/link-scan.ts": [
+				"./packages/backend/services/files/link-scan.ts"
+			],
+			"@projective/backend/services/finance/FxService.ts": [
+				"./packages/backend/services/finance/FxService.ts"
+			],
+			"@projective/backend/services/integrations/IntegrationsBackendService.ts": [
+				"./packages/backend/services/integrations/IntegrationsBackendService.ts"
+			],
+			"@projective/backend/services/integrations/adapters/DropboxAdapter.ts": [
+				"./packages/backend/services/integrations/adapters/DropboxAdapter.ts"
+			],
+			"@projective/backend/services/integrations/adapters/FrameIoAdapter.ts": [
+				"./packages/backend/services/integrations/adapters/FrameIoAdapter.ts"
+			],
+			"@projective/backend/services/integrations/adapters/GoogleDriveAdapter.ts": [
+				"./packages/backend/services/integrations/adapters/GoogleDriveAdapter.ts"
+			],
+			"@projective/backend/services/integrations/adapters/S3Adapter.ts": [
+				"./packages/backend/services/integrations/adapters/S3Adapter.ts"
+			],
+			"@projective/backend/services/integrations/adapters/StorageAdapter.ts": [
+				"./packages/backend/services/integrations/adapters/StorageAdapter.ts"
+			],
+			"@projective/backend/services/integrations/token-vault.ts": [
+				"./packages/backend/services/integrations/token-vault.ts"
+			],
+			"@projective/backend/services/messaging/MessagingBackendService.ts": [
+				"./packages/backend/services/messaging/MessagingBackendService.ts"
+			],
+			"@projective/backend/services/newsletter/NewsletterBackendService.ts": [
+				"./packages/backend/services/newsletter/NewsletterBackendService.ts"
+			],
+			"@projective/backend/services/profile/ProfileBackendService.ts": [
+				"./packages/backend/services/profile/ProfileBackendService.ts"
+			],
+			"@projective/backend/services/projects/ProjectBackendService.ts": [
+				"./packages/backend/services/projects/ProjectBackendService.ts"
+			],
+			"@projective/backend/services/scheduling/ScheduleBackendService.ts": [
+				"./packages/backend/services/scheduling/ScheduleBackendService.ts"
+			],
+			"@projective/backend/services/user/UserBackendService.ts": [
+				"./packages/backend/services/user/UserBackendService.ts"
+			],
+			"@projective/backend/services/workspace/WorkspaceBackendService.ts": [
+				"./packages/backend/services/workspace/WorkspaceBackendService.ts"
+			],
+			"@projective/i18n": [
+				"./packages/i18n/mod.ts"
+			],
+			"@projective/i18n/dictionaries": [
+				"./packages/i18n/core/dictionaries.ts"
+			],
+			"@projective/i18n/hooks": [
+				"./packages/i18n/hooks/useT.ts"
+			],
+			"@projective/types": [
+				"./packages/types/mod.ts"
+			],
+			"@projective/types/analytics": [
+				"./packages/types/analytics/mod.ts"
+			],
+			"@projective/types/auth": [
+				"./packages/types/auth/mod.ts"
+			],
+			"@projective/types/catalogue": [
+				"./packages/types/catalogue/mod.ts"
+			],
+			"@projective/types/comms": [
+				"./packages/types/comms/mod.ts"
+			],
+			"@projective/types/comms/pii-detect": [
+				"./packages/types/comms/pii-detect.ts"
+			],
+			"@projective/types/comms/pii-recognizers": [
+				"./packages/types/comms/pii-recognizers.ts"
+			],
+			"@projective/types/community": [
+				"./packages/types/community/mod.ts"
+			],
+			"@projective/types/community/feedback-constants": [
+				"./packages/types/community/feedback-constants.ts"
+			],
+			"@projective/types/contact": [
+				"./packages/types/contact/mod.ts"
+			],
+			"@projective/types/content": [
+				"./packages/types/content/mod.ts"
+			],
+			"@projective/types/content/fixtures": [
+				"./packages/types/content/fixtures.ts"
+			],
+			"@projective/types/content/text": [
+				"./packages/types/content/text.ts"
+			],
+			"@projective/types/editorial": [
+				"./packages/types/editorial/mod.ts"
+			],
+			"@projective/types/explore": [
+				"./packages/types/explore/mod.ts"
+			],
+			"@projective/types/explore/limits": [
+				"./packages/types/explore/limits.ts"
+			],
+			"@projective/types/files": [
+				"./packages/types/files/mod.ts"
+			],
+			"@projective/types/files/download-risk": [
+				"./packages/types/files/download-risk.ts"
+			],
+			"@projective/types/finance": [
+				"./packages/types/finance/mod.ts"
+			],
+			"@projective/types/finance/fee": [
+				"./packages/types/finance/fee.ts"
+			],
+			"@projective/types/finance/format": [
+				"./packages/types/finance/format.ts"
+			],
+			"@projective/types/home": [
+				"./packages/types/home/mod.ts"
+			],
+			"@projective/types/integrations": [
+				"./packages/types/integrations/mod.ts"
+			],
+			"@projective/types/invites": [
+				"./packages/types/invites/mod.ts"
+			],
+			"@projective/types/legal": [
+				"./packages/types/legal/mod.ts"
+			],
+			"@projective/types/links": [
+				"./packages/types/links/mod.ts"
+			],
+			"@projective/types/logging": [
+				"./packages/types/logging/mod.ts"
+			],
+			"@projective/types/marketing": [
+				"./packages/types/marketing/mod.ts"
+			],
+			"@projective/types/messaging": [
+				"./packages/types/messaging/mod.ts"
+			],
+			"@projective/types/newsletter": [
+				"./packages/types/newsletter/mod.ts"
+			],
+			"@projective/types/ops": [
+				"./packages/types/ops/mod.ts"
+			],
+			"@projective/types/org": [
+				"./packages/types/org/mod.ts"
+			],
+			"@projective/types/profile": [
+				"./packages/types/profile/mod.ts"
+			],
+			"@projective/types/projects": [
+				"./packages/types/projects/mod.ts"
+			],
+			"@projective/types/reviews": [
+				"./packages/types/reviews/mod.ts"
+			],
+			"@projective/types/richtext": [
+				"./packages/types/richtext/mod.ts"
+			],
+			"@projective/types/scheduling": [
+				"./packages/types/scheduling/mod.ts"
+			],
+			"@projective/types/security": [
+				"./packages/types/security/mod.ts"
+			],
+			"@projective/types/services": [
+				"./packages/types/services/mod.ts"
+			],
+			"@projective/types/settings": [
+				"./packages/types/settings/mod.ts"
+			],
+			"@projective/types/slugs": [
+				"./packages/types/slugs/mod.ts"
+			],
+			"@projective/types/user": [
+				"./packages/types/user/mod.ts"
+			],
+			"@projective/types/workspace": [
+				"./packages/types/workspace/mod.ts"
+			],
+			"@projective/ui": [
+				"./packages/ui/mod.ts"
+			],
+			"@projective/ui/calendar": [
+				"./packages/ui/calendar/mod.ts"
+			],
+			"@projective/ui/display": [
+				"./packages/ui/display/mod.ts"
+			],
+			"@projective/ui/display/blurhash": [
+				"./packages/ui/display/blurhash.ts"
+			],
+			"@projective/ui/display/editorial": [
+				"./packages/ui/display/editorial.ts"
+			],
+			"@projective/ui/display/editorial-islands": [
+				"./packages/ui/display/editorial-islands.ts"
+			],
+			"@projective/ui/display/image": [
+				"./packages/ui/display/image.ts"
+			],
+			"@projective/ui/display/money": [
+				"./packages/ui/display/money.ts"
+			],
+			"@projective/ui/display/video": [
+				"./packages/ui/display/video.ts"
+			],
+			"@projective/ui/dnd": [
+				"./packages/ui/dnd/mod.ts"
+			],
+			"@projective/ui/editor": [
+				"./packages/ui/editor/mod.ts"
+			],
+			"@projective/ui/feedback": [
+				"./packages/ui/feedback/mod.ts"
+			],
+			"@projective/ui/fields": [
+				"./packages/ui/fields/mod.ts"
+			],
+			"@projective/ui/gantt": [
+				"./packages/ui/gantt/mod.ts"
+			],
+			"@projective/ui/hooks": [
+				"./packages/ui/hooks/mod.ts"
+			],
+			"@projective/ui/icons": [
+				"./packages/ui/icons/mod.ts"
+			],
+			"@projective/ui/kanban": [
+				"./packages/ui/kanban/mod.ts"
+			],
+			"@projective/ui/layout": [
+				"./packages/ui/layout/mod.ts"
+			],
+			"@projective/ui/navigation": [
+				"./packages/ui/navigation/mod.ts"
+			],
+			"@projective/ui/overlay": [
+				"./packages/ui/overlay/mod.ts"
+			],
+			"@projective/ui/styles": [
+				"./packages/ui/styles/index.css"
+			],
+			"@projective/ui/system": [
+				"./packages/ui/system/mod.ts"
+			],
+			"@projective/ui/utils": [
+				"./packages/ui/utils/mod.ts"
+			],
+			"@projective/ui/utils/screen-share": [
+				"./packages/ui/utils/screen-share.ts"
+			],
+			"@projective/web": [
+				"./apps/web/main.ts"
+			],
+			"@server/services/*": [
+				"./packages/backend/services/*"
+			],
+			"@ui/*": [
+				"./packages/ui/*"
+			],
+			"@web/*": [
+				"./apps/web/*"
+			]
+		}
+	},
+	"include": [
+		"packages",
+		"apps/web",
+		"scripts",
+		"deploy",
+		"vite.config.ts",
+		"vitest.config.ts"
+	],
+	"exclude": [
+		"**/node_modules",
+		"**/_fresh",
+		"**/dist",
+		"**/coverage"
+	]
+}

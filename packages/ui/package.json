@@ -1,0 +1,40 @@
+{
+	"name": "@projective/ui",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./mod.ts",
+		"./layout": "./layout/mod.ts",
+		"./navigation": "./navigation/mod.ts",
+		"./fields": "./fields/mod.ts",
+		"./editor": "./editor/mod.ts",
+		"./display": "./display/mod.ts",
+		"./display/money": "./display/money.ts",
+		"./display/image": "./display/image.ts",
+		"./display/blurhash": "./display/blurhash.ts",
+		"./display/video": "./display/video.ts",
+		"./display/editorial": "./display/editorial.ts",
+		"./display/editorial-islands": "./display/editorial-islands.ts",
+		"./icons": "./icons/mod.ts",
+		"./feedback": "./feedback/mod.ts",
+		"./overlay": "./overlay/mod.ts",
+		"./dnd": "./dnd/mod.ts",
+		"./kanban": "./kanban/mod.ts",
+		"./calendar": "./calendar/mod.ts",
+		"./gantt": "./gantt/mod.ts",
+		"./utils": "./utils/mod.ts",
+		"./utils/screen-share": "./utils/screen-share.ts",
+		"./hooks": "./hooks/mod.ts",
+		"./system": "./system/mod.ts",
+		"./styles": "./styles/index.css"
+	},
+	"dependencies": {
+		"@material/material-color-utilities": "0.3.0",
+		"@preact/signals": "2.9.2",
+		"d3-scale": "4.0.2",
+		"d3-shape": "3.2.0",
+		"preact": "10.29.8",
+		"quill": "2.0.3"
+	}
+}

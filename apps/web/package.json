@@ -1,0 +1,22 @@
+{
+	"name": "@projective/web",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": "./main.ts",
+	"dependencies": {
+		"@e965/xlsx": "0.20.3",
+		"@preact/signals": "2.9.2",
+		"docx-preview": "0.3.7",
+		"dompurify": "3.4.15",
+		"highlight.js": "11.11.1",
+		"marked": "17.0.6",
+		"pdfjs-dist": "6.3.289",
+		"preact": "10.29.8",
+		"three": "0.186.0",
+		"zod": "4.4.3"
+	},
+	"devDependencies": {
+		"@types/three": "0.186.0"
+	}
+}

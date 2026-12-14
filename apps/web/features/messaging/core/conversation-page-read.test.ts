@@ -55,8 +55,11 @@ async function routeUrl(): Promise<string> {
 		const target = STUBS[spec] ?? import.meta.resolve(spec);
 		source = source.replaceAll(`"${spec}"`, `"${target}"`);
 	}
-	// A data URL is outside the workspace, so it takes no `compilerOptions`: name the JSX runtime here.
-	return dataUrl(`/** @jsxImportSource preact */\n${source}`, "tsx");
+	// A data URL is outside the workspace, so it takes no `compilerOptions` and no package.json: name
+	// the JSX factory here, imported from the module the app resolves.
+	const pragma = `/** @jsxRuntime classic */\n/** @jsx h */\n/** @jsxFrag Fragment */\n` +
+		`import { Fragment, h } from "${import.meta.resolve("preact")}";\n`;
+	return dataUrl(pragma + source, "tsx");
 }
 
 type Page = (ctx: unknown) => Promise<{ type: unknown; props: Record<string, unknown> }>;

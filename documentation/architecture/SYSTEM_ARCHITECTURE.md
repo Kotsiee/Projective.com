@@ -48,6 +48,23 @@
   `@projective/fields` · `charts` · `data` · `time` · `files` · `utils` aliases are **deprecated
   shims** pending consumer migration. App-side use `@server/services`, `@features/*`. Never use
   relative path traversal (`../../../`) across workspace boundaries.
+- **Node mirrors of the workspace (Decision #756, RT4):** `deno.json` stays the source of the
+  aliases and the members. Node tooling (tsc, Vite without Fresh's resolver, Vitest) reads mirrors
+  of them:
+  - each member's `package.json` (`name`, `version`, `exports`) and the root `workspaces`;
+  - the root and per-member `tsconfig.json` `paths`;
+  - the root `vitest.config.ts`, whose `resolve.alias` is generated from `deno.json` at load by
+    `packages/backend/core/workspace-alias.ts`.
+
+  `packages/backend/core/workspace-alias.contract.test.ts` holds the mirrors equal.
+
+  npm dependencies live only in `package.json`, at exact versions, in the root and in each member
+  whose code imports them; Deno 2 reads them natively. Their `$comment` lines stay in the root
+  `deno.json`. `jsr:` imports stay in `deno.json` and are mirrored as `npm:@jsr/…` aliases
+  (`.npmrc` maps `@jsr` to npm.jsr.io), except `fresh` and `@fresh/*`, which stay Deno-only until
+  RT10. `deno.lock` and `package-lock.json` resolve every package to the same version. The root
+  `deno.json` sets `compilerOptions`, so Deno never type-checks from a `tsconfig.json`: those files
+  belong to Node tooling alone.
 
 ### 3. UI, Styling & Reactivity
 
