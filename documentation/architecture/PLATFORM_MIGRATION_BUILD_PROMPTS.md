@@ -28,7 +28,7 @@ so each can be rolled back on its own.
 | :- | :---------- | :----- | :------ |
 | RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `698eed83` | `068cb7ca` |
 | RT2 | The shared cache tier is one `SharedStore` interface (`core/shared-store.ts`) over Deno KV (moved unchanged), an in-process store and Valkey, picked by `SHARED_STORE_URL`; one conformance suite on every adapter (#757) | `fd4159b0` | `10ec81c2` |
-| RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `RT7SHA` | `e0dcc362` |
+| RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `85a27c76` | `e0dcc362` |
 
 ### 0.1 What moves, and which prompt moves it
 
