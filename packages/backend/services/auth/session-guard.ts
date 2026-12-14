@@ -7,7 +7,8 @@ import {
 	TWO_STEP_PENDING_ROLE,
 } from "@projective/types/auth";
 import { type AccessTokenPayload, readSessionAssurance } from "../../core/access-token.ts";
-import { openSharedKv } from "../../core/kv.ts";
+import { openSharedStore } from "../../core/kv.ts";
+import type { SharedStore, StoreKey } from "../../core/shared-store.ts";
 import { hasAuthenticator, stepUpFailure, stepUpVerdict } from "../../core/step-up.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
 import { platformParams } from "../reference-data.ts";
@@ -22,10 +23,10 @@ import { AuthBackendService } from "./AuthBackendService.ts";
  * account banned or erased, keeps a token that verifies until it expires (F9). On the six sensitive
  * actions this asks the database instead: `security.fn_session_is_live()` under the caller's own
  * token (its `session_id` is still a row of `auth.sessions`, not past `not_after`, the user neither
- * banned nor deleted). The answer is held in Deno KV for {@link SESSION_LIVE_TTL_MS}, keyed by session
- * id, so a retry after a step-up does not ask twice; that TTL is the revocation window these actions
- * keep. With no KV (the Vite dev server, a runtime without `--unstable-kv`) nothing is held and every
- * check asks. Sign-out drops the key ({@link SessionGuardService.forget}).
+ * banned nor deleted). The answer is held in the shared tier for {@link SESSION_LIVE_TTL_MS}, keyed by
+ * session id, so a retry after a step-up does not ask twice; that TTL is the revocation window these
+ * actions keep. With no store (the Vite dev server, a runtime without `--unstable-kv`) nothing is held
+ * and every check asks. Sign-out drops the key ({@link SessionGuardService.forget}).
  *
  * The step-up half decides from the VERIFIED token's claims with `stepUpVerdict` (`core/step-up.ts`),
  * the route's copy of `security.fn_assert_step_up`, against the `step_up_window_minutes` dial read
@@ -45,8 +46,8 @@ export const SESSION_LIVE_TTL_MS = 30_000;
 const SESSION_EXPIRED = "Your session has expired. Sign in again.";
 const SESSION_UNCHECKED = "We couldn't check your session just now. Try again in a moment.";
 
-/** The KV key one session's answer is held under. */
-export function sessionLiveKey(sessionId: string): Deno.KvKey {
+/** The shared-tier key one session's answer is held under. */
+export function sessionLiveKey(sessionId: string): StoreKey {
 	return ["auth", "session-live", sessionId];
 }
 // #endregion
@@ -72,8 +73,8 @@ export interface SessionGuardPorts {
 	isLive(accessToken: string): Promise<SessionLiveAnswer>;
 	/** The `step_up_window_minutes` dial, in minutes. Never rejects. */
 	windowMinutes(accessToken: string): Promise<number>;
-	/** The KV handle, or `null` when there is none. */
-	kv(): Promise<Deno.Kv | null>;
+	/** The shared store, or `null` when there is none. */
+	store(): Promise<SharedStore | null>;
 	/** Epoch milliseconds. */
 	now(): number;
 }
@@ -117,7 +118,7 @@ const livePorts: SessionGuardPorts = {
 			return STEP_UP_WINDOW.defaultMinutes;
 		}
 	},
-	kv: openSharedKv,
+	store: openSharedStore,
 	now: Date.now,
 };
 
@@ -125,22 +126,21 @@ let ports: SessionGuardPorts = livePorts;
 // #endregion
 
 // #region Cache
-/** One session's answer as KV holds it. */
+/** One session's answer as the shared tier holds it. */
 interface HeldAnswer {
 	live: boolean;
 	expiresAt: number;
 }
 
-async function readHeld(kv: Deno.Kv, sessionId: string): Promise<boolean | null> {
-	const entry = await kv.get<HeldAnswer>(sessionLiveKey(sessionId)).catch(() => null);
-	const held = entry?.value;
+async function readHeld(store: SharedStore, sessionId: string): Promise<boolean | null> {
+	const held = await store.get<HeldAnswer>(sessionLiveKey(sessionId));
 	return held && typeof held.live === "boolean" && held.expiresAt > ports.now() ? held.live : null;
 }
 
-function hold(kv: Deno.Kv, sessionId: string, live: boolean): void {
+function hold(store: SharedStore, sessionId: string, live: boolean): void {
 	const held: HeldAnswer = { live, expiresAt: ports.now() + SESSION_LIVE_TTL_MS };
-	// Not awaited: the answer never waits on KV, and a lost write only costs the next check a query.
-	kv.set(sessionLiveKey(sessionId), held, { expireIn: SESSION_LIVE_TTL_MS }).catch(() => {});
+	// Not awaited: the answer never waits on the store, and a lost write only costs the next check a query.
+	void store.set(sessionLiveKey(sessionId), held, SESSION_LIVE_TTL_MS);
 }
 // #endregion
 
@@ -231,16 +231,16 @@ export class SessionGuardService {
 	}
 
 	/**
-	 * Whether one session is still live: KV first (an answer under {@link SESSION_LIVE_TTL_MS} old),
+	 * Whether one session is still live: the shared tier first (an answer under {@link SESSION_LIVE_TTL_MS} old),
 	 * else the database, whose answer is then held. An outage is `unavailable` and is never held.
 	 */
 	static async liveness(
 		accessToken: string,
 		sessionId: string | null,
 	): Promise<SessionLiveAnswer | "unavailable"> {
-		const kv = sessionId ? await ports.kv() : null;
-		if (kv && sessionId) {
-			const held = await readHeld(kv, sessionId);
+		const store = sessionId ? await ports.store() : null;
+		if (store && sessionId) {
+			const held = await readHeld(store, sessionId);
 			if (held !== null) return held ? "live" : "revoked";
 		}
 		let answer: SessionLiveAnswer;
@@ -250,7 +250,7 @@ export class SessionGuardService {
 			console.error("[auth:session-guard]", error instanceof Error ? error.message : error);
 			return "unavailable";
 		}
-		if (kv && sessionId && answer !== "expired") hold(kv, sessionId, answer === "live");
+		if (store && sessionId && answer !== "expired") hold(store, sessionId, answer === "live");
 		return answer;
 	}
 
@@ -262,8 +262,8 @@ export class SessionGuardService {
 		const payload = accessToken ? decodePayload(accessToken) : null;
 		const sessionId = payload ? readSessionAssurance(payload).sessionId : null;
 		if (!sessionId) return;
-		const kv = await ports.kv();
-		await kv?.delete(sessionLiveKey(sessionId)).catch(() => {});
+		const store = await ports.store();
+		await store?.delete(sessionLiveKey(sessionId));
 	}
 }
 

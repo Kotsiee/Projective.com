@@ -9,6 +9,7 @@ import {
 import { ArcCache, cacheKey, type CacheTenant } from "../../core/cache.ts";
 import { embeddingHashOf } from "../../core/embedding-text.ts";
 import { cachedGlobal } from "../../core/kv.ts";
+import type { StoreKey } from "../../core/shared-store.ts";
 import { normaliseQuery } from "../search/EmbeddingBackendService.ts";
 import { nearestTo } from "../search/embedding-index.ts";
 import { catalogVersionTag } from "./live-catalog.ts";
@@ -24,9 +25,9 @@ import type { SemanticSimilarity } from "./semantic.ts";
  * the item-id → similarity map plus the vector itself, for {@link SIMILARITY_CACHE_TTL_MS}, keyed by
  * the normalised query and the category ({@link similarityCacheKey}). Behind it, the shared tier
  * (SA:3028; Decision #585) holds the `fn_nearest` rows themselves — entity ids and scores, never a
- * vector — through `cachedGlobal` in Deno KV for {@link NEAREST_SHARED_TTL_MS}, under
+ * vector — through `cachedGlobal` in the shared tier for {@link NEAREST_SHARED_TTL_MS}, under
  * {@link nearestSharedKey}, so every isolate shares one `fn_nearest` call per query. The catalogue's
- * version is part of that key, so a published change re-keys it; with no KV the TTL governs. Only a
+ * version is part of that key, so a published change re-keys it; with no store the TTL governs. Only a
  * non-empty successful lookup is stored in either tier; a miss, an empty neighbourhood or a failure
  * is never remembered.
  *
@@ -130,7 +131,7 @@ export function similarityCacheKey(params: Pick<ExploreParams, "q" | "category">
 
 // #region Shared tier
 /**
- * The Deno KV key for a search's neighbour rows:
+ * The shared-tier key for a search's neighbour rows:
  * `["cache","nearest",model,dims,catalogueVersion,category,sha256(normalised query)]`. The model and
  * the width start a fresh namespace on a model change, the catalogue version re-keys it on a published
  * change, and the query appears only as its SHA-256 digest, never as raw search text (EPI §3.5 rule 7).
@@ -138,7 +139,7 @@ export function similarityCacheKey(params: Pick<ExploreParams, "q" | "category">
 export async function nearestSharedKey(
 	params: Pick<ExploreParams, "q" | "category">,
 	catalogueVersion: string,
-): Promise<Deno.KvKey> {
+): Promise<StoreKey> {
 	return [
 		"cache",
 		"nearest",
@@ -154,7 +155,7 @@ export async function nearestSharedKey(
 class EmptyNeighbourhood extends Error {}
 
 /**
- * A search's `fn_nearest` rows through the shared tier: KV, else `lookup` once per key however many
+ * A search's `fn_nearest` rows through the shared tier: the store, else `lookup` once per key however many
  * callers wait, and stored for {@link NEAREST_SHARED_TTL_MS} — unless `lookup` found nothing, which is
  * answered and never stored. Each stored row keeps only its kind, id and score. A failure of `lookup`
  * rejects, and is not stored either.
@@ -212,7 +213,7 @@ export function resultOrderKey(input: {
 // #region Shared instance & test seam
 /** A read through a shared, cross-isolate tier: `cachedGlobal`'s shape. */
 export type SharedRead = <T>(
-	key: Deno.KvKey,
+	key: StoreKey,
 	ttlMs: number,
 	fetch: () => Promise<T>,
 ) => Promise<T>;
@@ -221,7 +222,7 @@ export type SharedRead = <T>(
 export interface SimilarityDeps {
 	nearestTo: typeof nearestTo;
 	now: () => number;
-	/** The shared tier: `cachedGlobal` (memory → Deno KV → fetch). */
+	/** The shared tier: `cachedGlobal` (memory → the shared store → fetch). */
 	shared: SharedRead;
 	/** The catalogue's version as a key part (`catalogVersionTag`). */
 	catalogueVersion: () => Promise<string>;

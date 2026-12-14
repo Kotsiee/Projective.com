@@ -37,6 +37,8 @@ import {
 } from "./embedding-sync.ts";
 import { NonUnitEmbeddingError, setEmbeddingError } from "./embedding-index.ts";
 import { estimateEmbeddingTokens } from "../../core/embedding-text.ts";
+import type { SharedStore } from "../../core/shared-store.ts";
+import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
 import type { CatalogEntity } from "../explore/live-catalog.ts";
 
 const KEY = "pa-test-secret-key-1234567890";
@@ -378,9 +380,12 @@ function memoryStore(): QueryVectorStore & {
 	};
 }
 
-/** Just enough of `Deno.Kv` for {@link kvQueryVectorStore}: `get` answers `read(key)`. */
+/**
+ * Just enough of `Deno.Kv` for {@link kvQueryVectorStore}, seen through the Deno KV adapter: `get`
+ * answers `read(key)`.
+ */
 function fakeKv(read: (key: Deno.KvKey) => Promise<unknown>): {
-	kv: Deno.Kv;
+	kv: SharedStore;
 	sets: Array<{ key: Deno.KvKey; value: unknown; options?: { expireIn?: number } }>;
 } {
 	const sets: Array<{ key: Deno.KvKey; value: unknown; options?: { expireIn?: number } }> = [];
@@ -394,7 +399,7 @@ function fakeKv(read: (key: Deno.KvKey) => Promise<unknown>): {
 			return Promise.resolve({ ok: true, versionstamp: "1" });
 		},
 	};
-	return { kv: kv as unknown as Deno.Kv, sets };
+	return { kv: denoKvStore(kv as unknown as Deno.Kv), sets };
 }
 
 Deno.test("queryCacheKey — model and width namespaced, the query only as its digest", async () => {

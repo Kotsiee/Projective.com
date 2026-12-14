@@ -39,6 +39,16 @@
 - **Thin Routes, Fat Services:** Fresh API routes (`routes/api/...`) are only for HTTP parsing, Zod
   validation, and Auth Guarding. All business logic, financial math, and database mutations MUST be
   abstracted into Services.
+- **The `/api` HTTP layer is Hono (Decision #756 (C)(2), RT5).** A Hono app
+  (`apps/web/features/http/core/`) mounted in front of Fresh's router in `main.ts` dispatches `/api`
+  requests. It serves the prefixes `HONO_API_PREFIXES` lists, and RT5 switches those over domain by
+  domain. The app reads the same `routes/api/**` handler files and runs the same `_middleware.ts`
+  chain. An adapter (`fresh-context.ts`) hands each file the only context members the files read:
+  `req` (the untouched Request, so webhook signatures still verify), `url`, `params`, `state`,
+  `info` and `next`, plus `route` for the root middleware. A handler cannot tell which router
+  called it, and `api-context.contract.test.ts` fails on any other member. The layer adds no
+  logic, so routes stay thin. Hono is runtime-neutral, so RT11 serves the same app on Node
+  (ROUTING.md §Special files).
 - **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
   `@projective/ui/layout` · `/navigation` · `/fields` · `/display` · `/feedback` · `/overlay` ·
@@ -816,7 +826,7 @@ The Explore feature is the second, **read-only** implementation of the contract:
 (fat) → `ServiceResult<T>`. The fat service owns the whole discovery query — filtering, ranking,
 merged-section grouping, item lookup, and paged feed expansion — over the LIVE catalogue
 (`services/explore/live-catalog.ts`: one `anon` read of the public marketplace, cached 5 min and
-shared by every visitor; a catalogue write expires it in every isolate through its KV version key,
+shared by every visitor; a catalogue write expires it in every isolate through its version key,
 Decision #339 ruling N2) with `query.ts` and the server-side `skills.ts` resolver, which the app
 **never** imports. The `/explore` route and `/view/[id]` call the service directly for SSR first
 paint; the `SearchDashboard` island refines client-side via `ExploreService` (filter/sort changes,
@@ -874,13 +884,14 @@ key, `pa-…`; any other shape counts as absent, Decision #412 (d)), and
 On, `ExploreBackendService.search` embeds the query (`services/search/EmbeddingBackendService.ts`:
 plain `fetch`, batching, a timeout and a deadline, at most two retries on 5xx / network — and on 429
 for documents only — and a two-level query cache keyed by the normalised query: a per-isolate LRU of
-512 entries for 6 hours, then Deno KV shared by every isolate for 7 days under
+512 entries for 6 hours, then the shared tier (§Caching Strategy) for 7 days under
 `["cache", "embeddings", EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "query", sha256Hex(normalised)]`, the
 vector stored as its 4,096 `Float32Array` bytes, so a model or width change starts a fresh namespace
-and raw search text never reaches a key; a KV read slower than 50 ms, a failed read or a value of the
-wrong length is a miss, a KV hit fills the memory layer and bills no tokens, a fresh vector is written
-to both (KV fire-and-forget) and a failure to neither; KV is optional — without `--unstable-kv`
-`core/kv.ts`'s `openSharedKv` answers `null` and only the in-memory layer runs), asks `search.fn_nearest` for the category's nearest public entities, and the pure
+and raw search text never reaches a key; a shared-tier read slower than 50 ms, a failed read or a
+value of the wrong length is a miss, a shared-tier hit fills the memory layer and bills no tokens, a
+fresh vector is written to both (the shared tier fire-and-forget) and a failure to neither; the shared
+tier is optional — with no store `core/kv.ts`'s `openSharedStore` answers `null` and only the
+in-memory layer runs), asks `search.fn_nearest` for the category's nearest public entities, and the pure
 `services/explore/semantic.ts` re-ranks the JS candidate set on a ranked sort (Best match or
 Recommended; an exact title stays first under Best match) through `SEMANTIC_BLEND_WEIGHT` and adds
 up to 12 high-similarity neighbours that pass the same facets; the
@@ -897,7 +908,8 @@ Voyage. A cache-miss query call is guarded per caller first (COMMS SR2, CAS S30)
 signed-in user, else the client address `utils/client-key.ts` resolves — may cause 30 query
 embeddings a minute (`CLIENT_QUERY_EMBEDDINGS_PER_MINUTE`, a `SlidingWindowLimiter`), and past it the
 search ranks heuristically with `reason: client_budget` (the development header
-`x-discovery-ranking-reason`), never a 429; a memory or KV hit is not counted. It is then guarded
+`x-discovery-ranking-reason`), never a 429; a memory or shared-tier hit is not counted. It is then
+guarded
 twice per isolate. A query 429 is not retried; it is
 returned at once with its `Retry-After`. A circuit breaker opens after 3 consecutive transient
 failures (anything but a refusal, a malformed answer or a missing key) for 30 s, or for the tripping
@@ -930,7 +942,8 @@ weight × a 14-day half-life) into one normalised vector and answers the nearest
 kind, as ids and scores; below 5 events it answers nothing, and the viewer's own profile, teams,
 businesses, listings and projects are excluded. EXECUTE is `authenticated` only. The answer is
 viewer-scoped, so `services/explore/context-ranking.ts` caches it per tenant in an `ArcCache` for 5
-minutes and never in KV. It re-ranks the Home personal rails and, at `context_affinity`, Home's
+minutes and never in the shared tier. It re-ranks the Home personal rails and, at
+`context_affinity`, Home's
 sections and Recommended lists and a no-words Recommended browse, through `blendSemantic`'s
 position formula (`personalise.ts`); a typed search, a guest and the promo slots are untouched. The
 gate is `isContextRankingLive(req?)`: it follows `isEmbeddingsLive`, and in development the Dev
@@ -941,8 +954,9 @@ Context Switcher's `pj.dev.context-ranking` cookie forces it on or off (no Voyag
 resolved `fn_nearest` rows (ids and scores, never a vector) pass through `cachedGlobal` under
 `["cache","nearest",model,dims,catalogueVersion,category,sha256(normalised query)]` for 15 minutes,
 behind the per-isolate 60-second LRU (`services/explore/similarity-cache.ts`), so every isolate
-shares one `fn_nearest` call per query; the catalogue version is the KV version key
-`live-catalog.ts` bumps, and with no KV the TTL governs. Every hit is re-resolved against the anon
+shares one `fn_nearest` call per query; the catalogue version is the version key
+`live-catalog.ts` bumps, and with no shared store the TTL governs. Every hit is re-resolved against
+the anon
 catalogue, so a stale entry can cost relevance, never visibility. A search's served order is kept
 per (params, the catalogue's `loadedAt`) in an `ArcCache`, and pages 2 and later of an isolated feed
 are slices of it, so a page that would rank differently on its own (a semantic page 1, then a
@@ -3449,8 +3463,9 @@ request lifecycle.
   is self-contained and lives out its hour. The six sensitive actions close that window: their
   routes ask `security.fn_session_is_live` (the token's `session_id` still in `auth.sessions`) under
   the person's token, through `SessionGuardService` (`services/auth/session-guard.ts`). The answer
-  is held in the shared KV for 30 s (`SESSION_LIVE_TTL_MS`), keyed by session id, so a session
-  signed out elsewhere is refused within 30 s on those routes. Without KV nothing is held and every
+  is held in the shared tier for 30 s (`SESSION_LIVE_TTL_MS`), keyed by session id, so a session
+  signed out elsewhere is refused within 30 s on those routes. Without a shared store nothing is
+  held and every
   call asks. A check that cannot run is never held and answers `503`; `/api/auth/logout` deletes the
   key. Everywhere else the hour remains (§Authentication & Identity, Decision #729).
 - **A door that acts for someone (T&S SN4):** a write service that calls a service-role door with an
@@ -3556,7 +3571,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   `link-fetch.test.ts` pins each of these. `packages/backend/core/runtime-neutral.contract.test.ts`
   fails when a non-test file names `Deno` (comments and string text stripped). Its allowlist holds
   only the files another work order moves: `env.ts` and the direct env reads (CFG1, RT11),
-  `client-key.ts` (OPS8), Deno KV and its users (RT2) and the media decoder's Worker (RT7). Each of
+  `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the media
+  decoder's Worker (RT7). Each of
   those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
   Test files and test support move under RT3.
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
@@ -4176,7 +4192,7 @@ than one that is merely stale.
 | Layer            | Owner                                                        | Responsibility                                                                                                                                                              |
 | :--------------- | :----------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rates            | `finance.fx_rates` (+ a seeded floor, both directions)       | Append-only observations. `FxService` is the only reader, as `anon` (public reference data), in one query through `finance.v_fx_rates_current` (each pair's newest row, FA C20, Decision #588 (a)). It reads only the rows quoted against the platform base (GBP), so the seeded inverse pairs are never read (FA (s)). |
-| Engine           | `@server/services/finance/FxService.ts`                      | One GBP-based table, re-based for any other base by one division through the pivot (`rebase`), cached 15 min in **Deno KV** with a per-isolate memory fallback. There are no fixtures: `fx-fixtures.ts` is deleted (FA (s)). `convertAmount()` returns the value **and** its `asOf` snapshot instant. Never throws; an unresolvable pair returns the ORIGIN unchanged. |
+| Engine           | `@server/services/finance/FxService.ts`                      | One GBP-based table, re-based for any other base by one division through the pivot (`rebase`), cached 15 min in **the shared tier** with a per-isolate memory fallback. There are no fixtures: `fx-fixtures.ts` is deleted (FA (s)). `convertAmount()` returns the value **and** its `asOf` snapshot instant. Never throws; an unresolvable pair returns the ORIGIN unchanged. |
 | Preference       | `org.user_preferences.preferred_display_currency` / `locale` | Stamped into the JWT by `custom_access_token_hook`; a guest's choice rides the `pj.currency` cookie so SSR can read it. The order is GBP-first (`resolveDisplayPreferences`, `utils/currency-resolution.ts`, Decision #674): the account's claim → `pj.currency` → the edge's country header (`x-vercel-ip-country`, `cf-ipcountry`, `x-country-code`; in development the Dev Context Switcher's `requestCountry`, cookie `pj.dev.geo`) → `pj.region` (the country this browser's time zone, then languages, suggested on an earlier visit, written by `CurrencyBridge`, which also re-draws the visit that wrote it) → the first `Accept-Language` tag that names a region (a bare language never picks one, #433) → GBP. The locale is the account's, then `pj.locale`, then `en-GB`. `ctx.state.currency.source` names the step that answered. The footer's `FooterPreferences` writes `pj.currency` / `pj.locale` (and the account when signed in). Sign-up seeds the same hint from `navigator.languages`. `PATCH /api/user/preferences` writes it under RLS.  |
 | Billing currency | `billingCurrencyOf` · `currencyForCountry` (`@projective/types/finance`) | The currency a buyer is CHARGED in (Decision #435): the billing country's, clamped to the nine settlement currencies, else GBP. Never the display preference (ruling M5 (b)); a conversion quote bridges it to the order's currency (`finance.quote_fx_conversion`). |
 | Request scope    | `apps/web/utils/currency-context.ts`                         | Resolves the request's `(currency, locale, table)` and carries it through the whole render via `AsyncLocalStorage`.                                                        |
@@ -4260,12 +4276,14 @@ contradiction (b)):
 | :-- | :--------------- | :-------------------------------------------------------- | :---------------------------------------- | :-------------------------------------- |
 | 1   | **Request memo** | `apps/web/utils/request-memo.ts`: `once(scope, key, run)` | One request                               | The request's life                      |
 | 2   | **`ArcCache`**   | `packages/backend/core/cache.ts`                          | One isolate; every key carries its tenant | `maxEntries` and `ttlMs`, both required |
-| 3   | **Deno KV**      | `packages/backend/core/kv.ts`: `openSharedKv()`           | Every isolate; global keys only; optional | 64 KiB a value; the TTL each write sets |
+| 3   | **Shared tier**  | `packages/backend/core/kv.ts`: `openSharedStore()`        | Every isolate; global keys only; optional | 64 KiB a value; the TTL each write sets |
 | 4   | **Postgres**     | The fat services' reads, under RLS                        | The source of truth                       | —                                       |
 
 A read uses the tiers its row in the placement table names, and a miss in one reads the next. Only
 the discovery catalogue serves a stale entry while it refreshes (stale-while-revalidate); every
-other miss waits for its read, which concurrent callers share.
+other miss waits for its read, which concurrent callers share. Tier 3 is one interface,
+`SharedStore`, over Deno KV, an in-process store or Valkey, chosen by `SHARED_STORE_URL` (§The
+shared tier; Decision #757).
 
 ### The rules every server cache follows
 
@@ -4275,7 +4293,7 @@ other miss waits for its read, which concurrent callers share.
    The access token is not part of the key, because it rotates; the user and the context it decodes
    to are. Public data is keyed under the explicit anonymous tenant, `ANONYMOUS_TENANT`
    (`cache.ts`: `{ userId: "", contextId: "" }`, the tenant `tenantOf(ANONYMOUS_READER)` yields),
-   never under a key with no tenant. A viewer-scoped answer never goes to KV.
+   never under a key with no tenant. A viewer-scoped answer never goes to the shared tier.
 2. **TTL is the guarantee; invalidation is the optimisation.** Every entry has a TTL that bounds its
    staleness on its own. Eviction (`invalidatePrefix`) and version keys (§Invalidation) make a write
    show sooner. A write they miss (the SQL console, a cron job, a lost bump) is covered by the TTL
@@ -4287,8 +4305,9 @@ other miss waits for its read, which concurrent callers share.
    FX table missing a quote, a seat set one of whose reads failed): it answers its flight through
    `Uncached` (`cache.ts`). An invalidation detaches a flight in progress, so an answer read before a
    write is never stored after it.
-4. **KV holds only small, global, public values** (§Deno KV), under 64 KiB each. A KV write that
-   fills a cache is never awaited before the answer is sent. A writer's version bump is not a fill:
+4. **The shared tier holds only small, global, public values** (§The shared tier), under 64 KiB
+   each. A shared-tier write that fills a cache is never awaited before the answer is sent. A
+   writer's version bump is not a fill:
    a write may wait for it before it answers (§Invalidation).
 5. **Aggregates are computed in Postgres**, not folded in JS from cached or windowed rows. The
    inbox's previews come from one `comms.inbox_tails` call (Decision #508). The wallet's figures
@@ -4300,7 +4319,8 @@ other miss waits for its read, which concurrent callers share.
 
 ### Where each read lives (the placement table)
 
-Decision #341, ruling E1 Q11 (ADC Q11 B + C): memory first, KV only for small global values, and
+Decision #341, ruling E1 Q11 (ADC Q11 B + C): memory first, the shared tier only for small global
+values, and
 fetch less (SQL aggregates, slim projections) rather than cache more. A new cached read takes a row
 here in the same change.
 
@@ -4308,7 +4328,7 @@ here in the same change.
 | :------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Per-request fan-out: a route handler and its lane, header, panel and footer resolvers | Request memo                                                                  | One request                            | The request object; the key leads with its module's namespace and carries every input, `userId` and `contextId` included              | —                                                                                                   | `catalogue-ssr.ts`, `conversations-ssr.ts`, `files-ssr.ts`, `submissions-ssr.ts`, `calendar-slots.tsx`, `workspace-memo.ts`, `utils/session.ts`. `wallet-ssr.ts` (O·WP2: `WalletBackendService.home()` resolves the wallet context once, and the lane reads the handler's result from `ctx.state`) |
 | Viewer-scoped reads: projects, messaging                                              | `ArcCache`: `projectsReadCache`, `messagingReadCache` (512 entries each)      | 30 s (`READ_CACHE_TTL_MS`)             | Tenant                                                                                                                                | `invalidatePrefix` in the writer's isolate; the project's and each participant's version everywhere | `ProjectBackendService` (`liveRead`, `liveWrite`; Decision #555); `services/messaging/chat-versions.ts`                                                                                                                        |
-| A viewer's discovery context (`search.fn_nearest_for_viewer`)                         | `ArcCache`                                                                    | 5 min                                  | Tenant                                                                                                                                | TTL                                                                                                 | `services/explore/context-ranking.ts` (Decision #585); never KV                                                                                                                                                                |
+| A viewer's discovery context (`search.fn_nearest_for_viewer`)                         | `ArcCache`                                                                    | 5 min                                  | Tenant                                                                                                                                | TTL                                                                                                 | `services/explore/context-ranking.ts` (Decision #585); never the shared tier                                                                                                                                                   |
 | A caller's seats on several entities: handle, name and capabilities                   | `ArcCache` (512 entries)                                                      | 30 s (`READ_CACHE_TTL_MS`)             | Tenant, the kind and the sorted entity ids                                                                                            | TTL; joining or leaving an entity changes the ids, and so the key                                   | `services/workspace/live-seats.ts` (`WorkspaceBackendService.seats`): the `/catalogue` lane's team sections (D-21)                                                                                                             |
 | The account chrome: `/api/user/me` and the first-byte shell identity (O·WP13)         | `ArcCache`: `chromeCache` (2,048 entries); verified sessions only             | 30 s (`CHROME_TTL_MS`)                 | Tenant, the person's chrome version and the token's chrome claims (its context and identity), so a re-issued token with other claims misses. An answer without the setup is served, never held |
 | Public read model: the discovery catalogue                                            | One entry per isolate, served stale while one background read refreshes it    | 5 min (`CATALOG_TTL_MS`)               | Global: one `anon` read every viewer shares (a viewer withheld marked pictures gets a filtered copy of it)                            | `["catalogue"]` version, bumped by `invalidateCatalog()`                                            | `services/explore/live-catalog.ts`                                                                                                                                                                                             |
@@ -4316,12 +4336,12 @@ here in the same change.
 | Public read model: the profile view and its sections, for a guest                     | `ArcCache` under the anonymous tenant, only for a reader with no live session | 60 s (`PROFILE_GUEST_TTL_MS`)          | Anonymous tenant: the RPC and its arguments. A signed-in read (it carries `isOwner` and follows) is never held                        | TTL. No profile writer bumps a version yet; once one does, Q11's 5–15 min applies                   | `services/profile/live-profile.ts` (`guestRpc`; D-16). The reviews tab takes the rating its page already read (D-25)                                                                                                           |
 | Public read model: the similar rail (`search.fn_nearest_to_entity`)                   | `ArcCache` under the anonymous tenant                                         | 5 min (`CATALOG_TTL_MS`)               | Anonymous tenant: the entity and the catalogue load (`loadedAt`) it ranks against. The search runs as `anon`                          | The catalogue's: `invalidateCatalog()` reloads it, which re-keys every entry                        | `services/explore/live-view.ts` (`nearestNeighbours`; D-17). An empty answer is not held                                                                                                                                       |
 | Search neighbours: `search.fn_nearest` ids and scores                                 | Memory LRU → `cachedGlobal`                                                   | 60 s / 15 min                          | Global, public results only: `["cache","nearest",model,dims,catalogueVersion,category,sha256(query)]`; ids, never a vector or payload | The catalogue's version in the key                                                                  | `services/explore/similarity-cache.ts` (Decision #585, building #339 ruling P3 (c)). Pages 2 and later read the served order from `resultOrderCache` (10 min)                                                                  |
-| Query embeddings                                                                      | Memory LRU (512 entries) → KV                                                 | 6 h / 7 d                              | Global: model, width and the normalised query's SHA-256                                                                               | Model and width in the key                                                                          | `services/search/EmbeddingBackendService.ts`                                                                                                                                                                                   |
-| FX tables                                                                             | Memory → KV (`cachedGlobal`)                                                  | 15 min                                 | Global: `["finance","fx","table",base,version]`. A table missing a quote is answered and never held                                   | The `["fx"]` version: `FxService.invalidate()`, which `refreshRates` calls once the feed records a rate | `services/finance/FxService.ts` (D-12, QW-7)                                                                                                                                                                                   |
-| Reference data: `security.platform_params`, `org.standing_levels`, `finance.standing_commission_tiers`, the public plans | `cachedGlobal` (memory → KV)                                                  | 1 h (`REFERENCE_TTL_MS`)               | Global: `["reference",schema,table,…filter,version]`, read under the caller's token (granted to `authenticated` only). Held because each read answers alike for every signed-in viewer: `USING (true)`, and plans filtered to `is_public` (an admin also sees unlisted ones) | The `["reference"]` version. No service writes these tables yet (the seed and the SQL console do), so the TTL governs | `services/reference-data.ts` (D-24): `platformParams` holds the whole table as one entry; `wallet-standing.ts`, `PlanBackendService.ts`, `live-buyer.ts`, `platformDial` (`live-home.ts`), `freshness.ts`, `live-submissions.ts`. Other `platform_params` readers still read per call: the service-role jobs (`files/`, `media/`, `moderation/`, `newsletter/`), `FeeTaxBackendService`, `live-wallet.ts`, `live-calendar.ts` |
+| Query embeddings                                                                      | Memory LRU (512 entries) → shared tier                                        | 6 h / 7 d                              | Global: model, width and the normalised query's SHA-256                                                                               | Model and width in the key                                                                          | `services/search/EmbeddingBackendService.ts`                                                                                                                                                                                   |
+| FX tables                                                                             | Memory → shared tier (`cachedGlobal`)                                         | 15 min                                 | Global: `["finance","fx","table",base,version]`. A table missing a quote is answered and never held                                   | The `["fx"]` version: `FxService.invalidate()`, which `refreshRates` calls once the feed records a rate | `services/finance/FxService.ts` (D-12, QW-7)                                                                                                                                                                                   |
+| Reference data: `security.platform_params`, `org.standing_levels`, `finance.standing_commission_tiers`, the public plans | `cachedGlobal` (memory → shared tier)                                         | 1 h (`REFERENCE_TTL_MS`)               | Global: `["reference",schema,table,…filter,version]`, read under the caller's token (granted to `authenticated` only). Held because each read answers alike for every signed-in viewer: `USING (true)`, and plans filtered to `is_public` (an admin also sees unlisted ones) | The `["reference"]` version. No service writes these tables yet (the seed and the SQL console do), so the TTL governs | `services/reference-data.ts` (D-24): `platformParams` holds the whole table as one entry; `wallet-standing.ts`, `PlanBackendService.ts`, `live-buyer.ts`, `platformDial` (`live-home.ts`), `freshness.ts`, `live-submissions.ts`. Other `platform_params` readers still read per call: the service-role jobs (`files/`, `media/`, `moderation/`, `newsletter/`), `FeeTaxBackendService`, `live-wallet.ts`, `live-calendar.ts` |
 | Reference data: `org.skills`                                                          | Module memo (`cachedGlobal` when small)                                       | 1 h                                    | Global, once its RLS is checked                                                                                                       | The `["reference"]` version                                                                         | **Not built yet** (Decision #341, ruling E1 Q11): read per call (`UserBackendService.starterSkills`, `catalogue/live-catalogue.ts`). WP10b's step 3 named plans, `platform_params` and `standing_*` only; no prompt holds it   |
-| Version keys                                                                          | KV                                                                            | Read at most once a second per isolate | `["cache","v",...scope]`                                                                                                              | They are the invalidation                                                                           | `core/kv.ts`                                                                                                                                                                                                                   |
-| Rate-limit counters                                                                   | KV is permitted                                                               | —                                      | —                                                                                                                                     | —                                                                                                   | Not used: `core/rate-limit.ts` counts per process (Decision #508 flag (h))                                                                                                                                                     |
+| Version keys                                                                          | Shared tier                                                                   | Read at most once a second per isolate | `["cache","v",...scope]`                                                                                                              | They are the invalidation                                                                           | `core/kv.ts`                                                                                                                                                                                                                   |
+| Rate-limit counters                                                                   | The shared tier is permitted                                                  | —                                      | —                                                                                                                                     | —                                                                                                   | Not used: `core/rate-limit.ts` counts per process (Decision #508 flag (h))                                                                                                                                                     |
 | Aggregates: inbox order, wallet flow                                                  | **Postgres**, not a cache                                                     | —                                      | —                                                                                                                                     | Always fresh                                                                                        | Rule 5 above                                                                                                                                                                                                                   |
 | The in-isolate catalogue budget                                                       | The discovery catalogue's one entry per isolate, measured on every load       | —                                      | One isolate: its own load and its last 12 read times                                                                                  | —                                                                                                   | `CATALOG_BUDGET` in `services/explore/live-catalog.ts`: 32 MiB of JSON or a 1 s p95 reload, whichever comes first; past it, one ops-log warning a day (Decision #740; §The catalogue's budget and the switch to per-query search) |
 
@@ -4352,24 +4372,58 @@ pages are cached under the anonymous tenant (`ArcCache`, by the rules above). `l
 seam: the query layer (`services/explore/query.ts`) consumes a list and does not care where it came
 from.
 
-### Deno KV: small, global and optional
+### The shared tier: small, global and optional (Decision #757)
 
-- **One handle.** `openSharedKv()` opens KV once per isolate and memoises the result. It answers
-  `null` when KV is absent: a runtime without `--unstable-kv` (`deno task serve` passes it; the
-  `vite` dev server does not), a permission refusal, or a failed open. Every caller then runs on its
-  memory tier alone, so KV is never a dependency.
+- **One interface.** `core/shared-store.ts` defines `SharedStore` (`get`, `set` with an optional
+  TTL, `delete`, `watch`, `close`) and its key, `StoreKey`: an array of strings, numbers, bigints
+  and booleans, as Deno KV's keys were. No method throws: a failure reads as a miss (`null`), a
+  refused write (`false`) or no watch. `openSharedStore()` (`core/kv.ts`) picks one adapter per
+  process and memoises it. With no store every caller runs on its memory tier alone, so the shared
+  tier is never a dependency.
+- **Which adapter** (`SHARED_STORE_URL`, §Environment Variable Contract). A `redis://` or
+  `rediss://` URL picks Valkey on either runtime. Unset, or the placeholder, picks Deno KV on Deno
+  where it opens (`deno task serve` passes `--unstable-kv`), and no store where it does not: the
+  `vite` dev server, a permission refusal or a failed open, as before. On Node.js it picks the
+  in-process store. Any other value is ignored with one warning that never shows it.
+- **Deno KV** (`core/shared-store-deno-kv.ts`): today's default on Deno, and the one shared-tier
+  file that names `Deno` (RT11 removes it). It deletes an expired entry late (a 50 ms TTL was
+  still read 2 s later), so a caller that needs its bound keeps its own `expiresAt` in the value, as
+  `cachedGlobal` and the session guard do.
+- **The in-process store** (`core/shared-store-memory.ts`) serves one Node.js process: an LRU of
+  4,096 entries and 32 MiB for values with a TTL, and a pool of 4,096 apart for values without one
+  (version keys), so a cache fill never evicts a version. Its expiry is exact, and its watch wakes
+  on the same process's writes.
+- **Valkey** (`core/shared-store-valkey.ts`, `@redis/client`) serves more than one instance:
+  DigitalOcean Managed Caching in LON1 on the app's VPC, over `rediss://`. Every command is bounded
+  at 250 ms and is a miss past it, as it is while the client connects or reconnects (backoff up to
+  5 s; one
+  warning per outage, never the URL). Keys carry a `pj:` prefix. A watch is pub/sub: every `set`
+  and `delete` publishes on `pj:watch:<key>`, and the woken watcher reads the key. The server must
+  run a `volatile-*` eviction policy (`volatile-lru`): a version key has no TTL and must never be
+  evicted. The production build keeps `@redis/client` external (`vite.config.ts`
+  `rollupOptions.external`), so `deno task serve` and the image load it from `node_modules`, which
+  the lockfiles pin (it is declared in `package.json`, RT4's layout); bundled,
+  the CommonJS transform reads one of its circular requires too early and the adapter cannot load.
+  The `vite` dev server has not been run against Valkey (#757 (F)(d)).
 - **What it holds.** `cachedGlobal` values (search neighbours, reference tables, FX tables), query
-  vectors and version keys. Never a tenant-scoped or RLS-scoped answer: every isolate
-  serves every viewer the one value under a key.
-- **The 64 KiB limit.** KV refuses a larger value. `cachedGlobal` writes only a value whose JSON is
-  at most 60 KiB; a larger one is served from memory alone, and the first is logged. The catalogue
-  and profile payloads exceed the limit, which is why they live in the memory tier.
+  vectors, version keys and the session guard's 30 s liveness answers (keyed by session id;
+  §Security). Never a tenant-scoped or RLS-scoped answer: every isolate serves every viewer the one
+  value under a key.
+- **The 64 KiB limit.** Every adapter refuses a larger value (`STORE_VALUE_LIMIT_BYTES`, Deno KV's
+  own limit). `cachedGlobal` writes only a value whose JSON is at most 60 KiB; a larger one is
+  served from memory alone, and the first is logged. The catalogue and profile payloads exceed the
+  limit, which is why they live in the memory tier. The in-process store and Valkey hold a value as
+  JSON, tagged for bytes, bigints, dates and non-finite numbers, so every read is a copy; a `Map`, a
+  `Set` or a class instance is refused.
 - **Off the answer path.** A cache fill is not awaited (rule 4). A read that may be slow is bounded
   and counts as a miss past its bound: 50 ms for a query vector, 100 ms for the catalogue's or an
   inbox's version.
-- **Not used:** secondary indexes; `kv.atomic()` (profile views are counted by the
-  `search.record_view` definer); `kv.enqueue()` (background work runs as scheduled jobs, §Scheduled
-  jobs).
+- **One conformance suite.** `core/shared-store.testing.ts` holds the contract, and every adapter
+  runs it: `shared-store.test.ts` on the in-process store and on Deno KV (under `--unstable-kv`, its
+  late expiry recorded as a quirk), and `shared-store-valkey.test.ts` on a real Valkey when
+  `SHARED_STORE_TEST_URL` names one (a local `valkey/valkey:8`).
+- **Not in the interface:** secondary indexes; atomic transactions (profile views are counted by the
+  `search.record_view` definer); queues (background work runs as scheduled jobs, §Scheduled jobs).
 
 ### Invalidation: version keys (Decision #339, ruling N2)
 
@@ -4382,11 +4436,12 @@ learns of a write through a **version key** (ADC Q7 option B; `core/kv.ts`):
   The project writers await it (`touchProjects`), the messaging doors wait at most a bounded time,
   and `invalidateCatalog()` does not wait. A failed bump never fails the write; the TTL covers it.
 - **Read.** A reader folds `cacheVersionTag(scope)` into its key: a `v` param of an `ArcCache` key,
-  or a part of a `cachedGlobal` key. `cacheVersion` reads KV at most once a second per isolate
+  or a part of a `cachedGlobal` key. `cacheVersion` reads the shared tier at most once a second per
+  isolate
   (`VERSION_CHECK_MS`; concurrent reads share one), so a bump re-keys every isolate within a second
   and the orphaned entry ages out under its own TTL. A scope never bumped reads `"v0"`.
-- **Without KV** a bump is held in its own isolate, so it still reaches every other tenant's read
-  there; other isolates fall back to the TTL.
+- **With no shared store, or the in-process one,** a bump is held in its own process, so it still
+  reaches every other tenant's read there; other processes fall back to the TTL.
 - **Out-of-band writes** (the SQL console, a cron job, a trigger such as `comms.tg_dm_auto_reply`)
   bump nothing, and the TTL covers them.
 
@@ -4407,7 +4462,7 @@ alone cannot see another party's write, so a project read is also keyed by the p
 (`services/projects/freshness.ts`):
 
 - **Read.** Every cached read that names a project reads `["cache","v","projects",<prj- slug>]`
-  from KV **before** its query and folds it into the key (`liveRead`'s `project` argument). The slug
+  from the shared tier **before** its query and folds it into the key (`liveRead`'s `project` argument). The slug
   is the scope because every reader holds it before it reads (Decision #88) and it never changes.
   The feed's rows are keyed by the viewer's own scope (`["projects","person",userId]`) and
   re-checked against the version of every project they list.
@@ -4419,9 +4474,10 @@ alone cannot see another party's write, so a project read is also keyed by the p
   Messaging sends and pins, wallet funding and the Stripe settlement, refund and dispute doors bump
   the same way. The full list is Decision #555.
 - **Isolates.** A bump re-keys the writer's isolate at once and every other isolate within a second
-  (`VERSION_CHECK_MS`). Without KV (the `vite` dev server, a runtime without `--unstable-kv`) a bump
-  holds in its own isolate only, and other isolates fall back to the TTL.
-- **Pure SQL jobs** cannot reach KV. Where a cached answer shows that one is due, the read goes around
+  (`VERSION_CHECK_MS`). With no shared store (the `vite` dev server, Deno without `--unstable-kv`)
+  or the in-process one, a bump holds in its own process only, and other processes fall back to the
+  TTL.
+- **Pure SQL jobs** cannot reach the shared tier. Where a cached answer shows that one is due, the read goes around
   the cache until it has run: a board holding a claim past `claim_ttl_minutes` (`claimSweepDue`).
   The other sweeps stay on the TTL (Decision #555 flag (b)).
 - **Kept.** A read with no write in between keeps its key and stays a hit.
@@ -4429,7 +4485,8 @@ alone cannot see another party's write, so a project read is also keyed by the p
 #### Messaging version keys and the chat long-poll (Decision #339, ruling N2)
 
 The same primitive (`core/kv.ts`: `bumpCacheVersion`, `cacheVersionTag`, and `watchCacheVersion`,
-which waits on one scope's key through `kv.watch`) carries messaging, with two kinds of scope
+which waits on one scope's key through the store's `watch`) carries messaging, with two kinds of
+scope
 (`services/messaging/chat-versions.ts`):
 
 - **A participant's inbox scope**, `["messaging", userId]`. The inbox list, one conversation's
@@ -4447,8 +4504,8 @@ which waits on one scope's key through `kv.watch`) carries messaging, with two k
   up to 25 s and answered the moment the scope moves. A reaction added or taken back is read from
   `comms.message_reaction_changes`, the one stamp per message its trigger writes, because a removal
   leaves no reaction row to read (Decision #627); the answer carries that message's buckets as they
-  now stand for the reader. Without KV nothing can be watched: the poll answers at once with
-  `Retry-After: 5`.
+  now stand for the reader. Without a shared store nothing can be watched: the poll answers at once
+  with `Retry-After: 5`.
 - **Writes outside the doors** (`comms.tg_dm_auto_reply`, SQL, cron) bump nothing. The hold's
   closing re-read, the client's next poll and the 30 s TTL find them.
 - **The cursor stays a message id.** A JavaScript instant loses the microsecond the keyset needs
@@ -4549,10 +4606,11 @@ export async function cachedReference<T>(
 // #endregion
 ```
 
-- A memory hit answers at once. A KV hit fills memory for its remaining TTL. A miss calls `fetch`
-  once per key however many callers wait, answers, and writes KV without waiting.
+- A memory hit answers at once. A shared-tier hit fills memory for its remaining TTL. A miss calls
+  `fetch` once per key however many callers wait, answers, and writes the shared tier without
+  waiting.
 - `null`, `false`, `0` and `""` are values, not misses.
-- A value over 60 KiB stays in memory only. Without KV the tiers are memory → `fetch`.
+- A value over 60 KiB stays in memory only. With no shared store the tiers are memory → `fetch`.
 - A rejection of `fetch` reaches only that flight's callers and is never stored.
 - A version enters the key through `cacheVersionTag(scope)`, so a writer's bump re-keys every
   isolate (§Invalidation).
@@ -5528,7 +5586,15 @@ Courtesy Calls for the business rules and
 
 ## Testing Protocols
 
-Testing is mandatory and must use the native Deno test runner (`Deno.test`).
+Testing is mandatory. A test registers through `test` from `@projective/testing` (Decisions #756,
+#758), so one file runs under `deno test` (the gate, `deno task test:unit`) and under Vitest on
+Node. Under Deno, `test` is `Deno.test` itself, bound, so reports keep each test's own file and
+line. Under Vitest it calls the global `test`: `ignore` maps to `skip` and `only` to `only`, and
+the two sanitizer options are dropped. A test's context offers `step`, which Vitest runs inline,
+in order. `test.denoOnly(...)` keeps an assertion only Deno can make, skipped on Node with its
+reason. Assertions stay on `@std/assert`, and stubs and fake time on `@std/testing`. A test reaches
+files, child processes and the environment through `node:fs`, `node:child_process` and
+`node:process`, never `Deno.*`.
 
 - **Controllers (Routes):** Integration tests using mock HTTP requests to verify correct status
   codes and Zod payload validation.
@@ -5721,6 +5787,13 @@ The application relies on a strict set of environment variables. The canonical s
 DENO_ENV=development   # unset = production; the dev tasks set development
 APP_URL=http://localhost:3000   # defaults to http://localhost:$PORT
 PORT=3000                       # dev server port; per-machine overrides go in the untracked .env.local
+
+# The shared cache tier's Valkey server (Decision #757; §The shared tier):
+# rediss://user:password@host:port, DigitalOcean Managed Caching in LON1 on the app's VPC, set once
+# the app runs on more than one instance. Unset (or placeholder) is the default and changes nothing:
+# the tier is Deno KV where `--unstable-kv` opens it (`deno task serve`), none on the `vite` dev
+# server, and an in-process store on Node. Server-only: the URL carries the password.
+SHARED_STORE_URL=XXXX-XXXX
 
 # Supabase (Database & Auth)
 SUPABASE_URL=XXXX-XXXX

@@ -89,6 +89,7 @@
     "npm:@preact/signals@2.9.2": "2.9.2_preact@10.29.8",
     "npm:@preact/signals@^2.5.1": "2.9.2_preact@10.29.8",
     "npm:@prefresh/vite@^2.4.8": "2.4.12_preact@10.29.8_vite@7.2.2_preact-render-to-string@6.7.0",
+    "npm:@redis/client@6.4.0": "6.4.0_@opentelemetry+api@1.9.1",
     "npm:@remix-run/node-fetch-server@0.12": "0.12.0",
     "npm:@supabase/supabase-js@2": "2.76.1",
     "npm:@supabase/supabase-js@2.76.1": "2.76.1",
@@ -111,6 +112,7 @@
     "npm:esbuild@~0.25.5": "0.25.10",
     "npm:fflate@0.8.3": "0.8.3",
     "npm:highlight.js@11.11.1": "11.11.1",
+    "npm:hono@4.13.23": "4.13.23",
     "npm:jpeg-js@0.4.4": "0.4.4",
     "npm:marked@17.0.6": "17.0.6",
     "npm:omggif@1.0.10": "1.0.10",
@@ -1140,6 +1142,15 @@
         "vite"
       ]
     },
+    "@redis/client@6.4.0_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==",
+      "dependencies": [
+        "@opentelemetry/api"
+      ],
+      "optionalPeers": [
+        "@opentelemetry/api"
+      ]
+    },
     "@remix-run/node-fetch-server@0.12.0": {
       "integrity": "sha512-oeg8w8aJJSuq1fCx85jCkcgTfI6On7sKwWVSO4/OW5AvTBuosAIwnuBd/LYeU/I7lYPOTW2NXhUfyfpyeexs4w=="
     },
@@ -1867,6 +1878,9 @@
     "highlight.js@11.11.1": {
       "integrity": "sha512-Xwwo44whKBVCYoliBQwaPvtd/2tYFkRQtXDWj1nackaV2JPXx3L0+Jvd8/qCJ2p+ML0/XVkJ2q+Mr+UVdpJK5w=="
     },
+    "hono@4.13.23": {
+      "integrity": "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="
+    },
     "immediate@3.0.6": {
       "integrity": "sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ=="
     },
@@ -2433,6 +2447,7 @@
         "npm:@jsr/std__toml@1.0.11",
         "npm:@jsr/zaubrik__djwt@3.0.2",
         "npm:@preact/signals@2.9.2",
+        "npm:@redis/client@6.4.0",
         "npm:@supabase/supabase-js@2.76.1",
         "npm:@tabler/icons-preact@3.44.0",
         "npm:@types/node@24.2.0",
@@ -2446,6 +2461,7 @@
         "npm:emojibase-data@17.0.0",
         "npm:fflate@0.8.3",
         "npm:highlight.js@11.11.1",
+        "npm:hono@4.13.23",
         "npm:marked@17.0.6",
         "npm:omggif@1.0.10",
         "npm:pdfjs-dist@6.3.289",
@@ -2476,6 +2492,7 @@
             "npm:docx-preview@0.3.7",
             "npm:dompurify@3.4.15",
             "npm:highlight.js@11.11.1",
+            "npm:hono@4.13.23",
             "npm:marked@17.0.6",
             "npm:pdfjs-dist@6.3.289",
             "npm:preact@10.29.8",
@@ -2490,6 +2507,7 @@
             "npm:@jsquash/jpeg@1.6.0",
             "npm:@jsquash/png@3.1.1",
             "npm:@jsquash/webp@1.5.0",
+            "npm:@redis/client@6.4.0",
             "npm:@supabase/supabase-js@2.76.1",
             "npm:fflate@0.8.3",
             "npm:omggif@1.0.10",

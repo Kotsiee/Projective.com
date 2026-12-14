@@ -2215,7 +2215,7 @@ context without "ping fatigue."
 - **Live messages (every channel and conversation; Decision #339, ruling N2).** An open chat keeps
   up without a reload: a new message appears in it, and an edit or a delete for everyone redraws its
   bubble, within about a second, or about six seconds where the server runs without its shared cache
-  (Deno KV). Someone else's new message plays the chat sound when the person's Messaging setting
+  tier. Someone else's new message plays the chat sound when the person's Messaging setting
   "Chat sound" is on and the tab is in view; edits, deletes and one's own messages never chime. The
   conversation list re-reads itself every 30 seconds while it is in view, and at once when the open
   chat hears news. A hidden tab asks nothing until it is shown again. There is no live socket in the

@@ -10,6 +10,7 @@
 		"docx-preview": "0.3.7",
 		"dompurify": "3.4.15",
 		"highlight.js": "11.11.1",
+		"hono": "4.13.23",
 		"marked": "17.0.6",
 		"pdfjs-dist": "6.3.289",
 		"preact": "10.29.8",

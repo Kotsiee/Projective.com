@@ -53,6 +53,10 @@
       `packages/types/workspace/workspace.contract.test.ts` fails otherwise; ROUTING.md
       §Reserved-handle precedence, Teams P1).
 - [ ] JSDoc + regions present; no meta-comments.
+- [ ] A test registers through `import { test } from "@projective/testing"` (never `Deno.test`),
+      asserts with `@std/assert`, and reaches files, processes and the environment through
+      `node:fs`, `node:child_process` and `node:process`, never `Deno.*`. A Deno-only assertion is
+      `test.denoOnly(...)` (guardrails §7, Decisions #756, #758).
 - [ ] Consistent with the §8 Resolved Decisions; any **new** cross-doc conflict is flagged + logged,
       not silently resolved.
 - [ ] No page/business logic added before the foundational doc + package layer is in place.

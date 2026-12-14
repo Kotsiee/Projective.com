@@ -938,7 +938,15 @@ export default defineConfig(({ mode }) => {
 				include: [/packages\//, /node_modules/],
 			},
 			rollupOptions: {
-				external: [/node:/, "node:process"],
+				/*
+				 * `@redis/client` (the shared tier's Valkey adapter, Decision #757) stays a bare import that
+				 * the runtime resolves from node_modules (package.json declares it; the image's
+				 * `deno install --frozen` installs it).
+				 * Bundled, the CommonJS transform reads one of its circular requires before the binding
+				 * exists and the adapter cannot load. Only `core/shared-store-valkey.ts` imports it, behind
+				 * a dynamic import that runs when `SHARED_STORE_URL` is set.
+				 */
+				external: [/node:/, "node:process", "@redis/client"],
 				treeshake: {
 					preset: "recommended",
 					moduleSideEffects: uiModuleSideEffects,

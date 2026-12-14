@@ -7,7 +7,8 @@ import {
 import { serverEnv } from "../../core/env.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { embeddingHashOf, estimateEmbeddingTokens } from "../../core/embedding-text.ts";
-import { openSharedKv } from "../../core/kv.ts";
+import { openSharedStore } from "../../core/kv.ts";
+import type { SharedStore, StoreKey } from "../../core/shared-store.ts";
 import {
 	DOCUMENT_BATCH,
 	planBatches,
@@ -24,10 +25,10 @@ import {
  * `embedDocuments` turns listing, profile and project texts (`core/embedding-text.ts`) into the vectors
  * the backfill and the post-commit re-embed store; `embedQuery` turns a search into the vector
  * `search.fn_nearest` ranks against, through two cache layers keyed by the normalised query: a
- * per-isolate LRU + TTL cache (512 entries, 6 hours), then a {@link QueryVectorStore} in Deno KV
- * shared by every isolate (7 days), so a popular search costs one call per deployment rather than one
- * per cold isolate, and a concurrent burst of it costs one call and one KV read. KV is optional:
- * without `--unstable-kv` only the in-memory layer runs, and a slow or failing store is a miss.
+ * per-isolate LRU + TTL cache (512 entries, 6 hours), then a {@link QueryVectorStore} in the shared
+ * tier, shared by every isolate (7 days), so a popular search costs one call per deployment rather
+ * than one per cold isolate, and a concurrent burst of it costs one call and one store read. The store
+ * is optional: without one only the in-memory layer runs, and a slow or failing store is a miss.
  *
  * Server-only. It holds `VOYAGE_API_KEY` (through `voyage-client.ts`) and is never imported by an
  * island; islands reach discovery through `/api/explore/*`. Nothing here decides WHETHER to embed —
@@ -141,7 +142,7 @@ export function isEmbeddableQuery(normalised: string): boolean {
 // #region Query store
 /** How long a query vector lives in the shared store. */
 const QUERY_KV_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** How long a store read may take before it counts as a miss, so a slow KV never slows a search. */
+/** How long a store read may take before it counts as a miss, so a slow store never slows a search. */
 const QUERY_KV_TIMEOUT_MS = 50;
 
 /**
@@ -151,9 +152,9 @@ const QUERY_KV_TIMEOUT_MS = 50;
  */
 export interface QueryVectorStore {
 	/** The stored vector for `key`, or `null` on a miss, an error or a timeout. */
-	get(key: Deno.KvKey): Promise<number[] | null>;
+	get(key: StoreKey): Promise<number[] | null>;
 	/** Store `vector` under `key`. Resolves even when the write fails. */
-	set(key: Deno.KvKey, vector: readonly number[]): Promise<void>;
+	set(key: StoreKey, vector: readonly number[]): Promise<void>;
 }
 
 /**
@@ -161,7 +162,7 @@ export interface QueryVectorStore {
  * of the key, so a model or dimension change starts a fresh namespace instead of serving vectors from
  * another space; the query itself appears only as its SHA-256 digest, never as raw search text.
  */
-export async function queryCacheKey(normalised: string): Promise<Deno.KvKey> {
+export async function queryCacheKey(normalised: string): Promise<StoreKey> {
 	return [
 		"cache",
 		"embeddings",
@@ -172,7 +173,7 @@ export async function queryCacheKey(normalised: string): Promise<Deno.KvKey> {
 	];
 }
 
-/** A vector as KV holds it: its `Float32Array` bytes (Voyage's own precision, 4,096 bytes). */
+/** A vector as the shared store holds it: its `Float32Array` bytes (Voyage's own precision, 4,096 bytes). */
 function encodeVector(vector: readonly number[]): Uint8Array {
 	return new Uint8Array(Float32Array.from(vector).buffer);
 }
@@ -198,18 +199,18 @@ async function withinMs<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 /**
- * A {@link QueryVectorStore} over Deno KV, opened through `open` on first use (`null` = no KV, every
+ * A {@link QueryVectorStore} over the shared store, opened through `open` on first use (`null` = none, every
  * read a miss, every write a no-op). Entries expire after 7 days; a read slower than
  * {@link QUERY_KV_TIMEOUT_MS}, a failed read and a value of the wrong shape are all misses.
  */
-export function kvQueryVectorStore(open: () => Promise<Deno.Kv | null>): QueryVectorStore {
-	const kv = () => open().catch(() => null);
+export function kvQueryVectorStore(open: () => Promise<SharedStore | null>): QueryVectorStore {
+	const store = () => open().catch(() => null);
 	return {
 		async get(key) {
 			try {
 				const read = async () => {
-					const handle = await kv();
-					return handle ? decodeVector((await handle.get(key)).value) : null;
+					const handle = await store();
+					return handle ? decodeVector(await handle.get(key)) : null;
 				};
 				return await withinMs(read().catch(() => null), QUERY_KV_TIMEOUT_MS);
 			} catch {
@@ -218,8 +219,8 @@ export function kvQueryVectorStore(open: () => Promise<Deno.Kv | null>): QueryVe
 		},
 		async set(key, vector) {
 			try {
-				const handle = await kv();
-				await handle?.set(key, encodeVector(vector), { expireIn: QUERY_KV_TTL_MS });
+				const handle = await store();
+				await handle?.set(key, encodeVector(vector), QUERY_KV_TTL_MS);
 			} catch {
 				// The in-memory layer already holds it; a failed write costs other isolates a call.
 			}
@@ -238,7 +239,7 @@ const DEFAULT_DEPS: VoyageDeps = {
 	apiBase: () => serverEnv().voyageApiBase,
 };
 
-const DEFAULT_QUERY_STORE: QueryVectorStore = kvQueryVectorStore(openSharedKv);
+const DEFAULT_QUERY_STORE: QueryVectorStore = kvQueryVectorStore(openSharedStore);
 
 let deps: VoyageDeps = DEFAULT_DEPS;
 let queryStore: QueryVectorStore | null = DEFAULT_QUERY_STORE;
@@ -288,7 +289,7 @@ function failure<T>(outcome: Extract<VoyageOutcome, { ok: false }>): ServiceResu
 }
 
 /** The stored vector, or `null`: a store that throws or rejects despite its contract is a miss. */
-async function readStored(store: QueryVectorStore, key: Deno.KvKey): Promise<number[] | null> {
+async function readStored(store: QueryVectorStore, key: StoreKey): Promise<number[] | null> {
 	try {
 		return await store.get(key);
 	} catch {

@@ -7,6 +7,7 @@ import {
 	type Frame,
 	type Page,
 } from "npm:playwright-core@1.56.1";
+import { runWithInput } from "./command.testing.ts";
 
 /**
  * ticket-funding.spec — a ticket is bought stage by stage in a real browser, on the live path (work
@@ -123,14 +124,9 @@ async function sql(text: string): Promise<string[]> {
 	for (let attempt = 1;; attempt++) {
 		let failure: string;
 		try {
-			const child = spawnPsql();
-			const writer = child.stdin.getWriter();
-			await writer.write(new TextEncoder().encode(text));
-			await writer.close();
-			const out = await child.output();
-			const stdout = new TextDecoder().decode(out.stdout);
-			if (out.success) return stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-			failure = new TextDecoder().decode(out.stderr);
+			const out = await runWithInput(DOCKER, PSQL_ARGS, text);
+			if (out.success) return out.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+			failure = out.stderr;
 			if (!/cannot allocate memory|paging file/i.test(failure)) {
 				throw new Error(`psql failed: ${failure}`);
 			}
@@ -143,26 +139,20 @@ async function sql(text: string): Promise<string[]> {
 	}
 }
 
-function spawnPsql(): Deno.ChildProcess {
-	return new Deno.Command(DOCKER, {
-		args: [
-			"exec",
-			"-i",
-			CONTAINER,
-			"psql",
-			"-U",
-			"postgres",
-			"-d",
-			"postgres",
-			"-v",
-			"ON_ERROR_STOP=1",
-			"-qAt",
-		],
-		stdin: "piped",
-		stdout: "piped",
-		stderr: "piped",
-	}).spawn();
-}
+/** `docker exec -i <container> psql …` as the postgres superuser, stopping at the first error. */
+const PSQL_ARGS = [
+	"exec",
+	"-i",
+	CONTAINER,
+	"psql",
+	"-U",
+	"postgres",
+	"-d",
+	"postgres",
+	"-v",
+	"ON_ERROR_STOP=1",
+	"-qAt",
+];
 
 /**
  * A payable ticket on all three of the project's stages, sitting in the first, unclaimed: what a client

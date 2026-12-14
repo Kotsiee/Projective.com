@@ -650,6 +650,16 @@ export interface ServerEnv {
 	 * `feed_not_configured`.
 	 */
 	fxFeedApiKey: string | undefined;
+	// #region The shared cache tier (Decision #757)
+	/**
+	 * The shared cache tier's Valkey server, from `SHARED_STORE_URL` (`rediss://user:pass@host:port`
+	 * hosted: DigitalOcean Managed Caching on the app's VPC). Server-only; it carries a password, so it
+	 * is never logged. Read through `openSharedStore` (`core/kv.ts`): unset, the `XXXX-XXXX`
+	 * placeholder or not a `redis:` / `rediss:` URL, and the tier is Deno KV where it opens, nothing
+	 * otherwise on Deno, and the in-process store on Node (`core/shared-store.ts`).
+	 */
+	sharedStoreUrl: string | undefined;
+	// #endregion
 }
 
 /**
@@ -763,5 +773,6 @@ export function serverEnv(): ServerEnv {
 		googleOneTapClientId: firstEnv("GOOGLE_ONE_TAP_CLIENT_ID"),
 		fxFeedUrl: firstEnv("FX_FEED_URL"),
 		fxFeedApiKey: firstEnv("FX_FEED_API_KEY"),
+		sharedStoreUrl: firstEnv("SHARED_STORE_URL"),
 	};
 }

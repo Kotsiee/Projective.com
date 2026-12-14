@@ -1016,6 +1016,17 @@
 			],
 			"port": 14721,
 			"autoPort": false
+		},
+		{
+			"name": "web-rt5-hono",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14756'; deno task dev --port 14756 --strictPort"
+			],
+			"port": 14756,
+			"autoPort": false
 		}
 	]
 }

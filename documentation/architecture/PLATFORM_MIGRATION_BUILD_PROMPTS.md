@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 10 open, 1 partly done, 1 done (RT1, §0.0).
-> Runnable now: RT2 (its 🧑 first), RT3 (alone, §0.2), RT5 (after CFG1), RT6, RT7.
+> **Verified against code 2026-12-13 at `30759819`.** 9 open, 1 partly done, 2 done (RT1, RT2,
+> §0.0). Runnable now: RT3 (alone, §0.2), RT5 (after CFG1), RT6, RT7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -27,6 +27,7 @@ so each can be rolled back on its own.
 | ID | What landed | Commit | Text at |
 | :- | :---------- | :----- | :------ |
 | RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `698eed83` | `068cb7ca` |
+| RT2 | The shared cache tier is one `SharedStore` interface (`core/shared-store.ts`) over Deno KV (moved unchanged), an in-process store and Valkey, picked by `SHARED_STORE_URL`; one conformance suite on every adapter (#757) | `RT2SHA` | `RT2SHA^` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -34,7 +35,6 @@ Measured at `30759819` (Decision #756 (B)).
 
 | Coupling                                                                                                                         | Size                                                                                                         | Prompt          |
 | :------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :-------------- |
-| Deno KV (`packages/backend/core/kv.ts`; session guard, FX, similarity cache, embeddings)                                         | 1 core module, 5 users                                                                                       | RT2             |
 | `Deno.test` and `@std/assert` / `@std/testing`                                                                                   | 1,245 test files, 11,540 tests, 27 `t.step`, 25 sanitizer options, 14 `permissions` options                 | RT3             |
 | The Deno workspace and import map (aliases `@ui/`, `@web/`, `@features/`, `@server/services/`; 34 `npm:` and 11 `jsr:` entries) | 5 `deno.json` files                                                                                          | RT4             |
 | The `/api` routes under Fresh's router                                                                                           | 461 handler files, 110 with a dynamic segment, 1 catch-all, 4 `_middleware.ts` on the path                  | RT5             |
@@ -55,7 +55,6 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App      | **RT2**  | `packages/backend/core/kv.ts`, its five users, SA §Deno KV                                             | Now, once the owner rules its 🧑 (§0.3 1).                                                                                                                                                                                   |
 | Tests    | **RT3**  | Every `*.test.ts(x)` and the test tasks                                                                | Alone. It rewrites every test file, so run it when no other session is editing tests, from a script you re-run on the current tree just before committing (never a rebase of 1,245 edited files).                          |
 | Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
 | HTTP     | **RT5**  | `apps/web/main.ts`, the new Hono layer, `routes/api/**/_middleware.ts`, `routes/_middleware.ts` (read only) | After CFG1 lands: CFG1 edits `routes/api/_middleware.ts` and `routes/_middleware.ts`. Never beside OPS8.                                                                                                                 |
@@ -64,14 +63,14 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
 | Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT6's ruling and RT5 (it reuses RT5's route table); RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
-| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT2–RT10 (RT1 met) and OPS7.                                                                                                                                                                    |
+| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT3–RT10 (RT1 and RT2 met) and OPS7.                                                                                                                                                            |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
 ### 0.3 Human stops on this path
 
-1. **RT2: what replaces Deno KV.** KV is optional today: every caller runs on its memory tier when
-   `openSharedKv()` answers `null` (SA §Deno KV). The prompt carries the options and a
-   recommendation. Rule it before RT2 starts.
+1. **RT2: what replaces Deno KV. Ruled 2026-12-13 (#757) and built by RT2:** an in-process store
+   and Valkey (DigitalOcean Managed Caching), beside Deno KV, behind one `SharedStore` interface
+   that `SHARED_STORE_URL` picks (SA §The shared tier).
 2. **RT6's finding: how islands are marked in the HTML** (#756 (E)(a)). A wrapper element per
    island hydrates through Preact's public `hydrate()` but can break CSS that relies on direct
    children; comment ranges keep today's DOM but lean on Preact internals. RT6 measures both and
@@ -104,7 +103,7 @@ Before writing code:
   2. Read documentation/architecture/PLATFORM_MIGRATION_BUILD_PROMPTS.md §0 (what moves, run
      order, stops) and decision #756 in documentation/reference/decisions/decisions-122-126.md.
      Then, by prompt: SYSTEM_ARCHITECTURE.md §2, §Runtime & API Security, §Caching Strategy
-     (above all §Deno KV and §Invalidation: version keys) and §Environment Variable Contract;
+     (above all §The shared tier and §Invalidation: version keys) and §Environment Variable Contract;
      ROUTING.md §Special files and §Dynamic segments; DESIGN_SYSTEM.md Part E for RT6, RT9, RT10;
      DEPLOYMENT_RUNBOOK.md for RT10 and RT11.
   3. Grep documentation/reference/decisions/README.md for the surface you touch and read the
@@ -172,63 +171,6 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 ---
 
 ## 2. Open prompts
-
-### RT2 — Deno KV becomes one store interface with runtime-neutral adapters
-
-> **Status 2026-12-13:** open; its 🧑 is unruled.
-
-```text
-PROMPT RT2: Put the shared cache tier behind a SharedStore interface in packages/backend/core/,
-keep the Deno KV adapter as today's default, and add the adapter the owner rules below.
-
-ROLE: Backend engineer. App lane: no migration.
-
-🧑 STOP, before any code: what serves the shared tier on Node?
-  KV is an optimisation everywhere today, never a dependency: openSharedKv() answers null without
-  --unstable-kv (the Vite dev server already runs that way) and every caller falls back to its
-  memory tier (SA §Deno KV). It also carries the version keys behind cross-isolate invalidation
-  (SA §Invalidation: version keys, Decision #339) and watchCacheVersion's watch.
-  (A) RECOMMENDED: the interface plus two adapters, in-process (a bounded LRU with TTL, one per
-      process) and Valkey (DigitalOcean Managed Caching, LON1, on the app's VPC), chosen by one
-      new env key, SHARED_STORE_URL; unset means in-process. The app runs in-process while it has
-      one instance, and gets Valkey the day it scales out. Cost: nothing until then.
-  (B) In-process only. Simplest, but every instance serves its own version keys, so invalidation
-      across instances falls back to TTLs. Fine for one instance; wrong for two.
-  (C) A Postgres UNLOGGED table through a definer. No new service, but every cache read becomes a
-      database round trip, which defeats the tier.
-  Ask the owner; record the ruling as a decision (max+1 at write time) and replace this stop with it.
-
-CONTEXT (measured at 30759819):
-  - packages/backend/core/kv.ts exports openSharedKv, cachedGlobal, bumpCacheVersion,
-    cacheVersion, cacheVersionTag, CacheVersionWatch, watchCacheVersion, setSharedKvForTesting.
-  - Users that name Deno.Kv / Deno.KvKey: services/auth/session-guard.ts,
-    services/explore/similarity-cache.ts, services/finance/FxService.ts,
-    services/search/EmbeddingBackendService.ts, and kv.ts itself. Their tests inject a KV through
-    setSharedKvForTesting or a kv() seam.
-  - The rules in SA §The rules every server cache follows hold for every adapter: a fill is never
-    awaited on the answer path; a slow read is bounded (50 ms vectors, 100 ms versions) and counts
-    as a miss; no tenant- or RLS-scoped value; the 60 KiB write limit is KV's, and the interface
-    keeps it so behaviour does not change by adapter.
-
-STEPS:
-  1. SharedStore interface (get, set with TTL, delete, version bump/read, watch or poll) and a
-     StoreKey type of our own that replaces Deno.KvKey in every signature. JSDoc each member with
-     its bound and failure meaning (null = miss).
-  2. DenoKvStore: today's behaviour moved, not changed. openSharedKv() becomes openSharedStore();
-     keep a deprecated re-export only if a caller outside packages/backend needs it.
-  3. The ruled adapter(s), behind the same tests: one shared conformance suite every adapter runs.
-  4. The five users move to StoreKey and the interface; their tests pass unmodified apart from the
-     type rename.
-  5. Delete kv.ts's line from RT1's allowlist.
-
-ACCEPTANCE: every existing KV test passes; the conformance suite passes for each adapter; with
-the store absent the app behaves as it does today without --unstable-kv; deno task serve with KV
-behaves as before (FX table cached, version keys bump).
-
-SAME CHANGE: SA §Caching Strategy's tier table row 3 and §Deno KV are rewritten as "the shared
-tier" with the adapters; a new env key goes through env.ts, env-manifest.ts, .env.example and SA's
-contract together (CFG1's contract test names any you miss).
-```
 
 ### RT3 — Tests run under `deno test` and Vitest from the same files
 
@@ -610,7 +552,7 @@ names Fresh.
 
 ### RT11 — The runtime cutover: Node serves production
 
-> **Status 2026-12-14:** open; waits on RT2–RT10 and OPS7 (RT1 met). Not runnable.
+> **Status 2026-12-14:** open; waits on RT3–RT10 and OPS7 (RT1 and RT2 met). Not runnable.
 
 ```text
 PROMPT RT11: Serve Projective on Node.js LTS: Hono as the server, serving /api (RT5) and pages
@@ -621,7 +563,8 @@ ROLE: Platform engineer, with the owner for the hosted steps.
 
 STEPS:
   1. deploy/server.node.ts: @hono/node-server; liveness; the Hono app with /api and pages.
-  2. The Dockerfile on the chosen even-numbered Node LTS image; .env loading by
+  2. The Dockerfile on the chosen even-numbered Node LTS image, 24 or later: core/cache.ts's
+     ArcCache.through calls Promise.try, which Node has only from 24 (#757 (F)(b)); .env loading by
      process.loadEnvFile in place of @std/dotenv; the permission set #512 (f) records, restated
      for Node's permission model or recorded as dropped. The image keeps production
      dependencies only. Since RT4, the build stage's deno install also installs the package.json
@@ -631,7 +574,8 @@ STEPS:
      RPS, memory, JS bytes per route (budget:landing), Lighthouse on /, /explore and a profile.
   4. Staging cutover by DEPLOYMENT_RUNBOOK.md, with the rollback drill. Production only on the
      owner's word.
-  5. Remove Deno: deno.json tasks, deno.lock, the allowlists, the Deno test path in
+  5. Remove Deno: deno.json tasks, deno.lock, the allowlists, the Deno KV adapter
+     (core/shared-store-deno-kv.ts and its branch in core/kv.ts, #757), the Deno test path in
      packages/testing, the Deno Worker half of RT7's seam; amend #512 (f).
 
 SAME CHANGE: the root CLAUDE.md (stack line, Key Commands), guardrails, SYSTEM_ARCHITECTURE,

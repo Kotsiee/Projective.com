@@ -226,3 +226,9 @@ the four-profile shell matrix (§8 Decisions #14/#16) and the session-service su
 - **`// #region [Name]` / `// #endregion`** to group logical sections.
 - **No meta-comments** (`// fixed bug`, `// added per request`) — reasoning goes in the PR, not the
   source.
+- **Tests register through `@projective/testing`.** `import { test } from "@projective/testing"`,
+  never `Deno.test`, so one file runs under `deno test` and under Vitest on Node (Decisions #756,
+  #758). Assertions stay on `@std/assert`. A test reaches files, directories, child processes and
+  the environment through `node:fs`, `node:child_process` and `node:process`, never `Deno.*`. A
+  test that asserts something only Deno has is `test.denoOnly(...)`, which Node skips with its
+  reason; it is never deleted.

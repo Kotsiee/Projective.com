@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
 import { type Browser, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { runWithInput } from "./command.testing.ts";
 
 /**
  * screen-share.spec — screen sharing mode's merge gate (Decision #297, DESIGN_SYSTEM.md §B.14):
@@ -106,18 +107,13 @@ async function password(): Promise<string> {
 }
 
 async function sql(text: string): Promise<string[]> {
-	const child = new Deno.Command(DOCKER, {
-		args: ["exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-qAt"],
-		stdin: "piped",
-		stdout: "piped",
-		stderr: "piped",
-	}).spawn();
-	const writer = child.stdin.getWriter();
-	await writer.write(new TextEncoder().encode(text));
-	await writer.close();
-	const out = await child.output();
-	if (!out.success) throw new Error(`psql failed: ${new TextDecoder().decode(out.stderr)}`);
-	return new TextDecoder().decode(out.stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	const out = await runWithInput(
+		DOCKER,
+		["exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-qAt"],
+		text,
+	);
+	if (!out.success) throw new Error(`psql failed: ${out.stderr}`);
+	return out.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
 async function launch(): Promise<Browser> {

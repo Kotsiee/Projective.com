@@ -92,6 +92,7 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 27 | Reverse image search: Google Cloud Vision Web Detection; TinEye and others to assess | Asset protection       | Growth               | **Proposed** (Decision #393): public previews only, never private content | same                                                              | `services/protection/` (`ANTI_PIRACY_ENGINE.md` §7.4)                                 |
 | 28 | Sightengine (`api.sightengine.com`; ruling T2 (b), (c))  | Content safety         | MVP (public media and text) | **Built · gated off** (T&S SN4, #651): violence and hate symbols on every public picture the node passed, hate, abuse and threats in public copy; Glass Front material only. Off until a human signs its data-processing terms | `HOSTED_MODERATION_LIVE` + `SIGHTENGINE_API_USER` / `SIGHTENGINE_API_SECRET` (+ `pj.dev.moderation` in development) | `services/moderation/sightengine.ts` · `public-text-screen.ts` · `media/publication-gate.ts` |
 | 29 | A known-image hash list (PhotoDNA Cloud Service or an equivalent; counsel's choice, ruling T5 ⚖️) | Content safety         | Before public launch, pending counsel | **Built · gated off** (T&S H1, #731): every picture an upload admits, in both zones, meets the matcher before it leaves quarantine; only the `none` matcher is wired, and a match holds the file for preservation (`files.item_holds`) | `HASH_MATCH_LIVE` (off until counsel rules) | `services/files/known-image-match.ts` · `services/files/admission.ts` |
+| 30 | DigitalOcean Managed Caching (Valkey; LON1, VPC; #757)  | Shared cache tier      | Second app instance  | **Built · unset** (RT2): the shared tier's adapter           | `SHARED_STORE_URL` (a `rediss://` URL)                            | `core/shared-store-valkey.ts` (picked in `core/kv.ts`)                                       |
 
 ### 1.2 What blocks an MVP go-live
 
@@ -135,7 +136,7 @@ change and belong in the finance model, not here.
 | :------------------------ | :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
 | Stripe Identity           | One billed check per started session                   | `identity_sessions_per_day` (5) in `security.platform_params`, enforced by `finance.begin_identity_verification`      |
 | Stripe Connect            | Active connected accounts and payout volume            | Accounts are created only at onboarding; withdrawals have a `min_withdrawal_minor` floor (Decision #202)              |
-| Voyage                    | Tokens per query and per document                      | A two-level query cache (LRU + Deno KV), a token bucket, a circuit breaker, and skip-on-unchanged-hash re-embeds (§5) |
+| Voyage                    | Tokens per query and per document                      | A two-level query cache (LRU + the shared tier), a token bucket, a circuit breaker, and skip-on-unchanged-hash re-embeds (§5) |
 | Safety node               | One VM, flat cost                                      | CPU only. The proactive screen is spent only on the public zone (Decision #148)                                       |
 | Web Risk                  | Lookups per month, beyond a free tier                  | A per-URL verdict cache (safe 1 h, flagged 24 h); lookups happen only for posted links, never on page loads           |
 | Email                     | Messages per month                                     | The digest cadence and the collapse rules in `comms.notification_types`                                               |
@@ -211,7 +212,7 @@ These are the hosts each runtime must reach. The table feeds the production fire
 
 | Store                                                                   | Holds                                                                                                                                                         | Read by                                       | Provisioned by                                                       | Rotation                               |
 | :---------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------- | :------------------------------------------------------------------- | :------------------------------------- |
-| App env (`.env.local` locally; the host's secret manager when deployed) | Stripe, Voyage, link safety, OAuth clients, cron bearers, the S3 principal, the vault key, Turnstile (#447), email (NT3), the VAPID keys (NT4), (**Proposed**) the safety-node bearer | `packages/backend/core/env.ts` → fat services | Operator, per environment                                            | Redeploy                               |
+| App env (`.env.local` locally; the host's secret manager when deployed) | Stripe, Voyage, link safety, OAuth clients, cron bearers, the S3 principal, the vault key, Turnstile (#447), email (NT3), the VAPID keys (NT4), the shared tier's Valkey URL (#757), (**Proposed**) the safety-node bearer | `packages/backend/core/env.ts` → fat services | Operator, per environment                                            | Redeploy                               |
 | Supabase Vault (`vault.secrets`)                                        | `CRON_APP_URL`, `*_CRON_SECRET`, `COMMS_DISPATCH_SECRET` (#344 (a))                                                                                   | pg_net dispatchers inside Postgres            | `SELECT vault.create_secret('<value>', '<NAME>')` per environment    | `vault.update_secret(id, '<value>')`   |
 | Edge Function secrets                                                   | None planned: the dispatcher and its transports read the app env (#344 (a)); `scan-file` is a defect (§9.5)                                                 | Edge Functions (`Deno.env.get`)               | `supabase secrets set`                                               | Set again with `supabase secrets set`  |
 | Enveloped rows (`integrations.connection_secrets`)                      | Per-user OAuth access and refresh tokens; S3-compatible key pairs                                                                                             | `token-vault.ts`, service role only           | The consent callback                                                 | Two-key ring, then a re-seal (§9.4)    |
@@ -292,6 +293,7 @@ The Stripe and Zoom handlers set the house pattern. Every new inbound endpoint c
 | Twilio                                            | Phone number, OTP                                                                                                                | Account          | Contract                             | DPA; SMS-pumping geo permissions                                                                        |
 | AWS STS                                           | None                                                                                                                             | n/a              | n/a                                  | CloudTrail on                                                                                           |
 | Safety node (self-hosted)                         | Message text, images and file bytes, **inside Projective's own infrastructure**                                                  | Private          | Legitimate interest                  | Not a sub-processor. No volumes, no payload logging (§6.1)                                              |
+| DigitalOcean Managed Caching (Valkey; #757)       | Session ids (the session guard's 30 s answers) and query vectors; search text only as a SHA-256; the rest is public data         | Account          | Legitimate interest                  | Only once `SHARED_STORE_URL` is set. Confirm the host's DPA covers it; LON1, the app's VPC, `rediss://` |
 | Sightengine (T&S SN4; ruling T2 (b), (c))         | **Glass Front material only:** a picture bound for a public surface (the screened still and the frames the node sampled) and public copy (a headline, a bio, listing, product, article and service copy, a project's brief). Never a private file, a message or a submission (§3.5 rule 2) | Public           | Legitimate interest (platform safety) | Data-processing terms signed, retention and no-training options set, before `HOSTED_MODERATION_LIVE` is turned on; listed in the privacy notice |
 | A known-image hash list (T&S H1, if counsel names one) | **None yet:** every picture uploaded, private files included, or its hash, as the provider's contract says | Private | To be set by counsel (likely legal obligation) | Counsel names the provider, the reporting body and who may open held material; a signed agreement; the privacy notice names it; `HASH_MATCH_LIVE` stays false until then |
 | VirusTotal (if ever enabled)                      | **SHA-256 hashes only**                                                                                                          | Private metadata | Legitimate interest                  | A Premium licence. Never upload bytes (§6.4)                                                            |
@@ -597,7 +599,8 @@ heuristic ranking (`SEMANTIC_BLEND_WEIGHT`) and serves the `/view` "Similar" rai
   - reads go through `search.fn_nearest` and `fn_nearest_to_entity`, which return ids and scores
     over public rows;
   - `anon` and `authenticated` cannot select a vector column.
-- **Cache:** a per-isolate LRU (512 entries, 6 h), then Deno KV (7 days), under
+- **Cache:** a per-isolate LRU (512 entries, 6 h), then the shared tier (7 days; SA §The shared
+  tier), under
   `["cache","embeddings",model,dims,"query",sha256(normalised)]`.
 - **Excluded by rule:** private projects, messages and any non-public row. Minors are excluded
   structurally (§3.5).
@@ -616,8 +619,10 @@ heuristic ranking (`SEMANTIC_BLEND_WEIGHT`) and serves the `/view` "Similar" rai
    any item whose text changed while its re-embed was lost: put `SEARCH_CRON_SECRET` (at least 32
    characters) in the host's secret store and in Vault under the same name, beside `CRON_APP_URL`.
    It embeds at most 50 items a run and does nothing while `EMBEDDINGS_ENABLED` is false.
-5. Optional: run the server with `--unstable-kv` to share the query cache across isolates. Without
-   it, `openSharedKv` answers `null` and only the memory layer runs.
+5. Optional: share the query cache between processes through the shared tier (SA §The shared tier):
+   Deno KV under `--unstable-kv` (`deno task serve` passes it), or Valkey through
+   `SHARED_STORE_URL`. With no store, `openSharedStore` answers `null` and only the memory layer
+   runs.
 6. Once Voyage's written no-training and retention terms are on file (ruling T5), set
    `EMBEDDINGS_ENABLED=true`.
 7. Verify. In development, responses carry `x-discovery-ranking: semantic`, and
@@ -2156,6 +2161,7 @@ removed.
 | `APNS_KEY_ID` · `APNS_TEAM_ID` · `APNS_BUNDLE_ID` · `APNS_PRIVATE_KEY` · `APNS_ENVIRONMENT`                    | **Proposed** (Growth)             | app env (the dispatcher)                                      | secret · config        |
 | `FCM_PROJECT_ID` · `FCM_SERVICE_ACCOUNT_JSON`                                                                  | **Proposed** (Growth)             | app env (the dispatcher)                                      | config · secret        |
 | `MICROSOFT_INTEGRATION_TENANT`                                                                                 | In contract                       | the Microsoft identity URLs (`common` by default)             | config                 |
+| `SHARED_STORE_URL`                                                                                             | **In contract** (RT2, #757), unset | `core/kv.ts` (`openSharedStore`)                              | secret                 |
 
 ```env
 # PROPOSED additions. Not in .env.example until their code lands (same-change rule, Decision #335).

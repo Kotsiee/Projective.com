@@ -1,0 +1,8 @@
+{
+	"name": "@projective/testing",
+	"version": "0.1.0",
+	"description": "Runner-neutral test registration: test(), test.denoOnly() and the step context, over Deno.test under deno test and over Vitest's global test on Node (Decisions #756, #758). See documentation/architecture/SYSTEM_ARCHITECTURE.md §Testing Protocols.",
+	"exports": {
+		".": "./mod.ts"
+	}
+}

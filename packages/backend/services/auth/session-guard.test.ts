@@ -9,6 +9,7 @@ import {
 	setSessionGuardPortsForTesting,
 	type TokenClaims,
 } from "./session-guard.ts";
+import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
 
 /**
  * session-guard_test — the sensitive-action guard's server half (MFA2, Decision #729) over injected
@@ -86,7 +87,7 @@ function scene(
 			return next === "outage" ? Promise.reject(new Error("db down")) : Promise.resolve(next);
 		},
 		windowMinutes: () => Promise.resolve(options.windowMinutes ?? 10),
-		kv: () => Promise.resolve(state.kv?.kv ?? null),
+		store: () => Promise.resolve(state.kv ? denoKvStore(state.kv.kv) : null),
 		now: () => state.clock.now,
 	};
 	setSessionGuardPortsForTesting(ports);

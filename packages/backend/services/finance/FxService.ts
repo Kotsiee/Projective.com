@@ -20,6 +20,7 @@ import { isBearerAuthorised } from "../../core/bearer.ts";
 import { serverEnv } from "../../core/env.ts";
 import { answerOf, Uncached } from "../../core/cache.ts";
 import { bumpCacheVersion, cachedGlobal, cacheVersionTag } from "../../core/kv.ts";
+import type { StoreKey } from "../../core/shared-store.ts";
 import { getAnonClient, isSupabaseConfigured, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import {
@@ -47,11 +48,11 @@ import {
  * ## Caching
  *
  * A table is cached per base for {@link CACHE_TTL_MS} (15 minutes) through `cachedGlobal` (`kv.ts`),
- * in the order Decision #341, ruling E1 Q11 places it: **memory → Deno KV → `finance.fx_rates`**. A
- * memory hit answers at once, so a request (the 30 s poller's included) costs no KV read; a KV hit
- * fills memory for the rest of the table's TTL, so another isolate's read warms this one; a miss reads
- * the database ONCE per base however many requests wait on it (ruling E1 Q10), answers, and writes KV
- * without waiting. Without KV it is memory → database. The key carries the `fx` version
+ * in the order Decision #341, ruling E1 Q11 places it: **memory → the shared store →
+ * `finance.fx_rates`**. A memory hit answers at once, so a request (the 30 s poller's included) costs
+ * no store read; a store hit fills memory for the rest of the table's TTL, so another isolate's read
+ * warms this one; a miss reads the database ONCE per base however many requests wait on it (ruling E1
+ * Q10), answers, and writes the store without waiting. Without a store it is memory → database. The key carries the `fx` version
  * ({@link FX_VERSION}), which {@link FxService.invalidate} bumps after the feed records new rates, so
  * every isolate re-reads within a second; a write made outside the service (the seed, the SQL console)
  * is covered by the TTL alone.
@@ -101,7 +102,7 @@ const KV_PREFIX = ["finance", "fx", "table"] as const;
 const FX_VERSION = ["fx"] as const;
 
 /** The cache key of `base`'s table: the prefix, the base and the `fx` version as it stands. */
-async function tableKey(base: string): Promise<Deno.KvKey> {
+async function tableKey(base: string): Promise<StoreKey> {
 	return [...KV_PREFIX, base, await cacheVersionTag(FX_VERSION)];
 }
 // #endregion
@@ -349,7 +350,7 @@ function refreshResult(answer: FxRecordAnswer, named: readonly string[]): FxRefr
 export class FxService {
 	/**
 	 * The current rate table for `base` (defaults to the platform base), cached for 15 minutes in
-	 * memory and KV (see "Caching" above).
+	 * memory and the shared store (see "Caching" above).
 	 *
 	 * Total: a read that fails yields a table that converts nothing rather than an error, so a caller
 	 * never has to branch on "did FX work" — only on whether an individual pair resolved. That table is

@@ -174,6 +174,7 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("DENO_ENV", "config", HOSTED),
 	app("APP_URL", "url", HOSTED),
 	app("PORT", "config"),
+	app("SHARED_STORE_URL", "secret"),
 
 	// Supabase
 	app("SUPABASE_URL", "url", ALL),
@@ -312,6 +313,7 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	tool("PROBES_DB_CONTAINER", "config", "development"),
 	tool("SMOKE_DB_CONTAINER", "config", "development"),
 	tool("STRIPE_MOCK_URL", "url", "development"),
+	tool("SHARED_STORE_TEST_URL", "url", "development"),
 	...E2E_VARIABLES.map((name) => tool(name, "config", "development")),
 
 	// Planned: each flips to live in the change that builds it

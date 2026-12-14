@@ -7,6 +7,10 @@ import { assertStripeKeyAllowed } from "@server/services/finance/PaymentBackendS
 import { assertVaultKeyAllowed } from "@server/services/integrations/token-vault.ts";
 import { warnIfLinkReputationOff } from "@server/services/files/link-reputation.ts";
 import { reportDataSourcesAtBoot } from "@projective/backend/core/data-source.ts";
+import { honoApiMount } from "@features/http/core/fresh-mount.ts";
+import { loadApiApp } from "@features/http/core/hono-app.ts";
+import { HONO_API_PREFIXES } from "@features/http/core/api-prefixes.ts";
+import { API_MIDDLEWARE_FILES, API_ROUTE_FILES } from "@features/http/core/api-route-files.ts";
 
 // Populate Deno.env from the workspace `.env` before any route/service resolves the Environment
 // Variable Contract (packages/backend/core/env.ts). Without this the server only sees vars already
@@ -33,7 +37,10 @@ reportDataSourcesAtBoot();
  *                             under `deno task dev` (IS_DEV), where Vite rewrites the HTML
  *   2. staticFiles()        — serve /static assets
  *   3. trailingSlashes()    — canonical URLs (no trailing slash)
- *   4. fsRoutes()           — file-system routing over ./routes
+ *   4. honoApiMount()       — an `/api` path under HONO_API_PREFIXES is served by the Hono layer
+ *                             (features/http/core/, Decision #756, RT5) over the same route files and
+ *                             `_middleware.ts` chain; every other request goes on to Fresh unchanged
+ *   5. fsRoutes()           — file-system routing over ./routes
  *
  * Auth guarding is NOT global — it is scoped to `routes/(dashboard)/_middleware.ts` so public
  * routes (marketing, auth, and the [handle] profile namespace) stay reachable without a session.
@@ -43,4 +50,9 @@ export const app = new App<State>()
 	.use(compression({ development: IS_DEV }))
 	.use(staticFiles())
 	.use(trailingSlashes("never"))
+	.use(honoApiMount({
+		load: () => loadApiApp({ routes: API_ROUTE_FILES, middlewares: API_MIDDLEWARE_FILES }),
+		prefixes: HONO_API_PREFIXES,
+		development: IS_DEV,
+	}))
 	.fsRoutes();

@@ -27,11 +27,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 	"apps/web/utils/app-env.ts": "CFG1 (a direct env read)",
 	"apps/web/utils/csp.ts": "CFG1 (a direct env read)",
 	"apps/web/utils/client-key.ts": "OPS8 (Deno.Addr)",
-	"packages/backend/core/kv.ts": "RT2 (Deno KV)",
-	"packages/backend/services/auth/session-guard.ts": "RT2 (Deno.Kv types)",
-	"packages/backend/services/explore/similarity-cache.ts": "RT2 (Deno.KvKey)",
-	"packages/backend/services/finance/FxService.ts": "RT2 (Deno.KvKey)",
-	"packages/backend/services/search/EmbeddingBackendService.ts": "RT2 (Deno.Kv types)",
+	"packages/backend/core/shared-store-deno-kv.ts": "RT11 (the Deno KV adapter; Decision #757)",
 	"packages/backend/services/media/pipeline.ts": "RT7 (the decoder Worker's sandbox)",
 };
 // #endregion

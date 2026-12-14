@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { type Browser, type BrowserContext, chromium, type Page } from "npm:playwright-core@1.56.1";
+import { runWithInput } from "./command.testing.ts";
 
 /**
  * billing.spec — the business Billing module's acceptance journeys (work order BU3, Decision #247),
@@ -52,30 +53,21 @@ async function password(): Promise<string> {
 
 /** Run SQL as postgres in the local Supabase container; the tuples-only output lines. */
 async function sql(text: string): Promise<string[]> {
-	const child = new Deno.Command(DOCKER, {
-		args: [
-			"exec",
-			"-i",
-			CONTAINER,
-			"psql",
-			"-U",
-			"postgres",
-			"-d",
-			"postgres",
-			"-v",
-			"ON_ERROR_STOP=1",
-			"-qAt",
-		],
-		stdin: "piped",
-		stdout: "piped",
-		stderr: "piped",
-	}).spawn();
-	const writer = child.stdin.getWriter();
-	await writer.write(new TextEncoder().encode(text));
-	await writer.close();
-	const out = await child.output();
-	if (!out.success) throw new Error(`psql failed: ${new TextDecoder().decode(out.stderr)}`);
-	return new TextDecoder().decode(out.stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	const out = await runWithInput(DOCKER, [
+		"exec",
+		"-i",
+		CONTAINER,
+		"psql",
+		"-U",
+		"postgres",
+		"-d",
+		"postgres",
+		"-v",
+		"ON_ERROR_STOP=1",
+		"-qAt",
+	], text);
+	if (!out.success) throw new Error(`psql failed: ${out.stderr}`);
+	return out.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
 const HELIA = "(select id from org.business_profiles where slug = 'heliafinance')";

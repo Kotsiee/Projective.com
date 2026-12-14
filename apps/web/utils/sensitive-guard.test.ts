@@ -48,7 +48,7 @@ function ports(ageSeconds: number, live: "live" | "revoked" = "live") {
 			}),
 		isLive: () => Promise.resolve(live),
 		windowMinutes: () => Promise.resolve(10),
-		kv: () => Promise.resolve(null),
+		store: () => Promise.resolve(null),
 	});
 }
 // #endregion
@@ -154,7 +154,7 @@ Deno.test("requireSensitive: a factorless person goes on only where the action a
 			}),
 		isLive: () => Promise.resolve("live"),
 		windowMinutes: () => Promise.resolve(10),
-		kv: () => Promise.resolve(null),
+		store: () => Promise.resolve(null),
 	});
 	const factorless: UserContext = { ...member, twoStep: false };
 	try {
