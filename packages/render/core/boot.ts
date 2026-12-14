@@ -2,7 +2,9 @@
  * The client boot module of the page and island layer (Decision #756 (C)(3), (E)(a); RT9). The boot
  * script the server writes at the end of `<body>` imports `boot` from here and every island the page
  * rendered, then calls `boot(islands, props)`. `boot` finds each root island in the server HTML,
- * rebuilds its props and slots, and mounts it with Preact's public `hydrate()`:
+ * rebuilds its props and slots, and mounts it with Preact's public `render()`, as Fresh's reviver
+ * does, so an island's first render in the browser repairs whatever its server HTML differs in
+ * (Decision #760 (c)):
  *
  * - An island is the range between `<!--pj:island:<name>:<index>:<key>-->` and `<!--/pj:island-->`.
  *   It mounts into a range root: a stand-in parent exposing only the members Preact reads on a render
@@ -13,8 +15,9 @@
  *   handed to the island as that prop, so it is part of the island's own tree.
  * - Each island mounts in its own task, as Fresh's reviver defers its mounts.
  *
- * `globalThis.__pjMount = "render"`, set before the page's scripts run, mounts with `render()`
- * instead, for the hydration walk to compare the two DOMs over the same URL;
+ * `globalThis.__pjMount = "hydrate"`, set before the page's scripts run, mounts with `hydrate()`
+ * instead, for the hydration walk to measure what `hydrate()` would keep over the same URL. It
+ * becomes the default once the walk finds no difference (#760 (c));
  * `globalThis.__pjBoot` counts the islands found and mounted.
  *
  * The module also installs the client half of the rules Fresh applies to every vnode: `<img>` and
@@ -275,7 +278,7 @@ export function boot(registry: Readonly<Record<string, ComponentType>>, propsJso
 	const found: Found = { roots: [], slots: new Map() };
 	discover(document.body, found, [], []);
 	const reader: Reader = { registry, props, slots: found.slots };
-	const mount = (globalThis as { __pjMount?: string }).__pjMount === "render" ? render : hydrate;
+	const mount = (globalThis as { __pjMount?: string }).__pjMount === "hydrate" ? hydrate : render;
 	marks.islands = found.roots.length;
 
 	for (const root of found.roots) {

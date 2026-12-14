@@ -487,8 +487,8 @@ export interface KnownDelta {
 /**
  * The differences RT9 found beyond (G)(4)(a)'s four, all from `precompile`: Fresh writes a
  * precompiled element straight into a string, and neither its attribute writer nor its
- * `options.vnode` rules see it as a vnode. Each awaits the owner's ruling, so a line they explain is
- * counted under its name, not passed as equal.
+ * `options.vnode` rules see it as a vnode. The owner accepted all six (Decision #760 (a)); a line
+ * they explain is still counted under its name, not passed as equal.
  */
 export const KNOWN_DELTAS: readonly KnownDelta[] = [
 	{

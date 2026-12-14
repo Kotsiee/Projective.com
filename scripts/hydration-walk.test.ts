@@ -11,6 +11,8 @@ test("hydration-walk: --own is required and the default walk is ten routes, five
 	assertEquals(flags.signedIn.length, 5);
 	assertEquals(flags.persona, "marisdelacroix");
 	assertEquals(flags.fresh, null);
+	assertEquals(flags.hydrateGate, false);
+	assertEquals(parseFlags(["--own", "http://127.0.0.1:13912", "--hydrate-gate"]).hydrateGate, true);
 });
 
 test("hydration-walk: a named route replaces the default ten, and a bad flag is refused", () => {
@@ -91,9 +93,9 @@ test("hydration-walk: equal mounts, Fresh's listeners and no new console error p
 });
 
 test("hydration-walk: an unmounted island, a lost listener and a new console error each fail", () => {
-	const hydrated = snapshot([island("Nav", "<nav>a</nav>", {})], ["TypeError: x is undefined"], 0);
+	const served = snapshot([island("Nav", "<nav>a</nav>", {})], ["TypeError: x is undefined"], 0);
 	const fresh = { ...snapshot([island("Nav", "<nav>a</nav>")]), boot: null };
-	const result = judge("/", "guest", hydrated, snapshot([island("Nav", "<nav>a</nav>")]), fresh);
+	const result = judge("/", "guest", served, snapshot([island("Nav", "<nav>a</nav>")]), fresh);
 	assertEquals(result.failures.length, 3);
 	assert(result.failures[0].includes("never mounted"));
 	assert(result.failures[1].includes("click 1 → 0"));

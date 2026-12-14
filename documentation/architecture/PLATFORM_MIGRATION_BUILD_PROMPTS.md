@@ -8,7 +8,7 @@
 >
 > **Verified against code 2026-12-13 at `30759819`.** 3 open, 9 done (RT1, RT2, RT3,
 > RT4, RT5, RT6, RT7, RT8, RT9; §0.0). Runnable now: RT10's step 1; its staging flip waits on
-> OPS7 and on the owner's rulings #760 (a)–(c).
+> OPS7 (the owner ruled #760's three flags on 2026-12-14).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -35,7 +35,7 @@ so each can be rolled back on its own.
 | RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `85a27c76` | `e0dcc362` |
 | RT5 | Hono serves every `/api` route inside today's server over the same handler files and `_middleware.ts` chain: `apps/web/features/http/core/` (route table, ctx adapter, Fresh mount; `HONO_API_PREFIXES = ["/api/"]`), `deno task api:parity` with a signed Stripe replay (#756 (C)(2)) | `4ec9edc6` (the layer `fd4159b0`; one commit per domain, `57e0f997`…`96160da1`) | `8a27ccf6` |
 | RT8 | Every script under `scripts/`, and the four a task runs from elsewhere, runs on Node through tsx and `scripts/script-runtime.ts`, whose `runCommand` keeps `Deno.Command` on Deno until RT11 (#756 (E)(g)). Every deno task has a `package.json` script of the same name; `test:unit` and `test:e2e*` run under Vitest on Node (`--mode e2e` for the browser specs). Every test file loads on Node 26 except Fresh's importers (RT10) and `kv.test.ts` (RT11): `vitest.setup.ts` (a `file:` fetch, `globalThis` events, Web Storage, alias resolution), `sourceModule` in `@projective/testing` for source-rewriting helpers, and bare specifiers pinned in `package.json`, axe-core as a test-only devDependency (#756 (h)) | `bc858b1a`, `14420b81` | `488966fb` |
-| RT9 | The page and island layer, built beside Fresh behind the build switch `PAGE_RENDERER` (default `fresh`, so a default build is byte-identical to one from before, its build id aside): `@projective/render` (a facade with Fresh's app-facing names, the renderer in Fresh's layout order, comment-range island markers, Fresh's MIT serialiser adapted, the boot module, the Vite plugin `projectiveIslands()`) and `apps/web/server.ts` (one Hono app over `/api` and the pages). `deno task page:parity`: 405 cases, none differing beyond six named deltas (#760 (a)), own's JS 1.8% smaller. `deno task hydration:walk`: on ten routes every island mounts, with Fresh's listeners and console, and `hydrate()` keeps three kinds of server/client mismatch (#760 (c)) (#760) | `cc8eb05f` | `8b306df6` |
+| RT9 | The page and island layer, built beside Fresh behind the build switch `PAGE_RENDERER` (default `fresh`, so a default build is byte-identical to one from before, its build id aside): `@projective/render` (a facade with Fresh's app-facing names, the renderer in Fresh's layout order, comment-range island markers, Fresh's MIT serialiser adapted, the boot module, the Vite plugin `projectiveIslands()`) and `apps/web/server.ts` (one Hono app over `/api` and the pages). `deno task page:parity`: 405 cases, none differing beyond six named deltas (#760 (a)), own's JS 1.8% smaller. `deno task hydration:walk`: on ten routes every island mounts, with Fresh's listeners and console, and islands mount with `render()`, as Fresh does, because `hydrate()` keeps three kinds of server/client mismatch (#760 (c), ruled) (#760) | `cc8eb05f` | `8b306df6` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -59,7 +59,7 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 
 | Lane     | Prompt   | Holds                                                                                                  | When                                                                                                                                                                                                                         |
 | :------- | :------- | :----------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Render   | **RT10** | The 114 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | Now for step 1 (RT9 met, `cc8eb05f`). The staging flip needs OPS7 (staging must exist) and the owner's rulings on #760 (a)–(c); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
+| Render   | **RT10** | The 114 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | Now for step 1 (RT9 met, `cc8eb05f`). The staging flip needs OPS7 (staging must exist; #760's flags are ruled); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
 | Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT10 (RT1–RT9 met) and OPS7.                                                                                                                                                                   |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
@@ -74,7 +74,7 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
    wrapper element would have needed 58 child selectors in 30 files fixed, 148 `:empty` uses and
    158 universal or structural selectors checked, and in the spike it broke a section of
    `/explore`. RT9's parity harness accepts the four serialisation deltas the server's HTML shows
-   once JSX leaves `precompile` ((G)(4)(a)), and names six more it found, which wait on the owner
+   once JSX leaves `precompile` ((G)(4)(a)), and six more it found, which the owner accepted
    (#760 (a)).
 3. **RT10: the renderer flip in production.** Staging first, with the parity numbers in; production
    only on your word. Still on Deno.
@@ -176,9 +176,9 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 ### RT10 — The renderer flips, client navigation moves, and Fresh leaves the tree
 
 > **Status 2026-12-14:** open; RT9 met (`cc8eb05f`), so step 1 is runnable. Its staging flip (step
-> 2) also waits on OPS7 and on the owner's rulings #760 (a)–(c): six more serialisation deltas,
-> Fresh's ancestor stamping, and how islands mount (`hydrate()` keeps three kinds of server/client
-> mismatch that Fresh's `render()` repairs). Its production flip waits on the owner (§0.3 3). On
+> 2) also waits on OPS7. The owner ruled #760's three flags on 2026-12-14: the six serialisation
+> deltas are accepted, own drops Fresh's ancestor stamping, and islands mount with `render()`, as
+> Fresh does. Its production flip waits on the owner (§0.3 3). On
 > Node, 40 test files do not load because `fresh` is in their import graph (RT8, measured on Node
 > 26.15 at `14420b81`); removing Fresh is what loads them, and `npm run test:unit` shows it.
 

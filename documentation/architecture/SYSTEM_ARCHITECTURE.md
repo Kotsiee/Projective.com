@@ -70,8 +70,9 @@
     `<template id="pj-slot-…">`.
   - **Islands boot from one module per page.** The page's boot module lists only the islands that
     rendered. Props travel in Fresh's serialiser format, adapted with its MIT notice
-    (`core/serialize.ts`). The boot module mounts each range with `hydrate()` over a root fragment
-    (`core/boot.ts`).
+    (`core/serialize.ts`). The boot module mounts each range with `render()` over a root fragment,
+    as Fresh does (`core/boot.ts`, Decision #760 (c)). `hydrate()` waits until the hydration walk
+    finds no server/client difference.
   - **The Vite plugin is `projectiveIslands()` (`/vite`).** It owns:
     - island discovery: `discoverIslands`, `isDevToolsIsland` and `normalizeModuleIds` moved in,
       and Fresh's build reads the same list;
@@ -84,7 +85,7 @@
     page route of each, guest and signed in, and diffs the answers. `deno task hydration:walk`
     loads routes in Chromium. It checks that every island mounts, that the listeners and console
     errors match Fresh's, and where the DOM after `hydrate()` differs from the DOM after
-    `render()` (three kinds today, Decision #760 (c)).
+    `render()` (three kinds today, Decision #760 (c)); `--hydrate-gate` makes any of them fail it.
 - **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
   `@projective/ui/layout` · `/navigation` · `/fields` · `/display` · `/feedback` · `/overlay` ·

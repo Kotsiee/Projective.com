@@ -5,21 +5,24 @@
  * Fresh.
  *
  * Each route is loaded three times. Twice from the own server: once as served, where the boot module
- * mounts every island with Preact's `hydrate()`, and once with `globalThis.__pjMount = "render"`
- * set before any page script runs, where it mounts with `render()`. And once from the Fresh server when `--fresh` names one. Then, per page:
+ * mounts every island with Preact's `render()`, as Fresh does (Decision #760 (c)), and once with
+ * `globalThis.__pjMount = "hydrate"` set before any page script runs, where it mounts with
+ * `hydrate()`. And once from the Fresh server when `--fresh` names one. Then, per page:
  * - every island range the server wrote was mounted (the boot module's `__pjBoot` counts);
- * - each island's DOM after `hydrate()` equals its DOM after `render()`. `hydrate()` keeps whatever
- *   the server wrote where the client would write something else; `render()` repairs it. So a
- *   difference is a server/client mismatch that today's Fresh, which mounts with `render()`, hides.
- *   Three differences are excused, because they change nothing a reader or a script sees: attributes
- *   compare in name order (`render()` drops an attribute the server wrote in another case,
- *   `tabindex` for `tabIndex`, and adds it back last), a `style` attribute compares as the browser
- *   parses it (the server writes `--x:1`, the browser `--x: 1`), and `data-frsh-key`, Fresh's key
- *   marker that nothing reads under `own` (RT10 retires it), is dropped. A mismatch whose two sides differ only in an id's number is reported as an id mismatch;
  * - each island carries the event listeners it carries under Fresh, counted per element by wrapping
  *   `EventTarget.prototype.addEventListener` before any page script runs: an island that mounted but
  *   wired nothing would show here;
- * - no console error or uncaught exception that the same page under Fresh does not also raise.
+ * - no console error or uncaught exception that the same page under Fresh does not also raise;
+ * - and, measured apart, where each island's DOM after `hydrate()` differs from its DOM as served.
+ *   `hydrate()` keeps whatever the server wrote where the client would write something else;
+ *   `render()` repairs it. So a difference is a server/client mismatch that `render()` hides, and
+ *   `hydrate()` becomes the default only once there are none (#760 (c)). Three differences are
+ *   excused, because they change nothing a reader or a script sees: attributes compare in name
+ *   order (`render()` drops an attribute the server wrote in another case, `tabindex` for
+ *   `tabIndex`, and adds it back last), a `style` attribute compares as the browser parses it (the
+ *   server writes `--x:1`, the browser `--x: 1`), and `data-frsh-key`, Fresh's key marker that
+ *   nothing reads under `own` (RT10 retires it), is dropped. A difference whose two sides differ
+ *   only in an id's number is reported as an id mismatch.
  *
  * No write leaves the browser: every request to `/api` other than a GET is aborted.
  *
@@ -31,12 +34,14 @@
  * - `--signed-in <path>`, repeatable: routes walked as `--as`.
  * - `--as <handle>`: the seed persona (default `marisdelacroix`).
  * - `--chromium <path>`: the browser (else `E2E_CHROMIUM`, else Playwright's own).
+ * - `--hydrate-gate`: a `hydrate()` difference fails the walk too, the gate for making `hydrate()`
+ *   the default.
  *
  * The sign-in is the e2e specs' (`POST /api/auth/login` with Cloudflare's Turnstile test token; the
  * local GoTrue runs the always-pass test secret, #447), and the password is Seed.md's unless
  * `E2E_PASSWORD` is set. The report is `apps/web/_fresh/parity/hydration.json`; exit 0 when every
- * route passes with no mismatch, 1 when one fails or has a mismatch, 2 on a bad flag or a browser or
- * server that is not there.
+ * route passes, 1 when one fails (or, under `--hydrate-gate`, has a `hydrate()` difference), 2 on a
+ * bad flag or a browser or server that is not there.
  *
  * Reach (the deno task's grant): it reads the checkout and the environment, writes the report, talks
  * to the two local servers, and starts Chromium.
@@ -73,6 +78,8 @@ interface Flags {
 	signedIn: string[];
 	persona: string;
 	chromium: string | null;
+	/** A `hydrate()` difference fails the walk. */
+	hydrateGate: boolean;
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -95,6 +102,7 @@ export function parseFlags(args: readonly string[]): Flags {
 	const signedIn: string[] = [];
 	let persona = "marisdelacroix";
 	let browser: string | null = process.env.E2E_CHROMIUM ?? null;
+	let hydrateGate = false;
 	for (let i = 0; i < args.length; i++) {
 		const flag = args[i];
 		const value = () => {
@@ -108,6 +116,7 @@ export function parseFlags(args: readonly string[]): Flags {
 		else if (flag === "--signed-in") signedIn.push(value());
 		else if (flag === "--as") persona = value();
 		else if (flag === "--chromium") browser = value();
+		else if (flag === "--hydrate-gate") hydrateGate = true;
 		else throw new Error(`unknown flag ${flag}`);
 	}
 	if (own === null) {
@@ -125,6 +134,7 @@ export function parseFlags(args: readonly string[]): Flags {
 		signedIn: custom ? signedIn : SIGNED_IN_ROUTES,
 		persona,
 		chromium: browser,
+		hydrateGate,
 	};
 }
 
@@ -244,7 +254,7 @@ function snapshotInPage(): Omit<PageSnapshot, "errors"> {
 
 // #region Walk
 
-/** Mount mode: as served (`hydrate()`), or `render()` for the comparison. */
+/** Mount mode: as served (`render()`), or `hydrate()` to measure what it would keep. */
 type Mode = "hydrate" | "render";
 
 /** The text of a console error or uncaught exception, numbers and origins masked to compare. */
@@ -266,7 +276,7 @@ async function load(
 	});
 	page.on("pageerror", (error) => errors.push(`uncaught: ${error.message}`));
 	try {
-		if (mode === "render") await page.addInitScript(`globalThis.__pjMount = "render";`);
+		if (mode === "hydrate") await page.addInitScript(`globalThis.__pjMount = "hydrate";`);
 		await page.goto(new URL(path, base).href, { waitUntil: "load", timeout: 120_000 });
 		if (own) {
 			await page.waitForFunction(
@@ -307,7 +317,7 @@ function tokens(html: string): string[] {
 /** Two sides equal once every number that ends an id-like token (`autocomplete-1281`) is masked. */
 const ID_NUMBER = /\b([A-Za-z][\w]*-)\d+\b/g;
 
-/** One way an island's DOM after `hydrate()` differs from its DOM after `render()`. */
+/** One way an island's DOM after `hydrate()` differs from its DOM as served, after `render()`. */
 export interface Mismatch {
 	island: string;
 	/** `id` when only an id's number differs, else `dom`. */
@@ -335,58 +345,61 @@ interface RouteResult {
 	listeners: { own: number; fresh: number | null };
 	/** Mounting, listener and console failures. */
 	failures: string[];
-	/** Where `hydrate()` kept the server's DOM and `render()` would have repaired it. */
+	/** Where `hydrate()` would keep the server's DOM that `render()`, as served, repairs. */
 	mismatches: Mismatch[];
 }
 
-/** Compare one route's three loads. */
+/**
+ * Compare one route's three loads: the own page as served (judged), the same page mounted with
+ * `hydrate()` (measured against it), and Fresh's (the oracle for listeners and console errors).
+ */
 export function judge(
 	path: string,
 	identity: string,
+	served: PageSnapshot,
 	hydrated: PageSnapshot,
-	rendered: PageSnapshot,
 	fresh: PageSnapshot | null,
 ): RouteResult {
 	const failures: string[] = [];
-	const boot = hydrated.boot;
+	const boot = served.boot;
 	if (boot === null) {
 		failures.push("no boot module ran: is this server built with PAGE_RENDERER=own?");
 	} else if (boot.mounted < boot.islands) {
 		failures.push(`${boot.islands - boot.mounted} of ${boot.islands} islands never mounted`);
 	}
-	if (hydrated.islands.length !== rendered.islands.length) {
+	if (hydrated.islands.length !== served.islands.length) {
 		failures.push(
-			`hydrate() kept ${hydrated.islands.length} island ranges, render() ${rendered.islands.length}`,
+			`hydrate() kept ${hydrated.islands.length} island ranges, render() ${served.islands.length}`,
 		);
 	}
 	const found: Mismatch[] = [];
-	for (let i = 0; i < Math.min(hydrated.islands.length, rendered.islands.length); i++) {
-		const [h, r] = [hydrated.islands[i], rendered.islands[i]];
-		if (h.html !== r.html) found.push(...mismatches(`${h.name} #${i}`, h.html, r.html));
+	for (let i = 0; i < Math.min(hydrated.islands.length, served.islands.length); i++) {
+		const [h, r] = [hydrated.islands[i], served.islands[i]];
+		if (h.html !== r.html) found.push(...mismatches(`${r.name} #${i}`, h.html, r.html));
 	}
 	const total = (listeners: Record<string, number>) =>
 		Object.values(listeners).reduce((n, v) => n + v, 0);
 	if (fresh !== null) {
-		if (fresh.islands.length === hydrated.islands.length && fresh.islands.length > 0) {
+		if (fresh.islands.length === served.islands.length && fresh.islands.length > 0) {
 			for (let i = 0; i < fresh.islands.length; i++) {
-				const [f, o] = [fresh.islands[i], hydrated.islands[i]];
+				const [f, o] = [fresh.islands[i], served.islands[i]];
 				const diff = listenerDiff(f.listeners, o.listeners);
 				if (f.name !== o.name) {
 					failures.push(`island #${i}: ${f.name} under Fresh, ${o.name} under own`);
 				} else if (diff.length > 0) failures.push(`${o.name} #${i}: listeners ${diff.join(", ")}`);
 			}
 		} else {
-			const diff = listenerDiff(fresh.bodyListeners, hydrated.bodyListeners);
+			const diff = listenerDiff(fresh.bodyListeners, served.bodyListeners);
 			if (diff.length > 0) {
 				failures.push(`page listeners (Fresh's ranges are not comparable): ${diff.join(", ")}`);
 			}
 		}
 		const known = new Set(fresh.errors.map(errorKey));
-		for (const error of hydrated.errors) {
+		for (const error of served.errors) {
 			if (!known.has(errorKey(error))) failures.push(`console: ${error.slice(0, 300)}`);
 		}
 	} else {
-		for (const error of hydrated.errors) failures.push(`console: ${error.slice(0, 300)}`);
+		for (const error of served.errors) failures.push(`console: ${error.slice(0, 300)}`);
 	}
 	return {
 		path,
@@ -394,7 +407,7 @@ export function judge(
 		islands: boot?.islands ?? 0,
 		mounted: boot?.mounted ?? 0,
 		listeners: {
-			own: total(hydrated.bodyListeners),
+			own: total(served.bodyListeners),
 			fresh: fresh ? total(fresh.bodyListeners) : null,
 		},
 		failures,
@@ -482,12 +495,12 @@ async function main(): Promise<number> {
 			const own = await contextFor(browser, flags.own, persona);
 			const fresh = flags.fresh ? await contextFor(browser, flags.fresh, persona) : null;
 			for (const path of paths) {
+				const served = await load(own, flags.own, path, "render", true);
 				const hydrated = await load(own, flags.own, path, "hydrate", true);
-				const rendered = await load(own, flags.own, path, "render", true);
 				const oracle = fresh && flags.fresh
-					? await load(fresh, flags.fresh, path, "hydrate", false)
+					? await load(fresh, flags.fresh, path, "render", false)
 					: null;
-				const result = judge(path, identity, hydrated, rendered, oracle);
+				const result = judge(path, identity, served, hydrated, oracle);
 				results.push(result);
 				const listeners = result.listeners.fresh === null
 					? `${result.listeners.own} listeners`
@@ -497,7 +510,7 @@ async function main(): Promise<number> {
 				console.log(
 					`${verdict.padEnd(5)} ${identity} ${path} · ` +
 						`${result.mounted}/${result.islands} islands mounted · ${listeners} · ` +
-						`${result.mismatches.length} hydrate/render mismatches (${ids} id)`,
+						`${result.mismatches.length} hydrate() differences (${ids} id)`,
 				);
 				for (const failure of result.failures) console.log(`      ${failure}`);
 				for (const m of result.mismatches) {
@@ -520,13 +533,13 @@ async function main(): Promise<number> {
 		console.log(
 			`hydration:walk: ${results.length} routes · ${
 				results.length - failed - differ
-			} ok · ${differ} with mismatches · ` +
-				`${failed} fail · ${all.length} mismatches (${
+			} ok · ${differ} with hydrate() differences · ` +
+				`${failed} fail · ${all.length} hydrate() differences (${
 					all.filter((m) => m.kind === "id").length
 				} id) in ` +
 				`${[...islands].join(", ") || "no island"} · ${REPORT}`,
 		);
-		return failed + differ > 0 ? 1 : 0;
+		return failed + (flags.hydrateGate ? differ : 0) > 0 ? 1 : 0;
 	} catch (err) {
 		console.error(`hydration:walk: ${(err as Error).message}`);
 		return 2;
