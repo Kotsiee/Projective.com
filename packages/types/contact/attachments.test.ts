@@ -91,15 +91,20 @@ test("classifyContactBytes: the bytes decide, not the name", () => {
 		ok: true,
 		mime: "application/pdf",
 	});
-	assertFalse(
-		classifyContactBytes(sniffBytes(pdf), "image/png", pdf).ok,
-		"an unrecognised format must match its declaration",
-	);
+	// The shared sniffer knows a PDF (T&S SN2), so its bytes decide whatever the name says.
+	assertEquals(classifyContactBytes(sniffBytes(pdf), "image/png", pdf), {
+		ok: true,
+		mime: "application/pdf",
+	});
 	const text = ascii("Steps to reproduce:\n1. Sign in\n2. Open /wallet\n");
 	assertEquals(classifyContactBytes(sniffBytes(text), "text/plain", text), {
 		ok: true,
 		mime: "text/plain",
 	});
+	assertFalse(
+		classifyContactBytes(sniffBytes(text), "image/png", text).ok,
+		"an unrecognised format must match its declaration",
+	);
 	const binary = new Uint8Array([0x00, 0x01, 0x02, 0xff, 0xfe]);
 	const unknown = classifyContactBytes(sniffBytes(binary), "text/plain", binary);
 	assert(!unknown.ok && !unknown.hostile, "unknown bytes are refused, not called hostile");

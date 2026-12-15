@@ -132,8 +132,32 @@ export function ChecklistRow({ href, title, subtitle, done, meta, action, icon, 
 			action ? h("span", { class: "ui-checklist-row__action" }, action) : null]) : null,
 		href ? h("i", { class: "ui-icon ui-checklist-row__chevron", "data-icon": "chevron-right", "aria-hidden": "true" }) : null]);
 }
-export function ProgressStrip({ value, title, figure, meta = [], next, onOpen, openLabel, expanded, end, id, class: cls }) {
+function NextText({ next }) {
+	return h(Fragment, null, [
+		h(MetaLine, { as: "span", class: "ui-progress-strip__next-text", items: [
+			{ text: "Next: " + next.label, node: h("span", { class: "ui-progress-strip__next-label" }, [h("span", { class: "ui-progress-strip__next-lead" }, "Next:"), " ", next.label]) },
+			next.meta ? { text: next.meta, tabular: true } : null] }),
+		h("i", { class: "ui-icon", "data-icon": "arrow-right", "aria-hidden": "true" })]);
+}
+// The split layout (Decision #690): segment A, the measure, is one button that opens the breakdown;
+// segment B is the next step's link.
+function SplitStrip({ value, title, figure, facts, next, end, openLabel, expanded, density, id, class: cls }) {
+	return h("div", { id, class: ["ui-progress-strip", "ui-progress-strip--split", density === "compact" ? "ui-progress-strip--compact" : "", cls || ""].filter(Boolean).join(" ") }, [
+		h("button", { type: "button", class: "ui-progress-strip__segment ui-progress-strip__segment--open", "aria-haspopup": "dialog", "aria-expanded": expanded ? "true" : "false" }, [
+			h("span", { class: "ui-progress-strip__ring", "aria-hidden": "true", "data-value": value }),
+			h(MetaLine, { as: "span", class: "ui-progress-strip__measure", items: [
+				{ text: title, node: h("span", { class: "ui-progress-strip__title" }, title) },
+				figure ? { text: figure, node: h("span", { class: "ui-progress-strip__figure" }, figure) } : null,
+				...facts] }),
+			openLabel ? h("span", { class: "ui-visually-hidden" }, ". " + openLabel) : null]),
+		next
+			? h("a", { class: "ui-progress-strip__segment ui-progress-strip__segment--next", href: next.href }, h(NextText, { next }))
+			: end ? h("span", { class: "ui-progress-strip__segment ui-progress-strip__segment--end" }, end) : null]);
+}
+export function ProgressStrip(props) {
+	const { value, title, figure, meta = [], next, onOpen, openLabel, expanded, end, id, class: cls } = props;
 	const facts = meta.filter((m) => typeof m === "string" && m.length > 0);
+	if (props.layout === "split") return h(SplitStrip, { ...props, facts });
 	const heading = [h("span", { class: "ui-progress-strip__title" }, title), figure ? h("span", { class: "ui-progress-strip__figure" }, figure) : null];
 	return h("div", { id, class: ["ui-progress-strip", onOpen ? "" : "ui-progress-strip--static", cls || ""].filter(Boolean).join(" ") }, [
 		h("span", { class: "ui-progress-strip__ring", "aria-hidden": "true", "data-value": value }),
@@ -144,11 +168,7 @@ export function ProgressStrip({ value, title, figure, meta = [], next, onOpen, o
 				: h("span", { class: "ui-progress-strip__label" }, heading),
 			facts.length ? h(MetaLine, { as: "span", class: "ui-progress-strip__meta", items: facts }) : null]),
 		next
-			? h("a", { class: "ui-progress-strip__next", href: next.href }, [
-				h(MetaLine, { as: "span", class: "ui-progress-strip__next-text", items: [
-					{ text: "Next: " + next.label, node: h("span", { class: "ui-progress-strip__next-label" }, [h("span", { class: "ui-progress-strip__next-lead" }, "Next:"), " ", next.label]) },
-					next.meta ? { text: next.meta, tabular: true } : null] }),
-				h("i", { class: "ui-icon", "data-icon": "arrow-right", "aria-hidden": "true" })])
+			? h("a", { class: "ui-progress-strip__next", href: next.href }, h(NextText, { next }))
 			: end ? h("span", { class: "ui-progress-strip__end" }, end) : null]);
 }
 export function ActionMenu({ trigger, model, "aria-label": label }) {

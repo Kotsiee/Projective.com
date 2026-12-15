@@ -24,6 +24,7 @@ function offer(over: Partial<CohortOffer> = {}): CohortOffer {
 		minSeats: 5,
 		enrolmentClosesAt: "2026-12-07T18:00:00.000Z",
 		cadence: "weekly",
+		chains: [],
 		...over,
 	};
 }

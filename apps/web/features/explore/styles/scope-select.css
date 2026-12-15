@@ -44,6 +44,30 @@
 }
 
 /*
+ * The no-JavaScript paint (`name` given, the island not yet mounted): a native select of the same
+ * scopes, dressed as the trigger, with the trigger's caret laid over its end. `field-sizing` holds it
+ * to the picked label where the browser has it, so the mounted trigger takes the same width.
+ */
+.ex-scope--native {
+	display: inline-grid;
+	align-items: center;
+}
+
+.ex-scope__native {
+	grid-area: 1 / 1;
+	appearance: none;
+	field-sizing: content;
+	padding-inline-end: calc(var(--space-4) + var(--space-2) + var(--icon-2xs));
+}
+
+.ex-scope--native .ex-scope__caret {
+	grid-area: 1 / 1;
+	justify-self: end;
+	margin-inline-end: var(--space-4);
+	pointer-events: none;
+}
+
+/*
  * Body-portalled; `.ui-anchored` + `useEdgeDetection` own position and the stack's z-index, and
  * `.ui-menu-surface` the suggestion panel's glass (Decisions #356, #364). The options are
  * `.ui-menu-item` rows; the picked scope keeps the row tint.

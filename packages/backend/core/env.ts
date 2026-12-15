@@ -24,7 +24,9 @@
  * Environment Variable Contract and `.env.example` to the same manifest.
  */
 
+import { readFile } from "node:fs/promises";
 import process from "node:process";
+import { parse } from "@std/dotenv";
 import { isSchedulerBearer, manifestEntry } from "./env-manifest.ts";
 
 /**
@@ -43,6 +45,40 @@ function firstEnv(...names: string[]): string | undefined {
 	}
 	return undefined;
 }
+
+// #region [Env files]
+/** The env files a server entry loads at boot, in order: the first file to set a name wins. */
+export const ENV_FILES: readonly string[] = [".env.local", ".env"];
+
+/**
+ * Load each env file in `paths` (relative to the working directory) into the process environment,
+ * setting only the names the process does not already hold. The host's variables therefore win, then
+ * `.env.local`, then `.env`. This is `@std/dotenv`'s `load({ envPath, export: true })`, which Fresh's
+ * `main.ts` still calls, kept on either runtime for the `own` entry (Decision #756, RT11): its own
+ * `parse` reads each file, a missing file sets nothing, and any other read error is thrown. Its
+ * loaders call `Deno.*`, so the file is read through `node:fs`.
+ *
+ * Not `process.loadEnvFile`: on Deno 2.9.6 it overwrites a variable the process already holds (a
+ * `.env` would beat `dev:mock`'s `USE_MOCKS=true`), and Node's parser expands no `${VAR}`, which
+ * `parse` does. One trap is left in `parse`: an expansion naming a variable the file does not hold
+ * reads `Deno.env`, so on Node it throws at boot. No env file uses an expansion.
+ */
+export async function exportEnvFiles(paths: readonly string[] = ENV_FILES): Promise<void> {
+	for (const path of paths) {
+		let text: string;
+		try {
+			text = await readFile(path, "utf8");
+		} catch (error) {
+			if ((error as { code?: unknown }).code === "ENOENT") continue;
+			throw error;
+		}
+		for (const [name, value] of Object.entries(parse(text))) {
+			if (process.env[name] !== undefined) continue;
+			process.env[name] = value;
+		}
+	}
+}
+// #endregion
 
 /** The resolved server environment. Read via {@link serverEnv}. */
 export interface ServerEnv {

@@ -25,7 +25,8 @@ import { join } from "node:path";
  * `marisdelacroix` (Seed.md): start `web-catalogue-e2e` from `.claude/launch.json` (port 13217,
  * `CATALOGUE_BACKEND_LIVE=false`, so the Analytics and Clients reads answer their fixtures while every
  * listing write stays live), then `deno task test:e2e`. Each run creates two Session listings for the
- * persona; a `deno task db:reset` clears them.
+ * persona; a `deno task db:reset` clears them. The publication gate's screening is simulated clean
+ * (`pj.dev.moderation`), so the safety node's image engine need not be up.
  *
  * Environment: `E2E_BASE_URL` (default `http://localhost:13217`), `E2E_IDENTIFIER` (default the
  * persona's email), `E2E_PASSWORD` (default the shared dev password documented in Seed.md),
@@ -88,6 +89,9 @@ async function launch(): Promise<Browser> {
 /** A signed-in context for the persona, with the dev overrides the steps read preloaded. */
 async function signedIn(browser: Browser): Promise<BrowserContext> {
 	const context = await browser.newContext({ baseURL: BASE, viewport: VIEWPORT });
+	// The publication gate (#645) answers as the safety node would for a clean picture, so the
+	// showcase steps do not depend on the local node's image engine; a development server honours it.
+	await context.addCookies([{ name: "pj.dev.moderation", value: "clean", url: BASE }]);
 	await context.addInitScript(() => {
 		try {
 			sessionStorage.setItem(
@@ -142,23 +146,30 @@ async function saved(page: Page): Promise<void> {
 }
 
 /**
- * `/catalogue` → the lane's New listing menu ▸ Session (or, with `viaMenu` off, the same modal
- * addressed by URL) → Create draft → the new listing's Media section.
+ * `/catalogue` → the lane's New listing menu ▸ New service → the create modal's Session delivery
+ * model (or, with `viaMenu` off, the same modal seeded by URL) → Create draft → the new listing's
+ * Media section.
  */
 async function createSession(page: Page, title: string, viaMenu = true): Promise<string> {
+	const dialog = page.getByRole("dialog", { name: "Create a listing" });
 	if (viaMenu) {
 		await page.goto("/catalogue");
 		await settle(page);
 		// The lane's menu button, not the footer rig's button of the same name (which opens the modal).
 		await page.locator('button.ui-lane-create[aria-haspopup="menu"]').click();
-		await page.getByRole("menuitem", { name: "Session", exact: true }).click();
+		await page.getByRole("menuitem", { name: "New service", exact: true }).click();
+		await dialog.waitFor();
+		assertEquals(new URL(page.url()).searchParams.get("create"), "service");
+		// The menu names the kind; the delivery model is the modal's own choice.
+		await dialog.locator("#cat-create-model").click();
+		await page.getByRole("option", { name: "Session", exact: true }).click();
 	} else {
 		await page.goto("/catalogue?create=service:session");
 		await settle(page);
+		await dialog.waitFor();
+		assertEquals(new URL(page.url()).searchParams.get("create"), "service:session");
 	}
-	const dialog = page.getByRole("dialog", { name: "Create a listing" });
-	await dialog.waitFor();
-	assertEquals(new URL(page.url()).searchParams.get("create"), "service:session");
+	assertEquals((await dialog.locator("#cat-create-model").textContent())?.trim(), "Session");
 	await dialog.getByLabel("Title").fill(title);
 	await Promise.all([
 		page.waitForURL((url) => SLUG_PATH.test(url.pathname), {
@@ -198,7 +209,12 @@ async function uploadCover(page: Page): Promise<void> {
 		{ timeout: 60_000 },
 	);
 	await save.click();
-	assertEquals((await applied).status(), 200, "the showcase write was refused");
+	const res = await applied;
+	assertEquals(
+		res.status(),
+		200,
+		`the showcase write was refused: ${await res.text().catch(() => "(no body)")}`,
+	);
 }
 
 /** Wait until a button is neither `disabled` nor `aria-disabled`. */
@@ -303,9 +319,16 @@ test({
 					const rig = page.locator(".cat-ws-rig");
 					const publish = rig.getByRole("button", { name: "Publish", exact: true });
 					await page.getByLabel("Title", { exact: true }).fill(`${title} (published)`);
-					await page.getByLabel("Price per session").fill(PRICE);
-					await page.getByRole("radiogroup", { name: "Session length" })
-						.getByRole("radio", { name: "1 h", exact: true }).click();
+					// Exact: the field's hint button is "About price per session".
+					await page.getByLabel("Price per session", { exact: true }).fill(PRICE);
+					// The length is the minutes field beside the "Session length" slider; the two move together.
+					const minutes = page.locator("#cat-offer-length");
+					await minutes.fill("60");
+					await minutes.press("Tab");
+					assertEquals(
+						await page.getByRole("slider", { name: "Session length" }).getAttribute("aria-valuenow"),
+						"60",
+					);
 					await choosePreset(page);
 					await saved(page);
 					await page.locator('#cat-ws-gate[data-ready="true"]').waitFor({ timeout: 15_000 });
@@ -332,13 +355,14 @@ test({
 						.waitFor({ timeout: 20_000 });
 					await frame.locator('.evp[data-archetype="session"][data-simulation="true"]').waitFor();
 					const lane = frame.locator(
-						`aside.evp-laneslot[aria-label="Purchase ${title} (published)"] .evp-lane`,
+						`aside.evp-laneslot[aria-label="Purchase ${title} (published)"] .evp-card`,
 					);
 					await lane.waitFor();
 					// The rig is `.evp-cta`; its primary is the first button ("Book session"). A click before the
 					// frame's islands revive does nothing, so retry until the booking modal opens.
 					const primary = lane.locator(".evp-cta button").first();
-					const modal = frame.locator(".sbk");
+					// The booking dialog is a `SplitModal` carrying `sbk-split`.
+					const modal = frame.locator(".sbk-split");
 					for (let attempt = 0; attempt < 8 && !(await modal.isVisible()); attempt++) {
 						await primary.click();
 						await modal.waitFor({ timeout: 2_500 }).catch(() => {});
@@ -442,26 +466,27 @@ test({
 				await page.keyboard.press("Control+A");
 				await page.keyboard.type(`${kbTitle} (published)`);
 
-				// Page order: Basics → Offer (session length) → Pricing → the footer rig.
-				await tabTo(page, '[role="radiogroup"][aria-label="Session length"]');
-				const length = page.getByRole("radiogroup", { name: "Session length" });
-				const focusedName = await page.evaluate(() =>
-					document.activeElement?.textContent?.trim() ?? ""
-				);
-				const focusedOption = length.getByRole("radio", { name: focusedName, exact: true });
+				// Page order: Basics → Offer (the session length's slider, then its minutes field) →
+				// Pricing → the footer rig. The slider's handle paints no focus under the product-wide
+				// directive (see the Publish button below), so the length is typed into the minutes field,
+				// whose field glow survives it.
+				const minutes = page.locator("#cat-offer-length");
+				await tabTo(page, "#cat-offer-length");
 				assert(
-					await focusPaints(page, focusedOption, focusedOption),
-					"the focused session-length option shows no indicator",
+					await focusPaints(
+						page,
+						minutes,
+						minutes.locator("xpath=ancestor::*[contains(@class,'ui-field')][1]"),
+					),
+					"the focused session-length field shows no indicator",
 				);
-				const target = length.getByRole("radio", { name: "45 min", exact: true });
-				for (let i = 0; i < 6; i++) {
-					if (await target.getAttribute("aria-checked") === "true") break;
-					await page.keyboard.press("ArrowLeft");
-				}
+				await page.keyboard.press("Control+A");
+				await page.keyboard.type("45");
+				await page.keyboard.press("Tab");
 				assertEquals(
-					await target.getAttribute("aria-checked"),
-					"true",
-					"arrows never chose 45 min",
+					await page.getByRole("slider", { name: "Session length" }).getAttribute("aria-valuenow"),
+					"45",
+					"the typed length never reached the slider",
 				);
 
 				const price = page.locator("#cat-pricing-price");
@@ -475,6 +500,8 @@ test({
 					"the focused price field shows no indicator",
 				);
 				await page.keyboard.type(PRICE);
+				// The price commits as focus leaves the field.
+				await page.keyboard.press("Tab");
 
 				await choosePreset(page);
 				await saved(page);

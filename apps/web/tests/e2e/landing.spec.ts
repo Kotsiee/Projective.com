@@ -124,9 +124,12 @@ const VARIANTS: readonly Variant[] = [375, 768, 1280, 1600].flatMap((width) =>
 	(["light", "dark"] as const).map((scheme) => ({ width, height: HEIGHTS[width], scheme }))
 );
 
-/** `/features`' final search by its section and field names; the shortcut marks it hydrated. */
+/**
+ * `/features`' final search, the shared hero `SearchBar` (Decision #358), by its section; the `/`
+ * shortcut its island paints on the field marks it hydrated.
+ */
 const FINAL_FORM = '#get-started form[role="search"]';
-const HYDRATED_QUERY = '#get-started input[name="q"][aria-keyshortcuts="/"]';
+const HYDRATED_QUERY = '#get-started form[role="search"] input[aria-keyshortcuts="/"]';
 // #endregion
 
 // #region Harness
@@ -717,8 +720,9 @@ test({
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
 		/**
-		 * Search from the final call to action: pick the category (the native select where it shows,
-		 * else the hydrated category sheet), type or fill the query, submit, and return where it landed.
+		 * Search from the final call to action: pick the scope (the shared bar's `ScopeSelect` when
+		 * hydrated, the native select without JavaScript), type or fill the query, submit, and return
+		 * where it landed.
 		 */
 		const search = async (
 			variant: Variant,
@@ -733,22 +737,18 @@ test({
 				await page.goto("/features", { waitUntil: "load", timeout: 120_000 });
 				if (javaScriptEnabled) await page.waitForSelector(HYDRATED_QUERY, { timeout: 30_000 });
 				const scope = page.locator(FINAL_FORM).first();
-				const select = scope.locator('select[name="category"]');
-				if (await select.isVisible()) {
-					await select.selectOption(query.category);
+				if (javaScriptEnabled) {
+					// The bar's `ScopeSelect`: a trigger naming the scope over a body-portalled listbox, at
+					// every width.
+					const trigger = scope.locator('button[aria-haspopup="listbox"]');
+					await trigger.click();
+					await page.getByRole("listbox", { name: "Search scope" })
+						.getByRole("option", { name: query.label, exact: true }).click();
+					assertEquals(await trigger.getAttribute("aria-label"), `Search scope: ${query.label}`);
 				} else {
-					const opener = scope.locator('button[aria-haspopup="dialog"]');
-					await opener.click();
-					const sheet = page.getByRole("dialog", { name: "Search in" });
-					await sheet.waitFor({ state: "visible", timeout: 10_000 });
-					await sheet.getByText(query.label, { exact: true }).click();
-					await sheet.waitFor({ state: "hidden", timeout: 10_000 });
-					assertEquals(
-						await opener.getAttribute("aria-label"),
-						`Choose what to search (now: ${query.label})`,
-					);
+					await scope.locator('select[name="category"]').selectOption(query.category);
 				}
-				const input = scope.locator('input[name="q"]');
+				const input = javaScriptEnabled ? page.locator(HYDRATED_QUERY) : scope.locator('input[name="q"]');
 				await input.click();
 				if (javaScriptEnabled) await page.keyboard.type(query.q, { delay: 25 });
 				else await input.fill(query.q);
@@ -785,7 +785,7 @@ test({
 		};
 		const freelancers = {
 			category: "freelancers",
-			label: "Freelancers & teams",
+			label: "Freelancers & Teams",
 			q: "landing page",
 		};
 		const services = { category: "services", label: "Services", q: "design system" };
@@ -872,7 +872,13 @@ test({
 			const member = await browser.newContext({ baseURL: BASE });
 			try {
 				const res = await member.request.post("/api/auth/login", {
-					data: { identifier: IDENTIFIER, password: await password(), remember: true },
+					// Cloudflare's Turnstile test token; the local GoTrue runs the always-pass test secret (#447).
+					data: {
+						identifier: IDENTIFIER,
+						password: await password(),
+						remember: true,
+						captchaToken: "XXXX.DUMMY.TOKEN.XXXX",
+					},
 					// The `/api` write guard wants this site's Origin, which a browser would send.
 					headers: { origin: ORIGIN },
 				});

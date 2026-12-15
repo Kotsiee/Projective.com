@@ -164,7 +164,19 @@ test("a provider is offered Submit work on work under way, never while a workloa
 		status: "in_progress" as const,
 		claimed: true,
 		stageId: "stage-1",
-		stages: [{ stageId: "stage-1", name: "Design", order: 0, status: "active" as const, required: true }],
+		stages: [{
+			stageId: "stage-1",
+			name: "Design",
+			order: 0,
+			status: "active" as const,
+			required: true,
+			brief: "",
+			intensity: "standard" as const,
+			tasks: [],
+			parallel: false,
+			costCents: null,
+			unitPriceCents: null,
+		}],
 	};
 	const provider = { isClient: false, isFreelancer: true, canMove: false };
 	const under = ticketMenuModel(facts({ ...provider, card: card(working) }), noop);

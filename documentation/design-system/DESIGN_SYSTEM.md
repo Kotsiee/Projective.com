@@ -5203,7 +5203,10 @@ hero never moves. The row holds still while the pointer or focus is in it, off s
 tab, and never rotates under either reduced-motion channel; each prompt stays a `<button>`
 (§B.11.3). Its scope is the shared `ScopeSelect`: a
 full-height left segment with one `--hairline` divider on its right and the pill's start radii, so
-its hover tints the whole segment. The same bar (`hero-search--hero`, `hero-search.css`) is the
+its hover tints the whole segment. Without JavaScript the bar is still a search (`flows/LANDING.md`,
+the search bar): the form is `action="/explore" method="get"`, the field is `q`, and until the
+island mounts `ScopeSelect` (given `name="category"`) paints a native select of the same scopes,
+"Search in", dressed as its trigger. The same bar (`hero-search--hero`, `hero-search.css`) is the
 search on `/explore?q=` (`ResultsHeader`, which adds a clear control) and in `/features`' final call
 to action (Decision #358). For a guest `ex-hero--gateway` makes it the
 fold: the full width, `68svh` (Decision #667: the first rail's heading and the top of its cards show

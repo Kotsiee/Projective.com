@@ -73,8 +73,9 @@ test("projects/:id: a malformed edit is a field-keyed 422", async () => {
 });
 
 test("projects/:id: an unknown sim value is dropped, not refused", async () => {
+	// The save names the version it was made from (ST1), so the 404 is the slug's, not a 428.
 	const { status } = await call(projectById, "PATCH", "/api/projects/prj-none?sim=bogus", {
-		body: { title: "Renamed" },
+		body: { title: "Renamed", expectedUpdatedAt: "2026-11-24T00:00:00.000Z" },
 		params: { id: "prj-none" },
 		state: signedIn,
 	});
@@ -111,7 +112,7 @@ test("projects/create: a settlement currency wins; any other falls back to the c
 	// The fallback is the caller's confirmed country's currency, never the display currency (ruling M5 (b)).
 	const state = (home: string): State => ({
 		userContext: { ...ALICE, homeCurrency: home },
-		currency: { displayCurrency: "JPY", locale: "en-GB", table: {} as never },
+		currency: { displayCurrency: "JPY", locale: "en-GB", table: {} as never, source: "choice" },
 	});
 	const currencyOf = async (sent: string, home: string) => {
 		const { status, body } = await call(projectCreate, "POST", "/api/projects/create", {

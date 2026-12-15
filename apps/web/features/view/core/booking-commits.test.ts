@@ -86,6 +86,7 @@ async function pressEveryCta(): Promise<unknown[]> {
 			attachments: [],
 			answers: {},
 			targetDate: null,
+			deadlineBonus: false,
 		}),
 		await commitContact({ kind: "ask_question", handle: "ivy", subjectId: ITEM.id, message: "Hi" }),
 		await commitContact({

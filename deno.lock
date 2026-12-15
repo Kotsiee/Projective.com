@@ -73,6 +73,7 @@
     "npm:@babel/core@^7.28.0": "7.29.7",
     "npm:@babel/preset-react@^7.27.1": "7.29.7_@babel+core@7.29.7",
     "npm:@e965/xlsx@0.20.3": "0.20.3",
+    "npm:@hono/node-server@2.1.11": "2.1.11_hono@4.13.23",
     "npm:@jsquash/jpeg@1.6.0": "1.6.0",
     "npm:@jsquash/png@3.1.1": "3.1.1",
     "npm:@jsquash/webp@1.5.0": "1.5.0",
@@ -956,6 +957,12 @@
       "integrity": "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==",
       "os": ["win32"],
       "cpu": ["x64"]
+    },
+    "@hono/node-server@2.1.11_hono@4.13.23": {
+      "integrity": "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
+      "dependencies": [
+        "hono"
+      ]
     },
     "@jridgewell/gen-mapping@0.3.13": {
       "integrity": "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==",
@@ -2620,6 +2627,7 @@
     "packageJson": {
       "dependencies": [
         "npm:@e965/xlsx@0.20.3",
+        "npm:@hono/node-server@2.1.11",
         "npm:@jsquash/jpeg@1.6.0",
         "npm:@jsquash/png@3.1.1",
         "npm:@jsquash/webp@1.5.0",

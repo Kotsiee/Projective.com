@@ -6,7 +6,6 @@
  * `_fresh/server.js`, the path `deploy/server.ts` serves, so deploying does not change.
  */
 
-import { load } from "@std/dotenv";
 import { fileURLToPath } from "node:url";
 import type { State } from "@web/utils/state.ts";
 import { compression } from "@web/utils/compression.ts";
@@ -15,6 +14,7 @@ import { assertStripeKeyAllowed } from "@server/services/finance/PaymentBackendS
 import { assertVaultKeyAllowed } from "@server/services/integrations/token-vault.ts";
 import { warnIfLinkReputationOff } from "@server/services/files/link-reputation.ts";
 import { reportDataSourcesAtBoot } from "@projective/backend/core/data-source.ts";
+import { exportEnvFiles } from "@projective/backend/core/env.ts";
 import { honoApiMount } from "@features/http/core/fresh-mount.ts";
 import { loadApiApp } from "@features/http/core/hono-app.ts";
 import { HONO_API_PREFIXES } from "@features/http/core/api-prefixes.ts";
@@ -27,9 +27,9 @@ import assets from "@projective/render/assets";
 
 // #region Boot
 
-// The same order as `main.ts`: `.env.local` first, so it wins, since `export: true` never overwrites.
-await load({ envPath: ".env.local", export: true });
-await load({ export: true });
+// The same order as `main.ts`: `.env.local` first, so it wins, since a name already set is never
+// overwritten. `@std/dotenv`'s loaders call `Deno.*`; this one runs on Deno and on Node.js.
+await exportEnvFiles();
 assertStripeKeyAllowed();
 assertVaultKeyAllowed();
 warnIfLinkReputationOff();

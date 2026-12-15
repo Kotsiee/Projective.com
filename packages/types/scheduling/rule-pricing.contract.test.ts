@@ -55,8 +55,14 @@ test("a price is positive minor units with an upper-case currency, both or neith
 			`CONSTRAINT ck_${table}_fee CHECK ((fee_amount_minor IS NULL) = (fee_currency IS NULL))`,
 		);
 	}
-	assertEquals(sql.split("fee_amount_minor bigint CHECK (fee_amount_minor > 0)").length - 1, 2);
-	assertEquals(sql.split("fee_currency char(3) CHECK (fee_currency ~ '^[A-Z]{3}$')").length - 1, 2);
+	// Each rule table's own columns; `call_settings` and `discovery_calls` carry the same currency check.
+	for (const table of ["availability_rules", "recurrence_rules"]) {
+		const at = sql.indexOf(`CREATE TABLE scheduling.${table} (`);
+		assert(at >= 0, `scheduling.${table} is not declared`);
+		const body = sql.slice(at, sql.indexOf("CREATE TABLE", at + 12));
+		assertStringIncludes(body, "fee_amount_minor bigint CHECK (fee_amount_minor > 0)");
+		assertStringIncludes(body, "fee_currency char(3) CHECK (fee_currency ~ '^[A-Z]{3}$')");
+	}
 
 	assert(RuleFeeSchema.safeParse({ amountMinor: 6000, currency: "GBP" }).success);
 	for (const bad of [{ amountMinor: 0, currency: "GBP" }, { amountMinor: 1.5, currency: "GBP" }]) {

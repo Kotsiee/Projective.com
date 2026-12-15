@@ -186,7 +186,9 @@ test("the seat-link mail sender answers every field the mailer reads", () => {
 });
 
 test("the invitation mail sender answers every field the mailer reads", () => {
-	const fns = readRepoFile("supabase/migrations/00001135_functions_projects_membership.sql");
+	// LF, so the `)\nLANGUAGE` slice holds on a CRLF checkout too.
+	const fns = readRepoFile("supabase/migrations/00001135_functions_projects_membership.sql")
+		.replace(/\r\n/g, "\n");
 	const at = fns.indexOf("CREATE OR REPLACE FUNCTION projects.claim_invitation_mail(");
 	assert(at >= 0, "claim_invitation_mail is defined in 00001135");
 	const returns = fns.slice(

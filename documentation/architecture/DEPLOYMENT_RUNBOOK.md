@@ -29,13 +29,18 @@ In this order. Each item is an account or a value only you can create; nothing h
 | :- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------ |
 | 1  | **The domain.** Name it (or buy it). Decide where its DNS is hosted (DigitalOcean DNS, or your registrar's). Staging is `staging.<domain>`; production is `<domain>` with `www.<domain>` redirecting to it; transactional mail sends from `notify.<domain>`, the newsletter from `news.<domain>` (EPI §8.5 setup 1).            | APP_URL, every URL below  |
 | 2  | **DigitalOcean**: a team with billing, `doctl` installed and authorised (`doctl auth init`, a token scoped to apps, registry, VPC and droplets), and a Container Registry (`doctl registry create <name> --subscription-tier basic`; the image is too big for the free tier). | The app host, the node    |
-| 3  | **Supabase**: the organisation on the Pro plan, and a personal access token for the CLI (`SUPABASE_ACCESS_TOKEN`, in your shell or `.env.staging.operator`, never in a host's env).                                                                    | The database              |
+| 3  | **Supabase**: an organisation, and a personal access token for the CLI (`SUPABASE_ACCESS_TOKEN`, in your shell or `.env.staging.operator`, never in a host's env). Staging runs on the Free plan until it moves to Pro (Decision #762); production is on Pro (§6). | The database              |
 | 4  | **Stripe**: the existing account in test mode for staging. Its keys and three webhook signing secrets are made in §3 step 9.                                                                                                                             | Money paths               |
 | 5  | **Resend**: an account; the `notify.<domain>` sending domain is added in §3 step 8.                                                                                                                                                                       | Email (PRD-E6, PJ-60)     |
 | 6  | **Cloudflare Turnstile**: a widget whose hostnames are `staging.<domain>` (and later `<domain>`).                                                                                                                                                         | Bot checks (PRD-C15)      |
 | 7  | **OAuth clients** for Google (sign-in and the integration), Microsoft and Zoom, each able to take the redirect URIs in §3 step 10.                                                                                                                       | Sign-in, integrations     |
 | 8  | **The alert channels** OPS5 sends to (`OPS_ALERT_*`; SYSTEM_ARCHITECTURE.md §Alerting & health) and an uptime monitor that can send a bearer header.                                                                                                     | PRD-G7                    |
 | 9  | **The safety node's accounts** (TRUST_SAFETY_BUILD_PROMPTS.md §8.3 H1): the Web Risk key, Sightengine under data-processing terms, a GitHub token with `read:packages` for the node's image.                                                             | PJ-49, PJ-56, PJ-63 (§7)  |
+| 10 | **The operator's tools**: Docker Desktop (it builds the image, and runs the CLI's shadow database and the hosted probes' psql), `doctl`, and the Supabase CLI the repo pins (`npx supabase`, `package.json`). `psql` on the machine is needed only to apply a release delta (§4 step 4). | Every step below          |
+
+**Run the commands from PowerShell.** Deno in Git Bash cannot spawn `docker` here (#514 (h)), and
+Windows PowerShell 5.1 drops the `--` in `npm run <script> -- <flags>`, so npm takes the flags as its
+own and the script never sees them. Every command below is the Deno form for that reason.
 
 **Work orders that must land first.** Two app-side changes are not OPS6's to make (OPS6 changes no
 app behaviour) and gate what testers can do on staging:
@@ -58,7 +63,7 @@ OPS9 (the nightly copy of the private Storage buckets) is needed before producti
 | Environment | Database (Supabase)                                    | App (DigitalOcean App Platform)                           | Safety node                                   | Stripe    | Origin (`APP_URL`)        | Backups                                                         | Exists                    |
 | :---------- | :----------------------------------------------------- | :-------------------------------------------------------- | :-------------------------------------------- | :-------- | :------------------------ | :-------------------------------------------------------------- | :------------------------ |
 | development | the local stack (`supabase start`), seeds and personas | `deno task dev` on the developer's machine                | `../Projective-Safety` on `127.0.0.1:8443`    | test mode | `http://localhost:<PORT>` | none                                                            | always                    |
-| staging     | `projective-staging`, Pro, eu-west-2 (London)          | `projective-staging`, `lon`, `apps-s-1vcpu-2gb` × 1       | a Droplet, 4 vCPU / 8 GB, in the staging VPC  | test mode | `https://staging.<domain>` | Pro's daily backups (7 days)                                    | from OPS7 (UAT, PRD-G9)   |
+| staging     | `projective-staging`, Free, eu-west-2 (London) (#762)  | `projective-staging`, `lon`, `apps-s-1vcpu-2gb` × 1       | a Droplet, 4 vCPU / 8 GB, in the staging VPC  | test mode | `https://staging.<domain>` | none on Free; Pro's daily backups (7 days) once it moves (§6)   | from OPS7 (UAT, PRD-G9)   |
 | production  | `projective-production`, Pro + Small compute, eu-west-2 | `projective-production`, `lon`, `apps-d-1vcpu-2gb` × 1    | a Droplet, 4 vCPU / 8 GB, in the production VPC | live mode | `https://<domain>`        | PITR, 7 days (≤ 30, ERA4); the nightly Storage copy (OPS9)       | at the PROD gate          |
 
 - **Never one database for two environments.** Each hosted environment has its own Supabase
@@ -73,8 +78,14 @@ OPS9 (the nightly copy of the private Storage buckets) is needed before producti
     and `CRON_VAULT_DB_CA`, which `cron:vault` reads (Decision #514 (j)).
   - `.env.<target>.app.json`: the rendered App Platform spec. It holds values: delete it once `doctl`
     has applied it.
-- **Monthly cost on the 2026-12 price lists**, before tax: staging ≈ $100 (App Platform $25, the node's
-  Droplet $48, Container Registry $5, Supabase Pro $25 with Micro compute in its credit). Production
+- **Staging's Supabase plan is Free until the owner moves it to Pro** (Decision #762, 2026-12-14). Free
+  keeps no backup you can restore, so the restore drill waits for Pro (§5), and it pauses a project
+  after a week without activity: a paused staging shows as the heartbeat's 503 and the scheduler's
+  silence. Its direct connection is IPv6-only, so the operator file names the session pooler (§3
+  step 2).
+- **Monthly cost on the 2026-12 price lists**, before tax: staging ≈ $78 (App Platform $25, the node's
+  Droplet $48 once §7 runs, Container Registry $5; Supabase Free, $0, and Pro's $25 with Micro compute
+  in its credit once it moves, #762). Production
   adds ≈ $207 at launch (App Platform dedicated $39, a Droplet $48, Small compute ≈ $15 with no
   credit left, PITR 7 days ≈ $100, Spaces for the Storage copy $5). The fallback weighed for (a),
   two self-managed Hetzner VMs at ≈ $45 for staging, was declined: no UK region, and every OS
@@ -91,15 +102,32 @@ with uncommitted edits.
 `supabase seed buckets`. No check can see these; this line is the guard.
 
 1. 🧑 **The project and the network.**
-   - Supabase: create `projective-<target>` in the Pro organisation, region **eu-west-2 (London)**.
-     Note its project ref. Production only: add the Small compute and PITR with 7 days (§6).
+   - Supabase: create `projective-<target>`, region **eu-west-2 (London)**: staging on the Free plan,
+     production on Pro (#762). Note its project ref. Production only: add the Small compute and PITR
+     with 7 days (§6).
    - DigitalOcean: create the VPC the app and the node share,
      `doctl vpcs create --name projective-<target>-lon1 --region lon1`, and note its UUID
      (`doctl vpcs list`).
-2. 🧑 **The schema.** On the new, empty project, apply the consolidated chain once:
-   `supabase link --project-ref <ref>`, then `supabase db push`. This is the only time `db push`
-   runs against a hosted project: from now on a schema change arrives only as a release delta (§4
-   step 4; Decision #512 (c)). Note the release's commit as the project's schema baseline (§9).
+2. 🧑 **The schema.** From the clean checkout of the release commit (never the shared working tree:
+   `supabase link` writes `supabase/.temp`, and a stray file in `supabase/migrations/` would be
+   pushed with the chain), on the new, empty project, apply the consolidated chain once:
+   `npx supabase link --project-ref <ref>`, then `npx supabase db push --linked --skip-vault`
+   (`cron:vault` owns the hosted Vault, step 7). This is the only time `db push` runs against a
+   hosted project: from now on a schema change arrives only as a release delta (§4 step 4; Decision
+   #512 (c)). Note the release's commit as the project's schema baseline (§9). Then:
+   - **The operator file.** Write `.env.<target>.operator` (§2): `CRON_VAULT_DB_URL`, the project's
+     session-pooler connection string (port 5432, never the transaction pooler's 6543; on Free the
+     direct host is IPv6-only and Docker's network is IPv4), and `CRON_VAULT_DB_CA`, the path of the
+     CA file from Database settings → SSL configuration. Step 7 reads the same file.
+   - **The re-diff.** `npx supabase db diff --linked` builds a shadow database from
+     `supabase/migrations/` in Docker and compares the project with it: it must find no schema
+     change. OPS10's `release:delta --verify` takes this over once it is built.
+   - **The probes that are safe there.**
+     `deno run --allow-run=docker --allow-read --allow-env=PROBES_DB_CONTAINER scripts/probes.ts --operator-file .env.<target>.operator`
+     runs only `supabase/probes/hosted-safe.txt`'s probes (each rolls back and needs no seed persona;
+     the list says how it was made), never a committing one, and prints probe names and pass or fail.
+     Every one passes. Its first line names the hosted database: a run that names a local container
+     lost its flag and proves nothing.
 3. **Reference data only.** `db push` applied the `00005xxx` seed migrations, which hold reference
    rows and the job registry, never a persona (verified in #512). Check it held: in the SQL editor,
    `select count(*) from auth.users` is 0 and `select count(*) from ops.scheduled_jobs` is not.
@@ -107,10 +135,14 @@ with uncommitted edits.
    `select id, public from storage.buckets` against the bucket matrix
    (EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §9.2). Upload nothing:
    `supabase/seed-assets/` is development data.
-5. 🧑 **Auth.** `supabase config push`, then the hosted auth runbook (SYSTEM_ARCHITECTURE.md
-   §Security, "Hosted auth runbook, once per hosted environment", SAC6): the Site URL is `APP_URL`,
-   the redirect allow-list holds `<origin>/api/auth/callback`, the SMTP sender is Resend's
-   `notify.<domain>`. It ends with `deno task auth:parity` green.
+5. 🧑 **Auth.** The hosted auth runbook (SYSTEM_ARCHITECTURE.md §Security, "Hosted auth runbook,
+   once per hosted environment", SAC6): the Site URL is `APP_URL`, the redirect allow-list holds
+   `<origin>/api/auth/callback`, the SMTP sender is Resend's `notify.<domain>`. Apply it by that
+   runbook's "Apply path", in its order: the release commit carries a `[remotes.<target>]` block in
+   `supabase/config.toml` (the project ref and the origin), and
+   `npx supabase config diff --project-ref <ref>` shows the origin, never localhost, before
+   `npx supabase config push --project-ref <ref>`. A bare `supabase config push` sends
+   `config.toml`'s localhost `site_url`. It ends with `deno task auth:parity` green.
 6. 🧑 **The app's environment.** Write `.env.<target>` from `.env.example`: `DENO_ENV=production`,
    `APP_URL`, the project's URL and keys, every scheduler bearer (`openssl rand -hex 32` each, all
    different), the vault key (`ENCRYPTION_KEY`, 64 hex; never rotated before CFG2, §8), every gate as
@@ -184,7 +216,10 @@ with uncommitted edits.
       `notify.<domain>`, the link signs you in.
     - `deno task auth:parity` green; `deno task stripe:preflight` green.
     - `deno task cron:vault --env-file .env.<target> --operator-file .env.<target>.operator --check`
-      exits 0 once the jobs have dispatched against the deployed app (PRD-G6).
+      exits 0 once the jobs have dispatched against the deployed app (PRD-G6). The dispatch it reads
+      is the scheduler's own, in `ops.http_job_dispatches`: wait for each http job's natural run.
+      `deno task cron:run <job>` is no proof here: it calls the app from your machine, with what your
+      shell and `.env.local` hold, and writes no dispatch row.
     - `curl -fsS -H 'authorization: Bearer <OPS_HEALTH_TOKEN>' https://<origin>/api/ops/health`
       answers 200 once `ops-watch-jobs` has run (OPS5).
     - Two addresses, two buckets: sign in wrongly ten times from one network, then once from another
@@ -241,7 +276,9 @@ Every release, staging first, then production with the same digest.
 **The app.** Redeploy the previous image by its digest, which never changes: find it in the previous
 release tag's message, or in `doctl apps list-deployments <app-id>` and
 `doctl apps spec get <app-id> --deployment <deployment-id>`. Then §4 step 5 with that digest. A
-rollback needs no build and touches no data.
+rollback needs no build and touches no data. A first bring-up has no previous digest, so the first
+drill needs a second release: bring the environment up with release A, deploy release B by §4, then
+roll back to A and forward to B, timing both (OPS7).
 
 **Keep what a rollback needs.** A digest can be redeployed only while the registry still holds it.
 The image measured 3.9 GB unpacked at OPS6 (most of it `node_modules`), so the Basic registry's
@@ -269,14 +306,18 @@ call whatever `CRON_APP_URL` the restored Vault names, with valid bearers. So re
 (`cron:vault --env-file <a scratch env whose CRON_APP_URL is unroutable, with fresh bearers>
 --operator-file <the scratch project's operator file>`) before anything else. The drill (OPS7):
 restore staging's latest backup into a new project, replace its Vault, prove the restored rows and
-the erasure replay, delete the project.
+the erasure replay, delete the project. On the Free plan there is no backup to restore (#762): the
+drill waits until staging is on Pro. The scratch project's re-diff and probes are §3 step 2's, with
+its own operator file.
 
 ## 6. Backups (Decision #512 (e))
 
 - **Production:** PITR with a 7-day window, which needs the Small compute add-on (≈ $100 + $15 a
   month). ERA4's statement caps any backup at 30 days kept; 7 is inside it.
-- **Staging:** Pro's daily backups, kept 7 days. Testers' data on staging is real people's data
-  under the same 30-day cap.
+- **Staging:** none while it is on the Free plan (Decision #762); Pro's daily backups, kept 7 days,
+  once it moves to Pro. Testers' data on staging is real people's data under the same 30-day cap,
+  and on Free it has no backup: #762 asks the owner to move staging to Pro before testers are
+  invited.
 - **Storage is not in either.** PITR and the daily backups cover Postgres only
   (EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §9.2, Operations). Before production, OPS9 copies
   the private buckets nightly to a DigitalOcean Spaces bucket in `lon1` with a 30-day lifecycle rule

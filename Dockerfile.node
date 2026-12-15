@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+#
+# The Node.js image (RT11 step 2; Decision #756). It builds the page and island layer of our own
+# (`PAGE_RENDERER=own`, RT9) and serves it on Node.js through deploy/server.node.ts. It stands beside
+# the repo's Dockerfile, the Deno image production runs until the runtime cutover (RT11 step 4), so
+# RT11's parity step can run both on staging (documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+#
+#   docker build --platform linux/amd64 -f Dockerfile.node -t projective-web-node:<git sha> .
+#
+# One image serves every target: nothing environment-specific is built in. The host injects the env
+# the runbook's `deploy:check` held to its rules; no .env file enters the build context
+# (.dockerignore, shared with the Deno image).
+#
+# Node.js 26 or later: the media decoder's sandbox refuses the network only from Node 25, and below
+# it no decoder starts (#756 (E)(d)); core/cache.ts calls Promise.try, Node 24 and later (#757).
+# Node and Deno are pinned by tag and digest. Re-pin both monthly, beside the safety node's images.
+
+ARG DENO_IMAGE=denoland/deno:debian-2.9.6@sha256:2014dc167ece617ef7e7ba40631ac2234c59e75ce693e7cc2dc2602b3c87859d
+ARG NODE_IMAGE=node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+
+# #region Build
+# The build still runs on Deno: package.json's `build` hands over to `deno task build` until RT10
+# removes Fresh from the tree. Under `own`, Fresh's plugin is not in the build.
+FROM ${DENO_IMAGE} AS build
+WORKDIR /app
+COPY . .
+# The lockfile is the contract: a dependency that is not in deno.lock fails the build.
+RUN deno install --frozen
+ENV PAGE_RENDERER=own
+RUN deno task build
+# #endregion
+
+# #region Production dependencies
+# npm lays out node_modules for Node, from package-lock.json, which RT4's contract test holds equal to
+# deno.lock. Production dependencies only: no typescript, vitest, tsx, the e2e lane's tools or the
+# Supabase CLI (about 290 MB of platform binaries, which only development's db:reset runs).
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+COPY . .
+RUN npm ci --omit=dev --ignore-scripts
+# #endregion
+
+# #region Runtime
+FROM ${NODE_IMAGE}
+WORKDIR /app
+COPY --from=deps /app /app
+COPY --from=build /app/apps/web/_fresh /app/apps/web/_fresh
+USER node
+EXPOSE 3000
+# Node's permission model, the set #512 (f) records restated for Node (SYSTEM_ARCHITECTURE §Runtime &
+# API Security): read scoped to the app, the network open, and child processes for the media decoder,
+# which forks under a narrower read of its own. No write, worker, addon or WASI grant; Node has no env
+# scope. DEP0040 is the one warning silenced: tr46, bundled with supabase-js, imports Node's
+# deprecated `punycode`. scripts/deploy-image.test.ts holds this line to that set.
+CMD ["node", "--permission", "--allow-fs-read=/app", "--allow-net", "--allow-child-process", "--disable-warning=DEP0040", "deploy/server.node.ts"]
+# #endregion

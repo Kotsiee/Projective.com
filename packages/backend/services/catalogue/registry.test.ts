@@ -55,7 +55,9 @@ function stream(text: string): ReadableStream<Uint8Array> {
 
 async function gunzipText(s: ReadableStream<Uint8Array>): Promise<string> {
 	const raw = new Uint8Array(
-		await new Response(s.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),
+		await new Response(
+			s.pipeThrough(new DecompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>),
+		).arrayBuffer(),
 	);
 	return new TextDecoder().decode(raw);
 }

@@ -30,6 +30,9 @@ import { createPromptRotation } from "../core/prompt-rotation.ts";
  * (which first writes its words into the field's signal), navigates to `/explore` with `?category=` +
  * `?q=` — a real navigation, so the server re-renders the correct layout (Home ↔ Search Results).
  * Reduced-motion shows a static placeholder. The field is the shared `SearchSuggest` typeahead.
+ * Without JavaScript it is still a search (`flows/LANDING.md`, the search bar): the form is
+ * `action="/explore" method="get"`, the field is `q`, and `ScopeSelect` paints a native
+ * `<select name="category">` until the island mounts.
  *
  * The "Try" row shows four prompts from `prompts` (the Home feed passes the catalogue's own skills and
  * categories; elsewhere the fixed fallback pool) and every {@link PROMPT_CYCLE_MS} swaps them for the
@@ -245,6 +248,8 @@ export default function SearchBar({
 				ref={formRef}
 				class="hero-search__bar"
 				role="search"
+				action="/explore"
+				method="get"
 				onSubmit={(e) => {
 					e.preventDefault();
 					go(query.value.trim());
@@ -252,6 +257,7 @@ export default function SearchBar({
 			>
 				<ScopeSelect
 					class="hero-search__entity"
+					name="category"
 					value={category.value}
 					onPick={(next) => (category.value = next)}
 				/>
@@ -260,6 +266,7 @@ export default function SearchBar({
 					<SearchSuggest
 						value={query}
 						scope={category.value}
+						name="q"
 						inputClass="hero-search__input"
 						anchorRef={formRef}
 						aria-label={`Search ${searchScopeLabel(category.value).toLowerCase()}`}

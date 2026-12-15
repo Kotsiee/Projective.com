@@ -26,7 +26,9 @@ async function bytesOf(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
 }
 
 async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-	return await bytesOf(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")));
+	return await bytesOf(
+		new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("gzip")),
+	);
 }
 
 /** A tar's regular files: their full path and bytes. */

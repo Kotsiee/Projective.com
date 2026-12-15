@@ -51,6 +51,15 @@ const DYNAMIC_READERS: Readonly<Record<string, string>> = {
 		"a job's bearer by its registry secret_name, only a live app scheduler bearer",
 };
 
+/**
+ * `env.ts` functions that write the environment, with why. Only a boot loader writes: it sets the
+ * names an env file holds and the process does not, so it touches names no manifest bounds.
+ */
+const ENV_FILE_LOADERS: Readonly<Record<string, string>> = {
+	exportEnvFiles:
+		"the server entry's boot: .env.local then .env, setting only names the process does not hold",
+};
+
 /** What `env.ts` reads: every literal `firstEnv` name, the calls that pass a name at run time. */
 interface EnvTsReads {
 	names: Set<string>;
@@ -58,14 +67,16 @@ interface EnvTsReads {
 	dynamic: { fn: string; line: number }[];
 	/** Lines whose `firstEnv` use this scan cannot read (a multi-line call, a passed reference). */
 	unparsed: number[];
-	/** Lines outside `firstEnv` itself that touch `Deno.env` or `process.env`. */
+	/** Lines outside `firstEnv` and {@link ENV_FILE_LOADERS} that touch `Deno.env` or `process.env`. */
 	strayReads: number[];
+	/** The {@link ENV_FILE_LOADERS} functions that touch the environment. */
+	loaders: Set<string>;
 }
 
 /** The function a line of code sits in, by the nearest `function` declaration above it. */
 function enclosingFunction(code: string[], index: number): string {
 	for (let i = index; i >= 0; i--) {
-		const found = /^(?:export\s+)?function\s+(\w+)/.exec(code[i]);
+		const found = /^(?:export\s+)?(?:async\s+)?function\s+(\w+)/.exec(code[i]);
 		if (found) return found[1];
 	}
 	return "(module)";
@@ -75,10 +86,18 @@ function enclosingFunction(code: string[], index: number): string {
 function envTsReads(source: string): EnvTsReads {
 	const code = codeOnly(source).split("\n");
 	const raw = source.split("\n");
-	const reads: EnvTsReads = { names: new Set(), dynamic: [], unparsed: [], strayReads: [] };
+	const reads: EnvTsReads = {
+		names: new Set(),
+		dynamic: [],
+		unparsed: [],
+		strayReads: [],
+		loaders: new Set(),
+	};
 	code.forEach((line, i) => {
 		if (/\bDeno\s*\.\s*env\b|\bprocess\s*\.\s*env\b/.test(line)) {
-			if (enclosingFunction(code, i) !== "firstEnv") reads.strayReads.push(i + 1);
+			const fn = enclosingFunction(code, i);
+			if (fn in ENV_FILE_LOADERS) reads.loaders.add(fn);
+			else if (fn !== "firstEnv") reads.strayReads.push(i + 1);
 		}
 		const uses = (line.match(/\bfirstEnv\b/g) ?? []).length -
 			(/\bfunction\s+firstEnv\b/.test(line) ? 1 : 0);
@@ -419,7 +438,16 @@ function exampleValueFailures(lines: Assignment[]): string[] {
 // #region Contract
 test("env.ts reads the environment only in firstEnv, with literal names or a bounded reader", () => {
 	const reads = envTsReads(read(ENV_TS));
-	assertEquals(reads.strayReads, [], "env.ts touches the environment outside firstEnv");
+	assertEquals(
+		reads.strayReads,
+		[],
+		"env.ts touches the environment outside firstEnv and ENV_FILE_LOADERS",
+	);
+	assertEquals(
+		[...reads.loaders].sort(),
+		Object.keys(ENV_FILE_LOADERS).sort(),
+		"each ENV_FILE_LOADERS entry still writes the environment",
+	);
 	assertEquals(
 		reads.unparsed,
 		[],

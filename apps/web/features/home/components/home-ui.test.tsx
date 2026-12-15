@@ -427,27 +427,36 @@ test("Discovery Score: a seller sees one strip in place of Get set up — figure
 	);
 	assertFalse(body.includes("Get set up"), "a seller sees only the score (#675 ruling (a))");
 	const strip = flat(body.slice(body.indexOf('id="discovery-score"')));
-	assert(strip.includes("Discovery Score 11 / 100"), strip.slice(0, 120));
+	// The split strip (Decision #690): the measure is one MetaLine, title · figure · phase · tier.
+	assert(strip.includes("Discovery Score · 11 / 100 · Phase 2"), strip.slice(0, 120));
 	assert(strip.includes("Foundation"), "the tier is a fact on the line");
+	// Off a page that owns steps, the next step is the active phase's top step in the journey's order
+	// (#690): Profile & trust opens on the profile, whose first open part is offered (#687).
 	assertEquals(
-		hrefOf(body, "ui-progress-strip__next"),
-		"/settings/verification#identity-check",
-		"the single highest-impact step: identity first",
+		hrefOf(body, "ui-progress-strip__segment--next"),
+		"/@ren#skills",
+		"the active phase's first open step, as its first open part",
 	);
-	assert(strip.includes("+12 pts"), "and what it is worth");
-	assert(body.includes('aria-haspopup="dialog"'), "the rest of the row opens the breakdown");
+	assert(strip.includes("Add skills"), "named by the part");
+	assert(strip.includes("+2 pts"), "and what it is worth");
+	assert(body.includes('aria-haspopup="dialog"'), "the measure opens the breakdown");
 	assertFalse(body.includes("discovery-score__"), "the full card waits in the modal");
 	assertEquals(count(body, /ui-button--filled/g), 0, "the strip adds no fill");
 });
 
-test("Discovery Score: the drawer's card holds one fill, and a growth position at most three insights", () => {
+test("Discovery Score: the drawer's setup steps are rows in the journey's order with no fill, and a growth position at most three insights", () => {
+	// Setup draws its steps as checklist rows (Decision #716); the card's one possible fill is the
+	// growth gate's way forward, so a setup position has none.
 	const gated = renderScoreCard("gated");
-	assertEquals(count(gated, /ui-button--filled/g), 1, "one fill in the drawer");
-	const fill = gated.match(
-		/<a[^>]*class="[^"]*ui-button--filled ui-button--primary discovery-row__action[^"]*"[^>]*>[\s\S]*?<\/a>/,
-	)?.[0] ?? "";
-	assert(fill.includes('href="/settings/verification#identity-check"'), "identity comes first");
-	assert(textOf(fill).includes("Verify identity"));
+	assertEquals(count(gated, /ui-button--filled/g), 0, "no fill among the setup rows");
+	// Profile & trust in the journey's order (#690): the profile, then identity, then payout.
+	const at = (href: string) => gated.indexOf(`href="${href}"`);
+	assert(at("/@ren#skills") !== -1, "the profile's open part links to its editor");
+	assert(at("/settings/verification#identity-check") > at("/@ren#skills"), "identity after it");
+	assert(
+		at("/settings/verification#payouts") > at("/settings/verification#identity-check"),
+		"payout after identity",
+	);
 
 	const grown = renderScoreCard("established");
 	assert(grown.includes("Momentum &amp; score insights"));

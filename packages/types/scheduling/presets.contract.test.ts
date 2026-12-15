@@ -95,8 +95,11 @@ test("every template rule compiles to an RRULE the database accepts", () => {
 	}
 });
 
-test("the seed builds its presets from SCHEDULE_TEMPLATES, never a hand copy", () => {
+test("the seed authors each default preset through the Save door's schema and mirror, never a hand copy", () => {
+	// Seed.md § Invariants: each owner's default preset is authored from its working hours, refused
+	// where Save would refuse it, compiled as Save compiles it, and mirrored by Save's own projection.
 	const seed = read(SEED_TS);
-	assertStringIncludes(seed, 'SCHEDULE_TEMPLATES.find((t) => t.key === "general")');
+	assertStringIncludes(seed, "SavePresetInputSchema.safeParse(");
 	assertStringIncludes(seed, "draftToRRule(rule)");
+	assertStringIncludes(seed, "mirrorProjection(");
 });

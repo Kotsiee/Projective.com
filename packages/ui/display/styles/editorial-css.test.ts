@@ -85,12 +85,13 @@ test("reading progress is a scaleX on a full-width bar that reserves no space", 
 	assertMatch(bar, /\[dir="rtl"\] \.ui-reading-progress__bar \{\s*transform-origin: right center;/);
 });
 
-test("the TOC's active mark moves no box: a reserved transparent bar recoloured", () => {
+test("the TOC's active mark moves no box: ink and weight, no leading bar", () => {
 	const toc = css("toc.css");
-	assertMatch(toc, /\.ui-toc__link \{[^}]*border-inline-start: 2px solid transparent;/);
+	// No active state draws a left-side mark, nor reserves a transparent border for one (#330 (B)).
+	assertFalse(/\.ui-toc__link \{[^}]*border-inline-start/.test(toc));
 	assertMatch(
 		toc,
-		/\.ui-toc__link\[aria-current="location"\] \{[^}]*border-inline-start-color: var\(--primary\);/,
+		/\.ui-toc__link\[aria-current="location"\] \{[^}]*color: var\(--on-surface\);[^}]*font-weight: var\(--fw-medium\);/,
 	);
 	// The heavier current weight cannot re-wrap a label: its height is reserved at that weight.
 	assertMatch(toc, /\.ui-toc__text \{\s*display: grid;/);

@@ -36,6 +36,7 @@ function cohort(over: Partial<ListingCohort> = {}): ListingCohort {
 		cancelReason: null,
 		cancelledAt: null,
 		projectSlug: null,
+		generated: false,
 		sittings: [0, 1, 2].map((k) => ({
 			id: `00000000-0000-4000-8000-00000000010${k}`,
 			slug: `ssn-abcdefghj${k + 2}`,
@@ -52,6 +53,10 @@ const DATA: ListingCohorts = {
 	sessionCount: 3,
 	sessionMinutes: 120,
 	cohortSize: 12,
+	scheduleMode: "fixed_cohorts",
+	weeklyTemplates: [],
+	timezone: "UTC",
+	horizonWeeks: 4,
 	cohorts: [cohort()],
 };
 

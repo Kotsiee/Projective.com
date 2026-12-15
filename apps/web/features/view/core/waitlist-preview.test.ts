@@ -40,6 +40,7 @@ function cohortOffer(remaining: number): ServiceBookingOffer {
 			minSeats: null,
 			enrolmentClosesAt: null,
 			cadence: null,
+			chains: [],
 		},
 		waitlist: null,
 		seat: null,

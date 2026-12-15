@@ -1,7 +1,7 @@
 import "../styles/scope-select.css";
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { cx } from "@ui/core/cx.ts";
 import { Icon } from "@projective/ui/icons";
 import { useDismiss, useEdgeDetection, useOverlayStack } from "@projective/ui/hooks";
@@ -18,16 +18,28 @@ import {
  * shared `SEARCH_SCOPES`. Arrow Down on the trigger opens it and focuses the first option; the options
  * take Up/Down/Home/End and Enter/Space. A pick hands focus to the host form's text field. The host
  * owns what a pick does and places it with `class`.
+ *
+ * Given a `name`, it is also the scope a host form submits without JavaScript (`flows/LANDING.md`,
+ * the search bar's no-JS form): until the island mounts — the server's paint, and a page that never
+ * hydrates — it paints a native `<select name>` of the same scopes, "Search in", dressed as the
+ * trigger, and the mounted listbox trigger replaces it.
  */
 export function ScopeSelect(
-	{ value, onPick, class: className }: {
+	{ value, onPick, name, class: className }: {
 		value: SearchScope;
 		onPick: (value: SearchScope) => void;
+		/** The field name a host form submits the scope under before the island mounts (`category`). */
+		name?: string;
 		class?: string;
 	},
 ): JSX.Element {
 	const menuOpen = useSignal(false);
+	const mounted = useSignal(false);
 	const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
+
+	useEffect(() => {
+		mounted.value = true;
+	}, []);
 
 	// Outside press and Escape through the shared overlay stack, which also sets its z-index.
 	const stack = useOverlayStack({ active: menuOpen.value });
@@ -81,6 +93,22 @@ export function ScopeSelect(
 					break;
 			}
 		};
+
+	// The no-JavaScript picker: a native select the host form submits; its caret is the trigger's.
+	if (name && !mounted.value) {
+		return (
+			<div class={cx("ex-scope", "ex-scope--native", className)}>
+				<select name={name} class="ex-scope__btn ex-scope__native" aria-label="Search in">
+					{SEARCH_SCOPES.map((opt) => (
+						<option key={opt.value} value={opt.value} selected={value === opt.value}>
+							{opt.label}
+						</option>
+					))}
+				</select>
+				<Icon name="chevron-down" size="2xs" class="ex-scope__caret" />
+			</div>
+		);
+	}
 
 	return (
 		<div class={cx("ex-scope", className)}>

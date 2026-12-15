@@ -1,0 +1,39 @@
+# The probes `scripts/probes.ts --operator-file <path>` may run against a hosted database
+# (DEPLOYMENT_RUNBOOK.md §3 step 2 and the §5 restore drill; OPERATIONS OPS7 step 3).
+#
+# Each one rolls back and needs no seed persona: on 2026-12-14 (release commit c69e8fe1) every
+# non-committing probe ran against a private database built from supabase/migrations/ alone, with no
+# supabase/seeds/*.sql, which is the state `supabase db push` leaves a new hosted project in. These
+# 28 passed, twice. The other 287 stop at a seed fixture they cannot find, and the 13 committing
+# probes never run on a hosted database. age_guardrails, age_policy_v2 and two_step_token_role pass
+# with their seed-dependent sections skipped, so on a hosted database they prove less than locally.
+#
+# Add a probe here only after it has passed on such an unseeded chain. One basename per line.
+age_guardrails
+age_policy_v2
+comms_realtime_publication
+community_editorial_schemas
+editorial_articles
+editorial_changelog
+enterprise_owner_profile
+finance_invariants
+fx_feed
+fx_market_age
+fx_rates_current
+fx_rounding_parity
+legal_acceptance
+newsletter_double_opt_in
+newsletter_provider_sync
+notification_toggles_single_source
+personal_projects
+pii_corpus
+public_metrics
+query_log_retention
+rls_exposed_tables
+scheduled_jobs
+search_best_match_weight
+search_recall
+signup_preferences
+standing_reviews
+two_step_token_role
+work_status_parity

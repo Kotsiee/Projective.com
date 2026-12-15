@@ -1,7 +1,15 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { test } from "@projective/testing";
-import { appUrlEnv, denoEnv, schedulerBearerEnv, serverEnv } from "./env.ts";
+import {
+	appUrlEnv,
+	denoEnv,
+	ENV_FILES,
+	exportEnvFiles,
+	schedulerBearerEnv,
+	serverEnv,
+} from "./env.ts";
 
 // #region Fixture
 /** Run `fn` with `values` set (`undefined` unsets a name), then put every name back as it was. */
@@ -118,5 +126,61 @@ test("AUTH_SSO_ENABLED is a boolean gate that defaults off (IDENTITY SSO1)", () 
 	withEnv({ AUTH_SSO_ENABLED: undefined }, () => assertEquals(serverEnv().authSsoEnabled, false));
 	withEnv({ AUTH_SSO_ENABLED: "XXXX-XXXX" }, () => assertEquals(serverEnv().authSsoEnabled, false));
 	withEnv({ AUTH_SSO_ENABLED: "TRUE" }, () => assertEquals(serverEnv().authSsoEnabled, true));
+});
+// #endregion
+
+// #region Env files (RT11)
+const FIXTURE_NAMES = ["A", "B", "C", "D"].map((letter) => `PJ_ENV_FILES_FIXTURE_${letter}`);
+const fixture = (name: string) =>
+	fileURLToPath(new URL(`./env-files.${name}.fixture.env`, import.meta.url));
+
+/** Run `fn` with `values` set and every fixture name otherwise unset, then put them all back. */
+async function withFixtureEnv(
+	values: Record<string, string>,
+	fn: () => Promise<void>,
+): Promise<void> {
+	const before = Object.fromEntries(FIXTURE_NAMES.map((name) => [name, process.env[name]]));
+	const apply = (set: Record<string, string | undefined>) => {
+		for (const name of FIXTURE_NAMES) {
+			if (set[name] === undefined) delete process.env[name];
+			else process.env[name] = set[name];
+		}
+	};
+	try {
+		apply(values);
+		await fn();
+	} finally {
+		apply(before);
+	}
+}
+
+test("the server entries load .env.local, then .env", () => {
+	assertEquals(ENV_FILES, [".env.local", ".env"]);
+});
+
+test("an env file sets only names the process lacks, and the first file to set a name wins", async () => {
+	await withFixtureEnv({ PJ_ENV_FILES_FIXTURE_B: "host" }, async () => {
+		await exportEnvFiles([fixture("local"), fixture("missing"), fixture("base")]);
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_A, "local");
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_B, "host");
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_C, "base # quoted");
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_D, "exported");
+	});
+});
+
+test("an empty variable counts as set, as @std/dotenv's export rule has it", async () => {
+	await withFixtureEnv({ PJ_ENV_FILES_FIXTURE_A: "" }, async () => {
+		await exportEnvFiles([fixture("local")]);
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_A, "");
+		assertEquals(process.env.PJ_ENV_FILES_FIXTURE_B, "local");
+	});
+});
+
+test("a missing env file sets nothing; any other read error is thrown", async () => {
+	await withFixtureEnv({}, async () => {
+		await exportEnvFiles([fixture("missing")]);
+		for (const name of FIXTURE_NAMES) assertEquals(process.env[name], undefined);
+		await assertRejects(() => exportEnvFiles([fileURLToPath(new URL(".", import.meta.url))]));
+	});
 });
 // #endregion
