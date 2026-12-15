@@ -22,9 +22,11 @@ import {
 } from "@projective/types/services";
 import { FormControl, InputText, NumberInput, Textarea } from "@projective/ui/fields";
 import { toMinorUnits } from "@projective/types/finance";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { displayLocale, MoneyView } from "@projective/ui/display/money";
 import { IntakeFields } from "@web/features/profile/components/hire/IntakeFields.tsx";
+import { basePriceMinor } from "../core/conversion-ledger.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
 import { BUDGET_PLACEHOLDER, quotePlaceholder } from "../core/quote-placeholder.ts";
 import { useIntakeAnswers } from "../hooks/useIntakeAnswers.ts";
@@ -76,9 +78,11 @@ export default function QuoteRequestModal(
 	const intakeState = useIntakeAnswers(intake, bodyRef);
 	const guide = useComputed(() => {
 		const adjustment = intakePriceAdjustment(intake, intakeState.answers.value);
-		const base = summary?.price.amount;
-		if (adjustment === null || !base || base.currency !== currency) return null;
-		return { minor: Math.max(0, base.minor + adjustment), currency, isFloor: summary?.price.isFloor ?? false };
+		const listed = summary?.price;
+		if (adjustment === null || !listed?.amount || listed.amount.currency !== currency) return null;
+		// The guide is what the buyer would pay: the seller's price, adjusted, with the service fee on it.
+		const price = Math.max(0, basePriceMinor(listed) + adjustment);
+		return { minor: buyerTotalFor(price, currency), currency, isFloor: listed.isFloor };
 	});
 	const offer = useComputed(() => currentOffer.value ?? ssrOffer);
 	const open = useComputed(() => openPanel.value === "quote");

@@ -6,7 +6,9 @@
 --      begin_payout (PK403); once verified, each passes KYB (the payout then stops at its destination).
 --   2. V4: transfer_funds INTO a team vault needs the payer's add_funds (PK403 missing_permission).
 --   3. A16: finance.fn_expire_spend_approvals expires pending requests past expires_at, and only those.
---   4. S4: with no platform_fee_bp the fee resolver raises PX500 instead of returning 0.
+--   4. S4: a fee nobody configured raises PX500 instead of charging 0: the headline rate with no
+--      platform_fee_bp, a release's commission with neither that nor the currency's brackets
+--      (platform_fee_tiers), and the client's service fee with no client_fee_bp.
 --   5. L9: a ticket release, a fair-exit split and a seat forfeit are refused (PD409 dispute_open)
 --      while a dispute is open on the escrow, and go through without one.
 --   6. V2: changing a team's or a business's owner re-projects the vault (manage_members moves).
@@ -134,7 +136,7 @@ BEGIN
     PERFORM pg_temp.ok(v_out LIKE 'PK403: kyb_required%' AND pg_temp.bal(v_ew) = 500000,
         '1 transfer_funds refuses to move an unverified enterprise''s money: ' || v_out);
     v_out := pg_temp.try(pg_catalog.format(
-        'SELECT finance.begin_payout(%L, 2000, %L, false, %L)', v_ew, v_cur, 'probe-db3-k4-payout'));
+        'SELECT finance.begin_payout(%L, 10000, %L, false, %L)', v_ew, v_cur, 'probe-db3-k4-payout'));
     PERFORM pg_temp.ok(v_out LIKE 'PK403: verification: this enterprise must be verified%',
         '1 begin_payout refuses an unverified enterprise vault: ' || v_out);
 
@@ -145,7 +147,7 @@ BEGIN
     PERFORM pg_temp.ok(v_out = 'ok' AND pg_temp.bal(v_ew) = 500000 - 100,
         '1 once verified, transfer_funds moves the enterprise''s money: ' || v_out);
     v_out := pg_temp.try(pg_catalog.format(
-        'SELECT finance.begin_payout(%L, 2000, %L, false, %L)', v_ew, v_cur, 'probe-db3-k4-payout2'));
+        'SELECT finance.begin_payout(%L, 10000, %L, false, %L)', v_ew, v_cur, 'probe-db3-k4-payout2'));
     PERFORM pg_temp.ok(v_out NOT LIKE 'PK403%',
         '1 once verified, begin_payout passes KYB (and stops at the next check): ' || v_out);
 END $$;
@@ -243,18 +245,40 @@ DO $$
 DECLARE
     v_user uuid := pg_temp.s('user')::uuid;
     v_bp integer;
+    v_e finance.escrows;
     v_out text;
 BEGIN
     SELECT (value #>> '{}')::integer INTO v_bp FROM security.platform_params WHERE key = 'platform_fee_bp';
-    PERFORM pg_temp.ok(v_bp IS NOT NULL AND finance.fn_effective_platform_fee_bp('user', v_user) = v_bp
-        AND finance.fn_escrow_fee_bp(NULL, v_user) = v_bp,
-        '4 with the param set, the fee is the param (' || COALESCE(v_bp::text, 'unset') || ' bp)');
+    PERFORM pg_temp.ok(v_bp = 1200 AND finance.fn_effective_platform_fee_bp('user', v_user) = 1200
+        AND (finance.fn_fee_terms(NULL, v_user, 'GBP') #>> '{tiers,0,1}')::integer = 1200,
+        '4 with the params set, the headline rate and the first bracket are both 12% (' || COALESCE(v_bp::text, 'unset') || ' bp)');
+    PERFORM pg_temp.ok(finance.fn_client_fee_minor(10000, 'GBP') = 350,
+        '4 and the client pays 3.5%: 350 on 10,000');
+
     DELETE FROM security.platform_params WHERE key = 'platform_fee_bp';
     v_out := pg_temp.try(pg_catalog.format('SELECT finance.fn_effective_platform_fee_bp(%L, %L)', 'user', v_user));
     PERFORM pg_temp.ok(v_out LIKE 'PX500: platform_fee_not_configured%',
         '4 with no param, the resolver raises instead of waiving the fee: ' || v_out);
-    v_out := pg_temp.try(pg_catalog.format('SELECT finance.fn_escrow_fee_bp(NULL, %L)', v_user));
-    PERFORM pg_temp.ok(v_out LIKE 'PX500%', '4 so does every release''s fee: ' || v_out);
+    v_out := pg_temp.try(pg_catalog.format('SELECT finance.fn_fee_terms(NULL, %L, %L)', v_user, 'XTS'));
+    PERFORM pg_temp.ok(v_out LIKE 'PX500: platform_fee_not_configured%',
+        '4 so do the terms of a currency with no brackets of its own: ' || v_out);
+
+    -- A real release, with no brackets either: refused whole, so nothing leaves escrow fee-free.
+    DELETE FROM security.platform_params WHERE key = 'platform_fee_tiers';
+    SELECT * INTO v_e FROM finance.escrows
+     WHERE status = 'held' AND ticket_id IS NOT NULL AND revision_id IS NULL
+       AND payee_type = 'freelancer' AND payee_id IS NOT NULL
+     ORDER BY id LIMIT 1;
+    v_out := pg_temp.try(pg_catalog.format('SELECT finance.fn_release_ticket_escrow(%L)', v_e.ticket_id));
+    PERFORM pg_temp.ok(v_out LIKE 'PX500: platform_fee_not_configured%'
+        AND (SELECT e.status = 'held' AND e.released_cents IS NULL AND e.platform_fee_cents = 0
+               FROM finance.escrows e WHERE e.id = v_e.id),
+        '4 and so does every release''s commission, which leaves the escrow held: ' || v_out);
+
+    DELETE FROM security.platform_params WHERE key = 'client_fee_bp';
+    v_out := pg_temp.try('SELECT finance.fn_client_fee_minor(10000, ''GBP'')');
+    PERFORM pg_temp.ok(v_out LIKE 'PX500: client_fee_not_configured%',
+        '4 and the client''s service fee, so nothing is held without one: ' || v_out);
 END $$;
 ROLLBACK TO SAVEPOINT s_s4;
 -- #endregion

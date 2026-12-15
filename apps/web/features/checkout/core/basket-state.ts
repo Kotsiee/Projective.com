@@ -230,7 +230,10 @@ export function applySession(data: { session: CheckoutSessionContext }): void {
 			data.session.providers.find((p) => p.available && isSelectableRoute(p.provider))?.provider ??
 				null;
 	}
-	if (chosenCardId.value === null) chosenCardId.value = data.session.defaultCardId;
+	// With Pay by Bank on offer, the card route with no card is a choice, so no card is put in its place.
+	if (chosenCardId.value === null && !data.session.bankFirst) {
+		chosenCardId.value = data.session.defaultCardId;
+	}
 }
 
 /** Apply a cards read/write payload. */
@@ -260,7 +263,7 @@ export const chosenCardId = signal<string | null>(null);
  * being charged.
  */
 export const selectedMethodId = computed<PaymentMethodId | null>(() =>
-	methodIdOf(chosenProvider.value, chosenCardId.value)
+	methodIdOf(chosenProvider.value, chosenCardId.value, session.value?.bankFirst === true)
 );
 
 /** Choose the card route before a card is: the route gate then asks for one, or for a new card. */
@@ -268,13 +271,13 @@ export function selectCardRoute(): void {
 	chosenProvider.value = "card";
 }
 
-/** Select an instrument — the wallet, or one saved card. */
+/** Select an instrument — the wallet, one saved card, or a bank payment. */
 export function selectPaymentMethod(id: PaymentMethodId): void {
 	const route = routeOfMethod(id);
 	chosenProvider.value = route.provider;
 	// A card selection carries its card; choosing the wallet KEEPS the last card, so coming back to
 	// the list restores what the buyer had picked rather than clearing it under them.
-	if (route.cardId !== null) chosenCardId.value = route.cardId;
+	if (route.cardId !== null || id === "bank") chosenCardId.value = route.cardId;
 }
 /** The promo code as TYPED — never applied until the server resolves and prices it. */
 export const promoDraft = signal<string>("");
@@ -340,8 +343,10 @@ export const payTotalDisplay = computed<string | null>(() =>
 	session.value?.totals.total.display ?? null
 );
 
-/** The live server-formatted basket total (pre-fee), or `null` before the first read lands. */
-export const basketTotalDisplay = computed<string | null>(() => basket.value?.net.display ?? null);
+/** The live server-formatted basket total, service fee included, or `null` before the first read lands. */
+export const basketTotalDisplay = computed<string | null>(() =>
+	basket.value?.total.display ?? null
+);
 // #endregion
 
 // #region Draft persistence (choices only — never an amount, never an instrument)

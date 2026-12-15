@@ -22,6 +22,7 @@ import { SimulationOutcome } from "./SimulationNotices.tsx";
 import { useCtaFeedback } from "../core/cta-feedback.ts";
 import { commitContact, commitSession, readSlots } from "../core/booking-commits.ts";
 import {
+	basePriceMinor,
 	callLedger,
 	type ConversionLedger,
 	seatLedger,
@@ -41,6 +42,7 @@ import type { BookableSlot, SlotGrid, SlotPurpose } from "@projective/types/sche
 import { addDaysInZone, firstOpenDay } from "@projective/types/scheduling";
 import type { SessionPlanItem } from "@projective/types/explore";
 import { sittingPricesMinor } from "@projective/types/catalogue";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import {
 	type IntakeField,
 	plural,
@@ -425,7 +427,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 	const hourly = summary?.price.unit === "hour" || summary?.price.unit === "hour per seat";
 	const sittingPrices = hourly && summary?.price.amount
 		? sittingPricesMinor(
-			summary.price.amount.minor,
+			basePriceMinor(summary.price),
 			"per_hour",
 			60,
 			sessionPlan.map((p) => ({ durationMinutes: p.minutes })),
@@ -580,7 +582,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 												<span class="sbk__stagemeta">
 													{sessionPlan[i]?.minutes ?? 60} min ·{" "}
 													<MoneyView
-														minor={sittingPrices[i]}
+														minor={buyerTotalFor(sittingPrices[i], summary.price.amount.currency)}
 														currency={summary.price.amount.currency}
 														hideOrigin
 													/>

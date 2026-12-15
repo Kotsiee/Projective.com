@@ -4,63 +4,24 @@
  * DRAFT TEXT pending legal review (owner ruling (e)). Each clause restates what the escrow engine
  * does today; the JSDoc above it names the PRODUCT_SPEC section, the `finance-model.md` section and
  * the decision it comes from. Figures are the seeded platform parameters
- * (`supabase/migrations/00005001_seed_platform_params.sql`): `platform_fee_bp` 500,
+ * (`supabase/migrations/00005001_seed_platform_params.sql`): `platform_fee_tiers` (12% to £1,000, 10% to
+ * £4,000, 8% above), `min_platform_fee_minor` £1, `client_fee_bp` 350, `client_fee_cap_minor` £50,
+ * `min_stage_price_minor` £5, `min_card_payment_minor` £20, `min_withdrawal_minor` £50,
  * `pending_release_days` 7, `session_payout_hours` 24, `session_cancel_notice_hours` 24,
- * `dispute_response_hours` 48.
+ * `dispute_response_hours` 48; and the Standing rungs' `clearing_days` (`00005020_seed_standing_levels.sql`).
  *
  * Version 1.0 is a reconstructed, never-published baseline — the engine as it stood on 1 August
  * 2026, so Compare has something to compare with (its `changeSummary` says so on the page); 2.0 folds
  * in the October 2026
  * rulings: the 7-day pending window (#191), the pipeline Chain Reaction (#210), per-sitting session
- * settlement (#211), the dispute timetable (#212) and the Fair Exit tier choice (#198).
+ * settlement (#211), the dispute timetable (#212) and the Fair Exit tier choice (#198), and the December
+ * 2026 fee ruling (#764): the service fee, the commission and the minimum amounts.
  *
  * @module
  */
 import { defineLegalVersions, type LegalClause } from "./define.ts";
 
 // #region Shared clauses
-/** PRODUCT_SPEC.md §Escrow, Wallets & Finance (intro, #2 "Escrow is a Locked state") · Decision #125 (ledger of record). */
-const WHAT_ESCROW_IS: LegalClause = {
-	id: "what-escrow-is",
-	heading: "What escrow means on Projective",
-	tldr:
-		"Money in escrow belongs to neither side. Projective holds it on its ledger until the work it pays for is approved or the agreement ends.",
-	body: [
-		{
-			type: "p",
-			content:
-				"Escrow is money set aside for a specific piece of work. While it is held, it belongs to neither the Client nor the Freelancer: Projective holds it on its own ledger, and releases it only under these terms.",
-		},
-		{
-			type: "p",
-			content:
-				"Projective is the ledger of record for every wallet, escrow and release. Stripe processes card payments and payouts; it does not decide when escrow is released.",
-		},
-		{
-			type: "dl",
-			items: [
-				{
-					term: "Payer",
-					definition:
-						"Whoever funds the escrow: the Client, or the Business the work is billed to.",
-				},
-				{
-					term: "Payee",
-					definition: "Whoever the escrow is released to: the Freelancer or Team doing the work.",
-				},
-				{
-					term: "Release",
-					definition: "Paying held escrow to the payee, less the platform fee.",
-				},
-				{
-					term: "Refund",
-					definition: "Returning held escrow to the payer's wallet, with no fee.",
-				},
-			],
-		},
-	],
-};
-
 /** PRODUCT_SPEC.md §Escrow, Wallets & Finance #2 ("No hold, no work", Decision #165) · PRODUCT_MANAGEMENT.md §3.6. */
 const NO_HOLD_NO_WORK: LegalClause = {
 	id: "no-hold-no-work",
@@ -123,22 +84,73 @@ const BUSINESS: LegalClause = {
 	],
 };
 
-/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (money leaves only to a verified payout account — Decision #202) · finance-model.md §13. */
-const WITHDRAWALS: LegalClause = {
-	id: "withdrawals",
-	heading: "Withdrawing your money",
-	tldr: "Money leaves Projective only to your own verified payout account.",
+// #endregion
+
+// #region Version 2.0 clauses
+/**
+ * PRODUCT_SPEC.md §Escrow, Wallets & Finance (intro, #2 "Escrow is a Locked state") · Decision #125 (ledger of
+ * record) · finance-model.md §1.1 (the service fee held with the price, the commission out of it — Decision #764).
+ */
+const WHAT_ESCROW_IS_V2: LegalClause = {
+	id: "what-escrow-is",
+	heading: "What escrow means on Projective",
+	tldr:
+		"Money in escrow belongs to neither side. Projective holds it on its ledger until the work it pays for is approved or the agreement ends.",
 	body: [
 		{
 			type: "p",
 			content:
-				"You can withdraw available money to a Stripe payout account on file in your name. Each currency has a minimum withdrawal of about £10. Your wallet is debited when the withdrawal starts and credited back if Stripe refuses it.",
+				"Escrow is money set aside for a specific piece of work: its price, and Projective's service fee on that price. While it is held, it belongs to neither the Client nor the Freelancer: Projective holds it on its own ledger, and releases it only under these terms.",
+		},
+		{
+			type: "p",
+			content:
+				"Projective is the ledger of record for every wallet, escrow and release. Stripe processes card payments and payouts; it does not decide when escrow is released.",
+		},
+		{
+			type: "dl",
+			items: [
+				{
+					term: "Payer",
+					definition:
+						"Whoever funds the escrow: the Client, or the Business the work is billed to.",
+				},
+				{
+					term: "Payee",
+					definition: "Whoever the escrow is released to: the Freelancer or Team doing the work.",
+				},
+				{
+					term: "Release",
+					definition: "Paying the price of the work to the payee, less Projective's commission.",
+				},
+				{
+					term: "Refund",
+					definition: "Returning held escrow to the payer's wallet, service fee included.",
+				},
+			],
 		},
 	],
 };
-// #endregion
 
-// #region Version 2.0 clauses
+/**
+ * PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (money leaves only to a verified payout account — Decision
+ * #202) · finance-model.md §13 (`min_withdrawal_minor`, no withdrawal fee, no minimum on a closing wallet:
+ * `finance.fn_wallet_closing` — Decision #764).
+ */
+const WITHDRAWALS_V2: LegalClause = {
+	id: "withdrawals",
+	heading: "Withdrawing your money",
+	tldr:
+		"Money leaves Projective only to your own verified payout account. There is no withdrawal fee, and the smallest withdrawal is £50.",
+	body: [
+		{
+			type: "p",
+			content:
+				"You can withdraw available money to a Stripe payout account on file in your name. Projective charges no fee for a withdrawal. The smallest withdrawal is £50, or a fixed amount worth about the same in another currency. While your account is being deleted there is no minimum: you can withdraw everything that is left. Your wallet is debited when the withdrawal starts and credited back if Stripe refuses it.",
+		},
+	],
+};
+
 /**
  * PRODUCT_SPEC.md §Ticket Lifecycle — Deletion Protocol · Freelancer Removal Mid-Ticket · Decision #474
  * (an escrow nobody claimed binds nobody: `finance.fn_release_ticket_escrow` refunds a held escrow with
@@ -154,7 +166,7 @@ const REMOVAL_V2: LegalClause = {
 		{
 			type: "list",
 			items: [
-				"Deleting a ticket nobody has claimed pays nobody: any escrow the payer prepaid for it is refunded to them in full, with no fee.",
+				"Deleting a ticket nobody has claimed pays nobody: any escrow the payer prepaid for it is refunded to them in full, service fee included.",
 				"Deleting a ticket after it was claimed releases its held escrow to the Freelancer in full, and the payer is charged nothing more.",
 				"Removing a Freelancer from a stage or project while they hold a claimed ticket releases that ticket's escrow to them in full, and the ticket goes back to New for someone else to claim.",
 			],
@@ -207,7 +219,7 @@ const REFUNDS_V2: LegalClause = {
 			ordered: true,
 			marker: "lower-alpha",
 			items: [
-				"A refund returns held escrow to the payer's wallet. No platform fee is charged on a refund.",
+				"A refund returns held escrow to the payer's wallet, service fee included. Projective keeps nothing from a refund.",
 				"If a Freelancer claims a ticket but does not start it within 24 hours, the claim lapses and the Freelancer is paid nothing. If the payer had prepaid the ticket before it was claimed, the money stays held and the ticket goes back to the pool for someone else to claim; otherwise its escrow is refunded to the payer in full.",
 				"Money prepaid for a ticket nobody claims is refunded to the payer in full once it has waited 7 days unclaimed, or 5 days on a ticket of a bought service.",
 				"A card payment that arrives is always kept. If what it was for can no longer be completed — a price changed, or the stage moved on — the money stays in the payer's wallet and the payer is told so.",
@@ -250,29 +262,45 @@ const RELEASE_V2: LegalClause = {
 	],
 };
 
-/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 · finance-model.md §1.1 / §16.4 · Decision #198 (fee on the earned share only). Decision #531 (A), ruled 2026-11-23 (card processing costs are absorbed; `packages/backend/services/finance/stripe-rails.ts` charges no Stripe fee to anyone). */
+/**
+ * PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 · finance-model.md §1.1 (the service fee, the commission per
+ * payer and payee in brackets, the minimums — Decision #764; `finance.fn_client_fee_minor`,
+ * `finance.fn_stage_fee_minor`), §1.4 (the card minimum, `finance.begin_card_payment`) and §16.4 (a negotiated
+ * rate) · Decision #198 (fees on the earned share only) · Decision #187 (rounded down) · Decision #531 (A),
+ * ruled 2026-11-23 (card processing costs are absorbed; `packages/backend/services/finance/stripe-rails.ts`
+ * charges no Stripe fee to anyone).
+ */
 const FEES_V2: LegalClause = {
 	id: "fees",
-	heading: "The platform fee",
-	tldr: "Projective keeps 5% of every release, taken from the payee when the money is released.",
+	heading: "Fees and minimum amounts",
+	tldr:
+		"The payer pays a service fee of 3.5%, up to £50, already in the total they are shown. The payee pays a commission of 12% on the first £1,000 that payer pays them, 10% from there to £4,000 and 8% above that.",
 	body: [
 		{
 			type: "list",
 			items: [
-				"The platform fee is 5% of each release, deducted from the payee at the moment of release. A rate agreed in writing with Projective may replace it for a particular payer.",
-				"No fee is charged on a refund, and on a Fair Exit the fee is charged only on the share the payee earns.",
+				"The payer pays a service fee of 3.5% of the price of the work, and never more than £50 on one escrow: one stage of a ticket, one session sitting or one seat. Every total shown to the payer includes it, and it is held with the price.",
+				"The payee pays a commission, deducted from the price at the moment of release. It depends on how much that payer's escrows have already released to that payee: 12% on the first £1,000, 10% on the part from £1,000 to £4,000, and 8% on the part above £4,000. It is at least £1 on a release, and never more than the release itself.",
+				"A rate agreed in writing with Projective may replace the commission for a particular payer. No subscription plan and no Standing changes the service fee or the commission.",
+				"On a full refund nobody pays a fee. When an escrow is divided, by a Fair Exit or a ruling, the commission is charged only on the share the payee earns, Projective keeps the same proportion of the service fee, and the rest of the service fee goes back to the payer.",
+				"The lowest price work can be held at is £5. The smallest card payment is £20: when less is due, the rest of the payment stays in the payer's wallet.",
+				"Fees are rounded down to the smallest unit of the currency. In a currency other than pounds, each amount above is a fixed amount worth about the same.",
 				"Projective pays the card processing costs: they are never added to what you pay or taken from what you are paid.",
 			],
 		},
 	],
 };
 
-/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (the 7-day safety window) · Decision #191 · `pending_release_days` (7). */
+/**
+ * PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (the 7-day safety window) · Decision #191 · `pending_release_days`
+ * (7) · finance-model.md §7 (a Client's own approval clears in the payee's Standing days,
+ * `org.standing_levels.clearing_days`, `finance.fn_clearing_days` — Decision #764).
+ */
 const PENDING_WINDOW: LegalClause = {
 	id: "pending-window",
-	heading: "The 7-day pending window",
+	heading: "The pending window",
 	tldr:
-		"Money you earn is Pending for 7 days before you can spend or withdraw it. Money you put in yourself is available at once.",
+		"Money you earn is Pending for 7 days before you can spend or withdraw it, or for fewer days at a higher Standing when the Client approves the work themselves. Money you put in yourself is available at once.",
 	body: [
 		{
 			type: "p",
@@ -286,6 +314,11 @@ const PENDING_WINDOW: LegalClause = {
 				"a Fair Exit payout and a session payout;",
 				"a product sale.",
 			],
+		},
+		{
+			type: "p",
+			content:
+				"When the Client approves the work themselves, the payee's Standing can shorten the wait: to 5 days at Trusted, 4 days at Expert and 3 days at Elite. Work approved automatically, session payouts, Fair Exits, rulings and product sales always wait the full 7 days.",
 		},
 		{
 			type: "p",
@@ -319,12 +352,12 @@ const SESSIONS_V2: LegalClause = {
 	],
 };
 
-/** finance-model.md §3 (Fair Exit — 25/50/75 splits) · Decision #198 (the reviewer picks the tier from a server-computed preview). */
+/** finance-model.md §3 (Fair Exit — 25/50/75 splits) · Decision #198 (the reviewer picks the tier from a server-computed preview) · Decision #764 (the commission on the earned share, the service fee back on the rest). */
 const FAIR_EXIT_V2: LegalClause = {
 	id: "fair-exit",
 	heading: "Ending a stage early (Fair Exit)",
 	tldr:
-		"A stage can be ended early with a Fair Exit: the Freelancer is paid 25%, 50% or 75% of what is held, and the rest goes back to the payer.",
+		"A stage can be ended early with a Fair Exit: the Freelancer is paid 25%, 50% or 75% of the price held, less the commission on it, and the rest goes back to the payer.",
 	body: [
 		{
 			type: "p",
@@ -337,9 +370,21 @@ const FAIR_EXIT_V2: LegalClause = {
 			head: ["Tier", "Paid to the Freelancer", "Refunded to the payer"],
 			rowHeaders: true,
 			rows: [
-				["25%", "25% of each held escrow, less the fee", "The remaining 75%, with no fee"],
-				["50%", "50% of each held escrow, less the fee", "The remaining 50%, with no fee"],
-				["75%", "75% of each held escrow, less the fee", "The remaining 25%, with no fee"],
+				[
+					"25%",
+					"25% of each price held, less the commission",
+					"The remaining 75%, and the service fee on it",
+				],
+				[
+					"50%",
+					"50% of each price held, less the commission",
+					"The remaining 50%, and the service fee on it",
+				],
+				[
+					"75%",
+					"75% of each price held, less the commission",
+					"The remaining 25%, and the service fee on it",
+				],
 			],
 		},
 		{
@@ -393,6 +438,62 @@ const DISPUTES_V2: LegalClause = {
 // #endregion
 
 // #region Version 1.0 clauses
+/** PRODUCT_SPEC.md §Escrow, Wallets & Finance (intro, #2 "Escrow is a Locked state") · Decision #125 (ledger of record). */
+const WHAT_ESCROW_IS_V1: LegalClause = {
+	id: "what-escrow-is",
+	heading: "What escrow means on Projective",
+	tldr:
+		"Money in escrow belongs to neither side. Projective holds it on its ledger until the work it pays for is approved or the agreement ends.",
+	body: [
+		{
+			type: "p",
+			content:
+				"Escrow is money set aside for a specific piece of work. While it is held, it belongs to neither the Client nor the Freelancer: Projective holds it on its own ledger, and releases it only under these terms.",
+		},
+		{
+			type: "p",
+			content:
+				"Projective is the ledger of record for every wallet, escrow and release. Stripe processes card payments and payouts; it does not decide when escrow is released.",
+		},
+		{
+			type: "dl",
+			items: [
+				{
+					term: "Payer",
+					definition:
+						"Whoever funds the escrow: the Client, or the Business the work is billed to.",
+				},
+				{
+					term: "Payee",
+					definition: "Whoever the escrow is released to: the Freelancer or Team doing the work.",
+				},
+				{
+					term: "Release",
+					definition: "Paying held escrow to the payee, less the platform fee.",
+				},
+				{
+					term: "Refund",
+					definition: "Returning held escrow to the payer's wallet, with no fee.",
+				},
+			],
+		},
+	],
+};
+
+/** PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (money leaves only to a verified payout account — Decision #202) · finance-model.md §13 (the minimum as first written). */
+const WITHDRAWALS_V1: LegalClause = {
+	id: "withdrawals",
+	heading: "Withdrawing your money",
+	tldr: "Money leaves Projective only to your own verified payout account.",
+	body: [
+		{
+			type: "p",
+			content:
+				"You can withdraw available money to a Stripe payout account on file in your name. Each currency has a minimum withdrawal of about £10. Your wallet is debited when the withdrawal starts and credited back if Stripe refuses it.",
+		},
+	],
+};
+
 /** PRODUCT_SPEC.md §Escrow, Wallets & Finance #5 (card payments kept, Decision #200; chargebacks, Decision #126) · §The Claim-and-Commit Protocol (Pipelines) — Claim Expiry (TTL) (`claim_ttl_minutes` 1440, as first written: every lapsed claim refunded). */
 const REFUNDS_V1: LegalClause = {
 	id: "refunds-and-chargebacks",
@@ -531,15 +632,15 @@ export const ESCROW_TERMS_VERSIONS = defineLegalVersions([
 		slug: "escrow-terms",
 		title: "Escrow Terms",
 		summary:
-			"How money for work is held, released, refunded and split on Projective: lock points, the platform fee, the pending window, sessions, Fair Exit and disputes.",
+			"How money for work is held, released, refunded and split on Projective: lock points, fees and minimum amounts, the pending window, sessions, Fair Exit and disputes.",
 		version: "2.0",
-		updatedAt: "2026-11-23",
+		updatedAt: "2026-12-15",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary:
-			"Adds the 7-day pending window and the Chain Reaction, settles sessions per sitting, lets the reviewer choose a Fair Exit tier, and sets the dispute timetable.",
+			"Replaces the platform fee with a service fee for the payer and a commission for the payee, raises the smallest withdrawal to £50, adds the pending window and the Chain Reaction, settles sessions per sitting, lets the reviewer choose a Fair Exit tier, and sets the dispute timetable.",
 		sections: [
-			WHAT_ESCROW_IS,
+			WHAT_ESCROW_IS_V2,
 			NO_HOLD_NO_WORK,
 			WHEN_ESCROW_LOCKS,
 			RELEASE_V2,
@@ -552,7 +653,7 @@ export const ESCROW_TERMS_VERSIONS = defineLegalVersions([
 			DISPUTES_V2,
 			REFUNDS_V2,
 			BUSINESS,
-			WITHDRAWALS,
+			WITHDRAWALS_V2,
 		],
 	},
 	{
@@ -568,7 +669,7 @@ export const ESCROW_TERMS_VERSIONS = defineLegalVersions([
 		changeSummary:
 			"A reconstructed baseline, never published: the rules as they stood on 1 August 2026, kept so later versions can be compared with it.",
 		sections: [
-			WHAT_ESCROW_IS,
+			WHAT_ESCROW_IS_V1,
 			NO_HOLD_NO_WORK,
 			WHEN_ESCROW_LOCKS,
 			RELEASE_V1,
@@ -579,7 +680,7 @@ export const ESCROW_TERMS_VERSIONS = defineLegalVersions([
 			DISPUTES_V1,
 			REFUNDS_V1,
 			BUSINESS,
-			WITHDRAWALS,
+			WITHDRAWALS_V1,
 		],
 	},
 ]);

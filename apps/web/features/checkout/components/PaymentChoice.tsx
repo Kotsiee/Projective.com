@@ -30,6 +30,10 @@ import type {
  * method. `(provider, cardId)` in `basket-state.ts` stays the one selection, so a route and a card can
  * never hold two answers.
  *
+ * On a larger order the session offers Pay by Bank (`bankFirst`, Decision #764), and its route comes
+ * first: it costs the platform least and a bank payment has no chargeback. It is collected on Stripe's
+ * own form after Buy Now, which also takes a new card where the buyer's bank does not support it.
+ *
  * **Every route is choosable, refused or not.** Choosing a refused route opens it, and the step's pay
  * notice says why once, beside the disabled commit, so a refusal is never repeated on the row, in a
  * banner and beside Buy Now. The chosen route's radio is described by that notice (`refusalId`).
@@ -162,6 +166,8 @@ export interface PaymentMethodChooserProps {
 	onAccountNote?: string | null;
 	/** The element that says why the chosen route cannot pay, when it cannot. */
 	refusalId?: string;
+	/** Whether Pay by Bank is offered, and first (the session's `bankFirst`). */
+	bankFirst?: boolean;
 	/** The Buy-Now modal's density: the wallet route carries no face. */
 	compact?: boolean;
 	/**
@@ -171,7 +177,7 @@ export interface PaymentMethodChooserProps {
 	settlement?: FxBreakdownProps["settlement"] & { currency: string };
 }
 
-type PaymentRoute = "wallet" | "card" | "invoice";
+type PaymentRoute = "bank" | "wallet" | "card" | "invoice";
 
 const NO_QUOTE: FxBreakdownProps["settlement"] = {
 	rateLabel: null,
@@ -180,6 +186,7 @@ const NO_QUOTE: FxBreakdownProps["settlement"] = {
 };
 
 const ROUTE_ICON: Readonly<Record<PaymentRoute, IconName>> = {
+	bank: "building",
 	wallet: "wallet",
 	card: "catalogue",
 	invoice: "document",
@@ -263,13 +270,19 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 		);
 	}
 
-	const offerOf = (route: PaymentRoute) => providers.find((entry) => entry.provider === route);
-	const routes: PaymentRoute[] = props.onAccountNote
-		? ["wallet", "card", "invoice"]
-		: ["wallet", "card"];
-	const chosen = routeOf(provider);
-	const tabStop = chosen && routes.includes(chosen) ? chosen : routes[0];
 	const usable = cards.filter((card) => !card.isExpired);
+	const bankFirst = props.bankFirst === true;
+	const offerOf = (route: PaymentRoute) =>
+		providers.find((entry) => entry.provider === (route === "bank" ? "card" : route));
+	// The bank route takes a new card too, so with none on file it is the only card route there is.
+	const routes: PaymentRoute[] = [
+		...(bankFirst ? ["bank" as const] : []),
+		"wallet",
+		...(bankFirst && usable.length === 0 ? [] : ["card" as const]),
+		...(props.onAccountNote ? ["invoice" as const] : []),
+	];
+	const chosen = provider === "card" && cardId === null && bankFirst ? "bank" : routeOf(provider);
+	const tabStop = chosen && routes.includes(chosen) ? chosen : routes[0];
 	const chosenCard = chosen === "card" ? cards.find((card) => card.id === cardId) ?? null : null;
 	const cardsUsable = offerOf("card")?.available ?? false;
 	const describedBy = (route: PaymentRoute) =>
@@ -340,6 +353,18 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 			aria-labelledby={props.labelledBy}
 			onKeyDown={onKeyDown}
 		>
+			{bankFirst && (
+				<RouteRow
+					route="bank"
+					checked={chosen === "bank"}
+					tabStop={tabStop === "bank"}
+					name="Pay by Bank"
+					sub="Approve it in your banking app, or use a new card"
+					describedBy={describedBy("bank")}
+					onChoose={() => choose("bank")}
+				/>
+			)}
+
 			<RouteRow
 				route="wallet"
 				checked={chosen === "wallet"}
@@ -406,44 +431,46 @@ export function PaymentMethodChooser(props: PaymentMethodChooserProps): JSX.Elem
 				</div>
 			</RouteRow>
 
-			<RouteRow
-				route="card"
-				checked={chosen === "card"}
-				tabStop={tabStop === "card"}
-				name="Credit / Debit Card"
-				sub={cardSub}
-				describedBy={describedBy("card")}
-				onChoose={() => choose("card")}
-			>
-				{showsCardPanel
-					? (
-						<>
-							{cardsUsable && cards.length > 0 && (
-								<CardChooser
-									cards={cards}
-									chosen={chosenCard?.id ?? null}
-									onChoose={(id) => props.onSelect(`card:${id}`)}
-								/>
-							)}
-							{cardsUsable && cards.length === 0 && (
-								<p class="cko-route__note">No cards are saved on this account yet.</p>
-							)}
-							{props.canAddCard && (
-								<Button
-									class="cko-route__add"
-									severity="neutral"
-									variant="outlined"
-									size="sm"
-									rounded
-									icon={<Icon name="plus" />}
-									label="Add a payment method"
-									onClick={props.onAddCard}
-								/>
-							)}
-						</>
-					)
-					: null}
-			</RouteRow>
+			{routes.includes("card") && (
+				<RouteRow
+					route="card"
+					checked={chosen === "card"}
+					tabStop={tabStop === "card"}
+					name="Credit / Debit Card"
+					sub={cardSub}
+					describedBy={describedBy("card")}
+					onChoose={() => choose("card")}
+				>
+					{showsCardPanel
+						? (
+							<>
+								{cardsUsable && cards.length > 0 && (
+									<CardChooser
+										cards={cards}
+										chosen={chosenCard?.id ?? null}
+										onChoose={(id) => props.onSelect(`card:${id}`)}
+									/>
+								)}
+								{cardsUsable && cards.length === 0 && (
+									<p class="cko-route__note">No cards are saved on this account yet.</p>
+								)}
+								{props.canAddCard && (
+									<Button
+										class="cko-route__add"
+										severity="neutral"
+										variant="outlined"
+										size="sm"
+										rounded
+										icon={<Icon name="plus" />}
+										label="Add a payment method"
+										onClick={props.onAddCard}
+									/>
+								)}
+							</>
+						)
+						: null}
+				</RouteRow>
+			)}
 
 			{props.onAccountNote && (
 				<RouteRow

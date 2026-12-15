@@ -131,7 +131,8 @@ export const DeleteStageSchema = z.object({
 export type DeleteStage = z.infer<typeof DeleteStageSchema>;
 
 /**
- * The settlement `projects.approve_stage` reports.
+ * The settlement `projects.approve_stage` reports. `feeCents` is the seller's commission and
+ * `refundedCents` whole holds, the client's service fee included.
  *
  * `status` is `paid`, not `approved`: the function releases the escrow and settles the stage in one
  * transaction, so there is no intermediate approved-but-unpaid state to report. The counts and sums
@@ -250,8 +251,11 @@ export type PreviewStageFairExit = z.infer<typeof PreviewStageFairExitSchema>;
  * ticket at the higher of this tier and its floor.
  *
  * Minor units for the record, plus labels the server formats, so the confirmation renders money and
- * never computes it. `clientRefundedCents` includes `prepaidCents`: a ticket prepaid but never claimed
- * earned nothing and goes back whole at every tier (Decision #197). `raisedCount` is the tickets whose
+ * never computes it. `feeCents` is the freelancer's commission on their share and `serviceFeeCents` the
+ * part of the client's service fee that share earned (Decision #764). `clientRefundedCents` is everything
+ * that goes back: the rest of the price, the unearned service fee, any deadline bonus, and
+ * `prepaidCents`, as a ticket prepaid but never claimed earned nothing and goes back whole at every tier
+ * (Decision #197). `raisedCount` is the tickets whose
  * floor is above this tier, so they settle at their floor instead.
  */
 export const FairExitQuoteSchema = z.object({
@@ -260,9 +264,11 @@ export const FairExitQuoteSchema = z.object({
 	raisedCount: z.number().int().min(0),
 	freelancerPaidCents: z.number().int().min(0),
 	feeCents: z.number().int().min(0),
+	serviceFeeCents: z.number().int().min(0),
 	clientRefundedCents: z.number().int().min(0),
 	freelancerPaidLabel: z.string().max(40),
 	feeLabel: z.string().max(40),
+	serviceFeeLabel: z.string().max(40),
 	clientRefundedLabel: z.string().max(40),
 });
 export type FairExitQuote = z.infer<typeof FairExitQuoteSchema>;
@@ -436,12 +442,16 @@ export type CancelProject = z.infer<typeof CancelProjectSchema>;
 export const PreviewProjectCancelSchema = z.object({ projectId: ProjectRef });
 export type PreviewProjectCancel = z.infer<typeof PreviewProjectCancelSchema>;
 
-/** One tier's settlement of one stage's claimed tickets — `projects.fn_fair_exit_quote_scoped`. */
+/**
+ * One tier's settlement of one stage's claimed tickets — `projects.fn_fair_exit_quote_scoped`, with the
+ * figures {@link FairExitQuoteSchema} carries.
+ */
 export const ProjectExitQuoteSchema = z.object({
 	tier: FairExitTier,
 	ticketCount: z.number().int().min(0),
 	freelancerPaidCents: z.number().int().min(0),
 	feeCents: z.number().int().min(0),
+	serviceFeeCents: z.number().int().min(0),
 	clientRefundedCents: z.number().int().min(0),
 });
 export type ProjectExitQuote = z.infer<typeof ProjectExitQuoteSchema>;

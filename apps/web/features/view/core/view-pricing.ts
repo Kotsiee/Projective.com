@@ -20,6 +20,8 @@ import { type PriceAmount, serviceStartingPrice } from "@features/explore/core/p
 export interface HeadlinePrice {
 	/** The structured figure for `MoneyView`, or `null` for a listing with no price ("Contact us"). */
 	amount: PriceAmount | null;
+	/** The service fee inside {@link amount}; `null` for a product, which carries none. */
+	fee: PriceAmount | null;
 	/** The pre-formatted fallback for a listing carrying no structured minor units. */
 	fallback: string;
 	/** The per-unit noun (`ticket`, `session`, `seat`), without the leading slash. */
@@ -50,6 +52,7 @@ export function headlinePriceFor(view: EntityView): HeadlinePrice {
 		const resolved = serviceStartingPrice(item);
 		return {
 			amount: resolved.amount,
+			fee: resolved.fee,
 			fallback: resolved.fallback,
 			unit: resolved.unit,
 			isFloor: resolved.isFloor,
@@ -61,6 +64,7 @@ export function headlinePriceFor(view: EntityView): HeadlinePrice {
 			amount: typeof item.priceMinor === "number"
 				? { minor: item.priceMinor, currency: item.currency ?? "USD" }
 				: null,
+			fee: null,
 			fallback: item.price,
 			unit: undefined,
 			isFloor: false,
@@ -69,7 +73,7 @@ export function headlinePriceFor(view: EntityView): HeadlinePrice {
 
 	// Projects and profile entities are not bought outright, so the lane falls back to the composed
 	// pricing block's pre-formatted display string rather than inventing a figure.
-	return { amount: null, fallback: view.pricing.display, isFloor: false };
+	return { amount: null, fee: null, fallback: view.pricing.display, isFloor: false };
 }
 
 /** Re-exported so a consumer needs one import rather than reaching across two feature folders. */

@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { PublicMetricsAggregate } from "@projective/types/marketing";
 import { ArcCache } from "../../core/cache.ts";
+import { publishedFees } from "./public-metrics-model.ts";
 import {
 	createPublicMetricsService,
 	PUBLIC_METRICS_FAILURE_HOLD_MS,
@@ -19,7 +20,14 @@ function aggregate(overrides: Partial<PublicMetricsAggregate> = {}): PublicMetri
 		as_of: "2026-10-17T12:00:00+00:00",
 		min_n: 10,
 		min_n_configured: true,
-		platform_fee_bp: 500,
+		platform_fee_bp: 1200,
+		fees: {
+			currency: "GBP",
+			tiers: [[100_000, 1200], [400_000, 1000], [null, 800]],
+			min_fee_minor: 100,
+			client_fee_bp: 350,
+			client_fee_cap_minor: 5_000,
+		},
 		base_currency: "GBP",
 		protected_count: 30,
 		protected_by_currency: [{ currency: "GBP", amount_minor: 900_000 }],
@@ -192,7 +200,7 @@ test("get: the gate off serves the frozen fixture, with no read and no warning",
 	const h = harness(() => Promise.reject(new Error("must not read")), { live: () => false });
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
-	assertEquals(result.data?.platformFeeBp, 500);
+	assertEquals(result.data?.fees, publishedFees());
 	assertEquals(result.data?.totalValueProtected, null);
 	assertEquals(h.reads(), 0);
 	assertEquals(h.warnings, []);
@@ -203,7 +211,7 @@ test("Y4: a live read on a server with no live Stripe key withholds every counte
 	const h = harness(() => Promise.resolve(aggregate()), { realMoney: () => false });
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
-	assertEquals(result.data?.platformFeeBp, 500);
+	assertEquals(result.data?.fees, publishedFees());
 	assertEquals(result.data?.totalValueProtected, null);
 	assertEquals(result.data?.stagesDelivered, null);
 	assertEquals(result.data?.medianFundingToApprovalHours, null);
@@ -229,7 +237,7 @@ test("Y4: the fixture road never publishes counted money, even on a live key", a
 	});
 	const result = await createPublicMetricsService(h.deps).get();
 	assertEquals(result.ok, true);
-	assertEquals(result.data?.platformFeeBp, 500);
+	assertEquals(result.data?.fees, publishedFees());
 	assertEquals(result.data?.stagesDelivered, null);
 	assertEquals(result.data?.totalValueProtected, null);
 	assertEquals(result.data?.testMoney, true);

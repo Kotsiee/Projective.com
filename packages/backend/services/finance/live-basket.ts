@@ -18,7 +18,9 @@ import type {
 } from "@projective/types/finance";
 import {
 	applyDiscounts,
+	basketClientFee,
 	basketSubtotal,
+	basketTotal,
 	fundingStageOf,
 	isCheckoutEligible,
 	itemKindMeta,
@@ -45,6 +47,7 @@ import {
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { type MoneyProjector, moneyProjector } from "./commerce-money.ts";
 import { listOwners, type ResolvedOwner, resolveOwner } from "./commerce-owner.ts";
+import { heldPrice, type LinePrice, priceRefusal, productPrice } from "./line-price.ts";
 import { paysFor, type RevisionFact, revisionPurchase } from "./revision-purchase.ts";
 import { fetchPartyRows } from "../profile/party-cards.ts";
 import type { BasketQuery } from "./basket-query.ts";
@@ -75,7 +78,9 @@ import type { BasketQuery } from "./basket-query.ts";
  *
  * One {@link MoneyProjector} per read: every line converts at the same table, and every total is the
  * SSOT's arithmetic over those converted minors (`basketSubtotal`, `applyDiscounts`,
- * `isCheckoutEligible`). Nothing here re-implements a subtotal or a discount.
+ * `basketClientFee`, `basketTotal`, `isCheckoutEligible`). Nothing here re-implements a subtotal or a
+ * discount. The client's service fee is worked out where a line is priced, hold by hold (`line-price.ts`),
+ * and every price a buyer is shown has it inside (Decision #764; DMCC Act 2024 s.230).
  *
  * ## Nothing is hard-deleted
  *
@@ -529,12 +534,6 @@ async function readStages(
 // #endregion
 
 // #region Pricing
-/** A price in its OWN currency, as the listing states it today. */
-interface Price {
-	minor: number;
-	currency: string;
-}
-
 /**
  * The price of ONE unit of a line, from the listing as it stands now.
  *
@@ -554,20 +553,20 @@ function unitPriceOf(
 	stage: StageFact | null,
 	seats: number | null,
 	meta: unknown = null,
-): Price | null {
+): LinePrice | null {
 	if (p.family === "product") {
-		return p.product ? { minor: p.product.price_cents, currency: p.product.currency } : null;
+		return p.product ? productPrice(p.product.price_cents, p.product.currency) : null;
 	}
 	if (p.family === "project") {
 		const project = p.project;
 		if (!project) return null;
 		if (kind === "project_ticket") {
 			return stage?.unitPriceCents != null
-				? { minor: stage.unitPriceCents, currency: project.currency }
+				? heldPrice([stage.unitPriceCents], project.currency)
 				: null;
 		}
 		return project.budget_amount_cents != null
-			? { minor: Number(project.budget_amount_cents), currency: project.currency }
+			? heldPrice([Number(project.budget_amount_cents)], project.currency)
 			: null;
 	}
 	const b = p.blueprint;
@@ -583,26 +582,32 @@ function unitPriceOf(
 			b.session_minutes ?? 60,
 			parseSessionPlan(b.session_plan),
 			count,
-		).reduce((sum, minor) => sum + minor, 0);
+		);
 	if (perHour && b.session_minutes == null && kind !== "service_ticket") return null;
 	switch (kind) {
 		case "service_ticket":
-			return { minor: b.ticket_price_cents ?? b.price_cents, currency: b.currency };
+			return heldPrice([b.ticket_price_cents ?? b.price_cents], b.currency);
+		// Each sitting holds its own escrow, so a block's fee is capped sitting by sitting.
 		case "service_session":
-			return { minor: sittings(1), currency: b.currency };
+			return heldPrice(sittings(1), b.currency);
 		case "set_session":
-			return { minor: sittings(Math.max(1, b.session_count ?? 1)), currency: b.currency };
+			return heldPrice(sittings(Math.max(1, b.session_count ?? 1)), b.currency);
 		case "course_group_session": {
-			const seat = perHour ? sittings(Math.max(1, b.session_count ?? 1)) : session;
-			return { minor: seat * Math.max(1, seats ?? 1), currency: b.currency };
+			const seat = perHour
+				? sittings(Math.max(1, b.session_count ?? 1)).reduce((sum, minor) => sum + minor, 0)
+				: session;
+			return heldPrice([seat * Math.max(1, seats ?? 1)], b.currency);
 		}
 		case "one_off_service":
 		case "single_service_task": {
+			const prices = scopedHoldPrices(b, wholeProjectOf(meta));
 			const minor = scopedPriceCents(b, wholeProjectOf(meta), deadlineBonusOf(meta));
-			return minor === null ? null : { minor, currency: b.currency };
+			return prices === null || minor === null
+				? null
+				: heldPrice(prices, b.currency, minor - prices.reduce((sum, price) => sum + price, 0));
 		}
 		default:
-			return { minor: b.price_cents, currency: b.currency };
+			return heldPrice([b.price_cents], b.currency);
 	}
 }
 
@@ -623,32 +628,39 @@ function wholeProjectOf(meta: unknown): boolean {
 }
 
 /**
- * What checkout charges for a One-Off or a Task (Decision #457), the twin of
- * `marketplace.fn_scoped_service_price`: milestone 1, or every milestone under the whole-project
- * prepay, each at its own `priceCents` — a One-Off milestone sells locked at its stated price, the
- * figure the configure dialog totals, with no ticket-rate fallback. A Direct Deliverable (a Task) is
- * the listing's price. `null` when any charged milestone is unpriced or free: the provider confirms
- * the price before anyone pays. With `bonus` (the buyer added a deadline bonus, FBP DB13b) each charged
- * milestone adds its own floored bonus, the twin of `marketplace.fn_scoped_service_bonus`, so the line
- * charges exactly what the holds debit.
+ * The milestones a One-Off or a Task line funds, each at its own `priceCents` and held in its own escrow:
+ * milestone 1, or every milestone under the whole-project prepay. A One-Off milestone sells locked at its
+ * stated price, the figure the configure dialog totals, with no ticket-rate fallback; a Direct Deliverable
+ * (a Task) is the listing's price. `null` when any charged milestone is unpriced or free: the provider
+ * confirms the price before anyone pays.
+ */
+export function scopedHoldPrices(
+	b: Pick<BlueprintRow, "delivery_model" | "price_cents" | "stage_template">,
+	whole: boolean,
+): number[] | null {
+	if (b.delivery_model === "direct_deliverable") return b.price_cents > 0 ? [b.price_cents] : null;
+	if (b.delivery_model !== "one_off") return null;
+	const stages = parseStoredList(BlueprintStageSchema, b.stage_template);
+	const charged = whole ? stages : stages.slice(0, 1);
+	const prices = charged.map((stage) => stage.priceCents ?? 0);
+	return prices.length > 0 && prices.every((price) => price > 0) ? prices : null;
+}
+
+/**
+ * The price of a One-Off or a Task line without the service fee (Decision #457), the twin of
+ * `marketplace.fn_scoped_service_price`: the sum of {@link scopedHoldPrices}. With `bonus` (the buyer
+ * added a deadline bonus, FBP DB13b) each charged milestone adds its own floored bonus, the twin of
+ * `marketplace.fn_scoped_service_bonus`.
  */
 export function scopedPriceCents(
 	b: Pick<BlueprintRow, "delivery_model" | "price_cents" | "stage_template">,
 	whole: boolean,
 	bonus = false,
 ): number | null {
-	const withBonus = (minor: number) => minor + (bonus ? deadlineBonusMinor(minor) : 0);
-	if (b.delivery_model === "direct_deliverable") return b.price_cents > 0 ? withBonus(b.price_cents) : null;
-	if (b.delivery_model !== "one_off") return null;
-	const stages = parseStoredList(BlueprintStageSchema, b.stage_template);
-	const charged = whole ? stages : stages.slice(0, 1);
-	if (charged.length === 0) return null;
-	let total = 0;
-	for (const stage of charged) {
-		if (stage.priceCents === undefined || stage.priceCents <= 0) return null;
-		total += withBonus(stage.priceCents);
-	}
-	return total;
+	const prices = scopedHoldPrices(b, whole);
+	return prices === null
+		? null
+		: prices.reduce((sum, price) => sum + price + (bonus ? deadlineBonusMinor(price) : 0), 0);
 }
 
 /** The purchasable kind a ticket of this project is bought as (Decision #166). */
@@ -789,12 +801,13 @@ export function ticketPurchase(
 	project: Pick<ProjectFact, "client_business_id" | "owner_user_id" | "currency" | "allow_deadline_bonuses">,
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId" | "isEntity">,
 	escrows: TicketEscrowFacts = NO_ESCROWS,
-): { price: Price | null; closed: string | null } {
+): { price: LinePrice | null; closed: string | null } {
 	// A ticket off any stage has no price: only a stage prices a hold (Decision #598).
 	const base = stage ? ticketStagePriceCents(ticket, stage) : null;
-	// The whole hold, as the database charges it: the price and its deadline bonus (FBP DB13).
-	const minor = base !== null && stage ? base + ticketStageBonusCents(ticket, stage.id, project, base) : base;
-	const price = minor !== null && minor > 0 ? { minor, currency: project.currency } : null;
+	// As the database holds it: the price, its deadline bonus (FBP DB13) and the service fee on the price.
+	const price = base !== null && base > 0 && stage
+		? heldPrice([base], project.currency, ticketStageBonusCents(ticket, stage.id, project, base))
+		: null;
 	const refusal = stage ? ticketStageRefusal(ticket, stage, escrows) : null;
 	const closed = !paysFor(project, owner)
 		? "Pay for this ticket from the account that owns its project."
@@ -857,13 +870,13 @@ interface LineFacts {
 	 * The one ticket a ticket line buys, its price now (Decision #166) and the name of whoever holds it
 	 * (`null` for a team seat or an unreadable profile); `null` for any other line.
 	 */
-	ticket?: { fact: TicketFact; price: Price | null; payeeName: string | null } | null;
+	ticket?: { fact: TicketFact; price: LinePrice | null; payeeName: string | null } | null;
 	/** A paid revision line's price now (Decision #167); `null` for any other line. */
-	revision?: { price: Price | null } | null;
+	revision?: { price: LinePrice | null } | null;
 	/** A quote offer line's price, the offer's own (Decision #458; CK7); `null` for any other line. */
-	offer?: { price: Price | null } | null;
+	offer?: { price: LinePrice | null } | null;
 	/** A paid consultation's price at its slot and its length (SCH-WP6); `null` for any other line. */
-	call?: { price: Price | null; minutes: number | null } | null;
+	call?: { price: LinePrice | null; minutes: number | null } | null;
 }
 
 /** `scheduling.get_paid_call_quote` as a paid call's basket line reads it. */
@@ -905,10 +918,10 @@ function callClosed(quote: CallQuote | null): string | null {
 }
 
 /** The price a quote names, or `null` when it names none. */
-function callPrice(quote: CallQuote | null): Price | null {
+function callPrice(quote: CallQuote | null): LinePrice | null {
 	const minor = quote?.fee_amount_minor == null ? null : Number(quote.fee_amount_minor);
 	return minor !== null && minor > 0 && quote?.fee_currency
-		? { minor, currency: quote.fee_currency.toUpperCase() }
+		? heldPrice([minor], quote.fee_currency.toUpperCase())
 		: null;
 }
 
@@ -1033,7 +1046,7 @@ export function quoteOfferPurchase(
 	line: { item_type: PurchasableItemKind; item_id: string; metadata?: unknown },
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId">,
 	now: number = Date.now(),
-): { price: Price | null; closed: string | null } {
+): { price: LinePrice | null; closed: string | null } {
 	if (owner.ownerType !== "user" && owner.ownerType !== "freelancer") {
 		return { price: null, closed: QUOTE_LINE_CLOSED.personal };
 	}
@@ -1050,7 +1063,7 @@ export function quoteOfferPurchase(
 			(line.metadata as { deadlineBonus?: unknown }).deadlineBonus === true
 		? deadlineBonusMinor(offer.priceCents)
 		: 0;
-	const price: Price = { minor: offer.priceCents + bonus, currency: offer.currency };
+	const price = heldPrice([offer.priceCents], offer.currency, bonus);
 	if (Date.parse(offer.expiresAt) <= now) return { price, closed: QUOTE_LINE_CLOSED.expired };
 	return { price, closed: null };
 }
@@ -1375,9 +1388,9 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		: p
 		? unitPriceOf(line.item_type, p, stage, line.seats, line.metadata)
 		: null;
-	let closed = facts.closed ?? (current ? null : "This isn't priced yet.");
-	const unitSource: Price = current ??
-		{ minor: Number(line.unit_price_minor) || 0, currency: line.currency };
+	let closed = facts.closed ?? (current ? priceRefusal(current) : "This isn't priced yet.");
+	const unitSource: LinePrice = current ??
+		productPrice(Number(line.unit_price_minor) || 0, line.currency);
 	if (!closed && !money.canConvert(unitSource.currency)) {
 		closed = `We can't show this price in ${money.display} right now.`;
 	}
@@ -1397,12 +1410,17 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 	 */
 	const discountInSource = storedDiscount > 0 ? line.currency === unitSource.currency : true;
 	const sourceTotal = unitSource.minor * line.quantity;
+	const sourceNet = Math.max(0, sourceTotal - Math.min(storedDiscount, sourceTotal));
 	const lineOrigin = unit.origin && discountInSource
-		? money.price(
-			Math.max(0, sourceTotal - Math.min(storedDiscount, sourceTotal)),
-			unitSource.currency,
-		).origin
+		? money.price(sourceNet, unitSource.currency).origin
 		: null;
+	const lineTotal = {
+		...money.derived(unit.minor * line.quantity - discount.minor),
+		origin: lineOrigin,
+	};
+	// The service fee is worked out in the listing's own currency, where its cap is stated, then converted.
+	const sourceFee = unitSource.clientFeeMinor * line.quantity;
+	const clientFee = money.price(sourceFee, unitSource.currency);
 	const original = line.original_price_minor !== null && money.canConvert(line.currency)
 		? money.price(Number(line.original_price_minor), line.currency)
 		: null;
@@ -1448,9 +1466,11 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		quantity: line.quantity,
 		discountCode: line.discount_code ? clip(line.discount_code, 40) : null,
 		discountAmount: discount,
-		lineTotal: {
-			...money.derived(unit.minor * line.quantity - discount.minor),
-			origin: lineOrigin,
+		lineTotal,
+		clientFee,
+		buyerTotal: {
+			...money.derived(lineTotal.minor + clientFee.minor),
+			origin: lineOrigin ? money.price(sourceNet + sourceFee, unitSource.currency).origin : null,
 		},
 		isSelectedForCheckout: line.is_selected_for_checkout,
 		savedForLater: line.saved_for_later,
@@ -1501,7 +1521,7 @@ function engagementOf(item: BasketItem): { id: string; param: "project_id" | "se
 
 /**
  * Categorise a basket's lines. A group is an INDEX over `items` (ids, never nested rows), and its
- * subtotal is the SSOT's {@link basketSubtotal} — the same figure the basket header shows.
+ * subtotal is the SSOT's {@link basketTotal} — what the buyer pays for its lines, service fee included.
  */
 function buildGroups(
 	items: readonly BasketItem[],
@@ -1539,7 +1559,7 @@ function buildGroups(
 			itemIds: rows.map((r) => r.id),
 			itemCount: rows.length,
 			selectedCount: rows.filter((r) => r.isSelectedForCheckout).length,
-			subtotal: money.derived(basketSubtotal(rows)),
+			subtotal: money.derived(basketTotal(rows)),
 			href: parent?.href ?? null,
 		};
 	});
@@ -1568,6 +1588,8 @@ function toBasket(
 		subtotal: money.derived(basketSubtotal(items)),
 		creatorDiscounts: money.derived(discounts.creatorDiscountMinor),
 		net: money.derived(discounts.netMinor),
+		clientFee: money.derived(basketClientFee(items)),
+		total: money.derived(basketTotal(items)),
 		itemCount: active.length,
 		selectedCount: items.filter(isCheckoutEligible).length,
 		savedForLaterCount: items.filter((i) => i.savedForLater).length,
@@ -1704,7 +1726,7 @@ function summariesOf(account: AccountBaskets): BasketSummary[] {
 			ownerType: owner.ownerType,
 			ownerId: owner.ownerId,
 			itemCount: items.filter((i) => !i.savedForLater).length,
-			subtotal: money.derived(basketSubtotal(items)),
+			subtotal: money.derived(basketTotal(items)),
 			updatedAt: new Date(row.updated_at).toISOString(),
 		};
 	}).sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
@@ -1926,7 +1948,7 @@ function derivedLists(
 			label: clip(parent?.title ?? rows[0].title, 120),
 			caption: clip(seller ? `${noun} · ${seller}` : noun, 160),
 			itemCount: rows.length,
-			subtotal: account.money.derived(basketSubtotal(rows)),
+			subtotal: account.money.derived(basketTotal(rows)),
 			href: listHref("/checkout", account.owner, { basket: id }),
 			isDefault: false,
 			checkoutable: true,
@@ -1973,7 +1995,7 @@ function buildLists(account: AccountBaskets, basket: Basket, activeId: string | 
 		caption: clip(countNoun(parked.length, "item"), 160),
 		itemCount: parked.length,
 		// Nothing parked is checkout-eligible, so this is zero by construction rather than by rule.
-		subtotal: money.derived(basketSubtotal(parked)),
+		subtotal: money.derived(basketTotal(parked)),
 		href: listHref("/checkout", owner, { basket: basket.id, list: SAVED_LIST_ID }),
 		isDefault: false,
 		checkoutable: false,
@@ -2557,7 +2579,7 @@ export async function addTicket(
 		}
 	}
 	const escrows = (await readTicketEscrows(session, [ticket.id])).get(ticket.id);
-	const chosen: { stage: StageFact; price: Price }[] = [];
+	const chosen: { stage: StageFact; price: LinePrice }[] = [];
 	if (wanted.length === 0 && !replacing) {
 		const { closed } = ticketPurchase(ticket, null, project, session.owner, escrows);
 		return refuse(ticket.text_description.trim() ? 409 : 422, closed ?? STAGE_SELECTION_REFUSAL, {

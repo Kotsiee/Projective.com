@@ -1116,6 +1116,15 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* The service fee inside the total, on a line of its own under it. */
+.sbk-ledger__fee {
+	flex-basis: 100%;
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+
 .sbk-ledger__note {
     margin: 0;
     font-size: var(--text-xs);

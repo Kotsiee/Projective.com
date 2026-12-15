@@ -937,13 +937,12 @@ test("isBusinessManagerRole / isBusinessManagerSeat mirror the SQL predicates th
 const KYC_WALLET_SQL = "supabase/migrations/00001210_functions_finance_kyc_wallet.sql";
 const GRANTS_SQL = "supabase/migrations/00002510_permissions_function_grants.sql";
 
-test("finance.preview_team_split prices a chosen amount, and only that signature is granted", () => {
+test("finance.preview_team_split prices a chosen amount in a currency, and only that signature is granted", () => {
 	const sql = read(KYC_WALLET_SQL);
 	assert(
-		sql.includes(
-			"CREATE OR REPLACE FUNCTION finance.preview_team_split(p_team_id uuid, p_gross_minor bigint DEFAULT NULL)",
-		),
-		"preview_team_split must take an optional gross in minor units",
+		/CREATE OR REPLACE FUNCTION finance\.preview_team_split\(\s*p_team_id uuid,\s*p_gross_minor bigint DEFAULT NULL,\s*p_currency text DEFAULT NULL\s*\)/
+			.test(sql),
+		"preview_team_split must take an optional gross in minor units and its currency",
 	);
 	const body = functionBody(sql, "finance.preview_team_split");
 	assert(
@@ -962,10 +961,14 @@ test("finance.preview_team_split prices a chosen amount, and only that signature
 	const grants = read(GRANTS_SQL);
 	assert(
 		grants.includes(
-			"GRANT EXECUTE ON FUNCTION finance.preview_team_split (uuid, bigint) TO authenticated;",
+			"GRANT EXECUTE ON FUNCTION finance.preview_team_split (uuid, bigint, text) TO authenticated;",
 		),
 	);
-	assert(!grants.includes("finance.preview_team_split (uuid) "), "the one-argument grant is gone");
+	assertEquals(
+		grants.match(/FUNCTION finance\.preview_team_split \(/g)?.length,
+		1,
+		"one signature is granted",
+	);
 });
 
 test("PayoutPreviewQuerySchema: a query-string amount is coerced; 1 … 10^12 minor units only", () => {

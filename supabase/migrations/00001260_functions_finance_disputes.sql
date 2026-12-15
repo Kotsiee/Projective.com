@@ -24,7 +24,7 @@
 -- A resolved row is terminal, and no row is ever deleted (finance.fn_dispute_records_immutable,
 -- bound in 00001830). Every money move goes through the per-escrow seat primitives in 00001155
 -- (fn_release_seat_escrow / fn_refund_seat_escrow) or fn_split_seat_escrow below, which uses Fair
--- Exit's arithmetic (finance.fn_fair_exit_split) — each moves a row only while it is `held`.
+-- Exit's arithmetic (finance.fn_charge_escrow_fee on the share) — each moves a row only while it is `held`.
 --
 --   1. Context & party      fn_escrow_has_open_dispute · fn_dispute_context · fn_dispute_party
 --   2. Attendance audit     fn_dispute_attendance_audit — PRODUCT_SPEC §Dispute Resolution 3
@@ -306,10 +306,10 @@ $$;
 -- #endregion
 
 -- #region 3. The split primitive
--- One held seat escrow divided by a ruling: the payee earns p_bp basis points of the principal less the
--- platform fee on that share, the payer gets the rest back fee-free — finance.fn_fair_exit_split's
--- arithmetic (Decision #198), so a split ruling and a Fair Exit can never price the same share
--- differently. The same wallet rules and ledger reasons as the release and refund twins in 00001155
+-- One held seat escrow divided by a ruling: the payee earns p_bp basis points of the principal less their
+-- commission on that share, the payer gets the rest back with the same proportion of their service fee
+-- (tg_escrow_client_fee_exit) — Fair Exit's arithmetic (Decision #198), so a split ruling and a Fair Exit
+-- can never price the same share differently. `refund_minor` is the whole of what went back. The same wallet rules and ledger reasons as the release and refund twins in 00001155
 -- (`escrow_release` · `escrow_refund`). Moves the row only while it is `held`; NULL otherwise.
 CREATE OR REPLACE FUNCTION finance.fn_split_seat_escrow(p_escrow_id uuid, p_bp integer)
 RETURNS jsonb
@@ -320,6 +320,7 @@ SET search_path = public, finance, projects, security, org, auth
 AS $$
 DECLARE
     r finance.escrows;
+    v_share bigint;
     v_fee bigint;
     v_payout bigint;
     v_refund bigint;
@@ -332,9 +333,10 @@ BEGIN
     IF NOT FOUND THEN
         RETURN NULL;
     END IF;
-    SELECT s.fee_cents, s.payout_cents, s.refund_cents INTO v_fee, v_payout, v_refund
-      FROM finance.fn_fair_exit_split(r.amount_cents, p_bp,
-               finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id)) s;
+    v_share := (r.amount_cents * p_bp) / 10000;
+    v_fee := finance.fn_charge_escrow_fee(r.id, v_share);
+    v_payout := GREATEST(v_share - v_fee, 0);
+    v_refund := r.amount_cents - v_share;
 
     UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now() WHERE id = r.id;
     PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
@@ -351,7 +353,9 @@ BEGIN
     IF v_refund > 0 THEN
         PERFORM finance.fn_refund_escrow_to_payer(r.id, v_refund, 'escrow_refund');
     END IF;
-    RETURN pg_catalog.jsonb_build_object('payee_minor', v_payout, 'fee_minor', v_fee, 'refund_minor', v_refund);
+    RETURN pg_catalog.jsonb_build_object('payee_minor', v_payout, 'fee_minor', v_fee,
+        'refund_minor', v_refund + r.client_fee_cents
+                        - finance.fn_client_fee_earned(r.client_fee_cents, v_share, r.amount_cents));
 END;
 $$;
 -- #endregion
@@ -787,11 +791,20 @@ BEGIN
                        'stage_id', ps.id, 'stage_name', ps.name, 'claimant_side', v_d.claimant_side,
                        'window', CASE WHEN EXISTS (SELECT 1 FROM finance.pending_releases pr
                                                     WHERE pr.hold_dispute_id = v_d.id) THEN 'pending' ELSE 'held' END,
-                       -- What an offer's preview needs to mirror fn_dispute_offer_split: each contested
-                       -- escrow's principal and the payer's fee rate.
-                       'fee_bp', finance.fn_escrow_fee_bp(v_e.payer_business_id, v_e.payer_user_id),
-                       'escrow_amounts', (SELECT COALESCE(pg_catalog.jsonb_agg(x.amount_cents ORDER BY x.id), '[]'::jsonb)
-                                            FROM finance.escrows x WHERE x.id = ANY (v_escrows)))
+                       -- What an offer's preview needs to mirror fn_dispute_offer_split: the payer's
+                       -- commission terms, and each contested escrow's price, service fee and, once it
+                       -- is released, the commission charged. `position_minor` is where this client and
+                       -- this seller stand, which only the two of them and an operator read here.
+                       'fee_terms', finance.fn_fee_terms(v_e.payer_business_id, v_e.payer_user_id, v_e.currency),
+                       'escrows', (SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                                              'amount_minor', x.amount_cents,
+                                              'client_fee_minor', x.client_fee_cents,
+                                              'position_minor', CASE WHEN x.status = 'held'
+                                                  THEN finance.fn_fee_position(COALESCE(x.payer_business_id, x.payer_user_id), x.payee_id, x.currency)
+                                                  ELSE x.fee_position_minor END,
+                                              'charged_fee_minor', CASE WHEN x.status = 'held' THEN NULL ELSE x.platform_fee_cents END
+                                          ) ORDER BY x.id), '[]'::jsonb)
+                                     FROM finance.escrows x WHERE x.id = ANY (v_escrows)))
               FROM projects.tickets tk
               JOIN projects.project_stages ps ON ps.id = v_d.stage_id
              WHERE tk.id = v_d.ticket_id
@@ -1148,10 +1161,12 @@ AS $$
      WHERE d.id = p_dispute_id AND d.subject_kind = 'ticket_escrow';
 $$;
 
--- What a share of p_bp basis points of these escrows would move: the freelancer's payout, the platform
--- fee on that share and the rest back to the client, through Fair Exit's arithmetic
--- (finance.fn_fair_exit_split), so an offer's preview and its settlement agree. 10000 is a release and
--- 0 a refund. Internal.
+-- What a share of p_bp basis points of these escrows would move: the freelancer's payout, the commission
+-- on that share and the rest back to the client with their service fee in the same proportion. Money
+-- still held is quoted as it would settle (finance.fn_escrow_split_quote); money already released into
+-- the pending window from where its release started in the brackets, never above the commission it was
+-- charged (finance.fn_return_released_share). So an offer's preview and its settlement agree. 10000 is
+-- a release and 0 a refund. Internal.
 CREATE OR REPLACE FUNCTION finance.fn_dispute_offer_split(p_escrow_ids uuid[], p_bp integer)
 RETURNS TABLE (payee_minor bigint, fee_minor bigint, refund_minor bigint)
 LANGUAGE sql
@@ -1159,13 +1174,28 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-    SELECT COALESCE(pg_catalog.sum(s.payout_cents), 0)::bigint,
-           COALESCE(pg_catalog.sum(s.fee_cents), 0)::bigint,
-           COALESCE(pg_catalog.sum(s.refund_cents), 0)::bigint
-      FROM finance.escrows e
-     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, p_bp,
-         finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
-     WHERE e.id = ANY (COALESCE(p_escrow_ids, '{}'::uuid[]));
+    WITH held AS (
+        SELECT q.payout_cents, q.fee_cents, q.refund_cents
+          FROM finance.fn_escrow_split_quote(
+                   ARRAY(SELECT e.id FROM finance.escrows e
+                          WHERE e.id = ANY (COALESCE(p_escrow_ids, '{}'::uuid[])) AND e.status = 'held' ORDER BY e.id),
+                   ARRAY[p_bp]) q
+    ), settled AS (
+        SELECT GREATEST(s.share_cents - f.fee, 0) AS payout_cents, f.fee AS fee_cents, s.refund_cents
+          FROM finance.escrows e
+         CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, p_bp, e.client_fee_cents,
+             COALESCE(e.fee_position_minor, 0), finance.fn_fee_terms(e.payer_business_id, e.payer_user_id, e.currency)) s
+         CROSS JOIN LATERAL (SELECT CASE
+             WHEN e.status = 'released' AND e.fee_position_minor IS NULL
+             THEN pg_catalog.div(e.platform_fee_cents::numeric * s.share_cents, e.amount_cents)::bigint
+             WHEN e.status = 'released' THEN LEAST(s.fee_cents, e.platform_fee_cents)
+             ELSE s.fee_cents END AS fee) f
+         WHERE e.id = ANY (COALESCE(p_escrow_ids, '{}'::uuid[])) AND e.status <> 'held'
+    )
+    SELECT COALESCE(pg_catalog.sum(x.payout_cents), 0)::bigint,
+           COALESCE(pg_catalog.sum(x.fee_cents), 0)::bigint,
+           COALESCE(pg_catalog.sum(x.refund_cents), 0)::bigint
+      FROM (SELECT * FROM held UNION ALL SELECT * FROM settled) x;
 $$;
 
 -- Whether a ticket has a live dispute — what the move and claim guards ask (ruling 5) and the board
@@ -1613,8 +1643,9 @@ $$;
 --   pending  the frozen clearing rows: a release returns them to clearing at their own dates; a refund
 --            or split takes back what the freelancer is no longer due, from each row in proportion,
 --            floored, the remainder from the rows taken last (the smallest), and returns it to the
---            client with the platform fee no longer earned (`fee_returned_minor`, a conservation term,
---            finance.v_conservation_identity) as `escrow_refund`.
+--            client with the commission no longer earned (`fee_returned_minor`, a conservation term,
+--            finance.v_conservation_identity) as `escrow_refund`, and with their own service fee on what
+--            they got back as `service_fee_refund` (finance.fn_return_released_share).
 --   by fact  the money settled on another path first: the case closes as it settled.
 -- Then records what moved (`settlement`) and tells both sides. Internal.
 CREATE OR REPLACE FUNCTION finance.fn_settle_ticket_dispute(
@@ -1641,12 +1672,12 @@ DECLARE
     v_status public.dispute_status;
     v_window text;
     v_escrows uuid[];
-    v_amount bigint;
     v_currency text;
     v_payee bigint := 0;
     v_fee bigint := 0;
     v_refund bigint := 0;
     v_fee_back bigint := 0;
+    v_client_fee_back bigint;
     v_rows bigint;
     v_due bigint;
     v_fee_due bigint;
@@ -1682,8 +1713,7 @@ BEGIN
                      THEN 'pending' ELSE 'held' END;
     v_escrows := finance.fn_ticket_dispute_escrows(v_d.id);
     PERFORM 1 FROM finance.escrows x WHERE x.id = ANY (v_escrows) ORDER BY x.id FOR UPDATE;
-    SELECT pg_catalog.sum(x.amount_cents)::bigint, pg_catalog.max(x.currency) INTO v_amount, v_currency
-      FROM finance.escrows x WHERE x.id = ANY (v_escrows);
+    SELECT pg_catalog.max(x.currency) INTO v_currency FROM finance.escrows x WHERE x.id = ANY (v_escrows);
     IF (v_window = 'held' AND NOT EXISTS (SELECT 1 FROM finance.escrows x
                                            WHERE x.id = ANY (v_escrows) AND x.status = 'held'))
        OR (v_window = 'pending' AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr
@@ -1732,7 +1762,10 @@ BEGIN
           FROM finance.pending_releases pr WHERE pr.escrow_id = ANY (v_escrows);
         SELECT COALESCE(pg_catalog.sum(x.platform_fee_cents), 0)::bigint INTO v_fee
           FROM finance.escrows x WHERE x.id = ANY (v_escrows) AND x.status = 'released';
-        v_refund := v_amount - v_payee - v_fee;
+        -- Everything the holds took that neither the freelancer nor the platform kept.
+        SELECT COALESCE(pg_catalog.sum(x.hold_total_cents - COALESCE(x.client_fee_earned_cents, 0)), 0)::bigint
+               - v_payee - v_fee INTO v_refund
+          FROM finance.escrows x WHERE x.id = ANY (v_escrows);
     ELSIF v_window = 'pending' THEN
         FOR e IN SELECT x.* FROM finance.escrows x WHERE x.id = ANY (v_escrows) ORDER BY x.id LOOP
             SELECT COALESCE(pg_catalog.sum(pr.amount_cents - pr.recovered_cents), 0)::bigint INTO v_rows
@@ -1741,12 +1774,11 @@ BEGIN
             IF v_bp = 10000 THEN
                 v_due := v_rows;
                 v_fee_due := e.platform_fee_cents;
+                v_client_fee_back := 0;
             ELSE
-                SELECT s.payout_cents, s.fee_cents INTO v_due, v_fee_due
-                  FROM finance.fn_fair_exit_split(e.amount_cents, v_bp,
-                           finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s;
-                v_due := LEAST(v_due, v_rows);
-                v_fee_due := LEAST(v_fee_due, e.platform_fee_cents);
+                SELECT e.platform_fee_cents - s.fee_back_cents, s.client_fee_back_cents INTO v_fee_due, v_client_fee_back
+                  FROM finance.fn_return_released_share(e.id, (e.amount_cents * v_bp) / 10000) s;
+                v_due := LEAST(GREATEST((e.amount_cents * v_bp) / 10000 - v_fee_due, 0), v_rows);
             END IF;
             v_recover := v_rows - v_due;
             v_left_rows := v_rows;
@@ -1776,9 +1808,11 @@ BEGIN
                 e.platform_fee_cents - v_fee_due);
             PERFORM finance.fn_reverse_fee_tax('escrow', e.id, e.platform_fee_cents - v_fee_due);
             PERFORM finance.fn_refund_escrow_to_payer(e.id, v_recover + e.platform_fee_cents - v_fee_due, 'escrow_refund');
+            PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability', v_client_fee_back);
+            PERFORM finance.fn_refund_escrow_to_payer(e.id, v_client_fee_back, 'service_fee_refund');
             v_payee := v_payee + v_due;
             v_fee := v_fee + v_fee_due;
-            v_refund := v_refund + v_recover + e.platform_fee_cents - v_fee_due;
+            v_refund := v_refund + v_recover + e.platform_fee_cents - v_fee_due + v_client_fee_back;
             v_fee_back := v_fee_back + e.platform_fee_cents - v_fee_due;
         END LOOP;
     END IF;
@@ -1859,8 +1893,8 @@ AS $$
         'stage', pg_catalog.to_jsonb(ps),
         'escrows', COALESCE((
             SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
-                       'id', e.id, 'amount_cents', e.amount_cents, 'currency', e.currency, 'status', e.status,
-                       'payee_type', e.payee_type, 'payee_id', e.payee_id, 'created_at', e.created_at)
+                       'id', e.id, 'amount_cents', e.amount_cents, 'client_fee_cents', e.client_fee_cents,
+                       'currency', e.currency, 'status', e.status, 'payee_type', e.payee_type, 'payee_id', e.payee_id, 'created_at', e.created_at)
                    ORDER BY e.id)
               FROM finance.escrows e
              WHERE e.id = ANY (finance.fn_ticket_dispute_escrows(d.id))

@@ -199,7 +199,10 @@ COMMENT ON FUNCTION org.change_username(text) IS
 -- #region 2. What blocks a removal
 -- Blocker codes (BLOCKER_CODES in packages/types/org/account-lifecycle.ts): money held in escrow,
 -- live work, a wallet that still holds money, live projects the person owns, workspaces they own.
-CREATE OR REPLACE FUNCTION org.fn_account_blockers(p_user uuid, p_scope text)
+-- A balance too small to withdraw on its own does not stop a closure being scheduled: once it is, that
+-- wallet may withdraw everything it holds, below the minimum (finance.fn_wallet_closing, Decision #764).
+-- The erasure itself (`p_final`) still waits for an empty wallet.
+CREATE OR REPLACE FUNCTION org.fn_account_blockers(p_user uuid, p_scope text, p_final boolean DEFAULT false)
 RETURNS text[]
 LANGUAGE plpgsql
 STABLE
@@ -232,6 +235,7 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM finance.wallets w
          WHERE w.owner_id = p_user AND w.balance_cents > 0
+           AND (p_final OR w.balance_cents >= finance.fn_min_withdrawal_minor(w.currency))
            AND (w.owner_type = 'freelancer' OR (p_scope = 'account' AND w.owner_type = 'user'))
     ) THEN
         v_out := array_append(v_out, 'wallet_balance');
@@ -1044,7 +1048,8 @@ END;
 $$;
 
 -- Run every due erasure. A request whose blockers came back since it was scheduled (a client who
--- funded a new escrow during the grace period) is deferred, not forced: the reason is recorded and
+-- funded a new escrow during the grace period), or whose wallet still holds its last small balance, is
+-- deferred, not forced: the reason is recorded and
 -- the next sweep tries again.
 CREATE OR REPLACE FUNCTION org.fn_purge_due_deletions(p_limit integer DEFAULT 100)
 RETURNS integer
@@ -1065,7 +1070,7 @@ BEGIN
          LIMIT GREATEST(COALESCE(p_limit, 100), 1)
          FOR UPDATE SKIP LOCKED
     LOOP
-        v_blockers := org.fn_account_blockers(v_req.user_id, v_req.scope);
+        v_blockers := org.fn_account_blockers(v_req.user_id, v_req.scope, true);
         IF cardinality(v_blockers) > 0 THEN
             UPDATE org.deletion_requests
                SET metadata = metadata || jsonb_build_object(

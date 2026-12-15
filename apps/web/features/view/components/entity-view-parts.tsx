@@ -2,9 +2,15 @@ import type { ComponentChildren, JSX } from "preact";
 import { Icon } from "@projective/ui/icons";
 import { Avatar, RatingStars, VerificationStampBadge } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
-import { displayCurrency, displayLocale, formatMoney } from "@projective/ui/display/money";
+import {
+	displayCurrency,
+	displayLocale,
+	formatMoney,
+	MoneyView,
+} from "@projective/ui/display/money";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { EntitySeller, EntityView } from "@projective/types/explore";
+import { clientFeeRule } from "@projective/types/finance/fee-label";
 import { ownerVerificationStamp } from "@projective/types/org";
 import type { SeatCapacity } from "../core/entity-archetype.ts";
 import { OWNER_KIND_LABEL, sellerBadges } from "../core/view-model.ts";
@@ -310,6 +316,26 @@ export function PriceOrigin(
 	return (
 		<span class={cls}>
 			Listed at {mask(formatMoney(minor, origin, displayLocale.value || "en-GB"))} {origin}
+		</span>
+	);
+}
+
+/**
+ * The service fee inside a price, in words and its own figure: what the client pays Projective on work,
+ * always shown included (DMCC Act 2024 s.230, Decision #764). The rule is spelled out for a reader who
+ * asks for it; the line states the amount.
+ */
+export function ServiceFeeNote(
+	{ fee, class: cls = "evp-price__fee" }: {
+		fee: { minor: number; currency: string };
+		/** The host surface's class for the line (default the lane's `evp-price__fee`). */
+		class?: string;
+	},
+): JSX.Element {
+	return (
+		<span class={cls} title={clientFeeRule(fee.currency)}>
+			Includes <MoneyView minor={fee.minor} currency={fee.currency} size="micro" hideOrigin />{" "}
+			service fee
 		</span>
 	);
 }

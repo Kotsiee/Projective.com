@@ -62,7 +62,7 @@ CREATE TABLE finance.transactions (
         'fair_exit_release_vault_retention', 'team_split', 'team_finder_fee', 'product_sale', 'product_royalty',
         -- money in, and the payer's own money back
         'topup', 'transfer_in', 'escrow_refund', 'fair_exit_refund', 'order_refund', 'payout_reversal',
-        'on_account_credit', 'deadline_bonus_refund', 'card_refund_reversal',
+        'on_account_credit', 'deadline_bonus_refund', 'service_fee_refund', 'card_refund_reversal',
         -- the developer simulator (finance.simulate_wallet_transaction), never a real movement
         'simulated_escrow_lock', 'simulated_escrow_release', 'simulated_platform_fee',
         'simulated_split_payout', 'simulated_top_up', 'simulated_refund'
@@ -210,15 +210,40 @@ CREATE TABLE finance.escrows (
     payee_type assignment_type,
     payee_id uuid,
     amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+    -- The seller's commission taken at release (Model 1B-A, Decision #764): the marginal brackets of what
+    -- this client had already released to this seller (finance.fn_charge_escrow_fee). 0 until then.
     platform_fee_cents bigint NOT NULL DEFAULT 0 CHECK (platform_fee_cents >= 0),
+    -- The client's service fee held on top of the price (Decision #764): `client_fee_bp` of
+    -- `amount_cents`, truncated and capped at `client_fee_cap_minor`, debited in the same hold. Never
+    -- charged on the deadline bonus. Written once; what became of it is `client_fee_earned_cents`.
+    client_fee_cents bigint NOT NULL DEFAULT 0
+        CONSTRAINT ck_escrows_client_fee_nonneg CHECK (client_fee_cents >= 0),
+    -- How much of `client_fee_cents` the platform earned: NULL while it is held with the escrow, then
+    -- the share released (all of it on a full release, pro rata on a split, 0 on a refund). The rest
+    -- went back to the payer (finance.tg_escrow_client_fee_exit).
+    client_fee_earned_cents bigint,
+    -- The gross share of `amount_cents` released to the payee, stamped with the commission by
+    -- finance.fn_charge_escrow_fee; NULL until a release. A share is charged and counted once, so this
+    -- is also what makes a release idempotent against finance.client_seller_totals.
+    released_cents bigint,
+    -- What this client had released to this seller, in this currency, before this escrow: where its
+    -- commission started in the brackets. Kept so a later partial recovery works the same fee out again.
+    fee_position_minor bigint CHECK (fee_position_minor IS NULL OR fee_position_minor >= 0),
+    -- Commission given back with money a ruling or the payee returned after the release
+    -- (finance.fn_return_released_share). `platform_fee_cents` keeps what was first charged, so what the
+    -- platform kept is the difference.
+    commission_returned_cents bigint NOT NULL DEFAULT 0,
     -- The deadline bonus held with this escrow (Decision #337, ruling M7 (A); FBP DB13): debited from the
     -- payer in the same hold as `amount_cents`, ⌊amount × `deadline_bonus_bp` / 10000⌋, on a ticket
     -- whose project allows bonuses and whose stage (or, failing that, the ticket) has a due date
     -- (projects.fn_ticket_stage_bonus). 0 everywhere else. Written once, at the hold; what became of it
     -- is `deadline_bonus_outcome`, so a refunded bonus keeps its figure for the record and the FX
-    -- pro-rata base (amount + bonus) never moves.
+    -- pro-rata base (`hold_total_cents`) never moves.
     deadline_bonus_cents bigint NOT NULL DEFAULT 0
         CONSTRAINT ck_escrows_bonus_nonneg CHECK (deadline_bonus_cents >= 0),
+    -- Everything the hold debited: the price, its deadline bonus and the client's service fee. The base
+    -- every currency-conversion share and refund is worked out on, so it never moves.
+    hold_total_cents bigint GENERATED ALWAYS AS (amount_cents + deadline_bonus_cents + client_fee_cents) STORED,
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     -- The values the doors write, and nothing else (FCA N24): `held` (every hold, the DEFAULT) ·
     -- `released` · `refunded` · `disputed`, and `reserved` (Decision #430): a later ticket stage paid for ahead — debited from the payer's wallet, bound to nobody, with
@@ -263,6 +288,14 @@ CREATE TABLE finance.escrows (
         deadline_bonus_outcome IS NULL
         OR (deadline_bonus_cents > 0 AND (deadline_bonus_outcome = 'refunded' OR status = 'released'))
     ),
+    CONSTRAINT ck_escrows_client_fee_earned CHECK (
+        client_fee_earned_cents IS NULL
+        OR (client_fee_earned_cents BETWEEN 0 AND client_fee_cents AND status IN ('released', 'refunded'))
+    ),
+    CONSTRAINT ck_escrows_commission_returned CHECK (commission_returned_cents BETWEEN 0 AND platform_fee_cents),
+    CONSTRAINT ck_escrows_released_share CHECK (
+        released_cents IS NULL OR released_cents BETWEEN 0 AND amount_cents
+    ),
     CONSTRAINT ck_escrows_one_payer CHECK (num_nonnulls (payer_business_id, payer_user_id) = 1),
     CONSTRAINT ck_escrows_one_subject CHECK (num_nonnulls (ticket_id, cohort_membership_id) <= 1),
     CONSTRAINT ck_escrows_sitting_on_seat CHECK (session_event_id IS NULL OR cohort_membership_id IS NOT NULL),
@@ -283,6 +316,22 @@ CREATE TABLE finance.escrows (
             AND revision_id IS NULL AND cohort_membership_id IS NULL)
     ),
     CONSTRAINT ck_escrows_fx_snapshot CHECK (num_nulls (fx_conversion_id, fx_source_minor, fx_rate, fx_as_of) IN (0, 4))
+);
+
+-- What each client has released to each seller, per currency (Model 1B-A, Decision #764): the position a
+-- release starts from in the seller's commission brackets (`platform_fee_tiers`). Counted on release
+-- only, under a row lock, by finance.fn_charge_escrow_fee; a hold and a refund never move it, and a
+-- recovery from the pending window takes its share back out (finance.fn_return_released_share). The
+-- client is the paying business, or the person when no business pays; the seller is the escrow's payee,
+-- a person or a team. Private to the seller (00002013): never shown to the client or the public
+-- (finance-model.md §16.5). No foreign keys: both ids are polymorphic, and the total outlives either.
+CREATE TABLE finance.client_seller_totals (
+    client_id uuid NOT NULL,
+    seller_id uuid NOT NULL,
+    currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    released_total_minor bigint NOT NULL DEFAULT 0 CHECK (released_total_minor >= 0),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (client_id, seller_id, currency)
 );
 
 CREATE TABLE finance.payout_accounts (
@@ -444,7 +493,7 @@ CREATE TABLE finance.spending_limits (
 CREATE TABLE finance.invoice_line_items (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     invoice_id uuid NOT NULL REFERENCES finance.invoices (id) ON DELETE CASCADE,
-    ref_type text NOT NULL CHECK (ref_type IN ('escrow', 'bonus', 'platform_fee', 'refund', 'tax', 'on_account')),
+    ref_type text NOT NULL CHECK (ref_type IN ('escrow', 'bonus', 'service_fee', 'platform_fee', 'refund', 'tax', 'on_account')),
     ref_id uuid,
     description text NOT NULL,
     amount_cents bigint NOT NULL,
@@ -951,8 +1000,9 @@ CREATE TABLE finance.standing_commission_tiers (
 );
 
 -- A buyer's contract (a business or an enterprise) sets the fee its escrows are charged (Decision
--- #187). An Agency's (a team, and so a payee) sets the commission on its own product sales and its
--- payer fee when it buys (Decision #252, ruled 2026-10-31); an escrow fee stays the payer's.
+-- #187): one flat rate in place of the published brackets and their minimum (Decision #764). An
+-- Agency's (a team, and so a payee) sets the commission on its own product sales and its payer fee
+-- when it buys (Decision #252, ruled 2026-10-31); an escrow's rate stays the payer's.
 CREATE TABLE finance.negotiated_rates (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     subject_type text NOT NULL CHECK (subject_type IN ('business', 'enterprise', 'team')),
@@ -1283,12 +1333,16 @@ CREATE TABLE finance.orders (
     -- The fee taken when the order was placed: the sum of its lines' `platform_fee_minor`, which is
     -- each product line's seller commission (escrow lines take theirs at release).
     platform_fee_minor bigint NOT NULL DEFAULT 0 CHECK (platform_fee_minor >= 0),
+    -- The client's service fee the order was charged (Decision #764): the sum of its lines'
+    -- `client_fee_minor`, held with the escrows they funded and part of `total_minor`.
+    client_fee_minor bigint NOT NULL DEFAULT 0 CHECK (client_fee_minor >= 0),
 
     -- The fee RATE and MODE are stamped on the order, not looked up at read time. A platform that
     -- changes its fee must not retroactively restate what a buyer was charged last quarter, and
     -- `security.platform_params.platform_fee_bp` is a live value that can move. The rate is the
-    -- PAYER's at placement (finance.fn_effective_platform_fee_bp, Decision #187): the rate an escrow
-    -- line's fee follows, resolved again when that escrow is released. A product line is charged its
+    -- PAYER's at placement (finance.fn_effective_platform_fee_bp, Decision #187): their negotiated
+    -- rate, else the first bracket's. What an escrow line's seller is charged is worked out when that
+    -- escrow is released (finance.fn_charge_escrow_fee). A product line is charged its
     -- seller's commission instead, recorded on the line (Decision #337, ruling M1).
     platform_fee_bp integer NOT NULL CHECK (platform_fee_bp >= 0),
     platform_fee_mode text NOT NULL DEFAULT 'seller_deducted'
@@ -1368,10 +1422,13 @@ CREATE TABLE finance.order_lines (
     -- (Decision #337, ruling M1). A digital product pays its SELLER's marketplace commission
     -- (finance.fn_effective_commission_bp for the owning team, else the owning person), truncated,
     -- deducted from the seller's credit. An escrow line (a ticket, a paid revision, a seat, a
-    -- session) takes nothing here, so it records 0 and no rate: its fee is the payer's rate, charged
-    -- at release (finance.escrows.platform_fee_cents). finance.orders.platform_fee_minor is the sum.
+    -- session) takes nothing here, so it records 0 and no rate: its commission is charged at release
+    -- (finance.escrows.platform_fee_cents). finance.orders.platform_fee_minor is the sum.
     platform_fee_bp integer CHECK (platform_fee_bp IS NULL OR platform_fee_bp BETWEEN 0 AND 10000),
     platform_fee_minor bigint NOT NULL DEFAULT 0 CHECK (platform_fee_minor >= 0),
+    -- The client's service fee on this line (Decision #764), held with the escrow or escrows it funded:
+    -- on top of `line_total_minor`, and 0 on a product line.
+    client_fee_minor bigint NOT NULL DEFAULT 0 CHECK (client_fee_minor >= 0),
     -- The client's royalty on a product sold under their grant (MARKETPLACE SC7, Decision #493 (A)):
     -- taken after the commission from what is left, floored, and credited pending to the client
     -- (`product_royalty`) beside the seller's credit, which is this much less. 0 on every other line.
@@ -1381,7 +1438,7 @@ CREATE TABLE finance.order_lines (
     -- M8; Decision #469; FBP DB19). Written only by finance.fn_record_order_line_refund, which every
     -- escrow refund reaches: `refunded_minor` accumulates partial refunds (a Fair Exit split) in the
     -- line's currency, never past what the buyer paid for the line (`line_total_minor -
-    -- promo_discount_minor`), and `refunded_at` is when the latest one landed. Refunded in full, the line
+    -- promo_discount_minor + client_fee_minor`), and `refunded_at` is when the latest one landed. Refunded in full, the line
     -- is `cancelled` when no delivery had begun (no sitting held, no work started, the revision not
     -- resolved) and `refunded` when it had; until then it stays `confirmed`. A product line's refunds
     -- are DB21's.
@@ -1433,10 +1490,10 @@ CREATE TABLE finance.order_lines (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_order_lines_promo_funder CHECK ((promo_funded_by IS NULL) = (promo_discount_minor = 0)),
     CONSTRAINT ck_order_lines_refund_within_charge
-        CHECK (refunded_minor <= GREATEST(line_total_minor - promo_discount_minor, 0)),
+        CHECK (refunded_minor <= GREATEST(line_total_minor - promo_discount_minor, 0) + client_fee_minor),
     CONSTRAINT ck_order_lines_refunded_at CHECK ((refunded_minor = 0) = (refunded_at IS NULL)),
     CONSTRAINT ck_order_lines_refund_state CHECK (
-        status = 'confirmed' OR refunded_minor = GREATEST(line_total_minor - promo_discount_minor, 0)
+        status = 'confirmed' OR refunded_minor = GREATEST(line_total_minor - promo_discount_minor, 0) + client_fee_minor
     ),
     CONSTRAINT ck_order_lines_tax_reversal CHECK (tax_reversal_ref IS NULL OR tax_line_ref IS NOT NULL)
 );
@@ -1467,8 +1524,8 @@ CREATE TABLE finance.tax_calculations (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). The 5%
--- stage-completion fee (an escrow's `platform_fee_cents`, kept by transferring less) and a product
+-- The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). The
+-- stage commission (an escrow's `platform_fee_cents`, kept by transferring less) and a product
 -- line's commission (`finance.order_lines.platform_fee_minor`) are supplies Projective itself makes, and
 -- they are TAX-INCLUSIVE (#626 (A)): where tax is due on one, it sits inside the figure, so no payout,
 -- preview or claim changes and Projective keeps less. One row per fee charge, and one per giving a fee
@@ -1791,7 +1848,8 @@ CREATE TABLE finance.pending_releases (
     recovered_cents bigint NOT NULL DEFAULT 0,
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     released_at timestamptz NOT NULL DEFAULT now(),
-    available_at timestamptz NOT NULL,           -- released_at + pending_release_days
+    -- released_at + pending_release_days, or the seller's Standing clearing_days on a client's Approve.
+    available_at timestamptz NOT NULL,
     state finance.fund_state NOT NULL DEFAULT 'pending',
     matured_at timestamptz,
     transaction_id uuid REFERENCES finance.transactions (id) ON DELETE RESTRICT,
@@ -1999,6 +2057,11 @@ CREATE TABLE finance.inbound_payments (
     -- RESTRICT, not SET NULL: a nulled round would settle as a whole-stage lock.
     revision_id uuid REFERENCES projects.stage_revision_requests (id) ON DELETE RESTRICT,
     amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+    -- The part of `amount_cents` the purchase does not need: a purchase below the card minimum
+    -- (`security.platform_params.min_card_payment_minor`, Decision #764) is charged at that minimum, and
+    -- this stays in the paying wallet once the purchase is made. 0 for a plain top-up.
+    topup_remainder_cents bigint NOT NULL DEFAULT 0
+        CONSTRAINT ck_inbound_payments_remainder CHECK (topup_remainder_cents >= 0 AND topup_remainder_cents < amount_cents),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     -- What the processor reports it actually received. NULL until settlement; the ledger is credited
     -- with THIS figure, because it is the money that exists.

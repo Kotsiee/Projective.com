@@ -107,8 +107,15 @@ BEGIN
         to_jsonb(t) || jsonb_build_object('id', v_team, 'slug', 'hk1-probe-' || v_tag))).*
       FROM org.teams t WHERE t.id = v_seed_team;
     INSERT INTO finance.wallets (id, owner_type, owner_id, currency) VALUES (v_wallet, 'team', v_team, 'USD');
-    INSERT INTO finance.escrows
-    SELECT (jsonb_populate_record(NULL::finance.escrows, to_jsonb(e) || jsonb_build_object('id', v_escrow))).*
+    -- Columns by name: hold_total_cents is generated, so a whole row cannot be written back.
+    INSERT INTO finance.escrows (id, project_stage_id, ticket_id, cohort_membership_id, payer_business_id, payer_user_id,
+                                 payee_type, payee_id, amount_cents, platform_fee_cents, client_fee_cents,
+                                 client_fee_earned_cents, released_cents, deadline_bonus_cents, currency, status,
+                                 created_at, released_at)
+    SELECT v_escrow, e.project_stage_id, e.ticket_id, e.cohort_membership_id, e.payer_business_id, e.payer_user_id,
+           e.payee_type, e.payee_id, e.amount_cents, e.platform_fee_cents, e.client_fee_cents,
+           e.client_fee_earned_cents, e.released_cents, e.deadline_bonus_cents, e.currency, e.status,
+           e.created_at, e.released_at
       FROM finance.escrows e WHERE e.id = v_seed_escrow;
     INSERT INTO org.enterprises (id, owner_user_id, legal_name, handle, corporate_email, default_currency)
     VALUES (v_enterprise, v_adult, 'HK1 Probe Ltd', 'hk1probe' || v_tag, 'hk1-probe-' || v_tag || '@projective.invalid', 'USD');

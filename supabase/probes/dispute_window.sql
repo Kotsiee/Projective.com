@@ -4,12 +4,13 @@
 --
 --   1. Opened: the payee's pending rows the disputed payment funded go `on_hold`, keyed to the case;
 --      a sweep past their date matures nothing, and the payee's available balance does not move.
---   2. Lost: recovered from those rows first, then from the payer, and only the rest is a loss; the
---      payee's available balance is untouched and money is conserved.
+--   2. Lost: recovered from those rows first, then from the payer (the commission and the service fee
+--      Projective kept among it), and only the rest is a loss; the payee's available balance is
+--      untouched and money is conserved.
 --   3. Won: each row is `pending` again at its original `available_at`, and the next sweep matures it.
 --   4. A row that has already cleared (Available) is never frozen, and a lost dispute leaves it alone.
 --   5. A plain top-up funded nothing in particular: its dispute freezes no payee row.
---   6. An escrow the payment still holds covers its own part: a dispute no larger than it freezes no
+--   6. An escrow the payment still holds covers its own part, its client's service fee included: a dispute no larger than it freezes no
 --      payee row and takes nothing from the payee; a full one freezes the rest and recovers it.
 --   7. Closed before Stripe reported it opened (lost): the payment's still-pending rows stand in for
 --      the frozen ones, as its still-held escrows already do.
@@ -22,7 +23,8 @@
 --
 -- Fixtures (seeded): two tickets of one business, each holding a single base escrow for an individual
 -- payee, in one currency. Card payments are inserted as postgres in the shape settle_card_payment
--- leaves them (as stripe_event_order.sql does). Each section sits between a SAVEPOINT and a ROLLBACK
+-- leaves them (as stripe_event_order.sql does), each for the whole hold it funded: the price and the
+-- client's service fee (Decision #764). Each section sits between a SAVEPOINT and a ROLLBACK
 -- TO. A clean run prints only `ok`.
 -- =============================================================================================
 \set ON_ERROR_STOP on
@@ -154,9 +156,10 @@ BEGIN
     END IF;
     PERFORM pg_catalog.set_config('probe.a', v_a.id::text, true);
     PERFORM pg_catalog.set_config('probe.a_ticket', v_a.ticket_id::text, true);
-    PERFORM pg_catalog.set_config('probe.a_amount', v_a.amount_cents::text, true);
+    PERFORM pg_catalog.set_config('probe.a_amount', v_a.hold_total_cents::text, true);
+    PERFORM pg_catalog.set_config('probe.a_client_fee', v_a.client_fee_cents::text, true);
     PERFORM pg_catalog.set_config('probe.b', v_b.id::text, true);
-    PERFORM pg_catalog.set_config('probe.b_amount', v_b.amount_cents::text, true);
+    PERFORM pg_catalog.set_config('probe.b_amount', v_b.hold_total_cents::text, true);
     PERFORM pg_catalog.set_config('probe.currency', pg_catalog.upper(v_a.currency), true);
     PERFORM pg_catalog.set_config('probe.bwallet', v_bw::text, true);
     PERFORM pg_catalog.set_config('probe.pwallet', v_pw::text, true);
@@ -418,18 +421,19 @@ DO $$
 DECLARE
     v_a uuid := pg_temp.s('a')::uuid;
     v_amount bigint := pg_temp.s('a_amount')::bigint;
+    v_client_fee bigint := pg_temp.s('a_client_fee')::bigint;
     v_cur text := pg_temp.s('currency');
     v_order uuid;
     v_pay uuid;
     v_gap bigint;
 BEGIN
-    INSERT INTO finance.orders (reference, owner_type, owner_id, currency, subtotal_minor, platform_fee_bp, total_minor,
-        idempotency_key)
-    SELECT 'PRB-DB6-ORDER', w.owner_type, w.owner_id, v_cur, v_amount, 0, v_amount, 'probe-db6-order'
+    INSERT INTO finance.orders (reference, owner_type, owner_id, currency, subtotal_minor, client_fee_minor,
+        platform_fee_bp, total_minor, idempotency_key)
+    SELECT 'PRB-DB6-ORDER', w.owner_type, w.owner_id, v_cur, v_amount - v_client_fee, v_client_fee, 0, v_amount, 'probe-db6-order'
       FROM finance.wallets w WHERE w.id = pg_temp.s('bwallet')::uuid
     RETURNING id INTO v_order;
-    INSERT INTO finance.order_lines (order_id, item_type, item_id, title, line_total_minor, currency, escrow_id)
-    VALUES (v_order, 'one_off_project', gen_random_uuid(), 'Probe One-Off', v_amount, v_cur, v_a);
+    INSERT INTO finance.order_lines (order_id, item_type, item_id, title, line_total_minor, client_fee_minor, currency, escrow_id)
+    VALUES (v_order, 'one_off_project', gen_random_uuid(), 'Probe One-Off', v_amount - v_client_fee, v_client_fee, v_cur, v_a);
     v_pay := pg_temp.settled('order', v_amount);
     UPDATE finance.inbound_payments
        SET checkout = pg_catalog.jsonb_build_object('order_key', 'probe-db6-order'), order_id = v_order

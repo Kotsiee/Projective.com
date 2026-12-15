@@ -45,7 +45,7 @@ export interface BasketDrawerRowProps {
  * per row would crowd out the fact the row states. An unavailable line says so with a glyph, the
  * reason in its tooltip and label.
  *
- * **No figure on this row is computed here.** `lineTotal` and `originalPrice` are server-computed
+ * **No figure on this row is computed here.** `buyerTotal` and `originalPrice` are server-computed
  * `MoneyView`s rendered through {@link Amount}, so they follow a currency switch. A ticket or session
  * line says what paying does with the money ({@link fundingNote}) as unboxed Meta-register text.
  */
@@ -106,7 +106,7 @@ export function BasketDrawerRow(props: BasketDrawerRowProps): JSX.Element {
 			</a>
 
 			<span class="bskd-line__prices">
-				<Amount class="bskd-line__price" value={line.lineTotal} hideOrigin />
+				<Amount class="bskd-line__price" value={line.buyerTotal} hideOrigin />
 				{line.originalPrice
 					? (
 						<Amount

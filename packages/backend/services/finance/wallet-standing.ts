@@ -3,9 +3,15 @@ import type {
 	StandingComponent,
 	StandingGate,
 	StandingRung,
+	WalletFeeTier,
 	WalletStanding,
 } from "@projective/types/finance";
-import { PLATFORM_FEE_BP, SellerCommissionSchema } from "@projective/types/finance";
+import {
+	type FeeTier,
+	formatMoney,
+	PLATFORM_FEE_TIERS,
+	SellerCommissionSchema,
+} from "@projective/types/finance";
 import {
 	EFFICIENCY_TERMS,
 	type EfficiencyRecord,
@@ -20,14 +26,14 @@ import type { WalletContext } from "./wallet-scope.ts";
 
 /**
  * wallet-standing — the earned Standing rung as the wallet shows it: where the subject sits on the
- * Reliability Index, what the next rung asks for, and what the commission taper is worth in money.
+ * Reliability Index, what each rung earns, what the next one asks for, and what the subject pays.
  *
- * Everything is read: the ladder (`org.standing_levels`), the commission per rung
- * (`finance.standing_commission_tiers`), the subject's own cached composite (`org.entity_standing`,
- * written by `org.fn_recompute_standing`), and `finance.get_seller_commission` — the rate the subject's
- * next product sale is charged and the fees their sales recorded (Decision #337, ruling M1). A seller
- * with no row yet is a new seller — rung 1, score 0 — which is the truth, not a placeholder. Standing is
- * earned and can never be bought, so nothing here reads a plan.
+ * Everything is read: the ladder and its rewards (`org.standing_levels`), the subject's own cached
+ * composite (`org.entity_standing`, written by `org.fn_recompute_standing`), the stage commission's
+ * brackets (`platform_fee_tiers`), and `finance.get_seller_commission` — the rate the subject's next
+ * product sale is charged and the fees their sales recorded (Decision #337, ruling M1). A seller with no
+ * row yet is a new seller — rung 1, score 0 — which is the truth, not a placeholder. Standing is earned,
+ * can never be bought, and never changes a fee (Decision #764), so nothing here reads a plan.
  */
 
 // #region Reference rows
@@ -37,12 +43,46 @@ interface StandingLevelRow {
 	label: string;
 	min_score: number | string;
 	min_completed_stages: number;
+	clearing_days: number;
+	earned_placements: number;
+}
+// #endregion
+
+// #region Stage commission
+/** A `[[upper | null, rate], …]` bracket table as `platform_fee_tiers` stores one, or `null`. */
+function bracketsOf(value: unknown): FeeTier[] | null {
+	if (!Array.isArray(value) || value.length === 0) return null;
+	const out: FeeTier[] = [];
+	for (const row of value) {
+		if (!Array.isArray(row)) return null;
+		const [upper, rate] = row as unknown[];
+		if (upper !== null && !Number.isSafeInteger(upper)) return null;
+		if (!Number.isSafeInteger(rate)) return null;
+		out.push([upper as number | null, rate as number]);
+	}
+	return out;
 }
 
-/** One row of `finance.standing_commission_tiers`. */
-interface CommissionTierRow {
-	level: number;
-	marketplace_commission_bp: number;
+/**
+ * The stage commission's brackets stated in the wallet's currency: that currency's own row of
+ * `platform_fee_tiers`, else the published table's. A currency the platform sets no brackets for is
+ * stated in sterling, the currency they are set in, never in a converted bound nobody is charged by.
+ */
+export function feeTiersOf(
+	param: unknown,
+	currency: string,
+	money: (minor: number, currency: string) => WalletFeeTier["upTo"],
+): WalletFeeTier[] {
+	const table = param !== null && typeof param === "object" ? param as Record<string, unknown> : {};
+	const shown =
+		[currency.trim().toUpperCase(), "GBP"].find((c) =>
+			bracketsOf(table[c]) ?? PLATFORM_FEE_TIERS[c]
+		) ?? "GBP";
+	const tiers = bracketsOf(table[shown]) ?? PLATFORM_FEE_TIERS[shown] ?? [];
+	return tiers.map(([upper, rateBp]) => ({
+		upTo: upper === null ? null : money(upper, shown),
+		rateBp,
+	}));
 }
 // #endregion
 
@@ -102,7 +142,7 @@ export function standingComponentsOf(
 
 /**
  * The Standing projection for a seller subject (`freelancer` for a person, `team` for a team vault),
- * its commission priced against the fees the subject's product sales of the last 12 months recorded.
+ * with the commission the subject's product sales of the last 12 months recorded.
  * `null` for a subject that carries no Standing — a buyer. The wallet's ledger is not read: a sale's
  * credit is net of its fee and an escrow release pays no commission, so the figures come from the order
  * lines.
@@ -112,25 +152,16 @@ export async function standingFor(
 	subject: { type: "freelancer" | "team"; id: string },
 ): Promise<WalletStanding | null> {
 	const db = getUserClient(ctx.actor.accessToken);
-	// The flat platform fee as the database applies it to this subject: `get_purchase_owner` resolves
-	// `finance.fn_effective_platform_fee_bp` (a negotiated rate, else the platform param) for a caller
-	// who can see the subject's finances. A person is a `user` owner; a team vault is a `team`.
-	const ownerType = subject.type === "team" ? "team" : "user";
 	const token = ctx.actor.accessToken;
-	// The ladder, the commission per rung and the dials are reference data, held for an hour
-	// (`reference-data.ts`); the subject's own row, fee and sales are read every time.
-	const [levels, tiers, standingRes, feeRes, salesRes, dialValues] = await Promise.all([
+	// The ladder, the dials and the brackets are reference data, held for an hour (`reference-data.ts`);
+	// the subject's own row and sales are read every time.
+	const [levels, standingRes, salesRes, params] = await Promise.all([
 		cachedReference(token, ["org", "standing_levels"], async (ref) => {
 			const { data, error } = await ref.schema("org").from("standing_levels")
-				.select("level, label, min_score, min_completed_stages").order("level");
+				.select("level, label, min_score, min_completed_stages, clearing_days, earned_placements")
+				.order("level");
 			if (error) throw new Error(`org.standing_levels read failed: ${error.message}`);
 			return (data ?? []) as StandingLevelRow[];
-		}),
-		cachedReference(token, ["finance", "standing_commission_tiers"], async (ref) => {
-			const { data, error } = await ref.schema("finance").from("standing_commission_tiers")
-				.select("level, marketplace_commission_bp");
-			if (error) throw new Error(`finance.standing_commission_tiers read failed: ${error.message}`);
-			return (data ?? []) as CommissionTierRow[];
 		}),
 		db.schema("org").from("entity_standing")
 			.select(
@@ -139,32 +170,29 @@ export async function standingFor(
 			.eq("subject_type", subject.type)
 			.eq("subject_id", subject.id)
 			.maybeSingle(),
-		db.schema("finance").rpc("get_purchase_owner", {
-			p_owner_type: ownerType,
-			p_owner_id: subject.id,
-		}),
 		// The commission as `place_wallet_order` charges it: the same resolver, for this subject.
 		db.schema("finance").rpc("get_seller_commission", {
 			p_subject_type: subject.type,
 			p_subject_id: subject.id,
 		}),
-		// The Standing weights and the minimum history are dials any signed-in caller may read.
-		platformParams(token, STANDING_DIALS),
+		// The Standing weights, the minimum history and the brackets: params any signed-in caller may read.
+		platformParams(token, [...STANDING_DIALS, "platform_fee_tiers"]),
 	]);
-	if (standingRes.error) throw new Error(`org.entity_standing read failed: ${standingRes.error.message}`);
-	if (feeRes.error) throw new Error(`finance.get_purchase_owner failed: ${feeRes.error.message}`);
-	if (salesRes.error) throw new Error(`finance.get_seller_commission failed: ${salesRes.error.message}`);
-	const effectiveFeeBp = (feeRes.data as { platform_fee_bp?: number | null } | null)?.platform_fee_bp;
+	if (standingRes.error) {
+		throw new Error(`org.entity_standing read failed: ${standingRes.error.message}`);
+	}
+	if (salesRes.error) {
+		throw new Error(`finance.get_seller_commission failed: ${salesRes.error.message}`);
+	}
 	const sales = SellerCommissionSchema.parse(salesRes.data);
 
-	const commission = new Map<number, number>();
-	for (const t of tiers) commission.set(Number(t.level), Number(t.marketplace_commission_bp));
 	const ladder: StandingRung[] = levels.map((l) => ({
 		level: Number(l.level),
 		label: l.label,
 		minScore: Math.round(Number(l.min_score)),
 		minStages: Number(l.min_completed_stages),
-		commissionBp: commission.get(Number(l.level)) ?? 0,
+		clearingDays: Number(l.clearing_days),
+		earnedPlacements: Number(l.earned_placements),
 	})).slice(0, 5);
 	if (ladder.length === 0) return null;
 
@@ -191,20 +219,16 @@ export async function standingFor(
 	// `components` holds each input's POINT contribution (e.g. 23.5 of its 25); the surface shows how
 	// the subject scored on that input, 0–100, and which efficiency terms still read the baseline.
 	const dials = new Map<string, number>();
-	for (const [key, value] of Object.entries(dialValues)) {
+	for (const key of STANDING_DIALS) {
+		const value = params[key];
+		if (value === null || value === undefined) continue;
 		const n = Number(value);
 		if (Number.isFinite(n)) dials.set(key, n);
 	}
 	const components = standingComponentsOf(row, dials);
 
-	// The taper made concrete from what the sales recorded: the commission the trailing year's product
-	// sales were charged, and what the same lines would cost at the next rung, both summed by the
-	// database per currency. Shown in the display currency only when every currency converts: a total
-	// that left one out would understate the commission.
-	const commissionBp = sales.commission_bp;
-	const nextBp = sales.next_commission_bp !== null && sales.next_commission_bp < commissionBp
-		? sales.next_commission_bp
-		: null;
+	// What the trailing year's product sales were charged, summed by the database per currency. Shown in the
+	// display currency only when every currency converts: a total that left one out would understate it.
 	const windows = sales.currencies;
 	const priced = windows.length > 0 && windows.every((w) => ctx.money.canConvert(w.currency));
 	const sum = (pick: (w: SellerCommissionWindow) => number | null) =>
@@ -223,12 +247,19 @@ export async function standingFor(
 		scoreToNext,
 		stagesToNext,
 		blockedBy,
-		commissionBp,
-		nextCommissionBp: nextBp,
-		platformFeeBp: typeof effectiveFeeBp === "number" ? effectiveFeeBp : PLATFORM_FEE_BP,
+		commissionBp: sales.commission_bp,
+		feeTiers: feeTiersOf(
+			params.platform_fee_tiers,
+			ctx.money.display,
+			(minor, currency) => ({
+				minor,
+				currency,
+				display: formatMoney(minor, currency, ctx.money.locale),
+				origin: null,
+			}),
+		),
 		components,
 		commissionPaid: priced ? sum((w) => w.fee_minor) : null,
-		commissionAtNext: priced && nextBp !== null ? sum((w) => w.at_next_minor) : null,
 		volumeWindow: priced ? sum((w) => w.paid_minor) : null,
 		windowLabel: "Last 12 months",
 	};

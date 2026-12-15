@@ -180,7 +180,8 @@ ROLLBACK TO e;
 -- ── F. prepaid, unbound escrow (Decision #197) is never settled as work (Decision #213) ──────────
 -- An open stage funded through fund_stage holds one escrow per ticket with no payee. Approving it with
 -- nobody hired is refused and moves nothing; once one ticket is claimed, approval pays that ticket,
--- refunds the unclaimed one without completing it, and reports both counts.
+-- refunds the unclaimed one (its whole hold, the client's service fee included) without completing it,
+-- and reports both counts.
 SAVEPOINT f;
 DO $f$
 DECLARE
@@ -250,15 +251,15 @@ BEGIN
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
 
     PERFORM pg_temp.check((v_out ->> 'released_count')::int = 1 AND (v_out ->> 'refunded_count')::int = 1
-        AND (v_out ->> 'refunded_cents')::bigint = 50000,
-        'F2 approve: released_count 1, refunded_count 1, refunded_cents 50000');
+        AND (v_out ->> 'refunded_cents')::bigint = 51750,  -- 50000 + its 3.5% service fee, 1750
+        'F2 approve: released_count 1, refunded_count 1, refunded_cents 51750');
     PERFORM pg_temp.check((SELECT status = 'completed' AND payment_status = 'released' FROM projects.tickets WHERE id = v_t1),
         'F2 approve: the claimed ticket completed / released');
     PERFORM pg_temp.check((SELECT status = v_status2 AND payment_status = 'refunded' FROM projects.tickets WHERE id = v_t2),
         'F2 approve: the unclaimed ticket keeps its status, payment refunded (not completed; S13, PM-WP4b)');
     PERFORM pg_temp.check((SELECT status = 'refunded' FROM finance.escrows WHERE ticket_id = v_t2 AND project_stage_id = v_stage),
         'F2 approve: the unbound escrow refunded');
-    PERFORM pg_temp.check(v_after - v_before = 50000, 'F2 approve: payer wallet refunded exactly the unclaimed ticket');
+    PERFORM pg_temp.check(v_after - v_before = 51750, 'F2 approve: payer wallet refunded exactly the unclaimed ticket''s hold');
     PERFORM pg_temp.check((SELECT count(*) = 1 FROM comms.notifications
                             WHERE entity_id = v_stage AND type = 'stage.approved' AND user_id = v_fl),
         'F2 approve: the claimant notified once');

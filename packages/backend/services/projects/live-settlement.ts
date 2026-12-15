@@ -50,6 +50,7 @@ import { isSlug } from "@projective/types/slugs";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr, projectsDb, toSubmissionStatus, UUID_RE } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
+import { belowMinimumFieldErrors, belowMinimumRefusal } from "../finance/minimum-price.ts";
 import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
@@ -82,6 +83,7 @@ import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 interface PgError {
 	message: string;
 	code?: string | null;
+	details?: string | null;
 }
 
 /**
@@ -101,6 +103,9 @@ export function settlementRefusal(error: PgError, field?: string): WriteRefusal 
 	const message = error.message ?? "";
 	const say = (fallback: string) => clampOr(message, 200, fallback);
 	const keyed = (value: string) => (field ? { [field]: value } : undefined);
+
+	const belowMinimum = belowMinimumRefusal(error);
+	if (belowMinimum) return { ...belowMinimum, errors: belowMinimumFieldErrors(field) };
 
 	switch (error.code) {
 		case "42501":
@@ -604,6 +609,7 @@ export function fairExitMessage(exited: StageExited): string {
 function toFairExitQuote(raw: Record<string, unknown>, tier: FairExitTier, currency: string): FairExitQuote {
 	const freelancerPaidCents = cents(raw.freelancer_paid_cents);
 	const feeCents = cents(raw.fee_cents);
+	const serviceFeeCents = cents(raw.service_fee_cents);
 	const clientRefundedCents = cents(raw.client_refunded_cents);
 	return {
 		tier,
@@ -611,9 +617,11 @@ function toFairExitQuote(raw: Record<string, unknown>, tier: FairExitTier, curre
 		raisedCount: cents(raw.raised_count),
 		freelancerPaidCents,
 		feeCents,
+		serviceFeeCents,
 		clientRefundedCents,
 		freelancerPaidLabel: clampOr(formatMoney(freelancerPaidCents, currency), 40, ""),
 		feeLabel: clampOr(formatMoney(feeCents, currency), 40, ""),
+		serviceFeeLabel: clampOr(formatMoney(serviceFeeCents, currency), 40, ""),
 		clientRefundedLabel: clampOr(formatMoney(clientRefundedCents, currency), 40, ""),
 	};
 }
@@ -938,6 +946,7 @@ function toProjectExitQuote(raw: Record<string, unknown>, tier: FairExitTier): P
 		ticketCount: cents(raw.ticket_count),
 		freelancerPaidCents: cents(raw.freelancer_paid_cents),
 		feeCents: cents(raw.fee_cents),
+		serviceFeeCents: cents(raw.service_fee_cents),
 		clientRefundedCents: cents(raw.client_refunded_cents),
 	};
 }

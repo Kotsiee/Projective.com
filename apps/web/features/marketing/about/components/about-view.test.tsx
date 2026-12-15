@@ -8,15 +8,16 @@ import { renderToString } from "preact-render-to-string";
 import type { PublicMetrics } from "@projective/types/marketing";
 import { AboutView } from "./AboutView.tsx";
 import { TourFigure } from "./TourFigure.tsx";
-import { tourSteps } from "../core/delivery-tour.ts";
+import { tourFees, tourSteps } from "../core/delivery-tour.ts";
 import { aboutJsonLd } from "../core/about-seo.ts";
 import type { Founder } from "../core/about-content.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 
 const FULL: PublicMetrics = {
 	asOf: "2026-10-17T21:07:08.982Z",
 	minN: 10,
-	platformFeeBp: 500,
+	fees: publishedFees(),
 	totalValueProtected: { amountMinor: 15_100_000, currency: "USD", converted: false },
 	stagesDelivered: 12,
 	medianFundingToApprovalHours: 396,
@@ -108,7 +109,7 @@ test("AboutView: every published figure prints with its label and an as-of time"
 	}
 	assert(html.includes("US$151,000"));
 	assert(html.includes("16.5 days"));
-	assert(html.includes(">5%<"));
+	assert(html.includes(">12% to 8%<"));
 	assertEquals(
 		count(html, '<time datetime="2026-10-17T21:07:08.982Z">17 Oct 2026, 21:07 UTC</time>'),
 		4,
@@ -180,7 +181,7 @@ test("AboutView: founder avatars are sized, decorative and lazy", () => {
 
 // #region Diagram
 test("TourFigure: eight nodes, the active one marked, a title and a description", () => {
-	const steps = tourSteps("5%");
+	const steps = tourSteps(tourFees(publishedFees()));
 	for (const layout of ["wide", "narrow"] as const) {
 		const svg = renderToString(<TourFigure layout={layout} steps={steps} active={2} idBase="t" />);
 		assertEquals(count(svg, 'class="abt-tour__node '), 8);
@@ -199,7 +200,7 @@ test("TourFigure: eight nodes, the active one marked, a title and a description"
 });
 
 test("TourFigure: the narrow layout splits the escrow bracket across its two rows", () => {
-	const steps = tourSteps("5%");
+	const steps = tourSteps(tourFees(publishedFees()));
 	const wide = renderToString(<TourFigure layout="wide" steps={steps} active={0} idBase="t" />);
 	const narrow = renderToString(<TourFigure layout="narrow" steps={steps} active={0} idBase="t" />);
 	assertEquals(count(wide, ">Escrow</text>"), 1);

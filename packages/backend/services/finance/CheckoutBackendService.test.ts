@@ -13,6 +13,7 @@ import {
 	type SavedCard,
 	type SpendLimitBlock,
 } from "@projective/types/finance";
+import { clientFeeFor } from "@projective/types/finance/fee";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import {
@@ -221,13 +222,18 @@ function owner(display: string, ownerType: ResolvedOwner["ownerType"] = "user"):
 		billing: null,
 		person: null,
 		departments: [],
-		platformFeeBp: 500,
 	};
 }
 
 /** A line read in `money`'s display currency, converted the way the basket read converts it. */
 function itemOf(money: MoneyProjector, line: Line): BasketItem {
 	const unitPrice = money.price(line.minor, line.currency);
+	// Work is held in escrow and carries the client's service fee on its price; a product carries none.
+	const held = line.ticketId || (line.kind ?? "digital_product") !== "digital_product";
+	const clientFee = money.price(
+		held ? clientFeeFor(line.minor, line.currency) : 0,
+		line.currency,
+	);
 	return {
 		id: line.id,
 		basketId: BASKET,
@@ -243,6 +249,8 @@ function itemOf(money: MoneyProjector, line: Line): BasketItem {
 		discountCode: null,
 		discountAmount: money.derived(0),
 		lineTotal: money.derived(unitPrice.minor),
+		clientFee,
+		buyerTotal: money.derived(unitPrice.minor + clientFee.minor),
 		isSelectedForCheckout: line.selected ?? true,
 		savedForLater: false,
 		destinationEmail: "ada@example.com",
@@ -606,6 +614,72 @@ test("promo mismatch: a code that changed while the buyer paid is refused, never
 	});
 });
 
+// #region The service fee, the card minimum and Pay by Bank (Decision #764)
+const ticketLine = (minor: number): Line => ({
+	id: "line-ticket",
+	minor,
+	currency: "GBP",
+	kind: "project_ticket",
+	ticketId: "tkt-logo",
+});
+
+test("#764: the total holds the service fee, broken out with its rule, and it is what is charged", async () => {
+	await withCheckout({ lines: [ticketLine(100_000)] }, async () => {
+		const { totals, buyerCharge, originTotals } = await sessionOf();
+		assertEquals([totals.clientFee.minor, totals.total.minor, buyerCharge?.minor], [
+			3_500,
+			103_500,
+			103_500,
+		]);
+		// And in the currency the charge is made in, so the two can stand beside each other.
+		assertEquals([originTotals?.clientFee.minor, originTotals?.clientFee.currency], [3_500, "GBP"]);
+		assertEquals(totals.clientFeeNote, "3.5% of each stage's price, up to £50 a stage");
+	});
+	await withCheckout({ lines: [{ id: "l", minor: 100_000, currency: "GBP" }] }, async () => {
+		const { totals } = await sessionOf();
+		assertEquals([totals.clientFee.minor, totals.clientFeeNote, totals.total.minor], [
+			0,
+			null,
+			100_000,
+		]);
+	});
+});
+
+test("#764: a £10 stage charges a card £20, and the order takes only its own £10.35", async () => {
+	const world: World = { lines: [ticketLine(1_000)] };
+	await withCheckout(world, async (spy) => {
+		const session = await sessionOf();
+		assertEquals([session.cardCharge?.minor, session.cardRemainder?.minor], [2_000, 965]);
+		const result = await create(payFor(world, {
+			provider: "card",
+			expectedCharge: { minor: 1_035, currency: "GBP" },
+		}));
+		assertEquals(result.status, "requires_action");
+		assertEquals(spy.charges.map((c) => [c.amountMinor, c.checkout?.expectedMinor]), [[
+			2_000,
+			1_035,
+		]]);
+		assertStringIncludes(result.message, "£9.65 of it stays in your Projective wallet");
+	});
+	await withCheckout({ lines: [ticketLine(5_000)] }, async () => {
+		const session = await sessionOf();
+		assertEquals([session.cardCharge?.minor, session.cardRemainder], [5_175, null]);
+	});
+});
+
+test("#764: Pay by Bank is offered first on a person's order from £250", async () => {
+	const first = async (world: World) => {
+		let bankFirst = false;
+		await withCheckout(world, async () => {
+			bankFirst = (await sessionOf()).bankFirst;
+		});
+		return bankFirst;
+	};
+	assertEquals(await first({ lines: [ticketLine(24_000)] }), false);
+	assertEquals(await first({ lines: [ticketLine(25_000)] }), true);
+});
+// #endregion
+
 test("CO8: a promo beside a ticket line is refused before Stripe is touched", async () => {
 	const world: World = {
 		lines: [{
@@ -624,7 +698,7 @@ test("CO8: a promo beside a ticket line is refused before Stripe is touched", as
 
 		const result = await create(payFor(world, {
 			provider: "card",
-			expectedCharge: { minor: 8_000, currency: "GBP" },
+			expectedCharge: { minor: 8_280, currency: "GBP" },
 		}));
 		assertEquals([result.status, result.blockers[0]?.code], ["failed", "promo_not_applicable"]);
 		assertEquals(result.message, PROMO_NOT_APPLICABLE);
@@ -637,7 +711,7 @@ test("CO8: a promo beside a ticket line is refused before Stripe is touched", as
 	await withCheckout(clean, async (spy) => {
 		const result = await create(payFor(clean, {
 			provider: "card",
-			expectedCharge: { minor: 8_000, currency: "GBP" },
+			expectedCharge: { minor: 8_280, currency: "GBP" },
 		}));
 		assertEquals(result.status, "requires_action");
 		assertEquals(spy.charges.length, 1);
@@ -808,7 +882,7 @@ test("checkoutPayment: a simulation never hides a real refusal", async () => {
 // #region Paying in one's own currency (Decision #435)
 const QUOTE_ID = "7b4e2f10-9c3d-4a5b-8e6f-1a2b3c4d5e6f";
 
-/** A GBP buyer's quote for a US$50.00 order at 1 GBP = 1.25 USD with a 1.5% margin: £40.00 + £0.60. */
+/** A GBP buyer's quote for a US$50.00 order at 1 GBP = 1.25 USD with a 2.5% conversion fee: £40.00 + £1.00. */
 function usdQuote(over: Partial<FxConversionQuote> = {}): FxConversionQuote {
 	return {
 		id: QUOTE_ID,
@@ -821,9 +895,9 @@ function usdQuote(over: Partial<FxConversionQuote> = {}): FxConversionQuote {
 		toCurrency: "USD",
 		toMinor: 5_000,
 		principalMinor: 4_000,
-		spreadBp: 150,
-		spreadMinor: 60,
-		fromMinor: 4_060,
+		spreadBp: 250,
+		spreadMinor: 100,
+		fromMinor: 4_100,
 		fromRate: 1,
 		toRate: 1.25,
 		midRate: 1.25,
@@ -838,20 +912,20 @@ function usdQuote(over: Partial<FxConversionQuote> = {}): FxConversionQuote {
 }
 
 /**
- * A US$50.00 order: the preview prices it at £40.60 and writes nothing; the commit's lock locks it at
- * £40.60 only when that is the figure the buyer confirmed, as `finance.quote_fx_conversion` does.
+ * A US$50.00 order: the preview prices it at £41.00 and writes nothing; the commit's lock locks it at
+ * £41.00 only when that is the figure the buyer confirmed, as `finance.quote_fx_conversion` does.
  */
 const usdOrder = (over: Partial<World> = {}): World => ({
 	lines: [product("line-usd", 5_000, "USD")],
 	preview: () => ({ ok: true, quote: { ...usdQuote(), id: null, createdAt: null } }),
 	lock: (_request, options) =>
-		options?.expectedFromMinor !== undefined && options.expectedFromMinor !== 4_060
-			? { ok: false, reason: null, changed: { minor: 4_060, currency: "GBP" } }
+		options?.expectedFromMinor !== undefined && options.expectedFromMinor !== 4_100
+			? { ok: false, reason: null, changed: { minor: 4_100, currency: "GBP" } }
 			: { ok: true, quote: usdQuote(), paid: false },
 	...over,
 });
 
-const IN_GBP = { expectedCharge: { minor: 4_060, currency: "GBP" } };
+const IN_GBP = { expectedCharge: { minor: 4_100, currency: "GBP" } };
 
 test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD listing, and the read locks nothing", async () => {
 	await withCheckout(usdOrder(), async (spy) => {
@@ -863,7 +937,7 @@ test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD li
 				session.buyerCharge?.quote?.quoteId,
 				session.buyerCharge?.quote?.indicative,
 			],
-			[4_060, "GBP", null, true],
+			[4_100, "GBP", null, true],
 		);
 		assertEquals([session.originTotals?.currency, session.originTotals?.total.minor], [
 			"USD",
@@ -877,8 +951,8 @@ test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD li
 			reason: null,
 		});
 		assertEquals(session.buyerCharge?.quote?.rateLabel, "1 GBP = 1.25 USD");
-		assertEquals(session.buyerCharge?.quote?.marginLabel, "1.5% conversion margin");
-		assertEquals(session.buyerCharge?.quote?.margin.minor, 60);
+		assertEquals(session.buyerCharge?.quote?.marginLabel, "2.5% conversion fee");
+		assertEquals(session.buyerCharge?.quote?.margin.minor, 100);
 		assertEquals(
 			spy.previews.map((
 				r,
@@ -904,8 +978,8 @@ test("GET gate (PRD-C31): reading a checkout in the buyer's own currency locks n
 				to_currency: "USD",
 				to_minor: 5_000,
 				principal_minor: 4_000,
-				spread_minor: 60,
-				from_minor: 4_060,
+				spread_minor: 100,
+				from_minor: 4_100,
 				to_rate: 1.25,
 				mid_rate: 1.25,
 				created_by: OWNER,
@@ -913,7 +987,7 @@ test("GET gate (PRD-C31): reading a checkout in the buyer's own currency locks n
 		);
 		assertEquals(
 			[session.buyerCharge?.minor, session.buyerCharge?.currency],
-			[4_060, "GBP"],
+			[4_100, "GBP"],
 			"the read priced the conversion",
 		);
 		assertEquals(calls.filter(locksQuote), [], "the read wrote no fx_quotes row");
@@ -979,7 +1053,7 @@ test("#730: the wallet commit locks the quote at the confirmed figure, and the o
 				request.refId,
 				options?.expectedFromMinor,
 			]),
-			[["GBP", "USD", 5_000, "checkout", BASKET, 4_060]],
+			[["GBP", "USD", 5_000, "checkout", BASKET, 4_100]],
 		);
 		assertEquals(
 			spy.orders.map((
@@ -1000,7 +1074,7 @@ test("#730: the card commit locks the quote, charges the GBP figure and binds th
 			spy.charges.map((
 				c,
 			) => [c.amountMinor, c.currency, c.checkout?.currency, c.checkout?.fxQuoteId]),
-			[[4_060, "GBP", "USD", QUOTE_ID]],
+			[[4_100, "GBP", "USD", QUOTE_ID]],
 		);
 	});
 });
@@ -1117,7 +1191,7 @@ test("a One-Off carrying its brief is paid from the wallet: the order door re-pr
 		const session = await sessionOf();
 		assertEquals(session.blockers, []);
 		const result = await create(
-			payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+			payFor(world, { expectedCharge: { minor: 41_400, currency: "GBP" } }),
 		);
 		assertEquals(result.status, "succeeded");
 		assertEquals(
@@ -1137,7 +1211,7 @@ test("a One-Off or Task with no brief is not refused as unpayable: it is sent ba
 			assertEquals(session.blockers.map((b) => b.code), ["no_provider"]);
 			assertStringIncludes(session.blockers[0].message, "Reopen Brush pack from its listing");
 			const result = await create(
-				payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+				payFor(world, { expectedCharge: { minor: 41_400, currency: "GBP" } }),
 			);
 			assertEquals([result.status, spy.orders.length, spy.charges.length], ["failed", 0, 0]);
 		});
@@ -1151,7 +1225,7 @@ test("a business account pays a One-Off or Task from its wallet: no blocker, the
 			const session = await sessionOf();
 			assertEquals(session.blockers, []);
 			const result = await create(
-				payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+				payFor(world, { expectedCharge: { minor: 41_400, currency: "GBP" } }),
 			);
 			assertEquals(result.status, "succeeded");
 			assertEquals(
@@ -1173,7 +1247,7 @@ test("a team or enterprise account is told before Pay that a One-Off is bought f
 			assertEquals(blocker?.code, "no_provider");
 			assertEquals(blocker?.message, scopedBuyerRefusal("Brush pack"));
 			const result = await create(
-				payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+				payFor(world, { expectedCharge: { minor: 41_400, currency: "GBP" } }),
 			);
 			assertEquals([result.status, spy.orders.length, spy.charges.length], ["failed", 0, 0]);
 		});
@@ -1297,8 +1371,11 @@ test("CK4: a card payment charges net + tax and carries the calculation to the w
 		}));
 		assertEquals(result.status, "requires_action");
 		assertEquals(
-			spy.charges.map((c) => [c.amountMinor, c.checkout?.taxCalculationRef]),
-			[[1_200, "taxcalc_test_gb"]],
+			// The card is charged the £20 minimum (#764); the order takes its net and tax from it.
+			spy.charges.map((
+				c,
+			) => [c.amountMinor, c.checkout?.expectedMinor, c.checkout?.taxCalculationRef]),
+			[[2_000, 1_200, "taxcalc_test_gb"]],
 		);
 	});
 });

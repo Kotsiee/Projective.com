@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import {
 	FAQ_COPY,
 	FAQ_SECTION_ID,
@@ -11,13 +12,13 @@ import {
 /** Props for {@link Faq}. */
 export interface FaqProps {
 	/**
-	 * The platform fee in basis points from the server (`PublicMetricsService` `platformFeeBp`), or
-	 * `null` when it is unavailable — then every fee clause drops (`flows/LANDING.md` §4).
+	 * The live fee schedule from the server (`PublicMetrics.fees`), or `null` when it is unavailable —
+	 * then every fee figure drops (`flows/LANDING.md` §4).
 	 */
-	feeBp: number | null;
+	fees: PublicFees | null;
 	/**
 	 * The questions to print, when the page controller already built them for the FAQPage JSON-LD
-	 * (so both print one list); built from `feeBp` otherwise.
+	 * (so both print one list); built from `fees` otherwise.
 	 */
 	entries?: readonly FaqEntry[];
 }
@@ -30,8 +31,8 @@ export interface FaqProps {
  * the section shows an answer before anything is pressed. The text is {@link faqEntries}', the same
  * strings the page's FAQPage JSON-LD carries. "More answers in Help" (`/help`) follows the list.
  */
-export function Faq({ feeBp, entries }: FaqProps): JSX.Element {
-	const questions = entries ?? faqEntries(feeBp);
+export function Faq({ fees, entries }: FaqProps): JSX.Element {
+	const questions = entries ?? faqEntries(fees);
 	return (
 		<section id={FAQ_SECTION_ID} class="lp-faq" aria-labelledby={FAQ_TITLE_ID}>
 			<div class="lp-faq__inner">

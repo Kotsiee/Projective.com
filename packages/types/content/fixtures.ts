@@ -143,8 +143,8 @@ export const SAMPLE_DOC: SampleDoc = defineContent(SampleDocSchema, {
 					head: ["Line", "Amount"],
 					rows: [
 						["Stage price", "£1,000.00"],
-						[[{ type: "strong", text: "5%" }, " platform fee"], "£50.00"],
-						["Released to the freelancer", "£950.00"],
+						[[{ type: "strong", text: "12%" }, " commission"], "£120.00"],
+						["Released to the freelancer", "£880.00"],
 					],
 				},
 				{
@@ -152,14 +152,14 @@ export const SAMPLE_DOC: SampleDoc = defineContent(SampleDocSchema, {
 					tone: "important",
 					body: [{
 						type: "p",
-						content: "The platform fee is deducted when a stage's money is released.",
+						content: "The commission is deducted when a stage's money is released.",
 					}],
 				},
 				{ type: "h3", text: "Worked numbers", id: "worked-numbers" },
 				{
 					type: "code",
 					lang: "text",
-					text: "fee      = stage price × 0.05\nreleased = stage price − fee",
+					text: "commission = stage price × 0.12\nreleased   = stage price − commission",
 				},
 			],
 		},

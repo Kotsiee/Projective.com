@@ -25,6 +25,7 @@ import {
 } from "../core/stage-funding.ts";
 import { rateMoved } from "../core/funding-charge.ts";
 import { FundingConversion } from "./FundingConversion.tsx";
+import { ServiceFeeLine } from "./ServiceFeeLine.tsx";
 import { StripeElementPanel } from "./StripeElementPanel.tsx";
 import "../styles/stage-fund.css";
 
@@ -32,7 +33,10 @@ import "../styles/stage-fund.css";
  * FundStageDialog — the client funds a whole stage from the board (Decision #197): every ticket in it
  * nobody has paid for, claimed or not, from the paying wallet when it covers the stage, or by card.
  *
- * The figure is the server's quote (`GET /api/finance/escrow/quote`), never computed here. The wallet
+ * The figure is the server's quote (`GET /api/finance/escrow/quote`), never computed here: the whole of
+ * what the client pays, with their service fee broken out under it (Decision #764). A stage below the
+ * smallest card payment says what the card is charged and that the rest stays in the wallet; one holding a
+ * ticket priced below the lowest price work can be funded at says so and offers no method. The wallet
  * path is the `/wallet` fund action (`projects.fund_stage`); the card path is the escrow intent
  * (`POST /api/finance/escrow/intent`) confirmed in Stripe's Payment Element, and the stage is funded
  * only when the signed webhook settles it — the dialog waits for that and says what happened. When the
@@ -62,6 +66,8 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 	const step = useSignal<Step>("loading");
 	const quote = useSignal<StageFundingQuote | null>(null);
 	const funding = useSignal<FundingCharge | null>(null);
+	/** Why the stage can't be funded at its prices, in the server's words. */
+	const belowMinimum = useSignal<string | null>(null);
 	const method = useSignal<StageFundMethod>("wallet");
 	const handoff = useSignal<CardPaymentHandoff | null>(null);
 	const message = useSignal<string | null>(null);
@@ -69,6 +75,8 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 	const notice = useSignal<string | null>(null);
 	const escrowAsk = useSignal<LegalAcceptanceRequired | null>(null);
 	const attempt = useRef("");
+
+	const planOf = (q: StageFundingQuote) => stageFundingPlan(q, funding.value, belowMinimum.value);
 
 	const load = async (payIn: string | null = null) => {
 		step.value = "loading";
@@ -78,13 +86,15 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 		if (!res.ok || !res.data) {
 			quote.value = null;
 			funding.value = null;
+			belowMinimum.value = null;
 			message.value = res.message ?? "We couldn't read this stage's funding just now.";
 			step.value = "error";
 			return;
 		}
 		quote.value = res.data.quote;
 		funding.value = res.data.funding ?? null;
-		method.value = stageFundingPlan(res.data.quote, funding.value).methods[0] ?? "card";
+		belowMinimum.value = res.data.belowMinimum ?? null;
+		method.value = planOf(res.data.quote).methods[0] ?? "card";
 		attempt.current = newAttemptKey();
 		step.value = "choose";
 	};
@@ -116,7 +126,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 		const keep = method.value;
 		await load(funding.value?.payIn.selected ?? null);
 		if (step.value !== "choose" || !quote.value) return;
-		if (stageFundingPlan(quote.value, funding.value).methods.includes(keep)) method.value = keep;
+		if (planOf(quote.value).methods.includes(keep)) method.value = keep;
 		notice.value = text ?? "The exchange rate moved. Review the new figure, then press again.";
 	};
 
@@ -178,7 +188,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 	};
 
 	const q = quote.value;
-	const plan = q ? stageFundingPlan(q, funding.value) : null;
+	const plan = q ? planOf(q) : null;
 	const canCommit = !!q && !!plan && plan.blocked === null &&
 		(step.value === "choose" || step.value === "error");
 
@@ -231,6 +241,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 						<p class="sfd__amount">
 							<MoneyView value={plan.amount} exact size="figure" />
 						</p>
+						<ServiceFeeLine fee={plan.serviceFee} note={plan.serviceFeeNote} />
 						{notice.value && <Alert severity="warning">{notice.value}</Alert>}
 						{funding.value && (
 							<FundingConversion
@@ -263,6 +274,9 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 											q.payer.scope === "business" ? "the business wallet" : "your wallet"
 										}.`}
 								</p>
+								{method.value === "card" && plan.cardLine && (
+									<p class="sfd__meta">{plan.cardLine}</p>
+								)}
 								<p class="sfd__note">
 									Held in escrow and released only when you approve the work. Tickets nobody has
 									claimed yet are paid to whoever claims them.
@@ -278,13 +292,15 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 				{step.value === "card" && handoff.value && plan && (
 					<>
 						<p class="sfd__amount">
-							<MoneyView value={plan.amount} exact size="figure" />
+							<MoneyView value={handoff.value.amount} exact size="figure" />
 						</p>
+						{plan.cardLine && <p class="sfd__meta">{plan.cardLine}</p>}
 						<StripeElementPanel
 							mode="payment"
 							clientSecret={handoff.value.clientSecret}
 							publishableKey={handoff.value.publishableKey}
-							submitLabel={`Pay ${plan.amountLabel}`}
+							amount={handoff.value.amount}
+							submitLabel={`Pay ${handoff.value.amount.display}`}
 							onOutcome={(result) => {
 								if (result.ok && handoff.value) void settle(handoff.value.paymentId);
 							}}

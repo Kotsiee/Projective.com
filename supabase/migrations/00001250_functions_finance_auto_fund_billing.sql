@@ -124,10 +124,13 @@ DECLARE
     v_queued bigint;
 BEGIN
     SELECT t.id, t.title, t.current_stage_id, t.project_id,
-           -- The whole hold: the price there and its deadline bonus (FBP DB13).
+           -- What a basket line is priced at: the price there and its deadline bonus (FBP DB13).
            projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps)
              + projects.fn_ticket_stage_bonus(t.id, ps.id,
                    projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps)) AS amount,
+           -- What the wallet is debited: that and the client's service fee (Decision #764).
+           projects.fn_ticket_stage_hold(t.id, ps.id,
+               projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps)) AS hold,
            p.client_business_id, COALESCE(p.client_user_id, p.owner_user_id) AS owner_user_id, pg_catalog.upper(COALESCE(p.currency, 'USD')) AS currency,
            p.format::text AS format, p.structure_variation::text AS structure_variation,
            ps.name AS stage_name
@@ -170,13 +173,12 @@ BEGIN
     IF v_mode = 'from_wallet' THEN
         INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, changes)
         VALUES (v.id, v.owner_user_id, 'auto_fund_queued',
-                pg_catalog.jsonb_build_object('amount_minor', v.amount, 'currency', v.currency));
+                pg_catalog.jsonb_build_object('amount_minor', v.hold, 'currency', v.currency));
         SELECT * INTO v_wallet FROM finance.wallets w
          WHERE w.owner_type = 'business' AND w.owner_id = v.client_business_id AND w.currency = v.currency;
         IF FOUND THEN
-            SELECT COALESCE(SUM(projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps)
-                                + projects.fn_ticket_stage_bonus(t.id, ps.id,
-                                      projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps))), 0)
+            SELECT COALESCE(SUM(projects.fn_ticket_stage_hold(t.id, ps.id,
+                                    projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps))), 0)
               INTO v_queued
               FROM projects.tickets t
               JOIN projects.projects p ON p.id = t.project_id
@@ -186,7 +188,7 @@ BEGIN
                AND pg_catalog.upper(COALESCE(p.currency, 'USD')) = v.currency
                AND finance.fn_auto_fund_mode(p.id) = 'from_wallet';
             -- Once per crossing: only the ticket that takes the queue past the balance warns.
-            IF v_queued > v_wallet.balance_cents AND v_queued - COALESCE(v.amount, 0) <= v_wallet.balance_cents THEN
+            IF v_queued > v_wallet.balance_cents AND v_queued - COALESCE(v.hold, 0) <= v_wallet.balance_cents THEN
                 PERFORM finance.fn_warn_low_balance(v_wallet.id, 'queue');
             END IF;
         END IF;
@@ -239,10 +241,10 @@ BEGIN
 
     FOR t IN
         SELECT tk.id, tk.title, tk.slug,
-               -- The whole hold: the price there and its deadline bonus (FBP DB13).
-               projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)
-                 + projects.fn_ticket_stage_bonus(tk.id, ps.id,
-                       projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) AS amount,
+               -- The whole hold: the price there, its deadline bonus (FBP DB13) and the client's service
+               -- fee (Decision #764).
+               projects.fn_ticket_stage_hold(tk.id, ps.id,
+                   projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) AS amount,
                p.id AS project_id, p.slug AS project_slug, p.owner_user_id
           FROM projects.tickets tk
           JOIN projects.projects p ON p.id = tk.project_id

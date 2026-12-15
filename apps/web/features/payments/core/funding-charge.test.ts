@@ -17,20 +17,29 @@ const QUOTE: CheckoutFxQuote = {
 	fromCurrency: "GBP",
 	toCurrency: "EUR",
 	principal: money(7_692, "GBP", "£76.92"),
-	margin: money(115, "GBP", "£1.15"),
-	marginBp: 150,
+	margin: money(192, "GBP", "£1.92"),
+	marginBp: 250,
 	midRate: 1.17,
 	rateLabel: "1 GBP = 1.17 EUR",
-	marginLabel: "1.5% conversion margin",
+	marginLabel: "2.5% conversion fee",
 	asOf: "2026-11-17T00:00:00.000Z",
 	asOfLabel: "17 Nov 2026 00:00 UTC",
 	expiresAt: "2026-11-17T10:30:00.000Z",
 };
 
+/** A €86.96 price with its 3.5% service fee, €3.04: a €90.00 hold. */
+const HOLD = {
+	listed: money(9_000, "EUR", "€90.00"),
+	clientFee: money(304, "EUR", "€3.04"),
+	clientFeeNote: "3.5% of each stage's price, up to €59 a stage",
+};
+
 function converted(over: Partial<FundingCharge> = {}): FundingCharge {
 	return {
-		charge: { ...money(7_807, "GBP", "£78.07"), quote: QUOTE },
-		listed: money(9_000, "EUR", "€90.00"),
+		charge: { ...money(7_884, "GBP", "£78.84"), quote: QUOTE },
+		...HOLD,
+		cardCharge: money(7_884, "GBP", "£78.84"),
+		cardRemainder: null,
 		payIn: { selected: "GBP", billing: "GBP", order: "EUR", conversion: true, reason: null },
 		walletAvailableMinor: 10_000,
 		walletCovers: true,
@@ -41,7 +50,9 @@ function converted(over: Partial<FundingCharge> = {}): FundingCharge {
 function listed(over: Partial<FundingCharge["payIn"]> = {}): FundingCharge {
 	return {
 		charge: { ...money(9_000, "EUR", "€90.00"), quote: null },
-		listed: money(9_000, "EUR", "€90.00"),
+		...HOLD,
+		cardCharge: money(9_000, "EUR", "€90.00"),
+		cardRemainder: null,
 		payIn: {
 			selected: "EUR",
 			billing: "EUR",
@@ -55,20 +66,20 @@ function listed(over: Partial<FundingCharge["payIn"]> = {}): FundingCharge {
 	};
 }
 
-test("#436: a converted funding states what it is listed at, the margin and the other currency", () => {
+test("#436: a converted funding states what it is listed at, the conversion fee and the other currency", () => {
 	assertEquals(fundingConversionOf(converted()), {
 		listed: "Listed at €90.00 EUR at 1 GBP = 1.17 EUR",
-		margin: "Includes the 1.5% conversion margin: £1.15",
+		margin: "Includes the 2.5% conversion fee: £1.92",
 		switchTo: { currency: "EUR", label: "Pay in EUR instead" },
 		reason: null,
 	});
 	const free = converted({
 		charge: {
 			...money(7_692, "GBP", "£76.92"),
-			quote: { ...QUOTE, marginBp: 0, marginLabel: "No conversion margin" },
+			quote: { ...QUOTE, marginBp: 0, marginLabel: "No conversion fee" },
 		},
 	});
-	assertEquals(fundingConversionOf(free).margin, "No conversion margin");
+	assertEquals(fundingConversionOf(free).margin, "No conversion fee");
 });
 
 test("#436: paying in the project's currency offers the payer's own back; one currency offers nothing", () => {
@@ -97,20 +108,23 @@ test("#436/#730: a converted stage offers the wallet on the server's walletCover
 		fundable: true,
 		ticketCount: 1,
 		unpricedCount: 0,
+		clientFeeMinor: 304,
 		amountMinor: 9_000,
 		currency: "EUR",
 		payer: { scope: "personal" as const, id: "00000000-0000-4000-8000-000000000003" },
 		walletBalanceMinor: 0,
 	};
 	const plan = stageFundingPlan(stage, converted());
-	assertEquals([plan.amountLabel, plan.methods], ["£78.07", ["wallet", "card"]]);
+	assertEquals([plan.amountLabel, plan.methods], ["£78.84", ["wallet", "card"]]);
+	// The service fee is stated in the project's currency, the one the stage is priced and held in.
+	assertEquals([plan.serviceFee?.minor, plan.serviceFee?.currency], [304, "EUR"]);
 	assertEquals(plan.walletLabel.includes("£100.00"), true);
 	// The figure shown is the charge itself, in the payer's currency, exactly.
-	assertEquals([plan.amount.minor, plan.amount.currency, plan.amount.origin], [7_807, "GBP", null]);
+	assertEquals([plan.amount.minor, plan.amount.currency, plan.amount.origin], [7_884, "GBP", null]);
 	assertEquals(plan.walletAvailable.currency, "GBP");
-	// The server judged a GBP 7,806 Available short of the GBP 7,807 charge (O·WP6, L-20).
+	// The server judged a GBP 78.83 Available short of the GBP 78.84 charge (O·WP6, L-20).
 	assertEquals(
-		stageFundingPlan(stage, converted({ walletAvailableMinor: 7_806, walletCovers: false }))
+		stageFundingPlan(stage, converted({ walletAvailableMinor: 7_883, walletCovers: false }))
 			.methods,
 		["card"],
 	);

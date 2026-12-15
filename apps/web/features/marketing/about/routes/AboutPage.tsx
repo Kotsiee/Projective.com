@@ -4,12 +4,12 @@ import { PublicMetricsService } from "@server/services/marketing/PublicMetricsSe
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";
 import { JsonLd } from "@features/marketing/components/JsonLd.tsx";
 import { applyPageMeta, pageMeta } from "@features/marketing/core/seo.ts";
-import { PLATFORM_FEE_BP } from "@projective/types/finance";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import DeliveryTour from "../islands/DeliveryTour.island.tsx";
 import { AboutView } from "../components/AboutView.tsx";
 import { ABOUT_META, ABOUT_PATH } from "../core/about-content.ts";
 import { aboutJsonLd } from "../core/about-seo.ts";
-import { formatFeePercent } from "../core/metric-format.ts";
+import { tourFees } from "../core/delivery-tour.ts";
 
 /**
  * `/about` — the editorial manifesto page (PUBLIC_ROUTES P4, Decision #277). Thin controller: read
@@ -36,13 +36,13 @@ export const handler = define.handlers({
 });
 
 export default define.page<typeof handler>(function AboutPage({ data, state }) {
-	const feePercent = formatFeePercent(data.metrics?.platformFeeBp ?? PLATFORM_FEE_BP);
+	const fees = tourFees(data.metrics?.fees ?? publishedFees());
 	return (
 		<>
 			<AboutView
 				metrics={data.metrics}
 				isAuthenticated={!!state.isAuthenticated}
-				tour={<DeliveryTour feePercent={feePercent} />}
+				tour={<DeliveryTour fees={fees} />}
 			/>
 			<JsonLd graph={aboutJsonLd(data.origin)} />
 		</>

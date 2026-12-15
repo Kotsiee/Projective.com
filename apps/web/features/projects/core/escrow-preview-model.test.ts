@@ -2,8 +2,9 @@ import { assertEquals } from "@std/assert";
 import { blankStage } from "../types/projects-types.ts";
 import type { ProjectSetup, StageSetup } from "../types/projects-types.ts";
 import {
+	commissionLabel,
+	commissionWords,
 	escrowPreviewOf,
-	feeRateLabel,
 	fundingLine,
 	stageMoney,
 	visibilityLabel,
@@ -12,8 +13,9 @@ import { test } from "@projective/testing";
 
 /**
  * The live escrow panel's arithmetic. What these pin is finance-model.md, not a display choice: the
- * buyer funds the price with nothing added, the payee is released the price less a truncated 5%
- * (Decision #187), and the first execution band is what must be held before work starts.
+ * buyer funds the price with their service fee on it, the payee is released the price less the
+ * commission a freelancer new to the client pays (Decision #764), and the first execution band is what
+ * must be held before work starts.
  */
 
 // #region Fixtures
@@ -37,20 +39,40 @@ function setupOf(over: Partial<ProjectSetup> = {}): ProjectSetup {
 }
 // #endregion
 
-test("stageMoney truncates the 5% fee and nets the rest (Decision #187)", () => {
-	assertEquals(stageMoney(1_050), { feeCents: 52, netCents: 998 });
-	assertEquals(stageMoney(100_000), { feeCents: 5_000, netCents: 95_000 });
-	assertEquals(stageMoney(null), { feeCents: null, netCents: null });
-	assertEquals(stageMoney(0), { feeCents: 0, netCents: 0 });
+test("stageMoney: the client's side carries the service fee, the payee's only the commission (#764)", () => {
+	// £10.55: 3.5% is 36.9p, so 36p; 12% is £1.266, so £1.26.
+	assertEquals(stageMoney(1_055, "GBP"), {
+		clientFeeCents: 36,
+		buyerCents: 1_091,
+		feeCents: 126,
+		feeBp: 1_200,
+		netCents: 929,
+	});
+	// £2,000.00: the service fee stops at £50; 12% of the first £1,000 and 10% of the second.
+	assertEquals(stageMoney(200_000, "GBP"), {
+		clientFeeCents: 5_000,
+		buyerCents: 205_000,
+		feeCents: 22_000,
+		feeBp: null,
+		netCents: 178_000,
+	});
+	// The same £1,000 once the client has released £4,000 to them: 8%.
+	assertEquals(stageMoney(100_000, "GBP", 400_000).feeCents, 8_000);
+	assertEquals(stageMoney(null, "GBP"), {
+		clientFeeCents: null,
+		buyerCents: null,
+		feeCents: null,
+		feeBp: null,
+		netCents: null,
+	});
+	assertEquals([commissionLabel(1_200), commissionLabel(null)], ["12% commission", "commission"]);
+	assertEquals(
+		commissionWords("USD", "the same client releases"),
+		"12% on the first $1,300 the same client releases, 10% from there to $5,200 and 8% above that",
+	);
 });
 
-test("a negotiated rate is honoured when passed", () => {
-	assertEquals(stageMoney(1_055, 650), { feeCents: 68, netCents: 987 });
-	assertEquals(feeRateLabel(500), "5%");
-	assertEquals(feeRateLabel(450), "4.5%");
-});
-
-test("the buyer total is the stage prices with nothing added", () => {
+test("the buyer total is the whole of what they fund, with the service fees inside it", () => {
 	const preview = escrowPreviewOf(setupOf({
 		stages: [
 			stage("1", { unitPriceCents: 30_000 }),
@@ -58,12 +80,37 @@ test("the buyer total is the stage prices with nothing added", () => {
 			stage("3", { unitPriceCents: 30_000 }),
 		],
 	}));
-	assertEquals(preview.totalCents, 100_000);
-	assertEquals(preview.netTotalCents, 95_000);
-	assertEquals(preview.startCents, 30_000);
-	assertEquals(preview.startNetCents, 28_500);
+	// £300, £400 and £300, with fees of £10.50, £14.00 and £10.50.
+	assertEquals([preview.totalCents, preview.clientFeeTotalCents], [103_500, 3_500]);
+	// All £1,000 is inside one freelancer's first bracket, so 12% of it.
+	assertEquals(preview.netTotalCents, 88_000);
+	assertEquals([preview.startCents, preview.startClientFeeCents], [31_050, 1_050]);
+	assertEquals(preview.startNetCents, 26_400);
 	assertEquals(preview.perTicket, true);
 	assertEquals(preview.typeLabel, "Pipeline");
+});
+
+test("a later stage's commission starts where the stages before it left the same freelancer", () => {
+	const preview = escrowPreviewOf(setupOf({
+		stages: [
+			stage("1", { unitPriceCents: 80_000 }),
+			stage("2", { unitPriceCents: 40_000 }),
+			stage("3", { unitPriceCents: 300_000 }),
+		],
+	}));
+	// £800 at 12%; £200 at 12% and £200 at 10%; £2,800 at 10% and £200 at 8%.
+	assertEquals(preview.stages.map((s) => s.feeCents), [9_600, 4_400, 29_600]);
+	assertEquals(preview.stages.map((s) => s.feeBp), [1_200, null, null]);
+});
+
+test("a price below the lowest one work can be funded at is named where it is set", () => {
+	const notes = (over: Partial<ProjectSetup>) =>
+		escrowPreviewOf(setupOf({
+			stages: [stage("1", { unitPriceCents: 499 }), stage("2", { unitPriceCents: 500 })],
+			...over,
+		})).stages.map((s) => s.belowMinimum);
+	assertEquals(notes({}), ["The lowest price a ticket can be funded at is £5.", null]);
+	assertEquals(notes({ format: "one_off" })[0], "The lowest price a stage can be funded at is £5.");
 });
 
 test("a stage running alongside stage 1 is held before work starts too", () => {
@@ -80,7 +127,8 @@ test("a stage running alongside stage 1 is held before work starts too", () => {
 		"client_funds",
 	]);
 	assertEquals(preview.stages[1].alongside, 1);
-	assertEquals(preview.startCents, 15_000);
+	// £100 and £50, with fees of £3.50 and £1.75.
+	assertEquals(preview.startCents, 15_525);
 	assertEquals(
 		fundingLine(preview.stages[2]),
 		"You fund it when it opens. Nothing is locked up front",
@@ -99,7 +147,7 @@ test("unpriced stages stay null, never zero", () => {
 		stages: [stage("1"), stage("2", { unitPriceCents: 2_000 })],
 	}));
 	assertEquals(preview.unpricedCount, 1);
-	assertEquals(preview.totalCents, 2_000);
+	assertEquals(preview.totalCents, 2_070);
 	assertEquals(preview.startCents, null);
 
 	const none = escrowPreviewOf(setupOf());
@@ -116,7 +164,7 @@ test("a Task previews its one root stage", () => {
 	assertEquals(preview.typeLabel, "Task");
 	assertEquals(preview.staged, false);
 	assertEquals(preview.stages.length, 1);
-	assertEquals(preview.totalCents, 50_000);
+	assertEquals(preview.totalCents, 51_750);
 	assertEquals(preview.perTicket, false);
 });
 

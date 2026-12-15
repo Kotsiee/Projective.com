@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { PublicMetricsSchema } from "@projective/types/marketing";
 import { handler } from "@web/routes/api/public/metrics.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 import process from "node:process";
 
@@ -35,7 +36,7 @@ test("GET /api/public/metrics: the PublicMetrics shape in the flat envelope, pub
 		assertEquals(body.ok, true);
 		const parsed = PublicMetricsSchema.safeParse(body);
 		assert(parsed.success, JSON.stringify(body));
-		assertEquals(parsed.data.platformFeeBp, 500);
+		assertEquals(parsed.data.fees, publishedFees());
 		// The seed's figures rest on fewer than 10 rows each, so they are withheld, not padded.
 		assertEquals(parsed.data.totalValueProtected, null);
 		assertEquals(parsed.data.stagesDelivered, null);

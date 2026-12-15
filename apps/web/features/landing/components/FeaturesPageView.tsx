@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import { JsonLd } from "@features/marketing/components/JsonLd.tsx";
 import { FeatureIndex } from "@features/landing/components/FeatureIndex.tsx";
 import { PaymentProtection } from "@features/landing/components/PaymentProtection.tsx";
@@ -47,10 +48,10 @@ export interface FeaturesPageViewProps {
 	/** The chapter `?section=` asked for, or `null`. */
 	section: FeatureChapterId | null;
 	/**
-	 * The platform fee in basis points, or `null` when the read failed — then Payment protection and
-	 * the questions drop every fee clause (`flows/LANDING.md` §4).
+	 * The live fee schedule, or `null` when the read failed — then Payment protection and the questions
+	 * drop every fee clause (`flows/LANDING.md` §4).
 	 */
-	feeBp: number | null;
+	fees: PublicFees | null;
 	islands: FeaturesIslands;
 }
 // #endregion
@@ -73,9 +74,9 @@ export interface FeaturesPageViewProps {
  * The "Try it" dialog mounts last: it shows nothing until a "Try it" is pressed.
  */
 export function FeaturesPageView(
-	{ origin, viewer, section, feeBp, islands }: FeaturesPageViewProps,
+	{ origin, viewer, section, fees, islands }: FeaturesPageViewProps,
 ): JSX.Element {
-	const faq = faqEntries(feeBp);
+	const faq = faqEntries(fees);
 	return (
 		<>
 			<JsonLd graph={featuresGraph(origin, printedFeatures(), faq)} id={FEATURES_JSONLD_ID} />
@@ -92,9 +93,9 @@ export function FeaturesPageView(
 				<FeatureIndex target={section} stills={islands.stills} />
 			</div>
 			{islands.demo}
-			<PaymentProtection termsHref={protectionTermsHref()} feeBp={feeBp} />
+			<PaymentProtection termsHref={protectionTermsHref()} fees={fees} />
 			{islands.pricing}
-			<Faq feeBp={feeBp} entries={faq} />
+			<Faq fees={fees} entries={faq} />
 			<FinalCta search={islands.finalSearch} viewer={viewer} />
 			{islands.dialog}
 		</>

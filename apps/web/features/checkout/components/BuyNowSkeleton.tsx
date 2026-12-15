@@ -121,7 +121,7 @@ export function OrderTotalsSkeleton(): JSX.Element {
 				</div>
 				<div class="cko-rail__row">
 					<dt class="cko-rail__label">
-						Platform service fee
+						Service fee
 						<Bar class="cko-rail__note" width="10rem" />
 					</dt>
 					<dd class="cko-rail__value">

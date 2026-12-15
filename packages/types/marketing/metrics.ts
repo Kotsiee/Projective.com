@@ -36,6 +36,28 @@ export const PROTECTED_ESCROW_STATUSES = ["held", "reserved", "disputed", "relea
 export const DELIVERED_STAGE_STATUSES = ["approved", "paid"] as const;
 // #endregion
 
+// #region Published fees
+/** One commission bracket as `public_metrics()` emits it: `[upper bound in minor units or null, rate in bp]`. */
+export const PublicFeeTierSchema = z.tuple([
+	z.number().int().positive().nullable(),
+	z.number().int().min(0).max(10_000),
+]);
+
+/**
+ * What Projective charges, as published, in the platform's base currency: the seller's stage commission
+ * per client in marginal brackets with its minimum, and the client's service fee with its cap per stage
+ * (`finance-model.md` §1). A public page prints and works out every fee from this one object.
+ */
+export const PublicFeesSchema = z.object({
+	currency: z.string().regex(/^[A-Z]{3}$/),
+	tiers: z.array(PublicFeeTierSchema).min(1).max(10),
+	minFeeMinor: z.number().int().nonnegative(),
+	clientFeeBp: z.number().int().min(0).max(10_000),
+	clientFeeCapMinor: z.number().int().nonnegative().nullable(),
+});
+export type PublicFees = z.infer<typeof PublicFeesSchema>;
+// #endregion
+
 // #region Public payload
 /** A money total in one currency, in that currency's minor units. */
 export const PublicMoneyTotalSchema = z.object({
@@ -67,8 +89,8 @@ export const PublicMetricsSchema = z.object({
 	asOf: z.iso.datetime({ offset: true }),
 	/** The threshold every nullable figure below was held to. */
 	minN: z.number().int().positive(),
-	/** The platform service fee in basis points (`platform_fee_bp`; 500 = 5%). Always present. */
-	platformFeeBp: z.number().int().min(0).max(10_000),
+	/** Both sides' published fees. Always present. */
+	fees: PublicFeesSchema,
 	/**
 	 * Escrowed principal (held + released, all time), in one currency, floored to two significant
 	 * figures of whole units before it is published (Decision #277 (C)) — never exact to the minor unit.
@@ -110,6 +132,13 @@ export const PublicMetricsAggregateSchema = z.object({
 	min_n: z.number().int().positive(),
 	min_n_configured: z.boolean(),
 	platform_fee_bp: z.number().int().min(0).max(10_000).nullable(),
+	fees: z.object({
+		currency: z.string().min(1),
+		tiers: z.array(PublicFeeTierSchema).nullable(),
+		min_fee_minor: z.number().int().nonnegative().nullable(),
+		client_fee_bp: z.number().int().min(0).max(10_000).nullable(),
+		client_fee_cap_minor: z.number().int().nonnegative().nullable(),
+	}).nullable(),
 	base_currency: z.string().nullable(),
 	protected_count: z.number().int().nonnegative().nullable(),
 	protected_by_currency: z.array(PublicMetricsCurrencyRowSchema).nullable(),

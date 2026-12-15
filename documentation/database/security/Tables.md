@@ -170,10 +170,19 @@ Finance-relevant keys:
 
 | Key                                | Default | Meaning                                                                            |
 | :--------------------------------- | :------ | :--------------------------------------------------------------------------------- |
-| `platform_fee_bp`                  | `500`   | Platform service fee in basis points (canonical **5%**, set in `0305`).            |
+| `platform_fee_bp`                  | `1200`  | The stage commission's first bracket in basis points (**12%**, Decision #764): the rate quoted before the client is known, and the flat rate for a currency with no brackets. |
+| `platform_fee_tiers`               | object  | The stage commission per client and seller, per currency: marginal brackets `[upper bound in minor units, rate bp]`, the last bound `null`. GBP `[[100000, 1200], [400000, 1000], [null, 800]]`: 12% to £1,000, 10% to £4,000, 8% above (Decision #764; figures in `finance-model.md` §13). |
+| `min_platform_fee_minor`           | object  | The smallest commission on a released stage share or a product sale, per currency: £1, never more than the amount (Decision #764). |
+| `client_fee_bp`                    | `350`   | The client's service fee in basis points of a stage's price: **3.5%**, held with the escrow (Decision #764). |
+| `client_fee_cap_minor`             | object  | The most that fee can be on one escrow, per currency: £50 (Decision #764).        |
+| `min_stage_price_minor`            | object  | The lowest price a stage, session or paid revision can be funded at, per currency: £5 (Decision #764). |
+| `min_card_payment_minor`           | object  | The smallest card charge, per currency: £20. A smaller purchase is charged this much and the rest stays in the payer's wallet (Decision #764). |
+| `bank_first_minor`                 | object  | The payment from which Pay by Bank is offered first, per currency: £250 / €290, no `default` (Decision #764). |
+| `fx_spread_bp`                     | object  | The disclosed conversion fee in basis points, per currency with a `default`: 250, **2.5%**, paid only when a conversion happens (Decisions #435 (C), #764). |
+| `earned_placement_days`            | `7`     | How many days one Standing-earned Promoted placement runs (Decision #764).         |
 | `base_currency`                    | `"GBP"` | **Additive (`20260723090000`).** Internal accounting/FX-bridging base currency.    |
-| `pending_release_days`             | `7`     | **Additive.** Length of the post-release safety ("Pending") window.                |
-| `min_withdrawal_minor`             | object  | Smallest withdrawal per currency, in its minor units, with a `default` (Decision #202; figures in `finance-model.md` §13). |
+| `pending_release_days`             | `7`     | **Additive.** Length of the post-release safety ("Pending") window. A client's own Approve of a Trusted, Expert or Elite seller clears sooner (`org.standing_levels.clearing_days`, Decision #764). |
+| `min_withdrawal_minor`             | object  | Smallest withdrawal per currency, in its minor units, with a `default`: £50, and no fee on any withdrawal (Decisions #202, #764; figures in `finance-model.md` §13). |
 | `payout_stale_minutes`             | `15`    | Minutes a withdrawal may sit `pending` before the stale-payout sweep reconciles it (Decision #202). |
 | `instant_payout_fee_bp`            | `null`  | **Planned**; unset until priced (Decision #337, ruling P3). A `0` would read as free. |
 | `income_smoother_fee_bp`           | `50`    | **Additive.** Income Smoother micro-fee (~0.5%).                                   |

@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import type { BoardCard } from "../types/projects-types.ts";
 import { asksToFund } from "../core/funding-ui.ts";
 import { priorityLabel, statusLabel, statusTone } from "../core/board-model.ts";
+import { ticketMoney } from "../core/ticket-view.ts";
 
 /**
  * TicketListView — the flat List presentation of the board (the footer's Kanban⁄List switch). A dense,
@@ -14,9 +15,11 @@ export interface TicketListViewProps {
 	/** Resolve a card's current lane/column title for the active view. */
 	laneOf: (card: BoardCard) => string;
 	onOpen: (card: BoardCard) => void;
+	/** Whether the reader pays for the tickets, so each price carries the service fee. */
+	payer: boolean;
 }
 
-export function TicketListView({ cards, laneOf, onOpen }: TicketListViewProps): JSX.Element {
+export function TicketListView({ cards, laneOf, onOpen, payer }: TicketListViewProps): JSX.Element {
 	if (cards.length === 0) {
 		return (
 			<div class="brd-empty" role="status">
@@ -59,7 +62,7 @@ export function TicketListView({ cards, laneOf, onOpen }: TicketListViewProps): 
 					<span class="brd-list__cell" role="cell">{c.assignee?.name ?? "—"}</span>
 					<span class="brd-list__cell brd-list__prio" role="cell">{priorityLabel(c.priority)}</span>
 					<span class="brd-list__cell brd-list__cell--num" role="cell">
-						{c.budgetLabel ?? "—"}
+						{ticketMoney(c, payer).totalLabel ?? "—"}
 						{c.funding && asksToFund(c.funding)
 							? <span class="brd-list__pay">Needs funding</span>
 							: null}

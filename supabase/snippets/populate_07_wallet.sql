@@ -295,28 +295,47 @@ LANGUAGE sql IMMUTABLE AS $$
         ('loyalty', 4, 'Member area', 'Signed-in member area with tier progress.', 350000, 9, NULL, 'held', 24)
 $$;
 
-/** The stage rows with their ids, dates and money. Fees truncate at 5%, as `fn_release_ticket_escrow` and `platformFeeFor` do. */
+/**
+ * The stage rows with their ids, dates and money. `share` is the price released to the target, all of it
+ * or half at the Fair Exit. `fee` is the commission on that share, worked out in release order from what
+ * the client had already released to the target (`fee_position`). `client_fee` is the service fee held beside
+ * the price, of which `client_fee_earned` is kept for the share released.
+ */
 CREATE OR REPLACE FUNCTION pg_temp.w6_stages()
 RETURNS TABLE (
     key text, project text, client text, sort integer, name text, brief text, amount bigint, state text, due_in integer,
     stage_id uuid, ticket_id uuid, escrow_id uuid, biz uuid, client_owner uuid,
-    funded_at timestamptz, released_at timestamptz, fee bigint, net bigint
+    funded_at timestamptz, released_at timestamptz, share bigint, fee_position bigint, fee bigint, net bigint,
+    client_fee bigint, client_fee_earned bigint
 )
 LANGUAGE sql STABLE AS $$
-    SELECT k.key, s.project, p.client, s.sort, s.name, s.brief, s.amount, s.state, s.due_in,
-           pg_temp.sid('stage:' || k.key), pg_temp.sid('ticket:' || k.key), pg_temp.sid('escrow:' || k.key),
-           pg_temp.sid('biz:' || p.client), pg_temp.persona(c.owner),
-           CASE WHEN s.funded_ago IS NOT NULL THEN pg_temp.w6_at(s.funded_ago, 'funded:' || k.key) END,
-           CASE WHEN s.released_ago IS NOT NULL THEN pg_temp.w6_at(s.released_ago, 'released:' || k.key) END,
-           m.fee, m.earned - m.fee
-      FROM pg_temp.w6_stage_rows() s
-      JOIN pg_temp.w6_projects() p ON p.key = s.project
-      JOIN pg_temp.w6_clients() c ON c.key = p.client
-      CROSS JOIN LATERAL (SELECT s.project || ':' || s.sort AS key) k
-      CROSS JOIN LATERAL (
-          SELECT e.earned, e.earned * 500 / 10000 AS fee
-            FROM (SELECT CASE s.state WHEN 'released' THEN s.amount WHEN 'exited' THEN s.amount * 5000 / 10000 ELSE 0 END AS earned) e
-      ) m
+    WITH stages AS (
+        SELECT k.key, s.project, p.client, s.sort, s.name, s.brief, s.amount, s.state, s.due_in,
+               pg_temp.sid('stage:' || k.key) AS stage_id, pg_temp.sid('ticket:' || k.key) AS ticket_id,
+               pg_temp.sid('escrow:' || k.key) AS escrow_id, pg_temp.sid('biz:' || p.client) AS biz,
+               pg_temp.persona(c.owner) AS client_owner,
+               CASE WHEN s.funded_ago IS NOT NULL THEN pg_temp.w6_at(s.funded_ago, 'funded:' || k.key) END AS funded_at,
+               CASE WHEN s.released_ago IS NOT NULL THEN pg_temp.w6_at(s.released_ago, 'released:' || k.key) END AS released_at,
+               CASE s.state WHEN 'released' THEN s.amount WHEN 'exited' THEN s.amount * 5000 / 10000 ELSE 0 END AS share,
+               finance.fn_client_fee_minor(s.amount, 'USD') AS client_fee
+          FROM pg_temp.w6_stage_rows() s
+          JOIN pg_temp.w6_projects() p ON p.key = s.project
+          JOIN pg_temp.w6_clients() c ON c.key = p.client
+          CROSS JOIN LATERAL (SELECT s.project || ':' || s.sort AS key) k
+    ), placed AS (
+        SELECT s.*, CASE WHEN s.released_at IS NOT NULL THEN
+                   (sum(s.share) OVER (PARTITION BY s.biz ORDER BY s.released_at, s.key) - s.share)::bigint
+               END AS fee_position
+          FROM stages s
+    )
+    SELECT s.key, s.project, s.client, s.sort, s.name, s.brief, s.amount, s.state, s.due_in, s.stage_id, s.ticket_id,
+           s.escrow_id, s.biz, s.client_owner, s.funded_at, s.released_at, s.share, s.fee_position, m.fee, s.share - m.fee,
+           s.client_fee, finance.fn_client_fee_earned(s.client_fee, s.share, s.amount)
+      FROM placed s
+     CROSS JOIN LATERAL (
+         SELECT CASE WHEN s.released_at IS NULL THEN 0
+                     ELSE finance.fn_stage_fee_minor(s.share, s.fee_position, finance.fn_fee_terms(s.biz, NULL, 'USD')) END AS fee
+     ) m
 $$;
 
 CREATE OR REPLACE FUNCTION pg_temp.w6_products()
@@ -330,43 +349,89 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 
 /**
- * Every sale of the target's work: 96 product downloads, denser as the shop grew, and nine small
- * services. A product pays the rung 1 marketplace commission (8%), a service the 5% fee, both
- * truncated, and each sale clears the 7-day window before it reaches the ledger.
+ * The target's service sales that hold no escrow: nine small ones of this script's own, and the confirmed
+ * orders populate_02 placed on the target's listings once the work has happened. Each pays the stage
+ * commission, in date order, from what that buyer had already released to the target.
+ */
+CREATE OR REPLACE FUNCTION pg_temp.w6_services()
+RETURNS TABLE (
+    key text, order_id uuid, title text, subtitle text, item_type finance.purchasable_item_kind, item_id uuid, buyer uuid,
+    at timestamptz, price bigint, net bigint, released_total bigint
+)
+LANGUAGE sql STABLE AS $$
+    WITH sold AS (
+        SELECT 'service:' || v.key AS key, pg_temp.sid('order:service:' || v.key) AS order_id, v.title, v.subtitle,
+               v.kind::finance.purchasable_item_kind AS item_type,
+               -- shortcut: a service line's item_id names no blueprint, upgrade if the buyer's order page must link to one
+               pg_temp.sid('service:' || v.title) AS item_id, pg_temp.persona(v.buyer) AS buyer,
+               pg_temp.w6_at(v.days, 'service:' || v.key) AS at, v.price
+          FROM (VALUES
+              ('review-1', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'noor', 296, 24000::bigint),
+              ('critique-1', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'theo', 262, 12000),
+              ('review-2', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'priyaraman', 231, 24000),
+              ('health-1', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'danielokafor', 204, 48000),
+              ('critique-2', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'miguelsantos', 176, 12000),
+              ('health-2', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'hannahcole', 139, 48000),
+              ('critique-3', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'noor', 111, 12000),
+              ('review-3', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'rosalindqvist', 62, 28000),
+              ('health-3', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'priyaraman', 33, 54000)
+          ) v (key, title, subtitle, kind, buyer, days, price)
+        UNION ALL
+        SELECT 'other-sale:' || ol.id, o.id, ol.title, ol.subtitle, ol.item_type, ol.item_id, o.owner_id,
+               COALESCE(ol.scheduled_at, o.placed_at), ol.line_total_minor - ol.promo_discount_minor
+          FROM finance.order_lines ol
+          JOIN finance.orders o ON o.id = ol.order_id
+          JOIN marketplace.service_blueprints b ON b.id = ol.item_id
+         WHERE b.owner_type = 'freelancer' AND b.freelancer_profile_id = pg_temp.me() AND o.owner_type = 'user'
+           AND ol.currency = 'USD' AND o.status = 'confirmed' AND ol.escrow_id IS NULL
+           AND COALESCE(ol.scheduled_at, o.placed_at) <= now()
+    ), placed AS (
+        SELECT s.*, b.held + (sum(s.price) OVER (PARTITION BY s.buyer ORDER BY s.at, s.key))::bigint AS released_total
+          FROM sold s
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(sum(e.released_cents), 0)::bigint AS held FROM finance.escrows e
+              WHERE e.payer_user_id = s.buyer AND e.payee_id = pg_temp.me() AND e.currency = 'USD' AND e.status = 'released'
+         ) b
+    )
+    SELECT s.key, s.order_id, s.title, s.subtitle, s.item_type, s.item_id, s.buyer, s.at, s.price,
+           s.price - finance.fn_stage_fee_minor(s.price, s.released_total - s.price, finance.fn_fee_terms(NULL, s.buyer, 'USD')),
+           s.released_total
+      FROM placed s
+$$;
+
+/**
+ * Every sale of the target's work: 96 product downloads, denser as the shop grew, and the nine small
+ * services. A product's commission is taken on its order line; a service line records the buyer's service
+ * fee instead, and its commission comes off at the release. Each sale clears the 7-day window before its
+ * `net` reaches the ledger.
  */
 CREATE OR REPLACE FUNCTION pg_temp.w6_sales()
 RETURNS TABLE (
     key text, title text, subtitle text, item_type finance.purchasable_item_kind, item_id uuid,
     fulfilment finance.fulfilment_kind, buyer uuid, at timestamptz, price bigint, fee_bp integer, fee bigint,
-    reason text, refunded_at timestamptz
+    client_fee bigint, net bigint, reason text, refunded_at timestamptz
 )
 LANGUAGE sql STABLE AS $$
     SELECT 'sale:' || i, p.title, 'Instant download', 'digital_product'::finance.purchasable_item_kind,
            pg_temp.sid('product:' || p.key), 'download'::finance.fulfilment_kind,
            pg_temp.persona((ARRAY['noor', 'chloewinters', 'theo', 'lenamueller', 'priyaraman', 'renkoda', 'danielokafor',
                                   'inesduarte', 'miguelsantos', 'saoirsebyrne', 'hannahcole', 'tomaszwojcik'])[1 + (i * 5) % 12]),
-           pg_temp.w6_at(d.days, 'sale:' || i), p.price, 800, p.price * 800 / 10000, 'product_sale',
+           pg_temp.w6_at(d.days, 'sale:' || i), p.price, c.bp, c.fee, 0, p.price - c.fee, 'product_sale',
            CASE WHEN i IN (22, 49, 78) THEN pg_temp.w6_at(d.days - 9, 'refund:' || i) END
       FROM generate_series(1, 96) i
       CROSS JOIN LATERAL (SELECT round(418 * (1 - power(i / 96.0, 0.6)))::integer + (i * 11) % 6 AS days) d
       JOIN pg_temp.w6_products() p
         ON p.key = (ARRAY['kit', 'notion', 'pricing', 'notion', 'kit', 'webhook', 'pricing'])[1 + (i * 3) % 7]
+      CROSS JOIN LATERAL (
+          SELECT finance.fn_effective_commission_bp(w.kind, pg_temp.me()) AS bp,
+                 finance.fn_sale_commission_minor(w.kind, pg_temp.me(), p.price, 'USD') AS fee
+            FROM (SELECT finance.fn_person_wallet_type(pg_temp.me()) AS kind) w
+      ) c
     UNION ALL
-    SELECT 'service:' || v.key, v.title, v.subtitle, v.kind::finance.purchasable_item_kind,
-           -- shortcut: a service line's item_id names no blueprint, upgrade if the buyer's order page must link to one
-           pg_temp.sid('service:' || v.title), 'engagement'::finance.fulfilment_kind, pg_temp.persona(v.buyer),
-           pg_temp.w6_at(v.days, 'service:' || v.key), v.price, 500, v.price * 500 / 10000, 'service_sale', NULL
-      FROM (VALUES
-          ('review-1', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'noor', 296, 24000::bigint),
-          ('critique-1', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'theo', 262, 12000),
-          ('review-2', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'priyaraman', 231, 24000),
-          ('health-1', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'danielokafor', 204, 48000),
-          ('critique-2', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'miguelsantos', 176, 12000),
-          ('health-2', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'hannahcole', 139, 48000),
-          ('critique-3', 'Async product critique', 'Recorded walkthrough within 48 hours', 'single_service_task', 'noor', 111, 12000),
-          ('review-3', 'Landing page conversion review', 'Written teardown within five days', 'one_off_service', 'rosalindqvist', 62, 28000),
-          ('health-3', 'Design system health check', 'Scored audit with a fix list', 'one_off_service', 'priyaraman', 33, 54000)
-      ) v (key, title, subtitle, kind, buyer, days, price)
+    SELECT v.key, v.title, v.subtitle, v.item_type, v.item_id, 'engagement'::finance.fulfilment_kind, v.buyer, v.at, v.price,
+           NULL, 0, finance.fn_client_fee_minor(v.price, 'USD'), v.net, 'service_sale', NULL
+      FROM pg_temp.w6_services() v
+     WHERE v.key LIKE 'service:%'
 $$;
 
 /** What the target bought with wallet money, at the seeded listing's own price. */
@@ -539,14 +604,30 @@ SELECT s.ticket_id, pg_temp.sid('project:' || s.project), s.stage_id, pg_temp.me
    AND NOT EXISTS (SELECT 1 FROM projects.tickets x WHERE x.id = s.ticket_id);
 
 INSERT INTO finance.escrows
-    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, platform_fee_cents,
-     currency, status, created_at, released_at)
-SELECT s.escrow_id, s.stage_id, s.ticket_id, s.biz, 'freelancer', pg_temp.me(), s.amount, s.fee, 'USD',
+    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, client_fee_cents,
+     platform_fee_cents, client_fee_earned_cents, released_cents, fee_position_minor, currency, status, created_at, released_at)
+SELECT s.escrow_id, s.stage_id, s.ticket_id, s.biz, 'freelancer', pg_temp.me(), s.amount, s.client_fee, s.fee,
+       CASE WHEN s.released_at IS NOT NULL THEN s.client_fee_earned END, CASE WHEN s.released_at IS NOT NULL THEN s.share END,
+       s.fee_position, 'USD',
        CASE WHEN s.state IN ('released', 'exited') THEN 'released' ELSE s.state END,
        s.funded_at, s.released_at
   FROM pg_temp.w6_stages() s
  WHERE s.state <> 'open'
 ON CONFLICT (id) DO NOTHING;
+
+-- Where each client and service buyer stands with the target: their next release starts its commission
+-- there. A later run adds the service orders whose work has happened since.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT s.biz, pg_temp.me(), 'USD', sum(s.share), max(s.released_at)
+  FROM pg_temp.w6_stages() s WHERE s.released_at IS NOT NULL GROUP BY s.biz
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
+
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT v.buyer, pg_temp.me(), 'USD', max(v.released_total), max(v.at)
+  FROM pg_temp.w6_services() v GROUP BY v.buyer
+ON CONFLICT (client_id, seller_id, currency) DO UPDATE
+   SET released_total_minor = EXCLUDED.released_total_minor, updated_at = EXCLUDED.updated_at
+ WHERE client_seller_totals.released_total_minor < EXCLUDED.released_total_minor;
 -- #endregion
 
 -- #region [Products, orders and order lines]
@@ -562,20 +643,21 @@ ON CONFLICT (id) DO NOTHING;
 -- fee rate, so a seeded seller's "last 12 months" figure does not move for a sale their ledger never saw.
 WITH sold AS (
     SELECT 'order:' || s.key AS key, s.key AS ref, s.title, s.subtitle, s.item_type, s.item_id, s.fulfilment, s.buyer, s.at,
-           s.price, s.fee_bp, s.fee, s.refunded_at, 'Visa •••• 4242' AS method
+           s.price, s.fee_bp, s.fee, s.client_fee, s.refunded_at, 'Visa •••• 4242' AS method
       FROM pg_temp.w6_sales() s
     UNION ALL
     SELECT 'order:' || b.key, b.key, b.title, 'Instant download', 'digital_product', b.product, 'download', pg_temp.me(), b.at,
-           b.price, NULL, 0, b.refunded_at, 'Wallet'
+           b.price, NULL, 0, 0, b.refunded_at, 'Wallet'
       FROM pg_temp.w6_purchases() b
 ), orders AS (
     INSERT INTO finance.orders
-        (id, reference, status, placed_at, owner_type, owner_id, currency, subtotal_minor, platform_fee_minor, platform_fee_bp,
+        (id, reference, status, placed_at, owner_type, owner_id, currency, subtotal_minor, client_fee_minor, platform_fee_minor, platform_fee_bp,
          platform_fee_mode, total_minor, charged_minor, payment_provider, payment_method_label, idempotency_key, created_at, updated_at)
     SELECT pg_temp.sid(s.key),
            'PJ-' || upper(substr(pg_temp.slug('ord', s.key), 5, 4)) || '-' || upper(substr(pg_temp.slug('ord', s.key), 9, 4)),
            (CASE WHEN s.refunded_at IS NULL THEN 'confirmed' ELSE 'refunded' END)::finance.order_status,
-           s.at, 'user', s.buyer, 'USD', s.price, s.fee, 500, 'seller_deducted', s.price, s.price, 'stripe', s.method,
+           s.at, 'user', s.buyer, 'USD', s.price, s.client_fee, s.fee, finance.fn_effective_platform_fee_bp('user', s.buyer),
+           'seller_deducted', s.price + s.client_fee, s.price + s.client_fee, 'stripe', s.method,
            'snippet:' || pg_temp.me() || ':' || s.key, s.at, COALESCE(s.refunded_at, s.at)
       FROM sold s
     ON CONFLICT (id) DO NOTHING
@@ -583,8 +665,8 @@ WITH sold AS (
 )
 INSERT INTO finance.order_lines
     (id, order_id, item_type, item_id, title, subtitle, line_total_minor, currency, platform_fee_bp, platform_fee_minor,
-     fulfilment, download_name, download_format, licence, created_at)
-SELECT pg_temp.sid('line:' || s.ref), o.id, s.item_type, s.item_id, s.title, s.subtitle, s.price, 'USD', s.fee_bp, s.fee, s.fulfilment,
+     client_fee_minor, fulfilment, download_name, download_format, licence, created_at)
+SELECT pg_temp.sid('line:' || s.ref), o.id, s.item_type, s.item_id, s.title, s.subtitle, s.price, 'USD', s.fee_bp, s.fee, s.client_fee, s.fulfilment,
        CASE WHEN s.fulfilment = 'download' THEN regexp_replace(lower(s.title), '[^a-z0-9]+', '-', 'g') || '.zip' END,
        CASE WHEN s.fulfilment = 'download' THEN 'zip' END,
        CASE WHEN s.fulfilment = 'download' THEN 'commercial' END, s.at
@@ -653,7 +735,7 @@ ON CONFLICT (id) DO NOTHING;
 -- #region [The ledger walk]
 /**
  * What the other snippets paid the target in USD and could not post themselves: escrows, team splits,
- * and the catalogue's service orders (net of each line's fee, once the work has happened). Anything a
+ * and the catalogue's service orders (net of the commission, once the work has happened). Anything a
  * ledger line or a pending row already covers is skipped, so each source row is credited once, and
  * this is empty when those snippets have not run.
  */
@@ -664,7 +746,8 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE AS $$
     SELECT 'other-esc:' || e.id, COALESCE(e.released_at, e.created_at) + interval '7 days',
-           e.amount_cents + e.deadline_bonus_cents - e.platform_fee_cents, 'escrow_release', 'escrows', e.id,
+           e.released_cents + CASE WHEN e.deadline_bonus_outcome = 'paid' THEN e.deadline_bonus_cents ELSE 0 END
+               - e.platform_fee_cents + e.commission_returned_cents, 'escrow_release', 'escrows', e.id,
            COALESCE(e.released_at, e.created_at), e.id, NULL::uuid
       FROM finance.escrows e
      WHERE e.payee_type = 'freelancer' AND e.payee_id = pg_temp.me() AND e.status = 'released' AND e.currency = 'USD'
@@ -680,18 +763,11 @@ LANGUAGE sql STABLE AS $$
        AND NOT EXISTS (SELECT 1 FROM finance.transactions t WHERE t.wallet_id = pg_temp.w6_wallet() AND t.ref_table = 'escrows' AND t.ref_id = e.id AND t.reason = 'team_split')
        AND NOT EXISTS (SELECT 1 FROM finance.pending_releases r WHERE r.wallet_id = pg_temp.w6_wallet() AND r.escrow_id = e.id AND r.reason = 'team_split')
     UNION ALL
-    SELECT 'other-sale:' || ol.id, COALESCE(ol.scheduled_at, o.placed_at) + interval '7 days',
-           ol.line_total_minor - ol.promo_discount_minor - ol.platform_fee_minor, 'service_sale', 'orders', o.id,
-           COALESCE(ol.scheduled_at, o.placed_at), NULL, o.id
-      FROM finance.order_lines ol
-      JOIN finance.orders o ON o.id = ol.order_id
-      JOIN marketplace.service_blueprints b ON b.id = ol.item_id
-     WHERE b.owner_type = 'freelancer' AND b.freelancer_profile_id = pg_temp.me()
-       AND ol.currency = 'USD' AND o.status = 'confirmed'
-       AND COALESCE(ol.scheduled_at, o.placed_at) <= now()
-       AND o.id NOT IN (SELECT pg_temp.sid('order:' || s.key) FROM pg_temp.w6_sales() s)
-       AND NOT EXISTS (SELECT 1 FROM finance.transactions t WHERE t.wallet_id = pg_temp.w6_wallet() AND t.ref_table = 'orders' AND t.ref_id = o.id)
-       AND NOT EXISTS (SELECT 1 FROM finance.pending_releases r WHERE r.wallet_id = pg_temp.w6_wallet() AND r.order_id = o.id)
+    SELECT v.key, v.at + interval '7 days', v.net, 'service_sale', 'orders', v.order_id, v.at, NULL, v.order_id
+      FROM pg_temp.w6_services() v
+     WHERE v.key LIKE 'other-sale:%'
+       AND NOT EXISTS (SELECT 1 FROM finance.transactions t WHERE t.wallet_id = pg_temp.w6_wallet() AND t.ref_table = 'orders' AND t.ref_id = v.order_id)
+       AND NOT EXISTS (SELECT 1 FROM finance.pending_releases r WHERE r.wallet_id = pg_temp.w6_wallet() AND r.order_id = v.order_id)
 $$;
 
 /**
@@ -733,11 +809,11 @@ LANGUAGE sql STABLE AS $$
            s.released_at, s.escrow_id, NULL::uuid
       FROM pg_temp.w6_stages() s WHERE s.state IN ('released', 'exited')
     UNION ALL
-    SELECT 'sold:' || s.key, s.at + interval '7 days', 'credit', s.price - s.fee, s.reason, 'orders',
+    SELECT 'sold:' || s.key, s.at + interval '7 days', 'credit', s.net, s.reason, 'orders',
            pg_temp.sid('order:' || s.key), s.at, NULL, pg_temp.sid('order:' || s.key)
       FROM pg_temp.w6_sales() s
     UNION ALL
-    SELECT 'refund:' || s.key, s.refunded_at, 'debit', s.price - s.fee, 'refund', 'orders',
+    SELECT 'refund:' || s.key, s.refunded_at, 'debit', s.net, 'refund', 'orders',
            pg_temp.sid('order:' || s.key), NULL, NULL, NULL
       FROM pg_temp.w6_sales() s WHERE s.refunded_at IS NOT NULL
     UNION ALL
@@ -756,10 +832,6 @@ LANGUAGE sql STABLE AS $$
     SELECT 'po:' || p.key, pg_temp.w6_at(p.days, 'payout:' || p.key), 'debit', p.amount, 'payout', 'payouts',
            pg_temp.sid('payout:' || p.key), NULL, NULL, NULL
       FROM (SELECT * FROM pg_temp.w6_payouts() UNION ALL SELECT * FROM w6_sweep) p
-    UNION ALL
-    SELECT 'pofee:' || p.key, pg_temp.w6_at(p.days, 'payout:' || p.key) + interval '1 second', 'debit',
-           p.amount * 100 / 10000, 'instant_payout_fee', 'payouts', pg_temp.sid('payout:' || p.key), NULL, NULL, NULL
-      FROM pg_temp.w6_payouts() p WHERE p.instant
     UNION ALL
     SELECT 'porev:' || p.key, pg_temp.w6_at(p.days, 'payout:' || p.key) + CASE p.status WHEN 'failed' THEN interval '20 minutes' ELSE interval '3 days' END,
            'credit', p.amount, 'payout_reversal', 'payouts', pg_temp.sid('payout:' || p.key), NULL, NULL, NULL
@@ -848,7 +920,8 @@ RETURNS TABLE (key text, escrow_id uuid, wallet uuid, amount bigint, currency te
 LANGUAGE sql AS $$
     SELECT 'other-esc:' || e.id, e.id,
            pg_temp.wallet(finance.fn_person_wallet_type(pg_temp.me()), pg_temp.me(), e.currency),
-           e.amount_cents + e.deadline_bonus_cents - e.platform_fee_cents, e.currency,
+           e.released_cents + CASE WHEN e.deadline_bonus_outcome = 'paid' THEN e.deadline_bonus_cents ELSE 0 END
+               - e.platform_fee_cents + e.commission_returned_cents, e.currency,
            COALESCE(e.released_at, e.created_at)
       FROM finance.escrows e
      WHERE e.payee_type = 'freelancer' AND e.payee_id = pg_temp.me() AND e.status = 'released' AND e.currency <> 'USD'
@@ -871,30 +944,35 @@ SELECT pg_temp.sid('pending:' || f.key), f.escrow_id, f.wallet, 'escrow_release'
  CROSS JOIN LATERAL (SELECT f.released_at + interval '7 days' <= now() AS cleared) c
 ON CONFLICT (id) DO NOTHING;
 
--- The clients' own ledgers: a deposit from each company card, a hold per escrow, the Fair Exit's refund.
+-- The clients' own ledgers: a deposit from each company card, a hold per escrow (the price and its service
+-- fee), and what the Fair Exit gave back of both.
 -- The frozen stage was paid for by card, so its top-up names the inbound payment the chargeback contests.
 SELECT count(pg_temp.post(m.key, m.wallet, m.direction, m.amount, m.reason, m.at, m.ref_table, m.ref_id, m.state))
   FROM (
       SELECT x.* FROM (
           SELECT 'biz-open:' || c.key AS key, pg_temp.wallet('business', pg_temp.sid('biz:' || c.key)) AS wallet, 'credit' AS direction,
-                 (SELECT sum(s.amount)::bigint + 400000 FROM pg_temp.w6_stages() s WHERE s.client = c.key AND s.state IN ('released', 'exited', 'held')) AS amount,
+                 (SELECT sum(s.amount + s.client_fee)::bigint + 400000 FROM pg_temp.w6_stages() s WHERE s.client = c.key AND s.state IN ('released', 'exited', 'held')) AS amount,
                  'topup' AS reason, now() - interval '370 days' AS at, 'payment_methods' AS ref_table,
                  pg_temp.sid('biz-card:' || c.key) AS ref_id, 'available'::finance.fund_state AS state
             FROM pg_temp.w6_clients() c
           UNION ALL
-          SELECT 'biz-lock:' || s.key, pg_temp.wallet('business', s.biz), 'credit', s.amount, 'topup', s.funded_at - interval '1 minute',
+          SELECT 'biz-lock:' || s.key, pg_temp.wallet('business', s.biz), 'credit', s.amount + s.client_fee, 'topup', s.funded_at - interval '1 minute',
                  'inbound_payments', pg_temp.sid('lock:' || s.key), 'available'
             FROM pg_temp.w6_stages() s WHERE s.state = 'disputed'
           UNION ALL
-          SELECT 'biz-hold:' || s.key, pg_temp.wallet('business', s.biz), 'debit', s.amount, 'escrow_hold', s.funded_at,
+          SELECT 'biz-hold:' || s.key, pg_temp.wallet('business', s.biz), 'debit', s.amount + s.client_fee, 'escrow_hold', s.funded_at,
                  'escrows', s.escrow_id, 'locked'
             FROM pg_temp.w6_stages() s WHERE s.state <> 'open'
           UNION ALL
-          SELECT 'biz-refund:' || s.key, pg_temp.wallet('business', s.biz), 'credit', s.amount - s.amount * 5000 / 10000, 'fair_exit_refund', s.released_at,
+          SELECT 'biz-refund:' || s.key, pg_temp.wallet('business', s.biz), 'credit', s.amount - s.share, 'fair_exit_refund', s.released_at,
                  'escrows', s.escrow_id, 'available'
             FROM pg_temp.w6_stages() s WHERE s.state = 'exited'
+          UNION ALL
+          SELECT 'biz-refund-fee:' || s.key, pg_temp.wallet('business', s.biz), 'credit', s.client_fee - s.client_fee_earned, 'service_fee_refund',
+                 s.released_at, 'escrows', s.escrow_id, 'available'
+            FROM pg_temp.w6_stages() s WHERE s.state = 'exited'
       ) x
-      ORDER BY x.wallet, x.at
+      ORDER BY x.wallet, x.at, x.key
   ) m;
 -- #endregion
 
@@ -924,7 +1002,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO finance.inbound_payments
     (id, purpose, wallet_id, project_stage_id, ticket_id, amount_cents, currency, amount_received_cents, status, lock_status,
      locked_escrow_ids, provider_ref, idempotency_key, transaction_id, livemode, created_by, created_at, updated_at, succeeded_at)
-SELECT pg_temp.sid('lock:' || s.key), 'escrow_lock', pg_temp.wallet('business', s.biz), s.stage_id, s.ticket_id, s.amount, 'USD', s.amount,
+SELECT pg_temp.sid('lock:' || s.key), 'escrow_lock', pg_temp.wallet('business', s.biz), s.stage_id, s.ticket_id, s.amount + s.client_fee, 'USD', s.amount + s.client_fee,
        'succeeded', 'locked', ARRAY[s.escrow_id], 'pi_snippet_lock_' || replace(pg_temp.me()::text, '-', ''),
        'snippet:' || pg_temp.me() || ':lock:' || s.key, pg_temp.sid('tx:biz-lock:' || s.key), false, s.client_owner,
        s.funded_at, s.funded_at, s.funded_at
@@ -934,7 +1012,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO finance.chargebacks
     (id, wallet_id, transaction_id, escrow_id, provider_ref, amount_cents, currency, status, reason, opened_at, resolved_at, created_at)
 SELECT pg_temp.sid('chargeback:lock'), pg_temp.wallet('business', s.biz), pg_temp.sid('tx:biz-lock:' || s.key), s.escrow_id,
-       'du_snippet_lock_' || replace(pg_temp.me()::text, '-', ''), s.amount, 'USD', 'opened'::finance.chargeback_status, 'product_not_received',
+       'du_snippet_lock_' || replace(pg_temp.me()::text, '-', ''), s.amount + s.client_fee, 'USD', 'opened'::finance.chargeback_status, 'product_not_received',
        now() - interval '5 days', NULL, now() - interval '5 days'
   FROM pg_temp.w6_stages() s WHERE s.state = 'disputed'
 UNION ALL
@@ -972,9 +1050,10 @@ ON CONFLICT (owner_type, owner_id, currency) DO NOTHING;
 -- #region [Invoices]
 -- A stage invoice per funded stage, issued by the target to the client: paid once released, issued
 -- or overdue while held, draft before funding, and void for the price a Fair Exit replaced with the
--- earned share. An invoice carries no amount due: the escrow paid it when it was held.
+-- earned share. Each bills the price and the client's service fee. An invoice carries no amount due: the
+-- escrow paid it when it was held.
 WITH bill AS (
-    SELECT 'invoice:' || s.key AS key, s.key AS stage_key, s.stage_id, s.biz, s.amount,
+    SELECT 'invoice:' || s.key AS key, s.key AS stage_key, s.stage_id, s.biz, s.amount AS price, s.client_fee,
            CASE s.state WHEN 'exited' THEN 0 ELSE s.fee END AS fee, s.escrow_id, s.state,
            CASE s.state WHEN 'released' THEN 'paid' WHEN 'held' THEN 'issued' WHEN 'disputed' THEN 'overdue'
                         WHEN 'exited' THEN 'void' ELSE 'draft' END AS status,
@@ -983,14 +1062,15 @@ WITH bill AS (
                 WHEN s.state <> 'open' THEN s.funded_at + interval '14 days' END AS due
       FROM pg_temp.w6_stages() s
     UNION ALL
-    SELECT 'invoice:' || s.key || ':share', s.key, s.stage_id, s.biz, s.amount * 5000 / 10000, s.fee, s.escrow_id, s.state, 'paid',
+    SELECT 'invoice:' || s.key || ':share', s.key, s.stage_id, s.biz, s.share, s.client_fee_earned, s.fee, s.escrow_id, s.state, 'paid',
            s.released_at, s.released_at, s.released_at + interval '14 days'
       FROM pg_temp.w6_stages() s WHERE s.state = 'exited'
 ), invoices AS (
     INSERT INTO finance.invoices
         (id, project_stage_id, issue_to_business_id, issue_from_profile, invoice_type, amount_cents, subtotal_cents,
          platform_fee_cents, tax_cents, total_cents, currency, status, due_date, paid_at, created_at)
-    SELECT pg_temp.sid(b.key), b.stage_id, b.biz, pg_temp.me(), 'per_stage', b.amount, b.amount, b.fee, 0, b.amount, 'USD', b.status,
+    SELECT pg_temp.sid(b.key), b.stage_id, b.biz, pg_temp.me(), 'per_stage', b.price + b.client_fee, b.price + b.client_fee,
+           b.fee, 0, b.price + b.client_fee, 'USD', b.status,
            b.due, CASE WHEN b.status = 'paid' THEN b.released_at END, b.at
       FROM bill b
     ON CONFLICT (id) DO NOTHING
@@ -1001,10 +1081,11 @@ SELECT pg_temp.sid(b.key || ':' || l.kind), pg_temp.sid(b.key), l.kind, b.escrow
   FROM bill b
   JOIN invoices i ON i.id = pg_temp.sid(b.key)
  CROSS JOIN LATERAL (VALUES
-     ('escrow', (SELECT s.name FROM pg_temp.w6_stages() s WHERE s.key = b.stage_key), b.amount),
-     ('platform_fee', 'Platform fee (5%), deducted from the payee', -b.fee)
+     ('escrow', (SELECT s.name FROM pg_temp.w6_stages() s WHERE s.key = b.stage_key), b.price),
+     ('service_fee', 'Projective service fee', b.client_fee),
+     ('platform_fee', 'Platform fee, deducted from the payee', -b.fee)
  ) l (kind, description, amount)
- WHERE b.escrow_id IS NOT NULL AND (l.kind = 'escrow' OR b.fee > 0)
+ WHERE b.escrow_id IS NOT NULL AND l.amount <> 0
 ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
@@ -1022,9 +1103,9 @@ SELECT pg_temp.sid('pot:' || v.key), w.id, v.purpose::finance.pot_purpose, v.nam
  WHERE w.id = pg_temp.w6_wallet()
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO finance.income_smoothing (id, user_id, enrolled, target_monthly_cents, currency, fee_bp, eligibility_met, enrolled_at, created_at)
+INSERT INTO finance.income_smoothing (id, user_id, enrolled, target_monthly_cents, currency, eligibility_met, enrolled_at, created_at)
 VALUES
-    (pg_temp.sid('smoother'), pg_temp.me(), true, 450000, 'USD', 50, true, now() - interval '98 days', now() - interval '98 days')
+    (pg_temp.sid('smoother'), pg_temp.me(), true, 450000, 'USD', true, now() - interval '98 days', now() - interval '98 days')
 ON CONFLICT (user_id, currency) DO NOTHING;
 
 INSERT INTO finance.subscriptions

@@ -228,7 +228,7 @@ test("code renders pre > code with its language, keyboard-scrollable", () => {
 	const html = renderToString(<DocumentBody doc={anchored} />);
 	assertMatch(
 		html,
-		/<pre class="ui-prose__pre" data-lang="text" tabindex="0"><code class="language-text">fee {6}= stage price × 0\.05\nreleased = stage price − fee<\/code><\/pre>/,
+		/<pre class="ui-prose__pre" data-lang="text" tabindex="0"><code class="language-text">commission = stage price × 0\.12\nreleased {3}= stage price − commission<\/code><\/pre>/,
 	);
 });
 

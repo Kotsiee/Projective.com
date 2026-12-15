@@ -7,11 +7,12 @@
 --   1. A paid request through finance.place_wallet_order (a `discovery_call` line) holds exactly ONE
 --      escrow, on a one-seat cohort of the host's Consultations engagement (`session_kind =
 --      'consultation'`), with ONE sitting the call points at (`session_event_id`, `escrow_id`) and
---      a calendar mirror the call names (`event_id`); the wallet pays exactly the rule's fee.
+--      a calendar mirror the call names (`event_id`); the wallet pays exactly the rule's fee and the
+--      buyer's 3.5% service fee on it (Decision #764), held with it.
 --   2. A second request reuses the ONE engagement (fn_consultation_engagement_for, under an advisory
 --      lock per schedule, so two concurrent first requests mint one).
---   3. The host's decline refunds in full and cancels the sitting and its mirror.
---   4. Expiry (fn_expire_discovery_calls) refunds in full and cancels the sitting.
+--   3. The host's decline refunds in full, service fee included, and cancels the sitting and its mirror.
+--   4. Expiry (fn_expire_discovery_calls) refunds the same and cancels the sitting.
 --   5. A confirmed call releases through the session sweep 24 h after its tracked sitting, and the
 --      call follows its sitting to `completed`.
 --  5b. An agreed call cancelled — by the host, or by the buyer in the late-booking grace — ends
@@ -60,6 +61,13 @@ BEGIN
     END LOOP;
     RAISE EXCEPTION 'FAIL no fixture: no open paid slot on schedule %', p_schedule;
 END $$;
+
+-- The buyer's service fee on a call: 3.5% of its price, truncated, up to the cap in its currency.
+CREATE FUNCTION pg_temp.service_fee(p_price bigint, p_currency text) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
+    SELECT LEAST(p_price * 350 / 10000,
+                 CASE upper(p_currency) WHEN 'GBP' THEN 5000 WHEN 'USD' THEN 6400 WHEN 'EUR' THEN 5900 WHEN 'CAD' THEN 8700 END);
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.service_fee(bigint, text) TO authenticated;
 
 -- A basket line for one paid call, in the buyer's basket, on the host's first platform (the one the
 -- booking service names when the buyer picks none). Returns the line.
@@ -170,7 +178,8 @@ BEGIN
         SELECT unit_price_minor INTO v_fee FROM finance.basket_items WHERE id = li::uuid;
         PERFORM finance.place_wallet_order(
             current_setting('probe.basket')::uuid, ARRAY[li::uuid], current_setting('probe.cur'),
-            jsonb_build_object(li, v_fee), NULL, 'probe-call-' || li, v_fee);
+            jsonb_build_object(li, v_fee), NULL, 'probe-call-' || li,
+            v_fee + pg_temp.service_fee(v_fee, current_setting('probe.cur')));
     END LOOP;
 END $$;
 
@@ -204,7 +213,7 @@ DECLARE
     r record;
     v_projects integer;
 BEGIN
-    SELECT COALESCE(sum(unit_price_minor), 0) INTO v_fees FROM finance.basket_items
+    SELECT COALESCE(sum(unit_price_minor + pg_temp.service_fee(unit_price_minor, currency)), 0) INTO v_fees FROM finance.basket_items
      WHERE id IN (current_setting('probe.li1')::uuid, current_setting('probe.li2')::uuid, current_setting('probe.li3')::uuid,
                   current_setting('probe.li4')::uuid, current_setting('probe.li5')::uuid, current_setting('probe.li6')::uuid,
                   current_setting('probe.li7')::uuid);
@@ -212,13 +221,16 @@ BEGIN
      WHERE owner_id = current_setting('probe.buyer')::uuid AND owner_type = current_setting('probe.wtype')
        AND currency = current_setting('probe.cur');
     IF v_bal <> current_setting('probe.bal0')::bigint - v_fees THEN
-        RAISE EXCEPTION 'FAIL 1: the wallet paid % (expected the seven fees, %)', current_setting('probe.bal0')::bigint - v_bal, v_fees;
+        RAISE EXCEPTION 'FAIL 1: the wallet paid % (expected the seven fees and the service fee on each, %)', current_setting('probe.bal0')::bigint - v_bal, v_fees;
     END IF;
 
     FOR r IN
         SELECT c.*, se.start_time, se.cohort_id, p.session_kind, p.owner_user_id, p.id AS project_id,
                (SELECT count(*) FROM finance.escrows e WHERE e.cohort_membership_id = cm.id) AS escrows,
                (SELECT e.status FROM finance.escrows e WHERE e.id = c.escrow_id) AS escrow_status,
+               (SELECT e.amount_cents = c.fee_amount_minor
+                       AND e.client_fee_cents = pg_temp.service_fee(c.fee_amount_minor, c.fee_currency)
+                  FROM finance.escrows e WHERE e.id = c.escrow_id) AS hold_ok,
                (SELECT e.session_event_id FROM finance.escrows e WHERE e.id = c.escrow_id) AS escrow_sitting,
                ev.source_session_event_id AS mirror_sitting
           FROM scheduling.discovery_calls c
@@ -232,7 +244,7 @@ BEGIN
            AND c.call_type = 'paid'
     LOOP
         IF r.session_kind <> 'consultation' OR r.owner_user_id <> current_setting('probe.host')::uuid
-           OR r.escrows <> 1 OR r.escrow_status <> 'held' OR r.escrow_sitting <> r.session_event_id
+           OR r.escrows <> 1 OR r.escrow_status <> 'held' OR r.hold_ok IS NOT TRUE OR r.escrow_sitting <> r.session_event_id
            OR r.mirror_sitting IS DISTINCT FROM r.session_event_id OR r.status <> 'proposed'
            OR r.start_time <> r.proposed_start THEN
             RAISE EXCEPTION 'FAIL 1: a paid call is not one held escrow on one consultation sitting: %', row_to_json(r);
@@ -253,7 +265,7 @@ BEGIN
        NOT LIKE '%pg_advisory_xact_lock%consultation-engagement:%' THEN
         RAISE EXCEPTION 'FAIL 2: the engagement is not minted under a per-schedule advisory lock';
     END IF;
-    RAISE NOTICE 'PASS 1: each paid request holds exactly one escrow on one sitting of the host''s Consultations engagement, and the wallet paid the fees';
+    RAISE NOTICE 'PASS 1: each paid request holds exactly one escrow on one sitting of the host''s Consultations engagement, and the wallet paid each fee with its service fee';
     RAISE NOTICE 'PASS 2: the requests share ONE engagement, minted under a per-schedule advisory lock';
 
     SELECT c.id INTO r FROM scheduling.discovery_calls c WHERE c.requester_user_id = current_setting('probe.buyer')::uuid
@@ -308,7 +320,7 @@ RESET ROLE;
 DO $$
 DECLARE r record;
 BEGIN
-    SELECT c.status, c.refund_amount_minor, c.fee_amount_minor, e.status AS escrow_status, se.status AS sitting_status,
+    SELECT c.status, c.refund_amount_minor, c.fee_amount_minor, c.fee_currency, e.status AS escrow_status, se.status AS sitting_status,
            ev.status AS mirror_status
       INTO r
       FROM scheduling.discovery_calls c
@@ -316,7 +328,8 @@ BEGIN
       JOIN projects.session_events se ON se.id = c.session_event_id
       JOIN scheduling.events ev ON ev.id = c.event_id
      WHERE c.id = current_setting('probe.c1')::uuid;
-    IF r.status <> 'declined' OR r.escrow_status <> 'refunded' OR r.refund_amount_minor <> r.fee_amount_minor
+    IF r.status <> 'declined' OR r.escrow_status <> 'refunded'
+       OR r.refund_amount_minor <> r.fee_amount_minor + pg_temp.service_fee(r.fee_amount_minor, r.fee_currency)
        OR r.sitting_status <> 'cancelled_by_freelancer' OR r.mirror_status <> 'cancelled' THEN
         RAISE EXCEPTION 'FAIL 3: a declined paid call did not refund in full and cancel its sitting: %', row_to_json(r);
     END IF;
@@ -325,7 +338,8 @@ BEGIN
                     JOIN projects.session_events se ON se.cohort_id = cm.cohort_id
                     JOIN scheduling.discovery_calls c ON c.session_event_id = se.id
                    WHERE c.id = current_setting('probe.c1')::uuid AND l.item_type = 'discovery_call'
-                     AND l.refunded_minor = c.fee_amount_minor AND l.status = 'cancelled') THEN
+                     AND l.refunded_minor = c.fee_amount_minor + pg_temp.service_fee(c.fee_amount_minor, c.fee_currency)
+                     AND l.status = 'cancelled') THEN
         RAISE EXCEPTION 'FAIL 3: the call''s order line does not record the full refund';
     END IF;
     RAISE NOTICE 'PASS 3: a decline refunds the hold in full, records it on the order line, and cancels the sitting and its calendar entry';
@@ -359,7 +373,8 @@ BEGIN
                     JOIN projects.session_events se ON se.cohort_id = cm.cohort_id
                     JOIN scheduling.discovery_calls c ON c.session_event_id = se.id
                    WHERE c.id = current_setting('probe.c2')::uuid AND l.item_type = 'discovery_call'
-                     AND l.refunded_minor = c.fee_amount_minor AND l.status = 'cancelled') THEN
+                     AND l.refunded_minor = c.fee_amount_minor + pg_temp.service_fee(c.fee_amount_minor, c.fee_currency)
+                     AND l.status = 'cancelled') THEN
         RAISE EXCEPTION 'FAIL 4: the call''s order line does not record the full refund';
     END IF;
     RAISE NOTICE 'PASS 4: expiry refunds the hold in full, records it on the order line, and cancels the sitting';
@@ -385,12 +400,14 @@ BEGIN
      WHERE se.id = v_sitting;
     PERFORM finance.auto_release_session_escrow(now());
 
-    SELECT c.status, e.status AS escrow_status, se.status AS sitting_status INTO r
+    SELECT c.status, e.status AS escrow_status, se.status AS sitting_status,
+           e.client_fee_cents > 0 AND e.client_fee_earned_cents = e.client_fee_cents AND e.platform_fee_cents > 0 AS fees_earned
+      INTO r
       FROM scheduling.discovery_calls c
       JOIN finance.escrows e ON e.id = c.escrow_id
       JOIN projects.session_events se ON se.id = c.session_event_id
      WHERE c.id = current_setting('probe.c3')::uuid;
-    IF r.escrow_status <> 'released' OR r.sitting_status <> 'completed' OR r.status <> 'completed' THEN
+    IF r.escrow_status <> 'released' OR r.fees_earned IS NOT TRUE OR r.sitting_status <> 'completed' OR r.status <> 'completed' THEN
         RAISE EXCEPTION 'FAIL 5: a confirmed paid call did not release through the sweep after its tracked sitting: %', row_to_json(r);
     END IF;
     RAISE NOTICE 'PASS 5: a confirmed paid call releases through the session sweep 24 h after its tracked sitting, and the call completes with it';
@@ -411,10 +428,12 @@ DO $$
 DECLARE r record;
 BEGIN
     FOR r IN
-        SELECT c.id, c.status, c.cancelled_by, c.fee_amount_minor, e.status AS escrow_status,
+        SELECT c.id, c.status, c.cancelled_by, c.fee_amount_minor, c.fee_currency, e.status AS escrow_status,
                se.status AS sitting_status, ev.status AS mirror_status, cm.status AS seat_status,
                (SELECT COALESCE(sum(t.amount_cents), 0) FROM finance.transactions t
-                 WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.reason = 'escrow_refund' AND t.direction = 'credit') AS refunded
+                 WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.reason = 'escrow_refund' AND t.direction = 'credit') AS refunded,
+               (SELECT COALESCE(sum(t.amount_cents), 0) FROM finance.transactions t
+                 WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.reason = 'service_fee_refund' AND t.direction = 'credit') AS service_fee_back
           FROM scheduling.discovery_calls c
           JOIN finance.escrows e ON e.id = c.escrow_id
           JOIN projects.session_events se ON se.id = c.session_event_id
@@ -423,6 +442,7 @@ BEGIN
          WHERE c.id IN (current_setting('probe.c4')::uuid, current_setting('probe.c5')::uuid)
     LOOP
         IF r.status <> 'cancelled' OR r.escrow_status <> 'refunded' OR r.refunded <> r.fee_amount_minor
+           OR r.service_fee_back <> pg_temp.service_fee(r.fee_amount_minor, r.fee_currency)
            OR r.seat_status <> 'cancelled' OR r.mirror_status <> 'cancelled'
            OR r.sitting_status NOT IN ('cancelled_by_freelancer', 'cancelled_by_client')
            OR r.cancelled_by::text <> (CASE WHEN r.id = current_setting('probe.c4')::uuid THEN 'host' ELSE 'requester' END) THEN
@@ -434,7 +454,8 @@ BEGIN
                     JOIN projects.session_events se ON se.cohort_id = cm.cohort_id
                     JOIN scheduling.discovery_calls c ON c.session_event_id = se.id
                    WHERE c.id = current_setting('probe.c4')::uuid AND l.item_type = 'discovery_call'
-                     AND l.refunded_minor = c.fee_amount_minor AND l.status = 'cancelled') THEN
+                     AND l.refunded_minor = c.fee_amount_minor + pg_temp.service_fee(c.fee_amount_minor, c.fee_currency)
+                     AND l.status = 'cancelled') THEN
         RAISE EXCEPTION 'FAIL 5b: the call''s order line does not record the full refund';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.order_lines l
@@ -442,7 +463,8 @@ BEGIN
                     JOIN projects.session_events se ON se.cohort_id = cm.cohort_id
                     JOIN scheduling.discovery_calls c ON c.session_event_id = se.id
                    WHERE c.id = current_setting('probe.c5')::uuid AND l.item_type = 'discovery_call'
-                     AND l.refunded_minor = c.fee_amount_minor AND l.status = 'cancelled') THEN
+                     AND l.refunded_minor = c.fee_amount_minor + pg_temp.service_fee(c.fee_amount_minor, c.fee_currency)
+                     AND l.status = 'cancelled') THEN
         RAISE EXCEPTION 'FAIL 5b: the call''s order line does not record the full refund';
     END IF;
     RAISE NOTICE 'PASS 5b: an agreed paid call cancelled by the host, or by the buyer in the grace, refunds in full through the session''s cancel rule';

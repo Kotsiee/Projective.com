@@ -357,9 +357,10 @@ export type SubscriptionInvoice = z.infer<typeof SubscriptionInvoiceSchema>;
 
 // #region Rates
 /**
- * A row of `finance.standing_commission_tiers` — the EARNED marketplace-commission taper (8% → 6.5%).
- * The retention mechanic: the platform's best sellers pay the least, and they cannot buy their way
- * there. `platformFeeBp` is `null` at every rung — the 5% project service fee does NOT taper with
+ * A row of `finance.standing_commission_tiers` — the product-sales commission at each Standing rung: 8%
+ * at every one (Decision #764). Standing is measured quality and buys no lower rate; what a higher rung
+ * earns is on `org.standing_levels` (faster clearing, Promoted placements, discovery weight).
+ * `platformFeeBp` is `null` at every rung: the stage commission follows the client's releases, not
  * Standing.
  */
 export const StandingCommissionTierSchema = z.object({
@@ -371,8 +372,9 @@ export const StandingCommissionTierSchema = z.object({
 export type StandingCommissionTier = z.infer<typeof StandingCommissionTierSchema>;
 
 /**
- * A row of `finance.negotiated_rates` — the ONE sanctioned flex of the 5% service fee (owner
- * decision, 2026-07-24: it may flex for Enterprise volume commitments). Every flex is an explicit,
+ * A row of `finance.negotiated_rates` — the ONE sanctioned flex of the stage commission (owner
+ * decision, 2026-07-24: it may flex for Enterprise volume commitments): its `platformFeeBp` replaces the
+ * brackets and the minimum, never the client's service fee. Every flex is an explicit,
  * admin-approved, time-boxed contract row, never an implicit consequence of holding a plan. A buyer's
  * contract sets the fee its escrows are charged; an Agency's (`team`) sets the commission on its own
  * product sales and its payer fee when it buys (Decision #252, ruled 2026-10-31).

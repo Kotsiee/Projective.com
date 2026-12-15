@@ -1,5 +1,6 @@
 import {
 	asksToFund,
+	buyerTotalFor,
 	type EscrowLockStatus,
 	type FundingAsk,
 	type FundingNextAction,
@@ -33,8 +34,9 @@ export interface FundingTicketInput {
 	/** The purchasing gate: a title-only ticket can be neither priced for sale nor claimed. */
 	hasDescription: boolean;
 	/**
-	 * What the hold takes: the stage's price (`projects.fn_ticket_stage_price`). A ticket carries no price
-	 * of its own (Decision #598).
+	 * What the hold is to the reader ({@link holdMinorFor}): the whole hold to the client who pays it,
+	 * the stage's price (`projects.fn_ticket_stage_price`) to the seller. A ticket carries no price of its
+	 * own (Decision #598).
 	 */
 	amountMinor: number | null;
 	currency: string;
@@ -58,22 +60,45 @@ function minorOf(value: number | string | null | undefined): number | null {
 	return typeof n === "number" && Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
+/** Which side of a hold a figure is stated to: the client who pays it, or the seller it is held for. */
+export interface FundingReader {
+	side: "payer" | "payee";
+	/** The deadline bonus the hold carries beside the price (`projects.fn_ticket_stage_bonus`). */
+	bonusMinor?: number;
+}
+
 /**
- * One ticket row onto {@link FundingTicketInput}: the amount is what `fn_hold_ticket_escrow` takes —
- * its stage's price, `stagePriceMinor` (the resolved one where the caller has it). The ticket's own
- * `unit_price_cents` is never read: it prices nothing (Decision #598).
+ * A hold at `priceMinor` as `reader` is told it (Decision #764). The client reads what leaves their
+ * wallet: the price, any deadline bonus and their service fee, which `finance.fn_hold_ticket_escrow`
+ * holds as one. The seller reads the price alone: the service fee is never theirs, and a bonus is not
+ * theirs until it is earned. An unpriced stage has no figure for either.
+ */
+export function holdMinorFor(
+	priceMinor: number | null,
+	currency: string,
+	reader: FundingReader,
+): number | null {
+	if (priceMinor === null || priceMinor <= 0 || reader.side === "payee") return priceMinor;
+	return buyerTotalFor(priceMinor, currency) + Math.max(0, reader.bonusMinor ?? 0);
+}
+
+/**
+ * One ticket row onto {@link FundingTicketInput}: the amount is what `fn_hold_ticket_escrow` takes at
+ * its stage's price, `stagePriceMinor` (the resolved one where the caller has it), as `reader` is told
+ * it. The ticket's own `unit_price_cents` is never read: it prices nothing (Decision #598).
  */
 export function fundingTicketOf(
 	row: FundingTicketRow,
 	stagePriceMinor: number | string | null | undefined,
 	currency: string,
+	reader: FundingReader,
 ): FundingTicketInput {
 	const status = TicketStatus.safeParse(row.status);
 	return {
 		status: status.success ? status.data : "backlog",
 		paymentStatus: row.payment_status ?? "unpaid",
 		hasDescription: (row.text_description ?? "").trim().length > 0,
-		amountMinor: minorOf(stagePriceMinor),
+		amountMinor: holdMinorFor(minorOf(stagePriceMinor), currency, reader),
 		currency,
 	};
 }
@@ -223,7 +248,8 @@ const INVOICE_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "nu
 /**
  * Where one escrow-lock card payment leaves its ticket, from the payment alone — what the poll answers
  * while the browser waits on the webhook. A settled, locked payment is a held escrow (Funded); one the
- * payer abandoned (`canceled`) is back to Needs funding, the §3.6 edge it leaves by.
+ * payer abandoned (`canceled`) is back to Needs funding, the §3.6 edge it leaves by. The hold is the
+ * payment less what the smallest card payment left in the wallet (`topupRemainderCents`).
  */
 export function paymentFundingState(payment: {
 	status: InboundPaymentStatus;
@@ -231,18 +257,23 @@ export function paymentFundingState(payment: {
 	lockError: string | null;
 	failureReason: string | null;
 	amountCents: number;
+	topupRemainderCents?: number;
 	currency: string;
 }): FundingStatus {
 	const locked = isSettledPaymentStatus(payment.status) && payment.lockStatus === "locked";
+	const holdMinor = Math.max(
+		0,
+		payment.amountCents - Math.max(0, payment.topupRemainderCents ?? 0),
+	);
 	return deriveFundingState(
 		{
 			status: "todo",
 			paymentStatus: "needs_funding",
 			hasDescription: true,
-			amountMinor: payment.amountCents,
+			amountMinor: holdMinor,
 			currency: payment.currency,
 		},
-		locked ? { status: "held", amountMinor: payment.amountCents, currency: payment.currency } : null,
+		locked ? { status: "held", amountMinor: holdMinor, currency: payment.currency } : null,
 		payment,
 	);
 }
@@ -291,8 +322,10 @@ export function rollupFundingState(statuses: readonly FundingStatus[]): FundingR
 /**
  * What these tickets ask the client to pay before work can start (O·WP6, audit L-08): the ones that
  * {@link asksToFund}, counted, with their amounts summed per currency in first-seen order, never one
- * currency added to another. An unpriced ticket counts and adds nothing. The board read ships it on the
- * page and on each stage, so the island states the server's sum and never re-adds the cards.
+ * currency added to another. The statuses must be read as the payer's ({@link FundingReader}), so each
+ * amount is a whole hold and the sum is what the client pays, every ticket's own capped service fee in
+ * it. An unpriced ticket counts and adds nothing. The board read ships it on the page and on each stage,
+ * so the island states the server's sum and never re-adds the cards.
  */
 export function fundingAskOf(
 	cards: readonly { id: string; funding: FundingStatus | null }[],

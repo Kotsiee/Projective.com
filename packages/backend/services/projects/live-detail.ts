@@ -42,6 +42,7 @@ import {
 	type FundingTicketRow,
 	rollupFundingState,
 } from "../finance/funding-state.ts";
+import { ticketStageBonusCents } from "../finance/live-basket.ts";
 
 /**
  * live-detail — the RLS-scoped Postgres read path for `ProjectBackendService.detail(slug)`, the deep
@@ -114,6 +115,8 @@ interface DetailRow {
 	session_kind: string | null;
 	currency: string | null;
 	is_personal: boolean | null;
+	/** A dated stage's hold then carries a bonus beside its price (FBP DB13). */
+	allow_deadline_bonuses: boolean | null;
 }
 
 /** One `projects.project_stages` row, reduced to what the stage tree renders. */
@@ -132,6 +135,8 @@ interface StageRow {
 interface FundingRow extends FundingTicketRow {
 	current_stage_id: string | null;
 	current_assignee_id: string | null;
+	due_date: string | null;
+	required_stages: unknown;
 }
 
 /**
@@ -585,7 +590,7 @@ async function fetchDetailRow(db: SupabaseClient, projectKey: string): Promise<D
 	const { data, error } = await db
 		.from("projects")
 		.select(
-			"owner_user_id, client_user_id, description_text, client_business_id, structure_variation, session_kind, currency, is_personal",
+			"owner_user_id, client_user_id, description_text, client_business_id, structure_variation, session_kind, currency, is_personal, allow_deadline_bonuses",
 		)
 		.eq("slug", projectKey)
 		.maybeSingle();
@@ -617,7 +622,9 @@ async function fetchStages(db: SupabaseClient, projectId: string): Promise<Stage
 async function fetchFundingRows(db: SupabaseClient, projectId: string): Promise<FundingRow[]> {
 	const { data, error } = await db
 		.from("tickets")
-		.select("status, payment_status, text_description, current_stage_id, current_assignee_id")
+		.select(
+			"status, payment_status, text_description, current_stage_id, current_assignee_id, due_date, required_stages",
+		)
 		.eq("project_id", projectId)
 		// An archived ticket is history (PM-WP4b): it funds nothing and is owed nothing.
 		.is("archived_at", null);
@@ -1186,16 +1193,22 @@ export async function fetchProjectDetail(
 	// the provider's (Decision #427), which is the other side of the table.
 	const clientSide = viewerIsClient || (viewerCanConfigure && !clientUserId);
 
-	// The client side rolls up every ticket; a provider only the ones they hold, so an unpaid ticket's
-	// price never reaches a seat the board would withhold it from.
+	// The client side rolls up every ticket at what they pay for it; a provider only the ones they hold,
+	// at their price, so an unpaid ticket's price never reaches a seat the board would withhold it from.
 	const stagePrices = new Map(stages.map((s) => [s.id, s.unit_price_cents]));
+	const bonusTerms = { allow_deadline_bonuses: detailRow?.allow_deadline_bonuses === true };
 	const currency = detailRow?.currency?.trim().toUpperCase() || "USD";
 	const funding = rollupFundingState(
 		fundingRows
 			.filter((row) => clientSide || row.current_assignee_id === actor.userId)
-			.map((row) =>
-				deriveFundingState(fundingTicketOf(row, stagePrices.get(row.current_stage_id ?? ""), currency))
-			),
+			.map((row) => {
+				const stageId = row.current_stage_id ?? "";
+				const price = stagePrices.get(stageId);
+				return deriveFundingState(fundingTicketOf(row, price, currency, {
+					side: clientSide ? "payer" : "payee",
+					bonusMinor: ticketStageBonusCents(row, stageId, bonusTerms, Number(price ?? 0)),
+				}));
+			}),
 	);
 
 	return {

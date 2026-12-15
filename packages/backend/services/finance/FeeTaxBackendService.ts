@@ -155,7 +155,9 @@ export function feeStatementBlocks(s: FeeStatement): PdfBlock[] {
 			right: { text: `${money(r.feeMinor, r.currency)} · ${money(r.taxMinor, r.currency)}`, size: 9 },
 		});
 	}
-	if (s.rows.length === 0) blocks.push({ kind: "row", left: { text: "No platform fee this month.", size: 10 } });
+	if (s.rows.length === 0) {
+		blocks.push({ kind: "row", left: { text: "No platform fees this month.", size: 10 } });
+	}
 	blocks.push({ kind: "rule" });
 	for (const t of s.totals) {
 		blocks.push(

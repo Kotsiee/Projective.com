@@ -774,9 +774,9 @@ export function basketRail(basket: Basket, href: string, limit = 12): HomeBasket
 			title: i.title,
 			kind: i.itemType,
 			thumbnailUrl: i.thumbnail,
-			priceCents: i.lineTotal.minor,
-			currency: i.lineTotal.currency,
-			priceDisplay: i.lineTotal.display,
+			priceCents: i.buyerTotal.minor,
+			currency: i.buyerTotal.currency,
+			priceDisplay: i.buyerTotal.display,
 			href: i.href,
 		})),
 		itemCount: active.length,
@@ -796,24 +796,37 @@ function standingTerms(overview: WalletOverview): HomeStandingTerm[] {
 	}));
 }
 
-/**
- * The marketplace commission Standing earns down, as the wallet read it (`standing_commission_tiers`
- * joined to the rung): the current rate, the next rung's, what the next rung still needs, the
- * ladder, and the flat platform fee beside it, which never tapers (finance-model.md §16.3–§16.4).
- */
-export function commissionOf(
+type SellerStanding = NonNullable<HomeSellerAnalytics["standing"]>;
+
+/** What each rung earns and what the next still needs, as the wallet read it (finance-model.md §16.3). */
+export function rewardsOf(
 	standing: NonNullable<WalletOverview["standing"]>,
-): NonNullable<HomeSellerAnalytics["standing"]>["commission"] {
+): NonNullable<SellerStanding["rewards"]> {
 	return {
-		currentBp: standing.commissionBp,
-		nextBp: standing.nextCommissionBp,
 		nextLabel: standing.next?.label ?? null,
 		scoreToNext: standing.scoreToNext,
 		stagesToNext: standing.stagesToNext,
 		ladder: [...standing.ladder]
 			.sort((a, b) => a.level - b.level)
-			.map((rung) => ({ level: rung.level, label: rung.label, commissionBp: rung.commissionBp })),
-		platformFeeBp: standing.platformFeeBp,
+			.map((rung) => ({
+				level: rung.level,
+				label: rung.label,
+				clearingDays: rung.clearingDays,
+				earnedPlacements: rung.earnedPlacements,
+			})),
+	};
+}
+
+/** What the seller pays: the stage commission's brackets and the product rate (finance-model.md §1). */
+export function feesOf(
+	standing: NonNullable<WalletOverview["standing"]>,
+): NonNullable<SellerStanding["fees"]> {
+	return {
+		stageTiers: standing.feeTiers.map((tier) => ({
+			upTo: tier.upTo?.display ?? null,
+			rateBp: tier.rateBp,
+		})),
+		productBp: standing.commissionBp,
 	};
 }
 
@@ -915,8 +928,8 @@ const TAKEN_KINDS: readonly LedgerKind[] = ["platform_fee", "refund"];
  * Net earnings over a thirty-day Activity read, defined as follows.
  *
  * - Earned: money in on the `escrow_release`, `service_sale` and `product_sale` lines. Every one is
- *   credited net of the 5% project service fee or the marketplace commission, withheld before the
- *   credit (finance-model.md), so no fee is taken twice.
+ *   credited net of the seller's commission, withheld before the credit (finance-model.md §1), so no fee
+ *   is taken twice.
  * - Taken: less money out on the `platform_fee` lines (the FX spread on a conversion) and the
  *   `refund` lines (refunds, chargebacks and reversals paid back out of the wallet).
  * - Each figure is the wallet's own per-family sum (`byKind`), already converted into the viewer's
@@ -1143,7 +1156,8 @@ export function sellerAnalytics(input: {
 				score: standing.score,
 				pillars: { velocity: null, accuracy: null, deadlineAdherence: term("on_time") },
 				terms,
-				commission: commissionOf(standing),
+				rewards: rewardsOf(standing),
+				fees: feesOf(standing),
 			}
 			: null,
 		createMastery: null,

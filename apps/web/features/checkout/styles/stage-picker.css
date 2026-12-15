@@ -83,13 +83,16 @@ label.stp__name {
 
 .stp__price {
 	display: flex;
-	align-items: center;
+	flex-direction: column;
+	align-items: flex-end;
+	justify-content: center;
 	min-block-size: var(--fld-hit);
 	font-variant-numeric: tabular-nums;
 	text-align: end;
 }
 
-.stp__unpriced {
+.stp__unpriced,
+.stp__fee {
 	color: var(--text-secondary);
 	font-size: var(--text-xs);
 }
@@ -108,7 +111,9 @@ label.stp__name {
 
 	.stp__price {
 		grid-column: 2;
+		align-items: flex-start;
 		min-block-size: 0;
+		text-align: start;
 	}
 }
 

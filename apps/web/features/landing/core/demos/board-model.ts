@@ -23,11 +23,12 @@
  *     client cannot start an unclaimed ticket (K6, Decision #206). A claim makes the claimer the
  *     ticket's assignee, as the product's claim does, so a card in a work lane always shows who is
  *     doing the work (the fixture's {@link DemoBoardFixture.freelancer}).
- *   - **Paying** is the client's checkout for exactly the stage's price, held as its escrow (K4);
- *     the wallet only funds the holds the product itself takes from it (a claim, Chain Reaction).
- *   - **Approving** a ticket in Review releases its stage: the team receives the price minus
- *     `platformFeeFor(price, feeBp)`, truncated exactly as SQL truncates (C4), clearing in 7 days
- *     (E1). On a non-final stage Chain Reaction moves THE SAME ticket to its next stage and holds
+ *   - **Paying** is the client's checkout for exactly the stage's price and its service fee, held as
+ *     its escrow (K4); the wallet only funds the holds the product itself takes from it (a claim, Chain
+ *     Reaction). Every price the client reads on the board is that inclusive total.
+ *   - **Approving** a ticket in Review releases its stage: the team receives the price minus the
+ *     commission {@link stageMoney} works out, by what this client has already paid the same person
+ *     and rounded down exactly as SQL rounds it (C4), clearing in 7 days (E1). On a non-final stage Chain Reaction moves THE SAME ticket to its next stage and holds
  *     that stage from the live wallet balance when it covers it (D1) — never "the next card"; when
  *     the wallet is short it waits in Ready, marked Needs funding, until the client pays (D2); with
  *     the stage's Chain Reaction switched off it moves on as a Draft with nothing held. On the final
@@ -35,9 +36,10 @@
  *
  * Deterministic: no clock, no randomness, so a scripted loop always plays the same frames.
  */
-import { platformFeeFor } from "@projective/types/finance/fee";
 import type { FundingNextAction, FundingState } from "@projective/types/finance";
+import type { PublicFees } from "@projective/types/marketing";
 import type { TicketColumnStatus } from "@projective/types/projects";
+import { stageMoney } from "@features/marketing/core/fee-schedule.ts";
 
 // #region Vocabulary
 /** One of the board's five lanes: the `ticket_status` lanes (`claimed` folds into In Progress). */
@@ -114,7 +116,7 @@ export const CLEARS_IN_DAYS = 7;
 export interface DemoStage {
 	id: string;
 	name: string;
-	/** What the stage costs this ticket (minor units); `null` while it is unpriced. */
+	/** The stage's price on this ticket, before the client's service fee (minor units); `null` while it is unpriced. */
 	priceMinor: number | null;
 	/** "Fund on arrival" (`project_stages.chain_reaction`, on by default). */
 	chainReaction: boolean;
@@ -166,21 +168,23 @@ export interface DemoBoardFixture {
 /** The server's facts the board needs. */
 export interface DemoBoardConfig {
 	/**
-	 * The platform fee in basis points (`platform_fee_bp`, from the server); `null` when it is
-	 * unavailable, and then every payout's fee and net are unknown and their clauses are dropped.
+	 * The live fee schedule (`PublicMetrics.fees`); `null` when it is unavailable, and then what the
+	 * client pays and what the team receives are unknown: no price shows and their clauses are dropped.
 	 */
-	feeBp: number | null;
+	fees: PublicFees | null;
 }
 
 /** One stage paid out to the team. */
 export interface DemoPayout {
 	cardId: string;
 	stageId: string;
-	/** The stage's price: what the client paid and the escrow held. */
+	/** Who was paid: what a client has already paid the same person moves their commission down. */
+	payee: string | null;
+	/** The stage's price, which the commission comes out of. */
 	grossMinor: number;
-	/** `platformFeeFor(gross, feeBp)`, or `null` when the fee is unknown. */
+	/** The commission on it, or `null` when the schedule is unknown. */
 	feeMinor: number | null;
-	/** What the team receives, or `null` when the fee is unknown. */
+	/** What the team receives, or `null` when the schedule is unknown. */
 	netMinor: number | null;
 	/** It clears after this many days. */
 	clearsInDays: number;
@@ -219,7 +223,7 @@ export type DemoOutcome =
 	| { kind: "moved"; cardId: string; lane: BoardLane }
 	| { kind: "started"; cardId: string; lane: BoardLane; heldFrom: "escrow" | "wallet" }
 	| { kind: "refused"; cardId: string; lane: BoardLane | null; reason: RefusalReason }
-	| { kind: "paid"; cardId: string; amountMinor: number }
+	| { kind: "paid"; cardId: string; amountMinor: number; serviceFeeMinor: number | null }
 	| { kind: "approved"; cardId: string; payout: DemoPayout; next: ChainOutcome }
 	| { kind: "unchanged"; cardId: string }
 	| { kind: "reset" };
@@ -228,7 +232,7 @@ export type DemoOutcome =
 export interface DemoBoardState {
 	title: string;
 	currency: string;
-	feeBp: number | null;
+	fees: PublicFees | null;
 	walletMinor: number;
 	cards: readonly DemoCard[];
 	/** Every stage paid out so far, oldest first. */
@@ -281,19 +285,28 @@ export function currentStage(card: DemoCard): DemoStage | null {
 	return card.stages[card.stageIndex] ?? null;
 }
 
-/** What its current stage costs, or `null` while unpriced. */
+/** Its current stage's price, or `null` while unpriced. */
 export function stagePriceMinor(card: DemoCard): number | null {
 	const price = currentStage(card)?.priceMinor ?? null;
 	return price !== null && price > 0 ? price : null;
 }
 
 /**
- * The card's price as the board card shows it — the sum of its priced stages (`budgetCents`), or
- * `null` when none is priced.
+ * What a stage at `priceMinor` takes from the client: the price with its service fee. With the schedule
+ * unknown the board still holds the bare price, and shows no figure.
  */
-export function cardTotalMinor(card: DemoCard): number | null {
+export function holdMinor(priceMinor: number, fees: PublicFees | null): number {
+	return fees === null ? priceMinor : stageMoney(priceMinor, fees).buyerMinor;
+}
+
+/**
+ * The card's price as the client reads it on the board card: its priced stages, each with its own
+ * service fee, or `null` when none is priced or the schedule is unknown.
+ */
+export function cardTotalMinor(card: DemoCard, fees: PublicFees | null): number | null {
+	if (fees === null) return null;
 	const priced = card.stages.flatMap((stage) =>
-		stage.priceMinor !== null && stage.priceMinor > 0 ? [stage.priceMinor] : []
+		stage.priceMinor !== null && stage.priceMinor > 0 ? [holdMinor(stage.priceMinor, fees)] : []
 	);
 	return priced.length === 0 ? null : priced.reduce((sum, price) => sum + price, 0);
 }
@@ -352,31 +365,37 @@ export function asksToFund(card: DemoCard): boolean {
 /** The board header's "{n} tasks need {total} to start" (the product's `fundingAskOf`, K8). */
 export interface FundingNeeded {
 	count: number;
-	totalMinor: number;
+	/** What paying for them all costs, service fees in it; `null` when the schedule is unknown. */
+	totalMinor: number | null;
 	/** The cards it counts, for "Fund all". */
 	ids: string[];
 }
 
 /** The board's {@link FundingNeeded}: every card that asks to be paid for; an unpriced one adds nothing. */
-export function fundingNeeded(state: Pick<DemoBoardState, "cards">): FundingNeeded {
-	const out: FundingNeeded = { count: 0, totalMinor: 0, ids: [] };
-	for (const card of state.cards) {
-		if (!asksToFund(card)) continue;
-		out.count += 1;
-		out.totalMinor += stagePriceMinor(card) ?? 0;
-		out.ids.push(card.id);
-	}
-	return out;
+export function fundingNeeded(state: Pick<DemoBoardState, "cards" | "fees">): FundingNeeded {
+	const asking = state.cards.filter(asksToFund);
+	const { fees } = state;
+	return {
+		count: asking.length,
+		totalMinor: fees === null
+			? null
+			: asking.reduce((sum, card) => sum + holdMinor(stagePriceMinor(card) ?? 0, fees), 0),
+		ids: asking.map((card) => card.id),
+	};
 }
 
-/** The fee and the team's net on `grossMinor`, or `null`s when the fee is unknown. */
+/**
+ * The commission and the team's net on releasing `grossMinor` to someone this client has already paid
+ * `paidMinor`, or `null`s when the schedule is unknown.
+ */
 export function payoutOf(
 	grossMinor: number,
-	feeBp: number | null,
+	fees: PublicFees | null,
+	paidMinor = 0,
 ): { feeMinor: number | null; netMinor: number | null } {
-	if (feeBp === null) return { feeMinor: null, netMinor: null };
-	const feeMinor = platformFeeFor(grossMinor, feeBp);
-	return { feeMinor, netMinor: grossMinor - feeMinor };
+	if (fees === null) return { feeMinor: null, netMinor: null };
+	const { commissionMinor, receivesMinor } = stageMoney(grossMinor, fees, paidMinor);
+	return { feeMinor: commissionMinor, netMinor: receivesMinor };
 }
 // #endregion
 
@@ -386,7 +405,7 @@ export function createBoard(fixture: DemoBoardFixture, config: DemoBoardConfig):
 	return {
 		title: fixture.title,
 		currency: fixture.currency,
-		feeBp: config.feeBp,
+		fees: config.fees,
 		walletMinor: fixture.walletMinor,
 		cards: fixture.cards,
 		payouts: [],
@@ -465,11 +484,12 @@ function reduceStart(
 	}
 	if (card.claimed) return refuse("needs_funding");
 	// The claim is the hold: from the client's live wallet balance, or refused.
-	if (state.walletMinor >= price) {
+	const hold = holdMinor(price, state.fees);
+	if (state.walletMinor >= hold) {
 		return started(
 			{ ...card, status: lane, claimed: true, escrow: "held", needsFunding: false, assignee },
 			"wallet",
-			state.walletMinor - price,
+			state.walletMinor - hold,
 		);
 	}
 	return withCard(state, { ...card, needsFunding: true }, {
@@ -477,7 +497,7 @@ function reduceStart(
 	});
 }
 
-/** The client's checkout for exactly the current stage's price, held as its escrow. */
+/** The client's checkout for the current stage: its price and the service fee, held as its escrow. */
 function reducePay(state: DemoBoardState, card: DemoCard): DemoBoardState {
 	const price = stagePriceMinor(card);
 	if (!card.described || price === null) {
@@ -487,7 +507,12 @@ function reducePay(state: DemoBoardState, card: DemoCard): DemoBoardState {
 		return said(state, { kind: "unchanged", cardId: card.id });
 	}
 	return withCard(state, { ...card, escrow: "held", needsFunding: false }, {
-		last: { kind: "paid", cardId: card.id, amountMinor: price },
+		last: {
+			kind: "paid",
+			cardId: card.id,
+			amountMinor: holdMinor(price, state.fees),
+			serviceFeeMinor: state.fees === null ? null : holdMinor(price, state.fees) - price,
+		},
 	});
 }
 
@@ -498,11 +523,16 @@ function reduceApprove(state: DemoBoardState, card: DemoCard): DemoBoardState {
 	if (card.status !== "in_review" || card.escrow !== "held" || !stage || price === null) {
 		return said(state, { kind: "refused", cardId: card.id, lane: null, reason: "not_in_review" });
 	}
+	const payee = card.assignee?.name ?? null;
+	const paidBefore = state.payouts
+		.filter((paid) => paid.payee === payee)
+		.reduce((sum, paid) => sum + paid.grossMinor, 0);
 	const payout: DemoPayout = {
 		cardId: card.id,
 		stageId: stage.id,
+		payee,
 		grossMinor: price,
-		...payoutOf(price, state.feeBp),
+		...payoutOf(price, state.fees, paidBefore),
 		clearsInDays: CLEARS_IN_DAYS,
 	};
 	const payouts = [...state.payouts, payout];
@@ -517,6 +547,7 @@ function reduceApprove(state: DemoBoardState, card: DemoCard): DemoBoardState {
 	}
 	const moved = { ...card, stageIndex: nextIndex };
 	const nextPrice = stagePriceMinor(moved);
+	const nextHold = nextPrice === null ? null : holdMinor(nextPrice, state.fees);
 	if (!nextStage.chainReaction) {
 		return withCard(state, { ...moved, status: "todo", escrow: "none", needsFunding: false }, {
 			payouts,
@@ -528,18 +559,18 @@ function reduceApprove(state: DemoBoardState, card: DemoCard): DemoBoardState {
 			},
 		});
 	}
-	if (nextPrice !== null && state.walletMinor >= nextPrice) {
+	if (nextHold !== null && state.walletMinor >= nextHold) {
 		return withCard(
 			state,
 			{ ...moved, status: "in_progress", escrow: "held", needsFunding: false },
 			{
 				payouts,
-				walletMinor: state.walletMinor - nextPrice,
+				walletMinor: state.walletMinor - nextHold,
 				last: {
 					kind: "approved",
 					cardId: card.id,
 					payout,
-					next: { kind: "chain_held", stageId: nextStage.id, amountMinor: nextPrice },
+					next: { kind: "chain_held", stageId: nextStage.id, amountMinor: nextHold },
 				},
 			},
 		);
@@ -550,7 +581,7 @@ function reduceApprove(state: DemoBoardState, card: DemoCard): DemoBoardState {
 			kind: "approved",
 			cardId: card.id,
 			payout,
-			next: { kind: "chain_needs_funding", stageId: nextStage.id, amountMinor: nextPrice },
+			next: { kind: "chain_needs_funding", stageId: nextStage.id, amountMinor: nextHold },
 		},
 	});
 }
@@ -558,7 +589,7 @@ function reduceApprove(state: DemoBoardState, card: DemoCard): DemoBoardState {
 /** The board after `action`. Pure: `state` is never changed, and the same inputs give the same board. */
 export function reduceBoard(state: DemoBoardState, action: BoardAction): DemoBoardState {
 	if (action.type === "reset") {
-		return { ...createBoard(state.origin, { feeBp: state.feeBp }), last: { kind: "reset" } };
+		return { ...createBoard(state.origin, { fees: state.fees }), last: { kind: "reset" } };
 	}
 	const card = cardById(state, action.cardId);
 	if (!card) return state;
@@ -642,7 +673,7 @@ export interface DemoFrame {
 }
 
 /** A card's {@link DemoCardView}. */
-export function cardView(card: DemoCard): DemoCardView {
+export function cardView(card: DemoCard, fees: PublicFees | null): DemoCardView {
 	const awaitsApproval = card.status === "in_review" && card.escrow === "held";
 	const tag = fundingTagOf(card);
 	return {
@@ -650,7 +681,7 @@ export function cardView(card: DemoCard): DemoCardView {
 		title: card.title,
 		lane: card.status,
 		stageName: currentStage(card)?.name ?? null,
-		totalMinor: cardTotalMinor(card),
+		totalMinor: cardTotalMinor(card, fees),
 		tag: awaitsApproval || LANE_SAYS.has(tag) ? null : tag,
 		awaitsApproval,
 		assignee: card.assignee,
@@ -661,7 +692,7 @@ export function cardView(card: DemoCard): DemoCardView {
 function frameOf(state: DemoBoardState, beat: DemoBeat | null, paid?: string): DemoFrame {
 	return {
 		cards: state.cards.map((card) => {
-			const view = cardView(card);
+			const view = cardView(card, state.fees);
 			return card.id === paid ? { ...view, tag: "team_paid", awaitsApproval: false } : view;
 		}),
 		needs: fundingNeeded(state),

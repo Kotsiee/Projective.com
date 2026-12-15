@@ -36,7 +36,7 @@ import type { BasketItem, BasketSummary } from "../types/checkout-types.ts";
  * advertises a capability and then refuses it; an account with a single basket has no second list and
  * should simply not be offered one.
  *
- * **No money is computed.** The price is the server's `lineTotal` rendered through {@link Amount}, and
+ * **No money is computed.** The price is the server's `buyerTotal` rendered through {@link Amount}, and
  * the fact line beside the kind counts the line's own quantity through the shared {@link groupNoun} —
  * a count of things, never an arithmetic over figures.
  *
@@ -122,7 +122,7 @@ export function BasketListCard(props: BasketListCardProps): JSX.Element {
 				</Button>
 
 				<p class="bsk-card__price">
-					<Amount value={item.lineTotal} hideOrigin />
+					<Amount value={item.buyerTotal} hideOrigin />
 				</p>
 			</div>
 

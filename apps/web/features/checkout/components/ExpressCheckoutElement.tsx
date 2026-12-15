@@ -22,9 +22,9 @@ import type { MoneyView, ProviderAvailability } from "../types/checkout-types.ts
  * ## Deferred intent: the sheet shows the CHARGE
  *
  * The Element is mounted before any PaymentIntent exists (`mode: "payment"`, `amount`, `currency`),
- * and its amount is the session's `buyerCharge` — the order total in the buyer's own currency through
- * the locked quote, or in the listings' own (Decision #435) — which is what the processor actually
- * takes. The wallet sheet is where the buyer agrees to that amount, so the Element must show the figure
+ * and its amount is the session's `cardCharge` — the order total in the buyer's own currency through
+ * the locked quote, or in the listings' own (Decision #435), raised to the card minimum on a smaller
+ * order (Decision #764) — which is what the processor actually takes. The wallet sheet is where the buyer agrees to that amount, so the Element must show the figure
  * that will be charged, not a converted display total. On `confirm`:
  *
  * 1. `elements.submit()` — the sheet's details are validated.
@@ -52,7 +52,7 @@ export type ExpressStart =
 export interface ExpressCheckoutElementProps {
 	/** The server's offer for the `express` route; absent → no express region at all. */
 	offer: ProviderAvailability | undefined;
-	/** The amount the sheet shows and the processor takes — the session's `buyerCharge`. */
+	/** The amount the sheet shows and the processor takes — the session's `cardCharge`. */
 	charge: MoneyView | null;
 	/** Something unrelated to the route blocks payment (a basket or details blocker). */
 	blocked: boolean;

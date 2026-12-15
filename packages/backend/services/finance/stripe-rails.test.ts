@@ -27,6 +27,7 @@ const PAYMENT: InboundPayment = {
 	lockStatus: "pending",
 	lockError: null,
 	lockedEscrowIds: [],
+	topupRemainderCents: 0,
 	provider: "stripe",
 	providerRef: null,
 	idempotencyKey: "attempt-0001",

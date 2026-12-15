@@ -123,7 +123,7 @@ export function readmeText(
 		...(client
 			? [
 				"  invoices/                 every invoice with a line for this project's escrows, whole",
-				"  money/escrows.json        every escrow held on the project",
+				"  money/escrows.json        every escrow held on the project, with the service fee beside its price",
 				"  money/receipts.json       the card payments that funded them",
 			]
 			: ["  payouts/                  a statement of the payouts on this project to you"]),

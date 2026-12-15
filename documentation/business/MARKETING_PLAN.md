@@ -38,12 +38,18 @@ soon"**. Each flagship episode carries a claims sheet (§5.6). Its rows point at
   figure is hidden below `public_metrics_min_n` (default 10). Amounts print as floors ("At least
   …"), never rounded up. Before the threshold is met we publish no numbers at all, and we never
   publish an estimate.
-- **The fee is "5%", always said with who pays it.** It is taken from the team's payment when a
-  stage is paid out. The client pays the price they see, with nothing on top. Card processing is
-  absorbed by Projective (Decision #531 (A)), and refunds carry no fee. Public copy never says
-  **"flat"**: it is held until legal confirms it against per-payer negotiated rates (#281 (j)).
-  Product sales are different. The seller pays the marketplace commission, 8% down to 6.5% by
-  Standing ([`finance-model.md`](finance-model.md) §1.2).
+- **Two fees, always said with who pays each** (Decision #764,
+  [`finance-model.md`](finance-model.md) §1.1). The team pays a commission when a stage is paid out: 12%
+  of the first £1,000 one client pays it, 10% from £1,000 to £4,000, 8% above, at least £1. The client
+  pays a 3.5% service fee, at most £50 a stage, and it is always inside the price they see. Never print a
+  price to a buyer without it. Card processing is absorbed by Projective (Decision #531 (A)), and a full
+  refund gives the service fee back too. Public copy never says the stage fees are **"flat"**: they fall
+  in steps, and a contract can agree another rate (#281 (j)). Product sales are different. The seller pays
+  8%, at least £1, whatever their Standing, and the buyer pays no service fee
+  ([`finance-model.md`](finance-model.md) §1.2).
+- **A team's total with one client is that team's figure.** No post, case study or screenshot shows a
+  client's side what they have paid a seller in total, or a seller's place in the steps
+  ([`finance-model.md`](finance-model.md) §16.5).
 - **Competitor claims need a sourced, dated citation.** This is an owner ruling under #281. Without
   one, describe the *mechanism* we designed against (hourly billing, pay-to-apply, bought rank) and
   do not name a brand or a figure.
@@ -115,7 +121,7 @@ These are the five contrasts in the brief, each tied to the mechanism that makes
 | **Hourly tracking** and open-ended bills              | Every stage has a negotiated **Hard Budget**, and sessions have a fixed price. Profiles carry no hourly rate. A session sold by the hour is priced per scheduled sitting, never by a timesheet. Execution capacity is never sold.                           | `PRODUCT_SPEC.md` §The Negotiation Logic; [`finance-model.md`](finance-model.md) §1.1, §16.5 | "A fixed price per stage, agreed before work starts."                                                |
 | **"Forever-escrow"**: money nobody can get out        | The **No Forever-Escrow Guarantee**: identity and a verified payout account are required *before* taking paid project work, joining a team or withdrawing (Decision #196). A submission the client ignores is approved automatically after 14 days, with reminders at 7 and 13 (Decision #599). | `PRODUCT_SPEC.md` §Escrow, Wallets & Finance 5                                              | "If a client goes silent, the work is approved after 14 days, with reminders on day 7 and day 13."   |
 | **All-or-nothing risk** on both sides                 | **No hold, no work** (Decision #165): nobody starts until the stage's money is held. **Fair Exit** pays for work under way at a tier derived from progress. The client may raise the tier, never lower it, and the team has 48 hours to contest (Decision #594). | `PRODUCT_SPEC.md` §Ending a Stage Early; [`finance-model.md`](finance-model.md) §3          | "Work only starts once it's paid for. If it stops, Fair Exit decides the least the team has earned." |
-| **High fees**                                         | A 5% fee on stage payouts, taken from the team's payment. The client pays the listed price. Card processing is absorbed. Refunds are fee-free. No plan buys a lower fee.                                                                                    | [`finance-model.md`](finance-model.md) §1.1, §16.4                                          | "A 5% fee, taken from the team's payment. You pay the price you see."                                |
+| **High fees**                                         | The team pays 12% on the first £1,000 from a client, then 10%, then 8% above £4,000. The client pays a 3.5% service fee, at most £50 a stage, inside the price shown. Card processing is absorbed. A full refund returns the service fee. No plan buys a lower fee. | [`finance-model.md`](finance-model.md) §1.1, §16.4                                          | "The longer you work together, the less the team pays. You pay the price you see, fee included."     |
 | **Opaque pay-to-win ranking**                         | **Standing** is earned from delivery data and never bought. Raw earnings and proposal counts never count. There are no public earnings leaderboards. Promoted placement is a separately labelled "Promoted" slot, never rank (Decision #454).               | `PRODUCT_SPEC.md` §Standing, Mastery & Progression; [`finance-model.md`](finance-model.md) §16.3, §16.5 | "Rank is earned. Paid placement is labelled, and it never changes your rank."                        |
 | **Proposal spam**                                     | Proposals are metered (Free 50 a week, Pro 150), refunded when withdrawn, and **never sold à la carte**                                                                                                                                                     | [`finance-model.md`](finance-model.md) §16.2                                                | "You can't buy your way to the top of a shortlist."                                                  |
 
@@ -125,7 +131,7 @@ These are the five contrasts in the brief, each tied to the mechanism that makes
 
 | Pillar                                   | Claim                                                         | Proof points (all shipped; check the claims sheet before use)                                                                                                                                             |
 | :--------------------------------------- | :------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Money moves by rules, not goodwill** | Both sides know, before they agree, how money gets in and out | No hold, no work · Fair Exit floor and 48-hour contest window · 14-day silent-client approval · 7-day clearing, then withdrawal (minimum about £10) · refunds back to the wallet with no fee · processing absorbed |
+| **A. Money moves by rules, not goodwill** | Both sides know, before they agree, how money gets in and out | No hold, no work · Fair Exit floor and 48-hour contest window · 14-day silent-client approval · 7-day clearing (3 to 5 days for higher Standing when the client approves), then withdrawal (minimum about £50, no fee) · full refunds back to the wallet, service fee included · processing absorbed |
 | **B. Teams are first-class**             | A team is a business without the paperwork                    | No incorporation · one application as one unit · automatic splits · team vault · one public page with its own Standing · Invite by `@handle` or email                                                       |
 | **C. Reputation is earned, never bought** | Rank tracks reliability and availability, not spend           | Standing inputs (completion, on-time delivery, client reviews, dispute-free rate, workload reliability, tenure) · volume floors per rung · Discovery Boost for available newcomers · workload-aware ranking |
 
@@ -188,7 +194,7 @@ ruling and its consequence. Seed list:
 | "You can buy a promoted slot. You can't buy rank."                   | #454 promoted ≠ rank            |
 | "Why we'll never sell proposal credits"                              | [`finance-model.md`](finance-model.md) §16.2 |
 | "No leaderboards, no login streaks: designing against the arcade"    | [`finance-model.md`](finance-model.md) §16.5 |
-| "Best sellers pay less commission. The 5% never moves."              | #337 M1, [`finance-model.md`](finance-model.md) §1.2, §16.4 |
+| "Stay with a client and the fee falls: 12%, 10%, 8%."                | #764, [`finance-model.md`](finance-model.md) §1.1, §16.4 |
 | "A team can't go public without showing its work"                    | #720 (two showcase pieces to publish) |
 
 ---

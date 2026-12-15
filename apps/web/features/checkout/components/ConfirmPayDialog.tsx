@@ -5,7 +5,15 @@ import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { RevealHold } from "@projective/ui/utils";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
-import { feeDisclosure, listedReference, PROVIDER_LABEL } from "../core/checkout-model.ts";
+import {
+	BANK_LABEL,
+	cardMinimumNote,
+	feeInCharge,
+	listedReference,
+	payableOn,
+	PROVIDER_LABEL,
+	serviceFeeLine,
+} from "../core/checkout-model.ts";
 import { Amount } from "./Amount.tsx";
 import type { CheckoutSessionContext, SavedCard } from "../types/checkout-types.ts";
 
@@ -57,17 +65,23 @@ function routeLabel(session: CheckoutSessionContext, card: SavedCard | null): st
 		const tail = card.last4 ? ` ending ${card.last4}` : "";
 		return `${PROVIDER_LABEL.card}${tail}`;
 	}
+	if (provider === "card" && session.bankFirst) return BANK_LABEL;
 	return PROVIDER_LABEL[provider];
 }
 
 /** Ask the buyer to commit. */
 export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 	const { open, session, lineCount, card, busy } = props;
-	const fee = feeDisclosure(session.totals);
+	const fee = serviceFeeLine(session.totals);
 	const charge = session.buyerCharge;
+	// Beside an exact charge the fee is exact too; an estimate only where the charge is converted.
+	const feeCharged = feeInCharge(session);
 	const quote = charge?.quote ?? null;
 	const reference = listedReference(session);
-	const payable = charge ?? session.totals.total;
+	// A card or an express wallet is charged at least the platform's card minimum (Decision #764).
+	const byCard = session.provider === "card" || session.provider === "express";
+	const raised = byCard ? cardMinimumNote(session) : null;
+	const payable = payableOn(session, session.provider);
 	const mask = useMaskFigures();
 
 	const footer = (
@@ -152,18 +166,26 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 							</dd>
 						</div>
 					)}
-					<div class="cko-confirm__row">
-						<dt class="cko-confirm__label">{fee.label}</dt>
-						<dd class="cko-confirm__value">
-							<Amount
-								value={session.totals.platformFee}
-								size="micro"
-								tone={fee.charged ? "default" : "muted"}
-								hideOrigin
-							/>
-							<span class="cko-confirm__hint">{fee.note}</span>
-						</dd>
-					</div>
+					{fee && (
+						<div class="cko-confirm__row">
+							<dt class="cko-confirm__label">{fee.label}</dt>
+							<dd class="cko-confirm__value">
+								{feeCharged
+									? <Amount value={feeCharged} size="micro" exact />
+									: <Amount value={fee.amount} size="micro" hideOrigin />}
+								<span class="cko-confirm__hint">{fee.note}</span>
+							</dd>
+						</div>
+					)}
+					{raised && session.cardCharge && (
+						<div class="cko-confirm__row">
+							<dt class="cko-confirm__label">Charged to your card</dt>
+							<dd class="cko-confirm__value">
+								<Amount value={session.cardCharge} size="micro" exact />
+								<span class="cko-confirm__hint">{raised}</span>
+							</dd>
+						</div>
+					)}
 				</dl>
 
 				<p class="cko-confirm__warn">

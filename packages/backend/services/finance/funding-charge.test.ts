@@ -62,6 +62,9 @@ function priced(over: Partial<FxConversionQuote> = {}): PricedQuote {
 	return { ...quote(LOCKED, over), id: null, createdAt: null };
 }
 
+/** A €86.96 stage: its 3.5% service fee is €3.04 (truncated), so the whole hold is €90.00. */
+const HOLD = { minor: 9_000, currency: "EUR", clientFeeMinor: 304 };
+
 interface World {
 	owner?: Partial<ResolvedOwner> | null;
 	billing?: string;
@@ -119,7 +122,7 @@ function chargeIn(world: World, request: Partial<FundingRequest> = {}) {
 	return inWorld(world, async () => ({
 		funding: await fundingChargeFor({
 			payer: { scope: "personal", id: PAYER },
-			listed: { minor: 9_000, currency: "EUR" },
+			listed: HOLD,
 			refTable: "project_stages",
 			refId: STAGE,
 			listedAvailableMinor: 2_000,
@@ -250,7 +253,7 @@ test("#436: only the payer is priced — anyone else, or a failed read, sees the
 	try {
 		const funding = await fundingChargeFor({
 			payer: { scope: "personal", id: PAYER },
-			listed: { minor: 9_000, currency: "EUR" },
+			listed: HOLD,
 			refTable: "project_stages",
 			refId: STAGE,
 		}, ACTOR);
@@ -258,6 +261,48 @@ test("#436: only the payer is priced — anyone else, or a failed read, sees the
 	} finally {
 		setFundingIoForTesting(undefined);
 	}
+});
+
+test("#764: the service fee inside the hold is broken out in the project's currency, with its rule", async () => {
+	for (const world of [{}, { billing: "EUR" }]) {
+		const { funding } = await chargeIn(world);
+		assertEquals([funding.clientFee.minor, funding.clientFee.currency], [304, "EUR"]);
+		assertEquals(
+			funding.clientFeeNote,
+			"3.5% of each stage's price, up to €59 a stage",
+		);
+	}
+	const none = await chargeIn({ billing: "EUR" }, {
+		listed: { minor: 9_000, currency: "EUR", clientFeeMinor: 0 },
+	});
+	assertEquals([none.funding.clientFee.minor, none.funding.clientFeeNote], [0, null]);
+});
+
+test("#764: a card is charged at least the card minimum, in the currency it is charged in", async () => {
+	// Above the minimum, the card takes exactly the charge and nothing is left over.
+	const above = await chargeIn({});
+	assertEquals([above.funding.cardCharge.minor, above.funding.cardCharge.currency], [7_807, "GBP"]);
+	assertEquals(above.funding.cardRemainder, null);
+	// A €10.35 hold (a €10.00 price) in its own currency: the card takes €23.00 and €12.65 stays.
+	const small = { minor: 1_035, currency: "EUR", clientFeeMinor: 35 };
+	const own = await chargeIn({ billing: "EUR" }, { listed: small });
+	assertEquals([own.funding.charge.minor, own.funding.cardCharge.minor], [1_035, 2_300]);
+	assertEquals(
+		[own.funding.cardRemainder?.minor, own.funding.cardRemainder?.currency],
+		[1_265, "EUR"],
+	);
+	// Paid in GBP at £9.00, the pound's own £20.00 minimum applies.
+	const converted = await chargeIn({
+		preview: () => ({ ok: true, quote: priced({ fromMinor: 900, toMinor: 1_035 }) }),
+	}, { listed: small });
+	assertEquals(
+		[converted.funding.cardCharge.minor, converted.funding.cardCharge.currency],
+		[2_000, "GBP"],
+	);
+	assertEquals(
+		[converted.funding.cardRemainder?.minor, converted.funding.cardRemainder?.currency],
+		[1_100, "GBP"],
+	);
 });
 
 test("#730: the payer's commit locks a fresh quote at exactly the figure they confirmed", async () => {

@@ -1,6 +1,4 @@
 import type { ComponentChildren, JSX } from "preact";
-import { PLATFORM_FEE_BP } from "@projective/types/finance";
-import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
 import { WEAVE_PATH, WEAVE_STROKE, WEAVE_TILE } from "@features/explore/core/hero-weave.ts";
 
 /**
@@ -15,7 +13,7 @@ import { WEAVE_PATH, WEAVE_STROKE, WEAVE_TILE } from "@features/explore/core/her
  * the weave and keep the solid ground.
  *
  * Copy holds to PRODUCT_SPEC §7: a plan raises limits and unlocks tools, never Standing, reviews or
- * capacity, and the service fee is the same on every plan.
+ * capacity, and the fees are the same on every plan.
  */
 export interface PricingHeroProps {
 	/** The return notice (`InlineNotice`), when there is one. */
@@ -51,14 +49,13 @@ function HeroWeave(): JSX.Element {
 }
 
 export function PricingHero({ notice, bare = false }: PricingHeroProps): JSX.Element {
-	const fee = formatFeePercent(PLATFORM_FEE_BP);
 	return (
 		<header class="pricing-hero">
 			{bare ? null : <HeroWeave />}
 			<div class="pricing-hero__body">
 				<p class="pricing-hero__eyebrow">Pricing</p>
 				<h1 class="pricing-hero__title">
-					{bare ? "Pricing" : `More room to grow. The same ${fee} fee on every plan.`}
+					{bare ? "Pricing" : "More room to grow. The same fees on every plan."}
 				</h1>
 				{bare ? null : (
 					<p class="pricing-hero__lede">

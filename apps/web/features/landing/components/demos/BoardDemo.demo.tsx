@@ -39,6 +39,7 @@ import {
 	moveLabel,
 	refusalText,
 	stepCounter,
+	walletShown,
 } from "@features/landing/core/demos/board-demo.ts";
 import { BoardBar, BoardPicture } from "./BoardPicture.tsx";
 import { BoardTicket } from "./BoardTicket.tsx";
@@ -194,8 +195,8 @@ function MoveMenu({ cardId, title, targets, onMove }: MoveMenuProps): JSX.Elemen
  * `reduceBoard`, so a lane refuses exactly what the model refuses and the host's live region says
  * what happened; a control that disappears with its move hands focus to the card it moved.
  */
-function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
-	const board = useSignal<DemoBoardState>(createBoard(DEMO_BOARD, { feeBp }));
+function LiveBoard({ fees, resetSignal, announce }: DemoProps): JSX.Element {
+	const board = useSignal<DemoBoardState>(createBoard(DEMO_BOARD, { fees }));
 	const nudges = useSignal(0);
 	const lane = useSignal(READY_LANE);
 	const drag = useSignal(globalThis.matchMedia?.(DRAG_QUERY).matches ?? false);
@@ -213,7 +214,7 @@ function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 	useEffect(() => {
 		if (lastReset.current === resetSignal) return;
 		lastReset.current = resetSignal;
-		board.value = createBoard(DEMO_BOARD, { feeBp });
+		board.value = createBoard(DEMO_BOARD, { fees });
 		lane.value = READY_LANE;
 	}, [resetSignal]);
 
@@ -230,7 +231,7 @@ function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 			const moved = cardById(next, outcome.cardId);
 			if (moved) {
 				lane.value = BOARD_LANES.indexOf(moved.status);
-				if (holding) refocus(moved.id, cardLabel(cardView(moved), next.currency));
+				if (holding) refocus(moved.id, cardLabel(cardView(moved, next.fees), next.currency));
 			}
 		}
 		const message = boardAnnouncement(next);
@@ -253,7 +254,7 @@ function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 	};
 
 	const state = board.value;
-	const views = state.cards.map(cardView);
+	const views = state.cards.map((card) => cardView(card, state.fees));
 	const lead = moneyLead(state);
 	const beat = beatOf(state);
 	const refused = state.last?.kind === "refused" ? state.last.cardId : null;
@@ -261,7 +262,7 @@ function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 
 	return (
 		<div class="lp-board-demo" ref={root}>
-			<BoardBar title={state.title} walletMinor={state.walletMinor} currency={state.currency} />
+			<BoardBar title={state.title} walletMinor={walletShown(state)} currency={state.currency} />
 			<div class="lp-board-demo__status">
 				{notice
 					? (
@@ -399,8 +400,8 @@ function LiveBoard({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
  * six labelled stills — "Step {n} of 6", the frame's caption, the board as it stands — with
  * Previous step and Next step. Nothing plays by itself; each step is announced.
  */
-function BoardFrames({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
-	const steps = useMemo(() => boardFrames(feeBp), [feeBp]);
+function BoardFrames({ fees, resetSignal, announce }: DemoProps): JSX.Element {
+	const steps = useMemo(() => boardFrames(fees), [fees]);
 	const index = useSignal(0);
 	const lastReset = useRef(resetSignal);
 

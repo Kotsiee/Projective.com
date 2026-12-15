@@ -23,6 +23,7 @@ import {
 import type { StageCapacity, StageDependency, StageSetup } from "../../types/projects-types.ts";
 import { setupReveal } from "../../core/setup-state.ts";
 import { stageReshapeEpoch } from "../../core/setup-store.ts";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
 import { prepaidPriceHint } from "../../core/funding-ui.ts";
 import { Disclosure, Field, FieldGroup, PairRow } from "./setup-primitives.tsx";
@@ -153,7 +154,11 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 	// A frozen price is not an unfinished one, so the gate stands down rather than accusing a field the
 	// owner is forbidden to complete. Unlocked, this is the original verdict unchanged.
 	const price = useFieldValidation({
-		problem: priced || props.priceLocked || props.personal ? null : `Give this ${itemLabel} a price.`,
+		problem: props.priceLocked || props.personal
+			? null
+			: priced
+			? belowMinimumNote(stage.unitPriceCents, currency, session ? "booking" : itemLabel)
+			: `Give this ${itemLabel} a price.`,
 		reveal: setupReveal,
 		problemStatus: "gate",
 	});

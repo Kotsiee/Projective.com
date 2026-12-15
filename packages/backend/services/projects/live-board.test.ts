@@ -702,7 +702,8 @@ test("fetchBoardPage reads each stage's intensity and due date, a fixed stage at
 		// Price scale: 10,000 × 1.5 · 20,000 × 0.75 · the fixed stage's one price.
 		assertEquals(card.stages.map((s) => s.costCents), [15000, 15000, 30000]);
 		assertEquals(card.intensity, "standard");
-		assertEquals(card.funding?.amountMinor ?? null, 15000);
+		// The client's hold for stage one: its 15,000 with their 3.5% service fee (525) beside it.
+		assertEquals(card.funding?.amountMinor ?? null, 15525);
 	});
 });
 
@@ -727,8 +728,9 @@ test("fetchBoardPage prices every stage at its own rate: a ticket's own price is
 		const prices = card.stages.map((s) => [s.unitPriceCents, s.costCents]);
 		assertEquals(prices, [[10000, 10000], [20000, 20000]]);
 		assertEquals(card.budgetCents, 30000);
-		// The funding line quotes the hold: stage one's own 10,000, not the ticket's 50,000.
-		assertEquals(card.funding?.amountMinor ?? null, 10000);
+		// The funding line quotes the hold: stage one's own 10,000 (not the ticket's 50,000) with the
+		// client's 3.5% service fee beside it.
+		assertEquals(card.funding?.amountMinor ?? null, 10350);
 	});
 });
 
@@ -772,6 +774,30 @@ test("a provider is handed only paid tickets in stages they are onboarded to", a
 		assertEquals(page.cards.map((c) => c.id), [T1]);
 		assertEquals(page.total, 1);
 	});
+});
+
+test("the same ticket's funding line is the whole hold to the client and the price to the provider", async () => {
+	const dated = ticket(T1, {
+		current_stage_id: S1,
+		current_assignee_id: FREELANCER_ID,
+		status: "in_progress",
+		payment_status: "escrow_funded",
+		required_stages: [{ stage_id: S1, order: 0, due_at: "2026-11-20" }],
+		due_date: "2026-11-20T00:00:00+00:00",
+	});
+	const read = async (viewer: typeof OWNER, bonuses: boolean) =>
+		await withPostgrest(
+			boardRoutes({
+				"projects.projects": [{ ...PROJECT_ROW, allow_deadline_bonuses: bonuses }],
+				"projects.tickets": [dated],
+			}),
+			async () =>
+				(await fetchBoardPage(viewer, { projectId: SLUG }))?.cards.find((c) => c.id === T1)?.funding
+					?.amountMinor ?? null,
+		);
+	// Stage one is £100.00: £3.50 of service fee, and a 10% deadline bonus that carries no fee.
+	assertEquals([await read(OWNER, false), await read(PROVIDER, false)], [10350, 10000]);
+	assertEquals([await read(OWNER, true), await read(PROVIDER, true)], [11350, 10000]);
 });
 
 test("a provider whose assignment was declined or is pending funding is not onboarded by it", async () => {

@@ -145,7 +145,7 @@ mutation flows through a `SECURITY DEFINER` function.
 | `finance.subscriptions`             | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer / service only (Stripe webhook owns the lifecycle).         |
 | `finance.subscription_events`       | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer / service only.                                             |
 | `finance.entitlement_grants`        | `fn_owner_visible(subject_type, subject_id)`.                                      | Service-role only (a grant is an admin act).                        |
-| `finance.standing_commission_tiers` | `USING (true)` — the earned taper is a public promise.                             | Service-role only.                                                  |
+| `finance.standing_commission_tiers` | `USING (true)` — the published commission, one rate at every rung.                 | Service-role only.                                                  |
 
 **A guest reads the catalogue through one door, not a table grant** (SBP S1, audit L13). The
 three plan reads above are `TO authenticated`, and `00002520` grants `SELECT` on `finance.plans`,
@@ -158,8 +158,8 @@ no Stripe Price and nothing about a subscription, grant or subject, granted `EXE
 | `finance.allowance_periods`         | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer only — via `fn_current_allowance` / `fn_consume_allowance`. |
 | `finance.allowance_ledger`          | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer only (append-only).                                         |
 
-> **Why the catalogue and the taper are world-readable.** They are the platform's published terms. A
-> freelancer deciding whether a rung is worth chasing, or whether Pro is worth £12.99, has to be
+> **Why the catalogue and the commission rows are world-readable.** They are the platform's published
+> terms. A freelancer deciding what a sale costs them, or whether Pro is worth £12.99, has to be
 > able to read the exact numbers — hiding them would undercut the "earn it or accelerate it" promise
 > the whole system rests on.
 
@@ -223,6 +223,7 @@ policy — except `buyer_details`, the buyer's own form.
 | `finance.orders`                  | `fn_owner_visible(owner_type, owner_id)` — the buyer, or the members of the buying entity | — |
 | `finance.order_lines`             | `EXISTS` over its order (runs under the order's policy)                                   | — |
 | `finance.tax_calculations`        | none — no client reads it (Decision #490, CK4)                                            | — (service role only: `record_tax_calculation`; read by `tax_calculation_for` and, as its owner, `place_wallet_order`) |
+| `finance.client_seller_totals`    | "Sellers view their own client totals": `seller_id = auth.uid() OR org.is_active_team_member(seller_id) OR security.is_admin()` — the seller's own figure, never the client's or the public's (Decision #764) | — (the release and recovery definers only: `fn_charge_escrow_fee`, `fn_return_released_share`; SELECT to `authenticated`, ALL to `service_role`) |
 | `finance.fee_taxes`               | none — no client reads it (LEGAL LG8, Decision #649)                                         | — (the `00001270` doors only; an owner reads their own through `get_fee_statement`) |
 | `finance.invoices`                | admin, the issuer (`issue_from_profile` is a user **or** team id — both tested), or a member of `issue_to_business_id` | — |
 | `finance.invoice_line_items`      | `EXISTS` over its invoice                                                                  | — |
@@ -270,8 +271,8 @@ wallet with any amount. So (`00002510`):
   (`ALTER DEFAULT PRIVILEGES`). The service role keeps them all. The one `anon` door is
   `finance.get_public_plan_catalogue()`, the public price list (above).
 - **The primitives are stated per function as well** — `fn_wallet_credit`, `fn_wallet_debit`, the
-  three escrow hold/release/refund functions, `fn_fair_exit_release`, `fn_split_team_payout` (now the
-  5-arg signature), `fn_generate_consolidated_invoice`, `fn_check_spending_limit` (and, until it was
+  three escrow hold/release/refund functions, `fn_fair_exit_release`, `fn_split_team_payout`,
+  `fn_generate_consolidated_invoice`, `fn_check_spending_limit` (and, until it was
   removed 2026-09-28, `fn_seed_business_wallet`), and the business spend gate's internals —
   `fn_business_threshold`, `fn_assert_business_spend`, `fn_close_spend_cover`,
   `fn_redeem_spend_approval`, `fn_business_envelopes` (BB3 / BB4 / BB9; revoked from `PUBLIC`, `anon`
@@ -279,6 +280,15 @@ wallet with any amount. So (`00002510`):
   M5 (e)) — so no
   client role can be found holding one even if a broad grant lands later. Every SQL caller of them is
   `SECURITY DEFINER`, so revoking them changed nothing that worked.
+- **The commission, service fee and minimum functions are internal** (Decision #764) —
+  `fn_client_fee_minor`, `fn_client_fee_earned`, `fn_min_stage_price_minor`, `fn_assert_min_stage_price`,
+  `fn_min_card_payment_minor`, `fn_assert_min_card_payment`, `fn_negotiated_platform_fee_bp`,
+  `fn_sale_commission_minor`, `fn_fee_terms`, `fn_stage_fee_minor`, `fn_stage_fee_bp`, `fn_fee_position`,
+  `fn_charge_escrow_fee`, `fn_lock_fee_positions`, `fn_return_released_share`, `fn_escrow_split_quote`,
+  `fn_fair_exit_split`, `fn_escrow_returned`, `fn_clearing_days`, `fn_wallet_closing` and
+  `tg_escrow_client_fee_exit` are revoked from `PUBLIC`, `anon` and `authenticated`: a negotiated rate
+  and a client's total with a seller are commercial terms. `fn_open_client_approval` and
+  `fn_close_client_approval` are revoked from `service_role` too, so no job can open a client's Approve.
 - **`fn_reconcile_wallets` is service-role only** (Decision #186) — it reads every wallet's figures
   and writes `ops.log_entries`; `PUBLIC`, `anon` and `authenticated` are revoked explicitly. The
   trigger function `fn_transactions_append_only` is revoked from the client roles too.

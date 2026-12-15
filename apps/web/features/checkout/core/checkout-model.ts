@@ -18,10 +18,8 @@ import type {
  *
  * No state, no DOM, no fetch, and — the rule this module exists to keep provable — **no money
  * arithmetic**. Every figure the surface shows arrives as a server-computed `MoneyView` and is
- * rendered by its `display` string; nothing here sums, discounts, converts or formats one. The single
- * numeric derivation in the file is {@link feeRateLabel}, which turns the SSOT's `platformFeeBp` into
- * a percentage LABEL — a rate, not an amount, and the reason `CheckoutTotals` carries the basis points
- * beside the money in the first place.
+ * rendered by its `display` string; nothing here sums, discounts, converts or formats one, and the
+ * service fee's own rule arrives in words with it (`CheckoutTotals.clientFeeNote`).
  *
  * Companion to `basket-model.ts`: that module owns the URL ⇄ context mapping and the one deep-link
  * resolver; this one owns what a checkout LINE means and what still stands between the buyer and a
@@ -36,6 +34,9 @@ export const PROVIDER_LABEL: Record<PaymentProvider, string> = {
 	express: "Express checkout",
 	invoice: "Invoice",
 };
+
+/** The name of the bank route, which is the `card` provider with no saved card (see {@link PaymentMethodId}). */
+export const BANK_LABEL = "Pay by Bank, or a new card";
 
 /*
  * `PROVIDER_NOTE` — a one-line explanation per route — is gone with the six-row radio list it
@@ -72,17 +73,23 @@ export function isSelectableRoute(provider: PaymentProvider | null): boolean {
  * payload and the route gates are expressed in; this is the projection of it that the UI selects on,
  * which is what makes "either the wallet or a card, never both" true by construction rather than by
  * two components remembering to clear each other.
+ *
+ * `bank` is the card route with no saved card: the processor's own form collects the payment, with Pay
+ * by Bank first. It is offered only where the session says so (`bankFirst`); elsewhere the card route
+ * with no card is a choice still to be made.
  */
-export type PaymentMethodId = "wallet" | "invoice" | `card:${string}`;
+export type PaymentMethodId = "wallet" | "invoice" | "bank" | `card:${string}`;
 
 /** The instrument currently selected, or `null` when the pair does not name one. */
 export function methodIdOf(
 	provider: PaymentProvider | null,
 	cardId: string | null,
+	bankFirst = false,
 ): PaymentMethodId | null {
 	if (provider === "wallet") return "wallet";
 	if (provider === "invoice") return "invoice";
 	if (provider === "card" && cardId) return `card:${cardId}`;
+	if (provider === "card" && bankFirst) return "bank";
 	return null;
 }
 
@@ -91,6 +98,7 @@ export function routeOfMethod(id: PaymentMethodId): {
 	provider: PaymentProvider;
 	cardId: string | null;
 } {
+	if (id === "bank") return { provider: "card", cardId: null };
 	return id === "wallet" || id === "invoice"
 		? { provider: id, cardId: null }
 		: { provider: "card", cardId: id.slice("card:".length) };
@@ -368,6 +376,8 @@ export function routeGatesFor(
 	}
 
 	if (provider === "card") {
+		// With Pay by Bank on offer, no saved card means the processor's form collects the payment.
+		if (!cardId && session.bankFirst) return [];
 		if (!cardId) {
 			const message = session.savedCards.some((entry) => !entry.isExpired)
 				? "Choose a card to pay with."
@@ -395,49 +405,57 @@ export function routeGatesFor(
 }
 // #endregion
 
-// #region Fee disclosure
-/** How the platform fee must be PRESENTED, which differs by who actually bears it. */
-export interface FeeDisclosure {
+// #region Service fee
+/** The client's service fee as a line of an order's breakdown. Its amount is inside the total. */
+export interface ServiceFeeLine {
 	label: string;
-	/** The sentence that keeps the figure honest; always rendered beside the amount. */
+	/** How it is worked out; always rendered beside the amount. */
 	note: string;
-	/** Whether this amount is part of what the buyer pays. */
-	charged: boolean;
+	amount: MoneyView;
+}
+
+/** The service fee line, or `null` when the order is products only and carries none. */
+export function serviceFeeLine(
+	totals: Pick<CheckoutTotals, "clientFee" | "clientFeeNote">,
+): ServiceFeeLine | null {
+	return totals.clientFee.minor > 0
+		? { label: "Service fee", note: totals.clientFeeNote ?? "", amount: totals.clientFee }
+		: null;
 }
 
 /**
- * The percentage label for a basis-point rate: `500` → `"5%"`, `250` → `"2.5%"`.
- *
- * A rate, not an amount — the one number this module derives, and the reason
- * {@link CheckoutTotals.platformFeeBp} travels beside the money at all.
+ * What pressing pay charges on the chosen route: the session's exact charge, raised to the card minimum
+ * on a card or an express wallet. The display total stands in only when no single charge exists.
  */
-export function feeRateLabel(bp: number): string {
-	const pct = bp / 100;
-	return `${Number.isInteger(pct) ? pct : Number(pct.toFixed(2))}%`;
+export function payableOn(
+	session: Pick<CheckoutSessionContext, "buyerCharge" | "cardCharge" | "cardRemainder" | "totals">,
+	provider: PaymentProvider | null,
+): MoneyView {
+	const raised = (provider === "card" || provider === "express") && session.cardRemainder
+		? session.cardCharge
+		: null;
+	return raised ?? session.buyerCharge ?? session.totals.total;
 }
 
 /**
- * Present the platform fee according to `platformFeeMode`.
- *
- * Under the platform's documented default, `seller_deducted`, the fee comes out of the seller's
- * release and is **not added to the buyer's total** — so it is disclosure, not a line the buyer pays,
- * and rendering it as an addition would misstate the price by the fee. Under `buyer_added` it is
- * genuinely part of the total and is labelled as such. Getting this backwards is the single most
- * expensive mistake this surface can make, which is why the branch lives in one function.
+ * The service fee inside the session's exact charge, in the charge's own currency, so the two read as one
+ * sum beside each other; `null` when the charge is converted, where the fee's share of it is an estimate.
  */
-export function feeDisclosure(totals: CheckoutTotals): FeeDisclosure {
-	const rate = feeRateLabel(totals.platformFeeBp);
-	return totals.platformFeeMode === "buyer_added"
-		? {
-			label: `Platform service fee (${rate})`,
-			note: "Included in the total below.",
-			charged: true,
-		}
-		: {
-			label: `Platform service fee (${rate})`,
-			note: "Paid by the seller out of their earnings. It is not added to your total.",
-			charged: false,
-		};
+export function feeInCharge(
+	session: Pick<CheckoutSessionContext, "buyerCharge" | "originTotals">,
+): MoneyView | null {
+	const origin = session.originTotals;
+	return origin && session.buyerCharge?.currency === origin.currency ? origin.clientFee : null;
+}
+
+/** What a card is charged above the order, in one sentence; `null` when it is charged the order alone. */
+export function cardMinimumNote(
+	session: Pick<CheckoutSessionContext, "cardCharge" | "cardRemainder">,
+): string | null {
+	const { cardCharge, cardRemainder } = session;
+	return cardCharge && cardRemainder
+		? `The smallest card payment is ${cardCharge.display}. ${cardRemainder.display} of it stays in your Projective wallet.`
+		: null;
 }
 
 /**

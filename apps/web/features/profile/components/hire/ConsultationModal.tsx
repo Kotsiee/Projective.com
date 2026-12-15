@@ -6,6 +6,7 @@ import { Dialog, Message } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { formatMoney } from "@projective/types/finance";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import type {
 	CallType,
 	ConferencingProvider,
@@ -336,7 +337,7 @@ export default function ConsultationModal(
 	const paid = callType.value === "paid";
 	const duration = callDuration(offer, callType.value);
 	const rate = paid && offer.feeAmountMinor !== null && offer.feeCurrency
-		? mask(formatMoney(offer.feeAmountMinor, offer.feeCurrency))
+		? mask(formatMoney(buyerTotalFor(offer.feeAmountMinor, offer.feeCurrency), offer.feeCurrency))
 		: "Free";
 	const hour12 = (() => {
 		try {
@@ -353,7 +354,7 @@ export default function ConsultationModal(
 			<div class="pf-consult__rate">
 				<span class="pf-consult__ratefigure">{rate}</span>
 				<span class="pf-consult__ratemeta">
-					{duration} min {paid ? "consultation" : "intro call"}
+					{duration} min {paid ? "consultation, service fee included" : "intro call"}
 					{chosen.value && (
 						<>
 							<span class="pf-split__dot" aria-hidden="true">·</span>
@@ -423,10 +424,15 @@ export default function ConsultationModal(
 									{
 										value: "paid",
 										label: "Paid consultation",
-										// The fee stays a masked string here until WP7 moves option figures onto MoneyView.
+										// What the caller pays, the service fee included. It stays a masked string here until WP7 moves option figures onto MoneyView.
 										description: `${offer.paidDurationMinutes} min · ${
 											offer.feeAmountMinor !== null && offer.feeCurrency
-												? mask(formatMoney(offer.feeAmountMinor, offer.feeCurrency))
+												? mask(
+													formatMoney(
+														buyerTotalFor(offer.feeAmountMinor, offer.feeCurrency),
+														offer.feeCurrency,
+													),
+												)
 												: "Priced on request"
 										}`,
 									},

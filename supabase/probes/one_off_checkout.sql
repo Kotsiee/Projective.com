@@ -8,8 +8,8 @@
 --      target date, a short key and a signed-out caller.
 --   4. A One-Off funded for milestone 1: the seller owns it, the buyer is its client, one stage per
 --      milestone with the seller's seat and room, one master ticket over every milestone due on the
---      target date, ONE held escrow on milestone 1 at its price, the wallet debited by exactly that,
---      the project active.
+--      target date, ONE held escrow on milestone 1 at its price and its service fee, the wallet debited
+--      by exactly that, the project active.
 --   4b. A bonus the buyer added (Decision #468 (B), FBP DB13b): each funded milestone holds 10% of its
 --      price beside it, judged against the target date, and the buyer is charged exactly the holds.
 --      Without it (case 4) a target date is still the due date and turns no bonus terms on.
@@ -21,6 +21,9 @@
 --      business_one_off_checkout.sql).
 --   9. Conservation (finance.v_conservation_identity, FBP DB16): every purchase and refusal above
 --      leaves each currency's imbalance where it was, measured after each of the fixture's own moves.
+--
+-- Each escrow holds its price and the client's service fee, 3.5% of that price and at most 64.00 USD
+-- (Decision #764): 120000 + 4200 = 124200, 80000 + 2800 = 82800, the Task 190000 + 6400 = 196400.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -300,18 +303,18 @@ BEGIN
          WHERE ps.project_id = v_project) <> 1
        OR NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_ticket.id AND e.project_stage_id = v_first
                        AND e.status = 'held' AND e.amount_cents = 120000 AND e.payer_user_id = v_buyer
-                       AND e.deadline_bonus_cents = 0)
+                       AND e.client_fee_cents = 4200 AND e.deadline_bonus_cents = 0)
        OR (v_out->>'escrow_id')::uuid IS DISTINCT FROM
           (SELECT e.id FROM finance.escrows e WHERE e.ticket_id = v_ticket.id AND e.status = 'held') THEN
         RAISE EXCEPTION 'FAIL 4 escrows %', (SELECT jsonb_agg(to_jsonb(e)) FROM finance.escrows e WHERE e.ticket_id = v_ticket.id);
     END IF;
-    IF pg_temp.balance(v_buyer) <> v_b0 - 120000 THEN
-        RAISE EXCEPTION 'FAIL 4 wallet moved % (expected -120000)', pg_temp.balance(v_buyer) - v_b0;
+    IF pg_temp.balance(v_buyer) <> v_b0 - 124200 THEN
+        RAISE EXCEPTION 'FAIL 4 wallet moved % (expected -124200)', pg_temp.balance(v_buyer) - v_b0;
     END IF;
     IF (SELECT intake_answers FROM projects.service_instantiations WHERE project_id = v_project) <> '{}'::jsonb THEN
         RAISE EXCEPTION 'FAIL 4 an answer to no question was kept';
     END IF;
-    RAISE NOTICE 'PASS 4 one escrow held on milestone 1 at 120000 from the buyer, no bonus, wallet -120000';
+    RAISE NOTICE 'PASS 4 one escrow held on milestone 1 at 120000 + 4200 from the buyer, no bonus, wallet -124200';
 END $$;
 -- #endregion
 
@@ -338,7 +341,7 @@ BEGIN
 
     PERFORM pg_temp.act(v_buyer);
     v_b0 := pg_temp.balance(v_buyer);
-    v_want := 120000 + 80000 * (v_n - 1) + v_bonus;
+    v_want := 124200 + 82800 * (v_n - 1) + v_bonus;
     v_out := marketplace.fn_buy_scoped_service(v_oneoff, 'Everything, with a bonus for the date.', '{}',
         current_date + 30, true, 'probe-db13b-4b', NULL, true);
     v_ticket := (v_out->>'ticket_id')::uuid;
@@ -346,7 +349,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL 4b the bonus the buyer added did not turn the terms on';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'held'
-                    AND e.amount_cents = 120000 AND e.deadline_bonus_cents = 12000
+                    AND e.amount_cents = 120000 AND e.deadline_bonus_cents = 12000 AND e.client_fee_cents = 4200
                     AND e.bonus_deadline_at = (current_date + 31)::timestamp AT TIME ZONE 'UTC')
        OR (SELECT count(*) FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'reserved'
             AND e.deadline_bonus_cents = 8000 AND e.amount_cents = 80000) <> v_n - 1 THEN
@@ -380,15 +383,15 @@ BEGIN
     IF (SELECT count(*) FROM finance.escrows WHERE ticket_id = v_ticket AND status = 'held') <> 1
        OR (SELECT count(*) FROM finance.escrows WHERE ticket_id = v_ticket AND status = 'reserved') <> v_n - 1
        OR jsonb_array_length(v_out->'reserved_stage_ids') <> v_n - 1
-       OR (v_out->>'amount_cents')::bigint <> 120000 + 80000 * (v_n - 1)
-       OR pg_temp.balance(v_buyer) <> v_b0 - (120000 + 80000 * (v_n - 1)) THEN
+       OR (v_out->>'amount_cents')::bigint <> 124200 + 82800 * (v_n - 1)
+       OR pg_temp.balance(v_buyer) <> v_b0 - (124200 + 82800 * (v_n - 1)) THEN
         RAISE EXCEPTION 'FAIL 5 prepay: %, escrows %', v_out,
             (SELECT jsonb_agg(jsonb_build_object('status', e.status, 'amount', e.amount_cents)) FROM finance.escrows e WHERE e.ticket_id = v_ticket);
     END IF;
     IF (SELECT allow_deadline_bonuses FROM projects.projects WHERE id = (v_out->>'project_id')::uuid) THEN
         RAISE EXCEPTION 'FAIL 5 bonus terms on with no target date';
     END IF;
-    RAISE NOTICE 'PASS 5 whole project: milestone 1 held, % reserved, wallet -%', v_n - 1, 120000 + 80000 * (v_n - 1);
+    RAISE NOTICE 'PASS 5 whole project: milestone 1 held, % reserved, wallet -%', v_n - 1, 124200 + 82800 * (v_n - 1);
 END $$;
 -- #endregion
 
@@ -410,11 +413,11 @@ BEGIN
        OR (SELECT count(*) FROM projects.project_stages WHERE project_id = v_p.id) <> 1
        OR (SELECT due_date FROM projects.tickets WHERE id = (v_out->>'ticket_id')::uuid) IS NOT NULL
        OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = (v_out->>'ticket_id')::uuid
-                       AND status = 'held' AND amount_cents = 190000)
-       OR pg_temp.balance(v_buyer) <> v_b0 - 190000 THEN
+                       AND status = 'held' AND amount_cents = 190000 AND client_fee_cents = 6400)
+       OR pg_temp.balance(v_buyer) <> v_b0 - 196400 THEN
         RAISE EXCEPTION 'FAIL 6 Task %', to_jsonb(v_p) - 'description';
     END IF;
-    RAISE NOTICE 'PASS 6 a Task: one stage, single_task, held at 190000, no due date, no bonus terms';
+    RAISE NOTICE 'PASS 6 a Task: one stage, single_task, held at 190000 + 6400 (the fee''s cap), no due date, no bonus terms';
 END $$;
 -- #endregion
 
@@ -501,7 +504,7 @@ BEGIN
     SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
     v_b0 := pg_temp.balance(v_buyer);
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-        jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8a', 120000);
+        jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8a', 124200);
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
     IF v_ol.project_id IS NULL OR v_ol.escrow_id IS NULL OR v_ol.ticket_id IS NULL OR v_ol.stage_id IS NULL
        OR v_ol.fulfilment <> 'engagement' OR v_ol.line_total_minor <> 120000 OR v_ol.intake_answers <> '{}'::jsonb
@@ -511,16 +514,16 @@ BEGIN
                        AND p.client_user_id = v_buyer AND p.owner_user_id = current_setting('probe.seller')::uuid)
        OR (SELECT due_date::date FROM projects.tickets WHERE id = v_ol.ticket_id) <> current_date + 21
        OR (SELECT purchased_at FROM finance.basket_items WHERE id = v_line) IS NULL
-       OR (v_out ->> 'charged_minor')::bigint <> 120000
-       OR pg_temp.balance(v_buyer) <> v_b0 - 120000 THEN
+       OR v_ol.client_fee_minor <> 4200 OR (v_out ->> 'charged_minor')::bigint <> 124200
+       OR pg_temp.balance(v_buyer) <> v_b0 - 124200 THEN
         RAISE EXCEPTION 'FAIL 8 order line %', to_jsonb(v_ol);
     END IF;
-    RAISE NOTICE 'PASS 8 order % charged 120000: its line links project, ticket, milestone 1 and the held escrow', v_out ->> 'reference';
+    RAISE NOTICE 'PASS 8 order % charged 124200: its line links project, ticket, milestone 1 and the held escrow', v_out ->> 'reference';
 
     -- A replayed key answers with the same order and creates nothing more.
     SELECT count(*) INTO v_projects FROM projects.projects WHERE source_blueprint_id = v_oneoff;
     v_again := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-        jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8a', 120000);
+        jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8a', 124200);
     IF NOT (v_again ->> 'replayed')::boolean OR v_again ->> 'order_id' <> v_out ->> 'order_id'
        OR (SELECT count(*) FROM projects.projects WHERE source_blueprint_id = v_oneoff) <> v_projects THEN
         RAISE EXCEPTION 'FAIL 8 replay %', v_again;
@@ -531,7 +534,7 @@ BEGIN
     v_line := pg_temp.scoped_line(v_owner_type, v_buyer, v_oneoff, 'one_off_service', '{"fundingScope": "whole_project"}');
     SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-        jsonb_build_object(v_line::text, 120000 + 80000 * (v_n - 1)), NULL, 'probe-lv2-8b', 120000 + 80000 * (v_n - 1));
+        jsonb_build_object(v_line::text, 120000 + 80000 * (v_n - 1)), NULL, 'probe-lv2-8b', 124200 + 82800 * (v_n - 1));
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
     IF v_ol.subtitle <> 'Every milestone funded'
        OR (SELECT count(*) FROM finance.escrows WHERE ticket_id = v_ol.ticket_id AND status = 'reserved') <> v_n - 1 THEN
@@ -546,20 +549,20 @@ BEGIN
     SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
     BEGIN
         PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-            jsonb_build_object(v_line::text, 120000), NULL, 'probe-db13b-8x', 120000);
+            jsonb_build_object(v_line::text, 120000), NULL, 'probe-db13b-8x', 124200);
         RAISE EXCEPTION 'FAIL 8 a bonus line was charged without its bonus';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS 8 a bonus line priced without its bonus is refused PC409';
     END;
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-        jsonb_build_object(v_line::text, 132000), NULL, 'probe-db13b-8y', 132000);
+        jsonb_build_object(v_line::text, 132000), NULL, 'probe-db13b-8y', 136200);
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
-    IF v_ol.line_total_minor <> 132000 OR (v_out ->> 'charged_minor')::bigint <> 132000
+    IF v_ol.line_total_minor <> 132000 OR (v_out ->> 'charged_minor')::bigint <> 136200
        OR NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.amount_cents = 120000
                        AND e.deadline_bonus_cents = 12000 AND e.bonus_deadline_at IS NOT NULL) THEN
         RAISE EXCEPTION 'FAIL 8 bonus order line %', to_jsonb(v_ol);
     END IF;
-    RAISE NOTICE 'PASS 8 a bonus line charges 132000: the escrow holds 120000 and its 12000 bonus';
+    RAISE NOTICE 'PASS 8 a bonus line charges 136200: the escrow holds 120000, its 12000 bonus and the 4200 fee on the price alone';
 
     -- Refusals leave nothing: a moved price, a promo beside the line, a past target date.
     SELECT count(*) INTO v_projects FROM projects.projects;
@@ -568,7 +571,7 @@ BEGIN
     SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
     BEGIN
         PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-            jsonb_build_object(v_line::text, 100000), NULL, 'probe-lv2-8c', 100000);
+            jsonb_build_object(v_line::text, 100000), NULL, 'probe-lv2-8c', 103500);
         RAISE EXCEPTION 'FAIL 8 a moved price was charged';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS 8 a moved price refused PC409 (%)', SQLERRM;
@@ -577,7 +580,7 @@ BEGIN
      WHERE id = v_line;
     BEGIN
         PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-            jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8d', 120000);
+            jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8d', 124200);
         RAISE EXCEPTION 'FAIL 8 a past target date was accepted';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS 8 a past target date refused PC409 (%)', SQLERRM;
@@ -594,7 +597,7 @@ BEGIN
     v_line := pg_temp.scoped_line(v_owner_type, v_buyer, current_setting('probe.task')::uuid, 'single_service_task', '{}');
     SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-        jsonb_build_object(v_line::text, 190000), NULL, 'probe-lv2-8f', 190000);
+        jsonb_build_object(v_line::text, 190000), NULL, 'probe-lv2-8f', 196400);
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
     IF v_ol.project_id IS NULL OR v_ol.escrow_id IS NULL OR v_ol.line_total_minor <> 190000
        OR (SELECT structure_variation FROM projects.projects WHERE id = v_ol.project_id) <> 'single_task' THEN

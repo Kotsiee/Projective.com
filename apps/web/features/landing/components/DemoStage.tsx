@@ -1,10 +1,12 @@
 import type { JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import type { DemoId } from "@features/landing/core/demos/demo-contract.ts";
 import {
 	BOARD_LANES,
 	createBoard,
 	scriptFrames,
 } from "@features/landing/core/demos/board-model.ts";
+import { walletShown } from "@features/landing/core/demos/board-demo.ts";
 import { DEMO_BOARD } from "@features/landing/core/demos/board-fixtures.ts";
 import { DEMO_SECTION_ID } from "@features/landing/core/demo-stage.ts";
 import DemoHost from "@features/landing/islands/DemoHost.island.tsx";
@@ -20,10 +22,10 @@ export interface DemoStageProps {
 	/** The tab the URL asks for (`?demo=`, read by the thin controller; default `board`). */
 	demo: DemoId;
 	/**
-	 * The platform fee in basis points from the server (`PublicMetricsService` `platformFeeBp`), or
-	 * `null` when it is unavailable — then every fee clause drops (`flows/LANDING.md` §4).
+	 * The live fee schedule from the server (`PublicMetrics.fees`), or `null` when it is unavailable —
+	 * then every fee clause drops (`flows/LANDING.md` §4).
 	 */
-	feeBp: number | null;
+	fees: PublicFees | null;
 }
 
 /**
@@ -39,8 +41,8 @@ export interface DemoStageProps {
  * Team pay's rows to the penny ({@link TeamPayPoster}), each handed over as a JSX prop. The island
  * opens tabs in place and loads only the open tab's demo once the stage nears the viewport.
  */
-export default function DemoStage({ demo, feeBp }: DemoStageProps): JSX.Element {
-	const board = createBoard(DEMO_BOARD, { feeBp });
+export default function DemoStage({ demo, fees }: DemoStageProps): JSX.Element {
+	const board = createBoard(DEMO_BOARD, { fees });
 	const [still] = scriptFrames(board, []);
 	return (
 		<section id={DEMO_SECTION_ID} class="lp-demo" aria-labelledby={DEMO_TITLE_ID}>
@@ -48,15 +50,15 @@ export default function DemoStage({ demo, feeBp }: DemoStageProps): JSX.Element 
 				<DemoStageHeader />
 				<DemoHost
 					initial={demo}
-					feeBp={feeBp}
-					paymentsPoster={<PaymentsPoster feeBp={feeBp} />}
+					fees={fees}
+					paymentsPoster={<PaymentsPoster fees={fees} />}
 					bookingPoster={<BookingPoster />}
-					splitsPoster={<TeamPayPoster feeBp={feeBp} />}
+					splitsPoster={<TeamPayPoster fees={fees} />}
 				>
 					<BoardPicture
 						frame={still}
 						title={board.title}
-						walletMinor={board.walletMinor}
+						walletMinor={walletShown(board)}
 						currency={board.currency}
 						lane={BOARD_LANES.indexOf("todo")}
 					/>

@@ -345,6 +345,7 @@ export const AuditPackEscrowSchema = z.object({
 	payee: Party,
 	amountCents: Money,
 	platformFeeCents: Money,
+	clientFeeCents: Money,
 	deadlineBonusCents: Money,
 	currency: z.string(),
 	status: z.string(),

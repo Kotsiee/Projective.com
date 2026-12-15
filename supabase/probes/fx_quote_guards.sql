@@ -4,9 +4,9 @@
 -- outside settlement_currencies (PX422, Decision #423), on a stale rate (PX503 fx_rate_stale, aged in
 -- market hours since Decision #577), for the
 -- same currency (22023) and for someone else's basket (42501); it prices the principal and margin as
--- fn_fx_quote_minor does, charges the higher of the two currencies' margins, and the quote row is
--- frozen except for its use (PL403). The development header (Decision #436) switches it off from any
--- caller, and on only where `dev_overrides_honoured` is set.
+-- fn_fx_quote_minor does, at the seeded 2.5%, charges the higher of the two currencies' margins, and
+-- the quote row is frozen except for its use (PL403). The development header (Decision #436) switches
+-- it off from any caller, and on only where `dev_overrides_honoured` is set.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -85,30 +85,34 @@ BEGIN
     -- #endregion
 
     -- #region 2. The price: principal and margin truncated, the pair's mid rate, 30 minutes
+    -- 9000 / 1.17 = 7692.3 -> 7692; 2.5% of it = 192.3 -> 192; 7692 + 192 = 7884.
     PERFORM pg_temp.act(v_buyer);
     v_q := finance.quote_fx_conversion('user', v_buyer, 'gbp', 'eur', 9000, 'checkout', 'baskets', v_basket);
     PERFORM pg_temp.act(NULL);
-    IF (v_q ->> 'principal_minor')::bigint <> 7692 OR (v_q ->> 'spread_minor')::bigint <> 115
-       OR (v_q ->> 'from_minor')::bigint <> 7807 OR (v_q ->> 'spread_bp')::int <> 150
+    IF (v_q ->> 'principal_minor')::bigint <> 7692 OR (v_q ->> 'spread_minor')::bigint <> 192
+       OR (v_q ->> 'from_minor')::bigint <> 7884 OR (v_q ->> 'spread_bp')::int <> 250
        OR (v_q ->> 'mid_rate')::numeric <> 1.17 OR v_q ->> 'from_currency' <> 'GBP' OR v_q ->> 'to_currency' <> 'EUR'
        OR (v_q ->> 'expires_at')::timestamptz <> pg_catalog.now() + interval '30 minutes'
        OR (v_q ->> 'created_by')::uuid <> v_buyer OR v_q ->> 'rate_provider' <> 'probe' THEN
         v_fail := v_fail || ('price: ' || v_q::text);
     END IF;
+    -- ¥10000 / 192 = £52.083 -> 5208; 2.5% = 130.2 -> 130; 5208 + 130 = 5338.
     PERFORM pg_temp.act(v_buyer);
     v_q := finance.quote_fx_conversion('user', v_buyer, 'GBP', 'JPY', 10000, 'checkout', 'baskets', v_basket);
     PERFORM pg_temp.act(NULL);
-    IF (v_q ->> 'from_minor')::bigint <> 5286 THEN v_fail := v_fail || ('JPY exponent: ' || v_q::text); END IF;
+    IF (v_q ->> 'from_minor')::bigint <> 5338 THEN v_fail := v_fail || ('JPY exponent: ' || v_q::text); END IF;
+    -- 9000 × 1.27 / 1.17 = 9769.2 -> 9769; 2.5% = 244.2 -> 244; 9769 + 244 = 10013.
     PERFORM pg_temp.act(v_buyer);
     v_q := finance.quote_fx_conversion('user', v_buyer, 'USD', 'EUR', 9000, 'checkout', 'baskets', v_basket);
     PERFORM pg_temp.act(NULL);
-    IF (v_q ->> 'from_minor')::bigint <> 9915 OR (v_q ->> 'mid_rate')::numeric <> 0.9212598425 THEN
+    IF (v_q ->> 'from_minor')::bigint <> 10013 OR (v_q ->> 'mid_rate')::numeric <> 0.9212598425 THEN
         v_fail := v_fail || ('cross rate: ' || v_q::text);
     END IF;
     -- #endregion
 
     -- #region 3. The higher of the two currencies' margins
-    UPDATE security.platform_params SET value = '{"default": 150, "ZAR": 300}'::jsonb WHERE key = 'fx_spread_bp';
+    -- 100000 / 23.1 = 4329.004 -> 4329; 3% = 129.9 -> 129; 4329 + 129 = 4458.
+    UPDATE security.platform_params SET value = '{"default": 250, "ZAR": 300}'::jsonb WHERE key = 'fx_spread_bp';
     PERFORM pg_temp.act(v_buyer);
     v_q := finance.quote_fx_conversion('user', v_buyer, 'GBP', 'ZAR', 100000, 'checkout', 'baskets', v_basket);
     PERFORM pg_temp.act(NULL);
@@ -118,7 +122,7 @@ BEGIN
     UPDATE security.platform_params SET value = 'null'::jsonb WHERE key = 'fx_spread_bp';
     v_r := pg_temp.try_as(v_buyer, pg_temp.quote_sql(v_buyer, v_basket, 'GBP', 'EUR', 9000));
     IF v_r NOT LIKE 'PX500: fx_spread_not_configured%' THEN v_fail := v_fail || ('no margin: ' || v_r); END IF;
-    UPDATE security.platform_params SET value = '{"default": 150}'::jsonb WHERE key = 'fx_spread_bp';
+    UPDATE security.platform_params SET value = '{"default": 250}'::jsonb WHERE key = 'fx_spread_bp';
     -- #endregion
 
     -- #region 4. Refusals

@@ -59,6 +59,7 @@ import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-ter
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
 import { isSlug } from "@projective/types/slugs";
+import { fundingStageOf, listedStagesOf } from "@projective/types/finance";
 import {
 	deriveFundingState,
 	fundingAskOf,
@@ -66,6 +67,7 @@ import {
 	rollupFundingState,
 	withBillingFacts,
 } from "../finance/funding-state.ts";
+import { ticketStageBonusCents } from "../finance/live-basket.ts";
 import {
 	latestLockPayments,
 	type LockPayments,
@@ -1438,6 +1440,10 @@ interface CardContext {
 	billing: TicketBillingFacts;
 	/** A personal project (Decision #192): its cards carry no funding line. */
 	personal: boolean;
+	/** Whether the viewer pays for the work, so a funding figure is the whole hold and not the price. */
+	viewerIsClient: boolean;
+	/** The project's `allow_deadline_bonuses`: a dated stage's hold then carries a bonus beside its price. */
+	deadlineBonuses: boolean;
 	/** The acting user, whom a pin may name ({@link BoardCard.pinnedToViewer}). */
 	viewerId: string;
 	/** Tickets with a live dispute the viewer can see (PROJECTS EX2) — the Disputed tag. */
@@ -1513,16 +1519,25 @@ function dueDateProposalOf(
  * recomputed from the stages here: a client raising $W_i$ in answer to a workload report writes the
  * column alone, so it is the only authoritative number on the card.
  *
- * The funding line's amount is the current stage's resolved price — what
- * `finance.fn_hold_ticket_escrow` holds through `projects.fn_ticket_stage_price` — so "needs £X to
- * start" is the figure the hold will take. A ticket in the stage-less New lane is quoted at the first
- * stage it runs through ({@link ticketStartCents}). The ticket's own `unit_price_cents` is never the
- * amount: it prices nothing (Decision #598).
+ * The funding line's amount starts from the current stage's resolved price
+ * (`projects.fn_ticket_stage_price`). The client reads the whole hold
+ * `finance.fn_hold_ticket_escrow` takes — that price, any deadline bonus and their service fee — so
+ * "needs £X to start" is the figure they pay; the seller reads the price ({@link holdMinorFor}). A
+ * ticket in the stage-less New lane is quoted at the first stage it runs through
+ * ({@link ticketStartCents}). The ticket's own `unit_price_cents` is never the amount: it prices nothing
+ * (Decision #598).
  */
 function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 	const stages = toStageRefs(ticket, ctx.stagesById);
 	const budgetCents = ticketTotalCents(stages);
-	const currentPrice = ticketStartCents(stages, ticket.current_stage_id);
+	const currentPrice = intAtLeastZero(
+		ticketStartCents(stages, ticket.current_stage_id) ??
+			ctx.stagesById.get(ticket.current_stage_id ?? "")?.unit_price_cents,
+	);
+	const fundingStageId = fundingStageOf(
+		ticket.current_stage_id,
+		listedStagesOf(ticket.required_stages),
+	);
 	const description = clamp(ticket.text_description, 4000).trim();
 	const history = ctx.history.get(ticket.id) ?? [];
 	const tasks = toTasks(ticket.tasks, ctx.parties, ticket.id);
@@ -1598,11 +1613,15 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		personal: ctx.personal,
 		funding: ctx.personal ? null : withBillingFacts(
 			deriveFundingState(
-				fundingTicketOf(
-					ticket,
-					currentPrice ?? ctx.stagesById.get(ticket.current_stage_id ?? "")?.unit_price_cents,
-					ctx.currency,
-				),
+				fundingTicketOf(ticket, currentPrice, ctx.currency, {
+					side: ctx.viewerIsClient ? "payer" : "payee",
+					bonusMinor: fundingStageId === null ? 0 : ticketStageBonusCents(
+						ticket,
+						fundingStageId,
+						{ allow_deadline_bonuses: ctx.deadlineBonuses },
+						currentPrice,
+					),
+				}),
 				null,
 				// A payment naming this ticket (#166), else its stage's — which locks every unfunded ticket in
 				// the stage, claimed or not (#197).
@@ -2181,6 +2200,8 @@ export async function fetchBoardPage(
 		lockPayments,
 		billing,
 		personal,
+		viewerIsClient,
+		deadlineBonuses: dueDatesEnabled,
 		viewerId: actor.userId,
 		disputed,
 		deletable,

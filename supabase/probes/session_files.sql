@@ -313,8 +313,9 @@ BEGIN
     RETURNING id INTO v_line;
     PERFORM pg_temp.act(current_setting('probe.buyer')::uuid);
     SET LOCAL ROLE authenticated;
+    -- Six sittings of 16000, each with its 3.5% service fee of 560.
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD', jsonb_build_object(v_line::text, 96000),
-        NULL, 'probe-sc12-' || v_line, 96000);
+        NULL, 'probe-sc12-' || v_line, 99360);
     RESET ROLE;
     PERFORM set_config('probe.membership', (
         SELECT m.id::text FROM projects.cohort_memberships m JOIN projects.cohorts c ON c.id = m.cohort_id

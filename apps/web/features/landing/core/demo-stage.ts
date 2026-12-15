@@ -1,7 +1,7 @@
 /**
  * demo-stage — the demo stage's words and its pure helpers (`flows/LANDING.md` §2.1 notes 10–13,
  * §4.4; work order L3): which tab a URL asks for, the URL a tab writes, the tablist's roving keys,
- * the ids that tie a tab to its panel, and the fee as the copy prints it.
+ * and the ids that tie a tab to its panel.
  *
  * Shared by the server (`components/DemoStage.tsx`, `routes/(public)/index.tsx`) and the DemoHost
  * island, so it holds no browser global and imports nothing that renders.
@@ -107,18 +107,6 @@ export function tabFocusTarget(key: string, index: number, count: number): numbe
 }
 // #endregion
 
-// #region Fee
-/**
- * The platform fee as the copy prints it (`{platformFee}`, §4): basis points as a percentage with
- * no trailing zeros — 500 → "5%", 250 → "2.5%", 125 → "1.25%". Never hard-coded: the bp comes from
- * the server (`PublicMetricsService`).
- */
-export function platformFeeLabel(feeBp: number): string {
-	const percent = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(feeBp / 100);
-	return `${percent}%`;
-}
-// #endregion
-
 // #region Copy
 /**
  * The stage's own words (§4.4). The stage note is always visible `[P9]`; the role note describes
@@ -180,33 +168,23 @@ export const DEMO_TABS: Readonly<Record<DemoId, DemoTabCopy>> = {
 export const BOARD_POSTER_LABEL: string = DEMO_TABS.board.posterLabel;
 
 /**
- * A tab's crawlable description (§4.4 "SSR description"), the fee formatted from the server's bp.
- * With no fee every fee clause drops (§4 "If the fee is unavailable"), so the sentence ends where
- * the team is paid.
+ * A tab's crawlable description (§4.4 "SSR description"): who pays what in words alone, so it stands
+ * whether or not the fee schedule could be read.
  */
-export function demoDescription(id: DemoId, feeBp: number | null): string {
-	const fee = feeBp === null ? null : platformFeeLabel(feeBp);
+export function demoDescription(id: DemoId): string {
 	switch (id) {
 		case "board":
-			// `[K1]` `[K3]` `[D1]`
-			return "Every job you post runs on a board. Work only starts on a task once it's paid for. Approve a stage, and the task moves on to its next stage.";
+			// `[K1]` `[K3]` `[D1]` `[C2]`
+			return "Every job you post runs on a board, and the prices on it include our service fee. Work only starts on a task once it's paid for. Approve a stage, and the task moves on to its next stage.";
 		case "payments":
 			// `[B6]` `[B3]` `[B2]` `[C1]`
-			return `Follow a £5,000 project in three stages. Each stage's money is held safely before work starts. ${
-				fee === null
-					? "When you approve, the team is paid."
-					: `When you approve, the team is paid, minus the ${fee} fee.`
-			}`;
+			return "Follow a project in three stages. Each stage's money is held safely before work starts. When you approve, the team is paid, minus Projective's commission.";
 		case "booking":
 			// `[J8]` `[J10]`
 			return "Pick a session time from the freelancer's live availability, shown in your time zone. Moving a group session? Offer new times, and it moves only if more than half agree.";
 		case "splits":
 			// `[C1]` `[N1]` `[N4]`
-			return `See a £2,000 stage payment reach a three-person team. ${
-				fee === null
-					? "The team's vault share comes off."
-					: `The ${fee} fee comes off, then the team's vault share.`
-			} The rest splits into each member's agreed share, to the penny.`;
+			return "See a £2,000 stage payment reach a three-person team. Projective's commission comes off, then the team's vault share. The rest splits into each member's agreed share, to the penny.";
 	}
 }
 // #endregion

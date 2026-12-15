@@ -30,6 +30,7 @@ DECLARE
     v_min_n_usable boolean;
     v_fee_bp integer;
     v_base text;
+    v_fees jsonb;
     v_protected_count integer;
     v_by_currency jsonb;
     v_delivered integer;
@@ -67,6 +68,19 @@ BEGIN
                 THEN pg_catalog.upper(p.value #>> '{}') END
       INTO v_base
       FROM security.platform_params p WHERE p.key = 'base_currency';
+
+    -- The published fee schedule in the base currency (Decision #764): the stage commission's brackets and
+    -- minimum, and the client's service fee and its cap. NULL without brackets in that currency, so the
+    -- service falls back to its own constants rather than printing half a schedule.
+    SELECT pg_catalog.jsonb_build_object(
+               'currency', v_base,
+               'tiers', p.value -> v_base,
+               'min_fee_minor', COALESCE(finance.fn_param_minor('min_platform_fee_minor', v_base), 0),
+               'client_fee_bp', COALESCE(finance.fn_param_minor('client_fee_bp', v_base), 0),
+               'client_fee_cap_minor', finance.fn_param_minor('client_fee_cap_minor', v_base))
+      INTO v_fees
+      FROM security.platform_params p
+     WHERE p.key = 'platform_fee_tiers' AND pg_catalog.jsonb_typeof(p.value -> v_base) = 'array';
 
     -- Value protected: escrowed principal that has not been handed back (PROTECTED_ESCROW_STATUSES).
     -- Per currency — amounts are stored in their origin currency and are never summed across
@@ -146,6 +160,7 @@ BEGIN
         'min_n', v_min_n,
         'min_n_configured', v_min_n_configured,
         'platform_fee_bp', v_fee_bp,
+        'fees', v_fees,
         'base_currency', v_base,
         'protected_count', v_protected_count,
         'protected_by_currency', v_by_currency,
@@ -161,7 +176,7 @@ COMMENT ON FUNCTION finance.public_metrics() IS
 (funded/held/disputed/released), stages delivered (approved/paid, non-personal, with at least one
 escrow released to a payee) and the median hours from a delivered stage''s first released escrow''s
 creation to its last release (released_at, else completed_at), plus the platform_fee_bp and
-base_currency params. Every figure whose own underlying count is below public_metrics_min_n
+base_currency params and the published fee schedule in that currency (`fees`, Decision #764). Every figure whose own underlying count is below public_metrics_min_n
 (default 10) is NULL together with its count. SECURITY DEFINER, service role only; read by
 PublicMetricsService.';
 -- #endregion

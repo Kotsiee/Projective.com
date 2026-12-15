@@ -21,8 +21,22 @@ import { MoneyViewSchema } from "./wallet.ts";
  */
 export const FundingChargeSchema = z.object({
 	charge: BuyerChargeSchema,
-	/** The stage's or round's own amount, in the project's currency: what the escrow holds. */
+	/**
+	 * The whole hold in the project's currency: the price, any deadline bonus and the client's service fee
+	 * (Decision #764). It is the figure the payer is shown and the one the door is sent.
+	 */
 	listed: MoneyViewSchema,
+	/** The service fee inside {@link listed}; zero when nothing can be funded. */
+	clientFee: MoneyViewSchema,
+	/** How the service fee is worked out, in words; `null` at zero. */
+	clientFeeNote: z.string().max(160).nullable(),
+	/**
+	 * What a card is charged, in the charge's currency: `charge`, or the smallest card payment when that is
+	 * more (`min_card_payment_minor`).
+	 */
+	cardCharge: MoneyViewSchema,
+	/** The part of {@link cardCharge} above `charge`, which stays in the payer's wallet; `null` when none. */
+	cardRemainder: MoneyViewSchema.nullable(),
 	payIn: CheckoutPayInSchema,
 	/** The paying wallet's Available in the charge's currency. */
 	walletAvailableMinor: z.number().int(),

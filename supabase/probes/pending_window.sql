@@ -1,7 +1,8 @@
 -- =============================================================================================
 -- Probe: earned credits clear the 7-day pending window before they reach the available balance
 -- (finance.pending_releases, finance.fn_wallet_credit_pending, finance.fn_mature_pending_releases,
--- the lost-chargeback recovery in finance.record_dispute_closed) — Decision #191.
+-- the lost-chargeback recovery in finance.record_dispute_closed) — Decision #191 — and what a client
+-- approves themself clears in 7/7/5/4/3 days by the payee's Standing rung (Decision #764).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -16,6 +17,50 @@
 BEGIN;
 
 -- #region 0. Fixtures (as postgres)
+-- The seller's commission worked out here, not read from finance.fn_stage_fee_minor: 12%, then 10%, then
+-- 8% of what this client has released to this seller, truncated once, at least the minimum and never
+-- above the share (Decision #764; finance-model.md §1.1).
+CREATE FUNCTION pg_temp.commission(p_share bigint, p_position bigint, p_currency text) RETURNS bigint
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_to bigint := p_position + p_share;
+    v_first bigint := CASE p_currency WHEN 'GBP' THEN 100000 WHEN 'EUR' THEN 120000 WHEN 'USD' THEN 130000 END;
+    v_second bigint := CASE p_currency WHEN 'GBP' THEN 400000 WHEN 'EUR' THEN 480000 WHEN 'USD' THEN 520000 END;
+    v_min bigint := CASE p_currency WHEN 'GBP' THEN 100 WHEN 'EUR' THEN 120 WHEN 'USD' THEN 130 END;
+BEGIN
+    IF v_first IS NULL THEN
+        RAISE EXCEPTION 'FAIL fixtures: this probe knows no brackets for %', p_currency;
+    END IF;
+    RETURN LEAST(p_share, GREATEST(v_min, (
+        GREATEST(LEAST(v_to, v_first) - p_position, 0) * 1200
+        + GREATEST(LEAST(v_to, v_second) - GREATEST(p_position, v_first), 0) * 1000
+        + GREATEST(v_to - GREATEST(p_position, v_second), 0) * 800) / 10000));
+END $$;
+
+-- What releasing everything a ticket holds pays its payee: each escrow in id order, starting from what
+-- this client has already released to them and moving on by each share.
+CREATE FUNCTION pg_temp.expected_payout(p_ticket uuid) RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE
+    e record;
+    v_position bigint;
+    v_total bigint := 0;
+BEGIN
+    FOR e IN
+        SELECT x.*, COALESCE(x.payer_business_id, x.payer_user_id) AS client FROM finance.escrows x
+         WHERE x.ticket_id = p_ticket AND x.status = 'held' ORDER BY x.id
+    LOOP
+        IF EXISTS (SELECT 1 FROM finance.negotiated_rates n WHERE n.subject_id = e.client) THEN
+            RAISE EXCEPTION 'FAIL fixtures: the payer has a negotiated rate, and this probe prices the published one';
+        END IF;
+        v_position := COALESCE(v_position, (SELECT t.released_total_minor FROM finance.client_seller_totals t
+            WHERE t.client_id = e.client AND t.seller_id = e.payee_id AND t.currency = e.currency), 0);
+        v_total := v_total + GREATEST(e.amount_cents - pg_temp.commission(e.amount_cents, v_position, e.currency), 0)
+            + COALESCE(e.deadline_bonus_cents, 0);
+        v_position := v_position + e.amount_cents;
+    END LOOP;
+    RETURN v_total;
+END $$;
+
 DO $$
 DECLARE
     v_ticket uuid;
@@ -43,10 +88,7 @@ BEGIN
     SELECT id INTO v_wallet FROM finance.wallets
      WHERE owner_type = v_type AND owner_id = v_payee AND currency = v_currency;
 
-    SELECT pg_catalog.sum(GREATEST(e.amount_cents + COALESCE(e.deadline_bonus_cents, 0)
-             - (e.amount_cents * finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) / 10000, 0))
-      INTO v_expected
-      FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'held';
+    v_expected := pg_temp.expected_payout(v_ticket);
 
     PERFORM pg_catalog.set_config('probe.ticket', v_ticket::text, true);
     PERFORM pg_catalog.set_config('probe.wallet', v_wallet::text, true);
@@ -115,11 +157,9 @@ BEGIN
         RAISE NOTICE 'SKIP team release: no ticket holds escrow for a team';
         RETURN;
     END IF;
-    SELECT pg_catalog.array_agg(e.id),
-           pg_catalog.sum(GREATEST(e.amount_cents + COALESCE(e.deadline_bonus_cents, 0)
-               - (e.amount_cents * finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) / 10000, 0))
-      INTO v_escrows, v_payout
+    SELECT pg_catalog.array_agg(e.id) INTO v_escrows
       FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'held';
+    v_payout := pg_temp.expected_payout(v_ticket);
     SELECT COALESCE(pg_catalog.sum(balance_cents), 0) INTO v_balances FROM finance.wallets;
 
     PERFORM finance.fn_release_ticket_escrow(v_ticket);
@@ -135,6 +175,60 @@ BEGIN
 END $$;
 ROLLBACK TO SAVEPOINT s_team;
 RELEASE SAVEPOINT s_team;
+-- #endregion
+
+-- #region 1c. What the client approves themself clears by the payee's Standing rung, and nothing else does
+SAVEPOINT s_clearing;
+DO $$
+DECLARE
+    r record;
+    e record;
+    v_days integer;
+    v_rows integer;
+    v_longest integer;
+    v_seen text[] := '{}';
+BEGIN
+    FOR e IN
+        SELECT DISTINCT ON (x.payee_type) x.ticket_id, x.payee_type::text AS payee_type, x.payee_id
+          FROM finance.escrows x
+         WHERE x.status = 'held' AND x.ticket_id IS NOT NULL AND x.payee_id IS NOT NULL
+         ORDER BY x.payee_type, x.created_at, x.id
+    LOOP
+        v_seen := v_seen || e.payee_type;
+        -- Each rung, approved by the client; then the top rung released by a rule.
+        FOR r IN SELECT * FROM (VALUES (1, true, 7), (2, true, 7), (3, true, 5), (4, true, 4), (5, true, 3), (5, false, 7))
+            AS w(level, approved, days)
+        LOOP
+            BEGIN
+                INSERT INTO org.entity_standing (subject_type, subject_id, level)
+                VALUES (e.payee_type::org.standing_subject, e.payee_id, r.level)
+                ON CONFLICT (subject_type, subject_id) DO UPDATE SET level = r.level;
+                IF r.approved THEN PERFORM finance.fn_open_client_approval(); END IF;
+                PERFORM finance.fn_release_ticket_escrow(e.ticket_id);
+                PERFORM finance.fn_close_client_approval();
+                SELECT pg_catalog.count(*), pg_catalog.min(pg_catalog.date_part('day', pr.available_at - pr.released_at)),
+                       pg_catalog.max(pg_catalog.date_part('day', pr.available_at - pr.released_at))
+                  INTO v_rows, v_days, v_longest
+                  FROM finance.pending_releases pr JOIN finance.escrows x ON x.id = pr.escrow_id
+                 WHERE x.ticket_id = e.ticket_id AND pr.released_at = pg_catalog.now();
+                RAISE EXCEPTION USING ERRCODE = 'PR0BE';
+            EXCEPTION WHEN SQLSTATE 'PR0BE' THEN NULL;
+            END;
+            IF v_rows = 0 OR v_days IS DISTINCT FROM r.days OR v_longest IS DISTINCT FROM r.days THEN
+                RAISE EXCEPTION 'FAIL clearing: a L% % released % clears in %..% days over % rows, expected %', r.level,
+                    e.payee_type, CASE WHEN r.approved THEN 'by its client''s approval' ELSE 'by a rule' END,
+                    v_days, v_longest, v_rows, r.days;
+            END IF;
+        END LOOP;
+        RAISE NOTICE 'PASS a % its client approves clears in 7/7/5/4/3 days by rung, and in 7 at the top rung when a rule releases it',
+            e.payee_type;
+    END LOOP;
+    IF NOT v_seen @> ARRAY['freelancer', 'team'] THEN
+        RAISE EXCEPTION 'FAIL fixtures: held tickets were found for % only', v_seen;
+    END IF;
+END $$;
+ROLLBACK TO SAVEPOINT s_clearing;
+RELEASE SAVEPOINT s_clearing;
 -- #endregion
 
 -- #region 2. Every earned-credit door routes through the pending window

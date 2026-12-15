@@ -16,7 +16,8 @@
 -- the rule's author and re-checks the card: a non-author re-pricing a rule on the business's card
 -- succeeds and becomes `created_by`; re-pricing a rule on another member's personal card is refused.
 -- Pausing or archiving needs no consent and leaves the author alone. A rule's wallet, currency, card
--- and interval never change, for any role (trg_deposit_rules_immutable), and archiving is final.
+-- and interval never change, for any role (trg_deposit_rules_immutable), and archiving is final. A
+-- deposit is a card charge, so neither door takes an amount below the smallest one, 25.00 USD (22023).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -202,10 +203,43 @@ BEGIN
 END $$;
 -- #endregion
 
+-- #region 8b. …never below the smallest card charge, 2500 in USD, nor creates a rule that is
+DO $$
+DECLARE v_got text;
+BEGIN
+    BEGIN
+        SET LOCAL ROLE authenticated;
+        PERFORM finance.update_deposit_rule(current_setting('probe.biz_rule')::uuid, p_amount_cents => 2499);
+        v_got := 'accepted';
+    EXCEPTION WHEN OTHERS THEN v_got := SQLSTATE || ' ' || SQLERRM;
+    END;
+    RESET ROLE;
+    IF v_got NOT LIKE '22023 amountMinor: the smallest card payment is 25.00 USD%' THEN
+        RAISE EXCEPTION 'ASSERT FAILED: re-pricing to 2499 answered %', v_got;
+    END IF;
+    BEGIN
+        SET LOCAL ROLE authenticated;
+        PERFORM finance.create_deposit_rule(current_setting('probe.biz_wallet')::uuid, 2499, 'USD',
+            'monthly'::finance.deposit_interval,
+            (SELECT id FROM finance.payment_methods WHERE external_ref = 'pm_probe_dr_biz'));
+        v_got := 'accepted';
+    EXCEPTION WHEN OTHERS THEN v_got := SQLSTATE || ' ' || SQLERRM;
+    END;
+    RESET ROLE;
+    IF v_got NOT LIKE '22023 amountMinor: the smallest card payment is 25.00 USD%' THEN
+        RAISE EXCEPTION 'ASSERT FAILED: creating a rule of 2499 answered %', v_got;
+    END IF;
+    IF (SELECT amount_cents FROM finance.deposit_rules WHERE id = current_setting('probe.biz_rule')::uuid) <> 6500 THEN
+        RAISE EXCEPTION 'ASSERT FAILED: a refused amount changed the rule';
+    END IF;
+    RAISE NOTICE 'ok  8 both doors refuse 2499 (%)', v_got;
+END $$;
+-- #endregion
+
 -- #region 9. …but cannot re-price a rule that charges another member's own card; may still pause it
 DO $$ BEGIN
     SET LOCAL ROLE authenticated;
-    PERFORM finance.update_deposit_rule(current_setting('probe.own_rule')::uuid, p_amount_cents => 100);
+    PERFORM finance.update_deposit_rule(current_setting('probe.own_rule')::uuid, p_amount_cents => 2500);
     RAISE EXCEPTION 'ASSERT FAILED: a non-author re-priced a charge on the author''s personal card';
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'ok  9 re-pricing another member''s card refused (%)', SQLERRM;

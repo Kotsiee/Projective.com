@@ -159,7 +159,38 @@ export const EscrowSchema = z.object({
 	payeeType: EscrowPayeeType.nullable(),
 	payeeId: uuid.nullable(),
 	amountCents: minorUnitsPositive,
+	/**
+	 * The seller's commission, worked out when the escrow is released; `0` until then. Charged on
+	 * {@link releasedCents} from {@link feePositionMinor} (`finance.fn_stage_fee_minor`, Decision #764).
+	 */
 	platformFeeCents: minorUnitsNonNeg,
+	/**
+	 * The client's service fee held beside {@link amountCents} (3.5%, capped per escrow): debited in the
+	 * same hold, and returned with whatever part of the price goes back.
+	 */
+	clientFeeCents: minorUnitsNonNeg,
+	/**
+	 * How much of {@link clientFeeCents} the platform earned: all of it on a whole release, pro rata on a
+	 * split, `0` on a refund; `null` while it is held.
+	 */
+	clientFeeEarnedCents: minorUnitsNonNeg.nullable(),
+	/** The part of {@link amountCents} released to the payee; `null` until a release or a split settles it. */
+	releasedCents: minorUnitsNonNeg.nullable(),
+	/**
+	 * What this client had already released to this payee in the currency when this one was released:
+	 * where its commission starts in the brackets. `null` until it is released.
+	 */
+	feePositionMinor: minorUnitsNonNeg.nullable(),
+	/**
+	 * Commission given back with money a ruling or the payee returned after the release.
+	 * {@link platformFeeCents} keeps what was first charged, so the platform kept the difference.
+	 */
+	commissionReturnedCents: minorUnitsNonNeg,
+	/**
+	 * The whole hold, as debited and as a full refund returns it: {@link amountCents} +
+	 * {@link deadlineBonusCents} + {@link clientFeeCents}. GENERATED: never written.
+	 */
+	holdTotalCents: minorUnitsPositive,
 	/**
 	 * The deadline bonus held with this escrow (Decision #337, ruling M7 (A); FBP DB13): debited in the
 	 * same hold as {@link amountCents}, written once. What became of it is {@link deadlineBonusOutcome}.
@@ -202,6 +233,20 @@ export const EscrowSchema = z.object({
 	autoFunded: z.boolean(),
 });
 export type Escrow = z.infer<typeof EscrowSchema>;
+
+/**
+ * A row of `finance.client_seller_totals`: what one client has released to one seller in a currency, which
+ * is where the seller's next commission starts in the brackets (`finance.fn_fee_position`). Moved by a
+ * release only, and read by the seller alone, never by the client or the public (`finance-model.md` §16.5).
+ */
+export const ClientSellerTotalSchema = z.object({
+	clientId: uuid,
+	sellerId: uuid,
+	currency,
+	releasedTotalMinor: minorUnitsNonNeg,
+	updatedAt: timestamp,
+});
+export type ClientSellerTotal = z.infer<typeof ClientSellerTotalSchema>;
 
 /** A row of `finance.payout_splits` — a member's slice of a team escrow release. */
 export const PayoutSplitSchema = z.object({

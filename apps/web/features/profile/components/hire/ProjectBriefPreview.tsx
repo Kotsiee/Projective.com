@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { MoneyView } from "@projective/ui/display/money";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import type { HireBrief, ProjectFormat } from "@projective/types/projects";
 import { MetaLine, SpecLedger, StatusMark } from "@features/view/components/entity-view-parts.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
@@ -7,7 +8,7 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
 /**
  * ProjectBriefPreview — the assignment modal's read-only preview of the viewer's own project, in
  * the `/view` page's vocabulary: title + lifecycle status, one middot meta line, the summary, the
- * stage run as a ledger (name → configured rate), and the roster with each member's stages.
+ * stage run as a ledger (name → configured rate with the service fee in it, what the client pays), and the roster with each member's stages.
  *
  * Built from the {@link HireBrief} rather than from an `EntityView`, because a client's own project
  * is the OWNER's projection (`ProjectSetup` + the roster) and has no discovery-corpus view — but it
@@ -86,7 +87,7 @@ export function ProjectBriefPreview({ brief }: ProjectBriefPreviewProps): JSX.El
 							value: brief.taskPriceCents !== null
 								? (
 									<MoneyView
-										minor={brief.taskPriceCents}
+										minor={buyerTotalFor(brief.taskPriceCents, brief.currency)}
 										currency={brief.currency}
 										size="micro"
 										hideOrigin
@@ -99,7 +100,7 @@ export function ProjectBriefPreview({ brief }: ProjectBriefPreviewProps): JSX.El
 							value: stage.unitPriceCents !== null
 								? (
 									<MoneyView
-										minor={stage.unitPriceCents}
+										minor={buyerTotalFor(stage.unitPriceCents, brief.currency)}
 										currency={brief.currency}
 										size="micro"
 										hideOrigin

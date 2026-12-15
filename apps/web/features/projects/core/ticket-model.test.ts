@@ -7,6 +7,7 @@ import {
 	newTicketCard,
 	patchStageDue,
 	priceMultiplierText,
+	readerPriceLabel,
 	seedStageSelection,
 	stageIntensityOptions,
 	ticketCommitPayload,
@@ -139,6 +140,14 @@ test("the ticket default prints its price multiplier; a stage prints the price i
 		"High (1.5×) · $750",
 	]);
 	assertEquals(stageIntensityOptions(null, null, "USD")[0].label, "Low (0.75×)");
+	// The client reads each price with the 3.5% service fee in it (Decision #764).
+	assertEquals(stageIntensityOptions(TIERED, 50_000, "USD", true).map((o) => o.label), [
+		"Low · $207",
+		"Standard (1.0×) · $517.50",
+		"High (1.5×) · $776.25",
+	]);
+	assertEquals(readerPriceLabel(500_000, "GBP", true), "£5,050");
+	assertEquals(readerPriceLabel(500_000, "GBP", false), "£5,000");
 });
 // #endregion
 

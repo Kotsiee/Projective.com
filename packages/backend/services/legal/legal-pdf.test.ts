@@ -31,9 +31,12 @@ const DOC: LegalDoc = {
 		{
 			id: "fees",
 			heading: "The platform fee",
-			tldr: "Projective keeps 5% of every release.",
+			tldr: "Projective keeps a commission from every release.",
 			body: [
-				{ type: "p", content: "The platform fee is 5% of each release, deducted from the payee." },
+				{
+					type: "p",
+					content: "The commission is a percentage of each release, taken from the payee.",
+				},
 				{ type: "h3", text: "Exceptions" },
 				{
 					type: "list",

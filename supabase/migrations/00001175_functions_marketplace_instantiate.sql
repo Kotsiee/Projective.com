@@ -453,7 +453,7 @@ COMMENT ON FUNCTION marketplace.fn_write_blueprint_stages (uuid, marketplace.ser
 -- milestone's under the buyer's whole-project prepay; a Task's one stage. NULL when the listing is not
 -- a One-Off or Direct Deliverable or a charged milestone has no price — the line is then refused,
 -- never charged a guess. `finance.place_wallet_order` checks the submitted unit against it, and
--- `fn_buy_scoped_service` holds exactly it.
+-- `fn_buy_scoped_service` holds it with its bonus and the client's service fee.
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION marketplace.fn_scoped_service_price (p_blueprint_id uuid, p_whole boolean)
 RETURNS bigint
@@ -498,6 +498,35 @@ $$;
 
 COMMENT ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) IS
 'The deadline bonus a bought One-Off or Task holds beside fn_scoped_service_price when its buyer adds one (Decision #468 (B), FBP DB13b): each funded milestone''s bonus, floored per milestone as its escrow floors it; NULL when unpriced. Internal.';
+
+-- ---------------------------------------------------------------------------------------------
+-- marketplace.fn_scoped_service_client_fee(p_blueprint_id, p_whole) -> bigint
+--
+-- The client's service fee beside fn_scoped_service_price (Decision #764): each funded milestone holds its
+-- own escrow, so each is charged on its own price and capped on its own, and the line's fee is their sum.
+-- Never on the deadline bonus. NULL when the price is. plpgsql: the fee's definition is in a later file.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION marketplace.fn_scoped_service_client_fee (p_blueprint_id uuid, p_whole boolean)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN (
+        SELECT CASE WHEN pg_catalog.count(*) = 0 OR pg_catalog.bool_or(t.price IS NULL OR t.price <= 0) THEN NULL
+                    ELSE pg_catalog.sum(finance.fn_client_fee_minor(t.price::bigint, sb.currency))::bigint END
+          FROM marketplace.service_blueprints sb
+         CROSS JOIN LATERAL marketplace.fn_blueprint_stage_terms(sb) t
+         WHERE sb.id = p_blueprint_id
+           AND sb.delivery_model IN ('one_off', 'direct_deliverable')
+           AND (t.ord = 1 OR COALESCE(p_whole, false))
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION marketplace.fn_scoped_service_client_fee (uuid, boolean) IS
+'The client''s service fee a bought One-Off or Task holds beside fn_scoped_service_price (Decision #764): each funded milestone''s fee on its own price, capped per milestone; NULL when unpriced. Internal.';
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_intake_answers(p_fields, p_intake) -> jsonb
@@ -835,7 +864,8 @@ COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, t
 -- (PK403 `missing_permission: purchase`); a quote offer's terms are a person's (PU422).
 --
 -- RETURNS {project_id, project_slug, ticket_id, stage_ids, escrow_id, amount_cents, currency,
--- reserved_stage_ids, intake_answers}.
+-- reserved_stage_ids, intake_answers}; `amount_cents` is everything held: prices, bonuses and the
+-- client's service fee.
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION marketplace.fn_buy_scoped_service (
     p_blueprint_id uuid,

@@ -3,7 +3,8 @@
 --   1 the refund window is 120h for a service, 168h for a client project, tunable
 --   2 fund_ticket in New with a stage: prepaid, expires_at = now() + 168h, promoted to Ready
 --   3 fund_ticket on a stage-less New ticket: placed in its first stage, Ready, held there
---   4 get_ticket_funding_quote: phases in order, the funding stage's price, the window, blocked
+--   4 get_ticket_funding_quote: phases in order, the funding stage's price and whole hold, the window,
+--     blocked
 --   5 the claim binds the escrow and clears expires_at; a bound escrow cannot carry one
 --   6 the sweep: an unexpired hold stays, an expired one is refunded whole, logged and told
 --   7 the Chain Reaction's hold into the next stage is bound, so no prepaid clock runs there
@@ -11,6 +12,8 @@
 --   9 move_ticket refuses a stage the ticket does not include; one listing none goes anywhere
 --  10 the card intent prices a New ticket in its first stage
 --  11 the basket's wallet order buys a New ticket in its first stage
+-- A hold is the stage's price and the client's 3.5% service fee: A 40000 + 1400 = 41400, B 60000 + 2100 =
+-- 62100.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -124,24 +127,26 @@ BEGIN
 
     -- #region 4a. The quote before funding: A now, B later, the window, nothing blocking
     v_out := projects.get_ticket_funding_quote(v_project, v_t2);
-    IF (v_out ->> 'funding_stage_id')::uuid <> v_sa OR (v_out ->> 'amount_cents')::bigint <> 40000
+    IF (v_out ->> 'funding_stage_id')::uuid <> v_sa OR (v_out ->> 'amount_cents')::bigint <> 41400
+       OR (v_out ->> 'client_fee_cents')::bigint <> 1400 OR (v_out -> 'stages' -> 0 ->> 'price_cents')::bigint <> 40000
        OR (v_out ->> 'ttl_hours')::int <> 168 OR (v_out ->> 'engagement') <> 'project'
        OR (v_out ->> 'blocked') IS NOT NULL OR (v_out ->> 'prepaid')::boolean IS NOT TRUE THEN
         RAISE EXCEPTION 'FAIL 4a: quote header %', v_out;
     END IF;
     IF (v_out -> 'stages' -> 0 ->> 'stage_id')::uuid <> v_sa OR (v_out -> 'stages' -> 0 ->> 'phase') <> 'now'
        OR (v_out -> 'stages' -> 1 ->> 'stage_id')::uuid <> v_sb OR (v_out -> 'stages' -> 1 ->> 'phase') <> 'later'
-       OR (v_out -> 'stages' -> 1 ->> 'amount_cents')::bigint <> 60000 THEN
+       OR (v_out -> 'stages' -> 1 ->> 'amount_cents')::bigint <> 62100
+       OR (v_out -> 'stages' -> 1 ->> 'price_cents')::bigint <> 60000 THEN
         RAISE EXCEPTION 'FAIL 4a: quote stages %', v_out -> 'stages';
     END IF;
-    RAISE NOTICE 'PASS 4a quote: A now at 40000, B later at 60000, 168h, not blocked';
+    RAISE NOTICE 'PASS 4a quote: A now at 40000 + 1400, B later at 60000 + 2100, 168h, not blocked';
     -- #endregion
 
     -- #region 2. fund_ticket in New with a stage: prepaid, the clock, Ready
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
     v_out := projects.fund_ticket(v_project, v_t1);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
-    IF v_before - v_after <> 40000 THEN RAISE EXCEPTION 'FAIL 2: wallet moved %', v_before - v_after; END IF;
+    IF v_before - v_after <> 41400 THEN RAISE EXCEPTION 'FAIL 2: wallet moved %', v_before - v_after; END IF;
     SELECT e.payee_id, e.expires_at, e.project_stage_id, t.status::text AS status INTO v_row
       FROM finance.escrows e JOIN projects.tickets t ON t.id = e.ticket_id
      WHERE e.ticket_id = v_t1 AND e.status = 'held';
@@ -210,7 +215,7 @@ BEGIN
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
     v_n := finance.fn_sweep_expired_prepaid_escrows(now() + interval '169 hours');
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
-    IF v_n < 1 OR v_after - v_before <> 40000 THEN
+    IF v_n < 1 OR v_after - v_before <> 41400 THEN
         RAISE EXCEPTION 'FAIL 6: swept %, wallet moved %', v_n, v_after - v_before;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_t2 AND status = 'refunded')
@@ -225,10 +230,10 @@ BEGIN
         RAISE EXCEPTION 'FAIL 6: no prepaid_ttl_expired row';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM comms.notifications n WHERE n.user_id = v_owner AND n.type = 'escrow.refunded'
-                    AND n.entity_id = v_t2) THEN
+                    AND n.entity_id = v_t2 AND (n.payload ->> 'amount_minor')::bigint = 41400) THEN
         RAISE EXCEPTION 'FAIL 6: the payer was not told';
     END IF;
-    RAISE NOTICE 'PASS 6 sweep: unexpired kept, expired refunded 40000 (no fee), ticket refunded (S13), logged, payer told, bound untouched';
+    RAISE NOTICE 'PASS 6 sweep: unexpired kept, expired refunded the whole 41400, service fee included, ticket refunded (S13), logged, payer told, bound untouched';
     -- #endregion
 
     -- #region 7. The Chain Reaction's next hold is bound: no prepaid clock in the next stage
@@ -276,7 +281,7 @@ BEGIN
     -- #region 10. The card intent prices a New ticket in its first stage
     v_msg := NULL;
     BEGIN
-        v_out := finance.begin_card_payment('escrow_lock', NULL, v_project, v_sa, 40000, v_currency, 'probe-428-card-a', v_t5);
+        v_out := finance.begin_card_payment('escrow_lock', NULL, v_project, v_sa, 41400, v_currency, 'probe-428-card-a', v_t5);
         v_code := 'ok';
     EXCEPTION WHEN OTHERS THEN v_code := SQLSTATE; GET STACKED DIAGNOSTICS v_msg = MESSAGE_TEXT;
     END;
@@ -297,7 +302,7 @@ BEGIN
     VALUES (v_basket, 'project_ticket', v_project, v_sb, v_t6, 'Probe 428 T6', 60000, v_currency)
     RETURNING id INTO v_line;
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency,
-        jsonb_build_object(v_line::text, 60000), NULL, 'probe-428-order', 60000);
+        jsonb_build_object(v_line::text, 60000), NULL, 'probe-428-order', 62100);
     SELECT t.current_stage_id, t.status::text AS status, e.project_stage_id AS escrow_stage, e.expires_at INTO v_row
       FROM projects.tickets t JOIN finance.escrows e ON e.ticket_id = t.id AND e.status = 'held'
      WHERE t.id = v_t6;

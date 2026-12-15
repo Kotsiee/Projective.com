@@ -1,10 +1,11 @@
 /**
  * The team Payouts module's server half (Teams work order C4): the Preview ledger mapped from
- * `finance.preview_team_split(team, gross)`, the templates the plan unlocks and the members' vault
+ * `finance.preview_team_split(team, gross, currency)`, the templates the plan unlocks and the members' vault
  * capabilities from the detail's payout block — pure mappers, and the preview read through an injected
  * I/O seam.
  */
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import { publishedFeeTerms, stageFeeBp, stageFeeFor } from "@projective/types/finance/fee";
 import type { LiveActor } from "./live-support.ts";
 import type { PartyCard } from "../profile/party-cards.ts";
 import {
@@ -40,13 +41,13 @@ function prng(seed: number): () => number {
 }
 
 /**
- * `finance.preview_team_split(team, gross)`'s answer, computed the way the SQL computes it: the fee
- * truncated at `fee_bp`, then `finance.fn_team_split_plan` — the finder's floor, the vault's floor of
- * the rest, each staked member's floor of the pool, the dust left over.
+ * `finance.preview_team_split(team, gross, currency)`'s answer, computed the way the SQL computes it: a
+ * new client's commission from the published brackets, then `finance.fn_team_split_plan` — the finder's
+ * floor, the vault's floor of the rest, each staked member's floor of the pool, the dust left over.
  */
 function rawPreview(
 	gross: number,
-	feeBp: number,
+	currency: string,
 	rule: {
 		type: "co_op" | "finders_fee" | "benevolent_dictator";
 		vaultBp: number;
@@ -54,14 +55,15 @@ function rawPreview(
 	},
 	stakes: readonly { user: string; bp: number }[],
 ): RawSplitPreview {
-	const fee = Math.floor((gross * feeBp) / 10_000);
+	const terms = publishedFeeTerms(currency);
+	const fee = stageFeeFor(gross, 0, terms);
 	const payout = Math.max(gross - fee, 0);
 	const base = {
 		escrow_id: null,
 		gross_minor: gross,
-		currency: null,
+		currency,
 		fee_minor: fee,
-		fee_bp: feeBp,
+		fee_bp: stageFeeBp(gross, 0, terms),
 	};
 	if (rule.type === "benevolent_dictator") {
 		return {
@@ -125,7 +127,7 @@ test("toSplitPreview: the total equals the amount priced — 50 random amounts, 
 		bps[0] += 10_000 - bps.reduce((a, b) => a + b, 0);
 		const raw = rawPreview(
 			gross,
-			[500, 300, 0][round % 3],
+			"GBP",
 			{
 				type: types[round % 3],
 				vaultBp: Math.floor(rand() * 4000),
@@ -147,7 +149,7 @@ test("toSplitPreview: the total equals the amount priced — 50 random amounts, 
 
 test("toSplitPreview: the plan's order, the finder and members named, rates carried", () => {
 	const preview = toSplitPreview(
-		rawPreview(100_000, 500, { type: "finders_fee", vaultBp: 1000, finderBp: 1000 }, [
+		rawPreview(100_000, "GBP", { type: "finders_fee", vaultBp: 1000, finderBp: 1000 }, [
 			{ user: "u-ana", bp: 6000 },
 			{ user: "u-ben", bp: 4000 },
 		]),
@@ -156,23 +158,36 @@ test("toSplitPreview: the plan's order, the finder and members named, rates carr
 	);
 	assertEquals(preview.currency, "GBP");
 	assertEquals(preview.ruleType, "finders_fee");
+	// £1,000.00 less 12%: £880.00, of which the finder takes 10%, the vault 10% of the rest and the
+	// members share the £712.80 left.
 	assertEquals(
 		preview.lines.map((l) => [l.kind, l.name, l.bp, l.amount.minor]),
 		[
-			["fee", null, 500, 5000],
-			["finder", "Ben Okafor", 1000, 9500],
-			["vault", null, 1000, 8550],
-			["member", "Ana Reyes", 6000, 46170],
-			["member", "Ben Okafor", 4000, 30780],
+			["fee", null, 1200, 12_000],
+			["finder", "Ben Okafor", 1000, 8_800],
+			["vault", null, 1000, 7_920],
+			["member", "Ana Reyes", 6000, 42_768],
+			["member", "Ben Okafor", 4000, 28_512],
 			["dust", null, null, 0],
 		],
 	);
 	assertEquals(preview.total.minor, 100_000);
 });
 
+test("toSplitPreview: a commission charged over two brackets carries its amount and no rate", () => {
+	// £2,000.00: 12% of the first £1,000.00 and 10% of the second.
+	const raw = rawPreview(200_000, "GBP", { type: "co_op", vaultBp: 0 }, [
+		{ user: "u-ana", bp: 10_000 },
+	]);
+	const preview = toSplitPreview(raw, PEOPLE, "GBP");
+	const fee = preview.lines.find((l) => l.kind === "fee");
+	assertEquals([fee?.bp, fee?.amount.minor], [null, 22_000]);
+	assertEquals(preview.total.minor, 200_000);
+});
+
 test("toSplitPreview: benevolent_dictator is the fee and the vault — no members, no dust", () => {
 	const preview = toSplitPreview(
-		rawPreview(123_457, 500, { type: "benevolent_dictator", vaultBp: 10_000 }, []),
+		rawPreview(123_457, "USD", { type: "benevolent_dictator", vaultBp: 10_000 }, []),
 		PEOPLE,
 		"USD",
 	);
@@ -182,7 +197,7 @@ test("toSplitPreview: benevolent_dictator is the fee and the vault — no member
 
 test("toSplitPreview: a finder's fee too small to pay still shows its line, unnamed", () => {
 	const preview = toSplitPreview(
-		rawPreview(7, 500, { type: "finders_fee", vaultBp: 0, finderBp: 1 }, [{
+		rawPreview(7, "GBP", { type: "finders_fee", vaultBp: 0, finderBp: 1 }, [{
 			user: "u-ana",
 			bp: 10_000,
 		}]),
@@ -299,7 +314,7 @@ test("previewTeamSplit: prices the amount the reader chose and names its people 
 				calls.push({ name, args });
 				return Promise.resolve({
 					ok: true as const,
-					data: rawPreview(100_000, 500, { type: "co_op", vaultBp: 1000 }, [
+					data: rawPreview(100_000, "GBP", { type: "co_op", vaultBp: 1000 }, [
 						{ user: "u-ana", bp: 5000 },
 						{ user: "u-ben", bp: 5000 },
 					]) as T,
@@ -314,7 +329,7 @@ test("previewTeamSplit: prices the amount the reader chose and names its people 
 	assert(res.ok);
 	assertEquals(calls, [{
 		name: "preview_team_split",
-		args: { p_team_id: TEAM, p_gross_minor: 100_000 },
+		args: { p_team_id: TEAM, p_gross_minor: 100_000, p_currency: "GBP" },
 	}]);
 	assertEquals(asked, [["u-ana", "u-ben"]]);
 	assertEquals(res.data?.total.minor, 100_000);

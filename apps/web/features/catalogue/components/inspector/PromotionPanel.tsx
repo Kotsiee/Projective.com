@@ -13,7 +13,11 @@ import {
 	startPromotion,
 	watchPromotionSim,
 } from "../../core/promotion-store.ts";
-import { promotionEndLabel, promotionPlanName } from "../../core/promotion-model.ts";
+import {
+	promotionEndLabel,
+	promotionPlanName,
+	promotionSourceNote,
+} from "../../core/promotion-model.ts";
 
 const SURFACE_OPTIONS = PromotionSurfaceSchema.options.map((value) => ({
 	value,
@@ -21,9 +25,9 @@ const SURFACE_OPTIONS = PromotionSurfaceSchema.options.map((value) => ({
 }));
 
 /**
- * PromotionPanel — the listing workspace's Promote control (Decision #454): the seller's one
- * plan-allocated flight, started on a chosen surface or stopped, with the reason it cannot start when
- * it cannot. Unboxed rows under the publish checklist; the only control rendered is one that acts.
+ * PromotionPanel — the listing workspace's Promote control (Decision #454): a flight from the seller's plan
+ * or one their Standing earned (Decision #764), started on a chosen surface or stopped, with the reason it
+ * cannot start when it cannot. Unboxed rows under the publish checklist; the only control rendered is one that acts.
  */
 export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Element {
 	useEffect(() => {
@@ -42,8 +46,9 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 				<h2 class="cat-ws-promo__title" id={headingId}>Promotion</h2>
 				<HintPopover label="About promotion">
 					A promotion places this listing in its own slot labelled “Promoted” on Explore. It never
-					changes where the listing ranks in results, and it is never shown to under-18s. You run
-					one promotion at a time.
+					changes where the listing ranks in results, and it is never shown to under-18s. A paid
+					plan includes one at a time, and Trusted, Expert and Elite Standing earn one, two and
+					three each quarter. They're earned by your work and can't be bought.
 				</HintPopover>
 			</div>
 
@@ -55,7 +60,17 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 
 			{state?.kind === "not_entitled" && (
 				<p class="cat-ws-promo__text">
-					Promotion comes with {promotionPlanName(state.subject)}.
+					Promotion comes with {promotionPlanName(state.subject)}, or from Trusted Standing up.
+				</p>
+			)}
+
+			{state?.kind === "earned_used" && (
+				<p class="cat-ws-promo__text">
+					You've used the{" "}
+					{state.earned.perQuarter === 1 ? "promotion" : `${state.earned.perQuarter} promotions`}
+					{" "}
+					your Standing earned this quarter. More from{" "}
+					<span class="cat-ws-promo__figure">{promotionEndLabel(state.earned.renewsAt)}</span>.
 				</p>
 			)}
 
@@ -96,7 +111,7 @@ export function PromotionPanel(props: { slug: string; idBase: string }): JSX.Ele
 						aria-label="Where to promote"
 					/>
 					<p class="cat-ws-promo__text">
-						Runs for {state.flightDays} days, included with your plan.
+						{promotionSourceNote(state)}
 					</p>
 					<Button
 						label="Promote"

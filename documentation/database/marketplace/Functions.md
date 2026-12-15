@@ -30,6 +30,7 @@ describe a draft three different ways.
 | `fn_write_blueprint_stages(p_project_id uuid, p_bp marketplace.service_blueprints, p_terms jsonb)` | INVOKER (internal) | Writes the stages of `p_terms`, else of `fn_blueprint_stage_terms(p_bp)`, into a new engagement and returns their ids in order. `p_terms` is a JSON array of rows in that shape, the seam another terms source writes through. Per stage: the row (its name, else `Stage N` or a Task's `Delivery`; its brief as HTML via `fn_plain_text_html`, a Task's falling back to the listing's; its deliverables as a default checklist and milestone line; its skills as `org.skills` slugs where a label matches; `status = 'assigned'`; its price and intensity terms, which `trg_stage_intensity_terms` freezes; its **CREATE category**, the listing's `catalogue.listings.create_category` (the blueprint has none of its own; were two listings ever to publish one blueprint, the published one, then the newest), copied whatever priced the stages, so every caller gets it, as a label of the work and never a weight on $W_i$ (#338 P4; #417 (c), SC2); NULL stays NULL); its **start trigger** (below); the seller's `accepted` seat (a freelancer seat, or the team's for a team listing), so the seller claims a funded ticket with no hire step — inserted directly rather than through the hire door, whose overlapping-stage refusal does not apply to a service sold to many buyers at once (Decision #427); and the stage's room. Revision terms arrive through `trg_stage_revision_terms`, which reads `source_blueprint_id`. **Start triggers** (Decision #217), mapped as `stageTriggerToDb` maps them: the first stage, and any stage whose `startTrigger` is `on_project_start`, gets `start_trigger_type = on_project_start` with no dependency; `after_previous` (the default, also for a missing or unknown value) and `fixed_offset` get `dependent_on_stage` with `start_dependency_stage_id` = the previous stage and `start_dependency_lag_days` = `lagDays` (clamped 0–90) for `fixed_offset`, else 0; `chain_reaction` = `chainReaction` (default true). No terms is refused `22023`. |
 | `fn_intake_answers(p_fields jsonb, p_intake jsonb)` | IMMUTABLE (internal) | The buyer's answers reduced to the listing's own `intake_fields` ids. A non-object or an answer set over 32 KB is refused `22023`. |
 | `fn_scoped_service_price(p_blueprint_id uuid, p_whole boolean)` | STABLE SQL (internal) | What checkout charges for a One-Off or a Task: the first milestone's `price`, or every milestone's when `p_whole` (the buyer's whole-project prepay); a Task's one stage either way. NULL for any other delivery model or when a charged milestone has no price. |
+| `fn_scoped_service_client_fee(p_blueprint_id uuid, p_whole boolean)` | STABLE plpgsql (internal) | The client's service fee beside `fn_scoped_service_price` (Decision #764): each funded milestone holds its own escrow, so each is charged on its own price and capped on its own (`finance.fn_client_fee_minor`), and the line's fee is their sum. Never on the deadline bonus. NULL when the price is. |
 | `fn_buy_scoped_service(p_blueprint_id uuid, p_brief text, p_answers jsonb, p_target_date date, p_whole boolean, p_idempotency_key text, p_terms jsonb, p_deadline_bonus boolean, p_client_business_id uuid)` | DEFINER (internal) | A One-Off or Task paid at checkout becomes a funded engagement (below); with `p_terms` (a quote offer's, Decision #491), any listing the seller sells; with `p_client_business_id`, the business is its paying client (Decision #751). |
 
 ### A One-Off or Task bought at checkout (Decisions #457, #751)
@@ -55,7 +56,8 @@ transaction it writes:
    due date: `fn_enforce_ticket_due_date` admits one on a bought One-Off or Task without the terms.
    `marketplace.fn_scoped_service_bonus(blueprint, whole)` is the bonus beside
    `fn_scoped_service_price`: each funded milestone's `projects.fn_deadline_bonus_minor`, floored per
-   milestone, so `place_wallet_order`'s One-Off line (metadata `deadlineBonus`) charges exactly the holds.
+   milestone, and `fn_scoped_service_client_fee` is the service fee beside both, so
+   `place_wallet_order`'s One-Off line (metadata `deadlineBonus`) charges exactly the holds.
 2. **Its stages, seats and rooms** (`fn_write_blueprint_stages`), then the Discussion room.
 3. **The one master ticket** (`fn_enforce_structure_variation`), authored by the buyer. It is titled
    as the listing and takes the brief as its description. It runs every stage in order at that
@@ -137,21 +139,31 @@ the stranger and direct-write cases, the funded-archive refusal, and replay afte
 
 The only writers of `marketplace.promoted_placements` (Decision #454). Organic ranking is never for
 sale: a placement buys a separately labelled "Promoted" slot outside the ranked order, which the
-discovery reader places (`promoted-slots.ts`). Allocation is a plan entitlement while plans cannot be
-bought (PRD-F14; dials in `finance-model.md` §16.7): the listing's **owning subject** — its team for a
-team listing, else its person — must hold `promoted_placement` (`finance.fn_has_entitlement`, so an
-`entitlement_grants` comp counts), and runs **one** live placement at a time.
+discovery reader places (`promoted-slots.ts`). A placement comes from one of two allocations (PRD-F14;
+dials in `finance-model.md` §16.7), each held by the listing's **owning subject**, its team for a team
+listing, else its person, and each running **one** live placement at a time:
+
+- `plan` — the subject holds `promoted_placement` (`finance.fn_has_entitlement`, so an
+  `entitlement_grants` comp counts). Used first when both are free.
+- `earned` (Decision #764) — what the subject's Standing rung gives each calendar quarter, UTC
+  (`org.standing_levels.earned_placements`: 0 / 0 / 1 / 2 / 3). It may run beside the plan's placement
+  on another listing. It is spent when it starts, stopped early or not.
+
+A buyer sees the same Promoted label on both.
 
 | Function | Security | Does |
 | :-- | :-- | :-- |
-| `promote_listing(p_listing uuid, p_surface text)` | DEFINER | Starts the subject's one flight: `explore_home` or `explore_results`, from `now()` for `fn_promotion_flight()` (7 days), `spend_cents` 0 in GBP, sponsored by the caller; sets `catalogue.listings.promoted`. Locks the listing row and takes a per-subject advisory lock, so two listings of one seller cannot both start. Refusals: `42501` not signed in or not the listing's manager (`catalogue.fn_manages_listing`: its owner, or `publish_listings` on its team) · `22023` an unknown surface (`view_rail` included) · `PB404` no such listing · `PM403` the caller is under 18 (`org.fn_assert_adult`) · `PG422` not published · `PK402` the subject's plan lacks `promoted_placement` (HINT `promoted_placement`) · `PC409` a flight is already live for the subject (HINT `promotion_live`, DETAIL its placement id). |
+| `promote_listing(p_listing uuid, p_surface text)` | DEFINER | Starts a flight on the allocation `fn_promotion_allocation` answers: `explore_home` or `explore_results`, from `now()` for `fn_promotion_flight()` (7 days; an earned one `fn_earned_promotion_flight()`), `spend_cents` 0 in GBP, sponsored by the caller, `allocation` recorded; sets `catalogue.listings.promoted`. Locks the listing row and takes a per-subject advisory lock, so two listings of one seller cannot both start. Refusals: `42501` not signed in or not the listing's manager (`catalogue.fn_manages_listing`: its owner, or `publish_listings` on its team) · `22023` an unknown surface (`view_rail` included) · `PB404` no such listing · `PM403` the caller is under 18 (`org.fn_assert_adult`) · `PG422` not published · `PK402` neither the subject's plan nor its Standing gives a placement (HINT `promoted_placement`) · `PC409` this listing is already promoted or no allocation is free because one is live (HINT `promotion_live`, DETAIL its placement id), or the quarter's earned placements are spent (HINT `earned_used`). |
 | `stop_listing_promotion(p_listing uuid)` | DEFINER | Stops the listing's live flight now: `cancelled_at` + `updated_at`, never a delete, and clears `catalogue.listings.promoted`. No age gate: stopping only ever reduces exposure. Refusals: `42501` · `PB404` · `PC409` nothing running (HINT `promotion_not_live`). |
-| `get_listing_promotion(p_listing uuid)` | DEFINER | The /catalogue Promote control's read: `{listing_id, entitled, subject ('user'·'team'), published, flight_days, live {placement_id, surface, starts_at, ends_at} \| null, elsewhere {listing_id, slug, title, ends_at} \| null}` — `elsewhere` is the subject's live flight on another of its listings. Refusals: `42501` · `PB404`. |
+| `get_listing_promotion(p_listing uuid)` | DEFINER | The /catalogue Promote control's read: `{listing_id, entitled, subject ('user'·'team'), published, allocation ('plan'·'earned' \| null: what the next promotion would spend), flight_days, earned {per_quarter, used, renews_at}, live {placement_id, surface, starts_at, ends_at, allocation} \| null, elsewhere {listing_id, slug, title, ends_at} \| null}` — `elsewhere` is the subject's live flight on another of its listings. Refusals: `42501` · `PB404`. |
 | `fn_live_listing_promotions(p_owner_team uuid, p_owner_user uuid)` | STABLE SQL DEFINER (internal) | The live placements on one subject's listings (the team's, else the person's own non-team ones), oldest flight first: driven from the listings' owner indexes into `idx_promoted_placements_entity`. |
-| `fn_promotion_flight()` | IMMUTABLE SQL (internal) | The flight length, `interval '7 days'`, read by the write and by the read's `flight_days`. |
+| `fn_promotion_flight()` | IMMUTABLE SQL (internal) | The plan flight's length, `interval '7 days'`, read by the write and by the read's `flight_days`. |
+| `fn_earned_promotion_flight()` | STABLE DEFINER (internal) | An earned flight's length: `security.platform_params.earned_placement_days` (7), else the plan's (Decision #764). |
+| `fn_earned_promotions(p_owner_team uuid, p_owner_user uuid, OUT per_quarter, OUT used, OUT renews_at)` | STABLE DEFINER (internal) | What the subject's Standing gives this calendar quarter and how much is spent: every earned placement started in it counts, a stopped one too (Decision #764). |
+| `fn_promotion_allocation(p_owner_team uuid, p_owner_user uuid, OUT allocation, OUT refusal, OUT live_id)` | STABLE DEFINER (internal) | Which allocation the next promotion spends, `plan` before `earned`, or why none is free: `promotion_live` · `earned_used` · `not_entitled`. The write and the read share it (Decision #764). |
 
-`EXECUTE` (`00002510`): the three doors go to `authenticated` and `service_role`; the two internals
-to `service_role` only.
+`EXECUTE` (`00002510`): the three doors go to `authenticated` and `service_role`; no client role may
+run an internal one.
 
 **Verified by execution:** `supabase/probes/promoted_placements.sql`, in one rolled-back
 transaction: no guest door and no direct ledger write by either role; a seller without the

@@ -15,6 +15,7 @@ import {
 	createBoard,
 	scriptFrames,
 } from "@features/landing/core/demos/board-model.ts";
+import { walletShown } from "@features/landing/core/demos/board-demo.ts";
 import { DEMO_BOARD } from "@features/landing/core/demos/board-fixtures.ts";
 import { featureDemoEntries } from "@features/landing/core/feature-dialog.ts";
 import type { DemoId } from "@features/landing/core/demos/demo-contract.ts";
@@ -42,39 +43,39 @@ export interface FeaturesPageProps extends Omit<FeaturesPageViewProps, "islands"
  *     Money the Payment protection demo's opening picture ({@link PaymentsPoster}). Trust has no real
  *     capture of the verification flow yet and Coming soon has nothing to show, so both print their
  *     rows beside their head, never a placeholder in a product window (Decision #302 (C), §8);
- *   - the "Try it" dialog ({@link FeatureDemoDialog}), handed the server's fee and the four rows with
+ *   - the "Try it" dialog ({@link FeatureDemoDialog}), handed the server's fee schedule and the four rows with
  *     a demo;
  *   - the demo stage ({@link DemoStage}) on the tab `?demo=` names — where a "Try it" lands with no
- *     JavaScript — and Pricing ({@link Pricing}) with its calculator, each handed the server's fee;
+ *     JavaScript — and Pricing ({@link Pricing}) with its calculator, each handed the server's fee schedule;
  *   - the final call to action's search — the shared hero `SearchBar`, the same bar as `/`, `/explore`
  *     and `/explore?q=` (Decision #358); the page's only search, so it takes the `/` shortcut
  *     (Decision #282 FLAG (a), §2.6 note 7).
  */
 export function FeaturesPage({ hero, demo, ...view }: FeaturesPageProps): JSX.Element {
-	const { feeBp } = view;
-	const board = createBoard(DEMO_BOARD, { feeBp });
+	const { fees } = view;
+	const board = createBoard(DEMO_BOARD, { fees });
 	const [still] = scriptFrames(board, []);
 	return (
 		<FeaturesPageView
 			{...view}
 			viewer={hero.viewer}
 			islands={{
-				dialog: <FeatureDemoDialog feeBp={feeBp} entries={featureDemoEntries()} />,
+				dialog: <FeatureDemoDialog fees={fees} entries={featureDemoEntries()} />,
 				stills: {
 					"find-and-hire": <BookingPoster />,
 					"run-the-work": (
 						<BoardPicture
 							frame={still}
 							title={board.title}
-							walletMinor={board.walletMinor}
+							walletMinor={walletShown(board)}
 							currency={board.currency}
 							lane={BOARD_LANES.indexOf("todo")}
 						/>
 					),
-					"money": <PaymentsPoster feeBp={feeBp} />,
+					"money": <PaymentsPoster fees={fees} />,
 				},
-				demo: <DemoStage demo={demo} feeBp={feeBp} />,
-				pricing: <Pricing feeBp={feeBp} />,
+				demo: <DemoStage demo={demo} fees={fees} />,
+				pricing: <Pricing fees={fees} />,
 				finalSearch: <SearchBar variant="hero" slashFocus />,
 			}}
 		/>

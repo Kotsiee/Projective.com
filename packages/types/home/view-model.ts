@@ -732,15 +732,10 @@ export const HomeSellerAnalyticsSchema = z.object({
 		}),
 		terms: z.array(HomeStandingTermSchema),
 		/**
-		 * The marketplace commission Standing earns down (finance-model.md §16.3: 8% at New and
-		 * Established, 7.5%, 7%, 6.5% at Elite), read from the wallet's `standing_commission_tiers`
-		 * join, never restated here. The flat platform fee rides beside it because it never tapers.
-		 * Absent on a view model built before #676.
+		 * What each rung earns (finance-model.md §16.3), and what the next one still needs. Standing never
+		 * changes a fee, so none is here.
 		 */
-		commission: z.object({
-			currentBp: z.number().int().min(0),
-			/** The rate at the next rung; `null` at the top, or when the next rung does not lower it. */
-			nextBp: z.number().int().min(0).nullable(),
+		rewards: z.object({
 			/** The next rung's name; `null` at the top. */
 			nextLabel: z.string().max(40).nullable(),
 			/** Index points and completed stages still needed for the next rung. */
@@ -750,10 +745,21 @@ export const HomeSellerAnalyticsSchema = z.object({
 			ladder: z.array(z.object({
 				level: z.number().int().min(1).max(5),
 				label: z.string().max(40),
-				commissionBp: z.number().int().min(0),
+				/** Days until money a client releases by their own Approve clears. */
+				clearingDays: z.number().int().min(0).max(60),
+				/** Promoted placements earned each calendar quarter. */
+				earnedPlacements: z.number().int().min(0).max(50),
 			})).max(5),
-			/** The project service fee, which no Standing and no plan lowers. */
-			platformFeeBp: z.number().int().min(0),
+		}).nullable().optional(),
+		/** What the seller pays (finance-model.md §1.1–§1.2), the same at every rung and on every plan. */
+		fees: z.object({
+			/** The stage commission's brackets by what one client has paid them; `upTo` is `null` for no bound. */
+			stageTiers: z.array(z.object({
+				upTo: z.string().max(40).nullable(),
+				rateBp: z.number().int().min(0),
+			})).max(10),
+			/** The commission on a product sale. */
+			productBp: z.number().int().min(0),
 		}).nullable().optional(),
 	}).nullable(),
 	/** CREATE mastery per letter; `null` while no read of `org.create_mastery` exists. */

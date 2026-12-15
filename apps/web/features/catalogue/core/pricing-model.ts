@@ -1,4 +1,13 @@
-import { toMajorUnits, toMinorUnits } from "@projective/types/finance";
+import {
+	buyerTotalFor,
+	clientFeeFor,
+	displayPrice,
+	publishedFeeTerms,
+	saleCommissionFor,
+	stageFeeFor,
+	toMajorUnits,
+	toMinorUnits,
+} from "@projective/types/finance";
 import {
 	extraRevisionCap,
 	type FormArchetype,
@@ -41,6 +50,29 @@ export function currencyOf(code: unknown): string | null {
 	if (typeof code !== "string") return null;
 	const upper = code.trim().toUpperCase();
 	return /^[A-Z]{3}$/.test(upper) ? upper : null;
+}
+// #endregion
+
+// #region Both sides of a price
+/**
+ * What a price means to each side, in one line under the field: the total a buyer is shown, the service fee
+ * included, and what reaches the seller after Projective's commission (Decision #764). Work from a client new
+ * to the seller is charged the first bracket; a product sale is charged the flat marketplace rate.
+ */
+export function priceSplitNote(minor: number, currency: string, product: boolean): string {
+	if (product) {
+		const kept = minor - saleCommissionFor(minor, currency);
+		return `You receive ${displayPrice(kept, currency)} a sale, after Projective's commission.`;
+	}
+	const kept = minor - stageFeeFor(minor, 0, publishedFeeTerms(currency));
+	const sees = clientFeeFor(minor, currency) > 0
+		? `Buyers see ${
+			displayPrice(buyerTotalFor(minor, currency), currency)
+		}, the service fee included. `
+		: "";
+	return `${sees}You receive ${
+		displayPrice(kept, currency)
+	} from a client new to you, and a larger share as they come back.`;
 }
 // #endregion
 
@@ -92,7 +124,7 @@ export function priceAsk(archetype: FormArchetype, perHour = false): PriceAsk {
 				hint: "What one attendee pays for a seat, every session of the cohort included.",
 			};
 		default:
-			return { field: "amount", label: "Price", hint: "What the buyer pays, in full." };
+			return { field: "amount", label: "Price", hint: "The price before any fee." };
 	}
 }
 

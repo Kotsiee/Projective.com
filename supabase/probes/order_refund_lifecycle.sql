@@ -19,6 +19,9 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/order_refund_lifecycle.sql
 --
+-- A line is paid, and refunded, at its price and the client's service fee (Decision #764): 4200 on
+-- milestone 1, 2800 on each later one, the 6400 cap on the Task.
+--
 -- Fixtures are discovered from the seed, as one_off_checkout.sql: a published freelancer-owned One-Off
 -- with at least two milestones, a published Direct Deliverable (a Task), and an adult buyer who sells
 -- neither, credited inside the transaction. A clean run prints only PASS notices.
@@ -67,8 +70,8 @@ BEGIN
     RETURN v_ids;
 END $$;
 
--- Places the order for the given lines at the given prices; returns the order id.
-CREATE FUNCTION pg_temp.place(p_lines uuid[], p_prices bigint[], p_key text) RETURNS uuid LANGUAGE plpgsql AS $$
+-- Places the order for the given lines at the given prices and service fees; returns the order id.
+CREATE FUNCTION pg_temp.place(p_lines uuid[], p_prices bigint[], p_fees bigint[], p_key text) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
     v_units jsonb := '{}';
     v_total bigint := 0;
@@ -76,7 +79,7 @@ DECLARE
 BEGIN
     FOR i IN 1..cardinality(p_lines) LOOP
         v_units := v_units || jsonb_build_object(p_lines[i]::text, p_prices[i]);
-        v_total := v_total + p_prices[i];
+        v_total := v_total + p_prices[i] + p_fees[i];
     END LOOP;
     PERFORM pg_temp.act(current_setting('probe.buyer')::uuid);
     RETURN (finance.place_wallet_order(
@@ -172,14 +175,16 @@ RESET ROLE;
 DO $$
 DECLARE
     v_n integer := current_setting('probe.milestones')::integer;
-    v_whole bigint := 120000 + 80000 * (current_setting('probe.milestones')::integer - 1);
+    v_price bigint := 120000 + 80000 * (current_setting('probe.milestones')::integer - 1);
+    v_fees bigint := 4200 + 2800 * (current_setting('probe.milestones')::integer - 1);
+    v_whole bigint := 124200 + 82800 * (current_setting('probe.milestones')::integer - 1);
     v_lines uuid[];
     v_order uuid;
     l finance.order_lines;
 BEGIN
     v_lines := pg_temp.basket(jsonb_build_array(jsonb_build_object(
         'kind', 'one_off_service', 'bp', current_setting('probe.oneoff'), 'scope', 'whole_project')));
-    v_order := pg_temp.place(v_lines, ARRAY[v_whole], 'probe-db19-2');
+    v_order := pg_temp.place(v_lines, ARRAY[v_price], ARRAY[v_fees], 'probe-db19-2');
     PERFORM pg_temp.act(NULL);
     SELECT * INTO l FROM finance.order_lines WHERE order_id = v_order;
     PERFORM pg_temp.assert(l.status = 'confirmed' AND l.refunded_minor = 0 AND l.refunded_at IS NULL
@@ -189,7 +194,7 @@ BEGIN
 
     PERFORM finance.fn_refund_ticket_reservations(l.ticket_id, NULL, 'probe');
     SELECT * INTO l FROM finance.order_lines WHERE id = l.id;
-    PERFORM pg_temp.assert(l.status = 'confirmed' AND l.refunded_minor = v_whole - 120000 AND l.refunded_at IS NOT NULL
+    PERFORM pg_temp.assert(l.status = 'confirmed' AND l.refunded_minor = v_whole - 124200 AND l.refunded_at IS NOT NULL
         AND (SELECT status FROM finance.orders WHERE id = v_order) = 'confirmed',
         format('2 the reserved milestones refunded: the line is partly refunded (%s of %s) and the order stays confirmed',
                l.refunded_minor, v_whole));
@@ -224,7 +229,7 @@ BEGIN
     v_lines := pg_temp.basket(jsonb_build_array(
         jsonb_build_object('kind', 'one_off_service', 'bp', current_setting('probe.oneoff'), 'scope', 'first_stage'),
         jsonb_build_object('kind', 'single_service_task', 'bp', current_setting('probe.task'), 'scope', 'first_stage')));
-    v_order := pg_temp.place(v_lines, ARRAY[120000, 190000]::bigint[], 'probe-db19-3');
+    v_order := pg_temp.place(v_lines, ARRAY[120000, 190000]::bigint[], ARRAY[4200, 6400]::bigint[], 'probe-db19-3');
     PERFORM pg_temp.act(NULL);
     SELECT * INTO l1 FROM finance.order_lines WHERE order_id = v_order AND item_type = 'one_off_service';
     SELECT * INTO l2 FROM finance.order_lines WHERE order_id = v_order AND item_type = 'single_service_task';
@@ -236,14 +241,14 @@ BEGIN
     VALUES (l1.ticket_id, current_setting('probe.seller')::uuid, 'status_changed', 'todo', 'in_progress', '{}');
     PERFORM finance.fn_refund_ticket_escrow(l1.ticket_id);
     SELECT * INTO l1 FROM finance.order_lines WHERE id = l1.id;
-    PERFORM pg_temp.assert(l1.status = 'refunded' AND l1.refunded_minor = 120000
+    PERFORM pg_temp.assert(l1.status = 'refunded' AND l1.refunded_minor = 124200
         AND (SELECT status FROM finance.orders WHERE id = v_order) = 'confirmed'
         AND (SELECT status FROM finance.order_lines WHERE id = l2.id) = 'confirmed',
         '3 the One-Off refunded in full after its work started is refunded; the order stays confirmed beside the Task');
 
     PERFORM finance.fn_refund_ticket_escrow(l2.ticket_id);
     SELECT * INTO l2 FROM finance.order_lines WHERE id = l2.id;
-    PERFORM pg_temp.assert(l2.status = 'cancelled' AND l2.refunded_minor = 190000
+    PERFORM pg_temp.assert(l2.status = 'cancelled' AND l2.refunded_minor = 196400
         AND (SELECT status FROM finance.orders WHERE id = v_order) = 'refunded',
         '3 the Task refunded before any work is cancelled; every line is refunded or cancelled, so the order is refunded');
     PERFORM pg_temp.assert(NOT pg_temp.imbalance_moved(), '3 conservation: no currency''s imbalance moved');
@@ -259,7 +264,7 @@ DECLARE
 BEGIN
     v_lines := pg_temp.basket(jsonb_build_array(jsonb_build_object(
         'kind', 'one_off_service', 'bp', current_setting('probe.oneoff'), 'scope', 'first_stage')));
-    v_order := pg_temp.place(v_lines, ARRAY[120000]::bigint[], 'probe-db19-4');
+    v_order := pg_temp.place(v_lines, ARRAY[120000]::bigint[], ARRAY[4200]::bigint[], 'probe-db19-4');
     PERFORM pg_temp.act(NULL);
     SELECT * INTO l FROM finance.order_lines WHERE order_id = v_order;
     -- The seller claims the milestone, which names them the escrow's payee.
@@ -271,9 +276,9 @@ BEGIN
         '4 the One-Off''s milestone 1 is held for its seller');
     PERFORM finance.fn_fair_exit_release(l.ticket_id, 5000);
     SELECT * INTO l FROM finance.order_lines WHERE id = l.id;
-    PERFORM pg_temp.assert(l.status = 'confirmed' AND l.refunded_minor = 60000 AND l.refunded_at IS NOT NULL
+    PERFORM pg_temp.assert(l.status = 'confirmed' AND l.refunded_minor = 62100 AND l.refunded_at IS NOT NULL
         AND (SELECT status FROM finance.orders WHERE id = v_order) = 'confirmed',
-        format('4 a 50%% Fair Exit: the line is partly refunded (%s of 120000) and the line and order stay confirmed',
+        format('4 a 50%% Fair Exit: the line is partly refunded (%s of 124200, half the service fee with it) and the line and order stay confirmed',
                l.refunded_minor));
     PERFORM pg_temp.assert(NOT pg_temp.imbalance_moved(), '4 conservation: no currency''s imbalance moved');
 END $$;

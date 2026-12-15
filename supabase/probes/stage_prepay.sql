@@ -16,6 +16,8 @@
 --  11 a completed ticket refunds the stages it never reached
 --  12 the approval threshold judges the whole selection
 --  13 an individual client prepays from their own wallet
+-- What a stage debits, and what comes back when it is refunded, is its price and the client's 3.5% service
+-- fee: A 40000 + 1400 = 41400, B 60000 + 2100 = 62100, C 25000 + 875 = 25875.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -129,17 +131,19 @@ BEGIN
        OR (v_out -> 'stages' -> 0 ->> 'fundable')::boolean IS NOT TRUE
        OR (v_out -> 'stages' -> 1 ->> 'fundable')::boolean IS NOT TRUE
        OR (v_out -> 'stages' -> 2 ->> 'fundable')::boolean IS NOT TRUE
-       OR (v_out -> 'stages' -> 1 ->> 'amount_cents')::bigint <> 60000 THEN
+       OR (v_out -> 'stages' -> 0 ->> 'amount_cents')::bigint <> 41400
+       OR (v_out -> 'stages' -> 1 ->> 'amount_cents')::bigint <> 62100
+       OR (v_out -> 'stages' -> 2 ->> 'amount_cents')::bigint <> 25875 THEN
         RAISE EXCEPTION 'FAIL 1: %', v_out;
     END IF;
-    RAISE NOTICE 'PASS 1 quote: A now, B and C later, all three fundable at their own prices';
+    RAISE NOTICE 'PASS 1 quote: A now, B and C later, all three fundable at their own prices and fees';
     -- #endregion
 
     -- #region 2. fund_ticket with A and B: A held, B reserved, one envelope count
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     v_out := projects.fund_ticket(v_project, v_p1, ARRAY[v_sa, v_sb]);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF v_before - v_after <> 100000 OR (v_out ->> 'amount_cents')::bigint <> 100000
+    IF v_before - v_after <> 103500 OR (v_out ->> 'amount_cents')::bigint <> 103500 -- A + B
        OR (v_out ->> 'held')::boolean IS NOT TRUE OR (v_out -> 'reserved_stage_ids') <> to_jsonb(ARRAY[v_sb]) THEN
         RAISE EXCEPTION 'FAIL 2: wallet moved % / %', v_before - v_after, v_out;
     END IF;
@@ -148,9 +152,9 @@ BEGIN
     IF v_row.project_stage_id <> v_sa OR v_row.payee_id IS NOT NULL OR v_row.expires_at IS NULL THEN
         RAISE EXCEPTION 'FAIL 2: the hold %', row_to_json(v_row);
     END IF;
-    SELECT e.project_stage_id, e.amount_cents, e.payee_id, e.expires_at INTO v_row
+    SELECT e.project_stage_id, e.amount_cents, e.client_fee_cents, e.payee_id, e.expires_at INTO v_row
       FROM finance.escrows e WHERE e.ticket_id = v_p1 AND e.status = 'reserved';
-    IF v_row.project_stage_id <> v_sb OR v_row.amount_cents <> 60000 OR v_row.payee_id IS NOT NULL
+    IF v_row.project_stage_id <> v_sb OR v_row.amount_cents <> 60000 OR v_row.client_fee_cents <> 2100 OR v_row.payee_id IS NOT NULL
        OR v_row.expires_at IS NOT NULL THEN
         RAISE EXCEPTION 'FAIL 2: the reservation %', row_to_json(v_row);
     END IF;
@@ -162,7 +166,7 @@ BEGIN
      WHERE t.ref_table = 'escrows' AND e.ticket_id = v_p1 AND t.direction = 'debit';
     IF v_n <> 2 THEN RAISE EXCEPTION 'FAIL 2: % escrow debits, expected 2', v_n; END IF;
     SELECT spent_cents INTO v_spent FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = v_owner;
-    IF v_spent <> 100000 THEN RAISE EXCEPTION 'FAIL 2: the envelope counted % for a 100000 selection', v_spent; END IF;
+    IF v_spent <> 103500 THEN RAISE EXCEPTION 'FAIL 2: the envelope counted % for a 103500 selection', v_spent; END IF;
     SELECT t.current_stage_id, t.status::text AS status, t.payment_status::text AS payment_status INTO v_row
       FROM projects.tickets t WHERE t.id = v_p1;
     IF v_row.current_stage_id <> v_sa OR v_row.status <> 'todo' OR v_row.payment_status <> 'escrow_funded' THEN
@@ -172,7 +176,7 @@ BEGIN
                     AND h.new_stage_id = v_sb AND (h.changes ->> 'amount_minor')::bigint = 60000) THEN
         RAISE EXCEPTION 'FAIL 2: no stage_prepaid history row';
     END IF;
-    RAISE NOTICE 'PASS 2 fund_ticket A+B: 100000 moved, A held with its clock, B reserved unbound with none, C untouched, envelope counted once, Ready';
+    RAISE NOTICE 'PASS 2 fund_ticket A+B: 103500 moved, A held with its clock, B reserved unbound with none, C untouched, envelope counted once, Ready';
     -- #endregion
 
     -- #region 3. The quote after: funded / prepaid / later
@@ -288,7 +292,7 @@ BEGIN
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
     SELECT t.current_stage_id, t.status::text AS status, t.payment_status::text AS payment_status INTO v_row
       FROM projects.tickets t WHERE t.id = v_p2;
-    IF v_before - v_after <> 85000 OR (v_out ->> 'held')::boolean IS NOT FALSE
+    IF v_before - v_after <> 87975 OR (v_out ->> 'held')::boolean IS NOT FALSE
        OR jsonb_array_length(v_out -> 'reserved_stage_ids') <> 2
        OR v_row.current_stage_id IS NOT NULL OR v_row.status <> 'backlog' OR v_row.payment_status <> 'unpaid'
        OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p2 AND status = 'held') THEN
@@ -300,7 +304,7 @@ BEGIN
                                                jsonb_build_object('stage_id', v_sb, 'order', 1))
      WHERE id = v_p2;
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF v_after - v_before <> 25000
+    IF v_after - v_before <> 25875
        OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p2 AND project_stage_id = v_sc AND status = 'refunded')
        OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p2 AND project_stage_id = v_sb AND status = 'reserved') THEN
         RAISE EXCEPTION 'FAIL 6: dropping C returned %', v_after - v_before;
@@ -309,19 +313,19 @@ BEGIN
                     AND h.new_stage_id = v_sc AND h.changes ->> 'reason' = 'stage_removed') THEN
         RAISE EXCEPTION 'FAIL 6: no stage_removed refund row';
     END IF;
-    RAISE NOTICE 'PASS 6 B+C prepaid with no hold: still in New and unpaid; dropping C returned its 25000, B still prepaid';
+    RAISE NOTICE 'PASS 6 B+C prepaid with no hold: still in New and unpaid; dropping C returned its 25875, B still prepaid';
     -- #endregion
 
     -- #region 7. Cancelling refunds what the ticket never reached
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     UPDATE projects.tickets SET status = 'cancelled' WHERE id = v_p2;
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF v_after - v_before <> 60000 OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p2 AND status = 'reserved')
+    IF v_after - v_before <> 62100 OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p2 AND status = 'reserved')
        OR NOT EXISTS (SELECT 1 FROM projects.ticket_history h WHERE h.ticket_id = v_p2
                        AND h.action_type = 'prepaid_stage_refunded' AND h.changes ->> 'reason' = 'ticket_cancelled') THEN
         RAISE EXCEPTION 'FAIL 7: cancelling returned %', v_after - v_before;
     END IF;
-    RAISE NOTICE 'PASS 7 a cancelled ticket returned its prepaid B (60000)';
+    RAISE NOTICE 'PASS 7 a cancelled ticket returned its prepaid B (62100)';
     -- #endregion
 
     -- #region 8. Deleting refunds what the ticket never reached
@@ -333,11 +337,11 @@ BEGIN
     PERFORM projects.delete_ticket(v_p3);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
     SELECT e.status, e.ticket_id INTO v_row FROM finance.escrows e WHERE e.id = v_escrow;
-    IF v_after - v_before <> 60000 OR v_row.status <> 'refunded' OR v_row.ticket_id IS DISTINCT FROM v_p3
+    IF v_after - v_before <> 62100 OR v_row.status <> 'refunded' OR v_row.ticket_id IS DISTINCT FROM v_p3
        OR NOT EXISTS (SELECT 1 FROM projects.tickets WHERE id = v_p3 AND archived_at IS NOT NULL) THEN
         RAISE EXCEPTION 'FAIL 8: deleting returned % / %', v_after - v_before, row_to_json(v_row);
     END IF;
-    RAISE NOTICE 'PASS 8 a deleted (archived) ticket returned its prepaid B (60000); it and its refunded row are kept';
+    RAISE NOTICE 'PASS 8 a deleted (archived) ticket returned its prepaid B (62100); it and its refunded row are kept';
     -- #endregion
 
     -- #region 9. The TTL sweep returns the prepaid stages with the expired hold
@@ -358,8 +362,8 @@ BEGIN
                     AND (h.changes ->> 'prepaid_stages_refunded')::int = 2) THEN
         RAISE EXCEPTION 'FAIL 9: no prepaid_ttl_expired row counting 2 prepaid stages';
     END IF;
-    IF v_after - v_before < 125000 THEN RAISE EXCEPTION 'FAIL 9: the wallet got back % of 125000', v_after - v_before; END IF;
-    RAISE NOTICE 'PASS 9 the sweep refunded the expired A and the prepaid B and C (125000), logged with the count';
+    IF v_after - v_before < 129375 THEN RAISE EXCEPTION 'FAIL 9: the wallet got back % of 129375', v_after - v_before; END IF;
+    RAISE NOTICE 'PASS 9 the sweep refunded the expired A and the prepaid B and C (129375), logged with the count';
     -- #endregion
 
     -- #region 10. The basket: two stage lines of one ticket in one order
@@ -381,13 +385,13 @@ BEGIN
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     SELECT spent_cents INTO v_spent FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = v_owner;
     v_out := finance.place_wallet_order(v_basket, ARRAY[v_la, v_lb], v_currency,
-        jsonb_build_object(v_la::text, 40000, v_lb::text, 60000), NULL, 'probe-430-order', 100000);
+        jsonb_build_object(v_la::text, 40000, v_lb::text, 60000), NULL, 'probe-430-order', 103500);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF v_before - v_after <> 100000 OR (v_out ->> 'charged_minor')::bigint <> 100000 THEN
+    IF v_before - v_after <> 103500 OR (v_out ->> 'charged_minor')::bigint <> 103500 THEN
         RAISE EXCEPTION 'FAIL 10: moved % / %', v_before - v_after, v_out;
     END IF;
-    IF (SELECT spent_cents FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = v_owner) - v_spent <> 100000 THEN
-        RAISE EXCEPTION 'FAIL 10: the envelope counted % for a 100000 basket',
+    IF (SELECT spent_cents FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = v_owner) - v_spent <> 103500 THEN
+        RAISE EXCEPTION 'FAIL 10: the envelope counted % for a 103500 basket',
             (SELECT spent_cents FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = v_owner) - v_spent;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p5 AND project_stage_id = v_sa AND status = 'held')
@@ -411,7 +415,7 @@ BEGIN
     RETURNING id INTO v_la;
     BEGIN
         PERFORM finance.place_wallet_order(v_basket, ARRAY[v_la], v_currency,
-            jsonb_build_object(v_la::text, 40000), NULL, 'probe-430-order-passed', 40000);
+            jsonb_build_object(v_la::text, 40000), NULL, 'probe-430-order-passed', 41400);
         v_code := 'ok';
     EXCEPTION WHEN OTHERS THEN v_code := SQLSTATE; GET STACKED DIAGNOSTICS v_msg = MESSAGE_TEXT;
     END;
@@ -429,18 +433,19 @@ BEGIN
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     PERFORM projects.complete_ticket(v_p6);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF v_after - v_before <> 25000
+    IF v_after - v_before <> 25875
        OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p6 AND project_stage_id = v_sa AND status = 'released')
        OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p6 AND project_stage_id = v_sc AND status = 'refunded')
        OR NOT EXISTS (SELECT 1 FROM projects.ticket_history h WHERE h.ticket_id = v_p6
                        AND h.action_type = 'prepaid_stage_refunded' AND h.changes ->> 'reason' = 'ticket_completed') THEN
         RAISE EXCEPTION 'FAIL 11: completing returned %', v_after - v_before;
     END IF;
-    RAISE NOTICE 'PASS 11 a completed ticket released A to its payee and returned its prepaid C (25000)';
+    RAISE NOTICE 'PASS 11 a completed ticket released A to its payee and returned its prepaid C (25875)';
     -- #endregion
 
     -- #region 12. The approval threshold judges the whole selection
-    UPDATE finance.wallets SET approval_threshold_cents = 100000 WHERE id = v_wallet;
+    -- A and B debit 103500 together: neither alone, nor their prices without the fees, reach the threshold.
+    UPDATE finance.wallets SET approval_threshold_cents = 103500 WHERE id = v_wallet;
     BEGIN
         PERFORM projects.fund_ticket(v_project, v_p7, ARRAY[v_sa, v_sb]);
         v_code := 'ok';
@@ -448,7 +453,7 @@ BEGIN
     END;
     IF v_code <> 'PA403' OR v_msg NOT LIKE 'needs_approval:%'
        OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_p7) THEN
-        RAISE EXCEPTION 'FAIL 12: A+B (100000) at a 100000 threshold % %', v_code, v_msg;
+        RAISE EXCEPTION 'FAIL 12: A+B (103500) at a 103500 threshold % %', v_code, v_msg;
     END IF;
     UPDATE finance.wallets SET approval_threshold_cents = 100000000 WHERE id = v_wallet;
     RAISE NOTICE 'PASS 12 a two-stage selection at the threshold needs approval as one spend';
@@ -484,10 +489,11 @@ BEGIN
         SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_ind_wallet;
         SELECT e.payer_user_id, e.payer_business_id INTO v_row
           FROM finance.escrows e WHERE e.ticket_id = v_it AND e.status = 'reserved';
-        IF v_before - v_after <> 45000 OR v_row.payer_user_id IS DISTINCT FROM v_ind_owner OR v_row.payer_business_id IS NOT NULL THEN
+        -- X 30000 + 1050 and Y 15000 + 525.
+        IF v_before - v_after <> 46575 OR v_row.payer_user_id IS DISTINCT FROM v_ind_owner OR v_row.payer_business_id IS NOT NULL THEN
             RAISE EXCEPTION 'FAIL 13: moved % / %', v_before - v_after, row_to_json(v_row);
         END IF;
-        RAISE NOTICE 'PASS 13 an individual client: X held, Y prepaid from their own wallet (45000)';
+        RAISE NOTICE 'PASS 13 an individual client: X held, Y prepaid from their own wallet (46575)';
     END IF;
     -- #endregion
 END

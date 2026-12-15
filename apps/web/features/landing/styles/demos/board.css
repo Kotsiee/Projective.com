@@ -252,7 +252,7 @@
 	padding: var(--space-2) var(--space-3) 0;
 }
 
-/* A phone has no drag to hint at, so the line takes no room: what it says (a refusal, Team paid)
+/* A phone has no drag to hint at, so the line takes no room: what it says (a refusal, a payment, Team paid)
    rises over the foot of the lane inside the viewport, never over the page, and moves nothing. */
 @media (max-width: 767px) {
 	.lp-board-demo {
@@ -330,7 +330,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* With room, the team's figure follows the moment on the same line. */
+/* With room, the figures follow the moment on the same line. */
 @container (min-width: 40rem) {
 	.lp-board-demo__notice {
 		grid-template-columns: auto auto auto;

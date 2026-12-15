@@ -124,11 +124,26 @@ function StageSettlement(
 							</dd>
 						</div>
 						<div class="proj-cancel__row">
-							<dt class="proj-cancel__term">Platform fee on that share</dt>
+							<dt class="proj-cancel__term">Commission on that share</dt>
 							<dd class="proj-cancel__value">
 								<MoneyView minor={quote.feeCents} currency={currency} exact tone="fee" />
 							</dd>
 						</div>
+						{quote.serviceFeeCents > 0
+							? (
+								<div class="proj-cancel__row">
+									<dt class="proj-cancel__term">Service fee on the work delivered</dt>
+									<dd class="proj-cancel__value">
+										<MoneyView
+											minor={quote.serviceFeeCents}
+											currency={currency}
+											exact
+											tone="fee"
+										/>
+									</dd>
+								</div>
+							)
+							: null}
 						<div class="proj-cancel__row">
 							<dt class="proj-cancel__term">Refunded to you</dt>
 							<dd class="proj-cancel__value">
@@ -169,9 +184,11 @@ function lede(
 	return (
 		<p class="proj-cancel__lede">
 			Cancelling {name} settles its money first, then ends it.
-			{returned ? " Money held for work nobody has started comes back to your wallet now." : null}
+			{returned
+				? " Money held for work nobody has started comes back to your wallet now, the service fee included."
+				: null}
 			{settles
-				? ` Work ${who} claimed is settled under Fair Exit: it has already earned a floor, and you choose how much of each stage was delivered to raise it.`
+				? ` Work ${who} claimed is settled under Fair Exit: it has already earned a floor, and you choose how much of each stage was delivered to raise it. The service fee on the rest comes back with your refund.`
 				: null}
 		</p>
 	);

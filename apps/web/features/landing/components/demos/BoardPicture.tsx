@@ -15,7 +15,8 @@ import { BoardTicket, NO_DROP, stillDnd } from "./BoardTicket.tsx";
 /** Props for {@link BoardBar}. */
 export interface BoardBarProps {
 	title: string;
-	walletMinor: number;
+	/** The client's balance, or `null` while the fee schedule, and so each payment, is unknown. */
+	walletMinor: number | null;
 	currency: string;
 }
 
@@ -30,10 +31,12 @@ export function BoardBar({ title, walletMinor, currency }: BoardBarProps): JSX.E
 				{title}
 				<span class="lp-board-demo__kicker">· {BOARD_DEMO_COPY.kicker}</span>
 			</p>
-			<p class="lp-board-demo__wallet">
-				{BOARD_DEMO_COPY.wallet}
-				<span class="lp-board-demo__amount">{demoMoney(walletMinor, currency)}</span>
-			</p>
+			{walletMinor === null ? null : (
+				<p class="lp-board-demo__wallet">
+					{BOARD_DEMO_COPY.wallet}
+					<span class="lp-board-demo__amount">{demoMoney(walletMinor, currency)}</span>
+				</p>
+			)}
 		</div>
 	);
 }
@@ -44,7 +47,7 @@ export function BoardBar({ title, walletMinor, currency }: BoardBarProps): JSX.E
 export interface BoardPictureProps {
 	frame: DemoFrame;
 	title: string;
-	walletMinor: number;
+	walletMinor: number | null;
 	currency: string;
 	/** The lane a phone shows (its index in `BOARD_LANES`): the one the frame is about. */
 	lane: number;

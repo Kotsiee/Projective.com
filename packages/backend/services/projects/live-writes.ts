@@ -86,7 +86,11 @@ import {
 	toSubmissionStatus,
 } from "./live-support.ts";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
-import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/public-text-screen.ts";
+import { belowMinimumFieldErrors, belowMinimumRefusal } from "../finance/minimum-price.ts";
+import {
+	clearPublicCopyWrite,
+	type PublicCopyWriteDeps,
+} from "../moderation/public-text-screen.ts";
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
@@ -1160,6 +1164,11 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 			errors: { [field ?? "stages"]: detail },
 		};
 	}
+
+	// Work priced below the lowest price it can be funded at: the price is what has to change, so it is
+	// named before the "Needs funding" answer, which would send the client to a payment that also refuses.
+	const belowMinimum = belowMinimumRefusal({ message, details: detail });
+	if (belowMinimum) return { ...belowMinimum, errors: belowMinimumFieldErrors(field) };
 
 	// A stage still waiting for its predecessor (PM-D7b, Decision #608): 55000 with the stage's own
 	// sentence, DETAIL `stage_waiting`. A conflict the client resolves by opening it or waiting for its

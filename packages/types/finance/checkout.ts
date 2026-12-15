@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { basisPoints, currency, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
-import { PLATFORM_FEE_BP, platformFeeFor } from "./fee.ts";
+import { currency, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
 import { KycStatus } from "./verification.ts";
 import { FxSnapshotSchema } from "./ledger.ts";
 import { formatMoney, MoneyViewSchema } from "./wallet.ts";
@@ -30,7 +29,7 @@ import {
  * on the platform is computed through.
  *
  * **Why the calculators live here and not in a service.** `basketSubtotal`/`applyDiscounts`/
- * `platformFeeFor`/`checkoutTotals` are pure, integer-only, and exported from the SSOT so the fat
+ * `clientFeeFor`/`checkoutTotals` are pure, integer-only, and exported from the SSOT so the fat
  * service, the API route's re-validation, and any client-side preview all call the *same* function.
  * A second implementation is how two surfaces come to round a fee differently and only one of them is
  * what the buyer is charged. This mirrors `ticketCostLines`/`reconcileCard` in
@@ -45,26 +44,10 @@ import {
  * Zod majors (matching `common.ts`).
  */
 
-// #region Platform fee
-// The rate and the one truncating fee function live in the dependency-free leaf `./fee.ts`, so a
-// client surface that needs only the fee does not pull these schemas; re-exported here.
-export { PLATFORM_FEE_BP, platformFeeFor } from "./fee.ts";
-
-/**
- * Who bears the platform fee on a given checkout.
- *
- * `seller_deducted` — the fee is taken out of the release to the seller, so the buyer's total is the
- * goods price and the fee line is shown as *disclosure*, not as an addition. This is the platform's
- * documented behaviour (`finance-model.md`: the fee is applied on escrow release).
- *
- * `buyer_added` — the fee is added on top of the goods price and the buyer pays it.
- *
- * Both are modelled because the two source documents disagree on which the checkout shows, and a
- * boolean baked into the arithmetic would silently pick one. {@link checkoutTotals} defaults to
- * `seller_deducted`, the documented rule.
- */
-export const PlatformFeeMode = z.enum(["seller_deducted", "buyer_added"]);
-export type PlatformFeeMode = z.infer<typeof PlatformFeeMode>;
+// #region Fees
+// What Projective charges lives in the dependency-free leaf `./fee.ts`, so a client surface that needs
+// only a fee does not pull these schemas; re-exported here.
+export * from "./fee.ts";
 // #endregion
 
 // #region Saved cards
@@ -392,6 +375,23 @@ export function basketSubtotal(items: readonly BasketItem[]): number {
 	return total;
 }
 
+/** Σ of the client's service fee over the eligible lines, each line's as its price was resolved with. */
+export function basketClientFee(items: readonly BasketItem[]): number {
+	let total = 0;
+	for (const item of items) {
+		if (isCheckoutEligible(item)) total += Math.max(item.clientFee.minor, 0);
+	}
+	return total;
+}
+
+/**
+ * What the buyer pays for the eligible lines before a promo code and tax: their prices less creator
+ * discounts, with the service fee. The one price a basket, a group or a list is shown at.
+ */
+export function basketTotal(items: readonly BasketItem[]): number {
+	return applyDiscounts(items).netMinor + basketClientFee(items);
+}
+
 /** The discount split — creator discounts and a basket-wide promo, kept as separate lines. */
 export interface DiscountBreakdown {
 	/** Σ of the per-line creator discounts across the eligible lines. */
@@ -439,10 +439,6 @@ export interface CheckoutTotalsInput {
 	 * number that looks authoritative and is wrong.
 	 */
 	taxMinor?: number;
-	/** The effective fee rate; defaults to {@link PLATFORM_FEE_BP}. */
-	platformFeeBp?: number;
-	/** Who bears the fee; defaults to `seller_deducted`, the documented platform rule. */
-	feeMode?: PlatformFeeMode;
 	/**
 	 * The buyer's **voluntary** contribution toward third-party gateway costs, in minor units; `0`
 	 * when they have not opted in.
@@ -453,9 +449,8 @@ export interface CheckoutTotalsInput {
 	 * buyer as *the* processing cost and would be wrong. The server resolves it and the surface
 	 * renders the resolved figure.
 	 *
-	 * It always **adds** to the buyer's total, under either {@link PlatformFeeMode}. That is what
-	 * makes it a contribution rather than a fee: the buyer chose to pay something they did not owe,
-	 * so it can never be quietly absorbed into a line they were already paying.
+	 * It always **adds** to the buyer's total on a line of its own: the buyer chose to pay something
+	 * they did not owe, so it can never be quietly absorbed into a line they were already paying.
 	 */
 	processingContributionMinor?: number;
 }
@@ -467,53 +462,44 @@ export interface CheckoutTotalsMinor {
 	promoDiscountMinor: number;
 	/** `subtotal − creatorDiscounts − promo` — the goods price the buyer is actually paying for. */
 	netMinor: number;
-	platformFeeMinor: number;
-	platformFeeBp: number;
-	feeMode: PlatformFeeMode;
+	/**
+	 * Σ of the eligible lines' {@link BasketItem.clientFee}: the client's service fee, worked out stage by
+	 * stage by whoever priced the line (each stage is capped on its own) and never on the sum.
+	 */
+	clientFeeMinor: number;
 	taxMinor: number;
 	/** The buyer's voluntary gateway contribution; `0` when they did not opt in. */
 	processingContributionMinor: number;
-	/**
-	 * `net + tax + contribution`, plus the platform fee only when {@link feeMode} is `buyer_added`.
-	 */
+	/** `net + clientFee + tax + contribution`: what the buyer pays. */
 	totalMinor: number;
 }
 
 /**
  * The one place a checkout total is computed. Integer minor units end to end; no float ever enters the
- * chain, and rounding happens once, inside {@link platformFeeFor}.
+ * chain, and nothing is rounded here: each line's service fee arrives already truncated.
  *
- * Order of operations: gross subtotal → creator discounts → promo → fee on the discounted base → tax
- * → voluntary contribution → total. The platform fee is added to the buyer's total **only** under
- * `buyer_added`; under the default `seller_deducted` it is reported for disclosure and the buyer pays
- * `net + tax + contribution`.
- *
- * The contribution is added last and is **never** part of the base the platform fee is charged on:
- * charging a percentage of a voluntary gift would make the buyer's generosity revenue, which is not
- * what the checkbox offers them.
+ * Order of operations: gross subtotal → creator discounts → promo → the client's service fee → tax →
+ * voluntary contribution → total. The service fee is on the price of the work, so no discount lowers it
+ * (a discount is a product's, and a product carries none). What the seller pays Projective is not here:
+ * their commission depends on what this client released to them before, which is theirs to know.
  */
 export function checkoutTotals(input: CheckoutTotalsInput): CheckoutTotalsMinor {
-	const feeBp = input.platformFeeBp ?? PLATFORM_FEE_BP;
-	const feeMode = input.feeMode ?? "seller_deducted";
 	const taxMinor = Math.max(input.taxMinor ?? 0, 0);
 	const processingContributionMinor = Math.max(input.processingContributionMinor ?? 0, 0);
 
 	const subtotalMinor = basketSubtotal(input.items);
 	const discounts = applyDiscounts(input.items, input.promoDiscountMinor ?? 0);
-	const platformFeeMinor = platformFeeFor(discounts.netMinor, feeBp);
+	const clientFeeMinor = basketClientFee(input.items);
 
 	return {
 		subtotalMinor,
 		creatorDiscountMinor: discounts.creatorDiscountMinor,
 		promoDiscountMinor: discounts.promoDiscountMinor,
 		netMinor: discounts.netMinor,
-		platformFeeMinor,
-		platformFeeBp: feeBp,
-		feeMode,
+		clientFeeMinor,
 		taxMinor,
 		processingContributionMinor,
-		totalMinor: discounts.netMinor + taxMinor + processingContributionMinor +
-			(feeMode === "buyer_added" ? platformFeeMinor : 0),
+		totalMinor: discounts.netMinor + clientFeeMinor + taxMinor + processingContributionMinor,
 	};
 }
 // #endregion
@@ -521,8 +507,8 @@ export function checkoutTotals(input: CheckoutTotalsInput): CheckoutTotalsMinor 
 // #region Totals projection
 /**
  * The totals block as the checkout renders it — every figure a server-computed {@link MoneyViewSchema}.
- * `platformFeeBp` and `platformFeeMode` travel with the money so the surface can label the fee line
- * honestly ("5% service fee, paid by the seller" vs "5% service fee") without inferring which it is.
+ * `total` already holds the client's service fee, which `clientFee` breaks out beside it (DMCC Act 2024
+ * s.230: a fee the buyer must pay is inside every price they are shown).
  */
 export const CheckoutTotalsSchema = z.object({
 	subtotal: MoneyViewSchema,
@@ -530,9 +516,10 @@ export const CheckoutTotalsSchema = z.object({
 	promoDiscount: MoneyViewSchema,
 	/** `subtotal − creatorDiscounts − promoDiscount`. */
 	net: MoneyViewSchema,
-	platformFee: MoneyViewSchema,
-	platformFeeBp: basisPoints,
-	platformFeeMode: PlatformFeeMode,
+	/** The client's service fee on the work in the order; zero when the order is products only. */
+	clientFee: MoneyViewSchema,
+	/** How the service fee is worked out ("3.5% of each stage's price, up to £50 a stage"); `null` at zero. */
+	clientFeeNote: z.string().max(160).nullable(),
 	taxes: MoneyViewSchema,
 	/** How the tax was determined ("VAT 20% · United Kingdom"); `null` when no tax applies. */
 	taxNote: z.string().max(160).nullable(),
@@ -850,7 +837,7 @@ export const CheckoutFxQuoteSchema = z.object({
 	midRate: z.number().positive(),
 	/** Pre-formatted rate statement (`1 GBP = 1.17 EUR`). */
 	rateLabel: z.string().max(80),
-	/** Pre-formatted margin statement (`1.5% conversion margin`). */
+	/** Pre-formatted margin statement (`2.5% conversion fee`). */
 	marginLabel: z.string().max(80),
 	/** When the rate was observed, and the stamp it prints as. */
 	asOf: timestamp,
@@ -870,10 +857,12 @@ export const BuyerChargeSchema = MoneyViewSchema.extend({
 });
 export type BuyerCharge = z.infer<typeof BuyerChargeSchema>;
 
-/** The order's total in the listings' own currency: the sellers' figure, a reference beside the charge. */
+/** The order in the listings' own currency: the sellers' figure, a reference beside the charge. */
 export const OriginTotalsSchema = z.object({
 	currency,
 	total: MoneyViewSchema,
+	/** The client's service fee inside {@link total} (Decision #764), so a charge made in this currency names it exactly. */
+	clientFee: MoneyViewSchema,
 });
 export type OriginTotals = z.infer<typeof OriginTotalsSchema>;
 
@@ -993,6 +982,20 @@ export const CheckoutSessionContextSchema = z.object({
 	 * currency and no single charge exists.
 	 */
 	buyerCharge: BuyerChargeSchema.nullable().default(null),
+	/**
+	 * What a card or an express wallet is charged for this order: {@link buyerCharge}, raised to the
+	 * smallest card payment the platform takes (`min_card_payment_minor`, Decision #764). `null` with no
+	 * single charge.
+	 */
+	cardCharge: MoneyViewSchema.nullable().default(null),
+	/** The part of {@link cardCharge} above the order's total, which stays in the paying wallet; `null` when none. */
+	cardRemainder: MoneyViewSchema.nullable().default(null),
+	/**
+	 * Whether this order is offered Pay by Bank before a card (`bank_first_minor`, Decision #764): a
+	 * person's order of £250 or more in a currency the method settles in. A card payment that names no
+	 * saved card then collects a bank payment, or a new card, on the processor's own form.
+	 */
+	bankFirst: z.boolean().default(false),
 	/**
 	 * The order total in the listings' OWN currency — the sellers' figure, computed by the same
 	 * arithmetic as {@link totals} over the same lines read in that currency — shown beside the charge

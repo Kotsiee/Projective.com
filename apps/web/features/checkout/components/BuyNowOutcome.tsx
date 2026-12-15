@@ -63,6 +63,7 @@ export function BuyNowOutcome(props: BuyNowOutcomeProps): JSX.Element {
 							mode="payment"
 							clientSecret={payment.clientSecret}
 							publishableKey={payment.publishableKey}
+							amount={payment.amount}
 							submitLabel={`Pay ${mask(payment.amount.display)}`}
 							busy={props.busy}
 							onOutcome={(outcome) => {

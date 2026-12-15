@@ -350,7 +350,7 @@ CREATE TEMP TABLE IF NOT EXISTS p01_sitting (
 CREATE TEMP TABLE IF NOT EXISTS p01_escrow (
     key text PRIMARY KEY, project text, n integer, ticket text, ptype text, payee text, status text,
     funded numeric, released numeric, o jsonb NOT NULL DEFAULT '{}',
-    amount bigint, cur text, payer text
+    amount bigint, cur text, payer text, client_fee bigint, fee bigint NOT NULL DEFAULT 0, position bigint
 ) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS p01_topup (
     key text, otype text, owner_key text, cur text, amount bigint, days numeric, note text
@@ -974,6 +974,16 @@ UPDATE p01_escrow e
   JOIN p01_stage s ON s.project = p.key
  WHERE p.key = e.project AND s.n = e.n;
 
+-- The client's service fee sits in the hold beside the price. The seller's commission is worked out at
+-- the release, in release order, from what that client had already released to that seller.
+UPDATE p01_escrow SET client_fee = finance.fn_client_fee_minor(amount, cur);
+UPDATE p01_escrow e
+   SET position = r.position,
+       fee = finance.fn_stage_fee_minor(e.amount, r.position, finance.fn_fee_terms(pg_temp.p1_biz(e.payer), NULL, e.cur))
+  FROM (SELECT x.key, (sum(x.amount) OVER (PARTITION BY x.payer, x.ptype, x.payee, x.cur ORDER BY x.released DESC, x.key) - x.amount)::bigint AS position
+          FROM p01_escrow x WHERE x.status = 'released') r
+ WHERE r.key = e.key;
+
 INSERT INTO p01_topup (key, otype, owner_key, cur, amount, days, note) VALUES
 ('b1-open', 'business', 'b1', 'USD', 2500000, 430, 'Opening deposit'),
 ('b1-q4', 'business', 'b1', 'USD', 1500000, 60, 'Q4 delivery budget'),
@@ -1342,7 +1352,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- #region Tickets
 -- A multi-stage ticket carries no price of its own: a ticket's price would override every stage in its
--- chain. `total_amount_paid` is what its releases paid out, net of the fee, as the release door writes it.
+-- chain. `total_amount_paid` is what its releases paid out, net of the commission, as the release door writes it.
 INSERT INTO projects.tickets
     (id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description, text_description,
      status, priority, required_stages, tasks, due_date, workload_intensity, payment_status, unit_price_cents,
@@ -1363,7 +1373,7 @@ SELECT pg_temp.p1_tkt(t.project, t.key), pg_temp.p1_pid(t.project), pg_temp.p1_s
                    FROM unnest(t.tasks) WITH ORDINALITY AS x(task, i)), '[]'::jsonb),
        pg_temp.p1_day(t.due), t.intensity, t.payment::payment_status,
        CASE WHEN t.o ? 'stages' THEN NULL ELSE COALESCE((t.o ->> 'price')::bigint, s.price) END,
-       COALESCE((SELECT sum(e.amount - (e.amount * 500) / 10000)
+       COALESCE((SELECT sum(e.amount - e.fee)
                    FROM p01_escrow e
                   WHERE e.project = t.project AND e.ticket = t.key AND e.status = 'released'), 0)::bigint,
        row_number() OVER (PARTITION BY t.project ORDER BY t.key)::integer,
@@ -1496,10 +1506,10 @@ ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
 -- #region Wallets and escrows
--- Fees floor: integer division of the amount at 500 basis points.
 INSERT INTO finance.escrows
     (id, project_stage_id, ticket_id, cohort_membership_id, session_event_id, revision_id, payer_business_id,
-     payee_type, payee_id, amount_cents, platform_fee_cents, currency, status, created_at, released_at, auto_funded)
+     payee_type, payee_id, amount_cents, client_fee_cents, platform_fee_cents, client_fee_earned_cents, released_cents,
+     fee_position_minor, currency, status, created_at, released_at, auto_funded)
 SELECT pg_temp.p1_k('escrow:' || e.key), pg_temp.p1_stg(e.project, e.n),
        CASE WHEN e.ticket IS NOT NULL THEN pg_temp.p1_tkt(e.project, e.ticket) END,
        CASE WHEN e.o ? 'seat' THEN pg_temp.p1_k('seat-taken:' || (e.o ->> 'seat')) END,
@@ -1507,18 +1517,28 @@ SELECT pg_temp.p1_k('escrow:' || e.key), pg_temp.p1_stg(e.project, e.n),
        CASE WHEN e.o ? 'revision' THEN pg_temp.p1_k('revision:' || (e.o ->> 'revision')) END,
        pg_temp.p1_biz(e.payer), e.ptype::assignment_type,
        CASE e.ptype WHEN 'team' THEN pg_temp.p1_team(e.payee) ELSE pg_temp.p1_who(e.payee) END,
-       e.amount, CASE WHEN e.status = 'released' THEN (e.amount * 500) / 10000 ELSE 0 END, e.cur, e.status,
+       e.amount, e.client_fee, e.fee,
+       CASE e.status WHEN 'released' THEN e.client_fee WHEN 'refunded' THEN 0 END,
+       CASE WHEN e.status = 'released' THEN e.amount END, e.position, e.cur, e.status,
        pg_temp.p1_ago(e.funded), CASE WHEN e.status = 'released' THEN pg_temp.p1_ago(e.released) END,
        COALESCE((e.o ->> 'auto')::boolean, false)
   FROM p01_escrow e
 ON CONFLICT (id) DO NOTHING;
+
+-- Where each client stands with each seller: their next release starts its commission there.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT e.payer_business_id, e.payee_id, e.currency, sum(e.released_cents), max(e.released_at)
+  FROM finance.escrows e
+ WHERE e.id IN (SELECT pg_temp.p1_k('escrow:' || x.key) FROM p01_escrow x WHERE x.status = 'released')
+ GROUP BY e.payer_business_id, e.payee_id, e.currency
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
 
 -- A team's release: 10% of the payout to the vault, the pool to its stakes, of which the target holds all.
 INSERT INTO finance.payout_splits (id, escrow_id, member_user_id, amount_cents, currency, created_at)
 SELECT pg_temp.p1_k('payout-split:' || e.key), pg_temp.p1_k('escrow:' || e.key), pg_temp.me(), x.payout - (x.payout * 1000) / 10000,
        e.cur, pg_temp.p1_ago(e.released)
   FROM p01_escrow e
-  CROSS JOIN LATERAL (SELECT e.amount - (e.amount * 500) / 10000 AS payout) x
+  CROSS JOIN LATERAL (SELECT e.amount - e.fee AS payout) x
  WHERE e.ptype = 'team' AND e.status = 'released'
 ON CONFLICT (id) DO NOTHING;
 
@@ -1537,7 +1557,7 @@ BEGIN
                    NULL::text AS rt, NULL::uuid AS rid, 'available'::finance.fund_state AS st
               FROM p01_topup t
             UNION ALL
-            SELECT 'hold:' || e.key, pg_temp.wallet('business', pg_temp.p1_biz(e.payer), e.cur), 'debit', e.amount, 'escrow_hold',
+            SELECT 'hold:' || e.key, pg_temp.wallet('business', pg_temp.p1_biz(e.payer), e.cur), 'debit', e.amount + e.client_fee, 'escrow_hold',
                    pg_temp.p1_ago(e.funded), 'escrows', pg_temp.p1_k('escrow:' || e.key), 'locked'::finance.fund_state
               FROM p01_escrow e
             UNION ALL
@@ -1546,14 +1566,19 @@ BEGIN
               FROM p01_escrow e
              WHERE e.status = 'refunded'
             UNION ALL
+            SELECT 'refund-fee:' || e.key, pg_temp.wallet('business', pg_temp.p1_biz(e.payer), e.cur), 'credit', e.client_fee, 'service_fee_refund',
+                   pg_temp.p1_ago((e.o ->> 'refunded')::numeric), 'escrows', pg_temp.p1_k('escrow:' || e.key), 'available'::finance.fund_state
+              FROM p01_escrow e
+             WHERE e.status = 'refunded'
+            UNION ALL
             SELECT 'vault:' || e.key, pg_temp.wallet('team', pg_temp.p1_team(e.payee), e.cur), 'credit',
-                   ((e.amount - (e.amount * 500) / 10000) * 1000) / 10000, 'escrow_release_vault_retention',
+                   ((e.amount - e.fee) * 1000) / 10000, 'escrow_release_vault_retention',
                    pg_temp.p1_ago(e.released), 'escrows', pg_temp.p1_k('escrow:' || e.key), 'available'::finance.fund_state
               FROM p01_escrow e
              WHERE e.status = 'released' AND e.ptype = 'team'
             UNION ALL
             SELECT 'release:' || e.key, pg_temp.wallet('freelancer', pg_temp.p1_who(e.payee), e.cur), 'credit',
-                   e.amount - (e.amount * 500) / 10000, 'escrow_release', pg_temp.p1_ago(e.released), 'escrows',
+                   e.amount - e.fee, 'escrow_release', pg_temp.p1_ago(e.released), 'escrows',
                    pg_temp.p1_k('escrow:' || e.key), 'available'::finance.fund_state
               FROM p01_escrow e
              WHERE e.status = 'released' AND e.ptype = 'freelancer' AND e.payee <> 'me'
@@ -1578,13 +1603,14 @@ SELECT pg_temp.p1_k('audit:' || t.key),
   FROM p01_topup t
 ON CONFLICT (id) DO NOTHING;
 
--- One invoice per ticket escrow: paid once released, issued while held, void once refunded.
+-- One invoice per ticket escrow, the price and its service fee: paid once released, issued while held,
+-- void once refunded.
 INSERT INTO finance.invoices
     (id, project_stage_id, issue_to_business_id, issue_from_profile, invoice_type, amount_cents, subtotal_cents,
      platform_fee_cents, tax_cents, total_cents, currency, status, due_date, paid_at, created_at)
 SELECT pg_temp.p1_k('invoice:' || e.key), pg_temp.p1_stg(e.project, e.n), pg_temp.p1_biz(e.payer),
-       CASE e.ptype WHEN 'team' THEN pg_temp.p1_team(e.payee) ELSE pg_temp.p1_who(e.payee) END, 'per_stage', e.amount, e.amount,
-       CASE WHEN e.status = 'released' THEN (e.amount * 500) / 10000 ELSE 0 END, 0, e.amount, e.cur,
+       CASE e.ptype WHEN 'team' THEN pg_temp.p1_team(e.payee) ELSE pg_temp.p1_who(e.payee) END, 'per_stage', e.amount + e.client_fee, e.amount + e.client_fee,
+       e.fee, 0, e.amount + e.client_fee, e.cur,
        CASE e.status WHEN 'released' THEN 'paid' WHEN 'held' THEN 'issued' ELSE 'void' END,
        pg_temp.p1_ago(e.funded - 30), CASE WHEN e.status = 'released' THEN pg_temp.p1_ago(e.released) END, pg_temp.p1_ago(e.funded)
   FROM p01_escrow e
@@ -1599,9 +1625,10 @@ SELECT pg_temp.p1_k('invoice-line:' || e.key || ':' || l.kind), pg_temp.p1_k('in
   JOIN p01_stage s ON s.project = e.project AND s.n = e.n
   CROSS JOIN LATERAL (VALUES
       ('escrow', t.title || ' — ' || s.name, e.amount),
-      ('platform_fee', 'Platform fee (5%) — deducted from the payee', -((e.amount * 500) / 10000))
+      ('service_fee', 'Projective service fee', e.client_fee),
+      ('platform_fee', 'Platform fee — deducted from the payee', -e.fee)
   ) AS l(kind, label, amount)
- WHERE l.kind = 'escrow' OR e.status = 'released'
+ WHERE l.amount <> 0
 ON CONFLICT (id) DO NOTHING;
 
 -- A no-show claim on the Autumn cohort's second sitting: the room's logs do not settle it, so it waits

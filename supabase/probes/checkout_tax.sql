@@ -14,13 +14,19 @@
 --   5. A refund (finance.cancel_order_line) gives the buyer the tax back, the payable falls, the line
 --      is due a reversal until one is recorded; money is conserved.
 --   6. The consolidated invoice sums the stored tax lines (`v_tax` ≠ 0), one `tax` line per order.
+--   7. One order of a digital product and two project tickets, switched on: its total is the lines, the
+--      client's 3.5% service fee on each ticket and the tax on the product; the product line carries no
+--      service fee and the ticket lines no tax; the wallet falls by exactly the total, in one
+--      `order_payment` (product + tax) and one `escrow_hold` per ticket; the held escrows add up to
+--      those holds; a total without the service fee is refused; money is conserved.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/checkout_tax.sql
 --
 -- Fixtures are discovered from the seed: a published USD product sold by a person, an adult who
--- does not sell it, and a business. Conservation is checked as a change. A clean run prints only
+-- does not sell it, a business, and an adult who does not sell it and owns a USD pipeline project for
+-- no client business (7 adds two priced stages with a ticket each). Conservation is checked as a change. A clean run prints only
 -- `ok` notices.
 -- =============================================================================================
 \set ON_ERROR_STOP on
@@ -236,6 +242,8 @@ BEGIN
         'on: the order names its calculation and jurisdiction; no transaction yet');
     PERFORM pg_temp.ok(v_line.tax_minor = v_tax AND v_line.line_total_minor = v_price,
         'on: the line carries its tax beside its unchanged price');
+    PERFORM pg_temp.ok(v_line.client_fee_minor = 0 AND v_order.client_fee_minor = 0,
+        'on: a product carries no client service fee');
     PERFORM pg_temp.ok(pg_temp.bal(v_buyer, 'USD') = v_before - v_price - v_tax, 'on: the buyer paid net + tax');
     SELECT amount_cents INTO v_credit FROM finance.pending_releases
      WHERE order_id = v_order.id AND reason = 'product_sale';
@@ -311,7 +319,7 @@ BEGIN
     INSERT INTO finance.orders (id, reference, status, owner_type, owner_id, currency, subtotal_minor,
         platform_fee_bp, tax_minor, total_minor, charged_minor, idempotency_key, placed_at, tax_jurisdiction,
         tax_calculation_ref)
-    VALUES (v_order, 'PJ-PROBE-CK4', 'confirmed', 'business', v_business, 'GBP', 1000, 500, 200, 1200, 1200,
+    VALUES (v_order, 'PJ-PROBE-CK4', 'confirmed', 'business', v_business, 'GBP', 1000, 1200, 200, 1200, 1200,
         'probe-ck4-invoice', '2031-01-10', 'United Kingdom VAT 20%', 'taxcalc_probe_inv');
     v_ids := finance.fn_generate_consolidated_invoice(v_business, '2031-01-01', '2031-02-01');
     SELECT * INTO v_invoice FROM finance.invoices WHERE id = ANY (v_ids) AND currency = 'GBP';
@@ -322,6 +330,128 @@ BEGIN
         'invoice: one tax line for the order');
 END $$;
 ROLLBACK TO SAVEPOINT s_invoice;
+-- #endregion
+
+-- #region 7. A product and two tickets in one order: lines + client service fee + tax
+SAVEPOINT s_mixed;
+UPDATE security.platform_params SET value = 'true'::jsonb WHERE key = 'tax_collection_enabled';
+DO $$
+DECLARE
+    v_price bigint := pg_temp.s('price')::bigint;
+    v_tax bigint := (pg_temp.s('price')::bigint * 825) / 10000;
+    v_project uuid;
+    v_buyer uuid;
+    v_wallet uuid;
+    v_basket uuid;
+    v_product_item uuid;
+    v_stage uuid;
+    v_ticket uuid;
+    v_item uuid;
+    v_items uuid[];
+    v_tickets uuid[] := '{}';
+    v_units jsonb;
+    v_before bigint;
+    v_gap bigint;
+    v_payable bigint;
+    v_total bigint;
+    v_sql text;
+    v_got text;
+    v_out jsonb;
+    v_order finance.orders;
+    v_row record;
+    r record;
+BEGIN
+    SELECT p.id, p.owner_user_id INTO v_project, v_buyer
+      FROM projects.projects p
+     WHERE p.client_business_id IS NULL AND p.client_user_id IS NULL AND NOT p.is_personal
+       AND p.format = 'pipeline' AND p.structure_variation = 'standard'
+       AND p.status NOT IN ('completed', 'cancelled', 'archived') AND upper(COALESCE(p.currency, 'USD')) = 'USD'
+       AND p.owner_user_id <> pg_temp.s('seller')::uuid AND NOT org.fn_is_minor(p.owner_user_id)
+     ORDER BY p.id LIMIT 1;
+    PERFORM pg_temp.ok(v_project IS NOT NULL, 'fixture: an adult who owns a USD pipeline project and does not sell the product');
+    PERFORM pg_catalog.set_config('probe.buyer', v_buyer::text, true);
+    v_wallet := finance.fn_ensure_wallet(finance.fn_person_wallet_type(v_buyer), v_buyer, 'USD');
+    PERFORM finance.fn_wallet_credit(v_buyer, finance.fn_person_wallet_type(v_buyer), 'USD', 1000000,
+        'topup', 'inbound_payments', gen_random_uuid());
+
+    v_product_item := pg_temp.basket();
+    v_basket := pg_temp.s('basket')::uuid;
+    v_items := ARRAY[v_product_item];
+    v_units := pg_catalog.jsonb_build_object(v_product_item::text, v_price);
+    -- 3.5% of 50020 is 1750.7 and of 12340 is 431.9: each is truncated on its own escrow (1750 and 431),
+    -- where 3.5% of their 62360 sum would be 2182.
+    FOR r IN SELECT * FROM (VALUES ('Probe mixed A', 50020::bigint, 980), ('Probe mixed B', 12340::bigint, 981)) s (name, price, ord)
+    LOOP
+        INSERT INTO projects.project_stages (project_id, name, sort_order, status, unit_price_cents)
+        VALUES (v_project, r.name, r.ord, 'open', r.price) RETURNING id INTO v_stage;
+        INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description)
+        VALUES (v_project, v_stage, r.name, '{"t":"x"}', 'A description.') RETURNING id INTO v_ticket;
+        INSERT INTO finance.basket_items (basket_id, item_type, item_id, stage_id, ticket_id, title, unit_price_minor, currency)
+        VALUES (v_basket, 'project_ticket', v_project, v_stage, v_ticket, r.name, r.price, 'USD') RETURNING id INTO v_item;
+        v_items := v_items || v_item;
+        v_tickets := v_tickets || v_ticket;
+        v_units := v_units || pg_catalog.jsonb_build_object(v_item::text, r.price);
+    END LOOP;
+    -- Only the product is of a kind tax is collected on, so only it is in the calculation.
+    PERFORM pg_temp.calc('taxcalc_probe_mixed', v_basket, v_product_item, v_price, v_tax);
+    v_total := (v_price + 50020 + 12340) + (1750 + 431) + v_tax;
+    v_before := pg_temp.bal(v_buyer, 'USD');
+    v_gap := pg_temp.imbalance('USD');
+    v_payable := pg_temp.payable('USD');
+    v_sql := 'SELECT finance.place_wallet_order($1, $2, $3, $4, NULL, $5, $6, NULL, $7)';
+
+    PERFORM pg_temp.act(v_buyer);
+    BEGIN
+        EXECUTE v_sql INTO v_out USING v_basket, v_items, 'USD'::text, v_units, 'probe-ck4-mixed-nofee'::text,
+            v_total - 1750 - 431, 'taxcalc_probe_mixed'::text;
+        v_got := 'ok';
+    EXCEPTION WHEN OTHERS THEN v_got := SQLSTATE || ': ' || SQLERRM;
+    END;
+    PERFORM pg_temp.ok(v_got LIKE 'PC409: price_changed%' AND pg_temp.bal(v_buyer, 'USD') = v_before,
+        'mixed: a total without the service fee is refused, and no money moves (' || v_got || ')');
+    EXECUTE v_sql INTO v_out USING v_basket, v_items, 'USD'::text, v_units, 'probe-ck4-mixed-1'::text, v_total,
+        'taxcalc_probe_mixed'::text;
+    PERFORM pg_temp.act(NULL);
+    SELECT * INTO v_order FROM finance.orders WHERE id = (v_out ->> 'order_id')::uuid;
+
+    PERFORM pg_temp.ok(v_order.subtotal_minor = v_price + 62360 AND v_order.client_fee_minor = 2181
+        AND v_order.tax_minor = v_tax AND v_order.total_minor = v_total
+        AND v_order.total_minor = v_order.subtotal_minor + v_order.client_fee_minor + v_order.tax_minor,
+        'mixed: the order totals its lines, the client service fee (1750 + 431) and the tax');
+    SELECT pg_catalog.sum(ol.line_total_minor) AS lines, pg_catalog.sum(ol.client_fee_minor) AS fees,
+           pg_catalog.sum(ol.tax_minor) AS tax, pg_catalog.count(*) AS n
+      INTO v_row FROM finance.order_lines ol WHERE ol.order_id = v_order.id;
+    PERFORM pg_temp.ok(v_row.n = 3 AND v_row.lines + v_row.fees + v_row.tax = v_order.total_minor,
+        'mixed: the three lines'' prices, service fees and tax add up to the order''s total');
+    PERFORM pg_temp.ok((SELECT ol.line_total_minor = v_price AND ol.client_fee_minor = 0 AND ol.tax_minor = v_tax
+          FROM finance.order_lines ol WHERE ol.order_id = v_order.id AND ol.item_type = 'digital_product'),
+        'mixed: the product line carries its price and its tax, and no service fee');
+    PERFORM pg_temp.ok((SELECT pg_catalog.array_agg(ARRAY[ol.line_total_minor, ol.client_fee_minor, ol.tax_minor]
+                                                    ORDER BY ol.line_total_minor DESC)
+          FROM finance.order_lines ol WHERE ol.order_id = v_order.id AND ol.item_type = 'project_ticket')
+        = ARRAY[[50020, 1750, 0], [12340, 431, 0]]::bigint[],
+        'mixed: each ticket line carries its price and its own truncated service fee, and no tax');
+
+    PERFORM pg_temp.ok((v_out ->> 'charged_minor')::bigint = v_total AND v_order.charged_minor = v_total
+        AND v_before - pg_temp.bal(v_buyer, 'USD') = v_total,
+        'mixed: the buyer''s wallet fell by exactly the order''s total');
+    SELECT pg_catalog.count(*) AS n, pg_catalog.sum(e.hold_total_cents) AS held, pg_catalog.sum(e.client_fee_cents) AS fees,
+           pg_catalog.array_agg(e.id) AS ids
+      INTO v_row FROM finance.escrows e WHERE e.ticket_id = ANY (v_tickets) AND e.status = 'held';
+    PERFORM pg_temp.ok(v_row.n = 2 AND v_row.held = 51770 + 12771 AND v_row.fees = 2181
+        AND v_row.held = (SELECT pg_catalog.sum(t.amount_cents) FROM finance.transactions t
+                           WHERE t.wallet_id = v_wallet AND t.direction = 'debit' AND t.reason = 'escrow_hold'
+                             AND t.ref_table = 'escrows' AND t.ref_id = ANY (v_row.ids)),
+        'mixed: the two held escrows (51770 + 12771) add up to what was debited for them');
+    PERFORM pg_temp.ok(v_price + v_tax = (SELECT pg_catalog.sum(t.amount_cents) FROM finance.transactions t
+                           WHERE t.wallet_id = v_wallet AND t.direction = 'debit' AND t.reason = 'order_payment'
+                             AND t.ref_table = 'orders' AND t.ref_id = v_order.id)
+        AND v_price + v_tax + v_row.held = v_total,
+        'mixed: the order''s own debit is the product and its tax, the rest of the total is in escrow');
+    PERFORM pg_temp.ok(pg_temp.payable('USD') - v_payable = v_tax AND pg_temp.imbalance('USD') = v_gap,
+        'mixed: tax_payable rose by the product''s tax alone, and money is conserved');
+END $$;
+ROLLBACK TO SAVEPOINT s_mixed;
 -- #endregion
 
 ROLLBACK;

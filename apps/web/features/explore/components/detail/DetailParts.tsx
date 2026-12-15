@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { ProgressiveImage, RatingStars } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
-import { PriceOrigin } from "@features/view/components/entity-view-parts.tsx";
+import { PriceOrigin, ServiceFeeNote } from "@features/view/components/entity-view-parts.tsx";
 import { SkillPills } from "../SkillPill.tsx";
 import type { PriceAmount } from "../../core/pricing.ts";
 import type { ExploreItem, RatingTrack, SkillRef } from "../../types/explore-types.ts";
@@ -82,8 +82,10 @@ export function Fact(
  * converted figure discloses its original currency on a line beneath, as the page's price does.
  */
 export function DetailPrice(
-	{ amount, fallback, unit, isFloor = false }: {
+	{ amount, fee, fallback, unit, isFloor = false }: {
 		amount: PriceAmount | null;
+		/** The service fee inside {@link amount}, broken out beneath it. */
+		fee?: PriceAmount | null;
 		fallback: string;
 		unit?: string;
 		isFloor?: boolean;
@@ -101,6 +103,7 @@ export function DetailPrice(
 			{amount && (
 				<PriceOrigin minor={amount.minor} currency={amount.currency} class="ex-detail__origin" />
 			)}
+			{amount && fee && <ServiceFeeNote fee={fee} class="ex-detail__origin" />}
 		</span>
 	);
 }

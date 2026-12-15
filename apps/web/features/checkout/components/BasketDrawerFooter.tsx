@@ -17,9 +17,9 @@ export interface BasketDrawerFooterProps {
 
 /**
  * BasketDrawerFooter — the basket drawer's pinned `footer` slot (§B.10.8): Subtotal, Creator discounts
- * when there are any, and Total before fees, every figure the server's `MoneyView` through
- * {@link Amount} in `tabular-nums`; a valid promo is a note below, never a third deduction (`net`
- * excludes it by definition). Then **View all baskets** — tier 4, the neutral outlined utility on the
+ * and the service fee when there are any, and the Total the buyer pays, every figure the server's
+ * `MoneyView` through {@link Amount} in `tabular-nums`; a valid promo is a note below, never a third
+ * deduction (`total` excludes it by definition). Then **View all baskets** — tier 4, the neutral outlined utility on the
  * standard radius — and **Proceed to Checkout**, the tier-1 commit pill (§B.8.1, §B.8.4), which opens
  * step 1 of `/checkout` and is disabled, with the reason said, while nothing is ticked.
  */
@@ -47,10 +47,20 @@ export function BasketDrawerFooter(props: BasketDrawerFooterProps): JSX.Element 
 						</div>
 					)
 					: null}
+				{basket.clientFee.minor > 0
+					? (
+						<div class="bskd__total-row">
+							<dt>Service fee</dt>
+							<dd>
+								<Amount value={basket.clientFee} hideOrigin />
+							</dd>
+						</div>
+					)
+					: null}
 				<div class="bskd__total-row bskd__total-row--net">
-					<dt>Total before fees</dt>
+					<dt>Total</dt>
 					<dd>
-						<Amount value={basket.net} size="lead" />
+						<Amount value={basket.total} size="lead" />
 					</dd>
 				</div>
 			</dl>

@@ -23,6 +23,7 @@
 --     pays the claimed ticket and refunds the unclaimed one
 --   9 a solo seller's service is unchanged: prepaid until the claim, then bound to the claimant
 --  10 nowhere in the database is a held ticket escrow bound while nobody holds its ticket
+-- A hold is its price and the client's 3.5% service fee, and "whole" below is both (Decision #764).
 -- Every settlement here is checked against the conservation identity (finance.v_conservation_identity,
 -- FBP DB16): it leaves each currency's imbalance where the last fixture credit left it.
 --
@@ -59,7 +60,7 @@ SELECT u.user_id, 'ip-transfer-deed', org.fn_current_legal_version('ip-transfer-
 -- What an escrow paid out and what it refunded. Paid: every earned credit that names it, to any wallet
 -- but its payer's, whether still in the pending window (finance.pending_releases) or already in the
 -- ledger (a matured row's transaction is counted once). Refunded: credits to its payer's wallet. Its
--- fee is escrows.platform_fee_cents.
+-- fees are escrows.platform_fee_cents (the commission) and client_fee_earned_cents (the service fee).
 CREATE FUNCTION pg_temp.mr1_payer_wallet(p_escrow uuid) RETURNS uuid
 LANGUAGE sql STABLE AS $$
     SELECT w.id FROM finance.escrows e
@@ -118,6 +119,8 @@ DECLARE
     v_tb uuid;
     v_ea uuid;
     v_eb uuid;
+    v_price_a bigint;
+    -- The whole holds: price and service fee.
     v_amount_a bigint;
     v_amount_b bigint;
     v_out jsonb;
@@ -205,9 +208,14 @@ BEGIN
         RAISE EXCEPTION 'FAIL 1 fund_ticket reports the unclaimed hold bound: %', v_out;
     END IF;
     v_out := projects.fund_ticket(v_project, v_tb, ARRAY[v_s1]);
-    SELECT id, amount_cents INTO v_ea, v_amount_a FROM finance.escrows WHERE ticket_id = v_ta AND status = 'held';
-    SELECT id, amount_cents INTO v_eb, v_amount_b FROM finance.escrows WHERE ticket_id = v_tb AND status = 'held';
+    SELECT id, amount_cents, amount_cents + client_fee_cents INTO v_ea, v_price_a, v_amount_a
+      FROM finance.escrows WHERE ticket_id = v_ta AND status = 'held';
+    SELECT id, amount_cents + client_fee_cents INTO v_eb, v_amount_b FROM finance.escrows WHERE ticket_id = v_tb AND status = 'held';
     IF v_ea IS NULL OR v_eb IS NULL THEN RAISE EXCEPTION 'FAIL 1 the two tickets are not held'; END IF;
+    -- 3.5%, truncated; the price is far below any currency's cap and inside the 12% bracket.
+    IF v_price_a NOT BETWEEN 10000 AND 100000 OR v_amount_a <> v_price_a + v_price_a * 350 / 10000 OR v_amount_b <> v_amount_a THEN
+        RAISE EXCEPTION 'FAIL 1 a hold is not its price and 3.5%%: price %, held % and %', v_price_a, v_amount_a, v_amount_b;
+    END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows
                 WHERE id IN (v_ea, v_eb)
                   AND (payee_id IS NOT NULL OR payee_type IS NOT NULL
@@ -394,13 +402,16 @@ BEGIN
             OR pg_temp.mr1_paid(v_eb) <> 0 OR pg_temp.mr1_refunded(v_eb) <> v_amount_b THEN
             RAISE EXCEPTION 'FAIL 7 the unclaimed escrow was paid % on a Fair Exit', pg_temp.mr1_paid(v_eb);
         END IF;
-        IF (SELECT pg_temp.mr1_paid(v_ea) + platform_fee_cents + pg_temp.mr1_refunded(v_ea) <> amount_cents
+        IF (SELECT pg_temp.mr1_paid(v_ea) + platform_fee_cents + client_fee_earned_cents + pg_temp.mr1_refunded(v_ea) <> v_amount_a
               FROM finance.escrows WHERE id = v_ea) THEN
-            RAISE EXCEPTION 'FAIL 7 the claimed escrow is not accounted for to the cent: paid %, fee %, refunded % of %',
-                pg_temp.mr1_paid(v_ea), (SELECT platform_fee_cents FROM finance.escrows WHERE id = v_ea),
+            RAISE EXCEPTION 'FAIL 7 the claimed escrow is not accounted for to the cent: paid %, fees %, refunded % of %',
+                pg_temp.mr1_paid(v_ea), (SELECT platform_fee_cents + client_fee_earned_cents FROM finance.escrows WHERE id = v_ea),
                 pg_temp.mr1_refunded(v_ea), v_amount_a;
         END IF;
-        IF pg_temp.mr1_paid(v_ea) <= 0 OR pg_temp.mr1_refunded(v_ea) <> v_amount_a - (v_amount_a * 5000) / 10000 THEN
+        -- Half the price less 12% (the first money between these two); the other half back, with the half of
+        -- the service fee that was not earned.
+        IF pg_temp.mr1_paid(v_ea) <> v_price_a / 2 - v_price_a / 2 * 12 / 100
+            OR pg_temp.mr1_refunded(v_ea) <> v_amount_a - v_price_a / 2 - (v_price_a * 350 / 10000) / 2 THEN
             RAISE EXCEPTION 'FAIL 7 the claimed escrow did not split at 50%%: paid %, refunded %',
                 pg_temp.mr1_paid(v_ea), pg_temp.mr1_refunded(v_ea);
         END IF;

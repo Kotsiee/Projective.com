@@ -2,8 +2,10 @@
 -- 00001270_functions_finance_fee_tax.sql — the tax inside the platform's own fees (LEGAL_COMPLIANCE
 -- LG8, Decisions #490 (a), #626, #649; finance-model.md §9).
 --
--- The fees are tax-inclusive (#626 (A)): the 5% stage-completion fee and a product line's commission
+-- The fees are tax-inclusive (#626 (A)): the stage commission and a product line's commission
 -- stay the figures they are, and where Projective must charge tax on one, the tax sits inside it. The
+-- client's service fee (Decision #764) requests no tax here: its VAT treatment waits for the accountant.
+-- The
 -- money doors that earn a fee call finance.fn_request_fee_tax once (a no-op while
 -- `platform_fee_tax_enabled` is off, which it is everywhere); the `finance-fee-tax` job claims each
 -- request (finance.claim_fee_taxes), asks Stripe Tax for the tax inside the fee for its customer at

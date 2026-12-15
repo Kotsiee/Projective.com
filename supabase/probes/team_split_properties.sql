@@ -2,16 +2,19 @@
 -- Probe: the team payout plan is deterministic and conserves every minor unit (TEAMS_AUDIT B9, B10).
 -- finance.fn_team_split_plan is the ONE plan the release (fn_split_team_payout) and the console's
 -- preview (preview_team_split) both run. Over 600 generated cases — 2..15 active members, random stakes
--- totalling 10000 bp (some zero), a gross payout in 1..10^9 minor units (half uniform, half
--- log-uniform, plus the edges 1, 19 and 10^9), every template (no rule · co_op · finders_fee ·
--- benevolent_dictator) with vault_bp / finder_bp inside the save_split_rule bounds — it asserts:
---   - Σ member cuts + finder + vault_total_minor = payout − platform fee, EXACTLY;
+-- totalling 10000 bp (some zero), a gross payout in 1..10^9 US cents (half uniform, half log-uniform,
+-- plus the edges that leave the team 0, 1 and 19 cents, and 10^9), every template (no rule · co_op ·
+-- finders_fee · benevolent_dictator) with vault_bp / finder_bp inside the save_split_rule bounds, and a
+-- client anywhere along the commission brackets with the team (Decision #764) — it asserts:
+--   - Σ member cuts + finder + vault_total_minor = payout − commission, EXACTLY;
 --   - each member cut = floor(pool × bp / 10000), in the plan's fixed order (bp desc, member id);
 --   - dust = pool − Σ member cuts ∈ [0, members with a stake), and lands in vault_total_minor;
 --   - benevolent_dictator → no member is cut anything and the vault takes the whole payout;
+--   - a share the minimum commission takes whole leaves nothing to plan: every cut is 0;
 --   - the same inputs twice, and the same stakes written in the reverse order, give the same plan;
---   - every 10th case, against a held team escrow: preview_team_split shows that plan, and the
---     release credits each wallet exactly what the plan says (Σ credits = payout − fee).
+--   - every 10th case, against a held team escrow: preview_team_split shows that plan at the commission
+--     worked out here, the release charges that commission, and it credits each wallet exactly what the
+--     plan says (Σ credits = payout − commission).
 -- The generated cases run with the team on Pro Team, so every stored template applies. Then the
 -- release-time rules of Decision #337, ruling M10 (a) (FBP DB20):
 --   - Team Free with a stored finders_fee / benevolent_dictator rule plans as co_op with the rule's
@@ -49,6 +52,15 @@ BEGIN
     INSERT INTO probe_fails VALUES (p_label);
     RAISE NOTICE 'FAIL % — %', p_label, p_why;
 END $$;
+
+-- The seller's commission in US cents, worked out here: 12% of the first $1,300 this client releases to
+-- the team, 10% to $5,200, 8% above, truncated once, at least $1.30 and never above the share.
+CREATE FUNCTION pg_temp.commission(p_share bigint, p_position bigint) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
+    SELECT LEAST(p_share, GREATEST(130, (
+        GREATEST(LEAST(p_position + p_share, 130000) - p_position, 0) * 1200
+        + GREATEST(LEAST(p_position + p_share, 520000) - GREATEST(p_position, 130000), 0) * 1000
+        + GREATEST(p_position + p_share - GREATEST(p_position, 520000), 0) * 800) / 10000));
+$$;
 
 -- Replace the team's roster, stakes and rule with one case's, triggers off. Stakes are written in
 -- index order, or in the reverse order when p_reverse.
@@ -155,7 +167,8 @@ BEGIN
       JOIN auth.users a ON a.id = u.user_id
      WHERE u.user_id <> v_lead;
     GET DIAGNOSTICS v_others = ROW_COUNT;
-    -- The payer stands outside every roster when the seed allows it; the fee is the payer's rate.
+    -- The payer stands outside every roster when the seed allows it; the commission starts from what they
+    -- have released to the team.
     SELECT id INTO v_payer FROM probe_ids WHERE k = 'user_' || v_others;
 
     IF v_team IS NULL OR v_owner_role IS NULL OR v_member_role IS NULL OR v_stage IS NULL OR v_others < 15 THEN
@@ -185,7 +198,8 @@ DECLARE
     c_seed constant double precision := 0.2026;
     v_team uuid := pg_temp.id('team');
     v_lead uuid := pg_temp.id('lead');
-    v_fee_bp integer := finance.fn_escrow_fee_bp(NULL, pg_temp.id('payer'));
+    v_position bigint;
+    v_charged bigint;
     v_others uuid[] := ARRAY(SELECT id FROM probe_ids WHERE k LIKE 'user_%' AND id <> pg_temp.id('payer') ORDER BY k);
     v_counts jsonb := '{}'::jsonb;
     v_checks integer := 0;
@@ -226,9 +240,6 @@ DECLARE
     v_credit_sum bigint;
 BEGIN
     PERFORM setseed(c_seed);
-    IF v_fee_bp IS NULL OR v_fee_bp < 0 OR v_fee_bp > 10000 THEN
-        RAISE EXCEPTION 'FAIL fixture: fee bp % from fn_escrow_fee_bp', v_fee_bp;
-    END IF;
 
     FOR i IN 1..c_cases LOOP
         v_errs := '{}';
@@ -266,12 +277,19 @@ BEGIN
             v_vault_bp := 0;
         END IF;
 
-        v_gross := CASE i WHEN 1 THEN 1 WHEN 2 THEN 1000000000 WHEN 3 THEN 19 ELSE
+        -- 1 cent goes whole to the minimum; 131 and 149 cents leave the team 1 and 19.
+        v_gross := CASE i WHEN 1 THEN 1 WHEN 2 THEN 1000000000 WHEN 3 THEN 131 WHEN 4 THEN 149 ELSE
             CASE WHEN random() < 0.5 THEN 1 + floor(random() * 1000000000)::bigint
                  ELSE LEAST(1000000000, GREATEST(1, floor(exp(random() * ln(1000000000)))::bigint)) END
         END;
-        v_fee := (v_gross * v_fee_bp) / 10000;
+        -- A new client, one past every bracket, or one anywhere in between.
+        v_position := CASE WHEN i <= 4 OR i % 3 = 0 THEN 0 WHEN i % 3 = 1 THEN 520000 + floor(random() * 1000000)::bigint
+                           ELSE 1 + floor(random() * 519999)::bigint END;
+        v_fee := pg_temp.commission(v_gross, v_position);
         v_net := v_gross - v_fee;
+        IF i IN (1, 3, 4) AND v_net <> (ARRAY[0, NULL, 1, 19])[i] THEN
+            v_errs := v_errs || format('generator: case %s leaves the team %s', i, v_net);
+        END IF;
         v_counts := jsonb_set(v_counts, ARRAY[v_tmpl], to_jsonb(COALESCE((v_counts->>v_tmpl)::integer, 0) + 1));
         -- #endregion
 
@@ -312,16 +330,21 @@ BEGIN
         v_sum := (SELECT COALESCE(sum((m->>'amount_minor')::bigint), 0) FROM jsonb_array_elements(v_plan->'members') m)
             + (v_plan->>'finder_minor')::bigint + (v_plan->>'vault_total_minor')::bigint;
         IF v_sum <> v_gross - v_fee OR (v_plan->>'payout_minor')::bigint <> v_net THEN
-            v_errs := v_errs || format('conservation: members + finder + vault_total = %s, payout − fee = %s', v_sum, v_gross - v_fee);
+            v_errs := v_errs || format('conservation: members + finder + vault_total = %s, payout − commission = %s', v_sum, v_gross - v_fee);
         END IF;
         IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_plan->'members') m WHERE (m->>'amount_minor')::bigint < 0) THEN
             v_errs := v_errs || 'a member cut is negative'::text;
         END IF;
-        IF (v_plan->>'rule_type') IS DISTINCT FROM COALESCE(v_rule, 'co_op') THEN
+        IF v_net > 0 AND (v_plan->>'rule_type') IS DISTINCT FROM COALESCE(v_rule, 'co_op') THEN
             v_errs := v_errs || format('rule_type %s (expected %s)', v_plan->>'rule_type', COALESCE(v_rule, 'co_op'));
         END IF;
 
-        IF v_tmpl = 'benevolent_dictator' THEN
+        IF v_net = 0 THEN
+            IF v_plan IS DISTINCT FROM '{"payout_minor": 0, "rule_type": null, "vault_bp": 0, "finder_user_id": null,
+                "finder_minor": 0, "vault_minor": 0, "members": [], "dust_minor": 0, "vault_total_minor": 0}'::jsonb THEN
+                v_errs := v_errs || format('a payout of nothing plans something: %s', v_plan);
+            END IF;
+        ELSIF v_tmpl = 'benevolent_dictator' THEN
             IF v_plan->'members' <> '[]'::jsonb
                 OR (v_plan->>'finder_minor')::bigint <> 0
                 OR (v_plan->>'dust_minor')::bigint <> 0
@@ -362,6 +385,8 @@ BEGIN
                                              amount_cents, currency, status)
                 VALUES (pg_temp.id('stage'), pg_temp.id('payer'), 'team', v_team, v_gross, 'USD', 'held')
                 RETURNING id INTO v_escrow;
+                INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor)
+                VALUES (pg_temp.id('payer'), v_team, 'USD', v_position);
                 SET LOCAL session_replication_role = origin;
 
                 PERFORM pg_temp.act(v_lead);
@@ -373,6 +398,10 @@ BEGIN
                         v_preview->>'gross_minor', v_preview->>'fee_minor', v_preview->'plan', v_gross, v_fee);
                 END IF;
 
+                v_charged := finance.fn_charge_escrow_fee(v_escrow, v_gross);
+                IF v_charged <> v_fee THEN
+                    v_errs := v_errs || format('the release charged %s after %s (expected %s)', v_charged, v_position, v_fee);
+                END IF;
                 PERFORM finance.fn_split_team_payout(v_escrow, v_team, v_net, 'USD');
                 SELECT COALESCE(jsonb_object_agg(s.owner_id, s.amount), '{}'::jsonb), COALESCE(sum(s.amount), 0)
                   INTO v_credits, v_credit_sum
@@ -404,13 +433,13 @@ BEGIN
         -- #endregion
 
         FOREACH v_err IN ARRAY v_errs LOOP
-            PERFORM pg_temp.fail(format('case %s (%s, %s members, gross %s, vault %s bp, finder %s bp)',
-                i, v_tmpl, v_n, v_gross, v_vault_bp, COALESCE(v_finder_bp::text, '-')), v_err);
+            PERFORM pg_temp.fail(format('case %s (%s, %s members, gross %s after %s, vault %s bp, finder %s bp)',
+                i, v_tmpl, v_n, v_gross, v_position, v_vault_bp, COALESCE(v_finder_bp::text, '-')), v_err);
         END LOOP;
     END LOOP;
 
-    RAISE NOTICE 'team_split_properties: % cases (seed %, fee % bp) — %; % preview + release cross-checks',
-        c_cases, c_seed, v_fee_bp, v_counts, v_checks;
+    RAISE NOTICE 'team_split_properties: % cases (seed %) — %; % preview + release cross-checks',
+        c_cases, c_seed, v_counts, v_checks;
 END $$;
 -- #endregion
 
@@ -424,7 +453,8 @@ DECLARE
     v_users uuid[] := ARRAY[pg_temp.id('lead'), pg_temp.id('user_1'), pg_temp.id('user_2'), pg_temp.id('user_3'),
                             pg_temp.id('user_4')];
     v_bp integer[] := ARRAY[4000, 3000, 2000, 1000, 0];
-    v_fee bigint := (c_gross * finance.fn_escrow_fee_bp(NULL, pg_temp.id('payer'))) / 10000;
+    -- 15,600 (12% of 130,000) + 39,000 (10% of 390,000) + 38,400 (8% of 480,003 is 38,400.24)
+    v_fee constant bigint := 93000;
     v_net bigint := c_gross - v_fee;
     v_step text;
     v_plan jsonb;
@@ -522,10 +552,9 @@ BEGIN
 
         -- #region Preview and release agree
         PERFORM pg_temp.act(v_lead);
-        v_preview := finance.preview_team_split(v_team, c_gross);
-        IF v_preview->'plan' IS DISTINCT FROM
-            finance.fn_team_split_plan(v_team, c_gross - (v_preview->>'fee_minor')::bigint) THEN
-            PERFORM pg_temp.fail('M10 ' || v_step, format('the preview shows another plan: %s', v_preview->'plan'));
+        v_preview := finance.preview_team_split(v_team, c_gross, 'USD');
+        IF v_preview->'plan' IS DISTINCT FROM v_plan OR (v_preview->>'fee_minor')::bigint <> v_fee THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('the preview shows another plan, or a commission other than %s: %s', v_fee, v_preview));
         END IF;
         v_credits := pg_temp.release_credits(c_gross, v_net);
         IF (v_credits->>'total')::bigint <> v_net

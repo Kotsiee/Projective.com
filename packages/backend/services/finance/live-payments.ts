@@ -32,6 +32,7 @@ import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { touchProjectsOf } from "../projects/freshness.ts";
 import type { SupabaseClient } from "supabaseClient";
 import type { FailureDetails, FieldErrors } from "../ServiceResult.ts";
+import { belowMinimumRefusal } from "./minimum-price.ts";
 import { moneyWritesLive, moneyWritesOffRefusal } from "./money-gate.ts";
 import type { FundingPaymentInput } from "./funding-state.ts";
 
@@ -145,6 +146,9 @@ export function refusalOf(
 	// one takes none in: a card top-up, a recurring deposit (Decision #248 (k)).
 	const inactive = businessNotActiveRefusal(error);
 	if (inactive) return inactive;
+	// `below_minimum:` — a card escrow lock for work priced under the lowest stage price (Decision #764).
+	const belowMinimum = belowMinimumRefusal(error);
+	if (belowMinimum) return belowMinimum;
 	const match = /^([A-Za-z]+):\s*([\s\S]+)$/.exec(error.message.trim());
 	const prefix = match ? match[1] : null;
 	const raw = (match ? match[2] : error.message).replace(/\s+/g, " ").trim();
@@ -358,6 +362,7 @@ export async function attachCheckoutOrder(
 			order_key: link.orderKey,
 			...(link.fxQuoteId ? { fx_quote_id: link.fxQuoteId } : {}),
 			...(link.taxCalculationRef ? { tax_calculation_ref: link.taxCalculationRef } : {}),
+			...(link.expectedMinor ? { expected_minor: link.expectedMinor } : {}),
 		},
 	});
 	if (error) {

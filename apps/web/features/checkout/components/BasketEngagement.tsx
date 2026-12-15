@@ -402,7 +402,7 @@ function EngagementLine(props: EngagementLineProps): JSX.Element {
 			</div>
 
 			<p class="bsk-sub__price">
-				<Amount value={item.lineTotal} size="body" hideOrigin />
+				<Amount value={item.buyerTotal} size="body" hideOrigin />
 			</p>
 		</li>
 	);

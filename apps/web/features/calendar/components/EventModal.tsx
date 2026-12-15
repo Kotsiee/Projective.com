@@ -33,6 +33,7 @@ import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { callViewOf } from "../core/call-view.ts";
 import { type EntryReach, ScheduleService } from "../core/ScheduleService.ts";
 import type { EventAccess } from "../core/event-access.ts";
+import { eventMoney } from "../core/event-money.ts";
 import { checkJoinLink } from "../core/meeting-link.ts";
 import { pastNotice, withSeriesRule } from "../core/event-recurrence.ts";
 import { inSeries } from "../core/event-series.ts";
@@ -45,7 +46,6 @@ import {
 	eventFingerprint,
 	type EventFocus,
 	type EventMode,
-	eventMoney,
 	eventStack,
 	type EventTab,
 	eventTabs,

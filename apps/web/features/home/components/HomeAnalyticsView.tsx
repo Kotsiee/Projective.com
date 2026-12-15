@@ -14,6 +14,7 @@ import type {
 	HomeViewModel,
 } from "@projective/types/home";
 import { MetaLine, MoneyView, StatTile, StatTileRow } from "@projective/ui/display";
+import { formatPercentBp } from "@projective/types/finance/format";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
@@ -28,8 +29,8 @@ import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
  * bento as the Overview and the Wallet, `1.65fr / 1fr`, in rows.
  *
  * A seller's: the four figures that matter (net earnings, escrow held, who looked, how inquiries
- * convert); money in over a chosen window beside where it came from and the commission Standing earns
- * down (8.0% → 6.5%, earned only); profile and discovery reach beside the best-performing listings;
+ * convert); money in over a chosen window beside where it came from, what they pay and what their
+ * Standing earns; profile and discovery reach beside the best-performing listings;
  * how people find them — sources and search phrases; then what is on its way beside Standing's
  * pillars. A buyer's: what is committed, spend over a window, and the bench.
  *
@@ -256,15 +257,12 @@ function RevenueMix({ slices }: { slices: HomeRevenueSlice[] | null | undefined 
 	);
 }
 
-type Commission = NonNullable<NonNullable<HomeSellerAnalytics["standing"]>["commission"]>;
-
-/** A basis-point rate as the page prints it: one decimal place ("8.0%", "6.5%"). */
-export function rateText(bp: number): string {
-	return `${(bp / 100).toFixed(1)}%`;
-}
+type Standing = NonNullable<HomeSellerAnalytics["standing"]>;
+type Rewards = NonNullable<Standing["rewards"]>;
+type Fees = NonNullable<Standing["fees"]>;
 
 /** What the next rung still needs, in words — "15 more Reliability points and 12 more completed stages". */
-export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext">): string | null {
+export function nextRungNeeds(c: Pick<Rewards, "scoreToNext" | "stagesToNext">): string | null {
 	const points = Math.ceil(c.scoreToNext);
 	const parts = [
 		points > 0 ? `${points} more Reliability ${points === 1 ? "point" : "points"}` : null,
@@ -275,46 +273,39 @@ export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext"
 	return parts.length > 0 ? parts.join(" and ") : null;
 }
 
-/**
- * The taper's rules, in the tracker's `?` hint (Decision #715): what the commission applies to, how it
- * falls across the ladder, how Standing is earned, and the two rules that frame it — no plan buys a
- * lower rate, and the flat project fee never tapers.
- */
-export function commissionHint(
-	c: Pick<Commission, "ladder" | "platformFeeBp">,
-): string {
-	const rates = c.ladder.map((r) => r.commissionBp);
-	const taper = rates.length > 1
-		? ` It tapers with Standing, from ${rateText(Math.max(...rates))} down to ${
-			rateText(Math.min(...rates))
-		}.`
-		: "";
-	return `The commission on your product sales in the marketplace.${taper} Standing is earned from delivered work (completed stages, on-time delivery, reviews), and no plan buys a lower rate. The ${
-		rateText(c.platformFeeBp)
-	} project fee on each stage never tapers.`;
+/** One rung's rewards in words: "5 days · 1 placement". */
+export function rungRewards(r: Rewards["ladder"][number]): string[] {
+	return [
+		`${r.clearingDays} ${r.clearingDays === 1 ? "day" : "days"}`,
+		...(r.earnedPlacements > 0
+			? [`${r.earnedPlacements} ${r.earnedPlacements === 1 ? "placement" : "placements"}`]
+			: []),
+	];
 }
 
+const REWARDS_HINT =
+	"How soon money clears once a client approves your work, and how many Promoted placements you earn each quarter. Work that is approved automatically always clears in 7 days. Standing is earned from delivered work (completed stages, on-time delivery, reviews). It can't be bought, and it never changes what you pay.";
+
 /**
- * The marketplace commission Standing earns down (finance-model.md §16.3, 8.0% → 6.5%): the current
- * rate in the figure register, the ladder with the current rung marked, and what the next rung needs;
- * the rules that frame it live in the section's hint (`commissionHint`).
+ * What Standing earns (finance-model.md §16.3): the current rung's clearing days in the figure register,
+ * the ladder with the current rung marked, and what the next rung needs; the rules that frame it live
+ * in the section's hint.
  */
-function CommissionTier({ commission, level }: { commission: Commission; level: number }) {
-	const needs = nextRungNeeds(commission);
+function StandingRewards({ rewards, level }: { rewards: Rewards; level: number }) {
+	const needs = nextRungNeeds(rewards);
+	const current = rewards.ladder.find((r) => r.level === level) ?? rewards.ladder[0];
+	if (!current) return null;
 	return (
-		<HomeSection
-			id="home-commission"
-			title="Commission tracker"
-			tile
-			hint={commissionHint(commission)}
-		>
-			<div class="home-commission">
-				<div class="home-commission__now">
-					<p class="home-commission__rate">{rateText(commission.currentBp)}</p>
-					<p class="home-row__note">On product sales</p>
+		<HomeSection id="home-rewards" title="What your Standing earns" tile hint={REWARDS_HINT}>
+			<div class="home-tiers">
+				<div class="home-tiers__now">
+					<p class="home-tiers__figure">
+						{current.clearingDays} {current.clearingDays === 1 ? "day" : "days"}
+					</p>
+					<p class="home-row__note">To clear after a client approves</p>
 				</div>
-				<ol class="home-ladder" aria-label="Commission by Standing">
-					{commission.ladder.map((rung) => (
+				<ol class="home-ladder" aria-label="Rewards by Standing">
+					{rewards.ladder.map((rung) => (
 						<li
 							key={rung.level}
 							class="home-ladder__rung"
@@ -326,22 +317,50 @@ function CommissionTier({ commission, level }: { commission: Commission; level: 
 							aria-current={rung.level === level ? "step" : undefined}
 						>
 							<span class="home-ladder__name">{rung.label}</span>
-							<span class="home-ladder__rate">{rateText(rung.commissionBp)}</span>
+							{rungRewards(rung).map((text) => (
+								<span key={text} class="home-ladder__rate">{text}</span>
+							))}
 						</li>
 					))}
 				</ol>
 				<MetaLine
 					items={[
-						commission.nextLabel && commission.nextBp !== null
-							? `${commission.nextLabel} takes it to ${rateText(commission.nextBp)}${
-								needs ? `: ${needs}` : ""
-							}`
-							: commission.nextLabel
-							? `Next rung: ${commission.nextLabel}${needs ? `, with ${needs}` : ""}`
+						rewards.nextLabel
+							? `Next rung: ${rewards.nextLabel}${needs ? `, with ${needs}` : ""}`
 							: "You are on the top rung",
 					]}
 				/>
 			</div>
+		</HomeSection>
+	);
+}
+
+/** A bracket's bounds in words: "First £1,000", "Up to £4,000", "Above £4,000". */
+export function bracketLabel(tiers: Fees["stageTiers"], at: number): string {
+	const upTo = tiers[at]?.upTo ?? null;
+	const from = tiers[at - 1]?.upTo ?? null;
+	if (upTo === null) return from === null ? "Every stage" : `Above ${from}`;
+	return from === null ? `First ${upTo}` : `Up to ${upTo}`;
+}
+
+/** What the seller pays (finance-model.md §1.1–§1.2): the stage brackets and the product rate. */
+function SellerFees({ fees }: { fees: Fees }) {
+	return (
+		<HomeSection
+			id="home-fees"
+			title="What you pay"
+			tile
+			hint="The commission on each stage falls as one client pays you more, counted when the money is released. It starts again with each new client. It is the same on every plan and at every Standing."
+		>
+			<ol class="home-ladder" aria-label="Commission by what one client has paid you">
+				{fees.stageTiers.map((tier, at) => (
+					<li key={tier.upTo ?? "rest"} class="home-ladder__rung" data-state="plain">
+						<span class="home-ladder__rate">{formatPercentBp(tier.rateBp)}</span>
+						<span class="home-ladder__name">{bracketLabel(fees.stageTiers, at)}</span>
+					</li>
+				))}
+			</ol>
+			<MetaLine items={[`Product sales pay ${formatPercentBp(fees.productBp)}`]} />
 		</HomeSection>
 	);
 }
@@ -726,8 +745,9 @@ function SellerAnalytics(
 
 			<div class="home-analytics__aside">
 				<RevenueMix slices={data.revenueMix} />
-				{standing?.commission
-					? <CommissionTier commission={standing.commission} level={standing.level} />
+				{standing?.fees ? <SellerFees fees={standing.fees} /> : null}
+				{standing?.rewards
+					? <StandingRewards rewards={standing.rewards} level={standing.level} />
 					: null}
 				<TopOfferings read={data.offerings} locale={locale} />
 				{standing ? <StandingPillars standing={standing} /> : null}

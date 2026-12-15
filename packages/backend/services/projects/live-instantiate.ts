@@ -3,6 +3,7 @@ import type { IntakeAnswers, PipelineDraft, PipelineDraftStatus } from "@project
 import { draftArchivesAt } from "@projective/types/services";
 import { engagementHomeHref } from "@projective/types/projects";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
+import { belowMinimumFieldErrors, belowMinimumRefusal } from "../finance/minimum-price.ts";
 import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import { intakeAnswerFields, screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import type { ReadActor } from "../read-actor.ts";
@@ -105,6 +106,7 @@ export function toPipelineDraft(row: Record<string, unknown>, serviceId: string)
 interface PgError {
 	message: string;
 	code?: string | null;
+	details?: string | null;
 }
 
 /**
@@ -145,12 +147,17 @@ export function instantiateRefusal(error: PgError): WriteRefusal {
 				message: say("You can't add your own service."),
 				errors: { serviceId: "own_listing" },
 			};
-		case "PC409":
+		case "PC409": {
+			const belowMinimum = belowMinimumRefusal(error);
+			if (belowMinimum) {
+				return { ...belowMinimum, errors: belowMinimumFieldErrors("serviceId") };
+			}
 			return {
 				status: 409,
 				message: say("This service is priced in another currency."),
 				errors: { currency: "currency_mismatch" },
 			};
+		}
 		case "23514":
 			return {
 				status: 409,

@@ -64,7 +64,7 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 						label="Deletion scheduled"
 						description={`Your account will be permanently deleted on ${
 							longDate(life.accountDeletion.scheduledFor, props.locale)
-						}. Your profile is hidden until then; seats you left stay left.`}
+						}. Your profile is hidden until then; seats you left stay left. Until then you can withdraw everything in your wallet, however small.`}
 						control={
 							<Button
 								severity="neutral"

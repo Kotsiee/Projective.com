@@ -229,7 +229,7 @@ VALUES ('user', pg_temp.id('lead'), 'cus_probe_arc1')
 ON CONFLICT (provider, owner_type, owner_id) DO NOTHING;
 -- A weekly rule into the team wallet that fell due a minute ago, stamped as the door would.
 INSERT INTO finance.deposit_rules (wallet_id, source_method_id, amount_cents, currency, interval, next_run_at, created_by)
-SELECT w.id, pg_temp.id('card'), 2000, w.currency, 'weekly', now() - interval '1 minute', pg_temp.id('lead')
+SELECT w.id, pg_temp.id('card'), 2500, w.currency, 'weekly', now() - interval '1 minute', pg_temp.id('lead')
   FROM finance.wallets w WHERE w.id = pg_temp.id('wallet');
 UPDATE finance.deposit_rules SET created_by = pg_temp.id('lead')
  WHERE wallet_id = pg_temp.id('wallet') AND created_by IS NULL;
@@ -253,9 +253,10 @@ BEGIN
     END IF;
 END $$;
 
--- The SQL of each money door, against the team wallet.
+-- The SQL of each money door, against the team wallet. Each amount clears its door's minimum (a card
+-- payment 25.00 USD, a withdrawal 65.00 USD), so what decides is the team's status or the missing right.
 CREATE FUNCTION pg_temp.sql_begin(p_key text) RETURNS text LANGUAGE sql AS $$
-    SELECT format('SELECT finance.begin_card_payment(%L, %L::uuid, NULL, NULL, 1500, %L, %L)',
+    SELECT format('SELECT finance.begin_card_payment(%L, %L::uuid, NULL, NULL, 2500, %L, %L)',
                   'wallet_topup', pg_temp.id('wallet'), (SELECT currency FROM finance.wallets WHERE id = pg_temp.id('wallet')), p_key);
 $$;
 CREATE FUNCTION pg_temp.sql_transfer_in(p_key text) RETURNS text LANGUAGE sql AS $$
@@ -279,7 +280,7 @@ CREATE FUNCTION pg_temp.sql_distribute(p_key text) RETURNS text LANGUAGE sql AS 
     SELECT format('SELECT finance.distribute_vault(%L::uuid, 1000, %L)', pg_temp.id('wallet'), p_key);
 $$;
 CREATE FUNCTION pg_temp.sql_payout(p_key text) RETURNS text LANGUAGE sql AS $$
-    SELECT format('SELECT finance.begin_payout(%L::uuid, 1000, %L, false, %L)',
+    SELECT format('SELECT finance.begin_payout(%L::uuid, 7000, %L, false, %L)',
                   pg_temp.id('wallet'), (SELECT currency FROM finance.wallets WHERE id = pg_temp.id('wallet')), p_key);
 $$;
 -- #endregion

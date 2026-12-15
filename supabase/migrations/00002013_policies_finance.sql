@@ -120,6 +120,16 @@ SELECT TO authenticated USING (finance.fn_can_view_wallet (wallet_id));
 CREATE POLICY "View own pending releases" ON finance.pending_releases FOR
 SELECT TO authenticated USING (finance.fn_can_view_wallet (wallet_id));
 
+-- What a client has released to a seller is the SELLER's own figure, and it sets their commission
+-- (Decision #764; finance-model.md §16.5): the person, or the team's active members, read it, and no one
+-- else does, the client included. Written only by the release and recovery definers.
+CREATE POLICY "Sellers view their own client totals" ON finance.client_seller_totals FOR
+SELECT TO authenticated USING (
+        seller_id = (SELECT auth.uid ())
+        OR org.is_active_team_member (seller_id)
+        OR security.is_admin ()
+    );
+
 CREATE POLICY "View own statements" ON finance.statements FOR
 SELECT TO authenticated USING (finance.fn_owner_visible (owner_type, owner_id));
 

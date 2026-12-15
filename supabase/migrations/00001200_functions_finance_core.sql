@@ -221,7 +221,7 @@ BEGIN
         RETURN CASE
             WHEN p_reason = 'topup' THEN 'stripe_platform_cash'
             WHEN p_reason IN ('transfer_in', 'team_distribution', 'order_refund') THEN NULL
-            WHEN p_reason IN ('escrow_refund', 'fair_exit_refund', 'deadline_bonus_refund')
+            WHEN p_reason IN ('escrow_refund', 'fair_exit_refund', 'deadline_bonus_refund', 'service_fee_refund')
                 THEN CASE WHEN p_fx THEN 'fx_position' ELSE 'escrow_liability' END
             WHEN p_reason = 'payout_reversal' THEN 'connected_in_transit'
             WHEN p_reason = 'on_account_credit' THEN 'receivable_on_account'
@@ -710,7 +710,7 @@ BEGIN
         RETURN 0;
     END IF;
     WITH funded AS (
-        SELECT e.id, (e.amount_cents + e.deadline_bonus_cents)::numeric AS amount
+        SELECT e.id, e.hold_total_cents::numeric AS amount
           FROM finance.escrows e
          WHERE e.id = ANY (p_escrow_ids) AND e.currency = c.to_currency AND e.fx_conversion_id IS NULL
     ), parts AS (
@@ -748,10 +748,10 @@ $$;
 -- nothing passes through the payer's wallet in the escrow's currency. The credit carries `p_reason` and
 -- names the escrow either way. The order line the escrow was bought on records the refund first, in
 -- the escrow's currency (finance.fn_record_order_line_refund, FBP DB19). Returns what was credited, in
--- the currency it was credited in. The pro-rata base is the whole hold, amount + deadline bonus, and
--- a converted escrow never returns more than it cost across all its refunds: the bonus and the amount
--- come back as two refunds (FBP DB13), each rounded up in the payer's favour, so the second is capped
--- at what the earlier unwinds left. Internal.
+-- the currency it was credited in. The pro-rata base is the whole hold (`hold_total_cents`: the price,
+-- its deadline bonus and the client's service fee), and a converted escrow never returns more than it
+-- cost across all its refunds: the price, the bonus and the fee come back as separate refunds, each
+-- rounded up in the payer's favour, so a later one is capped at what the earlier unwinds left. Internal.
 CREATE OR REPLACE FUNCTION finance.fn_refund_escrow_to_payer(p_escrow_id uuid, p_amount bigint, p_reason text)
 RETURNS bigint
 LANGUAGE plpgsql
@@ -793,7 +793,7 @@ BEGIN
     SELECT COALESCE(pg_catalog.sum(u.to_minor), 0) INTO v_unwound
       FROM finance.fx_conversions u
      WHERE u.kind = 'unwind' AND u.parent_id = c.id AND u.ref_table = 'escrows' AND u.ref_id = r.id;
-    v_back := LEAST(finance.fn_fx_refund_minor(p_amount, r.amount_cents + r.deadline_bonus_cents, r.fx_source_minor),
+    v_back := LEAST(finance.fn_fx_refund_minor(p_amount, r.hold_total_cents, r.fx_source_minor),
                     GREATEST(r.fx_source_minor - v_unwound, 0));
     IF v_back <= 0 THEN
         RETURN 0;
@@ -1074,8 +1074,10 @@ $$;
 -- credited with its cut plus the dust — so the payout is conserved to the minor unit. Rewritten
 -- 2026-09-28 (signed off by the product owner): the previous body credited `user` wallets that
 -- freelancers do not hold, so every share vanished silently, and it ignored the vault cut entirely.
+-- `p_days` is the clearing window the release earned (finance.fn_clearing_days), NULL for the platform's.
 CREATE OR REPLACE FUNCTION finance.fn_split_team_payout(
-    p_escrow_id uuid, p_team_id uuid, p_payout bigint, p_currency text, p_reason text DEFAULT 'escrow_release'
+    p_escrow_id uuid, p_team_id uuid, p_payout bigint, p_currency text, p_reason text DEFAULT 'escrow_release',
+    p_days integer DEFAULT NULL
 ) RETURNS void AS $$
 DECLARE
     v_plan jsonb;
@@ -1098,7 +1100,7 @@ BEGIN
         PERFORM finance.fn_ensure_wallet(v_type, v_user, p_currency);
         INSERT INTO finance.payout_splits (escrow_id, member_user_id, amount_cents, currency)
         VALUES (p_escrow_id, v_user, v_amount, p_currency);
-        PERFORM finance.fn_wallet_credit_pending(v_user, v_type, p_currency, v_amount, 'team_split', 'escrows', p_escrow_id);
+        PERFORM finance.fn_wallet_credit_pending(v_user, v_type, p_currency, v_amount, 'team_split', 'escrows', p_escrow_id, p_days);
     END LOOP;
 
     IF (v_plan->>'finder_minor')::bigint > 0 THEN
@@ -1107,13 +1109,13 @@ BEGIN
         PERFORM finance.fn_ensure_wallet(v_type, v_user, p_currency);
         INSERT INTO finance.payout_splits (escrow_id, member_user_id, amount_cents, currency)
         VALUES (p_escrow_id, v_user, (v_plan->>'finder_minor')::bigint, p_currency);
-        PERFORM finance.fn_wallet_credit_pending(v_user, v_type, p_currency, (v_plan->>'finder_minor')::bigint, 'team_finder_fee', 'escrows', p_escrow_id);
+        PERFORM finance.fn_wallet_credit_pending(v_user, v_type, p_currency, (v_plan->>'finder_minor')::bigint, 'team_finder_fee', 'escrows', p_escrow_id, p_days);
     END IF;
 
     v_vault := (v_plan->>'vault_total_minor')::bigint;
     IF v_vault > 0 THEN
         PERFORM finance.fn_ensure_wallet('team', p_team_id, p_currency);
-        PERFORM finance.fn_wallet_credit_pending(p_team_id, 'team', p_currency, v_vault, p_reason || '_vault_retention', 'escrows', p_escrow_id);
+        PERFORM finance.fn_wallet_credit_pending(p_team_id, 'team', p_currency, v_vault, p_reason || '_vault_retention', 'escrows', p_escrow_id, p_days);
     END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance;
@@ -1298,8 +1300,10 @@ $$;
 -- instead (fn_activate_ticket_reservation): nothing is debited twice and nothing can be refused.
 -- A stage that carries a deadline bonus (projects.fn_ticket_stage_bonus, FBP DB13) holds it in the SAME
 -- hold: one debit of price + bonus, one escrow row recording both and the cut-off it is judged against
--- (`bonus_deadline_at`), and every check above (the balance, the spend gate, the approval threshold,
--- the PF402 DETAIL's `amount_minor`) counts the whole hold.
+-- (`bonus_deadline_at`). The client's service fee (Decision #764, fn_client_fee_minor) is debited in
+-- that same hold, and every check above (the balance, the spend gate, the approval threshold, the
+-- PF402 DETAIL's `amount_minor`) counts the whole of it. A price below `min_stage_price_minor` is
+-- refused (`below_minimum`). The payee is told the price and bonus, the client everything they paid.
 CREATE OR REPLACE FUNCTION finance.fn_hold_ticket_escrow(p_ticket_id uuid)
 RETURNS uuid AS $$
 DECLARE
@@ -1307,6 +1311,8 @@ DECLARE
     v_amount bigint;
     v_price bigint;
     v_bonus bigint := 0;
+    v_client_fee bigint := 0;
+    v_min bigint;
     v_cutoff timestamptz;
     v_escrow_id uuid;
     v_payee_type assignment_type;
@@ -1350,7 +1356,9 @@ BEGIN
             v_bonus := projects.fn_deadline_bonus_minor(v_price);
         END IF;
     END IF;
-    v_amount := v_price + v_bonus;
+    v_currency := upper(COALESCE(v.currency, 'USD'));
+    v_client_fee := finance.fn_client_fee_minor(v_price, v_currency);
+    v_amount := v_price + v_bonus + v_client_fee;
 
     SELECT tp.payee_type, tp.payee_id INTO v_payee_type, v_payee_id
       FROM finance.fn_ticket_payee(v.stage_id, v.payee_id) tp;
@@ -1373,10 +1381,12 @@ BEGIN
     v_payer_id := COALESCE(v.payer, v.spender);
     v_payer_user := CASE WHEN v.payer IS NULL THEN v.spender END;
     v_payer_type := finance.fn_escrow_payer_wallet_type(v.payer, v_payer_user);
-    v_currency := upper(COALESCE(v.currency, 'USD'));
+    v_min := finance.fn_min_stage_price_minor(v_currency);
 
     IF v_amount IS NULL OR v_amount <= 0 THEN
         v_reason := 'no_price';
+    ELSIF v_price < v_min THEN
+        v_reason := 'below_minimum';
     ELSE
         SELECT w.id, w.balance_cents INTO v_wallet, v_balance
           FROM finance.wallets w
@@ -1408,6 +1418,8 @@ BEGIN
             ERRCODE = 'PF402',
             MESSAGE = 'Needs funding — ' || CASE v_reason
                 WHEN 'no_price' THEN 'this ticket has no price to hold in escrow yet.'
+                WHEN 'below_minimum' THEN 'the lowest price a stage can be funded at is '
+                    || finance.fn_minor_units_text(v_min, v_currency) || ' ' || v_currency || '.'
                 WHEN 'no_wallet' THEN 'the client has no wallet in ' || v_currency || ' to hold this ticket''s escrow from.'
                 WHEN 'insufficient_funds' THEN 'the client''s wallet doesn''t hold enough for this ticket''s escrow.'
                 WHEN 'kyb_required' THEN 'the business must complete verification (KYB) before its wallet can hold escrow.'
@@ -1430,12 +1442,13 @@ BEGIN
     BEGIN
         INSERT INTO finance.escrows (
             project_stage_id, ticket_id, payer_business_id, payer_user_id,
-            payee_type, payee_id, amount_cents, deadline_bonus_cents, bonus_deadline_at, currency, status,
-            expires_at
+            payee_type, payee_id, amount_cents, deadline_bonus_cents, bonus_deadline_at, client_fee_cents,
+            currency, status, expires_at
         )
         VALUES (
             v.stage_id, p_ticket_id, v.payer, v_payer_user,
-            v_payee_type, v_payee_id, v_price, v_bonus, CASE WHEN v_bonus > 0 THEN v_cutoff END, v_currency, 'held',
+            v_payee_type, v_payee_id, v_price, v_bonus, CASE WHEN v_bonus > 0 THEN v_cutoff END, v_client_fee,
+            v_currency, 'held',
             CASE WHEN v_ttl_hours IS NOT NULL THEN now() + make_interval(hours => v_ttl_hours) END
         )
         RETURNING id INTO v_escrow_id;
@@ -1458,7 +1471,7 @@ BEGIN
             v.payee_id, 'escrow.funded', 'Funded — you can start',
             format('Escrow is held for "%s". Work can begin.', v.ticket_title),
             'projects.tickets', p_ticket_id,
-            jsonb_build_object('escrow_id', v_escrow_id, 'amount_minor', v_amount, 'currency', v_currency),
+            jsonb_build_object('escrow_id', v_escrow_id, 'amount_minor', v_price + v_bonus, 'currency', v_currency),
             auth.uid(), 'project', v.project_id, NULL, v_href
         );
     END IF;
@@ -1624,7 +1637,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects
 -- it is funded in, which is held, never reserved. The payer, the wallet and the PF402 refusals are
 -- fn_hold_ticket_escrow's, so a door reads one vocabulary; the business spend gate is NOT asked here,
 -- because the one door that reserves (projects.fund_ticket) has gated the payer's whole selection once.
--- Already reserved -> NULL (uq_escrows_ticket_stage_reserved). Internal.
+-- The debit is the whole hold, the client's service fee included (Decision #764), and a price below
+-- `min_stage_price_minor` is refused like one that is not set. Already reserved -> NULL
+-- (uq_escrows_ticket_stage_reserved). Internal.
 CREATE OR REPLACE FUNCTION finance.fn_reserve_ticket_stage_escrow(p_ticket_id uuid, p_stage_id uuid)
 RETURNS uuid AS $$
 DECLARE
@@ -1633,6 +1648,8 @@ DECLARE
     v_amount bigint;
     v_price bigint;
     v_bonus bigint := 0;
+    v_client_fee bigint := 0;
+    v_min bigint;
     v_cutoff timestamptz;
     v_payer_type text;
     v_payer_id uuid;
@@ -1676,12 +1693,17 @@ BEGIN
             v_bonus := projects.fn_deadline_bonus_minor(v_price);
         END IF;
     END IF;
-    v_amount := v_price + v_bonus;
+    v_currency := upper(COALESCE(v.currency, 'USD'));
+    v_client_fee := finance.fn_client_fee_minor(v_price, v_currency);
+    v_amount := v_price + v_bonus + v_client_fee;
+    v_min := finance.fn_min_stage_price_minor(v_currency);
+    IF v_reason IS NULL AND v_price < v_min THEN
+        v_reason := 'below_minimum';
+    END IF;
 
     v_payer_id := COALESCE(v.payer, v.spender);
     v_payer_user := CASE WHEN v.payer IS NULL THEN v.spender END;
     v_payer_type := finance.fn_escrow_payer_wallet_type(v.payer, v_payer_user);
-    v_currency := upper(COALESCE(v.currency, 'USD'));
 
     IF v_reason IS NULL THEN
         SELECT w.id, w.balance_cents INTO v_wallet, v_balance
@@ -1699,6 +1721,8 @@ BEGIN
             ERRCODE = 'PF402',
             MESSAGE = 'Needs funding — ' || CASE v_reason
                 WHEN 'no_price' THEN 'this stage has no price for this ticket yet.'
+                WHEN 'below_minimum' THEN 'the lowest price a stage can be funded at is '
+                    || finance.fn_minor_units_text(v_min, v_currency) || ' ' || v_currency || '.'
                 WHEN 'no_wallet' THEN 'the client has no wallet in ' || v_currency || ' to prepay this stage from.'
                 ELSE 'the client''s wallet doesn''t hold enough to prepay this stage.'
             END,
@@ -1711,10 +1735,10 @@ BEGIN
     BEGIN
         INSERT INTO finance.escrows (
             project_stage_id, ticket_id, payer_business_id, payer_user_id,
-            amount_cents, deadline_bonus_cents, bonus_deadline_at, currency, status
+            amount_cents, deadline_bonus_cents, bonus_deadline_at, client_fee_cents, currency, status
         )
         VALUES (p_stage_id, p_ticket_id, v.payer, v_payer_user, v_price, v_bonus,
-                CASE WHEN v_bonus > 0 THEN v_cutoff END, v_currency, 'reserved')
+                CASE WHEN v_bonus > 0 THEN v_cutoff END, v_client_fee, v_currency, 'reserved')
         RETURNING id INTO v_escrow_id;
     EXCEPTION WHEN unique_violation THEN
         GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
@@ -1728,7 +1752,7 @@ BEGIN
 
     INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, new_stage_id, changes)
     VALUES (p_ticket_id, COALESCE(auth.uid(), v.spender), 'stage_prepaid', p_stage_id,
-            jsonb_build_object('escrow_id', v_escrow_id, 'amount_minor', v_amount, 'currency', v_currency));
+            jsonb_build_object('escrow_id', v_escrow_id, 'amount_minor', v_price + v_bonus, 'currency', v_currency));
     RETURN v_escrow_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects, org, auth;
@@ -1790,6 +1814,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects
 -- releases every held row of a ticket on approval, and refunds treat it like any ticket escrow.
 -- Internal; projects.fund_paid_revision is the door: it locks the round, holds only one still
 -- `awaiting_payment` (so a replay cannot hold twice), and has checked the caller may spend the payer's money.
+-- The client's service fee is held on top of the round's price, as on any escrow (Decision #764).
 CREATE OR REPLACE FUNCTION finance.fn_hold_revision_escrow(p_revision_id uuid)
 RETURNS uuid AS $$
 DECLARE
@@ -1808,6 +1833,9 @@ DECLARE
     v_gate_msg text;
     v_gate_raw text;
     v_gate_detail jsonb := '{}'::jsonb;
+    v_client_fee bigint;
+    v_total bigint;
+    v_min bigint;
 BEGIN
     SELECT rv.id, rv.ticket_id, rv.project_stage_id AS stage_id, rv.price_cents AS amount,
            t.current_assignee_id AS assignee,
@@ -1842,22 +1870,27 @@ BEGIN
     v_payer_user := CASE WHEN v.payer IS NULL THEN v.spender END;
     v_payer_type := finance.fn_escrow_payer_wallet_type(v.payer, v_payer_user);
     v_currency := upper(COALESCE(v.currency, 'USD'));
+    v_client_fee := finance.fn_client_fee_minor(v.amount, v_currency);
+    v_total := v.amount + v_client_fee;
+    v_min := finance.fn_min_stage_price_minor(v_currency);
 
     IF v.amount IS NULL OR v.amount <= 0 THEN
         v_reason := 'no_price';
+    ELSIF v.amount < v_min THEN
+        v_reason := 'below_minimum';
     ELSE
         SELECT w.id, w.balance_cents INTO v_wallet, v_balance
           FROM finance.wallets w
          WHERE w.owner_type = v_payer_type AND w.owner_id = v_payer_id AND w.currency = v_currency;
         IF v_wallet IS NULL THEN
             v_reason := 'no_wallet';
-        ELSIF v_balance < v.amount THEN
+        ELSIF v_balance < v_total THEN
             v_reason := 'insufficient_funds';
         ELSIF v_payer_type = 'business' THEN
             -- fund_paid_revision gated this spend for its funder (the gate's cover passes it); a hold
             -- reached any other way spends as the project owner. Refusals read as fn_hold_ticket_escrow's.
             BEGIN
-                PERFORM finance.fn_assert_business_spend(v_wallet, v.spender, v.amount, 'revisions', p_revision_id);
+                PERFORM finance.fn_assert_business_spend(v_wallet, v.spender, v_total, 'revisions', p_revision_id);
             EXCEPTION WHEN SQLSTATE 'PA403' OR SQLSTATE 'PK403' THEN
                 GET STACKED DIAGNOSTICS v_gate_msg = MESSAGE_TEXT, v_gate_raw = PG_EXCEPTION_DETAIL;
                 v_gate_detail := COALESCE(NULLIF(v_gate_raw, '')::jsonb, '{}'::jsonb);
@@ -1874,6 +1907,8 @@ BEGIN
             ERRCODE = 'PF402',
             MESSAGE = 'Needs funding — ' || CASE v_reason
                 WHEN 'no_price' THEN 'this revision has no price to hold in escrow.'
+                WHEN 'below_minimum' THEN 'the lowest price a revision can be funded at is '
+                    || finance.fn_minor_units_text(v_min, v_currency) || ' ' || v_currency || '.'
                 WHEN 'no_wallet' THEN 'the client has no wallet in ' || v_currency || ' to hold this revision''s escrow from.'
                 WHEN 'insufficient_funds' THEN 'the client''s wallet doesn''t hold enough for this revision''s escrow.'
                 WHEN 'kyb_required' THEN 'the business must complete verification (KYB) before its wallet can hold escrow.'
@@ -1882,30 +1917,407 @@ BEGIN
             END,
             DETAIL = (v_gate_detail || jsonb_build_object(
                 'state', 'needs_funding', 'reason', v_reason,
-                'amount_minor', v.amount, 'currency', v_currency
+                'amount_minor', v_total, 'currency', v_currency
             ))::text;
     END IF;
 
     INSERT INTO finance.escrows (
         project_stage_id, ticket_id, revision_id, payer_business_id, payer_user_id,
-        payee_type, payee_id, amount_cents, currency, status
+        payee_type, payee_id, amount_cents, client_fee_cents, currency, status
     ) VALUES (
         v.stage_id, v.ticket_id, p_revision_id, v.payer, v_payer_user,
-        v_payee_type, v_payee_id, v.amount, v_currency, 'held'
+        v_payee_type, v_payee_id, v.amount, v_client_fee, v_currency, 'held'
     )
     RETURNING id INTO v_escrow_id;
 
-    PERFORM finance.fn_wallet_debit(v_payer_id, v_payer_type, v_currency, v.amount, 'escrow_hold', 'escrows', v_escrow_id);
+    PERFORM finance.fn_wallet_debit(v_payer_id, v_payer_type, v_currency, v_total, 'escrow_hold', 'escrows', v_escrow_id);
     RETURN v_escrow_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects, org, auth;
 
--- The platform fee rate that governs ONE escrow: its payer's active negotiated rate, else
--- `security.platform_params.platform_fee_bp` (5%, Decision #2) — via finance.fn_effective_platform_fee_bp,
--- so a release and a fair-exit split charge the same rate, and an unset fee raises (PX500) rather than
--- releasing fee-free. plpgsql, not sql: the resolver it calls is declared in a later file (00001220),
--- and a sql body is validated at CREATE.
-CREATE OR REPLACE FUNCTION finance.fn_escrow_fee_bp(p_payer_business_id uuid, p_payer_user_id uuid)
+-- #region What a stage costs its client and its seller (Model 1B-A, Decision #764; finance-model.md §1.1)
+-- Two charges on one price. The SELLER pays a commission out of what is released to them: marginal
+-- brackets of what this client has already released to this seller in the currency
+-- (`platform_fee_tiers`: 12% to £1,000, 10% to £4,000, 8% above), never less than
+-- `min_platform_fee_minor`. The CLIENT pays a service fee on top of the price (`client_fee_bp`, 3.5%,
+-- capped at `client_fee_cap_minor`), held with the escrow and earned only as the escrow is released.
+-- Every figure truncates (Decision #187). The TypeScript mirror is packages/types/finance/fee.ts, held
+-- to these by supabase/probes/client_seller_tiers.sql and fee.test.ts.
+
+-- The client's service fee on one escrow of `p_amount`. Raises PX500 when the rate is unset, as the
+-- commission does: a silent 0 would waive it on every hold. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_client_fee_minor(p_amount bigint, p_currency text)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_bp bigint;
+    v_cap bigint;
+BEGIN
+    IF COALESCE(p_amount, 0) <= 0 THEN
+        RETURN 0;
+    END IF;
+    v_bp := finance.fn_param_minor('client_fee_bp', p_currency);
+    IF v_bp IS NULL THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PX500',
+            MESSAGE = 'client_fee_not_configured: security.platform_params has no client_fee_bp, so nothing can be held',
+            HINT = 'Seed client_fee_bp (00005001_seed_platform_params.sql) before any money moves.';
+    END IF;
+    v_cap := finance.fn_param_minor('client_fee_cap_minor', p_currency);
+    RETURN LEAST(pg_catalog.div(p_amount::numeric * v_bp, 10000)::bigint, COALESCE(v_cap, 9223372036854775807));
+END;
+$$;
+
+-- The lowest price an escrow may be held at in a currency (`min_stage_price_minor`); 0 when unset.
+-- Internal.
+CREATE OR REPLACE FUNCTION finance.fn_min_stage_price_minor(p_currency text)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT GREATEST(COALESCE(finance.fn_param_minor('min_stage_price_minor', p_currency), 0), 0);
+$$;
+
+-- Refuse an escrow priced below that minimum (PC409 `below_minimum`): the seat, sitting and discovery
+-- doors, which hold a price they were given rather than a ticket's. A price of nothing is theirs to
+-- refuse or allow. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_assert_min_stage_price(p_amount bigint, p_currency text)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_min bigint := finance.fn_min_stage_price_minor(p_currency);
+BEGIN
+    IF p_amount > 0 AND p_amount < v_min THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PC409',
+            MESSAGE = pg_catalog.format('below_minimum: the lowest price that can be paid for is %s %s',
+                finance.fn_minor_units_text(v_min, p_currency), pg_catalog.upper(p_currency)),
+            DETAIL = pg_catalog.jsonb_build_object('reason', 'below_minimum', 'minimum_minor', v_min,
+                'amount_minor', p_amount, 'currency', pg_catalog.upper(p_currency))::text;
+    END IF;
+END;
+$$;
+
+-- The commission terms one payer's escrows are charged by, in a currency: `tiers` (each [upper bound in
+-- minor units, rate in basis points], null for no bound) and `min_minor`. A payer with an active
+-- finance.negotiated_rates row pays its one flat rate in place of the whole published price, the
+-- minimum included. A currency `platform_fee_tiers` does not list falls back to `platform_fee_bp` flat.
+-- plpgsql, not sql: the resolvers it calls are declared in a later file (00001220), and a sql body is
+-- validated at CREATE. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_fee_terms(p_payer_business_id uuid, p_payer_user_id uuid, p_currency text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_negotiated integer;
+    v_tiers jsonb;
+BEGIN
+    v_negotiated := CASE WHEN p_payer_business_id IS NOT NULL
+        THEN finance.fn_negotiated_platform_fee_bp('business', p_payer_business_id)
+        ELSE finance.fn_negotiated_platform_fee_bp('user', p_payer_user_id) END;
+    IF v_negotiated IS NOT NULL THEN
+        RETURN pg_catalog.jsonb_build_object('negotiated', true, 'min_minor', 0,
+            'tiers', pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_array(NULL, v_negotiated)));
+    END IF;
+    SELECT pp.value -> pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, ''))) INTO v_tiers
+      FROM security.platform_params pp WHERE pp.key = 'platform_fee_tiers';
+    RETURN pg_catalog.jsonb_build_object(
+        'negotiated', false,
+        'min_minor', COALESCE(finance.fn_param_minor('min_platform_fee_minor', p_currency), 0),
+        'tiers', COALESCE(v_tiers, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_array(
+            NULL, finance.fn_effective_platform_fee_bp('user', NULL))))
+    );
+END;
+$$;
+
+-- The commission on releasing `p_amount` when this client had already released `p_position` to this
+-- seller: each bracket's rate on the part of the amount that falls in it, truncated once, raised to the
+-- terms' minimum and never above the amount itself. Pure. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_stage_fee_minor(p_amount bigint, p_position bigint, p_terms jsonb)
+RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN COALESCE(p_amount, 0) <= 0 THEN 0
+        ELSE LEAST(p_amount, GREATEST(
+            COALESCE((p_terms ->> 'min_minor')::bigint, 0),
+            (SELECT pg_catalog.div(COALESCE(pg_catalog.sum(
+                        GREATEST(LEAST(p_position + p_amount, COALESCE(b.upper_minor, p_position + p_amount))
+                                 - GREATEST(p_position, b.lower_minor), 0)::numeric * b.rate_bp), 0), 10000)::bigint
+               FROM (
+                    SELECT (t.tier ->> 0)::bigint AS upper_minor,
+                           (t.tier ->> 1)::integer AS rate_bp,
+                           COALESCE(pg_catalog.lag((t.tier ->> 0)::bigint) OVER (ORDER BY t.place), 0) AS lower_minor
+                      FROM pg_catalog.jsonb_array_elements(p_terms -> 'tiers') WITH ORDINALITY AS t(tier, place)
+               ) b)))
+    END;
+$$;
+
+-- The ONE rate fn_stage_fee_minor charges that amount at, for a label beside the figure; NULL when the
+-- amount spans two brackets or the minimum was charged, where no single rate is true. Pure. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_stage_fee_bp(p_amount bigint, p_position bigint, p_terms jsonb)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN pg_catalog.count(*) = 1
+                     AND finance.fn_stage_fee_minor(p_amount, p_position, p_terms)
+                         = pg_catalog.div(p_amount::numeric * pg_catalog.min(b.rate_bp), 10000)::bigint
+                THEN pg_catalog.min(b.rate_bp) END
+      FROM (
+            SELECT (t.tier ->> 0)::bigint AS upper_minor,
+                   (t.tier ->> 1)::integer AS rate_bp,
+                   COALESCE(pg_catalog.lag((t.tier ->> 0)::bigint) OVER (ORDER BY t.place), 0) AS lower_minor
+              FROM pg_catalog.jsonb_array_elements(p_terms -> 'tiers') WITH ORDINALITY AS t(tier, place)
+       ) b
+     WHERE COALESCE(p_amount, 0) > 0
+       AND p_position + p_amount > b.lower_minor
+       AND (b.upper_minor IS NULL OR p_position < b.upper_minor);
+$$;
+
+-- What a client has released to a seller so far in a currency: where the next release starts in the
+-- brackets. 0 for a pair that has none, and for an escrow nobody has claimed. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_fee_position(p_client_id uuid, p_seller_id uuid, p_currency text)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT x.released_total_minor FROM finance.client_seller_totals x
+         WHERE x.client_id = p_client_id AND x.seller_id = p_seller_id
+           AND x.currency = pg_catalog.upper(p_currency)), 0);
+$$;
+
+-- Charge one escrow's commission on the gross share being released to its payee, and count that share
+-- for its client and seller. The pair's row in finance.client_seller_totals is locked FOR UPDATE until
+-- the transaction ends, so two releases of one pair follow each other through the brackets and neither
+-- starts from a stale total. Stamps `released_cents`, `platform_fee_cents` and `fee_position_minor`; an
+-- escrow already stamped is charged and counted once (the fee it was charged is returned). Called under
+-- the escrow's own row lock, before the flip to `released`. A hold and a refund never reach it.
+-- Internal.
+CREATE OR REPLACE FUNCTION finance.fn_charge_escrow_fee(p_escrow_id uuid, p_share bigint)
+RETURNS bigint
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e finance.escrows;
+    v_client uuid;
+    v_currency text;
+    v_position bigint;
+    v_fee bigint := 0;
+BEGIN
+    SELECT * INTO e FROM finance.escrows x WHERE x.id = p_escrow_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'escrow: % does not exist', p_escrow_id USING ERRCODE = 'P0002';
+    END IF;
+    IF e.released_cents IS NOT NULL THEN
+        RETURN e.platform_fee_cents;
+    END IF;
+    IF e.payee_id IS NULL THEN
+        RAISE EXCEPTION 'escrow: % has nobody to pay', p_escrow_id USING ERRCODE = 'check_violation';
+    END IF;
+    IF COALESCE(p_share, 0) > 0 THEN
+        v_client := COALESCE(e.payer_business_id, e.payer_user_id);
+        v_currency := pg_catalog.upper(e.currency);
+        INSERT INTO finance.client_seller_totals (client_id, seller_id, currency)
+        VALUES (v_client, e.payee_id, v_currency)
+        ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
+        SELECT x.released_total_minor INTO v_position FROM finance.client_seller_totals x
+         WHERE x.client_id = v_client AND x.seller_id = e.payee_id AND x.currency = v_currency
+           FOR UPDATE;
+        v_fee := finance.fn_stage_fee_minor(p_share, v_position, finance.fn_fee_terms(e.payer_business_id, e.payer_user_id, e.currency));
+        UPDATE finance.client_seller_totals x
+           SET released_total_minor = v_position + p_share, updated_at = pg_catalog.now()
+         WHERE x.client_id = v_client AND x.seller_id = e.payee_id AND x.currency = v_currency;
+    END IF;
+    UPDATE finance.escrows
+       SET released_cents = GREATEST(COALESCE(p_share, 0), 0), platform_fee_cents = v_fee, fee_position_minor = v_position
+     WHERE id = e.id;
+    RETURN v_fee;
+END;
+$$;
+
+-- Lock every client and seller pair a multi-ticket release is about to charge, in one order, before the
+-- first of them is charged: two such releases over the same sellers then queue instead of deadlocking.
+-- Internal.
+CREATE OR REPLACE FUNCTION finance.fn_lock_fee_positions(p_escrow_ids uuid[])
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    INSERT INTO finance.client_seller_totals (client_id, seller_id, currency)
+    SELECT DISTINCT COALESCE(e.payer_business_id, e.payer_user_id), e.payee_id, pg_catalog.upper(e.currency)
+      FROM finance.escrows e
+     WHERE e.id = ANY (p_escrow_ids) AND e.payee_id IS NOT NULL
+     ORDER BY 1, 2, 3
+    ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
+    PERFORM 1 FROM finance.client_seller_totals x
+      WHERE (x.client_id, x.seller_id, x.currency::text) IN (
+          SELECT COALESCE(e.payer_business_id, e.payer_user_id), e.payee_id, pg_catalog.upper(e.currency)
+            FROM finance.escrows e WHERE e.id = ANY (p_escrow_ids) AND e.payee_id IS NOT NULL)
+      ORDER BY x.client_id, x.seller_id, x.currency
+        FOR UPDATE;
+END;
+$$;
+
+-- Cut a released escrow back to the gross share a dispute ruling leaves its payee (p_share of the price):
+-- the pair's released total comes down by what is taken back, and the commission is worked out again on
+-- what is left, from where the release started in the brackets. Answers how much commission and how much
+-- of the client's service fee are no longer earned, and records both; the caller, a ruling or a payee
+-- giving the payment back, moves the money. An escrow
+-- released before commissions were stamped gives its fee back in proportion. Never raises a fee, and a
+-- second ruling takes only what the first left. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_return_released_share(
+    p_escrow_id uuid,
+    p_share bigint,
+    OUT fee_back_cents bigint,
+    OUT client_fee_back_cents bigint
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e finance.escrows;
+    v_terms jsonb;
+    v_released bigint;
+    v_left bigint;
+    v_fee_now bigint;
+    v_earned bigint;
+BEGIN
+    SELECT * INTO e FROM finance.escrows x WHERE x.id = p_escrow_id FOR UPDATE;
+    v_released := COALESCE(e.released_cents, e.amount_cents);
+    v_fee_now := e.platform_fee_cents - e.commission_returned_cents;
+    v_left := LEAST(GREATEST(COALESCE(p_share, 0), 0), v_released);
+    IF e.released_cents IS NULL OR e.fee_position_minor IS NULL THEN
+        fee_back_cents := v_fee_now
+            - CASE WHEN v_released > 0 THEN pg_catalog.div(v_fee_now::numeric * v_left, v_released)::bigint ELSE 0 END;
+    ELSE
+        v_terms := finance.fn_fee_terms(e.payer_business_id, e.payer_user_id, e.currency);
+        fee_back_cents := v_fee_now
+            - LEAST(v_fee_now, finance.fn_stage_fee_minor(v_left, e.fee_position_minor, v_terms));
+        UPDATE finance.client_seller_totals x
+           SET released_total_minor = GREATEST(x.released_total_minor - (v_released - v_left), 0),
+               updated_at = pg_catalog.now()
+         WHERE x.client_id = COALESCE(e.payer_business_id, e.payer_user_id) AND x.seller_id = e.payee_id
+           AND x.currency = pg_catalog.upper(e.currency);
+    END IF;
+    v_earned := LEAST(COALESCE(e.client_fee_earned_cents, 0),
+                      finance.fn_client_fee_earned(e.client_fee_cents, v_left, e.amount_cents));
+    client_fee_back_cents := COALESCE(e.client_fee_earned_cents, 0) - v_earned;
+    UPDATE finance.escrows
+       SET released_cents = v_left,
+           commission_returned_cents = commission_returned_cents + fee_back_cents,
+           client_fee_earned_cents = CASE WHEN client_fee_earned_cents IS NULL THEN NULL ELSE v_earned END
+     WHERE id = e.id;
+END;
+$$;
+
+-- How much of a held service fee a released share of the price earns: its proportion, truncated, so the
+-- client keeps the odd penny. Pure. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_client_fee_earned(p_client_fee bigint, p_share bigint, p_amount bigint)
+RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN COALESCE(p_amount, 0) <= 0 OR COALESCE(p_client_fee, 0) <= 0 THEN 0
+                ELSE pg_catalog.div(p_client_fee::numeric * LEAST(GREATEST(COALESCE(p_share, 0), 0), p_amount), p_amount)::bigint
+           END;
+$$;
+
+-- The client's service fee follows its escrow out: earned in the proportion of the price that was
+-- released, the rest back to the payer at once (`service_fee_refund`). A whole release earns it all, a
+-- Fair Exit or a ruling its tier, a refund nothing. No tax is requested on it: its VAT treatment is the
+-- accountant's open question (Decision #764). AFTER UPDATE OF status, per row, bound in 00001830; it
+-- writes only `client_fee_earned_cents`, so it never fires itself.
+CREATE OR REPLACE FUNCTION finance.tg_escrow_client_fee_exit()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_earned bigint;
+BEGIN
+    IF NEW.status NOT IN ('released', 'refunded') OR OLD.status IN ('released', 'refunded')
+       OR NEW.client_fee_cents = 0 OR NEW.client_fee_earned_cents IS NOT NULL THEN
+        RETURN NULL;
+    END IF;
+    v_earned := CASE WHEN NEW.status = 'released'
+        THEN finance.fn_client_fee_earned(NEW.client_fee_cents, COALESCE(NEW.released_cents, NEW.amount_cents), NEW.amount_cents)
+        ELSE 0 END;
+    UPDATE finance.escrows SET client_fee_earned_cents = v_earned
+     WHERE id = NEW.id AND client_fee_earned_cents IS NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF v_earned > 0 THEN
+        PERFORM finance.fn_journal_move('escrows', NEW.id, NEW.currency, 'escrow_liability', 'fee_revenue', v_earned);
+    END IF;
+    PERFORM finance.fn_refund_escrow_to_payer(NEW.id, NEW.client_fee_cents - v_earned, 'service_fee_refund');
+    RETURN NULL;
+END;
+$$;
+
+-- #region A client's own Approve (finance-model.md §7)
+-- A stage its client approves may clear sooner for a seller on a higher Standing rung
+-- (org.standing_levels.clearing_days); every other release waits the platform's `pending_release_days`.
+-- The release itself runs deep inside a status trigger, so the approval is carried by a setting local
+-- to the transaction and naming it: the review doors open it around what they release, and nothing
+-- automatic (the ghosting sweep, the session payout, a ruling, a Fair Exit, a product sale) does.
+CREATE OR REPLACE FUNCTION finance.fn_open_client_approval()
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM pg_catalog.set_config('finance.client_approval', pg_catalog.pg_current_xact_id()::text, true);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION finance.fn_close_client_approval()
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM pg_catalog.set_config('finance.client_approval', '', true);
+END;
+$$;
+
+-- The days a release to this payee clears in, or NULL for the platform window: the rung's
+-- `clearing_days`, never longer than that window, and only inside a client's approval. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_clearing_days(p_payee_type text, p_payee_id uuid)
 RETURNS integer
 LANGUAGE plpgsql
 STABLE
@@ -1913,12 +2325,20 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    RETURN CASE WHEN p_payer_business_id IS NOT NULL
-                THEN finance.fn_effective_platform_fee_bp('business', p_payer_business_id)
-                ELSE finance.fn_effective_platform_fee_bp('user', p_payer_user_id)
-           END;
+    IF COALESCE(pg_catalog.current_setting('finance.client_approval', true), '')
+       <> pg_catalog.pg_current_xact_id()::text THEN
+        RETURN NULL;
+    END IF;
+    RETURN (
+        SELECT LEAST(l.clearing_days::bigint, COALESCE(finance.fn_param_minor('pending_release_days', NULL), 7))::integer
+          FROM org.standing_levels l
+         WHERE l.level = org.fn_standing_level(
+             (CASE WHEN p_payee_type = 'team' THEN 'team' ELSE 'freelancer' END)::org.standing_subject, p_payee_id)
+    );
 END;
 $$;
+-- #endregion
+-- #endregion
 
 -- Refuse to pay out an escrow while a dispute stands against it (PD409 `dispute_open`): the one check
 -- every release path makes through finance.fn_escrow_has_open_dispute (00001260, Decision #212), so a
@@ -2032,10 +2452,11 @@ AS $$
      WHERE e.id = p_escrow_id AND e.bonus_deadline_at IS NOT NULL;
 $$;
 
--- What a refunded bonus credited its payer, in the currency it was credited in (the payer's own, for a
--- converted escrow): the `deadline_bonus_refund` credits that name the escrow. 0 for a bonus paid or
--- still held. The consolidated invoice reads it, so a bonus that came back is never billed. Internal.
-CREATE OR REPLACE FUNCTION finance.fn_escrow_bonus_returned(p_escrow_id uuid)
+-- What came back to the payer of an escrow, in the currency it was credited in (the payer's own, for a
+-- converted escrow): every refund credit that names it, the rest of a split price, a bonus not earned and
+-- the unearned service fee. 0 when all of it was released or is still held. The consolidated invoice
+-- reads it, so a business is billed for what its escrows paid out and never for what it got back. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_escrow_returned(p_escrow_id uuid)
 RETURNS bigint
 LANGUAGE sql
 STABLE
@@ -2044,8 +2465,8 @@ SET search_path = ''
 AS $$
     SELECT COALESCE(pg_catalog.sum(t.amount_cents), 0)::bigint
       FROM finance.transactions t
-     WHERE t.ref_table = 'escrows' AND t.ref_id = p_escrow_id
-       AND t.reason = 'deadline_bonus_refund' AND t.direction = 'credit';
+     WHERE t.ref_table = 'escrows' AND t.ref_id = p_escrow_id AND t.direction = 'credit'
+       AND t.reason IN ('escrow_refund', 'fair_exit_refund', 'deadline_bonus_refund', 'service_fee_refund');
 $$;
 
 -- The exit rule, on every door at once: an escrow that becomes `released` or `refunded` with its bonus
@@ -2078,13 +2499,17 @@ $$;
 -- A deadline bonus held with the escrow (FBP DB13) is paid with it when the deadline was met
 -- (finance.fn_escrow_bonus_met): amount + bonus − fee, the fee on the amount alone. Missed, the payee
 -- gets amount − fee and the bonus goes back to the payer at once, fee-free (tg_escrow_bonus_exit).
+-- The fee is the seller's commission in their brackets with this client (fn_charge_escrow_fee), charged
+-- escrow by escrow in id order, and the client's held service fee is earned as the escrow flips
+-- (tg_escrow_client_fee_exit). Inside a client's own approval the payout clears in the payee's Standing
+-- days (fn_clearing_days).
 CREATE OR REPLACE FUNCTION finance.fn_release_ticket_escrow(p_ticket_id uuid)
 RETURNS void AS $$
 DECLARE
     r record;
-    v_fee_bp integer;
     v_fee bigint;
     v_payout bigint;
+    v_days integer;
     v_met boolean;
     v_ticket_status ticket_status;
     v_payee_wallet text;
@@ -2106,8 +2531,8 @@ BEGIN
         FOR UPDATE
     LOOP
         PERFORM finance.fn_assert_no_open_dispute(r.id);
-        v_fee_bp := finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id);
-        v_fee := (r.amount_cents * v_fee_bp) / 10000;
+        v_fee := finance.fn_charge_escrow_fee(r.id, r.amount_cents);
+        v_days := finance.fn_clearing_days(r.payee_type::text, r.payee_id);
         v_met := r.deadline_bonus_cents > 0 AND r.deadline_bonus_outcome IS NULL
                  AND finance.fn_escrow_bonus_met(r.id);
         v_payout := r.amount_cents + CASE WHEN v_met THEN r.deadline_bonus_cents ELSE 0 END - v_fee;
@@ -2123,11 +2548,11 @@ BEGIN
         PERFORM finance.fn_request_fee_tax('escrow', r.id, v_fee, r.currency, r.payee_type::text, r.payee_id);
 
         IF r.payee_type = 'team'::assignment_type THEN
-            PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency);
+            PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency, 'escrow_release', v_days);
         ELSE
             v_payee_wallet := finance.fn_person_wallet_type(r.payee_id);
             PERFORM finance.fn_ensure_wallet(v_payee_wallet, r.payee_id, r.currency);
-            PERFORM finance.fn_wallet_credit_pending(r.payee_id, v_payee_wallet, r.currency, v_payout, 'escrow_release', 'escrows', r.id);
+            PERFORM finance.fn_wallet_credit_pending(r.payee_id, v_payee_wallet, r.currency, v_payout, 'escrow_release', 'escrows', r.id, v_days);
         END IF;
 
         UPDATE projects.tickets
@@ -2142,12 +2567,14 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects, security, org;
 
 -- Consolidate a business's billing period into one invoice PER CURRENCY (PRODUCT_SPEC §Escrow, Wallets
--- & Finance #4): every escrow RELEASED in [p_start, p_end) — by released_at, never created_at — as
--- escrow / deadline-bonus / platform-fee lines, and every on-account credit as an `on_account` line.
+-- & Finance #4): every escrow RELEASED in [p_start, p_end) — by released_at, never created_at — at the
+-- share that was released, as escrow / deadline-bonus / service-fee / platform-fee lines, and every on-account credit as an
+-- `on_account` line.
 -- An escrow a conversion funded is invoiced in the currency the business paid in, at what it cost
 -- there, with its own amount, currency and rate on the line (Decision #435).
--- Projective is the issuer (issue_from_profile NULL). total = escrow + bonus + tax: the platform fee
--- was deducted from the payee at release, so it is shown, never added. The tax is what the period's
+-- Projective is the issuer (issue_from_profile NULL). total = escrow + bonus + service fee + tax: the
+-- service fee is the part of the client's own fee that was earned (Decision #764), while the platform
+-- fee was deducted from the payee at release, so it is shown, never added. The tax is what the period's
 -- orders were charged (finance.orders.tax_minor, Decision #490), less the tax of lines refunded since,
 -- one `tax` line per order; it is 0 while `tax_collection_enabled` is off. amount_due = the on-account
 -- credit, the only part not already paid from the wallet; with nothing due the invoice is issued Paid.
@@ -2190,12 +2617,12 @@ BEGIN
     FOR c IN
         WITH spend AS (
             SELECT upper(COALESCE(cv.from_currency, e.currency)) AS currency,
-                   -- What the period's releases cost the business: a bonus that went back to it
-                   -- (`deadline_bonus_refund`, FBP DB13) was not spent.
-                   SUM(COALESCE(e.fx_source_minor, e.amount_cents + e.deadline_bonus_cents)
-                       - finance.fn_escrow_bonus_returned(e.id)) AS subtotal,
-                   SUM(CASE WHEN cv.id IS NULL THEN e.platform_fee_cents
-                            ELSE div(e.platform_fee_cents::numeric * e.fx_source_minor, e.amount_cents::numeric)::bigint
+                   -- What the period's releases cost the business: what went back to it was not spent.
+                   SUM(COALESCE(e.fx_source_minor, e.hold_total_cents)
+                       - finance.fn_escrow_returned(e.id)) AS subtotal,
+                   SUM(CASE WHEN cv.id IS NULL THEN e.platform_fee_cents - e.commission_returned_cents
+                            ELSE div((e.platform_fee_cents - e.commission_returned_cents)::numeric * e.fx_source_minor,
+                                     e.hold_total_cents::numeric)::bigint
                        END) AS fee
               FROM finance.escrows e
               LEFT JOIN finance.fx_conversions cv ON cv.id = e.fx_conversion_id
@@ -2252,8 +2679,10 @@ BEGIN
         END IF;
 
         FOR r IN
-            SELECT e.id, e.amount_cents, e.deadline_bonus_cents, e.deadline_bonus_outcome, e.platform_fee_cents,
-                   finance.fn_escrow_bonus_returned(e.id) AS bonus_returned,
+            SELECT e.id, COALESCE(e.released_cents, e.amount_cents) AS released_cents, e.deadline_bonus_cents, e.deadline_bonus_outcome,
+                   e.platform_fee_cents - e.commission_returned_cents AS platform_fee_cents,
+                   COALESCE(e.client_fee_earned_cents, 0) AS service_fee_cents, e.hold_total_cents,
+                   finance.fn_escrow_returned(e.id) AS returned,
                    upper(e.currency) AS origin_currency, e.fx_source_minor, e.fx_rate, e.fx_as_of,
                    cv.id AS conversion_id, upper(COALESCE(cv.from_currency, e.currency)) AS currency
             FROM finance.escrows e
@@ -2267,26 +2696,32 @@ BEGIN
             IF r.conversion_id IS NOT NULL THEN
                 INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency,
                                                         origin_minor, origin_currency, fx_rate, fx_as_of)
-                VALUES (v_invoice, 'escrow', r.id, 'Released escrow (converted, margin included)',
-                        r.fx_source_minor - r.bonus_returned, r.currency,
-                        r.amount_cents + CASE WHEN r.deadline_bonus_outcome = 'paid' THEN r.deadline_bonus_cents ELSE 0 END,
+                VALUES (v_invoice, 'escrow', r.id, 'Released escrow (converted, conversion and service fees included)',
+                        r.fx_source_minor - r.returned, r.currency,
+                        r.released_cents + CASE WHEN r.deadline_bonus_outcome = 'paid' THEN r.deadline_bonus_cents ELSE 0 END
+                            + r.service_fee_cents,
                         r.origin_currency, r.fx_rate, r.fx_as_of);
                 IF r.platform_fee_cents > 0 THEN
                     INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency,
                                                             origin_minor, origin_currency, fx_rate, fx_as_of)
                     VALUES (v_invoice, 'platform_fee', r.id, 'Platform fee (included, deducted from the payee)',
-                            div(r.platform_fee_cents::numeric * r.fx_source_minor, r.amount_cents::numeric)::bigint, r.currency,
+                            div(r.platform_fee_cents::numeric * r.fx_source_minor, r.hold_total_cents::numeric)::bigint, r.currency,
                             r.platform_fee_cents, r.origin_currency, r.fx_rate, r.fx_as_of);
                 END IF;
                 CONTINUE;
             END IF;
 
             INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency)
-            VALUES (v_invoice, 'escrow', r.id, 'Released escrow', r.amount_cents, r.currency);
+            VALUES (v_invoice, 'escrow', r.id, 'Released escrow', r.released_cents, r.currency);
 
             IF r.deadline_bonus_outcome = 'paid' THEN
                 INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency)
                 VALUES (v_invoice, 'bonus', r.id, 'Deadline bonus', r.deadline_bonus_cents, r.currency);
+            END IF;
+
+            IF r.service_fee_cents > 0 THEN
+                INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency)
+                VALUES (v_invoice, 'service_fee', r.id, 'Projective service fee', r.service_fee_cents, r.currency);
             END IF;
 
             IF r.platform_fee_cents > 0 THEN
@@ -2344,40 +2779,105 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, org, sec
 -- #endregion
 
 -- #region US-007 AC4 — Fair-exit cancellation split (net-new).
--- The arithmetic of one escrow's fair-exit split, shared by fn_fair_exit_release (which moves the money)
--- and projects.fn_fair_exit_quote (which previews it), so the confirmation a reviewer reads can never
--- disagree with the settlement (Decision #198). The payee earns p_bp basis points of the principal less
--- the platform fee on that share; the unearned remainder goes back to the payer, fee-free. Truncates like
--- every fee (Decision #187).
+-- The arithmetic of one escrow's split at `p_bp`, shared by fn_fair_exit_release (which moves the money)
+-- and fn_escrow_split_quote (which previews it), so the confirmation a reviewer reads can never disagree
+-- with the settlement (Decision #198). The payee earns p_bp basis points of the principal less their
+-- commission on that share, from where this client and seller stand in the brackets (`p_position`,
+-- `p_terms`, Decision #764). The unearned remainder goes back to the payer with the same proportion of
+-- their service fee. Truncates like every fee (Decision #187).
 CREATE OR REPLACE FUNCTION finance.fn_fair_exit_split(
     p_amount_cents bigint,
     p_bp integer,
-    p_fee_bp integer,
+    p_client_fee_cents bigint,
+    p_position bigint,
+    p_terms jsonb,
     OUT share_cents bigint,
     OUT fee_cents bigint,
     OUT payout_cents bigint,
-    OUT refund_cents bigint
+    OUT refund_cents bigint,
+    OUT client_fee_earned_cents bigint
 )
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-    SELECT s.share, s.fee, GREATEST(s.share - s.fee, 0), GREATEST(p_amount_cents - s.share, 0)
-      FROM (SELECT (p_amount_cents * p_bp) / 10000 AS share,
-                   (((p_amount_cents * p_bp) / 10000) * p_fee_bp) / 10000 AS fee) s
+    SELECT f.share, f.fee, GREATEST(f.share - f.fee, 0),
+           GREATEST(p_amount_cents - f.share, 0) + COALESCE(p_client_fee_cents, 0) - f.earned, f.earned
+      FROM (SELECT s.share, finance.fn_stage_fee_minor(s.share, p_position, p_terms) AS fee,
+                   finance.fn_client_fee_earned(p_client_fee_cents, s.share, p_amount_cents) AS earned
+              FROM (SELECT (p_amount_cents * p_bp) / 10000 AS share) s) f
 $$;
 
--- Pays the payee p_bp basis-points of each held escrow's principal (net of the platform fee) and
--- refunds the unearned remainder to the client (payer) business wallet. Locked and guarded exactly as
+-- What splitting these escrows would pay and return, one row each. `p_bps` is each one's share in basis
+-- points, in the order of `p_escrow_ids`, or a single share for them all: 10000 is a whole release.
+-- Escrows settle in id order and each one moves the pair's position along the brackets, so the preview
+-- carries it from one to the next exactly as the settlement will. An escrow already settled answers
+-- with what it actually paid and returned (the price and the service fee; a deadline bonus is the
+-- caller's to add). Moves nothing and takes no lock. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_escrow_split_quote(p_escrow_ids uuid[], p_bps integer[])
+RETURNS TABLE (
+    escrow_id uuid, share_cents bigint, fee_cents bigint, payout_cents bigint, refund_cents bigint,
+    client_fee_earned_cents bigint
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e finance.escrows;
+    s record;
+    v_positions jsonb := '{}'::jsonb;
+    v_key text;
+    v_position bigint;
+    v_bp integer;
+BEGIN
+    FOR e IN SELECT * FROM finance.escrows x WHERE x.id = ANY (p_escrow_ids) ORDER BY x.id LOOP
+        v_bp := CASE WHEN pg_catalog.cardinality(p_bps) = 1 THEN p_bps[1]
+                     ELSE p_bps[pg_catalog.array_position(p_escrow_ids, e.id)] END;
+        IF e.status IN ('released', 'refunded') THEN
+            escrow_id := e.id;
+            share_cents := CASE WHEN e.status = 'refunded' THEN 0
+                                ELSE COALESCE(e.released_cents, (e.amount_cents * v_bp) / 10000) END;
+            fee_cents := CASE WHEN e.status = 'refunded' THEN 0
+                              ELSE e.platform_fee_cents - e.commission_returned_cents END;
+            payout_cents := GREATEST(share_cents - fee_cents, 0);
+            client_fee_earned_cents := COALESCE(e.client_fee_earned_cents, 0);
+            refund_cents := e.amount_cents - share_cents + e.client_fee_cents - client_fee_earned_cents;
+            RETURN NEXT;
+            CONTINUE;
+        END IF;
+        v_key := pg_catalog.concat_ws('|', COALESCE(e.payer_business_id, e.payer_user_id), e.payee_id,
+                                      pg_catalog.upper(e.currency));
+        v_position := COALESCE((v_positions ->> v_key)::bigint,
+            finance.fn_fee_position(COALESCE(e.payer_business_id, e.payer_user_id), e.payee_id, e.currency));
+        SELECT * INTO s FROM finance.fn_fair_exit_split(e.amount_cents, v_bp, e.client_fee_cents, v_position,
+            finance.fn_fee_terms(e.payer_business_id, e.payer_user_id, e.currency));
+        v_positions := v_positions || pg_catalog.jsonb_build_object(v_key, v_position + s.share_cents);
+        escrow_id := e.id;
+        share_cents := s.share_cents;
+        fee_cents := s.fee_cents;
+        payout_cents := s.payout_cents;
+        refund_cents := s.refund_cents;
+        client_fee_earned_cents := s.client_fee_earned_cents;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+
+-- Pays the payee p_bp basis-points of each held escrow's principal (net of their commission on that
+-- share, fn_charge_escrow_fee) and refunds the unearned remainder to the payer; their service fee comes
+-- back in the same proportion (tg_escrow_client_fee_exit). Locked and guarded exactly as
 -- fn_release_ticket_escrow (Decision #188), so a racing release or second split settles nothing, and
--- refused the same way while a dispute is open (PD409, fn_assert_no_open_dispute).
+-- refused the same way while a dispute is open (PD409, fn_assert_no_open_dispute). Always the platform's
+-- clearing window: ending a stage early is not an approval.
 CREATE OR REPLACE FUNCTION finance.fn_fair_exit_release(p_ticket_id uuid, p_bp integer)
 RETURNS void AS $$
 DECLARE
     r record;
+    v_share bigint;
     v_fee bigint;
     v_payout bigint;
-    v_refund bigint;
     v_payee_wallet text;
     v_flipped uuid;
 BEGIN
@@ -2397,9 +2897,9 @@ BEGIN
         FOR UPDATE
     LOOP
         PERFORM finance.fn_assert_no_open_dispute(r.id);
-        SELECT s.fee_cents, s.payout_cents, s.refund_cents INTO v_fee, v_payout, v_refund
-          FROM finance.fn_fair_exit_split(
-                   r.amount_cents, p_bp, finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id)) s;
+        v_share := (r.amount_cents * p_bp) / 10000;
+        v_fee := finance.fn_charge_escrow_fee(r.id, v_share);
+        v_payout := GREATEST(v_share - v_fee, 0);
 
         UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now()
         WHERE id = r.id AND status = 'held'
@@ -2416,7 +2916,7 @@ BEGIN
             PERFORM finance.fn_wallet_credit_pending(r.payee_id, v_payee_wallet, r.currency, v_payout, 'fair_exit_release', 'escrows', r.id);
         END IF;
 
-        PERFORM finance.fn_refund_escrow_to_payer(r.id, v_refund, 'fair_exit_refund');
+        PERFORM finance.fn_refund_escrow_to_payer(r.id, GREATEST(r.amount_cents - v_share, 0), 'fair_exit_refund');
 
         UPDATE projects.tickets
         SET total_amount_paid = total_amount_paid + v_payout,
@@ -2437,8 +2937,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects
 -- returned to the paying wallet and the ticket reads 'refunded' (ruling P2 (c), S13) once nothing it
 -- holds is left. 'refunded' is history, not a lock: every funding door funds a ticket that holds nothing
 -- whatever its payment history (projects.fn_payment_status_fundable), so a re-pooled ticket is funded
--- again cleanly. A call that refunded nothing leaves the mirror as it was. Platform fee is only ever
--- applied on release, so a refund is exactly amount_cents back — no leakage. Locked and guarded as
+-- again cleanly. A call that refunded nothing leaves the mirror as it was. The commission is only ever
+-- applied on release, so a refund is exactly amount_cents back, and the client's service fee with it
+-- (tg_escrow_client_fee_exit) — no leakage. Locked and guarded as
 -- fn_release_ticket_escrow (Decision #188): a refund racing a release or a second refund returns nothing
 -- twice.
 CREATE OR REPLACE FUNCTION finance.fn_refund_ticket_escrow(p_ticket_id uuid)
@@ -2503,7 +3004,7 @@ BEGIN
          LIMIT GREATEST(COALESCE(p_limit, 200), 1)
            FOR UPDATE OF t SKIP LOCKED
     LOOP
-        SELECT e.id, e.amount_cents, e.currency, e.project_stage_id, e.expires_at
+        SELECT e.id, e.amount_cents, e.hold_total_cents, e.currency, e.project_stage_id, e.expires_at
           INTO v_escrow
           FROM finance.escrows e
          WHERE e.ticket_id = r.ticket_id AND e.status = 'held' AND e.revision_id IS NULL
@@ -2533,7 +3034,7 @@ BEGIN
                         ELSE 'Nobody claimed "%s" in time, so its escrow is back in your wallet. Fund it again whenever you''re ready.' END,
                    r.title),
             'projects.tickets', r.ticket_id,
-            jsonb_build_object('escrow_id', v_escrow.id, 'amount_minor', v_escrow.amount_cents,
+            jsonb_build_object('escrow_id', v_escrow.id, 'amount_minor', v_escrow.hold_total_cents,
                                'currency', v_escrow.currency, 'reason', 'prepaid_ttl_expired'),
             NULL, 'project', r.project_id, NULL,
             '/projects/' || r.project_slug || '/board?tkv=' || r.ticket_slug
@@ -3034,7 +3535,7 @@ $$;
 --
 -- Income is every ledger CREDIT under finance.fn_is_income_reason, dated when it reached the wallet: a
 -- release still inside its pending window is counted in the quarter it matures. The fee is the source's
--- own record. An escrow's `platform_fee_cents` is shared across every credit it paid (a team's members
+-- own record. The commission an escrow kept (`platform_fee_cents` less `commission_returned_cents`) is shared across every credit it paid (a team's members
 -- and its vault) by each credit's part of the escrow's total payout, the not-yet-matured releases
 -- included, each share floored, so a direct payee carries the whole fee. A product sale's fee is the
 -- `platform_fee_minor` of that order's lines whose product the seller owns. Read-only.
@@ -3057,7 +3558,7 @@ AS $$
          GROUP BY w.owner_type, w.owner_id, t.currency, t.ref_table, t.ref_id, 6
     ),
     escrow_fee AS (
-        SELECT s.ref_id, e.platform_fee_cents AS fee,
+        SELECT s.ref_id, e.platform_fee_cents - e.commission_returned_cents AS fee,
                COALESCE((SELECT pg_catalog.sum(t.amount_cents) FROM finance.transactions t
                           WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.direction = 'credit'
                             AND finance.fn_is_income_reason(t.reason)), 0)

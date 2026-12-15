@@ -346,6 +346,13 @@ export const StandingLevelSchema = z.object({
 	proposalBonus: z.number().int().min(0),
 	/** Discovery ranking multiplier in basis points (10000 = 1.0x). */
 	discoveryWeightBp: z.number().int().min(0),
+	/**
+	 * Days until money the client released by their own Approve clears, at this rung (7 · 7 · 5 · 4 · 3).
+	 * Every other release, an automatic approval included, clears in `pending_release_days`.
+	 */
+	clearingDays: z.number().int().min(0).max(60),
+	/** Promoted placements this rung earns each calendar quarter (0 · 0 · 1 · 2 · 3). */
+	earnedPlacements: z.number().int().min(0).max(50),
 	description: z.string().nullable(),
 });
 export type StandingLevel = z.infer<typeof StandingLevelSchema>;

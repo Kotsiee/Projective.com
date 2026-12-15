@@ -1,0 +1,17 @@
+.svc-fee {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.svc-fee--start {
+	text-align: start;
+}
+
+/* How the fee is worked out, on a line of its own so the fee itself is read first. */
+.svc-fee__rule {
+	display: block;
+}

@@ -1,5 +1,6 @@
 import { createModalStack, type ModalFrame } from "@ui/overlay/core/modal-stack.ts";
 import type { IconName } from "@ui/icons/core/paths.tsx";
+import { clientFeeFor } from "@projective/types/finance/fee";
 import { FILE_FRAME_TRIGGER, openFileFrame } from "./file-frame.ts";
 import type {
 	AssetItem,
@@ -579,7 +580,10 @@ export function reviewForPath(
  * ring-fenced against work nobody has accepted yet.
  */
 export interface TicketMoney {
+	/** The client's whole cost with the service fee in it; the agreed price to everyone else. */
 	totalCents: number | null;
+	/** The service fee inside the total, formatted; `null` when there is none or the reader is not the client. */
+	serviceFeeLabel: string | null;
 	/** Pre-formatted total; `null` when no selected stage is priced (never "$0"). */
 	totalLabel: string | null;
 	spentCents: number;
@@ -588,19 +592,33 @@ export interface TicketMoney {
 	spentShare: number | null;
 }
 
-export function ticketMoney(card: BoardCard): TicketMoney {
+export function ticketMoney(card: BoardCard, payer = false): TicketMoney {
 	const spentCents = ticketSpentCents(card.payments);
+	const serviceFee = payer ? ticketServiceFeeCents(card) : 0;
+	const totalCents = card.budgetCents === null ? null : card.budgetCents + serviceFee;
 	return {
-		totalCents: card.budgetCents,
-		totalLabel: card.budgetCents === null
-			? null
-			: formatTicketMoney(card.budgetCents, card.currency),
+		totalCents,
+		serviceFeeLabel: totalCents !== null && serviceFee > 0
+			? formatTicketMoney(serviceFee, card.currency)
+			: null,
+		totalLabel: totalCents === null ? null : formatTicketMoney(totalCents, card.currency),
 		spentCents,
 		spentLabel: formatTicketMoney(spentCents, card.currency),
-		spentShare: card.budgetCents === null || card.budgetCents === 0
+		spentShare: totalCents === null || totalCents === 0
 			? null
-			: Math.min(1, spentCents / card.budgetCents),
+			: Math.min(1, spentCents / totalCents),
 	};
+}
+
+/**
+ * The client's service fee across a ticket's priced stages: each stage is its own hold, so each carries
+ * its own fee under its own cap.
+ */
+export function ticketServiceFeeCents(card: Pick<BoardCard, "stages" | "currency">): number {
+	return card.stages.reduce(
+		(sum, s) => sum + (s.costCents === null ? 0 : clientFeeFor(s.costCents, card.currency)),
+		0,
+	);
 }
 
 /** One icon-first metric badge in the modal footer, after the money. */

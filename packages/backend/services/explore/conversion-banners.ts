@@ -16,12 +16,10 @@ import { type CtaPromo, displayPrice } from "@projective/types/explore";
  * invitation keeps it dismissed; the fork is a new invitation (it adds the business track), so it
  * takes a new id rather than inherit the old team slot's dismissals.
  *
- * Every claim here is checked against `business/finance-model.md`: the service fee is a flat 5% of
- * each stage, charged when its escrow releases (§1.1), and it never tapers; only a digital product
- * sale pays the 8% commission that tapers with Standing (§1.2), so a banner about services never
- * quotes it. "Keep 95% of every stage" is that same 5% from the seller's side, and it holds because
- * nothing else comes out of a stage: Projective absorbs Stripe's processing costs (Decision #531
- * (A)) and any tax on its fee sits inside the 5% (Decision #626).
+ * Every claim here is checked against `business/finance-model.md`. "Lower fees as clients return" is the
+ * stage commission of §1.1: 12%, then 10%, then 8% of what one client releases to one seller (Decision
+ * #764). No banner quotes a rate, because what a seller keeps of a stage depends on that history and on the
+ * minimum fee, and neither fits a line this short.
  */
 
 // #region Destinations
@@ -83,7 +81,7 @@ export const CTA_FREELANCER: CtaPromo = {
 	eyebrow: "Offer your skills",
 	title: "Turn your craft into predictable income.",
 	body: "Set up fixed-scope services, get hired fast, and get paid safely at every milestone.",
-	points: ["Keep 95% of every stage", "Verified Stripe payouts"],
+	points: ["Lower fees as clients return", "Verified Stripe payouts"],
 	action: {
 		label: "Start freelancing",
 		href: "/join?intent=freelancer",

@@ -12,14 +12,17 @@
 --   3. Offers (ruling 3): either side offers; a side cannot accept its own offer (42501) or a replaced
 --      one (PS409); the freelancer accepts the client's standing offer and the case settles at once on
 --      it as a Fair Exit split: the payout through the team's clearing rows, the rest back to the
---      client, the ticket cancelled, no operator; a closed case takes no offer and no ruling (PS409).
+--      client with the same share of their service fee, the ticket cancelled, no operator; a closed case
+--      takes no offer and no ruling (PS409).
 --   4. An operator's release ruling settles the work as an accepted submission does.
---   5. The freelancer raises (the other side), and an operator's refund ruling returns the money and
---      ends the ticket.
+--   5. The freelancer raises (the other side), and an operator's refund ruling returns the whole hold,
+--      service fee included, and ends the ticket.
 --   6. The pending window (ruling 1): once the stage's money is released, the client raises within the
 --      7 days: the clearing rows freeze, the sweep leaves the case alone, and a split ruling takes back
---      what the freelancer is no longer due, in proportion, and gives the client that plus the fee no
---      longer earned (`fee_returned_minor`).
+--      what the freelancer is no longer due, in proportion, and gives the client that plus the commission
+--      no longer earned (`fee_returned_minor`) as `escrow_refund`, and their own service fee on what came
+--      back as `service_fee_refund`; what the pair has released comes down to the ruled share (Decision
+--      #764). A refund ruling returns the whole hold and puts the pair back where it stood.
 --   Every scenario leaves finance.v_conservation_identity where the fixture left it.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
@@ -60,6 +63,22 @@ CREATE FUNCTION pg_temp.imbalance() RETURNS jsonb LANGUAGE sql AS $$
     SELECT COALESCE(pg_catalog.jsonb_object_agg(c.currency, c.imbalance_minor), '{}'::jsonb)
       FROM finance.v_conservation_identity c;
 $$;
+
+-- The commission on a share released to a seller this client has already released p_position to, written
+-- out from the rule (finance-model.md): USD brackets 12% to 130000, 10% to 520000, 8% above, truncated,
+-- at least 130 and never above the share.
+CREATE FUNCTION pg_temp.fee(p_share bigint, p_position bigint) RETURNS bigint LANGUAGE sql AS $$
+    SELECT CASE WHEN p_share <= 0 THEN 0 ELSE LEAST(p_share, GREATEST(130, (
+               (LEAST(p_position + p_share, 130000) - LEAST(p_position, 130000)) * 1200
+             + (GREATEST(LEAST(p_position + p_share, 520000), 130000) - GREATEST(LEAST(p_position, 520000), 130000)) * 1000
+             + (GREATEST(p_position + p_share, 520000) - GREATEST(p_position, 520000)) * 800) / 10000)) END;
+$$;
+
+-- Every credit of one kind this escrow has made.
+CREATE FUNCTION pg_temp.credited(p_escrow uuid, p_reason text) RETURNS bigint LANGUAGE sql AS $$
+    SELECT COALESCE(pg_catalog.sum(t.amount_cents), 0)::bigint FROM finance.transactions t
+     WHERE t.ref_id = p_escrow AND t.reason = p_reason AND t.direction = 'credit';
+$$;
 -- #endregion
 
 DO $$
@@ -76,8 +95,11 @@ DECLARE
     v_stranger uuid;
     v_operator uuid;
     v_amount bigint;
+    v_client_fee bigint;
+    v_payer uuid;
+    v_payee uuid;
+    v_position constant bigint := 400000;
     v_currency text;
-    v_fee_bp integer;
     v_imbalance jsonb;
     v_out jsonb;
     v_d finance.disputes;
@@ -85,7 +107,8 @@ DECLARE
     v_o1 uuid;
     v_o2 uuid;
     v_o3 uuid;
-    v_split record;
+    v_share bigint;
+    v_earned bigint;
     v_wallet_before bigint;
     v_wallet_after bigint;
     v_rows_before bigint;
@@ -119,9 +142,10 @@ BEGIN
     SELECT p.id, p.client_business_id, tk.id, e.project_stage_id, e.id, ss.id,
            COALESCE(p.client_user_id, p.owner_user_id),
            CASE WHEN e.payee_type = 'team' THEN t.owner_user_id ELSE e.payee_id END,
-           tk.current_assignee_id, e.amount_cents, e.currency
+           tk.current_assignee_id, e.amount_cents, e.client_fee_cents, COALESCE(e.payer_business_id, e.payer_user_id),
+           e.payee_id, upper(e.currency)
       INTO v_project, v_biz, v_ticket, v_stage, v_escrow, v_submission, v_client, v_freelancer, v_assignee,
-           v_amount, v_currency
+           v_amount, v_client_fee, v_payer, v_payee, v_currency
       FROM projects.tickets tk
       JOIN projects.projects p ON p.id = tk.project_id
       JOIN finance.escrows e ON e.ticket_id = tk.id AND e.project_stage_id = tk.current_stage_id
@@ -150,8 +174,12 @@ BEGIN
      ORDER BY u.user_id LIMIT 1;
     SELECT a.user_id INTO v_operator FROM ops.admin_users a ORDER BY a.user_id LIMIT 1;
     PERFORM pg_temp.ok(v_stranger IS NOT NULL AND v_operator IS NOT NULL, 'fixture: a stranger and an operator');
-    SELECT finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id) INTO v_fee_bp
-      FROM finance.escrows e WHERE e.id = v_escrow;
+    -- The client has released 400000 to this seller before: the next 120000 pays 10%, the rest 8%.
+    INSERT INTO finance.client_seller_totals AS c (client_id, seller_id, currency, released_total_minor)
+    VALUES (v_payer, v_payee, v_currency, v_position)
+    ON CONFLICT (client_id, seller_id, currency) DO UPDATE SET released_total_minor = EXCLUDED.released_total_minor;
+    PERFORM pg_temp.ok(v_currency = 'USD' AND v_amount > 480000 AND v_client_fee = LEAST(v_amount * 350 / 10000, 6400),
+        format('fixture: a USD hold whose release crosses into the 8%% bracket, its service fee 3.5%% up to 6400 (%s)', v_client_fee));
     v_imbalance := pg_temp.imbalance();
     RAISE NOTICE 'fixture project=% ticket=% escrow=% client=% freelancer=% amount=% %',
         v_project, v_ticket, v_escrow, v_client, v_freelancer, v_amount, v_currency;
@@ -202,6 +230,11 @@ BEGIN
                        AND (v_case->>'can_offer')::boolean AND (v_case->'ticket'->>'window') = 'held'
                        AND (v_case->>'amount_minor')::bigint = v_amount,
         '1 the respondent reads a ticket case it may offer on, its money held');
+    PERFORM pg_temp.ok(v_case->'ticket'->'escrows' = pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+                           'amount_minor', v_amount, 'client_fee_minor', v_client_fee,
+                           'position_minor', v_position, 'charged_fee_minor', NULL)),
+        format('1 and what an offer''s preview is worked out from: the price, the service fee and where the pair stands (%s)',
+            v_case->'ticket'->'escrows'));
     v_state := pg_temp.state_of(pg_catalog.format(
         'SELECT finance.open_ticket_dispute(%L, %L, %L, %L)', v_ticket, v_stage, 'Scope changed', 'Mid-way.'));
     PERFORM pg_temp.ok(v_state = 'PD409', format('1 a second dispute on the same money is refused (%s)', v_state));
@@ -241,10 +274,13 @@ BEGIN
         PERFORM pg_temp.act(v_client);
         v_out := finance.propose_dispute_offer(v_d.id, 4000);
         v_o3 := (v_out->>'offer_id')::uuid;
-        SELECT * INTO v_split FROM finance.fn_fair_exit_split(v_amount, 4000, v_fee_bp);
-        PERFORM pg_temp.ok((v_out->>'payee_minor')::bigint = v_split.payout_cents
-                           AND (v_out->>'refund_minor')::bigint = v_split.refund_cents,
-            '3 an offer reports what it would move, by Fair Exit''s arithmetic');
+        -- 40% to the freelancer less the commission on it; 60% back, with the 60% of the service fee it
+        -- carried (what was earned is truncated, so the odd penny is the client's).
+        v_share := v_amount * 4 / 10;
+        v_earned := v_client_fee * v_share / v_amount;
+        PERFORM pg_temp.ok((v_out->>'payee_minor')::bigint = v_share - pg_temp.fee(v_share, v_position)
+                           AND (v_out->>'refund_minor')::bigint = v_amount - v_share + v_client_fee - v_earned,
+            format('3 an offer reports what it would move, by Fair Exit''s arithmetic (%s)', v_out));
         PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM comms.notifications n
                                     WHERE n.user_id = v_freelancer AND n.type = 'dispute.offer_made'
                                       AND n.entity_id = v_d.id),
@@ -272,14 +308,18 @@ BEGIN
         PERFORM pg_temp.ok((SELECT e.status = 'released' FROM finance.escrows e WHERE e.id = v_escrow),
             '3 the escrow is settled');
         PERFORM pg_temp.ok((SELECT pg_catalog.sum(pr.amount_cents) FROM finance.pending_releases pr
-                             WHERE pr.escrow_id = v_escrow) = v_split.payout_cents
-                           AND (v_d.settlement->>'payee_minor')::bigint = v_split.payout_cents
-                           AND (v_d.settlement->>'refund_minor')::bigint = v_split.refund_cents,
+                             WHERE pr.escrow_id = v_escrow) = v_share - pg_temp.fee(v_share, v_position)
+                           AND (v_d.settlement->>'payee_minor')::bigint = v_share - pg_temp.fee(v_share, v_position)
+                           AND (v_d.settlement->>'fee_minor')::bigint = pg_temp.fee(v_share, v_position)
+                           AND (v_d.settlement->>'refund_minor')::bigint = v_amount - v_share + v_client_fee - v_earned,
             '3 the freelancer''s share clears through the pending window and the rest goes back');
+        PERFORM pg_temp.ok(pg_temp.credited(v_escrow, 'fair_exit_refund') = v_amount - v_share
+                           AND pg_temp.credited(v_escrow, 'service_fee_refund') = v_client_fee - v_earned,
+            '3 the service fee goes back on its own line, beside the price');
         SELECT w.balance_cents INTO v_wallet_after FROM finance.wallets w
          WHERE w.owner_id = COALESCE(v_biz, v_client) AND upper(w.currency) = upper(v_currency)
          ORDER BY w.id LIMIT 1;
-        PERFORM pg_temp.ok(v_wallet_after - v_wallet_before = v_split.refund_cents,
+        PERFORM pg_temp.ok(v_wallet_after - v_wallet_before = v_amount - v_share + v_client_fee - v_earned,
             format('3 the client''s wallet got the refund back (%s)', v_wallet_after - v_wallet_before));
         PERFORM pg_temp.ok((SELECT tk.status = 'cancelled' FROM projects.tickets tk WHERE tk.id = v_ticket),
             '3 the ticket ends cancelled, as a Fair Exit does');
@@ -312,8 +352,9 @@ BEGIN
         PERFORM pg_temp.ok((SELECT e.status = 'released' FROM finance.escrows e WHERE e.id = v_escrow)
                            AND (SELECT pg_catalog.sum(pr.amount_cents) FROM finance.pending_releases pr
                                  WHERE pr.escrow_id = v_escrow) = (v_d.settlement->>'payee_minor')::bigint
+                           AND (v_d.settlement->>'payee_minor')::bigint = v_amount - pg_temp.fee(v_amount, v_position)
                            AND (v_d.settlement->>'refund_minor')::bigint = 0,
-            '4 the whole payment clears to the freelancer');
+            '4 the whole payment clears to the freelancer, less the commission, and nothing goes back');
         PERFORM pg_temp.ok((SELECT ss.status = 'accepted' FROM projects.stage_submissions ss WHERE ss.id = v_submission)
                            AND (SELECT tk.current_stage_id = v_stage FROM projects.tickets tk WHERE tk.id = v_ticket)
                            AND NOT finance.fn_ticket_has_live_dispute(v_ticket),
@@ -355,8 +396,9 @@ BEGIN
          WHERE w.owner_id = COALESCE(v_biz, v_client) AND upper(w.currency) = upper(v_currency)
          ORDER BY w.id LIMIT 1;
         PERFORM pg_temp.ok((SELECT e.status = 'refunded' FROM finance.escrows e WHERE e.id = v_escrow)
-                           AND v_wallet_after - v_wallet_before = v_amount,
-            '5 the refund ruling returns the whole payment to the client');
+                           AND v_wallet_after - v_wallet_before = v_amount + v_client_fee
+                           AND pg_temp.credited(v_escrow, 'service_fee_refund') = v_client_fee,
+            '5 the refund ruling returns the whole payment to the client, service fee included');
         PERFORM pg_temp.ok((SELECT tk.status = 'cancelled' FROM projects.tickets tk WHERE tk.id = v_ticket),
             '5 the ticket ends cancelled');
         PERFORM pg_temp.ok(pg_temp.imbalance() = v_imbalance, '5 money is conserved');
@@ -372,8 +414,14 @@ BEGIN
         PERFORM projects.review_submission(v_submission, 'accept');
         SELECT pg_catalog.sum(pr.amount_cents), pg_catalog.count(*) INTO v_rows_before, v_n
           FROM finance.pending_releases pr WHERE pr.escrow_id = v_escrow AND pr.state = 'pending';
-        PERFORM pg_temp.ok((SELECT e.status = 'released' FROM finance.escrows e WHERE e.id = v_escrow) AND v_n > 0,
+        PERFORM pg_temp.ok((SELECT e.status = 'released' AND e.platform_fee_cents = pg_temp.fee(v_amount, v_position)
+                                   AND e.client_fee_earned_cents = v_client_fee
+                              FROM finance.escrows e WHERE e.id = v_escrow)
+                           AND v_rows_before = v_amount - pg_temp.fee(v_amount, v_position) AND v_n > 0,
             format('6 fixture: the accepted submission released the escrow into %s clearing row(s)', v_n));
+        PERFORM pg_temp.ok((SELECT c.released_total_minor = v_position + v_amount FROM finance.client_seller_totals c
+                             WHERE c.client_id = v_payer AND c.seller_id = v_payee AND c.currency = v_currency),
+            '6 fixture: the pair''s released total went up by the price');
         v_out := finance.open_ticket_dispute(v_ticket, v_stage, 'A defect found after approval.',
             'The exported files are corrupt.');
         PERFORM pg_temp.ok(v_out->>'window' = 'pending'
@@ -388,7 +436,34 @@ BEGIN
         SELECT w.balance_cents INTO v_wallet_before FROM finance.wallets w
          WHERE w.owner_id = COALESCE(v_biz, v_client) AND upper(w.currency) = upper(v_currency)
          ORDER BY w.id LIMIT 1;
-        SELECT * INTO v_split FROM finance.fn_fair_exit_split(v_amount, 2500, v_fee_bp);
+        v_case := finance.get_dispute((v_out->>'dispute_id')::uuid);
+        PERFORM pg_temp.ok(v_case->'ticket'->'escrows'->0->>'position_minor' = v_position::text
+                           AND v_case->'ticket'->'escrows'->0->>'charged_fee_minor' = pg_temp.fee(v_amount, v_position)::text,
+            format('6 an offer on it is worked out from where its release started (%s)', v_case->'ticket'->'escrows'));
+
+        -- A refund ruling, undone: nothing stays earned.
+        BEGIN
+            PERFORM pg_temp.act(v_operator);
+            PERFORM finance.resolve_dispute((v_out->>'dispute_id')::uuid, 'refund', NULL, 'None of it was usable.');
+            SELECT * INTO v_d FROM finance.disputes WHERE id = (v_out->>'dispute_id')::uuid;
+            PERFORM pg_temp.ok((v_d.settlement->>'payee_minor')::bigint = 0
+                               AND (v_d.settlement->>'fee_returned_minor')::bigint = pg_temp.fee(v_amount, v_position)
+                               AND pg_temp.credited(v_escrow, 'escrow_refund') = v_amount
+                               AND pg_temp.credited(v_escrow, 'service_fee_refund') = v_client_fee,
+                format('6 a refund ruling returns the whole hold: price, commission and service fee (%s)', v_d.settlement));
+            PERFORM pg_temp.ok((SELECT c.released_total_minor = v_position FROM finance.client_seller_totals c
+                                 WHERE c.client_id = v_payer AND c.seller_id = v_payee AND c.currency = v_currency),
+                '6 and puts the pair back where it stood before the release');
+            PERFORM pg_temp.ok(pg_temp.imbalance() = v_imbalance, '6 a refund ruling conserves money');
+            RAISE EXCEPTION USING ERRCODE = 'PRB03';
+        EXCEPTION WHEN SQLSTATE 'PRB03' THEN
+            NULL;
+        END;
+
+        -- A quarter stays the freelancer's, its commission worked out again from where the release started;
+        -- a quarter of the service fee stays earned.
+        v_share := v_amount * 25 / 100;
+        v_earned := v_client_fee * v_share / v_amount;
         PERFORM pg_temp.act(v_operator);
         v_out := finance.resolve_dispute((v_out->>'dispute_id')::uuid, 'split', 2500, 'A quarter was usable.');
         SELECT * INTO v_d FROM finance.disputes WHERE id = (v_out->>'dispute_id')::uuid;
@@ -396,19 +471,26 @@ BEGIN
          WHERE w.owner_id = COALESCE(v_biz, v_client) AND upper(w.currency) = upper(v_currency)
          ORDER BY w.id LIMIT 1;
         PERFORM pg_temp.ok(v_d.status = 'resolved_split' AND v_d.settlement->>'window' = 'pending'
-                           AND (v_d.settlement->>'payee_minor')::bigint = LEAST(v_split.payout_cents, v_rows_before),
+                           AND (v_d.settlement->>'payee_minor')::bigint = v_share - pg_temp.fee(v_share, v_position),
             '6 the split leaves the freelancer the ruled share');
         PERFORM pg_temp.ok((SELECT pg_catalog.sum(pr.amount_cents - pr.recovered_cents) FROM finance.pending_releases pr
                              WHERE pr.escrow_id = v_escrow) = (v_d.settlement->>'payee_minor')::bigint
                            AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr
                                             WHERE pr.escrow_id = v_escrow AND pr.state = 'on_hold'),
             '6 the rest is taken back from the clearing rows, which clear their remainder again');
-        PERFORM pg_temp.ok((v_d.settlement->>'fee_returned_minor')::bigint > 0
+        PERFORM pg_temp.ok((v_d.settlement->>'fee_returned_minor')::bigint
+                               = pg_temp.fee(v_amount, v_position) - pg_temp.fee(v_share, v_position)
                            AND v_wallet_after - v_wallet_before = (v_d.settlement->>'refund_minor')::bigint
-                           AND (v_d.settlement->>'refund_minor')::bigint
-                               = v_rows_before - (v_d.settlement->>'payee_minor')::bigint
-                                 + (v_d.settlement->>'fee_returned_minor')::bigint,
-            format('6 the client gets back what was taken plus the fee no longer earned (%s)', v_d.settlement));
+                           AND (v_d.settlement->>'refund_minor')::bigint = v_amount - v_share + v_client_fee - v_earned,
+            format('6 the client gets back what was taken plus the fees no longer earned (%s)', v_d.settlement));
+        PERFORM pg_temp.ok(pg_temp.credited(v_escrow, 'escrow_refund') = v_amount - v_share
+                           AND pg_temp.credited(v_escrow, 'service_fee_refund') = v_client_fee - v_earned
+                           AND (SELECT e.released_cents = v_share AND e.client_fee_earned_cents = v_earned
+                                  FROM finance.escrows e WHERE e.id = v_escrow),
+            '6 the commission comes back with the price and the service fee on its own line');
+        PERFORM pg_temp.ok((SELECT c.released_total_minor = v_position + v_share FROM finance.client_seller_totals c
+                             WHERE c.client_id = v_payer AND c.seller_id = v_payee AND c.currency = v_currency),
+            '6 the pair''s released total comes down to the ruled share');
         PERFORM pg_temp.ok(pg_temp.imbalance() = v_imbalance, '6 money is conserved');
         RAISE EXCEPTION USING ERRCODE = 'PRB01';
     EXCEPTION WHEN SQLSTATE 'PRB01' THEN

@@ -12,7 +12,7 @@ export const ENDING_A_STAGE_EARLY_FAIRLY: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-14T08:00:00Z",
-	updatedAt: "2026-10-14T08:00:00Z",
+	updatedAt: "2026-12-15T08:00:00Z",
 	sections: [
 		{
 			id: "stopping-is-normal",
@@ -48,18 +48,18 @@ export const ENDING_A_STAGE_EARLY_FAIRLY: EditorialArticleRecord = {
 					rows: [
 						[
 							"25%",
-							"A quarter of each held escrow, less the 5% fee on that share",
-							"The other three quarters, fee-free",
+							"A quarter of the stage's price, less the commission on that share",
+							"The other three quarters, with the service fee on them",
 						],
 						[
 							"50%",
-							"Half of each held escrow, less the 5% fee on that share",
-							"The other half, fee-free",
+							"Half of the stage's price, less the commission on that share",
+							"The other half, with the service fee on it",
 						],
 						[
 							"75%",
-							"Three quarters of each held escrow, less the 5% fee on that share",
-							"The remaining quarter, fee-free",
+							"Three quarters of the stage's price, less the commission on that share",
+							"The remaining quarter, with the service fee on it",
 						],
 					],
 					caption: "What each Fair Exit tier does to the money held on the stage.",
@@ -73,7 +73,7 @@ export const ENDING_A_STAGE_EARLY_FAIRLY: EditorialArticleRecord = {
 						{
 							type: "p",
 							content:
-								"A stage holds £1,000 and is ended at the 50% tier. The freelancer's earned share is £500; the 5% fee on it is £25, so £475 reaches them. The client is refunded £500 in full — the fee is only ever charged on the share that was earned.",
+								"A client and a freelancer are on their first stage together. Its price is £1,000, and the client paid £1,035 with the 3.5% service fee in it. It is ended at the 50% tier. The freelancer's earned share is £500; the 12% commission on it is £60, so £440 reaches them. The client gets back £517.50: the other £500, and £17.50 of the service fee. Both fees are only ever charged on the share that was earned.",
 						},
 					],
 				},

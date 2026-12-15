@@ -118,6 +118,8 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 			return { category: "refund", label: "Fair-exit refund", refKind: "stage" };
 		case "deadline_bonus_refund":
 			return { category: "refund", label: "Deadline bonus returned", refKind: "stage" };
+		case "service_fee_refund":
+			return { category: "refund", label: "Service fee returned", refKind: "stage" };
 		case "order_refund":
 			return { category: "refund", label: "Purchase refunded", refKind: null };
 		case "forfeit_refund":
@@ -129,7 +131,7 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 		case "instant_payout_fee":
 			return { category: "fee", label: "Instant payout fee", refKind: "fee" };
 		case "platform_fee":
-			return { category: "fee", label: "Platform fee", refKind: "fee" };
+			return { category: "fee", label: "Commission", refKind: "fee" };
 		case "refund":
 			return direction === "credit"
 				? { category: "refund", label: "Refund", refKind: null }
@@ -143,7 +145,7 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 				? { category: "transfer", label: "Currency conversion in", refKind: null }
 				: { category: "transfer", label: "Currency conversion out", refKind: null };
 		case "fx_spread":
-			return { category: "fee", label: "Conversion margin", refKind: null };
+			return { category: "fee", label: "Conversion fee", refKind: null };
 		default: {
 			const words = reason.replace(/_/g, " ").trim();
 			return {

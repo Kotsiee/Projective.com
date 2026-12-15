@@ -24,6 +24,9 @@
 --    8. a provider cancel refunds a sitting inside the notice window in full, and tells the client;
 --    9. a cohort seat (session_event_id NULL) still settles after the cohort's LAST sitting;
 --   10. grants: nobody but the definers reaches fn_book_session_slot.
+-- Each sitting's escrow holds its price and the buyer's 3.5% service fee (Decision #764): 18000 + 630 and
+-- six of 16000 + 560. A refund brings both back; a release pays the price less 12% (the first money between
+-- this buyer and seller) and earns the service fee.
 -- =============================================================================================
 
 BEGIN;
@@ -110,10 +113,10 @@ SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.buyer'), 'role', 'authenticated')::text, true);
 SELECT set_config('probe.order1', finance.place_wallet_order(
     current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.li1')::uuid], 'USD',
-    jsonb_build_object(current_setting('probe.li1'), 18000), NULL, 'probe-single-' || current_setting('probe.li1'), 18000) ->> 'order_id', true);
+    jsonb_build_object(current_setting('probe.li1'), 18000), NULL, 'probe-single-' || current_setting('probe.li1'), 18630) ->> 'order_id', true);
 SELECT set_config('probe.order2', finance.place_wallet_order(
     current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.li2')::uuid], 'USD',
-    jsonb_build_object(current_setting('probe.li2'), 96000), NULL, 'probe-block-' || current_setting('probe.li2'), 96000) ->> 'order_id', true);
+    jsonb_build_object(current_setting('probe.li2'), 96000), NULL, 'probe-block-' || current_setting('probe.li2'), 99360) ->> 'order_id', true);
 
 -- 3. Refusals, each in its own subtransaction so the order rolls back and nothing is charged.
 DO $$
@@ -122,19 +125,23 @@ DECLARE
 BEGIN
     BEGIN
         PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.li3')::uuid],
-            'USD', jsonb_build_object(current_setting('probe.li3'), 18000), NULL, 'probe-clash-' || current_setting('probe.li3'), 18000);
+            'USD', jsonb_build_object(current_setting('probe.li3'), 18000), NULL, 'probe-clash-' || current_setting('probe.li3'), 18630);
         RAISE EXCEPTION 'FAIL 3: a second buyer was sold a paid slot';
     EXCEPTION WHEN SQLSTATE 'PS409' THEN RAISE NOTICE 'PASS 3: the paid slot is refused to a second booking (PS409)';
     END;
     BEGIN
         PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.li4')::uuid],
-            'USD', jsonb_build_object(current_setting('probe.li4'), 18000), NULL, 'probe-past-' || current_setting('probe.li4'), 18000);
+            'USD', jsonb_build_object(current_setting('probe.li4'), 18000), NULL, 'probe-past-' || current_setting('probe.li4'), 18630);
         RAISE EXCEPTION 'FAIL 3: a time in the past was booked';
-    EXCEPTION WHEN SQLSTATE 'PC409' THEN RAISE NOTICE 'PASS 3: a time that has passed is refused (PC409)';
+    EXCEPTION WHEN SQLSTATE 'PC409' THEN
+        IF SQLERRM LIKE 'price_changed%' THEN
+            RAISE EXCEPTION 'FAIL 3: a time in the past was refused on its price: %', SQLERRM;
+        END IF;
+        RAISE NOTICE 'PASS 3: a time that has passed is refused (PC409)';
     END;
     BEGIN
         PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.li5')::uuid],
-            'USD', jsonb_build_object(current_setting('probe.li5'), 17000), NULL, 'probe-price-' || current_setting('probe.li5'), 17000);
+            'USD', jsonb_build_object(current_setting('probe.li5'), 17000), NULL, 'probe-price-' || current_setting('probe.li5'), 17595);
         RAISE EXCEPTION 'FAIL 3: a stale price was charged';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN RAISE NOTICE 'PASS 3: a price the buyer did not see is refused (PC409)';
     END;
@@ -164,10 +171,10 @@ DECLARE
 BEGIN
     SELECT balance_cents INTO v_bal FROM finance.wallets
      WHERE owner_id = v_buyer AND owner_type = current_setting('probe.wtype') AND currency = 'USD';
-    IF v_bal <> current_setting('probe.bal0')::bigint - 18000 - 96000 THEN
-        RAISE EXCEPTION 'FAIL 1-2: wallet % expected %', v_bal, current_setting('probe.bal0')::bigint - 114000;
+    IF v_bal <> current_setting('probe.bal0')::bigint - 18630 - 99360 THEN
+        RAISE EXCEPTION 'FAIL 1-2: wallet % expected %', v_bal, current_setting('probe.bal0')::bigint - 117990;
     END IF;
-    RAISE NOTICE 'PASS 1-2: the wallet paid 180.00 + 6 × 160.00 and nothing else';
+    RAISE NOTICE 'PASS 1-2: the wallet paid 180.00 + 6 × 160.00 and 3.5%% on each, and nothing else';
 
     -- 1. The single session.
     SELECT cm.id, cm.cohort_id INTO v_m1, v_c1
@@ -180,7 +187,7 @@ BEGIN
       INTO v_ok FROM projects.cohorts c JOIN projects.projects p ON p.id = c.project_id WHERE c.id = v_c1;
     IF NOT v_ok THEN RAISE EXCEPTION 'FAIL 1: the seat is not a one-seat cohort on the listing''s session engagement'; END IF;
     SELECT count(*) INTO v_n FROM finance.escrows e JOIN projects.session_events se ON se.id = e.session_event_id
-     WHERE e.cohort_membership_id = v_m1 AND e.status = 'held' AND e.amount_cents = 18000
+     WHERE e.cohort_membership_id = v_m1 AND e.status = 'held' AND e.amount_cents = 18000 AND e.client_fee_cents = 630
        AND se.start_time = current_setting('probe.t1')::timestamptz AND e.payee_type = 'team';
     IF v_n <> 1 THEN RAISE EXCEPTION 'FAIL 1: expected one held 180.00 escrow on the picked sitting, got %', v_n; END IF;
     SELECT count(*) INTO v_n FROM scheduling.events ev
@@ -202,7 +209,7 @@ BEGIN
        AND se.end_time = se.start_time + interval '45 minutes';
     IF v_n <> 6 THEN RAISE EXCEPTION 'FAIL 2: expected six 45-minute sittings a week apart, got %', v_n; END IF;
     SELECT count(DISTINCT e.session_event_id) INTO v_n FROM finance.escrows e
-     WHERE e.cohort_membership_id = v_m2 AND e.status = 'held' AND e.amount_cents = 16000;
+     WHERE e.cohort_membership_id = v_m2 AND e.status = 'held' AND e.amount_cents = 16000 AND e.client_fee_cents = 560;
     IF v_n <> 6 THEN RAISE EXCEPTION 'FAIL 2: expected six per-sitting escrows of 160.00, got %', v_n; END IF;
     SELECT count(*) INTO v_n
       FROM scheduling.event_reschedules r
@@ -308,6 +315,10 @@ BEGIN
     SELECT id INTO v_e3 FROM finance.escrows WHERE session_event_id = v_s3;
     SELECT p.owner_user_id INTO v_host FROM projects.cohorts c JOIN projects.projects p ON p.id = c.project_id
      WHERE c.id = current_setting('probe.c2')::uuid;
+    IF EXISTS (SELECT 1 FROM finance.client_seller_totals t JOIN finance.escrows e ON e.id = v_e1
+                WHERE t.client_id = e.payer_user_id AND t.seller_id = e.payee_id) THEN
+        RAISE EXCEPTION 'FAIL 6 fixture: the buyer has already released something to this seller';
+    END IF;
 
     -- Sittings 1 and 2 ended 25h ago (2 under a no-show claim); sitting 3 ended 100h ago in a tracked room
     -- the client joined and the provider never did.
@@ -331,9 +342,10 @@ BEGIN
     SELECT balance_cents INTO v_bal1 FROM finance.wallets
      WHERE owner_id = current_setting('probe.buyer')::uuid AND owner_type = current_setting('probe.wtype') AND currency = 'USD';
 
-    IF (SELECT status FROM finance.escrows WHERE id = v_e1) <> 'released'
-       OR (SELECT platform_fee_cents FROM finance.escrows WHERE id = v_e1) <= 0 THEN
-        RAISE EXCEPTION 'FAIL 6: the sitting 25h past its end was not released (%)', v_res;
+    IF (SELECT status <> 'released' OR platform_fee_cents <> 1920 OR client_fee_earned_cents <> 560
+          FROM finance.escrows WHERE id = v_e1) THEN
+        RAISE EXCEPTION 'FAIL 6: the sitting 25h past its end was not released with 12%% of 16000 and its service fee earned: % (%)',
+            (SELECT to_jsonb(e) FROM finance.escrows e WHERE e.id = v_e1), v_res;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.pending_releases pr WHERE pr.escrow_id = v_e1)
        AND NOT EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_table = 'escrows' AND t.ref_id = v_e1 AND t.direction::text = 'credit') THEN
@@ -342,7 +354,7 @@ BEGIN
     IF (SELECT status FROM finance.escrows WHERE id = v_e2) <> 'held' THEN
         RAISE EXCEPTION 'FAIL 6: an escrow under an open dispute was released';
     END IF;
-    IF (SELECT status FROM finance.escrows WHERE id = v_e3) <> 'refunded' OR v_bal1 - v_bal0 <> 16000 THEN
+    IF (SELECT status FROM finance.escrows WHERE id = v_e3) <> 'refunded' OR v_bal1 - v_bal0 <> 16560 THEN
         RAISE EXCEPTION 'FAIL 6: the 100h-old provider no-show was not refunded to the client (% → %)', v_bal0, v_bal1;
     END IF;
     IF (SELECT count(*) FROM finance.escrows WHERE cohort_membership_id = v_m2 AND status = 'held') <> 4 THEN
@@ -387,8 +399,9 @@ DECLARE
     v_res jsonb := current_setting('probe.cancel2')::jsonb;
     v_m2 uuid := current_setting('probe.m2')::uuid;
 BEGIN
-    IF v_res ->> 'outcome' <> 'partial' OR (v_res ->> 'refunded_minor')::bigint <> 32000
-       OR (v_res ->> 'forfeited_minor')::bigint <= 0 OR (v_res ->> 'forfeited_minor')::bigint > 16000 THEN
+    -- Two sittings back whole; the forfeited one pays 16000 less 12% (16000 released before it).
+    IF v_res ->> 'outcome' <> 'partial' OR (v_res ->> 'refunded_minor')::bigint <> 33120
+       OR (v_res ->> 'forfeited_minor')::bigint <> 14080 THEN
         RAISE EXCEPTION 'FAIL 7: expected partial — two refunded, one forfeited — got %', v_res;
     END IF;
     IF (SELECT status FROM finance.escrows WHERE session_event_id = current_setting('probe.s4')::uuid) <> 'released'
@@ -442,11 +455,11 @@ DO $$
 DECLARE
     v_res jsonb := current_setting('probe.cancel1')::jsonb;
 BEGIN
-    IF v_res ->> 'outcome' <> 'refunded' OR (v_res ->> 'refunded_minor')::bigint <> 18000 THEN
+    IF v_res ->> 'outcome' <> 'refunded' OR (v_res ->> 'refunded_minor')::bigint <> 18630 THEN
         RAISE EXCEPTION 'FAIL 8: the provider''s cancel inside the notice window was not a full refund: %', v_res;
     END IF;
     IF (SELECT balance_cents FROM finance.wallets WHERE owner_id = current_setting('probe.buyer')::uuid
-         AND owner_type = current_setting('probe.wtype') AND currency = 'USD') - current_setting('probe.bal_before8')::bigint <> 18000 THEN
+         AND owner_type = current_setting('probe.wtype') AND currency = 'USD') - current_setting('probe.bal_before8')::bigint <> 18630 THEN
         RAISE EXCEPTION 'FAIL 8: the refund did not reach the payer''s wallet';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM projects.session_events WHERE cohort_id = current_setting('probe.c1')::uuid

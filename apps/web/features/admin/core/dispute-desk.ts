@@ -185,9 +185,11 @@ export const OUTCOME_LABEL: Record<DisputeOutcome, string> = {
 
 /** What each outcome does, said once under the choice. */
 export const OUTCOME_HINT: Record<DisputeOutcome, string> = {
-	release: "The claim is dismissed. The held payment goes to the provider, less the platform fee.",
+	release:
+		"The claim is dismissed. The held payment goes to the provider, less Projective's commission.",
 	refund: "The claim is upheld. The whole payment goes back to the attendee.",
-	split: "The provider is paid their share, less the platform fee on it; the rest is refunded.",
+	split:
+		"The provider is paid their share, less Projective's commission on it; the rest is refunded.",
 };
 
 /**
@@ -215,7 +217,7 @@ const TICKET_OUTCOME: Record<DisputeOutcome, { label: string; hint: string }> = 
 	release: {
 		label: "Pay the freelancer",
 		hint:
-			"The freelancer is paid the stage's money, less the platform fee; the submission is accepted and the client moves the ticket on.",
+			"The freelancer is paid the stage's price, less Projective's commission; the submission is accepted and the client moves the ticket on.",
 	},
 	refund: {
 		label: "Refund the client",
@@ -225,7 +227,7 @@ const TICKET_OUTCOME: Record<DisputeOutcome, { label: string; hint: string }> = 
 	split: {
 		label: "Split",
 		hint:
-			"The freelancer keeps their share, less the platform fee on it; the rest goes back to the client.",
+			"The freelancer keeps their share, less Projective's commission on it; the rest goes back to the client.",
 	},
 };
 

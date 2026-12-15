@@ -37,53 +37,63 @@ import { readFileSync } from "node:fs";
  */
 
 // #region Fixtures
+/*
+ * Two $1,000.00 tickets, each held with its $35.00 service fee ($2,070.00 in all), between a client and a
+ * freelancer who are new to each other: 12% on the first $1,300.00 released and 10% above it. The service
+ * fee is earned in step with the freelancer's share and the rest goes back, so each row adds up to the hold.
+ */
 const QUOTES = [
 	{
 		tier: 100,
 		ticket_count: 2,
 		raised_count: 0,
-		held_cents: 4500000,
+		held_cents: 207000,
 		prepaid_cents: 0,
-		freelancer_paid_cents: 4275000,
-		fee_cents: 225000,
+		freelancer_paid_cents: 177400,
+		fee_cents: 22600,
+		service_fee_cents: 7000,
 		client_refunded_cents: 0,
 	},
 	{
 		tier: 0,
 		ticket_count: 2,
 		raised_count: 1,
-		held_cents: 4500000,
+		held_cents: 207000,
 		prepaid_cents: 0,
 		freelancer_paid_cents: 0,
 		fee_cents: 0,
-		client_refunded_cents: 4500000,
+		service_fee_cents: 0,
+		client_refunded_cents: 207000,
 	},
 	{
 		tier: 75,
 		ticket_count: 2,
-		held_cents: 4500000,
+		held_cents: 207000,
 		prepaid_cents: 0,
-		freelancer_paid_cents: 3206250,
-		fee_cents: 168750,
-		client_refunded_cents: 1125000,
+		freelancer_paid_cents: 132400,
+		fee_cents: 17600,
+		service_fee_cents: 5250,
+		client_refunded_cents: 51750,
 	},
 	{
 		tier: 25,
 		ticket_count: 2,
-		held_cents: 4500000,
+		held_cents: 207000,
 		prepaid_cents: 0,
-		freelancer_paid_cents: 1068750,
-		fee_cents: 56250,
-		client_refunded_cents: 3375000,
+		freelancer_paid_cents: 44000,
+		fee_cents: 6000,
+		service_fee_cents: 1750,
+		client_refunded_cents: 155250,
 	},
 	{
 		tier: 50,
 		ticket_count: 2,
-		held_cents: 4500000,
+		held_cents: 207000,
 		prepaid_cents: 0,
-		freelancer_paid_cents: 2137500,
-		fee_cents: 112500,
-		client_refunded_cents: 2250000,
+		freelancer_paid_cents: 88000,
+		fee_cents: 12000,
+		service_fee_cents: 3500,
+		client_refunded_cents: 103500,
 	},
 ];
 
@@ -98,7 +108,7 @@ function previewPayload(over: Record<string, unknown> = {}): Record<string, unkn
 		currency: "usd",
 		exitable: true,
 		blocked: null,
-		held_cents: 4500000,
+		held_cents: 207000,
 		tickets_to_cancel: 2,
 		floors: [
 			{
@@ -129,15 +139,23 @@ test("the preview maps every tier by its own key, in tier order, labelled server
 	assertEquals(p.tiers.map((q) => q.tier), [0, 25, 50, 75, 100]);
 	const half = p.tiers[2];
 	assertEquals(
-		[half.freelancerPaidCents, half.feeCents, half.clientRefundedCents],
-		[2137500, 112500, 2250000],
+		[half.freelancerPaidCents, half.feeCents, half.serviceFeeCents, half.clientRefundedCents],
+		[88000, 12000, 3500, 103500],
 	);
-	assertStringIncludes(half.freelancerPaidLabel, "21,375.00");
-	assertStringIncludes(half.clientRefundedLabel, "22,500.00");
+	assertStringIncludes(half.freelancerPaidLabel, "880.00");
+	assertStringIncludes(half.serviceFeeLabel, "35.00");
+	assertStringIncludes(half.clientRefundedLabel, "1,035.00");
+	for (const q of p.tiers) {
+		assertEquals(
+			q.freelancerPaidCents + q.feeCents + q.serviceFeeCents + q.clientRefundedCents,
+			p.heldCents,
+			`tier ${q.tier} accounts for the whole hold`,
+		);
+	}
 	assertEquals(p.currency, "USD");
 	assertEquals(p.exitable, true);
 	assertEquals(p.ticketsToCancel, 2);
-	assertStringIncludes(p.heldLabel, "45,000.00");
+	assertStringIncludes(p.heldLabel, "2,070.00");
 	assertEquals(p.lowestFloor, 50);
 	assertEquals(p.contestHours, 48);
 	assertEquals(p.tiers[0].raisedCount, 1, "the raised count is carried through");
@@ -162,7 +180,7 @@ test("a tier the function did not answer reads as an empty quote, never a neighb
 	const p = toFairExitPreview(previewPayload({ tiers: [QUOTES[0]] }), "stg");
 	assertEquals(p.tiers.map((q) => q.tier), [0, 25, 50, 75, 100]);
 	assertEquals(p.tiers[2].freelancerPaidCents, 0, "tier 50 was not answered");
-	assertEquals(p.tiers[4].freelancerPaidCents, 4275000, "tier 100 was");
+	assertEquals(p.tiers[4].freelancerPaidCents, 177400, "tier 100 was");
 	FairExitPreviewSchema.parse(p);
 });
 
@@ -177,10 +195,10 @@ test("a blocked preview is never exitable, whatever the flag says", () => {
 });
 
 test("prepaid money is carried through from the quote", () => {
-	const tiers = QUOTES.map((q) => ({ ...q, prepaid_cents: 2250000 }));
+	const tiers = QUOTES.map((q) => ({ ...q, prepaid_cents: 103500 }));
 	const p = toFairExitPreview(previewPayload({ tiers }), "stg");
-	assertEquals(p.prepaidCents, 2250000);
-	assertStringIncludes(p.prepaidLabel, "22,500.00");
+	assertEquals(p.prepaidCents, 103500);
+	assertStringIncludes(p.prepaidLabel, "1,035.00");
 });
 
 test("an empty answer degrades to zeros and a safe name, still schema-valid", () => {
@@ -199,9 +217,9 @@ test("the door's answer maps onto StageExited", () => {
 			tier: 50,
 			cancelled_count: 2,
 			tickets_cancelled: 3,
-			freelancer_paid_cents: "2137500",
-			fee_cents: 112500,
-			client_refunded_cents: 2250000,
+			freelancer_paid_cents: "88000",
+			fee_cents: 12000,
+			client_refunded_cents: 103500,
 			refunded_now_cents: 0,
 			windows_opened: 2,
 			settles_at: "2026-11-30T14:00:00+00:00",
@@ -217,9 +235,9 @@ test("the door's answer maps onto StageExited", () => {
 		tier: 50,
 		cancelledCount: 2,
 		ticketsCancelled: 3,
-		freelancerPaidCents: 2137500,
-		feeCents: 112500,
-		clientRefundedCents: 2250000,
+		freelancerPaidCents: 88000,
+		feeCents: 12000,
+		clientRefundedCents: 103500,
 		refundedNowCents: 0,
 		windowsOpened: 2,
 		settlesAt: "2026-11-30T14:00:00+00:00",
@@ -231,8 +249,8 @@ test("the door's answer maps onto StageExited", () => {
 test("the notice says what the contest window will settle, and the tickets it closed", () => {
 	const base = toStageExited(
 		{
-			freelancer_paid_cents: 2137500,
-			client_refunded_cents: 2250000,
+			freelancer_paid_cents: 88000,
+			client_refunded_cents: 103500,
 			windows_opened: 2,
 			currency: "USD",
 		},
@@ -241,7 +259,7 @@ test("the notice says what the contest window will settle, and the tickets it cl
 	);
 	assertEquals(
 		fairExitMessage(base),
-		"Stage ended — when the contest window closes, US$21,375.00 is paid to the freelancer and US$22,500.00 comes back to you.",
+		"Stage ended — when the contest window closes, US$880.00 is paid to the freelancer and US$1,035.00 comes back to you.",
 	);
 	assertStringIncludes(
 		fairExitMessage({ ...base, ticketsCancelled: 1 }),
@@ -253,7 +271,7 @@ test("the notice says what the contest window will settle, and the tickets it cl
 	);
 	assertEquals(
 		fairExitMessage({ ...base, windowsOpened: 0, freelancerPaidCents: 0 }),
-		"Stage ended — US$22,500.00 refunded to your wallet.",
+		"Stage ended — US$1,035.00 refunded to your wallet.",
 		"an exit that ended only unclaimed work refunds at once",
 	);
 });
@@ -266,7 +284,7 @@ test("the ticket door's preview and answer", () => {
 		currency: "usd",
 		exitable: true,
 		blocked: null,
-		held_cents: 2250000,
+		held_cents: 103500,
 		floor_tier: 100,
 		basis: "final_submission",
 		lowest_floor: 100,
@@ -289,8 +307,8 @@ test("the ticket door's preview and answer", () => {
 			tier: 100,
 			floor_tier: 100,
 			basis: "final_submission",
-			freelancer_paid_cents: 2137500,
-			fee_cents: 112500,
+			freelancer_paid_cents: 88000,
+			fee_cents: 12000,
 			client_refunded_cents: 0,
 			currency: "USD",
 			ends_at: "2026-11-30T14:00:00+00:00",
@@ -309,6 +327,7 @@ test("the ticket door's preview and answer", () => {
 });
 
 test("a ticket's Fair Exit state, or null when it is not a window this reader may see", () => {
+	// Half of a $2,400.00 ticket: 12% off the freelancer's $1,200.00, and half the $64.00 service fee back.
 	const s = toFairExitState({
 		window_id: "6d0f8b2f-09b0-4a38-8d00-397f7ffd035c",
 		ticket_id: TICKET,
@@ -324,14 +343,14 @@ test("a ticket's Fair Exit state, or null when it is not a window this reader ma
 		side: "payee",
 		can_contest: true,
 		currency: "USD",
-		freelancer_paid_cents: 114000,
-		fee_cents: 6000,
-		client_refunded_cents: 120000,
+		freelancer_paid_cents: 105600,
+		fee_cents: 14400,
+		client_refunded_cents: 123200,
 	});
 	assert(s);
 	FairExitStateSchema.parse(s);
 	assertEquals([s.side, s.canContest, s.tier, s.disputeId], ["payee", true, 50, null]);
-	assertStringIncludes(s.freelancerPaidLabel, "1,140.00");
+	assertStringIncludes(s.freelancerPaidLabel, "1,056.00");
 	assertEquals(toFairExitState(null), null);
 	assertEquals(toFairExitState({ window_id: "x" }), null);
 	assertEquals(
@@ -454,6 +473,7 @@ test("every key the mappers read is one the SQL emits", () => {
 			"prepaid_cents",
 			"freelancer_paid_cents",
 			"fee_cents",
+			"service_fee_cents",
 			"client_refunded_cents",
 		]
 	) {
@@ -546,7 +566,7 @@ test("the cancel preview maps a brief's answer, kind and blocked reason included
 		currency: "usd",
 		cancellable: true,
 		blocked: null,
-		returned_cents: 100000,
+		returned_cents: 103500,
 		tickets_to_cancel: 4,
 		stages: [
 			{
@@ -567,10 +587,13 @@ test("the cancel preview maps a brief's answer, kind and blocked reason included
 	ProjectCancelPreviewSchema.parse(p);
 	assertEquals(p.kind, "project");
 	assertEquals(p.currency, "USD");
-	assertEquals(p.returnedCents, 100000);
+	assertEquals(p.returnedCents, 103500);
 	assertEquals(p.stages.length, 1, "a stage id that is not a uuid is dropped");
 	assertEquals(p.stages[0].tiers.map((q) => q.tier), [0, 25, 50, 75, 100]);
-	assertEquals(p.stages[0].tiers[1].freelancerPaidCents, 1068750);
+	assertEquals(
+		[p.stages[0].tiers[1].freelancerPaidCents, p.stages[0].tiers[1].serviceFeeCents],
+		[44000, 1750],
+	);
 	assertEquals([p.stages[0].lowestFloor, p.stages[0].floors.length], [100, 1]);
 	assertEquals(p.contestHours, 48, "a missing contest length reads as the 48-hour default");
 
@@ -596,16 +619,16 @@ test("the cancel door's answer and its notice", () => {
 		kind: "project",
 		status: "cancelled",
 		currency: "USD",
-		freelancer_paid_cents: 2137500,
-		fee_cents: 112500,
-		client_refunded_cents: 2350000,
+		freelancer_paid_cents: 88000,
+		fee_cents: 12000,
+		client_refunded_cents: 207000,
 		tickets_cancelled: 4,
 		windows_opened: 1,
 		settles_at: "2026-11-30T14:00:00+00:00",
 		stages: [],
 	});
 	ProjectCancelledSchema.parse(c);
-	assertEquals(c.freelancerPaidCents + c.feeCents + c.clientRefundedCents, 4600000);
+	assertEquals([c.freelancerPaidCents, c.feeCents, c.clientRefundedCents], [88000, 12000, 207000]);
 	assertEquals([c.windowsOpened, c.settlesAt], [1, "2026-11-30T14:00:00+00:00"]);
 	assertStringIncludes(
 		projectCancelledMessage(c),
@@ -645,6 +668,18 @@ test("an open dispute and money still held are 409s the dialog can name", () => 
 	assertEquals(held.status, 409);
 	assertEquals(held.errors, { tiers: "settle_first" });
 	assertStringIncludes(held.message, "booked sittings");
+});
+
+test("a stage or revision priced below the lowest price is refused by naming the price", () => {
+	const refusal = settlementRefusal({
+		code: "PC409",
+		message: "below_minimum: the lowest price that can be paid for is 5.00 GBP",
+		details: '{"reason":"below_minimum","minimum_minor":500,"amount_minor":300,"currency":"GBP"}',
+	}, "stageId");
+	assertEquals(refusal.status, 409);
+	assertEquals(refusal.errors, { stageId: "below_minimum" });
+	assertStringIncludes(refusal.message, "£5");
+	assert(!refusal.message.includes("below_minimum"), "the machine prefix is never shown");
 });
 
 test("every key the cancel mappers read is one the SQL emits, through one settle-first helper", () => {

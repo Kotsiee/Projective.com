@@ -34,16 +34,18 @@ const CASE: DisputeCase = DisputeCaseSchema.parse({
 	resolutionNotes: null,
 	resolvedByOperator: false,
 	payeeShareBp: 4000,
+	// 40% of a $1,000.00 stage to a new client's freelancer: $400.00 less 12%, and $600.00 back with the
+	// other 60% of the $35.00 service fee.
 	settlement: {
-		payeeMinor: 38_000,
-		feeMinor: 2_000,
-		refundMinor: 60_000,
+		payeeMinor: 35_200,
+		feeMinor: 4_800,
+		refundMinor: 62_100,
 		currency: "USD",
 		deferred: false,
 		byFact: false,
-		payeeLabel: "$380.00",
-		feeLabel: "$20.00",
-		refundLabel: "$600.00",
+		payeeLabel: "$352.00",
+		feeLabel: "$48.00",
+		refundLabel: "$621.00",
 	},
 	audit: null,
 	room: null,
@@ -69,8 +71,13 @@ const CASE: DisputeCase = DisputeCaseSchema.parse({
 		stageName: "Design",
 		claimantSide: "payer",
 		window: "held",
-		feeBp: 500,
-		escrowAmounts: [100_000],
+		feeTerms: { negotiated: false, minMinor: 130, tiers: [[130_000, 1200], [null, 1000]] },
+		escrows: [{
+			amountMinor: 100_000,
+			clientFeeMinor: 3_500,
+			positionMinor: 0,
+			chargedFeeMinor: null,
+		}],
 	},
 	offers: [{
 		id: ID,
@@ -82,9 +89,9 @@ const CASE: DisputeCase = DisputeCaseSchema.parse({
 		mine: false,
 		standing: true,
 		canAccept: false,
-		payeeMinor: 38_000,
-		feeMinor: 2_000,
-		refundMinor: 60_000,
+		payeeMinor: 35_200,
+		feeMinor: 4_800,
+		refundMinor: 62_100,
 	}],
 	vault: { status: "ready", sha256: HASH, createdAt: "2026-11-24T10:00:00.000Z" },
 	canRespond: false,
@@ -132,6 +139,10 @@ test("the summary names the case, its sides, timeline, offers, ruling and the va
 		"sides are the ticket's, never the roles",
 	);
 	assertEquals(lines.filter((l) => l.startsWith("The checkout flow")).length > 0, true);
+	// The commission is the freelancer's own line, and the refund says it carries the service fee back.
+	assertEquals(lines[lines.indexOf("Commission on the freelancer's share") + 1], "US$48.00");
+	const refund = lines.indexOf("Back to the client, with the unearned service fee");
+	assertEquals(lines[refund + 1], "US$621.00");
 });
 
 test("with no vault for its reader the summary leaves the vault out, and the file still renders", () => {

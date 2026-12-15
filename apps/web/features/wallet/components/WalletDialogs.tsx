@@ -63,7 +63,12 @@ import {
 	SETTLEMENT_CURRENCIES,
 	unpricedTicketsSentence,
 } from "@projective/types/finance";
-import { type CardOwnerScope, type WalletCardHandoff } from "@projective/types/finance";
+import {
+	type CardOwnerScope,
+	minCardPaymentFor,
+	minWithdrawalFor,
+	type WalletCardHandoff,
+} from "@projective/types/finance";
 import { StripeElementMount } from "@features/payments/components/StripeElementMount.tsx";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
@@ -73,7 +78,12 @@ import {
 	withoutStripeReturn,
 } from "@features/payments/core/stripe-flow.ts";
 import { useStripeCardSetup } from "@features/payments/hooks/useStripeElement.ts";
-import { stageLockSentence } from "@features/payments/core/stage-funding.ts";
+import {
+	type StageFundingPlan,
+	stageFundingPlan,
+	stageLockSentence,
+} from "@features/payments/core/stage-funding.ts";
+import { ServiceFeeLine } from "@features/payments/components/ServiceFeeLine.tsx";
 import {
 	type LegalAcceptanceRequired,
 	type LegalCommitStamp,
@@ -367,6 +377,8 @@ function MoveDialog(
 	const escrowAsk = useSignal<LegalAcceptanceRequired | null>(null);
 	const attempt = useRef("");
 	const formRef = useRef<HTMLDivElement>(null);
+	/** What the server says funding the chosen stage takes: the service fee, the card's charge, any refusal. */
+	const stageTerms = useSignal<{ stageId: string; plan: StageFundingPlan } | null>(null);
 
 	const held = heldIn(overview.available);
 	const fundable: FundableStage[] = overview.business?.fundable ?? overview.personal?.fundable ??
@@ -383,6 +395,34 @@ function MoveDialog(
 	const figure = mask(formatMoney(minor, currency));
 	/** The figure on screen: exact in its own currency, so never re-projected or marked `≈`. */
 	const amountFigure = <MoneyView value={exactValue(minor, currency)} exact size="figure" />;
+	/** What the card is charged: the payment's own amount, which the smallest card payment can raise. */
+	const cardFigure = handoff.value
+		? <MoneyView value={handoff.value.amount} exact size="figure" />
+		: amountFigure;
+	const terms = stage && stageTerms.value?.stageId === stage.stageId ? stageTerms.value.plan : null;
+
+	/**
+	 * Read what funding a stage takes, priced in the project's own currency as this dialog pays it. The
+	 * amount shown is already the whole of it; this adds the service fee inside it and the card's minimum.
+	 */
+	const readStageTerms = async (id: string) => {
+		const chosen = fundable.find((s) => s.stageId === id);
+		stageTerms.value = null;
+		if (!chosen) return;
+		const res = await PaymentsService.stageFundingQuote(
+			chosen.projectRowId,
+			chosen.stageId,
+			heldIn(chosen.amount).currency,
+		).catch(() => null);
+		if (!res?.ok || !res.data || stageId.value !== id) return;
+		stageTerms.value = {
+			stageId: id,
+			plan: stageFundingPlan(res.data.quote, res.data.funding, res.data.belowMinimum),
+		};
+	};
+	useEffect(() => {
+		if (action === "fund_escrow" && props.stageId) void readStageTerms(props.stageId);
+	}, [props.id]);
 
 	const source = { scope: overview.ref.scope, id: overview.ref.id };
 	const walletName = overview.ref.scope === "personal" ? "Your wallet" : overview.ref.name;
@@ -408,7 +448,7 @@ function MoveDialog(
 
 	/**
 	 * Price the conversion for the review step (`finance.preview_own_wallet_conversion`): the rate and its
-	 * date, the margin and the amount received are the database's, never computed here.
+	 * date, the conversion fee and the amount received are the database's, never computed here.
 	 */
 	const price = async (): Promise<boolean> => {
 		pricing.value = true;
@@ -429,6 +469,19 @@ function MoveDialog(
 		return false;
 	};
 
+	const smallest = action === "withdraw"
+		? minWithdrawalFor(currency)
+		: action === "top_up"
+		? minCardPaymentFor(currency)
+		: 0;
+	const smallestText = formatMoney(smallest, currency);
+	/** What the amount may be, said before it is refused: a withdrawal's and a card's smallest amounts. */
+	const amountHint = smallest === 0
+		? undefined
+		: action === "withdraw"
+		? `From ${smallestText}, with no withdrawal fee. If you're closing your account, you can withdraw a smaller balance in full.`
+		: `From ${smallestText} by card.`;
+
 	const review = async () => {
 		const found: Problems<"amount" | "to" | "stage"> = {};
 		if (action === "convert" && !toCurrency.value) {
@@ -438,11 +491,18 @@ function MoveDialog(
 		if (action === "fund_escrow" && !stage) found.stage = "Choose a stage to fund.";
 		else if (action === "fund_escrow" && stage && stage.unpricedCount > 0) {
 			found.stage = unpricedTicketsSentence(stage.unpricedCount);
+		} else if (action === "fund_escrow" && terms?.blocked) {
+			found.stage = terms.blocked;
 		}
 		if (action === "transfer" && !destination.value) found.to = "Choose where the money is going.";
 		if (action !== "fund_escrow" && minor <= 0) found.amount = "Enter an amount.";
 		else if (action !== "top_up" && !byCard && minor > held.minor) {
 			found[action === "fund_escrow" ? "stage" : "amount"] = "That's more than this wallet holds.";
+		} else if (minor < smallest && !(action === "withdraw" && minor === held.minor)) {
+			// A whole balance below the minimum goes to the database, which knows whether the wallet is closing.
+			found.amount = action === "withdraw"
+				? `The smallest withdrawal is ${smallestText}.`
+				: `The smallest card payment is ${smallestText}.`;
 		}
 		problems.value = found;
 		if (refuse(found, formRef.current)) return;
@@ -765,8 +825,8 @@ function MoveDialog(
 								? "No stage is waiting for funding."
 								: undefined}
 							hintMode="inline"
-							error={errorFor("stage")}
-							status={errorFor("stage") ? "invalid" : "default"}
+							error={errorFor("stage") ?? terms?.blocked ?? undefined}
+							status={errorFor("stage") || terms?.blocked ? "invalid" : "default"}
 						>
 							{({ id, describedBy, status }) => (
 								<Select
@@ -782,6 +842,7 @@ function MoveDialog(
 									fluid
 									onValueChange={(v) => {
 										stageId.value = v;
+										void readStageTerms(v);
 									}}
 								/>
 							)}
@@ -791,9 +852,9 @@ function MoveDialog(
 					{action === "fund_escrow"
 						? stage && (
 							<>
-								<p class="wlt-dlg__amountline">
-									<MoneyView value={stage.amount} size="figure" />
-								</p>
+								<p class="wlt-dlg__amountline">{amountFigure}</p>
+								{terms && <ServiceFeeLine fee={terms.serviceFee} note={terms.serviceFeeNote} />}
+
 								<FormControl label="Pay">
 									{() => (
 										<SelectButton
@@ -813,6 +874,8 @@ function MoveDialog(
 						: (
 							<FormControl
 								label={`Amount (${currency})`}
+								hint={amountHint}
+								hintMode="inline"
 								error={errorFor("amount")}
 								status={errorFor("amount") ? "invalid" : "default"}
 							>
@@ -880,7 +943,7 @@ function MoveDialog(
 							</dd>
 						</div>
 						<div class="wlt-dlg__fact">
-							<dt>Conversion margin</dt>
+							<dt>Conversion fee</dt>
 							<dd>
 								<MoneyView
 									value={exactValue(preview.value.spreadMinor, preview.value.fromCurrency)}
@@ -907,7 +970,7 @@ function MoveDialog(
 							{ label: "Rate", value: rateText(preview.value), tabular: true },
 							{ label: "Rate as of", value: rateDate(preview.value.rateAsOf), tabular: true },
 							{
-								label: "Margin",
+								label: "Fee rate",
 								value: `${
 									(preview.value.spreadBp / 100).toLocaleString("en-GB")
 								}% of the amount converted`,
@@ -931,6 +994,16 @@ function MoveDialog(
 					rows={[
 						{ label: "From", value: fromLabel },
 						{ label: "To", value: toLabel },
+						...(terms?.serviceFee
+							? [{
+								label: "Service fee, included",
+								value: mask(terms.serviceFee.display),
+								tabular: true,
+							}]
+							: []),
+						...(byCard && terms?.cardLine
+							? [{ label: "Card payment", value: mask(terms.cardLine) }]
+							: []),
 						...(action === "transfer" && note.value.trim()
 							? [{ label: "Note", value: note.value.trim() }]
 							: []),
@@ -942,12 +1015,14 @@ function MoveDialog(
 
 			{step.value === "card" && handoff.value && (
 				<div class="wlt-review">
-					<p class="wlt-dlg__amount">{amountFigure}</p>
+					<p class="wlt-dlg__amount">{cardFigure}</p>
+					{terms?.cardLine && <p class="wlt-dlg__lead">{mask(terms.cardLine)}</p>}
 					<StripeElementPanel
 						mode="payment"
 						clientSecret={handoff.value.clientSecret}
 						publishableKey={handoff.value.publishableKey}
-						submitLabel={`Pay ${figure}`}
+						amount={handoff.value.amount}
+						submitLabel={`Pay ${mask(handoff.value.amount.display)}`}
 						onOutcome={(result) => {
 							if (result.ok) void settle(handoff.value!.paymentId);
 						}}
@@ -957,7 +1032,7 @@ function MoveDialog(
 
 			{step.value === "settling" && (
 				<div class="wlt-review" role="status" aria-live="polite">
-					<p class="wlt-dlg__amount">{amountFigure}</p>
+					<p class="wlt-dlg__amount">{cardFigure}</p>
 					<p class="wlt-dlg__lead">Confirming the payment with your bank…</p>
 				</div>
 			)}

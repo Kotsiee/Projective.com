@@ -20,8 +20,10 @@
 --   3  an unbalanced entry is refused when its transaction commits; a balanced one is not
 --   4  the primitives: a credit, a debit, a pending credit and a conversion leg each post ONE entry,
 --      the wallet's line and its counterpart; a transfer named as one source is one entry
---   5  the escrow doors: a hold, a release (fee included), a refund, a Fair Exit split and the pending
---      window's sweep each post one balanced entry per escrow, and no tie moves
+--   5  the escrow doors: a hold (price and the client's service fee), a release (commission and service
+--      fee both into fee_revenue), a refund, a Fair Exit split (the unearned service fee back to the
+--      payer as `service_fee_refund`) and the pending window's sweep each post one balanced entry per
+--      escrow, and no tie moves
 --   6  the remaining doors: a card refund (and its uncovered part), a lost chargeback, and a payout
 --      from its debit through its transfer, a partial reversal and a refused transfer, each balanced,
 --      no tie moved
@@ -268,9 +270,10 @@ BEGIN
         '2 every stored entry balances');
     PERFORM pg_temp.check(
         (SELECT balance_minor FROM finance.v_trial_balance WHERE currency = 'USD' AND code = 'escrow_liability')
-        = (SELECT sum(e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END)
+        = (SELECT sum(e.amount_cents + e.client_fee_cents
+                      + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END)
              FROM finance.escrows e WHERE e.currency = 'USD' AND e.status NOT IN ('released', 'refunded')),
-        '2 escrow_liability equals the escrows held');
+        '2 escrow_liability equals the escrows held, their clients'' service fees included');
 END $$;
 -- #endregion
 
@@ -378,8 +381,11 @@ BEGIN
     END LOOP;
     PERFORM pg_temp.check(v_escrow IS NOT NULL, '5 fixture: a seeded unfunded ticket the hold door funds');
     PERFORM pg_temp.check(pg_temp.entries('escrows', v_escrow) = 1 AND pg_temp.unbalanced() = 0
-        AND (SELECT count(*) FROM unnest(pg_temp.lines('escrows', v_escrow)) x WHERE x LIKE 'escrow_liability:0:%') = 1,
-        '5 a hold is one balanced entry: the payer''s wallet into escrow_liability');
+        AND (SELECT e.client_fee_cents > 0 AND pg_temp.lines('escrows', v_escrow)
+                    = ARRAY['escrow_liability:0:' || (e.amount_cents + e.client_fee_cents),
+                            'wallet_liability:' || (e.amount_cents + e.client_fee_cents) || ':0']
+               FROM finance.escrows e WHERE e.id = v_escrow),
+        '5 a hold is one balanced entry: the price and the service fee, from the payer''s wallet into escrow_liability');
     PERFORM pg_temp.check(pg_temp.gaps() = (SELECT g FROM gaps_before), '5 a hold moves no tie');
 
     -- A release, a refund and a Fair Exit split, each on a seeded held escrow of its own ticket.
@@ -391,25 +397,40 @@ BEGIN
     PERFORM pg_temp.check(cardinality(v_ids) >= 3, '5 fixture: three seeded tickets with a bound held escrow');
 
     PERFORM finance.fn_release_ticket_escrow(v_ids[1]);
-    FOR r IN SELECT e.id, e.platform_fee_cents FROM finance.escrows e WHERE e.ticket_id = v_ids[1] AND e.status = 'released'
+    FOR r IN SELECT e.id, e.platform_fee_cents, e.client_fee_cents FROM finance.escrows e WHERE e.ticket_id = v_ids[1] AND e.status = 'released'
                 AND e.released_at = now() LOOP
         v_held := v_held + 1;
-        PERFORM pg_temp.check(pg_temp.entries('escrows', r.id) = 1
-            AND ('fee_revenue:0:' || r.platform_fee_cents) = ANY (pg_temp.lines('escrows', r.id)),
-            '5 a release is one entry per escrow: the payee''s pending credit and the fee, out of escrow');
+        PERFORM pg_temp.check(pg_temp.entries('escrows', r.id) = 1 AND r.platform_fee_cents > 0 AND r.client_fee_cents > 0
+            AND ('fee_revenue:0:' || r.platform_fee_cents) = ANY (pg_temp.lines('escrows', r.id))
+            AND ('fee_revenue:0:' || r.client_fee_cents) = ANY (pg_temp.lines('escrows', r.id)),
+            '5 a release is one entry per escrow: the payee''s pending credit, the commission and the service fee, out of escrow');
     END LOOP;
     PERFORM pg_temp.check(v_held > 0 AND pg_temp.unbalanced() = 0 AND pg_temp.gaps() = (SELECT g FROM gaps_before),
         '5 the release balances and moves no tie');
 
     PERFORM finance.fn_refund_ticket_escrow(v_ids[2]);
     PERFORM pg_temp.check(pg_temp.unbalanced() = 0 AND pg_temp.gaps() = (SELECT g FROM gaps_before)
-        AND (SELECT bool_and(pg_temp.entries('escrows', e.id) = 1) FROM finance.escrows e
-              WHERE e.ticket_id = v_ids[2] AND e.status = 'refunded'),
-        '5 a refund is one balanced entry per escrow, back to the payer, no tie moved');
+        AND (SELECT bool_and(pg_temp.entries('escrows', e.id) = 1 AND e.client_fee_cents > 0
+                             AND NOT EXISTS (SELECT 1 FROM unnest(pg_temp.lines('escrows', e.id)) x WHERE x LIKE 'fee\_revenue:%')
+                             AND (SELECT sum(split_part(x, ':', 2)::bigint) FROM unnest(pg_temp.lines('escrows', e.id)) x
+                                   WHERE x LIKE 'escrow\_liability:%') = e.amount_cents + e.client_fee_cents)
+               FROM finance.escrows e WHERE e.ticket_id = v_ids[2] AND e.status = 'refunded'),
+        '5 a refund is one balanced entry per escrow: the whole hold back to the payer, no fee earned, no tie moved');
 
     PERFORM finance.fn_fair_exit_release(v_ids[3], 5000);
     PERFORM pg_temp.check(pg_temp.unbalanced() = 0 AND pg_temp.gaps() = (SELECT g FROM gaps_before),
-        '5 a Fair Exit split (half earned, fee on the share, the rest refunded) balances and moves no tie');
+        '5 a Fair Exit split (half earned, the commission on that half, the rest refunded) balances and moves no tie');
+    -- Half the service fee is earned; the other half is the payer's again, on its own line.
+    PERFORM pg_temp.check((SELECT bool_and(pg_temp.entries('escrows', e.id) = 1 AND e.client_fee_cents > 1
+                             AND ('fee_revenue:0:' || e.platform_fee_cents) = ANY (pg_temp.lines('escrows', e.id))
+                             AND ('fee_revenue:0:' || e.client_fee_cents / 2) = ANY (pg_temp.lines('escrows', e.id))
+                             AND (SELECT sum(t.amount_cents) FROM finance.transactions t
+                                   WHERE t.ref_id = e.id AND t.reason = 'service_fee_refund' AND t.direction = 'credit')
+                                 = e.client_fee_cents - e.client_fee_cents / 2
+                             AND (SELECT sum(split_part(x, ':', 2)::bigint) FROM unnest(pg_temp.lines('escrows', e.id)) x
+                                   WHERE x LIKE 'escrow\_liability:%') = e.amount_cents + e.client_fee_cents)
+               FROM finance.escrows e WHERE e.ticket_id = v_ids[3] AND e.status = 'released' AND e.released_at = now()),
+        '5 its entry takes the whole hold out of escrow: half the service fee to fee_revenue, half back as service_fee_refund');
 
     -- The pending window's sweep: the releases above mature now.
     UPDATE finance.pending_releases

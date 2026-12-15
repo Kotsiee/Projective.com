@@ -35,7 +35,8 @@ cascaded into `catalogue.listings`, and named no team check at all. A blueprint 
 
 An active placement is public on purpose — it is what the "Promoted" slot's disclosure is
 answerable from. There is deliberately **no client write policy**: a placement is allocated by the
-seller's plan (Decision #454), so it is written only by the entitlement-checked
+seller's plan (Decision #454) or earned by their Standing (Decision #764), so it is written only by the
+checked
 `marketplace.promote_listing` / `stop_listing_promotion` definers, never by a PostgREST insert (the
 probe `promoted_placements.sql` asserts both roles are refused).
 

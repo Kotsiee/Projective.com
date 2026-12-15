@@ -12,7 +12,7 @@ export const STRUCTURING_A_TEAM_THAT_SHARES_FAIRLY: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-09-23T08:00:00Z",
-	updatedAt: "2026-09-23T08:00:00Z",
+	updatedAt: "2026-12-15T08:00:00Z",
 	sections: [
 		{
 			id: "a-team-without-a-company",
@@ -70,7 +70,7 @@ export const STRUCTURING_A_TEAM_THAT_SHARES_FAIRLY: EditorialArticleRecord = {
 						{
 							type: "p",
 							content:
-								"A three-person co-op with a 10% vault cut completes a £2,000 stage. The 5% service fee (£100) comes off at release, leaving £1,900. The vault takes £190 and each member receives £570.",
+								"A three-person co-op with a 10% vault cut completes a £2,000 stage, its first for this client. Projective's commission (£220) comes off at release, leaving £1,780. The vault takes £178 and each member receives £534.",
 						},
 					],
 				},

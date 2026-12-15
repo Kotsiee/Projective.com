@@ -344,6 +344,7 @@ export const LEDGER_KIND_REASONS: Readonly<Record<LedgerKind, readonly string[]>
 		"order_refund",
 		"forfeit_refund",
 		"card_refund_reversal",
+		"service_fee_refund",
 	],
 	other: [],
 };
@@ -672,14 +673,11 @@ export const BusinessExtrasSchema = z.object({
 export type BusinessExtras = z.infer<typeof BusinessExtrasSchema>;
 // #endregion
 
-// #region Standing (the earned rung + its commission taper)
+// #region Standing (the earned rung and what it earns)
 /**
- * One rung of the earned Standing ladder, as the wallet surfaces it. Mirrors `org.standing_levels`
- * (the non-money columns, `@projective/types/org/standing`) joined to `finance.standing_commission_tiers`
- * (the money perk, {@link StandingCommissionTierSchema}) — the wallet is the one surface that needs
- * BOTH halves at once, because the whole point of showing a rung here is its commission payoff.
- *
- * finance-model.md §16.3: L1 New 8% · L2 Established 8% · L3 Trusted 7.5% · L4 Expert 7% · L5 Elite 6.5%.
+ * One rung of the earned Standing ladder, as the wallet surfaces it: `org.standing_levels`' floors and the
+ * two rewards a wallet cares about (finance-model.md §16.3). No rung carries a lower commission: the
+ * product rate is one figure for everyone ({@link WalletStandingSchema.shape.commissionBp}).
  */
 export const StandingRungSchema = z.object({
 	level: z.number().int().min(1).max(5),
@@ -689,8 +687,10 @@ export const StandingRungSchema = z.object({
 	minScore: z.number().int().min(0).max(100),
 	/** The completed-stage volume floor (0 · 5 · 20 · 50 · 120) — the SECOND gate an arc can't express. */
 	minStages: z.number().int().min(0),
-	/** The marketplace commission at this rung, in basis points (800 · 800 · 750 · 700 · 650). */
-	commissionBp: basisPoints,
+	/** Days until money a client releases by their own Approve clears at this rung (7 · 7 · 5 · 4 · 3). */
+	clearingDays: z.number().int().min(0).max(60),
+	/** Promoted placements earned each calendar quarter at this rung (0 · 0 · 1 · 2 · 3). */
+	earnedPlacements: z.number().int().min(0).max(50),
 });
 export type StandingRung = z.infer<typeof StandingRungSchema>;
 
@@ -727,17 +727,26 @@ export const StandingComponentSchema = z.object({
 });
 export type StandingComponent = z.infer<typeof StandingComponentSchema>;
 
+/** One bracket of the seller's stage commission, as a surface prints it (`finance-model.md` §1.1). */
+export const WalletFeeTierSchema = z.object({
+	/** The bracket's upper bound: what one client has released to this seller; `null` for no bound. */
+	upTo: MoneyViewSchema.nullable(),
+	rateBp: basisPoints,
+});
+export type WalletFeeTier = z.infer<typeof WalletFeeTierSchema>;
+
 /**
  * The wallet's Standing projection — the EARNED rung, its position on the continuous Reliability
- * Index, and the marketplace-commission taper that is its direct financial payoff.
+ * Index, what the rung earns, and what the seller pays.
  *
  * Two invariants this shape exists to protect:
  *  1. **Standing is earned, never purchasable** (finance-model.md §16.5). Nothing in a subscription
  *     writes here; the shape carries no plan/upgrade field precisely so a surface cannot imply one.
- *  2. **The flat 5% platform service fee does NOT taper** — {@link platformFeeBp} is carried alongside
- *     {@link commissionBp} so the two can be shown together and never conflated (§16.4).
+ *  2. **Standing never lowers a fee** (Decision #764). Product sales pay {@link commissionBp} at every
+ *     rung, and the stage commission ({@link feeTiers}) falls with what ONE client has released to this
+ *     seller, so the two are carried apart from the ladder and never shown as a reward of it (§16.4).
  *
- * A read projection over `org.entity_standing` + `finance.standing_commission_tiers`; no wallet table.
+ * A read projection over `org.entity_standing` + `org.standing_levels`; no wallet table.
  */
 export const WalletStandingSchema = z.object({
 	/** Whose standing this is — a buyer-only subject carries none, so the block is nullable upstream. */
@@ -756,24 +765,17 @@ export const WalletStandingSchema = z.object({
 	/** Completed stages still needed for {@link next}; `0` when the volume floor is already cleared. */
 	stagesToNext: z.number().int().min(0),
 	blockedBy: StandingGate,
-	/** The subject's CURRENT marketplace commission, in basis points. */
+	/** The commission on the subject's product sales, in basis points: one rate at every rung. */
 	commissionBp: basisPoints,
-	/** The commission at the next rung; `null` at L5, or when the next rung does not improve it. */
-	nextCommissionBp: basisPoints.nullable(),
-	/** The flat platform service fee (500bp = 5%). Never tapers — shown so it can't be confused. */
-	platformFeeBp: basisPoints,
+	/** The stage commission's brackets in the wallet's currency, first to last. */
+	feeTiers: z.array(WalletFeeTierSchema).max(10),
 	components: z.array(StandingComponentSchema).max(8),
 	/**
-	 * Commission actually charged over the trailing window, as money — the taper made concrete.
-	 * `null` when the subject has no earning history to price it against.
+	 * The commission recorded on the subject's product sales over the trailing window; `null` when they
+	 * sold nothing in it.
 	 */
 	commissionPaid: MoneyViewSchema.nullable(),
-	/**
-	 * What that same trailing volume would have cost at {@link next}'s rate — i.e. the money the next
-	 * rung is worth. `null` at L5 or without history. NEVER a projection of future earnings.
-	 */
-	commissionAtNext: MoneyViewSchema.nullable(),
-	/** The earned volume {@link commissionPaid}/{@link commissionAtNext} are priced against. */
+	/** What those sales came to: the base {@link commissionPaid} was charged on. */
 	volumeWindow: MoneyViewSchema.nullable(),
 	/** The window those figures cover ("Last 12 months"). */
 	windowLabel: z.string().max(40),

@@ -47,6 +47,27 @@ test("an attendee's reportable sitting and claims map onto the workspace", () =>
 	assertEquals(ws.disputes[0].sessionEventId, sitting.id);
 });
 
+test("an attendee's seat reads as all they pay, the service fee once a booking; the host reads prices", () => {
+	const raw = fixtureWorkspace(PROJECT, "prj-abcdefghjk", "group", "attendee", NOW);
+	// A $90.00 seat and its 3.5% service fee.
+	assertEquals(toSessionWorkspace(raw, NOW).funding?.amountMinor, 9_315);
+
+	// Three seats reserved together are one hold: 3 x $90.00, and 3.5% of the $270.00.
+	const reserved = {
+		...raw,
+		membership: null,
+		hold: { id: DISPUTE, seats: 3, expires_at: "2026-10-13T12:10:00.000Z" },
+	};
+	const funding = toSessionWorkspace(reserved, NOW).funding;
+	assertEquals([funding?.state, funding?.amountMinor], ["needs_funding", 27_945]);
+	// A large booking's fee stops at the $64.00 cap.
+	const dear = toSessionWorkspace({ ...reserved, seat_price_minor: 100_000 }, NOW).funding;
+	assertEquals(dear?.amountMinor, 306_400);
+
+	const host = fixtureWorkspace(PROJECT, "prj-abcdefghjk", "group", "host", NOW);
+	assertEquals(toSessionWorkspace(host, NOW).funding?.amountMinor, 81_000);
+});
+
 test("a host is never offered a sitting to report, and a pre-#212 read has no claims", () => {
 	const raw = fixtureWorkspace(PROJECT, "prj-abcdefghjk", "normal", "host", NOW);
 	const ws = toSessionWorkspace({ ...raw, claimable_sitting_id: raw.sittings[0].id }, NOW);

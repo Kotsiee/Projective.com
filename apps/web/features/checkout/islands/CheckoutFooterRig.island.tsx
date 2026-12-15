@@ -216,7 +216,7 @@ export default function CheckoutFooterRig(props: CheckoutFooterRigProps): JSX.El
 	 * names a figure must name the current one.
 	 */
 	const live = props.step === "basket"
-		? basket.value?.net ?? null
+		? basket.value?.total ?? null
 		: session.value?.totals.total ?? null;
 	const total = live ?? props.total;
 
@@ -529,14 +529,15 @@ function exportBasketCsv(lines: readonly BasketItem[], basketId: string | null):
 	if (typeof document === "undefined" || lines.length === 0) return;
 
 	const rows: string[][] = [
-		["Item", "Type", "Seller", "Quantity", "Unit price", "Line total"],
+		["Item", "Type", "Seller", "Quantity", "Unit price", "Service fee", "Line total"],
 		...lines.map((line) => [
 			line.title,
 			itemKindLabel(line),
 			line.sellerName ?? "",
 			String(line.quantity),
 			line.unitPrice.display,
-			line.lineTotal.display,
+			line.clientFee.display,
+			line.buyerTotal.display,
 		]),
 	];
 

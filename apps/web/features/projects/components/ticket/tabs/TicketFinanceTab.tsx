@@ -13,7 +13,9 @@ import {
 	ticketCostLines,
 	ticketPaidHere,
 } from "../../../types/projects-types.ts";
-import { multiplierLabel } from "../../../core/ticket-view.ts";
+import { clientFeeRule } from "@projective/types/finance/fee-label";
+import { commissionWords } from "../../../core/escrow-preview-model.ts";
+import { multiplierLabel, ticketServiceFeeCents } from "../../../core/ticket-view.ts";
 
 /**
  * TicketFinanceTab — where the ticket's price comes from, and where the money has actually gone.
@@ -27,6 +29,10 @@ import { multiplierLabel } from "../../../core/ticket-view.ts";
  * released. An unpriced stage renders as "No rate", never as $0 — a price nobody has set and a price
  * of nothing are different facts, and a total that silently absorbs the first is a lie.
  *
+ * Under the price, each side reads its own fee (Decision #764): the client the service fee added to it
+ * and what they pay in all, the freelancer the commission that comes out of it. Neither is shown the
+ * other's as theirs.
+ *
  * Above both sits the ticket's funding line — is the money held, and may work start — with its one
  * action, so the tab that explains the money is also where it can be paid.
  */
@@ -39,6 +45,8 @@ export interface TicketFinanceTabProps {
 	 * the footer share one instance's handlers. While this tab is open it is the line's only home.
 	 */
 	funding?: JSX.Element | null;
+	/** Whether the reader is the side that pays: they read the service fee, the other side its commission. */
+	payer: boolean;
 }
 
 /** The multiplier column: the arithmetic, or what stands in for it. */
@@ -66,6 +74,7 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 	const { card } = props;
 	const lines = ticketCostLines(card.stages, props.stages);
 	const unpriced = lines.filter((l) => l.costCents === null).length;
+	const serviceFee = props.payer ? ticketServiceFeeCents(card) : 0;
 
 	return (
 		<div class="tkv-fin">
@@ -131,9 +140,40 @@ export function TicketFinanceTab(props: TicketFinanceTabProps): JSX.Element {
 											: formatTicketMoney(card.budgetCents, card.currency)}
 									</td>
 								</tr>
+								{card.budgetCents !== null && serviceFee > 0
+									? (
+										<>
+											<tr>
+												<th scope="row" colSpan={4}>Service fee</th>
+												<td class="tkv-table__num">
+													{formatTicketMoney(serviceFee, card.currency)}
+												</td>
+											</tr>
+											<tr>
+												<th scope="row" colSpan={4}>You pay</th>
+												<td class="tkv-table__num tkv-table__grand">
+													{formatTicketMoney(card.budgetCents + serviceFee, card.currency)}
+												</td>
+											</tr>
+										</>
+									)
+									: null}
 							</tfoot>
 						</table>
 					)}
+
+				{card.budgetCents !== null && card.budgetCents > 0
+					? (
+						<p class="tkv-note">
+							<Icon name="info" size="2xs" />
+							{props.payer
+								? `The service fee is ${clientFeeRule(card.currency)}.`
+								: `Commission comes out of each payment: ${
+									commissionWords(card.currency, "this client releases to you")
+								}.`}
+						</p>
+					)
+					: null}
 
 				{unpriced > 0
 					? (

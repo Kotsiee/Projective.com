@@ -129,7 +129,7 @@ function money(minor: number): MoneyView {
 /**
  * Fold a ticket's money trail into the viewer's three-state position.
  *
- * Only the two movements that are the FREELANCER's are counted. A `fee` is the platform's 5% cut and
+ * Only the two movements that are the FREELANCER's are counted. A `fee` is the platform's commission and
  * a `refund` returns money to the client, so neither is ever the viewer's money; counting either
  * would tell a freelancer they had been paid something that went somewhere else. `held` is committed
  * but nobody's yet, a `settled` release has landed, and a `pending` release is inside the clearing

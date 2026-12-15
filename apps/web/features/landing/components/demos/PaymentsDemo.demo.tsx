@@ -15,10 +15,9 @@ import {
 	paymentsFrames,
 	type PaymentsView,
 	paymentsView,
-	projectLine,
 	stopLines,
 } from "@features/landing/core/demos/payments-model.ts";
-import { ExitResults, Ledger, Stages, Stops } from "./PaymentsPicture.tsx";
+import { ExitResults, Ledger, ProjectTitle, Stages, Stops } from "./PaymentsPicture.tsx";
 
 // #region Constants
 /** How long the "Team paid" moment lasts once an approval lands. */
@@ -44,7 +43,7 @@ function spoken(lines: readonly string[]): string {
  * "Team paid" with the moment played once. "Try Fair Exit" ends Stage 2 instead, at the tier the
  * radio picks; turning it off goes back to the stop the scrubber held.
  */
-function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
+function LivePayments({ fees, resetSignal, announce }: DemoProps): JSX.Element {
 	const stop = useSignal(0);
 	const exitOn = useSignal(false);
 	const tier = useSignal<FairExitTier>(DEFAULT_TIER);
@@ -55,7 +54,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 	const range = useRef<HTMLInputElement>(null);
 
 	const view = useComputed(() =>
-		paymentsView({ stop: stop.value, fairExit: exitOn.value ? tier.value : null }, feeBp)
+		paymentsView({ stop: stop.value, fairExit: exitOn.value ? tier.value : null }, fees)
 	);
 
 	const clearCelebration = () => {
@@ -77,7 +76,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 	useEffect(() => clearCelebration, []);
 
 	const say = (next: PaymentsView) => {
-		announce(spoken([JOURNEY_LABEL[next.stopId], ...stopLines(next, feeBp)]));
+		announce(spoken([JOURNEY_LABEL[next.stopId], ...stopLines(next, fees)]));
 	};
 
 	const scrub = (event: JSX.TargetedEvent<HTMLInputElement>) => {
@@ -124,7 +123,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 	return (
 		<div class="lp-pay" data-mode="live">
 			<div class="lp-pay__head">
-				<p class="lp-pay__title">{projectLine()}</p>
+				<ProjectTitle fees={fees} />
 				<button
 					type="button"
 					role="switch"
@@ -193,7 +192,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 						)
 						: (
 							<div class="lp-pay__now" key={current.stop}>
-								{stopLines(current, feeBp).map((line) => (
+								{stopLines(current, fees).map((line) => (
 									<p key={line} class="lp-pay__line">{line}</p>
 								))}
 							</div>
@@ -210,7 +209,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 						)
 						: null}
 				</div>
-				<Ledger view={current} feeBp={feeBp} />
+				<Ledger view={current} />
 			</div>
 		</div>
 	);
@@ -223,8 +222,8 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
  * "Step n of 6", the frame's words, a still of the stages, the stops and the money, and Previous
  * step / Next step. Nothing moves and nothing plays on its own.
  */
-function FramePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
-	const frames = paymentsFrames(feeBp);
+function FramePayments({ fees, resetSignal, announce }: DemoProps): JSX.Element {
+	const frames = paymentsFrames(fees);
 	const index = useSignal(0);
 	const firstReset = useRef(resetSignal);
 
@@ -242,7 +241,7 @@ function FramePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element
 	};
 
 	const frame = frames[index.value];
-	const view = paymentsView(frame.choice, feeBp);
+	const view = paymentsView(frame.choice, fees);
 	const first = index.value === 0;
 	const last = index.value === frames.length - 1;
 	return (
@@ -259,7 +258,7 @@ function FramePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element
 					<div class="lp-pay__story">
 						{view.exit ? <ExitResults view={view} /> : <Stops stop={view.stop} />}
 					</div>
-					<Ledger view={view} feeBp={feeBp} />
+					<Ledger view={view} />
 				</div>
 			</div>
 			<div class="lp-demo-frames__nav">
@@ -288,7 +287,7 @@ function FramePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element
 // #region Demo
 /**
  * PaymentsDemo — the demo stage's Payment protection tab (`?demo=payments`; `flows/LANDING.md` §2.3
- * "demo viewport · ?demo=payments", §4.4, §6 V2). A £5,000 project in three stages over
+ * "demo viewport · ?demo=payments", §4.4, §6 V2). A project in three stages over
  * `payments-model.ts`, whose arithmetic is the database's: the live scrubber when motion is allowed,
  * the labelled frames under either reduced-motion channel. Example only: it never fetches and never
  * writes. Loaded by the demo host's `import()`; never under `islands/`.

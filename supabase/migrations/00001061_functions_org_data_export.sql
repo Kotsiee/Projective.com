@@ -642,6 +642,7 @@ AS $$
                        'placed_at', o.placed_at, 'currency', o.currency, 'subtotal_minor', o.subtotal_minor,
                        'creator_discount_minor', o.creator_discount_minor,
                        'promo_discount_minor', o.promo_discount_minor, 'promo_code', o.promo_code,
+                       'client_fee_minor', o.client_fee_minor,
                        'platform_fee_minor', o.platform_fee_minor, 'tax_minor', o.tax_minor,
                        'total_minor', o.total_minor, 'charged_minor', o.charged_minor,
                        'payment_method_label', o.payment_method_label, 'created_at', o.created_at)

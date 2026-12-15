@@ -221,8 +221,10 @@ $$;
 
 -- #endregion
 
--- #region 3. Effective rates — the earned commission taper + the negotiated fee flex
--- Marketplace commission tapers with the EARNED rung (finance-model.md §1.2, 8% → 6.5%).
+-- #region 3. Effective rates — the product commission and the negotiated fee flex
+-- The commission on a product sale: the seller's negotiated rate, else their rung's row in
+-- finance.standing_commission_tiers, which holds one flat 8% for every rung (finance-model.md §1.2;
+-- Decision #764 ended the taper, so Standing never changes a price), else 8%.
 CREATE OR REPLACE FUNCTION finance.fn_effective_commission_bp(p_subject_type text, p_subject_id uuid)
 RETURNS integer
 LANGUAGE sql
@@ -243,11 +245,55 @@ AS $$
     );
 $$;
 
--- The 5% project service fee. It does NOT taper with Standing and is NOT sold with any plan; the only
--- sanctioned flex is an admin-approved `finance.negotiated_rates` row for an Enterprise/Business
--- volume commitment (owner decision, 2026-07-24). Falls back to the platform param. With neither, it
--- RAISES (PX500 `platform_fee_not_configured`, FINANCE_AUDIT S4): a silent 0 would waive the fee on
--- every release, fair-exit split and order until somebody noticed.
+-- The commission a product sale of `p_paid` pays (Decision #764): the seller's rate, truncated, raised to
+-- `min_platform_fee_minor` in the sale's currency and never above the sale itself. A negotiated
+-- marketplace rate replaces the published rate and its minimum, as a negotiated stage rate does. 0 for a
+-- free product. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_sale_commission_minor(
+    p_subject_type text, p_subject_id uuid, p_paid bigint, p_currency text
+)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN COALESCE(p_paid, 0) <= 0 THEN 0
+                ELSE LEAST(p_paid, GREATEST(
+                    pg_catalog.div(p_paid::numeric * finance.fn_effective_commission_bp(p_subject_type, p_subject_id), 10000)::bigint,
+                    CASE WHEN EXISTS (
+                             SELECT 1 FROM finance.negotiated_rates n
+                              WHERE n.subject_type = p_subject_type AND n.subject_id = p_subject_id
+                                AND n.status = 'active' AND n.starts_at <= pg_catalog.now()
+                                AND (n.ends_at IS NULL OR n.ends_at > pg_catalog.now())
+                                AND n.marketplace_commission_bp IS NOT NULL)
+                         THEN 0
+                         ELSE COALESCE(finance.fn_param_minor('min_platform_fee_minor', p_currency), 0) END))
+           END;
+$$;
+
+-- A payer's active negotiated stage rate (finance.negotiated_rates: an admin-approved volume commitment,
+-- owner decision 2026-07-24), or NULL when they pay the published price. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_negotiated_platform_fee_bp(p_subject_type text, p_subject_id uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT n.platform_fee_bp FROM finance.negotiated_rates n
+     WHERE n.subject_type = p_subject_type AND n.subject_id = p_subject_id
+       AND n.status = 'active' AND n.starts_at <= pg_catalog.now()
+       AND (n.ends_at IS NULL OR n.ends_at > pg_catalog.now())
+     ORDER BY n.starts_at DESC LIMIT 1;
+$$;
+
+-- The stage commission as ONE rate: the payer's negotiated rate, else `platform_fee_bp`, the first
+-- bracket of `platform_fee_tiers` (12%). It is what an order is stamped with and what the purchase owner
+-- and the public metrics quote; what a release is charged is the bracketed price
+-- (finance.fn_charge_escrow_fee, Decision #764). Never a function of Standing or a plan. With neither
+-- rate set it RAISES (PX500 `platform_fee_not_configured`, FINANCE_AUDIT S4): a silent 0 would waive the
+-- fee until somebody noticed.
 CREATE OR REPLACE FUNCTION finance.fn_effective_platform_fee_bp(p_subject_type text, p_subject_id uuid)
 RETURNS integer
 LANGUAGE plpgsql
@@ -259,11 +305,7 @@ DECLARE
     v_bp integer;
 BEGIN
     v_bp := COALESCE(
-        (SELECT n.platform_fee_bp FROM finance.negotiated_rates n
-         WHERE n.subject_type = p_subject_type AND n.subject_id = p_subject_id
-           AND n.status = 'active' AND n.starts_at <= pg_catalog.now()
-           AND (n.ends_at IS NULL OR n.ends_at > pg_catalog.now())
-         ORDER BY n.starts_at DESC LIMIT 1),
+        finance.fn_negotiated_platform_fee_bp(p_subject_type, p_subject_id),
         (SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp WHERE pp.key = 'platform_fee_bp')
     );
     IF v_bp IS NULL THEN

@@ -294,11 +294,17 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 	const ticketCase = d?.kind === "ticket" || !!props.disputeId || !!props.raise;
 	const preview = d?.ticket
 		? disputeOfferSplit(
-			d.ticket.escrowAmounts,
+			d.ticket.escrows,
 			Math.round(sharePercent.value * 100),
-			d.ticket.feeBp,
+			d.ticket.feeTerms,
 		)
 		: null;
+	/** The client's service fee on the contested work, beside its price; none on a no-show case. */
+	const serviceFeeMinor = d?.ticket?.escrows.reduce((sum, e) => sum + e.clientFeeMinor, 0) ?? 0;
+	const viewerPays = !!d?.ticket && (d.role === "claimant" || d.role === "respondent") &&
+		ticketDisputeSideOf(d.role, d.ticket.claimantSide) === "payer";
+	/** The client reads the whole of what they paid; everyone else reads the price. */
+	const stakeFeeMinor = viewerPays ? serviceFeeMinor : 0;
 
 	return (
 		<Dialog
@@ -455,7 +461,14 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 											: "Payment at stake"}
 									</dt>
 									<dd class="dispute-dlg__value">
-										<MoneyView minor={d.amountMinor} currency={d.currency} />
+										<MoneyView minor={d.amountMinor + stakeFeeMinor} currency={d.currency} />
+										{stakeFeeMinor > 0 && (
+											<>
+												{" "}
+												· includes <MoneyView minor={stakeFeeMinor} currency={d.currency} />{" "}
+												service fee
+											</>
+										)}
 									</dd>
 								</div>
 								{d.respondBy && d.status === "awaiting_response"
@@ -475,6 +488,17 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 												</dt>
 												<dd class="dispute-dlg__value">
 													<MoneyView minor={d.settlement.payeeMinor} currency={d.currency} />
+													{d.settlement.feeMinor > 0 && !viewerPays && (
+														<>
+															{" "}
+															· after{" "}
+															<MoneyView
+																minor={d.settlement.feeMinor}
+																currency={d.currency}
+															/>{" "}
+															commission
+														</>
+													)}
 												</dd>
 											</div>
 											<div class="dispute-dlg__fact">
@@ -623,8 +647,9 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 															</span>
 															<p class="dispute-dlg__meta dispute-dlg__split">
 																The freelancer{" "}
-																<MoneyView minor={o.payeeMinor} currency={d.currency} />{" "}
-																· the client{" "}
+																<MoneyView minor={o.payeeMinor} currency={d.currency} /> after{" "}
+																<MoneyView minor={o.feeMinor} currency={d.currency} />{" "}
+																commission · the client{" "}
 																<MoneyView minor={o.refundMinor} currency={d.currency} />
 															</p>
 															{o.note ? <p class="dispute-dlg__text">{o.note}</p> : null}
@@ -657,10 +682,18 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 													/>
 													<p class="dispute-dlg__meta dispute-dlg__split">
 														{sharePercent.value} % · the freelancer{" "}
-														<MoneyView minor={preview.payeeMinor} currency={d.currency} />{" "}
-														· the client{" "}
+														<MoneyView minor={preview.payeeMinor} currency={d.currency} /> after
+														{" "}
+														<MoneyView minor={preview.feeMinor} currency={d.currency} />{" "}
+														commission · the client{" "}
 														<MoneyView minor={preview.refundMinor} currency={d.currency} />
 													</p>
+													{serviceFeeMinor > 0 && (
+														<p class="dispute-dlg__meta">
+															What goes back to the client includes the same part of their service
+															fee.
+														</p>
+													)}
 													<Textarea
 														value={offerNote}
 														rows={2}

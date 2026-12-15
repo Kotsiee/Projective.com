@@ -1,4 +1,4 @@
-import type { ListingPromotion } from "@projective/types/catalogue";
+import type { ListingPromotion, PromotionState } from "@projective/types/catalogue";
 
 /**
  * promotion-model — the pure rules behind the listing workspace's Promote control (Decision #454):
@@ -8,7 +8,14 @@ import type { ListingPromotion } from "@projective/types/catalogue";
 
 // #region Simulation
 /** The `promotionState` dev axis, restated here so this model never imports the dev seam. */
-export type PromotionSimulation = "auto" | "not_entitled" | "available" | "live" | "elsewhere";
+export type PromotionSimulation =
+	| "auto"
+	| "not_entitled"
+	| "available"
+	| "earned"
+	| "earned_used"
+	| "live"
+	| "elsewhere";
 
 const SIMULATED_PLACEMENT = "00000000-0000-4000-8000-000000000454";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -23,7 +30,15 @@ export function simulatePromotion(
 	sim: PromotionSimulation,
 	now: Date,
 ): ListingPromotion {
-	const base = { ...real, published: true, live: null, elsewhere: null };
+	const none = { ...real.earned, perQuarter: 0, used: 0 };
+	const base = {
+		...real,
+		published: true,
+		allocation: null,
+		earned: none,
+		live: null,
+		elsewhere: null,
+	};
 	const ends = new Date(now.getTime() + real.flightDays * DAY_MS).toISOString();
 	switch (sim) {
 		case "auto":
@@ -31,7 +46,16 @@ export function simulatePromotion(
 		case "not_entitled":
 			return { ...base, entitled: false };
 		case "available":
-			return { ...base, entitled: true };
+			return { ...base, entitled: true, allocation: "plan" };
+		case "earned":
+			return {
+				...base,
+				entitled: false,
+				allocation: "earned",
+				earned: { ...none, perQuarter: 3, used: 1 },
+			};
+		case "earned_used":
+			return { ...base, entitled: false, earned: { ...none, perQuarter: 3, used: 3 } };
 		case "live":
 			return {
 				...base,
@@ -41,6 +65,7 @@ export function simulatePromotion(
 					surface: "explore_home",
 					startsAt: now.toISOString(),
 					endsAt: ends,
+					allocation: "plan",
 				},
 			};
 		case "elsewhere":
@@ -59,6 +84,17 @@ export function promotionEndLabel(iso: string): string {
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return "";
 	return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
+}
+
+/** Where the next flight comes from and what it costs, e.g. "One of 2 you have left this quarter." */
+export function promotionSourceNote(
+	state: Extract<PromotionState, { kind: "available" }>,
+): string {
+	const runs = `Runs for ${state.flightDays} ${state.flightDays === 1 ? "day" : "days"}`;
+	if (state.allocation === "plan") return `${runs}, included with your plan.`;
+	return state.earnedLeft === 1
+		? `${runs}. It's the last one your Standing earned this quarter.`
+		: `${runs}. Your Standing earned ${state.earnedLeft} more this quarter, this one included.`;
 }
 
 /** The plan a seller needs, named by whose slot it is. */

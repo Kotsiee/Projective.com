@@ -3,9 +3,10 @@
 -- p_fx_quote_id, finance.attach_checkout_order with `fx_quote_id`, and finance.settle_card_payment.
 --
 --   1. An escrow lock is charged the quote's amount in the payer's currency into their wallet in that
---      currency; settlement converts it and holds the ticket's escrow in the project's currency, stamped
---      with the conversion; both wallets net to zero and nothing drifts. A charge or currency other than
---      the quote's refuses before anything exists.
+--      currency; settlement converts it and holds the ticket's escrow in the project's currency, its
+--      price and the client's 3.5% service fee, stamped with the conversion; both wallets net to zero and
+--      nothing drifts. A charge or currency other than the quote's, or a quote for the price without the
+--      fee, refuses before anything exists.
 --   2. A quote a card payment was started on is honoured at settlement after it expires.
 --   3. A card checkout attaches its quote; settlement converts and places the order, which names the
 --      conversion. A payment that does not match its quote cannot attach it.
@@ -14,9 +15,10 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/fx_card_settlement.sql
 --
--- Fixture: a seeded individual-owner pipeline stage with tickets added inside the transaction, its owner
--- as the payer paying in GBP (EUR when the project is in GBP), a published product repriced into the
--- project's currency, fresh GBP-based rates and the feature switched on. A clean run prints only PASS.
+-- Fixture: a seeded individual-owner pipeline stage with tickets added inside the transaction, each priced
+-- at 10000 and so held at 10350 (10000 + 3.5%), its owner as the payer paying in GBP (EUR when the
+-- project is in GBP), a published product repriced into the project's currency, fresh GBP-based rates
+-- and the feature switched on. A clean run prints only PASS.
 -- =============================================================================================
 
 BEGIN;
@@ -101,12 +103,20 @@ BEGIN
       FROM (VALUES ('EUR', 1.1700000000), ('USD', 1.2700000000), ('CAD', 1.7300000000), ('AUD', 1.9300000000),
                    ('JPY', 192.0000000000), ('SGD', 1.7000000000), ('CHF', 1.1200000000), ('ZAR', 23.1000000000)) AS x (c, r);
     UPDATE security.platform_params SET value = 'true'::jsonb WHERE key = 'fx_checkout_enabled';
-    UPDATE security.platform_params SET value = '{"default": 150}'::jsonb WHERE key = 'fx_spread_bp';
+    UPDATE security.platform_params SET value = '{"default": 250}'::jsonb WHERE key = 'fx_spread_bp';
     -- #endregion
 
     -- #region 1. An escrow lock charged in the payer's currency
     PERFORM pg_temp.act(v_owner);
     v_q := finance.quote_fx_conversion(v_type, v_owner, v_pay, v_ccy, 10000, 'escrow_lock', 'tickets', v_a);
+    PERFORM pg_temp.act(NULL);
+    v_r := pg_temp.try_as(v_owner, pg_catalog.format(
+        'SELECT finance.begin_card_payment(%L, NULL, %L, %L, %s, %L, %L, %L, NULL, %L)',
+        'escrow_lock', v_project, v_stage, (v_q ->> 'from_minor')::bigint, v_pay, 'fxprobe-lock-nofee', v_a, v_q ->> 'id'));
+    IF v_r NOT LIKE 'PC409:%' THEN v_fail := v_fail || ('a quote without the service fee: ' || v_r); END IF;
+
+    PERFORM pg_temp.act(v_owner);
+    v_q := finance.quote_fx_conversion(v_type, v_owner, v_pay, v_ccy, 10350, 'escrow_lock', 'tickets', v_a);
     PERFORM pg_temp.act(NULL);
     v_r := pg_temp.try_as(v_owner, pg_catalog.format(
         'SELECT finance.begin_card_payment(%L, NULL, %L, %L, %s, %L, %L, %L, NULL, %L)',
@@ -135,7 +145,8 @@ BEGIN
     SELECT * INTO v_payment FROM finance.inbound_payments WHERE id = v_payment.id;
     SELECT * INTO v_conv FROM finance.fx_conversions WHERE quote_id = (v_q ->> 'id')::uuid;
     SELECT * INTO v_escrow FROM finance.escrows WHERE ticket_id = v_a AND status = 'held';
-    IF v_payment.lock_status <> 'locked' OR v_escrow.id IS NULL OR v_escrow.amount_cents <> 10000 OR v_escrow.currency <> v_ccy
+    IF v_payment.lock_status <> 'locked' OR v_escrow.id IS NULL OR v_escrow.amount_cents <> 10000
+       OR v_escrow.client_fee_cents <> 350 OR v_escrow.hold_total_cents <> 10350 OR v_escrow.currency <> v_ccy
        OR v_escrow.fx_conversion_id IS DISTINCT FROM v_conv.id OR v_escrow.fx_source_minor <> v_payment.amount_cents
        OR v_escrow.fx_base <> v_pay OR v_conv.ref_table <> 'inbound_payments' OR v_conv.ref_id <> v_payment.id
        OR NOT (v_escrow.id = ANY (v_payment.locked_escrow_ids)) THEN
@@ -148,12 +159,12 @@ BEGIN
     -- #endregion
 
     -- #region 2. An expired quote a payment was started on is honoured at settlement
-    SELECT * INTO m FROM finance.fn_fx_quote_minor(10000, v_pay, v_ccy,
-        (v_q ->> 'from_rate')::numeric, (v_q ->> 'to_rate')::numeric, 150);
+    SELECT * INTO m FROM finance.fn_fx_quote_minor(10350, v_pay, v_ccy,
+        (v_q ->> 'from_rate')::numeric, (v_q ->> 'to_rate')::numeric, 250);
     INSERT INTO finance.fx_quotes (owner_type, owner_id, purpose, ref_table, ref_id, from_currency, to_currency, to_minor,
         principal_minor, spread_bp, spread_minor, from_minor, from_rate, to_rate, mid_rate, rate_as_of, rate_provider,
         created_by, created_at, expires_at)
-    VALUES (v_type, v_owner, 'escrow_lock', 'tickets', v_b, v_pay, v_ccy, 10000, m.principal_minor, 150, m.spread_minor,
+    VALUES (v_type, v_owner, 'escrow_lock', 'tickets', v_b, v_pay, v_ccy, 10350, m.principal_minor, 250, m.spread_minor,
         m.from_minor, (v_q ->> 'from_rate')::numeric, (v_q ->> 'to_rate')::numeric, (v_q ->> 'mid_rate')::numeric,
         pg_catalog.now(), 'probe', v_owner, pg_catalog.now() - interval '2 hours', pg_catalog.now() - interval '1 hour')
     RETURNING id INTO v_quote_id;

@@ -8,7 +8,8 @@
 -- at the higher of the tier chosen for its stage and its floor (projects.fn_fair_exit_floor; a ticket
 -- claimed but never started on a stage with no clock floors at 0, `nothing_delivered`), and its escrow
 -- stays held, owned by a 48-hour contest window, until projects.fn_settle_fair_exit_windows pays its
--- team that share (Decision #594, PM-WP4a). The open tickets and stages close at once, the service
+-- team that share (Decision #594, PM-WP4a). Every hold carries the client's 3.5% service fee, which comes
+-- back with whatever was not earned (Decision #764). The open tickets and stages close at once, the service
 -- lands Cancelled with the window still open, and once it settles every unit of money that was held
 -- lands somewhere. A plain cancel or archive is refused while anything is held, and an ended service
 -- takes no new escrow.
@@ -39,7 +40,7 @@ GRANT EXECUTE ON FUNCTION pg_temp.instantiate_service_blueprint(uuid, jsonb, tex
 -- What an escrow paid out and what it refunded. Paid: every earned credit that names it, to any wallet
 -- but its payer's, whether still in the pending window (finance.pending_releases) or already in the
 -- ledger (a matured row's transaction is counted once). Refunded: credits to its payer's wallet. Its
--- fee is escrows.platform_fee_cents.
+-- fees are escrows.platform_fee_cents (the commission) and client_fee_earned_cents (the service fee).
 CREATE FUNCTION pg_temp.sc_payer_wallet(p_escrow uuid) RETURNS uuid
 LANGUAGE sql STABLE AS $$
     SELECT w.id FROM finance.escrows e
@@ -90,6 +91,7 @@ DECLARE
     v_t4 uuid;
     v_out jsonb;
     v_preview jsonb;
+    v_claimed_price bigint;
     v_expected_return bigint;
     v_held_before bigint;
     v_escrows uuid[];
@@ -203,11 +205,21 @@ BEGIN
                     WHERE ticket_id = v_t1 AND status = 'held' AND payee_id = v_team AND payee_type = 'team') THEN
         RAISE EXCEPTION 'FAIL 3 the claim did not bind the escrow to the team';
     END IF;
+    IF EXISTS (SELECT 1 FROM finance.client_seller_totals c WHERE c.client_id = v_buyer AND c.seller_id = v_team) THEN
+        RAISE EXCEPTION 'FAIL 3 fixture: the buyer has already released something to the team';
+    END IF;
     RAISE NOTICE 'PASS 3 a member claims through the team seat; the escrow pays the team';
     -- #endregion
 
     -- #region 4. The preview: one stage to settle at a tier from 0 to 100, its floor named, the rest back at once
-    SELECT COALESCE(SUM(amount_cents), 0) INTO v_expected_return
+    IF EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id IN (v_t1, v_t2)
+                AND (amount_cents NOT BETWEEN 10000 AND 100000 OR client_fee_cents <> amount_cents * 350 / 10000)) THEN
+        RAISE EXCEPTION 'FAIL 4 fixture: a hold without its 3.5%% service fee (or a price near a cap or a bracket): %',
+            (SELECT jsonb_agg(jsonb_build_object('price', amount_cents, 'service_fee', client_fee_cents))
+               FROM finance.escrows WHERE ticket_id IN (v_t1, v_t2));
+    END IF;
+    SELECT amount_cents INTO v_claimed_price FROM finance.escrows WHERE ticket_id = v_t1 AND status = 'held';
+    SELECT COALESCE(SUM(amount_cents + client_fee_cents), 0) INTO v_expected_return
       FROM finance.escrows WHERE ticket_id = v_t2 AND status IN ('held', 'reserved');
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
     v_preview := projects.preview_service_cancel(v_project);
@@ -220,6 +232,16 @@ BEGIN
         OR (v_preview->>'tickets_to_cancel')::integer <> 3
         OR (v_preview->>'contest_hours')::integer <> 48 THEN
         RAISE EXCEPTION 'FAIL 4 preview: % (expected % back)', v_preview, v_expected_return;
+    END IF;
+    -- Half of the claimed price, less 12% (the first money between these two): the other half comes back
+    -- with half the service fee.
+    IF (SELECT (q->>'freelancer_paid_cents')::bigint <> v_claimed_price / 2 - v_claimed_price / 2 * 12 / 100
+            OR (q->>'fee_cents')::bigint <> v_claimed_price / 2 * 12 / 100
+            OR (q->>'service_fee_cents')::bigint <> v_claimed_price * 350 / 10000 / 2
+            OR (q->>'client_refunded_cents')::bigint
+               <> v_claimed_price - v_claimed_price / 2 + v_claimed_price * 350 / 10000 - v_claimed_price * 350 / 10000 / 2
+          FROM pg_temp.sc_tier(v_preview->'stages'->0->'tiers', 50) q) THEN
+        RAISE EXCEPTION 'FAIL 4 the 50%% quote on % is %', v_claimed_price, pg_temp.sc_tier(v_preview->'stages'->0->'tiers', 50);
     END IF;
     -- The claimed ticket was never started and the stage has no clock, so nothing holds a tier up.
     IF jsonb_array_length(v_preview->'stages'->0->'floors') <> 1
@@ -234,7 +256,7 @@ BEGIN
     -- #endregion
 
     -- #region 5. Refusals — nothing moves
-    SELECT COALESCE(SUM(amount_cents), 0), array_agg(e.id ORDER BY e.id) INTO v_held_before, v_escrows
+    SELECT COALESCE(SUM(e.hold_total_cents), 0), array_agg(e.id ORDER BY e.id) INTO v_held_before, v_escrows
       FROM finance.escrows e JOIN projects.project_stages ps ON ps.id = e.project_stage_id
      WHERE ps.project_id = v_project AND e.status IN ('held', 'reserved');
 
@@ -289,7 +311,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS 5 a tier outside 0/25/50/75/100 is refused';
     END;
-    IF (SELECT COALESCE(SUM(amount_cents), 0)
+    IF (SELECT COALESCE(SUM(e.hold_total_cents), 0)
           FROM finance.escrows e JOIN projects.project_stages ps ON ps.id = e.project_stage_id
          WHERE ps.project_id = v_project AND e.status IN ('held', 'reserved')) <> v_held_before THEN
         RAISE EXCEPTION 'FAIL 5 a refusal moved money';
@@ -394,11 +416,13 @@ BEGIN
             v_out->>'freelancer_paid_cents', v_out->>'fee_cents';
     END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = ANY (v_escrows)
-                AND pg_temp.sc_paid(e.id) + COALESCE(e.platform_fee_cents, 0) + pg_temp.sc_refunded(e.id)
-                    <> e.amount_cents + e.deadline_bonus_cents) THEN
+                AND pg_temp.sc_paid(e.id) + COALESCE(e.platform_fee_cents, 0) + COALESCE(e.client_fee_earned_cents, 0)
+                    + pg_temp.sc_refunded(e.id)
+                    <> e.amount_cents + e.deadline_bonus_cents + e.client_fee_cents) THEN
         RAISE EXCEPTION 'FAIL 6 an escrow is not accounted for to the cent: %',
-            (SELECT jsonb_agg(jsonb_build_object('escrow', e.id, 'held', e.amount_cents, 'paid', pg_temp.sc_paid(e.id),
-                                                 'fee', e.platform_fee_cents, 'refunded', pg_temp.sc_refunded(e.id)))
+            (SELECT jsonb_agg(jsonb_build_object('escrow', e.id, 'held', e.hold_total_cents, 'paid', pg_temp.sc_paid(e.id),
+                                                 'fee', e.platform_fee_cents, 'service_fee', e.client_fee_earned_cents,
+                                                 'refunded', pg_temp.sc_refunded(e.id)))
                FROM finance.escrows e WHERE e.id = ANY (v_escrows));
     END IF;
     IF (SELECT COALESCE(jsonb_object_agg(c.currency, c.imbalance_minor), '{}'::jsonb) FROM finance.v_conservation_identity c) IS DISTINCT FROM v_imbalance THEN

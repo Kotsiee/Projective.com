@@ -85,7 +85,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 			? (
 				<SettingsRow
 					label="Erasing your freelancer data"
-					description={`Your freelancer data will be erased on ${on}. Your listings are paused until then; team seats you left stay left.`}
+					description={`Your freelancer data will be erased on ${on}. Your listings are paused until then; team seats you left stay left. Until then you can withdraw everything you earned, however small.`}
 					control={
 						<Button
 							severity="neutral"

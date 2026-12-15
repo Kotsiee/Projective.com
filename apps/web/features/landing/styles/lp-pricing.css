@@ -4,7 +4,7 @@
  *
  *   - `.lp-pricing`: the section, its own warm editorial band (`--lp-warm-bg`, solid). The words sit
  *     on the band, never boxed: the section header, the serif display h2 (each sentence its own
- *     line), the lead, then the worked and rounding examples in the body register. From --bp-lg
+ *     line), the lead, then the two worked examples in the body register. From --bp-lg
  *     the words take the left column and the calculator the right; below it they stack.
  *   - `.lp-calc`: the calculator panel, the band's ONE raised object (§2.3 note 20) — the
  *     `--lp-warm-surface` step and the card shadow; it holds controls, so it may be raised. Its body
@@ -23,7 +23,7 @@
  * The calculator updates instantly (§2.7): no transition on any figure. Press feedback is
  * `scale()` alone, removed under both reduced-motion channels. Every text pairing is a §3.3
  * editorial row (warm-text, warm-text-2, warm-text-3 on warm-bg and warm-surface). Delivered by the
- * PricingCalculator island, which `Pricing` mounts with or without a fee.
+ * PricingCalculator island, which `Pricing` mounts with or without a fee schedule.
  */
 
 /* #region Section */
@@ -60,7 +60,7 @@
 	max-inline-size: var(--lp-maxw-text);
 }
 
-/* "5%" in the serif: lining figures where the face has them (§3.1: no old-style figures). */
+/* Lining figures in the serif where the face has them (§3.1: no old-style figures). */
 .lp-pricing__title {
 	font-variant-numeric: lining-nums;
 }

@@ -6,6 +6,7 @@ import { Popover, type PopoverProps, type PopoverTriggerApi } from "@projective/
 import { Button, FormControl, InputText, MoneyInput, Select } from "@projective/ui/fields";
 import { BodyPortal } from "@projective/ui/overlay";
 import { styleVars } from "@ui/core/style.ts";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import type { PressPoint } from "@web/features/files/core/press-point.ts";
 import { BoardService } from "../core/BoardService.ts";
 import {
@@ -168,7 +169,12 @@ export function CreateStagePopover(props: CreateStagePopoverProps): JSX.Element 
 				</FormControl>
 				{priced
 					? (
-						<FormControl label="Baseline rate (optional)" hint={RATE_HINT} collapseHint>
+						<FormControl
+							label="Baseline rate (optional)"
+							hint={RATE_HINT}
+							collapseHint
+							note={belowMinimumNote(rate.value, currency) ?? undefined}
+						>
 							{({ id, describedBy }) => (
 								<MoneyInput
 									id={id}

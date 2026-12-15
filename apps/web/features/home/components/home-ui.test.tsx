@@ -933,20 +933,25 @@ test("analytics: Standing's pillars are segmented gauges beside the commission l
 						},
 					},
 					terms: [],
-					commission: {
-						currentBp: 800,
-						nextBp: 750,
+					rewards: {
 						nextLabel: "Trusted",
 						scoreToNext: 3,
 						stagesToNext: 1,
 						ladder: [
-							{ level: 1, label: "New", commissionBp: 800 },
-							{ level: 2, label: "Established", commissionBp: 800 },
-							{ level: 3, label: "Trusted", commissionBp: 750 },
-							{ level: 4, label: "Expert", commissionBp: 700 },
-							{ level: 5, label: "Elite", commissionBp: 650 },
+							{ level: 1, label: "New", clearingDays: 7, earnedPlacements: 0 },
+							{ level: 2, label: "Established", clearingDays: 7, earnedPlacements: 0 },
+							{ level: 3, label: "Trusted", clearingDays: 5, earnedPlacements: 1 },
+							{ level: 4, label: "Expert", clearingDays: 4, earnedPlacements: 2 },
+							{ level: 5, label: "Elite", clearingDays: 3, earnedPlacements: 3 },
 						],
-						platformFeeBp: 500,
+					},
+					fees: {
+						stageTiers: [
+							{ upTo: "£1,000", rateBp: 1200 },
+							{ upTo: "£4,000", rateBp: 1000 },
+							{ upTo: null, rateBp: 800 },
+						],
+						productBp: 800,
 					},
 				},
 				createMastery: null,
@@ -963,12 +968,13 @@ test("analytics: Standing's pillars are segmented gauges beside the commission l
 	assertEquals(count(html, /data-missing="true"/g) >= 2, true, "two pillars not measured yet");
 	assert(/aria-current="step"[^>]*>[\s\S]*?Established/.test(html), "the current rung is marked");
 	const text = textOf(html);
-	assert(text.includes("8.0%") && text.includes("6.5%"), "the ladder's rates");
+	assert(text.includes("3 days") && text.includes("3 placements"), "what each rung earns");
 	assert(
-		text.includes("Trusted takes it to 7.5%: 3 more Reliability points and 1 more completed stage"),
+		text.includes("Next rung: Trusted, with 3 more Reliability points and 1 more completed stage"),
 	);
-	assert(text.includes("no plan buys a lower rate"), "Standing is earned, never bought");
-	assert(/5\.0%\s+project fee on each stage never tapers/.test(text));
+	assert(text.includes("It can't be bought"), "Standing is earned, never bought");
+	assert(/12%\s*First £1,000/.test(text) && /8%\s*Above £4,000/.test(text), "the stage brackets");
+	assert(text.includes("Product sales pay 8%"));
 	assertEquals(count(regions(html).body, /ui-button--filled/g), 0);
 });
 

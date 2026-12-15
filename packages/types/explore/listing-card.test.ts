@@ -80,7 +80,18 @@ test("listingCardItem — the card is priced in the listing's own currency", () 
 	// Without these two fields the explore card fell back to its USD default, so a pound listing
 	// previewed as dollars beside a console that said pounds.
 	const item = listingCardItem(listing({}));
-	assertEquals([item.currency, item.priceMinor, item.price], ["GBP", 120_000, "£1,200"]);
+	// `priceMinor` stays the seller's £1,200; the printed price is what a buyer pays, £42 of fee in it.
+	assertEquals([item.currency, item.priceMinor, item.price], ["GBP", 120_000, "£1,242"]);
+});
+
+test("listingCardItem — a milestone offer's printed price sums each milestone's own capped fee", () => {
+	// £5,000 + £5,000: each milestone is its own escrow, so each is capped at £50 (Decision #764).
+	const item = listingCardItem({
+		...listing({ pricing: { ...NO_PRICE, amount: 10_000 } }),
+		milestonePrices: [500_000, 500_000],
+	});
+	assertEquals([item.priceMinor, item.price], [1_000_000, "£10,100"]);
+	assertEquals(item.type === "services" && item.serviceFeeMinor, 10_000);
 });
 
 test("listingCardItem — minor units follow the currency's exponent", () => {

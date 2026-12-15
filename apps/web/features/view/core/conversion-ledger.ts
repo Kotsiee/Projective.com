@@ -1,5 +1,6 @@
 import type { ProjectStage } from "@projective/types/explore";
 import { toMinorUnits } from "@projective/types/finance";
+import { buyerTotalFor, clientFeeFor } from "@projective/types/finance/fee";
 import { DEADLINE_BONUS_RATE, deadlineBonusMinor } from "@projective/types/projects";
 
 /**
@@ -8,9 +9,10 @@ import { DEADLINE_BONUS_RATE, deadlineBonusMinor } from "@projective/types/proje
  * one of these, so the figure the dialog states is computed once, the same way the page's own stage
  * ledger scales it (`toMinorUnits` against the listing's currency).
  *
- * A total is stated only where the listing's own price determines it. A block of sessions is quoted
- * per session and its total is left to checkout, because no rule here knows how a block is priced —
- * a figure the dialog invented would be an offer that can disagree with the one the buyer pays.
+ * Every amount is what the buyer pays, with the client's service fee in it, and the total names the fee
+ * inside it (DMCC Act 2024 s.230, Decision #764). Work is held one stage, sitting or booking at a time and
+ * each hold's fee is capped on its own, so a total's fee is the sum over its holds, as checkout charges it.
+ * A total is stated only where the listing's own price determines it.
  */
 
 // #region Shapes
@@ -23,6 +25,8 @@ export interface LedgerAmount {
 /** The listing's headline price, as the page resolves it (`headlinePriceFor`). */
 export interface LedgerPrice {
 	amount: LedgerAmount | null;
+	/** The service fee inside {@link amount}; `null` when there is none. */
+	fee: LedgerAmount | null;
 	fallback: string;
 	unit?: string;
 	isFloor: boolean;
@@ -33,6 +37,8 @@ export interface LedgerLine {
 	key: string;
 	label: string;
 	amount?: LedgerAmount;
+	/** The service fee inside {@link amount}, in minor units. */
+	feeMinor?: number;
 	/** A range's floor — the line reads "from". */
 	isFloor?: boolean;
 	text?: string;
@@ -42,6 +48,8 @@ export interface LedgerLine {
 export interface LedgerTotal {
 	label: string;
 	amount: LedgerAmount;
+	/** The service fee inside {@link amount}; `null` when there is none. */
+	fee: LedgerAmount | null;
 	isFloor: boolean;
 }
 
@@ -54,15 +62,45 @@ export interface ConversionLedger {
 }
 // #endregion
 
-// #region Ledgers
-/** The stages the buyer is funding now, each at its floor, summed. */
-export function stageLedger(funded: readonly ProjectStage[], currency: string): ConversionLedger {
-	const lines = funded.map((stage): LedgerLine => ({
+// #region Amounts
+/** A fee as an amount, or `null` when nothing is charged. */
+function feeOf(minor: number, currency: string): LedgerAmount | null {
+	return minor > 0 ? { minor, currency } : null;
+}
+
+/** The seller's own price inside a headline: its total without the service fee. */
+export function basePriceMinor(price: LedgerPrice): number {
+	return (price.amount?.minor ?? 0) - (price.fee?.minor ?? 0);
+}
+
+/** What a buyer pays for holds at `prices` (the seller's, in minor units), each with a fee of its own. */
+function holdsTotal(
+	prices: readonly number[],
+	currency: string,
+): Pick<LedgerTotal, "amount" | "fee"> {
+	const fee = prices.reduce((sum, minor) => sum + clientFeeFor(minor, currency), 0);
+	return {
+		amount: { minor: prices.reduce((sum, minor) => sum + minor, 0) + fee, currency },
+		fee: feeOf(fee, currency),
+	};
+}
+
+/** A stage's line: its price at its floor, as the page's stage ledger shows it, and the fee inside it. */
+function stageLine(stage: ProjectStage, currency: string): LedgerLine {
+	return {
 		key: stage.id,
 		label: `${stage.index}. ${stage.name}`,
 		amount: { minor: toMinorUnits(stage.price.min, currency) ?? 0, currency },
+		feeMinor: toMinorUnits(stage.price.serviceFee ?? 0, currency) ?? 0,
 		isFloor: stage.price.max > stage.price.min,
-	}));
+	};
+}
+// #endregion
+
+// #region Ledgers
+/** The stages the buyer is funding now, each at its floor, summed. */
+export function stageLedger(funded: readonly ProjectStage[], currency: string): ConversionLedger {
+	const lines = funded.map((stage) => stageLine(stage, currency));
 	if (lines.length === 0) return { lines, total: null, note: null };
 	const isFloor = lines.some((line) => line.isFloor);
 	return {
@@ -70,6 +108,7 @@ export function stageLedger(funded: readonly ProjectStage[], currency: string): 
 		total: {
 			label: funded.length === 1 ? "Due now" : `Due now · ${funded.length} stages`,
 			amount: { minor: lines.reduce((sum, line) => sum + (line.amount?.minor ?? 0), 0), currency },
+			fee: feeOf(lines.reduce((sum, line) => sum + (line.feeMinor ?? 0), 0), currency),
 			isFloor,
 		},
 		note: isFloor ? "A ranged stage is priced within its range when the work is scoped." : null,
@@ -82,12 +121,7 @@ export function stageLedger(funded: readonly ProjectStage[], currency: string): 
  */
 export function pipelineLedger(stages: readonly ProjectStage[], currency: string): ConversionLedger {
 	return {
-		lines: stages.map((stage): LedgerLine => ({
-			key: stage.id,
-			label: `${stage.index}. ${stage.name}`,
-			amount: { minor: toMinorUnits(stage.price.min, currency) ?? 0, currency },
-			isFloor: stage.price.max > stage.price.min,
-		})),
+		lines: stages.map((stage) => stageLine(stage, currency)),
 		total: null,
 		note: "Nothing is charged now. You buy each stage per ticket once the project is under way.",
 	};
@@ -127,15 +161,15 @@ export function applyLedger(
 
 /**
  * A ledger with the deadline bonus a buyer adds to a bought One-Off or Task (Decision #468 (B), FBP
- * DB13b): one line, each priced line's own floored bonus summed (`deadlineBonusMinor`, as each
- * milestone's escrow floors its own and checkout charges), folded into the total. Unchanged when `on`
- * is false or nothing is priced.
+ * DB13b): one line, each priced line's own floored bonus summed (`deadlineBonusMinor` on its price without
+ * the service fee, as each milestone's escrow floors its own and checkout charges), folded into the total.
+ * The bonus itself carries no service fee. Unchanged when `on` is false or nothing is priced.
  */
 export function withDeadlineBonus(ledger: ConversionLedger, on: boolean): ConversionLedger {
 	if (!on || !ledger.total) return ledger;
 	const currency = ledger.total.amount.currency;
 	const bonus = ledger.lines.reduce(
-		(sum, line) => sum + deadlineBonusMinor(line.amount?.minor ?? 0),
+		(sum, line) => sum + deadlineBonusMinor((line.amount?.minor ?? 0) - (line.feeMinor ?? 0)),
 		0,
 	);
 	if (bonus <= 0) return ledger;
@@ -160,19 +194,21 @@ export function flatLedger(price: LedgerPrice, label: string): ConversionLedger 
 			key: "deliverable",
 			label,
 			...(price.amount
-				? { amount: price.amount, isFloor: price.isFloor }
+				? { amount: price.amount, feeMinor: price.fee?.minor ?? 0, isFloor: price.isFloor }
 				: { text: price.fallback }),
 		}],
-		total: price.amount ? { label: "Due now", amount: price.amount, isFloor: price.isFloor } : null,
+		total: price.amount
+			? { label: "Due now", amount: price.amount, fee: price.fee, isFloor: price.isFloor }
+			: null,
 		note: price.amount ? null : "The provider confirms the price before you pay.",
 	};
 }
 
 /**
- * The sessions the buyer has picked, by label, and the price. A single session totals at its own price;
- * a block states its per-session figure and leaves the total to checkout. A listing sold by the hour
- * passes each sitting's price (`sittings`, minor units, `sittingPricesMinor` — the rule checkout
- * prices by, SC10): the column then states the hourly rate and totals the sittings.
+ * The sessions the buyer has picked, by label, and the price. A single session totals at its own price; a
+ * block states its per-session figure and totals its sittings, each at that price. A listing sold by the hour
+ * passes each sitting's price without the service fee (`sittings`, minor units, `sittingPricesMinor`, the
+ * rule checkout prices by, SC10): the column then states the hourly rate and totals the sittings.
  */
 export function sessionLedger(
 	price: LedgerPrice,
@@ -200,12 +236,11 @@ export function sessionLedger(
 	}
 	if (sittings) {
 		lines.push({ key: "rate", label: "Per hour", amount: price.amount, isFloor: false });
-		const minor = sittings.reduce((sum, m) => sum + m, 0);
 		return {
 			lines,
 			total: {
 				label: sessionCount > 1 ? "Block total" : "Due now",
-				amount: { minor, currency: price.amount.currency },
+				...holdsTotal(sittings, price.amount.currency),
 				isFloor: false,
 			},
 			note: null,
@@ -213,21 +248,32 @@ export function sessionLedger(
 	}
 	if (sessionCount > 1) {
 		lines.push({ key: "rate", label: "Per session", amount: price.amount, isFloor: price.isFloor });
-		return { lines, total: null, note: "The block's total is confirmed at checkout." };
+		return {
+			lines,
+			total: {
+				label: "Block total",
+				...holdsTotal(Array(sessionCount).fill(basePriceMinor(price)), price.amount.currency),
+				isFloor: price.isFloor,
+			},
+			note: null,
+		};
 	}
 	return {
 		lines,
-		total: { label: "Due now", amount: price.amount, isFloor: price.isFloor },
+		total: { label: "Due now", amount: price.amount, fee: price.fee, isFloor: price.isFloor },
 		note: null,
 	};
 }
 
-/** A discovery call: its kind and length, the picked time, and the fee only where one is set. */
+/**
+ * A discovery call: its kind and length, the picked time, and its price only where one is set (`callFee`,
+ * the host's own, to which the service fee is added).
+ */
 export function callLedger(
 	kind: "courtesy" | "paid",
 	minutes: number,
 	picked: string | null,
-	fee: LedgerAmount | null,
+	callFee: LedgerAmount | null,
 ): ConversionLedger {
 	const lines: LedgerLine[] = [
 		{ key: "call", label: kind === "paid" ? "Paid consult" : "Free intro", text: `${minutes} min` },
@@ -237,13 +283,15 @@ export function callLedger(
 	// Paid at checkout and held until after the call; a decline or no answer refunds it in full
 	// (Decision #343, ruling C1). Checkout prices it at the time picked (Decision #408).
 	const held = "Held until after the call, and refunded in full if it isn't accepted.";
-	if (!fee) return { lines, total: null, note: `The fee is set at checkout. ${held}` };
-	return { lines, total: { label: "Paid at checkout", amount: fee, isFloor: false }, note: held };
+	if (!callFee) return { lines, total: null, note: `The fee is set at checkout. ${held}` };
+	const total = holdsTotal([callFee.minor], callFee.currency);
+	return { lines, total: { label: "Paid at checkout", ...total, isFloor: false }, note: held };
 }
 
 /**
- * Seats on a cohort at the listing's per-seat price. A listing sold by the hour passes each sitting's
- * price (`sittingPrices`, SC10): one seat is their sum, and the column states the hourly rate.
+ * Seats on a cohort at the listing's per-seat price. One booking's seats are held together, so their service
+ * fee is capped once. A listing sold by the hour passes each sitting's price without the fee
+ * (`sittingPrices`, SC10): one seat is their sum, and the column states the hourly rate.
  */
 export function seatLedger(
 	price: LedgerPrice,
@@ -258,17 +306,16 @@ export function seatLedger(
 		return { lines, total: null, note: "The provider confirms the price before you pay." };
 	}
 	if (sittingPrices) {
-		const seat = {
-			minor: sittingPrices.reduce((sum, m) => sum + m, 0),
-			currency: price.amount.currency,
-		};
+		const currency = price.amount.currency;
+		const seatMinor = sittingPrices.reduce((sum, m) => sum + m, 0);
+		const seat = { minor: buyerTotalFor(seatMinor, currency), currency };
 		lines.push({ key: "rate", label: "Per hour", amount: price.amount, isFloor: false });
 		lines.push({ key: "seat", label: "Per seat", amount: seat, isFloor: false });
 		return {
 			lines,
 			total: {
 				label: "Due now",
-				amount: { minor: seat.minor * seats, currency: seat.currency },
+				...holdsTotal([seatMinor * seats], currency),
 				isFloor: false,
 			},
 			note: null,
@@ -282,10 +329,9 @@ export function seatLedger(
 		lines,
 		total: {
 			label: "Due now",
-			amount: {
-				minor: price.amount.minor * (perSeat ? seats : 1),
-				currency: price.amount.currency,
-			},
+			...(perSeat
+				? holdsTotal([basePriceMinor(price) * seats], price.amount.currency)
+				: { amount: price.amount, fee: price.fee }),
 			isFloor: price.isFloor,
 		},
 		note: null,

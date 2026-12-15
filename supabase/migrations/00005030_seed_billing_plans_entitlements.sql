@@ -213,16 +213,19 @@ FROM finance.plans p, (VALUES
     ('api_access',                'flag',  NULL,          false, true,  'none',          10000, NULL),
     ('audit_log_retention_days',  'limit', 730,           false, false, 'none',          10000, NULL),
     ('dedicated_support',         'flag',  NULL,          false, true,  'none',          10000, NULL),
-    ('negotiated_platform_fee',   'flag',  NULL,          false, true,  'none',          10000, 'The ONE place the 5% service fee may flex — via finance.negotiated_rates, admin-approved.'),
+    ('negotiated_platform_fee',   'flag',  NULL,          false, true,  'none',          10000, 'The ONE place the stage commission may flex — via finance.negotiated_rates, admin-approved.'),
     ('storage_megabytes',         'limit', 2048000,       false, false, 'none',          10000, '2 000 GiB, FINITE (Decision #252, ruled 2026-11-27): Agency''s figure, since two plans with one price keep one footprint. Unlimited bytes at a fixed price was the ladder''s only uncapped cost.')
 ) AS v(k, kind, lim, unl, flg, scal, mult, note)
 WHERE p.code = 'enterprise'
 ON CONFLICT (plan_id, entitlement_key) DO NOTHING;
 
+-- One marketplace commission for everybody: 8% (Model 1B-A, Decision #764). Standing no longer moves
+-- it, so a rung is earned on quality alone; the column and its rows stay (the Additive Rule) and every
+-- reader keeps resolving the rate through finance.fn_effective_commission_bp.
 INSERT INTO finance.standing_commission_tiers (level, marketplace_commission_bp, platform_fee_bp, note) VALUES
-    (1, 800, NULL, 'Base marketplace commission — 8%, comparable to Etsy (finance-model.md §1.2).'),
-    (2, 800, NULL, 'Held at base while a track record forms.'),
-    (3, 750, NULL, '7.5% — the taper begins at Trusted.'),
-    (4, 700, NULL, '7%.'),
-    (5, 650, NULL, '6.5% — the lowest rate on the platform, earned and never purchasable.')
+    (1, 800, NULL, '8%, the one marketplace commission (finance-model.md §1.2).'),
+    (2, 800, NULL, '8%. Standing does not change the commission (Decision #764).'),
+    (3, 800, NULL, '8%. Standing does not change the commission (Decision #764).'),
+    (4, 800, NULL, '8%. Standing does not change the commission (Decision #764).'),
+    (5, 800, NULL, '8%. Standing does not change the commission (Decision #764).')
 ON CONFLICT (level) DO NOTHING;

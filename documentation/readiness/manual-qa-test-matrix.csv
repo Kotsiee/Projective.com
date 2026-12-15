@@ -164,7 +164,7 @@ Ref: ID-02 | gap: landing launch gate #303 (a) compression, (b) head placement",
 * Founders band hidden until real founders are supplied (#277)
 Ref: ID-03 | gap: metrics count seed and test-mode money (#303 (c))","","","",""
 "PROF-03","Profiles & Onboarding","Public pricing","Built","Guest, then a signed-in team owner","/pricing","1. Read the plans as a guest; switch display currency
-2. Sign in and revisit","* Plans in the viewer's currency; the 5% stage fee is flat on every plan
+2. Sign in and revisit","* Plans in the viewer's currency; the stage commission (12 / 10 / 8%) and the 3.5% service fee are the same on every plan
 * Signed-in billers see Choose / Change plan (FIN plan rows)
 Ref: ID-04, MW-27","","","",""
 "PROF-04","Profiles & Onboarding","Help centre, search, 'Was this helpful?'","Built","Any","/help/[...path], /api/help/{search,feedback}","1. Search help for 'escrow'
@@ -300,7 +300,7 @@ Ref: MK-06","","","",""
 * No plan buys ranking (discovery_boost retired, #454)
 Ref: MK-06, MK-33","","","",""
 "DISC-10","Discovery & Search","Promoted placement","Built","Seller with a plan-allocated slot (seed has one 7-day placement)","/catalogue/:slug promote panel -> Explore slot","1. Find the seeded promoted listing in Explore
-2. As its seller open the promote panel","* Slot labelled as promoted; one plan-allocated 7-day slot (Home or results)
+2. As its seller open the promote panel","* Slot labelled as promoted; one plan-allocated 7-day slot (Home or results); Trusted / Expert / Elite sellers also earn 1 / 2 / 3 a quarter
 * Organic ranking unchanged
 * Pro bought on /pricing
 Ref: MK-07 (#454) | gap: 20% commission tier open","","","",""
@@ -431,7 +431,7 @@ Ref: PJ-30 (#603)","","","",""
 2. Submit on time; client accepts later
 3. Repeat with a late submission","* Each funded milestone holds 10% of its price with its escrow
 * Met if the approved submission was SENT by the end of its due date (00:00 UTC)
-* Missed bonus returns to the client; the 5% fee is on the amount only
+* Missed bonus returns to the client; the commission and the service fee are on the price only
 Ref: PRODUCT_SPEC #337 M7, #468","","","",""
 "PROJ-30","Projects & Ticketing","14-day ghosting auto-approve","Built","Client silent on a submission (backdate locally)","Job; ticket view","1. Leave a submission unreviewed
 2. Check the day-7 and day-13 notices, then day 14","* Reminders on days 7 and 13 (in-app)
@@ -598,7 +598,7 @@ Ref: MW-35","","","",""
 "TEAM-08","Teams & Micro-Agencies","Archive a role","Built","Team admin","/api/workspace/role-archive","1. Archive an unused role, then one in use","* Archived, never deleted; members keep a valid role
 Ref: MW-35","","","",""
 "TEAM-09","Teams & Micro-Agencies","Smart Split: Co-op (equal)","Built","Team admin with manage_finances; Team Free","/teams/:h/payouts, finance.save_split_rule","1. Save Co-op with a 10% vault
-2. Release a 1,000 stage to the team","* Fee 5% = 50; vault 10% of the net = 95; members share 855 equally
+2. Release a 1,000 stage to the team from a client new to it","* Commission 12% = 120; vault 10% of the net = 88; members share 792 equally
 * Rounding dust goes to the vault
 * Free on every team plan
 Ref: MW-38, finance-model 5","","","",""
@@ -988,7 +988,9 @@ Ref: MW-14 (DB15) | gap: seller-side refusal not walked","","","",""
 "FIN-04","Wallets, Escrow & Payouts","Wallet overview & scope carousel","Built","Persona with personal + team wallets (e.g. kwamemensah)","/wallet?w=, /api/wallet/{overview,switcher,funding}","1. Switch scopes; reload on a ?w= URL","* Scope addressable by ?w=
 * Cross-currency total marked an estimate, naming what it excludes; tabular figures
 Ref: MW-01","","","",""
-"FIN-05","Wallets, Escrow & Payouts","Top up by card","Built","Adult persona; Stripe test mode","Wallet hero Top up, /api/wallet/action","1. Top up 50 with the 4242 card","* Balance credited after the signed webhook; a ledger row written
+"FIN-05","Wallets, Escrow & Payouts","Top up by card","Built","Adult persona; Stripe test mode","Wallet hero Top up, /api/wallet/action","1. Top up 50 with the 4242 card
+2. Try to top up 10","* Balance credited after the signed webhook; a ledger row written
+* Under 20 refused: the smallest card charge (min_card_payment_minor)
 Ref: MW-02","","","",""
 "FIN-06","Wallets, Escrow & Payouts","Saved cards","Built","Client / business member","/api/finance/cards/*","1. Add a card; make it default; remove another","* The default is used at checkout; a removed card is gone
 Ref: MW-03","","","",""
@@ -1000,6 +1002,8 @@ Ref: MW-04","","","",""
 Ref: MW-05","","","",""
 "FIN-09","Wallets, Escrow & Payouts","Fund a ticket stage (basket, wallet, Buy now, card)","Built","Client (e.g. hannahcole for Helia)","Ticket funding line -> basket or Buy now","1. Fund one stage through the basket from the business wallet
 2. Fund another by Buy now with a 3DS card","* Held after the signed webhook and still held after a reload
+* The total is the price plus the 3.5% service fee (50 at most a stage), shown before paying
+* A stage priced under 5 is refused; a card purchase under 20 charges 20 and the rest stays in the wallet
 * A short wallet and an already-paid stage are refused
 Ref: PJ-23 (TK2, #557)","","","",""
 "FIN-10","Wallets, Escrow & Payouts","Prepaid later-stage reservations","Built","Client funding ahead","Buy now on a later stage","1. Prepay two later stages in one Buy now
@@ -1010,7 +1014,7 @@ Ref: PJ-23 (TK1, #556)","","","",""
 2. Send a ticket back to New","* The refund returns that reservation
 * Back to New gives every reservation back
 Ref: PJ-23 (TK1)","","","",""
-"FIN-12","Wallets, Escrow & Payouts","Unclaimed prepaid escrow TTL (5 d / 7 d)","Built","Payer of an unclaimed prepaid ticket (backdate)","15-minute sweep","1. Leave a service ticket unclaimed 120h and a project ticket 168h","* Each returns whole to the payer's wallet, no fee (a wallet credit)
+"FIN-12","Wallets, Escrow & Payouts","Unclaimed prepaid escrow TTL (5 d / 7 d)","Built","Payer of an unclaimed prepaid ticket (backdate)","15-minute sweep","1. Leave a service ticket unclaimed 120h and a project ticket 168h","* Each returns whole to the payer's wallet, its service fee included (a wallet credit)
 * Service 120h, client project 168h (prepaid_*_ttl_hours)
 Ref: finance-model 8 (#428)","","","",""
 "FIN-13","Wallets, Escrow & Payouts","Chain Reaction auto-funding","Built","Client with a next stage waiting","Accept submission","1. Accept with enough wallet balance
@@ -1019,15 +1023,21 @@ Ref: finance-model 8 (#428)","","","",""
 Ref: PJ-29, PRODUCT_SPEC #165","","","",""
 "FIN-14","Wallets, Escrow & Payouts","Fund states: locked -> pending (7 d) -> available","Built","Freelancer with a release","/wallet, /wallet/transactions","1. Get a stage approved
 2. Pass 7 days (backdate)","* locked while held; pending 7 days (available_at = released_at + 7 d); then available
+* A Trusted / Expert / Elite seller whose client pressed Approve waits 5 / 4 / 3 days; automatic approvals stay at 7
 * on_hold only while disputed
 Ref: finance-model 7","","","",""
-"FIN-15","Wallets, Escrow & Payouts","5% stage-completion fee","Built","Freelancer; client","Release breakdown, invoice","1. Release a stage on a Free and on a Pro plan","* A flat 5% on every plan, never tapered; shown inside the total
-* The deadline bonus bears no fee (fee on the amount only)
+"FIN-15","Wallets, Escrow & Payouts","Stage commission & client service fee","Built","Freelancer; client","Release breakdown, invoice","1. Release a 2,000 stage to a seller this client has never paid
+2. Release a second one for the same pair
+3. Repeat on a Free and on a Pro plan","* Commission 220 on the first (12% of 1,000, 10% of 1,000) and 200 on the second; the same on every plan and at every Standing rung; 1 at least
+* The client's service fee is 3.5% of the price, 50 at most, inside their total; a refund gives back the unearned part
+* The deadline bonus bears neither fee
 Ref: finance-model 1.1, 16.4","","","",""
-"FIN-16","Wallets, Escrow & Payouts","Standing-tapered marketplace commission","Built","Sellers at different rungs (seed: all L1)","place_wallet_order on product sales","1. Sell a product as an L1 seller; read the split","* L1 / L2 8%, L3 7.5%, L4 7%, L5 6.5%; no plan buys a lower rate
+"FIN-16","Wallets, Escrow & Payouts","Marketplace commission on a product sale","Built","Sellers at different rungs (seed: all L1)","place_wallet_order on product sales","1. Sell a product as an L1 seller; read the split","* 8% at every Standing rung, 1 at least; no plan or rung buys a lower rate
+* The buyer pays no service fee on a product
 Ref: MW-30 (DB11)","","","",""
 "FIN-17","Wallets, Escrow & Payouts","Withdraw to a bank","Built","Payout-ready freelancer with available balance (marisdelacroix)","Wallet hero Withdraw; job /api/finance/cron/payouts","1. Withdraw part of the available balance
-2. Try more than is available","* Paid in the wallet's own currency (that settlement currency enabled in Stripe)
+2. Try more than is available","* Paid in the wallet's own currency (that settlement currency enabled in Stripe); no withdrawal fee
+* Under 50 refused (min_withdrawal_minor), unless the account is being closed and the whole balance is taken
 * Over-balance refused; a short-balance transfer is returned and alerts
 * Gap: no step-up
 Ref: MW-15","","","",""

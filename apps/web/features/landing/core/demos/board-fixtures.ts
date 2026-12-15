@@ -30,11 +30,11 @@ const launch = (priceMinor: number | null): DemoStage => ({
 
 /**
  * The hero theatre's board "Website refresh" (§4.1), its Statuses view mid-way through: "Launch
- * emails" is a Draft (no price yet, so nothing can be paid or claimed); "Logo v2" needs £400 — a
- * claim was refused because the wallet is short; "Homepage design" is funded and under way; "Case
- * study" is in Review on its first stage; "Brand colours" is done and the team paid. The wallet
- * (£180) covers "Case study"'s next stage (£100) but not "Logo v2", so the header reads "1 task
- * needs £400 to start" (K8) and approving "Case study" moves it to its next stage, held from the
+ * emails" is a Draft (no price yet, so nothing can be paid or claimed); "Logo v2" needs £414 — its £400
+ * price and the service fee — a claim having been refused because the wallet is short; "Homepage design"
+ * is funded and under way; "Case study" is in Review on its first stage; "Brand colours" is done and the
+ * team paid. The wallet (£180) covers "Case study"'s next stage (£103.50 with its fee) but not "Logo
+ * v2", so the header reads "1 task needs £414 to start" (K8) and approving "Case study" moves it to its next stage, held from the
  * wallet (D1).
  */
 export const HERO_BOARD: DemoBoardFixture = {
@@ -118,15 +118,16 @@ export const HERO_LOOP: readonly BoardAction[] = [approve("case-study")];
  * emails" is a Draft (no price yet); "Homepage design" waits in Ready on its £2,000 Design stage,
  * unclaimed and unpaid, with a £500 Launch stage after it; "Logo v2" is funded and under way;
  * "Case study" waits in Review for "Approve and pay"; "Brand colours" is done and the team paid.
- * The wallet (£600) is short of Homepage design's £2,000, so a freelancer's start is refused (K3),
- * and covers its £500 Launch stage once Design is approved (D1) — and Case study's £100 Launch
- * stage too, in either order. The freelancer who starts it is Noor: their start is the claim, so
+ * Prices are the stages' own; the client pays each with its service fee on top, shown as one total. The
+ * wallet (£700) is short of Homepage design's £2,050, so a freelancer's start is refused (K3), and covers
+ * its Launch stage (£517.50) once Design is approved (D1) — and Case study's Launch stage (£103.50) too,
+ * in either order. The freelancer who starts it is Noor: their start is the claim, so
  * once it goes through the card carries Noor's avatar in every work lane, as the product's does.
  */
 export const DEMO_BOARD: DemoBoardFixture = {
 	title: "Website refresh",
 	currency: "GBP",
-	walletMinor: 60_000,
+	walletMinor: 70_000,
 	freelancer: { name: "Noor", avatar: "/test_images/profile_6.jpg" },
 	cards: [
 		{

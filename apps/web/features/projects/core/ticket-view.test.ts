@@ -18,6 +18,8 @@ import {
 	type TicketFrameInput,
 	type TicketFrameKind,
 	ticketMetrics,
+	ticketMoney,
+	ticketServiceFeeCents,
 	ticketStack,
 	ticketTabs,
 	withoutReviewParam,
@@ -201,6 +203,23 @@ test("without room for a panel the stages are worked in the Stages tab, on both 
 		ticketMetrics(card, "create", false).find((m) => m.key === "stages")?.target,
 		"stages",
 	);
+});
+
+test("the client's ticket cost carries each stage's service fee; the freelancer's is the price (#764)", () => {
+	const stage = (costCents: number | null) => ({ costCents });
+	const card = {
+		...newTicketCard(null, [], "GBP"),
+		stages: [stage(100_000), stage(200_000), stage(null)],
+		budgetCents: 300_000,
+		payments: [],
+	} as unknown as Parameters<typeof ticketMoney>[0];
+	// £35.00 on £1,000 and the £50.00 cap on £2,000, each stage its own hold.
+	assertEquals(ticketServiceFeeCents(card), 8_500);
+	const paying = ticketMoney(card, true);
+	assertEquals([paying.totalCents, paying.serviceFeeLabel], [308_500, "£85"]);
+	const working = ticketMoney(card);
+	assertEquals([working.totalCents, working.serviceFeeLabel], [300_000, null]);
+	assertEquals(ticketMoney({ ...card, budgetCents: null }, true).totalLabel, null);
 });
 
 test("the price multiplier prints as arithmetic, two places where it needs them", () => {

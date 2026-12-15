@@ -17,6 +17,7 @@ import type {
 	CreateCheckout,
 	MoneyView,
 	MonthlyInvoicing,
+	OriginTotals,
 	ProviderAvailability,
 	ProviderContext,
 	PurchaseOwnerType,
@@ -27,14 +28,16 @@ import type {
 import {
 	availableProviders,
 	buyerDetailsComplete,
+	cardChargeFor,
 	checkoutRequirements,
 	checkoutTotals,
+	clientFeeNoteFor,
 	DEFAULT_LOCALE,
 	formatMoney,
+	isBankFirst,
 	isCheckoutEligible,
 	itemKindMeta,
 	missingBuyerFields,
-	PLATFORM_FEE_BP,
 } from "@projective/types/finance";
 import { BUSINESS_NOT_ACTIVE_REASON } from "@projective/types/workspace";
 import { businessAuthorityRefusal } from "../../core/business-authority.ts";
@@ -92,9 +95,11 @@ import { acceptDeliveryTerms } from "../catalogue/delivery-terms.ts";
  * member's spending limit (`live-buyer`).
  *
  * **Every total on this platform is computed by the SSOT's one arithmetic path.** `checkoutTotals`
- * (which itself runs `basketSubtotal` → `applyDiscounts` → `platformFeeFor`) returns integer minor
+ * (which itself runs `basketSubtotal` → `applyDiscounts` → `basketClientFee`) returns integer minor
  * units; this service's only job with them is to wrap them into `MoneyView`s. There is deliberately no
- * second subtotal, no second fee calculation and no second eligibility rule anywhere in this module.
+ * second subtotal, no second fee calculation and no second eligibility rule anywhere in this module. The
+ * client's service fee is inside every total from the basket on; the seller's commission is never shown
+ * to a buyer.
  *
  * **The provider offer is a pure function of the context, and a refused provider is never hidden.**
  * `availableProviders` returns all six in enum order, each with `available` and a human-readable
@@ -206,15 +211,6 @@ function narrow(
 	});
 }
 
-/**
- * The fee rate a checkout previews: the paying owner's effective rate from the server
- * (`get_purchase_owner`), the rate `place_wallet_order` will charge; the SSOT constant labels only an
- * owner whose rate the caller may not see.
- */
-function feeBpOf(owner: ResolvedOwner): number {
-	return owner.platformFeeBp ?? PLATFORM_FEE_BP;
-}
-
 /** The tax a summary shows: its amount in that summary's currency, and the note (Decision #490). */
 interface TaxView {
 	minor: number;
@@ -228,14 +224,12 @@ function toTotals(
 	items: readonly BasketItem[],
 	promoMinor: number,
 	money: MoneyProjector,
-	platformFeeBp: number,
 	processingContributionMinor = 0,
 	tax: TaxView = UNTAXED,
 ): CheckoutTotals {
 	const t = checkoutTotals({
 		items,
 		promoDiscountMinor: promoMinor,
-		platformFeeBp,
 		processingContributionMinor,
 		taxMinor: tax.minor,
 	});
@@ -244,9 +238,12 @@ function toTotals(
 		creatorDiscounts: money.derived(t.creatorDiscountMinor),
 		promoDiscount: money.derived(t.promoDiscountMinor),
 		net: money.derived(t.netMinor),
-		platformFee: money.derived(t.platformFeeMinor),
-		platformFeeBp: t.platformFeeBp,
-		platformFeeMode: t.feeMode,
+		clientFee: money.derived(t.clientFeeMinor),
+		// The rule is stated in the currency the stages are priced in, where its cap applies.
+		clientFeeNote: clientFeeNoteFor(
+			t.clientFeeMinor,
+			chargeCurrencyOf(items.filter(isCheckoutEligible)) ?? money.display,
+		),
 		// What Stripe Tax calculated for this buyer (Decision #490); nothing while the switch is off.
 		taxes: money.derived(t.taxMinor),
 		taxNote: tax.note,
@@ -528,6 +525,21 @@ export function walletStandingOf(
 	};
 }
 
+/**
+ * What a card is charged for this order and what of it stays in the paying wallet (Decision #764): the
+ * charge itself, or the smallest card payment the platform takes when the order is for less.
+ */
+export function cardFiguresOf(
+	charge: MoneyView | null,
+): Pick<CheckoutSessionContext, "cardCharge" | "cardRemainder"> {
+	if (!charge) return { cardCharge: null, cardRemainder: null };
+	const card = cardChargeFor(charge.minor, charge.currency);
+	return {
+		cardCharge: moneyIn(card, charge.currency),
+		cardRemainder: card > charge.minor ? moneyIn(card - charge.minor, charge.currency) : null,
+	};
+}
+
 /** A figure stated in its own currency, never converted into the display one. */
 function moneyIn(minor: number, currency: string): MoneyView {
 	return { minor, currency, display: formatMoney(minor, currency, DEFAULT_LOCALE), origin: null };
@@ -578,16 +590,25 @@ interface OriginBasket {
 }
 
 /**
- * The order total in its own currency: the same `toTotals` (the same promo resolution, discounts and
- * rounding) plus the tax Stripe Tax calculated in that currency. The voluntary contribution is never
- * part of it: `create` refuses a contribution on every route, so a charge that included one would be a
- * figure no payment can be made for.
+ * The order in its own currency, its total and the service fee inside it: the same `toTotals` (the same
+ * promo resolution, discounts and rounding) plus the tax Stripe Tax calculated in that currency. The
+ * voluntary contribution is never part of it: `create` refuses a contribution on every route, so a
+ * charge that included one would be a figure no payment can be made for.
  */
-function originTotalOf(origin: OriginBasket, owner: ResolvedOwner, tax: CheckoutTax): MoneyView {
-	return toTotals(origin.lines, promoMinorFor(origin.promo), origin.money, feeBpOf(owner), 0, {
-		minor: tax.quote?.taxMinor ?? 0,
-		note: null,
-	}).total;
+function originTotalsOf(origin: OriginBasket, tax: CheckoutTax): OriginTotals {
+	const { total, clientFee } = toTotals(
+		origin.lines,
+		promoMinorFor(origin.promo),
+		origin.money,
+		0,
+		{ minor: tax.quote?.taxMinor ?? 0, note: null },
+	);
+	return { currency: total.currency, total, clientFee };
+}
+
+/** {@link originTotalsOf}'s total: what the order is written in and charged from. */
+function originTotalOf(origin: OriginBasket, tax: CheckoutTax): MoneyView {
+	return originTotalsOf(origin, tax).total;
 }
 
 /** The checkout's tax (Decision #490) on its lines in the order's own currency; none without one. */
@@ -986,7 +1007,6 @@ export class CheckoutBackendService {
 				items,
 				promoMinorFor(promo),
 				money,
-				feeBpOf(owner),
 				processingOffer.optedIn ? processingOffer.amount.minor : 0,
 				taxViewOf(tax, money),
 			);
@@ -994,7 +1014,8 @@ export class CheckoutBackendService {
 			// is offered against, the currency the on-account standing is read in, and whose limit,
 			// threshold and approvals the spend read answers for. It is the order's own total with its tax,
 			// or that total converted into the billing currency the buyer's details name (Decision #435).
-			const origin = basket ? originTotalOf(basket, owner, tax) : null;
+			const originTotals = basket ? originTotalsOf(basket, tax) : null;
+			const origin = originTotals?.total ?? null;
 			const priced = origin
 				? await buyerChargeFor(
 					owner,
@@ -1050,7 +1071,13 @@ export class CheckoutBackendService {
 					promo,
 					totals,
 					buyerCharge: charge,
-					originTotals: origin ? { currency: origin.currency, total: origin } : null,
+					...cardFiguresOf(charge),
+					// An entity pays from its wallet or a business card, so a bank payment reaches it as a
+					// wallet top-up, where the processor's form offers it first too.
+					bankFirst: !owner.isEntity && charge !== null && io.processorConnected() &&
+						providers.some((offer) => offer.provider === "card" && offer.available) &&
+						isBankFirst(charge.minor, charge.currency),
+					originTotals,
 					payIn: priced?.payIn ?? null,
 					requiresEmail: requirements.requiresEmail,
 					requiresSchedule: requirements.requiresSchedule,
@@ -1218,7 +1245,6 @@ export class CheckoutBackendService {
 				eligible,
 				promoMinorFor(promo),
 				money,
-				feeBpOf(owner),
 				0,
 				taxViewOf(tax, money),
 			);
@@ -1228,7 +1254,7 @@ export class CheckoutBackendService {
 			// which this commit locks a quote at below once every other check has passed (Decision #730).
 			// The wallet route is offered against the charge, the on-account standing is read in it, and a
 			// card, an express wallet or an on-account credit is made for exactly it.
-			const origin = basket ? originTotalOf(basket, owner, tax) : null;
+			const origin = basket ? originTotalOf(basket, tax) : null;
 			const expected = input.expectedCharge;
 			const converts = !!origin && !!expected &&
 				expected.currency.toUpperCase() !== origin.currency;
@@ -1419,7 +1445,9 @@ export class CheckoutBackendService {
 				// The processor is charged the figure the session showed as `buyerCharge`, verified again
 				// above, into the wallet in its currency; the order is then paid from that wallet — through
 				// the quote's conversion when the charge is in the buyer's currency (Decision #435), so the
-				// top-up and what the order takes are one amount.
+				// top-up and what the order takes are one amount. An order below the smallest card payment is
+				// the exception (Decision #764): the card is charged that minimum, the figure the session
+				// showed as `cardCharge`, and what the order doesn't take stays in the wallet.
 				// The saved card the buyer chose, re-checked against the owner's OWN list (read as the
 				// caller, so a card id from another account resolves to nothing). An express payment
 				// names no saved card: the wallet sheet supplies the instrument.
@@ -1457,10 +1485,12 @@ export class CheckoutBackendService {
 					? refusalBlocker(door.error, resolved.basketId, owner.ownerType)
 					: null;
 				if (doorRefused) return refusal(doorRefused.message, [doorRefused]);
-				const pay = simulatedCharge(sim, charge, card !== null) ?? await io.chargeCard({
+				const { cardCharge, cardRemainder } = cardFiguresOf(charge);
+				const onCard = cardCharge ?? charge;
+				const pay = simulatedCharge(sim, onCard, card !== null) ?? await io.chargeCard({
 					ownerType: owner.ownerType,
 					ownerId: owner.ownerId,
-					amountMinor: charge.minor,
+					amountMinor: onCard.minor,
 					currency: charge.currency,
 					// Its own namespace, so the card charge and the wallet order that follows it can never
 					// collide on one attempt key.
@@ -1475,6 +1505,8 @@ export class CheckoutBackendService {
 						units,
 						promoCode: appliedCode,
 						orderKey: input.idempotencyKey,
+						// What the order takes of this payment; the rest stays in the wallet.
+						expectedMinor: charge.minor,
 						...(quoteId ? { fxQuoteId: quoteId } : {}),
 						...(tax.quote ? { taxCalculationRef: tax.quote.calculationRef } : {}),
 					},
@@ -1500,11 +1532,14 @@ export class CheckoutBackendService {
 					orderId: null,
 					charged: money.derived(0),
 					nextActionUrl: null,
-					message: input.provider === "express"
-						? `Confirm ${charge.display} in your wallet.`
+					message: (input.provider === "express"
+						? `Confirm ${onCard.display} in your wallet.`
 						: pay.data.confirmation === "collect"
-						? `Confirm your card to pay ${charge.display}.`
-						: `Charging your card ${charge.display}.`,
+						? `Confirm your card to pay ${onCard.display}.`
+						: `Charging your card ${onCard.display}.`) +
+						(cardRemainder
+							? ` ${cardRemainder.display} of it stays in your Projective wallet.`
+							: ""),
 					blockers: [],
 					walletDelta: null,
 					at: new Date().toISOString(),
@@ -1598,7 +1633,7 @@ export class CheckoutBackendService {
 			const basket = await originOf(query, actor, resolved, eligible, promo);
 			// With its tax (Decision #490), as `create` charges it.
 			const origin = basket
-				? originTotalOf(basket, owner, await taxFor(resolved, basket, details.buyer, actor))
+				? originTotalOf(basket, await taxFor(resolved, basket, details.buyer, actor))
 				: null;
 			if (!origin) {
 				return fail(422, {

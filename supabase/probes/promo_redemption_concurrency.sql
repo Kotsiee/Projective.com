@@ -43,7 +43,8 @@
 -- dumped without ACLs, and what is raced here is the doors' locks, not their grants.
 --
 -- Fixture (seeded): as checkout_charge_assert.sql — a KYB-verified business with a funded wallet, its
--- owner buying a published single-owner product repriced to 1,000. A clean run prints only PASS
+-- owner buying a published single-owner product repriced to 1,000, and to 2,500 from §6 on, so 8% of each
+-- line clears the minimum commission (Decision #764) and tells one price from another. A clean run prints only PASS
 -- notices; any FAIL ends the run in an error.
 -- =============================================================================================
 
@@ -78,7 +79,7 @@ DECLARE
 BEGIN
     SELECT b.id, b.owner_user_id, w.currency, w.id INTO v_biz, v_buyer, v_currency, v_wallet
       FROM org.business_profiles b
-      JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id AND w.balance_cents >= 10000
+      JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id AND w.balance_cents >= 15000
      WHERE b.kyb_status = 'verified' AND b.owner_user_id IS NOT NULL
      ORDER BY b.id LIMIT 1;
     IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded wallet — run deno task db:reset'; END IF;
@@ -118,8 +119,8 @@ BEGIN
 END $$;
 
 -- Seller codes: the first product's owner is the seller; a second seller's product beside it; a second
--- product of the seller's own, published, for the listing scope. The business's wallet (at least 10,000,
--- §0) pays for every order here: 2,800 in §1–§3 and 6,950 in §6–§8.
+-- product of the seller's own, published, for the listing scope. The business's wallet (at least 15,000,
+-- §0) pays for every order here: 2,800 in §1–§3 and 11,000 in §6–§8.
 DO $$
 DECLARE
     v_fx probe_fx;
@@ -438,8 +439,9 @@ END $$;
 -- #endregion
 
 -- #region 6. A mixed basket: the seller's code discounts only the seller's line
--- 20% of 1,000 is 200 on the seller's line; the other seller's 2,000 is untouched. The seller funds the
--- code: their commission is on the 800 paid, and they are credited 800 less it.
+-- 20% of 2,500 is 500 on the seller's line; the other seller's 2,000 is untouched. The seller funds the
+-- code: their 8% is on the 2,000 paid, 160 and not the 200 of the full price, and they are credited the rest.
+UPDATE catalogue.products SET price_cents = 2500 WHERE id = (SELECT product FROM probe_fx);
 DO $$
 DECLARE
     v_fx probe_fx;
@@ -462,23 +464,21 @@ BEGIN
     EXECUTE 'SELECT finance.resolve_promo_code($1, $2, $3, $4)'
        INTO v_preview USING v_code, 'business', v_fx.biz, ARRAY[v_fx.product, v_other];
     PERFORM pg_temp.act(NULL);
-    v_order := pg_temp.pay(v_basket, v_code, 2800);
+    v_order := pg_temp.pay(v_basket, v_code, 4000);
     v_a := pg_temp.line_of(v_order, v_fx.product);
     v_b := pg_temp.line_of(v_order, v_other);
     PERFORM pg_temp.probe_record('6 the preview covers only the seller''s product',
         (v_preview ->> 'valid')::boolean AND v_preview -> 'covers' = jsonb_build_array(v_fx.product),
         format('preview %s', v_preview));
     PERFORM pg_temp.probe_record('6 the seller''s code discounts only the seller''s line',
-        v_a.promo_discount_minor = 200 AND v_b.promo_discount_minor = 0
+        v_a.promo_discount_minor = 500 AND v_b.promo_discount_minor = 0
         AND to_jsonb(v_a) ->> 'promo_funded_by' = 'seller' AND to_jsonb(v_b) ->> 'promo_funded_by' IS NULL
-        AND (SELECT promo_discount_minor FROM finance.orders WHERE id = v_order) = 200,
+        AND (SELECT promo_discount_minor FROM finance.orders WHERE id = v_order) = 500,
         format('seller line %s off (%s), other line %s off', v_a.promo_discount_minor,
                to_jsonb(v_a) ->> 'promo_funded_by', v_b.promo_discount_minor));
     PERFORM pg_temp.probe_record('6 the seller''s commission is on the discounted price',
-        v_a.platform_fee_minor = (800 * v_a.platform_fee_bp) / 10000
-        AND pg_temp.credited(v_order, v_seller) = 800 - v_a.platform_fee_minor
-        AND v_b.platform_fee_minor = (2000 * v_b.platform_fee_bp) / 10000
-        AND pg_temp.credited(v_order, v_other_seller) = 2000 - v_b.platform_fee_minor,
+        v_a.platform_fee_minor = 160 AND pg_temp.credited(v_order, v_seller) = 1840
+        AND v_b.platform_fee_minor = 160 AND pg_temp.credited(v_order, v_other_seller) = 1840,
         format('seller fee %s at %s bp, credited %s; other fee %s at %s bp, credited %s',
                v_a.platform_fee_minor, v_a.platform_fee_bp, pg_temp.credited(v_order, v_seller),
                v_b.platform_fee_minor, v_b.platform_fee_bp, pg_temp.credited(v_order, v_other_seller)));
@@ -507,7 +507,7 @@ BEGIN
     v_basket := pg_temp.basket(v_code);
     PERFORM pg_temp.product_line(v_basket, v_fx.product, 0);
     PERFORM pg_temp.product_line(v_basket, v_second, 1);
-    v_order := pg_temp.pay(v_basket, v_code, 1450);
+    v_order := pg_temp.pay(v_basket, v_code, 2950);
     PERFORM pg_temp.probe_record('7 a listing-scoped code discounts that listing only',
         v_out LIKE 'ok %' AND (pg_temp.line_of(v_order, v_fx.product)).promo_discount_minor = 0
         AND (pg_temp.line_of(v_order, v_second)).promo_discount_minor = 50,
@@ -520,8 +520,8 @@ END $$;
 -- #endregion
 
 -- #region 8. A platform code is the platform's cost
--- 10% of 3,000 is 300, shared 100 and 200. Each seller is credited as if no code applied: commission
--- on 1,000 and 2,000. The 300 is the platform's, a conservation term, so the identity does not move.
+-- 10% of 4,500 is 450, shared 250 and 200. Each seller is credited as if no code applied: 8% of 2,500 and
+-- of 2,000, 200 and 160. The 450 is the platform's, a conservation term, so the identity does not move.
 DO $$
 DECLARE
     v_fx probe_fx;
@@ -542,19 +542,17 @@ BEGIN
     PERFORM pg_temp.product_line(v_basket, v_fx.product, 0);
     PERFORM pg_temp.product_line(v_basket, v_other, 1);
     v_before := pg_temp.imbalance();
-    v_order := pg_temp.pay(v_basket, v_code, 2700);
+    v_order := pg_temp.pay(v_basket, v_code, 4050);
     v_a := pg_temp.line_of(v_order, v_fx.product);
     v_b := pg_temp.line_of(v_order, v_other);
     PERFORM pg_temp.probe_record('8 the lines record the platform as the funder',
-        v_a.promo_discount_minor = 100 AND v_b.promo_discount_minor = 200
+        v_a.promo_discount_minor = 250 AND v_b.promo_discount_minor = 200
         AND to_jsonb(v_a) ->> 'promo_funded_by' = 'platform' AND to_jsonb(v_b) ->> 'promo_funded_by' = 'platform',
         format('shares %s + %s, funded by %s / %s', v_a.promo_discount_minor, v_b.promo_discount_minor,
                to_jsonb(v_a) ->> 'promo_funded_by', to_jsonb(v_b) ->> 'promo_funded_by'));
     PERFORM pg_temp.probe_record('8 each seller is credited as if the code had not applied',
-        v_a.platform_fee_minor = (1000 * v_a.platform_fee_bp) / 10000
-        AND pg_temp.credited(v_order, v_seller) = 1000 - v_a.platform_fee_minor
-        AND v_b.platform_fee_minor = (2000 * v_b.platform_fee_bp) / 10000
-        AND pg_temp.credited(v_order, v_other_seller) = 2000 - v_b.platform_fee_minor,
+        v_a.platform_fee_minor = 200 AND pg_temp.credited(v_order, v_seller) = 2300
+        AND v_b.platform_fee_minor = 160 AND pg_temp.credited(v_order, v_other_seller) = 1840,
         format('fees %s / %s, credited %s / %s', v_a.platform_fee_minor, v_b.platform_fee_minor,
                pg_temp.credited(v_order, v_seller), pg_temp.credited(v_order, v_other_seller)));
     PERFORM pg_temp.probe_record('8 the conservation identity holds across the order',

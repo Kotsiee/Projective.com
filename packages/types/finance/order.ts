@@ -152,19 +152,26 @@ export const OrderLineSchema = z.object({
 	/**
 	 * This line's share of the order's basket-wide promo (`finance.order_lines.promo_discount_minor`;
 	 * the shares sum to the order's promo discount). What the buyer paid for the line is
-	 * `lineTotal − promoDiscount`. A seller's own code is the seller's to fund, so its fee was charged
+	 * `lineTotal − promoDiscount + clientFee`. A seller's own code is the seller's to fund, so its fee was charged
 	 * on that; a platform code is the platform's, so its fee was charged on `lineTotal` (Decision #485).
 	 */
 	promoDiscount: MoneyViewSchema,
 	/**
 	 * The fee taken on this line at purchase, as recorded (`finance.order_lines.platform_fee_minor`): a
 	 * product's SELLER commission, deducted from the seller's credit and never added to the buyer's total
-	 * (Decision #337, ruling M1). Zero on an escrow line, whose fee is the payer's rate, charged when its
-	 * escrow is released. The order's `totals.platformFee` is the sum of these.
+	 * (Decision #337, ruling M1). Zero on an escrow line, whose seller pays their commission when its
+	 * escrow is released.
 	 */
 	platformFee: MoneyViewSchema,
 	/** The rate {@link platformFee} was charged at, in basis points; `null` on an escrow line. */
 	platformFeeBp: basisPoints.nullable(),
+	/**
+	 * The client's service fee held with this line's escrows (`finance.order_lines.client_fee_minor`),
+	 * which the buyer paid on top of {@link lineTotal}; zero on a product.
+	 */
+	clientFee: MoneyViewSchema,
+	/** `lineTotal + clientFee`: the price the buyer was shown for the line, before any promo code. */
+	buyerTotal: MoneyViewSchema,
 	/** Where this line stands (`finance.order_lines.status`): see {@link OrderLineStatus}. */
 	status: OrderLineStatus.default("confirmed"),
 	/**
@@ -290,9 +297,8 @@ export function fulfilmentKindOf(line: OrderLine): FulfilmentKind {
  *
  * Present only when the two currencies differ; a same-currency charge carries `null`.
  *
- * There is deliberately **no spread and no conversion-fee field**. The economics of both are an open
- * platform decision (`finance-model.md` §11), and a schema slot for a number nobody has decided is
- * how a fabricated figure ends up on a legal document.
+ * There is deliberately **no conversion-fee field**: the fee is charged by the conversion that paid for
+ * the order (`finance.fx_conversions`, `finance-model.md` §11), not by the order it documents.
  */
 export const InvoiceFxSchema = FxSnapshotSchema.extend({
 	/** The currency the goods were priced in. */

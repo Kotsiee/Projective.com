@@ -12,6 +12,7 @@ import type {
 import {
 	buildIcsCalendar,
 	calendarLinksFor,
+	clientFeeNoteFor,
 	DEFAULT_LOCALE,
 	DisputeStatus,
 	formatMoney,
@@ -49,12 +50,11 @@ import { type HistoryRequest, type KeysetQuery, readHistoryRows } from "./order-
 // #region Rows
 const ORDER_COLS =
 	"id, reference, status, placed_at, owner_type, owner_id, basket_id, currency, subtotal_minor, " +
-	"creator_discount_minor, promo_discount_minor, platform_fee_minor, platform_fee_bp, " +
-	"platform_fee_mode, tax_minor, processing_contribution_minor, total_minor, charged_minor, " +
+	"creator_discount_minor, promo_discount_minor, client_fee_minor, tax_minor, processing_contribution_minor, total_minor, charged_minor, " +
 	"payment_provider, payment_method_label, promo_code, tax_jurisdiction";
 const LINE_COLS =
 	"id, order_id, basket_item_id, item_type, item_id, title, subtitle, quantity, line_total_minor, " +
-	"currency, promo_discount_minor, platform_fee_bp, platform_fee_minor, fulfilment, asset_id, " +
+	"currency, promo_discount_minor, platform_fee_bp, platform_fee_minor, client_fee_minor, fulfilment, asset_id, " +
 	"download_name, download_bytes, download_format, licence, stage_id, scheduled_at, timezone, " +
 	"duration_minutes, seats, conferencing_provider, intake_answers, position, ticket_id, project_id, " +
 	"status, refunded_minor, refunded_at";
@@ -71,9 +71,8 @@ interface OrderRow {
 	subtotal_minor: number | string;
 	creator_discount_minor: number | string;
 	promo_discount_minor: number | string;
-	platform_fee_minor: number | string;
-	platform_fee_bp: number;
-	platform_fee_mode: "seller_deducted" | "buyer_added";
+	/** The client's service fee on the order's work, inside `total_minor`. */
+	client_fee_minor: number | string;
 	tax_minor: number | string;
 	/** What the tax was ("United Kingdom VAT 20%", Decision #490); `null` with none charged. */
 	tax_jurisdiction: string | null;
@@ -100,6 +99,8 @@ interface LineRow {
 	/** The seller commission's rate on a product line (Decision #337, ruling M1); `null` on an escrow line. */
 	platform_fee_bp: number | null;
 	platform_fee_minor: number | string;
+	/** The client's service fee held with the line's escrows; `0` on a product. */
+	client_fee_minor: number | string;
 	fulfilment: FulfilmentKind;
 	asset_id: string | null;
 	download_name: string | null;
@@ -601,6 +602,11 @@ function toLine(line: LineRow, order: OrderRow, ctx: LineContext): OrderLine {
 		promoDiscount: receipt(line.promo_discount_minor, line.currency),
 		platformFee: receipt(line.platform_fee_minor, line.currency),
 		platformFeeBp: line.platform_fee_bp,
+		clientFee: receipt(line.client_fee_minor, line.currency),
+		buyerTotal: receipt(
+			(Number(line.line_total_minor) || 0) + (Number(line.client_fee_minor) || 0),
+			line.currency,
+		),
 		status: line.status,
 		refunded: receipt(line.refunded_minor, line.currency),
 		refundedAt: line.refunded_at ? new Date(line.refunded_at).toISOString() : null,
@@ -640,9 +646,8 @@ function toLine(line: LineRow, order: OrderRow, ctx: LineContext): OrderLine {
 }
 
 /**
- * The order row's own totals. `platformFee` is the sum of the lines' recorded fees (each product line's
- * seller commission); `platformFeeBp` is the payer's rate stamped on the order, which its escrow lines
- * are charged at release. A product line's own rate is on the line (`OrderLine.platformFeeBp`).
+ * The order row's own totals, as the buyer paid them: the prices, the service fee on the work and any
+ * tax. What the sellers pay Projective is theirs to know and is never in here.
  */
 function totalsOf(order: OrderRow): CheckoutTotals {
 	const money = (minor: number | string) => receipt(minor, order.currency);
@@ -654,9 +659,8 @@ function totalsOf(order: OrderRow): CheckoutTotals {
 		creatorDiscounts: money(creator),
 		promoDiscount: money(promo),
 		net: money(Math.max(subtotal - creator - promo, 0)),
-		platformFee: money(order.platform_fee_minor),
-		platformFeeBp: order.platform_fee_bp,
-		platformFeeMode: order.platform_fee_mode,
+		clientFee: money(order.client_fee_minor),
+		clientFeeNote: clientFeeNoteFor(Number(order.client_fee_minor) || 0, order.currency),
 		taxes: money(order.tax_minor),
 		taxNote: order.tax_jurisdiction ? order.tax_jurisdiction.slice(0, 160) : null,
 		processingContribution: money(order.processing_contribution_minor),
@@ -841,7 +845,7 @@ function historyLineOf(
 		id: line.id,
 		itemType: line.itemType,
 		title: line.title,
-		lineTotal: line.lineTotal,
+		lineTotal: line.buyerTotal,
 		home: homeOf(row, line, ctx),
 		reviewHref: entitlement ? purchaseReviewLink({ ...entitlement, holderType }) : null,
 		cancel: entitlement && cancellable.has(row.id) ? { entitlement: entitlement.slug } : null,

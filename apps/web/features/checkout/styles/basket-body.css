@@ -1674,6 +1674,12 @@ a.bsk-row__fact-value:focus-visible {
     line-height: var(--leading-tight);
 }
 
+/* The service fee inside the total above it: a meta line, never a second figure to read. */
+.bsk-summary__fee {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+}
+
 .bsk-summary__tally {
     display: flex;
     flex-direction: column;

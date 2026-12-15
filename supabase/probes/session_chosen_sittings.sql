@@ -7,7 +7,8 @@
 --
 -- A clean run prints only PASS notices; any failure raises `FAIL …` and aborts. A four-session block
 -- is paid for through finance.place_wallet_order as the buyer, with sessions 2 and 3 chosen on the
--- basket line (`metadata.laterStarts`), and the probe checks:
+-- basket line (`metadata.laterStarts`). The block is 4 × 16000, and each sitting's hold carries the
+-- buyer's 3.5% service fee on it, 560 (Decision #764): 66240 in all. The probe checks:
 --   1. sessions 1–3 sit at the chosen times, confirmed, with no handshake; session 4 is pencilled in a
 --      week after session 3, tentative, with its 72h handshake;
 --   2. each sitting is titled from the session plan, and an undescribed one by its number alone;
@@ -54,8 +55,8 @@ BEGIN
                         JOIN marketplace.service_blueprints sb ON sb.owner_team_id = tm.team_id
                        WHERE sb.id = v_block AND tm.user_id = w.owner_id)
      ORDER BY w.balance_cents DESC LIMIT 1;
-    IF v_buyer IS NULL OR v_bal < 64000 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need an adult buyer outside the seller''s team with $640 in a USD wallet';
+    IF v_buyer IS NULL OR v_bal < 66240 THEN
+        RAISE EXCEPTION 'FAIL no fixture: need an adult buyer outside the seller''s team with $662.40 in a USD wallet';
     END IF;
 
     INSERT INTO finance.baskets (owner_type, owner_id, name) VALUES (v_wtype, v_buyer, 'Probe basket')
@@ -108,9 +109,12 @@ BEGIN
             PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid,
                 ARRAY[current_setting('probe.' || v_line)::uuid], 'USD',
                 jsonb_build_object(current_setting('probe.' || v_line), 64000), NULL,
-                'probe-' || v_line || '-' || current_setting('probe.' || v_line), 64000);
+                'probe-' || v_line || '-' || current_setting('probe.' || v_line), 66240);
             RAISE EXCEPTION 'FAIL 3: chosen times (%) were booked', v_line;
         EXCEPTION WHEN SQLSTATE 'PC409' THEN
+            IF SQLERRM LIKE 'price_changed%' THEN
+                RAISE EXCEPTION 'FAIL 3: chosen times (%) were refused on the price, not the times: %', v_line, SQLERRM;
+            END IF;
             RAISE NOTICE 'PASS 3: chosen times (%) are refused (PC409) [%]', v_line, SQLERRM;
         END;
     END LOOP;
@@ -118,7 +122,7 @@ BEGIN
         PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid,
             ARRAY[current_setting('probe.toomany')::uuid], 'USD',
             jsonb_build_object(current_setting('probe.toomany'), 64000), NULL,
-            'probe-toomany-' || current_setting('probe.toomany'), 64000);
+            'probe-toomany-' || current_setting('probe.toomany'), 66240);
         RAISE EXCEPTION 'FAIL 3: more chosen times than the block holds were booked';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS 3: more chosen times than the block holds are refused (22023) [%]', SQLERRM;
@@ -127,7 +131,7 @@ END $$;
 
 SELECT set_config('probe.order', finance.place_wallet_order(
     current_setting('probe.basket')::uuid, ARRAY[current_setting('probe.ok')::uuid], 'USD',
-    jsonb_build_object(current_setting('probe.ok'), 64000), NULL, 'probe-ok-' || current_setting('probe.ok'), 64000)
+    jsonb_build_object(current_setting('probe.ok'), 64000), NULL, 'probe-ok-' || current_setting('probe.ok'), 66240)
     ->> 'order_id', true);
 RESET ROLE;
 -- #endregion
@@ -175,10 +179,17 @@ BEGIN
     SELECT current_setting('probe.bal0')::bigint - w.balance_cents INTO v_paid
       FROM finance.wallets w
      WHERE w.owner_id = current_setting('probe.buyer')::uuid AND w.currency = 'USD';
-    IF v_paid <> 64000 THEN
-        RAISE EXCEPTION 'FAIL 3: the wallet paid % (expected 64000 — the refused orders charge nothing)', v_paid;
+    IF v_paid <> 66240 THEN
+        RAISE EXCEPTION 'FAIL 3: the wallet paid % (expected 66240 — the refused orders charge nothing)', v_paid;
     END IF;
-    RAISE NOTICE 'PASS 3: only the accepted block was charged (4 × 160.00)';
+    IF (SELECT count(*) FILTER (WHERE e.amount_cents = 16000 AND e.client_fee_cents = 560) <> 4 OR count(*) <> 4
+          FROM finance.order_lines ol
+          JOIN projects.cohort_memberships cm ON cm.order_line_id = ol.id
+          JOIN finance.escrows e ON e.cohort_membership_id = cm.id
+         WHERE ol.order_id = current_setting('probe.order')::uuid) THEN
+        RAISE EXCEPTION 'FAIL 3: the block is not four holds of 16000 and a 560 service fee';
+    END IF;
+    RAISE NOTICE 'PASS 3: only the accepted block was charged (4 × 160.00 and 5.60 service fee each)';
 END $$;
 -- #endregion
 

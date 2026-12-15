@@ -235,7 +235,8 @@ const contactDetailsInMessages = helpArticle({
  * twice within three days, then locks for 90 days, and a given-up handle is held for 90 days; switching
  * freelancer → client erases the freelancer profile after 90 days; deleting the account hides the
  * profile at once and erases personal data after 30 days, blocked while money, work or owned entities
- * remain; both behind a typed CONFIRM).
+ * remain; both behind a typed CONFIRM) and finance-model.md §13 (a closing wallet withdraws its whole
+ * balance with no minimum, Decision #764).
  */
 const changeYourHandleOrCloseYourAccount = helpArticle({
 	slug: "change-your-handle-or-close-your-account",
@@ -246,6 +247,7 @@ const changeYourHandleOrCloseYourAccount = helpArticle({
 		"You can change your @handle twice within three days before it locks for 90 days; closing your account hides your profile at once and erases your personal data after 30 days, unless you cancel.",
 	roles: ["client", "freelancer", "team", "business"],
 	related: ["signing-in", "withdraw-your-earnings", "age-requirements"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "your-handle",
@@ -291,7 +293,7 @@ const changeYourHandleOrCloseYourAccount = helpArticle({
 						{
 							type: "p",
 							content:
-								"You can't close your account, or stop freelancing, while money is held in escrow for you, you have live work, or your wallet still holds money. Closing your account also waits until no project you own is running and you no longer own a team, business or enterprise.",
+								"You can't close your account, or stop freelancing, while money is held in escrow for you, you have live work, or your wallet holds enough to withdraw. Once the closure has started you can withdraw anything smaller that is left, with no minimum. Closing your account also waits until no project you own is running and you no longer own a team, business or enterprise.",
 						},
 					],
 				},

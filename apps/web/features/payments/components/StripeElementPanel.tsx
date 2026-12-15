@@ -14,6 +14,8 @@ export interface StripeElementPanelProps {
 	clientSecret: string;
 	/** The publishable key from the same handoff (`null` when the server has none for this mode). */
 	publishableKey: string | null;
+	/** What the charge is for, from the same handoff; a large one shows Pay by Bank before a card. */
+	amount?: { minor: number; currency: string } | null;
 	/** The confirm button's label, e.g. "Pay £40.00". */
 	submitLabel: string;
 	/**
@@ -43,6 +45,7 @@ export function StripeElementPanel(props: StripeElementPanelProps): JSX.Element 
 		mode: props.mode,
 		clientSecret: props.clientSecret,
 		publishableKey: props.publishableKey,
+		amount: props.amount,
 		returnPath: props.returnPath,
 	});
 	const confirming = controller.confirming.value;

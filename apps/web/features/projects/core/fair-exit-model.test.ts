@@ -43,6 +43,7 @@ import { test } from "@projective/testing";
  */
 
 // #region Fixtures
+/** A hold settled at `tier`, in round figures no fee rule is read from. */
 function quote(tier: FairExitTier): FairExitQuote {
 	return {
 		tier,
@@ -50,9 +51,11 @@ function quote(tier: FairExitTier): FairExitQuote {
 		raisedCount: 0,
 		freelancerPaidCents: tier * 100,
 		feeCents: tier,
+		serviceFeeCents: tier,
 		clientRefundedCents: 10000 - tier * 100,
 		freelancerPaidLabel: `$${tier}.00`,
 		feeLabel: `$0.${tier}`,
+		serviceFeeLabel: `$0.${tier}`,
 		clientRefundedLabel: `$${100 - tier}.00`,
 	};
 }
@@ -267,7 +270,7 @@ test("an open window reads its tier, the freelancer's pay and when it settles", 
 	assertEquals(facts.map((f) => f.text), [
 		"Ended under Fair Exit",
 		"settles at 50%",
-		"$950 to the freelancer",
+		"$880 to the freelancer",
 		"on 30 Nov, 06:00 UTC",
 	]);
 	assert(facts.slice(1).every((f) => f.tabular), "every figure is tabular");
@@ -304,6 +307,13 @@ test("the dev window is a valid state on the reader's side; only an open payee's
 		Date.parse(devFairExitState("settled", { side: "payer", currency: "GBP", now: NOW }).endsAt) <
 			NOW,
 	);
+	// £2,000.00 at 50%: £1,000.00 earned less 12%, and half of the £50.00 service fee back with the rest.
+	const gbp = devFairExitState("open", { side: "payee", currency: "GBP", now: NOW });
+	assertEquals([gbp.freelancerPaidCents, gbp.feeCents, gbp.clientRefundedCents], [
+		88_000,
+		12_000,
+		102_500,
+	]);
 	assertEquals(parseForcedWindow("none"), "none");
 	assertEquals(parseForcedWindow("contested"), "contested");
 	assertEquals(parseForcedWindow("auto"), null);

@@ -75,6 +75,8 @@ export interface EntityLaneProps {
 	archetype: EntityArchetype;
 	/** The structured headline price. `null` for a listing with no figure ("Contact us"). */
 	amount: PriceAmount | null;
+	/** The service fee inside {@link amount}; `null` when there is none. */
+	fee: PriceAmount | null;
 	/** The pre-formatted fallback for a listing carrying no structured minor units. */
 	fallback: string;
 	/** The per-unit noun (`ticket`, `session`, `seat`), without the leading slash. */
@@ -107,6 +109,7 @@ export default function EntityLane(
 		view,
 		archetype,
 		amount,
+		fee,
 		fallback,
 		unit,
 		isFloor,
@@ -333,8 +336,12 @@ export default function EntityLane(
 	return (
 		<div class="evp-card" ref={card}>
 			<div class="evp-card__head">
-				<PriceBlock amount={amount} fallback={fallback} unit={unit} isFloor={isFloor} />
-				<LaneMenu menu={menu} menuLabel="More listing actions" onOpen={() => lists && ensureSavedLists()} />
+				<PriceBlock amount={amount} fee={fee} fallback={fallback} unit={unit} isFloor={isFloor} />
+				<LaneMenu
+					menu={menu}
+					menuLabel="More listing actions"
+					onOpen={() => lists && ensureSavedLists()}
+				/>
 			</div>
 
 			<div class="evp-card__body">

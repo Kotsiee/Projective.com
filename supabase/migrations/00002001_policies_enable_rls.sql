@@ -481,6 +481,8 @@ ALTER TABLE finance.ledger_audit ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE finance.pending_releases ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE finance.client_seller_totals ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.statements ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE finance.chargebacks ENABLE ROW LEVEL SECURITY;

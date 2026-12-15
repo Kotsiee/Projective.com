@@ -10,13 +10,14 @@
  * A demo is a pure simulation over typed fixtures: it never fetches and never writes.
  */
 import type * as preact from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 
 // #region Contract
 export type DemoId = "board" | "payments" | "booking" | "splits";
 
 export interface DemoProps {
-	/** Platform fee in basis points from the server (PublicMetricsService platformFeeBp); null = unavailable → drop every fee clause per LANDING.md §4 "If the fee is unavailable". */
-	feeBp: number | null;
+	/** The live fee schedule from the server (PublicMetrics.fees); null = unavailable → drop every fee clause per LANDING.md §4 "If the fee is unavailable". */
+	fees: PublicFees | null;
 	/** Either reduced-motion channel is on: render the FRAME MODE (a labelled sequence with Previous step / Next step / "Step {n} of {total}") instead of live motion. */
 	reducedMotion: boolean;
 	/** Increments each time the stage's "Start again" is pressed; reset all demo state when it changes. */

@@ -3,11 +3,14 @@
 -- finance.fund_with_conversion, finance.fn_refund_escrow_to_payer through the real refund doors
 -- (fn_refund_ticket_escrow, fn_fair_exit_release), and finance.v_fx_exposure.
 --
---   1. A ticket funded from the payer's own currency is held in the project's, stamped with the
---      conversion and its exact cost, and shows in the exposure view.
+--   1. A ticket funded from the payer's own currency is held in the project's, its price and the client's
+--      3.5% service fee together, stamped with the conversion and its exact cost, and shows in the
+--      exposure view.
 --   2. After the market rate moves, refunding it returns exactly what it cost, in the payer's currency,
---      to the wallet that paid, as one `unwind` conversion; the escrow currency's wallet is untouched.
---   3. A 50% Fair Exit returns half the cost, rounded up in the payer's favour.
+--      to the wallet that paid, as one `unwind` conversion for the price and one for the fee; the escrow
+--      currency's wallet is untouched.
+--   3. A 50% Fair Exit returns half the cost: half the price and half the fee, each rounded up in the
+--      payer's favour.
 --   4. An escrow held from a balance in its own currency refunds in it, as before, with no FX stamp.
 --   5. A quote that does not price the door's amount, or names another ticket, refuses.
 --   Every wallet matches its ledger and finance.v_fx_conversion_reconciliation stays empty.
@@ -16,9 +19,10 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/fx_refund_pinning.sql
 --
--- Fixture: a seeded individual-owner pipeline stage with tickets added inside the transaction, its owner
--- paying in GBP (EUR when the project is in GBP) from a funded wallet, fresh GBP-based rates and the
--- feature switched on. A clean run prints only PASS notices.
+-- Fixture: a seeded individual-owner pipeline stage with tickets added inside the transaction, each priced
+-- at 10000 and so held at 10350 (10000 + 3.5%), its owner paying in GBP (EUR when the project is in
+-- GBP) from a funded wallet, fresh GBP-based rates and the feature switched on. A clean run prints only
+-- PASS notices.
 -- =============================================================================================
 
 BEGIN;
@@ -52,7 +56,7 @@ DECLARE
     v_out jsonb;
 BEGIN
     PERFORM pg_temp.act(p_owner);
-    v_q := finance.quote_fx_conversion(p_type, p_owner, p_pay, p_ccy, 10000, 'funding', 'tickets', p_ticket);
+    v_q := finance.quote_fx_conversion(p_type, p_owner, p_pay, p_ccy, 10350, 'funding', 'tickets', p_ticket);
     v_out := finance.fund_with_conversion((v_q ->> 'id')::uuid, p_project, p_stage, p_ticket, NULL);
     PERFORM pg_temp.act(NULL);
     RETURN v_out || pg_catalog.jsonb_build_object('quote', v_q);
@@ -77,6 +81,7 @@ DECLARE
     v_e finance.escrows;
     v_pay_before bigint;
     v_ccy_before bigint;
+    v_back bigint;
     v_n integer;
     v_q jsonb;
     v_r text;
@@ -120,7 +125,7 @@ BEGIN
       FROM (VALUES ('EUR', 1.1700000000), ('USD', 1.2700000000), ('CAD', 1.7300000000), ('AUD', 1.9300000000),
                    ('JPY', 192.0000000000), ('SGD', 1.7000000000), ('CHF', 1.1200000000), ('ZAR', 23.1000000000)) AS x (c, r);
     UPDATE security.platform_params SET value = 'true'::jsonb WHERE key = 'fx_checkout_enabled';
-    UPDATE security.platform_params SET value = '{"default": 150}'::jsonb WHERE key = 'fx_spread_bp';
+    UPDATE security.platform_params SET value = '{"default": 250}'::jsonb WHERE key = 'fx_spread_bp';
     -- #endregion
 
     -- #region 1. Funded from the payer's own currency
@@ -128,7 +133,8 @@ BEGIN
     v_out := pg_temp.fund(v_owner, v_type, v_pay, v_ccy, v_project, v_stage, v_a);
     SELECT * INTO v_e FROM finance.escrows WHERE ticket_id = v_a AND status = 'held';
     v_ccy_wallet := (SELECT c.to_wallet_id FROM finance.fx_conversions c WHERE c.id = (v_out ->> 'fx_conversion_id')::uuid);
-    IF v_e.id IS NULL OR v_e.amount_cents <> 10000 OR v_e.currency <> v_ccy OR v_e.fx_base <> v_pay
+    IF v_e.id IS NULL OR v_e.amount_cents <> 10000 OR v_e.client_fee_cents <> 350 OR v_e.hold_total_cents <> 10350
+       OR v_e.currency <> v_ccy OR v_e.fx_base <> v_pay
        OR v_e.fx_source_minor <> (v_out -> 'quote' ->> 'from_minor')::bigint
        OR (SELECT balance_cents FROM finance.wallets WHERE id = v_pay_wallet) <> v_pay_before - v_e.fx_source_minor THEN
         v_fail := v_fail || ('funded: ' || v_out::text);
@@ -149,15 +155,21 @@ BEGIN
        OR (SELECT balance_cents FROM finance.wallets WHERE id = v_ccy_wallet) <> v_ccy_before THEN
         v_fail := v_fail || 'whole refund did not return exactly the cost to the paying wallet'::text;
     END IF;
-    SELECT pg_catalog.count(*) INTO v_n FROM finance.transactions t
-     WHERE t.wallet_id = v_pay_wallet AND t.direction = 'credit' AND t.reason = 'escrow_refund'
-       AND t.ref_table = 'escrows' AND t.ref_id = v_e.id AND t.amount_cents = v_e.fx_source_minor
-       AND t.fx_rate = v_e.fx_rate AND t.fx_base = v_pay;
-    IF v_n <> 1 THEN v_fail := v_fail || ('refund credit stamped at the pinned rate: ' || v_n); END IF;
-    IF NOT EXISTS (SELECT 1 FROM finance.fx_conversions u
-                    WHERE u.kind = 'unwind' AND u.parent_id = v_e.fx_conversion_id AND u.ref_id = v_e.id
-                      AND u.from_minor = 10000 AND u.to_minor = v_e.fx_source_minor AND u.from_wallet_id IS NULL) THEN
-        v_fail := v_fail || 'no unwind conversion recorded'::text;
+    -- The price is 10000 of the 10350 held and the fee 350 of it. Whichever goes back first is rounded up
+    -- and the other takes what is left, so each is within a minor unit of its share and the two are the whole cost.
+    SELECT pg_catalog.count(*), pg_catalog.sum(t.amount_cents) INTO v_n, v_back FROM finance.transactions t
+     WHERE t.wallet_id = v_pay_wallet AND t.direction = 'credit'
+       AND t.ref_table = 'escrows' AND t.ref_id = v_e.id AND t.fx_rate = v_e.fx_rate AND t.fx_base = v_pay
+       AND pg_catalog.abs(t.amount_cents - v_e.fx_source_minor
+               * CASE t.reason WHEN 'escrow_refund' THEN 10000 WHEN 'service_fee_refund' THEN 350 END / 10350.0) < 1;
+    IF v_n <> 2 OR v_back <> v_e.fx_source_minor THEN
+        v_fail := v_fail || ('refund credits stamped at the pinned rate: ' || v_n || ' totalling ' || v_back);
+    END IF;
+    SELECT pg_catalog.count(*) FILTER (WHERE u.ref_id = v_e.id AND u.from_wallet_id IS NULL AND u.from_minor IN (10000, 350)),
+           pg_catalog.sum(u.to_minor) INTO v_n, v_back
+      FROM finance.fx_conversions u WHERE u.kind = 'unwind' AND u.parent_id = v_e.fx_conversion_id;
+    IF v_n <> 2 OR v_back <> v_e.fx_source_minor THEN
+        v_fail := v_fail || ('one unwind for the price and one for the fee: ' || v_n || ' totalling ' || v_back);
     END IF;
     -- #endregion
 
@@ -166,15 +178,16 @@ BEGIN
     SELECT * INTO v_e FROM finance.escrows WHERE ticket_id = v_b AND status = 'held';
     SELECT balance_cents INTO v_pay_before FROM finance.wallets WHERE id = v_pay_wallet;
     PERFORM finance.fn_fair_exit_release(v_b, 5000);
-    IF (SELECT balance_cents FROM finance.wallets WHERE id = v_pay_wallet)
-       <> v_pay_before + finance.fn_fx_refund_minor(5000, 10000, v_e.fx_source_minor)
-       OR finance.fn_fx_refund_minor(5000, 10000, v_e.fx_source_minor) * 2 < v_e.fx_source_minor THEN
+    -- Back go 5000 of the price and 175 of the 350 fee: 5175 of 10350, each part rounded up.
+    v_back := (5000 * v_e.fx_source_minor + 10349) / 10350 + (175 * v_e.fx_source_minor + 10349) / 10350;
+    IF (SELECT balance_cents FROM finance.wallets WHERE id = v_pay_wallet) <> v_pay_before + v_back
+       OR v_back * 2 NOT BETWEEN v_e.fx_source_minor AND v_e.fx_source_minor + 3 THEN
         v_fail := v_fail || 'fair exit refund is not half the cost rounded up'::text;
     END IF;
     -- #endregion
 
     -- #region 4. An escrow held in its own currency refunds in it, unstamped
-    PERFORM finance.fn_wallet_credit(v_owner, v_type, v_ccy, 10000, 'topup', 'probe', NULL);
+    PERFORM finance.fn_wallet_credit(v_owner, v_type, v_ccy, 10350, 'topup', 'probe', NULL);
     PERFORM pg_temp.act(v_owner);
     PERFORM projects.fund_ticket(v_project, v_c);
     PERFORM pg_temp.act(NULL);
@@ -182,7 +195,7 @@ BEGIN
     SELECT balance_cents INTO v_ccy_before FROM finance.wallets WHERE id = v_ccy_wallet;
     PERFORM finance.fn_refund_ticket_escrow(v_c);
     IF v_e.fx_conversion_id IS NOT NULL
-       OR (SELECT balance_cents FROM finance.wallets WHERE id = v_ccy_wallet) <> v_ccy_before + 10000
+       OR (SELECT balance_cents FROM finance.wallets WHERE id = v_ccy_wallet) <> v_ccy_before + 10350
        OR EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_table = 'escrows' AND t.ref_id = v_e.id AND t.fx_rate IS NOT NULL) THEN
         v_fail := v_fail || 'an unconverted escrow did not refund in its own currency'::text;
     END IF;
@@ -190,7 +203,7 @@ BEGIN
 
     -- #region 5. A quote must price the door's amount, for the ticket it names
     PERFORM pg_temp.act(v_owner);
-    v_q := finance.quote_fx_conversion(v_type, v_owner, v_pay, v_ccy, 9999, 'funding', 'tickets', v_d);
+    v_q := finance.quote_fx_conversion(v_type, v_owner, v_pay, v_ccy, 10349, 'funding', 'tickets', v_d);
     PERFORM pg_temp.act(NULL);
     v_r := pg_temp.try_as(v_owner, pg_catalog.format('SELECT finance.fund_with_conversion(%L, %L, %L, %L, NULL)',
         v_q ->> 'id', v_project, v_stage, v_d));

@@ -930,19 +930,19 @@
 }
 
 /* The commission tracker: the tile is its box, so it adds no fill of its own (§B.9.7). */
-.home-commission {
+.home-tiers {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 }
 
-.home-commission__now {
+.home-tiers__now {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
 }
 
-.home-commission__rate {
+.home-tiers__figure {
 	margin: 0;
 	font-size: var(--text-3xl);
 	font-weight: var(--fw-medium);
@@ -953,7 +953,8 @@
 
 .home-ladder {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
 	gap: var(--space-1);
 	margin: 0;
 	padding: 0;
@@ -978,6 +979,12 @@
 .home-ladder__rung[data-state="passed"]::before,
 .home-ladder__rung[data-state="current"]::before {
 	background: var(--primary);
+}
+
+/* A scale with no position on it: brackets every client starts at the first of. */
+.home-ladder__rung[data-state="plain"] .home-ladder__rate {
+	color: var(--on-surface);
+	font-weight: var(--fw-medium);
 }
 
 .home-ladder__name {

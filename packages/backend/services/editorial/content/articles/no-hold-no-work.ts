@@ -12,7 +12,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-08T08:00:00Z",
-	updatedAt: "2026-10-12T09:30:00Z",
+	updatedAt: "2026-12-15T08:00:00Z",
 	sections: [
 		{
 			id: "the-rule-in-one-line",
@@ -74,7 +74,7 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Approval is the release. Accepting a submission completes the ticket and pays its escrow to the freelancer, less the 5% service fee; approving a stage pays out whatever is still held on it and closes it. Because a release is final, the product asks for one confirmation before it happens.",
+						"Approval is the release. Accepting a submission completes the ticket and pays its escrow to the freelancer, less Projective's commission; approving a stage pays out whatever is still held on it and closes it. Because a release is final, the product asks for one confirmation before it happens.",
 				},
 				{
 					type: "p",
@@ -100,6 +100,11 @@ export const NO_HOLD_NO_WORK: EditorialArticleRecord = {
 					type: "p",
 					content:
 						"Money a freelancer earns — a released escrow, a team's shares, a session payout — shows as Pending for seven days before it becomes Available to withdraw or spend. The window is a safety margin: it gives the platform time to deal with a payment that goes wrong, such as a card the payer's bank later disputes, before earnings leave the platform. A lost card dispute is recovered from the payer's wallet first.",
+				},
+				{
+					type: "p",
+					content:
+						"When the client approves the work themselves, a higher Standing shortens the wait: five days at Trusted, four at Expert and three at Elite. Work approved automatically, sessions, Fair Exits and product sales always take the full seven.",
 				},
 				{
 					type: "p",

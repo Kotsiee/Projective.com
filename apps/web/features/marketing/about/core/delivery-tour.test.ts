@@ -7,15 +7,17 @@ import {
 	stepperKeyTarget,
 	TOUR_ZONE_ORDER,
 	tourControl,
+	tourFees,
 	tourSteps,
 	WIDE,
 	wideNode,
 	zoneRuns,
 } from "./delivery-tour.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
-const STEPS = tourSteps("5%");
+const STEPS = tourSteps(tourFees(publishedFees()));
 
 // #region Content
 test("tourSteps: the eight steps of the work order, in order, each with two lines", () => {
@@ -36,9 +38,30 @@ test("tourSteps: the eight steps of the work order, in order, each with two line
 	}
 });
 
-test("tourSteps: the live fee is written into the release step, never a literal", () => {
-	const release = tourSteps("2.5%").find((s) => s.id === "accept-release");
-	assertEquals(release?.lines[1].includes("2.5% platform fee"), true);
+test("tourSteps: both fees come from the live schedule, the Client's in funding and the commission in release", () => {
+	const line = (steps: typeof STEPS, id: string, n: number) =>
+		steps.find((s) => s.id === id)?.lines[n];
+	assertEquals(
+		line(STEPS, "fund", 0),
+		"The Client pays for the stage before any work starts. The total has Projective's service fee in it: 3.5% of the stage's price, up to £50 a stage.",
+	);
+	assertEquals(
+		line(STEPS, "accept-release", 1),
+		"Projective's commission comes out of the payment as it's released: 12% on the first £1,000 this Client pays them, 10% from there to £4,000 and 8% above that.",
+	);
+	const other = tourSteps(
+		tourFees({ ...publishedFees(), tiers: [[null, 250]], clientFeeBp: 100 }),
+	);
+	assertEquals(line(other, "fund", 0)?.includes("1% of the stage's price"), true);
+	assertEquals(line(other, "accept-release", 1)?.endsWith("released: 2.5% of each stage."), true);
+});
+
+test("tourSteps: clearing and withdrawal say the platform's own days and minimum", () => {
+	const clearing = STEPS.find((s) => s.id === "clearing");
+	assertEquals(clearing?.lines[0].includes("waits 7 days"), true);
+	assertEquals(clearing?.lines[1].endsWith("5 days at Trusted, 4 at Expert and 3 at Elite."), true);
+	const withdraw = STEPS.find((s) => s.id === "withdraw");
+	assertEquals(withdraw?.lines[1].includes("from £50, with no withdrawal fee"), true);
 });
 
 test("tourSteps: the money's place only ever moves forward along the rail", () => {

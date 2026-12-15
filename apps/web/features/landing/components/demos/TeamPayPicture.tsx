@@ -1,10 +1,10 @@
 import type { JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import { MoneyView } from "@projective/ui/display/money";
 import { DEMO_TABS } from "@features/landing/core/demo-stage.ts";
 import {
 	approvedStageLine,
 	evenSplitOf,
-	feeLabel,
 	TEAM_PAY_COPY,
 	type TeamPayPhase,
 	type TeamPayRow,
@@ -14,7 +14,7 @@ import {
 
 /**
  * TeamPayPicture — the Team pay tab's drawn parts (`flows/LANDING.md` §4.4 "Team pay", §6 V5): the
- * stage's release and its fee, and the ledger rows, each member's share then the vault's. Hook-free
+ * stage's release and its commission, and the ledger rows, each member's share then the vault's. Hook-free
  * and fixture-pure, so the live demo, its frames and the stage's server-rendered poster
  * ({@link TeamPayPoster}) draw the same rows. Its stylesheet (`styles/demos/splits.css`) arrives
  * with the DemoHost island and with the demo's own chunk.
@@ -86,14 +86,14 @@ export function Row({ row, tone, amountMinor, focus = false }: RowProps): JSX.El
 /** Props for {@link Release}. */
 export interface ReleaseProps {
 	view: TeamPayView;
-	feeBp: number | null;
 }
 
 /**
- * The stage's release, in the pricing calculator's labels (§4.9): the stage price, the fee that comes
- * out of the team's payment, and what the team receives. Without the fee only the price is known.
+ * The stage's release as the team sees it, in the pricing calculator's labels (§4.9): the stage price,
+ * the commission that comes out of it, and what the team receives. Without the schedule only the price
+ * is known.
  */
-export function Release({ view, feeBp }: ReleaseProps): JSX.Element {
+export function Release({ view }: ReleaseProps): JSX.Element {
 	return (
 		<dl class="lp-split__release">
 			<div class="lp-split__fact">
@@ -102,11 +102,11 @@ export function Release({ view, feeBp }: ReleaseProps): JSX.Element {
 					<MoneyView {...MONEY} minor={view.stageMinor} size="body" />
 				</dd>
 			</div>
-			{feeBp !== null && view.feeMinor !== null && view.payoutMinor !== null
+			{view.feeMinor !== null && view.payoutMinor !== null
 				? (
 					<>
 						<div class="lp-split__fact">
-							<dt class="lp-split__label">{feeLabel(feeBp)}</dt>
+							<dt class="lp-split__label">{TEAM_PAY_COPY.commission}</dt>
 							<dd class="lp-split__figure">
 								<MoneyView {...MONEY} minor={view.feeMinor} size="body" sign="−" />
 							</dd>
@@ -168,25 +168,25 @@ export function Ledger({ view, phase = null }: LedgerProps): JSX.Element {
 // #region Poster
 /** Props for {@link TeamPayPoster}. */
 export interface TeamPayPosterProps {
-	/** The platform fee in basis points from the server, or `null` (only the stage price shows). */
-	feeBp: number | null;
+	/** The live fee schedule from the server, or `null` (only the stage price shows). */
+	fees: PublicFees | null;
 }
 
 /**
  * The tab's poster, rendered by the server (`flows/LANDING.md` §8: a real capture of the demo,
- * not a placeholder): the approved stage, its fee and what the team receives, the vault's fixed
+ * not a placeholder): the approved stage, its commission and what the team receives, the vault's fixed
  * line and the even split's rows to the penny — the live demo's opening picture without its bar,
  * which is a control (the product's `SplitBar`, an island) — held still and `inert` inside a
  * `role="img"` named for the tab.
  */
-export function TeamPayPoster({ feeBp }: TeamPayPosterProps): JSX.Element {
-	const view = teamPayView(evenSplitOf(), feeBp);
+export function TeamPayPoster({ fees }: TeamPayPosterProps): JSX.Element {
+	const view = teamPayView(evenSplitOf(), fees);
 	return (
 		<div class="lp-demo-poster" role="img" aria-label={DEMO_TABS.splits.posterLabel}>
 			<div class="lp-demo-poster__still lp-split" data-mode="live" inert>
 				<div class="lp-split__top">
-					<p class="lp-split__lead">{approvedStageLine(feeBp)}</p>
-					<Release view={view} feeBp={feeBp} />
+					<p class="lp-split__lead">{approvedStageLine(fees)}</p>
+					<Release view={view} />
 				</div>
 				<p class="lp-split__fixed">{TEAM_PAY_COPY.vaultLine}</p>
 				<Ledger view={view} />

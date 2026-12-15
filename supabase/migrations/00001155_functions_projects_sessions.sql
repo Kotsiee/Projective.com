@@ -417,6 +417,8 @@ M4) · PS409 closed/full/already seated (DETAIL {reason, remaining}).';
 --
 -- The seat's escrow names the host as its payee, so a host who cannot be paid (their readiness lapsed
 -- after the hold) seats nobody: PK403 `payout_not_ready:`, HINT `seller` (Decision #337, ruling M4).
+-- The client's service fee is held with the price (finance.fn_client_fee_minor, Decision #764), and a
+-- seat priced below the minimum stage price is refused (PC409 `below_minimum`).
 CREATE OR REPLACE FUNCTION projects.fn_confirm_seat(
     p_hold_id uuid,
     p_buyer uuid,
@@ -440,6 +442,7 @@ DECLARE
     v_escrow uuid;
     v_payee_type public.assignment_type;
     v_payee_id uuid;
+    v_client_fee bigint;
 BEGIN
     SELECT * INTO v_hold FROM projects.cohort_seat_holds WHERE id = p_hold_id FOR UPDATE;
     IF NOT FOUND OR v_hold.user_id IS DISTINCT FROM p_buyer OR v_hold.status <> 'held' THEN
@@ -463,6 +466,8 @@ BEGIN
     IF p_amount IS NULL OR p_amount <= 0 THEN
         RAISE EXCEPTION 'This seat has no price to hold in escrow' USING ERRCODE = 'PF402';
     END IF;
+    PERFORM finance.fn_assert_min_stage_price(p_amount, p_currency);
+    v_client_fee := finance.fn_client_fee_minor(p_amount, p_currency);
 
     SELECT * INTO v_project FROM projects.projects WHERE id = v_cohort.project_id;
     IF v_project.owner_team_id IS NOT NULL THEN
@@ -488,16 +493,16 @@ BEGIN
 
     INSERT INTO finance.escrows (
         project_stage_id, cohort_membership_id, payer_business_id, payer_user_id,
-        payee_type, payee_id, amount_cents, currency, status
+        payee_type, payee_id, amount_cents, client_fee_cents, currency, status
     ) VALUES (
         v_cohort.project_stage_id, v_membership,
         CASE WHEN p_payer_type = 'business' THEN p_payer_id END,
         CASE WHEN p_payer_type <> 'business' THEN p_payer_id END,
-        v_payee_type, v_payee_id, p_amount, pg_catalog.upper(p_currency), 'held'
+        v_payee_type, v_payee_id, p_amount, v_client_fee, pg_catalog.upper(p_currency), 'held'
     )
     RETURNING id INTO v_escrow;
-    PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, pg_catalog.upper(p_currency), p_amount,
-        'escrow_hold', 'escrows', v_escrow);
+    PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, pg_catalog.upper(p_currency),
+        p_amount + v_client_fee, 'escrow_hold', 'escrows', v_escrow);
 
     UPDATE projects.cohort_seat_holds
        SET status = 'converted', membership_id = v_membership, updated_at = pg_catalog.now()
@@ -524,9 +529,11 @@ $$;
 
 -- #region Finance: one seat escrow released or refunded
 -- The per-escrow twins of `fn_release_ticket_escrow` / `fn_refund_ticket_escrow`, for an escrow held
--- against a seat (`cohort_membership_id`): the same fee, the same team split, the same wallet rule
--- (an individual is credited to the person wallet they actually hold, created if missing). Each moves
--- a row only while it is `held`, so a replay is a no-op returning 0.
+-- against a seat (`cohort_membership_id`): the same commission (finance.fn_charge_escrow_fee), the same
+-- team split, the same wallet rule (an individual is credited to the person wallet they actually hold,
+-- created if missing). Each moves a row only while it is `held`, so a replay is a no-op returning 0.
+-- A session pays itself out on a timer, so its payout always clears in the platform's window. A refund
+-- returns the whole hold: the price here, the client's service fee by tg_escrow_client_fee_exit.
 CREATE OR REPLACE FUNCTION finance.fn_release_seat_escrow(p_escrow_id uuid, p_reason text DEFAULT 'escrow_release')
 RETURNS bigint
 LANGUAGE plpgsql
@@ -544,7 +551,7 @@ BEGIN
     IF NOT FOUND THEN
         RETURN 0;
     END IF;
-    v_fee := (r.amount_cents * finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id)) / 10000;
+    v_fee := finance.fn_charge_escrow_fee(r.id, r.amount_cents);
     v_payout := GREATEST(r.amount_cents - v_fee, 0);
     UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now() WHERE id = r.id;
     PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
@@ -576,7 +583,7 @@ BEGIN
     END IF;
     UPDATE finance.escrows SET status = 'refunded' WHERE id = r.id;
     PERFORM finance.fn_refund_escrow_to_payer(r.id, r.amount_cents, 'escrow_refund');
-    RETURN r.amount_cents;
+    RETURN r.amount_cents + r.client_fee_cents;
 END;
 $$;
 -- #endregion
@@ -741,6 +748,25 @@ AS $$
       FROM pg_catalog.generate_series(0, p_count - 1) AS k;
 $$;
 
+-- The client's service fee on those same sittings (Decision #764). Each holds its own escrow, so each is
+-- charged on its own price and capped on its own; a block's fee is their sum. Internal: the order's
+-- session lines and the booking card's read.
+CREATE OR REPLACE FUNCTION projects.fn_sittings_client_fee(
+    p_rate bigint, p_unit text, p_minutes integer, p_plan jsonb, p_count integer, p_currency text
+)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN (SELECT COALESCE(pg_catalog.sum(finance.fn_client_fee_minor(projects.fn_sitting_price(p_rate, p_unit,
+                       projects.fn_sitting_minutes(p_plan, k, p_minutes)), p_currency)), 0)::bigint
+              FROM pg_catalog.generate_series(0, p_count - 1) AS k);
+END;
+$$;
+
 -- Internal: `finance.place_wallet_order` calls it for a `service_session` (p_sittings = 1) or a
 -- `set_session` line (p_sittings = the listing's session_count), inside its own transaction, after
 -- writing the order line. `p_unit_amount` is the listing's price as it reads it: per sitting, or per
@@ -751,7 +777,8 @@ $$;
 --     PROVISIONALLY a week after the one before (PRODUCT_SPEC §Session-Based A: the buyer commits to a
 --     block, not to six specific Tuesdays) — each running its own length (projects.fn_sitting_minutes)
 --     — and holds one escrow per sitting from the paying wallet, at that sitting's own price
---     (projects.fn_sitting_price: a per-hour listing's sittings differ when their lengths do);
+--     (projects.fn_sitting_price: a per-hour listing's sittings differ when their lengths do), with the
+--     client's service fee on it; a sitting below the minimum stage price is refused (`below_minimum`);
 --   * titles a sitting from the listing's session plan when the seller described it;
 --   * mirrors every sitting onto the provider's calendar (`scheduling.events.source_session_event_id`,
 --     with both people on its roster), so it blocks their free/busy and the Proactive Calendar can
@@ -802,6 +829,7 @@ DECLARE
     v_minutes integer;
     v_len integer;
     v_amount bigint;
+    v_client_fee bigint;
     v_total bigint := 0;
     v_cohort uuid;
     v_membership uuid;
@@ -923,6 +951,8 @@ BEGIN
             RAISE EXCEPTION 'Session % of this booking is too short to price — nothing was charged', k + 1
                 USING ERRCODE = 'PS501';
         END IF;
+        PERFORM finance.fn_assert_min_stage_price(v_amount, v_currency);
+        v_client_fee := finance.fn_client_fee_minor(v_amount, v_currency);
         v_total := v_total + v_amount;
         v_plan_title := CASE WHEN pg_catalog.jsonb_typeof(v_bp.session_plan -> k) = 'object'
                              THEN NULLIF(pg_catalog.btrim(COALESCE(v_bp.session_plan -> k ->> 'title', '')), '') END;
@@ -937,15 +967,15 @@ BEGIN
 
         INSERT INTO finance.escrows (
             project_stage_id, cohort_membership_id, session_event_id, payer_business_id, payer_user_id,
-            payee_type, payee_id, amount_cents, currency, status
+            payee_type, payee_id, amount_cents, client_fee_cents, currency, status
         ) VALUES (
             v_eng.o_stage_id, v_membership, v_event,
             CASE WHEN p_payer_type = 'business' THEN p_payer_id END,
             CASE WHEN p_payer_type <> 'business' THEN p_payer_id END,
-            v_payee_type, v_payee_id, v_amount, v_currency, 'held'
+            v_payee_type, v_payee_id, v_amount, v_client_fee, v_currency, 'held'
         )
         RETURNING id INTO v_escrow;
-        PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, v_currency, v_amount,
+        PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, v_currency, v_amount + v_client_fee,
             'escrow_hold', 'escrows', v_escrow);
 
         INSERT INTO scheduling.events (
@@ -1477,7 +1507,8 @@ made under an advisory lock per schedule. Internal to fn_book_consultation.';
 -- calendar shows one entry and the money windows read it as money-bearing.
 -- Refusals roll the order back: any request-gate reason (`Discovery call refused: <reason>`, 23514) ·
 -- PK403 the host cannot be paid (finance.fn_assert_seller_payout_ready) · PU422 a payer that is not a
--- person or a business · PF402 no price.
+-- person or a business · PF402 no price · PC409 `below_minimum`, a fee below the minimum stage price. The
+-- client's service fee is held with the call's fee (Decision #764).
 CREATE OR REPLACE FUNCTION projects.fn_book_consultation(
     p_schedule_id uuid,
     p_requester uuid,
@@ -1513,6 +1544,7 @@ DECLARE
     v_call jsonb;
     v_call_id uuid;
     v_mirror uuid;
+    v_client_fee bigint;
 BEGIN
     IF p_payer_type NOT IN ('user', 'freelancer', 'business') THEN
         RAISE EXCEPTION 'Book a consultation from your personal or business account' USING ERRCODE = 'PU422';
@@ -1520,6 +1552,8 @@ BEGIN
     IF p_amount IS NULL OR p_amount <= 0 THEN
         RAISE EXCEPTION 'This consultation has no price to hold in escrow' USING ERRCODE = 'PF402';
     END IF;
+    PERFORM finance.fn_assert_min_stage_price(p_amount, v_currency);
+    v_client_fee := finance.fn_client_fee_minor(p_amount, v_currency);
     PERFORM org.fn_assert_adult(p_requester);
 
     SELECT * INTO v_eng FROM projects.fn_consultation_engagement_for(p_schedule_id, v_currency);
@@ -1553,15 +1587,15 @@ BEGIN
     RETURNING id INTO v_sitting;
     INSERT INTO finance.escrows (
         project_stage_id, cohort_membership_id, session_event_id, payer_business_id, payer_user_id,
-        payee_type, payee_id, amount_cents, currency, status
+        payee_type, payee_id, amount_cents, client_fee_cents, currency, status
     ) VALUES (
         v_eng.o_stage_id, v_membership, v_sitting,
         CASE WHEN p_payer_type = 'business' THEN p_payer_id END,
         CASE WHEN p_payer_type <> 'business' THEN p_payer_id END,
-        v_payee_type, v_payee_id, p_amount, v_currency, 'held'
+        v_payee_type, v_payee_id, p_amount, v_client_fee, v_currency, 'held'
     )
     RETURNING id INTO v_escrow;
-    PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, v_currency, p_amount,
+    PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, v_currency, p_amount + v_client_fee,
         'escrow_hold', 'escrows', v_escrow);
 
     v_call := scheduling.fn_insert_call_request(
@@ -3220,6 +3254,7 @@ DECLARE
     v_scope uuid[];
     v_next uuid;
     v_price bigint;
+    v_client_fee bigint;
     v_currency text;
 BEGIN
     SELECT * INTO v_project FROM projects.projects WHERE id = p_project_id;
@@ -3232,7 +3267,7 @@ BEGIN
     END IF;
 
     SELECT cm.*, (SELECT pg_catalog.jsonb_build_object('status', e.status, 'amount_minor', e.amount_cents,
-                         'currency', e.currency,
+                         'client_fee_minor', e.client_fee_cents, 'currency', e.currency,
                          'claim_open', finance.fn_escrow_has_open_dispute(e.id))
                     FROM finance.escrows e WHERE e.cohort_membership_id = cm.id
                    ORDER BY e.created_at DESC LIMIT 1) AS escrow
@@ -3271,6 +3306,9 @@ BEGIN
                 ELSE COALESCE(sb.session_price_cents, sb.price_cents) END,
            sb.currency INTO v_price, v_currency
       FROM marketplace.service_blueprints sb WHERE sb.id = v_project.source_blueprint_id;
+    -- The service fee a buyer pays on one seat (a seat is one escrow), so the price shown to them is the
+    -- whole of what they pay (Decision #764).
+    v_client_fee := finance.fn_client_fee_minor(v_price, COALESCE(v_currency, v_project.currency));
 
     RETURN pg_catalog.jsonb_build_object(
         'project_id', v_project.id,
@@ -3278,6 +3316,7 @@ BEGIN
         'session_kind', v_project.session_kind,
         'role', v_role,
         'seat_price_minor', v_price,
+        'seat_client_fee_minor', CASE WHEN v_price IS NOT NULL THEN v_client_fee END,
         'currency', COALESCE(v_currency, v_project.currency),
         'terms', pg_catalog.jsonb_build_object(
             'seat_hold_minutes', projects.fn_session_param('seat_hold_minutes', 15),
@@ -3378,7 +3417,7 @@ BEGIN
             SELECT pg_catalog.jsonb_build_object(
                 'held_minor', COALESCE(sum(e.amount_cents) FILTER (WHERE e.status = 'held'), 0),
                 'held_count', count(*) FILTER (WHERE e.status = 'held'),
-                'released_minor', COALESCE(sum(e.amount_cents - e.platform_fee_cents) FILTER (WHERE e.status = 'released'), 0),
+                'released_minor', COALESCE(sum(COALESCE(e.released_cents, e.amount_cents) - e.platform_fee_cents + e.commission_returned_cents) FILTER (WHERE e.status = 'released'), 0),
                 'currency', min(e.currency)
             )
               FROM finance.escrows e

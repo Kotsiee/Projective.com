@@ -336,6 +336,10 @@ GRANT SELECT ON TABLE finance.pending_releases TO authenticated;
 
 GRANT ALL ON TABLE finance.pending_releases TO service_role;
 
+GRANT SELECT ON TABLE finance.client_seller_totals TO authenticated;
+
+GRANT ALL ON TABLE finance.client_seller_totals TO service_role;
+
 GRANT SELECT ON TABLE finance.statements TO authenticated;
 
 GRANT ALL ON TABLE finance.statements TO service_role;

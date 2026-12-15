@@ -19,9 +19,14 @@ const OWNER = { ownerType: "user" as const, ownerId: "owner", isEntity: false };
 
 test("a raised round is bought by the project's client at its snapshot price", () => {
 	assertEquals(revisionPurchase(ROUND, PROJECT, OWNER), {
-		price: { minor: 5_000, currency: "USD" },
+		price: { minor: 5_000, currency: "USD", clientFeeMinor: 175, lowestHoldMinor: 5_000 },
 		closed: null,
 	});
+});
+
+test("a round below the lowest price work is funded at says so", () => {
+	const out = revisionPurchase({ ...ROUND, price_cents: 500 }, PROJECT, OWNER);
+	assertEquals(out.closed, "Work starts at $6.40 a stage, and this is priced below that.");
 });
 
 test("only the account that owns the project can pay for its round", () => {
@@ -73,7 +78,8 @@ const PAY = {
 	projectId: "prj-xyz789",
 	stageId: "stg-abc123",
 	submissionId: SUBMISSION,
-	expectedAmountMinor: 5_000,
+	// The round's price with the client's 3.5% service fee (#764): what its escrow holds.
+	expectedAmountMinor: 5_175,
 	currency: "USD",
 };
 
@@ -111,6 +117,11 @@ test("an unpriced round, or one whose stage was repriced since, is refused", () 
 
 test("a price or currency other than the one shown refuses rather than charging", () => {
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, expectedAmountMinor: 4_000 })?.status, 409);
+	assertEquals(
+		revisionFundingCheck(FACTS, { ...PAY, expectedAmountMinor: 5_000 })?.status,
+		409,
+		"the price without its service fee is not what the payer is charged",
+	);
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, currency: "GBP" })?.status, 409);
 	assertEquals(revisionFundingCheck(FACTS, { ...PAY, currency: "usd" }), null);
 });

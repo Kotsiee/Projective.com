@@ -96,11 +96,11 @@ test("every link is a same-site path, and /join carries an intent the page honou
 	}
 });
 
-test("no banner quotes the product commission (services pay the flat 5%, finance-model §1.1)", () => {
+test("no banner quotes a rate: what a seller keeps depends on the client's history (finance-model §1.1)", () => {
 	for (const banner of BANNERS) {
 		for (const line of copyOf(banner)) {
-			assert(!/\b(6\.5|7\.5|7|8|20)\s?%/.test(line), `${banner.id}: "${line}"`);
-			assert(!/commission|taper/i.test(line), `${banner.id}: "${line}"`);
+			assert(!/\d\s?%/.test(line), `${banner.id}: "${line}"`);
+			assert(!/commission|flat/i.test(line), `${banner.id}: "${line}"`);
 		}
 	}
 });

@@ -10,6 +10,7 @@ import {
 	type FundingCharge,
 	type PaidRevisionFundingMethod,
 } from "@projective/types/finance";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import {
 	type LegalAcceptanceRequired,
 	type LegalCommitStamp,
@@ -17,7 +18,9 @@ import {
 } from "@projective/types/legal";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
 import { FundingConversion } from "@features/payments/components/FundingConversion.tsx";
+import { ServiceFeeLine } from "@features/payments/components/ServiceFeeLine.tsx";
 import { fundingMethods, rateMoved } from "@features/payments/core/funding-charge.ts";
+import { cardMinimumLine } from "@features/payments/core/service-fee.ts";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
 import type { PaidRevisionRaised } from "../types/projects-types.ts";
@@ -30,7 +33,9 @@ import { SettlementService } from "../core/SettlementService.ts";
  * is the primary), **Pay by card** mounts the Payment Element and waits for the signed webhook to
  * hold it, and **Add to basket** hands the round to Buy Now as a `paid_revision` line (Decision
  * #167). The work goes back to the freelancer only once the escrow is held, so the dialog reports
- * success only after that. When the payer's billing currency differs (Decision #436), it reads the
+ * success only after that. Every figure is the whole of what the client pays, the round's price and the
+ * service fee on it, with the fee broken out beneath (Decision #764); a round below the smallest card
+ * payment says what a card is charged instead. When the payer's billing currency differs (Decision #436), it reads the
  * round's charge in it on open, with what the round is listed at, the rate and the margin beneath;
  * the press locks its quote at exactly that figure (Decision #730), and a rate that moved in between
  * is refused, re-read and restated for a second press.
@@ -94,9 +99,13 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 	}, [open.value, round?.revisionId]);
 
 	const charge = funding.value?.charge ?? null;
+	/** The round's whole hold: the server's, or the fee engine's own sum while that read is out. */
+	const holdMinor = funding.value?.listed.minor ??
+		(round ? buyerTotalFor(round.priceMinor, round.currency) : 0);
 	const price = mask(
-		charge?.display ?? (round ? formatMoney(round.priceMinor, round.currency) : ""),
+		charge?.display ?? (round ? formatMoney(holdMinor, round.currency) : ""),
 	);
+	const cardLine = funding.value ? cardMinimumLine(funding.value) : null;
 	const held = mask(funding.value?.listed.display ?? price);
 	const busy = step.value === "starting" || step.value === "settling" || reading.value;
 
@@ -112,7 +121,7 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 		const res = await SettlementService.fundPaidRevision(projectId, stageId, submissionId, {
 			revisionId: round.revisionId,
 			method: chosen,
-			expectedAmountMinor: round.priceMinor,
+			expectedAmountMinor: holdMinor,
 			currency: round.currency,
 			expectedCharge: charge?.quote ? { minor: charge.minor, currency: charge.currency } : null,
 			idempotencyKey: key.value,
@@ -223,6 +232,14 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 				is held in escrow on the ticket and released when you approve the revised work. The
 				submission goes back to the freelancer once it is held.
 			</p>
+			{funding.value && (
+				<ServiceFeeLine
+					fee={funding.value.clientFee}
+					note={funding.value.clientFeeNote}
+					align="start"
+				/>
+			)}
+			{cardLine && <p class="subm-modal__note">{mask(cardLine)}</p>}
 			{funding.value && step.value === "choose"
 				? (
 					<FundingConversion
@@ -240,7 +257,8 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 						mode="payment"
 						clientSecret={card.clientSecret}
 						publishableKey={card.publishableKey}
-						submitLabel={`Pay ${price}`}
+						amount={card.amount}
+						submitLabel={`Pay ${mask(card.amount.display)}`}
 						busy={busy}
 						onOutcome={(outcome) => {
 							if (outcome.ok) void settle(card.paymentId);

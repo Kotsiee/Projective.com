@@ -281,8 +281,8 @@ BEGIN
     VALUES (v_cohort, 'Probe DB21 forfeit', now() + interval '2 hours', now() + interval '3 hours', 'scheduled')
     RETURNING id INTO v_event;
     INSERT INTO finance.escrows (project_stage_id, cohort_membership_id, session_event_id, payer_user_id,
-                                 payee_type, payee_id, amount_cents, currency, status)
-    VALUES (v_stage, v_member, v_event, v_a, 'freelancer', v_host, 10000, 'GBP', 'held')
+                                 payee_type, payee_id, amount_cents, client_fee_cents, currency, status)
+    VALUES (v_stage, v_member, v_event, v_a, 'freelancer', v_host, 10000, 350, 'GBP', 'held')
     RETURNING id INTO v_escrow;
     -- Paid for days ago: a seat held this instant, two hours out, would take the late-booking grace
     -- (Decision #343, ruling C2 (b)) and refund rather than forfeit.
@@ -291,8 +291,8 @@ BEGIN
     PERFORM finance.fn_ensure_wallet(finance.fn_person_wallet_type(v_a), v_a, 'GBP');
     PERFORM pg_temp.act(v_a);
     PERFORM projects.cancel_cohort_membership(v_member);
-    PERFORM pg_temp.ok((SELECT status FROM finance.escrows WHERE id = v_escrow) = 'released',
-        'fixture: the attendee''s late cancel forfeits the seat to the host');
+    PERFORM pg_temp.ok((SELECT status = 'released' AND client_fee_earned_cents = 350 FROM finance.escrows WHERE id = v_escrow),
+        'fixture: the attendee''s late cancel forfeits the seat to the host, and the service fee is earned');
     PERFORM pg_catalog.set_config('probe.host', v_host::text, true);
     PERFORM pg_catalog.set_config('probe.attendee', v_a::text, true);
     PERFORM pg_catalog.set_config('probe.forfeit', v_escrow::text, true);
@@ -319,8 +319,12 @@ BEGIN
     v_out := finance.refund_session_forfeit(v_escrow);
     PERFORM pg_temp.ok(finance.session_forfeits(v_project) = '[]'::jsonb,
         'forfeit: once given back it leaves the list');
-    PERFORM pg_temp.ok(pg_temp.bal(v_a, 'GBP') = v_before + 10000 AND (v_out ->> 'refunded_minor')::bigint = 10000,
-        'forfeit: the attendee is refunded the whole price, fee included');
+    PERFORM pg_temp.ok(pg_temp.bal(v_a, 'GBP') = v_before + 10350 AND (v_out ->> 'refunded_minor')::bigint = 10350,
+        pg_catalog.format('forfeit: the attendee is refunded the price and the service fee (got %s)', v_out ->> 'refunded_minor'));
+    PERFORM pg_temp.ok((SELECT client_fee_earned_cents = 0 FROM finance.escrows WHERE id = v_escrow)
+        AND (SELECT released_total_minor = 0 FROM finance.client_seller_totals
+              WHERE client_id = v_a AND seller_id = pg_temp.s('host')::uuid AND currency = 'GBP'),
+        'forfeit: no service fee is earned, and the price stops counting towards the host''s commission');
     PERFORM pg_temp.ok((v_out ->> 'recovered_pending_cents')::bigint > 0 AND (v_out ->> 'debited_cents')::bigint = 0
         AND NOT EXISTS (SELECT 1 FROM finance.pending_releases WHERE escrow_id = v_escrow AND state = 'pending'),
         'forfeit: the host gives it back from the release still clearing');

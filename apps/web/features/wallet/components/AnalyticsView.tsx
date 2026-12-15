@@ -162,7 +162,7 @@ function kpisOf(a: ActivityView, standing: AnalyticsViewProps["standing"]): Kpi[
 			label: "Projected clearances",
 			value: a.projectedIncome ?? standing.pending,
 			hint: a.projectedIncome
-				? "Escrow on your stages plus releases still clearing"
+				? "Escrow on your stages, before commission, plus releases still clearing"
 				: "Money still clearing into this wallet",
 		},
 	];

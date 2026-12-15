@@ -12,9 +12,12 @@
  * is written with the final balance. Nothing is minted: each entity wallet opens with a dated
  * `topup` from its owner's funding card on the day the entity was created.
  *
- * The platform fee is the SSOT's `PLATFORM_FEE_BP` (500 = 5%, pinned to the seeded
- * `security.platform_params.platform_fee_bp` by a unit test), truncated by `platformFeeFor` exactly
- * as every SQL fee path truncates (Decision #187); no seeded payer holds a negotiated rate. A team's
+ * The fees are the SSOT's (Model 1B-A, Decision #764; `@projective/types/finance/fee`, pinned to the
+ * seeded params by a unit test): a release pays `stageFeeFor` from where its client and seller stand in
+ * the brackets, walked in release order into `finance.client_seller_totals`; every hold carries the
+ * client's `clientFeeFor` on top of its price, earned at the release; a product sale pays
+ * `saleCommissionFor`. Each truncates exactly as SQL does (Decision #187), and no seeded payer or seller
+ * holds a negotiated rate. A team's
  * released escrow follows finance-model §5: 10% vault retention (`finance.split_rules.vault_bp`), the
  * remainder split by `contribution_agreements.percent_bp`, dust to the vault.
  *
@@ -43,7 +46,14 @@
  * check (`trg_journal_lines_balanced`) would refuse it at load.
  */
 
-import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
+import {
+	clientFeeFor,
+	PLATFORM_FEE_BP,
+	PRODUCT_COMMISSION_BP,
+	publishedFeeTerms,
+	saleCommissionFor,
+	stageFeeFor,
+} from "@projective/types/finance";
 import { PRODUCTS, SERVICES } from "./corpus.ts";
 import {
 	ago,
@@ -164,11 +174,6 @@ interface InboundPayment {
 	orderId: string | null;
 	/** What `charge.refunded` took back, all of it debited from the wallet (`record_charge_refunded`). */
 	refundedCents: number;
-}
-
-/** The platform fee through the SSOT's `platformFeeFor`, so a seeded sale and a live one are charged the same way. */
-function fee(amount: number): number {
-	return platformFeeFor(amount, PLATFORM_FEE_BP);
 }
 
 function priceMinorOf(item: { priceMinor?: number; price?: string }): number {
@@ -503,6 +508,30 @@ export function emitFinance(world: World): string {
 	const payoutSplitRows: string[][] = [];
 	const invoiceRows: string[][] = [];
 	const invoiceLineRows: string[][] = [];
+	/**
+	 * Each released escrow's commission and where it started in the brackets, worked out in release order
+	 * as `finance.fn_charge_escrow_fee` does, with what each client has released to each seller after it.
+	 */
+	const feeTerms = publishedFeeTerms("USD");
+	const releaseFees = new Map<string, { fee: number; position: number }>();
+	const pairTotals = new Map<string, { clientId: string; sellerId: string; total: number; daysAgo: number }>();
+	[...world.projects.values()]
+		.flatMap((p) => p.tickets.map((t) => ({ p, t, r: p.ticketsByKey.get(t.key)! })))
+		.filter(({ p, t, r }) => r.escrowId && t.payment === "released" && p.clientBusinessId)
+		.sort((a, b) => (b.t.releasedDaysAgo ?? 0) - (a.t.releasedDaysAgo ?? 0))
+		.forEach(({ p, t, r }) => {
+			const assignment = p.assignments.find((a) => a.stage === t.stage);
+			if (!assignment) return;
+			const payee = party(world, assignment.assignee);
+			const sellerId = payee.kind === "user" ? payee.persona.userId : payee.entity.entityId;
+			const amount = p.stages.find((s) => s.key === t.stage)!.priceCents;
+			const pair = pairTotals.get(`${p.clientBusinessId}:${sellerId}`) ??
+				{ clientId: p.clientBusinessId!, sellerId, total: 0, daysAgo: 0 };
+			releaseFees.set(r.escrowId!, { fee: stageFeeFor(amount, pair.total, feeTerms), position: pair.total });
+			pair.total += amount;
+			pair.daysAgo = t.releasedDaysAgo ?? 0;
+			pairTotals.set(`${p.clientBusinessId}:${sellerId}`, pair);
+		});
 	for (const p of world.projects.values()) {
 		for (const t of p.tickets) {
 			const r = p.ticketsByKey.get(t.key)!;
@@ -523,7 +552,9 @@ export function emitFinance(world: World): string {
 			const payeeType = payee.kind === "user" ? "freelancer" : "team";
 			const payeeId = payee.kind === "user" ? payee.persona.userId : payee.entity.entityId;
 			const released = t.payment === "released";
-			const platformFee = released ? fee(amount) : 0;
+			const charge = released ? releaseFees.get(r.escrowId)! : null;
+			const platformFee = charge?.fee ?? 0;
+			const clientFee = clientFeeFor(amount, "USD");
 			const fundedDaysAgo = t.fundedDaysAgo ?? t.claimedDaysAgo ?? 1;
 
 			escrowRows.push([
@@ -536,6 +567,10 @@ export function emitFinance(world: World): string {
 				String(amount),
 				String(platformFee),
 				"0",
+				String(clientFee),
+				released ? String(clientFee) : "NULL",
+				released ? String(amount) : "NULL",
+				charge ? String(charge.position) : "NULL",
 				"'USD'",
 				// `held` is what `fn_hold_ticket_escrow` writes and the only status `fn_release_ticket_escrow`
 				// releases; the column's `'funded'` default would leave a seeded escrow unreleasable.
@@ -547,7 +582,7 @@ export function emitFinance(world: World): string {
 			push(client.key, {
 				daysAgo: fundedDaysAgo,
 				direction: "debit",
-				amount,
+				amount: amount + clientFee,
 				reason: "escrow_hold",
 				refTable: "escrows",
 				refId: r.escrowId,
@@ -557,9 +592,12 @@ export function emitFinance(world: World): string {
 			if (released) {
 				const releasedDaysAgo = t.releasedDaysAgo ?? 0;
 				const payout = amount - platformFee;
-				// The fee leaves the escrow for the platform at the release (fn_release_ticket_escrow).
-				post(entryOf("escrows", r.escrowId, releasedDaysAgo), "escrow_liability", null, platformFee, 0);
-				post(entryOf("escrows", r.escrowId, releasedDaysAgo), "fee_revenue", null, 0, platformFee);
+				// Both fees leave the escrow for the platform at the release (fn_release_ticket_escrow, and
+				// tg_escrow_client_fee_exit for the client's).
+				for (const taken of [platformFee, clientFee]) {
+					post(entryOf("escrows", r.escrowId, releasedDaysAgo), "escrow_liability", null, taken, 0);
+					post(entryOf("escrows", r.escrowId, releasedDaysAgo), "fee_revenue", null, 0, taken);
+				}
 				if (payee.kind === "user") {
 					push(payee.persona.key, {
 						daysAgo: releasedDaysAgo,
@@ -600,11 +638,11 @@ export function emitFinance(world: World): string {
 				id(p.clientBusinessId),
 				id(payeeId),
 				"'per_stage'",
-				String(amount),
-				String(amount),
+				String(amount + clientFee),
+				String(amount + clientFee),
 				String(platformFee),
 				"0",
-				String(amount),
+				String(amount + clientFee),
 				"'USD'",
 				q(released ? "paid" : "issued"),
 				ahead(30 - fundedDaysAgo),
@@ -620,13 +658,24 @@ export function emitFinance(world: World): string {
 				String(amount),
 				"'USD'",
 			]);
+			if (clientFee > 0) {
+				invoiceLineRows.push([
+					id(uuidFor("invoice_line", `${invoiceId}:service_fee`)),
+					id(invoiceId),
+					"'service_fee'",
+					id(r.escrowId),
+					"'Projective service fee'",
+					String(clientFee),
+					"'USD'",
+				]);
+			}
 			if (platformFee > 0) {
 				invoiceLineRows.push([
 					id(uuidFor("invoice_line", `${invoiceId}:fee`)),
 					id(invoiceId),
 					"'platform_fee'",
 					id(r.escrowId),
-					"'Platform fee (5%) — deducted from the payee'",
+					"'Platform fee — deducted from the payee'",
 					String(-platformFee),
 					"'USD'",
 				]);
@@ -682,11 +731,15 @@ export function emitFinance(world: World): string {
 		/** What the product lines cost: the part of the order paid from the wallet. */
 		let productPaid = 0;
 		let feeTotal = 0;
+		let clientFeeTotal = 0;
 		o.items.forEach((corpusId, li) => {
 			const { item, principal, isService } = sellerOf(corpusId);
 			const price = priceMinorOf(item);
 			subtotal += price;
-			const lineFee = isService ? 0 : fee(price);
+			const lineFee = isService ? 0 : saleCommissionFor(price, "USD");
+			// The service fee the line's escrow would hold (Decision #764); a product carries none.
+			const lineClientFee = isService ? clientFeeFor(price, "USD") : 0;
+			clientFeeTotal += lineClientFee;
 			const service = isService ? SERVICES.find((s) => s.key === corpusId)! : null;
 			const itemType = !isService
 				? "digital_product"
@@ -729,8 +782,9 @@ export function emitFinance(world: World): string {
 				// The room is on a platform the seller actually offers, from their own schedule.
 				fulfilment === "session" ? q(sellerPlatform(principal)) : "NULL",
 				// The seller's commission, on the product lines only: an escrow line is charged at release.
-				isService ? "NULL" : String(PLATFORM_FEE_BP),
+				isService ? "NULL" : String(PRODUCT_COMMISSION_BP),
 				String(lineFee),
+				String(lineClientFee),
 				String(li),
 			]);
 
@@ -841,11 +895,12 @@ export function emitFinance(world: World): string {
 			"'USD'",
 			String(subtotal),
 			"0",
+			String(clientFeeTotal),
 			String(feeTotal),
 			String(PLATFORM_FEE_BP),
 			"'seller_deducted'",
-			String(subtotal),
-			String(subtotal),
+			String(subtotal + clientFeeTotal),
+			String(subtotal + clientFeeTotal),
 			"'stripe'",
 			q(
 				o.fromWallet
@@ -975,11 +1030,30 @@ export function emitFinance(world: World): string {
 				"amount_cents",
 				"platform_fee_cents",
 				"deadline_bonus_cents",
+				"client_fee_cents",
+				"client_fee_earned_cents",
+				"released_cents",
+				"fee_position_minor",
 				"currency",
 				"status",
 				"created_at",
 			],
 			escrowRows,
+		),
+	);
+	// What each client has released to each seller: where their next release starts in the brackets.
+	out.push(
+		insert(
+			"finance.client_seller_totals",
+			["client_id", "seller_id", "currency", "released_total_minor", "updated_at"],
+			[...pairTotals.values()].map((x) => [
+				id(x.clientId),
+				id(x.sellerId),
+				"'USD'",
+				String(x.total),
+				ago(x.daysAgo),
+			]),
+			"(client_id, seller_id, currency)",
 		),
 	);
 	// Each held escrow lets its ticket start: the moves into work run now, through the work gates.
@@ -1203,6 +1277,7 @@ export function emitFinance(world: World): string {
 				"currency",
 				"subtotal_minor",
 				"creator_discount_minor",
+				"client_fee_minor",
 				"platform_fee_minor",
 				"platform_fee_bp",
 				"platform_fee_mode",
@@ -1241,6 +1316,7 @@ export function emitFinance(world: World): string {
 				"conferencing_provider",
 				"platform_fee_bp",
 				"platform_fee_minor",
+				"client_fee_minor",
 				"position",
 			],
 			orderLineRows,

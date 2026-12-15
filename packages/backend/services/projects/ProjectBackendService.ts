@@ -3851,7 +3851,7 @@ export class ProjectBackendService {
 			});
 		}
 
-		const card = movedStubCard(current, input, Date.now());
+		const card = movedStubCard(current, input, Date.now(), page.viewerIsClient);
 		putTicketCard(owner, input.projectId, card);
 		invalidateProjects(actor);
 		return ok({ card }, { message: "Ticket moved." });

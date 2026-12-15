@@ -1559,7 +1559,14 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 							ariaLabel={boardTitle}
 						/>
 					)
-					: <TicketListView cards={visible} laneOf={(c) => laneLabel(c)} onOpen={openDetail} />}
+					: (
+						<TicketListView
+							cards={visible}
+							laneOf={(c) => laneLabel(c)}
+							onOpen={openDetail}
+							payer={access.value.isClient}
+						/>
+					)}
 			</div>
 
 			{

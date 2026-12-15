@@ -27,6 +27,7 @@ import {
 	paymentsFrames,
 } from "./demos/payments-model.ts";
 import { faqEntries } from "./faq.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { PROTECTION_COPY } from "../components/PaymentProtection.tsx";
 import { test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
@@ -80,11 +81,11 @@ const STALE_TIERS = /\b25%, 50%,? or 75%|\b25, 50 (or|and) 75\b/;
 
 test("no landing surface restates another tier set or a refund 'straight back'", () => {
 	const text = [
-		...paymentsFrames(500).flatMap((frame) => frame.lines),
+		...paymentsFrames(publishedFees()).flatMap((frame) => frame.lines),
 		...paymentsFrames(null).flatMap((frame) => frame.lines),
 		fairExitPrompt(),
 		...PROTECTION_COPY.points.map((point) => point.body),
-		...faqEntries(500).map((entry) => entry.answer),
+		...faqEntries(publishedFees()).map((entry) => entry.answer),
 		...faqEntries(null).map((entry) => entry.answer),
 	];
 	for (const line of text) {
@@ -94,7 +95,7 @@ test("no landing surface restates another tier set or a refund 'straight back'",
 	const protection = PROTECTION_COPY.points.find((point) => point.title === "A fair way out");
 	assert(protection?.body.includes(tierList()), "the section names every tier");
 	assert(protection?.body.includes(contestWindowPhrase().replace(/^the /, "")));
-	const faq = faqEntries(500).find((entry) => entry.id === "fair-exit");
+	const faq = faqEntries(publishedFees()).find((entry) => entry.id === "fair-exit");
 	assert(faq?.answer.includes(tierList()), "the FAQ names every tier");
 	assert(faq?.answer.includes(contestWindowPhrase().replace(/^the /, "")));
 });

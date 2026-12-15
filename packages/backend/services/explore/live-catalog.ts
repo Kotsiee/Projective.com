@@ -14,6 +14,7 @@ import {
 import { workloadPercent } from "../workspace/mappers.ts";
 import {
 	type ArticleItem,
+	BlueprintStageSchema,
 	type DiscoveryEntityKind,
 	displayPrice,
 	type DualRating,
@@ -23,10 +24,12 @@ import {
 	listingCardItem,
 	type ListingCardSource,
 	type MessageTarget,
+	parseStoredList,
 	type ProductItem,
 	type ProfileItem,
 	type ProjectItem,
 	type RankingWeightRow,
+	serviceBuyerPrice,
 	type ServiceItem,
 	type ServiceType,
 	type SkillRef,
@@ -1902,6 +1905,11 @@ function assembleCatalog(input: Inputs): Catalog {
 					},
 					metrics: { avgRating: num(bp.rating_average), ratingCount: bp.rating_count ?? 0 },
 					tieredIntensity: bp.allow_tiered_intensity === true,
+					milestonePrices: bp.delivery_model === "one_off"
+						? parseStoredList(BlueprintStageSchema, bp.stage_template).map((s) =>
+							s.priceCents ?? null
+						)
+						: undefined,
 					perHour: bp.pricing_unit === "per_hour",
 				} satisfies ListingCardSource,
 			);
@@ -1913,11 +1921,10 @@ function assembleCatalog(input: Inputs): Catalog {
 			listingIdById.set(item.id, l.id);
 			listingTermsById.set(item.id, termsOf(l));
 			publicationById.set(item.id, { status: l.status, updatedAt: l.updated_at });
-			const unit = serviceType === "Pipeline"
-				? item.ticketPrice
-				: serviceType === "Session" || serviceType === "Group Session"
-				? item.sessionPrice
-				: major(l.amount_cents, l.currency);
+			// The owner's "From" floor is read by buyers, so each service counts at the total its card starts at;
+			// a Pipeline at its Standard ticket, the tier an untiered one is sold at.
+			const price = serviceBuyerPrice({ ...item, tieredIntensity: false });
+			const unit = price ? major(price.from.minor, l.currency) : undefined;
 			if (unit !== undefined) {
 				const list = servicePricesByOwner.get(ownerKey) ?? [];
 				list.push(unit);

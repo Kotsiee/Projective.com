@@ -5,6 +5,7 @@ import { Drawer } from "@projective/ui/feedback";
 import { type Option, SelectButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
+import { clientFeeRule } from "@projective/types/finance/fee-label";
 import { useMediaQuery } from "@projective/ui/navigation";
 import {
 	CONTEXT_PANEL_INFLOW_QUERY,
@@ -15,9 +16,10 @@ import { setupDraft } from "../core/setup-store.ts";
 import { contractLabelOf, ESCROW_GOVERNS_NOTE } from "../core/contract-terms.ts";
 import { ContractPreviewDialog } from "../components/setup/ContractPreviewDialog.tsx";
 import {
+	commissionLabel,
+	commissionWords,
 	type EscrowPreview,
 	escrowPreviewOf,
-	feeRateLabel,
 	fundingLine,
 	LIVE_PANEL_ID,
 	type PreviewSide,
@@ -34,9 +36,10 @@ import {
  * It reads the setup draft the body island edits, so every keystroke in the form redraws it: the
  * engagement's identity, each stage in execution order with when its money is held, and what the
  * payee is released. The figures are `escrow-preview-model.ts`'s, which is finance-model.md's
- * arithmetic: the client funds the price with nothing added, the payee is released it less a flat,
- * truncated 5%. A team's internal split is the team's own rule, so this panel states that it applies
- * and never invents one.
+ * arithmetic: the client's side is the price with their service fee in it, broken out beneath; the
+ * payee's is the price, the commission a freelancer new to this client pays on it, and what they
+ * receive. A team's internal split is the team's own rule, so this panel states that it applies and
+ * never invents one.
  *
  * It is a view, not a second form: nothing here edits the configuration. The Client ⇄ Freelancer
  * switch changes only which side of the money is drawn, and View terms opens the agreement preview
@@ -92,8 +95,8 @@ function Snapshot({ preview, view }: { preview: EscrowPreview; view: PreviewSide
 	].filter(Boolean).join(" · ");
 	const buyer = view === "buyer";
 	const caption = preview.perTicket
-		? (buyer ? "Per ticket, across every stage" : "Net per ticket, after the fee")
-		: (buyer ? "Total across every stage" : "Net across every stage, after the fee");
+		? (buyer ? "Per ticket, across every stage" : "Net per ticket, after commission")
+		: (buyer ? "Total across every stage" : "Net across every stage, after commission");
 
 	return (
 		<div class="psu-live__snapshot">
@@ -116,6 +119,7 @@ function Snapshot({ preview, view }: { preview: EscrowPreview; view: PreviewSide
 							size="figure"
 						/>
 					)}
+				{buyer && <FeeInside minor={preview.clientFeeTotalCents} currency={preview.currency} />}
 			</div>
 		</div>
 	);
@@ -141,12 +145,14 @@ function Step(
 					</span>
 					<span class="psu-live-step__figure">
 						<Figure
-							minor={view === "buyer" ? stage.priceCents : stage.netCents}
+							minor={view === "buyer" ? stage.buyerCents : stage.netCents}
 							currency={preview.currency}
 						/>
 					</span>
 				</div>
 				<p class="psu-live-step__meta">{meta}</p>
+				{view === "buyer" && <FeeInside minor={stage.clientFeeCents} currency={preview.currency} />}
+				{stage.belowMinimum && <p class="psu-live-step__meta">{stage.belowMinimum}</p>}
 				{view === "earner" && stage.priceCents !== null && (
 					<p class="psu-live-step__breakdown">
 						<MoneyView minor={stage.priceCents} currency={preview.currency} exact size="micro" />
@@ -159,11 +165,25 @@ function Step(
 							size="micro"
 							tone="fee"
 						/>
-						<span>{feeRateLabel(preview.feeBp)} fee on approval</span>
+						<span>{commissionLabel(stage.feeBp)}</span>
 					</p>
 				)}
 			</div>
 		</li>
+	);
+}
+
+/** The client's service fee inside the figure above it; nothing while there is none to state. */
+function FeeInside(
+	{ minor, currency }: { minor: number | null; currency: string },
+): JSX.Element | null {
+	if (minor === null || minor <= 0) return null;
+	return (
+		<p class="psu-live-step__breakdown">
+			<span>includes</span>
+			<MoneyView minor={minor} currency={currency} exact size="micro" tone="fee" />
+			<span>service fee</span>
+		</p>
 	);
 }
 
@@ -176,8 +196,10 @@ function StartLine({ preview, view }: { preview: EscrowPreview; view: PreviewSid
 					<span class="psu-live__label">Held before work starts</span>
 					<Figure minor={preview.startCents} currency={preview.currency} size="key" />
 				</div>
+				<FeeInside minor={preview.startClientFeeCents} currency={preview.currency} />
 				<p class="psu-live__note">
-					No fee is added when you fund. Card processing is covered by Projective.
+					The service fee is{" "}
+					{clientFeeRule(preview.currency)}. Card processing is covered by Projective.
 				</p>
 			</div>
 		);
@@ -189,9 +211,9 @@ function StartLine({ preview, view }: { preview: EscrowPreview; view: PreviewSid
 				<Figure minor={preview.startNetCents} currency={preview.currency} size="key" />
 			</div>
 			<p class="psu-live__note">
-				Each stage is released when its work is approved, less the {feeRateLabel(preview.feeBp)}
-				{" "}
-				fee. The fee never changes with your Standing.
+				Each stage is released when its work is approved, less commission:{" "}
+				{commissionWords(preview.currency, "the same client releases")}. Shown for a freelancer new
+				to this client, taking every stage in order.
 			</p>
 		</div>
 	);

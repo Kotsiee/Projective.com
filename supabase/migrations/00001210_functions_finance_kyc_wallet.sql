@@ -1135,12 +1135,13 @@ only; an enterprise answers members only. The avatar is named only while its fil
 uploaded and not deleted. NULL when there is nothing the caller may know. The shape is identical for
 every kind.';
 
--- The owner a basket or checkout is scoped to, with the platform fee rate a payment from it is charged
--- (finance.fn_effective_platform_fee_bp: the payer's rate place_wallet_order stamps on the order and an
--- escrow release charges; a product line pays its seller's commission instead, Decision #337 ruling
--- M1) — told only to a caller who can see that owner's finances, since a negotiated rate is a
--- commercial term. plpgsql, not sql: the resolver is declared in a later file (00001220), and a sql
--- body is validated at CREATE.
+-- The owner a basket or checkout is scoped to, with the stage commission's headline rate for a payment
+-- from it (finance.fn_effective_platform_fee_bp: the payer's negotiated rate, else the first bracket's,
+-- which place_wallet_order stamps on the order; the seller pays it at release, by the brackets of
+-- Decision #764; a product line pays its seller's commission instead, Decision #337 ruling M1) — told
+-- only to a caller who can see that owner's finances, since a negotiated rate is a commercial term.
+-- plpgsql, not sql: the resolver is declared in a later file (00001220), and a sql body is validated at
+-- CREATE.
 CREATE OR REPLACE FUNCTION finance.get_purchase_owner(p_owner_type text, p_owner_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1167,9 +1168,9 @@ $$;
 
 COMMENT ON FUNCTION finance.get_purchase_owner(text, uuid) IS
 'One purchase owner''s checkout identity for the signed-in caller (see fn_purchase_owner_json), plus
-`platform_fee_bp`: the effective platform fee rate a payment from this owner is charged
-(fn_effective_platform_fee_bp), or NULL when the caller cannot see the owner''s finances. NULL for an
-anonymous caller.';
+`platform_fee_bp`: the stage commission''s headline rate for a payment from this owner, paid by the seller
+(fn_effective_platform_fee_bp: negotiated, else the first bracket''s), or NULL when the caller cannot see
+the owner''s finances. NULL for an anonymous caller.';
 
 -- Every identity the caller may buy or bill as: themselves first, then each team, business and
 -- enterprise they own or are an ACTIVE member of. The Details step's billing-identity switcher and
@@ -1746,7 +1747,7 @@ BEGIN
     IF NOT FOUND THEN
         RETURN NULL;
     END IF;
-    v_charge := GREATEST(v_line.line_total_minor - v_line.promo_discount_minor, 0);
+    v_charge := GREATEST(v_line.line_total_minor - v_line.promo_discount_minor, 0) + v_line.client_fee_minor;
     IF v_line.status <> 'confirmed'::finance.order_status OR v_charge = 0 THEN
         RETURN v_line.id;
     END IF;
@@ -1905,20 +1906,25 @@ and KYB verification (PK403 kyb_required).';
 --     that wallet, finance.fn_execute_fx_quote converts it into the account's wallet in the order's
 --     currency, every escrow the order holds is stamped with the conversion (finance.fn_stamp_escrow_fx)
 --     and the order names it. An expired quote is honoured only for a card payment started on it.
---   * A digital product pays its SELLER's marketplace commission (Decision #337, ruling M1):
---     finance.fn_effective_commission_bp for the line's owning team, else its owning person — a
---     negotiated rate, else their Standing rung's (8% → 6.5%, finance.standing_commission_tiers). It
+--   * A digital product pays its SELLER's marketplace commission (Decisions #337 ruling M1, #764):
+--     finance.fn_sale_commission_minor for the line's owning team, else its owning person — a
+--     negotiated rate, else 8% at every Standing, and at least `min_platform_fee_minor`. It
 --     is charged per line on what was actually paid for that line (after a seller-funded promo share;
 --     a platform-funded share is the platform's cost, so the line before it, #485 (a)), truncated
 --     to the minor unit, deducted from the seller's credit, and recorded on the order line with its
---     rate; the order's `platform_fee_minor` is their sum. The fee is retained (debited from the
+--     rate; the order's `platform_fee_minor` is their sum. A buyer pays no service fee on a product. The fee is retained (debited from the
 --     buyer, not credited to a seller); the platform's own Fee Collection wallet is not materialised
 --     yet (#54(i)).
---   * An escrow line (a ticket, a paid revision, a seat, a session) is charged no fee here. Its fee is
---     the PAYER's effective rate (finance.fn_effective_platform_fee_bp for the basket owner: an active
---     negotiated rate, else `security.platform_params.platform_fee_bp`, 500 = 5%, Decision #2), which
---     an escrow release charges through fn_escrow_fee_bp (Decision #187). The order records that
---     rate as its `platform_fee_bp`.
+--   * An escrow line (a ticket, a paid revision, a service, a seat, a session, a paid call) charges its
+--     seller nothing here: the commission is worked out when the escrow releases, by the brackets this
+--     client has reached with that seller (finance.fn_charge_escrow_fee, Decision #764). The order
+--     records the headline rate (finance.fn_effective_platform_fee_bp) as its `platform_fee_bp`.
+--   * The client's service fee (Decision #764) is added to every escrow line: 3.5% of each price held,
+--     capped per escrow, never on a deadline bonus (finance.fn_client_fee_minor). Each door holds it
+--     inside the escrow it funds, the line and the order record it (`client_fee_minor`), and it is part
+--     of `p_expected_minor`, a quote and the spend gate's count. `p_units` and `subtotal_minor` stay
+--     prices. What the doors held must come to exactly what the lines add up to, or the order refuses
+--     (PC409 `price_changed`).
 --   * A sale credits the seller through the pending window (finance.fn_wallet_credit_pending, keyed to
 --     the order): it reaches their Available balance `pending_release_days` later (Decision #191).
 --   * A product minted from a client's grant (catalogue.sale_requests, MARKETPLACE SC7, Decision #493
@@ -2012,6 +2018,11 @@ DECLARE
     v_royalty_id uuid;
     v_manifest jsonb;
     v_escrow_total bigint := 0;
+    -- The client's service fee: this line's, the order's, and what the account's escrows opened in this
+    -- transaction came to before the lines were settled (the order's own are the difference).
+    v_line_fee bigint := 0;
+    v_client_fee bigint := 0;
+    v_held_before bigint;
     v_rev record;
     v_seat record;
     v_seat_unit bigint;
@@ -2130,10 +2141,13 @@ BEGIN
                tk.title AS ticket_title, ts.id AS ticket_stage_id,
                CASE WHEN bi.ticket_id IS NOT NULL THEN projects.fn_ticket_stage_fundable(tk.id, ts.id) END
                    AS ticket_stage_refusal,
-               -- The whole hold the line pays: the price there and its deadline bonus (FBP DB13).
+               -- What the line is priced at: the price there and its deadline bonus (FBP DB13). The client's
+               -- service fee is held beside it.
                projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts)
                  + projects.fn_ticket_stage_bonus(tk.id, ts.id,
                        projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts)) AS ticket_price,
+               projects.fn_ticket_stage_client_fee(tk.id,
+                   projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts)) AS ticket_client_fee,
                pr.currency AS project_currency, pr.client_business_id,
                COALESCE(pr.client_user_id, pr.owner_user_id) AS project_owner,
                bi.seats, bi.metadata, bi.scheduled_at, bi.timezone
@@ -2178,8 +2192,10 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := finance.fn_client_fee_minor(v_rev.price_cents, v_currency);
             v_subtotal := v_subtotal + v_rev.price_cents;
-            v_escrow_total := v_escrow_total + v_rev.price_cents;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_rev.price_cents + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2187,6 +2203,7 @@ BEGIN
                 'title', v_line.title,
                 'quantity', 1,
                 'gross', v_rev.price_cents,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'revision_id', v_line.item_id
             );
@@ -2283,8 +2300,10 @@ BEGIN
                     RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                         USING ERRCODE = 'PC409';
                 END IF;
+                v_line_fee := finance.fn_client_fee_minor(v_offer.price_cents, v_currency);
                 v_subtotal := v_subtotal + v_offer.price_cents + v_scoped_bonus;
-                v_escrow_total := v_escrow_total + v_offer.price_cents + v_scoped_bonus;
+                v_client_fee := v_client_fee + v_line_fee;
+                v_escrow_total := v_escrow_total + v_offer.price_cents + v_scoped_bonus + v_line_fee;
                 v_lines := v_lines || pg_catalog.jsonb_build_object(
                     'id', v_line.id,
                     'item_id', v_line.item_id,
@@ -2292,6 +2311,7 @@ BEGIN
                     'title', v_line.title,
                     'quantity', 1,
                     'gross', v_offer.price_cents + v_scoped_bonus,
+                    'client_fee', v_line_fee,
                     'creator', 0,
                     'scoped', true,
                     'brief', v_offer_terms ->> 'brief',
@@ -2356,8 +2376,11 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := COALESCE(marketplace.fn_scoped_service_client_fee(
+                v_line.item_id, v_line.metadata ->> 'fundingScope' = 'whole_project'), 0);
             v_subtotal := v_subtotal + v_scoped_price;
-            v_escrow_total := v_escrow_total + v_scoped_price;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_scoped_price + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2365,6 +2388,7 @@ BEGIN
                 'title', v_line.title,
                 'quantity', 1,
                 'gross', v_scoped_price,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'scoped', true,
                 'brief', v_line.metadata ->> 'requirements',
@@ -2410,8 +2434,10 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := v_line.ticket_client_fee;
             v_subtotal := v_subtotal + v_line.ticket_price;
-            v_escrow_total := v_escrow_total + v_line.ticket_price;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_line.ticket_price + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2419,6 +2445,7 @@ BEGIN
                 'title', COALESCE(v_line.ticket_title, v_line.title),
                 'quantity', 1,
                 'gross', v_line.ticket_price,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'ticket_id', v_line.ticket_id,
                 'stage_id', v_line.ticket_stage_id
@@ -2473,8 +2500,10 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := finance.fn_client_fee_minor(v_seat_unit, v_currency);
             v_subtotal := v_subtotal + v_seat_unit;
-            v_escrow_total := v_escrow_total + v_seat_unit;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_seat_unit + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2482,6 +2511,7 @@ BEGIN
                 'title', v_line.title,
                 'quantity', 1,
                 'gross', v_seat_unit,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'hold_id', v_seat.hold_id,
                 'seats', v_seat.hold_seats,
@@ -2528,8 +2558,10 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := finance.fn_client_fee_minor(v_call_fee.fee_amount_minor, v_currency);
             v_subtotal := v_subtotal + v_call_fee.fee_amount_minor;
-            v_escrow_total := v_escrow_total + v_call_fee.fee_amount_minor;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_call_fee.fee_amount_minor + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2537,6 +2569,7 @@ BEGIN
                 'title', v_line.title,
                 'quantity', 1,
                 'gross', v_call_fee.fee_amount_minor,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'call_fee', v_call_fee.fee_amount_minor,
                 'scheduled_at', v_line.scheduled_at,
@@ -2598,8 +2631,11 @@ BEGIN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                     USING ERRCODE = 'PC409';
             END IF;
+            v_line_fee := projects.fn_sittings_client_fee(v_sess.session_price, v_sess.pricing_unit,
+                COALESCE(v_sess.session_minutes, 60), v_sess.session_plan, v_sess_count, v_currency);
             v_subtotal := v_subtotal + v_sess_unit;
-            v_escrow_total := v_escrow_total + v_sess_unit;
+            v_client_fee := v_client_fee + v_line_fee;
+            v_escrow_total := v_escrow_total + v_sess_unit + v_line_fee;
             v_lines := v_lines || pg_catalog.jsonb_build_object(
                 'id', v_line.id,
                 'item_id', v_line.item_id,
@@ -2607,6 +2643,7 @@ BEGIN
                 'title', v_line.title,
                 'quantity', 1,
                 'gross', v_sess_unit,
+                'client_fee', v_line_fee,
                 'creator', 0,
                 'session_unit', v_sess.session_price,
                 'session_count', v_sess_count,
@@ -2754,7 +2791,7 @@ BEGIN
         END IF;
     END IF;
 
-    v_net := v_subtotal - v_creator - v_promo_minor;
+    v_net := v_subtotal - v_creator - v_promo_minor + v_client_fee;
     -- Tax (Decision #490, CK4): while `tax_collection_enabled` is on, the calculation sent must be the one
     -- the checkout service recorded for THIS basket and account (finance.record_tax_calculation), unused
     -- and unexpired, and the tax comes from that record, never from the caller. Once the lines are
@@ -2866,25 +2903,32 @@ BEGIN
 
     INSERT INTO finance.orders (
         id, reference, status, placed_at, owner_type, owner_id, basket_id, currency, subtotal_minor,
-        creator_discount_minor, promo_discount_minor, platform_fee_minor, platform_fee_bp,
+        creator_discount_minor, promo_discount_minor, client_fee_minor, platform_fee_minor, platform_fee_bp,
         platform_fee_mode, tax_minor, processing_contribution_minor, total_minor, charged_minor,
         payment_provider, payment_method_label, idempotency_key, promo_code, fx_conversion_id,
         tax_jurisdiction, tax_calculation_ref, buyer_tax_id
     ) VALUES (
         v_order_id, v_reference, 'confirmed', pg_catalog.now(), v_basket.owner_type, v_basket.owner_id,
-        v_basket.id, v_currency, v_subtotal, v_creator, v_promo_minor, 0, v_fee_bp, 'seller_deducted', v_tax,
+        v_basket.id, v_currency, v_subtotal, v_creator, v_promo_minor, v_client_fee, 0, v_fee_bp,
+        'seller_deducted', v_tax,
         0, v_total, v_total, 'wallet', 'Projective wallet', p_idempotency_key,
         CASE WHEN v_promo_minor > 0 THEN v_promo.code END, v_conv.id,
         v_calc.jurisdiction, v_calc.calculation_ref, v_calc.buyer_tax_id
     );
 
-    -- The products and the tax are paid here; each ticket line's share leaves the wallet as its escrow
-    -- hold below. The tax is the platform's to remit, never a seller's: it stays out of every credit and
+    -- The products and the tax are paid here; each escrow line's share, the client's service fee in it,
+    -- leaves the wallet as its escrow hold below. The tax is the platform's to remit, never a seller's: it stays out of every credit and
     -- is held as the `tax_payable` term of finance.v_conservation_identity (Decision #490 (B)).
     IF v_total - v_escrow_total > 0 THEN
         PERFORM finance.fn_wallet_debit (v_wallet.owner_id, v_wallet.owner_type, v_currency,
             v_total - v_escrow_total, 'order_payment', 'orders', v_order_id);
     END IF;
+
+    SELECT COALESCE(pg_catalog.sum(e.hold_total_cents), 0) INTO v_held_before
+      FROM finance.escrows e
+     WHERE (e.payer_business_id = v_basket.owner_id OR e.payer_user_id = v_basket.owner_id)
+       AND COALESCE(e.payer_business_id, e.payer_user_id) = v_basket.owner_id
+       AND e.created_at = pg_catalog.now() AND e.currency = v_currency;
 
     -- Each line: its share of the promo (the covered lines only, pro rata by what each costs after
     -- creator discounts, the remainder on the last covered line so the shares sum exactly), its
@@ -2942,7 +2986,8 @@ BEGIN
                 COALESCE((v_line.l ->> 'deadline_bonus')::boolean, false),
                 CASE WHEN v_basket.owner_type = 'business' THEN v_basket.owner_id END
             );
-            IF (v_bought ->> 'amount_cents')::bigint IS DISTINCT FROM (v_line.l ->> 'gross')::bigint THEN
+            IF (v_bought ->> 'amount_cents')::bigint
+               IS DISTINCT FROM (v_line.l ->> 'gross')::bigint + (v_line.l ->> 'client_fee')::bigint THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.l ->> 'title'
                     USING ERRCODE = 'PC409';
             END IF;
@@ -3079,9 +3124,9 @@ BEGIN
              ORDER BY (w.owner_type = 'freelancer') DESC LIMIT 1;
             v_seller_type := COALESCE(v_seller_type, 'freelancer');
         END IF;
-        -- The seller's own rate, so two sellers in one basket each pay theirs.
+        -- The seller's own rate, so two sellers in one basket each pay theirs, and the sale's minimum.
         v_line_bp := finance.fn_effective_commission_bp (v_seller_type, v_seller_id);
-        v_fee := (GREATEST(v_paid, 0) * v_line_bp) / 10000;
+        v_fee := finance.fn_sale_commission_minor (v_seller_type, v_seller_id, v_paid, v_currency);
         v_fee_total := v_fee_total + v_fee;
         -- A seller with no wallet in this currency gets one first: the pending credit refuses a missing
         -- wallet (PW404), which would refuse the buyer's whole order.
@@ -3165,6 +3210,23 @@ BEGIN
          WHERE id = (v_line.l ->> 'id')::uuid;
     END LOOP;
 
+    -- The client's service fee each line paid, and the order's own proof of it: the escrows the lines
+    -- opened hold exactly what the buyer was shown for them. A price, a bonus or a fee that moved between
+    -- the pricing above and a hold rolls the whole order back.
+    UPDATE finance.order_lines ol
+       SET client_fee_minor = (x.l ->> 'client_fee')::bigint
+      FROM pg_catalog.jsonb_array_elements(v_lines) AS x(l)
+     WHERE ol.order_id = v_order_id AND ol.basket_item_id = (x.l ->> 'id')::uuid
+       AND COALESCE((x.l ->> 'client_fee')::bigint, 0) > 0;
+    IF (SELECT COALESCE(pg_catalog.sum(e.hold_total_cents), 0) FROM finance.escrows e
+         WHERE (e.payer_business_id = v_basket.owner_id OR e.payer_user_id = v_basket.owner_id)
+           AND COALESCE(e.payer_business_id, e.payer_user_id) = v_basket.owner_id
+           AND e.created_at = pg_catalog.now() AND e.currency = v_currency) - v_held_before
+       IS DISTINCT FROM v_escrow_total THEN
+        RAISE EXCEPTION 'price_changed: The total changed while you were paying — review it and try again'
+            USING ERRCODE = 'PC409';
+    END IF;
+
     -- Each paid line the platform collects on is what the calculation was made on: the same lines, each
     -- at what the buyer paid for it. Anything else is a basket that moved since the preview (or a page
     -- that sent no calculation), and the whole order rolls back.
@@ -3234,9 +3296,10 @@ COMMENT ON FUNCTION finance.place_wallet_order(uuid, uuid[], text, jsonb, text, 
 'Pay for the submitted basket lines from the caller''s Projective wallet, atomically: re-price every
 line from the catalogue against the unit price the buyer was shown, re-validate the promo code they saw
 applied (none sent → none applied), debit the wallet, credit each seller net of their own marketplace
-commission (fn_effective_commission_bp, truncated, recorded on the line with its rate; Decision #337
-ruling M1), write the order (platform_fee_minor the lines'' sum, platform_fee_bp the payer''s rate, which
-escrow lines are charged at release) and its lines, each digital product''s line with its
+commission (fn_sale_commission_minor: 8%, at least min_platform_fee_minor, truncated, recorded on the line
+with its rate; Decisions #337 ruling M1, #764), write the order (platform_fee_minor the lines'' sum,
+platform_fee_bp the stage commission''s headline rate; client_fee_minor the service fee held with its
+escrow lines and part of the total, Decision #764) and its lines, each digital product''s line with its
 catalogue.entitlements row (the newest frozen version, held by the order''s owner; Decision #488),
 consume the basket lines. Digital products, and one-ticket project lines
 (Decision #166), which settle by holding that ticket''s escrow (projects.fund_ticket) instead of a
@@ -3273,7 +3336,8 @@ attempt key, or a line''s intake answers malformed or over 32 KB.';
 -- with, so a previewed commission is the charged one — and what their product sales of the last twelve
 -- months paid, read from the fee recorded on each order line, never recomputed. Per currency, because
 -- adding currencies together is a conversion this read does not make. `at_next_minor` prices the same
--- lines at the next rung's tier rate, truncated per line as a sale is charged; NULL at the top rung. A
+-- lines at the next rung's tier rate, truncated per line as a sale is charged; NULL at the top rung and
+-- while the next rung is no cheaper, which is every rung since the commission went flat (#764). A
 -- line counts while its order stands (not refunded or cancelled) and belongs to its product's owner,
 -- the rule the fee itself follows. A person answers about themselves (`user` or `freelancer`, one
 -- Standing), a team to its active members. plpgsql, not sql: the resolvers live in a later file
@@ -3304,7 +3368,8 @@ BEGIN
     v_level := finance.fn_subject_standing_level (p_subject_type, p_subject_id);
     SELECT t.marketplace_commission_bp INTO v_next
       FROM finance.standing_commission_tiers t
-     WHERE t.level = v_level + 1;
+     WHERE t.level = v_level + 1
+       AND t.marketplace_commission_bp < finance.fn_effective_commission_bp (p_subject_type, p_subject_id);
 
     RETURN pg_catalog.jsonb_build_object(
         'commission_bp', finance.fn_effective_commission_bp (p_subject_type, p_subject_id),
@@ -3348,7 +3413,8 @@ $$;
 COMMENT ON FUNCTION finance.get_seller_commission(text, uuid) IS
 'The seller''s marketplace commission (Decision #337, ruling M1), for the seller themselves or a member
 of the selling team: `commission_bp` (fn_effective_commission_bp, the rate place_wallet_order charges
-their next sale), `level`, `next_commission_bp` (the next rung''s tier rate, NULL at the top), `since`,
+their next sale), `level`, `next_commission_bp` (the next rung''s tier rate, NULL at the top or when it
+is no cheaper), `since`,
 and `currencies`: per currency over the last twelve months, `lines`, `paid_minor` (what buyers paid for
 those lines), `fee_minor` (the commission recorded on them) and `at_next_minor` (the same lines at
 `next_commission_bp`, truncated per line; NULL at the top). Only lines with a recorded rate count.
@@ -3967,18 +4033,22 @@ $$;
 
 -- What the team's NEXT release will pay, by the same plan the release runs (fn_team_split_plan). The
 -- honest gross is the team's oldest escrow still held; a team with none has no projection (`gross`
--- NULL) rather than an invented one. The fee is that escrow's payer's rate (fn_escrow_fee_bp), the one
--- the release will charge, truncated as the release truncates (Decision #187).
+-- NULL) rather than an invented one. The fee is the one its release would charge now: that client's
+-- terms, from what they have released to the team so far (finance.fn_fee_terms, fn_fee_position,
+-- Decision #764), truncated as the release truncates (Decision #187).
 --
--- With `p_gross_minor` (1 … 10^12 minor units) it prices a release of THAT size instead — the Payouts
--- module's Preview: the platform's standard fee rate (no payer, so no negotiated rate), truncated the
--- same way, then the team's stored rule and stakes through the same plan. Either answer carries the
--- active rule's `finder_bp` beside the plan, so every cut can be labelled with its rate.
+-- With `p_gross_minor` (1 … 10^12 minor units of `p_currency`, the team's default currency when NULL) it
+-- prices a release of THAT size instead — the Payouts module's Preview: the published brackets from the
+-- start, as a new client's first release pays, then the team's stored rule and stakes through the same
+-- plan. `fee_bp` is the one rate charged, NULL when the amount spans two brackets or pays the minimum.
+-- Either answer carries the active rule's `finder_bp` beside the plan, so every cut can be labelled.
 --
 -- Either answer exposes the split rule (the vault and finder cuts, the finder) and every stake, which
 -- Decision #233 (b) answers only to a `manage_finances` holder — the detail's payout block, which calls
 -- this, is built for nobody else — so a member without it is refused (`42501 payout:`).
-CREATE OR REPLACE FUNCTION finance.preview_team_split(p_team_id uuid, p_gross_minor bigint DEFAULT NULL)
+CREATE OR REPLACE FUNCTION finance.preview_team_split(
+    p_team_id uuid, p_gross_minor bigint DEFAULT NULL, p_currency text DEFAULT NULL
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
@@ -3987,7 +4057,9 @@ SET search_path = ''
 AS $$
 DECLARE
     v_escrow record;
-    v_fee_bp integer;
+    v_terms jsonb;
+    v_position bigint := 0;
+    v_currency text;
     v_fee bigint;
     v_payout bigint;
     v_finder_bp integer;
@@ -4009,15 +4081,22 @@ BEGIN
             RAISE EXCEPTION USING ERRCODE = '22023',
                 MESSAGE = 'gross_minor: preview an amount from 1 to 1000000000000 minor units';
         END IF;
-        v_fee_bp := finance.fn_escrow_fee_bp(NULL, NULL);
-        v_fee := (p_gross_minor * v_fee_bp) / 10000;
+        v_currency := pg_catalog.upper(COALESCE(NULLIF(pg_catalog.btrim(p_currency), ''),
+            (SELECT w.currency FROM finance.wallets w
+              WHERE w.owner_type = 'team' AND w.owner_id = p_team_id
+              ORDER BY w.balance_cents DESC, w.created_at, w.id LIMIT 1), 'GBP'));
+        IF v_currency !~ '^[A-Z]{3}$' THEN
+            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'currency: a currency is three letters';
+        END IF;
+        v_terms := finance.fn_fee_terms(NULL, NULL, v_currency);
+        v_fee := finance.fn_stage_fee_minor(p_gross_minor, 0, v_terms);
         v_payout := GREATEST(p_gross_minor - v_fee, 0);
         RETURN jsonb_build_object(
             'escrow_id', NULL,
             'gross_minor', p_gross_minor,
-            'currency', NULL,
+            'currency', v_currency,
             'fee_minor', v_fee,
-            'fee_bp', v_fee_bp,
+            'fee_bp', finance.fn_stage_fee_bp(p_gross_minor, 0, v_terms),
             'finder_bp', v_finder_bp,
             'plan', finance.fn_team_split_plan(p_team_id, v_payout)
         );
@@ -4033,15 +4112,17 @@ BEGIN
         RETURN jsonb_build_object('gross_minor', NULL, 'currency', NULL, 'fee_minor', NULL, 'fee_bp', NULL,
             'finder_bp', v_finder_bp, 'plan', finance.fn_team_split_plan(p_team_id, 0));
     END IF;
-    v_fee_bp := finance.fn_escrow_fee_bp(v_escrow.payer_business_id, v_escrow.payer_user_id);
-    v_fee := (v_escrow.amount_cents * v_fee_bp) / 10000;
+    v_terms := finance.fn_fee_terms(v_escrow.payer_business_id, v_escrow.payer_user_id, v_escrow.currency);
+    v_position := finance.fn_fee_position(COALESCE(v_escrow.payer_business_id, v_escrow.payer_user_id),
+        p_team_id, v_escrow.currency);
+    v_fee := finance.fn_stage_fee_minor(v_escrow.amount_cents, v_position, v_terms);
     v_payout := GREATEST(v_escrow.amount_cents + v_escrow.bonus - v_fee, 0);
     RETURN jsonb_build_object(
         'escrow_id', v_escrow.id,
         'gross_minor', v_escrow.amount_cents + v_escrow.bonus,
         'currency', v_escrow.currency,
         'fee_minor', v_fee,
-        'fee_bp', v_fee_bp,
+        'fee_bp', finance.fn_stage_fee_bp(v_escrow.amount_cents, v_position, v_terms),
         'finder_bp', v_finder_bp,
         'plan', finance.fn_team_split_plan(p_team_id, v_payout)
     );

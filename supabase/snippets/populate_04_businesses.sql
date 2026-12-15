@@ -272,9 +272,13 @@ LANGUAGE sql STABLE AS $$
       FROM (SELECT (now() AT TIME ZONE 'UTC') - interval '6 days' AS d) x
 $$;
 
-/** The 5% fee, floored, as `platformFeeFor` and every SQL fee path do. */
-CREATE OR REPLACE FUNCTION pg_temp.b4_fee(p_amount bigint) RETURNS bigint
-LANGUAGE sql IMMUTABLE AS $$ SELECT (p_amount * 500 / 10000)::bigint $$;
+/** Who sells a product, as the checkout names them: its team, else its owner. */
+CREATE OR REPLACE FUNCTION pg_temp.b4_seller(p_product uuid, OUT kind text, OUT id uuid)
+LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN p.owner_team_id IS NULL THEN finance.fn_person_wallet_type(p.owner_user_id) ELSE 'team' END,
+           COALESCE(p.owner_team_id, p.owner_user_id)
+      FROM catalogue.products p WHERE p.id = p_product
+$$;
 -- #endregion
 
 -- #region The world: businesses and rosters
@@ -873,6 +877,30 @@ ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
 -- #region Tickets, submissions, escrows
+-- What each funded ticket holds: its stage's price and the client's service fee. The commission comes out
+-- of the payee's side at release, worked out in release order from what that business had already released
+-- to that payee.
+DROP TABLE IF EXISTS pg_temp.b4_escrows;
+CREATE TEMP TABLE b4_escrows ON COMMIT DROP AS
+SELECT x.*, CASE WHEN x.status = 'released' THEN
+                finance.fn_stage_fee_minor(x.amount, x.position, finance.fn_fee_terms(pg_temp.b4('biz:' || x.biz), NULL, 'USD'))
+            ELSE 0 END AS fee
+  FROM (
+    SELECT e.*, finance.fn_client_fee_minor(e.amount, 'USD') AS client_fee,
+           (sum(e.amount) OVER (PARTITION BY e.status, e.biz, e.payee ORDER BY e.released_d DESC, e.project, e.key) - e.amount)::bigint AS position
+      FROM (
+        SELECT t.project, t.key, t.stage, p.biz, pg_temp.b4('escrow:' || t.project || ':' || t.key) AS id, a.kind,
+               CASE WHEN a.kind = 'team' THEN (SELECT x.id FROM org.teams x WHERE x.slug = a.who) ELSE pg_temp.b4_who(a.who) END AS payee,
+               s.price::bigint AS amount, t.funded_d, t.released_d,
+               CASE t.payment WHEN 'released' THEN 'released' WHEN 'refunded' THEN 'refunded' ELSE 'held' END AS status
+          FROM b4_tickets t
+          JOIN b4_projects p ON p.key = t.project
+          JOIN b4_stages s ON s.project = t.project AND s.key = t.stage
+          JOIN b4_assign a ON a.project = t.project AND a.stage = t.stage
+         WHERE t.funded_d IS NOT NULL
+      ) e
+  ) x;
+
 INSERT INTO projects.tickets
     (id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description, text_description,
      status, priority, required_stages, tasks, due_date, workload_intensity, payment_status, unit_price_cents,
@@ -888,7 +916,7 @@ SELECT pg_temp.b4('ticket:' || t.project || ':' || t.key), pg_temp.b4('project:'
                    ORDER BY u.n)
           FROM unnest(t.tasks) WITH ORDINALITY AS u(txt, n)),
        now() + t.due_in * interval '1 day', t.intensity, t.payment::public.payment_status, s.price,
-       CASE WHEN t.payment = 'released' THEN s.price ELSE 0 END,
+       COALESCE((SELECT e.amount - e.fee FROM b4_escrows e WHERE e.project = t.project AND e.key = t.key AND e.status = 'released'), 0),
        row_number() OVER (PARTITION BY t.project ORDER BY t.key)::int,
        pg_temp.b4_ago(t.claimed_d), pg_temp.b4_ago(LEAST(p.created_d, COALESCE(t.funded_d + 2, p.created_d))),
        pg_temp.b4_ago(COALESCE(t.released_d, t.claimed_d, p.activity_d))
@@ -935,30 +963,34 @@ SELECT pg_temp.b4('submission:' || t.project || ':' || t.key), pg_temp.b4('stage
  WHERE t.note IS NOT NULL
 ON CONFLICT (id) DO NOTHING;
 
--- `held` is what fn_hold_ticket_escrow writes and the only status a release accepts. Each stage holds
--- its own price per ticket; the 5% fee comes out of the payee's side at release.
+-- `held` is what fn_hold_ticket_escrow writes and the only status a release accepts.
 INSERT INTO finance.escrows
-    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, platform_fee_cents,
-     deadline_bonus_cents, currency, status, created_at, released_at)
-SELECT pg_temp.b4('escrow:' || t.project || ':' || t.key), pg_temp.b4('stage:' || t.project || ':' || t.stage),
-       pg_temp.b4('ticket:' || t.project || ':' || t.key), pg_temp.b4('biz:' || p.biz), a.kind::public.assignment_type,
-       CASE WHEN a.kind = 'team' THEN (SELECT x.id FROM org.teams x WHERE x.slug = a.who) ELSE pg_temp.b4_who(a.who) END,
-       s.price, CASE WHEN t.payment = 'released' THEN pg_temp.b4_fee(s.price) ELSE 0 END, 0, 'USD',
-       CASE t.payment WHEN 'released' THEN 'released' WHEN 'refunded' THEN 'refunded' ELSE 'held' END,
-       pg_temp.b4_ago(t.funded_d), pg_temp.b4_ago(t.released_d)
-  FROM b4_tickets t
-  JOIN b4_projects p ON p.key = t.project
-  JOIN b4_stages s ON s.project = t.project AND s.key = t.stage
-  JOIN b4_assign a ON a.project = t.project AND a.stage = t.stage
- WHERE t.funded_d IS NOT NULL
+    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, client_fee_cents,
+     platform_fee_cents, client_fee_earned_cents, released_cents, fee_position_minor, deadline_bonus_cents,
+     currency, status, created_at, released_at)
+SELECT e.id, pg_temp.b4('stage:' || e.project || ':' || e.stage), pg_temp.b4('ticket:' || e.project || ':' || e.key),
+       pg_temp.b4('biz:' || e.biz), e.kind::public.assignment_type, e.payee, e.amount, e.client_fee, e.fee,
+       CASE e.status WHEN 'released' THEN e.client_fee WHEN 'refunded' THEN 0 END,
+       CASE WHEN e.status = 'released' THEN e.amount END, CASE WHEN e.status = 'released' THEN e.position END, 0,
+       'USD', e.status, pg_temp.b4_ago(e.funded_d), pg_temp.b4_ago(e.released_d)
+  FROM b4_escrows e
 ON CONFLICT (id) DO NOTHING;
 
--- Per-transaction businesses get one invoice per escrow; a monthly one gets the consolidated run below.
+-- Where each business stands with each seller: its next release starts the commission there.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT pg_temp.b4('biz:' || e.biz), e.payee, 'USD', sum(e.amount), max(pg_temp.b4_ago(e.released_d))
+  FROM b4_escrows e
+ WHERE e.status = 'released'
+ GROUP BY e.biz, e.payee
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
+
+-- Per-transaction businesses get one invoice per escrow, the price and its service fee; a monthly one gets
+-- the consolidated run below.
 INSERT INTO finance.invoices
     (id, project_stage_id, issue_to_business_id, issue_from_profile, invoice_type, amount_cents, subtotal_cents,
      platform_fee_cents, tax_cents, total_cents, currency, status, due_date, paid_at, created_at)
 SELECT pg_temp.b4('stage-invoice:' || t.project || ':' || t.key), e.project_stage_id, e.payer_business_id, e.payee_id,
-       'per_stage', e.amount_cents, e.amount_cents, e.platform_fee_cents, 0, e.amount_cents, 'USD',
+       'per_stage', e.hold_total_cents, e.hold_total_cents, e.platform_fee_cents, 0, e.hold_total_cents, 'USD',
        CASE WHEN e.status = 'released' THEN 'paid' ELSE 'issued' END, e.created_at + interval '30 days', e.released_at,
        e.created_at
   FROM b4_tickets t
@@ -976,7 +1008,8 @@ SELECT pg_temp.b4('stage-invoice-line:' || t.project || ':' || t.key || ':' || l
   JOIN finance.escrows e ON e.id = pg_temp.b4('escrow:' || t.project || ':' || t.key)
  CROSS JOIN LATERAL (VALUES
         ('escrow', t.title, e.amount_cents),
-        ('platform_fee', 'Platform fee (5%) — deducted from the payee', -e.platform_fee_cents)) AS l(kind, label, amount)
+        ('service_fee', 'Projective service fee', e.client_fee_cents),
+        ('platform_fee', 'Platform fee — deducted from the payee', -e.platform_fee_cents)) AS l(kind, label, amount)
  WHERE l.amount <> 0
 ON CONFLICT (id) DO NOTHING;
 
@@ -1032,26 +1065,29 @@ INSERT INTO finance.orders
 SELECT pg_temp.b4('order:' || o.biz || ':' || o.key),
        'PJ-2026-' || upper(substr(md5('b4-order:' || pg_temp.me() || o.biz || o.key), 1, 7)),
        CASE o.pay WHEN 'on_account' THEN 'invoiced' ELSE 'confirmed' END::finance.order_status, pg_temp.b4_ago(o.d),
-       'business', pg_temp.b4('biz:' || o.biz), 'USD', x.subtotal, 0, x.fee, 500, 'seller_deducted', x.subtotal,
+       'business', pg_temp.b4('biz:' || o.biz), 'USD', x.subtotal, 0, x.fee,
+       finance.fn_effective_platform_fee_bp('business', pg_temp.b4('biz:' || o.biz)), 'seller_deducted', x.subtotal,
        CASE o.pay WHEN 'on_account' THEN 0 ELSE x.subtotal END, 'stripe',
        CASE o.pay WHEN 'on_account' THEN 'On account' ELSE b.name || ' vault' END,
        'snippet:' || pg_temp.b4('order:' || o.biz || ':' || o.key), pg_temp.b4_ago(o.d)
   FROM b4_orders o
   JOIN b4_biz b ON b.key = o.biz
  CROSS JOIN LATERAL (
-        SELECT sum(p.price_cents)::bigint AS subtotal, sum(pg_temp.b4_fee(p.price_cents))::bigint AS fee
-          FROM catalogue.products p WHERE p.title = ANY (o.items)) x
+        SELECT sum(p.price_cents)::bigint AS subtotal, sum(finance.fn_sale_commission_minor(y.kind, y.id, p.price_cents, 'USD'))::bigint AS fee
+          FROM catalogue.products p CROSS JOIN LATERAL pg_temp.b4_seller(p.id) y WHERE p.title = ANY (o.items)) x
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO finance.order_lines
     (id, order_id, item_type, item_id, title, subtitle, quantity, line_total_minor, currency, platform_fee_bp,
      platform_fee_minor, fulfilment, download_name, download_format, licence, position)
 SELECT pg_temp.b4('order-line:' || o.biz || ':' || o.key || ':' || l.n), pg_temp.b4('order:' || o.biz || ':' || o.key),
-       'digital_product', p.id, p.title, 'Instant download', 1, p.price_cents, 'USD', 500, pg_temp.b4_fee(p.price_cents),
+       'digital_product', p.id, p.title, 'Instant download', 1, p.price_cents, 'USD',
+       finance.fn_effective_commission_bp(y.kind, y.id), finance.fn_sale_commission_minor(y.kind, y.id, p.price_cents, 'USD'),
        'download', p.slug || '.zip', 'zip', p.licence::text, (l.n - 1)::int
   FROM b4_orders o
  CROSS JOIN LATERAL unnest(o.items) WITH ORDINALITY AS l(title, n)
   JOIN catalogue.products p ON p.title = l.title
+ CROSS JOIN LATERAL pg_temp.b4_seller(p.id) y
 ON CONFLICT (id) DO NOTHING;
 
 -- An open basket on the Pro vault, waiting on the approval its buyer asked for below.
@@ -1073,10 +1109,15 @@ ON CONFLICT (id) DO NOTHING;
 
 -- #region The ledger: one chronological pass per vault
 -- Nothing is minted: each vault opens with a dated top-up. Holds, refunds and orders are read back from
--- the rows above, so the ledger cannot disagree with them.
+-- the rows above, so the ledger cannot disagree with them. Ashgrove's one deposit is what it went on to
+-- spend, which leaves its wallet at zero.
 DROP TABLE IF EXISTS pg_temp.b4_tx;
 CREATE TEMP TABLE b4_tx ON COMMIT DROP AS
-SELECT t.biz, 'topup:' || t.biz || ':' || t.d AS key, pg_temp.b4_ago(t.d) AS at, 'credit' AS direction, t.amount,
+SELECT t.biz, 'topup:' || t.biz || ':' || t.d AS key, pg_temp.b4_ago(t.d) AS at, 'credit' AS direction,
+       COALESCE(t.amount, (
+           SELECT sum(e.amount + e.client_fee) FROM b4_escrows e WHERE e.biz = t.biz) + (
+           SELECT sum(r.total_minor) FROM b4_orders o JOIN finance.orders r ON r.id = pg_temp.b4('order:' || o.biz || ':' || o.key)
+            WHERE o.biz = t.biz))::bigint AS amount,
        'topup' AS reason, 'payment_methods' AS ref_table, pg_temp.b4('pm:' || t.biz) AS ref_id, 'available' AS state,
        t.who, t.note
   FROM (VALUES
@@ -1084,7 +1125,7 @@ SELECT t.biz, 'topup:' || t.biz || ':' || t.d AS key, pg_temp.b4_ago(t.d) AS at,
         ('hf', 245, 1500000, 'priyaraman', 'Carrier programme budget'),
         ('hf', 180, 1000000, 'me', 'Portal build, phase two'),
         ('hf', 95, 1000000, 'danielokafor', 'Q3 operating top-up'),
-        ('tw', 500, 1402900, 'me', 'Opening deposit'),
+        ('tw', 500, NULL, 'me', 'Opening deposit'),
         ('ac', 125, 2500000, 'theo', 'Opening deposit'),
         ('ac', 28, 600000, 'me', 'Autumn range budget'),
         ('sp', 224, 2500000, 'hannahcole', 'Opening deposit'),
@@ -1093,20 +1134,18 @@ SELECT t.biz, 'topup:' || t.biz || ':' || t.d AS key, pg_temp.b4_ago(t.d) AS at,
        ) AS t(biz, d, amount, who, note);
 
 INSERT INTO b4_tx
-SELECT p.biz, 'hold:' || t.project || ':' || t.key, pg_temp.b4_ago(t.funded_d), 'debit', s.price, 'escrow_hold', 'escrows',
-       pg_temp.b4('escrow:' || t.project || ':' || t.key), 'locked', NULL, NULL
-  FROM b4_tickets t
-  JOIN b4_projects p ON p.key = t.project
-  JOIN b4_stages s ON s.project = t.project AND s.key = t.stage
- WHERE t.funded_d IS NOT NULL;
+SELECT e.biz, 'hold:' || e.project || ':' || e.key, pg_temp.b4_ago(e.funded_d), 'debit', e.amount + e.client_fee, 'escrow_hold',
+       'escrows', e.id, 'locked', NULL, NULL
+  FROM b4_escrows e;
 
 INSERT INTO b4_tx
-SELECT p.biz, 'refund:' || t.project || ':' || t.key, pg_temp.b4_ago(t.funded_d - 4), 'credit', s.price, 'escrow_refund', 'escrows',
-       pg_temp.b4('escrow:' || t.project || ':' || t.key), 'available', NULL, NULL
-  FROM b4_tickets t
-  JOIN b4_projects p ON p.key = t.project
-  JOIN b4_stages s ON s.project = t.project AND s.key = t.stage
- WHERE t.payment = 'refunded';
+SELECT e.biz, l.key || e.project || ':' || e.key, pg_temp.b4_ago(e.funded_d - 4), 'credit', l.amount, l.reason, 'escrows',
+       e.id, 'available', NULL, NULL
+  FROM b4_escrows e
+ CROSS JOIN LATERAL (VALUES
+        ('refund:', e.amount, 'escrow_refund'),
+        ('refund-fee:', e.client_fee, 'service_fee_refund')) AS l(key, amount, reason)
+ WHERE e.status = 'refunded';
 
 -- An order on account: the wallet is credited and the order paid from it, so a hold always has a wallet.
 INSERT INTO b4_tx
@@ -1165,7 +1204,7 @@ BEGIN
         v_start := pg_temp.b4_period_end(k + 1);
         v_end := pg_temp.b4_period_end(k);
         v_inv := pg_temp.b4('invoice:hf:' || k);
-        SELECT COALESCE(sum(e.amount_cents + e.deadline_bonus_cents), 0), COALESCE(sum(e.platform_fee_cents), 0)
+        SELECT COALESCE(sum(e.hold_total_cents - finance.fn_escrow_returned(e.id)), 0), COALESCE(sum(e.platform_fee_cents), 0)
           INTO v_sub, v_fee
           FROM finance.escrows e
          WHERE e.payer_business_id = v_biz AND e.status = 'released' AND e.released_at >= v_start AND e.released_at < v_end;
@@ -1191,7 +1230,8 @@ BEGIN
         SELECT pg_temp.b4('invoice-line:' || k || ':' || l.kind || ':' || e.id), v_inv, l.kind, e.id, l.label, l.amount, 'USD'
           FROM finance.escrows e
          CROSS JOIN LATERAL (VALUES
-                ('escrow', 'Released escrow', e.amount_cents),
+                ('escrow', 'Released escrow', e.released_cents),
+                ('service_fee', 'Projective service fee', e.client_fee_earned_cents),
                 ('platform_fee', 'Platform fee (included, deducted from the payee)', e.platform_fee_cents)) AS l(kind, label, amount)
          WHERE e.payer_business_id = v_biz AND e.status = 'released' AND e.released_at >= v_start AND e.released_at < v_end
            AND l.amount > 0
@@ -1227,10 +1267,12 @@ END $$;
 -- #endregion
 
 -- #region Spend approvals
+-- An approval covers what the purchase takes from the vault: a stage's or ticket's price and its service fee.
 INSERT INTO finance.spend_approvals
     (id, wallet_id, requested_by, amount_cents, currency, reason, ref_table, ref_id, status, approver_user_id,
      decided_at, expires_at, consumed_at, consumed_ref_table, consumed_ref_id, created_at)
-SELECT pg_temp.b4('approval:' || a.biz || ':' || a.key), pg_temp.b4('wallet:' || a.biz), pg_temp.b4_who(a.who), a.amount, 'USD',
+SELECT pg_temp.b4('approval:' || a.biz || ':' || a.key), pg_temp.b4('wallet:' || a.biz), pg_temp.b4_who(a.who),
+       a.amount + CASE WHEN a.ref_table = 'baskets' THEN 0 ELSE finance.fn_client_fee_minor(a.amount, 'USD') END, 'USD',
        a.reason, a.ref_table, pg_temp.b4(a.ref_key), a.status::finance.approval_status, pg_temp.b4_who(a.approver),
        pg_temp.b4_ago(a.decided_d), pg_temp.b4_ago(a.d - 7), pg_temp.b4_ago(a.consumed_d),
        CASE WHEN a.consumed_d IS NOT NULL THEN a.ref_table END,

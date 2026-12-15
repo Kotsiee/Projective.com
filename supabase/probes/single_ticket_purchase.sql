@@ -9,9 +9,10 @@
 --
 -- Three tickets are added to one stage of a seeded individual-owner pipeline project; each money path
 -- funds ONE of them. After each, exactly that ticket's escrow is held, the wallet moved by exactly its
--- price and the stage's status did not move (it is partially funded). A ticket carries no price of its
--- own (Decision #598), so A and C differ from B by intensity: the stage's own Low (10000) and High
--- (30000) prices against its Standard 25000. A clean run prints only PASS.
+-- price and the client's 3.5% service fee on it, and the stage's status did not move (it is partially
+-- funded). A ticket carries no price of its own (Decision #598), so A and C differ from B by intensity:
+-- the stage's own Low (10000) and High (30000) prices against its Standard 25000. Held, they are 10350
+-- (350 fee), 31050 (1050) and 25875 (875). A clean run prints only PASS.
 -- =============================================================================================
 
 BEGIN;
@@ -86,10 +87,11 @@ BEGIN
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     v_out := projects.fund_ticket(v_project, v_b);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF (v_out ->> 'amount_cents')::bigint <> 25000 THEN RAISE EXCEPTION 'FAIL fund_ticket amount %', v_out; END IF;
-    IF v_before - v_after <> 25000 THEN RAISE EXCEPTION 'FAIL wallet moved % not 25000', v_before - v_after; END IF;
+    IF (v_out ->> 'amount_cents')::bigint <> 25875 THEN RAISE EXCEPTION 'FAIL fund_ticket amount %', v_out; END IF;
+    IF v_before - v_after <> 25875 THEN RAISE EXCEPTION 'FAIL wallet moved % not 25875', v_before - v_after; END IF;
     SELECT count(*) INTO v_held FROM finance.escrows WHERE ticket_id IN (v_a, v_b, v_c) AND status = 'held';
-    IF v_held <> 1 OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_b AND status = 'held' AND amount_cents = 25000) THEN
+    IF v_held <> 1 OR NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_b AND status = 'held'
+                                           AND amount_cents = 25000 AND client_fee_cents = 875) THEN
         RAISE EXCEPTION 'FAIL expected only B held, % held', v_held;
     END IF;
     IF EXISTS (SELECT 1 FROM projects.tickets WHERE id IN (v_a, v_c) AND payment_status::text <> 'unpaid') THEN
@@ -98,7 +100,7 @@ BEGIN
     IF (SELECT status::text FROM projects.project_stages WHERE id = v_stage) <> v_stage_status THEN
         RAISE EXCEPTION 'FAIL the stage status moved';
     END IF;
-    RAISE NOTICE 'PASS fund_ticket held only B (25000 from the stage price), wallet -25000, stage still %', v_stage_status;
+    RAISE NOTICE 'PASS fund_ticket held only B (25000 from the stage price, 875 service fee), wallet -25875, stage still %', v_stage_status;
 
     BEGIN
         PERFORM projects.fund_ticket(v_project, v_b);
@@ -126,24 +128,29 @@ BEGIN
         RAISE EXCEPTION 'FAIL a wrong expected amount was accepted';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN RAISE NOTICE 'PASS begin_card_payment refuses an amount nobody was shown';
     END;
-    v_payment := finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 10000, v_currency, 'probe-ticket-lock-a', v_a);
-    IF (v_payment ->> 'amount_cents')::bigint <> 10000 OR (v_payment ->> 'ticket_id')::uuid <> v_a THEN
+    BEGIN
+        PERFORM finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 10000, v_currency, 'probe-ticket-lock-nofee', v_a);
+        RAISE EXCEPTION 'FAIL the price without the service fee was accepted';
+    EXCEPTION WHEN SQLSTATE 'PC409' THEN RAISE NOTICE 'PASS begin_card_payment refuses the price without its service fee';
+    END;
+    v_payment := finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 10350, v_currency, 'probe-ticket-lock-a', v_a);
+    IF (v_payment ->> 'amount_cents')::bigint <> 10350 OR (v_payment ->> 'ticket_id')::uuid <> v_a THEN
         RAISE EXCEPTION 'FAIL begin_card_payment %', v_payment;
     END IF;
     PERFORM finance.attach_card_payment((v_payment ->> 'id')::uuid, 'pi_probe_single_ticket_a');
     PERFORM set_config('request.jwt.claims', '', true);
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
-    v_settled := finance.settle_card_payment('evt_probe_single_ticket_a', 'pi_probe_single_ticket_a', 10000, v_currency, false);
+    v_settled := finance.settle_card_payment('evt_probe_single_ticket_a', 'pi_probe_single_ticket_a', 10350, v_currency, false);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
     IF v_settled ->> 'lock_status' <> 'locked' THEN RAISE EXCEPTION 'FAIL settle %', v_settled; END IF;
-    IF v_after <> v_before THEN RAISE EXCEPTION 'FAIL card lock should credit and hold the same 10000, wallet moved %', v_after - v_before; END IF;
+    IF v_after <> v_before THEN RAISE EXCEPTION 'FAIL card lock should credit and hold the same 10350, wallet moved %', v_after - v_before; END IF;
     IF (v_settled -> 'locked_escrow_ids') <> to_jsonb(ARRAY(SELECT id FROM finance.escrows WHERE ticket_id = v_a AND status = 'held')) THEN
         RAISE EXCEPTION 'FAIL locked_escrow_ids %', v_settled -> 'locked_escrow_ids';
     END IF;
     IF EXISTS (SELECT 1 FROM projects.tickets WHERE id = v_c AND payment_status::text <> 'unpaid') THEN
         RAISE EXCEPTION 'FAIL C was funded by A''s lock';
     END IF;
-    RAISE NOTICE 'PASS card lock for A: credited and held exactly 10000, C still unpaid';
+    RAISE NOTICE 'PASS card lock for A: credited and held exactly 10350, C still unpaid';
     -- #endregion
 
     -- #region 3. A basket ticket line for C through place_wallet_order
@@ -159,15 +166,15 @@ BEGIN
     END;
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     v_order := finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency,
-        jsonb_build_object(v_line::text, 30000), NULL, 'probe-ticket-order-c', 30000);
+        jsonb_build_object(v_line::text, 30000), NULL, 'probe-ticket-order-c', 31050);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
-    IF (v_order ->> 'charged_minor')::bigint <> 30000 OR v_before - v_after <> 30000 THEN
+    IF (v_order ->> 'charged_minor')::bigint <> 31050 OR v_before - v_after <> 31050 THEN
         RAISE EXCEPTION 'FAIL order % moved %', v_order, v_before - v_after;
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM finance.order_lines ol
          WHERE ol.order_id = (v_order ->> 'order_id')::uuid AND ol.ticket_id = v_c
-           AND ol.fulfilment = 'engagement' AND ol.line_total_minor = 30000
+           AND ol.fulfilment = 'engagement' AND ol.line_total_minor = 30000 AND ol.client_fee_minor = 1050
     ) THEN RAISE EXCEPTION 'FAIL no ticket order line'; END IF;
     IF EXISTS (
         SELECT 1 FROM finance.transactions t
@@ -179,7 +186,7 @@ BEGIN
     IF (SELECT status::text FROM projects.project_stages WHERE id = v_stage) <> v_stage_status THEN
         RAISE EXCEPTION 'FAIL the stage status moved';
     END IF;
-    RAISE NOTICE 'PASS wallet order for C: one engagement line, 30000 held as escrow (no order_payment debit), stage still %', v_stage_status;
+    RAISE NOTICE 'PASS wallet order for C: one engagement line, 30000 and its 1050 fee held as escrow (no order_payment debit), stage still %', v_stage_status;
     -- #endregion
 END $$;
 

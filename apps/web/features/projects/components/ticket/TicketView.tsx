@@ -338,7 +338,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const current: TicketTab = tabs.some((t) => t.key === tab.value) ? tab.value : "details";
 	const totals = ticketTotals(card);
 	const gate = ticketGate(card, totals);
-	const money = ticketMoney(card);
+	const money = ticketMoney(card, isClient);
 	const metrics = ticketMetrics(card, mode, wide);
 	const stageViews = resolveTicketStages(card, stages);
 	const active = activeStagesFor(card);
@@ -690,6 +690,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				selectedStageId={selectedStage.value}
 				editable={canEdit}
 				currency={card.currency}
+				payer={isClient}
 				intensity={card.intensity}
 				locks={locks}
 				title={title}
@@ -716,6 +717,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				editable={canEdit}
 				lock={locks.stages.get(id) ?? null}
 				currency={card.currency}
+				payer={isClient}
 				dueDates={dueDates}
 				included={included}
 				peers={stageViews
@@ -1131,6 +1133,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											<TicketFinanceTab
 												card={card}
 												stages={stages}
+												payer={isClient}
 												funding={
 													<>
 														{fundingLine()}

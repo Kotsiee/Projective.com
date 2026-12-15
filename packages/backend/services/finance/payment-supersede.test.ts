@@ -35,6 +35,7 @@ const LIVE: InboundPayment = {
 	lockStatus: "not_applicable",
 	lockError: null,
 	lockedEscrowIds: [],
+	topupRemainderCents: 0,
 	provider: "stripe",
 	providerRef: "pi_live",
 	idempotencyKey: "card-co_test_attempt_1",
@@ -55,6 +56,17 @@ const UNQUOTED: CheckoutOrderLink = { ...LINK, fxQuoteId: undefined };
 
 test("#435: the same charge on the same quote resumes the live payment", () => {
 	assertEquals(supersedes({ ...LIVE }, LINK, LIVE), false);
+});
+
+test("#764: two orders charged the same card minimum are told apart by what each takes of it", () => {
+	const raised: InboundPayment = {
+		...LIVE,
+		amountCents: 2_000,
+		topupRemainderCents: 965,
+		checkout: { ...LINK, expectedMinor: 1_035 },
+	};
+	assertEquals(supersedes({ ...raised }, { ...LINK, expectedMinor: 1_035 }, raised), false);
+	assertEquals(supersedes({ ...raised }, { ...LINK, expectedMinor: 1_242 }, raised), true);
 });
 
 test("#435: a new currency, amount or quote supersedes the live payment", () => {

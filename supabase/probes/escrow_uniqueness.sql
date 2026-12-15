@@ -2,7 +2,8 @@
 --
 -- Races two real transactions: this session is A, a dblink connection is B. A makes a hold and keeps
 -- its transaction open while B attempts the same hold; A then commits and B finishes. Both races must
--- leave exactly one held base escrow per ticket and debit the payer exactly once:
+-- leave exactly one held base escrow per ticket and debit the payer exactly once, the 10,000 price and its
+-- 3.5% service fee of 350:
 --   1. finance.fn_hold_ticket_escrow twice on one ticket — B waits on uq_escrows_ticket_base_held, then
 --      takes the unique_violation as "already held" (NULL) without debiting.
 --   2. projects.fund_stage twice on one stage — B waits on the candidate-ticket lock, re-reads them as
@@ -125,15 +126,15 @@ SELECT pg_temp.ok(:'race1_b' = 'NULL', 'race 1: B lost the race and returned NUL
 SELECT pg_temp.ok((SELECT count(*) = 1 FROM finance.escrows
                     WHERE ticket_id = :'t3' AND status = 'held'),
     'race 1: exactly one held base escrow on ticket 3');
-SELECT pg_temp.ok((SELECT :before1 - balance_cents = 10000 FROM finance.wallets WHERE id = :'wallet'),
-    'race 1: the wallet was debited once (10000)');
+SELECT pg_temp.ok((SELECT :before1 - balance_cents = 10350 FROM finance.wallets WHERE id = :'wallet'),
+    'race 1: the wallet was debited once (10000 + 350)');
 -- #endregion
 
 -- #region 2. Two fund_stage calls race on the stage (tickets 1 and 2)
 SELECT balance_cents AS before2 FROM finance.wallets WHERE id = :'wallet' \gset
 -- The figure both callers confirmed: what the stage needs before either commits (FCA N8).
 SELECT (projects.fn_stage_funding_need(:'stage') ->> 'amount_cents') AS need2 \gset
-SELECT COALESCE(sum(amount_cents), 0) AS held_before2 FROM finance.escrows
+SELECT COALESCE(sum(hold_total_cents), 0) AS held_before2 FROM finance.escrows
  WHERE project_stage_id = :'stage' AND status = 'held' \gset
 BEGIN;
 SELECT pg_catalog.set_config('request.jwt.claims', pg_temp.claims(:'owner'), true),
@@ -154,9 +155,12 @@ SELECT pg_temp.ok((SELECT bool_and(n = 1) FROM (
                            ON e.ticket_id = t.id AND e.status = 'held'
                         GROUP BY t.id) c),
     'race 2: exactly one held base escrow on each of tickets 1 and 2');
+SELECT pg_temp.ok((SELECT bool_and(e.amount_cents = 10000 AND e.client_fee_cents = 350) FROM finance.escrows e
+                    WHERE e.ticket_id IN (:'t1', :'t2') AND e.status = 'held'),
+    'race 2: each holds the 10000 price and its 350 service fee');
 SELECT pg_temp.ok(:'race2_b' LIKE 'ERROR:%Nothing in this stage is waiting for funding%',
     'race 2: B found nothing left to fund');
-SELECT pg_temp.ok((SELECT :before2 - w.balance_cents = sum(e.amount_cents) - :held_before2
+SELECT pg_temp.ok((SELECT :before2 - w.balance_cents = sum(e.hold_total_cents) - :held_before2
                      FROM finance.wallets w, finance.escrows e
                     WHERE w.id = :'wallet' AND e.project_stage_id = :'stage' AND e.status = 'held'
                     GROUP BY w.balance_cents),

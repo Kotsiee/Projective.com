@@ -118,6 +118,12 @@ export const CheckoutOrderLinkSchema = z.object({
 	 * while `tax_collection_enabled` is off or nothing is taxed. The charge includes its tax.
 	 */
 	taxCalculationRef: z.string().regex(/^taxcalc_[A-Za-z0-9_]{1,250}$/).optional(),
+	/**
+	 * What the order takes of the payment, in the payment's currency. Less than the payment only when the
+	 * order is below the smallest card payment; the difference stays in the wallet
+	 * (`inbound_payments.topup_remainder_cents`).
+	 */
+	expectedMinor: minorUnitsPositive.optional(),
 });
 export type CheckoutOrderLink = z.infer<typeof CheckoutOrderLinkSchema>;
 
@@ -137,6 +143,11 @@ export const InboundPaymentSchema = z.object({
 	status: InboundPaymentStatus,
 	lockStatus: EscrowLockStatus,
 	lockError: z.string().max(400).nullable(),
+	/**
+	 * The part of a purchase's charge above what it pays for: a purchase below the smallest card payment is
+	 * charged at that minimum, and this much stays in the paying wallet. `0` otherwise.
+	 */
+	topupRemainderCents: minorUnitsNonNeg,
 	lockedEscrowIds: z.array(uuid),
 	provider: z.string().max(60),
 	/** The Stripe PaymentIntent id (placeholder `XXXX-XXXX` in docs). */
@@ -381,8 +392,8 @@ export type CreateEscrowLockIntent = z.infer<typeof CreateEscrowLockIntentSchema
 
 /**
  * What funding one stage takes, for the payer about to fund it (`projects.get_stage_funding_quote`,
- * Decision #197): the stage's unfunded tickets at their prices — claimed or not — and the wallet it is
- * paid from with that wallet's balance, so the surface offers the wallet when it covers the stage and a
+ * Decision #197): the stage's unfunded tickets — claimed or not — each at its price with the client's
+ * service fee, and the wallet it is paid from with that wallet's balance, so the surface offers the wallet when it covers the stage and a
  * card when it does not. Amounts are in the project's currency, never re-converted; `fund_stage` and
  * `begin_card_payment` re-check everything.
  */
@@ -398,7 +409,10 @@ export const StageFundingQuoteSchema = z.object({
 	ticketCount: z.number().int().min(0),
 	/** Tickets with no price; while any remain the stage cannot be funded. */
 	unpricedCount: z.number().int().min(0),
+	/** The whole hold over those tickets: prices, deadline bonuses and service fees. */
 	amountMinor: minorUnitsNonNeg,
+	/** The service fees inside {@link amountMinor}. */
+	clientFeeMinor: minorUnitsNonNeg,
 	currency,
 	/** The wallet the escrow is held from: the client business's, else the owner's own. */
 	payer: z.object({ scope: z.enum(["business", "personal"]), id: uuid }),

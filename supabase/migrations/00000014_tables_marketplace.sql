@@ -261,6 +261,11 @@ CREATE TABLE marketplace.promoted_placements (
     -- placement cancelled mid-flight is billed for what it ran.
     spend_cents bigint NOT NULL DEFAULT 0 CHECK (spend_cents >= 0),
     currency text NOT NULL DEFAULT 'GBP'::text CHECK (currency ~ '^[A-Z]{3}$'),
+    -- What allotted the slot (Decision #764): `plan`, the paid plan's one live placement, or `earned`,
+    -- one of the Standing rung's quarterly placements (org.standing_levels.earned_placements). A buyer
+    -- sees the same Promoted label on both.
+    allocation text NOT NULL DEFAULT 'plan'::text CONSTRAINT promoted_placements_allocation_check
+        CHECK (allocation IN ('plan', 'earned')),
 
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),

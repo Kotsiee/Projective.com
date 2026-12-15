@@ -1,8 +1,8 @@
 /**
  * Payment protection as the server renders it on `/features` (`flows/LANDING.md` §4.6; Decision #349
  * moved it off `/`): one landmark labelled by its one h2, its copy the deck's word for word, none of
- * the banned words (#281, #283), "escrow" once, every fee figure the server's rate (never a literal
- * 5%), and nothing in it a filled money control.
+ * the banned words (#281, #283), "escrow" once, every fee figure the server's schedule (never a literal),
+ * and nothing in it a filled money control. Then the common questions' money answers (§4.10).
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { renderToString } from "preact-render-to-string";
@@ -13,6 +13,8 @@ import {
 	PROTECTION_TITLE_ID,
 	protectionFlow,
 } from "./PaymentProtection.tsx";
+import { faqEntries } from "../core/faq.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 
 // #region Helpers
@@ -57,8 +59,7 @@ const BANNED: readonly RegExp[] = [
 	/already works together/i,
 ];
 
-/** A standalone "5%" — the fee as a literal (25%, 75% and 2.5% are not it). */
-const FEE_LITERAL = /(?<![\d.])5%/;
+const FEES = publishedFees();
 
 /** The section's landmark and heading contract: one h2, and the section labelled by it. */
 function assertLandmark(html: string, sectionId: string, titleId: string): void {
@@ -80,7 +81,7 @@ function assertNoBanned(text: string): void {
 
 // #region Payment protection
 test("PaymentProtection: one labelled band, the deck's copy, escrow once", () => {
-	const html = renderToString(<PaymentProtection termsHref="/legal/escrow-terms" feeBp={500} />);
+	const html = renderToString(<PaymentProtection termsHref="/legal/escrow-terms" fees={FEES} />);
 	const text = textOf(html);
 	assertLandmark(html, PROTECTION_SECTION_ID, PROTECTION_TITLE_ID);
 	assertMatch(html, /class="lp-section lp-section--band lp-protect"/);
@@ -110,29 +111,29 @@ test("PaymentProtection: the terms link only once the terms are served; help alw
 	);
 });
 
-test("PaymentProtection: the rail's fee and the Fair Exit figures follow the server's rate", () => {
-	const at = (feeBp: number | null) =>
-		textOf(renderToString(<PaymentProtection termsHref={null} feeBp={feeBp} />));
-	const five = at(500);
-	assert(five.includes("minus the 5% fee"));
-	assert(five.includes("Fair Exit on a £2,000 stage"));
+test("PaymentProtection: the rail's fee and the Fair Exit figures follow the server's schedule", () => {
+	const at = (fees: typeof FEES | null) =>
+		textOf(renderToString(<PaymentProtection termsHref={null} fees={fees} />));
+	// £2,050 paid = £880 to the team + £120 commission + £25 service fee earned + £1,025 back.
+	const live = at(FEES);
+	assert(live.includes("minus Projective's commission"));
+	assert(live.includes("Fair Exit on a £2,000 stage you paid £2,050 for"));
 	assert(
-		five.includes(
-			"At 50%: the team gets £950. You get £1,000 back, fee-free, when the 48-hour contest window closes.",
+		live.includes(
+			"At 50%: the team gets £880 after a £120 commission. You get back £1,025, £25 of it service fee, when the 48-hour contest window closes.",
 		),
 	);
-	const other = at(250);
-	assert(other.includes("minus the 2.5% fee"));
+	const other = at({ ...FEES, tiers: [[null, 250]], clientFeeBp: 100 });
+	assert(other.includes("Fair Exit on a £2,000 stage you paid £2,020 for"));
 	assert(
 		other.includes(
-			"At 50%: the team gets £975. You get £1,000 back, fee-free, when the 48-hour contest window closes.",
+			"At 50%: the team gets £975 after a £25 commission. You get back £1,010, £10 of it service fee, when the 48-hour contest window closes.",
 		),
 	);
-	assertFalse(FEE_LITERAL.test(other), "no literal 5% when the rate is 2.5%");
 	const none = at(null);
-	assertFalse(none.includes("minus the"), "no fee clause without the rate");
-	assertFalse(none.includes("Fair Exit on a"), "no Fair Exit figures without the rate");
-	assertFalse(FEE_LITERAL.test(none));
+	assertFalse(none.includes("minus Projective's"), "no commission clause without the schedule");
+	assertFalse(none.includes("Fair Exit on a"), "no Fair Exit figures without the schedule");
+	assertFalse(none.includes("£"));
 	assertEquals(protectionFlow(null).stops.map((stop) => stop.label), [
 		"Held safely",
 		"You approve",
@@ -142,6 +143,47 @@ test("PaymentProtection: the rail's fee and the Fair Exit figures follow the ser
 	]);
 	for (const label of protectionFlow(null).stops.map((stop) => stop.label)) {
 		assert(none.includes(label));
+	}
+});
+// #endregion
+
+// #region Common questions
+test("FAQ: the money answers, worked out from the server's schedule", () => {
+	const answer = (id: string, fees: typeof FEES | null = FEES) =>
+		faqEntries(fees).find((entry) => entry.id === id)!;
+	assertEquals(answer("fee").question, "Who pays Projective's fees?");
+	assertEquals(
+		answer("fee").answer,
+		"Both sides pay one. Your service fee is 3.5% of the stage's price, up to £50 a stage, and it's " +
+			"already in every price you see. The team pays a commission out of their payment: 12% on the " +
+			"first £1,000 you pay them, 10% from there to £4,000 and 8% above that. On a £2,000 stage you " +
+			"pay £2,050, and a team new to you receives £1,780. If a stage is refunded, your service fee " +
+			"comes back too.",
+	);
+	assertEquals(
+		answer("fee", null).answer,
+		"Both sides pay one. Your service fee is already in every price you see. The team pays a " +
+			"commission out of their payment. If a stage is refunded, your service fee comes back too.",
+	);
+	assertEquals(
+		answer("payday").answer,
+		"When you approve, the team's money clears in 7 days. It's sooner for a team with a higher " +
+			"Standing: 5 days at Trusted, 4 at Expert and 3 at Elite. Then they can withdraw it to their " +
+			"bank through Stripe. There's no withdrawal fee, and the smallest withdrawal is £50.",
+	);
+	assert(
+		answer("refunds").answer.endsWith(
+			"The smallest withdrawal is £50, unless you're closing your account.",
+		),
+	);
+	assert(
+		answer("fair-exit").answer.includes(
+			"The team is paid that share, minus Projective's commission. The rest comes back to you, with " +
+				"its part of the service fee, when the 48-hour contest window closes.",
+		),
+	);
+	for (const fees of [FEES, null]) {
+		for (const entry of faqEntries(fees)) assertNoBanned(`${entry.question} ${entry.answer}`);
 	}
 });
 // #endregion

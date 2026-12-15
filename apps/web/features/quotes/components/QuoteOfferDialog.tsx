@@ -3,7 +3,13 @@ import { type Signal, useSignal, useSignalEffect } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
 import { Button, FormControl, NumberInput, Select, Textarea } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
-import { toMajorUnits, toMinorUnits } from "@projective/types/finance";
+import {
+	buyerTotalFor,
+	displayPrice,
+	minStagePriceFor,
+	toMajorUnits,
+	toMinorUnits,
+} from "@projective/types/finance";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import {
 	QUOTE_LIMITS,
@@ -84,7 +90,13 @@ export function QuoteOfferDialog(props: QuoteOfferDialogProps): JSX.Element {
 		} else if (items.some((d) => d.length > QUOTE_LIMITS.deliverableMax)) {
 			found.deliverables = "Keep each deliverable to 160 characters.";
 		}
+		const lowest = minStagePriceFor(currency) ?? 0;
 		if (!price.value || price.value <= 0) found.priceMinor = "Set a price above zero.";
+		else if (price.value < lowest) {
+			found.priceMinor = `Work starts at ${
+				displayPrice(lowest, currency)
+			}. Set that price or more.`;
+		}
 		if (!turnaround.value) found.turnaroundDays = "Set a turnaround.";
 		local.value = found;
 		if (Object.keys(found).length > 0) return;
@@ -98,6 +110,11 @@ export function QuoteOfferDialog(props: QuoteOfferDialogProps): JSX.Element {
 		}, issue ? picked!.slug : null);
 	}
 
+	const priceHint = price.value && price.value > 0
+		? `In ${currency}, the listing's currency. The buyer pays ${
+			displayPrice(buyerTotalFor(price.value, currency), currency)
+		} into escrow at checkout, the service fee included.`
+		: `In ${currency}, the listing's currency. The buyer pays it into escrow at checkout, with the service fee.`;
 	const error = (field: string) => local.value[field] ?? props.errors[field];
 	const status = (field: string) => (error(field) ? "invalid" : "default") as "invalid" | "default";
 	const verb = issue ? "Send quote" : current ? "Revise offer" : "Send offer";
@@ -211,7 +228,7 @@ export function QuoteOfferDialog(props: QuoteOfferDialogProps): JSX.Element {
 					<FormControl
 						label="Price"
 						required
-						hint={`In ${currency}, the listing's currency. The buyer pays it into escrow at checkout.`}
+						hint={priceHint}
 						error={error("priceMinor")}
 						status={status("priceMinor")}
 					>

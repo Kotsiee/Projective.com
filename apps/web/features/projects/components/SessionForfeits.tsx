@@ -85,10 +85,10 @@ export function SessionForfeits(props: SessionForfeitsProps): JSX.Element | null
 						total={target.value.amount.display}
 						rows={[
 							{ label: "Session", value: target.value.title },
-							{ label: "Goes to", value: "The attendee, fee included" },
+							{ label: "Goes to", value: "The attendee" },
 							{ label: "Comes from", value: "Your money still clearing, then your wallet" },
 						]}
-						consequence="The attendee gets the whole price back and is told."
+						consequence="You return what this session paid you. The attendee gets back everything they paid, and is told."
 						commitLabel="Refund in full"
 						cancelLabel="Keep it"
 						onCommit={confirm}

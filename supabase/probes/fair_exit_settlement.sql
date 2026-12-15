@@ -7,11 +7,15 @@
 -- stage clock, or the work on file), so the pick can only raise what the work has earned. The door closes
 -- the tickets left on the stage as `cancelled` and tells both sides at once, refunds a prepaid (unclaimed)
 -- ticket whole at once, and opens a 48-hour contest window on every other held escrow, which stays `held`
--- until projects.fn_settle_fair_exit_windows settles it: tier 0 as a whole, fee-free refund, any other
--- tier as the tier's share net of the fee with the rest refunded to the payer.
--- Seeded fixture: the team stage on prj-xghufr2r5b — two held escrows of 2,250,000 USD minor at a 500 bp
--- fee. The ticket in review has a submission awaiting review (floor 100, `final_submission`); the one in
--- progress has none (floor 0, `elapsed_under_25`, the stage clock pinned to this transaction).
+-- until projects.fn_settle_fair_exit_windows settles it: tier 0 as a whole refund, service fee included
+-- and no commission; any other tier as the tier's share net of the commission on it, with the rest
+-- refunded to the payer and their service fee returned in the same proportion (`service_fee_refund`).
+-- Money is conserved and the journal still ties to the books after it (Decision #764).
+-- Seeded fixture: the team stage on prj-xghufr2r5b — two held escrows of 2,250,000 USD minor, each with a
+-- 6,400 service fee (the cap), for a team this client has already released 3,000,000 to, so every
+-- commission is 8%. The ticket in review has a submission awaiting review (floor 100,
+-- `final_submission`); the one in progress has none (floor 0, `elapsed_under_25`, the stage clock pinned
+-- to this transaction).
 -- One transaction, ROLLED BACK.
 -- Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/fair_exit_settlement.sql
@@ -33,13 +37,24 @@ CREATE FUNCTION pg_temp.credited(p_escrow uuid) RETURNS bigint LANGUAGE sql AS $
     SELECT (SELECT COALESCE(SUM(amount_cents), 0) FROM finance.pending_releases WHERE escrow_id = p_escrow)
          + (SELECT COALESCE(SUM(t.amount_cents), 0) FROM finance.transactions t
              WHERE t.direction = 'credit' AND t.ref_table = 'escrows' AND t.ref_id = p_escrow
-               AND t.reason <> 'fair_exit_refund' AND t.reason <> 'escrow_refund'
+               AND t.reason NOT IN ('fair_exit_refund', 'escrow_refund', 'service_fee_refund')
                AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr WHERE pr.transaction_id = t.id))
 $f$;
 CREATE FUNCTION pg_temp.refunded(p_escrow uuid) RETURNS bigint LANGUAGE sql AS $f$
     SELECT COALESCE(SUM(t.amount_cents), 0) FROM finance.transactions t
      WHERE t.direction = 'credit' AND t.ref_table = 'escrows' AND t.ref_id = p_escrow
-       AND t.reason IN ('fair_exit_refund', 'escrow_refund')
+       AND t.reason IN ('fair_exit_refund', 'escrow_refund', 'service_fee_refund')
+$f$;
+CREATE FUNCTION pg_temp.service_fee_back(p_escrow uuid) RETURNS bigint LANGUAGE sql AS $f$
+    SELECT COALESCE(SUM(t.amount_cents), 0) FROM finance.transactions t
+     WHERE t.direction = 'credit' AND t.ref_table = 'escrows' AND t.ref_id = p_escrow
+       AND t.reason = 'service_fee_refund'
+$f$;
+-- What the books are out by, per currency: the conservation identity, and every journal tie with a gap.
+CREATE FUNCTION pg_temp.books() RETURNS jsonb LANGUAGE sql AS $f$
+    SELECT jsonb_build_object(
+        'conservation', (SELECT jsonb_object_agg(c.currency, c.imbalance_minor) FROM finance.v_conservation_identity c),
+        'journal', (SELECT jsonb_object_agg(t.currency || '/' || t.tie, t.gap_minor) FROM finance.v_journal_ties t WHERE t.gap_minor <> 0))
 $f$;
 CREATE FUNCTION pg_temp.tier(p_preview jsonb, p_tier int) RETURNS jsonb LANGUAGE sql AS $f$
     SELECT q FROM jsonb_array_elements(p_preview->'tiers') q WHERE (q->>'tier')::int = p_tier
@@ -51,9 +66,15 @@ BEGIN
 END $f$;
 
 SELECT pg_temp.check((SELECT count(*) = 2 FROM finance.escrows WHERE project_stage_id = :'stage' AND status = 'held'
-                       AND amount_cents = 2250000 AND payee_type = 'team'), 'fixture: two held team escrows of 2,250,000');
-SELECT pg_temp.check((SELECT bool_and(finance.fn_escrow_fee_bp(payer_business_id, payer_user_id) = 500)
-                        FROM finance.escrows WHERE project_stage_id = :'stage'), 'fixture: payer fee 500 bp');
+                       AND amount_cents = 2250000 AND client_fee_cents = 6400 AND currency = 'USD' AND payee_type = 'team'),
+    'fixture: two held team escrows of 2,250,000 and a 6,400 service fee');
+SELECT pg_temp.check((SELECT bool_and(c.released_total_minor = 3000000)
+                        FROM finance.escrows e
+                        JOIN finance.client_seller_totals c ON c.client_id = e.payer_business_id AND c.seller_id = e.payee_id
+                                                           AND c.currency = e.currency
+                       WHERE e.project_stage_id = :'stage'),
+    'fixture: 3,000,000 already released to the team, past the 8% bracket');
+SELECT pg_temp.books() AS books_before \gset
 -- The stage clock and its deadline are pinned to this transaction, so the elapsed share is 0 whatever
 -- day the seed ran (as postgres: `started_at` is derived, and no client may move it).
 UPDATE projects.project_stages SET started_at = now(), file_due_date = now() + interval '10 days'
@@ -66,10 +87,27 @@ SELECT pg_temp.check((SELECT (floor_tier, basis) = (0, 'elapsed_under_25'::text)
     'fixture: the ticket in progress floors at 0 (under 25% of the stage elapsed)');
 
 -- ── S. the split arithmetic ──────────────────────────────────────────────────────────────────────
-SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents) = (1125000::bigint, 56250::bigint, 1068750::bigint, 1125000::bigint)
-                        FROM finance.fn_fair_exit_split(2250000, 5000, 500)), 'S split: 50% of 2,250,000 at 500 bp');
-SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents) = (33::bigint, 1::bigint, 32::bigint, 100::bigint)
-                        FROM finance.fn_fair_exit_split(133, 2500, 500)), 'S split: truncates (133 at 25% / 500 bp)');
+-- fn_fair_exit_split(price, tier, service fee, what the pair has released, the USD terms) → the share, the
+-- commission on it, the payout, what goes back with the unearned service fee, the service fee earned.
+SELECT finance.fn_fee_terms(NULL, :'owner', 'USD') AS terms \gset
+SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents, client_fee_earned_cents)
+                             = (1125000::bigint, 90000::bigint, 1035000::bigint, 1128200::bigint, 3200::bigint)
+                        FROM finance.fn_fair_exit_split(2250000, 5000, 6400, 3000000, :'terms')),
+    'S split: 50% of 2,250,000 past the last bracket, 8%');
+-- 60,000 from a position of 100,000: 30,000 at 12% (3,600) and 30,000 at 10% (3,000).
+SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents, client_fee_earned_cents)
+                             = (60000::bigint, 6600::bigint, 53400::bigint, 184800::bigint, 1600::bigint)
+                        FROM finance.fn_fair_exit_split(240000, 2500, 6400, 100000, :'terms')),
+    'S split: 25% of 240,000 across the first bracket''s edge');
+-- 25% of 123,457 is 30,864.25; 12% of 30,864 is 3,703.68; 4,320 × 30,864 / 123,457 is 1,079.99.
+SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents, client_fee_earned_cents)
+                             = (30864::bigint, 3703::bigint, 27161::bigint, 95834::bigint, 1079::bigint)
+                        FROM finance.fn_fair_exit_split(123457, 2500, 4320, 0, :'terms')),
+    'S split: every figure truncates, and the odd pennies go back to the client');
+SELECT pg_temp.check((SELECT (share_cents, fee_cents, payout_cents, refund_cents, client_fee_earned_cents)
+                             = (33::bigint, 33::bigint, 0::bigint, 104::bigint, 0::bigint)
+                        FROM finance.fn_fair_exit_split(133, 2500, 4, 0, :'terms')),
+    'S split: the 130 minimum commission never passes the share');
 
 -- ── A. preview, then exit at 50%: the floor raises the ticket in review to 100 ────────────────────
 SAVEPOINT a;
@@ -80,8 +118,8 @@ RESET ROLE;
 
 SELECT pg_temp.check((:'preview'::jsonb->>'exitable')::boolean AND :'preview'::jsonb->'blocked' = 'null'::jsonb,
     'A preview: exitable, not blocked');
-SELECT pg_temp.check((:'preview'::jsonb->>'held_cents')::bigint = 4500000 AND (:'preview'::jsonb->>'currency') = 'USD',
-    'A preview: held 4,500,000 USD');
+SELECT pg_temp.check((:'preview'::jsonb->>'held_cents')::bigint = 4512800 AND (:'preview'::jsonb->>'currency') = 'USD',
+    'A preview: held 4,512,800 USD, both service fees included');
 SELECT pg_temp.check((:'preview'::jsonb->>'tickets_to_cancel')::int = 2, 'A preview: 2 tickets to cancel');
 SELECT pg_temp.check((SELECT array_agg((q->>'tier')::int ORDER BY n) FROM jsonb_array_elements(:'preview'::jsonb->'tiers') WITH ORDINALITY x(q, n))
                      = ARRAY[0, 25, 50, 75, 100], 'A preview: five tiers, 0 to 100');
@@ -93,24 +131,31 @@ SELECT pg_temp.check((SELECT count(*) = 2
                         FROM jsonb_array_elements(:'preview'::jsonb->'floors') f)
                  AND (:'preview'::jsonb->>'lowest_floor')::int = 0 AND (:'preview'::jsonb->>'contest_hours')::int = 48,
     'A preview: floors 100 (final submission) and 0 (under 25% elapsed), lowest 0, a 48-hour contest window');
-SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 2137500 AND (q->>'fee_cents')::bigint = 112500
-                             AND (q->>'client_refunded_cents')::bigint = 2250000 AND (q->>'raised_count')::int = 1
-                        FROM pg_temp.tier(:'preview'::jsonb, 0) q), 'A preview: 0% → 2,137,500 / 112,500 / 2,250,000 (the floor pays the work in review)');
-SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 2671875 AND (q->>'fee_cents')::bigint = 140625
-                             AND (q->>'client_refunded_cents')::bigint = 1687500 AND (q->>'raised_count')::int = 1
-                        FROM pg_temp.tier(:'preview'::jsonb, 25) q), 'A preview: 25% → 2,671,875 / 140,625 / 1,687,500');
-SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 3206250 AND (q->>'fee_cents')::bigint = 168750
-                             AND (q->>'client_refunded_cents')::bigint = 1125000 AND (q->>'raised_count')::int = 1
-                        FROM pg_temp.tier(:'preview'::jsonb, 50) q), 'A preview: 50% → 3,206,250 / 168,750 / 1,125,000');
-SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 3740625 AND (q->>'fee_cents')::bigint = 196875
-                             AND (q->>'client_refunded_cents')::bigint = 562500 AND (q->>'raised_count')::int = 1
-                        FROM pg_temp.tier(:'preview'::jsonb, 75) q), 'A preview: 75% → 3,740,625 / 196,875 / 562,500');
-SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 4275000 AND (q->>'fee_cents')::bigint = 225000
+-- Paid / commission / service fee kept / back. The ticket in review is always paid whole: 2,250,000 less
+-- 180,000, its 6,400 kept. The other's tier is paid less 8% and the same share of its 6,400 is kept.
+SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 2070000 AND (q->>'fee_cents')::bigint = 180000
+                             AND (q->>'service_fee_cents')::bigint = 6400
+                             AND (q->>'client_refunded_cents')::bigint = 2256400 AND (q->>'raised_count')::int = 1
+                        FROM pg_temp.tier(:'preview'::jsonb, 0) q), 'A preview: 0% → 2,070,000 / 180,000 / 6,400 / 2,256,400 (the floor pays the work in review)');
+SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 2587500 AND (q->>'fee_cents')::bigint = 225000
+                             AND (q->>'service_fee_cents')::bigint = 8000
+                             AND (q->>'client_refunded_cents')::bigint = 1692300 AND (q->>'raised_count')::int = 1
+                        FROM pg_temp.tier(:'preview'::jsonb, 25) q), 'A preview: 25% → 2,587,500 / 225,000 / 8,000 / 1,692,300');
+SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 3105000 AND (q->>'fee_cents')::bigint = 270000
+                             AND (q->>'service_fee_cents')::bigint = 9600
+                             AND (q->>'client_refunded_cents')::bigint = 1128200 AND (q->>'raised_count')::int = 1
+                        FROM pg_temp.tier(:'preview'::jsonb, 50) q), 'A preview: 50% → 3,105,000 / 270,000 / 9,600 / 1,128,200');
+SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 3622500 AND (q->>'fee_cents')::bigint = 315000
+                             AND (q->>'service_fee_cents')::bigint = 11200
+                             AND (q->>'client_refunded_cents')::bigint = 564100 AND (q->>'raised_count')::int = 1
+                        FROM pg_temp.tier(:'preview'::jsonb, 75) q), 'A preview: 75% → 3,622,500 / 315,000 / 11,200 / 564,100');
+SELECT pg_temp.check((SELECT (q->>'freelancer_paid_cents')::bigint = 4140000 AND (q->>'fee_cents')::bigint = 360000
+                             AND (q->>'service_fee_cents')::bigint = 12800
                              AND (q->>'client_refunded_cents')::bigint = 0 AND (q->>'raised_count')::int = 0
-                        FROM pg_temp.tier(:'preview'::jsonb, 100) q), 'A preview: 100% → 4,275,000 / 225,000 / 0');
+                        FROM pg_temp.tier(:'preview'::jsonb, 100) q), 'A preview: 100% → 4,140,000 / 360,000 / 12,800 / 0');
 SELECT pg_temp.check((SELECT bool_and((q->>'freelancer_paid_cents')::bigint + (q->>'fee_cents')::bigint
-                                      + (q->>'client_refunded_cents')::bigint = 4500000)
-                        FROM jsonb_array_elements(:'preview'::jsonb->'tiers') q), 'A preview: every tier accounts for all 4,500,000');
+                                      + (q->>'service_fee_cents')::bigint + (q->>'client_refunded_cents')::bigint = 4512800)
+                        FROM jsonb_array_elements(:'preview'::jsonb->'tiers') q), 'A preview: every tier accounts for all 4,512,800');
 SELECT pg_temp.check((SELECT count(*) = 2 FROM finance.escrows WHERE project_stage_id = :'stage' AND status = 'held'),
     'A preview: moved nothing');
 
@@ -189,16 +234,24 @@ SELECT pg_temp.check(:swept_early = 0 AND (SELECT count(*) = 2 FROM finance.escr
     'A sweep: nothing settles while the window is open');
 SELECT projects.fn_settle_fair_exit_windows(now() + interval '49 hours') AS swept \gset
 SELECT pg_temp.check(:swept = 2, 'A sweep: both tickets settle once the window has closed');
-SELECT pg_temp.check(pg_temp.credited(:'e_review') = 2137500 AND pg_temp.credited(:'e_progress') = 1068750,
-    'A settle: each escrow paid its ticket''s tier net of the fee, once (members + vault, pending)');
-SELECT pg_temp.check(pg_temp.refunded(:'e_review') = 0 AND pg_temp.refunded(:'e_progress') = 1125000,
+SELECT pg_temp.check(pg_temp.credited(:'e_review') = 2070000 AND pg_temp.credited(:'e_progress') = 1035000,
+    'A settle: each escrow paid its ticket''s tier net of the commission, once (members + vault, pending)');
+SELECT pg_temp.check(pg_temp.refunded(:'e_review') = 0 AND pg_temp.refunded(:'e_progress') = 1128200,
     'A settle: the unearned half of the ticket in progress refunded to the payer, none of the one in review');
+SELECT pg_temp.check(pg_temp.service_fee_back(:'e_progress') = 3200 AND pg_temp.service_fee_back(:'e_review') = 0
+                 AND (SELECT e.client_fee_earned_cents = 3200 FROM finance.escrows e WHERE e.id = :'e_progress')
+                 AND (SELECT e.client_fee_earned_cents = 6400 FROM finance.escrows e WHERE e.id = :'e_review'),
+    'A settle: the unearned half of its service fee came back as service_fee_refund (3,200 of 6,400)');
 SELECT pg_temp.check((SELECT bool_and(e.status = 'released'
-                                      AND pg_temp.credited(e.id) + e.platform_fee_cents + pg_temp.refunded(e.id) = e.amount_cents)
+                                      AND pg_temp.credited(e.id) + e.platform_fee_cents + e.client_fee_earned_cents
+                                          + pg_temp.refunded(e.id) = e.hold_total_cents)
                         FROM finance.escrows e WHERE e.id IN (:'e_review', :'e_progress')),
-    'A settle: both escrows released, paid + fee + refunded = held to the cent');
+    'A settle: both escrows released, paid + both fees + refunded = held to the cent');
+SELECT pg_temp.check(pg_temp.books() = :'books_before'::jsonb AND pg_temp.books()->'journal' = 'null'::jsonb,
+    'A settle: money is conserved, and every journal tie to the books is 0: ' || pg_temp.books()::text);
 SELECT pg_temp.check((SELECT sum(pg_temp.credited(e.id)) = (pg_temp.tier(:'preview'::jsonb, 50)->>'freelancer_paid_cents')::bigint
                          AND sum(e.platform_fee_cents) = (pg_temp.tier(:'preview'::jsonb, 50)->>'fee_cents')::bigint
+                         AND sum(e.client_fee_earned_cents) = (pg_temp.tier(:'preview'::jsonb, 50)->>'service_fee_cents')::bigint
                          AND sum(pg_temp.refunded(e.id)) = (pg_temp.tier(:'preview'::jsonb, 50)->>'client_refunded_cents')::bigint
                         FROM finance.escrows e WHERE e.id IN (:'e_review', :'e_progress')),
     'A settle: what moved is exactly the previewed 50% quote');
@@ -253,18 +306,20 @@ SET LOCAL ROLE authenticated;
 SELECT projects.preview_stage_fair_exit(:'project', :'stage') AS preview_c \gset
 SELECT projects.cancel_stage_fair_exit(:'project', :'stage', 75) AS exit_c \gset
 RESET ROLE;
-SELECT pg_temp.check((SELECT (q->>'prepaid_cents')::bigint = 2250000 AND (q->>'freelancer_paid_cents')::bigint = 1603125
-                             AND (q->>'client_refunded_cents')::bigint = 2812500
+-- 75% is 1,687,500 less 135,000 (8%); back come 562,500 and 1,600 of its service fee, and the prepaid
+-- ticket's whole 2,256,400.
+SELECT pg_temp.check((SELECT (q->>'prepaid_cents')::bigint = 2256400 AND (q->>'freelancer_paid_cents')::bigint = 1552500
+                             AND (q->>'client_refunded_cents')::bigint = 2820500
                         FROM pg_temp.tier(:'preview_c'::jsonb, 75) q), 'C preview: 75% pays only the claimed ticket, prepaid back whole');
-SELECT pg_temp.check((SELECT bool_and((q->>'prepaid_cents')::bigint = 2250000) FROM jsonb_array_elements(:'preview_c'::jsonb->'tiers') q)
+SELECT pg_temp.check((SELECT bool_and((q->>'prepaid_cents')::bigint = 2256400) FROM jsonb_array_elements(:'preview_c'::jsonb->'tiers') q)
                  AND (:'preview_c'::jsonb->>'lowest_floor')::int = 0,
     'C preview: the prepaid ticket comes back whole at every tier and holds no tier up');
-SELECT pg_temp.check((:'exit_c'::jsonb->>'freelancer_paid_cents')::bigint = 1603125
-                 AND (:'exit_c'::jsonb->>'client_refunded_cents')::bigint = 2812500
-                 AND (:'exit_c'::jsonb->>'refunded_now_cents')::bigint = 2250000
-                 AND (:'exit_c'::jsonb->>'windows_opened')::int = 1, 'C exit: reports the previewed figures; the prepaid 2,250,000 back now, one window');
+SELECT pg_temp.check((:'exit_c'::jsonb->>'freelancer_paid_cents')::bigint = 1552500
+                 AND (:'exit_c'::jsonb->>'client_refunded_cents')::bigint = 2820500
+                 AND (:'exit_c'::jsonb->>'refunded_now_cents')::bigint = 2256400
+                 AND (:'exit_c'::jsonb->>'windows_opened')::int = 1, 'C exit: reports the previewed figures; the prepaid 2,256,400 back now, one window');
 SELECT pg_temp.check((SELECT status = 'refunded' FROM finance.escrows WHERE id = :'e_review')
-                 AND pg_temp.refunded(:'e_review') = 2250000 AND pg_temp.credited(:'e_review') = 0
+                 AND pg_temp.refunded(:'e_review') = 2256400 AND pg_temp.credited(:'e_review') = 0
                  AND NOT EXISTS (SELECT 1 FROM projects.fair_exit_windows WHERE escrow_id = :'e_review'),
     'C exit: prepaid escrow refunded whole at once, nobody paid, no window');
 SELECT pg_temp.check((SELECT status = 'held' FROM finance.escrows WHERE id = :'e_progress')
@@ -272,9 +327,9 @@ SELECT pg_temp.check((SELECT status = 'held' FROM finance.escrows WHERE id = :'e
     'C exit: the claimed escrow waits out its window at 75');
 SELECT projects.fn_settle_fair_exit_windows(now() + interval '49 hours') AS swept_c \gset
 SELECT pg_temp.check(:swept_c = 1, 'C sweep: the claimed ticket settles once its window has closed');
-SELECT pg_temp.check(pg_temp.credited(:'e_progress') = 1603125 AND pg_temp.refunded(:'e_progress') = 562500
-                 AND (SELECT platform_fee_cents = 84375 FROM finance.escrows WHERE id = :'e_progress'),
-    'C settle: claimed escrow split 75/25 net of fee (1,603,125 + 84,375 + 562,500)');
+SELECT pg_temp.check(pg_temp.credited(:'e_progress') = 1552500 AND pg_temp.refunded(:'e_progress') = 564100
+                 AND (SELECT platform_fee_cents = 135000 AND client_fee_earned_cents = 4800 FROM finance.escrows WHERE id = :'e_progress'),
+    'C settle: claimed escrow split 75/25 net of fees (1,552,500 + 135,000 + 4,800 + 564,100)');
 ROLLBACK TO c;
 
 -- ── D. nothing held, and an invalid tier ─────────────────────────────────────────────────────────
@@ -298,7 +353,7 @@ EXCEPTION WHEN invalid_parameter_value THEN
 END $d$;
 RESET ROLE;
 
--- ── E. exit at 0%: the floor still pays the work in review; the rest comes back whole, fee-free ────
+-- ── E. exit at 0%: the floor still pays the work in review; the rest comes back whole, both fees too ──
 SAVEPOINT e;
 SET LOCAL ROLE authenticated;
 SELECT projects.cancel_stage_fair_exit(:'project', :'stage', 0) AS exit_e \gset
@@ -313,15 +368,43 @@ SELECT pg_temp.check((SELECT (chosen_tier, tier) = (0, 100) FROM projects.fair_e
 SELECT projects.fn_settle_fair_exit_windows(now() + interval '49 hours') AS swept_e \gset
 SELECT pg_temp.check(:swept_e = 2, 'E sweep: both tickets settle');
 SELECT pg_temp.check((SELECT status = 'refunded' AND COALESCE(platform_fee_cents, 0) = 0 FROM finance.escrows WHERE id = :'e_progress')
-                 AND pg_temp.refunded(:'e_progress') = 2250000 AND pg_temp.credited(:'e_progress') = 0
+                 AND pg_temp.refunded(:'e_progress') = 2256400 AND pg_temp.service_fee_back(:'e_progress') = 6400
+                 AND pg_temp.credited(:'e_progress') = 0
                  AND (SELECT count(*) = 1 FROM finance.transactions t
                        WHERE t.ref_table = 'escrows' AND t.ref_id = :'e_progress' AND t.direction = 'credit'
                          AND t.reason = 'escrow_refund' AND t.amount_cents = 2250000),
-    'E settle: tier 0 is a whole, fee-free refund (escrow_refund)');
-SELECT pg_temp.check((SELECT status = 'released' AND platform_fee_cents = 112500 FROM finance.escrows WHERE id = :'e_review')
-                 AND pg_temp.credited(:'e_review') = 2137500 AND pg_temp.refunded(:'e_review') = 0,
-    'E settle: the floor paid the work in review in full, net of fee (2,137,500 + 112,500)');
+    'E settle: tier 0 is a whole refund with no commission (escrow_refund, and the service fee beside it)');
+SELECT pg_temp.check((SELECT status = 'released' AND platform_fee_cents = 180000 FROM finance.escrows WHERE id = :'e_review')
+                 AND pg_temp.credited(:'e_review') = 2070000 AND pg_temp.refunded(:'e_review') = 0,
+    'E settle: the floor paid the work in review in full, net of commission (2,070,000 + 180,000)');
+SELECT pg_temp.check(pg_temp.books() = :'books_before'::jsonb, 'E settle: money is conserved');
 ROLLBACK TO e;
+
+-- ── E2. a pair starting from nothing: the stage's two escrows walk the brackets one after the other ──
+-- At 50% the team is paid 3,375,000 in two shares. Whichever settles first, together they are charged
+-- 15,600 on the first 130,000, 39,000 on the next 390,000 and 8% of the other 2,855,000 (228,400).
+SAVEPOINT h;
+DELETE FROM finance.client_seller_totals
+ WHERE (client_id, seller_id) IN (SELECT e.payer_business_id, e.payee_id FROM finance.escrows e WHERE e.project_stage_id = :'stage');
+SET LOCAL ROLE authenticated;
+SELECT projects.preview_stage_fair_exit(:'project', :'stage') AS preview_h \gset
+SELECT projects.cancel_stage_fair_exit(:'project', :'stage', 50) AS exit_h \gset
+RESET ROLE;
+SELECT pg_temp.check((SELECT (q->>'fee_cents')::bigint = 283000 AND (q->>'freelancer_paid_cents')::bigint = 3092000
+                             AND (q->>'client_refunded_cents')::bigint = 1128200
+                        FROM pg_temp.tier(:'preview_h'::jsonb, 50) q)
+                 AND (:'exit_h'::jsonb->>'fee_cents')::bigint = 283000,
+    'E2 preview and exit: one walk of the brackets, 283,000 commission on 3,375,000');
+SELECT projects.fn_settle_fair_exit_windows(now() + interval '49 hours') AS swept_h \gset
+SELECT pg_temp.check((SELECT sum(e.platform_fee_cents) = 283000 AND sum(pg_temp.credited(e.id)) = 3092000
+                             AND min(e.fee_position_minor) = 0
+                        FROM finance.escrows e WHERE e.id IN (:'e_review', :'e_progress'))
+                 AND (SELECT c.released_total_minor = 3375000
+                        FROM finance.client_seller_totals c JOIN finance.escrows e
+                          ON e.payer_business_id = c.client_id AND e.payee_id = c.seller_id AND e.currency = c.currency
+                       WHERE e.id = :'e_review'),
+    'E2 settle: the windows charge exactly that, and the pair''s released total is the two shares');
+ROLLBACK TO h;
 
 -- ── F. the floor (projects.fn_fair_exit_floor) ───────────────────────────────────────────────────
 SAVEPOINT f;
@@ -358,8 +441,9 @@ SELECT pg_temp.check(has_function_privilege('authenticated', 'projects.preview_s
 SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'projects.fn_fair_exit_quote(uuid, integer)', 'EXECUTE')
                  AND NOT has_function_privilege('anon', 'projects.fn_fair_exit_quote(uuid, integer)', 'EXECUTE'),
     'G: quote is internal');
-SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'finance.fn_fair_exit_split(bigint, integer, integer)', 'EXECUTE'),
-    'G: split helper is internal');
+SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'finance.fn_fair_exit_split(bigint, integer, bigint, bigint, jsonb)', 'EXECUTE')
+                 AND NOT has_function_privilege('authenticated', 'finance.fn_escrow_split_quote(uuid[], integer[])', 'EXECUTE'),
+    'G: the split and the quote behind it are internal');
 SELECT pg_temp.check(NOT has_function_privilege('authenticated', 'projects.fn_fair_exit_floor(uuid, uuid)', 'EXECUTE')
                  AND NOT has_function_privilege('anon', 'projects.fn_fair_exit_floor(uuid, uuid)', 'EXECUTE'),
     'G: floor is internal');

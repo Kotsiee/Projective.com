@@ -1,6 +1,7 @@
 -- =============================================================================================
 -- Probe: the withdrawal lifecycle after the Stripe Transfer (Decision #202) — the minimum
--- withdrawal, a validated and recorded destination, `transfer.reversed` (finance.record_transfer_reversed),
+-- withdrawal (£50 or its currency's own, no fee, and waived for the last of a closing account's balance,
+-- Decision #764), a validated and recorded destination, `transfer.reversed` (finance.record_transfer_reversed),
 -- connected-account `payout.paid` / `payout.failed` (finance.record_bank_payout), who a team account's
 -- bank failure tells (FBP SV8) and the stale-pending sweep's claim (finance.fn_claim_stale_payouts).
 --
@@ -126,6 +127,8 @@ BEGIN
 END $$;
 
 SELECT pg_temp.ok(pg_temp.s('min')::bigint > 0, 'min_withdrawal_minor is seeded for the fixture currency');
+SELECT pg_temp.ok(finance.fn_min_withdrawal_minor('GBP') = 5000 AND finance.fn_min_withdrawal_minor('EUR') = 6000
+    AND finance.fn_min_withdrawal_minor('USD') = 6500, 'the minimum withdrawal is £50, €60 or $65');
 -- #endregion
 
 -- #region 1. begin_payout: the minimum and the destination
@@ -135,12 +138,12 @@ RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') LIKE 'refused:amountMinor:%smallest withdrawal%', 'a withdrawal below the minimum is refused: ' || pg_temp.s('out'));
 
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(5000, 'probe-payout-foreign', pg_temp.s('method_foreign')::uuid), true);
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(10000, 'probe-payout-foreign', pg_temp.s('method_foreign')::uuid), true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') LIKE 'refused:destinationId:%', 'another person''s payout method is refused: ' || pg_temp.s('out'));
 
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(5000, 'probe-payout-inactive', pg_temp.s('method_inactive')::uuid), true);
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(10000, 'probe-payout-inactive', pg_temp.s('method_inactive')::uuid), true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') LIKE 'refused:destinationId:%', 'an inactive payout method is refused: ' || pg_temp.s('out'));
 SELECT pg_temp.ok(NOT EXISTS (SELECT 1 FROM finance.payouts WHERE wallet_id = pg_temp.s('wallet')::uuid AND status = 'pending'),
@@ -148,7 +151,7 @@ SELECT pg_temp.ok(NOT EXISTS (SELECT 1 FROM finance.payouts WHERE wallet_id = pg
 
 SELECT pg_catalog.set_config('probe.b0', pg_temp.bal()::text, true);
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(5000, 'probe-payout-one', pg_temp.s('method_own')::uuid), true);
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(10000, 'probe-payout-one', pg_temp.s('method_own')::uuid), true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') LIKE 'ok:%', 'the caller''s own active payout method is accepted: ' || pg_temp.s('out'));
 SELECT pg_catalog.set_config('probe.p1', pg_catalog.substr(pg_temp.s('out'), 4), true);
@@ -156,37 +159,76 @@ SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p1'))).destination_method_id = pg_t
     'the payout records the chosen destination');
 SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p1'))).destination_account = pg_temp.s('acct'),
     'the payout records the connected account it is sent to');
-SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 5000, 'the wallet is debited once');
+SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 10000, 'the wallet is debited once, by the amount and no fee');
 
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(5000, 'probe-payout-one', NULL), true);
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(10000, 'probe-payout-one', NULL), true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') LIKE 'refused:idempotencyKey:%',
     'the attempt key binds the destination: the same key with another destination is refused');
+-- #endregion
+
+-- #region 1b. The minimum is inclusive, and a closing account takes out the whole of what is left below it
+SAVEPOINT s_min;
+SELECT pg_catalog.set_config('probe.bm', pg_temp.bal()::text, true);
+SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(pg_temp.s('min')::bigint, 'probe-payout-at-min', NULL), true);
+RESET ROLE;
+SELECT pg_temp.ok(pg_temp.s('out') LIKE 'ok:%' AND pg_temp.bal() = pg_temp.s('bm')::bigint - pg_temp.s('min')::bigint,
+    'exactly the minimum is withdrawn, and only it leaves the wallet: ' || pg_temp.s('out'));
+
+-- Down to 1,000 minor units, which is below the minimum in every listed currency.
+SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(
+    pg_temp.s('bm')::bigint - pg_temp.s('min')::bigint - 1000, 'probe-payout-drain', NULL), true);
+SELECT pg_catalog.set_config('probe.out2', pg_temp.withdraw(1000, 'probe-payout-last-open', NULL), true);
+RESET ROLE;
+SELECT pg_temp.ok(pg_temp.s('out') LIKE 'ok:%' AND pg_temp.bal() = 1000
+    AND pg_temp.s('out2') LIKE 'refused:amountMinor:%smallest withdrawal%',
+    'an open account keeps a balance below the minimum: ' || pg_temp.s('out2'));
+
+INSERT INTO org.deletion_requests (user_id, scope, scheduled_for)
+VALUES (pg_temp.s('payee')::uuid, 'account', pg_catalog.now() + interval '30 days');
+SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('probe.out', pg_temp.withdraw(999, 'probe-payout-part-closing', NULL), true);
+SELECT pg_catalog.set_config('probe.out2', pg_temp.withdraw(1000, 'probe-payout-last-closing', NULL), true);
+RESET ROLE;
+SELECT pg_temp.ok(pg_temp.s('out') LIKE 'refused:amountMinor:%smallest withdrawal%',
+    'a closing account still cannot take part of it: ' || pg_temp.s('out'));
+SELECT pg_temp.ok(pg_temp.s('out2') LIKE 'ok:%' AND pg_temp.bal() = 0,
+    'a closing account withdraws the whole of what is left, with no fee: ' || pg_temp.s('out2'));
+ROLLBACK TO SAVEPOINT s_min;
+
+SAVEPOINT s_min_cancelled;
+INSERT INTO org.deletion_requests (user_id, scope, status, scheduled_for, cancelled_at)
+VALUES (pg_temp.s('payee')::uuid, 'account', 'cancelled', pg_catalog.now() + interval '30 days', pg_catalog.now());
+SELECT pg_temp.ok(NOT finance.fn_wallet_closing(w), 'a closure that was cancelled waives nothing')
+  FROM finance.wallets w WHERE w.id = pg_temp.s('wallet')::uuid;
+ROLLBACK TO SAVEPOINT s_min_cancelled;
 -- #endregion
 
 -- #region 2. transfer.reversed — idempotent by value, partial then full
 SET LOCAL ROLE service_role;
 SELECT finance.complete_payout(pg_temp.s('p1')::uuid, 'tr_probe_one');
 SELECT pg_catalog.set_config('probe.out', finance.record_transfer_reversed('evt_probe_rev_1', 'tr_probe_one',
-    pg_temp.s('acct'), 5000, 2000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
+    pg_temp.s('acct'), 10000, 4000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
 SELECT pg_catalog.set_config('probe.out2', finance.record_transfer_reversed('evt_probe_rev_1', 'tr_probe_one',
-    pg_temp.s('acct'), 5000, 2000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
+    pg_temp.s('acct'), 10000, 4000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
 SELECT pg_catalog.set_config('probe.out3', finance.record_transfer_reversed('evt_probe_rev_dup', 'tr_probe_one',
-    pg_temp.s('acct'), 5000, 2000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
+    pg_temp.s('acct'), 10000, 4000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') = 'applied' AND pg_temp.s('out2') = 'replayed',
     'transfer.reversed: applied, then replayed by event id');
-SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 3000,
+SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 6000,
     'a partial reversal credits only the reversed amount, once (a second event at the same total credits nothing)');
-SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p1'))).status = 'paid' AND (pg_temp.payout(pg_temp.s('p1'))).reversed_cents = 2000,
+SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p1'))).status = 'paid' AND (pg_temp.payout(pg_temp.s('p1'))).reversed_cents = 4000,
     'a partially reversed payout stays paid with reversed_cents');
 
 SET LOCAL ROLE service_role;
 SELECT finance.record_transfer_reversed('evt_probe_rev_2', 'tr_probe_one',
-    pg_temp.s('acct'), 5000, 5000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false);
+    pg_temp.s('acct'), 10000, 10000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false);
 SELECT finance.record_transfer_reversed('evt_probe_rev_stale', 'tr_probe_one',
-    pg_temp.s('acct'), 5000, 2000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false);
+    pg_temp.s('acct'), 10000, 4000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint, 'a full reversal returns the whole amount, and a late lower total credits nothing');
 SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p1'))).status = 'reversed', 'a fully reversed payout is reversed');
@@ -195,14 +237,14 @@ SELECT pg_temp.ok(EXISTS (SELECT 1 FROM comms.notifications WHERE user_id = pg_t
 
 SET LOCAL ROLE service_role;
 SELECT pg_catalog.set_config('probe.out', finance.record_transfer_reversed('evt_probe_rev_wrong', 'tr_probe_other',
-    pg_temp.s('acct'), 5000, 5000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
+    pg_temp.s('acct'), 10000, 10000, pg_temp.s('currency'), pg_temp.s('p1')::uuid, false) ->> 'outcome', true);
 RESET ROLE;
 SELECT pg_temp.ok(pg_temp.s('out') = 'unmatched', 'a reversal of a different transfer than the payout''s is unmatched');
 -- #endregion
 
 -- #region 3. Connected-account payout.failed / payout.paid
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.p2', pg_catalog.substr(pg_temp.withdraw(4000, 'probe-payout-two', NULL), 4), true);
+SELECT pg_catalog.set_config('probe.p2', pg_catalog.substr(pg_temp.withdraw(8000, 'probe-payout-two', NULL), 4), true);
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT finance.complete_payout(pg_temp.s('p2')::uuid, 'tr_probe_two');
@@ -221,7 +263,7 @@ SELECT pg_temp.ok(EXISTS (SELECT 1 FROM comms.notifications WHERE user_id = pg_t
 SELECT pg_temp.ok((SELECT pg_catalog.bool_and(action_url = '/settings/verification#payouts') FROM comms.notifications
         WHERE user_id = pg_temp.s('payee')::uuid AND type = 'payout.failed' AND entity_id = pg_temp.s('p2')::uuid),
     'a person''s bank failure links to the payout details in Settings, not the wallet''s Upcoming list');
-SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 4000, 'a bank failure moves nothing in the ledger');
+SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 8000, 'a bank failure moves nothing in the ledger');
 
 SET LOCAL ROLE service_role;
 SELECT finance.record_bank_payout('evt_probe_po_repaid', 'payout.paid',
@@ -238,7 +280,7 @@ SELECT pg_temp.ok(pg_temp.s('out') = 'unmatched', 'a payout for an account Proje
 -- #region 3b. Stripe refused the Transfer: fail_payout returns the money and tells the owner once
 SELECT pg_catalog.set_config('probe.b1', pg_temp.bal()::text, true);
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.p5', pg_catalog.substr(pg_temp.withdraw(2500, 'probe-payout-refused', NULL), 4), true);
+SELECT pg_catalog.set_config('probe.p5', pg_catalog.substr(pg_temp.withdraw(7500, 'probe-payout-refused', NULL), 4), true);
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT finance.fail_payout(pg_temp.s('p5')::uuid, 'account_invalid');
@@ -249,7 +291,7 @@ SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p5'))).status = 'failed' AND pg_tem
 SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b1')::bigint, 'the refused withdrawal is credited back to the wallet, once');
 SELECT pg_temp.ok((SELECT pg_catalog.count(*) = 1 FROM comms.notifications WHERE user_id = pg_temp.s('payee')::uuid
         AND type = 'payout.failed' AND entity_id = pg_temp.s('p5')::uuid
-        AND (payload ->> 'amount_cents')::bigint = 2500),
+        AND (payload ->> 'amount_cents')::bigint = 7500),
     'the owner is told the withdrawal could not be sent, once, with its amount');
 -- #endregion
 
@@ -363,8 +405,8 @@ SELECT pg_temp.ok((SELECT pg_catalog.bool_and(action_url = '/wallet?w=team:' || 
 
 -- #region 4. The stale-pending sweep's claim
 SELECT pg_temp.act(pg_temp.s('payee')); SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('probe.p3', pg_catalog.substr(pg_temp.withdraw(3000, 'probe-payout-three', NULL), 4), true);
-SELECT pg_catalog.set_config('probe.p4', pg_catalog.substr(pg_temp.withdraw(3000, 'probe-payout-four', NULL), 4), true);
+SELECT pg_catalog.set_config('probe.p3', pg_catalog.substr(pg_temp.withdraw(7000, 'probe-payout-three', NULL), 4), true);
+SELECT pg_catalog.set_config('probe.p4', pg_catalog.substr(pg_temp.withdraw(7000, 'probe-payout-four', NULL), 4), true);
 RESET ROLE;
 UPDATE finance.payouts SET initiated_at = pg_catalog.now() - interval '2 hours' WHERE id = pg_temp.s('p3')::uuid;
 

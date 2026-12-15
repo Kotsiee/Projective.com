@@ -1845,9 +1845,10 @@
 	font-weight: var(--fw-medium);
 }
 
-/* The creator's original currency — the second register, and a full line of its own so it can never
- * be mistaken for a competing figure. */
-.evp-price__origin {
+/* The creator's original currency, and the service fee inside the price — the second register, each a full
+ * line of its own so it can never be mistaken for a competing figure. */
+.evp-price__origin,
+.evp-price__fee {
 	flex-basis: 100%;
 	font-size: var(--text-sm);
 	color: var(--text-secondary);

@@ -493,6 +493,17 @@ test("submissionRefusalFrom: the funding gate and stale sessions keep refusalFro
 	);
 	assertEquals(submissionRefusalFrom("JWT expired").status, 401);
 });
+
+test("refusalFrom: work priced below the lowest price names that price, not the funding it lacks", () => {
+	const refusal = refusalFrom(
+		"Needs funding — the lowest price a stage can be funded at is 5.00 GBP.",
+		"status",
+		'{"state":"needs_funding","reason":"below_minimum","amount_minor":300,"currency":"GBP"}',
+	);
+	assertEquals([refusal.status, refusal.errors], [409, { status: "below_minimum" }]);
+	assertEquals(refusal.details, { reason: "below_minimum", currency: "GBP" });
+	assert(refusal.message.includes("£5"), refusal.message);
+});
 // #endregion
 
 // #region Ticket move refusals (Decision #293)

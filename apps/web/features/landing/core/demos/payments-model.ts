@@ -3,36 +3,36 @@
  * a typed fixture (`flows/LANDING.md` §4.4 "Payment protection", §5 rows B1, B2, B6, C1, C2, C4, D1,
  * E1, E2, F2–F6, K4, §6 V2). It never fetches and never writes: every figure is integer minor units.
  *
- * The arithmetic is the database's, line for line, so the example can never promise a figure the
- * product would not pay:
+ * The arithmetic is the database's (`supabase/migrations/00001200_functions_finance_core.sql`), so the
+ * example can never promise a figure the product would not pay:
  *
- *   - **Release** (`finance.fn_release_ticket_escrow`, `supabase/migrations/
- *     00001200_functions_finance_core.sql:742-745`): `fee := (amount × fee_bp) / 10000` in integer
- *     division, then `payout := amount + bonus − fee`, never below 0. The fee comes out of the
- *     team's payment; the client paid the stage price and nothing on top (C2, C4).
- *   - **Fair Exit** (`finance.fn_fair_exit_split`, the same file `:914-930`, which
- *     `fn_fair_exit_release` settles with at `:961-963`): the work settles at the higher of the
- *     client's tier and the floor the server derives (`projects.fn_fair_exit_floor`; Decision #338
- *     ruling P1), each one of `fair-exit-rule.ts`'s tiers and floors (`bp := tier × 100`);
- *     `share := (amount × bp) / 10000`; the fee is taken on the share alone, `(share × fee_bp) /
- *     10000`. The money then waits out the 48-hour contest window (Decision #594); when it closes the
- *     team is paid `share − fee` through the 7-day clearing and the rest goes back to the payer,
- *     fee-free (F4); the stage reads Cancelled (F6). The picture shows the settlement once the window
- *     has closed; the words say when.
+ *   - **Hold** (`finance.fn_client_fee_minor`): the client pays the stage's price and the service fee on
+ *     it, capped per stage (C2). Every price the client reads here is that one total.
+ *   - **Release** (`finance.fn_release_ticket_escrow`): the commission comes out of the team's payment, in
+ *     brackets of what this client has already paid them, rounded down once; `payout := amount + bonus −
+ *     fee`, never below 0 (C4).
+ *   - **Fair Exit** (`finance.fn_fair_exit_split`, which `fn_fair_exit_release` settles with): the work
+ *     settles at the higher of the client's tier and the floor the server derives
+ *     (`projects.fn_fair_exit_floor`; Decision #338 ruling P1), each one of `fair-exit-rule.ts`'s tiers and
+ *     floors (`bp := tier × 100`); `share := (amount × bp) / 10000`; the commission is taken on the share
+ *     alone. The money then waits out the 48-hour contest window (Decision #594); when it closes the team
+ *     is paid `share − fee` through the 7-day clearing, and the rest goes back to the payer with the part
+ *     of the service fee the share did not earn (F4); the stage reads Cancelled (F6). The picture shows the
+ *     settlement once the window has closed; the words say when.
  *
- * Both fees run through `platformFeeFor`, the platform's one truncating fee function (Decision #187).
- * With the fee unavailable (`feeBp` null) every after-fee figure is `null` and the copy drops its fee
- * clause (§4 "If the fee is unavailable").
+ * Every fee runs through `fee-schedule.ts`, the fee engine's own arithmetic over the live schedule. With
+ * the schedule unavailable (`fees` null) no figure shows and the copy drops its fee clauses (§4 "If the
+ * fee is unavailable").
  *
- * The story it tells (the §4.4 fixture): a £5,000 wallet and a project in three stages of £1,500,
- * £2,000 and £1,500. Stage 1 is paid for from the wallet and held; the client approves it; the team
+ * The story it tells (the §4.4 fixture): a £6,000 wallet and a project in three stages priced £1,500,
+ * £2,000 and £1,500, by a team new to this client. Stage 1 is paid for from the wallet and held; the client approves it; the team
  * is paid and Chain Reaction pays for Stage 2 from the wallet (D1); the team's money clears in 7 days
  * and is withdrawn to their bank. "Try Fair Exit" ends Stage 2 instead: half its time has passed, so
  * its floor is 50%, and the client picks that or more.
  */
-import { platformFeeFor } from "@projective/types/finance/fee";
+import type { PublicFees } from "@projective/types/marketing";
 import { formatMoney } from "@ui/display/core/currency-store.ts";
-import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
+import { commissionOn, serviceFeeBack, stageMoney } from "@features/marketing/core/fee-schedule.ts";
 import {
 	contestWindowPhrase,
 	FAIR_EXIT_TIERS,
@@ -50,7 +50,7 @@ export { FAIR_EXIT_TIERS, type FairExitTier, isFairExitTier };
 export interface PaymentsStage {
 	id: string;
 	name: string;
-	/** What the stage costs (minor units): exactly what the client pays and the escrow holds. */
+	/** The stage's price (minor units), before the client's service fee: what the commission comes out of. */
 	priceMinor: number;
 }
 
@@ -63,10 +63,10 @@ export interface PaymentsFixture {
 	stages: readonly PaymentsStage[];
 }
 
-/** The §4.4 fixture: wallet £5,000; stages £1,500 / £2,000 / £1,500. */
+/** The §4.4 fixture: wallet £6,000; stages £1,500 / £2,000 / £1,500. */
 export const PAYMENTS_FIXTURE: PaymentsFixture = {
 	currency: "GBP",
-	walletMinor: 500_000,
+	walletMinor: 600_000,
 	stages: [
 		{ id: "stage-1", name: "Stage 1", priceMinor: 150_000 },
 		{ id: "stage-2", name: "Stage 2", priceMinor: 200_000 },
@@ -84,21 +84,26 @@ export const CLEARS_IN_DAYS = 7;
 // #region Arithmetic — the SQL, mirrored
 /** One escrow released to its payee. */
 export interface ReleaseSplit {
-	/** The stage price: what the client paid and the escrow held. */
+	/** The stage's price. */
 	grossMinor: number;
-	/** The platform fee, deducted from the payee. */
+	/** The commission, deducted from the payee. */
 	feeMinor: number;
 	/** What the team receives. */
 	payoutMinor: number;
 }
 
 /**
- * The release of one held escrow (`fn_release_ticket_escrow`, `00001200:742-745`): the fee is the
- * amount times the rate in integer division; the payout is the amount plus any deadline bonus less
- * the fee, floored at 0. The fee is never charged on the bonus.
+ * The release of one held escrow (`fn_release_ticket_escrow`) to a team this client has already paid
+ * `paidMinor`: the commission on the amount, then the payout, which is the amount plus any deadline
+ * bonus less the commission, floored at 0. The commission is never charged on the bonus.
  */
-export function releaseSplit(amountMinor: number, feeBp: number, bonusMinor = 0): ReleaseSplit {
-	const feeMinor = platformFeeFor(amountMinor, feeBp);
+export function releaseSplit(
+	amountMinor: number,
+	fees: PublicFees,
+	paidMinor = 0,
+	bonusMinor = 0,
+): ReleaseSplit {
+	const feeMinor = commissionOn(amountMinor, fees, paidMinor);
 	return {
 		grossMinor: amountMinor,
 		feeMinor,
@@ -122,57 +127,61 @@ export function settleTier(tier: FairExitTier): FairExitTier {
 	return tier >= FAIR_EXIT_DEMO_FLOOR ? tier : FAIR_EXIT_DEMO_FLOOR;
 }
 
-/** One escrow ended under Fair Exit — `fn_fair_exit_split`'s four outputs. */
+/** One escrow ended under Fair Exit — what `fn_fair_exit_split` answers. */
 export interface FairExitSplit {
-	/** The share the team earned: the tier's basis points of the principal. */
+	/** The share the team earned: the tier's basis points of the price. */
 	shareMinor: number;
-	/** The platform fee on that share only. */
+	/** The commission on that share only. */
 	feeMinor: number;
 	/** What the team receives, clearing in 7 days. */
 	payoutMinor: number;
-	/** What goes straight back to the client, with no fee. */
+	/** The part of the client's service fee the share did not earn. */
+	serviceFeeBackMinor: number;
+	/** What goes back to the client: the rest of the price and {@link serviceFeeBackMinor}. */
 	refundMinor: number;
 }
 
 /**
- * Fair Exit on one held escrow at the tier it settles at (`fn_fair_exit_split`, `00001200:914-930`):
- * `bp = tier × 100`; `share = (amount × bp) / 10000`; `fee = (share × fee_bp) / 10000`;
- * `payout = max(share − fee, 0)`; `refund = max(amount − share, 0)`.
+ * Fair Exit on one held escrow at the tier it settles at (`fn_fair_exit_split`), for a team this client
+ * has already paid `paidMinor`: `bp = tier × 100`; `share = (amount × bp) / 10000`; the commission on the
+ * share; `payout = max(share − fee, 0)`; `refund = max(amount − share, 0)` and the service fee the share
+ * did not earn.
  *
  * @throws When `tier` is not one of {@link FAIR_EXIT_TIERS} — the doors refuse it.
  */
-export function fairExitSplit(amountMinor: number, tier: number, feeBp: number): FairExitSplit {
+export function fairExitSplit(
+	amountMinor: number,
+	tier: number,
+	fees: PublicFees,
+	paidMinor = 0,
+): FairExitSplit {
 	if (!isFairExitTier(tier)) {
 		throw new RangeError(`Fair-exit tier must be ${tierList()} (got ${tier}).`);
 	}
 	const bp = tier * 100;
 	const shareMinor = Math.floor((amountMinor * bp) / 10_000);
-	const feeMinor = platformFeeFor(shareMinor, feeBp);
+	const feeMinor = commissionOn(shareMinor, fees, paidMinor);
+	const serviceFeeBackMinor = serviceFeeBack(shareMinor, amountMinor, fees);
 	return {
 		shareMinor,
 		feeMinor,
 		payoutMinor: Math.max(shareMinor - feeMinor, 0),
-		refundMinor: Math.max(amountMinor - shareMinor, 0),
+		serviceFeeBackMinor,
+		refundMinor: Math.max(amountMinor - shareMinor, 0) + serviceFeeBackMinor,
 	};
 }
 // #endregion
 
 // #region Formatting
-/** A figure to the penny: `£1,425.00` (the app's `formatMoney`, GBP, en-GB). */
+/** A figure to the penny: `£1,330.00` (the app's `formatMoney`, GBP, en-GB). */
 export function money(minor: number, currency = PAYMENTS_FIXTURE.currency): string {
 	return formatMoney(minor, currency, PAYMENTS_LOCALE);
 }
 
-/** A fixture price as the copy deck writes it: whole pounds lose their pence (`£1,500`). */
+/** An amount as the copy deck writes it: whole pounds lose their pence (`£1,550`). */
 export function price(minor: number, currency = PAYMENTS_FIXTURE.currency): string {
 	return money(minor, currency).replace(/\.00$/, "");
 }
-
-/**
- * The platform fee as the copy deck's `{platformFee}` (`500` → `5%`, `250` → `2.5%`): the About
- * page's own `formatFeePercent`, so every surface writes the rate the same way.
- */
-export const feeRate: (feeBp: number) => string = formatFeePercent;
 // #endregion
 
 // #region The journey — the scrubber's five stops
@@ -220,19 +229,21 @@ export interface PaymentsChoice {
 
 /** One stage as the demo draws it. */
 export interface PaymentsStageView extends PaymentsStage {
+	/** What the client pays for it, service fee included; `null` while the schedule is unknown. */
+	buyerMinor: number | null;
 	status: PaymentsStageStatus;
 }
 
 /** The team's side of the money (the freelancers' wallet labels, E1). */
 export interface TeamMoney {
-	/** Paid out and still clearing ("Clearing · 7 days"); `null` when the fee, and so the net, is unknown. */
+	/** Paid out and still clearing ("Clearing · 7 days"); `null` when the schedule, and so the net, is unknown. */
 	clearingMinor: number | null;
 	/** Cleared and spendable ("Available"); a withdrawal takes its amount out at once. */
 	availableMinor: number | null;
 	/**
 	 * On its way to the bank: a started withdrawal debits Available the moment it starts
 	 * (`finance.begin_payout` calls `fn_wallet_debit`, `00001240:381-383`), so the money is shown
-	 * here and no longer as Available. `null` when the fee, and so the net, is unknown.
+	 * here and no longer as Available. `null` when the schedule, and so the net, is unknown.
 	 */
 	withdrawingMinor: number | null;
 	/** A withdrawal has started: "Withdrawal started. Stripe sends it to the bank." */
@@ -247,22 +258,13 @@ export interface PaymentsView {
 	stop: number;
 	stopId: JourneyStop;
 	fairExit: FairExitTier | null;
-	/** The client's spendable wallet balance. */
-	walletMinor: number;
+	/** The client's spendable wallet balance; `null` while what each payment takes from it is unknown. */
+	walletMinor: number | null;
 	stages: PaymentsStageView[];
-	/** Stage 1's release, once approved; its fee and payout are `null` while the fee is unknown. */
+	/** Stage 1's release, once approved; its figures are `null` while the schedule is unknown. */
 	release: { grossMinor: number; feeMinor: number | null; payoutMinor: number | null } | null;
-	/** Stage 2 ended under Fair Exit, or `null`; every figure but the share is `null` while the fee is unknown. */
-	exit:
-		| {
-			stageId: string;
-			tier: FairExitTier;
-			shareMinor: number;
-			feeMinor: number | null;
-			payoutMinor: number | null;
-			refundMinor: number;
-		}
-		| null;
+	/** Stage 2 ended under Fair Exit, or `null`; its `split` is `null` while the schedule is unknown. */
+	exit: { stageId: string; tier: FairExitTier; split: FairExitSplit | null } | null;
 	team: TeamMoney;
 }
 
@@ -276,12 +278,13 @@ export function clampStop(stop: number): number {
 }
 
 /**
- * The picture at `choice` — a pure function of the stop, the Fair Exit tier and the fee, so the
+ * The picture at `choice` — a pure function of the stop, the Fair Exit tier and the fee schedule, so the
  * scrubber can move both ways and always lands on the same state.
  *
- *   - **Held safely**: Stage 1 is paid for from the wallet, exactly its price (C2), and held: Funded.
+ *   - **Held safely**: Stage 1 is paid for from the wallet, its price and service fee (C2), and held:
+ *     Funded.
  *   - **You approve**: the team works; the money stays held.
- *   - **Team paid**: the release — the team receives the price less the fee (C4), clearing in 7
+ *   - **Team paid**: the release — the team receives the price less the commission (C4), clearing in 7
  *     days — and Chain Reaction holds Stage 2 from the wallet, which covers it (D1).
  *   - **Clears in 7 days**: still clearing.
  *   - **Withdraw to bank**: cleared to Available, then withdrawn (E2): the withdrawal takes the
@@ -290,13 +293,13 @@ export function clampStop(stop: number): number {
  * With Fair Exit on, Stage 2 ends the moment it is held — the "Team paid" stop
  * ({@link FAIR_EXIT_FROM_STOP}), whatever the scrubber says, since Fair Exit needs a held stage — at
  * the higher of the tier and its floor ({@link settleTier}). The picture is the settlement once the
- * contest window has closed: the team's share less its fee joins what is clearing, the rest is back
- * in the wallet, and the stage reads Cancelled. The scrubber's own stop is kept, so turning Fair Exit
+ * contest window has closed: the team's share less its commission joins what is clearing, the rest is
+ * back in the wallet with its part of the service fee, and the stage reads Cancelled. The scrubber's own stop is kept, so turning Fair Exit
  * off goes back to it.
  */
 export function paymentsView(
 	choice: PaymentsChoice,
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
 ): PaymentsView {
 	const fairExit = choice.fairExit !== null && isFairExitTier(choice.fairExit)
@@ -305,8 +308,11 @@ export function paymentsView(
 	const stop = fairExit === null ? clampStop(choice.stop) : FAIR_EXIT_FROM_STOP;
 	const at = (id: JourneyStop) => stop >= JOURNEY.indexOf(id);
 	const [first, second] = fixture.stages;
+	/** What a stage takes from the wallet; with the schedule unknown the bare price, which no figure shows. */
+	const hold = (stage: PaymentsStage) =>
+		fees === null ? stage.priceMinor : stageMoney(stage.priceMinor, fees).buyerMinor;
 
-	let walletMinor = fixture.walletMinor - first.priceMinor;
+	let walletMinor = fixture.walletMinor - hold(first);
 	const status: PaymentsStageStatus[] = fixture.stages.map((
 		_,
 		index,
@@ -314,7 +320,7 @@ export function paymentsView(
 
 	let release: PaymentsView["release"] = null;
 	if (at("paid")) {
-		const split = feeBp === null ? null : releaseSplit(first.priceMinor, feeBp);
+		const split = fees === null ? null : releaseSplit(first.priceMinor, fees);
 		release = {
 			grossMinor: first.priceMinor,
 			feeMinor: split?.feeMinor ?? null,
@@ -322,31 +328,26 @@ export function paymentsView(
 		};
 		status[0] = "team_paid";
 		// Chain Reaction: the same task moves on and its next stage is held from the live balance.
-		if (second && walletMinor >= second.priceMinor) {
-			walletMinor -= second.priceMinor;
+		if (second && walletMinor >= hold(second)) {
+			walletMinor -= hold(second);
 			status[1] = "funded";
 		}
 	}
 
 	let exit: PaymentsView["exit"] = null;
 	if (fairExit !== null && second && status[1] === "funded") {
-		// The share and the refund do not depend on the rate; the fee and the payout do.
-		const split = fairExitSplit(second.priceMinor, fairExit, feeBp ?? 0);
-		exit = {
-			stageId: second.id,
-			tier: fairExit,
-			shareMinor: split.shareMinor,
-			feeMinor: feeBp === null ? null : split.feeMinor,
-			payoutMinor: feeBp === null ? null : split.payoutMinor,
-			refundMinor: split.refundMinor,
-		};
-		walletMinor += split.refundMinor;
+		// Stage 1 is what this client has already paid the team.
+		const split = fees === null
+			? null
+			: fairExitSplit(second.priceMinor, fairExit, fees, first.priceMinor);
+		exit = { stageId: second.id, tier: fairExit, split };
+		walletMinor += split?.refundMinor ?? 0;
 		status[1] = "cancelled";
 	}
 
 	const releaseNet = release?.payoutMinor ?? null;
-	const exitNet = exit?.payoutMinor ?? null;
-	const unknown = feeBp === null;
+	const exitNet = exit?.split?.payoutMinor ?? null;
+	const unknown = fees === null;
 	const cleared = at("withdrawn");
 	const team: TeamMoney = {
 		paid: release !== null,
@@ -362,8 +363,12 @@ export function paymentsView(
 		stop,
 		stopId: JOURNEY[stop],
 		fairExit: exit === null ? null : fairExit,
-		walletMinor,
-		stages: fixture.stages.map((stage, index) => ({ ...stage, status: status[index] })),
+		walletMinor: unknown ? null : walletMinor,
+		stages: fixture.stages.map((stage, index) => ({
+			...stage,
+			buyerMinor: unknown ? null : hold(stage),
+			status: status[index],
+		})),
 		release,
 		exit,
 		team,
@@ -374,11 +379,33 @@ export function paymentsView(
 // #region Copy
 /**
  * The viewport's heading line, read off the fixture (§2.3 "demo viewport · ?demo=payments"): "A
- * £5,000 project in 3 stages".
+ * £5,150 project in 3 stages", the total the client pays for all of them. Without the schedule the total
+ * is unknown, so the line keeps its words alone.
  */
-export function projectLine(fixture: PaymentsFixture = PAYMENTS_FIXTURE): string {
-	const total = fixture.stages.reduce((sum, stage) => sum + stage.priceMinor, 0);
-	return `A ${price(total, fixture.currency)} project in ${fixture.stages.length} stages`;
+export function projectLine(
+	fees: PublicFees | null,
+	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
+): string {
+	const stages = `project in ${fixture.stages.length} stages`;
+	if (fees === null) return `A ${stages}`;
+	const total = fixture.stages.reduce(
+		(sum, stage) => sum + stageMoney(stage.priceMinor, fees).buyerMinor,
+		0,
+	);
+	return `A ${price(total, fixture.currency)} ${stages}`;
+}
+
+/** The service fee inside {@link projectLine}'s total: "£150 of it is our service fee." */
+export function projectFeeLine(
+	fees: PublicFees | null,
+	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
+): string | null {
+	if (fees === null) return null;
+	const total = fixture.stages.reduce(
+		(sum, stage) => sum + stageMoney(stage.priceMinor, fees).serviceFeeMinor,
+		0,
+	);
+	return `${price(total, fixture.currency)} of it is our service fee.`;
 }
 
 /** The demo's fixed words (§4.4 "Payment protection", verbatim; the labels name the demo's own parts). */
@@ -404,20 +431,43 @@ export interface PaymentsFrame {
 	focus: string;
 }
 
+/** What the client pays for a stage, then what the total is made of; the words alone without the schedule. */
+function paidLines(
+	stage: PaymentsStage,
+	fees: PublicFees | null,
+	currency: string,
+): string[] {
+	if (fees === null) return [`You pay for ${stage.name}. It's held safely, marked Funded.`];
+	const money = stageMoney(stage.priceMinor, fees);
+	return [
+		`You pay ${
+			price(money.buyerMinor, currency)
+		} for ${stage.name}. It's held safely, marked Funded.`,
+		`That's ${price(money.priceMinor, currency)} for the work and a ${
+			price(money.serviceFeeMinor, currency)
+		} service fee. Nothing else comes off your wallet.`,
+	];
+}
+
+/** What the client gets back when Stage 2 ends at `split`, with the service fee in it named. */
+function backWords(split: FairExitSplit, currency: string): string {
+	return split.serviceFeeBackMinor > 0
+		? `${money(split.refundMinor, currency)}, ${
+			money(split.serviceFeeBackMinor, currency)
+		} of it service fee`
+		: money(split.refundMinor, currency);
+}
+
 /** The frame-mode sequence, verbatim, with the fee clauses resolved or dropped (§4). */
 export function paymentsFrames(
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
 ): PaymentsFrame[] {
 	const [first, second] = fixture.stages;
-	const one = price(first.priceMinor, fixture.currency);
-	const exit = feeBp === null ? null : fairExitSplit(second.priceMinor, 50, feeBp);
+	const exit = fees === null ? null : fairExitSplit(second.priceMinor, 50, fees, first.priceMinor);
 	return [
 		{
-			lines: [
-				`You pay ${one} for ${first.name}. It's held safely, marked Funded.`,
-				`Your wallet goes down by exactly ${one}, with no fee on top.`,
-			],
+			lines: paidLines(first, fees, fixture.currency),
 			choice: { stop: 0, fairExit: null },
 			focus: first.id,
 		},
@@ -427,7 +477,7 @@ export function paymentsFrames(
 			focus: first.id,
 		},
 		{
-			lines: [approvedLine(first.priceMinor, feeBp, fixture.currency)],
+			lines: [approvedLine(first.priceMinor, fees, fixture.currency)],
 			choice: { stop: 2, fairExit: null },
 			focus: first.id,
 		},
@@ -447,9 +497,9 @@ export function paymentsFrames(
 					tierList(offeredDemoTiers())
 				} done.`,
 				...(exit === null ? [] : [
-					`At 50%: the team gets ${money(exit.payoutMinor, fixture.currency)}. You get ${
-						money(exit.refundMinor, fixture.currency)
-					} back, fee-free, when ${contestWindowPhrase()} closes.`,
+					`At 50%: the team gets ${money(exit.payoutMinor, fixture.currency)}. You get back ${
+						backWords(exit, fixture.currency)
+					}, when ${contestWindowPhrase()} closes.`,
 				]),
 			],
 			choice: { stop: FAIR_EXIT_FROM_STOP, fairExit: 50 },
@@ -458,17 +508,17 @@ export function paymentsFrames(
 	];
 }
 
-/** Frame 3: "You approve. The team receives {net} after the {platformFee} fee." — or, without the fee, "You approve. The team is paid." */
+/** Frame 3: "You approve. The team receives {net} after a {commission} commission." — or, without the schedule, "You approve. The team is paid." */
 export function approvedLine(
 	grossMinor: number,
-	feeBp: number | null,
+	fees: PublicFees | null,
 	currency = PAYMENTS_FIXTURE.currency,
 ): string {
-	if (feeBp === null) return "You approve. The team is paid.";
-	const { payoutMinor } = releaseSplit(grossMinor, feeBp);
-	return `You approve. The team receives ${money(payoutMinor, currency)} after the ${
-		feeRate(feeBp)
-	} fee.`;
+	if (fees === null) return "You approve. The team is paid.";
+	const { payoutMinor, feeMinor } = releaseSplit(grossMinor, fees);
+	return `You approve. The team receives ${money(payoutMinor, currency)} after a ${
+		money(feeMinor, currency)
+	} commission.`;
 }
 
 /**
@@ -478,10 +528,10 @@ export function approvedLine(
  */
 export function stopLines(
 	view: PaymentsView,
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
 ): string[] {
-	const frames = paymentsFrames(feeBp, fixture);
+	const frames = paymentsFrames(fees, fixture);
 	switch (view.stopId) {
 		case "held":
 			return frames[0].lines;
@@ -499,10 +549,10 @@ export function stopLines(
 /**
  * The Fair Exit result lines (§4.4 controls, F3, F4), once the contest window (Decision #594) has
  * closed: "Team receives {x} · after the 48-hour contest window, then clears in 7 days" and "Back to
- * you {y} · when the 48-hour contest window closes, no fee". Without the fee the figures are hidden
- * (§4) and the lines fall back to the claims' own words, "Team paid · after the 48-hour contest
- * window, then clears in 7 days" (E1) and "The rest comes back to you, fee-free, when the 48-hour
- * contest window closes." (F4).
+ * you {y}, {z} of it service fee · when the 48-hour contest window closes". Without the schedule the
+ * figures are hidden (§4) and the lines fall back to the claims' own words, "Team paid · after the
+ * 48-hour contest window, then clears in 7 days" (E1) and "The rest comes back to you, with its part of
+ * the service fee, when the 48-hour contest window closes." (F4).
  */
 export function fairExitLines(
 	view: PaymentsView,
@@ -511,19 +561,17 @@ export function fairExitLines(
 	const exit = view.exit;
 	if (!exit) return null;
 	const contest = contestWindowPhrase();
-	if (exit.payoutMinor === null) {
+	if (exit.split === null) {
 		return {
 			team: `Team paid · after ${contest}, then clears in 7 days`,
-			back: `The rest comes back to you, fee-free, when ${contest} closes.`,
+			back: `The rest comes back to you, with its part of the service fee, when ${contest} closes.`,
 		};
 	}
 	return {
 		team: `Team receives ${
-			money(exit.payoutMinor, fixture.currency)
+			money(exit.split.payoutMinor, fixture.currency)
 		} · after ${contest}, then clears in 7 days`,
-		back: `Back to you ${
-			money(exit.refundMinor, fixture.currency)
-		} · when ${contest} closes, no fee`,
+		back: `Back to you ${backWords(exit.split, fixture.currency)} · when ${contest} closes`,
 	};
 }
 

@@ -3,6 +3,7 @@ import { ProgressiveImage } from "@projective/ui/display/image";
 import { VerificationStampBadge } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Icon } from "@projective/ui/icons";
+import { clientFeeRule } from "@projective/types/finance/fee-label";
 import { ownerVerificationStamp } from "@projective/types/org";
 import type { ConversionLedger, LedgerLine } from "../core/conversion-ledger.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
@@ -10,7 +11,7 @@ import type { OfferSummary } from "../core/offer-summary.ts";
 /**
  * OfferLedger — the right column of a `/view` conversion dialog (Decision #424): the listing as the
  * page names it (cover · title · `@handle` + crest), the buyer's current selection as live line items,
- * the total through `MoneyView`, the listing's terms, and the escrow notice where the format escrows.
+ * the total through `MoneyView` with the service fee inside it broken out, the listing's terms, and the escrow notice where the format escrows.
  * A solid `--surface-1` region with no border of its own (§B.4.2); nothing in it is a control.
  */
 export interface OfferLedgerProps {
@@ -59,6 +60,18 @@ export function OfferLedger({ summary, ledger, escrows }: OfferLedgerProps): JSX
 						size="figure"
 						class="sbk-ledger__money"
 					/>
+					{ledger.total.fee && (
+						<p class="sbk-ledger__fee">
+							Includes{" "}
+							<MoneyView
+								minor={ledger.total.fee.minor}
+								currency={ledger.total.fee.currency}
+								size="micro"
+								hideOrigin
+							/>{" "}
+							service fee · {clientFeeRule(ledger.total.fee.currency)}
+						</p>
+					)}
 				</div>
 			)}
 			{ledger.note && <p class="sbk-ledger__note">{ledger.note}</p>}

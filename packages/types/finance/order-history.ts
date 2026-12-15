@@ -33,6 +33,7 @@ export const OrderHistoryLineSchema = z.object({
 	id: reference,
 	itemType: PurchasableItemKind,
 	title: z.string().min(1).max(200),
+	/** What the buyer was charged for the line before any promo code, its service fee included. */
 	lineTotal: MoneyViewSchema,
 	/** `null` when the line has no home the buyer can open (a ticket whose stage is gone, a product with no files). */
 	home: OrderLineHomeSchema.nullable(),

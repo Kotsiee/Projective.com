@@ -419,6 +419,7 @@ export const DataExportInvoicesSchema = z.object({
 		promo_discount_minor: count,
 		promo_code: text,
 		platform_fee_minor: count,
+		client_fee_minor: count,
 		tax_minor: count,
 		total_minor: count,
 		charged_minor: count,

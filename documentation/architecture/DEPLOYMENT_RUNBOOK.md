@@ -234,6 +234,54 @@ with uncommitted edits.
     in the spec) and mails the team on a failed deployment or domain.
 14. **The safety node**: §7.
 
+## 3a. The zero-cost first pass on staging (OPS7a, Decision #763)
+
+Until the owner pays for hosting, OPS7 runs §3 for staging with two changes. The database is the
+Free project (#762), and the app is the release image on the operator's machine, published by a
+Cloudflare Quick Tunnel. What this pass cannot prove waits for OPS7b (#763 (D)). Each change below
+is keyed to its §3 step; a step not named runs as written.
+
+- **Before step 2: the tunnel.** Install `cloudflared` (`winget install --id Cloudflare.cloudflared`)
+  and start it in a terminal of its own, left running for the whole pass:
+  `cloudflared tunnel --url http://localhost:3300`. Port 3300, not the image's 3000, because a
+  development server already on 3000 (`deno task dev`) would be published instead; check first
+  that nothing listens on 3300 (`Get-NetTCPConnection -State Listen -LocalPort 3300` finds nothing).
+  It needs no account and no domain. The
+  `https://<words>.trycloudflare.com` origin it prints is `APP_URL` from here on. Cloudflare gives it
+  no uptime guarantee, and it changes whenever `cloudflared` restarts (swapping the container behind
+  it does not restart it). After a restart, repeat with the new origin: step 5's Site URL and redirect
+  URL, `APP_URL` in `.env.staging` and step 6's `deploy:check`, step 7's `cron:vault`, step 8's
+  Resend webhook and Turnstile hostname, step 9's three Stripe endpoints, and step 11's container.
+- **Step 1:** no VPC.
+- **Step 5:** the tunnel origin is never committed, because it changes on a restart. Set the Site URL
+  and the redirect URL by the auth runbook's dashboard path, then run `deno task auth:parity`. The
+  `[remotes.staging]` block waits for OPS7b's stable origin.
+- **Step 8:** there is no domain. `MAIL_FROM` and GoTrue's SMTP sender are `onboarding@resend.dev`,
+  which delivers only to the Resend account's own address; use that address for the sign-up and as
+  `OPS_ALERT_EMAIL`. The Turnstile widget's hostname is the tunnel's.
+- **Step 11, in place of the registry and App Platform.** From the clean checkout:
+
+  ```powershell
+  docker build --platform linux/amd64 -t projective-web:<sha> .
+  docker inspect --format '{{.Id}}' projective-web:<sha>
+  docker run -d --name projective-staging --env-file .env.staging -p 127.0.0.1:3300:3000 projective-web:<sha>
+  ```
+
+  The image id stands in for the registry digest. Write `.env.staging`'s values unquoted:
+  `docker run --env-file` keeps quotes as part of the value. Publish the port on `127.0.0.1` only; the
+  tunnel is the one public way in.
+- **Step 12:** the boot log is `docker logs projective-staging`. The compression line records what the
+  tunnel's edge did, not App Platform's. The two-address check fails behind the tunnel for the same
+  reason it fails behind App Platform (OPS8).
+- **Step 13:** the monitor must send the bearer header. UptimeRobot's free plan cannot; use Better
+  Stack's free plan if it can, otherwise Uptime Kuma in Docker on the operator's machine.
+- **Step 14 and §7:** not in this pass. The node's gates stay off, as `deploy/release-gates.json`
+  declares them.
+- **§5:** the rollback is a timed swap of two local images (A → B → A) on the same port, recorded as a
+  rehearsal; the drill by registry digest is OPS7b's. The restore drill waits for Pro (#762).
+- **Keep the machine awake** while the scheduler and the alerts are proven. Free pauses the project
+  after a week without activity, so finish the pass within a week of starting it.
+
 ## 4. Release
 
 Every release, staging first, then production with the same digest.

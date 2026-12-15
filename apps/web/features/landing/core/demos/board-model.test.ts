@@ -8,12 +8,7 @@
  * short), reset, determinism, and the hero loop's frames.
  */
 import { assert, assertEquals, assertFalse, assertNotStrictEquals } from "@std/assert";
-import {
-	type FundingStatus,
-	FundingStatusSchema,
-	PLATFORM_FEE_BP,
-	platformFeeFor,
-} from "@projective/types/finance";
+import { type FundingStatus, FundingStatusSchema } from "@projective/types/finance";
 import {
 	BoardCardSchema,
 	ProjectPartySchema,
@@ -48,6 +43,7 @@ import {
 	fundingOf,
 	type FundingTag,
 	fundingTagOf,
+	holdMinor,
 	LANE_LABEL,
 	pay,
 	payoutOf,
@@ -58,10 +54,12 @@ import {
 	start,
 } from "./board-model.ts";
 import { DEMO_BOARD, DEMO_SCRIPT, HERO_BOARD, HERO_LOOP } from "./board-fixtures.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 
 // #region Helpers
-const FEE = { feeBp: PLATFORM_FEE_BP };
+const FEES = publishedFees();
+const FEE = { fees: FEES };
 
 /** Runs `actions` from `state`, returning the final board. */
 function run(state: DemoBoardState, actions: readonly BoardAction[]): DemoBoardState {
@@ -195,7 +193,7 @@ test("the hero and demo fixtures parse as the product's board card, stage and fu
 			stageId: currentStage(c)?.id ?? null,
 			claimed: c.claimed,
 			escrowHeld: c.escrow === "held",
-			budgetCents: cardTotalMinor(c),
+			budgetCents: cardTotalMinor(c, FEES),
 		});
 		c.stages.forEach((stage, order) =>
 			stageShape.parse({
@@ -235,21 +233,22 @@ test("the lanes are the product's five ticket_status lanes, and every card sits 
 	assertEquals(BOARD_LANES, TICKET_STATUS_COLUMNS);
 	assertFalse(Object.values(LANE_LABEL).includes("Needs funding"), "a tag, never a column");
 	for (const state of REACHABLE) {
-		for (const c of state.cards) assertEquals(cardView(c).lane, ticketColumnStatus(c.status));
+		for (const c of state.cards) {
+			assertEquals(cardView(c, FEES).lane, ticketColumnStatus(c.status));
+		}
 	}
 });
 
-test("the header counts what the product's fundingAskOf counts", () => {
+test("the header counts what the product's fundingAskOf counts, and totals what the client pays", () => {
 	for (const state of REACHABLE) {
 		const theirs = fundingAskOf(
 			state.cards.map((c) => ({ id: c.id, funding: productFunding(c) })),
 		);
 		const ours = fundingNeeded(state);
-		// The demo runs in one currency, so the server's ask has at most one total.
-		assert(theirs.totals.length <= 1);
+		assertEquals({ count: ours.count, ids: ours.ids }, { count: theirs.count, ids: theirs.ids });
 		assertEquals(
-			{ count: ours.count, total: ours.totalMinor, ids: ours.ids },
-			{ count: theirs.count, total: theirs.totals[0]?.amountMinor ?? 0, ids: theirs.ids },
+			ours.totalMinor,
+			ours.ids.reduce((sum, id) => sum + holdMinor(stagePriceMinor(card(state, id)) ?? 0, FEES), 0),
 		);
 	}
 });
@@ -280,7 +279,7 @@ test("the tags' words and tones are the product's, a release reading Team paid",
 test("a card in a work lane wears no tag: its lane says it, as on the product's card", () => {
 	for (const state of REACHABLE) {
 		for (const c of state.cards) {
-			const view = cardView(c);
+			const view = cardView(c, FEES);
 			if (c.status === "in_progress" || c.status === "in_review") {
 				assertEquals(view.tag, null, `${c.id} in ${c.status}`);
 			}
@@ -316,7 +315,7 @@ test("a claimed task is refused work exactly where the product's column lock ref
 // #region The hero board (§4.1)
 test("the hero board's middle frame: one card per lane, tagged as the product's card tags it", () => {
 	const board = createBoard(HERO_BOARD, FEE);
-	const views = board.cards.map(cardView);
+	const views = board.cards.map((c) => cardView(c, FEES));
 	assertEquals(views.map((v) => [v.title, v.lane]), [
 		["Launch emails", "backlog"],
 		["Logo v2", "todo"],
@@ -332,9 +331,10 @@ test("the hero board's middle frame: one card per lane, tagged as the product's 
 		"Team paid",
 	]);
 	assertEquals(views.map((v) => v.awaitsApproval), [false, false, false, true, false]);
-	assertEquals(views.map((v) => v.totalMinor), [null, 40_000, 200_000, 25_000, 30_000]);
+	// What the client pays: £400 + £14, £2,000 + £50, (£150 + £5.25) + (£100 + £3.50), £300 + £10.50.
+	assertEquals(views.map((v) => v.totalMinor), [null, 41_400, 205_000, 25_875, 31_050]);
 	const needs = fundingNeeded(board);
-	assertEquals([needs.count, needs.totalMinor, needs.ids], [1, 40_000, ["logo-v2"]]);
+	assertEquals([needs.count, needs.totalMinor, needs.ids], [1, 41_400, ["logo-v2"]]);
 });
 
 test("the hero loop: Team paid where it stands, then the same task moves to its funded next stage", () => {
@@ -359,9 +359,9 @@ test("the hero loop: Team paid where it stands, then the same task moves to its 
 		"Launch",
 		null,
 	]);
-	assertEquals(frames[2].cards.find((c) => c.id === "case-study")?.totalMinor, 25_000);
+	assertEquals(frames[2].cards.find((c) => c.id === "case-study")?.totalMinor, 25_875);
 	for (const frame of frames) {
-		assertEquals([frame.needs.count, frame.needs.totalMinor], [1, 40_000], "Logo v2 still waits");
+		assertEquals([frame.needs.count, frame.needs.totalMinor], [1, 41_400], "Logo v2 still waits");
 		for (const other of frame.cards.filter((c) => c.id !== "case-study")) {
 			assertEquals(other, frames[0].cards.find((c) => c.id === other.id));
 		}
@@ -396,7 +396,12 @@ test("V1: unpaid reads Needs funding, a refused start keeps it, pay → Funded, 
 	assertEquals(fundingTagOf(card(board, "homepage")), "needs_funding");
 
 	board = reduceBoard(board, pay("homepage"));
-	assertEquals(board.last, { kind: "paid", cardId: "homepage", amountMinor: 200_000 });
+	assertEquals(board.last, {
+		kind: "paid",
+		cardId: "homepage",
+		amountMinor: 205_000,
+		serviceFeeMinor: 5_000,
+	});
 	assertEquals(fundingTagOf(card(board, "homepage")), "funded");
 	assertEquals(board.walletMinor, 0, "paying is the checkout; the wallet is untouched");
 	assertEquals(fundingNeeded(board).count, 0);
@@ -412,14 +417,17 @@ test("V1: unpaid reads Needs funding, a refused start keeps it, pay → Funded, 
 
 	board = reduceBoard(board, start("homepage", "in_review"));
 	assertEquals(board.last, { kind: "moved", cardId: "homepage", lane: "in_review" });
-	assertEquals(cardView(card(board, "homepage")).awaitsApproval, true);
+	assertEquals(cardView(card(board, "homepage"), FEES).awaitsApproval, true);
 });
 
-test("a claim takes the hold from the wallet when the balance covers the exact price", () => {
+test("a claim takes the price and the service fee from a wallet that covers both", () => {
 	const board = reduceBoard(v1Board(250_000), start("homepage", "in_progress"));
 	assertEquals(board.last?.kind, "started");
-	assertEquals(board.walletMinor, 50_000);
+	assertEquals(board.walletMinor, 45_000);
 	assertEquals(card(board, "homepage").escrow, "held");
+	// The price alone is not enough.
+	const short = reduceBoard(v1Board(200_000), start("homepage", "in_progress"));
+	assertEquals(short.last?.kind, "refused");
 });
 
 test("a claim makes the claimer the assignee, so a work lane never shows an unassigned card", () => {
@@ -487,35 +495,71 @@ test("planning moves outside work need no money", () => {
 // #endregion
 
 // #region Approving (C4, D1, D2, E1)
-test("approve pays the team the price minus the platform fee, truncated like SQL", () => {
+test("approve pays the team the price minus the commission, truncated like SQL", () => {
 	const board = reduceBoard(createBoard(HERO_BOARD, FEE), approve("case-study"));
 	const outcome = board.last;
 	assert(outcome?.kind === "approved");
 	assertEquals(outcome.payout, {
 		cardId: "case-study",
 		stageId: "stage-design",
+		payee: "Theo",
 		grossMinor: 15_000,
-		feeMinor: 750,
-		netMinor: 14_250,
+		feeMinor: 1_800,
+		netMinor: 13_200,
 		clearsInDays: CLEARS_IN_DAYS,
 	});
 	assertEquals(board.payouts, [outcome.payout]);
 	assertEquals(CLEARS_IN_DAYS, 7);
 
-	// §5 C4's arithmetic, at today's 500 bp.
-	assertEquals(payoutOf(200_000, 500), { feeMinor: 10_000, netMinor: 190_000 });
-	assertEquals(payoutOf(150_000, 500), { feeMinor: 7_500, netMinor: 142_500 });
+	// §5 C4's arithmetic: 12% of the first £1,000 and 10% from there to £4,000.
+	assertEquals(payoutOf(200_000, FEES), { feeMinor: 22_000, netMinor: 178_000 });
+	assertEquals(payoutOf(200_000, FEES, 200_000), { feeMinor: 20_000, netMinor: 180_000 });
 });
 
-test("the fee basis points come from the server, and an unknown fee leaves the net unknown", () => {
-	const at = (feeBp: number | null) => {
-		const outcome = reduceBoard(createBoard(HERO_BOARD, { feeBp }), approve("case-study")).last;
+test("the commission counts what this client already paid the same person, and nobody else", () => {
+	const [design, launch] = [120_000, 100_000];
+	const two = (assignee: string, id: string): DemoCard => ({
+		...card(v1Board(0), "homepage"),
+		id,
+		claimed: true,
+		escrow: "held",
+		status: "in_review",
+		stages: [
+			{ id: "design", name: "Design", priceMinor: design, chainReaction: true },
+			{ id: "launch", name: "Launch", priceMinor: launch, chainReaction: true },
+		],
+		stageIndex: 0,
+		assignee: { name: assignee, avatar: null },
+	});
+	const board = run(
+		createBoard({
+			title: "Two people",
+			currency: "GBP",
+			walletMinor: 1_000_000,
+			cards: [two("Maya", "a"), two("Theo", "b")],
+		}, FEE),
+		[approve("a"), approve("b"), start("a", "in_review"), approve("a")],
+	);
+	// £1,200: £120 + £20. Then £1,000 to Maya again, all of it in the second bracket.
+	assertEquals(board.payouts.map((p) => [p.payee, p.feeMinor]), [
+		["Maya", 14_000],
+		["Theo", 14_000],
+		["Maya", 10_000],
+	]);
+});
+
+test("the schedule comes from the server, and an unknown one leaves every figure unknown", () => {
+	const at = (fees: typeof FEES | null) => {
+		const outcome = reduceBoard(createBoard(HERO_BOARD, { fees }), approve("case-study")).last;
 		assert(outcome?.kind === "approved");
 		return outcome.payout;
 	};
-	assertEquals(at(333).feeMinor, platformFeeFor(15_000, 333));
-	assertEquals(at(333), { ...at(333), feeMinor: 499, netMinor: 14_501 });
+	const other = { ...FEES, tiers: [[null, 333]] as [null, number][] };
+	assertEquals(at(other), { ...at(other), feeMinor: 499, netMinor: 14_501 });
 	assertEquals([at(null).feeMinor, at(null).netMinor, at(null).grossMinor], [null, null, 15_000]);
+	const unknown = createBoard(HERO_BOARD, { fees: null });
+	assertEquals(unknown.cards.map((c) => cardTotalMinor(c, null)), [null, null, null, null, null]);
+	assertEquals(fundingNeeded(unknown).totalMinor, null);
 });
 
 test("Chain Reaction funds the SAME task's next stage from the wallet — never the next card", () => {
@@ -523,11 +567,11 @@ test("Chain Reaction funds the SAME task's next stage from the wallet — never 
 	const after = reduceBoard(before, approve("case-study"));
 	const outcome = after.last;
 	assert(outcome?.kind === "approved");
-	assertEquals(outcome.next, { kind: "chain_held", stageId: "stage-launch", amountMinor: 10_000 });
+	assertEquals(outcome.next, { kind: "chain_held", stageId: "stage-launch", amountMinor: 10_350 });
 	const study = card(after, "case-study");
 	assertEquals([study.stageIndex, study.status, study.escrow], [1, "in_progress", "held"]);
 	assertEquals(currentStage(study)?.name, "Launch");
-	assertEquals(after.walletMinor, before.walletMinor - 10_000);
+	assertEquals(after.walletMinor, before.walletMinor - 10_350);
 	for (const other of after.cards.filter((c) => c.id !== "case-study")) {
 		assertEquals(other, card(before, other.id));
 	}
@@ -542,11 +586,11 @@ test("when the wallet is short the next stage waits, Needs funding, until the cl
 	]);
 	const outcome = board.last;
 	assert(outcome?.kind === "approved");
-	assertEquals(outcome.payout.netMinor, 190_000, "the approval and its payout stand");
+	assertEquals(outcome.payout.netMinor, 178_000, "the approval and its payout stand");
 	assertEquals(outcome.next, {
 		kind: "chain_needs_funding",
 		stageId: "build",
-		amountMinor: 120_000,
+		amountMinor: 124_200,
 	});
 	const waiting = card(board, "homepage");
 	assertEquals([waiting.status, waiting.escrow, waiting.stageIndex], ["todo", "none", 1]);
@@ -587,7 +631,7 @@ test("the final stage completes the task: Completed, Team paid", () => {
 	const outcome = board.last;
 	assert(outcome?.kind === "approved");
 	assertEquals(outcome.next, { kind: "completed" });
-	assertEquals(outcome.payout.netMinor, 10_000 - platformFeeFor(10_000, PLATFORM_FEE_BP));
+	assertEquals(outcome.payout.netMinor, 8_800);
 	const done = card(board, "case-study");
 	assertEquals([done.status, fundingTagOf(done)], ["completed", "team_paid"]);
 	assertEquals(board.payouts.length, 2);
@@ -595,8 +639,8 @@ test("the final stage completes the task: Completed, Team paid", () => {
 // #endregion
 
 // #region Reset and determinism
-test("reset returns to the fixture and keeps the server's fee", () => {
-	const played = run(createBoard(HERO_BOARD, { feeBp: 333 }), [
+test("reset returns to the fixture and keeps the server's schedule", () => {
+	const played = run(createBoard(HERO_BOARD, FEE), [
 		approve("case-study"),
 		pay("logo-v2"),
 		start("logo-v2", "in_progress"),
@@ -605,7 +649,7 @@ test("reset returns to the fixture and keeps the server's fee", () => {
 	assertEquals(back.cards, HERO_BOARD.cards);
 	assertEquals(back.walletMinor, HERO_BOARD.walletMinor);
 	assertEquals(back.payouts, []);
-	assertEquals(back.feeBp, 333);
+	assertEquals(back.fees, FEES);
 	assertEquals(back.last, { kind: "reset" });
 });
 

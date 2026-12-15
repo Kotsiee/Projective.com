@@ -2,6 +2,7 @@ import type { ListingMetrics, ListingPricing } from "../catalogue/catalogue.ts";
 import { coverOf, type ListingMediaSlot } from "../catalogue/media.ts";
 import type { ListingOffer } from "../catalogue/offer.ts";
 import { aspectRatioOf } from "../files/aspect.ts";
+import { clientFeeFor } from "../finance/fee.ts";
 import { displayPrice } from "../finance/format.ts";
 import { toMinorUnits } from "../finance/wallet.ts";
 import type { ExploreOwner, ProductItem, ServiceItem, ServiceType, SkillRef } from "./items.ts";
@@ -49,6 +50,8 @@ export interface ListingCardSource {
 	metrics: Pick<ListingMetrics, "avgRating" | "ratingCount">;
 	/** A Pipeline service sold at tiered intensity (`service_blueprints.allow_tiered_intensity`). */
 	tieredIntensity?: boolean;
+	/** A One-Off's milestone prices in minor units; a workspace listing's are read off its offer instead. */
+	milestonePrices?: readonly (number | null)[];
 	/** A session listing sold by the hour (`service_blueprints.pricing_unit`, SC10). */
 	perHour?: boolean;
 	/** A workspace listing's offer; a Pipeline's tier flag is read off it when the source states none. */
@@ -79,6 +82,20 @@ function perHourOf(source: ListingCardSource): boolean {
 }
 
 /**
+ * The service fee on a One-Off sold in several milestones: each is held on its own, so each fee is capped
+ * on its own. `undefined` when it is not sold that way, or a milestone has no price yet.
+ */
+function milestoneFeeOf(source: ListingCardSource, currency: string): number | undefined {
+	if (source.serviceType !== "One-Off") return undefined;
+	const prices = source.milestonePrices ??
+		(source.offer?.archetype === "one_off"
+			? source.offer.milestones.map((m) => m.priceCents ?? null)
+			: []);
+	if (prices.length < 2 || prices.some((price) => !price)) return undefined;
+	return prices.reduce<number>((sum, price) => sum + clientFeeFor(price ?? 0, currency), 0);
+}
+
+/**
  * The discovery card item for a listing. Pure: the same source always yields the same item, which is
  * what lets the workspace promise its live card is the card buyers see.
  *
@@ -99,6 +116,10 @@ export function listingCardItem(source: ListingCardSource): ServiceItem | Produc
 			},
 		}
 		: undefined;
+	const serviceFeeMinor = source.kind === "service" ? milestoneFeeOf(source, currency) : undefined;
+	const feeMinor = source.kind === "service"
+		? serviceFeeMinor ?? clientFeeFor(amountMinor ?? 0, currency)
+		: 0;
 	const common = {
 		id: source.id,
 		owner: source.owner,
@@ -107,7 +128,9 @@ export function listingCardItem(source: ListingCardSource): ServiceItem | Produc
 		media: cover?.src || undefined,
 		mediaPlaceholder: cover?.placeholder,
 		createdAt: source.listedAt ?? source.updatedAt,
-		price: amountMinor === undefined ? UNPRICED_LABEL : displayPrice(amountMinor, currency),
+		price: amountMinor === undefined
+			? UNPRICED_LABEL
+			: displayPrice(amountMinor + feeMinor, currency),
 		priceMinor: amountMinor,
 		currency,
 		rating,
@@ -125,6 +148,7 @@ export function listingCardItem(source: ListingCardSource): ServiceItem | Produc
 			serviceType: source.serviceType ?? "One-Off",
 			ticketPrice: source.pricing.ticketPrice ?? undefined,
 			...(tiered ? { tieredIntensity: true } : {}),
+			...(serviceFeeMinor === undefined ? {} : { serviceFeeMinor }),
 			sessionPrice: source.pricing.sessionPrice ?? undefined,
 			...(perHourOf(source) ? { sessionPricingUnit: "per_hour" as const } : {}),
 			freeRevisions: source.pricing.freeRevisions ?? undefined,

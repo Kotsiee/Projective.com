@@ -13,7 +13,8 @@ export interface PayInChoiceProps {
  * PayInChoice — the other currency a checkout may be paid in (Decision #435): the order's own when the
  * charge is converted into the buyer's billing currency, the billing currency when they chose the
  * order's. A link, because the choice is the `?pay_in=` address the server prices; when paying in the
- * billing currency is not possible now, the server's reason is said instead.
+ * billing currency is not possible now, the server's reason is said instead. The order's own currency
+ * is never converted, so that choice says it carries no conversion fee (finance-model.md §11).
  */
 export function PayInChoice(props: PayInChoiceProps): JSX.Element | null {
 	const { payIn, hrefs } = props;
@@ -27,6 +28,7 @@ export function PayInChoice(props: PayInChoiceProps): JSX.Element | null {
 	return (
 		<p class="cko-rail__payin">
 			<a class="cko-rail__payin-link" href={href}>Pay in {other} instead</a>
+			{other === payIn.order ? ", with no conversion fee" : null}
 		</p>
 	);
 }

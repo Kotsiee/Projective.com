@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { type FeeTaxClaim, platformFeeFor } from "@projective/types/finance";
+import { type FeeTaxClaim, publishedFeeTerms, stageFeeFor } from "@projective/types/finance";
 import { calculateTax, quoteOf, type TaxCalculationInput } from "./checkout-tax.ts";
 import { feeTaxRecord, type FeeTaxRecordArgs, feeTaxRequest } from "./fee-tax.ts";
 import { type FeeTaxDeps, feeStatementBlocks, sweepFeeTaxes } from "./FeeTaxBackendService.ts";
@@ -7,8 +7,8 @@ import { test } from "@projective/testing";
 
 /**
  * The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). Tax-inclusive:
- * with the switch on, a GB consumer freelancer's 5% fee on a £100 release records a tax part INSIDE the
- * £5 and the payout is unchanged; with it off nothing is requested, so nothing changes. An EU business
+ * with the switch on, a GB consumer freelancer's 12% commission on a £100 release records a tax part INSIDE
+ * the £12 and the payout is unchanged; with it off nothing is requested, so nothing changes. An EU business
  * with a VAT ID is a reverse charge, a US freelancer is located by state and postcode, a customer with
  * no billing country is unlocated, and a Stripe failure backs off without stopping the rest.
  */
@@ -86,20 +86,29 @@ function deps(claims: FeeTaxClaim[], rate: number, where = "United Kingdom", tax
 	return { d, calls };
 }
 
-test("LG8 step 1: a GB consumer's 5% fee on a £100 release holds its tax inside the £5; the payout is unchanged", async () => {
-	const fee = platformFeeFor(10_000, 500);
-	assertEquals(fee, 500);
+test("LG8 step 1: a GB consumer's 12% commission on a £100 release holds its tax inside the £12; the payout is unchanged", async () => {
+	const fee = stageFeeFor(10_000, 0, publishedFeeTerms("GBP"));
+	assertEquals(fee, 1_200);
 	const payout = 10_000 - fee;
 	const { d, calls } = deps([claim({ country: "GB", postcode: "EC1A 1BB", city: "London" }, fee)], 20);
 	const run = await sweepFeeTaxes(20, d);
 	assertEquals(run, { claimed: 1, recorded: 1, notDue: 0, unlocated: 0, failed: 0 });
 	const sent = calls.calculated[0];
 	assertEquals(sent.taxBehavior, "inclusive", "the fee is sent tax-inclusive");
-	assertEquals(sent.lines, [{ reference: claim({ country: "GB" }).id, amountMinor: 500, taxCode: TAX_CODE }]);
+	assertEquals(sent.lines, [{
+		reference: claim({ country: "GB" }).id,
+		amountMinor: 1_200,
+		taxCode: TAX_CODE,
+	}]);
 	const rec = calls.recorded[0];
-	assertEquals([rec.p_tax_minor, rec.p_rate_percent, rec.p_country, rec.p_reverse_charge], [83, 20, "GB", false]);
-	assert(rec.p_tax_minor < fee, "the tax is a part of the £5, not added to it");
-	assertEquals(10_000 - fee, payout, "the payout is still £95");
+	assertEquals([rec.p_tax_minor, rec.p_rate_percent, rec.p_country, rec.p_reverse_charge], [
+		200,
+		20,
+		"GB",
+		false,
+	]);
+	assert(rec.p_tax_minor < fee, "the tax is a part of the £12, not added to it");
+	assertEquals(10_000 - fee, payout, "the payout is still £88");
 });
 
 test("LG8: with the switch off nothing is requested, so the job calculates and records nothing", async () => {

@@ -29,6 +29,7 @@ function stage(stageId: string, order: number, phase: TicketFundingPhase, fundab
 		stageStatus: "open",
 		phase,
 		amount: sameCurrencyMoney(10_000, "USD"),
+		clientFee: null,
 		fundable,
 	};
 }
@@ -117,6 +118,7 @@ test("a stage carries whether it can be bought, defaulting to no", () => {
 		stageStatus: "open",
 		phase: "prepaid",
 		amount: null,
+		clientFee: null,
 	});
 	assertEquals(parsed.fundable, false);
 	assertEquals(parsed.phase, "prepaid");

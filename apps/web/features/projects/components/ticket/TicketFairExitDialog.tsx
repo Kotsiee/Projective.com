@@ -147,8 +147,8 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 					? (
 						<p class="fexit__lede">
 							Ending <strong>{name}</strong>{" "}
-							stops it. Nobody claimed it, so the money held for it comes back to you whole, at
-							once.
+							stops it. Nobody claimed it, so the money held for it comes back to you whole, the
+							service fee included, at once.
 						</p>
 					)
 					: (
@@ -156,7 +156,8 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 							Ending <strong>{name}</strong>{" "}
 							stops its work; its stage stays open. Its work has already earned a floor — the least
 							it settles at. Choose how much of the work was delivered to raise it: the freelancer
-							is paid the higher share, less the platform fee, and the rest goes back to you.
+							is paid the higher share, less their commission, and the rest goes back to you with
+							the same part of the service fee.
 						</p>
 					)}
 
@@ -218,9 +219,17 @@ export function TicketFairExitDialog(props: TicketFairExitDialogProps): JSX.Elem
 								<dd class="fexit__value">{quote.freelancerPaidLabel}</dd>
 							</div>
 							<div class="fexit__row">
-								<dt class="fexit__term">Platform fee</dt>
+								<dt class="fexit__term">Commission on that share</dt>
 								<dd class="fexit__value">{quote.feeLabel}</dd>
 							</div>
+							{quote.serviceFeeCents > 0
+								? (
+									<div class="fexit__row">
+										<dt class="fexit__term">Service fee on the work delivered</dt>
+										<dd class="fexit__value">{quote.serviceFeeLabel}</dd>
+									</div>
+								)
+								: null}
 							<div class="fexit__row fexit__row--total">
 								<dt class="fexit__term">Refunded to you</dt>
 								<dd class="fexit__value">{quote.clientRefundedLabel}</dd>

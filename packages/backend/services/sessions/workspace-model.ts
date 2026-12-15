@@ -1,4 +1,5 @@
 import {
+	buyerTotalFor,
 	DisputeStatus,
 	type DisputeSummary,
 	formatMoney,
@@ -59,7 +60,9 @@ interface RawSitting {
 }
 interface RawEscrow {
 	status: string;
+	/** The price it holds; the attendee's service fee is held beside it. */
 	amount_minor: number;
+	client_fee_minor?: number | null;
 	currency: string;
 	claim_open: boolean;
 }
@@ -240,6 +243,11 @@ function fundingOf(f: SeatFundingInput): FundingStatus {
 	};
 }
 
+/** What a seat's escrow took from the attendee: its price with their service fee. */
+function seatHoldMinor(escrow: RawEscrow): number {
+	return escrow.amount_minor + (escrow.client_fee_minor ?? 0);
+}
+
 /** Where a held seat escrow stands against the sittings it pays for. */
 function heldState(sittings: readonly SessionSitting[]): FundingState {
 	if (
@@ -255,7 +263,10 @@ function heldState(sittings: readonly SessionSitting[]): FundingState {
  * a live hold → `needs_funding` ("Seat reserved, pay to confirm"); a held escrow → `funded` before the
  * first sitting ("Confirmed, join link opens 10 min before"), `in_progress` once sittings run, and
  * `in_review` after the last one ("Releases 24h after the session"); then `released` / `refunded`.
- * The host sees the engagement's held total on the same scale.
+ *
+ * An attendee's figure is everything they pay: the price with their service fee, which one seat booking
+ * carries once however many seats it holds (finance-model.md §5). The host sees the engagement's held
+ * prices on the same scale, with no service fee, since none of it is theirs.
  */
 export function sessionFunding(
 	raw: RawWorkspace,
@@ -284,7 +295,7 @@ export function sessionFunding(
 	}
 	const m = raw.membership;
 	if (m?.escrow && m.status !== "cancelled") {
-		const amount = m.escrow.amount_minor;
+		const amount = seatHoldMinor(m.escrow);
 		const cur = (m.escrow.currency || currency).toUpperCase();
 		if (m.escrow.status === "released") {
 			return fundingOf({
@@ -312,13 +323,15 @@ export function sessionFunding(
 	if (m?.escrow?.status === "refunded") {
 		return fundingOf({
 			state: "refunded",
-			amountMinor: m.escrow.amount_minor,
+			amountMinor: seatHoldMinor(m.escrow),
 			currency,
 			nextAction: "none",
 		});
 	}
 	if (raw.hold) {
-		const amount = raw.seat_price_minor === null ? null : raw.seat_price_minor * raw.hold.seats;
+		const amount = raw.seat_price_minor === null
+			? null
+			: buyerTotalFor(raw.seat_price_minor * raw.hold.seats, currency);
 		return fundingOf({ state: "needs_funding", amountMinor: amount, currency, nextAction: "fund" });
 	}
 	return null;

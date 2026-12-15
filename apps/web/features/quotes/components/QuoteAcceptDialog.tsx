@@ -5,6 +5,8 @@ import { Button, ToggleSwitch } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
 import type { QuoteOfferView } from "@projective/types/services";
 import { DEADLINE_BONUS_RATE, deadlineBonusMinor } from "@projective/types/projects";
+import { ServiceFeeNote } from "@web/features/view/components/entity-view-parts.tsx";
+import { offerPriceFor } from "../core/quote-labels.ts";
 
 /** Props for {@link QuoteAcceptDialog}. */
 export interface QuoteAcceptDialogProps {
@@ -20,7 +22,8 @@ export interface QuoteAcceptDialogProps {
  * the deadline bonus they may add (Decisions #468 (B), #582 (a) ruled A). The offer's delivery date
  * (today + its turnaround) is the target the bonus is judged against; the bonus is held with the
  * escrow at checkout, paid if the approved work was sent by that date, and otherwise returned. Nothing
- * is charged here. The figure is `deadlineBonusMinor`, floored as checkout charges it.
+ * is charged here. The figure is what checkout charges: the offer with its service fee, and the floored
+ * `deadlineBonusMinor`, which carries none.
  */
 export function QuoteAcceptDialog(props: QuoteAcceptDialogProps): JSX.Element {
 	const bonus = useSignal(false);
@@ -30,6 +33,7 @@ export function QuoteAcceptDialog(props: QuoteAcceptDialogProps): JSX.Element {
 	const o = props.offer;
 	const percent = Math.round(DEADLINE_BONUS_RATE * 100);
 	const bonusMinor = o ? deadlineBonusMinor(o.priceMinor) : 0;
+	const price = o ? offerPriceFor("buyer", o.priceMinor, o.currency) : null;
 
 	return (
 		<Dialog
@@ -40,14 +44,20 @@ export function QuoteAcceptDialog(props: QuoteAcceptDialogProps): JSX.Element {
 			footer={
 				<div class="qte-offer__footer">
 					<p class="qte-offer__sum">
-						{o && (
+						{price && (
 							<>
 								Paid into escrow at checkout:{" "}
 								<MoneyView
-									minor={o.priceMinor + (bonus.value ? bonusMinor : 0)}
-									currency={o.currency}
+									minor={price.minor + (bonus.value ? bonusMinor : 0)}
+									currency={price.currency}
 									hideOrigin
 								/>
+								{price.fee && (
+									<>
+										{" · "}
+										<ServiceFeeNote fee={price.fee} class="qte-offer__fee" />
+									</>
+								)}
 							</>
 						)}
 					</p>

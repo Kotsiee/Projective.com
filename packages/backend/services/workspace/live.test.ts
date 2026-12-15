@@ -353,21 +353,21 @@ test("buildPayoutPolicy: projected shares come from the preview plan; a member w
 		preview: {
 			gross_minor: 10_000,
 			currency: "USD",
-			fee_minor: 500,
+			fee_minor: 1200,
 			plan: {
-				payout_minor: 9500,
+				payout_minor: 8800,
 				rule_type: "co_op",
 				vault_bp: 1000,
 				finder_user_id: null,
 				finder_minor: 0,
-				vault_minor: 950,
-				members: [{ member_user_id: "u-owner", percent_bp: 6000, amount_minor: 5130 }, {
+				vault_minor: 880,
+				members: [{ member_user_id: "u-owner", percent_bp: 6000, amount_minor: 4752 }, {
 					member_user_id: "u-lead",
 					percent_bp: 4000,
-					amount_minor: 3420,
+					amount_minor: 3168,
 				}],
 				dust_minor: 0,
-				vault_total_minor: 950,
+				vault_total_minor: 880,
 			},
 		},
 		walletCurrency: "USD",
@@ -375,8 +375,8 @@ test("buildPayoutPolicy: projected shares come from the preview plan; a member w
 	};
 	const policy = buildPayoutPolicy(members, facts);
 	assertEquals(policy.stakes.map((s) => [s.memberId, s.shareBp, s.projected.minor]), [
-		["m-owner", 6000, 5130],
-		["m-lead", 4000, 3420],
+		["m-owner", 6000, 4752],
+		["m-lead", 4000, 3168],
 		["m-new", 0, 0],
 	]);
 	assertEquals(policy.model, "custom");
@@ -385,7 +385,7 @@ test("buildPayoutPolicy: projected shares come from the preview plan; a member w
 		policy.platformFee?.minor,
 		policy.vaultCut?.minor,
 		policy.vaultBp,
-	], [10_000, 500, 950, 1000]);
+	], [10_000, 1200, 880, 1000]);
 	assertEquals(policy.withdrawApprovers, ["m-owner"]);
 	assertEquals(policy.rule, {
 		ruleType: "co_op",
@@ -399,8 +399,8 @@ test("buildPayoutPolicy: projected shares come from the preview plan; a member w
 	]]);
 	const even = policy.templates[1].stakes;
 	assertEquals(even.map((s) => s.shareBp), [3334, 3333, 3333]);
-	// The pool the plan divides: 9500 payout − 950 vault = 8550.
-	assertEquals(even.map((s) => s.projected.minor), [2850, 2849, 2849]);
+	// The pool the plan divides: 8800 payout − 880 vault = 7920.
+	assertEquals(even.map((s) => s.projected.minor), [2640, 2639, 2639]);
 });
 
 test("buildPayoutPolicy: no release held → nothing projected, but the standing vault rule still shows", () => {

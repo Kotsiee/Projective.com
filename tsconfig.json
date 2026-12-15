@@ -237,6 +237,9 @@
 			"@projective/types/finance/fee": [
 				"./packages/types/finance/fee.ts"
 			],
+			"@projective/types/finance/fee-label": [
+				"./packages/types/finance/fee-label.ts"
+			],
 			"@projective/types/finance/format": [
 				"./packages/types/finance/format.ts"
 			],

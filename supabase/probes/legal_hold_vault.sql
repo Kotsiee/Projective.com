@@ -233,8 +233,10 @@ DECLARE
     v_before integer := (SELECT count(*) FROM security.erasure_log);
     v_rows jsonb;
 BEGIN
+    -- Someone the sweep will erase, not only someone who may ask: a wallet holding less than the minimum
+    -- withdrawal does not stop the request, but it does defer the erasure (Decision #764).
     SELECT u.user_id INTO v_person FROM org.users_public u
-     WHERE pg_catalog.cardinality(org.fn_account_blockers(u.user_id, 'account')) = 0
+     WHERE pg_catalog.cardinality(org.fn_account_blockers(u.user_id, 'account', true)) = 0
        AND u.user_id <> pg_temp.lh_none() AND u.user_id <> pg_temp.lh_payee()
        AND NOT EXISTS (SELECT 1 FROM org.deletion_requests d WHERE d.user_id = u.user_id AND d.status = 'scheduled')
      ORDER BY u.username LIMIT 1;

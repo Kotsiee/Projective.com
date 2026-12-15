@@ -17,6 +17,7 @@ import { projectsDb } from "../projects/live-support.ts";
 import { touchProjects } from "../projects/freshness.ts";
 import type { ResolvedOwner } from "./commerce-owner.ts";
 import { fundingChargeFor, fundingQuoteRefusal, lockFundingQuote } from "./funding-charge.ts";
+import { heldPrice, type LinePrice, priceRefusal } from "./line-price.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
 
 /**
@@ -62,9 +63,13 @@ export interface RevisionRefusal {
 	message: string;
 }
 
-interface Price {
-	minor: number;
-	currency: string;
+/** What paying for a round holds in escrow: its price and the client's service fee on it. */
+function roundHold(revision: Pick<RevisionFact, "price_cents">, currency: string): {
+	price: LinePrice;
+	holdMinor: number;
+} {
+	const price = heldPrice([minorOf(revision.price_cents) ?? 0], currency.toUpperCase());
+	return { price, holdMinor: price.minor + price.clientFeeMinor };
 }
 
 /**
@@ -95,23 +100,24 @@ export function revisionPurchase(
 	revision: Pick<RevisionFact, "status" | "price_cents">,
 	project: Pick<RevisionProjectFact, "client_business_id" | "owner_user_id" | "client_user_id" | "currency">,
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId" | "isEntity">,
-): { price: Price | null; closed: string | null } {
+): { price: LinePrice | null; closed: string | null } {
 	const minor = minorOf(revision.price_cents);
-	const price = minor !== null && minor > 0 ? { minor, currency: project.currency } : null;
+	const price = minor !== null && minor > 0 ? heldPrice([minor], project.currency) : null;
 	const closed = !paysFor(project, owner)
 		? "Pay for this revision from the account that owns its project."
 		: revision.status !== "awaiting_payment"
 		? "This revision is no longer waiting for payment."
 		: !price
 		? "This revision isn't priced."
-		: null;
+		: priceRefusal(price);
 	return { price, closed };
 }
 
 /**
  * Whether a direct payment for this round (Decision #199) may go ahead: the round belongs to the
  * route's project, stage and submission, it is still awaiting payment at the stage's current
- * extra-round price, and that price is the one the payer was shown. `null` when it may.
+ * extra-round price, and what it holds (that price with the client's service fee) is the figure the payer
+ * was shown. `null` when it may.
  */
 export function revisionFundingCheck(
 	facts: RevisionFundingFacts,
@@ -141,10 +147,15 @@ export function revisionFundingCheck(
 		};
 	}
 	const currency = project.currency.toUpperCase();
-	if (input.expectedAmountMinor !== price || input.currency.toUpperCase() !== currency) {
+	const hold = roundHold(revision, currency);
+	const below = priceRefusal(hold.price);
+	if (below) return { status: 409, message: below };
+	if (input.expectedAmountMinor !== hold.holdMinor || input.currency.toUpperCase() !== currency) {
 		return {
 			status: 409,
-			message: `This revision now costs ${formatMoney(price, currency)}. Review it and try again.`,
+			message: `This revision now costs ${
+				formatMoney(hold.holdMinor, currency)
+			}. Review it and try again.`,
 		};
 	}
 	return null;
@@ -242,6 +253,7 @@ async function roundQuote(
 > {
 	const confirmed = input.expectedCharge ?? null;
 	const { project, revision } = facts;
+	const hold = roundHold(revision, project.currency);
 	if (!confirmed || confirmed.currency.toUpperCase() === project.currency.toUpperCase()) {
 		return { ok: true, quote: null };
 	}
@@ -249,7 +261,11 @@ async function roundQuote(
 		payer: project.client_business_id
 			? { scope: "business", id: project.client_business_id }
 			: { scope: "personal", id: project.client_user_id || project.owner_user_id },
-		listed: { minor: Number(revision.price_cents) || 0, currency: project.currency },
+		listed: {
+			minor: hold.holdMinor,
+			currency: project.currency,
+			clientFeeMinor: hold.price.clientFeeMinor,
+		},
 		refTable: "revisions",
 		refId: revision.id,
 		confirmed,
@@ -373,7 +389,7 @@ export class RevisionPurchaseBackendService {
 
 	/**
 	 * What paying for one round straight from the review charges its payer (Decision #436): the round's
-	 * own price, or its price in their billing currency through the preview door unless `payIn` names the
+	 * price with the client's service fee, or that figure in their billing currency through the preview door unless `payIn` names the
 	 * project's. A read: it writes nothing, and the figure is indicative until the payer's press locks it
 	 * (Decision #730). Every gate the payment applies is checked first.
 	 */
@@ -391,10 +407,10 @@ export class RevisionPurchaseBackendService {
 				return fail(404, { message: "We couldn't find that revision — it may have been withdrawn." });
 			}
 			const { project, revision } = facts;
-			const price = Number(revision.price_cents) || 0;
+			const hold = roundHold(revision, project.currency);
 			const refusal = revisionFundingCheck(facts, {
 				...query,
-				expectedAmountMinor: price,
+				expectedAmountMinor: hold.holdMinor,
 				currency: project.currency,
 			});
 			if (refusal) return fail(refusal.status, { message: refusal.message });
@@ -402,7 +418,11 @@ export class RevisionPurchaseBackendService {
 				payer: project.client_business_id
 					? { scope: "business", id: project.client_business_id }
 					: { scope: "personal", id: project.client_user_id || project.owner_user_id },
-				listed: { minor: price, currency: project.currency },
+				listed: {
+					minor: hold.holdMinor,
+					currency: project.currency,
+					clientFeeMinor: hold.price.clientFeeMinor,
+				},
 				refTable: "revisions",
 				refId: revision.id,
 				payIn: query.payIn ?? null,

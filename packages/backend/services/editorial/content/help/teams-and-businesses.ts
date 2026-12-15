@@ -20,6 +20,7 @@ const createATeam = helpArticle({
 	roles: ["team", "freelancer"],
 	startHere: ["team"],
 	related: ["get-payout-ready", "invite-people-to-a-stage", "the-7-day-pending-window"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "start-a-team",
@@ -53,7 +54,7 @@ const createATeam = helpArticle({
 				{
 					type: "p",
 					content:
-						"When a stage's payment is released to the team, it is divided at once between the team vault and members' own wallets, following the team's split. Each share then clears the 7-day pending window in its owner's wallet.",
+						"When a stage's payment is released to the team, Projective's commission comes off and the rest is divided at once between the team vault and members' own wallets, following the team's split. Each share is then Pending for up to 7 days in its owner's wallet.",
 				},
 				{
 					type: "table",

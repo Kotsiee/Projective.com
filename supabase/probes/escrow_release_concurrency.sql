@@ -6,7 +6,9 @@
 -- locks; B is sent and the probe waits until B is blocked on one of A's locks; A commits; B finishes
 -- and commits. Every credit and refund is a `finance.transactions` row referencing the escrow, or an
 -- earned credit pending in `finance.pending_releases` (Decision #191), so the movements B adds after
--- A committed must be zero. A double payout shows as `FAIL … B added n`. A Fair Exit settles nothing at
+-- A committed must be zero. So must what B adds to the client's running total with the seller, which sets
+-- the next stage's commission (Decision #764): a share counted twice would cheapen every later one. A
+-- double payout shows as `FAIL … B added n`. A Fair Exit settles nothing at
 -- once: it opens a contest window per escrow it ends (`projects.fair_exit_windows`, PM-WP4a, Decision
 -- #594), so a window counts as a movement too, and two sweeps racing on one closed window settle it once.
 -- The two stage doors also refuse a stage that is already `paid` / `cancelled`.
@@ -63,12 +65,20 @@ BEGIN
 END $$;
 
 CREATE TEMP TABLE probe_escrows AS
-SELECT e.id, e.ticket_id FROM finance.escrows e
+SELECT e.id, e.ticket_id, e.amount_cents, e.client_fee_earned_cents, e.released_cents, e.fee_position_minor,
+       COALESCE(e.payer_business_id, e.payer_user_id) AS client_id, e.payee_id AS seller_id, e.currency
+FROM finance.escrows e
 WHERE e.project_stage_id = (SELECT stage FROM probe_fx) AND e.status = 'held';
 
 CREATE TEMP TABLE probe_tickets AS
 SELECT t.id, t.status, t.total_amount_paid, t.payment_status FROM projects.tickets t
 WHERE t.id IN (SELECT ticket_id FROM probe_escrows);
+
+-- What each client had already released to each seller here: where the next commission starts from.
+CREATE TEMP TABLE probe_totals AS
+SELECT DISTINCT e.client_id, e.seller_id, e.currency, COALESCE(c.released_total_minor, 0) AS released_total_minor
+FROM probe_escrows e
+LEFT JOIN finance.client_seller_totals c USING (client_id, seller_id, currency);
 
 CREATE TEMP TABLE probe_results (n serial, scenario text, verdict text, detail text);
 
@@ -84,9 +94,14 @@ LANGUAGE plpgsql AS $$
 BEGIN
     -- A Fair Exit's windows on these escrows are this probe's own, on a disposable copy.
     DELETE FROM projects.fair_exit_windows WHERE escrow_id IN (SELECT id FROM probe_escrows);
-    UPDATE finance.escrows
-    SET status = 'held', platform_fee_cents = 0, released_at = NULL
-    WHERE id IN (SELECT id FROM probe_escrows);
+    UPDATE finance.escrows e
+    SET status = 'held', platform_fee_cents = 0, released_at = NULL,
+        client_fee_earned_cents = pe.client_fee_earned_cents, released_cents = pe.released_cents,
+        fee_position_minor = pe.fee_position_minor
+    FROM probe_escrows pe WHERE pe.id = e.id;
+    UPDATE finance.client_seller_totals c SET released_total_minor = pt.released_total_minor
+    FROM probe_totals pt
+    WHERE (c.client_id, c.seller_id, c.currency) = (pt.client_id, pt.seller_id, pt.currency);
     UPDATE projects.tickets t
     SET status = pt.status, total_amount_paid = pt.total_amount_paid, payment_status = pt.payment_status
     FROM probe_tickets pt WHERE pt.id = t.id AND t.status IS DISTINCT FROM pt.status;
@@ -111,6 +126,20 @@ LANGUAGE sql AS $$
              WHERE pr.escrow_id IN (SELECT id FROM probe_escrows))
          + (SELECT count(*) FROM projects.fair_exit_windows w
              WHERE w.escrow_id IN (SELECT id FROM probe_escrows));
+$$;
+
+-- What the fixture's clients have released to its sellers, in all.
+CREATE FUNCTION pg_temp.probe_counted() RETURNS bigint
+LANGUAGE sql AS $$
+    SELECT COALESCE(sum(c.released_total_minor), 0)
+      FROM finance.client_seller_totals c JOIN probe_totals pt USING (client_id, seller_id, currency);
+$$;
+
+-- The seller's share of what the fixture holds at p_bp, escrow by escrow: the one ticket's, or the stage's.
+CREATE FUNCTION pg_temp.probe_share(p_bp integer, p_stage boolean) RETURNS bigint
+LANGUAGE sql AS $$
+    SELECT sum(pe.amount_cents * p_bp / 10000)::bigint FROM probe_escrows pe
+     WHERE p_stage OR pe.ticket_id = (SELECT ticket FROM probe_fx);
 $$;
 
 -- Open a session that runs `q` through a catching wrapper (so a refusal is a result, not an
@@ -164,16 +193,20 @@ BEGIN
 END $$;
 
 -- A runs p_a and keeps its transaction open; B is sent p_b and must block on A; A commits; B
--- completes and commits. PASS when A moved money, B added no ledger row, and B's answer starts
--- with p_expect_b ('ok' or 'refused <SQLSTATE>').
+-- completes and commits. PASS when A moved money and counted p_counted_a toward the client's total with
+-- the seller, B added neither a ledger row nor to that total, and B's answer starts with p_expect_b
+-- ('ok' or 'refused <SQLSTATE>').
 CREATE FUNCTION pg_temp.probe_race(
-    p_scenario text, p_a text, p_b text, p_as_owner boolean, p_expect_b text
+    p_scenario text, p_a text, p_b text, p_as_owner boolean, p_expect_b text, p_counted_a bigint
 ) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
     n0 bigint;
     n1 bigint;
     n2 bigint;
+    c0 bigint := pg_temp.probe_counted();
+    c1 bigint;
+    c2 bigint;
     ra text;
     rb text;
     v_pid int;
@@ -197,19 +230,21 @@ BEGIN
 
     PERFORM dblink_exec('a', 'COMMIT');
     n1 := pg_temp.probe_moves();
+    c1 := pg_temp.probe_counted();
 
     SELECT r INTO rb FROM dblink_get_result('b') AS t(r text);
     PERFORM * FROM dblink_get_result('b') AS t(r text);
     PERFORM dblink_exec('b', 'COMMIT');
     n2 := pg_temp.probe_moves();
+    c2 := pg_temp.probe_counted();
     PERFORM pg_temp.probe_close();
 
     PERFORM pg_temp.probe_record(
         p_scenario,
-        ra = 'ok' AND n1 > n0 AND n2 = n1 AND rb LIKE p_expect_b || '%',
-        format('A=%s moved %s ledger rows; B (%s) added %s and answered %s',
-               ra, n1 - n0, CASE WHEN v_blocked THEN 'blocked on A' ELSE 'never blocked' END,
-               n2 - n1, rb)
+        ra = 'ok' AND n1 > n0 AND n2 = n1 AND c1 - c0 = p_counted_a AND c2 = c1 AND rb LIKE p_expect_b || '%',
+        format('A=%s moved %s ledger rows and counted %s of %s; B (%s) added %s, counted %s and answered %s',
+               ra, n1 - n0, c1 - c0, p_counted_a, CASE WHEN v_blocked THEN 'blocked on A' ELSE 'never blocked' END,
+               n2 - n1, c2 - c1, rb)
     );
 EXCEPTION WHEN OTHERS THEN
     PERFORM pg_temp.probe_close();
@@ -243,25 +278,25 @@ SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('fn_release_ticket_escrow x2',
     format('SELECT finance.fn_release_ticket_escrow(%L)', (SELECT ticket FROM probe_fx)),
     format('SELECT finance.fn_release_ticket_escrow(%L)', (SELECT ticket FROM probe_fx)),
-    false, 'ok');
+    false, 'ok', pg_temp.probe_share(10000, false));
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('fn_fair_exit_release x2',
     format('SELECT finance.fn_fair_exit_release(%L, 5000)', (SELECT ticket FROM probe_fx)),
     format('SELECT finance.fn_fair_exit_release(%L, 5000)', (SELECT ticket FROM probe_fx)),
-    false, 'ok');
+    false, 'ok', pg_temp.probe_share(5000, false));
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('fn_refund_ticket_escrow x2',
     format('SELECT finance.fn_refund_ticket_escrow(%L)', (SELECT ticket FROM probe_fx)),
     format('SELECT finance.fn_refund_ticket_escrow(%L)', (SELECT ticket FROM probe_fx)),
-    false, 'ok');
+    false, 'ok', 0);
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('fn_release_ticket_escrow vs fn_fair_exit_release',
     format('SELECT finance.fn_release_ticket_escrow(%L)', (SELECT ticket FROM probe_fx)),
     format('SELECT finance.fn_fair_exit_release(%L, 5000)', (SELECT ticket FROM probe_fx)),
-    false, 'ok');
+    false, 'ok', pg_temp.probe_share(10000, false));
 -- #endregion
 
 -- #region 3. Stage doors, raced as the owner
@@ -269,25 +304,25 @@ SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('approve_stage x2',
     format('SELECT projects.approve_stage(%L, %L)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     format('SELECT projects.approve_stage(%L, %L)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
-    true, 'refused 55000');
+    true, 'refused 55000', pg_temp.probe_share(10000, true));
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('cancel_stage_fair_exit x2',
     format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
-    true, 'refused 55000');
+    true, 'refused 55000', 0);
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('cancel_stage_fair_exit vs approve_stage',
     format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     format('SELECT projects.approve_stage(%L, %L)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
-    true, 'refused 55000');
+    true, 'refused 55000', 0);
 
 SELECT pg_temp.probe_restore();
 SELECT pg_temp.probe_race('approve_stage vs cancel_stage_fair_exit',
     format('SELECT projects.approve_stage(%L, %L)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
-    true, 'refused 55000');
+    true, 'refused 55000', pg_temp.probe_share(10000, true));
 -- #endregion
 
 -- #region 3b. Two window sweeps on one closed Fair Exit window settle it once (Decision #594)
@@ -311,10 +346,12 @@ EXCEPTION WHEN OTHERS THEN
     PERFORM pg_temp.probe_close();
     RAISE;
 END $$;
+-- Each window settles at its tier: the higher of the 50 chosen and what the ticket's own record proves.
 SELECT pg_temp.probe_race('fn_settle_fair_exit_windows x2',
     'SELECT projects.fn_settle_fair_exit_windows(now() + interval ''49 hours'')',
     'SELECT projects.fn_settle_fair_exit_windows(now() + interval ''49 hours'')',
-    false, 'ok');
+    false, 'ok', (SELECT sum(pe.amount_cents * w.tier / 100)::bigint
+                    FROM projects.fair_exit_windows w JOIN probe_escrows pe ON pe.id = w.escrow_id));
 -- #endregion
 
 -- #region 4. Stage doors refuse a settled stage that still shows held escrow

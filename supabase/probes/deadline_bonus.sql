@@ -1,8 +1,10 @@
 -- deadline_bonus.sql — a deadline bonus is held with its escrow and paid only when the deadline is met
--- (Decision #337, ruling M7 (A); Decisions #468 (A), #572; FBP DB13; FCA N4; FDD D-11).
+-- (Decision #337, ruling M7 (A); Decisions #468 (A), #572; FBP DB13; FCA N4; FDD D-11). It carries
+-- neither of the fees a price does (Decision #764): the seller's commission and the client's 3.5% service
+-- fee are worked out on the price alone.
 --
 -- A ticket whose project allows deadline bonuses and whose stage (else the ticket) has a due date holds
--- price + ⌊price × deadline_bonus_bp / 10000⌋ in ONE hold. Release pays the bonus when the submission
+-- price + ⌊price × deadline_bonus_bp / 10000⌋ + the client's service fee in ONE hold. Release pays the bonus when the submission
 -- the release settles was SENT before 00:00 UTC on the day after the due date; otherwise the payee is
 -- paid price − fee and the bonus goes back to the payer at once, fee-free (`deadline_bonus_refund`).
 -- Every other exit refunds it. Rolled back; writes nothing:
@@ -11,13 +13,13 @@
 --   1. The dial: deadline_bonus_bp = 1000, floored; the cut-off is the stage's own date, else the
 --      ticket's, at 00:00 UTC the next day; no bonus without the terms or without a date; a bought
 --      One-Off has the terms only when its buyer added the bonus (FBP DB13b).
---   2. Every quote (the stage's funding need, the ticket's funding quote) shows price + bonus.
---   3. The hold: one debit of price + bonus, one escrow row recording both and the cut-off.
+--   2. Every quote (the stage's funding need, the ticket's funding quote) shows price + bonus + service fee.
+--   3. The hold: one debit of price + bonus + service fee, one escrow row recording each and the cut-off.
 --   4. On time: the payee is credited price + bonus − fee, the fee on the price alone; `paid`.
 --   5. Late: the payee is credited price − fee; the payer gets the bonus back fee-free; `refunded`.
 --   6. A release with no submission (a removal mid-work) did not meet the deadline.
---   7. Fair Exit refunds the bonus whole beside the unearned share.
---   8. A refund of the escrow (removal before work, the claim TTL) returns price and bonus.
+--   7. Fair Exit refunds the bonus whole beside the unearned share, and the service fee in proportion.
+--   8. A refund of the escrow (removal before work, the claim TTL) returns price, bonus and service fee.
 --   9. The claim fixes the deadline: a later date edit does not move it, and a date cleared before
 --      the claim gives the bonus back at once.
 --  10. A later stage prepaid ahead holds that stage's own bonus, judged against that stage's date.
@@ -116,9 +118,14 @@ BEGIN
         'stages', jsonb_build_array(jsonb_build_object('name', 'Design'), jsonb_build_object('name', 'Build'))
     )) ->> 'id')::uuid;
     PERFORM set_config('request.jwt.claims', '', true);
-    UPDATE projects.projects SET allow_deadline_bonuses = true, client_business_id = NULL WHERE id = v_project;
+    -- In USD, whatever the owner's own currency: the commission below walks its brackets.
+    UPDATE projects.projects SET allow_deadline_bonuses = true, client_business_id = NULL, currency = 'USD' WHERE id = v_project;
     UPDATE projects.project_stages SET unit_price_cents = 40000, status = 'open' WHERE project_id = v_project;
     SELECT upper(COALESCE(p.currency, 'USD')) INTO v_currency FROM projects.projects p WHERE p.id = v_project;
+    -- From nothing released: 12% to 130000, then 10%.
+    PERFORM pg_temp.ok(v_currency = 'USD' AND NOT EXISTS (
+            SELECT 1 FROM finance.client_seller_totals c WHERE c.client_id = v_owner AND c.seller_id = v_free),
+        'fixture: a USD project whose client has released nothing to this freelancer');
 
     v_type := finance.fn_person_wallet_type(v_owner);
     PERFORM finance.fn_ensure_wallet(v_type, v_owner, v_currency);
@@ -214,15 +221,19 @@ BEGIN
     PERFORM set_config('probe.on_time', v_t::text, true);
 
     v_need := projects.fn_stage_funding_need(v_design);
-    PERFORM pg_temp.ok((v_need ->> 'amount_cents')::bigint = 44000 AND (v_need ->> 'bonus_cents')::bigint = 4000,
-        format('2: the stage''s funding need is price + bonus (44000, bonus 4000): %s', v_need));
+    -- 40000 + its 10% bonus, 4000 + its 3.5% service fee, 1400.
+    PERFORM pg_temp.ok((v_need ->> 'amount_cents')::bigint = 45400 AND (v_need ->> 'bonus_cents')::bigint = 4000
+                       AND (v_need ->> 'client_fee_cents')::bigint = 1400,
+        format('2: the stage''s funding need is price + bonus + service fee (45400, bonus 4000, fee 1400): %s', v_need));
 
     PERFORM set_config('request.jwt.claims', json_build_object('sub', current_setting('probe.owner'), 'role', 'authenticated')::text, true);
     v_quote := projects.get_ticket_funding_quote(current_setting('probe.project')::uuid, v_t);
     PERFORM set_config('request.jwt.claims', '', true);
-    PERFORM pg_temp.ok((v_quote ->> 'amount_cents')::bigint = 44000 AND (v_quote ->> 'bonus_cents')::bigint = 4000
-                       AND (v_quote -> 'stages' -> 0 ->> 'amount_cents')::bigint = 44000,
-        '2: the ticket''s funding quote shows the same 44000 (bonus 4000), on the ticket and on its stage');
+    PERFORM pg_temp.ok((v_quote ->> 'amount_cents')::bigint = 45400 AND (v_quote ->> 'bonus_cents')::bigint = 4000
+                       AND (v_quote ->> 'client_fee_cents')::bigint = 1400
+                       AND (v_quote -> 'stages' -> 0 ->> 'amount_cents')::bigint = 45400
+                       AND (v_quote -> 'stages' -> 0 ->> 'price_cents')::bigint = 40000,
+        '2: the ticket''s funding quote shows the same 45400 (bonus 4000, service fee 1400), on the ticket and on its stage');
 
     SELECT w.balance_cents INTO v_wallet_before FROM finance.wallets w
      WHERE w.owner_id = current_setting('probe.owner')::uuid AND w.owner_type = current_setting('probe.owner_type')
@@ -235,13 +246,13 @@ BEGIN
     SELECT count(*) INTO v_debits FROM finance.transactions t
      WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.direction = 'debit';
 
-    PERFORM pg_temp.ok(e.amount_cents = 40000 AND e.deadline_bonus_cents = 4000
+    PERFORM pg_temp.ok(e.amount_cents = 40000 AND e.deadline_bonus_cents = 4000 AND e.client_fee_cents = 1400
                        AND e.bonus_deadline_at = '2030-06-11 00:00:00+00'::timestamptz AND e.deadline_bonus_outcome IS NULL,
-        '3: one escrow row holds the price 40000 and the bonus 4000, judged against 2030-06-11 00:00 UTC');
-    PERFORM pg_temp.ok(v_wallet_before - v_wallet_after = 44000 AND v_debits = 1
+        '3: one escrow row holds the price 40000, the bonus 4000 and the service fee 1400, judged against 2030-06-11 00:00 UTC');
+    PERFORM pg_temp.ok(v_wallet_before - v_wallet_after = 45400 AND v_debits = 1
                        AND (SELECT t.amount_cents FROM finance.transactions t
-                             WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.direction = 'debit') = 44000,
-        '3: the payer is debited once, 44000 (escrow_hold)');
+                             WHERE t.ref_table = 'escrows' AND t.ref_id = e.id AND t.direction = 'debit') = 45400,
+        '3: the payer is debited once, 45400 (escrow_hold)');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: the hold conserves (the bonus is in held_escrows)');
     PERFORM set_config('probe.on_time_escrow', e.id::text, true);
@@ -253,7 +264,7 @@ DO $$
 DECLARE
     v_t uuid := current_setting('probe.on_time')::uuid;
     e finance.escrows;
-    v_fee bigint;
+    v_fee bigint := 4800;  -- 12% of 40000, the pair's first release
 BEGIN
     PERFORM pg_temp.claim(v_t);
     SELECT * INTO e FROM finance.escrows WHERE id = current_setting('probe.on_time_escrow')::uuid;
@@ -262,14 +273,14 @@ BEGIN
     PERFORM pg_temp.accepted(v_t, current_setting('probe.design')::uuid, '2030-06-10 23:59:00+00');
     PERFORM finance.fn_release_ticket_escrow(v_t);
     SELECT * INTO e FROM finance.escrows WHERE id = e.id;
-    v_fee := (40000 * finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) / 10000;
     PERFORM pg_temp.ok(e.status = 'released' AND e.deadline_bonus_outcome = 'paid',
         '4: sent 23:59 UTC on the due date (approved nine days later): the bonus is paid');
     PERFORM pg_temp.ok(e.platform_fee_cents = v_fee,
         format('4: the fee is on the price alone (%s)', v_fee));
     PERFORM pg_temp.ok(pg_temp.paid_out(e.id) = 44000 - v_fee,
         format('4: the payee is credited price + bonus − fee (%s)', pg_temp.paid_out(e.id)));
-    PERFORM pg_temp.ok(pg_temp.back(e.id, 'deadline_bonus_refund') = 0, '4: nothing goes back to the payer');
+    PERFORM pg_temp.ok(pg_temp.back(e.id, 'deadline_bonus_refund') = 0 AND pg_temp.back(e.id, 'service_fee_refund') = 0
+                       AND e.client_fee_earned_cents = 1400, '4: nothing goes back to the payer');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: a paid bonus conserves');
 END $$;
@@ -280,7 +291,7 @@ DO $$
 DECLARE
     v_t uuid;
     e finance.escrows;
-    v_fee bigint;
+    v_fee bigint := 4800;  -- 12% again: 40000 released before, 80000 after
 BEGIN
     v_t := pg_temp.ticket('probe: late', current_setting('probe.design')::uuid, jsonb_build_array(
                jsonb_build_object('stage_id', current_setting('probe.design'), 'order', 0, 'due_at', '2030-06-10')), NULL);
@@ -289,13 +300,13 @@ BEGIN
     PERFORM pg_temp.accepted(v_t, current_setting('probe.design')::uuid, '2030-06-11 00:00:00+00');
     PERFORM finance.fn_release_ticket_escrow(v_t);
     SELECT * INTO e FROM finance.escrows x WHERE x.ticket_id = v_t AND x.revision_id IS NULL;
-    v_fee := (40000 * finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) / 10000;
     PERFORM pg_temp.ok(e.status = 'released' AND e.deadline_bonus_outcome = 'refunded',
         '5: sent at 00:00 UTC the day after: the deadline was missed');
     PERFORM pg_temp.ok(pg_temp.paid_out(e.id) = 40000 - v_fee AND e.platform_fee_cents = v_fee,
         format('5: the payee is credited price − fee (%s)', pg_temp.paid_out(e.id)));
-    PERFORM pg_temp.ok(pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
-        '5: the payer gets the bonus back at once, fee-free (deadline_bonus_refund 4000)');
+    PERFORM pg_temp.ok(pg_temp.back(e.id, 'deadline_bonus_refund') = 4000
+                       AND pg_temp.back(e.id, 'service_fee_refund') = 0 AND e.client_fee_earned_cents = 1400,
+        '5: the payer gets the bonus back at once, fee-free (deadline_bonus_refund 4000); the service fee on the whole price is earned');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: a refunded bonus conserves');
 END $$;
@@ -324,7 +335,6 @@ DO $$
 DECLARE
     v_t uuid;
     e finance.escrows;
-    v_fee_bp integer;
 BEGIN
     v_t := pg_temp.ticket('probe: fair exit', current_setting('probe.design')::uuid, jsonb_build_array(
                jsonb_build_object('stage_id', current_setting('probe.design'), 'order', 0, 'due_at', '2030-06-10')), NULL);
@@ -332,13 +342,14 @@ BEGIN
     PERFORM pg_temp.claim(v_t);
     PERFORM finance.fn_fair_exit_release(v_t, 5000);
     SELECT * INTO e FROM finance.escrows x WHERE x.ticket_id = v_t AND x.revision_id IS NULL;
-    v_fee_bp := finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id);
     PERFORM pg_temp.ok(e.status = 'released' AND e.deadline_bonus_outcome = 'refunded',
         '7: a Fair Exit settles the escrow and gives the bonus back');
-    PERFORM pg_temp.ok(pg_temp.paid_out(e.id) = 20000 - (20000 * v_fee_bp) / 10000,
-        '7: the payee is paid half the price, net of its fee, and no bonus');
-    PERFORM pg_temp.ok(pg_temp.back(e.id, 'fair_exit_refund') = 20000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
-        '7: the payer gets the unearned half (fair_exit_refund 20000) and the bonus whole (deadline_bonus_refund 4000)');
+    -- Three releases of 40000 came before it, so the half starts at 120000: 10000 at 12%, 10000 at 10%.
+    PERFORM pg_temp.ok(e.platform_fee_cents = 2200 AND pg_temp.paid_out(e.id) = 17800,
+        '7: the payee is paid half the price, net of its fee (2200, across two brackets), and no bonus');
+    PERFORM pg_temp.ok(pg_temp.back(e.id, 'fair_exit_refund') = 20000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000
+                       AND pg_temp.back(e.id, 'service_fee_refund') = 700,
+        '7: the payer gets the unearned half (fair_exit_refund 20000), the bonus whole (deadline_bonus_refund 4000) and half their service fee (service_fee_refund 700)');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: a Fair Exit conserves');
 END $$;
@@ -357,8 +368,9 @@ BEGIN
     PERFORM finance.fn_refund_ticket_escrow(v_t);
     SELECT * INTO e FROM finance.escrows x WHERE x.ticket_id = v_t AND x.revision_id IS NULL;
     PERFORM pg_temp.ok(e.status = 'refunded' AND e.deadline_bonus_outcome = 'refunded'
-                       AND pg_temp.back(e.id, 'escrow_refund') = 40000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
-        '8: a refunded escrow returns the price (escrow_refund) and the bonus (deadline_bonus_refund), fee-free');
+                       AND pg_temp.back(e.id, 'escrow_refund') = 40000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000
+                       AND pg_temp.back(e.id, 'service_fee_refund') = 1400,
+        '8: a refunded escrow returns the price (escrow_refund), the bonus (deadline_bonus_refund) and the service fee (service_fee_refund), fee-free');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: a refund conserves');
 END $$;
@@ -418,11 +430,13 @@ BEGIN
     v_res := finance.fn_reserve_ticket_stage_escrow(v_t, v_build);
     SELECT * INTO e FROM finance.escrows WHERE id = v_res;
     PERFORM pg_temp.ok(e.status = 'reserved' AND e.amount_cents = 40000 AND e.deadline_bonus_cents = 4000
+                       AND e.client_fee_cents = 1400
                        AND e.bonus_deadline_at = '2030-06-21 00:00:00+00'::timestamptz,
         '10: the prepaid later stage holds its own bonus, judged against that stage''s date');
     PERFORM finance.fn_refund_ticket_reservations(v_t, v_build, 'refunded_by_payer');
-    PERFORM pg_temp.ok(pg_temp.back(e.id, 'escrow_refund') = 40000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000,
-        '10: a reservation taken back returns price and bonus');
+    PERFORM pg_temp.ok(pg_temp.back(e.id, 'escrow_refund') = 40000 AND pg_temp.back(e.id, 'deadline_bonus_refund') = 4000
+                       AND pg_temp.back(e.id, 'service_fee_refund') = 1400,
+        '10: a reservation taken back returns price, bonus and service fee');
     PERFORM pg_temp.ok(pg_temp.imbalance(current_setting('probe.currency')) = current_setting('probe.imbalance')::bigint,
         '11: the reservation conserves');
 END $$;

@@ -1,4 +1,6 @@
 import {
+	cardChargeFor,
+	clientFeeNoteFor,
 	DEFAULT_LOCALE,
 	formatMoney,
 	type FundingCharge,
@@ -13,19 +15,30 @@ import { buyerDetailsFor } from "./live-buyer.ts";
 /**
  * funding-charge — what funding a stage or a paid revision round charges its payer (Decision #436):
  * in their billing currency through a conversion quote when that differs from the project's, else the
- * escrow's own amount. A read prices it through the preview door and writes nothing; the payer's commit
+ * whole hold: the price, any deadline bonus and the client's service fee (Decision #764). A card is never
+ * charged less than the smallest card payment, so the charge also says what the card takes and what of it
+ * stays in the wallet. A read prices it through the preview door and writes nothing; the payer's commit
  * locks the quote at the figure they confirmed (Decision #730). The payer, their billing currency and
  * their wallets are the checkout's own reads (`resolveOwner`, `buyerDetailsFor`, `walletBalances`), so
  * a funding and a checkout cannot disagree about who pays in what.
  */
 
 // #region Shapes
+/** What a funding holds in the project's currency, as the funding read summed it. */
+export interface FundingHold {
+	/** The whole hold: the price, any deadline bonus and the client's service fee. */
+	minor: number;
+	currency: string;
+	/** The service fee inside {@link minor}. */
+	clientFeeMinor: number;
+}
+
 /** What a funding pays for, and who pays for it. */
 export interface FundingRequest {
 	/** The project's payer: its client business, else the person who pays for it. */
 	payer: { scope: "business" | "personal"; id: string };
-	/** The escrow's own amount, in the project's currency. */
-	listed: { minor: number; currency: string };
+	/** The whole hold in the project's currency, and the client's service fee inside it. */
+	listed: FundingHold;
 	refTable: "project_stages" | "tickets" | "revisions";
 	refId: string;
 	/** The currency the payer chose to pay in; absent, their billing currency. */
@@ -39,7 +52,10 @@ export interface FundingRequest {
  * confirmed, and which door executes the quote — `funding` (`finance.fund_with_conversion`, the wallet
  * route) or `escrow_lock` (settled by `finance.settle_card_payment`, the card route).
  */
-export interface FundingLockRequest extends Omit<FundingRequest, "payIn" | "listedAvailableMinor"> {
+export interface FundingLockRequest
+	extends Omit<FundingRequest, "listed" | "payIn" | "listedAvailableMinor"> {
+	/** The whole hold the quote converts to. */
+	listed: Pick<FundingHold, "minor" | "currency"> & Partial<FundingHold>;
 	confirmed: { minor: number; currency: string };
 	purpose: "funding" | "escrow_lock";
 	/** The card payment's attempt key, so a retried press finds the quote its payment is bound to. */
@@ -78,12 +94,37 @@ function exact(minor: number, currency: string): MoneyView {
 }
 
 /**
- * A funding charged in the project's own currency: the escrow's amount, `availableMinor` the paying
- * wallet's balance in it, and whether that covers the amount (`walletCovers`, O·WP6). `billing` is the payer's billing currency where it is known; `conversion`
- * and `reason` say whether paying in it is on offer, as {@link FundingCharge}'s `payIn` does.
+ * What a card is charged to cover `minor`, and the part above it that stays in the payer's wallet when
+ * the smallest card payment is more (`finance.begin_card_payment`'s rule), in the charge's currency.
+ */
+function cardPart(
+	minor: number,
+	currency: string,
+): Pick<FundingCharge, "cardCharge" | "cardRemainder"> {
+	const card = cardChargeFor(minor, currency);
+	return {
+		cardCharge: exact(card, currency),
+		cardRemainder: card > minor ? exact(card - minor, currency) : null,
+	};
+}
+
+/** The service fee inside a hold, broken out beside the figure that includes it. */
+function feePart(
+	listed: FundingHold,
+): Pick<FundingCharge, "clientFee" | "clientFeeNote"> {
+	const order = listed.currency.toUpperCase();
+	const fee = Math.max(0, listed.clientFeeMinor);
+	return { clientFee: exact(fee, order), clientFeeNote: clientFeeNoteFor(fee, order) };
+}
+
+/**
+ * A funding charged in the project's own currency: the whole hold, `availableMinor` the paying
+ * wallet's balance in it, and whether that covers the amount (`walletCovers`, O·WP6). `billing` is the
+ * payer's billing currency where it is known; `conversion` and `reason` say whether paying in it is on
+ * offer, as {@link FundingCharge}'s `payIn` does.
  */
 export function listedCharge(
-	listed: { minor: number; currency: string },
+	listed: FundingHold,
 	availableMinor: number,
 	billing: string = listed.currency,
 	conversion = false,
@@ -94,6 +135,8 @@ export function listedCharge(
 	return {
 		charge: { ...amount, quote: null },
 		listed: amount,
+		...feePart(listed),
+		...cardPart(amount.minor, order),
 		payIn: { selected: order, billing: billing.toUpperCase(), order, conversion, reason },
 		walletAvailableMinor: availableMinor,
 		walletCovers: availableMinor >= amount.minor,
@@ -119,7 +162,7 @@ async function payerOwner(
  * who pays for the project) when their billing currency differs from the project's and the preview door
  * prices it. The figure is `indicative` and the same for the wallet and the card route, since the
  * `funding` and `escrow_lock` quotes the commit locks price identically. Never throws: a failed read
- * answers the escrow's own amount.
+ * answers the whole hold in the project's currency.
  */
 export async function fundingChargeFor(
 	request: FundingRequest,
@@ -172,6 +215,8 @@ export async function fundingChargeFor(
 				quote: checkoutFxQuoteOf(preview.quote),
 			},
 			listed,
+			...feePart(request.listed),
+			...cardPart(preview.quote.fromMinor, billing),
 			payIn: { selected: billing, billing, order, conversion: true, reason: null },
 			walletAvailableMinor: available,
 			walletCovers: available >= preview.quote.fromMinor,

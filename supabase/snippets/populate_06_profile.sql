@@ -285,7 +285,7 @@ FROM (VALUES
 ) v (key, business, title, summary, created_days, finished_days)
 JOIN p7_business b ON b.key = v.business;
 
--- One row per stage, each with the single ticket that delivered it. Amounts keep 5% a whole number.
+-- One row per stage, each with the single ticket that delivered it.
 CREATE OR REPLACE TEMP VIEW p7_stage AS
 SELECT v.*,
        pg_temp.sid('p7:stage:' || v.key) AS id,
@@ -336,6 +336,17 @@ FROM (VALUES
 ) v (key, project, ord, name, brief, deliverable, handoff, tasks, price_cents, category, intensity,
      skills, funded_days, delivered_days, approved_days)
 JOIN p7_project p ON p.key = v.project;
+
+-- What each stage's escrow held and kept. The client pays the service fee on top of the price. The
+-- seller's commission is worked out at the release, in release order, from what that client had already
+-- released to the target.
+CREATE OR REPLACE TEMP VIEW p7_escrow AS
+SELECT x.*, finance.fn_stage_fee_minor(x.price_cents, x.position, finance.fn_fee_terms(x.business_id, NULL, 'USD')) AS fee
+FROM (
+    SELECT s.*, finance.fn_client_fee_minor(s.price_cents, 'USD') AS client_fee,
+           (sum(s.price_cents) OVER (PARTITION BY s.business_id ORDER BY s.approved_days DESC, s.key) - s.price_cents)::bigint AS position
+    FROM p7_stage s
+) x;
 
 -- Every picture on the page, named by the seed image it reuses (bucket + `original_name`).
 CREATE OR REPLACE TEMP VIEW p7_media AS
@@ -692,9 +703,9 @@ SELECT s.ticket_id, s.project_id, s.id, pg_temp.me(), s.ticket_slug, s.owner_id,
                    'completed_by', jsonb_build_array(pg_temp.me())
                ) ORDER BY t.ord)
           FROM unnest(s.tasks) WITH ORDINALITY AS t (task, ord)),
-       s.intensity, 'released', s.price_cents, s.price_cents - s.price_cents * 500 / 10000, 0,
+       s.intensity, 'released', s.price_cents, s.price_cents - s.fee, 0,
        pg_temp.p7_ago(s.funded_days), pg_temp.p7_ago(s.funded_days + 1), pg_temp.p7_ago(s.approved_days)
-FROM p7_stage s
+FROM p7_escrow s
 WHERE NOT EXISTS (SELECT 1 FROM projects.tickets x WHERE x.id = s.ticket_id);
 
 INSERT INTO projects.ticket_history (id, ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes, created_at)
@@ -725,16 +736,22 @@ ON CONFLICT (id) DO NOTHING;
 
 -- #region Money: the clients' ledgers and the escrows they released
 
--- The fee is 5% of each stage, truncated as `finance.fn_release_ticket_escrow` truncates it.
 INSERT INTO finance.escrows (
-    id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents,
-    platform_fee_cents, currency, status, created_at, released_at
+    id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, client_fee_cents,
+    platform_fee_cents, client_fee_earned_cents, released_cents, fee_position_minor, currency, status, created_at, released_at
 )
-SELECT s.escrow_id, s.id, s.ticket_id, s.business_id, 'freelancer', pg_temp.me(), s.price_cents,
-       s.price_cents * 500 / 10000, 'USD', 'released', pg_temp.p7_ago(s.funded_days),
+SELECT s.escrow_id, s.id, s.ticket_id, s.business_id, 'freelancer', pg_temp.me(), s.price_cents, s.client_fee,
+       s.fee, s.client_fee, s.price_cents, s.position, 'USD', 'released', pg_temp.p7_ago(s.funded_days),
        pg_temp.p7_ago(s.approved_days)
-FROM p7_stage s
+FROM p7_escrow s
 ON CONFLICT (id) DO NOTHING;
+
+-- Where each client stands with the target: its next release starts the commission there.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT s.business_id, pg_temp.me(), 'USD', sum(s.price_cents), max(pg_temp.p7_ago(s.approved_days))
+FROM p7_escrow s
+GROUP BY s.business_id
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
 
 -- Both wallets are this script's own, written oldest first so `balance_after_cents` runs true. The
 -- target's personal wallet is populate_07_wallet.sql's to write.
@@ -742,9 +759,9 @@ SELECT pg_temp.post('p7:topup:' || b.key, pg_temp.wallet('business', b.id), 'cre
                     pg_temp.p7_ago(b.created_days), 'payment_methods')
 FROM p7_business b;
 
-SELECT pg_temp.post('p7:hold:' || s.key, pg_temp.wallet('business', s.business_id), 'debit', s.price_cents,
+SELECT pg_temp.post('p7:hold:' || s.key, pg_temp.wallet('business', s.business_id), 'debit', s.price_cents + s.client_fee,
                     'escrow_hold', pg_temp.p7_ago(s.funded_days), 'escrows', s.escrow_id, 'locked')
-FROM p7_stage s
+FROM p7_escrow s
 ORDER BY s.funded_days DESC;
 
 -- #endregion

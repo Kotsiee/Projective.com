@@ -2,13 +2,13 @@
  * board-demo.test — the demo stage's Work board (`flows/LANDING.md` §4.4 Work board, §6 V1; §5 rows
  * K1–K6, C4, D1, D2, E1): its fixture against the product's rules, the board model's additions
  * (`previewStart`, `dropRefusalOf`: which lanes refuse a card before it is dropped, as the
- * product's column lock does), the live region's words for every outcome (verbatim §4.4, the fee
- * clause dropped without a fee), the status line, and the six reduced-motion frames — Needs funding
+ * product's column lock does), the live region's words for every outcome (§4.4, each figure dropped
+ * without a fee schedule), the status line, and the six reduced-motion frames — Needs funding
  * from the start, refused, Funded, Review, Team paid, then the same task's next stage paid from the
  * wallet.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { PLATFORM_FEE_BP } from "@projective/types/finance";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { formatTicketMoney } from "@projective/types/projects";
 import {
 	approve,
@@ -43,17 +43,19 @@ import {
 	refusalText,
 	stepCounter,
 	ticketMoney,
+	walletShown,
 } from "./board-demo.ts";
 import { test } from "@projective/testing";
 
 // #region Helpers
-const FEE = { feeBp: PLATFORM_FEE_BP };
+const FEES = publishedFees();
+const FEE = { fees: FEES };
 
 function run(state: DemoBoardState, actions: readonly BoardAction[]): DemoBoardState {
 	return actions.reduce(reduceBoard, state);
 }
 
-const fresh = (feeBp: number | null = PLATFORM_FEE_BP) => createBoard(DEMO_BOARD, { feeBp });
+const fresh = (fees: typeof FEES | null = FEES) => createBoard(DEMO_BOARD, { fees });
 // #endregion
 
 // #region Fixture
@@ -65,9 +67,9 @@ test("the demo board: one task per lane, and the followed task waits in Ready, u
 	assertEquals(focus.status, "todo");
 	assertFalse(focus.claimed);
 	assertEquals(fundingTagOf(focus), "needs_funding", "the product's tag (#288 (G))");
-	assert(board.walletMinor < 200_000, "the wallet is short of the £2,000 stage (K3)");
-	assert(board.walletMinor >= 50_000 + 10_000, "and covers both next stages (D1)");
-	assertEquals(fundingNeeded(board), { count: 1, totalMinor: 200_000, ids: [DEMO_FOCUS_CARD] });
+	assert(board.walletMinor < 205_000, "the wallet is short of the £2,050 stage (K3)");
+	assert(board.walletMinor >= 51_750 + 10_350, "and covers both next stages (D1)");
+	assertEquals(fundingNeeded(board), { count: 1, totalMinor: 205_000, ids: [DEMO_FOCUS_CARD] });
 });
 // #endregion
 
@@ -143,7 +145,10 @@ test("the live region says §4.4's words for every outcome", () => {
 		"Can't start “Homepage design” yet. It needs funding first.",
 	);
 	const paid = reduceBoard(refused, pay(DEMO_FOCUS_CARD));
-	assertEquals(boardAnnouncement(paid), "Paid for “Homepage design”. It can start now.");
+	assertEquals(
+		boardAnnouncement(paid),
+		"Paid for “Homepage design”. You paid £2,050.00, with a £50.00 service fee in it. It can start now.",
+	);
 	const started = reduceBoard(paid, start(DEMO_FOCUS_CARD, "in_progress"));
 	assertEquals(boardAnnouncement(started), "Moved “Homepage design” to In Progress.");
 	const review = reduceBoard(started, start(DEMO_FOCUS_CARD, "in_review"));
@@ -151,13 +156,18 @@ test("the live region says §4.4's words for every outcome", () => {
 	const approved = reduceBoard(review, approve(DEMO_FOCUS_CARD));
 	assertEquals(
 		boardAnnouncement(approved),
-		"Approved. The team receives £1,900.00. It clears in 7 days. Moved “Homepage design” to In Progress.",
+		"Approved. The team receives £1,780.00. It clears in 7 days. Moved “Homepage design” to In Progress.",
 	);
 	assertEquals(boardAnnouncement(reduceBoard(approved, reset())), null);
 	assertEquals(boardAnnouncement(board), null);
 });
 
-test("without a fee the approval says the team is paid, and never a figure", () => {
+test("without a fee schedule the board says what happened, and never a figure", () => {
+	const paid = reduceBoard(fresh(null), pay(DEMO_FOCUS_CARD));
+	assertEquals(boardAnnouncement(paid), "Paid for “Homepage design”. It can start now.");
+	assertEquals(boardNotice(paid), { kind: "paid", text: "Paid and held safely", detail: null });
+	assertEquals(walletShown(paid), null);
+	assertEquals(walletShown(fresh()), 70_000);
 	const approved = run(fresh(null), [
 		pay(DEMO_FOCUS_CARD),
 		start(DEMO_FOCUS_CARD, "in_progress"),
@@ -180,12 +190,12 @@ test("an approval on a short wallet says where the task waits", () => {
 	const approved = run(short, [approve("case-study")]);
 	assertEquals(
 		boardAnnouncement(approved),
-		"Approved. The team receives £142.50. It clears in 7 days. Moved “Case study” to Ready.",
+		"Approved. The team receives £132.00. It clears in 7 days. Moved “Case study” to Ready.",
 	);
 	assertEquals(fundingTagOf(cardById(approved, "case-study")!), "needs_funding");
 });
 
-test("the status line: a refusal's reason, then the Team paid moment with the team's net", () => {
+test("the status line: a refusal's reason, a payment's total, the Team paid moment with the team's net", () => {
 	const board = fresh();
 	assertEquals(boardNotice(board), null);
 	assertEquals(boardNotice(reduceBoard(board, start(DEMO_FOCUS_CARD, "in_progress"))), {
@@ -199,9 +209,13 @@ test("the status line: a refusal's reason, then the Team paid moment with the te
 	assertEquals(boardNotice(reduceBoard(board, approve("case-study"))), {
 		kind: "paid",
 		text: "Team paid · clears in 7 days",
-		detail: "The team receives £142.50 after the 5% fee.",
+		detail: "The team receives £132.00 after a £18.00 commission.",
 	});
-	assertEquals(boardNotice(reduceBoard(board, pay(DEMO_FOCUS_CARD))), null);
+	assertEquals(boardNotice(reduceBoard(board, pay(DEMO_FOCUS_CARD))), {
+		kind: "paid",
+		text: "Paid and held safely",
+		detail: "You paid £2,050.00, with a £50.00 service fee in it.",
+	});
 });
 
 test("a card's price prints exactly as the product's board card prints it", () => {
@@ -211,8 +225,8 @@ test("a card's price prints exactly as the product's board card prints it", () =
 });
 
 test("money is GBP en-GB, and the small labels read as §4.4 writes them", () => {
-	assertEquals(demoMoney(190_000), "£1,900.00");
-	assertEquals(demoMoney(60_000), "£600.00");
+	assertEquals(demoMoney(178_000), "£1,780.00");
+	assertEquals(demoMoney(70_000), "£700.00");
 	assertEquals(moveLabel("Logo v2"), "Move to… “Logo v2”");
 	assert(moveLabel("Logo v2").startsWith(BOARD_DEMO_COPY.moveTo), "the name contains its label");
 	assertEquals(laneCounter(1), "2 of 5");
@@ -227,17 +241,20 @@ test("money is GBP en-GB, and the small labels read as §4.4 writes them", () =>
 });
 // #endregion
 
-test("a card's name says what its face shows: title, stage, tag and price", () => {
+test("a card's name says what its face shows: title, stage, tag and the client's total", () => {
 	const board = fresh();
-	const view = (id: string, state = board) => cardView(cardById(state, id)!);
+	const view = (id: string, state = board) => cardView(cardById(state, id)!, FEES);
 	assertEquals(
 		cardLabel(view(DEMO_FOCUS_CARD)),
-		"Homepage design, Design, Needs funding, £2,500",
+		"Homepage design, Design, Needs funding, £2,567.50",
 	);
 	const paid = reduceBoard(board, pay(DEMO_FOCUS_CARD));
-	assertEquals(cardLabel(view(DEMO_FOCUS_CARD, paid)), "Homepage design, Design, Funded, £2,500");
+	assertEquals(
+		cardLabel(view(DEMO_FOCUS_CARD, paid)),
+		"Homepage design, Design, Funded, £2,567.50",
+	);
 	assertEquals(cardLabel(view("launch-emails")), "Launch emails, Launch, Draft");
-	assertEquals(cardLabel(view("logo-v2")), "Logo v2, Design, £400", "a work lane wears no tag");
+	assertEquals(cardLabel(view("logo-v2")), "Logo v2, Design, £414", "a work lane wears no tag");
 });
 
 test("one filled money control on the board: the followed task's, else the next in lane order", () => {
@@ -265,7 +282,7 @@ test("one filled money control on the board: the followed task's, else the next 
 
 // #region Frames
 test("each frame is announced whole: its step, its caption and its second line", () => {
-	const frames = boardFrames(PLATFORM_FEE_BP);
+	const frames = boardFrames(FEES);
 	assertEquals(
 		frameAnnouncement(frames[5], 5, frames.length),
 		"Step 6 of 6. The task moves to its next stage, paid for from your wallet. If your wallet is short, it waits until you pay for it.",
@@ -277,18 +294,24 @@ test("each frame is announced whole: its step, its caption and its second line",
 });
 
 test("six frames follow one task through the §4.4 story, captioned", () => {
-	const frames = boardFrames(PLATFORM_FEE_BP);
+	const frames = boardFrames(FEES);
 	assertEquals(frames.length, 6);
 	assertEquals(frames.map((frame) => frame.caption), [
 		"“Homepage design” waits in Ready. Its tag says Needs funding.",
 		"The freelancer tries to start it. Your wallet is short, so the board says no.",
 		"You pay for the stage. The tag changes to Funded.",
 		"Work starts. The task moves to In Progress, then Review.",
-		"You approve. The team receives £1,900.00 after the 5% fee.",
+		"You approve. The team receives £1,780.00 after a £220.00 commission.",
 		"The task moves to its next stage, paid for from your wallet.",
 	]);
-	assertEquals(frames[5].note, "If your wallet is short, it waits until you pay for it.");
-	assert(frames.slice(0, 5).every((frame) => frame.note === null));
+	assertEquals(frames.map((frame) => frame.note), [
+		null,
+		null,
+		"You paid £2,050.00, with a £50.00 service fee in it.",
+		null,
+		null,
+		"If your wallet is short, it waits until you pay for it.",
+	]);
 
 	const focus = frames.map((frame) =>
 		frame.frame.cards.find((card) => card.id === DEMO_FOCUS_CARD)
@@ -312,26 +335,29 @@ test("six frames follow one task through the §4.4 story, captioned", () => {
 	assertEquals(focus[5]?.stageName, "Launch", "the same task, on its next stage");
 	assertEquals(frames.map((frame) => frame.lane), [1, 1, 1, 3, 3, 2]);
 	assertEquals(frames.map((frame) => frame.walletMinor), [
-		60_000,
-		60_000,
-		60_000,
-		60_000,
-		60_000,
-		10_000,
+		70_000,
+		70_000,
+		70_000,
+		70_000,
+		70_000,
+		18_250,
 	]);
 	assertEquals(frames[1].frame.beat, { cardId: DEMO_FOCUS_CARD, kind: "refused" });
 	assertEquals(frames[4].frame.beat, { cardId: DEMO_FOCUS_CARD, kind: "team_paid" });
 });
 
-test("the frames are the script the live board plays, and drop the fee figure without a fee", () => {
+test("the frames are the script the live board plays, and drop every figure without a schedule", () => {
 	const played = run(fresh(), DEMO_SCRIPT);
 	assertEquals(played.last?.kind, "approved");
 	const frames = boardFrames(null);
 	assertEquals(frames[4].caption, "You approve. The team is paid.");
-	assertFalse(frames.some((frame) => /£1,900|fee/.test(frame.caption)));
+	assertFalse(
+		frames.some((frame) => /£|commission|service fee/.test(`${frame.caption} ${frame.note}`)),
+	);
+	assertEquals(frames.map((frame) => frame.walletMinor), [null, null, null, null, null, null]);
 	assertEquals(
-		boardFrames(250)[4].caption,
-		"You approve. The team receives £1,950.00 after the 2.5% fee.",
+		boardFrames({ ...FEES, tiers: [[null, 250]] })[4].caption,
+		"You approve. The team receives £1,950.00 after a £50.00 commission.",
 	);
 });
 
@@ -340,7 +366,7 @@ test("no board copy uses a banned word or an approval absolute (#281, #283)", ()
 		/\b(squad|micro-agency|escrow|release|next card)\b|until you approve|only paid when you approve|instant/i;
 	const lines = [
 		...Object.values(BOARD_DEMO_COPY),
-		...boardFrames(PLATFORM_FEE_BP).flatMap((frame) => [frame.caption, frame.note ?? ""]),
+		...boardFrames(FEES).flatMap((frame) => [frame.caption, frame.note ?? ""]),
 	];
 	for (const line of lines) assertFalse(banned.test(line), line);
 });

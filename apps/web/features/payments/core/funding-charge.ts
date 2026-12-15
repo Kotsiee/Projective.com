@@ -10,7 +10,7 @@ import type { FundingCharge } from "@projective/types/finance";
 export interface FundingConversion {
 	/** `Listed at €90.00 EUR at 1 GBP = 1.17 EUR`: the escrow's own amount and the rate. */
 	listed: string | null;
-	/** `Includes the 1.5% conversion margin: £1.15`, or that there is none. */
+	/** `Includes the 2.5% conversion fee: £1.92` in the quote's own words and rate, or that there is none. */
 	margin: string | null;
 	/** The currency the payer may pay in instead, with the label that offers it. */
 	switchTo: { currency: string; label: string } | null;

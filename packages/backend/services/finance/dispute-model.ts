@@ -1,6 +1,8 @@
 import {
 	type DisputeAudit,
 	type DisputeCase,
+	type DisputeEscrow,
+	DisputeEscrowSchema,
 	type DisputeKind,
 	type DisputeOffer,
 	type DisputeQueue,
@@ -17,6 +19,7 @@ import {
 	type DisputeVaultRead,
 	DisputeVaultReadSchema,
 	DisputeVaultSchema,
+	FeeTermsSchema,
 	formatMoney,
 	TicketDisputeSide,
 	TicketDisputeWindow,
@@ -46,7 +49,15 @@ interface RawMessage {
 	files: RawFile[] | null;
 }
 
-/** `finance.get_dispute.ticket` (PROJECTS EX2). */
+/** One contested escrow in `finance.get_dispute.ticket.escrows`. */
+interface RawTicketEscrow {
+	amount_minor: number | string;
+	client_fee_minor: number | string | null;
+	position_minor: number | string | null;
+	charged_fee_minor: number | string | null;
+}
+
+/** `finance.get_dispute.ticket` (PROJECTS EX2): what an offer's preview works from (Decision #764). */
 interface RawTicket {
 	id: string;
 	slug: string;
@@ -55,8 +66,8 @@ interface RawTicket {
 	stage_name: string | null;
 	claimant_side: string;
 	window: string;
-	fee_bp: number | null;
-	escrow_amounts: number[] | null;
+	fee_terms: { negotiated?: boolean; min_minor?: number | string; tiers?: unknown } | null;
+	escrows: RawTicketEscrow[] | null;
 }
 
 /** One `finance.get_dispute.offers` entry (PROJECTS EX2). */
@@ -213,13 +224,36 @@ function kindOf(raw: string | null | undefined): DisputeKind {
 	return raw === "no_show" || raw === "product" || raw === "ticket" ? raw : "general";
 }
 
-/** A ticket case's ticket; `null` when absent or unreadable. */
+/** A contested escrow's money; `null` when a figure cannot be read, so no preview is drawn on a guess. */
+function escrowOf(raw: RawTicketEscrow): DisputeEscrow | null {
+	const parsed = DisputeEscrowSchema.safeParse({
+		amountMinor: int(raw.amount_minor),
+		clientFeeMinor: int(raw.client_fee_minor),
+		positionMinor: raw.position_minor === null ? null : int(raw.position_minor),
+		chargedFeeMinor: raw.charged_fee_minor === null ? null : int(raw.charged_fee_minor),
+	});
+	return parsed.success ? parsed.data : null;
+}
+
+/**
+ * A ticket case's ticket; `null` when absent or unreadable. Its commission terms and every contested
+ * escrow must read, or the preview of a share would not be the settlement it previews.
+ */
 function ticketOf(raw: RawTicket | null | undefined): DisputeTicket | null {
 	if (!raw) return null;
 	const side = TicketDisputeSide.safeParse(raw.claimant_side);
 	const window = TicketDisputeWindow.safeParse(raw.window);
-	const amounts = (raw.escrow_amounts ?? []).map((a) => Math.max(0, int(a))).slice(0, 20);
-	if (!side.success || !window.success || amounts.length === 0) return null;
+	const terms = FeeTermsSchema.safeParse({
+		negotiated: raw.fee_terms?.negotiated === true,
+		minMinor: int(raw.fee_terms?.min_minor),
+		tiers: raw.fee_terms?.tiers,
+	});
+	const escrows = (raw.escrows ?? []).slice(0, 20).map(escrowOf);
+	const read = escrows.filter((e): e is DisputeEscrow => e !== null);
+	if (
+		!side.success || !window.success || !terms.success || read.length === 0 ||
+		read.length !== escrows.length
+	) return null;
 	return {
 		id: raw.id,
 		slug: raw.slug,
@@ -228,8 +262,8 @@ function ticketOf(raw: RawTicket | null | undefined): DisputeTicket | null {
 		stageName: (raw.stage_name ?? "").slice(0, 200),
 		claimantSide: side.data,
 		window: window.data,
-		feeBp: Math.min(10000, Math.max(0, int(raw.fee_bp))),
-		escrowAmounts: amounts,
+		feeTerms: terms.data,
+		escrows: read,
 	};
 }
 

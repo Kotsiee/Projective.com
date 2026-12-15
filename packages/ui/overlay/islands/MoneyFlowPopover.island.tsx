@@ -176,7 +176,7 @@ export interface MoneyFlowPopoverProps {
 	/** Which stages start checked. Defaults to {@link stages}. */
 	defaultStages?: readonly FlowStage[];
 	/**
-	 * The platform fee as the service states it (e.g. `"5%"`). A **string**: this component must
+	 * The seller's commission as the service states it (e.g. `"12%"`). A **string**: this component must
 	 * never derive, restate or round a fee. Omitted, the disburse hint says nothing about rate.
 	 */
 	platformFeeLabel?: string;
@@ -222,7 +222,7 @@ const STAGE_HINT: Record<FlowStage, string> = {
 	purchase: "Charge the buyer wallet",
 	lock_escrow: "Hold the charge against the stage",
 	release: "Skip the clearing window",
-	disburse: "Pay the platform fee, then the split shares",
+	disburse: "Pay the commission, then the split shares",
 };
 
 /** The three writable buckets, in rail order. `projected` is a forecast and is not writable. */
@@ -765,7 +765,7 @@ export function MoneyFlowPopover(props: MoneyFlowPopoverProps): JSX.Element {
 										<span class="ui-money-flow__stagehint">
 											{STAGE_HINT[stage]}
 											{stage === "disburse" && platformFeeLabel
-												? ` · platform fee ${platformFeeLabel}`
+												? ` · commission ${platformFeeLabel}`
 												: ""}
 										</span>
 									</span>

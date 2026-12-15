@@ -1918,11 +1918,13 @@ export const DEV_AVAILABILITY_CONFLICTS: ReadonlyArray<DevOption<DevAvailability
 	{ value: "empty_horizon", label: "Empty 30 days" },
 ];
 
-/** Promote control states (Decision #454). `Real` shows the server's answer. */
+/** Promote control states (Decisions #454, #764). `Real` shows the server's answer. */
 export const DEV_PROMOTION_STATES: ReadonlyArray<DevOption<DevPromotionState>> = [
 	{ value: "auto", label: "Real" },
-	{ value: "not_entitled", label: "No plan" },
-	{ value: "available", label: "Available" },
+	{ value: "not_entitled", label: "No slot" },
+	{ value: "available", label: "Plan's" },
+	{ value: "earned", label: "Earned" },
+	{ value: "earned_used", label: "Earned, spent" },
 	{ value: "live", label: "Running" },
 	{ value: "elsewhere", label: "Elsewhere" },
 ];

@@ -1896,7 +1896,8 @@ function workloadOf(refs: readonly TicketStageRef[]): number {
  * `previous` carries the facts a commit does not own. Assignee, escrow, payments, history and
  * submissions are outcomes of work and of money movement, so editing a ticket's brief must not
  * silently clear who claimed it or what has been paid — and a stub that reset them would show the
- * owner an unclaimed, unpaid ticket the moment they fixed a typo in its title.
+ * owner an unclaimed, unpaid ticket the moment they fixed a typo in its title. Only the client side
+ * commits a ticket, so its funding figure is the whole hold they pay.
  */
 export function buildStubCard(
 	input: CommitTicket,
@@ -1942,7 +1943,7 @@ export function buildStubCard(
 			stages: refs,
 			paymentScope: previous?.paymentScope ?? "unpaid",
 			paidStageIds: previous?.paidStageIds ?? [],
-		}),
+		}, "payer"),
 		priority: input.priority,
 		intensity: input.intensity,
 		workload: workloadOf(refs),
@@ -1984,13 +1985,19 @@ export function buildStubCard(
  * `sortOrder` is honoured only in the backlog lane, mirroring `fn_ticket_ordering_guard`, which
  * RAISES when it changes anywhere else. The stub keeps the same rule rather than a looser one: a
  * drag that reorders here and is refused live is a drag whose result disappears the day the gate
- * flips, which is the harder bug to find.
+ * flips, which is the harder bug to find. `viewerIsClient` says whose board it answers, so its funding
+ * figure stays the one that side reads.
  */
-export function movedStubCard(card: BoardCard, input: MoveTicket, now: number): BoardCard {
+export function movedStubCard(
+	card: BoardCard,
+	input: MoveTicket,
+	now: number,
+	viewerIsClient: boolean,
+): BoardCard {
 	const moved = { ...card, status: input.status, stageId: input.stageId };
 	return {
 		...moved,
-		funding: fixtureFunding(moved),
+		funding: fixtureFunding(moved, viewerIsClient ? "payer" : "payee"),
 		sortOrder: input.status === "backlog" && input.sortOrder !== null
 			? input.sortOrder
 			: card.sortOrder,
@@ -2017,7 +2024,7 @@ export function claimedStubCard(card: BoardCard, assignee: ProjectParty, now: nu
 	};
 	return {
 		...claimed,
-		funding: fixtureFunding(claimed),
+		funding: fixtureFunding(claimed, "payee"),
 		updatedAt: iso,
 		dateLabel: dateLabelOf(now),
 	};

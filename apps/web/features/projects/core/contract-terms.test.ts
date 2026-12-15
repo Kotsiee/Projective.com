@@ -101,8 +101,13 @@ test("the summary reads the configuration it previews", () => {
 		"2026-12-02",
 	);
 	assertEquals(summary.source, "platform");
-	assertEquals(summary.feeLabel, "5%");
-	assertEquals(summary.money.totalCents, 30_000);
+	assertEquals(summary.serviceFeeRule, "3.5% of each stage's price, up to £50 a stage");
+	assertEquals(
+		summary.commission,
+		"12% on the first £1,000 you release to them, 10% from there to £4,000 and 8% above that",
+	);
+	// £300.00 and its £10.50 service fee.
+	assertEquals([summary.money.totalCents, summary.money.clientFeeTotalCents], [31_050, 1_050]);
 	assertEquals(summary.nda, "Projective's standard mutual NDA, signed before work begins");
 	assertEquals(summary.addendum, "Figma files");
 	assertEquals(summary.customFile, null);

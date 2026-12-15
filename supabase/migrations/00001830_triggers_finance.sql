@@ -276,6 +276,15 @@ CREATE TRIGGER trg_escrows_bonus_exit
     WHEN (NEW.status IN ('released', 'refunded') AND OLD.status NOT IN ('released', 'refunded')
           AND NEW.deadline_bonus_cents > 0 AND NEW.deadline_bonus_outcome IS NULL)
     EXECUTE FUNCTION finance.tg_escrow_bonus_exit ();
+
+-- The client's service fee leaves its escrow with it: earned in proportion to what was released, the
+-- rest back to the payer (finance.tg_escrow_client_fee_exit, Decision #764).
+CREATE TRIGGER trg_escrow_client_fee_exit
+    AFTER UPDATE OF status ON finance.escrows
+    FOR EACH ROW
+    WHEN (NEW.status IN ('released', 'refunded') AND OLD.status NOT IN ('released', 'refunded')
+          AND NEW.client_fee_cents > 0 AND NEW.client_fee_earned_cents IS NULL)
+    EXECUTE FUNCTION finance.tg_escrow_client_fee_exit ();
 -- #endregion
 
 -- #region Priced only in a settlement currency (Decision #337, ruling M5 (a); #423 (B); FBP DB9)

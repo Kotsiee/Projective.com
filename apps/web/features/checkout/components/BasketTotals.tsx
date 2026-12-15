@@ -13,14 +13,13 @@ import type { AppliedPromo, Basket } from "../types/checkout-types.ts";
  * Reading a basket's total is VIEWING, which is why the block belongs in the body. The control that
  * acts on it — Checkout, carrying the same figure — lives in the footer band, per the region contract.
  *
- * The closing note is not filler: `net` is the last figure this surface can state honestly. The
- * platform fee and any tax are resolved against the payment route the buyer has not chosen yet, so
- * promising a final number here would be a figure the checkout then contradicts.
+ * The total already holds the client's service fee, on a row of its own above it: a fee the buyer must
+ * pay is part of every price they are shown (DMCC Act 2024 s.230), never added at the payment step.
+ * What is left for checkout is tax, which depends on the buyer's billing address, and the note says so.
  *
  * **A valid promo is deliberately NOT a row in the deduction list**, and that is a correction rather
- * than an omission. The SSOT defines `net` as `subtotal − creatorDiscounts` — explicitly the figure
- * "a promo code and the fee are then applied against" — so the promo lands in `CheckoutTotals`, one
- * step later. Listing it here as a third deduction produced a column that visibly did not add up
+ * than an omission. The SSOT defines `total` as the figure before a promo code — so the promo lands in
+ * `CheckoutTotals`, one step later. Listing it here as a third deduction produced a column that visibly did not add up
  * (measured: subtotal £1,380.32, creator −£14.17, promo −£273.23, total £1,366.15), which is worse
  * than a wrong number: it is a correct number arranged to look like an error. The promo instead
  * appears below the total as what it actually is — a saving that applies at the next step.
@@ -72,10 +71,19 @@ export function BasketTotals(props: BasketTotalsProps): JSX.Element {
 					</div>
 				)}
 
+				{basket.clientFee.minor > 0 && (
+					<div class="bsk-totals__row">
+						<dt>Service fee</dt>
+						<dd>
+							<Amount value={basket.clientFee} />
+						</dd>
+					</div>
+				)}
+
 				<div class="bsk-totals__row bsk-totals__row--net">
-					<dt>Total before fees</dt>
+					<dt>Total</dt>
 					<dd>
-						<Amount value={basket.net} size="lead" />
+						<Amount value={basket.total} size="lead" />
 					</dd>
 				</div>
 			</dl>
@@ -90,7 +98,7 @@ export function BasketTotals(props: BasketTotalsProps): JSX.Element {
 			)}
 
 			<p class="bsk-totals__note">
-				The platform fee and any tax are worked out at checkout, once you have chosen how to pay.
+				Any tax depends on your billing address and is worked out at checkout.
 			</p>
 		</section>
 	);

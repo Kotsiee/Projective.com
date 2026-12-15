@@ -15,6 +15,7 @@ import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { refuseUnlessMoneyLive } from "./money-gate.ts";
 import { touchProjects } from "../projects/freshness.ts";
 import { ProjectBackendService } from "../projects/ProjectBackendService.ts";
+import { belowMinimumSentence } from "./line-price.ts";
 import { type DbResult, refusalOf } from "./live-payments.ts";
 import { fixtureTicketQuote, readTicketFundingQuote, resolveTicketRefs } from "./ticket-funding.ts";
 
@@ -24,7 +25,8 @@ import { fixtureTicketQuote, readTicketFundingQuote, resolveTicketRefs } from ".
  * `projects.get_stage_funding_quote` runs under the caller's own token, so the payer rule, the priced
  * set (`projects.fn_stage_funding_need`, the definition `fund_stage` holds by and
  * `begin_card_payment` charges by) and the paying wallet's balance are the database's, never
- * re-derived here. The wallet's Fund a stage and the board's Fund stage both read it.
+ * re-derived here. The wallet's Fund a stage and the board's Fund stage both read it. Its amount is the
+ * whole hold: each ticket's price, any deadline bonus and the client's service fee (Decision #764).
  */
 
 type Row = Record<string, unknown>;
@@ -47,6 +49,7 @@ export function stageFundingQuoteOf(row: Row, projectId: string): StageFundingQu
 		ticketCount: Math.max(0, int(row.ticket_count)),
 		unpricedCount: Math.max(0, int(row.unpriced_count)),
 		amountMinor: Math.max(0, int(row.amount_cents)),
+		clientFeeMinor: Math.max(0, int(row.client_fee_cents)),
 		currency: String(row.currency ?? "USD").toUpperCase(),
 		payer: {
 			scope: row.payer_scope === "business" ? "business" : "personal",
@@ -56,12 +59,22 @@ export function stageFundingQuoteOf(row: Row, projectId: string): StageFundingQu
 	};
 }
 
-/** Quote one stage by its row ids, as the caller. */
-export async function readStageFundingQuote(
+/**
+ * Why the stage cannot be funded at its prices, or `null`: its cheapest ticket is priced below the
+ * lowest price work can be funded at, which `fund_stage` refuses (`below_minimum`).
+ */
+export function stageBelowMinimum(row: Row): string | null {
+	const lowest = int(row.lowest_price_cents);
+	if (lowest <= 0 || lowest >= int(row.min_stage_price_cents)) return null;
+	return belowMinimumSentence(String(row.currency ?? "USD"));
+}
+
+/** One stage's `get_stage_funding_quote` row, as the caller. */
+async function readStageFundingRow(
 	accessToken: string,
 	projectId: string,
 	stageId: string,
-): Promise<DbResult<StageFundingQuote>> {
+): Promise<DbResult<Row>> {
 	const { data, error } = await getUserClient(accessToken).schema("projects").rpc(
 		"get_stage_funding_quote",
 		{
@@ -70,7 +83,17 @@ export async function readStageFundingQuote(
 		},
 	);
 	if (error) return { ok: false, refusal: refusalOf(error, "get_stage_funding_quote") };
-	return { ok: true, value: stageFundingQuoteOf(data as Row, projectId) };
+	return { ok: true, value: data as Row };
+}
+
+/** Quote one stage by its row ids, as the caller. */
+export async function readStageFundingQuote(
+	accessToken: string,
+	projectId: string,
+	stageId: string,
+): Promise<DbResult<StageFundingQuote>> {
+	const read = await readStageFundingRow(accessToken, projectId, stageId);
+	return read.ok ? { ok: true, value: stageFundingQuoteOf(read.value, projectId) } : read;
 }
 
 /** A project's `prj-…` slug and a stage's `stg-…` slug (or row id) as row ids, under RLS; `null` when either is not visible. */
@@ -98,14 +121,18 @@ export class StageFundingBackendService {
 	/**
 	 * The payer's quote for one stage, with what funding it charges them (Decision #436): in their own
 	 * currency through locked quotes when it differs from the project's, unless `payIn` names the
-	 * project's. Only a stage that can be funded now is converted. 401 signed out, 503 where the finance
-	 * backend is not live, 404 for a project or stage the caller cannot see, 403 for someone who may not
-	 * fund it.
+	 * project's. Only a stage that can be funded now is converted. `belowMinimum` says why its prices
+	 * are too low to fund, or is `null`. 401 signed out, 503 where the finance backend is not live, 404
+	 * for a project or stage the caller cannot see, 403 for someone who may not fund it.
 	 */
 	static async quote(
 		query: StageFundingQuoteQuery,
 		actor: ReadActor,
-	): Promise<ServiceResult<{ quote: StageFundingQuote; funding: FundingCharge }>> {
+	): Promise<
+		ServiceResult<
+			{ quote: StageFundingQuote; funding: FundingCharge; belowMinimum: string | null }
+		>
+	> {
 		if (!canReadLive(actor)) return fail(401, { message: "Sign in to fund this stage." });
 		if (!isFinanceBackendLive()) {
 			return fail(503, { message: "Stage funding isn't connected in this environment." });
@@ -113,16 +140,22 @@ export class StageFundingBackendService {
 		try {
 			const refs = await resolveStageRefs(actor.accessToken, query.project, query.stage);
 			if (!refs) return fail(404, { message: "That stage wasn't found." });
-			const quoted = await readStageFundingQuote(actor.accessToken, refs.projectId, refs.stageId);
+			const quoted = await readStageFundingRow(actor.accessToken, refs.projectId, refs.stageId);
 			if (!quoted.ok) {
 				return fail(quoted.refusal.status, {
 					message: quoted.refusal.message,
 					details: quoted.refusal.details,
 				});
 			}
-			const quote = quoted.value;
-			const listed = { minor: quote.amountMinor, currency: quote.currency };
-			const fundable = quote.fundable && quote.unpricedCount === 0 && quote.amountMinor > 0;
+			const quote = stageFundingQuoteOf(quoted.value, refs.projectId);
+			const belowMinimum = stageBelowMinimum(quoted.value);
+			const listed = {
+				minor: quote.amountMinor,
+				currency: quote.currency,
+				clientFeeMinor: quote.clientFeeMinor,
+			};
+			const fundable = quote.fundable && quote.unpricedCount === 0 && quote.amountMinor > 0 &&
+				belowMinimum === null;
 			const funding = fundable
 				? await fundingChargeFor({
 					payer: quote.payer,
@@ -133,7 +166,7 @@ export class StageFundingBackendService {
 					listedAvailableMinor: quote.walletBalanceMinor,
 				}, actor)
 				: listedCharge(listed, quote.walletBalanceMinor);
-			return ok({ quote, funding });
+			return ok({ quote, funding, belowMinimum });
 		} catch (error) {
 			console.error("[stage-funding:quote]", error instanceof Error ? error.message : error);
 			return fail(503, {

@@ -3,11 +3,18 @@
  * eight steps of one stage's money (Fund → Prepaid escrow → Claim → In progress → Submit → Accept &
  * release → 7-day clearing → Withdraw), the place the money sits at each step, the stepper's
  * keyboard model and the autoplay sequence. Pure, so the island stays a thin binding and every rule
- * is unit-tested. Client-reachable: imports nothing.
+ * is unit-tested. Client-reachable: imports only the public pages' own fee and payout words.
  *
  * Every sentence states shipped behaviour (PRODUCT_SPEC §Escrow, Wallets & Finance; finance-model.md
  * §7; Decisions #191 / #197 / #212) — the walkthrough is a claim about the product, not a pitch.
  */
+import type { PublicFees } from "@projective/types/marketing";
+import { feeWords } from "@features/marketing/core/fee-schedule.ts";
+import {
+	CLEARS_IN_DAYS,
+	minWithdrawalWords,
+	soonerWords,
+} from "@features/marketing/core/payout-terms.ts";
 
 // #region Content
 /** Where a stage's money is at a step. */
@@ -36,19 +43,33 @@ export interface TourStep {
 	lines: readonly [string, string];
 }
 
+/** The live schedule in the steps' own words. */
+export interface TourFees {
+	/** The Client's side: "3.5% of the stage's price, up to £50 a stage". */
+	service: string;
+	/** The other side: "12% on the first £1,000 this Client pays them, 10% from there to £4,000 …". */
+	commission: string;
+}
+
+/** {@link TourFees} of a schedule, worked out on the server and handed to the island. */
+export function tourFees(fees: PublicFees): TourFees {
+	const words = feeWords(fees, "this Client pays them");
+	return { service: words.serviceRule, commission: words.commission };
+}
+
 /**
- * The eight steps, with the platform fee (`5%`, already formatted from the live
- * `platform_fee_bp`) written into the release step, so the walkthrough and the metrics row can
- * never state two different fees.
+ * The eight steps, with the Client's service fee written into the funding step and the commission into
+ * the release step, both from the live schedule, so the walkthrough and the metrics row can never state
+ * two different fees.
  */
-export function tourSteps(feePercent: string): TourStep[] {
+export function tourSteps(fees: TourFees): TourStep[] {
 	return [
 		{
 			id: "fund",
 			label: "Fund",
 			zone: "client",
 			lines: [
-				"The Client pays for the stage before any work starts, from their wallet or by card.",
+				`The Client pays for the stage before any work starts. The total has Projective's service fee in it: ${fees.service}.`,
 				"The money goes into escrow, where it belongs to neither side until the stage is settled.",
 			],
 		},
@@ -94,7 +115,7 @@ export function tourSteps(feePercent: string): TourStep[] {
 			zone: "escrow",
 			lines: [
 				"The Client accepts the stage and its escrow is released at once.",
-				`Projective's ${feePercent} platform fee is taken from the payment as it's released.`,
+				`Projective's commission comes out of the payment as it's released: ${fees.commission}.`,
 			],
 		},
 		{
@@ -102,8 +123,8 @@ export function tourSteps(feePercent: string): TourStep[] {
 			label: "7-day clearing",
 			zone: "pending",
 			lines: [
-				"Released money waits seven days in the Freelancer's pending balance.",
-				"It can't be withdrawn or spent until the window has passed.",
+				`Released money waits ${CLEARS_IN_DAYS} days in the Freelancer's pending balance, and can't be withdrawn or spent until then.`,
+				`When the Client approved the work themselves, a higher Standing clears sooner: ${soonerWords()}.`,
 			],
 		},
 		{
@@ -111,8 +132,8 @@ export function tourSteps(feePercent: string): TourStep[] {
 			label: "Withdraw",
 			zone: "available",
 			lines: [
-				"After seven days it becomes available — for a Team, already split among its members.",
-				"They withdraw it to their bank through Stripe Connect.",
+				"Once it clears it becomes available — for a Team, already split among its members.",
+				`They withdraw it to their bank through Stripe Connect, from ${minWithdrawalWords()}, with no withdrawal fee.`,
 			],
 		},
 	];

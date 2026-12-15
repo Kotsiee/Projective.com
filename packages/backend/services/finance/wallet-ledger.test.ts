@@ -154,7 +154,7 @@ test("search words reach reason labels and the viewer's own accounts; families m
 	assertEquals(ledgerKindOf("fx_conversion"), "transfer");
 	assertEquals(ledgerKindOf("fx_spread"), "platform_fee");
 	assert(reasonsMatching("conversion").includes("fx_conversion"));
-	assert(reasonsMatching("margin").includes("fx_spread"));
+	assert(reasonsMatching("conversion fee").includes("fx_spread"));
 	assertEquals(ledgerKindOf("invoice_payment"), "order_payment");
 	assertEquals(ledgerKindOf("something_new"), "other");
 	const accounts = [

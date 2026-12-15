@@ -1319,6 +1319,14 @@ CREATE TABLE org.standing_levels (
     proposal_bonus integer NOT NULL DEFAULT 0 CHECK (proposal_bonus >= 0),
     -- Discovery ranking multiplier in basis points (10000 = 1.0x). Feeds the search weighting engine.
     discovery_weight_bp integer NOT NULL DEFAULT 10000 CHECK (discovery_weight_bp >= 0),
+    -- Days a stage the client themself approved clears in before it can be withdrawn (Model 1B-A,
+    -- Decision #764; finance-model.md §7). Read only for a client's own Approve, capped at
+    -- `pending_release_days`; every automatic release keeps the platform window
+    -- (finance.fn_clearing_days).
+    clearing_days smallint NOT NULL DEFAULT 7 CHECK (clearing_days BETWEEN 0 AND 60),
+    -- Promoted placements the rung earns each calendar quarter, labelled Promoted like any other and
+    -- never moving an organic result (marketplace.promote_listing, finance-model.md §16.7).
+    earned_placements smallint NOT NULL DEFAULT 0 CHECK (earned_placements BETWEEN 0 AND 50),
     description text,
     created_at timestamptz NOT NULL DEFAULT now()
 );

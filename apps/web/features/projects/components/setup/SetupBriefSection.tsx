@@ -15,6 +15,7 @@ import {
 import type { ProjectSetup } from "../../types/projects-types.ts";
 import { budgetSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup, setupReveal } from "../../core/setup-state.ts";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
 import { Field, Note, outstanding, Section, Validated } from "./setup-primitives.tsx";
 import {
@@ -242,6 +243,11 @@ export function BudgetSection(
 	 * stage rule would leave this field open on exactly the shape it governs.
 	 */
 	const priceLocked = projectPriceLocked(setup);
+	const tooLow = belowMinimumNote(
+		setup.budget.amountCents,
+		currency,
+		session ? "booking" : "project",
+	);
 
 	return (
 		<Section sectionKey="budget" title={budgetSectionLabel(setup)} hint={hint}>
@@ -282,6 +288,8 @@ export function BudgetSection(
 					)}
 				/>
 			</Field>
+
+			{!priceLocked && tooLow && <Note>{tooLow}</Note>}
 
 			{setup.budget.budgetType === "hourly_cap" && <Note>{LEGACY_HOURLY_NOTE}</Note>}
 

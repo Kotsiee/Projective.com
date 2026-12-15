@@ -13,7 +13,7 @@
 --     escrow binds to B. Clearing the first claimant left the unbound escrow held: nothing was refunded
 --     and nothing paid.
 --   3 Two sweeps at once: B skips the ticket A holds rather than waiting on it, and the claim is
---     refunded once, with one history row.
+--     refunded once, its price and its service fee, with one history row.
 --
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
 -- transaction. It refuses the shared dev database `postgres`; run it against a disposable copy:
@@ -339,7 +339,7 @@ BEGIN
         'SELECT projects.fn_release_expired_claims()::text', NULL);
     SELECT t.status::text AS status, t.current_assignee_id,
            (SELECT count(*) FROM projects.ticket_history h WHERE h.ticket_id = t.id AND h.action_type = 'claim_expired') AS hist,
-           (SELECT count(*) FROM finance.transactions tx
+           (SELECT string_agg(tx.amount_cents || ' ' || tx.reason, ', ' ORDER BY tx.amount_cents DESC) FROM finance.transactions tx
              WHERE tx.ref_table = 'escrows' AND tx.direction = 'credit'
                AND tx.ref_id IN (SELECT e.id FROM finance.escrows e WHERE e.ticket_id = t.id)) AS credits,
            (SELECT count(*) FROM finance.escrows e WHERE e.ticket_id = t.id AND e.status = 'refunded') AS refunded INTO v_row
@@ -347,8 +347,9 @@ BEGIN
     PERFORM pg_temp.wp1_record('race 3 (two sweeps overlap)',
         x.ra LIKE 'ok%' AND x.rb LIKE 'ok%' AND NOT x.b_blocked
         AND v_row.status = 'backlog' AND v_row.current_assignee_id IS NULL
-        AND v_row.hist = 1 AND v_row.credits = 1 AND v_row.refunded = 1,
-        format('A=%s; B=%s (blocked: %s); ticket %s; %s history row(s), %s refund credit(s), %s escrow(s) refunded',
+        -- The 10,000 price and its 3.5% service fee, each back once.
+        AND v_row.hist = 1 AND v_row.credits = '10000 escrow_refund, 350 service_fee_refund' AND v_row.refunded = 1,
+        format('A=%s; B=%s (blocked: %s); ticket %s; %s history row(s), credited %s, %s escrow(s) refunded',
                x.ra, x.rb, x.b_blocked, v_row.status, v_row.hist, v_row.credits, v_row.refunded));
 END $$;
 -- #endregion

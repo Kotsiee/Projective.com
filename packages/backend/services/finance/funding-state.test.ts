@@ -10,6 +10,8 @@ import {
 	type FundingEscrowInput,
 	type FundingPaymentInput,
 	type FundingTicketInput,
+	fundingTicketOf,
+	holdMinorFor,
 	paymentFundingState,
 	rollupFundingState,
 } from "./funding-state.ts";
@@ -34,6 +36,29 @@ const payment = (over: Partial<FundingPaymentInput> = {}): FundingPaymentInput =
 	...over,
 });
 const stateOf = (...args: Parameters<typeof deriveFundingState>) => deriveFundingState(...args).state;
+
+test("#764: the client reads the whole hold, the seller the price", () => {
+	// £400.00 and its 3.5% (£14.00); a £40.00 deadline bonus rides beside it without a fee of its own.
+	assertEquals(holdMinorFor(40_000, "GBP", { side: "payer" }), 41_400);
+	assertEquals(holdMinorFor(40_000, "GBP", { side: "payer", bonusMinor: 4_000 }), 45_400);
+	assertEquals(holdMinorFor(40_000, "GBP", { side: "payee", bonusMinor: 4_000 }), 40_000);
+	// The fee on £2,000.00 stops at the £50.00 cap.
+	assertEquals(holdMinorFor(200_000, "GBP", { side: "payer" }), 205_000);
+	assertEquals(holdMinorFor(null, "GBP", { side: "payer" }), null);
+	assertEquals(holdMinorFor(0, "GBP", { side: "payer" }), 0);
+
+	const row = { status: "backlog", payment_status: "unpaid", text_description: "A brief" };
+	const asPayer = deriveFundingState(fundingTicketOf(row, "40000", "GBP", { side: "payer" }));
+	const asPayee = deriveFundingState(fundingTicketOf(row, "40000", "GBP", { side: "payee" }));
+	assertEquals([asPayer.amountMinor, asPayer.amountLabel], [41_400, "£414.00"]);
+	assertEquals([asPayee.amountMinor, asPayee.amountLabel], [40_000, "£400.00"]);
+	// What a board asks for is a sum of whole holds: each ticket's fee is capped on its own.
+	const big = deriveFundingState(fundingTicketOf(row, 200_000, "GBP", { side: "payer" }));
+	assertEquals(
+		fundingAskOf([{ id: "a", funding: asPayer }, { id: "b", funding: big }]).totals,
+		[{ currency: "GBP", amountMinor: 246_400 }],
+	);
+});
 
 test("Draft: the next act is to describe, price or fund the ticket", () => {
 	assertEquals(deriveFundingState(ticket({ hasDescription: false })).nextAction, "describe");
@@ -214,7 +239,19 @@ test("paymentFundingState: the poll's answer from the payment alone", () => {
 	assertEquals(paymentFundingState(p({ status: "requires_payment" })).state, "processing");
 	assertEquals(paymentFundingState(p({ status: "succeeded", lockStatus: "pending" })).state, "processing");
 	const funded = paymentFundingState(p({ status: "succeeded", lockStatus: "locked" }));
-	assertEquals([funded.state, funded.canStart, funded.amountMinor, funded.currency], ["funded", true, 45_000, "GBP"]);
+	assertEquals([funded.state, funded.canStart, funded.amountMinor, funded.currency], [
+		"funded",
+		true,
+		45_000,
+		"GBP",
+	]);
+	// A £10.35 hold paid by a £20.00 card payment: £9.65 stayed in the wallet.
+	const small = paymentFundingState({
+		...p({ status: "succeeded", lockStatus: "locked" }),
+		amountCents: 2_000,
+		topupRemainderCents: 965,
+	});
+	assertEquals(small.amountMinor, 1_035);
 	assertEquals(paymentFundingState(p({ status: "failed" })).state, "failed");
 	assertEquals(paymentFundingState(p({ status: "succeeded", lockStatus: "failed" })).state, "failed");
 	// Decision #200: a lock refused after the credit settles as settled_unapplied — the same Failed state.

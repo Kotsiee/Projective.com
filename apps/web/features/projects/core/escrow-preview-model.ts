@@ -1,5 +1,12 @@
-import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance/fee";
+import {
+	clientFeeFor,
+	publishedFeeTerms,
+	stageFeeBp,
+	stageFeeFor,
+} from "@projective/types/finance/fee";
 import { formatPercentBp } from "@projective/types/finance/format";
+import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import {
 	executionBands,
 	hasStages,
@@ -16,13 +23,13 @@ import type { ProjectSetup, ProjectVisibility, StageSetup } from "../types/proje
  *
  * **The money is finance-model.md's, not a display approximation.**
  *
- * - The buyer funds the stage price and nothing on top: no service fee is added at funding, and Stripe's
- *   processing costs are Projective's (Decision #531 (A)). `finance.orders.platform_fee_mode` declares a
- *   `buyer_added` mode, but no door uses it.
- * - The 5% stage-completion fee is taken from the payee at release, at the payer's effective rate
- *   (Decision #187), and **truncated** to the minor unit — {@link platformFeeFor}, the one fee function
- *   every surface computes with, so a previewed fee is the charged fee. It never tapers with Standing
- *   (§16.4); the 8% → 6.5% taper is the marketplace commission on product sales, which a stage never pays.
+ * - The buyer funds the stage price and the client's service fee on it (Decision #764), so every figure
+ *   on their side is that whole, with the fee broken out beside it. Stripe's processing costs are
+ *   Projective's (Decision #531 (A)).
+ * - Commission is taken from the payee at release, in the published brackets on what the same client has
+ *   released to them before — {@link stageFeeFor}, the one function every surface computes with. Nobody is
+ *   hired yet while this is drawn, so the preview is one freelancer new to the client taking the stages in
+ *   order: each stage starts where the one before it left them. The service fee is never shown as theirs.
  * - A team is paid as one payee and divides its net by its own split rule (§5). The client's form never
  *   sets that rule, so this model has no member split to project.
  *
@@ -54,12 +61,20 @@ export interface PreviewStage {
 	/** 1-based position in the list, as the form numbers it. */
 	position: number;
 	name: string;
-	/** What the buyer funds for it; `null` while unpriced (distinct from free). */
+	/** The agreed price, the base of both fees; `null` while unpriced (distinct from free). */
 	priceCents: number | null;
-	/** The 5% stage-completion fee on that price, truncated; `null` while unpriced. */
+	/** The client's service fee on that price; `null` while unpriced. */
+	clientFeeCents: number | null;
+	/** What the buyer funds for it: the price and the service fee; `null` while unpriced. */
+	buyerCents: number | null;
+	/** The freelancer's commission on that price; `null` while unpriced. */
 	feeCents: number | null;
-	/** What the payee is released: price less the fee; `null` while unpriced. */
+	/** The one rate that commission is charged at; `null` when it spans two brackets or is the minimum. */
+	feeBp: number | null;
+	/** What the payee is released: price less the commission; `null` while unpriced. */
 	netCents: number | null;
+	/** Why it can't be funded at this price, when the price is below the lowest one; else `null`. */
+	belowMinimum: string | null;
 	/** The stage's delivery date as stored (`YYYY-MM-DD…`), or `null`. */
 	deliveryDate: string | null;
 	funding: StageFunding;
@@ -88,14 +103,16 @@ export interface EscrowPreview {
 	session: boolean;
 	visibility: PreviewVisibility;
 	stages: PreviewStage[];
-	/** The rate the fee was computed at, in basis points. */
-	feeBp: number;
-	/** Every priced stage's price, summed; `null` when nothing is priced yet. */
+	/** What the buyer funds across every priced stage, service fees included; `null` while none is priced. */
 	totalCents: number | null;
+	/** The service fees inside {@link totalCents}; `null` while none is priced. */
+	clientFeeTotalCents: number | null;
 	/** Every priced stage's net, summed; `null` when nothing is priced yet. */
 	netTotalCents: number | null;
-	/** The first band's prices, summed: what must be held for work to start; `null` if unpriced. */
+	/** What the buyer must have held for work to start, service fees included; `null` if unpriced. */
 	startCents: number | null;
+	/** The service fees inside {@link startCents}; `null` if unpriced. */
+	startClientFeeCents: number | null;
 	/** The first band's nets, summed; `null` if unpriced. */
 	startNetCents: number | null;
 	/** How many stages still have no price. */
@@ -104,14 +121,40 @@ export interface EscrowPreview {
 // #endregion
 
 // #region Projection
-/** The fee and net on one stage price, or both `null` while it is unpriced. */
+/** The figures of one stage price, for both sides of it. */
+export type StagePreviewMoney = Pick<
+	PreviewStage,
+	"clientFeeCents" | "buyerCents" | "feeCents" | "feeBp" | "netCents"
+>;
+
+const UNPRICED: StagePreviewMoney = {
+	clientFeeCents: null,
+	buyerCents: null,
+	feeCents: null,
+	feeBp: null,
+	netCents: null,
+};
+
+/**
+ * Both sides of one stage price, or all `null` while it is unpriced. `releasedCents` is what the same
+ * client has released to the freelancer before it, which is where its commission starts.
+ */
 export function stageMoney(
 	priceCents: number | null,
-	feeBp: number = PLATFORM_FEE_BP,
-): { feeCents: number | null; netCents: number | null } {
-	if (priceCents === null) return { feeCents: null, netCents: null };
-	const feeCents = platformFeeFor(priceCents, feeBp);
-	return { feeCents, netCents: priceCents - feeCents };
+	currency: string,
+	releasedCents = 0,
+): StagePreviewMoney {
+	if (priceCents === null) return UNPRICED;
+	const terms = publishedFeeTerms(currency);
+	const clientFeeCents = clientFeeFor(priceCents, currency);
+	const feeCents = stageFeeFor(priceCents, releasedCents, terms);
+	return {
+		clientFeeCents,
+		buyerCents: priceCents + clientFeeCents,
+		feeCents,
+		feeBp: stageFeeBp(priceCents, releasedCents, terms),
+		netCents: priceCents - feeCents,
+	};
 }
 
 /** Sum the non-null members, or `null` when every member is `null`. */
@@ -120,17 +163,16 @@ function sumPriced(values: readonly (number | null)[]): number | null {
 	return priced.length === 0 ? null : priced.reduce((a, b) => a + b, 0);
 }
 
-/**
- * Project a configuration into the panel's figures.
- *
- * `feeBp` defaults to the canonical 5% display fallback; a caller with the payer's effective rate in
- * hand (a negotiated contract, §16.4) passes it, exactly as `platformFeeFor` asks.
- */
-export function escrowPreviewOf(
-	setup: ProjectSetup,
-	feeBp: number = PLATFORM_FEE_BP,
-): EscrowPreview {
+/** Project a configuration into the panel's figures. */
+export function escrowPreviewOf(setup: ProjectSetup): EscrowPreview {
+	const currency = setup.budget.currency;
 	const staged = hasStages(setup.structure);
+	// A booking of several seats is one hold, so a session's lowest price is the booking's.
+	const unit = setup.format === "session"
+		? "booking"
+		: setup.format === "pipeline"
+		? "ticket"
+		: "stage";
 	// A flat engagement's one delivery unit is its root stage (the form edits it as "Details").
 	const source: readonly StageSetup[] = staged ? setup.stages : setup.stages.slice(0, 1);
 	const bands = executionBands(
@@ -138,17 +180,19 @@ export function escrowPreviewOf(
 	);
 
 	const stages: PreviewStage[] = [];
+	let releasedCents = 0;
 	bands.forEach((band, b) => {
 		const lead = band[0].i + 1;
 		for (const { stage, i } of band) {
-			const { feeCents, netCents } = stageMoney(stage.unitPriceCents, feeBp);
+			const money = stageMoney(stage.unitPriceCents, currency, releasedCents);
+			releasedCents += stage.unitPriceCents ?? 0;
 			stages.push({
 				id: stage.id,
 				position: i + 1,
 				name: stage.name.trim(),
 				priceCents: stage.unitPriceCents,
-				feeCents,
-				netCents,
+				...money,
+				belowMinimum: belowMinimumNote(stage.unitPriceCents, currency, unit),
 				deliveryDate: stage.deliveryDate,
 				funding: b === 0 ? "before_start" : stage.chainReaction ? "on_arrival" : "client_funds",
 				alongside: i + 1 === lead ? null : lead,
@@ -162,17 +206,18 @@ export function escrowPreviewOf(
 
 	return {
 		title: setup.title.trim(),
-		currency: setup.budget.currency,
+		currency,
 		typeLabel: type === null ? null : PROJECT_TYPE_LABEL[type],
 		perTicket: setup.format === "pipeline",
 		staged,
 		session: setup.format === "session",
 		visibility: { draft, target: draft ? setup.rules.visibility : setup.liveVisibility },
 		stages,
-		feeBp,
-		totalCents: sumPriced(stages.map((s) => s.priceCents)),
+		totalCents: sumPriced(stages.map((s) => s.buyerCents)),
+		clientFeeTotalCents: sumPriced(stages.map((s) => s.clientFeeCents)),
 		netTotalCents: sumPriced(stages.map((s) => s.netCents)),
-		startCents: sumPriced(first.map((s) => s.priceCents)),
+		startCents: sumPriced(first.map((s) => s.buyerCents)),
+		startClientFeeCents: sumPriced(first.map((s) => s.clientFeeCents)),
 		startNetCents: sumPriced(first.map((s) => s.netCents)),
 		unpricedCount: stages.filter((s) => s.priceCents === null).length,
 	};
@@ -180,9 +225,18 @@ export function escrowPreviewOf(
 // #endregion
 
 // #region Copy
-/** How the fee rate reads in a sentence: 500 → "5%", 450 → "4.5%" ({@link formatPercentBp}). */
-export function feeRateLabel(feeBp: number): string {
-	return formatPercentBp(feeBp);
+/** What was taken off a stage, as its breakdown names it: "12% commission", or no rate when none is single. */
+export function commissionLabel(feeBp: number | null): string {
+	return feeBp === null ? "commission" : `${formatPercentBp(feeBp)} commission`;
+}
+
+/**
+ * The commission's brackets as one clause, every figure the fee engine's: "12% on the first £1,000 you
+ * release to them, 10% from there to £4,000 and 8% above that". `payer` completes the first bound in the
+ * reader's own voice.
+ */
+export function commissionWords(currency: string, payer = "you release to them"): string {
+	return feeWords(publishedFees(currency), payer).commission;
 }
 
 /** Where the engagement sits, as one meta-line fragment. */

@@ -69,7 +69,7 @@ const index = buildHelpSearchIndex(buildHelpLibrary(cats, [
 		"money",
 		1,
 		"Fees",
-		"A 5% fee is kept at release.",
+		"The fee is kept at release.",
 		"The service fee",
 		"Nothing about escrow here except one mention of escrow.",
 	),
@@ -158,7 +158,7 @@ test("highlights mark whole matched words in the title and the snippet", () => {
 test("the snippet is the first sentence holding a match, else the summary", () => {
 	const [fees] = searchHelp(index, "release");
 	assertEquals(fees.slug, "fees");
-	assertEquals(fees.snippet, "A 5% fee is kept at release.");
+	assertEquals(fees.snippet, "The fee is kept at release.");
 	const [byTitle] = searchHelp(index, "works");
 	assertEquals(byTitle.snippet, "Money is held before work starts.");
 });

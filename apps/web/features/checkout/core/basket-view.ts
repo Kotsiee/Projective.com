@@ -222,8 +222,10 @@ export function quantityLabel(item: BasketItem): string {
  * here so the row markup carries no branching over which discount channels are present.
  */
 export interface LinePriceView {
-	/** The line total, `unitPrice × quantity − discountAmount`, computed server-side. */
+	/** What the buyer pays for the line, its service fee included, computed server-side. */
 	total: MoneyView;
+	/** The service fee inside {@link total}; `null` on a product, which carries none. */
+	fee: MoneyView | null;
 	/** The charged per-unit price, shown only when it is not simply the total. */
 	unit: MoneyView | null;
 	/** The struck-through pre-discount UNIT price, when the creator is running one against an RRP. */
@@ -247,7 +249,11 @@ export function linePriceView(item: BasketItem): LinePriceView {
 	const rrp = item.originalPrice;
 	const saving = item.discountAmount.minor > 0 ? item.discountAmount : null;
 	const multiple = item.quantity > 1;
-	const unit = multiple || rrp !== null || saving !== null ? item.unitPrice : null;
+	const fee = item.clientFee.minor > 0 ? item.clientFee : null;
+	// A per-unit price without the service fee is never set beside a total that holds it.
+	const unit = fee === null && (multiple || rrp !== null || saving !== null)
+		? item.unitPrice
+		: null;
 
 	const parts: string[] = [];
 	if (rrp) {
@@ -265,10 +271,15 @@ export function linePriceView(item: BasketItem): LinePriceView {
 				: `Creator discount saves ${saving.display} on this line.`,
 		);
 	}
-	parts.push(`Line total ${item.lineTotal.display}.`);
+	parts.push(
+		fee
+			? `Line total ${item.buyerTotal.display}, including a ${fee.display} service fee.`
+			: `Line total ${item.buyerTotal.display}.`,
+	);
 
 	return {
-		total: item.lineTotal,
+		total: item.buyerTotal,
+		fee,
 		unit,
 		rrp,
 		saving,

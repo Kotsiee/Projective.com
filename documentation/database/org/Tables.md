@@ -944,8 +944,8 @@ caches (`org.users_public.rating_average`, `org.freelancer_profiles.rating_*`, `
 
 ### `org.standing_levels`
 
-The tunable ladder. Money perks live in `finance.standing_commission_tiers`; this table holds only
-the non-money rungs.
+The tunable ladder: what each rung needs and what it earns. No rung lowers a commission
+(`finance.standing_commission_tiers` is 8% at every one, Decision #764).
 
 | Column                 | Type         | L1    | L2          | L3      | L4     | L5    |
 | :--------------------- | :----------- | :---- | :---------- | :------ | :----- | :---- |
@@ -956,6 +956,14 @@ the non-money rungs.
 | `listing_base`         | integer      | 10    | 15          | 20      | 30     | 50    |
 | `proposal_bonus`       | integer      | 0     | +10         | +20     | +30    | +40   |
 | `discovery_weight_bp`  | integer      | 10000 | 10500       | 11000   | 11500  | 12000 |
+| `clearing_days`        | smallint     | 7     | 7           | 5       | 4      | 3     |
+| `earned_placements`    | smallint     | 0     | 0           | 1       | 2      | 3     |
+
+`clearing_days` (NOT NULL `DEFAULT 7`, 0–60) is how long a stage's money clears after the client presses
+Approve themself, capped at `pending_release_days`; every automatic release keeps the platform's window
+(`finance.fn_clearing_days`, `finance-model.md` §7). `earned_placements` (NOT NULL `DEFAULT 0`, 0–50) is
+how many Promoted placements the rung earns each calendar quarter (`marketplace.fn_earned_promotions`,
+`finance-model.md` §16.7).
 
 `min_completed_stages` is a **volume floor** — a flawless single engagement must not vault a subject
 to the top of the ladder.

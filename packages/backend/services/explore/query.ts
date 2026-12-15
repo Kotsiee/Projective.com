@@ -9,9 +9,9 @@ import {
 	type ExploreParams,
 	lowestActivePrice,
 	naturalExploreSortDir,
-	pipelineTicketSpan,
 	resolveExploreSortDir,
 	type ResultGroup,
+	serviceBuyerPrice,
 } from "@projective/types/explore";
 
 /**
@@ -96,17 +96,11 @@ function rankBestMatch(
 /** Parse a leading price out of a formatted string / derived floor for the "price" sort. */
 function priceValue(item: ExploreItem): number {
 	if (item.type === "services") {
-		// Sort a pipeline by the figure its card leads with — its Low-intensity floor when sold at tiered
-		// intensity, its one price when sold fixed — and a session by its per-session price, so the
-		// range/unit pricing shown on the card orders consistently.
-		if (item.serviceType === "Pipeline" && item.ticketPrice) {
-			return pipelineTicketSpan(item)?.low ?? item.ticketPrice;
-		}
-		if (
-			(item.serviceType === "Session" || item.serviceType === "Group Session") && item.sessionPrice
-		) return item.sessionPrice;
-		return item.priceMinor !== undefined
-			? toMajorUnits(item.priceMinor, item.currency ?? "USD") ?? 0
+		// Sort a service by the figure its card leads with, the total a buyer pays: a tiered pipeline's
+		// Low-intensity floor, a session's or a seat's price, an engagement's whole price.
+		const price = serviceBuyerPrice(item);
+		return price
+			? toMajorUnits(price.from.minor, price.from.currency) ?? 0
 			: parsePriceMajor(item.price);
 	}
 	if (item.type === "products") {

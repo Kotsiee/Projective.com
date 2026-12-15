@@ -15,8 +15,8 @@ import { siteOrigin } from "@features/marketing/core/site-origin.ts";
  * §2.5, §2.6, §4.12, work order L5). A `?tkv=` ticket deep link is answered first with a 303 to the
  * same address without it (`tkvRedirect`, Decision #286 (A)). Otherwise it puts the page's head facts
  * on request state (the §4.12 title and description, canonical `/features` with no query), reads the
- * platform fee through the public metrics service (the stills and demos print every fee clause from
- * it, and drop them when the read fails), and hands the page the chapter `?section=` names (an unknown value names none) and the
+ * fee schedule through the public metrics service (the stills and demos work out every figure from it,
+ * and drop them when the read fails), and hands the page the chapter `?section=` names (an unknown value names none) and the
  * demo stage's tab `?demo=` names (default `board`; Decision #349 moved the stage here). The final
  * call to action reads three viewer facts, never the whole context, exactly as `/` does. A failed read
  * renders the page with that part withheld, never an error document.
@@ -40,7 +40,7 @@ export const handler = define.handlers({
 		);
 		return page({
 			origin,
-			feeBp: metrics.ok && metrics.data ? metrics.data.platformFeeBp : null,
+			fees: metrics.ok && metrics.data ? metrics.data.fees : null,
 			hero: { viewer },
 			section: parseSection(ctx.url.searchParams.get(SECTION_PARAM)),
 			demo: parseDemoId(ctx.url.searchParams.get(DEMO_PARAM)),
@@ -52,7 +52,7 @@ export default define.page<typeof handler>(function FeaturesRoute({ data }) {
 	return (
 		<FeaturesPage
 			origin={data.origin}
-			feeBp={data.feeBp}
+			fees={data.fees}
 			hero={data.hero}
 			section={data.section}
 			demo={data.demo}

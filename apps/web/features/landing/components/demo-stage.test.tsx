@@ -21,25 +21,27 @@ import {
 	demoHref,
 } from "../core/demo-stage.ts";
 import { BOARD_LANES, createBoard, LANE_LABEL, scriptFrames } from "../core/demos/board-model.ts";
+import { walletShown } from "../core/demos/board-demo.ts";
 import { DEMO_BOARD } from "../core/demos/board-fixtures.ts";
 import { DEMO_TITLE_ID, DemoStageHeader, DemoStageView } from "./DemoStageView.tsx";
 import { BoardPicture } from "./demos/BoardPicture.tsx";
 import { BookingPoster } from "./demos/BookingPicture.tsx";
 import { test } from "@projective/testing";
 import { readFileSync } from "node:fs";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 
 // #region Fixtures
-const FEE_BP = 500;
+const FEES = publishedFees();
 
 /** The Work board's poster, exactly as `DemoStage` builds it. */
-function boardPoster() {
-	const board = createBoard(DEMO_BOARD, { feeBp: FEE_BP });
+function boardPoster(fees: typeof FEES | null) {
+	const board = createBoard(DEMO_BOARD, { fees });
 	const [still] = scriptFrames(board, []);
 	return (
 		<BoardPicture
 			frame={still}
 			title={board.title}
-			walletMinor={board.walletMinor}
+			walletMinor={walletShown(board)}
 			currency={board.currency}
 			lane={1}
 		/>
@@ -51,14 +53,14 @@ function boardPoster() {
  * Team pay's draw `MoneyView`, whose stylesheet cannot load under `deno test`, so they stand in as
  * the same named, inert picture (their parts are pinned by their models' tests).
  */
-function posters() {
+function posters(fees: typeof FEES | null) {
 	const standIn = (id: "payments" | "splits") => (
 		<div class="lp-demo-poster" role="img" aria-label={DEMO_TABS[id].posterLabel}>
 			<div class="lp-demo-poster__still" inert>{id}</div>
 		</div>
 	);
 	return {
-		board: boardPoster(),
+		board: boardPoster(fees),
 		payments: standIn("payments"),
 		booking: <BookingPoster />,
 		splits: standIn("splits"),
@@ -67,7 +69,7 @@ function posters() {
 
 interface RenderOptions {
 	active?: DemoId;
-	feeBp?: number | null;
+	fees?: typeof FEES | null;
 	live?: preact.ComponentChildren | null;
 	onReset?: () => void;
 	/** The host has hydrated: the tablist is a roving tab stop. */
@@ -82,9 +84,8 @@ function render(options: RenderOptions = {}): string {
 				<DemoStageHeader />
 				<DemoStageView
 					active={options.active ?? "board"}
-					feeBp={options.feeBp === undefined ? FEE_BP : options.feeBp}
 					live={options.live ?? null}
-					posters={posters()}
+					posters={posters(options.fees === undefined ? FEES : options.fees)}
 					roving={options.roving}
 					announcement={{ key: 0, text: "" }}
 					onReset={options.onReset}
@@ -205,7 +206,7 @@ test("every panel reserves its viewport and carries its crawlable description an
 		);
 		assert(
 			panel.includes(
-				`<p id="${demoDomIds(id).desc}" class="lp-demo__desc">${demoDescription(id, FEE_BP)}</p>`,
+				`<p id="${demoDomIds(id).desc}" class="lp-demo__desc">${demoDescription(id)}</p>`,
 			),
 			`${id}: its description`,
 		);
@@ -224,7 +225,8 @@ test("the Work board's poster is the real kanban, held still and named as one pi
 	for (const lane of BOARD_LANES) assert(board.includes(`aria-label="${LANE_LABEL[lane]}"`), lane);
 	assert(board.includes("Homepage design"));
 	assert(board.includes("Needs funding"), "the product's tag (#288 (G))");
-	assert(board.includes("£600.00"), "the client's wallet");
+	assert(board.includes("£700.00"), "the client's wallet");
+	assert(board.includes("£2,567.50"), "what the client pays for both stages, service fees in it");
 	const poster = board.slice(board.indexOf('role="img"'), board.indexOf("lp-demo__desc"));
 	assertFalse(/<button|<select|role="button"|tabindex=/.test(poster), "nothing to press");
 	assertEquals(
@@ -253,17 +255,15 @@ test("every poster is a server-rendered still of its demo, named as one picture 
 
 test("DemoStage hands every poster to the island, each the demo's own server-rendered parts", () => {
 	const source = readFileSync(new URL("./DemoStage.tsx", import.meta.url), "utf8");
-	assert(source.includes("paymentsPoster={<PaymentsPoster feeBp={feeBp} />}"));
+	assert(source.includes("paymentsPoster={<PaymentsPoster fees={fees} />}"));
 	assert(source.includes("bookingPoster={<BookingPoster />}"));
-	assert(source.includes("splitsPoster={<TeamPayPoster feeBp={feeBp} />}"));
+	assert(source.includes("splitsPoster={<TeamPayPoster fees={fees} />}"));
 });
 
-test("no fee from the server: every description drops its fee clause", () => {
-	const html = render({ feeBp: null });
-	for (const id of DEMO_IDS) {
-		assertFalse(/fee/.test(demoDescription(id, null)));
-		assert(panelOf(html, id).includes(demoDescription(id, null)));
-	}
+test("no schedule from the server: the board prints no price and no balance, and every description stands", () => {
+	const html = render({ fees: null });
+	for (const id of DEMO_IDS) assert(panelOf(html, id).includes(demoDescription(id)));
+	assertFalse(panelOf(html, "board").includes("£"));
 });
 // #endregion
 
@@ -311,7 +311,7 @@ test("DemoStage composes exactly these parts around the island", () => {
 	assert(source.includes("<DemoStageHeader />"));
 	assertMatch(
 		source,
-		/<DemoHost\s+initial=\{demo\}\s+feeBp=\{feeBp\}[\s\S]*?\n\t\t\t\t>\s*<BoardPicture/,
+		/<DemoHost\s+initial=\{demo\}\s+fees=\{fees\}[\s\S]*?\n\t\t\t\t>\s*<BoardPicture/,
 	);
 });
 // #endregion

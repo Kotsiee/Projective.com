@@ -8,6 +8,7 @@ import { asksToFund, type FundingSide } from "../core/funding-ui.ts";
 import { FundingStatus } from "./FundingStatus.tsx";
 import { priorityLabel, priorityTone } from "../core/board-model.ts";
 import { isOverdue } from "../core/ticket-model.ts";
+import { ticketMoney } from "../core/ticket-view.ts";
 import { StageStatusIcon } from "./StageStatusIcon.tsx";
 import { ChecklistIcon, CommentIcon, PaperclipIcon, PriorityFlagIcon } from "./board-glyphs.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
@@ -42,7 +43,7 @@ export interface TicketCardProps {
 	 * rendered-and-explained rather than silently made undraggable (Decision #60's two gates).
 	 */
 	lockedForClient?: boolean;
-	/** Whose sentence the funding tooltip reads — the client's, or the payee's. */
+	/** Whose card this is: the client's funding sentence and full price, or the payee's. */
 	side?: FundingSide;
 }
 
@@ -55,6 +56,8 @@ export function TicketCard(
 	const linked = linkedCardLine(card.linkedProjects);
 	// The budget arrives pre-formatted (`$22,000`), so it is masked as text while screen sharing.
 	const mask = useMaskFigures();
+	// The client reads what the ticket costs them, the service fee in it; everyone else the agreed price.
+	const budget = ticketMoney(card, side === "client").totalLabel;
 	return (
 		<div
 			class="tkt"
@@ -197,7 +200,7 @@ export function TicketCard(
 						side={side}
 						freelancer={card.assignee?.name ?? null}
 					/>
-					{card.budgetLabel ? <span class="tkt__budget">{mask(card.budgetLabel)}</span> : null}
+					{budget ? <span class="tkt__budget">{mask(budget)}</span> : null}
 					{card.assignee
 						? (
 							<UserAvatar

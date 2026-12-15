@@ -10,7 +10,7 @@ import {
 } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { DISPLAY_CURRENCIES, formatMoney } from "@projective/types/finance";
+import { buyerTotalFor, DISPLAY_CURRENCIES, formatMoney } from "@projective/types/finance";
 import {
 	formArchetypeOf,
 	hasBeenPublished,
@@ -28,6 +28,7 @@ import {
 	currencyOf,
 	minorOf,
 	priceAsk,
+	priceSplitNote,
 	withAskedPrice,
 	withRevisionCap,
 } from "../../core/pricing-model.ts";
@@ -82,7 +83,10 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	};
 
 	return (
-		<EditSectionFrame section="pricing" intro="What buyers pay, as the card and the page show it.">
+		<EditSectionFrame
+			section="pricing"
+			intro="What you charge. Buyers see it with the service fee in it, as the card and the page show it."
+		>
 			{timed && (
 				<div class="cat-sec__field">
 					<FieldHead
@@ -152,10 +156,16 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 						? `Priced in ${listing.currency}. The currency is fixed once a listing has been published.`
 						: "Every price on this listing is in this currency. It is fixed once the listing is published."}
 				</p>
+				{minor !== null && minor > 0 && (
+					<p class="cat-sec__hint">
+						{priceSplitNote(minor, listing.currency, listing.kind === "product")}
+					</p>
+				)}
 				{range && (
 					<p class="cat-sec__hint">
-						Buyers see {formatMoney(range.low, listing.currency)} –{" "}
-						{formatMoney(range.high, listing.currency)} a ticket.
+						Across intensities, buyers see{" "}
+						{formatMoney(buyerTotalFor(range.low, listing.currency), listing.currency)} –{" "}
+						{formatMoney(buyerTotalFor(range.high, listing.currency), listing.currency)} a ticket.
 					</p>
 				)}
 			</div>

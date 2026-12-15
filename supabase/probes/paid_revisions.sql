@@ -1,6 +1,7 @@
 -- paid_revisions.sql — probe for revision allotments and paid revisions (Decision #167).
 --
--- Drives the doors as the people who use them: the client reviews and pays, the freelancer resubmits.
+-- Drives the doors as the people who use them: the client reviews and pays, the freelancer resubmits. A
+-- round priced 5000 costs the client 5175: their 3.5% service fee, 175, is held with it (Decision #764).
 -- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/paid_revisions.sql
 \set ON_ERROR_STOP on
@@ -175,12 +176,12 @@ BEGIN
 END $$;
 SELECT pg_temp.act(pg_temp.s('owner')); SET LOCAL ROLE authenticated;
 SELECT finance.place_wallet_order(pg_temp.s('basket')::uuid, ARRAY[pg_temp.s('line')::uuid], 'USD',
-    jsonb_build_object(pg_temp.s('line'), 5000), NULL, 'probe-paid-revision-1', 5000);
+    jsonb_build_object(pg_temp.s('line'), 5000), NULL, 'probe-paid-revision-1', 5175);
 RESET ROLE;
 SELECT pg_temp.ok((SELECT balance_cents FROM finance.wallets WHERE id = pg_temp.s('wallet')::uuid)
-    = pg_temp.s('b0')::bigint - 5000, 'paid: the wallet paid 5000 once (no double debit)');
+    = pg_temp.s('b0')::bigint - 5175, 'paid: the wallet paid 5175 once (no double debit)');
 SELECT pg_temp.ok((SELECT count(*) FROM finance.escrows WHERE ticket_id = pg_temp.s('ticket')::uuid
-    AND status = 'held' AND amount_cents = 5000) = 1
+    AND status = 'held' AND amount_cents = 5000 AND client_fee_cents = 175) = 1
     AND (SELECT count(*) FROM finance.escrows WHERE ticket_id = pg_temp.s('ticket')::uuid AND status = 'held')
         = pg_temp.s('held0')::bigint + 1, 'paid: one more escrow held on the ticket for the round');
 SELECT pg_temp.ok((SELECT status = 'open' FROM projects.stage_revision_requests WHERE id = pg_temp.s('rev')::uuid)

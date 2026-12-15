@@ -45,8 +45,6 @@ export interface DemoAnnouncement {
 export interface DemoStageViewProps {
 	/** The open tab. */
 	active: DemoId;
-	/** The platform fee in basis points from the server, or `null` (every fee clause drops). */
-	feeBp: number | null;
 	/** The open tab's live demo, or `null` while its poster shows. */
 	live: ComponentChildren | null;
 	/**
@@ -85,7 +83,7 @@ export interface DemoStageViewProps {
  * under it the caption and "Start again". The polite live region is the host's.
  */
 export function DemoStageView(props: DemoStageViewProps): JSX.Element {
-	const { active, feeBp, live } = props;
+	const { active, live } = props;
 	return (
 		<div class="lp-demo__stage" ref={props.rootRef}>
 			<div class="lp-demo__bar">
@@ -139,7 +137,7 @@ export function DemoStageView(props: DemoStageViewProps): JSX.Element {
 									id={ids.desc}
 									class={isLive ? "lp-demo__desc lp-demo__desc--quiet" : "lp-demo__desc"}
 								>
-									{demoDescription(id, feeBp)}
+									{demoDescription(id)}
 								</p>
 							</div>
 						</div>

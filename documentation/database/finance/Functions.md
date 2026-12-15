@@ -129,7 +129,7 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   B9; the generated cases run on Pro Team, and four more cover ruling M10 (a): a Team Free team's
   stored finder's fee plans as co-op, a departed finder is paid 0, an upgrade pays the finder again, a
   Team Free Benevolent Dictator plans as co-op with its 10000 bp vault cut): with `payout` the
-  released gross less its platform fee, Σ member `amount_minor` + `finder_minor`
+  released gross less its stage commission, Σ member `amount_minor` + `finder_minor`
   + `vault_total_minor` = `payout` **exactly**; `pool = payout − finder_minor − vault_minor` and each
   member cut = ⌊pool × `percent_bp` / 10000⌋, listed by `percent_bp` desc then member id; `dust_minor`
   = pool − Σ member cuts ∈ [0, members with a stake) and is added to `vault_total_minor`
@@ -139,8 +139,10 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   Vault) is distinct from the **stake** remainder of a departure rebalance, which goes to the largest
   absorber (`org.fn_rebalance_departed_stake`, `database/org/Functions.md`): stakes must total 10000 bp
   and the vault holds no stake (`finance-model.md` §14).
-- **`finance.fn_split_team_payout(escrow_id, team_id, payout, currency, reason = 'escrow_release')`**
-  — pays a team's released escrow out by `fn_team_split_plan`. Every member share and the finder's cut
+- **`finance.fn_split_team_payout(escrow_id, team_id, payout, currency, reason = 'escrow_release', days = NULL)`**
+  — pays a team's released escrow out by `fn_team_split_plan`. `days` is the clearing window the
+  release earned (`fn_clearing_days` of the TEAM's Standing, after a client's own Approve; Decision
+  #764), passed to every credit; `NULL` is the platform's window. Every member share and the finder's cut
   is a real credit to the person's real wallet (`fn_person_wallet_type` + `fn_ensure_wallet`), a
   `payout_splits` row is written only beside its credit, and the team vault is credited its cut plus
   the dust (`<reason>_vault_retention`) — conserved to the minor unit. **Rewritten 2026-09-28** (signed
@@ -175,12 +177,16 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   ticket's intensity there (0.75 / 1 / 1.5×, a seller's tier price, or a fixed stage's one price;
   Decision #414) — plus the deadline bonus held beside it (`projects.fn_ticket_stage_bonus`, FBP
   DB13: ⌊price × `deadline_bonus_bp` / 10000⌋ when the project allows bonuses and the stage, else the
-  ticket, has a due date), in ONE debit and one escrow row that records both and the cut-off
-  (`bonus_deadline_at`). The balance, the spend gate, the approval threshold and the PF402 `DETAIL`
-  count the whole hold. It is the same figure `place_wallet_order`'s ticket lines, `begin_card_payment`'s
-  ticket and stage intents, `fund_with_conversion` and the auto-fund queue and drain read. **A hold that cannot
+  ticket, has a due date) and the client's service fee on the price (`fn_client_fee_minor`, 3.5%
+  capped at £50 an escrow, never on the bonus; Decision #764), in ONE debit and one escrow row that
+  records all three (`amount_cents`, `deadline_bonus_cents`, `client_fee_cents`; `hold_total_cents` is
+  their sum) and the cut-off (`bonus_deadline_at`). The balance, the spend gate, the approval threshold
+  and the PF402 `DETAIL` count the whole hold. It is the same figure `place_wallet_order`'s ticket
+  lines, `begin_card_payment`'s ticket and stage intents, `fund_with_conversion` and the auto-fund
+  queue and drain read (`projects.fn_ticket_stage_hold`). **A hold that cannot
   be made is refused, never skipped (Decision #165):** `PF402`, a "Needs funding — …" message, and
   `DETAIL` = `{state: 'needs_funding', reason, amount_minor, currency}` with `reason` one of `no_price`
+  · `below_minimum` (the stage's price is under `min_stage_price_minor`, £5; Decision #764)
   · `no_wallet` (no payer wallet in the project's currency) · `insufficient_funds` (checked for both
   wallet types — a business no longer relies on the `balance_cents` CHECK) · `spending_limit` ·
   `needs_approval` · `kyb_required` (the business spend gate refused it. Its `DETAIL` is merged in:
@@ -231,8 +237,9 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   #430) — prepays ONE later stage: refuses (`check_violation`) the stage the ticket is funded in (that
   one is held, never reserved) and any stage `projects.fn_ticket_stage_fundable` refuses (`prepaid` →
   `NULL`, `unpriced` → the hold's `PF402 no_price`); prices it with `projects.fn_ticket_stage_price`
-  and prepays that stage's deadline bonus in the same debit, judged against that stage's own date;
-  the hold's payer, wallet and `PF402` `no_wallet` / `insufficient_funds` refusals (`DETAIL` adds
+  and prepays that stage's deadline bonus, judged against that stage's own date, and its service fee in
+  the same debit; the hold's payer, wallet and `PF402` `below_minimum` / `no_wallet` /
+  `insufficient_funds` refusals (`DETAIL` adds
   `stage_id`); inserts a `reserved` row (no payee, no `expires_at`) and debits `escrow_hold`
   (`fn_wallet_debit`, so a pot's earmark refuses it like any voluntary debit). It does **not** ask the
   business spend gate: its one door, `projects.fund_ticket`, counted the whole selection once. A
@@ -247,7 +254,8 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `fn_hold_ticket_escrow` and `projects.fn_ticket_prepay_sync`. Internal.
 - **`finance.fn_refund_ticket_reservations(ticket_id, stage_id DEFAULT NULL, reason DEFAULT
   'ticket_ended')`** → integer refunded (Decision #430) — every reservation of the ticket, or one
-  stage's, back to its payer whole (`escrow_refund`, no fee), each flip conditional on still being
+  stage's, back to its payer whole (`escrow_refund`, no commission, and its service fee as
+  `service_fee_refund`), each flip conditional on still being
   `reserved` under the ticket's row lock (Decision #188), each logged `prepaid_stage_refunded`
   (`changes.reason`: `ticket_completed` · `ticket_cancelled` · `ticket_deleted` · `stage_removed` ·
   `prepaid_ttl_expired` · `sent_to_new` · `funding_stage_reserved` · `refunded_by_payer`, the last
@@ -264,7 +272,7 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   claim binding it concurrently either wins or is skipped this run), the escrow is re-read under the
   lock, a ticket somebody holds is left to the claim TTL (which re-arms a lapsed claim on a prepaid
   escrow with a fresh `expires_at`, Decision #516), and `fn_refund_ticket_escrow` returns it
-  whole to the payer's wallet (no fee; `payment_status = 'refunded'`, Decision #605; the ticket keeps its column). One
+  whole, service fee included, to the payer's wallet (`payment_status = 'refunded'`, Decision #605; the ticket keeps its column). One
   `ticket_history` row `prepaid_ttl_expired` (actor the client person,
   `COALESCE(client_user_id, owner_user_id)`; `changes` = escrow, stage, amount, currency, the deadline,
   `prepaid_stages_refunded`) and one mandatory `escrow.refunded` to the client person with a `?tkv=`
@@ -272,11 +280,12 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `prepaid_ttl_expired`, Decision #430): nobody claimed the work, so nothing later can start.
   `service_role` only.
 - **`finance.fn_hold_revision_escrow(revision_id)`** → escrow id (Decision #167) — one MORE held
-  escrow on a paid revision round's ticket, at the round's `price_cents`, beside the one already held
+  escrow on a paid revision round's ticket, at the round's `price_cents` plus the service fee on it,
+  beside the one already held
   for the work. The row names its round (`revision_id`), so it is never taken for the base escrow and
   a round is held once (`uq_escrows_revision`, Decision #189). Same payee rule (an accepted team seat, else the ticket's assignee; none →
   `check_violation`) and the same refusal shape as `fn_hold_ticket_escrow` under #165: `PF402` with
-  `DETAIL` `{state: 'needs_funding', reason: no_price | no_wallet | insufficient_funds |
+  `DETAIL` `{state: 'needs_funding', reason: no_price | below_minimum | no_wallet | insufficient_funds |
   spending_limit | needs_approval | kyb_required, amount_minor, currency}` — through the spend gate
   with ref `revisions`, covered by `fund_paid_revision`'s own gate. The gate's `DETAIL` is merged in
   the same way (`{wallet_id, business_id}` for KYB; `{wallet_id, ref_table, ref_id, threshold_minor}`
@@ -284,11 +293,15 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `PF402`. Internal (`EXECUTE` revoked from `authenticated`); only
   `projects.fund_paid_revision` calls it, under a lock on the round. Released with the ticket's other
   held rows by `fn_release_ticket_escrow`.
-- **`finance.fn_release_ticket_escrow(ticket_id)`** — releases held escrow to the payee, applying
-  the canonical **5%** fee (`security.platform_params.platform_fee_bp = 500`, set in `0305`) and
-  routing team payees through `fn_split_team_payout`. **Deadline bonus (FBP DB13):** paid with the
-  release (`amount + bonus − fee`, the fee on the amount alone; `deadline_bonus_outcome = 'paid'`)
-  when `fn_escrow_bonus_met` says the deadline was met; otherwise the payee gets `amount − fee` and
+- **`finance.fn_release_ticket_escrow(ticket_id)`** — releases held escrow to the payee, less the
+  seller's stage commission (`fn_charge_escrow_fee`: 12% / 10% / 8% by what this client has already
+  released to this seller, £1 minimum; Decision #764), and routes team payees through
+  `fn_split_team_payout`. Before the first release it locks every pair the ticket's escrows touch in one
+  order (`fn_lock_fee_positions`). The client's service fee is earned as the escrow exits
+  (`trg_escrow_client_fee_exit`). The credit clears in the platform's 7 days, or in the seller's
+  Standing window when a client's explicit Approve opened it (`fn_clearing_days`). **Deadline bonus (FBP DB13):** paid with the
+  release (`amount + bonus − commission`, the commission on the amount alone; `deadline_bonus_outcome = 'paid'`)
+  when `fn_escrow_bonus_met` says the deadline was met; otherwise the payee gets `amount − commission` and
   `trg_escrows_bonus_exit` refunds the bonus to the payer fee-free. **Exactly once under concurrency** (Decision
   #188): it locks the ticket row, then each held escrow `FOR UPDATE` in id order, and flips it with
   `UPDATE … WHERE id = r.id AND status = 'held' RETURNING id`; no row back means another caller
@@ -315,9 +328,10 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
     submission the release settles on that ticket and stage (the accepted one, else the one still
     `pending_review` when the whole stage is approved) was sent (`sent_at`, else `created_at` for a
     row older than the column) before `bonus_deadline_at`. No such submission → false.
-  - **`finance.fn_escrow_bonus_returned(escrow_id)`** → bigint — the `deadline_bonus_refund` credits
-    naming the escrow; `fn_generate_consolidated_invoice` subtracts it, so a returned bonus is never
-    billed.
+  - **`finance.fn_escrow_returned(escrow_id)`** → bigint — everything the hold has given back: the sum
+    of every refund credit naming the escrow (`escrow_refund`, `fair_exit_refund`,
+    `deadline_bonus_refund`, `service_fee_refund`). `fn_generate_consolidated_invoice` subtracts it from
+    `hold_total_cents`, so money returned is never billed (Decision #764).
   - **`finance.tg_escrow_bonus_exit()`** — `trg_escrows_bonus_exit` (`00001830`, AFTER UPDATE OF
     status, per row): an escrow that becomes `released` or `refunded` with its bonus still held gives
     the bonus back. A met release has marked it `paid` in the same UPDATE, so every other exit (a
@@ -331,34 +345,108 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   which do not ask.
 - **`finance.fn_refund_ticket_escrow(ticket_id)`** (`0310`) — refunds held escrow to the payer (used
   by claim-TTL "parking" auto-release, and by a removal, a deletion or a stage's archive before work
-  started, PM-WP4b); no fee is applied to a refund. Locked and guarded as `fn_release_ticket_escrow`
+  started, PM-WP4b); no commission is taken from a refund, and the client's service fee goes back with
+  it (`service_fee_refund`, Decision #764). Locked and guarded as `fn_release_ticket_escrow`
   (#188): a refund racing a release, or a second refund, returns nothing. Once it has refunded
   something and nothing stays held, the ticket reads `payment_status = 'refunded'` (S13, Decision #605;
   it wrote `unpaid` before), which every funding door still funds; a call that refunded nothing leaves
   the mirror alone. The lost-chargeback branch of `finance.record_dispute_closed` writes `refunded` too.
 - **`finance.fn_fair_exit_release(ticket_id, bp)`** (`0305`) — the 25/50/75 fair-exit split: pays
-  the payee `bp` basis-points of the principal (net of fee), refunds the remainder to the client.
+  the payee `bp` basis-points of the principal less the stage commission on that share, and refunds the
+  remainder to the client with the service fee on the part that was not released. It always clears in
+  the platform's window: a Fair Exit is nobody's Approve.
   Locked and guarded as `fn_release_ticket_escrow` (#188), and refused the same way while a dispute
   is open (`PD409`). An unbound (prepaid, unclaimed) escrow
   earned nothing and is refunded in full (Decision #197). Its arithmetic is
-  **`finance.fn_fair_exit_split(amount_cents bigint, bp integer, fee_bp integer)`** (`00001200`,
-  `IMMUTABLE`, internal) → `(share_cents, fee_cents, payout_cents, refund_cents)`: share = amount ×
-  bp / 10000, fee = share × fee_bp / 10000, payout = share − fee, refund = amount − share, each
-  truncated (#187). `projects.fn_fair_exit_quote` uses the same helper, so the Fair Exit preview
-  and the settlement cannot disagree (Decision #198).
+  **`finance.fn_fair_exit_split(amount_cents, bp, client_fee_cents, position, terms)`** (`00001200`,
+  internal) → `(share_cents, fee_cents, payout_cents, refund_cents,
+  client_fee_earned_cents)`: share = amount × bp / 10000, fee = the commission on the share from
+  `position` under `terms` (`fn_stage_fee_minor`), payout = share − fee, `client_fee_earned_cents` the
+  service fee in the share's proportion (`fn_client_fee_earned`), and refund = what is left of the
+  amount and of the service fee, each truncated (#187).
+- **`finance.fn_escrow_split_quote(escrow_ids uuid[], bps integer[])`** → TABLE `(escrow_id,
+  share_cents, fee_cents, payout_cents, refund_cents, client_fee_earned_cents)` (internal, Decision
+  #764) — what those escrows would pay at those shares, in id order, the order the release settles
+  them, carrying each pair's position from one escrow to the next. An escrow that has already settled
+  answers with what it did pay (its fee less `commission_returned_cents`). `projects.fn_fair_exit_quote`
+  and `fn_dispute_offer_split` read it, so a preview and its settlement cannot disagree (Decision #198).
 
   **Verification:** `supabase/probes/escrow_release_concurrency.sql` races two real sessions
   (dblink) on one ticket for each of these, and on the stage doors that call them, and asserts the
   second session adds no ledger row. It commits, so it runs against a disposable copy of the
   database (recipe in its header), never the shared dev DB.
 - **`finance.fn_generate_consolidated_invoice(business_id, start, end)`** — consolidates a period's
-  released escrows/fees/bonuses into one itemised `consolidated_monthly` invoice (a bonus line only
-  for a bonus `paid`; a bonus refunded to the business is subtracted from what it spent,
-  `fn_escrow_bonus_returned`, FBP DB13). Its `tax_cents` is
+  released escrows/fees/bonuses into one itemised `consolidated_monthly` invoice per currency. Each
+  escrow is billed at its whole hold less everything that came back (`hold_total_cents −
+  fn_escrow_returned`), so a partly released escrow is billed at its released share (a bonus line only
+  for a bonus `paid`, FBP DB13; a `service_fee` line for the client's own fee, Decision #764). The
+  platform-fee line shows the commission inside the price, less what was given back
+  (`platform_fee_cents − commission_returned_cents`). Its `tax_cents` is
   the period's stored order tax (`finance.fn_order_tax_held` over the business's orders placed in it:
   what each was charged, less its refunded lines' tax), one `tax` line per order ("Tax on order
   PJ-… · United Kingdom VAT 20%"), and `total_cents` = subtotal + tax (Decision #490, CK4). 0 while
   `tax_collection_enabled` is off.
+
+### The stage commission and the client's service fee (`00001200`; Decision #764)
+
+The rules are `finance-model.md` §1.1. The seller pays a commission in marginal brackets on what one
+client has already released to one seller, worked out once, when the escrow releases. The client pays a
+service fee held beside the price. Every figure truncates to the minor unit. All of these are internal:
+no client role may execute one. The TypeScript twin is `packages/types/finance/fee.ts`. The figures are
+`security.platform_params` rows, per currency: `platform_fee_tiers`, `platform_fee_bp`,
+`min_platform_fee_minor`, `client_fee_bp`, `client_fee_cap_minor`, `min_stage_price_minor`
+(`finance-model.md` §13).
+
+- **`finance.fn_client_fee_minor(amount, currency)`** → bigint — the client's service fee on one
+  escrow's price: `client_fee_bp` (3.5%) truncated, capped at `client_fee_cap_minor` (£50). `PX500`
+  when the rate is not set.
+- **`finance.fn_min_stage_price_minor(currency)`** → bigint and **`finance.fn_assert_min_stage_price(amount,
+  currency)`** → void — the smallest price a stage may be funded at (`min_stage_price_minor`, £5), and
+  its refusal: `PC409 below_minimum`, `DETAIL` `{reason, minimum_minor, amount_minor, currency}`, asked
+  by `fund_stage`, `fund_ticket`, `begin_card_payment` and the seat, sitting and paid-call doors. A
+  ticket's or a revision's hold says `PF402` with the same reason instead.
+- **`finance.fn_fee_terms(payer_business_id, payer_user_id, currency)`** → jsonb `{negotiated, min_minor,
+  tiers}` — what a release by this payer is priced under. `tiers` is a list of `[upper bound | null, rate
+  bp]`; an active negotiated rate is one tier with no minimum; a currency with no brackets pays
+  `platform_fee_bp` (12%) flat.
+- **`finance.fn_stage_fee_minor(amount, position, terms)`** → bigint (`IMMUTABLE`) — the commission on an
+  amount that starts at `position` in the brackets: each bracket's part at its own rate, summed,
+  truncated once, raised to the minimum and never above the amount.
+  **`finance.fn_stage_fee_bp(amount, position, terms)`** → integer is the single rate it was charged at,
+  `NULL` when it crossed a bracket or paid the minimum.
+- **`finance.fn_fee_position(client_id, seller_id, currency)`** → bigint — what the pair has released so
+  far (`finance.client_seller_totals`), 0 for a new pair.
+- **`finance.fn_charge_escrow_fee(escrow_id, share)`** → bigint — the one writer of a commission. Locks
+  the pair's row, prices the share from where the pair stands, stamps `platform_fee_cents`,
+  `released_cents` and `fee_position_minor`, and adds the share to the pair's total. An escrow already
+  stamped answers with the fee it was charged. `P0002` for no such escrow; `check_violation` for one
+  with nobody to pay.
+- **`finance.fn_lock_fee_positions(escrow_ids uuid[])`** → void — locks every pair those escrows touch in
+  one fixed order, before a release that settles several, so two releases cannot deadlock.
+- **`finance.fn_return_released_share(escrow_id, share, OUT fee_back_cents, OUT client_fee_back_cents)`**
+  — cuts a released escrow back to the share a dispute ruling or the payee's own refund leaves it. The
+  commission is worked out again from the position its release started at and never raised; what is no
+  longer due is added to `escrows.commission_returned_cents` (`platform_fee_cents` keeps what was first
+  charged); `released_cents` and `client_fee_earned_cents` come down with it, and so does the pair's
+  total. An escrow released before the brackets gives its fee back in proportion. The caller moves the
+  money.
+- **`finance.fn_client_fee_earned(fee, share, amount)`** → bigint (`IMMUTABLE`) — the part of a service
+  fee a released share earns: `fee × share / amount`, truncated.
+- **`finance.tg_escrow_client_fee_exit()`** — `trg_escrow_client_fee_exit` (`00001830`, AFTER UPDATE OF
+  status, per row): an escrow that becomes `released` or `refunded` has its service fee settled once.
+  The earned part is stamped `client_fee_earned_cents` and journalled `escrow_liability → fee_revenue`;
+  the rest goes back to the payer as `service_fee_refund`. No door settles the fee itself.
+- **`finance.fn_open_client_approval()`**, **`finance.fn_close_client_approval()`** → void — mark, for
+  this transaction, that a client pressed Approve. Four doors open it: `projects.review_submission`
+  (accept), `projects.approve_stage`, `projects.complete_ticket` and `projects.force_complete_stage`.
+- **`finance.fn_clearing_days(payee_type, payee_id)`** → integer — inside such an approval, the payee's
+  Standing window (`org.standing_levels.clearing_days`: 7 / 7 / 5 / 4 / 3), never longer than
+  `pending_release_days`; otherwise `NULL`, the platform's window. A team release reads the team's own
+  Standing. Automatic approvals, sweeps, rulings, Fair Exit and product sales never open one.
+
+Probes: `supabase/probes/client_seller_tiers.sql` (the arithmetic, the running total, the minimums and
+the clearing days; rolled back) and `supabase/probes/client_seller_totals_concurrency.sql` (two releases
+of one pair at once; it commits, so it runs on a disposable copy only).
 
 ### The tax inside the platform's own fees (`00001270`; Decisions #626, #649, LEGAL LG8) — built, not switched on
 
@@ -366,6 +454,7 @@ Tax-inclusive (#626 (A)): the money doors that earn a fee (`fn_release_ticket_es
 `fn_release_seat_escrow`, `fn_split_seat_escrow`, `place_wallet_order` for each product line) call
 `finance.fn_request_fee_tax` once, and the three that give a fee back (`fn_settle_ticket_dispute`,
 `fn_refund_product_line`, `refund_session_forfeit`) call `finance.fn_reverse_fee_tax`. No payout or balance changes, on or off.
+The fee taxed is the seller's commission: nothing requests tax on the client's service fee (Decision #764).
 
 - **`finance.fn_fee_tax_on()` → boolean** (internal): `platform_fee_tax_enabled`, seeded `false`.
 - **`finance.fn_fee_tax_code()` → text** (internal): `platform_fee_tax_code` when it is a `txcd_` code,
@@ -540,11 +629,13 @@ Tax-inclusive (#626 (A)): the money doors that earn a fee (`fn_release_ticket_es
     (`fx_conversions.principal_minor` in `from_currency`);
   - held — `held_wallets_minor` (`balance_cents`; pots are earmarks inside it) · `held_escrows_minor`
     (`amount_cents` of every escrow not `released` / `refunded`: `held`, `reserved` #430, `disputed`,
-    plus its deadline bonus while `deadline_bonus_outcome` is `NULL`, FBP DB13) ·
+    plus the client's service fee, #764, and its deadline bonus while `deadline_bonus_outcome` is
+    `NULL`, FBP DB13) ·
     `held_pending_minor` (`pending_releases` not `available`, `amount_cents − recovered_cents`) ·
     `tax_payable_minor` (`orders.tax_minor` less the tax of lines `refunded` / `cancelled`: the tax
     checkout collected, which the platform holds to remit; Decision #490, CK4);
-  - fees — `fees_escrows_minor` (released escrows' `platform_fee_cents`) · `fees_orders_minor`
+  - fees — `fees_escrows_minor` (released escrows' `platform_fee_cents`, less what a dispute gave back,
+    plus every escrow's `client_fee_earned_cents`, #764) · `fees_orders_minor`
     (`orders.platform_fee_minor`) · `fees_fx_minor` (`fx_conversions.spread_minor` in `from_currency`);
   - losses — `losses_chargebacks_minor` (lost cases' `unrecovered_cents`) ·
     `losses_card_refunds_minor` (`inbound_payments.refund_unrecovered_cents`) · `losses_promos_minor`
@@ -554,7 +645,7 @@ Tax-inclusive (#626 (A)): the money doors that earn a fee (`fn_release_ticket_es
   Every reason a function writes is one of these classes (external-in `topup`, `on_account_credit`;
   external-out `payout` net of `payout_reversal`, `chargeback`, `refund`, `invoice_payment`; FX
   `fx_conversion` out of X and into Y, `fx_spread` as revenue; everything else internal: `escrow_hold`,
-  `escrow_release`, `escrow_refund`, `fair_exit_*`, `team_split`, `team_finder_fee`, both
+  `escrow_release`, `escrow_refund`, `service_fee_refund`, `fair_exit_*`, `team_split`, `team_finder_fee`, both
   `*_vault_retention`, `team_distribution`, `transfer_in` / `transfer_out`, `order_payment`,
   `product_sale`); the simulator's `simulated_*` get none (#423 (A)). A new money flow adds its terms
   here in the same change (FBP §1). One statement, so a movement committing mid-read is seen whole.
@@ -621,7 +712,8 @@ the ledger must be the one record nobody can rewrite, and the cache must be chec
   (`seller_type`, `seller_id`: the wallet owner), `currency` and UTC calendar `quarter`, with
   `credited_minor` (every ledger CREDIT under `finance.fn_is_income_reason`, dated by
   `transactions.created_at`, so a release still in its pending window counts in the quarter it
-  matures), `fees_minor` (an escrow's `platform_fee_cents` shared across every credit it paid by each
+  matures), `fees_minor` (the commission an escrow kept, `platform_fee_cents − commission_returned_cents`
+  and never the client's service fee, shared across every credit it paid by each
   credit's part of the escrow's total payout, unmatured `pending_releases` included, each share
   floored, so a direct payee carries the whole fee; a product sale's fee is the
   `order_lines.platform_fee_minor` of that order's `digital_product` lines whose `catalogue.products`
@@ -844,19 +936,27 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
 
 ### Effective rates
 
-- **`finance.fn_effective_commission_bp(subject_type, subject_id) → integer`** — negotiated rate →
-  `standing_commission_tiers` for the rung → `800` (8%). This is the **earned** marketplace taper;
+- **`finance.fn_effective_commission_bp(subject_type, subject_id) → integer`** — the product
+  commission's rate: negotiated rate → `standing_commission_tiers` for the rung → `800` (8%). Every rung
+  is seeded 8% (Decision #764), so Standing does not change it;
   the negotiated rate is an Agency's (a `team` row's `marketplace_commission_bp`, Decision #252).
+  `get_seller_commission` reads it for the seller.
+- **`finance.fn_sale_commission_minor(subject_type, subject_id, paid, currency) → bigint`** (internal,
+  Decision #764) — what one product sale pays: that rate, truncated, at least `min_platform_fee_minor`
+  (£1) and never more than the sale; 0 for a free product. A negotiated marketplace rate has no minimum.
   `place_wallet_order` charges it on every product line, for the product's owning team or person
-  (Decision #337, ruling M1), and `get_seller_commission` reads it for the seller.
-- **`finance.fn_effective_platform_fee_bp(subject_type, subject_id) → integer`** — negotiated rate →
-  `security.platform_params.platform_fee_bp`; with neither it **raises** `PX500`
-  `platform_fee_not_configured` (FINANCE_AUDIT S4) rather than return 0 and waive the fee, and so
-  does `fn_escrow_fee_bp` and every release that asks it. The PAYER's rate, which escrow fees are charged
-  at (Decision #187); a product sale pays the seller's commission instead. The 5% project service
-  fee does **not** taper with Standing and is not bundled with any plan; the only sanctioned flex is
-  an admin-approved `finance.negotiated_rates` row for an Enterprise, Business or Agency volume
-  commitment (an Agency's applies when it buys).
+  (Decision #337, ruling M1).
+- **`finance.fn_negotiated_platform_fee_bp(subject_type, subject_id) → integer`** (internal) — the
+  payer's active `finance.negotiated_rates.platform_fee_bp`, or `NULL` on the published price.
+- **`finance.fn_effective_platform_fee_bp(subject_type, subject_id) → integer`** — the stage commission
+  as ONE headline rate: the payer's negotiated rate, else `security.platform_params.platform_fee_bp`
+  (the first bracket, 12%); with neither it **raises** `PX500`
+  `platform_fee_not_configured` (FINANCE_AUDIT S4) rather than return 0 and waive the fee. An order is
+  stamped with it and `get_purchase_owner` quotes it; what a release charges is the bracketed price
+  (`fn_charge_escrow_fee`). The stage commission does **not** taper with Standing and is not bundled
+  with any plan; the only other flex is an admin-approved `finance.negotiated_rates` row for an
+  Enterprise, Business or Agency volume commitment (an Agency's applies when it buys), which replaces
+  the brackets and the minimum.
 
 ### Allowance metering
 
@@ -1168,11 +1268,12 @@ application maps it once:
 kyb_status · currency · invoicing_mode · billing_day · billing · person · departments`
 
 `get_purchase_owner` (plpgsql, because the resolver lives in a later file) adds
-**`platform_fee_bp`**: the rate a payment from this owner is charged,
-`fn_effective_platform_fee_bp(owner_type, owner_id)` (a negotiated rate, else the param) — the
-payer's rate `place_wallet_order` stamps on the order and an escrow release charges (Decision #187).
-A product line is charged its seller's commission instead (Decision #337, ruling M1;
-`get_seller_commission` below), so this rate previews escrow lines only. It is `NULL` unless the
+**`platform_fee_bp`**: the stage commission's headline rate for a payment from this owner,
+`fn_effective_platform_fee_bp(owner_type, owner_id)` (a negotiated rate, else the first bracket's),
+which `place_wallet_order` stamps on the order. The seller pays the commission, at release, by the
+brackets (Decision #764).
+A product line pays its seller's commission instead (Decision #337, ruling M1;
+`get_seller_commission` below). It is `NULL` unless the
 caller passes `fn_owner_visible` for that owner: a negotiated rate is a commercial term, not part of
 the public face.
 
@@ -1280,7 +1381,9 @@ reached only through the refund doors (probe `order_refund_lifecycle.sql`).
 - **`finance.refund_session_forfeit(p_escrow_id)` → jsonb** (user door, FBP DB21; ruling M8): the
   payee (a person) of a seat or sitting the attendee cancelled inside the notice gives it back in
   full: their release rows still clearing first (`recovered_cents`), then Available (`forfeit_refund`,
-  voluntary); the attendee gets the whole price (`fn_refund_escrow_to_payer`, `escrow_refund`); the
+  voluntary); the attendee gets back everything they paid, the price (`fn_refund_escrow_to_payer`,
+  `escrow_refund`) and their service fee (`service_fee_refund`); the commission is given back and the
+  pair's released total comes down by it (`fn_return_released_share`, Decision #764); the
   escrow becomes `refunded`; the attendee is told. Refuses PO409 for anything else, or twice.
 - **`finance.session_forfeits(p_project_id)` → jsonb** (read): the forfeits the caller could give back
   in one project, `[{escrow_id, title, amount_minor, currency, cancelled_at}]`.
@@ -1382,7 +1485,9 @@ Pays for the submitted basket lines from the caller's Projective wallet, in **on
    the lines it covers only (`fn_promo_covers`: a seller's code that seller's product lines, a platform
    code every one; Decision #485), and shared across them alone. Then the net must equal
    `p_expected_minor`, the total the buyer was shown, or `PC409 price_changed:` before any money moves
-   (CO4; probe `checkout_charge_assert.sql`).
+   (CO4; probe `checkout_charge_assert.sql`). The net includes the client's service fee: 3.5% of every
+   price an escrow line holds, capped per escrow, never on a deadline bonus or a product (Decision
+   #764). `p_units` and `subtotal_minor` stay prices.
 6. **The wallet** in `p_currency` is locked (a personal owner's `user` and `freelancer` wallets are
    interchangeable) and must cover the net (`PF402`). A **business** payer then passes
    `fn_assert_business_spend(wallet, caller, net, 'baskets', basket)` once for the whole charge — KYB,
@@ -1394,24 +1499,26 @@ Pays for the submitted basket lines from the caller's Projective wallet, in **on
 7. **Money moves through the ledger primitives**: `fn_wallet_debit(… 'order_payment', 'orders', id)`
    on the buyer; per product line, a pro-rata share of the promo (the remainder on the last line, so
    shares sum exactly), the **seller's** marketplace commission on what was actually paid for that
-   line — `fn_effective_commission_bp(seller)` for the owning team, else the owning person (a
-   negotiated rate, else their Standing rung's tier rate, 8% → 6.5%; Decision #337, ruling M1), so
-   two sellers in one basket each pay their own, and **truncated** (`(paid × bp) / 10000`, Decision
+   line — `fn_sale_commission_minor(seller, paid)` for the owning team, else the owning person (a
+   negotiated rate, else 8% at every Standing, at least `min_platform_fee_minor`; Decisions #337
+   ruling M1, #764), so two sellers in one basket each pay their own, and **truncated** (Decision
    #187) — and `fn_wallet_credit_pending(… 'product_sale', 'orders', id)` of the rest to the seller
    — the owning team's wallet for a team listing, else the person's `freelancer`/`user` wallet. A
    seller with no wallet in the currency gets one first, because the pending credit refuses a
-   missing wallet (`PW404`). The buyer's own rate or contract never touches a product line.
+   missing wallet (`PW404`). The buyer's own rate or contract never touches a product line. Each escrow
+   line's hold takes its service fee with it, and what the doors held must come to exactly what the
+   lines add up to, or the whole order rolls back (`PC409 price_changed`).
 8. **The record**: `finance.orders` (status `confirmed`, provider `wallet`, reference
-   `PJ-YYYY-XXXXXX`, `platform_fee_minor` the summed per-line fees, `platform_fee_bp` the
-   **payer's** effective rate, `fn_effective_platform_fee_bp(basket owner_type, owner_id)` — the
-   rate the escrow lines are charged at release through `fn_escrow_fee_bp`), one
+   `PJ-YYYY-XXXXXX`, `client_fee_minor` the service fee held with its escrow lines and part of the
+   total, `platform_fee_minor` the summed per-line commissions, `platform_fee_bp` the stage
+   commission's headline rate, `fn_effective_platform_fee_bp(basket owner_type, owner_id)`), one
    `finance.order_lines` row per line (fulfilment `download`; `download_name` the file's name when
    the bundle is one file, else NULL; `download_bytes` the bundle's total; the format and the
    licence — read from the product's newest frozen version, else its draft manifest; the line's
    `promo_discount_minor` share and who funded it (`promo_funded_by`; a platform-funded share leaves
    the seller's sale, and so its commission and credit, at the line before it), its commission
    `platform_fee_minor` and rate `platform_fee_bp`; an
-   escrow line records `0` and no rate), each basket line stamped `purchased_at`, the basket's promo
+   escrow line records `0` and no rate, and its service fee as `client_fee_minor`), each basket line stamped `purchased_at`, the basket's promo
    cleared, and `orders.promo_code` the code redeemed in step 5 (`NULL` when no promo saved
    anything).
 9. **Each product line's entitlement** (Decision #488): one `catalogue.entitlements` row, inserted
@@ -1465,7 +1572,8 @@ listing, and `PC409` when the listing is no longer a published One-Off or Direct
 Deliverable, is priced in another currency, carries no `metadata.requirements` brief, or carries a
 `metadata.targetDate` that has passed. It is priced by `marketplace.fn_scoped_service_price(listing,
 metadata.fundingScope = 'whole_project')`: milestone 1, or every milestone under the whole-project
-prepay, a Task at the listing's price. An unpriced milestone is `PS501`, and a unit that is not that
+prepay, a Task at the listing's price. Its service fee is `marketplace.fn_scoped_service_client_fee`
+with the same arguments, one capped fee per milestone. An unpriced milestone is `PS501`, and a unit that is not that
 price is `PC409`. Like a ticket it is an escrow line: no promo applies, and no product debit is made
 for it. Once the order row exists, `marketplace.fn_buy_scoped_service` runs as the buyer, keyed
 `order:<basket line>`. It writes the seller-owned engagement, its one master ticket and
@@ -1515,8 +1623,8 @@ like any line); its ticket must still belong to the line's project and the stage
 basket's owner must be the project's client — its business, or its owner as an individual (`PU422`).
 It settles by **`projects.fund_ticket(item_id, ticket_id, ARRAY[stage_id])`** in step 7: the funding
 stage is held, a later one reserved, from the same wallet (`escrow_hold`), so the `order_payment` debit is
-only the products' share (`v_net − v_escrow_total`) and no seller is credited and no fee is taken (the
-fee is charged at release). Its `order_lines` row is `fulfilment = 'engagement'` with `stage_id` and
+only the products' share (`v_net − v_escrow_total`) and no seller is credited and no commission is taken
+(it is worked out at release). Its `order_lines` row is `fulfilment = 'engagement'` with `stage_id` and
 `ticket_id`, subtitled `Escrow held` for a hold and `Stage prepaid` for a reservation (#430).
 `fund_ticket`'s gates (description, unfinished, the stage fundable, wallet) refuse the whole order;
 nobody need hold the ticket (#197). Two lines may buy two stages of one ticket in one order, in
@@ -1567,13 +1675,14 @@ about themselves (`user` or `freelancer`, one Standing), a team to its active me
 
 `{ commission_bp, level, next_commission_bp, since, currencies }`. `commission_bp` is the rate
 `place_wallet_order` charges the subject's next sale, so a previewed commission is the charged one.
-`next_commission_bp` is the next rung's tier rate (`NULL` at the top). `currencies` holds, per
+`next_commission_bp` is the next rung's tier rate, `NULL` at the top and whenever the next rung is no
+cheaper, which is every rung since the commission went flat (Decision #764). `currencies` holds, per
 currency, the subject's product lines of the last year (`since`) whose order still stands (not
 `refunded` or `cancelled`) and whose rate was recorded: `lines`, `paid_minor` (what the sales were
 worth to the seller, `line_total_minor` less any seller-funded `promo_discount_minor`, summed; Decision
 #485 (a)), `fee_minor` (Σ the recorded `platform_fee_minor`)
-and `at_next_minor` (the same lines at `next_commission_bp`, truncated per line; `NULL` at the top
-rung). A line belongs to its product's owner, the rule the fee follows. Nothing is summed across
+and `at_next_minor` (the same lines at `next_commission_bp`, truncated per line; `NULL` with it). A
+line belongs to its product's owner, the rule the fee follows. Nothing is summed across
 currencies. The answer is the Zod `SellerCommissionSchema` (`packages/types/finance/order.ts`); the
 wallet's Standing card reads it (`packages/backend/services/finance/wallet-standing.ts`). Probe:
 `product_commission.sql` §5 (the preview is the charged rate; a stranger, a non-member, a signed-out
@@ -1709,7 +1818,7 @@ hold redeems it. A decision notifies the requester through `comms.fn_notify` (`s
 | `PC409`  | the spend request was already decided, spent, expired or withdrawn |
 
 > **Flagged, not decided.** A distribution follows the stakes as agreed, with no platform fee and no
-> vault retention taken at distribution time — the documented 5% fee → vault cut → stakes model
+> vault retention taken at distribution time — the documented commission → vault cut → stakes model
 > (finance-model §5) applies when income ARRIVES. Since 2026-09-28 the release DOES apply it:
 > `fn_split_team_payout` runs `fn_team_split_plan` (vault cut, finder's fee, stakes, dust to the
 > vault), and `preview_team_split` shows the same plan. What remains open is only whether a later
@@ -1798,7 +1907,7 @@ Under `pg_advisory_xact_lock(hashtext('split:' || team))` it retires the active 
 `previous_rule_id`, the cuts) and returns the new rule's id. `POST /api/workspace/payout` calls it
 before `save_team_split` when the request carries a `rule`. Probe: `supabase/probes/save_split_rule.sql`.
 
-### `finance.preview_team_split(p_team_id, p_gross_minor = NULL)` → jsonb
+### `finance.preview_team_split(p_team_id, p_gross_minor = NULL, p_currency = NULL)` → jsonb
 
 What a team's release will pay, by `fn_team_split_plan` — the plan the release itself runs. Either
 answer carries the split rule (vault and finder cuts, the finder) and every stake, which Decision
@@ -1810,17 +1919,19 @@ its other caller, is built for `manage_finances` holders alone. Returns
 rate.
 
 - **No amount** (the console detail's `payout.preview`): the honest gross is the team's **oldest
-  escrow still held** (principal + deadline bonus); the fee is that escrow's payer's rate,
-  `fn_escrow_fee_bp(payer_business_id, payer_user_id)` (so a negotiated rate shows), on the principal,
-  truncated — exactly what `fn_release_ticket_escrow` will charge (Decision #187). A team with nothing
+  escrow still held** (principal + deadline bonus); the fee is the commission its release would charge
+  now: that client's terms (`fn_fee_terms`, so a negotiated rate shows) from what they have released to
+  the team so far (`fn_fee_position`), on the principal, truncated (Decisions #187, #764). A team with nothing
   held has no projection — `gross_minor`, `currency`, `fee_minor` and `fee_bp` are `NULL` (never an
   invented figure) and the plan is the zero plan.
 - **`p_gross_minor`** (1 … 10^12 minor units, `22023 gross_minor:` otherwise — the Payouts module's
-  Preview, `GET /api/workspace/payout/preview`, Teams C4): a release of THAT size, at the platform's
-  standard fee rate (`fn_escrow_fee_bp(NULL, NULL)` — there is no payer, so no negotiated rate),
-  truncated, then the team's stored rule and stakes. `escrow_id` and `currency` are `NULL` (the
-  caller prices in the vault's currency). Fee + finder + vault cut + Σ members + dust = the gross,
-  exactly. Probe: `supabase/probes/payout_preview_amount.sql`.
+  Preview, `GET /api/workspace/payout/preview`, Teams C4): a release of THAT size in `p_currency` (the
+  team's fullest wallet's currency when `NULL`; anything but three letters is `22023 currency:`), at
+  the published brackets from the start, as a new client's first release pays, then the team's stored
+  rule and stakes. `escrow_id` is `NULL`; `currency` is the one it priced in. Fee + finder + vault cut
+  + Σ members + dust = the gross, exactly. Probe: `supabase/probes/payout_preview_amount.sql`.
+- **`fee_bp`** in either answer is the one rate charged, `NULL` when the amount spans two brackets or
+  pays the minimum.
 
 ### `finance.save_spend_policy(p_business_id, p_patch)` → `{business_id, currency}`
 
@@ -2142,8 +2253,13 @@ the existing row with `replayed: true` — except that a replay a card could sti
 is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)), and into a team's
 `55000 team_not_active:` (IW-M5), so a replay charges nobody for money its owner cannot take in.
 
+**Smallest card charge (Decision #764).** A card is charged at least `min_card_payment_minor` (£20;
+`finance.fn_min_card_payment_minor(currency)`). A lock for less is charged that minimum, and what the
+purchase does not need is recorded as `topup_remainder_cents` and stays in the payer's wallet.
+
 - **`wallet_topup`** — the caller's own wallet or a vault they may `add_funds` to; the currency must be
-  the wallet's; the amount is the caller's. A business wallet whose business is **archived** is
+  the wallet's; the amount is the caller's, and one below the smallest card charge is `22023
+  amountMinor:` (`finance.fn_assert_min_card_payment`). A business wallet whose business is **archived** is
   refused `55000 business_not_active: this business is archived — restore it first`
   (`org.fn_assert_business_not_archived`, Decision #248 (k)), and an archived team's `55000
   team_not_active: this team is archived — restore it first` (`org.fn_assert_team_not_archived`,
@@ -2154,11 +2270,13 @@ is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)),
   `fund_stage` asks (`PK403 not_funder`, BB2; it replaced a `has_project_access` + payer check); the
   amount is **never the caller's**: it is `projects.fn_stage_funding_need`'s
   `amount_cents` — every ticket in the stage that is `unpaid`/`needs_funding`, not finished and with
-  no held escrow, **claimed or not**, at its price in the stage (`projects.fn_ticket_stage_price`:
-  the stage's own, Decision #598) —
+  no held escrow, **claimed or not**, at its whole hold in the stage: its price
+  (`projects.fn_ticket_stage_price`: the stage's own, Decision #598), its deadline bonus and the
+  client's service fee (`projects.fn_ticket_stage_hold`, Decision #764) —
   the one definition `projects.fund_stage` holds by (Decision #197). A stage with any unpriced ticket
   is refused **here**, `PC409`, before anything is charged (before #197 the intent skipped it and
-  `fund_stage` then refused the settled money, which stayed in the wallet). `p_expected_amount` is
+  `fund_stage` then refused the settled money, which stayed in the wallet), and so is one priced under
+  `min_stage_price_minor` (`PC409 below_minimum`). `p_expected_amount` is
   only a check: if the stage was re-priced since the payer looked, `PC409` says what it costs now. The
   stage must be `open`, `assigned` or `in_progress`; `p_wallet_id` must be NULL (the money is paid
   into the payer's wallet). The payer's wallet in the project's currency is created on demand
@@ -2169,7 +2287,7 @@ is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)),
   `PA403 needs_approval:`. Nothing is counted, consumed or covered; the settlement's `fund_stage` /
   `fund_ticket` / `fund_paid_revision` run the real gate as the payer.
 - **`escrow_lock` with `p_ticket_id`** (Decision #166) — funds ONE ticket instead: the amount is that
-  ticket's `COALESCE(unit_price_cents, stage.unit_price_cents)`, and `projects.fund_ticket`'s gates are
+  ticket's whole hold in the stage (`projects.fn_ticket_stage_hold`), and `projects.fund_ticket`'s gates are
   checked now (`p_stage_id` is the stage the ticket is funded in — `projects.fn_ticket_funding_stage`:
   where it sits, else a New ticket's first stage, Decision #428 — else `P0002`; it has a description, is
   `unpaid`/`needs_funding` with no held escrow and no reservation on that stage (#430), and the stage
@@ -2179,7 +2297,7 @@ is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)),
   records `ticket_id`; the stage path above is unchanged. `p_ticket_id` is part of the request hash
   (NULLs are skipped, so an older stage or top-up attempt key hashes as before).
 - **`escrow_lock` with `p_revision_id`** (Decision #199) — pays for ONE paid revision round instead:
-  the amount is the round's `price_cents`, and `projects.fund_paid_revision`'s gates are checked now —
+  the amount is the round's `price_cents` plus the service fee on it, and `projects.fund_paid_revision`'s gates are checked now —
   the round sits in `p_stage_id` of `p_project_id` (`P0002`), is `awaiting_payment`, its submission is
   still `pending_review`, its price is still the stage's `extra_revision_price_cents`, and the ticket
   has a payee (assignee or accepted team seat), each `PC409`. `p_ticket_id` must be NULL (`22023`).
@@ -2207,7 +2325,9 @@ payment's, and the caller able to spend from the basket NOW (`finance.fn_can_man
 `units` and an `order_key` of 8–120 characters; it is stored normalised, with a well-formed
 `tax_calculation_ref` (Decision #490) kept so the settle door places the order on the same calculation. **Write-once:** the same
 checkout again is a no-op, a different one is `PX409` — one payment paying for two orders is the case
-this exists to prevent. **Second tab (DB7, CO13):** the basket is locked `FOR UPDATE`, and a checkout
+this exists to prevent. **Below the card minimum (Decision #764):** an optional `expected_minor` names
+the order's own total; a payment raised to `min_card_payment_minor` may be for more than it, and the
+difference is recorded as `topup_remainder_cents`. Any other mismatch is `22023 checkout:`. **Second tab (DB7, CO13):** the basket is locked `FOR UPDATE`, and a checkout
 whose `item_ids` overlap another `requires_payment` / `processing` top-up's on the same basket is
 refused `PC409 payment_in_progress:` with `DETAIL` `{"payment_id": …}` naming the live payment, so the
 service resumes that payment rather than starting a second charge. This runs before any PaymentIntent
@@ -2235,7 +2355,7 @@ and settled as usual — so a saved card charged at creation (`confirm: true`) w
 `attach_card_payment` was lost is still credited, and money that arrived for a canceled attempt is
 credited rather than dropped. Amount and currency are not part of the match: a mismatch is bound, then
 handed to reconciliation below. A payment already bound to a DIFFERENT intent is never re-bound (the
-call stays `unmatched`). Probe `card_payment_metadata_bind.sql`. For an `escrow_lock` it then runs `projects.fund_stage` at the figure the payment was taken for (its `amount_cents`, or the bound quote's converted `to_minor`; FCA N8, FBP DB14: a stage re-priced since the intent refuses `PC409 price_changed` and fails the lock) **as the payer who authorised it**
+call stays `unmatched`). Probe `card_payment_metadata_bind.sql`. For an `escrow_lock` it then runs `projects.fund_stage` at the figure the payment was taken for (its `amount_cents` less `topup_remainder_cents`, or the bound quote's converted `to_minor`; FCA N8, FBP DB14: a stage re-priced since the intent refuses `PC409 price_changed` and fails the lock) **as the payer who authorised it**
 (`request.jwt.claim.sub` set to `created_by` for the call, restored after), inside a subtransaction:
 the lock re-checks that person's access and spend right NOW, and a refusal rolls back only the lock —
 the money stays in the wallet and `lock_error` says why. A short arrival fails the lock the same way.
@@ -2245,7 +2365,8 @@ The escrows it created are recorded in `locked_escrow_ids`. A lock that names a 
 `revision_id` (Decision #199, checked first) runs `projects.fund_paid_revision` the same way: the round's
 escrow is held, the round opens and the work is sent back. For a `wallet_topup` carrying a
 `checkout` (Decision #153) it then runs `finance.place_wallet_order` **as the payer**, the same claim
-swap and subtransaction, under the checkout's `order_key` and with the payment's `amount_cents` as
+swap and subtransaction, under the checkout's `order_key` and with the payment's `amount_cents` less
+`topup_remainder_cents` as
 `p_expected_minor` — the key the browser places the same order under, so whichever arrives second
 replays and exactly one order exists; an order that no longer nets to the amount paid is refused
 rather than drawing the difference from the wallet (`settled_unapplied`, #200); a refusal rolls back only the
@@ -2473,8 +2594,9 @@ refuses an entry that does not balance. Probe: `journal_balance.sql`.
 **Who posts what.** The primitives (`fn_wallet_credit_fx`, `fn_wallet_debit_fx`, so their plain
 forms too) post their wallet leg; `fn_wallet_credit_pending` posts `pending_liability` under the
 wallet against `escrow_liability` (an order's sale is placed by its order). The doors with a leg of
-their own: every escrow release posts its fee (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
-`fn_release_seat_escrow`, `fn_split_seat_escrow`); `fn_refund_escrow_to_payer` posts the escrow side of
+their own: every escrow release posts its commission (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
+`fn_release_seat_escrow`, `fn_split_seat_escrow`); `tg_escrow_client_fee_exit` posts the client's service
+fee as the escrow earns it; `fn_refund_escrow_to_payer` posts the escrow side of
 an unwind; `place_wallet_order` posts the commission, the tax and the promo share the platform funds;
 `fn_refund_product_line` unwinds a line's sale, fee, tax and promo; `refund_session_forfeit` and a
 pending-window dispute ruling return what was released, and its fee, to the escrow before refunding
@@ -2491,13 +2613,12 @@ Same two-door split as `00001230`: USER doors (`authenticated`) authorise the ca
 `auth.uid()` and can never report that money arrived or left; PROCESSOR doors (`service_role` only,
 pinned by `payments.contract.test.ts`) apply what Stripe reported or the scheduler decided.
 
-### Escrow payer + fee (`00001200`)
+### Escrow payer (`00001200`)
 
 - `finance.fn_escrow_payer_wallet_type(payer_business_id, payer_user_id)` — `business`, or the person
   type the individual payer holds. The ONE answer the hold, every refund and the fair-exit split use.
-- `finance.fn_escrow_fee_bp(payer_business_id, payer_user_id)` — the rate a release charges: the
-  payer's active `finance.negotiated_rates` row via `finance.fn_effective_platform_fee_bp`, else
-  `security.platform_params.platform_fee_bp` (**500 = 5 %**, Decision #2 — was seeded 0).
+- What a release charges is not a rate of the payer's: `finance.fn_charge_escrow_fee`, above (Decision
+  #764). A payer's active `finance.negotiated_rates` row replaces the published brackets.
 - `finance.fn_hold_ticket_escrow` — the payer is the client business, or the project's owner as an
   individual client. A missing payer wallet or one that cannot cover the hold is a `PF402` refusal
   (Decision #165), checked before the escrow row is written (the old body minted held money on a
@@ -2542,7 +2663,8 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
   (`security.fn_assert_step_up()`: a live session and a code from the last `step_up_window_minutes`,
   else `PT401`; a person with no authenticator is `two_step_required`; the service role, which runs
   the payout schedules, passes; IDENTITY MFA3, Decision #729). Then an
-  amount below the currency's minimum is `22023` (`fn_min_withdrawal_minor`, Decision #202); a named
+  amount below the currency's minimum (£50) is `22023` (`fn_min_withdrawal_minor`, Decisions #202,
+  #764), except the WHOLE balance of a person's wallet that is closing (`fn_wallet_closing`); a named
   destination must be one of the wallet owner's ACTIVE `payout`/`both` methods (someone else's reads as
   missing, `42501`; an inactive one `PA403`) and is recorded on the payout, hashed into the attempt key
   and stamped on the transfer; the verified Connect account is recorded as `destination_account`; a
@@ -2551,7 +2673,8 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
   FINANCE_AUDIT K4); a verified
   payout account (`PA403`); enough Available balance (`PF402` — money still in the pending window is
   not in `balance_cents`, so it can never be withdrawn early). Inserts a `pending` payout and DEBITS the wallet
-  (`payout`) at once. Idempotent on the attempt key (scope `payout:<uid>`). No Instant fee is charged
+  (`payout`) at once. Idempotent on the attempt key (scope `payout:<uid>`). A withdrawal costs nothing
+  (Decision #764). No Instant fee is charged
   (its magnitude is undecided, #55(c)).
 - `finance.complete_payout(p_payout_id, p_transfer_ref)` (processor) — the Transfer exists: `paid`.
 - `finance.fail_payout(p_payout_id, p_reason)` (processor) — Stripe definitively refused, or the stale
@@ -2594,7 +2717,11 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
   oldest first, under `SKIP LOCKED` (`swept_at`, `sweep_attempts + 1`); returns each with its
   `destination_account`. `PaymentBackendService.sweepStalePayouts` then completes, re-sends or fails it.
 - `finance.fn_min_withdrawal_minor(p_currency)` (internal) — `min_withdrawal_minor[currency]`, else its
-  `default`, else 0. `finance.fn_minor_units_text(p_amount, p_currency)` (internal, IMMUTABLE) — an amount in
+  `default`, else 0. `finance.fn_wallet_closing(p_wallet)` (internal, STABLE, Decision #764) — whether a
+  PERSON's wallet (`user` / `freelancer`) is closing: its owner has a `scheduled`
+  `org.deletion_requests` row for their account, or for their freelancer side on a freelancer wallet. A
+  team's or business's vault never is; its last balance moves by `finance.transfer_funds`.
+  `finance.fn_minor_units_text(p_amount, p_currency)` (internal, IMMUTABLE) — an amount in
   grouped major units for a refusal sentence, with the code's ISO decimals from
   `finance.fn_currency_exponent` (`1,234.56`; JPY `1,234`; KWD `1.234`; FINANCE DB8, FA C10).
 - `finance.fn_payout_destination(wallet)` (internal) — the owner's verified Connect account.
@@ -2640,14 +2767,17 @@ withdrawal made BY the schedule's author through `begin_payout` itself.
 
 ### The pending window (`00001240` §7, Decision #191)
 
-Earned money clears `security.platform_params.pending_release_days` (7) before it is Available
-(`finance-model.md` §7). Top-ups, refunds, transfers and returned payouts are the payer's own money and
+Earned money clears `security.platform_params.pending_release_days` (7) before it is Available, or
+sooner when a client presses Approve on a Trusted, Expert or Elite seller's work (5, 4 or 3 days,
+`fn_clearing_days`; Decision #764, `finance-model.md` §7). Top-ups, refunds, transfers and returned
+payouts are the payer's own money and
 stay immediate; pending money can be neither spent nor withdrawn.
 
-- `finance.fn_wallet_credit_pending(owner_id, owner_type, currency, amount, reason, ref_table, ref_id)`
-  (internal) — the pending twin of `fn_wallet_credit`, same arguments: writes a
+- `finance.fn_wallet_credit_pending(owner_id, owner_type, currency, amount, reason, ref_table, ref_id, p_days DEFAULT NULL)`
+  (internal) — the pending twin of `fn_wallet_credit`, same arguments and a window: writes a
   `finance.pending_releases` row keyed to its source (`ref_table` must be `escrows` or `orders`,
-  else `22023`) with `available_at = now() + pending_release_days`, and no ledger line. Only an earned
+  else `22023`) with `available_at = now() +` the window, and no ledger line. The window is
+  `pending_release_days`, or `p_days` when that is shorter; it is never longer. Only an earned
   reason is accepted (`finance.fn_is_income_reason`, else `22023`). A missing wallet is `PW404`; a
   0-day window credits at once and earmarks the credit into the wallet's pots
   (`fn_apply_pot_allocations`). Called by `fn_release_ticket_escrow`
@@ -2707,7 +2837,9 @@ Proven by `supabase/probes/pending_window.sql`.
   — `add_funds` on the wallet; not an **archived** business's wallet (`55000 business_not_active`,
   `org.fn_assert_business_not_archived`, Decision #248 (k) — a draft's is fine) or team's (`55000
   team_not_active`, `org.fn_assert_team_not_archived`, IW-M5), asked before `add_funds`; an ACTIVE Stripe
-  funding card of the wallet's owner or the caller; the wallet's currency; first charge one interval
+  funding card of the wallet's owner or the caller; the wallet's currency; an amount of at least the
+  smallest card charge (£20, `fn_assert_min_card_payment`, Decision #764; `update_deposit_rule` asks the
+  same of a new amount); first charge one interval
   from now; stamps `created_by`.
 - `finance.fn_deposit_charge_target(p_rule)` (internal) — what a due run is charged to, re-authorised
   now: the author AS THEM, the card still active on a Stripe Customer, and — for a business or team
@@ -2846,7 +2978,7 @@ case past it stays held — the sweep writes an `ops.log_entries` `warn` row and
 | `finance.fn_dispute_party(p_dispute_id, p_user_id)` → text | internal | `claimant` (the opener), `respondent` (`projects.fn_is_session_host` — the owner or an active member of the owning team; on an order-line dispute the product's owner or an active member of its team) or NULL. An operator is not a party. |
 | `finance.fn_dispute_review_by(p_from)` → timestamptz | internal | The review SLA a case gets as it enters `under_review`: `p_from + dispute_review_hours` (72). Called by `respond_to_dispute`, `escalate_dispute` and the sweep, so `ck_disputes_review_deadline` holds. Executable by no client role. |
 | `finance.fn_dispute_attendance_audit(p_dispute_id)` → jsonb | internal | Reads time actually in the room from `scheduling.fn_room_presence`, and only people the room itself identified (not an email-only match): a dismissal needs both above the threshold, strictly. Its snapshot freezes the room's log as `timeline`, labelled by party, so a case names no third person and outlives the ledger's retention. The deterministic ruling on the sitting's logs: `pending` (not ended) · `refund` (`fn_session_presence` says `provider_no_show`) · `dismiss` (a tracked room shows the host AND the claimant each in the room ≥ `dispute_dismiss_presence_pct` of the sitting — webhook rows only, so a host's attestation cannot dismiss a claim against them) · `ambiguous`. Time in the room is the row's first-join → last-leave span clipped to the sitting. |
-| `finance.fn_split_seat_escrow(p_escrow_id, p_bp)` → jsonb | internal | Divides one held seat escrow: the payee earns `p_bp` of the principal less the fee on that share (pending credit, `escrow_release`), the payer gets the rest fee-free (`escrow_refund`) — `fn_fair_exit_split`'s arithmetic. Only while `held`. |
+| `finance.fn_split_seat_escrow(p_escrow_id, p_bp)` → jsonb | internal | Divides one held seat escrow: the payee earns `p_bp` of the principal less the commission on that share (`fn_charge_escrow_fee`; pending credit, `escrow_release`), the payer gets the rest (`escrow_refund`) with the service fee on it (`service_fee_refund`, `trg_escrow_client_fee_exit`) — Fair Exit's arithmetic. `refund_minor` is the whole of what went back. Only while `held`. |
 | `finance.fn_settle_dispute(p_dispute_id, p_outcome, p_bp, p_actor, p_notes)` → jsonb | internal | The ONE writer of a `resolved_*` status, under the dispute's then the escrow's row lock. `release` → `fn_release_seat_escrow`, except a whole-cohort seat escrow with sittings still ahead, which stays held for the session sweep (`settlement.deferred`). `refund` → `fn_refund_seat_escrow`. `split` → `fn_split_seat_escrow`. The seat follows through `projects.fn_settle_membership_state`. An escrow already `refunded` / `released` by another path is recorded as it settled (`settlement.by_fact`); a `disputed` (chargeback-frozen) one is refused `PS409`; a non-seat escrow is refused `PS409`. Notifies both parties `dispute.resolved`. `p_actor` NULL = the platform's audit. |
 | `finance.fn_advance_dispute(p_dispute_id)` → `dispute_status` | internal | Moves an `open` case: runs the audit and rules (`refund` / `dismiss`, as the platform) or hands it to the respondent — `awaiting_response`, `respond_by = now() + dispute_response_hours`, `dispute.response_requested` to the owner. A running sitting leaves it `open`. |
 | `finance.open_order_line_dispute(p_line_id, p_reason, p_statement, p_file_ids)` → jsonb | user | FBP DB21 (ruling M8; #470 (A)): a member of the buying account reports a downloaded digital product line (`not_delivered` · `defective`, a 1–4,000-char statement, up to ten of their own uploaded files) while the seller's earnings still clear. It opens an `order_line` dispute straight in `under_review` (with `review_by`), freezes the seller's clearing row (`on_hold`, `hold_dispute_id`) and tells the seller (`dispute.opened`). Refuses P0002 outside the account; 22023 for another reason or a bad statement; PO409 before any download (cancel instead), once cleared, once reported, once refunded, and for an order paid by conversion or on account. Returns `{dispute_id, status, line_id, held_minor, currency}`. |
@@ -2854,7 +2986,7 @@ case past it stays held — the sweep writes an `ops.log_entries` `warn` row and
 | `finance.fn_settle_order_line_dispute(p_dispute_id, p_outcome, p_actor, p_notes)` → jsonb | internal | A product dispute's ruling, from `fn_settle_dispute`: `refund` → `fn_refund_product_line` from the frozen row; `release` → the row back to `pending` (the maturation sweep clears it on its date, or at once if that has passed); a line refunded by another path → as it settled (`by_fact`); `split` → 22023. Tells both sides (`dispute.resolved`). |
 | `finance.fn_ticket_escrow_side(p_escrow_id, p_user_id)` → text | internal | PROJECTS EX2: which side of a ticket's money a user is on — `payer` (the client person, or an active member of the paying client business: `can_review_project` asked of any user) or `payee` (the escrow's freelancer, or an active member of its team) — else NULL. |
 | `finance.fn_ticket_dispute_escrows(p_dispute_id)` → uuid[] | internal | The escrows a ticket case contests: while held, every held escrow of the ticket on the stage (a paid revision's #167 included — the primitives settle a ticket whole) plus the one the case names; once released into the pending window, the escrows whose clearing rows it froze. |
-| `finance.fn_dispute_offer_split(p_escrow_ids, p_bp)` → TABLE | internal | What a share of `p_bp` would move over those escrows — `payee_minor`, `fee_minor`, `refund_minor` — through `fn_fair_exit_split` per escrow, so an offer's preview and its settlement agree (the TS mirror `disputeOfferSplit`, `packages/types/finance/disputes.ts`). |
+| `finance.fn_dispute_offer_split(p_escrow_ids, p_bp)` → TABLE | internal | What a share of `p_bp` would move over those escrows — `payee_minor`, `fee_minor`, `refund_minor` (the service fee on it included) — so an offer's preview and its settlement agree (the TS mirror `disputeOfferSplit`, `packages/types/finance/disputes.ts`). Money still held is quoted by `fn_escrow_split_quote`; money already released is worked out from the position its release started at, never above the commission it was charged. |
 | `finance.fn_ticket_has_live_dispute(p_ticket_id)` → boolean | authenticated (predicate) | Whether a ticket has a live case: what `projects.move_ticket`, `projects.claim_ticket` and `projects.fn_ticket_immutability_guard` (an invoker trigger, hence the grant) ask to refuse a move or claim (`PD409`, ruling 5, Decision #549), and the board's Disputed tag. |
 | `finance.ticket_dispute_state(p_ticket_id)` → jsonb | user (read) | For the ticket view: the caller's side, the live case (`dispute_id`, `status`), the ticket's current stage, and `can_raise` with `window` (`held` · `pending`) — what `open_ticket_dispute` checks short of the statement, a business member's `hire` included. NULL for anyone who is neither side. |
 | `finance.open_ticket_dispute(p_ticket_id, p_stage_id, p_reason, p_statement, p_file_ids)` → jsonb | user | PROJECTS EX2 (rulings 1, 2): either side raises a dispute on the ticket's money on one stage — held money while the ticket is in review or the stage submitted, or money released into the 7-day pending window with every clearing row still untouched, which it freezes (`on_hold`, `hold_dispute_id`). The client side through review authority (`hire` on a business), the freelancer side as the escrow's payee. Opens `awaiting_response` with `respond_by = now + dispute_response_hours` (ruling 4), the claimant's statement and up to ten own files, and tells the other side (`dispute.opened`). Refuses P0002 for anyone else (and a session engagement); 22023 for a reason outside 3–200 or a statement outside 1–4,000; PS409 before submission, once settled or cleared, or on a card-frozen payment; PD409 on a second live case. Freezes the case's Evidence Vault in the same transaction (`fn_freeze_dispute_vault`, PROJECTS EX3). Returns `{dispute_id, status, respond_by, window, amount_minor, currency, vault}`, `vault` being `{sha256, object_prefix, files: [{file_id, bucket, path}]}`: the files the service copies. Its eligibility checks are its own; the statement check and the raise are shared with the Fair Exit contest (`fn_assert_dispute_statement`, `fn_raise_ticket_dispute`, PM-WP4a). |
@@ -2866,10 +2998,10 @@ case past it stays held — the sweep writes an `ops.log_entries` `warn` row and
 | `finance.get_dispute_vault(p_dispute_id)` → jsonb | user (read) | The vault for its reader: a party (`fn_dispute_party`) reads `{dispute_id, role, status, sha256, created_at, manifest}`; an operator (`security.is_admin()`) the same with `object_prefix` (the raw snapshot); NULL for anyone else and for a case with no vault. |
 | `finance.propose_dispute_offer(p_dispute_id, p_payee_share_bp, p_note)` → jsonb | user | Ruling 3: a party to a live ticket case (`awaiting_response` or `under_review`) offers the freelancer's share, 0–10,000 bp, with an optional note (≤ 1,000). The newest offer stands; the other side is told (`dispute.offer_made`). Returns the offer and what it would move. Not a party → P0002; another kind → 22023; closed → PS409. |
 | `finance.accept_dispute_offer(p_offer_id)` → jsonb | user | The other side from the proposer accepts the standing offer (a client-side business member needs `hire`); the case settles at once through `fn_settle_ticket_dispute` with no operator (`resolved_by` NULL, `settlement.offer_id`). Own side → 42501; replaced or already accepted, or the case closed → PS409. |
-| `finance.fn_settle_ticket_dispute(p_dispute_id, p_outcome, p_bp, p_actor, p_notes, p_offer_id)` → jsonb | internal | The ticket case's settlement, from a ruling (`fn_settle_dispute`) or an acceptance. Closes the case FIRST (the ticket primitives refuse while it is live, DB3), then: **held** — a release pays the stage's held escrow (`fn_release_ticket_escrow`) and accepts the pending submission, the ticket left for the client to move on (moving on holds the next stage's money); a refund (`fn_refund_ticket_escrow`) or a split (`fn_fair_exit_release`) ends the ticket `cancelled`, as a Fair Exit does (#198); **pending** — a release returns the frozen rows to clearing at their own dates; a refund or split takes back what the freelancer is no longer due from each row in proportion, floored, the remainder from the rows taken last, and credits the client that plus the fee no longer earned (`fee_returned_minor`, a `fees_escrows` term of `finance.v_conservation_identity`) as `escrow_refund`; **by fact** — closes as the money settled. Records `settlement` once in the same transaction (the immutability trigger allows exactly that), tells both sides. A contested Fair Exit's windows (`projects.fair_exit_windows`, Decision #594) settle with it (`settled_by = 'dispute'`). `SET search_path = public, pg_catalog` (it writes `projects.tickets`, whose triggers resolve enums through the caller's path). |
+| `finance.fn_settle_ticket_dispute(p_dispute_id, p_outcome, p_bp, p_actor, p_notes, p_offer_id)` → jsonb | internal | The ticket case's settlement, from a ruling (`fn_settle_dispute`) or an acceptance. Closes the case FIRST (the ticket primitives refuse while it is live, DB3), then: **held** — a release pays the stage's held escrow (`fn_release_ticket_escrow`) and accepts the pending submission, the ticket left for the client to move on (moving on holds the next stage's money); a refund (`fn_refund_ticket_escrow`) or a split (`fn_fair_exit_release`) ends the ticket `cancelled`, as a Fair Exit does (#198); **pending** — a release returns the frozen rows to clearing at their own dates; a refund or split takes back what the freelancer is no longer due from each row in proportion, floored, the remainder from the rows taken last, and credits the client that plus the commission no longer earned (`fn_return_released_share`, which records it in `commission_returned_cents`; `fee_returned_minor`, a `fees_escrows` term of `finance.v_conservation_identity`) as `escrow_refund`, and their own service fee on it as `service_fee_refund` (Decision #764); **by fact** — closes as the money settled. Records `settlement` once in the same transaction (the immutability trigger allows exactly that), tells both sides. A contested Fair Exit's windows (`projects.fair_exit_windows`, Decision #594) settle with it (`settled_by = 'dispute'`). `SET search_path = public, pg_catalog` (it writes `projects.tickets`, whose triggers resolve enums through the caller's path). |
 | `finance.respond_to_dispute(p_dispute_id, p_statement, p_file_ids)` → jsonb | user | A party files a statement (1–4,000 chars) with up to ten of their OWN `uploaded`, undeleted `files.items` as evidence (`dispute_messages` + `dispute_evidence`). The respondent's statement on an `awaiting_response` case → `under_review` (`responded_at`, `escalated_at`, `review_by`, `dispute.escalated` to both). Not a party → `P0002`; resolved → `PS409`. |
 | `finance.escalate_dispute(p_dispute_id)` → jsonb | user | Either party sends an `awaiting_response` case to an auditor early (stamping `review_by`). Idempotent on `under_review`; `open` → `PS409` (the audit has not run). |
-| `finance.get_dispute(p_dispute_id)` → jsonb | user | The case as a party or an operator may see it (NULL otherwise): status, role, deadlines (`respond_by`, `review_by`), audit, settlement, the money at stake, the sitting, every statement with its files' metadata, and `can_respond` / `can_escalate` / `can_resolve`. `vault` (PROJECTS EX3): a ticket case's Evidence Vault `{status, sha256, created_at}`, else NULL. `agreed_terms` (Decision #522): when the disputed engagement was bought on a custom quote (its escrow's or project's `order_lines.quote_offer_id`), the offer's canonical terms, `terms_hash`, `terms_intact` (re-hashed now) and when it was accepted and paid for, else NULL. For an operator alone, `room`: whether the provider confirmed a link was not enough to get in (`guarded`) and `scheduling.fn_room_unmatched`, read live because a Meet or Teams record lands after the audit froze (Decision #392). |
+| `finance.get_dispute(p_dispute_id)` → jsonb | user | The case as a party or an operator may see it (NULL otherwise): status, role, deadlines (`respond_by`, `review_by`), audit, settlement, the money at stake, the sitting, every statement with its files' metadata, and `can_respond` / `can_escalate` / `can_resolve`. A ticket case's money carries `fee_terms` (`fn_fee_terms`) and `escrows` (`amount_minor`, `client_fee_minor`, `position_minor`, and `charged_fee_minor` once released), what an offer's preview needs (Decision #764); the pair's position is told to the two parties and an operator only. `vault` (PROJECTS EX3): a ticket case's Evidence Vault `{status, sha256, created_at}`, else NULL. `agreed_terms` (Decision #522): when the disputed engagement was bought on a custom quote (its escrow's or project's `order_lines.quote_offer_id`), the offer's canonical terms, `terms_hash`, `terms_intact` (re-hashed now) and when it was accepted and paid for, else NULL. For an operator alone, `room`: whether the provider confirmed a link was not enough to get in (`guarded`) and `scheduling.fn_room_unmatched`, read live because a Meet or Teams record lands after the audit froze (Decision #392). |
 | `finance.list_disputes_for_review(p_status)` → jsonb | operator | The operator queue (`/admin/disputes`, `GET /api/finance/disputes`). `security.is_admin()` only, else `42501` (the page answers 404). `{items, counts}`: every live case — or those in one live status (anything else `22023`) — oldest-due first (`under_review` by `review_by`, `awaiting_response` by `respond_by`, `open` by `created_at`), ≤ 200, each with status, kind, reason, `opened_at` / `respond_by` / `escalated_at` / `review_by`, `overdue`, the money held, the project and sitting, the claimant and respondent (name · handle) and the statement / evidence counts; `counts` (`open` · `awaiting_response` · `under_review` · `overdue`) over the whole live set. |
 | `finance.resolve_dispute(p_dispute_id, p_outcome, p_payee_share_bp, p_notes)` → jsonb | operator | `security.is_admin()` only (`ops.admin_users`), else `42501`. `release` · `refund` · `split` (share 1–9,999 bp); reasons (3–2,000 chars) required — they are shown to both parties. Final. |
 | `finance.sweep_disputes(p_now)` → jsonb | scheduler | `finance-dispute-sweep` (`7,22,37,52 * * * *`): (a) closes live disputes whose escrow already settled; (b) audits `open` claims once their sitting ends; (c) auto-escalates `awaiting_response` past `respond_by` → `under_review` (`review_by = p_now + dispute_review_hours`, `dispute.escalated`); (d) the review SLA: an `under_review` case past `review_by` is NOT ruled — one `ops.log_entries` `warn` row (`client_id = dispute:review_overdue:<id>`, scope `finance.sweep_disputes`) and `dispute.review_overdue` to every `ops.admin_users` operator, at most once a day per case (`review_alerted_at`), plus a `WARNING`. Returns `{closed, audited, escalated, overdue}`. Service role may run it by hand. |
@@ -2907,7 +3039,8 @@ significant figures (`coarsenPublishedTotal`).
 | :-- | :-- |
 | `as_of` | `now()` of the read. |
 | `min_n` · `min_n_configured` | The threshold: the param when it is a number ≥ 1 (floored, capped at int4), else the literal 10 with `min_n_configured = false`. |
-| `platform_fee_bp` | The `platform_fee_bp` param (the public rate, never a negotiated one); `NULL` when missing or not an integer 0–10,000. |
+| `platform_fee_bp` | The `platform_fee_bp` param (the first bracket's rate, never a negotiated one); `NULL` when missing or not an integer 0–10,000. |
+| `fees` | The published schedule in the base currency (Decision #764): `{currency, tiers, min_fee_minor, client_fee_bp, client_fee_cap_minor}`, from `platform_fee_tiers`, `min_platform_fee_minor`, `client_fee_bp` and `client_fee_cap_minor`. `NULL` when that currency has no brackets. |
 | `base_currency` | The `base_currency` param, upper case; `NULL` when not a three-letter code. |
 | `protected_count` · `protected_by_currency` | Escrows whose status is `held` · `reserved` · `disputed` · `released`, and `[{currency, amount_minor}]` of their `amount_cents` per upper-cased currency. `refunded` is left out (refunded money can be escrowed again). Never summed across currencies. |
 | `stages_delivered` | `projects.project_stages` with status `approved` or `paid`, all time (archived included), in a non-personal project, with at least one escrow `released` to a payee — money evidence, because the project owner may write a stage's own `status` / `completed_at`. |
@@ -3016,9 +3149,10 @@ honoured from any caller (it refuses only its sender); `on` loosens the gate, so
   (`00001260`) and the lost-chargeback refund in `record_dispute_closed` (`00001240`). An unconverted
   escrow is credited in its currency, as before; a converted one is credited to the conversion's
   source wallet in the payer's currency at its pinned figure (`fn_fx_refund_minor` on the whole hold,
-  `amount_cents + deadline_bonus_cents`), recorded as an `unwind`, never passing through the escrow
-  currency's wallet; capped at what the escrow's earlier unwinds left, so a bonus refund and the
-  amount's refund together return exactly what it cost (FBP DB13). Before the credit, the order line the
+  `hold_total_cents`), recorded as an `unwind`, never passing through the escrow
+  currency's wallet; capped at what the escrow's earlier unwinds left, so a bonus refund, the service
+  fee's and the
+  amount's refund together return exactly what it cost (FBP DB13, Decision #764). Before the credit, the order line the
   escrow was bought on records the refund in the escrow's currency (`fn_record_order_line_refund`,
   FBP DB19, below). Returns what was credited.
 - **`finance.fn_carry_spend_cover(p_from_wallet, p_to_wallet, p_to_amount)`** (`00001210`, internal):
@@ -3046,7 +3180,7 @@ honoured from any caller (it refuses only its sender); `on` loosens the gate, so
   p_revision_id DEFAULT NULL, p_legal jsonb DEFAULT NULL)` → jsonb** (user door, `authenticated`): the
   wallet route of `fund_stage` / `fund_ticket` / `fund_paid_revision` from the payer's own currency.
   The caller's `funding` quote must price exactly what the door holds (`fn_stage_funding_need`, the
-  ticket's stage price, the round's price; `PC409`), and a stage is funded at the quote's `to_minor`
+  ticket's whole hold in its stage, the round's price and its service fee; `PC409`), and a stage is funded at the quote's `to_minor`
   (`fund_stage`'s `p_expected_minor`), which fund_stage checks again once it has locked the tickets
   (FBP DB14); gate, execute, carry, fund, stamp in one
   transaction, then ask for the Escrow Terms (`org.fn_require_legal_acceptance`, `PN409`

@@ -16,6 +16,8 @@
 --      charged; a line with no answers keeps `{}`;
 --   4. the buyer reads the answers back under RLS;
 --   5. grants: nobody but the definers reaches projects.fn_session_intake_answers.
+-- Each hold carries the buyer's 3.5% service fee (Decision #764): 350 on the two seats' 10000, 630 on an
+-- 18000 session.
 -- =============================================================================================
 
 \set ON_ERROR_STOP on
@@ -77,8 +79,8 @@ BEGIN
                         JOIN marketplace.service_blueprints sb ON sb.owner_team_id = tm.team_id
                        WHERE sb.id IN (v_group, v_one) AND tm.user_id = w.owner_id AND tm.status = 'active')
      ORDER BY w.balance_cents DESC LIMIT 1;
-    IF v_buyer IS NULL OR v_bal < 28000 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need an adult buyer outside the sellers'' teams with $280 in a USD wallet';
+    IF v_buyer IS NULL OR v_bal < 47610 THEN
+        RAISE EXCEPTION 'FAIL no fixture: need an adult buyer outside the sellers'' teams with $476.10 in a USD wallet';
     END IF;
     INSERT INTO finance.baskets (owner_type, owner_id, name) VALUES (v_wtype, v_buyer, 'Probe basket')
     RETURNING id INTO v_basket;
@@ -160,7 +162,7 @@ BEGIN
             PERFORM finance.place_wallet_order(current_setting('probe.basket')::uuid,
                 ARRAY[current_setting('probe.' || v_line)::uuid], 'USD',
                 jsonb_build_object(current_setting('probe.' || v_line), 18000), NULL,
-                'probe-intake-' || v_line || '-' || current_setting('probe.' || v_line), 18000);
+                'probe-intake-' || v_line || '-' || current_setting('probe.' || v_line), 18630);
             RAISE EXCEPTION 'FAIL 3: a line with % answers was paid for', v_line;
         EXCEPTION WHEN SQLSTATE '22023' THEN
             RAISE NOTICE 'PASS 3: a line with % answers is refused (22023) [%]', v_line, SQLERRM;
@@ -177,7 +179,7 @@ SELECT set_config('probe.order', finance.place_wallet_order(
     'USD',
     jsonb_build_object(current_setting('probe.seat'), 10000, current_setting('probe.line_one'), 18000,
                        current_setting('probe.bare'), 18000),
-    NULL, 'probe-intake-ok-' || current_setting('probe.seat'), 46000) ->> 'order_id', true);
+    NULL, 'probe-intake-ok-' || current_setting('probe.seat'), 47610) ->> 'order_id', true);
 -- #endregion
 
 -- #region 4. The buyer reads the answers back under RLS
@@ -239,10 +241,10 @@ BEGIN
       FROM finance.wallets w
      WHERE w.owner_id = current_setting('probe.buyer')::uuid AND w.currency = 'USD'
        AND w.owner_type = current_setting('probe.wtype');
-    IF v_paid <> 46000 THEN
-        RAISE EXCEPTION 'FAIL 3: the wallet paid % (expected 46000 — the refused lines charge nothing)', v_paid;
+    IF v_paid <> 47610 THEN
+        RAISE EXCEPTION 'FAIL 3: the wallet paid % (expected 47610 — the refused lines charge nothing)', v_paid;
     END IF;
-    RAISE NOTICE 'PASS 3: only the accepted order was charged (2 × 50.00 + 2 × 180.00)';
+    RAISE NOTICE 'PASS 3: only the accepted order was charged (2 × 50.00 + 2 × 180.00, and 16.10 service fees)';
 END $$;
 -- #endregion
 

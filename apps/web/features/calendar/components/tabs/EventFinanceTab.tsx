@@ -118,8 +118,8 @@ export function EventFinanceTab(props: EventFinanceTabProps): JSX.Element {
 
 			<p class="evm-note">
 				<Icon name="info" size="2xs" />
-				Gross, as the ledger will see it. The platform fee is taken on release, and the released
-				amount lands in your wallet.
+				Gross, as the ledger will see it. Projective's commission is taken on release, and the rest
+				lands in your wallet.
 			</p>
 		</div>
 	);

@@ -31,6 +31,8 @@ export interface TicketStagesTabProps {
 	editable: boolean;
 	/** The engagement's currency (`BoardCard.currency`). */
 	currency: string;
+	/** Whether the reader pays for the stages, so every price carries the service fee. */
+	payer: boolean;
 	/** The ticket's intensity — what an added stage starts at. */
 	intensity: TicketIntensity;
 	locks: PipelineLocks;
@@ -51,6 +53,7 @@ export function TicketStagesTab(props: TicketStagesTabProps): JSX.Element {
 			selectedStageId={props.selectedStageId}
 			editable={props.editable}
 			currency={props.currency}
+			payer={props.payer}
 			intensity={props.intensity}
 			locks={props.locks}
 			title={props.title}

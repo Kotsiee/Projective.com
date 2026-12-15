@@ -26,6 +26,7 @@ import type { ProjectSetup, StageCapacity, StageSetup } from "../../types/projec
 import { staffingSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup, setupReveal } from "../../core/setup-state.ts";
 import { archiveSetupStage, removeSetupStage } from "../../core/setup-stage-removal.ts";
+import { belowMinimumNote, belowMinimumPrice } from "@features/payments/core/service-fee.ts";
 import { StageLockedDialog } from "./StageLockedDialog.tsx";
 import {
 	arrayMove,
@@ -106,6 +107,8 @@ function StageRow(props: {
 	const outstandingNotes = [
 		!scoped && "Needs scope",
 		!priced && !props.priceLocked && !props.personal && "Needs pricing",
+		!props.priceLocked && !props.personal &&
+		belowMinimumPrice(stage.unitPriceCents, props.currency) && "Priced too low to fund",
 	].filter(Boolean);
 
 	return (
@@ -409,7 +412,13 @@ export function FlatDetailsSection(
 	// A frozen price is not an unfinished one; the gate stands down rather than accusing a field the
 	// owner is forbidden to complete. Unlocked, this is the original verdict unchanged.
 	const price = useFieldValidation({
-		problem: priced || priceLocked || setup.personal ? null : "Give this project a price.",
+		problem: priceLocked || setup.personal ? null : priced
+			? belowMinimumNote(
+				root?.unitPriceCents,
+				currency,
+				setup.format === "pipeline" ? "ticket" : "project",
+			)
+			: "Give this project a price.",
 		reveal: setupReveal,
 		problemStatus: "gate",
 	});

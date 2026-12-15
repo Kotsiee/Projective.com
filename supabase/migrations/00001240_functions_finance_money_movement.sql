@@ -229,7 +229,7 @@ BEGIN
     -- What the refunded escrows do not cover comes back first from the payee money still clearing
     -- that the case froze, oldest first; a row it does not empty clears again at its own date.
     v_uncovered := GREATEST(v_case.amount_cents - COALESCE((
-        SELECT pg_catalog.sum(e.amount_cents) FROM finance.escrows e
+        SELECT pg_catalog.sum(e.hold_total_cents) FROM finance.escrows e
          WHERE e.id = ANY (v_touched) AND pg_catalog.upper(e.currency) = pg_catalog.upper(v_case.currency)), 0), 0);
     FOR v_row IN
         SELECT pr.* FROM finance.pending_releases pr
@@ -576,10 +576,12 @@ $$;
 -- the escrow released, its seat cancelled, its sitting `cancelled_by_client`). Its payee, a person (a
 -- team's forfeit is refused until a team can decide one), returns what it paid them: from the release's
 -- rows still clearing first (`recovered_cents`), then their Available balance (`forfeit_refund`; the
--- money is theirs to give, so pots are respected and a short balance refuses). The attendee gets the
--- whole price back, the fee included (`escrow_refund`, finance.fn_refund_escrow_to_payer, which also
--- records the order line refunded); the escrow reads `refunded`, so its fee stops counting; and the
--- attendee is told. A forfeit already given back refuses.
+-- money is theirs to give, so pots are respected and a short balance refuses). The attendee gets back
+-- everything they paid, the commission (`escrow_refund`, finance.fn_refund_escrow_to_payer, which also
+-- records the order line refunded) and their own service fee (`service_fee_refund`) included; the pair's
+-- released total comes down by it (finance.fn_return_released_share), so a payment given back buys nobody
+-- a lower commission; the escrow reads `refunded`; and the attendee is told. A forfeit already given back
+-- refuses.
 CREATE OR REPLACE FUNCTION finance.refund_session_forfeit(p_escrow_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -596,6 +598,8 @@ DECLARE
     v_take bigint;
     v_from_pending bigint := 0;
     v_back bigint;
+    v_fee_back bigint;
+    v_client_fee_back bigint;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'Sign in to refund a session' USING ERRCODE = '42501';
@@ -613,7 +617,9 @@ BEGIN
             USING ERRCODE = 'PO409';
     END IF;
 
-    v_left := GREATEST(e.amount_cents - e.platform_fee_cents, 0);
+    SELECT s.fee_back_cents, s.client_fee_back_cents INTO v_fee_back, v_client_fee_back
+      FROM finance.fn_return_released_share(e.id, 0) s;
+    v_left := GREATEST(e.amount_cents - v_fee_back, 0);
     FOR r IN
         SELECT * FROM finance.pending_releases
          WHERE escrow_id = e.id AND state = 'pending' AND recovered_cents < amount_cents
@@ -647,10 +653,12 @@ BEGIN
     END IF;
 
     UPDATE finance.escrows SET status = 'refunded' WHERE id = e.id;
-    -- …and so does the fee, since the attendee gets the whole price back.
-    PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability', e.platform_fee_cents);
-    PERFORM finance.fn_reverse_fee_tax('escrow', e.id, e.platform_fee_cents);
-    v_back := finance.fn_refund_escrow_to_payer(e.id, e.amount_cents, 'escrow_refund');
+    -- …and so do both fees, since the attendee gets back everything they paid.
+    PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability',
+        v_fee_back + v_client_fee_back);
+    PERFORM finance.fn_reverse_fee_tax('escrow', e.id, v_fee_back);
+    v_back := finance.fn_refund_escrow_to_payer(e.id, e.amount_cents, 'escrow_refund')
+            + finance.fn_refund_escrow_to_payer(e.id, v_client_fee_back, 'service_fee_refund');
     IF e.payer_user_id IS NOT NULL THEN
         PERFORM comms.fn_notify(
             e.payer_user_id, 'escrow.refunded', 'Session refunded',
@@ -711,6 +719,56 @@ AS $$
     ), 0);
 $$;
 
+-- Whether a person's wallet is closing: its owner has scheduled their account's erasure, or their
+-- freelancer side's for a freelancer wallet (org.deletion_requests). A closing wallet may withdraw its
+-- WHOLE balance below the minimum, free, so nobody leaves money behind (finance-model.md §13, Decision
+-- #764). A team or business vault is never closed by a person; its last balance moves by
+-- finance.transfer_funds. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_wallet_closing(p_wallet finance.wallets)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_wallet.owner_type IN ('user', 'freelancer') AND EXISTS (
+        SELECT 1 FROM org.deletion_requests d
+         WHERE d.user_id = p_wallet.owner_id AND d.status = 'scheduled'
+           AND (d.scope = 'account' OR p_wallet.owner_type = 'freelancer'));
+$$;
+
+-- The smallest amount a card may be charged (`min_card_payment_minor`, Decision #764): below it the
+-- processor's fixed fee is most of the payment. 0 when unset. A purchase below it is charged at it, and
+-- what the purchase does not need stays in the payer's wallet. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_min_card_payment_minor(p_currency text)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT GREATEST(COALESCE(finance.fn_param_minor('min_card_payment_minor', p_currency), 0), 0);
+$$;
+
+-- Refuse a card charge below that minimum (22023 `amountMinor:`): a top-up or a standing deposit, where
+-- the payer names the amount. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_assert_min_card_payment(p_amount bigint, p_currency text)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_min bigint := finance.fn_min_card_payment_minor(p_currency);
+BEGIN
+    IF p_amount < v_min THEN
+        RAISE EXCEPTION 'amountMinor: the smallest card payment is % %',
+            finance.fn_minor_units_text(v_min, p_currency), pg_catalog.upper(p_currency) USING ERRCODE = '22023';
+    END IF;
+END;
+$$;
+
 -- A minor-unit amount in major units for a refusal sentence, grouped, with its currency's ISO 4217
 -- decimals from finance.fn_currency_exponent (00001200): "1,234.56", JPY "1,234", KWD "1.234". Internal.
 CREATE OR REPLACE FUNCTION finance.fn_minor_units_text(p_amount bigint, p_currency text)
@@ -753,7 +811,8 @@ $$;
 -- fat service then creates the Stripe Transfer and closes the payout through complete_payout, or
 -- returns the money through fail_payout when Stripe definitively refused.
 --
--- The amount must reach the currency's minimum (finance.fn_min_withdrawal_minor). A named destination
+-- The amount must reach the currency's minimum (finance.fn_min_withdrawal_minor), except the whole
+-- balance of a wallet that is closing (finance.fn_wallet_closing). No fee is taken. A named destination
 -- (`p_destination_method_id`) must be one of the wallet owner's ACTIVE payout methods; it is recorded
 -- on the payout and stamped on the transfer. The transfer itself always goes to the owner's verified
 -- Connect account, recorded as `destination_account` (Decision #202).
@@ -892,7 +951,7 @@ BEGIN
     END IF;
     -- After the gates, so a person who cannot withdraw at all is told why before being told the amount.
     v_min := finance.fn_min_withdrawal_minor(v_currency);
-    IF p_amount < v_min THEN
+    IF p_amount < v_min AND NOT (p_amount = v_wallet.balance_cents AND finance.fn_wallet_closing(v_wallet)) THEN
         RAISE EXCEPTION 'amountMinor: the smallest withdrawal is % %', finance.fn_minor_units_text(v_min, v_currency), v_currency
             USING ERRCODE = '22023';
     END IF;
@@ -2040,6 +2099,7 @@ BEGIN
     IF pg_catalog.upper(v_wallet.currency) <> v_currency THEN
         RAISE EXCEPTION 'currency: this wallet holds %', pg_catalog.upper(v_wallet.currency) USING ERRCODE = '22023';
     END IF;
+    PERFORM finance.fn_assert_min_card_payment(p_amount, v_currency);
     -- A floor top-up runs when the balance crosses the business's floor (finance.fn_wallet_watch), so
     -- it needs a business wallet in the default currency with a floor set.
     IF p_interval = 'below_floor' AND NOT EXISTS (
@@ -2148,6 +2208,9 @@ BEGIN
         RETURN v_rule;
     END IF;
 
+    IF v_reprices THEN
+        PERFORM finance.fn_assert_min_card_payment(p_amount_cents, v_wallet.currency);
+    END IF;
     IF v_reprices OR v_resumes THEN
         IF v_wallet.owner_type = 'business' THEN
             PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
@@ -3183,15 +3246,14 @@ BEGIN
     END IF;
 
     IF p_revision_id IS NOT NULL THEN
-        SELECT rv.price_cents INTO v_need
+        SELECT rv.price_cents + finance.fn_client_fee_minor(rv.price_cents, v_currency) INTO v_need
           FROM projects.stage_revision_requests rv
           JOIN projects.project_stages ps ON ps.id = rv.project_stage_id
          WHERE rv.id = p_revision_id AND ps.id = p_stage_id AND ps.project_id = p_project_id;
     ELSIF p_ticket_id IS NOT NULL THEN
-        -- The whole hold: the price there and its deadline bonus (FBP DB13).
-        SELECT projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)
-                 + projects.fn_ticket_stage_bonus(tk.id, ps.id,
-                       projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) INTO v_need
+        -- The whole hold: the price there, its deadline bonus and the service fee.
+        SELECT projects.fn_ticket_stage_hold(tk.id, ps.id,
+                   projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) INTO v_need
           FROM projects.tickets tk
           JOIN projects.project_stages ps ON ps.id = projects.fn_ticket_funding_stage(tk.id)
          WHERE tk.id = p_ticket_id AND tk.project_id = p_project_id AND ps.id = p_stage_id;
@@ -3577,6 +3639,8 @@ $$;
 -- finance.fn_wallet_debit, which refuses earmarked money. Income is earmarked into pots as it clears.
 
 -- The pending twin of finance.fn_wallet_credit, with the same arguments so a door swaps one name.
+-- `p_days` is a shorter window the release earned (finance.fn_clearing_days: a client's own Approve of a
+-- Trusted, Expert or Elite seller, Decision #764); NULL, or anything longer, is the platform's.
 -- Holds `p_amount` for `pending_release_days` against its source (`escrows` or `orders`); a window of
 -- 0 days credits at once and earmarks it into the wallet's pots, as the sweep does. Only an earned
 -- reason (finance.fn_is_income_reason) is accepted. A missing wallet raises PW404, as the primitive
@@ -3586,7 +3650,7 @@ $$;
 -- once, as the sweep would: the wallet credit's counterpart is `pending_liability` (FBP MR8a).
 CREATE OR REPLACE FUNCTION finance.fn_wallet_credit_pending(
     p_owner_id uuid, p_owner_type text, p_currency text, p_amount bigint,
-    p_reason text, p_ref_table text, p_ref_id uuid
+    p_reason text, p_ref_table text, p_ref_id uuid, p_days integer DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -3626,6 +3690,7 @@ BEGIN
     v_days := GREATEST(COALESCE((
         SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp WHERE pp.key = 'pending_release_days'
     ), 7), 0);
+    v_days := GREATEST(LEAST(COALESCE(p_days, v_days), v_days), 0);
     IF v_days = 0 THEN
         PERFORM finance.fn_wallet_credit(p_owner_id, p_owner_type, p_currency, p_amount, p_reason, p_ref_table, p_ref_id);
         SELECT t.id INTO v_tx FROM finance.transactions t

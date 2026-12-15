@@ -16,6 +16,7 @@ import {
 	TOUR_VISIBLE_RATIO,
 	TOUR_ZONES,
 	tourControl,
+	type TourFees,
 	type TourMode,
 	tourSteps,
 } from "../core/delivery-tour.ts";
@@ -23,8 +24,8 @@ import { TourFigure } from "../components/TourFigure.tsx";
 
 /** Props for {@link DeliveryTour}. */
 export interface DeliveryTourProps {
-	/** The platform fee, already formatted from the live `platform_fee_bp` (`5%`). */
-	feePercent: string;
+	/** The fees in the steps' own words, from the live schedule ({@link TourFees}). */
+	fees: TourFees;
 }
 
 /** The DOM id prefix — one walkthrough per page. */
@@ -42,10 +43,10 @@ const ID = "abt-tour";
  * a step, stops it for good (the reader is in control) until Play is pressed. Under reduced motion
  * there is no autoplay and no control, and state changes are instant.
  *
- * A dumb island: no fetch, no data — the steps and the fee arrive as props and pure functions.
+ * A dumb island: no fetch, no data — the steps and the fees arrive as props and pure functions.
  */
-export default function DeliveryTour({ feePercent }: DeliveryTourProps): JSX.Element {
-	const steps = tourSteps(feePercent);
+export default function DeliveryTour({ fees }: DeliveryTourProps): JSX.Element {
+	const steps = tourSteps(fees);
 	const total = steps.length;
 
 	const active = useSignal(0);

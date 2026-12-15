@@ -37,8 +37,28 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'The review SLA: hours an operator has to rule on a dispute once it is under review (finance.disputes.review_by). A target, never a ruling — a case past it stays held; the dispute sweep raises an ops alert and tells the operators, at most once a day per case (Decision #212(c)).'),
     ('dispute_dismiss_presence_pct', '80'::jsonb,
         'A no-show claim is dismissed by the attendance audit when the room''s logs show the provider and the claimant each present for at least this percentage of the sitting (PRODUCT_SPEC §Dispute Resolution 3, Decision #212).'),
-    ('platform_fee_bp', '500'::jsonb,
-        'Platform service fee in basis points: 5% (root CLAUDE.md §8 Decision #2 — finance-model.md is canonical; Stripe processing fees are absorbed by the platform, Decision #531 (A)). An admin-approved finance.negotiated_rates row may override it per payer (finance.fn_effective_platform_fee_bp).'),
+    ('platform_fee_bp', '1200'::jsonb,
+        'The seller''s stage commission in basis points at the first bracket: 12% (Model 1B-A, Decision #764; finance-model.md §1.1). The rate a surface quotes before it knows the client, and the fallback rate for a currency platform_fee_tiers does not list. Stripe processing fees are absorbed by the platform (Decision #531 (A)). An active finance.negotiated_rates row replaces the whole schedule for its payer (finance.fn_fee_terms).'),
+    ('platform_fee_tiers',
+        '{"GBP": [[100000, 1200], [400000, 1000], [null, 800]], "USD": [[130000, 1200], [520000, 1000], [null, 800]], "EUR": [[120000, 1200], [480000, 1000], [null, 800]], "CHF": [[110000, 1200], [440000, 1000], [null, 800]], "CAD": [[170000, 1200], [680000, 1000], [null, 800]], "AUD": [[190000, 1200], [760000, 1000], [null, 800]], "SGD": [[170000, 1200], [680000, 1000], [null, 800]], "JPY": [[190000, 1200], [760000, 1000], [null, 800]], "INR": [[11000000, 1200], [44000000, 1000], [null, 800]], "ZAR": [[2300000, 1200], [9200000, 1000], [null, 800]], "NGN": [[200000000, 1200], [800000000, 1000], [null, 800]], "AED": [[470000, 1200], [1880000, 1000], [null, 800]]}'::jsonb,
+        'The seller''s stage commission per client (Model 1B-A, Decision #764; finance-model.md §1.1): marginal brackets of what this client has already released to this seller in the currency, each [upper bound in minor units, rate in basis points] with null for no bound. 12% to £1,000, 10% to £4,000, 8% above; every other currency is the same bound at the seeded reference rates to two significant figures. INR, NGN and AED are display-only currencies (settlement_currencies) and are listed for completeness. Read by finance.fn_fee_terms; PLATFORM_FEE_TIERS (@projective/types/finance) is pinned to it.'),
+    ('min_platform_fee_minor',
+        '{"default": 100, "GBP": 100, "USD": 130, "EUR": 120, "CHF": 110, "CAD": 170, "AUD": 190, "SGD": 170, "JPY": 190, "INR": 11000, "ZAR": 2300, "NGN": 200000, "AED": 470}'::jsonb,
+        'The smallest commission taken on a released stage share or a product sale, per currency in its minor units: £1, never more than the amount itself (Model 1B-A, Decision #764; finance-model.md §1.1, §1.2). A negotiated rate replaces it along with the brackets.'),
+    ('client_fee_bp', '350'::jsonb,
+        'The client''s service fee in basis points of a stage''s price: 3.5%, held with the escrow on top of the price, earned as the escrow is released and returned pro rata with whatever is refunded (Model 1B-A, Decision #764; finance-model.md §1.1). Never charged on products, and included in every price a buyer is shown (DMCC Act 2024 s.230).'),
+    ('client_fee_cap_minor',
+        '{"default": 5000, "GBP": 5000, "USD": 6400, "EUR": 5900, "CHF": 5600, "CAD": 8700, "AUD": 9700, "SGD": 8500, "JPY": 9600, "INR": 530000, "ZAR": 120000, "NGN": 9900000, "AED": 23000}'::jsonb,
+        'The most the client''s service fee can be on one escrow (one stage of one ticket, one sitting, one seat), per currency in its minor units: £50 (Model 1B-A, Decision #764; finance-model.md §1.1).'),
+    ('min_stage_price_minor',
+        '{"default": 500, "GBP": 500, "USD": 640, "EUR": 590, "CHF": 560, "CAD": 870, "AUD": 970, "SGD": 850, "JPY": 960, "INR": 53000, "ZAR": 12000, "NGN": 990000, "AED": 2300}'::jsonb,
+        'The lowest price a stage, session or paid revision can be funded at, per currency in its minor units: £5 (Model 1B-A, Decision #764; finance-model.md §1.1). Read by finance.fn_min_stage_price_minor at every hold.'),
+    ('min_card_payment_minor',
+        '{"default": 2000, "GBP": 2000, "USD": 2500, "EUR": 2300, "CHF": 2200, "CAD": 3500, "AUD": 3900, "SGD": 3400, "JPY": 3800, "INR": 210000, "ZAR": 46000, "NGN": 4000000, "AED": 9300}'::jsonb,
+        'The smallest card charge, per currency in its minor units: £20 (Model 1B-A, Decision #764; finance-model.md §1.4). A smaller purchase charges this much and the rest stays in the buyer''s wallet (finance.begin_card_payment).'),
+    ('bank_first_minor',
+        '{"GBP": 25000, "EUR": 29000}'::jsonb,
+        'The payment from which Pay by Bank is offered first on an eligible checkout, per currency in its minor units: £250 (Model 1B-A, Decision #764; finance-model.md §1.4). No "default": Pay by Bank settles in GBP and EUR only, so no other currency offers it first.'),
     ('deadline_bonus_bp', '1000'::jsonb,
         'The deadline bonus in basis points of a ticket''s price in a stage: 10%, the starting dial (finance-model.md §13; Decision #337, ruling M7). Held with the escrow at funding (projects.fn_deadline_bonus_minor, floored), paid with the release when the approved submission was sent by its due date, else refunded to the payer fee-free. DEADLINE_BONUS_RATE (@projective/types/projects) is pinned to it.'),
     ('freelancer_bad_faith_penalty', '3'::jsonb,
@@ -139,8 +159,8 @@ ON CONFLICT (key) DO NOTHING;
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('fx_checkout_enabled', 'false'::jsonb,
         'Whether a buyer may pay in their own currency through a locked FX quote (finance.quote_fx_conversion, Decision #435 (C)). Off until counsel answers FINANCE_BUILD_PROMPTS §0.5 (d) and a live rate feed (DB17) exists; probes switch it on inside rolled-back transactions.'),
-    ('fx_spread_bp', '{"default": 150}'::jsonb,
-        'The disclosed conversion margin in basis points, paid by whoever converts (Decision #337, ruling M5 (d); Decision #435 (C)): an object keyed by ISO code with a "default", shaped like min_withdrawal_minor, and a conversion charges the higher of its two currencies'' values. Taken on the mid-market principal and truncated (Decision #187).'),
+    ('fx_spread_bp', '{"default": 250}'::jsonb,
+        'The disclosed conversion fee in basis points, 2.5%, paid by whoever converts and only when a conversion happens (Model 1B-A, Decision #764; Decision #337, ruling M5 (d); Decision #435 (C)): an object keyed by ISO code with a "default", shaped like min_withdrawal_minor, and a conversion charges the higher of its two currencies'' values. Taken on the mid-market principal and truncated (Decision #187).'),
     ('fx_quote_ttl_minutes', '30'::jsonb,
         'Minutes an FX quote stays usable for a new payment (finance.quote_fx_conversion). A card payment started on a quote is honoured after it expires.'),
     ('fx_rate_max_age_hours', '24'::jsonb,
@@ -166,7 +186,7 @@ ON CONFLICT (key) DO NOTHING;
 -- is a legal classification, so it is seeded unset; while it is unset the job claims nothing.
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('platform_fee_tax_enabled', 'false'::jsonb,
-        'Whether the money doors request the tax inside the platform''s own fees (LEGAL LG8, Decision #626 (A), tax-inclusive): the 5% stage-completion fee and a product line''s commission stay the figures they are, and where tax is due the finance-fee-tax job records it inside them through Stripe Tax and moves it to tax_payable. Off until counsel and an accountant rule (E2.23).'),
+        'Whether the money doors request the tax inside the platform''s own fees (LEGAL LG8, Decision #626 (A), tax-inclusive): the seller''s stage commission and a product line''s commission stay the figures they are, and where tax is due the finance-fee-tax job records it inside them through Stripe Tax and moves it to tax_payable. Off until counsel and an accountant rule (E2.23). The client''s service fee is not requested here: its VAT treatment is the accountant''s open question (Decision #764).'),
     ('platform_fee_tax_code', 'null'::jsonb,
         'The Stripe product tax code the platform''s own fees are calculated under (a txcd_ code), chosen by the owner and an accountant; unset, the finance-fee-tax job claims nothing (LEGAL LG8).')
 ON CONFLICT (key) DO NOTHING;
@@ -203,15 +223,23 @@ ON CONFLICT (key) DO NOTHING;
 -- from 20260723094000
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('pending_release_days', '7'::jsonb,
-        'Length (days) of the post-escrow-release safety window before funds become Available/withdrawable (finance-model.md §7 "Pending" state).')
+        'Length (days) of the post-escrow-release safety window before funds become Available/withdrawable (finance-model.md §7 "Pending" state). Every release an automatic rule makes waits this long; a client''s own Approve may wait fewer days for a seller at a higher Standing rung (org.standing_levels.clearing_days), never more.')
+ON CONFLICT (key) DO NOTHING;
+
+-- The Promoted days a Standing rung earns (org.standing_levels.earned_placements, Decision #764): how long
+-- each earned placement runs. A plan's own placements keep marketplace.fn_promotion_flight.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('earned_placement_days', '7'::jsonb,
+        'How many days one earned Promoted placement runs (Decision #764). A seller earns 0/0/1/2/3 a calendar quarter by Standing rung (org.standing_levels.earned_placements); it carries the same Promoted label and slot rules as a plan''s placement, and cannot be bought.')
 ON CONFLICT (key) DO NOTHING;
 
 -- Withdrawals (Decision #202). The minimum is per currency, in each currency's own minor units (JPY has
--- none), so one flat figure would be a floor of ₹10 in INR and ¥10 in JPY; each is roughly £10.
+-- none), so one flat figure would be a floor of ₹50 in INR and ¥5,000 in JPY; each is roughly £50. There is no
+-- withdrawal fee, and the last of a closing account's balance leaves whatever its size (Decision #764).
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('min_withdrawal_minor',
-        '{"default": 1000, "GBP": 1000, "USD": 1000, "EUR": 1000, "CHF": 1000, "CAD": 1500, "AUD": 2000, "SGD": 1500, "JPY": 2000, "INR": 100000, "ZAR": 20000, "NGN": 2000000, "AED": 4500}'::jsonb,
-        'Smallest withdrawal (finance.begin_payout), per currency in that currency''s minor units, with a "default" for any currency not listed. finance-model.md §13.'),
+        '{"default": 5000, "GBP": 5000, "USD": 6500, "EUR": 6000, "CHF": 6000, "CAD": 9000, "AUD": 10000, "SGD": 9000, "JPY": 10000, "INR": 550000, "ZAR": 120000, "NGN": 10000000, "AED": 24000}'::jsonb,
+        'Smallest withdrawal (finance.begin_payout), per currency in that currency''s minor units, with a "default" for any currency not listed: £50, and no fee on any withdrawal (Model 1B-A, Decision #764). An account whose closure is scheduled withdraws the whole of what is left below it (finance.fn_wallet_closing). finance-model.md §13.'),
     ('payout_stale_minutes', '15'::jsonb,
         'Minutes a withdrawal may sit pending (its transfer''s answer lost) before the stale-payout sweep reconciles it with Stripe (finance.fn_claim_stale_payouts); also the lease between two sweeps of one payout. finance-model.md §13.')
 ON CONFLICT (key) DO NOTHING;

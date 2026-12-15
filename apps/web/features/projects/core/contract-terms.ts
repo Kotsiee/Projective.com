@@ -1,13 +1,14 @@
 import { signal } from "@preact/signals";
 import { COMMIT_LEGAL_DOCUMENTS, currentLegalVersion, utcToday } from "@projective/types/legal";
 import { SUBMISSION_AUTO_APPROVE_DAYS } from "@projective/types/projects";
+import { clientFeeRule } from "@projective/types/finance/fee-label";
 import type {
 	IpOwnershipMode,
 	PortfolioDisplayRights,
 	ProjectAttachment,
 	ProjectSetup,
 } from "../types/projects-types.ts";
-import { type EscrowPreview, escrowPreviewOf, feeRateLabel } from "./escrow-preview-model.ts";
+import { commissionWords, type EscrowPreview, escrowPreviewOf } from "./escrow-preview-model.ts";
 
 /**
  * contract-terms — which agreement an engagement is offered under (Decision #671), as the Contract
@@ -98,7 +99,10 @@ export interface ContractSummary {
 	source: "platform" | "custom";
 	label: string;
 	money: EscrowPreview;
-	feeLabel: string;
+	/** How the client's service fee is worked out: "3.5% of each stage's price, up to £50 a stage". */
+	serviceFeeRule: string;
+	/** The payee's commission as one clause: each rate with the part of the money it is charged on. */
+	commission: string;
 	/** Who owns the work; the dialog words it with the form's own `IP_LABEL`. */
 	ownership: IpOwnershipMode;
 	/** Whether it may be shown; worded with the form's `PORTFOLIO_LABEL`. */
@@ -157,7 +161,8 @@ export function contractSummaryOf(
 		source,
 		label: CONTRACT_LABEL[source],
 		money,
-		feeLabel: feeRateLabel(money.feeBp),
+		serviceFeeRule: clientFeeRule(money.currency),
+		commission: commissionWords(money.currency),
 		ownership: rules.ipOwnershipMode,
 		portfolio: rules.portfolioDisplayRights,
 		nda,

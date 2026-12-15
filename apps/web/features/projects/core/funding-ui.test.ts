@@ -40,10 +40,14 @@ test("client copy, one sentence per state", () => {
 		line(f({ state: "draft", nextAction: "describe" })),
 		"Add a description to make this payable.",
 	);
-	assertEquals(line(f()), "Fund $450 so Ana can start.");
+	assertEquals(line(f()), "Fund $450, service fee included, so Ana can start.");
 	assertEquals(
 		line(f({ state: "draft", nextAction: "fund" }), "client", { freelancer: null }),
-		"Fund $450 so work can start.",
+		"Fund $450, service fee included, so work can start.",
+	);
+	assertEquals(
+		line(f({ amountMinor: null, amountLabel: null })),
+		"Fund the full amount so Ana can start.",
 	);
 	assertEquals(
 		line(f({ state: "processing", nextAction: "await_payment" })),
@@ -90,6 +94,17 @@ test("freelancer copy: wait until funded, then start", () => {
 	assertEquals(line(f({ state: "funded", canStart: true }), "provider"), "Funded. You can start.");
 });
 
+test("freelancer copy names the price less their commission, never the client's service fee (#764)", () => {
+	assertEquals(
+		line(f({ state: "in_review", nextAction: "none" }), "provider"),
+		"Delivered. $450, less your commission, releases when the client approves.",
+	);
+	assertEquals(
+		line(f({ state: "released", nextAction: "none" }), "provider", { dateLabel: "Oct 9" }),
+		"Paid $450, less your commission, on Oct 9.",
+	);
+});
+
 test("one control per state, and a blocked Start explains itself", () => {
 	assertEquals(fundingAction(f(), "client"), "fund");
 	assertEquals(fundingAction(f({ state: "in_review", nextAction: "review" }), "client"), "review");
@@ -124,7 +139,7 @@ test("O·WP6 L-08: the money sentence states the server's ask, each currency's t
 			{ count: 1, ids: ["a"], totals: [{ currency: "GBP", amountMinor: 100 }] },
 			fmt,
 		),
-		"1 ticket needs GBP 100 to start.",
+		"1 ticket needs GBP 100, service fee included, to start.",
 	);
 	assertEquals(
 		fundingAskSentence({
@@ -132,7 +147,7 @@ test("O·WP6 L-08: the money sentence states the server's ask, each currency's t
 			ids: ["a", "b", "c"],
 			totals: [{ currency: "GBP", amountMinor: 100 }, { currency: "EUR", amountMinor: 50 }],
 		}, fmt),
-		"3 tickets need GBP 100 and EUR 50 to start.",
+		"3 tickets need GBP 100 and EUR 50, service fees included, to start.",
 	);
 	assertEquals(
 		fundingAskSentence({ count: 2, ids: ["a", "b"], totals: [] }, fmt, "work"),
@@ -182,7 +197,7 @@ test("a session seat speaks its own lifecycle: reserved → confirmed → releas
 	);
 	assertEquals(
 		seat(f({ state: "released", nextAction: "none" }), "provider"),
-		"Released after its 24-hour review window. Now 7 days pending before it's available.",
+		"Released after its 24-hour review window, less your commission. Now 7 days pending before it's available.",
 	);
 	assertEquals(seat(f({ state: "funded", nextAction: "none" }), "provider"), "Confirmed. $450 held until 24h after the session.");
 	assertEquals(seat(f(), "provider"), "Seat reserved. Waiting for the attendee to pay.");

@@ -106,9 +106,21 @@ export function invoiceDocument(inv: Row, lines: readonly Row[]): RenderedDocume
 	}
 	blocks.push(
 		{ kind: "rule" },
-		{ kind: "row", left: { text: "Subtotal", size: 10 }, right: { text: money(inv.subtotal_cents, currency), size: 10 } },
-		{ kind: "row", left: { text: "Platform fee", size: 10 }, right: { text: money(inv.platform_fee_cents, currency), size: 10 } },
-		{ kind: "row", left: { text: "Tax", size: 10 }, right: { text: money(inv.tax_cents, currency), size: 10 } },
+		{
+			kind: "row",
+			left: { text: "Subtotal", size: 10 },
+			right: { text: money(inv.subtotal_cents, currency), size: 10 },
+		},
+		{
+			kind: "row",
+			left: { text: "Seller commission (included above)", size: 10 },
+			right: { text: money(inv.platform_fee_cents, currency), size: 10 },
+		},
+		{
+			kind: "row",
+			left: { text: "Tax", size: 10 },
+			right: { text: money(inv.tax_cents, currency), size: 10 },
+		},
 		{ kind: "space", points: 4 },
 		{ kind: "row", left: { text: "Total", size: 13, bold: true }, right: { text: money(inv.total_cents, currency), size: 13, bold: true } },
 		{ kind: "space", points: 24 },

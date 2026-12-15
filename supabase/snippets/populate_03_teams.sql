@@ -616,7 +616,7 @@ DROP TABLE IF EXISTS z_sale;
 CREATE TEMP TABLE z_sale AS
 SELECT v.*, pg_temp.sid('t03:order:' || v.key) AS order_id, pg_temp.sid('t03:order-line:' || v.key) AS line_id,
        p.team_id, p.title, p.price, p.licence, p.id AS product_id, p.manifest,
-       (p.price * finance.fn_effective_commission_bp('team', p.team_id)) / 10000 AS fee,
+       finance.fn_sale_commission_minor('team', p.team_id, p.price, 'USD') AS fee,
        finance.fn_effective_commission_bp('team', p.team_id) AS fee_bp
   FROM (VALUES
     ('sale-1', 'dispatch-kit', 'theo', 96, 'Visa •••• 4242'),
@@ -875,6 +875,27 @@ SELECT pg_temp.sid('t03:application-target:castellan-scan'), pg_temp.sid('t03:ap
        pg_temp.sid('t03:stage:castellan-scan:s1')
 ON CONFLICT (id) DO NOTHING;
 
+-- What each funded ticket holds, and what its release takes and splits. The commission is worked out at
+-- the release, in release order, from what that client had already released to that team. Every release
+-- runs the plan the live release runs, so vault, finder and member shares cannot drift from
+-- finance.fn_split_team_payout. Every fee, cut and share floors; dust stays in the vault.
+DROP TABLE IF EXISTS z_escrow;
+CREATE TEMP TABLE z_escrow AS
+SELECT b.*, f.fee, finance.fn_team_split_plan(b.team_id, b.amount - f.fee) AS plan
+  FROM (
+    SELECT t.key, pg_temp.sid('t03:escrow:' || t.key) AS id, t.id AS ticket_id, t.stage_id, p.client_id, p.team_id, s.price AS amount,
+           finance.fn_client_fee_minor(s.price, 'USD') AS client_fee,
+           t.payment = 'released' AS released, t.funded_days, t.released_days,
+           (sum(s.price) OVER (PARTITION BY t.payment, p.client_id, p.team_id ORDER BY t.released_days DESC, t.key) - s.price)::bigint AS position
+      FROM z_ticket t
+      JOIN z_project p ON p.id = t.project_id
+      JOIN z_stage s ON s.id = t.stage_id
+     WHERE t.payment IN ('released', 'escrow_funded')
+  ) b
+ CROSS JOIN LATERAL (
+    SELECT CASE WHEN b.released THEN finance.fn_stage_fee_minor(b.amount, b.position, finance.fn_fee_terms(b.client_id, NULL, 'USD')) ELSE 0 END AS fee
+  ) f;
+
 INSERT INTO projects.tickets
     (id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description, text_description,
      status, priority, required_stages, tasks, due_date, workload_intensity, payment_status, unit_price_cents, total_amount_paid,
@@ -891,7 +912,7 @@ SELECT t.id, t.project_id, t.stage_id, t.assignee_id, t.slug, p.owner_id, t.titl
           FROM unnest(t.tasks) WITH ORDINALITY AS x(txt, n)),
        CASE WHEN t.status IN ('claimed', 'in_progress', 'in_review') THEN pg_temp.t3_ago(1 - s.due_in) END,
        t.intensity, t.payment::payment_status, s.price,
-       CASE WHEN t.payment = 'released' THEN s.price - (s.price * 500) / 10000 ELSE 0 END, t.n - 1,
+       COALESCE((SELECT e.amount - e.fee FROM z_escrow e WHERE e.ticket_id = t.id AND e.released), 0), t.n - 1,
        pg_temp.t3_ago(t.claimed_days), pg_temp.t3_ago(COALESCE(t.claimed_days + 2, 5)),
        pg_temp.t3_ago(COALESCE(t.released_days, least(t.claimed_days, 1), 5))
   FROM z_ticket t
@@ -934,28 +955,24 @@ ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
 -- #region Money: escrows, splits, sales, payouts, then every ledger written in one chronological pass
--- Every release runs the plan the live release runs, so vault, finder and member shares cannot drift
--- from finance.fn_split_team_payout. Every fee, cut and share floors (integer division), as
--- `platformFeeFor` and the SQL release do; dust stays in the vault.
-DROP TABLE IF EXISTS z_escrow;
-CREATE TEMP TABLE z_escrow AS
-SELECT t.key, pg_temp.sid('t03:escrow:' || t.key) AS id, t.id AS ticket_id, t.stage_id, p.client_id, p.team_id, s.price AS amount,
-       t.payment = 'released' AS released, t.funded_days, t.released_days,
-       (s.price * finance.fn_escrow_fee_bp(p.client_id, NULL)) / 10000 AS fee,
-       finance.fn_team_split_plan(p.team_id, s.price - (s.price * finance.fn_escrow_fee_bp(p.client_id, NULL)) / 10000) AS plan
-  FROM z_ticket t
-  JOIN z_project p ON p.id = t.project_id
-  JOIN z_stage s ON s.id = t.stage_id
- WHERE t.payment IN ('released', 'escrow_funded');
-
 INSERT INTO finance.escrows
-    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, platform_fee_cents,
+    (id, project_stage_id, ticket_id, payer_business_id, payee_type, payee_id, amount_cents, client_fee_cents,
+     platform_fee_cents, client_fee_earned_cents, released_cents, fee_position_minor,
      deadline_bonus_cents, currency, status, created_at, released_at)
-SELECT e.id, e.stage_id, e.ticket_id, e.client_id, 'team', e.team_id, e.amount, CASE WHEN e.released THEN e.fee ELSE 0 END,
+SELECT e.id, e.stage_id, e.ticket_id, e.client_id, 'team', e.team_id, e.amount, e.client_fee,
+       e.fee, CASE WHEN e.released THEN e.client_fee END, CASE WHEN e.released THEN e.amount END, CASE WHEN e.released THEN e.position END,
        0, 'USD', CASE WHEN e.released THEN 'released' ELSE 'held' END, pg_temp.t3_ago(e.funded_days),
        pg_temp.t3_ago(e.released_days)
   FROM z_escrow e
 ON CONFLICT (id) DO NOTHING;
+
+-- Where each client stands with each team: their next release starts its commission there.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT e.client_id, e.team_id, 'USD', sum(e.amount), max(pg_temp.t3_ago(e.released_days))
+  FROM z_escrow e
+ WHERE e.released
+ GROUP BY e.client_id, e.team_id
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
 
 -- shortcut: a persona's share is recorded here but not credited to their seeded wallet, which these
 -- snippets must not move; the target's is credited by populate_07_wallet.sql.
@@ -1007,7 +1024,8 @@ CREATE TEMP TABLE z_ledger
     (key text, wallet uuid, at timestamptz, direction text, amount bigint, reason text, ref_table text, ref_id uuid,
      fund finance.fund_state NOT NULL DEFAULT 'available');
 
--- The clients' money: opening deposits, a top-up, and an `escrow_hold` for each ticket they funded.
+-- The clients' money: opening deposits, a top-up, and an `escrow_hold` for each ticket they funded, the
+-- price and its service fee.
 INSERT INTO z_ledger
 SELECT 't03:topup:' || v.key, pg_temp.t3_vault('business', v.id), pg_temp.t3_ago(v.days), 'credit', v.amount, 'topup', 'payment_methods',
        pg_temp.sid('t03:funding:' || v.biz)
@@ -1018,7 +1036,7 @@ SELECT 't03:topup:' || v.key, pg_temp.t3_vault('business', v.id), pg_temp.t3_ago
   ) AS v(key, biz, id, days, amount);
 
 INSERT INTO z_ledger
-SELECT 't03:hold:' || e.key, pg_temp.t3_vault('business', e.client_id), pg_temp.t3_ago(e.funded_days), 'debit', e.amount, 'escrow_hold',
+SELECT 't03:hold:' || e.key, pg_temp.t3_vault('business', e.client_id), pg_temp.t3_ago(e.funded_days), 'debit', e.amount + e.client_fee, 'escrow_hold',
        'escrows', e.id, 'locked'
   FROM z_escrow e;
 

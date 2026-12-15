@@ -5,6 +5,7 @@ import {
 	ProjectWorkspaceSchema,
 	type WorkspaceViewer,
 } from "@projective/types/projects";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import type { ReadActor } from "../read-actor.ts";
 import { allProjects } from "./fixtures.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
@@ -85,6 +86,24 @@ test("prices and unpriced flags are the owner's alone", async () => {
 			assertEquals(s.needsPrice, false, `${w.slug}: a participant was shown ${s.name} as unpriced`);
 		}
 	}
+});
+
+test("the owner reads each stage at what it costs them, the service fee in it", async () => {
+	let priced = 0;
+	for (const w of await workspacesFor("owner")) {
+		const setup = await ProjectBackendService.setup(w.slug, ACTOR);
+		const agreed = new Map(
+			(setup.ok ? setup.data?.setup.stages ?? [] : []).map((s) => [s.name, s.unitPriceCents]),
+		);
+		for (const s of w.stages) {
+			const price = agreed.get(s.name);
+			if (!s.price || !price) continue;
+			priced++;
+			assertEquals(s.price.minor, buyerTotalFor(price, s.price.currency), `${w.slug}: ${s.name}`);
+			assert(s.price.minor > price, `${w.slug}: ${s.name} carries no service fee`);
+		}
+	}
+	assert(priced > 0, "no fixture prices a stage for its owner");
 });
 
 test("a participant sees ticket counts only on the stages they are seated on", async () => {

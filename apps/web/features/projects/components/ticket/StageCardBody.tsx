@@ -3,14 +3,13 @@ import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import {
 	type BoardStageRef,
-	formatTicketMoney,
 	LOCKED_INTENSITY_HINT,
 	stageIntensityLocked,
 	TICKET_INTENSITY_LABEL,
 	type TicketIntensity,
 } from "../../types/projects-types.ts";
 import type { TicketStageView } from "../../core/ticket-view.ts";
-import { formatDueDate, isOverdue } from "../../core/ticket-model.ts";
+import { formatDueDate, isOverdue, readerPriceLabel } from "../../core/ticket-model.ts";
 import { UserAvatarStack } from "@web/components/UserAvatar.tsx";
 
 /**
@@ -44,10 +43,14 @@ function Intensity(
 	);
 }
 
-function Cost(props: { cents: number | null; currency: string }): JSX.Element {
+function Cost(props: { cents: number | null; currency: string; payer: boolean }): JSX.Element {
 	return props.cents === null
 		? <span class="tkc-stage__cost tkc-stage__cost--none">No rate</span>
-		: <span class="tkc-stage__cost">{formatTicketMoney(props.cents, props.currency)}</span>;
+		: (
+			<span class="tkc-stage__cost">
+				{readerPriceLabel(props.cents, props.currency, props.payer)}
+			</span>
+		);
 }
 
 function Lock(props: { reason: string }): JSX.Element {
@@ -65,6 +68,8 @@ export interface IncludedStageBodyProps {
 	/** Whether the Meta line names the step — off inside a parallel step, whose label names it. */
 	showStep: boolean;
 	currency: string;
+	/** Whether the reader pays for the stage, so its price carries the service fee. */
+	payer: boolean;
 	/** Why the stage is locked, or `null`. */
 	lock: string | null;
 }
@@ -132,7 +137,7 @@ export function IncludedStageBody(props: IncludedStageBodyProps): JSX.Element {
 						)
 						: null}
 					<Tooltip content={capacity}>
-						<Cost cents={costCents} currency={props.currency} />
+						<Cost cents={costCents} currency={props.currency} payer={props.payer} />
 					</Tooltip>
 				</div>
 			</div>
@@ -146,6 +151,8 @@ export interface AvailableStageBodyProps {
 	intensity: TicketIntensity;
 	costCents: number | null;
 	currency: string;
+	/** Whether the reader pays for the stage, so its price carries the service fee. */
+	payer: boolean;
 }
 
 /** A project stage the ticket does not run through yet. */
@@ -162,7 +169,7 @@ export function AvailableStageBody(props: AvailableStageBodyProps): JSX.Element 
 					<Intensity stage={props.stage} intensity={props.intensity} />
 				</p>
 				<div class="tkc-stage__end">
-					<Cost cents={props.costCents} currency={props.currency} />
+					<Cost cents={props.costCents} currency={props.currency} payer={props.payer} />
 				</div>
 			</div>
 		</>

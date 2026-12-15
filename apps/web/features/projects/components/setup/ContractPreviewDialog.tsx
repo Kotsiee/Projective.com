@@ -93,16 +93,35 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 											{stage.position}. {stage.name || `Untitled stage ${stage.position}`}
 										</span>
 										<span class="psu-terms__stage-price">
-											{stage.priceCents === null ? "Not priced yet" : (
+											{stage.buyerCents === null ? "Not priced yet" : (
 												<MoneyView
-													minor={stage.priceCents}
+													minor={stage.buyerCents}
 													currency={money.currency}
 													exact
 													size="body"
 												/>
 											)}
 										</span>
-										<span class="psu-terms__stage-meta">{fundingLine(stage)}</span>
+										<span class="psu-terms__stage-meta">
+											{fundingLine(stage)}
+											{stage.clientFeeCents !== null && stage.clientFeeCents > 0
+												? (
+													<>
+														{" · includes "}
+														<MoneyView
+															minor={stage.clientFeeCents}
+															currency={money.currency}
+															exact
+															size="micro"
+														/>{" "}
+														service fee
+													</>
+												)
+												: null}
+										</span>
+										{stage.belowMinimum && (
+											<span class="psu-terms__stage-meta">{stage.belowMinimum}</span>
+										)}
 									</li>
 								))}
 							</ol>
@@ -112,11 +131,11 @@ export function ContractPreviewDialog({ open, setup }: ContractPreviewDialogProp
 				<section class="psu-terms__part">
 					<h3 class="psu-terms__heading">Payment</h3>
 					<p class="psu-terms__text">
-						You fund each stage's price into escrow with nothing added, and no stage starts until
-						its money is held. When its work is approved, the payee is released the price less the
+						You fund each stage's price into escrow with a service fee of {summary.serviceFeeRule},
 						{" "}
-						{summary.feeLabel}{" "}
-						stage-completion fee. Work you neither approve nor send back for changes is approved
+						and no stage starts until its money is held. When its work is approved, the payee is
+						released the price less their commission:{" "}
+						{summary.commission}. Work you neither approve nor send back for changes is approved
 						automatically {summary.autoApproveDays} days after it is submitted.
 					</p>
 				</section>

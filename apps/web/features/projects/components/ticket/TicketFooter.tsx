@@ -34,15 +34,20 @@ export function TicketFooter(props: TicketFooterProps): JSX.Element {
 						<span class="tkv-money__v" data-unpriced={money.totalLabel ? undefined : "true"}>
 							{money.totalLabel ?? "Not priced"}
 						</span>
+						{money.serviceFeeLabel
+							? <span class="tkv-money__fee">includes {money.serviceFeeLabel} service fee</span>
+							: null}
 					</span>
-					{props.creating ? null : (
-						<Tooltip content="Released to the freelancer and paid in platform fees. Escrow held against unaccepted work is not spent.">
-							<span class="tkv-money__fig" data-role="spent" tabIndex={0}>
-								<span class="tkv-money__k">Spent</span>
-								<span class="tkv-money__v">{money.spentLabel}</span>
-							</span>
-						</Tooltip>
-					)}
+					{props.creating
+						? null
+						: (
+							<Tooltip content="Paid out for accepted work, the fees on it included. Escrow held against unaccepted work is not spent.">
+								<span class="tkv-money__fig" data-role="spent" tabIndex={0}>
+									<span class="tkv-money__k">Spent</span>
+									<span class="tkv-money__v">{money.spentLabel}</span>
+								</span>
+							</Tooltip>
+						)}
 				</div>
 
 				<ul class="tkv-metrics" aria-label="Ticket summary">

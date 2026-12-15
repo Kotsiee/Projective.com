@@ -41,13 +41,13 @@ function stakesOf(segments: readonly SplitSegment[]): DemoStakes {
 
 // #region Live
 /**
- * The live demo: the approved stage and its fee, the split's two examples ("Example even split",
+ * The live demo: the approved stage and its commission, the split's two examples ("Example even split",
  * "Custom split") beside the vault's fixed line, the product's `SplitBar` over the members' stakes
  * (drag a divider, or focus it and use the arrow keys — the bar keeps the stakes whole), and the
  * ledger, to the penny. The radios apply an example; dragging makes the split custom, as the
  * product reads a split. On arrival the payment settles into its rows once.
  */
-function LiveTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
+function LiveTeamPay({ fees, resetSignal, announce }: DemoProps): JSX.Element {
 	const stakes = useSignal<DemoStakes>(evenSplitOf());
 	/** The custom split the visitor last made, so "Custom split" comes back to it. */
 	const custom = useSignal<DemoStakes>(customSplitOf());
@@ -55,7 +55,7 @@ function LiveTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 	const arrival = useSignal(0);
 	const firstReset = useRef(resetSignal);
 
-	const view = useComputed(() => teamPayView(stakes.value, feeBp));
+	const view = useComputed(() => teamPayView(stakes.value, fees));
 	const segments = useComputed(() => segmentsOf(stakes.value));
 
 	useEffect(() => {
@@ -81,8 +81,8 @@ function LiveTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
 	return (
 		<div class="lp-split" data-mode="live" key={arrival.value}>
 			<div class="lp-split__top">
-				<p class="lp-split__lead">{approvedStageLine(feeBp)}</p>
-				<Release view={current} feeBp={feeBp} />
+				<p class="lp-split__lead">{approvedStageLine(fees)}</p>
+				<Release view={current} />
 			</div>
 
 			<div class="lp-split__controls">
@@ -140,8 +140,8 @@ function LiveTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
  * words, then a still of the bar and the ledger as far as the frames have told it, and Previous step /
  * Next step. The still's bar is the product's `SplitBar`, held inert: a picture, not a control.
  */
-function FrameTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element {
-	const frames = teamPayFrames(feeBp);
+function FrameTeamPay({ fees, resetSignal, announce }: DemoProps): JSX.Element {
+	const frames = teamPayFrames(fees);
 	const index = useSignal(0);
 	const firstReset = useRef(resetSignal);
 
@@ -159,7 +159,7 @@ function FrameTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 	};
 
 	const frame = frames[index.value];
-	const view = teamPayView(frame.stakes, feeBp);
+	const view = teamPayView(frame.stakes, fees);
 	const first = index.value === 0;
 	const last = index.value === frames.length - 1;
 	return (
@@ -171,7 +171,7 @@ function FrameTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 				</div>
 			</div>
 			<div class="lp-demo-frames__picture">
-				<Release view={view} feeBp={feeBp} />
+				<Release view={view} />
 				<p class="lp-split__fixed">{TEAM_PAY_COPY.vaultLine}</p>
 				{reached(frame.phase, "shares")
 					? (
@@ -214,7 +214,7 @@ function FrameTeamPay({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 /**
  * TeamPayDemo — the demo stage's Team pay tab (`?demo=splits`; `flows/LANDING.md` §2.3 "demo viewport
  * · ?demo=splits", §4.4, §6 V5). A £2,000 stage reaching a three-person team through
- * `split-model.ts`, the mirror of `finance.fn_team_split_plan`: the fee comes off, then the vault's
+ * `split-model.ts`, the mirror of `finance.fn_team_split_plan`: the commission comes off, then the vault's
  * fixed 10%, then each member's agreed share, to the penny, with any spare penny to the vault. Live
  * when motion is allowed; the labelled frames under either reduced-motion channel. Example only: it
  * never fetches and never writes. Loaded by the demo host's `import()`; never under `islands/`.

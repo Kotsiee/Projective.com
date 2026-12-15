@@ -23,6 +23,7 @@ import {
 	PlanEntitlementSchema,
 } from "./entitlements.ts";
 import {
+	ClientSellerTotalSchema,
 	ContributionAgreementSchema,
 	EscrowSchema,
 	FxConversionQuoteSchema,
@@ -92,6 +93,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.fx_quotes": { schema: FxConversionQuoteSchema },
 	"finance.fx_conversions": { schema: FxConversionSchema },
 	"finance.escrows": { schema: EscrowSchema },
+	"finance.client_seller_totals": { schema: ClientSellerTotalSchema },
 	"finance.payout_accounts": { schema: PayoutAccountSchema },
 	"finance.invoices": { schema: InvoiceSchema },
 	"finance.plans": { schema: PlanSchema },

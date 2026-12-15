@@ -315,7 +315,7 @@ export function CheckoutLine(props: CheckoutLineProps): JSX.Element {
 					</a>
 
 					<span class="cko-line__price">
-						<Amount value={item.lineTotal} />
+						<Amount value={item.buyerTotal} />
 						{item.originalPrice && (
 							<span class="cko-line__was">
 								<span class="ui-visually-hidden">Was</span>
@@ -340,7 +340,17 @@ export function CheckoutLine(props: CheckoutLineProps): JSX.Element {
 							</a>
 						</>
 					)}
-					{item.quantity > 1 && (
+					{item.clientFee.minor > 0 && (
+						<>
+							<span class="cko-line__dot" aria-hidden="true">·</span>
+							<span class="cko-line__qty">
+								Includes{" "}
+								<Amount value={item.clientFee} size="micro" tone="muted" hideOrigin hideNote />{" "}
+								service fee
+							</span>
+						</>
+					)}
+					{item.quantity > 1 && item.clientFee.minor === 0 && (
 						<>
 							<span class="cko-line__dot" aria-hidden="true">·</span>
 							<span class="cko-line__qty">

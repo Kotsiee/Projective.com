@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import {
 	chargeWitness,
 	conversionBreakdownLines,
+	feeInCharge,
 	fxBreakdownLines,
 	listedReference,
 	settlementEstimate,
@@ -58,34 +59,34 @@ const CONVERSION: CheckoutFxQuote = {
 	fromCurrency: "GBP",
 	toCurrency: "EUR",
 	principal: money(7_692, "GBP", "£76.92"),
-	margin: money(115, "GBP", "£1.15"),
-	marginBp: 150,
+	margin: money(192, "GBP", "£1.92"),
+	marginBp: 250,
 	midRate: 1.17,
 	rateLabel: "1 GBP = 1.17 EUR",
-	marginLabel: "1.5% conversion margin",
+	marginLabel: "2.5% conversion fee",
 	asOf: "2026-08-01T00:00:00.000Z",
 	asOfLabel: "1 Aug 2026 00:00 UTC",
 	expiresAt: "2026-11-16T10:30:00.000Z",
 };
 
-const CHARGE: BuyerCharge = { ...money(7_807, "GBP", "£78.07"), quote: CONVERSION };
+const CHARGE: BuyerCharge = { ...money(7_884, "GBP", "£78.84"), quote: CONVERSION };
 const LISTED = money(9_000, "EUR", "€90.00");
 
 test("#435: a charge converted into the buyer's currency states the listing, the rate and the margin, not the bank caveat", () => {
 	assertEquals(conversionBreakdownLines(CHARGE, LISTED, CONVERSION), [
-		"Charged in GBP: £78.07",
+		"Charged in GBP: £78.84",
 		"Listed at €90.00 EUR",
 		"Rate: 1 GBP = 1.17 EUR (locked 1 Aug 2026 00:00 UTC)",
-		"1.5% conversion margin: £1.15",
+		"2.5% conversion fee: £1.92",
 	]);
 	assertEquals(
 		conversionBreakdownLines(CHARGE, LISTED, {
 			...CONVERSION,
 			marginBp: 0,
-			marginLabel: "No conversion margin",
+			marginLabel: "No conversion fee",
 		})
 			.at(-1),
-		"No conversion margin",
+		"No conversion fee",
 	);
 });
 
@@ -97,16 +98,33 @@ test("#730: a previewed rate says it is fixed when the buyer pays, never that it
 });
 
 test("#435/#730: the listed reference and the write's witness come from the session; no quote id travels", () => {
-	const session = { buyerCharge: CHARGE, originTotals: { currency: "EUR", total: LISTED } };
-	assertEquals(listedReference(session), { value: LISTED, rateLabel: "1 GBP = 1.17 EUR" });
-	assertEquals(chargeWitness(session), { expectedCharge: { minor: 7_807, currency: "GBP" } });
-	const plain = {
-		buyerCharge: { ...LISTED, quote: null },
-		originTotals: { currency: "EUR", total: LISTED },
+	const originTotals = {
+		currency: "EUR",
+		total: LISTED,
+		clientFee: { minor: 304, currency: "EUR", display: "€3.04", origin: null },
 	};
+	const session = { buyerCharge: CHARGE, originTotals };
+	assertEquals(listedReference(session), { value: LISTED, rateLabel: "1 GBP = 1.17 EUR" });
+	assertEquals(chargeWitness(session), { expectedCharge: { minor: 7_884, currency: "GBP" } });
+	const plain = { buyerCharge: { ...LISTED, quote: null }, originTotals };
 	assertEquals(listedReference(plain), null);
 	assertEquals(chargeWitness(plain), { expectedCharge: { minor: 9_000, currency: "EUR" } });
 	assertEquals(chargeWitness({ buyerCharge: null }), { expectedCharge: null });
+});
+
+test("#764: the fee beside a charge reads in the charge's own currency, or stays an estimate", () => {
+	const usd = (minor: number, display: string): MoneyView => ({
+		minor,
+		currency: "USD",
+		display,
+		origin: null,
+	});
+	const charge = { ...usd(82_800, "US$828.00"), quote: null };
+	const originTotals = { currency: "USD", total: charge, clientFee: usd(2_800, "US$28.00") };
+	assertEquals(feeInCharge({ buyerCharge: charge, originTotals }), originTotals.clientFee);
+	// Charged through a conversion quote, or with no single charge, only the estimate exists.
+	assertEquals(feeInCharge({ buyerCharge: CHARGE, originTotals }), null);
+	assertEquals(feeInCharge({ buyerCharge: null, originTotals: null }), null);
 });
 
 test("a converted settlement marks its figures with the oldest rate's date, stale when it is", () => {

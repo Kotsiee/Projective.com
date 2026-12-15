@@ -1417,9 +1417,10 @@ BEGIN
     END IF;
 END $$;
 
--- The SQL of each money-in door, against a wallet.
+-- The SQL of each money-in door, against a wallet. A card payment is at least 20.00 GBP / 25.00 USD, so
+-- what decides each door is the business's status, never the amount.
 CREATE FUNCTION pg_temp.sql_begin(p_wallet uuid, p_key text) RETURNS text LANGUAGE sql AS $$
-    SELECT format('SELECT finance.begin_card_payment(%L, %L::uuid, NULL, NULL, 1500, %L, %L)',
+    SELECT format('SELECT finance.begin_card_payment(%L, %L::uuid, NULL, NULL, 2500, %L, %L)',
                   'wallet_topup', p_wallet, (SELECT currency FROM finance.wallets WHERE id = p_wallet), p_key);
 $$;
 CREATE FUNCTION pg_temp.sql_transfer(p_key text) RETURNS text LANGUAGE sql AS $$

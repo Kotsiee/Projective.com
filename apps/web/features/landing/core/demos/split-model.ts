@@ -17,14 +17,15 @@
  *     it: `vault_total = vault + (pool − paid)` (`:157-167`). So the plan always adds up to the
  *     payout, to the penny (N4).
  *
- * The payout the team splits is the stage's release, `amount − fee` (`:742-745`, through
- * `releaseSplit`); the even split is the product's `evenSplit` (`packages/backend/services/
+ * The payout the team splits is the stage's release to a team new to this client, its price less the
+ * commission (through `releaseSplit`); the even split is the product's `evenSplit` (`packages/backend/services/
  * workspace/mappers.ts:1014-1030`: `floor(10000 / n)` each, the spare basis points on the owner).
  * The vault rate is a fixed fixture fact (10%, as the seeded teams keep, N2), never a control: the
  * product shows it read-only and saves stakes only (`PayoutPolicyScreen.island.tsx`).
  */
 import type { SplitRuleType } from "@projective/types/finance";
-import { CLEARS_IN_DAYS, feeRate, money, price, releaseSplit } from "./payments-model.ts";
+import type { PublicFees } from "@projective/types/marketing";
+import { CLEARS_IN_DAYS, money, price, releaseSplit } from "./payments-model.ts";
 
 // #region The plan — fn_team_split_plan, mirrored
 /** The team's active split rule (`finance.split_rules`); `null` when the team has none. */
@@ -233,15 +234,17 @@ export interface TeamPayRow {
 	/** The share as the row writes it (`33.34%`, `50%`). */
 	pct: string;
 	bp: number;
-	/** `null` while the fee, and so every amount, is unknown (§4). */
+	/** `null` while the schedule, and so every amount, is unknown (§4). */
 	amountMinor: number | null;
 }
 
 /** The whole picture at one split. */
 export interface TeamPayView {
+	/** The stage's price: the team's side, without the client's service fee. */
 	stageMinor: number;
+	/** The commission on it; `null` while the schedule is unknown. */
 	feeMinor: number | null;
-	/** What the team receives, before its split; `null` while the fee is unknown. */
+	/** What the team receives, before its split; `null` while the schedule is unknown. */
 	payoutMinor: number | null;
 	plan: TeamSplitPlan | null;
 	/** One row per member, in the fixture's order. */
@@ -264,10 +267,10 @@ export function sharePercent(bp: number): string {
 /** The picture at `stakes`. */
 export function teamPayView(
 	stakes: DemoStakes,
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: TeamPayFixture = TEAM_PAY_FIXTURE,
 ): TeamPayView {
-	const release = feeBp === null ? null : releaseSplit(fixture.stageMinor, feeBp);
+	const release = fees === null ? null : releaseSplit(fixture.stageMinor, fees);
 	const plan = release === null ? null : teamSplitPlan(
 		release.payoutMinor,
 		fixture.rule,
@@ -323,13 +326,9 @@ export const TEAM_PAY_COPY = {
 	splitGroup: "How the team's pay splits",
 	/** The release's figures, in the pricing calculator's own labels (§4.9). */
 	stagePrice: "Stage price",
+	commission: "Projective commission",
 	teamReceives: "The team receives",
 } as const;
-
-/** The fee's label, as the pricing calculator writes it (§4.9): "Projective fee (5%)". */
-export function feeLabel(feeBp: number): string {
-	return `Projective fee (${feeRate(feeBp)})`;
-}
 
 /** "three" for 3: the frames say how many ways the pool splits. */
 function waysWord(count: number): string {
@@ -352,15 +351,17 @@ export function rowText(row: TeamPayRow, currency = TEAM_PAY_FIXTURE.currency): 
 	].join(" · ");
 }
 
-/** The approved line (frame 1): "A £2,000 stage is approved. The {platformFee} fee leaves {net}." — without the fee, its first sentence. */
+/** The approved line (frame 1): "A £2,000 stage is approved. Projective's {commission} commission leaves {net}." — without the schedule, its first sentence. */
 export function approvedStageLine(
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: TeamPayFixture = TEAM_PAY_FIXTURE,
 ): string {
 	const head = `A ${price(fixture.stageMinor, fixture.currency)} stage is approved.`;
-	if (feeBp === null) return head;
-	const { payoutMinor } = releaseSplit(fixture.stageMinor, feeBp);
-	return `${head} The ${feeRate(feeBp)} fee leaves ${money(payoutMinor, fixture.currency)}.`;
+	if (fees === null) return head;
+	const { feeMinor, payoutMinor } = releaseSplit(fixture.stageMinor, fees);
+	return `${head} Projective's ${money(feeMinor, fixture.currency)} commission leaves ${
+		money(payoutMinor, fixture.currency)
+	}.`;
 }
 
 /** Which part of the picture a frame shows: the release, then the vault's cut, the shares, the dust, custom shares, clearing. */
@@ -373,14 +374,14 @@ export interface TeamPayFrame {
 	stakes: DemoStakes;
 }
 
-/** The frame-mode sequence, verbatim, with the fee's figures resolved or dropped (§4). */
+/** The frame-mode sequence, verbatim, with the schedule's figures resolved or dropped (§4). */
 export function teamPayFrames(
-	feeBp: number | null,
+	fees: PublicFees | null,
 	fixture: TeamPayFixture = TEAM_PAY_FIXTURE,
 ): TeamPayFrame[] {
 	const even = evenSplitOf(fixture);
 	const custom = customSplitOf(fixture);
-	const evenView = teamPayView(even, feeBp, fixture);
+	const evenView = teamPayView(even, fees, fixture);
 	const known = evenView.plan !== null;
 	const shares = (view: TeamPayView) =>
 		listOf(view.members.map((row) => money(row.amountMinor ?? 0, fixture.currency)));
@@ -388,7 +389,7 @@ export function teamPayFrames(
 	const ways = waysWord(fixture.members.length);
 	const vaultPct = sharePercent(fixture.rule.vaultBp ?? 0);
 	return [
-		{ lines: [approvedStageLine(feeBp, fixture)], phase: "approved", stakes: even },
+		{ lines: [approvedStageLine(fees, fixture)], phase: "approved", stakes: even },
 		{
 			lines: [
 				known

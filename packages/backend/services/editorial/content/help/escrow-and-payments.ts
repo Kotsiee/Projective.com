@@ -83,7 +83,9 @@ const whatIsEscrow = helpArticle({
 /**
  * Funding a stage. Grounded in PRODUCT_SPEC §Escrow Lifecycle for Tickets → Prepaid escrow
  * (Decision #197), §Purchase Methods (Buy Now funds one ticket — Decision #166) and the unclaimed
- * prepaid refund on approval (Decision #213). UI read from `FundStageDialog` (`From wallet · By card`).
+ * prepaid refund on approval (Decision #213), and finance-model.md §1.1 and §1.4 for the service fee in the
+ * total, the £5 stage minimum and the £20 card minimum (Decision #764). UI read from `FundStageDialog`
+ * (`From wallet · By card`).
  */
 const howStageFundingWorks = helpArticle({
 	slug: "how-stage-funding-works",
@@ -96,6 +98,7 @@ const howStageFundingWorks = helpArticle({
 	startHere: ["client", "business"],
 	faq: { rank: 2, question: "When do I pay, and for what?" },
 	related: ["what-is-escrow", "needs-funding", "paying-by-card-and-currencies"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "fund-a-stage",
@@ -106,7 +109,7 @@ const howStageFundingWorks = helpArticle({
 					content: [
 						"On a stage's board, a line tells you how many tickets need money to start and how much. Choose ",
 						{ type: "strong", text: "Fund stage" },
-						" to pay for every ticket in it that nobody has paid for yet. You can fund a stage while it is open, assigned or already in progress.",
+						" to pay for every ticket in it that nobody has paid for yet. The total has Projective's service fee in it, and the fee is written out on its own line. You can fund a stage while it is open, assigned or already in progress.",
 					],
 				},
 				{
@@ -122,13 +125,13 @@ const howStageFundingWorks = helpArticle({
 					type: "list",
 					items: [
 						"From wallet — offered when your wallet's available balance covers the stage.",
-						"By card — always offered. The card payment arrives in your wallet and is held from there.",
+						"By card — always offered. The card payment arrives in your wallet and is held from there. The smallest card payment is £20; anything the stage doesn't need stays in your wallet.",
 					],
 				},
 				{
 					type: "p",
 					content:
-						"Every ticket in the stage needs a price first. If one doesn't have one, the dialog says so and nothing is charged.",
+						"Every ticket in the stage needs a price first, of at least £5. If one doesn't have one, the dialog says so and nothing is charged.",
 				},
 			],
 		},
@@ -160,7 +163,7 @@ const howStageFundingWorks = helpArticle({
 						{
 							type: "p",
 							content:
-								"If a prepaid ticket is completed, removed or cancelled without anyone claiming it — or you approve the stage while it is still unclaimed — its money is refunded to you in full. Prepaid escrow is never paid to nobody.",
+								"If a prepaid ticket is completed, removed or cancelled without anyone claiming it — or you approve the stage while it is still unclaimed — its money is refunded to you in full, service fee included. Prepaid escrow is never paid to nobody.",
 						},
 					],
 				},
@@ -170,55 +173,104 @@ const howStageFundingWorks = helpArticle({
 });
 
 /**
- * Fees. Grounded in finance-model.md §1.1 (5%; processing absorbed), §16.4 (the payer's
- * effective rate; negotiated enterprise rates; truncated rounding — Decision #187) and the release
- * code (`finance.fn_release_ticket_escrow`: the fee is on the escrowed amount, a deadline bonus is
- * paid on top). Card processing is absorbed by Projective (Decision #531 (A)); no contribution is
- * offered (`processingOfferFor`, `live-buyer.ts`).
+ * Fees. Grounded in finance-model.md §1.1 and §1.2 (Decision #764: the commission per client in brackets,
+ * the client's service fee and its cap, 8% on product sales, the minimums), §16.4 (negotiated rates;
+ * truncated rounding — Decision #187) and the release code (`finance.fn_stage_fee_minor`,
+ * `finance.fn_client_fee_minor`: a deadline bonus carries no fee). Card processing is absorbed by
+ * Projective (Decision #531 (A)); no contribution is offered (`processingOfferFor`, `live-buyer.ts`).
  */
 const fees = helpArticle({
 	slug: "fees",
 	category: "escrow-and-payments",
 	position: 2,
-	title: "Fees: the 5% service fee and card processing",
+	title: "Fees: the service fee, the commission and card processing",
 	summary:
-		"Projective keeps a 5% service fee from each payment when its escrow is released to the freelancer; clients pay the listed price, and Projective pays the card processing itself.",
+		"Clients pay a service fee of 3.5%, up to £50 a stage, already in the price they are shown. Freelancers and teams pay a commission of 12% on the first £1,000 a client pays them, 10% from there to £4,000 and 8% above that. Projective pays the card processing itself.",
 	roles: ["client", "freelancer", "team", "business"],
 	faq: { rank: 3, question: "What does Projective charge?" },
 	related: ["what-is-escrow", "the-7-day-pending-window", "paying-by-card-and-currencies"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "the-service-fee",
-			heading: "The 5% service fee",
+			heading: "What the client pays",
 			body: [
 				{
 					type: "p",
 					content:
-						"When escrow is released, 5% of the released amount is kept as Projective's service fee and the rest goes to the freelancer or team. It pays for holding the money, running payments and handling disputes.",
+						"A client pays the stage's price and a service fee of 3.5% of it, up to £50 a stage. Every price a client is shown already has the fee in it, with the fee written out beside it, so nothing is added at checkout. It pays for holding the money, running payments and handling disputes.",
+				},
+			],
+		},
+		{
+			id: "the-commission",
+			heading: "What the freelancer or team pays",
+			body: [
+				{
+					type: "p",
+					content:
+						"When escrow is released, Projective takes a commission out of the stage's price and the rest goes to the freelancer or team. The rate depends on how much that client has already paid them, so it falls as they keep working together.",
 				},
 				{
 					type: "table",
-					caption: "A £1,000 stage, approved",
+					caption: "The commission, counted for each client on their own",
+					head: ["What the client has paid them", "Commission"],
+					rowHeaders: true,
+					rows: [
+						["The first £1,000", "12%"],
+						["From £1,000 to £4,000", "10%"],
+						["Above £4,000", "8%"],
+					],
+				},
+				{
+					type: "table",
+					caption: "A £1,000 stage, the first between a client and a freelancer",
 					head: ["Step", "Amount"],
 					rowHeaders: true,
 					rows: [
-						["The client pays into escrow", "£1,000.00"],
-						["Service fee (5%)", "£50.00"],
-						["The freelancer receives", "£950.00"],
+						["The stage's price", "£1,000.00"],
+						["Service fee (3.5%)", "£35.00"],
+						["The client pays into escrow", "£1,035.00"],
+						["Commission (12%)", "£120.00"],
+						["The freelancer receives", "£880.00"],
+					],
+				},
+				{
+					type: "table",
+					caption: "Three £2,000 stages, one after another, for the same client",
+					head: ["Stage", "The client pays", "Commission", "The freelancer receives"],
+					rowHeaders: true,
+					rows: [
+						["First", "£2,050.00", "£220.00", "£1,780.00"],
+						["Second", "£2,050.00", "£200.00", "£1,800.00"],
+						["Third", "£2,050.00", "£160.00", "£1,840.00"],
 					],
 				},
 				{
 					type: "list",
 					items: [
-						"The fee is worked out in whole pennies and rounded down, so it is never more than 5%.",
+						"The commission is at least £1 a stage, and every fee is worked out in whole pennies and rounded down.",
 						...(DEADLINE_BONUS_FUNDED
 							? [
 								"A deadline bonus is held with the escrow and paid on top of it, with no fee taken from it, when the work the client approves was sent by its due date. Otherwise it goes back to the client in full.",
 							]
 							: []),
-						"In a Fair Exit, the fee is charged only on the share the freelancer earned; the refunded part comes back to the client without a fee.",
-						"Your plan never changes the fee. Only an approved volume contract with an enterprise or business can.",
+						"In a Fair Exit, the commission is charged only on the share the freelancer earned. The rest of the price comes back to the client, with the service fee on that part.",
+						"When a stage is refunded in full, nobody pays a fee: the client gets back everything they paid.",
+						"No plan lowers either fee, and neither does your Standing. Only a volume contract agreed with an enterprise or business changes the commission.",
+						"In another currency, the brackets, the £50 and the £1 are round figures worth about the same.",
 					],
+				},
+			],
+		},
+		{
+			id: "product-sales",
+			heading: "Digital products",
+			body: [
+				{
+					type: "p",
+					content:
+						"A digital product has no service fee: the buyer pays the listed price. Projective takes a commission of 8% of the sale from the seller, and at least £1.",
 				},
 			],
 		},
@@ -229,7 +281,7 @@ const fees = helpArticle({
 				{
 					type: "p",
 					content:
-						"Card networks charge to process a card payment. Projective pays that cost itself: it is never added to what a client pays or taken from what a freelancer receives, so the 5% is all Projective charges.",
+						"Card networks charge to process a card payment. Projective pays that cost itself: it is never added to what a client pays or taken from what a freelancer receives. Withdrawing your earnings has no fee either.",
 				},
 			],
 		},
@@ -312,7 +364,7 @@ const needsFunding = helpArticle({
  * #126; the seller's currency shown beside the buyer's and express wallets for individuals, Decision
  * #153; a payment that can no longer complete stays in the wallet, Decision #200; a business pays only
  * from its wallet or its own card and a short pool is refused with Contribute, Decision #230 (c)) and
- * §6 Global Multi-Currency.
+ * §6 Global Multi-Currency; finance-model.md §1.4 (the £20 card minimum, 2.5% on a conversion, Decision #764).
  */
 const payingByCardAndCurrencies = helpArticle({
 	slug: "paying-by-card-and-currencies",
@@ -323,6 +375,7 @@ const payingByCardAndCurrencies = helpArticle({
 		"Individuals can pay by card with no ID checks or setup; you're charged in the currency the seller priced in, with your own currency shown beside it, and a payment that can't complete is kept in your wallet.",
 	roles: ["client", "business"],
 	related: ["how-stage-funding-works", "fees", "business-wallet-and-spending-limits"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "pay-by-card",
@@ -337,6 +390,11 @@ const payingByCardAndCurrencies = helpArticle({
 					type: "p",
 					content:
 						"Behind the scenes a card payment is paid into a wallet Projective opens for you, and the purchase is paid from there — so card and wallet payments are one record. If what you paid for can no longer go ahead (the price changed, or the stage moved on), the money stays in your wallet and you're told why. A payment that arrives is never lost.",
+				},
+				{
+					type: "p",
+					content:
+						"The smallest card payment is £20. If what you're buying costs less, your card is charged £20 and the rest stays in your wallet for next time.",
 				},
 			],
 		},
@@ -353,6 +411,11 @@ const payingByCardAndCurrencies = helpArticle({
 					type: "p",
 					content:
 						"The rate is captured at the moment money is committed, so a settled amount never drifts with the market afterwards.",
+				},
+				{
+					type: "p",
+					content:
+						"Projective charges for a conversion only when it makes one: 2.5%, shown before you confirm. Paying in the currency something is priced in has no conversion fee.",
 				},
 			],
 		},

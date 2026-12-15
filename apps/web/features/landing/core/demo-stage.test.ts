@@ -2,8 +2,8 @@
  * demo-stage.test — the demo stage's URL state and words (`flows/LANDING.md` §2.1 note 11, §4.4):
  * `?demo=` ⇄ the open tab both ways (an unknown or missing value opens the Work board), the address
  * a tab writes keeping the rest of the URL, the same-page links the host takes over, the tablist's
- * roving keys, the fee as the copy prints it, and the §4.4 words — captions under 15 words, every
- * fee clause dropped when the fee is unknown.
+ * roving keys, and the §4.4 words — captions under 15 words, descriptions that name who pays what and
+ * never a rate.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import {
@@ -17,7 +17,6 @@ import {
 	demoHref,
 	isDemoId,
 	parseDemoId,
-	platformFeeLabel,
 	samePageDemoLink,
 	tabFocusTarget,
 	urlWithDemo,
@@ -108,14 +107,6 @@ test("roving focus: arrows wrap, Home and End jump, other keys are not the tabli
 // #endregion
 
 // #region Words
-test("the fee prints from basis points with no trailing zeros", () => {
-	assertEquals(platformFeeLabel(500), "5%");
-	assertEquals(platformFeeLabel(250), "2.5%");
-	assertEquals(platformFeeLabel(125), "1.25%");
-	assertEquals(platformFeeLabel(1000), "10%");
-	assertEquals(platformFeeLabel(0), "0%");
-});
-
 test("the stage's words are §4.4's, and every caption is under 15 words", () => {
 	assertEquals(DEMO_STAGE_COPY.eyebrow, "See it work");
 	assertEquals(DEMO_STAGE_COPY.title, "See a project run, step by step.");
@@ -137,25 +128,23 @@ test("the stage's words are §4.4's, and every caption is under 15 words", () =>
 	}
 });
 
-test("descriptions name the server's fee, and drop every fee clause without one", () => {
+test("descriptions say who pays what, and never a rate", () => {
 	assertEquals(
-		demoDescription("payments", 500),
-		"Follow a £5,000 project in three stages. Each stage's money is held safely before work starts. When you approve, the team is paid, minus the 5% fee.",
+		demoDescription("payments"),
+		"Follow a project in three stages. Each stage's money is held safely before work starts. When you approve, the team is paid, minus Projective's commission.",
 	);
-	assert(demoDescription("payments", 250).endsWith("minus the 2.5% fee."));
+	assert(demoDescription("board").includes("the prices on it include our service fee."));
 	assert(
-		demoDescription("splits", 500).includes("The 5% fee comes off, then the team's vault share."),
+		demoDescription("splits").includes(
+			"Projective's commission comes off, then the team's vault share.",
+		),
 	);
 	for (const id of DEMO_IDS) {
-		const text = demoDescription(id, null);
-		assertFalse(/fee|%/.test(text), `${id}: ${text}`);
+		const text = demoDescription(id);
+		assertFalse(/%/.test(text), `${id}: ${text}`);
 		const sentences = text.split(/(?<=[.?])\s+/).length;
 		assert(sentences >= 2 && sentences <= 3, `${id}: ${sentences} sentences`);
 	}
-	assertEquals(
-		demoDescription("payments", null),
-		"Follow a £5,000 project in three stages. Each stage's money is held safely before work starts. When you approve, the team is paid.",
-	);
 });
 
 test("no page copy uses a banned word or the absolutes #281 forbids", () => {
@@ -166,8 +155,7 @@ test("no page copy uses a banned word or the absolutes #281 forbids", () => {
 		...DEMO_IDS.flatMap((id) => [
 			DEMO_TABS[id].label,
 			DEMO_TABS[id].caption,
-			demoDescription(id, 500),
-			demoDescription(id, null),
+			demoDescription(id),
 		]),
 	];
 	for (const line of copy) assertFalse(banned.test(line), line);

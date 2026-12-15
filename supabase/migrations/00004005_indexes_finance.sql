@@ -35,6 +35,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_escrows_session_event ON finance.escrows (s
 CREATE INDEX IF NOT EXISTS idx_escrows_payer_business ON finance.escrows (payer_business_id);
 CREATE INDEX IF NOT EXISTS idx_escrows_payer_user ON finance.escrows (payer_user_id) WHERE payer_user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_escrows_payee ON finance.escrows (payee_type, payee_id);
+-- A seller's clients (Decision #764): the policy and the seller's own read. The primary key leads with the
+-- client, the release's lookup.
+CREATE INDEX IF NOT EXISTS idx_client_seller_totals_seller ON finance.client_seller_totals (seller_id, currency);
 -- FX (Decision #435): quotes by their account, conversions by what they paid for or reversed, and the
 -- escrows and orders a conversion funded.
 CREATE INDEX IF NOT EXISTS idx_fx_quotes_owner ON finance.fx_quotes (owner_type, owner_id, created_at DESC);

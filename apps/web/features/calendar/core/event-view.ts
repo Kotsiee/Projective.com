@@ -1,7 +1,6 @@
 import { calendarTime } from "@projective/ui/calendar";
 import { createModalStack } from "@projective/ui/overlay";
 import type { IconName } from "@projective/ui/icons";
-import type { MoneyView } from "@projective/types/finance";
 import { entryEditable, hasInvitedAnyone } from "./calendar-authoring.ts";
 import { ROOMLESS } from "./meeting-link.ts";
 import type {
@@ -728,49 +727,5 @@ export function proposalGate(
 ): RescheduleGate {
 	if (!base.allowed || startMs === null) return base;
 	return canReschedule(nowMs, startMs, windows) ? OK : no("proposal_inside_lockout", windows);
-}
-// #endregion
-
-// #region Money perspective
-/** Which figure the footer shows, and what to call it — the same money, read from two sides. */
-export interface EventMoneyView {
-	label: string;
-	/** The server-computed figure. The ONE money shape on the platform, rendered verbatim. */
-	value: MoneyView;
-	/** A supporting line — what the figure covers. `null` when the label says it all. */
-	note: string | null;
-}
-
-/**
- * The money the acting seat cares about.
- *
- * A provider reads what the occurrence EARNS them; a buyer reads what a seat COSTS. Both figures were
- * computed on the server and arrive as `MoneyView`s — the client never multiplies a seat price by a
- * head count, because a rounded per-seat figure times a count does not reliably equal the amount that
- * will actually be released, and a host reading a fabricated number is reading a promise nobody made.
- *
- * A `free` occurrence returns `null` rather than a zero: deliberately free and not-yet-priced are
- * different facts, and £0.00 states the second while meaning the first.
- */
-export function eventMoney(event: CalendarEvent, access: EventAccess): EventMoneyView | null {
-	const pricing = event.pricing;
-	if (!pricing || pricing.model === "free") return null;
-
-	if (access.isFreelancer) {
-		if (!pricing.occurrenceEarnings) return null;
-		return {
-			label: "You earn",
-			value: pricing.occurrenceEarnings,
-			note: pricing.model === "per_seat"
-				? `${pricing.paidSeats} ${pricing.paidSeats === 1 ? "seat" : "seats"} sold`
-				: null,
-		};
-	}
-	if (!pricing.unitPrice) return null;
-	return {
-		label: pricing.viewerHasPaid ? "Your seat" : "Seat price",
-		value: pricing.unitPrice,
-		note: pricing.viewerHasPaid ? "Paid" : null,
-	};
 }
 // #endregion

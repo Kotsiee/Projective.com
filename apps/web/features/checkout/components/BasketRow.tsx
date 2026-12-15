@@ -280,6 +280,16 @@ function LinePrice({ price }: LinePriceProps): JSX.Element {
 				<Amount value={price.total} size="lead" />
 			</span>
 
+			{price.fee && (
+				<span class="bsk-price__unit" aria-hidden="true">
+					<span class="bsk-price__each">
+						{"Includes "}
+						<Amount value={price.fee} size="micro" tone="muted" hideOrigin hideNote />
+						{" service fee"}
+					</span>
+				</span>
+			)}
+
 			{price.unit && (
 				<span class="bsk-price__unit" aria-hidden="true">
 					{price.rrp && (

@@ -1,15 +1,11 @@
 /**
  * The Pricing calculator's arithmetic against the database's (`flows/LANDING.md` §4.9; claims
- * C1–C7). At every release `fn_release_ticket_escrow` takes the fee as an integer division and pays
- * the rest (`supabase/migrations/00001200_functions_finance_core.sql:742-744`):
- *
- *   v_fee    := (r.amount_cents * v_fee_bp) / 10000;                           -- :743
- *   v_payout := r.amount_cents + COALESCE(r.deadline_bonus_cents, 0) - v_fee;  -- :744
- *
- * with the rate from `fn_escrow_fee_bp` (`:691-707`). `bigint / integer` truncates toward zero,
- * which for a non-negative amount is the floor: these tests restate that rule independently
- * ({@link sqlFee}) and pin the calculator to it on the worked examples, odd pennies and rates other
- * than today's 500 bp — the fee is read live, never assumed.
+ * C1–C7). A hold takes the client's service fee as an integer division, capped per stage
+ * (`finance.fn_client_fee_minor`); a release takes the commission on each bracket's part of the price,
+ * divides once and raises it to the minimum (`finance.fn_stage_fee_minor`). `bigint / integer` truncates
+ * toward zero, which for a non-negative amount is the floor: these tests restate both rules
+ * independently ({@link sqlServiceFee}, {@link sqlCommission}) and pin the calculator to them on the
+ * worked examples and odd pennies.
  */
 import { assertEquals } from "@std/assert";
 import {
@@ -21,55 +17,75 @@ import {
 	formatPriceInput,
 	parseStagePrice,
 	PRICE_MAX_MINOR,
+	PRICE_MIN_MINOR,
 	PRICE_STEP_MINOR,
 	PRICING_COPY,
-	splitStage,
 	stepPrice,
 } from "./pricing-calc.ts";
+import { feeWords, publishedFees, stageMoney } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 
-/** SQL's `(amount * bp) / 10000` on bigints: integer division, truncating toward zero. */
-function sqlFee(amountMinor: number, bp: number): number {
-	return Number((BigInt(amountMinor) * BigInt(bp)) / 10_000n);
+const FEES = publishedFees();
+const WORDS = feeWords(FEES, "you pay them");
+
+/** The client's fee as SQL takes it: 3.5% in integer division, up to £50. */
+function sqlServiceFee(priceMinor: number): number {
+	const fee = (BigInt(priceMinor) * 350n) / 10_000n;
+	return Number(fee > 5_000n ? 5_000n : fee);
 }
 
-// #region Arithmetic — fn_release_ticket_escrow (00001200:742-744)
-test("the worked example: £2,000 at 500 bp — the fee is £100, the team receives £1,900 (C4)", () => {
-	assertEquals(splitStage(200_000, 500), {
+/** A first stage's commission as SQL takes it: 12% to £1,000, 10% to £4,000, 8% above, at least £1. */
+function sqlCommission(priceMinor: number): number {
+	const price = BigInt(priceMinor);
+	const part = (from: bigint, to: bigint) => {
+		const top = price < to ? price : to;
+		return top > from ? top - from : 0n;
+	};
+	const scaled = part(0n, 100_000n) * 1_200n + part(100_000n, 400_000n) * 1_000n +
+		part(400_000n, price) * 800n;
+	const fee = scaled / 10_000n;
+	const raised = fee < 100n ? 100n : fee;
+	return Number(raised > price ? price : raised);
+}
+
+// #region Arithmetic — the hold's service fee, the release's commission
+test("the worked example: a £2,000 stage costs £2,050 and pays the team £1,780 (C4)", () => {
+	assertEquals(stageMoney(200_000, FEES), {
 		priceMinor: 200_000,
-		feeMinor: 10_000,
-		netMinor: 190_000,
+		serviceFeeMinor: 5_000,
+		buyerMinor: 205_000,
+		commissionMinor: 22_000,
+		receivesMinor: 178_000,
 	});
 });
 
-test("the rounding example: £10.50 at 500 bp — floor(52.5) = 52p, the team receives £9.98 (C5)", () => {
-	assertEquals(splitStage(1050, 500), { priceMinor: 1050, feeMinor: 52, netMinor: 998 });
+test("odd pennies truncate both fees down, never up (C6)", () => {
+	// £10.50: 36.75p → 36p, 126p. £333.33: 1,166.65p → £11.66, 3,999.96p → £39.99.
+	assertEquals(stageMoney(1_050, FEES), {
+		priceMinor: 1_050,
+		serviceFeeMinor: 36,
+		buyerMinor: 1_086,
+		commissionMinor: 126,
+		receivesMinor: 924,
+	});
+	assertEquals(stageMoney(33_333, FEES), {
+		priceMinor: 33_333,
+		serviceFeeMinor: 1_166,
+		buyerMinor: 34_499,
+		commissionMinor: 3_999,
+		receivesMinor: 29_334,
+	});
 });
 
-test("odd pennies truncate the fee down, never up (C6)", () => {
-	// 1999 × 500 / 10000 = 99.95 → 99; 19 × 500 / 10000 = 0.95 → 0; 33,333 × 500 / 10000 = 1666.65 → 1666.
-	assertEquals(splitStage(1999, 500), { priceMinor: 1999, feeMinor: 99, netMinor: 1900 });
-	assertEquals(splitStage(19, 500), { priceMinor: 19, feeMinor: 0, netMinor: 19 });
-	assertEquals(splitStage(33_333, 500), { priceMinor: 33_333, feeMinor: 1666, netMinor: 31_667 });
-	// 150,001 × 275 / 10000 = 4125.0275 → 4125, at a rate other than today's.
-	assertEquals(splitStage(150_001, 275).feeMinor, 4125);
-});
-
-test("every price and rate matches SQL's integer division, and the parts add back up", () => {
-	const prices = [1, 7, 99, 100, 101, 1010, 1049, 1050, 1051, 9_999, 200_000, 200_050, 1_234_567];
-	for (const bp of [0, 1, 125, 250, 275, 333, 500, 1_000, 10_000]) {
-		for (const price of [...prices, PRICE_MAX_MINOR]) {
-			const split = splitStage(price, bp);
-			assertEquals(split.feeMinor, sqlFee(price, bp), `${price} at ${bp} bp`);
-			assertEquals(split.netMinor, price - sqlFee(price, bp), `${price} at ${bp} bp`);
-			assertEquals(split.feeMinor + split.netMinor, price);
-		}
+test("every price matches SQL's integer division, and the parts add back up", () => {
+	const prices = [500, 501, 833, 834, 1_049, 1_050, 9_999, 100_000, 100_001, 142_858, 400_001];
+	for (const price of [...prices, 1_234_567, PRICE_MAX_MINOR]) {
+		const money = stageMoney(price, FEES);
+		assertEquals(money.serviceFeeMinor, sqlServiceFee(price), `service fee on ${price}`);
+		assertEquals(money.commissionMinor, sqlCommission(price), `commission on ${price}`);
+		assertEquals(money.buyerMinor, price + money.serviceFeeMinor);
+		assertEquals(money.receivesMinor + money.commissionMinor, price);
 	}
-});
-
-test("nothing to pay, nothing taken: a zero price or a zero rate has no fee (C7's spirit)", () => {
-	assertEquals(splitStage(0, 500), { priceMinor: 0, feeMinor: 0, netMinor: 0 });
-	assertEquals(splitStage(200_000, 0), { priceMinor: 200_000, feeMinor: 0, netMinor: 200_000 });
 });
 
 test("the steppers move £100 and stay between nothing and the cap", () => {
@@ -89,10 +105,16 @@ test("pounds and pence parse to exact pence", () => {
 	assertEquals(parseStagePrice("2000.5"), { kind: "ok", minor: 200_050 });
 	assertEquals(parseStagePrice("10.50"), { kind: "ok", minor: 1050 });
 	assertEquals(parseStagePrice("2000.10"), { kind: "ok", minor: 200_010 });
-	assertEquals(parseStagePrice("0.07"), { kind: "ok", minor: 7 });
-	assertEquals(parseStagePrice(".5"), { kind: "ok", minor: 50 });
-	assertEquals(parseStagePrice("0"), { kind: "ok", minor: 0 });
+	assertEquals(parseStagePrice("5.07"), { kind: "ok", minor: 507 });
 	assertEquals(parseStagePrice("002000"), { kind: "ok", minor: 200_000 });
+});
+
+test("a price under the stage minimum is too low; the minimum itself is fine", () => {
+	assertEquals(PRICE_MIN_MINOR, 500);
+	assertEquals(parseStagePrice("5"), { kind: "ok", minor: 500 });
+	for (const text of ["4.99", "0.07", ".5", "0"]) {
+		assertEquals(parseStagePrice(text), { kind: "low" }, text);
+	}
 });
 
 test("the field's own forms parse: a £ sign, grouping, spaces, a trailing point", () => {
@@ -155,62 +177,51 @@ test("calculator figures always show pence; sentences drop them when whole", () 
 	assertEquals(formatPriceInput(DEFAULT_PRICE_MINOR), "2,000");
 	assertEquals(formatPriceInput(200_050), "2,000.50");
 	assertEquals(formatPriceInput(5), "0.05");
-	for (const minor of [0, 5, 99, 1050, 200_050, 123_456_789]) {
+	for (const minor of [500, 1050, 200_050, 123_456_789]) {
 		assertEquals(parseStagePrice(formatPriceInput(minor)), { kind: "ok", minor });
 	}
 });
 
-test("the section's sentences are §4.9's, every figure computed from the fee (C1, C4, C5)", () => {
-	assertEquals(PRICING_COPY.headingFee("5%"), "A 5% fee.");
+test("the worked examples show both sides, and the commission falling with the same team (C4)", () => {
 	assertEquals(
-		PRICING_COPY.workedExample("5%", 500),
-		"On a £2,000 stage you pay £2,000. The team receives £1,900 after the 5% fee.",
+		PRICING_COPY.workedExample(FEES),
+		"On a £2,000 stage you pay £2,050, with a £50 service fee in it. " +
+			"A team new to you receives £1,780 after a £220 commission.",
 	);
 	assertEquals(
-		PRICING_COPY.roundingExample(500),
-		"On a £10.50 stage, the fee is 52p and the team receives £9.98.",
-	);
-	// Another rate changes every figure, so none is a literal.
-	assertEquals(
-		PRICING_COPY.workedExample("2.5%", 250),
-		"On a £2,000 stage you pay £2,000. The team receives £1,950 after the 2.5% fee.",
-	);
-	assertEquals(
-		PRICING_COPY.roundingExample(250),
-		"On a £10.50 stage, the fee is 26p and the team receives £10.24.",
+		PRICING_COPY.repeatExample(FEES),
+		"Pay the same team for two more £2,000 stages and their commission is £200, then £160.",
 	);
 });
 
-test("the live region reads the two figures (§4.9)", () => {
+test("the live region speaks every state the panel shows: figures, too low, invalid, empty", () => {
 	assertEquals(
-		CALCULATOR_COPY.live(splitStage(200_000, 500)),
-		"You pay £2,000. The team receives £1,900.",
+		calculatorAnnouncement(parseStagePrice("2,000"), FEES),
+		"You pay £2,050, with a £50 service fee in it. The team receives £1,780.",
 	);
-	assertEquals(CALCULATOR_COPY.feeRow("5%"), "Projective fee (5%)");
-});
-
-test("the live region speaks every state the panel shows: figures, invalid, empty", () => {
 	assertEquals(
-		calculatorAnnouncement(parseStagePrice("2,000"), 500),
-		"You pay £2,000. The team receives £1,900.",
+		calculatorAnnouncement(parseStagePrice("10.50"), FEES),
+		"You pay £10.86, with a 36p service fee in it. The team receives £9.24.",
 	);
-	assertEquals(calculatorAnnouncement(parseStagePrice("20o0"), 500), CALCULATOR_COPY.invalid);
-	assertEquals(calculatorAnnouncement(parseStagePrice(""), 500), CALCULATOR_COPY.empty);
+	assertEquals(calculatorAnnouncement(parseStagePrice("4"), FEES), "Stages start at £5.");
+	assertEquals(calculatorAnnouncement(parseStagePrice("20o0"), FEES), CALCULATOR_COPY.invalid);
+	assertEquals(calculatorAnnouncement(parseStagePrice(""), FEES), CALCULATOR_COPY.empty);
 	assertEquals(CALCULATOR_COPY.empty, "Type a stage price to see who gets what.");
 });
 
 test("no banned or omitted wording reaches the section (§4, §5.1, #281)", () => {
 	const words = [
-		PRICING_COPY.headingFee("5%"),
 		PRICING_COPY.headingPrice,
-		...PRICING_COPY.body,
-		PRICING_COPY.workedExample("5%", 500),
-		PRICING_COPY.roundingExample(500),
-		...PRICING_COPY.notes,
+		PRICING_COPY.headingFee,
+		...PRICING_COPY.body(null),
+		...PRICING_COPY.body(WORDS),
+		PRICING_COPY.workedExample(FEES),
+		PRICING_COPY.repeatExample(FEES),
+		...PRICING_COPY.notes(WORDS),
 		...(Object.values(CALCULATOR_COPY) as unknown[]).filter((v): v is string =>
 			typeof v === "string"
 		),
-		CALCULATOR_COPY.live(splitStage(200_000, 500)),
+		CALCULATOR_COPY.live(stageMoney(200_000, FEES)),
 	].join(" ").toLowerCase();
 	for (
 		const banned of [
@@ -224,7 +235,8 @@ test("no banned or omitted wording reaches the section (§4, §5.1, #281)", () =
 			"instant",
 			"escrow",
 			"release",
-			"+ 5%",
+			"nothing on top",
+			"nothing added",
 		]
 	) {
 		assertEquals(words.includes(banned), false, banned);

@@ -82,7 +82,7 @@ export const PRICING_PATH = "/pricing";
 export const PRICING_META = {
 	title: "Pricing",
 	description:
-		"Plans for individuals, teams and agencies, businesses and enterprises: seats, storage, proposals and tools. The 5% service fee is the same on every plan, and Standing is earned, never bought.",
+		"Plans for individuals, teams and agencies, businesses and enterprises: seats, storage, proposals and tools. The fees are the same on every plan, and Standing is earned, never bought.",
 } as const;
 // #endregion
 

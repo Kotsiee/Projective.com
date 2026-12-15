@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@projective/ui/icons";
 import type { PriceAmount } from "@features/explore/core/pricing.ts";
 import { type ProjectStage, revisionAllowanceKind } from "@projective/types/explore";
 import { toMinorUnits } from "@projective/types/finance";
-import { PriceOrigin } from "./entity-view-parts.tsx";
+import { PriceOrigin, ServiceFeeNote } from "./entity-view-parts.tsx";
 import { jumpToStage } from "../core/view-state.ts";
 import type { SeatCapacity } from "../core/entity-archetype.ts";
 
@@ -141,8 +141,10 @@ export function LaneContextMenu(
  * reader changed currency.
  */
 export function PriceBlock(
-	{ amount, fallback, unit, isFloor }: {
+	{ amount, fee, fallback, unit, isFloor }: {
 		amount: PriceAmount | null;
+		/** The service fee inside {@link amount}, broken out on its own line. */
+		fee?: PriceAmount | null;
 		fallback: string;
 		unit?: string;
 		isFloor?: boolean;
@@ -165,6 +167,7 @@ export function PriceBlock(
 							{unit && <span class="evp-price__unit">/ {unit}</span>}
 						</span>
 						<PriceOrigin minor={amount.minor} currency={amount.currency} />
+						{fee && <ServiceFeeNote fee={fee} />}
 					</>
 				)
 				: <span class="evp-price__figure evp-price__figure--quote">{fallback}</span>}

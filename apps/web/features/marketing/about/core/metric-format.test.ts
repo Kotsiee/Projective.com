@@ -3,18 +3,18 @@ import type { PublicMetrics } from "@projective/types/marketing";
 import {
 	aboutMetricTiles,
 	formatAsOf,
-	formatFeePercent,
 	formatMetricCount,
 	formatMetricDuration,
 	formatMetricMoney,
 	withheldNotice,
 } from "./metric-format.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { test } from "@projective/testing";
 
 const FULL: PublicMetrics = {
 	asOf: "2026-10-17T21:07:08.982Z",
 	minN: 10,
-	platformFeeBp: 500,
+	fees: publishedFees(),
 	totalValueProtected: { amountMinor: 15_100_099, currency: "USD", converted: false },
 	stagesDelivered: 1204,
 	medianFundingToApprovalHours: 396,
@@ -39,13 +39,9 @@ test("formatMetricMoney: an unknown code still prints a number with its code", (
 	assertEquals(formatMetricMoney(12_345, "ZZZ").text.includes("123"), true);
 });
 
-test("formatMetricCount / formatFeePercent", () => {
+test("formatMetricCount: whole, grouped, never rounded up", () => {
 	assertEquals(formatMetricCount(1204), "1,204");
 	assertEquals(formatMetricCount(9.9), "9");
-	assertEquals(formatFeePercent(500), "5%");
-	assertEquals(formatFeePercent(250), "2.5%");
-	assertEquals(formatFeePercent(125), "1.25%");
-	assertEquals(formatFeePercent(0), "0%");
 });
 
 test("formatMetricDuration: hours below two days, days after, never a zero", () => {
@@ -69,8 +65,31 @@ test("formatAsOf: UTC, minute precision, empty for a bad instant", () => {
 test("aboutMetricTiles: every published figure in row order, the fee last", () => {
 	const tiles = aboutMetricTiles(FULL);
 	assertEquals(tiles.map((t) => t.key), ["protected", "stages", "median", "fee"]);
-	assertEquals(tiles.map((t) => t.value.text), ["US$151,000", "1,204", "16.5 days", "5%"]);
+	assertEquals(tiles.map((t) => t.value.text), [
+		"US$151,000",
+		"1,204",
+		"16.5 days",
+		"12% to 8%",
+	]);
 	for (const tile of tiles) assertEquals(tile.caption.length > 0, true);
+});
+
+test("aboutMetricTiles: the fee tile says both sides, from the live schedule", () => {
+	const fee = (metrics: PublicMetrics) => aboutMetricTiles(metrics).at(-1)!;
+	assertEquals(fee(FULL).label, "Commission");
+	assertEquals(
+		fee(FULL).caption,
+		"Taken from the payment, and lower as a Client pays the same person more. Clients pay a service fee too, already in the total they see: 3.5% of the stage's price, up to £50 a stage. Projective pays card processing itself.",
+	);
+	const one = fee({
+		...FULL,
+		fees: { ...publishedFees(), tiers: [[null, 900]], clientFeeBp: 200, clientFeeCapMinor: null },
+	});
+	assertEquals(one.value.text, "9%");
+	assertEquals(
+		one.caption,
+		"Taken from the payment. Clients pay a service fee too, already in the total they see: 2% of the stage's price. Projective pays card processing itself.",
+	);
 });
 
 test("aboutMetricTiles: a withheld figure has no tile at all — never a dash or a zero", () => {

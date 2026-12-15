@@ -2930,7 +2930,7 @@ verbatim because every component depends only on the token contract (Part A) —
 > ("Annual · save 36%", "save up to N%" when plans differ). It holds no figure and no purchase
 > control, and it acts on the server-rendered page by writing `data-plane` / `data-cycle` on its
 > root (§3.11), and `data-currency` when the display currency store changes. `PricingHero`
-> (`components/`) opens the page: the one `<h1>` ("More room to grow. The same 5% fee on every
+> (`components/`) opens the page: the one `<h1>` ("More room to grow. The same fees on every
 > plan."), the lede and the return notice, in a **contained** region — `--radius-container-lg`,
 > `overflow: hidden`, a solid `--surface-1` ground under an opaque radial brand wash, a
 > stroke-weight top edge in a `--tint-heavy` brand mix, and the khatam weave (`hero-weave.ts`) masked
@@ -2954,7 +2954,8 @@ verbatim because every component depends only on the token contract (Part A) —
 > weave and keep the solid ground. `PricingPrinciples` (`components/`) is the "What no plan buys"
 > trust band between the plans and the comparison: one solid `--surface-1` region, four unboxed
 > promises (an `Icon`, a heading, one sentence) in four columns from a desktop-wide page and two from
-> a tablet-wide one, and the Standing-taper line with its help link. `PlanMatrix` (`components/`, with the
+> a tablet-wide one, and the product-commission line (the same rate whatever the plan or the Standing,
+> Decision #764) with its help link. `PlanMatrix` (`components/`, with the
 > `PlanMatrixTable` island) is the comparison: the `DataTable` from `--bp-md` with no sort, filter or
 > resize controls, and one `<details>` per plan below it. `PlanCommit` (`islands/`, SBP S4) is a
 > column's one live commit: **Choose …** (the tier-1 accent pill on the emphasised plan, Decision
@@ -3078,10 +3079,11 @@ verbatim because every component depends only on the token contract (Part A) —
 > 2. **Money in** (`HomeMoneyChart` → the shared `CashFlowChart`, §C.1) over 7D · 30D · 90D · 1Y,
 >    each window its own address (`?range=`) | **Revenue mix, 30 days** (Staged projects · Services ·
 >    Digital products, each a `ProgressBar` with its share and `MoneyView`; a line that earned
->    nothing is not drawn) and the **Commission tracker**: the current marketplace rate in the figure
->    register, the five-rung ladder 8.0% → 6.5% with the current rung `aria-current="step"`, what the
->    next rung needs, and the two rules — no plan buys a lower rate, and the flat 5.0% project fee
->    never tapers (finance-model.md §16.3–§16.4).
+>    nothing is not drawn), **What you pay** (the stage commission's brackets, 12% · 10% · 8%, as a
+>    ladder, and the product rate as a `MetaLine`; finance-model.md §1.1–§1.2) and **What your Standing
+>    earns**: the current rung's clearing days in the figure register, the five-rung ladder of clearing
+>    days and earned placements with the current rung `aria-current="step"`, and what the next rung needs
+>    (finance-model.md §16.3, Decision #764). The rules that frame both live in each section's `?` hint.
 > 3. **Profile & discovery reach** (distinct signed-in viewers · returning ones over 30 days in a
 >    MetaLine, plus the listings' impressions · clicks · views; below three viewers, the "Fewer than
 >    three viewers so far" empty. `org.recent_views` keeps one row per viewer, so no per-day series
@@ -4443,8 +4445,10 @@ never one click; dismissal is rejection, and `onAccept` fires only from the popu
 **`PaidRevisionPayDialog` (`features/projects/components/`, Decision #199).** Opens once a paid
 round is raised: `open`, `round` (`PaidRevisionRaised`), the route address (`projectId`, `stageId`,
 `submissionId`) and `onClose` / `onFunded(message)` / `onAddToBasket`. Built on the shared `Dialog`
-with the `subm-modal` classes (no CSS of its own). The note states the price and that it is held in
-escrow until the revised work is approved. Footer: **Add to basket** (text) · **Pay by card**
+with the `subm-modal` classes (no CSS of its own). The note states the whole of what the client pays,
+the round's price and the service fee on it, and that it is held in escrow until the revised work is
+approved; `ServiceFeeLine` (`align="start"`) breaks the fee out beneath, and a round below the smallest
+card payment says what the card is charged (Decision #764). Footer: **Add to basket** (text) · **Pay by card**
 (outlined) · **Pay from wallet** (tier 1, `severity="accent" rounded`, Decision #404), one in flight at a time and the dialog not dismissable
 while one is. **Pay from wallet** is offered only when the quote's `walletCovers` is `true`: the
 server's answer, judged in the charge's own currency (O·WP6, audit L-20). Otherwise **Pay by card**
@@ -4455,9 +4459,9 @@ refuses a wallet that does not cover the round. Card mounts `StripeElementPanel`
 the round opens when the payment clears. On open it reads what the round charges
 (`SettlementService.paidRevisionQuote`, Decision #436), and every button waits for that read. When
 the round converts, the title and the card's submit name the exact charge in the payer's billing
-currency, the note names what escrow holds (the round's own price), and `FundingConversion`
+currency, the note names what escrow holds (the price and the service fee on it), and `FundingConversion`
 (`align="start"`) sits under the note. **Pay by card** is off when no card quote matched. A read that
-fails leaves the round's own price, as before. `CreateSubmissionModal`'s tickets are now the page's `tickets` (the viewer's open tickets,
+fails leaves the fee engine's own total for the round (`buyerTotalFor`). `CreateSubmissionModal`'s tickets are now the page's `tickets` (the viewer's open tickets,
 revision rounds marked) — the hash-generated `submissionTickets` is gone.
 
 **`CreateStagePopover` (`features/projects/components/`, Decision #416).** The one surface that
@@ -4507,7 +4511,8 @@ only 100 % is left — PM-WP4a, Decision #602) and its write. Under the tier, `F
 each ticket a higher floor holds up as one meta-register line (title · settles at N % · the floor's
 reason, `tabular-nums`), and one sentence says the escrow waits out its contest window
 (`contestHours`) before it settles. The figures are a
-`dl` of three rows — paid to the freelancer · platform fee · refunded to the client — with
+`dl` of three rows — paid to the freelancer · platform fee (the commission on that share) · refunded to
+the client (the unearned service fee included, Decision #764) — with
 meta-register terms, `tabular-nums` values and the one hairline above the refund row; under them a
 meta line (held amount · tickets that close · prepaid money returned whole · "this cannot be
 undone"). Every amount arrives formatted by the server; the island does no money math
@@ -4544,8 +4549,8 @@ one tier (`SelectButton` over 0 · 25 · 50 · 75 · 100 %, only those at or abo
 `lowestFloor`, opening on it) per stage holding claimed work, with its `FairExitRaised` lines and the
 contest-window sentence (PM-WP4a), and its write.
 The settlement is stated before the commit: "Back to your wallet now" when unclaimed money or a
-reservation comes back, then per stage a `dl` of paid for the work delivered · platform fee · refunded
-to you, every figure a `MoneyView` of the server's number, then a meta line (tickets that close ·
+reservation comes back, then per stage a `dl` of paid for the work delivered · platform fee on that
+share · refunded to you, every figure a `MoneyView` of the server's number, then a meta line (tickets that close ·
 "this cannot be undone"). `core/project-cancel-model.ts` only picks quotes, words the kind and decides
 when the confirm fires; it computes no money. **The commit is the tier-1 accent pill — "Settle and
 cancel", `<Button severity="accent" rounded>` — only when cancelling moves money**
@@ -5788,13 +5793,17 @@ stage — every ticket in it nobody has paid for, claimed or not — from the st
 basket hand-off). Props `visible` (a `Signal<boolean>`), `project` (`prj-…`), `stage` (`stg-…` or
 row id), `onFunded`. It renders on the shared `Dialog` at `--overlay-w-sm`: the stage name (Meta),
 the server's figure (`--text-2xl`, `--fw-medium`, `tabular-nums` — never computed in the island; read
-from `GET /api/finance/escrow/quote`), the ticket count, a `SelectButton` **From wallet · By card**
+from `GET /api/finance/escrow/quote`), which is the whole of what the client pays, `ServiceFeeLine` under
+it (Decision #764), the ticket count, a `SelectButton` **From wallet · By card**
 only when the paying wallet covers the stage (else the card alone), one `--text-secondary` sentence
 on where the money sits, and one tier-1 `accent` commit (_Fund €X_ or _Continue to payment_). The card
 path mounts `StripeElementPanel` (payment mode) on the escrow intent's PaymentIntent and then waits
 for the webhook (`PaymentsService.waitForLock`), saying which of locked · declined (nothing charged)
 · lock failed (the money is in the wallet) · still clearing happened. A stage with an unpriced ticket,
-a finished stage or one with nothing waiting shows a warning `Alert` and no commit (§3 gate 11).
+a finished stage or one with nothing waiting shows a warning `Alert` and no commit (§3 gate 11), and so
+does a stage holding a ticket priced below the lowest price work can be funded at. A stage below the
+smallest card payment says, beside the card, what the card is charged and that the rest stays in the
+wallet (`cardMinimumLine`, `payments/core/service-fee.ts`).
 Copy and the method rule live in `payments/core/stage-funding.ts` (tested), shared with the wallet's
 **Fund a stage** dialog, which gains the same **From this wallet · By card** choice and now lists
 an individual owner's stages on their personal wallet. Not a conversion-lane control: `/projects`
@@ -5807,12 +5816,27 @@ the card is always offered. The figure is a preview: both routes send it (`expec
 press locks its quote at exactly it. A rate that moved in between is refused, re-read and restated in
 a warning `Alert` above the new figure for a second press (`rateMoved`, Decision #730).
 
+**`ServiceFeeLine` (`features/payments/components/`, Decision #764).** One Meta line under an amount a
+client is asked to pay for work: "Includes £35.00 service fee", with the server's rule beside it ("3.5%
+of each stage's price, up to £50 a stage", `clientFeeNote`). The amount above it is already the whole of
+what they pay, so the fee is stated beside it and never added to it. Props: `fee` (a `MoneyView`; nothing
+renders for none), `note?`, `align?` (`center` under a centred figure, `start` under left-aligned copy).
+Hosts: `FundStageDialog` and `PaidRevisionPayDialog`. No box. Styles `payments/styles/service-fee.css`
+(`.svc-fee*`).
+
+**Whose price a project shows (Decision #764).** One ticket or stage has two figures, and each reader
+gets theirs: the client the whole cost with the service fee in it, everyone else the agreed price. The
+board card, the ticket list, the stage cards and the ticket footer read `ticketMoney(card, payer)` and
+`readerPriceLabel(cents, currency, payer)`; `StageInspector` names the fee beneath its figure; the
+Overview's stage rows and the hire dialog's stages carry it too. A field where a price is typed holds
+the agreed price. The calendar's "Seat price" is the attendee's whole cost, its note naming the fee.
+
 **`FundingConversion` (`features/payments/components/`, Decision #436).** The lines under a funding's
 charge when its payer pays in their own currency, shared by `FundStageDialog` and
 `PaidRevisionPayDialog`. Props: `funding` (`FundingCharge`), `onPayIn(currency)` (the host re-reads
 the quote in that currency), `disabled?`, and `align?` (`center` under a centred figure, `start`
 under left-aligned copy). It renders Meta lines (`--text-sm`, `--text-secondary`, `tabular-nums`):
-`Listed at €90.00 EUR at 1 GBP = 1.17 EUR`, `Includes the 1.5% conversion margin: £1.15`, or the
+`Listed at €90.00 EUR at 1 GBP = 1.17 EUR`, `Includes the 2.5% conversion fee: £1.92`, or the
 server's reason when paying in their currency is not possible now. Under them sits one `link`
 `Button`, **Pay in EUR instead** (or **Pay in GBP instead** going the other way), the checkout's
 `PayInChoice` copy; it is a button here because a dialog's choice is not an address. All text comes
@@ -5945,7 +5969,9 @@ slower answer never paints over a newer one; the client sums nothing. Styles
 frame.
 
 **`PaymentMethodChooser` (`features/checkout/components/PaymentChoice.tsx`, Decision #431).** ONE
-`role="radiogroup"` of payment routes — **Projective Wallet** (sub: the wallet's scope noun; meta:
+`role="radiogroup"` of payment routes — **Pay by Bank**, first and only where the session offers it
+(`bankFirst`, from £250 or €290, Decision #764; sub: "Approve it in your banking app, or use a new
+card", so with no card on file it takes the card route's place) · **Projective Wallet** (sub: the wallet's scope noun; meta:
 the balance in the buyer's currency only, `tabular-nums`; a balance held in another currency gets an
 `FxBreakdown` ⓘ beside the row's radio, never inside it — `Held in USD: …` and the locked rate when
 the quote converts that pair, Decision #433) · **Credit / Debit Card** (sub: the chosen card, else how many are on
@@ -6034,18 +6060,21 @@ summary's lines and arithmetic, extracted from `OrderSummaryRail` so the rail an
 print one implementation. `OrderLines` (`items`, `empty`, `lineIdPrefix?`): thumbnail, title, the one
 detail line, one `Amount` per line, and a closed line's `unavailableReason` as a warning flag on the
 line itself (`.cko-rail__flag`, its figure muted). `OrderTotals` (`view`, `id?`): Items, seller and
-promo discounts, the fee disclosure (`feeDisclosure`), tax, a contribution only once the server added
+promo discounts, **Service fee** with its rule as the label's note (`serviceFeeLine`, only when there is
+one: a product carries none; it is already inside every line's price and the total, Decision #764), tax,
+a contribution only once the server added
 one, the Order Total with its ISO code, and — when the charge is in another currency — one meta line
 under it, `Charged in USD`, beside an `FxBreakdown` ⓘ (Decisions #153, #433). Every figure is
 single-currency (`hideOrigin`). Both compute nothing. When the charge is converted into the buyer's
-own currency (`buyerCharge.quote`, Decision #435), the display Order Total and the disclosed margin
-(`{marginLabel}`: `1.5% conversion margin` · `£1.15`) become two ordinary rows, and the hero row
+own currency (`buyerCharge.quote`, Decision #435), the display Order Total and the disclosed conversion
+fee (`{marginLabel}`: `2.5% conversion fee` · `£1.92`) become two ordinary rows, and the hero row
 is **You pay**. That row holds the exact charge (`Amount exact`, hero), its ISO code and the
 conversion `FxBreakdown`. Under it, flush with the row's end, sits one meta line, `Listed at €90.00
 EUR at 1 GBP = 1.17 EUR` (`.cko-rail__listed`). The hero is therefore always the figure the card is
 charged, matching Buy now's label, and the `Charged in` line is not drawn. **`PayInChoice`**
 (`components/PayInChoice.tsx`) sits under the block in the rail only: a tier-4 `--primary-ink` link,
-_Pay in EUR instead_ / _Pay in GBP instead_, to the payment step's other `?pay_in=` address. When
+_Pay in EUR instead_ / _Pay in GBP instead_, to the payment step's other `?pay_in=` address; the order's
+own currency adds ", with no conversion fee" (Decision #764). When
 paying in the billing currency is not possible now, the server's reason is shown as meta text
 instead, and nothing at all is shown when the conversion is simply switched off.
 
@@ -6060,13 +6089,14 @@ holds `fxBreakdownLines()` (`core/checkout-model.ts`, unit-tested): `Charged in 
 quote converts that currency, and, for a charge, "Your bank may apply its own conversion fee." All
 of it is the server's strings. The same sentences are always in the DOM as the trigger's
 `aria-describedby`. `pending` shuts the panel and marks the trigger `aria-disabled`. With
-`conversion` (Decision #435) the panel holds `conversionBreakdownLines()`: `Charged in GBP: £78.07`,
-`Listed at €90.00 EUR`, `Rate: 1 GBP = 1.17 EUR (locked …)` and `1.5% conversion margin: £1.15`.
+`conversion` (Decision #435) the panel holds `conversionBreakdownLines()`: `Charged in GBP: £78.84`,
+`Listed at €90.00 EUR`, `Rate: 1 GBP = 1.17 EUR (locked …)` and `2.5% conversion fee: £1.92`.
 There is no bank caveat on this path, because the card is charged in the currency the buyer pays
 in. `ConfirmPayDialog` states the converted charge as a visible `Charged in USD` row instead,
 because it is the moment of consent. With a conversion quote, the dialog's hero figure and its
 `Pay …` button are the exact `buyerCharge` with its listed `reference`, and the margin is its own
-row. `OrderTotals pending` (Decision #431) swaps every figure for a shimmer `PendingAmount` on the
+row. The service fee is a row of the dialog too, and a charge raised to the smallest card payment adds
+**Charged to your card** with the note that the rest stays in the wallet (Decision #764). `OrderTotals pending` (Decision #431) swaps every figure for a shimmer `PendingAmount` on the
 figure's own money line box (`aria-busy` on the block), so a recompute never shows a stale amount
 and never moves a row. `OrderSummaryRail` (both focus steps) never scrolls inside itself: it lists
 three lines and folds the rest behind a tier-4 **Show all N items** toggle, its head is the
@@ -6787,8 +6817,9 @@ engine hides the bar and the other does not.
     picture is missing or fails), and Save for later · Move · Remove as icon-only text `Button`s behind
     a `Tooltip` with an `aria-label` (§B.8.5) — and a ticket or session line states what paying does in meta text
     ("Funds {freelancer} to start {ticket}. Held in escrow until you approve the work." / "Held in
-    escrow until after the session."); its **footer** is Subtotal · Creator discounts · **Total
-    before fees** in `tabular-nums` (a valid promo is a note below, never a third deduction — `net`
+    escrow until after the session."); its **footer** is Subtotal · Creator discounts · Service fee
+    (when there is one) · **Total** in `tabular-nums`, the total being what the buyer pays before tax
+    (Decision #764; a valid promo is a note below, never a third deduction — `total`
     excludes it), **View all baskets** (tier 4, `neutral` `outlined` on the standard radius, a link)
     and **Proceed to Checkout** (the tier-1 commit pill, `accent` `filled` `rounded`, §B.8.1 /
     §B.8.4; opens step 1), disabled with its reason stated when nothing is ticked. Both drawers are
@@ -7634,7 +7665,9 @@ and the same pin line (Decision #523).
 **D.7.2 The card IS the transaction, and it carries no identity.** One component (`EntityLane`) in
 one place for a signed-in buyer and a guest alike. Its anatomy is fixed, top to bottom:
 
-1. **Price, with the kebab.** The converted local figure through `MoneyView` (`tabular-nums`), the
+1. **Price, with the kebab.** The converted local figure through `MoneyView` (`tabular-nums`), which for
+   work is the buyer's total with the client's service fee in it, and that fee on a Meta line of its own
+   (`ServiceFeeNote`, "Includes £35.00 service fee", Decision #764; a product carries none); the
    creator's original currency beneath it in Meta register (`Listed at £76.99 GBP`, the checkout's own
    words for that figure, Decision #435) — two registers, one
    figure, never two equally weighted numbers; a discount is a third Meta line, never a chip. Every
@@ -8892,7 +8925,7 @@ and the exemption widens only by a new decision row.
   JavaScript. `DemoHost` opens tabs in place (`history.replaceState`, no scroll jump; same-page
   `?demo=` links included), and once the stage nears the viewport imports only the open tab's demo
   module (`components/demos/*.demo.tsx`, outside `islands/`, each its own lazy chunk) and renders it
-  with the `core/demos/demo-contract.ts` props: the server's fee, either reduced-motion channel read
+  with the `core/demos/demo-contract.ts` props: the server's fee schedule, either reduced-motion channel read
   live, the "Start again" count and the stage's one polite live region. Every demo's frame mode and
   controls share `lp-demo.css`'s chrome (`.lp-demo-frames`, `.lp-demo-counter`, `.lp-demo-step`,
   `.lp-demo-btn`, tier 1 `.lp-demo-btn--money` only where money moves, `.lp-demo-note`). The Work
@@ -8925,19 +8958,22 @@ and the exemption widens only by a new decision row.
   and, only once a lawyer has reviewed the escrow terms in effect (`core/protection-terms.ts`, §9
   row 8), "Read the payment protection terms".
 - **`Pricing`** (`features/landing/components/`) is `#pricing`, the second warm band:
-  `PricingSection`'s serif h2 "A {fee} fee. You pay the price you see.", the lead and the worked and
-  rounding examples computed with `platformFeeFor` (truncating like SQL), beside the calculator
+  `PricingSection`'s serif h2 "You pay the price you see. Our fee is already in it.", the lead, the
+  worked example and the same team's next two stages, both from the shared fee engine (`stageMoney`,
+  `features/marketing/core/fee-schedule.ts`, truncating like SQL; Decision #764), beside the calculator
   panel — the band's one raised object, since it holds controls. **`PricingCalculator`** (the
   island) renders `PricingCalculatorView`: "Stage price" with its "£" prefix and two steppers in one
-  contour, three quick picks as underlined text buttons, then You pay · From the team's payment ·
-  Projective fee · The team receives, the rows and the empty / invalid message in one grid cell,
+  contour, three quick picks as underlined text buttons, then You pay (Stage price · Service fee) · From
+  the stage price: Projective commission · The team receives, the rows and the empty / invalid / too-low
+  message in one grid cell,
   and a polite live region that speaks every state. Before hydration (and with no JavaScript) the
   controls' cell shows the default price as text in the same cell, so the controls appear without a
   shift and never render dead. Its notes end "Example only." (the figures are exact for a stage paid
-  as one payment at the standard rate). Without a fee the panel and the examples are omitted.
+  as one payment at the published rates). Without a fee schedule the panel and the examples are omitted.
 - **`Faq`** (`features/landing/components/`) is `#faq`: the section header and the h2, then the
   eight questions as native `<details>` (the first open; the same text as the FAQPage JSON-LD, the
-  fee question asking "Who pays the fee?" when the fee is unavailable), one hairline between items,
+  fee question, "Who pays Projective's fees?", naming no rate when the schedule is unavailable), one
+  hairline between items,
   a drawn plus that becomes a minus; "More answers in Help" follows the questions in the source and
   on the page alike. No island.
 - **`FinalCta`** (`features/landing/components/`) is `#get-started`: the h2 "Find your team." and
@@ -8946,7 +8982,7 @@ and the exemption widens only by a new decision row.
   hero was retired), on the solid canvas — no grid (Decision #349).
 - **`FeaturesPage`** (`features/landing/routes/`) is the page controller of `/features` (L5;
   `flows/LANDING.md` §2.5, §2.6, §4.12), behind the thin route `routes/(public)/features.tsx` (a
-  `?tkv=` 303 first, then the §4.12 head, the fee from `PublicMetricsService` and the chapter
+  `?tkv=` 303 first, then the §4.12 head, the fee schedule from `PublicMetricsService` and the chapter
   `?section=` names). It builds the
   island-bearing parts — each chapter's still, real components only (Find & hire the Booking demo's
   opening picture, `BookingPoster`; Run the work the Work board's real kanban held still,

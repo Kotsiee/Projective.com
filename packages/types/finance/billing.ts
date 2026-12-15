@@ -60,7 +60,16 @@ export type Invoice = z.infer<typeof InvoiceSchema>;
 export const InvoiceLineItemSchema = z.object({
 	id: uuid,
 	invoiceId: uuid,
-	refType: z.enum(["escrow", "bonus", "platform_fee", "refund", "tax", "on_account"]),
+	/** `service_fee` is the part of the client's service fee an escrow's release earned. */
+	refType: z.enum([
+		"escrow",
+		"bonus",
+		"service_fee",
+		"platform_fee",
+		"refund",
+		"tax",
+		"on_account",
+	]),
 	refId: uuid.nullable(),
 	description: z.string().max(400),
 	amountCents: minorUnits,

@@ -12,7 +12,7 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-01T08:00:00Z",
-	updatedAt: "2026-12-02T08:00:00Z",
+	updatedAt: "2026-12-15T08:00:00Z",
 	sections: [
 		{
 			id: "why-there-is-no-hourly-rate",
@@ -124,18 +124,23 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Every project, service, ticket and stage is priced in its creator's currency, and the creator is paid that exact amount in that currency. A buyer browsing in another currency sees the price converted for reading, beside the exact amount they will be charged, and the rate is captured when the money is committed so the settlement never drifts with the market afterwards.",
+						"Every project, service, ticket and stage is priced in its creator's currency, and the creator is paid from that exact price, in that currency. A buyer browsing in another currency sees the price converted for reading, beside the exact amount they will be charged, and the rate is captured when the money is committed so the settlement never drifts with the market afterwards.",
 				},
 			],
 		},
 		{
 			id: "what-the-fee-is",
-			heading: "What the fee is, and is not",
+			heading: "What the fees are, and are not",
 			body: [
 				{
 					type: "p",
 					content:
-						"Projective charges a flat 5% service fee on each release of escrow, and nothing else comes out of it: Projective pays the card processing costs itself. The fee does not shrink as your standing grows and is not bundled into any plan, so a price you quote today means the same thing next year. It is worked out in whole minor units and rounded down, and every preview uses the same rule, so the fee you are shown is the fee that is charged.",
+						"The price you agree is the freelancer's price. The client sees it with a service fee already in it: 3.5%, up to £50 a stage. When the escrow is released, a commission comes out of the price: 12% on the first £1,000 that client pays you, 10% from there to £4,000 and 8% above that, and at least £1 a stage. So three £2,000 stages for a new client cost them £2,050 each, and pay you £1,780, then £1,800, then £1,840.",
+				},
+				{
+					type: "p",
+					content:
+						"Nothing else comes out of it: Projective pays the card processing costs itself. No plan buys a lower fee, and Standing does not change it either. The only thing that lowers it is more work with the same client, so it is worth knowing where you stand with them before you quote. Fees are worked out in whole minor units and rounded down, and every preview uses the same rule, so the fee you are shown is the fee that is charged.",
 				},
 				{
 					type: "p",

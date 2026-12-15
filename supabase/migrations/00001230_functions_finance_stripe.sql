@@ -142,6 +142,11 @@ $$;
 --                  gates, and the amount is that ticket's own price (else its stage's).
 --                  With `p_revision_id` (Decision #199) it pays for ONE paid revision round:
 --                  projects.fund_paid_revision's gates, and the amount is the round's snapshotted price.
+--                  Each amount is the whole hold, the client's service fee included (Decision #764).
+--                  A hold below `min_card_payment_minor` is charged at that minimum and the difference,
+--                  recorded as `topup_remainder_cents`, stays in the paying wallet. A top-up below it is
+--                  refused, so a checkout's payment names the minimum and attach_checkout_order records
+--                  the difference.
 --                  Once its gates pass it asks for the Escrow Terms, as every client funding door does
 --                  (LG3, `p_legal`), so the settlement that funds it later is never the one that asks.
 --
@@ -173,6 +178,7 @@ DECLARE
     v_order_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
     v_order_expected bigint := p_expected_amount;
     v_charge bigint;
+    v_purchase bigint;
     v_scope text;
     v_hash text;
     v_prior finance.idempotency_keys;
@@ -279,6 +285,7 @@ BEGIN
             RAISE EXCEPTION 'currency: this wallet holds %', pg_catalog.upper(v_wallet.currency)
                 USING ERRCODE = '22023';
         END IF;
+        PERFORM finance.fn_assert_min_card_payment(p_expected_amount, v_currency);
         v_wallet_id := v_wallet.id;
         v_amount := p_expected_amount;
     ELSE
@@ -364,6 +371,8 @@ BEGIN
             IF v_amount <= 0 THEN
                 RAISE EXCEPTION 'revisionId: this revision isn''t priced' USING ERRCODE = 'PC409';
             END IF;
+            PERFORM finance.fn_assert_min_stage_price(v_amount, COALESCE(v_project_currency, 'USD'));
+            v_amount := v_amount + finance.fn_client_fee_minor(v_amount, COALESCE(v_project_currency, 'USD'));
             IF pg_catalog.upper(COALESCE(v_project_currency, 'USD')) <> v_order_currency THEN
                 RAISE EXCEPTION 'currency: this project is priced in %', pg_catalog.upper(COALESCE(v_project_currency, 'USD'))
                     USING ERRCODE = '22023';
@@ -378,9 +387,9 @@ BEGIN
             -- one rule the hold uses (projects.fn_ticket_stage_price, Decision #414).
             SELECT tk.text_description, tk.payment_status::text AS payment_status,
                    tk.current_assignee_id AS assignee, ps.status::text AS stage_status,
-                   projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)
-                     + projects.fn_ticket_stage_bonus(tk.id, ps.id,
-                           projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) AS amount
+                   projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps) AS price,
+                   projects.fn_ticket_stage_hold(tk.id, ps.id,
+                       projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) AS amount
               INTO v_ticket
               FROM projects.tickets tk
               JOIN projects.project_stages ps ON ps.id = projects.fn_ticket_funding_stage(tk.id)
@@ -405,6 +414,7 @@ BEGIN
             IF v_amount <= 0 THEN
                 RAISE EXCEPTION 'ticketId: this ticket has no price yet' USING ERRCODE = 'PC409';
             END IF;
+            PERFORM finance.fn_assert_min_stage_price(v_ticket.price, COALESCE(v_project_currency, 'USD'));
             IF pg_catalog.upper(COALESCE(v_project_currency, 'USD')) <> v_order_currency THEN
                 RAISE EXCEPTION 'currency: this project is priced in %', pg_catalog.upper(COALESCE(v_project_currency, 'USD'))
                     USING ERRCODE = '22023';
@@ -442,6 +452,7 @@ BEGIN
                 CASE WHEN v_unpriced = 1 THEN 'it' ELSE 'them' END
                 USING ERRCODE = 'PC409';
         END IF;
+        PERFORM finance.fn_assert_min_stage_price((v_need ->> 'lowest_price_cents')::bigint, COALESCE(v_project_currency, 'USD'));
         v_amount := (v_need ->> 'amount_cents')::bigint;
         IF v_amount <= 0 THEN
             RAISE EXCEPTION 'stageId: nothing in this stage is waiting for funding' USING ERRCODE = 'PC409';
@@ -477,21 +488,24 @@ BEGIN
         PERFORM org.fn_require_legal_acceptance('escrow-terms', p_legal);
     END IF;
 
+    v_purchase := COALESCE(v_charge, v_amount);
+    v_charge := GREATEST(v_purchase, finance.fn_min_card_payment_minor(v_currency));
     INSERT INTO finance.inbound_payments (
         purpose, wallet_id, project_stage_id, ticket_id, revision_id, amount_cents, currency, lock_status,
-        idempotency_key, created_by, fx_quote_id
+        idempotency_key, created_by, fx_quote_id, topup_remainder_cents
     ) VALUES (
         p_purpose,
         v_wallet_id,
         CASE WHEN p_purpose = 'escrow_lock' THEN p_stage_id END,
         p_ticket_id,
         p_revision_id,
-        COALESCE(v_charge, v_amount),
+        v_charge,
         v_currency,
         CASE WHEN p_purpose = 'escrow_lock' THEN 'pending' ELSE 'not_applicable' END,
         p_idempotency_key,
         v_uid,
-        p_fx_quote_id
+        p_fx_quote_id,
+        v_charge - v_purchase
     )
     RETURNING * INTO v_payment;
 
@@ -599,7 +613,9 @@ $$;
 -- is refused (PC409 `payment_in_progress`, the live payment's id in DETAIL) when another
 -- `requires_payment` / `processing` top-up already pays for any of the same basket lines. Nothing here
 -- prices anything — the units and the promo are re-checked against the catalogue by place_wallet_order
--- when it runs.
+-- when it runs. `expected_minor`, when given, is the order's own total: a payment raised to the card
+-- minimum (`min_card_payment_minor`, Decision #764) is for more than the order, and the difference is
+-- recorded as `topup_remainder_cents`, which stays in the wallet.
 CREATE OR REPLACE FUNCTION finance.attach_checkout_order(p_payment_id uuid, p_checkout jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -616,6 +632,7 @@ DECLARE
     v_other finance.inbound_payments;
     v_quote finance.fx_quotes;
     v_quote_id uuid;
+    v_remainder bigint := 0;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'auth: sign in to pay' USING ERRCODE = '42501';
@@ -640,6 +657,13 @@ BEGIN
     IF v_payment.purpose <> 'wallet_topup' THEN
         RAISE EXCEPTION 'payment: only a top-up can pay for a checkout' USING ERRCODE = '22023';
     END IF;
+    IF pg_catalog.jsonb_typeof(p_checkout -> 'expected_minor') = 'number' THEN
+        v_remainder := v_payment.amount_cents - (p_checkout ->> 'expected_minor')::bigint;
+        IF v_remainder < 0 OR (v_remainder > 0
+            AND v_payment.amount_cents <> finance.fn_min_card_payment_minor(v_payment.currency)) THEN
+            RAISE EXCEPTION 'checkout: the payment does not match the order''s total' USING ERRCODE = '22023';
+        END IF;
+    END IF;
     IF p_checkout ? 'fx_quote_id' AND pg_catalog.jsonb_typeof(p_checkout -> 'fx_quote_id') <> 'null' THEN
         IF (p_checkout ->> 'fx_quote_id') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
             RAISE EXCEPTION 'checkout: fx_quote_id must be a quote id' USING ERRCODE = '22023';
@@ -663,7 +687,7 @@ BEGIN
            OR v_quote.owner_id IS DISTINCT FROM v_basket.owner_id OR v_quote.created_by IS DISTINCT FROM v_uid THEN
             RAISE EXCEPTION 'checkout: that exchange-rate quote is not for this basket' USING ERRCODE = '22023';
         END IF;
-        IF v_quote.from_currency <> v_payment.currency OR v_quote.from_minor <> v_payment.amount_cents
+        IF v_quote.from_currency <> v_payment.currency OR v_quote.from_minor <> v_payment.amount_cents - v_remainder
            OR v_quote.to_currency <> pg_catalog.upper(p_checkout ->> 'currency') THEN
             RAISE EXCEPTION 'checkout: the payment does not match its exchange-rate quote' USING ERRCODE = '22023';
         END IF;
@@ -713,7 +737,8 @@ BEGIN
     END IF;
 
     UPDATE finance.inbound_payments
-       SET checkout = v_checkout, fx_quote_id = v_quote_id, updated_at = pg_catalog.now()
+       SET checkout = v_checkout, fx_quote_id = v_quote_id, topup_remainder_cents = v_remainder,
+           updated_at = pg_catalog.now()
      WHERE id = v_payment.id
     RETURNING * INTO v_payment;
     RETURN pg_catalog.to_jsonb(v_payment);
@@ -1008,7 +1033,8 @@ BEGIN
                     -- intent was made, or what the bound quote converted it to. A stage re-priced since
                     -- refuses (PC409 `price_changed`) and the money stays in the wallet.
                     PERFORM projects.fund_stage(v_project, v_payment.project_stage_id,
-                        CASE WHEN v_conv.id IS NOT NULL THEN v_conv.to_minor ELSE v_payment.amount_cents END);
+                        CASE WHEN v_conv.id IS NOT NULL THEN v_conv.to_minor
+                             ELSE v_payment.amount_cents - v_payment.topup_remainder_cents END);
                     -- now() is the transaction's start instant, so equality picks out exactly the escrows
                     -- this settlement created — the ones a chargeback against this payment must freeze.
                     SELECT COALESCE(pg_catalog.array_agg(e.id ORDER BY e.id), '{}') INTO v_escrows
@@ -1040,7 +1066,8 @@ BEGIN
     -- A top-up that pays for a checkout (Decision #153) places that order now, AS THE PAYER, under the
     -- order key the browser would use — the same claim swap and subtransaction as the escrow lock above.
     -- If the browser placed it first (or places it later), place_wallet_order replays on the key and no
-    -- second order exists. The payment's amount is the expected total, so an order that now nets to
+    -- second order exists. The payment's amount, less what the card minimum added, is the expected
+    -- total, so an order that now nets to
     -- anything else is refused rather than drawing the difference from the wallet's existing balance.
     -- A refusal (a price that moved, a line no longer for sale, a spending limit)
     -- rolls back only the order: the money stays in the wallet, the reason is recorded, and the
@@ -1056,7 +1083,8 @@ BEGIN
                 v_payment.checkout -> 'units',
                 v_payment.checkout ->> 'promo_code',
                 v_payment.checkout ->> 'order_key',
-                COALESCE((SELECT q.to_minor FROM finance.fx_quotes q WHERE q.id = v_payment.fx_quote_id), v_payment.amount_cents),
+                COALESCE((SELECT q.to_minor FROM finance.fx_quotes q WHERE q.id = v_payment.fx_quote_id),
+                    v_payment.amount_cents - v_payment.topup_remainder_cents),
                 v_payment.fx_quote_id,
                 v_payment.checkout ->> 'tax_calculation_ref'
             );
@@ -1856,7 +1884,7 @@ BEGIN
         SELECT COALESCE(pg_catalog.array_agg(id ORDER BY id), '{}') INTO v_frozen FROM frozen;
 
         v_uncovered := GREATEST(p_amount - COALESCE((
-            SELECT pg_catalog.sum(e.amount_cents) FROM finance.escrows e
+            SELECT pg_catalog.sum(e.hold_total_cents) FROM finance.escrows e
              WHERE e.id = ANY (v_frozen) AND pg_catalog.upper(e.currency) = v_currency), 0), 0);
         FOR v_row IN
             SELECT pr.id, pr.amount_cents - pr.recovered_cents AS left_cents

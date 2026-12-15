@@ -35,6 +35,7 @@ export function offerSummaryFor(view: EntityView): OfferSummary {
 		owner: item.owner,
 		price: {
 			amount: price.amount,
+			fee: price.fee,
 			fallback: price.fallback,
 			unit: price.unit,
 			isFloor: price.isFloor,

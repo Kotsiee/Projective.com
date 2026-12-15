@@ -2,9 +2,11 @@ import type { JSX } from "preact";
 import { Tag } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Button } from "@projective/ui/fields";
+import { ServiceFeeNote } from "@web/features/view/components/entity-view-parts.tsx";
 import { type QuoteActionKind, type QuoteView, termsReference } from "@projective/types/services";
 import {
 	offerMoneyNote,
+	offerPriceFor,
 	offerStateLabel,
 	quoteMoveLabel,
 	quoteStatusLabel,
@@ -51,6 +53,7 @@ export function QuoteCard(props: QuoteCardProps): JSX.Element {
 	const titleId = `${props.idBase}-qte-${q.id}`;
 	const revisions = revisionsLabel(q.freeRevisions);
 	const moneyNote = offerMoneyNote(q);
+	const price = offer ? offerPriceFor(q.role, offer.priceMinor, offer.currency) : null;
 
 	const button = (kind: QuoteActionKind) => {
 		const label = kind === "send_offer"
@@ -147,8 +150,9 @@ export function QuoteCard(props: QuoteCardProps): JSX.Element {
 				<section class="qte__sec" aria-label={offerStateLabel(offer.state)}>
 					<h5 class="qte__label">{offerStateLabel(offer.state)}</h5>
 					<p class="qte__price">
-						<MoneyView minor={offer.priceMinor} currency={offer.currency} size="key" exact />
+						<MoneyView minor={price!.minor} currency={price!.currency} size="key" exact />
 					</p>
+					{price!.fee && <ServiceFeeNote fee={price!.fee} class="qte__meta" />}
 					<p class="qte__meta">
 						<span class="qte__meta-part">{turnaroundLabel(offer.turnaroundDays)}</span>
 						{revisions && <span class="qte__meta-part">{revisions}</span>}

@@ -56,13 +56,44 @@ function card(over: Record<string, unknown> = {}) {
 test("fixture: a New ticket's first stage is held now, and each later stage can be prepaid (#430)", () => {
 	const quote = fixtureTicketQuote(card(), "project", "prj-1");
 	assertEquals(quote.fundingStageId, "a");
-	assertEquals(quote.amount.minor, 40_000);
-	assertEquals(quote.amount.display, "£400.00");
-	assertEquals(quote.stages.map((s) => [s.stageId, s.phase, s.amount?.minor, s.fundable]), [
-		["a", "now", 40_000, true],
-		["b", "later", 60_000, true],
-	]);
+	// £400.00 and its 3.5% (£14.00); £600.00 and its 3.5% (£21.00).
+	assertEquals([quote.amount.minor, quote.clientFee.minor], [41_400, 1_400]);
+	assertEquals(quote.amount.display, "£414.00");
+	assertEquals(
+		quote.stages.map((s) => [s.stageId, s.phase, s.amount?.minor, s.clientFee?.minor, s.fundable]),
+		[
+			["a", "now", 41_400, 1_400, true],
+			["b", "later", 62_100, 2_100, true],
+		],
+	);
 	assertEquals([quote.blocked, quote.escrowTtlHours, quote.engagement], [null, 168, "project"]);
+});
+
+test("fixture: each stage's service fee stops at its own cap, and an unpriced stage has none", () => {
+	// 3.5% of £2,000.00 is £70.00, over the £50.00 cap.
+	const quote = fixtureTicketQuote(
+		card({ stages: [stage("a", 0, 200_000), stage("b", 1, null)] }),
+		"project",
+		"p",
+	);
+	assertEquals(quote.stages.map((s) => [s.amount?.minor, s.clientFee?.minor]), [
+		[205_000, 5_000],
+		[undefined, undefined],
+	]);
+});
+
+test("fixture: a stage under the lowest price work can be funded at isn't fundable, and blocks nothing else", () => {
+	const quote = fixtureTicketQuote(
+		card({ stages: [stage("a", 0, 499), stage("b", 1, 500)] }),
+		"project",
+		"p",
+	);
+	assertEquals(quote.stages.map((s) => s.fundable), [false, true]);
+	assertEquals(quote.blocked, null);
+	assertEquals(
+		fixtureTicketQuote(card({ stages: [stage("a", 0, 499)] }), "project", "p").blocked,
+		null,
+	);
 });
 
 test("fixture: a held stage and a prepaid one are paid for; the rest stays fundable", () => {
@@ -99,7 +130,7 @@ test("fixture: a service waits 120h; a ticket in its second stage shows the firs
 	const quote = fixtureTicketQuote(card({ stageId: "b", status: "todo" }), "service", "prj-1");
 	assertEquals(quote.escrowTtlHours, 120);
 	assertEquals(quote.stages.map((s) => s.phase), ["done", "now"]);
-	assertEquals(quote.amount.minor, 60_000);
+	assertEquals(quote.amount.minor, 62_100);
 });
 
 test("fixture: blocked in fund_ticket's order", () => {
@@ -132,7 +163,9 @@ test("the database row maps onto the SSOT, failing closed on an unknown block", 
 		ticket_title: "Ship it",
 		funding_stage_id: "s-a",
 		funding_stage_name: "Design",
-		amount_cents: "40000",
+		amount_cents: "41400",
+		client_fee_cents: "1400",
+		min_stage_price_cents: 500,
 		currency: "gbp",
 		blocked: null,
 		stages: [
@@ -141,7 +174,9 @@ test("the database row maps onto the SSOT, failing closed on an unknown block", 
 				name: "Design",
 				order: 0,
 				stage_status: "open",
-				amount_cents: 40000,
+				amount_cents: 41400,
+				price_cents: 40000,
+				client_fee_cents: 1400,
 				phase: "now",
 				fundable: true,
 			},
@@ -153,6 +188,17 @@ test("the database row maps onto the SSOT, failing closed on an unknown block", 
 				amount_cents: null,
 				phase: "prepaid",
 			},
+			{
+				stage_id: "s-c",
+				name: "Polish",
+				order: 2,
+				stage_status: "open",
+				amount_cents: 496,
+				price_cents: 480,
+				client_fee_cents: 16,
+				phase: "later",
+				fundable: true,
+			},
 		],
 		engagement: "service",
 		ttl_hours: 120,
@@ -162,11 +208,17 @@ test("the database row maps onto the SSOT, failing closed on an unknown block", 
 	});
 	assertEquals([quote.amount.currency, quote.amount.minor, quote.escrowTtlHours], [
 		"GBP",
-		40_000,
+		41_400,
 		120,
 	]);
-	assertEquals(quote.stages[1].amount, null);
-	assertEquals(quote.stages.map((s) => [s.phase, s.fundable]), [["now", true], ["prepaid", false]]);
+	assertEquals([quote.clientFee.minor, quote.stages[0].clientFee?.minor], [1_400, 1_400]);
+	assertEquals([quote.stages[1].amount, quote.stages[1].clientFee], [null, null]);
+	// £4.80 is under the £5.00 the doors accept, whatever the row's own flag says.
+	assertEquals(quote.stages.map((s) => [s.phase, s.fundable]), [
+		["now", true],
+		["prepaid", false],
+		["later", false],
+	]);
 	assertEquals(quote.payer, { scope: "business", id: "biz" });
 	assertEquals(ticketFundingQuoteOf({ blocked: "something_new", stages: [] }).blocked, "finished");
 	assertEquals(ticketFundingQuoteOf({ ttl_hours: 0, engagement: "project" }).escrowTtlHours, 168);

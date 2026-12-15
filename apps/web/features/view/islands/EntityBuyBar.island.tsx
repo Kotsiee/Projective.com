@@ -135,6 +135,7 @@ export default function EntityBuyBar(
 		<div class="evp-buybar">
 			<PriceBlock
 				amount={price.amount}
+				fee={price.fee}
 				fallback={price.fallback}
 				unit={price.unit}
 				isFloor={price.isFloor}

@@ -6,6 +6,7 @@ import {
 	type TeamSplitRule,
 	type VaultAccess,
 } from "@projective/types/workspace";
+import { publishedFeeTerms, stageFeeBp, stageFeeFor } from "@projective/types/finance/fee";
 import { evenSplit as serverEvenSplit } from "@server/services/workspace/mappers.ts";
 import { handleValueText, keyToSplit, SPLIT_TOTAL_BP } from "@ui/fields/core/split-bar-model.ts";
 import { type RawSplitPreview, toSplitPreview } from "@server/services/workspace/live-money.ts";
@@ -510,26 +511,26 @@ const PREVIEW_PEOPLE: Parameters<typeof toSplitPreview>[1] = new Map([
 ]);
 
 /**
- * A raw `finance.preview_team_split(team, gross)` answer, computed the way the SQL computes it: the
- * platform fee truncated at `fee_bp`, then `finance.fn_team_split_plan` — the finder's floor, the
- * vault's floor of the rest, each stake's floor of the pool, and the dust the floors left. It goes
- * through the backend mapper (`toSplitPreview`) and then `ledgerRows`, so a line either one drops
+ * A raw `finance.preview_team_split(team, gross, 'GBP')` answer, computed the way the SQL computes it: a
+ * new client's commission from the published brackets, then `finance.fn_team_split_plan` — the finder's
+ * floor, the vault's floor of the rest, each stake's floor of the pool, and the dust the floors left. It
+ * goes through the backend mapper (`toSplitPreview`) and then `ledgerRows`, so a line either one drops
  * breaks the total.
  */
 function rawPreview(
 	gross: number,
-	feeBp: number,
 	rule: TeamSplitRule,
 	stakes: readonly number[],
 ): RawSplitPreview {
-	const fee = Math.floor((gross * feeBp) / 10_000);
+	const terms = publishedFeeTerms("GBP");
+	const fee = stageFeeFor(gross, 0, terms);
 	const payout = Math.max(gross - fee, 0);
 	const base = {
 		escrow_id: null,
 		gross_minor: gross,
-		currency: null,
+		currency: "GBP",
 		fee_minor: fee,
-		fee_bp: feeBp,
+		fee_bp: stageFeeBp(gross, 0, terms),
 	};
 	if (rule.ruleType === "benevolent_dictator") {
 		return {
@@ -592,7 +593,7 @@ test("ledgerRows: the total row equals the amount priced — 50 random amounts, 
 			{ ...FINDERS, vaultBp, finderBp: 1 + Math.floor(rand() * 2000) },
 			DICTATOR,
 		][round % 3];
-		const preview = toSplitPreview(rawPreview(gross, 500, rule, stakes), PREVIEW_PEOPLE, "GBP");
+		const preview = toSplitPreview(rawPreview(gross, rule, stakes), PREVIEW_PEOPLE, "GBP");
 		const rows = ledgerRows(preview);
 		const total = rows.at(-1)!;
 		assertEquals(total.kind, "total");
@@ -613,13 +614,13 @@ test("ledgerRows: the total row equals the amount priced — 50 random amounts, 
 
 test("ledgerRows: the plan's order and words — fee, finder, vault, members, dust, total", () => {
 	const preview = toSplitPreview(
-		rawPreview(100_000, 500, FINDERS, [6000, 4000]),
+		rawPreview(100_000, FINDERS, [6000, 4000]),
 		PREVIEW_PEOPLE,
 		"GBP",
 	);
 	const rows = ledgerRows(preview);
 	assertEquals(rows.map((r) => r.label), [
-		"Platform fee",
+		"Commission",
 		"Finder · Ben",
 		"Vault cut",
 		"M0",
@@ -628,7 +629,7 @@ test("ledgerRows: the plan's order and words — fee, finder, vault, members, du
 		"Total",
 	]);
 	assertEquals(rows.map((r) => r.rate), [
-		"5.00%",
+		"12.00%",
 		"10.00%",
 		"5.00%",
 		"60.00%",
@@ -637,15 +638,20 @@ test("ledgerRows: the plan's order and words — fee, finder, vault, members, du
 		null,
 	]);
 	assertEquals(
-		ledgerRows(toSplitPreview(rawPreview(100_000, 500, DICTATOR, []), PREVIEW_PEOPLE, "GBP"))
+		ledgerRows(toSplitPreview(rawPreview(100_000, DICTATOR, []), PREVIEW_PEOPLE, "GBP"))
 			.map((r) => r.kind),
 		["fee", "vault", "total"],
 	);
+	// £2,000.00 crosses from 12% into 10%: the row states the £220.00 and no one rate.
+	const crossing = ledgerRows(
+		toSplitPreview(rawPreview(200_000, DICTATOR, []), PREVIEW_PEOPLE, "GBP"),
+	)[0];
+	assertEquals([crossing.rate, crossing.amount.minor], [null, 22_000]);
 });
 
 test("ledgerRows: the member rows take the stakes' order, everything else stays where the plan put it", () => {
 	const preview = toSplitPreview(
-		rawPreview(100_000, 500, FINDERS, [5000, 3000, 2000]),
+		rawPreview(100_000, FINDERS, [5000, 3000, 2000]),
 		PREVIEW_PEOPLE,
 		"GBP",
 	);
@@ -688,12 +694,12 @@ test("formatBpIn: the locale's percentage, two decimals, the fixed text in Engli
 
 test("ledgerRows: with a locale, every rate reads in it — the figures' own number format", () => {
 	const preview = toSplitPreview(
-		rawPreview(100_000, 500, FINDERS, [6000, 4000]),
+		rawPreview(100_000, FINDERS, [6000, 4000]),
 		PREVIEW_PEOPLE,
 		"GBP",
 	);
 	assertEquals(ledgerRows(preview, [], "pt-PT").map((r) => r.rate), [
-		"5,00%",
+		"12,00%",
 		"10,00%",
 		"5,00%",
 		"60,00%",

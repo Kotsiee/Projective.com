@@ -13,10 +13,12 @@ import {
 	termsReference,
 } from "@projective/types/services";
 import { basketHref } from "@web/features/checkout/core/basket-model.ts";
+import { ServiceFeeNote } from "@web/features/view/components/entity-view-parts.tsx";
 import { QuoteService } from "../core/QuoteService.ts";
 import { quoteCards, refreshQuoteCards, requestQuoteCard } from "../core/quote-cards-state.ts";
 import {
 	cardWaitsOnViewer,
+	offerPriceFor,
 	quoteCardStateLabel,
 	quoteMoveLabel,
 	revisionsLabel,
@@ -111,6 +113,7 @@ export function QuoteThreadCard({ eventId, text }: QuoteThreadCardProps): JSX.El
 	}
 
 	const t = card.terms;
+	const price = t ? offerPriceFor(card.role, t.priceMinor, t.currency) : null;
 	const revisions = revisionsLabel(card.freeRevisions);
 	const titleId = `qte-card-${card.eventId}`;
 	const shown = t ? t.deliverables.slice(0, DELIVERABLES_SHOWN) : [];
@@ -134,8 +137,9 @@ export function QuoteThreadCard({ eventId, text }: QuoteThreadCardProps): JSX.El
 			{t && (
 				<>
 					<p class="qte-card__price">
-						<MoneyView minor={t.priceMinor} currency={t.currency} size="key" exact />
+						<MoneyView minor={price!.minor} currency={price!.currency} size="key" exact />
 					</p>
+					{price!.fee && <ServiceFeeNote fee={price!.fee} class="qte-card__meta" />}
 					<p class="qte-card__meta">
 						<span class="qte-card__metapart">{turnaroundLabel(t.turnaroundDays)}</span>
 						{revisions && <span class="qte-card__metapart">{revisions}</span>}

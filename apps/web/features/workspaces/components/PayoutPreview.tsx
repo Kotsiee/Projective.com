@@ -6,15 +6,17 @@ import { InlineNotice } from "@projective/ui/feedback";
 import { FormControl, MoneyInput } from "@projective/ui/fields";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { TeamSplitPreview } from "@projective/types/workspace";
+import { feeWords, publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { ledgerRows, PREVIEW_MAX_MINOR } from "../core/payout-model.ts";
 
 /**
  * PayoutPreview — the Payouts module's "Preview": type an amount, read what a stage release of that
  * size pays, cut by cut (Teams work order C4).
  *
- * Every figure is the server's — `finance.preview_team_split(team, gross)` runs the plan the release
- * itself runs, on the team's SAVED rule and stakes at the standard platform fee — and the rows follow
- * the plan's order: Platform fee · Finder · Vault cut · each member (in the stakes' order, as the bar
+ * Every figure is the server's — `finance.preview_team_split(team, gross, currency)` runs the plan the
+ * release itself runs, on the team's SAVED rule and stakes at the commission of a client's first release,
+ * whose brackets the meta line states — and the rows follow
+ * the plan's order: Commission · Finder · Vault cut · each member (in the stakes' order, as the bar
  * above reads them) · Vault dust, then the total, the server's sum, which equals the amount typed. Rows
  * are separated by one hairline each, figures are tabular `MoneyView`s pinned to the team's currency (a
  * ledger whose rows were each converted could no longer add up), and nothing is boxed.
@@ -60,7 +62,9 @@ export function PayoutPreview(props: PayoutPreviewProps): JSX.Element {
 			<div class="wsp-payout__head">
 				<h2 class="wsp-band__title" id="wsp-payout-preview">Preview</h2>
 				<p class="wsp-payout__meta">
-					What a release of this size pays under the saved split, at the standard platform fee.
+					What a release of this size pays under the saved split when it is a client's first.
+					Commission is{" "}
+					{feeWords(publishedFees(props.currency), "a client releases to the team").commission}.
 				</p>
 			</div>
 

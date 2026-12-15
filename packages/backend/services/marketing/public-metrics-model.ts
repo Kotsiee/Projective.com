@@ -1,14 +1,18 @@
 import {
 	PUBLIC_METRICS_DEFAULT_MIN_N,
+	type PublicFees,
 	type PublicMetrics,
 	type PublicMetricsAggregate,
 	type PublicMoneyTotal,
 	type PublicProtectedTotal,
 } from "@projective/types/marketing";
 import {
+	CLIENT_FEE_BP,
+	CLIENT_FEE_CAP_MINOR,
 	currencyExponent,
+	minorFor,
 	PLATFORM_BASE_CURRENCY,
-	PLATFORM_FEE_BP,
+	publishedFeeTerms,
 } from "@projective/types/finance";
 
 /**
@@ -42,7 +46,7 @@ export function thresholdOf(aggregate: Pick<PublicMetricsAggregate, "min_n">): n
 /**
  * The aggregate with every COUNTED figure withheld: value protected (and its per-currency parts),
  * stages delivered, and the funding-to-approval median with its count. The params stay — the
- * platform fee is a rate, not money anybody moved.
+ * published fees are rates, not money anybody moved.
  *
  * The public figures count real money only (Decision #733, #303 (c), Y4). Escrow funded from a
  * wallet cannot be traced back to a test-mode or seeded top-up, so the rule is the environment's,
@@ -172,6 +176,44 @@ export function coarsenPublishedTotal<T extends PublicMoneyTotal>(total: T): T |
 }
 // #endregion
 
+// #region Published fees
+/**
+ * What Projective charges in `currency`, from the fee engine's own constants (`fee.ts`, held to their
+ * seeded param rows by `fee.test.ts`): the answer when the database's fee rows cannot be read.
+ */
+export function publishedFees(currency: string = PLATFORM_BASE_CURRENCY): PublicFees {
+	const terms = publishedFeeTerms(currency);
+	return {
+		currency,
+		tiers: terms.tiers.map(([upper, rateBp]) => [upper, rateBp]),
+		minFeeMinor: terms.minMinor,
+		clientFeeBp: CLIENT_FEE_BP,
+		clientFeeCapMinor: minorFor(CLIENT_FEE_CAP_MINOR, currency),
+	};
+}
+
+/**
+ * The fee schedule the public payload carries: the aggregate's own, each missing part filled from
+ * {@link publishedFees}. A cap the database answers as `null` is kept: it means no cap. An aggregate with
+ * no schedule at all (its param row missing or malformed) publishes the constants in the base currency.
+ */
+export function feesOf(aggregate: Pick<PublicMetricsAggregate, "fees">): PublicFees {
+	const row = aggregate.fees;
+	const code = row?.currency.trim().toUpperCase() ?? "";
+	if (!row || !/^[A-Z]{3}$/.test(code)) return publishedFees();
+	const published = publishedFees(code);
+	return {
+		currency: code,
+		tiers: row.tiers && row.tiers.length > 0 ? row.tiers : published.tiers,
+		minFeeMinor: row.min_fee_minor ?? published.minFeeMinor,
+		clientFeeBp: row.client_fee_bp ?? published.clientFeeBp,
+		clientFeeCapMinor: row.client_fee_bp === null
+			? published.clientFeeCapMinor
+			: row.client_fee_cap_minor,
+	};
+}
+// #endregion
+
 // #region Fold
 /**
  * Round hours UP to one decimal place — the precision the public figure is stated at. Up, never to
@@ -207,7 +249,7 @@ export function foldPublicMetrics(
 	return {
 		asOf: normaliseAsOf(aggregate.as_of, now),
 		minN,
-		platformFeeBp: aggregate.platform_fee_bp ?? PLATFORM_FEE_BP,
+		fees: feesOf(aggregate),
 		totalValueProtected: meetsThreshold(aggregate.protected_count, minN) && totalValueProtected
 			? coarsenPublishedTotal(totalValueProtected)
 			: null,
@@ -234,10 +276,10 @@ export function aggregateWarnings(aggregate: PublicMetricsAggregate): string[] {
 				`the default threshold ${thresholdOf(aggregate)} was applied`,
 		);
 	}
-	if (aggregate.platform_fee_bp === null) {
+	if (!aggregate.fees?.tiers?.length) {
 		out.push(
-			`security.platform_params.platform_fee_bp is missing or malformed; ` +
-				`showing the ${PLATFORM_FEE_BP} bp display fallback`,
+			"security.platform_params.platform_fee_tiers has no brackets for the base currency; " +
+				"publishing the fee constants instead",
 		);
 	}
 	return out;

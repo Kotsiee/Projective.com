@@ -25,7 +25,7 @@ import { stripeSettings } from "../../core/stripe.ts";
 
 /**
  * PublicMetricsService — the public site's live platform figures (Decision #277): money protected
- * in escrow, stages delivered, the median time from funding to approval and the platform fee, for
+ * in escrow, stages delivered, the median time from funding to approval and the published fees, for
  * `/about` and the landing page's live numbers.
  *
  * ## Where the figures come from
@@ -44,8 +44,8 @@ import { stripeSettings } from "../../core/stripe.ts";
  * cannot be traced back to a test-mode or seeded top-up, so the guarantee is the environment's, and
  * this service enforces it: the counted figures — value protected, stages delivered, the median —
  * are published only from the live database on a server holding a LIVE Stripe key. On a test key,
- * with no key, or on the fixture road every counted figure is withheld and the platform fee (a
- * rate, not money anybody moved) is published alone. `deploy:check` holds the production target
+ * with no key, or on the fixture road every counted figure is withheld and the published fees
+ * (rates, not money anybody moved) are shown alone. `deploy:check` holds the production target
  * to live keys, a live key cannot boot outside production (`assertStripeKeyAllowed`), and hosted
  * targets never load the seeds (#512 (h)).
  *
@@ -210,7 +210,7 @@ export function createPublicMetricsService(
 			if (!counted) {
 				deps.warn(
 					"this server holds no live Stripe key, so the counted figures (value protected, stages " +
-						"delivered, the funding-to-approval median) are withheld; only the platform fee is published",
+						"delivered, the funding-to-approval median) are withheld; only the published fees are shown",
 				);
 			}
 		}

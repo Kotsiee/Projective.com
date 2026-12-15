@@ -80,6 +80,11 @@
 	line-height: var(--leading-snug);
 }
 
+/* The service fee inside the total, on the meta register under it. */
+.lp-pay__title-note {
+	display: block;
+}
+
 /* A control, so it carries the only full outline in the head: the track. */
 .lp-pay__switch {
 	display: inline-flex;

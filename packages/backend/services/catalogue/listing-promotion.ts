@@ -7,14 +7,21 @@ import { type DoorError, refusalOf } from "./catalogue-refusals.ts";
 import { ownedListing } from "./live-catalogue.ts";
 
 /**
- * listing-promotion — a seller's one plan-allocated "Promoted" slot (Decision #454), through the
- * `marketplace` promotion doors (00001176) as the signed-in seller. Each door re-checks the listing's
- * manager, the owning subject's `promoted_placement` entitlement and the one-live rule itself, so a
- * refusal from the database is the final word.
+ * listing-promotion — a seller's "Promoted" slots (Decision #454), their plan's and the ones their Standing
+ * earns (Decision #764), through the `marketplace` promotion doors (00001176) as the signed-in seller. Each
+ * door re-checks the listing's manager, which slot is free and the one-live rules itself, so a refusal from
+ * the database is the final word.
  */
 
 type Result<T> = ServiceResult<T>;
 type LiveActor = ReadActor & { accessToken: string };
+
+/** A `PC409` refusal's `HINT`, as the reason the control reads. */
+const CONFLICTS: Record<string, string> = {
+	promotion_live: "live_elsewhere",
+	promotion_not_live: "not_live",
+	earned_used: "earned_used",
+};
 
 /** What a door's promotion-specific refusal means; the rest go through {@link refusalOf}. */
 function promotionRefusal<T>(error: DoorError & { hint?: string | null }): Result<T> {
@@ -23,7 +30,7 @@ function promotionRefusal<T>(error: DoorError & { hint?: string | null }): Resul
 	if (error.code === "PC409") {
 		return fail(409, {
 			message,
-			details: { reason: error.hint === "promotion_not_live" ? "not_live" : "live_elsewhere" },
+			details: { reason: CONFLICTS[error.hint ?? ""] ?? "live_elsewhere" },
 		});
 	}
 	if (error.code === "PG422") return fail(422, { message, details: { reason: "unpublished" } });
@@ -34,8 +41,18 @@ interface PromotionRow {
 	entitled: boolean;
 	subject: "user" | "team";
 	published: boolean;
+	allocation: string | null;
 	flight_days: number;
-	live: { placement_id: string; surface: string; starts_at: string; ends_at: string } | null;
+	earned: { per_quarter: number; used: number; renews_at: string };
+	live:
+		| {
+			placement_id: string;
+			surface: string;
+			starts_at: string;
+			ends_at: string;
+			allocation: string;
+		}
+		| null;
 	elsewhere: { slug: string | null; title: string; ends_at: string } | null;
 }
 
@@ -45,13 +62,20 @@ function promotionOf(slug: string, row: PromotionRow): ListingPromotion {
 		entitled: row.entitled,
 		subject: row.subject,
 		published: row.published,
+		allocation: row.allocation,
 		flightDays: row.flight_days,
+		earned: {
+			perQuarter: row.earned.per_quarter,
+			used: row.earned.used,
+			renewsAt: row.earned.renews_at,
+		},
 		live: row.live
 			? {
 				placementId: row.live.placement_id,
 				surface: row.live.surface,
 				startsAt: row.live.starts_at,
 				endsAt: row.live.ends_at,
+				allocation: row.live.allocation,
 			}
 			: null,
 		elsewhere: row.elsewhere
@@ -86,7 +110,7 @@ export async function readListingPromotion(
 	return ok({ promotion: promotionOf(slug, data as PromotionRow) });
 }
 
-/** Start the seller's one 7-day flight on the chosen surface, and answer with the state now stored. */
+/** Start a flight on the chosen surface from the seller's next free slot, and answer with the state now stored. */
 export async function promoteListing(
 	input: PromoteListingInput,
 	actor: LiveActor,

@@ -282,6 +282,13 @@ export const BasketItemSchema = z.object({
 	discountAmount: MoneyViewSchema,
 	/** `unitPrice × quantity − discountAmount`, computed SERVER-side. */
 	lineTotal: MoneyViewSchema,
+	/**
+	 * The client's service fee on this line: the fee on each stage, milestone, seat or sitting it holds in
+	 * escrow, each capped on its own (`finance.fn_client_fee_minor`). Zero on a product.
+	 */
+	clientFee: MoneyViewSchema,
+	/** `lineTotal + clientFee` — what the buyer pays for the line, and the price a row shows. */
+	buyerTotal: MoneyViewSchema,
 	isSelectedForCheckout: z.boolean(),
 	savedForLater: z.boolean(),
 	/** Where a digital deliverable is sent. Required when {@link itemKindMeta} says `needsEmail`. */
@@ -349,7 +356,7 @@ export const BasketGroupSchema = z.object({
 	itemCount: z.number().int().min(0),
 	/** How many of {@link itemIds} are currently selected for checkout. */
 	selectedCount: z.number().int().min(0),
-	/** Sum of the group's SELECTED lines, computed server-side. */
+	/** What the buyer pays for the group's SELECTED lines, service fees included, computed server-side. */
 	subtotal: MoneyViewSchema,
 	/** Deep link to the project/service this group is anchored to; `null` for a loose category. */
 	href: z.string().max(200).nullable(),
@@ -377,8 +384,12 @@ export const BasketSchema = z.object({
 	subtotal: MoneyViewSchema,
 	/** Total creator discounts across the selected lines. */
 	creatorDiscounts: MoneyViewSchema,
-	/** `subtotal − creatorDiscounts` — what a promo code and the fee are then applied against. */
+	/** `subtotal − creatorDiscounts` — what a promo code is then applied against. */
 	net: MoneyViewSchema,
+	/** The client's service fee over the selected lines. */
+	clientFee: MoneyViewSchema,
+	/** `net + clientFee` — what the buyer pays before a promo code and tax, and the basket's headline price. */
+	total: MoneyViewSchema,
 	itemCount: z.number().int().min(0),
 	selectedCount: z.number().int().min(0),
 	savedForLaterCount: z.number().int().min(0),

@@ -167,6 +167,11 @@ export const TicketPriceSchema = z.object({
 	max: z.number(),
 	/** Pre-formatted display label (`$180 / ticket` or `$120 – $480 / ticket`). */
 	label: z.string(),
+	/**
+	 * On a service's stage, whose price a buyer reads with the service fee in it: the fee inside `min`, in
+	 * major units. Absent on a project brief, where the price is what the work pays.
+	 */
+	serviceFee: z.number().min(0).optional(),
 });
 export type TicketPrice = z.infer<typeof TicketPriceSchema>;
 

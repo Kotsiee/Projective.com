@@ -41,10 +41,10 @@ import {
 	briefsOf,
 	buyerAnalytics,
 	categorySources,
-	commissionOf,
 	conversionOf,
 	draftsOf,
 	entityChecklist,
+	feesOf,
 	flowBucketLabel,
 	flowBucketName,
 	flowOf,
@@ -64,6 +64,7 @@ import {
 	proposalsView,
 	reachOf,
 	revenueMixOf,
+	rewardsOf,
 	roomPath,
 	sellerAnalytics,
 	sellerBento,
@@ -999,29 +1000,45 @@ test("teams: owned first, then the busiest; archived teams and businesses left o
 	assertEquals(view.createHref, "/teams/new");
 });
 
-test("commission: the wallet's rung read as rates, the ladder in level order, the fee beside it", () => {
-	const commission = commissionOf({
+test("Standing: what each rung earns in level order, and what the seller pays apart from it", () => {
+	const standing = {
 		level: 2,
 		label: "Established",
 		commissionBp: 800,
-		nextCommissionBp: 750,
 		next: { level: 3, label: "Trusted" },
 		scoreToNext: 14.2,
 		stagesToNext: 3,
-		platformFeeBp: 500,
-		ladder: [
-			{ level: 3, label: "Trusted", commissionBp: 750 },
-			{ level: 1, label: "New", commissionBp: 800 },
-			{ level: 5, label: "Elite", commissionBp: 650 },
-			{ level: 2, label: "Established", commissionBp: 800 },
-			{ level: 4, label: "Expert", commissionBp: 700 },
+		feeTiers: [
+			{
+				upTo: { minor: 100_000, currency: "GBP", display: "£1,000.00", origin: null },
+				rateBp: 1200,
+			},
+			{
+				upTo: { minor: 400_000, currency: "GBP", display: "£4,000.00", origin: null },
+				rateBp: 1000,
+			},
+			{ upTo: null, rateBp: 800 },
 		],
-	} as unknown as NonNullable<WalletOverview["standing"]>);
-	assertEquals(commission?.currentBp, 800);
-	assertEquals(commission?.nextBp, 750);
-	assertEquals(commission?.nextLabel, "Trusted");
-	assertEquals(commission?.ladder.map((r) => r.commissionBp), [800, 800, 750, 700, 650]);
-	assertEquals(commission?.platformFeeBp, 500, "the flat project fee, which never tapers");
+		ladder: [
+			{ level: 3, label: "Trusted", clearingDays: 5, earnedPlacements: 1 },
+			{ level: 1, label: "New", clearingDays: 7, earnedPlacements: 0 },
+			{ level: 5, label: "Elite", clearingDays: 3, earnedPlacements: 3 },
+			{ level: 2, label: "Established", clearingDays: 7, earnedPlacements: 0 },
+			{ level: 4, label: "Expert", clearingDays: 4, earnedPlacements: 2 },
+		],
+	} as unknown as NonNullable<WalletOverview["standing"]>;
+	const rewards = rewardsOf(standing);
+	assertEquals(rewards.nextLabel, "Trusted");
+	assertEquals(rewards.ladder.map((r) => r.clearingDays), [7, 7, 5, 4, 3]);
+	assertEquals(rewards.ladder.map((r) => r.earnedPlacements), [0, 0, 1, 2, 3]);
+	assertEquals(feesOf(standing), {
+		stageTiers: [
+			{ upTo: "£1,000.00", rateBp: 1200 },
+			{ upTo: "£4,000.00", rateBp: 1000 },
+			{ upTo: null, rateBp: 800 },
+		],
+		productBp: 800,
+	});
 });
 // #endregion
 

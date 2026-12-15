@@ -368,9 +368,9 @@ export function rateLabelOf(
 	return `1 ${quote.fromCurrency} = ${rate} ${quote.toCurrency}`.slice(0, 80);
 }
 
-/** `1.5% conversion margin` — the disclosed margin, stated before the buyer confirms (ruling M5 (d)). */
+/** `2.5% conversion fee` — the disclosed fee, stated before the buyer confirms (ruling M5 (d)). */
 export function marginLabelOf(spreadBp: number): string {
-	return spreadBp > 0 ? `${spreadBp / 100}% conversion margin` : "No conversion margin";
+	return spreadBp > 0 ? `${spreadBp / 100}% conversion fee` : "No conversion fee";
 }
 
 /**

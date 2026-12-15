@@ -16,7 +16,13 @@ import { BasketService } from "../core/BasketService.ts";
 import { CheckoutService } from "../core/CheckoutService.ts";
 import { checkoutHref } from "../core/basket-model.ts";
 import { gatedSentence } from "../core/business-gate.ts";
-import { type ChargeWitness, chargeWitness, routeGatesFor } from "../core/checkout-model.ts";
+import {
+	cardMinimumNote,
+	type ChargeWitness,
+	chargeWitness,
+	payableOn,
+	routeGatesFor,
+} from "../core/checkout-model.ts";
 import {
 	basketStagesOf,
 	initialStageSelection,
@@ -518,7 +524,7 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 		? "Choose a stage to pay for"
 		: priced
 		// The exact charge, never the display estimate (FCA N29); see CheckoutPaymentScreen's `payable`.
-		? `Buy now · ${mask((view.buyerCharge ?? view.totals.total).display)}`
+		? `Buy now · ${mask(payableOn(view, chosenProvider.value).display)}`
 		: "Buy now";
 
 	const commitIcon = commit.value === "pending"
@@ -583,6 +589,7 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 				{chosenNone ? null : (
 					<section class="bnow__section" aria-labelledby="bnow-pay">
 						<h3 class="bnow__head" id="bnow-pay">How you'll pay</h3>
+						{cardMinimumNote(view) && <p class="cko-route__note">{cardMinimumNote(view)}</p>}
 						<PaymentMethodChooser
 							compact
 							providers={buyNowOffer(view.providers)}
@@ -600,6 +607,7 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 							}}
 							canAddCard={view.cardsConnected}
 							refusalId="bnow-buy-gate"
+							bankFirst={view.bankFirst}
 							settlement={view.settlement}
 						/>
 					</section>

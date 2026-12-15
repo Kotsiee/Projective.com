@@ -7,10 +7,10 @@
  * frames and rows, verbatim (§4.4).
  */
 import { assert, assertEquals } from "@std/assert";
-import { PLATFORM_FEE_BP } from "@projective/types/finance";
 import { SplitRuleType } from "@projective/types/finance";
 import { splitIsBalanced, SplitPreviewLineSchema } from "@projective/types/workspace";
 import { deriveSplitModel, evenSplit, projectedShare } from "@server/services/workspace/mappers.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import {
 	approvedStageLine,
 	customSplitOf,
@@ -31,7 +31,7 @@ import {
 } from "./split-model.ts";
 import { test } from "@projective/testing";
 
-const BP = PLATFORM_FEE_BP;
+const FEES = publishedFees();
 const COOP_10: SplitRule = {
 	ruleType: "co_op",
 	vaultBp: 1_000,
@@ -298,7 +298,7 @@ test("split model: even within one basis point, custom otherwise — as deriveSp
 
 test("fixture: a co_op rule the product's own SplitRuleType accepts; preview lines it could show", () => {
 	assert(SplitRuleType.safeParse(TEAM_PAY_FIXTURE.rule.ruleType).success);
-	const view = teamPayView(evenSplitOf(), BP);
+	const view = teamPayView(evenSplitOf(), FEES);
 	for (const row of [...view.members, view.vault]) {
 		const parsed = SplitPreviewLineSchema.safeParse({
 			key: row.key === "vault" ? "vault" : `member:${row.key}`,
@@ -313,32 +313,33 @@ test("fixture: a co_op rule the product's own SplitRuleType accepts; preview lin
 // #endregion
 
 // #region The picture and the copy
-test("view: the £2,000 stage — fee £100, £1,900 split, the vault £190.01 with the spare penny (C4, N2–N4)", () => {
-	const view = teamPayView(evenSplitOf(), BP);
+test("view: the £2,000 stage — commission £220, £1,780 split, the vault £178.02 with the spare pennies (C4, N2–N4)", () => {
+	// pool 160200; × 3334 / 10000 = 53410 (53410.68); × 3333 / 10000 = 53394 (53394.66) twice; dust 2.
+	const view = teamPayView(evenSplitOf(), FEES);
 	assertEquals([view.feeMinor, view.payoutMinor, view.vaultCutMinor, view.dustMinor], [
-		10_000,
-		190_000,
-		19_000,
-		1,
+		22_000,
+		178_000,
+		17_800,
+		2,
 	]);
 	assertEquals(view.members.map((row) => rowText(row)), [
-		"Owner · 33.34% · £570.11 · clears in 7 days",
-		"Designer · 33.33% · £569.94 · clears in 7 days",
-		"Developer · 33.33% · £569.94 · clears in 7 days",
+		"Owner · 33.34% · £534.10 · clears in 7 days",
+		"Designer · 33.33% · £533.94 · clears in 7 days",
+		"Developer · 33.33% · £533.94 · clears in 7 days",
 	]);
-	assertEquals(rowText(view.vault), "Team vault · 10% · £190.01 · clears in 7 days");
+	assertEquals(rowText(view.vault), "Team vault · 10% · £178.02 · clears in 7 days");
 	assertEquals(view.model, "even");
 	assert(view.whole);
 });
 
 test("view: custom shares change the amounts and leave the vault unchanged (N5)", () => {
-	const view = teamPayView(customSplitOf(), BP);
+	const view = teamPayView(customSplitOf(), FEES);
 	assertEquals(view.members.map((row) => rowText(row)), [
-		"Owner · 50% · £855.00 · clears in 7 days",
-		"Designer · 30% · £513.00 · clears in 7 days",
-		"Developer · 20% · £342.00 · clears in 7 days",
+		"Owner · 50% · £801.00 · clears in 7 days",
+		"Designer · 30% · £480.60 · clears in 7 days",
+		"Developer · 20% · £320.40 · clears in 7 days",
 	]);
-	assertEquals(rowText(view.vault), "Team vault · 10% · £190.00 · clears in 7 days");
+	assertEquals(rowText(view.vault), "Team vault · 10% · £178.00 · clears in 7 days");
 	assertEquals(view.model, "custom");
 });
 
@@ -363,16 +364,16 @@ test("copy: shares as the rows write them", () => {
 	]);
 });
 
-test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
-	assertEquals(teamPayFrames(BP).map((frame) => frame.lines), [
-		["A £2,000 stage is approved. The 5% fee leaves £1,900.00."],
-		["The team keeps 10% in its shared vault: £190.00."],
-		["The rest splits three ways: £570.11, £569.94 and £569.94."],
+test("frames: the six frames, verbatim, every figure from the schedule (§4.4)", () => {
+	assertEquals(teamPayFrames(FEES).map((frame) => frame.lines), [
+		["A £2,000 stage is approved. Projective's £220.00 commission leaves £1,780.00."],
+		["The team keeps 10% in its shared vault: £178.00."],
+		["The rest splits three ways: £534.10, £533.94 and £533.94."],
 		["Any spare penny goes to the vault. It all adds up."],
 		["Try custom shares: 50%, 30% and 20%. Watch the amounts change."],
 		["Each share clears in 7 days. Then members can withdraw it."],
 	]);
-	assertEquals(teamPayFrames(BP).map((frame) => frame.phase), [
+	assertEquals(teamPayFrames(FEES).map((frame) => frame.phase), [
 		"approved",
 		"vault",
 		"shares",
@@ -406,16 +407,16 @@ test("copy: the fixed lines, verbatim (§4.4), and the live region's summary", (
 	);
 	assertEquals([TEAM_PAY_COPY.even, TEAM_PAY_COPY.custom], ["Example even split", "Custom split"]);
 	assertEquals(
-		splitAnnouncement(teamPayView(customSplitOf(), BP)),
-		"Owner · 50% · £855.00 · clears in 7 days. Designer · 30% · £513.00 · clears in 7 days. " +
-			"Developer · 20% · £342.00 · clears in 7 days. Team vault · 10% · £190.00 · clears in 7 days.",
+		splitAnnouncement(teamPayView(customSplitOf(), FEES)),
+		"Owner · 50% · £801.00 · clears in 7 days. Designer · 30% · £480.60 · clears in 7 days. " +
+			"Developer · 20% · £320.40 · clears in 7 days. Team vault · 10% · £178.00 · clears in 7 days.",
 	);
 });
 
 test("copy: no banned word, and no lead-heavy template or tax pot (§4, §6 V5)", () => {
 	const banned = /\b(escrow|release|squad|lead-heavy|tax pot|instant payout|until you approve)\b/i;
 	const text = [
-		...teamPayFrames(BP).flatMap((frame) => frame.lines),
+		...teamPayFrames(FEES).flatMap((frame) => frame.lines),
 		...teamPayFrames(null).flatMap((frame) => frame.lines),
 		...Object.values(TEAM_PAY_COPY),
 	];

@@ -150,6 +150,7 @@ export function StageRunBlock(
 		<Block title="Stages" region="stages">
 			<p class="pjd-run__summary">
 				{delivered} of {stages.length} {stages.length === 1 ? "stage" : "stages"} delivered
+				{stages.some((s) => s.price) && " · Prices include our service fee"}
 			</p>
 			<ol class="pjd-track">
 				{stages.map((stage) => {

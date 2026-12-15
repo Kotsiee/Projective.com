@@ -1,8 +1,16 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { formatMoney, type FundingCharge, type StageFundingQuote } from "@projective/types/finance";
+import {
+	cardChargeFor,
+	clientFeeNoteFor,
+	formatMoney,
+	type FundingCharge,
+	type StageFundingQuote,
+} from "@projective/types/finance";
+import { belowMinimumNote, belowMinimumPrice } from "./service-fee.ts";
 import { stageFundingPlan, stageLockSentence } from "./stage-funding.ts";
 import { test } from "@projective/testing";
 
+/** Three $400.00 tickets, each with its 3.5% service fee of $14.00: $1,242.00 to hold. */
 function quote(over: Partial<StageFundingQuote> = {}): StageFundingQuote {
 	return {
 		projectId: "00000000-0000-4000-8000-000000000001",
@@ -12,7 +20,8 @@ function quote(over: Partial<StageFundingQuote> = {}): StageFundingQuote {
 		fundable: true,
 		ticketCount: 3,
 		unpricedCount: 0,
-		amountMinor: 120_000,
+		clientFeeMinor: 4_200,
+		amountMinor: 124_200,
 		currency: "USD",
 		payer: { scope: "business", id: "00000000-0000-4000-8000-000000000003" },
 		walletBalanceMinor: 500_000,
@@ -28,9 +37,15 @@ function charge(q: StageFundingQuote, walletCovers: boolean): FundingCharge {
 		display: formatMoney(q.amountMinor, q.currency),
 		origin: null,
 	};
+	const exact = (minor: number) => ({ ...amount, minor, display: formatMoney(minor, q.currency) });
+	const card = cardChargeFor(q.amountMinor, q.currency);
 	return {
 		charge: { ...amount, quote: null },
 		listed: amount,
+		clientFee: exact(q.clientFeeMinor),
+		clientFeeNote: clientFeeNoteFor(q.clientFeeMinor, q.currency),
+		cardCharge: exact(card),
+		cardRemainder: card > q.amountMinor ? exact(card - q.amountMinor) : null,
 		payIn: {
 			selected: q.currency,
 			billing: q.currency,
@@ -52,9 +67,9 @@ test("a wallet that covers the stage is offered first, the card always", () => {
 });
 
 test("a wallet short of the stage leaves only the card — fund_stage is all or nothing", () => {
-	const short = quote({ walletBalanceMinor: 119_999 });
+	const short = quote({ walletBalanceMinor: 124_199 });
 	assertEquals(stageFundingPlan(short, charge(short, false)).methods, ["card"]);
-	const exact = quote({ walletBalanceMinor: 120_000 });
+	const exact = quote({ walletBalanceMinor: 124_200 });
 	assertEquals(stageFundingPlan(exact, charge(exact, true)).methods, ["wallet", "card"]);
 });
 
@@ -69,6 +84,52 @@ test("O·WP6 L-20: the wallet is offered on the server's walletCovers, never on 
 		stageFundingPlan(rich, charge(rich, false)).walletLabel,
 		formatMoney(12_000, "GBP"),
 	);
+});
+
+test("the amount is the whole hold, with the service fee inside it stated beside it (#764)", () => {
+	const plan = stageFundingPlan(quote(), charge(quote(), true));
+	assertEquals([plan.amount.minor, plan.serviceFee?.minor], [124_200, 4_200]);
+	assertEquals(plan.serviceFeeNote, "3.5% of each stage's price, up to $64 a stage");
+	assertEquals(plan.cardLine, null);
+	// The quote's own fee while no charge has been read.
+	assertEquals(stageFundingPlan(quote()).serviceFee?.minor, 4_200);
+	const none = quote({ amountMinor: 0, clientFeeMinor: 0, ticketCount: 0 });
+	assertEquals([stageFundingPlan(none).serviceFee, stageFundingPlan(none).serviceFeeNote], [
+		null,
+		null,
+	]);
+});
+
+test("a stage below the smallest card payment says what the card is charged (#764)", () => {
+	// $10.00 and its 35¢ fee: $10.35 due, $25.00 charged, $14.65 left in the wallet.
+	const small = quote({ ticketCount: 1, amountMinor: 1_035, clientFeeMinor: 35 });
+	assertEquals(
+		stageFundingPlan(small, charge(small, false)).cardLine,
+		`${
+			formatMoney(2_500, "USD")
+		} is the smallest card payment, so that is what your card is charged. ` +
+			`The other ${formatMoney(1_465, "USD")} stays in your wallet.`,
+	);
+});
+
+test("a ticket below the lowest fundable price blocks the stage in the server's words (#764)", () => {
+	const reason = "Work starts at $6.40 a stage, and this is priced below that.";
+	const plan = stageFundingPlan(quote(), charge(quote(), true), reason);
+	assertEquals([plan.blocked, plan.methods], [reason, []]);
+});
+
+test("the lowest-price note speaks only for a price that is set and too low (#764)", () => {
+	assertEquals(
+		belowMinimumNote(639, "USD", "ticket"),
+		"The lowest price a ticket can be funded at is $6.40.",
+	);
+	assertEquals([640, 0, null, undefined].map((p) => belowMinimumNote(p, "USD")), [
+		null,
+		null,
+		null,
+		null,
+	]);
+	assertEquals([belowMinimumPrice(499, "GBP"), belowMinimumPrice(500, "GBP")], [true, false]);
 });
 
 test("an individual payer's wallet is named as their own", () => {
@@ -109,9 +170,9 @@ test("each outcome says where the money is", () => {
 test("the plan's figures are exact MoneyView values: the charge and the wallet's Available", () => {
 	const plan = stageFundingPlan(quote(), charge(quote(), true));
 	assertEquals(plan.amount, {
-		minor: 120_000,
+		minor: 124_200,
 		currency: "USD",
-		display: formatMoney(120_000, "USD"),
+		display: formatMoney(124_200, "USD"),
 		origin: null,
 	});
 	assertEquals(plan.amountLabel, plan.amount.display);

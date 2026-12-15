@@ -4,17 +4,19 @@
 --
 --   1  the offer   a request on a priced One-Off, a first offer superseded by a lower one, accepted
 --   2  price       checkout refuses the listing's own price for the offer's line
---   3  pay         the order, the line and the one held escrow equal the offer; one "Custom offer"
---                  milestone whose checklist is the offer's deliverables; the ticket due on
---                  today + the turnaround; the buyer debited exactly that; no seller credit
+--   3  pay         the line and the one held escrow equal the offer, the order and the buyer's debit
+--                  the offer and its 3.5% client service fee; one "Custom offer" milestone whose
+--                  checklist is the offer's deliverables; the ticket due on today + the turnaround;
+--                  no seller credit
 --   4  after       the offer cannot be accepted or withdrawn again; a replayed key buys nothing more
 --   5  superseded  a hand-written line naming the superseded offer refuses, nothing written
 --   6  expired     an accepted offer past its expiry: checkout refuses, accept refuses, the read says
 --                  expired and offers only Withdraw (owner ruling A: the offer's expiry bounds payment)
 --   7  not yours   a stranger's line naming the buyer's offer refuses; another currency refuses
 --   8  pipeline    a quote on a Pipeline listing is bought as a one-milestone One-Off engagement
---   8b bonus      a buyer who adds a deadline bonus on accepting pays the offer + its floored 10%;
---                  the escrow holds both; a re-accept naming no choice keeps it (#582 (a) ruled A)
+--   8b bonus      a buyer who adds a deadline bonus on accepting pays the offer + its floored 10%, and
+--                  the service fee on the offer alone; the escrow holds all three; a re-accept naming
+--                  no choice keeps it (#582 (a) ruled A)
 --   9  conserved   finance.v_conservation_identity (FBP DB16) reads the same imbalance after every
 --                  order above as after the fixtures: the flow moves wallet money into escrow and
 --                  adds no term of its own
@@ -27,7 +29,7 @@
 -- and a published personal Pipeline, both in USD and sold by adults, an adult buyer who sells
 -- neither and a stranger, both credited inside the transaction. A clean run prints only PASS notices;
 -- any failure raises `PROBE FAIL: …` and aborts. Conservation is asserted twice: per order (buyer
--- debit = escrow held, no seller credit) and across the whole run (§9, the DB16 identity).
+-- debit = the escrow's whole hold, no seller credit) and across the whole run (§9, the DB16 identity).
 -- =============================================================================================
 
 \set ON_ERROR_STOP on
@@ -113,12 +115,13 @@ LANGUAGE sql AS $$
     );
 $$;
 
--- The checkout call a buyer's Pay makes, for one line at one shown unit.
-CREATE FUNCTION pg_temp.pay_sql(p_line uuid, p_unit bigint, p_key text, p_currency text DEFAULT 'USD') RETURNS text
+-- The checkout call a buyer's Pay makes, for one line at one shown unit and one shown total: the unit and
+-- the client's service fee on it.
+CREATE FUNCTION pg_temp.pay_sql(p_line uuid, p_unit bigint, p_total bigint, p_key text, p_currency text DEFAULT 'USD') RETURNS text
 LANGUAGE sql AS $$
     SELECT format(
         'finance.place_wallet_order((SELECT basket_id FROM finance.basket_items WHERE id = %L::uuid), ARRAY[%L::uuid], %L, jsonb_build_object(%L, %s::bigint), NULL, %L, %s::bigint)',
-        p_line, p_line, p_currency, p_line::text, p_unit, p_key, p_unit
+        p_line, p_line, p_currency, p_line::text, p_unit, p_key, p_total
     );
 $$;
 
@@ -241,8 +244,9 @@ END $$;
 -- #endregion
 
 -- #region 2. The listing's price is not the offer's
+-- 120000 + 80000 + 80000 and 3.5% of each: 4200 + 2800 + 2800.
 SELECT pg_temp.refused(pg_temp.s('buyer'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line'), 280000, 'probe-ck7-listing'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line'), 280000, 289800, 'probe-ck7-listing'),
     'PC409', 'changed', '2 checkout refuses the listing''s whole-project price for the offer''s line');
 -- #endregion
 
@@ -259,23 +263,26 @@ DECLARE
     v_stage record;
     v_n integer;
 BEGIN
-    v_out := pg_temp.door(v_buyer, pg_temp.pay_sql(pg_temp.s('line'), 90000, 'probe-ck7-pay'));
+    -- 90000 and 3.5% of it, 3150.
+    v_out := pg_temp.door(v_buyer, pg_temp.pay_sql(pg_temp.s('line'), 90000, 93150, 'probe-ck7-pay'));
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
     SELECT count(*) INTO v_n FROM projects.project_stages WHERE project_id = v_ol.project_id;
     SELECT * INTO v_stage FROM projects.project_stages WHERE id = v_ol.stage_id;
 
-    PERFORM pg_temp.check((v_out ->> 'charged_minor')::bigint = 90000
-        AND (SELECT total_minor FROM finance.orders WHERE id = (v_out ->> 'order_id')::uuid) = 90000
-        AND v_ol.line_total_minor = 90000 AND v_ol.fulfilment = 'engagement'
+    PERFORM pg_temp.check((v_out ->> 'charged_minor')::bigint = 93150
+        AND EXISTS (SELECT 1 FROM finance.orders o WHERE o.id = (v_out ->> 'order_id')::uuid
+                     AND o.total_minor = 93150 AND o.subtotal_minor = 90000 AND o.client_fee_minor = 3150)
+        AND v_ol.line_total_minor = 90000 AND v_ol.client_fee_minor = 3150 AND v_ol.fulfilment = 'engagement'
         AND v_ol.item_type = 'one_off_service' AND v_ol.subtitle = 'Custom offer · escrow held',
-        '3 the order and its line are charged the offer''s 90000, not the listing''s 280000');
+        '3 the order and its line are charged the offer''s 90000 and its 3150 fee, not the listing''s 280000');
     PERFORM pg_temp.check(EXISTS (
         SELECT 1 FROM finance.escrows e
          WHERE e.id = v_ol.escrow_id AND e.status = 'held' AND e.amount_cents = 90000
+           AND e.client_fee_cents = 3150 AND e.hold_total_cents = 93150
            AND e.project_stage_id = v_ol.stage_id AND e.ticket_id = v_ol.ticket_id)
         AND (SELECT count(*) FROM finance.escrows e JOIN projects.project_stages ps ON ps.id = e.project_stage_id
               WHERE ps.project_id = v_ol.project_id) = 1,
-        '3 one escrow, held, equal to the offer');
+        '3 one escrow, held, equal to the offer and its service fee');
     PERFORM pg_temp.check(EXISTS (
         SELECT 1 FROM projects.projects p
          WHERE p.id = v_ol.project_id AND p.status = 'active' AND p.format = 'one_off'
@@ -294,7 +301,7 @@ BEGIN
         AND (SELECT text_description FROM projects.tickets WHERE id = v_ol.ticket_id)
             = 'A redesign of the billing checkout, tested with customers.',
         '3 the master ticket carries the offer''s scope and is due on today + its 12-day turnaround');
-    PERFORM pg_temp.check(pg_temp.balance(v_buyer) = v_b0 - 90000
+    PERFORM pg_temp.check(pg_temp.balance(v_buyer) = v_b0 - 93150
         AND pg_temp.balance(v_seller) = v_s0 AND pg_temp.pending(v_seller) = v_p0
         AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr WHERE pr.order_id = (v_out ->> 'order_id')::uuid),
         '3 conservation: the buyer is debited exactly what escrow holds; the seller is credited nothing yet');
@@ -316,7 +323,7 @@ DO $$
 DECLARE
     v_again jsonb;
 BEGIN
-    v_again := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line'), 90000, 'probe-ck7-pay'));
+    v_again := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line'), 90000, 93150, 'probe-ck7-pay'));
     PERFORM pg_temp.check((v_again ->> 'replayed')::boolean AND v_again ->> 'order_id' = current_setting('probe.order')
         AND (SELECT count(*) FROM projects.projects WHERE source_blueprint_id = pg_temp.s('oneoff')
                AND client_user_id = pg_temp.s('buyer') AND created_at >= now()) = 1,
@@ -338,7 +345,7 @@ BEGIN
     PERFORM set_config('probe.orders', v_orders::text, true);
 END $$;
 SELECT pg_temp.refused(pg_temp.s('buyer'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('forged'), 150000, 'probe-ck7-superseded'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('forged'), 150000, 155250, 'probe-ck7-superseded'),
     'PC409', 'no longer on offer', '5 a line naming the superseded offer refuses');
 SELECT pg_temp.check((SELECT count(*) FROM finance.orders) = current_setting('probe.orders')::bigint,
     '5 the refusal wrote no order');
@@ -369,7 +376,7 @@ BEGIN
     PERFORM set_config('probe.line3', v_acc ->> 'basket_item_id', true);
 END $$;
 SELECT pg_temp.refused(pg_temp.s('buyer'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line3'), 70000, 'probe-ck7-expired'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line3'), 70000, 72450, 'probe-ck7-expired'),
     'PC409', 'expired', '6 checkout refuses an accepted offer past its expiry');
 SELECT pg_temp.refused(pg_temp.s('buyer'),
     format('SELECT marketplace.accept_quote_offer(%L::uuid)', pg_temp.s('o3')),
@@ -418,7 +425,7 @@ BEGIN
     PERFORM set_config('probe.stranger_line', v_line::text, true);
 END $$;
 SELECT pg_temp.refused(pg_temp.s('stranger'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('stranger_line'), 64000, 'probe-ck7-stranger'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('stranger_line'), 64000, 66240, 'probe-ck7-stranger'),
     'PC409', 'no longer on offer', '7 a stranger''s line naming the buyer''s offer refuses');
 DO $$
 DECLARE
@@ -429,7 +436,7 @@ BEGIN
     PERFORM set_config('probe.line4', v_acc ->> 'basket_item_id', true);
 END $$;
 SELECT pg_temp.refused(pg_temp.s('buyer'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line4'), 64000, 'probe-ck7-eur', 'EUR'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line4'), 64000, 66240, 'probe-ck7-eur', 'EUR'),
     'PC409', 'priced in USD', '7 the offer refuses another currency');
 -- #endregion
 
@@ -440,16 +447,18 @@ DECLARE
     v_out jsonb;
     v_ol record;
 BEGIN
-    v_out := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line4'), 64000, 'probe-ck7-pipe'));
+    -- 64000 and 3.5% of it, 2240.
+    v_out := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line4'), 64000, 66240, 'probe-ck7-pipe'));
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
-    PERFORM pg_temp.check(v_ol.line_total_minor = 64000
-        AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.amount_cents = 64000 AND e.status = 'held')
+    PERFORM pg_temp.check(v_ol.line_total_minor = 64000 AND v_ol.client_fee_minor = 2240
+        AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.amount_cents = 64000
+                     AND e.client_fee_cents = 2240 AND e.status = 'held')
         AND EXISTS (SELECT 1 FROM projects.projects p
                      WHERE p.id = v_ol.project_id AND p.format = 'one_off' AND p.structure_variation = 'one_off'
                        AND p.owner_user_id = pg_temp.s('pipe_seller') AND p.client_user_id = pg_temp.s('buyer'))
         AND (SELECT count(*) FROM projects.project_stages WHERE project_id = v_ol.project_id) = 1
-        AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 64000,
-        '8 a Pipeline''s quote is paid at 64000 into a one-milestone One-Off engagement');
+        AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 66240,
+        '8 a Pipeline''s quote is paid at 64000 and its 2240 fee into a one-milestone One-Off engagement');
 END $$;
 -- #endregion
 
@@ -478,7 +487,7 @@ BEGIN
     PERFORM set_config('probe.line8b', v_acc ->> 'basket_item_id', true);
 END $$;
 SELECT pg_temp.refused(pg_temp.s('buyer'),
-    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line8b'), 50005, 'probe-582-price'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line8b'), 50005, 51755, 'probe-582-price'),
     'PC409', 'changed while you were paying', '8b the offer''s price without its bonus refuses');
 DO $$
 DECLARE
@@ -486,14 +495,16 @@ DECLARE
     v_out jsonb;
     v_ol record;
 BEGIN
-    v_out := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line8b'), 55005, 'probe-582-pay'));
+    -- 50005 + its 10% bonus, 5000.5 -> 5000, and 3.5% of the 50005 alone, 1750.2 -> 1750.
+    v_out := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line8b'), 55005, 56755, 'probe-582-pay'));
     SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
-    PERFORM pg_temp.check(v_ol.line_total_minor = 55005
+    PERFORM pg_temp.check(v_ol.line_total_minor = 55005 AND v_ol.client_fee_minor = 1750
         AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.status = 'held'
-                     AND e.amount_cents = 50005 AND e.deadline_bonus_cents = 5000 AND e.bonus_deadline_at IS NOT NULL)
+                     AND e.amount_cents = 50005 AND e.deadline_bonus_cents = 5000 AND e.client_fee_cents = 1750
+                     AND e.bonus_deadline_at IS NOT NULL)
         AND (SELECT p.allow_deadline_bonuses FROM projects.projects p WHERE p.id = v_ol.project_id)
-        AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 55005,
-        '8b the offer is paid at 50005 + its floored 5000 bonus; the escrow holds both against the target date');
+        AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 56755,
+        '8b the offer is paid at 50005 + its floored 5000 bonus + a 1750 fee that leaves the bonus out; one escrow holds all three');
 END $$;
 -- #endregion
 

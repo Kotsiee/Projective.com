@@ -1,5 +1,5 @@
 import { toMinorUnits } from "@projective/types/finance";
-import { lowestActivePrice, pipelineTicketSpan } from "@projective/types/explore";
+import { lowestActivePrice, serviceBuyerPrice } from "@projective/types/explore";
 import type { ProfileItem, ProjectItem, ServiceItem } from "../types/explore-types.ts";
 
 /**
@@ -9,6 +9,9 @@ import type { ProfileItem, ProjectItem, ServiceItem } from "../types/explore-typ
  * the surface renders it through `MoneyView` and follows the viewer's display currency. Nothing here
  * formats a currency symbol for the reader: a figure printed in its origin money beside a converted one
  * is two prices for one thing.
+ *
+ * A service's figure is the total a buyer pays, with the service fee in it (`serviceBuyerPrice`, the same
+ * derivation the server sorts and filters on), and the fee travels beside it so a surface can break it out.
  *
  * A freelancer has no stored rate: their floor is derived from their active linked-service prices,
  * with statistical outliers trimmed by `lowestActivePrice` (`@projective/types/explore`), the same
@@ -41,54 +44,23 @@ export function projectBudgetAmount(item: ProjectItem): PriceAmount | null {
 }
 
 /**
- * A service's price resolved by engagement model, as STRUCTURED amounts:
- *
- * - **Pipeline** — billed per ticket. Sold at tiered intensity, `from` is the Low-intensity price and
- *   `to` the High-intensity one (PRODUCT_SPEC §The Weighting Engine); sold at one fixed intensity,
- *   `from` is its one price and there is no `to`. Unit `ticket` either way.
- * - **Session** — a per-session price, unit `session`.
- * - **Group Session** — a per-attendee price, unit `seat`.
- * - **One-Off / Direct Deliverable** — the fixed `priceMinor`, no `to`.
- *
- * `null` when the item carries no structured price (a fixture without `priceMinor`, a "Contact us"
- * listing) — the caller falls back to the formatted string rather than to a fabricated zero.
+ * A service's price to a buyer as STRUCTURED amounts: {@link serviceBuyerPrice} split into the figures a
+ * surface renders and the service fee inside the first of them. `null` when the item carries no structured
+ * price (a fixture without `priceMinor`, a "Contact us" listing), so the caller falls back to the formatted
+ * string rather than to a fabricated zero.
  */
 export function servicePriceParts(
 	item: ServiceItem,
-): { from: PriceAmount; to: PriceAmount | null; unit?: string } | null {
-	const currency = item.currency ?? "USD";
-	// The per-unit prices are MAJOR units; scaling them by the currency's own exponent (never a fixed
-	// `× 100`) is what keeps a yen or a dinar price from being a hundredfold or tenfold wrong.
-	const minor = (major: number): number => toMinorUnits(major, currency) ?? 0;
-
-	const span = item.serviceType === "Pipeline" && item.ticketPrice ? pipelineTicketSpan(item) : null;
-	if (span) {
-		return {
-			from: { minor: minor(span.low), currency },
-			to: span.high > span.low ? { minor: minor(span.high), currency } : null,
-			unit: "ticket",
-		};
-	}
-	// A listing sold by the hour (SC10) quotes its hourly rate; per seat on a Group Session.
-	const hourly = item.sessionPricingUnit === "per_hour";
-	if (item.serviceType === "Session" && item.sessionPrice) {
-		return {
-			from: { minor: minor(item.sessionPrice), currency },
-			to: null,
-			unit: hourly ? "hour" : "session",
-		};
-	}
-	if (item.serviceType === "Group Session" && item.sessionPrice) {
-		return {
-			from: { minor: minor(item.sessionPrice), currency },
-			to: null,
-			unit: hourly ? "hour per seat" : "seat",
-		};
-	}
-	if (typeof item.priceMinor === "number") {
-		return { from: { minor: item.priceMinor, currency }, to: null };
-	}
-	return null;
+): { from: PriceAmount; to: PriceAmount | null; fee: PriceAmount | null; unit?: string } | null {
+	const price = serviceBuyerPrice(item);
+	if (!price) return null;
+	const { from, to, unit } = price;
+	return {
+		from: { minor: from.minor, currency: from.currency },
+		to: to && { minor: to.minor, currency: to.currency },
+		fee: from.feeMinor > 0 ? { minor: from.feeMinor, currency: from.currency } : null,
+		unit,
+	};
 }
 
 /**
@@ -110,6 +82,8 @@ const SERVICE_UNITS: Record<string, string> = {
 export interface ServiceStartingPrice {
 	/** The structured amount to render through `MoneyView`, or `null` for a listing with no figure. */
 	amount: PriceAmount | null;
+	/** The service fee inside {@link amount}; `null` when there is none. */
+	fee: PriceAmount | null;
 	/** The pre-formatted fallback string, for a listing that carries no structured minor units. */
 	fallback: string;
 	/** The per-unit noun, without the leading slash. */
@@ -134,6 +108,7 @@ export function serviceStartingPrice(item: ServiceItem): ServiceStartingPrice {
 	const unit = parts?.unit ?? SERVICE_UNITS[item.serviceType];
 	return {
 		amount: parts?.from ?? null,
+		fee: parts?.fee ?? null,
 		fallback: item.price,
 		unit,
 		isFloor: !!parts?.to,

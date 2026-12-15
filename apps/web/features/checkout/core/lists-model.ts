@@ -91,9 +91,8 @@ export function basketListsFrom(bootstrap: BasketBootstrap): BasketLists {
 		tickets: groupEntries(basket, owner, ["project", "service"], "ticket"),
 		sessions: groupEntries(basket, owner, ["session"], "session"),
 		activeId,
-		// The last figure this step can state honestly: the platform fee and any tax are resolved
-		// against a payment route the buyer has not chosen yet (see `BasketTotals`).
-		activeSubtotal: basket.net,
+		// What the buyer pays for the list, service fee included; only tax is left for checkout.
+		activeSubtotal: basket.total,
 		activeCheckoutHref: checkoutStepHref("details", activeId, owner),
 	};
 }

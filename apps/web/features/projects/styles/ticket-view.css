@@ -1446,6 +1446,14 @@
 	white-space: nowrap;
 }
 
+/* The client's service fee inside the figure above it: meta text, never a second figure. */
+.tkv-money__fee {
+	font-size: var(--text-2xs);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+	white-space: nowrap;
+}
+
 .tkv-money__v {
 	font-size: var(--text-lg);
 	font-weight: var(--fw-bold);

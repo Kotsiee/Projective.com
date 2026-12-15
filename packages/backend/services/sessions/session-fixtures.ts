@@ -1,3 +1,4 @@
+import { clientFeeFor } from "@projective/types/finance";
 import type { RawCohortOffer, RawSessionAnswers, RawWorkspace } from "./workspace-model.ts";
 
 /**
@@ -97,6 +98,7 @@ export function fixtureWorkspace(
 				escrow: {
 					status: "held",
 					amount_minor: group ? 9000 : 18000,
+					client_fee_minor: clientFeeFor(group ? 9000 : 18000, "USD"),
 					currency: "USD",
 					claim_open: false,
 				},

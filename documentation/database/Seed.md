@@ -193,7 +193,10 @@ extension, does not know `.avif`, and the storage API refuses `application/octet
   rows are staggered by seconds so `ORDER BY created_at` reproduces the walk. **Nothing is minted**:
   the platform's opening-credit trigger is gone (Decision #61), so each business opens with a real
   dated `topup` of 2,500,000 minor units from its owner's funding card on the day it was created.
-  Platform fee 5%; team income = 10% vault retention + `contribution_agreements` split.
+  The fees are the platform's own rules (Decision #764, `@projective/types/finance/fee`): each release
+  pays the seller's commission from where that client and seller stand in the brackets, walked in release
+  order into `finance.client_seller_totals`; each hold carries the client's service fee; a product sale
+  pays 8%. Team income = 10% vault retention + `contribution_agreements` split.
 - **The vault audit is derived, not typed.** Every `topup` credit to a business or team wallet
   becomes one `finance.ledger_audit` `add_funds` row attributed to the entity's owner (the opening
   one noted "Opening deposit", Helia's and Atlas's later ones "Q4 hiring budget" / "Analytics

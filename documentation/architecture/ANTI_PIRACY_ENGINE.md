@@ -269,7 +269,7 @@ keeps nothing. Its contract lives in its own repository, not in the safety node'
 | `POST /protect/signature` | File stream                                          | Signatures (§7.3)           |
 
 **Cost must be measured before launch:** CPU seconds per GiB, egress per sale and retained
-`deliveries` bytes, set against a commission as low as 6.5% of a low-priced product. Those numbers
+`deliveries` bytes, set against an 8% commission on a low-priced product. Those numbers
 decide whether small products render at all.
 
 ## 7. Leak detection

@@ -1,4 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
+import type { FeeWords, StageMoney } from "@features/marketing/core/fee-schedule.ts";
 import {
 	CALCULATOR_COPY,
 	DEFAULT_PRICE_MINOR,
@@ -6,7 +8,6 @@ import {
 	formatPoundsShort,
 	PRICING_COPY,
 	QUICK_PICKS_MINOR,
-	type StageSplit,
 } from "@features/landing/core/pricing-calc.ts";
 
 // #region Ids
@@ -27,17 +28,17 @@ export const CALC_IDS = {
 // #endregion
 
 // #region Section
-/** The platform fee as the section prints it. */
+/** The fee schedule as the section prints it. */
 export interface PricingFee {
-	/** Basis points from the server (`platform_fee_bp`). */
-	bp: number;
-	/** The same, formatted on the server ("5%"). */
-	label: string;
+	/** The live schedule from the server (`PublicMetrics.fees`). */
+	fees: PublicFees;
+	/** The same in words, formatted on the server. */
+	words: FeeWords;
 }
 
 /** Props for {@link PricingSection}. */
 export interface PricingSectionProps {
-	/** The fee, or `null` when it is unavailable: then every fee clause and the calculator drop. */
+	/** The schedule, or `null` when it is unavailable: then every rate and the calculator drop. */
 	fee: PricingFee | null;
 	/**
 	 * The calculator island. With a fee it is the panel's body; without one it draws nothing and is
@@ -49,12 +50,12 @@ export interface PricingSectionProps {
 /**
  * PricingSection — `#pricing` as the server renders it (`flows/LANDING.md` §2.1 notes 21–22, §2.2
  * note 21, §2.3 note 20, §4.9; claims C1–C7, E1, N9). On its own warm editorial band: the section
- * header, the serif display h2 "A {fee} fee. You pay the price you see." (each sentence its own
- * line), the lead, then the worked example (C4) and the rounding example (C5), both computed with
- * `platformFeeFor` and visible with no JavaScript, and "Compare plans" to `/pricing` (SBP S7: the plans
- * live there, so this section names no plan price). Beside them, the calculator panel: the island's
- * field and rows, then the three notes. Without a fee the h2 keeps only "You pay the price you
- * see.", and the examples, the panel and its notes are omitted (§4 "If the fee is unavailable").
+ * header, the serif display h2 "You pay the price you see. Our fee is already in it." (each sentence
+ * its own line), the lead, then the worked example and the same team's next two stages (C4, the falling
+ * commission), both worked out by the fee engine and visible with no JavaScript, and "Compare plans" to
+ * `/pricing` (SBP S7: the plans live there, so this section names no plan price). Beside them, the
+ * calculator panel: the island's field and rows, then its notes. Without a schedule the lead names no
+ * rate, and the examples, the panel and its notes are omitted (§4 "If the fee is unavailable").
  */
 export function PricingSection({ fee, calculator }: PricingSectionProps): JSX.Element {
 	return (
@@ -66,17 +67,16 @@ export function PricingSection({ fee, calculator }: PricingSectionProps): JSX.El
 						id={PRICING_TITLE_ID}
 						class="lp-display lp-display--section lp-display--editorial lp-pricing__title"
 					>
-						{fee && <span class="lp-pricing__line">{PRICING_COPY.headingFee(fee.label)}</span>}
-						{fee && " "}
-						<span class="lp-pricing__line">{PRICING_COPY.headingPrice}</span>
+						<span class="lp-pricing__line">{PRICING_COPY.headingPrice}</span>{" "}
+						<span class="lp-pricing__line">{PRICING_COPY.headingFee}</span>
 					</h2>
-					<p class="lp-lead lp-pricing__body">{PRICING_COPY.body.join(" ")}</p>
+					<p class="lp-lead lp-pricing__body">
+						{PRICING_COPY.body(fee?.words ?? null).join(" ")}
+					</p>
 					{fee && (
 						<div class="lp-pricing__examples">
-							<p class="lp-body lp-pricing__example">
-								{PRICING_COPY.workedExample(fee.label, fee.bp)}
-							</p>
-							<p class="lp-body lp-pricing__example">{PRICING_COPY.roundingExample(fee.bp)}</p>
+							<p class="lp-body lp-pricing__example">{PRICING_COPY.workedExample(fee.fees)}</p>
+							<p class="lp-body lp-pricing__example">{PRICING_COPY.repeatExample(fee.fees)}</p>
 						</div>
 					)}
 					<p class="lp-pricing__plans">
@@ -88,7 +88,7 @@ export function PricingSection({ fee, calculator }: PricingSectionProps): JSX.El
 						<div class="lp-calc">
 							{calculator}
 							<ul class="lp-meta lp-calc__notes">
-								{PRICING_COPY.notes.map((note) => <li key={note}>{note}</li>)}
+								{PRICING_COPY.notes(fee.words).map((note) => <li key={note}>{note}</li>)}
 							</ul>
 						</div>
 					)
@@ -101,18 +101,18 @@ export function PricingSection({ fee, calculator }: PricingSectionProps): JSX.El
 
 // #region Calculator
 /** What the calculator shows: the rows, or the message for an empty or unusable field. */
-export type CalculatorState = "ok" | "empty" | "invalid";
+export type CalculatorState = "ok" | "empty" | "invalid" | "low";
 
 /** Props for {@link PricingCalculatorView}. */
 export interface PricingCalculatorViewProps {
-	/** The fee formatted on the server ("5%"), for the fee row's label. */
-	feeLabel: string;
+	/** The service fee's label with its rate and cap, formatted on the server. */
+	serviceLabel: string;
 	/** The field's text, as typed. */
 	text: string;
 	/** What the field holds. */
 	state: CalculatorState;
 	/** The rows' figures: the field's price when `state` is `ok`, else the last one worked out. */
-	split: StageSplit;
+	money: StageMoney;
 	/**
 	 * The island has hydrated. Until then — and for good with no JavaScript — the field, the
 	 * steppers and the quick picks are not shown, since nothing would answer them (gate 11): the
@@ -120,7 +120,7 @@ export interface PricingCalculatorViewProps {
 	 * share one grid cell, so the controls appearing moves nothing.
 	 */
 	live: boolean;
-	/** The polite live region's words: "You pay £2,000. The team receives £1,900." */
+	/** The polite live region's words: "You pay £2,050, with a £50 service fee in it. The team receives £1,780." */
 	announcement: string;
 	onText?: (text: string) => void;
 	onSettle?: () => void;
@@ -131,13 +131,14 @@ export interface PricingCalculatorViewProps {
 /**
  * PricingCalculatorView — the calculator's body (§4.9; §2.1 note 22): the "Stage price" field with
  * its "£" prefix and two steppers inside one contour, the hint, the quick picks, then the rows —
- * You pay · "From the team's payment:" · Projective fee ({fee}) · The team receives — or, in the
- * same cell, the empty or invalid message; and the polite live region. Before hydration (and with
- * no JavaScript) the controls' cell shows the default price as text instead, holding the controls'
- * room so nothing shifts when they appear. No fill anywhere: no money moves (Decision #288 (E)).
+ * You pay (the total, service fee in it), with the stage price and the service fee under it · "From the
+ * stage price:" · Projective commission · The team receives — or, in the same cell, the message for a
+ * field with no usable price; and the polite live region. Before hydration (and with no JavaScript) the
+ * controls' cell shows the default price as text instead, holding the controls' room so nothing shifts
+ * when they appear. No fill anywhere: no money moves (Decision #288 (E)).
  */
 export function PricingCalculatorView(
-	{ feeLabel, text, state, split, live, announcement, onText, onSettle, onStep, onPick }:
+	{ serviceLabel, text, state, money, live, announcement, onText, onSettle, onStep, onPick }:
 		PricingCalculatorViewProps,
 ): JSX.Element {
 	const described = state === "ok"
@@ -162,7 +163,7 @@ export function PricingCalculatorView(
 							autoComplete="off"
 							spellcheck={false}
 							value={text}
-							aria-invalid={state === "invalid" ? "true" : undefined}
+							aria-invalid={state === "invalid" || state === "low" ? "true" : undefined}
 							aria-describedby={described}
 							onInput={(event) => onText?.(event.currentTarget.value)}
 							onBlur={() => onSettle?.()}
@@ -207,24 +208,36 @@ export function PricingCalculatorView(
 					<dl class="lp-calc__list">
 						<div class="lp-calc__row lp-calc__row--key">
 							<dt>{CALCULATOR_COPY.youPay}</dt>
-							<dd>{formatPounds(split.priceMinor)}</dd>
+							<dd>{formatPounds(money.buyerMinor)}</dd>
+						</div>
+						<div class="lp-calc__row">
+							<dt>{CALCULATOR_COPY.stagePrice}</dt>
+							<dd>{formatPounds(money.priceMinor)}</dd>
+						</div>
+						<div class="lp-calc__row">
+							<dt>{serviceLabel}</dt>
+							<dd>{formatPounds(money.serviceFeeMinor)}</dd>
 						</div>
 					</dl>
 					<p class="lp-meta lp-calc__sub">{CALCULATOR_COPY.fromTeam}</p>
 					<dl class="lp-calc__list">
 						<div class="lp-calc__row">
-							<dt>{CALCULATOR_COPY.feeRow(feeLabel)}</dt>
-							<dd>{split.feeMinor > 0 ? `−${formatPounds(split.feeMinor)}` : formatPounds(0)}</dd>
+							<dt>{CALCULATOR_COPY.commission}</dt>
+							<dd>
+								{money.commissionMinor > 0
+									? `−${formatPounds(money.commissionMinor)}`
+									: formatPounds(0)}
+							</dd>
 						</div>
 						<div class="lp-calc__row lp-calc__row--key lp-calc__row--net">
 							<dt>{CALCULATOR_COPY.teamReceives}</dt>
-							<dd>{formatPounds(split.netMinor)}</dd>
+							<dd>{formatPounds(money.receivesMinor)}</dd>
 						</div>
 					</dl>
 				</div>
 				{state !== "ok" && (
 					<p id={CALC_IDS.state} class="lp-calc__state">
-						{state === "empty" ? CALCULATOR_COPY.empty : CALCULATOR_COPY.invalid}
+						{CALCULATOR_COPY[state]}
 					</p>
 				)}
 			</div>

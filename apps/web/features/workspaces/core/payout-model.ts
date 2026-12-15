@@ -568,7 +568,10 @@ export interface LedgerRow {
 	key: string;
 	kind: SplitPreviewLine["kind"] | "total";
 	label: string;
-	/** The cut's rate (`"5.00%"`), or `null` for dust and the total. */
+	/**
+	 * The cut's rate (`"5.00%"`), or `null` for dust, the total, and a commission charged over two brackets
+	 * (or at its minimum), which no one rate describes.
+	 */
 	rate: string | null;
 	amount: SplitPreviewLine["amount"];
 }
@@ -577,7 +580,7 @@ export interface LedgerRow {
 export function lineLabel(line: SplitPreviewLine): string {
 	switch (line.kind) {
 		case "fee":
-			return "Platform fee";
+			return "Commission";
 		case "finder":
 			return line.name ? `Finder · ${line.name}` : "Finder";
 		case "vault":

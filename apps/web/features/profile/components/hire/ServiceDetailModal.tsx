@@ -34,6 +34,7 @@ import {
 	targetDateOf,
 } from "@features/view/core/target-date.ts";
 import { EntityPreview } from "@features/view/components/EntityPreview.tsx";
+import { ServiceFeeNote } from "@features/view/components/entity-view-parts.tsx";
 import {
 	SessionBookingDialog,
 	type SessionDialogFlow,
@@ -334,13 +335,14 @@ export default function ServiceDetailModal(
 									<span class="pf-split__unit">
 										{" + "}
 										<MoneyView
-											minor={deadlineBonusMinor(price.amount.minor)}
+											minor={deadlineBonusMinor(price.amount.minor - (price.fee?.minor ?? 0))}
 											currency={price.amount.currency}
 											hideOrigin
 										/>
 										{" deadline bonus"}
 									</span>
 								)}
+								{price.fee && <ServiceFeeNote fee={price.fee} class="pf-split__unit" />}
 							</>
 						)
 						: price?.fallback}

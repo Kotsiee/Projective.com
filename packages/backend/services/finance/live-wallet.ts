@@ -232,7 +232,13 @@ interface EscrowRow {
 	payer_user_id: string | null;
 	payee_type: string;
 	payee_id: string;
+	/** The price held for the payee. */
 	amount_cents: number;
+	/** Everything the hold took from the payer: the price, its deadline bonus and the service fee. */
+	hold_total_cents: number;
+	/** The share of the price released to the payee; `null` until a release. */
+	released_cents: number | null;
+	/** The commission Projective kept: what the release charged, less what a ruling gave back. 0 until then. */
 	platform_fee_cents: number;
 	currency: string;
 	status: string;
@@ -248,7 +254,7 @@ interface EscrowRow {
 async function escrowsFor(ctx: WalletContext, account: WalletAccount): Promise<EscrowRow[]> {
 	let q = getUserClient(ctx.actor.accessToken).schema("finance").from("escrows")
 		.select(
-			"id, project_stage_id, ticket_id, payer_business_id, payer_user_id, payee_type, payee_id, amount_cents, platform_fee_cents, currency, status, created_at",
+			"id, project_stage_id, ticket_id, payer_business_id, payer_user_id, payee_type, payee_id, amount_cents, hold_total_cents, released_cents, platform_fee_cents, commission_returned_cents, currency, status, created_at",
 		);
 	switch (account.scope) {
 		case "personal":
@@ -267,10 +273,15 @@ async function escrowsFor(ctx: WalletContext, account: WalletAccount): Promise<E
 	}
 	const { data, error } = await q;
 	if (error) throw new Error(`finance.escrows read failed: ${error.message}`);
-	return ((data ?? []) as EscrowRow[]).map((e) => ({
+	return ((data ?? []) as (EscrowRow & { commission_returned_cents: number })[]).map((e) => ({
 		...e,
 		amount_cents: Number(e.amount_cents) || 0,
-		platform_fee_cents: Number(e.platform_fee_cents) || 0,
+		hold_total_cents: Number(e.hold_total_cents) || 0,
+		released_cents: e.released_cents === null ? null : Number(e.released_cents) || 0,
+		platform_fee_cents: Math.max(
+			0,
+			(Number(e.platform_fee_cents) || 0) - (Number(e.commission_returned_cents) || 0),
+		),
 	}));
 }
 
@@ -279,11 +290,15 @@ function isLive(e: EscrowRow): boolean {
 	return e.status === "held" || e.status === "reserved";
 }
 
-/** What an escrow is worth to this account: what a payee will receive, or what a payer committed. */
+/**
+ * What an escrow is worth to this account: everything a payer committed to it, or the price a payee's work is
+ * held at. A payee's commission is worked out at release, so while it is held the price is before it.
+ */
 function escrowValue(account: WalletAccount, e: EscrowRow): number {
-	const paid = account.scope === "business" || (account.scope === "personal" && e.payer_user_id !== null &&
-		!(e.payee_type === "freelancer" && e.payee_id === e.payer_user_id));
-	return paid ? e.amount_cents : Math.max(0, e.amount_cents - e.platform_fee_cents);
+	const paid = account.scope === "business" ||
+		(account.scope === "personal" && e.payer_user_id !== null &&
+			!(e.payee_type === "freelancer" && e.payee_id === e.payer_user_id));
+	return paid ? e.hold_total_cents : Math.max(0, e.amount_cents - e.platform_fee_cents);
 }
 
 /**
@@ -985,7 +1000,7 @@ async function teamExtras(
 			previewShares: [],
 		};
 	} else {
-		const gross = last.amount_cents;
+		const gross = last.released_cents ?? last.amount_cents;
 		const fee = last.platform_fee_cents;
 		const net = gross - fee;
 		const vaultCut = Math.floor((net * (Number(rule.vault_bp) || 0)) / 10000);
@@ -1164,8 +1179,10 @@ async function businessExtras(
 	);
 	const stages = await stageFacts(ctx, escrows.map((e) => e.project_stage_id));
 	const committed = escrows
-		.filter((e) => e.status !== "refunded" && liveIds.has(stages.get(e.project_stage_id)?.projectId ?? ""))
-		.map((e) => ({ at: Date.parse(e.created_at), minor: e.amount_cents, currency: e.currency }))
+		.filter((e) =>
+			e.status !== "refunded" && liveIds.has(stages.get(e.project_stage_id)?.projectId ?? "")
+		)
+		.map((e) => ({ at: Date.parse(e.created_at), minor: e.hold_total_cents, currency: e.currency }))
 		.sort((a, b) => a.at - b.at);
 	const spent = ctx.money.aggregate(committed);
 	const now = Date.now();
@@ -1753,8 +1770,8 @@ export async function activityOf(
 			live.map((e) => ({ minor: escrowValue(account, e), currency: e.currency })),
 		);
 		if (seller) {
-			// What a seller has coming and cannot spend yet: escrow on active stages (net of the fee already
-			// set) plus releases still inside their safety window.
+			// What a seller has coming and cannot spend yet: escrow on active stages, before the commission its
+			// release takes, plus releases still inside their safety window.
 			projectedIncome = sumOf(ctx.money, [
 				...live.map((e) => ({ minor: escrowValue(account, e), currency: e.currency })),
 				...pending.map((p) => ({ minor: p.amount_cents, currency: p.currency })),

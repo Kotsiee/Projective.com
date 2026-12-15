@@ -270,7 +270,10 @@ export type EventPricingModel = z.infer<typeof EventPricingModel>;
  */
 export const EventPricingSchema = z.object({
 	model: EventPricingModel,
-	/** What one seat (`per_seat`) or the whole booking (`per_session`) costs. `null` when free. */
+	/**
+	 * The host's price for one seat (`per_seat`) or the whole booking (`per_session`), before the
+	 * client's service fee. `null` when free.
+	 */
 	unitPrice: MoneyViewSchema.nullable(),
 	/** Seats actually paid for — the multiplicand behind {@link occurrenceEarnings}. */
 	paidSeats: z.number().int().min(0),

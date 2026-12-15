@@ -179,7 +179,7 @@ test("GET gate: pricing a stage or a revision in the payer's own currency locks 
 			const { value: funding, calls } = await withStandInPostgrest(() =>
 				fundingChargeFor({
 					payer: { scope: "personal", id: PAYER },
-					listed: { minor: 9_000, currency: "EUR" },
+					listed: { minor: 9_000, currency: "EUR", clientFeeMinor: 304 },
 					refTable,
 					refId: FUNDED,
 				}, { userId: PAYER, contextId: PAYER, contextType: "personal", accessToken: "token" })

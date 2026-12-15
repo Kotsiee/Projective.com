@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { buyerTotalFor } from "../finance/fee.ts";
 import { formatMoney, type MoneyView, MoneyViewSchema } from "../finance/wallet.ts";
 import { flattenRichText } from "../richtext/plain-text.ts";
 import { WorkspaceViewer } from "./access.ts";
@@ -130,7 +131,10 @@ export const WorkspaceStageSchema = z.object({
 	 * stage they are not seated on) or the board could not be read.
 	 */
 	tickets: z.object({ done: z.number().int().min(0), total: z.number().int().min(0) }).nullable(),
-	/** The stage's price, for the owner only; `null` for a participant or an unpriced stage. */
+	/**
+	 * What the stage costs the owner, the client's service fee in it (Decision #764); `null` for a
+	 * participant or an unpriced stage.
+	 */
 	price: MoneyViewSchema.nullable(),
 	/** Whether {@link price} is per ticket (a pipeline) rather than the stage's own figure. */
 	perTicket: z.boolean(),
@@ -386,9 +390,10 @@ function clampText(text: string, max: number): string {
 	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** The stage's price as a {@link MoneyView}, server-formatted (Decision #55), or `null`. */
-function moneyOf(minor: number | null, currency: string): MoneyView | null {
-	if (minor === null) return null;
+/** What a stage costs its client as a {@link MoneyView}, server-formatted (Decision #55), or `null`. */
+function clientPriceOf(priceMinor: number | null, currency: string): MoneyView | null {
+	if (priceMinor === null) return null;
+	const minor = buyerTotalFor(priceMinor, currency);
 	return { minor, currency, display: formatMoney(minor, currency), origin: null };
 }
 
@@ -441,7 +446,7 @@ function stageRun(slug: string, sources: WorkspaceSources): WorkspaceStage[] {
 					total: cards.length,
 				}
 				: null,
-			price: setupStage ? moneyOf(setupStage.unitPriceCents, currency) : null,
+			price: setupStage ? clientPriceOf(setupStage.unitPriceCents, currency) : null,
 			perTicket,
 			needsPrice: setupStage !== undefined && setupStage.unitPriceCents === null,
 			deliverables: (scoped?.tasks ?? [])

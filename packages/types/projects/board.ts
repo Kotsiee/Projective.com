@@ -329,7 +329,7 @@ export type TicketSubmissionFiles = z.infer<typeof TicketSubmissionFilesSchema>;
  * What one line of a ticket's money trail records. These are the movements the escrow engine
  * actually performs (PRODUCT_SPEC §Escrow Lifecycle · `finance.escrows`/`transactions`), not a
  * presentation vocabulary: `hold` when a claim locks the client's funds, `release` when an accepted
- * submission pays the freelancer, `fee` the platform's 5% cut, `refund` a returned hold, and
+ * submission pays the freelancer, `fee` the platform's commission on it, `refund` a returned hold, and
  * `adjustment` an intensity or scope change that re-prices an existing hold.
  */
 export const TicketPaymentKind = z.enum(["hold", "release", "fee", "refund", "adjustment"]);

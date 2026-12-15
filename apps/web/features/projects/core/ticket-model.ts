@@ -19,6 +19,7 @@ import {
 	ticketTotalCents,
 	workloadIntensity,
 } from "../types/projects-types.ts";
+import { buyerTotalFor } from "@projective/types/finance/fee";
 import { hasRichTextProse } from "@projective/types/richtext";
 import { withoutStage } from "./stage-pipeline.ts";
 
@@ -540,21 +541,30 @@ export const INTENSITY_OPTIONS: IntensityOption[] = INTENSITY_ORDER.map((value) 
 }));
 
 /**
+ * A stage price as its reader pays or earns it: the client's carries the service fee (DMCC Act 2024
+ * s.230, Decision #764); everyone else reads the agreed price.
+ */
+export function readerPriceLabel(cents: number, currency: string, payer: boolean): string {
+	return formatTicketMoney(payer ? buyerTotalFor(cents, currency) : cents, currency);
+}
+
+/**
  * One stage's intensity options, each naming the price it sets for this ticket in this stage — the
  * seller's own tier price where they set one, else the multiplier over the stage rate. An unpriced
- * stage names the multiplier alone.
+ * stage names the multiplier alone. The client reads each price with the service fee in it.
  */
 export function stageIntensityOptions(
 	stage: BoardStageRef | null,
 	unitPriceCents: number | null,
 	currency: string,
+	payer = false,
 ): IntensityOption[] {
 	return INTENSITY_ORDER.map((value) => {
 		const price = stageCostCents(unitPriceCents, value, stage);
 		const own = (value === "low" && typeof stage?.lowPriceCents === "number") ||
 			(value === "high" && typeof stage?.highPriceCents === "number");
 		const basis = own ? "" : ` (${priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[value])})`;
-		const priced = price === null ? "" : ` · ${formatTicketMoney(price, currency)}`;
+		const priced = price === null ? "" : ` · ${readerPriceLabel(price, currency, payer)}`;
 		return { value, label: `${TICKET_INTENSITY_LABEL[value]}${basis}${priced}` };
 	});
 }

@@ -11,7 +11,8 @@
 --     stage sold at one fixed intensity, and Standard for an element that stores no intensity (every
 --     ticket written before intensity was stored) — the rule `stageCostCents` mirrors in TypeScript;
 --   • the funding need — what fund_stage holds and a card intent for a stage charges — sums those
---     prices, so a Low ticket is funded at three quarters and a fixed stage at its one price;
+--     prices and the client's 3.5% service fee on each, so a Low ticket is funded at three quarters and
+--     a fixed stage at its one price;
 --   • fn_enforce_ticket_due_date makes a ticket due on its latest stage `due_at`, refuses a `due_at`
 --     that is not a date, and holds a stage date to the deadline-bonus gate as it holds the ticket's.
 -- A clean run prints only PASS notices; the first failed check raises `FAIL …`.
@@ -114,7 +115,7 @@ END $$;
 DO $$
 DECLARE
     v_before bigint;
-    v_after bigint;
+    v_after jsonb;
 BEGIN
     v_before := (projects.fn_stage_funding_need(current_setting('probe.design')::uuid) ->> 'amount_cents')::bigint;
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, status,
@@ -123,13 +124,19 @@ BEGIN
             '{"html": "<p>A brief.</p>"}'::jsonb, 'A brief.', 'todo',
             jsonb_build_array(jsonb_build_object('stage_id', current_setting('probe.design'), 'order', 0,
                                                  'intensity', 'low')), 0.5);
-    v_after := (projects.fn_stage_funding_need(current_setting('probe.design')::uuid) ->> 'amount_cents')::bigint;
-    PERFORM pg_temp.check(v_after - v_before = 30000, 'a Low ticket adds three quarters of the rate to the stage''s funding');
+    v_after := projects.fn_stage_funding_need(current_setting('probe.design')::uuid);
+    -- 40000 × 0.75 = 30000, and 3.5% of it = 1050.
+    PERFORM pg_temp.check((v_after ->> 'amount_cents')::bigint - v_before = 31050
+        AND (v_after ->> 'client_fee_cents')::bigint = 1050 AND (v_after ->> 'lowest_price_cents')::bigint = 30000,
+        'a Low ticket adds three quarters of the rate, and the service fee on that, to the stage''s funding');
 
     UPDATE projects.project_stages SET intensity_locked = true, default_intensity = 'high'
      WHERE id = current_setting('probe.design')::uuid;
-    v_after := (projects.fn_stage_funding_need(current_setting('probe.design')::uuid) ->> 'amount_cents')::bigint;
-    PERFORM pg_temp.check(v_after - v_before = 40000, 'on a fixed stage the same ticket is funded at the one price');
+    v_after := projects.fn_stage_funding_need(current_setting('probe.design')::uuid);
+    -- 40000, and 3.5% of it = 1400.
+    PERFORM pg_temp.check((v_after ->> 'amount_cents')::bigint - v_before = 41400
+        AND (v_after ->> 'client_fee_cents')::bigint = 1400 AND (v_after ->> 'lowest_price_cents')::bigint = 40000,
+        'on a fixed stage the same ticket is funded at the one price and the service fee on it');
 END $$;
 -- #endregion
 

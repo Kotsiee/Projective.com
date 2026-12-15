@@ -187,7 +187,8 @@ BEGIN
        OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_t4) THEN
         RAISE EXCEPTION 'FAIL 2a: fund_ticket must ask for 9.1 and hold nothing, got %', v_out;
     END IF;
-    v_out := pg_temp.try(format('SELECT finance.begin_card_payment(%L, NULL, %L, %L, 20000, %L, %L, NULL, NULL, NULL, NULL)',
+    -- One ticket at 20000 and its 3.5% service fee: 20700.
+    v_out := pg_temp.try(format('SELECT finance.begin_card_payment(%L, NULL, %L, %L, 20700, %L, %L, NULL, NULL, NULL, NULL)',
                                 'escrow_lock', v_project, v_s3, v_currency, 'lg3-card-key-1'));
     IF NOT pg_temp.asks(v_out, 'escrow-terms', '9.1')
        OR EXISTS (SELECT 1 FROM finance.inbound_payments p WHERE p.idempotency_key = 'lg3-card-key-1') THEN
@@ -197,9 +198,9 @@ BEGIN
        OR NOT pg_temp.asks_in_body('finance.fund_with_conversion(uuid, uuid, uuid, uuid, uuid, jsonb)') THEN
         RAISE EXCEPTION 'FAIL 2a: fund_paid_revision and fund_with_conversion must ask for the Escrow Terms';
     END IF;
-    v_out := pg_temp.try(format('SELECT finance.begin_card_payment(%L, NULL, NULL, NULL, 100, %L, %L)',
-                                'wallet_topup', v_currency, 'lg3-topup-key'));
-    IF v_out ->> 'state' = 'PN409' THEN
+    v_out := pg_temp.try(format('SELECT finance.begin_card_payment(%L, %L, NULL, NULL, 5000, %L, %L)',
+                                'wallet_topup', finance.fn_ensure_wallet('business', v_biz, v_currency), v_currency, 'lg3-topup-key'));
+    IF v_out ->> 'state' <> 'ok' THEN
         RAISE EXCEPTION 'FAIL 2b: a wallet top-up is not a funding and must not ask, got %', v_out;
     END IF;
     RAISE NOTICE 'PASS 2a at 9.1 fund_ticket and a card escrow_lock ask again and commit nothing; fund_paid_revision and fund_with_conversion ask';

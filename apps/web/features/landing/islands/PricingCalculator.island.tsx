@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import "../styles/lp-pricing.css";
 import type { JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import {
@@ -8,23 +9,22 @@ import {
 	DEFAULT_PRICE_MINOR,
 	formatPriceInput,
 	parseStagePrice,
-	splitStage,
-	type StageSplit,
 	stepPrice,
 } from "../core/pricing-calc.ts";
+import { type StageMoney, stageMoney } from "@features/marketing/core/fee-schedule.ts";
 import { PricingCalculatorView } from "../components/PricingView.tsx";
 
 // #region Contract
 /** Props for {@link PricingCalculator}. */
 export interface PricingCalculatorProps {
 	/**
-	 * The platform fee in basis points from the server (`PublicMetricsService` `platformFeeBp`), or
-	 * `null` when it is unavailable — then the calculator is hidden (`flows/LANDING.md` §4) and the
-	 * island draws nothing, staying only to carry the section's stylesheets.
+	 * The live fee schedule from the server (`PublicMetrics.fees`), or `null` when it is unavailable —
+	 * then the calculator is hidden (`flows/LANDING.md` §4) and the island draws nothing, staying only to
+	 * carry the section's stylesheets.
 	 */
-	feeBp: number | null;
-	/** The same fee formatted on the server ("5%"), for the fee row's label. */
-	feeLabel: string;
+	fees: PublicFees | null;
+	/** The service fee's label with its rate and cap, formatted on the server. */
+	serviceLabel: string;
 }
 
 /**
@@ -38,9 +38,10 @@ const ANNOUNCE_DELAY_MS = 500;
 /**
  * PricingCalculator — the Pricing section's calculator (`flows/LANDING.md` §2.1 note 22, §4.9;
  * claims C1–C7, E1, N9). The visitor types a stage price, steps it by £100 or picks one, and sees
- * at once what they pay (the price, nothing on top) and what the team receives once the fee comes
- * off, the fee truncated to the penny exactly as SQL truncates it (`core/pricing-calc.ts`). The
- * figures change instantly; the polite live region speaks once the field rests.
+ * at once what they pay (the price with the service fee in it) and what the team receives once its
+ * commission comes off, each rounded down to the penny exactly as the database rounds it
+ * (`core/pricing-calc.ts`). The figures change instantly; the polite live region speaks once the field
+ * rests.
  *
  * The server renders it at £2,000 with the default price as text where the field and its buttons
  * will be — nothing could answer them yet (gate 11) — so with no JavaScript the panel reads as the
@@ -48,18 +49,20 @@ const ANNOUNCE_DELAY_MS = 500;
  * nothing and fetches nothing.
  *
  * It carries the stylesheets of Pricing and of "The numbers so far" (a server component's
- * stylesheet reaches no page), so `Pricing` mounts it with or without a fee.
+ * stylesheet reaches no page), so `Pricing` mounts it with or without a schedule.
  */
-export default function PricingCalculator({ feeBp, feeLabel }: PricingCalculatorProps) {
-	return feeBp === null ? null : <Calculator feeBp={feeBp} feeLabel={feeLabel} />;
+export default function PricingCalculator({ fees, serviceLabel }: PricingCalculatorProps) {
+	return fees === null ? null : <Calculator fees={fees} serviceLabel={serviceLabel} />;
 }
 
-/** The calculator itself, once a fee is known. */
-function Calculator({ feeBp, feeLabel }: { feeBp: number; feeLabel: string }): JSX.Element {
+/** The calculator itself, once a schedule is known. */
+function Calculator(
+	{ fees, serviceLabel }: { fees: PublicFees; serviceLabel: string },
+): JSX.Element {
 	const text = useSignal(formatPriceInput(DEFAULT_PRICE_MINOR));
 	const live = useSignal(false);
 	const said = useSignal("");
-	const shown = useSignal<StageSplit>(splitStage(DEFAULT_PRICE_MINOR, feeBp));
+	const shown = useSignal<StageMoney>(stageMoney(DEFAULT_PRICE_MINOR, fees));
 	const input = useComputed(() => parseStagePrice(text.value));
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -71,10 +74,10 @@ function Calculator({ feeBp, feeLabel }: { feeBp: number; feeLabel: string }): J
 	const write = (next: string) => {
 		text.value = next;
 		const parsed = parseStagePrice(next);
-		if (parsed.kind === "ok") shown.value = splitStage(parsed.minor, feeBp);
+		if (parsed.kind === "ok") shown.value = stageMoney(parsed.minor, fees);
 		clearTimeout(timer.current);
 		timer.current = setTimeout(() => {
-			said.value = calculatorAnnouncement(parsed, feeBp);
+			said.value = calculatorAnnouncement(parsed, fees);
 		}, ANNOUNCE_DELAY_MS);
 	};
 
@@ -90,10 +93,10 @@ function Calculator({ feeBp, feeLabel }: { feeBp: number; feeLabel: string }): J
 
 	return (
 		<PricingCalculatorView
-			feeLabel={feeLabel}
+			serviceLabel={serviceLabel}
 			text={text.value}
 			state={input.value.kind}
-			split={shown.value}
+			money={shown.value}
 			live={live.value}
 			announcement={said.value}
 			onText={write}

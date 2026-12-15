@@ -806,11 +806,19 @@ export type DevAvailabilityConflict = "auto" | "empty_horizon";
 
 /**
  * The listing workspace's Promote control (Decision #454): follow the server's answer, or draw it as
- * a seller without `promoted_placement`, one free to promote, one whose flight runs on this listing,
- * or one whose single live flight runs on another listing. Client-only: a promote or stop still meets
- * the real door, which refuses what the plan does not allow.
+ * a seller with no slot, one whose plan has one free, one promoting from their Standing's earned slots or
+ * with those spent for the quarter (Decision #764), one whose flight runs on this listing, or one whose live
+ * flight runs on another listing. Client-only: a promote or stop still meets the real door, which refuses
+ * what the plan and the Standing do not allow.
  */
-export type DevPromotionState = "auto" | "not_entitled" | "available" | "live" | "elsewhere";
+export type DevPromotionState =
+	| "auto"
+	| "not_entitled"
+	| "available"
+	| "earned"
+	| "earned_used"
+	| "live"
+	| "elsewhere";
 
 /**
  * The inspector's Access tab (Decision #402): follow the server's answer, or draw the tab as the
@@ -1535,6 +1543,8 @@ const PROMOTION_STATES: readonly DevPromotionState[] = [
 	"auto",
 	"not_entitled",
 	"available",
+	"earned",
+	"earned_used",
 	"live",
 	"elsewhere",
 ];

@@ -1,18 +1,20 @@
 import { assertEquals } from "@std/assert";
 import {
 	PUBLIC_METRICS_DEFAULT_MIN_N,
+	type PublicFees,
 	type PublicMetricsAggregate,
 	PublicMetricsAggregateSchema,
 	PublicMetricsSchema,
 } from "@projective/types/marketing";
-import { PLATFORM_FEE_BP } from "@projective/types/finance";
 import {
 	aggregateWarnings,
 	coarsenPublishedTotal,
+	feesOf,
 	foldPublicMetrics,
 	meetsThreshold,
 	normaliseAsOf,
 	planProtectedTotal,
+	publishedFees,
 	roundHours,
 	sumConvertedParts,
 	thresholdOf,
@@ -28,7 +30,14 @@ function rich(overrides: Partial<PublicMetricsAggregate> = {}): PublicMetricsAgg
 		as_of: "2026-10-17T12:00:00.5+00:00",
 		min_n: 10,
 		min_n_configured: true,
-		platform_fee_bp: 500,
+		platform_fee_bp: 1200,
+		fees: {
+			currency: "GBP",
+			tiers: [[100_000, 1200], [400_000, 1000], [null, 800]],
+			min_fee_minor: 100,
+			client_fee_bp: 350,
+			client_fee_cap_minor: 5_000,
+		},
 		base_currency: "GBP",
 		protected_count: 40,
 		protected_by_currency: [{ currency: "GBP", amount_minor: 1_234_567 }],
@@ -40,6 +49,15 @@ function rich(overrides: Partial<PublicMetricsAggregate> = {}): PublicMetricsAgg
 }
 
 const NOW = new Date("2026-10-17T13:00:00Z");
+
+/** The schedule the seeded param rows publish in pounds. */
+const GBP_FEES: PublicFees = {
+	currency: "GBP",
+	tiers: [[100_000, 1200], [400_000, 1000], [null, 800]],
+	minFeeMinor: 100,
+	clientFeeBp: 350,
+	clientFeeCapMinor: 5_000,
+};
 
 // #region Threshold
 test("meetsThreshold: a count at or above the threshold passes; below, null or NaN does not", () => {
@@ -165,7 +183,7 @@ test("foldPublicMetrics: every figure that clears the threshold is published, me
 	assertEquals(out, {
 		asOf: "2026-10-17T12:00:00.500Z",
 		minN: 10,
-		platformFeeBp: 500,
+		fees: GBP_FEES,
 		totalValueProtected: { amountMinor: 1_200_000, currency: "GBP", converted: false },
 		stagesDelivered: 25,
 		medianFundingToApprovalHours: 51.3,
@@ -209,19 +227,52 @@ test("foldPublicMetrics: a converted total keeps its marker through the coarseni
 	assertEquals(PublicMetricsSchema.safeParse(out).success, true);
 });
 
-test("foldPublicMetrics: a missing fee falls back to the display constant; a bad timestamp to now", () => {
-	const out = foldPublicMetrics(rich({ platform_fee_bp: null, as_of: "not a date" }), null, NOW);
-	assertEquals(out.platformFeeBp, PLATFORM_FEE_BP);
+test("foldPublicMetrics: a missing schedule falls back to the fee constants; a bad timestamp to now", () => {
+	const out = foldPublicMetrics(rich({ fees: null, as_of: "not a date" }), null, NOW);
+	assertEquals(out.fees, GBP_FEES);
 	assertEquals(out.asOf, NOW.toISOString());
+	assertEquals(PublicMetricsSchema.safeParse(out).success, true);
 });
 
-test("the frozen fixture parses and, at the default threshold, publishes only the fee", () => {
+test("feesOf: the database's schedule as it stands, each missing part from the fee constants", () => {
+	const live = {
+		currency: "usd",
+		tiers: [[50_000, 1500], [null, 900]] as [number | null, number][],
+		min_fee_minor: 50,
+		client_fee_bp: 200,
+		client_fee_cap_minor: null,
+	};
+	// No cap is an answer, not a gap.
+	assertEquals(feesOf({ fees: live }), {
+		currency: "USD",
+		tiers: [[50_000, 1500], [null, 900]],
+		minFeeMinor: 50,
+		clientFeeBp: 200,
+		clientFeeCapMinor: null,
+	});
+	assertEquals(
+		feesOf({
+			fees: {
+				currency: "GBP",
+				tiers: [],
+				min_fee_minor: null,
+				client_fee_bp: null,
+				client_fee_cap_minor: null,
+			},
+		}),
+		GBP_FEES,
+	);
+	assertEquals(feesOf({ fees: { ...live, currency: "not a code" } }), GBP_FEES);
+	assertEquals(publishedFees("USD").clientFeeCapMinor, 6_400);
+});
+
+test("the frozen fixture parses and, at the default threshold, publishes only the fees", () => {
 	const aggregate = PublicMetricsAggregateSchema.parse(PUBLIC_METRICS_FIXTURE);
 	const out = foldPublicMetrics(aggregate, planTotal(aggregate), NOW);
 	assertEquals(out, {
 		asOf: "2026-10-17T21:07:08.982Z",
 		minN: PUBLIC_METRICS_DEFAULT_MIN_N,
-		platformFeeBp: 500,
+		fees: GBP_FEES,
 		totalValueProtected: null,
 		stagesDelivered: null,
 		medianFundingToApprovalHours: null,
@@ -266,10 +317,10 @@ test("roundHours rounds up to the tenth, so a 'within' figure stays true / norma
 
 test("aggregateWarnings: names each fallback a live answer depends on", () => {
 	assertEquals(aggregateWarnings(rich()), []);
-	const warnings = aggregateWarnings(rich({ min_n_configured: false, platform_fee_bp: null }));
+	const warnings = aggregateWarnings(rich({ min_n_configured: false, fees: null }));
 	assertEquals(warnings.length, 2);
 	assertEquals(warnings[0].includes("public_metrics_min_n"), true);
-	assertEquals(warnings[1].includes("platform_fee_bp"), true);
+	assertEquals(warnings[1].includes("platform_fee_tiers"), true);
 });
 // #endregion
 
@@ -287,7 +338,7 @@ test("withholdCountedMoney: every counted figure goes, the params stay", () => {
 	assertEquals(out.stages_delivered, null);
 	assertEquals(out.approval_count, null);
 	assertEquals(out.median_funding_to_approval_hours, null);
-	assertEquals(out.platform_fee_bp, PUBLIC_METRICS_FIXTURE.platform_fee_bp);
+	assertEquals(out.fees, PUBLIC_METRICS_FIXTURE.fees);
 	assertEquals(out.base_currency, PUBLIC_METRICS_FIXTURE.base_currency);
 	assertEquals(out.min_n, PUBLIC_METRICS_FIXTURE.min_n);
 	assertEquals(out.as_of, PUBLIC_METRICS_FIXTURE.as_of);

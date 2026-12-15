@@ -119,7 +119,8 @@ test("resolveLegalDocument: ?compare= diffs today's version against an older one
 	assert(v.noindex);
 	const ids = changedClauseEntries(v.diff).map((e) => e.id);
 	assert(ids.includes("pending-window"));
-	assertFalse(ids.includes("what-escrow-is"), "an unchanged clause is not in the rail");
+	assert(ids.includes("fees"));
+	assertFalse(ids.includes("no-hold-no-work"), "an unchanged clause is not in the rail");
 });
 
 test("resolveLegalDocument: Terms 1.0 → 2.0 shows every kind of change", () => {

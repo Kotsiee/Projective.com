@@ -1,5 +1,6 @@
 import type { PublicMetrics } from "@projective/types/marketing";
 import { currencyExponent } from "@projective/types/finance";
+import { feeWords } from "@features/marketing/core/fee-schedule.ts";
 
 /**
  * metric-format — how `/about` prints the live platform figures (Decision #277). Pure and
@@ -79,12 +80,6 @@ export function formatMetricDuration(hours: number): string {
 	return `${text} days`;
 }
 
-/** A fee in basis points as a percentage: 500 → `5%`, 250 → `2.5%`, 125 → `1.25%`. */
-export function formatFeePercent(bp: number): string {
-	const pct = Math.round(bp) / 100;
-	return `${Number.isInteger(pct) ? pct : Number(pct.toFixed(2))}%`;
-}
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** An instant as `17 Oct 2026, 21:07 UTC` — fixed to UTC so every render prints the same words. */
@@ -117,6 +112,26 @@ const WITHHELD_NAME: Readonly<Record<Exclude<MetricKey, "fee">, string>> = {
 	stages: "stages delivered",
 	median: "the funding-to-approval time",
 };
+
+/**
+ * The fee tile: the commission from its first rate to its last, with the Client's side under it, so one
+ * tile says who pays what. Every figure is the live schedule's.
+ */
+function feeTile(metrics: PublicMetrics): MetricTile {
+	const words = feeWords(metrics.fees, "a Client pays them");
+	const falls = words.firstRate !== words.lastRate;
+	return {
+		key: "fee",
+		label: "Commission",
+		value: { text: falls ? `${words.firstRate} to ${words.lastRate}` : words.firstRate },
+		caption:
+			`Taken from the payment${
+				falls ? ", and lower as a Client pays the same person more" : ""
+			}. ` +
+			`Clients pay a service fee too, already in the total they see: ${words.serviceRule}. ` +
+			"Projective pays card processing itself.",
+	};
+}
 
 /**
  * The tiles `/about` prints for a metrics answer, in row order. A `null` figure (below the
@@ -153,13 +168,7 @@ export function aboutMetricTiles(metrics: PublicMetrics): MetricTile[] {
 			caption: "The median time from a stage being funded to the Client approving it.",
 		});
 	}
-	tiles.push({
-		key: "fee",
-		label: "Platform fee",
-		value: { text: formatFeePercent(metrics.platformFeeBp) },
-		caption:
-			"Taken from each payment as it's released. Projective pays card processing itself.",
-	});
+	tiles.push(feeTile(metrics));
 	return tiles;
 }
 

@@ -23,7 +23,7 @@ import type { OrderLine, OrderSitting } from "../types/checkout-types.ts";
  * row states the reason and offers nothing to press. A disabled control would be worse still — it
  * advertises a capability and then refuses it.
  *
- * **No figure on this row is computed here.** `lineTotal` is a server-formatted `MoneyView`; the row
+ * **No figure on this row is computed here.** `buyerTotal` is a server-formatted `MoneyView`; the row
  * never multiplies a unit price by a quantity, which is the second arithmetic path a money surface
  * cannot afford. The quantity is rendered as a COUNT beside it, never folded into the price.
  *
@@ -68,7 +68,7 @@ export function OrderLineRow(props: OrderLineRowProps): JSX.Element {
 			</div>
 
 			<span class="cko-order__price">
-				<Amount value={line.lineTotal} />
+				<Amount value={line.buyerTotal} />
 			</span>
 		</li>
 	);

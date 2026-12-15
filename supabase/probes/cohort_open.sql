@@ -12,8 +12,9 @@
 --   4. The close binds by its instant: no seat after it, no public offer, and the sweep makes the
 --      cohort active, puts an unused invite back to waiting where it stood, and tells the seller it
 --      closed under its minimum.
---   5. projects.cancel_cohort — only the seller; under_filled; every seat refunded in full (money
---      conserved: what left the escrows reached the payers' wallets); the refunded buyer's converted
+--   5. projects.cancel_cohort — only the seller; under_filled; every seat refunded in full, its price and
+--      the buyer's service fee (money conserved: what left the escrows reached the payers' wallets); the
+--      refunded buyer's converted
 --      place reopens at its original queue time; sittings and mirrors cancelled; seat-holders and the
 --      queue told; a second cancel refuses; a 1-1 cohort and a started cohort refuse.
 --   6. get_listing_cohorts answers its manager only; the grants.
@@ -375,7 +376,7 @@ BEGIN
         SELECT COALESCE(sum(w.balance_cents), 0)::text FROM finance.wallets w
          WHERE w.owner_id IN (current_setting('probe.a')::uuid, current_setting('probe.c')::uuid)), true);
     PERFORM set_config('probe.before_held', (
-        SELECT COALESCE(sum(e.amount_cents), 0)::text FROM finance.escrows e
+        SELECT COALESCE(sum(e.hold_total_cents), 0)::text FROM finance.escrows e
          WHERE e.cohort_membership_id IN (current_setting('probe.m_a')::uuid, current_setting('probe.m_c')::uuid)
            AND e.status = 'held'), true);
 END $$;
@@ -389,13 +390,14 @@ BEGIN
     v := projects.cancel_cohort(current_setting('probe.cohort')::uuid);
     PERFORM set_config('probe.cancel', v::text, true);
     IF v ->> 'reason' <> 'under_filled' OR (v ->> 'seats_refunded')::int <> 2
-       OR (v ->> 'refunded_minor')::bigint <> 18000 OR v ->> 'currency' <> 'USD' THEN
+       -- Two seats of 9000, each with its 3.5% service fee, 315.
+       OR (v ->> 'refunded_minor')::bigint <> 18630 OR v ->> 'currency' <> 'USD' THEN
         PERFORM pg_temp.fail('the cancel did not refund both seats as under-filled: ' || v::text);
     END IF;
     IF pg_temp.sqlstate_of(format('SELECT projects.cancel_cohort(%L)', current_setting('probe.cohort'))) <> 'PS409' THEN
         PERFORM pg_temp.fail('a cancelled cohort was cancelled again');
     END IF;
-    RAISE NOTICE 'PASS the seller cancels the under-filled cohort: both seats refunded, 180.00 USD; a second cancel refuses PS409';
+    RAISE NOTICE 'PASS the seller cancels the under-filled cohort: both seats refunded, 186.30 USD; a second cancel refuses PS409';
 END $$;
 RESET ROLE;
 

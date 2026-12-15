@@ -19,6 +19,7 @@ const submitWorkForReview = helpArticle({
 	roles: ["freelancer", "team"],
 	startHere: ["freelancer"],
 	related: ["accept-and-release-payment", "free-and-paid-revisions", "the-7-day-pending-window"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "make-a-submission",
@@ -62,7 +63,7 @@ const submitWorkForReview = helpArticle({
 						{
 							term: "Approved",
 							definition:
-								"The client accepted it and the ticket's payment was released to you. It clears the 7-day pending window, then you can withdraw it.",
+								"The client accepted it and the ticket's payment was released to you. It is Pending for up to 7 days, then you can withdraw it.",
 						},
 					],
 				},
@@ -82,11 +83,12 @@ const acceptAndReleasePayment = helpArticle({
 	position: 1,
 	title: "Accept & release payment",
 	summary:
-		"When you accept a submission, that ticket's escrow is released to the freelancer straight away, less the 5% service fee — so Projective asks you to confirm first, because it can't be undone.",
+		"When you accept a submission, that ticket's escrow is released to the freelancer straight away, less Projective's commission — so Projective asks you to confirm first, because it can't be undone.",
 	roles: ["client", "business"],
 	startHere: ["client"],
 	faq: { rank: 4, question: "When does the freelancer get paid?" },
 	related: ["approve-a-stage", "free-and-paid-revisions", "fees"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "accepting",
@@ -132,7 +134,7 @@ const acceptAndReleasePayment = helpArticle({
 				{
 					type: "p",
 					content:
-						"The freelancer is told the work was accepted. Their earnings show as Pending for 7 days and then become Available to withdraw.",
+						"The freelancer is told the work was accepted. Their earnings show as Pending for 7 days, or fewer at a higher Standing, and then become Available to withdraw.",
 				},
 			],
 		},
@@ -221,6 +223,7 @@ const freeAndPaidRevisions = helpArticle({
 	roles: ["client", "freelancer", "business"],
 	faq: { rank: 5, question: "How many revisions do I get?" },
 	related: ["accept-and-release-payment", "submit-work-for-review", "fees"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "your-allowance",
@@ -247,7 +250,7 @@ const freeAndPaidRevisions = helpArticle({
 					content: [
 						"Once the free rounds are used, Request revision becomes ",
 						{ type: "strong", text: "Buy a revision" },
-						" with its price. You can pay three ways:",
+						" with its price, service fee included. You can pay three ways:",
 					],
 				},
 				{

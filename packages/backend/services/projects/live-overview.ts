@@ -513,7 +513,15 @@ export async function fetchProjectOverview(
 	const funding = new Map(
 		tickets.map((row) => [
 			row.id,
-			deriveFundingState(fundingTicketOf(row, stagePrices.get(row.current_stage_id ?? ""), currency.toUpperCase())),
+			// The overview lists the viewer's own assignments, so every figure on it is the seller's: the price.
+			deriveFundingState(
+				fundingTicketOf(
+					row,
+					stagePrices.get(row.current_stage_id ?? ""),
+					currency.toUpperCase(),
+					{ side: "payee" },
+				),
+			),
 		]),
 	);
 	const assignments = assignmentsOf(project.slug, tickets, stageNames, funding);

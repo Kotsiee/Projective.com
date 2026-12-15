@@ -43,6 +43,7 @@ import { projectsDb } from "../projects/live-support.ts";
 import { createDepositRule, refusalOf, setIncomeSmoother } from "./live-payments.ts";
 import { fxCheckoutHeaders } from "./fx-quotes.ts";
 import { fundingQuoteRefusal, lockFundingQuote } from "./funding-charge.ts";
+import { belowMinimumRefusal } from "./minimum-price.ts";
 import { moneyWritesLive, moneyWritesOff, refuseUnlessMoneyLive } from "./money-gate.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
 import { resolveWalletContext, type WalletAccount, type WalletContext, type WalletRow } from "./wallet-scope.ts";
@@ -162,6 +163,13 @@ function moneyRefusal(error: { code?: string; message: string; details?: string 
 	const inactive = businessNotActiveRefusal(error);
 	if (inactive) {
 		return fail(inactive.status, { message: inactive.message, details: inactive.details }) as Result;
+	}
+	const belowMinimum = belowMinimumRefusal(error);
+	if (belowMinimum) {
+		return fail(belowMinimum.status, {
+			message: belowMinimum.message,
+			details: belowMinimum.details,
+		}) as Result;
 	}
 	return refuse(statusFor(error.code), messageFor(error));
 }

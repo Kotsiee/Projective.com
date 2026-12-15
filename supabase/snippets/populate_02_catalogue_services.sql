@@ -967,18 +967,20 @@ ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
 -- #region Orders: card-paid, one line each, priced by the live basket's own rule
--- Fees floor, per line (platformFeeFor). A sitting lands five days after the order, on a
--- weekday, inside the working hours above. No seller credit here: populate_07_wallet.sql owns that wallet.
+-- The client pays the service fee on top of each line. The seller's commission is taken when the money
+-- is released, so a line records none, and the order keeps the buyer's headline rate. A sitting lands
+-- five days after the order, on a weekday, inside the working hours above. No seller credit here:
+-- populate_07_wallet.sql owns that wallet.
 CREATE OR REPLACE FUNCTION pg_temp.c2_sales()
 RETURNS TABLE (
     order_id uuid, line_id uuid, listing_id uuid, blueprint_id uuid, buyer uuid, placed timestamptz,
-    status text, item_type text, title text, delivery text, price bigint, fee bigint, seats integer,
+    status text, item_type text, title text, delivery text, price bigint, client_fee bigint, seats integer,
     scheduled timestamptz, minutes integer, provider text, tz text
 )
 LANGUAGE sql STABLE AS $$
     SELECT pg_temp.sid(k.order_key), pg_temp.sid('line:' || k.order_key), pg_temp.sid('listing:' || s.key),
            pg_temp.sid('svc:' || s.key), pg_temp.persona(x.who), k.placed, COALESCE(x.status, 'confirmed'),
-           k.kind, s.title, s.delivery, p.price, p.price * 500 / 10000,
+           k.kind, s.title, s.delivery, p.price, finance.fn_client_fee_minor(p.price, 'USD'),
            CASE WHEN s.model = 'group_session' THEN COALESCE(x.seats, 1) END,
            CASE WHEN s.model IN ('session', 'group_session') THEN
                (date_trunc('day', k.placed AT TIME ZONE k.tz)
@@ -1014,24 +1016,25 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 INSERT INTO finance.orders (
-    id, reference, status, placed_at, owner_type, owner_id, currency, subtotal_minor, platform_fee_minor,
+    id, reference, status, placed_at, owner_type, owner_id, currency, subtotal_minor, client_fee_minor,
     platform_fee_bp, platform_fee_mode, total_minor, charged_minor, payment_provider,
     payment_method_label, idempotency_key, created_at, updated_at
 )
 SELECT x.order_id, 'PJ-' || upper(substr(replace(x.order_id::text, '-', ''), 1, 10)),
-       x.status::finance.order_status, x.placed, 'user', x.buyer, 'USD', x.price, x.fee, 500,
-       'seller_deducted', x.price, x.price, 'stripe', 'visa •••• 4242', 'snippet:' || x.order_id, x.placed,
+       x.status::finance.order_status, x.placed, 'user', x.buyer, 'USD', x.price, x.client_fee,
+       finance.fn_effective_platform_fee_bp('user', x.buyer),
+       'seller_deducted', x.price + x.client_fee, x.price + x.client_fee, 'stripe', 'visa •••• 4242', 'snippet:' || x.order_id, x.placed,
        x.placed + CASE WHEN x.status = 'refunded' THEN interval '3 days' ELSE interval '0' END
   FROM pg_temp.c2_sales() x
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO finance.order_lines (
     id, order_id, item_type, item_id, title, subtitle, quantity, line_total_minor, currency,
-    platform_fee_bp, platform_fee_minor, fulfilment, scheduled_at, timezone, duration_minutes, seats,
+    client_fee_minor, fulfilment, scheduled_at, timezone, duration_minutes, seats,
     conferencing_provider, created_at
 )
 SELECT x.line_id, x.order_id, x.item_type::finance.purchasable_item_kind, x.blueprint_id, x.title,
-       x.delivery, 1, x.price, 'USD', 500, x.fee,
+       x.delivery, 1, x.price, 'USD', x.client_fee,
        (CASE WHEN x.scheduled IS NULL THEN 'engagement' ELSE 'session' END)::finance.fulfilment_kind,
        x.scheduled, CASE WHEN x.scheduled IS NOT NULL THEN u.timezone END, x.minutes, x.seats,
        CASE WHEN x.scheduled IS NOT NULL THEN x.provider END, x.placed

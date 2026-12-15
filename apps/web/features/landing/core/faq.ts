@@ -4,16 +4,21 @@
  * (`components/Faq.tsx`) and the FAQPage JSON-LD (`routes/LandingPage.tsx`) print the SAME text,
  * word for word (Decision #283 (C): "escrow" lives here, in question 1 and its answer).
  *
- * Every fee figure is computed from the server's `platform_fee_bp` (`PublicMetricsService`), never
- * written down: the rate through `formatFeePercent`, the team's share through `platformFeeFor`,
- * which truncates like SQL. With the fee unavailable (`feeBp` `null`) each fee clause drops (§4):
- * question 2 asks "Who pays the fee?" `[C3]`, its example falls back to "the team is paid", and
- * question 3's "minus the … fee" goes. Each sentence carries its §5 claims tag in the comments.
+ * Every fee figure is computed from the server's schedule (`PublicMetrics.fees`), never written down:
+ * the rates through `feeWords`, the example through `stageMoney`, which rounds down like SQL. With the
+ * schedule unavailable (`fees` `null`) the rates and the example drop (§4) and who pays what still
+ * stands. The clearing days and the withdrawal minimum are `payout-terms.ts`'s. Each sentence carries its
+ * §5 claims tag in the comments.
  *
  * Pure and dependency-light, so the page controller, the section and the tests share it.
  */
-import { platformFeeFor } from "@projective/types/finance/fee";
-import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
+import type { PublicFees } from "@projective/types/marketing";
+import { feeWords, stageMoney } from "@features/marketing/core/fee-schedule.ts";
+import {
+	CLEARS_IN_DAYS,
+	minWithdrawalWords,
+	soonerWords,
+} from "@features/marketing/core/payout-terms.ts";
 import { contestWindowPhrase, tierList } from "./fair-exit-rule.ts";
 
 // #region Copy
@@ -39,7 +44,7 @@ export const FAQ_EXAMPLE_MINOR = 200_000;
 
 // #region Money
 /**
- * An amount in pence as the copy prints it: GBP, en-GB, whole pounds with no pence ("£1,900"), the
+ * An amount in pence as the copy prints it: GBP, en-GB, whole pounds with no pence ("£1,780"), the
  * pence only when there are some ("£1,933.40").
  */
 export function faqMoney(minor: number): string {
@@ -52,9 +57,21 @@ export function faqMoney(minor: number): string {
 	}).format(minor / 100);
 }
 
-/** What the team receives on a stage of `priceMinor` at `feeBp`: the price minus the truncated fee. */
-export function teamReceivesMinor(priceMinor: number, feeBp: number): number {
-	return priceMinor - platformFeeFor(priceMinor, feeBp);
+/** Question 2's rates and example for the live schedule; its two sides in words alone without one. */
+function feeAnswer(fees: PublicFees | null): string {
+	const back = "If a stage is refunded, your service fee comes back too.";
+	if (fees === null) {
+		return "Both sides pay one. Your service fee is already in every price you see. The team pays a " +
+			`commission out of their payment. ${back}`;
+	}
+	const words = feeWords(fees, "you pay them");
+	const money = stageMoney(FAQ_EXAMPLE_MINOR, fees);
+	return `Both sides pay one. Your service fee is ${words.serviceRule}, and it's already in every ` +
+		`price you see. The team pays a commission out of their payment: ${words.commission}. On a ` +
+		`${faqMoney(money.priceMinor)} stage you pay ${
+			faqMoney(money.buyerMinor)
+		}, and a team new to ` +
+		`you receives ${faqMoney(money.receivesMinor)}. ${back}`;
 }
 // #endregion
 
@@ -69,13 +86,11 @@ export interface FaqEntry {
 }
 
 /**
- * The eight questions (§4.10) for the fee the server read, in order. The first is the one that
+ * The eight questions (§4.10) for the schedule the server read, in order. The first is the one that
  * carries "escrow" for search (Decision #283 (C)) and never opens with an unconditional "Yes"
  * (§5.1).
  */
-export function faqEntries(feeBp: number | null): FaqEntry[] {
-	const fee = feeBp === null ? null : formatFeePercent(feeBp);
-	const example = faqMoney(FAQ_EXAMPLE_MINOR);
+export function faqEntries(fees: PublicFees | null): FaqEntry[] {
 	return [
 		{
 			id: "safe",
@@ -88,14 +103,9 @@ export function faqEntries(feeBp: number | null): FaqEntry[] {
 		},
 		{
 			id: "fee",
-			question: fee === null ? "Who pays the fee?" : `Who pays the ${fee} fee?`,
+			question: "Who pays Projective's fees?",
 			// [C3] [C4] [C7]
-			answer: `The team does. ${fee === null ? "A" : `A ${fee}`} fee comes out of their payment ` +
-				`when it's paid out. On a ${example} stage you pay ${example}, and ` +
-				(feeBp === null
-					? "the team is paid. "
-					: `the team receives ${faqMoney(teamReceivesMinor(FAQ_EXAMPLE_MINOR, feeBp))}. `) +
-				"There's no fee on refunds.",
+			answer: feeAnswer(fees),
 		},
 		{
 			id: "fair-exit",
@@ -103,25 +113,27 @@ export function faqEntries(feeBp: number | null): FaqEntry[] {
 			// [F1] [F2] [F3] [F4] — the rule from `fair-exit-rule.ts` (Decisions #338 P1, #594).
 			answer: "End the stage with Fair Exit. The time passed and the work sent in set the least " +
 				`the team has earned, and you can pick more: ${tierList()}. ` +
-				(fee === null
-					? "The team is paid that share. "
-					: `The team is paid that share, minus the ${fee} fee. `) +
-				`The rest comes back to you, with no fee, when ${contestWindowPhrase()} closes.`,
+				"The team is paid that share, minus Projective's commission. " +
+				"The rest comes back to you, with its part of the service fee, when " +
+				`${contestWindowPhrase()} closes.`,
 		},
 		{
 			id: "payday",
 			question: "When does the team get paid?",
 			// [E1] [E2] [E3]
-			answer: "When you approve, the team's money clears in 7 days. Then they can withdraw it to " +
-				"their bank through Stripe. The smallest withdrawal is £10.",
+			answer:
+				`When you approve, the team's money clears in ${CLEARS_IN_DAYS} days. It's sooner for a ` +
+				`team with a higher Standing: ${soonerWords()}. Then they can withdraw it to their bank ` +
+				`through Stripe. There's no withdrawal fee, and the smallest withdrawal is ${minWithdrawalWords()}.`,
 		},
 		{
 			id: "refunds",
 			question: "Where do refunds go?",
 			// [G1] [G2] [E4] [E3]
-			answer: "Refunds go straight back into your Projective wallet, with no fee. Use the money " +
-				"again, or withdraw it to your bank. Withdrawing needs a bank account set up through " +
-				"Stripe. The smallest withdrawal is £10.",
+			answer: "Refunds go straight back into your Projective wallet, and your service fee comes " +
+				"back with them. Use the money again, or withdraw it to your bank. Withdrawing needs a " +
+				`bank account set up through Stripe. The smallest withdrawal is ${minWithdrawalWords()}, ` +
+				"unless you're closing your account.",
 		},
 		{
 			id: "id-check",

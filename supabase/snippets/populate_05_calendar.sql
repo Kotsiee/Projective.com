@@ -919,32 +919,55 @@ ON CONFLICT (id) DO NOTHING;
 -- #region Session money
 
 -- 1-1: one escrow per sitting, released a day after it ended, or refunded when it was cancelled. Group:
--- one escrow per seat, held until a day after the cohort's last sitting. The fee is the platform's own
--- rate for this payer. Released rows pay the target, and populate_07_wallet.sql walks them into the
--- target's ledger; nothing here touches that wallet.
+-- one escrow per seat, held until a day after the cohort's last sitting. Each hold carries the client's
+-- service fee beside its price. The seller's commission is worked out at each release, in release order,
+-- from what this payer had already released to the target. Released rows pay the target, and
+-- populate_07_wallet.sql walks them into the target's ledger; nothing here touches that wallet.
 INSERT INTO finance.escrows (
     id, project_stage_id, cohort_membership_id, session_event_id, payer_business_id, payee_type, payee_id,
-    amount_cents, platform_fee_cents, currency, status, created_at, released_at
+    amount_cents, client_fee_cents, platform_fee_cents, client_fee_earned_cents, released_cents, fee_position_minor,
+    currency, status, created_at, released_at
 )
-SELECT pg_temp.sid('escrow:' || s.client || ':' || s.n), pg_temp.sid('stage:strategy-block'), m.id, se.id,
-       pg_temp.sid('payer-business'), 'freelancer'::assignment_type, pg_temp.me(), 15000,
-       CASE WHEN s.state = 'attended'
-            THEN 15000 * finance.fn_escrow_fee_bp(pg_temp.sid('payer-business'), NULL) / 10000 ELSE 0 END,
-       'USD', CASE s.state WHEN 'attended' THEN 'released' WHEN 'cancelled' THEN 'refunded' ELSE 'held' END,
-       m.joined_at, CASE WHEN s.state = 'attended' THEN se.end_time + interval '24 hours' END
-  FROM pg_temp.cal_sittings() s
-  JOIN projects.cohort_memberships m ON m.id = pg_temp.sid('membership:' || s.client)
-  JOIN projects.session_events se ON se.id = pg_temp.sid('sitting:' || s.client || ':' || s.n)
-UNION ALL
-SELECT pg_temp.sid('escrow:seat:' || m.id), pg_temp.sid('stage:discovery-cohort'), m.id, NULL,
-       pg_temp.sid('payer-business'), 'freelancer'::assignment_type, pg_temp.me(), 48000, 0, 'USD', 'held',
-       m.joined_at, NULL
-  FROM projects.cohort_memberships m
- WHERE m.cohort_id = pg_temp.sid('cohort:group')
+WITH held AS (
+    SELECT pg_temp.sid('escrow:' || s.client || ':' || s.n) AS id, pg_temp.sid('stage:strategy-block') AS stage_id,
+           m.id AS membership_id, se.id AS sitting_id, 15000::bigint AS amount,
+           CASE s.state WHEN 'attended' THEN 'released' WHEN 'cancelled' THEN 'refunded' ELSE 'held' END AS status,
+           m.joined_at, CASE WHEN s.state = 'attended' THEN se.end_time + interval '24 hours' END AS released_at
+      FROM pg_temp.cal_sittings() s
+      JOIN projects.cohort_memberships m ON m.id = pg_temp.sid('membership:' || s.client)
+      JOIN projects.session_events se ON se.id = pg_temp.sid('sitting:' || s.client || ':' || s.n)
+    UNION ALL
+    SELECT pg_temp.sid('escrow:seat:' || m.id), pg_temp.sid('stage:discovery-cohort'), m.id, NULL, 48000, 'held', m.joined_at, NULL
+      FROM projects.cohort_memberships m
+     WHERE m.cohort_id = pg_temp.sid('cohort:group')
+), priced AS (
+    SELECT h.*, finance.fn_client_fee_minor(h.amount, 'USD') AS client_fee,
+           CASE WHEN h.status = 'released' THEN
+               (sum(h.amount) OVER (PARTITION BY h.status ORDER BY h.released_at, h.id) - h.amount)::bigint
+           END AS position
+      FROM held h
+)
+SELECT p.id, p.stage_id, p.membership_id, p.sitting_id, pg_temp.sid('payer-business'), 'freelancer'::assignment_type,
+       pg_temp.me(), p.amount, p.client_fee,
+       CASE WHEN p.status = 'released' THEN
+           finance.fn_stage_fee_minor(p.amount, p.position, finance.fn_fee_terms(pg_temp.sid('payer-business'), NULL, 'USD'))
+       ELSE 0 END,
+       CASE p.status WHEN 'released' THEN p.client_fee WHEN 'refunded' THEN 0 END,
+       CASE WHEN p.status = 'released' THEN p.amount END, p.position, 'USD', p.status, p.joined_at, p.released_at
+  FROM priced p
 ON CONFLICT (id) DO NOTHING;
 
+-- Where this payer stands with the target: its next release starts the commission there.
+INSERT INTO finance.client_seller_totals (client_id, seller_id, currency, released_total_minor, updated_at)
+SELECT e.payer_business_id, e.payee_id, e.currency, sum(e.released_cents), max(e.released_at)
+  FROM finance.escrows e
+ WHERE e.payer_business_id = pg_temp.sid('payer-business') AND e.status = 'released'
+ GROUP BY e.payer_business_id, e.payee_id, e.currency
+ON CONFLICT (client_id, seller_id, currency) DO NOTHING;
+
 -- The payer's ledger, in one chronological pass: the top-up, each hold when it was paid, and the three
--- refunds when Miguel cancelled. $6,000 in, $4,200 held, $450 back, which leaves $2,250.
+-- refunds when Miguel cancelled. $6,000 in; $4,200 and its $147 service fee held; $450 and $15.75 back,
+-- which leaves $2,118.75.
 DO $$
 DECLARE
     v_wallet uuid := pg_temp.wallet('business', pg_temp.sid('payer-business'));
@@ -953,21 +976,23 @@ DECLARE
 BEGIN
     PERFORM pg_temp.post('calendar:topup', v_wallet, 'credit', 600000, 'topup', now() - interval '30 days');
     FOR r IN
-        SELECT e.id, e.amount_cents, 'hold' AS move, e.created_at AS at
+        SELECT e.id, e.hold_total_cents AS amount, 'hold' AS move, 'escrow_hold' AS reason, e.created_at AS at
           FROM finance.escrows e
          WHERE e.payer_business_id = pg_temp.sid('payer-business')
         UNION ALL
-        SELECT e.id, e.amount_cents, 'refund', m.cancelled_at
+        SELECT e.id, b.amount, b.move, b.reason, m.cancelled_at
           FROM finance.escrows e
           JOIN projects.cohort_memberships m ON m.id = e.cohort_membership_id
+         CROSS JOIN LATERAL (VALUES
+             (e.amount_cents, 'refund', 'escrow_refund'), (e.client_fee_cents, 'refund-fee', 'service_fee_refund')
+         ) b (amount, move, reason)
          WHERE e.payer_business_id = pg_temp.sid('payer-business') AND e.status = 'refunded'
-         ORDER BY at, id
+         ORDER BY at, id, move
     LOOP
         v_step := v_step + 1;
         PERFORM pg_temp.post(
             'calendar:' || r.move || ':' || r.id, v_wallet,
-            CASE r.move WHEN 'hold' THEN 'debit' ELSE 'credit' END, r.amount_cents,
-            CASE r.move WHEN 'hold' THEN 'escrow_hold' ELSE 'escrow_refund' END,
+            CASE r.move WHEN 'hold' THEN 'debit' ELSE 'credit' END, r.amount, r.reason,
             r.at + make_interval(secs => v_step), 'escrows', r.id
         );
     END LOOP;

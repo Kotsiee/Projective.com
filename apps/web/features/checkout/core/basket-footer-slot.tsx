@@ -55,7 +55,7 @@ export async function basketFooterFor(
 				owner={owner}
 				display={display}
 				// Server-computed and server-formatted. The rig renders this figure; it never assembles one.
-				total={basket.net}
+				total={basket.total}
 			/>
 		);
 	}

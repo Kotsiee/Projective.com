@@ -164,7 +164,7 @@ PRODUCTION_READINESS.md.
 | MK-04 | Guest browsing and search-engine indexing             | Guest   | `/explore`, `/view/:id`, `/:handle/view/:id`   | ✅     | High   | PROD | #452: the sitemap index lists public listings, posts and profiles; both view routes declare `/view/:id` canonical                 |
 | MK-05 | Card menus and `?intent=book\|contact\|apply`         | Any     | Explore cards → `/view/:id?intent=`            | ✅     | Normal | UAT  | — (DS3: a team's or a business's Message reaches its owner; More (⋯) opens the menu on touch; #422 (b), (e))                      |
 | MK-06 | Standing and Reliability shown in discovery           | Buyer   | cards, `/view`, `/:handle`                     | 🟡     | Normal | PROD | Reliability Index unbuilt (#338 P4); #454 retired Pro's `discovery_boost` (ranking is not for sale)                               |
-| MK-07 | Buy a promoted placement                              | Seller  | `/catalogue/:slug` panel → Explore slot        | 🟡     | Normal | PROD | #454: one plan-allocated 7-day labelled slot (Home or results); Pro is bought on `/pricing` (SBP S4); 20% tier open (#454 FLAG (a)) |
+| MK-07 | Buy a promoted placement                              | Seller  | `/catalogue/:slug` panel → Explore slot        | 🟡     | Normal | PROD | #454: one plan-allocated 7-day labelled slot (Home or results), and from Trusted Standing 1 to 3 earned ones a quarter beside it (#764); Pro is bought on `/pricing` (SBP S4); 20% tier open (#454 FLAG (a)) |
 
 ### Listing view, intents & saves
 
@@ -440,7 +440,7 @@ Refunds are MK-31.
 | MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ✅     | High   | UAT  | `/pricing` (SBP S4, `86c9048c`): **Choose** buys a plan through Stripe Billing Checkout; **Change plan** (an upgrade, or a downgrade at period end) and **Manage plan** (cancel, card) open the customer portal; the webhook records each (`55ef2414`). Offered only to whoever may bill the account (a team's owner, or an admin granted billing, `088ccab5`) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
 | MW-29 | Agency tier and annual prices            | Team admin | —                             | ✅     | Normal | PROD | Agency (`team_agency`, monthly; annual by contract) and the annual prices are on `/pricing` (SBP S6) and bought there (SBP S4, `86c9048c`) |
-| MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
+| MW-30 | Marketplace commission on a product sale | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11; 8% at every Standing rung, £1 at least, #764)                                   |
 | MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | ✅     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); a settled ticket or stage marks its providers and the 15-minute Standing sweep refreshes every delivery input live (PM-WP5b, #609, `reliability_inputs.sql`) |
 
 Public pricing is ID-04.

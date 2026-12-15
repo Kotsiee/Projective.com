@@ -8,7 +8,7 @@
 // The money slice's formatter, by its own module: the `display/money` barrel also carries MoneyView,
 // whose stylesheet import cannot load under `deno test`.
 import { formatMoney } from "@ui/display/core/currency-store.ts";
-import { platformFeeLabel } from "../demo-stage.ts";
+import type { PublicFees } from "@projective/types/marketing";
 import {
 	BOARD_LANES,
 	type BoardLane,
@@ -20,6 +20,7 @@ import {
 	type DemoFrame,
 	type DemoOutcome,
 	FUNDING_TAG_LABEL,
+	holdMinor,
 	LANE_LABEL,
 	pay,
 	payoutOf,
@@ -47,6 +48,8 @@ export const BOARD_DEMO_COPY = {
 	claimRequired: "A freelancer starts this task by claiming it.",
 	/** A move the example does not make: the page describing its own board. */
 	outsideExample: "Not part of this example.",
+	/** `[K4]` */
+	stagePaid: "Paid and held safely",
 	/** `[E1]` */
 	teamPaid: "Team paid · clears in 7 days",
 	previousLane: "Previous lane",
@@ -55,7 +58,7 @@ export const BOARD_DEMO_COPY = {
 	nextStep: "Next step",
 } as const;
 
-/** `amountMinor` as the copy prints it: GBP, en-GB, pence shown ("£1,900.00"). */
+/** `amountMinor` as the copy prints it: GBP, en-GB, pence shown ("£1,780.00"). */
 export function demoMoney(amountMinor: number, currency = DEMO_BOARD.currency): string {
 	return formatMoney(amountMinor, currency, "en-GB");
 }
@@ -132,7 +135,7 @@ export function canPay(state: DemoBoardState, cardId: string): boolean {
 export function hasMoneyAction(state: DemoBoardState, cardId: string): boolean {
 	const card = cardById(state, cardId);
 	if (!card) return false;
-	return cardView(card).awaitsApproval || canPay(state, cardId);
+	return cardView(card, state.fees).awaitsApproval || canPay(state, cardId);
 }
 
 /**
@@ -151,10 +154,24 @@ export function moneyLead(state: DemoBoardState): string | null {
 // #endregion
 
 // #region Outcomes
-/** The board's status line: a refusal, or the "Team paid" moment with what the team receives. */
+/** The board's status line: a refusal, a payment with its total, or the "Team paid" moment with what the team receives. */
 export type BoardNotice =
 	| { kind: "refused"; text: string }
 	| { kind: "paid"; text: string; detail: string | null };
+
+/** What the client paid for a stage, with the service fee broken out of the total. */
+function paidLine(amountMinor: number, serviceFeeMinor: number): string {
+	return `You paid ${demoMoney(amountMinor)}, with a ${
+		demoMoney(serviceFeeMinor)
+	} service fee in it.`;
+}
+
+/** What the team receives and the commission that came off it. */
+function receivesLine(netMinor: number, commissionMinor: number): string {
+	return `The team receives ${demoMoney(netMinor)} after a ${
+		demoMoney(commissionMinor)
+	} commission.`;
+}
 
 /** "Moved “{card}” to {lane}." (§4.4 "Live region"). */
 function movedLine(title: string, lane: BoardLane): string {
@@ -183,7 +200,11 @@ export function boardAnnouncement(state: DemoBoardState): string | null {
 			return refusalText(outcome.reason);
 		case "paid":
 			// `[K4]`
-			return `Paid for “${card.title}”. It can start now.`;
+			return outcome.serviceFeeMinor === null
+				? `Paid for “${card.title}”. It can start now.`
+				: `Paid for “${card.title}”. ${
+					paidLine(outcome.amountMinor, outcome.serviceFeeMinor)
+				} It can start now.`;
 		case "approved": {
 			// `[C4]` `[E1]`
 			const paid = outcome.payout.netMinor === null
@@ -196,22 +217,28 @@ export function boardAnnouncement(state: DemoBoardState): string | null {
 
 /**
  * The board's status line for its last outcome: the refusal a lane gave (K3, K6, or a move the
- * example does not make), or the "Team paid · clears in 7 days" moment (E1) with what the team
- * receives after the fee (C4, dropped when the fee is unknown). `null` otherwise.
+ * example does not make); the client's payment, its total with the service fee broken out (K4); or the
+ * "Team paid · clears in 7 days" moment (E1) with what the team receives after the commission (C4). The
+ * figures are dropped when the schedule is unknown. `null` otherwise.
  */
 export function boardNotice(state: DemoBoardState): BoardNotice | null {
 	const outcome: DemoOutcome | null = state.last;
 	if (outcome?.kind === "refused") return { kind: "refused", text: refusalText(outcome.reason) };
+	if (outcome?.kind === "paid") {
+		return {
+			kind: "paid",
+			text: BOARD_DEMO_COPY.stagePaid,
+			detail: outcome.serviceFeeMinor === null
+				? null
+				: paidLine(outcome.amountMinor, outcome.serviceFeeMinor),
+		};
+	}
 	if (outcome?.kind === "approved") {
-		const { netMinor } = outcome.payout;
+		const { netMinor, feeMinor } = outcome.payout;
 		return {
 			kind: "paid",
 			text: BOARD_DEMO_COPY.teamPaid,
-			detail: netMinor === null || state.feeBp === null
-				? null
-				: `The team receives ${demoMoney(netMinor)} after the ${
-					platformFeeLabel(state.feeBp)
-				} fee.`,
+			detail: netMinor === null || feeMinor === null ? null : receivesLine(netMinor, feeMinor),
 		};
 	}
 	return null;
@@ -228,8 +255,13 @@ export interface BoardFrameStep {
 	note: string | null;
 	/** The lane a phone shows: the one the followed task stands in. */
 	lane: number;
-	/** The client's wallet at this frame. */
-	walletMinor: number;
+	/** The client's wallet at this frame; `null` when the schedule, and so each payment, is unknown. */
+	walletMinor: number | null;
+}
+
+/** The client's wallet as the board shows it: hidden while what each payment takes from it is unknown. */
+export function walletShown(state: Pick<DemoBoardState, "walletMinor" | "fees">): number | null {
+	return state.fees === null ? null : state.walletMinor;
 }
 
 /**
@@ -259,15 +291,16 @@ const FRAME_PICKS = [0, 1, 2, 4, 5, 6] as const;
 const STATE_PICKS = [0, 1, 2, 4, 4, 5] as const;
 
 /**
- * The Work board's frames with the server's fee: frame 5 names what the team receives after the
- * fee, or only that it is paid when the fee is unknown (§4 "If the fee is unavailable").
+ * The Work board's frames with the live fee schedule: frame 3 names what the client pays with the service
+ * fee broken out, and frame 5 what the team receives after the commission; each falls back to its words
+ * alone when the schedule is unknown (§4 "If the fee is unavailable").
  *
  * Frame 1 says the tag the board shows, Needs funding: the board follows the product's tag
  * (`fundingTagState`, Decision #288 (G)), and a described, priced task nobody has paid for reads
  * Needs funding from the start, so frame 2 does not say the tag changes.
  */
-export function boardFrames(feeBp: number | null): BoardFrameStep[] {
-	const board = createBoard(DEMO_BOARD, { feeBp });
+export function boardFrames(fees: PublicFees | null): BoardFrameStep[] {
+	const board = createBoard(DEMO_BOARD, { fees });
 	const frames = scriptFrames(board, DEMO_SCRIPT);
 	const states = DEMO_SCRIPT.reduce<DemoBoardState[]>(
 		(passed, action) => [...passed, reduceBoard(passed[passed.length - 1], action)],
@@ -275,23 +308,25 @@ export function boardFrames(feeBp: number | null): BoardFrameStep[] {
 	);
 	const focus = cardById(board, DEMO_FOCUS_CARD);
 	const gross = focus ? stagePriceMinor(focus) ?? 0 : 0;
-	const { netMinor } = payoutOf(gross, feeBp);
+	const { netMinor, feeMinor } = payoutOf(gross, fees);
+	const hold = holdMinor(gross, fees);
 	const captions: Array<[string, string | null]> = [
 		// `[K2]`
 		["“Homepage design” waits in Ready. Its tag says Needs funding.", null],
 		// `[K3]`
 		["The freelancer tries to start it. Your wallet is short, so the board says no.", null],
 		// `[K4]`
-		["You pay for the stage. The tag changes to Funded.", null],
+		[
+			"You pay for the stage. The tag changes to Funded.",
+			fees === null ? null : paidLine(hold, hold - gross),
+		],
 		// `[K5]`
 		["Work starts. The task moves to In Progress, then Review.", null],
 		// `[C4]`
 		[
-			netMinor === null || feeBp === null
+			netMinor === null || feeMinor === null
 				? "You approve. The team is paid."
-				: `You approve. The team receives ${demoMoney(netMinor)} after the ${
-					platformFeeLabel(feeBp)
-				} fee.`,
+				: `You approve. ${receivesLine(netMinor, feeMinor)}`,
 			null,
 		],
 		// `[D1]` `[D2]`
@@ -308,7 +343,7 @@ export function boardFrames(feeBp: number | null): BoardFrameStep[] {
 			caption: captions[index][0],
 			note: captions[index][1],
 			lane: view ? BOARD_LANES.indexOf(view.lane) : 1,
-			walletMinor: states[STATE_PICKS[index]].walletMinor,
+			walletMinor: walletShown(states[STATE_PICKS[index]]),
 		};
 	});
 }

@@ -13,8 +13,9 @@
 --
 -- Seeded fixture: prj-6ndtxa9u9x's research stage, one freelancer (participant 9ba664fa) holding ticket
 -- 1d760dab (in progress, 800,000 USD minor held at its claim, one submission) beside a pristine Ready
--- ticket 1e760f3e. The stage clock is set here (PM-WP4a backdates the seeded one). One transaction,
--- ROLLED BACK. The parity block's VALUES rows are read by packages/types/projects/ticket-history.test.ts,
+-- ticket 1e760f3e. The hold is 806,400: the price and the client's service fee (3.5 % is 28,000, capped at
+-- 6,400 USD minor; Decision #764). A refund returns both; a split returns the fee's unearned part.
+-- The stage clock is set here (PM-WP4a backdates the seeded one). One transaction, ROLLED BACK. The parity block's VALUES rows are read by packages/types/projects/ticket-history.test.ts,
 -- which runs the same rows through `ticketHasHistory`, so neither side can change alone.
 -- Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/ticket_archive_and_removal.sql
@@ -72,7 +73,7 @@ $f$;
 CREATE FUNCTION pg_temp.refunded(p_escrow uuid) RETURNS bigint LANGUAGE sql AS $f$
     SELECT COALESCE(SUM(t.amount_cents), 0)::bigint FROM finance.transactions t
      WHERE t.direction = 'credit' AND t.ref_table = 'escrows' AND t.ref_id = p_escrow
-       AND t.reason IN ('fair_exit_refund', 'escrow_refund')
+       AND t.reason IN ('fair_exit_refund', 'escrow_refund', 'service_fee_refund')
 $f$;
 GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated;
 
@@ -83,8 +84,14 @@ UPDATE projects.project_stages
  WHERE id = :'stage';
 UPDATE projects.stage_submissions SET status = 'revisions_requested' WHERE ticket_id = :'t_work';
 
-SELECT pg_temp.check((SELECT status = 'held' AND amount_cents = 800000 AND payee_id = :'freelancer'
-                        FROM finance.escrows WHERE id = :'escrow'), 'fixture: 800,000 held for the freelancer');
+SELECT pg_temp.check((SELECT status = 'held' AND amount_cents = 800000 AND client_fee_cents = 6400
+                             AND payee_id = :'freelancer' AND currency = 'USD'
+                        FROM finance.escrows WHERE id = :'escrow'), 'fixture: 800,000 and a 6,400 service fee held for the freelancer');
+SELECT pg_temp.check((SELECT t.released_total_minor >= 520000
+                        FROM finance.escrows e JOIN finance.client_seller_totals t
+                          ON t.client_id = COALESCE(e.payer_business_id, e.payer_user_id) AND t.seller_id = e.payee_id
+                         AND t.currency = e.currency
+                       WHERE e.id = :'escrow'), 'fixture: this client has released past 5,200 to them, so the commission is 8 %');
 SELECT pg_temp.check(NOT projects.fn_ticket_has_history(:'t_new'), 'fixture: the Ready ticket has no history');
 SELECT pg_temp.check(projects.fn_ticket_has_history(:'t_work'), 'fixture: the ticket in progress has history');
 
@@ -117,9 +124,10 @@ BEGIN
         RETURNING id INTO v_ticket;
         IF r.claimed THEN UPDATE projects.tickets SET claimed_at = now() WHERE id = v_ticket; END IF;
         IF r.escrow THEN
-            INSERT INTO finance.escrows
-            SELECT (jsonb_populate_record(NULL::finance.escrows, to_jsonb(e)
-                    || jsonb_build_object('id', gen_random_uuid(), 'ticket_id', v_ticket, 'status', 'refunded'))).*
+            INSERT INTO finance.escrows (project_stage_id, ticket_id, payer_business_id, payer_user_id, payee_type, payee_id,
+                                         amount_cents, client_fee_cents, currency, status)
+            SELECT e.project_stage_id, v_ticket, e.payer_business_id, e.payer_user_id, e.payee_type, e.payee_id,
+                   e.amount_cents, e.client_fee_cents, e.currency, 'refunded'
               FROM finance.escrows e WHERE e.id = (SELECT id FROM finance.escrows WHERE ticket_id = '1d760dab-1897-4fce-a303-8ae991eebddc' LIMIT 1);
         END IF;
         IF r.submission THEN
@@ -160,15 +168,15 @@ SAVEPOINT b;
 UPDATE projects.tickets SET status = 'claimed' WHERE id = :'t_work';
 SELECT pg_temp.door(:'owner', format('SELECT projects.preview_remove_project_member(%L, %L, %L)', :'project', :'part', :'stage')) AS preview \gset
 SELECT pg_temp.check((:'preview'::jsonb #>> '{tickets,0,outcome}') = 'refund'
-                     AND (:'preview'::jsonb #>> '{tickets,0,refunded_cents}')::bigint = 800000
+                     AND (:'preview'::jsonb #>> '{tickets,0,refunded_cents}')::bigint = 806400
                      AND (:'preview'::jsonb #>> '{tickets,0,paid_cents}')::bigint = 0,
     'B the preview says: refunded in full, nothing paid');
 SELECT pg_temp.door(:'owner', format('SELECT projects.remove_project_member(%L, %L, %L)', :'project', :'part', :'stage')) AS removed \gset
-SELECT pg_temp.check((:'removed'::jsonb ->> 'refunded_cents')::bigint = 800000 AND (:'removed'::jsonb ->> 'paid_cents')::bigint = 0,
+SELECT pg_temp.check((:'removed'::jsonb ->> 'refunded_cents')::bigint = 806400 AND (:'removed'::jsonb ->> 'paid_cents')::bigint = 0,
     'B the door reports the same figures');
 SELECT pg_temp.check((SELECT status = 'refunded' FROM finance.escrows WHERE id = :'escrow')
-                     AND pg_temp.paid(:'escrow') = 0 AND pg_temp.refunded(:'escrow') = 800000,
-    'B the escrow is refunded to the client whole and the freelancer is paid nothing');
+                     AND pg_temp.paid(:'escrow') = 0 AND pg_temp.refunded(:'escrow') = 806400,
+    'B the escrow is refunded to the client whole, service fee included, and the freelancer is paid nothing');
 SELECT pg_temp.check((SELECT status = 'backlog' AND current_assignee_id IS NULL AND claimed_at IS NULL
                              AND payment_status = 'refunded' AND archived_at IS NULL
                         FROM projects.tickets WHERE id = :'t_work'),
@@ -202,8 +210,8 @@ SELECT pg_temp.check(NOT EXISTS (SELECT 1 FROM projects.project_participants WHE
 SELECT pg_temp.check(projects.fn_ticket_stage_fundable(:'t_work', :'stage') = 'held',
     'C a ticket its window still holds is not funded twice');
 SELECT pg_temp.check(projects.fn_settle_fair_exit_windows(now() + interval '49 hours') >= 1, 'C the window closes uncontested');
-SELECT pg_temp.check(pg_temp.paid(:'escrow') = 380000 AND pg_temp.refunded(:'escrow') = 400000,
-    'C settled at the floor: 400,000 earned less the 5 % fee to the freelancer, 400,000 back to the client');
+SELECT pg_temp.check(pg_temp.paid(:'escrow') = 368000 AND pg_temp.refunded(:'escrow') = 403200,
+    'C settled at the floor: 400,000 earned less 32,000 (8 %) to the freelancer, 400,000 and half the service fee back to the client');
 SELECT pg_temp.check((SELECT payment_status = 'partially_released' FROM projects.tickets WHERE id = :'t_work')
                      AND projects.fn_ticket_stage_fundable(:'t_work', :'stage') IS NULL,
     'C once its window settles, the re-pooled ticket is fundable again');
@@ -226,7 +234,7 @@ VALUES (:'t_work', :'freelancer', 'probe: heavier than it reads');
 ALTER TABLE projects.ticket_workload_reports ENABLE TRIGGER trg_open_workload_report;
 SELECT count(*) AS hist_before FROM projects.ticket_history WHERE ticket_id = :'t_work' \gset
 SELECT pg_temp.door(:'owner', format('SELECT projects.delete_ticket(%L)', :'t_work')) AS deleted \gset
-SELECT pg_temp.check((:'deleted'::jsonb ->> 'outcome') = 'archived' AND (:'deleted'::jsonb ->> 'refunded_cents')::bigint = 800000,
+SELECT pg_temp.check((:'deleted'::jsonb ->> 'outcome') = 'archived' AND (:'deleted'::jsonb ->> 'refunded_cents')::bigint = 806400,
     'E a funded ticket is archived, not deleted, and reports the refund');
 SELECT pg_temp.check((SELECT status = 'cancelled' AND archived_at IS NOT NULL AND payment_status = 'refunded'
                         FROM projects.tickets WHERE id = :'t_work'),

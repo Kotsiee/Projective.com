@@ -5,7 +5,9 @@ import {
 	currencyExponent,
 	DISPLAY_CURRENCIES,
 	isSettlementCurrency,
+	toMinorUnits,
 } from "@projective/types/finance";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import { BASELINE_PRICE_HINT, BASELINE_PRICE_LABEL } from "../types/projects-types.ts";
 import type { ProjectCreateFormat } from "../types/projects-types.ts";
 import { minorUnit, MONEY_FIELD } from "./setup/setup-format.ts";
@@ -78,6 +80,11 @@ export function ProjectCreatePricingFields(props: ProjectCreatePricingFieldsProp
 				<FormControl
 					label={`${BASELINE_PRICE_LABEL[format]} (optional)`}
 					hint={BASELINE_PRICE_HINT[format]}
+					note={belowMinimumNote(
+						toMinorUnits(amount, currency),
+						currency,
+						format === "pipeline" ? "ticket" : "project",
+					) ?? undefined}
 					status={props.amountStatus}
 					error={props.amountError}
 				>

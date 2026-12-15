@@ -1032,8 +1032,12 @@ presentation:
   was set at (§Internationalization; `MoneyView` is the only component permitted to render money).
   At checkout the currency charged is named beside the total and the exact charge and rate are one
   tap away (Decision #433). When Projective converts the charge into the buyer's own currency, the
-  exact charge, what the order is listed at, the locked rate and the conversion margin are all
+  exact charge, what the order is listed at, the locked rate and the conversion fee are all
   stated before the buyer confirms (Decision #435).
+- **The service fee, inside that total.** Work priced by the stage, the ticket or the sitting carries the
+  client's service fee: 3.5%, at most £50 a stage (`finance-model.md` §1.1; Decision #764). The price a
+  buyer is shown always includes it, and the purchase breaks it out on its own line. It is never a charge
+  that first appears at the end. A digital product carries none.
 - **The delivery commitment** — a turnaround window for a One-Off, the stage sequence and current
   stage for a Pipeline, the actual bookable slot for a Session, the cohort start and cadence for a
   Group Session, the file manifest for a Product.
@@ -1664,9 +1668,9 @@ Model**.
 
 - Instead of hundreds of micro-transactions on a bank statement, Projective generates a single,
   consolidated monthly invoice.
-- This invoice lists every Escrow **released** in the period with its deadline bonus, the platform
-  fee and tax. The fee is shown as the part of the total the platform kept, never added on top
-  (§Escrow, Wallets & Finance — Consolidated Invoice).
+- This invoice lists every Escrow **released** in the period with its deadline bonus, the Business's
+  service fee, the seller's commission and tax. The commission is shown as the part of the total the
+  platform kept, never added on top (§Escrow, Wallets & Finance — Consolidated Invoice).
 - Intervaled invoicing is a **Business Pro** feature (`finance-model.md` §16.1, Decision #230 (e)).
 
 ##### Expenditure Analytics
@@ -1972,7 +1976,7 @@ public words — is counsel's (#496 (C)); the public form stays shut until the o
 to the severity of the violation. Active penalties are the `penalty` term of the Reliability Index
 ($R_i$) (§Reputation 5 "What moves a rung"), so a verified violation lowers the score and can
 **demote the author's Standing rung** — with it the listing allowance, proposal bonus, discovery
-weighting and commission rate that rung carries. Serious or repeated violations escalate along the
+weighting, clearing time and earned placements that rung carries. Serious or repeated violations escalate along the
 existing ladder (§1 **Consequences**: suspension through to a permanent ban). Every actioned outcome
 is a moderation decision and is therefore a **mandatory notification** to the person it affects
 (§Notifications rule 1). A penalty can expire or be reversed; it is never deleted. Every
@@ -2505,6 +2509,10 @@ stage's own ticket price — each stage is different work for a different payee 
 the ticket never overrides the stages it passes through (Decision #338, ruling P6): a ticket
 carries no price of its own (Decision #598).
 
+**The lowest price is £5** (or its equivalent per currency, `finance-model.md` §1.1; Decision #764). Work
+priced lower cannot be funded: the stage, ticket, sitting or paid round says the least it can be priced
+at, and nothing is charged. A price that was already held keeps the terms it was held on.
+
 **Column lock (Decision #210).** A board's work columns (In Progress, Review) refuse a claimed ticket
 whose escrow is not held: the board shows those columns as locked while the card is dragged and says
 why, instead of accepting a drop the platform would refuse. It is the work-start rule above shown
@@ -2537,9 +2545,10 @@ To bridge the gap between "Marketplace Speed" and "Corporate Accounting," Busine
   receives one legally compliant invoice **per currency** it spent in. **Projective is always the
   issuer**; the Business is the party billed. The 28th cap keeps every month's run on a real date.
   The invoice lists every escrow **released** in the period — counted by the date it was released,
-  never the date it was funded — with its deadline bonus, the platform fee and tax as lines. Its
-  total is escrow + bonus + tax: the platform fee is deducted from the payee at release, so the
-  invoice shows it as the part of the total the platform kept and never adds it on top. Payment is
+  never the date it was funded, and at the share that was released — with its deadline bonus, the
+  Business's service fee, the seller's commission and tax as lines. Its
+  total is escrow + bonus + service fee + tax: the commission is deducted from the payee at release, so
+  the invoice shows it as the part of the total the platform kept and never adds it on top. Payment is
   due a fixed number of days after issue (`finance-model.md` §15); an invoice still unpaid after its
   due date is **Overdue**. A run never bills twice: there is at most one invoice per Business,
   period and currency, and a re-run returns the one already issued. Issuing tells the Business's
@@ -2605,17 +2614,23 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   the buyer to make that true (root `CLAUDE.md` §8 Decision #126). A card payment that arrives is
   always kept: if what it was for can no longer be completed (a price moved, the stage moved on), the
   money stays in the payer's wallet and the payer is told so, never silently dropped (Decision #200).
+- **The smallest card charge is £20** (or its equivalent per currency, `finance-model.md` §1.4; Decision
+  #764). A cheaper purchase paid by card charges £20: the purchase is paid and the rest stays in the
+  payer's wallet, ready to spend. They are told before they pay. A balance that covers the purchase pays
+  for it with no card charge at all.
 - **A buyer pays in their own currency; the seller is paid in theirs** (Decision #435, superseding
   #153's charge-currency rule). The checkout charges the buyer in their **billing currency**: the
   currency of the billing country on the Details step, when it is one of the nine currencies
   Projective settles in, else GBP. Their display preference never decides it. Projective prices
-  the order through a **conversion quote**: the mid-market rate plus a disclosed conversion margin
-  (`finance-model.md` §11), locked for 30 minutes and used once. The figure is exact, never an
-  estimate: `£78.07 charged · Listed at €90.00 EUR at 1 GBP = 1.17 EUR`, with the margin on its own
+  the order through a **conversion quote**: the mid-market rate plus a disclosed 2.5% conversion fee
+  (`finance-model.md` §11; Decision #764), charged only when Projective converts, locked for 30 minutes
+  and used once. The figure is exact, never an
+  estimate: `£78.84 charged · Listed at €90.00 EUR at 1 GBP = 1.17 EUR`, with the fee on its own
   line, before the buyer confirms. The conversion happens inside the buyer's own wallets, and the
   order, the escrow and every payout stay in the seller's currency. A refund of converted money
   returns exactly what the buyer paid for that share, in their currency. The buyer may instead
-  **pay in the listing's own currency** (`?pay_in=`), and their bank then converts the charge.
+  **pay in the listing's own currency** (`?pay_in=`): Projective then converts nothing and charges no
+  conversion fee, and their bank converts the charge on its own terms.
   Funding a stage from the board, or buying a paid revision round straight from the review, follows
   the same rule (Decision #436): the payer is charged in their billing currency through the same
   kind of quote, sees what the stage or round is listed at beside it, and may pay in the project's
@@ -2662,7 +2677,9 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
 - **Money leaves only to a verified payout account.** Whoever withdraws — freelancer, business or a
   client taking a refund balance out — needs a Stripe payout account on file (Settings →
   Verification & payouts). The wallet is debited when the withdrawal starts and credited back if
-  Stripe refuses it. A withdrawal has a per-currency minimum (about £10, `finance-model.md` §13),
+  Stripe refuses it. A withdrawal has a per-currency minimum (£50 or about that, `finance-model.md` §13)
+  and no fee (Decision #764). A person who is closing their account may withdraw their whole balance
+  whatever its size, and the account is erased only once the wallet is empty. A withdrawal
   may name one of the owner's own payout methods, and is never left in limbo: one whose confirmation
   is lost is completed, re-sent or returned to the wallet by a sweep within minutes. A withdrawal
   the platform later reverses comes back to the wallet. A bank that refuses the payout leaves the
@@ -2675,10 +2692,13 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   nothing to fix, so the wallet shows no notice. A card payment refunded at Stripe is taken back
   from the wallet it topped up, once per refunded part; what the wallet no longer holds is the
   platform's loss and goes to a human (`finance-model.md` §15).
-- **Earned money clears a 7-day safety window before it can be used** (root `CLAUDE.md` §8 Decision
-  #191). A released escrow (a team's shares and vault cut included), a fair-exit or session payout
-  (a session's once its 24-hour review window has passed) and a product sale show as **Pending** for
-  `pending_release_days` (7) and then become **Available**. Until then they can be neither withdrawn
+- **Earned money clears a safety window before it can be used: 7 days, or 5, 4 or 3 days for a Trusted,
+  Expert or Elite seller when the client pressed Approve** (root `CLAUDE.md` §8 Decision
+  #191; Decision #764). A released escrow (a team's shares and vault cut included), a fair-exit or session
+  payout (a session's once its 24-hour review window has passed) and a product sale show as **Pending**
+  for that window and then become **Available**. The shorter window is for work the client explicitly
+  approved: an automatic approval, a session's timed payout, a ruling, a Fair Exit and a product sale
+  always take the full 7 days (`finance-model.md` §7). Until then they can be neither withdrawn
   nor spent on the platform. Money a person or business puts in themselves (a top-up or card
   payment), a refund, a transfer and a returned payout are Available at once, so paying by card is
   never delayed.
@@ -2692,7 +2712,7 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   moment the dispute opens. A lost dispute is recovered from those frozen rows first, then from the
   payer's wallet as above, then as the platform's loss; a won dispute returns them to Pending with
   their original release date. Money that has become Available is never clawed back, and nothing
-  outside the 7-day clearing window is frozen. An escrow the payment still holds covers its own
+  outside its clearing window is frozen. An escrow the payment still holds covers its own
   part first, so only the rest of the disputed amount is frozen from the payee (FBP DB6; this
   closes the question left open by Decision #126).
 - **Freelancers must be _payout-ready before they earn_.** Identity verification (KYC) **and** a
@@ -2874,9 +2894,10 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   be charged (§6), and switching currency re-draws the page in place.
 - **The promises are on the page.** Beside the plans the page states what no plan changes: how much
   work a freelancer may hold, the Standing they have earned, the proposal ceiling that exists on
-  every tier, and the 5% service fee — one sentence saying it is the same on every plan, with the
-  Standing taper of the seller's commission on product sales as one line linking to help (Decision
-  #252 (l); Decision #337, ruling M1). An Agency or Enterprise contract may agree its own rate
+  every tier, and the fees: the stage commission, 12%, then 10%, then 8% as work with the same client
+  adds up, the client's 3.5% service fee and the 8% product commission — one sentence saying they are
+  the same on every plan (Decision #252 (l); Decision #764). An Agency or Enterprise contract may agree
+  its own rate
   through the platform's negotiated rates, but the page never says that a plan buys a lower fee.
 - **Honest about gaps.** A plan with no price yet reads "Price coming soon" and offers nothing to
   press; an annual contract (Agency, Enterprise) offers a conversation, not a checkout.
@@ -2915,8 +2936,9 @@ work:
 - **What never scales:** each member's own Workload Intensity caps — a 200-seat agency still has
   every member capped individually, and a claimed ticket left unstarted returns to the backlog with
   its escrow refunded, so idle seats cannot park work; Standing, which is earned per subject and
-  never bought; the discovery ranking, which no plan touches; and the 5% fee, which flexes only by
-  contract, through negotiated rates (§Escrow, Wallets & Finance 7, `finance-model.md` §16.4).
+  never bought; the discovery ranking, which no plan touches; and the stage commission, which falls with
+  what one client has paid the agency and otherwise flexes only by contract, through negotiated rates
+  (§Escrow, Wallets & Finance 7, `finance-model.md` §1.1, §16.4).
 - **One pool, with a ceiling.** An agency applies from one dedicated proposal pool that is larger
   than Pro Team's but **finite**, and does **not** grow with its seat count — otherwise the largest
   rosters would crowd every shortlist, which is exactly what the allowance exists to stop. Its
@@ -3883,8 +3905,9 @@ engagement); each stage on a vertical escrow timeline with its price and when it
 (before work starts, as it opens under the Chain Reaction, or when the client funds it); the sum
 held before any work starts; and the protections that always apply — the agreement in force, No
 hold no work, and Fair Exit. A **Client / Freelancer** switch reads the same figures from either
-side: the client funds each stage's price with nothing added, and the payee is released that price
-less the flat 5% stage-completion fee, truncated to the minor unit (`finance-model.md`). The
+side: the client funds each stage's price plus the 3.5% service fee, shown as one total with the fee
+inside it, and the payee is released that price less the stage commission (12%, 10%, then 8% as work with
+the same client adds up), truncated to the minor unit (`finance-model.md` §1.1). The
 Freelancer side adds one line on team splits: a team is paid as one payee and divides its net by its
 own split rule, which the client's form never sets, so the panel states the rule and invents no
 split. It is a view and edits nothing. From 1280px it is docked in the frame's right panel, whose
@@ -4175,11 +4198,11 @@ off-platform activity.
 
 When a project-derived asset is sold, the marketplace logic can be configured to support:
 
-- **Direct Sale:** Freelancer takes the revenue minus the **marketplace commission**, which the
-  seller pays and which tapers with the seller's Standing (`finance-model.md` §16.3). A product sale
-  never charges the buyer the 5% service fee: the payer's-rate rule of Decision #187 covers escrow
-  fees only, and that stage-completion fee never tapers with Standing (Decision #337, ruling M1).
-  Each seller in a basket pays their own rate, and the seller sees in their wallet the rate their
+- **Direct Sale:** Freelancer takes the revenue minus the **marketplace commission**: a flat 8% for every
+  seller, at least £1 a sale, which the seller pays (`finance-model.md` §1.2; Decision #764). No Standing
+  rung or plan changes it; only a volume contract does. A product sale never charges the buyer a service
+  fee: that fee belongs to escrowed work.
+  Each seller in a basket pays their own commission, and the seller sees in their wallet the rate their
   next sale pays.
 - **Shared Royalty:** A percentage of every sale is automatically routed to the original Client's
   wallet as a "Founding Partner" incentive for allowing the asset to be sold. The rate is the one
@@ -4444,7 +4467,10 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
   matches the search, and is never shown to a 13–17 account (no targeted promotion of a child, under
   the Children's Code). While plans cannot be bought, promotion is allocated by the seller's plan
   rather than sold per slot: a seller on Pro (or a team on Pro Team) runs one promotion at a time, on
-  the Explore home or in search results, for a fixed run, and may stop it early. The run length and
+  the Explore home or in search results, for a fixed run, and may stop it early. **Standing earns
+  promotions too** (Decision #764): a Trusted, Expert or Elite seller gets one, two or three each calendar
+  quarter, on any plan, one at a time and beside the plan's own. They carry the same "Promoted" label and
+  follow the same slot rules, and they are never sold. The run length and
   how a contested slot is shared are in `finance-model.md` §16.7.
 - **Personal rails.** A signed-in person's Explore Home adds "Because you viewed …" — relatives of
   something they recently opened, or, without such history, picks matched to what they have been
@@ -4720,7 +4746,9 @@ available**.
 ##### What a rung unlocks
 
 Standing carries real capacity, not cosmetics: a larger published-listing allowance, a weekly
-proposal bonus, a higher discovery weighting, and a lower marketplace commission at the top rungs.
+proposal bonus, a higher discovery weighting, and, from Trusted up, faster clearing of work the client
+approved and earned promoted placements. It never lowers a fee (Decision #764). No plan buys faster
+clearing or an earned placement, and neither changes how much work a freelancer may hold.
 There are therefore **two paths up the same mountain — earn it, or accelerate it with a
 subscription — and they stack.** A high-standing free user is rewarded rather than starved, and a
 paid plan reads as an accelerant rather than a gate.
@@ -4793,8 +4821,8 @@ clients leave. A business profile, and a person's whom no provider-side review r
 it shows how many there are and that the score appears from 3. A business shows no Standing block
 (Decisions #244, #486, #644).
 
-(Rung thresholds, the score weighting, the listing/proposal/commission ladder and the interaction
-with subscriptions are all in `finance-model.md` §16.3.)
+(Rung thresholds, the score weighting, the listing, proposal, clearing and placement ladder and the
+interaction with subscriptions are all in `finance-model.md` §16.3.)
 
 ---
 
@@ -4809,8 +4837,10 @@ mutual agreement.
 > and the rest goes to the other side for 48 hours and then to an operator, who releases, refunds or
 > splits the escrow (`00001260_functions_finance_disputes.sql`). **Stage work** can be disputed by
 > either side: the client or the freelancer raises a dispute on a ticket's money on one stage, while
-> it is held (the work submitted for review) or within the 7-day pending window after approval, which
-> freezes the earnings still clearing. Phase 1 is the built 48-hour respondent deadline (#548 ruling
+> it is held (the work submitted for review) or within the pending window after approval, which
+> freezes the earnings still clearing. That window is 7 days, or 5, 4 or 3 when the client approved the
+> work of a Trusted, Expert or Elite seller (§Escrow, Wallets & Finance 5), and the client's time to
+> dispute is the same. Phase 1 is the built 48-hour respondent deadline (#548 ruling
 > 4): inside it, and until a ruling, either side offers the freelancer's share as a percentage, and
 > the other side accepting it settles the case at once through Fair Exit's arithmetic; otherwise the
 > respondent's statement, an escalation or the deadline sends it to a Projective auditor (Phase 2),
@@ -4820,7 +4850,7 @@ mutual agreement.
 > holds, the freelancer as the claimant (Decisions #594, #602). A ruling on money already released
 > takes back what the
 > freelancer is no longer due from their clearing earnings and returns it to the client with the
-> platform fee on it. The Evidence Vault of §1 is built for a ticket dispute (PROJECTS EX3; #548
+> commission and the client's service fee on it. The Evidence Vault of §1 is built for a ticket dispute (PROJECTS EX3; #548
 > (6)): the raise itself freezes, in the same transaction, a manifest of the ticket's and stage's terms
 > as they stood, the contested escrows, the ticket's history, every submission on the stage with its
 > files (each by its stored hash), and the messages of the stage's rooms (each one's current text, a
@@ -4973,9 +5003,11 @@ counsel's (#527 (A)); this section describes what is built, not that it meets th
 - **Tax on the platform's own fees (Decisions #626, #649). Built, Not switched on:** ⚖️
   `platform_fee_tax_enabled` stays off until counsel and an accountant rule on the place of supply,
   the registrations and the reverse charge (E2.23). The rule, once on: the fees are **tax-inclusive**.
-  The 5% stage-completion fee (charged to the payee) and the marketplace commission (charged to the
+  The stage commission (charged to the payee) and the marketplace commission (charged to the
   seller) stay the figures they are, and where Projective must charge tax on one, the tax sits inside
-  it. No payout, preview or claim changes; Projective keeps less. Each fee records the tax Stripe Tax
+  it. The client service fee (charged to the client) requests no tax yet: how it is taxed is a question
+  for the accountant (Decision #764). No payout, preview or claim changes; Projective keeps less. Each
+  fee records the tax Stripe Tax
   returns for its customer's billing address (a business's VAT ID gives a reverse charge), and a fee
   given back gives its tax back. A payee or seller gets a monthly fee statement on Wallet's "Invoices &
   statements" page, listing each fee and the tax inside it. Projective's supplier details are pending
@@ -5938,7 +5970,7 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/join`                   |                          | User registration (account creation — canonical; renamed from `/register`, 2026-07-13)         |
 |               | `/forgot-password`        |                          | Password recovery                                                                              |
 | **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A single-rail page with no section lane (Decision #676), laid out since Decision #680 as a two-column bento under a spacious centred header, the same frame `/wallet` uses. At the header's top centre, one pill names who they are acting as with that account's available balance (`[avatar] Personal · £0.00`); it opens the switch between the person, their teams and their businesses, starting a team or business, and the wallet. In its top-right corner, a `···` menu (also opened by a right-click on the header) starts a new project, service or proposal, sets their availability, and opens settings, beside a Settings button. Centred below, the header greets them by name on their own clock. Their avatar and name open their profile, beside their verification crest. Under the name, one line gives their handle, Standing rung or client trust and a seller's live workload, and beside it their availability — Available now, Busy or Away, derived from their working hours and held workload, never chosen — which opens the working hours it comes from. Overview · Analytics · Activity are one tab bar that docks under the top bar as they scroll (Analytics never shown to a 13–17 account). Under the tabs, one line shows a seller's Discovery Score (Decision #675) or a buyer's setup progress with the single next step, and the full breakdown opens beside the page. The main column holds what needs them now, most urgent first, unread notifications included, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window (only when nothing does, it says they are caught up and offers a way to find work, or for a buyer to post a brief); their four most recent live engagements with each stage's status; and a seller's proposals still awaiting a client's answer, with their proposal allowance, and open funded briefs matched to the seller's skills while they hold fewer than two live engagements (never one they already work on or have proposed to). Beside it: the sittings and discovery calls of the next 48 hours with a Join once the room opens, the drafts they have not published, their basket, and a seller's teams. An empty region says, with its own icon, what will land there. Every figure on it is in their display currency. A 13–17 account sees no money, selling or basket here. The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
-|               | `/home`                   | `analytics`              | Real figures only, as a two-column bento (Decision #680); anything the platform does not measure yet says so in words, never a placeholder number. For a seller: net earnings over 30 days, escrow held, distinct profile viewers (shown only from three people up, so no single visit can be traced) with their listings' views, and how many inquiries became paid work; money in and out over 7 days, 30 days, 90 days or a year, each window its own address; where the earnings came from (staged projects, services, digital products) beside the marketplace commission their Standing earns and the rungs above it, 8.0% down to 6.5% (finance-model.md §16.3: earned through delivered work only, never bought with a plan; the flat project fee beside it never tapers); how many people viewed their profile and how many came back (views by day are not recorded yet, and the page says so); their best-performing listings; Standing's pillars; what is expected to clear next; and the search phrases that showed their listings. For a buyer: escrow, the pool, spend awaiting approval, engagements, spend over the same windows and the bench's re-hire rate. Never a 13–17 account's: it is sent to `/home` |
+|               | `/home`                   | `analytics`              | Real figures only, as a two-column bento (Decision #680); anything the platform does not measure yet says so in words, never a placeholder number. For a seller: net earnings over 30 days, escrow held, distinct profile viewers (shown only from three people up, so no single visit can be traced) with their listings' views, and how many inquiries became paid work; money in and out over 7 days, 30 days, 90 days or a year, each window its own address; where the earnings came from (staged projects, services, digital products) beside the 8% commission their product sales pay (finance-model.md §1.2: the same for every seller, whatever their Standing or plan); how many people viewed their profile and how many came back (views by day are not recorded yet, and the page says so); their best-performing listings; Standing's pillars; what is expected to clear next; and the search phrases that showed their listings. For a buyer: escrow, the pool, spend awaiting approval, engagements, spend over the same windows and the bench's re-hire rate. Never a 13–17 account's: it is sent to `/home` |
 |               | `/home`                   | `activity`               | Everything that happened to the acting account's money, submissions and (for a team or business) membership, newest first, a page at a time, filtered by All · Escrow & payouts · Stages & submissions · Team & membership; an empty filter says what will appear there                                                                                                                       |
 |               | `/become-partner`         |                          | Freelancer conversion funnel (Client/Operator → unlock freelancer suite)                       |
 |               | `/businesses`             | `index`                  | Show all businesses (any adult account — Decision #230 (a))                                   |
@@ -6020,7 +6052,7 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               |                           | `transfers`              | The signed transfer records the viewer is party to, issued once an escrow's money finally clears, each with its PDF and signed JSON (§Identity, Taxes & Compliance 4; Decision #643) |
 | **Public**    | `/index`                  |                          | Front page (Decision #349): a guest's Explore Home (the `/explore` feed); a signed-in visitor is sent on to `/explore`|
 |               | `/features`               |                          | Everything Projective does (L5, [`flows/LANDING.md`](../flows/LANDING.md) §2.5–§2.6, §4.12): an editorial chapter index — Find & hire · Run the work · Money · Trust · Coming soon — where each feature is a row with its one-line description, "Try it" (the landing's example demo, example data, no real money moves) only where a demo exists, and "Learn more" only where a help article exists; the Coming soon rows are static. After the index, the deep dives that left `/` (Decision #349): the demo stage, Payment protection, Pricing and the common questions. Off-system (`LandingShell`, Decision #280), indexable, listed in the sitemap, linked from the header, the footer and `/about` |
-|               | `/about`                  |                          | The mission page (Decision #277): the shift from working alone to protected teamwork, the friction set against the model, live platform figures (money protected in escrow, stages delivered, median funding → approval, the platform fee — real aggregates only, each hidden below `public_metrics_min_n`, updated hourly), an interactive walkthrough of one stage's money (Fund → Prepaid escrow → Claim → In progress → Submit → Accept & release → 7-day clearing → Withdraw), the founders (once real ones are supplied; until then the band is not drawn), how it's built (no certification claims), and Start a project / Talk to sales |
+|               | `/about`                  |                          | The mission page (Decision #277): the shift from working alone to protected teamwork, the friction set against the model, live platform figures (money protected in escrow, stages delivered, median funding → approval, the fees — real aggregates only, each hidden below `public_metrics_min_n`, updated hourly), an interactive walkthrough of one stage's money (Fund → Prepaid escrow → Claim → In progress → Submit → Accept & release → 7-day clearing → Withdraw), the founders (once real ones are supplied; until then the band is not drawn), how it's built (no certification claims), and Start a project / Talk to sales |
 |               | `/explore`                |                          | Discovery/Search                                                                               |
 |               | `/pricing`                |                          | (Decision #252) Every plan by audience (Individual · Team / Agency · Business / Enterprise) over the two payment planes, in the viewer's currency, with what no plan changes (§Escrow, Wallets & Finance 7 "Public pricing") |
 |               | `/contact`                |                          | **Contact intake** (Decision #276) — `?intent=` `sales` · `support` (default) · `dispute` · `security`, each a shareable link and its own form; every request gets a `CT-XXXX-XXXX` reference and reaches operators (`ops.contact_requests`, unified machine). Attachments for signed-in senders only; a signed-in dispute picks the reader's open engagement (a session goes to its Report no-show); an anonymous security report keeps no name, address or account. Works without JavaScript (`POST /api/contact`) |

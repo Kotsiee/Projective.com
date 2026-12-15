@@ -2,6 +2,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { effect, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import type { PublicFees } from "@projective/types/marketing";
 import { DEMO_MODULES } from "../components/demos/demo-modules.ts";
 import type { DemoComponent, DemoId } from "../core/demos/demo-contract.ts";
 import { motionAllowed, useReducedMotion } from "../hooks/useReducedMotion.ts";
@@ -55,8 +56,8 @@ function markStripEnd(strip: HTMLElement): void {
 export interface DemoHostProps {
 	/** The tab the server rendered open (`?demo=`, default `board`). */
 	initial: DemoId;
-	/** The platform fee in basis points from the server, or `null` when it is unavailable. */
-	feeBp: number | null;
+	/** The live fee schedule from the server, or `null` when it is unavailable. */
+	fees: PublicFees | null;
 	/** The Work board's poster: the server-rendered still of its board. */
 	children?: ComponentChildren;
 	/** Payment protection's poster: the server-rendered still of its opening picture. */
@@ -90,7 +91,7 @@ export interface DemoHostProps {
  * stylesheet imported by a server component never reaches the page.
  */
 export default function DemoHost(
-	{ initial, feeBp, children, paymentsPoster, bookingPoster, splitsPoster }: DemoHostProps,
+	{ initial, fees, children, paymentsPoster, bookingPoster, splitsPoster }: DemoHostProps,
 ): JSX.Element {
 	const active = useSignal<DemoId>(initial);
 	const hydrated = useSignal(false);
@@ -197,7 +198,6 @@ export default function DemoHost(
 		<DemoStageView
 			rootRef={root}
 			active={active.value}
-			feeBp={feeBp}
 			roving={hydrated.value}
 			posters={{
 				board: children,
@@ -210,7 +210,7 @@ export default function DemoHost(
 				? (
 					<Demo
 						key={active.value}
-						feeBp={feeBp}
+						fees={fees}
 						reducedMotion={reduced.value}
 						resetSignal={resets.value}
 						announce={announce}

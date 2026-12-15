@@ -36,6 +36,7 @@ import {
 	type ArticleViewExtra,
 	BlueprintStageSchema,
 	BlueprintTeamRoleSchema,
+	buyerPriceOf,
 	type EntityMedia,
 	type EntityPricing,
 	type EntityReview,
@@ -47,7 +48,6 @@ import {
 	type NearestEntityRow,
 	parseSessionPlan,
 	parseStoredList,
-	pipelineTicketSpan,
 	type ProductFile,
 	type ProductFormat,
 	ProductManifestEntrySchema,
@@ -58,6 +58,7 @@ import {
 	type ProjectViewExtra,
 	type ReviewSummary,
 	revisionAllowanceKind,
+	serviceBuyerPrice,
 	type ServiceItem,
 	type ServiceModel,
 	type ServiceRole,
@@ -116,6 +117,19 @@ function ticketPrice(min: number, max: number, currency: string, unit = " / tick
 	return { min, max, label };
 }
 
+/**
+ * A per-ticket price a BUYER reads: the seller's price in minor units with the client's service fee in it
+ * at each end of the range, and the fee inside the low end beside it (DMCC Act 2024 s.230, Decision #764).
+ */
+function buyerTicketPrice(low: number, high: number, currency: string, unit?: string): TicketPrice {
+	const from = buyerPriceOf(low, currency);
+	const to = buyerPriceOf(high, currency);
+	return {
+		...ticketPrice(majorOf(from.minor, currency), majorOf(to.minor, currency), currency, unit),
+		serviceFee: majorOf(from.feeMinor, currency),
+	};
+}
+
 /** A human byte size — MB below a gigabyte, one decimal above. Formatted ONCE, here. */
 function byteLabel(bytes: number): string {
 	const mb = bytes / (1024 * 1024);
@@ -161,20 +175,20 @@ function galleryOf(catalog: Catalog, item: ExploreItem): EntityMedia[] {
 }
 
 /**
- * The lane's price block — the same shape the card helper (`pricing.servicePricing`) prints, so the
- * page agrees with the card that linked to it: a Pipeline sold at tiered intensity as a `0.75×–1.5×`
- * per-ticket price range and one sold at a fixed intensity at its one price, a Session per session,
- * a Group Session per seat, everything else its fixed price.
+ * The lane's price block, at the figures the card that linked here prints (`serviceBuyerPrice`): the total
+ * a buyer pays, with the service fee in it. A Pipeline sold at tiered intensity is a `0.75×–1.5×` per-ticket
+ * range and one sold at a fixed intensity its one price, a Session is per session, a Group Session per seat,
+ * everything else its fixed price.
  */
 function pricingFor(item: ExploreItem): EntityPricing {
 	switch (item.type) {
 		case "services": {
 			const currency = item.currency ?? "USD";
-			const span = item.serviceType === "Pipeline" && item.ticketPrice
-				? pipelineTicketSpan(item)
-				: null;
-			if (span) {
-				const { low: min, high: max } = span;
+			const price = serviceBuyerPrice(item);
+			const total = (minor: number): string => displayPrice(minor, currency);
+			if (price?.unit === "ticket") {
+				const min = majorOf(price.from.minor, currency);
+				const max = majorOf((price.to ?? price.from).minor, currency);
 				return {
 					mode: "pipeline",
 					display: min === max
@@ -188,28 +202,29 @@ function pricingFor(item: ExploreItem): EntityPricing {
 				};
 			}
 			const hourly = item.sessionPricingUnit === "per_hour";
-			if (item.serviceType === "Session" && item.sessionPrice) {
+			if (item.serviceType === "Session" && price?.unit) {
 				return {
 					mode: "session",
-					display: `${displayMajor(item.sessionPrice, currency)} / ${hourly ? "hour" : "session"}`,
+					display: `${total(price.from.minor)} / ${hourly ? "hour" : "session"}`,
 					caption: hourly
 						? "Per hour · each session priced at its length"
 						: "Billed per booked session",
 				};
 			}
-			if (item.serviceType === "Group Session" && item.sessionPrice) {
+			if (item.serviceType === "Group Session" && price?.unit) {
 				return {
 					mode: "session",
-					display: `${displayMajor(item.sessionPrice, currency)} / ${hourly ? "hour" : "seat"}`,
+					display: `${total(price.from.minor)} / ${hourly ? "hour" : "seat"}`,
 					caption: hourly
 						? "Per seat, per hour · a seat covers every session"
 						: "Per attendee seat · booked per session",
 				};
 			}
+			const display = price ? total(price.from.minor) : item.price;
 			if (item.serviceType === "Direct Deliverable") {
-				return { mode: "fixed", display: item.price, caption: "Fixed scope · one payment" };
+				return { mode: "fixed", display, caption: "Fixed scope · one payment" };
 			}
-			return { mode: "fixed", display: item.price, caption: "One-off fixed price" };
+			return { mode: "fixed", display, caption: "One-off fixed price" };
 		}
 		case "products":
 			return { mode: "fixed", display: item.price, caption: "One-time purchase" };
@@ -217,7 +232,7 @@ function pricingFor(item: ExploreItem): EntityPricing {
 			const low = item.servicePrices?.length ? lowestActivePrice(item.servicePrices) : null;
 			return low === null ? { mode: "quote", display: "Contact for pricing" } : {
 				mode: "quote",
-				display: `from ${displayMajor(low, "USD")}`,
+				display: `from ${displayMajor(low, item.serviceCurrency ?? "USD")}`,
 				caption: "Across active services",
 			};
 		}
@@ -232,8 +247,11 @@ function pricingFor(item: ExploreItem): EntityPricing {
 	}
 }
 
-/** The listing's declared revision allowance as the trust row states it — or null if undeclared. */
-function revisionsOf(item: ServiceItem, stageTicket: number): StageRevisions | null {
+/**
+ * The listing's declared revision allowance as the trust row states it, or null if undeclared. An extra round
+ * costs its own price or, unpriced, what the stage it revises does (`stagePrice`), as a buyer pays it.
+ */
+function revisionsOf(item: ServiceItem, stagePrice: TicketPrice): StageRevisions | null {
 	if (item.freeRevisions === undefined && item.extraRevisionPrice === undefined) return null;
 	const extra = item.extraRevisionPrice;
 	const currency = item.currency ?? "USD";
@@ -241,9 +259,16 @@ function revisionsOf(item: ServiceItem, stageTicket: number): StageRevisions | n
 		free: item.freeRevisions ?? 0,
 		extraPrice: extra === 0
 			? { min: 0, max: 0, label: "Free" }
-			: extra === undefined
-			? ticketPrice(stageTicket, stageTicket, currency)
-			: ticketPrice(extra, extra, currency),
+			: extra !== undefined
+			? buyerTicketPrice(
+				toMinorUnits(extra, currency) ?? 0,
+				toMinorUnits(extra, currency) ?? 0,
+				currency,
+			)
+			: {
+				...ticketPrice(stagePrice.min, stagePrice.min, currency),
+				serviceFee: stagePrice.serviceFee,
+			},
 	};
 }
 
@@ -269,7 +294,8 @@ function trustFor(item: ExploreItem): TrustFact[] {
 	const facts: TrustFact[] = [];
 	if (item.type === "services") {
 		if (item.delivery) facts.push({ icon: "delivery", label: "Delivery", value: item.delivery });
-		const revisions = revisionsOf(item, item.ticketPrice ?? 0);
+		const ticket = item.ticketPrice ?? 0;
+		const revisions = revisionsOf(item, { min: ticket, max: ticket, label: "" });
 		if (revisions) {
 			facts.push({ icon: "revisions", label: "Revisions", value: revisionValue(revisions) });
 		}
@@ -729,14 +755,13 @@ function serviceViewFor(catalog: Catalog, item: ServiceItem): ServiceViewExtra |
 	const tiered = bp.allow_tiered_intensity === true;
 	const stages: ProjectStage[] = showcaseStages
 		? template.map((st, i) => {
-			const standard = majorOf(st.priceCents, currency);
 			const span = isPipeline ? stagePriceSpan(st, tiered, null) : null;
-			const price = st.priceCents === undefined
+			const price: TicketPrice = st.priceCents === undefined
 				? { min: 0, max: 0, label: "Priced on scope" }
 				: span
-				? ticketPrice(majorOf(span.low, currency), majorOf(span.high, currency), currency)
-				: ticketPrice(standard, standard, currency, "");
-			const revisions = revisionsOf(item, price.min);
+				? buyerTicketPrice(span.low, span.high, currency)
+				: buyerTicketPrice(st.priceCents, st.priceCents, currency, "");
+			const revisions = revisionsOf(item, price);
 			return {
 				id: `stage-${i + 1}-${slugify(st.name)}`,
 				index: i + 1,

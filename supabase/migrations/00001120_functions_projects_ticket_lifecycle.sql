@@ -137,7 +137,8 @@ $$;
 -- The bonus one stage of a ticket holds beside `p_amount`, its price there: the bonus on that price
 -- when the stage carries a cut-off (fn_ticket_stage_bonus_cutoff), else 0. What the hold debits, what
 -- a reservation debits, and what every quote (fn_stage_funding_need, get_ticket_funding_quote, the
--- basket's ticket line) adds, so a payer is quoted the figure the hold takes. Internal.
+-- basket's ticket line) adds through fn_ticket_stage_hold, so a payer is quoted the figure the hold
+-- takes. Internal.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_bonus(p_ticket_id uuid, p_stage_id uuid, p_amount bigint)
 RETURNS bigint
 LANGUAGE plpgsql
@@ -150,6 +151,43 @@ BEGIN
         RETURN 0;
     END IF;
     RETURN projects.fn_deadline_bonus_minor(p_amount);
+END;
+$$;
+
+-- The client's service fee on one stage of a ticket priced at `p_amount` there (Decision #764): on the
+-- price, never on the bonus. 0 without a price. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_client_fee(p_ticket_id uuid, p_amount bigint)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF COALESCE(p_amount, 0) <= 0 THEN
+        RETURN 0;
+    END IF;
+    RETURN finance.fn_client_fee_minor(p_amount, (
+        SELECT pg_catalog.upper(COALESCE(p.currency, 'USD'))
+          FROM projects.tickets t JOIN projects.projects p ON p.id = t.project_id
+         WHERE t.id = p_ticket_id));
+END;
+$$;
+
+-- The whole hold one stage of a ticket takes at `p_amount`, its price there: the price, the deadline
+-- bonus and the client's service fee. The figure fn_hold_ticket_escrow and
+-- fn_reserve_ticket_stage_escrow debit, so the one every quote, gate and card intent totals. NULL
+-- without a price. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_hold(p_ticket_id uuid, p_stage_id uuid, p_amount bigint)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN p_amount + projects.fn_ticket_stage_bonus(p_ticket_id, p_stage_id, p_amount)
+                    + projects.fn_ticket_stage_client_fee(p_ticket_id, p_amount);
 END;
 $$;
 -- #endregion
@@ -264,7 +302,8 @@ $$;
 -- pays out escrow, so without it any caller holding a ticket id could release that ticket's money.
 -- Authority is review authority (`can_review_project`: owner or active client-business member),
 -- never `has_project_access` — the assignee has project access and must not confirm their own
--- delivery. The ticket row is locked first so the check and the release see the same ticket.
+-- delivery. The ticket row is locked first so the check and the release see the same ticket. The
+-- client's own confirmation, so the payout clears in the payee's Standing days (finance-model.md §7).
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.complete_ticket(p_ticket_id uuid)
 RETURNS void AS $$
@@ -285,11 +324,13 @@ BEGIN
     RAISE EXCEPTION 'Only the client/owner may complete a ticket.' USING ERRCODE = '42501';
   END IF;
 
+  PERFORM finance.fn_open_client_approval();
   UPDATE projects.tickets
   SET status = 'completed'::ticket_status, updated_at = now()
   WHERE id = p_ticket_id;
 
   PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
+  PERFORM finance.fn_close_client_approval();
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
 
@@ -313,7 +354,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- What leaving would do to one ticket's money, read without moving anything — the removal preview and
 -- every door ask this, so the preview cannot promise what the door does not do. `outcome`: `refund`,
 -- `fair_exit`, `window_open`, `nothing_held`, `settled` or `dispute` (a live dispute freezes it).
--- Amounts in the held escrows' currency; `prepaid_cents` is what reserved later stages give back.
+-- Amounts in the held escrows' currency, the client's service fee included; `prepaid_cents` is what
+-- reserved later stages give back.
 -- Internal.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_exit_plan(p_ticket_id uuid)
 RETURNS jsonb
@@ -337,11 +379,12 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT COALESCE(sum(e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END), 0)::bigint,
+    SELECT COALESCE(sum(e.amount_cents + e.client_fee_cents
+                        + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END), 0)::bigint,
            max(pg_catalog.upper(e.currency))
       INTO v_held, v_currency
       FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'held';
-    SELECT COALESCE(sum(e.amount_cents), 0)::bigint INTO v_prepaid
+    SELECT COALESCE(sum(e.hold_total_cents), 0)::bigint INTO v_prepaid
       FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'reserved';
 
     IF finance.fn_ticket_has_live_dispute(tk.id) THEN

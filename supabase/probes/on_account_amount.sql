@@ -77,6 +77,8 @@ $$;
 DO $$
 DECLARE
     c_price constant bigint := 15000;
+    -- What the order costs: the price and the client's 3.5% service fee (Decision #764).
+    c_total constant bigint := 15525;
     v_project uuid;
     v_biz uuid;
     v_owner uuid;
@@ -130,7 +132,7 @@ BEGIN
     v_b0 := (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet);
     BEGIN
         PERFORM finance.place_on_account_order(v_basket, ARRAY[v_line], v_currency,
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-1', c_price + 500000);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-1', c_total + 500000);
         v_fail := v_fail || format('%s: accepted — wallet %s, on-account credit %s', v_case,
             (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet) - v_b0, pg_temp.credited(v_basket));
     EXCEPTION WHEN OTHERS THEN
@@ -152,7 +154,7 @@ BEGIN
     v_b0 := (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet);
     BEGIN
         PERFORM finance.place_on_account_order(v_basket, ARRAY[v_line], v_currency,
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-2', c_price - 10000);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-2', c_total - 10000);
         v_fail := v_fail || format('%s: accepted — wallet %s', v_case,
             (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet) - v_b0);
     EXCEPTION WHEN OTHERS THEN
@@ -172,13 +174,13 @@ BEGIN
     v_b0 := (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet);
     BEGIN
         v_out := finance.place_on_account_order(v_basket, ARRAY[v_line], v_currency,
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-3', c_price);
-        IF EXISTS (SELECT 1 FROM finance.orders WHERE idempotency_key = 'probe-oa-3' AND total_minor = c_price
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-3', c_total);
+        IF EXISTS (SELECT 1 FROM finance.orders WHERE idempotency_key = 'probe-oa-3' AND total_minor = c_total
                       AND charged_minor = 0 AND status = 'invoiced' AND payment_method_label = 'On account')
            AND v_out ->> 'status' = 'invoiced'
-           AND pg_temp.credited(v_basket) = c_price
+           AND pg_temp.credited(v_basket) = c_total
            AND (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet) = v_b0 THEN
-            RAISE NOTICE 'PASS %: invoiced on account for %, credited %, wallet unchanged', v_case, c_price, c_price;
+            RAISE NOTICE 'PASS %: invoiced on account for %, credited %, wallet unchanged', v_case, c_total, c_total;
         ELSE
             v_fail := v_fail || format('%s: order %s, credited %s, wallet %s', v_case,
                 (SELECT row_to_json(o)::text FROM (SELECT status, payment_method_label, total_minor, charged_minor
@@ -194,11 +196,11 @@ BEGIN
     v_b0 := (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet);
     BEGIN
         v_out := finance.place_on_account_order(v_basket, ARRAY[v_line], v_currency,
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-3', c_price + 999999);
-        IF pg_temp.credited(v_basket) = c_price
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-3', c_total + 999999);
+        IF pg_temp.credited(v_basket) = c_total
            AND (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet) = v_b0
            AND (SELECT count(*) FROM finance.orders WHERE idempotency_key = 'probe-oa-3') = 1 THEN
-            RAISE NOTICE 'PASS %: one order, credit still %', v_case, c_price;
+            RAISE NOTICE 'PASS %: one order, credit still %', v_case, c_total;
         ELSE
             v_fail := v_fail || format('%s: credited %s, wallet %s', v_case, pg_temp.credited(v_basket),
                 (SELECT balance_cents FROM finance.wallets WHERE id = v_wallet) - v_b0);
@@ -225,13 +227,13 @@ BEGIN
     -- #region 6. An order that would pass the limit is refused, the owed figure counting every basket
     v_case := '6 limit counts every basket';
     UPDATE security.platform_params
-       SET value = jsonb_build_object(v_currency, finance.fn_on_account_owed(v_biz, v_currency) + c_price - 1)
+       SET value = jsonb_build_object(v_currency, finance.fn_on_account_owed(v_biz, v_currency) + c_total - 1)
      WHERE key = 'on_account_limit_cents';
     v_line := pg_temp.line(v_project, v_biz, v_currency, c_price);
     v_basket := pg_temp.basket_of(v_line);
     BEGIN
         PERFORM finance.place_on_account_order(v_basket, ARRAY[v_line], v_currency,
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-6', c_price);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-6', c_total);
         v_fail := v_fail || format('%s: accepted past the limit', v_case);
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE = 'PF402' AND SQLERRM NOT LIKE 'limit_not_configured%' THEN
@@ -248,13 +250,13 @@ BEGIN
     v_owed := finance.fn_on_account_owed(v_biz, 'CHF');
     -- One minor unit past the CHF entry, while GBP's figure and the default would both allow it.
     UPDATE security.platform_params
-       SET value = jsonb_build_object('GBP', 2500000, 'default', 999999999999, 'CHF', v_owed + c_price - 1)
+       SET value = jsonb_build_object('GBP', 2500000, 'default', 999999999999, 'CHF', v_owed + c_total - 1)
      WHERE key = 'on_account_limit_cents';
     v_line := pg_temp.line(v_project, v_biz, 'CHF', c_price);
     v_basket := pg_temp.basket_of(v_line);
     BEGIN
         PERFORM finance.place_on_account_order(v_basket, ARRAY[v_line], 'CHF',
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-7a', c_price);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-7a', c_total);
         v_fail := v_fail || format('%s: accepted one unit past the CHF entry', v_case);
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE = 'PF402' AND SQLERRM NOT LIKE 'limit_not_configured%' THEN
@@ -265,15 +267,15 @@ BEGIN
     END;
     -- Exactly the CHF entry, while GBP's figure and the default would both refuse it.
     UPDATE security.platform_params
-       SET value = jsonb_build_object('GBP', 1, 'default', 1, 'CHF', v_owed + c_price)
+       SET value = jsonb_build_object('GBP', 1, 'default', 1, 'CHF', v_owed + c_total)
      WHERE key = 'on_account_limit_cents';
     v_line := pg_temp.line(v_project, v_biz, 'CHF', c_price);
     v_basket := pg_temp.basket_of(v_line);
     BEGIN
         v_out := finance.place_on_account_order(v_basket, ARRAY[v_line], 'CHF',
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-7b', c_price);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-7b', c_total);
         IF v_out ->> 'status' = 'invoiced'
-           AND (finance.get_on_account_standing(v_biz, 'CHF') ->> 'limit_minor')::bigint = v_owed + c_price
+           AND (finance.get_on_account_standing(v_biz, 'CHF') ->> 'limit_minor')::bigint = v_owed + c_total
            AND (finance.get_on_account_standing(v_biz, 'CHF') ->> 'headroom_minor')::bigint = 0 THEN
             RAISE NOTICE 'PASS %: up to the CHF entry pays, and the standing reads the CHF limit', v_case;
         ELSE
@@ -291,7 +293,7 @@ BEGIN
     v_basket := pg_temp.basket_of(v_line);
     BEGIN
         PERFORM finance.place_on_account_order(v_basket, ARRAY[v_line], 'CHF',
-            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-8', c_price);
+            jsonb_build_object(v_line::text, c_price), NULL, 'probe-oa-8', c_total);
         v_fail := v_fail || format('%s: accepted with no CHF limit set', v_case);
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE = 'PF402' AND SQLERRM LIKE 'limit_not_configured:%' THEN

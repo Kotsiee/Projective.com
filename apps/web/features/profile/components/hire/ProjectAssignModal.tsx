@@ -15,6 +15,8 @@ import {
 } from "@projective/types/projects";
 import type { IntakeAnswers, IntakeField, IntakeRefusal } from "@projective/types/services";
 import { emptyIntakeAnswers, intakeRefusal } from "@projective/types/services";
+import { buyerTotalFor, clientFeeFor } from "@projective/types/finance/fee";
+import { ServiceFeeNote } from "@features/view/components/entity-view-parts.tsx";
 import { HireService } from "@features/projects/core/HireService.ts";
 import type { HireProject } from "../../core/profile-model.ts";
 import { focusFirstRefused, IntakeFields } from "./IntakeFields.tsx";
@@ -222,6 +224,12 @@ export default function ProjectAssignModal(
 	const b = brief.value;
 	const input = b ? draft() : null;
 	const offer = b && input ? resolveHireOffer(b, input) : null;
+	/** The client's service fee on what is offered, one per stage (Decision #764): shown inside the total. */
+	const offerFee = b && offer && offer.totalCents !== null
+		? (offer.taskPriceCents !== null
+			? clientFeeFor(offer.taskPriceCents, b.currency)
+			: offer.stages.reduce((sum, s) => sum + clientFeeFor(s.priceCents ?? 0, b.currency), 0))
+		: 0;
 	const selectedCount = b ? b.stages.filter((s) => selected.value[s.id]).length : 0;
 	const staged = !!b && b.pricingModel !== "task";
 	/**
@@ -241,7 +249,7 @@ export default function ProjectAssignModal(
 					{noStages
 						? <span class="pf-split__pending">No stages yet</span>
 						: offer.totalCents !== null
-						? <MoneyView minor={offer.totalCents} currency={b.currency} hideOrigin />
+						? <MoneyView minor={offer.totalCents + offerFee} currency={b.currency} hideOrigin />
 						: <span class="pf-split__pending">Priced at publish</span>}
 				</span>
 				<span class="pf-split__summarymeta">
@@ -250,6 +258,15 @@ export default function ProjectAssignModal(
 						: b.pricingModel === "per_stage"
 						? `${selectedCount} ${selectedCount === 1 ? "stage" : "stages"}`
 						: "Whole engagement"}
+					{offerFee > 0 && (
+						<>
+							<span class="pf-split__dot" aria-hidden="true">·</span>
+							<ServiceFeeNote
+								fee={{ minor: offerFee, currency: b.currency }}
+								class="pf-split__servicefee"
+							/>
+						</>
+					)}
 					{!picked?.published && (
 						<>
 							<span class="pf-split__dot" aria-hidden="true">·</span>
@@ -370,7 +387,7 @@ export default function ProjectAssignModal(
 										{stage.unitPriceCents !== null
 											? (
 												<MoneyView
-													minor={stage.unitPriceCents}
+													minor={buyerTotalFor(stage.unitPriceCents, b.currency)}
 													currency={b.currency}
 													size="micro"
 													hideOrigin

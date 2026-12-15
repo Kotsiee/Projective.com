@@ -1,26 +1,24 @@
 /**
  * pricing-calc — the Pricing section's arithmetic and words (`flows/LANDING.md` §4.9; claims C1–C7,
- * E1, N9): what a client pays for one stage, and what the team receives once the platform fee comes
- * off it, computed exactly as the database computes it. Pure and deterministic: no clock, no
- * locale, no network.
+ * E1, N9): what a client pays for one stage, service fee included, and what the team receives once its
+ * commission comes off, computed exactly as the database computes it. Pure and deterministic: no
+ * clock, no locale, no network.
  *
- * The fee is never hard-coded. Every figure takes the server's basis points (`platform_fee_bp`,
- * read through `PublicMetricsService`) and runs through {@link platformFeeFor}
- * (`@projective/types/finance/fee`), which truncates to the penny exactly as SQL's integer division
- * does at every release — `fn_release_ticket_escrow`,
- * `supabase/migrations/00001200_functions_finance_core.sql:742-744`:
+ * No fee is hard-coded. Every figure takes the live schedule (`PublicMetrics.fees`) and runs through
+ * {@link stageMoney}, the fee engine's own arithmetic: the hold's service fee
+ * (`finance.fn_client_fee_minor`) and the commission a release charges by this client's earlier
+ * payments to the same team (`finance.fn_stage_fee_minor`), each rounded down to the penny once.
  *
- *   v_fee_bp := finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id);  -- :742
- *   v_fee    := (r.amount_cents * v_fee_bp) / 10000;                             -- :743
- *   v_payout := r.amount_cents + COALESCE(r.deadline_bonus_cents, 0) - v_fee;    -- :744
- *
- * with the rate from `fn_escrow_fee_bp` (`:691-707`). The client pays the stage price and nothing
- * on top (C2); the fee comes out of the team's payment (C3).
- *
- * The calculator island imports this module, so it stays a leaf: it reaches only the fee module,
- * never a Zod barrel. The fee's percentage label ("5%") is formatted on the server and handed in.
+ * The calculator island imports this module, so it stays a leaf, never reaching a Zod barrel. The
+ * rates in its labels are formatted on the server and handed in ({@link FeeWords}).
  */
-import { platformFeeFor } from "@projective/types/finance/fee";
+import type { PublicFees } from "@projective/types/marketing";
+import { minStagePriceFor } from "@projective/types/finance/fee";
+import {
+	type FeeWords,
+	type StageMoney,
+	stageMoney,
+} from "@features/marketing/core/fee-schedule.ts";
 
 // #region Limits
 /** The calculator's starting price: £2,000, the worked example's stage (§4.9). */
@@ -35,30 +33,14 @@ export const PRICE_STEP_MINOR = 10_000;
  */
 export const PRICE_MAX_MINOR = 1_000_000_000;
 
+/** The lowest price a stage can be paid for at (`min_stage_price_minor`). */
+export const PRICE_MIN_MINOR = minStagePriceFor("GBP") ?? 0;
+
 /** The quick picks under the field: £500, £2,000 and £5,000 (§2.1 note 22). */
 export const QUICK_PICKS_MINOR: readonly number[] = [50_000, 200_000, 500_000];
 // #endregion
 
 // #region Arithmetic
-/** One stage's money: what the client pays, the platform fee, and what the team receives. */
-export interface StageSplit {
-	/** The stage price — what the client pays, with nothing on top (C2). */
-	priceMinor: number;
-	/** The platform fee, truncated to the penny like SQL (C1, C6). */
-	feeMinor: number;
-	/** What the team receives: the price minus the fee (C3, C4). */
-	netMinor: number;
-}
-
-/**
- * The split of one stage at `feeBp` basis points: `fee = floor(price × bp / 10000)` (SQL's integer
- * division, `00001200:743`), `net = price − fee` (`:744`, with no deadline bonus).
- */
-export function splitStage(priceMinor: number, feeBp: number): StageSplit {
-	const feeMinor = platformFeeFor(priceMinor, feeBp);
-	return { priceMinor, feeMinor, netMinor: priceMinor - feeMinor };
-}
-
 /** The price after one stepper press, held between nothing and {@link PRICE_MAX_MINOR}. */
 export function stepPrice(priceMinor: number | null, direction: 1 | -1): number {
 	const next = (priceMinor ?? 0) + direction * PRICE_STEP_MINOR;
@@ -67,10 +49,11 @@ export function stepPrice(priceMinor: number | null, direction: 1 | -1): number 
 // #endregion
 
 // #region Parsing
-/** What the field holds: nothing yet, something that is not a price, or a price in pence. */
+/** What the field holds: nothing yet, something that is not a price, one too low to pay for, or a price in pence. */
 export type PriceInput =
 	| { kind: "empty" }
 	| { kind: "invalid" }
+	| { kind: "low" }
 	| { kind: "ok"; minor: number };
 
 /**
@@ -82,7 +65,8 @@ const PRICE_PATTERN = /^(?:(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{0,2}))?|\.(\d{1,2}))
 /**
  * The field's text as a price in pence. A leading "£" and any spaces are ignored. A negative, a
  * letter, a third decimal place, misplaced grouping or anything over {@link PRICE_MAX_MINOR} is
- * `invalid`; whitespace alone is `empty`. String arithmetic only, so `2000.10` is exactly 200010.
+ * `invalid`; a price under {@link PRICE_MIN_MINOR} is `low`; whitespace alone is `empty`. String
+ * arithmetic only, so `2000.10` is exactly 200010.
  */
 export function parseStagePrice(text: string): PriceInput {
 	const compact = text.replace(/\s+/g, "").replace(/^£/, "");
@@ -94,7 +78,7 @@ export function parseStagePrice(text: string): PriceInput {
 	const pence = (match[2] ?? match[3] ?? "").padEnd(2, "0");
 	const minor = Number(whole) * 100 + Number(pence);
 	if (!Number.isSafeInteger(minor) || minor > PRICE_MAX_MINOR) return { kind: "invalid" };
-	return { kind: "ok", minor };
+	return minor < PRICE_MIN_MINOR ? { kind: "low" } : { kind: "ok", minor };
 }
 // #endregion
 
@@ -136,51 +120,66 @@ export function formatPriceInput(minor: number): string {
 // #endregion
 
 // #region Copy
+/** How many stages the falling commission is shown over: the first and the next two. */
+const REPEAT_STAGES = [1, 2] as const;
+
 /**
- * The section's words (§4.9; rows C1–C5). `fee` is the platform fee as formatted on the server from
- * `platform_fee_bp` ("5%"); "flat" never appears (#281 flag j). With no fee every fee clause drops:
- * the heading keeps only its second sentence, and both examples are omitted.
+ * The section's words (§4.9; rows C1–C5), each rate and bound read off the live schedule
+ * ({@link FeeWords}); "flat" never appears (#281 flag j). With no schedule every rate drops: the lead
+ * says who pays what in words alone, and the examples are omitted.
  */
 export const PRICING_COPY = {
 	eyebrow: "Pricing",
-	/** The h2's two sentences — C1, then C2. */
-	headingFee: (fee: string) => `A ${fee} fee.`,
+	/** The h2's two sentences — C2, then C1. */
 	headingPrice: "You pay the price you see.",
+	headingFee: "Our fee is already in it.",
 	/**
 	 * The section's one way on to the plans: `/pricing` compares them, so this section states the fee
 	 * and restates no plan price (SBP S7; rollup, not restatement).
 	 */
 	plansLink: "Compare plans",
 	plansHref: "/pricing",
-	/** C3 · C2 · C7. */
-	body: [
-		"The fee comes out of the team's payment when it's paid out.",
-		"You pay the stage price, with nothing on top.",
-		"There's no fee on refunds.",
+	/** C2 · C3 · C7: the client's fee, the team's commission, refunds. */
+	body: (words: FeeWords | null) => [
+		words === null
+			? "Every price we show you includes our service fee."
+			: `Every price we show you includes our service fee: ${words.serviceRule}.`,
+		words === null
+			? "The team pays a commission out of their payment."
+			: `The team pays a commission out of their payment: ${words.commission}.`,
+		"A refund gives you the service fee back too.",
 	],
-	/** C4: "On a £2,000 stage you pay £2,000. The team receives £1,900 after the 5% fee." */
-	workedExample: (fee: string, feeBp: number) => {
-		const s = splitStage(DEFAULT_PRICE_MINOR, feeBp);
-		const price = formatPoundsShort(s.priceMinor);
-		return `On a ${price} stage you pay ${price}. The team receives ${
-			formatPoundsShort(s.netMinor)
-		} after the ${fee} fee.`;
+	/** C4: "On a £2,000 stage you pay £2,050, with a £50 service fee in it. A team new to you receives £1,780 after a £220 commission." */
+	workedExample: (fees: PublicFees) => {
+		const s = stageMoney(DEFAULT_PRICE_MINOR, fees);
+		return `On a ${formatPoundsShort(s.priceMinor)} stage you pay ${
+			formatPoundsShort(s.buyerMinor)
+		}, with a ${
+			formatPoundsShort(s.serviceFeeMinor)
+		} service fee in it. A team new to you receives ${formatPoundsShort(s.receivesMinor)} after a ${
+			formatPoundsShort(s.commissionMinor)
+		} commission.`;
 	},
-	/** C5: "On a £10.50 stage, the fee is 52p and the team receives £9.98." */
-	roundingExample: (feeBp: number) => {
-		const s = splitStage(1050, feeBp);
-		return `On a ${formatPoundsShort(s.priceMinor)} stage, the fee is ${
-			formatPoundsShort(s.feeMinor)
-		} and the team receives ${formatPoundsShort(s.netMinor)}.`;
+	/** C4: the brackets at work — "Pay the same team for two more £2,000 stages and their commission falls to £200, then £160." */
+	repeatExample: (fees: PublicFees) => {
+		const commission = (stagesBefore: number) =>
+			formatPoundsShort(
+				stageMoney(DEFAULT_PRICE_MINOR, fees, stagesBefore * DEFAULT_PRICE_MINOR).commissionMinor,
+			);
+		const [second, third] = REPEAT_STAGES.map(commission);
+		return `Pay the same team for two more ${
+			formatPoundsShort(DEFAULT_PRICE_MINOR)
+		} stages and their commission is ${second}, then ${third}.`;
 	},
 	/**
-	 * The calculator's notes: E1 · C6 · N9, then P9 — the panel is an example (the wireframes' "Example
-	 * only"): its figures are exact for a stage paid as one payment at the standard rate, while the
-	 * database takes the fee once per ticket's escrow at the payer's own rate.
+	 * The calculator's notes: C4 · E1 · C6 · N9, then P9 — the panel is an example (the wireframes'
+	 * "Example only"): its figures are exact for the first stage this client pays this team for, taken as
+	 * one payment, while the database works out both fees once per ticket's payment.
 	 */
-	notes: [
-		"Clears in 7 days, then they can withdraw it.",
-		"We round the fee down to the nearest penny.",
+	notes: (words: FeeWords) => [
+		"This is your first stage with the team. The commission falls as you pay them for more.",
+		`The commission is at least ${words.minimum}. We round both fees down to the nearest penny.`,
+		"Clears in 7 days, or sooner for a team with a higher Standing when you press Approve. Then they can withdraw it.",
 		"Paying a team? The team's vault share comes off, then the rest splits into each member's share.",
 		"Example only.",
 	],
@@ -195,25 +194,28 @@ export const CALCULATOR_COPY = {
 	stepDown: `Take ${formatPoundsShort(PRICE_STEP_MINOR)} off the stage price`,
 	stepUp: `Add ${formatPoundsShort(PRICE_STEP_MINOR)} to the stage price`,
 	youPay: "You pay",
-	fromTeam: "From the team's payment:",
-	feeRow: (fee: string) => `Projective fee (${fee})`,
+	stagePrice: "Stage price",
+	fromTeam: "From the stage price:",
+	commission: "Projective commission",
 	teamReceives: "The team receives",
 	empty: "Type a stage price to see who gets what.",
 	invalid: "Use numbers only, like 2000 or 2000.50.",
-	/** The polite live region: "You pay £2,000. The team receives £1,900." */
-	live: (split: StageSplit) =>
-		`You pay ${formatPoundsShort(split.priceMinor)}. The team receives ${
-			formatPoundsShort(split.netMinor)
-		}.`,
+	low: `Stages start at ${formatPoundsShort(PRICE_MIN_MINOR)}.`,
+	/** The polite live region: "You pay £2,050, with a £50 service fee in it. The team receives £1,780." */
+	live: (money: StageMoney) =>
+		`You pay ${formatPoundsShort(money.buyerMinor)}, with a ${
+			formatPoundsShort(money.serviceFeeMinor)
+		} service fee in it. The team receives ${formatPoundsShort(money.receivesMinor)}.`,
 } as const;
 
 /**
- * What the calculator's polite live region says once the field rests: the two figures for a price,
- * the invalid message, or the empty prompt — the same words the panel shows, so a screen reader
- * hears every state a sighted visitor sees.
+ * What the calculator's polite live region says once the field rests: the figures for a price, or the
+ * message for a field that holds none — the same words the panel shows, so a screen reader hears every
+ * state a sighted visitor sees.
  */
-export function calculatorAnnouncement(input: PriceInput, feeBp: number): string {
-	if (input.kind === "ok") return CALCULATOR_COPY.live(splitStage(input.minor, feeBp));
-	return input.kind === "invalid" ? CALCULATOR_COPY.invalid : CALCULATOR_COPY.empty;
+export function calculatorAnnouncement(input: PriceInput, fees: PublicFees): string {
+	return input.kind === "ok"
+		? CALCULATOR_COPY.live(stageMoney(input.minor, fees))
+		: CALCULATOR_COPY[input.kind];
 }
 // #endregion

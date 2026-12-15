@@ -656,8 +656,9 @@ BEGIN
                                 WHEN 'freelancer'::public.assignment_type THEN projects.fn_ip_deed_party('person', e.payee_id)
                                 WHEN 'team'::public.assignment_type THEN projects.fn_ip_deed_party('team', e.payee_id) END,
                    'amountCents', e.amount_cents,
-                   'platformFeeCents', e.platform_fee_cents,
+                   'platformFeeCents', e.platform_fee_cents - e.commission_returned_cents,
                    'deadlineBonusCents', e.deadline_bonus_cents,
+                   'clientFeeCents', e.client_fee_cents,
                    'currency', e.currency,
                    'status', e.status,
                    'createdAt', e.created_at,

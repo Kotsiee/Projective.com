@@ -1,12 +1,15 @@
 import {
+	clientFeeFor,
 	type DisputeAudit,
 	type DisputeCase,
+	disputeOfferSplit,
 	type DisputeRole,
 	type DisputeRoomEntry,
 	type DisputeStatus,
 	type DisputeSummary,
 	formatMoney,
 	isDisputeLive,
+	publishedFeeTerms,
 	ticketDisputeSideLabel,
 	ticketDisputeSideOf,
 } from "@projective/types/finance";
@@ -252,6 +255,13 @@ export function previewDisputes(
 	};
 }
 
+/** The provider's share under each previewed ruling. */
+const RULED_SHARE_BP: Partial<Record<DisputeStatus, number>> = {
+	resolved_refund: 0,
+	resolved_split: 5_000,
+	resolved_release: 10_000,
+};
+
 /** The full case behind a previewed claim, with sample statements, for the dev preview only. */
 export function devDisputeCase(
 	summary: DisputeSummary,
@@ -263,13 +273,18 @@ export function devDisputeCase(
 	const amount = 12_000;
 	const currency = "GBP";
 	const live = isDisputeLive(summary.status);
-	const settlement = summary.status === "resolved_split"
-		? { payeeMinor: 5_700, feeMinor: 300, refundMinor: 6_000 }
-		: summary.status === "resolved_refund"
-		? { payeeMinor: 0, feeMinor: 0, refundMinor: amount }
-		: summary.status === "resolved_release"
-		? { payeeMinor: 11_400, feeMinor: 600, refundMinor: 0 }
-		: null;
+	// One seat's hold, settled by the same split an offer previews.
+	const ruling = RULED_SHARE_BP[summary.status];
+	const settlement = ruling === undefined ? null : disputeOfferSplit(
+		[{
+			amountMinor: amount,
+			clientFeeMinor: clientFeeFor(amount, currency),
+			positionMinor: 0,
+			chargedFeeMinor: null,
+		}],
+		ruling,
+		publishedFeeTerms(currency),
+	);
 	return {
 		id: summary.id,
 		kind: "no_show",

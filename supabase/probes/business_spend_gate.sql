@@ -18,6 +18,9 @@
 -- `vault_approval_threshold_cents` map's entry for the wallet's currency, else its default, else none
 -- (finance.fn_business_threshold through finance.fn_param_minor) — another currency's entry never
 -- gates this wallet, and a bare number (the shape before the maps) gates as the default.
+--
+-- What an envelope counts and a threshold judges is the whole hold: each ticket's price and the client's
+-- 3.5% service fee on it.
 -- =============================================================================================
 
 BEGIN;
@@ -125,14 +128,14 @@ BEGIN
 
     -- #region 1. fund_stage counts the FUNDER's envelope, not the project owner's (BF21)
     v_case := '1 fund_stage counts the funder';
-    v_stage := pg_temp.stage(v_project, 'Probe S1', 10000, 2);
+    v_stage := pg_temp.stage(v_project, 'Probe S1', 10000, 2); -- 2 × (10000 + 350)
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     BEGIN
         PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
-        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 20000 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
-            RAISE NOTICE 'PASS %: funder +20000, project owner unchanged', v_case;
+        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 20700 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
+            RAISE NOTICE 'PASS %: funder +20700, project owner unchanged', v_case;
         ELSE
-            v_fail := v_fail || format('%s: funder +%s, project owner +%s (expected +20000 / +0)', v_case,
+            v_fail := v_fail || format('%s: funder +%s, project owner +%s (expected +20700 / +0)', v_case,
                 pg_temp.spent(v_wallet, v_owner) - v_o0, pg_temp.spent(v_wallet, v_pm) - v_p0);
         END IF;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
@@ -141,22 +144,22 @@ BEGIN
 
     -- #region 2. A basket ticket line counts once, against the buyer (BF22)
     v_case := '2 basket ticket line counts once';
-    v_stage := pg_temp.stage(v_project, 'Probe S2', 15000, 1);
+    v_stage := pg_temp.stage(v_project, 'Probe S2', 15000, 1); -- 15000 + 525
     v_ticket := pg_temp.ticket(v_stage);
     INSERT INTO finance.baskets (owner_type, owner_id, name) VALUES ('business', v_biz, 'Probe basket 2') RETURNING id INTO v_basket;
     INSERT INTO finance.basket_items (basket_id, item_type, item_id, stage_id, ticket_id, title, unit_price_minor, currency)
     VALUES (v_basket, 'project_ticket', v_project, v_stage, v_ticket, 'Probe line', 15000, v_currency) RETURNING id INTO v_line;
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     BEGIN
-        PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency, jsonb_build_object(v_line::text, 15000), NULL, 'probe-gate-order-2', 15000);
-        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 15000 AND pg_temp.spent(v_wallet, v_pm) = v_p0
+        PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency, jsonb_build_object(v_line::text, 15000), NULL, 'probe-gate-order-2', 15525);
+        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 15525 AND pg_temp.spent(v_wallet, v_pm) = v_p0
            -- and the order leaves no cover behind for a later door in this transaction to ride on
            AND COALESCE(NULLIF(current_setting('finance.spend_cover', true), '')::jsonb -> 'budget' ->> v_wallet::text, '0') = '0'
            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(COALESCE(NULLIF(current_setting('finance.spend_cover', true), '')::jsonb -> 'refs', '{}')) k
                             WHERE k LIKE v_wallet::text || '|%') THEN
-            RAISE NOTICE 'PASS %: buyer +15000 once, project owner unchanged, no cover left open', v_case;
+            RAISE NOTICE 'PASS %: buyer +15525 once, project owner unchanged, no cover left open', v_case;
         ELSE
-            v_fail := v_fail || format('%s: buyer +%s, project owner +%s (expected +15000 / +0)', v_case,
+            v_fail := v_fail || format('%s: buyer +%s, project owner +%s (expected +15525 / +0)', v_case,
                 pg_temp.spent(v_wallet, v_owner) - v_o0, pg_temp.spent(v_wallet, v_pm) - v_p0);
         END IF;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
@@ -165,14 +168,14 @@ BEGIN
 
     -- #region 3. fund_ticket counts the funder once (BF21, BF22)
     v_case := '3 fund_ticket counts the funder once';
-    v_stage := pg_temp.stage(v_project, 'Probe S3', 12000, 1);
+    v_stage := pg_temp.stage(v_project, 'Probe S3', 12000, 1); -- 12000 + 420
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     BEGIN
         PERFORM projects.fund_ticket(v_project, pg_temp.ticket(v_stage));
-        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 12000 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
-            RAISE NOTICE 'PASS %: funder +12000, project owner unchanged', v_case;
+        IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 12420 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
+            RAISE NOTICE 'PASS %: funder +12420, project owner unchanged', v_case;
         ELSE
-            v_fail := v_fail || format('%s: funder +%s, project owner +%s (expected +12000 / +0)', v_case,
+            v_fail := v_fail || format('%s: funder +%s, project owner +%s (expected +12420 / +0)', v_case,
                 pg_temp.spent(v_wallet, v_owner) - v_o0, pg_temp.spent(v_wallet, v_pm) - v_p0);
         END IF;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
@@ -181,17 +184,17 @@ BEGIN
 
     -- #region 4. An automatic claim-lock hold has no human funder: the project owner spends (unchanged)
     v_case := '4 claim-lock hold counts the project owner';
-    v_stage := pg_temp.stage(v_project, 'Probe S4', 8000, 1);
+    v_stage := pg_temp.stage(v_project, 'Probe S4', 8000, 1); -- 8000 + 280
     v_ticket := pg_temp.ticket(v_stage);
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     PERFORM pg_temp.act(v_fl);
     BEGIN
         UPDATE projects.tickets SET current_assignee_id = v_fl, status = 'claimed' WHERE id = v_ticket;
-        IF pg_temp.spent(v_wallet, v_pm) - v_p0 = 8000 AND pg_temp.spent(v_wallet, v_owner) = v_o0
+        IF pg_temp.spent(v_wallet, v_pm) - v_p0 = 8280 AND pg_temp.spent(v_wallet, v_owner) = v_o0
            AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'held') THEN
-            RAISE NOTICE 'PASS %: held, project owner +8000, business owner unchanged', v_case;
+            RAISE NOTICE 'PASS %: held, project owner +8280, business owner unchanged', v_case;
         ELSE
-            v_fail := v_fail || format('%s: project owner +%s, business owner +%s (expected +8000 / +0)', v_case,
+            v_fail := v_fail || format('%s: project owner +%s, business owner +%s (expected +8280 / +0)', v_case,
                 pg_temp.spent(v_wallet, v_pm) - v_p0, pg_temp.spent(v_wallet, v_owner) - v_o0);
         END IF;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
@@ -200,8 +203,9 @@ BEGIN
     -- #endregion
 
     -- #region 5. Platform threshold, wallet threshold NULL → needs_approval at the basket and fund_stage (BF19)
-    -- The wallet currency's own entry, beside a default of none (M5 (e)).
-    UPDATE security.platform_params SET value = jsonb_build_object('default', 0, v_currency, 30000)
+    -- The wallet currency's own entry, beside a default of none (M5 (e)). It is a 30000 stage's whole hold
+    -- (30000 + 1050), so the price alone would pass under it.
+    UPDATE security.platform_params SET value = jsonb_build_object('default', 0, v_currency, 31050)
      WHERE key = 'vault_approval_threshold_cents';
     v_case := '5a basket at the platform threshold';
     v_stage := pg_temp.stage(v_project, 'Probe S5a', 30000, 1);
@@ -210,7 +214,7 @@ BEGIN
     INSERT INTO finance.basket_items (basket_id, item_type, item_id, stage_id, ticket_id, title, unit_price_minor, currency)
     VALUES (v_basket, 'project_ticket', v_project, v_stage, v_ticket, 'Probe line', 30000, v_currency) RETURNING id INTO v_line;
     BEGIN
-        PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency, jsonb_build_object(v_line::text, 30000), NULL, 'probe-gate-order-5', 30000);
+        PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], v_currency, jsonb_build_object(v_line::text, 30000), NULL, 'probe-gate-order-5', 31050);
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -225,7 +229,7 @@ BEGIN
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
-        IF v_code = 'PA403' AND v_msg LIKE 'needs_approval:%' THEN RAISE NOTICE 'PASS %: PA403 needs_approval (40000 >= 30000)', v_case;
+        IF v_code = 'PA403' AND v_msg LIKE 'needs_approval:%' THEN RAISE NOTICE 'PASS %: PA403 needs_approval (41400 >= 31050)', v_case;
         ELSE v_fail := v_fail || format('%s: %s %s (expected PA403 needs_approval)', v_case, v_code, v_msg); END IF;
     END;
 
@@ -233,7 +237,7 @@ BEGIN
     v_stage := pg_temp.stage(v_project, 'Probe S5c', 10000, 2);
     BEGIN
         PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
-        RAISE NOTICE 'PASS %: 20000 < 30000 funds', v_case;
+        RAISE NOTICE 'PASS %: 20700 < 31050 funds', v_case;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
     END;
 
@@ -260,7 +264,7 @@ BEGIN
     BEGIN
         PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         IF finance.fn_business_threshold(v_wallet) = 0 THEN
-            RAISE NOTICE 'PASS %: 40000 funds under a 1-unit % threshold (threshold 0)', v_case, v_other;
+            RAISE NOTICE 'PASS %: 41400 funds under a 1-unit % threshold (threshold 0)', v_case, v_other;
         ELSE
             v_fail := v_fail || format('%s: threshold read %s (expected 0)', v_case, finance.fn_business_threshold(v_wallet));
         END IF;
@@ -276,7 +280,7 @@ BEGIN
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
-        IF v_code = 'PA403' AND v_msg LIKE 'needs_approval:%' THEN RAISE NOTICE 'PASS %: PA403 needs_approval (40000 >= the default 30000)', v_case;
+        IF v_code = 'PA403' AND v_msg LIKE 'needs_approval:%' THEN RAISE NOTICE 'PASS %: PA403 needs_approval (41400 >= the default 30000)', v_case;
         ELSE v_fail := v_fail || format('%s: %s %s (expected PA403 needs_approval)', v_case, v_code, v_msg); END IF;
     END;
 
@@ -290,7 +294,7 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
         IF v_code = 'PA403' AND v_msg LIKE 'needs_approval:%' AND finance.fn_business_threshold(v_wallet) = 30000 THEN
-            RAISE NOTICE 'PASS %: PA403 needs_approval (40000 >= a bare 30000)', v_case;
+            RAISE NOTICE 'PASS %: PA403 needs_approval (41400 >= a bare 30000)', v_case;
         ELSE v_fail := v_fail || format('%s: %s %s, threshold %s (expected PA403 needs_approval, 30000)', v_case,
             v_code, v_msg, finance.fn_business_threshold(v_wallet)); END IF;
     END;
@@ -361,7 +365,7 @@ BEGIN
 
     v_case := '7d card escrow lock unverified';
     BEGIN
-        PERFORM finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 10000, v_currency, 'probe-gate-card-7d');
+        PERFORM finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 10350, v_currency, 'probe-gate-card-7d');
         v_fail := v_fail || format('%s: passed (expected PK403 kyb_required)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -443,21 +447,21 @@ BEGIN
 
     -- #region 10. A card stage lock: checked at begin (nothing counted), counted once at settlement
     v_case := '10 card stage lock counts the payer once';
-    v_stage := pg_temp.stage(v_project, 'Probe S10', 11000, 1);
+    v_stage := pg_temp.stage(v_project, 'Probe S10', 11000, 1); -- 11000 + 385
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     PERFORM pg_temp.act(v_owner);
     BEGIN
-        v_msg := finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 11000, v_currency, 'probe-gate-card-10') ->> 'id';
+        v_msg := finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 11385, v_currency, 'probe-gate-card-10') ->> 'id';
         IF pg_temp.spent(v_wallet, v_owner) <> v_o0 THEN
             v_fail := v_fail || format('%s: begin counted %s', v_case, pg_temp.spent(v_wallet, v_owner) - v_o0);
         END IF;
         PERFORM finance.attach_card_payment(v_msg::uuid, 'pi_probe_gate_10');
         PERFORM pg_temp.act(NULL);
-        v_detail := finance.settle_card_payment('evt_probe_gate_10', 'pi_probe_gate_10', 11000, v_currency, false) ->> 'lock_status';
-        IF v_detail = 'locked' AND pg_temp.spent(v_wallet, v_owner) - v_o0 = 11000 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
-            RAISE NOTICE 'PASS %: locked, payer +11000 once, project owner unchanged', v_case;
+        v_detail := finance.settle_card_payment('evt_probe_gate_10', 'pi_probe_gate_10', 11385, v_currency, false) ->> 'lock_status';
+        IF v_detail = 'locked' AND pg_temp.spent(v_wallet, v_owner) - v_o0 = 11385 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
+            RAISE NOTICE 'PASS %: locked, payer +11385 once, project owner unchanged', v_case;
         ELSE
-            v_fail := v_fail || format('%s: lock %s, payer +%s, project owner +%s (expected locked, +11000 / +0)', v_case,
+            v_fail := v_fail || format('%s: lock %s, payer +%s, project owner +%s (expected locked, +11385 / +0)', v_case,
                 v_detail, pg_temp.spent(v_wallet, v_owner) - v_o0, pg_temp.spent(v_wallet, v_pm) - v_p0);
         END IF;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);

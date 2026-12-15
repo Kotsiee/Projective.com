@@ -18,8 +18,21 @@ const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";
 const T1 = "33333333-3333-4333-8333-333333333333";
 
-function quote(tier: 0 | 25 | 50 | 75 | 100, paid: number) {
-	return { tier, ticketCount: 1, freelancerPaidCents: paid, feeCents: 0, clientRefundedCents: 0 };
+function quote(
+	tier: 0 | 25 | 50 | 75 | 100,
+	paid: number,
+	fee = 0,
+	serviceFee = 0,
+	refunded = 0,
+) {
+	return {
+		tier,
+		ticketCount: 1,
+		freelancerPaidCents: paid,
+		feeCents: fee,
+		serviceFeeCents: serviceFee,
+		clientRefundedCents: refunded,
+	};
 }
 
 function preview(over: Partial<ProjectCancelPreview> = {}): ProjectCancelPreview {
@@ -39,12 +52,14 @@ function preview(over: Partial<ProjectCancelPreview> = {}): ProjectCancelPreview
 					{ ticketId: T1, ticketTitle: "Research", floorTier: 50, basis: "elapsed_mid" },
 				],
 				lowestFloor: 50,
+				// A $320.00 ticket held with its $11.20 service fee, at a new client's 12%: every tier's
+				// payout, commission, earned service fee and refund add up to the $331.20 held.
 				tiers: [
-					quote(0, 15200),
-					quote(25, 15200),
-					quote(50, 15200),
-					quote(75, 22800),
-					quote(100, 30400),
+					quote(0, 14080, 1920, 560, 16560),
+					quote(25, 14080, 1920, 560, 16560),
+					quote(50, 14080, 1920, 560, 16560),
+					quote(75, 21120, 2880, 840, 8280),
+					quote(100, 28160, 3840, 1120, 0),
 				],
 			},
 			{
@@ -115,8 +130,8 @@ test("every stage holding claimed work opens on its lowest floor and shows that 
 	const p = preview();
 	const tiers = defaultProjectCancelTiers(p);
 	assertEquals(tiers, { [S1]: 50, [S2]: 0 });
-	assertEquals(stageQuoteFor(p.stages[0], tiers)?.freelancerPaidCents, 15200);
-	assertEquals(stageQuoteFor(p.stages[0], { ...tiers, [S1]: 75 })?.freelancerPaidCents, 22800);
+	assertEquals(stageQuoteFor(p.stages[0], tiers)?.freelancerPaidCents, 14080);
+	assertEquals(stageQuoteFor(p.stages[0], { ...tiers, [S1]: 75 })?.freelancerPaidCents, 21120);
 	assertEquals(stageQuoteFor(p.stages[1], { [S2]: 100 })?.freelancerPaidCents, 400);
 	assertEquals(stageQuoteFor(p.stages[1], {}), null);
 	assertEquals(defaultProjectCancelTiers(null), {});

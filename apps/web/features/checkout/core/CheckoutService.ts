@@ -19,7 +19,7 @@ import type { OrderProblemReason } from "@projective/types/finance";
  * CheckoutService — the THIN client controller for `/api/checkout/*`.
  *
  * Two calls: read the whole server projection the checkout page renders, and submit a charge. Neither
- * computes anything. The client does not total the basket, does not derive the platform fee, does not
+ * computes anything. The client does not total the basket, does not derive the service fee, does not
  * decide which providers are eligible and does not judge whether the wallet covers the bill — all five
  * are the fat `CheckoutBackendService`'s answers, delivered pre-computed and pre-formatted.
  *

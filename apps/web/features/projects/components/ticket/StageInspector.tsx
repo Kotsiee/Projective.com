@@ -30,6 +30,7 @@ import {
 	formatDueDate,
 	fromDateInput,
 	priceMultiplierText,
+	readerPriceLabel,
 	stageIntensityOptions,
 	toDateInput,
 } from "../../core/ticket-model.ts";
@@ -38,6 +39,8 @@ import { TaskListEditor } from "./TaskListEditor.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 import { fundingAskSentence } from "../../core/funding-ui.ts";
 import type { FundingAsk } from "@projective/types/finance";
+import { clientFeeFor } from "@projective/types/finance/fee";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 
 /**
  * StageInspector — the modal's right panel while a stage is selected on the Stages tab.
@@ -75,6 +78,8 @@ export interface StageInspectorProps {
 	lock: string | null;
 	/** The engagement's currency (`BoardCard.currency`). */
 	currency: string;
+	/** Whether the reader is the side that pays, who reads what the stage costs with the service fee. */
+	payer: boolean;
 	/** Whether the engagement lets a ticket carry a due date; off, the stage's Due date is withdrawn. */
 	dueDates: boolean;
 	/** Whether the ticket runs through this stage; `false` for an available stage being inspected. */
@@ -176,6 +181,7 @@ function priceBasis(
 	stage: BoardStageRef | null,
 	baseCents: number | null,
 	currency: string,
+	payer: boolean,
 ): string {
 	const label = TICKET_INTENSITY_LABEL[ref.intensity];
 	if (stageIntensityLocked(stage)) return `Fixed price · ${label} intensity`;
@@ -183,20 +189,20 @@ function priceBasis(
 		(ref.intensity === "high" && typeof stage?.highPriceCents === "number");
 	if (own) return `The provider's ${label} price`;
 	if (baseCents === null) return "This stage has no ticket rate yet";
-	return `${formatTicketMoney(baseCents, currency)} base · ${label} intensity (${
-		priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[ref.intensity])
-	})`;
+	return `${formatTicketMoney(baseCents, currency)} base${
+		payer ? " before the fee" : ""
+	} · ${label} intensity (${priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[ref.intensity])})`;
 }
 
 /** The stage's intensity pricing, as the overview's operating settings state it. */
-function pricingTerms(stage: BoardStageRef, currency: string): string {
+function pricingTerms(stage: BoardStageRef, currency: string, payer: boolean): string {
 	if (stageIntensityLocked(stage)) return "One fixed intensity and price, set by the provider";
 	const tiers: string[] = [];
 	if (typeof stage.lowPriceCents === "number") {
-		tiers.push(`Low ${formatTicketMoney(stage.lowPriceCents, currency)}`);
+		tiers.push(`Low ${readerPriceLabel(stage.lowPriceCents, currency, payer)}`);
 	}
 	if (typeof stage.highPriceCents === "number") {
-		tiers.push(`High ${formatTicketMoney(stage.highPriceCents, currency)}`);
+		tiers.push(`High ${readerPriceLabel(stage.highPriceCents, currency, payer)}`);
 	}
 	return tiers.length > 0 ? `Tiered · ${tiers.join(" · ")}` : "Tiered · 0.75× · 1.0× · 1.5×";
 }
@@ -286,6 +292,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 	const owed = owedSentence ? mask(owedSentence) : null;
 	const fixed = stageIntensityLocked(stage);
 	const back = props.nav === "back";
+	const tooLow = belowMinimumNote(costCents, currency);
 
 	return (
 		<aside
@@ -329,9 +336,19 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 
 			<div class="tkc-insp__price">
 				<span class="tkc-insp__amount">
-					{costCents === null ? "Not priced" : formatTicketMoney(costCents, currency)}
+					{costCents === null ? "Not priced" : readerPriceLabel(costCents, currency, props.payer)}
 				</span>
-				<span class="tkc-insp__amountsub">{priceBasis(ref, stage, baseCents, currency)}</span>
+				{props.payer && costCents !== null && costCents > 0
+					? (
+						<span class="tkc-insp__amountsub">
+							Includes {formatTicketMoney(clientFeeFor(costCents, currency), currency)} service fee
+						</span>
+					)
+					: null}
+				<span class="tkc-insp__amountsub">
+					{priceBasis(ref, stage, baseCents, currency, props.payer)}
+				</span>
+				{tooLow ? <span class="tkc-insp__amountsub">{tooLow}</span> : null}
 			</div>
 			{props.funding ? <div class="tkc-insp__funding">{props.funding}</div> : null}
 
@@ -418,7 +435,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 									<Select
 										size="sm"
 										value={ref.intensity}
-										options={stageIntensityOptions(stage, baseCents, currency)}
+										options={stageIntensityOptions(stage, baseCents, currency, props.payer)}
 										aria-labelledby="tkc-stageint-label"
 										onValueChange={(v) => {
 											if (v) props.onPatch({ intensity: v as TicketIntensity });
@@ -568,11 +585,13 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 											<Fact label="Ticket rate">
 												{stage.unitPriceCents === null
 													? "Not set"
-													: `${formatTicketMoney(stage.unitPriceCents, currency)} per ${
+													: `${readerPriceLabel(stage.unitPriceCents, currency, props.payer)} per ${
 														fixed ? "ticket" : "standard ticket"
 													}`}
 											</Fact>
-											<Fact label="Intensity pricing">{pricingTerms(stage, currency)}</Fact>
+											<Fact label="Intensity pricing">
+												{pricingTerms(stage, currency, props.payer)}
+											</Fact>
 											{props.routing
 												? null
 												: <Fact label="Routing">{ASSIGNMENT_MODE_LABEL[stage.assignmentMode]}

@@ -2,7 +2,8 @@
 --
 -- The client pays one raised round from the wallet (projects.fund_paid_revision) and another by card
 -- (finance.begin_card_payment revision mode → attach → the webhook's settle_card_payment), never
--- through a basket. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- through a basket. The round costs its 5000 price and the client's 3.5% service fee on it, 175 (Decision
+-- #764): 5175 either way, held together. One transaction, ROLLED BACK. Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/paid_revision_direct.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -96,9 +97,10 @@ SELECT pg_catalog.set_config('probe.b0', pg_temp.balance()::text, true);
 SELECT pg_temp.act(pg_temp.s('owner')); SET LOCAL ROLE authenticated;
 SELECT projects.fund_paid_revision(pg_temp.s('rev1')::uuid, NULL);
 RESET ROLE;
-SELECT pg_temp.ok(pg_temp.balance() = pg_temp.s('b0')::bigint - 5000, 'wallet: Available debited 5000 once');
+SELECT pg_temp.ok(pg_temp.balance() = pg_temp.s('b0')::bigint - 5175, 'wallet: Available debited 5175 once');
 SELECT pg_temp.ok((SELECT count(*) = 1 FROM finance.escrows WHERE revision_id = pg_temp.s('rev1')::uuid
-    AND status = 'held' AND amount_cents = 5000), 'wallet: one escrow held for the round');
+    AND status = 'held' AND amount_cents = 5000 AND client_fee_cents = 175),
+    'wallet: one escrow held for the round, its price and its service fee');
 SELECT pg_temp.ok((SELECT status = 'open' FROM projects.stage_revision_requests WHERE id = pg_temp.s('rev1')::uuid)
     AND (SELECT status = 'revisions_requested' FROM projects.stage_submissions WHERE id = pg_temp.s('sub1')::uuid),
     'wallet: round open, submission sent back');
@@ -120,7 +122,15 @@ END $$;
 DO $$
 BEGIN
     PERFORM finance.begin_card_payment('escrow_lock', NULL, pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid,
-        5000, 'USD', 'probe-rev-card-ticket', pg_temp.s('ticket')::uuid, pg_temp.s('rev2')::uuid);
+        5000, 'USD', 'probe-rev-card-no-fee', NULL, pg_temp.s('rev2')::uuid);
+    RAISE EXCEPTION 'PROBE FAIL: a card payment started for the price without the service fee';
+EXCEPTION WHEN SQLSTATE 'PC409' THEN
+    PERFORM pg_temp.ok(SQLERRM LIKE '%5175%', 'card: the price without its service fee is refused, naming the 5175 due (PC409)');
+END $$;
+DO $$
+BEGIN
+    PERFORM finance.begin_card_payment('escrow_lock', NULL, pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid,
+        5175, 'USD', 'probe-rev-card-ticket', pg_temp.s('ticket')::uuid, pg_temp.s('rev2')::uuid);
     RAISE EXCEPTION 'PROBE FAIL: a revision was paid for together with a ticket hold';
 EXCEPTION WHEN SQLSTATE '22023' THEN
     PERFORM pg_temp.ok(true, 'card: a revision is paid for on its own, never with a ticket (22023)');
@@ -128,7 +138,7 @@ END $$;
 DO $$
 BEGIN
     PERFORM finance.begin_card_payment('escrow_lock', NULL, pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid,
-        5000, 'USD', 'probe-rev-card-rev1', NULL, pg_temp.s('rev1')::uuid);
+        5175, 'USD', 'probe-rev-card-rev1', NULL, pg_temp.s('rev1')::uuid);
     RAISE EXCEPTION 'PROBE FAIL: an open round was charged again';
 EXCEPTION WHEN SQLSTATE 'PC409' THEN
     PERFORM pg_temp.ok(true, 'card: a round already paid for is refused (PC409)');
@@ -138,7 +148,7 @@ SELECT pg_temp.act(pg_temp.s('assignee')); SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM finance.begin_card_payment('escrow_lock', NULL, pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid,
-        5000, 'USD', 'probe-rev-card-stranger', NULL, pg_temp.s('rev2')::uuid);
+        5175, 'USD', 'probe-rev-card-stranger', NULL, pg_temp.s('rev2')::uuid);
     RAISE EXCEPTION 'PROBE FAIL: the freelancer started a payment for the client''s round';
 EXCEPTION WHEN SQLSTATE 'PK403' THEN
     PERFORM pg_temp.ok(SQLERRM LIKE 'not_funder:%', 'card: only the project''s client may pay (PK403 not_funder)');
@@ -147,27 +157,27 @@ RESET ROLE;
 
 SELECT pg_temp.act(pg_temp.s('owner')); SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('probe.pay', (finance.begin_card_payment('escrow_lock', NULL,
-    pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid, 5000, 'USD', 'probe-rev-card-1', NULL,
+    pg_temp.s('project')::uuid, pg_temp.s('stage')::uuid, 5175, 'USD', 'probe-rev-card-1', NULL,
     pg_temp.s('rev2')::uuid) ->> 'id'), true);
 SELECT pg_temp.ok((finance.begin_card_payment('escrow_lock', NULL, pg_temp.s('project')::uuid,
-    pg_temp.s('stage')::uuid, 5000, 'USD', 'probe-rev-card-1', NULL, pg_temp.s('rev2')::uuid) ->> 'replayed')::boolean,
+    pg_temp.s('stage')::uuid, 5175, 'USD', 'probe-rev-card-1', NULL, pg_temp.s('rev2')::uuid) ->> 'replayed')::boolean,
     'card: the same attempt key replays the recorded attempt');
 SELECT finance.attach_card_payment(pg_temp.s('pay')::uuid, 'pi_probe_revision_1');
 RESET ROLE;
-SELECT pg_temp.ok((SELECT revision_id = pg_temp.s('rev2')::uuid AND ticket_id IS NULL AND amount_cents = 5000
-    AND lock_status = 'pending' FROM finance.inbound_payments WHERE id = pg_temp.s('pay')::uuid),
-    'card: the attempt names the round, no ticket, at its price');
+SELECT pg_temp.ok((SELECT revision_id = pg_temp.s('rev2')::uuid AND ticket_id IS NULL AND amount_cents = 5175
+    AND topup_remainder_cents = 0 AND lock_status = 'pending' FROM finance.inbound_payments WHERE id = pg_temp.s('pay')::uuid),
+    'card: the attempt names the round, no ticket, at its price and service fee, nothing left over');
 SELECT pg_temp.ok((SELECT status = 'awaiting_payment' FROM projects.stage_revision_requests
     WHERE id = pg_temp.s('rev2')::uuid), 'card: nothing opens before the money arrives');
 -- #endregion
 
 -- #region 3. The webhook settles it: credit, then the round's hold as the payer, then the round opens
 SELECT pg_catalog.set_config('probe.b1', pg_temp.balance()::text, true);
-SELECT finance.settle_card_payment('evt_probe_revision_1', 'pi_probe_revision_1', 5000, 'USD', false);
+SELECT finance.settle_card_payment('evt_probe_revision_1', 'pi_probe_revision_1', 5175, 'USD', false);
 SELECT pg_temp.ok((SELECT lock_status = 'locked' AND locked_escrow_ids = ARRAY[(SELECT e.id FROM finance.escrows e
-    WHERE e.revision_id = pg_temp.s('rev2')::uuid AND e.status = 'held')]
+    WHERE e.revision_id = pg_temp.s('rev2')::uuid AND e.status = 'held' AND e.amount_cents = 5000 AND e.client_fee_cents = 175)]
     FROM finance.inbound_payments WHERE id = pg_temp.s('pay')::uuid), 'settle: locked, naming the round''s escrow');
-SELECT pg_temp.ok(pg_temp.balance() = pg_temp.s('b1')::bigint, 'settle: credited 5000 and held 5000 — the wallet is unchanged');
+SELECT pg_temp.ok(pg_temp.balance() = pg_temp.s('b1')::bigint, 'settle: credited 5175 and held 5175 — the wallet is unchanged');
 SELECT pg_temp.ok((SELECT status = 'open' FROM projects.stage_revision_requests WHERE id = pg_temp.s('rev2')::uuid)
     AND (SELECT status = 'revisions_requested' FROM projects.stage_submissions WHERE id = pg_temp.s('sub2')::uuid),
     'settle: round open, submission sent back');

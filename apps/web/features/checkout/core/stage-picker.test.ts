@@ -9,6 +9,7 @@ import {
 	selectAllStages,
 	selectAllState,
 	selectsLaterStage,
+	stageFeeRule,
 	stagePhaseNote,
 	stagePickerRows,
 	type TicketLineFacts,
@@ -36,7 +37,8 @@ function stage(
 		order,
 		stageStatus: "open",
 		phase,
-		amount: money(10_000),
+		amount: money(10_350),
+		clientFee: money(350),
 		fundable,
 	};
 }
@@ -52,7 +54,8 @@ function quote(
 		ticketTitle: "Ticket",
 		fundingStageId: stages.find((s) => s.phase === "now" || s.phase === "funded")?.stageId ?? null,
 		fundingStageName: null,
-		amount: money(10_000),
+		amount: money(10_350),
+		clientFee: money(350),
 		blocked,
 		stages,
 		engagement: "project",
@@ -74,6 +77,34 @@ test("rows follow the ticket's order and a blocked ticket offers no checkbox", (
 	assert(stagePickerRows(THREE).every((r) => r.fundable));
 	const blocked = quote([stage("a", 0, "now", true)], "description");
 	assertEquals(stagePickerRows(blocked)[0].fundable, false);
+});
+
+test("a row's amount is the whole of what it costs, with the service fee inside it beside it (#764)", () => {
+	// $100.00 at 3.5%: $3.50, so the stage costs $103.50.
+	const [row] = stagePickerRows(THREE);
+	assertEquals([row.amount?.minor, row.serviceFee?.minor, row.belowMinimum], [10_350, 350, null]);
+	assertEquals(
+		stageFeeRule(stagePickerRows(THREE)),
+		"The service fee is 3.5% of each stage's price, up to $64 a stage.",
+	);
+	const unpriced = quote([{
+		...stage("a", 0, "now", false),
+		amount: null,
+		clientFee: null,
+	}]);
+	assertEquals(stagePickerRows(unpriced)[0].serviceFee, null);
+	assertEquals(stageFeeRule(stagePickerRows(unpriced)), null);
+});
+
+test("a stage priced below the lowest fundable price says so before the press (#764)", () => {
+	// $6.00 is under the $6.40 minimum; its 21¢ fee never lifts it over.
+	const low = { ...stage("a", 0, "now", false), amount: money(621), clientFee: money(21) };
+	const rows = stagePickerRows(quote([low, stage("b", 1, "later", true)]));
+	assertEquals(rows[0].belowMinimum, "The lowest price a stage can be funded at is $6.40.");
+	assertEquals(rows[1].belowMinimum, null);
+	// A stage already paid for owes no explanation.
+	const held = { ...low, phase: "funded" as const };
+	assertEquals(stagePickerRows(quote([held]))[0].belowMinimum, null);
 });
 
 test("a selection keeps only fundable stages, in order, each once", () => {

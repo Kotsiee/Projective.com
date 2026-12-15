@@ -640,12 +640,21 @@ the day after the date the stage is due: its `required_stages[].due_at`, else th
 or Task has the terms only when its buyer added the bonus at checkout (FBP DB13b, #582), and
 `fn_enforce_ticket_due_date` admits its target date without them. The bonus is ⌊amount × `deadline_bonus_bp` / 10000⌋ (`00005001`, 1000), 0 on no
 amount; `fn_ticket_stage_bonus` is that bonus when the stage has a cut-off, else 0. Every hold and
-quote adds it beside `fn_ticket_stage_price`: `fn_hold_ticket_escrow`, `fn_reserve_ticket_stage_escrow`,
+quote adds it beside `fn_ticket_stage_price` (`fn_ticket_stage_hold`, below): `fn_hold_ticket_escrow`, `fn_reserve_ticket_stage_escrow`,
 `fn_stage_funding_need` (`amount_cents` the whole hold, `bonus_cents` its bonus part),
 `get_ticket_funding_quote` (`amount_cents` and `bonus_cents` per stage and for the funding stage),
 `fund_ticket`, `place_wallet_order`'s ticket lines, `begin_card_payment`'s ticket intent,
 `fund_with_conversion` and the auto-fund queue and drain. `STABLE`, definer, `search_path = ''`;
 `EXECUTE` revoked from every role. Probe: `supabase/probes/deadline_bonus.sql`.
+
+### The service fee and the whole hold — `projects.fn_ticket_stage_client_fee(p_ticket_id, p_amount) → bigint`, `projects.fn_ticket_stage_hold(p_ticket_id, p_stage_id, p_amount) → bigint`
+
+`00001120` (Decision #764). The first is the client's service fee on one stage of a ticket priced at
+`p_amount` there, in the project's currency (`finance.fn_client_fee_minor`: 3.5%, capped, on the price
+and never on the bonus), 0 without a price. The second is everything that stage's hold debits:
+`p_amount` + `fn_ticket_stage_bonus` + the service fee, `NULL` without a price. Every quote, gate and
+card intent totals it, so the payer is shown what the hold takes. `STABLE`, definer, `search_path = ''`;
+`EXECUTE` revoked from every role.
 
 ### `projects.fn_ticket_funding_stage(p_ticket_id uuid) → uuid`
 
@@ -1627,10 +1636,13 @@ gives 100, one on file (`pending_review` / `revisions_requested`, `submission_on
 Every door reads it before it closes anything. `projects.fn_fair_exit_quote_for(p_stage_id, p_ticket_id,
 p_tier, p_claimed_only) → jsonb` (internal; `fn_fair_exit_quote` and `fn_fair_exit_quote_scoped` are its
 wrappers) reads — without moving anything — what an exit at `p_tier` settles: every escrow still held on
-the tickets holding escrow on the stage (or on one ticket), each split by `finance.fn_fair_exit_split` at
+the tickets holding escrow on the stage (or on one ticket), each split by `finance.fn_escrow_split_quote` at
 `GREATEST(p_tier, floor)`, a prepaid ticket refunded whole, a ticket a live window already owns left out:
 `{ tier, ticket_count, raised_count, held_cents, prepaid_cents, freelancer_paid_cents, fee_cents,
-client_refunded_cents }`. `fn_fair_exit_floors(p_stage_id, p_ticket_id, p_claimed_only) → jsonb` lists
+service_fee_cents, client_refunded_cents }`. `fee_cents` is the seller's commission on the released share;
+`service_fee_cents` the part of the client's service fee that does not come back, the rest of it being in
+`client_refunded_cents` (Decision #764). If the same client releases other work to the same seller before
+the window closes, the commission can only come out lower. `fn_fair_exit_floors(p_stage_id, p_ticket_id, p_claimed_only) → jsonb` lists
 `{ ticket_id, ticket_title, floor_tier, basis }`, and `fn_fair_exit_lowest_floor(jsonb)` its lowest claimed
 floor.
 `projects.preview_stage_fair_exit(p_project_id uuid, p_stage_id uuid) → jsonb` (`authenticated`; signed in
@@ -1756,7 +1768,12 @@ it locks the ticket, snapshots its held escrows and, when the ticket stands on t
 completion, a `milestone_confirmed` activity row, with `auth.uid()` as the actor or, for the platform,
 the client person; releases anything from the snapshot still held directly, and
 returns only the escrows this call released — which is what `approve_stage` sums into
-`total_paid_cents` / `fee_cents` / `splits`. `projects.fn_notify_payees(...)` notifies each
+`total_paid_cents` / `fee_cents` / `splits`. A whole-stage settlement locks every ticket, then every
+client-and-seller pair (`finance.fn_lock_fee_positions`), so two stages paying the same seller settle one
+after the other. **The client's own Approve (Decision #764).** `approve_stage`, `review_submission`
+(accept), `complete_ticket` and `force_complete_stage` open `finance.fn_open_client_approval` around the
+release, so it clears in the payee's Standing days (7 / 7 / 5 / 4 / 3); the ghosting auto-approve and every
+sweep keep 7. `projects.fn_notify_payees(...)` notifies each
 individual payee and every `finance.payout_splits` recipient once. Both are internal (no `EXECUTE`
 grant). `approve_stage` also notifies the project owner and, when another client member approved,
 that approver; the stage's assignees are read BEFORE settlement, since a Pipeline ticket advances to
@@ -1899,7 +1916,7 @@ the NDA and their own clearing rows, never an invoice, an escrow list, a receipt
 | `projects.get_audit_pack_download(p_pack text) → jsonb` | `authenticated` | The caller's ready, unexpired pack by slug (`storage_path`, `byte_size`, …) while `fn_audit_pack_reader` holds; NULL for every other case. |
 | `projects.produce_audit_pack(p_dispute uuid, p_side text, p_payee text, p_reason text) → jsonb` | `authenticated` (operators) | An operator's pack for a dispute: `security.is_admin()` else `not_operator`; the dispute names the project through its escrow, stage or ticket (`dispute_unknown` otherwise); a payee's pack names the payee by @handle (`not_party` unless they are one); a reason (`reason_required`); one open per operator and project; a fresh sign-in. Audits `legal.audit_pack_produced` with the dispute, side, payee and reason. |
 | `projects.claim_audit_packs(p_limit int) → jsonb` | `service_role` | Claims pending packs and builds stuck over 30 minutes, oldest first, `SKIP LOCKED`; one past three attempts fails. |
-| `projects.collect_audit_pack(p_pack uuid, p_part text) → jsonb` | `service_role` | One part of a building pack, by its side: `project`, `records` (issued, as signed), `agreements` (acceptances by person), `invoices` (whole, `on_project` marking the project's lines; never a draft), `escrows`, `receipts` (the escrow-lock card payments) and `payouts` (the payee's own clearing rows). `'[]'` for a part the side may not hold. |
+| `projects.collect_audit_pack(p_pack uuid, p_part text) → jsonb` | `service_role` | One part of a building pack, by its side: `project`, `records` (issued, as signed), `agreements` (acceptances by person), `invoices` (whole, `on_project` marking the project's lines; never a draft), `escrows` (each with `platformFeeCents`, the commission kept after any given back, and `clientFeeCents`, the client's service fee held with it, Decision #764), `receipts` (the escrow-lock card payments) and `payouts` (the payee's own clearing rows). `'[]'` for a part the side may not hold. |
 | `projects.complete_audit_pack(p_pack uuid, p_path text, p_bytes bigint, p_file_count int, p_manifest_sha256 text, p_key_id text, p_public_key text) → boolean` | `service_role` | Settles a built pack at its own path for 7 days and tells the requester (`audit_pack.ready`); false once it is no longer building, so the job removes its upload. |
 | `projects.release_audit_pack(p_pack uuid, p_reason text) → text` | `service_role` | Hands a claim back: `build_failed` with attempts left → `pending`; otherwise fails. |
 | `projects.due_audit_pack_expiries(p_limit int) → jsonb` / `projects.expire_audit_pack(p_pack uuid) → boolean` | `service_role` | Ready packs past their expiry; marks one `expired` once its archive is removed. |
@@ -2307,7 +2324,7 @@ function (`00001130`).
   `awaiting_payment` or submission already decided `PC409`; not a `paid_revision`, or its
   `price_cents` no longer the stage's `extra_revision_price_cents`, `PC409` (raise it again). A
   business payer then passes `finance.fn_assert_business_spend(…, 'revisions', round)` as the funder
-  (BB3), and the hold finds the spend covered. Holds the round's escrow
+  (BB3) on the round's price and its service fee, and the hold finds the spend covered. Holds the round's escrow
   (`finance.fn_hold_revision_escrow`, `PF402` + `DETAIL` like #165), then opens the round: submission
   `revisions_requested` (feedback = the round's reason), ticket `in_review → in_progress`, a
   `submission_reviewed` activity row, `fn_notify_revision`. A refused hold rolls everything back.
@@ -2375,7 +2392,8 @@ submission (`submission_id`) and calls `fn_notify_revision`. Past the allotment 
 before writing anything, `DETAIL` = `{code: 'paid_revision_required', price_minor, currency, used,
 allowed}`. Either verdict cancels a round still `awaiting_payment` on the submission. `fund_stage` (`search_path = public, projects, finance, comms, org,
 auth`): payer refusal `PK403 not_funder`; foreign stage `P0002`; stage not `open`, `assigned` or `in_progress`
-`55000` (Decision #197); any ticket with no price `PC409` before anything moves; **the figure the
+`55000` (Decision #197); any ticket with no price, or one under the smallest stage price
+(`below_minimum`, Decision #764), `PC409` before anything moves; **the figure the
 payer confirmed (FCA N8, FBP DB14):** `p_expected_minor` is required (no default; `NULL` refuses
 `22023 expectedAmountMinor:`) and is compared, once the tickets are locked, with what they need
 (`fn_stage_funding_need`'s `amount_cents`); a ticket added or re-priced since the quote refuses
@@ -2467,8 +2485,9 @@ where it sits, else a New ticket's first listed stage — Decision #428). The sa
 `fn_stage_funding_need` already excluded); no stage to fund it in `PC409`; then each chosen stage, once,
 through `fn_ticket_stage_fundable` — `held` "is already paid for" · `prepaid` "That stage … is already
 paid for" · `passed` "has already moved past that stage" · `stage_finished` · `unpriced` (the funding
-stage keeps its older sentences) · `not_listed` "doesn't run through that stage", each `PC409`, so one
-refused stage refuses the whole call. The **whole selection** is then checked once: an individual
+stage keeps its older sentences) · `not_listed` "doesn't run through that stage", each `PC409`, and a
+stage priced under the smallest stage price (£5) `PC409 below_minimum` (Decision #764), so one
+refused stage refuses the whole call. The **whole selection**, each stage's whole hold, is then checked once: an individual
 owner's wallet short of its sum `PF402`; a business payer passes
 `finance.fn_assert_business_spend(…, total, 'tickets', ticket)` as the funder, counting its envelope and
 judging its threshold on the sum (BB3 — inside a basket the basket's cover passes it). A ticket nobody
@@ -2493,7 +2512,7 @@ signed out `42501`; the ticket row is locked (`FOR UPDATE`, so no arrival races 
 ticket `P0002`; not a funder (`fn_can_fund_project`) `PK403 not_funder`; no `reserved` escrow for that
 stage (never prepaid, held on arrival, or already refunded) `PF409`, so a replay returns nothing
 twice. Otherwise `finance.fn_refund_ticket_reservations(ticket, stage, 'refunded_by_payer')` returns
-it whole and fee-free to the paying wallet in the same transaction, logged `prepaid_stage_refunded`.
+it whole, its service fee included, to the paying wallet in the same transaction, logged `prepaid_stage_refunded`.
 Returns `{ticket_id, stage_id, amount_cents, currency}`. `SECURITY DEFINER`, `search_path = ''`;
 `EXECUTE`: `authenticated` (`00002510`), never `anon`. Route `POST /api/finance/escrow/reservation`
 (`StageFundingBackendService.refundReservation`, behind the money switch). Probe:
@@ -2504,7 +2523,9 @@ Returns `{ticket_id, stage_id, amount_cents, currency}`. `SECURITY DEFINER`, `se
 What funding a stage takes: `{ticket_count, unpriced_count, amount_cents}` over every ticket in the
 stage that is `unpaid`/`needs_funding`, not `completed`/`cancelled`/`reported_hidden`, with no held
 base escrow and no reservation on that stage (Decision #430) — claimed or not — at its price in the stage, `fn_ticket_stage_price` (the rate at the
-ticket's intensity there, Decision #414); `amount_cents` sums the priced ones. THE definition `fund_stage` holds by and
+ticket's intensity there, Decision #414); `amount_cents` sums the priced ones' whole holds, what the
+client pays, with `bonus_cents` and `client_fee_cents` the bonuses and service fees inside it and
+`lowest_price_cents` the cheapest priced ticket, held against the smallest stage price (Decision #764). THE definition `fund_stage` holds by and
 `finance.begin_card_payment` charges by, so a card payment can never settle into a stage that then
 refuses it. `SQL STABLE SECURITY DEFINER`, `search_path = ''`; internal (`EXECUTE` revoked from
 `PUBLIC`, `anon`, `authenticated`).
@@ -2514,7 +2535,7 @@ refuses it. `SQL STABLE SECURITY DEFINER`, `search_path = ''`; internal (`EXECUT
 The payer's read before funding a stage (the wallet's Fund a stage, the board's Fund stage via
 `GET /api/finance/escrow/quote`): `fn_stage_funding_need` plus `{stage_id, stage_name, stage_status,
 fundable (open · assigned · in_progress), currency, payer_scope ('business' | 'personal'), payer_id,
-wallet_balance_cents}`. `fund_stage`'s funder predicate (`PK403 not_funder`, BB2); a foreign stage `P0002`.
+wallet_balance_cents, min_stage_price_cents, min_card_payment_cents}` (the last two Decision #764). `fund_stage`'s funder predicate (`PK403 not_funder`, BB2); a foreign stage `P0002`.
 Read-only; the doors re-check everything. `STABLE SECURITY DEFINER`; `EXECUTE`: `authenticated`.
 Called as the payer by `finance.place_wallet_order` (a ticket line) and `finance.settle_card_payment` (a card lock
 naming a ticket). Proven by `supabase/probes/single_ticket_purchase.sql`.
@@ -2523,10 +2544,11 @@ naming a ticket). Proven by `supabase/probes/single_ticket_purchase.sql`.
 
 The payer's read before funding ONE ticket (Buy now's and Add to basket's stage pickers, `GET /api/finance/escrow/quote?ticket=`):
 `{project_id, ticket_id, ticket_slug, ticket_title, funding_stage_id, funding_stage_name, amount_cents,
-currency, blocked, stages, engagement ('service' | 'project'), ttl_hours, prepaid, payer_scope, payer_id,
+client_fee_cents, min_stage_price_cents, min_card_payment_cents, currency, blocked, stages, engagement
+('service' | 'project'), ttl_hours, prepaid, payer_scope, payer_id,
 wallet_balance_cents}`. `stages` is every stage the ticket lists, in its own order, each `{stage_id,
-name, order, stage_status, amount_cents (fn_ticket_stage_price there, NULL unpriced), phase,
-fundable}` with `phase` `now` (its funding stage, unpaid) · `funded` (that stage, held) · `done` (before
+name, order, stage_status, amount_cents (the whole hold there, fn_ticket_stage_hold, NULL unpriced),
+price_cents, bonus_cents, client_fee_cents, phase, fundable}` with `phase` `now` (its funding stage, unpaid) · `funded` (that stage, held) · `done` (before
 it) · `later` (after it, unpaid — prepaid if chosen, else held by the Chain Reaction on arrival, #210)
 · `prepaid` (a `reserved` escrow pays for it, Decision #430); a ticket sitting in a stage it does not
 list (#421) carries that stage first. `fundable` is `fn_ticket_stage_fundable`'s NULL while no
@@ -2559,7 +2581,9 @@ is filtered to that project in the `WHERE`, so a foreign stage reads as empty.
 
 `00001150`, the Finance tab: stage status, currency, the `accepted` assignment, escrowed / released /
 fee totals from `finance.escrows`, the stage's tickets with price and payment status, team payout
-splits, and `fundable`. `SECURITY DEFINER`, `search_path = public, projects, finance, org`;
+splits, and `fundable`. The figures are the work's money: released is the share that went to the payee
+plus a paid bonus less the commission kept (`platform_fee_cents − commission_returned_cents`), and the
+client's service fee is in neither (Decision #764). `SECURITY DEFINER`, `search_path = public, projects, finance, org`;
 `EXECUTE`: `service_role` only — no client grant. Guard: `has_project_access(p_project_id)` → `42501`
 (so an assignee reads the splits too); foreign stage → `P0002`.
 
@@ -2626,7 +2650,8 @@ the ledger; the conservation of each settlement is asserted in `brief_cancel.sql
   `can_review_project` (`42501`, a provider included). Moves nothing.
   `{ project_id, kind, status, currency, cancellable, blocked, returned_cents, tickets_to_cancel,
   stages }`: `kind` is `service` when `client_user_id` is set, else `project`; `returned_cents` is
-  every unclaimed ticket's held escrow plus every ticket's `reserved` escrow; `stages` lists each
+  every unclaimed ticket's held escrow plus every ticket's `reserved` escrow, each the whole hold, its
+  service fee included; `stages` lists each
   stage holding claimed work with three `fn_fair_exit_quote_scoped(…, true)` quotes (25, 50, 75);
   `blocked` is `fn_project_cancel_blocked`'s answer.
 - `projects.fn_settle_project_escrow(p_project_id uuid, p_tiers jsonb DEFAULT '{}') → jsonb` —
@@ -2644,8 +2669,9 @@ the ledger; the conservation of each settlement is asserted in `brief_cancel.sql
   `cancelled` with a `ticket_history` row; every unsettled stage `cancelled`; a revision round
   `awaiting_payment` `cancelled`. The history reason is `service_cancelled` on a bought service and
   `project_cancelled` otherwise. Returns `{ currency, stages, freelancer_paid_cents, fee_cents,
-  client_refunded_cents, tickets_cancelled }`, where paid + fee + refunded equals everything that was
-  held and reserved. It does not change the project's status.
+  client_refunded_cents, tickets_cancelled }`. The three figures add up to everything that was held and
+  reserved, less the part of the client's service fee that a Fair Exit keeps (`service_fee_cents` on each
+  stage's quote, Decision #764). It does not change the project's status.
 - `projects.cancel_project(p_project_id uuid, p_tiers jsonb DEFAULT '{}', p_reason text DEFAULT NULL)
   → jsonb` — `authenticated`: **the door** for every kind. Signed in, `can_review_project`
   (`42501`), the project row `FOR UPDATE`, a terminal status refused `55000`; then
@@ -3084,7 +3110,8 @@ removal, a deletion and a stage's archive cannot settle the same ticket two ways
   (`in_progress` · `in_review` · `reported_hidden`: the ticket's own Fair Exit at its floor, from
   `fn_fair_exit_floor` and `fn_fair_exit_quote_for(stage, ticket, 0, false)`), with `held_cents`,
   `refunded_cents`, `paid_cents`, `prepaid_cents` (reserved later stages), `floor_tier`, `basis`,
-  `currency` and `contest_hours`. The removal preview and every door read it.
+  `currency` and `contest_hours`. Held and prepaid amounts are whole holds, the client's service fee
+  included (Decision #764). The removal preview and every door read it.
 - **`projects.fn_ticket_close_with_history(p_ticket uuid, p_then text) → jsonb`** (internal): locks the
   ticket, refuses an archived one (`55000`) or a live dispute (`PD409`), then applies the plan: a
   `fair_exit` ticket through `projects.fn_ticket_fair_exit_settle(ticket, 0, p_then)` (tier 0 raised to
@@ -3441,7 +3468,7 @@ pricing, roles, rules and publish rungs), `ProjectWorkspace.personal` and `Board
 | `projects.answer_session_review(event, happened) → jsonb` | `authenticated` (the attendee with money held on it) | Decision #383, ruling R6. On a completed sitting reading `untracked`: a yes writes a `confirmed` attendance row, which the sweep releases on, so the door moves no money; a no is `claim_session_no_show`. A host's own word is not evidence. |
 | `projects.claim_session_no_show(event, reason) → jsonb` | `authenticated` (a seated attendee) | Once the sitting has started, opens a `finance.disputes` row on the escrow that pays for THIS sitting (its own per-sitting escrow, else the seat's whole-cohort escrow) naming `session_event_id`, tells the owner (`dispute.opened`) and runs `finance.fn_advance_dispute` — after the sitting has ended the attendance audit rules at once. Idempotent: a live claim on the escrow, or a settled one on the same sitting, is returned; `uq_disputes_escrow_live` makes racing claims one. Returns `{dispute_id, escrow_id, status}`. The lifecycle and its doors are `database/finance/Functions.md` § Platform disputes. |
 | `projects.get_session_workspace(project) → jsonb` (reschedule key) | `authenticated` | `reschedule` describes the next sitting's open round: `mode`, `status`, `opened_by_host`, `votes` cast and `voters`. `voters` counts what `eligibleVoterCount` counts: every live seat with an account except the host's, optional seats included (Decision #343, ruling C6 D5; pinned by `coordination.contract.test.ts`). |
-| `projects.get_session_workspace(project) → jsonb` (cancel, terms, sittings) | `authenticated` | `membership` is the caller's active seat whose sitting comes next (a buyer with several bookings of one listing sees the soonest; then the latest joined); `join` is `session_join_link`, where a seat claimed through a seat link is funded by its sharer's escrow while it is active (Decision #522); `membership.cancel` is `fn_cancel_preview` for the caller's own seat (what its Cancel states before the press, audit S-22); `terms` adds `late_booking_grace_minutes` and `pending_release_days` beside the other session windows; `sittings` (each with its `cohort_id`) feeds the provider's Sessions list. Zod `SessionWorkspaceSchema` (`membership.cancel`, `terms`, `sittings`). |
+| `projects.get_session_workspace(project) → jsonb` (cancel, terms, sittings) | `authenticated` | `membership` is the caller's active seat whose sitting comes next (a buyer with several bookings of one listing sees the soonest; then the latest joined); `join` is `session_join_link`, where a seat claimed through a seat link is funded by its sharer's escrow while it is active (Decision #522); `membership.cancel` is `fn_cancel_preview` for the caller's own seat (what its Cancel states before the press, audit S-22); `terms` adds `late_booking_grace_minutes` and `pending_release_days` beside the other session windows; `sittings` (each with its `cohort_id`) feeds the provider's Sessions list; the service fee is `membership.escrow.client_fee_minor` on the caller's seat and `seat_client_fee_minor` beside `seat_price_minor` (Decision #764). Zod `SessionWorkspaceSchema` (`membership.cancel`, `terms`, `sittings`). |
 | `projects.get_session_workspace(project) → jsonb` (seat price) | `authenticated` | `seat_price_minor` is one seat's price as `finance.place_wallet_order` charges it: the listing's price per session; per hour (SC10, Decision #642), its `session_count` sittings at their own lengths, each rounded down, summed (`fn_sittings_price`); `null` for a per-hour listing that states no `session_minutes`. The workspace multiplies it by a held seat's seats for the figure still to fund. |
 | `projects.get_session_workspace(project) → jsonb` (dispute keys) | `authenticated` | `membership.escrow.claim_open` reads `finance.fn_escrow_has_open_dispute`; `disputes` lists the claims the caller is party to (their own; every claim on the engagement for the host) — `id`, `status`, `session_event_id`, `respond_by`, `opened_at`, `resolved_at`, `mine`; `claimable_sitting_id` is the latest started sitting an attendee may report now (its escrow held, no claim on it) — exactly what the claim would accept. |
 
@@ -3449,7 +3476,12 @@ pricing, roles, rules and publish rungs), `ProjectWorkspace.personal` and `Board
 
 A 1-1 session is a cohort of ONE seat, so it reuses the cohort machinery; its one difference is that
 it holds **one escrow per sitting** (`finance.escrows.session_event_id`). Probe:
-`supabase/probes/session_settlement.sql`.
+`supabase/probes/session_settlement.sql`. **The service fee (Decision #764):** every seat, sitting and
+paid call holds the client's service fee beside its price, each charged and capped on its own
+(`projects.fn_sittings_client_fee(rate, unit, minutes, plan, count, currency)` sums a block's, for the
+order and the booking card); one priced under the smallest stage price is refused (`PC409
+below_minimum`). A session pays itself out on a timer, so its payout always clears in the platform's 7
+days.
 
 | Function | Door | What it does |
 | :-- | :-- | :-- |

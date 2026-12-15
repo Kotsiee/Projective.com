@@ -74,15 +74,15 @@ UNION ALL
 SELECT NULL::uuid, 'unwind', uc.escrow_id, 'unwind_credit', uc.to_minor, uc.credit_ledger
   FROM unwind_credits uc WHERE uc.credit_ledger <> uc.to_minor;
 
--- What the platform owes in each escrow currency against what it took in each payer currency, for
--- escrow a conversion funded that is still held, reserved or disputed (Decision #435): the treasury's
+-- What the platform owes in each escrow currency (the whole hold) against what it took in each payer
+-- currency, for escrow a conversion funded that is still held, reserved or disputed (Decision #435): the treasury's
 -- open FX exposure, an ops read and never a money path. Service role only.
 CREATE OR REPLACE VIEW finance.v_fx_exposure AS
 SELECT e.fx_base AS paid_currency,
        e.currency AS owed_currency,
        pg_catalog.count(*) AS escrows,
        SUM(e.fx_source_minor)::bigint AS paid_minor,
-       SUM(e.amount_cents)::bigint AS owed_minor,
+       SUM(e.hold_total_cents)::bigint AS owed_minor,
        MIN(e.fx_as_of) AS oldest_rate_as_of
   FROM finance.escrows e
  WHERE e.fx_conversion_id IS NOT NULL AND e.status IN ('held', 'reserved', 'disputed')
@@ -176,9 +176,10 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --           external-out for the currency it sold)
 --   held    wallet balances (pots are earmarks inside them, DB5) · every escrow not yet released or
 --           refunded (`held`, `reserved` #430, `disputed`, the unused `funded` default) at its
---           `amount_cents` plus the deadline bonus still held with it (FBP DB13) · pending releases not
---           yet matured, net of chargeback recoveries
---   fees    released escrows' `platform_fee_cents`, less the fee a ticket dispute gave back on money
+--           `amount_cents` plus the client's service fee and the deadline bonus still held with it (FBP
+--           DB13, Decision #764) · pending releases not yet matured, net of chargeback recoveries
+--   fees    the part of each client service fee its escrow earned (`client_fee_earned_cents`, Decision
+--           #764) · released escrows' `platform_fee_cents`, less the fee a ticket dispute gave back on money
 --           already in its pending window (`settlement.fee_returned_minor`, PROJECTS EX2) · orders'
 --           `platform_fee_minor` (the product lines' commission) · FX spreads (`spread_minor`, in the
 --           source currency) · a plan's paid invoices (`fees_subscriptions`: the platform's own
@@ -234,7 +235,8 @@ WITH terms (currency, term, minor) AS (
     -- paid with the release or refunded to the payer (`deadline_bonus_outcome`), when it is in a pending
     -- row or a wallet instead.
     SELECT e.currency, 'held_escrows',
-           e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END
+           e.amount_cents + e.client_fee_cents
+               + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END
       FROM finance.escrows e
      WHERE e.status NOT IN ('released', 'refunded')
     UNION ALL
@@ -253,6 +255,11 @@ WITH terms (currency, term, minor) AS (
     SELECT e.currency, 'fees_escrows', e.platform_fee_cents
       FROM finance.escrows e
      WHERE e.status = 'released' AND e.platform_fee_cents > 0
+    UNION ALL
+    -- The client's service fee, as far as the released share earned it; the rest went back to the payer.
+    SELECT e.currency, 'fees_escrows', e.client_fee_earned_cents
+      FROM finance.escrows e
+     WHERE e.client_fee_earned_cents > 0
     UNION ALL
     -- A ticket dispute ruled on money released into the pending window (PROJECTS EX2) gives the client
     -- back the fee on the share the freelancer is no longer due: that fee is no longer kept.

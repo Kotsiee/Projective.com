@@ -39,6 +39,7 @@ import {
 import { SECTION_TARGET_ATTR, TRY_DEMO_ATTR, TRY_FEATURE_ATTR } from "../core/feature-dialog.ts";
 import { FEATURES_JSONLD_ID } from "../core/features-seo.ts";
 import { FAQ_SECTION_ID, faqEntries } from "../core/faq.ts";
+import { publishedFees } from "@features/marketing/core/fee-schedule.ts";
 import { DEMO_SECTION_ID } from "../core/demo-stage.ts";
 import { PROTECTION_SECTION_ID } from "./PaymentProtection.tsx";
 import { PRICING_SECTION_ID } from "./PricingView.tsx";
@@ -120,17 +121,18 @@ const hasClass = (name: string) => (n: Node) => (n.attrs.class ?? "").split(/\s+
 
 // #region Fixtures
 const ORIGIN = "https://projective.test";
+const FEES = publishedFees();
 
 /** The page as the controller composes it, with `section` asked for. */
 function render(section: FeatureChapterId | null = null): Node {
-	const board = createBoard(DEMO_BOARD, { feeBp: 500 });
+	const board = createBoard(DEMO_BOARD, { fees: FEES });
 	const [still] = scriptFrames(board, []);
 	const html = renderToString(
 		<FeaturesPageView
 			origin={ORIGIN}
 			viewer={GUEST_VIEWER}
 			section={section}
-			feeBp={500}
+			fees={FEES}
 			islands={{
 				dialog: <div data-standin="dialog" />,
 				stills: {
@@ -356,7 +358,7 @@ test("JSON-LD: the FAQPage asks exactly the visible questions, on /features", ()
 	const faq = graph["@graph"].find((node) => node["@type"] === "FAQPage")!;
 	assert(String(faq["@id"]).startsWith(`${ORIGIN}/features`));
 	const asked = (faq.mainEntity as Array<{ name: string }>).map((q) => q.name);
-	assertEquals(asked, faqEntries(500).map((entry) => entry.question));
+	assertEquals(asked, faqEntries(FEES).map((entry) => entry.question));
 });
 
 test("the header bar's anchors land on sections this page renders", () => {

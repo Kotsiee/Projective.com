@@ -1,6 +1,7 @@
 -- =============================================================================================
 -- Probe: promoted placements — marketplace.promote_listing, stop_listing_promotion,
--- get_listing_promotion and the retired discovery_boost entitlement (00001176, Decision #454).
+-- get_listing_promotion and the retired discovery_boost entitlement (00001176, Decision #454), and the
+-- placements a seller's Standing earns each quarter beside the plan's slot (Decision #764).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -11,6 +12,11 @@
 -- =============================================================================================
 
 BEGIN;
+
+CREATE FUNCTION pg_temp.stand(p_type text, p_subject uuid, p_level integer) RETURNS void LANGUAGE sql AS $$
+    INSERT INTO org.entity_standing (subject_type, subject_id, level) VALUES (p_type::org.standing_subject, p_subject, p_level)
+    ON CONFLICT (subject_type, subject_id) DO UPDATE SET level = EXCLUDED.level;
+$$;
 
 -- #region 0. Fixtures (as postgres)
 -- An adult entitled person with two published personal listings; an adult unentitled person with one;
@@ -78,6 +84,11 @@ BEGIN
     END IF;
     PERFORM set_config('request.jwt.claims', '', true);
 
+    -- Regions 1 to 5 are about the plan's slot, so nobody has earned one of their own.
+    PERFORM pg_temp.stand('freelancer', v_pro, 1);
+    PERFORM pg_temp.stand('freelancer', v_free, 1);
+    PERFORM pg_temp.stand('team', v_team, 1);
+
     -- Start the person's slot empty; the team keeps whatever the seed left live.
     UPDATE marketplace.promoted_placements pp SET cancelled_at = now()
       FROM catalogue.listings l
@@ -143,6 +154,18 @@ BEGIN
         RAISE EXCEPTION 'FAIL authenticated called the flight length';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS the flight length is internal';
+    END;
+    BEGIN
+        PERFORM marketplace.fn_earned_promotions(NULL, current_setting('probe.pro')::uuid);
+        RAISE EXCEPTION 'FAIL authenticated read a seller''s earned promotions';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'PASS the earned count is internal';
+    END;
+    BEGIN
+        PERFORM marketplace.fn_promotion_allocation(NULL, current_setting('probe.pro')::uuid);
+        RAISE EXCEPTION 'FAIL authenticated asked what a seller would spend';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'PASS the allocation lookup is internal';
     END;
     BEGIN
         INSERT INTO marketplace.promoted_placements (sponsor_user_id, entity_type, entity_id, ends_at)
@@ -401,6 +424,165 @@ BEGIN
         RAISE EXCEPTION 'FAIL a plan still grants the retired discovery_boost flag';
     END IF;
     RAISE NOTICE 'PASS no plan grants discovery_boost';
+END $$;
+-- #endregion
+
+-- #region 6. The promotions a Standing rung earns (Decision #764)
+-- finance-model.md §16.7: none below Trusted (L3), then 1, 2 and 3 a calendar quarter, each running
+-- `earned_placement_days`, beside the plan's own 7-day slot and spent after it.
+
+-- The next quarter's first instant (UTC), worked out from the calendar.
+CREATE FUNCTION pg_temp.next_quarter() RETURNS timestamp with time zone LANGUAGE sql AS $$
+    SELECT make_timestamptz(q.y + (q.n / 4), CASE WHEN q.n = 4 THEN 1 ELSE q.n * 3 + 1 END, 1, 0, 0, 0, 'UTC')
+      FROM (SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'UTC')::integer AS y,
+                   (EXTRACT(MONTH FROM now() AT TIME ZONE 'UTC')::integer + 2) / 3 AS n) q;
+$$;
+
+-- Promote a listing as its seller would: read the control, press it, read it again. The read has to have
+-- said what the press then did. Returns `plan`, `earned`, or the refusal's SQLSTATE and hint.
+CREATE FUNCTION pg_temp.press(p_user uuid, p_listing uuid, p_label text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+    v_before jsonb;
+    v_after jsonb;
+    v_out jsonb;
+    v_got text;
+    v_hint text;
+    v_row marketplace.promoted_placements;
+BEGIN
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    PERFORM set_config('role', 'authenticated', true);
+    v_before := marketplace.get_listing_promotion(p_listing);
+    BEGIN
+        v_out := marketplace.promote_listing(p_listing, 'explore_home');
+        v_got := v_out ->> 'allocation';
+    EXCEPTION WHEN SQLSTATE 'PC409' OR SQLSTATE 'PK402' THEN
+        GET STACKED DIAGNOSTICS v_hint = PG_EXCEPTION_HINT;
+        v_got := SQLSTATE || ' ' || v_hint;
+    END;
+    v_after := marketplace.get_listing_promotion(p_listing);
+    PERFORM set_config('role', 'none', true);
+
+    IF v_before -> 'live' = 'null'::jsonb AND v_before ->> 'allocation' IS DISTINCT FROM v_out ->> 'allocation' THEN
+        RAISE EXCEPTION 'FAIL %: the control offered %, the promotion answered %', p_label,
+            COALESCE(v_before ->> 'allocation', 'nothing'), v_got;
+    END IF;
+    IF (v_before -> 'earned' ->> 'renews_at')::timestamptz IS DISTINCT FROM pg_temp.next_quarter() THEN
+        RAISE EXCEPTION 'FAIL %: the quarter renews %, expected %', p_label, v_before -> 'earned' ->> 'renews_at', pg_temp.next_quarter();
+    END IF;
+    IF (v_after -> 'earned' ->> 'used')::integer <> (v_before -> 'earned' ->> 'used')::integer + (v_got = 'earned')::integer THEN
+        RAISE EXCEPTION 'FAIL %: % spent, used went from % to %', p_label, v_got, v_before -> 'earned' ->> 'used', v_after -> 'earned' ->> 'used';
+    END IF;
+    IF v_out IS NULL THEN
+        IF v_after IS DISTINCT FROM v_before THEN
+            RAISE EXCEPTION 'FAIL %: a refused promotion changed the control: %', p_label, v_after;
+        END IF;
+        RETURN v_got;
+    END IF;
+    SELECT * INTO v_row FROM marketplace.promoted_placements WHERE id = (v_out ->> 'placement_id')::uuid;
+    IF v_row.allocation <> v_got OR v_row.spend_cents <> 0
+        OR v_row.ends_at - v_row.starts_at <> make_interval(days => (v_before ->> 'flight_days')::integer)
+        OR v_after -> 'live' ->> 'placement_id' <> v_out ->> 'placement_id' OR v_after -> 'live' ->> 'allocation' <> v_got THEN
+        RAISE EXCEPTION 'FAIL %: the placement %, the control before % and after %', p_label, row_to_json(v_row), v_before, v_after;
+    END IF;
+    RETURN v_got || ' ' || EXTRACT(DAY FROM v_row.ends_at - v_row.starts_at) || 'd';
+END $$;
+
+CREATE FUNCTION pg_temp.stop(p_user uuid, p_listing uuid) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    PERFORM set_config('role', 'authenticated', true);
+    PERFORM marketplace.stop_listing_promotion(p_listing);
+    PERFORM set_config('role', 'none', true);
+END $$;
+
+CREATE FUNCTION pg_temp.expect(p_got text, p_want text, p_label text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF p_got IS DISTINCT FROM p_want THEN RAISE EXCEPTION 'FAIL %: got %, expected %', p_label, p_got, p_want; END IF;
+    RAISE NOTICE 'PASS % (%)', p_label, p_got;
+END $$;
+
+-- The sellers start the quarter with nothing promoted, and the person without a plan loses the grant above.
+DELETE FROM finance.entitlement_grants WHERE subject_id = current_setting('probe.free')::uuid AND reason = 'probe';
+DELETE FROM marketplace.promoted_placements pp
+ USING catalogue.listings l
+ WHERE pp.entity_type = l.kind::text AND pp.entity_id = COALESCE(l.service_blueprint_id, l.product_id)
+   AND (l.owner_team_id = current_setting('probe.team')::uuid
+        OR (l.owner_team_id IS NULL AND l.owner_user_id IN (current_setting('probe.pro')::uuid, current_setting('probe.free')::uuid)));
+-- A length of its own, so an earned flight cannot pass for the plan's 7 days.
+UPDATE security.platform_params SET value = to_jsonb(5) WHERE key = 'earned_placement_days';
+
+DO $$
+DECLARE
+    v_free uuid := current_setting('probe.free')::uuid;
+    v_one uuid := current_setting('probe.free_listing')::uuid;
+    v_pro uuid := current_setting('probe.pro')::uuid;
+    v_a uuid := current_setting('probe.pro_a')::uuid;
+    v_b uuid := current_setting('probe.pro_b')::uuid;
+    v_team uuid := current_setting('probe.team')::uuid;
+    v_member uuid := current_setting('probe.team_member')::uuid;
+    v_team_a uuid := current_setting('probe.team_a')::uuid;
+    v_team_b uuid := current_setting('probe.team_b')::uuid;
+    c record;
+    v_n integer;
+BEGIN
+    IF (SELECT array_agg(l.earned_placements::integer ORDER BY l.level) FROM org.standing_levels l) IS DISTINCT FROM ARRAY[0, 0, 1, 2, 3] THEN
+        RAISE EXCEPTION 'FAIL the rungs earn %, expected 0/0/1/2/3',
+            (SELECT array_agg(l.earned_placements ORDER BY l.level) FROM org.standing_levels l);
+    END IF;
+
+    -- #region No plan: each rung's number a quarter, and no more
+    FOR c IN SELECT * FROM (VALUES (1, 0), (2, 0), (3, 1), (4, 2), (5, 3)) AS v(level, quarterly) LOOP
+        BEGIN
+            PERFORM pg_temp.stand('freelancer', v_free, c.level);
+            FOR v_n IN 1..c.quarterly LOOP
+                IF pg_temp.press(v_free, v_one, format('L%s earned %s', c.level, v_n)) <> 'earned 5d' THEN
+                    RAISE EXCEPTION 'FAIL an L% seller''s earned promotion % did not run 5 days', c.level, v_n;
+                END IF;
+                IF v_n = 1 THEN
+                    PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, 'again'), 'PC409 promotion_live',
+                        format('L%s: the running one has to end first', c.level));
+                END IF;
+                PERFORM pg_temp.stop(v_free, v_one);
+            END LOOP;
+            PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, format('L%s after %s', c.level, c.quarterly)),
+                CASE WHEN c.quarterly = 0 THEN 'PK402 promoted_placement' ELSE 'PC409 earned_used' END,
+                format('L%s without a plan: %s earned a quarter, each stopped one still counted', c.level, c.quarterly));
+            -- Only this quarter's count: last quarter's leave the rung's whole number free again.
+            UPDATE marketplace.promoted_placements SET starts_at = starts_at - interval '100 days' WHERE sponsor_user_id = v_free;
+            IF c.quarterly > 0 THEN
+                PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, 'next quarter'), 'earned 5d',
+                    format('L%s: a new quarter earns again', c.level));
+            END IF;
+            RAISE EXCEPTION USING ERRCODE = 'PR0BE';
+        EXCEPTION WHEN SQLSTATE 'PR0BE' THEN NULL;
+        END;
+    END LOOP;
+    -- #endregion
+
+    -- #region With a plan: its slot first, then an earned one beside it
+    PERFORM pg_temp.stand('freelancer', v_pro, 3);
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_a, 'plan first'), 'plan 7d', 'L3 on a plan: the plan''s slot is spent first');
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_a, 'same listing'), 'PC409 promotion_live', 'one listing never runs two');
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'beside'), 'earned 5d', 'the earned one runs beside it on another listing');
+    IF (SELECT array_agg(f.allocation ORDER BY f.allocation) FROM marketplace.fn_live_listing_promotions(NULL, v_pro) f)
+        IS DISTINCT FROM ARRAY['earned', 'plan'] THEN
+        RAISE EXCEPTION 'FAIL the plan''s and the earned promotion are not both live';
+    END IF;
+    PERFORM pg_temp.stop(v_pro, v_b);
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'spent'), 'PC409 promotion_live',
+        'with the quarter spent and the plan''s running, nothing is free');
+    PERFORM pg_temp.stop(v_pro, v_a);
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'plan again'), 'plan 7d', 'the plan''s slot frees on a stop, and is not the earned one');
+    -- #endregion
+
+    -- #region A team spends its own Standing, never its member's
+    PERFORM pg_temp.stand('freelancer', v_member, 5);
+    PERFORM pg_temp.stand('team', v_team, 1);
+    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_a, 'team plan'), 'plan 7d', 'an L1 team on a plan: the plan''s slot');
+    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_b, 'team L1'), 'PC409 promotion_live', 'its L5 member''s earned ones are not the team''s');
+    PERFORM pg_temp.stand('team', v_team, 3);
+    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_b, 'team L3'), 'earned 5d', 'an L3 team earns one');
+    -- #endregion
 END $$;
 -- #endregion
 

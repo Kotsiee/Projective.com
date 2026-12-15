@@ -1204,7 +1204,7 @@ REVOKE ALL ON FUNCTION finance.fn_transactions_append_only () FROM PUBLIC, anon,
 
 -- The pending window (Decision #191): the pending twin of fn_wallet_credit and the chargeback recovery
 -- are internal like the primitives; the sweep is the service role's and the pg_cron owner's.
-REVOKE ALL ON FUNCTION finance.fn_wallet_credit_pending (uuid, text, text, bigint, text, text, uuid)
+REVOKE ALL ON FUNCTION finance.fn_wallet_credit_pending (uuid, text, text, bigint, text, text, uuid, integer)
 FROM PUBLIC, anon, authenticated;
 
 REVOKE ALL ON FUNCTION finance.fn_recover_from_pending (uuid, bigint) FROM PUBLIC, anon, authenticated;
@@ -1228,7 +1228,7 @@ FROM authenticated;
 REVOKE ALL ON FUNCTION finance.fn_fair_exit_release (uuid, integer)
 FROM authenticated;
 
-REVOKE ALL ON FUNCTION finance.fn_split_team_payout (uuid, uuid, bigint, text, text)
+REVOKE ALL ON FUNCTION finance.fn_split_team_payout (uuid, uuid, bigint, text, text, integer)
 FROM authenticated;
 
 REVOKE ALL ON FUNCTION finance.fn_generate_consolidated_invoice (
@@ -1454,7 +1454,30 @@ REVOKE ALL ON FUNCTION finance.fn_min_withdrawal_minor (text) FROM PUBLIC, anon,
 REVOKE ALL ON FUNCTION finance.fn_param_minor (text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_minor_units_text (bigint, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_escrow_payer_wallet_type (uuid, uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION finance.fn_escrow_fee_bp (uuid, uuid) FROM PUBLIC, anon, authenticated;
+-- The per-client commission, the client's service fee and the minimums (00001200, 00001220, 00001240;
+-- Decision #764): reached only through the hold, release, recovery, quote and order doors. A negotiated
+-- rate and a client's total with a seller are commercial terms, so none of these answers a client role.
+REVOKE ALL ON FUNCTION finance.fn_client_fee_minor (bigint, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_client_fee_earned (bigint, bigint, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_min_stage_price_minor (text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_assert_min_stage_price (bigint, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_min_card_payment_minor (text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_assert_min_card_payment (bigint, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_negotiated_platform_fee_bp (text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_sale_commission_minor (text, uuid, bigint, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_fee_terms (uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_stage_fee_minor (bigint, bigint, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_stage_fee_bp (bigint, bigint, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_fee_position (uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_charge_escrow_fee (uuid, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_lock_fee_positions (uuid[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_return_released_share (uuid, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_escrow_split_quote (uuid[], integer[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_open_client_approval () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_close_client_approval () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_clearing_days (text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_wallet_closing (finance.wallets) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.tg_escrow_client_fee_exit () FROM PUBLIC, anon, authenticated, service_role;
 
 -- Pots (Decision #337, ruling M6; FINANCE_BUILD_PROMPTS DB5): the two USER doors check their caller
 -- inside (fn_can_manage_pots). The Available calculator, the income list, the allocation, the
@@ -1497,7 +1520,7 @@ REVOKE ALL ON FUNCTION finance.fn_price_own_wallet_conversion (uuid, text, bigin
 REVOKE ALL ON FUNCTION finance.fn_stamp_bonus_deadline (uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_refund_deadline_bonus (uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_escrow_bonus_met (uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION finance.fn_escrow_bonus_returned (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_escrow_returned (uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.tg_escrow_bonus_exit () FROM PUBLIC, anon, authenticated, service_role;
 -- The order-refund writer and its helpers (00001210 §9b, FBP DB19): reached only through the refund doors.
 REVOKE ALL ON FUNCTION finance.fn_promo_uses (text, text, uuid) FROM PUBLIC, anon, authenticated;
@@ -1827,7 +1850,7 @@ GRANT EXECUTE ON FUNCTION projects.preview_stage_fair_exit (uuid, uuid) TO authe
 -- shared with finance.fn_fair_exit_release.
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_quote (uuid, integer) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_quote_scoped (uuid, integer, boolean) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION finance.fn_fair_exit_split (bigint, integer, integer) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_fair_exit_split (bigint, integer, bigint, bigint, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
 -- The Fair Exit floor, the ticket door and the contest window (PM-WP4a, Decision #594). The ticket
 -- preview and door, the contest and the reader check their callers themselves; the floor, the quote,
@@ -2064,6 +2087,10 @@ REVOKE ALL ON FUNCTION projects.fn_ticket_stage_price (jsonb, bigint, projects.p
 REVOKE ALL ON FUNCTION projects.fn_ticket_stage_bonus_cutoff (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_deadline_bonus_minor (bigint) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_ticket_stage_bonus (uuid, uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
+-- The client's service fee on a stage, the whole hold, and a booking's sittings (Decision #764).
+REVOKE ALL ON FUNCTION projects.fn_ticket_stage_client_fee (uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_stage_hold (uuid, uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_sittings_client_fee (bigint, text, integer, jsonb, integer, text) FROM PUBLIC, anon, authenticated, service_role;
 
 -- --- membership doors (00001135) ---
 
@@ -2974,7 +3001,7 @@ GRANT EXECUTE ON FUNCTION org.get_workspace_projects (text, text) TO authenticat
 -- Money governance (00001210 §13). The finance schema is deny-by-default (above), so each is granted.
 GRANT EXECUTE ON FUNCTION finance.save_team_split (uuid, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION finance.save_split_rule (uuid, finance.split_rule_type, integer, uuid, integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION finance.preview_team_split (uuid, bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION finance.preview_team_split (uuid, bigint, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION finance.save_spend_policy (uuid, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION finance.preview_spend_envelope (uuid, jsonb) TO authenticated;
 -- The envelope reader behind the detail and the preview narrows by the caller, but answers for any
@@ -3573,6 +3600,8 @@ REVOKE ALL ON FUNCTION marketplace.fn_scoped_service_price (uuid, boolean) FROM 
 GRANT EXECUTE ON FUNCTION marketplace.fn_scoped_service_price (uuid, boolean) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_scoped_service_client_fee (uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_scoped_service_client_fee (uuid, boolean) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean, uuid) FROM PUBLIC, anon, authenticated;

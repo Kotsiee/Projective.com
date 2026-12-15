@@ -13,6 +13,7 @@ import {
 	selectAllStages,
 	selectAllState,
 	selectsLaterStage,
+	stageFeeRule,
 	stagePhaseNote,
 	type StagePickerRow,
 	stagePickerRows,
@@ -22,8 +23,10 @@ import {
 /**
  * StagePicker — which of a ticket's stages to pay for (Decision #430), the one stage list Buy now and
  * the Add to basket popover share. A stage the server marks `fundable` gets a checkbox; a finished,
- * held or prepaid stage is a static row whose phase is meta text. Prices are the server's `MoneyView`s;
- * the host owns the selection and every write it causes.
+ * held or prepaid stage is a static row whose phase is meta text. Prices are the server's `MoneyView`s:
+ * each is the whole of what the stage costs the client, with the service fee inside it stated beneath
+ * and how that fee is worked out said once under the list. A stage priced below the lowest price work
+ * can be funded at says so in place of its phase. The host owns the selection and every write it causes.
  */
 export interface StagePickerProps {
 	quote: TicketFundingQuote;
@@ -45,6 +48,7 @@ export function StagePicker(props: StagePickerProps): JSX.Element {
 	const fundable = rows.filter((r) => r.fundable).map((r) => r.stageId);
 	const chosen = selected.value;
 	const all = selectAllState(quote, chosen);
+	const feeRule = stageFeeRule(rows);
 
 	return (
 		<div class="stp">
@@ -79,6 +83,7 @@ export function StagePicker(props: StagePickerProps): JSX.Element {
 				))}
 			</ul>
 
+			{feeRule ? <p class="stp__terms">{feeRule}</p> : null}
 			{selectsLaterStage(quote, chosen) ? <p class="stp__terms">{PREPAY_TERMS}</p> : null}
 		</div>
 	);
@@ -140,12 +145,21 @@ function StageRow(props: {
 				{row.fundable
 					? <label class="stp__name" for={id}>{row.name}</label>
 					: <span class="stp__name">{row.name}</span>}
-				<span class="stp__note" id={noteId}>{stagePhaseNote(row.phase, checked.value)}</span>
+				<span class="stp__note" id={noteId}>
+					{row.belowMinimum ?? stagePhaseNote(row.phase, checked.value)}
+				</span>
 			</span>
 			<span class="stp__price">
 				{row.amount
 					? <Amount value={row.amount} size="body" hideOrigin />
 					: <span class="stp__unpriced">No price yet</span>}
+				{row.serviceFee
+					? (
+						<span class="stp__fee">
+							includes <Amount value={row.serviceFee} size="micro" hideOrigin /> service fee
+						</span>
+					)
+					: null}
 			</span>
 		</li>
 	);

@@ -1,5 +1,9 @@
 import { assertEquals } from "@std/assert";
-import { DisputeCaseSchema, DisputeQueueSchema } from "@projective/types/finance";
+import {
+	DisputeCaseSchema,
+	disputeOfferSplit,
+	DisputeQueueSchema,
+} from "@projective/types/finance";
 import {
 	type RawDispute,
 	type RawQueueItem,
@@ -188,8 +192,26 @@ test("a ticket case maps its ticket, its window and its offers (PROJECTS EX2)", 
 			stage_name: "Design",
 			claimant_side: "payer",
 			window: "pending",
-			fee_bp: 500,
-			escrow_amounts: [2_250_000, -4],
+			fee_terms: {
+				negotiated: false,
+				min_minor: 100,
+				tiers: [[100_000, 1200], [400_000, 1000], [null, 800]],
+			},
+			escrows: [
+				// A release that came after £1,000.00 had already been released to this seller.
+				{
+					amount_minor: "40000",
+					client_fee_minor: 1_400,
+					position_minor: 100_000,
+					charged_fee_minor: 4_000,
+				},
+				{
+					amount_minor: 20_000,
+					client_fee_minor: 700,
+					position_minor: null,
+					charged_fee_minor: null,
+				},
+			],
 		},
 		offers: [
 			{
@@ -202,9 +224,10 @@ test("a ticket case maps its ticket, its window and its offers (PROJECTS EX2)", 
 				mine: false,
 				standing: true,
 				can_accept: true,
-				payee_minor: 855_000,
-				fee_minor: 45_000,
-				refund_minor: 1_350_000,
+				// 40% of each: £160.00 at 10% and £80.00 at 12%; the rest goes back with 60% of £21.00.
+				payee_minor: 21_440,
+				fee_minor: 2_560,
+				refund_minor: 37_260,
 			},
 			{ ...({} as Record<string, never>), id: OFFER, party: "operator" } as never,
 		],
@@ -215,7 +238,22 @@ test("a ticket case maps its ticket, its window and its offers (PROJECTS EX2)", 
 	assertEquals(d.kind, "ticket");
 	assertEquals(d.ticket?.claimantSide, "payer");
 	assertEquals(d.ticket?.window, "pending");
-	assertEquals(d.ticket?.escrowAmounts, [2_250_000, 0]);
+	assertEquals(d.ticket?.feeTerms, {
+		negotiated: false,
+		minMinor: 100,
+		tiers: [[100_000, 1200], [400_000, 1000], [null, 800]],
+	});
+	assertEquals(d.ticket?.escrows, [
+		{ amountMinor: 40_000, clientFeeMinor: 1_400, positionMinor: 100_000, chargedFeeMinor: 4_000 },
+		{ amountMinor: 20_000, clientFeeMinor: 700, positionMinor: null, chargedFeeMinor: null },
+	]);
+	// The browser's preview of the standing offer is the figure the database put beside it.
+	const offer = d.offers![0];
+	assertEquals(disputeOfferSplit(d.ticket!.escrows, offer.payeeShareBp, d.ticket!.feeTerms), {
+		payeeMinor: offer.payeeMinor,
+		feeMinor: offer.feeMinor,
+		refundMinor: offer.refundMinor,
+	});
 	assertEquals(d.offers?.length, 1);
 	assertEquals([d.offers?.[0].standing, d.offers?.[0].canAccept, d.canOffer], [true, true, true]);
 	assertEquals(DisputeCaseSchema.safeParse(d).success, true);
@@ -232,13 +270,43 @@ test("a ticket case with an unreadable side or window carries no ticket, and no 
 			stage_name: null,
 			claimant_side: "arbiter",
 			window: "held",
-			fee_bp: 500,
-			escrow_amounts: [100],
+			fee_terms: { negotiated: true, min_minor: 0, tiers: [[null, 500]] },
+			escrows: [{
+				amount_minor: 100,
+				client_fee_minor: 3,
+				position_minor: 0,
+				charged_fee_minor: null,
+			}],
 		},
 	}))!;
 	assertEquals(d.ticket, null);
 	assertEquals(d.offers, []);
 	assertEquals(d.canOffer, false);
+});
+
+test("a ticket case whose commission terms or escrows can't be read carries no ticket", () => {
+	const ticket = {
+		id: ID,
+		slug: "tkt-abcdefghjk",
+		title: "Checkout redesign",
+		stage_id: FILE,
+		stage_name: "Design",
+		claimant_side: "payer",
+		window: "held",
+		fee_terms: { negotiated: false, min_minor: 100, tiers: [[null, 1200]] },
+		escrows: [{
+			amount_minor: 40_000,
+			client_fee_minor: 1_400,
+			position_minor: 0,
+			charged_fee_minor: null,
+		}],
+	};
+	const read = (over: Record<string, unknown>) =>
+		toDisputeCase(raw({ kind: "ticket", ticket: { ...ticket, ...over } as never }))!.ticket;
+	assertEquals(read({})?.escrows.length, 1);
+	assertEquals(read({ fee_terms: null }), null);
+	assertEquals(read({ escrows: [] }), null);
+	assertEquals(read({ escrows: [{ ...ticket.escrows[0], amount_minor: -4 }] }), null);
 });
 
 test("who could reach the room maps for an operator, and a party's read has none", () => {

@@ -60,6 +60,8 @@ export interface StagePipelineProps {
 	editable: boolean;
 	/** The engagement's currency (`BoardCard.currency`). */
 	currency: string;
+	/** Whether the reader pays for the stages, so every price carries the service fee. */
+	payer: boolean;
 	/** The ticket's intensity — what an added stage starts at. */
 	intensity: TicketIntensity;
 	locks: PipelineLocks;
@@ -273,6 +275,7 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 					item={item}
 					showStep={band.length === 1}
 					currency={props.currency}
+					payer={props.payer}
 					lock={lock}
 				/>
 			</StageCard>
@@ -285,7 +288,13 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 		if (item) {
 			ghost = (
 				<Ghost zone="included">
-					<IncludedStageBody item={item} showStep currency={props.currency} lock={null} />
+					<IncludedStageBody
+						item={item}
+						showStep
+						currency={props.currency}
+						payer={props.payer}
+						lock={null}
+					/>
 				</Ghost>
 			);
 		}
@@ -300,6 +309,7 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 						intensity={q.intensity}
 						costCents={q.costCents}
 						currency={props.currency}
+						payer={props.payer}
 					/>
 				</Ghost>
 			);
@@ -420,6 +430,7 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 														intensity={q.intensity}
 														costCents={q.costCents}
 														currency={props.currency}
+														payer={props.payer}
 													/>
 												</StageCard>
 											</li>

@@ -5,8 +5,8 @@ import { helpArticle } from "./define.ts";
 
 /**
  * Fair Exit. Grounded in Decision #198 (End Stage (Fair Exit) in the Submissions explorer, the
- * server-computed preview, the fee on the earned share only, remaining tickets cancelled, both sides
- * told), Decision #338 ruling P1 (the server derives each ticket's floor — finance-model.md §3's
+ * server-computed preview, the commission on the earned share only and the service fee back on the rest
+ * (Decision #764), remaining tickets cancelled, both sides told), Decision #338 ruling P1 (the server derives each ticket's floor — finance-model.md §3's
  * elapsed-time and submission thresholds, `projects.fn_fair_exit_floor` — and the client's tier of
  * 0 · 25 · 50 · 75 · 100 % only raises it; ruling P2 (a), one ticket ended alone) and Decision #594
  * (each ended escrow waits out the 48-hour contest window, `fair_exit_contest_hours`, inside which the
@@ -24,6 +24,7 @@ const endAStageWithFairExit = helpArticle({
 	startHere: ["client"],
 	faq: { rank: 6, question: "What if I need to end a stage early?" },
 	related: ["how-disputes-are-decided", "approve-a-stage", "fees"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "when-to-use-it",
@@ -78,7 +79,7 @@ const endAStageWithFairExit = helpArticle({
 					items: [
 						"In the stage's Submissions view, choose End Stage (Fair Exit) — or, for one ticket, End this ticket in its menu.",
 						"Pick how much of the work was delivered. Only the shares at or above the floor are offered (from 0%, 25%, 50%, 75% and 100%), and the dialog names any ticket whose floor is higher than your pick.",
-						"Read the preview: what is paid to the freelancer, the platform fee on that share, and what is refunded to you.",
+						"Read the preview: what is paid to the freelancer, the commission on that share, and what is refunded to you.",
 						"Confirm. The work stops at once, and it can't be undone.",
 					],
 				},
@@ -86,7 +87,7 @@ const endAStageWithFairExit = helpArticle({
 					type: "image",
 					src: "https://placehold.co/1200x675?text=Fair+Exit+preview",
 					alt:
-						"The Fair Exit dialog with the shares the floor leaves open and the amounts paid to the freelancer, kept as a fee and refunded to the client.",
+						"The Fair Exit dialog with the shares the floor leaves open and the amounts paid to the freelancer, kept as commission and refunded to the client.",
 					w: 1200,
 					h: 675,
 					caption: "Every figure in the preview is exactly what will move.",
@@ -102,7 +103,7 @@ const endAStageWithFairExit = helpArticle({
 					items: [
 						"Each payment then waits 48 hours before it settles. In that window the freelancer can contest the share from the ticket's Finances tab, which opens a dispute on that payment: an offer you both accept, or a Projective auditor, then settles it.",
 						"When the window closes uncontested, the freelancer's share is paid and your refund arrives.",
-						"The 5% fee is charged only on the freelancer's share; your refund comes back without a fee.",
+						"The commission is charged only on the freelancer's share. Your refund includes the service fee on the part that wasn't earned.",
 						"Money you prepaid for tickets nobody claimed comes back to you whole, at once.",
 						"The stage's remaining tickets close as cancelled, and both sides are told what moved.",
 						"For a team, the freelancer's share is split between members by their agreement.",

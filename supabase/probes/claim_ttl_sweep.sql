@@ -1,8 +1,8 @@
 -- =============================================================================================
 -- Probe: the claim TTL (projects.fn_release_expired_claims; PM-WP1, Decision #516, PRD-G2).
 --   1 a claim younger than claim_ttl_minutes is not touched
---   2 a lapsed claim on an escrow held AT the claim: refunded once and whole to the payer, the ticket
---     back in the backlog (New, refunded — PM-WP4b, S13 — nobody on it), one claim_expired history row, the claimant
+--   2 a lapsed claim on an escrow held AT the claim: refunded once and whole to the payer (the price and
+--     the client's service fee, Decision #764), the ticket back in the backlog (New, refunded — PM-WP4b, S13 — nobody on it), one claim_expired history row, the claimant
 --     told (ticket.claim_expired) and the client told (escrow.refunded)
 --   3 a lapsed claim on a PREPAID escrow (funded before anyone claimed it, Decision #428): re-armed, not
 --     refunded (owner ruling D3 A). The escrow stays held, unbound again (payee NULL), on a fresh
@@ -260,8 +260,9 @@ BEGIN
        OR v_row.pay <> 'refunded' OR v_row.escrow_status <> 'refunded' THEN
         RAISE EXCEPTION 'FAIL 2: T1 %', row_to_json(v_row);
     END IF;
-    IF pg_temp.wp1_refunded(v_e1) <> 40000 OR pg_temp.wp1_paid(v_e1) <> 0 THEN
-        RAISE EXCEPTION 'FAIL 2: T1 refunded % and paid % (want 40000 and 0)', pg_temp.wp1_refunded(v_e1), pg_temp.wp1_paid(v_e1);
+    -- 40000 and its 3.5% service fee, 1400.
+    IF pg_temp.wp1_refunded(v_e1) <> 41400 OR pg_temp.wp1_paid(v_e1) <> 0 THEN
+        RAISE EXCEPTION 'FAIL 2: T1 refunded % and paid % (want 41400 and 0)', pg_temp.wp1_refunded(v_e1), pg_temp.wp1_paid(v_e1);
     END IF;
     SELECT count(*) AS n, min(h.actor_id::text) AS actor, min(h.previous_status::text) AS prev,
            min(h.new_status::text) AS next, bool_and(h.previous_stage_id = v_sa AND h.new_stage_id = v_sa) AS stages,
@@ -269,7 +270,7 @@ BEGIN
       FROM projects.ticket_history h WHERE h.ticket_id = v_t1 AND h.action_type = 'claim_expired';
     IF v_row.n <> 1 OR v_row.actor <> v_fl1::text OR v_row.prev <> 'claimed' OR v_row.next <> 'backlog'
        OR NOT v_row.stages
-       OR (v_row.changes::jsonb ->> 'refunded_cents')::bigint <> 40000
+       OR (v_row.changes::jsonb ->> 'refunded_cents')::bigint <> 41400
        OR (v_row.changes::jsonb ->> 'ttl_minutes')::integer <> 1440
        OR (v_row.changes::jsonb ->> 'prepaid')::boolean IS NOT FALSE
        OR (v_row.changes::jsonb ->> 'prepaid_stages_refunded')::integer <> 0
@@ -277,12 +278,13 @@ BEGIN
         RAISE EXCEPTION 'FAIL 2: T1 history %', row_to_json(v_row);
     END IF;
     IF (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t1 AND n.type = 'ticket.claim_expired' AND n.user_id = v_fl1) <> 1
-       OR (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t1 AND n.type = 'escrow.refunded' AND n.user_id = v_client) <> 1
+       OR (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t1 AND n.type = 'escrow.refunded' AND n.user_id = v_client
+            AND (n.payload ->> 'amount_minor')::bigint = 41400) <> 1
        OR (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t1 AND n.type IN ('ticket.claim_expired', 'escrow.refunded')) <> 2 THEN
-        RAISE EXCEPTION 'FAIL 2: T1 notices %', (SELECT jsonb_agg(jsonb_build_object('type', n.type, 'to', n.user_id))
+        RAISE EXCEPTION 'FAIL 2: T1 notices %', (SELECT jsonb_agg(jsonb_build_object('type', n.type, 'to', n.user_id, 'amount', n.payload ->> 'amount_minor'))
                                                      FROM comms.notifications n WHERE n.entity_id = v_t1);
     END IF;
-    RAISE NOTICE 'PASS 2 a lapsed claim held at the claim: refunded 40000 once, back in New and refunded, one history row, claimant and client told';
+    RAISE NOTICE 'PASS 2 a lapsed claim held at the claim: refunded 41400 (its 1400 service fee included) once, back in New and refunded, one history row, claimant and client told';
 
     -- 3. T2: re-armed, still funded, back in Ready; its reservation untouched; nothing paid or refunded.
     SELECT t.status::text AS status, t.current_assignee_id, t.claimed_at, t.payment_status::text AS pay,
@@ -313,9 +315,10 @@ BEGIN
         RAISE EXCEPTION 'FAIL 3: T2 history %', row_to_json(v_row);
     END IF;
     IF (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t2 AND n.type = 'ticket.claim_expired' AND n.user_id = v_fl1) <> 1
-       OR (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t2 AND n.type = 'ticket.claim_expired' AND n.user_id = v_client) <> 1
+       OR (SELECT count(*) FROM comms.notifications n WHERE n.entity_id = v_t2 AND n.type = 'ticket.claim_expired' AND n.user_id = v_client
+            AND (n.payload ->> 'amount_minor')::bigint = 41400) <> 1
        OR EXISTS (SELECT 1 FROM comms.notifications n WHERE n.entity_id = v_t2 AND n.type = 'escrow.refunded') THEN
-        RAISE EXCEPTION 'FAIL 3: T2 notices %', (SELECT jsonb_agg(jsonb_build_object('type', n.type, 'to', n.user_id))
+        RAISE EXCEPTION 'FAIL 3: T2 notices %', (SELECT jsonb_agg(jsonb_build_object('type', n.type, 'to', n.user_id, 'amount', n.payload ->> 'amount_minor'))
                                                      FROM comms.notifications n WHERE n.entity_id = v_t2);
     END IF;
     RAISE NOTICE 'PASS 3 a lapsed claim on a prepaid escrow: re-armed (held, unbound, % h from the sweep''s clock), B still reserved, Ready and funded, nothing moved, both sides told',
@@ -374,7 +377,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL 6: a second run returned % and moved % ledger / % history rows',
             v_n, (SELECT count(*) FROM finance.transactions) - v_tx, (SELECT count(*) FROM projects.ticket_history) - v_hist;
     END IF;
-    IF pg_temp.wp1_refunded(v_e7) <> 40000 THEN RAISE EXCEPTION 'FAIL 6: T7 refunded %', pg_temp.wp1_refunded(v_e7); END IF;
+    IF pg_temp.wp1_refunded(v_e7) <> 41400 THEN RAISE EXCEPTION 'FAIL 6: T7 refunded %', pg_temp.wp1_refunded(v_e7); END IF;
     PERFORM pg_temp.wp1_assert_conserved('6');
     RAISE NOTICE 'PASS 6 p_limit 1 took the oldest claim; the next run the other two; a third run returned 0 and moved nothing';
     -- #endregion
@@ -400,13 +403,14 @@ BEGIN
       FROM projects.tickets t JOIN finance.escrows e ON e.id = v_e2 JOIN finance.escrows b ON b.id = v_e2b
      WHERE t.id = v_t2;
     IF v_row.escrow_status <> 'refunded' OR v_row.reserved_status <> 'refunded' OR v_row.pay <> 'refunded'
-       OR pg_temp.wp1_refunded(v_e2) <> 40000 OR pg_temp.wp1_refunded(v_e2b) <> 60000
+       -- B's 60000 comes back with its own 2100.
+       OR pg_temp.wp1_refunded(v_e2) <> 41400 OR pg_temp.wp1_refunded(v_e2b) <> 62100
        OR pg_temp.wp1_paid(v_e2) <> 0 OR pg_temp.wp1_paid(v_e2b) <> 0 THEN
         RAISE EXCEPTION 'FAIL 7: the prepaid sweep after the re-arm %', row_to_json(v_row);
     END IF;
     UPDATE security.platform_params SET value = '168'::jsonb WHERE key = 'prepaid_project_ttl_hours';
     PERFORM pg_temp.wp1_assert_conserved('7');
-    RAISE NOTICE 'PASS 7 re-armed T2: the next claim binds, a second lapse re-arms on the dial (72h), the prepaid sweep then refunds 40000 + the 60000 reservation';
+    RAISE NOTICE 'PASS 7 re-armed T2: the next claim binds, a second lapse re-arms on the dial (72h), the prepaid sweep then refunds 41400 + the 62100 reservation';
     -- #endregion
 
     -- #region 8. Nothing anywhere was paid out to a claimant whose claim lapsed

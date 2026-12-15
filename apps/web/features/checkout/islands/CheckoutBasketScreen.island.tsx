@@ -94,12 +94,11 @@ import type { CheckoutResponse } from "../types/results.ts";
  * a code is a decision about the basket, not part of reading its total — folding it into the summary
  * put a text field between the figure and the button that commits to it.
  *
- * The summary's headline figure is the basket's own `net` — the last figure this step can state
- * honestly, since the platform fee and any tax resolve against a payment route the buyer has not
- * chosen yet. It is stated ONCE, with a line tally beside it saying what it is a price for; the
- * arithmetic behind it (subtotal, creator discounts, an applied promo) belongs to the Payment step's
- * invoice panel, where the fee and the route are settled and the breakdown can be complete rather
- * than provisional. `BasketTotals` renders that breakdown and is deliberately not mounted here.
+ * The summary's headline figure is the basket's own `total`: what the buyer pays, the service fee
+ * included, with only tax (which needs a billing address) left for checkout. It is stated ONCE, with a
+ * line tally beside it saying what it is a price for and the service fee inside it named under it; the
+ * rest of the arithmetic (subtotal, creator discounts, an applied promo) belongs to the Payment step's
+ * invoice panel. `BasketTotals` renders that breakdown and is deliberately not mounted here.
  */
 
 // #region Props
@@ -795,7 +794,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 
 							{
 								/*
-								 * The headline figure and what it is a price FOR, side by side. `net` is the
+								 * The headline figure and what it is a price FOR, side by side. `total` is the
 								 * server's own figure passed through — the tally beside it counts lines, which
 								 * is not money arithmetic.
 								 */
@@ -803,7 +802,14 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 							<div class="bsk-summary__figures" ref={summaryFiguresRef}>
 								<p class="bsk-summary__total">
 									<span class="bsk-summary__total-label">Total</span>
-									<Amount value={current.net} size="hero" />
+									<Amount value={current.total} size="hero" />
+									{current.clientFee.minor > 0 && (
+										<span class="bsk-summary__fee">
+											Includes <Amount value={current.clientFee} size="micro" hideOrigin hideNote />
+											{" "}
+											service fee
+										</span>
+									)}
 								</p>
 
 								<div class="bsk-summary__tally">

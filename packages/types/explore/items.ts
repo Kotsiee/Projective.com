@@ -217,9 +217,8 @@ export type ServiceType = z.infer<typeof ServiceType>;
 export const ServiceItemSchema = z.object({
 	...itemBase,
 	type: z.literal("services"),
-	/** Headline display price. For One-Off / Direct Deliverable this is the fixed engagement fee;
-	 * Pipeline/Session/Group Session derive their card price from `ticketPrice`/`sessionPrice` instead
-	 * (see the pricing helper). */
+	/** Headline display price as a buyer reads it, with the service fee in it. The structured fields below
+	 * are the seller's price without it; a surface that shows a figure reads `serviceBuyerPrice`. */
 	price: z.string(),
 	delivery: z.string(),
 	category: z.string(),
@@ -269,7 +268,8 @@ export const ServiceItemSchema = z.object({
 	 */
 	extraRevisionPrice: z.number().min(0).optional(),
 	/**
-	 * The headline price as STRUCTURED money — integer minor units plus its ISO-4217 currency.
+	 * The seller's headline price as STRUCTURED money — integer minor units plus its ISO-4217 currency,
+	 * without the service fee a buyer pays on it.
 	 *
 	 * Additive alongside the pre-formatted `price` string, not a replacement: `price` is what a
 	 * surface that has not yet adopted `MoneyView` still renders, while this is what makes the figure
@@ -280,16 +280,22 @@ export const ServiceItemSchema = z.object({
 	 * Optional so a fixture or a legacy row without it degrades to the string rather than to zero.
 	 */
 	priceMinor: z.number().int().optional(),
+	/**
+	 * A One-Off sold in milestones only: the client's service fee on the whole engagement, in minor units.
+	 * Each milestone is held on its own and its fee is capped on its own, so this is the sum over them and
+	 * not the fee on {@link priceMinor}. Absent, the fee is worked out on the price (`serviceBuyerPrice`).
+	 */
+	serviceFeeMinor: z.number().int().min(0).optional(),
 	/** The ISO-4217 currency the priced fields are quoted in. Defaults to USD across the corpus. */
 	currency: z.string().min(3).max(3).optional(),
 });
 export type ServiceItem = z.infer<typeof ServiceItemSchema>;
 
 /**
- * A Pipeline listing's per-ticket price as buyers see it, in the item's major units: the charged
+ * A Pipeline listing's per-ticket price WITHOUT the service fee, in the item's major units: the priced
  * range ({@link pipelineRange}, in minor units of the item's currency, USD when absent) read back
- * into major units, so a $99 ticket quotes $74.25–$148.50, the figures its escrow holds. `null` when
- * the listing carries no ticket price.
+ * into major units, so a $99 ticket spans $74.25 to $148.50. A buyer is shown `serviceBuyerPrice`, which
+ * adds the fee to each end. `null` when the listing carries no ticket price.
  */
 export function pipelineTicketSpan(
 	item: Pick<ServiceItem, "ticketPrice" | "tieredIntensity" | "currency">,

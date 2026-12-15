@@ -1,22 +1,75 @@
 # Finance Model: Fees, Payouts & Wallet Architecture
 
-> **✅ Resolved (2026-07-12):** the platform service fee is **5%** — this is now canonical. `investor-summary.md` has been corrected from its
-> former 10% figure to match. The escrow engine already operationalizes 5% —
-> `security.platform_params` `platform_fee_bp = 500` (migration `0305`), applied on escrow release
-> by `finance.fn_release_ticket_escrow`. Decision logged in the root `CLAUDE.md` "Resolved
-> Decisions" table. **Stripe processing costs are absorbed by Projective** (ruled 2026-11-23,
-> Decision #531 (A), replacing the 2026-07-12 pass-through): they are never charged to a payer or a
-> payee, and never folded into the 5%. No processing contribution is offered at checkout.
+> **✅ Canonical since 2026-12-15 (Decision #764, "Model 1B-A"):** the seller pays a **stage
+> commission of 12%, then 10%, then 8%** of what one client releases to them, and the client pays a
+> **3.5% service fee**, at most £50 a stage and always inside the price they are shown. It replaces
+> the flat 5% of 2026-07-12. Products pay a flat **8%**. The dials are `security.platform_params`
+> rows (`platform_fee_tiers`, `client_fee_bp` and the others in §13), applied by the `finance.*`
+> functions §1.1 names and mirrored by `packages/types/finance/fee.ts`. **Stripe processing costs are
+> absorbed by Projective** (ruled 2026-11-23, Decision #531 (A)): they are never charged to a payer or
+> a payee by payment method. No processing contribution is offered at checkout.
+>
+> **Every fee truncates to the minor unit, never rounds** (§16.4). Figures below are GBP; the other
+> currencies are in §13.
 
 ---
 
 ## 1. Revenue Streams (Phase 2+)
 
-### 1.1 Project Service Fee
+### 1.1 Stage Commission & Client Service Fee
 
-- **Standard Service Fee:** 5%, applied to each project stage upon escrow release. Projective pays
-  Stripe's processing costs out of it (Decision #531 (A)).
-- Split between platform operations, escrow management, and dispute mediation infrastructure.
+Two charges on one stage price (Decision #764). The seller pays a commission out of what is released to
+them; the client pays a service fee on top of the price, inside the total they are shown.
+
+**The seller's stage commission** is charged in marginal brackets on what one client has already
+released to one seller, in one currency:
+
+| What this client has already released to this seller | Commission on the part in this bracket |
+| :--------------------------------------------------- | :------------------------------------- |
+| Up to £1,000                                         | **12%**                                |
+| £1,000 to £4,000                                     | **10%**                                |
+| Above £4,000                                         | **8%**                                 |
+
+- **Who the pair is.** The client is the paying business, or the person when no business pays. The
+  seller is the escrow's payee, a person or a team. Each currency has its own running total
+  (`finance.client_seller_totals`).
+- **When it is charged.** Once, at release, on the share released, before any team split. A hold takes
+  nothing, and a refund never moves the running total; a ruling that takes released money back takes it
+  out of the total too (§7). A share that crosses a bracket is split at the boundary: the parts are
+  added first and truncated once. Two releases of one pair follow each other, so neither starts from a
+  stale total.
+- **Minimum £1** on a released share (`min_platform_fee_minor`), never more than the share itself. It
+  acts below £8.34 in the first bracket, £10 in the second and £12.50 in the third.
+- **Examples.** A £1,050 stage, first with this client, pays £125.00 (12% of £1,000 and 10% of £50).
+  12% of £10.50 is £1.26. 10% of £10.55 is £1.05, never £1.06. A £5 stage pays the £1 minimum.
+- **A negotiated rate** (`finance.negotiated_rates`, §16.4) replaces the brackets **and** the minimum for
+  that payer: one flat rate, on every seller they pay.
+- **It never depends on Standing or on a plan** (§16.3, §16.4). It falls only with what one client has
+  paid one seller, or by contract.
+
+**The client's service fee** is **3.5%** of the stage price, truncated, and **at most £50 per escrow**
+(`client_fee_bp`, `client_fee_cap_minor`). The cap starts to act above £1,428.
+
+- **One escrow** is one stage of one ticket, one milestone, one paid revision, one seat, one sitting of a
+  block, or one paid discovery call. Each is capped on its own, so a purchase over several pays the sum
+  of their fees, never the fee on their sum.
+- **Held, then earned.** It is debited in the same hold as the price (`finance.escrows.client_fee_cents`;
+  the whole hold is `hold_total_cents`: price + deadline bonus + service fee) and earned as the escrow is
+  released: all of it on a full release, its share, truncated, on a split, nothing on a refund. The part
+  not earned goes back to the payer at once as a `service_fee_refund` credit.
+- **Always inside the price.** Every price shown to a buyer is the total with the service fee in it, and
+  the fee is broken out beside it (DMCC Act 2024 s.230). A seller sees the price, the commission and what
+  they receive.
+- **Never on a deadline bonus** (§13), which carries no commission either, and **never on a product**
+  (§1.2).
+- A negotiated rate does not change it.
+
+**The lowest stage price is £5** (`min_stage_price_minor`): no stage, sitting, seat, paid revision or paid
+call is funded below it (`below_minimum`).
+
+Projective pays Stripe's processing costs out of these two fees (Decision #531 (A)), and they carry
+platform operations, escrow management and the dispute infrastructure.
+
 - **No paywall on freelancer _execution_ volume** — how much work a freelancer may hold concurrently
   is governed by the Workload Intensity ($W_i$) caps described in `PRODUCT_SPEC.md`, never by
   subscription tier. **Distribution** (outbound proposals) and **marketplace footprint** (live
@@ -33,30 +86,26 @@
 
 ### 1.2 Marketplace Commissions
 
-- Digital asset sales (templates, codebases, design assets): **8–20%** commission.
-- Base rate (8%) is comparable to Etsy; the 20% tier applies to listings using internal "Search
-  Boosts" or promoted placement. **Planned** (Decision #337, ruling M1): the 20% tier waits for
-  boosts; until then every sale pays its seller's rung rate below. Promoted placements now exist,
-  plan-allocated (§1.4, Decision #454); whether they start this tier is open (#454 FLAG (a)), and
-  until ruled they do not.
-- **The base rate tapers with earned Standing, never with the plan** (§16.3):
+- Digital asset sales (templates, codebases, design assets): **8% flat**, at every Standing rung and on
+  every plan (Decision #764), comparable to Etsy. The **minimum is £1 per order line**
+  (`min_platform_fee_minor`), never more than the sale itself. 8% of £10.55 is £0.84, so that sale pays
+  £1.00.
+- **Standing never changes it.** Decision #764 ended the taper (8% to 6.5%). A rung earns faster
+  clearing and Promoted placements instead (§16.3). `finance.standing_commission_tiers` keeps one row a
+  rung, every one of them 8%.
+- **The 20% boost tier is Planned** (Decision #337, ruling M1): it waits for paid Search Boosts.
+  Promoted placements exist, allotted by a plan or earned by Standing (§1.4, Decisions #454, #764);
+  whether they start this tier is open (#454 FLAG (a)), and until ruled they do not.
 
-  | Standing rung          | L1 New | L2 Established | L3 Trusted | L4 Expert | L5 Elite |
-  | :--------------------- | :----- | :------------- | :--------- | :-------- | :------- |
-  | Marketplace commission | 8%     | 8%             | 7.5%       | 7%        | 6.5%     |
-
-  Letting the best sellers pay the least is the single strongest retention mechanic available, and
-  it costs nothing on sellers who would have churned anyway. It is **not purchasable** — see §16.3.
-
-- **Who pays it** (Decision #337, ruling M1): the **seller**, on every product sale, at their
-  Standing rung's rate. Decision #187's payer-rate rule (§16.4) is scoped to escrow fees, so a
-  product sale is charged this commission, never the 5% service fee, and the buyer's own rate or
+- **Who pays it** (Decision #337, ruling M1): the **seller**, on every product sale. Decision #187's
+  payer-rate rule (§16.4) is scoped to escrow fees, so a product sale is charged this commission, never
+  the stage commission; the buyer pays no service fee on it, and the buyer's own rate or
   contract never changes it. It is taken on what the buyer paid for the line (after any
   seller-funded promo; a platform-funded promo is the platform's cost, so the commission is on the
   line before it, Decision #485 (a)),
   truncated (§16.4), and deducted from the seller's credit; each order line records the rate and the
-  amount. A basket holding two sellers' products charges each their own rate. An Agency may hold a
-  contract commission instead of its rung's rate (§16.4). The seller's wallet shows the rate their
+  amount. An Agency may hold a contract commission instead, which also replaces the £1 minimum
+  (§16.4). The seller's wallet shows the rate their
   next sale is charged and what the last twelve months of sales paid.
 
 ### 1.3 Subscription Tiers (Phase 3+)
@@ -85,9 +134,9 @@ owner's price list of 2026-10-30). Every figure is GBP. A plan's prices are stor
 × interval (`finance.plan_prices`), and an unpriced plan shows "Price coming soon" with no purchase
 control. An annual plan bills each seat over its included number at 12 × the monthly seat price,
 prorated from the day it is added, with no annual discount. Agency and Enterprise are two plans with
-one price, so `org.employee_scale` no longer keys an enterprise's price. The service fee is the same
-on every plan: no plan buys a lower fee, and an Agency or Enterprise contract may agree a rate only
-through `finance.negotiated_rates` (§16.4). A plan is bought through Stripe Billing Checkout by
+one price, so `org.employee_scale` no longer keys an enterprise's price. The stage commission and the
+client's service fee are the same on every plan: no plan buys a lower fee, and an Agency or Enterprise
+contract may agree a rate only through `finance.negotiated_rates` (§16.4). A plan is bought through Stripe Billing Checkout by
 card, as recurring platform revenue — never a wallet debit. A personal plan is bought by its user;
 a team or business plan by its owner or an admin the owner granted `manage_billing` (Decisions #230
 (d), #618 (5)); an enterprise plan by its owner. A downgrade takes effect at the end of the paid period. A plan is kept while its
@@ -116,6 +165,15 @@ adding seats requires the subscription, the same draft-first pattern used everyw
 
 ### 1.4 Financial Services & Visibility
 
+- **Card minimum: £20** (`min_card_payment_minor`, Decision #764). The processor's fixed fee takes too
+  much of a smaller payment. A purchase below it charges the card £20, and the part the purchase does not
+  need stays in the buyer's wallet (`finance.inbound_payments.topup_remainder_cents`). A top-up or a
+  standing deposit below it is refused. It is judged in the currency the card is charged in. Paying from a
+  wallet has no minimum.
+- **Pay by Bank is offered first from £250, or €290** (`bank_first_minor`, Decision #764), on a checkout
+  that can take it. It settles in GBP and EUR only, so no other currency offers it first. This is the order
+  the choices are shown in, never a surcharge: the card stays available at the same price (Decision #531
+  (A)).
 - **The "Income Smoother":** nominal micro-fee (~0.5%) for an AI-managed wallet that smooths payout
   consistency across high/low earning cycles. **Planned** (Decision #337, ruling M6): it needs a
   `PRODUCT_SPEC.md` entry before its engine is built, and its control stays locked until then (§13).
@@ -123,10 +181,11 @@ adding seats requires the subscription, the same draft-first pattern used everyw
   (Decision #337, ruling P3): the fee stays unset until it is priced.
 - **Search Boosts — promoted placements:** paid visibility on Explore as a separately labelled
   "Promoted" slot, never rank (Decision #454, PRODUCT_SPEC §Dynamic Search & Availability Boost).
-  **Built** for a seller's services and products as a plan entitlement (`promoted_placement`, §16.7)
-  while plans cannot be bought; a per-slot price, and promotion of profiles or in hiring suggestions,
+  **Built** for a seller's services and products, allotted two ways: by a plan
+  (`promoted_placement`), and earned by Standing (Decision #764; both in §16.7). A per-slot price, and
+  promotion of profiles or in hiring suggestions,
   are **not set**. Whether a promoted listing's sales take the 20% tier of §1.2 is open (#454
-  FLAG (a)); until ruled, every sale pays its seller's rung rate.
+  FLAG (a)); until ruled, every sale pays the 8% of §1.2.
 
 ### 1.5 Entity Limits (The Scale Ladder)
 
@@ -135,6 +194,22 @@ adding seats requires the subscription, the same draft-first pattern used everyw
 - Active project volume per Business without an upgrade.
 
 Concrete magnitudes for all three now live in §16.1 and in `finance.plan_entitlements`.
+
+### 1.6 Medium GMV Hiring Gates
+
+Payroll follows paid stage value, never the other way round (Decision #764). **GMV** here is what
+clients actually pay for stages in a month. Each gate must hold for **3 consecutive months** before
+the payroll it covers is committed:
+
+| GMV a month, 3 months in a row | Payroll it allows     |
+| :----------------------------- | :-------------------- |
+| **£67,000**                    | Up to £3,500 a month  |
+| **£100,000**                   | Up to £7,000 a month  |
+
+One month below the gate starts the count again. The figures come from the approved pricing simulation
+(`pricing-simulation-2026-12.xlsx`, sheet "Hiring gate"): the strictest case it ran, a mature client mix
+at £700 paid per earning seller a month, with £1,000 a month to spare. They assume the planned cost cuts
+are made; without them the second gate is £116,000.
 
 ---
 
@@ -151,8 +226,8 @@ Concrete magnitudes for all three now live in §16.1 and in `finance.plan_entitl
 > holds escrow for an **assigned** stage's tickets (spending-limit checked, isolated to the stage)
 > and moves it `assigned → in_progress`, emitting a "stage funded" notification via
 > `comms.fn_notify`. `projects.approve_stage` is the "Approve" trigger above — it releases the
-> stage's held escrow with the 5% fee and team smart-splits, marking the stage `paid`. Both are
-> `SECURITY DEFINER` wrappers over the `finance.*` engine (migrations `0009`, `0305`).
+> stage's held escrow less the stage commission (§1.1), with team smart-splits, marking the stage
+> `paid`. Both are `SECURITY DEFINER` wrappers over the `finance.*` engine (migrations `0009`, `0305`).
 
 ## 3. The "Fair Exit" Logic — 25/50/75 Splits
 
@@ -165,7 +240,10 @@ current time against `stage.deadline`:
   freelancer is compensated for time invested.
 - **> 75% of stage duration (or final submission):** Full payout to freelancer.
 
-**Worked example:** a £1,000 stage cancelled at 40% duration triggers an automatic £500/£500 split.
+**Worked example:** a £1,000 stage, the first between this client and this freelancer, is cancelled at
+40% duration. The client had paid £1,035.00 (the price and a £35.00 service fee). The price splits
+£500/£500. The freelancer receives £440.00, £500 less the 12% commission of £60.00. The client gets back
+£517.50: the other £500 and half of the service fee.
 
 **The ruling (Decision #338, ruling P1): B now, A once deadlines are reliable.** The server derives
 the tier above from elapsed time, and it is a **floor**: the cancelling client may only raise it,
@@ -185,10 +263,12 @@ on its claimed work. Built (PM-WP4a; Decisions #594, #602): below.
 > submissions. A submission awaiting review counts as the "final submission" and earns 100%; a draft
 > never counts. The reviewer picks a tier from `{0, 25, 50, 75, 100}` and each ticket settles at the
 > higher of that tier and its floor, through `finance.fn_fair_exit_release` (a refund through
-> `finance.fn_refund_ticket_escrow` at 0%): the fee only on the earned share, net of the 5%,
-> team-split-aware, the unearned remainder back fee-free as `fair_exit_refund`, and a held deadline
-> bonus back fee-free (`finance.tg_escrow_bonus_exit`). A prepaid ticket nobody claimed comes back
-> whole at once, with no window.
+> `finance.fn_refund_ticket_escrow` at 0%): the stage commission only on the earned share (§1.1),
+> team-split-aware, the unearned remainder back as `fair_exit_refund`, the same proportion of the
+> client's service fee back as `service_fee_refund` (`finance.tg_escrow_client_fee_exit`), and a held
+> deadline bonus back whole (`finance.tg_escrow_bonus_exit`). Ending a stage early is not an approval, so
+> what it releases always clears in 7 days (§7). A prepaid ticket nobody claimed comes back whole at
+> once, service fee included, with no window.
 >
 > **In the product (Decision #198):** the reviewer ends a stage from the Submissions explorer
 > (**End Stage (Fair Exit)**), or one ticket from its menu (**End this ticket**), after reading a
@@ -221,19 +301,22 @@ to pay more ends the ticket under its own Fair Exit first.
   or refunding one sitting moves exactly what it held. A per-hour Group Session seat is the sum over
   the listing's sittings, one escrow per seat. The rule is one function in each layer
   (`projects.fn_sitting_price`, `sittingPriceMinor`). The buyer never pays above the stated rate,
-  and the seller gives up less than one minor unit a sitting. A rate too low to price a sitting
-  above zero is refused at booking (PS501), and so, at checkout, is a per-hour listing that states no
-  session length.
+  and the seller gives up less than one minor unit a sitting. A sitting priced below £5 is refused
+  (`below_minimum`, §1.1), a rate too low to price one above zero is refused at booking (PS501), and so,
+  at checkout, is a per-hour listing that states no session length. Each sitting carries its own service
+  fee, capped on its own.
 - **Client cancels inside the notice** (`session_cancel_notice_hours`, **24 h**): the sitting's
   money is **forfeit to the freelancer in full** (100%) — as built (`cancel_cohort_membership`,
   Decision #171) and ruled (Decision #343, ruling C2 (a)). The freelancer may refund a forfeit
-  voluntarily, in full (Decision #337, ruling M8; FBP DB21): the attendee gets the whole price back,
-  the fee included, taken from the provider's money still clearing first and then their wallet
-  (`finance.refund_session_forfeit`, offered on the session's sidebar).
+  voluntarily, in full (Decision #337, ruling M8; FBP DB21): the attendee gets back everything they
+  paid, the commission and their service fee included, taken from the provider's money still clearing
+  first and then their wallet (`finance.refund_session_forfeit`, offered on the session's sidebar). The
+  pair's released total comes down by it, so a payment given back buys nobody a lower commission.
 - **Freelancer cancels:** client is issued a 100% refund for all remaining sessions.
-- **Completed sessions:** paid in full to the freelancer once logged with presence, after a **24 h
-  review window** (`session_payout_hours`, in which a no-show can be claimed) and then the standard
-  7-day **pending** window (§7) — two steps, named apart (Decision #343, ruling C2 (c)): a session's
+- **Completed sessions:** paid in full to the freelancer, less the stage commission, once logged with
+  presence, after a **24 h review window** (`session_payout_hours`, in which a no-show can be claimed)
+  and then the standard 7-day **pending** window (§7), at every Standing rung, because a timer releases
+  it — two steps, named apart (Decision #343, ruling C2 (c)): a session's
   funding line and tag, the provider's Sessions list and the wallet's pending row say "review window"
   and "Pending". A sitting with **no presence data** is held for
   review, never released on negative consent (ruling C5 (a)): the attendee is asked once when the
@@ -254,15 +337,17 @@ to pay more ends the ticket under its own Fair Exit first.
   a seat-holder who did not vote for a carried host-proposed move may leave until its new start. The
   seat's escrow splits by `finance.fn_split_seat_escrow` at the provider's share of the sittings
   already held (`projects.fn_dissent_exit_bp`: held ÷ all, in basis points, floored): the provider is
-  paid that share net of the 5% fee, and the payer is refunded the rest.
+  paid that share net of the stage commission on it, and the payer is refunded the rest with the same
+  proportion of their service fee.
 - **Paid discovery calls** (Decision #343, ruling C1, Option C). A paid call is a checkout line
   (`discovery_call`) priced at the rule its start falls in (Decision #408), in the host's fee
   currency; a buyer paying from another currency converts at the order, as for any line. Paying holds
   ONE escrow on the host's hidden _Consultations_ engagement on the session rail (Decision #211), and
   only then is the request written. A decline, an expiry or a withdrawal before it is accepted refunds
   it in full, recorded on the order line. Once accepted it is a 1-on-1 sitting: released 24 hours after
-  the call at the 5% fee, and cancelled, refunded on a host no-show or disputed under the session's own
-  rules above. Paid calls need a payout-ready host (§10), checked when they are switched on and again
+  the call less the stage commission, and cancelled, refunded on a host no-show or disputed under the
+  session's own rules above. It carries the client's service fee and the £5 minimum like any stage
+  (§1.1). Paid calls need a payout-ready host (§10), checked when they are switched on and again
   at every booking.
 
 ### Maintenance-Based (Run/Test)
@@ -321,8 +406,8 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 - **Business Wallets:** corporate budgeting container — e.g. a company deposits £50,000 and
   allocates it across 20 projects without repeated card charges.
 - **Hidden system wallets** (invisible to users): the **Escrow Pool** (transient stage-lock holding
-  area), the **Fee Collection Account** (routes the service fee + marketplace commissions), and the
-  **Dispute Lockbox** (holds contested funds).
+  area), the **Fee Collection Account** (the stage commission, the client's service fee and the product
+  commission), and the **Dispute Lockbox** (holds contested funds).
 
 > **The ledger model is ruled** (Decision #337, ruling M2: A now, B before scale) **and both halves
 > are built.** Balances stay a per-wallet single-entry ledger with materialised balances (§7); the
@@ -337,7 +422,7 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > entry whose debits equal its credits per currency, in the transaction that moves it: the
 > primitives post their wallet leg and its counterpart (`finance.fn_journal_contra` places every
 > ledger reason), and every door that moves money without a wallet leg posts that leg itself (an
-> escrow's fee, a transfer leaving the platform's Stripe balance, a lost chargeback, a refund's
+> escrow's fees, a transfer leaving the platform's Stripe balance, a lost chargeback, a refund's
 > uncovered part, an order's commission and tax). An entry that does not balance is refused at
 > commit. Nothing reads a balance from the journal: `finance.v_journal_ties` ties it to the books
 > every night (`finance.fn_check_journal`, scope `finance.journal`) and on `/admin/ledger`'s Journal
@@ -352,10 +437,10 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > | `receivable_on_account` | asset (Dr)    | what a business owes on account: an on-account credit until its invoice is paid                            |
 > | `connected_in_transit`  | liability (Cr)| a withdrawal debited from its wallet whose transfer has not yet left the platform's balance                |
 > | `wallet_liability`      | liability (Cr)| what the platform owes each wallet; its subledger by wallet equals every `balance_cents`                  |
-> | `escrow_liability`      | liability (Cr)| the Escrow Pool: every escrow held, reserved or disputed, with its deadline bonus still held               |
+> | `escrow_liability`      | liability (Cr)| the Escrow Pool: every escrow held, reserved or disputed, with the client's service fee and any deadline bonus still held |
 > | `pending_liability`     | liability (Cr)| earned money in the pending window, subledger by wallet; the Dispute Lockbox is its `on_hold` rows (a state, not an account) |
 > | `tax_payable`           | liability (Cr)| tax checkout collected for the platform to remit (Decision #490)                                           |
-> | `fee_revenue`           | revenue (Cr)  | the Fee Collection Account: stage-completion fees and marketplace commission kept                         |
+> | `fee_revenue`           | revenue (Cr)  | the Fee Collection Account: the stage commission, the earned part of each client service fee, and the product commission |
 > | `fx_spread_revenue`     | revenue (Cr)  | the disclosed FX margin (Decision #435)                                                                     |
 > | `subscription_revenue`  | revenue (Cr)  | a plan's paid subscription invoices: the platform's own revenue (SBP S4, Decision #618 (2))              |
 > | `stripe_fees`           | expense (Dr)  | Stripe's own fees: in the chart, posted by nothing, because the ledger never holds them (MR5 reads them)   |
@@ -373,9 +458,10 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 
 1. **Escrowed / Locked** (`locked`): held by the platform until a trigger/approval is met
    (`finance.escrows.status ∈ {held, funded}`).
-2. **Pending — 7-day safety window** (`pending`): released from escrow but held for final review.
-   Window length = `security.platform_params.pending_release_days` (**7 days**). Modelled by
-   `finance.pending_releases` (`available_at = released_at + 7d`). A session sitting reaches it
+2. **Pending — the safety window** (`pending`): released from escrow but held for final review.
+   Window length = `security.platform_params.pending_release_days` (**7 days**), or fewer days for a
+   Trusted, Expert or Elite seller when the client pressed Approve (the table below). Modelled by
+   `finance.pending_releases` (`available_at = released_at` + the window). A session sitting reaches it
    after its 24 h review window (§4).
 3. **Available** (`available`): withdrawable to the user's bank via Stripe Connect — the
    materialised `finance.wallets.balance_cents`.
@@ -383,10 +469,34 @@ Projective uses a tiered ledger, not a single monolithic wallet:
    (`finance.escrows.status = 'disputed'`; `finance-model.md` §6 Dispute Lockbox).
 
 ```text
-[Stage Funded] -> [Escrowed/Locked] -> [Trigger/Approval] -> [7-Day Pending Window] -> [Available Balance]
+[Stage Funded] -> [Escrowed/Locked] -> [Trigger/Approval] -> [Pending Window, 7 days] -> [Available Balance]
                         │                                              │
                         └──────────────► [On hold / Dispute Lockbox] ◄─┘   (dispute raised)
 ```
+
+**How long money clears** (Decision #764). A stage the client **explicitly approves** clears in the days
+the seller's Standing has earned (`org.standing_levels.clearing_days`, read by `finance.fn_clearing_days`):
+
+| Standing rung                          | L1 New | L2 Established | L3 Trusted | L4 Expert | L5 Elite |
+| :------------------------------------- | :----- | :------------- | :--------- | :-------- | :------- |
+| Days to clear after the client's Approve | 7      | 7              | 5          | 4         | 3        |
+| Days to clear after anything else      | 7      | 7              | 7          | 7         | 7        |
+
+- **An explicit Approve** is the client side pressing it: approving a stage (`projects.approve_stage`),
+  accepting a submission (`projects.review_submission`), completing a ticket's current stage
+  (`projects.force_complete_stage`) or completing a ticket (`projects.complete_ticket`).
+- **Everything else stays at 7 days**, whatever the rung: the 14-day automatic approval, a session's timed
+  payout, every sweep, a dispute ruling or an agreed offer, a Fair Exit, and a product sale.
+- A rung never lengthens the window: the days are capped at `pending_release_days`. A team's release uses
+  the team's own Standing, and every member's share of it clears on the same day.
+
+> **What the shorter window costs.** Money that has cleared is never clawed back, so a dispute or a
+> chargeback that lands after it clears is the platform's loss. Clearing in 5, 4 or 3 days adds about
+> **£341 a month** of chargeback exposure at the Large scenario. If the owner wants no extra exposure, the
+> fallback is to drop the clearing reduction (every rung at 7) and keep the earned placements (§16.3).
+>
+> ⚖️ **Open:** the payments solicitor must check whether clearing days that vary by Standing affect the
+> FCA / escrow boundary (§9) before this is relied on in production.
 
 > **Balances are a projection, not a stored total.** The three/four-state figure is derived from the
 > ledger + `finance.escrows` + `finance.pending_releases`. ⚠️ **Implementation reality:** the
@@ -396,8 +506,8 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > additive (`20260723094000`). **The pending window is enforced (Decision #191):** an escrow release —
 > and each team share, finder fee and vault cut of one — a fair-exit or seat payout, and a **product
 > sale** write a `finance.pending_releases` row instead of crediting the wallet; an hourly sweep
-> (`finance.fn_mature_pending_releases`) credits Available, with its ledger line, once
-> `pending_release_days` have passed. `balance_cents` is therefore Available only, and pending money
+> (`finance.fn_mature_pending_releases`) credits Available, with its ledger line, once the row's window
+> has passed. `balance_cents` is therefore Available only, and pending money
 > can be **neither withdrawn nor spent** on the platform until it clears. **Top-ups are not held**:
 > a card payment is the payer's own money and is spent from the wallet the moment it settles
 > (PRODUCT_SPEC §5); refunds, transfers and returned payouts are immediate too.
@@ -413,7 +523,7 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > is left is a platform loss (`unrecovered_cents`). A frozen row the recovery does not empty clears
 > again at its own date. A won dispute returns each row to `pending` with its original
 > `available_at`, and a row whose date has passed matures on the next sweep. It reaches only money
-> still inside the 7 days — money that has cleared is never clawed back. Only rows in the
+> still inside its window — money that has cleared is never clawed back. Only rows in the
 > dispute's currency freeze, so a payment converted at checkout is recovered from the payer as
 > before. The published line: _"Money that has cleared is yours; money still clearing can be held
 > while a payment dispute is open."_ Each person whose money freezes, clears again or is taken back
@@ -423,14 +533,18 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > dispute a stage's released money while it still clears: the dispute freezes every clearing row the
 > release wrote (the freelancer's, or each team share, finder fee and vault cut) until it settles. A
 > release ruling returns them to clearing at their own dates. A refund or a split recomputes the
-> freelancer's due with Fair Exit's arithmetic (§3: the share floored, the 5% fee on the share only)
-> and takes the rest back from the frozen rows in proportion to what each still holds, floored, the
-> remainder from the rows taken last (no ledger line: that money never cleared). The client gets back
-> what was taken plus the fee on the share no longer earned (`escrow_refund`; the dispute's
-> `settlement.fee_returned_minor`, netted from the escrow fees in the conservation identity). An
+> freelancer's due with Fair Exit's arithmetic (§3: the share floored, the commission worked out again on
+> that share from where the release started in the brackets, never above what was charged;
+> `finance.fn_return_released_share`) and takes the rest back from the frozen rows in proportion to what
+> each still holds, floored, the remainder from the rows taken last (no ledger line: that money never
+> cleared). The client gets back what was taken plus the commission on the share no longer earned
+> (`escrow_refund`; the dispute's `settlement.fee_returned_minor`, netted from the escrow fees in the
+> conservation identity), and their own service fee on it (`service_fee_refund`). The pair's released
+> total comes down by the share taken back. An
 > agreed offer settles the same way. Money that has cleared is still never clawed back.
 
-**Worked example — £1,000 stage approval with a 10% team vault cut:**
+**Worked example — £1,000 stage approval with a 10% team vault cut, the team's first stage with this
+client:**
 
 ```json
 {
@@ -446,31 +560,34 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 }
 ```
 
-Breakdown: System Fee (5%) → £50 to the Fee Collection Account; Team Vault (10%) → £95; Freelancer
-(85%) → £855 to their Personal Wallet.
+Breakdown: the stage commission (12%) → £120.00 to the Fee Collection Account, which leaves £880.00; the
+Team Vault (10%) → £88.00; member A (90%) → £792.00 to their Personal Wallet. The client paid £1,035.00:
+the £1,000.00 price and a £35.00 service fee, which the Fee Collection Account keeps on this full
+release. The same stage after £4,000 already released would pay 8%, £80.00.
 
 ## 8. Financial Edge Cases
 
 - **Unclaimed prepaid escrow (Decision #428):** a ticket escrow held with nobody to pay waits
   **120 hours (5 days)** on a productised service and **168 hours (7 days)** on a client project for a
-  claim, then returns whole to the payer's wallet (no fee; the refund is a wallet credit, so the money
-  stays on the platform). Tunable as `prepaid_service_ttl_hours` / `prepaid_project_ttl_hours`
+  claim, then returns whole to the payer's wallet, service fee included (the refund is a wallet credit,
+  so the money stays on the platform). Tunable as `prepaid_service_ttl_hours` / `prepaid_project_ttl_hours`
   (`security.platform_params`); swept every 15 minutes. The rule is PRODUCT_SPEC §Escrow Lifecycle for
   Tickets.
 - **Prepaid later stages (Decision #430):** a later ticket stage bought ahead is debited from the
   payer's wallet at purchase into a `reserved` escrow at that stage's own price, which it keeps if
-  the price changes before the ticket arrives (Decision #556 (c)), with **no fee and no refund
-  window** while it waits. The 5% stage-completion fee is taken at release only, exactly as for
-  any held stage, so prepaying changes neither the fee nor when it is charged. Its window (above)
+  the price changes before the ticket arrives (Decision #556 (c)), with **no refund
+  window** while it waits. The service fee is held with it, as for any hold, and the stage commission is
+  taken at release only, so prepaying changes neither fee nor when it is earned. Its window (above)
   starts only when the ticket reaches the stage and nobody is there to pay. Every refund of a
-  reservation is whole and fee-free, to the payer's wallet. A business selection counts once against
+  reservation is whole, service fee included, to the payer's wallet. A business selection counts once against
   the member's envelope and the approval threshold, as one spend. The rule is PRODUCT_SPEC §Escrow
   Lifecycle for Tickets.
 - **Stale Project (Ghosting):** if the client never approves or disputes a submission, a 14-day
   auto-approve timer triggers the standard payout flow automatically, with notices to the client at
   7 and 13 days (Decision #337, ruling P3; built, Decision #599). The clock starts when the
   submission is sent (`submission_auto_approve_days` 14, `submission_reminder_days` [7, 13]); the
-  release takes the 5% fee and opens the 7-day pending window like any acceptance, and a deadline
+  release takes the stage commission and always opens the full 7-day pending window, because nobody
+  pressed Approve (§7), and a deadline
   bonus is judged by when the submission was sent (Decision #468). An escrow under an open dispute
   waits for the dispute.
 - **Insufficient Funds (Maintenance stages)** — **Planned** (Decision #337, ruling P3): 3 days
@@ -547,7 +664,7 @@ office GB; registrations GB, IE OSS non-Union and US WA).
   details returns a fresh session, so the tax is recomputed when they change.
 - **At commit.** `finance.place_wallet_order` takes the tax from the recorded calculation, never from
   its caller: the order and each taxed line carry it (`tax_minor`), with the jurisdiction, the
-  calculation and the buyer's VAT ID on the order; the buyer is debited net + tax; no seller is
+  calculation and the buyer's VAT ID on the order; the buyer is debited net + service fee + tax; no seller is
   credited any of it. A line paid a different amount than it was calculated on, a used or foreign
   calculation, or none, refuses the order (`price_changed`) before it commits. On account, the credit
   and the invoice include the tax.
@@ -581,13 +698,15 @@ the registrations and whether a business payer's reverse charge applies (FOUNDER
 and the Stripe product tax code the fees take (`platform_fee_tax_code`) is theirs to choose: it is
 seeded unset, and while it is unset nothing is calculated.
 
-- **Tax-inclusive (#626 (A)).** The 5% stage-completion fee and a product line's commission are the
-  figures they always were. Where Projective must charge tax on one, the tax is a part of it, so no
+- **Tax-inclusive (#626 (A)).** The stage commission and a product line's commission are the
+  figures §1.1 and §1.2 give. Where Projective must charge tax on one, the tax is a part of it, so no
   payout, payout preview, checkout line or landing claim changes, and Projective keeps less (at a 20%
   rate a £5 fee holds £0.83 of tax and nets £4.17).
-- **Whose fee.** The customer of a stage fee is the payee (the person, or the team), of a commission
-  the product's seller. `buyer_added` is declared on `finance.orders.platform_fee_mode` but no door
-  writes it, so every fee today is charged to the payee or seller.
+- **Whose fee.** The customer of a stage commission is the payee (the person, or the team), of a product
+  commission the product's seller. `buyer_added` is declared on `finance.orders.platform_fee_mode` but no
+  door writes it: the client's service fee is its own figure (`client_fee_minor`), not a fee mode.
+- **The client's service fee is not in this yet** (Decision #764). It is a supply Projective makes to the
+  client, and its VAT treatment is the accountant's open question, so no door requests tax on it.
 - **How it is recorded.** the money doors that earn a fee (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
 `fn_release_seat_escrow`, `fn_split_seat_escrow`, `place_wallet_order` for each product line) call
 `finance.fn_request_fee_tax` once, and the three that give a fee back (`fn_settle_ticket_dispute`,
@@ -752,7 +871,12 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   dialog) is converted between the payer's OWN wallets: their billing-currency wallet pays the
   quote's `from_minor` (`fx_conversion` principal + `fx_spread` margin), their wallet in the order's
   currency is credited exactly the order's figure (`fx_conversion`), and the order, the escrow and
-  every payout then run in the seller's currency, unchanged. The numbers:
+  every payout then run in the seller's currency, unchanged.
+  - **The conversion fee is 2.5%, and only a conversion is charged it** (Decision #764). A buyer may
+    always pay in the currency the work is priced in instead, from a card or a wallet in that currency:
+    nothing converts and there is no conversion fee. The choice is shown before the payer confirms.
+
+  The numbers:
   - **Billing currency** = the billing country's currency (`currencyForCountry`), when it is one of
     the nine settlement currencies (`settlement_currencies`, Decision #423), else GBP. Never the
     display preference (ruling M5 (b)).
@@ -762,13 +886,15 @@ The abstract intent ("price and be paid in your own currency; see prices in your
     (`finance.preview_fx_conversion`, which records nothing); the payer's press locks the quote at
     exactly the figure shown, in the same request as the charge, or refuses `price_changed` with the
     new figure for a second press (Decision #730). Money moves exactly as before.
-  - **Margin** = `fx_spread_bp`, a per-currency map (`{"default": 150}`, 1.5%); a quote takes the
-    higher of its two currencies' values, and the margin is disclosed before the payer confirms.
+  - **Margin** (the conversion fee) = `fx_spread_bp`, a per-currency map (`{"default": 250}`, 2.5%); a
+    quote takes the higher of its two currencies' values, and the margin is disclosed before the payer
+    confirms.
   - **Rounding** (Decision #187): principal = ⌊delivered × r_from × 10^e_from ÷ (r_to × 10^e_to)⌋ on
     the rates' ten decimal places; margin = ⌊principal × bp ÷ 10 000⌋; charge = principal + margin.
     `quoteConversionMinor` mirrors it exactly (pinned to the database's vectors).
   - **Refund** of converted escrow: its pro-rata share of what it cost the payer, ⌈refund × source ÷
-    escrow⌉, never above what was paid — a whole refund returns exactly the charge, margin included —
+    hold⌉, where the hold is the price, its deadline bonus and the service fee (`hold_total_cents`),
+    never above what was paid — a whole refund returns exactly the charge, margin included —
     credited to the wallet that paid, in the payer's currency (an `unwind` conversion). The platform
     carries any rate drift.
   - **Never converts**: an automatic hold (a claim, the Chain Reaction, the auto-fund queue) or a
@@ -781,12 +907,12 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   - **Rate**: the newest GBP-pivot rates, refused when older than `fx_rate_max_age_hours` (24) market
     hours: never on a stale rate. No quote is locked: the figure is priced as the conversion runs and
     must still equal the amount received the holder was shown, else it is refused (`rate_changed`).
-  - **Margin** = `fx_spread_bp` (the higher of the two currencies', `{"default": 150}`), paid by whoever
+  - **Margin** = `fx_spread_bp` (the higher of the two currencies', `{"default": 250}`), paid by whoever
     converts, out of the amount sent: margin = ⌊sent × bp ÷ (10 000 + bp)⌋, so it is never more than bp
     of what is converted (Decision #187).
   - **Received** = ⌊(sent − margin) × r_to × 10^e_to ÷ (r_from × 10^e_from)⌋, floored in the target's
     minor units; `ownConversionMinor` mirrors it exactly. Example: £100.00 at 1 GBP = 1.17 EUR sends
-    £1.47 margin and £98.53 at mid-market, and €115.28 arrives.
+    £2.43 margin and £97.57 at mid-market, and €114.15 arrives.
   - **Who**: the owner of a personal wallet; on a shared wallet a member who may `distribute`; a
     business passes the spend gate (active, KYB-verified, its envelope and approval threshold).
   - **Treasury**: money in each currency moves between the platform's Stripe balances only by an ops
@@ -815,9 +941,17 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   method; consecutive failures increment `failure_count` (drives dunning / auto-pause).
 - **Withdrawals** (`finance.begin_payout`, Decision #202): the wallet is debited, then a Stripe
   Transfer leaves for the owner's verified Connect account, which pays their bank on Stripe's schedule.
-  - **Minimum** (`security.platform_params.min_withdrawal_minor`, per currency in its minor units,
-    roughly £10 each, pending product sign-off): GBP · USD · EUR · CHF 10.00; CAD · SGD 15.00; AUD
-    20.00; JPY ¥2,000; INR ₹1,000; ZAR R200; NGN ₦20,000; AED 45.00; any other currency 1000 minor units.
+  - **Minimum: £50** (`security.platform_params.min_withdrawal_minor`, per currency in its minor units,
+    roughly £50 each, Decision #764): GBP 50.00; USD 65.00; EUR · CHF 60.00; CAD · SGD 90.00; AUD
+    100.00; JPY ¥10,000; INR ₹5,500; ZAR R1,200; NGN ₦100,000; AED 240.00; any other currency 5000 minor
+    units.
+  - **No withdrawal fee**, at any size or frequency (Decision #764).
+  - **No minimum when a person's account is closing** (Decision #764). Once a person has scheduled their
+    account's deletion (or their freelancer side's, for a freelancer wallet), that wallet may withdraw
+    its **whole** balance whatever its size (`finance.fn_wallet_closing`). A balance below the minimum
+    does not stop the closure being scheduled, but the erasure itself waits until the wallet is empty. It
+    covers **person wallets only**: a team's or a business's vault is never closed by a person, and its
+    last balance moves by a transfer (`finance.transfer_funds`).
   - **Destination:** a named payout method must be the owner's own and active; it is recorded on the
     payout. The Transfer always goes to the Connect account.
   - **Reversal** (`transfer.reversed`): the reversed part returns to the wallet (`payout_reversal`);
@@ -841,6 +975,37 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   `security.platform_params.instant_payout_fee_bp` to bypass the standard Stripe clearing window
   (§1.4) — **Planned** (ruling P3): the fee is unset (`null`) until priced, and a schedule cannot
   opt in.
+- **The fee and minimum dials** (Decision #764; §1). Each is a `security.platform_params` row, per
+  currency in its minor units, with a `default` for any currency it does not list. The table gives major
+  units, each about the GBP figure at the seeded reference rates, to two significant figures. INR, NGN
+  and AED are display-only (§11) and are listed for completeness.
+
+  | Currency | 12% up to (`platform_fee_tiers`) | 10% up to (`platform_fee_tiers`) | Smallest commission (`min_platform_fee_minor`) | Service fee cap (`client_fee_cap_minor`) | Lowest stage price (`min_stage_price_minor`) | Smallest card charge (`min_card_payment_minor`) |
+  | :------- | -------: | -------: | ----: | -----: | ----: | -----: |
+  | GBP      | 1,000    | 4,000    | 1.00  | 50.00  | 5.00  | 20.00  |
+  | USD      | 1,300    | 5,200    | 1.30  | 64.00  | 6.40  | 25.00  |
+  | EUR      | 1,200    | 4,800    | 1.20  | 59.00  | 5.90  | 23.00  |
+  | CHF      | 1,100    | 4,400    | 1.10  | 56.00  | 5.60  | 22.00  |
+  | CAD      | 1,700    | 6,800    | 1.70  | 87.00  | 8.70  | 35.00  |
+  | AUD      | 1,900    | 7,600    | 1.90  | 97.00  | 9.70  | 39.00  |
+  | SGD      | 1,700    | 6,800    | 1.70  | 85.00  | 8.50  | 34.00  |
+  | JPY      | 190,000  | 760,000  | 190   | 9,600  | 960   | 3,800  |
+  | ZAR      | 23,000   | 92,000   | 23.00 | 1,200.00 | 120.00 | 460.00 |
+  | INR      | 110,000  | 440,000  | 110.00 | 5,300.00 | 530.00 | 2,100.00 |
+  | NGN      | 2,000,000 | 8,000,000 | 2,000.00 | 99,000.00 | 9,900.00 | 40,000.00 |
+  | AED      | 4,700    | 18,800   | 4.70  | 230.00 | 23.00 | 93.00  |
+  | `default` (minor units) | — | — | 100 | 5,000 | 500 | 2,000 |
+
+  The dials that are one figure, or not per currency:
+
+  | Dial                    | Value                | What it sets                                                                                  |
+  | :---------------------- | :------------------- | :-------------------------------------------------------------------------------------------- |
+  | `platform_fee_tiers`    | 12% · 10% · 8%       | The commission brackets above. Above the second bound the rate is 8%                          |
+  | `platform_fee_bp`       | `1200` (12%)         | The first bracket's rate: what a surface quotes before it knows the client, and the flat rate in a currency `platform_fee_tiers` does not list |
+  | `client_fee_bp`         | `350` (3.5%)         | The client's service fee                                                                      |
+  | `bank_first_minor`      | GBP 250.00 · EUR 290.00 | The payment from which Pay by Bank is offered first (§1.4). No `default`                   |
+  | `earned_placement_days` | `7`                  | How long one earned Promoted placement runs (§16.7)                                           |
+
 - **Income Smoother** (`finance.income_smoothing`): buffers earning peaks and tops up troughs into a
   salary-like monthly figure. **Fee ~0.5%** (`income_smoother_fee_bp = 50`). **Eligibility gate:**
   `income_smoother_min_months = 3` months of earnings history **and** ≥
@@ -868,18 +1033,19 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   may offer a bonus for delivery by a stage's due date, on one-off and pipeline projects alike, of
   **+10%** of the ticket's price in that stage, floored to the minor unit (`deadline_bonus_bp =
   1000`, the starting dial; `DEADLINE_BONUS_RATE = 0.1` is pinned to it). A ticket on a project with
-  the bonus terms on, whose stage (else the ticket) has a due date, holds **price + bonus in one
-  hold**: one debit, one escrow row recording both, and every quote (stage funding, a ticket line, a
-  card lock, a conversion) and the payer's spend gate and approval count the whole hold.
+  the bonus terms on, whose stage (else the ticket) has a due date, holds **price + bonus + service fee
+  in one hold**: one debit, one escrow row recording all three, and every quote (stage funding, a ticket
+  line, a card lock, a conversion) and the payer's spend gate and approval count the whole hold. The
+  bonus carries no service fee and no commission (§1.1).
   - **Met** ⇔ the submission the release settles (the one approved, or the one still awaiting review
     when the whole stage is approved) was **sent before 00:00 UTC on the day after the due date**
     the escrow is judged against: that stage's own date, else the ticket's (#572 (a), (b)). The
     client's review time never counts. The date is fixed when the escrow is bound to its payee at
     the claim (#572 (c)); a ticket date cleared before the claim gives the bonus back at once.
-  - **Paid:** the payee is credited `amount + bonus − fee`, the 5% fee on the amount alone.
+  - **Paid:** the payee is credited `amount + bonus − commission`, the commission on the amount alone.
   - **Missed**, or **any other exit** (Fair Exit, a dispute ruling, a refund of the escrow — removal
     before work, the claim TTL, the prepaid sweep, a cancelled project): the payee gets what that
-    exit pays on the amount, and the bonus goes back to the payer at once, fee-free, as a
+    exit pays on the amount, and the bonus goes back to the payer at once, whole, as a
     `deadline_bonus_refund` credit.
   - A held bonus counts in the conservation identity's `held_escrows` until it is paid or refunded.
   - **A bought One-Off or Task** (Decision #468 (B), #582): the buyer may add the bonus at checkout
@@ -909,8 +1075,8 @@ payment, whatever its size. A held withdrawal moves nothing: no payout, no debit
 person is told when they can withdraw, and retrying after then withdraws. A held scheduled run is
 skipped, never counted against the schedule. The hold never touches `pending_release_days` or a
 release's clock, so it neither shortens nor lengthens the escrow holding period (PRD-F15). Released
-earnings already wait 7 days before they are Available, so in practice the hold bites only money
-that is Available at once: top-ups, refunds and transfers in.
+earnings already wait at least 3 days before they are Available (§7), as long as the hold itself, so in
+practice the hold bites only money that is Available at once: top-ups, refunds and transfers in.
 
 **The two-step reset hold** (Decision #612 (B); PRODUCT_SPEC §Authentication, a lost authenticator).
 After an operator resets a person's two-step verification, their withdrawals wait
@@ -993,7 +1159,7 @@ Governs shared wallets (Business / Team / Enterprise).
   - **Money dust → the Team Vault.** A release divides minor units: every cut is floored, and the
     leftover (under one minor unit per staked member) is credited to the vault with its cut
     (`finance.fn_team_split_plan`). The same inputs always give the same ledger, and member credits +
-    finder's fee + vault = the release less the platform fee, exactly.
+    finder's fee + vault = the release less the stage commission, exactly.
   - **Stake remainder → the largest absorber.** When a member leaves, their basis points are
     redistributed across the remaining (unheld) stakes by the team's split rule (confirmed by
     Decision #337, ruling M10 (b)) and the rounding remainder goes to the member absorbing the most
@@ -1009,8 +1175,9 @@ Governs shared wallets (Business / Team / Enterprise).
   Finance #4 (Business Invoicing & Intervaled Billing): per-payout lines consolidated into a
   `consolidated_monthly` invoice, issued on the business's `org.business_profiles.billing_day`
   (1–28, set through `finance.set_invoicing_terms`; the 1st when NULL) — Decision #168. One invoice
-  per currency, Projective as issuer, escrows selected by `released_at`; total = escrow + bonus +
-  tax (the fee is shown, already inside; the tax is the period's stored order tax, §9.1); **due 14 days after issue** (`invoice_due_days`);
+  per currency, Projective as issuer, escrows selected by `released_at`; total = escrow (the share
+  released, after anything a ruling took back) + bonus + service fee (the part earned) +
+  tax (the seller's commission is shown, already inside; the tax is the period's stored order tax, §9.1); **due 14 days after issue** (`invoice_due_days`);
   idempotent per business, period and currency. Run daily by `finance.fn_run_billing_cycle` (pg_cron
   02:20 UTC), which also marks overdue invoices — Decision #172.
 - **Paying on account** (Decision #172): `finance.place_on_account_order` credits the business
@@ -1030,8 +1197,8 @@ Governs shared wallets (Business / Team / Enterprise).
   issued on the **1st** for every wallet by `finance.fn_generate_statement`, PDF-ready
   (`opening`/`closing`/`total_in`/`total_out`/`total_fees`).
 - **Refunds & chargebacks:** recorded as **negative** `finance.transactions` lines
-  (`reason ∈ refund | chargeback | escrow_refund | fair_exit_refund`); the chargeback **case**
-  (Stripe dispute) is tracked in `finance.chargebacks`.
+  (`reason ∈ refund | chargeback | escrow_refund | fair_exit_refund | service_fee_refund`); the chargeback
+  **case** (Stripe dispute) is tracked in `finance.chargebacks`.
   - **A card refund made at Stripe** (the Dashboard or the API, `charge.refunded`) is taken back from
     the wallet the card payment credited, by the newly refunded amount only (Stripe reports a running
     total, so a partial refund twice debits each part once). What that wallet can no longer cover —
@@ -1070,8 +1237,8 @@ Governs shared wallets (Business / Team / Enterprise).
     clears to the seller. Never split; one report per line; once the sale has cleared, support
     handles it.
   - **An escrow refund** is recorded on the order line it bought (ruling M8; Decision #469): partial
-    refunds accumulate on the line, and refunded in full it is `cancelled` when no delivery had
-    begun and `refunded` when it had. The order is `cancelled` when every line is, and `refunded`
+    refunds accumulate on the line, its service fee included, and refunded in full it is `cancelled` when
+    no delivery had begun and `refunded` when it had. The order is `cancelled` when every line is, and `refunded`
     when every line is refunded or cancelled with at least one refunded. A refund of an escrow no
     order paid for touches no order. **Built** (FBP DB19; `PRODUCT_MANAGEMENT.md` §3.5, Checkout
     order).
@@ -1161,7 +1328,7 @@ superset of a client. There is no separate buyer plan to reconcile.
 | Businesses owned                   | 1                    | 3                     |
 | Teams / businesses **joined**      | **Uncapped**         | Uncapped              |
 | Stored assets (`storage_megabytes`) | **25 GiB** (25 600) | **150 GiB** (153 600) |
-| Promoted placement, full analytics | —                  | ✅                   |
+| Plan's Promoted placement, full analytics | —           | ✅                   |
 
 **Entities** — attached to the team/business itself, not to its owner.
 
@@ -1172,7 +1339,11 @@ superset of a client. There is no separate buyer plan to reconcile.
 | Proposal pool              | 50/wk shared | 150/wk dedicated |   | Pooled wallet              | basic (KYB to operate) | full + caps  |
 | Stored assets              | 25 GiB    | **500 GiB**     |   | Stored assets              | 25 GiB        | **500 GiB**  |
 | Advanced vault splits      | —       | ✅             |   | Intervaled invoicing       | —           | ✅          |
-| Promoted placement         | —       | ✅             |   | Departments                | 0             | 5            |
+| Plan's Promoted placement  | —       | ✅             |   | Departments                | 0             | 5            |
+
+**Standing earns Promoted placements beside the plan's slot**, on every plan, Free included (§16.3,
+§16.7; Decision #764). No plan changes the stage commission, the product commission or the client's
+service fee (§1.1, §1.2).
 
 **Advanced vault splits** are the Finder's Fee and Benevolent Dictator templates (Decision #226 (d)).
 They are enforced from day one, with no switch: `finance.save_split_rule` refuses a team whose plan
@@ -1220,7 +1391,8 @@ with 15 seats included, then **£6.00 per seat a month**; annual by custom contr
 | Custom treasury export     | ✅ (`custom_treasury_export`, else 402 — ruling S4)  | —                                                  |
 | API access                 | **Planned**                                          | **Planned**                                        |
 | Account manager            | Dedicated                                            | Dedicated                                          |
-| Service fee                | 5%; a rate only by contract (§16.4)                  | 5%; a rate only by contract (§16.4)                |
+| Stage commission           | 12%, 10%, then 8% per client (§1.1), as on every plan; a flat rate only by contract (§16.4) | Its sellers pay 12%, 10%, then 8% (§1.1); a flat rate only by contract (§16.4) |
+| Client service fee         | 3.5%, at most £50 a stage, paid by its clients       | 3.5%, at most £50 a stage                          |
 
 Enterprise keeps consolidated cross-department invoicing. **Seeded** (SBP S2): the `team_agency`
 row and its entitlements, and Enterprise at £89 + £6.00 a seat with 2 048 000 MiB of storage, both
@@ -1260,13 +1432,18 @@ Standing is the discretised rung of the Reliability Index ($R_i$) — see `PRODU
 §Reputation & Discovery. Two paths up the same mountain: **earn it** (rung) or **accelerate it**
 (Pro), and they stack.
 
-| Rung               | Min score | Min stages | Free listings | Proposal bonus | Discovery weight | Marketplace commission |
-| :----------------- | --------: | ---------: | ------------: | -------------: | ---------------: | ---------------------: |
-| **L1 New**         |         0 |          0 |            10 |            — |           1.00× |                     8% |
-| **L2 Established** |        55 |          5 |            15 |            +10 |           1.05× |                     8% |
-| **L3 Trusted**     |        70 |         20 |            20 |            +20 |           1.10× |                   7.5% |
-| **L4 Expert**      |        82 |         50 |            30 |            +30 |           1.15× |                     7% |
-| **L5 Elite**       |        92 |        120 |            50 |            +40 |           1.20× |                   6.5% |
+| Rung               | Min score | Min stages | Free listings | Proposal bonus | Discovery weight | Days to clear after the client's Approve | Earned placements a quarter |
+| :----------------- | --------: | ---------: | ------------: | -------------: | ---------------: | ---------------------------------------: | --------------------------: |
+| **L1 New**         |         0 |          0 |            10 |            — |           1.00× |                                        7 |                           0 |
+| **L2 Established** |        55 |          5 |            15 |            +10 |           1.05× |                                        7 |                           0 |
+| **L3 Trusted**     |        70 |         20 |            20 |            +20 |           1.10× |                                        5 |                           1 |
+| **L4 Expert**      |        82 |         50 |            30 |            +30 |           1.15× |                                        4 |                           2 |
+| **L5 Elite**       |        92 |        120 |            50 |            +40 |           1.20× |                                        3 |                           3 |
+
+**A rung changes no price** (Decision #764). The commission taper ended: products pay 8% at every rung
+(§1.2), and the stage commission falls only with what one client has paid one seller (§1.1). What a rung
+earns is more listings and proposals, discovery weight, faster clearing of stages the client approved
+themselves (§7), and Promoted placements each calendar quarter (§16.7).
 
 Pro **doubles the listing column at every rung** — it multiplies what was earned rather than
 replacing it, so a high-rung free user feels rewarded and Pro reads as an accelerant, not a gate.
@@ -1352,21 +1529,25 @@ $W_i$ itself stays a ticket's load, takes no CREATE-category weight, and is neve
 The `min_stages` column is a volume floor: a flawless single engagement must not vault a subject to
 the top of the ladder.
 
-### 16.4 The 5% service fee and where it may flex
+### 16.4 The stage commission and where it may flex
 
-The project service fee does **not** taper with Standing and is **not** bundled into any plan. The
-one sanctioned exception (owner decision, 2026-07-24; Decision #252, ruling S2) is a **volume
-contract** — an Enterprise, Agency or Business commitment — recorded as an explicit, admin-approved,
-time-boxed `finance.negotiated_rates` row with its `minimum_volume_cents` commitment and
-`contract_ref`. It is agreed by contract, never bought with a plan: `/pricing` says "volume terms on
-request", never that a plan lowers the fee. `finance.fn_effective_platform_fee_bp` resolves it;
-absent a contract it falls through to `security.platform_params.platform_fee_bp`, and with neither it
-refuses (`platform_fee_not_configured`) rather than charge no fee (FINANCE_AUDIT S4).
+The stage commission (§1.1) falls only with what one client has already released to one seller. It does
+**not** depend on Standing and is **not** bundled into any plan. The
+one sanctioned exception (owner decision, 2026-07-24; Decision #252, ruling S2; kept by Decision #764)
+is a **volume contract** — an Enterprise, Agency or Business commitment — recorded as an explicit,
+admin-approved, time-boxed `finance.negotiated_rates` row with its `minimum_volume_cents` commitment and
+`contract_ref`. It is one flat rate that replaces the brackets **and** the £1 minimum for that payer. It
+is agreed by contract, never bought with a plan: `/pricing` says "volume terms on
+request", never that a plan lowers the fee. `finance.fn_fee_terms` resolves the terms a release is
+charged by: the payer's contract, else `platform_fee_tiers` in the escrow's currency, else
+`platform_fee_bp` flat for a currency it does not list. `finance.fn_effective_platform_fee_bp` gives the
+one headline rate (the contract's, else the first bracket's 12%) that an order is stamped with; with
+neither set it refuses (`platform_fee_not_configured`) rather than charge no fee (FINANCE_AUDIT S4).
 
-**What an Agency's contract covers** (Decision #252, ruled 2026-10-31). An escrow fee is always the
-payer's rate (below), so an Agency — a team, and so a payee — has no escrow fee of its own. Its
-contract sets the marketplace commission on its own product sales instead (§1.2; read by
-`finance.fn_effective_commission_bp` before the Standing taper), and its payer fee when it buys.
+**What an Agency's contract covers** (Decision #252, ruled 2026-10-31). A contract on the stage
+commission is always the payer's (below), so an Agency — a team, and so a payee — has none of its own.
+Its contract sets the marketplace commission on its own product sales instead (§1.2; read by
+`finance.fn_effective_commission_bp` before the published 8%), and its payer fee when it buys.
 Decision #187 is unchanged, and a buyer's contract never changes what an unrelated seller pays. A
 team funds no escrow today (an escrow's payer is a business or a person), so its payer fee is only
 stamped on the orders it places.
@@ -1374,15 +1555,16 @@ stamped on the orders it places.
 Keeping the flex in a contract table rather than a plan entitlement means the fee can never drift
 downward as a silent side effect of someone upgrading a subscription.
 
-**Whose rate, and how it rounds (Decision #187).** The rate is always the **payer's** for an escrow
-fee: an escrow release charges the escrow's payer's effective rate. A product sale pays the seller's
+**Whose terms, and how they round (Decisions #187, #764).** The terms are the **payer's** (their contract,
+else the published brackets), the position in the brackets is the **pair's**, and the seller pays. A
+product sale pays the seller's
 commission instead (§1.2; Decision #337, ruling M1 scopes #187 to escrow fees), recorded on its
-order line; the order keeps the payer's rate, which its escrow lines are charged at release. The fee
-is computed in integer minor units and **truncated**: `fee = ⌊amount × bp / 10000⌋` (5% of 1,050 is
-52, never 53; 6.5% of 1,055 is 68, never 69). Every preview uses the same rate and the same rule, so
-a previewed fee is the charged fee: the team-split projection, and the commission the seller's
-wallet shows. **Not built yet**: the checkout's fee disclosure still previews a product line at the
-payer's rate rather than its seller's commission.
+order line. Every fee
+is computed in integer minor units and **truncated**, never rounded: `fee = ⌊amount × bp / 10000⌋`. 12% of
+£10.50 is £1.26. 10% of £10.55 is £1.05, never £1.06. 8% of £40.99 is £3.27, never £3.28. A share over two
+brackets adds both parts before it truncates once. One function in each layer holds the rule
+(`finance.fn_stage_fee_minor`, `stageFeeFor`). A preview prices a release from where the pair stands now,
+so it is the fee charged unless the pair's total moves first.
 
 ### 16.5 What the platform deliberately does not do
 
@@ -1394,6 +1576,11 @@ payer's rate rather than its seller's commission.
   response, dispute-free runs), never presence. Guilt mechanics are hostile to freelancer wellbeing
   and attract the wrong behaviour.
 - **No metering of execution capacity.** Ever. See §1.1.
+- **No telling a client how much they have paid a seller, or where they stand in the brackets.** A pair's
+  released total (`finance.client_seller_totals`) sets the seller's commission, so it is the **seller's**
+  figure: the person, or the team's active members, read it, and no one else does, the client and the
+  public included (Decision #764). Two exceptions: an operator, and the two parties of a ticket dispute,
+  whose offer preview must price the split.
 
 ### 16.6 Storage (the asset-management footprint lever)
 
@@ -1476,7 +1663,8 @@ and `personalise.ts`.
 | Context ranking          | `context_affinity` 0.25 (Decision #585): a signed-in viewer's own context re-ranks their personal rails, Home's sections and Recommended lists, and an Explore browse with no words in the Recommended order, by the semantic blend's position formula (an item without a vector keeps its place) · from 5 interest events in 90 days (click, view, save, hire, apply, message) · each by its event weight, halving every 14 days · never a typed search, a guest or a promoted slot · the viewer's own entities never return |
 | Best match               | A typed search's default order: quality score + `text_relevance` × a 0–1 word match, an exact title first. The match: a BM25 (k1 1.2) over title 3 · skills and category 2 · description 1 · seller name 0.5, weighted 50%; title coverage 35%; the words in the order typed 15% (half inside one skill); a word a longer word begins earns ½, a word inside another 0 (Decision #459) |
 | Load and reliability     | Decision #338, ruling P4; coefficients ruled #587, built #615: a freelancer's current load ($W_i$, through Availability) and the Reliability Index's efficiency composite (§16.3) each carry a large weight: `workload` 1.50 and `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
-| Promoted placement       | Provisional, plan-allocated while plans cannot be bought (Decision #454): a subject holding `promoted_placement` (Pro, Pro Team) runs **1** live flight at a time · **7 days** from start (`marketplace.fn_promotion_flight`) · on `explore_home` or `explore_results` · stoppable any time · charged **0** |
+| Promoted placement: the plan's | A subject holding `promoted_placement` (Pro, Pro Team, Agency) runs **1** live flight at a time (Decision #454) · **7 days** from start (`marketplace.fn_promotion_flight`) · on `explore_home` or `explore_results` · stoppable any time · charged **0** |
+| Promoted placement: earned | The seller's Standing rung gives **0 · 0 · 1 · 2 · 3** placements each **calendar quarter**, UTC (`org.standing_levels.earned_placements`, Decision #764) · **1** live at a time, beside the plan's slot, on another listing · **7 days** each (`earned_placement_days`) · the plan's slot is used first · spent when it starts, stopped early or not, and never carried over · a team's listing uses the team's Standing · never sold · the same Promoted label and slot rules, charged **0** |
 | Promoted slot            | One per services / products rail, at its head; several live flights for one rail share it, rotating **hourly** · results: drawn only from listings matching the search, first page only · never for a 13–17 viewer |
 
 **What never moves the score:** verification (discovery weight comes from Standing alone, §16.5) and
@@ -1557,8 +1745,8 @@ is seeded on. A refusal is `PK402` naming the entitlement. A downgrade pauses sc
 cap, and past matches and open takedown cases stay readable.
 
 **Costs are not passed to sellers.** Rendering and delivery come out of the marketplace commission
-(§1.2). They are not measured yet, and they must be before launch, because a commission of 6.5% on a
-low-priced product may not cover a large render.
+(§1.2). They are not measured yet, and they must be before launch, because a commission of 8%, at least
+£1, on a low-priced product may not cover a large render.
 
 ### 16.9 The client's royalty on a project-derived product (Decision #493)
 
@@ -1569,7 +1757,7 @@ the client a royalty on every sale. **Built.**
   basis points of the seller's net (`catalogue.sale_requests.royalty_bp`; the ceiling is
   `sale_royalty_max_bp`, 5000, which may only be lowered). It is fixed at the grant.
 - **The cuts, in order** (`finance.place_wallet_order`): the seller's marketplace commission on what
-  was paid (§16.3), floored; then the royalty, floored, from what is left; the seller keeps the rest,
+  was paid (§1.2), floored and at least £1; then the royalty, floored, from what is left; the seller keeps the rest,
   so the dust of both cuts is the seller's. A platform-funded promo pays the royalty on the same
   as-if net the seller is credited on, so the platform funds the client's share too (#493 flag (a)).
 - **Where it goes:** the client party's wallet (the person, or the business), as `product_royalty`,

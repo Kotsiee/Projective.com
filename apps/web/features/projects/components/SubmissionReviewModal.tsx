@@ -22,6 +22,8 @@ import type {
 	SubmissionTreeNode,
 } from "../types/projects-types.ts";
 import { revisionIsFree } from "@projective/types/projects";
+import { buyerTotalFor, clientFeeFor } from "@projective/types/finance/fee";
+import { formatMoney } from "@projective/types/finance/format";
 import { fileTabHref, openFileInTab, useFileTriggerFocus } from "../hooks/useFileTiles.ts";
 import { kindLabel } from "../core/file-model.ts";
 import { revisionAllowanceLabel, statusLabel, statusTone } from "../core/submission-model.ts";
@@ -224,6 +226,12 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	// sell cannot be sent back at all, so the control stays disabled and the hint says why.
 	const exhausted = revisions !== null && !revisionIsFree(revisions);
 	const buyable = exhausted && !!onBuyRevision && !!revisions?.priceMinor && !!revisions.priceLabel;
+	// The round's price is the freelancer's; the client pays it with the service fee on top, so that is
+	// what the button asks for, and the line beside it names the fee inside it.
+	const roundPrice = revisions?.priceMinor ?? 0;
+	const roundCurrency = revisions?.currency ?? "USD";
+	const roundTotal = formatMoney(buyerTotalFor(roundPrice, roundCurrency), roundCurrency);
+	const roundFee = clientFeeFor(roundPrice, roundCurrency);
 	const allotment = revisions ? revisionAllowanceLabel(revisions) : null;
 	const canRequestRevision = decidable && (!exhausted || buyable) &&
 		(annotations.value.length > 0 || guidelines.value.trim().length > 0);
@@ -669,6 +677,11 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 								</p>
 							)}
 						{allotment && <p class="subm-review__allotment">{allotment}</p>}
+						{buyable && roundFee > 0 && (
+							<p class="subm-review__allotment">
+								{roundTotal} includes {formatMoney(roundFee, roundCurrency)} service fee
+							</p>
+						)}
 						<div class="subm-review__actions" aria-busy={busy}>
 							<button
 								type="button"
@@ -676,7 +689,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 								disabled={!canRequestRevision || busy}
 								onClick={requestRevision}
 							>
-								{buyable ? `Buy a revision · ${revisions?.priceLabel}` : "Request Revision"}
+								{buyable ? `Buy a revision · ${roundTotal}` : "Request Revision"}
 							</button>
 							<ConfirmPopup
 								label="Release payment"

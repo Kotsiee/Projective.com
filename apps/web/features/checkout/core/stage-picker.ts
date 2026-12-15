@@ -1,15 +1,19 @@
 import {
+	clientFeeRule,
 	defaultStageSelection,
 	fundableStageIds,
 	type MoneyView,
 	type TicketFundingPhase,
 	type TicketFundingQuote,
+	type TicketFundingStage,
 } from "@projective/types/finance";
+import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
 import type { BasketItem } from "../types/checkout-types.ts";
 
 /**
  * stage-picker — the pure model behind a ticket's stage picker (Decision #430): which stages can be
- * chosen, what each one says, and how a selection changes. The quote's `fundable` flag is the server's;
+ * chosen, what each one says, and how a selection changes. The quote's `fundable` flag and every amount
+ * are the server's, a stage's amount being the whole of what it costs with the service fee inside it;
  * nothing here decides what can be bought or adds up money.
  */
 
@@ -19,10 +23,23 @@ export interface StagePickerRow {
 	stageId: string;
 	name: string;
 	phase: TicketFundingPhase;
-	/** `null` while the stage has no price for this ticket. */
+	/** What the payer pays, the service fee included; `null` while the stage has no price for this ticket. */
 	amount: MoneyView | null;
+	/** The service fee inside {@link amount}; `null` when there is none. */
+	serviceFee: MoneyView | null;
+	/** Why a priced stage can't be bought: its price is below the lowest one work can be funded at. */
+	belowMinimum: string | null;
 	/** Whether the row offers a checkbox. */
 	fundable: boolean;
+}
+
+/** The minimum-price note of a stage still to pay for, judged on its price without the service fee. */
+function belowMinimumOf(stage: TicketFundingStage): string | null {
+	if (stage.fundable || !stage.amount || (stage.phase !== "now" && stage.phase !== "later")) {
+		return null;
+	}
+	const priceMinor = stage.amount.minor - (stage.clientFee?.minor ?? 0);
+	return belowMinimumNote(priceMinor, stage.amount.currency);
 }
 
 /** The quote's stages as picker rows; nothing is fundable while the ticket is blocked. */
@@ -33,8 +50,16 @@ export function stagePickerRows(quote: TicketFundingQuote): StagePickerRow[] {
 		name: s.name,
 		phase: s.phase,
 		amount: s.amount,
+		serviceFee: s.clientFee && s.clientFee.minor > 0 ? s.clientFee : null,
+		belowMinimum: belowMinimumOf(s),
 		fundable: fundable.has(s.stageId),
 	}));
+}
+
+/** How the service fee inside the rows' amounts is worked out; `null` when no row carries one. */
+export function stageFeeRule(rows: readonly StagePickerRow[]): string | null {
+	const fee = rows.find((r) => r.serviceFee !== null)?.serviceFee;
+	return fee ? `The service fee is ${clientFeeRule(fee.currency)}.` : null;
 }
 
 /** What a row says beside its price, in the meta register. */

@@ -2,8 +2,8 @@ import type { JSX } from "preact";
 import { MoneyNote } from "@projective/ui/display/money";
 import { Skeleton } from "@projective/ui/feedback";
 import {
-	feeDisclosure,
 	listedReference,
+	serviceFeeLine,
 	settlementEstimate,
 	settlementRateLabels,
 } from "../core/checkout-model.ts";
@@ -41,7 +41,8 @@ export function PendingAmount(props: { size: "body" | "hero"; width: string }): 
 /**
  * OrderTotals — an order's arithmetic and its payable total, the ONE block the checkout rail and Buy
  * now both print, so the two can never answer the same session differently. It computes nothing:
- * every figure is a server `MoneyView` printed through {@link Amount}, in the buyer's currency only.
+ * every figure is a server `MoneyView` printed through {@link Amount}, in the buyer's currency only. The
+ * service fee is already inside every line's price and the total, and is broken out on a row of its own.
  * When the charge is in another currency, that currency is named under the total and the exact charge
  * and rate open from its {@link FxBreakdown} (Decisions #153, #433). When it is converted into the
  * buyer's own currency (Decision #435), the disclosed margin and the exact charge follow the total, with
@@ -64,7 +65,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 			class="cko-rail__listed"
 		/>
 	);
-	const fee = feeDisclosure(totals);
+	const fee = serviceFeeLine(totals);
 	const hasTax = totals.taxes.minor > 0 || totals.taxNote !== null;
 	/*
 	 * The contribution row appears exactly when the SERVER has actually added one to the total, so it
@@ -131,33 +132,19 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					</div>
 				)}
 
-				{
-					/*
-					 * The one line that can be presented dishonestly. Under the platform's documented default the
-					 * fee comes out of the seller's release, so showing it as an addition would overstate what the
-					 * buyer pays by exactly the fee. `feeDisclosure` owns the branch.
-					 */
-				}
-				<div class="cko-rail__row" data-kind="fee" data-charged={fee.charged ? "true" : "false"}>
-					<dt class="cko-rail__label">
-						{fee.label}
-						<span class="cko-rail__note">{fee.note}</span>
-					</dt>
-					<dd class="cko-rail__value">
-						{pending ? <PendingAmount size="body" width="3.5rem" /> : (
-							<Amount
-								value={totals.platformFee}
-								marks={estimate}
-								tone={fee.charged ? "default" : "muted"}
-								hideOrigin
-								hideNote
-								srLabel={fee.charged
-									? undefined
-									: `${totals.platformFee.display}, paid by the seller, not added to your total`}
-							/>
-						)}
-					</dd>
-				</div>
+				{fee && (
+					<div class="cko-rail__row" data-kind="fee">
+						<dt class="cko-rail__label">
+							{fee.label}
+							<span class="cko-rail__note">{fee.note}</span>
+						</dt>
+						<dd class="cko-rail__value">
+							{pending
+								? <PendingAmount size="body" width="3.5rem" />
+								: <Amount value={fee.amount} marks={estimate} hideOrigin hideNote />}
+						</dd>
+					</div>
+				)}
 
 				{hasTax && (
 					<div class="cko-rail__row" data-kind="tax">

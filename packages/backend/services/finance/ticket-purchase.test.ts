@@ -7,6 +7,7 @@ import {
 	ticketStagePriceCents,
 	ticketStageRefusal,
 } from "./live-basket.ts";
+import { heldPrice } from "./line-price.ts";
 import { test } from "@projective/testing";
 
 /*
@@ -56,7 +57,10 @@ test("funding one ticket of three holds only that ticket's price; the stage stay
 	const { bought, after, held, owed } = ledgerAfterBuying(tickets, "b");
 
 	// The amount is B's alone (the stage's Standard price) — never the stage's 81,250 sum.
-	assertEquals(bought, { price: { minor: 25_000, currency: "USD" }, closed: null });
+	assertEquals(bought, {
+		price: { minor: 25_000, currency: "USD", clientFeeMinor: 875, lowestHoldMinor: 25_000 },
+		closed: null,
+	});
 	assertEquals(held, [25_000]);
 	assertEquals(owed, [18_750, 37_500]);
 	assertEquals(held.reduce((s, n) => s + n, 0) + owed.reduce((s, n) => s + n, 0), 81_250);
@@ -65,8 +69,8 @@ test("funding one ticket of three holds only that ticket's price; the stage stay
 	const again = (id: string) =>
 		ticketPurchase(after.find((t) => t.id === id)!, STAGE, PROJECT, OWNER);
 	assertEquals(again("b").closed, "This ticket is already paid for.");
-	assertEquals(again("a"), { price: { minor: 18_750, currency: "USD" }, closed: null });
-	assertEquals(again("c"), { price: { minor: 37_500, currency: "USD" }, closed: null });
+	assertEquals(again("a"), { price: heldPrice([18_750], "USD"), closed: null });
+	assertEquals(again("c"), { price: heldPrice([37_500], "USD"), closed: null });
 });
 
 test("the purchasing gate: a ticket with no description is not purchasable", () => {
@@ -77,7 +81,7 @@ test("the purchasing gate: a ticket with no description is not purchasable", () 
 test("an unclaimed ticket is bought prepaid: nobody need hold it yet (Decision #197)", () => {
 	const unclaimed = ticket("e", { current_assignee_id: null });
 	assertEquals(ticketPurchase(unclaimed, STAGE, PROJECT, OWNER), {
-		price: { minor: 25_000, currency: "USD" },
+		price: heldPrice([25_000], "USD"),
 		closed: null,
 	});
 });

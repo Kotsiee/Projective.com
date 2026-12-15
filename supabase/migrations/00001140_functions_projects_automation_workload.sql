@@ -1235,7 +1235,7 @@ BEGIN
                 CONTINUE;
             END IF;
 
-            SELECT e.id, e.amount_cents, e.currency, e.created_at INTO v_escrow
+            SELECT e.id, e.hold_total_cents, e.currency, e.created_at INTO v_escrow
               FROM finance.escrows e
              WHERE e.ticket_id = r.id AND e.status = 'held' AND e.revision_id IS NULL
                AND e.cohort_membership_id IS NULL
@@ -1255,10 +1255,10 @@ BEGIN
                 v_reservations := 0;
                 v_new_status := 'todo'::ticket_status;
             ELSE
-                SELECT COALESCE(SUM(e.amount_cents), 0) INTO v_held_before
+                SELECT COALESCE(SUM(e.hold_total_cents), 0) INTO v_held_before
                   FROM finance.escrows e WHERE e.ticket_id = r.id AND e.status = 'held';
                 PERFORM finance.fn_refund_ticket_escrow(r.id);
-                SELECT v_held_before - COALESCE(SUM(e.amount_cents), 0) INTO v_refunded
+                SELECT v_held_before - COALESCE(SUM(e.hold_total_cents), 0) INTO v_refunded
                   FROM finance.escrows e WHERE e.ticket_id = r.id AND e.status = 'held';
                 v_reservations := finance.fn_refund_ticket_reservations(r.id, NULL, 'claim_ttl_expired');
                 v_new_status := 'backlog'::ticket_status;
@@ -1312,7 +1312,7 @@ BEGIN
                                r.title,
                                CASE WHEN v_ttl_hours % 24 = 0 THEN (v_ttl_hours / 24) || ' days' ELSE v_ttl_hours || ' hours' END),
                         'projects.tickets', r.id,
-                        jsonb_build_object('escrow_id', v_escrow.id, 'amount_minor', v_escrow.amount_cents,
+                        jsonb_build_object('escrow_id', v_escrow.id, 'amount_minor', v_escrow.hold_total_cents,
                                            'currency', v_escrow.currency, 'expires_at', v_expires,
                                            'reason', 'claim_ttl_expired'),
                         NULL, 'project', r.project_id, NULL, v_href

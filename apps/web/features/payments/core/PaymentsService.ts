@@ -111,15 +111,22 @@ export const PaymentsService = {
 	},
 
 	/**
-	 * What funding one stage takes for the caller (Decision #197): its unfunded tickets at their prices,
-	 * any still unpriced, and the wallet the escrow is held from with its balance; and what it charges
-	 * them (Decision #436), in their own currency unless `payIn` names the project's.
+	 * What funding one stage takes for the caller (Decision #197): its unfunded tickets at their prices with
+	 * the service fee, any still unpriced, and the wallet the escrow is held from with its balance; and what
+	 * it charges them (Decision #436), in their own currency unless `payIn` names the project's.
+	 * `belowMinimum` is why it can't be funded while a ticket is priced below the lowest price work starts at.
 	 */
 	stageFundingQuote(
 		project: string,
 		stage: string,
 		payIn: string | null = null,
-	): Promise<PaymentsResponse<{ quote: StageFundingQuote; funding: FundingCharge }>> {
+	): Promise<
+		PaymentsResponse<{
+			quote: StageFundingQuote;
+			funding: FundingCharge;
+			belowMinimum: string | null;
+		}>
+	> {
 		const query = new URLSearchParams({ project, stage });
 		if (payIn) query.set("pay_in", payIn);
 		return send(`/api/finance/escrow/quote?${query}`);

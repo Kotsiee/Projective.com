@@ -5,6 +5,7 @@ import {
 	quoteOfferIdOf,
 	quoteOfferPurchase,
 } from "./live-basket.ts";
+import { heldPrice } from "./line-price.ts";
 import { test } from "@projective/testing";
 
 /**
@@ -36,7 +37,7 @@ function offer(extra: Partial<QuoteOfferFact> = {}): QuoteOfferFact {
 
 test("quoteOfferPurchase — an accepted offer is charged its own price, not the listing's", () => {
 	assertEquals(quoteOfferPurchase(offer(), line, owner, NOW), {
-		price: { minor: 90_000, currency: "USD" },
+		price: { minor: 90_000, currency: "USD", clientFeeMinor: 3_150, lowestHoldMinor: 90_000 },
 		closed: null,
 	});
 	assertEquals(
@@ -47,7 +48,7 @@ test("quoteOfferPurchase — an accepted offer is charged its own price, not the
 
 test("quoteOfferPurchase — past the seller's expiry the line shows its price and cannot be paid", () => {
 	const lapsed = quoteOfferPurchase(offer({ expiresAt: "2026-11-18T11:59:59Z" }), line, owner, NOW);
-	assertEquals(lapsed.price, { minor: 90_000, currency: "USD" });
+	assertEquals(lapsed.price, heldPrice([90_000], "USD"));
 	assertEquals(lapsed.closed, QUOTE_LINE_CLOSED.expired);
 });
 
@@ -89,6 +90,9 @@ test("quoteOfferPurchase — a deadline bonus the buyer added is the offer + its
 	assertEquals(quoteOfferPurchase(offer({ priceCents: 50_005 }), withBonus, owner, NOW).price, {
 		minor: 55_005,
 		currency: "USD",
+		// 3.5% of the price alone: a bonus carries no service fee (#764).
+		clientFeeMinor: 1_750,
+		lowestHoldMinor: 50_005,
 	});
 	const without = { ...line, metadata: { quoteOfferId: "x", deadlineBonus: false } };
 	assertEquals(quoteOfferPurchase(offer(), without, owner, NOW).price?.minor, 90_000);

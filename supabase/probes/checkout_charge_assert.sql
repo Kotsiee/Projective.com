@@ -9,14 +9,17 @@
 --      promo_redemption_concurrency.sql).
 --   3. A product owned by a team the buyer is an active member of is the buyer's own listing: PU422.
 --   4. A second card checkout for lines another live top-up already pays for is refused by
---      finance.attach_checkout_order: PC409 `payment_in_progress:`, DETAIL naming the live payment.
+--      finance.attach_checkout_order: PC409 `payment_in_progress:`, DETAIL naming the live payment. The
+--      1,000 order is below the smallest card charge (2,500 in USD), so it is charged 2,500 and the
+--      payment records the 1,500 that stays in the wallet; a payment raised to anything else is refused.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/checkout_charge_assert.sql
 --
--- Fixture (seeded): the first KYB-verified business with a funded wallet, its owner as the buyer, and a
--- published single-owner product in the wallet's currency, repriced to 1,000 inside the transaction. A
+-- Fixture (seeded): the first KYB-verified business with a funded USD wallet, its owner as the buyer, and
+-- a published single-owner USD product, repriced to 1,000 inside the transaction. A product's buyer pays
+-- no service fee, so the net is the price; an order that carries one is checkout_tax.sql's. A
 -- clean run prints only PASS notices; any failure ends the run in an error listing every failed case.
 -- =============================================================================================
 
@@ -74,10 +77,11 @@ BEGIN
     -- #region Fixture (as postgres)
     SELECT b.id, b.owner_user_id, w.currency, w.id INTO v_biz, v_buyer, v_currency, v_wallet
       FROM org.business_profiles b
-      JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id AND w.balance_cents >= 10000
+      JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id
+                             AND w.currency = 'USD' AND w.balance_cents >= 10000
      WHERE b.kyb_status = 'verified' AND b.owner_user_id IS NOT NULL
      ORDER BY b.id LIMIT 1;
-    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded wallet — run deno task db:reset'; END IF;
+    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded USD wallet — run deno task db:reset'; END IF;
     SELECT p.id INTO v_product
       FROM catalogue.products p
       JOIN catalogue.listings l ON l.product_id = p.id AND l.status = 'published'
@@ -199,15 +203,22 @@ BEGIN
     PERFORM pg_temp.act(v_buyer);
     v_line := pg_temp.line('business', v_biz, v_product, v_currency, NULL);
     BEGIN
-        v_pay1 := finance.begin_card_payment('wallet_topup', v_wallet, NULL, NULL, 1000, v_currency, 'probe-db7-4-tab1');
-        v_pay2 := finance.begin_card_payment('wallet_topup', v_wallet, NULL, NULL, 1000, v_currency, 'probe-db7-4-tab2');
+        v_pay1 := finance.begin_card_payment('wallet_topup', v_wallet, NULL, NULL, 2500, v_currency, 'probe-db7-4-tab1');
+        v_pay2 := finance.begin_card_payment('wallet_topup', v_wallet, NULL, NULL, 2500, v_currency, 'probe-db7-4-tab2');
         PERFORM finance.attach_checkout_order((v_pay1 ->> 'id')::uuid, jsonb_build_object(
             'basket_id', pg_temp.basket_of(v_line), 'item_ids', jsonb_build_array(v_line), 'currency', v_currency,
-            'units', jsonb_build_object(v_line::text, 1000), 'order_key', 'probe-db7-4-order1'));
+            'units', jsonb_build_object(v_line::text, 1000), 'order_key', 'probe-db7-4-order1', 'expected_minor', 1000));
+        -- 2500 charged - 1000 ordered.
+        IF (SELECT topup_remainder_cents FROM finance.inbound_payments WHERE id = (v_pay1 ->> 'id')::uuid) = 1500 THEN
+            RAISE NOTICE 'PASS 4 a 1000 order charged at the 2500 minimum leaves 1500 in the wallet';
+        ELSE
+            v_fail := v_fail || format('4 the remainder of a raised charge: %s (expected 1500)',
+                (SELECT topup_remainder_cents FROM finance.inbound_payments WHERE id = (v_pay1 ->> 'id')::uuid));
+        END IF;
         BEGIN
             PERFORM finance.attach_checkout_order((v_pay2 ->> 'id')::uuid, jsonb_build_object(
                 'basket_id', pg_temp.basket_of(v_line), 'item_ids', jsonb_build_array(v_line), 'currency', v_currency,
-                'units', jsonb_build_object(v_line::text, 1000), 'order_key', 'probe-db7-4-order2'));
+                'units', jsonb_build_object(v_line::text, 1000), 'order_key', 'probe-db7-4-order2', 'expected_minor', 1000));
             v_fail := v_fail || format('%s: the second tab attached', v_case);
         EXCEPTION WHEN OTHERS THEN
             GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT, v_detail = PG_EXCEPTION_DETAIL;
@@ -219,6 +230,23 @@ BEGIN
             END IF;
         END;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: setup refused %s %s', v_case, SQLSTATE, SQLERRM);
+    END;
+
+    -- Only the minimum may exceed the order: 2600 for a 1000 order is neither its total nor 2500.
+    v_case := '4 a charge above both the order and the minimum';
+    v_line := pg_temp.line('business', v_biz, v_product, v_currency, NULL);
+    BEGIN
+        v_pay1 := finance.begin_card_payment('wallet_topup', v_wallet, NULL, NULL, 2600, v_currency, 'probe-db7-4-over');
+        PERFORM finance.attach_checkout_order((v_pay1 ->> 'id')::uuid, jsonb_build_object(
+            'basket_id', pg_temp.basket_of(v_line), 'item_ids', jsonb_build_array(v_line), 'currency', v_currency,
+            'units', jsonb_build_object(v_line::text, 1000), 'order_key', 'probe-db7-4-order3', 'expected_minor', 1000));
+        v_fail := v_fail || format('%s: attached', v_case);
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLSTATE = '22023' AND SQLERRM LIKE 'checkout: the payment does not match%' THEN
+            RAISE NOTICE 'PASS %: % %', v_case, SQLSTATE, SQLERRM;
+        ELSE
+            v_fail := v_fail || format('%s: refused %s %s (expected 22023)', v_case, SQLSTATE, SQLERRM);
+        END IF;
     END;
     -- #endregion
 

@@ -87,7 +87,7 @@ export function OrderLines(props: OrderLinesProps): JSX.Element {
 
 					<span class="cko-rail__linetotal">
 						<Amount
-							value={item.lineTotal}
+							value={item.buyerTotal}
 							size="body"
 							hideOrigin
 							hideNote

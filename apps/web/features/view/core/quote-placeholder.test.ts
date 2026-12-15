@@ -4,6 +4,7 @@ import { test } from "@projective/testing";
 
 const price = (minor: number, currency: string, isFloor = false) => ({
 	amount: { minor, currency },
+	fee: null,
 	fallback: "",
 	isFloor,
 });
@@ -16,7 +17,7 @@ test("quotePlaceholder states the listing's price as a bare figure in the field'
 
 test("quotePlaceholder falls back when there is no figure in that currency", () => {
 	assertEquals(
-		quotePlaceholder({ amount: null, fallback: "On request", isFloor: false }, "GBP"),
+		quotePlaceholder({ amount: null, fee: null, fallback: "On request", isFloor: false }, "GBP"),
 		BUDGET_PLACEHOLDER,
 	);
 	assertEquals(quotePlaceholder(price(125000, "EUR"), "GBP", "en-GB"), BUDGET_PLACEHOLDER);

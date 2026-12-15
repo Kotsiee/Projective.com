@@ -1,7 +1,7 @@
 /**
  * The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649): the rows of
  * `finance.fee_taxes`, what the `finance-fee-tax` job claims and records, and a wallet owner's monthly
- * fee statement. The fees are TAX-INCLUSIVE (#626 (A)): the 5% stage-completion fee and a product line's
+ * fee statement. The fees are TAX-INCLUSIVE (#626 (A)): the seller's stage commission and a product line's
  * commission stay the figures they are, and where tax is due on one it sits inside it, so no payout,
  * preview or claim changes. Behind `platform_fee_tax_enabled`, a platform param seeded off (⚖️ E2.23);
  * the product tax code is `platform_fee_tax_code`, seeded unset (a legal classification, never
@@ -22,7 +22,7 @@ export const FEE_TAX_KINDS = ["charge", "reversal"] as const;
 export const FeeTaxKindSchema = z.enum(FEE_TAX_KINDS);
 export type FeeTaxKind = z.infer<typeof FeeTaxKindSchema>;
 
-/** Which fee: an escrow's stage-completion fee, or a product line's commission. */
+/** Which fee: an escrow's stage commission, or a product line's commission. */
 export const FEE_TAX_SOURCES = ["escrow", "order_line"] as const;
 export const FeeTaxSourceSchema = z.enum(FEE_TAX_SOURCES);
 export type FeeTaxSource = z.infer<typeof FeeTaxSourceSchema>;

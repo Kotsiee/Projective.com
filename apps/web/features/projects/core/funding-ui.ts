@@ -9,7 +9,9 @@ import type { BoardCard } from "../types/projects-types.ts";
 /**
  * funding-ui — what the funding line SAYS and OFFERS for one ticket, given the state the server derived
  * (`deriveFundingState`, Decision #165). Nothing here decides a state: every function reads
- * {@link FundingFacts} as shipped on `BoardCard.funding` and turns it into copy and a control. Pure,
+ * {@link FundingFacts} as shipped on `BoardCard.funding` and turns it into copy and a control. The
+ * amount the server ships is the reader's own (Decision #764): the client's whole hold with the service
+ * fee in it, the freelancer's price before commission, so each side's sentence says which it is. Pure,
  * so the sentences are pinned by test (`funding-ui.test.ts`).
  */
 
@@ -127,7 +129,7 @@ function sessionSentence(f: FundingFacts, side: FundingSide, terms: SessionFundi
 			case "in_review":
 				return `Session ended. ${Amt} is in ${review}, then ${pending}.`;
 			case "released":
-				return `Released after ${review}. Now ${pending} before it's available.`;
+				return `Released after ${review}, less your commission. Now ${pending} before it's available.`;
 			case "failed":
 				return "The attendee's payment didn't go through.";
 			default:
@@ -177,9 +179,9 @@ export function fundingSentence(
 					dateLabel ? ` ${dateLabel}` : ""
 				}. ${Amt} held until the client approves.`;
 			case "in_review":
-				return `Delivered. ${Amt} releases when the client approves.`;
+				return `Delivered. ${Amt}, less your commission, releases when the client approves.`;
 			case "released":
-				return `Paid ${amt}${dateLabel ? ` on ${dateLabel}` : ""}.`;
+				return `Paid ${amt}, less your commission${dateLabel ? `, on ${dateLabel}` : ""}.`;
 			default:
 				return "Refunded to the client. Don't continue this work.";
 		}
@@ -190,7 +192,11 @@ export function fundingSentence(
 	if (f.state === "draft" && f.nextAction === "set_price") {
 		return "Price this ticket's stages to make it payable.";
 	}
-	if (asksToFund(f)) return `Fund ${amt} so ${who} can start.`;
+	if (asksToFund(f)) {
+		return f.amountLabel
+			? `Fund ${amt}, service fee included, so ${who} can start.`
+			: `Fund ${amt} so ${who} can start.`;
+	}
 	if (paidAhead(f)) return f.reason ?? "Paid for. The escrow is held when a freelancer claims it.";
 	switch (f.state) {
 		case "draft":
@@ -368,8 +374,9 @@ export function previewPrepaidStages(
 // #region Board ask
 /**
  * The board's money sentence for what the server summed (`BoardPage.fundingAsk`, O·WP6): "{n} tickets
- * need {total} to start", each currency's total named on its own and never added to another's, or
- * "need funding" when nothing they ask for is priced yet. `null` when nothing is asked.
+ * need {total}, service fees included, to start", each currency's total named on its own and never
+ * added to another's, or "need funding" when nothing they ask for is priced yet. `null` when nothing is
+ * asked.
  */
 export function fundingAskSentence(
 	ask: FundingAsk | null | undefined,
@@ -379,7 +386,9 @@ export function fundingAskSentence(
 	if (!ask || ask.count === 0) return null;
 	const subject = `${ask.count} ${ask.count === 1 ? "ticket needs" : "tickets need"}`;
 	const amounts = ask.totals.map((t) => format(t.amountMinor, t.currency));
-	const what = amounts.length === 0 ? "funding" : amounts.join(" and ");
+	const what = amounts.length === 0
+		? "funding"
+		: `${amounts.join(" and ")}, service ${ask.count === 1 ? "fee" : "fees"} included,`;
 	return verb === "start"
 		? `${subject} ${what} to start.`
 		: `${subject} ${what} before work can start.`;

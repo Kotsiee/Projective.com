@@ -65,6 +65,16 @@ function fact(label: string, value: string): PdfBlock {
 	return { kind: "row", left: { text: label, size: META }, right: { text: value, size: META } };
 }
 
+/**
+ * What the refund line is called: on held work it carries back the part of the client's service fee that
+ * the freelancer's share did not earn. A product sale holds no service fee.
+ */
+function refundLabel(d: DisputeCase): string {
+	return d.kind === "product"
+		? "Back to the client"
+		: "Back to the client, with the unearned service fee";
+}
+
 function prose(text: string, size = BODY): PdfBlock[] {
 	return text.split(/\n+/).flatMap((para) =>
 		wrapText(para, size, PDF_TEXT_WIDTH).map((line): PdfBlock => ({
@@ -176,8 +186,8 @@ export function disputeSummaryDocument(
 					},
 				},
 				fact("To the freelancer", money(o.payeeMinor)),
-				fact("Platform fee", money(o.feeMinor)),
-				fact("Back to the client", money(o.refundMinor)),
+				fact("Commission on the freelancer's share", money(o.feeMinor)),
+				fact(refundLabel(d), money(o.refundMinor)),
 				...(o.note ? prose(o.note, META) : []),
 			);
 		}
@@ -193,7 +203,7 @@ export function disputeSummaryDocument(
 		if (d.settlement && !d.settlement.byFact && !d.settlement.deferred) {
 			blocks.push(
 				fact("Paid to the freelancer", money(d.settlement.payeeMinor)),
-				fact("Back to the client", money(d.settlement.refundMinor)),
+				fact(refundLabel(d), money(d.settlement.refundMinor)),
 			);
 		}
 		if (d.resolutionNotes) blocks.push(...prose(d.resolutionNotes));

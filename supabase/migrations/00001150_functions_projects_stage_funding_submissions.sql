@@ -665,8 +665,11 @@ BEGIN
 
     -- Acceptance is the shared Accept body, which the ghosting auto-approve takes too: it settles the
     -- submission and the ticket's work on this stage, and tells everyone it paid (Decision #194, #599).
+    -- It is the client's own approval, so what it releases clears in the payee's Standing days.
     IF p_decision = 'accept' THEN
+        PERFORM finance.fn_open_client_approval();
         v_paid := projects.fn_accept_submission(p_submission_id, false, p_feedback);
+        PERFORM finance.fn_close_client_approval();
     END IF;
 
     IF p_decision = 'request_revision' THEN
@@ -1117,7 +1120,8 @@ BEGIN
     IF v.payer IS NOT NULL THEN
         SELECT w.id INTO v_wallet FROM finance.wallets w
          WHERE w.owner_type = 'business' AND w.owner_id = v.payer AND w.currency = v.currency;
-        PERFORM finance.fn_assert_business_spend(v_wallet, auth.uid(), v.price_cents, 'revisions', p_revision_id);
+        PERFORM finance.fn_assert_business_spend(v_wallet, auth.uid(),
+            v.price_cents + finance.fn_client_fee_minor(v.price_cents, v.currency), 'revisions', p_revision_id);
     END IF;
 
     v_escrow := finance.fn_hold_revision_escrow(p_revision_id);
@@ -1155,9 +1159,12 @@ $$;
 -- payment can never settle into a stage that then refuses it: every ticket in the stage that is unpaid
 -- or needs funding, is not finished, and has no held escrow — claimed or not — at its own price in the
 -- stage (projects.fn_ticket_stage_price, Decision #414), plus the deadline bonus each holds beside it
--- (projects.fn_ticket_stage_bonus, FBP DB13): `amount_cents` is the whole hold, `bonus_cents` the part
--- of it that is bonuses. `unpriced_count` > 0 means the stage cannot be funded until those tickets
--- are priced. Internal: the callers have already checked who may fund.
+-- (projects.fn_ticket_stage_bonus, FBP DB13) and the client's service fee
+-- (projects.fn_ticket_stage_client_fee, Decision #764): `amount_cents` is the whole hold, what the
+-- client pays; `bonus_cents` and `client_fee_cents` are the parts of it that are bonuses and fees.
+-- `lowest_price_cents` is the cheapest priced ticket, held against the minimum stage price.
+-- `unpriced_count` > 0 means the stage cannot be funded until those tickets are priced. Internal: the
+-- callers have already checked who may fund.
 CREATE OR REPLACE FUNCTION projects.fn_stage_funding_need(p_stage_id uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -1167,7 +1174,8 @@ SET search_path = ''
 AS $$
     WITH need AS (
         SELECT q.price, CASE WHEN COALESCE(q.price, 0) > 0
-                             THEN projects.fn_ticket_stage_bonus(q.id, p_stage_id, q.price) ELSE 0 END AS bonus
+                             THEN projects.fn_ticket_stage_bonus(q.id, p_stage_id, q.price) ELSE 0 END AS bonus,
+               projects.fn_ticket_stage_client_fee(q.id, q.price) AS client_fee
           FROM (
             SELECT t.id, projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) AS price
               FROM projects.tickets t
@@ -1189,8 +1197,10 @@ AS $$
     SELECT pg_catalog.jsonb_build_object(
         'ticket_count', count(*),
         'unpriced_count', count(*) FILTER (WHERE COALESCE(n.price, 0) <= 0),
-        'amount_cents', COALESCE(sum(n.price + n.bonus) FILTER (WHERE COALESCE(n.price, 0) > 0), 0),
-        'bonus_cents', COALESCE(sum(n.bonus) FILTER (WHERE COALESCE(n.price, 0) > 0), 0)
+        'amount_cents', COALESCE(sum(n.price + n.bonus + n.client_fee) FILTER (WHERE COALESCE(n.price, 0) > 0), 0),
+        'bonus_cents', COALESCE(sum(n.bonus) FILTER (WHERE COALESCE(n.price, 0) > 0), 0),
+        'client_fee_cents', COALESCE(sum(n.client_fee) FILTER (WHERE COALESCE(n.price, 0) > 0), 0),
+        'lowest_price_cents', min(n.price) FILTER (WHERE COALESCE(n.price, 0) > 0)
     )
       FROM need n;
 $$;
@@ -1238,6 +1248,8 @@ BEGIN
         'stage_status', v_status::text,
         'fundable', v_status IN ('open'::stage_status, 'assigned'::stage_status, 'in_progress'::stage_status),
         'currency', v_currency,
+        'min_stage_price_cents', finance.fn_min_stage_price_minor(v_currency),
+        'min_card_payment_cents', finance.fn_min_card_payment_minor(v_currency),
         'payer_scope', CASE WHEN v_payer IS NOT NULL THEN 'business' ELSE 'personal' END,
         'payer_id', COALESCE(v_payer, v_owner),
         'wallet_balance_cents', COALESCE(v_balance, 0)
@@ -1338,8 +1350,10 @@ BEGIN
                'name', r.name,
                'order', r.pos - 1,
                'stage_status', r.stage_status,
-               -- The whole hold there: the price and the deadline bonus held beside it (FBP DB13).
-               'amount_cents', r.amount + projects.fn_ticket_stage_bonus(p_ticket_id, r.id, r.amount),
+               -- The whole hold there: the price, the deadline bonus (FBP DB13) and the service fee.
+               'amount_cents', projects.fn_ticket_stage_hold(p_ticket_id, r.id, r.amount),
+               'price_cents', r.amount,
+               'client_fee_cents', projects.fn_ticket_stage_client_fee(p_ticket_id, r.amount),
                'bonus_cents', projects.fn_ticket_stage_bonus(p_ticket_id, r.id, r.amount),
                'bonus_cutoff_at', CASE WHEN projects.fn_ticket_stage_bonus(p_ticket_id, r.id, r.amount) > 0
                                        THEN projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, r.id) END,
@@ -1378,8 +1392,8 @@ BEGIN
         'ticket_title', t.title,
         'funding_stage_id', t.funding_stage_id,
         'funding_stage_name', v_stage_name,
-        'amount_cents', GREATEST(COALESCE(v_amount, 0), 0)
-                        + projects.fn_ticket_stage_bonus(p_ticket_id, t.funding_stage_id, v_amount),
+        'amount_cents', GREATEST(COALESCE(projects.fn_ticket_stage_hold(p_ticket_id, t.funding_stage_id, v_amount), 0), 0),
+        'client_fee_cents', projects.fn_ticket_stage_client_fee(p_ticket_id, v_amount),
         'bonus_cents', projects.fn_ticket_stage_bonus(p_ticket_id, t.funding_stage_id, v_amount),
         'currency', v_currency,
         'blocked', v_blocked,
@@ -1388,6 +1402,8 @@ BEGIN
         'ttl_hours', finance.fn_prepaid_escrow_ttl_hours(p_project_id),
         -- Held with no payee (the refund clock runs) when nobody would be paid at the hold.
         'prepaid', (SELECT tp.payee_id IS NULL FROM finance.fn_ticket_payee(t.funding_stage_id, t.assignee) tp),
+        'min_stage_price_cents', finance.fn_min_stage_price_minor(v_currency),
+        'min_card_payment_cents', finance.fn_min_card_payment_minor(v_currency),
         'payer_scope', CASE WHEN v_payer IS NOT NULL THEN 'business' ELSE 'personal' END,
         'payer_id', COALESCE(v_payer, v_owner),
         'wallet_balance_cents', COALESCE(v_balance, 0)
@@ -1486,6 +1502,8 @@ BEGIN
             USING ERRCODE = 'PC409';
     END IF;
 
+    PERFORM finance.fn_assert_min_stage_price((v_need ->> 'lowest_price_cents')::bigint, COALESCE(v_currency, 'USD'));
+
     -- The figure the payer confirmed, against what the locked set needs (FCA N8). A stage with nothing
     -- left to fund falls through to the refusal below, which says so.
     IF p_expected_minor IS NULL THEN
@@ -1557,7 +1575,7 @@ BEGIN
            jsonb_build_object('from_status', 'backlog', 'to_status', 'todo', 'reason', 'funded')
       FROM promoted pr;
 
-    SELECT COALESCE(SUM(amount_cents + deadline_bonus_cents), 0) INTO v_total
+    SELECT COALESCE(SUM(hold_total_cents), 0) INTO v_total
     FROM finance.escrows
     WHERE project_stage_id = p_stage_id AND status = 'held';
 
@@ -1661,8 +1679,9 @@ BEGIN
         END IF;
         SELECT projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) INTO v_price
           FROM projects.project_stages ps WHERE ps.id = v_stage;
-        -- The whole hold: the price and the deadline bonus held beside it (FBP DB13).
-        v_total := v_total + v_price + projects.fn_ticket_stage_bonus(p_ticket_id, v_stage, v_price);
+        -- The whole hold: the price, the deadline bonus (FBP DB13) and the service fee.
+        PERFORM finance.fn_assert_min_stage_price(v_price, v_currency);
+        v_total := v_total + projects.fn_ticket_stage_hold(p_ticket_id, v_stage, v_price);
         v_hold := v_hold OR v_stage = t.stage_id;
     END LOOP;
 
@@ -1766,7 +1785,7 @@ BEGIN
         RAISE EXCEPTION 'not_funder: only a member who can spend from the client''s wallet can refund a prepaid stage'
             USING ERRCODE = 'PK403';
     END IF;
-    SELECT e.amount_cents + e.deadline_bonus_cents, e.currency INTO v_amount, v_currency
+    SELECT e.hold_total_cents, e.currency INTO v_amount, v_currency
       FROM finance.escrows e
      WHERE e.ticket_id = p_ticket_id AND e.project_stage_id = p_stage_id AND e.status = 'reserved';
     IF v_amount IS NULL
@@ -1963,8 +1982,10 @@ $$;
 
 -- What a Fair Exit at p_tier settles on a stage (or on one of its tickets, p_ticket_id), read without
 -- moving anything: every escrow still held on the tickets that hold escrow on the stage — the set a
--- door ends — each split by finance.fn_fair_exit_split at the higher of p_tier and its ticket's floor,
--- exactly as the window will settle it. A ticket a live window already owns is left out: it was ended
+-- door ends — each split by finance.fn_escrow_split_quote at the higher of p_tier and its ticket's floor,
+-- exactly as the window will settle it (a release of the same client to the same seller meanwhile can
+-- only lower the commission). The client's service fee comes back in proportion: `service_fee_cents` is
+-- the part that does not, and the rest is inside `client_refunded_cents`. A ticket a live window already owns is left out: it was ended
 -- before. A ticket holding a prepaid escrow nobody claimed is refunded whole, so it pays nobody.
 -- p_claimed_only narrows to tickets somebody holds: projects.fn_settle_project_escrow refunds every other
 -- ticket whole first (Decisions #456, #467). `raised_count` is the claimed tickets whose floor is above
@@ -1996,19 +2017,24 @@ BEGIN
               FROM settled s
              CROSS JOIN LATERAL projects.fn_fair_exit_floor(s.ticket_id, p_stage_id) f
         ), held AS (
-            SELECT e.amount_cents::bigint AS amount,
+            SELECT e.id, e.amount_cents::bigint + e.client_fee_cents AS amount,
                    -- A bonus still held goes back to the client whole on every Fair Exit (FBP DB13).
                    CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END::bigint AS bonus,
                    fl.basis = 'unclaimed_prepaid' AS prepaid,
-                   GREATEST(p_tier, fl.floor_tier) AS settle_tier,
-                   finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id) AS fee_bp
+                   GREATEST(p_tier, fl.floor_tier) AS settle_tier
               FROM finance.escrows e
               JOIN floors fl ON fl.ticket_id = e.ticket_id
              WHERE e.status = 'held'
+        ), quoted AS (
+            SELECT q.* FROM (
+                SELECT pg_catalog.array_agg(h.id ORDER BY h.id) AS ids,
+                       pg_catalog.array_agg(h.settle_tier * 100 ORDER BY h.id) AS bps
+                  FROM held h WHERE NOT h.prepaid) s
+             CROSS JOIN LATERAL finance.fn_escrow_split_quote(s.ids, s.bps) q
         ), split AS (
-            SELECT h.amount, h.bonus, h.prepaid, x.fee_cents, x.payout_cents, x.refund_cents
+            SELECT h.amount, h.bonus, h.prepaid, x.fee_cents, x.payout_cents, x.refund_cents, x.client_fee_earned_cents
               FROM held h
-             CROSS JOIN LATERAL finance.fn_fair_exit_split(h.amount, h.settle_tier * 100, h.fee_bp) x
+              LEFT JOIN quoted x ON x.escrow_id = h.id
         )
         SELECT pg_catalog.jsonb_build_object(
             'tier', p_tier,
@@ -2019,6 +2045,7 @@ BEGIN
             'prepaid_cents', COALESCE(sum(amount + bonus) FILTER (WHERE prepaid), 0),
             'freelancer_paid_cents', COALESCE(sum(payout_cents) FILTER (WHERE NOT prepaid), 0),
             'fee_cents', COALESCE(sum(fee_cents) FILTER (WHERE NOT prepaid), 0),
+            'service_fee_cents', COALESCE(sum(client_fee_earned_cents) FILTER (WHERE NOT prepaid), 0),
             'client_refunded_cents', COALESCE(sum(refund_cents + bonus) FILTER (WHERE NOT prepaid), 0)
                                    + COALESCE(sum(amount + bonus) FILTER (WHERE prepaid), 0)
         )
@@ -2094,8 +2121,10 @@ $$;
 -- (finance.fn_refund_ticket_escrow). Otherwise every escrow still held on the ticket gets a contest
 -- window: `tier` the higher of p_tier and the floor, `ends_at` now plus fair_exit_contest_hours. An open
 -- dispute on any of them refuses the exit (PD409, finance.fn_assert_no_open_dispute), as the release
--- would. Returns what it did and the window's figures, which the window settles exactly. Internal: the
--- caller holds the ticket's lock and has checked who may end it.
+-- would. Returns what it did and the window's figures. The window settles the client's refund exactly; the
+-- freelancer's share can differ by a little when the same pair releases other work first, since that moves
+-- where their commission starts (Decision #764). Internal: the caller holds the ticket's lock and has
+-- checked who may end it.
 CREATE OR REPLACE FUNCTION projects.fn_fair_exit_open_ticket(
     p_ticket_id uuid,
     p_stage_id uuid,
@@ -2121,7 +2150,8 @@ BEGIN
     v_quote := projects.fn_fair_exit_quote_for(p_stage_id, p_ticket_id, p_tier, false);
 
     IF v_basis = 'unclaimed_prepaid' THEN
-        SELECT COALESCE(sum(x.amount_cents + CASE WHEN x.deadline_bonus_outcome IS NULL THEN x.deadline_bonus_cents ELSE 0 END), 0)::bigint
+        SELECT COALESCE(sum(x.amount_cents + x.client_fee_cents
+                            + CASE WHEN x.deadline_bonus_outcome IS NULL THEN x.deadline_bonus_cents ELSE 0 END), 0)::bigint
           INTO v_refunded
           FROM finance.escrows x WHERE x.ticket_id = p_ticket_id AND x.status = 'held';
         PERFORM finance.fn_refund_ticket_escrow(p_ticket_id);
@@ -2751,9 +2781,7 @@ BEGIN
            max(upper(e.currency))
       INTO v_quote, v_currency
       FROM finance.escrows e
-     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, v_tier * 100,
-                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
-     WHERE e.id = ANY (v_escrows);
+      JOIN finance.fn_escrow_split_quote(v_escrows, ARRAY[v_tier * 100]) s ON s.escrow_id = e.id;
 
     IF v_tier = 0 THEN
         PERFORM finance.fn_refund_ticket_escrow(p_ticket_id);
@@ -2898,8 +2926,8 @@ END;
 $$;
 
 -- A ticket's Fair Exit for its reader (read): the newest window on it — its tier, the client's pick, the
--- floor and its basis, when it closes, its status and dispute — what it settles, and whether the caller
--- may contest it now. For the payee side (finance.fn_ticket_escrow_side) and the client side (review
+-- floor and its basis, when it closes, its status and dispute — what it settles (once settled, what it
+-- paid and returned), and whether the caller may contest it now. For the payee side (finance.fn_ticket_escrow_side) and the client side (review
 -- authority); NULL for anyone else, or when the ticket was never ended under Fair Exit.
 CREATE OR REPLACE FUNCTION projects.ticket_fair_exit_state(p_ticket_id uuid)
 RETURNS jsonb
@@ -2932,11 +2960,12 @@ BEGIN
     SELECT COALESCE(pg_catalog.sum(s.payout_cents), 0)::bigint AS paid, COALESCE(pg_catalog.sum(s.fee_cents), 0)::bigint AS fee,
            COALESCE(pg_catalog.sum(s.refund_cents), 0)::bigint AS refund, pg_catalog.max(pg_catalog.upper(e.currency)) AS currency
       INTO v_split
-      FROM projects.fair_exit_windows x
-      JOIN finance.escrows e ON e.id = x.escrow_id
-     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, x.tier * 100,
-                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
-     WHERE x.ticket_id = p_ticket_id AND x.opened_at = w.opened_at;
+      FROM (SELECT pg_catalog.array_agg(y.escrow_id ORDER BY y.escrow_id) AS ids,
+                   pg_catalog.array_agg(y.tier * 100 ORDER BY y.escrow_id) AS bps
+              FROM projects.fair_exit_windows y
+             WHERE y.ticket_id = p_ticket_id AND y.opened_at = w.opened_at) x
+     CROSS JOIN LATERAL finance.fn_escrow_split_quote(x.ids, x.bps) s
+      JOIN finance.escrows e ON e.id = s.escrow_id;
     RETURN pg_catalog.jsonb_build_object(
         'window_id', w.id,
         'ticket_id', p_ticket_id,
@@ -2984,7 +3013,8 @@ SET search_path = public, projects, finance
 AS $$
     SELECT tk.id, ps.id, COALESCE(NULLIF(btrim(ps.name), ''), 'Untitled stage'), ps.sort_order, ps.status,
            tk.current_assignee_id IS NOT NULL,
-           SUM(e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END)::bigint
+           SUM(e.amount_cents + e.client_fee_cents
+               + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END)::bigint
       FROM finance.escrows e
       JOIN projects.tickets tk ON tk.id = e.ticket_id
       JOIN projects.project_stages ps ON ps.id = e.project_stage_id
@@ -3096,7 +3126,7 @@ BEGIN
     v_returned := COALESCE((
         SELECT SUM(h.held_cents)::bigint FROM projects.fn_project_held_tickets(p_project_id) h WHERE NOT h.claimed
     ), 0) + COALESCE((
-        SELECT SUM(e.amount_cents + e.deadline_bonus_cents)::bigint
+        SELECT SUM(e.hold_total_cents)::bigint
           FROM finance.escrows e
           JOIN projects.project_stages ps ON ps.id = e.project_stage_id
          WHERE ps.project_id = p_project_id AND e.status = 'reserved' AND e.ticket_id IS NOT NULL
@@ -3171,8 +3201,9 @@ $$;
 -- ruling 2); every reservation still waiting on a later stage is refunded
 -- (finance.fn_refund_ticket_reservations); the tickets and stages still open close as `cancelled`; and a
 -- round awaiting payment is moot. Every ledger line is an existing reason (`escrow_refund`,
--- `fair_exit_release`, `fair_exit_refund`), so paid + fee + refunded equals what was held. Returns those
--- figures (the claimed work's as its windows will settle it); it does not change the project's status.
+-- `fair_exit_release`, `fair_exit_refund`, `service_fee_refund`), so paid + fee + refunded, with the
+-- service fee the released shares earned, equals what was held. Returns those figures
+-- (the claimed work's as its windows will settle it); it does not change the project's status.
 -- Internal: the caller has checked review authority and holds the project row's lock.
 CREATE OR REPLACE FUNCTION projects.fn_settle_project_escrow(
     p_project_id uuid,
@@ -3288,7 +3319,7 @@ BEGIN
         ));
     END LOOP;
 
-    SELECT COALESCE(SUM(e.amount_cents + e.deadline_bonus_cents), 0)::bigint INTO v_reserved
+    SELECT COALESCE(SUM(e.hold_total_cents), 0)::bigint INTO v_reserved
       FROM finance.escrows e
       JOIN projects.project_stages ps ON ps.id = e.project_stage_id
      WHERE ps.project_id = p_project_id AND e.status = 'reserved';
@@ -3593,12 +3624,15 @@ BEGIN
 
     SELECT
         -- A bonus counts while it is held with its escrow, and as paid only when a release found the
-        -- deadline met (`deadline_bonus_outcome`, FBP DB13).
+        -- deadline met (`deadline_bonus_outcome`, FBP DB13). The client's service fee is not the work's
+        -- money, so it is in neither figure; a stage a Fair Exit split, or a ruling cut back, paid its
+        -- released share less the commission kept on it.
         COALESCE(SUM(amount_cents + CASE WHEN deadline_bonus_outcome IS NULL THEN deadline_bonus_cents ELSE 0 END)
                      FILTER (WHERE status = 'held'), 0),
-        COALESCE(SUM(amount_cents + CASE WHEN deadline_bonus_outcome = 'paid' THEN deadline_bonus_cents ELSE 0 END
-                     - platform_fee_cents) FILTER (WHERE status = 'released'), 0),
-        COALESCE(SUM(platform_fee_cents) FILTER (WHERE status = 'released'), 0)
+        COALESCE(SUM(COALESCE(released_cents, amount_cents)
+                     + CASE WHEN deadline_bonus_outcome = 'paid' THEN deadline_bonus_cents ELSE 0 END
+                     - platform_fee_cents + commission_returned_cents) FILTER (WHERE status = 'released'), 0),
+        COALESCE(SUM(platform_fee_cents - commission_returned_cents) FILTER (WHERE status = 'released'), 0)
     INTO v_escrowed, v_released, v_fee
     FROM finance.escrows
     WHERE project_stage_id = p_stage_id;
@@ -3834,7 +3868,6 @@ DECLARE
     v_slug text;
     v_owner uuid;
 BEGIN
-
     SELECT ps.name, ps.status, p.currency INTO v_stage_name, v_stage_status, v_currency
     FROM projects.project_stages ps
     JOIN projects.projects p ON p.id = ps.project_id
@@ -3877,7 +3910,16 @@ BEGIN
     -- `completed` (or on its next required stage) with payment_status `released`. fn_release_ticket_escrow
     -- still applies the payer's platform fee and routes team payees through fn_split_team_payout.
     -- A ticket whose held escrow is still unbound goes back to its payer and keeps its status. A ticket
-    -- a ticket-level Fair Exit ended is its window's, and is left alone.
+    -- a ticket-level Fair Exit ended is its window's, and is left alone. Every ticket is locked first, then
+    -- every seller's fee position (finance.fn_lock_fee_positions), so two stages of one client paying the
+    -- same sellers settle one after the other.
+    PERFORM 1 FROM projects.tickets tk
+      WHERE tk.id IN (SELECT x.ticket_id FROM finance.escrows x
+                       WHERE x.project_stage_id = p_stage_id AND x.status = 'held')
+      ORDER BY tk.id FOR UPDATE;
+    PERFORM finance.fn_lock_fee_positions(ARRAY(
+        SELECT x.id FROM finance.escrows x
+         WHERE x.project_stage_id = p_stage_id AND x.status = 'held' AND x.payee_id IS NOT NULL));
     FOR t IN
         SELECT DISTINCT ticket_id
         FROM finance.escrows
@@ -3891,7 +3933,7 @@ BEGIN
         IF cardinality(v_unbound) > 0 THEN
             PERFORM finance.fn_refund_ticket_escrow(t.ticket_id);
             v_refunded_cents := v_refunded_cents + COALESCE((
-                SELECT SUM(e.amount_cents + e.deadline_bonus_cents) FROM finance.escrows e
+                SELECT SUM(e.hold_total_cents) FROM finance.escrows e
                  WHERE e.id = ANY (v_unbound) AND e.status = 'refunded'), 0);
             IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = ANY (v_unbound) AND e.status = 'refunded') THEN
                 v_refunded := v_refunded + 1;
@@ -3907,7 +3949,7 @@ BEGIN
     END LOOP;
 
     -- This call's releases only: an escrow an earlier acceptance released is not reported again.
-    SELECT COALESCE(SUM(GREATEST(amount_cents
+    SELECT COALESCE(SUM(GREATEST(COALESCE(released_cents, amount_cents)
                                  + CASE WHEN deadline_bonus_outcome = 'paid' THEN deadline_bonus_cents ELSE 0 END
                                  - platform_fee_cents, 0)), 0),
            COALESCE(SUM(platform_fee_cents), 0)
@@ -4054,6 +4096,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+    v_result jsonb;
 BEGIN
     -- 🚨 Releases every held escrow on the stage, so the guard is review authority, not
     -- `has_project_access`: the assignee has project access and must not approve their own stage.
@@ -4064,7 +4108,11 @@ BEGIN
         RAISE EXCEPTION 'Only the client/owner may approve this stage.' USING ERRCODE = '42501';
     END IF;
     PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
-    RETURN projects.fn_settle_stage(p_project_id, p_stage_id, auth.uid(), false);
+    -- The client's own approval, so what it releases clears in each payee's Standing days.
+    PERFORM finance.fn_open_client_approval();
+    v_result := projects.fn_settle_stage(p_project_id, p_stage_id, auth.uid(), false);
+    PERFORM finance.fn_close_client_approval();
+    RETURN v_result;
 END;
 $$;
 

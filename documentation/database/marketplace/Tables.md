@@ -95,15 +95,18 @@ One row per promotion: `sponsor_user_id`, the promoted `entity_type`
 (`service` · `product` · `freelancer` · `team` · `project`) and `entity_id`, the `surface`
 (`explore_home` · `explore_results` · `view_rail`), the flight window `starts_at` → `ends_at`
 (`ends_at > starts_at`), an optional `cancelled_at` inside the window, and `spend_cents` + `currency`.
+`allocation` (text, NOT NULL `DEFAULT 'plan'`, CHECK `plan` · `earned`) is what allotted it: the paid
+plan's slot, or one of the Standing rung's quarterly placements (Decision #764).
 Zod: `PromotedPlacementRowSchema` (`@projective/types/catalogue`).
 
 **Organic ranking is never for sale (Decision #454).** A live placement
 (`cancelled_at IS NULL AND starts_at <= now() < ends_at`) buys a separately labelled "Promoted" slot
 at a fixed position, never a place in the ranked order, and never a mark on the listing's organic
 card. Its only writers are the `marketplace.promote_listing` / `stop_listing_promotion` doors
-([Functions.md](Functions.md)): a seller whose plan holds `promoted_placement` runs **one** live
-placement at a time, a 7-day flight from now on `explore_home` or `explore_results` for a published
-service or product, `spend_cents` 0 (allocated by the plan while plans cannot be bought, PRD-F14). A
+([Functions.md](Functions.md)): a seller whose plan holds `promoted_placement` runs **one** live plan
+placement at a time, and one whose Standing earns them may run **one** live earned placement beside it
+(0 / 0 / 1 / 2 / 3 a calendar quarter), each a 7-day flight from now on `explore_home` or
+`explore_results` for a published service or product, `spend_cents` 0 (PRD-F14). A
 stop sets `cancelled_at`; a row is never deleted. `catalogue.listings.promoted` is kept in step by the
 doors as a console hint, and every reader answers from this ledger's window instead. The seed writes
 one 7-day flight per sponsored corpus listing, at most one per seller (Atelier Nova's service on

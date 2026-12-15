@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { basisPoints, currency, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
+import { clientFeeEarned, type FeeTerms, stageFeeFor } from "./fee.ts";
 
 /**
  * finance disputes — the platform dispute lifecycle (Decision #212; PRODUCT_MANAGEMENT §3.8;
@@ -152,6 +153,29 @@ export type TicketDisputeSide = z.infer<typeof TicketDisputeSide>;
 export const TicketDisputeWindow = z.enum(["held", "pending"]);
 export type TicketDisputeWindow = z.infer<typeof TicketDisputeWindow>;
 
+/** The commission terms a payer's releases are charged by (`finance.fn_fee_terms`, {@link FeeTerms}). */
+export const FeeTermsSchema = z.object({
+	negotiated: z.boolean(),
+	minMinor: minorUnitsNonNeg,
+	tiers: z.array(z.tuple([minorUnitsNonNeg.nullable(), basisPoints])).min(1).max(10),
+});
+
+/** One contested escrow's money, as a ruling or an accepted share would divide it. */
+export const DisputeEscrowSchema = z.object({
+	/** The price it holds (or released), the base of both fees. */
+	amountMinor: minorUnitsNonNeg,
+	/** The client's service fee held beside the price. */
+	clientFeeMinor: minorUnitsNonNeg,
+	/**
+	 * What this client had released to this seller before it: where its commission starts. `null` on an
+	 * escrow released before positions were recorded.
+	 */
+	positionMinor: minorUnitsNonNeg.nullable(),
+	/** The commission already charged on it, when the case contests a release; `null` while it is held. */
+	chargedFeeMinor: minorUnitsNonNeg.nullable(),
+});
+export type DisputeEscrow = z.infer<typeof DisputeEscrowSchema>;
+
 /** The ticket a ticket case is about, and what an offer's preview needs (`finance.get_dispute.ticket`). */
 export const DisputeTicketSchema = z.object({
 	id: uuid,
@@ -161,10 +185,10 @@ export const DisputeTicketSchema = z.object({
 	stageName: z.string().max(200),
 	claimantSide: TicketDisputeSide,
 	window: TicketDisputeWindow,
-	/** The payer's platform fee rate, so a share's preview mirrors the settlement. */
-	feeBp: basisPoints,
-	/** Each contested escrow's principal, in minor units. */
-	escrowAmounts: z.array(minorUnitsNonNeg).min(1).max(20),
+	/** The terms the seller's commission is worked out on, so a share's preview mirrors the settlement. */
+	feeTerms: FeeTermsSchema,
+	/** Each contested escrow, oldest first. */
+	escrows: z.array(DisputeEscrowSchema).min(1).max(20),
 });
 export type DisputeTicket = z.infer<typeof DisputeTicketSchema>;
 
@@ -189,7 +213,10 @@ export const DisputeOfferSchema = z.object({
 });
 export type DisputeOffer = z.infer<typeof DisputeOfferSchema>;
 
-/** What a share moves: the freelancer's payout, the fee on that share, the rest back to the client. */
+/**
+ * What a share moves: the freelancer's payout, the commission on that share, and the rest back to the
+ * client with the same part of their service fee.
+ */
 export interface DisputeOfferSplit {
 	payeeMinor: number;
 	feeMinor: number;
@@ -197,24 +224,33 @@ export interface DisputeOfferSplit {
 }
 
 /**
- * The TS mirror of `finance.fn_dispute_offer_split` over `fn_fair_exit_split` (00001260, 00001200):
- * per escrow, the share is `amount × bp / 10000` floored, the fee `share × feeBp / 10000` floored, the
- * payout the share less its fee, and the rest of the principal goes back. Summed over the escrows.
+ * The TS mirror of `finance.fn_dispute_offer_split` (00001260): per escrow, the share is
+ * `amount × bp / 10000` floored, the commission is {@link stageFeeFor} on it, the payout is the share less
+ * the commission, and the rest of the price goes back with the unearned part of the service fee. Held
+ * escrows settle in order, each starting where the one before it left the pair; a released one starts
+ * where its release did and never returns more commission than it was charged. Summed over the escrows.
  * Pinned by `disputes.test.ts`; the probe `ticket_dispute.sql` pins the SQL side.
  */
 export function disputeOfferSplit(
-	escrowAmounts: readonly number[],
+	escrows: readonly DisputeEscrow[],
 	payeeShareBp: number,
-	feeBp: number,
+	terms: FeeTerms,
 ): DisputeOfferSplit {
 	const bp = Math.min(10000, Math.max(0, Math.trunc(payeeShareBp)));
-	return escrowAmounts.reduce<DisputeOfferSplit>((sum, amount) => {
-		const share = Math.floor((amount * bp) / 10000);
-		const fee = Math.floor((share * feeBp) / 10000);
+	let carried = 0;
+	return escrows.reduce<DisputeOfferSplit>((sum, e) => {
+		const share = Math.floor((e.amountMinor * bp) / 10000);
+		const fee = e.chargedFeeMinor === null
+			? stageFeeFor(share, (e.positionMinor ?? 0) + carried, terms)
+			: e.positionMinor === null
+			? (e.amountMinor > 0 ? Math.floor((e.chargedFeeMinor * share) / e.amountMinor) : 0)
+			: Math.min(stageFeeFor(share, e.positionMinor, terms), e.chargedFeeMinor);
+		if (e.chargedFeeMinor === null) carried += share;
 		return {
 			payeeMinor: sum.payeeMinor + Math.max(share - fee, 0),
 			feeMinor: sum.feeMinor + fee,
-			refundMinor: sum.refundMinor + Math.max(amount - share, 0),
+			refundMinor: sum.refundMinor + Math.max(e.amountMinor - share, 0) +
+				e.clientFeeMinor - clientFeeEarned(e.clientFeeMinor, share, e.amountMinor),
 		};
 	}, { payeeMinor: 0, feeMinor: 0, refundMinor: 0 });
 }

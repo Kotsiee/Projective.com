@@ -840,7 +840,7 @@ BEGIN
        AND tk.current_stage_id IS NULL AND tk.archived_at IS NULL
      ORDER BY tk.id
   LOOP
-    v_refunded := v_refunded + COALESCE((SELECT sum(e.amount_cents) FROM finance.escrows e
+    v_refunded := v_refunded + COALESCE((SELECT sum(e.hold_total_cents) FROM finance.escrows e
                                            WHERE e.ticket_id = t.id AND e.status = 'held'), 0);
     PERFORM finance.fn_refund_ticket_escrow(t.id);
   END LOOP;
@@ -1434,6 +1434,7 @@ SET search_path = ''
 AS $$
 DECLARE
     v_project_id uuid;
+    v_next uuid;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Sign in to complete a stage.' USING ERRCODE = '42501';
@@ -1451,7 +1452,11 @@ BEGIN
     END IF;
     PERFORM projects.fn_assert_business_actor(v_project_id, 'hire');
 
-    RETURN projects.fn_complete_ticket_stage(p_ticket_id, auth.uid());
+    -- The client's own confirmation, so what it releases clears in the payee's Standing days.
+    PERFORM finance.fn_open_client_approval();
+    v_next := projects.fn_complete_ticket_stage(p_ticket_id, auth.uid());
+    PERFORM finance.fn_close_client_approval();
+    RETURN v_next;
 END;
 $$;
 

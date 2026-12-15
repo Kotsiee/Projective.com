@@ -108,6 +108,7 @@ export interface RawSplitPreview {
 	gross_minor: number | null;
 	currency: string | null;
 	fee_minor: number | null;
+	/** The commission rate charged, or `null` when no single one was (two brackets, or the minimum). */
 	fee_bp?: number | null;
 	/** The active finders_fee rule's cut, in basis points; `null` under any other rule. */
 	finder_bp?: number | null;
@@ -319,7 +320,7 @@ export function buildPayoutPolicy(
 // #region Team — the preview
 
 /**
- * The ledger of a previewed release, in the order the plan cuts it: the platform fee, the finder's fee
+ * The ledger of a previewed release, in the order the plan cuts it: the commission, the finder's fee
  * (under finders_fee), the vault's cut, each member's stake, and the dust the floors left (which the
  * vault keeps; not drawn under benevolent_dictator, which floors nothing). `total` is the lines' sum,
  * so a reader can check it against the amount they typed — the plan conserves the gross exactly
@@ -398,9 +399,9 @@ export function toSplitPreview(
 
 /**
  * What a release of the reader's chosen size would pay under the team's SAVED split
- * (`finance.preview_team_split(team, gross)` — read-only, `manage_finances` holders only, Decision
- * #233 (b)), with the finder and members named in one party-card batch. The amount is priced in the
- * vault's currency the editor sends.
+ * (`finance.preview_team_split(team, gross, currency)` — read-only, `manage_finances` holders only,
+ * Decision #233 (b)), with the finder and members named in one party-card batch. The amount is priced in
+ * the vault's currency the editor sends, whose commission brackets it is charged by.
  */
 export async function previewTeamSplit(
 	query: PayoutPreviewQuery,
@@ -414,6 +415,7 @@ export async function previewTeamSplit(
 	const res = await io.rpc<RawSplitPreview>(actor, "finance", "preview_team_split", {
 		p_team_id: query.workspaceId,
 		p_gross_minor: query.amountMinor,
+		p_currency: query.currency,
 	});
 	if (!res.ok) return res.refusal;
 	const raw = res.data;

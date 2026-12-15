@@ -10,7 +10,11 @@ import {
 	type StripeJs,
 	type StripePaymentElement,
 } from "../core/stripe-js.ts";
-import { cardSetupElementsOptions, returnPathOf } from "../core/stripe-flow.ts";
+import {
+	cardSetupElementsOptions,
+	paymentElementOptions,
+	returnPathOf,
+} from "../core/stripe-flow.ts";
 
 /**
  * The Stripe Payment Element as a CONTROLLER, separate from the view that mounts it.
@@ -92,6 +96,8 @@ export interface StripeIntentOptions {
 	clientSecret: string;
 	/** The publishable key from the same handoff (`null` when the server has none for this mode). */
 	publishableKey: string | null;
+	/** What a charge is for, from the same handoff: it decides whether Pay by Bank comes first. */
+	amount?: { minor: number; currency: string } | null;
 	/** As {@link StripeCardSetupOptions.returnPath}. */
 	returnPath?: string;
 }
@@ -103,6 +109,8 @@ interface GroupSource {
 	key: string;
 	publishableKey: string | null;
 	options: () => StripeElementsOptions;
+	/** The charge the form collects; absent when a card is only being saved. */
+	amount?: { minor: number; currency: string } | null;
 }
 
 interface ElementGroup {
@@ -158,7 +166,7 @@ function useElementGroup(source: GroupSource | null): ElementGroup {
 			stripe.current = client;
 			const group = client.elements({ ...current.options(), appearance: appearanceFromTokens() });
 			elements.current = group;
-			element = group.create("payment", { layout: "tabs" });
+			element = group.create("payment", paymentElementOptions(current.amount ?? null));
 			element.on("ready", () => {
 				if (!cancelled) ready.value = true;
 			});
@@ -323,6 +331,7 @@ export function useStripeIntent(options: StripeIntentOptions): StripeElementCont
 		key: `${options.mode}:${options.publishableKey ?? ""}:${options.clientSecret}`,
 		publishableKey: options.publishableKey,
 		options: () => ({ clientSecret: latest.current.clientSecret }),
+		amount: options.mode === "payment" ? options.amount : null,
 	});
 	const canConfirm = useComputed(() =>
 		group.ready.value && group.complete.value && !group.confirming.value

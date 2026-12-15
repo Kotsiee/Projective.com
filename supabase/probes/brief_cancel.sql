@@ -13,11 +13,14 @@
 --   5 a session's sitting escrow refuses the cancel (PF409 `sittings`); the preview says `sittings`
 --   6 archive passes once each stage is ended under Fair Exit (claimed work held only inside its
 --     contest window, which counts as settled), refused before
---   7 the client cancels at the lowest tier offered: the unclaimed ticket back whole at once, every
+--   7 the client cancels at the lowest tier offered: the unclaimed ticket back whole at once (its
+--     service fee with it), every
 --     ticket and stage closed, then Cancelled, the seated freelancers told; the claimed work's escrow
 --     waits out a 48-hour contest window at the higher of the pick and its floor (Decision #594,
 --     PM-WP4a), and once the window sweep has run each claimed ticket was paid at least its floor's
---     share, to the cent
+--     share, to the cent: the freelancer's commission worked out from what this client had released to
+--     them before, the client's service fee kept in proportion and the rest of it returned
+--     (finance-model.md §1.1, Decision #764)
 --   8 conservation (finance.v_conservation_identity, FBP DB16): every refusal, settlement and the
 --     cancellation leave each currency's imbalance where the fixture left it
 --   9 an ended brief takes no new escrow and cancels once
@@ -61,6 +64,18 @@ CREATE FUNCTION pg_temp.bc_tier(p_tiers jsonb, p_tier integer) RETURNS jsonb
 LANGUAGE sql IMMUTABLE AS $$
     SELECT q FROM jsonb_array_elements(p_tiers) q WHERE (q->>'tier')::integer = p_tier;
 $$;
+-- The seller's commission on releasing a USD share, written out rather than asked of the function under
+-- test (finance-model.md §1.1): 12% of what this client has released to this seller up to $1,300, 10% up
+-- to $5,200, 8% above, truncated once, at least $1.30 and never above the share.
+CREATE FUNCTION pg_temp.bc_fee(p_share bigint, p_position bigint) RETURNS bigint
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE WHEN p_share <= 0 THEN 0 ELSE LEAST(p_share, GREATEST(130, (
+               LEAST(p_position + p_share, 130000) * 1200 - LEAST(p_position, 130000) * 1200
+             + GREATEST(LEAST(p_position + p_share, 520000) - 130000, 0) * 1000
+             - GREATEST(LEAST(p_position, 520000) - 130000, 0) * 1000
+             + GREATEST(p_position + p_share - 520000, 0) * 800
+             - GREATEST(p_position - 520000, 0) * 800) / 10000)) END;
+$$;
 
 DO $$
 DECLARE
@@ -91,6 +106,7 @@ DECLARE
     v_floors jsonb;
     v_low integer;
     v_bad jsonb;
+    v_positions jsonb;
 BEGIN
     -- #region 0. Fixtures (as postgres)
     SELECT p.id, p.owner_user_id, p.client_business_id, upper(COALESCE(p.currency, 'USD')), tk.id,
@@ -109,6 +125,7 @@ BEGIN
     IF v_project IS NULL THEN
         RAISE EXCEPTION 'FAIL fixture: no active business brief holding a claimed ticket in review';
     END IF;
+    IF v_currency <> 'USD' THEN RAISE EXCEPTION 'FAIL fixture: the brief is in %, and this probe''s brackets are USD', v_currency; END IF;
     SELECT u.user_id INTO v_stranger FROM org.users_public u
      WHERE u.user_id NOT IN (v_owner, v_freelancer)
        AND NOT EXISTS (SELECT 1 FROM projects.project_participants pp
@@ -141,7 +158,7 @@ BEGIN
     SELECT array_agg(e.id ORDER BY e.id) INTO v_escrows
       FROM finance.escrows e JOIN projects.project_stages ps ON ps.id = e.project_stage_id
      WHERE ps.project_id = v_project AND e.status IN ('held', 'reserved');
-    SELECT COALESCE(SUM(amount_cents), 0) INTO v_held_before FROM finance.escrows WHERE id = ANY (v_escrows);
+    SELECT COALESCE(SUM(hold_total_cents), 0) INTO v_held_before FROM finance.escrows WHERE id = ANY (v_escrows);
     SELECT e.id INTO v_claimed_escrow FROM finance.escrows e
      WHERE e.ticket_id = v_claimed_ticket AND e.status = 'held' ORDER BY e.id LIMIT 1;
     RAISE NOTICE 'fixture project=% owner=% freelancer=% stage=% held+reserved=% % over % escrows',
@@ -170,8 +187,7 @@ BEGIN
     -- #endregion
 
     -- #region 2. The preview
-    SELECT COALESCE(SUM(amount_cents), 0) INTO v_expected_return
-      FROM finance.escrows WHERE ticket_id = v_tu AND status IN ('held', 'reserved');
+    v_expected_return := 103500;  -- A 40000 + its 1400 service fee, B 60000 + its 2100 (3.5% each)
     v_preview := projects.preview_project_cancel(v_project);
     IF v_preview->>'kind' <> 'project' OR (v_preview->>'cancellable')::boolean IS NOT TRUE
         OR v_preview->>'blocked' IS NOT NULL
@@ -201,10 +217,12 @@ BEGIN
         OR v_low IS DISTINCT FROM (SELECT min((f->>'floor_tier')::integer) FROM jsonb_array_elements(v_floors) f) THEN
         RAISE EXCEPTION 'FAIL 2 preview floors: % (lowest %)', v_floors, v_low;
     END IF;
-    -- Every tier's quote accounts for all that is held, and counts the tickets whose floor it sits under.
+    -- Every tier's quote accounts for all that is held (the service fee Projective keeps beside the
+    -- commission), and counts the tickets whose floor it sits under.
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_preview->'stages'->0->'tiers') q
                 WHERE (v_preview->>'returned_cents')::bigint + (q->>'freelancer_paid_cents')::bigint
-                      + (q->>'fee_cents')::bigint + (q->>'client_refunded_cents')::bigint <> v_held_before
+                      + (q->>'fee_cents')::bigint + (q->>'service_fee_cents')::bigint
+                      + (q->>'client_refunded_cents')::bigint <> v_held_before
                    OR (q->>'raised_count')::integer <> (SELECT count(*) FROM jsonb_array_elements(v_floors) f
                                                          WHERE (f->>'floor_tier')::integer > (q->>'tier')::integer)) THEN
         RAISE EXCEPTION 'FAIL 2 a tier''s quote does not account for % held, or miscounts its floors: %', v_held_before, v_preview;
@@ -260,7 +278,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS 3 cancel_service stays a bought service''s door';
     END;
-    IF (SELECT COALESCE(SUM(amount_cents), 0) FROM finance.escrows
+    IF (SELECT COALESCE(SUM(hold_total_cents), 0) FROM finance.escrows
          WHERE id = ANY (v_escrows) AND status IN ('held', 'reserved')) <> v_held_before THEN
         RAISE EXCEPTION 'FAIL 3 a refusal moved money';
     END IF;
@@ -286,7 +304,7 @@ BEGIN
         RAISE NOTICE 'PASS 4 an open dispute refuses the cancel (PD409): %', SQLERRM;
     END;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    IF (SELECT COALESCE(SUM(amount_cents), 0) FROM finance.escrows
+    IF (SELECT COALESCE(SUM(hold_total_cents), 0) FROM finance.escrows
          WHERE id = ANY (v_escrows) AND status IN ('held', 'reserved')) <> v_held_before THEN
         RAISE EXCEPTION 'FAIL 4 the disputed cancel moved money';
     END IF;
@@ -341,6 +359,11 @@ BEGIN
     v_preview := projects.preview_project_cancel(v_project);
     v_floors := v_preview->'stages'->0->'floors';
     v_low := (v_preview->'stages'->0->>'lowest_floor')::integer;
+    -- Where each claimed escrow's client and seller stand before anything is released.
+    SELECT jsonb_object_agg(x.payee_id, x.total) INTO v_positions
+      FROM (SELECT DISTINCT e.payee_id, COALESCE((SELECT c.released_total_minor FROM finance.client_seller_totals c
+                                                   WHERE c.client_id = v_biz AND c.seller_id = e.payee_id AND c.currency = 'USD'), 0) AS total
+              FROM finance.escrows e WHERE e.id = ANY (v_escrows) AND e.payee_id IS NOT NULL) x;
     v_out := projects.cancel_project(v_project, jsonb_build_object(v_s1::text, v_low), 'We are stopping the project');
     SELECT balance_cents INTO v_after FROM finance.wallets
      WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
@@ -408,26 +431,38 @@ BEGIN
                 WHERE ps.project_id = v_project AND e.status IN ('held', 'reserved')) THEN
         RAISE EXCEPTION 'FAIL 7 escrow is still held or reserved after the contest windows closed';
     END IF;
-    -- Each claimed ticket was paid exactly its window's tier net of the fee, so at least its floor's share,
-    -- and every escrow is accounted for to the cent; tier 0 is a whole, fee-free refund.
-    SELECT jsonb_agg(jsonb_build_object('escrow', e.id, 'status', e.status, 'held', e.amount_cents, 'tier', w.tier,
-                                        'floor', w.floor_tier, 'paid', pg_temp.bc_paid(e.id),
-                                        'fee', e.platform_fee_cents, 'refunded', pg_temp.bc_refunded(e.id)))
+    -- Each claimed ticket was paid exactly its window's tier net of the commission, so at least its floor's
+    -- share, and every escrow is accounted for to the cent; tier 0 is a whole, fee-free refund. Each
+    -- release starts in the brackets where the pair's earlier ones left off.
+    WITH exits AS (
+        SELECT e.*, w.tier, w.floor_tier, w.status AS w_status, w.settled_by,
+               e.amount_cents * w.tier / 100 AS share, e.amount_cents * w.floor_tier / 100 AS floor_share,
+               e.client_fee_cents * w.tier / 100 AS earned
+          FROM finance.escrows e
+          JOIN projects.fair_exit_windows w ON w.escrow_id = e.id
+         WHERE e.id = ANY (v_escrows)
+    ), walked AS (
+        SELECT x.*, (v_positions->>x.payee_id::text)::bigint
+                    + COALESCE(SUM(x.share) OVER (PARTITION BY x.payee_id ORDER BY x.fee_position_minor NULLS FIRST, x.id
+                                                  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::bigint AS position
+          FROM exits x
+    )
+    SELECT jsonb_agg(jsonb_build_object('escrow', e.id, 'status', e.status, 'held', e.hold_total_cents, 'tier', e.tier,
+                                        'floor', e.floor_tier, 'paid', pg_temp.bc_paid(e.id), 'position', e.fee_position_minor,
+                                        'fee', e.platform_fee_cents, 'service_fee', e.client_fee_earned_cents,
+                                        'refunded', pg_temp.bc_refunded(e.id)))
       INTO v_bad
-      FROM finance.escrows e
-      JOIN projects.fair_exit_windows w ON w.escrow_id = e.id
-     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, w.tier * 100,
-                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
-     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, w.floor_tier * 100,
-                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) fl
-     WHERE e.id = ANY (v_escrows)
-       AND (w.status <> 'settled' OR w.settled_by <> 'window'
-            OR e.status::text <> CASE WHEN w.tier = 0 THEN 'refunded' ELSE 'released' END
-            OR pg_temp.bc_paid(e.id) <> s.payout_cents
-            OR pg_temp.bc_paid(e.id) < fl.payout_cents
-            OR COALESCE(e.platform_fee_cents, 0) <> s.fee_cents
-            OR pg_temp.bc_paid(e.id) + COALESCE(e.platform_fee_cents, 0) + pg_temp.bc_refunded(e.id)
-               <> e.amount_cents + e.deadline_bonus_cents);
+      FROM walked e
+     WHERE e.w_status <> 'settled' OR e.settled_by <> 'window'
+            OR e.status::text <> CASE WHEN e.tier = 0 THEN 'refunded' ELSE 'released' END
+            OR (e.tier > 0 AND e.fee_position_minor IS DISTINCT FROM e.position)
+            OR COALESCE(e.platform_fee_cents, 0) <> pg_temp.bc_fee(e.share, e.position)
+            OR pg_temp.bc_paid(e.id) <> e.share - pg_temp.bc_fee(e.share, e.position)
+            OR pg_temp.bc_paid(e.id) < e.floor_share - pg_temp.bc_fee(e.floor_share, e.position)
+            OR e.client_fee_earned_cents IS DISTINCT FROM e.earned
+            OR pg_temp.bc_refunded(e.id) <> e.amount_cents - e.share + e.client_fee_cents - e.earned
+            OR pg_temp.bc_paid(e.id) + COALESCE(e.platform_fee_cents, 0) + e.client_fee_earned_cents
+               + pg_temp.bc_refunded(e.id) <> e.hold_total_cents;
     IF v_bad IS NOT NULL THEN
         RAISE EXCEPTION 'FAIL 7 a claimed ticket was not paid its window''s tier (at least its floor) to the cent: %', v_bad;
     END IF;

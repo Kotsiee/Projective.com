@@ -647,7 +647,7 @@
 	line-height: var(--leading-relaxed);
 }
 
-.pricing-trust__taper {
+.pricing-trust__products {
 	margin: 0;
 	padding-block-start: var(--space-4);
 	border-block-start: var(--hairline);

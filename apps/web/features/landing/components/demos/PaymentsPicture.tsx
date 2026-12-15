@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import type { PublicFees } from "@projective/types/marketing";
 import { MoneyView } from "@projective/ui/display/money";
 import { DEMO_TABS } from "@features/landing/core/demo-stage.ts";
 import {
@@ -10,6 +11,7 @@ import {
 	type PaymentsView,
 	paymentsView,
 	price,
+	projectFeeLine,
 	projectLine,
 	STAGE_STATUS_LABEL,
 	STAGE_STATUS_TONE,
@@ -44,7 +46,8 @@ export interface StagesProps {
 }
 
 /**
- * The project's stages, in order: each one's name and price, and its lifecycle word on the product's
+ * The project's stages, in order: each one's name and what the client pays for it (the service fee in
+ * it, hidden while the schedule is unknown), and its lifecycle word on the product's
  * own funding tag (`.fst-tag`, `features/projects/styles/funding-status.css`) — Funded, Team paid or
  * Cancelled. A stage nothing is held for yet carries no tag.
  */
@@ -58,7 +61,9 @@ export function Stages({ view, focus = null, celebrate = null }: StagesProps): J
 					data-focus={focus === stage.id ? "" : undefined}
 				>
 					<span class="lp-pay__stage-name">{stage.name}</span>
-					<span class="lp-pay__stage-price">{price(stage.priceMinor)}</span>
+					{stage.buyerMinor === null
+						? null
+						: <span class="lp-pay__stage-price">{price(stage.buyerMinor)}</span>}
 					<span class="lp-pay__stage-status">
 						{stage.status
 							? (
@@ -111,20 +116,31 @@ export function Stops({ stop, decorative = false }: StopsProps): JSX.Element {
 	);
 }
 
+/** The viewport's heading: the project with the total the client pays, and the service fee inside it. */
+export function ProjectTitle({ fees }: { fees: PublicFees | null }): JSX.Element {
+	const fee = projectFeeLine(fees);
+	return (
+		<p class="lp-pay__title">
+			{projectLine(fees)}
+			{fee === null ? null : <span class="lp-demo-note lp-pay__title-note">{fee}</span>}
+		</p>
+	);
+}
+
 /** Props for {@link Ledger}. */
 export interface LedgerProps {
 	view: PaymentsView;
-	feeBp: number | null;
 }
 
 /**
  * Where the money is: the client's wallet, and the team's side — Clearing · 7 days, then Available
  * (E1), then "Withdrawal started" once it is on its way to the bank (E2), each shown once it holds
- * something, so the team's payout is only ever in one place. The team's figures are after-fee
- * amounts, so without the fee they are not shown (§4).
+ * something, so the team's payout is only ever in one place. Every figure is one a fee has been through,
+ * so without the schedule none is shown (§4).
  */
-export function Ledger({ view, feeBp }: LedgerProps): JSX.Element {
+export function Ledger({ view }: LedgerProps): JSX.Element | null {
 	const team = view.team;
+	if (view.walletMinor === null) return null;
 	return (
 		<dl class="lp-pay__ledger">
 			<div class="lp-pay__entry lp-pay__entry--wallet">
@@ -133,7 +149,7 @@ export function Ledger({ view, feeBp }: LedgerProps): JSX.Element {
 					<MoneyView {...MONEY} minor={view.walletMinor} size="key" />
 				</dd>
 			</div>
-			{feeBp !== null && team.clearingMinor !== null && team.clearingMinor > 0
+			{team.clearingMinor !== null && team.clearingMinor > 0
 				? (
 					<div class="lp-pay__entry">
 						<dt class="lp-pay__label">{PAYMENTS_COPY.team} · {PAYMENTS_COPY.clearing}</dt>
@@ -143,7 +159,7 @@ export function Ledger({ view, feeBp }: LedgerProps): JSX.Element {
 					</div>
 				)
 				: null}
-			{feeBp !== null && team.availableMinor !== null && team.availableMinor > 0
+			{team.availableMinor !== null && team.availableMinor > 0
 				? (
 					<div class="lp-pay__entry">
 						<dt class="lp-pay__label">{PAYMENTS_COPY.team} · {PAYMENTS_COPY.available}</dt>
@@ -153,7 +169,7 @@ export function Ledger({ view, feeBp }: LedgerProps): JSX.Element {
 					</div>
 				)
 				: null}
-			{feeBp !== null && team.withdrawingMinor !== null && team.withdrawingMinor > 0
+			{team.withdrawingMinor !== null && team.withdrawingMinor > 0
 				? (
 					<div class="lp-pay__entry">
 						<dt class="lp-pay__label">{PAYMENTS_COPY.team} · {PAYMENTS_COPY.withdrawal}</dt>
@@ -183,8 +199,8 @@ export function ExitResults({ view }: { view: PaymentsView }): JSX.Element | nul
 // #region Poster
 /** Props for {@link PaymentsPoster}. */
 export interface PaymentsPosterProps {
-	/** The platform fee in basis points from the server, or `null` (the team's figures hide). */
-	feeBp: number | null;
+	/** The live fee schedule from the server, or `null` (every figure hides). */
+	fees: PublicFees | null;
 }
 
 /**
@@ -194,14 +210,14 @@ export interface PaymentsPosterProps {
  * `role="img"` named for the tab. The DemoHost island swaps it for the live demo once its chunk
  * arrives; with no JavaScript it is what the tab shows.
  */
-export function PaymentsPoster({ feeBp }: PaymentsPosterProps): JSX.Element {
-	const view = paymentsView({ stop: 0, fairExit: null }, feeBp);
-	const lines = paymentsFrames(feeBp)[0].lines;
+export function PaymentsPoster({ fees }: PaymentsPosterProps): JSX.Element {
+	const view = paymentsView({ stop: 0, fairExit: null }, fees);
+	const lines = paymentsFrames(fees)[0].lines;
 	return (
 		<div class="lp-demo-poster" role="img" aria-label={DEMO_TABS.payments.posterLabel}>
 			<div class="lp-demo-poster__still lp-pay" data-mode="live" inert>
 				<div class="lp-pay__head">
-					<p class="lp-pay__title">{projectLine()}</p>
+					<ProjectTitle fees={fees} />
 				</div>
 				<Stages view={view} />
 				<div class="lp-pay__control lp-pay__scrubber">
@@ -213,7 +229,7 @@ export function PaymentsPoster({ feeBp }: PaymentsPosterProps): JSX.Element {
 							{lines.map((line) => <p key={line} class="lp-pay__line">{line}</p>)}
 						</div>
 					</div>
-					<Ledger view={view} feeBp={feeBp} />
+					<Ledger view={view} />
 				</div>
 			</div>
 		</div>

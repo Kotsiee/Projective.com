@@ -346,6 +346,7 @@ export function EntityViewPage(
 							view={view}
 							archetype={archetype}
 							amount={price.amount}
+							fee={price.fee}
 							fallback={price.fallback}
 							unit={price.unit}
 							isFloor={price.isFloor}

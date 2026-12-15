@@ -1,4 +1,5 @@
 import { CARD_SETUP_PAYMENT_METHOD_TYPES } from "@projective/types/finance";
+import { isBankFirst } from "@projective/types/finance/fee";
 
 /**
  * stripe-flow — the pure, DOM-free halves of a browser Stripe flow: the options a deferred card form
@@ -39,6 +40,22 @@ export function cardSetupElementsOptions(currency: string): StripeDeferredElemen
 		currency: currency.trim().toLowerCase(),
 		allowedPaymentMethodTypes: [...CARD_SETUP_PAYMENT_METHOD_TYPES],
 	};
+}
+// #endregion
+
+// #region Method order
+/**
+ * The Payment Element's own options for a charge of this amount. From `bank_first_minor` up, Pay by Bank
+ * is the first method it shows (Decision #764); below it, and in a currency the method does not settle
+ * in, Stripe orders them. Stripe leaves out a method the account, the amount or the person's bank cannot
+ * use, so naming it first never shows one that would fail.
+ */
+export function paymentElementOptions(
+	amount: { minor: number; currency: string } | null,
+): { layout: "tabs"; paymentMethodOrder?: string[] } {
+	return amount && isBankFirst(amount.minor, amount.currency)
+		? { layout: "tabs", paymentMethodOrder: ["pay_by_bank", "card"] }
+		: { layout: "tabs" };
 }
 // #endregion
 

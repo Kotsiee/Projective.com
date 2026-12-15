@@ -467,8 +467,9 @@ function handoffOf(
 
 /**
  * Whether a new checkout attempt charges a different figure than the live payment for its lines — a
- * different currency, amount or conversion quote (Decision #435) — so the live one is cancelled rather
- * than resumed.
+ * different currency, amount, order total or conversion quote (Decision #435) — so the live one is
+ * cancelled rather than resumed. Two orders below the smallest card payment are charged the same amount,
+ * so what the order takes of it is compared too.
  */
 export function supersedes(
 	next: InboundPayment,
@@ -476,6 +477,7 @@ export function supersedes(
 	live: InboundPayment,
 ): boolean {
 	return next.currency !== live.currency || next.amountCents !== live.amountCents ||
+		(checkout.expectedMinor ?? next.amountCents) !== live.amountCents - live.topupRemainderCents ||
 		(checkout.fxQuoteId ?? null) !== (live.checkout?.fxQuoteId ?? live.fxQuoteId ?? null);
 }
 

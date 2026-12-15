@@ -1098,7 +1098,8 @@ package.
 ### Public metrics service (Decision #277)
 
 The public site's live figures — money protected in escrow, stages delivered, the median time from
-funding to approval and the platform fee, printed by `/about` and the landing page's live numbers —
+funding to approval and the published fees (`fees`: the commission brackets, the £1 minimum, the client
+service fee and its cap, per currency), printed by `/about` and the landing page's live numbers —
 come from one fat read: `services/marketing/PublicMetricsService.ts` → `ServiceResult<PublicMetrics>`
 (Zod SSOT **`@projective/types/marketing`**), served raw to SSR and as `GET /api/public/metrics`
 (thin, `defineReadRoute`, `public-metadata`). It calls ONE aggregate, `finance.public_metrics()`
@@ -1776,7 +1777,7 @@ WRITE surface, over the finance Zod SSOT (`@projective/types/finance`). Thin `Wa
 `apiFetch` → `/api/wallet/{overview,switcher,transactions,activity,payouts,funding,methods,invoices,
 access,conversion,action}` (thin routes = HTTP + Zod + guard, NO server capability gate) → the fat service →
 `ServiceResult<T>`. **All money math is the server's** (`live-wallet.ts` and the database doors): the
-three-state balance projection, the 5%-fee→vault-cut→template→remainder-to-vault team split
+three-state balance projection, the commission→vault-cut→template→remainder-to-vault team split
 (finance-model §5), FX conversion + `Intl` formatting into the viewer's display currency, the KYC gate
 — the client only formats the returned `MoneyView`s (never computes a balance/split/fee/conversion).
 The read projections + action inputs + the `MoneyView`/`WalletQuery`/`WalletSim` shapes + the pure
@@ -2415,13 +2416,30 @@ bounce would make half the Dev Context Switcher unreachable (the switcher is a c
 cannot see). The ten checkout dev axes travel as validated `sim*` query params (`BasketSim`, parsed by
 `services/finance/basket-query.ts`) and are ignored on the live path.
 
-**Platform fee — one rate, one rounding rule (§8 Decision #187, closing #68(b)).** `platform_fee_bp`
-is seeded `500`. Every fee path resolves the PAYER's effective rate through
-`finance.fn_effective_platform_fee_bp` (escrow releases via `fn_escrow_fee_bp`, `place_wallet_order`
-for the basket owner, `preview_team_split` for the escrow's payer) and truncates
-(`(amount × bp) / 10000`). The checkout previews the rate `get_purchase_owner` returns as
-`platform_fee_bp` and rounds with the SSOT's `platformFeeFor`, which truncates the same way;
-`PLATFORM_FEE_BP` is a display fallback only, pinned to the seed by a unit test. (Decision #68(a), "`authenticated` has no `USAGE` on
+**Platform fees — one formula per fee, one rounding rule (§8 Decisions #187 and #764, closing #68(b)).**
+The rules are `finance-model.md` §1.1, §1.2 and §16.4; every fee truncates, never rounds.
+
+- **The stage commission** is worked out once, at release, by `finance.fn_charge_escrow_fee`: the terms
+  from `fn_fee_terms` (the payer's negotiated rate, else `platform_fee_tiers`, else the flat
+  `platform_fee_bp`), the position from `finance.client_seller_totals` (what this client had already
+  released to this seller in this currency), the amount from `fn_stage_fee_minor`. The pair's row is
+  locked first, so two releases of one pair price one after the other; a door that settles several
+  tickets locks every pair in one order (`fn_lock_fee_positions`). `escrows.platform_fee_cents` is 0
+  until then, so no hold, quote or order line may read it as a fee to come.
+- **The client's service fee** is set at the hold (`fn_client_fee_minor` → `escrows.client_fee_cents`)
+  and follows the escrow out: `trg_escrow_client_fee_exit` keeps the earned share and returns the rest to
+  the payer (`service_fee_refund`). Every funding door, quote and expected amount is the **whole** hold
+  (`hold_total_cents` = price + deadline bonus + service fee).
+- **The product commission** is `fn_sale_commission_minor` per order line, inside `place_wallet_order`.
+- **The mirror.** `packages/types/finance/fee.ts` holds the same figures and formulas (`stageFeeFor`,
+  `clientFeeFor`, `saleCommissionFor`, `buyerTotalFor`, `cardChargeFor`), pinned to the seed and to the
+  database's vectors by tests. A service or component imports them; it never restates a rate. The buyer's
+  side shows the service fee inside its total and no platform commission. `get_purchase_owner` still
+  answers `platform_fee_bp`, the headline rate an order is stamped with.
+- **What a surface may show.** A pair's released total and its position are the seller's own
+  (`finance-model.md` §16.5): a service that reads them for a client-facing payload is a leak.
+
+(Decision #68(a), "`authenticated` has no `USAGE` on
 the `finance` schema", is **no longer true**: `00002500` grants it, and the finance policies have been
 live since the 2026-09-23 ledger pass — see `database/finance/Policies.md`.)
 
@@ -5013,7 +5031,8 @@ It is a satellite of this section: where they differ, this section wins, and its
   charged on the **platform** account (tap-and-pay, no client KYC) with no `transfer_data`; the
   settled amount is credited to a Projective wallet and held in the platform's Stripe balance
   (acting as Escrow); on approval the ledger releases it, and payouts move it to the connected
-  Express account as **Transfers**, the 5% fee retained by transferring less. A transfer is grouped
+  Express account as **Transfers**, the stage commission and the client's service fee retained by
+  transferring less. A transfer is grouped
   per payout (`transfer_group` `projective_payout_<id>`), never by the charge it came from (FDD
   X14). This line previously said **Destination Charges** while describing hold-in-platform-balance
   behaviour. A destination charge transfers to the connected account the moment the payment
@@ -5110,7 +5129,7 @@ It is a satellite of this section: where they differ, this section wins, and its
   journal, is built** (Decision #463, #607; FBP MR8a, MR8b): `finance.journal_accounts` /
   `journal_entries` / `journal_lines` (`00000017`), posted in the transaction that moves the money by
   the primitives (each wallet leg and its counterpart, `finance.fn_journal_contra`) and by every door
-  that moves money without a wallet leg (`finance.fn_journal_move`: an escrow's fee, a transfer out of
+  that moves money without a wallet leg (`finance.fn_journal_move`: an escrow's fees, a transfer out of
   the platform's Stripe balance, a lost chargeback, a refund's loss, an order's commission and tax),
   one entry per source per transaction, refused at commit unless it balances per currency
   (`trg_journal_lines_balanced`, PL422), append-only. It is a shadow: no balance is read from it.
@@ -5133,7 +5152,11 @@ It is a satellite of this section: where they differ, this section wins, and its
   outside heartbeat: §Alerting & health. Proven by `supabase/probes/ops_alerts.sql`.
 - **The pending window (Decision #191):** earned credits (escrow releases and their team splits,
   fair-exit and seat payouts, product sales) go through `finance.fn_wallet_credit_pending`, which
-  writes a `finance.pending_releases` row and no ledger line; `finance.fn_mature_pending_releases()`
+  writes a `finance.pending_releases` row and no ledger line. Its `available_at` is `pending_release_days`
+  (7) away, or the payee's Standing days (5, 4 or 3 from Trusted up) inside a client's explicit Approve:
+  an approval door opens it for its own transaction with `finance.fn_open_client_approval()`, and
+  `finance.fn_clearing_days` reads it (Decision #764). A new door that settles on a timer, a ruling or a
+  cancellation must not open it; `finance.fn_mature_pending_releases()`
   (service role, pg_cron `finance-mature-pending-releases` hourly at :05, `SKIP LOCKED` batches)
   credits each matured row through `fn_wallet_credit`. `balance_cents` is Available only, so every
   spend door and `begin_payout` use Available money, and the reconciliation above still holds. A lost
@@ -5314,7 +5337,12 @@ The same two-door order as §1.1; the new database doors are `00001240_functions
 - **Individual clients escrow too.** `finance.escrows.payer_user_id` (one payer column set, never two)
   lets a project with no client business be funded — by card or from the owner's wallet — and every
   release, refund and fair-exit split returns money to the wallet type the payer holds. Releases charge
-  `platform_fee_bp` (**500 = 5 %**, Decision #2), or the payer's negotiated rate.
+  the stage commission by the pair's brackets, or the payer's negotiated rate (`finance-model.md` §1.1).
+- **The smallest card charge (Decision #764).** `min_card_payment_minor` (£20) is the least a card is
+  charged. A top-up or a wallet deposit below it is refused (`22023`). A purchase below it is charged the
+  minimum: `begin_card_payment` and `attach_checkout_order` record the difference as
+  `finance.inbound_payments.topup_remainder_cents`, which settlement leaves in the payer's wallet after
+  the purchase is paid.
 - **A lost dispute** refunds the still-frozen escrows to the payer's wallet, then debits the disputed
   amount from it (`chargeback`) as far as the balance covers; the rest is `unrecovered_cents` — the
   platform's loss. A won dispute returns the escrows to `held`.

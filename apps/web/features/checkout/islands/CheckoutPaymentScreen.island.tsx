@@ -44,9 +44,11 @@ import {
 } from "../core/express-return.ts";
 import {
 	attemptFingerprint,
+	cardMinimumNote,
 	type ChargeWitness,
 	chargeWitness,
 	includedNow,
+	payableOn,
 	resultIcon,
 	resultTitle,
 	routeGatesFor,
@@ -233,7 +235,9 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 		applySession({ session: initial.session });
 		restoreDraft(initial.session.basketId);
 		contributionOptedIn.value = initial.session.processingOffer.optedIn;
-		if (chosenCardId.value === null) chosenCardId.value = props.defaultCardId;
+		if (chosenCardId.value === null && !initial.session.bankFirst) {
+			chosenCardId.value = props.defaultCardId;
+		}
 	}, [initial, props.defaultCardId]);
 
 	useCheckoutContext({
@@ -728,9 +732,11 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 	/**
 	 * The exact charge (Decision #435): the locked quote in the billing currency, else the order's own
 	 * total in the listings' currency. Never the display estimate, which stays on the rail (FCA N29);
-	 * the display total stands in only when the lines span currencies and no single charge exists.
+	 * the display total stands in only when the lines span currencies and no single charge exists. A card
+	 * or an express wallet is charged at least the card minimum, and `cardNote` says what stays behind.
 	 */
-	const payable = view.buyerCharge ?? view.totals.total;
+	const payable = payableOn(view, chosenProvider.value);
+	const cardNote = cardMinimumNote(view);
 	const buyLabel = submitting.value ? "Taking payment…" : `Buy Now · ${mask(payable.display)}`;
 	// The route the confirmation is actually about, so the dialog never names the instrument the buyer
 	// had selected when they pressed an express button instead.
@@ -795,6 +801,7 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 											mode="payment"
 											clientSecret={result.payment.clientSecret}
 											publishableKey={result.payment.publishableKey}
+											amount={result.payment.amount}
 											submitLabel={`Pay ${mask(result.payment.amount.display)}`}
 											returnPath={typeof globalThis.location !== "undefined"
 												? `${globalThis.location.pathname}${globalThis.location.search}`
@@ -881,9 +888,11 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 									</p>
 								</div>
 
+								{cardNote && <p class="cko__sub">{cardNote}</p>}
+
 								<ExpressCheckoutElement
 									offer={view.providers.find((entry) => entry.provider === "express")}
-									charge={view.buyerCharge}
+									charge={view.cardCharge ?? view.buyerCharge}
 									blocked={hardBlocked}
 									begin={beginExpress}
 									onConfirmed={(paymentId) => void finishByCard(paymentId, chargeKey.current)}
@@ -916,6 +925,7 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 										? view.invoicing.nextStatementLabel ?? "Billed on your next monthly invoice"
 										: null}
 									refusalId="cko-buy-gate"
+									bankFirst={view.bankFirst}
 									settlement={view.settlement}
 								/>
 

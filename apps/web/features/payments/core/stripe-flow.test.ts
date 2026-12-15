@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { CARD_SETUP_PAYMENT_METHOD_TYPES } from "@projective/types/finance";
 import {
 	cardSetupElementsOptions,
+	paymentElementOptions,
 	returnPathOf,
 	stripeReturnOf,
 	withoutStripeReturn,
@@ -15,6 +16,16 @@ test("the deferred card form is setup mode, card-only and lowercases its currenc
 		allowedPaymentMethodTypes: [...CARD_SETUP_PAYMENT_METHOD_TYPES],
 	});
 	assertEquals(cardSetupElementsOptions("usd").allowedPaymentMethodTypes, ["card"]);
+});
+
+test("Pay by Bank is the form's first method from £250 up, and only where it settles", () => {
+	const order = (minor: number, currency: string) =>
+		paymentElementOptions({ minor, currency }).paymentMethodOrder;
+	assertEquals(order(24_999, "GBP"), undefined);
+	assertEquals(order(25_000, "GBP"), ["pay_by_bank", "card"]);
+	assertEquals(order(29_000, "eur"), ["pay_by_bank", "card"]);
+	assertEquals(order(1_000_000, "USD"), undefined);
+	assertEquals(paymentElementOptions(null), { layout: "tabs" });
 });
 
 test("a setup return is read off the address; a malformed or status-less one is ignored", () => {

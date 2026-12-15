@@ -91,7 +91,24 @@ function parts(side: "client" | "payee"): AuditPackParts {
 				],
 			}]
 			: [],
-		escrows: [],
+		// A $1,000.00 stage with its $35.00 service fee, released less 12% commission.
+		escrows: side === "client"
+			? [{
+				id: "77777777-7777-4777-8777-777777777777",
+				ticket: { slug: "tkt-2a3b4c5d6e", title: "Logo" },
+				stage: "Design",
+				payer: PERSON("33333333-3333-4333-8333-333333333333", "client"),
+				payee: PERSON("22222222-2222-4222-8222-222222222222", "maker"),
+				amountCents: 100000,
+				platformFeeCents: 12000,
+				clientFeeCents: 3500,
+				deadlineBonusCents: 0,
+				currency: "USD",
+				status: "released",
+				createdAt: "2026-11-10T10:00:00.000Z",
+				releasedAt: "2026-11-20T10:00:00.000Z",
+			}]
+			: [],
 		receipts: [],
 		payouts: side === "payee"
 			? [{
@@ -101,7 +118,7 @@ function parts(side: "client" | "payee"): AuditPackParts {
 				stage: "Design",
 				wallet: PERSON("22222222-2222-4222-8222-222222222222", "maker"),
 				reason: "escrow_release",
-				amountCents: 95000,
+				amountCents: 88000,
 				recoveredCents: 0,
 				currency: "USD",
 				state: "available",
@@ -129,6 +146,16 @@ test("the client's pack holds the invoices, escrows and receipts, and no payout 
 	assert(paths.includes("invoices/projective-invoice-55555555.json"));
 	assert(paths.includes("money/escrows.json") && paths.includes("money/receipts.json"));
 	assertFalse(paths.some((p) => p.startsWith("payouts/")));
+});
+
+test("the client's escrows carry the service fee held beside each price, and the README says so", () => {
+	const files = auditPackFiles(parts("client"), { generatedAt: AT, recordLinks: LINKS });
+	const escrows = JSON.parse(strFromU8(files.find((f) => f.path === "money/escrows.json")!.bytes));
+	assertEquals([escrows[0].amountCents, escrows[0].clientFeeCents], [100000, 3500]);
+	assertStringIncludes(strFromU8(files[0].bytes), "with the service fee beside its price");
+	// A payee's own pack never names it.
+	const payee = auditPackFiles(parts("payee"), { generatedAt: AT, recordLinks: LINKS });
+	assertFalse(payee.some((f) => strFromU8(f.bytes, true).includes("service fee")));
 });
 
 test("a payee's pack holds their payout statement, and no invoice, escrow or receipt", () => {

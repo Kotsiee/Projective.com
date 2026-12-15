@@ -30,11 +30,18 @@ yet the infrastructure for collaborative work remains broken.
 
 Our revenue model is designed for long-term scalability and user alignment.
 
-- **Transaction Fees**: A 5% service fee on every project stage completed (payment-processor fees
-  are absorbed by the platform, Decision #531 (A)). See `finance-model.md` for the authoritative fee model.
+- **Transaction Fees**: The seller pays a commission on every project stage released: 12% of the first
+  £1,000 one client releases to them, 10% from £1,000 to £4,000 and 8% above, at least £1. The client pays
+  a 3.5% service fee, at most £50 a stage, always inside the price they are shown. Payment-processor fees
+  are absorbed by the platform (Decision #531 (A)). The falling rate rewards a client and a team for
+  staying together on the platform. See `finance-model.md` §1.1 for the authoritative fee model
+  (Decision #764).
 - **SaaS Subscriptions**: Premium tiers for freelancer teams (advanced analytics) and enterprises
   (departmental controls).
-- **Asset Marketplace**: Commission on sales of digital templates, code, and design assets.
+- **Asset Marketplace**: A flat 8% commission, at least £1, on sales of digital templates, code, and
+  design assets.
+- **Currency conversion**: 2.5%, only when Projective converts a payment (`finance-model.md` §11; built,
+  not switched on). Withdrawals are free above a £50 minimum.
 
 ## 5. Development Roadmap
 

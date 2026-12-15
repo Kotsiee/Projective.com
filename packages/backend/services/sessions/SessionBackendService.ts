@@ -33,6 +33,7 @@ import {
 	type WaitlistPlace,
 	WaitlistStatusSchema,
 } from "@projective/types/projects";
+import { belowMinimumRefusal } from "../finance/minimum-price.ts";
 import type { DisputeStatus } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
 import {
@@ -71,7 +72,8 @@ import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 /**
  * What cancelling a seat did with its money (`projects.cancel_cohort_membership`). `partial` is a 1-1
  * block a client cancelled across the notice line (Decision #211): `refundedMinor` went back to the
- * payer, `forfeitedMinor` (net of the fee) to the provider; `amountMinor` is their sum. `returned` is a
+ * payer with its service fee, `forfeitedMinor` (net of the commission) to the provider; `amountMinor` is
+ * their sum. `returned` is a
  * seat claimed through a seat link, handed back to the member who shared it: no money moves.
  */
 export interface SeatCancellation {
@@ -115,7 +117,8 @@ function sittingWriteOf(raw: RawSittingWrite | null): unknown {
 /**
  * A definer's refusal (SQLSTATE + message) onto a ServiceResult. The earning gate's `PK403
  * payout_not_ready:` (a seat reserved from a seller who can't be paid yet, HINT `seller`; Decision
- * #337, ruling M4) is a 403 that says the seller has to act, never a fault.
+ * #337, ruling M4) is a 403 that says the seller has to act, never a fault. A sitting priced below the
+ * lowest price it can be funded at is told by that price.
  */
 function refusal<T>(
 	error: { code?: string; message?: string; details?: string | null; hint?: string | null },
@@ -123,6 +126,13 @@ function refusal<T>(
 	if (isPayoutNotReady(error)) {
 		const gate = payoutNotReadyRefusal(error);
 		return fail(gate.status, { message: gate.message, details: gate.details });
+	}
+	const belowMinimum = belowMinimumRefusal(error);
+	if (belowMinimum) {
+		return fail(belowMinimum.status, {
+			message: belowMinimum.message,
+			details: belowMinimum.details,
+		});
 	}
 	const message = error.message ?? "That couldn't be done just now.";
 	let details: Record<string, string | number | null> | undefined;

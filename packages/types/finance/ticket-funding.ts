@@ -122,8 +122,13 @@ export const TicketFundingStageSchema = z.object({
 	/** `project_stages.status` as stored. */
 	stageStatus: z.string().max(20),
 	phase: TicketFundingPhase,
-	/** `null` while the stage has no price for this ticket. */
+	/**
+	 * What the payer pays for the stage: its price for this ticket, any deadline bonus and the client's
+	 * service fee. `null` while the stage has no price.
+	 */
 	amount: MoneyViewSchema.nullable(),
+	/** The service fee inside {@link amount}; `null` while the stage has no price. */
+	clientFee: MoneyViewSchema.nullable(),
 	/**
 	 * Whether the payer can buy this stage now: a `now` or `later` stage that is priced and has not
 	 * finished, on a ticket nothing blocks. The server's answer (`projects.fn_ticket_stage_fundable`).
@@ -147,8 +152,10 @@ export const TicketFundingQuoteSchema = z.object({
 	/** The stage paid now: where the ticket sits, else the first stage a New ticket runs through. */
 	fundingStageId: ref.nullable(),
 	fundingStageName: z.string().max(120).nullable(),
-	/** What is paid now. */
+	/** What is paid now: the whole hold, with the client's service fee in it. */
 	amount: MoneyViewSchema,
+	/** The service fee inside {@link amount}. */
+	clientFee: MoneyViewSchema,
 	blocked: TicketFundingBlock.nullable(),
 	stages: z.array(TicketFundingStageSchema).max(50),
 	engagement: EngagementOwnership,

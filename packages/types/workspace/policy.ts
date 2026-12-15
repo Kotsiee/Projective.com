@@ -178,14 +178,18 @@ export const SplitPreviewLineSchema = z.object({
 	kind: z.enum(["fee", "finder", "vault", "member", "dust"]),
 	/** The person a finder or member line pays; `null` for the platform's and the vault's lines. */
 	name: z.string().max(120).nullable(),
-	/** The rate the cut was taken at, in basis points — of the release, the payout or the pool; `null` for dust. */
+	/**
+	 * The rate the cut was taken at, in basis points — of the release, the payout or the pool. `null` for
+	 * dust, and for a platform fee no single rate describes: a release that crosses two commission
+	 * brackets, or pays the minimum.
+	 */
 	bp: z.number().int().min(0).max(10_000).nullable(),
 	amount: MoneyViewSchema,
 });
 export type SplitPreviewLine = z.infer<typeof SplitPreviewLineSchema>;
 
 /**
- * `finance.preview_team_split(team, gross)`'s answer for an amount the reader chose — what a release
+ * `finance.preview_team_split(team, gross, currency)`'s answer for an amount the reader chose — what a release
  * of that size would pay under the team's SAVED rule and stakes, by the plan the release itself runs.
  * `total` is the lines' sum, which equals `gross` exactly (every floor's dust is a line).
  */

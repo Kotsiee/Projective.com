@@ -12,6 +12,7 @@ import "../styles/lp-feature-dialog.css";
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import type { PublicFees } from "@projective/types/marketing";
 import { Dialog } from "@projective/ui/feedback";
 import { useIsMobile } from "@ui/hooks/useMediaQuery.ts";
 import type { DemoComponent, DemoId } from "../core/demos/demo-contract.ts";
@@ -143,8 +144,8 @@ function followReader(): () => void {
 // #region Island
 /** Props for {@link FeatureDemoDialog}. */
 export interface FeatureDemoDialogProps {
-	/** The platform fee in basis points from the server, or `null` (every fee clause drops). */
-	feeBp: number | null;
+	/** The live fee schedule from the server, or `null` (every fee clause drops). */
+	fees: PublicFees | null;
 	/** The rows with a demo (`featureDemoEntries`): what each "Try it" on the page opens. */
 	entries: readonly FeatureDemoEntry[];
 }
@@ -182,7 +183,7 @@ export interface FeatureDemoDialogProps {
  * `demo-modules.ts`), the head's grid and the dialog's — since a server component's stylesheet
  * reaches no page.
  */
-export default function FeatureDemoDialog({ feeBp, entries }: FeatureDemoDialogProps): JSX.Element {
+export default function FeatureDemoDialog({ fees, entries }: FeatureDemoDialogProps): JSX.Element {
 	const open = useSignal(false);
 	const current = useSignal<FeatureDemoEntry | null>(null);
 	const modules = useSignal<Partial<Record<DemoId, DemoComponent>>>({});
@@ -304,7 +305,7 @@ export default function FeatureDemoDialog({ feeBp, entries }: FeatureDemoDialogP
 										? (
 											<Demo
 												key={`${entry.feature}-${opens.value}`}
-												feeBp={feeBp}
+												fees={fees}
 												reducedMotion={reduced.value}
 												resetSignal={resets.value}
 												announce={announce}

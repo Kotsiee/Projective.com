@@ -4569,7 +4569,7 @@ BEGIN
                     'available_minor', w.balance_cents,
                     'pending_minor', COALESCE((SELECT sum(GREATEST(pr.amount_cents - pr.recovered_cents, 0))
                         FROM finance.pending_releases pr WHERE pr.wallet_id = w.id AND pr.state = 'pending'), 0),
-                    'committed_minor', COALESCE((SELECT sum(e.amount_cents) FROM finance.escrows e
+                    'committed_minor', COALESCE((SELECT sum(e.hold_total_cents) FROM finance.escrows e
                         WHERE e.payer_business_id = v_e.id AND e.status IN ('held', 'reserved')
                           AND upper(e.currency) = upper(w.currency)), 0),
                     'awaiting_approval_minor', COALESCE((SELECT sum(sa.amount_cents) FROM finance.spend_approvals sa
@@ -4921,7 +4921,9 @@ BEGIN
                                        SELECT 1 FROM org.team_members tm
                                         WHERE tm.team_id = v_id AND tm.user_id = t.current_assignee_id
                                           AND tm.status = 'active'))) AS wi,
-                               (SELECT COALESCE(sum(e.amount_cents), 0) FROM finance.escrows e
+                               -- The buyer's side counts the whole hold; the seller's, the work's price.
+                               (SELECT COALESCE(sum(CASE WHEN p_kind = 'business' THEN e.hold_total_cents
+                                                         ELSE e.amount_cents END), 0) FROM finance.escrows e
                                  WHERE e.project_stage_id = ps.id AND e.status IN ('held', 'reserved')
                                    AND e.currency = upper(COALESCE(pr.currency, ''))) AS held
                           FROM projects.project_stages ps

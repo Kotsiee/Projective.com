@@ -13,6 +13,12 @@ import {
 	type TicketFairExitBlocked,
 	type TicketFairExitPreview,
 } from "../types/projects-types.ts";
+import {
+	clientFeeEarned,
+	clientFeeFor,
+	publishedFeeTerms,
+	stageFeeFor,
+} from "@projective/types/finance/fee";
 import { disputeTimeLabel } from "./dispute-view.ts";
 
 /**
@@ -304,19 +310,22 @@ export type DevFairExitWindowKind = "open" | "contested" | "settled";
 const HOUR_MS = 3_600_000;
 
 /**
- * A plausible window for the dev `fairExitWindow` axis: ended at 50% (the client picked 25%, the
- * floor raised it), 48 hours long, six hours in (or closed, once settled), on the reader's side.
- * Client-side only: the sample figures are formatted, never computed, and every write still goes to
- * the database, which refuses a window that does not exist.
+ * A plausible window for the dev `fairExitWindow` axis: a 2,000.00 ticket ended at 50% (the client
+ * picked 25%, the floor raised it), 48 hours long, six hours in (or closed, once settled), on the
+ * reader's side. Client-side only: the sample's money is the fee engine's, at a new client's
+ * commission, and every write still goes to the database, which refuses a window that does not exist.
  */
 export function devFairExitState(
 	kind: DevFairExitWindowKind,
 	ctx: { side: "payer" | "payee"; currency: string; now: number },
 ): FairExitState {
 	const opened = ctx.now - (kind === "settled" ? 54 : 6) * HOUR_MS;
-	const paid = 95_000;
-	const fee = 5_000;
-	const refunded = 100_000;
+	const price = 200_000;
+	const earned = price / 2;
+	const fee = stageFeeFor(earned, 0, publishedFeeTerms(ctx.currency));
+	const serviceFee = clientFeeFor(price, ctx.currency);
+	const paid = earned - fee;
+	const refunded = price - earned + serviceFee - clientFeeEarned(serviceFee, earned, price);
 	return {
 		windowId: "00000000-0000-4000-8000-00000000fe01",
 		ticketId: "00000000-0000-4000-8000-00000000fe02",

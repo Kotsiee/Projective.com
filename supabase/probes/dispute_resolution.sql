@@ -13,8 +13,9 @@
 --   2  audit → resolved_release  both in the room the whole sitting; seat completes, escrow released
 --   3  audit → resolved_release  deferred: a whole-cohort seat with a sitting still ahead stays held
 --   4  ambiguous → awaiting_response → respond (claimant, then respondent + evidence) → under_review →
---      operator split 25 %; evidence readable by the parties only; evidence undeletable while live;
---      the ruling is final, the rows immutable and undeletable
+--      operator split 25 %, the commission and the client's service fee taken on that quarter alone
+--      (Decision #764); evidence readable by the parties only; evidence undeletable while live; the
+--      ruling is final, the rows immutable and undeletable
 --   5  awaiting_response past respond_by → sweep → under_review → operator refund
 --   6  escalate by a party → under_review → operator release
 --   7  open while the sitting runs: escalate refused, sweep waits; after it ends the sweep audits it
@@ -51,7 +52,7 @@ BEGIN
 END $$;
 
 -- A cohort with one sitting [p_start, p_end) — tracked when p_room — a seat for p_user and a held
--- escrow of 10,000 minor units on it. p_ahead adds a later sitting; p_per_sitting binds the escrow to
+-- escrow of 10,000 minor units on it beside its 3.5% service fee, 350. p_ahead adds a later sitting; p_per_sitting binds the escrow to
 -- the first sitting (Decision #211). Returns (event, escrow, membership) via set_config.
 CREATE FUNCTION pg_temp.seat(
     p_tag text, p_user uuid, p_start timestamptz, p_end timestamptz, p_room boolean,
@@ -75,9 +76,9 @@ BEGIN
         VALUES (v_cohort, 'Probe later ' || p_tag, now() + interval '2 days', now() + interval '2 days 1 hour');
     END IF;
     INSERT INTO finance.escrows (project_stage_id, cohort_membership_id, session_event_id, payer_user_id,
-                                 payee_type, payee_id, amount_cents, currency, status)
+                                 payee_type, payee_id, amount_cents, client_fee_cents, currency, status)
     VALUES (v_stage, v_member, CASE WHEN p_per_sitting THEN v_event END, p_user,
-            'freelancer', v_host, 10000, 'GBP', 'held')
+            'freelancer', v_host, 10000, 350, 'GBP', 'held')
     RETURNING id INTO v_escrow;
     PERFORM set_config('probe.event', v_event::text, true);
     PERFORM set_config('probe.escrow', v_escrow::text, true);
@@ -146,6 +147,10 @@ BEGIN
     IF v_op IS NULL THEN
         RAISE EXCEPTION 'FAIL no fixture: need a seeded project and four users (deno task db:reset)';
     END IF;
+    -- The commissions below start this client and host at nothing released, so every one of them is 12%.
+    IF EXISTS (SELECT 1 FROM finance.client_seller_totals c WHERE c.client_id = v_a AND c.seller_id = v_host) THEN
+        RAISE EXCEPTION 'FAIL fixture: the client has already released something to the host';
+    END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_op) ON CONFLICT DO NOTHING;
     PERFORM set_config('probe.project', v_project::text, true);
     PERFORM set_config('probe.stage', v_stage::text, true);
@@ -172,7 +177,10 @@ BEGIN
         '1b the platform ruled, audit snapshot kept');
     PERFORM pg_temp.check((SELECT status FROM finance.escrows WHERE id = v_d.escrow_id) = 'refunded', '1c escrow refunded');
     PERFORM pg_temp.check(EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_id = v_d.escrow_id
-                                   AND t.reason = 'escrow_refund' AND t.amount_cents = 10000), '1d payer credited 10,000');
+                                   AND t.reason = 'escrow_refund' AND t.amount_cents = 10000)
+                          AND EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_id = v_d.escrow_id
+                                       AND t.reason = 'service_fee_refund' AND t.amount_cents = 350),
+        '1d payer credited 10,000 and their service fee, 350');
     PERFORM pg_temp.check((SELECT status FROM projects.cohort_memberships WHERE id = current_setting('probe.member')::uuid)
                           = 'cancelled', '1e seat cancelled');
     PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n WHERE n.entity_id = v_d.id AND n.user_id = v_host
@@ -199,7 +207,8 @@ BEGIN
     PERFORM pg_temp.check(v_d.status = 'resolved_release' AND v_d.audit ->> 'verdict' = 'dismiss'
                           AND (v_d.audit ->> 'host_presence_pct')::int = 100, '2a full room dismisses the claim');
     PERFORM pg_temp.check((SELECT status FROM finance.escrows WHERE id = v_d.escrow_id) = 'released'
-                          AND (v_d.settlement ->> 'payee_minor')::bigint > 0, '2b escrow released to the host');
+                          AND (v_d.settlement ->> 'payee_minor')::bigint = 8800,  -- 10000 − 12%
+        '2b escrow released to the host, less the commission');
     PERFORM pg_temp.check((SELECT status FROM projects.cohort_memberships WHERE id = current_setting('probe.member')::uuid)
                           = 'completed', '2c seat completed');
 END $$;
@@ -250,7 +259,6 @@ DECLARE
     v_op uuid := current_setting('probe.op')::uuid;
     v_host uuid := current_setting('probe.host')::uuid;
     v jsonb; v_id uuid; v_d finance.disputes; v_file uuid; v_read jsonb;
-    v_payer_before bigint; v_split record;
 BEGIN
     PERFORM pg_temp.seat('r4', v_a, now() - interval '3 hours', now() - interval '2 hours', false);
     v := pg_temp.claim(v_a);
@@ -320,21 +328,26 @@ BEGIN
     PERFORM pg_temp.check(pg_temp.state_of(v_op, format('SELECT finance.resolve_dispute(%L, %L, 2500, NULL)', v_id, 'split'))
                           = '22023', '4q a ruling needs reasons');
 
-    SELECT * INTO v_split FROM finance.fn_fair_exit_split(10000, 2500,
-        finance.fn_escrow_fee_bp(NULL, v_a));
     PERFORM pg_temp.act(v_op);
     v := finance.resolve_dispute(v_id, 'split', 2500, 'Both accounts are credible; the provider joined late.');
     PERFORM pg_temp.act(NULL);
     SELECT * INTO v_d FROM finance.disputes WHERE id = v_id;
     PERFORM pg_temp.check(v_d.status = 'resolved_split' AND v_d.payee_share_bp = 2500 AND v_d.resolved_by = v_op,
         '4r operator split recorded');
-    PERFORM pg_temp.check((v_d.settlement ->> 'payee_minor')::bigint = v_split.payout_cents
-                          AND (v_d.settlement ->> 'refund_minor')::bigint = v_split.refund_cents
-                          AND (v_d.settlement ->> 'fee_minor')::bigint = v_split.fee_cents,
-        format('4s split figures match fn_fair_exit_split (%s / %s / %s)', v_split.payout_cents, v_split.fee_cents, v_split.refund_cents));
-    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_id = v_d.escrow_id
-                                   AND t.reason = 'escrow_refund' AND t.amount_cents = v_split.refund_cents),
-        '4t payer refunded the unearned share');
+    -- A quarter of 10000 is 2500, less 12% of it, 300 (10000 was released before it, in case 2). The
+    -- service fee earned is ⌊350 × 25%⌋ = 87, so the payer gets 7500 and 263 back.
+    PERFORM pg_temp.check((v_d.settlement ->> 'payee_minor')::bigint = 2200
+                          AND (v_d.settlement ->> 'fee_minor')::bigint = 300
+                          AND (v_d.settlement ->> 'refund_minor')::bigint = 7763,
+        format('4s split figures (2200 / 300 / 7763): %s', v_d.settlement));
+    PERFORM pg_temp.check((SELECT e.platform_fee_cents = 300 AND e.released_cents = 2500 AND e.fee_position_minor = 10000
+                                  AND e.client_fee_earned_cents = 87
+                             FROM finance.escrows e WHERE e.id = v_d.escrow_id)
+                          AND EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_id = v_d.escrow_id
+                                       AND t.reason = 'escrow_refund' AND t.amount_cents = 7500)
+                          AND EXISTS (SELECT 1 FROM finance.transactions t WHERE t.ref_id = v_d.escrow_id
+                                       AND t.reason = 'service_fee_refund' AND t.amount_cents = 263),
+        '4t payer refunded the unearned share and the same share of their service fee');
     PERFORM pg_temp.check((SELECT status FROM finance.escrows WHERE id = v_d.escrow_id) = 'released'
                           AND (SELECT status FROM projects.cohort_memberships WHERE id = current_setting('probe.member')::uuid) = 'completed',
         '4u escrow settled, seat completed (the provider was paid a share)');

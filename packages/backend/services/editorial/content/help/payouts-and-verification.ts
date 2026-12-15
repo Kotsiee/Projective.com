@@ -98,19 +98,21 @@ const getPayoutReady = helpArticle({
  * The pending window. Grounded in Decision #191 (earned credits — releases, team shares and vault
  * cuts, fair-exit and session payouts, product sales — are Pending for `pending_release_days` (7) and
  * cannot be withdrawn or spent; top-ups, card payments, refunds, transfers and returned payouts are
- * Available at once) and PRODUCT_SPEC §Escrow, Wallets & Finance #5.
+ * Available at once), PRODUCT_SPEC §Escrow, Wallets & Finance #5 and finance-model.md §7 (Decision #764: a
+ * client's own approval clears in the seller's Standing days, `org.standing_levels.clearing_days`).
  */
 const theSevenDayPendingWindow = helpArticle({
 	slug: "the-7-day-pending-window",
 	category: "payouts-and-verification",
 	position: 1,
-	title: "Why earnings show as Pending for 7 days",
+	title: "Why earnings show as Pending, and for how long",
 	summary:
-		"Money you earn — a released payment, a team share, a session or a product sale — is Pending for 7 days as a safety window, then becomes Available to withdraw or spend. Money you put in yourself is available at once.",
+		"Money you earn is Pending for 7 days as a safety window, then becomes Available to withdraw or spend. When a client approves your work themselves it can be sooner: 5 days at Trusted, 4 at Expert and 3 at Elite. Money you put in yourself is available at once.",
 	roles: ["freelancer", "team"],
 	startHere: ["freelancer", "team"],
 	faq: { rank: 8, question: "Why are my earnings shown as Pending?" },
 	related: ["withdraw-your-earnings", "get-payout-ready", "accept-and-release-payment"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "pending-and-available",
@@ -119,19 +121,50 @@ const theSevenDayPendingWindow = helpArticle({
 				{
 					type: "p",
 					content:
-						"Your wallet shows two figures. Available is money you can withdraw or spend on Projective now. Pending is money you've earned that is still in its 7-day safety window; it moves to Available on its own when the window ends.",
+						"Your wallet shows two figures. Available is money you can withdraw or spend on Projective now. Pending is money you've earned that is still in its safety window; it moves to Available on its own when the window ends.",
 				},
 				{
 					type: "table",
-					head: ["Money", "Pending for 7 days?"],
+					head: ["Money", "How long it is Pending"],
 					rowHeaders: true,
 					rows: [
-						["A released escrow payment, including your share of a team payment", "Yes"],
-						["A Fair Exit payout or a session payout", "Yes"],
-						["A digital product sale", "Yes"],
-						["A top-up or card payment you made", "No — available at once"],
-						["A refund, a transfer or a returned payout", "No — available at once"],
+						[
+							"Work a client approved, including your share of a team payment",
+							"7 days, or sooner at a higher Standing",
+						],
+						["Work that was approved automatically", "7 days"],
+						["A Fair Exit payout, a session payout or a dispute ruling", "7 days"],
+						["A digital product sale", "7 days"],
+						["A top-up or card payment you made", "Not at all — available at once"],
+						["A refund, a transfer or a returned payout", "Not at all — available at once"],
 					],
+				},
+			],
+		},
+		{
+			id: "sooner-with-standing",
+			heading: "Sooner at a higher Standing",
+			body: [
+				{
+					type: "p",
+					content:
+						"When a client presses approve, your Standing sets how soon the money is yours. Standing is earned through delivered work, and no plan changes it.",
+				},
+				{
+					type: "table",
+					head: ["Your Standing", "Pending for"],
+					rowHeaders: true,
+					rows: [
+						["New · Established", "7 days"],
+						["Trusted", "5 days"],
+						["Expert", "4 days"],
+						["Elite", "3 days"],
+					],
+				},
+				{
+					type: "p",
+					content:
+						"A team has a Standing of its own, and work paid to the team clears by the team's.",
 				},
 			],
 		},
@@ -152,8 +185,9 @@ const theSevenDayPendingWindow = helpArticle({
 /**
  * Withdrawals. Grounded in Decision #202 (debited at start and credited back on refusal; the stale
  * sweep; reversals; bank refusals reported) and finance-model.md §13 (per-currency minimums from
- * `security.platform_params.min_withdrawal_minor`, read from `00005001_seed_platform_params.sql`), with
- * the earnings rule of Decision #196 (4).
+ * `security.platform_params.min_withdrawal_minor`, read from `00005001_seed_platform_params.sql`; no fee,
+ * and no minimum on a closing wallet, `finance.fn_wallet_closing`, Decision #764), with the earnings rule of
+ * Decision #196 (4).
  */
 const withdrawYourEarnings = helpArticle({
 	slug: "withdraw-your-earnings",
@@ -161,9 +195,10 @@ const withdrawYourEarnings = helpArticle({
 	position: 2,
 	title: "Withdrawals and minimums",
 	summary:
-		"Withdraw your Available balance to your verified payout account from your wallet; there is a minimum of about £10 in each currency, and a withdrawal that fails is always returned to your wallet.",
+		"Withdraw your Available balance to your verified payout account from your wallet. There is no fee and the smallest withdrawal is £50, or about the same in another currency. A withdrawal that fails is always returned to your wallet.",
 	roles: ["freelancer", "team", "client"],
 	related: ["the-7-day-pending-window", "get-payout-ready", "fees"],
+	updatedAt: "2026-12-15",
 	sections: [
 		{
 			id: "how-to-withdraw",
@@ -174,7 +209,7 @@ const withdrawYourEarnings = helpArticle({
 					content: [
 						"Open your ",
 						{ type: "link", href: "/wallet", text: "wallet" },
-						", choose Withdraw, enter an amount up to your Available balance and pick which of your payout methods to use. Your wallet is debited straight away and the money is sent to your Stripe payout account, which pays your bank on Stripe's schedule.",
+						", choose Withdraw, enter an amount up to your Available balance and pick which of your payout methods to use. There is no withdrawal fee. Your wallet is debited straight away and the money is sent to your Stripe payout account, which pays your bank on Stripe's schedule.",
 					],
 				},
 			],
@@ -189,15 +224,29 @@ const withdrawYourEarnings = helpArticle({
 					head: ["Currency", "Minimum"],
 					rowHeaders: true,
 					rows: [
-						["GBP · USD · EUR · CHF", "10.00"],
-						["CAD · SGD", "15.00"],
-						["AUD", "20.00"],
-						["AED", "45.00"],
-						["JPY", "¥2,000"],
-						["INR", "₹1,000"],
-						["ZAR", "R200"],
-						["NGN", "₦20,000"],
-						["Any other currency", "1,000 of its smallest unit"],
+						["GBP", "50.00"],
+						["EUR · CHF", "60.00"],
+						["USD", "65.00"],
+						["CAD · SGD", "90.00"],
+						["AUD", "100.00"],
+						["AED", "240.00"],
+						["JPY", "¥10,000"],
+						["INR", "₹5,500"],
+						["ZAR", "R1,200"],
+						["NGN", "₦100,000"],
+						["Any other currency", "5,000 of its smallest unit"],
+					],
+				},
+				{
+					type: "p",
+					content: [
+						"If you are ",
+						{
+							type: "link",
+							href: "/help/account-and-security/change-your-handle-or-close-your-account",
+							text: "closing your account",
+						},
+						", there is no minimum: you can withdraw everything that is left.",
 					],
 				},
 			],

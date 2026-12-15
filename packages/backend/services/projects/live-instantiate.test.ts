@@ -122,6 +122,16 @@ test("every door refusal maps by SQLSTATE to the status and field the UI renders
 	assert(!instantiateRefusal({ code: "PM403", message: "age: x" }).message.startsWith("age:"));
 });
 
+test("a service priced below the lowest price is told apart from one in another currency", () => {
+	const r = instantiateRefusal({
+		code: "PC409",
+		message: "below_minimum: the lowest price that can be paid for is 6.40 USD",
+		details: '{"reason":"below_minimum","minimum_minor":640,"amount_minor":300,"currency":"USD"}',
+	});
+	assertEquals([r.status, r.errors], [409, { serviceId: "below_minimum" }]);
+	assertStringIncludes(r.message, "$6.40");
+});
+
 test("a GRANT-level refusal never names the function it failed on", () => {
 	const r = instantiateRefusal({
 		code: "42501",

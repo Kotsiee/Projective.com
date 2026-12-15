@@ -5,6 +5,7 @@ import { EntityPricingSchema } from "../explore/view.ts";
 import { INTAKE_FIELDS_MAX, IntakeFieldSchema, intakeListRefusal } from "../services/intake.ts";
 import { CreateCategory } from "../org/standing.ts";
 import { pipelineRange } from "../projects/board.ts";
+import { minStagePriceFor } from "../finance/fee.ts";
 import { displayPrice } from "../finance/format.ts";
 import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
 import { isSettlementCurrency, SETTLEMENT_CURRENCIES } from "../finance/fx.ts";
@@ -668,8 +669,31 @@ export function hasBeenPublished(listing: Pick<ListingDetail, "publishedAt">): b
 }
 
 /**
+ * Whether a service is priced below what work can be funded at (`min_stage_price_minor`, Decision #764), so
+ * nobody could buy it: a fixed price, a session or a seat at its own figure, a Pipeline at the cheapest
+ * ticket it sells. A listing sold by the hour is priced by its sittings' lengths, which checkout judges.
+ */
+function belowLowestPrice(detail: ListingDetail): boolean {
+	if (detail.kind !== "service") return false;
+	const { currency, offer, pricing } = detail;
+	const perHour = (offer.archetype === "session" || offer.archetype === "cohort") &&
+		offer.pricingUnit === "per_hour";
+	if (perHour) return false;
+	const major = detail.serviceType === "Pipeline"
+		? pricing.ticketPrice
+		: detail.serviceType === "Session" || detail.serviceType === "Group Session"
+		? pricing.sessionPrice
+		: pricing.amount;
+	const minor = toMinorUnits(major, currency);
+	if (minor === null) return false;
+	const tiered = offer.archetype === "pipeline" && offer.allowTieredIntensity === true;
+	const lowest = tiered ? pipelineRange(minor, true).low : minor;
+	return lowest < (minStagePriceFor(currency) ?? 0);
+}
+
+/**
  * The publish gate. A listing goes live only with a title (which the SEO title falls back to), a
- * still in cover slot 1, a price the card can show, and its archetype's minimum: a Pipeline needs a
+ * still in cover slot 1, a price the card can show and work can be funded at, and its archetype's minimum: a Pipeline needs a
  * stage, a product a library file to deliver (MK-60), and a Session or Group Session needs
  * availability with a window in the next 30 days. What is missing is listed in the Edit page's order
  * (Decision #525).
@@ -697,6 +721,10 @@ export function publishReadiness(
 		currency: detail.currency,
 	});
 	if (price.mode === "quote") missing.push("Set a price");
+	else if (belowLowestPrice(detail)) {
+		const lowest = minStagePriceFor(detail.currency) ?? 0;
+		missing.push(`Raise the price to at least ${displayPrice(lowest, detail.currency)}`);
+	}
 	if (archetype === "session" || archetype === "cohort") {
 		const noWindows = context.upcomingWindows === 0;
 		if (!detail.availabilityBinding) missing.push("Choose availability");

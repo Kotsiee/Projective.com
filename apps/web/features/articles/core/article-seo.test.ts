@@ -97,7 +97,7 @@ test("an article: one canonical, an article OG block, and an Article with author
 	assertEquals(meta.canonical, "https://projective.app/articles/no-hold-no-work");
 	assertEquals(meta.og.type, "article");
 	assertEquals(meta.og.publishedAt, "2026-10-08T08:00:00.000Z");
-	assertEquals(meta.og.modifiedAt, "2026-10-12T09:30:00.000Z");
+	assertEquals(meta.og.modifiedAt, "2026-12-15T08:00:00.000Z");
 	assertEquals(meta.og.image?.width, result.data.article.cover.w);
 	assertEquals(meta.twitterCard, "summary_large_image");
 
@@ -106,7 +106,7 @@ test("an article: one canonical, an article OG block, and an Article with author
 	const article = node(graph, "Article");
 	assertEquals(article.headline, result.data.article.title);
 	assertEquals(article.datePublished, "2026-10-08T08:00:00.000Z");
-	assertEquals(article.dateModified, "2026-10-12T09:30:00.000Z");
+	assertEquals(article.dateModified, "2026-12-15T08:00:00.000Z");
 	assertEquals(article.wordCount, result.data.article.wordCount);
 	assertEquals(article.articleSection, "Escrow & trust");
 	assertEquals(article.author, {

@@ -33,6 +33,7 @@ export * from "./pricing.ts";
 export * from "./plan-checkout.ts";
 export * from "./allowance.ts";
 export * from "./wallet.ts";
+export * from "./fee-label.ts";
 export * from "./format.ts";
 export * from "./income-sources.ts";
 export * from "./card-art.ts";

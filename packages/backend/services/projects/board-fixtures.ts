@@ -33,7 +33,14 @@ import {
 	workloadIntensity,
 } from "@projective/types/projects";
 import { messageAttachmentFacets } from "@projective/types/files";
-import { formatPercentBp, PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
+import {
+	buyerTotalFor,
+	clientFeeFor,
+	formatPercentBp,
+	publishedFeeTerms,
+	stageFeeBp,
+	stageFeeFor,
+} from "@projective/types/finance";
 import type { ContextType } from "@projective/types/auth";
 import { findProjectDetail, fixtureStageSettlement } from "./detail-fixtures.ts";
 import { allProjects } from "./fixtures.ts";
@@ -49,26 +56,38 @@ import {
 } from "@projective/types/projects";
 import type { FundingStatus } from "@projective/types/finance";
 import type { CreateCategory } from "@projective/types/org";
-import { deriveFundingState, fundingAskOf, rollupFundingState } from "../finance/funding-state.ts";
+import {
+	deriveFundingState,
+	fundingAskOf,
+	type FundingReader,
+	holdMinorFor,
+	rollupFundingState,
+} from "../finance/funding-state.ts";
 import { CLIENT_STAGE_TERMS, type StageTerms } from "./stage-terms.ts";
 
 /**
  * The stub path's `deriveFundingState`, read off the card's own facts: the corpus has no
  * `payment_status`, so held escrow stands for `escrow_funded` and a completed ticket for `released`.
- * The amount is the current stage's cost, which is what the live hold takes — or, in the New lane,
- * the first stage's, as the live read quotes it.
+ * The amount starts from the current stage's cost — or, in the New lane, the first stage's, as the live
+ * read quotes it — and is stated to `side` as the live read states it: the whole hold to the client who
+ * pays it, the price to the seller ({@link holdMinorFor}).
  */
 export function fixtureFunding(
 	card: Pick<
 		BoardCard,
 		"status" | "escrowHeld" | "hasDescription" | "budgetCents" | "stageId" | "stages" | "paymentScope" | "paidStageIds"
 	>,
+	side: FundingReader["side"],
 ): FundingStatus {
 	return deriveFundingState({
 		status: card.status,
 		paymentStatus: card.status === "completed" ? "released" : card.escrowHeld ? "escrow_funded" : "unpaid",
 		hasDescription: card.hasDescription,
-		amountMinor: ticketStartCents(card.stages, card.stageId) ?? card.budgetCents,
+		amountMinor: holdMinorFor(
+			ticketStartCents(card.stages, card.stageId) ?? card.budgetCents,
+			"USD",
+			{ side },
+		),
 		currency: "USD",
 		// The corpus carries purchases made ahead of a claim — a prepaid escrow on the live path (#197).
 		paidAhead: ticketPaidHere(card),
@@ -652,9 +671,11 @@ function firstUnitPath(tree: SubmissionTreeNode[]): string[] {
 /**
  * The ticket's escrow movements. Derived from the lifecycle it has actually been through, so the
  * Finances tab's audit history and the card's status can never tell different stories: nothing is
- * held before a claim, the platform fee is cut at release through the SSOT's `platformFeeFor` (the
- * seeded rate, truncated as the release truncates — Decisions #2, #187), and an
- * off-standard intensity leaves the adjustment that re-priced the hold.
+ * held before a claim, the seller's commission is cut at each stage's release by the SSOT's
+ * `stageFeeFor` (a new client's brackets, its position moving on with every release — Decision #764),
+ * and an off-standard intensity leaves the adjustment that re-priced the hold. The client reads each hold
+ * whole, with the service fee that stays with Projective as its own row; the seller reads the price held
+ * for them and no service fee.
  */
 function makePayments(
 	id: string,
@@ -665,6 +686,7 @@ function makePayments(
 	client: ProjectParty,
 	stages: TicketStageRef[],
 	totalCents: number | null,
+	side: FundingReader["side"],
 ): TicketPaymentEntry[] {
 	if (totalCents === null || !assignee) return [];
 	const claimed = isWorkStatus(status) || status === "completed";
@@ -677,7 +699,7 @@ function makePayments(
 			kind: "hold",
 			state: status === "completed" ? "settled" : "held",
 			label: `Escrow held · ${s.name}`,
-			amountCents: s.costCents,
+			amountCents: side === "payer" ? buyerTotalFor(s.costCents, "USD") : s.costCents,
 			stageId: s.stageId,
 			party: client,
 		});
@@ -693,11 +715,35 @@ function makePayments(
 		});
 	}
 	if (status === "completed") {
-		const fee = platformFeeFor(totalCents);
+		const terms = publishedFeeTerms("USD");
+		const rates = new Set<number | null>();
+		let released = 0;
+		let fee = 0;
+		let serviceFee = 0;
+		for (const s of stages) {
+			const price = s.costCents ?? 0;
+			if (price <= 0) continue;
+			fee += stageFeeFor(price, released, terms);
+			rates.add(stageFeeBp(price, released, terms));
+			serviceFee += clientFeeFor(price, "USD");
+			released += price;
+		}
+		if (side === "payer") {
+			rows.push({
+				kind: "fee",
+				state: "settled",
+				label: "Service fee",
+				amountCents: -serviceFee,
+				stageId: null,
+				party: null,
+			});
+		}
+		// A rate is named only when every stage was charged at that one rate.
+		const rate = rates.size === 1 ? [...rates][0] : null;
 		rows.push({
 			kind: "fee",
 			state: "settled",
-			label: `Platform fee (${formatPercentBp(PLATFORM_FEE_BP)})`,
+			label: rate === null ? "Commission" : `Commission (${formatPercentBp(rate)})`,
 			amountCents: -fee,
 			stageId: null,
 			party: null,
@@ -825,7 +871,8 @@ function fundingOf(c: CardSeed, claimed: boolean): TicketFunding {
 	}
 }
 
-function makeCard(c: CardSeed): BoardCard {
+/** One card, its figures stated to `side` of the engagement. */
+function makeCard(c: CardSeed, side: FundingReader["side"]): BoardCard {
 	const claimed = isWorkStatus(c.status) || c.status === "completed";
 	const escrowHeld = claimed && c.status !== "completed";
 	const funding = fundingOf(c, claimed);
@@ -940,7 +987,7 @@ function makeCard(c: CardSeed): BoardCard {
 			stages,
 			paymentScope: funding.scope,
 			paidStageIds: funding.paidStageIds,
-		}),
+		}, side),
 		priority: PRIORITIES[c.seed % PRIORITIES.length],
 		intensity: c.intensity,
 		workload,
@@ -977,6 +1024,7 @@ function makeCard(c: CardSeed): BoardCard {
 			c.client,
 			c.stages,
 			budgetCents,
+			side,
 		),
 		unreadCount: history.filter((h) => h.unread).length,
 		updatedAt: new Date(updatedAt).toISOString(),
@@ -1006,6 +1054,8 @@ function clientMemberPool(detail: ProjectDetail): ProjectParty[] {
 /** Build the whole engagement's ticket corpus (both boards select/filter from this). */
 function buildCards(detail: ProjectDetail): BoardCard[] {
 	const cards: BoardCard[] = [];
+	const side = detail.viewerIsClient ? "payer" : "payee";
+	const add = (c: CardSeed) => cards.push(makeCard(c, side));
 	const seed = hash(detail.slug);
 	const stages = detail.channels.stages;
 	const pool = assigneePool(detail);
@@ -1028,7 +1078,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 		const h = hash(`${detail.slug}:new:${i}`);
 		const id = nextId();
 		const intensity = intensityOf(h);
-		cards.push(makeCard({
+		add({
 			id,
 			title: TITLES[h % TITLES.length],
 			stageId: null,
@@ -1041,13 +1091,13 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			client,
 			owner: ownerOf(h),
 			stages: stageRefs(stages, terms, 0, 1 + (h % 3), intensity, h, id),
-		}));
+		});
 	}
 	// A frozen (reported_hidden) workload-report card, resting in New.
 	{
 		const h = hash(`${detail.slug}:frozen`);
 		const id = nextId();
-		cards.push(makeCard({
+		add({
 			id,
 			title: TITLES[(h + 5) % TITLES.length],
 			stageId: null,
@@ -1062,7 +1112,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			owner: ownerOf(h),
 			stages: stageRefs(stages, terms, 0, 1, "high", h, id),
 			frozen: true,
-		}));
+		});
 	}
 
 	// 2) Per-stage tickets.
@@ -1075,7 +1125,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 				const h = hash(`${detail.slug}:${stage.id}:d${i}`);
 				const id = nextId();
 				const intensity = intensityOf(h);
-				cards.push(makeCard({
+				add({
 					id,
 					title: TITLES[h % TITLES.length],
 					stageId: stage.id,
@@ -1088,7 +1138,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 					client,
 					owner: ownerOf(h),
 					stages: stageRefs(stages, terms, stage.order, span, intensity, h, id),
-				}));
+				});
 			}
 			continue;
 		}
@@ -1102,7 +1152,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			const assigned = status !== "todo";
 			const id = nextId();
 			const intensity = intensityOf(h);
-			cards.push(makeCard({
+			add({
 				id,
 				title: TITLES[h % TITLES.length],
 				stageId: stage.id,
@@ -1116,7 +1166,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 				owner: ownerOf(h),
 				stages: stageRefs(stages, terms, stage.order, span, intensity, h, id),
 				revision: status === "in_review" && h % 4 === 0,
-			}));
+			});
 		}
 	}
 
@@ -1127,7 +1177,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			const h = hash(`${detail.slug}:done:${i}`);
 			const id = nextId();
 			const intensity = intensityOf(h);
-			cards.push(makeCard({
+			add({
 				id,
 				title: TITLES[(h + 2) % TITLES.length],
 				stageId: last.id,
@@ -1140,7 +1190,7 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 				client,
 				owner: ownerOf(h),
 				stages: stageRefs(stages, terms, last.order, 1, intensity, h, id),
-			}));
+			});
 		}
 	}
 	return cards;
