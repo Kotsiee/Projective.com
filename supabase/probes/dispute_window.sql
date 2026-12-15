@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a card dispute inside the 7-day clearing window freezes the payee's money it funded, and a
--- lost one recovers from that money first (Decision #337, ruling M3; FINANCE_BUILD_PROMPTS DB6).
+-- lost one recovers from that money first (Decision #337, ruling M3; build-prompts/finance.md DB6).
 --
 --   1. Opened: the payee's pending rows the disputed payment funded go `on_hold`, keyed to the case;
 --      a sweep past their date matures nothing, and the payee's available balance does not move.

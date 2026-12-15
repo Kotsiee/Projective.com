@@ -981,7 +981,7 @@ export type PayoutScheduleSweep = z.infer<typeof PayoutScheduleSweepSchema>;
  * succeeded intent for it and `finance.settle_card_payment` credited it, or held it for
  * reconciliation), `unpaid` (no succeeded intent yet — asked again a grace period later), `canceled`
  * (its intent still waited on the payer 24 hours after it was created, so the sweep cancelled it at
- * Stripe; the `payment_intent.canceled` webhook then marks the payment, FINANCE_AUDIT CO15), `retry`
+ * Stripe; the `payment_intent.canceled` webhook then marks the payment, audits/finance.md CO15), `retry`
  * (Stripe or the ledger could not be reached; the next sweep tries again).
  */
 export const CardPaymentSweepOutcome = z.enum(["settled", "unpaid", "canceled", "retry"]);
@@ -1056,7 +1056,7 @@ export const HANDLED_STRIPE_EVENTS = [
 	"transfer.reversed",
 	"payout.paid",
 	"payout.failed",
-	// FINANCE_AUDIT H3: a refund made at Stripe, a dispute's review and its funds, and a cancelled bank
+	// audits/finance.md H3: a refund made at Stripe, a dispute's review and its funds, and a cancelled bank
 	// payout (a Connect event, like payout.paid / payout.failed).
 	"charge.refunded",
 	"charge.dispute.updated",

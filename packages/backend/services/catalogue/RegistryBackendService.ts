@@ -21,7 +21,7 @@ import { ok } from "../ServiceResult.ts";
 
 /**
  * RegistryBackendService — the private npm registry and licence gateway for source-code purchases
- * (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3, §11).
+ * (MARKETPLACE SC9 phase 6, Decision #656; architecture/asset-delivery.md §9.3, §11).
  *
  * The fat half of five routes: the holder's tokens (`/api/entitlements/[entitlement]/tokens`, `/[id]`),
  * the registry (`/api/registry/[...path]`), the gateway (`/api/licences/verify`) and its public keys

@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: one majority denominator, a bounded ballot, and courtesy no-shows in Standing
--- (SCHEDULING_COMPLETENESS_AUDIT S-14, S-15, S-17; Decision #343, ruling C6 D5 / D7 / D8; the D7
+-- (audits/scheduling.md S-14, S-15, S-17; Decision #343, ruling C6 D5 / D7 / D8; the D7
 -- weight is Decision #419).
 --
 --   1  D5  the session workspace's `voters` is eligibleVoterCount's: the host out, optional seats

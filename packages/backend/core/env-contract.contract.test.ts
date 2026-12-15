@@ -27,7 +27,7 @@ const read = (path: string) => readFileSync(new URL(path, REPO), "utf8").replace
 
 /** Where a key is written, all in one change (`reference/pr-checklist.md`). */
 const THREE_PLACES =
-	"packages/backend/core/env-manifest.ts, documentation/architecture/SYSTEM_ARCHITECTURE.md " +
+	"packages/backend/core/env-manifest.ts, documentation/architecture/system-architecture/env-contract.md " +
 	"§Environment Variable Contract and .env.example";
 
 /** One failure line: the key, what is wrong, and where a key goes. */
@@ -476,7 +476,7 @@ test("a firstEnv the manifest does not know fails, naming the key and the three 
 	for (
 		const place of [
 			"env-manifest.ts",
-			"SYSTEM_ARCHITECTURE.md §Environment Variable Contract",
+			"system-architecture/env-contract.md §Environment Variable Contract",
 			".env.example",
 		]
 	) {
@@ -518,7 +518,9 @@ test("no runtime code under apps/ or packages/ reads the environment outside env
 
 test("SYSTEM_ARCHITECTURE §Environment Variable Contract names every manifest name in its group", () => {
 	assertEquals(
-		contractFailures(contractSection(read("documentation/architecture/SYSTEM_ARCHITECTURE.md"))),
+		contractFailures(
+			contractSection(read("documentation/architecture/system-architecture/env-contract.md")),
+		),
 		[],
 	);
 });

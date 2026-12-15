@@ -11,7 +11,7 @@ const SUMMARY_ID = "cat-intake-summary";
 
 /**
  * IntakeSection — the Edit page's summary of the questions a buyer answers before hiring
- * (ServiceCreation.md §1.1): how many there are, how many must be answered, how many follow up on an
+ * (flows/service-creation.md §1.1): how many there are, how many must be answered, how many follow up on an
  * earlier answer, and the questions everyone is asked, in order. They are written in the listing's
  * own builder (`/catalogue/[id]/questions`, Decision #525), which this section links to.
  */

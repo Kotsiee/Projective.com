@@ -4,7 +4,7 @@ import { SessionBackendService } from "@server/services/sessions/SessionBackendS
 
 /**
  * `GET|HEAD /api/sessions/[slug]/files/[fileId]` — one file of a session plan, streamed to a seat-holder
- * once its reveal policy has opened it (MARKETPLACE SC12, Decision #638; ASSET_DELIVERY_ARCHITECTURE.md
+ * once its reveal policy has opened it (MARKETPLACE SC12, Decision #638; architecture/asset-delivery.md
  * §10). `:slug` is the engagement's `prj-…` address and `:fileId` a file of the frozen version the seat
  * booked. Thin: the gate is `projects.session_file_location` under the caller's own JWT, read by
  * `SessionBackendService.streamFile`, and the bytes come from the frozen copy, never a signed URL.

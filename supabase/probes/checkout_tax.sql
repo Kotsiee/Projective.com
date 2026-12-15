@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: tax at checkout, behind a switch that stays off (MARKETPLACE_BUILD_PROMPTS CK4; Decision
+-- Probe: tax at checkout, behind a switch that stays off (build-prompts/marketplace.md CK4; Decision
 -- #490).
 --
 --   1. Switched off (as seeded): an order is placed exactly as before — no tax, total = net — and a

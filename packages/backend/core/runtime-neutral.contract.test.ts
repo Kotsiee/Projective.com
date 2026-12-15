@@ -25,7 +25,7 @@ import {
 // #region Allowlist
 /**
  * Runtime files that still name `Deno`, each with the work order that removes it
- * (`PLATFORM_MIGRATION_BUILD_PROMPTS.md`, `OPERATIONS_BUILD_PROMPTS.md`).
+ * (`build-prompts/platform-migration.md`, `build-prompts/operations.md`).
  */
 const ALLOWLIST: Readonly<Record<string, string>> = {
 	"packages/backend/core/env.ts": "RT11 (the one env reader, env-contract.contract.test.ts)",

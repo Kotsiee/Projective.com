@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: paid discovery calls are refused, and an unanswered request expires
--- (SCHEDULING_COMPLETENESS_AUDIT S-02, S-11; Decision #343, rulings C1 and C3).
+-- (audits/scheduling.md S-02, S-11; Decision #343, rulings C1 and C3).
 --
 --   1. S-02 — scheduling.request_discovery_call refuses a paid call (`paid_unavailable`) on a
 --      published schedule that offers one and confirms it automatically, at a slot the gate itself

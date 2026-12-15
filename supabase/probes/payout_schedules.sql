@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: payout schedules are written through their door and run as withdrawals by their author
--- (FINANCE_AUDIT A14; Decision #337, ruling M6; FINANCE_BUILD_PROMPTS DB4).
+-- (audits/finance.md A14; Decision #337, ruling M6; build-prompts/finance.md DB4).
 --
 -- A schedule is a standing withdrawal: finance.save_payout_schedule writes it with a withdrawal's
 -- authority and stamps its author, and finance.fn_claim_due_payout_schedules runs each due one as that

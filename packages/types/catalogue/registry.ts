@@ -4,7 +4,7 @@ import { ListingLicence } from "./offer.ts";
 
 /**
  * catalogue registry — the private npm registry and licence gateway for source-code purchases
- * (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3).
+ * (MARKETPLACE SC9 phase 6, Decision #656; architecture/asset-delivery.md §9.3).
  *
  * A buyer of a `source_code` product mints `pjt_` tokens on their purchase (shown once, stored as a
  * SHA-256 only, at most {@link LIVE_TOKEN_CAP} live, each until revoked). A token authenticates two

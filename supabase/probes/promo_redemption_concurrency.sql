@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a capped promo code, one account's redemptions and an attempt key under concurrency
--- (finance.place_wallet_order, finance.resolve_promo_code; FINANCE_BUILD_PROMPTS DB7 and DB19, audit
+-- (finance.place_wallet_order, finance.resolve_promo_code; build-prompts/finance.md DB7 and DB19, audit
 -- CO6 / CO11 / CO13).
 --
 -- Two real sessions (dblink 'a' and 'b'). A runs first and keeps its transaction open; B is sent and

@@ -76,7 +76,7 @@ Recognised `save_listing` keys (Decision #217):
   is a **draft** — a live listing is archived and recreated instead, `22023` DETAIL `delivery_model`)
   · `intake` (a list; once `published_at` is set — even back in draft — the questions' ids, order and
   kinds must match the stored `intake_fields`, else `22023` DETAIL `intake`; wording and options may
-  change, `ServiceCreation.md` §1.1; both locks are `trg_published_locks`'s, Decision #494) ·
+  change, `flows/service-creation.md` §1.1; both locks are `trg_published_locks`'s, Decision #494) ·
   `stage_template` (a **published** Pipeline keeps at least one stage, else `PG422` DETAIL `at least
   one stage`, #494 (d))
   (≤ 12; each element a name of 1–80, ≤ 12 deliverables, `startTrigger` ∈ `on_project_start` ·

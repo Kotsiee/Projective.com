@@ -722,7 +722,7 @@ export const CheckoutBlockerCode = z.enum([
 	/**
 	 * A promo code sits on a basket with a ticket, revision, seat or session line. Those lines are
 	 * escrow — the provider's whole price — so no code discounts them (`finance.place_wallet_order`
-	 * refuses one), and Pay is refused before any card is charged rather than after (FINANCE_AUDIT CO8).
+	 * refuses one), and Pay is refused before any card is charged rather than after (audits/finance.md CO8).
 	 */
 	"promo_not_applicable",
 	/** The promo code reached its redemption cap while the buyer was paying (PC409 `promo_exhausted`). */
@@ -1098,7 +1098,7 @@ export const CreateCheckoutSchema = z.object({
 	 * in amount or currency (`price_changed`), so a price or a rate that moved between render and submit
 	 * is caught rather than silently charged. The display total is never part
 	 * of this check: a rate that moved changes what the buyer reads, not what they are charged
-	 * (FINANCE_AUDIT C8).
+	 * (audits/finance.md C8).
 	 *
 	 * Optional only so that a page loaded before this field existed is answered with a refusal the
 	 * buyer can act on ("reload the page"); the server never charges a payload without it. `null`
@@ -1181,7 +1181,7 @@ export type CheckoutResult = z.infer<typeof CheckoutResultSchema>;
 
 // #region Dev simulation
 /**
- * The Dev Context Switcher's `checkoutPayment` axis (FINANCE_AUDIT CO29): what a checkout's payment
+ * The Dev Context Switcher's `checkoutPayment` axis (audits/finance.md CO29): what a checkout's payment
  * answers when the buyer presses Pay, substituted by `CheckoutBackendService.create` after every real
  * check has passed and before any money moves — so each outcome the surface must render is reachable
  * without Stripe or the database refusing on cue. Development only: the route reads it from

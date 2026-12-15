@@ -1,5 +1,5 @@
 -- payout_schedule_race.sql — two concurrent payout-schedule sweeps never run one schedule
--- (Decision #337, ruling M6; FINANCE_BUILD_PROMPTS DB4).
+-- (Decision #337, ruling M6; build-prompts/finance.md DB4).
 --
 -- Races two real transactions: this session is A, a dblink connection is B. A claims (and so debits)
 -- one due schedule and keeps its transaction open while B sweeps everything due; A then commits and B

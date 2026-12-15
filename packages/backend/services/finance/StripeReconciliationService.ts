@@ -30,7 +30,7 @@ import {
 } from "./stripe-reconcile.ts";
 
 /**
- * StripeReconciliationService — the external reconciliation (FBP MR5; Decision #460; FINANCE_AUDIT L6).
+ * StripeReconciliationService — the external reconciliation (FBP MR5; Decision #460; audits/finance.md L6).
  * Once a day (`POST /api/finance/cron/stripe-reconcile`, job `finance-stripe-reconcile`) it reads what
  * the platform's Stripe balance holds and every balance transaction since the last run, through a
  * READ-ONLY port ({@link StripeReadPort}: no method can create, update or delete anything), asks the

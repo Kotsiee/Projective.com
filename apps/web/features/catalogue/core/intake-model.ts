@@ -15,7 +15,7 @@ import {
 } from "@projective/types/services";
 
 /**
- * intake-model — the pure rules under the Buyer questions builder (ServiceCreation.md §1.1): fresh
+ * intake-model — the pure rules under the Buyer questions builder (flows/service-creation.md §1.1): fresh
  * questions with ids unique in the list, kind changes that keep the question answerable, option
  * editing, the seller-side inverse of `intakeRefusal` (a question a buyer could never answer is
  * refused here, not at purchase), and the lock a published listing puts on its question ids.

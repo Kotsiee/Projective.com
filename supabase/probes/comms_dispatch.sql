@@ -1,4 +1,4 @@
--- comms_dispatch.sql — probe for the notification dispatcher's database half (COMMS_BUILD_PROMPTS NT2;
+-- comms_dispatch.sql — probe for the notification dispatcher's database half (build-prompts/comms.md NT2;
 -- Decision #344 (a); #339 ruling N3 (c); CAS §2.3, N8).
 --
 --   0. Grants: fn_dispatch_enabled, fn_claim_deliveries and fn_record_delivery_result are service

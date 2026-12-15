@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: buying a plan through Stripe Billing (SUBSCRIPTIONS_BUILD_PROMPTS S4; Decision #252 (f),
+-- Probe: buying a plan through Stripe Billing (build-prompts/subscriptions.md S4; Decision #252 (f),
 -- Decision #618; Decision #472).
 --
 --   1. finance.begin_plan_checkout authorises the buyer (a team's owner; a member without the billing

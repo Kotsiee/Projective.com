@@ -3,7 +3,7 @@ import { checkLicence, type LicencePublicKey } from "./licence-client.ts";
 import { test } from "@projective/testing";
 
 /*
- * licence-client (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §14 phase 6
+ * licence-client (MARKETPLACE SC9 phase 6, Decision #656; architecture/asset-delivery.md §14 phase 6
  * "an unreachable gateway leaves a kit working"): the kit's check never throws and never hangs, and
  * anything but a readable, verifiable verdict is `unverified`, which a kit treats as "continue".
  */

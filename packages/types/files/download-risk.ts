@@ -3,7 +3,7 @@ import type { AssetMetadata } from "./metadata.ts";
 
 /**
  * files.download-risk — what a stored file can do to the computer it is downloaded onto, and which
- * kinds may not be uploaded at all (Decision #662; SECURITY_MODERATION_AND_AI_GAPS.md §4.4).
+ * kinds may not be uploaded at all (Decision #662; audits/trust-safety.md §4.4).
  *
  * ClamAV finds known malware. It cannot read inside a password-protected archive, and it says nothing
  * about a script or a shortcut that is dangerous by design rather than by signature. Two rules cover

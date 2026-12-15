@@ -512,7 +512,7 @@ export type DevBasketScenario = "auto" | "empty" | "multi_owner" | "unavailable"
 
 /**
  * A purchase's files on the purchases view and the confirmation (`pj.dev.delivery`, Decision #488;
- * ASSET_DELIVERY §12): `auto` reads the real version; `ready` draws every file downloadable;
+ * architecture/asset-delivery.md §12): `auto` reads the real version; `ready` draws every file downloadable;
  * `rendering` draws them as still being prepared; `failed` draws the copy as failed, with its retry
  * note. Display only — a Download still asks the real route.
  */
@@ -543,7 +543,7 @@ export type DevCheckoutGate =
 	| "kyb_required";
 
 /**
- * What a checkout's payment answers when the buyer presses Pay (FINANCE_AUDIT CO29): `ok` the real
+ * What a checkout's payment answers when the buyer presses Pay (audits/finance.md CO29): `ok` the real
  * answer; `declined` · `authenticate` · `timeout` · `unapplied` the processor's, on a card or express
  * payment; `price_changed` · `promo_exhausted` · `promo_already_used` the order door's PC409 refusals,
  * on any route.

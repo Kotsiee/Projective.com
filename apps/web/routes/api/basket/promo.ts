@@ -22,7 +22,7 @@ import { clientKey } from "@web/utils/client-key.ts";
  * be able to say *why* it did not apply, not merely fail to change the total.
  *
  * An attempt that names a code is throttled per account and per client address ({@link promoThrottle},
- * FINANCE_AUDIT CO22): past the ceiling it is a 429 with `Retry-After`, so a burst cannot enumerate
+ * audits/finance.md CO22): past the ceiling it is a 429 with `Retry-After`, so a burst cannot enumerate
  * codes. Clearing a code is never throttled.
  *
  * Thin: parse + Zod-validate + throttle + resolve the acting context and session + delegate. The fat

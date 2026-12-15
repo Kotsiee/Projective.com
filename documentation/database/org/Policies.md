@@ -90,7 +90,7 @@ touches), `org.set_profile_avatar` (checks the file is the caller's own), and th
 triggers. Reading another person's name and photo goes through `org.get_party_cards`.
 
 **The private columns carry no client grant** (`00002520`, 2026-10-29,
-`IDENTITY_AND_WORKSPACES_AUDIT.md` IW-C1). The policy admits every signed-in reader to every row, so
+`audits/identity.md` IW-C1). The policy admits every signed-in reader to every row, so
 with the then-blanket `00002500` grant any account could select `dob`, `city`, `country` and
 `timezone` for everyone, minors included, straight from PostgREST. `authenticated` is granted
 `SELECT` per column without those four, and `anon` holds nothing. A select naming any of them, or

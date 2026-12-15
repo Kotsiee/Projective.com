@@ -7,7 +7,7 @@ const SETTINGS = "/settings/account";
 /**
  * `GET /api/user/data-export/download` — a person's ready archive (Decision #450), streamed through
  * the app as an attachment (`projective-data-<date>.zip`, the `delivery` header class), so no signed
- * storage URL reaches the browser (`ASSET_DELIVERY_ARCHITECTURE.md` invariant 2, phase 1). Signed out
+ * storage URL reaches the browser (`architecture/asset-delivery.md` invariant 2, phase 1). Signed out
  * **303→** `/login?redirectTo=/settings/account`; nothing ready (expired, removed, never built) or
  * storage unreachable **303→** `/settings/account?export=unavailable#data-export`. Never cached, never
  * sent as a referrer.

@@ -1,7 +1,7 @@
 /**
  * transfer-records — the IP workspace's addresses and words for the signed transfer record (LEGAL
  * LG4, Decision #643). Every label a person reads says "Transfer record", never "deed", until counsel
- * rules (Decision #530 (d), FOUNDER_QUESTIONNAIRE E2.17). Pure; pinned by `transfer-records.test.ts`.
+ * rules (Decision #530 (d), readiness/counsel-brief.md E2.17). Pure; pinned by `transfer-records.test.ts`.
  *
  * @module
  */

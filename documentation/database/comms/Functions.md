@@ -242,7 +242,7 @@ pending reminder.
 ## Scheduled jobs (`pg_cron`)
 
 > Every job below is a row of `ops.scheduled_jobs` in `00005060` (Decision #203 flag (a), ruled as
-> FOUNDER_QUESTIONNAIRE Q0.3), which is the source of truth for its minute; the minutes avoid ticks
+> audits/rulings.md Q0.3), which is the source of truth for its minute; the minutes avoid ticks
 > other jobs use. Each runs in every environment and can be run by hand with
 > `deno task cron:run <job>`. See `SYSTEM_ARCHITECTURE.md` §Scheduled jobs.
 

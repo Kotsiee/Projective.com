@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the projects integrity constraints of PM-WP3 (PROJECT_MANAGEMENT_COMPLETENESS_AUDIT.md
+-- Probe: the projects integrity constraints of PM-WP3 (audits/projects.md
 -- §5.1, X17, C4, S6).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:

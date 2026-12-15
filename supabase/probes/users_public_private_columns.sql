@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: org.users_public private columns (00002520, IDENTITY_AND_WORKSPACES_AUDIT IW-C1). A
+-- Probe: org.users_public private columns (00002520, audits/identity.md IW-C1). A
 -- signed-in account reads another person's name and handle but never their dob · city · country ·
 -- timezone, not even through `*`; a guest reads nothing; the owner reads their own date of birth
 -- and zone through org.get_own_private_profile, which answers for nobody else.

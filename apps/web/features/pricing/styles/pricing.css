@@ -1,5 +1,5 @@
 /*
- * /pricing (SBP S6; SUBSCRIPTIONS_AUDIT §4, §5 D1–D10; Decision #674). Token-only, strict BEM.
+ * /pricing (SBP S6; audits/subscriptions.md §4, §5 D1–D10; Decision #674). Token-only, strict BEM.
  *
  *   .pricing          the page root. It carries `data-plane`, `data-cycle` and `data-currency`, written by
  *                     the server and then by `PlaneSwitcher`, and CSS shows what they name: every plane's

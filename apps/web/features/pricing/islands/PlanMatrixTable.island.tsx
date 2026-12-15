@@ -5,7 +5,7 @@ import type { MatrixCell, MatrixRow, PlaneMatrix } from "../core/pricing-view.ts
 
 /**
  * PlanMatrixTable — one plane's comparison as the platform's one table (`DataTable`, Decision #224):
- * a row per lever, a column per plan (SBP S6; SUBSCRIPTIONS_AUDIT D1, D2). An island because the
+ * a row per lever, a column per plan (SBP S6; audits/subscriptions.md D1, D2). An island because the
  * table is a `role="grid"` whose keyboard model needs its script; it takes only the serialisable
  * {@link PlaneMatrix} the server built.
  *

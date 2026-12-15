@@ -18,7 +18,7 @@ import {
 /**
  * The public plan catalogue — what `finance.get_public_plan_catalogue()` (`00001220` §8) returns to
  * a guest or a signed-in caller: every public plan, audience then `sort_order`, each with its active
- * prices (monthly then annual, SBP S2) and its entitlements (SBP S1, SUBSCRIPTIONS_AUDIT L13). It is a
+ * prices (monthly then annual, SBP S2) and its entitlements (SBP S1, audits/subscriptions.md L13). It is a
  * catalogue and nothing more: no plan id, no Stripe Price, and nothing about a subscription, a grant
  * or a subject. Prices are GBP minor units, never converted at rest; a page renders them through
  * `MoneyView` from that origin. An interval with no price, or a `null` one, is not offered.

@@ -78,7 +78,7 @@ const PUBLIC_COPY: LegalClause = {
 	],
 };
 
-/** PRODUCT_SPEC.md §Messaging 1.C (public zone — screen, then publish; the automated image screen is planned, `documentation/architecture/SECURITY_MODERATION_AND_AI_GAPS.md` §3). */
+/** PRODUCT_SPEC.md §Messaging 1.C (public zone — screen, then publish; the automated image screen is planned, `documentation/audits/trust-safety.md` §3). */
 const PUBLIC_STANDARDS: LegalClause = {
 	id: "public-content",
 	heading: "Public content standards",
@@ -178,7 +178,7 @@ const REPORTING: LegalClause = {
  * PRODUCT_SPEC.md §Messaging 1 (Consequences) · the Terms' "Using Projective properly" and "Closing your
  * account" clauses. The penalty ladder of §Messaging 1.C (penalties that feed the Reliability Index and
  * Standing) is not wired to policy breaches yet: `security.penalties` has no writer for one
- * (`documentation/architecture/SECURITY_MODERATION_AND_AI_GAPS.md`), so the clause promises none.
+ * (`documentation/audits/trust-safety.md`), so the clause promises none.
  */
 const CONSEQUENCES: LegalClause = {
 	id: "consequences",

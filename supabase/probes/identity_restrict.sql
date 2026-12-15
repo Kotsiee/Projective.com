@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: HK1. The two dead security tables are gone, and no delete of a parent row silently erases
--- split or seat history (IDENTITY_AND_WORKSPACES_AUDIT IW-M6, K11, IW-L7, IW-M10).
+-- split or seat history (audits/identity.md IW-M6, K11, IW-L7, IW-M10).
 --
 --   * Decision #336, ruling Q0.2 (b): `security.refresh_tokens` and `security.turnstile_verifications`
 --     no longer exist.

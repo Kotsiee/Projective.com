@@ -6,7 +6,7 @@ import type {
 import type { BalanceAmount, BalanceTxnRead, StripeBalanceRead } from "./stripe-rails.ts";
 
 /**
- * stripe-reconcile — the pure half of the external reconciliation (FBP MR5; Decision #460; FINANCE_AUDIT
+ * stripe-reconcile — the pure half of the external reconciliation (FBP MR5; Decision #460; audits/finance.md
  * L6). Given one window of the platform's balance transactions, what Stripe holds, and what the ledger
  * says (`finance.stripe_reconciliation_ledger`), it matches every line to a ledger fact by id, itemises
  * what it cannot account for, and checks two identities per balance currency:

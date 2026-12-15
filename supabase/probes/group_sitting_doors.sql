@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the group-sitting doors and their calendar mirror (SCHEDULING_COMPLETENESS_AUDIT D0, S-05).
+-- Probe: the group-sitting doors and their calendar mirror (audits/scheduling.md D0, S-05).
 --
 --   1. projects.schedule_sitting — only the cohort's host, only a GROUP cohort, a real span in the
 --      future, a free time on the provider's calendar; it writes the sitting AND a mirror seated with

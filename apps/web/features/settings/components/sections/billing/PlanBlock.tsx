@@ -29,7 +29,7 @@ function priceWords(offer: PlanOffer): string | null {
  * `£12.99 a month`, `Free`, or `Priced for you`. The figure goes through `MoneyView` from its stored
  * GBP origin, so it reads in the viewer's currency with the origin disclosed (`€15.20 (~£12.99 GBP)`)
  * and a currency switch re-projects it from that origin, never from the last conversion (SBP S5,
- * SUBSCRIPTIONS_AUDIT D11). `MoneyView` also masks it while screen sharing.
+ * audits/subscriptions.md D11). `MoneyView` also masks it while screen sharing.
  */
 function PlanPrice({ offer }: { offer: PlanOffer }): JSX.Element {
 	const words = priceWords(offer);

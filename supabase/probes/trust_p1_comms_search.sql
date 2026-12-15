@@ -1,6 +1,6 @@
 -- =============================================================================================
--- Probe: the comms and search trust defects of SECURITY_MODERATION_AND_AI_GAPS.md §8 (P1) and
--- COMMUNICATIONS_ASSETS_SEARCH_AUDIT.md §8 that need no ruling, each replayed as the attacker.
+-- Probe: the comms and search trust defects of audits/trust-safety.md §8 (P1) and
+-- audits/comms.md §8 that need no ruling, each replayed as the attacker.
 --   L2   a Delta that does not spell the stored body is dropped (Delta smuggling)
 --   L4   a client-business member is party to the engagement; a cancelled project stays protected
 --   L5   a client cannot set server-owned columns on a message INSERT

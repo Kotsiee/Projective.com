@@ -334,7 +334,7 @@ rows below are `TeamRoleRowSchema` / `BusinessRoleRowSchema` and `TeamMemberRowS
 > validator (`intakeRefusal`), same cap; the projection is `ProfileView.hireIntake` and the answers
 > land on `projects.project_invitations.answers`. A team carries its own because a team is a seller
 > too (Decision #61). The seller-side editor is a settings surface that does not exist yet — see
-> [`../../flows/ServiceCreation.md`](../../flows/ServiceCreation.md).
+> [`flows/service-creation.md`](../../flows/service-creation.md).
 
 ---
 

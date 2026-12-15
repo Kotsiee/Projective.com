@@ -19,7 +19,7 @@ import { markUpload } from "./admission.ts";
 
 /**
  * large-uploads — the background admission of a file uploaded to be sold that is larger than the
- * library's 50 MB (MARKETPLACE SC9 phase 2, Decision #659; ASSET_DELIVERY_ARCHITECTURE.md §8.4).
+ * library's 50 MB (MARKETPLACE SC9 phase 2, Decision #659; architecture/asset-delivery.md §8.4).
  *
  * `completeUpload` claims the row (`pending_upload → scanning`), answers `202`, and hands the row
  * here. The file is never held: `judgeStoredSaleOriginal` reads the quarantine object by ranges and

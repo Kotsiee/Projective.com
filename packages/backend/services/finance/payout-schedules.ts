@@ -8,7 +8,7 @@ import type {
 
 /**
  * payout-schedules — the TypeScript half of the payout-schedule engine (Decision #337, ruling M6;
- * FINANCE_AUDIT A14).
+ * audits/finance.md A14).
  *
  * The database owns every decision that moves money: `finance.fn_claim_due_payout_schedules` claims
  * the due schedules under SKIP LOCKED, advances each, and debits the whole of Available as the

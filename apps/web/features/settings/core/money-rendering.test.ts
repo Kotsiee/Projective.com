@@ -3,7 +3,7 @@ import { test } from "@projective/testing";
 import { readdir, readFile } from "node:fs/promises";
 
 /**
- * Money in Settings reaches the screen through `MoneyView` only (SUBSCRIPTIONS_AUDIT D11, SBP S5;
+ * Money in Settings reaches the screen through `MoneyView` only (audits/subscriptions.md D11, SBP S5;
  * `PRODUCT_SPEC.md` §Internationalization: `MoneyView` is the only component permitted to render
  * money). A `formatMoney` string is painted once in the price's own currency and is never re-projected
  * when the viewer switches currency, which is how plan prices stayed in pounds for a euro viewer.

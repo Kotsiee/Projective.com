@@ -4,7 +4,7 @@
  * `STRIPE_PAYMENT_METHOD_DOMAINS`, else the host of `APP_URL`. Apple Pay, Google Pay, Link and PayPal
  * appear in Elements only on a registered domain. The rules are
  * `packages/backend/services/finance/payment-method-domains.ts`; the runbook a human follows around
- * this run is EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §4.3 F.
+ * this run is architecture/external-providers.md §4.3 F.
  *
  * DRY RUN by default: one `GET /v1/payment_method_domains?domain_name=` per host, and nothing else.
  * `--apply` (a human's act: it changes the Stripe account) registers a missing host and re-validates

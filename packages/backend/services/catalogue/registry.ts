@@ -50,7 +50,7 @@ import {
 
 /**
  * registry — the private npm registry and licence gateway for source-code purchases (MARKETPLACE SC9
- * phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3, §11).
+ * phase 6, Decision #656; architecture/asset-delivery.md §9.3, §11).
  *
  * Three jobs:
  *

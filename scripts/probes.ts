@@ -27,7 +27,7 @@
  * grants and nothing more: it runs `docker` only, reads `supabase/probes` and `supabase/config.toml`,
  * and reads one variable, `PROBES_DB_CONTAINER`.
  *
- * **A hosted database** (DEPLOYMENT_RUNBOOK.md §3 step 2, the §5 restore drill; OPERATIONS OPS7):
+ * **A hosted database** (architecture/deployment-runbook.md §3 step 2, the §5 restore drill; OPERATIONS OPS7):
  *
  *   npm run test:probes -- --operator-file <path> [--verbose] [--timeout=<seconds>] [name …]
  *

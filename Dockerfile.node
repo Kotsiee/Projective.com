@@ -3,7 +3,7 @@
 # The Node.js image (RT11 step 2; Decision #756). It builds the page and island layer of our own
 # (`PAGE_RENDERER=own`, RT9) and serves it on Node.js through deploy/server.node.ts. It stands beside
 # the repo's Dockerfile, the Deno image production runs until the runtime cutover (RT11 step 4), so
-# RT11's parity step can run both on staging (documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+# RT11's parity step can run both on staging (documentation/architecture/deployment-runbook.md).
 #
 #   docker build --platform linux/amd64 -f Dockerfile.node -t projective-web-node:<git sha> .
 #

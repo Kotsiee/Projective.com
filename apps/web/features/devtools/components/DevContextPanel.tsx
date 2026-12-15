@@ -1268,7 +1268,7 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 				</Field>
 
 				{
-					/* What Pay's payment answers (FINANCE_AUDIT CO29). A declined card, a bank's challenge, a
+					/* What Pay's payment answers (audits/finance.md CO29). A declined card, a bank's challenge, a
 				    processor outage, a charge whose order is refused and the door's PC409s cannot be made to
 				    happen on cue, so the checkout service answers with them in place of the money call, once
 				    every real check has passed — server-side, through its cookie, in development only. */

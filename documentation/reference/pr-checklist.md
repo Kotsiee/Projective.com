@@ -63,10 +63,13 @@
       not silently resolved.
 - [ ] No page/business logic added before the foundational doc + package layer is in place.
 - [ ] A change that closes, opens or narrows a tracked gap updates its row in
-      `readiness/PRODUCTION_READINESS.md` and/or `readiness/USER_FLOWS.md` (status + evidence),
-      recomputes that file's scoreboard by its published formula and adds a §Score history line; a
-      newly found gap gets a row (Decision #444).
-- [ ] A change that runs a build prompt (any `*_BUILD_PROMPTS.md` work order, or a step of one)
-      does its closing duty in the same change (`reference/build-prompts.md` §2). A done prompt
-      leaves its file for the §0 Done ledger. A partly done prompt keeps only its open steps under
-      one status line. Every reference to it, and the registry row, are updated (Decision #526).
+      `readiness/production-readiness.md` and/or `readiness/user-flows.md` (status + evidence),
+      recomputes that file's scoreboard by its published formula; a newly found gap gets a row
+      (Decision #444). No score history line: git keeps it.
+- [ ] A change that runs a build prompt (any work order in `build-prompts/`, or a step of one) does its
+      closing duty in the same change (`build-prompts/README.md`). A done prompt leaves its file for
+      one line in `build-prompts/DONE.md`. A partly done prompt keeps only its open steps under one
+      status line. Every reference to it, and the registry row, are updated (Decision #526).
+- [ ] A document that is renamed, merged or deleted has every link to it fixed and a row in
+      `reference/moved-docs.md` (Decision #765). A new section of a big document goes in the part that
+      owns its topic, with the index row updated.

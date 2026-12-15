@@ -20,7 +20,7 @@ Documented here: the **index-sync triggers**, `fn_log_query`, its retention swee
 admin RPCs (`fn_search_analytics`, `fn_get_weights`, `fn_set_weight`, `is_admin`) are not yet
 written up. `fn_mock_embedding` is deleted, and so are `fn_search_entities` and `fn_search_global`
 (Decision #340, Q0.2 (f)): uncalled definers that joined `org.users_public` and `projects.projects`
-past their RLS (SECURITY_MODERATION_AND_AI_GAPS E5, G11). Discovery ranks in the app
+past their RLS (audits/trust-safety.md E5, G11). Discovery ranks in the app
 (`ExploreBackendService`). `fn_norm`, whose only caller was `fn_search_entities`, is deleted too
 (COMMS SR1); the app clamps its own factors (`ranking.ts`).
 
@@ -165,7 +165,7 @@ Pinned by `supabase/probes/search_query_log_attribution.sql` (PRD-C8, SEC G13).
 `(p_batch integer DEFAULT 5000, p_now timestamptz DEFAULT NULL) RETURNS integer`: `SECURITY
 DEFINER`, `search_path = ''`, service role only (`00002510`; no client role executes it). Declared
 in `00001060_functions_org_account_lifecycle.sql` §7 with the other retention and erasure work,
-because the search track edits `00001400` (IDENTITY_BUILD_PROMPTS §0.3).
+because the search track edits `00001400` (build-prompts/identity.md).
 
 Deletes the `search.query_logs` rows whose `created_at` is older than the
 `retention_search_query_log_days` dial ([security/Tables.md](../security/Tables.md);

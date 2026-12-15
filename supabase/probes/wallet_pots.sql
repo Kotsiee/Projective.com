@@ -1,6 +1,6 @@
 -- =============================================================================================
--- Probe: pots are earmarks inside the wallet (FINANCE_AUDIT A2, A3, L7; Decision #337, ruling M6;
--- FINANCE_BUILD_PROMPTS DB5).
+-- Probe: pots are earmarks inside the wallet (audits/finance.md A2, A3, L7; Decision #337, ruling M6;
+-- build-prompts/finance.md DB5).
 --
 --   1. A 30% tax pot and a 10% savings pot on a matured £1,000.01 release earmark 300.00 and 100.00;
 --      600.01 stays Available and the wallet's balance is the whole 1,000.01.

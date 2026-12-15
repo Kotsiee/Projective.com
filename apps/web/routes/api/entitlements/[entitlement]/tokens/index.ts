@@ -6,7 +6,7 @@ import { readActor } from "@web/utils/api-session.ts";
 
 /**
  * `GET|POST /api/entitlements/[entitlement]/tokens` — a source-code purchase's registry tokens
- * (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §11).
+ * (MARKETPLACE SC9 phase 6, Decision #656; architecture/asset-delivery.md §11).
  *
  * `:entitlement` is the purchase's `ent-…` slug. Thin: the session, then for `POST` a JSON body through
  * `CreateLicenceTokenInputSchema` (`{ label }`); {@link RegistryBackendService} reads the purchase under

@@ -1,5 +1,5 @@
 # The probes `scripts/probes.ts --operator-file <path>` may run against a hosted database
-# (DEPLOYMENT_RUNBOOK.md §3 step 2 and the §5 restore drill; OPERATIONS OPS7 step 3).
+# (architecture/deployment-runbook.md §3 step 2 and the §5 restore drill; OPERATIONS OPS7 step 3).
 #
 # Each one rolls back and needs no seed persona: on 2026-12-14 (release commit c69e8fe1) every
 # non-committing probe ran against a private database built from supabase/migrations/ alone, with no

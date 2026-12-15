@@ -28,7 +28,7 @@ delete the file.
 
 If a business rule change affects the schema — a new status enum value, a new tracked column (e.g.
 an amount-paid running total), a new required-stage relationship — update the relevant domain's
-`Tables.md`/`Policies.md`/`Functions.md` in the same change as the migration and the `brain.md`
-update. Don't let a rule documented in `brain.md` sit undocumented at the schema level here.
+`Tables.md`/`Policies.md`/`Functions.md` in the same change as the migration and the `business/PRODUCT_SPEC.md`
+update. Don't let a rule documented in `business/PRODUCT_SPEC.md` sit undocumented at the schema level here.
 
 See [../CLAUDE.md](../CLAUDE.md) for the full documentation-wide guardrails.

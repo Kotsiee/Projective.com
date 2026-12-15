@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a product delivers only files that passed the sale-original check (MARKETPLACE SC9 phase 2
--- step 1, Decision #658; ASSET_DELIVERY_ARCHITECTURE.md §8.2, §8.3).
+-- step 1, Decision #658; architecture/asset-delivery.md §8.2, §8.3).
 --
 --   1. Shape: `catalogue.sale_original_checks` is the catalogue service's record, under RLS, with no
 --      client privilege at all: a seller cannot write their own verdict.

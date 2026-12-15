@@ -180,7 +180,7 @@ export type PotAction = z.infer<typeof PotAction>;
 
 /**
  * Why an automation control is locked until its engine runs (Decision #337, ruling M6). Payout
- * schedules (FINANCE_BUILD_PROMPTS DB4) and pots (DB5, opened by UI3) run, so neither is locked.
+ * schedules (build-prompts/finance.md DB4) and pots (DB5, opened by UI3) run, so neither is locked.
  * `smoother_planned` is the Income Smoother's enrolment: it stays locked until a PRODUCT_SPEC.md
  * entry and an engine exist. `conversion_not_priced` is converting between one's own wallets
  * (FBP DB18): it is drawn locked while `fx_checkout_enabled` is off, until counsel answers
@@ -2219,7 +2219,7 @@ export const WALLET_UNAVAILABLE_NOTICE = "wallet-unavailable";
  * says what the page shows. A corrected query goes to its canonical form ({@link walletPageSearch}).
  * Once the read is known (`scope`), a wallet the viewer cannot open goes to the wallet the read
  * resolved, without `do` and `back` (an intent meant for one wallet never runs on another) and with
- * `notice=wallet-unavailable` (Audit R5, FINANCE_AUDIT §4.3). A `?currency=` the resolved account holds
+ * `notice=wallet-unavailable` (Audit R5, audits/finance.md §4.3). A `?currency=` the resolved account holds
  * no wallet in (`scope.currency`, the currency the read narrowed to) is dropped.
  */
 export function walletPageRedirect(

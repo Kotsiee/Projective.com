@@ -27,14 +27,18 @@ persona never relaxes a gate.
 
 Every recommendation, critique or plan follows this order:
 
-| #  | Source                                                              | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| :- | :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1  | `documentation/business/PRODUCT_SPEC.md`                            | **Business logic; always wins on a business rule.** Stage lifecycles, the CREATE framework, Workload Intensity ($W_i$), delivery rules, escrow locking, marketplace dynamics, persona workflows. Concrete fee and payout numbers live in its satellite `finance-model.md`.                                                                                                                                                                   |
-| 2  | `documentation/architecture/SYSTEM_ARCHITECTURE.md`                 | **Binding technical authority.** The **Additive Rule**: never drop or delete tables, columns or foreign keys, above all around `wallets`, `escrows` and `project_stages`, without human approval. **Thin route / fat service**: routes parse and validate, services own logic and transactions, islands stay dumb and never touch the database. **Zod SSOT**: `@projective/types` matches the database 1:1 with zero drift.                  |
-| 3  | `documentation/business/investor-summary.md` + `market-analysis.md` | **Commercial viability.** Proposals serve the pitch: structured, stage-based collaborative teams (micro-agencies) replacing fragmented, low-trust task gigs. They protect the unit economics: the seller's stage commission (12%, 10%, then 8% of what one client releases to one seller, per `finance-model.md` §1.1), the client's service fee (3.5% of a stage, at most £50, shown inside every price), the flat 8% commission on product sales, SaaS tiers, the asset marketplace, and escrow TVL. Standing and plans never lower a fee. |
-| 4  | `documentation/design-system/DESIGN_SYSTEM.md`                      | **The token and UX contract, which is meant to evolve.** Pure CSS + BEM, semantic tokens (`--primary`, `--accent`, `--surface-*`), spring curves. Anti-decoration: no card-in-card, no tagified non-actionable metadata, hierarchy through type registers rather than heavy weights. Propose UX improvements whenever they raise conversion or clarity within the tokens.                                                                    |
-| 5  | `documentation/database/<schema>/`                                  | The exact Postgres schemas: `analytics` · `catalogue` · `comms` · `community` · `editorial` · `files` · `finance` · `integrations` · `marketplace` · `ops` · `org` · `projects` · `reviews` · `scheduling` · `search` · `security`.                                                                                                                                                                                                          |
+| # | Source | Authority |
+| :-- | :-- | :-- |
+| 1 | `documentation/business/PRODUCT_SPEC.md` | **Business logic; always wins on a business rule.** Stage lifecycles, the CREATE framework, Workload Intensity ($W_i$), delivery rules, escrow locking, marketplace dynamics, persona workflows. Concrete fee and payout numbers live in its satellite `finance-model.md`. |
+| 2 | `documentation/architecture/SYSTEM_ARCHITECTURE.md` | **Binding technical authority.** The **Additive Rule**: never drop or delete tables, columns or foreign keys, above all around `wallets`, `escrows` and `project_stages`, without human approval. **Thin route / fat service**: routes parse and validate, services own logic and transactions, islands stay dumb and never touch the database. **Zod SSOT**: `@projective/types` matches the database 1:1 with zero drift. |
+| 3 | `documentation/business/strategy.md` | **Commercial viability.** Proposals serve the pitch: structured, stage-based collaborative teams (micro-agencies) replacing fragmented, low-trust task gigs. They protect the unit economics: the seller's stage commission (12%, 10%, then 8% of what one client releases to one seller, per `finance-model.md` §1.1), the client's service fee (3.5% of a stage, at most £50, shown inside every price), the flat 8% commission on product sales, SaaS tiers, the asset marketplace, and escrow TVL. Standing and plans never lower a fee. |
+| 4 | `documentation/design-system/DESIGN_SYSTEM.md` | **The token and UX contract, which is meant to evolve.** Pure CSS + BEM, semantic tokens (`--primary`, `--accent`, `--surface-*`), spring curves. Anti-decoration: no card-in-card, no tagified non-actionable metadata, hierarchy through type registers rather than heavy weights. Propose UX improvements whenever they raise conversion or clarity within the tokens. |
+| 5 | `documentation/database/<schema>/` | The exact Postgres schemas: `analytics` · `catalogue` · `comms` · `community` · `editorial` · `files` · `finance` · `integrations` · `marketplace` · `ops` · `org` · `projects` · `reviews` · `scheduling` · `search` · `security`. |
 
+- **Big documents are an index plus parts.** `PRODUCT_SPEC.md`, `finance-model.md`,
+  `SYSTEM_ARCHITECTURE.md`, `ROUTING.md`, `external-providers.md`, `DESIGN_SYSTEM.md` and `LANDING.md`
+  are short indexes; each names the part that holds a section. Read the index, then only the parts the
+  task touches, and edit the part. Section numbers did not change (Decision #765).
 - **This is a reasoning order, not a new conflict rule.** When two docs disagree, §0 and §8 below
   still decide. A commercial doc is a test a proposal must pass; it never overrides a technical or
   design rule.
@@ -79,17 +83,17 @@ surface gets all of it.
 
 ## Key Commands
 
-| Task                                          | Deno (until RT11)                                                          | Node.js (`npm run`, RT8)                           |
-| :-------------------------------------------- | :------------------------------------------------------------------------- | :------------------------------------------------- |
-| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock`                                     | `npm run dev` / `npm run dev:mock` (on Deno, RT10) |
-| Build / production serve                      | `deno task build` / `deno task start` (build + `deno task serve`)          | `npm run build` / `npm run start` (on Deno)        |
-| Type-check (incl. all route files)            | `deno task check`                                                          | `npm run check` (on Deno, RT11)                    |
-| Lint / format check                           | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) | `npm run lint` / `npm run fmt:check` (on Deno)     |
-| Unit tests / full gate                        | `deno task test:unit` / `deno task test` (check + lint + unit)             | `npm run test:unit` (Vitest) / `npm run test`      |
-| Node test lane (Vitest on Node; not a gate)   | `deno task test:node` (needs Node on PATH)                                 | `npm run test:node`                                |
-| Rebuild local DB + seeds + assets             | `deno task db:reset`                                                       | `npm run db:reset`                                 |
-| Regenerate committed seed SQL                 | `deno task db:seed:generate`                                               | `npm run db:seed:generate`                         |
-| Translation coverage vs `en-GB`               | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`)          | `npm run i18n:audit -- --min <percent>`            |
+| Task | Deno (until RT11) | Node.js (`npm run`, RT8) |
+| :-- | :-- | :-- |
+| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock` | `npm run dev` / `npm run dev:mock` (on Deno, RT10) |
+| Build / production serve | `deno task build` / `deno task start` (build + `deno task serve`) | `npm run build` / `npm run start` (on Deno) |
+| Type-check (incl. all route files) | `deno task check` | `npm run check` (on Deno, RT11) |
+| Lint / format check | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) | `npm run lint` / `npm run fmt:check` (on Deno) |
+| Unit tests / full gate | `deno task test:unit` / `deno task test` (check + lint + unit) | `npm run test:unit` (Vitest) / `npm run test` |
+| Node test lane (Vitest on Node; not a gate) | `deno task test:node` (needs Node on PATH) | `npm run test:node` |
+| Rebuild local DB + seeds + assets | `deno task db:reset` | `npm run db:reset` |
+| Regenerate committed seed SQL | `deno task db:seed:generate` | `npm run db:seed:generate` |
+| Translation coverage vs `en-GB` | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`) | `npm run i18n:audit -- --min <percent>` |
 
 Every other `deno task` has an `npm run` script of the same name. On Node a script runs through tsx,
 and one that loads the backend's cache needs Node 24 or later. "(on Deno)" marks a script that still
@@ -116,7 +120,8 @@ compare with `main` before treating one as yours.
 4. `documentation/PRODUCT_MANAGEMENT.md` — work hierarchy + status state-machine.
 
 All markdown docs live under `documentation/` (only `CLAUDE.md` guardrail files live at the roots
-they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
+they govern). `documentation/README.md` is the map; `documentation/reference/moved-docs.md` resolves an
+old name.
 
 ### §1 Database — consolidated, edit-in-place migrations
 
@@ -128,7 +133,7 @@ they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
 - A **hosted** database is never reset, and never `db push`ed after its first bring-up: each
   release that changes the schema reaches it as a reviewed delta, `supabase/releases/<date>-<sha>.sql`,
   outside `supabase/migrations/`, held by `deno task release:guard` (Decision #512 (c);
-  `documentation/architecture/DEPLOYMENT_RUNBOOK.md` §4). Edit-in-place governs the tree.
+  `documentation/architecture/deployment-runbook.md` §4). Edit-in-place governs the tree.
 - Naming `vvvvtooo_type_purpose.sql`; categories in order: 0 schemas/extensions/enums/tables · 1
   functions/rpcs/triggers · 2 policies/permissions · 3 views · 4 indexes · 5 seed. Put each
   statement in its category file, not next to related code.
@@ -218,10 +223,11 @@ they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
 
 - Every change must pass `documentation/reference/pr-checklist.md`.
 - A change that closes, opens or narrows a readiness gap updates its row and the scoreboard in
-  `documentation/readiness/PRODUCTION_READINESS.md` and/or `USER_FLOWS.md` (Decision #444).
+  `documentation/readiness/production-readiness.md` and/or `user-flows.md` (Decision #444).
 
 ## Reference Index (read on demand)
 
+- Which document answers which question → `documentation/README.md`
 - Full guardrail text (§0–§7 with rationale, category table, every UI gate) →
   `documentation/reference/guardrails.md`
 - PR validation checklist → `documentation/reference/pr-checklist.md`
@@ -231,6 +237,8 @@ they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
 - Architecture, backend services, env contract, Stripe, security →
   `documentation/architecture/SYSTEM_ARCHITECTURE.md`
 - Routes and URL rules → `documentation/architecture/ROUTING.md`
+- External providers (Stripe, safety node, email, push, storage) →
+  `documentation/architecture/external-providers.md`
 - Tokens, components, shell, conversion lane → `documentation/design-system/DESIGN_SYSTEM.md` (+
   `packages/ui/CLAUDE.md`)
 - Status state-machine and domain lifecycles → `documentation/PRODUCT_MANAGEMENT.md`
@@ -238,4 +246,6 @@ they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
 - Seed personas and seed pipeline → `documentation/database/Seed.md`
 - Feature flows (projects, service creation, …) → `documentation/flows/`
 - What is missing for MVP / UAT / production, and every user flow's status →
-  `documentation/readiness/PRODUCTION_READINESS.md`, `documentation/readiness/USER_FLOWS.md`
+  `documentation/readiness/production-readiness.md`, `documentation/readiness/user-flows.md`
+- What to build next: every open work order → `documentation/build-prompts/README.md`
+- What the audits found and is still open, and the owner's rulings → `documentation/audits/README.md`

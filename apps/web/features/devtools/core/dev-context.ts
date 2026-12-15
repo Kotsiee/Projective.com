@@ -698,7 +698,7 @@ export interface DevOverrides {
 	 */
 	checkoutGate: DevCheckoutGate;
 	/**
-	 * What Pay's payment answers (FINANCE_AUDIT CO29): the real answer, or — after every real check has
+	 * What Pay's payment answers (audits/finance.md CO29): the real answer, or — after every real check has
 	 * passed — a declined card, the bank's 3-D Secure step, the processor unreachable, a card charged
 	 * whose order was refused (the money left in the wallet), or the order door's `price_changed` /
 	 * `promo_exhausted` / `promo_already_used`. Its own axis because none of these can be made to happen
@@ -1519,7 +1519,7 @@ export const DEV_CHECKOUT_GATES: ReadonlyArray<DevOption<DevCheckoutGate>> = [
 ];
 
 /**
- * What Pay's payment answers (FINANCE_AUDIT CO29). `As it happens` makes the real call; the rest answer
+ * What Pay's payment answers (audits/finance.md CO29). `As it happens` makes the real call; the rest answer
  * in its place once every real check has passed — the card ones on a card or express payment only.
  */
 export const DEV_CHECKOUT_PAYMENTS: ReadonlyArray<DevOption<DevCheckoutPayment>> = [

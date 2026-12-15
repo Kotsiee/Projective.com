@@ -1,6 +1,6 @@
 /**
  * licence-client — the check a kit makes against Projective's licence gateway, written to FAIL OPEN
- * (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3).
+ * (MARKETPLACE SC9 phase 6, Decision #656; architecture/asset-delivery.md §9.3).
  *
  * A buyer's production system must never stop because Projective is unreachable. So
  * {@link checkLicence} never throws and never hangs: a network error, a timeout, a 4xx or 5xx, a body

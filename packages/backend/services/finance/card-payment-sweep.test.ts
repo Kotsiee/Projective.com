@@ -6,7 +6,7 @@ import { planCardSweep, STALE_INTENT_MS, type SweptIntent } from "./stripe-rails
 import { test } from "@projective/testing";
 
 /**
- * The card-payment recovery sweep (FINANCE_COMPLETENESS_AUDIT N1, FINANCE_AUDIT CO15): a succeeded
+ * The card-payment recovery sweep (FINANCE_COMPLETENESS_AUDIT N1, audits/finance.md CO15): a succeeded
  * intent is settled through the webhook's door, and an intent still waiting on its payer 24 hours after
  * it was created is canceled at Stripe — re-read first, under a key derived from the intent, so a sweep
  * run twice cancels once. Run against a fake Stripe client; no key, no network.

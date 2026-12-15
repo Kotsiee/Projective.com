@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: the discovery-call doors, their sweep, the reminder producer and the owner's settings read
--- (SCHEDULING_COMPLETENESS_AUDIT S-10, S-16, S-18; Decision #343, ruling C3; Decision #383).
+-- (audits/scheduling.md S-10, S-16, S-18; Decision #343, ruling C3; Decision #383).
 --
 --   1  confirm   only the counterparty of the last proposal; never a stranger; a replay refuses
 --   2  decline   the host, from proposed; the slot is released

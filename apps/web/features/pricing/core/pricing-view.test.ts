@@ -13,7 +13,7 @@ import {
 import { test } from "@projective/testing";
 
 /**
- * `/pricing`'s view resolution (SBP S6; SUBSCRIPTIONS_AUDIT §4.2): which plane and cycle open, which
+ * `/pricing`'s view resolution (SBP S6; audits/subscriptions.md §4.2): which plane and cycle open, which
  * plan is emphasised, which reads "Your plan", and what the address keeps.
  */
 

@@ -169,7 +169,7 @@ const E2E_VARIABLES = [
 // #region The manifest
 /**
  * Every known variable. `requiredIn` for the hosted targets is the release contract
- * `deploy:check` enforces; the owner reviews it with each release (DEPLOYMENT_RUNBOOK.md).
+ * `deploy:check` enforces; the owner reviews it with each release (architecture/deployment-runbook.md).
  */
 export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// Application

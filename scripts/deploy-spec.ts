@@ -1,7 +1,7 @@
 /**
  * `deno task deploy:spec` writes the DigitalOcean App Platform spec a hosted release applies
- * (OPERATIONS_BUILD_PROMPTS.md OPS6 step 4, PRD-G8; Decision #512 (a), ruled 2026-12-11; the order
- * it runs in is documentation/architecture/DEPLOYMENT_RUNBOOK.md §Release):
+ * (build-prompts/operations.md OPS6 step 4, PRD-G8; Decision #512 (a), ruled 2026-12-11; the order
+ * it runs in is documentation/architecture/deployment-runbook.md §Release):
  *
  *   deno task deploy:spec --env-file .env.staging --target staging \
  *     --digest sha256:<64 hex> --vpc-id <uuid> --out .env.staging.app.json

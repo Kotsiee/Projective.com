@@ -1,8 +1,8 @@
 /**
  * `deno task release:guard <delta.sql> [...]` holds a hosted schema delta to the Additive Rule before
  * it is applied (root CLAUDE.md §1, SYSTEM_ARCHITECTURE.md §1 "The Additive Rule";
- * OPERATIONS_BUILD_PROMPTS.md OPS6 step 3, Decision #512; the release order is in
- * documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+ * build-prompts/operations.md OPS6 step 3, Decision #512; the release order is in
+ * documentation/architecture/deployment-runbook.md).
  *
  * It refuses a file that drops or renames a table, schema or column, drops a constraint (offline, a
  * foreign key cannot be told apart from any other constraint), or alters `finance.escrows`,

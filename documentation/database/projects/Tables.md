@@ -48,7 +48,7 @@ and high-level metadata.
 | `language_requirement`      | text[]                        | `DEFAULT '{}'` (nullable).                                                                              |
 | `screening_questions`       | jsonb                         | `DEFAULT '[]'` (nullable).                                                                              |
 | `allow_deadline_bonuses`    | boolean                       | NOT NULL `DEFAULT false`. A ticket `due_date` is refused unless this is true (`trg_enforce_ticket_due_date`). |
-| `is_personal`               | boolean                       | NOT NULL `DEFAULT false`. A personal management project (Decision #192): set on insert whenever the owner is under 18, and permanent. One owner (no business, team or enterprise), `visibility`/`publish_visibility` pinned to `invite_only`, no sessions, budget, auto-fund or deadline bonuses, no prices on its stages or tickets, nobody joins it, and its tickets move without escrow — `trg_projects_personal_guard` and the triggers in [Functions.md](Functions.md#personal-projects-and-under-18-accounts-00001130-decision-192). |
+| `is_personal`               | boolean                       | NOT NULL `DEFAULT false`. A personal management project (Decision #192): set on insert whenever the owner is under 18, and permanent. One owner (no business, team or enterprise), `visibility`/`publish_visibility` pinned to `invite_only`, no sessions, budget, auto-fund or deadline bonuses, no prices on its stages or tickets, nobody joins it, and its tickets move without escrow — `trg_projects_personal_guard` and the triggers in [Functions.md](Functions.md#personal-projects-and-under-18-accounts-00001130-decisions-192-208). |
 | `created_at`                | timestamptz                   | NOT NULL `DEFAULT now()`.                                                                               |
 | `updated_at`                | timestamptz                   | NOT NULL `DEFAULT now()`.                                                                               |
 | `handover_unlocked_at`      | timestamptz                   | Protected-phase handover; stamped by `trg_project_handover_on_complete` on entering `completed`. Derived (`trg_projects_derived`), and `status` is door-only (`trg_projects_immutable`, both `00001895`): a client can neither stamp it nor reach `completed` past `set_project_status`. |
@@ -204,7 +204,7 @@ Zod row schema: `ProjectStageRowSchema` (`@projective/types/projects`, `rows.ts`
 Atomic units of work. Each stage has its own status, schedule, pricing and delivery terms. There is
 **no stage-archetype column**: every archetype's configuration columns (file, session) coexist on
 one row, so a stage's kind is implicit in which columns the owner filled (see
-`documentation/flows/Projects.md` §6.0).
+`documentation/flows/project-creation.md` §6.0).
 
 | Column                      | Type                             | Notes                                                                                     |
 | :-------------------------- | :------------------------------- | :---------------------------------------------------------------------------------------- |

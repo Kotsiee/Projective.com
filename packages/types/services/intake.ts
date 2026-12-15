@@ -779,7 +779,7 @@ function sameShape(a: Record<string, unknown>, b: Record<string, unknown>): bool
 
 /**
  * Why `after` may not replace `before` once the listing has been published, or `null` when it may
- * (ServiceCreation.md §1.1). Buyers' answers are stored under each question's id on every basket line
+ * (flows/service-creation.md §1.1). Buyers' answers are stored under each question's id on every basket line
  * and invitation, so the questions keep their ids, order, kinds and every setting; only the wording
  * and the options change. The workspace's Buyer questions builder runs it before a save, and
  * `catalogue.save_listing` holds the id, order and kind half of it on `published_at`.

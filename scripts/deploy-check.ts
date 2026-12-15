@@ -1,7 +1,7 @@
 /**
  * `deno task deploy:check --env-file <path> --target staging|production` checks the environment a
- * hosted release will run with, before anything is deployed (OPERATIONS_BUILD_PROMPTS.md OPS6,
- * PRD-G8; the release order is in documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+ * hosted release will run with, before anything is deployed (build-prompts/operations.md OPS6,
+ * PRD-G8; the release order is in documentation/architecture/deployment-runbook.md).
  *
  * Read-only and offline: it reads the env file you name and `deploy/release-gates.json` (or
  * `--gates <path>`), and nothing else. It runs with `--allow-read` only, so it can neither reach the

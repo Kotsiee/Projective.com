@@ -335,7 +335,7 @@ const startWorkingAsAFreelancer = helpArticle({
  * Setting the hours clients can book. Grounded in PRODUCT_SPEC §Sessions & Scheduling → The Proactive
  * Calendar (an entry's colour, Decision #408) and §Profiles → account-level settings (the default
  * availability template is the one source of weekly working hours, Decision #408), and
- * `documentation/flows/CATALOGUE_REBUILD.md` §5 (rule effects, priority, the RFC 5545 subset: `COUNT` is
+ * `documentation/flows/catalogue.md` §5 (rule effects, priority, the RFC 5545 subset: `COUNT` is
  * refused, `UNTIL` is a date). The rule colour on the Events grid, the effect labels, the break button and
  * the call-price caption are Decision #698. The RRULE section is the `#rrule` anchor the rule editor's
  * help links to.

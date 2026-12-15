@@ -4,7 +4,7 @@ _Not yet documented._ This file is scaffolded to match the domain/kind structure
 [../README.md](../README.md), but no Tables content has been written for the `marketplace` schema
 yet.
 
-See `brain2.md`'s Database section for the general migration-numbering and RLS conventions this
+See `architecture/SYSTEM_ARCHITECTURE.md`'s Database section for the general migration-numbering and RLS conventions this
 domain follows once populated.
 
 ## `marketplace.service_blueprints` — the public address
@@ -49,7 +49,7 @@ listings by field. **Answers never live here.** They travel keyed by field id on
 against the list on the way in, so the modal's gate and the server's cannot drift.
 
 The seller-side EDITOR for this column is the catalogue console (`ListingDetail.intake` /
-`UpdateListingInput.intake`); see [`../../flows/ServiceCreation.md`](../../flows/ServiceCreation.md)
+`UpdateListingInput.intake`); see [`flows/service-creation.md`](../../flows/service-creation.md)
 for what that surface must write.
 
 ## `marketplace.service_blueprints` — what the listing page shows

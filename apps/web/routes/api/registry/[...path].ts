@@ -3,7 +3,7 @@ import { RegistryBackendService } from "@server/services/catalogue/RegistryBacke
 
 /**
  * `GET /api/registry/[...path]` — the private npm registry for source-code purchases (MARKETPLACE SC9
- * phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3, §11). Read-only.
+ * phase 6, Decision #656; architecture/asset-delivery.md §9.3, §11). Read-only.
  *
  * A buyer's `.npmrc` points the `@projective-kits` scope here with a `pjt_` token for this path only,
  * and npm then asks for two things: the packument (`@projective-kits/prd-…`, the slash sent as `%2f`)

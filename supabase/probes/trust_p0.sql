@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the P0 holes of SECURITY_MODERATION_AND_AI_GAPS.md §1, each replayed as the attacker.
+-- Probe: the P0 holes of audits/trust-safety.md §1, each replayed as the attacker.
 --   E1  a sender's edit of a protected stage message is masked like an insert
 --   E2  a reviewer cannot stamp `handover_unlocked_at` or move `status` past set_project_status
 --   E3  comms definers (fn_notify, the runners) are not client RPCs; action_url is an in-app path

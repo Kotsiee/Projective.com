@@ -122,7 +122,7 @@ test("no processor door is executable by a client role", () => {
 		"sync_payout_account",
 		"record_transfer_created",
 		"record_dispute_opened",
-		// FINANCE_AUDIT H3: a client who could call these could mark its own dispute under review, or
+		// audits/finance.md H3: a client who could call these could mark its own dispute under review, or
 		// record a refund that never happened.
 		"record_dispute_updated",
 		"record_charge_refunded",

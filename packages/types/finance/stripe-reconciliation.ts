@@ -2,7 +2,7 @@ import { z } from "zod";
 import { currency, minorUnits, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
 
 /**
- * finance Stripe reconciliation: the external check (FBP MR5; Decision #460; FINANCE_AUDIT L6). What the
+ * finance Stripe reconciliation: the external check (FBP MR5; Decision #460; audits/finance.md L6). What the
  * platform's Stripe balance holds, matched line by line and in total against what the ledger says it
  * should hold. Mirrors `finance.stripe_reconciliation_runs`, `finance.stripe_balance_snapshots` and
  * `finance.stripe_reconciliation_items` (00000017) and the operator read

@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: every table a client role can reach through PostgREST has RLS on and a policy
--- (IDENTITY_AND_WORKSPACES_AUDIT IW-H7, IW-M6; SYSTEM_ARCHITECTURE §Row-Level Security, "mandatory").
+-- (audits/identity.md IW-H7, IW-M6; SYSTEM_ARCHITECTURE §Row-Level Security, "mandatory").
 --
 --   1. Every exposed schema (supabase/config.toml [api] schemas): a table on which `anon` or
 --      `authenticated` holds ANY privilege, table- or column-level, has RLS enabled and at least one

@@ -2,7 +2,7 @@ import { fail, type ServiceResult } from "../ServiceResult.ts";
 import { type RateLimitRule, SlidingWindowLimiter, takeAll } from "../../core/rate-limit.ts";
 
 /**
- * promo-throttle — the rate limit on `POST /api/basket/promo` (FINANCE_AUDIT CO22, MARKETPLACE CK2).
+ * promo-throttle — the rate limit on `POST /api/basket/promo` (audits/finance.md CO22, MARKETPLACE CK2).
  *
  * `finance.resolve_promo_code` tells a guess apart from a real code ("We don't recognise that code"),
  * so an unthrottled route lets a script enumerate every seller's and the platform's codes. Each attempt

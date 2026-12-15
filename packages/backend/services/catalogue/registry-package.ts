@@ -1,6 +1,6 @@
 /**
  * registry-package — the per-buyer npm package a source-code purchase installs as (MARKETPLACE SC9
- * phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3).
+ * phase 6, Decision #656; architecture/asset-delivery.md §9.3).
  *
  * A package is a gzipped ustar archive whose paths start `package/`, the layout `npm pack` writes:
  * `package/package.json`, `package/LICENCE.projective.json` (the buyer's signed statement) and

@@ -165,7 +165,7 @@ export class DataExportBackendService {
 
 	/**
 	 * The caller's ready archive, streamed through the app as an attachment, so no signed URL reaches the
-	 * browser (`ASSET_DELIVERY_ARCHITECTURE.md` invariant 2, phase 1). The archive is found from the
+	 * browser (`architecture/asset-delivery.md` invariant 2, phase 1). The archive is found from the
 	 * caller's own request (read under their JWT) at the path the completion door enforces, so no
 	 * client-supplied path is ever read.
 	 */

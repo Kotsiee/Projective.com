@@ -7,7 +7,7 @@
  * `notice` (the sink is built, T&S R1, #533; the public form is MARKETPLACE SC8, behind a switch
  * that stays off), and an operator's takedown hold pauses a listing until an operator lifts it (not
  * built). What a valid notice must contain, the counter-notice and its waiting period, the
- * repeat-infringer rule and the designated agent are counsel's (FOUNDER_QUESTIONNAIRE E2.10), so
+ * repeat-infringer rule and the designated agent are counsel's (readiness/counsel-brief.md E2.10), so
  * each clause says what the platform does today and nothing more, and the repeat-infringer rule has
  * no clause yet.
  *
@@ -77,7 +77,7 @@ const WHAT_HAPPENS: LegalClause = {
 	],
 };
 
-/** Decision #496 (the counter-notice regime is counsel's, FOUNDER_QUESTIONNAIRE E2.10) · Decision #276 (the contact form). */
+/** Decision #496 (the counter-notice regime is counsel's, readiness/counsel-brief.md E2.10) · Decision #276 (the contact form). */
 const REVIEW: LegalClause = {
 	id: "if-your-content-was-removed",
 	heading: "If your content was taken down",

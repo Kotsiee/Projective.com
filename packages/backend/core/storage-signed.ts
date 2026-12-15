@@ -19,7 +19,7 @@ import { serverEnv } from "./env.ts";
  * path a client supplied.
  *
  * It mints no signed READ URL: every private read streams through the app, the media proxy or
- * `/api/downloads/*` (`ASSET_DELIVERY_ARCHITECTURE.md` §5.3; ruling A2, Decision #499, keeps uploads).
+ * `/api/downloads/*` (`architecture/asset-delivery.md` §5.3; ruling A2, Decision #499, keeps uploads).
  */
 
 // #region URL origin

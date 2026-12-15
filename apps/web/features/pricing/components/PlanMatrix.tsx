@@ -4,7 +4,7 @@ import PlanMatrixTable from "../islands/PlanMatrixTable.island.tsx";
 import type { MatrixCell, PlaneMatrix } from "../core/pricing-view.ts";
 
 /**
- * PlanMatrix — one plane's comparison (SBP S6; SUBSCRIPTIONS_AUDIT D1, D2, D8): rows are the levers,
+ * PlanMatrix — one plane's comparison (SBP S6; audits/subscriptions.md D1, D2, D8): rows are the levers,
  * columns are the plane's plans. From `--bp-md` of page width it is the `DataTable` island
  * ({@link PlanMatrixTable}); below it, where a table of four plans cannot be read, the same facts fold
  * into one `<details>` per plan, each listing what that plan includes. CSS shows one or the other; both

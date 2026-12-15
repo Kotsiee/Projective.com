@@ -932,7 +932,7 @@ function outcomeOf(row: Row): EventOutcome {
 /**
  * `payment_intent.succeeded` → `finance.settle_card_payment`. `paymentId` is the intent's
  * `metadata.projective_payment_id`: when no payment is bound to the intent yet, the door binds the
- * unbound payment it names and settles it (FINANCE_AUDIT N1).
+ * unbound payment it names and settles it (audits/finance.md N1).
  */
 export async function settleCardPayment(args: {
 	eventId: string;
@@ -1230,7 +1230,7 @@ export const BALANCE_INSUFFICIENT = "balance_insufficient";
 
 /**
  * A withdrawal's Transfer was refused because the platform's Stripe balance in its currency is short
- * (FINANCE_AUDIT C17; Decision #337, ruling M5 (a); Stripe "Understanding Connect account balances":
+ * (audits/finance.md C17; Decision #337, ruling M5 (a); Stripe "Understanding Connect account balances":
  * a transfer the platform's available funds cannot cover fails and is not retried). The money is
  * already back in the wallet through `finance.fail_payout`; this writes one `finance.settlement_balance`
  * error to `ops.log_entries`, which the money alerts (MR4, `finance.%`) carry to a person. Never throws:

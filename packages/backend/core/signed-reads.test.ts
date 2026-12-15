@@ -1,5 +1,5 @@
 /**
- * No signed read URL and no private bucket's address reaches a browser (`ASSET_DELIVERY_ARCHITECTURE.md`
+ * No signed read URL and no private bucket's address reaches a browser (`architecture/asset-delivery.md`
  * invariant 2, phase 1). Nothing in the tree may mint one: storage-js's read signers are refused
  * everywhere, and the storage REST read address is built only by the server-side transport
  * (`storage-stream.ts`), which calls the internal origin as the service role. Signed UPLOAD URLs stay
@@ -70,7 +70,7 @@ test("nothing mints a signed read URL or names a private storage read address", 
 		}
 	}
 	assert(scanned > 500, `the scan read only ${scanned} files — is the root right?`);
-	assertEquals(found, [], "every private read streams through the app (ASSET_DELIVERY §5.3)");
+	assertEquals(found, [], "every private read streams through the app (asset-delivery.md §5.3)");
 });
 
 test("the scanner catches a planted signer and route, and spares the transport and uploads", () => {

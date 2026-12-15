@@ -15,7 +15,7 @@ import {
 
 /**
  * RegistryAccess — "Install with npm" on a source-code purchase in the purchases view (MARKETPLACE SC9
- * phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3).
+ * phase 6, Decision #656; architecture/asset-delivery.md §9.3).
  *
  * The package the purchase installs as, its live tokens (name · made · last used, each with Revoke), and
  * a one-line form that makes another. A token's secret is shown once, straight after it is made, as

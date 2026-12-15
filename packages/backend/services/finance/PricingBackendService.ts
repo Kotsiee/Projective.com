@@ -16,7 +16,7 @@ import { SubscriptionBackendService } from "./SubscriptionBackendService.ts";
 
 /**
  * PricingBackendService — the plan catalogue shaped for display, and the plan the caller's acting
- * subject holds (SBP S3; SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3). `GET /api/finance/plans` is its route
+ * subject holds (SBP S3; audits/subscriptions.md L13, §4.2, §4.3). `GET /api/finance/plans` is its route
  * and `/pricing` (SBP S6) its page.
  *
  * The catalogue is `finance.get_public_plan_catalogue()` (`00001220`), the one door a guest has to the

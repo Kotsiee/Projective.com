@@ -2,7 +2,7 @@
 
 `security.session_context` and the two policy-less tables are documented here; the penalties and
 platform-params policies remain _Not yet documented._ — this file is scaffolded to match the
-domain/kind structure described in [../README.md](../README.md). See `brain2.md`'s Database section
+domain/kind structure described in [../README.md](../README.md). See `architecture/SYSTEM_ARCHITECTURE.md`'s Database section
 for the general migration-numbering and RLS conventions.
 
 **RLS is on for every `security` table** (`00002001`; probe

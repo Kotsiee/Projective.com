@@ -12,7 +12,7 @@ produced it was explicitly documentation-only.
 > `freelancer_profiles.hire_intake` / `teams.hire_intake`, the identity-addressed
 > `project_invitations` columns, `scheduling.call_platforms`, `discovery_calls.service_blueprint_id`.
 > What the **service-creation / catalogue-editor pages** must write to fill them is specified in
-> [`documentation/flows/ServiceCreation.md`](documentation/flows/ServiceCreation.md); rows 16–18
+> [`documentation/flows/service-creation.md`](documentation/flows/service-creation.md); rows 16–18
 > below (catalogue create/status/update) are where those writes land.
 
 > **Teams & Businesses went live (2026-09-28, root `CLAUDE.md` §8 Decision #122).** The rows

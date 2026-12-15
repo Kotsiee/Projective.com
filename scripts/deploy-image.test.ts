@@ -3,7 +3,7 @@
  * build context's ignore list, deno.json's `serve`, the serve entry and the liveness answer; and the
  * Node image beside it (RT11 steps 1–2, Decision #756): Dockerfile.node and deploy/server.node.ts.
  * Reads the committed files as text and calls the pure liveness function; builds nothing and opens no
- * port. Each image is proved by building it and running it once (DEPLOYMENT_RUNBOOK.md §Smoke).
+ * port. Each image is proved by building it and running it once (architecture/deployment-runbook.md §Smoke).
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { HTTP_PORT } from "../deploy/digitalocean/app-spec.ts";

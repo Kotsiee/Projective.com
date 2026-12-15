@@ -244,7 +244,7 @@ test("#435: a quote that ran out, was used or is not this order's is quote_expir
 	);
 });
 
-// #region The earning gate (FINANCE_AUDIT N12; Decision #337, ruling M4)
+// #region The earning gate (audits/finance.md N12; Decision #337, ruling M4)
 /** The refusal `finance.fn_assert_seller_payout_ready` raises at booking, as PostgREST hands it over. */
 const SELLER_REFUSAL = {
 	code: "PK403",

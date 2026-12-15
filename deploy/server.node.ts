@@ -1,6 +1,6 @@
 /**
  * The production entry on Node.js: what the Node image's CMD runs (`Dockerfile.node`; RT11 step 1,
- * Decision #756; documentation/architecture/DEPLOYMENT_RUNBOOK.md). `deploy/server.ts` stays the Deno
+ * Decision #756; documentation/architecture/deployment-runbook.md). `deploy/server.ts` stays the Deno
  * image's entry until the runtime cutover (RT11 step 4).
  *
  * `PAGE_RENDERER=own deno task build` writes `apps/web/_fresh/server.js`: `apps/web/server.ts`, one

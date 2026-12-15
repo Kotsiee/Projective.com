@@ -35,7 +35,7 @@ import {
 
 /**
  * delivery — a bought product's files, from the frozen version to the buyer (Decision #488;
- * ASSET_DELIVERY_ARCHITECTURE.md §6, Phase 0).
+ * architecture/asset-delivery.md §6, Phase 0).
  *
  * Three jobs, in the order a sale meets them:
  *

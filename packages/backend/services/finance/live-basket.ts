@@ -1773,7 +1773,7 @@ function isEscrowLine(item: BasketItem): boolean {
  * provider's whole price, so a saving on it is one nobody funds: `finance.place_wallet_order` refuses a
  * code beside one, and PRODUCT_SPEC says a ticket line is never discounted. The one rule behind both the
  * promo's refusal ({@link resolvePromo}) and Pay's `promo_not_applicable` blocker, so a code is refused
- * before any card is charged rather than after (FINANCE_AUDIT CO8).
+ * before any card is charged rather than after (audits/finance.md CO8).
  */
 export function promoExcludedLine(items: readonly BasketItem[]): BasketItem | null {
 	return items.find((item) => isCheckoutEligible(item) && isEscrowLine(item)) ?? null;

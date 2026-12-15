@@ -23,7 +23,7 @@ import {
 
 /**
  * sale-original-large — the sale-original check for a file too large to hold (MARKETPLACE SC9 phase 2,
- * Decision #659; ASSET_DELIVERY_ARCHITECTURE.md §8.4: "large objects must stream").
+ * Decision #659; architecture/asset-delivery.md §8.4: "large objects must stream").
  *
  * The same three steps as `sale-original.ts`, read from storage without ever holding the file:
  *

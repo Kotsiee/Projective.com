@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the proposal allowance's upgrade offer names its plan by code (SBP S5; SUBSCRIPTIONS_AUDIT
+-- Probe: the proposal allowance's upgrade offer names its plan by code (SBP S5; audits/subscriptions.md
 -- §4.2). `finance.get_proposal_allowance` returns `upgrade_plan_code` beside `upgrade_plan_label`, both
 -- from ONE catalogue row (the subject's audience's public Pro plan), so the meter's "Accelerate volume
 -- with Pro" link opens `/pricing?target=<code>` on the plan the sentence names. A paid plan is offered

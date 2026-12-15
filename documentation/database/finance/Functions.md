@@ -76,7 +76,7 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `place_on_account_order`), `transfer_funds` (business or enterprise source), `projects.fund_stage`,
   `projects.fund_ticket`, `projects.fund_paid_revision`, the card escrow lock
   (`begin_card_payment`, as a check) and the two escrow holds. An **enterprise** vault is held to (b)
-  only (FINANCE_AUDIT K4): its envelope stays its door's own check. Any other wallet returns at once —
+  only (audits/finance.md K4): its envelope stays its door's own check. Any other wallet returns at once —
   team and personal spending keep their own rules. A business:
   (a) the business is `active` — `org.fn_assert_business_active`, else `55000`
   `business_not_active: …` (BB5; asserted on every call, counted or not);
@@ -310,7 +310,7 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `approve_stage` calls, or `complete_ticket` racing `approve_stage`) both paid the payee.
   **Unbound (Decision #197):** a held escrow with no payee — prepaid, never claimed — is refunded to
   its payer (`fn_refund_ticket_escrow`, under the ticket lock) instead, so a completed, removed or
-  cancelled ticket nobody claimed never pays out to nobody. **Open dispute (FINANCE_AUDIT L9):** a
+  cancelled ticket nobody claimed never pays out to nobody. **Open dispute (audits/finance.md L9):** a
   held escrow with a live dispute (`fn_escrow_has_open_dispute`) is not released — `PD409`
   `dispute_open`, through `fn_assert_no_open_dispute` — so every caller (approval, completion, the
   ghosting auto-approve to come) waits for the ruling.
@@ -582,7 +582,7 @@ The fee taxed is the seller's commission: nothing requests tax on the client's s
   `fn_assert_payout_ready` (below, Decision #196).
 - **`finance.fn_business_kyb_verified(business_id)`** → boolean — true when the business is
   KYB-`verified` (required to operate the pooled Business Wallet).
-- **`finance.fn_kyb_missing(owner_type, owner_id)`** → boolean (`00001210`, FINANCE_AUDIT K4) — the
+- **`finance.fn_kyb_missing(owner_type, owner_id)`** → boolean (`00001210`, audits/finance.md K4) — the
   one KYB predicate the money doors ask: TRUE for a `business` that is not `fn_business_kyb_verified`
   and for an `enterprise` whose `org.enterprises.verification_level` is not `verified` (a missing row
   reads as unverified); FALSE for every other owner type. Asked by `fn_assert_business_spend`,
@@ -603,7 +603,7 @@ The fee taxed is the seller's commission: nothing requests tax on the client's s
 
 - **`finance.v_wallet_reconciliation`** (`20260723094000`) — internal ledger self-consistency
   (`balance_cents` vs the running ledger sum → `drift_cents`, expected 0), and the wallet's pots
-  (FINANCE_AUDIT L7): `earmarked_cents` (Σ active pots, never above `balance_cents`) and
+  (audits/finance.md L7): `earmarked_cents` (Σ active pots, never above `balance_cents`) and
   `pot_drift_cents` (Σ pot balances − Σ signed `pot_movements`, expected 0). `service_role`-only.
   Read by `v_wallet_drift` (below).
 - **`finance.v_wallet_drift`** (`00003004`, FBP DB16) — every wallet that disagrees with its ledger:
@@ -648,7 +648,7 @@ The fee taxed is the seller's commission: nothing requests tax on the client's s
   `escrow_release`, `escrow_refund`, `service_fee_refund`, `fair_exit_*`, `team_split`, `team_finder_fee`, both
   `*_vault_retention`, `team_distribution`, `transfer_in` / `transfer_out`, `order_payment`,
   `product_sale`); the simulator's `simulated_*` get none (#423 (A)). A new money flow adds its terms
-  here in the same change (FBP §1). One statement, so a movement committing mid-read is seen whole.
+  here in the same change (`build-prompts/HEADER.md`). One statement, so a movement committing mid-read is seen whole.
   `service_role`-only (`00003005`). Probe: `conservation_identity.sql`.
 - **`finance.v_stripe_expected_balance`** (`00003004`, FBP MR5; Decision #460) — one row per LEDGER
   currency: what the platform's Stripe balance should hold, from `v_conservation_identity`'s terms.
@@ -701,7 +701,7 @@ the ledger must be the one record nobody can rewrite, and the cache must be chec
   registry (`ops.scheduled_jobs`, Decision #203); `deno task cron:run finance-reconcile-wallets` runs it
   by hand.
 - **`finance.read_escrow_age()`** → jsonb (operator) — how long held money has sat in the platform's
-  Stripe balance (MR7, Decision #473; the counsel brief on ruling M2, `FOUNDER_QUESTIONNAIRE.md`
+  Stripe balance (MR7, Decision #473; the counsel brief on ruling M2, `audits/rulings.md`
   Part D). `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `security.is_admin()` only, else
   `42501` (the page answers 404). Returns `finance.fn_escrow_age(now())`. Granted to `authenticated`
   (`00002510`), never `anon`. Read by `escrow-age.ts` `readEscrowAge` → `EscrowAgeSchema`
@@ -951,7 +951,7 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
 - **`finance.fn_effective_platform_fee_bp(subject_type, subject_id) → integer`** — the stage commission
   as ONE headline rate: the payer's negotiated rate, else `security.platform_params.platform_fee_bp`
   (the first bracket, 12%); with neither it **raises** `PX500`
-  `platform_fee_not_configured` (FINANCE_AUDIT S4) rather than return 0 and waive the fee. An order is
+  `platform_fee_not_configured` (audits/finance.md S4) rather than return 0 and waive the fee. An order is
   stamped with it and `get_purchase_owner` quotes it; what a release charges is the bracketed price
   (`fn_charge_escrow_fee`). The stage commission does **not** taper with Standing and is not bundled
   with any plan; the only other flex is an admin-approved `finance.negotiated_rates` row for an
@@ -1723,7 +1723,7 @@ so it is passed as `place_wallet_order`'s `p_expected_minor` (refused `PC409 pri
 debit) and the order's charge must still equal it afterwards, or the whole call is refused `PC409`
 (the checkout's "price changed") and the credit with it: a surplus would otherwise stay in the wallet
 as spendable, withdrawable balance, and a shortfall would come out of money already there
-(FINANCE_AUDIT CO20; `supabase/probes/on_account_amount.sql`). The key is checked again
+(audits/finance.md CO20; `supabase/probes/on_account_amount.sql`). The key is checked again
 once the advisory lock is held, so a twin of the same attempt replays rather than crediting twice.
 The order is then written **`invoiced`**, `payment_method_label` "On account", `charged_minor` 0 (the
 business pays on its monthly invoice), and the answer says `status: invoiced`. `SECURITY DEFINER`,
@@ -1761,7 +1761,7 @@ belong to — so a transfer can never be a payment to somebody else. Both rows a
 (two crossing transfers cannot deadlock). Money leaves a personal wallet only for its owner and a vault
 only for a member holding `withdraw`; it lands only in the caller's own personal wallet or a vault they
 are a member of (`fn_owner_visible`), and paying into a team, business or enterprise vault needs its
-`add_funds` (`PK403 missing_permission: add_funds`, FINANCE_AUDIT V4). Same currency only (`PX409` — a
+`add_funds` (`PK403 missing_permission: add_funds`, audits/finance.md V4). Same currency only (`PX409` — a
 transfer is not a conversion). A business source passes `fn_assert_business_spend(…, 'transfers',
 to_wallet)` — a published business (`55000`, BB5), KYB (`PK403`), the mover's envelope and the
 approval threshold (`PA403`); an enterprise source passes the same gate's KYB (`PK403`, K4); a team or
@@ -2056,7 +2056,7 @@ not retracted (Decision #246 flag). Granted to `authenticated` only. Backs `POST
 
 ### `finance.fn_expire_spend_approvals(p_limit DEFAULT 5000)` → integer (scheduler)
 
-The expiry sweep (FINANCE_AUDIT A16): every `pending` request past `expires_at` becomes `expired`, in
+The expiry sweep (audits/finance.md A16): every `pending` request past `expires_at` becomes `expired`, in
 batches of `p_limit` under `FOR UPDATE SKIP LOCKED`, so a request an approver is deciding right now is
 left for the next run. A lapse names no approver and stamps no `decided_at`, exactly as the doors that
 meet an expired request write it. Moves no money and notifies nobody. Returns the count. Registered by
@@ -2347,7 +2347,7 @@ writes its contribution in the same transaction, exactly as `transfer_funds` doe
 misses card money (BUSINESSES_AUDIT BF25; probe `business_vault_alignment.sql` §1). A settlement in another currency, or of nothing, is `unmatched`, not a
 credit.
 
-**Bind by metadata (FINANCE_AUDIT N1).** `p_payment_id` is the intent's
+**Bind by metadata (audits/finance.md N1).** `p_payment_id` is the intent's
 `metadata.projective_payment_id` (the webhook reads it from the signed event). When no payment is
 bound to `p_provider_ref`, an UNBOUND Stripe payment with that id in `requires_payment` /
 `processing` / `canceled` / `failed` is bound to the intent here (its start key closed `succeeded`)
@@ -2388,7 +2388,7 @@ Stripe for each one's succeeded intent (by `provider_ref`, else by `metadata.pro
 and settles it through `settle_card_payment` under the claim `evt_sweep_<intent>`, so the real event
 arriving later replays. An intent still waiting on its payer (`requires_payment_method` /
 `requires_confirmation` / `requires_action`) 24 hours after Stripe created it is canceled at Stripe
-(FINANCE_AUDIT CO15) — re-read first, and keyed `cancel_stale_intent:<intent>`, so a re-run cancels
+(audits/finance.md CO15) — re-read first, and keyed `cancel_stale_intent:<intent>`, so a re-run cancels
 once — and the `payment_intent.canceled` webhook (`record_card_payment_failure`) then closes the
 payment `canceled`; the sweep writes nothing itself. Changes no money. Runs as the
 `finance-sweep-card-payments` job every 15 minutes (`00005060`).
@@ -2478,7 +2478,7 @@ escrow, and **freezes every still-`held` escrow the payment funded** (`locked_es
 `chargeback.opened`. An unmatched dispute is still recorded, with no link. It writes no ledger line:
 the outcome is `finance.record_dispute_closed`'s (Decision #126). A dispute already recorded —
 another event of it arrived first, or Stripe closed it before this event came — is `replayed` and
-changes nothing: a resolved case is never reopened and freezes nothing (FINANCE_AUDIT H4).
+changes nothing: a resolved case is never reopened and freezes nothing (audits/finance.md H4).
 
 #### `finance.fn_open_chargeback(p_dispute_ref, p_provider_ref, p_amount, p_currency, p_reason, p_freeze)` → jsonb (internal)
 
@@ -2634,10 +2634,10 @@ pinned by `payments.contract.test.ts`) apply what Stripe reported or the schedul
 
 `charge.dispute.closed`. `won` / `warning_closed` → the case is `won` and every escrow the payment funded
 returns from `disputed` to `held`. A thaw that would give a ticket a second held base escrow (it was
-funded again while the first was frozen — `uq_escrows_ticket_base_held`, FINANCE_AUDIT E3) leaves that
+funded again while the first was frozen — `uq_escrows_ticket_base_held`, audits/finance.md E3) leaves that
 escrow `disputed` (outcome `still_disputed_escrow_ids`), writes it into the case's `resolution_note`
 and one `ops.log_entries` error (`scope = 'finance.record_dispute_closed'`), and never raises: a human
-refunds or releases it. **Out of order** (FINANCE_AUDIT H4): a close whose dispute has no case yet
+refunds or releases it. **Out of order** (audits/finance.md H4): a close whose dispute has no case yet
 records one from the dispute's own facts (`p_provider_ref` … `p_reason`, through
 `fn_open_chargeback` without the freeze), resolves it at once (outcome `late: true`, a
 `resolution_note`), and the late `.created` then freezes nothing; a lost one takes the payment's
@@ -2670,7 +2670,7 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
   and stamped on the transfer; the verified Connect account is recorded as `destination_account`; a
   caller under 18 is `PM403` (`org.fn_assert_adult`, Decision #190); a person wallet is self-only, a vault needs `withdraw`; a freelancer wallet needs
   `fn_freelancer_payout_ready`, a business or enterprise vault its KYB (`fn_kyb_missing`, `PK403`,
-  FINANCE_AUDIT K4); a verified
+  audits/finance.md K4); a verified
   payout account (`PA403`); enough Available balance (`PF402` — money still in the pending window is
   not in `balance_cents`, so it can never be withdrawn early). Inserts a `pending` payout and DEBITS the wallet
   (`payout`) at once. Idempotent on the attempt key (scope `payout:<uid>`). A withdrawal costs nothing
@@ -2901,7 +2901,7 @@ the fee yet.
 | `PF402`  | the wallet does not hold enough, or the spend would reach money earmarked in pots (`earmarked:`) |
 | `PK403`  | an earning gate (KYC / KYB) or the Income Smoother's eligibility |
 
-### Key retention (`00001240` §8, FINANCE_AUDIT L8)
+### Key retention (`00001240` §8, audits/finance.md L8)
 
 - `finance.fn_sweep_idempotency_keys(p_limit DEFAULT 10000)` → integer (scheduler) — deletes
   `finance.idempotency_keys` rows whose `expires_at` passed more than 30 days ago, in batches under
@@ -2973,7 +2973,7 @@ case past it stays held — the sweep writes an `ops.log_entries` `warn` row and
 
 | Function | Door | What it does |
 | :-- | :-- | :-- |
-| `finance.fn_escrow_has_open_dispute(p_escrow_id)` → boolean | internal | THE live-dispute predicate (`open` · `awaiting_response` · `under_review`). Every release path asks it before paying out (`auto_release_session_escrow`'s three paths, the claim, the workspace's `claim_open`, and through `fn_assert_no_open_dispute` the ticket release, the fair-exit split and the seat forfeit — FINANCE_AUDIT L9). |
+| `finance.fn_escrow_has_open_dispute(p_escrow_id)` → boolean | internal | THE live-dispute predicate (`open` · `awaiting_response` · `under_review`). Every release path asks it before paying out (`auto_release_session_escrow`'s three paths, the claim, the workspace's `claim_open`, and through `fn_assert_no_open_dispute` the ticket release, the fair-exit split and the seat forfeit — audits/finance.md L9). |
 | `finance.fn_dispute_context(p_dispute_id)` → TABLE | internal | The escrow's project, slug, owner (the respondent of record), the claimant and the sitting's title; for an order-line dispute (FBP DB21) the product's owner and owning team and the line's title. Also `subject_kind`, `order_line_id`, `owner_team_id`, and where each side follows the case (`claimant_href`, `respondent_href`: the project, or `/checkout/orders` and `/wallet/transactions`). |
 | `finance.fn_dispute_party(p_dispute_id, p_user_id)` → text | internal | `claimant` (the opener), `respondent` (`projects.fn_is_session_host` — the owner or an active member of the owning team; on an order-line dispute the product's owner or an active member of its team) or NULL. An operator is not a party. |
 | `finance.fn_dispute_review_by(p_from)` → timestamptz | internal | The review SLA a case gets as it enters `under_review`: `p_from + dispute_review_hours` (72). Called by `respond_to_dispute`, `escalate_dispute` and the sweep, so `ck_disputes_review_deadline` holds. Executable by no client role. |

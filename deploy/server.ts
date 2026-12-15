@@ -1,6 +1,6 @@
 /**
  * The production entry: what `deno task serve` and the image's CMD run (OPS6 step 4; Decision #512;
- * documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+ * documentation/architecture/deployment-runbook.md).
  *
  * `deno task build` writes `apps/web/_fresh/server.js`, which default-exports `{ fetch }`. This module
  * re-exports that handler with one path answered in front of it: the host's liveness check

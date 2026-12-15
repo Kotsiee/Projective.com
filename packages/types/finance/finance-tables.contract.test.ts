@@ -1,5 +1,5 @@
 /**
- * The finance row schemas against the tables that store them (FINANCE_AUDIT Z1/Z2, SV1).
+ * The finance row schemas against the tables that store them (audits/finance.md Z1/Z2, SV1).
  *
  * Every `finance.*` table in `00000017_tables_finance.sql` either has a row schema here, compared
  * column for key, or is named in {@link PROJECTION_ONLY} with the reason it has none. A new column

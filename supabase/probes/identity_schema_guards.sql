@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the identity schema's ruling-free hardening (IDENTITY_AND_WORKSPACES_AUDIT §7, Wave 0).
+-- Probe: the identity schema's ruling-free hardening (audits/identity.md §7, Wave 0).
 --
 --   * IW-M8: security.is_admin() pins its search_path and is not executable by PUBLIC; the client
 --     roles keep it (it is an arm of policies they are evaluated against). Every SECURITY DEFINER in

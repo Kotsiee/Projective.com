@@ -715,7 +715,7 @@ the words through `comms.get_message_revisions`. **Append-only**: `trg_message_r
 every change, the table owner's included (`00001840`), save one: an account erasure empties the words
 of the erased person's own revisions outside a dispute hold (owner ruling, Decision #616;
 `comms/Functions.md`). ⚖️ How long a deleted message's words are otherwise kept is with counsel
-(FOUNDER_QUESTIONNAIRE E2.6); nothing else purges the table until that is ruled.
+(readiness/counsel-brief.md E2.6); nothing else purges the table until that is ruled.
 
 Index (`00004006`): `idx_message_revisions_message (message_id, revised_at)`, one message's history in order.
 

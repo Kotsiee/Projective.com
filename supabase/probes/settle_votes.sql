@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a reschedule vote past its deadline settles with nobody reading it
--- (SCHEDULING_COMPLETENESS_AUDIT S-13; OPERATIONS_BUILD_PROMPTS OPS2; PRD-G4).
+-- (audits/scheduling.md S-13; build-prompts/operations.md OPS2; PRD-G4).
 --
 --   0. The contract fixtures: one vote per row, on its own entry. coordination.contract.test.ts reads
 --      the rows between the two @contract-fixtures markers out of this file and settles each with

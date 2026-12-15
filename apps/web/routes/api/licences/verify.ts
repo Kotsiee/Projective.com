@@ -4,7 +4,7 @@ import { RegistryBackendService } from "@server/services/catalogue/RegistryBacke
 
 /**
  * `POST /api/licences/verify` — the licence gateway (MARKETPLACE SC9 phase 6, Decision #656;
- * ASSET_DELIVERY_ARCHITECTURE.md §9.3, §11). A kit asks whether its `pjt_` token licenses its package at
+ * architecture/asset-delivery.md §9.3, §11). A kit asks whether its `pjt_` token licenses its package at
  * its version: `{ token, product, version }` → `{ valid, statement, expiresAt }`, the verdict signed with
  * the platform's Ed25519 key (`GET /api/licences/keys`) and expiring after a day.
  *

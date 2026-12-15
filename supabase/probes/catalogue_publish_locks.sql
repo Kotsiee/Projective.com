@@ -3,7 +3,7 @@
 -- never-published draft change its currency (mirrored onto its blueprint) and reshape its buyer
 -- questions freely; once `published_at` is set, even back in draft, the currency is fixed and the
 -- questions keep their ids, order and kinds while their wording and options still change
--- (00001170, ServiceCreation.md §1.1).
+-- (00001170, flows/service-creation.md §1.1).
 --
 -- Sections 4–8 (Decision #494, MARKETPLACE SC4): only the doors publish. Under the seller's JWT a bare
 -- UPDATE or INSERT that publishes, unpublishes, promotes or marks a blueprint published is refused

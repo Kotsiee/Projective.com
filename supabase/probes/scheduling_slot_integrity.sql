@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: one free-time rule and one queue per provider calendar, and the visitor's slice of
--- call_settings (SCHEDULING_COMPLETENESS_AUDIT S-06, S-07, S-16).
+-- call_settings (audits/scheduling.md S-06, S-07, S-16).
 --
 --   1. S-06 — projects.fn_book_session_slot refuses a 1-1 session on top of a requested discovery
 --      call: it asks scheduling.fn_slot_is_free, the discovery-call gate's own predicate, which tests

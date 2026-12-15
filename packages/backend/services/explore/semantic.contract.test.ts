@@ -1,7 +1,7 @@
 /**
  * The cross-check between the semantic blend's code dials and their business record (Decision #339,
  * ruling N4). The dials live in two places: the constants in `./semantic.ts`, which rank, and the
- * "Semantic blend" row of `documentation/business/finance-model.md` §16.7, which says what the
+ * "Semantic blend" row of `documentation/business/finance-model/subscriptions-and-standing.md` §16.7, which says what the
  * business agreed to. A type-checker cannot see the second, so a dial edited on one side alone would
  * ship silently.
  *
@@ -19,7 +19,7 @@ import { test } from "@projective/testing";
 import { readFileSync } from "node:fs";
 
 const REPO = new URL("../../../../", import.meta.url);
-const FINANCE_MODEL = "documentation/business/finance-model.md";
+const FINANCE_MODEL = "documentation/business/finance-model/subscriptions-and-standing.md";
 
 /** The four dials as §16.7's "Semantic blend" row states them. */
 interface BlendRow {

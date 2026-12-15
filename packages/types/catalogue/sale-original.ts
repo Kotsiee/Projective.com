@@ -4,7 +4,7 @@ import { refusedUploadReason } from "../files/download-risk.ts";
 
 /**
  * sale-original — what a file must be to be sold as a product (MARKETPLACE SC9 phase 2, Decision #658;
- * ASSET_DELIVERY_ARCHITECTURE.md §8.3).
+ * architecture/asset-delivery.md §8.3).
  *
  * A file a product delivers is checked when it is attached and again before publishing: its format is
  * decided from its bytes (never its name or the type a browser declared) against the whitelist below,

@@ -25,7 +25,7 @@ import type { StreamedAsset } from "../media/stream.ts";
 
 /**
  * session-files — a session plan's files, from the seller's library to the buyer on each file's reveal
- * policy (MARKETPLACE SC12, Decision #638; ASSET_DELIVERY_ARCHITECTURE.md §10).
+ * policy (MARKETPLACE SC12, Decision #638; architecture/asset-delivery.md §10).
  *
  * Four jobs:
  *

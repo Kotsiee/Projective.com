@@ -9,7 +9,7 @@ execute only `org.fn_age_years`, `org.fn_today_in`, `org.fn_valid_time_zone`,
 allowlist, one reason per line, is in `supabase/probes/function_grants.sql`.
 
 Only the functions touched by recent work are documented here; the remaining `org.*` routines
-(`set_operator_mode`, …) are still to be backfilled. See `brain2.md`'s Database section for the
+(`set_operator_mode`, …) are still to be backfilled. See `architecture/SYSTEM_ARCHITECTURE.md`'s Database section for the
 migration-numbering and RLS conventions.
 
 > **Retired 2026-09-28 (Decision #61) — these no longer exist:** `org.create_team` (it trusted a
@@ -299,7 +299,7 @@ with `fn_age_years(dob, timezone) < 18`, `fn_is_minor`'s rule spelled out.
 | `org.fn_age_years(p_dob date, p_zone text DEFAULT NULL) → integer` | Whole years since `p_dob` on `fn_today_in(p_zone)` (`age()`, so a 29 February birthday turns over on 1 March). `STABLE`. |
 | `org.fn_check_dob(p_dob date, p_zone text DEFAULT NULL) → void` | The one date-of-birth rule: `22023` when missing, in the future (in `p_zone`) or before 1900; `PM422` under 13. Called by `provision_user_profile` and the trigger below. |
 | `org.trg_users_public_dob_guard() → trigger` | `trg_users_public_dob_guard`, BEFORE INSERT / UPDATE OF `dob` on `org.users_public`: runs `fn_check_dob(NEW.dob, NEW.timezone)` on every write path.                |
-| `org.fn_is_minor(p_user uuid) → boolean`     | Whether the person is **not provably 18** today: 13–17 in their own zone, or an identity (`auth.users` row) with no profile row and so no date of birth. It **fails closed** (IW-H2, 2026-10-30, whatever FOUNDER_QUESTIONNAIRE F4 rules): it used to answer `false` without a profile row, so a profile-less enterprise owner passed every `fn_assert_adult` door. An id naming no identity (a team or business id passed polymorphically, e.g. `trg_project_joiner_adult`'s participant) and `NULL` (the service role) stay `false`. F4 is ruled (Decision #336, ruling I2): `public.create_enterprise` provisions the owner's profile with a date of birth before it seats them, and a profile-less owner is still refused at the seat (`trg_workspace_member_adult`, `PM403`). `SECURITY DEFINER`. Read by `public.custom_access_token_hook` (`isRestricted`), the seller-persona rule in `provision_user_profile` (a minor who chose "freelancer" starts as a client) and `fn_compute_profile_setup_progress` (never suggests `become_partner` to a minor). |
+| `org.fn_is_minor(p_user uuid) → boolean`     | Whether the person is **not provably 18** today: 13–17 in their own zone, or an identity (`auth.users` row) with no profile row and so no date of birth. It **fails closed** (IW-H2, 2026-10-30, whatever audits/rulings.md F4 rules): it used to answer `false` without a profile row, so a profile-less enterprise owner passed every `fn_assert_adult` door. An id naming no identity (a team or business id passed polymorphically, e.g. `trg_project_joiner_adult`'s participant) and `NULL` (the service role) stay `false`. F4 is ruled (Decision #336, ruling I2): `public.create_enterprise` provisions the owner's profile with a date of birth before it seats them, and a profile-less owner is still refused at the seat (`trg_workspace_member_adult`, `PM403`). `SECURITY DEFINER`. Read by `public.custom_access_token_hook` (`isRestricted`), the seller-persona rule in `provision_user_profile` (a minor who chose "freelancer" starts as a client) and `fn_compute_profile_setup_progress` (never suggests `become_partner` to a minor). |
 | `org.fn_assert_adult(p_user uuid) → void`    | The one buy/sell gate: raises `PM403` for a minor; a `NULL` user (the service role) passes. `SECURITY DEFINER`.                              |
 | `org.fn_minor_proxy_enabled() → boolean`     | Whether the adult-proxy model for 13–17 is on: the `security.feature_flags` row `org.minor_workspace_proxy`, seeded **off** (`00005001`) in every environment until counsel approves it (Decision #336, ruling I4 ⚖️; IDENTITY MIN2). Anything but an enabled row reads off. `SECURITY DEFINER`, internal; read by `trg_workspace_member_adult`. |
 
@@ -338,7 +338,7 @@ the remaining 80 points and never suggests `publish_hours` or `become_partner` t
 but its owner, as `org.profiles_index` does for everyone. Probe: `supabase/probes/age_policy_v2.sql`.
 
 A minor's projects are **personal** and a minor never joins anyone else's project — see
-[projects/Functions.md § Personal projects](../projects/Functions.md#personal-projects-and-under-18-accounts-00001130-decision-192)
+[projects/Functions.md § Personal projects](../projects/Functions.md#personal-projects-and-under-18-accounts-00001130-decisions-192-208)
 and `supabase/probes/personal_projects.sql` (Decision #192).
 
 ---
@@ -1295,7 +1295,7 @@ spend and a removed member kept `withdraw`. It is now a **projection** of the wo
   opened in a new currency is governed from birth. It is the ONLY writer of
   `finance.vault_permissions`.
 - **`fn_trg_sync_vault_member()` / `fn_trg_sync_vault_role()` / `fn_trg_sync_vault_owner()`** — the
-  backstop (Decision #226 (e); the owner half FINANCE_AUDIT V2), six `AFTER … FOR EACH ROW` triggers
+  backstop (Decision #226 (e); the owner half audits/finance.md V2), six `AFTER … FOR EACH ROW` triggers
   bound in `00001895`, so a write path that forgets the explicit call cannot leave a stale grant (a
   revoked `withdraw_funds` still projecting `withdraw`, or a former owner keeping `manage_members`):
   - `trg_team_members_sync_vault` / `trg_business_members_sync_vault` — on `INSERT`, and on an

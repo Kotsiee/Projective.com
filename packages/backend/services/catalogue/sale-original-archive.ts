@@ -3,7 +3,7 @@ import type { SaleOriginalArchive } from "@projective/types/catalogue";
 
 /**
  * sale-original-archive — the archive rules for a file sold as a product (MARKETPLACE SC9 phase 2,
- * Decision #658; ASSET_DELIVERY_ARCHITECTURE.md §8.3).
+ * Decision #658; architecture/asset-delivery.md §8.3).
  *
  * A ZIP, TAR or TAR.GZ is opened before it is admitted, and refused when it holds anything that could
  * not be checked or could harm a buyer who unpacks it:

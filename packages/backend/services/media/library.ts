@@ -171,7 +171,7 @@ interface LibraryObject {
 /**
  * Resolve the URLs of many rows at once, as a lookup from `bucket/path`: a public object by its stable
  * URL, a private one through the media proxy, which re-checks the read under the viewer's session. No
- * signed URL reaches the browser (`ASSET_DELIVERY_ARCHITECTURE.md` §5.3).
+ * signed URL reaches the browser (`architecture/asset-delivery.md` §5.3).
  */
 function urlsFor(objects: readonly LibraryObject[]): Map<string, string> {
 	const out = new Map<string, string>();

@@ -38,7 +38,7 @@ import process from "node:process";
 
 /**
  * The checkout service: "wallet covers" counts only the wallet that pays (FCA N7), and a payment
- * refuses before any money is touched (FINANCE_AUDIT CO8) — the charge the buyer was shown, in the
+ * refuses before any money is touched (audits/finance.md CO8) — the charge the buyer was shown, in the
  * listings' own currency, is what the price check compares (C8), a promo beside an escrow line never
  * reaches Stripe, an attempt key replays the order it placed, and a card id resolves only in the
  * owner's own list. `create` runs over faked reads and writes (`setCheckoutIoForTesting`), so every

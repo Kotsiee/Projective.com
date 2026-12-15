@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a session plan's files reach the buyer when their reveal policy allows (MARKETPLACE SC12,
--- Decision #638; ASSET_DELIVERY_ARCHITECTURE.md §10).
+-- Decision #638; architecture/asset-delivery.md §10).
 --
 --   1. No client role writes a session plan version or a reveal, nor runs the service's ready stamp
 --      or the publish freeze; a signed-out caller reads no version.

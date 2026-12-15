@@ -19,7 +19,7 @@ import { filesNavigate } from "../core/files-state.ts";
 
 /**
  * PurchasesView — what the acting account has bought, on `/files?source=purchases` (Decision #488;
- * ASSET_DELIVERY_ARCHITECTURE.md §14 Phase 0).
+ * architecture/asset-delivery.md §14 Phase 0).
  *
  * Every entitlement the account holds, newest first, each file with its own Download: a same-origin
  * link to `/api/downloads/ent-…/{fileId}`, which streams the file after its own gate. A refunded or

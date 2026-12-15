@@ -1,7 +1,7 @@
 -- =============================================================================================
--- Probe: the Agency tier, annual prices and the re-seeded plan dials (SUBSCRIPTIONS_AUDIT L3, L4,
+-- Probe: the Agency tier, annual prices and the re-seeded plan dials (audits/subscriptions.md L3, L4,
 -- L5, §1.3, M2, M3, §2.2; Decision #252 rulings S1–S4 and the 2026-11-27 storage ruling;
--- SUBSCRIPTIONS_BUILD_PROMPTS S2).
+-- build-prompts/subscriptions.md S2).
 --
 --   1. The catalogue rows: nine plans; `team_agency` "Agency" (audience team, tier enterprise) and
 --      the paid `enterprise` plan share one price — £89 a month, 15 seats included, then £6.00 a

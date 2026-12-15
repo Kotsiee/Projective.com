@@ -5,7 +5,7 @@ import { currency, minorUnitsNonNeg, timestamp } from "./common.ts";
  * finance escrow age: how long held money has sat in the platform's Stripe balance (MR7,
  * Decision #473). Mirrors `finance.read_escrow_age()` (00001200 "Escrow age"), the operator-only read
  * behind `/admin/ledger`'s Escrow age section and the measured facts in the counsel brief on ruling M2
- * (`FOUNDER_QUESTIONNAIRE.md` Part D, Decision #337, PRD-F15). The database classifies and ages every
+ * (`readiness/counsel-brief.md` Part D, Decision #337, PRD-F15). The database classifies and ages every
  * row; these are the shapes the service maps the jsonb onto.
  */
 

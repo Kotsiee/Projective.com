@@ -20,7 +20,7 @@ import { itemWithheldFrom } from "./suggestive-media.ts";
  *    deliberately not readable by id.
  *
  * {@link objectFor} only decides; the proxy streams its answer, so no storage address or signed URL
- * reaches the browser (`ASSET_DELIVERY_ARCHITECTURE.md` §5.3).
+ * reaches the browser (`architecture/asset-delivery.md` §5.3).
  *
  * A library picture made Public reaches whoever is admitted only by the public arm as its screened,
  * re-encoded copy, never the original (T&S SN3, ruling T3 (a); `files.fn_reads_public_copy`). Its tiers

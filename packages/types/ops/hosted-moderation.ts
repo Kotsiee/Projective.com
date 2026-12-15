@@ -1,6 +1,6 @@
 /**
  * @projective/types/ops/hosted-moderation — the hosted classifier's contract: Sightengine, sent Glass
- * Front material only (T&S SN4; EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §3.4, §3.5
+ * Front material only (T&S SN4; architecture/external-providers.md §3.4, §3.5
  * rule 2, §6.3; Decision #340, ruling T2 (b), (c) and T2.3; Decision #621 (C)).
  *
  * Nudity stays on the safety node (NudeNet, `files/screening.ts`); Sightengine is never its fallback.

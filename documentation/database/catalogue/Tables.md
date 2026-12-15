@@ -113,7 +113,7 @@ an enum out of step with its Postgres type, and on a derived column missing from
 
 ## Product versions and entitlements (Decision #488)
 
-What a buyer receives is never the seller's working copy (ASSET_DELIVERY_ARCHITECTURE.md §10, ruling
+What a buyer receives is never the seller's working copy (architecture/asset-delivery.md §10, ruling
 A6). Publishing freezes the draft `file_manifest` into a numbered version; paying writes one
 entitlement per product line. Zod: `ProductVersionRowSchema` / `ProductEntitlementRowSchema`
 (`@projective/types/catalogue`, held to these tables by `entitlements.contract.test.ts`).
@@ -166,7 +166,7 @@ RLS: the listing's seller reads it (00002020); buyers read through `projects.ses
 | `licence`                    | `catalogue.product_licence`          | The product's licence when bought.                                                                                                                                          |
 | `seats`                      | integer 1–999                        | The line's quantity.                                                                                                                                                        |
 | `updates_until`              | timestamptz NULL                     | Reserved for the later-versions rule. Phase 0 always writes NULL and never reads it; an entitlement serves exactly `version_id`.                                             |
-| `status`                     | `catalogue.entitlement_status`       | `active` · `refunded` · `revoked`. The refund doors of FINANCE_BUILD_PROMPTS DB21 write `refunded` (MR3's card refunds return a top-up or an unledgered payment, never an order line, so they touch no entitlement); the download route answers anything but `active` with its one 404.                                |
+| `status`                     | `catalogue.entitlement_status`       | `active` · `refunded` · `revoked`. The refund doors of build-prompts/finance.md DB21 write `refunded` (MR3's card refunds return a top-up or an unledgered payment, never an order line, so they touch no entitlement); the download route answers anything but `active` with its one 404.                                |
 | `delivery_terms_accepted_at` | timestamptz NULL                     | When the buyer ticked the A8 acknowledgement before Pay (`finance.basket_items.metadata.deliveryTermsAccepted`); NULL when the line had no file or was paid without it.        |
 | `first_delivered_at`         | timestamptz NULL                     | **The A8 fact**: the first response that streamed a whole file of the line to its last byte (`catalogue.fn_record_delivery`). Each delivery is also a `files.download_events` row (`via = 'purchase'`). |
 | `created_at` / `updated_at`  | timestamptz                          |                                                                                                                                                                             |
@@ -178,7 +178,7 @@ its entitlement ([../finance/Tables.md](../finance/Tables.md)).
 
 ### `catalogue.licence_tokens` (MARKETPLACE SC9 phase 6, Decision #656)
 
-A source-code purchase's registry and licence tokens (`ASSET_DELIVERY_ARCHITECTURE.md` §9.3). A token is
+A source-code purchase's registry and licence tokens (`architecture/asset-delivery.md` §9.3). A token is
 `pjt_` and 32 random bytes, made by the service and shown once; only its SHA-256 is stored (the
 guest-link rule, Decision #391). It authenticates `/api/registry/` and `/api/licences/verify` for its
 one purchase. It lives until it is revoked; a refunded or withdrawn purchase silences every token it
@@ -201,7 +201,7 @@ finds a token through the UNIQUE constraint's index. Row schema: `LicenceTokenRo
 ### `catalogue.sale_original_checks` (MARKETPLACE SC9 phase 2, Decision #658)
 
 The catalogue service's verdict on one library file's bytes as a sale original
-(`ASSET_DELIVERY_ARCHITECTURE.md` §8.2, §8.3): the whitelist by sniffed format, the archive rules and
+(`architecture/asset-delivery.md` §8.2, §8.3): the whitelist by sniffed format, the archive rules and
 the malware scan, made when the file is attached to a product and again before it is published.
 `catalogue.fn_freeze_product_version` delivers only files with an admitted check of their current bytes.
 No client role reads or writes it (`00002520`); refusals are kept too, so the same bytes are judged once

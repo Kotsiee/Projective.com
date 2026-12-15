@@ -7,7 +7,7 @@ import { PlanAudience, PlanCode, PlanTier, SubscriptionState } from "./plans.ts"
 /**
  * The plan catalogue shaped for display — what `GET /api/finance/plans` answers and `/pricing`
  * (SBP S6) draws: planes → audiences → plans, each plan with its prices as GBP figures and its
- * entitlements described in words (SBP S3; SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3).
+ * entitlements described in words (SBP S3; audits/subscriptions.md L13, §4.2, §4.3).
  *
  * Built from the public catalogue (`plan-catalogue.ts`, `finance.get_public_plan_catalogue()`) by one
  * pure mapper, {@link toPricingCatalogue}, so the service, a test and a client preview all shape it the
@@ -631,7 +631,7 @@ export function pricingCatalogueFor(
 
 // #region Query
 /**
- * `/pricing`'s query (SUBSCRIPTIONS_AUDIT §4.2): `plane`, `cycle` and `target`. A marketing URL is
+ * `/pricing`'s query (audits/subscriptions.md §4.2): `plane`, `cycle` and `target`. A marketing URL is
  * never refused: every unknown or malformed value parses to `undefined`, and an unknown parameter is
  * dropped. Whether `target` is a PUBLIC plan, and whether `cycle=annual` has a price, are answered by
  * the page against the catalogue (SBP S6), not here.

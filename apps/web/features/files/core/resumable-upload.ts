@@ -8,7 +8,7 @@ import { FilesService } from "./FilesService.ts";
 
 /**
  * resumable-upload — a file to sell, sent to storage resumably (MARKETPLACE SC9 phase 2, Decision #659;
- * ASSET_DELIVERY_ARCHITECTURE.md §8.4).
+ * architecture/asset-delivery.md §8.4).
  *
  * The same handshake as every upload (init → bytes → complete), with the bytes sent over TUS 1.0.0 in
  * the 6 MB chunks Supabase requires: init declares the upload with `purpose: "sale_original"` and its

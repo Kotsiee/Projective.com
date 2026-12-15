@@ -207,7 +207,7 @@ test("readDevSeam — a production build never reads the axis or subscribes", as
 });
 // #endregion
 
-// #region checkoutPayment (Pay's answer, server-side through a cookie, FINANCE_AUDIT CO29)
+// #region checkoutPayment (Pay's answer, server-side through a cookie, audits/finance.md CO29)
 const PAYMENT_ATTR = "data-dev-checkout-payment";
 
 /** Run `fn` against a fake `document` whose cookie writes are recorded in order. */

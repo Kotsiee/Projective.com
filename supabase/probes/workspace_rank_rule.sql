@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: the workspace rank rule — "only someone you outrank" (SYSTEM_ARCHITECTURE §Teams &
--- Businesses; IDENTITY_AND_WORKSPACES_AUDIT IW-H4, IW-M4, K6). Every door that offers, assigns or
+-- Businesses; audits/identity.md IW-H4, IW-M4, K6). Every door that offers, assigns or
 -- edits a role asks org.fn_assert_role_below: the role must rank STRICTLY below the actor's seat.
 --
 --   * org.upsert_workspace_role — a new role may not rank at the author's rank or above; an EDIT is

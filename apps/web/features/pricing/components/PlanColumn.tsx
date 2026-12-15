@@ -18,7 +18,7 @@ import { annualSavingMinor, type PlanOffer } from "../core/pricing-view.ts";
 import PlanCommit from "../islands/PlanCommit.island.tsx";
 
 /**
- * PlanColumn — one plan on `/pricing` (SBP S6; SUBSCRIPTIONS_AUDIT D1–D4; Decision #674). Five rows
+ * PlanColumn — one plan on `/pricing` (SBP S6; audits/subscriptions.md D1–D4; Decision #674). Five rows
  * that line up across the plane's columns (`.pricing__columns` is the grid, each column a subgrid):
  *
  * 1. **the name** in the section-header register, under a "Recommended" eyebrow on the emphasised plan;

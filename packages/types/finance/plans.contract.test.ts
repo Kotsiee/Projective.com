@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 
 /**
  * plans.contract — the plan ladder's agreements with the database (SBP S1; Decision #252 (m), ruling
- * S6; Decision #472; SUBSCRIPTIONS_AUDIT L13–L15):
+ * S6; Decision #472; audits/subscriptions.md L13–L15):
  *
  * - one held-state rule: {@link HELD_PLAN_STATES} is `finance.fn_active_plan`'s state list
  *   (`00001220`), and {@link holdsPlan} applies its window, with the grace read from the seeded

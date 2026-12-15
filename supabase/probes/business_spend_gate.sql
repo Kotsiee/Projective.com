@@ -14,7 +14,7 @@
 -- none; and fund_stage / fund_ticket / fund_paid_revision / the card escrow lock / the claim-lock hold
 -- applied neither KYB nor any threshold. Every case runs and reports; a clean run prints only PASS.
 --
--- The platform threshold is per currency (FINANCE_AUDIT C15; Decision #337, ruling M5 (e)): the
+-- The platform threshold is per currency (audits/finance.md C15; Decision #337, ruling M5 (e)): the
 -- `vault_approval_threshold_cents` map's entry for the wallet's currency, else its default, else none
 -- (finance.fn_business_threshold through finance.fn_param_minor) — another currency's entry never
 -- gates this wallet, and a bare number (the shape before the maps) gates as the default.

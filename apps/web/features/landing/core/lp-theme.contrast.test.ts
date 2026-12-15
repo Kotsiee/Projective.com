@@ -25,7 +25,7 @@ const SHEET = readFileSync(
 	new URL("apps/web/features/landing/styles/lp-theme.css", ROOT),
 	"utf8",
 );
-const SPEC = readFileSync(new URL("documentation/flows/LANDING.md", ROOT), "utf8");
+const SPEC = readFileSync(new URL("documentation/flows/landing/tokens.md", ROOT), "utf8");
 const ROWS = contrastTable(SHEET);
 
 /** The §3.3 table as published: label → its cells, in column order. */

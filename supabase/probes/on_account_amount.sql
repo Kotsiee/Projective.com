@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: paying on account credits exactly what the order charges (FINANCE_AUDIT CO20).
+-- Probe: paying on account credits exactly what the order charges (audits/finance.md CO20).
 --
 -- finance.place_on_account_order credits the business wallet with `p_amount` (`on_account_credit`)
 -- and then lets place_wallet_order debit the order's own server-priced total. The function is granted
@@ -15,7 +15,7 @@
 -- are serialised and the second reads the first's credit. Asserted by the lock being held after an
 -- order, and by an order that would pass the limit (counting every earlier basket) being refused PF402.
 --
--- The limit is per currency (FINANCE_AUDIT C15; Decision #337, ruling M5 (e)): `on_account_limit_cents`
+-- The limit is per currency (audits/finance.md C15; Decision #337, ruling M5 (e)): `on_account_limit_cents`
 -- is a map in each currency's minor units, read through finance.fn_param_minor, so a CHF order is
 -- judged against the CHF entry, never GBP's figure or the default; a currency with no entry and no
 -- default is refused PF402 `limit_not_configured`, and its standing offers no headroom.

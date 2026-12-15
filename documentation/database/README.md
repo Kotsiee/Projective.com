@@ -2,12 +2,12 @@
 
 ## Hierarchy
 
-`brain2.md` (in `../business/brain2.md`) is authoritative for the **conventions**: migration
+[`SYSTEM_ARCHITECTURE.md`](../architecture/SYSTEM_ARCHITECTURE.md) is authoritative for the **conventions**: migration
 numbering ranges (0000–0499), the `pgvector`/Triggered Search Table pattern, the storage quarantine
 lifecycle, Edge Function/webhook standards, and general RLS principles.
 
 This folder documents the **actual per-domain schema** — real table/column lists, RLS policy
-definitions, and RPC/function signatures — which `brain2.md` deliberately does not enumerate.
+definitions, and RPC/function signatures — which `SYSTEM_ARCHITECTURE.md` deliberately does not enumerate.
 [Schemas.md](Schemas.md) is the top-level ERD-adjacent reference: the `CREATE SCHEMA` statements and
 every custom enum type with its literal values.
 
@@ -70,6 +70,6 @@ Functions column above; a `—` there is a stub to populate as that domain's RPC
   written. Replace the `_Not yet documented._` stub content when you add real schema detail.
 - When you add a migration, update the corresponding domain's `Tables.md`/`Policies.md`/
   `Functions.md` in the same change, and make sure the Zod schema in `@projective/types` matches
-  (per `brain2.md`'s SSOT rule) — do not let this folder, the migrations, and the types package
+  (per `SYSTEM_ARCHITECTURE.md`'s SSOT rule) — do not let this folder, the migrations, and the types package
   drift from each other.
 - See [../CLAUDE.md](../CLAUDE.md) and [CLAUDE.md](CLAUDE.md) for the full guardrails.

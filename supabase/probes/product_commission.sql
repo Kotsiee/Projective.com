@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: a product sale pays its seller's commission (Decision #337, ruling M1; Decision #764;
--- FINANCE_AUDIT N3, N19).
+-- audits/finance.md N3, N19).
 --
 -- A product sale pays its SELLER's commission, recorded on the order line (`platform_fee_bp`,
 -- `platform_fee_minor`): 8% at every Standing rung, truncated, at least £1 ($1.30) a line and never more

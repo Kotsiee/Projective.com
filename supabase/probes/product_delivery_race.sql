@@ -1,5 +1,5 @@
 -- product_delivery_race.sql — two checkouts of one product at once each write exactly their own
--- entitlement (MARKETPLACE CK1, Decision #488; ASSET_DELIVERY_ARCHITECTURE.md §10 "Money path").
+-- entitlement (MARKETPLACE CK1, Decision #488; architecture/asset-delivery.md §10 "Money path").
 --
 --   A. The same attempt twice (one basket, one idempotency key, two sessions): session A pays and
 --      holds the basket lock; session B, sent at the same moment, waits on it, then replays A's order.

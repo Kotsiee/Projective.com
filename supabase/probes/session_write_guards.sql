@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: session write guards and https-only join links (SCHEDULING_COMPLETENESS_AUDIT S-01, S-30).
+-- Probe: session write guards and https-only join links (audits/scheduling.md S-01, S-30).
 --
 --   1. A session's owner cannot write its sittings, cohorts or seats (no client INSERT / UPDATE /
 --      DELETE on projects.session_events, cohorts, cohort_memberships, 00002520): the payout sweep

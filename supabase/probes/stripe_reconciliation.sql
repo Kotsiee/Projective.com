@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the external reconciliation's doors and view (FINANCE_BUILD_PROMPTS MR5; Decision #460).
+-- Probe: the external reconciliation's doors and view (build-prompts/finance.md MR5; Decision #460).
 --
 --   1  the three tables have RLS on and no client privilege; the service doors are service role only
 --   2  finance.v_stripe_expected_balance is DB16's terms: card money in, less refunds, lost chargebacks

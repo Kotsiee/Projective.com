@@ -56,7 +56,7 @@ CREATE TYPE dispute_status AS ENUM ('open', 'under_review', 'resolved', 'refunde
 
 ```sql
 -- Stage Behavior & Logic (there is no stage-type enum: a stage's archetype is implicit in which
--- of its file_* / session_* columns are filled — see flows/Projects.md §6.0)
+-- of its file_* / session_* columns are filled — see flows/project-creation.md §6.0)
 CREATE TYPE start_trigger_type AS ENUM ('fixed_date', 'on_project_start', 'on_hire_confirmed', 'dependent_on_stage');
 CREATE TYPE timeline_preset AS ENUM ('sequential', 'simultaneous', 'staggered', 'custom');
 ```

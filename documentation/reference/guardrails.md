@@ -11,19 +11,17 @@ collaborative freelancing platform. This file is the **top-level contract**. Eve
 
 ## 0. Source-of-Truth Hierarchy (read first)
 
-1. **[`documentation/business/PRODUCT_SPEC.md`](documentation/business/PRODUCT_SPEC.md)** (formerly
-   `brain.md`) — absolute authority for **business logic**: features, workflows, escrow, hiring,
+1. **[`documentation/business/PRODUCT_SPEC.md`](../business/PRODUCT_SPEC.md)** — absolute authority for **business logic**: features, workflows, escrow, hiring,
    stage/ticket/session lifecycles, sitemap, visual identity.
-2. **[`documentation/architecture/SYSTEM_ARCHITECTURE.md`](documentation/architecture/SYSTEM_ARCHITECTURE.md)**
-   (formerly `brain2.md`) — absolute authority for **technical/architectural rules**.
-3. **[`documentation/design-system/DESIGN_SYSTEM.md`](documentation/design-system/DESIGN_SYSTEM.md)**
+2. **[`documentation/architecture/SYSTEM_ARCHITECTURE.md`](../architecture/SYSTEM_ARCHITECTURE.md)** — absolute authority for **technical/architectural rules**.
+3. **[`documentation/design-system/DESIGN_SYSTEM.md`](../design-system/DESIGN_SYSTEM.md)**
    — authority for the `@projective/ui` component layer, tokens, theming engine, and nav shell.
-4. **[`documentation/PRODUCT_MANAGEMENT.md`](documentation/PRODUCT_MANAGEMENT.md)** — the work
+4. **[`documentation/PRODUCT_MANAGEMENT.md`](../PRODUCT_MANAGEMENT.md)** — the work
    hierarchy and the unified status state-machine used to track delivery.
 
 If anything conflicts: `PRODUCT_SPEC.md` wins on business rules; `SYSTEM_ARCHITECTURE.md` wins on
-technical rules. The former `brain.md`/`brain2.md` paths now hold **redirect stubs** — do not write
-to them.
+technical rules. The large ones are a short index plus parts in a sibling folder; a part has its index's
+authority, and section numbers never change (Decision #765).
 
 > **All markdown documentation lives under `documentation/`.** Do not create docs elsewhere. The
 > exceptions are the operational `CLAUDE.md` guardrail files, which live at the roots they govern
@@ -48,14 +46,14 @@ never by appending new timestamped migrations that patch earlier ones.
   prefix `vvvv`(=`0000`) + `t`(1-digit category) + `ooo`(3-digit order within category) + a verbose
   `type` matching `t` + a snake_case `purpose`. Categories run in order and MUST stay layered:
 
-  | `t` | Category             | `type` names                                  | Holds                                                                                |
-  | :-- | :------------------- | :-------------------------------------------- | :----------------------------------------------------------------------------------- |
-  | 0   | Core setup           | `schemas` · `extensions` · `enums` · `tables` | `CREATE SCHEMA/EXTENSION/TYPE`, `CREATE TABLE` (all columns/constraints inline)      |
-  | 1   | Functions & triggers | `functions` · `rpcs` · `triggers`             | `CREATE FUNCTION`/`RPC`s first, then all `CREATE TRIGGER`                            |
-  | 2   | Security             | `policies` · `permissions`                    | `ENABLE ROW LEVEL SECURITY`, `CREATE POLICY`, `GRANT`/`REVOKE`, realtime publication |
-  | 3   | Views                | `views`                                       | `CREATE [MATERIALIZED] VIEW`                                                         |
-  | 4   | Indexes              | `indexes`                                     | standalone `CREATE INDEX`                                                            |
-  | 5   | Seed                 | `seed`                                        | top-level reference-data `INSERT`s (never backfills or in-function inserts)          |
+  | `t` | Category | `type` names | Holds |
+  | :-- | :-- | :-- | :-- |
+  | 0 | Core setup | `schemas` · `extensions` · `enums` · `tables` | `CREATE SCHEMA/EXTENSION/TYPE`, `CREATE TABLE` (all columns/constraints inline) |
+  | 1 | Functions & triggers | `functions` · `rpcs` · `triggers` | `CREATE FUNCTION`/`RPC`s first, then all `CREATE TRIGGER` |
+  | 2 | Security | `policies` · `permissions` | `ENABLE ROW LEVEL SECURITY`, `CREATE POLICY`, `GRANT`/`REVOKE`, realtime publication |
+  | 3 | Views | `views` | `CREATE [MATERIALIZED] VIEW` |
+  | 4 | Indexes | `indexes` | standalone `CREATE INDEX` |
+  | 5 | Seed | `seed` | top-level reference-data `INSERT`s (never backfills or in-function inserts) |
 
 - **Place each statement in its category, not next to related code.** A new table's columns go in
   the cat-0 table file; its policies in cat-2; its indexes in cat-4; its seed rows in cat-5 — each
@@ -75,7 +73,7 @@ never by appending new timestamped migrations that patch earlier ones.
   `00005xxx` reference-row changes written as upserts (a schema diff cannot see data). A human
   reviews it, `deno task release:guard` holds it to the Additive Rule, and it is applied after a
   backup in one transaction, then re-diffed to empty
-  (`documentation/architecture/DEPLOYMENT_RUNBOOK.md` §4). A session that edits a migration changes
+  (`documentation/architecture/deployment-runbook.md` §4). A session that edits a migration changes
   what the next release's delta carries; it never writes the delta itself.
 - **Zod SSOT:** a schema change must land with its matching `@projective/types` Zod schema/interface
   **and** the matching `documentation/database/[domain]/*` update **in the same change**. The DB,

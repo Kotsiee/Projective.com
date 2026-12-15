@@ -11,7 +11,7 @@ import {
 
 /**
  * pricing-view — what `/pricing` shows for one request, as a pure function of its query, the
- * catalogue and the plan the viewer holds (SBP S6; SUBSCRIPTIONS_AUDIT §4.2):
+ * catalogue and the plan the viewer holds (SBP S6; audits/subscriptions.md §4.2):
  *
  * - **plane**: `target`'s plane (a target implies its plane), else a valid `?plane=`, else the plane
  *   of the plan the viewer's acting context holds, else Individual (a guest);

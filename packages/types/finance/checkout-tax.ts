@@ -3,7 +3,7 @@ import type { ListingProductFormat } from "../catalogue/offer.ts";
 import { currency, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
 
 /**
- * Tax at checkout (Decision #490, MARKETPLACE_BUILD_PROMPTS CK4): the platform calculates and collects
+ * Tax at checkout (Decision #490, build-prompts/marketplace.md CK4): the platform calculates and collects
  * tax through Stripe Tax only where it is the supplier, on top of the price (tax-exclusive), behind
  * `tax_collection_enabled` (a `security.platform_params` value, seeded off until counsel rules).
  */

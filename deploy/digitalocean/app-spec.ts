@@ -1,6 +1,6 @@
 /**
  * The DigitalOcean App Platform spec for one hosted target (OPS6 step 4; Decision #512 (a), (b), (d),
- * ruled 2026-12-11; documentation/architecture/DEPLOYMENT_RUNBOOK.md).
+ * ruled 2026-12-11; documentation/architecture/deployment-runbook.md).
  *
  * The app runs in London (`lon`, VPC datacenter `lon1`), next to Supabase's eu-west-2 project, as one
  * service: the image `docker build` makes from the repo's Dockerfile, pushed to DigitalOcean Container

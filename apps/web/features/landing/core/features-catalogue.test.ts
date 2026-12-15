@@ -30,7 +30,10 @@ import { readFileSync } from "node:fs";
 /** The repository root, from `apps/web/features/landing/core/`. */
 const ROOT = new URL("../../../../../", import.meta.url);
 
-const LANDING_MD = readFileSync(new URL("documentation/flows/LANDING.md", ROOT), "utf8");
+/** LANDING.md §4 (the copy) and §5 (the claims table), each in its own part. */
+const LANDING_MD = ["copy", "claims"]
+	.map((part) => readFileSync(new URL(`documentation/flows/landing/${part}.md`, ROOT), "utf8"))
+	.join("\n");
 
 /** The generated seed the DB-backed help centre is built from. */
 const HELP_SEED = readFileSync(

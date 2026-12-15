@@ -3,7 +3,7 @@ import { ListingLicence } from "./offer.ts";
 
 /**
  * catalogue entitlements — what a buyer holds after paying for a digital product, and the frozen
- * version it delivers (Decision #488; ASSET_DELIVERY_ARCHITECTURE.md §10, Phase 0).
+ * version it delivers (Decision #488; architecture/asset-delivery.md §10, Phase 0).
  *
  * Publishing a product freezes its attached library files into a numbered
  * `catalogue.product_versions` row (ruling A6); paying for it writes one `catalogue.entitlements` row

@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the ledger invariants every finance change must keep (FINANCE_BUILD_PROMPTS DB1 §5).
+-- Probe: the ledger invariants every finance change must keep (build-prompts/finance.md DB1 §5).
 --
 --   1. Every wallet's cached balance equals the signed sum of its ledger rows, and equals the
 --      `balance_after_cents` of its newest row (0 for a wallet with no rows) — the same identity

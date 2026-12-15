@@ -1,0 +1,645 @@
+# The navigation shell
+
+The four-profile layout: top bar, rail, middle nav and page canvas, on desktop and mobile.
+
+Part of [`DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md). Section numbers never change, so cite `DESIGN_SYSTEM.md §<n>`.
+
+## Part D — Navigation Shell (Application Layout)
+
+Preserve the functional shell architecture; modernize its execution.
+
+**Four navigation profiles (form-factor × auth).** The shell resolves to one of four configurations,
+selected by viewport and auth state (auth is resolved **site-wide** in the global middleware so
+Home/Explore render the user shell when signed in). The landing pages `/` and `/features` take none
+of the four: they render in `LandingShell` whatever the auth state (Part E, "Off-system surfaces";
+`ROUTING.md`):
+
+1. **Desktop Guest** (every guest-reachable route) — the unified floating `GuestShell`: the same
+   scroll-adaptive glass `SiteHeader` (floating and inset at the top, docked full-width once
+   scrolled, #348; How it works · Explore · Pricing · Features, the Explore item carrying the
+   discovery megamenu — Helpers · Services · Projects · Products — and a pill search; the landing
+   pages wear the same bar, #347) over a **full-bleed body**, plus, on
+   routes that supply one, a **floating
+   glass side nav** (the route lane — no splitter handle, a footer collapse toggle) and a **floating
+   glass sub-header**. Guests never render the full-bleed `ui-shell-topbar` or the full-height
+   `ui-app-shell__sidebar`.
+2. **Desktop User** (site-wide incl. Explore) — the unified **L-shell** below: the header layers
+   join the left sidebar; header (main + middle) carry a `--glass-blur` backdrop blur while the
+   sidebar is **explicitly opaque** (no blur); regions are separated by single-edge `--hairline`
+   seams.
+3. **Mobile Guest** (`< --bp-md`) — compact glass header (icon mark · centered search ·
+   veggie-burger → blurred side drawer of megamenu accordions); the `GuestShell`'s floating side nav
+   and sub-header **drop** (header + full-bleed body only). _[Phase 2/3]_
+4. **Mobile User** (`< --bp-md`) — glass header (centered search · Messages · Notifications · avatar
+   → account sheet) + a persistent bottom utility nav. _[Phase 2]_
+
+The authenticated shells (2, 4) are one composition — `UserShell` (`apps/web/features/shell/`) —
+shared verbatim by the `(dashboard)` layout and the authed branch of the `(public)` layout, so there
+is zero layout duplication. The guest shells (1, 3) are **likewise one composition** — `GuestShell`
+(`apps/web/features/shell/`) — shared verbatim by the `(public)` layout and the guest branch of the
+`/[handle]` profile layout, replacing the prior split between the marketing header and
+`AppShell persona="guest"` (see D.5).
+
+**One route renders no shell at all — the file inspector (Decision #161(C), flagged).** At the
+product owner's direction `/inspect/[fileSlug]` lives in its own route group, `routes/(standalone)/`,
+which has **no `_layout.tsx`**: the page renders straight inside `_app.tsx` (tokens, accessibility
+overlays, `DevMount`), so neither `UserShell` nor `GuestShell` is constructed for any of the four
+profiles. That is a fifth shell mode ("none") the four-profile matrix above and the D.6 rule ("a page
+is not a candidate because it is dense, important, or 'wants to feel focused'") do not provide for; it
+is logged as a flagged deviation, not a new profile, and nothing else may join the group without its
+own decision. The page brings its own minimal frame instead (`apps/web/features/inspector/`, BEM block
+`ins-`): a solid `--surface-1` top bar (the Projective mark linking `/`, the file name, inline
+`--text-secondary` metadata, Download, full screen, the panel toggle) separated by one hairline from a
+viewport-filling body — the canvas and, at `--bp-md` and up, a horizontal `Splitter` with a solid
+details panel; below `--bp-md` the panel becomes a floating bottom sheet (the one place its
+`backdrop-filter` scrim is sanctioned, §B.4.3). Floating zoom readouts over imagery may use the
+glass `::before` underlay as marks on photography; every region background stays solid. The canvas
+alone takes `touch-action: none` for pinch and pan, on the #159 precedent.
+
+**The outbound-link interstitial joined the group by its own decision (Decision #682).** `/exit`
+is a security gate a reader meets between a message and another site, so it renders as one
+focused card on the bare page rather than inside either shell: `min-block-size: 100svh` on `--bg`,
+the Projective mark (28px, `--primary`, linking `/`) centred above a card of at most 30rem on
+`--surface-1` (`--radius-xl`, padding `--space-6` stepping down fluidly). The card is separated by
+the tonal step alone — it is not a control, so it takes no four-sided border (gate 1; the #681
+ruling) — and so is the destination well inside it (`--surface-2`, `--radius-base`: the 20px
+re-hosted favicon or a glyph, the host in `--fw-semibold`, the full URL in `--font-mono` and
+`user-select: all`, an icon-only ghost **Copy URL** once hydrated). Top to bottom: a 40px glyph circle
+(`external-link` on `--surface-2`; `warning` on `--warning-tint` / `--danger-tint` when flagged), the
+heading (`--text-2xl`, `--fw-medium`), the status as a `MetaLine` ("Suspicious link · reason" — never
+a pill, §B.11), one sentence of advice, the well, the canonical `Checkbox` ("I understand this link
+may be unsafe, and I want to open it") when consent is needed, and a pair of `Button`s (each sized to its one-line label: when both do not fit, Continue wraps onto a full-width line of its own and a long host ellipsizes, never breaking across two lines) in
+href mode. The pair follows the risk (§B.8.1): flagged — **Go back** takes the one fill (`primary`)
+and **Continue to {host}** is the `danger` outlined alternative; unchecked, unverified or safe — Go
+back is tier-4 neutral outlined and Continue the `primary` fill; blocked — Go back alone. Tier 1 is
+never used: nothing here starts a money flow. Without JavaScript Continue is the consent form's live
+submit (the required box is the gate); hydrated, it is disabled until the box is ticked, then
+becomes the link. Go back walks the tab's history, else closes the one-entry tab a message link
+opened, else goes to `/home` (`/` for a guest).
+
+**The same canvases open in place, inside the file preview modal (Decision #162).** The modal
+(`AttachmentPreviewModal`, BEM block `fx-modal`, `features/projects/components/preview/`) is a
+hand-rolled `BodyPortal` workspace modal — not `Dialog` (#67(C)) — that mounts the inspector's own
+viewer through `useInspectorHost(asset, { signedIn, embedded: true })` and the embed components in
+`features/inspector/components/embed/` (`InspectorEmbedStage`, `InspectorChipBar`,
+`InspectorEmbedControls`, `InspectorEmbedFacts`). An embedded shell runs with URL sync, printing
+and document-level keys off (keys are scoped to the `data-ins-key-scope` panel), the stages hide
+their own floating bars in favour of one on-canvas chip bar, and a 3D model hands off to `/inspect`
+through a model card. On desktop the panel is a header (category glyph, the renameable name, inline
+`--text-secondary` meta, Star · Download · Copy link · Open in new tab · the aside toggle · Close),
+a horizontal `Splitter` of a solid `--bg` stage and a solid `--surface` aside (facts, the viewer's
+controls, the source message, notes, shortcuts), and a thumbnail tray. **The mobile preview sheet:**
+below `--bp-md` the panel goes fullscreen (`100dvh`, radius 0, no scrim drawn beneath an opaque
+panel) and the aside becomes an in-panel `InspectorSheet` opened by a floating Info button — not a
+portal, its own Escape layer (the first Escape closes the sheet, the second the modal),
+swipe-down to dismiss with a grip, a half / full snap by drag or its Expand button, a solid
+`--surface-1` panel over a solid tonal scrim with **no second blur** (`scrim="solid"`; `/inspect`
+keeps its blurred `scrim="glass"`), focus moved in on open and back to the Info button on close,
+and no animation under either reduced-motion channel. The chip bar carries zoom out · level · zoom in
+· fit · rotate · reset for an image or SVG and page n/N + zoom for a PDF; pinch and twist stay on the
+canvas only.
+
+**The footer toolbar (Decision #401).** `InspectorChipBar` and the theater's `TheaterChrome` render
+one component, `CanvasToolbar` (`.ins-footbar`, `features/inspector/components/`): the canvas's own
+chips once it is ready, then a separate pill holding Fullscreen (Exit fullscreen in the theater), so
+every canvas, chips or none, has the button beside the context-menu row. It fades out
+`TOOLBAR_IDLE_MS` (1.8 s) after the last pointer, wheel or key activity over the stage box (the whole
+frame in the theater) and is back on the next movement with no fade-in; hovering it, focus inside it
+or a menu it opened (`aria-expanded`) holds it up, and a hidden pill takes no pointer events. Under
+either reduced-motion channel the fade is removed. The theater also takes the whole document
+fullscreen through the Fullscreen API (`useNativeFullscreen`): the document, never the canvas, so
+body-portalled menus, tooltips and dialogs still show; it leaves only a fullscreen it entered, a
+browser exit (Escape) closes the theater, and a refusal (iOS, a frame without `allowfullscreen`)
+leaves the in-place theater on its own.
+
+**The preview ladder (Decision #401).** A file is drawn by our own canvas first (stored bytes through
+the inspector, or `FilePreview`'s own picture, player and text), then by an allowlisted provider's
+viewer in a sandboxed frame (`ProviderFrame`, `.ins-frame`: a connected Google Drive file, or a link
+to Google Docs, Sheets or Slides, YouTube, Vimeo, Loom or Figma, resolved by `embedFor`), then by
+the standard fallback (the link card, or the file's name and Download). The frame shows a `Loader`
+until `load`, an outlined "Open in {provider}" button under it, and gives way to the fallback, with a
+sentence saying so, on `error` or after `EMBED_LOAD_TIMEOUT_MS` (10 s) without `load`.
+
+**The bar's Share and theme switch (Decision #402).** `/inspect`'s `InspectorBar` ends Share ·
+Download · Fullscreen · the light/dark switch · Details. Share and Download are outlined `sm` buttons
+(icon-only `ToolButton`s below `--bp-md`), and the switch is the shared `ThemeToggle` drawn as a
+`--fld-h-sm` ghost circle with `--secondary` ink, like the bar's other tools. Share and the canvas
+menu's Share row hand out one address (`inspectShareTarget`): the share slug the visitor arrived
+with, else the live share link of a link or public file, else the inspector page. Only the page's
+own address is `with-access`; for it the share modal keeps Copy, drops the app rail, and says in one
+`--text-secondary` line that only people who already have access can open it, ending in a **Manage
+access** text button (the file's manager only) that closes the modal on the panel's Access tab.
+Copying the link confirms with a toast where the page mounts a stack, and the bar's own status line
+then stays quiet. Canvases follow a live theme flip: the 3D model's hidden swatch probes are exempt
+from the global colour crossfade so a flip is read at its end, and a paused audio waveform repaints
+on `dsConfig`.
+
+**The Access tab (Decision #402).** `/inspect`'s panel has a third tab, Access (`INSPECT_PANEL_TABS`;
+the preview modal keeps View · Details and shows View for a remembered Access). `AccessSection`
+(`features/inspector/components/access/`, `.ins-access`) reads the file's access the first time the
+tab shows and keeps one page-level draft per file (`core/access-store.ts`), so switching tabs or
+closing the panel never loses it. In order:
+`TierChoice` (four native radios with `accent-color: var(--primary)`, each a hover-tinted row with
+its `VisibilityMark` glyph and a `--text-xs` consequence note phrased for the file's library; the
+chosen row carries a `--tint-subtle` primary wash; anyone but the owner reads the tier as a fact),
+`ScopeRules` (an entity library's `ToggleSwitch` "Everyone in {name} can view", a project's locked
+line, and the message link shares, each with its explanation behind a `HintPopover`),
+`ShareLinkRow` (a link or public file's address with Copy and **Link settings…**, or **Create link…**,
+both opening the hub's `ShareDialog`, which keeps the link's terms), `PeoplePanel` and
+`AccessFooter`. `PeoplePanel` is `GranteePicker` (one combobox, a `--surface-2` field with a
+`--primary` border on focus, whose body-portalled `ui-menu-surface` listbox is multi-select and
+grouped People · Your teams & businesses · Your projects; a row toggles Add / Added and the list stays
+open), then one unboxed row per grantee (`UserAvatar` for a person, a square `Avatar` for an entity,
+name and `--text-xs` detail, a `sm` level `Select` (Can view · Can edit) and an icon-only Remove).
+Below a 20rem panel a container query moves the level and Remove under the name. While the tier
+is Private the list stays in view, dimmed to `--fld-disabled-alpha` and `inert`, with the picker
+disabled and a sentence saying they get access back on Specific people. `AccessFooter` is the
+explicit-save footer (Decision #402 follows settings' `FormFooter`): a live status (polite;
+assertive on a refusal, which keeps the draft), "Unsaved changes", Revert and Save changes, on
+one wrapping row over one hairline, and `position: sticky` to the panel's bottom while
+the draft is dirty or saving. Loading is a three-line `Skeleton`, a failed read says so with Retry,
+and a signed-out visitor is sent to sign in. The dev Context Switcher's **Files › Access tab** axis
+(`fileAccess`) draws the tab as an owner, editor, viewer or signed-out visitor.
+
+**Scroll model — native window scroll (every profile).** The shell flows in the document's **own**
+scroll on every form-factor × auth profile. The root grows past the viewport
+(`min-block-size:
+100dvh`, **no** `overflow` cap) and the **browser window** owns the single main
+scrollbar. The chrome stays put by **pinning to the viewport, not by locking the document**: the top
+bar is `position:
+sticky; top: 0`; the global sidebar and the middle-nav lane are `position: sticky`
+just below the top bar (`inset-block-start: var(--shell-topbar-h)`), each capped to the remaining
+viewport height with its **own** internal overflow (`.ui-shell-sidebar__items`,
+`.ui-splitter__body`) so a tall rail scrolls inside itself rather than lengthening — or scrolling
+away with — the page.
+
+> **The two rails express that cap differently, and the difference is load-bearing.** The global
+> sidebar sits in a single grid row, so a definite `block-size: calc(100dvh - topbar)` with
+> `align-self: start` is safe. The **middle-nav lane spans all three frame rows**
+> (`grid-row: 1 / -1`, so its own header/footer align into the header and footer bands), which makes
+> a definite height on it an **input to sizing the tracks it crosses** — and a spanning item's
+> contribution lands on the flexible `1fr` content row **without the auto-sized bands being deducted
+> first**. So the lane must cap with **`max-block-size`** and **stretch** to its area, never
+> `block-size` + `align-self: start`. With the definite height it sized the content row to the whole
+> viewport remainder and the bands then stacked _on top_, making the frame taller than the viewport
+> by **exactly (header band + footer band)** — a document scrollbar on every laned route meant to
+> fit the screen (measured at 720px: 98px on `/projects/{id}/{channel}/tasks`, 50.4px on `/…/board`,
+> 48px on `/…/calendar` and `/@handle/availability`). A long body is unaffected either way: the rows
+> already exceed the cap, so the lane clamps to it.
+
+**A surface that is meant to fit the screen fills its grid row; it does not re-derive one.** The
+Kanban board (`.brd`) and the in-app calendar (`.cal-surface`) are `flex: 1 1 0` down the
+`.ui-page-canvas__body` column rather than computing `100dvh` minus a guess at the chrome above and
+below. Those guesses cannot be made correct: a band's height is whatever the route mounts into it,
+and which bands exist changes per route. **The basis must be `0`, not `auto`** — the frame is
+content-sized so the window can scroll a long body, so an `auto` basis lets the surface's natural
+height bid the `1fr` row larger and the frame grows to honour it (measured: a 639.83px board demand
+against a 621.61px region — 18px of scrollbar on a board already told to fit). A `0` basis
+contributes nothing intrinsically, so the row is sized by what is **left** and the surface expands
+into exactly that; its own columns / time grid keep the internal scroll, which is where that
+overflow belongs. For the same reason such a surface carries **no `min-block-size` floor** — a floor
+taller than the region is precisely how a fit-to-screen page grows a scrollbar on a short viewport.
+
+The Green body (`.ui-page-canvas__body`, `overflow: visible`) flows naturally: its content lengthens
+the document and the window scrolls it, while in-view chrome (the channel header **band** + the chat
+composer **footer band**) sticks to the viewport within that same window scroll. The nested frames
+use `overflow: clip` (for the rounded corners), which does **not** establish a scroll container, so
+every sticky descendant resolves against the window — one scrollbar, no nested traps.
+
+**The canvas ends at the footer band's measured top edge.** With a footer band, the Green surface's
+viewport-fixed fill stops above it and rounds its bottom corners (both, with a docked panel). The
+height it subtracts is the band's live height, `--shell-midnav-footer-cur-h`, published on
+`.ui-middle-nav` by `publishFooterBandHeight` (`FooterBandBridge` island). `--shell-midnav-footer-h`
+is only the band's floor and the pre-hydration fallback: a fill cut at the floor ran 42px under the
+90px chat composer and buried both bottom corners and the bottom hairline. Never hand-tune a
+per-surface offset for this; the band can change height at any moment (a multi-line draft, attachment
+cards). A selector that gates on the band must not nest `:has()` inside `:has()`. That form is
+invalid, and the browser drops the whole rule.
+
+**One scrollbar, everywhere.** The root document and every inner scroll container share a single
+always-visible **10px** bar (`styles/index.css`), declared once against `*` and the bare
+`::-webkit-scrollbar-*` pseudo-elements so it reaches `html`/`body` as well as every descendant:
+`scrollbar-width: thin` + `scrollbar-color` for Firefox and the standard, the richer pseudo-elements
+for Chromium/WebKit, both fed from the SAME two tokens so the engines cannot drift. Buttons/arrows
+are never drawn. `width` and `height` are both set — a horizontal bar's thickness is its `height`,
+and setting only `width` leaves it at the UA default; physical rather than logical here because
+`::-webkit-scrollbar` is a non-standard construct with no writing mode of its own, so this is not an
+§A.6 exception.
+
+**The thumb is a token; the track is a surface.** `--scrollbar-thumb` / `--scrollbar-thumb-hover`
+are generated by the theme engine off the neutral-variant ramp through `fg()`, so they follow the
+mode AND widen under the high-contrast overlay — a thumb is a graphical control, so it clears the
+**3:1** of WCAG 2.2 SC 1.4.11 against **every** surface it can abut (measured: 3.17:1 at worst on
+`--surface-3`, 3.89:1 on `--bg`, hover ≥4.83:1, high contrast ≥4.83:1 / ≥7.14:1, identical in both
+modes). `--scrollbar-track` is NOT a palette entry — it is whatever surface the scroller sits on —
+so it is declared once at `:root` as `var(--bg)` and RE-SCOPED on each container that establishes a
+surface. Custom properties inherit, so only the surface ROOT carries a rule and every scroller
+inside it follows: this is the whole mechanism, and it is why a body-portalled panel needs scoping
+most of all (it hangs outside the shell and would otherwise take the page ground). A **translucent**
+panel takes `transparent`, never a tone — its ground is a `color-mix` over whatever is behind it, so
+an opaque track would draw the seam the veil exists to avoid. A surface nobody scoped still inherits
+`--bg`, which is the correct answer for anything sitting directly on the page.
+
+A component that renders its own overlay bar (`.ui-scroll-area__viewport`, `.ui-scrollpanel__viewport`,
+`.cal-tg__scroll`) or a horizontal rail/tab strip that must show none opts out at class specificity
+with `scrollbar-width: none` **and** `::-webkit-scrollbar { display: none }` — **both**, or one
+engine hides the bar and the other does not.
+
+> _History: this **reverses Decision #20's** locked-viewport model and returns to the
+> native-window-scroll intent of Decision #15/#27. Decision #30 briefly re-pinned the middle-nav
+> frame (internal content scroll) so its rounded corners wouldn't scroll away; **Decision #31
+> reverses #30** — the middle-nav region is back on the native window scroll, and the chat composer
+> moves from inside the scrolling body to a sticky **middle-nav footer band**
+> (`.ui-middle-nav__footer`). The old `.ui-page-canvas__scroll` is renamed `.ui-page-canvas__body`
+> (it no longer scrolls — the window does). See root CLAUDE.md §8 Decisions #27/#30/#31.
+>
+> The **self-hiding** scrollbar this section used to describe — transparent at rest, revealed on
+> container hover or by a `[data-ui-scrolling]` stamp from a global `ScrollIdle` island, and scoped
+> `:not(html):not(body)` so the window kept the raw native bar — is **retired**. It shipped two
+> scrollbars with two behaviours and two colour vocabularies, and its thumb was registered at a tone
+> that measured **1.00:1** against `--surface-3` in dark mode (the identical colour) and 1.23:1 at
+> its best. `ScrollIdle` is deleted with it: with the bar always drawn it had nothing left to
+> reveal._
+
+### D.1 Desktop layout
+
+- **Corner-curve framing.** The app frame keeps Projective's signature **rounded outer-corner
+  framing** — the nested frames inset with the **fluid** `--radius-container-lg`/`-xl` curvature
+  (§A.3; the body `PageCanvas` carries the largest, `--radius-container-xl`) — a recognizable,
+  non-generic silhouette.
+- **Visual segregation (Desktop User).** Header layers use
+  `backdrop-filter: blur(var(--glass-blur))`; the left sidebar carries **no blur** (opaque
+  `--surface-2`). Region seams are **organic flowing `--hairline` contours**: a single hairline on
+  each nested frame's two exposed edges (top + inline-start) that **curves along the frame's large
+  corner radius** rather than reading as mechanical straight lines. Because it hugs one continuous
+  edge that follows the radius, it stays within §B.4 (a single hairline, not a four-sided box).
+- **Dual-level navigation:**
+  1. **Global website sidebar** (left, `64px` collapsed / `224px` expanded): top-level destinations
+     (Home, Explore, Messages, Projects, Services & Products, Teams, Businesses, Dashboard, Wallet).
+     Buttons lay out with **meticulous vertical alignment** and **consistent spatial padding** — a
+     single icon column axis, equal row rhythm, labels appearing on expand without shifting the
+     axis.
+  2. **Page-level contextual middle nav column:** a second, context-specific column for the current
+     section (e.g. within a Project: Board / Timeline / Finance / Team / Stages).
+- **Right-click menus (Decisions #370, #372).** A right-click on the header bar's EMPTY space opens
+  Create (the `+` button's own rows) · Notifications · Saved · Basket · Profile · Settings · Submit
+  feedback · Refresh page — make something, what needs looking at, who you are, the page; its links,
+  buttons and search keep the browser's own menu. Saved, Settings and the Create rows are plain links
+  (click opens, middle-click a new tab) whose Open · new tab · new window · Copy link rows unfold only
+  on a right-click on the row; Profile opens the person's own profile and, only when they hold
+  another context, unfolds the context switcher on hover. On Messages · Projects · Catalogue · Teams ·
+  Businesses the rail menu lists the viewer's top three there first — saved or starred first (newest
+  pin first), then the destination's own ranking — read from `/api/nav/preview` only when that menu
+  opens and reused for 45 s; then, on every rail link, its split Open row (hover: Open · new tab ·
+  new window) and Copy link; on the empty rail, Expand / Collapse navigation. Every link row is an
+  anchor, so a middle-click opens it in a new tab.
+- **Collapse/expand + caching.** The rail defaults to the **slim collapsed** icon column and its
+  expanded/collapsed state is cached in `localStorage` (`LocalKeys.SIDEBAR_COLLAPSED`, via
+  `apps/web/utils/storage-keys.ts`). A pre-paint inline script in `_app.tsx` writes
+  `:root[data-sidebar]` before first paint so the correct width renders with **no
+  flash-of-wrong-state**; the `ShellSidebar` island re-syncs after hydration. The width is switched
+  through one inherited custom property (`--shell-sidebar-cur-w`) rather than a rule-swap, so the
+  transition animates reliably.
+- **Keyboard toggle.** `Ctrl+B` / `Cmd+B` (no other modifier, not a held repeat, not a key a
+  handler already took) toggles the rail from anywhere — EXCEPT while the viewer is typing: an
+  input, textarea, select, any content-editable region and anywhere inside the rich-text editor
+  (where the chord means bold) keep it (`features/shell/core/shortcuts.ts`, pinned by its test). The
+  shortcut calls `preventDefault`, so the browser's own Ctrl+B (a bookmarks sidebar) never fires on
+  top of it.
+- **Toggle control.** A **labelless custom SVG** pinned **bottom-left** (sidebar footer): a rounded
+  square framing a vertical dotted divider that **morphs** between the left edge (collapsed) and the
+  right edge (expanded) via a CSS transform on `.shell-toggle__bar` — not a static icon swap.
+- **One link height at both widths (Decision #330 (E)).** Every rail link is
+  `--ui-shell-sidebar-link` (40px, declared on `.ui-shell-sidebar`) tall, collapsed and expanded.
+  Its `--icon-md` glyph sits in a leading 40px cell, inset by `(--shell-sidebar-w − 40px) / 2` so the
+  cell is centred in the 64px collapsed rail. Expanded, the link fills the rail's width at that
+  height and reveals its label; collapsed, it narrows to the cell — a 1:1 square — and nothing else
+  moves. Corners are `--radius-base` in both states.
+- **Collapsed rail.** Items render as those 40px **square blocks** with one centred icon, the label
+  `display: none` (no padding, no min-width left behind). Each carries a real `@projective/ui`
+  **`Tooltip`** (`placement="right"`, `delay="none"` — the label is hidden, so it shows on arrival,
+  opacity fade) —
+  never a native `title`. The visible label is hidden but the anchor keeps an `aria-label`, so
+  icon-only items are never nameless. Icons are bespoke line glyphs (`nav-icons.tsx`) — Explore is a
+  **minimalist compass**, Projects an **architectural arch structure**. (Settings was removed from
+  the rail — account access lives in the header profile menu.)
+- **Nested sub-links (YouTube-style).** Under **Projects**, an expandable disclosure of the viewer's
+  most recently-active workspaces — each shown by its **owner's circular avatar** (never a generic
+  icon); under **Teams** / **Businesses**, the entity the session is acting as. The Projects (and
+  Catalogue) disclosures render **only once the viewer's own recent projects (and listings) have a
+  read** — until then the entry is a plain link (Decision #296 (C)): the fixture list they carried
+  showed every user the same two non-existent projects, four 404 listings and hot-linked avatars.
+  **Analytics** leads to the acting context's real view — the team's or business's Analytics
+  module, or a personal seller's `/catalogue?view=analytics` — and is withheld where there is none
+  (there is no `/analytics` page). Sublinks show only in the expanded rail, keyed off a
+  guide-hairline indent. The disclosure caret is **hidden in the collapsed rail**, toggles
+  **vertically** (chevron down = closed, up = open), and its wrapper has **no hover background** —
+  only the glyph itself transitions color.
+- **Update indicators.** Micro-updates on destinations are shown as a **pulsing colored dot** (a
+  visual color state), **never** a text/count badge (a `NavItem` `dot`; the visually-hidden state is
+  folded into the `aria-label`). Elsewhere use `Badge dot` / `OverlayBadge`.
+- **Alignment discipline:** sidebar button icons share one vertical centerline at both widths;
+  padding tokens are fixed so nothing jitters between collapsed and expanded states.
+- **Header element layout (Desktop User):** a strict left→right flow over a three-track grid
+  (`minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr)` on the user
+  `ShellTopBar`): the outer tracks are equal, so the centre track sits on the bar's exact midline
+  whatever either side holds, and each is floored at its own content, so nothing is drawn under the
+  search. At ≥ `--bp-md` both sides also share one 11rem floor (just over the tray), so on a narrow
+  bar the pill shrinks on the midline (448px → 368px at 768px) before anything moves; only a side
+  that outgrows that floor makes the midline give, never overlap (Decision #369, amending #356's
+  "centred in the room the mark leaves"). _Left block_
+  — the Projective brand mark (1:1 icon). _Centre_ — the **integrated search** (`NavSearchBar`
+  island, `AppShell`'s `search` slot): the guest header's pill search (Decisions #347, #348) set
+  wider and lower (Decision #356) — `--radius-full`, one hairline and a `--tint-faint` fill at rest, a
+  decorative glyph, "Search Projective…" in `--text-sm` and the shared ghost `ScopeSelect` (the
+  results header's scope dropdown) fused at its end behind a hairline; no `Kbd` hint (Ctrl/⌘ + `/`
+  still focuses it). 2rem tall; with the text field focused or holding a query it widens 28rem → 36rem
+  (the scope selector alone leaves it at rest, and a scope pick hands focus to the field) and lifts onto
+  solid `--surface` with `--hairline-strong` and `--elevation-low`. Under it sits the shared
+  `SearchSuggest` typeahead over the picked scope (Enter goes to `/explore?q=`, plus `&category=`
+  off "All"). Desktop-first: the mobile shell supplies its own search overlay. _Right
+  block_ — the `UserActions` island, left→right: **Create · Notifications · Basket · User Profile**, led by screen sharing mode's
+  eye-off mark while the mode is on (§B.14 item 4),
+  every control vertically centered with **soft circular** hover highlights (`border-radius: 999px`,
+  not rounded squares).
+  - **Create** opens a context-aware quick-create menu (Popover): Project · Team · Business ·
+    Service · Product, gated on the hydrated `UserContext` exactly as the sidebar is
+    (`createMenuOptions`) — the seller surfaces (Service/Product) appear only for `isFreelancer` (so
+    a client/buyer-only profile never sees "Create Product"), Business follows the buyer-side
+    allowance (Decision #230 (a)), Team is hidden inside an `enterprise` context, and a restricted
+    (13–17) account keeps Project alone. **Every entry opens a create flow that exists** (§3 gate
+    11, Decision #295): Project → `/projects?create=1` (the feed's Quick-Init), Team →
+    `/teams/create`, Business → `/businesses/create`, Service / Product →
+    `/catalogue?create=service|product` (the seller console's Quick-Init on that kind). There is no
+    Create Article until member posts have a create flow — `/articles/new` is the editorial reader's
+    404; a test resolves every entry against the route tree. Project's href is ONE constant,
+    `PROJECT_CREATE_HREF` (`actions-model.ts`), which the BottomNav's Create re-exports, and the
+    menu's and the BottomNav's tests ask one shared check (`core/route-tree.ts`
+    `staticRouteServes`, every route group at any depth, never a `[param]` that 404s the address).
+    The restricted filter reads each target through `isRestrictedHref` (`restricted-surfaces.ts`:
+    `isRestrictedPath` over the link's `hrefPath`), the same predicate the sidebar filters by, so a
+    hidden link and a guarded page cannot disagree.
+  - **Notifications** and **Basket** each open a **right-side** sliding `Drawer` (the Drawer's solid
+    `--surface` over the backdrop blur — the 92% glass veil was removed, §B.4.2; "View all" and the
+    basket totals + checkout sit in the pinned `footer`). The basket drawer's **header is a switcher**
+    (`BasketSwitcher`, grouped Personal / each team / each business, every basket and list with its
+    count and selected subtotal, "New list" last — which opens `NewListPopover`, a `Popover`
+    anchored `bottom-end` under the switcher, never a centred dialog with a second scrim over the
+    drawer, §B.10; the same popover serves the checkout header band and the `/checkout` lane); its
+    **body** keeps the server's groups, the saved-for-later shelf and the error / empty states, with
+    `shimmer` `Skeleton` placeholders built on the real group-head and line boxes (so each is the
+    height of what replaces it) while a read or a list switch is in flight; rows are hairline-separated
+    with no nested cards (§B.9.7) — a `sm` `Checkbox` level with a 1:1 `AspectRatio`
+    `ProgressiveImage` thumbnail (the line kind's glyph on the solid `--surface-2` ground when the
+    picture is missing or fails), and Save for later · Move · Remove as icon-only text `Button`s behind
+    a `Tooltip` with an `aria-label` (§B.8.5) — and a ticket or session line states what paying does in meta text
+    ("Funds {freelancer} to start {ticket}. Held in escrow until you approve the work." / "Held in
+    escrow until after the session."); its **footer** is Subtotal · Creator discounts · Service fee
+    (when there is one) · **Total** in `tabular-nums`, the total being what the buyer pays before tax
+    (Decision #764; a valid promo is a note below, never a third deduction — `total`
+    excludes it), **View all baskets** (tier 4, `neutral` `outlined` on the standard radius, a link)
+    and **Proceed to Checkout** (the tier-1 commit pill, `accent` `filled` `rounded`, §B.8.1 /
+    §B.8.4; opens step 1), disabled with its reason stated when nothing is ticked. Both drawers are
+    light hosts in the shell bundle: the basket's keeps its data half mounted (`useBasketDrawerScope`,
+    so the dot's count is read on every page) and the notifications' nothing but a handle, while each
+    drawer's UI is fetched in its own chunk (`lazyComponent`, `utils/lazy-component.ts`) on the
+    trigger's hover or focus, or on first open — a chunk that cannot be fetched sends the press to the
+    full page instead (`/checkout`, `/notifications`). Every figure renders through
+    `Amount`/`MoneyView` and follows a currency switch (Decision #70(D)/(k)). Both read live data through thin services:
+    the basket through `BasketService`, notifications through `NotificationService` over
+    `/api/notifications/*` — the drawer's anatomy, filters, rows and live behaviour are §D.9.
+    Unseen state shows as a **pulsing dot**, never a count (notifications: `/summary.unseen > 0`).
+  - **User Profile** is the person's avatar inside a **profile-completion ring** (`ProfileProgressAvatar`
+    — an `aria-hidden` two-circle SVG on `pathLength=100`, so `stroke-dashoffset` is the missing
+    percentage; `--primary` arc on a neutral track, `--success` at 100%, offset transitions on
+    `--ease-standard`, jump-to-final under both reduced-motion channels, `--outline` track under
+    `data-contrast="high"`) with a **presence pip** at its foot, three shapes (hue AND fill, so it
+    survives the CVD overlays; Decision #680): solid `--primary` teal while inside a PUBLISHED working
+    band, half-filled `--warning` amber when the seller's held workload has reached the Global Soft
+    Cap inside that band (Busy), hollow `--text-secondary` outside it (Away); absent when no hours are
+    published. Presence is derived from the hours, the clock and the held load (`presenceAt`), never
+    chosen. No ring is drawn while completeness is unmeasured — never a ring at 0% for a
+    profile nobody read. The trigger's `aria-label` speaks both ("Your account, profile 80% set up,
+    away"). It opens the account Popover (`label="Account"` → a named `dialog`, portalled, first focus
+    on the Acting-as row), top to bottom: the **identity block** (ringed avatar · name with its
+    `VerificationStampBadge` crest · `@handle · Trusted standing` as inline meta text · the presence
+    line, a link to the hours editor whose `Tooltip` is the weekly schedule); the **Acting as** row
+    (the one tonal `--surface-1` fill — it is a control) opening the in-panel context switcher (the
+    person, then Teams · Businesses · Enterprises); the **profile-setup nudge**
+    (`AccountSetupNudge`, Decision #155 — the score is `org.fn_compute_profile_setup_progress`'s, a
+    finished sign-up reading 40%): below 100% `Profile setup 60% · 2 steps left`, a slim
+    `ProgressBar` and an inline checklist disclosure whose pending steps link to their editors; at
+    100% the percentage gives way to the verification status (crest · "Payout verified"); beneath
+    either, the ONE suggested next step as a filled `--primary` call to action (an `<a>` in the
+    `ui-button` classes, so press feedback is the shared `transform: scale()`), with a one-line reason
+    for a seller's earning gate — never for the freelancer unlock, which the destinations already
+    offer. A milestone (a stamp landing, setup reaching 100%) is celebrated in place: a one-shot
+    stamp on the ring and the crest and one transient toast, never a modal; directly beneath it, for anyone who
+    sends proposals (a freelancer, or a team context), the **proposal allowance meter**
+    (`AllowanceMeter`, `features/proposals/`, Decision #154) — one unboxed Meta-register row
+    (`--text-xs` · `--fw-normal` · `--text-secondary`, figures `tabular-nums`): `Proposals: 38/50 weekly
+    · 12/12 ready` as a link to the sent proposals on `/projects` whose portal `Tooltip` names the drip
+    and the earned bonus, the refill line (`Next token in 2h 45m`, on the server's clock), and — at ≤ 5
+    weekly or an empty buffer on a free plan — the text link `Accelerate volume with Pro →` to
+    `/pricing?target=<the offered plan>` (`pricingHref`, the plan the allowance read names by code, SBP
+    S5); never a chip. **Decision #520 re-cuts this popover:** the "Acting as" row is gone — the acting context is
+    a `--text-xs` / `--fw-medium` / `--on-surface-variant` line under the name, and the whole identity
+    block is one stretched button (`.shell-account__identity-hit`, the crest and presence link layered
+    above it) that opens the switcher, a `ContextSwitcherView` whose Teams and Businesses are two
+    `TabMenu` tabs with an icon-only ghost Manage (settings glyph) beside them; the meter moves
+    directly under the identity as a compact `ProgressBar` (a `--space-1` track: the week's remaining
+    share, `38 of 50 left · Resets Mon 09:00` beneath in `--text-secondary`), with a second **Pacing**
+    bar only while the buffer blocks a spend (`showsPacing`: no tokens ready while the week has room —
+    once the week is spent nothing can be sent until the reset, so no bar promises the buffer); the
+    setup nudge moves to the bottom, above the theme / Log out foot, its reason a hover `Tooltip` on
+    the call to action; the destinations (**View profile ·
+    Become a Freelancer** (buyer context only) **· Availability & hours · Wallet & payouts ·
+    Settings**); and a footer rig — an icon-only **theme** control cycling light → dark → system at
+    the start, **Log out** (`Button` text/danger) at the end. Display currency is NOT in this
+    popover; it is switched from the wallet hero tools and the checkout stepper (Decision #149).
+  - **Collapse toggle placement:** the sidebar's dotted collapse/expand control is pinned so its
+    centre stays on the shared 32px icon axis at **both** rail widths — centered within the
+    collapsed rail and holding the identical absolute x when expanded (only the dotted divider
+    inside it slides; the button never jumps).
+  - **Collapsed-rail tooltips** float above the body panel on a lifted stacking context (the rail
+    carries `position: relative; z-index: --z-sticky`) and are vertically centered on their link;
+    expanded-rail labels use a **medium** weight with **bolder** glyph strokes for a readable,
+    high-end tone.
+- **Site footer (signed-in public pages) — after `<main>`, inside the canvas (Decision #295).** The
+  marketing `PublicFooter` a signed-in visitor sees on `/`, `/explore`, `/view/[id]`, `/[handle]`,
+  the help centre and the rest of `(public)` is resolved per URL (`publicFooterFor`) and passed as
+  `UserShell`'s `pageFooter`, which mounts it in `PageCanvas`'s **`footer` slot**: a
+  `.ui-page-canvas__footer` box that is a SIBLING after the canvas's `<main>`, inside its
+  `ShellFrame`. The rule both shells share: **the site footer is never inside `<main>`**, so every
+  page that shows it has exactly one `main` and one `contentinfo` landmark; a page that shows none
+  (every `(dashboard)` surface) has one `main` and no `contentinfo`. Three facts fix the mount point:
+  outside the canvas frame the shell's three viewport-fixed `z-index: 0` surface fills paint over an
+  unpositioned box, so the slot is `position: relative` like the body; the body keeps
+  `flex: 1 1 auto` and the slot is `flex: none`, so a short page still drops the footer to the
+  canvas's foot; and below `--bp-md` the BottomNav clearance moves from the body to the slot
+  (`.ui-page-canvas:has(> .ui-page-canvas__footer) > .ui-page-canvas__body`), so the reserved band
+  sits under the footer as it did when the footer was the body's last child — nothing moves
+  visually. `focus` and `bare` chrome withhold it with the BottomNav. A page inside the canvas never
+  renders its own `<main>` (the `/invite/[token]` landing was the last that did).
+- **One `main` and one `h1` on every page — including the ones no shell frames (Decision #295,
+  landing review 2026-10-19).** A surface that renders outside both shells supplies its own single
+  `<main>`: the `(auth)` routes (`/login`, `/join`, `/forgot-password`, `/verify`) take it from
+  `AuthShell`, whose form column is `<main class="auth__main">` with the overview `aside` as its
+  sibling, never inside it; `/join`, whose wizard draws its title as the aside's per-step `h2`,
+  carries a visually hidden "Join Projective" `h1` inside that `main`. A surface whose title lives
+  in a band or strip draws its `h1` there, in that element's own register (the UA heading margin,
+  size and weight reset with tokens; never `--fw-bold`): `/calendar`'s header-band name
+  (`.cal-band__name`, semibold) is the page's `h1`, and below 767px — where the period takes the
+  band's width — it is hidden visually and kept for assistive technology, never `display: none`;
+  the full-page `/:handle/availability` calendar's identity strip name (`ProfileCalendarHead`,
+  `.pf-calhead__name`, meta register) is its `h1`.
+
+### D.2 Middle-nav Flex Splitter
+
+The divider between the middle nav column and the main content is an **active, drag-responsive
+Splitter island** (not a static rule). It reflows the middle column into three
+**pixel-column-driven** layouts (spring: `--spring-standard`, §B.5):
+
+| Width band | Layout | Content |
+| :-- | :-- | :-- |
+| **Collapsed** (narrow) | **Vertical icon-only rows** | Single icon column, tooltips on hover |
+| **Moderate** | **Icon matrix** | Multi-column icon grid with short labels |
+| **Maximized** (wide) | **Full master-detail** | Rich list + detail pane data layout |
+
+The Splitter is keyboard-accessible (`role="separator"`, `aria-orientation`, arrow-key resize),
+persists its width (per `SYSTEM_ARCHITECTURE.md` caching: local storage), and drives layout via a
+signal bound to a `--middle-nav-w` custom property so the reflow is a single synchronized
+transition. Beyond drag, `useSplitter` accepts an opt-in **`collapseEventName`**: a window
+`CustomEvent` (dispatched by lane chrome such as the Projects lane's footer toggle) collapses the
+lane to its rail (`min`) or restores the last expanded width — the programmatic equivalent of
+dragging the handle shut, matching the main-nav rail toggle. Off by default so the package stays
+portable.
+
+**The right panel (`MiddleNavPanel`, Decision #129)** is the lane's mirror on the inline-end side of
+the frame. `useSplitter({ edge: "start" })` puts the handle on the panel's LEADING edge and inverts
+the drag (toward inline-start widens); the same hook's `onKeyDown` gives the separator Arrow-key
+resize (`step`, default 16px) and Home/End to `min`/`max`. It clamps to `min`/`max` (the app uses
+280–520px, default 320px = the `--shell-panel-w` token), persists its width under its own storage key,
+and hoists the live width onto `.ui-middle-nav` as `--shell-panel-w` so the canvas's viewport-fixed
+surface can stop at its edge. It has no density bands — it is open at a readable width or closed
+(`open` → `data-open`). Its body (`.ui-midnav-panel__body`) is its own `overscroll-behavior: contain`
+scroll container, independent of the window scroll the canvas flows in; mid-drag the body takes no
+pointer events. **Drag-to-close:** given `onCollapse`, a drag that would take the panel more than
+`collapseDistance` (default 80px) below `min` arms a close — `data-collapse-pending`, the body recedes
+to `--minor-fade` — and releasing there calls `onCollapse` instead of resizing, restoring the width the
+drag started from (so it reopens at that width). The app closes the shared docked state, so the header's
+Details toggle returns to inactive. Below the threshold the drag simply clamps at `min`. Built on
+`useSplitter`'s opt-in `releaseCollapseAt` / `onReleaseCollapse` (+ `collapsePending`,
+`onPointerCancel`, which never collapses).
+
+**Edge cue.** Neither handle draws a line or knob of its own; both are transparent `ew-resize` hit
+strips on the canvas seam, the same contract as `DraggablePopover`'s grips. Hovering, keyboard-focusing
+or dragging one lights the Green canvas's **own border** on that edge — `.ui-page-canvas::after`
+shares the fill's fixed geometry, sides and corner radii, is masked to a `2px` ring over the
+hairline, and paints the grabbed edge solid `--primary` fading out around its rounded corners
+(`max(--frame-radius, --space-3)`), exactly the popover's `.ui-resize-cue`. Each edge's ink is a
+registered `<color>` property, so it fades in and out over `--dur-fast` (0ms under both
+reduced-motion channels); `:dir(rtl)` swaps the gradient sides. A surface that re-sizes the canvas
+`::before` must re-size its `::after` in the same rule (`chat-composer.css` does).
+
+### D.3 Mobile adaptive navigation
+
+Below `--bp-md` (768px) the frame adapts:
+
+- **Strict viewport isolation.** The desktop shell mechanics are **completely stripped** on mobile —
+  no global sidebar, no middle-nav lane, no nested `ShellFrame` chrome. Every `ShellFrame`
+  **flattens** (`--frame-radius: 0`, all `--hairline` seams removed) and the AppShell/MiddleNav
+  content **gutters collapse to 0**, so the body is a single **full-width, un-nested,
+  native-scrolling** column. The shell zeroes the rail's width variable (`--shell-sidebar-cur-w`)
+  here, because every fixed frame fill and seam offsets itself by it — left at the desktop value they
+  started 64px in on a phone and drew a hairline "L" down the page (Decisions #108(e) / #123), and the
+  top bar's outer frame "L" is hidden like the nested frames' own seams. Only three things render: the glass mobile header, the flat main body,
+  and the fixed `BottomNav`. This is pure CSS `@media` (no JS breakpoint / conditional render), so
+  switching viewports never shifts layout or overlaps containers.
+- **Backdrop-filter blur** surfaces (header/drawer/sheet use `backdrop-filter: blur()` over
+  content).
+- **Mobile-User header (`UserActions`).** Below `--bp-md` the trailing tray swaps its set via
+  `.shell-util__slot--desktop`/`--mobile` (pure CSS — no JS breakpoint branching, so no hydration
+  mismatch): the desktop **Create · Basket · Profile-Popover** give way to **Messages ·
+  Notifications · Profile-avatar** (the same ringed avatar). The avatar toggles a right-side
+  **account side-sheet** (`Drawer`) — identity · acting-as · setup nudge · destinations · screen sharing mode · theme ·
+  log out — instead of the desktop Popover; the same `accountBody` feeds both so they never drift. (The integrated search is hidden
+  here pending the mobile search overlay.)
+- **Pull-out drawer side-menu** (the global sidebar becomes a `NavigationDrawer`, slides from the
+  edge, focus-trapped).
+- **Ergonomic bottom utility nav bar** — the `BottomNav` component (`@projective/ui/navigation`): a
+  `position: fixed`, glass (blurred), single-top-hairline bar of **exactly five** thumb-reachable
+  primaries — **Home · Explore · Create · Workspace** (Projects/Services) **· Calendar** — each an
+  icon + short label with an active tint and a pulsing update-dot (never a count). Every primary
+  leads to a route that exists (gate 11, Decision #296 (B)): **Create** opens the project
+  Quick-Init modal (`/projects?create=1`, the Create menu's first entry — there is no `/create`
+  page) and never lights itself (Workspace does); the fifth slot is **Calendar** because the former
+  **Dashboard** pointed at the retired `/dashboard` (a 404 the `[handle]` route titled "Profile")
+  and the dashboard IS `/home` (PRODUCT_SPEC sitemap), so it duplicated Home — the choice of fifth
+  primary is FLAGGED for the owner. The destinations are the pure `bottom-nav-destinations.ts`;
+  Create's `BOTTOM_NAV_CREATE_HREF` re-exports the Create menu's `PROJECT_CREATE_HREF`, so the two
+  cannot drift. It is
+  **mobile-only** (`display: none` ≥ `--bp-md`), so the shell renders it unconditionally; the page
+  reserves `--shell-bottomnav-h` (+ `env(safe-area-inset-bottom)`) of trailing space so content
+  never hides behind it. Icons are supplied by the app (`bottom-nav-model.tsx`) — the package stays
+  icon-agnostic. Modals/side-panels auto-replace with the **bottom sheet** at this breakpoint. The
+  file preview modal is the one workspace modal that instead goes fullscreen and moves its side panel
+  into an in-panel bottom sheet (the mobile preview sheet, Part D intro; Decision #162(F)).
+
+Nested `<DesignSystemProvider>` (§C.6) lets the mobile shell (e.g. a blurred overlay) carry its own
+scoped tokens without affecting the page beneath.
+
+## D.11 The navigation progress line (Decision #672)
+
+One 2px `--primary` line pinned to the viewport's top edge says "your click landed; the page is on its
+way". It is shell chrome rather than page content. One instance, mounted once in `routes/_app.tsx` by
+the `NavigationProgressBridge` island, serves the guest Explore shell, the `SiteHeader` mega-menu, the
+authenticated `AppShell` and focus chrome alike. No surface mounts its own.
+
+**The primitive.** `TopNavigationProgress` (`@projective/ui/feedback`) renders the shared `topLoader`
+controller and owns no timers or listeners:
+
+| Moment | Behaviour |
+| :-- | :-- |
+| A job opens | Nothing for **120ms**. A cached or fast load never flashes a line. |
+| Still open at 120ms | Fades in on `--dur-fast` at **12%**, then eases on `--dur-ambient` toward 45% (+200ms), 72% (+1s), 88% (+2.4s), 93% and 96%: decelerating, never stalled, never 100% on its own. |
+| The last job ends | After one task (so `await track(save); location.assign(next)` reads as one line), it snaps to **100%** over `calc(var(--dur-fast) * 1.2)` (180ms) on `--ease-standard`, then fades on `--dur-fast` and rests out of sight. |
+| A job opens during the fade | The same line comes back at 96%. It does not run back to 12%. |
+| 12s after the cycle began | It completes itself, so an aborted or cancelled load cannot leave it hanging. |
+
+The fill is a full-width bar translated along the inline axis (mirrored under `:dir(rtl)`), so the
+`0 0 0.5rem` 45% `--primary` glow at its leading edge is never scaled into a sliver. It sits at
+`--z-progress` (900): above `--z-nav`, so it shows over the site header and the shell top bar, and
+below `--z-backdrop`, so every scrim, modal and toast covers it (§B.10.3). It is `pointer-events: none`
+and never takes a click from the bar beneath. Accessibility: `role="progressbar"`,
+`aria-label="Page loading"`, `aria-busy` while loading and `aria-hidden` while idle. It has no
+`aria-valuenow`, because the trickle is a reassurance and not a measurement, and a screen reader would
+otherwise report invented numbers on every route change.
+
+**Theme states.** Light and dark read `--primary` (mode-invariant, §B.12). High contrast (the
+`data-contrast="high"` switch or `prefers-contrast: more`) draws it at 3px with no glow. Forced colours
+paint it `Highlight`. Under either reduced-motion channel it is a static full-width bar that cuts in and
+out, with no trickle, no fade and no arrival sweep: the global gate zeroes every transition, and the
+stepped trickle would otherwise jump.
+
+**Driving it.** Page loads drive it automatically. Projective is a multi-page app, so the bridge
+listens to the browser's Navigation API `navigate` event rather than a router. That event covers links,
+GET and POST form submissions and `location.assign/replace/reload`. It never fires for a prevented
+click, a `target="_blank"` or modifier-key click, or `<a download>`. Only same-origin, cross-document
+loads count, and never an `/api/` URL or a push onto the address already showing. Where the API is
+missing, a delegated anchor-click listener applies the same rules. Same-document changes (an island's
+own `pushState`, a fragment jump) have no document to wait for. The island that then fetches drives the
+same line itself with `topLoader.track(promise)`, or with `start()` and the `end` it returns, through
+`useTopLoader()` in a component. Explore's results dashboard does this for every refinement (a search,
+a facet, a sort, Back/Forward between search entries, Retry) and for the `?item=` drawer's lookup of
+an item the page does not hold. Its infinite feed's page appends do not, because an append is not a
+navigation and its spinner sits at the feed's tail. `popstate` ends the navigation job, and a
+back/forward-cache restore resets the line.
+
+**The arrival sweep.** The page that started a load is unloaded before the load finishes, so it never
+sees the snap. While the line shows, its last step is written to session storage
+(`SessionKeys.NAV_PROGRESS_HANDOFF`). The arriving page's pre-paint `<head>` script consumes it once.
+If it is under 12s old, the script marks `<html data-top-progress="handoff">` with
+`--top-progress-from`, and `top-progress.css` sweeps the idle bar from that step to 100% and fades it
+with keyframes, before hydration. The bridge takes the mark down once the sweep is over, or as soon as a
+new cycle starts.

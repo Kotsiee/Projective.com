@@ -1,4 +1,4 @@
--- notify_engine.sql — probe for the notification engine's rules (COMMS_BUILD_PROMPTS NT1; CAS N1–N3,
+-- notify_engine.sql — probe for the notification engine's rules (build-prompts/comms.md NT1; CAS N1–N3,
 -- N9, N10; Decision #339, ruling N3 (a)).
 --
 --   1. The router: at 23:00 local inside 22:00–07:00 quiet hours, a mandatory type keeps every channel

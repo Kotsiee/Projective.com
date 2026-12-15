@@ -6,7 +6,7 @@ import { type DeliveryRequest, listPurchases, streamDelivery } from "./delivery.
 
 /**
  * DeliveryBackendService — what a buyer receives for a product they paid for (Decision #488;
- * ASSET_DELIVERY_ARCHITECTURE.md §11).
+ * architecture/asset-delivery.md §11).
  *
  * The fat half of two surfaces: `GET|HEAD /api/downloads/[entitlement]/[fileId]`, which streams one
  * file of a purchase through the app after an entitlement gate read under the caller's own JWT, and

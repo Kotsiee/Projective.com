@@ -24,7 +24,7 @@ export type { LargeFileRef } from "./sale-original-large.ts";
 
 /**
  * sale-original — the check a library file passes before a product may deliver it (MARKETPLACE SC9
- * phase 2, Decision #658; ASSET_DELIVERY_ARCHITECTURE.md §8.2, §8.3).
+ * phase 2, Decision #658; architecture/asset-delivery.md §8.2, §8.3).
  *
  * Run when a seller attaches files to a product (a save) and again before it is published, on the
  * files' current bytes:

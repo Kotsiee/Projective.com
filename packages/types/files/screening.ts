@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * files.screening — the publication gate's wire contract, its verdict record and its dev axis
- * (T&S SN3; EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §6.3; Decisions #148, #340 rulings
+ * (T&S SN3; architecture/external-providers.md §6.3; Decisions #148, #340 rulings
  * T2, T3 (a) and T3 (b), #345 (e), #621 (B)).
  *
  * Every picture bound for a public surface is screened on the safety node (`Projective-Safety`,

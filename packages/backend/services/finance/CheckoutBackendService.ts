@@ -363,7 +363,7 @@ function blockersFor(
 
 	// A code beside a ticket, revision, seat or session line discounts nothing (`promoExcludedLine`), and
 	// the database refuses the order it is sent with — after a card top-up has already been charged.
-	// Refused here instead, until the code is removed (FINANCE_AUDIT CO8).
+	// Refused here instead, until the code is removed (audits/finance.md CO8).
 	if (gate.promoCode?.trim() && promoExcludedLine(eligible)) {
 		blockers.push({ code: "promo_not_applicable", message: PROMO_NOT_APPLICABLE, itemId: null });
 	}
@@ -1171,8 +1171,8 @@ export class CheckoutBackendService {
 	 * this payment must not block it), then the CHARGE the buyer was shown — the total in the listings'
 	 * own currency — is compared with a fresh computation: a client-supplied figure accepted blindly is a
 	 * price-tampering hole. The display total is never part of that check, because a rate that moved
-	 * changes what the buyer reads and not what they pay (FINANCE_AUDIT C8). Every refusal comes before
-	 * any money call (FINANCE_AUDIT CO8). The money then moves in ONE database transaction
+	 * changes what the buyer reads and not what they pay (audits/finance.md C8). Every refusal comes before
+	 * any money call (audits/finance.md CO8). The money then moves in ONE database transaction
 	 * (`finance.place_wallet_order`), which re-prices each line against the unit price the buyer saw,
 	 * re-validates the promo code, debits the wallet, credits the sellers, writes the order and
 	 * consumes the lines. It is idempotent on `idempotencyKey`: a retried submit answers with the order
@@ -1520,7 +1520,7 @@ export class CheckoutBackendService {
 					}
 					// Another live card payment pays for these lines and could not be resumed from here (a
 					// readable one is resumed by the payment itself): said as what it is, so the page keeps
-					// this attempt's key rather than start a second charge (FINANCE_AUDIT CO11).
+					// this attempt's key rather than start a second charge (audits/finance.md CO11).
 					if (pay.details?.reason === "payment_in_progress") {
 						const live = pc409Blocker("payment_in_progress");
 						return refusal(live.message, [live]);

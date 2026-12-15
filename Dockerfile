@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # The production image (OPS6 step 4; Decision #512, ruled 2026-12-11; the release and rollback steps
-# are documentation/architecture/DEPLOYMENT_RUNBOOK.md). It builds what `deno task start` builds and
+# are documentation/architecture/deployment-runbook.md). It builds what `deno task start` builds and
 # runs what `deno task serve` runs: `deno task build` writes apps/web/_fresh/, and deploy/server.ts
 # serves it on port 3000 with the explicit permission set SYSTEM_ARCHITECTURE §Runtime & API Security
 # names (#512 (f)): no -A, no run, no ffi, no write, read scoped to the app and Deno's cache.

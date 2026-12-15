@@ -1,6 +1,6 @@
 -- =============================================================================================
--- Probe: every Stripe money event is ledgered, in any delivery order (FINANCE_AUDIT H3, H4, E3;
--- FINANCE_BUILD_PROMPTS DB2).
+-- Probe: every Stripe money event is ledgered, in any delivery order (audits/finance.md H3, H4, E3;
+-- build-prompts/finance.md DB2).
 --
 --   1. charge.dispute.closed before .created (won): a resolved case is recorded from the closed
 --      dispute's own facts; the late .created freezes nothing.

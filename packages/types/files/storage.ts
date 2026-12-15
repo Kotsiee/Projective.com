@@ -229,7 +229,7 @@ export function bucketMeta(bucket: StorageBucket): BucketMeta {
 /**
  * The rendition sizes the media proxy (`mediaProxyHref`) can serve in place of the original (images
  * only). Private bytes reach a browser only through the proxy, never by a signed URL
- * (`ASSET_DELIVERY_ARCHITECTURE.md` §5.3).
+ * (`architecture/asset-delivery.md` §5.3).
  */
 export const FILE_OBJECT_TIERS = ["sm", "md", "lg"] as const;
 export type FileObjectTier = typeof FILE_OBJECT_TIERS[number];

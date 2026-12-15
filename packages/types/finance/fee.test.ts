@@ -1,6 +1,6 @@
 /**
  * What Projective charges, held to the seeded `security.platform_params` rows and to the figures of
- * `documentation/business/pricing-simulation-2026-12.xlsx` (`1B unit economics`). The probe
+ * `documentation/business/models/pricing-simulation-2026-12.xlsx` (`1B unit economics`). The probe
  * `client_seller_tiers.sql` pins the same figures on the SQL side.
  */
 import { assert, assertEquals, assertExists } from "@std/assert";

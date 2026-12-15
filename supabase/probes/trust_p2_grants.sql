@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the comms and search hardening of T&S P2d (SECURITY_MODERATION_AND_AI_GAPS.md G5, G6, G18),
+-- Probe: the comms and search hardening of T&S P2d (audits/trust-safety.md G5, G6, G18),
 -- each replayed as the attacker.
 --   G5   a member cannot post into an archived stage room, directly or through comms.send_message,
 --        nor edit a message there (comms.edit_message, PM423); a live room still takes a post

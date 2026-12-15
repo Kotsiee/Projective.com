@@ -6,7 +6,7 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/claim_seat_and_price_lock.sql
 --
--- THE DEFECTS, found by reading on 2026-10-29 (PROJECT_MANAGEMENT_COMPLETENESS_AUDIT.md X3, X9, X12):
+-- THE DEFECTS, found by reading on 2026-10-29 (audits/projects.md X3, X9, X12):
 --   • projects.claim_ticket asked only has_project_access, so a freelancer seated on one stage could
 --     claim a funded ticket on another (and hold the client's money for it), and any unclaimed
 --     ticket could be claimed whatever its status, a completed or cancelled one included;

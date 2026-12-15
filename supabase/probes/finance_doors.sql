@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: the money-door gaps FINANCE_BUILD_PROMPTS DB3 closes (FINANCE_AUDIT K4, V4, A16, S4, L9, V2,
+-- Probe: the money-door gaps build-prompts/finance.md DB3 closes (audits/finance.md K4, V4, A16, S4, L9, V2,
 -- L8). Each refusal and each allowed path:
 --
 --   1. K4: an unverified ENTERPRISE vault is refused by the spend gate, by transfer_funds and by

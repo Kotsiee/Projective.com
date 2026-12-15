@@ -270,7 +270,7 @@ export type CardSweepPlan =
 	| { kind: "wait" };
 
 /**
- * How long an intent may wait on its payer before the recovery sweep cancels it (FINANCE_AUDIT CO15) —
+ * How long an intent may wait on its payer before the recovery sweep cancels it (audits/finance.md CO15) —
  * the life of a checkout attempt, past which nobody is coming back to it.
  */
 export const STALE_INTENT_MS = 24 * 60 * 60 * 1000;
@@ -310,7 +310,7 @@ function isStale(intent: SweptIntent, nowMs: number): boolean {
 }
 
 /**
- * The PaymentIntents for one inbound payment — the recovery sweep's read (FINANCE_AUDIT N1). A
+ * The PaymentIntents for one inbound payment — the recovery sweep's read (audits/finance.md N1). A
  * bound payment is read by its intent id; an unbound one (its bind was lost after Stripe
  * charged it) is found by the `projective_payment_id` every intent here carries
  * ({@link paymentIntentParams}). Search is eventually consistent, which the sweep's grace period
@@ -335,7 +335,7 @@ export async function findPaymentIntents(
  * The recovery sweep's decision for one payment's intents — pure. A succeeded intent is settled. Else
  * one still waiting on its payer 24 hours after Stripe created it is canceled: an attempt abandoned at
  * the card step, which would otherwise keep its basket lines from a second tab's payment
- * (`attach_checkout_order`'s `payment_in_progress`) until its 30-day lease ran out (FINANCE_AUDIT CO15).
+ * (`attach_checkout_order`'s `payment_in_progress`) until its 30-day lease ran out (audits/finance.md CO15).
  * Anything else — processing, younger, already canceled — waits for the next sweep.
  */
 export function planCardSweep(intents: readonly SweptIntent[], nowMs: number): CardSweepPlan {

@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: refunds a buyer or provider can start (FINANCE_BUILD_PROMPTS DB21; Decision #337, ruling M8;
+-- Probe: refunds a buyer or provider can start (build-prompts/finance.md DB21; Decision #337, ruling M8;
 -- Decision #470).
 --
 --   1. finance.cancel_order_line before any download: the buyer gets back what they paid at once

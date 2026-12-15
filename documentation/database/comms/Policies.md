@@ -248,7 +248,7 @@ or after their own `joined_at`; an entity channel keeps its whole history, being
 record, and a DM or service inquiry holds only its two founding people
 (`comms.add_dm_thread_members` refuses an inquiry, #482 (a)). Every DM read asks one function,
 `comms.dm_readable_from(thread_id)`
-([Functions.md](Functions.md#who-reads-which-dm-messages-00001300-prd-c33-decision-487)): the
+([Functions.md](Functions.md#who-reads-which-dm-messages-00001300-prd-c33-decision-509)): the
 caller's `joined_at` in a group, `-infinity` elsewhere, `NULL` for a non-member, so
 `created_at >= comms.dm_readable_from(thread_id)` is a complete predicate on its own.
 

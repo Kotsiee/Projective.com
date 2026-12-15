@@ -14,7 +14,7 @@ import { getStripe, type Stripe, stripeIdempotencyKey } from "../../core/stripe.
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 
 /**
- * checkout-tax — tax at checkout through Stripe Tax (Decision #490, MARKETPLACE_BUILD_PROMPTS CK4).
+ * checkout-tax — tax at checkout through Stripe Tax (Decision #490, build-prompts/marketplace.md CK4).
  *
  * The platform collects only on the kinds `tax_collected_kinds` names (digital products, which it
  * supplies), on top of the price (tax-exclusive), behind `tax_collection_enabled` — a platform param

@@ -1,7 +1,7 @@
 -- =============================================================================================
 -- Probe: which subscription states keep a plan, the guest-readable plan catalogue, and the business
--- plan gates switched off for UAT (SUBSCRIPTIONS_AUDIT L13, L14, L15; Decision #252 (m), ruling S6;
--- Decision #472; SUBSCRIPTIONS_BUILD_PROMPTS S1).
+-- plan gates switched off for UAT (audits/subscriptions.md L13, L14, L15; Decision #252 (m), ruling S6;
+-- Decision #472; build-prompts/subscriptions.md S1).
 --
 --   1. finance.fn_active_plan keeps a subscription's plan while it is `trialing` or `active` and its
 --      period has not ended, and while it is `past_due` for

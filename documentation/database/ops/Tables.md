@@ -3,7 +3,7 @@
 _Not yet documented._ This file is scaffolded to match the domain/kind structure described in
 [../README.md](../README.md), but no Tables content has been written for the `ops` schema yet.
 
-See `brain2.md`'s Database section for the general migration-numbering and RLS conventions this
+See `architecture/SYSTEM_ARCHITECTURE.md`'s Database section for the general migration-numbering and RLS conventions this
 domain follows once populated.
 
 ## `ops.reports` — the one review sink (T&S R1; Decisions #148, #340 T4, #496, #533)

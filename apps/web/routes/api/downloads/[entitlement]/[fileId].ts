@@ -4,7 +4,7 @@ import { readActor } from "@web/utils/api-session.ts";
 
 /**
  * `GET|HEAD /api/downloads/[entitlement]/[fileId]` — one file of a bought product, streamed to its
- * holder through the app (Decision #488; ASSET_DELIVERY_ARCHITECTURE.md §6, §11).
+ * holder through the app (Decision #488; architecture/asset-delivery.md §6, §11).
  *
  * `:entitlement` is the purchase's `ent-…` slug and `:fileId` a file of the version it bought. Thin:
  * this parses the request and forwards the transport fields (`Range`, `If-Range`, `If-None-Match`,

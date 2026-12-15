@@ -7,7 +7,7 @@ import { test } from "@projective/testing";
 
 /**
  * basket-promo-route_test — `POST /api/basket/promo` is throttled per account and per client address
- * (FINANCE_AUDIT CO22, MARKETPLACE CK2): a burst of code attempts draws 429s with `Retry-After`, and
+ * (audits/finance.md CO22, MARKETPLACE CK2): a burst of code attempts draws 429s with `Retry-After`, and
  * clearing a code is never counted. Tokenless, so an admitted attempt stops at the service's sign-in
  * check and nothing reaches the database.
  */

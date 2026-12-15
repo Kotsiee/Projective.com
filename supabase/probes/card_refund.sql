@@ -1,6 +1,6 @@
 -- =============================================================================================
 -- Probe: an operator refunds a card payment from inside Projective, recorded with who and why, and
--- the money still moves only in the signed webhook (FINANCE_BUILD_PROMPTS MR3; Decision #464).
+-- the money still moves only in the signed webhook (build-prompts/finance.md MR3; Decision #464).
 --
 --   1  the gate: a member is refused (42501), an operator whose sign-in is stale or absent is asked to
 --      sign in again (`reauth_required`), and a payment from the other Stripe mode is refused

@@ -379,7 +379,7 @@ submissions name to `vault/{dispute_id}/{file_id}` as the service role (`vaultLo
 is already there, and stamps the vault `ready` (`finance.mark_dispute_vault_ready`). A copy cut short
 leaves it `pending`, and an operator's read of the vault finishes it. Each file's `content_hash` is in
 the manifest, so a copy can be checked against the hash frozen with it. Nothing purges `vault/` (⚖️
-retention is counsel's, FOUNDER_QUESTIONNAIRE E2.5).
+retention is counsel's, readiness/counsel-brief.md E2.5).
 
 ```text
 evidence/
@@ -737,7 +737,7 @@ an island can classify identically for instant UI.
   `services/contact/live-attachments.ts`), and nothing writes `target_path`:
   `fn_guard_pipeline_columns` refuses a client INSERT naming any other target. The unauthenticated
   `scan-file` mock that streamed quarantine bytes to a row's `target_*` as the service role is
-  deleted (SECURITY_MODERATION_AND_AI_GAPS E4).
+  deleted (audits/trust-safety.md E4).
 - **Abandoned uploads are swept (T&S SN2, #637).** A `pending_upload` row whose browser went away
   reserves its declared size in `files.storage_usage` (see [Functions.md](Functions.md)) until the
   hourly `files-upload-sweep` marks it `error` (past `upload_pending_max_hours`, 24; a `scanning`
@@ -768,7 +768,7 @@ an island can classify identically for instant UI.
   profile/storefront media should instead be private-with-signed-URLs is a product privacy call
   flagged for a human, not a technical default. The brief of 2026-11-06 asks for every bucket to be
   private; that is ruling A1 of Decision #393, and flipping one safely takes three ordered changes
-  (`ASSET_DELIVERY_ARCHITECTURE.md` §4.2).
+  (`architecture/asset-delivery.md` §4.2).
 - **Sale originals and buyer delivery are not built.** No bucket, row or route delivers a purchased
-  file today. The proposed design is in `ASSET_DELIVERY_ARCHITECTURE.md`; it is not documented here
+  file today. The proposed design is in `architecture/asset-delivery.md`; it is not documented here
   because none of it is migrated.

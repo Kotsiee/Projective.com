@@ -254,7 +254,7 @@ export class AuditPackBackendService {
 
 	/**
 	 * One ready pack the caller requested, streamed through the app as an attachment, so no signed URL
-	 * reaches the browser (`ASSET_DELIVERY_ARCHITECTURE.md` invariant 2). The pack is found under the
+	 * reaches the browser (`architecture/asset-delivery.md` invariant 2). The pack is found under the
 	 * caller's own JWT (`projects.get_audit_pack_download`, which also checks they are still its party),
 	 * at the path the completion door enforced, so no client-supplied path is ever read. Anything else
 	 * is one 404.

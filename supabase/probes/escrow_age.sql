@@ -1,7 +1,7 @@
 -- =============================================================================================
 -- Probe: the escrow-age reader (00001200 "Escrow age", MR7) — how long held money has sat in the
 -- platform balance, per kind and currency, for the counsel brief on ruling M2 (Decision #337,
--- PRD-F15; FOUNDER_QUESTIONNAIRE.md Part D).
+-- PRD-F15; readiness/counsel-brief.md Part D).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \

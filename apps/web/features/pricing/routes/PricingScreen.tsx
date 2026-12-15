@@ -55,7 +55,7 @@ import PricingStyleAnchor from "../islands/PricingStyleAnchor.island.tsx";
 
 /**
  * `/pricing` — every public plan, its price in the viewer's currency, and what it includes (SBP S6;
- * SUBSCRIPTIONS_AUDIT §4, §5; Decision #252 (A), (B), (e), (k), (l)). Lane-less, the same body for a
+ * audits/subscriptions.md §4, §5; Decision #252 (A), (B), (e), (k), (l)). Lane-less, the same body for a
  * guest and a signed-in reader; a signed-in reader's held plan reads "Your plan".
  *
  * Thin controller: parse the query (`PricingQuerySchema`, never a 400), read the catalogue and the

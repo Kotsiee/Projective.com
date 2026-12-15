@@ -26,7 +26,7 @@ import { readFile } from "node:fs/promises";
  * offered and a webhook can arrive: `E2E_STRIPE_PAYPAL=1`, a server with `FINANCE_BACKEND_LIVE=true`
  * and test keys, PayPal enabled on the test account for the basket's currency, and `stripe listen
  * --forward-to {E2E_BASE_URL}/api/finance/webhooks/stripe` running. It places a real test-mode order.
- * The runbook is EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §4.3 F.
+ * The runbook is architecture/external-providers.md §4.3 F.
  *
  *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
  *     apps/web/tests/e2e/express-return.spec.ts

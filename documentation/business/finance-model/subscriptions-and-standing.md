@@ -1,0 +1,481 @@
+# Subscriptions, entitlements and the Standing ladder
+
+Plans, dials, allowances, Standing, storage, ranking dials and asset protection.
+
+Part of [`finance-model.md`](../finance-model.md). Section numbers never change, so cite `finance-model.md §<n>`.
+
+## 16. Subscriptions, Entitlements & the Standing Ladder
+
+Schema: `finance.plans` / `plan_prices` (SBP S2) / `plan_entitlements` / `subscriptions` / `entitlement_grants` /
+`standing_commission_tiers` / `negotiated_rates` / `allowance_periods` / `allowance_ledger`
+(migrations `20260724112000`, `20260724113000`) and `org.standing_levels` / `entity_standing` /
+`create_mastery` / `achievements` / `quality_streaks` (migration `20260724111000`). Zod SSOT:
+`@projective/types/finance` (`plans.ts`, `entitlements.ts`) and `@projective/types/org/standing.ts`.
+Abstract rules live in `PRODUCT_SPEC.md` §Standing, Mastery & Progression; the numbers live here.
+
+**The governing design constraint** (product owner, 2026-07-24):
+
+> _"A user should never feel suffocated by the tier they are on. It should feel like the features
+> they have are plentiful, and upgrading to a higher tier just makes sense."_
+
+Every magnitude below is held against that constraint — the free tier is generous by intent, and
+each ceiling exists for anti-spam or shared-resource fairness, not as a toll.
+
+### 16.1 The entitlement matrix (starting dials)
+
+**Individuals** — the freelancer plan _contains_ the client plan, because a freelancer is a
+superset of a client. There is no separate buyer plan to reconcile.
+
+| Lever | Free | Pro (£12.99/mo · £99/yr) |
+| :-- | :-- | :-- |
+| Private draft projects | **Unlimited** | Unlimited |
+| Active public projects | 3 concurrent | 15 concurrent |
+| Published listings (seller) | rung base: 10 → 50 | **2×** the rung base |
+| Weekly proposals | 50 + rung bonus | 150 + rung bonus |
+| Proposal buffer | 3 per 10h | 5 per 10h |
+| Teams owned | 3 | 6 |
+| Businesses owned | 1 | 3 |
+| Teams / businesses **joined** | **Uncapped** | Uncapped |
+| Stored assets (`storage_megabytes`) | **25 GiB** (25 600) | **150 GiB** (153 600) |
+| Plan's Promoted placement, full analytics | — | ✅ |
+
+**Entities** — attached to the team/business itself, not to its owner.
+
+| Lever | Team Free | Pro Team (£29/mo · £280/yr) | | Lever | Business Free | Business Pro (£39/mo · £380/yr) |
+| :-- | :-- | :-- | --- | :-- | :-- | :-- |
+| Members / seats | 3 | 10 included, then £3.50/seat/mo | | Concurrent public projects | 3 | 25 |
+| Concurrent public projects | 2 | 15 | | Managers (admins + `manage_projects` holders) | 2 | 10 included, then £4.00/manager/mo |
+| Proposal pool | 50/wk shared | 150/wk dedicated | | Pooled wallet | basic (KYB to operate) | full + caps |
+| Stored assets | 25 GiB | **500 GiB** | | Stored assets | 25 GiB | **500 GiB** |
+| Advanced vault splits | — | ✅ | | Intervaled invoicing | — | ✅ |
+| Plan's Promoted placement | — | ✅ | | Departments | 0 | 5 |
+
+**Standing earns Promoted placements beside the plan's slot**, on every plan, Free included (§16.3,
+§16.7; Decision #764). No plan changes the stage commission, the product commission or the client's
+service fee (§1.1, §1.2).
+
+**Advanced vault splits** are the Finder's Fee and Benevolent Dictator templates (Decision #226 (d)).
+They are enforced from day one, with no switch: `finance.save_split_rule` refuses a team whose plan
+lacks the template's `split_template_<type>` flag (§5).
+
+**Business Pro gates** (Decision #230 (e)): monthly intervaled invoicing
+(`intervaled_invoicing`) and the full pooled wallet (`pooled_wallet_full`: per-member caps, an
+approval threshold) refuse a Business without Business Pro while the switch over them —
+`security.platform_params.business_plan_gates_enforced` — is on; off, nothing is refused. Each
+environment sets its own, and a missing row reads as on. **The switch is seeded on** since
+`/pricing` sells Business Pro (Decision #472; SBP S4, `86c9048c`); an environment that sells no plan
+sets it off. It is not one of the fail-open family in §16.2, and the split templates above stay
+enforced. The manager cap (`business_managers`)
+counts admins plus every member whose role or own grant may manage projects, and the pending
+invitations that offer such a role (Decision #230 (b)); a downgrade removes nobody, it refuses the
+next manager. Business Free allows 2; Business Pro includes 10 and bills each further manager at
+£4.00 a month (Decision #252, ruling S2). Clearing a cap or a threshold, and returning to
+per-transaction invoicing, are never refused. Each refusal is `PK402` naming the entitlement, which
+the console answers with an upgrade notice (`database/finance/Functions.md` § Business plan gates).
+The ownership cap (`businesses_owned`: 1 Free / 3 Pro, Decision #230 (f)) is a personal-plan limit,
+always enforced when a Business is created — no switch governs it (`org.create_workspace`,
+`55000 plan:`).
+
+A team must hold **≥ 2 members** before it may send proposals.
+
+**Seeded** (Decision #252, ruling S2; SBP S2): Team Free caps 3 seats and draws on a 50/wk team pool;
+Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
+(`finance.plans.included_seats`). A seat or manager past the included number is never capped, only
+billed: the seats held when the plan was bought are billed with it, and a job keeps the billed count
+in step every 5 minutes (SBP S4, `581d193a`; #618 (4)) — the owner's choice over a cap (Decision #252 flag (a), ruled
+2026-11-30). S4 bills each seat past `included_seats` at `per_seat_cents`.
+
+**Agency and Enterprise** — two plans with one price (Decision #252, ruling S2): **£89/mo** base
+with 15 seats included, then **£6.00 per seat a month**; annual by custom contract.
+
+| Lever | Agency (`team_agency`, a team plan) | Enterprise (`enterprise`) |
+| :-- | :-- | :-- |
+| Seats | 15 included, then £6.00/seat/mo | 15 included, then £6.00/seat/mo |
+| Concurrent public projects | Unlimited | Unlimited |
+| Proposal pool | 300/wk + 18 per 10h — finite, never seat-scaled (S3) | — (a buyer) |
+| Stored assets | 2 000 GiB (2 048 000 MiB) | 2 000 GiB (2 048 000 MiB) |
+| Departments | — (a team has none) | Unlimited, with nested businesses |
+| SSO | — | SAML first — **Planned**, hidden (#336, ruling S7) |
+| Audit-log retention | 730 days | 730 days |
+| Custom treasury export | ✅ (`custom_treasury_export`, else 402 — ruling S4) | — |
+| API access | **Planned** | **Planned** |
+| Account manager | Dedicated | Dedicated |
+| Stage commission | 12%, 10%, then 8% per client (§1.1), as on every plan; a flat rate only by contract (§16.4) | Its sellers pay 12%, 10%, then 8% (§1.1); a flat rate only by contract (§16.4) |
+| Client service fee | 3.5%, at most £50 a stage, paid by its clients | 3.5%, at most £50 a stage |
+
+Enterprise keeps consolidated cross-department invoicing. **Seeded** (SBP S2): the `team_agency`
+row and its entitlements, and Enterprise at £89 + £6.00 a seat with 2 048 000 MiB of storage, both
+with uncapped seats and no annual price row (annual is a contract); probe `agency_plan.sql`.
+
+**Uncapped joining is deliberate.** Owning entities is metered; _joining_ them is not. Joining is
+the viral motion of the platform, and capping it would suppress exactly the behaviour that grows
+supply.
+
+### 16.2 Proposal allowances (distribution, not a paywall)
+
+- **Weekly allowance** — 50 (Free) / 150 (Pro), plus the earned rung bonus (up to +40). Both
+  figures are chosen to be comfortably above real usage: 50 is enough for a freelancer to thrive
+  without ever subscribing, and most will not spend it.
+- **The buffer** — a rolling drip of 3 (Free) / 5 (Pro) proposals returned every 10 hours, capped
+  at `proposal_buffer_hold_multiple` × the drip. A spend needs **both** weekly headroom and a
+  buffer token, so a week's allowance can never be dumped into one hour of spam.
+- **Team pools** (Decision #252, rulings S2, S3): Team Free draws on a **50/wk shared** team pool,
+  Pro Team on a **150/wk** dedicated pool, and Agency on **300/wk** with a buffer of **18 per 10h**
+  (`proposal_buffer_per_10h`) — finite, and never scaled by seats. A team's application spends the
+  team's own pool, never a member's (`projects.fn_meter_application_allowance`); the pools are
+  seeded (SBP S2).
+- **Withdrawing a proposal refunds the unit.** Selectivity should never be punished twice.
+- **Never sold à la carte.** A paid tier _raises_ the ceiling; it never removes it. The moment deep
+  pockets can buy raw proposal volume, the anti-spam promise — the entire point of the mechanism
+  — is broken, and the platform has rebuilt Upwork Connects.
+
+**Enforcement is fail-open until tuned.** `security.platform_params.proposal_allowance_enforced` and
+`footprint_caps_enforced` both default to `false`: the caps are **metered** from day one but refuse
+nothing until a human flips them. Every magnitude on this page is a dial to be re-fitted against
+`analytics.events` (`allowance.*`, `entitlement.denied`) — see
+`documentation/database/analytics/`.
+
+### 16.3 The Standing ladder (earned, never purchasable)
+
+Standing is the discretised rung of the Reliability Index ($R_i$) — see `PRODUCT_SPEC.md`
+§Reputation & Discovery. Two paths up the same mountain: **earn it** (rung) or **accelerate it**
+(Pro), and they stack.
+
+| Rung | Min score | Min stages | Free listings | Proposal bonus | Discovery weight | Days to clear after the client's Approve | Earned placements a quarter |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| **L1 New** | 0 | 0 | 10 | — | 1.00× | 7 | 0 |
+| **L2 Established** | 55 | 5 | 15 | +10 | 1.05× | 7 | 0 |
+| **L3 Trusted** | 70 | 20 | 20 | +20 | 1.10× | 5 | 1 |
+| **L4 Expert** | 82 | 50 | 30 | +30 | 1.15× | 4 | 2 |
+| **L5 Elite** | 92 | 120 | 50 | +40 | 1.20× | 3 | 3 |
+
+**A rung changes no price** (Decision #764). The commission taper ended: products pay 8% at every rung
+(§1.2), and the stage commission falls only with what one client has paid one seller (§1.1). What a rung
+earns is more listings and proposals, discovery weight, faster clearing of stages the client approved
+themselves (§7), and Promoted placements each calendar quarter (§16.7).
+
+Pro **doubles the listing column at every rung** — it multiplies what was earned rather than
+replacing it, so a high-rung free user feels rewarded and Pro reads as an accelerant, not a gate.
+
+**Score inputs** (all client-valued; every weight is a `security.platform_params` dial, below, and
+each term's points are exposed in `org.entity_standing.components`): stage completion 25 · on-time
+delivery 25 · client reviews 20 (`client_rating_avg / 5`: the Bayesian mean of the subject's revealed
+client reviews, §16.7's prior of 5 reviews at the provider-track mean, 0 until the first; the peer
+track is reserved and not scored, Decision #489) · dispute-free rate 15 (0 until the first escrow) ·
+$W_i$ reliability 10 · tenure 5 · estimate accuracy 0 · load resilience 0, minus active
+`security.penalties` severity. A term's points are its weight's share of all the weights, times 100,
+times its 0–1 figure: while the weights sum to 100 that is the weight itself, and raising one dial
+scales the others down rather than lifting the 100-point ceiling the rung floors assume (owner, #597
+flag (c), Decision #609). A review change recomputes only the subject it rates
+(`org.fn_refresh_standing_reviews`); a perfect record past the minimum history scores 100, over
+Elite's 92. **Never raw earnings and never raw proposal counts** — ranking by spend or by volume is
+the pay-to-win trap this ladder exists to avoid.
+
+**Courtesy-call no-shows** (Decision #343, ruling C6 D7; the weight is Decision #419). A
+presence-verified no-show on a free call is one `security.penalties` row against the absent person.
+Its dials are platform parameters:
+
+| Dial | Value | Meaning |
+| :-- | :-- | :-- |
+| `call_no_show_penalty_points` | 2 points | Taken off the score while the penalty is active |
+| `call_no_show_penalty_days` | 90 days | How long it stays active before it lapses |
+| `call_no_show_pair_window_days` | 30 days | At most one penalty per marker and marked person in this window |
+
+Low on purpose. One mark moves the score by two points, so it costs a rung only to a seller already
+within two points of that rung's floor, and the 30-day window holds any one counterparty to about
+six points a quarter. A paid call's no-show is answered by money (§4), never by Standing.
+
+**Workload-report penalties** (PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting;
+Decision #597 (A)). A lapsed report penalises both sides, and a moderator's bad-faith flag penalises
+the reporter. Each is one `security.penalties` row on the 0–10 scale; its dials are platform
+parameters:
+
+| Dial | Value | Meaning |
+| :-- | :-- | :-- |
+| `client_no_adjust_penalty` | 2 | The client who lets the window lapse, on trust |
+| `reporter_no_response_penalty` | 1 | The reporter on the same lapse, on trust (Standing; Decision #629) |
+| `freelancer_bad_faith_penalty` | 3 | A moderator's bad-faith flag, on the reporter's rank (PROJECTS EX4) |
+| `workload_report_penalty_days` | 90 days | How long each stays active before it lapses |
+
+A trust penalty reaches the subject's Standing when it holds one; a rank penalty (the bad-faith flag)
+reaches only the discovery rank, through its profile's cached severity (Decision #629). A business client holds no Standing, so its trust penalty is recorded and
+read by nothing yet (Decision #597 flag (a)).
+
+**Delivery efficiency** (Decision #338, ruling P4; ruled #597 (B), (C); built #609). Three terms
+measure how efficiently a provider delivers, each from their settled tickets:
+
+- **On-time delivery** (deadline adherence; the on-time input above, not a twin): a delivered
+  ticket's first sent submission on or before its deadline (its own due date, else its stage's),
+  over the delivered tickets that had one. A ticket with no deadline counts neither way.
+- **Estimate accuracy**: the freelancer's optional date at claim against the first sent submission,
+  1 − min(1, |delivered − estimated| ÷ (estimated − claimed)), averaged. A claim with no estimate
+  counts neither way.
+- **Load resilience**: the median hours per unit of $W_i$ from claim to delivery while they held
+  nothing on another project, divided by the same while they did, capped at 1.
+
+Below the minimum history each term reads the platform median of the providers who have it (the
+baseline), so a newcomer scores mid-field, never zero. The same three, at their weights, are the
+`reliability_efficiency` composite search ranks on (§16.7; on-time alone while the other two weigh
+0). A settled ticket or a completed stage marks its providers, and a sweep every 15 minutes refreshes
+their inputs and recomputes them (`org-refresh-standing`): no money door runs Standing math
+(Decision #489). The dials:
+
+| Dial | Value | Meaning |
+| :-- | :-- | :-- |
+| `standing_weight_completion` | 25 | Stage completion |
+| `standing_weight_on_time` | 25 | On-time delivery (deadline adherence) |
+| `standing_weight_reviews` | 20 | Client reviews |
+| `standing_weight_dispute_free` | 15 | Dispute-free rate |
+| `standing_weight_workload` | 10 | $W_i$ reliability |
+| `standing_weight_tenure` | 5 | Tenure, full at a year |
+| `standing_weight_estimate_accuracy` | 0 | Estimate accuracy, until the owner raises it |
+| `standing_weight_load_resilience` | 0 | Load resilience, until the owner raises it |
+| `standing_min_delivery_history` | 5 | Delivered tickets before the efficiency terms read a provider's own |
+| `standing_efficiency_baseline` | 0.5 | The baseline while no provider has the minimum history |
+
+$W_i$ itself stays a ticket's load, takes no CREATE-category weight, and is never this score.
+
+The `min_stages` column is a volume floor: a flawless single engagement must not vault a subject to
+the top of the ladder.
+
+### 16.4 The stage commission and where it may flex
+
+The stage commission (§1.1) falls only with what one client has already released to one seller. It does
+**not** depend on Standing and is **not** bundled into any plan. The
+one sanctioned exception (owner decision, 2026-07-24; Decision #252, ruling S2; kept by Decision #764)
+is a **volume contract** — an Enterprise, Agency or Business commitment — recorded as an explicit,
+admin-approved, time-boxed `finance.negotiated_rates` row with its `minimum_volume_cents` commitment and
+`contract_ref`. It is one flat rate that replaces the brackets **and** the £1 minimum for that payer. It
+is agreed by contract, never bought with a plan: `/pricing` says "volume terms on
+request", never that a plan lowers the fee. `finance.fn_fee_terms` resolves the terms a release is
+charged by: the payer's contract, else `platform_fee_tiers` in the escrow's currency, else
+`platform_fee_bp` flat for a currency it does not list. `finance.fn_effective_platform_fee_bp` gives the
+one headline rate (the contract's, else the first bracket's 12%) that an order is stamped with; with
+neither set it refuses (`platform_fee_not_configured`) rather than charge no fee (audits/finance.md S4).
+
+**What an Agency's contract covers** (Decision #252, ruled 2026-10-31). A contract on the stage
+commission is always the payer's (below), so an Agency — a team, and so a payee — has none of its own.
+Its contract sets the marketplace commission on its own product sales instead (§1.2; read by
+`finance.fn_effective_commission_bp` before the published 8%), and its payer fee when it buys.
+Decision #187 is unchanged, and a buyer's contract never changes what an unrelated seller pays. A
+team funds no escrow today (an escrow's payer is a business or a person), so its payer fee is only
+stamped on the orders it places.
+
+Keeping the flex in a contract table rather than a plan entitlement means the fee can never drift
+downward as a silent side effect of someone upgrading a subscription.
+
+**Whose terms, and how they round (Decisions #187, #764).** The terms are the **payer's** (their contract,
+else the published brackets), the position in the brackets is the **pair's**, and the seller pays. A
+product sale pays the seller's
+commission instead (§1.2; Decision #337, ruling M1 scopes #187 to escrow fees), recorded on its
+order line. Every fee
+is computed in integer minor units and **truncated**, never rounded: `fee = ⌊amount × bp / 10000⌋`. 12% of
+£10.50 is £1.26. 10% of £10.55 is £1.05, never £1.06. 8% of £40.99 is £3.27, never £3.28. A share over two
+brackets adds both parts before it truncates once. One function in each layer holds the rule
+(`finance.fn_stage_fee_minor`, `stageFeeFor`). A preview prices a release from where the pair stands now,
+so it is the fee charged unless the pair's total moves first.
+
+### 16.5 What the platform deliberately does not do
+
+- **No pay-to-win rank.** Pro accelerates capacity, never reputation. If clients suspect a rung can
+  be bought, the signal collapses and the ladder is worthless to everyone.
+- **No public earnings leaderboards.** They trigger race-to-the-bottom pricing and reward spam.
+- **No vanity points** detached from something a client independently values.
+- **No login or attendance streaks.** Streaks celebrate delivered quality (on-time delivery, fast
+  response, dispute-free runs), never presence. Guilt mechanics are hostile to freelancer wellbeing
+  and attract the wrong behaviour.
+- **No metering of execution capacity.** Ever. See §1.1.
+- **No telling a client how much they have paid a seller, or where they stand in the brackets.** A pair's
+  released total (`finance.client_seller_totals`) sets the seller's commission, so it is the **seller's**
+  figure: the person, or the team's active members, read it, and no one else does, the client and the
+  public included (Decision #764). Two exceptions: an operator, and the two parties of a ticket dispute,
+  whose offer preview must price the split.
+
+### 16.6 Storage (the asset-management footprint lever)
+
+Schema: `finance.plan_entitlements` key **`storage_megabytes`** (seeded in
+`00005030_seed_billing_plans_entitlements.sql`), metered by `files.storage_usage`, gated by
+`files.fn_check_storage_quota`. Docs: `documentation/database/files/`.
+
+Stored bytes are the **third footprint lever**, alongside published listings and active public
+projects. It is a footprint, not a capability: it caps how much of a **shared, genuinely metered
+resource** one tenant occupies, which is the only category of thing this platform prices. It is
+**never** execution capacity (§1.1) and it can **never** buy reputation (§16.5).
+
+#### The ladder
+
+| Plan | Limit (MiB) | Human | Rationale |
+| :-- | --: | :-- | :-- |
+| `individual_free` | 25 600 | 25 GiB | Generous by intent — a freelancer's whole working library for years. |
+| `individual_pro` | 153 600 | 150 GiB | **6×** Free. Raises the ceiling; never removes it. |
+| `team_free` | 25 600 | 25 GiB | The team vault gets its **own** 25 GiB — see the metering rule below. |
+| `team_pro` | 512 000 | 500 GiB | Shared production assets: video, source files, delivery archives. |
+| `business_free` | 25 600 | 25 GiB | The business pool gets its own 25 GiB, metered against the business. |
+| `business_pro` | 512 000 | 500 GiB | Matches Pro Team — a buyer accumulates briefs and deliverables comparably. |
+| `team_agency` | 2 048 000 | 2 000 GiB | 4× Pro Team: an agency's shared production archive (Decision #252, ruling S2, 2026-11-27; seeded, SBP S2). |
+| `enterprise_free` | 25 600 | 25 GiB | Draft tier: enough to configure and evaluate. |
+| `enterprise` | 2 048 000 | 2 000 GiB | Agency's figure: two plans with one price keep one footprint (Decision #252, ruling S2, 2026-11-27; seeded, SBP S2). |
+
+#### Five rules that make those numbers mean something
+
+1. **Storage is metered per PRINCIPAL, not per person.** A user's personal library, each of their
+   teams, and each of their businesses hold **separate** allowances against their **own** plans. So a
+   freelancer on Free who belongs to three Pro teams has 25 GiB of their own and 500 GiB in each team
+   vault — and none of it borrows from the others. This is the same "ownership ≠ power" split that
+   governs seats: joining is uncapped, and each entity pays for its own muscle.
+2. **Only bytes WE store count.** A mounted Google Drive / Dropbox / S3 / Frame.io file consumes the
+   **provider's** quota, and an attached **link** consumes none at all. A 2 TB connected Drive can
+   therefore sit inside a 25 GiB plan without touching it — the alternative would charge a user twice
+   for storage they already pay someone else for, which is indefensible and would kill the connectors.
+3. **Nothing is hard-deleted, but a deleted asset stops counting.** The rollup sums only
+   `deleted_at IS NULL`, so freeing space is immediate for the user while the row survives for audit
+   and restore (§Nothing is hard-deleted, `PRODUCT_MANAGEMENT.md` §5.4).
+4. **Enforcement is fail-open until tuned** — `security.platform_params.storage_quota_enforced`
+   defaults to **`false`**, exactly like `proposal_allowance_enforced` and `footprint_caps_enforced`.
+   Every figure above is a **dial to be re-fitted against real usage** before anyone is ever refused,
+   and flipping the param starts **rejecting uploads on a live tenant**: a deliberate human decision,
+   never a migration side effect.
+5. **The unit is MEBIBYTES, never bytes** — `plan_entitlements.limit_value` is `integer`, and 25 GB in
+   bytes (26 843 545 600) overflows `int4`. See `documentation/database/finance/Tables.md`.
+
+**Overage is refusal, not a bill.** When enforcement is on, exceeding the cap **rejects the upload**
+with a message naming the ceiling; it never silently charges the wallet. Surprise storage invoices are
+how hosting products lose trust, and this platform's wallet moves **client money into escrow** — the
+one place a surprise platform-initiated debit would be least forgivable.
+
+Storage is deliberately **not sold à la carte**, for the same reason proposals are not (§16.2): the
+moment bytes can be topped up per-gigabyte, the plan ladder stops describing the product and starts
+describing a meter.
+
+### 16.7 Discovery ranking dials
+
+The concrete numbers behind `PRODUCT_SPEC.md` §Reputation & Discovery 2 (Decision #178). The
+COEFFICIENTS live in `search.search_weights` and are tuned live by an admin (`search.fn_set_weight`),
+with no deploy; the thresholds are code constants in `packages/backend/services/explore/ranking.ts`
+and `personalise.ts`.
+
+| Dial | Value |
+| :-- | :-- |
+| Coefficients (seeded) | `review_sentiment` 1.75 · `review_count` 1.00 · `workload` 1.50 · `reliability_efficiency` 1.75 · `discovery_boost` 1.25 · `penalty` 2.50 · `interest_history` 1.25 · `text_relevance` 6.00 (Best match) · `context_affinity` 0.25 (context ranking, at most 1) |
+| Cold-start prior | 5 pseudo-reviews at the track's corpus mean (delivery reviews and client reviews kept apart) |
+| Review volume | Logarithmic, saturating at 50 reviews |
+| Availability | The free share of the Global Intensity Cap; zero at the cap |
+| Discovery Boost | Joined ≤ 90 days **or** still on L1 · nothing claimed against the cap · no active penalty · no rating below 4.0 |
+| Standing multiplier | The rung's discovery weight, §16.3 (1.00× – 1.20×); never applied to a penalty |
+| Trust penalty | Active `discovery_rank` severity, at full strength from 10 |
+| Client trust warning | `client_trust` 2.50 (scope `opportunity`, the `penalty` term's): subtracted from a warned client's project opening, unscaled by Standing (Decision #486 (C)) |
+| Trending | 7-day window · views count 1, saves 2 · at least 3 distinct people per item |
+| New on Projective | Published in the last 30 days |
+| Personal rails | 3 items to show, 12 at most · "Because you viewed" anchors on the last 3 views |
+| Topic affinity | +1 per opening, decaying with a 14-day half-life |
+| Semantic blend | Weight 0.5 · floor 0.30 · relative 0.8 · at most 12 extra results (Decision #339, ruling N4); it re-ranks Best match and Recommended alike |
+| Context ranking | `context_affinity` 0.25 (Decision #585): a signed-in viewer's own context re-ranks their personal rails, Home's sections and Recommended lists, and an Explore browse with no words in the Recommended order, by the semantic blend's position formula (an item without a vector keeps its place) · from 5 interest events in 90 days (click, view, save, hire, apply, message) · each by its event weight, halving every 14 days · never a typed search, a guest or a promoted slot · the viewer's own entities never return |
+| Best match | A typed search's default order: quality score + `text_relevance` × a 0–1 word match, an exact title first. The match: a BM25 (k1 1.2) over title 3 · skills and category 2 · description 1 · seller name 0.5, weighted 50%; title coverage 35%; the words in the order typed 15% (half inside one skill); a word a longer word begins earns ½, a word inside another 0 (Decision #459) |
+| Load and reliability | Decision #338, ruling P4; coefficients ruled #587, built #615: a freelancer's current load ($W_i$, through Availability) and the Reliability Index's efficiency composite (§16.3) each carry a large weight: `workload` 1.50 and `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
+| Promoted placement: the plan's | A subject holding `promoted_placement` (Pro, Pro Team, Agency) runs **1** live flight at a time (Decision #454) · **7 days** from start (`marketplace.fn_promotion_flight`) · on `explore_home` or `explore_results` · stoppable any time · charged **0** |
+| Promoted placement: earned | The seller's Standing rung gives **0 · 0 · 1 · 2 · 3** placements each **calendar quarter**, UTC (`org.standing_levels.earned_placements`, Decision #764) · **1** live at a time, beside the plan's slot, on another listing · **7 days** each (`earned_placement_days`) · the plan's slot is used first · spent when it starts, stopped early or not, and never carried over · a team's listing uses the team's Standing · never sold · the same Promoted label and slot rules, charged **0** |
+| Promoted slot | One per services / products rail, at its head; several live flights for one rail share it, rotating **hourly** · results: drawn only from listings matching the search, first page only · never for a 13–17 viewer |
+
+**What never moves the score:** verification (discovery weight comes from Standing alone, §16.5) and
+any plan or payment. Paid visibility is the labelled "Promoted" slot (§1.4), never rank, and never a
+mark on a listing's organic card. Pro's former `discovery_boost` entitlement is retired, unread
+(Decision #454). Verification does decide one thing, and it is not the score: with a verified payout
+account it is part of the curated people rails' gate (Discovery Score, below).
+
+**Client Trust Score v1** (Decision #486 (B); PRODUCT_SPEC §Reputation 3). One score per client
+party, a person or a business, kept in `reviews.client_trust_scores`.
+
+| Dial | Value |
+| :-- | :-- |
+| Base | (k·m + Σ ratings) / (k + n): n the party's revealed, visible provider reviews, m the client track's corpus mean, k = 5 |
+| Lost disputes | −0.25 for each dispute the party opened and lost (`resolved_release`) in the trailing 12 months, capped at −1.00; a split or refund costs nothing |
+| Ghosting | −0.10 per submission approved by the 14-day ghosting auto-approve (#599, a `ticket_history` `auto_approved` row) on an engagement the party is the client of, capped at −0.50; no window, so every one counts; picked up by the daily recompute (RV2, #644) |
+| Floor | 1.00 |
+| Shown | From 3 reviews; below that the score is hidden |
+| Warning | A shown score below 3.00: the `client_trust` demotion above, and the Informed Consent before a proposal or a hire |
+| Recomputed | On every reveal, edit, withdrawal or hiding of a revealed review, every dispute ruling, and daily |
+
+**Discovery Score** (Decisions #670, #675, rescaled to 0–100 on 2026-12-03; PRODUCT_SPEC §Reputation
+& Discovery 2). One earned 0–100 score per seller, computed by
+`search.fn_compute_freelancer_discovery_score` and
+`search.fn_compute_team_discovery_score`, cached in `search.discovery_readiness` with a daily row in
+`search.discovery_score_history`. It never enters the quality score above; it only decides, with the
+gate, whom the curated people rails may show.
+
+| Dial | Value |
+| :-- | :-- |
+| Scale and tiers | 0–100 · Foundation 0–49 · Emerging 50–74 · Established 75–89 · Top Tier 90–100 (tier keys `foundation` · `emerging` · `established` · `top_tier`) |
+| Phases | Setup 40 in steps · growth 60 in four factors, counted only once setup is complete (every required step, and any one first offer); a finished setup alone is Foundation. The owner meets them as four journey phases (Decision #690): 1 Account · 2 Profile & trust · 3 Go live (setup) · 4 Optimization (growth). A phase never changes what a step earns |
+| Whole points | Every step and signal earns whole points. A count signal worth half a point or less per unit (reviews, stages, skills) rounds **down**, so it is full exactly at the count its title names; a share-based signal (covers, rated services, average, repeat buyers, Standing, delivery, shown work) rounds to the nearest point. Each split that does not divide evenly is named in its row below |
+| Freelancer setup | Phase 1: email & account details 5 (a confirmed email 3 · full name and date of birth 2) · Phase 2: profile 10 (photo · headline · bio · catalogue skills · published working hours, 2 each) · identity 6 (KYC verified) · payout account 6 (a verified payout account; identity and payout together unlock Explore, Decision #690) · Phase 3, the first offers (Decision #689; any one completes setup): a published service 5 · a published digital product 4 · a proposal sent 4 |
+| Team setup | Introduce & publish 5 (headline and story **3** · active and public **2**: five points do not halve) · roster 12 (4 per member through the gate, at most 2 · 4 for two distinct roles; unlocks Explore) · identity 10 (a cover 3 · showcase **3**, round(1.5 × pieces, at most 2): 2 for the first piece, 3 for two · an active payout split 4) · first offer 13 (a published team listing, or a team proposal sent) |
+| Catalogue (20) | Live listings 8 (2 each, at most 4) · shown work 5 (round(5 × pieces ÷ 3), at most 3: 2 · 3 · 5; public portfolio items, or a team's showcase) · covers 4 (the share of live listings with a cover, rounded) · rated services 3 (the share of services with a rating, rounded) |
+| Ratings (18) | Average 9: a Bayesian mean with 3 phantom 4.0★ reviews, 0 at 4.0 rising to full at 4.8, rounded · volume 5 (**1 per two visible reviews, rounded down**: full at 10) · repeat buyers 4 (buyers with released escrow on 2+ projects, full at a 30% share, rounded) |
+| Standing (14) | Standing score 6 (pro rata, rounded; 0 while a trust penalty is active) · delivery 5 (½ on-time rate · ¼ estimate accuracy, or on-time without estimates · ¼ the efficiency composite, rounded; from `standing_min_delivery_history`) · completed stages 3 (**3 × stages ÷ 10, rounded down**, at most 10: 1 at four, 2 at seven, 3 at ten) |
+| Search (8) | Catalogue skills 3 (**1 per two skills, rounded down**: full at 6; a team's members' and listings' together) · available 2 (limited 1; a team's best member) · replying 3 (a 90-day median first reply under 24 h, or no messages yet; **2** under 48 h, half of 3 rounded up; a team's members' median) |
+| Rail bar | The gate passed **and** a score of at least **50** (`discovery_rail_min_score`, a platform param): the Emerging floor, so setup's 40 and ten growth points. Setup alone never reaches the rails |
+| Rails it gates | The Explore Home's "Freelancers to watch out for", its team shelves and the people it recommends from them; never browse, search, the personal rails, Trending or a direct link |
+| Freelancer gate | Identity verified · a verified payout account · availability neither unavailable nor hidden · a public profile |
+| Team gate | Active · public · at least 2 active members through the freelancer gate |
+| Growth actions shown | At most 3: the most points still open first, a signal with nowhere to act never offered |
+| Week's change | The score now minus the latest daily score at least 7 days old (else the earliest before today); history kept 35 days |
+| Freshness | Recomputed by triggers on the facts it reads and swept daily at 03:41 for the time-based ones; the rails read the catalogue cache, so a change shows within its 5-minute lifetime |
+| Never counts | Any plan, entitlement, subscription, wallet balance, payment or promotion: Free and Pro score the same |
+
+### 16.8 Asset protection (Decision #393)
+
+**Not built yet, and these are proposed starting dials, not ruled figures** (ruling B2,
+`architecture/anti-piracy.md` §13). The owner's rule is that automated crawling and leak detection belong
+to premium seller plans. No plan carries that name, so this maps it onto the plans sellers already
+hold. A product is owned by a person or a team (`catalogue.products.owner_user_id` /
+`owner_team_id`), so the plan that counts is the team's when a team owns it, otherwise the person's.
+Business Pro and Enterprise are buyer plans and carry none of this.
+
+| Lever | Free · Team Free | Pro | Pro Team | Agency |
+| :-- | :-- | :-- | :-- | :-- |
+| Private originals, proxied delivery, upload scanning | ✅ | ✅ | ✅ | ✅ |
+| Fingerprinting, creator controls, preview and diff | ✅ | ✅ | ✅ | ✅ |
+| Automated leak monitoring (`leak_monitoring`) | — | ✅ | ✅ | ✅ |
+| Monitored files (`leak_monitored_files`) | — | 50 | 250 | 1 000 |
+| Scan interval (`leak_scan_interval_hours`) | — | 168 | 168 | 24 |
+| Takedown packs from a match | — | Uncapped | Uncapped | Uncapped |
+
+**The baseline is universal.** Protecting a seller's file is the marketplace's trust promise, so it
+is never an upsell, in keeping with the design constraint at the head of §16. Only the crawl is
+gated.
+
+**Why this gate fits §16.** Each scan spends paid external search and compute, so it is a shared,
+genuinely metered resource (§16.6). It is not execution capacity (§1.1), and it buys no reputation
+(§16.5). It is not sold à la carte, for the reason in §16.2.
+
+**Enforced from day one.** The fail-open family in §16.2 exists because those caps refuse work
+people already do. This gate sits over a new paid feature, so like `business_plan_gates_enforced` it
+is seeded on. A refusal is `PK402` naming the entitlement. A downgrade pauses scans above the new
+cap, and past matches and open takedown cases stay readable.
+
+**Costs are not passed to sellers.** Rendering and delivery come out of the marketplace commission
+(§1.2). They are not measured yet, and they must be before launch, because a commission of 8%, at least
+£1, on a low-priced product may not cover a large render.
+
+### 16.9 The client's royalty on a project-derived product (Decision #493)
+
+A product minted from a client's grant to sell work made on their project (MARKETPLACE SC7) pays
+the client a royalty on every sale. **Built.**
+
+- **The rate** is the maker's offer, which the client approves or declines and never counters: 0–5000
+  basis points of the seller's net (`catalogue.sale_requests.royalty_bp`; the ceiling is
+  `sale_royalty_max_bp`, 5000, which may only be lowered). It is fixed at the grant.
+- **The cuts, in order** (`finance.place_wallet_order`): the seller's marketplace commission on what
+  was paid (§1.2), floored and at least £1; then the royalty, floored, from what is left; the seller keeps the rest,
+  so the dust of both cuts is the seller's. A platform-funded promo pays the royalty on the same
+  as-if net the seller is credited on, so the platform funds the client's share too (#493 flag (a)).
+- **Where it goes:** the client party's wallet (the person, or the business), as `product_royalty`,
+  through the pending window beside the seller's credit (§7), recorded on the line
+  (`order_lines.royalty_minor`). A cancel or an upheld product dispute takes both back
+  (`finance.fn_refund_product_line`); a report holds both (FBP DB21).
+- **Conservation:** it moves money between two held parties inside one sale, so it adds no term to
+  `finance.v_conservation_identity`.
+- **Erasure:** a person client whose account is erased is paid nothing from then on, and the seller
+  keeps it (#493 (C); §17).
+- A shared-ownership asset carries no royalty. ⚖️ No grant is recorded until counsel has written its
+  licence (`sale_grants_enabled`, off).

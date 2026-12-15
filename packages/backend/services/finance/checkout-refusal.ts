@@ -22,7 +22,7 @@ import { spendGateReason } from "../../core/spend-gate.ts";
  *
  * The earning gate's refusal (`payout_not_ready:`, Decision #196) says who has to act in its HINT
  * ({@link payoutNotReadyBlocker}): a seller who can't be paid yet is `seller_unavailable`, never the
- * buyer's own `verification_required` (FINANCE_AUDIT N12; Decision #337, ruling M4).
+ * buyer's own `verification_required` (audits/finance.md N12; Decision #337, ruling M4).
  * Pure: no I/O, so every mapping is unit-tested.
  */
 
@@ -53,7 +53,7 @@ const NOT_ACTIVE_SQLSTATE = "55000";
 
 // #region PC409 sub-codes
 /**
- * The PC409 refusals whose prefix says what happened, each its own blocker code (FINANCE_AUDIT CO8,
+ * The PC409 refusals whose prefix says what happened, each its own blocker code (audits/finance.md CO8,
  * CO11; DB7): `price_changed` — the order's net is not the total the buyer was shown
  * (`place_wallet_order`'s `p_expected_minor`); `promo_exhausted` — the code reached its redemption cap
  * while they paid; `promo_already_used` — this account has already used the code as often as it allows

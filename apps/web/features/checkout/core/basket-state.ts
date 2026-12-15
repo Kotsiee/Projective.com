@@ -315,7 +315,7 @@ export function resetAttempt(): void {
  * Only a refusal does: `succeeded` / `pending` / `requires_action` are the states where a repeat would
  * be real money, and a replay — the order this key already placed, or this key's own card payment
  * handed back — always answers as one of them. And not every refusal: `payment_in_progress` says another
- * live card payment already pays for these lines (FINANCE_AUDIT CO11), and a fresh key would start a
+ * live card payment already pays for these lines (audits/finance.md CO11), and a fresh key would start a
  * second charge for them, so the attempt keeps its key until that payment ends. Any other refusal moved
  * no money, and replaying it forever would leave "try again" unable to try anything.
  */

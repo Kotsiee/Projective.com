@@ -1,5 +1,5 @@
 -- =============================================================================================
--- Probe: checkout charges exactly the total the buyer saw (FINANCE_BUILD_PROMPTS DB7; audit CO4, CO6,
+-- Probe: checkout charges exactly the total the buyer saw (build-prompts/finance.md DB7; audit CO4, CO6,
 -- CO10, CO11, CO13, CO18).
 --
 --   1. finance.place_wallet_order with p_expected_minor 1p under / over the re-priced net refuses PC409
