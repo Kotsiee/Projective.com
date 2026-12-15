@@ -132,14 +132,17 @@ STEPS:
      budget:landing's gzip figures read about 1% smaller on Node than on Deno for the same bytes
      (the runtimes' CompressionStream deflate differently; RT8 measured it): compare raw bytes
      across runtimes, and re-pin the app baseline on Node.
-  4. Staging cutover by architecture/deployment-runbook.md, with the rollback drill. Production only on the
-     owner's word.
+  4. Staging cutover by architecture/deployment-runbook.md, with the rollback drill: Dockerfile.node's
+     image becomes the one artefact, and rolling back is redeploying the last Deno image's digest.
+     Production only on the owner's word.
   5. Remove Deno: deno.json tasks, deno.lock, the allowlists, the Deno KV adapter
      (core/shared-store-deno-kv.ts and its branch in core/kv.ts, #757), the Deno test path in
      packages/testing (sourceModule's data: URL included), the Deno Worker half of RT7's seam, the Deno.Command half of
      scripts/script-runtime.ts's runCommand (#756 (E)(g)) and core/env.ts's Deno.env read; give
      the package.json scripts serve, check, lint and fmt:check their Node forms first; amend
-     #512 (f).
+     #512 (f). The Node image takes the names: Dockerfile.node becomes Dockerfile, with its build
+     stage on the Node image (npm ci, npm run build, once RT10 gives build its Node form), and
+     deploy/server.node.ts becomes deploy/server.ts.
 
 SAME CHANGE: the root CLAUDE.md (stack line, Key Commands), guardrails, SYSTEM_ARCHITECTURE,
 ROUTING, architecture/deployment-runbook.md; the readiness row RT1 opened flips to ✅.

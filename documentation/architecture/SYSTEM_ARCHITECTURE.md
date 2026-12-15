@@ -326,7 +326,9 @@ them out are [architecture/deployment-runbook.md](deployment-runbook.md); OPS7 e
   digest and promoted from staging to production unchanged. It holds no environment: the host
   receives the env file `deno task deploy:check` passed, through `deno task deploy:spec`. Deno is
   pinned by tag and digest and re-pinned monthly (its security releases end around October 2027,
-  #512 (j)).
+  #512 (j)). Until RT11 cuts over, `Dockerfile.node` builds a second image for RT11's parity run on
+  staging only: the `PAGE_RENDERER=own` build, served by `deploy/server.node.ts` on Node.js 26 with
+  production dependencies only, pinned the same way. Production never runs it before the owner's word.
 - **Liveness is not health.** The platform polls `GET /api/healthz` (`deploy/liveness.ts`,
   answered before the app, touching nothing); the uptime monitor polls OPS5's heartbeat
   `GET /api/ops/health` (§Alerting & health).

@@ -20,8 +20,10 @@ The application relies on a strict set of environment variables. The canonical s
 
 > **Where real values go.** `apps/web/main.ts` loads exactly two files from the repo root —
 > `.env.local` first, then `.env` (`@std/dotenv` `export: true` never overwrites, so the first file
-> and the process environment win). `.env.development` / `.env.production` are **not** loaded by the
-> app. Secrets belong in `.env.local`. **`.env.example` is the only committed env file**: `.env`,
+> and the process environment win). The `own` entry, `apps/web/server.ts`, loads the same two by the
+> same rules through `exportEnvFiles` (`packages/backend/core/env.ts`), which also runs on Node.js,
+> where `@std/dotenv`'s `load` cannot: it calls `Deno`. `.env.development` / `.env.production` are
+> **not** loaded by the app. Secrets belong in `.env.local`. **`.env.example` is the only committed env file**: `.env`,
 > `.env.local`, `.env.development` and `.env.production` are git-ignored and untracked
 > (Decision #125(i)), so a fresh clone starts by copying `.env.example` to `.env.local`. No
 > `deno task`, script or CI job reads a tracked env file. The Supabase CLI resolves `env(...)` in `supabase/config.toml`

@@ -5,7 +5,7 @@
 # the repo's Dockerfile, the Deno image production runs until the runtime cutover (RT11 step 4), so
 # RT11's parity step can run both on staging (documentation/architecture/deployment-runbook.md).
 #
-#   docker build --platform linux/amd64 -f Dockerfile.node -t projective-web-node:<git sha> .
+#   docker build --platform linux/amd64 -f Dockerfile.node -t projective-web:<git sha>-node .
 #
 # One image serves every target: nothing environment-specific is built in. The host injects the env
 # the runbook's `deploy:check` held to its rules; no .env file enters the build context

@@ -199,6 +199,11 @@ with uncommitted edits.
     doctl apps create --spec .env.<target>.app.json --wait
     ```
 
+    **The Node image** (RT11 step 3's parity run; staging only, until RT11 cuts over) is the same
+    commands with `-f Dockerfile.node` and the tag `<sha>-node`, in the same repository, because
+    `deploy:spec` names only `projective-web`. Its boot log holds two warnings from Node and no other:
+    `PERM0002` for `--allow-child-process`, and the experimental `--allow-net`.
+
     `deploy:spec` refuses to write unless `.env.<target>` passes `deploy:check`. Note the app's id
     (`doctl apps list`). Then point DNS at the app: App Platform's Settings → Domains shows the record
     to create for `staging.<domain>` (production: `<domain>` and `www.<domain>`). Production only: if
@@ -330,7 +335,8 @@ roll back to A and forward to B, timing both (OPS7).
 
 **Keep what a rollback needs.** A digest can be redeployed only while the registry still holds it.
 The image measured 3.9 GB unpacked at OPS6 (most of it `node_modules`), so the Basic registry's
-5 GiB holds only a few releases. Keep the live release's tag and the previous one; delete older tags
+5 GiB holds only a few releases; the Node image, with production dependencies only, measured
+1.18 GB. Keep the live release's tag and the previous one; delete older tags
 (`doctl registry repository delete-tag projective-web <sha>`) and then run
 `doctl registry garbage-collection start`. Never delete the live or the previous release's tag.
 

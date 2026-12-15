@@ -122,6 +122,16 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   with a narrower read of its own, §The Public Profile). `scripts/deploy-image.test.ts` holds
   the task and the CMD equal; a new permission changes both, with its reason here. `deno task
   share` keeps `-A`: it runs on a developer's machine, never a hosted target.
+- **The Node image's set (RT11, Decision #756):** `Dockerfile.node` stands beside the Deno image
+  until RT11's cutover and restates the set for Node's permission model: `node --permission
+  --allow-fs-read=/app --allow-net --allow-child-process deploy/server.node.ts`. Read is scoped to
+  the app and the network stays open, for the reasons above. `--allow-child-process` lets the media
+  decoder fork under its narrower read; without it no decoder starts (`decoderSandboxProblem` names
+  the grant). `--allow-env` has no Node twin: Node's model has no environment scope, so the process
+  reads any name, as it does on Deno. The two `--unstable-*` flags are dropped: the shared tier on
+  Node defaults to the in-process store (#757), and the Worker options serve only the decoder's Deno
+  half. There is no write, worker, addon or WASI grant. `scripts/deploy-image.test.ts` holds that
+  CMD to this set.
 - **Runtime-neutral code (Decision #756):** runtime code under `packages/` and `apps/web/` calls
   Web-standard APIs first (`fetch`, `URL`, `crypto.subtle`, streams) and `node:` built-ins second
   (`node:fs`, `node:path`, `node:process`, `node:dns/promises`, `node:tls`), which Deno 2 runs
