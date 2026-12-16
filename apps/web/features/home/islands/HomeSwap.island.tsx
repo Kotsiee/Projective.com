@@ -30,6 +30,8 @@ import "../styles/home-swap.css";
 export interface HomeSwapProps {
 	/** Whether the home is a seller's: which regions the Overview's and Analytics' placeholders draw. */
 	seller: boolean;
+	/** Whether the home is a person's own: their Analytics has one more figure. */
+	person: boolean;
 }
 
 export default function HomeSwap(props: HomeSwapProps): JSX.Element {
@@ -73,7 +75,9 @@ export default function HomeSwap(props: HomeSwapProps): JSX.Element {
 	return (
 		<div ref={rootRef} class="home-swap">
 			<p class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</p>
-			{tab === null ? null : <HomeTabSkeleton tab={tab} seller={props.seller} />}
+			{tab === null
+				? null
+				: <HomeTabSkeleton tab={tab} seller={props.seller} person={props.person} />}
 		</div>
 	);
 }

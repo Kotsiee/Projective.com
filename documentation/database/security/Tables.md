@@ -77,7 +77,7 @@ deletes one. Active `trust_score` rows are the Standing penalty term, the only o
 active `discovery_rank` rows the discovery cache; the AFTER trigger in `00001800`
 (`security.fn_recalc_penalty_aggregates`) keeps both on every write (T&S R5, Decision #629). A subject reads its own rows
 and an operator reads all (`"View own penalties"`, `00002019`; `authenticated` holds SELECT only). Every
-write goes through a definer: the workload report (`projects.fn_charge_workload_penalty`), the courtesy
+write goes through a definer: the courtesy
 no-show (`scheduling.fn_charge_call_no_show`) and the actioned report (`security.fn_issue_content_penalty`,
 T&S R4, Decision #625).
 
@@ -87,7 +87,7 @@ T&S R4, Decision #625).
 | `subject_type` | text          | `freelancer` · `business` · `user` · `team`. A freelancer's penalty is keyed by their user id, as their Standing row is. |
 | `subject_id`   | uuid          | The subject; not an FK (subjects span tables). |
 | `penalty_type` | text          | `discovery_rank` · `trust_score` · `monetary_fee` · `suspension`. |
-| `source_type`  | text          | `workload_report` · `dispute` · `no_show` · `pii_violation` · `manual` · `content_report`. An actioned report writes `pii_violation` for `contact_leakage` and `evasion_fragmentation`, `content_report` for every other reason (Decision #625). |
+| `source_type`  | text          | `dispute` · `no_show` · `pii_violation` · `manual` · `content_report`. An actioned report writes `pii_violation` for `contact_leakage` and `evasion_fragmentation`, `content_report` for every other reason (Decision #625). |
 | `source_id`    | uuid          | What earned it. For `content_report` and `pii_violation`, the `ops.reports` row; `uq_penalties_report` (`00004002`) holds one penalty per report. |
 | `severity`     | numeric(6,2)  | Points off the 0–100 Standing score for `trust_score`; the discovery cache's weight for `discovery_rank`. |
 | `amount_cents` / `currency` | bigint / text | A `monetary_fee`'s amount. |

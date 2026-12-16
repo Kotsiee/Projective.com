@@ -20,7 +20,7 @@ export interface JobRunOptions {
 
 /**
  * ScheduledJobsBackendService — manual runs of the job registry (`ops.scheduled_jobs`, Decision #203),
- * behind `deno task cron:run`. pg_cron runs the same jobs on their schedules; this is the by-hand path
+ * behind `npm run cron:run`. pg_cron runs the same jobs on their schedules; this is the by-hand path
  * for local development and for an environment where pg_cron or pg_net is missing.
  *
  * Service-role only: it reads the registry and calls `ops.run_job`, neither of which a user may reach.

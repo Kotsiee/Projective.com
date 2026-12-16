@@ -147,7 +147,7 @@ BEGIN
      WHERE s.subject_type = 'team' AND p.code = 'team_pro' AND s.state = 'active'
      ORDER BY s.created_at LIMIT 1;
     IF v_team IS NULL OR v_pro_team IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (an unsubscribed active team %, a Pro Team %) — deno task db:reset', v_team, v_pro_team;
+        RAISE EXCEPTION 'FAIL no fixture (an unsubscribed active team %, a Pro Team %) — npm run db:reset', v_team, v_pro_team;
     END IF;
     INSERT INTO probe_ids VALUES ('T', v_team), ('PT', v_pro_team);
     INSERT INTO finance.subscriptions (profile_id, subject_type, subject_id, plan_id, state, billing_interval,
@@ -213,12 +213,12 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM finance.plan_entitlements a
                         WHERE a.plan_id = (pg_temp.plan('team_agency')).id AND a.entitlement_key = e.entitlement_key);
     PERFORM pg_temp.check('2i Agency carries every Pro Team entitlement', v_missing IS NULL, 'missing: ' || v_missing);
-    PERFORM pg_temp.check('2j no capacity or Planned lever is sold on Agency (no workload key exists; no api_access, dedicated_support or negotiated_platform_fee row)',
+    PERFORM pg_temp.check('2j no capacity or Planned lever is sold on Agency (no capacity key exists; no api_access, dedicated_support or negotiated_platform_fee row)',
         (pg_temp.ent('team_agency', 'api_access')).id IS NULL
             AND (pg_temp.ent('team_agency', 'dedicated_support')).id IS NULL
             AND (pg_temp.ent('team_agency', 'negotiated_platform_fee')).id IS NULL
             AND NOT EXISTS (SELECT 1 FROM unnest(enum_range(NULL::finance.entitlement_key)) k
-                             WHERE k::text ~ '(workload|intensity|capacity|standing)'),
+                             WHERE k::text ~ '(capacity|concurren|standing)'),
         'Agency names a lever it must not');
 END $$;
 -- #endregion

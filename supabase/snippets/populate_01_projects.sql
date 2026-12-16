@@ -83,7 +83,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_id FROM org.users_public WHERE username = p_username;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `deno task db:reset`.',
+        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `npm run db:reset`.',
             p_username;
     END IF;
     RETURN v_id;
@@ -305,7 +305,7 @@ CREATE TEMP TABLE IF NOT EXISTS p01_stage (
 ) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS p01_ticket (
     project text, key text, n integer, title text, brief text, status text, priority text,
-    intensity numeric, assignee text, claimed numeric, due text, payment text, tasks text[],
+    assignee text, claimed numeric, due text, payment text, tasks text[],
     o jsonb NOT NULL DEFAULT '{}', PRIMARY KEY (project, key)
 ) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS p01_assign (
@@ -464,8 +464,8 @@ INSERT INTO p01_project (key, title, brief, owner, biz, format, structure, statu
 ('hired-nodue', 'Studio moodboard library',
  'An evolving moodboard library for the studio. No fixed end date; work carries on as references come in.',
  'noor', NULL, 'one_off', 'single_stage', 'active', 'invite_only', 95000, 19, 7, '{}'),
-('hired-workload', 'Warehouse barcode scanner integration',
- 'Wire the handheld scanners into the stock system. The scope turned out larger than the ticket claimed, and a workload report is open.',
+('hired-scope', 'Warehouse barcode scanner integration',
+ 'Wire the handheld scanners into the stock system. The ticket covers the first of three scanner models; the other two still need tickets of their own.',
  'priyaraman', 'b1', 'pipeline', 'standard', 'active', 'invite_only', 700000, 31, 1.3, '{}'),
 ('hired-claimed', 'Conference badge generator',
  'A small tool that turns the attendee export into print-ready badges.',
@@ -575,7 +575,7 @@ INSERT INTO p01_stage (project, n, name, brief, status, price, o) VALUES
 ('biz-done', 2, 'Chart system', 'A chart system for the data pages.', 'paid', 300000, '{"done":150,"milestone":"Accepted and paid"}'),
 ('biz-done', 3, 'Print artwork', 'Final artwork, proofed.', 'paid', 150000, '{"done":115,"milestone":"Accepted and paid"}'),
 ('biz-hiring', 1, 'Field discovery', 'Ride-alongs with six reps and a synthesis of what slows them down.', 'open', 600000, '{"skills":["ux-research"],"capacity":"limited","seats":2,"mode":"manual"}'),
-('biz-hiring', 2, 'iOS and Android build', 'A shared core with native shells.', 'open', 2200000, '{"skills":["react-native","swift","kotlin"],"seat_limit":null,"parallel":true,"mode":"parallel_stream","cap":4}'),
+('biz-hiring', 2, 'iOS and Android build', 'A shared core with native shells.', 'open', 2200000, '{"skills":["react-native","swift","kotlin"],"seat_limit":null,"parallel":true,"mode":"parallel_stream"}'),
 ('biz-hiring', 3, 'QA and rollout', 'Device testing and a staged rollout.', 'assigned', 600000, '{"skills":["typescript"],"seat_limit":1,"mode":"round_robin","trigger":"dependent_on_stage","dep":2,"lag":2}'),
 ('biz-autofund', 1, 'October batch', 'Twelve clips for October.', 'approved', 90000, '{"skills":["motion-design"]}'),
 ('biz-autofund', 2, 'November batch', 'Twelve clips for November.', 'in_progress', 90000, '{"skills":["motion-design"]}'),
@@ -608,8 +608,8 @@ INSERT INTO p01_stage (project, n, name, brief, status, price, o) VALUES
 ('hired-overdue', 1, 'Delivery', 'Migration runs, reconciliation and sign-off.', 'in_progress', 500000, '{"due":-97,"revisions":0,"extra":40000}'),
 ('hired-today', 1, 'Delivery', 'Twelve pages, live tonight.', 'in_progress', 220000, '{"due":"today"}'),
 ('hired-nodue', 1, 'Delivery', 'Collected references, tagged.', 'assigned', 95000, '{"nodue":true}'),
-('hired-workload', 1, 'Scanner driver', 'Handheld scanner integration.', 'in_progress', 280000, '{}'),
-('hired-workload', 2, 'Stock sync', 'Sync counts back to the stock system.', 'open', 420000, '{}'),
+('hired-scope', 1, 'Scanner driver', 'Handheld scanner integration.', 'in_progress', 280000, '{}'),
+('hired-scope', 2, 'Stock sync', 'Sync counts back to the stock system.', 'open', 420000, '{}'),
 ('hired-claimed', 1, 'Delivery', 'The generator and a print test.', 'assigned', 60000, '{}'),
 ('hired-cancelled', 1, 'Artwork', 'Gift-card artwork.', 'cancelled', 140000, '{}'),
 ('hired-hold', 1, 'Delivery', 'Interviews and a recommendation.', 'in_progress', 160000, '{}'),
@@ -655,78 +655,78 @@ SELECT 'many-stages', m.n, m.name, 'Plan, write and schedule this stretch of the
 
 -- #region Spec: tickets
 -- `tasks`: a leading + is done, - is open. `o.stages` is a multi-stage ticket's required run.
-INSERT INTO p01_ticket (project, key, n, title, brief, status, priority, intensity, assignee, claimed, due, payment, tasks, o) VALUES
-('task-unfunded', 't1', 1, 'Translate six onboarding emails', 'All six emails, in both languages, with the glossary.', 'todo', 'normal', 1, NULL, NULL, NULL, 'needs_funding', ARRAY['-Draft Arabic', '-Draft French', '-Glossary'], '{}'),
-('oneoff-master', 't1', 1, 'Summit keynote', 'The master ticket for the keynote, carried through outline, storyboard and final deck.', 'backlog', 'high', 1, NULL, NULL, NULL, 'unpaid', ARRAY['-Agree the argument'], '{"stages":[1,2,3]}'),
-('oneoff-flat-hold', 't1', 1, 'Menu boards and vinyls', 'Artwork for four boards and two window vinyls.', 'todo', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY['-Confirm sizes with the landlord'], '{}'),
-('pipeline-flat-hourly', 't1', 1, 'Issue 41', 'The next issue, from research to send.', 'todo', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY['-Pick the lead story'], '{}'),
-('pipeline-flat-hourly', 't2', 1, 'Issue 42', 'Placeholder for the following issue.', 'backlog', 'low', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('pipeline-flat-hourly', 't3', 1, 'Sponsor spotlight', 'Dropped when the sponsor pulled out.', 'cancelled', 'low', 0.25, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('many-stages', 't1', 1, 'Editorial themes for the year', 'Twelve themes agreed with the clinical leads.', 'backlog', 'urgent', 2, NULL, NULL, NULL, 'unpaid', ARRAY['-Workshop with clinical leads'], '{}'),
-('own-cancelled', 't1', 1, 'Costed layout', 'Layout and costings.', 'cancelled', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('personal-planner', 't1', 1, 'Rewrite the checkout case study', 'Lead with the outcome.', 'in_progress', 'high', 0.5, 'me', 6, NULL, 'unpaid', ARRAY['+Outline', '-First draft'], '{}'),
-('personal-planner', 't2', 2, 'Book a photographer', 'Half a day is enough.', 'todo', 'normal', 0.25, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('personal-planner', 't3', 1, 'Collect old screenshots', 'From the archive drive.', 'completed', 'low', 0.25, 'me', 20, NULL, 'unpaid', ARRAY['+Find the drive', '+Sort by project'], '{}'),
-('personal-task', 't1', 1, 'Send the renewal form', 'Before the policy lapses.', 'todo', 'high', 0.25, NULL, NULL, NULL, 'unpaid', ARRAY['-Fill in turnover'], '{}'),
-('biz-rollout', 't1', 1, 'Seasonal key visual', 'Hero artwork with type lockup and a motion sting.', 'completed', 'high', 1, 'renkoda', 56, NULL, 'released', ARRAY['+Three routes', '+Chosen route to final'], '{}'),
-('biz-rollout', 't2', 2, 'Shelf-talkers and wobblers', 'Print-ready templates for the retail partners.', 'in_progress', 'normal', 1, 'juno', 12, '9', 'escrow_funded', ARRAY['+Template master', '-Partner variants', '-Print proofs'], '{}'),
-('biz-rollout', 't3', 3, 'Campaign copy for nine SKUs', 'Headlines, shelf copy and alt text.', 'in_review', 'normal', 0.5, 'lenamueller', 19, '-2', 'escrow_funded', ARRAY['+Headlines', '+Shelf copy'], '{}'),
-('biz-rollout', 't4', 4, 'Six-email seasonal sequence', 'Build and test the sequence.', 'todo', 'normal', 1, NULL, NULL, NULL, 'needs_funding', ARRAY['-Draft the arc'], '{}'),
-('biz-rollout', 't5', 5, 'Four-week results readout', 'A short readout with what to change next year.', 'backlog', 'low', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('biz-paused', 't1', 1, 'Audit the account area', 'Screen reader and keyboard testing.', 'in_progress', 'normal', 1, 'tomaszwojcik', 30, NULL, 'escrow_funded', ARRAY['+Test plan', '-Account area'], '{}'),
-('biz-paused', 't2', 2, 'Prioritised fix list', 'Waiting for the audit.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('biz-done', 't1', 1, 'Report structure', 'The narrative and page plan.', 'completed', 'normal', 1, 'renkoda', 225, NULL, 'released', ARRAY['+Page plan'], '{}'),
-('biz-done', 't2', 2, 'Chart system', 'Twelve chart templates.', 'completed', 'normal', 1, 'renkoda', 188, NULL, 'released', ARRAY['+Chart templates'], '{}'),
-('biz-done', 't3', 3, 'Print artwork', 'Final proofed artwork.', 'completed', 'normal', 1, 'renkoda', 148, NULL, 'released', ARRAY['+Proofs signed off'], '{}'),
-('biz-hiring', 't1', 1, 'Six ride-alongs', 'Plan and run the ride-alongs.', 'backlog', 'high', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('biz-hiring', 't2', 2, 'Shared core', 'Auth, sync and offline storage.', 'backlog', 'high', 2, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('biz-hiring', 't3', 3, 'Device test matrix', 'Agree the device list.', 'todo', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY['-List supported devices'], '{}'),
-('biz-autofund', 't1', 1, 'October clips', 'Twelve clips, captioned.', 'in_review', 'normal', 0.5, 'chloewinters', 21, NULL, 'escrow_funded', ARRAY['+Scripts', '+Edits'], '{}'),
-('biz-autofund', 't2', 2, 'November clips', 'Twelve clips, captioned.', 'in_progress', 'normal', 0.5, 'chloewinters', 5, NULL, 'escrow_funded', ARRAY['+Scripts', '-Edits'], '{}'),
-('biz-autofund', 't3', 3, 'December clips', 'Queued; funds when it reaches the top.', 'todo', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('biz-nda', 't1', 1, 'Redaction pass', 'Redact personal data and log every change.', 'todo', 'urgent', 1, NULL, NULL, NULL, 'needs_funding', ARRAY['-Agree the redaction rules'], '{}'),
-('biz-nda-doc', 't1', 1, 'Forty contract summaries', 'Summaries in the agreed template.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('team-active', 't1', 1, 'Case-study layout', 'The master ticket for the refresh.', 'todo', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY['-Pick three case studies'], '{"stages":[1,2]}'),
-('team-internal', 't1', 1, 'Master deck', 'Six layouts and speaker notes.', 'todo', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('ent-rollout', 't1', 1, 'Token inventory', 'Inventory tokens by subsidiary.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('hired-progress', 't1', 1, 'Checkout flows and prototype', 'Annotated flows and a clickable prototype.', 'completed', 'high', 1, 'me', 72, NULL, 'released', ARRAY['+Flows', '+Prototype', '+Usability round'], '{}'),
-('hired-progress', 't2', 2, 'Checkout build behind a flag', 'Build the new checkout and wire it to the flag.', 'in_progress', 'high', 1, 'me', 16, '6', 'escrow_funded', ARRAY['+Cart summary', '+Payment step', '-Error states', '-Analytics events'], '{}'),
-('hired-progress', 't3', 3, 'Rollout plan', 'Define the guardrail metrics.', 'backlog', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('hired-review', 't1', 1, 'Microsite content and design', 'Copy and layouts for five pages.', 'in_review', 'normal', 1, 'me', 13, '3', 'escrow_funded', ARRAY['+Copy', '+Layouts'], '{"stages":[1,2]}'),
-('hired-revisions', 't1', 1, 'Sitemap and journeys', 'The new sitemap.', 'completed', 'normal', 1, 'me', 46, NULL, 'released', ARRAY['+Sitemap'], '{}'),
-('hired-revisions', 't2', 2, 'Visual language', 'Type, colour and data display.', 'in_progress', 'high', 1, 'me', 26, '4', 'escrow_funded', ARRAY['+Type scale', '+Colour', '-Data display'], '{}'),
-('hired-paid-round', 't1', 1, 'Kiosk component library', 'Touch-first components.', 'in_review', 'normal', 0.5, 'me', 17, NULL, 'escrow_funded', ARRAY['+Buttons', '+Forms', '+Basket'], '{}'),
-('hired-closed', 't1', 1, 'Dispatcher research', 'Shadowing and findings.', 'completed', 'normal', 1, 'me', 188, NULL, 'released', ARRAY['+Shadowing', '+Findings'], '{}'),
-('hired-closed', 't2', 2, 'Scheduling board', 'The live scheduling board.', 'completed', 'high', 2, 'me', 165, NULL, 'released', ARRAY['+Board', '+Conflict alerts'], '{}'),
-('hired-closed', 't3', 3, 'Runbook and training', 'Runbook and one session.', 'completed', 'normal', 0.5, 'me', 104, NULL, 'released', ARRAY['+Runbook', '+Training'], '{}'),
-('hired-removed', 't1', 1, 'Modular template system', 'Back in the pool after the target left this stage.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'partially_released', ARRAY['+Header module', '-Footer module'], '{}'),
-('hired-removed', 't2', 2, 'Render tests', 'Waiting on the template system.', 'todo', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('hired-chain', 't1', 2, 'Recipe series', 'The master ticket, now in the shoot and edit.', 'in_progress', 'normal', 0.5, 'me', 34, NULL, 'escrow_funded', ARRAY['+Recipes', '+Shot lists', '-Six films'], '{"stages":[1,2]}'),
-('hired-overdue', 't1', 1, 'Full migration and reconciliation', 'Migrate, reconcile and sign off.', 'in_progress', 'urgent', 0.5, 'me', 150, '-97', 'escrow_funded', ARRAY['+Mapping', '+Trial run', '-Reconciliation', '-Sign-off'], '{}'),
-('hired-today', 't1', 1, 'Twelve landing pages', 'All twelve pages live before the campaign.', 'in_progress', 'urgent', 1, 'me', 9, 'today', 'escrow_funded', ARRAY['+Template', '+Nine pages', '-Final three'], '{}'),
-('hired-nodue', 't1', 1, 'Tag the references', 'Open-ended; no due date.', 'todo', 'low', 0.5, NULL, NULL, NULL, 'needs_funding', ARRAY[]::text[], '{}'),
-('hired-workload', 't1', 1, 'Scanner driver integration', 'The ticket said one model; the warehouse runs three.', 'in_progress', 'high', 1, 'me', 11, NULL, 'escrow_funded', ARRAY['+First model', '-Second model', '-Third model'], '{}'),
-('hired-workload', 't2', 2, 'Stock sync', 'Depends on the scanners.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('hired-claimed', 't1', 1, 'Badge generator', 'Export to print-ready badges.', 'claimed', 'normal', 0.5, 'me', 0.1, NULL, 'escrow_funded', ARRAY['-Parse the export', '-Print test'], '{}'),
-('hired-cancelled', 't1', 1, 'Gift-card artwork', 'Cancelled before work started.', 'cancelled', 'normal', 0.5, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('hired-hold', 't1', 1, 'Pricing interviews', 'Twelve interviews; paused after seven.', 'in_progress', 'normal', 0.5, 'me', 25, NULL, 'escrow_funded', ARRAY['+Recruit', '-Finish interviews'], '{}'),
-('hired-archived', 't1', 1, 'Concept routes', 'Never started.', 'cancelled', 'low', 0.25, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('seat-active', 't1', 1, 'Carrier event model', 'Normalise the carrier feeds.', 'completed', 'high', 1, 'me', 96, NULL, 'released', ARRAY['+Feeds', '+Model'], '{}'),
-('seat-active', 't2', 2, 'Live depot board', 'The control-tower board.', 'in_progress', 'high', 0.5, 'me', 18, NULL, 'escrow_funded', ARRAY['+Depot tiles', '-Alerts'], '{"price":400000}'),
-('seat-active', 't3', 2, 'Carrier latency alerts', 'Alerting for late feeds.', 'claimed', 'normal', 1, 'aikotanaka', 0.3, NULL, 'escrow_funded', ARRAY[]::text[], '{"price":300000}'),
-('seat-own-team', 't1', 1, 'Treatment and script', 'Treatment and a shooting script.', 'completed', 'normal', 1, 'juno', 62, NULL, 'released', ARRAY['+Treatment', '+Script'], '{}'),
-('seat-own-team', 't2', 2, 'Edit and grade', 'Final edit and grade.', 'in_review', 'normal', 1, 'juno', 28, NULL, 'escrow_funded', ARRAY['+Edit', '+Grade'], '{}'),
-('role-admin', 't1', 1, 'Business cards', 'Two card designs.', 'todo', 'normal', 1, NULL, NULL, NULL, 'needs_funding', ARRAY['-Concept'], '{}'),
-('role-admin', 't2', 2, 'Booklet outline', 'Outline the sixteen pages.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('role-manager', 't1', 1, 'Subscription tiers', 'Offer page and tiers.', 'todo', 'high', 1, NULL, NULL, NULL, 'needs_funding', ARRAY[]::text[], '{}'),
-('role-manager', 't2', 2, 'Packaging inserts', 'Inserts for the first shipments.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('role-member', 't1', 1, 'Draft the quarter''s goals', 'First pass at the goals.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('prospect-invite', 't1', 1, 'Disclosure structure', 'Agree the disclosure structure.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('prospect-declined', 't1', 1, 'Stand concept', 'Stand concept.', 'todo', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('prospect-apps', 't1', 1, 'Seller interviews', 'Twenty interviews.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('svc-bought', 't1', 1, 'Token audit', 'Audit and tokens.', 'backlog', 'normal', 1, NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
-('svc-provider', 't1', 1, 'Funnel audit', 'Heuristic and funnel audit.', 'completed', 'normal', 0.5, 'me', 20, NULL, 'released', ARRAY['+Heuristics', '+Funnel'], '{}'),
-('svc-provider', 't2', 2, 'Top ten fixes', 'Ship the top ten fixes.', 'in_progress', 'high', 0.5, 'me', 10, NULL, 'escrow_funded', ARRAY['+First five', '-Last five'], '{}');
+INSERT INTO p01_ticket (project, key, n, title, brief, status, priority, assignee, claimed, due, payment, tasks, o) VALUES
+('task-unfunded', 't1', 1, 'Translate six onboarding emails', 'All six emails, in both languages, with the glossary.', 'todo', 'normal', NULL, NULL, NULL, 'needs_funding', ARRAY['-Draft Arabic', '-Draft French', '-Glossary'], '{}'),
+('oneoff-master', 't1', 1, 'Summit keynote', 'The master ticket for the keynote, carried through outline, storyboard and final deck.', 'backlog', 'high', NULL, NULL, NULL, 'unpaid', ARRAY['-Agree the argument'], '{"stages":[1,2,3]}'),
+('oneoff-flat-hold', 't1', 1, 'Menu boards and vinyls', 'Artwork for four boards and two window vinyls.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY['-Confirm sizes with the landlord'], '{}'),
+('pipeline-flat-hourly', 't1', 1, 'Issue 41', 'The next issue, from research to send.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY['-Pick the lead story'], '{}'),
+('pipeline-flat-hourly', 't2', 1, 'Issue 42', 'Placeholder for the following issue.', 'backlog', 'low', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('pipeline-flat-hourly', 't3', 1, 'Sponsor spotlight', 'Dropped when the sponsor pulled out.', 'cancelled', 'low', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('many-stages', 't1', 1, 'Editorial themes for the year', 'Twelve themes agreed with the clinical leads.', 'backlog', 'urgent', NULL, NULL, NULL, 'unpaid', ARRAY['-Workshop with clinical leads'], '{}'),
+('own-cancelled', 't1', 1, 'Costed layout', 'Layout and costings.', 'cancelled', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('personal-planner', 't1', 1, 'Rewrite the checkout case study', 'Lead with the outcome.', 'in_progress', 'high', 'me', 6, NULL, 'unpaid', ARRAY['+Outline', '-First draft'], '{}'),
+('personal-planner', 't2', 2, 'Book a photographer', 'Half a day is enough.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('personal-planner', 't3', 1, 'Collect old screenshots', 'From the archive drive.', 'completed', 'low', 'me', 20, NULL, 'unpaid', ARRAY['+Find the drive', '+Sort by project'], '{}'),
+('personal-task', 't1', 1, 'Send the renewal form', 'Before the policy lapses.', 'todo', 'high', NULL, NULL, NULL, 'unpaid', ARRAY['-Fill in turnover'], '{}'),
+('biz-rollout', 't1', 1, 'Seasonal key visual', 'Hero artwork with type lockup and a motion sting.', 'completed', 'high', 'renkoda', 56, NULL, 'released', ARRAY['+Three routes', '+Chosen route to final'], '{}'),
+('biz-rollout', 't2', 2, 'Shelf-talkers and wobblers', 'Print-ready templates for the retail partners.', 'in_progress', 'normal', 'juno', 12, '9', 'escrow_funded', ARRAY['+Template master', '-Partner variants', '-Print proofs'], '{}'),
+('biz-rollout', 't3', 3, 'Campaign copy for nine SKUs', 'Headlines, shelf copy and alt text.', 'in_review', 'normal', 'lenamueller', 19, '-2', 'escrow_funded', ARRAY['+Headlines', '+Shelf copy'], '{}'),
+('biz-rollout', 't4', 4, 'Six-email seasonal sequence', 'Build and test the sequence.', 'todo', 'normal', NULL, NULL, NULL, 'needs_funding', ARRAY['-Draft the arc'], '{}'),
+('biz-rollout', 't5', 5, 'Four-week results readout', 'A short readout with what to change next year.', 'backlog', 'low', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('biz-paused', 't1', 1, 'Audit the account area', 'Screen reader and keyboard testing.', 'in_progress', 'normal', 'tomaszwojcik', 30, NULL, 'escrow_funded', ARRAY['+Test plan', '-Account area'], '{}'),
+('biz-paused', 't2', 2, 'Prioritised fix list', 'Waiting for the audit.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('biz-done', 't1', 1, 'Report structure', 'The narrative and page plan.', 'completed', 'normal', 'renkoda', 225, NULL, 'released', ARRAY['+Page plan'], '{}'),
+('biz-done', 't2', 2, 'Chart system', 'Twelve chart templates.', 'completed', 'normal', 'renkoda', 188, NULL, 'released', ARRAY['+Chart templates'], '{}'),
+('biz-done', 't3', 3, 'Print artwork', 'Final proofed artwork.', 'completed', 'normal', 'renkoda', 148, NULL, 'released', ARRAY['+Proofs signed off'], '{}'),
+('biz-hiring', 't1', 1, 'Six ride-alongs', 'Plan and run the ride-alongs.', 'backlog', 'high', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('biz-hiring', 't2', 2, 'Shared core', 'Auth, sync and offline storage.', 'backlog', 'high', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('biz-hiring', 't3', 3, 'Device test matrix', 'Agree the device list.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY['-List supported devices'], '{}'),
+('biz-autofund', 't1', 1, 'October clips', 'Twelve clips, captioned.', 'in_review', 'normal', 'chloewinters', 21, NULL, 'escrow_funded', ARRAY['+Scripts', '+Edits'], '{}'),
+('biz-autofund', 't2', 2, 'November clips', 'Twelve clips, captioned.', 'in_progress', 'normal', 'chloewinters', 5, NULL, 'escrow_funded', ARRAY['+Scripts', '-Edits'], '{}'),
+('biz-autofund', 't3', 3, 'December clips', 'Queued; funds when it reaches the top.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('biz-nda', 't1', 1, 'Redaction pass', 'Redact personal data and log every change.', 'todo', 'urgent', NULL, NULL, NULL, 'needs_funding', ARRAY['-Agree the redaction rules'], '{}'),
+('biz-nda-doc', 't1', 1, 'Forty contract summaries', 'Summaries in the agreed template.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('team-active', 't1', 1, 'Case-study layout', 'The master ticket for the refresh.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY['-Pick three case studies'], '{"stages":[1,2]}'),
+('team-internal', 't1', 1, 'Master deck', 'Six layouts and speaker notes.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('ent-rollout', 't1', 1, 'Token inventory', 'Inventory tokens by subsidiary.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('hired-progress', 't1', 1, 'Checkout flows and prototype', 'Annotated flows and a clickable prototype.', 'completed', 'high', 'me', 72, NULL, 'released', ARRAY['+Flows', '+Prototype', '+Usability round'], '{}'),
+('hired-progress', 't2', 2, 'Checkout build behind a flag', 'Build the new checkout and wire it to the flag.', 'in_progress', 'high', 'me', 16, '6', 'escrow_funded', ARRAY['+Cart summary', '+Payment step', '-Error states', '-Analytics events'], '{}'),
+('hired-progress', 't3', 3, 'Rollout plan', 'Define the guardrail metrics.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('hired-review', 't1', 1, 'Microsite content and design', 'Copy and layouts for five pages.', 'in_review', 'normal', 'me', 13, '3', 'escrow_funded', ARRAY['+Copy', '+Layouts'], '{"stages":[1,2]}'),
+('hired-revisions', 't1', 1, 'Sitemap and journeys', 'The new sitemap.', 'completed', 'normal', 'me', 46, NULL, 'released', ARRAY['+Sitemap'], '{}'),
+('hired-revisions', 't2', 2, 'Visual language', 'Type, colour and data display.', 'in_progress', 'high', 'me', 26, '4', 'escrow_funded', ARRAY['+Type scale', '+Colour', '-Data display'], '{}'),
+('hired-paid-round', 't1', 1, 'Kiosk component library', 'Touch-first components.', 'in_review', 'normal', 'me', 17, NULL, 'escrow_funded', ARRAY['+Buttons', '+Forms', '+Basket'], '{}'),
+('hired-closed', 't1', 1, 'Dispatcher research', 'Shadowing and findings.', 'completed', 'normal', 'me', 188, NULL, 'released', ARRAY['+Shadowing', '+Findings'], '{}'),
+('hired-closed', 't2', 2, 'Scheduling board', 'The live scheduling board.', 'completed', 'high', 'me', 165, NULL, 'released', ARRAY['+Board', '+Conflict alerts'], '{}'),
+('hired-closed', 't3', 3, 'Runbook and training', 'Runbook and one session.', 'completed', 'normal', 'me', 104, NULL, 'released', ARRAY['+Runbook', '+Training'], '{}'),
+('hired-removed', 't1', 1, 'Modular template system', 'Back in the pool after the target left this stage.', 'backlog', 'normal', NULL, NULL, NULL, 'partially_released', ARRAY['+Header module', '-Footer module'], '{}'),
+('hired-removed', 't2', 2, 'Render tests', 'Waiting on the template system.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('hired-chain', 't1', 2, 'Recipe series', 'The master ticket, now in the shoot and edit.', 'in_progress', 'normal', 'me', 34, NULL, 'escrow_funded', ARRAY['+Recipes', '+Shot lists', '-Six films'], '{"stages":[1,2]}'),
+('hired-overdue', 't1', 1, 'Full migration and reconciliation', 'Migrate, reconcile and sign off.', 'in_progress', 'urgent', 'me', 150, '-97', 'escrow_funded', ARRAY['+Mapping', '+Trial run', '-Reconciliation', '-Sign-off'], '{}'),
+('hired-today', 't1', 1, 'Twelve landing pages', 'All twelve pages live before the campaign.', 'in_progress', 'urgent', 'me', 9, 'today', 'escrow_funded', ARRAY['+Template', '+Nine pages', '-Final three'], '{}'),
+('hired-nodue', 't1', 1, 'Tag the references', 'Open-ended; no due date.', 'todo', 'low', NULL, NULL, NULL, 'needs_funding', ARRAY[]::text[], '{}'),
+('hired-scope', 't1', 1, 'Scanner driver integration', 'The first of the three scanner models the warehouse runs.', 'in_progress', 'high', 'me', 11, NULL, 'escrow_funded', ARRAY['+Pair the scanner', '-Read every barcode format', '-Recover from a dropped link'], '{}'),
+('hired-scope', 't2', 2, 'Stock sync', 'Depends on the scanners.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('hired-claimed', 't1', 1, 'Badge generator', 'Export to print-ready badges.', 'claimed', 'normal', 'me', 0.1, NULL, 'escrow_funded', ARRAY['-Parse the export', '-Print test'], '{}'),
+('hired-cancelled', 't1', 1, 'Gift-card artwork', 'Cancelled before work started.', 'cancelled', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('hired-hold', 't1', 1, 'Pricing interviews', 'Twelve interviews; paused after seven.', 'in_progress', 'normal', 'me', 25, NULL, 'escrow_funded', ARRAY['+Recruit', '-Finish interviews'], '{}'),
+('hired-archived', 't1', 1, 'Concept routes', 'Never started.', 'cancelled', 'low', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('seat-active', 't1', 1, 'Carrier event model', 'Normalise the carrier feeds.', 'completed', 'high', 'me', 96, NULL, 'released', ARRAY['+Feeds', '+Model'], '{}'),
+('seat-active', 't2', 2, 'Live depot board', 'The control-tower board.', 'in_progress', 'high', 'me', 18, NULL, 'escrow_funded', ARRAY['+Depot tiles', '-Alerts'], '{"price":400000}'),
+('seat-active', 't3', 2, 'Carrier latency alerts', 'Alerting for late feeds.', 'claimed', 'normal', 'aikotanaka', 0.3, NULL, 'escrow_funded', ARRAY[]::text[], '{"price":300000}'),
+('seat-own-team', 't1', 1, 'Treatment and script', 'Treatment and a shooting script.', 'completed', 'normal', 'juno', 62, NULL, 'released', ARRAY['+Treatment', '+Script'], '{}'),
+('seat-own-team', 't2', 2, 'Edit and grade', 'Final edit and grade.', 'in_review', 'normal', 'juno', 28, NULL, 'escrow_funded', ARRAY['+Edit', '+Grade'], '{}'),
+('role-admin', 't1', 1, 'Business cards', 'Two card designs.', 'todo', 'normal', NULL, NULL, NULL, 'needs_funding', ARRAY['-Concept'], '{}'),
+('role-admin', 't2', 2, 'Booklet outline', 'Outline the sixteen pages.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('role-manager', 't1', 1, 'Subscription tiers', 'Offer page and tiers.', 'todo', 'high', NULL, NULL, NULL, 'needs_funding', ARRAY[]::text[], '{}'),
+('role-manager', 't2', 2, 'Packaging inserts', 'Inserts for the first shipments.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('role-member', 't1', 1, 'Draft the quarter''s goals', 'First pass at the goals.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('prospect-invite', 't1', 1, 'Disclosure structure', 'Agree the disclosure structure.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('prospect-declined', 't1', 1, 'Stand concept', 'Stand concept.', 'todo', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('prospect-apps', 't1', 1, 'Seller interviews', 'Twenty interviews.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('svc-bought', 't1', 1, 'Token audit', 'Audit and tokens.', 'backlog', 'normal', NULL, NULL, NULL, 'unpaid', ARRAY[]::text[], '{}'),
+('svc-provider', 't1', 1, 'Funnel audit', 'Heuristic and funnel audit.', 'completed', 'normal', 'me', 20, NULL, 'released', ARRAY['+Heuristics', '+Funnel'], '{}'),
+('svc-provider', 't2', 2, 'Top ten fixes', 'Ship the top ten fixes.', 'in_progress', 'high', 'me', 10, NULL, 'escrow_funded', ARRAY['+First five', '-Last five'], '{}');
 -- #endregion
 
 -- #region Spec: hires, roster, invitations, applications
@@ -764,7 +764,7 @@ INSERT INTO p01_assign (project, n, kind, who, status, days) VALUES
 ('hired-overdue', 1, 'freelancer', 'me', 'accepted', 152),
 ('hired-today', 1, 'freelancer', 'me', 'accepted', 11),
 ('hired-nodue', 1, 'freelancer', 'me', 'assigned', 8),
-('hired-workload', 1, 'freelancer', 'me', 'accepted', 13),
+('hired-scope', 1, 'freelancer', 'me', 'accepted', 13),
 ('hired-claimed', 1, 'freelancer', 'me', 'assigned', 0.5),
 ('hired-cancelled', 1, 'freelancer', 'me', 'cancelled', 72),
 ('hired-hold', 1, 'freelancer', 'me', 'accepted', 27),
@@ -939,7 +939,7 @@ INSERT INTO p01_escrow (key, project, n, ticket, ptype, payee, status, funded, r
 ('chain-s2', 'hired-chain', 2, 't1', 'freelancer', 'me', 'held', 24, NULL, '{}'),
 ('overdue-t1', 'hired-overdue', 1, 't1', 'freelancer', 'me', 'held', 150, NULL, '{}'),
 ('today-t1', 'hired-today', 1, 't1', 'freelancer', 'me', 'held', 9, NULL, '{}'),
-('workload-t1', 'hired-workload', 1, 't1', 'freelancer', 'me', 'held', 11, NULL, '{}'),
+('scope-t1', 'hired-scope', 1, 't1', 'freelancer', 'me', 'held', 11, NULL, '{}'),
 ('claimed-t1', 'hired-claimed', 1, 't1', 'freelancer', 'me', 'held', 0.1, NULL, '{}'),
 ('cancelled-t1', 'hired-cancelled', 1, 't1', 'freelancer', 'me', 'refunded', 71, NULL, '{"refunded":66}'),
 ('hold-t1', 'hired-hold', 1, 't1', 'freelancer', 'me', 'held', 25, NULL, '{}'),
@@ -1182,7 +1182,7 @@ INSERT INTO projects.project_stages
      unit_price_cents, milestone, start_trigger_type, fixed_start_date, start_dependency_stage_id,
      start_dependency_lag_days, hire_trigger_active, file_revisions_allowed, extra_revision_price_cents,
      revisions_used, file_duration_mode, file_duration_days, file_due_date, session_duration_minutes, session_count,
-     ip_ownership_override, assignment_mode, max_concurrent_intensity, chain_reaction, capacity, seat_count,
+     ip_ownership_override, assignment_mode, chain_reaction, capacity, seat_count,
      created_at, completed_at)
 SELECT pg_temp.p1_stg(s.project, s.n), pg_temp.p1_pid(s.project), s.name, pg_temp.slug('stg', 'p01:' || s.project || ':' || s.n),
        jsonb_build_object('text', s.brief), s.brief, s.n, s.status::stage_status,
@@ -1203,7 +1203,7 @@ SELECT pg_temp.p1_stg(s.project, s.n), pg_temp.p1_pid(s.project), s.name, pg_tem
             WHEN s.o ? 'nodue' THEN 'no_due_date' END,
        (s.o ->> 'days')::integer, pg_temp.p1_day(s.o ->> 'due'), (s.o ->> 'minutes')::integer,
        COALESCE((s.o ->> 'count')::integer, 1), (s.o ->> 'ip')::ip_option_mode,
-       COALESCE(s.o ->> 'mode', 'open_pull')::projects.assignment_routing_mode, (s.o ->> 'cap')::numeric,
+       COALESCE(s.o ->> 'mode', 'open_pull')::projects.assignment_routing_mode,
        COALESCE((s.o ->> 'chain')::boolean, true), COALESCE(s.o ->> 'capacity', 'unlimited'), (s.o ->> 'seats')::integer,
        pg_temp.p1_ago(p.created), CASE WHEN s.o ? 'done' THEN pg_temp.p1_ago((s.o ->> 'done')::numeric) END
   FROM p01_stage s
@@ -1355,7 +1355,7 @@ ON CONFLICT (id) DO NOTHING;
 -- chain. `total_amount_paid` is what its releases paid out, net of the commission, as the release door writes it.
 INSERT INTO projects.tickets
     (id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description, text_description,
-     status, priority, required_stages, tasks, due_date, workload_intensity, payment_status, unit_price_cents,
+     status, priority, required_stages, tasks, due_date, payment_status, unit_price_cents,
      total_amount_paid, sort_order, claimed_at, created_at, updated_at)
 SELECT pg_temp.p1_tkt(t.project, t.key), pg_temp.p1_pid(t.project), pg_temp.p1_stg(t.project, t.n), pg_temp.p1_who(t.assignee),
        pg_temp.slug('tkt', 'p01:' || t.project || ':' || t.key), pg_temp.p1_who(p.owner), t.title,
@@ -1371,7 +1371,7 @@ SELECT pg_temp.p1_tkt(t.project, t.key), pg_temp.p1_pid(t.project), pg_temp.p1_s
                                           THEN jsonb_build_array(pg_temp.p1_who(t.assignee)) ELSE '[]'::jsonb END)
                      ORDER BY x.i)
                    FROM unnest(t.tasks) WITH ORDINALITY AS x(task, i)), '[]'::jsonb),
-       pg_temp.p1_day(t.due), t.intensity, t.payment::payment_status,
+       pg_temp.p1_day(t.due), t.payment::payment_status,
        CASE WHEN t.o ? 'stages' THEN NULL ELSE COALESCE((t.o ->> 'price')::bigint, s.price) END,
        COALESCE((SELECT sum(e.amount - e.fee)
                    FROM p01_escrow e
@@ -1443,13 +1443,6 @@ SELECT pg_temp.p1_k('revision:' || r.key), pg_temp.p1_stg(r.project, r.n), pg_te
        r.kind, r.reason, r.status, pg_temp.p1_ago(r.days),
        CASE WHEN r.resolved IS NOT NULL THEN pg_temp.p1_ago(r.resolved) END, pg_temp.p1_k('submission:' || r.submission), r.price
   FROM p01_revision r
-ON CONFLICT (id) DO NOTHING;
-
--- A workload report suspends the ticket through the report's own trigger, which keeps the payee and
--- the held escrow and starts the client's answer window.
-INSERT INTO projects.ticket_workload_reports (id, ticket_id, reporter_user_id, claimed_intensity, reported_intensity, reason, created_at)
-VALUES (pg_temp.p1_k('workload-report'), pg_temp.p1_tkt('hired-workload', 't1'), pg_temp.me(), 1.00, 2.50,
-        'The ticket describes one scanner model. The warehouse runs three, each with its own driver and firmware.', pg_temp.p1_ago(1.3))
 ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
@@ -1696,7 +1689,7 @@ SELECT pg_temp.p1_k('message:' || v.project || ':' || v.seq), pg_temp.p1_k('chan
     ('hired-overdue', 2, 0, 'me', 'The orphaned contacts are the last blocker. I will send a list you can triage.', 21.8),
     ('hired-today', 1, 1, 'priyaraman', 'Campaign goes live at midnight. Are the last three pages on track?', 0.2),
     ('hired-today', 2, 1, 'me', 'Yes. Two are in staging, the third by this evening.', 0.05),
-    ('hired-workload', 1, 1, 'me', 'I have filed a workload report: the ticket covers one scanner and there are three.', 1.3),
+    ('hired-scope', 1, 1, 'me', 'This ticket covers one scanner and the warehouse runs three. Could you add a ticket for each of the other two?', 1.3),
     ('biz-rollout', 1, 0, 'me', 'Key visual is approved, thank you Ren. Juno, the toolkit is yours next.', 39),
     ('biz-rollout', 2, 0, 'juno', 'On it. Template master is done; partner variants this week.', 11),
     ('biz-rollout', 3, 3, 'lenamueller', 'All nine SKUs are in for review, with alt text in the second tab.', 2.5),

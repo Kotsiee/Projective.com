@@ -39,7 +39,7 @@ import { FIND_PROJECTS_HREF } from "./projects-model.ts";
  * A navigation is a link (the rig renders a ui `Link`), never a button that assigns `location`; an
  * action that opens something on this page is a button.
  *
- * Pure: no signals, no DOM, no registry import, so `deno test` loads it directly. Teams and
+ * Pure: no signals, no DOM, no registry import, so a unit test loads it directly. Teams and
  * Businesses share it (Decision #61).
  */
 

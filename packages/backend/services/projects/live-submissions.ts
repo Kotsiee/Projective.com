@@ -341,7 +341,7 @@ const DAY_MS = 86_400_000;
  * Every pre-formatted label below is derived with `getUTC*` — never `Intl`, never local time.
  *
  * The server renders these strings into the first byte and the explorer island re-renders the same
- * page from its own refetch. `Intl` resolves against the RUNTIME's locale and zone — Deno's on the
+ * page from its own refetch. `Intl` resolves against the RUNTIME's locale and zone — Node's on the
  * server, the viewer's in the browser — so the two halves would disagree on the same row, a mismatch
  * that only appears outside the author's own timezone. UTC is the one clock both ends share, and the
  * fixtures document and follow the same rule; matching it is what keeps a live page and a stubbed one

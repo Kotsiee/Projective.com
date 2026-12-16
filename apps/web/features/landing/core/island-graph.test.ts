@@ -13,14 +13,15 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	blankComments,
 	createResolver,
-	type DenoJson,
 	isIslandPath,
 	islandBindingsOf,
 	islandsImportedBy,
 	islandsRenderedBy,
 	joinPath,
+	type PackageJson,
 	parseImports,
 	type SourceReader,
+	type TsConfigJson,
 	type WalkOptions,
 	workspaceMapFrom,
 } from "./island-graph.ts";
@@ -238,16 +239,20 @@ function islandModulesUnder(dir: string): string[] {
 }
 
 /**
- * The workspace's own import map (root aliases and member `exports`), with every island the app
+ * The workspace's own path aliases (root folders and member `exports`), with every island the app
  * and its packages can register read for components it re-exports as its default.
  */
 function repoWalk(): WalkOptions {
-	const root = JSON.parse(readRepo("deno.json") ?? "{}") as DenoJson;
-	const members = (root.workspace ?? []).map((dir) => {
+	const root = JSON.parse(readRepo("package.json") ?? "{}") as PackageJson;
+	const tsconfig = JSON.parse(readRepo("tsconfig.json") ?? "{}") as TsConfigJson;
+	const members = (root.workspaces ?? []).map((dir) => {
 		const clean = dir.replace(/^\.\//, "");
-		return { dir: clean, json: JSON.parse(readRepo(`${clean}/deno.json`) ?? "{}") as DenoJson };
+		return {
+			dir: clean,
+			json: JSON.parse(readRepo(`${clean}/package.json`) ?? "{}") as PackageJson,
+		};
 	});
-	const base = { read: readRepo, resolve: createResolver(workspaceMapFrom(root, members)) };
+	const base = { read: readRepo, resolve: createResolver(workspaceMapFrom(tsconfig, members)) };
 	const islands = [...islandModulesUnder("apps/web"), ...islandModulesUnder("packages")];
 	return { ...base, islandBindings: islandBindingsOf(islands, base) };
 }

@@ -7,7 +7,7 @@
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded
 -- local DB (from PowerShell):
---   deno task test:probes home_analytics
+--   npm run test:probes home_analytics
 -- or
 --   Get-Content -Encoding UTF8 supabase/probes/home_analytics.sql |
 --     docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1
@@ -54,7 +54,7 @@ BEGIN
            LIMIT 5
       ) x;
     IF v_owner IS NULL OR v_maris IS NULL OR v_wallet IS NULL OR coalesce(array_length(v_v, 1), 0) < 5 THEN
-        RAISE EXCEPTION 'FAIL fixture: renkoda / marisdelacroix / her wallet / five viewers missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture: renkoda / marisdelacroix / her wallet / five viewers missing (npm run db:reset)';
     END IF;
     DELETE FROM org.recent_views rv
      WHERE rv.entity_type IN ('freelancer', 'user') AND rv.entity_id IN (v_owner, v_v[1]);
@@ -199,7 +199,7 @@ BEGIN
      WHERE t.wallet_id = v_wallet AND t.direction = 'credit' AND finance.fn_is_income_reason (t.reason)
        AND t.created_at >= (current_date - 365)::timestamp AT TIME ZONE 'UTC';
     IF v_expected <= 0 THEN
-        RAISE EXCEPTION 'FAIL fixture: marisdelacroix has no cleared income in the last year (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture: marisdelacroix has no cleared income in the last year (npm run db:reset)';
     END IF;
 
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_maris, 'role', 'authenticated')::text, true);

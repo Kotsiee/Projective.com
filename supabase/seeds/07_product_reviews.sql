@@ -2,7 +2,7 @@
 -- 07_product_reviews.sql — product reviews, each on the delivered purchase that proves it
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Decision #487 ruling 5: a product's buyer reviews it once the purchase's entitlement is active and delivered. Each review rests on its order line (07_finance.sql placed the order and minted the entitlement, first delivered a day before the review), targets the product, is public at once and closes its window 30 days after the delivery.
 --

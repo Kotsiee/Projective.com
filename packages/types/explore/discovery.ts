@@ -268,7 +268,7 @@ export interface HomeFeed {
 	promos: PromoSlot[];
 	/**
 	 * The Recommended panel's four ranked lists. Ranked by the SAME discovery quality score the
-	 * search path's default sort uses (cold-start prior, workload, Discovery Boost, Standing, trust
+	 * search path's default sort uses (cold-start prior, Discovery Boost, Standing, trust
 	 * penalty — `services/explore/ranking.ts`). It is "recommended" in the sense of "what this
 	 * marketplace would put forward": a signed-in viewer's context only re-ranks it, as it does the
 	 * sections (Decision #585), and never adds or removes an item; the viewer's own rails are

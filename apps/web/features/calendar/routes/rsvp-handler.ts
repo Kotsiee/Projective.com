@@ -14,7 +14,7 @@ import { define, type State } from "@web/utils/state.ts";
 
 /**
  * `/rsvp/[token]`'s handler — where a guest's email lands: an invitation for somebody with no account,
- * on a page with no shell (Decision #391). Kept apart from the page so it loads under `deno test`.
+ * on a page with no shell (Decision #391). Kept apart from the page so it loads in a unit test.
  * Thin controller: the link is the only authority, and the fat {@link GuestBackendService} and its
  * doors decide what it may do.
  *

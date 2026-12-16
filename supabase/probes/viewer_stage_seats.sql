@@ -9,7 +9,7 @@
 -- applies `countsAsOnboarded`); a live one agrees with the claim door's roster (`fn_holds_live_seat`).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes viewer_stage_seats
+--   npm run test:probes viewer_stage_seats
 -- =============================================================================================
 
 BEGIN;

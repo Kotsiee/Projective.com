@@ -12,18 +12,10 @@ import {
 	type ServiceType,
 	STAGES_MAX,
 	type StartTrigger,
-	stagePriceSpan,
 	type TeamRole,
-	tierPriceProblem,
 } from "@projective/types/catalogue";
-import { formatMoney } from "@projective/types/finance";
-import {
-	CHAIN_REACTION_DEFAULT,
-	INTENSITY_PRICE_MULTIPLIER,
-	stageCostCents,
-	TICKET_INTENSITY_LABEL,
-	TicketIntensity,
-} from "@projective/types/projects";
+import { buyerTotalFor, formatMoney } from "@projective/types/finance";
+import { CHAIN_REACTION_DEFAULT } from "@projective/types/projects";
 
 /**
  * offer-model — the pure rules under the Edit tab's Offer section: list editing with caps, the
@@ -37,6 +29,9 @@ export const SCOPE_MAX = 24;
 
 /** The most deliverables or skills one stage lists. */
 export const STAGE_LIST_MAX = 12;
+
+/** The longest delivery time one stage states, in days. */
+export const STAGE_DAYS_MAX = 90;
 
 /** `list` with `item` appended, or `list` itself when it is already at `max`. */
 export function addItem<T>(list: readonly T[], item: T, max: number): readonly T[] {
@@ -129,7 +124,6 @@ export function newMilestone(position: number, noun: "Milestone" | "Stage"): Mil
 		startTrigger: "after_previous",
 		lagDays: 0,
 		chainReaction: CHAIN_REACTION_DEFAULT,
-		intensity: "standard",
 	};
 }
 
@@ -220,14 +214,6 @@ export function problemRow(problem: OfferProblem | null, key: string): ProblemRo
 		: null;
 }
 
-function tierProblem(stages: readonly Milestone[]): OfferProblem | null {
-	for (const [index, stage] of stages.entries()) {
-		const message = tierPriceProblem(stage);
-		if (message) return { path: `stages.${index}.tierPrices`, message };
-	}
-	return null;
-}
-
 /**
  * The first reason the sanitised offer would be refused, or `null` when it saves. Names are checked
  * first, in their own words; anything else falls back to the schema's message.
@@ -241,8 +227,7 @@ export function offerProblem(offer: ListingOffer): OfferProblem | null {
 	}
 	if (clean.archetype === "pipeline") {
 		const problem = unnamed("stage", clean.stages, "stages") ??
-			unnamed("role", clean.teamRoles, "teamRoles") ??
-			(clean.allowTieredIntensity ? tierProblem(clean.stages) : null);
+			unnamed("role", clean.teamRoles, "teamRoles");
 		if (problem) return problem;
 	}
 	const parsed = ListingOfferSchema.safeParse(clean);
@@ -311,63 +296,19 @@ export const TRIGGER_OPTIONS: readonly { value: StartTrigger; label: string }[] 
 	{ value: "fixed_offset", label: "N days after the previous stage" },
 ];
 
-/** A stage's intensity choices, in the order they read. */
-export const INTENSITY_CHOICES: { label: string; value: TicketIntensity }[] = TicketIntensity.options
-	.map((value) => ({ label: TICKET_INTENSITY_LABEL[value], value }));
-
-function tierMultiple(tier: TicketIntensity): string {
-	return `${INTENSITY_PRICE_MULTIPLIER[tier]}×`;
-}
-
-/** What the Tiered intensity pricing switch decides, behind its "?" (Decision #417). */
-export const TIERED_INTENSITY_HINT = `Off, each stage sells at the one intensity and price you set, and ` +
-	`clients cannot change either on a ticket. On, clients pick Low, Standard or High for each ticket, ` +
-	`priced at ${tierMultiple("low")}, ${tierMultiple("standard")} and ${tierMultiple("high")} of the ` +
-	`stage's price unless you set your own Low and High prices.`;
-
-/** What a stage's intensity means, behind its "?", under each way the stages sell. */
-export function stageIntensityHint(tiered: boolean): string {
-	return tiered
-		? "Where a client's pick starts on a new ticket in this stage. They can change it per ticket."
-		: "How demanding this stage's work is. Every ticket here runs at it and costs the ticket price; clients cannot change either.";
-}
-
 /**
- * The live line under a stage's price: what one ticket costs a buyer — one price when the stages
- * sell at a fixed intensity, the Low–High span when they are tiered.
+ * The live line under a stage's price: what one ticket costs a buyer, the service fee included, and
+ * whether the figure is the listing's baseline ticket rather than the stage's own.
  */
 export function stagePriceLine(
-	stage: Milestone,
-	tiered: boolean,
+	stage: Pick<Milestone, "priceCents">,
 	baselineMinor: number | null,
 	currency: string,
 ): string {
-	const span = stagePriceSpan(stage, tiered, baselineMinor);
-	if (!span) return "Set a baseline ticket in Pricing, or price this stage.";
+	const minor = stage.priceCents ?? baselineMinor;
+	if (minor === null) return "Set a baseline ticket in Pricing, or price this stage.";
 	const lead = stage.priceCents === undefined ? "The baseline ticket. " : "";
-	if (!tiered) {
-		return `${lead}Buyers pay ${formatMoney(span.low, currency)} a ticket, at ${
-			TICKET_INTENSITY_LABEL[stage.intensity]
-		} intensity.`;
-	}
-	return `${lead}Buyers see ${formatMoney(span.low, currency)} – ${
-		formatMoney(span.high, currency)
-	}, by intensity.`;
-}
-
-/** The tier a blank Low or High price falls back to: the stage price at the tier's multiple. */
-export function defaultTierPrice(
-	stage: Milestone,
-	tier: "low" | "high",
-	baselineMinor: number | null,
-): number | null {
-	return stageCostCents(stage.priceCents ?? baselineMinor, tier);
-}
-
-/** The live line under a tiered stage's own prices: what is wrong with them, or what a blank means. */
-export function tierPriceLine(stage: Milestone): string {
-	return tierPriceProblem(stage) ??
-		`Leave either blank to charge ${tierMultiple("low")} or ${tierMultiple("high")} of the stage's price.`;
+	return `${lead}Buyers pay ${formatMoney(buyerTotalFor(minor, currency), currency)} a ticket, every ticket.`;
 }
 
 /** The turnaround stops the slider offers, in days. */

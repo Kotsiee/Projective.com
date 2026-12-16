@@ -11,7 +11,7 @@ import { LinkSourceFileSchema, MAX_TICKET_ATTACHMENTS } from "./ticket-files.ts"
  * tickets (Decision #678; PRODUCT_SPEC §Project Creation → Linked projects).
  *
  * A linked project is a PEER of its pipeline, never a child: its own status, escrows, handover,
- * channels, roster and W_i. The link is two nullable pointers on `projects.projects`
+ * channels and roster. The link is two nullable pointers on `projects.projects`
  * (`source_project_id`, `source_ticket_id`), written once by `projects.create_project` and read here
  * in two directions:
  *

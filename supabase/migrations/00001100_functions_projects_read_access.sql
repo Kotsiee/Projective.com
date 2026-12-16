@@ -1956,7 +1956,7 @@ BEGIN
          ORDER BY tk.id
            FOR UPDATE
     LOOP
-        UPDATE projects.tickets SET status = 'cancelled'::public.ticket_status, hidden_until = NULL WHERE id = t.id;
+        UPDATE projects.tickets SET status = 'cancelled'::public.ticket_status WHERE id = t.id;
         INSERT INTO projects.ticket_history
             (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
         VALUES
@@ -2460,11 +2460,9 @@ $$;
 -- The rule, pure. A terminal settlement wins: `paid` reads completed and `cancelled` reads cancelled.
 -- Else an open dispute on one of the stage's escrows reads disputed. Else the stage reads the
 -- least-advanced meaningful state of its children (PRODUCT_MANAGEMENT §3.4): completed when every child
--- is terminal and at least one completed; in_progress when any is in progress, in review or suspended
--- by a workload report (`reported_hidden`); then claimed, ready (`todo`) and backlog; and draft when
--- there is no child, or every child was cancelled. `blocked` is set on an unsettled stage while a child
--- still standing is suspended by a workload report or its hold was refused (`needs_funding`, Decision
--- #165). The reserved stored values (`submitted`, `approved`, `revisions`) have no writer, and read from
+-- is terminal and at least one completed; in_progress when any is in progress or in review; then claimed, ready (`todo`) and backlog; and draft when
+-- there is no child, or every child was cancelled. `blocked` is set on an unsettled stage while the
+-- hold on a child still standing was refused (`needs_funding`, Decision #165). The reserved stored values (`submitted`, `approved`, `revisions`) have no writer, and read from
 -- the children like any unsettled stage. `p_children` and `p_unfunded` pair by position.
 --
 -- Mirrored in TypeScript by deriveStageDisplayStatus (packages/types/projects/stage-status.ts; Decision
@@ -2492,8 +2490,7 @@ AS $$
                                                       'cancelled'::public.ticket_status))
                  AND pg_catalog.bool_or(c.status = 'completed'::public.ticket_status) THEN 'completed'
             WHEN pg_catalog.bool_or(c.status IN ('in_progress'::public.ticket_status,
-                                                 'in_review'::public.ticket_status,
-                                                 'reported_hidden'::public.ticket_status)) THEN 'in_progress'
+                                                 'in_review'::public.ticket_status)) THEN 'in_progress'
             WHEN pg_catalog.bool_or(c.status = 'claimed'::public.ticket_status) THEN 'claimed'
             WHEN pg_catalog.bool_or(c.status = 'todo'::public.ticket_status) THEN 'ready'
             WHEN pg_catalog.bool_or(c.status = 'backlog'::public.ticket_status) THEN 'backlog'
@@ -2502,7 +2499,7 @@ AS $$
         COALESCE(p_settlement NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status), true)
             AND COALESCE(pg_catalog.bool_or(
                 c.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
-                AND (c.status = 'reported_hidden'::public.ticket_status OR COALESCE(c.unfunded, false))
+                AND COALESCE(c.unfunded, false)
             ), false)
       -- Unqualified: multi-argument unnest is FROM-clause syntax, not a pg_catalog function.
       FROM unnest(COALESCE(p_children, '{}'), COALESCE(p_unfunded, '{}')) AS c (status, unfunded);

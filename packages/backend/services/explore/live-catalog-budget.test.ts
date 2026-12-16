@@ -195,11 +195,6 @@ function unit(copy: number): CatalogInputs {
 		),
 		requiredSkills: [{ project_id: id(PROJECT), skill_id: FIXTURE_SKILLS[0].id }],
 		skillRows: [],
-		placements: [{
-			entity_type: "service_blueprint",
-			entity_id: id(PUBLISHED[0].blueprint!.id),
-			surface: "explore_home",
-		}],
 	};
 }
 
@@ -208,17 +203,12 @@ async function marketplace(units: number): Promise<Catalog> {
 	const copies = Array.from({ length: units }, (_, copy) => unit(copy));
 	const all = <K extends keyof CatalogInputs>(key: K) =>
 		copies.flatMap((c) => (c[key] ?? []) as unknown[]) as NonNullable<CatalogInputs[K]>;
-	const placements = all("placements").map((p, i) => ({
-		...p,
-		id: `pl-${String(i).padStart(8, "0")}`,
-	}));
-	const [profiles, listings, articles, projects, stages, placed] = await Promise.all([
+	const [profiles, listings, articles, projects, stages] = await Promise.all([
 		readPaged(all("profiles"), "entity_id"),
 		readPaged(all("listings"), "id"),
 		readPaged(all("articles"), "id"),
 		readPaged(all("projects"), "id"),
 		readPaged(all("stages"), "id"),
-		readPaged(placements, "id"),
 	]);
 	return assemble({
 		...copies[0],
@@ -237,7 +227,6 @@ async function marketplace(units: number): Promise<Catalog> {
 		listingTags: all("listingTags"),
 		requiredSkills: all("requiredSkills"),
 		skillRows: FIXTURE_SKILLS,
-		placements: placed.map(({ id: _id, ...p }) => p),
 	});
 }
 // #endregion
@@ -254,7 +243,7 @@ test("measureCatalog — counts each item type and the rows held beside the item
 		catalog.items.length,
 		"every item is counted under exactly one type",
 	);
-	assertEquals(m.rows, { profiles: 2, placements: 1, skills: FIXTURE_SKILLS.length });
+	assertEquals(m.rows, { profiles: 2, skills: FIXTURE_SKILLS.length });
 	assertEquals(m.loadMs, 12);
 	assertEquals(m.at, catalog.loadedAt);
 });
@@ -328,7 +317,7 @@ test("loadCatalog — a load past max_rows records its measure", async () => {
 /** A measure of `bytes`, for the pure budget rule. */
 const measureOf = (bytes: number, loadMs = 0): CatalogMeasure => ({
 	items: {} as CatalogMeasure["items"],
-	rows: { profiles: 0, placements: 0, skills: 0 },
+	rows: { profiles: 0, skills: 0 },
 	bytes,
 	loadMs,
 	at: 0,

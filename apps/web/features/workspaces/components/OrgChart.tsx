@@ -35,10 +35,10 @@ import { FOLD_H, OrgChartNode } from "./OrgChartNode.tsx";
  * is panned by dragging, zoomed by the wheel, a pinch or the footer rig's zoom, and walked by keyboard.
  *
  * **What it draws** is `org-chart-layout.ts`'s geometry: an `OrgChartNode` card per person (avatar and
- * role, name and handle, workload and stake), an elbow connector from each manager to each report, and a "Not placed" group for everyone a
- * reporting line cannot place — a manager who left, a cycle, a roster with nobody at the top. A
- * manager's card carries a fold under it with the number of people below them; folding a branch keeps
- * the card where it was on screen.
+ * role, name and handle, tickets in hand and stake), an elbow connector from each manager to each
+ * report, and a "Not placed" group for everyone a reporting line cannot place — a manager who left, a
+ * cycle, a roster with nobody at the top. A manager's card carries a fold under it with the number of people below
+ * them; folding a branch keeps the card where it was on screen.
  *
  * **Search and filter** are the Members toolbar's, unchanged across the readings: `matches` names who
  * they pick out. Those cards are marked, everyone else's ink recedes (a colour step, never opacity),

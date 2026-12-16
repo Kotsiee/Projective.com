@@ -68,7 +68,7 @@ export const peopleZoom = createZoomStore({
 
 /**
  * The Projects module's density (Decision #724) — a store of its own: Projects opens on the comparison
- * TABLE (stage burn, Σ Wᵢ and escrow read across rows), and its cards carry a stage meter and a
+ * TABLE (stage burn, tickets in hand and escrow read across rows), and its cards carry a stage meter and a
  * counterparty line, so its ramp sits between the roster's and People's.
  */
 export const projectsZoom = createZoomStore({

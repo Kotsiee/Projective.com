@@ -10,7 +10,7 @@ Deployment, the scheduler, alerts, backups and releases. Readiness: PRODUCTION_R
 | :-- | :-- | :-- |
 | **OPS7** | — (the owner and a session) | Started as OPS7a (#763). OPS7b waits for paid hosting and a domain |
 | **OPS8** | `apps/web/utils/client-key.ts`, `env.ts`, `env-manifest.ts`, `.env.example`, the env contract | Now. Before testers reach staging; its last step runs there. It flips the planned `CLIENT_ADDRESS_HEADER` to live |
-| **OPS10** | `scripts/release-delta.ts`, `deno.json`, the runbook §4 | Now. Before the first release that changes `supabase/migrations/` after testers have data |
+| **OPS10** | `scripts/release-delta.ts`, `package.json`, the runbook §4 | Now. Before the first release that changes `supabase/migrations/` after testers have data |
 | **OPS9** | `deploy/digitalocean/app-spec.ts`, `scripts/storage-copy.ts`, the runbook §6 | Any time before the PROD gate. No migration |
 
 ## Stops
@@ -36,7 +36,7 @@ Deployment, the scheduler, alerts, backups and releases. Readiness: PRODUCTION_R
 - Nothing is silent: a skip or a failure raises a `WARNING` and writes an `ops.log_entries` row.
 - An http job's route is guarded by `packages/backend/core/bearer.ts` (≥ 32 characters, constant time,
   404 otherwise); its `secret_name` equals the app's env key.
-- Locally the money sweeps stay on `deno task cron:run`. Never put `FINANCE_CRON_SECRET` or
+- Locally the money sweeps stay on `npm run cron:run`. Never put `FINANCE_CRON_SECRET` or
   `ACCOUNT_CRON_SECRET` into the shared local Vault.
 
 **Secrets**
@@ -72,8 +72,9 @@ Closes PRD-G6, G7, G8 and G9. It runs with you at the keyboard.
 > the release image on the owner's machine behind a Cloudflare Quick Tunnel, against the Supabase Free
 > project `projective-staging` ([`deployment-runbook.md`](../architecture/deployment-runbook.md) §3a).
 > It covers steps 3 to 6 and a rehearsal of step 7. **OPS7b**, once hosting is paid for, covers the
-> domain, App Platform, the rollback by digest (step 7) and the restore drill (step 8, after staging
-> moves to Pro, #762). OPS8 lands before testers are invited.
+> domain, App Platform, the rollback by digest (step 7), the restore drill (step 8, after staging
+> moves to Pro, #762) and Node.js proved on a real host (step 10, moved here from RT11 by #768).
+> OPS8 lands before testers are invited.
 
 ```text
 PROMPT OPS7: Bring up staging by the runbook; prove the scheduler, the alerts, a rollback and a
@@ -91,15 +92,15 @@ OAuth clients, the alert channels and the uptime monitor.
 STEPS:
   1. Walk architecture/deployment-runbook.md's first bring-up for staging, step by step, ticking each step. Stop
      at any step the runbook gets wrong, fix the runbook in this change, then continue.
-  2. `deno task deploy:check --env-file <my env file> --target staging`: green.
+  2. `npm run deploy:check -- --env-file <my env file> --target staging`: green.
   3. The schema, per the (c) ruling: one `supabase db push` on the empty project (runbook §3
      step 2). Then the re-diff: empty. Then the probes that are safe on a
      hosted database: none that commits, none that needs seed personas. List which ones you ran.
-  4. `deno task cron:vault --env-file <host env> --operator-file <operator env>`, then the same
+  4. `npm run cron:vault -- --env-file <host env> --operator-file <operator env>`, then the same
      with `--check` (#514 (j)). Every enabled http job is ready, each value equals the app env's (by
      digest), and CRON_APP_URL is the public origin.
   5. Prove the scheduler. Run the non-money jobs first: wait for one natural run of each http job,
-     or `deno task cron:run <job>` against staging. Confirm a 2xx per job in
+     or `npm run cron:run <job>` against staging. Confirm a 2xx per job in
      ops.http_job_dispatches and no new scheduler failure row. Run the money jobs only on Stripe
      test mode, and only after I say go.
   6. Prove the alerts:
@@ -118,6 +119,22 @@ STEPS:
   9. Record the evidence in the runbook's "Last executed" line and in the readiness rows: dates,
      the environment, the commands, the outcomes. No secret, token, connection string or personal
      data in any of it.
+  10. Prove Node.js on the real host (OPS7b; #768: the page layer and the runtime were proved on one
+     machine only). Before step 7, push the last Deno image (projective-web:9ec8e092, runbook §5)
+     beside the release.
+     - The page layer: runbook §3 step 12's two walks, page:parity --url on every page route and
+       hydration:walk --url, the second also with a saved session for the five signed-in routes and
+       the five Partials.
+     - Deno against Node, the same commit's pages on the same instance size: TTFB p50/p95 on /,
+       /explore, /pricing, a service page and a profile; requests per second; memory idle and under
+       load; Lighthouse on /, /explore and a profile. #768 (C) has the local figures. Compare raw
+       JS bytes, never gzip: the runtimes deflate differently.
+     - Failed reads: none of the walks above may log "fetch failed". Node opens more connections to
+       Supabase than Deno did (#768 (E)(4)). If one times out here, keep connections open longer for
+       the Supabase origin only, and walk again.
+     - Step 7's drill is Node → the last Deno image's digest → Node, timed both ways.
+     Anything slower by more than the spread of the samples stops here for the owner. Production
+     starts on Node only on the owner's word.
 ```
 
 Readiness rows:
@@ -135,7 +152,7 @@ Readiness rows:
 
 Gates PRD-G9: testers are not invited to staging until it lands (architecture/deployment-runbook.md §1).
 
-> **Status 2026-12-11:** open, found by OPS6 (#512 (l)). No migration.
+> **Status 2026-12-16:** steps 1 to 4 are open; step 5 landed with #768. No migration.
 
 ```text
 PROMPT OPS8: Every per-IP limit sees each caller behind DigitalOcean App Platform's edge
@@ -170,9 +187,6 @@ STEPS:
   4. On staging, with the owner (OPS7): two testers on two networks each sign in wrongly until the
      throttle trips; the second is not throttled by the first. Record it in architecture/deployment-runbook.md
      §3 step 12.
-  5. clientKey and isPlaceholderAddr take an address type of their own in place of Deno.Addr
-     (apps/web/utils/remote-addr.ts follows clientKey's parameter), and client-key.ts's line
-     leaves RT1's allowlist (packages/backend/core/runtime-neutral.contract.test.ts, #756).
 
 ACCEPTANCE: check, lint, test:unit green; deploy:check fails a hosted env without the key.
 ```
@@ -223,7 +237,7 @@ Before the first release that changes `supabase/migrations/` after testers have 
 > **Status 2026-12-11:** open, found by OPS6 (#512 (m)). No migration of its own.
 
 ```text
-PROMPT OPS10: deno task release:delta writes the reviewed delta a hosted database needs, and
+PROMPT OPS10: npm run release:delta writes the reviewed delta a hosted database needs, and
 --verify proves it empty after
 
 ROLE: Platform engineer. Tooling and docs: no migration, no change to app behaviour, and never a
@@ -241,7 +255,7 @@ CONTEXT:
 STEPS:
   1. Pick the diff engine (supabase db diff, migra, or another) and prove its DIRECTION on a
      throwaway pair: the output turns the hosted schema into the release's, never the reverse.
-  2. deno task release:delta --operator-file <file> --release <sha> builds the release's
+  2. npm run release:delta -- --operator-file <file> --release <sha> builds the release's
      migrations into a throwaway database, diffs the hosted schema against it, adds the 00005xxx
      changes between the deployed sha and the release as upserts, and writes the file with a
      header naming both shas. It refuses to write if release:guard would refuse it.

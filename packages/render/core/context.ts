@@ -6,7 +6,6 @@
  *
  * The renderer's own bookkeeping (the `_app` and layouts in force, a route's extra stylesheets) is
  * kept in private fields, reachable only through {@link compositionOf}.
- * Nothing here calls `Deno.*`: `info` is typed by its shape, not by `Deno.ServeHandlerInfo`.
  */
 
 import type { AnyComponent, FunctionComponent } from "preact";
@@ -16,20 +15,20 @@ export { PARTIAL_SEARCH_PARAM };
 
 // #region Types
 
-/** A TCP or UDP peer address (`Deno.NetAddr`). */
+/** A TCP or UDP peer address. */
 export interface NetAddr {
 	transport: "tcp" | "udp";
 	hostname: string;
 	port: number;
 }
 
-/** A Unix socket peer address (`Deno.UnixAddr`). */
+/** A Unix socket peer address. */
 export interface UnixAddr {
 	transport: "unix" | "unixpacket";
 	path: string;
 }
 
-/** A VSOCK peer address (`Deno.VsockAddr`). */
+/** A VSOCK peer address. */
 export interface VsockAddr {
 	transport: "vsock";
 	cid: number;
@@ -37,8 +36,8 @@ export interface VsockAddr {
 }
 
 /**
- * The connection a request arrived on, with the shape of `Deno.ServeHandlerInfo` and no Deno type,
- * so a route that reads `ctx.info` type-checks on Deno and on Node.
+ * The connection a request arrived on, as a route reads it through `ctx.info`. `deploy/listen.ts`
+ * fills it from the socket.
  */
 export interface ServeInfo {
 	remoteAddr: NetAddr | UnixAddr | VsockAddr;
@@ -212,7 +211,11 @@ export class Context<State = unknown> {
 		init?: ResponseInit,
 	): Response {
 		const source = typeof stream === "function" ? stream() : stream;
-		const body = ReadableStream.from(source).pipeThrough(
+		// The DOM lib does not declare `ReadableStream.from`, which Node has.
+		const { from } = ReadableStream as unknown as {
+			from(chunks: Iterable<U> | AsyncIterable<U>): ReadableStream<U>;
+		};
+		const body = from.call(ReadableStream, source).pipeThrough(
 			new TransformStream<U, Uint8Array>({
 				transform(chunk, controller) {
 					if (chunk instanceof Uint8Array) controller.enqueue(chunk);

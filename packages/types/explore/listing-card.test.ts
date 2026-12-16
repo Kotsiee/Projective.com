@@ -88,10 +88,26 @@ test("listingCardItem — a milestone offer's printed price sums each milestone'
 	// £5,000 + £5,000: each milestone is its own escrow, so each is capped at £50 (Decision #764).
 	const item = listingCardItem({
 		...listing({ pricing: { ...NO_PRICE, amount: 10_000 } }),
-		milestonePrices: [500_000, 500_000],
+		stagePrices: [500_000, 500_000],
 	});
 	assertEquals([item.priceMinor, item.price], [1_000_000, "£10,100"]);
 	assertEquals(item.type === "services" && item.serviceFeeMinor, 10_000);
+});
+
+test("listingCardItem — a pipeline is priced at its cheapest stage, as a floor only when stages differ", () => {
+	const at = (stagePrices: readonly (number | null)[], ticketPrice: number | null = 600) => {
+		const item = listingCardItem({
+			...listing({ serviceType: "Pipeline", pricing: { ...NO_PRICE, ticketPrice } }),
+			stagePrices,
+		});
+		return item.type === "services" ? [item.ticketPrice, item.ticketPriceVaries] : null;
+	};
+	assertEquals(at([null, null]), [600, undefined], "every stage at the baseline");
+	assertEquals(at([null, 40_000]), [400, true], "a cheaper stage is the figure");
+	assertEquals(at([null, 90_000]), [600, true], "a dearer one makes it a floor");
+	assertEquals(at([45_000, 45_000]), [450, undefined], "one price of the stages' own");
+	assertEquals(at([45_000, null], null), [450, true], "a stage still to be priced");
+	assertEquals(at([]), [600, undefined], "no stages yet");
 });
 
 test("listingCardItem — minor units follow the currency's exponent", () => {

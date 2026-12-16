@@ -161,7 +161,6 @@ export function ProfileSection(props: ProfileSectionProps): JSX.Element {
 					density="page"
 					idPrefix="stg-status"
 					hours={props.data.presenceHours ?? null}
-					load={props.data.presenceLoad ?? null}
 				/>
 			</SettingsBlock>
 

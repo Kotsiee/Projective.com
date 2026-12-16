@@ -4,7 +4,6 @@ import {
 	ticketFundingStageId,
 	ticketKindOf,
 	ticketPurchase,
-	ticketStagePriceCents,
 	ticketStageRefusal,
 } from "./live-basket.ts";
 import { heldPrice } from "./line-price.ts";
@@ -35,42 +34,32 @@ function ticket(id: string, patch: Partial<TicketFact> = {}): TicketFact {
 	};
 }
 
-/** What buying ONE ticket holds, and what the stage still owes — the ledger a purchase leaves. */
-function ledgerAfterBuying(tickets: TicketFact[], boughtId: string) {
+/** Buying ONE ticket, and the board it leaves. */
+function afterBuying(tickets: TicketFact[], boughtId: string) {
 	const bought = ticketPurchase(tickets.find((t) => t.id === boughtId)!, STAGE, PROJECT, OWNER);
 	const after = tickets.map((t) =>
 		t.id === boughtId ? { ...t, payment_status: "escrow_funded" } : t
 	);
-	const held = after.filter((t) => t.payment_status === "escrow_funded")
-		.map((t) => ticketStagePriceCents(t, STAGE)!);
-	const owed = after.filter((t) => t.payment_status === "unpaid")
-		.map((t) => ticketStagePriceCents(t, STAGE)!);
-	return { bought, after, held, owed };
+	return { bought, after };
 }
 // #endregion
 
 test("funding one ticket of three holds only that ticket's price; the stage stays partially funded", () => {
-	// A ticket carries no price of its own (Decision #598): tickets in one stage differ by intensity.
-	const at = (id: string, intensity: "low" | "standard" | "high") =>
-		ticket(id, { required_stages: [{ stage_id: STAGE.id, order: 0, intensity }] });
-	const tickets = [at("a", "low"), at("b", "standard"), at("c", "high")];
-	const { bought, after, held, owed } = ledgerAfterBuying(tickets, "b");
+	// A ticket carries no price of its own (Decision #598): every ticket costs the stage's one price (#769).
+	const { bought, after } = afterBuying([ticket("a"), ticket("b"), ticket("c")], "b");
 
-	// The amount is B's alone (the stage's Standard price) — never the stage's 81,250 sum.
+	// The amount is B's alone, never the 75,000 the stage's three tickets come to.
 	assertEquals(bought, {
 		price: { minor: 25_000, currency: "USD", clientFeeMinor: 875, lowestHoldMinor: 25_000 },
 		closed: null,
 	});
-	assertEquals(held, [25_000]);
-	assertEquals(owed, [18_750, 37_500]);
-	assertEquals(held.reduce((s, n) => s + n, 0) + owed.reduce((s, n) => s + n, 0), 81_250);
 
-	// Partially funded: B can't be bought twice, A and C still can — each at its price in the stage.
+	// Partially funded: B can't be bought twice, A and C still can, each at the stage's price.
 	const again = (id: string) =>
 		ticketPurchase(after.find((t) => t.id === id)!, STAGE, PROJECT, OWNER);
 	assertEquals(again("b").closed, "This ticket is already paid for.");
-	assertEquals(again("a"), { price: heldPrice([18_750], "USD"), closed: null });
-	assertEquals(again("c"), { price: heldPrice([37_500], "USD"), closed: null });
+	assertEquals(again("a"), { price: heldPrice([25_000], "USD"), closed: null });
+	assertEquals(again("c"), { price: heldPrice([25_000], "USD"), closed: null });
 });
 
 test("the purchasing gate: a ticket with no description is not purchasable", () => {
@@ -155,15 +144,11 @@ test("a ticket is bought as its project's kind", () => {
 // #region Stages bought one by one (Decision #430)
 const LISTED = [{ stage_id: STAGE.id, order: 0 }, { stage_id: "stage-2", order: 1 }];
 
-test("each stage is priced at the ticket's intensity there, by the seller's own tier terms", () => {
-	const at = (intensity: string) =>
-		ticket("p", { required_stages: [{ stage_id: STAGE.id, order: 0, intensity }] });
-	assertEquals(ticketStagePriceCents(at("standard"), STAGE), 25_000);
-	assertEquals(ticketStagePriceCents(at("high"), STAGE), 37_500);
-	assertEquals(ticketStagePriceCents(at("low"), STAGE), 18_750);
-	assertEquals(ticketStagePriceCents(at("high"), { ...STAGE, highPriceCents: 40_000 }), 40_000);
-	assertEquals(ticketStagePriceCents(at("high"), { ...STAGE, intensityLocked: true }), 25_000);
-	assertEquals(ticketStagePriceCents(at("high"), { ...STAGE, unitPriceCents: null }), null);
+test("a ticket costs each stage's own price (Decision #769)", () => {
+	const t = ticket("p", { required_stages: LISTED });
+	const second = { id: "stage-2", status: "open", unitPriceCents: 40_000 };
+	assertEquals(ticketPurchase(t, STAGE, PROJECT, OWNER).price, heldPrice([25_000], "USD"));
+	assertEquals(ticketPurchase(t, second, PROJECT, OWNER).price, heldPrice([40_000], "USD"));
 });
 
 test("a stage the ticket has moved past is refused; a later one can be prepaid", () => {

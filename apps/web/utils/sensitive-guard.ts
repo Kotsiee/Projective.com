@@ -14,7 +14,7 @@ import { sessionClearCookies } from "@web/utils/auth-cookies.ts";
  * I3, Decision #729), beside `age-gate.ts`. Six actions use it: a withdrawal, a payout-account change,
  * an ownership transfer, a co-owner grant, an erasure and a change of sign-in address.
  *
- * - {@link requireLiveSession} asks the database whether the session is still live (KV-cached for
+ * - {@link requireLiveSession} asks the database whether the session is still live (cached in the shared store for
  *   30 seconds, `SessionGuardService`). A revoked one answers `401 { reason: "session_revoked" }` and
  *   clears the session cookies.
  * - {@link requireStepUp} asks for a code given within `step_up_window_minutes` (10), read off the

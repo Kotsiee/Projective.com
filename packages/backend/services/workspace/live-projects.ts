@@ -12,14 +12,14 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { clamp, clampOr } from "../../core/text.ts";
 import { callRpc, type LiveActor } from "./live-support.ts";
-import { avatarOf, dateLabel, isoOf, moneyOf, relativeLabel } from "./mappers.ts";
+import { avatarOf, countOf, dateLabel, isoOf, moneyOf, relativeLabel } from "./mappers.ts";
 
 /**
  * live-projects — a team's or business's Projects module, read live (Decision #724).
  *
  * `org.get_workspace_projects` is the module's ONE read. Under the caller's session it decides who may
  * see it (an active member), which projects are the entity's (a team's stage seats; a business's
- * billed projects, drafts only for `manage_projects`), each stage's display status, the live W_i and —
+ * billed projects, drafts only for `manage_projects`), each stage's display status, the tickets held and —
  * only for a viewer who may open the entity's Finance — the escrow held and the contract value. This
  * layer bounds strings, builds public avatar URLs, formats dates against one request clock and turns
  * minor units into `MoneyView`s. A non-member is `403`, an unknown reference `404`.
@@ -50,9 +50,10 @@ export interface RawProjectFace {
 
 /** One assignee as the read answers it. */
 export interface RawProjectAssignee extends RawProjectFace {
-	wi: number | string | null;
-	global_wi: number | string | null;
-	wi_cap: number | string | null;
+	/** The tickets they hold on the project. */
+	tickets: number | null;
+	/** Every ticket they hold; `null` for a business's providers. */
+	tickets_total: number | null;
 }
 
 /** One stage as the read answers it. */
@@ -63,8 +64,8 @@ export interface RawProjectStage {
 	blocked: boolean | null;
 	ours: boolean | null;
 	due: string | null;
-	wi: number | string | null;
-	cap: number | string | null;
+	/** The tickets held on the stage; `null` on a stage the team does not seat. */
+	tickets: number | null;
 	held_minor: number | string | null;
 }
 
@@ -80,7 +81,7 @@ export interface RawEntityProject {
 	due: string | null;
 	stages_total: number | string | null;
 	stages_done: number | string | null;
-	wi: number | string | null;
+	tickets: number | null;
 	held_minor: number | string | null;
 	value_minor: number | string | null;
 	stages: RawProjectStage[] | null;
@@ -103,22 +104,9 @@ export type RawProjectsAnswer =
 
 // #region Mapping
 
-/** A non-negative number from a numeric the read may send as a string; `null` stays `null`. */
-function numberOr(raw: number | string | null | undefined): number | null {
-	if (raw === null || raw === undefined) return null;
-	const value = Number(raw);
-	return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
-}
-
-/** A count, never negative. */
-function countOf(raw: number | string | null | undefined): number {
-	return Math.max(0, Math.trunc(Number(raw) || 0));
-}
-
-/** A positive cap, or `null` (a zero or missing cap is no cap). */
-function capOf(raw: number | string | null | undefined): number | null {
-	const value = numberOr(raw);
-	return value !== null && value > 0 ? value : null;
+/** A count the read may withhold: `null` stays `null`. */
+function countOrNull(raw: number | null | undefined): number | null {
+	return raw === null || raw === undefined ? null : countOf(raw);
 }
 
 /** Minor units in the project's currency as a `MoneyView`, or `null` when the read withheld them. */
@@ -152,9 +140,8 @@ export function toPerson(raw: RawProjectAssignee): EntityProjectPerson | null {
 		handle,
 		name: clampOr(raw.name, 120, `@${handle}`),
 		avatar: avatarFor(raw),
-		wi: numberOr(raw.wi) ?? 0,
-		globalWi: numberOr(raw.global_wi),
-		wiCap: capOf(raw.wi_cap),
+		tickets: countOf(raw.tickets),
+		ticketsTotal: countOrNull(raw.tickets_total),
 	};
 }
 
@@ -167,8 +154,7 @@ export function toStage(raw: RawProjectStage, currency: string, nowMs: number): 
 		blocked: raw.blocked === true,
 		ours: raw.ours !== false,
 		dueLabel: raw.due ? dateLabel(raw.due, nowMs) || null : null,
-		wi: numberOr(raw.wi),
-		cap: capOf(raw.cap),
+		tickets: countOrNull(raw.tickets),
 		held: moneyOrNull(raw.held_minor, currency),
 	};
 }
@@ -194,7 +180,7 @@ export function toEntityProject(raw: RawEntityProject, nowMs: number): EntityPro
 		dueLabel: dueAt ? dateLabel(dueAt, nowMs) || null : null,
 		stagesDone: Math.min(countOf(raw.stages_done), countOf(raw.stages_total)),
 		stagesTotal: countOf(raw.stages_total),
-		wi: numberOr(raw.wi) ?? 0,
+		tickets: countOf(raw.tickets),
 		held: moneyOrNull(raw.held_minor, currency),
 		value: moneyOrNull(raw.value_minor, currency),
 		stages: (raw.stages ?? []).map((s) => toStage(s, currency, nowMs)),

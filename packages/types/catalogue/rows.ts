@@ -96,7 +96,10 @@ export const CatalogueListingRowSchema = z.object({
 	/** `null` = the seller declared nothing; 0 is the stated offer of no rounds. */
 	free_revisions: z.number().int().min(0).max(99).nullable(),
 	extra_revision_price_cents: minorUnitsColumn.nullable(),
-	/** A console hint only; the live state is a `marketplace.promoted_placements` row (Decision #454). */
+	/**
+	 * Whether the listing has a promotion running, for the console's mark and filter. A finished flight
+	 * clears it within the hour; the flight itself is `marketplace.promoted_placements` (Decision #770).
+	 */
 	promoted: z.boolean(),
 	/** Derived: lifetime views. See {@link LISTING_DERIVED_COLUMNS}. */
 	view_count: counterColumn,

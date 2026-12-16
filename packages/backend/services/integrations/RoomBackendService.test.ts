@@ -16,7 +16,7 @@ import process from "node:process";
 interface Call {
 	name: string;
 	method: string;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	json: any;
 }
 
@@ -24,7 +24,7 @@ type Route = (call: Call) => unknown;
 
 const ENV: Record<string, string> = {
 	// The hosted mint path: a development build mints a room with no account behind it
-	// (`rooms/dev-room.ts`), and `deno task test:unit` runs as development.
+	// (`rooms/dev-room.ts`), and `npm run test:unit` runs as development.
 	DENO_ENV: "production",
 	INTEGRATIONS_BACKEND_LIVE: "true",
 	SUPABASE_URL: "http://postgrest.fake",

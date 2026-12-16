@@ -37,9 +37,8 @@ export class ProjectHomeService {
 	// #region Attention
 	/**
 	 * What waits on the viewer on `projects`: submissions to review, tickets to fund and applications
-	 * to decide on the projects they answer for; claims to start, work to deliver or revise and
-	 * workload reports on the tickets they hold; and, when `invitations` is set, the project
-	 * invitations addressed to them. The items carry no urgency yet: the page stamps it against its
+	 * to decide on the projects they answer for; claims to start and work to deliver or revise on the
+	 * tickets they hold; and, when `invitations` is set, the project invitations addressed to them. The items carry no urgency yet: the page stamps it against its
 	 * own clock (`rankAttention`).
 	 */
 	static async attention(

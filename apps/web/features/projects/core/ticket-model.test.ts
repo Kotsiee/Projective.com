@@ -2,14 +2,12 @@ import { assertEquals } from "@std/assert";
 import { formatTicketMoney, TICKET_MAX_STAGES } from "@projective/types/projects";
 import type { BoardCard, BoardStageRef } from "@projective/types/projects";
 import {
-	applyTicketIntensity,
-	INTENSITY_OPTIONS,
+	blankStageRef,
 	newTicketCard,
+	normaliseStages,
 	patchStageDue,
-	priceMultiplierText,
 	readerPriceLabel,
 	seedStageSelection,
-	stageIntensityOptions,
 	ticketCommitPayload,
 	ticketDueMode,
 	ticketTotals,
@@ -39,7 +37,6 @@ function stageOf(n: number): BoardStageRef {
 		ticketCount: 0,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		startAt: null,
 		endAt: null,
@@ -107,45 +104,18 @@ test("formatTicketMoney follows the currency's minor-unit exponent", () => {
 	assertEquals(formatTicketMoney(5_000, "JPY"), "¥5,000");
 });
 
-// #region Intensity terms
-const FIXED: BoardStageRef = {
-	...stageOf(3),
-	id: "stg-fixed",
-	defaultIntensity: "high",
-	intensityLocked: true,
-};
-const TIERED: BoardStageRef = { ...stageOf(4), id: "stg-tiered", lowPriceCents: 20_000 };
-
-test("a stage sold at one fixed intensity seeds and holds that intensity at its one price", () => {
-	const card = newTicketCard(null, [FIXED, TIERED], "USD", null, { selectAllStages: true });
-	assertEquals(card.stages.map((s) => s.intensity), ["high", "standard"]);
-	assertEquals(card.stages[0].costCents, 40_000);
-	const raised = applyTicketIntensity(card, "low", [FIXED, TIERED]);
-	assertEquals(raised.stages.map((s) => s.intensity), ["high", "low"]);
-	assertEquals(raised.stages.map((s) => s.costCents), [40_000, 20_000]);
-	// Capacity follows the W_i scale (High 2 + Low 0.5), never the price scale.
-	assertEquals(raised.workload, 2.5);
+// #region Prices
+test("a stage asks one price: the live stage's, or the captured one once the stage is gone", () => {
+	assertEquals(blankStageRef(STAGES[1], 0).costCents, 20_000);
+	const refs = [
+		{ ...blankStageRef(STAGES[0], 0), costCents: 1 },
+		{ ...blankStageRef(stageOf(9), 1), costCents: 7_500 },
+	];
+	assertEquals(normaliseStages(refs, STAGES).map((s) => s.costCents), [10_000, 7_500]);
 });
 
-test("the ticket default prints its price multiplier; a stage prints the price it sets", () => {
-	assertEquals(INTENSITY_OPTIONS.map((o) => o.label), [
-		"Low (0.75×)",
-		"Standard (1.0×)",
-		"High (1.5×)",
-	]);
-	assertEquals(priceMultiplierText(1), "1.0×");
-	assertEquals(stageIntensityOptions(TIERED, 50_000, "USD").map((o) => o.label), [
-		"Low · $200",
-		"Standard (1.0×) · $500",
-		"High (1.5×) · $750",
-	]);
-	assertEquals(stageIntensityOptions(null, null, "USD")[0].label, "Low (0.75×)");
-	// The client reads each price with the 3.5% service fee in it (Decision #764).
-	assertEquals(stageIntensityOptions(TIERED, 50_000, "USD", true).map((o) => o.label), [
-		"Low · $207",
-		"Standard (1.0×) · $517.50",
-		"High (1.5×) · $776.25",
-	]);
+test("a client reads a price with the 3.5% service fee in it, the other side without (Decision #764)", () => {
+	assertEquals(readerPriceLabel(50_000, "USD", true), "$517.50");
 	assertEquals(readerPriceLabel(500_000, "GBP", true), "£5,050");
 	assertEquals(readerPriceLabel(500_000, "GBP", false), "£5,000");
 });

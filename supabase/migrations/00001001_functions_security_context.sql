@@ -954,7 +954,7 @@ COMMENT ON FUNCTION security.fn_assert_erasure_reauth() IS
 -- #625). The size and the lapse are the reviewer's, inside moderation_penalty_max (00005001); left
 -- NULL, each takes the reason's moderation_penalty_defaults entry, and only a default may say "never
 -- lapses" (days null). The author is penalised as the freelancer they work as, else as a person: a
--- freelancer's Standing row is (freelancer, user_id), the courtesy no-show's and the workload report's
+-- freelancer's Standing row is (freelancer, user_id), the courtesy no-show's
 -- rule. The two leakage reasons are pii_violation, every other reason content_report; source_id is
 -- the report either way, and uq_penalties_report (00004002) holds one penalty per report.
 

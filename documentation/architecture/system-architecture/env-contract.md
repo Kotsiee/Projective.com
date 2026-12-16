@@ -20,16 +20,15 @@ The application relies on a strict set of environment variables. The canonical s
 
 > **Where real values go.** `apps/web/server.ts` loads exactly two files from the repo root —
 > `.env.local` first, then `.env` — through `exportEnvFiles` (`packages/backend/core/env.ts`). It never
-> overwrites a name already set, so the first file and the process environment win, on Deno and on
-> Node.js alike. `.env.development` / `.env.production` are
+> overwrites a name already set, so the first file and the process environment win. `.env.development` / `.env.production` are
 > **not** loaded by the app. Secrets belong in `.env.local`. **`.env.example` is the only committed env file**: `.env`,
 > `.env.local`, `.env.development` and `.env.production` are git-ignored and untracked
 > (Decision #125(i)), so a fresh clone starts by copying `.env.example` to `.env.local`. No
-> `deno task`, script or CI job reads a tracked env file. The Supabase CLI resolves `env(...)` in `supabase/config.toml`
+> `npm run` script or CI job reads a tracked env file. The Supabase CLI resolves `env(...)` in `supabase/config.toml`
 > (Google sign-in, Twilio, Apple, S3, GoTrue SMTP, the Turnstile secret) from the process environment and the dotenv files it finds in
 > `supabase/` and the repo root, `.env.local` included.
 
-> **Share mode (`deno task share`, `scripts/share.ts`).** Serves the production build on loopback
+> **Share mode (`npm run share`, `scripts/share.ts`).** Serves the production build on loopback
 > behind a Cloudflare quick tunnel for external testers. The script passes the server an untracked
 > `.env.share` (git-ignored, optional) as process environment, so its keys beat `.env.local` / `.env`
 > for that server only, and then sets `APP_URL` to the app tunnel and `SUPABASE_PUBLIC_URL` to a
@@ -73,12 +72,12 @@ The application relies on a strict set of environment variables. The canonical s
 > `apps/web/utils/app-env.ts` (through `denoEnv()`) both read a missing `DENO_ENV` as `production`. Every development-only
 > switch (the Dev Context Switcher's server-side cookies, stub token trust, simulations, the
 > relaxed CSP, insecure cookies on plain HTTP) therefore needs `DENO_ENV=development` by name, so a
-> deploy that forgets the variable fails closed. `deno task dev`, `deno task dev:mock` and
-> `deno task test:unit` set it themselves (LD4); `deno task serve` / `start` set nothing and run as
+> deploy that forgets the variable fails closed. `npm run dev`, `npm run dev:mock` and
+> `npm run test:unit` set it themselves (LD4); `npm run serve` / `start` set nothing and run as
 > production.
 
 > **`USE_MOCKS` — no database (LD3, PRD-B4).** The master switch over every `*_BACKEND_LIVE` gate,
-> one-way: it can only take a domain off the database. `true` (`deno task dev:mock`) means no
+> one-way: it can only take a domain off the database. `true` (`npm run dev:mock`) means no
 > request reaches Supabase. Every `isXBackendLive()` predicate reads false, so a gated domain takes
 > its fixture road, and every client factory in `core/supabase.ts` (`getUserClient`,
 > `getServiceClient`, `getAnonClient`, `getOAuthClient`) and the raw storage fetch
@@ -112,9 +111,9 @@ The application relies on a strict set of environment variables. The canonical s
 > and logging (the console is the host's log drain). Marketing refuses, so `/about` hides its
 > figures rather than print the seed's. `mocks/production-roads.test.ts` holds every refusing
 > domain to a 503 with `DENO_ENV` production or unset and to no refusal in development, and fails
-> on a fixture road with no ruling. `deno task test:unit` runs as development, like the dev tasks;
-> a test of production behaviour sets `DENO_ENV` itself, and a bare `deno test` of a fixture test
-> without `DENO_ENV=development` is refused.
+> on a fixture road with no ruling. `npm run test:unit` runs as development, like the dev tasks;
+> a test of production behaviour sets `DENO_ENV` itself. The name is the app's own switch, kept from
+> its first runtime; Node reads nothing into it.
 >
 > **The boot report.** In production `apps/web/server.ts` calls `reportDataSourcesAtBoot()`
 > (`core/data-source.ts`). It prints `describeDataSources()`'s table, one loud `[data] WARNING`
@@ -149,7 +148,7 @@ the environment only through `core/env.ts`; tests and scripts are tooling.
   `E2E_ARTIFACTS`, `E2E_BASE_URL`, `E2E_CHROMIUM`, `E2E_CONTACT_BASE_URL`, `E2E_DB_CONTAINER`,
   `E2E_DOCKER`, `E2E_IDENTIFIER`, `E2E_LANDING_URL`, `E2E_PASSWORD`, `E2E_PATIENCE_MS`,
   `E2E_PAYPAL_PATH`, `E2E_PUBLIC_BASE_URL`, `E2E_PUBLIC_BUDGET_BASE_URL`, `E2E_PUBLIC_ONLY`,
-  `E2E_PUBLIC_VARIANTS`, `E2E_SHOTS`, `E2E_SITE_ORIGIN` and `E2E_STRIPE_PAYPAL`. Read by `deno task`
+  `E2E_PUBLIC_VARIANTS`, `E2E_SHOTS`, `E2E_SITE_ORIGIN` and `E2E_STRIPE_PAYPAL`. Read by `npm run`
   scripts and test harnesses, never by the running app. An operator credential among them
   (`confine: "operator"`) stays in the operator's own env, and `deploy:check` refuses it on a host.
 - **Planned**: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_MESSAGING_SERVICE_SID` (app,
@@ -169,8 +168,7 @@ PORT=3000                       # dev server port; per-machine overrides go in t
 # The shared cache tier's Valkey server (Decision #757; §The shared tier):
 # rediss://user:password@host:port, DigitalOcean Managed Caching in LON1 on the app's VPC, set once
 # the app runs on more than one instance. Unset (or placeholder) is the default and changes nothing:
-# the tier is Deno KV where `--unstable-kv` opens it (`deno task serve`), none on the `vite` dev
-# server, and an in-process store on Node. Server-only: the URL carries the password.
+# the tier is an in-process store, each process its own. Server-only: the URL carries the password.
 SHARED_STORE_URL=XXXX-XXXX
 
 # Supabase (Database & Auth)
@@ -183,7 +181,7 @@ SUPABASE_SERVICE_ROLE_KEY=XXXX-XXXX
 # Legacy HS256 JWT secret, server-only: verifies an HS256 access token (`core/access-token.ts`). A
 # project on asymmetric keys (the local CLI stack) verifies against its JWKS and needs none.
 SUPABASE_JWT_SECRET=XXXX-XXXX
-# Operator tooling only; the app never reads them. `deno task auth:parity` (scripts/auth-parity.ts)
+# Operator tooling only; the app never reads them. `npm run auth:parity` (scripts/auth-parity.ts)
 # GETs the hosted project's auth config from the Management API (§Authentication & Identity,
 # "Hosted auth runbook"). The ref is the project's 20-letter id. The token is a PERSONAL access token
 # that acts as its owner on every project they can reach: an operator's `.env.local` only, never
@@ -273,7 +271,7 @@ LINK_SAFETY_API_KEY=XXXX-XXXX
 # goes to https://api.voyageai.com, the disclosed processor, whatever the key looks like (Decision
 # #340, ruling T5); VOYAGE_API_BASE names another host only to point at a mock. EMBEDDINGS_ENABLED
 # stays false until Voyage's written no-training and retention terms are on file. `db:reset` leaves
-# every vector empty — run `deno task embeddings:backfill` after it.
+# every vector empty — run `npm run embeddings:backfill` after it.
 EMBEDDINGS_ENABLED=false
 VOYAGE_API_KEY=XXXX-XXXX
 # VOYAGE_API_BASE=https://api.voyageai.com
@@ -299,19 +297,19 @@ STRIPE_THIN_WEBHOOK_SECRET=XXXX-XXXX
 # and the payout.* events). It may share /api/finance/webhooks/stripe, which verifies against
 # either secret (Decision #202). Absent → those deliveries are refused as unsigned.
 STRIPE_CONNECT_WEBHOOK_SECRET=XXXX-XXXX
-# Optional, read ONLY by `deno task stripe:preflight` (§Stripe 1.4, Decision #476), never by the server:
+# Optional, read ONLY by `npm run stripe:preflight` (§Stripe 1.4, Decision #476), never by the server:
 # a restricted key with Read on Webhook Endpoints / Event Destinations, Account, Balance and Connect
 # accounts, and nothing else, so the runtime key keeps its least-privilege grants. Absent → the preflight
 # reads with STRIPE_SECRET_KEY. Same mode as STRIPE_SECRET_KEY; a live one runs only under
 # DENO_ENV=production.
 STRIPE_PREFLIGHT_KEY=XXXX-XXXX
-# Read ONLY by `deno task stripe:domains` (CK6): the comma-separated hosts registered as Stripe payment
+# Read ONLY by `npm run stripe:domains` (CK6): the comma-separated hosts registered as Stripe payment
 # method domains, so the Express Checkout Element can show Apple Pay, Google Pay, Link and PayPal on them
 # (apex, www and every staging host). Absent → the host of APP_URL. Not a secret.
 STRIPE_PAYMENT_METHOD_DOMAINS=XXXX-XXXX
 # Apple Pay's domain association file, served verbatim at
 # /.well-known/apple-developer-merchantid-domain-association. Set it ONLY if a domain's Apple Pay status
-# at Stripe asks for the file (`deno task stripe:domains` prints it); Stripe's current registration
+# at Stripe asks for the file (`npm run stripe:domains` prints it); Stripe's current registration
 # needs none. Not a secret. Absent or placeholder → the path answers 404.
 STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION=XXXX-XXXX
 # Bearer token (≥ 32 characters) the scheduler presents to POST /api/finance/cron/deposits,
@@ -437,7 +435,7 @@ HOSTED_MODERATION_LIVE=false
 SIGHTENGINE_API_USER=XXXX-XXXX
 SIGHTENGINE_API_SECRET=XXXX-XXXX
 # Scheduled jobs (§Scheduled jobs, Decision #203) — these are SUPABASE VAULT secrets, not app env keys.
-# pg_net reads them inside the database to call the routes above. `deno task cron:vault` sets them per
+# pg_net reads them inside the database to call the routes above. `npm run cron:vault` sets them per
 # environment, taking the names from the job registry: `--env-file .env.<name>` writes a hosted
 # project's from that gitignored file (the env its app host receives), connecting through
 # CRON_VAULT_DB_URL and CRON_VAULT_DB_CA in `--operator-file .env.<name>.operator` (operator tooling
@@ -474,7 +472,7 @@ ENCRYPTION_KEY=XXXX-XXXX
 # Boot refuses one that is malformed, equal to ENCRYPTION_KEY, or sharing its key_id.
 ENCRYPTION_KEY_PREVIOUS=XXXX-XXXX
 
-# The master switch over every gate below, one-way: true = no database (`deno task dev:mock`); each
+# The master switch over every gate below, one-way: true = no database (`npm run dev:mock`); each
 # gated domain serves its fixture road and every other one its 503. mocks/registry.ts says which.
 USE_MOCKS=false
 
@@ -500,7 +498,7 @@ FILES_BACKEND_LIVE=false
 INTEGRATIONS_BACKEND_LIVE=false
 # Platform-authored content — the help centre, the changelog, Projective's articles (Decision #274).
 # Off, each answers from its Zod-validated content source through the same row parse and mapping the
-# live read uses (the source is also what `deno task db:editorial:generate` writes into the seed
+# live read uses (the source is also what `npm run db:editorial:generate` writes into the seed
 # migrations), so turning it on changes where the rows are read from, not what they say.
 EDITORIAL_BACKEND_LIVE=false
 # User-generated community activity — helpfulness votes and the feedback board (Decision #274). A

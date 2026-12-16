@@ -17,10 +17,11 @@ import { MetaLine, MoneyView, StatTile, StatTileRow } from "@projective/ui/displ
 import { formatPercentBp } from "@projective/types/finance/format";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import HomeHint from "../islands/HomeHint.island.tsx";
 import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
 import HomeReachChart from "../islands/HomeReachChart.island.tsx";
 import HomeSeriesChart from "../islands/HomeSeriesChart.island.tsx";
-import { formatDate } from "../core/home-view.ts";
+import { formatDate, WORK_IN_HAND_HINT, workInHandText } from "../core/home-view.ts";
 import { homeIslandKey, HomeStampContext, HomeTabPathContext } from "../core/home-nav.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
@@ -28,8 +29,8 @@ import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
  * HomeAnalyticsView — `/home/analytics` (Decision #680, refining #633 and #676): the same asymmetric
  * bento as the Overview and the Wallet, `1.65fr / 1fr`, in rows.
  *
- * A seller's: the four figures that matter (net earnings, escrow held, who looked, how inquiries
- * convert); money in over a chosen window beside where it came from, what they pay and what their
+ * A seller's: the figures that matter (net earnings, escrow held, who looked, how inquiries convert,
+ * and a person's work in hand); money in over a chosen window beside where it came from, what they pay and what their
  * Standing earns; profile and discovery reach beside the best-performing listings;
  * how people find them — sources and search phrases; then what is on its way beside Standing's
  * pillars. A buyer's: what is committed, spend over a window, and the bench.
@@ -162,16 +163,21 @@ function MoneyChart(
 // #endregion
 
 // #region Seller — figures
-/** The bento's first row: net earnings, escrow held, who looked, and how inquiries convert. */
-function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: string }) {
+/**
+ * The bento's first row: net earnings, escrow held, who looked, how inquiries convert and, for a person,
+ * when their work in hand should be finished (Decision #769).
+ */
+function SellerFigures(
+	{ data, locale, timeZone }: { data: HomeSellerAnalytics; locale: string; timeZone: string },
+) {
 	const stamp = useContext(HomeStampContext);
 	const net = data.netEarnings30d;
 	const reach = data.reach?.ok ? data.reach.data : null;
 	const listingViews = reach?.listings?.views ?? null;
 	const conversion = data.conversion30d ?? null;
 	return (
-		<section class="home-sec home-sec--tile home-analytics__full" aria-label="The last 30 days">
-			<StatTileRow label="The last 30 days" class="home-stats">
+		<section class="home-sec home-sec--tile home-analytics__full" aria-label="Key figures">
+			<StatTileRow label="Key figures" class="home-stats">
 				<StatTile
 					label="Net earnings (30 days)"
 					value={net ? money(net.cents, net.currency, homeIslandKey(stamp, "net")) : "—"}
@@ -202,6 +208,16 @@ function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: st
 							: `${conversion.converted} of ${conversion.inquiries} became paid work`
 						: "Couldn't be read just now"}
 				/>
+				{data.workInHand
+					? (
+						<StatTile
+							label="Work in hand"
+							value={workInHandText(data.workInHand, locale, timeZone)}
+							caption="At your usual pace"
+							control={<HomeHint label="About work in hand" text={WORK_IN_HAND_HINT} />}
+						/>
+					)
+					: null}
 			</StatTileRow>
 		</section>
 	);
@@ -724,7 +740,7 @@ function SellerAnalytics(
 	const standing = data.standing;
 	return (
 		<>
-			<SellerFigures data={data} locale={locale} />
+			<SellerFigures data={data} locale={locale} timeZone={timeZone} />
 
 			<div class="home-analytics__main">
 				<MoneyChart

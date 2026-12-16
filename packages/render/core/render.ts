@@ -429,11 +429,9 @@ export async function renderDocument<State>(
 /** What an error nothing caught answers: an `HttpError`'s status and message, else a 500. */
 export function uncaughtError(error: unknown, statusText: (status: number) => string): Response {
 	if (error instanceof HttpError) {
-		// deno-lint-ignore no-console
 		if (error.status >= 500) console.error(error);
 		return new Response(error.message || statusText(error.status), { status: error.status });
 	}
-	// deno-lint-ignore no-console
 	console.error(error);
 	return new Response("Internal server error", { status: 500 });
 }

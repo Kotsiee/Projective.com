@@ -8,8 +8,8 @@ import { readdir, readFile } from "node:fs/promises";
  * money). A `formatMoney` string is painted once in the price's own currency and is never re-projected
  * when the viewer switches currency, which is how plan prices stayed in pounds for a euro viewer.
  *
- * Pinned by source text: the settings components import `@projective/ui` barrels, which `deno test`
- * cannot load (they import CSS).
+ * Pinned by source text: the settings components import `@projective/ui` barrels, which a unit test
+ * leaves out (they import CSS).
  */
 
 const SETTINGS = new URL("../", import.meta.url);

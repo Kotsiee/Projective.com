@@ -28,8 +28,7 @@ import { readFile } from "node:fs/promises";
  * --forward-to {E2E_BASE_URL}/api/finance/webhooks/stripe` running. It places a real test-mode order.
  * The runbook is architecture/external-providers.md §4.3 F.
  *
- *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
- *     apps/web/tests/e2e/express-return.spec.ts
+ *   npx vitest run --mode e2e apps/web/tests/e2e/express-return.spec.ts
  *
  * Environment: `E2E_BASE_URL` (default `http://localhost:13041`, the `web-checkout` launch config on
  * the LIVE local database), `E2E_PASSWORD` (default the shared dev password documented in Seed.md,

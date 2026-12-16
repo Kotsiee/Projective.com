@@ -347,7 +347,7 @@ CREATE TABLE ops.reports (
   -- The protected surfaces (T&S P2c) are subjects too, so a Tier 3 finding about one opens it.
   CONSTRAINT reports_subject_type_check CHECK (reported_subject_type = ANY (ARRAY[
     'project_message'::text, 'dm_message'::text, 'stage_submission'::text, 'file'::text, 'profile'::text,
-    'listing'::text, 'service'::text, 'project'::text, 'review'::text, 'workload_report'::text,
+    'listing'::text, 'service'::text, 'project'::text, 'review'::text,
     'conversation'::text, 'ticket'::text, 'submission_feedback'::text, 'revision_request'::text,
     'scheduling_event'::text
   ])),
@@ -382,7 +382,7 @@ CREATE TABLE ops.refusal_counts (
   day date NOT NULL,
   -- Where: the one message send door, a hiring request's intro / cover note, or a protected surface's
   -- write (T&S P2c): a ticket, a submission or its review, a revision request, a calendar entry, a
-  -- group's name; and (PRD-D21) a workload report, a status change, the terms' addendum, a service's
+  -- group's name; and (PRD-D21) a status change, the terms' addendum, a service's
   -- intake, a sale request, a quote, a discovery call.
   surface text NOT NULL,
   category text NOT NULL,
@@ -391,7 +391,7 @@ CREATE TABLE ops.refusal_counts (
   CONSTRAINT refusal_counts_user_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE,
   CONSTRAINT refusal_counts_surface_check CHECK (surface = ANY (ARRAY[
     'message'::text, 'request'::text, 'ticket'::text, 'submission'::text, 'revision'::text, 'event'::text,
-    'conversation'::text, 'workload_report'::text, 'status_change'::text, 'project_terms'::text,
+    'conversation'::text, 'status_change'::text, 'project_terms'::text,
     'service_intake'::text, 'sale_request'::text, 'quote'::text, 'discovery_call'::text
   ])),
   CONSTRAINT refusal_counts_category_check CHECK (category = ANY (ARRAY[

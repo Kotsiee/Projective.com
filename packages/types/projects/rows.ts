@@ -2,11 +2,9 @@ import { z } from "zod";
 import { FileCategory } from "../files/categories.ts";
 import {
 	StageAssignmentMode,
-	TicketIntensity,
 	TicketPriority,
 	TicketStatus,
 	TicketUnitPriceCents,
-	TicketWorkloadIntensity,
 } from "./board.ts";
 import { CreateCategory } from "../org/standing.ts";
 import { IpOwnershipMode } from "./create.ts";
@@ -126,12 +124,6 @@ export const ProjectStageRowSchema = z
 		allowedFileCategories: z.array(FileCategory).nullable(),
 		allowedFileExtensions: z.array(z.string()),
 		unitPriceCents: priceCents.nullable(),
-		/** The tier a ticket starts at; on a locked stage the one it runs at (Decision #417). */
-		defaultIntensity: TicketIntensity,
-		/** The intensity and price are a fixed-intensity service's terms (Decision #417). */
-		intensityLocked: z.boolean(),
-		lowPriceCents: priceCents.nullable(),
-		highPriceCents: priceCents.nullable(),
 		createCategory: CreateCategory.nullable(),
 		milestone: z.string(),
 		startTriggerType: StageStartTrigger,
@@ -167,8 +159,6 @@ export const ProjectStageRowSchema = z
 		archivedAt: timestamp.nullable(),
 		ipMode: IpOwnershipMode.nullable(),
 		assignmentMode: StageAssignmentMode,
-		/** The stage's hard cap on summed Workload Intensity; `null` is uncapped. */
-		maxConcurrentIntensity: z.number().nullable(),
 		chainReaction: z.boolean(),
 		capacity: StageCapacity,
 		seatCount: z.number().int().min(1).max(99).nullable(),
@@ -182,11 +172,7 @@ export type ProjectStageRow = z.infer<typeof ProjectStageRowSchema>;
 
 // #region projects.tickets
 /**
- * A row of `projects.tickets`. `workloadIntensity` is the stored $W_i$, the Difficulty Multiplier alone
- * (Decision #338, ruling P4) or what a client raised it to in answer to a workload report, and the
- * figure `projects.check_ticket_capacity` sums: a number, strictly
- * positive, not the {@link TicketIntensity} enum the composer offers. `unitPriceCents` `null` inherits
- * the stage price.
+ * A row of `projects.tickets`. `unitPriceCents` `null` inherits the stage price.
  */
 export const TicketRowSchema = z.object({
 	id: uuid,
@@ -211,7 +197,6 @@ export const TicketRowSchema = z.object({
 	requiredStages: z.unknown(),
 	tasks: z.unknown(),
 	dueDate: timestamp.nullable(),
-	workloadIntensity: TicketWorkloadIntensity,
 	paymentStatus: TicketPaymentStatus,
 	unitPriceCents: TicketUnitPriceCents,
 	totalAmountPaid: z.number().int().min(0),
@@ -236,9 +221,6 @@ export const TicketRowSchema = z.object({
 	dueDateProposedBy: uuid.nullable(),
 	dueDateProposedAt: timestamp.nullable(),
 	dueDateProposedNote: z.string().max(500).nullable(),
-	hiddenUntil: timestamp.nullable(),
-	/** The open workload report suspending this ticket. */
-	workloadReportId: uuid.nullable(),
 	/**
 	 * When a ticket with history left the board (PM-WP4b; Decision #338, ruling P2 (b)): it is never
 	 * deleted, it is archived after its money settles. An archived ticket is completed or cancelled
@@ -414,6 +396,8 @@ export const FairExitWindowRowSchema = z.object({
 	openedBy: uuid.nullable(),
 	openedAt: timestamp,
 	endsAt: timestamp,
+	/** The work was overdue with nothing sent: the Reliability Index counts it as dropped (Decision #767). */
+	pastDue: z.boolean(),
 	status: FairExitWindowStatus,
 	disputeId: uuid.nullable(),
 	contestedAt: timestamp.nullable(),

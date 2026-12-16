@@ -806,7 +806,7 @@ The recommended answer is what this document assumes.
 | 7 | Leak monitoring and takedown packs | Engine rulings, plan gates | `architecture/anti-piracy.md` §14. |
 
 Phases 1, 2 and 6 can run in parallel once phase 0 lands. Each SQL change passes
-`deno task test:probes:fresh`, and each new invariant ships its probe (`pr-checklist.md`).
+`npm run test:probes:fresh`, and each new invariant ships its probe (`pr-checklist.md`).
 
 **Not covered here:** hotlink blocking on the public plane, multi-region storage, and storage
 backups (EPI §9.2 already flags that database recovery does not cover Storage objects, which now

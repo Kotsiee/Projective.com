@@ -200,7 +200,7 @@ BEGIN
     SELECT w.id INTO v_wallet FROM finance.wallets w
      WHERE w.owner_type = 'team' AND w.owner_id = v_team ORDER BY w.created_at, w.id LIMIT 1;
     IF v_team IS NULL OR v_member IS NULL OR v_wallet IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, wallet %) — deno task db:reset', v_team, v_member, v_wallet;
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, wallet %) — npm run db:reset', v_team, v_member, v_wallet;
     END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.status = 'held' AND e.payee_type = 'team' AND e.payee_id = v_team)
         OR EXISTS (SELECT 1 FROM projects.stage_assignments sa WHERE sa.team_id = v_team) THEN

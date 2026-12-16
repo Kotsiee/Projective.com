@@ -7,7 +7,7 @@ import type { LinkScanStatus } from "@projective/types/files";
  * surface words its own heading, but the state, the status words, the glyph and how a click opens the
  * link come from here, so the three never disagree about the same URL.
  *
- * Kept free of component and stylesheet imports so `deno test` can load it.
+ * Kept free of component and stylesheet imports so a unit test can load it.
  */
 
 // #region Types

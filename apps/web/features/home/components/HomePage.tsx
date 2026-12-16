@@ -44,7 +44,12 @@ export function HomePage({ home }: { home: HomeViewModel }) {
 				}))}
 				settingsHref={home.header.links.settings}
 			/>
-			<HomeBody stamp={homeStamp()} tab={home.tab} seller={seller}>
+			<HomeBody
+				stamp={homeStamp()}
+				tab={home.tab}
+				seller={seller}
+				person={home.context.kind === "personal"}
+			>
 				{home.tab === "overview"
 					? <HomeOverviewView home={home} />
 					: home.tab === "analytics"

@@ -1,11 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import {
-	deliveryDays,
-	getResults,
-	groupResults,
-	type QueryMoney,
-	relatedSearches,
-} from "./query.ts";
+import { getResults, groupResults, type QueryMoney, relatedSearches } from "./query.ts";
 import type {
 	ArticleItem,
 	ExploreItem,
@@ -18,8 +12,8 @@ import { test } from "@projective/testing";
 /**
  * The facet contract between the sidebar and the discovery query. The sidebar writes `price` as a
  * `[min, max]` pair (and once wrote a single "up to" value, which a bookmark may still carry) and
- * `delivery` as a number of days; what is pinned here is that the query reads both forms the way
- * the sidebar means them, since a facet that silently applies nothing looks exactly like a corpus
+ * `delivery` as the number of days the client needs it in; what is pinned here is that the query reads
+ * them the way the sidebar means them, since a facet that silently applies nothing looks exactly like a corpus
  * with no matches.
  *
  * The query is pure over the list it is handed, so these build a small corpus inline rather than
@@ -59,7 +53,6 @@ const CORPUS: ExploreItem[] = [
 	service("svc-cccccccccc", 480_000, "10-day delivery", {
 		serviceType: "Pipeline",
 		ticketPrice: 220,
-		tieredIntensity: true,
 		category: "motion",
 		skills: [{ label: "Motion design", category: "motion" }],
 	}),
@@ -74,22 +67,10 @@ function params(filters: Record<string, string[]>, q = ""): ExploreParams {
 }
 // #endregion
 
-test("deliveryDays reads day, week and month windows off the display string", () => {
-	const base = CORPUS[0] as ServiceItem;
-	assertEquals(deliveryDays({ ...base, delivery: "10-day delivery" }), 10);
-	assertEquals(deliveryDays({ ...base, delivery: "2-week delivery" }), 14);
-	assertEquals(deliveryDays({ ...base, delivery: "1 month" }), 30);
-	assertEquals(deliveryDays({ ...base, delivery: "on request" }), null);
-});
-
-test("a delivery facet keeps only services delivered within the window", () => {
+test("the client's date removes nothing", () => {
 	const all = getResults(CORPUS, params({}));
-	const fast = getResults(CORPUS, params({ delivery: ["7"] }));
-	assert(fast.length < all.length);
-	for (const it of fast) {
-		const d = deliveryDays(it);
-		assert(d === null || d <= 7);
-	}
+	const dated = getResults(CORPUS, params({ delivery: ["1"] }));
+	assertEquals(dated.map((it) => it.id), all.map((it) => it.id));
 });
 
 test("a price pair bounds both ends and the legacy single value still means 'up to'", () => {
@@ -101,10 +82,10 @@ test("a price pair bounds both ends and the legacy single value still means 'up 
 	assertEquals(getResults(CORPUS, params({ price: ["3000", "1000"] })).length, pair.length);
 });
 
-test("a pipeline sorts by its low-intensity floor, a session by its per-session price", () => {
+test("a pipeline sorts by its ticket price, a session by its per-session price", () => {
 	const sorted = getResults(CORPUS, { ...params({}), sort: "price_asc" }).map((it) => it.id);
-	// Pipeline floor = 220 × 0.75 = 165 < session 180 < one-offs 900 / 2500; its standard 220 would not lead.
-	assertEquals(sorted, ["svc-cccccccccc", "svc-dddddddddd", "svc-aaaaaaaaaa", "svc-bbbbbbbbbb"]);
+	// Session 180 < a ticket at 220 < one-offs 900 / 2500: the pipeline's own $4,800 headline never counts.
+	assertEquals(sorted, ["svc-dddddddddd", "svc-cccccccccc", "svc-aaaaaaaaaa", "svc-bbbbbbbbbb"]);
 });
 
 /*
@@ -178,8 +159,8 @@ test("dir=desc reverses the price order, and an unpriced item trails both ways",
 	assertEquals(reversed.map((it) => it.id), [
 		"svc-bbbbbbbbbb",
 		"svc-aaaaaaaaaa",
-		"svc-dddddddddd",
 		"svc-cccccccccc",
+		"svc-dddddddddd",
 	]);
 	const mixed = [project("prj-aaaaaaaaaa", 100_000), ...CORPUS];
 	for (const dir of ["asc", "desc"] as const) {

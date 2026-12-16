@@ -118,7 +118,7 @@ BEGIN
      ORDER BY p.slug, s.id LIMIT 1;
 
     IF v_team IS NULL OR v_member IS NULL OR v_other IS NULL OR v_p1 IS NULL OR v_p2 IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, other team %, projects % %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, other team %, projects % %) — npm run db:reset',
             v_team, v_member, v_other, v_p1, v_p2;
     END IF;
 

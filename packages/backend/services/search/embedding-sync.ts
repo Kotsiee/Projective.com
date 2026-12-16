@@ -246,7 +246,7 @@ let cancelTimer: (() => void) | undefined;
  * (`invalidateCatalog`), so the run reads the text last written; an item that is not public is
  * skipped. A failure is logged once and never reaches the write: the vector stays as it was. A queue
  * lost with its isolate (a restart inside the window) is caught up by the hash check —
- * `deno task embeddings:backfill` embeds every item whose stored hash no longer matches its text.
+ * `npm run embeddings:backfill` embeds every item whose stored hash no longer matches its text.
  */
 export function reembedInBackground(itemIds: readonly string[], reason: string): void {
 	if (itemIds.length === 0 || !reembedDeps.isLive()) return;
@@ -368,7 +368,7 @@ export function isSearchCronAuthorised(authorization: string | null): boolean {
 }
 
 /**
- * The `search-embeddings-backfill` job's run: the work of `deno task embeddings:backfill` for at most
+ * The `search-embeddings-backfill` job's run: the work of `npm run embeddings:backfill` for at most
  * `limit` stale items (no vector, another text hash or another model). The post-commit re-embeds are
  * queued in the process that made the write and lost with it; this catches up on whatever they
  * missed. A no-op that reads nothing and calls Voyage never while `isEmbeddingsLive()` is false.

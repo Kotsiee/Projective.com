@@ -15,12 +15,12 @@ import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
  * **Versions.** One scope per PERSON, `["chrome", userId]`, covering every context they act in: a
  * profile, preference, handle, presence or setup write is the person's own, and it changes the chrome
  * in each context. The writer bumps it after its write commits ({@link touchChrome}); its own isolate
- * re-keys at once, every other within a second (`kv.ts` `VERSION_CHECK_MS`). Without KV the version
+ * re-keys at once, every other within a second (`kv.ts` `VERSION_CHECK_MS`). Without a store the version
  * is held in the isolate (`kv.ts`), and the TTL carries a change made elsewhere.
  *
  * **TTL is the guarantee.** The setup progress also reads facts other domains write (published
- * services, payouts, Discovery Score signals, held workload), which bump nothing here, so an entry
- * lives {@link CHROME_TTL_MS} at most.
+ * services, payouts, Discovery Score signals), which bump nothing here, so an entry lives
+ * {@link CHROME_TTL_MS} at most.
  */
 
 // #region Cache
@@ -46,17 +46,17 @@ export function setChromeCacheForTesting(cache: ArcCache<unknown> | null): void 
 // #endregion
 
 // #region Versions
-/** A person's chrome version scope: `["cache","v","chrome",<userId>]` in KV. */
+/** A person's chrome version scope: `["cache","v","chrome",<userId>]` in the store. */
 export function chromeScope(userId: string): readonly string[] {
 	return ["chrome", userId];
 }
 
-/** How long a chrome read waits on KV for the person's version before it skips the cache. */
+/** How long a chrome read waits on the store for the person's version before it skips the cache. */
 export const VERSION_WAIT_MS = 100;
 
 /**
- * The person's chrome version as a cache-key component (`cacheVersionTag`), or `null` when KV has
- * not answered within {@link VERSION_WAIT_MS}: a slow KV then costs that read its cache, never its
+ * The person's chrome version as a cache-key component (`cacheVersionTag`), or `null` when the store has
+ * not answered within {@link VERSION_WAIT_MS}: a slow store then costs that read its cache, never its
  * answer, and never serves an entry a bump may have outdated.
  */
 export async function chromeVersionTag(userId: string): Promise<string | null> {
@@ -72,14 +72,14 @@ export async function chromeVersionTag(userId: string): Promise<string | null> {
 }
 
 /**
- * How long a write's answer waits on its bump. It normally settles in a few milliseconds; a slow KV
+ * How long a write's answer waits on its bump. It normally settles in a few milliseconds; a slow store
  * costs the writer at most this, and the bump finishes behind the answer.
  */
 const BUMP_WAIT_MS = 250;
 
 /**
  * After a write to the person's own chrome has committed: drop this isolate's entries for them in
- * every context, and bump their version so every other isolate re-keys within a second. Waits on KV
+ * every context, and bump their version so every other isolate re-keys within a second. Waits on the store
  * for at most {@link BUMP_WAIT_MS}. Never rejects; a blank id does nothing.
  */
 export async function touchChrome(userId: string | null | undefined): Promise<void> {

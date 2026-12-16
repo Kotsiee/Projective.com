@@ -34,7 +34,7 @@ import {
  * are the overview's own `quickActions`, resolved exactly as the hero resolves them, so the console can
  * never offer a movement the wallet would not.
  *
- * Pure: no signals, no DOM. `deno test` loads it directly.
+ * Pure: no signals, no DOM. A unit test loads it directly.
  */
 
 // #region Balance strip

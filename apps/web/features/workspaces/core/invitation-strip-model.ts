@@ -24,7 +24,7 @@ import {
  * outlined utility; Decline is tier 5 (text) on every row. Answering the first row hands the fill to the
  * next — the plan is recomputed from the rows still on screen, never patched.
  *
- * Free of `preact`, CSS and the network, so `deno test` reads it directly.
+ * Free of `preact`, CSS and the network, so a unit test reads it directly.
  */
 
 // #region The action model

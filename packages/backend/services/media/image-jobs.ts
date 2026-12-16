@@ -98,17 +98,6 @@ export type ImageJobReply =
 	| { id: number; ok: true; result: ImageJobResult | StillsResult }
 	| { id: number; ok: false; rejection: boolean; message: string };
 
-/** The buffers a worker reply transfers rather than copies. */
-export function transferablesOf(result: ImageJobResult | StillsResult): ArrayBuffer[] {
-	if ("stills" in result) return result.stills.map((s) => s.bytes.buffer as ArrayBuffer);
-	return [
-		...(result.full ? [result.full.bytes.buffer as ArrayBuffer] : []),
-		result.tiers.sm.bytes.buffer as ArrayBuffer,
-		result.tiers.md.bytes.buffer as ArrayBuffer,
-		result.tiers.lg.bytes.buffer as ArrayBuffer,
-	];
-}
-
 // #endregion
 
 // #region Jobs

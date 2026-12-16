@@ -70,7 +70,6 @@ export default function HomeStatusControl(props: HomeStatusControlProps): JSX.El
 		>
 			<UserStatusPicker
 				hours={props.source.hours}
-				load={props.source.load}
 				now={now}
 				idPrefix="home-status"
 			/>

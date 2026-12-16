@@ -1,9 +1,10 @@
 -- =============================================================================================
 -- Probe: one console read (TEAMS_BUILD_PROMPTS B7; TEAMS_AUDIT B5, W3; Decision #233) —
 -- org.get_workspace_detail carries the team's payout block (manage_finances only), its live
--- engagements with W_i, its proposal allowance and every member's live W_i, so the service needs no
--- second read; and org.profiles_index's team `workload` is the members' live W_i, never the dead
--- org.teams.current_workload_intensity counter. A team's roster also says whether each member and
+-- engagements and how many tickets each member has in hand on them, its proposal allowance and how many
+-- every member holds anywhere, so the service needs no second read; org.get_workspace_projects counts the
+-- same tickets per project, stage and person; and org.profiles_index's team forecast is its active
+-- members' (Decision #769). A ticket in hand is claimed, in progress or in review. A team's roster also says whether each member and
 -- each pending invitee can be paid (`payout_ready`, Decision #337 ruling M4; FBP SV7), to the people
 -- who invite or seat, and to everybody else for their own row only.
 --
@@ -49,10 +50,11 @@ BEGIN
     RETURN org.get_workspace_detail(p_kind, p_handle);
 END $$;
 
--- A member's live W_i, summed the way projects.check_ticket_capacity sums it.
-CREATE FUNCTION pg_temp.live_wi(p_user uuid) RETURNS numeric LANGUAGE sql AS $$
-    SELECT COALESCE(sum(t.workload_intensity), 0) FROM projects.tickets t
-     WHERE t.current_assignee_id = p_user AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden');
+-- The tickets somebody has in hand: anywhere, or on one stage.
+CREATE FUNCTION pg_temp.held(p_user uuid, p_stage text DEFAULT NULL) RETURNS integer LANGUAGE sql AS $$
+    SELECT count(*)::integer FROM projects.tickets t
+     WHERE t.current_assignee_id = p_user AND projects.fn_is_work_status(t.status)
+       AND (p_stage IS NULL OR t.current_stage_id = (SELECT ps.id FROM projects.project_stages ps WHERE ps.slug = p_stage));
 $$;
 -- #endregion
 
@@ -73,7 +75,7 @@ BEGIN
     SELECT b.id, b.owner_user_id, b.slug INTO v_business, v_business_owner, v_business_slug
       FROM org.business_profiles b WHERE b.status = 'active' ORDER BY b.slug LIMIT 1;
     IF v_team IS NULL OR v_member IS NULL OR v_business IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business %) — npm run db:reset',
             v_team, v_member, v_business;
     END IF;
     IF NOT EXISTS (
@@ -113,7 +115,9 @@ DECLARE
     v_payout jsonb := v_owner_view -> 'payout';
     v_engagement jsonb := v_owner_view -> 'engagements' -> 0;
     v_member jsonb;
-    v_wi_ok boolean := true;
+    v_ok boolean := true;
+    v_rows integer := 0;
+    v_projects jsonb;
     v_index record;
 BEGIN
     -- The payout block: present for manage_finances, absent for everyone else.
@@ -129,7 +133,7 @@ BEGIN
     PERFORM pg_temp.check('member without manage_finances receives no payout block',
         jsonb_typeof(v_member_view -> 'payout') = 'null', format('payout = %s', v_member_view -> 'payout'));
 
-    -- Engagements: slugs only, live W_i per assignee and per stage.
+    -- Engagements: slugs only, the tickets in hand per assignee and per stage.
     PERFORM pg_temp.check('a live engagement is listed',
         jsonb_typeof(v_engagement) = 'object', format('engagements = %s', v_owner_view -> 'engagements'));
     PERFORM pg_temp.check('engagement addresses are prj-/stg- slugs',
@@ -143,22 +147,58 @@ BEGIN
                         jsonb_array_elements(e -> 'assignees') a)::text, '')
             !~* '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
         format('engagements = %s', v_owner_view -> 'engagements'));
-    PERFORM pg_temp.check('stage W_i is the sum of its assignees',
-        (v_engagement ->> 'stage_wi')::numeric = COALESCE((
-            SELECT sum((a ->> 'stage_wi')::numeric) FROM jsonb_array_elements(v_engagement -> 'assignees') a), 0),
-        format('engagement = %s', v_engagement));
+    PERFORM pg_temp.check('every assignee of every engagement carries their tickets in hand on that stage, and the stage their sum',
+        (SELECT bool_and(jsonb_typeof(e -> 'tickets') = 'number'
+                    AND (e ->> 'tickets')::int = COALESCE((
+                        SELECT sum((a ->> 'tickets')::int) FROM jsonb_array_elements(e -> 'assignees') a), 0)
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(e -> 'assignees') a
+                                     WHERE (a ->> 'tickets')::int IS DISTINCT FROM
+                                           pg_temp.held((a ->> 'user_id')::uuid, e ->> 'stage_slug')))
+           FROM jsonb_array_elements(v_owner_view -> 'engagements') e),
+        format('engagements = %s', v_owner_view -> 'engagements'));
+    PERFORM pg_temp.check('no engagement carries a cap or a load figure',
+        NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_owner_view -> 'engagements') e
+                     WHERE e ?| ARRAY['stage_cap', 'stage_wi']),
+        format('engagements = %s', v_owner_view -> 'engagements'));
     PERFORM pg_temp.check('the seeded engagement has active-ticket assignees',
         jsonb_array_length(v_engagement -> 'assignees') > 0, format('engagement = %s', v_engagement));
 
-    -- Members' W_i from the source check_ticket_capacity reads.
+    -- Members: the tickets each has in hand, anywhere.
     FOR v_member IN SELECT * FROM jsonb_array_elements(v_owner_view -> 'members') LOOP
-        IF NOT (v_member ? 'wi') OR (v_member ->> 'wi')::numeric <> pg_temp.live_wi((v_member ->> 'user_id')::uuid)
-           OR (v_member ->> 'wi_cap')::numeric <= 0 THEN
-            v_wi_ok := false;
+        IF jsonb_typeof(v_member -> 'tickets') IS DISTINCT FROM 'number'
+           OR (v_member ->> 'tickets')::int <> pg_temp.held((v_member ->> 'user_id')::uuid)
+           OR v_member ?| ARRAY['wi', 'wi_cap'] THEN
+            v_ok := false;
         END IF;
+        v_rows := v_rows + (v_member ->> 'tickets')::int;
     END LOOP;
-    PERFORM pg_temp.check('members[].wi is the live ticket sum and wi_cap is positive', v_wi_ok,
-        format('members = %s', v_owner_view -> 'members'));
+    PERFORM pg_temp.check('members[].tickets is each member''s tickets in hand, and there is no cap beside it',
+        v_ok AND v_rows > 0, format('members = %s', v_owner_view -> 'members'));
+
+    -- org.get_workspace_projects counts the same tickets, per project, stage and person.
+    PERFORM pg_temp.act(pg_temp.id('owner'));
+    v_projects := org.get_workspace_projects('team', 'northloop') -> 'projects';
+    PERFORM pg_temp.check('a team''s project counts the tickets in hand on its own stages, and says nothing of another''s',
+        (SELECT bool_and((p ->> 'tickets')::int = COALESCE((
+                    SELECT sum((s ->> 'tickets')::int) FROM jsonb_array_elements(p -> 'stages') s
+                     WHERE (s ->> 'ours')::boolean), 0)
+                AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p -> 'stages') s
+                                 WHERE (jsonb_typeof(s -> 'tickets') = 'number') IS DISTINCT FROM (s ->> 'ours')::boolean))
+           FROM jsonb_array_elements(v_projects) p)
+        AND (SELECT sum((p ->> 'tickets')::int) FROM jsonb_array_elements(v_projects) p) > 0,
+        format('projects = %s', v_projects));
+    PERFORM pg_temp.check('a team''s assignees carry their tickets here and everywhere',
+        (SELECT bool_and((a ->> 'tickets')::int > 0 AND (a ->> 'tickets_total')::int = pg_temp.held(u.user_id)
+                         AND (a ->> 'tickets')::int <= (a ->> 'tickets_total')::int)
+           FROM jsonb_array_elements(v_projects) p, jsonb_array_elements(p -> 'assignees') a
+           JOIN org.users_public u ON u.username = a ->> 'handle'),
+        format('projects = %s', v_projects));
+    PERFORM pg_temp.act(pg_temp.id('business_owner'));
+    v_projects := org.get_workspace_projects('business', (SELECT txt FROM probe_ids WHERE k = 'business')) -> 'projects';
+    PERFORM pg_temp.check('a business reads no figure about a freelancer''s work for anybody else',
+        COALESCE((SELECT bool_and(a ? 'tickets' AND jsonb_typeof(a -> 'tickets_total') = 'null')
+                    FROM jsonb_array_elements(v_projects) p, jsonb_array_elements(p -> 'assignees') a), true),
+        format('projects = %s', v_projects));
 
     -- The allowance: the get_proposal_allowance shape, per viewer.
     PERFORM pg_temp.check('allowance carries team status, head-count and the owner''s bind_seat',
@@ -187,22 +227,16 @@ BEGIN
                     FROM jsonb_array_elements(v_business_view -> 'projects') p), true),
         format('projects = %s', v_business_view -> 'projects'));
 
-    -- #226 (h): the directory's team workload is the members' live W_i, not the dead counter.
-    SELECT pi.workload, pi.workload_cap INTO v_index FROM org.profiles_index pi WHERE pi.entity_id = pg_temp.id('team');
-    PERFORM pg_temp.check('profiles_index team workload = Σ active members'' live W_i',
-        v_index.workload = (SELECT round(sum(pg_temp.live_wi(m.user_id)))::int FROM org.team_members m
-                             WHERE m.team_id = pg_temp.id('team') AND m.status = 'active')
-            AND (SELECT round(sum(pg_temp.live_wi(m.user_id))) FROM org.team_members m
-                  WHERE m.team_id = pg_temp.id('team') AND m.status = 'active') > 0,
-        format('workload = %s', v_index.workload));
-    PERFORM pg_temp.check('profiles_index team workload_cap = Σ active members'' caps',
-        v_index.workload_cap = (
-            SELECT sum(COALESCE(fp.max_workload_intensity,
-                (SELECT (pp.value #>> '{}')::numeric FROM security.platform_params pp
-                  WHERE pp.key = 'global_workload_cap_default'), 10.00))
-              FROM org.team_members m LEFT JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
+    -- The directory's team forecast is its active members' (Decision #769): they work side by side.
+    SELECT pi.busy_until, pi.delivery_pace, pi.delivery_ratio INTO v_index
+      FROM org.profiles_index pi WHERE pi.entity_id = pg_temp.id('team');
+    PERFORM pg_temp.check('profiles_index team delivery_pace = Σ active members'' pace, its ratio their mean',
+        (v_index.delivery_pace, round(v_index.delivery_ratio, 6)) IS NOT DISTINCT FROM (
+            SELECT (sum(COALESCE(es.delivery_pace, 1)), round(avg(COALESCE(es.delivery_ratio, 1)), 6))
+              FROM org.team_members m
+              LEFT JOIN org.entity_standing es ON es.subject_type = 'freelancer' AND es.subject_id = m.user_id
              WHERE m.team_id = pg_temp.id('team') AND m.status = 'active'),
-        format('workload_cap = %s', v_index.workload_cap));
+        format('forecast = %s', v_index));
 END $$;
 -- #endregion
 

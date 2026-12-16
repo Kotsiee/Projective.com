@@ -537,7 +537,7 @@ export type ProfileMetaFact = string | { text: string; tabular: true };
  * A roster row's second line, in the order it reads (§B.11 — text, never chips). A team row is its
  * public role · "Since 2025" · its top skill · its next skill (Teams P1); a business row is the
  * title or role · "Since 2026" (BP1). `null` for an enterprise, whose row keeps its plain role line.
- * No stake and no workload is ever part of it.
+ * No stake is ever part of it.
  */
 export function rosterMetaFacts(
 	member: Pick<MemberEntry, "role" | "since" | "skills">,

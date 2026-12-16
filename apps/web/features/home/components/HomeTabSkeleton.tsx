@@ -213,13 +213,15 @@ function Chart(): JSX.Element {
 	);
 }
 
-function AnalyticsSkeleton({ seller }: { seller: boolean }): JSX.Element {
+function AnalyticsSkeleton(
+	{ seller, person }: { seller: boolean; person: boolean },
+): JSX.Element {
 	return (
 		<SkeletonRegion class="home-analytics home-skel" announce={false}>
 			<div class="home-sec home-sec--tile home-analytics__full">
 				<div class="ui-stats home-stats">
 					{Array.from(
-						{ length: seller ? 4 : 3 },
+						{ length: seller ? (person ? 5 : 4) : 3 },
 						(_, i) => <Stat key={i} index={i} caption={seller} />,
 					)}
 				</div>
@@ -247,6 +249,8 @@ export interface HomeTabSkeletonProps {
 	tab: HomeTab;
 	/** Whether the home is a seller's (a freelancer's, not a 13–17 account's): its pipeline and figures. */
 	seller: boolean;
+	/** Whether the home is a person's own: a seller's work in hand is one more figure. */
+	person: boolean;
 }
 
 /** The placeholder of one tab's body. */
@@ -254,7 +258,7 @@ export function HomeTabSkeleton(props: HomeTabSkeletonProps): JSX.Element {
 	return props.tab === "activity"
 		? <ActivitySkeleton />
 		: props.tab === "analytics"
-		? <AnalyticsSkeleton seller={props.seller} />
+		? <AnalyticsSkeleton seller={props.seller} person={props.person} />
 		: <OverviewSkeleton seller={props.seller} />;
 }
 // #endregion

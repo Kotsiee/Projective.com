@@ -6,7 +6,7 @@
  *  - `pii-detect.test.ts`: Tier 1 refuses exactly the listed categories;
  *  - `pii.test.ts`: `maskPii`, the TypeScript twin of `comms.mask_pii`, masks every listed category
  *    and leaves every negative case exactly as written;
- *  - `supabase/probes/pii_corpus.sql`, generated from this file by `deno task pii:probe`: the
+ *  - `supabase/probes/pii_corpus.sql`, generated from this file by `npm run pii:probe`: the
  *    database's `comms.mask_pii` answers each case exactly as `maskPii` does, so Tier 2 masks every case
  *    Tier 1 refuses. `pii.contract.test.ts` fails while the committed probe differs from the generator.
  *

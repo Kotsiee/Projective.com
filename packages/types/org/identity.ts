@@ -83,14 +83,11 @@ export const FreelancerProfileRowSchema = z.object({
 	 * `unavailable`, the set `WorkspaceMember.availability` reads.
 	 */
 	availabilityStatus: z.string().nullable(),
-	currentWorkloadIntensity: z.number().int(),
 	availableSince: timestamp,
 	ratingAverage: ratingAverage.nullable(),
 	ratingCount: z.number().int().nullable(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
-	/** The Global Soft Cap on summed active Workload Intensity; `null` is the platform default. */
-	maxWorkloadIntensity: z.number().nullable(),
 	kycStatus: KycStatus,
 	/** 1 Basic · 2 Verified · 3 Business, the `finance.verification_cases.tier` ladder. */
 	kycTier: z.number().int().min(1).max(3).nullable(),

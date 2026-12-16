@@ -176,7 +176,7 @@ BEGIN
     SELECT id INTO v_group FROM marketplace.service_blueprints
      WHERE delivery_model = 'group_session' AND is_published ORDER BY id LIMIT 1;
     IF v_one IS NULL OR v_block IS NULL OR v_group IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a published 1-1, a block and a group-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a published 1-1, a block and a group-session listing (npm run db:reset)';
     END IF;
 
     UPDATE marketplace.service_blueprints

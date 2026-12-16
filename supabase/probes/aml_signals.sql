@@ -7,7 +7,7 @@
 --     < supabase/probes/aml_signals.sql
 --
 -- A clean run prints only PASS notices; any failure raises `FAIL …` and aborts. Fixtures come from the
--- seed (deno task db:reset): a seeded personal project's ticket the owner takes for themselves, a
+-- seed (npm run db:reset): a seeded personal project's ticket the owner takes for themselves, a
 -- seeded business-paid escrow whose freelancer is given a seat on the paying business, and an adult
 -- freelancer made payout-ready, as payout_lifecycle.sql does.
 --
@@ -163,7 +163,7 @@ BEGIN
        AND finance.fn_param_minor('aml_churn_min_minor', w.currency) IS NOT NULL
      ORDER BY w.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL fixtures: no adult freelancer wallet (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no adult freelancer wallet (run npm run db:reset)';
     END IF;
     PERFORM set_config('probe.wallet', r.wallet::text, true);
     PERFORM set_config('probe.payee', r.payee::text, true);
@@ -269,7 +269,7 @@ BEGIN
            AND NOT org.fn_is_minor(COALESCE(p.client_user_id, p.owner_user_id))
          ORDER BY ps.id LIMIT 1;
         IF v_slot.stage IS NULL THEN
-            RAISE EXCEPTION 'FAIL fixtures: no seeded personal-project stage to self-hire on (run deno task db:reset)';
+            RAISE EXCEPTION 'FAIL fixtures: no seeded personal-project stage to self-hire on (run npm run db:reset)';
         END IF;
         -- Written with its spender on it and out of work, so no claim holds it before the probe does.
         INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, description, text_description)
@@ -316,7 +316,7 @@ BEGIN
        AND e.ticket_id IS NOT NULL AND e.revision_id IS NULL
      ORDER BY e.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL fixtures: no seeded business-paid freelancer escrow (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no seeded business-paid freelancer escrow (run npm run db:reset)';
     END IF;
     PERFORM set_config('probe.seat_ticket', r.ticket_id::text, true);
     PERFORM set_config('probe.seat', r.payee_id::text, true);

@@ -44,21 +44,21 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
   hour; the once-a-day skips at most daily) by incoming webhook, email digest and an in-app notice to
   every operator, through the `ops-deliver-alerts` job (§Alerting & health). A dead scheduler writes
   nothing at all, so only the outside heartbeat (`GET /api/ops/health`) sees that.
-- **Run any job by hand:** `deno task cron:run <job>` (`--list` prints the registry). A sql job runs
+- **Run any job by hand:** `npm run cron:run <job>` (`--list` prints the registry). A sql job runs
   through `ops.run_job` (service role only). An http job is POSTed to `APP_URL` + its path with the
   bearer from `.env.local`, exactly as the scheduler sends it, so the app must be running. This is
   also the path for a database without pg_cron.
 - **Environments.** The Supabase Postgres image ships pg_cron, pg_net and Vault, local
   `supabase start` included (measured 2026-10-13: pg_cron 1.6.4, pg_net 0.20.4), so every sql job
   runs locally as it does when hosted. The http jobs skip (and log) until their Vault secrets exist,
-  and a skipped run still reads as succeeded in `cron.job_run_details`. `deno task cron:vault`
+  and a skipped run still reads as succeeded in `cron.job_run_details`. `npm run cron:vault`
   (`scripts/cron-vault.ts`, OPS1) writes them. It reads the bearer list from the target database's
   own registry rows, so a new http job needs no edit to it.
   - **Locally** `CRON_APP_URL` is `http://host.docker.internal:<PORT>`, because pg_net runs inside
-    the database container. `deno task db:reset` sets it, with `INTEGRATIONS_CRON_SECRET`,
+    the database container. `npm run db:reset` sets it, with `INTEGRATIONS_CRON_SECRET`,
     `COMMS_DISPATCH_SECRET` and `OPS_CRON_SECRET` from `.env.local` (`cron:vault` with no flag, each
     only when well formed), because a rebuild empties Vault. The money sweeps stay on
-    `deno task cron:run` locally. `cron:vault --all` is the opt-in that writes every bearer the
+    `npm run cron:run` locally. `cron:vault --all` is the opt-in that writes every bearer the
     registry names (from `.env.local`, then `.env`), after which the money sweeps run on their
     timers against the dev server until the next reset.
   - **Hosted**, from an operator's machine and never from a deployed app, over two gitignored files
@@ -69,7 +69,7 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
     string) and `CRON_VAULT_DB_CA` (the path of the project's CA certificate, from Database settings
     → SSL configuration). A non-loopback database is reached only over TLS that verifies it, never
     downgraded. First
-    `deno task cron:vault --env-file .env.staging --operator-file .env.staging.operator`: it vets
+    `npm run cron:vault -- --env-file .env.staging --operator-file .env.staging.operator`: it vets
     every value (at least 32 characters, not `XXXX-XXXX`, no whitespace, no two names sharing one;
     `CRON_APP_URL` https, on a public host and equal to `APP_URL`'s origin), then writes them all in
     one transaction, or writes nothing and says why. Then the same command with `--check`, which is
@@ -133,8 +133,8 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `comms-compact-events` | daily 03:47 | `comms.fn_compact_delivery_events()` | Comms — delivery callbacks | Empties raw bodies older than 30 days and keeps the row, the idempotency key. |
 | `finance-sweep-card-payments` | :13 / :28 / :43 / :58 | `POST /api/finance/cron/card-payments?limit=50` · `FINANCE_CRON_SECRET` | Finance — `PaymentBackendService.sweepUnsettledCardPayments` (N1, CO15) | Each payment is leased once per window (`finance.claim_unsettled_card_payments`); every settlement is idempotent on its intent. An intent still `requires_*` 24 h after Stripe created it is re-read and canceled under a key derived from the intent, so a re-run cancels once; the `payment_intent.canceled` webhook closes the payment. |
 | `projects-release-expired-claims` | :03 / :18 / :33 / :48 | `projects.fn_release_expired_claims()` | Projects — the claim TTL (`00001140`) | Runs since PM-WP1 (Decision #516): `FOR UPDATE SKIP LOCKED` batches of at most 200, oldest claim first, `claimed` re-checked on the locked row, so a ticket being started is skipped and a re-run releases nothing twice. An escrow held at the claim is refunded; a prepaid one is re-armed on the prepaid TTL. One `claim_expired` history row and `ticket.claim_expired` per release; a failed release is rolled back alone and logged (`release_failed`). |
-| `projects-resolve-workload-reports` | :06 / :21 / :36 / :51 | `projects.fn_resolve_expired_workload_reports()` | Projects — the workload-report window (`00001140` §1b, OPS3) | Runs since OPS3 (Decision #519): lapsed open reports oldest window first, at most 200, the ticket locked before its report (`SKIP LOCKED`) and the report re-checked `open` on the locked row, so a report the client is answering is skipped and a re-run closes nothing twice. A report whose ticket was settled meanwhile (left `reported_hidden`, or carries a later report) closes `acknowledged` with no penalty and the ticket untouched; any other resumes the work, closes `expired_penalized` and penalises both sides (PM-WP5a, Decision #597 (A)): the client at `client_no_adjust_penalty` (2) and the reporter at `reporter_no_response_penalty` (1), each lapsing after `workload_report_penalty_days` (90), and tells them. A settlement now closes its report at once (`trg_close_settled_workload_report`), so the `acknowledged` branch meets only a report left open before it. A skip under the lock or a failed close is logged (`changed_under_lock`, `resolve_failed`). Reports are fileable since PM-WP5a (`projects.file_workload_report`). |
 | `projects-open-due-stages` | `1,16,31,46 * * * *` | `SELECT projects.fn_open_due_stages();` | Projects — the dependency engine (`00001130`, PM-D7b) | Runs since PM-D7b (Decision #608): each stage waiting for a predecessor whose opening time has come, earliest first, at most 200, `FOR UPDATE OF ps SKIP LOCKED`; `opened_at` is set once, so a re-run opens and holds nothing twice. A failed stage is logged (`open_failed`) and the rest carry on. Holds escrow under the Chain Reaction. |
+| `org-mark-overdue-standing` | daily 00:09 | `org.fn_mark_overdue_standing()` | Org — the Reliability Index (`00001030`) | Decision #767: a due day that passes writes nothing, so once a day, after the UTC day turns, the holder of every overdue ticket with nothing sent (and the teams seated on its stage) is appended to `org.standing_refresh_queue`; `org-refresh-standing` then rescores them. It runs no Standing math itself. |
 | `org-refresh-standing` | :12 / :27 / :42 / :57 | `org.fn_refresh_marked_standing(200)` | Org — the Standing sweep (`00001030` §10, PM-WP5b) | Decision #609: a settled ticket (`trg_ticket_mark_standing`) or a completed stage (`trg_stage_mark_standing`) only appends its providers to `org.standing_refresh_queue`, so no money door runs Standing math (#489); this refreshes up to 200 marked subjects oldest first: their delivery inputs (`org.fn_refresh_delivery_inputs`: on time, estimate accuracy, load resilience and the rest), any settled CREATE mastery (`org.fn_record_settled_mastery`) and the recompute (score, rung, `reliability_efficiency`). It deletes exactly the marks it read; one subject per sweep at a time (advisory lock); a subject that fails keeps its marks and is logged. Shares :12 with `finance-expire-spend-approvals` and 04:27 with `finance-sweep-idempotency-keys`. |
 | `projects-auto-approve-submissions` | hourly :26 | `projects.fn_auto_approve_stale_submissions()` | Projects — the ghosting auto-approve (`00001150`) | Runs since PM-GH1 (Decision #599): a submission still awaiting review 14 days after it was sent (`submission_auto_approve_days`), its ticket in review with a bound, held, undisputed escrow, is accepted through the reviewer's own Accept body (release, 7-day pending window, Chain Reaction); `FOR UPDATE SKIP LOCKED`, at most 100, disputed ones last and logged once a day; a refusal rolls its row back alone and is logged; a re-run approves nothing twice. |
 | `scheduling-expire-discovery-calls` | `1,16,31,46 * * * *` | `SELECT scheduling.fn_expire_discovery_calls();` | Scheduling — discovery-call expiry (`00001510`, audit S-11) | `FOR UPDATE SKIP LOCKED` batches; only a call still `proposed` past its TTL or its start is taken, so an expired call is never touched or announced twice. |
@@ -173,10 +173,7 @@ audits/rulings.md Q0.3): the comms engine's `fn_process_queue`, `fn_escalate_unr
 `fn_build_digests` (daily and weekly), `fn_sweep_expired`, `fn_reap_dead_devices` and
 `fn_compact_delivery_events` run on the minutes that file sets, and so does the N1 card-payment
 recovery sweep (`finance-sweep-card-payments`). `projects.fn_release_expired_claims` was registered
-paused until PM-WP1 hardened it (#338 flag (a)) and runs since (Decision #516);
-`projects.fn_resolve_expired_workload_reports` runs since OPS3 locked it and stopped it penalising a
-settled ticket (Decision #519), and since PM-WP5a a settlement closes its report at once and a lapse
-penalises the reporter too (Decision #597 (A)). Five more rows register themselves at the
+paused until PM-WP1 hardened it (#338 flag (a)) and runs since (Decision #516). Five more rows register themselves at the
 first reset after their function exists, and all five have: discovery-call expiry, spend-approval
 expiry and the idempotency-key sweep, then vote settlement (`scheduling.fn_settle_votes`, OPS2) and
 query-log retention (`search.fn_prune_query_logs`, OPS4). Each has its row in the table above.

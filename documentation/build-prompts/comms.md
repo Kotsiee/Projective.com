@@ -28,7 +28,7 @@ and §7). The owner sets every secret and every dashboard setting. No agent type
 secret, and no agent changes a hosted setting.
 
 - **Vault:** `CRON_APP_URL` and `COMMS_DISPATCH_SECRET`, written by
-  `deno task cron:vault --env-file <file>` (#514 (g)), and the `comms.dispatch_webhook` flag on.
+  `npm run cron:vault -- --env-file <file>` (#514 (g)), and the `comms.dispatch_webhook` flag on.
 - **Resend:** `notify.<domain>` and `news.<domain>` verified, with SPF, DKIM, Return-Path and DMARC
   (EPI §8.5 setup 1–3); `RESEND_API_KEY`, `MAIL_FROM`, and the webhook endpoint
   `https://<origin>/api/comms/webhooks/resend` with its secret as `RESEND_WEBHOOK_SECRET`.
@@ -151,9 +151,9 @@ STEPS:
 SAME CHANGE: migrations edited in place (the seed) + the catalog contract test + database/comms
 docs; PRODUCT_SPEC (the SMS rule and the marker); ROUTING; the env contract and env-manifest.ts.
 
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
+SQL SESSION: run probes with `npm run test:probes`; at most 2 SQL sessions at once on the one
 local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`. Never beside MS4 or NT3 (00005010).
+`npm run test:probes:fresh`. Never beside MS4 or NT3 (00005010).
 
 ACCEPTANCE:
   - sms_routing.sql: a new-device login for a user with a confirmed phone and SMS on → an sms
@@ -200,8 +200,8 @@ CONTEXT:
 --check mode cannot see yet. Run nothing else until I say they are set.
 
 FILES:
-  - scripts/delivery-smoke.ts (new) + `deno task smoke:delivery` with a $comment in deno.json
-    (the smoke:stripe pattern; not part of `deno task test`). It reads its target only from
+  - scripts/delivery-smoke.ts (new) + `npm run smoke:delivery` with its line in package.json's "//scripts"
+    (the smoke:stripe pattern; not part of `npm run test`). It reads its target only from
     variables I export in my own shell (DELIVERY_SMOKE_ORIGIN, DELIVERY_SMOKE_SUPABASE_URL,
     DELIVERY_SMOKE_SERVICE_ROLE_KEY, DELIVERY_SMOKE_INBOX, DELIVERY_SMOKE_PHONE, and
     DELIVERY_SMOKE_DISPATCH_SECRET, the bearer for the liveness read: #484 flag (a)), never from a
@@ -277,7 +277,7 @@ CONTEXT:
     and no hold (NotificationInboxBackendService.summary → comms.get_notification_summary).
   - The pattern: MS3's chat long-poll (apps/web/features/messaging/routes/since-handler.ts,
     GET /api/messaging/since): If-None-Match, a 25 s hold on watchCacheVersion
-    (packages/backend/core/kv.ts), 304 when nothing is new, Retry-After: 5 without Deno KV.
+    (packages/backend/core/kv.ts), 304 when nothing is new, Retry-After: 5 with no shared store.
   - The gap: a notification is inserted in SQL (comms.fn_notify, 00001310) on many paths, so no TS
     writer can bump a version key after each insert. The AFTER INSERT trigger
     on_notification_created_dispatch (comms.fn_dispatch_notification) reaches
@@ -312,7 +312,7 @@ STEPS:
      bumps even when no external channel is due; a row with only in_app sends nothing else.
   3. GET /api/notifications/summary answers with an ETag (a hash of the summary). Given a matching
      If-None-Match it holds up to 25 s on the recipient's version key, then answers 200 with the
-     new summary and ETag, or 304. Without Deno KV it answers at once with Retry-After, as the
+     new summary and ETag, or 304. With no shared store it answers at once with Retry-After, as the
      since route does.
   4. notification-state.ts loops on conditional GETs while the tab is visible: it re-arms at once
      after a 200 or 304, backs off after an error or a Retry-After, and stops when the tab hides.

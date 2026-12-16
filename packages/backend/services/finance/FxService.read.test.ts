@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { DISPLAY_CURRENCIES, PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
 import { FxService } from "./FxService.ts";
 import { test } from "@projective/testing";
 import process from "node:process";
@@ -12,7 +12,7 @@ import process from "node:process";
  * a quote, and a failed read, are answered but never held, so the next request reads again.
  *
  * The database is never reached: Supabase is configured with an address nothing listens on, and
- * `fetch` is replaced by a recorder that answers from `rows`. KV is off, so memory is the only tier.
+ * `fetch` is replaced by a recorder that answers from `rows`. The shared store is off, so memory is the only tier.
  */
 
 // #region Harness
@@ -34,7 +34,7 @@ function viewRows(quotes: readonly string[], asOf: string) {
 
 /**
  * Run `fn` against a recording `fetch` that answers `answer()` (a JSON array, or `null` for a 500),
- * with Supabase configured and KV off, restoring the environment, `fetch` and the caches afterwards.
+ * with Supabase configured and the shared store off, restoring the environment, `fetch` and the caches afterwards.
  */
 async function live(
 	answer: () => unknown[] | null,
@@ -66,13 +66,13 @@ async function live(
 		);
 	};
 	apply(Object.entries(vars));
-	setSharedKvForTesting(null);
+	setSharedStoreForTesting(null);
 	try {
 		await fn(requests);
 	} finally {
 		globalThis.fetch = realFetch;
 		apply(prior);
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 // #endregion

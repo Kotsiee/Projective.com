@@ -13,7 +13,7 @@
 -- USD minor and its 6,400 service fee held, nothing released to that freelancer before) and
 -- prj-xghufr2r5b's team stage (two tickets of 2,250,000 and 6,400, 3,000,000 already released to that
 -- team). One transaction, ROLLED BACK.
--- Run after `deno task db:reset`:
+-- Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/fair_exit_floor.sql
 \set ON_ERROR_STOP on
 \set QUIET on

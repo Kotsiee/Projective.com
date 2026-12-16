@@ -43,7 +43,7 @@ $$;
 -- to stay measurable after the switch is flipped.
 --
 -- ⚠️ EXECUTION CAPACITY IS NEVER METERED HERE. Nothing in this file limits how much work a freelancer
--- may hold — that stays with the $W_i$ concurrency caps (`projects.check_ticket_capacity`).
+-- may hold, and nothing else does either (Decision #769).
 -- =============================================================================================
 
 -- #region 1. Audience + active-plan resolution

@@ -20,7 +20,7 @@
 --   5  the new doors are SECURITY DEFINER with search_path ''; the new tables take no client write
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run with
--- `deno task test:probes reviews_reciprocal`. Every region records its failures and the last block
+-- `npm run test:probes reviews_reciprocal`. Every region records its failures and the last block
 -- raises one `PROBE FAIL: …` naming all of them.
 -- =============================================================================================
 

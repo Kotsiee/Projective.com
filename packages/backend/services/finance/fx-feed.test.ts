@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import type { FxRecordAnswer } from "@projective/types/finance";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
 import { FxService } from "./FxService.ts";
 import {
 	configuredFxFeed,
@@ -115,7 +115,7 @@ function fakeDoor() {
 	return { rows, log, calls, record };
 }
 
-/** Run `body` with no Deno KV and every console line kept, so a test can search the logs. */
+/** Run `body` with no shared store and every console line kept, so a test can search the logs. */
 async function capturing(run: (lines: string[]) => Promise<void>): Promise<void> {
 	const lines: string[] = [];
 	const original = { error: console.error, warn: console.warn, log: console.log };
@@ -123,12 +123,12 @@ async function capturing(run: (lines: string[]) => Promise<void>): Promise<void>
 	console.error = keep;
 	console.warn = keep;
 	console.log = keep;
-	setSharedKvForTesting(null);
+	setSharedStoreForTesting(null);
 	try {
 		await run(lines);
 	} finally {
 		Object.assign(console, original);
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 

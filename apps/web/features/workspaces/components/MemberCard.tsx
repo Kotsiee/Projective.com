@@ -22,8 +22,8 @@ import {
 	roleText,
 	sensitiveLabel,
 	stakePercent,
-	workloadText,
 } from "../core/members-model.ts";
+import { ticketsInHand } from "../core/projects-model.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 import { MemberCard as ProjectMemberCard } from "@web/features/projects/components/MemberCard.tsx";
 import { MessageButton } from "@web/features/projects/components/MemberSectionCards.tsx";
@@ -42,7 +42,7 @@ import { MessageButton } from "@web/features/projects/components/MemberSectionCa
  * stand-in); the rounded square belongs to entities, and the distinction carries information on a page
  * where an entity and its members appear together.
  *
- * Every rule the card shows — role text, override counts, the stake, the W_i figure, which menu rows
+ * Every rule the card shows — role text, override counts, the stake, the tickets in hand, which menu rows
  * exist — is computed in `core/members-model.ts`, where it is unit-tested; the card only draws it.
  */
 
@@ -326,7 +326,8 @@ function entryText(entry: MetaLineEntry | null | undefined): string | null {
  * headline is the role; the meta line their title and, for a viewer who reads payouts, a team
  * member's stake, or a business member's envelope (BU7), then "Not payout-ready" for a team member
  * who can no longer be paid (Decision #337, ruling M4); the overrides line says how their effective
- * permissions differ from the role. The foot states a team member's workload and when they joined.
+ * permissions differ from the role. The foot states a team member's tickets in hand and when they
+ * joined.
  *
  * The owner wears the shell's authority crown, named for the kind. Whether somebody is free to take
  * work is a seller's fact, so the availability dot — the shell's presence dot, in its three tones — is
@@ -377,8 +378,8 @@ export function MemberCard(props: MemberCardProps): JSX.Element {
 			foot={[
 				team
 					? (
-						<span class="mem-stat" data-has={member.wi > 0 ? "true" : undefined} key="load">
-							Workload {workloadText(member)}
+						<span class="mem-stat" data-has={member.tickets > 0 ? "true" : undefined} key="tickets">
+							{ticketsInHand(member.tickets)}
 						</span>
 					)
 					: null,

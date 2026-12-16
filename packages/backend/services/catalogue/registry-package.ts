@@ -28,7 +28,7 @@ export const GZIP_BLOCK = 65_535;
 /** The largest size an 11-digit octal ustar field holds. */
 const USTAR_MAX_SIZE = 0o77777777777;
 /** What a file name may not carry into the archive: path separators, controls, reserved characters. */
-// deno-lint-ignore no-control-regex
+// oxlint-disable-next-line no-control-regex
 const UNSAFE_NAME = /[\u0000-\u001f\u007f/\\:*?"<>|]/g;
 // #endregion
 

@@ -10,7 +10,7 @@
 --
 -- Fixture discovered from the seed: an active project's stage A holding one ticket in work, with a HELD
 -- freelancer escrow; stage B is added to that project for the probe. Every check is recorded; a case that
--- rolls back to its savepoint flushes first. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- rolls back to its savepoint flushes first. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/stage_dependency_engine.sql
 \set ON_ERROR_STOP on
 \set QUIET on

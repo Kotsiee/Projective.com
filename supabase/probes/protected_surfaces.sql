@@ -35,7 +35,7 @@
 --      and nothing is queued; a file shared then reads with its IBAN masked and its email as written
 --      (Decision #742 (a), extending #683's "Financial always, contact unlocks"). An entry on the host's
 --      own schedule, once the other side is seated, has its IBAN masked and its phone as written.
---  11. What the engagement around them carries (PRD-D21): a workload report's and a status change's
+--  11. What the engagement around them carries (PRD-D21): a status change's
 --      reason, the terms' addendum, a service's brief and intake answers, an application's cover note
 --      and a sale request are stored masked inside the phase; an invitation's note and answers and a
 --      status change's reason keep their phone and lose their IBAN after the Unlock; a quote, its offer
@@ -162,7 +162,7 @@ SELECT pg_temp.ok(
     AND (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conname = 'reports_subject_type_check')
         ~ 'conversation.*ticket.*submission_feedback.*revision_request.*scheduling_event'
     AND (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conname = 'refusal_counts_surface_check')
-        ~ 'ticket.*submission.*revision.*event.*conversation.*workload_report.*status_change.*project_terms.*service_intake.*sale_request.*quote.*discovery_call',
+        ~ 'ticket.*submission.*revision.*event.*conversation.*status_change.*project_terms.*service_intake.*sale_request.*quote.*discovery_call',
     '1d the queue, the report subjects and the refusal counter take the surfaces');
 
 SELECT pg_temp.ok((SELECT count(*) FROM pg_trigger t
@@ -184,7 +184,6 @@ SELECT pg_temp.ok(EXISTS (SELECT 1 FROM pg_trigger t
 SELECT pg_temp.ok((SELECT count(*) FROM pg_trigger t
                     WHERE NOT t.tgisinternal
                       AND (t.tgrelid, t.tgname) IN (
-                          ('projects.ticket_workload_reports'::regclass, 'trg_workload_report_mask_protected'),
                           ('projects.project_status_history'::regclass, 'trg_status_history_mask_protected'),
                           ('projects.project_terms'::regclass, 'trg_project_terms_mask_protected'),
                           ('projects.service_instantiations'::regclass, 'trg_service_instantiation_mask_protected'),
@@ -196,7 +195,7 @@ SELECT pg_temp.ok((SELECT count(*) FROM pg_trigger t
                           ('scheduling.event_attendees'::regclass, 'trg_event_attendee_note_mask'),
                           ('scheduling.reschedule_proposals'::regclass, 'trg_reschedule_proposal_note_mask'),
                           ('scheduling.event_history'::regclass, 'trg_event_history_detail_mask'))
-                      AND t.tgfoid = 'comms.tg_mask_protected_surface()'::regprocedure) = 12
+                      AND t.tgfoid = 'comms.tg_mask_protected_surface()'::regprocedure) = 11
                   AND pg_get_triggerdef((SELECT t.oid FROM pg_trigger t
                                           WHERE t.tgrelid = 'scheduling.events'::regclass
                                             AND t.tgname = 'trg_event_mask_protected')) ~ 'location'
@@ -874,14 +873,6 @@ BEGIN
                        AND comms.fn_pair_mask_scope(v_a, v_a, true) = 'none',
         '11a the pair''s scope: protected counterparties all, strangers none, a marketplace act between them all');
 
-    -- The report is written directly, so the backlog ticket's suspension is not asked for (trg_open_workload_report).
-    ALTER TABLE projects.ticket_workload_reports DISABLE TRIGGER trg_open_workload_report;
-    INSERT INTO projects.ticket_workload_reports (ticket_id, reporter_user_id, reason)
-    VALUES (v_t, v_fl, 'Bigger than scoped, ring me on 07700 900123') RETURNING reason INTO v_text;
-    ALTER TABLE projects.ticket_workload_reports ENABLE TRIGGER trg_open_workload_report;
-    PERFORM pg_temp.ok(v_text = 'Bigger than scoped, ring me on [phone hidden]',
-        format('11b a workload report''s reason is stored masked (%L)', v_text));
-
     INSERT INTO projects.project_status_history (project_id, actor_user_id, to_status, reason)
     VALUES (v_p, v_client, 'active', 'Paused: mail probe@example.com') RETURNING reason INTO v_text;
     PERFORM pg_temp.ok(v_text = 'Paused: mail [email hidden]', format('11c a status change''s reason (%L)', v_text));
@@ -1031,7 +1022,7 @@ BEGIN
     VALUES (v_p3, v_bp.freelancer_profile_id, v_y, 'D21 probe service', 'active', 'invite_only', 'USD', 'fixed_price', v_bp.id);
     PERFORM pg_temp.act(v_bp.freelancer_profile_id);
     PERFORM marketplace.fn_write_blueprint_stages(v_p3, v_bp, jsonb_build_array(jsonb_build_object(
-        'ord', 1, 'unit_price_cents', 10000, 'intensity', 'standard', 'intensity_locked', false,
+        'ord', 1, 'unit_price_cents', 10000,
         'stage', jsonb_build_object('name', 'Logo, ring 07700 900123', 'description', 'Mail probe@example.com',
                                     'deliverables', jsonb_build_array('Call 07700 900123')))));
     SELECT * INTO s FROM projects.project_stages x WHERE x.project_id = v_p3;

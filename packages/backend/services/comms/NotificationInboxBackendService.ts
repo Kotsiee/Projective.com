@@ -22,7 +22,7 @@ import { NOTIFICATION_FIXTURES } from "./notification-fixtures.ts";
  * `archive_notifications`). Everything runs under the caller's JWT: the own-row SELECT policy and the
  * column-scoped UPDATE grant (00002520 §2) are the boundary, so a caller can only ever move the three
  * state stamps on their own rows. Gated like its sibling {@link NotificationCenterBackendService} on
- * `AUTH_BACKEND_LIVE`; with the gate off (`deno task dev:mock`) it serves
+ * `AUTH_BACKEND_LIVE`; with the gate off (`npm run dev:mock`) it serves
  * {@link NOTIFICATION_FIXTURES} with per-user in-memory state, in the same shapes.
  */
 
@@ -37,7 +37,7 @@ function commsDb(accessToken: string): SupabaseClient {
 	return getUserClient(accessToken).schema("comms") as unknown as SupabaseClient;
 }
 
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 function toFeedItem(r: any): NotificationFeedItem {
 	return {
 		id: r.id,
@@ -69,7 +69,7 @@ function toFeedItem(r: any): NotificationFeedItem {
 	};
 }
 
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 function toSummary(j: any): NotificationSummary {
 	return {
 		unread: Number(j?.unread ?? 0),

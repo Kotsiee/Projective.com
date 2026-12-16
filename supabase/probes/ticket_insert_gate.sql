@@ -8,8 +8,8 @@
 --   1 the platform (no JWT, as a seed or a definer door writes) inserts an assigned ticket in work: PF402
 --     `not_held`, for each of claimed, in_progress and in_review
 --   2 the platform inserts an unassigned ticket in work: PF402 `unclaimed`
---   2b nor is a ticket born finished or suspended (Decision #574, ruling (d)): `completed` and
---      `reported_hidden`, assigned or not, are refused 42501, as a move into a door-owned state is
+--   2b nor is a ticket born finished (Decision #574, ruling (d)): `completed`, assigned or not, is
+--      refused 42501, as a move into a door-owned state is
 --   3 the project owner, as PostgREST runs a statement (role authenticated), inserts one in work: PF402
 --   4 a personal project carries no money (Decision #192), so the gate passes it, as the UPDATE gate does
 --   5 the normal path passes: created in the backlog, funded, claimed through the board, then started;
@@ -20,7 +20,7 @@
 --   7 nowhere in the database is a non-personal ticket in work without a held escrow
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes ticket_insert_gate
+--   npm run test:probes ticket_insert_gate
 -- A clean run prints only PASS.
 -- =============================================================================================
 
@@ -148,7 +148,7 @@ BEGIN
         PERFORM pg_temp.check(v_out = 'PF402:unclaimed',
             format('2 the platform inserts an unassigned ticket %s: refused PF402 unclaimed (got %s)', v_status, v_out));
     END LOOP;
-    FOREACH v_status IN ARRAY ARRAY['completed', 'reported_hidden'] LOOP
+    FOREACH v_status IN ARRAY ARRAY['completed'] LOOP
         v_out := pg_temp.outcome(pg_temp.insert_sql(v_project, v_stage, v_status, v_fl));
         PERFORM pg_temp.check(v_out = '42501:',
             format('2b the platform inserts an assigned ticket %s: refused 42501 (got %s)', v_status, v_out));

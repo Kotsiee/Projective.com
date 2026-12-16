@@ -324,7 +324,7 @@ column below 768px of frame (a block hairline between tiles) and two a row from 
 hairline between the pair, rows separated by spacing alone), so a display money figure never breaks
 mid-number; a figure below the threshold has NO tile and one sentence names what is withheld; a
 failed read says so and shows none. Feature-local rather than `StatTile` because it needs the
-timestamp slot and must render under `deno test` (`StatTile` imports its sheet). **`TourFigure`** —
+timestamp slot and must render in a unit test (`StatTile` imports its sheet). **`TourFigure`** —
 the walkthrough diagram: inline SVG in tokens only (`fill` / `stroke` set by class, `--icon-stroke`
 with `vector-effect: non-scaling-stroke`; labels a step up the scale, `--text-base` places and
 `--text-md` numerals, because the viewBox is drawn smaller than itself, so they render at 11px or

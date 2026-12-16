@@ -31,7 +31,6 @@ export const REPORT_NOUN: Record<ReportSubjectType, string> = {
 	service: "this service",
 	project: "this project",
 	review: "this review",
-	workload_report: "this workload report",
 	conversation: "this conversation",
 	ticket: "this ticket",
 	submission_feedback: "this feedback",

@@ -52,9 +52,11 @@ $$;
 -- first escrow (flag (b)), so a newcomer is not credited with a record it does not have.
 --
 -- The efficiency terms (PM-WP5b): on-time delivery, estimate accuracy and load resilience read the
--- subject's own figure from the minimum history on (`standing_min_delivery_history` delivered tickets,
--- and a figure the deliveries actually carry), else the platform median (org.fn_efficiency_baseline),
--- so a newcomer scores mid-field rather than zero. The same three, at the same weights, make the
+-- subject's own figure from the minimum history on (`standing_min_delivery_history` deliveries, and a
+-- figure the deliveries actually carry), else the platform median (org.fn_efficiency_baseline), so a
+-- newcomer scores mid-field rather than zero. Work overdue now counts toward that history (Decision
+-- #767), so leaving work unsent never keeps anyone on the median. On time reads the graded
+-- `on_time_score`, never the plain rate a profile shows. The same three, at the same weights, make the
 -- `reliability_efficiency` composite search ranks on (Decision #587); with every efficiency weight at
 -- 0 it is the on-time term. Pinned to an empty search_path; every name is qualified.
 CREATE OR REPLACE FUNCTION org.fn_recompute_standing(
@@ -74,10 +76,9 @@ DECLARE
     v_has_escrow boolean;
     v_measured boolean;
     w_completion numeric := GREATEST(0, org.fn_standing_dial('standing_weight_completion', 25));
-    w_on_time numeric := GREATEST(0, org.fn_standing_dial('standing_weight_on_time', 25));
+    w_on_time numeric := GREATEST(0, org.fn_standing_dial('standing_weight_on_time', 35));
     w_reviews numeric := GREATEST(0, org.fn_standing_dial('standing_weight_reviews', 20));
     w_dispute_free numeric := GREATEST(0, org.fn_standing_dial('standing_weight_dispute_free', 15));
-    w_workload numeric := GREATEST(0, org.fn_standing_dial('standing_weight_workload', 10));
     w_tenure numeric := GREATEST(0, org.fn_standing_dial('standing_weight_tenure', 5));
     w_estimate numeric := GREATEST(0, org.fn_standing_dial('standing_weight_estimate_accuracy', 0));
     w_resilience numeric := GREATEST(0, org.fn_standing_dial('standing_weight_load_resilience', 0));
@@ -104,9 +105,9 @@ BEGIN
          WHERE e.payee_type::text = p_subject_type::text AND e.payee_id = p_subject_id
     );
 
-    v_measured := v_row.delivery_samples
+    v_measured := GREATEST(v_row.delivery_samples, v_row.on_time_samples)
         >= org.fn_standing_dial('standing_min_delivery_history', 5);
-    v_on_time := CASE WHEN v_measured AND v_row.on_time_samples > 0 THEN v_row.on_time_rate
+    v_on_time := CASE WHEN v_measured AND v_row.on_time_samples > 0 THEN v_row.on_time_score
                       ELSE org.fn_efficiency_baseline('on_time') END;
     v_estimate := CASE WHEN v_measured AND v_row.estimate_accuracy IS NOT NULL THEN v_row.estimate_accuracy
                        ELSE org.fn_efficiency_baseline('estimate_accuracy') END;
@@ -118,7 +119,7 @@ BEGIN
         ELSE v_on_time END;
 
     -- A term's points: its weight's share of the weights' total, times 100 (flag (c)).
-    v_scale := w_completion + w_on_time + w_reviews + w_dispute_free + w_workload + w_tenure
+    v_scale := w_completion + w_on_time + w_reviews + w_dispute_free + w_tenure
         + w_estimate + w_resilience;
     v_scale := CASE WHEN v_scale > 0 THEN 100 / v_scale ELSE 0 END;
 
@@ -129,7 +130,6 @@ BEGIN
         'dispute_free',      CASE WHEN v_has_escrow
                                   THEN pg_catalog.round(w_dispute_free * v_scale * (1 - v_row.dispute_rate), 2)
                                   ELSE 0 END,
-        'workload',          pg_catalog.round(w_workload * v_scale * v_row.workload_reliability, 2),
         'tenure',            pg_catalog.round(w_tenure * v_scale * LEAST(v_row.tenure_days / 365.0, 1.0), 2),
         'estimate_accuracy', pg_catalog.round(w_estimate * v_scale * v_estimate, 2),
         'load_resilience',   pg_catalog.round(w_resilience * v_scale * v_resilience, 2),
@@ -141,7 +141,6 @@ BEGIN
         + (v_components ->> 'on_time')::numeric
         + (v_components ->> 'reviews')::numeric
         + (v_components ->> 'dispute_free')::numeric
-        + (v_components ->> 'workload')::numeric
         + (v_components ->> 'tenure')::numeric
         + (v_components ->> 'estimate_accuracy')::numeric
         + (v_components ->> 'load_resilience')::numeric
@@ -325,12 +324,13 @@ BEGIN
 END;
 $$;
 
--- Record delivery against a CREATE category and re-derive the subject's specialisation shares.
+-- Record a delivered stage, and the tickets delivered on it, against a CREATE category and re-derive the
+-- subject's specialisation shares.
 CREATE OR REPLACE FUNCTION org.fn_record_mastery(
     p_subject_type org.standing_subject,
     p_subject_id uuid,
     p_category org.create_category,
-    p_intensity numeric DEFAULT 1.0,
+    p_tickets integer DEFAULT 1,
     p_on_time boolean DEFAULT true
 )
 RETURNS smallint
@@ -349,19 +349,19 @@ BEGIN
 
     UPDATE org.create_mastery m
     SET stages_completed = m.stages_completed + 1,
-        intensity_delivered = m.intensity_delivered + GREATEST(COALESCE(p_intensity, 1.0), 0),
+        tickets_delivered = m.tickets_delivered + GREATEST(COALESCE(p_tickets, 1), 0),
         on_time_rate = ((m.on_time_rate * m.stages_completed) + CASE WHEN p_on_time THEN 1 ELSE 0 END)
                        / (m.stages_completed + 1),
         updated_at = now()
     WHERE m.subject_type = p_subject_type AND m.subject_id = p_subject_id AND m.category = p_category;
 
-    SELECT COALESCE(sum(m.intensity_delivered), 0) INTO v_total FROM org.create_mastery m
+    SELECT COALESCE(sum(m.tickets_delivered), 0) INTO v_total FROM org.create_mastery m
     WHERE m.subject_type = p_subject_type AND m.subject_id = p_subject_id;
 
-    -- Share is intensity-weighted, so specialisation reflects effort delivered, not stage count.
+    -- Share is weighed by tickets, so specialisation reflects work delivered, not stage count.
     UPDATE org.create_mastery m
-    SET share_bp = CASE WHEN v_total > 0 THEN LEAST(10000, round((m.intensity_delivered / v_total) * 10000)::integer) ELSE 0 END,
-        mastery_level = LEAST(5, width_bucket(m.intensity_delivered, 0, 250, 5))::smallint
+    SET share_bp = CASE WHEN v_total > 0 THEN LEAST(10000, round((m.tickets_delivered / v_total) * 10000)::integer) ELSE 0 END,
+        mastery_level = LEAST(5, width_bucket(m.tickets_delivered::numeric, 0, 250, 5))::smallint
     WHERE m.subject_type = p_subject_type AND m.subject_id = p_subject_id;
 
     SELECT * INTO v_row FROM org.create_mastery m
@@ -480,7 +480,7 @@ $$;
 --                  Pipeline first joined more than six months ago
 --   sentiment      rated_4_8: ≥ 4.80 over ≥ 5 reviews · top_reviews: ≥ 4.95 over ≥ 10 ·
 --                  100_percent_recommended: 50 stages and not one review below 5
---   mastery        create_specialist: one CREATE category > 60% of delivered intensity (≥ 5 stages
+--   mastery        create_specialist: one CREATE category > 60% of delivered tickets (≥ 5 stages
 --                  in it) · squad_verified: a team with ≥ 10 stages and a payout split ·
 --                  architect_tier: the architect designation
 CREATE OR REPLACE FUNCTION org.fn_refresh_active_adornments(
@@ -715,8 +715,8 @@ AS $$
 $$;
 
 -- An efficiency term's baseline (Decision #597 (C)): the platform median of the term over the subjects
--- whose record reaches the minimum history (`standing_min_delivery_history` delivered tickets) and
--- carries the term, else `standing_efficiency_baseline` (0.5) while no subject does. `p_term` is
+-- whose record reaches the minimum history (`standing_min_delivery_history` deliveries) and carries the
+-- term, else `standing_efficiency_baseline` (0.5) while no subject does. `p_term` is
 -- `on_time`, `estimate_accuracy` or `load_resilience`.
 CREATE OR REPLACE FUNCTION org.fn_efficiency_baseline(p_term text)
 RETURNS numeric
@@ -730,12 +730,12 @@ AS $$
     ),
     terms AS (
         SELECT CASE p_term
-                   WHEN 'on_time' THEN CASE WHEN es.on_time_samples > 0 THEN es.on_time_rate END
+                   WHEN 'on_time' THEN CASE WHEN es.on_time_samples > 0 THEN es.on_time_score END
                    WHEN 'estimate_accuracy' THEN es.estimate_accuracy
                    WHEN 'load_resilience' THEN es.load_resilience
                END AS figure
           FROM org.entity_standing es, floor f
-         WHERE es.delivery_samples >= f.samples
+         WHERE GREATEST(es.delivery_samples, es.on_time_samples) >= f.samples
     )
     SELECT pg_catalog.round(COALESCE(
         (SELECT (pg_catalog.percentile_cont(0.5) WITHIN GROUP (ORDER BY t.figure))::numeric
@@ -757,7 +757,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
     WITH w AS (
-        SELECT GREATEST(0, org.fn_standing_dial('standing_weight_on_time', 25)) AS on_time,
+        SELECT GREATEST(0, org.fn_standing_dial('standing_weight_on_time', 35)) AS on_time,
                GREATEST(0, org.fn_standing_dial('standing_weight_estimate_accuracy', 0)) AS estimate,
                GREATEST(0, org.fn_standing_dial('standing_weight_load_resilience', 0)) AS resilience
     ),
@@ -775,27 +775,207 @@ AS $$
       FROM w, b;
 $$;
 
+-- The credit one delivery earns for its timing (Decision #767): 1 when it was sent by the end of its due
+-- day, else 1 ÷ (1 + days late ÷ √days promised), the promise counted as at least a day. Both halves
+-- matter: the same day late costs a one-day job more (0.50) than a seven-day one (0.73), and more days
+-- late cost more on any job (7 days late on a seven-day job: 0.27). It never reaches 0, so one very late
+-- delivery weighs at most what one delivery weighs. `latenessCredit` (@projective/types/org) restates it
+-- for the help page and is pinned to this. NULL in, NULL out.
+CREATE OR REPLACE FUNCTION org.fn_lateness_credit(p_days_late integer, p_days_promised integer)
+RETURNS numeric
+LANGUAGE sql
+IMMUTABLE
+STRICT
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN p_days_late <= 0 THEN 1::numeric
+                ELSE 1 / (1 + p_days_late / pg_catalog.sqrt(GREATEST(1, p_days_promised)::numeric)) END;
+$$;
+
+-- How much one past event counts beside the provider's latest delivery (Decision #767): 1 for the latest
+-- and anything after it, halving for every `p_half_life` days before it, and never less than `p_floor`, so
+-- an old record fades without vanishing. Age is measured from the latest DELIVERY, not from today: waiting
+-- heals nothing and a break costs nothing; only delivering more work makes an old one count for less.
+-- A half-life of 0 switches it off. The dials are `standing_recency_half_life_days` (180) and
+-- `standing_recency_floor` (0.25); `recencyWeight` (@projective/types/org) restates it for the help page.
+CREATE OR REPLACE FUNCTION org.fn_recency_weight(p_days_older integer, p_half_life numeric, p_floor numeric)
+RETURNS numeric
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN COALESCE(p_days_older, 0) <= 0 OR p_half_life <= 0 THEN 1::numeric
+                ELSE GREATEST(LEAST(1, GREATEST(0, p_floor)),
+                              pg_catalog.power(0.5::numeric, p_days_older / p_half_life)) END;
+$$;
+
+-- Every stage of work a provider holds or has delivered, one row per (ticket, stage), with its clock
+-- (Decision #767): the record org.fn_refresh_delivery_inputs scores. A person is a `freelancer` subject
+-- and their work is what they held; a team's is the work on the stages it has a seat on. A personal
+-- project's work is never here. Two sources:
+--   • the ticket as it stands, on its current stage, while the subject holds it (`is_current`);
+--   • a stage the ticket has left, or is now held by someone else: its base escrow released to the
+--     subject (a person paid through a team: the stage they submitted), outside a Fair Exit. Without it
+--     only whoever held the LAST stage of a ticket was credited with it.
+-- `delivered_at` is the first submission sent on that stage, else its release or completion; `due_on`,
+-- `days_promised` and `started_at` are projects.fn_stage_work_clock's. `overdue` is work not sent whose due
+-- day has ended (projects.fn_ticket_overdue). `days_late` is whole days past the due day: for a delivery,
+-- when it was sent; for overdue work, today, so it grows each day; NULL on work with no due day and on
+-- open work that is not overdue. `working` is work in their hands now: claimed or in progress on an active
+-- project, so work sent for review is not theirs to finish (Decision #769). Internal.
+CREATE OR REPLACE FUNCTION org.fn_delivery_legs(
+    p_subject_type org.standing_subject,
+    p_subject_id uuid
+)
+RETURNS TABLE (
+    ticket_id uuid,
+    stage_id uuid,
+    project_id uuid,
+    is_current boolean,
+    delivered boolean,
+    overdue boolean,
+    started_at timestamptz,
+    delivered_at timestamptz,
+    due_on date,
+    days_promised integer,
+    days_late integer,
+    estimated_delivery_at timestamptz,
+    working boolean
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+#variable_conflict use_column
+DECLARE
+    v_team boolean := p_subject_type = 'team'::org.standing_subject;
+    v_today date := (pg_catalog.now() AT TIME ZONE 'UTC')::date;
+    v_seats uuid[];
+BEGIN
+    IF v_team THEN
+        SELECT pg_catalog.array_agg(DISTINCT sa.project_stage_id) INTO v_seats
+          FROM projects.stage_assignments sa
+         WHERE sa.team_id = p_subject_id
+           AND sa.status IN ('assigned', 'accepted', 'completed');
+    END IF;
+
+    RETURN QUERY
+    WITH held AS (
+        SELECT tk.id, tk.current_stage_id AS stage, tk.project_id AS project, tk.status, tk.claimed_at,
+               tk.estimated_delivery_at AS estimate, tk.updated_at,
+               tk.status IN ('claimed', 'in_progress') AND pr.status = 'active'::public.project_status AS working
+          FROM projects.tickets tk
+          JOIN projects.projects pr ON pr.id = tk.project_id
+         WHERE CASE WHEN v_team THEN tk.current_stage_id = ANY (v_seats)
+                    ELSE tk.current_assignee_id = p_subject_id END
+           AND tk.status IN ('claimed', 'in_progress', 'in_review', 'completed')
+           AND NOT projects.fn_is_personal_project(tk.project_id)
+    ),
+    paid AS (
+        -- The work somebody was paid for: to the subject itself, or, for a person, to a team they are on.
+        SELECT e.id, e.ticket_id AS ticket, e.project_stage_id AS stage, e.created_at, e.released_at,
+               e.payee_type::text = p_subject_type::text AS direct
+          FROM finance.escrows e
+         WHERE e.payee_type::text = p_subject_type::text AND e.payee_id = p_subject_id
+        UNION ALL
+        SELECT e.id, e.ticket_id, e.project_stage_id, e.created_at, e.released_at, false
+          FROM org.team_members tm
+          JOIN finance.escrows e ON e.payee_type = 'team'::public.assignment_type AND e.payee_id = tm.team_id
+         WHERE NOT v_team AND tm.user_id = p_subject_id
+        UNION ALL
+        SELECT e.id, e.ticket_id, e.project_stage_id, e.created_at, e.released_at, true
+          FROM finance.escrows e
+         WHERE v_team AND e.project_stage_id = ANY (v_seats)
+    ),
+    past AS (
+        SELECT DISTINCT ON (pd.ticket, pd.stage)
+               tk.id, pd.stage, tk.project_id AS project, pd.released_at,
+               GREATEST(pd.created_at,
+                        CASE WHEN tk.current_assignee_id = p_subject_id AND tk.claimed_at <= pd.released_at
+                             THEN tk.claimed_at END) AS taken_at
+          FROM paid pd
+          JOIN finance.escrows e ON e.id = pd.id
+          JOIN projects.tickets tk ON tk.id = pd.ticket
+         WHERE e.status = 'released'
+           AND e.released_at IS NOT NULL
+           AND e.revision_id IS NULL
+           AND e.cohort_membership_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM projects.fair_exit_windows w WHERE w.escrow_id = e.id)
+           AND (pd.direct OR EXISTS (
+                   SELECT 1 FROM projects.stage_submissions ss
+                    WHERE ss.ticket_id = tk.id AND ss.project_stage_id = pd.stage
+                      AND ss.submitted_by = p_subject_id AND ss.status <> 'draft'))
+           AND (tk.current_stage_id IS DISTINCT FROM pd.stage
+                OR (NOT v_team AND tk.current_assignee_id IS DISTINCT FROM p_subject_id))
+           AND NOT projects.fn_is_personal_project(tk.project_id)
+         ORDER BY pd.ticket, pd.stage, pd.released_at
+    ),
+    legs AS (
+        SELECT h.id, h.stage, h.project, true AS is_current,
+               h.status = 'completed'::public.ticket_status AS done,
+               h.status <> 'completed'::public.ticket_status AND projects.fn_ticket_overdue(h.id) AS late_now,
+               h.claimed_at IS NOT NULL AS clocked, c.started_at AS started, c.due_on AS due,
+               c.days_promised AS promised,
+               CASE WHEN h.status = 'completed'::public.ticket_status THEN COALESCE(
+                   c.sent_at,
+                   (SELECT pg_catalog.max(th.created_at) FROM projects.ticket_history th
+                     WHERE th.ticket_id = h.id AND th.new_status = 'completed'::public.ticket_status),
+                   h.updated_at) END AS sent,
+               h.estimate, h.working
+          FROM held h
+         CROSS JOIN LATERAL projects.fn_stage_work_clock(h.id, h.stage, h.claimed_at) c
+        UNION ALL
+        SELECT p.id, p.stage, p.project, false, true, false, true, c.started_at, c.due_on, c.days_promised,
+               COALESCE(c.sent_at, p.released_at), NULL::timestamptz, false
+          FROM past p
+         CROSS JOIN LATERAL projects.fn_stage_work_clock(p.id, p.stage, p.taken_at, p.released_at) c
+    )
+    SELECT l.id, l.stage, l.project, l.is_current, l.done, l.late_now,
+           CASE WHEN l.clocked THEN l.started END, l.sent, l.due, l.promised,
+           CASE WHEN l.due IS NOT NULL AND (l.done OR l.late_now)
+                THEN GREATEST(0, COALESCE((l.sent AT TIME ZONE 'UTC')::date, v_today) - l.due) END,
+           l.estimate, l.working
+      FROM legs l;
+END;
+$$;
+
 -- Re-derive a provider's delivery inputs from their settled record and write them to their Standing row
 -- (PM-WP5b; the backfill #58 (h) left open, and the same definitions the seed's first sweep uses). A
--- person is a `freelancer` subject: the tickets they hold. A team: the tickets on the stages it holds a
--- seat on. A personal project's tickets count for nothing (no client valued them), and a buyer (`user`)
--- has no delivery record. Returns the delivered tickets counted. Never recomputes the score: the
--- Standing sweep calls org.fn_recompute_standing after it.
+-- person is a `freelancer` subject, a team a `team` one; their work is org.fn_delivery_legs', one row for
+-- each stage of a ticket they held or delivered. A personal project's tickets count for nothing (no
+-- client valued them), and a buyer (`user`) has no delivery record. Returns the deliveries counted.
+-- Never recomputes the score: the Standing sweep calls org.fn_recompute_standing after it.
 --
 --   stages_completed      stages the subject held a seat on that completed
---   completion_rate       delivered ÷ (delivered + held tickets suspended by a workload report)
---   on_time_rate          delivered on or before the deadline ÷ delivered with a deadline. Delivered is
---                         the first sent submission (COALESCE(sent_at, created_at), DB13 and PM-GH1's
---                         clock), else the completion for a ticket closed without one; the deadline is
---                         the ticket's own due date, else its stage's (projects.fn_stage_deadline). A
---                         ticket with no deadline counts neither way.
---   estimate_accuracy     the mean of 1 − min(1, |delivered − estimate| ÷ (estimate − claimed_at)) over
---                         delivered tickets claimed with an estimate (#597 (B)); NULL without one
---   load_resilience       min(1, single ÷ concurrent): the median hours per unit of W_i from claim to
---                         delivery on tickets delivered while nothing else was held on another project,
---                         against tickets delivered while something was; NULL until both exist
+--   completion_rate       delivered ÷ (delivered + dropped + lapsed claims at
+--                         `standing_lapsed_claim_weight`, 0.25). Dropped is work a Fair Exit ended once
+--                         it was overdue with nothing sent (`fair_exit_windows.past_due`), unless it went
+--                         to a dispute, which the dispute rate reads. A lapsed claim is one that expired
+--                         before any work started. Work a client cancels or takes back before its due day
+--                         has ended counts neither way (Decision #767). Each counts for its
+--                         org.fn_recency_weight
+--   on_time_rate          sent by the end of the due day ÷ (delivered with a due day + overdue now): the
+--                         plain share a profile shows
+--   on_time_score         the same work, each graded by org.fn_lateness_credit and counting for its
+--                         org.fn_recency_weight: what the index scores. Overdue work not sent always
+--                         counts in full. A delivery with no due day counts neither way in both
+--   estimate_accuracy     the mean of 1 − min(1, |delivered − estimate| ÷ (estimate − started)) over
+--                         deliveries claimed with an estimate (#597 (B)); NULL without one
+--   load_resilience       min(1, single ÷ concurrent): the median hours per promised day from start to
+--                         delivery on dated work delivered while nothing else was held on another
+--                         project, against work delivered while something was; NULL until both exist
+--   delivery_pace         promised days delivered ÷ days spent, over the last `delivery_forecast_sample`
+--                         (20) dated deliveries. Days two jobs shared count once, so jobs carried side
+--                         by side and sent on time read above 1. 1 below the minimum history
+--   delivery_ratio        the median of days taken ÷ days promised over the same deliveries; 1 below the
+--                         minimum history
+--   busy_until            now + the work in their hands ÷ delivery_pace; NULL with none. A job's share is
+--                         the days left to its due day, never more than it was promised; a job with no due
+--                         day is taken as `delivery_undated_work_days` (5) from its start; an overdue one as many days again
+--                         as it is late, up to the whole job. Search predicts from all three (Decision
+--                         #769; predictedDeliveryDays, @projective/types/explore)
 --   dispute_rate          disputed escrows ÷ escrows the subject was paid from
---   workload_reliability  held tickets not suspended by a workload report ÷ held tickets
 --   tenure_days           days since the account (or the team) was created
 --   penalty_severity      active, unexpired penalties
 CREATE OR REPLACE FUNCTION org.fn_refresh_delivery_inputs(
@@ -811,14 +991,26 @@ DECLARE
     v_team boolean := p_subject_type = 'team'::org.standing_subject;
     v_since timestamptz;
     v_stages integer := 0;
-    v_held integer := 0;
-    v_reported integer := 0;
     v_delivered integer := 0;
-    v_deadlined integer := 0;
+    v_graded integer := 0;
     v_on_time integer := 0;
+    v_score numeric;
+    v_half_life numeric := org.fn_standing_dial('standing_recency_half_life_days', 180);
+    v_floor numeric := org.fn_standing_dial('standing_recency_floor', 0.25);
+    v_latest date;
+    v_done numeric;
+    v_dropped numeric;
+    v_lapsed numeric;
+    v_missed numeric;
     v_accuracy numeric;
     v_single numeric;
     v_concurrent numeric;
+    v_pace numeric;
+    v_ratio numeric;
+    v_open_days numeric;
+    v_sample integer := GREATEST(1, org.fn_standing_dial('delivery_forecast_sample', 20))::integer;
+    v_undated numeric := GREATEST(1, org.fn_standing_dial('delivery_undated_work_days', 5));
+    v_today date := (pg_catalog.now() AT TIME ZONE 'UTC')::date;
     v_escrows integer := 0;
     v_disputed integer := 0;
     v_penalty numeric := 0;
@@ -843,74 +1035,112 @@ BEGIN
        AND (sa.status = 'completed'
             OR (ps.completed_at IS NOT NULL AND sa.status IN ('assigned', 'accepted')));
 
-    WITH held AS (
-        SELECT tk.id, tk.project_id, tk.status, tk.due_date, tk.current_stage_id, tk.claimed_at,
-               tk.estimated_delivery_at, tk.workload_intensity, tk.workload_report_id, tk.updated_at
-          FROM projects.tickets tk
-         WHERE NOT v_team
-           AND tk.current_assignee_id = p_subject_id
-           AND tk.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden', 'completed')
-           AND NOT projects.fn_is_personal_project(tk.project_id)
-        UNION
-        SELECT tk.id, tk.project_id, tk.status, tk.due_date, tk.current_stage_id, tk.claimed_at,
-               tk.estimated_delivery_at, tk.workload_intensity, tk.workload_report_id, tk.updated_at
-          FROM projects.stage_assignments sa
-          JOIN projects.tickets tk ON tk.current_stage_id = sa.project_stage_id
-         WHERE v_team
-           AND sa.team_id = p_subject_id
-           AND sa.status IN ('assigned', 'accepted', 'completed')
-           AND tk.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden', 'completed')
-           AND NOT projects.fn_is_personal_project(tk.project_id)
+    WITH legs AS MATERIALIZED (
+        SELECT l.* FROM org.fn_delivery_legs(p_subject_type, p_subject_id) l
     ),
-    delivered AS (
-        SELECT h.id, h.project_id, h.claimed_at, h.estimated_delivery_at, h.workload_intensity,
-               COALESCE(
-                   (SELECT pg_catalog.min(COALESCE(ss.sent_at, ss.created_at))
-                      FROM projects.stage_submissions ss
-                     WHERE ss.ticket_id = h.id AND ss.status <> 'draft'
-                       AND (h.claimed_at IS NULL OR COALESCE(ss.sent_at, ss.created_at) >= h.claimed_at)),
-                   (SELECT pg_catalog.max(th.created_at) FROM projects.ticket_history th
-                     WHERE th.ticket_id = h.id AND th.new_status::text = 'completed'),
-                   h.updated_at
-               ) AS delivered_at,
-               COALESCE(h.due_date, projects.fn_stage_deadline(h.current_stage_id)) AS deadline
-          FROM held h
-         WHERE h.status = 'completed'::public.ticket_status
+    latest AS (
+        SELECT pg_catalog.max((l.delivered_at AT TIME ZONE 'UTC')::date) AS day FROM legs l WHERE l.delivered
     ),
-    spans AS (
-        SELECT h.id, h.project_id, h.claimed_at AS started_at,
-               COALESCE(d.delivered_at, pg_catalog.now()) AS ended_at
-          FROM held h
-          LEFT JOIN delivered d ON d.id = h.id
-         WHERE h.claimed_at IS NOT NULL
+    weighed AS (
+        -- Work not sent has no day of its own, so it counts in full.
+        SELECT l.delivered, l.days_late, org.fn_lateness_credit(l.days_late, l.days_promised) AS credit,
+               org.fn_recency_weight(n.day - (l.delivered_at AT TIME ZONE 'UTC')::date, v_half_life, v_floor) AS weight
+          FROM legs l CROSS JOIN latest n
+    ),
+    graded AS (
+        SELECT w.days_late, w.credit, w.weight FROM weighed w WHERE w.days_late IS NOT NULL
     ),
     paced AS (
-        SELECT (EXTRACT(EPOCH FROM (d.delivered_at - d.claimed_at)) / 3600.0) / d.workload_intensity AS hours,
+        SELECT (EXTRACT(EPOCH FROM (d.delivered_at - d.started_at)) / 3600.0) / GREATEST(1, d.days_promised) AS hours,
                EXISTS (
-                   SELECT 1 FROM spans o
-                    WHERE o.id <> d.id AND o.project_id <> d.project_id
-                      AND o.started_at < d.delivered_at AND o.ended_at > d.claimed_at
+                   SELECT 1 FROM legs o
+                    WHERE (o.ticket_id, o.stage_id) IS DISTINCT FROM (d.ticket_id, d.stage_id)
+                      AND o.project_id <> d.project_id
+                      AND o.started_at < d.delivered_at
+                      AND COALESCE(o.delivered_at, pg_catalog.now()) > d.started_at
                ) AS concurrent
-          FROM delivered d
-         WHERE d.claimed_at IS NOT NULL AND d.delivered_at > d.claimed_at
+          FROM legs d
+         WHERE d.delivered AND d.delivered_at > d.started_at AND d.days_promised IS NOT NULL
+    ),
+    sampled AS (
+        SELECT s.began, GREATEST(s.began + 1, s.sent) AS ended, GREATEST(1, s.days_promised) AS promised
+          FROM (SELECT (d.started_at AT TIME ZONE 'UTC')::date AS began,
+                       (d.delivered_at AT TIME ZONE 'UTC')::date AS sent, d.days_promised
+                  FROM legs d
+                 WHERE d.delivered AND d.started_at IS NOT NULL AND d.days_promised IS NOT NULL
+                 ORDER BY d.delivered_at DESC, d.ticket_id, d.stage_id
+                 LIMIT v_sample) s
+    ),
+    forecast AS (
+        SELECT pg_catalog.count(*) >= org.fn_standing_dial('standing_min_delivery_history', 5) AS measured,
+               pg_catalog.sum(s.promised)::numeric AS promised,
+               (SELECT pg_catalog.sum(pg_catalog.upper(r.span) - pg_catalog.lower(r.span))
+                  FROM pg_catalog.unnest((SELECT pg_catalog.range_agg(pg_catalog.daterange(x.began, x.ended))
+                                            FROM sampled x)) AS r (span)) AS spent,
+               (pg_catalog.percentile_cont(0.5) WITHIN GROUP (
+                   ORDER BY (s.ended - s.began)::double precision / s.promised))::numeric AS ratio
+          FROM sampled s
     )
     SELECT
-        (SELECT pg_catalog.count(*) FROM held)::integer,
-        (SELECT pg_catalog.count(*) FROM held h WHERE h.workload_report_id IS NOT NULL)::integer,
-        (SELECT pg_catalog.count(*) FROM delivered)::integer,
-        (SELECT pg_catalog.count(*) FROM delivered d WHERE d.deadline IS NOT NULL)::integer,
-        (SELECT pg_catalog.count(*) FROM delivered d
-          WHERE d.deadline IS NOT NULL AND d.delivered_at <= d.deadline)::integer,
+        (SELECT CASE WHEN f.measured THEN LEAST(10, GREATEST(0.25, f.promised / f.spent)) ELSE 1 END FROM forecast f),
+        (SELECT CASE WHEN f.measured THEN LEAST(4, GREATEST(0.25, f.ratio)) ELSE 1 END FROM forecast f),
+        (SELECT pg_catalog.sum(CASE
+                    WHEN l.due_on IS NULL THEN LEAST(v_undated, GREATEST(1, v_undated
+                        - (v_today - COALESCE((l.started_at AT TIME ZONE 'UTC')::date, v_today))))
+                    WHEN l.overdue THEN LEAST(GREATEST(1, l.days_promised), GREATEST(1, l.days_late))
+                    ELSE LEAST(GREATEST(1, l.days_promised), GREATEST(1, l.due_on - v_today)) END)
+           FROM legs l WHERE l.working),
+        (SELECT pg_catalog.count(*) FROM legs l WHERE l.delivered)::integer,
+        (SELECT pg_catalog.count(*) FROM graded)::integer,
+        (SELECT pg_catalog.count(*) FROM graded g WHERE g.days_late = 0)::integer,
+        (SELECT pg_catalog.sum(g.weight * g.credit) / NULLIF(pg_catalog.sum(g.weight), 0) FROM graded g),
+        (SELECT n.day FROM latest n),
+        (SELECT COALESCE(pg_catalog.sum(w.weight), 0) FROM weighed w WHERE w.delivered),
         (SELECT pg_catalog.avg(1 - LEAST(1,
                     abs(EXTRACT(EPOCH FROM (d.delivered_at - d.estimated_delivery_at)))
-                    / EXTRACT(EPOCH FROM (d.estimated_delivery_at - d.claimed_at))))
-           FROM delivered d
-          WHERE d.claimed_at IS NOT NULL AND d.estimated_delivery_at > d.claimed_at),
+                    / EXTRACT(EPOCH FROM (d.estimated_delivery_at - d.started_at))))
+           FROM legs d
+          WHERE d.delivered AND d.estimated_delivery_at > d.started_at),
         (SELECT (pg_catalog.percentile_cont(0.5) WITHIN GROUP (ORDER BY p.hours))::numeric
            FROM paced p WHERE NOT p.concurrent),
         (SELECT (pg_catalog.percentile_cont(0.5) WITHIN GROUP (ORDER BY p.hours))::numeric
            FROM paced p WHERE p.concurrent)
-      INTO v_held, v_reported, v_delivered, v_deadlined, v_on_time, v_accuracy, v_single, v_concurrent;
+      INTO v_pace, v_ratio, v_open_days, v_delivered, v_graded, v_on_time, v_score, v_latest, v_done, v_accuracy,
+           v_single, v_concurrent;
+
+    -- Work a Fair Exit ended once it was overdue with nothing sent, one per stage of a ticket. The payee of
+    -- the escrow it ended is whoever held it, since a removal has already cleared the ticket's holder; a
+    -- person paid through a team is the holder the ticket still names.
+    SELECT COALESCE(pg_catalog.sum(org.fn_recency_weight(v_latest - d.day, v_half_life, v_floor)), 0)
+      INTO v_dropped
+      FROM (SELECT pg_catalog.max((w.opened_at AT TIME ZONE 'UTC')::date) AS day
+              FROM finance.escrows e
+              JOIN projects.fair_exit_windows w ON w.escrow_id = e.id
+              JOIN projects.tickets tk ON tk.id = w.ticket_id
+             WHERE w.past_due
+               AND w.dispute_id IS NULL
+               AND NOT projects.fn_is_personal_project(tk.project_id)
+               AND ((e.payee_type::text = p_subject_type::text AND e.payee_id = p_subject_id)
+                    OR (NOT v_team AND e.payee_type = 'team'::public.assignment_type
+                        AND e.payee_id IN (SELECT tm.team_id FROM org.team_members tm WHERE tm.user_id = p_subject_id)
+                        AND tk.current_assignee_id = p_subject_id))
+             GROUP BY w.ticket_id, w.stage_id) d;
+
+    -- Claims that lapsed before any work started (projects.fn_release_expired_claims names the claimant).
+    SELECT COALESCE(pg_catalog.sum(org.fn_recency_weight(
+               v_latest - (th.created_at AT TIME ZONE 'UTC')::date, v_half_life, v_floor)), 0)
+      INTO v_lapsed
+      FROM projects.ticket_history th
+      JOIN projects.tickets tk ON tk.id = th.ticket_id
+     WHERE th.action_type = 'claim_expired'
+       AND NOT projects.fn_is_personal_project(tk.project_id)
+       AND CASE WHEN v_team
+                THEN th.previous_stage_id IN (SELECT sa.project_stage_id FROM projects.stage_assignments sa
+                                               WHERE sa.team_id = p_subject_id
+                                                 AND sa.status IN ('assigned', 'accepted', 'completed'))
+                ELSE th.actor_id = p_subject_id END;
+    v_missed := v_dropped
+        + v_lapsed * LEAST(1, GREATEST(0, org.fn_standing_dial('standing_lapsed_claim_weight', 0.25)));
 
     SELECT pg_catalog.count(*)::integer,
            (pg_catalog.count(*) FILTER (WHERE e.status = 'disputed'))::integer
@@ -922,38 +1152,45 @@ BEGIN
     v_penalty := security.fn_standing_penalty(p_subject_type::text, p_subject_id);
 
     INSERT INTO org.entity_standing AS es (
-        subject_type, subject_id, stages_completed, completion_rate, on_time_rate, dispute_rate,
-        workload_reliability, tenure_days, penalty_severity, delivery_samples, on_time_samples,
-        estimate_accuracy, load_resilience, delivery_refreshed_at
+        subject_type, subject_id, stages_completed, completion_rate, on_time_rate, on_time_score,
+        dispute_rate, tenure_days, penalty_severity, delivery_samples,
+        on_time_samples, estimate_accuracy, load_resilience, busy_until, delivery_pace, delivery_ratio,
+        delivery_refreshed_at
     ) VALUES (
         p_subject_type, p_subject_id, v_stages,
-        CASE WHEN v_delivered + v_reported > 0
-             THEN pg_catalog.round(v_delivered::numeric / (v_delivered + v_reported), 4) ELSE 0 END,
-        CASE WHEN v_deadlined > 0 THEN pg_catalog.round(v_on_time::numeric / v_deadlined, 4) ELSE 0 END,
+        CASE WHEN v_done + v_missed > 0
+             THEN pg_catalog.round(v_done / (v_done + v_missed), 4) ELSE 0 END,
+        CASE WHEN v_graded > 0 THEN pg_catalog.round(v_on_time::numeric / v_graded, 4) ELSE 0 END,
+        COALESCE(pg_catalog.round(v_score, 4), 0),
         CASE WHEN v_escrows > 0 THEN pg_catalog.round(v_disputed::numeric / v_escrows, 4) ELSE 0 END,
-        CASE WHEN v_held > 0 THEN pg_catalog.round((v_held - v_reported)::numeric / v_held, 4) ELSE 0 END,
         GREATEST(0, pg_catalog.now()::date - v_since::date),
         v_penalty,
         v_delivered,
-        v_deadlined,
+        v_graded,
         pg_catalog.round(v_accuracy, 4),
         CASE WHEN v_single IS NULL OR v_concurrent IS NULL THEN NULL
              WHEN v_concurrent <= 0 THEN 1
              ELSE pg_catalog.round(LEAST(1, v_single / v_concurrent), 4) END,
+        pg_catalog.now() + v_open_days / v_pace * interval '1 day',
+        pg_catalog.round(v_pace, 3),
+        pg_catalog.round(v_ratio, 3),
         pg_catalog.now()
     )
     ON CONFLICT (subject_type, subject_id) DO UPDATE SET
         stages_completed = EXCLUDED.stages_completed,
         completion_rate = EXCLUDED.completion_rate,
         on_time_rate = EXCLUDED.on_time_rate,
+        on_time_score = EXCLUDED.on_time_score,
         dispute_rate = EXCLUDED.dispute_rate,
-        workload_reliability = EXCLUDED.workload_reliability,
         tenure_days = EXCLUDED.tenure_days,
         penalty_severity = EXCLUDED.penalty_severity,
         delivery_samples = EXCLUDED.delivery_samples,
         on_time_samples = EXCLUDED.on_time_samples,
         estimate_accuracy = EXCLUDED.estimate_accuracy,
         load_resilience = EXCLUDED.load_resilience,
+        busy_until = EXCLUDED.busy_until,
+        delivery_pace = EXCLUDED.delivery_pace,
+        delivery_ratio = EXCLUDED.delivery_ratio,
         delivery_refreshed_at = EXCLUDED.delivery_refreshed_at;
 
     RETURN v_delivered;
@@ -962,10 +1199,10 @@ $$;
 
 -- Record the subject's completed, categorised stages against their CREATE mastery (Decisions #416, #417;
 -- PM-WP5b step 6), once per seat: org.fn_record_mastery for each seat on a completed stage with a
--- `create_category` that has not been recorded, then `mastery_recorded_at` on the seat. The intensity is
--- the W_i the subject delivered on the stage (a team: the stage's); a person who delivered nothing on it
--- records nothing. On time when the stage completed by its deadline, or has none. Returns the stages
--- recorded. Called by the Standing sweep, never by a money door (Decision #489).
+-- `create_category` that has not been recorded, then `mastery_recorded_at` on the seat. It counts
+-- the tickets the subject delivered on the stage (org.fn_delivery_legs; a team: the stage's); a person who
+-- delivered nothing on it records nothing. On time when none of those deliveries was late, so a client's
+-- slow review is never the provider's lateness (Decision #767). Returns the stages recorded. Called by the Standing sweep, never by a money door (Decision #489).
 CREATE OR REPLACE FUNCTION org.fn_record_settled_mastery(
     p_subject_type org.standing_subject,
     p_subject_id uuid
@@ -977,8 +1214,8 @@ SET search_path = ''
 AS $$
 DECLARE
     v_seat record;
-    v_intensity numeric;
-    v_deadline timestamptz;
+    v_tickets integer;
+    v_on_time boolean;
     v_n integer := 0;
 BEGIN
     IF p_subject_type = 'user'::org.standing_subject OR p_subject_id IS NULL THEN
@@ -986,7 +1223,7 @@ BEGIN
     END IF;
 
     FOR v_seat IN
-        SELECT sa.id, ps.id AS stage_id, ps.create_category, ps.completed_at
+        SELECT sa.id, ps.id AS stage_id, ps.create_category
           FROM projects.stage_assignments sa
           JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
          WHERE CASE WHEN p_subject_type = 'team'::org.standing_subject THEN sa.team_id = p_subject_id
@@ -998,18 +1235,16 @@ BEGIN
          ORDER BY ps.completed_at, sa.id
            FOR UPDATE OF sa SKIP LOCKED
     LOOP
-        SELECT pg_catalog.sum(tk.workload_intensity) INTO v_intensity
-          FROM projects.tickets tk
-         WHERE tk.current_stage_id = v_seat.stage_id
-           AND tk.status = 'completed'::public.ticket_status
-           AND (p_subject_type = 'team'::org.standing_subject OR tk.current_assignee_id = p_subject_id);
+        SELECT pg_catalog.count(*)::integer, pg_catalog.bool_and(COALESCE(l.days_late, 0) = 0)
+          INTO v_tickets, v_on_time
+          FROM org.fn_delivery_legs(p_subject_type, p_subject_id) l
+         WHERE l.stage_id = v_seat.stage_id AND l.delivered;
 
-        IF v_intensity IS NOT NULL OR p_subject_type = 'team'::org.standing_subject THEN
-            v_deadline := projects.fn_stage_deadline(v_seat.stage_id);
+        IF v_tickets > 0 OR p_subject_type = 'team'::org.standing_subject THEN
             PERFORM org.fn_record_mastery(
                 p_subject_type, p_subject_id, v_seat.create_category,
-                COALESCE(v_intensity, 1.0),
-                v_deadline IS NULL OR v_seat.completed_at <= v_deadline
+                GREATEST(v_tickets, 1),
+                COALESCE(v_on_time, true)
             );
             v_n := v_n + 1;
         END IF;
@@ -1025,8 +1260,8 @@ $$;
 
 -- Mark a settled ticket's providers for the Standing sweep (Decision #609; owner ruling, over PM-WP5b's
 -- in-transaction recompute, so that no money door runs Standing math: Decision #489). Bound AFTER UPDATE
--- ON projects.tickets in 00001850, WHEN its status, its holder or its archive changes: the holder before
--- and after (a removal changes the record of the one removed) and every team holding a seat on the
+-- ON projects.tickets in 00001850, WHEN its status, its holder, its stage or its archive changes, or the
+-- dates of work somebody holds do: the holder before and after (a removal changes the record of the one removed) and every team holding a seat on the
 -- ticket's stage before and after. A personal project marks nothing. Only appends queue rows.
 CREATE OR REPLACE FUNCTION org.fn_mark_ticket_standing()
 RETURNS trigger
@@ -1075,6 +1310,44 @@ BEGIN
        AND sa.status IN ('assigned', 'accepted', 'completed')
        AND COALESCE(sa.team_id, sa.freelancer_profile_id) IS NOT NULL;
     RETURN NULL;
+END;
+$$;
+
+-- Mark every provider whose work is past its due day for the Standing sweep (Decision #767): open work
+-- counts as late while it stays unsent and grows later each day, which no write to the ticket says. Marks
+-- the holder, and each team with a seat on the stage, of every held ticket whose due day has ended; the
+-- refresh decides whether it really counts (projects.fn_ticket_overdue), so a project paused or a ticket
+-- disputed since yesterday also stops counting. Run once a day by the `org-mark-overdue-standing` job
+-- (00005060). Returns the subjects marked.
+CREATE OR REPLACE FUNCTION org.fn_mark_overdue_standing()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_n integer;
+BEGIN
+    INSERT INTO org.standing_refresh_queue (subject_type, subject_id)
+    WITH late AS (
+        SELECT tk.current_assignee_id AS holder, tk.current_stage_id AS stage
+          FROM projects.tickets tk
+         WHERE tk.status IN ('claimed', 'in_progress', 'in_review')
+           AND tk.current_assignee_id IS NOT NULL
+           AND tk.archived_at IS NULL
+           AND NOT projects.fn_is_personal_project(tk.project_id)
+           AND projects.fn_ticket_stage_due_on(tk.id, tk.current_stage_id)
+               < (pg_catalog.now() AT TIME ZONE 'UTC')::date
+    )
+    SELECT 'freelancer'::org.standing_subject, l.holder FROM late l
+    UNION
+    SELECT 'team'::org.standing_subject, sa.team_id
+      FROM late l
+      JOIN projects.stage_assignments sa ON sa.project_stage_id = l.stage
+     WHERE sa.team_id IS NOT NULL
+       AND sa.status IN ('assigned', 'accepted', 'completed');
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN v_n;
 END;
 $$;
 

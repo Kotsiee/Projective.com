@@ -86,7 +86,7 @@ enabled = true
 # hotlink anywhere.
 #
 # Regenerate after changing the corpus or the world:
-#   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+#   npm run db:seed:generate
 sql_paths = ["./seeds/*.sql"]
 
 [db.network_restrictions]
@@ -403,7 +403,7 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 
 # Two-step verification (Decision #336, ruling I3 (a); Decision #612): opt-in authenticator apps (TOTP)
 # for everyone. TOTP is free on every hosted plan; phone and WebAuthn stay off. Pinned by
-# `deno task auth:parity` (PRD-C17).
+# `npm run auth:parity` (PRD-C17).
 [auth.mfa]
 # How many authenticators one account may hold: a phone, a backup and a spare (TWO_STEP_FACTOR_LIMIT).
 max_enrolled_factors = 5

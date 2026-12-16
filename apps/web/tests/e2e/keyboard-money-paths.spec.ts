@@ -28,11 +28,10 @@ import { mkdir, readFile } from "node:fs/promises";
  * Every dialog keeps one filled button. With `E2E_SHOTS` set, each open surface is captured at 1440
  * and 390 px.
  *
- * It drives a RUNNING dev server on the live local database (`deno task dev`) on a seeded database
- * (`deno task db:reset`) and writes nothing: every dialog is closed before it commits.
+ * It drives a RUNNING dev server on the live local database (`npm run dev`) on a seeded database
+ * (`npm run db:reset`) and writes nothing: every dialog is closed before it commits.
  *
- *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
- *     apps/web/tests/e2e/keyboard-money-paths.spec.ts
+ *   npx vitest run --mode e2e apps/web/tests/e2e/keyboard-money-paths.spec.ts
  *
  * Environment: `E2E_BASE_URL` (default `http://127.0.0.1:5173`), `E2E_PASSWORD` (default the shared dev
  * password documented in Seed.md, read at runtime and never committed), `E2E_CHROMIUM` (a browser
@@ -143,7 +142,7 @@ async function seriousAxe(page: Page, scope: readonly Locator[]): Promise<string
 	if (!loaded) await page.evaluate(AXE_SOURCE);
 	const include = await Promise.all(scope.map((l) => l.elementHandle()));
 	return await page.evaluate(async ([tags, nodes]) => {
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		const run = (globalThis as any).axe.run as (
 			context: unknown,
 			options: unknown,
@@ -302,8 +301,6 @@ async function openDialog(page: Page, trigger: Locator, what: string): Promise<L
 
 test({
 	name: "WP4 — every money-path choice is keyboard-complete",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		try {

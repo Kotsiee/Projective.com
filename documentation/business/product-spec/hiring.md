@@ -148,8 +148,8 @@ lowest-friction way for a client to establish fit and for a provider to qualify 
 
 > **A discovery call is a conversion tool, not a deliverable.** It creates **no** Project, Stage, or
 > Ticket; it never enters the delivery state-machine in
-> [`PRODUCT_MANAGEMENT.md`](../../PRODUCT_MANAGEMENT.md) §3.1; and it does **not** count toward
-> Workload Intensity. This is the distinction that keeps a fifteen-minute chat from being
+> [`PRODUCT_MANAGEMENT.md`](../../PRODUCT_MANAGEMENT.md) §3.1; and it does **not** count as work in
+> hand. This is the distinction that keeps a fifteen-minute chat from being
 > administratively identical to a paid engagement.
 
 **Two flavours.**
@@ -170,7 +170,7 @@ already funded. A decline, a request nobody answered in time, or one the client 
 is accepted is refunded in full. Once accepted it settles exactly as a 1-on-1 Session sitting does:
 released 24 hours after the call, cancelled under the session's own terms (the money window, the
 late-booking grace), and refunded when the host never joins a tracked room. It creates no project
-either party manages, takes no public-project slot and counts nothing toward Workload Intensity. A
+either party manages, takes no public-project slot and is never counted as work in hand. A
 provider offers paid calls only while payout-ready, a team's every shareholder (Decision #337, ruling
 M4): switching them on needs it, wherever the setting is saved, and a provider whose set-up lapses
 keeps the setting but is offered to no client until it is restored. A paid call can never be booked
@@ -269,14 +269,12 @@ The financial structure of a hire adapts to the workflow of the project type.
 | **Pipelines** | **Per Ticket** | Negotiation on the "Unit Price" for all tickets in that stage. |
 | **Sessions** | **Per Session** | **Fixed Price:** Set by the Freelancer/Service. No negotiation. |
 
-#### A Pipeline ticket's price follows its intensity
+#### A Pipeline ticket costs the stage's price
 
-A Pipeline stage's Unit Price is its **Standard** per-ticket price. A ticket's price in each stage is
-that Unit Price at the intensity the ticket runs at there — **Low 0.75× · Standard 1.0× · High
-1.5×** (§The Weighting Engine, Intensity pricing). A stage instantiated from a service follows the
-service's terms instead: one fixed intensity and price, or tiered prices the seller may set
-themselves (§Productised Services). The price that funds and escrows a ticket is the same figure
-the composer quotes, computed by the database (`projects.fn_ticket_stage_price`, Decision #414).
+A Pipeline stage's Unit Price is what every ticket in it costs (§One price per ticket). A stage
+instantiated from a service takes the service's price for that stage (§Productised Services). The price
+that funds and escrows a ticket is the same figure the composer shows, computed by the database
+(`projects.fn_ticket_stage_price`).
 
 #### Why Sessions are Fixed
 

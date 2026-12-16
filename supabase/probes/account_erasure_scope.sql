@@ -127,6 +127,8 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('integrations.plugins', 'developer_user_id', 'KEEP'),
     ('integrations.user_connections', 'user_id', 'ERASE'),
     ('marketplace.promoted_placements', 'sponsor_user_id', 'HOLD'),
+    ('marketplace.promotion_events', 'viewer_user_id', 'ERASE'),
+    ('marketplace.promotion_mutes', 'viewer_user_id', 'ERASE'),
     ('marketplace.quote_events', 'actor_user_id', 'KEEP'),
     ('marketplace.quote_offers', 'author_user_id', 'KEEP'),
     ('marketplace.quote_requests', 'host_user_id', 'KEEP'),
@@ -210,7 +212,6 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('projects.stage_submissions', 'submitted_by', 'KEEP'),
     ('projects.ticket_attachments', 'added_by', 'KEEP'),
     ('projects.ticket_history', 'actor_id', 'KEEP'),
-    ('projects.ticket_workload_reports', 'reporter_user_id', 'KEEP'),
     ('projects.tickets', 'current_assignee_id', 'KEEP'),
     ('projects.tickets', 'due_date_proposed_by', 'KEEP'),
     ('projects.tickets', 'owner_user_id', 'KEEP'),
@@ -349,6 +350,8 @@ INSERT INTO era_expect (tbl, col, ok) VALUES
     ('integrations.plugin_installations', 'installer_user_id', 't.install_scope <> ''user'' OR (t.status = ''revoked'' AND t.config = ''{}''::jsonb)'),
     ('integrations.plugin_installations', 'owner_id', 't.install_scope <> ''user'' OR (t.status = ''revoked'' AND t.config = ''{}''::jsonb)'),
     ('integrations.user_connections', 'user_id', 'false'),
+    ('marketplace.promotion_events', 'viewer_user_id', 'false'),
+    ('marketplace.promotion_mutes', 'viewer_user_id', 'false'),
     ('ops.refusal_counts', 'user_id', 'false'),
     ('org.certifications', 'user_id', 'false'),
     ('org.education_entries', 'user_id', 'false'),
@@ -767,6 +770,11 @@ BEGIN
     INSERT INTO search.interest_events (user_id, session_id, event_type, query, entity_id, entity_type)
     VALUES (v_p, 'probe-session', 'search', 'probe query words', v_c, 'user');
     INSERT INTO search.talent_signals (entity_id, entity_type) VALUES (v_p, 'freelancer');
+    INSERT INTO marketplace.promotion_events (placement_id, kind, viewer_user_id, session_id, tier, surface, niche, nonce, counted)
+    SELECT pp.id, 'click', v_p, 'probe-session', 'match', pp.surface, pp.niche, 'probe-nonce', 1
+      FROM marketplace.promoted_placements pp ORDER BY pp.id LIMIT 1;
+    INSERT INTO marketplace.promotion_mutes (viewer_user_id, entity_type, entity_id, reason, muted_until)
+    VALUES (v_p, 'service', gen_random_uuid(), 'hide', now() + interval '90 days');
     -- A block each way (Decision #749), last: a live block would refuse the DMs above.
     INSERT INTO org.person_blocks (blocker_user_id, blocked_user_id) VALUES (v_p, v_c), (v_c, v_p);
 
@@ -867,6 +875,10 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM search.interest_events e WHERE e.entity_id = current_setting('probe.c')::uuid
                                                                AND e.user_id IS NULL AND e.event_type = 'search') THEN
         RAISE EXCEPTION 'FAIL 3h: an engagement event kept the person or their words, or was lost from the aggregate';
+    END IF;
+    IF (SELECT count(*) FROM marketplace.promotion_events e WHERE e.nonce = 'probe-nonce' AND e.viewer_user_id IS NULL
+           AND e.session_id IS NULL AND e.counted = 1) <> 1 THEN
+        RAISE EXCEPTION 'FAIL 3h2: a promoted click kept the person, or was lost from the seller''s count';
     END IF;
     IF (SELECT m.title FROM org.team_members m WHERE m.user_id = v_p AND m.team_id = current_setting('probe.team')::uuid) IS NOT NULL THEN
         RAISE EXCEPTION 'FAIL 3i: a seat kept the person''s title';

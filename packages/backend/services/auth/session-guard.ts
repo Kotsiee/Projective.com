@@ -25,8 +25,7 @@ import { AuthBackendService } from "./AuthBackendService.ts";
  * token (its `session_id` is still a row of `auth.sessions`, not past `not_after`, the user neither
  * banned nor deleted). The answer is held in the shared tier for {@link SESSION_LIVE_TTL_MS}, keyed by
  * session id, so a retry after a step-up does not ask twice; that TTL is the revocation window these
- * actions keep. With no store (the Vite dev server, a runtime without `--unstable-kv`) nothing is held
- * and every check asks. Sign-out drops the key ({@link SessionGuardService.forget}).
+ * actions keep. With no store nothing is held and every check asks. Sign-out drops the key ({@link SessionGuardService.forget}).
  *
  * The step-up half decides from the VERIFIED token's claims with `stepUpVerdict` (`core/step-up.ts`),
  * the route's copy of `security.fn_assert_step_up`, against the `step_up_window_minutes` dial read

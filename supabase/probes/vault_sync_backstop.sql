@@ -90,7 +90,7 @@ BEGIN
      ORDER BY finance.fn_freelancer_payout_ready(fp.user_id) DESC, fp.user_id LIMIT 1;
 
     IF v_team_wallet IS NULL OR v_b IS NULL OR v_biz_wallet IS NULL OR v_c IS NULL OR v_n IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team wallet %, B %, business wallet %, C %, N %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team wallet %, B %, business wallet %, C %, N %) — npm run db:reset',
             v_team_wallet, v_b, v_biz_wallet, v_c, v_n;
     END IF;
 

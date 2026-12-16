@@ -13,12 +13,11 @@
  * slugs. Money is integer MINOR units. Images are `test_images/` filenames, uploaded into Storage by
  * the generator; there is no external URL anywhere in this file.
  *
- * Regenerating the SQL after an edit: `deno task db:seed:generate`.
+ * Regenerating the SQL after an edit: `npm run db:seed:generate`.
  */
 
 import type { BlueprintSessionPlanEntry } from "@projective/types/explore";
 import type { CreateCategory } from "@projective/types/org";
-import type { TicketIntensity } from "@projective/types/projects";
 import type { IntakeField } from "@projective/types/services";
 
 // #region Types
@@ -27,20 +26,12 @@ export interface CorpusStage {
 	name: string;
 	description: string;
 	deliverables: string[];
-	turnaround?: string;
-	/** Standard per-ticket price (Pipeline) or fixed milestone amount (One-Off), minor units. */
+	/** The stage's delivery time in whole days, 1–90 (Decision #769); absent = none stated. */
+	turnaroundDays?: number;
+	/** The per-ticket price (Pipeline) or fixed milestone amount (One-Off), minor units. */
 	priceMinor: number;
 	/** Skill LABELS as the seller wrote them on the stage (rendered verbatim). */
 	skills: string[];
-	/** The tier a ticket starts at (`intensity`); absent = Standard (Decision #417). */
-	intensity?: TicketIntensity;
-	/**
-	 * The seller's own Low / High per-ticket prices, minor units, read only when the service is
-	 * {@link CorpusService.tieredIntensity tiered}. Absent = the platform's tier multiple of
-	 * `priceMinor`. The generator refuses Low > `priceMinor` or High < `priceMinor`.
-	 */
-	lowPriceMinor?: number;
-	highPriceMinor?: number;
 }
 
 export interface CorpusService {
@@ -68,11 +59,6 @@ export interface CorpusService {
 	 * Decision #411). The generator refuses more entries than `sessionCount`.
 	 */
 	sessionPlan?: BlueprintSessionPlanEntry[];
-	/**
-	 * A Pipeline sold tiered (`service_blueprints.allow_tiered_intensity`, Decision #417): the client
-	 * picks Low · Standard · High per ticket. Absent = fixed, every stage locked at its `intensity`.
-	 */
-	tieredIntensity?: boolean;
 	/** The listing's CREATE category (`catalogue.listings.create_category`); absent = untyped. */
 	createCategory?: CreateCategory;
 	stages: CorpusStage[];
@@ -153,7 +139,7 @@ export const SERVICES: CorpusService[] = [
 					"Agreed scope & success criteria",
 					"Kickoff notes and a delivery timeline",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 2,
 				"priceMinor": 26000,
 				"skills": [
 					"Branding",
@@ -169,7 +155,7 @@ export const SERVICES: CorpusService[] = [
 					"First-round output for review",
 					"Working source files",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 2,
 				"priceMinor": 26000,
 				"skills": [
 					"Branding",
@@ -185,7 +171,7 @@ export const SERVICES: CorpusService[] = [
 					"Feedback folded in across the agreed revision rounds",
 					"Consolidated change log",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 4,
 				"priceMinor": 24000,
 				"skills": [
 					"Branding",
@@ -201,7 +187,7 @@ export const SERVICES: CorpusService[] = [
 					"Production-ready final files",
 					"Handoff guide & asset package",
 				],
-				"turnaround": "~2 days",
+				"turnaroundDays": 2,
 				"priceMinor": 20000,
 				"skills": [
 					"Branding",
@@ -312,7 +298,7 @@ export const SERVICES: CorpusService[] = [
 					"Agreed scope & success criteria",
 					"Kickoff notes and a delivery timeline",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 2,
 				"priceMinor": 20000,
 				"skills": [
 					"Design systems",
@@ -328,7 +314,7 @@ export const SERVICES: CorpusService[] = [
 					"First-round output for review",
 					"Working source files",
 				],
-				"turnaround": "~4 days",
+				"turnaroundDays": 3,
 				"priceMinor": 16000,
 				"skills": [
 					"Design systems",
@@ -344,7 +330,7 @@ export const SERVICES: CorpusService[] = [
 					"Feedback folded in across the agreed revision rounds",
 					"Consolidated change log",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 6,
 				"priceMinor": 18000,
 				"skills": [
 					"Design systems",
@@ -360,7 +346,7 @@ export const SERVICES: CorpusService[] = [
 					"Production-ready final files",
 					"Handoff guide & asset package",
 				],
-				"turnaround": "~4 days",
+				"turnaroundDays": 3,
 				"priceMinor": 16000,
 				"skills": [
 					"Design systems",
@@ -493,7 +479,7 @@ export const SERVICES: CorpusService[] = [
 					"Agreed scope & success criteria",
 					"Kickoff notes and a delivery timeline",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 1,
 				"priceMinor": 80000,
 				"skills": [
 					"Figma",
@@ -509,7 +495,7 @@ export const SERVICES: CorpusService[] = [
 					"First-round output for review",
 					"Working source files",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 1,
 				"priceMinor": 80000,
 				"skills": [
 					"Figma",
@@ -525,7 +511,7 @@ export const SERVICES: CorpusService[] = [
 					"Production-ready final files",
 					"Handoff guide & asset package",
 				],
-				"turnaround": "~5 days",
+				"turnaroundDays": 3,
 				"priceMinor": 80000,
 				"skills": [
 					"Figma",
@@ -663,7 +649,6 @@ export const SERVICES: CorpusService[] = [
 			"realtime",
 			"typescript",
 		],
-		"tieredIntensity": true,
 		"createCategory": "create",
 		"stages": [
 			{
@@ -674,10 +659,8 @@ export const SERVICES: CorpusService[] = [
 					"Agreed scope & success criteria",
 					"Kickoff notes and a delivery timeline",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 7,
 				"priceMinor": 32000,
-				"lowPriceMinor": 20000,
-				"highPriceMinor": 48000,
 				"skills": [
 					"Deno",
 					"Postgres",
@@ -692,10 +675,8 @@ export const SERVICES: CorpusService[] = [
 					"First-round output for review",
 					"Working source files",
 				],
-				"turnaround": "~2 days",
+				"turnaroundDays": 3,
 				"priceMinor": 26000,
-				"lowPriceMinor": 16000,
-				"highPriceMinor": 42000,
 				"skills": [
 					"Deno",
 					"Postgres",
@@ -710,10 +691,8 @@ export const SERVICES: CorpusService[] = [
 					"Feedback folded in across the agreed revision rounds",
 					"Consolidated change log",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 11,
 				"priceMinor": 32000,
-				"lowPriceMinor": 20000,
-				"highPriceMinor": 48000,
 				"skills": [
 					"Deno",
 					"Postgres",
@@ -728,10 +707,8 @@ export const SERVICES: CorpusService[] = [
 					"Production-ready final files",
 					"Handoff guide & asset package",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 7,
 				"priceMinor": 32000,
-				"lowPriceMinor": 22000,
-				"highPriceMinor": 45000,
 				"skills": [
 					"Deno",
 					"Postgres",
@@ -854,7 +831,7 @@ export const SERVICES: CorpusService[] = [
 					"Agreed scope & success criteria",
 					"Kickoff notes and a delivery timeline",
 				],
-				"turnaround": "~3 days",
+				"turnaroundDays": 5,
 				"priceMinor": 203000,
 				"skills": [
 					"Motion design",
@@ -870,7 +847,7 @@ export const SERVICES: CorpusService[] = [
 					"First-round output for review",
 					"Working source files",
 				],
-				"turnaround": "~1 week",
+				"turnaroundDays": 12,
 				"priceMinor": 203000,
 				"skills": [
 					"Motion design",
@@ -886,7 +863,7 @@ export const SERVICES: CorpusService[] = [
 					"Production-ready final files",
 					"Handoff guide & asset package",
 				],
-				"turnaround": "~2 days",
+				"turnaroundDays": 4,
 				"priceMinor": 203000,
 				"skills": [
 					"Motion design",

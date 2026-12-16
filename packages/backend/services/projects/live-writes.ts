@@ -60,10 +60,8 @@ import {
 	submissionNumberSegment,
 	type SubmissionUnit,
 	ticketDueFromStages,
-	TicketIntensity,
 	UNCLAIMED_WORK_MESSAGE,
 	type UpdateProject,
-	workloadIntensity,
 } from "@projective/types/projects";
 import type { SendMessageInput } from "@projective/types/messaging";
 import { flattenRichText, plainTextToHtml } from "@projective/types/richtext";
@@ -147,9 +145,6 @@ import {
 /** The prefixes a client mints for a row that does not exist yet. */
 const DRAFT_STAGE_PREFIX = "stage-draft-";
 const DRAFT_ROLE_PREFIX = "role-draft-";
-
-/** `projects.tickets.workload_intensity` is `numeric(4,2)`; a larger sum would abort the insert. */
-const WORKLOAD_MAX = 99.99;
 
 /** Zod bounds the projections clamp against. */
 const TITLE_MAX = 160;
@@ -1204,10 +1199,6 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 		message.includes("working this ticket") ||
 		message.includes("never by a move") ||
 		message.includes("any other move is the client's") ||
-		// A ticket suspended by a workload report leaves Hidden through the report or a settlement, never
-		// a move (PM-WP5a, W6), and its reporter cannot lift it (#290).
-		message.includes("Answer the workload report") ||
-		message.includes("suspended until the client answers") ||
 		// `create_stage` on a service (Decision #421): the freelancer working it authors its stages.
 		message.includes(SERVICE_STAGE_REFUSAL_MESSAGE);
 	if (denied) {
@@ -2842,27 +2833,13 @@ async function fetchTicketProject(
 	return { id: row.id, allowDeadlines: row.allow_deadline_bonuses };
 }
 
-/**
- * The ticket's summed capacity draw: each stage's Difficulty Multiplier, the CREATE category weighing
- * nothing (Decision #338, ruling P4). Clamped to the column's `numeric(4,2)` range, because a sum past
- * it aborts the statement rather than rounding.
- */
-function ticketWorkload(stages: CommitTicket["stages"]): number {
-	const total = stages.reduce((sum, s) => sum + workloadIntensity(s.intensity), 0);
-	return Math.min(WORKLOAD_MAX, Math.round(total * 100) / 100);
-}
-
-/**
- * The `required_stages` jsonb shape the column documents: each stage's order, the intensity the
- * ticket runs at there (what `projects.fn_ticket_stage_price` prices it by) and its own due date.
- */
+/** The `required_stages` jsonb shape the column documents: each stage's order and its own due date. */
 function requiredStages(
 	stages: CommitTicket["stages"],
-): Array<{ stage_id: string; order: number; intensity: string; due_at: string | null }> {
+): Array<{ stage_id: string; order: number; due_at: string | null }> {
 	return stages.map((s) => ({
 		stage_id: s.stageId,
 		order: s.order,
-		intensity: s.intensity,
 		due_at: s.dueAt ? s.dueAt.slice(0, 10) : null,
 	}));
 }
@@ -2938,7 +2915,7 @@ async function resolveTicketOwner(
 }
 
 /**
- * Resolve the ticket's stage set against the project.
+ * Check the ticket's stage set against the project, or say why it is refused.
  *
  * **The stage set is VALIDATED, not trusted.** `current_stage_id` and `required_stages` were written
  * from the payload verbatim, so a ticket could be pointed at a stage belonging to somebody else's
@@ -2952,46 +2929,23 @@ async function resolveTicketOwner(
  * stage's rate alone. `costCents` stays a client field the server ignores. A claimed ticket's price is
  * held still by the stage price lock (`trg_stage_price_lock`), and a reservation (#430) keeps the
  * amount it was bought at.
- *
- * **A stage sold at one fixed intensity is held to it.** The returned stages carry the seller's
- * intensity wherever the stage is `intensity_locked`, whatever the payload asked, so the capacity
- * summed and the intensity stored are the service's terms (`projects.fn_ticket_stage_price` prices a
- * locked stage at its rate regardless).
  */
-async function resolveTicketStages(
+async function ticketStagesRefusal(
 	actor: ReadActor & { accessToken: string },
 	projectRowId: string,
 	stages: CommitTicket["stages"],
 	currentStageId: string | null,
-): Promise<{ stages: CommitTicket["stages"] } | WriteRefusal> {
-	if (stages.length === 0 && currentStageId === null) return { stages };
+): Promise<WriteRefusal | null> {
+	if (stages.length === 0 && currentStageId === null) return null;
 
 	const { data, error } = await projectsDb(actor)
 		.from("project_stages")
-		.select("id, default_intensity, intensity_locked")
+		.select("id")
 		.eq("project_id", projectRowId)
 		.is("archived_at", null);
 	if (error) return refusalFrom(error.message, "stages");
 
-	const known = new Set<string>();
-	const locked = new Map<string, TicketIntensity>();
-	for (
-		const row of (data ?? []) as Array<{
-			id: string;
-			default_intensity: string | null;
-			intensity_locked: boolean | null;
-		}>
-	) {
-		known.add(row.id);
-		if (row.intensity_locked === true) {
-			const fixed = TicketIntensity.safeParse(row.default_intensity);
-			locked.set(row.id, fixed.success ? fixed.data : "standard");
-		}
-	}
-	const held = stages.map((s) => {
-		const fixed = locked.get(s.stageId);
-		return fixed ? { ...s, intensity: fixed } : s;
-	});
+	const known = new Set(((data ?? []) as Array<{ id: string }>).map((row) => row.id));
 
 	// The lane the card lands in is checked alongside the run it declares. It is a separate field, it
 	// is what `fn_hold_ticket_escrow` actually prices against, and a ticket can carry one without the
@@ -3005,7 +2959,7 @@ async function resolveTicketStages(
 		};
 	}
 
-	return { stages: held };
+	return null;
 }
 
 /**
@@ -3085,8 +3039,8 @@ export async function commitTicketRow(
 	const owner = await resolveTicketOwner(actor, project.id, input.ownerId);
 	if ("status" in owner) return { refusal: owner };
 
-	const stageSet = await resolveTicketStages(actor, project.id, input.stages, input.stageId);
-	if ("status" in stageSet) return { refusal: stageSet };
+	const strayStage = await ticketStagesRefusal(actor, project.id, input.stages, input.stageId);
+	if (strayStage) return { refusal: strayStage };
 
 	const db = projectsDb(actor);
 	const columns: Record<string, unknown> = {
@@ -3096,8 +3050,7 @@ export async function commitTicketRow(
 		current_stage_id: input.stageId,
 		owner_user_id: owner.id,
 		priority: input.priority,
-		workload_intensity: ticketWorkload(stageSet.stages),
-		required_stages: requiredStages(stageSet.stages),
+		required_stages: requiredStages(input.stages),
 		tasks: ticketTasks(input.tasks),
 		due_date: dueDate,
 	};

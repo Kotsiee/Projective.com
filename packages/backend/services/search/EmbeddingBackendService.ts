@@ -254,7 +254,7 @@ let tokensUsed = 0;
 /**
  * Swap the transport's dependencies — a stubbed `fetch`, an instant `sleep`, a fixed key — and reset the
  * cache and counters. `null` restores the real ones. The query store is `store` when one is passed;
- * otherwise stubbed deps run with no store at all and `null` restores the KV store. For unit tests only.
+ * otherwise stubbed deps run with no store at all and `null` restores the shared store. For unit tests only.
  */
 export function setEmbeddingDepsForTesting(
 	next: Partial<VoyageDeps> | null,
@@ -347,7 +347,7 @@ const QUERY_BUCKET = { capacity: 20, refillPerSec: 5 };
 /**
  * Cache-miss query calls per caller (COMMS SR2, CAS S30), keyed by the route's `user:<id>` or
  * `ip:<address>`: 30 in any minute, so one client cannot drain the isolate's bucket for everyone. A
- * memory or KV hit costs nothing and is not counted.
+ * memory or store hit costs nothing and is not counted.
  */
 const clientBudget = new SlidingWindowLimiter({
 	max: CLIENT_QUERY_EMBEDDINGS_PER_MINUTE,

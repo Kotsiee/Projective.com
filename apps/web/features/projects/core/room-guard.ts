@@ -28,7 +28,7 @@ import { withNoticeParam } from "./project-notice.ts";
  * the project's address cannot be used to learn which conversations exist.
  *
  * Kept out of `discussion-guard.ts` because `channel-view.ts` reaches `import.meta.env` through the dev
- * seam, and that module's unit tests run under `deno test`.
+ * seam, which a unit test leaves out.
  */
 export async function unknownRoomRedirect(
 	ctx: SessionContext & { url: URL },

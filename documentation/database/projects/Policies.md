@@ -188,7 +188,7 @@ which deletes one without history and archives any other after settling its tick
 
 | Policy           | Command  | Rule                                                                                         |
 | :--------------- | :------- | :------------------------------------------------------------------------------------------- |
-| _View tickets_   | `SELECT` | Assignee · owner · review authority (`can_review_project`, PM-WP5a) · project access or public-active — the latter two minus `reported_hidden`. |
+| _View tickets_   | `SELECT` | Assignee · owner or client person · review authority (`can_review_project`, PM-WP5a) · project access · a public-active project. |
 | _Manage tickets_ | `SELECT` | `current_assignee_id = auth.uid()` or the project's client person (`COALESCE(client_user_id, owner_user_id)` — a seller-owned service's buyer, never its seller, Decision #427). |
 | _Create tickets_ | `INSERT` | The same, as `WITH CHECK`. |
 | _Edit tickets_   | `UPDATE` | The same, on **both** arms. |
@@ -204,13 +204,7 @@ for every role. `fn_ticket_immutability_guard` narrows what such a
 statement may change — the composer's columns of an unclaimed ticket, an INSERT unclaimed in
 `backlog` — so the policy grants the row, not the act.
 
-A ticket suspended inside an active workload-report window (`status = 'reported_hidden'` and
-`hidden_until > now()`) stays visible to its assignee, the owner and the client's review authority
-(`projects.can_review_project`: the client person and the paying business's active members), and is
-hidden from everyone else. Review authority's arm is PM-WP5a's (DL §3 W5): any of the client's
-reviewers may answer a report (`projects.answer_workload_report`), so each must see the ticket it
-answers; before it only the owner could. Filing a report is what writes that status (Decision #290),
-so the arm is live. Column-level immutability once claimed is enforced by `projects.fn_ticket_immutability_guard`,
+Column-level immutability once claimed is enforced by `projects.fn_ticket_immutability_guard`,
 not by a policy — for the assignee as much as the owner (Decision #291): the policy admits the
 payee to `UPDATE` their claimed ticket and to `INSERT` one naming themselves, and the guard refuses
 them the price, the stage sequence, the stage pointer, the content, the payment bookkeeping and a
@@ -226,9 +220,7 @@ column may not move to this value", so the rule lives in `trg_ticket_authority_g
 cron) is not gated. The assignee cannot clear their own `current_assignee_id` either — the policy's
 `WITH CHECK` refuses the post-image (verified by execution) — so the unassign-release arm of
 `trg_ticket_escrow_sync` is reachable only through definer paths: the owner's removal of a member
-pays through it, and the claim-TTL sweep refunds or unbinds first, so it finds nothing bound held (Decision #516). A workload report took it too until Decision #290: the assignee's own INSERT under
-_File workload report_ cleared the assignee and paid them the held escrow; filing now suspends the
-ticket instead (`supabase/probes/workload_report_suspension.sql`).
+pays through it, and the claim-TTL sweep refunds or unbinds first, so it finds nothing bound held (Decision #516).
 
 The RPC doors that settle escrow (`complete_ticket`, `delete_ticket`, `force_complete_stage`,
 `approve_stage`, `cancel_stage_fair_exit`) are `SECURITY DEFINER` and bypass this policy entirely;
@@ -326,7 +318,7 @@ otherwise hang a file it cannot read on a ticket, and the ticket arm of `files.f
 open that file to the ticket's parties.
 
 The read is narrower than the ticket's own: the ticket's assignee, the project's owner or client, review
-authority, or anyone with project access while the ticket is not suspended in a workload-report window.
+authority, or anyone with project access.
 There is **no public-listing arm**: a stranger who may read a public listing's tickets never reads their
 files. The same predicate opens the file behind the row (`files.fn_can_read`), so a reader who sees a link
 can open it, and one who cannot does not learn it exists.
@@ -433,7 +425,6 @@ none, and a direct `INSERT` is refused.
 | `projects.project_applications`           | The applicant, or `can_manage_project_members`.          | Definer RPCs only.                          |
 | `projects.project_application_targets`    | Follows the parent application.                          | Definer RPCs only.                          |
 | `projects.stage_revision_requests`        | Requester, review authority (`can_review_project`), the ticket's assignee, or the submitter of the work it was raised on (Decision #167). | Definer RPCs only (`review_submission`, `request_paid_revision`, `fund_paid_revision`, `submit_deliverable`). |
-| `projects.ticket_workload_reports`        | Reporter, project owner, or project access.              | `INSERT` by the assignee only.              |
 | `projects.project_activity`               | Project owner.                                           | `INSERT` as self.                           |
 | `projects.project_status_history`         | Actor, project access, owner, or client-business member. | Definer RPCs only.                          |
 | `projects.cohorts`                        | Member (`is_cohort_member(cohorts.id)`), owner, or a project with `visibility = 'public'` (any status). | Definer RPCs only (no client write grant, `00002520`). |
@@ -449,7 +440,7 @@ none, and a direct `INSERT` is refused.
 Policy names, in table order: _View assignments_; _View seats public or own_ / _Manage seats own_;
 _View seat skills_; _View roles public or own_ / _Manage roles own_; _View budget rules_ / _Owner
 manage budget rules_; _View participants_; _View own or owned applications_; _View application
-targets_; _View revisions_; _View workload reports_ / _File workload report_; _Project owner can
+targets_; _View revisions_; _Project owner can
 view activity_ / _Users can insert their own activity_; _View project status history_; _View
 cohorts_; _View cohort memberships_; _View session events_; _View own attendance_; _View waitlists_
 / _Leave waitlist_ (`DELETE`, a place holding no seat); _Users can view/manage own contracts_; and
@@ -543,7 +534,7 @@ follow `files.fn_can_read`, so a participant who can read the row may still be r
 
 Audit of 2026-10-05 against the working tree. Reported here; **no SQL was changed**.
 
-**RLS coverage — clean.** Every one of the 28 tables has `ENABLE ROW LEVEL SECURITY` in `00002001`
+**RLS coverage — clean.** Every table listed here has `ENABLE ROW LEVEL SECURITY` in `00002001`
 and at least one policy in `00002011`; none is RLS-off and none is RLS-on with zero policies.
 
 | Table                         | Policies | Table                       | Policies |
@@ -551,7 +542,7 @@ and at least one policy in `00002011`; none is RLS-off and none is RLS-on with z
 | `projects`                    |        6 | `stage_submissions`         |        3 |
 | `project_stages`              |        3 | `submission_files`          |        3 |
 | `tickets`                     |        2 | `ticket_history`            |        1 |
-| `ticket_workload_reports`     |        2 | `user_preferences`          |        1 |
+| `user_preferences`            |        1 |                             |          |
 | `project_required_skills`     |        3 | `project_invitations`       |        2 |
 | `project_attachments`         |        3 | `project_participants`      |        2 |
 | `stage_assignments`           |        2 | `stage_open_seats`          |        2 |
@@ -642,15 +633,9 @@ in [Functions.md](Functions.md)):
 
 - ~~🚨 `projects.fn_assign_ticket_core(uuid, uuid, boolean)` and
   `projects.claim_ticket(uuid, uuid)`~~ — attached **any** user to an unclaimed ticket (the core on
-  any stage, `claim_ticket` on `open_pull` stages) and held the client's escrow against them;
-  `p_enforce_capacity = false` skipped the cap.
-- ~~🚨 `projects.fn_flag_bad_faith_report(uuid)`~~ — dismisses a workload report and writes a
-  `security.penalties` row against its reporter.
+  any stage, `claim_ticket` on `open_pull` stages) and held the client's escrow against them.
 - ~~🚨 `projects.fn_archive_stale_service_drafts(timestamptz)`~~ — caller-supplied `p_now`; a
   far-future value soft-archives every un-funded instantiated draft platform-wide.
-- ~~`projects.fn_resolve_expired_workload_reports(timestamptz, integer)`~~ — runs the expiry sweep
-  (writes penalties). Since OPS3 (Decision #519) its `p_now` is caller-supplied, so a far-future value
-  would close every open report; it is named service-role-only in `00002510`.
 
 ~~**Functions with no caller check that `authenticated` (and `anon`) can call**~~ — resolved
 2026-10-13 for every client role, except `is_protected_phase`, which `authenticated` still holds.
@@ -662,7 +647,6 @@ These are reads that bypass the table policies by id:
   `p_stage_id` is in it. The body defect stands for whoever is granted it next.
 - `projects.fn_serialize_submission`, `fn_serialize_application`, `fn_serialize_seat` — any row by
   id.
-- `projects.get_workload_capacity`, `check_ticket_capacity` — any user's workload figures.
 - `projects.fn_stage_window`, `fn_assignee_slot_conflict` — low-value oracles; `is_protected_phase`
   (one boolean per project id) is now `authenticated` only.
 

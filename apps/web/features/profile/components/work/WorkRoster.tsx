@@ -17,8 +17,8 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * base role · "Since 2026" — never a chip: neither fact can be acted on. A TEAM's roster (Teams P1)
  * is a list of rows rather than a grid of cells, each row's MetaLine the member's public role (a
  * preset name; a custom role reads as its base preset) · "Since 2025" · their top two skills, all
- * as text (§B.11). No stake and no workload is ever shown here — those are console facts. Which
- * facts a row carries is `rosterMetaFacts`'s decision.
+ * as text (§B.11). No stake is ever shown here — that is a console fact. Which facts a row carries is
+ * `rosterMetaFacts`'s decision.
  */
 export function WorkRoster(
 	{ members, departments, kind }: {

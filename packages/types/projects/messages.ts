@@ -401,7 +401,7 @@ export function sendFilesAgree(v: { attachmentIds: string[]; linkedFileIds: stri
  * The composer payload as it reaches the server.
  *
  * Device bytes are ALREADY uploaded through the files handshake before this is sent, so the wire shape
- * carries asset ids and never files: a 500 MB attachment streamed through a Deno handler occupies a
+ * carries asset ids and never files: a 500 MB attachment streamed through a route handler occupies a
  * request worker for minutes and buys nothing, which is the reason `/api/files/upload-init` exists.
  * A library-picked attachment and a just-uploaded one are therefore the same thing here, which is what
  * keeps the picker and the drop zone on one code path.

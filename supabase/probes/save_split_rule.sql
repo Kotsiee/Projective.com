@@ -116,7 +116,7 @@ BEGIN
      LIMIT 1;
 
     IF v_finder IS NULL OR v_lead IS NULL OR v_free_owner IS NULL OR v_stranger IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (pro team %, lead %, free team %, stranger %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (pro team %, lead %, free team %, stranger %) — npm run db:reset',
             v_team, v_lead, v_free_team, v_stranger;
     END IF;
 

@@ -1,14 +1,15 @@
 # Resource allocation and ticketing
 
-Tickets, workload intensity ($W_i$), claiming, capacity and pipelines.
+Tickets, claiming, what a ticket costs, and pipelines.
 
 Part of [`PRODUCT_SPEC.md`](../PRODUCT_SPEC.md), which wins on every business rule. Section names never change, so cite `PRODUCT_SPEC.md §<section>`.
 
 ## Resource Allocation & Ticketing
 
-To ensure project velocity and prevent freelancer burnout or "ticket hoarding," Projective utilises
-a weighted resource allocation engine. This system balances automation (Pull-based work) with
-managerial control (Push-based work).
+Tickets reach freelancers in two ways: they take them from an open pool (Pull-based work), or the
+client gives them out (Push-based work). Nothing limits how much work anyone holds. What a full
+workload changes is when they would deliver, which search weighs once a client says when they need the
+work (§Reputation & Discovery 2).
 
 ### 1. The Claim-and-Commit Protocol (Pipelines)
 
@@ -17,8 +18,8 @@ and ensure accountability.
 
 - **Ready (The Backlog):** Tickets are visible to all freelancers hired for the stage.
 - **Claimed (The Lock):** When a freelancer "Claims" a ticket, it is soft-locked to their ID.
-  - **Concurrency Check:** The system verifies the freelancer is under both their Project and Global
-    caps.
+  - **Overdue check:** Someone with overdue, unsent work on a stage claims nothing more on that stage
+    until they send it (§3). Their work anywhere else is unaffected.
   - **Escrow Lock:** The ticket-specific escrow is committed to that freelancer.
 - **In Progress (The Commitment):** The freelancer moves the ticket to "Doing."
 - **Claim Expiry (TTL):** To prevent "Ticket Parking," claimed tickets have a Time-To-Live
@@ -36,85 +37,50 @@ and ensure accountability.
     nobody claims it in time it comes back to the client as any unclaimed prepaid escrow does; the
     stages they prepaid beyond it stay prepaid.
 
-  A ticket whose work has started, or that a workload report suspended, is never touched. The lapsed
+  A ticket whose work has started is never touched. The lapsed
   claimant is told the claim expired, and the client is told the escrow came back or that the ticket
   is back in Ready, still funded; one ticket-history entry records whose claim lapsed (Decision
   #338, ruling Q0.3).
 
-### 2. The Weighting Engine (Workload Intensity)
+### 2. One price per ticket (Decision #769)
 
-Not all tasks are created equal. Projective calculates **Workload Intensity ($W_i$)** to measure the
-load a ticket places on a freelancer's bandwidth: the caps below sum it over the tickets a
-freelancer holds, and a freelancer who thinks a ticket's figure is too low disputes it through
-Workload Intensity Reporting (§5). A ticket's $W_i$ comes from its **Difficulty Multiplier** alone;
-the CREATE category plays no part in it (Decision #338, ruling P4).
+**Every ticket in a stage costs the same: the stage's ticket price.** The client sees it before they
+fund anything, and it is what every path holds in escrow (`projects.fn_ticket_stage_price`). Nothing
+about a ticket moves it: there is no difficulty to pick, no Low or High rate, and nothing for the two
+sides to argue over afterwards.
 
-#### The Architect’s Override (Multipliers)
+- **Who sets it.** On a project the client builds, the client sets each stage's Unit Price. On a stage
+  that came from a service it is the seller's: the stage's own price, else the listing's baseline
+  ticket (§Productised Services).
+- **A bigger piece of work** is more tickets, or a stage with a higher price, never the same ticket at
+  a different rate. A freelancer reads the ticket and its price before they claim it, and leaves it in
+  the pool if the two do not match. Once they have claimed it, the ways out are the ones §5 already
+  gives: agree a change with the client, or a Fair Exit.
+- **Money already held keeps its amount.** A new price applies to the stages of a ticket not yet paid
+  for.
 
-Clients can refine the intensity of a specific ticket using Difficulty Multipliers:
+### 3. No limit on work, and the overdue pause (Decision #769)
 
-- **Low:** 0.5x
-- **Standard:** 1.0x
-- **High:** 2.0x
+**There is no cap on how much work a freelancer or a team takes on,** and nobody is shown one.
+Subscriptions do not change that, and a client cannot set a limit on a stage. Someone who takes on more
+than they can deliver sees it in two places that already matter to them: their predicted delivery date
+moves back, so clients who need work by a date find them lower down, and late work lowers their
+Reliability Index (§Reputation & Discovery 1 and 2).
 
-> **Formula:** $W_{ticket} = \text{DifficultyMultiplier}$
+**One pause, and only on a shared stage.** Someone holding **overdue, unsent** work on a stage claims
+nothing more **on that stage** until they send it, because the other freelancers hired there can take
+the next ticket. Overdue is the Reliability Index's own rule: the due day has passed with nothing sent,
+the project is running, the stage is open and no dispute is open. Work waiting on the client never
+pauses anyone.
 
-#### Intensity pricing — the same choice, on its own scale
+- The board and the ticket show no Claim there and say why: "You have overdue work on this stage. Send
+  it, then you can claim more here."
+- It covers self-claims and automatic routing. A ticket the client pinned to them is not paused, and
+  neither is the next stage of a ticket they are already working on.
+- Nothing else is paused: other stages, other projects, invitations and proposals carry on.
 
-Intensity is one choice read on two separate scales (Decision #414). The **Difficulty Multiplier**
-above is **bandwidth**: it is what $W_i$ and the caps measure, and it never prices anything. The
-**price** of a ticket in a stage scales on a gentler curve of its own, applied to the stage's
-Standard per-ticket price:
-
-| Intensity | Bandwidth ($W_i$) | Price |
-| :-- | :-- | :-- |
-| **Low** | 0.5× | 0.75× (or the seller's Low price) |
-| **Standard** | 1.0× | 1.0× |
-| **High** | 2.0× | 1.5× (or the seller's High price) |
-
-So a High ticket draws two units of a freelancer's capacity and costs one and a half times the
-stage rate. The choice is made per stage of the ticket, defaulting to the ticket's own. Where the
-stage was instantiated from a service, the seller's terms govern (§Productised Services): a service
-sold at **one fixed intensity** (the default) holds every ticket in that stage to the seller's
-intensity and price — the client reads them and cannot change them — while a service sold at
-**tiered intensity** lets the client pick Low, Standard or High per ticket, at the seller's own Low
-and High prices where set, else at 0.75× and 1.5× of the stage's price. On a client-architected
-project every stage is tiered at the platform multipliers. The composer quotes, and every funding
-path holds, the same per-stage price (`projects.fn_ticket_stage_price`). A workload report that ends
-with the client raising a ticket's $W_i$ moves bandwidth only, never the price.
-
-How efficiently a freelancer actually works — the time they take against the time they said, the
-deadlines they meet, how far they slow down when several projects run at once — is a separate,
-measured number: the Reliability Index (§Reputation & Discovery 1). Search ranking weighs both
-heavily: $W_i$ as current load, $R_i$ as proven efficiency (§Reputation & Discovery 2).
-
-### 3. Concurrency Limits
-
-To maintain platform health, the system enforces limits at two layers. Both are expressed as a sum
-of Workload Intensity ($W_i$) and are validated by `projects.check_ticket_capacity` before **any**
-claim or assignment; a violation raises a clean, user-facing error rather than silently over-loading
-the freelancer:
-
-1. **Project Hard Cap:** Set by the Client/Business on a stage
-   (`project_stages.max_concurrent_intensity`, `NULL` = unlimited) — the max summed $W_i$ a single
-   freelancer may hold concurrently within that stage (a cap of `2.0` == "max two standard-weight
-   tickets").
-2. **Global Soft Cap:** The max summed $W_i$ a freelancer may hold across all projects
-   (`org.freelancer_profiles.max_workload_intensity`, falling back to the
-   `global_workload_cap_default` platform parameter). At the global limit they cannot claim new
-   tickets anywhere until they submit current work. The live figure feeds the **Workload Capacity
-   Gauge**, which a freelancer sees in their `/projects` header and beside every Claim ("This ticket
-   adds 1.5 · you'd be at 3.5 of 5"). When a claim would pass either cap, Claim says
-   `check_ticket_capacity`'s own sentence before the click and is disabled; the door still decides.
-   The gauge reads `projects.get_my_workload_capacity()`, which takes no argument and answers only
-   about the caller, with their held $W_i$ per stage for the Project Hard Cap. The two-argument
-   `projects.get_workload_capacity` answers for any user and is never granted to a client (Decision
-   #550).
-
-$W_i$ is a sum over **tickets held**, not seats. Accepting an application or an invitation seats the
-freelancer on the stage's roster and hands them no ticket, so it adds nothing to their $W_i$ and is
-not capacity-checked; the caps bite at the claim or assignment that lands a ticket (Decision #214).
-A seat is still guarded against double-booking at acceptance (one live seat per stage,
+Accepting an application or an invitation seats the freelancer on the stage's roster and hands them no
+ticket. A seat is still guarded against double-booking at acceptance (one live seat per stage,
 `fn_assignee_slot_conflict` for overlapping stages). A cancelled engagement's stages book nobody:
 its seats stay as the record, but they never block their holder from other work.
 
@@ -122,20 +88,21 @@ its seats stay as the record, but they never block their holder from other work.
 
 Clients can configure how work is distributed within a stage:
 
-- **Open Pull (Default):** Any hired freelancer can claim any "Ready" ticket, provided they have the
-  capacity.
+- **Open Pull (Default):** Any hired freelancer can claim any "Ready" ticket, unless they have overdue
+  work on the stage (§3).
 - **Round Robin — Planned (Decision #338, ruling P3):** The system automatically assigns the next
-  ticket to the freelancer with the lowest current $W_i$.
+  ticket to the freelancer holding the fewest open tickets, skipping anyone with overdue work on the
+  stage.
 - **Manual Assignment (Decision #547):** The Client/Business assigns each Ready ticket to a freelancer
   who holds a live seat on the stage, and that freelancer accepts it before anything binds. The
-  assignment (a _pin_) holds no money and counts against no capacity; it is a reservation that only
+  assignment (a _pin_) holds no money; it is a reservation that only
   the pinned freelancer may take. They are told (`ticket.assigned`) and either **Accept** it, which
-  is their own claim, with the IP Transfer Deed, the capacity check, the escrow hold and the claim
+  is their own claim, with the IP Transfer Deed, the escrow hold and the claim
   window a self-claim has, or **Decline** it, which clears the pin and tells the client
   (`ticket.pin_declined`). The client may move the pin to someone else at any time before it is
-  accepted. A pin is offered only for someone hired on the stage, refused when the ticket would take
-  them past their stage or global cap, and cleared when the ticket leaves the stage or the stage
-  leaves Manual. Other freelancers on a Manual stage claim nothing there; they read "Assigned by
+  accepted. A pin is offered only for someone hired on the stage, and cleared when the ticket leaves
+  the stage or the stage leaves Manual. Overdue work does not stop them accepting it: the client chose
+  them knowing it. Other freelancers on a Manual stage claim nothing there; they read "Assigned by
   the client". A pin on a ticket that is not yet funded stays off the freelancer's board until it is
   (freelancers never see unpaid tickets), though the notice reaches them at once.
 - **Parallel Stream (One-Offs) — Planned (ruling P3):** In one-off projects, all freelancers work on
@@ -151,13 +118,14 @@ are built.
 > Self-claim (`projects.claim_ticket`) is permitted in `open_pull`, and on a `manual` stage only to
 > the freelancer the ticket is pinned to (`tickets.pinned_assignee_id`), whose claim is the
 > acceptance. `projects.assign_ticket_manual` pins and binds nothing; `projects.decline_ticket_pin`
-> declines. `auto_assign_round_robin` (next ready ticket → the capacity-cleared roster member with
-> the lowest current $W_i$) and `assign_parallel_stream` (fan the stage's ready tickets across the
+> declines. `auto_assign_round_robin` (next ready ticket → the roster member holding the fewest open
+> tickets) and `assign_parallel_stream` (fan the stage's ready tickets across the
 > roster) stay ungranted until their modes ship. Every claim funnels through
-> `projects.fn_assign_ticket_core`, so the concurrency caps above are always enforced. Review
+> `projects.fn_assign_ticket_core`, which holds the overdue check (§3). Review
 > authority (with `hire` on a business project) selects the mode from the **Routing** control in a
 > stage's Operating settings (the ticket view's stage inspector, Stage overview), and pins from a
-> ticket's **Assign to…** menu row, a picker of the stage's live-seat holders and their load. The
+> ticket's **Assign to…** menu row, a picker of the stage's live-seat holders and the open tickets each
+> holds. The
 > current mode is surfaced on the board (`BoardStageRef.assignmentMode`) and through
 > `projects.get_stage_details`.
 
@@ -311,7 +279,7 @@ after it (Decision #556 (e)).
   side sees the amounts: the escrow rows stay the payer's (`View escrows`), and the reader the board
   uses answers stage ids only.
 - **The price it was bought at (Decision #556 (c)).** A prepaid stage keeps the price it was
-  bought at. If the stage's price, or the ticket's intensity there, changes before the ticket
+  bought at. If the stage's price changes before the ticket
   arrives, the arrival holds the prepaid amount: no top-up, no partial refund. A new price applies
   to the stages not yet paid for, and the stage editor says how many tickets are prepaid there at
   the old rate.
@@ -361,8 +329,8 @@ A claim whose escrow cannot be held is refused and the ticket moves to **Needs f
   freelancer on the project never moves someone else's ticket. The freelancer moves their own ticket
   between To do, In progress and In review. The New backlog, Done, another stage and every other move
   are the client's, and the client's are subject to the lock above. No move puts a claimed ticket
-  into Claimed, Cancelled or Hidden. A claim enters Claimed, the stage's cancellation enters
-  Cancelled and a workload report enters Hidden, and each settles or keeps the escrow on its own
+  into Claimed or Cancelled. A claim enters Claimed and the stage's cancellation enters
+  Cancelled, and each settles or keeps the escrow on its own
   terms. Moving delivered work back to Claimed would restart the claim's time-to-live, and an
   expired claim is refunded to the client in full. All of this holds in the database on every path,
   not only on the board (Decision #293). The board offers a claimed card for dragging only to
@@ -440,7 +408,7 @@ P2 (a)):
   the confirmation says so.
 
 Delete on a ticket asks the database which it is (Decision #605): a ticket with history is archived
-— cancelled, kept with its history, submissions and workload reports, off the board — and the
+— cancelled, kept with its history and submissions, off the board — and the
 client's confirmation says which before they accept. Nothing but that door removes a ticket.
 
 #### Freelancer Removal Mid-Ticket
@@ -454,35 +422,4 @@ If a freelancer is removed from a stage or project while actively holding a clai
 2. The ticket's status is reset to **"New,"** returning it to the backlog. Once it is Ready
    again (funding it moves it there), another freelancer can claim it (Decision #744).
 
-#### Dispute Mechanism: Workload Intensity Reporting
 
-A freelancer may report a ticket if they believe its assigned Workload Intensity ($W_i$, see
-"Resource Allocation & Ticketing" §2) does not reflect the actual effort required, from the ticket
-view's **Report workload** (Decision #338, ruling P3; PM-WP5a). The expiry sweep that ends a lapsed
-window runs every 15 minutes (Decision #519), and the penalty sizes are `finance-model.md` §16.3's.
-
-1. **Report Filed:** The ticket enters a 48-hour **"Hidden"** status — it is removed from public
-   view and all work on it is suspended. **A report moves no money** (Decision #290): the
-   freelancer stays on the ticket and its escrow stays held — a report is never a way to be paid
-   without the client's approval. A report is filed against work under way (claimed or in
-   progress), one at a time, and while it is open the freelancer cannot resume the work or change
-   the disputed $W_i$ themselves.
-2. **Resolution Window:** If the client — any of its reviewers, not only the owner — increases the
-   ticket's Workload Intensity within the 48-hour window, the ticket is unhidden and work resumes at
-   the new $W_i$.
-3. **Client Non-Response:** If the client does not adjust the $W_i$ within 48 hours, **both parties
-   incur a penalty** (see "Reputation & Discovery" §1 for how penalties feed the Reliability Index),
-   and the ticket is unhidden with work resuming at the original $W_i$.
-4. **Unsubstantiated Report:** If the report is resolved with no $W_i$ change (i.e., a moderator or
-   the client determines the original weighting was fair), the reporting freelancer receives a
-   **ranking reduction** on the Explore page, and work resumes at the original $W_i$. **Not built
-   yet:** the moderator's verdict and the client's "keep" answer (PROJECTS EX4; Decision #552, whose
-   ruling (a) makes a "keep" penalise nobody and refer the report to a moderator, whose bad-faith
-   flag alone reduces the ranking). Until then a report the client does not answer lapses (step 3).
-
-While a ticket is hidden the client keeps every other settlement: approving its stage pays it,
-ending the stage under Fair Exit splits and cancels it, and removing the freelancer applies
-§Freelancer Removal Mid-Ticket. A report whose ticket is settled this way is closed at once without a
-penalty to anyone (Decision #519; PM-WP5a). Nobody moves a hidden ticket to another column or stage:
-it leaves Hidden through its report or a settlement. A ticket that holds no escrow resumes as ready to
-start, not in progress, because work starts only once its escrow is held.

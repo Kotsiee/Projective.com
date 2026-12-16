@@ -1,7 +1,7 @@
 /**
  * The props of the legal version controls island, in a module of their own so the server-rendered
  * document view (and its render test) can type the island slot without importing the island — an
- * island imports CSS, which `deno test` cannot load.
+ * island imports CSS, which a unit test leaves out.
  *
  * @module
  */

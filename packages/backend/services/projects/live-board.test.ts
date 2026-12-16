@@ -205,7 +205,6 @@ function stage(id: string, over: Record<string, unknown> = {}) {
 		status: "open",
 		unit_price_cents: null,
 		assignment_mode: null,
-		max_concurrent_intensity: null,
 		chain_reaction: true,
 		fixed_start_date: null,
 		start_dependency_stage_id: null,
@@ -233,7 +232,6 @@ const STAGES = [
 		sort_order: 1,
 		status: "in_progress",
 		unit_price_cents: 20000,
-		max_concurrent_intensity: -1,
 		start_dependency_stage_id: S1,
 		start_dependency_lag_days: 2,
 		chain_reaction: false,
@@ -257,12 +255,10 @@ function ticket(id: string, over: Record<string, unknown> = {}) {
 		required_stages: [],
 		tasks: [],
 		due_date: null,
-		workload_intensity: null,
 		payment_status: null,
 		unit_price_cents: null,
 		sort_order: null,
 		claimed_at: null,
-		hidden_until: null,
 		updated_at: "2026-10-03T09:15:00.000Z",
 		...over,
 	};
@@ -286,8 +282,6 @@ const TICKETS = [
 			{ id: "k2", text: "   " },
 			{ text: "Review", done: false },
 		],
-		workload_intensity: "2.5",
-		hidden_until: "2099-01-01T00:00:00.000Z",
 		claimed_at: "2026-10-02T00:00:00.000Z",
 	}),
 	ticket(T2, { title: null, priority: "high" }),
@@ -493,7 +487,7 @@ test("fetchBoardPage maps a well-formed engagement onto a schema-valid BoardPage
 	});
 });
 
-test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, window and caps", async () => {
+test("fetchBoardPage stage refs: order, price coercion, lock rule, roster and window", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -503,7 +497,6 @@ test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, windo
 		assertEquals(s1.unitPriceCents, 10_000, "a numeric string price is coerced, not zeroed");
 		assertEquals(s1.assignmentMode, "manual");
 		assertEquals(s2.assignmentMode, "open_pull");
-		assertEquals(s2.maxConcurrentIntensity, null, "a negative cap reads as no cap");
 		// S1 holds a (team) assignment, S2 is in progress, S3 is open and empty.
 		assertEquals([s1.locked, s2.locked, s3.locked], [true, true, false]);
 		assertEquals(s1.members, [], "a team assignment locks the stage but names nobody");
@@ -608,7 +601,7 @@ test("fetchBoardPage: the ghosting auto-approve's history row reads as the clien
 	});
 });
 
-test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history and contributors", async () => {
+test("fetchBoardPage card mapping: stages, funding, checklist, history and contributors", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
 		assert(page);
@@ -618,9 +611,7 @@ test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history a
 		assertEquals(card.description, "Check every heading.");
 		assertEquals(card.hasDescription, true);
 		assertEquals(card.priority, "urgent");
-		assertEquals(card.workload, 2.5);
 		assertEquals(card.attachmentCount, 3);
-		assertEquals(card.frozen, true);
 		assertEquals(card.claimed, true);
 		assertEquals(card.escrowHeld, true);
 		assertEquals(card.paymentScope, "per_stage");
@@ -629,7 +620,7 @@ test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history a
 		assertEquals(card.owner?.name, "Olive Owner");
 
 		// Required stages re-sorted by stored order and re-indexed 0..n.
-		assertEquals(card.stages.map((s) => [s.stageId, s.name, s.order, s.unitPriceCents]), [
+		assertEquals(card.stages.map((s) => [s.stageId, s.name, s.order, s.costCents]), [
 			[S1, "Discovery", 0, 10_000],
 			[S2, "Delivery", 1, 20_000],
 		]);
@@ -665,28 +656,25 @@ test("fetchBoardPage: a nameless ticket is titled, and a card in an unreadable s
 	});
 });
 
-test("fetchBoardPage reads each stage's intensity and due date, a fixed stage at its seller's", async () => {
-	const FIXED = stage(S3, {
-		name: "Handover",
-		sort_order: 2,
-		unit_price_cents: 30000,
-		default_intensity: "high",
-		intensity_locked: true,
-	});
+test("fetchBoardPage reads each stage's price and due date", async () => {
+	const HANDOVER = stage(S3, { name: "Handover", sort_order: 2, unit_price_cents: 30000 });
 	const dated = ticket(T1, {
 		current_stage_id: S1,
 		required_stages: [
-			{ stage_id: S1, order: 0, intensity: "high", due_at: "2026-11-20" },
-			{ stage_id: S2, order: 1, intensity: "low", due_at: "2026-11-28" },
-			{ stage_id: S3, order: 2, intensity: "low", due_at: "not a date" },
+			{ stage_id: S1, order: 0, due_at: "2026-11-20" },
+			{ stage_id: S2, order: 1, due_at: "2026-11-28" },
+			{ stage_id: S3, order: 2, due_at: "not a date" },
 		],
 		due_date: "2026-11-28T00:00:00+00:00",
 	});
 	const routes = boardRoutes({
 		"projects.project_stages": (req: FakeRequest) =>
 			req.query.get("select")?.includes("slug")
-				? [STAGES[0], STAGES[1], FIXED]
-				: [STAGES[0], STAGES[1], FIXED].map((s) => ({ project_id: PROJECT_UUID, status: s.status })),
+				? [STAGES[0], STAGES[1], HANDOVER]
+				: [STAGES[0], STAGES[1], HANDOVER].map((s) => ({
+					project_id: PROJECT_UUID,
+					status: s.status,
+				})),
 		"projects.tickets": [dated],
 	});
 	await withPostgrest(routes, async () => {
@@ -694,20 +682,15 @@ test("fetchBoardPage reads each stage's intensity and due date, a fixed stage at
 		assert(page);
 		const card = page.cards.find((c) => c.id === T1);
 		assert(card);
-		assertEquals(card.stages.map((s) => [s.intensity, s.dueAt]), [
-			["high", "2026-11-20"],
-			["low", "2026-11-28"],
-			["high", null],
+		assertEquals(card.stages.map((s) => [s.costCents, s.dueAt]), [
+			[10000, "2026-11-20"],
+			[20000, "2026-11-28"],
+			[30000, null],
 		]);
-		// Price scale: 10,000 × 1.5 · 20,000 × 0.75 · the fixed stage's one price.
-		assertEquals(card.stages.map((s) => s.costCents), [15000, 15000, 30000]);
-		assertEquals(card.intensity, "standard");
-		// The client's hold for stage one: its 15,000 with their 3.5% service fee (525) beside it.
-		assertEquals(card.funding?.amountMinor ?? null, 15525);
 	});
 });
 
-test("fetchBoardPage prices every stage at its own rate: a ticket's own price is never read (Decision #598)", async () => {
+test("fetchBoardPage prices a ticket at each stage's one price: a ticket's own price is never read (Decision #598)", async () => {
 	const priced = ticket(T1, {
 		current_stage_id: S1,
 		unit_price_cents: 50000,
@@ -725,8 +708,7 @@ test("fetchBoardPage prices every stage at its own rate: a ticket's own price is
 		assert(page);
 		const card = page.cards.find((c) => c.id === T1);
 		assert(card);
-		const prices = card.stages.map((s) => [s.unitPriceCents, s.costCents]);
-		assertEquals(prices, [[10000, 10000], [20000, 20000]]);
+		assertEquals(card.stages.map((s) => s.costCents), [10000, 20000]);
 		assertEquals(card.budgetCents, 30000);
 		// The funding line quotes the hold: stage one's own 10,000 (not the ticket's 50,000) with the
 		// client's 3.5% service fee beside it.
@@ -773,6 +755,47 @@ test("a provider is handed only paid tickets in stages they are onboarded to", a
 		// T1 is escrow-funded in S1; T2 is New (never a provider's); T3 sits nowhere they are seated.
 		assertEquals(page.cards.map((c) => c.id), [T1]);
 		assertEquals(page.total, 1);
+	});
+});
+
+test("a stage holding the viewer's overdue work says its claims are paused, and only that one (#769)", async () => {
+	const read = async (viewer: typeof OWNER, answer: Route) =>
+		await withPostgrest(
+			boardRoutes({ "projects.rpc.get_my_overdue_stage_ids": answer }),
+			async (calls) => ({
+				page: await fetchBoardPage(viewer, { projectId: SLUG }),
+				asked: calls.filter((c) => c.name === "get_my_overdue_stage_ids").map((c) => c.body),
+			}),
+		);
+
+	const paused = await read(PROVIDER, [S1]);
+	assert(paused.page);
+	BoardPageSchema.parse(paused.page);
+	assertEquals(paused.asked, [{ p_project_id: PROJECT_UUID }]);
+	assertEquals(paused.page.stages.map((s) => s.claimPaused), [true, undefined, undefined]);
+
+	// The read fails: no stage states a pause, and the claim's own refusal says why.
+	const failed = await read(PROVIDER, pgFail("42501", "permission denied", 403));
+	assertEquals(failed.page?.stages.map((s) => s.claimPaused), [undefined, undefined, undefined]);
+
+	// The client side claims nothing, so it is never asked.
+	const client = await read(OWNER, [S1]);
+	assertEquals(client.asked, []);
+	assertEquals(client.page?.stages.some((s) => s.claimPaused), false);
+});
+
+test("a pin candidate's load is how many tickets they hold on that stage now", async () => {
+	const held = (id: string, over: Record<string, unknown>) =>
+		ticket(id, { current_assignee_id: FREELANCER_ID, ...over });
+	const tickets = [
+		held(T1, { current_stage_id: S2, status: "in_progress" }),
+		held(T2, { current_stage_id: S2, status: "in_review" }),
+		held(T3, { current_stage_id: S2, status: "completed" }),
+		held("55555555-5555-4555-8555-555555555554", { current_stage_id: S1, status: "claimed" }),
+	];
+	await withPostgrest(boardRoutes({ "projects.tickets": tickets }), async () => {
+		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
+		assertEquals(page?.stages[1].pinnable?.map((c) => [c.party.handle, c.load]), [["fern", 2]]);
 	});
 });
 
@@ -1142,8 +1165,8 @@ test("chainSummary names the hand-over when the freelancer could not carry on (#
 		"moved it on to Build, open to claim, as its freelancer has no seat there",
 	);
 	assertEquals(
-		chainSummary("chain_needs_funding", null, "capacity"),
-		"moved it on, open to claim, as its freelancer has no room there",
+		chainSummary("chain_needs_funding", null, "no_seat"),
+		"moved it on, open to claim, as its freelancer has no seat there",
 	);
 	assertEquals(
 		chainSummary("chain_waiting", "Build", "no_seat"),

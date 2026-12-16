@@ -39,14 +39,21 @@ test("facetValueLabel humanises a value no option names", () => {
 test("each scope's facets come in one fixed order", () => {
 	const order = (category: Parameters<typeof activeFilterConfigs>[0]) =>
 		activeFilterConfigs(category).map((f) => f.label);
-	assertEquals(order("all"), ["Rating", "Trust"]);
+	assertEquals(order("all"), ["Needed within", "Rating", "Trust"]);
 	assertEquals(order("users"), ["Skills", "Rating", "Trust"]);
-	assertEquals(order("freelancers"), ["Skills", "Starting price", "Rating", "Trust"]);
+	assertEquals(order("freelancers"), [
+		"Skills",
+		"Starting price",
+		"Needed within",
+		"Rating",
+		"Trust",
+	]);
+	assertEquals(order("teams"), ["Disciplines", "Needed within", "Team size", "Rating", "Trust"]);
 	assertEquals(order("services"), [
 		"Delivery model",
 		"Category",
 		"Price",
-		"Delivery time",
+		"Needed within",
 		"Rating",
 		"Trust",
 	]);

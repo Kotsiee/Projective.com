@@ -21,7 +21,7 @@ export const FEATURES_TITLE_ID = "features-title";
 
 /**
  * The page's island-bearing parts, built by the page controller and slotted in here, so the whole
- * composition renders under `deno test` (an island's stylesheet cannot load there).
+ * composition renders in a unit test (an island's stylesheet cannot load there).
  */
 export interface FeaturesIslands {
 	/**

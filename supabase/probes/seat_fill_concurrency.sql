@@ -73,7 +73,7 @@ LIMIT 4;
 DO $$
 BEGIN
     IF (SELECT count(*) FROM probe_people) < 4 OR (SELECT count(*) FROM probe_stages) < 4 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need 4 unbooked freelancers and 4 live stages (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need 4 unbooked freelancers and 4 live stages (npm run db:reset)';
     END IF;
 END $$;
 

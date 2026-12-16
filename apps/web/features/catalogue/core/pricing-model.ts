@@ -113,7 +113,7 @@ export function priceAsk(archetype: FormArchetype, perHour = false): PriceAsk {
 			return {
 				field: "ticketPrice",
 				label: "Baseline ticket price",
-				hint: "The price of one ticket. With tiered intensity it is the Standard price, and buyers pick Low (0.75×) to High (1.5×).",
+				hint: "What every ticket costs, in each stage that has no price of its own.",
 			};
 		case "session":
 			return { field: "sessionPrice", label: "Price per session", hint: "What one sitting costs." };

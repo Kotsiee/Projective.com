@@ -148,11 +148,8 @@ const HELD_ASSIGNMENT_STATUS: readonly string[] = [
 ];
 
 /**
- * The `ticket_status` members that count toward a participant's open workload.
- *
- * Everything except the three terminal-or-withheld states: `completed` and `cancelled` are finished,
- * and `reported_hidden` is hidden from the board while a report is triaged — counting it would put a
- * number on the roster for work the viewer cannot open.
+ * The `ticket_status` members that count toward a participant's open tickets: every one but the
+ * finished `completed` and `cancelled`.
  */
 const OPEN_TICKET_STATUS: readonly string[] = [
 	"backlog",
@@ -195,12 +192,12 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const DAY_MS = 86_400_000;
 
 /**
- * A hard ceiling on the ticket rows scanned for the workload column.
+ * A hard ceiling on the ticket rows scanned for the open-tickets column.
  *
  * The counts are computed in TS over ONE query rather than as N per-assignee `count` requests, so the
  * scan needs a bound. PostgREST's own `max_rows = 1000` would impose one anyway; stating it here makes
  * the number visible to a reader instead of a property of a config file three directories away. Above
- * it the figures under-report, which is the safe direction to be wrong: a workload that reads low
+ * it the figures under-report, which is the safe direction to be wrong: a count that reads low
  * invites a second look, one that reads high blocks an assignment that should have proceeded.
  */
 const TICKET_SCAN_CAP = 1000;
@@ -250,7 +247,7 @@ const STARTED_STAGE_STATUS: ReadonlySet<string> = new Set(["in_progress", "submi
 
 /** Per-assignee ticket counts, split the way the removal notices read them. */
 interface TicketTally {
-	/** Every open ticket — the roster's workload figure. */
+	/** Every open ticket — the roster's own figure. */
 	open: number;
 	/** `claimed` + `in_progress` — work the person is doing now. */
 	claimed: number;
@@ -374,7 +371,7 @@ function agoLabel(iso: string, nowMs: number): string {
 	return weeks === 1 ? "1 week ago" : `${weeks} weeks ago`;
 }
 
-/** The roster's pre-formatted workload cell. `—` rather than `0 open`, matching the fixture. */
+/** The roster's pre-formatted open-tickets cell. `—` rather than `0 open`, matching the fixture. */
 function ticketsLabel(count: number): string {
 	return count > 0 ? `${count} open` : "—";
 }
@@ -561,7 +558,7 @@ async function fetchAffiliations(
  * Open ticket counts per assignee, in one scan of the project's tickets.
  *
  * One query rather than one per member: the N+1 here would be a round trip per roster row to render a
- * single column. A failure degrades to an empty map, which renders every workload cell as `—` — the
+ * single column. A failure degrades to an empty map, which renders every open-tickets cell as `—` — the
  * same thing an unstaffed project shows, and the honest reading of "we do not know".
  */
 async function fetchOpenTicketCounts(

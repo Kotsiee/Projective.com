@@ -180,7 +180,6 @@ export const TICKET_STATUS_WORD: Record<TicketStatus, string> = {
 	in_review: "In review",
 	completed: "Completed",
 	cancelled: "Cancelled",
-	reported_hidden: "Frozen",
 };
 
 /**
@@ -234,7 +233,6 @@ export function ticketAccentFor(status: TicketStatus): string {
 		case "completed":
 			return "--success";
 		case "cancelled":
-		case "reported_hidden":
 			return "--danger";
 		default:
 			return "--tertiary";

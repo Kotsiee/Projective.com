@@ -97,15 +97,17 @@ export const NO_CONTEXT: ViewerContext = new Map();
  * position blend as a typed search ({@link blendSemantic}): `(1 − weight) × position + weight ×
  * similarity`, similarity normalised to the best in the list, and an item with no similarity keeping
  * its position as its similarity, so it neither rises nor falls for lack of a vector. Without context
- * or with a zero weight the order is unchanged; a weight above 1 is read as 1.
+ * or with a zero weight the order is unchanged; a weight above 1 is read as 1. `fit` is the share of its
+ * blended score each item keeps after the client's date (`./deadline.ts`).
  */
 export function blendContext<T extends ExploreItem>(
 	items: readonly T[],
 	context: ViewerContext,
 	weight: number,
+	fit?: (id: string) => number,
 ): T[] {
 	if (context.size === 0 || !(weight > 0)) return [...items];
-	return blendSemantic(items, [], context, Math.min(1, weight));
+	return blendSemantic(items, [], context, Math.min(1, weight), fit);
 }
 
 /** The orders of the Home feed that the viewer's context re-ranks. */

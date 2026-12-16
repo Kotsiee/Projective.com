@@ -22,8 +22,8 @@
 --      ruling, CH2); the room and its messages stay.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
---   deno task test:probes private_rooms
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+--   npm run test:probes private_rooms
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 

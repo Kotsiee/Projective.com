@@ -8,7 +8,7 @@
  * The app joins the target's VPC, which is where the safety node's Droplet listens (TRUST N8's link
  * option (a): the app's host joins the node's private network).
  *
- * Pure: it builds a plain object that `deno task deploy:spec` writes as JSON for
+ * Pure: it builds a plain object that `npm run deploy:spec` writes as JSON for
  * `doctl apps create|update --spec` (doctl reads YAML or JSON). It never reads a file or the env, and
  * the env entries it is given carry values only because the operator's checked env file does.
  *
@@ -25,7 +25,7 @@ export const REGION = "lon";
 /** The DigitalOcean Container Registry repository the image is pushed to. */
 export const REPOSITORY = "projective-web";
 
-/** The port `deno serve` listens on (deno.json `serve`, the Dockerfile's CMD). */
+/** The port the server listens on (`PORT` in deploy/server.ts, the Dockerfile's EXPOSE). */
 export const HTTP_PORT = 3000;
 
 /**

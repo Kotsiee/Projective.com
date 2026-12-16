@@ -90,7 +90,7 @@ export function CalendarMonthTrack(props: CalendarMonthTrackProps): JSX.Element 
 
 	const trackRef = useRef<HTMLDivElement>(null);
 	const lastViewRef = useRef<number>(monthIndex(viewDate));
-	// `ReturnType<typeof setTimeout>`, not `number`: under Deno's type graph the timer id is an opaque
+	// `ReturnType<typeof setTimeout>`, not `number`: under Node's types the timer id is an opaque
 	// `Timeout` object rather than the DOM's number, so the annotation has to follow the runtime that
 	// actually issues it instead of the one the browser lib describes.
 	const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

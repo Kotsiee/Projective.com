@@ -28,7 +28,7 @@ export interface TicketMenuFacts {
 	isFreelancer: boolean;
 	/** The board's own address WITHOUT `?tkv=` — the ticket link is it plus the card's slug. */
 	boardHref: string;
-	/** The island's `viewerCanClaim` answer. */
+	/** The island's `claimOfferOf` answer is `open`. */
 	canClaim: boolean;
 	/**
 	 * Whether the viewer may pin this ticket (Decision #547): the board's `canPin` server flag and
@@ -129,11 +129,7 @@ export function ticketMenuModel(facts: TicketMenuFacts, run: TicketMenuActions):
 	const active = activeStagesFor(card);
 	const startPending = funding !== null &&
 		(fundingAction(funding, "provider") ?? "").startsWith("start");
-	// Not while a workload report suspends the work (PM-WP5a): sending would move it out of Hidden.
-	if (
-		facts.isFreelancer && card.claimed && active.length > 0 && !startPending &&
-		card.status !== "reported_hidden"
-	) {
+	if (facts.isFreelancer && card.claimed && active.length > 0 && !startPending) {
 		const stageId = active[0].stageId;
 		work.push({
 			key: "ticket-submit",

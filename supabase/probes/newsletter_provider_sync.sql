@@ -23,7 +23,7 @@
 --   5. Unknown actions, events and topics are refused (22023); a free-text reason is refused (23514).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Needs no seed rows: each probe
--- address is its own fixture. Run with `deno task test:probes newsletter_provider_sync`.
+-- address is its own fixture. Run with `npm run test:probes newsletter_provider_sync`.
 -- =============================================================================================
 
 BEGIN;

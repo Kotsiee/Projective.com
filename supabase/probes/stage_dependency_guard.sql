@@ -6,10 +6,10 @@
 -- Option A), so `ck_project_stages_dependency_trigger` holds and deleting a stage re-points its
 -- dependants; a ticket's route names only live stages of its own project, each once, at distinct
 -- integer orders; and the Chain Reaction never carries a ticket onto a stage its assignee cannot take
--- (PM §0.5 #9): no live seat there, or over capacity, and it enters that stage unassigned and claimable.
+-- (PM §0.5 #9): no live seat there, and it enters that stage unassigned and claimable.
 --
 -- Every check is recorded and the probe fails at the end with the whole list, so a red run shows every
--- gap at once. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- gap at once. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/stage_dependency_guard.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -310,7 +310,7 @@ UPDATE projects.tickets
 -- lifts triggers for this one statement.
 SET LOCAL session_replication_role = replica;
 UPDATE projects.project_stages
-   SET unit_price_cents = 10000, intensity_locked = false, low_price_cents = NULL, high_price_cents = NULL
+   SET unit_price_cents = 10000
  WHERE id = :'f_next';
 SET LOCAL session_replication_role = origin;
 
@@ -348,78 +348,41 @@ SELECT pg_temp.check(NOT EXISTS (SELECT 1 FROM comms.notifications
 SELECT pg_temp.flush();
 ROLLBACK TO f1;
 
--- F2. Seated, but the next stage's cap has no room for this ticket's W_i: unassigned, for capacity.
+-- F2. Seated: the same freelancer carries on (the Chain Reaction as before).
 SAVEPOINT f2;
 INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
 VALUES (:'f_next', 'freelancer', :'f_payee', :'f_owner', 'accepted');
-UPDATE projects.project_stages SET max_concurrent_intensity = 0.50 WHERE id = :'f_next';
 SELECT pg_temp.as_user(:'f_owner');
 SET LOCAL ROLE authenticated;
 SELECT projects.force_complete_stage(:'f_ticket') AS f2_next \gset
 RESET ROLE;
-SELECT pg_temp.check((SELECT current_stage_id = :'f_next' AND current_assignee_id IS NULL AND status = 'todo'
-                        FROM projects.tickets WHERE id = :'f_ticket'),
-    'F2: over the next stage''s cap, the ticket enters it unassigned');
-SELECT pg_temp.check((SELECT count(*) = 1 FROM projects.ticket_history
-                       WHERE ticket_id = :'f_ticket' AND changes->>'unassigned' = 'capacity'),
-    'F2: the history row names capacity');
-SELECT pg_temp.check((SELECT count(*) = 1 FROM comms.notifications
-                       WHERE user_id = :'f_payee' AND entity_id = :'f_ticket' AND type = 'ticket.chain_unassigned'
-                         AND payload->>'reason' = 'capacity'),
-    'F2: the freelancer is told it would put them over their cap');
+SELECT pg_temp.check((SELECT current_assignee_id = :'f_payee' AND status = 'in_progress' FROM projects.tickets WHERE id = :'f_ticket')
+    AND EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = :'f_ticket' AND project_stage_id = :'f_next'
+                  AND status = 'held' AND payee_id = :'f_payee'),
+    'F2: seated there, the same freelancer carries on, held for them');
 SELECT pg_temp.flush();
 ROLLBACK TO f2;
 
--- F3. Seated, but over the global cap: unassigned, for capacity.
+-- F3. Chain Reaction off, no seat: unassigned and waiting unfunded (Draft), nothing held.
 SAVEPOINT f3;
-INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
-VALUES (:'f_next', 'freelancer', :'f_payee', :'f_owner', 'accepted');
-UPDATE org.freelancer_profiles SET max_workload_intensity = 0.50 WHERE user_id = :'f_payee';
+UPDATE projects.project_stages SET chain_reaction = false WHERE id = :'f_next';
 SELECT pg_temp.as_user(:'f_owner');
 SET LOCAL ROLE authenticated;
 SELECT projects.force_complete_stage(:'f_ticket') AS f3_next \gset
 RESET ROLE;
-SELECT pg_temp.check((SELECT current_assignee_id IS NULL AND status = 'todo' FROM projects.tickets WHERE id = :'f_ticket')
-    AND EXISTS (SELECT 1 FROM projects.ticket_history WHERE ticket_id = :'f_ticket' AND changes->>'unassigned' = 'capacity'),
-    'F3: over the global cap, the ticket enters the next stage unassigned');
-SELECT pg_temp.flush();
-ROLLBACK TO f3;
-
--- F4. Seated with room: the same freelancer carries on (the Chain Reaction as before).
-SAVEPOINT f4;
-INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
-VALUES (:'f_next', 'freelancer', :'f_payee', :'f_owner', 'accepted');
-SELECT pg_temp.as_user(:'f_owner');
-SET LOCAL ROLE authenticated;
-SELECT projects.force_complete_stage(:'f_ticket') AS f4_next \gset
-RESET ROLE;
-SELECT pg_temp.check((SELECT current_assignee_id = :'f_payee' AND status = 'in_progress' FROM projects.tickets WHERE id = :'f_ticket')
-    AND EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = :'f_ticket' AND project_stage_id = :'f_next'
-                  AND status = 'held' AND payee_id = :'f_payee'),
-    'F4: seated with room, the same freelancer carries on, held for them');
-SELECT pg_temp.flush();
-ROLLBACK TO f4;
-
--- F5. Chain Reaction off, no seat: unassigned and waiting unfunded (Draft), nothing held.
-SAVEPOINT f5;
-UPDATE projects.project_stages SET chain_reaction = false WHERE id = :'f_next';
-SELECT pg_temp.as_user(:'f_owner');
-SET LOCAL ROLE authenticated;
-SELECT projects.force_complete_stage(:'f_ticket') AS f5_next \gset
-RESET ROLE;
 SELECT pg_temp.check((SELECT current_assignee_id IS NULL AND status = 'todo' AND payment_status = 'unpaid'
                         FROM projects.tickets WHERE id = :'f_ticket')
     AND NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = :'f_ticket' AND status = 'held'),
-    'F5: chain off, the ticket waits unassigned and unfunded, nothing held');
+    'F3: chain off, the ticket waits unassigned and unfunded, nothing held');
 SELECT pg_temp.check((SELECT count(*) = 1 FROM projects.ticket_history
                        WHERE ticket_id = :'f_ticket' AND action_type = 'chain_off' AND changes->>'unassigned' = 'no_seat'),
-    'F5: one chain_off history row naming the reason');
+    'F3: one chain_off history row naming the reason');
 SELECT pg_temp.flush();
-ROLLBACK TO f5;
+ROLLBACK TO f3;
 
--- F6. A route planted before the guard (written with triggers off) that names another project's stage
+-- F4. A route planted before the guard (written with triggers off) that names another project's stage
 -- and an archived one: the chain passes over both to the next live stage of the ticket's own project.
-SAVEPOINT f6;
+SAVEPOINT f4;
 INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
 VALUES (:'f_next', 'freelancer', :'f_payee', :'f_owner', 'accepted');
 SET LOCAL session_replication_role = replica;
@@ -432,13 +395,13 @@ UPDATE projects.tickets
 SET LOCAL session_replication_role = origin;
 SELECT pg_temp.as_user(:'f_owner');
 SET LOCAL ROLE authenticated;
-SELECT projects.force_complete_stage(:'f_ticket') AS f6_next \gset
+SELECT projects.force_complete_stage(:'f_ticket') AS f4_next \gset
 RESET ROLE;
-SELECT pg_temp.check(:'f6_next'::uuid = :'f_next'::uuid
+SELECT pg_temp.check(:'f4_next'::uuid = :'f_next'::uuid
     AND (SELECT current_stage_id = :'f_next' FROM projects.tickets WHERE id = :'f_ticket'),
-    'F6: the chain passes over another project''s stage to the ticket''s own next stage');
+    'F4: the chain passes over another project''s stage to the ticket''s own next stage');
 SELECT pg_temp.flush();
-ROLLBACK TO f6;
+ROLLBACK TO f4;
 
 -- ── Verdict ──────────────────────────────────────────────────────────────────────────────────────
 DO $v$

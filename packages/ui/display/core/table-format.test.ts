@@ -24,7 +24,7 @@ test("byte sizes step in binary units with one decimal under ten", () => {
 test("numbers format per column style", () => {
 	assertEquals(formatNumber(1284.6, "integer", "en-GB"), "1,285");
 	assertEquals(formatNumber(3.14159, "decimal", "en-GB", 2), "3.14");
-	assertEquals(formatNumber(12_900, "compact", "en-GB"), "12.9K");
+	assertEquals(formatNumber(12_900, "compact", "en-GB"), "12.9k");
 	assertEquals(formatNumber(0.125, "percent", "en-GB"), "12.5%");
 	assertEquals(formatNumber(Number.NaN, "integer", "en-GB"), "");
 });

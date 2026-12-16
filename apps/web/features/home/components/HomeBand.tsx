@@ -3,6 +3,7 @@ import type { VerificationStamp } from "@projective/types/org";
 import { MetaLine, StatusDot, VerificationStampBadge } from "@projective/ui/display";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import HomeHeaderActions from "../islands/HomeHeaderActions.island.tsx";
+import HomeReliabilityRing from "../islands/HomeReliabilityRing.island.tsx";
 import HomeStatusAvatar from "../islands/HomeStatusAvatar.island.tsx";
 import HomeStatusControl from "../islands/HomeStatusControl.island.tsx";
 import { greetingAt, greetingName, OPEN_BRIEFS_HREF } from "../core/home-view.ts";
@@ -21,7 +22,9 @@ import { homeStatusSource } from "../core/home-status.ts";
  *
  * The facts are a MetaLine — text, never controls (§B.11), and never the status: on a person's own home
  * the status is the top bar's own control that opens the status picker (Decision #701, amending #676
- * (A)); the avatar and the control are islands so both redraw when it changes. Where nobody may change
+ * (A)); the avatar and the control are islands so both redraw when it changes. A seller's Reliability
+ * Index sits under the facts as a ring and its percentage (`HomeReliabilityRing`, Decision #767): one
+ * quiet button that opens the breakdown. Where nobody may change
  * it, the status is still the bar's first cell, as a dot and its word. Settings and the page tabs are
  * not here: they share the docking tab row under the band (`HomeDockTabs`).
  */
@@ -41,7 +44,6 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 	const { identity, links, switcher, wallet, createActions } = home.header;
 	const pct = identity.profileCompletenessPct;
 	const trust = identity.clientTrustScore;
-	const workload = identity.workload ?? null;
 	const handle = identity.handle ? `@${identity.handle}` : null;
 	const person = home.context.kind === "personal" || home.context.kind === "restricted";
 	const seller = home.context.persona === "freelancer" && home.context.kind !== "restricted";
@@ -66,13 +68,6 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				text: `Client trust ${trust.score.toFixed(1)} of 5`,
 				tabular: true,
 				title: `${trust.reviewCount} ${trust.reviewCount === 1 ? "review" : "reviews"}`,
-			}
-			: null,
-		workload
-			? {
-				text: `Workload ${workload.currentWi.toFixed(1)} / ${workload.maxWi.toFixed(1)}`,
-				tabular: true,
-				title: "Workload Intensity you hold, against your capacity",
 			}
 			: null,
 	];
@@ -143,6 +138,7 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				<div class="home-band__facts">
 					<MetaLine class="home-band__meta" items={facts} />
 				</div>
+				{identity.reliability ? <HomeReliabilityRing reliability={identity.reliability} /> : null}
 			</div>
 		</header>
 	);

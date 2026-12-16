@@ -1,8 +1,8 @@
 # CLAUDE.md — Projective Root Guardrails
 
 **Projective** is a stage-based, escrow-backed collaborative freelancing platform (projects → stages
-→ tickets, wallets/escrow, messaging, profiles, explore/marketplace, calendar). Deno 2.x workspace
-monorepo: `apps/web` (Hono + our own page and island layer on Preact, `packages/render`, +
+→ tickets, wallets/escrow, messaging, profiles, explore/marketplace, calendar). Node.js 26, npm
+workspaces monorepo: `apps/web` (Hono + our own page and island layer on Preact, `packages/render`, +
 `@preact/signals`, built by Vite), `packages/ui` (pure-CSS BEM design system, `@projective/ui`),
 `packages/types` (Zod SSOT, `@projective/types`), `packages/i18n` (interface language,
 `@projective/i18n`), `packages/backend` (fat services, `@server/services/*`), Supabase Postgres (RLS
@@ -29,7 +29,7 @@ Every recommendation, critique or plan follows this order:
 
 | # | Source | Authority |
 | :-- | :-- | :-- |
-| 1 | `documentation/business/PRODUCT_SPEC.md` | **Business logic; always wins on a business rule.** Stage lifecycles, the CREATE framework, Workload Intensity ($W_i$), delivery rules, escrow locking, marketplace dynamics, persona workflows. Concrete fee and payout numbers live in its satellite `finance-model.md`. |
+| 1 | `documentation/business/PRODUCT_SPEC.md` | **Business logic; always wins on a business rule.** Stage lifecycles, the CREATE framework, one price per stage ticket, delivery rules, escrow locking, marketplace dynamics, persona workflows. Concrete fee and payout numbers live in its satellite `finance-model.md`. |
 | 2 | `documentation/architecture/SYSTEM_ARCHITECTURE.md` | **Binding technical authority.** The **Additive Rule**: never drop or delete tables, columns or foreign keys, above all around `wallets`, `escrows` and `project_stages`, without human approval. **Thin route / fat service**: routes parse and validate, services own logic and transactions, islands stay dumb and never touch the database. **Zod SSOT**: `@projective/types` matches the database 1:1 with zero drift. |
 | 3 | `documentation/business/strategy.md` | **Commercial viability.** Proposals serve the pitch: structured, stage-based collaborative teams (micro-agencies) replacing fragmented, low-trust task gigs. They protect the unit economics: the seller's stage commission (12%, 10%, then 8% of what one client releases to one seller, per `finance-model.md` §1.1), the client's service fee (3.5% of a stage, at most £50, shown inside every price), the flat 8% commission on product sales, SaaS tiers, the asset marketplace, and escrow TVL. Standing and plans never lower a fee. |
 | 4 | `documentation/design-system/DESIGN_SYSTEM.md` | **The token and UX contract, which is meant to evolve.** Pure CSS + BEM, semantic tokens (`--primary`, `--accent`, `--surface-*`), spring curves. Anti-decoration: no card-in-card, no tagified non-actionable metadata, hierarchy through type registers rather than heavy weights. Propose UX improvements whenever they raise conversion or clarity within the tokens. |
@@ -83,31 +83,29 @@ surface gets all of it.
 
 ## Key Commands
 
-| Task | Deno (until RT11) | Node.js (`npm run`, RT8) |
-| :-- | :-- | :-- |
-| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `deno task dev` / `deno task dev:mock` | `npm run dev` / `npm run dev:mock` |
-| Build / production serve | `deno task build` / `deno task start` (build + `deno task serve`) | `npm run build` / `npm run start` (on Deno) |
-| Type-check (incl. all route files) | `deno task check` | `npm run check` (on Deno, RT11) |
-| Lint / format check | `deno task lint` / `deno task fmt:check` (never `deno fmt` the whole tree) | `npm run lint` / `npm run fmt:check` (on Deno) |
-| Unit tests / full gate | `deno task test:unit` / `deno task test` (check + lint + unit) | `npm run test:unit` (Vitest) / `npm run test` |
-| Node test lane (Vitest on Node; not a gate) | `deno task test:node` (needs Node on PATH) | `npm run test:node` |
-| Rebuild local DB + seeds + assets | `deno task db:reset` | `npm run db:reset` |
-| Regenerate committed seed SQL | `deno task db:seed:generate` | `npm run db:seed:generate` |
-| Translation coverage vs `en-GB` | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`) | `npm run i18n:audit -- --min <percent>` |
+| Task | Command |
+| :-- | :-- |
+| Install (after a pull that changes `package-lock.json`) | `npm ci` |
+| Dev (live DB per `*_BACKEND_LIVE`) / fixtures | `npm run dev` / `npm run dev:mock` |
+| Build / production serve | `npm run build` / `npm run start` (build + `npm run serve`) |
+| Type-check (incl. all route files) | `npm run check` |
+| Lint / format check | `npm run lint` (oxlint) / `npm run fmt:check` (dprint; never format the whole tree, only files you touch: `npm run fmt -- <files>`) |
+| Unit tests / full gate | `npm run test:unit` (Vitest) / `npm run test` (check + lint + unit) |
+| Rebuild local DB + seeds + assets | `npm run db:reset` |
+| Regenerate committed seed SQL | `npm run db:seed:generate` |
+| Translation coverage vs `en-GB` | `npm run i18n:audit` (`-- --min <percent>`, `--verbose`, `--json`) |
 
-Every other `deno task` has an `npm run` script of the same name. On Node a script runs through tsx,
-and one that loads the backend's cache needs Node 24 or later. "(on Deno)" marks a script that still
-hands over to its deno task, until the prompt the root `package.json` `//` names. `npm run
-test:unit` and the `test:e2e` scripts run under Vitest on Node; `deno task test` stays the gate
-until RT11.
+Node.js 26 or later, with its own npm (Decision #768). A script's flags go after `--`; scripts run
+through tsx. The root `package.json` says what each script (`//scripts`) and each dependency
+(`//dependencies`) is for.
 
 Secrets go in `.env.local` (server loads only `.env.local` then `.env`); `.env.example` is the only
 committed env file.
 
-**`deno task db:reset` is permitted at any time it is needed** (e.g. to apply migration edits to the
+**`npm run db:reset` is permitted at any time it is needed** (e.g. to apply migration edits to the
 local DB) — no per-run approval required. It rebuilds the shared local DB from migrations + seeds,
 so anything created by hand locally is lost; tell concurrent sessions when you run it. Some
-`deno task test:unit` failures are pre-existing (theme engine: Decisions #96 (a) and #157 (m));
+`npm run test:unit` failures are pre-existing (theme engine: Decisions #96 (a) and #157 (m));
 compare with `main` before treating one as yours.
 
 ## Core Conventions
@@ -132,7 +130,7 @@ old name.
   dependency.
 - A **hosted** database is never reset, and never `db push`ed after its first bring-up: each
   release that changes the schema reaches it as a reviewed delta, `supabase/releases/<date>-<sha>.sql`,
-  outside `supabase/migrations/`, held by `deno task release:guard` (Decision #512 (c);
+  outside `supabase/migrations/`, held by `npm run release:guard` (Decision #512 (c);
   `documentation/architecture/deployment-runbook.md` §4). Edit-in-place governs the tree.
 - Naming `vvvvtooo_type_purpose.sql`; categories in order: 0 schemas/extensions/enums/tables · 1
   functions/rpcs/triggers · 2 policies/permissions · 3 views · 4 indexes · 5 seed. Put each

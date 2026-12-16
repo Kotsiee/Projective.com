@@ -98,7 +98,7 @@ export interface AppModalOptions {
 /**
  * Props for the scrim: spread them onto `Backdrop`. Declared here rather than picked from
  * `BackdropProps`, so the hook's module graph stays free of the scrim's stylesheet and the hook can
- * be imported where no CSS loads (a `deno test`).
+ * be imported where no CSS loads (a unit test).
  */
 export interface AppModalBackdropProps {
 	/** Opaque and interactive while the presence phase is `"open"`; fades out through the exit. */

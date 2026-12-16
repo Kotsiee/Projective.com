@@ -1,7 +1,7 @@
 /**
  * aurora-engine.ts — the pure decisions behind the wallet hero's live aurora.
  *
- * Everything here is framework-free and DOM-free so it can be unit-tested under `deno test`: whether
+ * Everything here is framework-free and DOM-free so it can be unit-tested: whether
  * the canvas may run at all (the gate table), how its first frames are judged (the p95 sampler and
  * the stall rule), how often it draws, how large its backing store is, and the colour science that
  * keeps every piece of hero text at or above 4.5:1 whatever the shader paints beneath it.

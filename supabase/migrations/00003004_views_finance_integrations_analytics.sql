@@ -183,7 +183,8 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --           already in its pending window (`settlement.fee_returned_minor`, PROJECTS EX2) · orders'
 --           `platform_fee_minor` (the product lines' commission) · FX spreads (`spread_minor`, in the
 --           source currency) · a plan's paid invoices (`fees_subscriptions`: the platform's own
---           revenue, SBP S4, Decision #618 (2))
+--           revenue, SBP S4, Decision #618 (2)) · what paid promotions' clicks cost (`fees_promotions`,
+--           finance.promotion_charges, Decision #770)
 --   losses  lost chargebacks' `unrecovered_cents` · card refunds' `refund_unrecovered_cents` · the
 --           platform-funded share of a promo code (order lines' `promo_discount_minor` where
 --           `promo_funded_by = 'platform'`, Decision #485 (a)): the seller is credited the line before it
@@ -281,7 +282,10 @@ WITH terms (currency, term, minor) AS (
       FROM finance.fee_taxes t
      WHERE t.state = 'recorded'
     UNION ALL
-    SELECT t.currency, CASE t.source WHEN 'escrow' THEN 'fees_escrows' ELSE 'fees_orders' END,
+    -- What promoted clicks cost their sellers, out of their wallets (Decision #770).
+    SELECT pc.currency, 'fees_promotions', pc.amount_cents FROM finance.promotion_charges pc
+    UNION ALL
+    SELECT t.currency, CASE t.source WHEN 'escrow' THEN 'fees_escrows' WHEN 'promotion' THEN 'fees_promotions' ELSE 'fees_orders' END,
            CASE WHEN t.kind = 'charge' THEN -t.tax_minor ELSE t.tax_minor END
       FROM finance.fee_taxes t
      WHERE t.state = 'recorded'
@@ -321,6 +325,7 @@ WITH terms (currency, term, minor) AS (
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_orders'), 0)::bigint AS fees_orders_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_fx'), 0)::bigint AS fees_fx_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_subscriptions'), 0)::bigint AS fees_subscriptions_minor,
+           COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_promotions'), 0)::bigint AS fees_promotions_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_chargebacks'), 0)::bigint AS losses_chargebacks_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_card_refunds'), 0)::bigint AS losses_card_refunds_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_promos'), 0)::bigint AS losses_promos_minor
@@ -332,10 +337,12 @@ SELECT c.*,
          - (c.out_payouts_minor + c.out_card_refunds_minor + c.out_chargebacks_minor + c.out_invoices_minor
             + c.out_fx_minor) AS external_minor,
        (c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor)
-         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor)
+         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor
+            + c.fees_promotions_minor)
          - (c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor) AS accounted_minor,
        ((c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor)
-         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor)
+         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor
+            + c.fees_promotions_minor)
          - (c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor))
        - ((c.in_cash_minor + c.in_subscriptions_minor + c.in_on_account_minor + c.in_fx_minor)
          - (c.out_payouts_minor + c.out_card_refunds_minor + c.out_chargebacks_minor + c.out_invoices_minor
@@ -538,6 +545,7 @@ WITH tb AS (
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fee_revenue'), 0)::bigint AS fees,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fx_spread_revenue'), 0)::bigint AS fx_spread,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'subscription_revenue'), 0)::bigint AS subscriptions,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'promotion_revenue'), 0)::bigint AS promotions,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'platform_loss'), 0)::bigint AS losses,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'stripe_platform_cash'), 0)::bigint AS cash,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'connected_in_transit'), 0)::bigint AS in_transit,
@@ -554,6 +562,7 @@ WITH tb AS (
            COALESCE(c.fees_escrows_minor + c.fees_orders_minor, 0) AS fees,
            COALESCE(c.fees_fx_minor, 0) AS fx_spread,
            COALESCE(c.fees_subscriptions_minor, 0) AS subscriptions,
+           COALESCE(c.fees_promotions_minor, 0) AS promotions,
            COALESCE(c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor, 0) AS losses,
            COALESCE(c.external_minor, 0) AS external,
            COALESCE(s.expected_minor + s.disputes_withdrawn_minor, 0) AS stripe_cash
@@ -569,6 +578,7 @@ WITH tb AS (
            COALESCE(t.fees, 0) AS j_fees, COALESCE(b.fees, 0) AS b_fees,
            COALESCE(t.fx_spread, 0) AS j_fx_spread, COALESCE(b.fx_spread, 0) AS b_fx_spread,
            COALESCE(t.subscriptions, 0) AS j_subscriptions, COALESCE(b.subscriptions, 0) AS b_subscriptions,
+           COALESCE(t.promotions, 0) AS j_promotions, COALESCE(b.promotions, 0) AS b_promotions,
            COALESCE(t.losses, 0) AS j_losses, COALESCE(b.losses, 0) AS b_losses,
            COALESCE(t.cash - t.in_transit + t.receivable + t.fx_position, 0) AS j_external,
            COALESCE(b.external, 0) AS b_external,
@@ -587,6 +597,7 @@ SELECT j.currency, x.tie, x.journal_minor, x.ledger_minor, (x.journal_minor - x.
         ('fees', j.j_fees, j.b_fees),
         ('fx_spread', j.j_fx_spread, j.b_fx_spread),
         ('subscriptions', j.j_subscriptions, j.b_subscriptions),
+        ('promotions', j.j_promotions, j.b_promotions),
         ('losses', j.j_losses, j.b_losses),
         ('external', j.j_external, j.b_external),
         ('stripe_cash', j.j_cash, j.b_cash)

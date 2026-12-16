@@ -4,7 +4,7 @@ import { getUserClient } from "../core/supabase.ts";
 
 /**
  * reference-data — the platform's reference tables in their Q11 tier (D-24; Decision #341, ruling
- * E1 Q11): read once an hour, not once per call, through `cachedGlobal` (memory → Deno KV → the
+ * E1 Q11): read once an hour, not once per call, through `cachedGlobal` (memory → the shared store → the
  * database; one read per key however many requests wait on it).
  *
  * ## Which tables, and why each may be shared

@@ -15,7 +15,7 @@ import type { WorkspaceStatus } from "@projective/types/workspace";
  * `org.get_workspace_detail` by B7, Decision #233), and a figure the read did not answer renders as
  * absent.
  *
- * CSS-free and DOM-free (no `@projective/ui` barrel, no dev seam), so `deno test` loads it directly.
+ * CSS-free and DOM-free (no `@projective/ui` barrel, no dev seam), so a unit test loads it directly.
  * Team-only rules, gated on the kind by `EntityProjectsScreen` (Decision #61 — one implementation).
  */
 
@@ -37,12 +37,18 @@ export function stageHref(projectSlug: string, stageSlug: string): string {
 }
 
 /**
- * A Wᵢ figure as the readout prints it: at most two decimals, trailing zeros dropped (`3`, `2.5`,
- * `7.25`). Locale-free on purpose — the server and the client must print the same byte.
+ * How many tickets somebody, a stage or a project has in hand (claimed, in progress or in review), in
+ * words: "3 tickets in hand". A count and nothing more: nobody's work is capped (Decision #769), so it
+ * never reads as a share, a limit or a warning.
  */
-export function formatWi(value: number): string {
-	if (!Number.isFinite(value)) return "0";
-	return String(Number(Math.max(0, value).toFixed(2)));
+export function ticketsInHand(count: number): string {
+	if (count <= 0) return "No tickets in hand";
+	return `${count} ${count === 1 ? "ticket" : "tickets"} in hand`;
+}
+
+/** The same count as a table cell under a "Tickets" header: "3 in hand", or "None". */
+export function ticketsCell(count: number): string {
+	return count > 0 ? `${count} in hand` : "None";
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;

@@ -323,6 +323,20 @@ export function lexicalScorer(corpus: readonly ExploreItem[], q: string): Lexica
 	};
 }
 
+/**
+ * Whether every content word of `q` is a word, or the start of one, in `item`'s title, tags, summary or
+ * owner. Stricter than the browse filter, which also finds a word inside another. `false` when `q` holds
+ * no word.
+ */
+export function matchesEveryWord(item: ExploreItem, q: string): boolean {
+	const query = parseLexicalQuery(q);
+	if (!query) return false;
+	const doc = docOf(item);
+	return query.terms.every((term) =>
+		LEXICAL_FIELDS.some((field) => doc.fields[field].some((word) => credit(word, term) > 0))
+	);
+}
+
 /** `items` with every exact title match for `q` moved to the front, each group in its own order. */
 export function exactTitlesFirst<T extends ExploreItem>(items: readonly T[], q: string): T[] {
 	const query = parseLexicalQuery(q);

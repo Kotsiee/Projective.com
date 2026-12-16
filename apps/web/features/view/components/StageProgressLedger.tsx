@@ -148,13 +148,7 @@ export function StageProgressLedger(
 								</span>
 								{
 									/*
-								  ONE figure per stage — the INITIAL per-ticket price, never the 0.75×–1.5×
-								  intensity price range around it.
-
-								  The range is real (a pipeline bills per ticket at variable intensity), but two
-								  numbers in a summary row read as two prices, and the row a buyer scans is the one
-								  they will quote back. The upper bound is not lost: it belongs with the intensity
-								  that produces it, which is a ticket-level fact and lives in the ticket composer.
+								  ONE figure per stage: what one ticket in it costs.
 
 								  `stage.price.min` and not a re-derivation, so this row and the lane's stage list
 								  are the same number from the same field and cannot round apart.

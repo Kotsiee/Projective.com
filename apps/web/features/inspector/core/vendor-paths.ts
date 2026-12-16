@@ -5,7 +5,7 @@
  * client and the plugin share one source of truth.
  *
  * Each path carries the package version, so the build can serve them `immutable` and an upgrade
- * can never pair a new engine with a cached decoder. The versions must equal the `deno.json` pins;
+ * can never pair a new engine with a cached decoder. The versions must equal the `package.json` pins;
  * the plugin refuses to build when the installed package disagrees.
  */
 

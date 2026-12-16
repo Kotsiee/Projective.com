@@ -16,8 +16,7 @@ import { type ImportItem, importItemsOf } from "./import-plan.ts";
  * calls — so this module decides only what the SURFACE decides: which files it offers to read, how far
  * a repeating entry is expanded around today, and that a midnight-to-midnight block is a whole day.
  *
- * DOM-free: `deno test` type-checks without the DOM lib. The `File` it reads is Deno's as well as the
- * browser's.
+ * DOM-free, so a unit test runs it: the `File` it reads is Node's as well as the browser's.
  */
 
 // #region Files

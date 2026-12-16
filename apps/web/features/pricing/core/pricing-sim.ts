@@ -10,7 +10,7 @@ import type { PricingHolder } from "./pricing-view.ts";
  * only under `IS_DEV`. It stands in for the plan the viewer holds and nothing else: it never changes a
  * price, a plan or what anyone is charged.
  *
- * Pure, and free of `IS_DEV` / `import.meta.env`, so it loads under `deno test`.
+ * Pure, and free of `IS_DEV` / `import.meta.env`, so it loads in a unit test.
  */
 
 // #region Contract

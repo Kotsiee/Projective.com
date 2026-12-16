@@ -116,7 +116,7 @@ BEGIN
       FROM org.freelancer_profiles fp
      WHERE NOT org.fn_is_minor(fp.user_id);
     IF pg_catalog.cardinality(v_ids) < 2 THEN
-        RAISE EXCEPTION 'FAIL fixtures: need two adult freelancers (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: need two adult freelancers (run npm run db:reset)';
     END IF;
     PERFORM set_config('probe.f', v_ids[1]::text, true);
     PERFORM set_config('probe.g', v_ids[2]::text, true);

@@ -2,7 +2,7 @@
 
 # CLAUDE.md — Projective Root Guardrails
 
-You are working in **Projective**, a Deno 2.x workspace monorepo for a stage-based, escrow-backed
+You are working in **Projective**, a Node.js 26 npm-workspaces monorepo for a stage-based, escrow-backed
 collaborative freelancing platform. This file is the **top-level contract**. Every rule below is a
 **pull-request validation parameter**: a change that violates one is not mergeable. Sub-directory
 `CLAUDE.md` files add local rules; none may relax what is here.
@@ -71,7 +71,7 @@ never by appending new timestamped migrations that patch earlier ones.
   the schema ships `supabase/releases/<yyyy-mm-dd>-<sha>.sql`, outside `supabase/migrations/`: a
   schema diff of the hosted database against a fresh build of the release, plus the release's
   `00005xxx` reference-row changes written as upserts (a schema diff cannot see data). A human
-  reviews it, `deno task release:guard` holds it to the Additive Rule, and it is applied after a
+  reviews it, `npm run release:guard` holds it to the Additive Rule, and it is applied after a
   backup in one transaction, then re-diffed to empty
   (`documentation/architecture/deployment-runbook.md` §4). A session that edits a migration changes
   what the next release's delta carries; it never writes the delta itself.
@@ -86,7 +86,7 @@ never by appending new timestamped migrations that patch earlier ones.
   and financial math lives in Services.
 - **Path aliases only.** `@projective/ui` (+ sub-paths via its `exports`), `@ui/*`, `@features/*`,
   `@server/services/*`. No relative traversal (`../../../`) across workspace boundaries. Add a
-  workspace member to root `deno.json` **only once its directory exists**.
+  workspace member to the root `package.json` `workspaces` **only once its directory exists**.
 
 ## 3. UI, Styling & the Component Layer
 
@@ -226,8 +226,11 @@ the four-profile shell matrix (§8 Decisions #14/#16) and the session-service su
 - **No meta-comments** (`// fixed bug`, `// added per request`) — reasoning goes in the PR, not the
   source.
 - **Tests register through `@projective/testing`.** `import { test } from "@projective/testing"`,
-  never `Deno.test`, so one file runs under `deno test` and under Vitest on Node (Decisions #756,
-  #758). Assertions stay on `@std/assert`. A test reaches files, directories, child processes and
-  the environment through `node:fs`, `node:child_process` and `node:process`, never `Deno.*`. A
-  test that asserts something only Deno has is `test.denoOnly(...)`, which Node skips with its
-  reason; it is never deleted.
+  never from `vitest`, so the runner stays behind one seam (Decisions #756, #758, #768). Assertions
+  stay on `@std/assert`. A test reaches files, directories, child processes and the environment
+  through `node:fs`, `node:child_process` and `node:process`.
+- **Dependencies live in `package.json`, at exact versions.** A new one is at least 14 days old, under
+  MIT, Apache, BSD or ISC, and has its reason in the root `package.json` `//dependencies`. What the
+  server does not load is a `devDependency`, so it never reaches the image.
+- **No Deno API.** Source calls Web-standard APIs or `node:` built-ins;
+  `runtime-neutral.contract.test.ts` fails on any other (Decision #768).

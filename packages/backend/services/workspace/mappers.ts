@@ -132,10 +132,8 @@ export interface RawMember {
 	reports_to: string | null;
 	is_self: boolean;
 	email: string | null;
-	/** Live W_i: Σ `workload_intensity` of the member's claimed / in-progress / in-review tickets. */
-	wi: number | string | null;
-	/** The member's global W_i cap — their override, else the platform default. */
-	wi_cap: number | string | null;
+	/** How many tickets the member holds now (claimed, in progress or in review), on any project. */
+	tickets: number | null;
 	availability: string | null;
 	/** A team member's split stake in basis points; `null` with no agreement (and for a business). */
 	share_bp?: number | null;
@@ -157,7 +155,8 @@ export interface RawDirectoryFace {
 /** One assignee of a team engagement: an active member holding live tickets on the stage. */
 export interface RawEngagementAssignee {
 	user_id: string;
-	stage_wi: number | string | null;
+	/** The tickets they hold on this stage. */
+	tickets: number | null;
 }
 
 /** One live stage assignment of a team on the detail read. */
@@ -168,8 +167,7 @@ export interface RawEngagement {
 	stage_title: string;
 	assignment_status: string;
 	project_status: string;
-	stage_cap: number | string | null;
-	stage_wi: number | string | null;
+	tickets: number | null;
 	assignees: RawEngagementAssignee[] | null;
 }
 
@@ -401,30 +399,9 @@ export function availabilityOf(
 	}
 }
 
-/** Current commitment as a whole percentage of capacity, clamped 0–100; `0` with no capacity known. */
-export function workloadPercent(
-	current: number | null | undefined,
-	max: number | null | undefined,
-): number {
-	const cur = Number(current ?? 0);
-	const cap = Number(max ?? 0);
-	if (!Number.isFinite(cur) || !Number.isFinite(cap) || cap <= 0) return 0;
-	return Math.max(0, Math.min(100, Math.round((100 * cur) / cap)));
-}
-
-/** The platform's global W_i cap when nothing else is recorded (`global_workload_cap_default`). */
-const DEFAULT_WI_CAP = 10;
-
-/** A W_i figure (Postgres `numeric`, which may arrive as a string) as a non-negative number. */
-export function wiOf(raw: number | string | null | undefined): number {
-	const value = Number(raw ?? 0);
-	return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : 0;
-}
-
-/** A W_i cap as a positive number, else the platform default — a cap is never zero. */
-export function wiCapOf(raw: number | string | null | undefined): number {
-	const value = wiOf(raw);
-	return value > 0 ? value : DEFAULT_WI_CAP;
+/** A count as a read answers it (a number, or a string): whole and never negative. */
+export function countOf(raw: number | string | null | undefined): number {
+	return Math.max(0, Math.trunc(Number(raw) || 0));
 }
 
 // #endregion
@@ -433,14 +410,14 @@ export function wiCapOf(raw: number | string | null | undefined): number {
 
 /**
  * A team's live stage assignment, as the Projects module renders it. Assignees are resolved to faces
- * (their user ids never leave this function) and carry their GLOBAL W_i and cap from the same member
- * row the roster reads, beside their W_i on this stage. An assignee who is not an active member is
+ * (their user ids never leave this function) and carry the tickets they hold on this stage beside all
+ * the tickets they hold, from the same member row the roster reads. An assignee who is not an active member is
  * dropped — the read only names active members, so this is defence, not policy.
  */
 export function toEngagement(
 	raw: RawEngagement,
 	people: ReadonlyMap<string, Person>,
-	members: ReadonlyMap<string, Pick<RawMember, "wi" | "wi_cap">>,
+	members: ReadonlyMap<string, Pick<RawMember, "tickets">>,
 ): TeamEngagement {
 	const assignees = (raw.assignees ?? []).flatMap((a) => {
 		const member = members.get(a.user_id);
@@ -450,12 +427,10 @@ export function toEngagement(
 			handle: clamp(person?.username, 40),
 			displayName: clampOr(person?.name, 120, "Member"),
 			avatarUrl: avatarOf(person?.avatar),
-			wi: wiOf(member.wi),
-			wiCap: wiCapOf(member.wi_cap),
-			stageWi: wiOf(a.stage_wi),
+			tickets: countOf(a.tickets),
+			ticketsTotal: countOf(member.tickets),
 		}];
 	});
-	const cap = raw.stage_cap === null || raw.stage_cap === undefined ? null : wiOf(raw.stage_cap);
 	return {
 		projectSlug: clamp(raw.project_slug, 64),
 		title: clampOr(raw.title, 160, "Untitled project"),
@@ -464,8 +439,7 @@ export function toEngagement(
 		assignmentStatus: clamp(raw.assignment_status, 32),
 		projectStatus: raw.project_status === "on_hold" ? "on_hold" : "active",
 		assignees,
-		stageWi: wiOf(raw.stage_wi),
-		stageCap: cap !== null && cap > 0 ? cap : null,
+		tickets: countOf(raw.tickets),
 	};
 }
 

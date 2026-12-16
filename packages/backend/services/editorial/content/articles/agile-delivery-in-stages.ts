@@ -12,7 +12,7 @@ export const AGILE_DELIVERY_IN_STAGES: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-09-09T08:00:00Z",
-	updatedAt: "2026-09-09T08:00:00Z",
+	updatedAt: "2026-12-16T08:00:00Z",
 	sections: [
 		{
 			id: "what-agile-was-for",
@@ -134,9 +134,9 @@ export const AGILE_DELIVERY_IN_STAGES: EditorialArticleRecord = {
 				{
 					type: "p",
 					content: [
-						"Capacity is measured, not guessed. Each ticket carries a ",
-						{ type: "strong", text: "workload intensity" },
-						": its category's baseline weight multiplied by a difficulty the client sets (low, standard or high). A stage can cap how much intensity one freelancer holds at once, and every freelancer has a global cap across all their projects, so nobody can hoard a backlog they cannot finish.",
+						"There is no cap on how much work someone takes. What slows a person down is work that is already late: ",
+						{ type: "strong", text: "overdue work pauses new claims" },
+						". While a freelancer holds a ticket past its deadline on a stage and has not sent it, they cannot claim another on that stage. Sending it lifts the pause, and their other stages carry on as normal. So nobody can hoard a backlog they are not finishing.",
 					],
 				},
 				{
@@ -146,7 +146,7 @@ export const AGILE_DELIVERY_IN_STAGES: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"A client can change how a stage hands out work: round robin gives the next ticket to whoever holds the least intensity, manual assignment lets the client place each ticket, and a parallel stream fans the stage's tickets across everyone hired on it at once. The capacity caps apply on every path.",
+						"A client can switch a stage to manual assignment, and pick who each ticket goes to from the people hired on it. That person still accepts with their own claim, so the escrow is held exactly as before, and overdue work doesn't stop them claiming a ticket the client chose them for.",
 				},
 			],
 		},
@@ -184,7 +184,7 @@ export const AGILE_DELIVERY_IN_STAGES: EditorialArticleRecord = {
 					type: "list",
 					items: [
 						"The daily stand-up: the board already says who is doing what.",
-						"Estimation poker: the client sets each ticket's difficulty, and the freelancer sees it before claiming.",
+						"Estimation poker: every ticket on a stage costs the same, and the freelancer sees that price before claiming.",
 						"Sprint planning: the stage plan is the plan, and each stage is funded as it starts.",
 						"The retrospective as a ritual: each review is a small one, and its outcome is money moving or work coming back.",
 					],

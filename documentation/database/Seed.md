@@ -1,6 +1,6 @@
 # Development seed
 
-`supabase db reset` (or `deno task db:reset`) rebuilds the local database from the consolidated
+`supabase db reset` (or `npm run db:reset`) rebuilds the local database from the consolidated
 migrations and then loads a **complete, interconnected development world**: eighteen real personas
 (one of them the platform operator), three teams, two businesses, seven projects in every hiring and
 delivery state, funded and released escrows, a computed wallet ledger, product and service orders,
@@ -15,7 +15,7 @@ fixture for it to drift from. The source of truth is three places:
 
 | Source                                    | Owns                                                                                                  |
 | :---------------------------------------- | :---------------------------------------------------------------------------------------------------- |
-| `supabase/seeds/gen/corpus.ts` (the listings) | The authored listing content — nine services with their stage templates, intake questions, team roles and session terms; eight products with manifests, specs and compatibility; five articles with block bodies. One Pipeline is **tiered** (North Loop's Realtime MVP build: `tieredIntensity`, the seller's own Low and High price on every stage, CREATE category `create`); the other two sell at one fixed intensity. One 1-on-1 block carries a **session plan** (Studio Fern's Design mentorship block: a title and a description for each of its six sittings, Decision #411). Seed-only: nothing outside `supabase/seeds/` imports it. |
+| `supabase/seeds/gen/corpus.ts` (the listings) | The authored listing content — nine services with their stage templates, intake questions, team roles and session terms; eight products with manifests, specs and compatibility; five articles with block bodies. Every stage has one price and the whole days it takes (`turnaroundDays`, Decision #769), which add up to the delivery time on the listing's card; North Loop's Realtime MVP build is in the CREATE category `create`. One 1-on-1 block carries a **session plan** (Studio Fern's Design mentorship block: a title and a description for each of its six sittings, Decision #411). Seed-only: nothing outside `supabase/seeds/` imports it. |
 | `supabase/seeds/gen/reviews.ts`           | The service listing reviews (21), each by a persona key, two with the provider's reply; the 16 product reviews (`PRODUCT_REVIEWS`), each on its own seeded purchase delivered the day before (`productReviewPurchases`, Decision #487 ruling 5); the one completed engagement left unreviewed for the live path. |
 | `supabase/seeds/gen/world.ts` (the world) | Everything a running product accumulates — who is a member of what, who was hired into which stage, which tickets were paid, who messaged whom, what is unread. |
 | `supabase/seeds/gen/schedules.ts`         | Ten schedules: each owner's timezone, working hours (where every call is booked, Decision #408 — the generator refuses a seeded call outside them; they are authored once and become both the owner's default availability preset and that preset's weekly mirror, see [§ Invariants](#invariants-the-generator-enforces)), time off, call settings and platforms, their busy events, and four discovery calls; plus the stage calendar facts `06_projects.sql` reads — five fixed stage deadlines (`STAGE_DEADLINES`) and one fixed stage start (`STAGE_STARTS`: Meridian's documentation stage). |
@@ -25,8 +25,8 @@ fixture for it to drift from. The source of truth is three places:
 Regenerate after editing either source, then commit the result:
 
 ```sh
-deno task db:seed:generate   # rewrites supabase/seeds/*.sql + supabase/seed-assets/**
-deno task db:reset           # supabase db reset --local --yes
+npm run db:seed:generate   # rewrites supabase/seeds/*.sql + supabase/seed-assets/**
+npm run db:reset           # supabase db reset --local --yes
 ```
 
 **Embeddings are not seeded.** `db:reset` leaves every discovery vector (`search.*_index.embedding`)
@@ -34,8 +34,8 @@ empty, so semantic ranking has nothing to rank with — search and the `/view` "
 their heuristic order even with the switch on — until the backfill runs (Decision #179):
 
 ```sh
-deno task embeddings:backfill --dry-run   # entity count, token estimate, cost — no Voyage call
-deno task embeddings:backfill             # needs VOYAGE_API_KEY in .env.local; skips unchanged items
+npm run embeddings:backfill -- --dry-run   # entity count, token estimate, cost — no Voyage call
+npm run embeddings:backfill             # needs VOYAGE_API_KEY in .env.local; skips unchanged items
 ```
 
 On the seed world that is 49 public entities and about 1.6K tokens (≈ $0.0001); a second run embeds
@@ -45,14 +45,14 @@ nothing.
 Projective's articles must exist in every environment, and this seed runs only on a local reset, so
 their rows are category-5 MIGRATIONS instead — `supabase/migrations/0000507x_seed_editorial_*.sql`,
 one per surface, generated from the Zod-validated content sources in
-`packages/backend/services/editorial/content/` by `deno task db:editorial:generate` (see
+`packages/backend/services/editorial/content/` by `npm run db:editorial:generate` (see
 [editorial/Tables.md](editorial/Tables.md)). They therefore never reference a persona, a team or a
 storage object this seed creates. Community activity (helpfulness votes, feedback ideas) IS
 world-shaped demo data and belongs here, in `gen/world.ts`, authored by existing personas.
 
 ## What a reset loses
 
-`deno task db:reset` rebuilds everything, so an account you signed up with locally is gone, along with
+`npm run db:reset` rebuilds everything, so an account you signed up with locally is gone, along with
 its connected accounts, sealed tokens and synced busy time. The provider keeps its grant: connect again.
 A connection that published also keeps its Projective calendar at the provider, and connecting again
 makes a second one, because the rebuilt database no longer knows the first, so delete the old one there.
@@ -91,7 +91,7 @@ every persona lands on the authenticated shell directly.
 | `01_identities.sql`    | `auth.users` + `auth.identities`, `org.users_public`, every persona's `org.legal_acceptances` at the versions in effect when it was generated (`currentLegalVersions()`, surface `join`, Decision #446 — so no seeded login meets the re-accept gate; regenerate after publishing a material version), and for every persona but the two `firstCommit` ones (Maris, Noor) the IP Transfer Deed (`claim`) and the Escrow Terms (`fund`) at their current versions (Decision #534), so only those two meet the first-commit dialog; the platform operator's `ops.admin_users` row (personas with `platformOperator`), emails, preferences (display currency/locale), freelancer profiles (KYC), skills, languages, links, KYC cases |
 | `02_assets.sql`        | One `files.items` row per image (real size, SHA-256, dimensions in a schema-valid `AssetMetadata` envelope); avatar/banner links; education + experience (with employer logos) |
 | `03_entities.sql`      | Teams + businesses (brand marks); both businesses `active` and `visibility = 'public'` (the column defaults to `invite_only`; seeded ones are listed so discovery has buyers, BB5); each entity's **preset** role rows (Owner · Admin · Lead · Member for a team, no Lead for a business — name, summary, `preset` = `base_preset`, no stored capabilities, exactly what `org.fn_seed_preset_roles` writes); memberships with titles, the held `role_id`, and per-member `granted_capabilities` (Miguel's two); seven `reports_to` org-chart edges (written after both rosters exist — Lena → Inês, Aiko → Lena, Samuel → Kwame, Tomasz → Samuel, Aiko → Saoirse, Hannah → Priya, Miguel → Daniel); team contribution splits (no stake starts `held`) + split rules; KYB cases; two pending invitations (Studio Fern → Chloe, Helia Finance → Noor) addressed through `team_role_id` / `business_role_id`; follows, bookmarks; **recent views** (`org.recent_views`, Decision #178 — Noor's and Maris's histories anchor "Because you viewed" for a client and a freelancer, and four people on the brand sprint plus three each on Maris and the Helia wallet put three items past Trending's three-person floor; times are relative to the reset, so after a week Trending falls back to "New on Projective") |
-| `04_marketplace.sql`   | Nine service blueprints (all five delivery models, team-owned where the corpus says so) with covers, stage templates (priced per stage; the tiered Pipeline's stages also carry `lowPriceCents` / `highPriceCents` under `allow_tiered_intensity`, Decision #417), intake questions, team roles, deliverables and session terms (the mentorship block's six-entry `session_plan`) |
+| `04_marketplace.sql`   | Nine service blueprints (all five delivery models, team-owned where the corpus says so) with covers, stage templates (one price and one `turnaroundDays` per stage, Decision #769), `turnaround_days` on the One-Off and Direct Deliverable listings, intake questions, team roles, deliverables and session terms (the mentorship block's six-entry `session_plan`) |
 | `05_catalogue.sql`     | Products (`prd-…` slugs, format, file manifest, specs, compatibility, licence), articles (`art-…` slugs, block bodies whose images are storage objects, covers), a published listing per product AND per service with its gallery (`file_id`), skills and tags, and one plan-allocated 7-day promoted placement per sponsored listing, at most one per seller (Atelier Nova's Brand identity sprint on `explore_home`, Maris Delacroix's Iconography set on `explore_results`; Decision #454) |
 | `06_projects.sql`      | Seven projects with stable `prj-…` slugs, stages, one Manual-routed stage (Helia wallet's Discovery, whose teardown ticket is pinned to Maris and waits for her to accept it, Decision #547), participants, assignments (individual + team), invitations (pending/accepted/declined/placeholder), applications, tickets with history, submissions with deliverable files and a revision chain, starred projects (a project's own reviews are `06_reviews.sql`'s) |
 | `06_reviews.sql`       | Every seeded review on the anchor that proves it (Decision #487; `gen/emit-reviews.ts`): for each service review a completed engagement bought from the listing (the provider's project, `client_user_id` the reviewer, one paid stage, the provider's completed seat, its status history) or, on a session listing, the provider's session engagement with a completed cohort seat and one completed sitting; the review targets the provider, names the listing (`service_blueprint_id`) and is dated inside its 30-day window; two replies; and Noor's completed, unreviewed Landing page in a week, the live path's starting point. Decision #486: each of the 14 engagement reviews is answered by its provider (`PROVIDER_REVIEWS_OF_CLIENTS`; the team's, through `reviewer_team_id`, for a team listing), the double-blind pair revealed at the later submit, so Theo, Noor and Priya each carry 3 client reviews and a shown Client Trust Score; Atlas Labs' five past briefs (`WARNED_CLIENT`: Maris, Juno, Ren, Lena and Tomasz, 1–2 stars, windows closed) make it the **warned client**, so its Loop mobile app brief is demoted in Explore and Apply on it opens the Informed Consent dialog; the file ends by computing every client party's score (`reviews.fn_recompute_client_trust`). |
@@ -117,14 +117,15 @@ freelancer (by user id) and team (by team id):
 | Input                  | Derived from                                                                                           |
 | :--------------------- | :----------------------------------------------------------------------------------------------------- |
 | `stages_completed`     | Stages the subject held a seat on that completed (a `completed` seat, or a live one on a completed stage) — the ladder's volume floor |
-| `completion_rate`      | Delivered tickets ÷ (delivered + held tickets a workload report was filed on)                          |
+| `completion_rate`      | Delivered stages ÷ (delivered + work dropped once overdue + lapsed claims at 0.25), older work counting for less (Decision #767) |
 | `on_time_rate`         | Delivered tickets whose FIRST SENT submission (`COALESCE(sent_at, created_at)`) arrived by the deadline (the ticket's due date, else its stage's) ÷ `on_time_samples`, the delivered tickets that had one (no deadline counts neither way; the client's later approval is not the freelancer's delay) |
+| `on_time_score`        | The same work graded by how late each was, older work counting for less (Decision #767)                  |
 | `delivery_samples` / `estimate_accuracy` / `load_resilience` | Delivered tickets; the claim estimate against delivery; pace alone against pace alongside another project (PM-WP5b). Every seeded seller has fewer than five deliveries, so each efficiency term reads the 0.5 baseline |
 | `client_rating_avg`    | Written last, by the platform's own writer `org.fn_refresh_standing_reviews` (Decision #489): the Bayesian mean of the seeded revealed client reviews, 0 until the first |
 | `peer_rating_avg`      | Reserved and never written; Standing reads the client track alone (#489)                               |
 | `dispute_rate`         | Disputed ÷ all escrows the subject was the payee of                                                    |
-| `workload_reliability` | Held tickets with no workload report ÷ held tickets                                                    |
 | `tenure_days`          | Days since the account (or team) was created                                                            |
+| `busy_until` / `delivery_pace` / `delivery_ratio` | The forecast inputs (Decision #769): when the work in hand is expected to be done, NULL with none; pace and ratio read 1 for every seeded seller, none having five dated deliveries |
 | `penalty_severity`     | Active, unexpired `trust_score` penalties (`security.fn_standing_penalty`, Decision #629)               |
 
 The same recompute also materialises each subject's `active_adornments` and a freelancer's
@@ -160,7 +161,7 @@ states only what the table enforces — there is no minimum-order or first-order
 claims one.
 
 A wallet payment consumes the lines it pays for, so a purchase made while exploring leaves the basket
-emptier than seeded; `deno task db:reset` restores it.
+emptier than seeded; `npm run db:reset` restores it.
 
 ## Images
 
@@ -245,14 +246,14 @@ extension, does not know `.avif`, and the storage API refuses `application/octet
   built through the app.
 - **Fees round half-up**, per line, as `platformFeeFor` and the wallet checkout do — a seeded sale
   and a live one are charged by the same arithmetic.
-- **Offer terms the listing door would accept** (`emit-catalogue.ts` `assertServiceTerms`). Tier
-  prices only on a tiered Pipeline, each stage's Low ≤ Standard ≤ High (Decision #417); a session
-  plan only on a session listing, with no more entries than its sitting count and each title and
+- **Offer terms the listing door would accept** (`emit-catalogue.ts` `assertServiceTerms`). Each
+  stage's delivery time is 1–90 whole days, and a listing's stage days add up to the delivery time its
+  card states (Decision #769); a session plan only on a session listing, with no more entries than its sitting count and each title and
   description within 80 / 600 characters (Decision #411). `catalogue.save_listing` refuses the same
   shapes on a live save.
 - **Triggers stay on.** `handle_new_user` is a no-op without `username`/`dob` metadata; the
-  `users_public` triggers seed preferences, notification prefs and the search index; the ticket
-  triggers derive each freelancer's `current_workload_intensity`; the review trigger derives ratings.
+  `users_public` triggers seed preferences, notification prefs and the search index; the review
+  trigger derives ratings.
 
 ## Known gaps
 

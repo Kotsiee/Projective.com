@@ -173,9 +173,8 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
 
 - **`finance.fn_hold_ticket_escrow(ticket_id)`** → escrow id — holds escrow when a lock trigger
   fires (debits the payer wallet; prefers an accepted team assignment as payee). The amount is the
-  ticket's price in its current stage, `projects.fn_ticket_stage_price` — the stage rate at the
-  ticket's intensity there (0.75 / 1 / 1.5×, a seller's tier price, or a fixed stage's one price;
-  Decision #414) — plus the deadline bonus held beside it (`projects.fn_ticket_stage_bonus`, FBP
+  ticket's price in its current stage, `projects.fn_ticket_stage_price` — the stage's one price, the
+  same for every ticket in it (Decision #769) — plus the deadline bonus held beside it (`projects.fn_ticket_stage_bonus`, FBP
   DB13: ⌊price × `deadline_bonus_bp` / 10000⌋ when the project allows bonuses and the stage, else the
   ticket, has a due date) and the client's service fee on the price (`fn_client_fee_minor`, 3.5%
   capped at £50 an escrow, never on the bonus; Decision #764), in ONE debit and one escrow row that
@@ -698,7 +697,7 @@ the ledger must be the one record nobody can rewrite, and the cache must be chec
   heartbeat for MR4's dead-man switch (Decision #461 flag (a)); a `metric` row never alerts. Read-only
   on `finance`: drift is reported for a human, never auto-corrected. Service role
   only (`00002510`). Scheduled nightly at 03:40 UTC as `finance-reconcile-wallets`, a row of the job
-  registry (`ops.scheduled_jobs`, Decision #203); `deno task cron:run finance-reconcile-wallets` runs it
+  registry (`ops.scheduled_jobs`, Decision #203); `npm run cron:run finance-reconcile-wallets` runs it
   by hand.
 - **`finance.read_escrow_age()`** → jsonb (operator) — how long held money has sat in the platform's
   Stripe balance (MR7, Decision #473; the counsel brief on ruling M2, `audits/rulings.md`
@@ -1075,8 +1074,9 @@ both seeded `false`.
 | `trg_refund_withdrawn_application`   | `AFTER UPDATE OF status ON projects.project_applications`            | Returns the unit on a transition to `withdrawn` — selectivity should never be punished twice.                                                                   |
 | `trg_check_public_project_footprint` | `BEFORE INSERT OR UPDATE OF status, visibility ON projects.projects` | Counts a slot only when a project **becomes** `active` + `public` (a project already live is not re-counted). Business-owned projects meter against the business. |
 
-None of these touch execution capacity: `projects.check_ticket_capacity` and the $W_i$ caps remain
-the sole authority over how much work a freelancer may hold.
+None of these touch execution capacity, and nothing else caps it: a freelancer may hold as much work as
+they like. Overdue work on a stage pauses new claims from that stage's pool alone
+(`projects.fn_has_overdue_on_stage`, Decision #769).
 
 > **⚠️ Known limit of the fail-open design.** While a param is `false` the `entitlement.denied`
 > event commits normally. Once it is `true`, the `RAISE` aborts the transaction — which also rolls
@@ -1096,9 +1096,14 @@ the sole authority over how much work a freelancer may hold.
 | `proposal_buffer_hold_multiple`     | `4`     | Buffer hold cap as a multiple of the drip — how many may be banked.                                                           |
 | `subscription_grace_days`           | `7`     | Days after `current_period_end` a `past_due` subscription keeps its plan (`fn_active_plan`; a missing row is 0).                |
 | `standing_recompute_interval_hours` | `24`    | Standing sweep cadence (migration `20260724111000`). Not read: the Standing sweep runs every 15 minutes over marked subjects (Decision #609). |
-| `standing_weight_*`                 | `25`/`25`/`20`/`15`/`10`/`5`/`0`/`0` | The Reliability Index's weights (completion · on time · reviews · dispute-free · workload · tenure · estimate accuracy · load resilience), read by `org.fn_recompute_standing`; points are each weight's share of their total (PM-WP5b, #597 (C), #609; finance-model §16.3). |
-| `standing_min_delivery_history`     | `5`     | Delivered tickets before the efficiency terms read a provider's own figures.                                                    |
+| `standing_weight_*`                 | `25`/`35`/`20`/`15`/`5`/`0`/`0` | The Reliability Index's weights (completion · on time · reviews · dispute-free · tenure · estimate accuracy · load resilience), read by `org.fn_recompute_standing`; points are each weight's share of their total (PM-WP5b, #597 (C), #609; finance-model §16.3). |
+| `standing_lapsed_claim_weight`      | `0.25`  | What a claim that lapsed before work started counts against completion (Decision #767). |
+| `standing_recency_half_life_days`   | `180`   | Days before the latest delivery at which past work counts half; 0 switches it off (Decision #767). |
+| `standing_recency_floor`            | `0.25`  | The least past work ever counts (Decision #767). |
+| `standing_min_delivery_history`     | `5`     | Deliveries, or overdue work not yet sent, before the efficiency terms read a provider's own figures. |
 | `standing_efficiency_baseline`      | `0.5`   | The efficiency terms' baseline while no provider has the minimum history.                                                       |
+| `delivery_forecast_sample`          | `20`    | How many of a provider's latest dated deliveries their pace and ratio are measured over, for the delivery date search predicts (Decision #769). Read by `org.fn_refresh_delivery_inputs`. |
+| `delivery_undated_work_days`        | `5`     | The days of work a held ticket with no due day counts as in that prediction (Decision #769). |
 | `standing_demotion_grace_days`      | `30`    | Reserved anti-flapping guard on demotions.                                                                                      |
 | `finance_simulation_enabled`        | `false` | **Fails closed.** Gates `finance.simulate_wallet_transaction` — see below.                                                      |
 | `business_plan_gates_enforced`      | `true`  | **Seeded ON** since `/pricing` sells Business Pro (Decision #472; SBP S4). Gates `fn_assert_business_entitlement`'s refusals — see below. |

@@ -120,7 +120,7 @@ export class WorkspaceBackendService {
 
 	/**
 	 * A team's or business's Projects module (Decision #724) — what it delivers or has commissioned,
-	 * each project's stages, live W_i and, for a viewer who may open the entity's Finance, the escrow
+	 * each project's stages, the tickets held and, for a viewer who may open the entity's Finance, the escrow
 	 * held and the contract value. ONE RPC. `404` when no entity of the kind holds the reference, `403`
 	 * when the caller is not a member.
 	 */

@@ -64,6 +64,7 @@ interface RawCurrency {
 	fees_escrows_minor: number;
 	fees_orders_minor: number;
 	fees_fx_minor: number;
+	fees_promotions_minor: number;
 	losses_chargebacks_minor: number;
 	losses_card_refunds_minor: number;
 	losses_promos_minor: number;
@@ -190,6 +191,7 @@ function toCurrency(raw: RawCurrency): ConservationCurrency {
 		feesEscrowsMinor: raw.fees_escrows_minor,
 		feesOrdersMinor: raw.fees_orders_minor,
 		feesFxMinor: raw.fees_fx_minor,
+		feesPromotionsMinor: raw.fees_promotions_minor,
 		lossesChargebacksMinor: raw.losses_chargebacks_minor,
 		lossesCardRefundsMinor: raw.losses_card_refunds_minor,
 		lossesPromosMinor: raw.losses_promos_minor,

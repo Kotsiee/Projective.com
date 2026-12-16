@@ -25,7 +25,7 @@ import { settingsSectionHref } from "./console-settings.ts";
  * score names, or the owner's seat) is muted: it is listed, never linked, and the pill names it with no
  * arrow.
  *
- * Pure: no signals, no DOM — `deno test` loads it directly.
+ * Pure: no signals, no DOM — a unit test loads it directly.
  */
 
 // #region Shape

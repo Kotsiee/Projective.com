@@ -12,7 +12,7 @@
 --          same pair inside 30 days writes none; a self-reported one and a paid call's write none
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
---   deno task test:probes coordination_rules
+--   npm run test:probes coordination_rules
 --
 -- A clean run prints only PASS notices; any failure raises `PROBE FAIL …` and aborts. Fixtures are
 -- found in the seed; no ids are hard-coded. `now()` is the transaction's start, so a call "in the

@@ -20,7 +20,7 @@
 --     < supabase/probes/scheduling_slot_integrity.sql
 --
 -- A clean run prints only PASS notices; any failure raises `FAIL …` and aborts (non-zero exit under
--- ON_ERROR_STOP). Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- ON_ERROR_STOP). Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 \set ON_ERROR_STOP on

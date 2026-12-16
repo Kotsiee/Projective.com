@@ -112,7 +112,7 @@ BEGIN
      WHERE status = 'held' AND ticket_id IS NOT NULL AND revision_id IS NULL AND payer_business_id IS NOT NULL
      ORDER BY id LIMIT 1;
     IF v_e.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: no seeded held ticket escrow paid by a business (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: no seeded held ticket escrow paid by a business (run npm run db:reset)';
     END IF;
     SELECT w.id INTO v_bw FROM finance.wallets w
      WHERE w.owner_type = 'business' AND w.owner_id = v_e.payer_business_id AND w.currency = v_e.currency;

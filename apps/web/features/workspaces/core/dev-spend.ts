@@ -16,7 +16,7 @@ import type {
 // #region Shapes
 /**
  * The positions of the axis — `DevSpendRequests` in `@web/utils/dev-seam.ts`, spelled out here because
- * that module reads the DOM and cannot load under `deno test`. The island passes the seam's value
+ * that module reads the DOM and stays out of the unit tests. The island passes the seam's value
  * straight in.
  */
 export type SpendRequestsSimulation =

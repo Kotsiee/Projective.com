@@ -651,7 +651,6 @@ owner or subject). Columns not listed are not people.
 | `projects.stage_submissions` |  |  | `reviewed_by`, `submitted_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.ticket_attachments` |  |  | `added_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.ticket_history` |  |  | `actor_id` | the work other people did (projects, tickets, stages, history) |
-| `projects.ticket_workload_reports` |  |  | `reporter_user_id` | reviews and Standing (#156 (a)) |
 | `projects.tickets` |  |  | `current_assignee_id`, `owner_user_id`, `pinned_assignee_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.user_preferences` | `user_id` |  |  | preferences and saved lists (deleted) |
 | `projects.view_reads` | `user_id` |  |  | preferences and saved lists (deleted) |
@@ -741,16 +740,16 @@ read helpers are granted to `authenticated`.
   | Component           | Seeded weight | Source                                                                  |
   | :------------------ | ------------: | :---------------------------------------------------------------------- |
   | `completion`        |            25 | `completion_rate`                                                       |
-  | `on_time`           |            25 | `on_time_rate` from the minimum history, else the baseline (efficiency)  |
+  | `on_time`           |            35 | `on_time_score` from the minimum history, else the baseline (efficiency; #767) |
   | `reviews`           |            20 | `client_rating_avg / 5` (the client track alone, Decision #489)         |
   | `dispute_free`      |            15 | `1 - dispute_rate`; 0 until the subject's first escrow (#489 (b))       |
-  | `workload`          |            10 | `workload_reliability` ($W_i$)                                          |
   | `tenure`            |             5 | `min(tenure_days / 365, 1)`                                             |
   | `estimate_accuracy` |             0 | `estimate_accuracy` from the minimum history, else the baseline         |
   | `load_resilience`   |             0 | `load_resilience` from the minimum history, else the baseline           |
   | `penalty`           |             — | minus `penalty_severity`: active `trust_score` penalties (#629)         |
 
-  An efficiency term reads the subject's own figure once `delivery_samples` reaches
+  An efficiency term reads the subject's own figure once the larger of `delivery_samples` and
+  `on_time_samples` (which counts overdue work not yet sent, #767) reaches
   `standing_min_delivery_history` (5) and the deliveries carry it (a deadline, an estimate, both
   single and concurrent work); otherwise `org.fn_efficiency_baseline`. The same three terms at their
   weights write `reliability_efficiency` (on time alone while the others weigh 0), the composite COMMS
@@ -776,9 +775,9 @@ read helpers are granted to `authenticated`.
 - **`org.fn_touch_streak(subject_type, subject_id, kind, success) → integer`** — extends on a good
   outcome, resets to `0` on a bad one; maintains `best_count`. Emits `streak.extended` /
   `streak.broken`. Quality events only — there is no attendance streak.
-- **`org.fn_record_mastery(subject_type, subject_id, category, intensity, on_time) → smallint`** —
-  records one delivered stage against a CREATE category, then re-derives every category's `share_bp`
-  (intensity-weighted, so specialisation reflects effort delivered rather than stage count) and
+- **`org.fn_record_mastery(subject_type, subject_id, category, p_tickets integer DEFAULT 1, p_on_time boolean DEFAULT true) → smallint`** —
+  records one delivered stage and the tickets delivered in it against a CREATE category, then re-derives every category's `share_bp`
+  (weighed by tickets, so specialisation reflects work delivered rather than stage count) and
   `mastery_level`. Emits `mastery.progressed`.
 
 > **Marked, then swept (Decision #609, over #58 (e)'s daily sweep).** No trigger on the project tables
@@ -792,8 +791,8 @@ read helpers are granted to `authenticated`.
 ### The delivery record and the Standing sweep (`00001030` §10 — PM-WP5b, Decision #609)
 
 All `SECURITY DEFINER`, `SET search_path = ''`, revoked from `PUBLIC` · `anon` · `authenticated`;
-the refresh and the sweep are also granted to `service_role`. Probe:
-`supabase/probes/reliability_inputs.sql`.
+the refresh and the sweep are also granted to `service_role`. Probes:
+`supabase/probes/reliability_inputs.sql`, `reliability_lateness.sql`.
 
 - **`org.fn_standing_dial(key, default) → numeric`** — a `security.platform_params` dial as a number,
   or the default.
@@ -807,24 +806,56 @@ the refresh and the sweep are also granted to `service_role`. Probe:
   `org.profiles_index` reads it for a seller with no Standing row (closing #615 flag (a)); a view's
   function calls are checked against its reader, so it is granted to `anon` and `authenticated`. It
   reads only platform-wide figures. Probe: `reliability_inputs.sql` region 11.
+- **`org.fn_lateness_credit(days_late, days_promised) → numeric`** (`IMMUTABLE STRICT`, Decision #767) —
+  the credit one delivery earns for its timing: 1 by the end of the due day, else
+  1 ÷ (1 + days late ÷ √days promised), the promise counted as at least a day. `latenessCredit`
+  (`@projective/types/org`) restates it, pinned by the contract test.
+- **`org.fn_recency_weight(days_older, half_life, floor) → numeric`** (`IMMUTABLE`, Decision #767) — how
+  much a past event counts beside the provider's latest delivery: 1 for it and anything since, halving
+  every `half_life` days before it, never below `floor`; a half-life of 0 switches it off.
+  `recencyWeight` restates it.
+- **`org.fn_delivery_legs(subject_type, subject_id) → TABLE`** (Decision #767) — every stage of work the
+  provider holds or delivered, one row per (ticket, stage), with `projects.fn_stage_work_clock`'s start,
+  first submission and due day, whether it is delivered or overdue, and its days late. Two sources: the
+  tickets they hold now (a team: the tickets on its seats), and stages a ticket has left whose base
+  escrow was released to them (a person paid through a team: the stage they submitted), outside a Fair
+  Exit and a paid revision. `working` marks work still in hand: `claimed` or `in_progress` on an active
+  project (Decision #769). A personal project's work is never here. Probe: `reliability_lateness.sql`.
+- **`org.fn_mark_overdue_standing() → integer`** (Decision #767) — appends the holder of every overdue
+  ticket, and the teams seated on its stage, to `org.standing_refresh_queue`, since nothing else writes
+  on the day a due date passes. Run by `org-mark-overdue-standing` (`9 0 * * *`, `00005060`).
 - **`org.fn_refresh_delivery_inputs(subject_type, subject_id) → integer`** — re-derives a provider's
-  delivery inputs from their settled record and writes them (the backfill #58 (h) left open; the
-  definitions the seed's first sweep uses). A person: the tickets they hold; a team: the tickets on the
-  stages it holds a seat on; a personal project's tickets count for nothing, and a `user` subject
-  has no delivery record. Delivered = a completed ticket's first sent submission
-  (`COALESCE(sent_at, created_at)`, drafts excluded), else its completion; the deadline is its own
-  due date, else `projects.fn_stage_deadline`. Writes `stages_completed`, `completion_rate`,
-  `on_time_rate`, `dispute_rate`, `workload_reliability`, `tenure_days`, `penalty_severity` (from
+  delivery inputs from `org.fn_delivery_legs` and writes them (the backfill #58 (h) left open; the
+  definitions the seed's first sweep uses). A `user` subject has no delivery record. Completion is
+  delivered ÷ (delivered + dropped + lapsed claims × `standing_lapsed_claim_weight`), dropped being a
+  Fair Exit with `past_due` set and no dispute; `on_time_score` is the mean `fn_lateness_credit`; both
+  weigh each event by `fn_recency_weight`, and `on_time_rate` is the unweighted share sent on time.
+  Writes `stages_completed`, `completion_rate`, `on_time_rate`, `on_time_score`, `dispute_rate`, `tenure_days`, `penalty_severity` (from
   `security.fn_standing_penalty`, the same sum the penalty trigger writes, Decision #629),
-  `delivery_samples`, `on_time_samples`, `estimate_accuracy`, `load_resilience` and
-  `delivery_refreshed_at`; returns the delivered tickets counted. It never recomputes the score.
+  `delivery_samples`, `on_time_samples`, `estimate_accuracy`, `load_resilience`, `busy_until`,
+  `delivery_pace`, `delivery_ratio` and `delivery_refreshed_at`; returns the delivered tickets counted.
+  It never recomputes the score.
+
+  **The forecast inputs (Decision #769)**, read by search when a client gives a date and weighed nowhere
+  in Standing:
+  - `delivery_pace`: promised days delivered per day spent delivering, over the newest
+    `delivery_forecast_sample` (20) deliveries that had a due day. A day with several in hand counts
+    once, so somebody who works in parallel reads above 1. Clamped 0.25–10.
+  - `delivery_ratio`: the median of days taken ÷ days promised over the same deliveries. Clamped 0.25–4.
+    Both are 1 below `standing_min_delivery_history` (5) such deliveries.
+  - `busy_until`: now plus the days of work still in hand ÷ `delivery_pace`; NULL with none. A dated
+    piece counts the days left to its due day, at least one and never more than it was promised; an
+    overdue one the days it is late, held to the same ceiling; an undated one `delivery_undated_work_days`
+    (5) less the days it has been held, at least one.
+
+  Probe: `supabase/probes/delivery_forecast.sql`.
 - **`org.fn_record_settled_mastery(subject_type, subject_id) → integer`** — PM-WP5b step 6 (Decisions
   #416, #417): `org.fn_record_mastery` once for each of the subject's seats on a completed stage with
-  a `create_category`, then stamps `stage_assignments.mastery_recorded_at`. The intensity is the $W_i$
-  the subject delivered there (a person who delivered nothing records nothing); on time when the stage
-  completed by its deadline or has none.
+  a `create_category`, then stamps `stage_assignments.mastery_recorded_at`. It counts the tickets
+  the subject delivered there (a person who delivered nothing records nothing, a team at least one); on time when none of
+  their deliveries on the stage was late (Decision #767).
 - **`org.fn_mark_ticket_standing()`** (trigger, `trg_ticket_mark_standing`) — a ticket whose status,
-  holder or archive changed appends its holder before and after, and every team seated on its stage,
+  holder, stage or archive changed, or a held ticket whose due date changed, appends its holder before and after, and every team seated on its stage,
   to the queue. A personal project marks nothing.
 - **`org.fn_mark_stage_standing()`** (trigger, `trg_stage_mark_standing`) — a stage's first
   `completed_at` appends its seat holders.
@@ -936,7 +967,7 @@ so a private profile's existence is never disclosed by a different answer. The f
 | `get_profile_view(handle)`           | The whole profile chrome in one call: identity, avatar and banner references (a person also answers `oauth_avatar` — the sign-in provider's picture, `avatar_url` then `picture` from `auth.users.raw_user_meta_data`, RAW, only while no photo is uploaded; the service renders it only through `resolveAvatarUrl`'s provider-host allowlist, so `/[handle]` shows the same picture the top bar does, Decision #687), the showcase (slot order, alt, references), the context-bar facts, the metrics strip and earned Standing, `client_trust` (`reviews.fn_client_trust_shown` for a business or a person, NULL below 3 provider reviews; Decision #486 (D)), the `verification_stamp` (a person's stored stamp; a business's or enterprise's `corporate_verified` derived from its own KYB; a team `none`) and a seller's unranked `adornments` (always `[]` for a buyer, business or enterprise — the service ranks and caps them), the owner's presentation switches, the seller's hire intake, a person's `presence` (`org.fn_profile_presence`: the whole document for the owner, `NULL` for anyone else while the status is hidden or the person is a minor; Decision #701), and the **viewer's** relationship to the profile (owner, follows). A business also answers its real `visibility`, a `workspace` object — `hidden_reason` (`archived` · `draft` · `invite_only`, in that precedence; `NULL` while anybody may open it, so only a member is ever told) and `viewer_edits` / `viewer_settings` (the viewer's OWN seat's `edit_profile` / `manage_settings` through `fn_member_can`, never the platform-admin arm) — and `contact` (`handle`, `name`): its owner, whom a Message reaches because a DM is person-to-person (BP1, Decision #244; probe `supabase/probes/business_public_profile.sql`). A team answers the same `workspace` (its own `hidden_reason` precedence over `org.teams`; `viewer_edits` = `edit_profile`, the owner and admin presets or a custom role that grants it, Decision #250 (b)) and `contact` (its owner) (Teams P1). A person and an enterprise carry neither key. A team's `standing` also carries `factors` — `stages_completed`, `completion_rate`, `on_time_rate`, `dispute_rate` from the team's own `org.entity_standing` row — once `stages_completed` reaches the volume floor of the ladder's first earned rung (`org.standing_levels` level 2's `min_completed_stages`, 5 in the seed), so one flawless engagement never publishes "100% on time"; absent below it, when the team has no row yet (its rung falls back to level 1), and always for a person, whose rates are not published (Teams P1). |
 | `get_profile_experience(handle)`     | Career, education and certifications (individuals only). A role answers `start_year` · `start_month` · `end_year` · `end_month` · `is_current` (a month is 1–12 or `null` for the year alone); education answers `start_month` / `end_month` and a certification `issued_month` / `expires_month` beside their years the same way (Decision #695). Each row also answers its directory match (Decision #694): `organization_id` / `business_id`, `university_id`, `issuer_id` / `catalog_id`, with the match's `logo_domain` + `logo_path` (a public business's own `business_logo` and `business_slug`); a certification answers `credential_id`, and its `proof` `{id, name, mime_type}` to the OWNER alone — a visitor never learns a certificate file exists.                                                                                                                                                                                                                                                                 |
 | `get_profile_reviews(handle, limit)` | The latest reviews of the profile (default 60), each with its author's card. A team's are the reviews whose subject is the team (`target_entity_type = 'team'`) — never a member's personal reviews (Teams P1, probe D). Visible reviews only, each with the listing it was bought from (`listing_title`, `listing_slug`) and the reply (`reply_comment`, `replied_at`, `reply_edited_at`) (Decision #487).                                                                                                                                                                                                                                              |
-| `get_profile_roster(handle)`         | A team's, business's or enterprise's members. A team member's row is PUBLIC facts only (Teams P1): `role` is the base preset's label (`Owner` · `Admin` · `Lead` · `Member`) — a custom role reads as its base preset, since its name is member-only under `org.team_roles` RLS and no role carries a "public" flag; never the member's `title` — plus `since` (`joined_at`) and `skills` (the member's first two `freelancer_profiles.skills`, by `org.skills` label — `[]` unless the member's own profile admits the caller, `fn_profile_visible('user', …)`, so a private member's skills stay off the team page as they are off their own); no stake, no workload. A business member's is their `title`, else the base preset's label (`Owner` · `Admin` · `Member`) — never a custom role's name, which `org.business_roles` RLS keeps to members — and a business row carries `since` (the membership's `joined_at`) (BP1, Decision #244). Ordered by preset rank then join date.                                                                                                                  |
+| `get_profile_roster(handle)`         | A team's, business's or enterprise's members. A team member's row is PUBLIC facts only (Teams P1): `role` is the base preset's label (`Owner` · `Admin` · `Lead` · `Member`) — a custom role reads as its base preset, since its name is member-only under `org.team_roles` RLS and no role carries a "public" flag; never the member's `title` — plus `since` (`joined_at`) and `skills` (the member's first two `freelancer_profiles.skills`, by `org.skills` label — `[]` unless the member's own profile admits the caller, `fn_profile_visible('user', …)`, so a private member's skills stay off the team page as they are off their own); no stake, no count of their work. A business member's is their `title`, else the base preset's label (`Owner` · `Admin` · `Member`) — never a custom role's name, which `org.business_roles` RLS keeps to members — and a business row carries `since` (the membership's `joined_at`) (BP1, Decision #244). Ordered by preset rank then join date.                                                                                                                  |
 | `get_profile_portfolio(handle)`      | The "Selected work" pieces (Decision #688): each piece's `items` in order (`{kind, position, caption, media}`, `media` the public reference), its optional `cover` still, `description`, `is_public` and `created_at` (the owner also reads their private ones, and alone reads each item's and the cover's file id, which their editor keeps an item by). A piece written before items existed draws its cover as its one item. An item whose rendition is gone or withheld from this viewer is left out; a piece left with no item, or an archived one, is omitted, never drawn empty. |
 | `get_profile_past_projects(handle)`  | Up to 24 **completed** projects the profile posted or delivered on (a delivery assignment that was not declined, cancelled or never funded), only where the project is `public` **and** its `portfolio_display_rights = 'allowed'`, newest first.                                                                        |
 
@@ -1233,7 +1264,7 @@ Projective's own URL.
 live). Tables: [Tables.md § Workspace membership](Tables.md#-workspace-membership-teams--businesses).
 
 Every function below pins `SET search_path = ''` and is `SECURITY DEFINER`: `org.business_profiles`
-carries no policy at all, a member cannot read a teammate's workload, and an invitee cannot read the
+carries no policy at all, a member cannot read a teammate's tickets, and an invitee cannot read the
 entity inviting them, so neither the reads nor the writes can run as the caller. Each resolves the
 caller from `auth.uid()` — never a caller-supplied id — and gates on a **workspace capability**
 (`org.fn_member_can`), never on a role name: five hand-written role-name lists that disagreed with
@@ -1800,9 +1831,7 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   `status: 'ok'` with identity + pictures (file ids), `entity_status`, owner, verification, the
   `viewer` (member id, role id, EFFECTIVE capabilities), the ACTIVE members (role id, derived rank,
   overrides, title, reports-to, `is_self`, **email for the caller's own row only**, availability,
-  `wi` — the LIVE Workload Intensity, Σ `workload_intensity` of the member's `claimed` / `in_progress`
-  / `in_review` tickets, summed exactly as `projects.check_ticket_capacity` sums it — and `wi_cap`,
-  their `max_workload_intensity` else `security.platform_params.global_workload_cap_default` else 10;
+  `tickets` — how many `claimed` / `in_progress` / `in_review` tickets the member holds anywhere;
   a team member also carries `share_bp` / `share_held` from `finance.contribution_agreements` —
   **only when the viewer holds `manage_finances`**, the `payout` block's gate (Decision #233), else
   `null` for every member, their own included; probe `supabase/probes/workspace_member_stakes.sql`;
@@ -1914,9 +1943,9 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   - `engagements` — the team's live `projects.stage_assignments` (status not `declined` /
     `cancelled` / `released` / `completed`; project `active` or `on_hold`), one per stage:
     `project_slug` (`prj-…`), `title`, `stage_slug` (`stg-…`), `stage_title`, `assignment_status`,
-    `project_status`, `stage_cap` (`max_concurrent_intensity`, the per-person stage cap, W_i units),
-    `stage_wi` and `assignees` (each active member holding live tickets on the stage: `user_id`,
-    `stage_wi`). No other uuid; the service resolves assignees to faces and drops their ids.
+    `project_status`, `tickets` (the `claimed` / `in_progress` / `in_review` tickets its active members
+    hold on the stage) and `assignees` (each of those members, most tickets first: `user_id`,
+    `tickets`). No other uuid; the service resolves assignees to faces and drops their ids.
   - `allowance` — `finance.get_proposal_allowance(team)`'s answer (incl. `team_status`,
     `team_member_count`, `can_bind_seat` for the caller).
   - `seats` — `{used, limit}` for every member (Teams C2 — the Members header and the invite
@@ -1980,19 +2009,17 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   - **Each project:** `slug`, `title`, `status`, `format`, `personal`, `currency`, `last_activity_at`
     (`last_activity_at`, else `updated_at`), `due` (the earliest `file_due_date` / `session_end_date`
     among the stages in scope that are not completed or cancelled), `stages_total` / `stages_done`
-    (unarchived stages; done = display status `completed`), `wi` (Σ `workload_intensity` of tickets
-    `claimed` / `in_progress` / `in_review` / `reported_hidden` on the stages in scope — a team's by its
-    own active members only), `held_minor` and `value_minor` (see Money), `stages`, `assignees` and
+    (unarchived stages; done = display status `completed`), `tickets` (the `claimed` / `in_progress` /
+    `in_review` tickets on the stages in scope — a team's by its own active members only), `held_minor` and `value_minor` (see Money), `stages`, `assignees` and
     `counterparties`. "In scope" is a team's own seats and a business's every stage.
   - **Each stage**, in `sort_order`: `slug`, `name`, `display_status` and `blocked`
     (`projects.fn_stage_display_status` over the same children `get_stage_display_statuses` reads —
     the tickets on the stage plus those whose escrow for it was released), `ours` (the team holds a
-    seat on it; always `true` for a business), `due`, `wi` (`null` off a team's seats), `cap`
-    (`max_concurrent_intensity`) and `held_minor`.
-  - **Each assignee** (a person holding live tickets in scope, heaviest first): `handle`, `name`,
-    `avatar_bucket` / `avatar_path`, `wi` on the project, and for a team also `global_wi` and `wi_cap`
-    — the very figures `get_workspace_detail` answers for its members (`freelancer_profiles.
-    max_workload_intensity`, else `global_workload_cap_default`).
+    seat on it; always `true` for a business), `due`, `tickets` (`null` off a team's seats) and
+    `held_minor`.
+  - **Each assignee** (a person holding live tickets in scope, most tickets first): `handle`, `name`,
+    `avatar_bucket` / `avatar_path`, `tickets` on the project, and `tickets_total`, everything they hold
+    anywhere — the figure `get_workspace_detail` answers for its members; `null` for a business.
   - **Counterparties:** a team's client (the business's `org.profiles_index` face, else the client or
     owner as a person); a business's providers (teams by face, then freelancers; a `released` seat is
     no provider). Faces only: `kind`, `name`, `avatar_bucket` / `avatar_path`.

@@ -69,7 +69,7 @@ export function kybVerifiedDate(iso: string | null): string {
 
 /**
  * One MetaLine fact, in the shape `MetaLine` takes. Declared here rather than imported, because the
- * `@projective/ui/display` barrel pulls stylesheets and this module must load under `deno test`.
+ * `@projective/ui/display` barrel pulls stylesheets and this module must load in a unit test.
  */
 export interface KybMetaEntry {
 	text: string;
@@ -197,8 +197,8 @@ export const KYB_UNLOCKS: readonly string[] = [
 // #region Dev Context Switcher
 /**
  * The positions of the Dev Context Switcher's `businessKyb` axis — `DevBusinessKyb` in
- * `@web/utils/dev-seam.ts`, spelled out here because that module reads the DOM and cannot load under
- * `deno test`. The island passes the seam's value straight in, so the two cannot drift unnoticed.
+ * `@web/utils/dev-seam.ts`, spelled out here because that module reads the DOM and stays out of
+ * the unit tests. The island passes the seam's value straight in, so the two cannot drift unnoticed.
  */
 export type KybSimulation = "auto" | "unverified" | "in_review" | "action_needed" | "verified";
 

@@ -30,15 +30,14 @@ import { mkdir, readFile } from "node:fs/promises";
  *   d. Refusals: a short wallet leaves Buy now unpayable and moves nothing; a later stage prepaid on
  *      its own is then marked in Buy now, not offered; and the basket door refuses a stage already held.
  *
- * It drives a RUNNING dev server on the LIVE local database (`deno task dev`, FINANCE_BACKEND_LIVE on,
+ * It drives a RUNNING dev server on the LIVE local database (`npm run dev`, FINANCE_BACKEND_LIVE on,
  * Stripe test keys in `.env.local`: the `web-checkout` launch config, port 13041). Each run inserts
  * its own tickets into Helia wallet redesign through `docker exec … psql` (titles start "E2E funding")
  * and leaves them: they hold escrow, and deleting money rows by hand would break the ledger. A ticket
- * carries no price of its own (Decision #598), so the run prices its tickets through the stages' own
- * Low and High prices: Low is set to US$500.00 on all three stages and High to US$20,000.00 on the
- * first for the run, the fixture tickets ask for Low (the short-wallet one for High), and every
- * stage's tier prices are put back when the run ends. Run it on
- * a fresh `deno task db:reset`; it re-runs on the same database. Each run takes US$2,500 from Helia
+ * costs each stage's own price (Decision #769), so the run sets that price to US$500.00 on all three
+ * stages, raises the first to US$20,000.00 while it reads the short wallet, and puts every stage's
+ * price back when it ends. Run it on
+ * a fresh `npm run db:reset`; it re-runs on the same database. Each run takes US$2,500 from Helia
  * Finance's vault (the cards top it up by what they buy) and US$3,500 of Hannah Cole's monthly cap,
  * and leaves two more test cards on Helia's account, so a reset is due every few runs.
  *
@@ -49,7 +48,7 @@ import { mkdir, readFile } from "node:fs/promises";
  * forwarded delivery. A `stripe listen` running beside it is harmless: the endpoint is idempotent on
  * the event id. Only `sk_test_` / `rk_test_` keys are accepted; a live key stops the run.
  *
- *   deno task test:e2e:funding
+ *   npm run test:e2e:funding
  *
  * Environment: `E2E_BASE_URL` (default `http://127.0.0.1:13041`), `E2E_PASSWORD` (default the shared
  * dev password documented in Seed.md, read at runtime — never committed), `E2E_CHROMIUM` (a browser
@@ -76,7 +75,7 @@ const CLIENT = "hannahcole";
 const FREELANCER = "marisdelacroix";
 /** Helia Finance's owner: the billing right that saves a business card (Seed.md). */
 const BILLING_OWNER = "priyaraman";
-/** Every fixture stage costs US$500.00 at Low; the short-wallet ticket, at High, more than the vault holds. */
+/** Every fixture stage costs US$500.00; for the short-wallet step the first costs more than the vault holds. */
 const PRICE_CENTS = 50_000;
 const SHORT_PRICE_CENTS = 2_000_000;
 const RUN = Date.now().toString(36);
@@ -159,14 +158,13 @@ const PSQL_ARGS = [
 
 /**
  * A payable ticket on all three of the project's stages, sitting in the first, unclaimed: what a client
- * writes on the board. It asks for `intensity` at every stage, so it costs that stage's tier price
- * ({@link priceFixtureTiers}). Its slug.
+ * writes on the board. It costs each stage's own price ({@link priceFixtureStages}). Its slug.
  */
-async function insertTicket(label: string, intensity: "low" | "high"): Promise<string> {
+async function insertTicket(label: string): Promise<string> {
 	const [slug] = await sql(`
 		with p as (select id, owner_user_id from projects.projects where slug = '${PROJECT}'),
 		s as (
-			select jsonb_agg(jsonb_build_object('order', sort_order - 1, 'stage_id', id, 'intensity', '${intensity}')
+			select jsonb_agg(jsonb_build_object('order', sort_order - 1, 'stage_id', id)
 					order by sort_order) as stages,
 				(array_agg(id order by sort_order))[1] as first
 			from projects.project_stages where project_id = (select id from p)
@@ -183,23 +181,33 @@ async function insertTicket(label: string, intensity: "low" | "high"): Promise<s
 }
 
 /**
- * Price the run's tickets through the project's stages (Decision #598: a ticket carries no price of its
- * own): Low = {@link PRICE_CENTS} on every stage and High = {@link SHORT_PRICE_CENTS} on the first. The
- * stages' `unit_price_cents` stay untouched (the onboarding price lock guards them). Returns the
- * statement that puts every stage's tier prices back as they were.
+ * Run statements that change a stage's price. Its people joined at a price, so the onboarding price
+ * lock refuses a change; the fixture steps past that trigger for its own transaction only.
  */
-async function priceFixtureTiers(): Promise<string> {
-	const before = await sql(`
-		select 'update projects.project_stages set low_price_cents = ' || coalesce(s.low_price_cents::text, 'null') ||
-			', high_price_cents = ' || coalesce(s.high_price_cents::text, 'null') || ' where id = ''' || s.id || ''';'
+async function repriceStages(statements: string): Promise<void> {
+	await sql(`begin; set local session_replication_role = replica; ${statements} commit;`);
+}
+
+/**
+ * Price the run's tickets: every stage of the project at {@link PRICE_CENTS}, with the first at
+ * `firstCents`.
+ */
+async function priceFixtureStages(firstCents = PRICE_CENTS): Promise<void> {
+	await repriceStages(`
+		update projects.project_stages s set unit_price_cents = case
+			when s.sort_order = (select min(x.sort_order) from projects.project_stages x
+				where x.project_id = s.project_id) then ${firstCents} else ${PRICE_CENTS} end
+		from projects.projects p where p.id = s.project_id and p.slug = '${PROJECT}';`);
+}
+
+/** The statements that put every stage's price back as the run found it. */
+async function stagePriceRestore(): Promise<string> {
+	const lines = await sql(`
+		select 'update projects.project_stages set unit_price_cents = ' ||
+			coalesce(s.unit_price_cents::text, 'null') || ' where id = ''' || s.id || ''';'
 		from projects.project_stages s join projects.projects p on p.id = s.project_id
 		where p.slug = '${PROJECT}';`);
-	await sql(`
-		update projects.project_stages s set low_price_cents = ${PRICE_CENTS},
-			high_price_cents = case when s.sort_order = (select min(x.sort_order) from projects.project_stages x
-				where x.project_id = s.project_id) then ${SHORT_PRICE_CENTS} else s.high_price_cents end
-		from projects.projects p where p.id = s.project_id and p.slug = '${PROJECT}';`);
-	return before.join("\n");
+	return lines.join("\n");
 }
 
 /** Each of the ticket's escrows as `status:stage slug`, in stage order. */
@@ -613,11 +621,10 @@ function forwardWebhooks(since: number): { stop: () => Promise<number> } {
 
 test({
 	name: "Ticket funding: the basket by wallet, prepaid stages, Buy now by card, and the refusals",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const since = Math.floor(Date.now() / 1000) - 5;
-		const restoreTiers = await priceFixtureTiers();
+		const restorePrices = await stagePriceRestore();
+		await priceFixtureStages();
 		const browser = await launch();
 		let forwarded = 0;
 		try {
@@ -627,12 +634,12 @@ test({
 						`select name from projects.project_stages s join projects.projects p on p.id = s.project_id
 					where p.slug = '${PROJECT}' order by s.sort_order;`,
 					),
-					insertTicket("A", "low"),
-					insertTicket("B", "low"),
-					insertTicket("card 3DS", "low"),
-					insertTicket("card", "low"),
-					insertTicket("short", "high"),
-					insertTicket("prepaid only", "low"),
+					insertTicket("A"),
+					insertTicket("B"),
+					insertTicket("card 3DS"),
+					insertTicket("card"),
+					insertTicket("short"),
+					insertTicket("prepaid only"),
 				]);
 			assertEquals(stages.length, 3, "Helia wallet redesign runs through three stages");
 			const [first, second, third] = stages;
@@ -837,6 +844,7 @@ test({
 				page,
 				async () => {
 					const before = await vaultCents();
+					await priceFixtureStages(SHORT_PRICE_CENTS);
 					await openTicket(page, slugShort, /^Fund US\$20,000\.00 /);
 					const short = async () => {
 						if (await buyNow(page).isVisible().catch(() => false)) return;
@@ -851,6 +859,7 @@ test({
 					await shoot(page, "d1-wallet-short", short);
 					await buyNow(page).getByRole("button", { name: "Cancel", exact: true }).click();
 					await buyNowClosed(page);
+					await priceFixtureStages();
 
 					// One later stage prepaid alone: Buy now then marks it and offers only the other two.
 					await openTicket(page, slugE, /^Fund US\$500\.00 /);
@@ -905,7 +914,7 @@ test({
 			await client.context.close();
 		} finally {
 			await browser.close();
-			await sql(restoreTiers);
+			await repriceStages(restorePrices);
 			console.log(`ticket-funding.spec: ${forwarded} Stripe events forwarded`);
 		}
 	},

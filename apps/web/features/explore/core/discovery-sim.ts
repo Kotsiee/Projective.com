@@ -13,7 +13,7 @@ import {
  * the same channel as `pj.dev.landing` (`features/projects/core/landing-sim.ts`) — and the route
  * forwards it only under `IS_DEV`, where `ExploreBackendService.home` gates it again on `DENO_ENV`.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`.
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test.
  */
 
 // #region Contract

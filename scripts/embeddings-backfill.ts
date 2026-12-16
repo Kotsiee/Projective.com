@@ -1,5 +1,5 @@
 /**
- * `deno task embeddings:backfill [--dry-run] [--force]` — store a voyage-4 vector for every PUBLIC
+ * `npm run embeddings:backfill -- [--dry-run] [--force]` — store a voyage-4 vector for every PUBLIC
  * discovery item: listings (services · products), articles, public projects and listed profiles
  * (Decision #179).
  *
@@ -13,12 +13,11 @@
  *              service-role key is set, to say what a real run would skip).
  *   --force    re-embeds every public item, changed or not.
  *
- * `deno task db:reset` leaves every vector empty; run this after it. The run is the same whatever
+ * `npm run db:reset` leaves every vector empty; run this after it. The run is the same whatever
  * EMBEDDINGS_ENABLED says — that flag decides whether discovery READS the vectors.
  *
- * Runs the same under `npm run embeddings:backfill` (Node.js, tsx). What it may touch, as the deno
- * task grants: it reads `.env.local`, `.env` and the environment, and calls the database's API and
- * Voyage.
+ * What it may touch: it reads `.env.local`, `.env` and the environment, and calls the database's
+ * API and Voyage.
  */
 import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";

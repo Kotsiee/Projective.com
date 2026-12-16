@@ -458,7 +458,7 @@ line, with no actor.
 `SECURITY DEFINER`, `search_path = ''`. `EXECUTE` to `service_role` only (revoked from `PUBLIC`,
 `anon` and `authenticated`). Scheduled as `scheduling-expire-discovery-calls` at minutes 1, 16, 31
 and 46 (`00005060`): the seed registers that row by this function's name, so it registers itself on
-the first reset after the function exists. `deno task cron:run scheduling-expire-discovery-calls`
+the first reset after the function exists. `npm run cron:run scheduling-expire-discovery-calls`
 runs it by hand. Probe: `supabase/probes/discovery_call_expiry.sql`.
 
 ## 7c. The discovery-call doors (`00001510` §7b; audit S-10, Decision #343, ruling C3)
@@ -1287,7 +1287,7 @@ reminder and free/busy answer.
 Returns how many rounds it closed; a second run returns 0. Every argument has a default, because the
 job calls it bare. `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` revoked from `PUBLIC` · `anon` ·
 `authenticated` and granted to `service_role` (`00002510`), so pg_cron runs it as the owner and
-`deno task cron:run scheduling-settle-votes` through `ops.run_job`. Probe:
+`npm run cron:run scheduling-settle-votes` through `ops.run_job`. Probe:
 `supabase/probes/settle_votes.sql`, whose contract fixtures `coordination.contract.test.ts` also
 settles with `settleVote`.
 

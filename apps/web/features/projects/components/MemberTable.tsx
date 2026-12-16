@@ -184,7 +184,7 @@ function sortOf(props: SortProps): Pick<SortProps, "sortKey" | "sortDir" | "onSo
 export interface MembersTableProps extends SortProps {
 	members: ProjectMemberRow[];
 	context: MemberContext;
-	showWorkload: boolean;
+	showTickets: boolean;
 	renderActions: (member: ProjectMemberRow) => VNode | null;
 	/** The member's open stage invitations, one line, beside the stages they hold. */
 	renderPending?: (member: ProjectMemberRow) => VNode | null;
@@ -211,7 +211,7 @@ export function MembersTable(props: MembersTableProps): JSX.Element {
 					<SortHeader label="Member" col="name" {...sortOf(props)} />
 					<SortHeader label="Role" col="role" {...sortOf(props)} />
 					{part && <th scope="col">{part}</th>}
-					{props.showWorkload && <SortHeader label="Workload" col="tickets" {...sortOf(props)} />}
+					{props.showTickets && <SortHeader label="Tickets" col="tickets" {...sortOf(props)} />}
 					<SortHeader label="Joined" col="joined" class="mem-col--date" {...sortOf(props)} />
 					<ActionsHead />
 				</>
@@ -248,7 +248,7 @@ export function MembersTable(props: MembersTableProps): JSX.Element {
 								)}
 						</td>
 					)}
-					{props.showWorkload && (
+					{props.showTickets && (
 						<td>
 							<span class="mem-stat" data-has={m.openTickets > 0 ? "true" : undefined}>
 								{m.ticketsLabel}

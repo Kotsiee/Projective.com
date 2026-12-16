@@ -4,12 +4,10 @@ import {
 	type BoardPage,
 	type BoardStageRef,
 	type BoardView,
-	type BoardWorkloadReport,
 	buildBoardColumns,
 	engagementArchetype,
 	type FileItem,
 	formatTicketMoney,
-	HELD_TICKET_STATUSES,
 	isTaskProject,
 	isWorkStatus,
 	type PinCandidate,
@@ -17,12 +15,10 @@ import {
 	type ProjectParty,
 	type StageAssignmentMode,
 	type StageChannel,
-	stageCostCents,
 	stageDisplayFromTickets,
 	type SubmissionTreeNode,
 	type TicketHistoryEntry,
 	type TicketHistoryKind,
-	type TicketIntensity,
 	type TicketPaymentEntry,
 	type TicketPriority,
 	type TicketStageRef,
@@ -30,7 +26,6 @@ import {
 	type TicketSubmissionFiles,
 	type TicketTask,
 	ticketTotalCents,
-	workloadIntensity,
 } from "@projective/types/projects";
 import { messageAttachmentFacets } from "@projective/types/files";
 import {
@@ -63,7 +58,6 @@ import {
 	holdMinorFor,
 	rollupFundingState,
 } from "../finance/funding-state.ts";
-import { CLIENT_STAGE_TERMS, type StageTerms } from "./stage-terms.ts";
 
 /**
  * The stub path's `deriveFundingState`, read off the card's own facts: the corpus has no
@@ -191,13 +185,6 @@ const TITLES = [
 	"Marketing email template",
 ];
 const PRIORITIES: readonly TicketPriority[] = ["low", "normal", "normal", "high", "urgent"];
-const INTENSITIES: readonly TicketIntensity[] = [
-	"standard",
-	"standard",
-	"low",
-	"standard",
-	"high",
-];
 
 /** Stage briefs — one line of real intent each, so the pipeline card's truncation has something to cut. */
 const STAGE_BRIEFS = [
@@ -257,7 +244,7 @@ function stageEconomics(stage: StageChannel): {
 	unitPriceCents: number | null;
 	description: string;
 	assignmentMode: StageAssignmentMode;
-	maxConcurrentIntensity: number | null;
+	createCategory: CreateCategory | null;
 } {
 	const h = hash(`${stage.id}:econ`);
 	return {
@@ -265,37 +252,11 @@ function stageEconomics(stage: StageChannel): {
 		unitPriceCents: h % 8 === 3 ? null : (12 + (h % 14)) * 2500,
 		description: STAGE_BRIEFS[stage.order % STAGE_BRIEFS.length],
 		assignmentMode: ASSIGNMENT_MODES[h % ASSIGNMENT_MODES.length],
-		maxConcurrentIntensity: h % 3 === 0 ? null : 2 + (h % 3),
+		createCategory: CREATE_CATEGORIES[stage.order % CREATE_CATEGORIES.length],
 	};
 }
-
-const TIERED_SERVICE_SLUGS: ReadonlySet<string> = new Set(["prj-xmvjo9wga8"]);
-
-const LOCKED_INTENSITIES: readonly TicketIntensity[] = ["standard", "high", "standard", "low"];
 
 const CREATE_CATEGORIES: readonly (CreateCategory | null)[] = ["advise", "create", "create", "test", null];
-
-function fixtureStageTerms(detail: ProjectDetail, stage: StageChannel): StageTerms {
-	const createCategory = CREATE_CATEGORIES[stage.order % CREATE_CATEGORIES.length];
-	if (detail.kind !== "service" || detail.format !== "pipeline") {
-		return { ...CLIENT_STAGE_TERMS, createCategory };
-	}
-	if (TIERED_SERVICE_SLUGS.has(detail.slug)) {
-		const unit = stageEconomics(stage).unitPriceCents;
-		return {
-			...CLIENT_STAGE_TERMS,
-			highPriceCents: stage.order === 1 && unit !== null ? Math.round(unit * 1.8) : null,
-			createCategory,
-		};
-	}
-	return {
-		defaultIntensity: LOCKED_INTENSITIES[stage.order % LOCKED_INTENSITIES.length],
-		intensityLocked: true,
-		lowPriceCents: null,
-		highPriceCents: null,
-		createCategory,
-	};
-}
 
 /** One stage's scheduled window, in the shape {@link BoardStageRef} carries. */
 interface StageWindow {
@@ -407,10 +368,8 @@ function completeUpTo(
 /** The stages a ticket requires, from `startOrder` onward, capped — feeds the composer's pipeline. */
 function stageRefs(
 	stages: StageChannel[],
-	terms: ReadonlyMap<string, StageTerms>,
 	startOrder: number,
 	count: number,
-	intensity: TicketIntensity,
 	seed: number,
 	ticketId: string,
 ): TicketStageRef[] {
@@ -418,8 +377,6 @@ function stageRefs(
 	const chosen = slice.length > 0 ? slice : stages.slice(0, 1);
 	return chosen.map((s, i) => {
 		const econ = stageEconomics(s);
-		const term = terms.get(s.id) ?? CLIENT_STAGE_TERMS;
-		const own = term.intensityLocked ? term.defaultIntensity : intensity;
 		// A middle stage occasionally runs alongside the one before it, so the composer's execution
 		// bands (and the detail modal's "at the same time" line) have a real case to render.
 		const parallel = i > 0 && hash(`${ticketId}:${s.id}:par`) % 5 === 0;
@@ -430,11 +387,9 @@ function stageRefs(
 			status: s.status,
 			required: true,
 			brief: econ.description,
-			intensity: own,
 			tasks: taskList(seed + i, 2 + ((seed >>> (i + 1)) % 2), 0, `${ticketId}-s${i}`),
 			parallel,
-			costCents: stageCostCents(econ.unitPriceCents, own, term),
-			unitPriceCents: econ.unitPriceCents,
+			costCents: econ.unitPriceCents,
 		};
 	});
 }
@@ -506,7 +461,6 @@ function makeHistory(
 	seed: number,
 	status: TicketStatus,
 	assignee: ProjectParty | null,
-	intensity: TicketIntensity,
 	client: ProjectParty,
 	/** The first submission unit's tree path, so the submission entry can be followed to it. */
 	submissionPath: string[],
@@ -520,16 +474,6 @@ function makeHistory(
 	}[] = [
 		{ kind: "created", summary: "created this ticket", detail: null, actor: client },
 	];
-	if (intensity !== "standard") {
-		steps.push({
-			kind: "intensity",
-			summary: `set the intensity to ${intensity === "high" ? "High" : "Low"}`,
-			detail: intensity === "high"
-				? "Doubles the stage rate and the capacity it consumes."
-				: "Halves the stage rate and the capacity it consumes.",
-			actor: client,
-		});
-	}
 	if (assignee) {
 		steps.push({ kind: "assigned", summary: `claimed this ticket`, detail: null, actor: assignee });
 	}
@@ -672,16 +616,14 @@ function firstUnitPath(tree: SubmissionTreeNode[]): string[] {
  * The ticket's escrow movements. Derived from the lifecycle it has actually been through, so the
  * Finances tab's audit history and the card's status can never tell different stories: nothing is
  * held before a claim, the seller's commission is cut at each stage's release by the SSOT's
- * `stageFeeFor` (a new client's brackets, its position moving on with every release — Decision #764),
- * and an off-standard intensity leaves the adjustment that re-priced the hold. The client reads each hold
- * whole, with the service fee that stays with Projective as its own row; the seller reads the price held
- * for them and no service fee.
+ * `stageFeeFor` (a new client's brackets, its position moving on with every release — Decision #764).
+ * The client reads each hold whole, with the service fee that stays with Projective as its own row; the
+ * seller reads the price held for them and no service fee.
  */
 function makePayments(
 	id: string,
 	seed: number,
 	status: TicketStatus,
-	intensity: TicketIntensity,
 	assignee: ProjectParty | null,
 	client: ProjectParty,
 	stages: TicketStageRef[],
@@ -701,16 +643,6 @@ function makePayments(
 			label: `Escrow held · ${s.name}`,
 			amountCents: side === "payer" ? buyerTotalFor(s.costCents, "USD") : s.costCents,
 			stageId: s.stageId,
-			party: client,
-		});
-	}
-	if (intensity !== "standard" && stages.length > 0) {
-		rows.push({
-			kind: "adjustment",
-			state: "settled",
-			label: `Re-priced at ${intensity === "high" ? "High" : "Low"} intensity`,
-			amountCents: 0,
-			stageId: stages[0].stageId,
 			party: client,
 		});
 	}
@@ -791,32 +723,10 @@ interface CardSeed {
 	seed: number;
 	sortOrder: number;
 	stages: TicketStageRef[];
-	intensity: TicketIntensity;
 	client: ProjectParty;
 	/** The client-side member accountable for it; `null` on a personally-owned engagement. */
 	owner: ProjectParty | null;
-	frozen?: boolean;
 	revision?: boolean;
-}
-
-/**
- * The frozen fixture card's open workload report (PM-WP5a): its window ends 30 hours out, and its
- * viewer flags are stamped per viewer by the stub board read (`withStubWorkloadFlags`), as the live
- * read stamps them from the database.
- */
-function fixtureWorkloadReport(seed: number, workload: number): BoardWorkloadReport {
-	const hex = (seed >>> 0).toString(16).padStart(12, "0").slice(-12);
-	return {
-		reportId: `00000000-0000-4000-8000-${hex}`,
-		status: "open",
-		hiddenUntil: new Date(Date.now() + 30 * 3_600_000).toISOString(),
-		claimedIntensity: workload > 0 ? workload : null,
-		reportedIntensity: workload > 0 ? Math.min(99.99, workload + 1) : null,
-		reason: "The brief asks for two rounds of research the W_i does not count.",
-		resolvedAt: null,
-		viewerIsReporter: false,
-		viewerCanAnswer: false,
-	};
 }
 
 /** A ticket's funding scope plus, for `per_stage`, the stages the client has paid for. */
@@ -907,15 +817,9 @@ function makeCard(c: CardSeed, side: FundingReader["side"]): BoardCard {
 		? new Date(updatedAt - (3 + (c.seed % 10)) * DAY).toISOString()
 		: new Date(NOW - (1 + (c.seed % 14)) * DAY).toISOString();
 
-	// Money and capacity are SUMMED from the stages, never invented for the card — the same rule the
-	// composer's footer follows, so a card and the modal that opens it can never quote different totals.
+	// Money is SUMMED from the stages, never invented for the card — the same rule the composer's footer
+	// follows, so a card and the modal that opens it can never quote different totals.
 	const budgetCents = ticketTotalCents(c.stages);
-	const workload = Math.round(
-		c.stages.reduce(
-			(sum, s) => sum + workloadIntensity(s.intensity),
-			0,
-		) * 100,
-	) / 100;
 
 	// Three tickets in five carry a date; one of those is already past, so the overdue tone is
 	// reachable. A claimed ticket's date sits a little further out, so its span has a width.
@@ -955,7 +859,6 @@ function makeCard(c: CardSeed, side: FundingReader["side"]): BoardCard {
 		c.seed,
 		c.status,
 		c.assignee,
-		c.intensity,
 		c.client,
 		firstUnitPath(submissions.tree),
 	);
@@ -989,16 +892,12 @@ function makeCard(c: CardSeed, side: FundingReader["side"]): BoardCard {
 			paidStageIds: funding.paidStageIds,
 		}, side),
 		priority: PRIORITIES[c.seed % PRIORITIES.length],
-		intensity: c.intensity,
-		workload,
 		dueDate: dated ? new Date(dueMs).toISOString() : null,
 		dueLabel: dated ? fmtDateTime(dueMs).split(" · ")[0] : null,
 		budgetCents,
 		budgetLabel: budgetCents === null ? null : formatTicketMoney(budgetCents, "USD"),
 		currency: "USD",
 		activity,
-		frozen: !!c.frozen,
-		workloadReport: c.frozen ? fixtureWorkloadReport(c.seed, workload) : null,
 		commentCount: (c.seed >>> 4) % 6,
 		attachmentCount,
 		checklistDone,
@@ -1019,7 +918,6 @@ function makeCard(c: CardSeed, side: FundingReader["side"]): BoardCard {
 			c.id,
 			c.seed,
 			c.status,
-			c.intensity,
 			c.assignee,
 			c.client,
 			c.stages,
@@ -1069,15 +967,12 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 		clientSeats.length === 0 || h % 4 === 0 ? null : clientSeats[h % clientSeats.length];
 	let n = 0;
 	const nextId = () => `${detail.slug}-t${++n}`;
-	const intensityOf = (h: number): TicketIntensity => INTENSITIES[h % INTENSITIES.length];
-	const terms = new Map(stages.map((s) => [s.id, fixtureStageTerms(detail, s)]));
 
 	// 1) Project backlog pool (the New bookend) — some are title-only drafts (the purchasing gate demo).
 	const backlogCount = 3 + (seed % 3);
 	for (let i = 0; i < backlogCount; i++) {
 		const h = hash(`${detail.slug}:new:${i}`);
 		const id = nextId();
-		const intensity = intensityOf(h);
 		add({
 			id,
 			title: TITLES[h % TITLES.length],
@@ -1087,34 +982,11 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			hasDesc: i % 3 !== 0,
 			seed: h,
 			sortOrder: i,
-			intensity,
 			client,
 			owner: ownerOf(h),
-			stages: stageRefs(stages, terms, 0, 1 + (h % 3), intensity, h, id),
+			stages: stageRefs(stages, 0, 1 + (h % 3), h, id),
 		});
 	}
-	// A frozen (reported_hidden) workload-report card, resting in New.
-	{
-		const h = hash(`${detail.slug}:frozen`);
-		const id = nextId();
-		add({
-			id,
-			title: TITLES[(h + 5) % TITLES.length],
-			stageId: null,
-			status: "reported_hidden",
-			// A suspended ticket keeps its assignee and its held escrow (Decision #290).
-			assignee: pick(h),
-			hasDesc: true,
-			seed: h,
-			sortOrder: backlogCount,
-			intensity: "high",
-			client,
-			owner: ownerOf(h),
-			stages: stageRefs(stages, terms, 0, 1, "high", h, id),
-			frozen: true,
-		});
-	}
-
 	// 2) Per-stage tickets.
 	for (const stage of stages) {
 		const span = 1 + (hash(`${detail.slug}:${stage.id}:span`) % 2);
@@ -1124,7 +996,6 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			for (let i = 0; i < c; i++) {
 				const h = hash(`${detail.slug}:${stage.id}:d${i}`);
 				const id = nextId();
-				const intensity = intensityOf(h);
 				add({
 					id,
 					title: TITLES[h % TITLES.length],
@@ -1134,10 +1005,9 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 					hasDesc: true,
 					seed: h,
 					sortOrder: i,
-					intensity,
 					client,
 					owner: ownerOf(h),
-					stages: stageRefs(stages, terms, stage.order, span, intensity, h, id),
+					stages: stageRefs(stages, stage.order, span, h, id),
 				});
 			}
 			continue;
@@ -1151,7 +1021,6 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			const status = statuses[i % statuses.length];
 			const assigned = status !== "todo";
 			const id = nextId();
-			const intensity = intensityOf(h);
 			add({
 				id,
 				title: TITLES[h % TITLES.length],
@@ -1161,10 +1030,9 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 				hasDesc: true,
 				seed: h,
 				sortOrder: i,
-				intensity,
 				client,
 				owner: ownerOf(h),
-				stages: stageRefs(stages, terms, stage.order, span, intensity, h, id),
+				stages: stageRefs(stages, stage.order, span, h, id),
 				revision: status === "in_review" && h % 4 === 0,
 			});
 		}
@@ -1176,7 +1044,6 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 		for (let i = 0; i < 2; i++) {
 			const h = hash(`${detail.slug}:done:${i}`);
 			const id = nextId();
-			const intensity = intensityOf(h);
 			add({
 				id,
 				title: TITLES[(h + 2) % TITLES.length],
@@ -1186,10 +1053,9 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 				hasDesc: true,
 				seed: h,
 				sortOrder: i,
-				intensity,
 				client,
 				owner: ownerOf(h),
-				stages: stageRefs(stages, terms, last.order, 1, intensity, h, id),
+				stages: stageRefs(stages, last.order, 1, h, id),
 			});
 		}
 	}
@@ -1229,14 +1095,15 @@ function boardTitle(detail: ProjectDetail, kind: "project" | "stage"): string {
 function corpusCards(detail: ProjectDetail): BoardCard[] {
 	const cards = buildCards(detail);
 	if (!isTaskProject(detail.format, detail.structure)) return cards;
-	const staged = cards.filter((card) => card.stageId !== null && !card.frozen);
+	const staged = cards.filter((card) => card.stageId !== null);
 	const kept = staged.find((card) => card.claimed) ?? staged[0] ?? cards[0];
 	return kept ? [kept] : [];
 }
 
 /**
  * A fixture stage's pin candidates (Decision #547): its roster, each under a stable stub user id
- * (`fx-<handle>`), with the $W_i$ they hold on the stage. The live read lists live seats the same way.
+ * (`fx-<handle>`), with how many tickets they hold on the stage. The live read lists live seats the same
+ * way.
  */
 function fixturePinCandidates(
 	stageId: string,
@@ -1246,12 +1113,10 @@ function fixturePinCandidates(
 	return members.map((party, i) => ({
 		userId: `fx-${party.handle ?? i}`,
 		party,
-		load: cards
-			.filter((c) =>
-				c.stageId === stageId && c.assignee?.name === party.name &&
-				HELD_TICKET_STATUSES.has(c.status)
-			)
-			.reduce((sum, c) => sum + c.workload, 0),
+		load:
+			cards.filter((c) =>
+				c.stageId === stageId && c.assignee?.name === party.name && isWorkStatus(c.status)
+			).length,
 	}));
 }
 
@@ -1330,9 +1195,8 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 			),
 			fundingAsk: fundingAskOf(visible.filter((c) => c.stageId === s.id)),
 			assignmentMode: econ.assignmentMode,
-			maxConcurrentIntensity: econ.maxConcurrentIntensity,
 			chainReaction: true,
-			...fixtureStageTerms(detail, s),
+			createCategory: econ.createCategory,
 			startAt: window.startAt,
 			endAt: window.endAt,
 			dependsOnStageId: window.dependsOnStageId,

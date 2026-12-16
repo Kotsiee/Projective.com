@@ -10,7 +10,7 @@
 -- Every expected refusal is asserted: a write that SUCCEEDS where it must be refused raises
 -- `FAIL …` and aborts the run (non-zero exit under ON_ERROR_STOP). A clean run prints only PASS
 -- notices. Each check sits between a SAVEPOINT and a ROLLBACK TO, so running WITHOUT ON_ERROR_STOP
--- reports every failing check rather than the first. Fixtures come from the seed (deno task db:reset).
+-- reports every failing check rather than the first. Fixtures come from the seed (npm run db:reset).
 -- =============================================================================================
 
 BEGIN;
@@ -37,7 +37,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL fixtures: need three reconciling wallets, found %', COALESCE(pg_catalog.cardinality(v_ids), 0);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.transactions WHERE wallet_id = v_ids[1]) THEN
-        RAISE EXCEPTION 'FAIL fixtures: no wallet with ledger rows (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no wallet with ledger rows (run npm run db:reset)';
     END IF;
     PERFORM pg_catalog.set_config('probe.wallet_a', v_ids[1]::text, true);
     PERFORM pg_catalog.set_config('probe.wallet_b', v_ids[2]::text, true);

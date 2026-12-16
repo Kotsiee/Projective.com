@@ -13,7 +13,7 @@ import type {
 	WorkspaceKind,
 	WorkspaceStatus,
 } from "@projective/types/workspace";
-import { FIND_PROJECTS_HREF, formatWi, projectHref } from "./projects-model.ts";
+import { FIND_PROJECTS_HREF, projectHref, ticketsInHand } from "./projects-model.ts";
 import {
 	PROJECTS_ACTIVE,
 	PROJECTS_COMMISSIONED,
@@ -32,7 +32,7 @@ import {
  * Finance holder, a sort that never ranks a missing date or value above a real one, one CTA per empty
  * view, Open board only where a board exists — are unit-tested here (`entity-projects-model.test.ts`).
  *
- * CSS-free and DOM-free (no `@projective/ui` barrel), so `deno test`, the SSR slot resolvers and the
+ * CSS-free and DOM-free (no `@projective/ui` barrel), so a unit test, the SSR slot resolvers and the
  * islands all load it directly.
  */
 
@@ -333,11 +333,6 @@ export function stageProgress(
 	};
 }
 
-/** Σ Wᵢ in flight, as the table and the cards print it (`2.5 Wᵢ`), or `—` with nothing in flight. */
-export function workloadText(project: Pick<EntityProject, "wi">): string {
-	return project.wi > 0 ? `${formatWi(project.wi)} Wᵢ` : "—";
-}
-
 /**
  * Who is on the other side, in one line: a team's client; a business's providers — the first by name,
  * then how many more. `null` while nobody is seated, which a business's row says in words.
@@ -402,7 +397,7 @@ export interface PeekStage {
 	status: string;
 	/** Done — the row's marker reads it, never colour alone. */
 	done: boolean;
-	/** The row's facts, middot-separated: blocked, due, the Wᵢ on it against its cap, another's stage. */
+	/** The row's facts, middot-separated: blocked, due, the tickets in hand on it, another's stage. */
 	facts: MetaLineEntry[];
 	/** Escrow held for the stage, or `null` (money withheld, nothing held, or not this team's stage). */
 	held: MoneyView | null;
@@ -413,12 +408,10 @@ export interface PeekPerson {
 	handle: string;
 	name: string;
 	avatar: string;
-	/** `2.5 Wᵢ here`. */
+	/** `2 tickets here`. */
 	here: string;
-	/** `4/5 Wᵢ overall` — a team member's whole load against their cap, or `null` off the team. */
+	/** `5 tickets in hand overall`: a team member who also holds work elsewhere, or `null`. */
 	overall: string | null;
-	/** Over their own cap — said in words in {@link overall}, never colour alone. */
-	over: boolean;
 }
 
 /** The peek's body. */
@@ -430,6 +423,7 @@ export interface PeekModel {
 	meta: MetaLineEntry[];
 	progress: StageProgress;
 	stages: PeekStage[];
+	/** Whoever holds the most tickets here first. */
 	people: PeekPerson[];
 	/** What the people section says when nobody holds a live ticket. */
 	peopleEmpty: string;
@@ -439,18 +433,13 @@ export interface PeekModel {
 
 /** One person, as the peek reads them. */
 function peekPerson(person: EntityProjectPerson): PeekPerson {
-	const over = person.globalWi !== null && person.wiCap !== null && person.globalWi > person.wiCap;
+	const total = person.ticketsTotal;
 	return {
 		handle: person.handle,
 		name: person.name,
 		avatar: person.avatar,
-		here: `${formatWi(person.wi)} Wᵢ here`,
-		overall: person.globalWi !== null && person.wiCap !== null
-			? `${formatWi(person.globalWi)}/${formatWi(person.wiCap)} Wᵢ overall${
-				over ? " · over cap" : ""
-			}`
-			: null,
-		over,
+		here: `${person.tickets} ${person.tickets === 1 ? "ticket" : "tickets"} here`,
+		overall: total !== null && total > person.tickets ? `${ticketsInHand(total)} overall` : null,
 	};
 }
 
@@ -465,13 +454,8 @@ export function peekModel(
 		if (stage.blocked) facts.push("Blocked");
 		if (stage.dueLabel) facts.push({ text: `Due ${stage.dueLabel}`, tabular: true });
 		if (kind === "team" && !stage.ours) facts.push("Another provider's stage");
-		else if (stage.wi !== null && stage.wi > 0) {
-			facts.push({
-				text: stage.cap !== null
-					? `${formatWi(stage.wi)} Wᵢ · cap ${formatWi(stage.cap)} each`
-					: `${formatWi(stage.wi)} Wᵢ`,
-				tabular: true,
-			});
+		else if (stage.tickets !== null && stage.tickets > 0) {
+			facts.push({ text: ticketsInHand(stage.tickets), tabular: true });
 		}
 		return {
 			slug: stage.slug,
@@ -491,7 +475,9 @@ export function peekModel(
 		meta: projectMeta(project, kind),
 		progress: stageProgress(project),
 		stages,
-		people: project.assignees.map(peekPerson),
+		people: project.assignees
+			.toSorted((a, b) => b.tickets - a.tickets || a.name.localeCompare(b.name, "en-GB"))
+			.map(peekPerson),
 		peopleEmpty: kind === "team"
 			? "Nobody on the team holds a live ticket here yet."
 			: "Nobody holds a live ticket here yet.",
@@ -535,7 +521,7 @@ export function projectsEmpty(
 		return {
 			title: "No projects yet",
 			description:
-				`${name} isn't seated on a project yet. Send a proposal on an open brief; accepted work lands here with its stages and Wᵢ.`,
+				`${name} isn't seated on a project yet. Send a proposal on an open brief; accepted work lands here with its stages and tickets.`,
 			action: { kind: "link", label: "Browse open projects", href: FIND_PROJECTS_HREF },
 		};
 	}

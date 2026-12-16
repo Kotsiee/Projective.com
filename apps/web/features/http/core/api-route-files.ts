@@ -12,8 +12,8 @@ import type { MiddlewareModule, RouteLoader } from "@features/http/core/route-ta
 
 // #region Files
 
-// Vite rewrites `import.meta.glob` at build time; declare its lazy shape so a plain `deno check` (which
-// does not run the transform) still type-checks the calls (the same pattern as `utils/dev.ts`).
+// Vite rewrites `import.meta.glob` at build time; declare its lazy shape so `tsc` (which does not
+// run the transform) still type-checks the calls (the same pattern as `utils/dev.ts`).
 declare global {
 	interface ImportMeta {
 		/**

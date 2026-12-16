@@ -348,20 +348,12 @@ export type DevStageStart = "auto" | "open" | "waiting" | "opening_scheduled";
 export type DevTicketHistory = "auto" | "untouched" | "has_history";
 
 /**
- * A ticket's workload report (PM-WP5a, PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting),
- * forced on the ticket open in the board's view: `none` clears it; `open_as_reporter` suspends the
- * ticket under an open report the viewer filed (the countdown, work paused); `open_as_client` the same
- * report as the client's reviewers see it (the countdown and Raise W_i); `adjusted` and `lapsed` show
- * how a report ended. `auto` reads the server's `workloadReport`. Client-side only: the doors ask the
- * database (`projects.file_workload_report`, `projects.answer_workload_report`).
+ * Whether the viewer's claims are paused by overdue work (Decision #769), on every stage the board, the
+ * Timeline and the ticket view read: `on` withholds Claim and says why; `off` reads every stage as
+ * clear. `auto` reads the server's `claimPaused` (`projects.get_my_overdue_stage_ids`). Client-side
+ * only: a claim still goes to the database, which refuses one while overdue work waits on the stage.
  */
-export type DevWorkloadReport =
-	| "auto"
-	| "none"
-	| "open_as_reporter"
-	| "open_as_client"
-	| "adjusted"
-	| "lapsed";
+export type DevClaimPause = "auto" | "off" | "on";
 
 /**
  * A claimed ticket's due-date proposal (PM-WP6; Decision #596), forced on the ticket open in the
@@ -805,19 +797,26 @@ export type DevGroupSchedule = "auto" | "fixed_cohorts" | "rolling_templates";
 export type DevAvailabilityConflict = "auto" | "empty_horizon";
 
 /**
- * The listing workspace's Promote control (Decision #454): follow the server's answer, or draw it as
- * a seller with no slot, one whose plan has one free, one promoting from their Standing's earned slots or
- * with those spent for the quarter (Decision #764), one whose flight runs on this listing, or one whose live
- * flight runs on another listing. Client-only: a promote or stop still meets the real door, which refuses
- * what the plan and the Standing do not allow.
+ * The listing workspace's Promote control (Decisions #454, #764, #770): follow the server's answer, or draw
+ * it as a seller with no slot, one whose plan has one free, one who can also buy clicks or pay when it sells
+ * (`funded`), one promoting from their Standing's earned slots or with those spent for the quarter, one
+ * whose plan's next promotion is days off, one whose delivery record is too low, one whose listing was just
+ * promoted (`cooldown`), one whose flight on this listing is waiting, running or paused, or one whose flight
+ * runs on another listing. Client-only: a promote or stop still meets the real door.
  */
 export type DevPromotionState =
 	| "auto"
 	| "not_entitled"
 	| "available"
+	| "funded"
 	| "earned"
 	| "earned_used"
+	| "plan_wait"
+	| "quality"
+	| "cooldown"
+	| "queued"
 	| "live"
+	| "paused"
 	| "elsewhere";
 
 /**
@@ -935,16 +934,6 @@ export type DevProposalAllowance =
 	| "team_draft"
 	| "team_small";
 
-/**
- * The caller's own workload against their global cap (PROJECTS ST4) — the Workload Capacity Gauge and
- * the capacity line beside Claim. `auto` shows the real read; `normal` leaves room, `near` leaves less
- * than one standard ticket of room, and `at` fills the cap, so the over-cap copy shows before a click.
- * Client-side only: `projects.check_ticket_capacity` still refuses from the real load.
- *
- * Its own axis because Σ W_i is a server fact no control reaches without claiming real tickets.
- */
-export type DevWorkload = "auto" | "normal" | "near" | "at";
-
 /** The DOM event the Context Switcher dispatches whenever the active override changes. */
 export const DEV_SEAM_EVENT = "pj:devcontext";
 
@@ -1024,8 +1013,6 @@ export interface DevSeamState {
 	dataExport?: DevDataExport;
 	/** The simulated proposal allowance. Optional like `walletAurora`; absent reads as `auto`. */
 	proposalAllowance?: DevProposalAllowance;
-	/** The simulated workload. Optional like `walletAurora`; absent reads as `auto`. */
-	workload?: DevWorkload;
 	/** The simulated verification stamp. Optional like `walletAurora`; absent reads as `auto`. */
 	verificationStamp?: DevVerificationStamp;
 	/** The simulated trust signals. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1078,8 +1065,8 @@ export interface DevSeamState {
 	stageStart?: DevStageStart;
 	/** The forced Delete / Archive answer for every ticket (PM-WP4b). Optional; absent reads as `auto`. */
 	ticketHistory?: DevTicketHistory;
-	/** The forced workload report on the open ticket (PM-WP5a). Optional; absent reads as `auto`. */
-	workloadReport?: DevWorkloadReport;
+	/** The forced overdue claim pause (Decision #769). Optional; absent reads as `auto`. */
+	claimPause?: DevClaimPause;
 	/** The forced due-date proposal (PM-WP6). Optional; absent reads as `auto`. */
 	dueDateProposal?: DevDueDateProposal;
 	/** The simulated chat edit rules (PROJECTS CH1). Optional; absent reads as `auto`. */
@@ -1304,7 +1291,6 @@ const PROPOSAL_ALLOWANCES: readonly DevProposalAllowance[] = [
 	"team_draft",
 	"team_small",
 ];
-const WORKLOADS: readonly DevWorkload[] = ["auto", "normal", "near", "at"];
 const VERIFICATION_STAMPS: readonly DevVerificationStamp[] = [
 	"auto",
 	"none",
@@ -1372,14 +1358,7 @@ const DUE_DATE_PROPOSALS: readonly DevDueDateProposal[] = [
 	"proposed_by_viewer",
 	"proposed_to_viewer",
 ];
-const WORKLOAD_REPORTS: readonly DevWorkloadReport[] = [
-	"auto",
-	"none",
-	"open_as_reporter",
-	"open_as_client",
-	"adjusted",
-	"lapsed",
-];
+const CLAIM_PAUSES: readonly DevClaimPause[] = ["auto", "off", "on"];
 const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"auto",
 	"refundable",
@@ -1543,9 +1522,15 @@ const PROMOTION_STATES: readonly DevPromotionState[] = [
 	"auto",
 	"not_entitled",
 	"available",
+	"funded",
 	"earned",
 	"earned_used",
+	"plan_wait",
+	"quality",
+	"cooldown",
+	"queued",
 	"live",
+	"paused",
 	"elsewhere",
 ];
 const FILE_ACCESSES: readonly DevFileAccess[] = ["auto", "owner", "editor", "viewer", "signed-out"];
@@ -1607,7 +1592,6 @@ export function readDevSeam(): DevSeamState | null {
 		erasureCheck: coerce(ds.devErasureCheck, ERASURE_CHECKS, "auto"),
 		dataExport: coerce(ds.devDataExport, DATA_EXPORTS, "auto"),
 		proposalAllowance: coerce(ds.devProposalAllowance, PROPOSAL_ALLOWANCES, "auto"),
-		workload: coerce(ds.devWorkload, WORKLOADS, "auto"),
 		verificationStamp: coerce(ds.devVerificationStamp, VERIFICATION_STAMPS, "auto"),
 		trustAdornments: coerce(ds.devTrustAdornments, TRUST_ADORNMENTS, "auto"),
 		reliabilityHistory: coerce(ds.devReliabilityHistory, RELIABILITY_HISTORIES, "auto"),
@@ -1634,7 +1618,7 @@ export function readDevSeam(): DevSeamState | null {
 		fairExitWindow: coerce(ds.devFairExitWindow, FAIR_EXIT_WINDOWS, "auto"),
 		stageStart: coerce(ds.devStageStart, STAGE_STARTS, "auto"),
 		ticketHistory: coerce(ds.devTicketHistory, TICKET_HISTORIES, "auto"),
-		workloadReport: coerce(ds.devWorkloadReport, WORKLOAD_REPORTS, "auto"),
+		claimPause: coerce(ds.devClaimPause, CLAIM_PAUSES, "auto"),
 		dueDateProposal: coerce(ds.devDueDateProposal, DUE_DATE_PROPOSALS, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),
 		notifications: coerce(ds.devNotifications, NOTIFICATION_SIMS, "auto"),

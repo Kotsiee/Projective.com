@@ -15,7 +15,7 @@
  *     rows there are measured against {@link viewportScheme}, the same `buildScheme` call, in each
  *     state (its high-contrast states are the app's in-app overlay; Decision #298).
  *
- * Run it to print the table: `deno run --allow-read apps/web/features/landing/core/lp-contrast.ts`.
+ * Run it to print the table: `npx tsx apps/web/features/landing/core/lp-contrast.ts`.
  * `lp-theme.contrast.test.ts` fails any cell below its floor and any published cell that differs from
  * this output by more than 0.01.
  */

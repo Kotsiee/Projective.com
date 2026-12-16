@@ -9,26 +9,26 @@
 -- definitions spliced in). projects.move_ticket is SECURITY DEFINER, so RLS never sees its write, and
 -- its only guards were has_project_access and, for Done, can_review_project. So:
 --   • another freelancer on the project moved someone else's ticket under way to To do, New, Review,
---     Claimed, Cancelled or Hidden — Hidden being the workload-report suspension, after which the
---     real assignee could no longer touch their own work (Decision #290);
+--     Claimed or Cancelled, after which the real assignee could no longer touch their own work
+--     (Decision #290);
 --   • the client moved a ticket a freelancer was working (`in_progress`) to any column, any stage or
 --     Done, through move_ticket or a direct PATCH — the #94 drag lock lived only on the board;
 --   • a move into `claimed` restamps claimed_at, and projects.fn_release_expired_claims refunds an
 --     expired claim to the client in full. The client moved a ticket the freelancer had handed back
 --     for review to Claimed, and the sweep refunded the whole hold to the client: delivered work,
 --     paid nothing;
---   • the assignee moved their own ticket to New, Cancelled or Hidden, on either path.
+--   • the assignee moved their own ticket to New or Cancelled, on either path.
 -- PRODUCT_SPEC §Ticket Movement: the client's drag is locked while a freelancer is working the ticket
 -- (#94); §The Claim-and-Commit Protocol: a claimed ticket is soft-locked to its freelancer, who moves
 -- it into Doing; §Escrow Lifecycle: the escrow is committed at the Claim, never at a later move.
 --
 -- What is asserted: delivered work is not refunded through the claim sweep; another freelancer moves
 -- nothing; the client waits for the hand-back (#94) on both paths, and its plain save of a working
--- ticket still passes; no move enters Claimed, Cancelled or Hidden; the assignee moves its ticket
+-- ticket still passes; no move enters Claimed or Cancelled; the assignee moves its ticket
 -- between To do, In progress and In review, and nowhere else; after the hand-back the client moves it
 -- and confirms it Done; one person on both sides, the platform, and the client with an unclaimed
 -- ticket are not gated. A clean run prints only PASS notices; the first failed check raises `FAIL …`
--- and aborts the run. Fixtures are discovered from the seed (deno task db:reset); no ids are
+-- and aborts the run. Fixtures are discovered from the seed (npm run db:reset); no ids are
 -- hard-coded.
 -- =============================================================================================
 
@@ -80,7 +80,7 @@ BEGIN
             c.ticket, c.status, c.project, c.stage, c.next_stage, c.assignee, c.owner, c.escrow;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket under way, holding escrow for a non-reviewer freelancer, on a project with another open stage (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket under way, holding escrow for a non-reviewer freelancer, on a project with another open stage (npm run db:reset)';
 END $$;
 
 -- Another freelancer on the project, without review authority.
@@ -217,7 +217,7 @@ DO $$
 DECLARE
     s text;
 BEGIN
-    FOREACH s IN ARRAY ARRAY['todo', 'backlog', 'in_review', 'claimed', 'cancelled', 'reported_hidden', 'completed'] LOOP
+    FOREACH s IN ARRAY ARRAY['todo', 'backlog', 'in_review', 'claimed', 'cancelled', 'completed'] LOOP
         PERFORM pg_temp.refused('bystander', pg_temp.mv(s));
     END LOOP;
     PERFORM pg_temp.refused('bystander', pg_temp.mv('in_progress', current_setting('probe.next_stage')));
@@ -246,17 +246,16 @@ SELECT pg_temp.moves('owner', pg_temp.mv('in_progress', current_setting('probe.s
 ROLLBACK TO client_save;
 -- #endregion
 
--- #region 4. No move enters Claimed, Cancelled or Hidden — those are a claim's, a stage's, a report's
+-- #region 4. No move enters Claimed or Cancelled — those are a claim's and a stage's
 DO $$
 DECLARE
     s text;
 BEGIN
-    FOREACH s IN ARRAY ARRAY['claimed', 'cancelled', 'reported_hidden'] LOOP
+    FOREACH s IN ARRAY ARRAY['claimed', 'cancelled'] LOOP
         PERFORM pg_temp.refused('assignee', pg_temp.mv(s));
         PERFORM pg_temp.refused('owner', pg_temp.mv(s));
     END LOOP;
     PERFORM pg_temp.refused('assignee', pg_temp.patch('status = ''cancelled'''));
-    PERFORM pg_temp.refused('assignee', pg_temp.patch('status = ''reported_hidden'''));
 END $$;
 
 SAVEPOINT handed_back;
@@ -265,7 +264,7 @@ DO $$
 DECLARE
     s text;
 BEGIN
-    FOREACH s IN ARRAY ARRAY['claimed', 'cancelled', 'reported_hidden'] LOOP
+    FOREACH s IN ARRAY ARRAY['claimed', 'cancelled'] LOOP
         PERFORM pg_temp.refused('owner', pg_temp.mv(s));
     END LOOP;
     PERFORM pg_temp.refused('owner', pg_temp.patch('status = ''claimed'''));
@@ -319,14 +318,16 @@ SAVEPOINT ungated;
 SELECT set_config('request.jwt.claims', '', true);
 -- No ticket is born in work (FBP DB14): written Ready, then handed to the owner and started by UPDATE,
 -- which holds its escrow through the work gates as a claim does.
--- A ticket carries no price of its own (Decision #598): it costs its stage's own Low price, kept small
--- so no approval threshold is crossed.
-UPDATE projects.project_stages SET low_price_cents = 1000, intensity_locked = false
- WHERE id = current_setting('probe.stage')::uuid;
+-- A ticket carries no price of its own (Decision #598): it costs its stage's price, kept small so no
+-- approval threshold is crossed. Somebody is seated there, which locks the price, so triggers are lifted
+-- for this one write.
+SET LOCAL session_replication_role = replica;
+UPDATE projects.project_stages SET unit_price_cents = 1000 WHERE id = current_setting('probe.stage')::uuid;
+SET LOCAL session_replication_role = origin;
 INSERT INTO projects.tickets (project_id, current_stage_id, status, title, text_description, required_stages)
 VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid,
         'todo', 'probe own work', 'x',
-        jsonb_build_array(jsonb_build_object('stage_id', current_setting('probe.stage'), 'order', 0, 'intensity', 'low')))
+        jsonb_build_array(jsonb_build_object('stage_id', current_setting('probe.stage'), 'order', 0)))
 RETURNING set_config('probe.own_ticket', id::text, true) IS NOT NULL AS own_ticket;
 UPDATE projects.tickets SET current_assignee_id = current_setting('probe.owner')::uuid, status = 'in_progress'
  WHERE id = current_setting('probe.own_ticket')::uuid;

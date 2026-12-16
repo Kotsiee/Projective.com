@@ -564,7 +564,7 @@ Beyond basic media handling, WASM is integrated into the following platform-crit
 ### Architecture & Design Patterns
 
 **Bridge Pattern** The package uses a "Bridge" architecture where Rust handles the raw data buffers
-and Deno/TypeScript handles the signal-based state management.
+and TypeScript handles the signal-based state management.
 
 - **Islands Integration:** WASM modules are initialized once at the root layout and shared via a
   `WasmContext` or global signal to avoid redundant loading.

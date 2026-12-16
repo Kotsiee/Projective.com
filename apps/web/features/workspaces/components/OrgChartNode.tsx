@@ -37,8 +37,8 @@ export interface OrgChartNodeProps {
  *
  * Top row: the 36px avatar and the role in the section-header register (uppercase, `--text-2xs`) —
  * text, not a pill, since a role is what someone is rather than a state (§B.11). Middle: the name,
- * then `@handle` · title in the meta register. Foot: workload and stake as tabular figures. A manager
- * carries a fold toggle on the card's lower edge with the number of people below them.
+ * then `@handle` · title in the meta register. Foot: tickets in hand and stake as tabular figures. A
+ * manager carries a fold toggle on the card's lower edge with the number of people below them.
  *
  * The node is a `treeitem` of the chart's flat tree; the fold is a pointer shortcut for what Left and
  * Right do from the keyboard, so it is hidden from the accessibility tree and the item says

@@ -1,12 +1,13 @@
 /**
  * emit-catalogue.ts — `04_marketplace.sql` (service blueprints) and `05_catalogue.sql` (products,
  * articles, the seller listings over both, their galleries and skills, the reviews buyers left on
- * them, and the paid placements behind the "AD" disclosures).
+ * them, and the promotions behind the "Promoted" slots).
  *
  * Everything here comes from `./corpus.ts` — seed-only data, frozen once from the retired runtime
  * fixtures — plus `./reviews.ts`. The running app reads these rows back; it never sees the corpus.
  */
 
+import { promotionNicheOf } from "@projective/types/catalogue";
 import { plainTextToHtml } from "@projective/types/richtext";
 import {
 	ARTICLES,
@@ -57,28 +58,23 @@ const DELIVERY_MODEL_PRICING: Record<string, string> = {
 };
 
 /**
- * Refuse, at generate time, the intensity and session terms the catalogue door would refuse on save
- * (`catalogue.save_listing`): tier prices only on a tiered Pipeline, with Low ≤ Standard ≤ High
- * (Decision #417), and a session plan only on a fixed-count Session, one entry per sitting at most,
- * each within the 80 / 600-character limits (Decision #411).
+ * Refuse, at generate time, the terms the catalogue door would refuse on save
+ * (`catalogue.save_listing`): a stage's delivery time outside 1–90 whole days (Decision #769), and a
+ * session plan only on a fixed-count Session, one entry per sitting at most, each within the 80 /
+ * 600-character limits (Decision #411).
  */
 function assertServiceTerms(s: CorpusService): void {
-	if (s.tieredIntensity && s.model !== "pipeline") {
-		throw new Error(`catalogue: ${s.key} is tiered but only a Pipeline sells tiered intensity`);
-	}
 	for (const st of s.stages) {
-		const hasTier = st.lowPriceMinor !== undefined || st.highPriceMinor !== undefined;
-		if (hasTier && !s.tieredIntensity) {
-			throw new Error(
-				`catalogue: ${s.key} stage "${st.name}" prices tiers on a fixed-intensity service`,
-			);
+		const days = st.turnaroundDays;
+		if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 90)) {
+			throw new Error(`catalogue: ${s.key} stage "${st.name}" needs 1–90 whole days`);
 		}
-		if (
-			(st.lowPriceMinor !== undefined && st.lowPriceMinor > st.priceMinor) ||
-			(st.highPriceMinor !== undefined && st.highPriceMinor < st.priceMinor)
-		) {
-			throw new Error(`catalogue: ${s.key} stage "${st.name}" needs Low ≤ Standard ≤ High`);
-		}
+	}
+	const stated = s.stages.reduce((sum, st) => sum + (st.turnaroundDays ?? 0), 0);
+	if (stated > 0 && stated !== promisedDays(s)) {
+		throw new Error(
+			`catalogue: ${s.key} says "${s.delivery}" but its stages add up to ${stated} days`,
+		);
 	}
 	if (!s.sessionPlan?.length) return;
 	if (s.model !== "session" && s.model !== "group_session") {
@@ -100,11 +96,17 @@ function assertServiceTerms(s: CorpusService): void {
 	}
 }
 
-/** Where each sponsored listing's seeded flight runs: one Home rail slot and one results slot. */
-const PLACEMENT_SURFACE: Record<string, "explore_home" | "explore_results"> = {
-	"sv-brand-identity-sprint": "explore_home",
-	"pr-iconography-set": "explore_results",
-};
+/**
+ * The whole days a service's card promises ("10-day delivery" → 10, "2-week delivery" → 14); `null` for
+ * a session, which is booked rather than delivered.
+ */
+function promisedDays(s: CorpusService): number | null {
+	const m = /^(\d+)-(day|week) delivery$/.exec(s.delivery);
+	return m ? Number(m[1]) * (m[2] === "week" ? 7 : 1) : null;
+}
+
+/** The longest a promotion runs (`promo_flight_max_days`). */
+const FLIGHT_DAYS = 28;
 
 /**
  * The showcase a listing opens with: its own cover first, then other pictures by the SAME owner — the
@@ -181,20 +183,17 @@ export function emitMarketplace(world: World): string {
 					name: st.name,
 					description: st.description,
 					deliverables: st.deliverables,
-					turnaround: st.turnaround,
+					turnaroundDays: st.turnaroundDays,
 					priceCents: st.priceMinor,
 					skills: st.skills,
-					intensity: st.intensity,
-					lowPriceCents: st.lowPriceMinor,
-					highPriceCents: st.highPriceMinor,
 				})),
 			),
-			String(s.tieredIntensity ?? false),
 			jsonb(s.teamRoles),
 			arr(s.deliverables),
 			num(isSession ? s.sessionMinutes ?? null : null),
 			num(s.model === "session" ? s.sessionCount ?? 1 : null),
 			jsonb(s.sessionPlan ?? []),
+			num(s.model === "one_off" || s.model === "direct_deliverable" ? promisedDays(s) : null),
 			"true",
 			ago(90 - i * 3),
 		];
@@ -227,12 +226,12 @@ export function emitMarketplace(world: World): string {
 				"allow_continuous_enrollment",
 				"intake_fields",
 				"stage_template",
-				"allow_tiered_intensity",
 				"team_roles",
 				"deliverables",
 				"session_minutes",
 				"session_count",
 				"session_plan",
+				"turnaround_days",
 				"is_published",
 				"created_at",
 			],
@@ -589,15 +588,20 @@ export function emitCatalogue(world: World): string {
 	// Reviews are emitted with their anchors in 06_reviews.sql (emit-reviews.ts, Decision #487).
 
 	// #region Promoted placements
-	// One live plan-allocated flight per sponsored listing, as marketplace.promote_listing writes it
-	// (Decision #454): 7 days, charged nothing, at most one live per seller.
+	// One running plan-funded flight per sponsored listing, as marketplace.promote_listing writes it
+	// (Decisions #454, #770): ten clicks on search results, charged nothing, at most one per seller. None
+	// is on Explore Home, which shows promotions only once `promo_personal_enabled` is on.
 	const placementRows: string[][] = [];
 	const sellersWithFlight = new Set<string>();
-	const addPlacement = (key: string, handle: string, type: string, entityId: string) => {
-		const surface = PLACEMENT_SURFACE[key];
-		if (!surface) throw new Error(`seed: sponsored listing "${key}" has no PLACEMENT_SURFACE`);
+	const addPlacement = (
+		key: string,
+		handle: string,
+		type: "service" | "product",
+		entityId: string,
+		category: string,
+	) => {
 		if (sellersWithFlight.has(handle)) {
-			throw new Error(`seed: ${handle} would run two live placements (Decision #454 allows one)`);
+			throw new Error(`seed: ${handle} would run two promotions (a plan gives one at a time)`);
 		}
 		sellersWithFlight.add(handle);
 		const owner = ownerOf(world, handle);
@@ -606,18 +610,19 @@ export function emitCatalogue(world: World): string {
 			id(owner.accountUserId),
 			q(type),
 			id(entityId),
-			q(surface),
+			q("explore_results"),
+			q(promotionNicheOf(type, category)),
 			ago(2),
-			ahead(5),
+			ahead(FLIGHT_DAYS - 2),
 			"0",
 			"'GBP'",
 		]);
 	};
 	for (const s of SERVICES) {
-		if (s.sponsored) addPlacement(s.key, s.owner, "service", world.serviceId(s.key));
+		if (s.sponsored) addPlacement(s.key, s.owner, "service", world.serviceId(s.key), s.category);
 	}
 	for (const p of PRODUCTS) {
-		if (p.sponsored) addPlacement(p.key, p.owner, "product", world.productId(p.key));
+		if (p.sponsored) addPlacement(p.key, p.owner, "product", world.productId(p.key), p.category);
 	}
 
 	out.push(
@@ -629,6 +634,7 @@ export function emitCatalogue(world: World): string {
 				"entity_type",
 				"entity_id",
 				"surface",
+				"niche",
 				"starts_at",
 				"ends_at",
 				"spend_cents",

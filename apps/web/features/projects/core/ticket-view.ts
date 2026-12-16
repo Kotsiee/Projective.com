@@ -18,9 +18,7 @@ import {
 	executionBands,
 	formatTicketMoney,
 	isTaskProject,
-	stageCostCents,
 	ticketSpentCents,
-	workloadIntensity,
 } from "../types/projects-types.ts";
 
 /**
@@ -29,9 +27,8 @@ import {
  * through.
  *
  * No JSX and no DOM, so SSR, the board island and the modal itself derive identical answers. The
- * money side delegates entirely to the Zod SSOT ({@link ticketCostLines} / {@link stageCostCents}) —
- * a ticket's price is the sum of its stages at their chosen difficulty, and this file re-states none
- * of that arithmetic.
+ * money side delegates entirely to the Zod SSOT ({@link ticketCostLines}) — a ticket's price is the sum
+ * of its stages' prices, and this file re-states none of that arithmetic.
  */
 
 // #region The modal stack
@@ -692,7 +689,7 @@ export function ticketMetrics(
 // #endregion
 
 // #region Stage resolution (for the right panel, the Stages tab and the pipeline editor)
-/** A ticket stage joined to the live board stage, with its band, price and capacity resolved. */
+/** A ticket stage joined to the live board stage, with its band and price resolved. */
 export interface TicketStageView {
 	ref: TicketStageRef;
 	/** The engagement's own record of the stage; `null` when it has since been removed. */
@@ -703,22 +700,16 @@ export interface TicketStageView {
 	band: number;
 	/** Whether this stage opens its band (the numbered step) or continues one. */
 	opensBand: boolean;
-	/** Cost in minor units at the captured rate and the chosen difficulty; `null` when unpriced. */
+	/** What the stage costs this ticket, in minor units; `null` when unpriced. */
 	costCents: number | null;
-	/** The $W_i$ this stage consumes at the chosen multiplier. */
-	workload: number;
 }
 
 /**
  * Join a ticket's stage refs to the board's live stage records, in the ticket's own order, with
  * execution bands and money resolved.
  *
- * The ticket's captured facts (brief, intensity, tasks, base rate) always win; the live record
- * supplies only what the ticket never captured — the roster, the routing, the cap, the weight. Cost
- * is RE-DERIVED from the captured base rate rather than read off the stored figure, for the same
- * reason the Finances tab re-derives it: a surface that edits the intensity must re-price in the
- * same breath, and a stored total that lags the control the reader just moved is worse than no
- * total at all.
+ * The ticket's captured facts (brief, tasks, price) always win; the live record supplies only what the
+ * ticket never captured — the roster and the routing.
  */
 export function resolveTicketStages(
 	card: BoardCard,
@@ -732,23 +723,20 @@ export function resolveTicketStages(
 
 	return ordered.map((ref, i) => {
 		const band = bandOf.get(ref.stageId) ?? i;
-		const stage = byId.get(ref.stageId) ?? null;
-		const cost = stageCostCents(ref.unitPriceCents, ref.intensity, stage);
 		return {
 			ref,
-			stage,
+			stage: byId.get(ref.stageId) ?? null,
 			index: i,
 			band,
 			opensBand: i === 0 || (bandOf.get(ordered[i - 1].stageId) ?? i - 1) !== band,
-			costCents: cost ?? (ref.unitPriceCents === null ? ref.costCents : null),
-			workload: workloadIntensity(ref.intensity),
+			costCents: ref.costCents,
 		};
 	});
 }
 
 /**
  * A stage the ticket does not run through yet, as the inspector reads it: `ref` is the configuration
- * it would join with, priced and weighted like an included stage, with no place in the order
+ * it would join with, priced like an included stage, with no place in the order
  * (`index` and `band` are `-1`).
  */
 export function availableStageView(ref: TicketStageRef, stage: BoardStageRef): TicketStageView {
@@ -758,8 +746,7 @@ export function availableStageView(ref: TicketStageRef, stage: BoardStageRef): T
 		index: -1,
 		band: -1,
 		opensBand: true,
-		costCents: stageCostCents(ref.unitPriceCents, ref.intensity, stage),
-		workload: workloadIntensity(ref.intensity),
+		costCents: ref.costCents,
 	};
 }
 
@@ -781,13 +768,5 @@ export function activeStagesFor(card: BoardCard): TicketStageRef[] {
 		return bands.find((b) => b.some((s) => s.stageId === current.stageId)) ?? [current];
 	}
 	return [];
-}
-// #endregion
-
-// #region Labels
-/** `×0.75` — the price multiplier as ARITHMETIC, for the Finances tab. Never a badge label. */
-export function multiplierLabel(multiplier: number): string {
-	if (Number.isInteger(multiplier)) return `×${multiplier}`;
-	return `×${multiplier.toFixed(2).replace(/0+$/, "")}`;
 }
 // #endregion

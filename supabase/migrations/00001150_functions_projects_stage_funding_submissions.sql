@@ -1185,8 +1185,7 @@ AS $$
                -- NOT EXISTS below is what decides, the mirror only rules out held and finished money.
                AND projects.fn_payment_status_fundable(t.payment_status)
                AND t.archived_at IS NULL
-               AND t.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status,
-                                    'reported_hidden'::public.ticket_status)
+               AND t.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
                AND NOT EXISTS (
                    SELECT 1 FROM finance.escrows e
                     WHERE e.ticket_id = t.id AND e.revision_id IS NULL
@@ -1314,7 +1313,7 @@ BEGIN
     -- The gates on the whole ticket, in fund_ticket's order; each stage's own is fn_ticket_stage_fundable.
     v_ticket_block := CASE
         WHEN btrim(t.text_description) = '' THEN 'description'
-        WHEN t.ticket_status IN ('completed', 'cancelled', 'reported_hidden') THEN 'finished'
+        WHEN t.ticket_status IN ('completed', 'cancelled') THEN 'finished'
         WHEN t.funding_stage_id IS NULL THEN 'no_stage'
     END;
 
@@ -1480,8 +1479,7 @@ BEGIN
          WHERE tk.current_stage_id = p_stage_id
            AND projects.fn_payment_status_fundable(tk.payment_status)
            AND tk.archived_at IS NULL
-           AND tk.status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status,
-                                 'reported_hidden'::ticket_status)
+           AND tk.status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status)
            -- Holding nothing on it: a re-pooled ticket whose Fair Exit window still owns its old escrow
            -- is settled by that window first (Decision #594), never funded twice.
            AND NOT EXISTS (SELECT 1 FROM finance.escrows e
@@ -1651,7 +1649,7 @@ BEGIN
     IF btrim(t.text_description) = '' THEN
         RAISE EXCEPTION '"%" needs a description before it can be bought.', t.title USING ERRCODE = 'PU422';
     END IF;
-    IF t.ticket_status IN ('completed', 'cancelled', 'reported_hidden') THEN
+    IF t.ticket_status IN ('completed', 'cancelled') THEN
         RAISE EXCEPTION '"%" is finished, so there is nothing left to fund.', t.title USING ERRCODE = 'PC409';
     END IF;
     IF t.stage_id IS NULL THEN
@@ -2123,8 +2121,10 @@ $$;
 -- dispute on any of them refuses the exit (PD409, finance.fn_assert_no_open_dispute), as the release
 -- would. Returns what it did and the window's figures. The window settles the client's refund exactly; the
 -- freelancer's share can differ by a little when the same pair releases other work first, since that moves
--- where their commission starts (Decision #764). Internal: the caller holds the ticket's lock and has
--- checked who may end it.
+-- where their commission starts (Decision #764). Each window also records `past_due`, whether the work was
+-- overdue with nothing sent when it ended (projects.fn_ticket_overdue, Decision #767): the Reliability
+-- Index counts that as work dropped, and it moves no money. Internal: the caller holds the ticket's lock
+-- and has checked who may end it.
 CREATE OR REPLACE FUNCTION projects.fn_fair_exit_open_ticket(
     p_ticket_id uuid,
     p_stage_id uuid,
@@ -2144,6 +2144,7 @@ DECLARE
     v_quote jsonb;
     v_refunded bigint;
     v_count integer;
+    v_past_due boolean := projects.fn_ticket_overdue(p_ticket_id);
     e record;
 BEGIN
     SELECT f.floor_tier, f.basis INTO v_floor, v_basis FROM projects.fn_fair_exit_floor(p_ticket_id, p_stage_id) f;
@@ -2173,8 +2174,8 @@ BEGIN
     LOOP
         PERFORM finance.fn_assert_no_open_dispute(e.id);
         INSERT INTO projects.fair_exit_windows
-            (escrow_id, ticket_id, stage_id, exit_kind, chosen_tier, floor_tier, basis, tier, opened_by, ends_at)
-        VALUES (e.id, p_ticket_id, p_stage_id, p_kind, p_tier, v_floor, v_basis, v_tier, auth.uid(), v_ends);
+            (escrow_id, ticket_id, stage_id, exit_kind, chosen_tier, floor_tier, basis, tier, opened_by, ends_at, past_due)
+        VALUES (e.id, p_ticket_id, p_stage_id, p_kind, p_tier, v_floor, v_basis, v_tier, auth.uid(), v_ends, v_past_due);
         v_count := v_count + 1;
     END LOOP;
 
@@ -2362,8 +2363,6 @@ BEGIN
     SET status = 'cancelled'::stage_status
     WHERE id = p_stage_id;
 
-    -- A ticket suspended by a workload report is still assigned and was held (Decision #290): it
-    -- closes with its stage, and its report countdown with it.
     FOR t IN
         SELECT tk.id, tk.status
           FROM projects.tickets tk
@@ -2372,7 +2371,7 @@ BEGIN
          ORDER BY tk.id
            FOR UPDATE
     LOOP
-        UPDATE projects.tickets SET status = 'cancelled'::ticket_status, hidden_until = NULL WHERE id = t.id;
+        UPDATE projects.tickets SET status = 'cancelled'::ticket_status WHERE id = t.id;
         INSERT INTO projects.ticket_history
             (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
         VALUES
@@ -2548,14 +2547,14 @@ BEGIN
                             'ends_at', v_result->'ends_at'));
 
     IF p_then = 'cancel' THEN
-        UPDATE projects.tickets SET status = 'cancelled'::ticket_status, hidden_until = NULL WHERE id = tk.id;
+        UPDATE projects.tickets SET status = 'cancelled'::ticket_status WHERE id = tk.id;
     ELSIF p_then = 'archive' THEN
         -- A deletion or a stage's archive (PM-WP4b): cancelled, archived, its history kept; the window
         -- still settles its money when it closes.
         PERFORM projects.fn_archive_ticket(tk.id, v_actor,
             jsonb_build_object('reason', 'deleted', 'outcome', 'fair_exit', 'ends_at', v_result->'ends_at'));
     ELSE
-        UPDATE projects.tickets SET current_assignee_id = NULL, hidden_until = NULL WHERE id = tk.id;
+        UPDATE projects.tickets SET current_assignee_id = NULL WHERE id = tk.id;
     END IF;
 
     RETURN v_result || jsonb_build_object(
@@ -3341,7 +3340,7 @@ BEGIN
          ORDER BY tk.id
            FOR UPDATE
     LOOP
-        UPDATE projects.tickets SET status = 'cancelled'::ticket_status, hidden_until = NULL WHERE id = t.id;
+        UPDATE projects.tickets SET status = 'cancelled'::ticket_status WHERE id = t.id;
         INSERT INTO projects.ticket_history
             (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
         VALUES

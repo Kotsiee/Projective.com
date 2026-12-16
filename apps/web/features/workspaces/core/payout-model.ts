@@ -27,7 +27,7 @@ import {
  * (`finance.save_team_split`). Everything the screen decides — what the draft is, whether it differs
  * from what is saved, what a Save sends, what a refused Save re-reads, which sections render, which
  * templates the team's plan unlocks, what the drift notice offers and how the Preview ledger reads — is
- * decided here, so `deno test` pins it without a DOM.
+ * decided here, so a unit test pins it without a DOM.
  *
  * Percentages are basis points everywhere they are stored (1 bp = 0.01%); the one conversion between
  * the two is {@link percentToBp} / {@link bpToPercent}. Money is never computed here: the Preview's

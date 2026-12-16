@@ -1,6 +1,6 @@
 /**
- * `deno task budget:landing` — the landing pages' JavaScript budget (`flows/LANDING.md` §7) measured
- * on a production build: run `deno task build` first (`deno task build && deno task budget:landing`).
+ * `npm run budget:landing` — the landing pages' JavaScript budget (`flows/LANDING.md` §7) measured
+ * on a production build: run `npm run build` first (`npm run build && npm run budget:landing`).
  *
  * Reads Vite's client manifest (`apps/web/_fresh/client/.vite/manifest.json`, which the client build
  * writes and `vite.config.ts` `flattenManifestCss` rewrites), works out each landing page's initial
@@ -31,12 +31,10 @@
  * committed tree: a lazy landing chunk can move bytes into the shared baseline chunks), an
  * unresolvable merge base on `--repin`, or a bad argument.
  *
- * Runs under `npm run budget:landing` too (Node.js, tsx). What it may touch, as the deno task
- * grants: it reads the checkout, runs `git` only, and writes only the baseline pin
- * (`apps/web/features/landing/core/js-budget-baseline.json`, on `--repin`). Deno's and Node's
- * `CompressionStream` deflate with different libraries at the same default level, so Node's gzip
- * figures read about 1% smaller (one build's app baseline: 141.5 kB on Deno, 140.4 kB on Node, every
- * verdict the same). The pin is a Deno figure: read a call that close on Deno until RT11 re-pins.
+ * What it may touch: it reads the checkout, runs `git` only, and writes only the baseline pin
+ * (`apps/web/features/landing/core/js-budget-baseline.json`, on `--repin`). Every figure is Node's
+ * `CompressionStream` at its default level: another runtime deflates the same bytes about 1%
+ * differently, so compare raw bytes across runtimes, never gzip.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import process from "node:process";
@@ -67,12 +65,19 @@ import { isNotFound, readText, runCommand, writeText } from "./script-runtime.ts
 
 // #region Paths a re-pin needs committed
 /** What the build reads: a re-pin refuses while any of it has uncommitted changes. */
-const CLEAN_PATHS = ["apps", "packages", "vite.config.ts", "deno.json", "deno.lock"] as const;
+const CLEAN_PATHS = [
+	"apps",
+	"packages",
+	"vite.config.ts",
+	"tsconfig.json",
+	"package.json",
+	"package-lock.json",
+] as const;
 // #endregion
 
 // #region Usage
 /** `--help`: the options and the re-pin procedure (`flows/LANDING.md` §7, Decision #289). */
-const USAGE = `Usage: deno task budget:landing [--repin | --help]   (after \`deno task build\`)
+const USAGE = `Usage: npm run budget:landing -- [--repin | --help]   (after \`npm run build\`)
 
 Measures the landing pages' JavaScript on the production build and exits 1 over budget.
 
@@ -87,7 +92,7 @@ The app baseline (Decision #289, "Re-pin on each main merge"):
   - Main moved: after main is merged into the branch, the merge base changes; the baseline is then
     reported against the pin and never fails ("main moved, re-pin"). Main's growth is main's.
   - Re-pin after every main merge, in the merge itself or the commit right after it:
-        deno task build && deno task budget:landing --repin
+        npm run build && npm run budget:landing -- --repin
     then commit ${BASELINE_PIN_PATH}.
     --repin refuses (exit 1) when main has not been merged since the pin and the baseline grew,
     and (exit 2) when the working tree has uncommitted changes under any of
@@ -118,7 +123,7 @@ const NOT_BUILT =
 /** The pin file's `$comment`, written with every re-pin. */
 const PIN_COMMENT =
 	"The app baseline's pin (client entry + _app islands, gzip bytes), Decision #289. " +
-	"Written by `deno task build && deno task budget:landing --repin` after each merge of main into " +
+	"Written by `npm run build && npm run budget:landing -- --repin` after each merge of main into " +
 	"the landing branch; never edited by hand. See flows/LANDING.md §7.";
 /** The branch the baseline is pinned against, then its remote-tracking fallback. */
 const MAIN_REFS = ["main", "origin/main"] as const;
@@ -208,7 +213,7 @@ try {
 	if (!isNotFound(error)) throw error;
 	console.error(
 		`No production build at ${relative(decodeURIComponent(MANIFEST.pathname))}.\n` +
-			"Run `deno task build` first.",
+			"Run `npm run build` first.",
 	);
 	process.exit(2);
 }
@@ -303,7 +308,7 @@ if (repin) {
 					: ""
 			}. ` +
 				"Re-pin a committed tree: commit or set the work aside, then " +
-				"`deno task build && deno task budget:landing --repin`.",
+				"`npm run build && npm run budget:landing -- --repin`.",
 		);
 		process.exit(2);
 	}
@@ -314,7 +319,7 @@ if (repin) {
 			: `HEAD (${short(headSha)}, committed ${new Date(Number(headSeconds) * 1000).toISOString()})`;
 		console.error(
 			`Cannot re-pin: the build is older than ${behind}. ` +
-				"Run `deno task build && deno task budget:landing --repin`.",
+				"Run `npm run build && npm run budget:landing -- --repin`.",
 		);
 		process.exit(2);
 	}
@@ -367,7 +372,7 @@ if (mergeBase === null) {
 	console.warn(
 		`\nmain moved since the pin; run --repin. The merge base is now ${short(mergeBase)}, so the ` +
 			`app baseline is reported against ${pinLine}, never failing: ` +
-			"`deno task build && deno task budget:landing --repin`, then commit the pin.",
+			"`npm run build && npm run budget:landing -- --repin`, then commit the pin.",
 	);
 } else {
 	console.log(`\nThe app baseline is held to ${pinLine} (no main merge since).`);

@@ -547,11 +547,10 @@ test("UpdatePayoutInputSchema: a template, stakes, or both — never neither", (
 
 const detailBody = functionBody(entities, "org.get_workspace_detail");
 
-test("org.get_workspace_detail answers every key the service maps — and no stored team W_i", () => {
+test("org.get_workspace_detail answers every key the service maps", () => {
 	for (
 		const key of [
-			"'wi'",
-			"'wi_cap'",
+			"'tickets'",
 			"'share_bp'",
 			"'share_held'",
 			"'client'",
@@ -560,8 +559,6 @@ test("org.get_workspace_detail answers every key the service maps — and no sto
 			"'engagements'",
 			"'project_slug'",
 			"'stage_slug'",
-			"'stage_wi'",
-			"'stage_cap'",
 			"'assignees'",
 			"'payout'",
 			"'rule'",
@@ -595,7 +592,6 @@ test("org.get_workspace_detail answers every key the service maps — and no sto
 		"the allowance must be get_proposal_allowance's own answer",
 	);
 	assert(/\bVOLATILE\b/.test(detailBody), "the allowance read writes, so the detail is VOLATILE");
-	assert(!detailBody.includes("current_workload_intensity"), "W_i is summed live, never stored");
 });
 
 test("WorkspaceDetailSchema: engagements are slug-addressed; a business defaults to none", () => {
@@ -610,12 +606,10 @@ test("WorkspaceDetailSchema: engagements are slug-addressed; a business defaults
 			handle: "ana",
 			displayName: "Ana",
 			avatarUrl: "",
-			wi: 2.5,
-			wiCap: 10,
-			stageWi: 2.5,
+			tickets: 2,
+			ticketsTotal: 3,
 		}],
-		stageWi: 2.5,
-		stageCap: null,
+		tickets: 2,
 	};
 	assert(TeamEngagementSchema.safeParse(engagement).success);
 	assert(

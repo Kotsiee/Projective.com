@@ -14,9 +14,8 @@ import { containerOwnsNode, isWithinOverlay, registerOverlay } from "./overlay-r
 import { test } from "@projective/testing";
 
 // #region Node fake
-// The DOM lib is not in scope for `deno test`, so the DOM types are derived from the functions under
-// test rather than named directly. That keeps the test honest — it is typed against the real
-// signatures — without pulling a `lib` the rest of the package test run does not have.
+// The DOM types are derived from the functions under test rather than named directly, so the test is
+// typed against the real signatures.
 type TargetNode = Parameters<typeof isWithinOverlay>[0];
 type PanelEl = ReturnType<Parameters<typeof registerOverlay>[1]["panel"]>;
 

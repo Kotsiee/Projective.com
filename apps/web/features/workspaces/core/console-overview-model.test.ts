@@ -43,7 +43,7 @@ const member = (id: string, over: Record<string, unknown> = {}) => ({
 	overrides: { granted: [], revoked: [] },
 	joinedAt: "2026-09-01T00:00:00Z",
 	title: null,
-	workload: 0,
+	tickets: 0,
 	availability: "available" as const,
 	...over,
 });

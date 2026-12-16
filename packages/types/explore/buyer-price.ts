@@ -1,6 +1,6 @@
 import { buyerTotalFor, clientFeeFor } from "../finance/fee.ts";
 import { toMinorUnits } from "../finance/wallet.ts";
-import { pipelineTicketSpan, type ServiceItem } from "./items.ts";
+import type { ServiceItem } from "./items.ts";
 
 /**
  * explore.buyer-price — what a buyer pays for a service, the ONE derivation every price shown to one reads
@@ -17,12 +17,13 @@ export interface BuyerPrice {
 	currency: string;
 }
 
-/** A service's price to a buyer: the figure it starts at, its top when it is a range, and its unit. */
+/** A service's price to a buyer, and the unit it is charged per. */
 export interface ServiceBuyerPrice {
-	from: BuyerPrice;
-	to: BuyerPrice | null;
+	price: BuyerPrice;
 	/** The per-unit noun; absent when the figure is the whole engagement. */
 	unit?: "ticket" | "session" | "hour" | "seat" | "hour per seat";
+	/** Whether {@link price} is only the lowest of several, so it must read as "From". */
+	isFloor: boolean;
 }
 // #endregion
 
@@ -39,8 +40,7 @@ export function buyerPriceOf(priceMinor: number, currency: string): BuyerPrice {
 /**
  * A service's price to a buyer, by engagement model:
  *
- * - **Pipeline**: billed per ticket. Sold at tiered intensity, `from` is the Low-intensity total and `to`
- *   the High-intensity one (PRODUCT_SPEC §The Weighting Engine); sold at one fixed intensity there is no `to`.
+ * - **Pipeline**: billed per ticket, at its stage's one price; a floor when its stages cost different amounts.
  * - **Session** / **Group Session**: one sitting, or one seat. Sold by the hour (SC10), one hour of it.
  * - **One-Off** / **Direct Deliverable**: the whole engagement. Each milestone's fee is capped on its own,
  *   so the fee is the item's `serviceFeeMinor` where it sells in milestones.
@@ -52,7 +52,7 @@ export function serviceBuyerPrice(
 		ServiceItem,
 		| "serviceType"
 		| "ticketPrice"
-		| "tieredIntensity"
+		| "ticketPriceVaries"
 		| "sessionPrice"
 		| "sessionPricingUnit"
 		| "priceMinor"
@@ -65,25 +65,30 @@ export function serviceBuyerPrice(
 	const price = (major: number): BuyerPrice =>
 		buyerPriceOf(toMinorUnits(major, currency) ?? 0, currency);
 
-	const span = item.serviceType === "Pipeline" && item.ticketPrice
-		? pipelineTicketSpan(item)
-		: null;
-	if (span) {
+	if (item.serviceType === "Pipeline" && item.ticketPrice) {
 		return {
-			from: price(span.low),
-			to: span.high > span.low ? price(span.high) : null,
+			price: price(item.ticketPrice),
 			unit: "ticket",
+			isFloor: item.ticketPriceVaries === true,
 		};
 	}
 	const hourly = item.sessionPricingUnit === "per_hour";
 	if (item.serviceType === "Session" && item.sessionPrice) {
-		return { from: price(item.sessionPrice), to: null, unit: hourly ? "hour" : "session" };
+		return {
+			price: price(item.sessionPrice),
+			unit: hourly ? "hour" : "session",
+			isFloor: false,
+		};
 	}
 	if (item.serviceType === "Group Session" && item.sessionPrice) {
-		return { from: price(item.sessionPrice), to: null, unit: hourly ? "hour per seat" : "seat" };
+		return {
+			price: price(item.sessionPrice),
+			unit: hourly ? "hour per seat" : "seat",
+			isFloor: false,
+		};
 	}
 	if (typeof item.priceMinor !== "number") return null;
 	const feeMinor = item.serviceFeeMinor ?? clientFeeFor(item.priceMinor, currency);
-	return { from: { minor: item.priceMinor + feeMinor, feeMinor, currency }, to: null };
+	return { price: { minor: item.priceMinor + feeMinor, feeMinor, currency }, isFloor: false };
 }
 // #endregion

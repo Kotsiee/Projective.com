@@ -37,7 +37,7 @@ BEGIN
      ORDER BY u.user_id LIMIT 1;
     SELECT bp.id INTO v_biz FROM org.business_profiles bp ORDER BY bp.id LIMIT 1;
     IF v_f IS NULL OR v_op IS NULL OR v_biz IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a freelancer at rung 2+ above 30 points, a person and a business (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a freelancer at rung 2+ above 30 points, a person and a business (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_op) ON CONFLICT (user_id) DO NOTHING;
     -- Start from a fresh recompute, so a stored score from before any input changed cannot skew it.

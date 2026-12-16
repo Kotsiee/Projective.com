@@ -2,7 +2,7 @@
 -- 02_assets.sql — files.items rows for every seeded image, and the profile links onto them
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Bytes live in supabase/seed-assets/<bucket>/<anchor>/<name> and are uploaded by `supabase db reset` via config.toml [storage.buckets.*].objects_path. storage_path here is the object name inside the bucket, whose first segment is the RLS anchor (a user, team, business or project id).
 --

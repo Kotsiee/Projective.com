@@ -324,7 +324,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_user FROM org.users_public ORDER BY user_id LIMIT 1;
     IF v_user IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded profile in org.users_public (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded profile in org.users_public (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.member', v_user::text, true);
 END $$;

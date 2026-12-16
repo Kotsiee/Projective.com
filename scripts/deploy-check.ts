@@ -1,17 +1,15 @@
 /**
- * `deno task deploy:check --env-file <path> --target staging|production` checks the environment a
+ * `npm run deploy:check -- --env-file <path> --target staging|production` checks the environment a
  * hosted release will run with, before anything is deployed (build-prompts/operations.md OPS6,
  * PRD-G8; the release order is in documentation/architecture/deployment-runbook.md).
  *
  * Read-only and offline: it reads the env file you name and `deploy/release-gates.json` (or
- * `--gates <path>`), and nothing else. It runs with `--allow-read` only, so it can neither reach the
- * network nor read the shell's environment. It prints rule ids and key names, never a value. Under
- * `npm run deploy:check` (Node.js, tsx) no flag enforces that, and the script keeps to it itself: it
- * reads those two files and makes no other read, no network call and no `process.env` read.
+ * `--gates <path>`), and nothing else: no network call and no `process.env` read. It prints rule ids
+ * and key names, never a value.
  *
  * The required keys are `requiredIn(target)` from `packages/backend/core/env-manifest.ts`; this file
  * keeps no list of its own. It checks presence and shape only. Whether the Stripe account behind the
- * keys is configured is `deno task stripe:preflight`'s question (MR6, Decision #476), and whether
+ * keys is configured is `npm run stripe:preflight`'s question (MR6, Decision #476), and whether
  * Vault holds the same bearers is `cron:vault --check`'s (OPS1).
  *
  * Exit codes: 0 every rule holds · 1 one or more rules broken · 2 cannot run (a bad argument, an
@@ -372,13 +370,13 @@ export function gatesFor(
 /** What {@link run} needs from the outside world. Tests pass fakes. */
 export interface DeployCheckDeps {
 	args: readonly string[];
-	/** Reads a file by path (relative to the working directory, which `deno task` sets to the root). */
+	/** Reads a file by path (relative to the working directory, which `npm run` sets to the root). */
 	readText: (path: string) => Promise<string>;
 	print: (line: string) => void;
 }
 
 const USAGE = [
-	"usage: deno task deploy:check --env-file <path> --target staging|production [--gates <path>]",
+	"usage: npm run deploy:check -- --env-file <path> --target staging|production [--gates <path>]",
 	"  --env-file <path>  the env file the host will receive (read only; never printed)",
 	"  --target <name>    staging (test-mode Stripe) or production (live-mode Stripe)",
 	`  --gates <path>     the release's gate declaration (default ${GATES_FILE})`,

@@ -33,7 +33,7 @@ const LIVE_ISLANDS: DocumentIslands = {
  * It renders no `<main>` (the shell's) and no SEO: the route sets `applyPageMeta(...)` and renders
  * `<JsonLd>` beside it.
  *
- * THIS module imports the islands, which import CSS, so it does not load under `deno test`. A page
+ * THIS module imports the islands, which import CSS, so it does not load in a unit test. A page
  * controller that must be render-tested takes its document composite as {@link DocumentPageView}
  * with `islands={STATIC_DOCUMENT_ISLANDS}` in the test (both from `./DocumentPageView.tsx`, which
  * imports no island), and this component in the route.

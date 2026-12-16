@@ -7,7 +7,13 @@
  * that says "Top rated" on one surface and nothing on another is a data question the reader cannot
  * answer.
  */
-import type { DualRating, ExploreItem, ProfileItem, RatingTrack } from "../types/explore-types.ts";
+import type {
+	DeliveryForecast,
+	DualRating,
+	ExploreItem,
+	ProfileItem,
+	RatingTrack,
+} from "../types/explore-types.ts";
 
 // #region Languages
 /**
@@ -56,7 +62,7 @@ export function languageSummary(codes: readonly string[] | undefined, max = 2): 
 /** One derived trust marker rendered in a card's top-left overlay stack. */
 export interface CardSignal {
 	/** Stable key — also the `data-signal` hook the stylesheet tints on. */
-	id: "top-rated" | "fast-replies" | "available";
+	id: "top-rated" | "fast-replies";
 	label: string;
 }
 
@@ -66,17 +72,14 @@ const TOP_RATED_MIN_SAMPLE = 20;
 /** Under an hour to first reply is the "Fast replies" threshold. Exported so the `/view` seller
  * badges apply the same gate rather than a second, drifting copy of it. */
 export const FAST_REPLY_MINUTES = 60;
-/** Booking load under this is genuinely open for new work. */
-const AVAILABLE_LOAD = 60;
 
 /**
  * The trust chips a profile-shaped card has actually earned, most-load-bearing first and capped at two
  * (a stack of badges reads as marketing, not as signal).
  *
  * Each is gated on a real datum: the rating track for "Top rated", the measured `responseMinutes` for
- * "Fast replies", the booking load for "Available now". A missing datum yields NO chip — it never
- * falls back to a neighbouring signal, because "fast replies" inferred from spare capacity is a
- * promise about a different thing.
+ * "Fast replies". A missing datum yields NO chip. How busy a seller is earns none either: it matters only
+ * against a date the client gives, and then the card says so in words ({@link lateDeliveryNote}).
  */
 export function profileSignals(item: ProfileItem): CardSignal[] {
 	const out: CardSignal[] = [];
@@ -86,10 +89,42 @@ export function profileSignals(item: ProfileItem): CardSignal[] {
 	}
 	if (typeof item.responseMinutes === "number" && item.responseMinutes <= FAST_REPLY_MINUTES) {
 		out.push({ id: "fast-replies", label: "Fast replies" });
-	} else if (item.workload && item.workload.level < AVAILABLE_LOAD) {
-		out.push({ id: "available", label: "Available now" });
 	}
 	return out.slice(0, 2);
+}
+// #endregion
+
+// #region Likely delivery
+const FORECAST_DAY = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	timeZone: "UTC",
+});
+
+function afterDate(lateDays: number): string {
+	return `${lateDays} ${lateDays === 1 ? "day" : "days"} after your date`;
+}
+
+/** The likely delivery day, as a reader says it: `20 Dec`. */
+function forecastDay(forecast: DeliveryForecast): string {
+	return FORECAST_DAY.format(new Date(`${forecast.date}T00:00:00Z`));
+}
+
+/**
+ * What a card says when this seller would likely deliver after the date the client gave (Decision #769), or
+ * `null` when they would make it or the search names no date: "Likely 20 Dec, 3 days after your date".
+ */
+export function lateDeliveryNote(forecast: DeliveryForecast | undefined): string | null {
+	return forecast && forecast.lateDays > 0
+		? `Likely ${forecastDay(forecast)}, ${afterDate(forecast.lateDays)}`
+		: null;
+}
+
+/** The likely delivery against the client's date, on time or not, as the preview states it. */
+export function likelyDelivery(forecast: DeliveryForecast): string {
+	return `${forecastDay(forecast)}, ${
+		forecast.lateDays > 0 ? afterDate(forecast.lateDays) : "in time for your date"
+	}`;
 }
 // #endregion
 

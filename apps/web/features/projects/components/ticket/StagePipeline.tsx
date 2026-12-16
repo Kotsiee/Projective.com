@@ -12,9 +12,8 @@ import {
 import { useId } from "@projective/ui/hooks";
 import { Icon } from "@projective/ui/icons";
 import type { MenuItem } from "@ui/types/mod.ts";
-import type { BoardStageRef, TicketIntensity } from "../../types/projects-types.ts";
+import type { BoardStageRef } from "../../types/projects-types.ts";
 import type { TicketStageView } from "../../core/ticket-view.ts";
-import { blankStageRef } from "../../core/ticket-model.ts";
 import { type PipelineDrop, type PipelineSlot, placeStage } from "../../core/stage-pipeline.ts";
 import {
 	inclusionRefusal,
@@ -62,8 +61,6 @@ export interface StagePipelineProps {
 	currency: string;
 	/** Whether the reader pays for the stages, so every price carries the service fee. */
 	payer: boolean;
-	/** The ticket's intensity — what an added stage starts at. */
-	intensity: TicketIntensity;
 	locks: PipelineLocks;
 	/** The list's heading — "Pipeline" on the Stages tab, "Stages" in the create pane. */
 	title?: string;
@@ -144,7 +141,6 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 	const nameOf = (id: string): string =>
 		resolved.find((v) => v.ref.stageId === id)?.ref.name ??
 			available.find((s) => s.id === id)?.name ?? "Stage";
-	const quote = (s: BoardStageRef) => blankStageRef(s, count, props.intensity);
 	const slotOf = (id: string): PipelineSlot =>
 		refs.find((r) => r.stageId === id) ?? { stageId: id, parallel: false };
 	const refuse = (reason: string): void => {
@@ -301,13 +297,10 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 	} else if (from?.zone === "available") {
 		const s = available.find((a) => a.id === from.stageId);
 		if (s) {
-			const q = quote(s);
 			ghost = (
 				<Ghost zone="available">
 					<AvailableStageBody
 						stage={s}
-						intensity={q.intensity}
-						costCents={q.costCents}
 						currency={props.currency}
 						payer={props.payer}
 					/>
@@ -410,32 +403,27 @@ function PipelineZones(props: ZonesProps): JSX.Element {
 							? <p class="tkc-zone__hint">Drop a stage here to take it out of this ticket.</p>
 							: (
 								<ul class="tkc-zone__list" aria-label="Project stages not in this ticket">
-									{available.map((s) => {
-										const q = quote(s);
-										return (
-											<li key={s.id} class="tkc-zone__slot">
-												<StageCard
-													zone="available"
-													stageId={s.id}
-													label={`${s.name}, not in this ticket`}
-													draggable={joining === null}
-													selected={props.selectedStageId === s.id}
-													menu={availableMenu(s)}
-													menuLabel={`Actions for ${s.name}`}
-													toggle={includer(s)}
-													onActivate={() => props.onSelect(s.id)}
-												>
-													<AvailableStageBody
-														stage={s}
-														intensity={q.intensity}
-														costCents={q.costCents}
-														currency={props.currency}
-														payer={props.payer}
-													/>
-												</StageCard>
-											</li>
-										);
-									})}
+									{available.map((s) => (
+										<li key={s.id} class="tkc-zone__slot">
+											<StageCard
+												zone="available"
+												stageId={s.id}
+												label={`${s.name}, not in this ticket`}
+												draggable={joining === null}
+												selected={props.selectedStageId === s.id}
+												menu={availableMenu(s)}
+												menuLabel={`Actions for ${s.name}`}
+												toggle={includer(s)}
+												onActivate={() => props.onSelect(s.id)}
+											>
+												<AvailableStageBody
+													stage={s}
+													currency={props.currency}
+													payer={props.payer}
+												/>
+											</StageCard>
+										</li>
+									))}
 								</ul>
 							)}
 					</section>

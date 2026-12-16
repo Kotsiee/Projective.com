@@ -75,7 +75,7 @@ BEGIN
        AND NOT ('manage_roles' = ANY (org.fn_member_capabilities('team', v_team, m.user_id)))
      ORDER BY m.user_id LIMIT 1;
     IF v_team IS NULL OR v_member IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %) — deno task db:reset', v_team, v_member;
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %) — npm run db:reset', v_team, v_member;
     END IF;
     INSERT INTO org.team_roles (team_id, name, summary, base_preset, capabilities)
     VALUES (v_team, 'Probe scout', 'Probe-only role.', 'member', '{}')

@@ -2,7 +2,7 @@ import { clientFeeFor } from "@projective/types/finance";
 import type { RawCohortOffer, RawSessionAnswers, RawWorkspace } from "./workspace-model.ts";
 
 /**
- * session-fixtures — the fixture world's session data, for `deno task dev:mock` (no database). It is
+ * session-fixtures — the fixture world's session data, for `npm run dev:mock` (no database). It is
  * shaped as the SQL reads' own jsonb and goes through the same `workspace-model` mapper, so the fixture
  * path exercises the real mapping instead of a parallel one. Sittings are placed relative to `now`, on
  * the hour, so a fixture cohort always has one sitting behind it and three ahead.

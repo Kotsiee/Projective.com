@@ -7,7 +7,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14700'; deno task dev --port 14700 --strictPort"
+				"$env:PORT = '14700'; npm run dev -- --port 14700 --strictPort"
 			],
 			"port": 14700,
 			"autoPort": false
@@ -18,7 +18,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14707'; deno task dev --port 14707 --strictPort"
+				"$env:PORT = '14707'; npm run dev -- --port 14707 --strictPort"
 			],
 			"port": 14707,
 			"autoPort": false
@@ -29,7 +29,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14699'; deno task dev --port 14699 --strictPort"
+				"$env:PORT = '14699'; npm run dev -- --port 14699 --strictPort"
 			],
 			"port": 14699,
 			"autoPort": false
@@ -40,7 +40,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14698'; deno task dev --port 14698 --strictPort"
+				"$env:PORT = '14698'; npm run dev -- --port 14698 --strictPort"
 			],
 			"port": 14698,
 			"autoPort": false
@@ -51,7 +51,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14791'; deno task dev --port 14791 --strictPort"
+				"$env:PORT = '14791'; npm run dev -- --port 14791 --strictPort"
 			],
 			"port": 14791,
 			"autoPort": false
@@ -62,7 +62,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14684'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' } | Select-Object -First 1) -replace '^SAFETY_NODE_TOKEN=', '').Trim().Trim([char]34).Trim([char]39); deno task dev --port 14684 --strictPort"
+				"$env:PORT = '14684'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' } | Select-Object -First 1) -replace '^SAFETY_NODE_TOKEN=', '').Trim().Trim([char]34).Trim([char]39); npm run dev -- --port 14684 --strictPort"
 			],
 			"port": 14684,
 			"autoPort": false
@@ -73,7 +73,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14680'; deno task dev --port 14680 --strictPort"
+				"$env:PORT = '14680'; npm run dev -- --port 14680 --strictPort"
 			],
 			"port": 14680,
 			"autoPort": false
@@ -84,7 +84,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14678'; deno task dev --port 14678 --strictPort"
+				"$env:PORT = '14678'; npm run dev -- --port 14678 --strictPort"
 			],
 			"port": 14678,
 			"autoPort": false
@@ -95,7 +95,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14675'; deno task dev --port 14675 --strictPort"
+				"$env:PORT = '14675'; npm run dev -- --port 14675 --strictPort"
 			],
 			"port": 14675,
 			"autoPort": false
@@ -106,7 +106,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14743'; deno task dev --port 14743 --strictPort"
+				"$env:PORT = '14743'; npm run dev -- --port 14743 --strictPort"
 			],
 			"port": 14743,
 			"autoPort": false
@@ -117,7 +117,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14812'; deno task dev --port 14812 --strictPort"
+				"$env:PORT = '14812'; npm run dev -- --port 14812 --strictPort"
 			],
 			"port": 14812,
 			"autoPort": false
@@ -128,7 +128,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14971'; deno task dev:mock --port 14971 --strictPort"
+				"$env:PORT = '14971'; npm run dev:mock -- --port 14971 --strictPort"
 			],
 			"port": 14971,
 			"autoPort": false
@@ -139,7 +139,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14957'; deno task dev --port 14957 --strictPort"
+				"$env:PORT = '14957'; npm run dev -- --port 14957 --strictPort"
 			],
 			"port": 14957,
 			"autoPort": false
@@ -150,7 +150,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14931'; deno task dev --port 14931 --strictPort"
+				"$env:PORT = '14931'; npm run dev -- --port 14931 --strictPort"
 			],
 			"port": 14931,
 			"autoPort": false
@@ -161,7 +161,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14877'; $env:GOOGLE_ONE_TAP_CLIENT_ID = ((Get-Content '.env.local' | Where-Object { $_ -match '^GOOGLE_CLIENT_ID=' } | Select-Object -First 1) -replace '^GOOGLE_CLIENT_ID=', '').Trim().Trim([char]34).Trim([char]39); deno task dev --port 14877 --strictPort"
+				"$env:PORT = '14877'; $env:GOOGLE_ONE_TAP_CLIENT_ID = ((Get-Content '.env.local' | Where-Object { $_ -match '^GOOGLE_CLIENT_ID=' } | Select-Object -First 1) -replace '^GOOGLE_CLIENT_ID=', '').Trim().Trim([char]34).Trim([char]39); npm run dev -- --port 14877 --strictPort"
 			],
 			"port": 14877,
 			"autoPort": false
@@ -172,7 +172,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14823'; deno task dev:mock --port 14823 --strictPort"
+				"$env:PORT = '14823'; npm run dev:mock -- --port 14823 --strictPort"
 			],
 			"port": 14823,
 			"autoPort": false
@@ -183,7 +183,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14808'; deno task dev --port 14808 --strictPort"
+				"$env:PORT = '14808'; npm run dev -- --port 14808 --strictPort"
 			],
 			"port": 14808,
 			"autoPort": false
@@ -194,7 +194,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14701'; deno task dev --port 14701 --strictPort"
+				"$env:PORT = '14701'; npm run dev -- --port 14701 --strictPort"
 			],
 			"port": 14701,
 			"autoPort": false
@@ -205,7 +205,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14638'; deno task dev --port 14638 --strictPort"
+				"$env:PORT = '14638'; npm run dev -- --port 14638 --strictPort"
 			],
 			"port": 14638,
 			"autoPort": false
@@ -216,7 +216,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14640'; deno task dev --port 14640 --strictPort"
+				"$env:PORT = '14640'; npm run dev -- --port 14640 --strictPort"
 			],
 			"port": 14640,
 			"autoPort": false
@@ -227,7 +227,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14632'; deno task dev --port 14632 --strictPort"
+				"$env:PORT = '14632'; npm run dev -- --port 14632 --strictPort"
 			],
 			"port": 14632
 		},
@@ -237,7 +237,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14529'; deno task dev --port 14529 --strictPort"
+				"$env:PORT = '14529'; npm run dev -- --port 14529 --strictPort"
 			],
 			"port": 14529,
 			"autoPort": false
@@ -248,7 +248,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14620'; deno task dev --port 14620 --strictPort"
+				"$env:PORT = '14620'; npm run dev -- --port 14620 --strictPort"
 			],
 			"port": 14620
 		},
@@ -258,7 +258,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14355'; deno task dev --port 14355 --strictPort"
+				"$env:PORT = '14355'; npm run dev -- --port 14355 --strictPort"
 			],
 			"port": 14355
 		},
@@ -268,7 +268,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14333'; deno task dev --port 14333 --strictPort"
+				"$env:PORT = '14333'; npm run dev -- --port 14333 --strictPort"
 			],
 			"port": 14333
 		},
@@ -278,7 +278,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13985'; deno task dev --port 13985 --strictPort"
+				"$env:PORT = '13985'; npm run dev -- --port 13985 --strictPort"
 			],
 			"port": 13985
 		},
@@ -288,7 +288,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13861'; deno task dev --port 13861 --strictPort"
+				"$env:PORT = '13861'; npm run dev -- --port 13861 --strictPort"
 			],
 			"port": 13861
 		},
@@ -298,7 +298,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13747'; deno task dev --port 13747 --strictPort"
+				"$env:PORT = '13747'; npm run dev -- --port 13747 --strictPort"
 			],
 			"port": 13747
 		},
@@ -308,7 +308,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"Set-Location 'C:\\Users\\Ahmed\\AppData\\Local\\Temp\\claude\\eea579e3c60765c3\\5c71f3a1-1e85-466d-b852-798900525e43\\scratchpad\\wtsc5'; $env:PORT = '13591'; deno task dev --port 13591 --strictPort"
+				"Set-Location 'C:\\Users\\Ahmed\\AppData\\Local\\Temp\\claude\\eea579e3c60765c3\\5c71f3a1-1e85-466d-b852-798900525e43\\scratchpad\\wtsc5'; $env:PORT = '13591'; npm run dev -- --port 13591 --strictPort"
 			],
 			"port": 13591
 		},
@@ -318,7 +318,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12974'; deno task dev"
+				"$env:PORT = '12974'; npm run dev"
 			],
 			"port": 12974
 		},
@@ -328,7 +328,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12977'; deno task dev"
+				"$env:PORT = '12977'; npm run dev"
 			],
 			"port": 12977
 		},
@@ -338,7 +338,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12981'; deno task dev"
+				"$env:PORT = '12981'; npm run dev"
 			],
 			"port": 12981
 		},
@@ -348,7 +348,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12990'; deno task dev:mock --port 12990 --strictPort"
+				"$env:PORT = '12990'; npm run dev:mock -- --port 12990 --strictPort"
 			],
 			"port": 12990
 		},
@@ -358,7 +358,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12995'; deno task dev --port 12995 --strictPort"
+				"$env:PORT = '12995'; npm run dev -- --port 12995 --strictPort"
 			],
 			"port": 12995
 		},
@@ -368,7 +368,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12997'; deno task dev --port 12997 --strictPort"
+				"$env:PORT = '12997'; npm run dev -- --port 12997 --strictPort"
 			],
 			"port": 12997
 		},
@@ -378,7 +378,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '12998'; deno task dev:mock --port 12998 --strictPort"
+				"$env:PORT = '12998'; npm run dev:mock -- --port 12998 --strictPort"
 			],
 			"port": 12998
 		},
@@ -388,7 +388,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13391'; deno task dev:mock --port 13391 --strictPort"
+				"$env:PORT = '13391'; npm run dev:mock -- --port 13391 --strictPort"
 			],
 			"port": 13391,
 			"autoPort": false
@@ -399,7 +399,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13003'; deno task dev --port 13003 --strictPort"
+				"$env:PORT = '13003'; npm run dev -- --port 13003 --strictPort"
 			],
 			"port": 13003
 		},
@@ -409,7 +409,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13005'; deno task dev --port 13005 --strictPort"
+				"$env:PORT = '13005'; npm run dev -- --port 13005 --strictPort"
 			],
 			"port": 13005
 		},
@@ -419,7 +419,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13006'; deno task dev:mock --port 13006 --strictPort"
+				"$env:PORT = '13006'; npm run dev:mock -- --port 13006 --strictPort"
 			],
 			"port": 13006
 		},
@@ -429,7 +429,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13011'; deno task dev --port 13011 --strictPort"
+				"$env:PORT = '13011'; npm run dev -- --port 13011 --strictPort"
 			],
 			"port": 13011
 		},
@@ -439,7 +439,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13041'; deno task dev --port 13041 --strictPort"
+				"$env:PORT = '13041'; npm run dev -- --port 13041 --strictPort"
 			],
 			"port": 13041
 		},
@@ -449,7 +449,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13050'; deno task dev --port 13050 --strictPort"
+				"$env:PORT = '13050'; npm run dev -- --port 13050 --strictPort"
 			],
 			"port": 13050
 		},
@@ -459,7 +459,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13051'; $env:STRIPE_MOCK_MODE = 'true'; deno task dev --port 13051 --strictPort"
+				"$env:PORT = '13051'; $env:STRIPE_MOCK_MODE = 'true'; npm run dev -- --port 13051 --strictPort"
 			],
 			"port": 13051
 		},
@@ -469,7 +469,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13060'; deno task dev --port 13060 --strictPort"
+				"$env:PORT = '13060'; npm run dev -- --port 13060 --strictPort"
 			],
 			"port": 13060
 		},
@@ -479,7 +479,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = 13070; deno task dev:mock --port 13070 --strictPort"
+				"$env:PORT = 13070; npm run dev:mock -- --port 13070 --strictPort"
 			],
 			"port": 13070
 		},
@@ -489,7 +489,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = 13080; deno task dev:mock --port 13080 --strictPort"
+				"$env:PORT = 13080; npm run dev:mock -- --port 13080 --strictPort"
 			],
 			"port": 13080
 		},
@@ -499,7 +499,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = 13090; deno task dev:mock --port 13090 --strictPort"
+				"$env:PORT = 13090; npm run dev:mock -- --port 13090 --strictPort"
 			],
 			"port": 13090
 		},
@@ -509,7 +509,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13091'; deno task dev --port 13091 --strictPort"
+				"$env:PORT = '13091'; npm run dev -- --port 13091 --strictPort"
 			],
 			"port": 13091
 		},
@@ -519,7 +519,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13100'; deno task dev --port 13100 --strictPort"
+				"$env:PORT = '13100'; npm run dev -- --port 13100 --strictPort"
 			],
 			"port": 13100
 		},
@@ -529,7 +529,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13210'; deno task dev --port 13210 --strictPort"
+				"$env:PORT = '13210'; npm run dev -- --port 13210 --strictPort"
 			],
 			"port": 13210
 		},
@@ -539,7 +539,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:CATALOGUE_BACKEND_LIVE = 'false'; $env:PORT = '13217'; deno task dev --port 13217 --strictPort"
+				"$env:CATALOGUE_BACKEND_LIVE = 'false'; $env:PORT = '13217'; npm run dev -- --port 13217 --strictPort"
 			],
 			"port": 13217
 		},
@@ -549,7 +549,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = \"13011\"; deno task dev --port 13011 --strictPort"
+				"$env:PORT = \"13011\"; npm run dev -- --port 13011 --strictPort"
 			],
 			"port": 13011
 		},
@@ -559,7 +559,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13213'; deno task dev --port 13213 --strictPort"
+				"$env:PORT = '13213'; npm run dev -- --port 13213 --strictPort"
 			],
 			"port": 13213
 		},
@@ -569,7 +569,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13215'; deno task dev --port 13215 --strictPort"
+				"$env:PORT = '13215'; npm run dev -- --port 13215 --strictPort"
 			],
 			"port": 13215
 		},
@@ -579,7 +579,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13219'; deno task dev --port 13219 --strictPort"
+				"$env:PORT = '13219'; npm run dev -- --port 13219 --strictPort"
 			],
 			"port": 13219
 		},
@@ -589,7 +589,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13214'; deno task dev --port 13214 --strictPort"
+				"$env:PORT = '13214'; npm run dev -- --port 13214 --strictPort"
 			],
 			"port": 13214
 		},
@@ -599,7 +599,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13230'; deno task dev --port 13230 --strictPort"
+				"$env:PORT = '13230'; npm run dev -- --port 13230 --strictPort"
 			],
 			"port": 13230
 		},
@@ -609,7 +609,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13250'; deno task dev --port 13250 --strictPort"
+				"$env:PORT = '13250'; npm run dev -- --port 13250 --strictPort"
 			],
 			"port": 13250
 		},
@@ -619,7 +619,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13260'; deno task dev --port 13260 --strictPort"
+				"$env:PORT = '13260'; npm run dev -- --port 13260 --strictPort"
 			],
 			"port": 13260
 		},
@@ -629,7 +629,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13240'; deno task dev --port 13240 --strictPort"
+				"$env:PORT = '13240'; npm run dev -- --port 13240 --strictPort"
 			],
 			"port": 13240
 		},
@@ -639,7 +639,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13282'; deno task dev --port 13282 --strictPort"
+				"$env:PORT = '13282'; npm run dev -- --port 13282 --strictPort"
 			],
 			"port": 13282
 		},
@@ -649,7 +649,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13311'; deno task dev --port 13311 --strictPort"
+				"$env:PORT = '13311'; npm run dev -- --port 13311 --strictPort"
 			],
 			"port": 13311,
 			"autoPort": false
@@ -660,7 +660,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13401'; deno task dev:mock --port 13401 --strictPort"
+				"$env:PORT = '13401'; npm run dev:mock -- --port 13401 --strictPort"
 			],
 			"port": 13401,
 			"autoPort": false
@@ -671,7 +671,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13420'; deno task dev:mock --port 13420 --strictPort"
+				"$env:PORT = '13420'; npm run dev:mock -- --port 13420 --strictPort"
 			],
 			"port": 13420,
 			"autoPort": false
@@ -682,7 +682,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13404'; deno task dev:mock --port 13404 --strictPort"
+				"$env:PORT = '13404'; npm run dev:mock -- --port 13404 --strictPort"
 			],
 			"port": 13404,
 			"autoPort": false
@@ -693,7 +693,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13431'; deno task dev:mock --port 13431 --strictPort"
+				"$env:PORT = '13431'; npm run dev:mock -- --port 13431 --strictPort"
 			],
 			"port": 13431,
 			"autoPort": false
@@ -704,7 +704,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13441'; deno task dev:mock --port 13441 --strictPort"
+				"$env:PORT = '13441'; npm run dev:mock -- --port 13441 --strictPort"
 			],
 			"port": 13441,
 			"autoPort": false
@@ -715,7 +715,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13455'; deno task dev:mock --port 13455 --strictPort"
+				"$env:PORT = '13455'; npm run dev:mock -- --port 13455 --strictPort"
 			],
 			"port": 13455,
 			"autoPort": false
@@ -726,7 +726,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13470'; deno task dev:mock --port 13470 --strictPort"
+				"$env:PORT = '13470'; npm run dev:mock -- --port 13470 --strictPort"
 			],
 			"port": 13470,
 			"autoPort": false
@@ -737,7 +737,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13495'; deno task dev --port 13495 --strictPort"
+				"$env:PORT = '13495'; npm run dev -- --port 13495 --strictPort"
 			],
 			"port": 13495,
 			"autoPort": false
@@ -748,7 +748,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13472'; deno task dev:mock --port 13472 --strictPort"
+				"$env:PORT = '13472'; npm run dev:mock -- --port 13472 --strictPort"
 			],
 			"port": 13472,
 			"autoPort": false
@@ -759,7 +759,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13520'; deno task dev --port 13520 --strictPort"
+				"$env:PORT = '13520'; npm run dev -- --port 13520 --strictPort"
 			],
 			"port": 13520,
 			"autoPort": false
@@ -770,7 +770,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13530'; deno task dev --port 13530 --strictPort"
+				"$env:PORT = '13530'; npm run dev -- --port 13530 --strictPort"
 			],
 			"port": 13530,
 			"autoPort": false
@@ -781,7 +781,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13540'; $env:NEWSLETTER_BACKEND_LIVE = 'true'; deno task dev --port 13540 --strictPort"
+				"$env:PORT = '13540'; $env:NEWSLETTER_BACKEND_LIVE = 'true'; npm run dev -- --port 13540 --strictPort"
 			],
 			"port": 13540,
 			"autoPort": false
@@ -792,7 +792,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13580'; $env:PROJECTS_BACKEND_LIVE = 'true'; deno task dev --port 13580 --strictPort"
+				"$env:PORT = '13580'; $env:PROJECTS_BACKEND_LIVE = 'true'; npm run dev -- --port 13580 --strictPort"
 			],
 			"port": 13580,
 			"autoPort": false
@@ -803,7 +803,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13581'; $env:PROJECTS_BACKEND_LIVE = 'true'; $env:SUPABASE_URL = 'http://127.0.0.1:54998'; $env:SUPABASE_PUBLIC_URL = 'http://127.0.0.1:54998'; deno task dev --port 13581 --strictPort"
+				"$env:PORT = '13581'; $env:PROJECTS_BACKEND_LIVE = 'true'; $env:SUPABASE_URL = 'http://127.0.0.1:54998'; $env:SUPABASE_PUBLIC_URL = 'http://127.0.0.1:54998'; npm run dev -- --port 13581 --strictPort"
 			],
 			"port": 13581,
 			"autoPort": false
@@ -814,7 +814,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13640'; deno task dev --port 13640 --strictPort"
+				"$env:PORT = '13640'; npm run dev -- --port 13640 --strictPort"
 			],
 			"port": 13640,
 			"autoPort": false
@@ -825,7 +825,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13471'; deno task dev --port 13471 --strictPort"
+				"$env:PORT = '13471'; npm run dev -- --port 13471 --strictPort"
 			],
 			"port": 13471,
 			"autoPort": false
@@ -836,7 +836,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13711'; deno task dev --port 13711 --strictPort"
+				"$env:PORT = '13711'; npm run dev -- --port 13711 --strictPort"
 			],
 			"port": 13711
 		},
@@ -846,7 +846,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13766'; deno task dev --port 13766 --strictPort"
+				"$env:PORT = '13766'; npm run dev -- --port 13766 --strictPort"
 			],
 			"port": 13766
 		},
@@ -856,7 +856,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13862'; deno task dev --port 13862 --strictPort"
+				"$env:PORT = '13862'; npm run dev -- --port 13862 --strictPort"
 			],
 			"port": 13862
 		},
@@ -866,7 +866,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13923'; deno task dev --port 13923 --strictPort"
+				"$env:PORT = '13923'; npm run dev -- --port 13923 --strictPort"
 			],
 			"port": 13923
 		},
@@ -876,7 +876,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13863'; deno task dev:mock --port 13863 --strictPort"
+				"$env:PORT = '13863'; npm run dev:mock -- --port 13863 --strictPort"
 			],
 			"port": 13863
 		},
@@ -886,7 +886,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13971'; deno task dev --port 13971 --strictPort"
+				"$env:PORT = '13971'; npm run dev -- --port 13971 --strictPort"
 			],
 			"port": 13971
 		},
@@ -896,7 +896,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '3000'; deno task dev --port 3000 --strictPort"
+				"$env:PORT = '3000'; npm run dev -- --port 3000 --strictPort"
 			],
 			"port": 3000,
 			"autoPort": false
@@ -907,7 +907,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '13994'; deno task dev --port 13994 --strictPort"
+				"$env:PORT = '13994'; npm run dev -- --port 13994 --strictPort"
 			],
 			"port": 13994
 		},
@@ -917,7 +917,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14295'; deno task dev --port 14295 --strictPort"
+				"$env:PORT = '14295'; npm run dev -- --port 14295 --strictPort"
 			],
 			"port": 14295
 		},
@@ -927,7 +927,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = 14391; deno task dev --port 14391 --strictPort"
+				"$env:PORT = 14391; npm run dev -- --port 14391 --strictPort"
 			],
 			"port": 14391
 		},
@@ -937,7 +937,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14905'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' }) -replace '^SAFETY_NODE_TOKEN=', '').Trim(); deno task dev --port 14905 --strictPort"
+				"$env:PORT = '14905'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' }) -replace '^SAFETY_NODE_TOKEN=', '').Trim(); npm run dev -- --port 14905 --strictPort"
 			],
 			"port": 14905
 		},
@@ -947,7 +947,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14966'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' }) -replace '^SAFETY_NODE_TOKEN=', '').Trim(); deno task dev --port 14966 --strictPort"
+				"$env:PORT = '14966'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' }) -replace '^SAFETY_NODE_TOKEN=', '').Trim(); npm run dev -- --port 14966 --strictPort"
 			],
 			"port": 14966
 		},
@@ -957,7 +957,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14987'; deno task dev --port 14987 --strictPort"
+				"$env:PORT = '14987'; npm run dev -- --port 14987 --strictPort"
 			],
 			"port": 14987,
 			"autoPort": false
@@ -968,7 +968,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14762'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' } | Select-Object -First 1) -replace '^SAFETY_NODE_TOKEN=', '').Trim().Trim([char]34).Trim([char]39); deno task dev --port 14762 --strictPort"
+				"$env:PORT = '14762'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' } | Select-Object -First 1) -replace '^SAFETY_NODE_TOKEN=', '').Trim().Trim([char]34).Trim([char]39); npm run dev -- --port 14762 --strictPort"
 			],
 			"port": 14762,
 			"autoPort": false
@@ -979,7 +979,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14893'; deno task dev --port 14893 --strictPort"
+				"$env:PORT = '14893'; npm run dev -- --port 14893 --strictPort"
 			],
 			"port": 14893,
 			"autoPort": false
@@ -990,7 +990,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14946'; deno task dev --port 14946 --strictPort"
+				"$env:PORT = '14946'; npm run dev -- --port 14946 --strictPort"
 			],
 			"port": 14946,
 			"autoPort": false
@@ -1001,7 +1001,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$ErrorActionPreference = 'Stop'; $env:PORT = '14710'; $env:APP_URL = 'https://' + (Invoke-RestMethod http://127.0.0.1:20241/quicktunnel).hostname; $env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = '.trycloudflare.com'; Write-Host \"APP_URL=$env:APP_URL\"; deno task dev --port 14710 --strictPort"
+				"$ErrorActionPreference = 'Stop'; $env:PORT = '14710'; $env:APP_URL = 'https://' + (Invoke-RestMethod http://127.0.0.1:20241/quicktunnel).hostname; $env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = '.trycloudflare.com'; Write-Host \"APP_URL=$env:APP_URL\"; npm run dev -- --port 14710 --strictPort"
 			],
 			"port": 14710,
 			"autoPort": false
@@ -1012,7 +1012,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14721'; deno task dev --port 14721 --strictPort"
+				"$env:PORT = '14721'; npm run dev -- --port 14721 --strictPort"
 			],
 			"port": 14721,
 			"autoPort": false
@@ -1023,7 +1023,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:PORT = '14756'; deno task dev --port 14756 --strictPort"
+				"$env:PORT = '14756'; npm run dev -- --port 14756 --strictPort"
 			],
 			"port": 14756,
 			"autoPort": false
@@ -1034,7 +1034,7 @@
 			"runtimeArgs": [
 				"-NoProfile",
 				"-Command",
-				"$env:CONTACT_BACKEND_LIVE = 'false'; $env:PORT = '14757'; deno task dev --port 14757 --strictPort"
+				"$env:CONTACT_BACKEND_LIVE = 'false'; $env:PORT = '14757'; npm run dev -- --port 14757 --strictPort"
 			],
 			"port": 14757,
 			"autoPort": false

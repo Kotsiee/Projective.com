@@ -145,7 +145,7 @@ BEGIN
     SELECT u.user_id INTO v_op FROM org.users_public u WHERE u.user_id NOT IN (v_host, v_a, v_c)
        AND NOT EXISTS (SELECT 1 FROM org.team_members tm WHERE tm.user_id = u.user_id) ORDER BY u.user_id LIMIT 1;
     IF v_op IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded project and four users (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded project and four users (npm run db:reset)';
     END IF;
     -- The commissions below start this client and host at nothing released, so every one of them is 12%.
     IF EXISTS (SELECT 1 FROM finance.client_seller_totals c WHERE c.client_id = v_a AND c.seller_id = v_host) THEN

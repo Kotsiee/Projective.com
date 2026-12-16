@@ -7,7 +7,6 @@ import { ClaimTicketDialog } from "../components/ClaimTicketDialog.tsx";
 import { BoardService } from "../core/BoardService.ts";
 import { readClaimOutcome } from "../core/ticket-claim.ts";
 import { ticketStack } from "../core/ticket-view.ts";
-import { refreshWorkload } from "../core/workload-state.ts";
 import type { BoardCard } from "../types/projects-types.ts";
 
 /**
@@ -93,7 +92,6 @@ export function useTicketClaim(options: UseTicketClaimOptions): TicketClaim {
 			case "claimed":
 				open.value = false;
 				options.onCard(outcome.card);
-				void refreshWorkload();
 				options.toast(outcome.message, "success");
 				return;
 			case "deed":

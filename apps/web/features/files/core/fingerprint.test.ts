@@ -126,24 +126,35 @@ test("hashing stays on the main thread where no worker can be constructed", asyn
 	}
 });
 
-// Node.js has no Web Worker: the module worker the browser runs is exercised on Deno only (RT11).
-test.denoOnly("the real worker answers with the digest the main thread computes", () => {
+/**
+ * `hash-worker.ts`'s own body on the test's global scope, which stands in for the worker's: Node.js
+ * has no Web Worker. Every message still crosses as a `MessageEvent`, in both directions.
+ */
+test("the real worker body answers with the digest the main thread computes", () => {
 	const answers: string[] = [];
-	const Listened = class extends Worker {
-		constructor(url: string | URL, options?: WorkerOptions) {
-			super(url, options);
-			this.addEventListener("message", (event) => answers.push(event.data.kind));
+	const scope = globalThis as unknown as { postMessage?: (message: HashResponse) => void };
+	const Listened = class extends EventTarget {
+		#ready = import("./hash-worker.ts");
+		constructor() {
+			super();
+			scope.postMessage = (data) => {
+				answers.push(data.kind);
+				this.dispatchEvent(new MessageEvent("message", { data }));
+			};
+		}
+		postMessage(data: HashRequest): void {
+			void this.#ready.then(() => globalThis.dispatchEvent(new MessageEvent("message", { data })));
+		}
+		terminate(): void {
+			delete scope.postMessage;
 		}
 	};
 	return withWorker(Listened, async () => {
 		const file = new Blob(["abc"]);
 		const fingerprinter = createFingerprinter();
-		// Deno's event loop does not count a worker's reply as pending work.
-		const keepAlive = setInterval(() => {}, 1000);
 		try {
 			assertEquals(await fingerprinter.fingerprint(file), await fingerprintFile(file));
 		} finally {
-			clearInterval(keepAlive);
 			fingerprinter.dispose();
 		}
 		// Without this, a broken worker would pass by way of the fallback.

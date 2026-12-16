@@ -18,7 +18,7 @@
 --
 -- Sections 1–4 and 6 each run in a transaction that is ROLLED BACK. Section 5 COMMITS its race (and then
 -- archives the row), so the file refuses to start without `-v disposable=1`: run it only against a
--- database about to be reset, as `deno task test:probes:fresh` does.
+-- database about to be reset, as `npm run test:probes:fresh` does.
 --   docker exec -i supabase_db_Projective psql -U supabase_admin -d postgres -X -q -v disposable=1 \
 --     < supabase/probes/notify_engine.sql
 -- `supabase_admin`: only a superuser may open a passwordless dblink session.

@@ -1,5 +1,5 @@
 /**
- * `deno task smoke:stripe` — the Stripe rails smoke test: card escrow round trip (begin → PaymentIntent
+ * `npm run smoke:stripe` — the Stripe rails smoke test: card escrow round trip (begin → PaymentIntent
  * → signed webhook → settle → locked/held, plus decline, short-payment and stage-gone failures,
  * replays and a top-up), the payout path (release → fn_freelancer_payout_ready gate → Connect
  * account → Transfer → transfer.created) and its lifecycle after the transfer (Decision #202: the
@@ -8,7 +8,7 @@
  * Refund under the row's key, and the refund.* event read into its plan), the external reconciliation's
  * read-only port (FBP MR5: every retrieve and list it makes), then reconciliation.
  *
- * Needs the local Supabase stack (`deno task db:reset` seed) and stripe-mock:
+ * Needs the local Supabase stack (`npm run db:reset` seed) and stripe-mock:
  *   docker run -d -p 12111:12111 stripe/stripe-mock
  * Stripe calls go through the real request builders (`stripe-rails.ts`) to stripe-mock, so their
  * shapes are validated against Stripe's OpenAPI spec; webhook deliveries are signed locally and go
@@ -16,9 +16,9 @@
  * transaction that is rolled back, so the database is unchanged afterwards. Accounts v2 onboarding is
  * not served by stripe-mock — that half is recorded through its database doors, as the webhook would.
  *
- * Runs the same under `npm run smoke:stripe` (Node.js, tsx). What it may touch, as the deno task
- * grants: it reads `.env.local`, `.env` and the environment (and sets the Stripe keys above in its own
- * process), runs `docker` only, and reaches stripe-mock and the local database's API.
+ * What it may touch: it reads `.env.local`, `.env` and the environment (and sets the Stripe keys
+ * above in its own process), runs `docker` only, and reaches stripe-mock and the local database's
+ * API.
  */
 import process from "node:process";
 import Stripe from "stripe";

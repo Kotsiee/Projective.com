@@ -109,12 +109,15 @@ is_active, updated_at, updated_by)`.
 
 The discovery catalogue reads it through `search.ranking_weights()` (key · weight · is_active only,
 [Functions.md](Functions.md)) and its quality score (`packages/backend/services/explore/ranking.ts`,
-Decision #178) uses `review_sentiment`, `review_count`, `workload`, `reliability_efficiency` (scope
+Decision #178) uses `review_sentiment`, `review_count`, `reliability_efficiency` (scope
 `talent`, seeded 1.75: a seller's delivery-efficiency composite from `org.profiles_index`, a team at
 its active members' mean; Decisions #587, #615), `discovery_boost` (seeded 1.25 for the newcomer
 Discovery Boost — earned, never sold), `penalty` and `interest_history`; a typed
 search's Best match order adds `text_relevance` (seeded 6.00) × how well the item matches the words
-(Decision #459), and a project opening whose client is warned (Client Trust Score below 3.00 from 3
+(Decision #459). When the client gives a date, `deadline_fit` (scope `universal`, seeded 0.15; Decision
+#769) is the share of a result's score that each predicted day past the date takes off on a two-day
+deadline, and the same day late costs less the longer the deadline (`deadlineFit`,
+`@projective/types/explore`); with no date it is not read. A project opening whose client is warned (Client Trust Score below 3.00 from 3
 reviews, `reviews.client_trust_scores`) loses `client_trust` (scope `opportunity`, seeded 2.50, the
 `penalty` term's; Decision #486 (C)). A signed-in viewer's own context re-ranks their personal
 rails, Home sections and a no-words Recommended browse at `context_affinity` (scope `universal`,
@@ -141,14 +144,6 @@ T&S R5, #629: it is left out of the `anon` / `authenticated` column grant), so t
 reads the positive rows with the service role (`live-catalog.ts`) and subtracts the penalty from
 the owner's items — for a project, the worse of its poster's and its client business's.
 
-`current_workload_intensity` is the ranking's workload input (`1 − clamp(x, 0, 100) / 100`). For a
-`freelancer` row it is copied from `org.freelancer_profiles.current_workload_intensity` (kept by
-`projects.fn_sync_workload_intensity`). For a `team` row it is the team's active members' **live**
-W_i — their `claimed` / `in_progress` / `in_review` ticket intensity summed and rounded, as
-`org.profiles_index`'s team `workload` computes it — re-summed on every ticket assignee, status or
-intensity change and every membership change (Decision #235, closing #233 FLAG (a)); the dead
-`org.teams.current_workload_intensity` is not read. See [Functions.md](Functions.md#a-teams-live-w_i-decision-235-closing-233-flag-a).
-
 ## Embeddings on the discovery indexes (Decision #179)
 
 `search.profiles_index`, `search.projects_index`, `search.services_index` and `search.catalogue_index`
@@ -157,7 +152,7 @@ each hold one Voyage AI `voyage-4` vector per public entity, with its bookkeepin
 
 | Column            | Meaning                                                                                                                                                       |
 | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `embedding`       | `vector(1024)`, unit length, so inner product ranks exactly as cosine. NULL until `deno task embeddings:backfill` or a post-commit re-embed writes it — `db:reset` leaves every one empty. |
+| `embedding`       | `vector(1024)`, unit length, so inner product ranks exactly as cosine. NULL until `npm run embeddings:backfill` or a post-commit re-embed writes it — `db:reset` leaves every one empty. |
 | `embedding_model` | The model that made it (`voyage-4`); a different model makes the row stale.                                                                                  |
 | `embedding_hash`  | SHA-256 of the exact text embedded (`packages/backend/core/embedding-text.ts`). A row whose hash and model still match is never re-embedded.                   |
 | `embedded_at`     | When `search.fn_set_embedding` wrote it — set exactly when a vector is.                                                                                      |

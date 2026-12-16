@@ -46,7 +46,7 @@ BEGIN
         END LOOP;
         EXIT WHEN v_member IS NOT NULL;
     END LOOP;
-    IF v_member IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no project with two people (deno task db:reset)'; END IF;
+    IF v_member IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no project with two people (npm run db:reset)'; END IF;
 
     -- A team with an admin and two other active members; another team the owner is not in.
     SELECT m.team_id INTO v_team FROM org.team_members m WHERE m.status = 'active'

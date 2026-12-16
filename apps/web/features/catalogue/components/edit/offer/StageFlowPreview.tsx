@@ -14,15 +14,13 @@ export function StageFlowPreview(
 		stages: readonly Milestone[];
 		currency: string;
 		baselineMinor: number | null;
-		/** Whether the stages sell at tiered intensity (a price span) or one fixed price each. */
-		tiered: boolean;
 	},
 ): JSX.Element | null {
 	if (props.stages.length === 0) return null;
 	return (
 		<div class="cat-offer__preview" aria-label="How buyers see these stages" role="group">
 			<StageProgressLedger
-				stages={stagePreviewOf(props.stages, props.currency, props.baselineMinor, props.tiered)}
+				stages={stagePreviewOf(props.stages, props.currency, props.baselineMinor)}
 				currency={props.currency}
 			/>
 		</div>

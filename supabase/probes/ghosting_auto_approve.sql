@@ -156,7 +156,7 @@ BEGIN
        AND t.current_assignee_id <> p.owner_user_id
      ORDER BY t.id LIMIT 1;
     IF a.ticket IS NULL OR b.ticket IS NULL OR c.ticket IS NULL OR d.ticket IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a % b % c % d %) — run `deno task db:reset` for the seeded world',
+        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a % b % c % d %) — run `npm run db:reset` for the seeded world',
             a.ticket, b.ticket, c.ticket, d.ticket;
     END IF;
 
@@ -381,12 +381,15 @@ BEGIN
     UPDATE projects.tickets
        SET required_stages = jsonb_build_array(
                jsonb_build_object('stage_id', pg_temp.s('b_stage'), 'order', 1),
-               jsonb_build_object('stage_id', v_next, 'order', 2, 'intensity', 'low')),
+               jsonb_build_object('stage_id', v_next, 'order', 2)),
            due_date = NULL
      WHERE id = pg_temp.s('b_ticket')::uuid;
     -- Priced inside the seeded payer wallet, so the next stage's hold succeeds. A ticket carries no price
-    -- of its own (Decision #598): the next stage's own Low price is set, and the ticket asks for Low there.
-    UPDATE projects.project_stages SET low_price_cents = 100000, intensity_locked = false WHERE id = v_next;
+    -- of its own (Decision #598): the next stage's price is set, triggers lifted for that one write, since
+    -- somebody may be seated there and lock it.
+    PERFORM set_config('session_replication_role', 'replica', true);
+    UPDATE projects.project_stages SET unit_price_cents = 100000 WHERE id = v_next;
+    PERFORM set_config('session_replication_role', 'origin', true);
     UPDATE projects.stage_submissions SET sent_at = now() - interval '15 days' WHERE id = pg_temp.s('b_sub')::uuid;
     -- The chain's hold is a business spend like any other (BB3); this case is about the chain, so the
     -- payer's vault carries no approval threshold here (business_spend_gate.sql covers the threshold).
@@ -402,8 +405,8 @@ BEGIN
      ORDER BY h.created_at DESC LIMIT 1;
     PERFORM pg_temp.ok((SELECT status = 'released' FROM finance.escrows WHERE id = pg_temp.s('b_escrow')::uuid),
         '5b its first stage''s escrow is released');
-    -- PM-D7a's Chain Reaction (Decision #593): the payee carries on with a live seat and room under their
-    -- caps, else the ticket enters the next stage unassigned and claimable, its escrow held as a prepayment.
+    -- PM-D7a's Chain Reaction (Decision #593): the payee carries on with a live seat on
+    -- the next stage, else the ticket enters the next stage unassigned and claimable, its escrow held as a prepayment.
     PERFORM pg_temp.ok(v_ticket.current_stage_id = v_next AND v_outcome = 'chain_held'
         AND ((v_ticket.status = 'in_progress' AND v_ticket.current_assignee_id = pg_temp.s('b_assignee')::uuid)
              OR (v_ticket.status = 'todo' AND v_ticket.current_assignee_id IS NULL)),

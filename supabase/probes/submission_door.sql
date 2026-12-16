@@ -3,7 +3,7 @@
 -- A submission reaches review only through the two RPCs, only from the ticket's assignee (or an active
 -- member of the stage's accepted team), only against the ticket's own stage, and only with files that
 -- exist and belong to the submitter. A sent draft runs the same transitions as a fresh submission.
--- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `deno task db:reset`:
+-- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/submission_door.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -60,7 +60,7 @@ BEGIN
                         WHERE sa.project_stage_id = ps.id AND sa.assignee_type = 'team' AND sa.status = 'accepted')
      ORDER BY t.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture ticket — run `deno task db:reset` for the seeded world';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture ticket — run `npm run db:reset` for the seeded world';
     END IF;
 
     INSERT INTO projects.project_stages (project_id, name, sort_order)

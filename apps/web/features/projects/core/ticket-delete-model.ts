@@ -65,7 +65,7 @@ export function ticketDeleteCopy(mode: TicketDeleteMode, title: string | null): 
 	return {
 		header: "Archive this ticket?",
 		lead:
-			`${name} has been claimed, funded or submitted against, so it is archived rather than deleted: it leaves the board, and its history, submissions and workload reports are kept.`,
+			`${name} has been claimed, funded or submitted against, so it is archived rather than deleted: it leaves the board, and its history and submissions are kept.`,
 		money: [
 			"Before work started, any escrow held for it is refunded to you in full.",
 			"Once work is in progress, it ends under its own Fair Exit at its floor, after the 48-hour contest window.",

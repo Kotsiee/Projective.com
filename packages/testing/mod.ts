@@ -1,6 +1,5 @@
 /**
- * `@projective/testing`: the runner-neutral test registration every test file imports, so one file
- * runs under `deno test` and under Vitest on Node (Decisions #756, #758; RT3).
+ * `@projective/testing`: the test registration every test file imports, over Vitest (Decision #758).
  *
  * ```ts
  * import { test } from "@projective/testing";
@@ -10,18 +9,11 @@
  * ```
  *
  * Assertions stay on `@std/assert`. Test bodies reach files and the environment through `node:fs`
- * and `node:process`, never `Deno.*`. Architecture:
- * `documentation/architecture/SYSTEM_ARCHITECTURE.md` §Testing Protocols.
+ * and `node:process`. Architecture: `documentation/architecture/SYSTEM_ARCHITECTURE.md` §Testing
+ * Protocols.
  */
 export {
-	createTest,
-	DENO_ONLY_SUFFIX,
 	fromVitest,
-	runner,
-	runnerIn,
-	type RunnerName,
-	type RunnerScope,
-	type Test,
 	test,
 	type TestContext,
 	type TestDefinition,

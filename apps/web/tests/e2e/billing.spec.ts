@@ -14,20 +14,18 @@ import { readFile } from "node:fs/promises";
  * Close only and takes the page's Pay away behind a gate, a commit sends exactly one request, and an
  * admin without the billing right is redirected away from the module.
  *
- * It drives a RUNNING dev server on the LIVE local database (`deno task dev`). No seeded business has a
+ * It drives a RUNNING dev server on the LIVE local database (`npm run dev`). No seeded business has a
  * payable consolidated invoice (Decision #247 (n)), so the run inserts two for Helia Finance through
  * `docker exec … psql` and deletes them in `finally` (and sweeps any an interrupted run left). Every
  * Pay is answered by a route stub — the real `finance.pay_invoice` is never reached — and every other
  * non-GET API call is aborted, so nothing else is written.
  *
- *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
- *     apps/web/tests/e2e/billing.spec.ts
+ *   npx vitest run --mode e2e apps/web/tests/e2e/billing.spec.ts
  *
  * Environment: `E2E_BASE_URL` (default `http://localhost:13041`), `E2E_PASSWORD` (default the shared
  * dev password documented in Seed.md, read at runtime — never committed), `E2E_CHROMIUM` (a browser
  * executable; else the Playwright-managed Chromium, else installed Chrome), `E2E_DOCKER` (default
- * `docker`; on Windows, where Deno does not resolve a shell's `docker` shim, the full path to
- * `docker.exe`), `E2E_DB_CONTAINER` (default `supabase_db_Projective`).
+ * `docker`), `E2E_DB_CONTAINER` (default `supabase_db_Projective`).
  */
 
 // #region Configuration
@@ -209,8 +207,6 @@ const ROW_PAY = "button[aria-label^='Pay US$640.00']";
 
 test({
 	name: "Billing: one amber control, every Pay through the review, final refusals end the Pay",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		await sweep();
 		const browser = await launch();

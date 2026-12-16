@@ -72,6 +72,43 @@ export const HomeAvailability = z.enum([
 ]);
 export type HomeAvailability = z.infer<typeof HomeAvailability>;
 
+/** One Reliability Index term as `org.fn_recompute_standing` scored it. */
+export const HomeStandingTermSchema = z.object({
+	key: z.string().max(40),
+	label: z.string().max(60),
+	/** The term's score, 0–100. */
+	score: z.number().min(0).max(100),
+	/** The term's weight dial, 0–100. */
+	weight: z.number().min(0).max(100),
+	/** Whether the score is the platform baseline (not enough history of the subject's own yet). */
+	baseline: z.boolean(),
+	/** Whether it is 0 only because there is nothing to score yet (no review, funded work or delivery). */
+	empty: z.boolean().optional(),
+});
+export type HomeStandingTerm = z.infer<typeof HomeStandingTermSchema>;
+
+/**
+ * A seller's Reliability Index as the header's ring draws it (Decision #767): the score, the terms behind
+ * it and what the next rung still needs, all read off the header's own wallet read.
+ */
+export const HomeReliabilitySchema = z.object({
+	/** The Reliability Index, 0–100. */
+	score: z.number().min(0).max(100),
+	/** The rung it has earned ("Established"). */
+	label: z.string().max(40),
+	stagesCompleted: z.number().int().min(0),
+	/** The terms that weigh anything, in scoring order. */
+	terms: z.array(HomeStandingTermSchema).max(8),
+	/** Points an active penalty takes off the terms' total; 0 without one. */
+	penaltyPoints: z.number().min(0).max(100),
+	/** The next rung's name; `null` at the top. */
+	nextLabel: z.string().max(40).nullable(),
+	/** Index points and completed stages still needed for it. */
+	scoreToNext: z.number().min(0),
+	stagesToNext: z.number().int().min(0),
+});
+export type HomeReliability = z.infer<typeof HomeReliabilitySchema>;
+
 /** Who the home is for — the person, or the team / business acted as. */
 export const HomeIdentitySchema = z.object({
 	displayName: z.string().max(120),
@@ -89,9 +126,8 @@ export const HomeIdentitySchema = z.object({
 	verificationLabel: z.string().max(60).nullable(),
 	/**
 	 * The person's status now (Decision #701, amending #676 (A)): a hand-set status until it lapses;
-	 * under Auto, what the calendar says holds the time, else the published working hours and the held
-	 * workload (`available` inside them, `busy` there once the held Workload Intensity reaches the
-	 * Global Soft Cap, `away` outside them; Decision #680 ruling (B)). `null` when there is nothing to
+	 * under Auto, what the calendar says holds the time, else the published working hours (`available`
+	 * inside them, `away` outside them; Decision #680 ruling (B)). `null` when there is nothing to
 	 * say, or the principal is an entity.
 	 */
 	availabilityStatus: HomeAvailability.nullable(),
@@ -115,6 +151,12 @@ export const HomeIdentitySchema = z.object({
 		label: z.string().max(40),
 	}).nullable(),
 	/**
+	 * The Reliability Index ring beside the facts (Decision #767): a seller-side home's only. `null` for a
+	 * buyer, for a member who may not open the team's Finance, and when the wallet could not be read; absent
+	 * on a view model built before it, and on the entity console.
+	 */
+	reliability: HomeReliabilitySchema.nullable().optional(),
+	/**
 	 * The client trust score a buyer-side home carries, on the reviews' 0–5 scale (a warning below
 	 * 3.00 once three reviews stand). Only a business has a readable one today
 	 * (`org.get_profile_view`'s `client_trust`); a person's is `null`.
@@ -124,13 +166,6 @@ export const HomeIdentitySchema = z.object({
 		reviewCount: z.number().int().min(0),
 		warned: z.boolean(),
 	}).nullable(),
-	/**
-	 * A person who sells: the Workload Intensity they hold against their Global Soft Cap
-	 * (`ProjectWorkloadService.mine`), shown as live capacity and never charged for. `null` for a team,
-	 * a buyer, a minor, or when unreadable; absent on a view model built before Decision #676.
-	 */
-	workload: z.object({ currentWi: z.number().min(0), maxWi: z.number().min(0) }).nullable()
-		.optional(),
 });
 export type HomeIdentity = z.infer<typeof HomeIdentitySchema>;
 
@@ -259,7 +294,6 @@ export const HomeAttentionKind = z.enum([
 	"claim_expiring",
 	"ticket_in_progress",
 	"revision_requested",
-	"workload_report",
 	"fair_exit_contest",
 	"stage_invitation",
 	"quote_request",
@@ -439,9 +473,17 @@ export type HomeDiscovery = z.infer<typeof HomeDiscoverySchema>;
 
 // #region Overview — the command center's grid (Decision #676)
 /**
- * The money-and-capacity snapshot the Overview's side column opens with: four figures, all read from
- * the wallet overview every tab already reads (and, for a person who sells, their held Workload
- * Intensity). A seller-side home's escrow held, money clearing, money available and workload; a
+ * When a person's work in hand should be finished, at their own pace (`org.entity_standing.busy_until`,
+ * Decision #769): what search predicts their delivery dates from, and never a limit. `until` is `null` with
+ * nothing in hand. The object is `null` for a team, a buyer, or a figure that could not be read.
+ */
+export const HomeWorkInHandSchema = z.object({ until: z.string().nullable() });
+export type HomeWorkInHand = z.infer<typeof HomeWorkInHandSchema>;
+
+/**
+ * The money snapshot the Overview's side column opens with, read from
+ * the wallet overview every tab already reads. A seller-side home's escrow held, money clearing, money
+ * available and, for a person, when their work in hand should be finished; a
  * buyer-side home's escrow committed, pool, spend awaiting approval and live engagements.
  */
 export const HomePulseSchema = z.discriminatedUnion("side", [
@@ -451,8 +493,7 @@ export const HomePulseSchema = z.discriminatedUnion("side", [
 		inEscrowCents: cents,
 		clearing7dCents: cents,
 		availableCents: cents,
-		/** Held Workload Intensity against the Global Soft Cap; `null` for a team or when unreadable. */
-		workload: z.object({ currentWi: z.number().min(0), maxWi: z.number().min(0) }).nullable(),
+		workInHand: HomeWorkInHandSchema.nullable(),
 	}),
 	z.object({
 		side: z.literal("buyer"),
@@ -575,19 +616,6 @@ export const HomeSeriesPointSchema = z.object({
 	cents,
 });
 export type HomeSeriesPoint = z.infer<typeof HomeSeriesPointSchema>;
-
-/** One Reliability Index term as `org.fn_recompute_standing` scored it. */
-export const HomeStandingTermSchema = z.object({
-	key: z.string().max(40),
-	label: z.string().max(60),
-	/** The term's score, 0–100. */
-	score: z.number().min(0).max(100),
-	/** The term's weight dial, 0–100. */
-	weight: z.number().min(0).max(100),
-	/** Whether the score is the platform baseline (not enough history of the subject's own yet). */
-	baseline: z.boolean(),
-});
-export type HomeStandingTerm = z.infer<typeof HomeStandingTermSchema>;
 
 // #region Analytics — the bento's reads (Decision #680)
 /** The Money In chart's window: the Analytics tab's `?range=` (default `30d`). */
@@ -714,8 +742,7 @@ export const HomeSellerAnalyticsSchema = z.object({
 		clearing7d: z.string().max(40),
 		available: z.string().max(40),
 	}),
-	/** Held Workload Intensity against the Global Soft Cap; `null` for a team or when unreadable. */
-	workload: z.object({ currentWi: z.number().min(0), maxWi: z.number().min(0) }).nullable(),
+	workInHand: HomeWorkInHandSchema.nullable(),
 	standing: z.object({
 		level: z.number().int().min(1).max(5),
 		label: z.string().max(40),

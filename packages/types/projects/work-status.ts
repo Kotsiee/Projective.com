@@ -3,9 +3,7 @@ import type { TicketStatus } from "./board.ts";
 /**
  * projects.work-status — the named ticket-status sets, the ONE list of each in TypeScript (Decision
  * #338, ruling P5 (e) = Decision #341 flag (n)). A dependency-free leaf: `board.ts` re-exports every
- * name, and `workload.ts`, which `board.ts` imports, reads them here without a cycle. The capacity set
- * that also holds `reported_hidden` is `HELD_TICKET_STATUSES` (`board.ts`), a different set: keep the
- * two apart.
+ * name.
  */
 
 // #region Sets

@@ -63,7 +63,7 @@ test("t: numbers follow the viewer's formatting locale, not the dictionary's", (
 	const t = createTranslator(catalogFor("de-DE"), { formatLocale: "de-DE" });
 	assertEquals(t("common.counts.items", { count: 1234 }), "1.234 Elemente");
 	const swiss = createTranslator(catalogFor("de-CH"), { formatLocale: "de-CH" });
-	assertEquals(swiss("common.counts.items", { count: 1234 }), "1’234 Elemente");
+	assertEquals(swiss("common.counts.items", { count: 1234 }), "1'234 Elemente");
 });
 
 test("t: a borrowed English plural is chosen by English rules on a French page", () => {

@@ -98,7 +98,7 @@ BEGIN
        AND p.status NOT IN ('completed', 'cancelled', 'archived')
      ORDER BY p.id LIMIT 1;
     IF v_project IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: no business pipeline project owned by a member other than the business owner — run deno task db:reset';
+        RAISE EXCEPTION 'FAIL fixture: no business pipeline project owned by a member other than the business owner — run npm run db:reset';
     END IF;
     SELECT fp.user_id INTO v_fl FROM org.freelancer_profiles fp
      WHERE fp.user_id NOT IN (v_owner, v_pm) AND finance.fn_freelancer_payout_ready(fp.user_id)

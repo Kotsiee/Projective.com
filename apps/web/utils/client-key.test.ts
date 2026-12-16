@@ -3,11 +3,11 @@
  * peer header is read only for the placeholder address, so it can never be forged in production.
  */
 import { assert, assertEquals } from "@std/assert";
-import { clientKey, DEV_REMOTE_HEADER, isPlaceholderAddr } from "./client-key.ts";
+import { clientKey, DEV_REMOTE_HEADER, isPlaceholderAddr, type RemoteAddr } from "./client-key.ts";
 import { test } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
-const placeholder: Deno.Addr = { transport: "tcp", hostname: "localhost", port: 1234 };
+const placeholder: RemoteAddr = { transport: "tcp", hostname: "localhost", port: 1234 };
 
 test("clientKey: a real peer's hostname, a unix socket's transport", () => {
 	assertEquals(
@@ -30,10 +30,10 @@ test("clientKey: the dev peer header splits the one placeholder bucket", () => {
 
 test("clientKey: a real peer never reads the header, so it cannot be forged", () => {
 	const forged = new Headers({ [DEV_REMOTE_HEADER]: "198.51.100.1" });
-	const real: Deno.Addr = { transport: "tcp", hostname: "203.0.113.7", port: 51234 };
+	const real: RemoteAddr = { transport: "tcp", hostname: "203.0.113.7", port: 51234 };
 	assertEquals(clientKey(real, forged), "203.0.113.7");
 	// Even a real loopback peer on another port is a peer, not the placeholder.
-	const loopback: Deno.Addr = { transport: "tcp", hostname: "localhost", port: 51000 };
+	const loopback: RemoteAddr = { transport: "tcp", hostname: "localhost", port: 51000 };
 	assertEquals(isPlaceholderAddr(loopback), false);
 	assertEquals(clientKey(loopback, forged), "localhost");
 });

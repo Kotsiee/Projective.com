@@ -66,7 +66,7 @@ export async function recoveryKey(secret: string): Promise<CryptoKey> {
 
 /** A uniformly random six-digit code (rejection sampling, so no digit is likelier than another). */
 export function newRecoveryCode(
-	random: (buffer: Uint32Array) => Uint32Array = (b) => crypto.getRandomValues(b),
+	random: (buffer: Uint32Array<ArrayBuffer>) => Uint32Array = (b) => crypto.getRandomValues(b),
 ): string {
 	const limit = Math.floor(0x1_0000_0000 / 1_000_000) * 1_000_000;
 	const buffer = new Uint32Array(1);

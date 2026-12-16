@@ -1,5 +1,5 @@
 /**
- * `deno task release:guard <delta.sql> [...]` holds a hosted schema delta to the Additive Rule before
+ * `npm run release:guard <delta.sql> [...]` holds a hosted schema delta to the Additive Rule before
  * it is applied (root CLAUDE.md §1, SYSTEM_ARCHITECTURE.md §1 "The Additive Rule";
  * build-prompts/operations.md OPS6 step 3, Decision #512; the release order is in
  * documentation/architecture/deployment-runbook.md).
@@ -13,9 +13,8 @@
  * naming a decision the index (`documentation/reference/decisions/README.md`) holds and the human
  * who approved it. Comments are ignored when scanning, so a commented-out statement never counts,
  * and string literals and function bodies are scanned, so `EXECUTE 'DROP TABLE …'` inside a `DO`
- * block does. Read-only and offline: it runs with `--allow-read` only, and under `npm run
- * release:guard` (Node.js, tsx), where no flag enforces it, it still reads only the files it is given
- * and the decision index.
+ * block does. Read-only and offline: it reads the files it is given and the decision index, and nothing
+ * else.
  *
  * Exit codes: 0 nothing destructive, or every finding approved · 1 an unapproved finding, or a
  * malformed approval · 2 cannot run (no file, an unreadable file or index).
@@ -231,7 +230,7 @@ export interface GuardDeps {
 }
 
 const USAGE = [
-	"usage: deno task release:guard <delta.sql> [<delta.sql> ...] [--decisions <README.md>]",
+	"usage: npm run release:guard <delta.sql> [<delta.sql> ...] [--decisions <README.md>]",
 	"  refuses DROP TABLE / SCHEMA, a dropped or renamed column or table, DROP CONSTRAINT, and any",
 	`  change to ${PROTECTED_TABLES.join(", ")},`,
 	"  unless the file carries: -- additive-rule-approved: Decision #NNN by <name> on YYYY-MM-DD",

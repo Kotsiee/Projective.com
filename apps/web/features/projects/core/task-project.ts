@@ -16,7 +16,7 @@ import { isTaskProject, type ProjectDetail } from "../types/projects-types.ts";
  * opens — its stage's — and that is decided where the room is resolved, not here.
  *
  * Pure and DOM-free, and deliberately clear of `channel-view.ts` (which reaches the dev seam and so
- * cannot be imported by a plain `deno test`), so the rules are unit-testable where they are written.
+ * cannot be imported by a unit test), so the rules are unit-testable where they are written.
  *
  * @module
  */

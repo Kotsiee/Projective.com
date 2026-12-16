@@ -1,10 +1,11 @@
 /**
- * The workspace resolves the same way under Deno and under Node (Decision #756, RT4).
+ * The workspace resolves the same way in the app, the type checker, the scripts and the tests
+ * (Decisions #756, #768).
  *
- * `deno.json` declares the aliases and the jsr: imports; each `package.json` declares the npm
- * dependencies at exact versions; `tsconfig.json` mirrors the aliases as `paths`; `vitest.config.ts`
- * builds its aliases from `deno.json` at load. This test fails the moment any two of them, or
- * `deno.lock` and `package-lock.json`, disagree.
+ * Each member's `package.json` declares its name, its `exports` and its dependencies at exact
+ * versions; the root `tsconfig.json` declares the folder aliases and mirrors every export as `paths`;
+ * `vitest.config.ts` builds its aliases from both at load. This test fails the moment any two of
+ * them, or `package-lock.json`, disagree.
  */
 
 // #region [Imports]
@@ -12,7 +13,6 @@ import { assert, assertEquals } from "@std/assert";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-	exportMap,
 	readRepoJson,
 	readWorkspaceAliases,
 	toTsconfigPaths,
@@ -24,22 +24,12 @@ import { test } from "@projective/testing";
 // #region [Fixtures]
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-interface DenoManifest {
-	name?: string;
-	version?: string;
-	workspace?: string[];
-	imports?: Record<string, string>;
-	exports?: string | Record<string, string>;
-	compilerOptions?: Record<string, unknown>;
-}
-
 interface PackageManifest {
 	name?: string;
 	version?: string;
 	private?: boolean;
 	type?: string;
-	workspaces?: string[];
-	exports?: string | Record<string, string>;
+	engines?: { node?: string };
 	dependencies?: Record<string, string>;
 	devDependencies?: Record<string, string>;
 }
@@ -49,20 +39,11 @@ interface TsConfig {
 	compilerOptions?: { paths?: Record<string, string[]>; jsxImportSource?: string };
 }
 
-interface DenoLock {
-	specifiers: Record<string, string>;
-	npm?: Record<string, unknown>;
-	workspace?: { dependencies?: string[] };
-}
-
 interface NpmLockEntry {
 	name?: string;
 	version?: string;
 	link?: boolean;
 	resolved?: string;
-	optional?: boolean;
-	os?: string[];
-	cpu?: string[];
 }
 
 interface NpmLock {
@@ -70,9 +51,7 @@ interface NpmLock {
 }
 
 const members = workspaceMembers(ROOT);
-const rootDeno = readRepoJson<DenoManifest>(ROOT, "deno.json");
 const rootPackage = readRepoJson<PackageManifest>(ROOT, "package.json");
-const denoLock = readRepoJson<DenoLock>(ROOT, "deno.lock");
 const npmLock = readRepoJson<NpmLock>(ROOT, "package-lock.json");
 
 /** Every package.json in the workspace, root first, keyed by repo-relative folder ("." for root). */
@@ -100,37 +79,26 @@ const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 // #endregion
 
 // #region [Members]
-test("package.json lists the same workspace members as deno.json", () => {
-	assertEquals(
-		(rootPackage.workspaces ?? []).map((member) => member.replace(/^\.\//, "")),
-		members,
-	);
-});
-
-test("every member's package.json mirrors its deno.json name, version and exports", () => {
+test("every member is a private ES module, named in the @projective scope", () => {
 	for (const member of members) {
-		const deno = readRepoJson<DenoManifest>(ROOT, `${member}/deno.json`);
 		const pkg = readRepoJson<PackageManifest>(ROOT, `${member}/package.json`);
-		assertEquals(pkg.name, deno.name, `${member}: name`);
-		assertEquals(pkg.version, deno.version, `${member}: version`);
+		assert(pkg.name?.startsWith("@projective/"), `${member}: name ${pkg.name}`);
 		assertEquals(pkg.private, true, `${member}: private`);
 		assertEquals(pkg.type, "module", `${member}: type`);
-		assertEquals(exportMap(pkg.exports), exportMap(deno.exports), `${member}: exports`);
 	}
+});
+
+test("every alias names a file or a folder that exists", () => {
+	const missing = readWorkspaceAliases(ROOT).filter(({ target }) => !existsSync(ROOT + target));
+	assertEquals(missing, []);
 });
 // #endregion
 
 // #region [Aliases]
-test("tsconfig.json paths are exactly the aliases deno.json declares", () => {
+test("tsconfig.json paths are exactly the folder aliases and the members' exports", () => {
 	const tsconfig = readRepoJson<TsConfig>(ROOT, "tsconfig.json");
 	assertEquals(tsconfig.compilerOptions?.paths, toTsconfigPaths(readWorkspaceAliases(ROOT)));
 	assertEquals(tsconfig.compilerOptions?.jsxImportSource, "preact");
-});
-
-test("deno.json sets compilerOptions, so Deno never type-checks from tsconfig.json", () => {
-	// Deno 2 applies a tsconfig.json beside a package.json to any folder whose deno.json sets no
-	// compilerOptions; the root block keeps tsconfig.json a Node-only file.
-	assert(rootDeno.compilerOptions !== undefined, "root deno.json has no compilerOptions");
 });
 
 test("every member's tsconfig.json extends the root one", () => {
@@ -141,21 +109,13 @@ test("every member's tsconfig.json extends the root one", () => {
 	}
 });
 
-test("vitest.config.ts builds its aliases from deno.json, never a list of its own", () => {
+test("vitest.config.ts builds its aliases from the manifests, never a list of its own", () => {
 	const config = readFileSync(`${ROOT}vitest.config.ts`, "utf8");
 	assert(config.includes("toViteAliases(readWorkspaceAliases(ROOT), ROOT)"));
 });
 // #endregion
 
 // #region [Versions]
-test("no deno.json maps an npm: specifier: npm dependencies live in package.json", () => {
-	for (const source of ["deno.json", ...members.map((member) => `${member}/deno.json`)]) {
-		const imports = readRepoJson<DenoManifest>(ROOT, source).imports ?? {};
-		const npm = Object.entries(imports).filter(([, target]) => target.startsWith("npm:"));
-		assertEquals(npm, [], source);
-	}
-});
-
 test("every package.json dependency is an exact version, the same in every member", () => {
 	const seen = new Map<string, string>();
 	for (const [folder, pkg] of packageManifests()) {
@@ -168,52 +128,15 @@ test("every package.json dependency is an exact version, the same in every membe
 	}
 });
 
-test("each jsr: import is mirrored for Node at the version deno.lock resolves", () => {
-	for (const [name, target] of Object.entries(rootDeno.imports ?? {})) {
-		if (!target.startsWith("jsr:")) continue;
-		const [, scope, pkgName] = target.match(/^jsr:@([^/]+)\/([^@]+)@/) ?? [];
-		// deno.lock records the import's range in its own normal form (`^0.225.6` as `~0.225.6`).
-		const locked = (denoLock.workspace?.dependencies ?? []).find((spec) =>
-			spec.startsWith(`jsr:@${scope}/${pkgName}@`)
-		);
-		assert(locked !== undefined, `${name}: deno.lock does not record ${target}`);
-		const mirror = rootPackage.dependencies?.[name];
-		assertEquals(mirror, `npm:@jsr/${scope}__${pkgName}@${denoLock.specifiers[locked]}`, name);
-	}
-});
-
-test("deno.lock and package-lock.json resolve every dependency to its pinned version", () => {
+test("package-lock.json resolves every dependency to its pinned version", () => {
 	for (const [folder, pkg] of packageManifests()) {
 		for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
 			const { pkg: real, version } = installed(name, spec);
-			const deno = denoLock.specifiers[`npm:${real}@${version}`];
-			assert(deno?.split("_")[0] === version, `deno.lock: ${folder} ${name} -> ${deno}`);
 			const npm = npmLockEntry(folder, name);
-			assertEquals(npm?.version, version, `package-lock.json: ${folder} ${name}`);
-			if (real !== name) assertEquals(npm?.name, real, `package-lock.json: ${name} alias`);
+			assertEquals(npm?.version, version, `${folder} ${name}`);
+			if (real !== name) assertEquals(npm?.name, real, `${name} alias`);
 		}
 	}
-});
-
-test("package-lock.json installs no transitive version deno.lock does not hold", () => {
-	const held = new Map<string, Set<string>>();
-	for (const key of Object.keys(denoLock.npm ?? {})) {
-		const [, name, version] = key.match(/^(@?[^@]+)@([^_]+)/) ?? [];
-		if (name === undefined) continue;
-		held.set(name, (held.get(name) ?? new Set()).add(version));
-	}
-	const drift: string[] = [];
-	for (const [path, entry] of Object.entries(npmLock.packages)) {
-		if (!path.includes("node_modules/") || entry.link) continue;
-		// A platform binary follows its parent's exact pin; deno.lock holds only the host's.
-		if (entry.optional && (entry.os || entry.cpu)) continue;
-		const name = entry.name ?? path.split("node_modules/").pop()!;
-		const versions = held.get(name);
-		if (versions !== undefined && !versions.has(entry.version!)) {
-			drift.push(`${path}@${entry.version} (deno.lock: ${[...versions].join(", ")})`);
-		}
-	}
-	assertEquals(drift, []);
 });
 
 test("package-lock.json links every workspace member", () => {

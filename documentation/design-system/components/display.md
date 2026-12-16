@@ -435,7 +435,7 @@ the block axis below `--bp-sm`; the single implementation the workspace console 
 - (PUBLIC_ROUTES P0, Decision #273 — the shared reader under `/legal`, `/help`, `/changelog` and
   `/articles`; its AST, document core, anchors and TOC tree are `@projective/types/content`).
 - Two doors: `./display/editorial` is the server-rendered half and imports no stylesheet and no
-  `Icon`, so `deno test` renders a whole document to a string; `./display/editorial-islands` holds
+  `Icon`, so a unit test renders a whole document to a string; `./display/editorial-islands` holds
   the two islands and `EDITORIAL_ICONS`; the barrel re-exports both.
 - All of it is styled by ONE aggregate, `display/styles/editorial.css` (imported by
   `apps/web/client.ts` and by both islands, because the server half's own CSS import would reach no
@@ -556,7 +556,7 @@ from the accessibility tree until measured and on a document that scrolls under 
 ## Implementation status: display
 
 The remaining four taxonomies — **`display`, `feedback`, `overlay`, `utils`** — are now built to
-PrimeNG feature-parity, all type-check / lint / `deno fmt` clean:
+PrimeNG feature-parity, all type-check / lint / format clean:
 
 - **`display`** — the performance-first collections (**DataTable** with typed cell formatters,
   single / multiple selection with Shift ranges and Ctrl/Cmd toggles, 3-state single or multi-column

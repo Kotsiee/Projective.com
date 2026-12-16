@@ -3,7 +3,7 @@
  * own sub-path: DocumentLayout, DocumentHeader, DocumentBody, Prose, ContentRenderer, InlineContent,
  * AnchorHeading, TocNav / TocList, the glyph context and the pure scroll geometry.
  *
- * Nothing behind this door imports a stylesheet or `Icon`, so it loads under `deno test` — a surface
+ * Nothing behind this door imports a stylesheet or `Icon`, so it loads in a unit test — a surface
  * can render a whole document to a string and assert on it. The styles arrive through
  * `display/styles/editorial.css` (imported by the app's client entry and by both islands). The
  * interactive half — the `TableOfContents` and `ReadingProgress` islands and the registry glyph set —

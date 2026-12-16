@@ -10,14 +10,15 @@ import {
 	FactGrid,
 	RatingFact,
 } from "./DetailParts.tsx";
-import { serviceTypeLabel, subjectRating } from "../../core/card-signals.ts";
+import { likelyDelivery, serviceTypeLabel, subjectRating } from "../../core/card-signals.ts";
 import { facetValueLabel } from "../../core/filter-config.ts";
 import { serviceStartingPrice } from "../../core/pricing.ts";
 import type { ServiceItem } from "../../types/explore-types.ts";
 
 /**
  * ServiceDetail — a service at a glance: cover, category and title, the provider, then price ·
- * delivery · delivery model · the SERVICE's own rating, and the description excerpt.
+ * delivery · the likely date against the client's, when they gave one · delivery model · the SERVICE's own
+ * rating, and the description excerpt.
  */
 export function ServiceDetail(
 	{ item, titleId }: { item: ServiceItem; titleId: string },
@@ -40,13 +41,13 @@ export function ServiceDetail(
 					<DetailPrice {...price} />
 				</Fact>
 				{item.delivery && <Fact label="Delivery">{item.delivery}</Fact>}
+				{item.forecast && <Fact label="Likely delivery">{likelyDelivery(item.forecast)}</Fact>}
 				<Fact label="Type">{serviceTypeLabel(item.serviceType)}</Fact>
 				<RatingFact label="Service rating" rating={subjectRating(item)} />
 			</FactGrid>
 			{price.isFloor && (
 				<p class="ex-detail__note">
-					The Low-intensity rate. Each ticket's intensity sets its price, up to twice the standard
-					rate.
+					The cheapest stage's ticket. Every ticket in a stage costs the same.
 				</p>
 			)}
 			<DetailSummary text={item.summary} />

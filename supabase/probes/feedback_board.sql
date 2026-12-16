@@ -22,7 +22,7 @@
 --   * the history is append-only and an idea is never deleted;
 --   * the submit door's validation and its five-a-day limit;
 --   * the seeded board (12_community_feedback.sql), when present, obeys the same visibility.
--- Fixtures: three seeded people (deno task db:reset); one is made an operator inside the transaction.
+-- Fixtures: three seeded people (npm run db:reset); one is made an operator inside the transaction.
 -- =============================================================================================
 
 BEGIN;
@@ -41,7 +41,7 @@ BEGIN
         LIMIT 3
     ) u;
     IF coalesce(array_length(v_people, 1), 0) < 3 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need three seeded people who are not operators (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need three seeded people who are not operators (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.author', v_people[1]::text, true);
     PERFORM set_config('probe.voter', v_people[2]::text, true);

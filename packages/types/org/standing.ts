@@ -373,23 +373,24 @@ export const EntityStandingSchema = z.object({
 	score: z.number().min(0).max(100),
 	stagesCompleted: z.number().int().min(0),
 	completionRate: z.number().min(0).max(1),
+	/** The plain share sent by the end of the due day, which a profile shows. */
 	onTimeRate: z.number().min(0).max(1),
+	/** The same work graded by how late ({@link latenessCredit}) and how recent it was, which the index scores. */
+	onTimeScore: z.number().min(0).max(1),
 	/** Dual-track reviews: what clients say… */
 	clientRatingAvg: z.number().min(0).max(5),
 	/** …and what collaborating peers say. */
 	peerRatingAvg: z.number().min(0).max(5),
 	disputeRate: z.number().min(0).max(1),
-	/** Delivering at capacity without dropping tickets — the $W_i$ reliability signal. */
-	workloadReliability: z.number().min(0).max(1),
 	tenureDays: z.number().int().min(0),
 	/** Active `security.penalties` severity, subtracted at recompute. */
 	penaltySeverity: z.number(),
 	/**
-	 * Delivered tickets the efficiency terms read (PM-WP5b). Below the minimum history
-	 * ({@link STANDING_MIN_DELIVERY_HISTORY}) each efficiency term reads the platform median instead.
+	 * Stages of tickets delivered (Decision #767), which the efficiency terms read. Below the minimum
+	 * history ({@link STANDING_MIN_DELIVERY_HISTORY}) each efficiency term reads the platform median instead.
 	 */
 	deliverySamples: z.number().int().min(0),
-	/** Delivered tickets that had a deadline: the on-time rate's denominator. */
+	/** Deliveries that had a due day, plus the work overdue now: the on-time figures' denominator. */
 	onTimeSamples: z.number().int().min(0),
 	/** The claim estimate against the first sent submission; `null` until a delivery carried one. */
 	estimateAccuracy: z.number().min(0).max(1).nullable(),
@@ -400,6 +401,16 @@ export const EntityStandingSchema = z.object({
 	 * and load resilience at their Standing weights, each at the subject's figure or the baseline.
 	 */
 	reliabilityEfficiency: z.number().min(0).max(1),
+	/**
+	 * When the work they hold and have not sent should be finished, at their own pace; `null` with none in
+	 * hand. Search predicts a delivery date from it and the two figures below (`predictedDeliveryDays`,
+	 * @projective/types/explore, Decision #769). It is never a limit on how much work anyone takes.
+	 */
+	busyUntil: z.string().nullable(),
+	/** Promised days they deliver in one day of work: above 1 carries jobs side by side on time. */
+	deliveryPace: z.number().positive(),
+	/** How long a job takes them beside what they promised; 1 is exactly as promised. */
+	deliveryRatio: z.number().positive(),
 	/** When the subject's delivery record was last read (`org.fn_refresh_delivery_inputs`). */
 	deliveryRefreshedAt: z.string().nullable(),
 	/** Per-component contribution, for the "why am I this rung" surface. */
@@ -442,10 +453,10 @@ export const CreateMasterySchema = z.object({
 	subjectId: z.string(),
 	category: CreateCategory,
 	stagesCompleted: z.number().int().min(0),
-	/** Weighted by $W_i$ — a hard Create stage counts for more than a trivial one. */
-	intensityDelivered: z.number().min(0),
+	/** Tickets delivered on those stages, which the share is weighed by. */
+	ticketsDelivered: z.number().int().min(0),
 	onTimeRate: z.number().min(0).max(1),
-	/** This category's share of the subject's delivered intensity, in basis points. */
+	/** This category's share of the subject's delivered tickets, in basis points. */
 	shareBp: z.number().int().min(0).max(10000),
 	masteryLevel: z.number().int().min(0).max(5),
 	updatedAt: z.string(),
@@ -529,7 +540,6 @@ export const StandingTermKey = z.enum([
 	"on_time",
 	"reviews",
 	"dispute_free",
-	"workload",
 	"tenure",
 	"estimate_accuracy",
 	"load_resilience",
@@ -545,9 +555,9 @@ export interface StandingTerm {
 }
 
 /**
- * Every Standing term in scoring order, with its dial and the weight `00005001` seeds: today's literals,
- * and the two efficiency terms at 0 until the owner raises them (#597 (C)). A term's points are its
- * weight's share of the weights' total, times 100 ({@link standingTermPoints}, #597 flag (c)).
+ * Every Standing term in scoring order, with its dial and the weight `00005001` seeds. Estimate accuracy and
+ * load resilience weigh 0 until the owner raises them (#597 (C)). A term's points are its weight's share of
+ * the weights' total, times 100 ({@link standingTermPoints}, #597 flag (c)).
  */
 export const STANDING_TERMS: readonly StandingTerm[] = [
 	{
@@ -556,19 +566,13 @@ export const STANDING_TERMS: readonly StandingTerm[] = [
 		dial: "standing_weight_completion",
 		defaultWeight: 25,
 	},
-	{ key: "on_time", label: "On-time delivery", dial: "standing_weight_on_time", defaultWeight: 25 },
+	{ key: "on_time", label: "On-time delivery", dial: "standing_weight_on_time", defaultWeight: 35 },
 	{ key: "reviews", label: "Review scores", dial: "standing_weight_reviews", defaultWeight: 20 },
 	{
 		key: "dispute_free",
 		label: "Dispute-free rate",
 		dial: "standing_weight_dispute_free",
 		defaultWeight: 15,
-	},
-	{
-		key: "workload",
-		label: "Workload reliability",
-		dial: "standing_weight_workload",
-		defaultWeight: 10,
 	},
 	{ key: "tenure", label: "Tenure", dial: "standing_weight_tenure", defaultWeight: 5 },
 	{
@@ -589,8 +593,14 @@ export const STANDING_TERMS: readonly StandingTerm[] = [
 export const EFFICIENCY_TERMS = ["on_time", "estimate_accuracy", "load_resilience"] as const;
 export type EfficiencyTerm = (typeof EFFICIENCY_TERMS)[number];
 
-/** Delivered tickets before the efficiency terms read a provider's own figures (`standing_min_delivery_history`). */
+/** Deliveries before the efficiency terms read a provider's own figures (`standing_min_delivery_history`). */
 export const STANDING_MIN_DELIVERY_HISTORY = 5;
+/** What a claim that lapsed before work started counts against completion (`standing_lapsed_claim_weight`). */
+export const STANDING_LAPSED_CLAIM_WEIGHT = 0.25;
+/** Days older than the latest delivery at which a past one counts half (`standing_recency_half_life_days`). */
+export const STANDING_RECENCY_HALF_LIFE_DAYS = 180;
+/** The least an old delivery ever counts beside the latest one (`standing_recency_floor`). */
+export const STANDING_RECENCY_FLOOR = 0.25;
 /** The efficiency terms' baseline while no provider has the minimum history (`standing_efficiency_baseline`). */
 export const STANDING_EFFICIENCY_BASELINE = 0.5;
 
@@ -602,18 +612,42 @@ export type EfficiencyRecord = Pick<
 
 /**
  * Whether an efficiency term reads the subject's own figure: from the minimum history on, and only when
- * the deliveries carry it (a deadline, an estimate, or both single and concurrent work). Otherwise it
- * reads the platform baseline. Mirrors `org.fn_recompute_standing`.
+ * the deliveries carry it (a deadline, an estimate, or both single and concurrent work). Work overdue now
+ * counts toward the minimum, so never sending it keeps nobody on the baseline. Mirrors `org.fn_recompute_standing`.
  */
 export function efficiencyTermMeasured(
 	record: EfficiencyRecord,
 	term: EfficiencyTerm,
 	minHistory: number = STANDING_MIN_DELIVERY_HISTORY,
 ): boolean {
-	if (record.deliverySamples < minHistory) return false;
+	if (Math.max(record.deliverySamples, record.onTimeSamples) < minHistory) return false;
 	if (term === "on_time") return record.onTimeSamples > 0;
 	if (term === "estimate_accuracy") return record.estimateAccuracy !== null;
 	return record.loadResilience !== null;
+}
+
+/**
+ * The credit one delivery earns for its timing, 0..1 (`org.fn_lateness_credit`, Decision #767): 1 when it
+ * was sent by the end of its due day, else 1 ÷ (1 + days late ÷ √days promised), the promise counted as at
+ * least a day. The on-time term is the mean of it, each delivery counting for its {@link recencyWeight}.
+ */
+export function latenessCredit(daysLate: number, daysPromised: number): number {
+	if (daysLate <= 0) return 1;
+	return 1 / (1 + daysLate / Math.sqrt(Math.max(1, daysPromised)));
+}
+
+/**
+ * How much a past delivery counts beside the provider's latest one, 0..1 (`org.fn_recency_weight`, Decision
+ * #767): 1 for the latest, halving for every half-life before it, never below the floor. Age runs from the
+ * latest delivery rather than from today, so waiting changes nothing.
+ */
+export function recencyWeight(
+	daysOlder: number,
+	halfLife: number = STANDING_RECENCY_HALF_LIFE_DAYS,
+	floor: number = STANDING_RECENCY_FLOOR,
+): number {
+	if (daysOlder <= 0 || halfLife <= 0) return 1;
+	return Math.max(Math.min(1, Math.max(0, floor)), 0.5 ** (daysOlder / halfLife));
 }
 
 /**

@@ -3,7 +3,7 @@
  * each ancestor's, over the complete `en-GB`, deep-merged in fallback-chain order.
  *
  * `en-GB` is the schema. A merged catalog has exactly its keys: a key another dictionary adds is
- * ignored (and reported by `deno task i18n:audit`), and a value whose kind disagrees with en-GB's (a
+ * ignored (and reported by `npm run i18n:audit`), and a value whose kind disagrees with en-GB's (a
  * string where en-GB has plural forms, or the reverse) is skipped so the next link in the chain
  * answers. A message is replaced whole, never merged: plural forms are one language's, and taking
  * `one` from French and `other` from English would write neither.

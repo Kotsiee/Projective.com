@@ -163,7 +163,7 @@ BEGIN
       JOIN projects.projects p ON p.id = c.project_id
      WHERE p.owner_team_id IS NOT NULL ORDER BY c.id LIMIT 1;
     IF v_bp1 IS NULL OR v_bp1 = v_bp2 OR v_live IS NULL OR v_done IS NULL OR v_team_bp IS NULL OR v_cohort IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a seller with two listings and an active and a completed project, a team listing and a team session cohort (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a seller with two listings and an active and a completed project, a team listing and a team session cohort (npm run db:reset)';
     END IF;
     -- The buyer and the stranger: two people who sell none of it and sit in neither team.
     SELECT u.user_id INTO v_buyer FROM org.users_public u

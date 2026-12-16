@@ -3,7 +3,7 @@ import { Tooltip } from "@projective/ui/feedback";
 import { Tag } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
-import { type BoardCard, linkedCardLine, TICKET_INTENSITY_LABEL } from "../types/projects-types.ts";
+import { type BoardCard, linkedCardLine } from "../types/projects-types.ts";
 import { asksToFund, type FundingSide } from "../core/funding-ui.ts";
 import { FundingStatus } from "./FundingStatus.tsx";
 import { priorityLabel, priorityTone } from "../core/board-model.ts";
@@ -22,12 +22,11 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * the KanbanCard root names this body as its description, so keyboard and screen-reader users get the
  * same facts from the card's one tab stop.
  *
- * Icon-first (§B.6): the priority flag, the stage activity signal, the client's drag lock and the
- * frozen state are icon-only or a short chip with a portal Tooltip. The ticket's funding state is the
- * compact `FundingStatus` — a lifecycle status, so it earns a container (§B.11.3) — with its sentence
- * in the tooltip; a funded ticket shows an icon-only check beside its price rather than a second pill,
- * so a card never carries two adjacent fills (§3 gate 7). Frozen and funding sit at opposite ends of
- * the foot for the same reason.
+ * Icon-first (§B.6): the priority flag, the stage activity signal and the client's drag lock are
+ * icon-only with a portal Tooltip. The ticket's funding state is the compact `FundingStatus` — a
+ * lifecycle status, so it earns a container (§B.11.3) — with its sentence in the tooltip; a funded
+ * ticket shows an icon-only check beside its price rather than a second pill, so a card never carries
+ * two adjacent fills (§3 gate 7).
  */
 /**
  * The assignee face's diameter (px), which sets the card foot's height. The board's loading
@@ -62,7 +61,6 @@ export function TicketCard(
 		<div
 			class="tkt"
 			data-priority={priorityTone(card.priority)}
-			data-frozen={card.frozen || undefined}
 			data-unpaid={card.funding && asksToFund(card.funding) ? "" : undefined}
 		>
 			<div class="tkt__head">
@@ -126,26 +124,6 @@ export function TicketCard(
 							</Tooltip>
 						)
 						: null}
-					{card.intensity !== "standard"
-						? (
-							<Tooltip
-								content={`${
-									TICKET_INTENSITY_LABEL[card.intensity]
-								} intensity — ${card.workload} units of capacity`}
-							>
-								<span
-									class="tkt__m"
-									data-level={card.intensity}
-									aria-label={`${
-										TICKET_INTENSITY_LABEL[card.intensity]
-									} workload intensity, ${card.workload} units of capacity`}
-								>
-									<Icon name="analytics" size="2xs" />
-									{TICKET_INTENSITY_LABEL[card.intensity]}
-								</span>
-							</Tooltip>
-						)
-						: null}
 					{card.checklistTotal > 0
 						? (
 							<span
@@ -171,18 +149,6 @@ export function TicketCard(
 								<PaperclipIcon size={13} />
 								{card.attachmentCount}
 							</span>
-						)
-						: null}
-					{card.frozen
-						? (
-							<Tooltip content="Frozen — a workload report paused this ticket for 48 hours">
-								<span
-									class="tkt__flag tkt__flag--frozen"
-									aria-label="Frozen: a workload report paused this ticket for 48 hours"
-								>
-									Frozen
-								</span>
-							</Tooltip>
 						)
 						: null}
 					{card.disputed

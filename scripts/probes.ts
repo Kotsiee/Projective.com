@@ -1,5 +1,5 @@
 /**
- * `deno task test:probes` — runs every `supabase/probes/*.sql` against the local Supabase database and
+ * `npm run test:probes` — runs every `supabase/probes/*.sql` against the local Supabase database and
  * prints a per-probe pass/fail summary.
  *
  * A probe signals failure by raising: each file sets `\set ON_ERROR_STOP on` and asserts through a
@@ -12,10 +12,10 @@
  * transaction that they roll back. `ON_ERROR_STOP=1` is passed on the command line for every probe. The
  * concurrency probes (those gated on `:{?disposable}` or on the `probe.allow_commit` setting) commit
  * their fixtures and races, so they are SKIPPED unless `--disposable` is passed, which supplies both
- * gates — pass it only against a database about to be thrown away, as `deno task test:probes:fresh`
+ * gates — pass it only against a database about to be thrown away, as `npm run test:probes:fresh`
  * does right after `db:reset`.
  *
- *   deno task test:probes [--disposable] [--verbose] [--timeout=<seconds>] [name …]
+ *   npm run test:probes -- [--disposable] [--verbose] [--timeout=<seconds>] [name …]
  *
  * `name` filters by file basename (with or without `.sql`). `--verbose` prints a failing probe's full
  * psql output. `PROBES_DB_CONTAINER` overrides the container (default `supabase_db_Projective`).
@@ -23,8 +23,7 @@
  * Exits 0 when every probe that ran passed, 1 when any failed, 2 when the database is unreachable.
  * `supabase/probes/*.ts` probes need a running app server and are not run here.
  *
- * Runs the same under `npm run test:probes` (Node.js, tsx). What it may touch, which the deno task
- * grants and nothing more: it runs `docker` only, reads `supabase/probes` and `supabase/config.toml`,
+ * What it may touch, and nothing more: it runs `docker` only, reads `supabase/probes` and `supabase/config.toml`,
  * and reads one variable, `PROBES_DB_CONTAINER`.
  *
  * **A hosted database** (architecture/deployment-runbook.md §3 step 2, the §5 restore drill; OPERATIONS OPS7):
@@ -39,8 +38,7 @@
  * against the CA file, and the connection reaches it as environment variables passed by name, never
  * as an argument. The URL must be a session connection: the direct host or the session pooler (port
  * 5432), never the transaction pooler (6543), which breaks the probes' `pg_temp` helpers and session
- * settings. Every printed line has the password and the URL redacted. Under `deno run` this mode
- * needs `--allow-read` for the operator file as well.
+ * settings. Every printed line has the password and the URL redacted.
  */
 
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -130,7 +128,7 @@ async function hostedTarget(path: string): Promise<HostedTarget> {
 		operator = parseDotenv(await readFile(path, "utf8"));
 	} catch {
 		refuse(
-			`cannot read ${path}. Under \`deno task test:probes\` no file outside supabase/ is readable: run \`deno run --allow-run=docker --allow-read --allow-env=PROBES_DB_CONTAINER scripts/probes.ts ${OPERATOR_FLAG} <path>\`.`,
+			`cannot read ${path}.`,
 		);
 	}
 	const conn = parseDbUrl(operator.CRON_VAULT_DB_URL);

@@ -64,7 +64,7 @@ BEGIN
      ORDER BY p.id LIMIT 1;
     SELECT i.id INTO v_item FROM files.items i WHERE i.owner_user_id = v_owner ORDER BY i.id LIMIT 1;
     IF v_listing IS NULL OR v_stranger IS NULL OR v_project IS NULL OR v_item IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.listing', v_listing::text, true);
     PERFORM set_config('probe.owner', v_owner::text, true);

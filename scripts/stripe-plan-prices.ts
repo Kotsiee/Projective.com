@@ -1,5 +1,5 @@
 /**
- * `deno run -A scripts/stripe-plan-prices.ts [--live]` — put every paid plan on sale in Stripe (SBP S4;
+ * `npx tsx scripts/stripe-plan-prices.ts [--live]` — put every paid plan on sale in Stripe (SBP S4;
  * Decision #252 (f), #618 (3)).
  *
  * For each public, priced, non-free plan and each active `finance.plan_prices` row it makes (or reuses):
@@ -15,10 +15,10 @@
  * downgrade waits for the period end. One per audience, so a team can never switch to a person's plan.
  *
  * Refuses a live key unless `--live` is passed. Prices are account-specific, so the seed never carries
- * them: run this after every `deno task db:reset` that should sell plans. Prints ids, never keys.
+ * them: run this after every `npm run db:reset` that should sell plans. Prints ids, never keys.
  *
- * On Node.js: `npx tsx scripts/stripe-plan-prices.ts [--live]`. What it touches: `.env.local`,
- * `.env` and the environment, Stripe's API and the database's API, nothing else (`-A` grants more).
+ * What it touches: `.env.local`, `.env` and the environment, Stripe's API and the database's API,
+ * nothing else.
  */
 import process from "node:process";
 import Stripe from "stripe";

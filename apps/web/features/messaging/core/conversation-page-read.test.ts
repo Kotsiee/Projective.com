@@ -19,7 +19,7 @@ import { readFile } from "node:fs/promises";
  * ## Why the route is imported through a data URL
  *
  * The page imports the chat island and the not-found component, whose graphs reach `.css` modules
- * that `deno test` refuses. The page never renders either (it returns a vnode naming them), so the
+ * that a unit test leaves out. The page never renders either (it returns a vnode naming them), so the
  * route is loaded from its own source with those two specifiers swapped for inert stubs, and every
  * other import resolved exactly as the app resolves it. The fat service is the same module instance
  * the page reaches, so a spy on it sees every call the page makes.

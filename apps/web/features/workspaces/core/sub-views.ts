@@ -19,7 +19,7 @@ import type { WorkspaceCapability, WorkspaceKind } from "@projective/types/works
  * shipping a tab that reaches nothing. The prompt that builds the body flips it.
  *
  * Pure: no signals, no DOM, and no import of the module registry (whose glyphs import CSS), so a
- * `deno test` and an SSR slot resolver load it directly. Module keys are the registry's `ModuleKey`
+ * a unit test and an SSR slot resolver load it directly. Module keys are the registry's `ModuleKey`
  * strings.
  */
 

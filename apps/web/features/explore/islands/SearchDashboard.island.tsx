@@ -22,6 +22,7 @@ import { FeedGrid } from "../components/collections/FeedGrid.tsx";
 import { ResultDetailDrawer } from "../components/ResultDetailDrawer.tsx";
 import { CardSkeletonGrid, ResultsGroupsSkeleton } from "../components/CardSkeleton.tsx";
 import { PromoSlot } from "../components/promos/PromoSlot.tsx";
+import { promotedInRail } from "../core/promo-model.ts";
 import { adjacentScope, DRAWER_SCOPES, resultOrder } from "../core/detail-nav.ts";
 import { activeFilterConfigs, rebaseMoneyFilters } from "../core/filter-config.ts";
 import { ExploreService } from "../core/ExploreService.ts";
@@ -609,7 +610,7 @@ function SearchDashboardView(
 								? (
 									<UnifiedFeed
 										items={items.value}
-										promoted={pl.promoted.find((s) => s.rail === p.category)}
+										promoted={promotedInRail(pl.promoted, p.category)}
 										type={p.category as ExploreEntity}
 										loading={loadingMore.value}
 										tail={stall.stalled.value
@@ -634,7 +635,7 @@ function SearchDashboardView(
 											<ResultsGroupRow
 												key={g.key}
 												group={g}
-												promoted={pl.promoted.find((s) => s.rail === g.primary)}
+												promoted={promotedInRail(pl.promoted, g.primary)}
 												showAllHref={serializeExploreParams({ ...p, category: g.primary })}
 												onSelect={onSelect}
 												ctx={ctx}
@@ -689,8 +690,8 @@ function SearchDashboardView(
 function UnifiedFeed(
 	{ items, promoted, type, loading, tail, onReachEnd, onSelect, ctx, authed }: {
 		items: ExploreItem[];
-		/** The labelled "Promoted" slot before the feed (Decision #454); the feed itself is organic. */
-		promoted?: SponsoredPromo;
+		/** The labelled "Promoted" slots before the feed (Decision #454); the feed itself is organic. */
+		promoted: readonly SponsoredPromo[];
 		type: ExploreEntity;
 		/** Whether a page is actively loading — drives the spinner. */
 		loading: boolean;
@@ -767,11 +768,11 @@ function UnifiedFeed(
 
 	return (
 		<div class="ex-uni">
-			{promoted && (
-				<div class="ex-uni__promoted">
-					<PromoSlot slot={promoted} />
+			{promoted.map((slot) => (
+				<div class="ex-uni__promoted" key={slot.id}>
+					<PromoSlot slot={slot} />
 				</div>
-			)}
+			))}
 			{body}
 			<div ref={sentinelRef} class="ex-uni__sentinel" aria-hidden="true" />
 			{tail}

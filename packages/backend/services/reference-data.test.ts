@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import type { SupabaseClient } from "supabaseClient";
-import { bumpCacheVersion, setSharedKvForTesting } from "../core/kv.ts";
+import { bumpCacheVersion, setSharedStoreForTesting } from "../core/kv.ts";
 import {
 	cachedReference,
 	platformParams,
@@ -41,12 +41,12 @@ function fakeClients(rows: unknown[], error: { message: string } | null = null) 
 }
 
 async function isolated(run: () => Promise<void>): Promise<void> {
-	setSharedKvForTesting(null);
+	setSharedStoreForTesting(null);
 	try {
 		await run();
 	} finally {
 		setReferenceClientForTesting(null);
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 

@@ -48,6 +48,7 @@ import {
 import {
 	availabilityOf,
 	avatarOf,
+	countOf,
 	isoOf,
 	memberPreset,
 	parseCapabilities,
@@ -72,16 +73,13 @@ import {
 	toRoleDef,
 	verificationPrompt,
 	visibleActivity,
-	wiCapOf,
-	wiOf,
-	workloadPercent,
 } from "./mappers.ts";
 
 /**
  * live-detail — one entity's full console projection, read live.
  *
  * `org.get_workspace_detail` is the console's ONE read of the entity (Decision #233): under the caller's
- * session it answers the roster, roles, invitations, activity, every member's live W_i and stake, each
+ * session it answers the roster, roles, invitations, activity, the tickets every member holds and their stake, each
  * project's counterparty face, and — for a team — the payout block (`manage_finances` holders only), the
  * live engagements and the proposal allowance; for a business (BB9) the spend block, the per-currency
  * money tiles, the KYB picture and the viewer's server-decided flags; for either kind the archive
@@ -379,8 +377,6 @@ async function assemble(
 		moneyMembers.push({ memberId: m.id, userId: m.user_id, isOwner, person, capabilities });
 		// Only an envelope the viewer may read (their own, unless they read the wallet's) is shown.
 		const envelope = envelopeFor(spend, m.user_id);
-		const wi = wiOf(m.wi);
-		const wiCap = wiCapOf(m.wi_cap);
 		mapped.push({
 			id: m.id,
 			handle: clamp(person?.username, 40),
@@ -393,9 +389,7 @@ async function assemble(
 			overrides,
 			joinedAt: isoOf(m.joined_at),
 			title: m.title ? clamp(m.title, 80) : null,
-			workload: workloadPercent(wi, wiCap),
-			wi,
-			wiCap,
+			tickets: countOf(m.tickets),
 			availability: availabilityOf(m.availability),
 			isSelf: !!m.is_self,
 			spendLimitMinor:

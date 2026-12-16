@@ -37,7 +37,7 @@ BEGIN
       -- A room whose messages may still be edited (PROJECTS CH1): no live dispute freezes it.
       AND comms.fn_message_room_freeze('comms.project_messages', c.id) IS NULL
     ORDER BY m.id LIMIT 1;
-    IF v_chan IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected stage message (deno task db:reset)'; END IF;
+    IF v_chan IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected stage message (npm run db:reset)'; END IF;
 
     -- A two-person DM between adults (the under-18 shield would refuse the probe's own sends).
     SELECT t.id, p1.user_id, p2.user_id INTO v_thread, v_a, v_b

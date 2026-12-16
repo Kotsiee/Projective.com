@@ -20,7 +20,7 @@
 --      is refused (22023).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Needs no seed rows: each probe
--- address is its own fixture. Run with `deno task test:probes newsletter_double_opt_in`.
+-- address is its own fixture. Run with `npm run test:probes newsletter_double_opt_in`.
 -- =============================================================================================
 
 BEGIN;

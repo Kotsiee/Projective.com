@@ -2,7 +2,7 @@
 -- 07_finance.sql — wallets, ledger, escrows, orders, invoices, payouts and cards
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Every balance_after_cents is a computed running balance over a chronologically sorted event list; the generator refuses to emit a ledger that ever goes negative. Nothing is minted: every entity balance starts with a dated top-up from its owner, audited in finance.ledger_audit. Vault permissions are not written here — the wallet insert trigger projects them from the workspace roles.
 --

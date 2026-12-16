@@ -21,7 +21,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Fixtures: the first two seeded
 -- people with notification preferences and a primary verified address; their dates of birth move
 -- inside the transaction, because no seeded person is under 16.
--- Run with `deno task test:probes under16_marketing`.
+-- Run with `npm run test:probes under16_marketing`.
 -- =============================================================================================
 
 BEGIN;

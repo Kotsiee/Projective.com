@@ -12,7 +12,7 @@
 -- Seeded fixture: project prj 7f930a97 (active, public, a business client), stage 1 paid with two
 -- completed tickets, stage 2 in progress with a ticket in progress and one in review (both holding
 -- escrow), stage 3 open with a backlog ticket. Every check is recorded and the probe fails at the end
--- with the whole list. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- with the whole list. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/stage_display_status.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -128,14 +128,12 @@ INSERT INTO truth VALUES
     ('cancelled wins over a dispute', 'cancelled', '{in_review}', '{false}', true, 'cancelled', false),
     ('an open dispute outranks the work', 'in_progress', '{in_progress,completed}', '{false,false}', true, 'disputed', false),
     ('an open dispute outranks completed work', 'in_progress', '{completed}', '{false}', true, 'disputed', false),
-    ('a disputed stage still carries its block', 'in_progress', '{reported_hidden}', '{false}', true, 'disputed', true),
-    ('a workload report reads in progress, blocked', 'in_progress', '{reported_hidden}', '{false}', false, 'in_progress', true),
-    ('a report beside live work blocks it', 'in_progress', '{in_progress,reported_hidden}', '{false,false}', false, 'in_progress', true),
+    ('a disputed stage still carries its block', 'in_progress', '{in_progress}', '{true}', true, 'disputed', true),
     ('a refused hold blocks a claimed stage', 'assigned', '{claimed}', '{true}', false, 'claimed', true),
     ('a refused hold blocks in progress', 'in_progress', '{in_progress,todo}', '{true,false}', false, 'in_progress', true),
     ('a done child that once needed funding does not block', 'in_progress', '{completed,in_progress}', '{true,false}', false, 'in_progress', false),
     ('a cancelled child that needed funding does not block', 'in_progress', '{cancelled,todo}', '{true,false}', false, 'ready', false),
-    ('a cancelled child beside a report still blocks', 'in_progress', '{cancelled,reported_hidden}', '{false,false}', false, 'in_progress', true),
+    ('a cancelled child beside a refused hold still blocks', 'in_progress', '{cancelled,in_progress}', '{false,true}', false, 'in_progress', true),
     ('reserved submitted reads from its children', 'submitted', '{in_review}', '{false}', false, 'in_progress', false),
     ('reserved revisions reads from its children', 'revisions', '{in_progress}', '{false}', false, 'in_progress', false),
     ('reserved approved reads from its children', 'approved', '{completed}', '{false}', false, 'completed', false),

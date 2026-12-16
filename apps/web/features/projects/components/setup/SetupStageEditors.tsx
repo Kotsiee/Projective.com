@@ -65,7 +65,7 @@ function TaskRow(props: {
 
 	return (
 		<div
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={sortable.setNodeRef as any}
 			class="psu-task"
 			data-dragging={sortable.isDragging.value || undefined}

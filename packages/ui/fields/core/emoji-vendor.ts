@@ -4,7 +4,7 @@
  * {@link EMOJI_VENDOR_TREES} from `node_modules` (dev) and into the client build (production).
  *
  * The version is in the path so the build can serve the files `immutable`; it must equal the
- * `deno.json` pin, and the plugin refuses to build when the installed package disagrees.
+ * `package.json` pin, and the plugin refuses to build when the installed package disagrees.
  */
 
 /** Installed `emojibase-data` version the dataset is taken from. */

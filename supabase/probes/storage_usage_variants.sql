@@ -20,7 +20,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/storage_usage_variants.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -77,7 +77,7 @@ BEGIN
     ORDER BY u.owner_id
     LIMIT 1;
     IF v_owner IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: no person with a finite storage allowance (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: no person with a finite storage allowance (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.owner', v_owner::text, true);
     PERFORM set_config('probe.limit_bytes', (v_limit::bigint * 1048576)::text, true);

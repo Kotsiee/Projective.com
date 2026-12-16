@@ -4,7 +4,7 @@
 -- self-claim rule of projects.claim_ticket (00001120) and the pinned search_path of every
 -- SECURITY DEFINER the migrations own.
 --
--- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. `deno task test:probes` passes
+-- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. `npm run test:probes` passes
 -- the PostgREST-exposed schemas from supabase/config.toml as `api_schemas`. By hand:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     -v api_schemas=public,org,projects,… < supabase/probes/function_grants.sql
@@ -14,7 +14,7 @@
 -- "App functions" are every routine that role owns outside pg_catalog, minus extension members
 -- (pg_depend deptype 'e'). Section 1 collects every violation before failing, so one run lists them
 -- all. Every other expected refusal raises `FAIL …` and aborts. A clean run prints only PASS notices.
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 \if :{?api_schemas}
@@ -236,9 +236,11 @@ BEGIN
             ('authenticated', 'projects.fn_assign_ticket_core(uuid,uuid,boolean)', false),
             ('anon',          'projects.assign_ticket_manual(uuid,uuid)', false),
             ('authenticated', 'projects.assign_ticket_manual(uuid,uuid)', true),
-            ('authenticated', 'projects.check_ticket_capacity(uuid,uuid)', false),
-            -- The capacity verdict answers for any user; the claimable read answers for the caller (O·WP6).
-            ('authenticated', 'projects.fn_ticket_capacity_verdict(uuid,uuid)', false),
+            -- Whether somebody is late on a stage answers for any user; the claimable read and the paused
+            -- stages answer for the caller (O·WP6, Decision #769).
+            ('authenticated', 'projects.fn_has_overdue_on_stage(uuid,uuid)', false),
+            ('anon',          'projects.get_my_overdue_stage_ids(uuid)', false),
+            ('authenticated', 'projects.get_my_overdue_stage_ids(uuid)', true),
             ('anon',          'projects.get_claimable_ticket_ids(uuid)', false),
             ('authenticated', 'projects.get_claimable_ticket_ids(uuid)', true),
             ('anon',          'projects.move_ticket(uuid,public.ticket_status,uuid,integer,timestamp with time zone,boolean)', false),
@@ -626,7 +628,7 @@ BEGIN
             c.ticket, c.project, c.freelancer, v_other, v_outsider;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need an unclaimed open_pull ticket with a freelancer participant (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need an unclaimed open_pull ticket with a freelancer participant (npm run db:reset)';
 END $$;
 -- #endregion
 

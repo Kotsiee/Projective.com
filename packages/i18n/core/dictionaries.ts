@@ -6,9 +6,9 @@
  * server resolved for its viewer, through `useI18n()` (`@projective/i18n/hooks`).
  *
  * Each overlay is typed as a {@link Dictionary}, so a message whose kind disagrees with `en-GB.json`
- * (a string where en-GB has plural forms, or the reverse) fails `deno task check`. A key en-GB does
+ * (a string where en-GB has plural forms, or the reverse) fails `npm run check`. A key en-GB does
  * not have cannot be caught by the type system (TypeScript allows extra properties on an imported
- * object) and fails `deno task i18n:audit` instead.
+ * object) and fails `npm run i18n:audit` instead.
  */
 import type { DateFormat, LayoutDirection } from "@projective/types/org";
 import ar from "../locales/ar.json" with { type: "json" };

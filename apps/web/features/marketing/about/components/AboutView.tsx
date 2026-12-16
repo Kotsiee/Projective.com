@@ -56,7 +56,7 @@ function Band(
  * full-bleed bands of solid alternating tones — the bands after the walkthrough re-pair their tones
  * when the founders band is absent, so two bands of one tone never meet; no cards. Renders no
  * `<main>` (the shell's) and no SEO (the route's). Server-safe — imports no stylesheet and no island —
- * so the whole page renders under `deno test`.
+ * so the whole page renders in a unit test.
  */
 export function AboutView(
 	{ metrics, tour, isAuthenticated, founders = ABOUT_FOUNDERS }: AboutViewProps,

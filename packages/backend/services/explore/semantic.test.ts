@@ -21,7 +21,9 @@ import {
 	peekCatalog,
 	primeCatalogForTesting,
 } from "./live-catalog.ts";
-import { cachedGlobal, setSharedKvForTesting } from "../../core/kv.ts";
+import { cachedGlobal, setSharedStoreForTesting } from "../../core/kv.ts";
+import type { SharedStore } from "../../core/shared-store.ts";
+import { recordingStore } from "../../core/shared-store-recording.testing.ts";
 import { setContextDepsForTesting } from "./context-ranking.ts";
 import { ExploreBackendService } from "./ExploreBackendService.ts";
 import { setEmbeddingDepsForTesting } from "../search/EmbeddingBackendService.ts";
@@ -214,7 +216,6 @@ function profile(id: string, handle: string, name: string): CatalogInputs["profi
 		banner_path: null,
 		verified: false,
 		skills: [],
-		workload: 0,
 		joined_at: "2026-01-01T00:00:00Z",
 		verification_tier: null,
 		language_codes: [],
@@ -224,7 +225,9 @@ function profile(id: string, handle: string, name: string): CatalogInputs["profi
 		standing_level: 1,
 		standing_label: "New",
 		discovery_weight_bp: 10_000,
-		workload_cap: 10,
+		busy_until: null,
+		delivery_pace: 1,
+		delivery_ratio: 1,
 		verification_stamp: "none",
 	};
 }
@@ -295,7 +298,6 @@ function primeServices(): void {
 		listingSkills: [],
 		requiredSkills: [],
 		skillRows: [],
-		placements: [],
 	};
 	primeCatalogForTesting(assemble(inputs), { serve: true });
 }
@@ -593,34 +595,19 @@ test("client budget — the 31st embedded search in a minute ranks heuristically
 // #endregion
 
 // #region Shared tier — one fn_nearest per query across isolates (SA:3028, Decision #585)
-/** Just enough of `Deno.Kv`: a map behind `get` / `set` that records every write. */
-function stubKv() {
-	const store = new Map<string, unknown>();
-	const writes: Array<{ key: Deno.KvKey; value: unknown; expireIn?: number }> = [];
-	const kv = {
-		get: (key: Deno.KvKey) => {
-			const value = store.get(JSON.stringify(key)) ?? null;
-			return Promise.resolve({ key, value, versionstamp: value === null ? null : "1" });
-		},
-		set: (key: Deno.KvKey, value: unknown, opts?: { expireIn?: number }) => {
-			writes.push({ key, value, expireIn: opts?.expireIn });
-			store.set(JSON.stringify(key), value);
-			return Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, writes };
-}
-
-/** One isolate's start: its own memory tiers and query vectors, over the shared `kv`. */
-function freshIsolate(kv: Deno.Kv, deps: Parameters<typeof setSimilarityDepsForTesting>[0]): void {
-	setSharedKvForTesting(kv);
+/** One isolate's start: its own memory tiers and query vectors, over the shared `store`. */
+function freshIsolate(
+	store: SharedStore,
+	deps: Parameters<typeof setSimilarityDepsForTesting>[0],
+): void {
+	setSharedStoreForTesting(store);
 	setSimilarityDepsForTesting(deps);
 	vectorDeps();
 }
 
-test("shared tier — two isolates on one KV make one fn_nearest call; another category misses", async () => {
+test("shared tier — two isolates on one store make one fn_nearest call; another category misses", async () => {
 	primeServices();
-	const { kv, writes } = stubKv();
+	const { store, writes } = recordingStore();
 	const calls: Array<DiscoveryEntityKind[] | null> = [];
 	const deps = {
 		nearestTo: (_vector: readonly number[], types: readonly DiscoveryEntityKind[] | null) => {
@@ -631,15 +618,15 @@ test("shared tier — two isolates on one KV make one fn_nearest call; another c
 		catalogueVersion: catalogVersionTag,
 	};
 	try {
-		freshIsolate(kv, deps);
+		freshIsolate(store, deps);
 		const a = await ExploreBackendService.search({ params: params("logo"), semantic: true });
-		freshIsolate(kv, deps);
+		freshIsolate(store, deps);
 		const b = await ExploreBackendService.search({ params: params("Logo"), semantic: true });
 		assert(a.ok && a.data && b.ok && b.data);
 		assertEquals([a.ranking, b.ranking], ["semantic", "semantic"]);
 		assertEquals(b.data.items, a.data.items, "the second isolate ranks from the shared rows");
 		assertEquals(calls.length, 1, "one fn_nearest for both isolates");
-		freshIsolate(kv, deps);
+		freshIsolate(store, deps);
 		await ExploreBackendService.search({
 			params: params("logo", { category: "all" }),
 			semantic: true,
@@ -650,30 +637,30 @@ test("shared tier — two isolates on one KV make one fn_nearest call; another c
 		assertEquals(first.key.slice(0, 6), ["cache", "nearest", "voyage-4", 1024, "v0", "services"]);
 		assert(/^[0-9a-f]{64}$/.test(String(first.key[6])), "the query only as its SHA-256");
 		assert(!first.key.some((part) => part === "logo"), "never the raw search text");
-		assertEquals(first.expireIn, NEAREST_SHARED_TTL_MS);
+		assertEquals(first.ttlMs, NEAREST_SHARED_TTL_MS);
 		const held = first.value as { value: unknown };
 		assertEquals(held.value, [LOGO_ROW], "ids and scores only: never a vector, nothing else");
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 		resetSimilarityTest();
 	}
 });
 
 test("shared tier — an empty neighbourhood is answered but never stored", async () => {
 	primeServices();
-	const { kv, writes } = stubKv();
+	const { store, writes } = recordingStore();
 	const deps = {
 		nearestTo: () => Promise.resolve([] as NearestEntityRow[]),
 		shared: cachedGlobal,
 		catalogueVersion: catalogVersionTag,
 	};
 	try {
-		freshIsolate(kv, deps);
+		freshIsolate(store, deps);
 		const res = await ExploreBackendService.search({ params: params("logo"), semantic: true });
 		assertEquals(res.ranking, "heuristic");
 		assertEquals(writes.filter((w) => w.key[1] === "nearest"), []);
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 		resetSimilarityTest();
 	}
 });

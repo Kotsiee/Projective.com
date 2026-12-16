@@ -5,12 +5,8 @@ import { ProgressBar } from "@projective/ui/feedback";
 import type { MenuItem } from "@projective/ui/navigation";
 import type { EntityProject, WorkspaceKind } from "@projective/types/workspace";
 import { UserAvatarStack } from "@web/components/UserAvatar.tsx";
-import {
-	projectMeta,
-	stageProgress,
-	statusTagOf,
-	workloadText,
-} from "../core/entity-projects-model.ts";
+import { projectMeta, stageProgress, statusTagOf } from "../core/entity-projects-model.ts";
+import { ticketsInHand } from "../core/projects-model.ts";
 import { MemberActionsMenu } from "./MemberCard.tsx";
 
 /** Props for {@link ProjectCard}. */
@@ -31,8 +27,9 @@ export interface ProjectCardProps {
  * ProjectCard — one project at card density (Decision #724): the title (the card's one press target,
  * which opens the peek, stretched over the card), its counterparty · last activity · due date as one
  * `MetaLine`, the stage burn on a ui `ProgressBar` with its tabular figure beside it, and a foot of the
- * lifecycle `Tag`, the Σ Wᵢ (and, for a Finance holder, the escrow held) and the faces on it. The kebab
- * carries Open board · Open overview · Copy link, and a right-click on the card opens the same rows.
+ * lifecycle `Tag`, the tickets in hand (and, for a Finance holder, the escrow held) and the faces on it.
+ * The kebab carries Open board · Open overview · Copy link, and a right-click on the card opens the
+ * same rows.
  *
  * A `--surface-1` card on the canvas, never inside another; its size follows the Projects zoom
  * (`Grid`'s `minChildWidth`), and it lays its own facts out by its own width (`@container`).
@@ -42,7 +39,7 @@ export function ProjectCard(props: ProjectCardProps): JSX.Element {
 	const actionsRef = useRef<HTMLSpanElement>(null);
 	const progress = stageProgress(project);
 	const tag = statusTagOf(project);
-	const facts: MetaLineEntry[] = [{ text: workloadText(project), tabular: true }];
+	const facts: MetaLineEntry[] = [{ text: ticketsInHand(project.tickets), tabular: true }];
 	if (seesMoney && project.held && project.held.minor > 0) {
 		facts.push({
 			text: `${project.held.display} held`,

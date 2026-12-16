@@ -15,7 +15,7 @@
 --      service's ready stamp moves pending → ready once and is idempotent.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
---   deno task test:probes dispute_vault
+--   npm run test:probes dispute_vault
 -- =============================================================================================
 \set ON_ERROR_STOP on
 

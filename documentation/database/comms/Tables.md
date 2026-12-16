@@ -39,7 +39,7 @@ when `KNOWN_NOTIFICATION_TYPES` drifts from the seed.
 **Added 2026-12-11 (PRD-D16, Decision #732):** `file.quarantined` (system · high · in_app + email,
 mandatory, not digestible, audited; action URL `/files`) — sent by `files.quarantine_rescanned_file`
 to the person who uploaded a stored file that the daily `files-av-rescan`, or
-`deno task files:av-backfill`, found infected under newer signatures: its bytes are gone and it left
+`npm run files:av-backfill`, found infected under newer signatures: its bytes are gone and it left
 their files, so they are told (Decision #147 (d)). Once per file, because only the row's flip from
 `uploaded` sends it. The body names the file, never the signature. Seeded in its own `[files]`
 region of `00005010`.

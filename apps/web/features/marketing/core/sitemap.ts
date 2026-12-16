@@ -14,8 +14,9 @@
  *   `/contact` and `/feedback` (no `lastmod`: nothing dates them);
  * - the help hub, every category with a visible article and every visible article — at its canonical
  *   `/help/<category>/<article>` path, last modified on the article's `updatedAt` (a category and the
- *   hub on the latest of theirs) — and the scoring guide `/help/discovery-score` (Decision #716; no
- *   `lastmod`: it is drawn from the scoring constants, not an article row);
+ *   hub on the latest of theirs) — and the scoring guides `/help/discovery-score` (Decision #716)
+ *   and `/help/reliability-index` (Decision #767), with no `lastmod`: they are drawn from the scoring
+ *   constants, not an article row;
  * - `/changelog` and every visible release page, on its release day;
  * - `/articles` and every visible article, on its `updatedAt`;
  * - legal documents only once reviewed (`legal/core/sitemap.ts`) — today, none.
@@ -44,6 +45,7 @@ import { CHANGELOG_PATH, releasePath } from "@features/changelog/core/changelog-
 import { articleHref } from "@features/articles/core/index-query.ts";
 import { canonicalViewPath } from "@features/view/core/view-canonical.ts";
 import { SCORE_HELP_PATH } from "@features/discovery/core/score-help.ts";
+import { RELIABILITY_HELP_PATH } from "@features/help/reliability/core/reliability-help.ts";
 import { SITEMAP_PATH } from "./robots.ts";
 
 // #region Types
@@ -147,6 +149,7 @@ export function sitemapEntries(sources: SitemapSources): SitemapEntry[] {
 		...STATIC_SITEMAP_PATHS.map((path) => ({ path })),
 		{ path: HELP_ROOT, lastmod: latest(helpArticles.map((a) => a.updatedAt)) },
 		{ path: SCORE_HELP_PATH },
+		{ path: RELIABILITY_HELP_PATH },
 		...sources.help.flatMap((topic) => [
 			{
 				path: helpCategoryPath(topic.category.slug),

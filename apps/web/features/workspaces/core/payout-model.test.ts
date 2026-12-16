@@ -741,8 +741,8 @@ test("vaultAccessItems: the projection in words, or plainly none", () => {
 // #region One filled control
 /*
  * The body's controls are read off the components' own source — the island and every workspace
- * component it reaches — rather than a list kept beside them. (They cannot be rendered under
- * `deno test`: every `@projective/ui` component imports its stylesheet, which Deno refuses to load.)
+ * component it reaches — rather than a list kept beside them. (They are not rendered in
+ * a unit test: every `@projective/ui` component imports its stylesheet.)
  * A ui Button is filled unless it names the `text`, `link` or `outlined` variant; a pressed
  * ToggleButton is a `--primary` fill; an anchor drawn as a Button is filled unless it wears the
  * outlined class.

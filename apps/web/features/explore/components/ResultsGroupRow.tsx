@@ -40,13 +40,13 @@ const RAIL_CAP = RESULTS_RAIL_CAP;
  * hydration root would push these children, which carry `onSelect`, through props serialization.
  */
 export function ResultsGroupRow(
-	{ group, promoted, showAllHref, onSelect, ctx, authed = false }: {
+	{ group, promoted = [], showAllHref, onSelect, ctx, authed = false }: {
 		group: ResultGroup;
 		/**
-		 * The labelled "Promoted" slot at the head of this rail (Decision #454), beside the group's
+		 * The labelled "Promoted" slots at the head of this rail (Decision #454), beside the group's
 		 * cells, which stay exactly as ranked.
 		 */
-		promoted?: SponsoredPromo;
+		promoted?: readonly SponsoredPromo[];
 		showAllHref: string;
 		onSelect?: (item: ExploreItem) => void;
 		ctx: HrefContext;
@@ -89,13 +89,11 @@ export function ResultsGroupRow(
 			action={showAll}
 		>
 			{[
-				...(promoted
-					? [
-						<RailCell featured key={promoted.id}>
-							<PromoSlot slot={promoted} />
-						</RailCell>,
-					]
-					: []),
+				...promoted.map((slot) => (
+					<RailCell featured key={slot.id}>
+						<PromoSlot slot={slot} />
+					</RailCell>
+				)),
 				...shown.map((it) => (
 					<RailCell key={it.id}>
 						<EntityCard

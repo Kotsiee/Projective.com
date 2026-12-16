@@ -7,10 +7,8 @@
  * never a dependency: {@link connectSharedStore} answers `null` where there is none, and every caller
  * then runs on its memory tier alone.
  *
- * Three adapters keep one contract, and `shared-store.testing.ts` holds each of them to it:
- * - **Deno KV** (`shared-store-deno-kv.ts`): the default on Deno, where `--unstable-kv` allows it.
- * - **In-process** (`shared-store-memory.ts`): a bounded LRU with TTLs, one per process. The default
- *   on Node, where there is no Deno KV.
+ * Two adapters keep one contract, and `shared-store.testing.ts` holds each of them to it:
+ * - **In-process** (`shared-store-memory.ts`): a bounded LRU with TTLs, one per process. The default.
  * - **Valkey** (`shared-store-valkey.ts`): one server every instance shares, picked by
  *   `SHARED_STORE_URL`. Loaded by dynamic import only then, so no other process evaluates its client.
  *
@@ -23,8 +21,8 @@
 export type StoreKeyPart = string | number | bigint | boolean;
 
 /**
- * A shared-tier key: its parts in order, most general first (`["cache","v","fx"]`). Deno KV takes it
- * as a `Deno.KvKey` unchanged; the other adapters use {@link storeKeyId}.
+ * A shared-tier key: its parts in order, most general first (`["cache","v","fx"]`). Both adapters
+ * hold it as its {@link storeKeyId}.
  */
 export type StoreKey = readonly StoreKeyPart[];
 
@@ -39,11 +37,11 @@ export function storeKeyId(key: StoreKey): string {
 
 // #region Contract
 /** Which adapter serves the tier. */
-export type SharedStoreKind = "deno-kv" | "memory" | "valkey";
+export type SharedStoreKind = "memory" | "valkey";
 
 /**
- * The largest value any adapter writes: Deno KV's own limit, 64 KiB. Every adapter refuses a larger
- * one, so a write's fate never changes with the adapter. `cachedGlobal` writes only values of at most
+ * The largest value any adapter writes, 64 KiB. Every adapter refuses a larger one, so a write's fate
+ * never changes with the adapter. `cachedGlobal` writes only values of at most
  * 60 KiB of JSON (`kv.ts`), which keeps a margin under it.
  */
 export const STORE_VALUE_LIMIT_BYTES = 64 * 1024;
@@ -63,11 +61,10 @@ export interface SharedStore {
 	readonly kind: SharedStoreKind;
 	/**
 	 * The value under `key`, or `null`: a miss, an entry past its TTL, or a read that failed. Never
-	 * rejects. Deno KV and the in-process store add no time bound of their own; Valkey bounds every
-	 * command at its command timeout. A caller on an answer path adds its own bound, and a read past it
-	 * counts as a miss: 50 ms for a query vector, 100 ms for the catalogue's or an inbox's version.
-	 * Deno KV can return an entry for a while after its TTL, so a caller that must not serve one late
-	 * keeps its own `expiresAt` beside the value, as `cachedGlobal` and the session guard do.
+	 * rejects. The in-process store answers at once; Valkey bounds every command at its command timeout. A caller on an answer path adds its own bound, and a read past it
+	 * counts as a miss: 50 ms for a query vector, 100 ms for the catalogue's or an inbox's version. A
+	 * TTL runs from the write's arrival, so a caller that must not serve an entry late keeps its own
+	 * `expiresAt` beside the value, as `cachedGlobal` and the session guard do.
 	 */
 	get<T = unknown>(key: StoreKey): Promise<T | null>;
 	/**
@@ -76,9 +73,8 @@ export interface SharedStore {
 	 * value over {@link STORE_VALUE_LIMIT_BYTES}, or one the adapter cannot carry). Never rejects. A
 	 * cache fill never awaits it (SA §The rules every server cache follows, rule 4); a version bump may.
 	 *
-	 * A value is JSON, or a `Uint8Array`, a `bigint` or a `Date` anywhere inside JSON. The in-process
-	 * and Valkey stores refuse anything else (a `Map`, a class instance); Deno KV takes what V8's
-	 * serialiser takes, so a caller writes only the common set.
+	 * A value is JSON, or a `Uint8Array`, a `bigint` or a `Date` anywhere inside JSON. Anything else (a
+	 * `Map`, a class instance) is refused.
 	 */
 	set(key: StoreKey, value: unknown, ttlMs?: number): Promise<boolean>;
 	/** Drop `key`. Resolves once done or failed; never rejects. A watch on `key` sees it as `null`. */

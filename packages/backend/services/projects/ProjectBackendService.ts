@@ -92,11 +92,6 @@ import {
 	setStageAssignmentModeRow,
 } from "./live-claim.ts";
 import { DELETE_REFUSAL, deleteTicketRow } from "./live-ticket-delete.ts";
-import {
-	answerWorkloadReportRow,
-	fileWorkloadReportRow,
-	WORKLOAD_REPORT_REFUSAL,
-} from "./live-workload-report.ts";
 import { answerDueDateRow, DUE_DATE_REFUSAL, proposeDueDateRow } from "./live-due-date.ts";
 import {
 	answersDueDateProposal,
@@ -104,16 +99,6 @@ import {
 	cardMoveFlags,
 	type ViewerMoveAuthority,
 } from "./live-move-authority.ts";
-import {
-	type AnswerWorkloadReport,
-	canAnswerWorkloadReport,
-	canFileWorkloadReport,
-	type FileWorkloadReport,
-	formatIntensity,
-	raisesWorkload,
-	resumedTicketStatus,
-	WORKLOAD_REPORT_WINDOW_HOURS,
-} from "@projective/types/projects";
 import {
 	applyOnboardingSim,
 	effectiveOnboardingSim,
@@ -848,37 +833,6 @@ function withCardDeletability(card: BoardCard): BoardCard {
 	return { ...card, deletable: !ticketHasHistory(cardHistoryFacts(card)) };
 }
 
-// #region Workload report (PM-WP5a)
-/**
- * A stub card stamped with the viewer's workload-report flags through the doors' own predicates
- * (`canFileWorkloadReport`, `canAnswerWorkloadReport`): the live read stamps the same flags from the
- * database. The stub knows the viewer only by side, so a provider viewer works the assigned cards they
- * can see and is the one who reported them, and a client viewer holds review authority.
- */
-function stubWorkloadFlags(card: BoardCard, viewerIsClient: boolean): BoardCard {
-	const viewerIsAssignee = !viewerIsClient && card.assignee !== null;
-	const report = card.workloadReport ?? null;
-	return {
-		...card,
-		canReportWorkload: canFileWorkloadReport({
-			viewerIsAssignee,
-			status: card.status,
-			openReport: report?.status === "open",
-		}),
-		workloadReport: report && {
-			...report,
-			viewerIsReporter: viewerIsAssignee,
-			viewerCanAnswer: canAnswerWorkloadReport({
-				viewerReviews: viewerIsClient,
-				viewerIsReporter: viewerIsAssignee,
-				viewerIsAssignee,
-				reportStatus: report.status,
-				ticketStatus: card.status,
-			}),
-		},
-	};
-}
-
 /**
  * The stub's stand-in for the viewer's move authority (PM-WP6): the fixture road has no database to ask,
  * so the client side reads as the project's manager and a provider as nobody but the card's assignee —
@@ -922,18 +876,10 @@ function stubMoveFlags(card: BoardCard, viewerIsClient: boolean): BoardCard {
 	};
 }
 
-/** Every card of a stub board page stamped by {@link stubWorkloadFlags} and {@link stubMoveFlags}. */
-function withStubWorkloadFlags<P extends { cards: BoardCard[]; viewerIsClient: boolean }>(
-	page: P,
-): P {
-	return {
-		...page,
-		cards: page.cards.map((card) =>
-			stubMoveFlags(stubWorkloadFlags(card, page.viewerIsClient), page.viewerIsClient)
-		),
-	};
+/** Every card of a stub board page stamped by {@link stubMoveFlags}. */
+function withStubMoveFlags<P extends { cards: BoardCard[]; viewerIsClient: boolean }>(page: P): P {
+	return { ...page, cards: page.cards.map((card) => stubMoveFlags(card, page.viewerIsClient)) };
 }
-// #endregion
 
 /** Every card of a stub board page stamped by {@link withCardDeletability}. */
 function withStubDeletability<P extends { cards: BoardCard[] }>(page: P): P {
@@ -942,17 +888,17 @@ function withStubDeletability<P extends { cards: BoardCard[] }>(page: P): P {
 
 /**
  * The stub's answers to what the live read asks the database (O·WP6): each card's `claimable`, the
- * open rule ({@link isSelfClaimable}) on a stage the provider viewer is seated on — the fixtures carry
- * no held load, so no cap — and what the page asks the client to pay ({@link fundingAskOf}), summed
- * after the overlay so a stub write moves it.
+ * open rule ({@link isSelfClaimable}) on a stage the provider viewer is seated on — no fixture work in
+ * hand is overdue, so no stage's claims are paused — and what the page asks the client to pay
+ * ({@link fundingAskOf}), summed after the overlay so a stub write moves it.
  */
 function withStubClaimAndAsk(page: BoardPage): BoardPage {
 	const seated = new Set(page.viewerStageIds);
 	const stages = new Map(page.stages.map((stage) => [stage.id, stage]));
 	const cards = page.cards.map((card) => ({
 		...card,
-		claimable: !page.viewerIsClient && !card.frozen && card.stageId !== null &&
-			seated.has(card.stageId) && isSelfClaimable(card, stages.get(card.stageId)),
+		claimable: !page.viewerIsClient && card.stageId !== null && seated.has(card.stageId) &&
+			isSelfClaimable(card, stages.get(card.stageId)),
 	}));
 	return { ...page, cards, fundingAsk: fundingAskOf(cards) };
 }
@@ -1122,12 +1068,7 @@ function draftStageRef(id: string, input: CreateStageInput, order: number): Boar
 		ticketCount: 0,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: CHAIN_REACTION_DEFAULT,
-		defaultIntensity: "standard",
-		intensityLocked: false,
-		lowPriceCents: null,
-		highPriceCents: null,
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
@@ -1407,11 +1348,10 @@ function refusedInvitation(handle: string, message: string | undefined): Created
  * draft already gets. Without it the board the buyer is sent to renders beside a lane reading
  * "Project not found", which is a project that exists for one read and not the next.
  *
- * Stages copy the blueprint's: name, brief, required skills, and the stage's STANDARD per-ticket
- * price in minor units (`BlueprintStage.priceCents`, else the listing's `ticket_price_cents`, else
- * unpriced) — the figure `marketplace.instantiate_service_blueprint` copies, so the stub and the live
- * draft price the same board. Not the page's range floor: that is the Low (0.75×) end of the intensity
- * price band the card prints, and escrowing it would hold three quarters of the seller's price.
+ * Stages copy the blueprint's: name, brief, required skills, and the stage's per-ticket price in minor
+ * units (`BlueprintStage.priceCents`, else the listing's `ticket_price_cents`, else unpriced) — the
+ * figure `marketplace.instantiate_service_blueprint` copies, so the stub and the live draft price the
+ * same board.
  */
 function buildInstantiatedSetup(
 	item: ServiceItem,
@@ -1819,7 +1759,7 @@ export class ProjectBackendService {
 		// Scoped AFTER the overlay: the fixture read already withheld what a provider may not see, but
 		// the overlay can add stub-written cards, and those go through the same rule. Idempotent, so a
 		// second pass over an already-filtered page costs nothing and hides nothing extra.
-		const scoped = withStubClaimAndAsk(withStubWorkloadFlags(
+		const scoped = withStubClaimAndAsk(withStubMoveFlags(
 			withStubDeletability(providerScopedPage(overlayBoardPage(page, actor))),
 		));
 		// The same overlaid rule the ticket commit refuses a due date by, so the modal never offers one
@@ -1949,7 +1889,7 @@ export class ProjectBackendService {
 	/**
 	 * The Members roster — the participants with access to the whole project
 	 * (`/projects/[projectId]/members`) or one channel/stage (`/projects/[projectId]/[channelId]/members`),
-	 * with their role, stage assignment (contributor/observer), presence, workload, contact + join date,
+	 * with their role, stage assignment (contributor/observer), presence, open tickets, contact + join date,
 	 * the pending-invitation queue, and the viewer capability flags that gate the client/admin/manager
 	 * management actions. Also honours the DEV-ONLY simulation hints (`simViewer`/`simProjectType`/
 	 * `simPendingInvites`) so the surface can be exercised across every role/type/invite state. SSR calls
@@ -3862,8 +3802,9 @@ export class ProjectBackendService {
 	 *
 	 * The live path is `projects.claim_ticket` in the caller's JWT and never `move_ticket`: only the
 	 * claim sets an assignee, which is what lets `trg_ticket_escrow_sync` hold (or bind a prepaid)
-	 * escrow. Capacity, payout readiness and the hold are the database's; {@link claimRefusal} words
-	 * each refusal. The stub mirrors the board-visible rules and moves no money.
+	 * escrow. The pause for overdue work on the stage, payout readiness and the hold are the
+	 * database's; {@link claimRefusal} words each refusal. The stub mirrors the board-visible rules and
+	 * moves no money.
 	 */
 	static async claimTicket(
 		input: ClaimTicket,
@@ -4016,15 +3957,6 @@ export class ProjectBackendService {
 		const candidate = (stage.pinnable ?? []).find((c) => c.userId === input.assigneeId);
 		if (!candidate) return refused(PIN_REFUSAL.noSeat);
 		if (!isPinnable(current, stage)) return refused(PIN_REFUSAL.notOpen);
-		const cap = stage.maxConcurrentIntensity;
-		if (cap !== null && candidate.load + current.workload > cap) {
-			return fail(409, {
-				message: `This ticket (intensity ${current.workload}) would put them at ${
-					candidate.load + current.workload
-				} against their stage cap of ${cap}, so it cannot be assigned to them.`,
-				errors: { ticket: "not_allowed" },
-			});
-		}
 
 		const card: BoardCard = {
 			...current,
@@ -4142,172 +4074,6 @@ export class ProjectBackendService {
 		recordTicketDeletion(owner, input.projectId, input.ticketId);
 		invalidateProjects(actor);
 		return ok(result, { message: deleteTicketMessage(result) });
-	}
-
-	/**
-	 * The assignee reports that a ticket's $W_i$ is too low — PRODUCT_SPEC §Dispute Mechanism: Workload
-	 * Intensity Reporting 1 (PM-WP5a). Live, `projects.file_workload_report` under the caller's JWT: only
-	 * the assignee may file, against work under way, one open report per ticket, and filing suspends the
-	 * ticket (`reported_hidden`) for the report window with its assignee and held escrow kept; the client
-	 * is told. Returns the re-read card. The stub applies the door's precondition through the card's
-	 * `canReportWorkload` flag ({@link canFileWorkloadReport}).
-	 */
-	static async fileWorkloadReport(
-		input: FileWorkloadReport,
-		actor: ReadActor,
-	): Promise<ServiceResult<{ card: BoardCard }>> {
-		const denied = requireIdentity<{ card: BoardCard }>(actor, "report a ticket's workload");
-		if (denied) return denied;
-		const message = "Reported. Work is paused until the client raises the W_i or the window ends.";
-
-		const live = await liveWrite<{ card: BoardCard }>(
-			"fileWorkloadReport",
-			actor,
-			input.ticketId,
-			message,
-			async (a) => {
-				const outcome = await fileWorkloadReportRow(a, input);
-				if (outcome === null || "refusal" in outcome) return outcome;
-				invalidateProjects(a);
-				await touchProjects([input.projectId]);
-				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
-				const card = page?.cards.find((c) => c.id === input.ticketId);
-				if (!card) {
-					return { refusal: { status: 502, message: "Reported, but the ticket is not readable." } };
-				}
-				return { data: { card } };
-			},
-			"ticket",
-			input.projectId,
-		);
-		if (live) return live;
-
-		const board = findBoardPage({ projectId: input.projectId, view: "stages" });
-		if (!board) return noSuchProject(input.projectId);
-		const owner = writeOwnerOf(actor);
-		const page = overlayBoardPage(board, actor);
-		const stored = storedTicketCard(owner, input.projectId, input.ticketId) ??
-			page.cards.find((card) => card.id === input.ticketId);
-		if (!stored) return fail(404, { message: "That ticket is no longer on this board." });
-		const current = stubWorkloadFlags(stored, page.viewerIsClient);
-		if (!current.canReportWorkload) {
-			return refused(
-				current.workloadReport?.status === "open"
-					? WORKLOAD_REPORT_REFUSAL.alreadyOpen
-					: WORKLOAD_REPORT_REFUSAL.notAssignee,
-			);
-		}
-		const suggested = input.suggestedIntensity ?? null;
-		if (suggested !== null && !raisesWorkload(current.workload, suggested)) {
-			return fail(422, {
-				message: `Suggest a W_i above the ticket's current ${formatIntensity(current.workload)}.`,
-				errors: { suggestedIntensity: "invalid" },
-			});
-		}
-		const card: BoardCard = {
-			...current,
-			status: "reported_hidden",
-			frozen: true,
-			canReportWorkload: false,
-			workloadReport: {
-				reportId: crypto.randomUUID(),
-				status: "open",
-				hiddenUntil: new Date(Date.now() + WORKLOAD_REPORT_WINDOW_HOURS * 3_600_000).toISOString(),
-				claimedIntensity: current.workload > 0 ? current.workload : null,
-				reportedIntensity: suggested,
-				reason: input.reason,
-				resolvedAt: null,
-				viewerIsReporter: true,
-				viewerCanAnswer: false,
-			},
-		};
-		putTicketCard(owner, input.projectId, card);
-		invalidateProjects(actor);
-		return ok({ card }, { message });
-	}
-
-	/**
-	 * A client reviewer answers a workload report by raising the ticket's $W_i$ — PRODUCT_SPEC §Dispute
-	 * Mechanism: Workload Intensity Reporting 2 (PM-WP5a; DL §3 W5). Live,
-	 * `projects.answer_workload_report` under the caller's JWT: any of the client's reviewers, never the
-	 * reporter, raises it above its current value; the report resolves `adjusted`, the work resumes at
-	 * the new $W_i$ and the reporter is told. Returns the re-read card. The stub applies the door's
-	 * precondition through the card's `viewerCanAnswer` flag ({@link canAnswerWorkloadReport}).
-	 */
-	static async answerWorkloadReport(
-		input: AnswerWorkloadReport,
-		actor: ReadActor,
-	): Promise<ServiceResult<{ card: BoardCard }>> {
-		const denied = requireIdentity<{ card: BoardCard }>(actor, "answer a workload report");
-		if (denied) return denied;
-		const message = `W_i raised to ${formatIntensity(input.newIntensity)}. Work has resumed.`;
-
-		const live = await liveWrite<{ card: BoardCard }>(
-			"answerWorkloadReport",
-			actor,
-			input.ticketId,
-			message,
-			async (a) => {
-				const outcome = await answerWorkloadReportRow(a, input);
-				if (outcome === null || "refusal" in outcome) return outcome;
-				invalidateProjects(a);
-				await touchProjects([input.projectId]);
-				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
-				const card = page?.cards.find((c) => c.id === input.ticketId);
-				if (!card) {
-					return { refusal: { status: 502, message: "Answered, but the ticket is not readable." } };
-				}
-				return { data: { card } };
-			},
-			"ticket",
-			input.projectId,
-		);
-		if (live) return live;
-
-		const board = findBoardPage({ projectId: input.projectId, view: "stages" });
-		if (!board) return noSuchProject(input.projectId);
-		const owner = writeOwnerOf(actor);
-		const page = overlayBoardPage(board, actor);
-		const stored = storedTicketCard(owner, input.projectId, input.ticketId) ??
-			page.cards.find((card) => card.id === input.ticketId);
-		if (!stored) return fail(404, { message: "That ticket is no longer on this board." });
-		const current = stubWorkloadFlags(stored, page.viewerIsClient);
-		const report = current.workloadReport;
-		if (!report || report.reportId !== input.reportId) {
-			return fail(404, { message: "That workload report is no longer on this ticket." });
-		}
-		if (!report.viewerCanAnswer) {
-			return refused(
-				report.status === "open"
-					? WORKLOAD_REPORT_REFUSAL.notReviewer
-					: WORKLOAD_REPORT_REFUSAL.notOpen,
-			);
-		}
-		if (!raisesWorkload(current.workload, input.newIntensity)) {
-			return fail(422, {
-				message: `Raise the W_i above its current ${formatIntensity(current.workload)}.`,
-				errors: { newIntensity: "invalid" },
-			});
-		}
-		const card: BoardCard = {
-			...current,
-			status: resumedTicketStatus({
-				escrowHeld: current.escrowHeld,
-				personal: current.personal === true,
-			}),
-			frozen: false,
-			workload: input.newIntensity,
-			workloadReport: {
-				...report,
-				status: "adjusted",
-				hiddenUntil: null,
-				resolvedAt: new Date().toISOString(),
-				viewerCanAnswer: false,
-			},
-		};
-		putTicketCard(owner, input.projectId, card);
-		invalidateProjects(actor);
-		return ok({ card }, { message });
 	}
 
 	/**
@@ -5231,7 +4997,7 @@ export class ProjectBackendService {
 	 * **Live** (`PROJECTS_BACKEND_LIVE`): ONE `marketplace.instantiate_service_blueprint` transaction
 	 * under the buyer's JWT (Decision #209) — the project, OWNED BY THE SELLER with the buyer as its
 	 * `client_user_id` (Decision #427; `status = 'draft'`, `visibility = 'unlisted'`,
-	 * `source_blueprint_id`), one stage per `stage_template` entry at the stage's standard price, the
+	 * `source_blueprint_id`), one stage per `stage_template` entry at the stage's price, the
 	 * seller's seat on each, every room, and the request record — no tickets, which the client creates
 	 * (Decision #409). The door owns every caller check (published, pipeline, not the buyer's own,
 	 * adult, currency); this method owns resolving the listing LIVE ({@link resolveListing}) and

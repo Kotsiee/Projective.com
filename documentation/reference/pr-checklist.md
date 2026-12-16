@@ -6,9 +6,9 @@
 - [ ] Schema change edited **in place** into the consolidated `vvvvtooo_type_purpose.sql` files (no
       new ALTER-on-top migration; columns folded into `CREATE TABLE`); each statement in its correct
       category; Zod + `documentation/database/*` updated together.
-- [ ] A migration, RPC, policy or grant change passes `deno task test:probes:fresh` (`db:reset`,
+- [ ] A migration, RPC, policy or grant change passes `npm run test:probes:fresh` (`db:reset`,
       then every `supabase/probes/*.sql`, the committing concurrency probes included), or
-      `deno task test:probes` when the shared local DB must not be reset. A new invariant ships its
+      `npm run test:probes` when the shared local DB must not be reset. A new invariant ships its
       probe (SYSTEM_ARCHITECTURE §Testing Protocols).
 - [ ] Islands dumb; routes thin; services fat; aliases only.
 - [ ] Pure CSS + BEM, token-only; Material lib only in `packages/ui/system/`.
@@ -55,10 +55,12 @@
       `packages/types/workspace/workspace.contract.test.ts` fails otherwise; ROUTING.md
       §Reserved-handle precedence, Teams P1).
 - [ ] JSDoc + regions present; no meta-comments.
-- [ ] A test registers through `import { test } from "@projective/testing"` (never `Deno.test`),
+- [ ] A test registers through `import { test } from "@projective/testing"` (never from `vitest`),
       asserts with `@std/assert`, and reaches files, processes and the environment through
-      `node:fs`, `node:child_process` and `node:process`, never `Deno.*`. A Deno-only assertion is
-      `test.denoOnly(...)` (guardrails §7, Decisions #756, #758).
+      `node:fs`, `node:child_process` and `node:process` (guardrails §7, Decisions #756, #758, #768).
+- [ ] A new dependency has an exact pin, its reason in the root `package.json` `//dependencies`, and
+      `package-lock.json` in the same change (`npm install --package-lock-only`); a tool is a
+      `devDependency`.
 - [ ] Consistent with the §8 Resolved Decisions; any **new** cross-doc conflict is flagged + logged,
       not silently resolved.
 - [ ] No page/business logic added before the foundational doc + package layer is in place.

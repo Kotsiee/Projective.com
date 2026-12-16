@@ -36,7 +36,7 @@ combined with `pgvector`.
 - **Vector Encoding:** `pgvector` columns hold Voyage AI `voyage-4` embeddings — 1024 dimensions,
   unit length, so the HNSW indexes use `vector_ip_ops` and inner product ranks as cosine (Decision
   #179). Every public discovery entity has one, in `search.profiles_index` · `projects_index` ·
-  `services_index` · `catalogue_index` (products and articles). **Write path:** `deno task
+  `services_index` · `catalogue_index` (products and articles). **Write path:** `npm run
   embeddings:backfill` and the post-commit re-embed → `search.fn_set_embedding` (service role only),
   skipping a text whose SHA-256 and model are unchanged. **Read path:** `search.fn_nearest` (a query
   vector) and `search.fn_nearest_to_entity` (an item's stored vector) answer ids and scores over public
@@ -47,8 +47,8 @@ combined with `pgvector`.
   `search.fn_nearest_for_viewer`, which answers ids and scores only. It re-ranks their personal
   rails and, at the `context_affinity` weight, their Home sections and Recommended lists and a
   no-words browse; it never re-ranks a typed search, which keeps the query blend (Decision #339,
-  ruling N4). Work context (workloads) and professional context (Standing, reviews) stay in the
-  quality score (`services/explore/ranking.ts`), which the context only re-ranks. See §Discovery
+  ruling N4). Work context (the delivery record search dates a seller by) and professional context
+  (Standing, reviews) stay in the quality score (`services/explore/ranking.ts`), which the context only re-ranks. See §Discovery
   (Explore) services.
 
 ### Storage Lifecycle
@@ -73,7 +73,7 @@ viruses.
    for a retry; production with the gate off (or the node not configured) refuses every promote the
    same way, the object kept in quarantine, and development skips the scan with one log line
    (Decision #621 (A)). The daily `files-av-rescan` job rescans originals scanned within
-   `av_rescan_days` under an older signature database, and `deno task files:av-backfill` scans those
+   `av_rescan_days` under an older signature database, and `npm run files:av-backfill` scans those
    admitted before the scan existed (AV-3); a hit tells the file's owner, once, with the mandatory
    `file.quarantined` notice (`files.quarantine_rescanned_file`; PRD-D16, Decision #732). Both read
    the node's current database from `/healthz`'s `details.clamd`, from a `503` too while only a

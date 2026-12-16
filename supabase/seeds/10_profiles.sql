@@ -2,7 +2,7 @@
 -- 10_profiles.sql — the public profile's presentation: showcase, selected work, certifications, privacy
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Rows keyed by persona / entity in supabase/seeds/gen/profiles.ts. The files they reference are written by 02_assets.sql; showcase slots are renditions in the public `showcase` bucket, exactly as the media pipeline lays one out.
 --

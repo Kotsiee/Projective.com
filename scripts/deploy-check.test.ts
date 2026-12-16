@@ -30,7 +30,7 @@ type Target = typeof HOSTED_TARGETS[number];
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
-/** A missing file as the scripts' `readText` reports it: an error named `NotFound`, as Deno names it. */
+/** A missing file as the scripts' `readText` reports it: an error named `NotFound`. */
 const notFound = (path: string) => Object.assign(new Error(path), { name: "NotFound" });
 
 const FIXTURES: Record<Target, Record<string, string>> = {

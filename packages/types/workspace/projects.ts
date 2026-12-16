@@ -41,25 +41,23 @@ export const EntityProjectPartySchema = z.object({
 export type EntityProjectParty = z.infer<typeof EntityProjectPartySchema>;
 
 /**
- * A person holding live tickets on the project, with their W_i there (Workload Intensity units, as
- * `projects.check_ticket_capacity` sums them). A team's assignees also carry their GLOBAL load and cap —
- * the members' own figures on the console — so the peek can say how loaded they are overall; a
- * business's providers are outside it, so both are `null`.
+ * A person holding live tickets on the project, with how many (claimed, in progress or in review). A team's
+ * assignees also carry how many they hold on every project — the member's own figure on the console — so
+ * the peek can say how busy they are overall; a business's providers are outside it, so it is `null`.
  */
 export const EntityProjectPersonSchema = z.object({
 	handle: z.string().min(1).max(40),
 	name: z.string().min(1).max(120),
 	/** Avatar URL, or `""` for the initials fallback. */
 	avatar: z.string().max(400),
-	wi: z.number().min(0),
-	globalWi: z.number().min(0).nullable(),
-	wiCap: z.number().positive().nullable(),
+	tickets: z.number().int().min(0),
+	ticketsTotal: z.number().int().min(0).nullable(),
 });
 export type EntityProjectPerson = z.infer<typeof EntityProjectPersonSchema>;
 
 /**
  * One stage of the project, in board order. `ours` marks the team's own seats (every stage is a
- * business's); the workload and money of a stage that is not `ours` are `null` — the team neither
+ * business's); the tickets and money of a stage that is not `ours` are `null` — the team neither
  * staffs nor is paid for it.
  */
 export const EntityProjectStageSchema = z.object({
@@ -67,15 +65,13 @@ export const EntityProjectStageSchema = z.object({
 	name: z.string().min(1).max(160),
 	/** The display status the board and the feed show (`projects.fn_stage_display_status`). */
 	status: StageDisplayStatus,
-	/** Suspended work, or a refused hold, on a stage still unsettled. */
+	/** A refused hold on a stage still unsettled. */
 	blocked: z.boolean(),
 	ours: z.boolean(),
 	/** Pre-formatted due date ("18 Dec"), or `null` when the stage has none. */
 	dueLabel: z.string().max(40).nullable(),
-	/** Live W_i on the stage — the team's own members on a team's stage; `null` off the team's seats. */
-	wi: z.number().min(0).nullable(),
-	/** The stage's per-person hard cap (`max_concurrent_intensity`); `null` when unset. */
-	cap: z.number().positive().nullable(),
+	/** Tickets in hand on the stage — the team's own members' on a team's stage; `null` off the team's seats. */
+	tickets: z.number().int().min(0).nullable(),
 	/** Escrow held for the stage — `null` unless the viewer may see money and the stage is `ours`. */
 	held: MoneyViewSchema.nullable(),
 });
@@ -100,8 +96,8 @@ export const EntityProjectSchema = z.object({
 	/** Stages delivered (display status `completed`) of all the project's stages. */
 	stagesDone: z.number().int().min(0),
 	stagesTotal: z.number().int().min(0),
-	/** Σ W_i in flight on the stages in scope. */
-	wi: z.number().min(0),
+	/** Tickets in hand on the stages in scope. */
+	tickets: z.number().int().min(0),
 	/** Escrow held (`held` + `reserved`) on the stages in scope, or `null` (money withheld). */
 	held: MoneyViewSchema.nullable(),
 	/** Contract value — Σ stage prices in scope — or `null` (money withheld). The Value sort key. */

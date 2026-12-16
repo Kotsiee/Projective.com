@@ -39,7 +39,7 @@ import { join } from "node:path";
  * It drives a RUNNING dev server on the fixture road, so nothing is read from or written to the
  * editorial, community, contact or finance tables: start `web-public-e2e` from `.claude/launch.json`
  * (port 13380, `EDITORIAL_BACKEND_LIVE`, `COMMUNITY_BACKEND_LIVE`, `CONTACT_BACKEND_LIVE`,
- * `FINANCE_BACKEND_LIVE` and `NEWSLETTER_BACKEND_LIVE` off), then `deno task test:e2e:public`. Every
+ * `FINANCE_BACKEND_LIVE` and `NEWSLETTER_BACKEND_LIVE` off), then `npm run test:e2e:public`. Every
  * non-GET `/api/**` call except `/api/auth/*` is aborted, and every page is visited as a guest.
  *
  * Environment: `E2E_PUBLIC_BASE_URL` (default `http://127.0.0.1:13380`), `E2E_CHROMIUM` (a browser
@@ -61,7 +61,7 @@ const ONLY = process.env.E2E_PUBLIC_ONLY ?? "";
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 /**
  * Where the layout-shift budget is measured: the same server by default. Point it at a production
- * build (`deno task build`, then serve `apps/web/_fresh/server.js` with the same gates) for the
+ * build (`npm run build`, then serve `apps/web/_fresh/server.js` with the same gates) for the
  * Lighthouse-like figure — the dev server inlines each module's CSS and serves modules unbundled.
  */
 const BUDGET_BASE = process.env.E2E_PUBLIC_BUDGET_BASE_URL ?? BASE;
@@ -324,7 +324,7 @@ async function runAxe(page: Page): Promise<AxeViolation[]> {
 	const loaded = await page.evaluate(() => "axe" in globalThis);
 	if (!loaded) await page.evaluate(AXE_SOURCE);
 	return await page.evaluate(async (tags: string[]) => {
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		const run = (globalThis as any).axe.run as (
 			context: Document,
 			options: unknown,
@@ -486,8 +486,6 @@ function summarise(findings: Finding[], pages: readonly PublicPage[]): PageRepor
 
 test({
 	name: "public routes — every page × width × scheme: structure, landmarks, assets, axe",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
@@ -624,8 +622,6 @@ test({
 
 test({
 	name: "public routes — the feeds, the PDF, the sitemap and robots.txt",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		const context = await browser.newContext({ baseURL: BASE });
@@ -748,8 +744,6 @@ test({
 
 test({
 	name: "public routes — layout-shift budget on a mid-tier phone",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();

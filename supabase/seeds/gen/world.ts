@@ -69,7 +69,8 @@ export interface Persona {
 	skills: string[];
 	avatar?: string;
 	banner?: string;
-	workload?: number;
+	/** Sets their availability to "busy"; absent = available. */
+	busy?: boolean;
 	kyc?: KycState;
 	payoutReady?: boolean;
 	plan?: "individual_pro";
@@ -116,7 +117,7 @@ export const PERSONAS: Persona[] = [
 		skills: ["ux", "design-systems", "figma", "prototyping"],
 		avatar: "profile_1.jpg",
 		banner: "banner_1.jpg",
-		workload: 70,
+		busy: true,
 		kyc: "verified",
 		payoutReady: true,
 		plan: "individual_pro",
@@ -171,7 +172,7 @@ export const PERSONAS: Persona[] = [
 		skills: ["webgl", "blender", "three-js", "motion-design"],
 		avatar: "profile_2.webp",
 		banner: "banner_2.jpg",
-		workload: 92,
+		busy: true,
 		kyc: "verified",
 		payoutReady: true,
 		experience: [{
@@ -205,7 +206,6 @@ export const PERSONAS: Persona[] = [
 		skills: ["preact", "typescript", "a11y", "deno"],
 		avatar: "profile_3.jpg",
 		banner: "banner_4.jpg",
-		workload: 28,
 		kyc: "pending",
 		payoutReady: false,
 		education: [{
@@ -283,7 +283,6 @@ export const PERSONAS: Persona[] = [
 		skills: ["branding", "identity-systems", "typography", "art-direction"],
 		avatar: "profile_6.jpg",
 		banner: "banner_3.jpg",
-		workload: 55,
 		kyc: "verified",
 		payoutReady: true,
 		education: [{
@@ -315,7 +314,7 @@ export const PERSONAS: Persona[] = [
 		skills: ["deno", "postgres", "typescript", "realtime"],
 		avatar: "profile_7.jpg",
 		banner: "banner_7.jpg",
-		workload: 60,
+		busy: true,
 		kyc: "verified",
 		payoutReady: true,
 		links: [["github", "https://github.com/kwamemensah"]],
@@ -340,7 +339,6 @@ export const PERSONAS: Persona[] = [
 		skills: ["editorial-design", "typography", "mentoring", "notion"],
 		avatar: "profile_8.jpeg",
 		banner: "banner_8.webp",
-		workload: 35,
 		kyc: "verified",
 		payoutReady: true,
 		links: [["website", "https://studiofern.ie"]],
@@ -401,7 +399,6 @@ export const PERSONAS: Persona[] = [
 		role: "freelancer",
 		interests: ["research", "interviews"],
 		skills: ["ux-research", "user-interviews", "figma"],
-		workload: 40,
 		kyc: "verified",
 		payoutReady: true,
 		displayCurrency: "EUR",
@@ -422,7 +419,6 @@ export const PERSONAS: Persona[] = [
 		role: "freelancer",
 		interests: ["postgres", "data pipelines"],
 		skills: ["postgres", "deno", "typescript"],
-		workload: 50,
 		kyc: "verified",
 		payoutReady: true,
 		// PLN is not an offerable display currency (`DISPLAY_CURRENCIES`); EUR is the nearest that is.
@@ -445,7 +441,6 @@ export const PERSONAS: Persona[] = [
 		role: "freelancer",
 		interests: ["illustration", "branding"],
 		skills: ["illustration", "procreate", "branding"],
-		workload: 45,
 		kyc: "verified",
 		payoutReady: true,
 		displayCurrency: "JPY",
@@ -467,7 +462,7 @@ export const PERSONAS: Persona[] = [
 		role: "freelancer",
 		interests: ["mobile", "swift", "kotlin"],
 		skills: ["swift", "kotlin", "react-native"],
-		workload: 65,
+		busy: true,
 		kyc: "verified",
 		payoutReady: true,
 		displayCurrency: "USD",
@@ -526,7 +521,6 @@ export const PERSONAS: Persona[] = [
 		role: "freelancer",
 		interests: ["copywriting", "ux writing"],
 		skills: ["copywriting", "ux-writing", "brand-voice"],
-		workload: 10,
 		kyc: "unverified",
 		payoutReady: false,
 		displayCurrency: "GBP",
@@ -1002,7 +996,6 @@ export interface TicketSpec {
 	stage: string;
 	status: TicketStatus;
 	priority: "low" | "normal" | "high" | "urgent";
-	intensity: number;
 	assignee?: string;
 	claimedDaysAgo?: number;
 	dueInDays?: number;
@@ -1210,7 +1203,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "in_progress",
 				priority: "high",
-				intensity: 1.0,
 				assignee: "maris",
 				claimedDaysAgo: 6,
 				dueInDays: 5,
@@ -1230,7 +1222,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "todo",
 				priority: "normal",
-				intensity: 0.5,
 				payment: "unpaid",
 				tasks: [{ text: "Pick the six wallets with product", done: false }],
 				owner: "hannah",
@@ -1243,7 +1234,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s2",
 				status: "backlog",
 				priority: "normal",
-				intensity: 1.0,
 				payment: "unpaid",
 				tasks: [],
 				owner: "hannah",
@@ -1360,7 +1350,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "completed",
 				priority: "high",
-				intensity: 1.0,
 				assignee: "tomasz",
 				claimedDaysAgo: 40,
 				payment: "released",
@@ -1380,7 +1369,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "completed",
 				priority: "normal",
-				intensity: 1.0,
 				assignee: "kwame",
 				claimedDaysAgo: 38,
 				payment: "released",
@@ -1396,7 +1384,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s2",
 				status: "in_progress",
 				priority: "high",
-				intensity: 2.0,
 				assignee: "kwame",
 				claimedDaysAgo: 9,
 				payment: "escrow_funded",
@@ -1415,7 +1402,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s2",
 				status: "in_review",
 				priority: "normal",
-				intensity: 1.0,
 				assignee: "samuel",
 				claimedDaysAgo: 12,
 				payment: "escrow_funded",
@@ -1430,7 +1416,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s3",
 				status: "backlog",
 				priority: "low",
-				intensity: 0.5,
 				payment: "unpaid",
 				tasks: [],
 				owner: "miguel",
@@ -1557,7 +1542,6 @@ export const PROJECTS: ProjectSpec[] = [
 			// 11 days is parked, and the claim TTL would hand it back (Decision #516).
 			status: "in_progress",
 			priority: "high",
-			intensity: 2.0,
 			assignee: "ines",
 			claimedDaysAgo: 11,
 			payment: "escrow_funded",
@@ -1685,7 +1669,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "todo",
 				priority: "high",
-				intensity: 1.0,
 				payment: "unpaid",
 				tasks: [],
 				owner: "miguel",
@@ -1697,7 +1680,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "backlog",
 				priority: "normal",
-				intensity: 1.0,
 				payment: "unpaid",
 				tasks: [],
 				owner: "miguel",
@@ -1791,7 +1773,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s1",
 				status: "completed",
 				priority: "high",
-				intensity: 1.0,
 				assignee: "maris",
 				claimedDaysAgo: 28,
 				dueInDays: -16,
@@ -1811,7 +1792,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s2",
 				status: "in_progress",
 				priority: "high",
-				intensity: 1.0,
 				assignee: "maris",
 				claimedDaysAgo: 8,
 				dueInDays: 10,
@@ -1830,7 +1810,6 @@ export const PROJECTS: ProjectSpec[] = [
 				stage: "s3",
 				status: "backlog",
 				priority: "low",
-				intensity: 0.5,
 				payment: "unpaid",
 				tasks: [],
 				owner: "hannah",
@@ -1908,7 +1887,6 @@ export const PROJECTS: ProjectSpec[] = [
 			stage: "s1",
 			status: "in_progress",
 			priority: "normal",
-			intensity: 1.0,
 			assignee: "juno",
 			claimedDaysAgo: 7,
 			// No escrow row is seeded for an individual client: 07's move into work holds it from Noor's

@@ -34,8 +34,9 @@ function promises(): readonly PlanPromise[] {
 	return [
 		{
 			icon: "hourglass",
-			title: "Capacity is never sold",
-			body: "How much work you can hold is set by your workload, never by your plan.",
+			title: "Delivery dates can't be bought",
+			body:
+				"When a client needs work by a date, search looks at the work you hold, never at your plan.",
 		},
 		{
 			icon: "seal-check",

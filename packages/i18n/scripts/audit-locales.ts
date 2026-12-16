@@ -1,5 +1,5 @@
 /**
- * audit-locales — `deno task i18n:audit`, or `npm run i18n:audit` on Node.js: how much of
+ * audit-locales — `npm run i18n:audit`, or `npm run i18n:audit` on Node.js: how much of
  * `en-GB.json` every other dictionary covers, and whether each one is sound.
  *
  * Per locale it reports the messages the file itself supplies, the share its LANGUAGE covers before
@@ -20,8 +20,7 @@
  * the keys each locale borrows; `--json` prints the whole report as JSON. Read-only. Exit 0 sound ·
  * 1 a fault, or a locale under `--min` · 2 cannot run (no readable en-GB).
  *
- * Node.js enforces no `--allow-*` flag; the deno task's grant is its whole reach: it reads
- * `packages/i18n/locales` and nothing else, and writes, connects and reads the environment never.
+ * It reads `packages/i18n/locales` and nothing else; it never writes, connects or reads the environment.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -338,8 +337,8 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 /**
- * True when this file is the program rather than an import. `import.meta.main` answers on Deno and
- * on Node.js from 24.2; where it is undefined, the path the process started decides.
+ * True when this file is the program rather than an import. `import.meta.main` answers;
+ * where a loader leaves it undefined, the path the process started decides.
  */
 function startedAsProgram(): boolean {
 	if (typeof import.meta.main === "boolean") return import.meta.main;

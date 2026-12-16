@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import type { BoardStageRef, TicketIntensity } from "../../../types/projects-types.ts";
+import type { BoardStageRef } from "../../../types/projects-types.ts";
 import type { TicketStageView } from "../../../core/ticket-view.ts";
 import type { PipelineDrop } from "../../../core/stage-pipeline.ts";
 import type { PipelineLocks } from "../../../core/stage-menu.ts";
@@ -33,8 +33,6 @@ export interface TicketStagesTabProps {
 	currency: string;
 	/** Whether the reader pays for the stages, so every price carries the service fee. */
 	payer: boolean;
-	/** The ticket's intensity — what an added stage starts at. */
-	intensity: TicketIntensity;
 	locks: PipelineLocks;
 	title?: string;
 	onSelect: (stageId: string) => void;
@@ -54,7 +52,6 @@ export function TicketStagesTab(props: TicketStagesTabProps): JSX.Element {
 			editable={props.editable}
 			currency={props.currency}
 			payer={props.payer}
-			intensity={props.intensity}
 			locks={props.locks}
 			title={props.title}
 			onSelect={props.onSelect}

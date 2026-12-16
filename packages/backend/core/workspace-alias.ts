@@ -1,15 +1,16 @@
 /**
- * The Deno workspace's import aliases, read from `deno.json` for Node tooling (Decision #756, RT4).
+ * The workspace's import aliases, read from the manifests that declare them (Decisions #756, #768).
  *
- * `deno.json` stays the one place an alias is declared: the root's local `imports` (`@ui/`,
- * `@web/`, `@features/`, `@server/services/`) and every workspace member's `name` + `exports`
- * (`@projective/ui/layout`, `@projective/types/slugs` ...). Deno reads them natively. Vitest
- * (`vitest.config.ts`) builds its `resolve.alias` from {@link toViteAliases} at config load, and the
- * root `tsconfig.json` carries {@link toTsconfigPaths} as `compilerOptions.paths`, which
- * `workspace-alias.contract.test.ts` holds equal to this reading.
+ * An alias is one of two kinds, and each has one home:
  *
- * Runtime-neutral: `node:fs` and `node:path` only, so the same module loads under `deno test` and
- * under Node.
+ * - A **package alias** (`@projective/ui/layout`, `@projective/types/slugs` ...) is a workspace
+ *   member's `name` plus one entry of the `exports` in its `package.json`.
+ * - A **folder alias** (`@ui/`, `@web/`, `@features/`, `@server/services/`) is a `/*` entry of the
+ *   root `tsconfig.json`'s `compilerOptions.paths`.
+ *
+ * Vite (`vite.config.ts`) and Vitest (`vitest.config.ts`) build their `resolve.alias` from
+ * {@link toViteAliases} at config load. `tsc` and `tsx` read `paths` alone, so the package aliases are
+ * mirrored there, and `workspace-alias.contract.test.ts` holds the mirror equal to this reading.
  */
 
 // #region [Imports]
@@ -26,16 +27,20 @@ export interface WorkspaceAlias {
 	target: string;
 	/** `prefix` maps every specifier that starts with {@link specifier}; `exact` maps that specifier only. */
 	kind: "prefix" | "exact";
-	/** The repo-relative `deno.json` that declares it. */
+	/** The repo-relative manifest that declares it. */
 	source: string;
 }
 
-/** The slice of a `deno.json` this module reads. */
-interface DenoManifest {
+/** The slice of a `package.json` this module reads. */
+interface PackageManifest {
 	name?: string;
-	workspace?: string[];
-	imports?: Record<string, string>;
+	workspaces?: string[];
 	exports?: string | Record<string, string>;
+}
+
+/** The slice of the root `tsconfig.json` this module reads. */
+interface TsConfig {
+	compilerOptions?: { paths?: Record<string, string[]> };
 }
 
 /** A Vite / Vitest `resolve.alias` entry, typed locally so this module never imports Vite. */
@@ -56,52 +61,48 @@ function repoPath(...parts: string[]): string {
 	return posix.normalize(parts.join("/").replaceAll("\\", "/")).replace(/^\.\//, "");
 }
 
-/** The workspace members `deno.json` lists, repo-relative without `./` (`packages/ui`). */
+/** The workspace members the root `package.json` lists, repo-relative without `./` (`packages/ui`). */
 export function workspaceMembers(root: string): string[] {
-	return (readRepoJson<DenoManifest>(root, "deno.json").workspace ?? []).map((member) =>
+	return (readRepoJson<PackageManifest>(root, "package.json").workspaces ?? []).map((member) =>
 		repoPath(member)
 	);
 }
 
 /** A manifest's `exports` as a subpath map (`"./main.ts"` becomes `{ ".": "./main.ts" }`). */
-export function exportMap(exports: DenoManifest["exports"]): Record<string, string> {
+export function exportMap(exports: PackageManifest["exports"]): Record<string, string> {
 	if (exports === undefined) return {};
 	return typeof exports === "string" ? { ".": exports } : exports;
 }
 
-/** Each local (`./`) entry of one manifest's `imports`, resolved against the manifest's folder. */
-function localImports(manifest: DenoManifest, folder: string, source: string): WorkspaceAlias[] {
-	return Object.entries(manifest.imports ?? {})
-		.filter(([, target]) => target.startsWith("./") || target.startsWith("../"))
-		.map(([specifier, target]) => {
-			const kind = specifier.endsWith("/") ? "prefix" : "exact";
-			const resolved = repoPath(folder, target);
-			return {
-				specifier,
-				target: kind === "prefix" ? `${resolved.replace(/\/$/, "")}/` : resolved,
-				kind,
-				source,
-			};
-		});
+/** The `/*` entries of the root `tsconfig.json`'s `paths`: the folder aliases. */
+function folderAliases(root: string): WorkspaceAlias[] {
+	const paths = readRepoJson<TsConfig>(root, "tsconfig.json").compilerOptions?.paths ?? {};
+	return Object.entries(paths)
+		.filter(([specifier]) => specifier.endsWith("/*"))
+		.map(([specifier, [target]]) => ({
+			specifier: specifier.slice(0, -1),
+			target: repoPath(target.slice(0, -1)),
+			kind: "prefix",
+			source: "tsconfig.json",
+		}));
 }
 
 /**
- * Every alias the workspace declares: the root's and each member's local `imports`, then each
- * member's `name` + `exports`. Longest specifier first, so a consumer that matches in order never
- * lets `@ui/` answer for a longer specifier.
+ * Every alias the workspace declares: the folder aliases, then each member's `name` + `exports`.
+ * Longest specifier first, so a consumer that matches in order never lets `@ui/` answer for a longer
+ * specifier.
  */
 export function readWorkspaceAliases(root: string): WorkspaceAlias[] {
-	const aliases = localImports(readRepoJson<DenoManifest>(root, "deno.json"), ".", "deno.json");
+	const aliases = folderAliases(root);
 
 	for (const member of workspaceMembers(root)) {
-		const source = `${member}/deno.json`;
-		const manifest = readRepoJson<DenoManifest>(root, source);
-		aliases.push(...localImports(manifest, member, source));
-		if (manifest.name === undefined) continue;
+		const source = `${member}/package.json`;
+		const { name, exports } = readRepoJson<PackageManifest>(root, source);
+		if (name === undefined) continue;
 
-		for (const [subpath, file] of Object.entries(exportMap(manifest.exports))) {
+		for (const [subpath, file] of Object.entries(exportMap(exports))) {
 			aliases.push({
-				specifier: subpath === "." ? manifest.name : `${manifest.name}${subpath.slice(1)}`,
+				specifier: subpath === "." ? name : `${name}${subpath.slice(1)}`,
 				target: repoPath(member, file),
 				kind: "exact",
 				source,

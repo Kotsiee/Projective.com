@@ -7,10 +7,9 @@
 --     < supabase/probes/projects_integrity_constraints.sql
 --
 -- THE DEFECTS, found by reading on 2026-10-29:
---   • a zero or negative W_i and a negative ticket price were storable, and W_i lowers the cap sums;
+--   • a negative ticket price was storable;
 --   • `stage_submissions.status` was nullable and its per-stage `number` repeatable;
 --   • `pipeline` + `one_off` (any format × structure) was storable;
---   • `tickets.workload_report_id` had no foreign key;
 --   • two stages could hold one position, and `reorder_stages` accepted a partial list, skipped
 --     foreign ids and renumbered only what it was given;
 --   • a direct DELETE of a stage another stage waited on failed on the dependency FK
@@ -87,10 +86,6 @@ END $$;
 -- #endregion
 
 -- #region 1. CHECKs and NOT NULL
-SELECT pg_temp.expect_error(format('UPDATE projects.tickets SET workload_intensity = 0 WHERE id = %L',
-    current_setting('probe.ticket')), '23514', 'W_i of 0 is refused (ck_tickets_workload_intensity)');
-SELECT pg_temp.expect_error(format('UPDATE projects.tickets SET workload_intensity = -1 WHERE id = %L',
-    current_setting('probe.ticket')), '23514', 'a negative W_i is refused');
 SELECT pg_temp.expect_error(format('UPDATE projects.tickets SET unit_price_cents = -1 WHERE id = %L',
     current_setting('probe.ticket')), '23514', 'a negative ticket price is refused (ck_tickets_unit_price_cents)');
 SELECT pg_temp.expect_error(format(
@@ -104,9 +99,6 @@ SELECT pg_temp.expect_error(format(
        VALUES (%L, %L, %L, 'probe', NULL)$q$,
     current_setting('probe.ticket_stage'), current_setting('probe.ticket'), current_setting('probe.owner')),
     '23502', 'a submission with no status is refused (NOT NULL)');
-SELECT pg_temp.expect_error(format(
-    'UPDATE projects.tickets SET workload_report_id = gen_random_uuid() WHERE id = %L', current_setting('probe.ticket')),
-    '23503', 'workload_report_id must name a report (tickets_workload_report_id_fkey)');
 -- #endregion
 
 -- #region 2. UNIQUE (project_stage_id, number) and (project_id, sort_order)

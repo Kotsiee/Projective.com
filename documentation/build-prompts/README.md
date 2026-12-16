@@ -23,8 +23,8 @@ all met.
 | [`marketplace.md`](marketplace.md) | Checkout and orders, reviews, the seller catalogue | SC9, MKZ | None: SC9's next phases wait on rulings |
 | [`operations.md`](operations.md) | Deployment, scheduler, alerts, backups, releases | OPS7, OPS8, OPS9, OPS10 | OPS8, OPS9, OPS10; OPS7 with the owner |
 | [`optimization.md`](optimization.md) | Read paths, shared rules, design-system gates | WP2 (step 5), WP7, WP9, Q15, Z1 | WP2 (step 5); WP7; WP9 |
-| [`platform-migration.md`](platform-migration.md) | Deno → Node.js, then Preact 11 | RT11, RT12 | RT12 |
-| [`projects.md`](projects.md) | Projects, tickets, files and the live-provider proof | EX4, FL2 (step 5), LP1, PJZ, PM-Z1 | EX4; FL2 with the owner; PM-Z1 |
+| [`platform-migration.md`](platform-migration.md) | Preact 11, the last step of the platform move | RT12 | RT12 |
+| [`projects.md`](projects.md) | Projects, tickets, files and the live-provider proof | FL2 (step 5), LP1, PJZ, PM-Z1 | FL2 with the owner; PM-Z1 |
 | [`scheduling.md`](scheduling.md) | Calls, sessions, calendar | SCH-Z1 | SCH-Z1 |
 | [`subscriptions.md`](subscriptions.md) | The plan ladder, `/pricing`, agency scale | S8, X1, X2, Z1 | S8, X1, X2 |
 | [`trust-safety.md`](trust-safety.md) | The leakage pipeline, moderation, the safety node | N8, N9, Z1 | N8 and N9, in `Projective-Safety` |

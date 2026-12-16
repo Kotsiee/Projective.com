@@ -126,7 +126,7 @@ ON CONFLICT (plan_id, entitlement_key) DO NOTHING;
 -- Agency — £89/mo, 15 seats included, then £6.00 a seat (Decision #252, rulings S1–S4 and the
 -- 2026-11-27 storage ruling). Every Pro Team entitlement, raised where the owner ruled. It buys
 -- footprint and tools only: no discovery_boost row (ranking is never bought, Decision #178 (a)), a
--- proposal pool that is finite and never seat-scaled, and nothing that touches $W_i or Standing.
+-- proposal pool that is finite and never seat-scaled, and nothing that touches Standing.
 -- API access and the account manager are Planned (PRODUCT_SPEC §7 "Agency scale"), so neither is
 -- seeded; a negotiated rate is a contract (finance.negotiated_rates), never a plan flag.
 INSERT INTO finance.plan_entitlements (plan_id, entitlement_key, kind, limit_value, is_unlimited, flag_value, scaling, multiplier_bp, note)

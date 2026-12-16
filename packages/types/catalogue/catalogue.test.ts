@@ -64,7 +64,7 @@ function detail(overrides: Record<string, unknown> = {}): ListingDetail {
 		pricing: PRICING,
 		delivery: "",
 		createCategory: null,
-		offer: { archetype: "pipeline", stages: [], allowTieredIntensity: false, teamRoles: [] },
+		offer: { archetype: "pipeline", stages: [], teamRoles: [] },
 		seo: { seoTitle: "", seoDescription: "" },
 		availabilityBinding: null,
 		collections: [],

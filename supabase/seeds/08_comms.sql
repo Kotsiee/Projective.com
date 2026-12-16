@@ -2,7 +2,7 @@
 -- 08_comms.sql — project channels, direct messages, entity channels and notifications
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- A project gets a Discussion room plus one `stage_all` room per stage (the rooms comms.get_stage_channels would otherwise provision lazily); the private team and business rooms are opened by the seat and stage triggers as 06_projects.sql loads (comms.open_private_rooms). DM read state is per participant: `last_read_at` before the last message means unread.
 --

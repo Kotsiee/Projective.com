@@ -6,19 +6,20 @@ import {
 	type HomeAttentionKind,
 	type HomeContextKind,
 	type HomeTab,
+	type HomeWorkInHand,
 } from "@projective/types/home";
 
 /**
  * home-view — the words, glyphs and addresses the `/home` interface draws from its view model. Pure,
  * DOM-free and free of every server import, so the server components and the header island share it
- * and `deno test` reads it whole. Every time is formatted here, once, in the viewer's own locale and
+ * and a unit test reads it whole. Every time is formatted here, once, in the viewer's own locale and
  * zone, so the server render is the page.
  */
 
 // #region Glyphs
 /**
  * A glyph this interface draws, by its `@projective/ui/icons` name — read from the registry's own
- * CSS-free module, since the icon component imports its stylesheet and `deno test` cannot load it.
+ * CSS-free module, since the icon component imports its stylesheet and a unit test leaves it out.
  */
 export type HomeGlyph = IconName;
 // #endregion
@@ -108,7 +109,6 @@ export const ATTENTION_ACTION: Readonly<Record<HomeAttentionKind, string>> = {
 	claim_expiring: "Start",
 	ticket_in_progress: "Open",
 	revision_requested: "Revise",
-	workload_report: "Open",
 	fair_exit_contest: "Review",
 	stage_invitation: "Answer",
 	quote_request: "Reply",
@@ -125,7 +125,6 @@ export const ATTENTION_ICON: Readonly<Record<HomeAttentionKind, HomeGlyph>> = {
 	claim_expiring: "hourglass",
 	ticket_in_progress: "ticket",
 	revision_requested: "refresh",
-	workload_report: "flag",
 	fair_exit_contest: "flag",
 	stage_invitation: "mail",
 	quote_request: "message",
@@ -265,6 +264,22 @@ export function formatDate(iso: string, locale: string, timeZone: string): strin
 			.format(at);
 	} catch {
 		return at.toISOString().slice(0, 10);
+	}
+}
+
+/** What the work-in-hand figure means, for its `?` hint (Decision #769). */
+export const WORK_IN_HAND_HINT =
+	"When the work you hold should be finished, at your usual pace. Clients who need work by a date see sellers who can make it first.";
+
+/** The work-in-hand figure in the viewer's locale and zone: "Until 20 Dec", or "None". */
+export function workInHandText(work: HomeWorkInHand, locale: string, timeZone: string): string {
+	const at = work.until === null ? null : new Date(work.until);
+	if (!at || Number.isNaN(at.getTime())) return "None";
+	try {
+		const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone });
+		return `Until ${day.format(at)}`;
+	} catch {
+		return `Until ${at.toISOString().slice(0, 10)}`;
 	}
 }
 

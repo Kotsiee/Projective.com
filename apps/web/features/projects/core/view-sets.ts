@@ -14,7 +14,7 @@ import type { ProjectDetail } from "../types/projects-types.ts";
  *
  * Pure and DOM-free, and clear of the dev seam: `channel-view.ts` reaches it through
  * `session-model.ts`, and `utils/dev.ts` reads `import.meta.env` when it loads, which a server guard
- * and a plain `deno test` cannot afford.
+ * and a unit test cannot afford.
  *
  * @module
  */

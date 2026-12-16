@@ -59,7 +59,7 @@ function EndZone(props: { active: boolean; disabled: boolean }): JSX.Element {
 		disabled: props.disabled,
 	});
 	return (
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		<div ref={drop.setNodeRef as any} class="cat-qb__end" data-over={props.active || undefined}>
 			<DropIndicator active={props.active} />
 		</div>

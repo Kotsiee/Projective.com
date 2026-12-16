@@ -1,5 +1,5 @@
 /**
- * `deno task auth:parity` proves a hosted Supabase project's GoTrue holds the auth settings that
+ * `npm run auth:parity` proves a hosted Supabase project's GoTrue holds the auth settings that
  * `supabase/config.toml` pins locally (Decisions #449 and #447, PRD-C13–C16). A hosted project
  * never reads `config.toml`, so each setting is pushed or set by hand (SYSTEM_ARCHITECTURE.md
  * §Authentication & Identity, "Hosted auth runbook"), and this is the check that it was.
@@ -19,7 +19,7 @@
  * placeholder variable, a malformed ref, a refused token, an unreachable API, a response or fixture
  * that is not a JSON object, or a bad argument).
  *
- * What it may touch, which the deno task grants and `npm run auth:parity` (Node.js, tsx) leaves to
+ * What it may touch, which the npm run grants and `npm run auth:parity` (Node.js, tsx) leaves to
  * the script: it reads `supabase/config.toml`, `.env.local` and a `--fixture` file, reads two
  * variables (`SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`) and calls `api.supabase.com` only.
  */
@@ -330,7 +330,7 @@ export interface ParityDeps {
 
 /** Usage text for `--help` and a bad argument. */
 export const USAGE = [
-	"usage: deno task auth:parity [--project-ref <ref>] [--fixture <file>]",
+	"usage: npm run auth:parity -- [--project-ref <ref>] [--fixture <file>]",
 	"  reads SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN (shell, then .env.local)",
 	"  --project-ref <ref>  check this project instead of SUPABASE_PROJECT_REF",
 	"  --fixture <file>     compare a saved GET /v1/projects/{ref}/config/auth response; no network",

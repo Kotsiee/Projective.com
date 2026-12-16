@@ -81,7 +81,7 @@ BEGIN
                              AND w.currency = 'USD' AND w.balance_cents >= 10000
      WHERE b.kyb_status = 'verified' AND b.owner_user_id IS NOT NULL
      ORDER BY b.id LIMIT 1;
-    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded USD wallet — run deno task db:reset'; END IF;
+    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded USD wallet — run npm run db:reset'; END IF;
     SELECT p.id INTO v_product
       FROM catalogue.products p
       JOIN catalogue.listings l ON l.product_id = p.id AND l.status = 'published'

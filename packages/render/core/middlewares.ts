@@ -1,7 +1,6 @@
 /**
  * The two middlewares the page and island layer gives the app's server entry (Decision #756
- * (C)(3)): `trailingSlashes` and `staticFiles`. They read files through `node:` built-ins, so they
- * run unchanged on Deno and on Node.
+ * (C)(3)): `trailingSlashes` and `staticFiles`. They read files through `node:` built-ins.
  *
  * Static files are served from the table the `projective:islands` plugin writes at build time, the
  * server bundle carries: every file of the client build and of `static/`, with its

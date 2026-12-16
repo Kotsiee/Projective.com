@@ -108,7 +108,7 @@ BEGIN
      ORDER BY u.user_id LIMIT 1;
     SELECT e.id INTO v_escrow FROM finance.escrows e ORDER BY e.created_at, e.id LIMIT 1;
     IF v_owner IS NULL OR v_stranger IS NULL OR v_escrow IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a freelancer without a GBP wallet, a stranger, an escrow): run deno task db:reset';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a freelancer without a GBP wallet, a stranger, an escrow): run npm run db:reset';
     END IF;
     v_type := finance.fn_person_wallet_type(v_owner);
     v_wallet := finance.fn_ensure_wallet(v_type, v_owner, 'GBP');

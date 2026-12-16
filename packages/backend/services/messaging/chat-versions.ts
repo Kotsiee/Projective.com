@@ -1,7 +1,7 @@
 import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
 
 /**
- * chat-versions — the KV version scopes messaging bumps and reads (Decision #339, ruling N2; RED
+ * chat-versions — the shared version scopes messaging bumps and reads (Decision #339, ruling N2; RED
  * D-22), over the shared primitive in `core/kv.ts`.
  *
  * Two kinds of scope, both bumped by the one send door after its insert commits:
@@ -14,7 +14,7 @@ import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
  *    so a recipient's next read misses in every isolate within a second — not only the writer's
  *    tenant in the writer's isolate, which is all `invalidatePrefix` reaches.
  *
- * KV is an optimisation: without it nothing is bumped, every tag is `v0`, and the caches' 30 s TTL and
+ * The store is an optimisation: without it nothing is bumped, every tag is `v0`, and the caches' 30 s TTL and
  * the poll's `Retry-After` carry the change instead.
  */
 
@@ -48,12 +48,12 @@ export async function bumpChat(chatKey: string, participantIds: readonly string[
 // #endregion
 
 // #region Reads
-/** How long a read waits on KV for the viewer's inbox version before it skips the cache. */
+/** How long a read waits on the store for the viewer's inbox version before it skips the cache. */
 export const VERSION_WAIT_MS = 100;
 
 /**
- * The viewer's inbox version as a cache-key component (`cacheVersionTag`), or `null` when KV has not
- * answered within {@link VERSION_WAIT_MS}: a slow KV then costs that read its cache, never its
+ * The viewer's inbox version as a cache-key component (`cacheVersionTag`), or `null` when the store has not
+ * answered within {@link VERSION_WAIT_MS}: a slow store then costs that read its cache, never its
  * answer, and never serves an entry a bump may have outdated.
  */
 export async function inboxVersionTag(userId: string): Promise<string | null> {

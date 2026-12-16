@@ -81,7 +81,7 @@ BEGIN
     IF pg_temp.id('wallet') IS NULL OR pg_temp.id('hannah') IS NULL OR pg_temp.id('stage_b') IS NULL
        OR (SELECT per_transaction_cents FROM finance.spending_limits
             WHERE wallet_id = pg_temp.id('wallet') AND member_user_id = pg_temp.id('hannah')) IS DISTINCT FROM 1000000 THEN
-        RAISE EXCEPTION 'FAIL fixture — active Helia, its USD wallet, hannahcole''s 10 000.00 ceiling and two free stages — deno task db:reset';
+        RAISE EXCEPTION 'FAIL fixture — active Helia, its USD wallet, hannahcole''s 10 000.00 ceiling and two free stages — npm run db:reset';
     END IF;
 END $$;
 -- #endregion

@@ -56,12 +56,6 @@ function discovery() {
 		listingTags: fixtureTags(),
 		requiredSkills: [],
 		skillRows: FIXTURE_SKILLS,
-		// Every promoted fixture holds a live placement, which must leave its organic card unmarked.
-		placements: FIXTURE_LISTINGS.filter((f) => f.listing.promoted).map((f) => ({
-			entity_type: f.blueprint ? "service_blueprint" : "product",
-			entity_id: (f.blueprint ?? f.product)?.id ?? "",
-			surface: "explore_results" as const,
-		})),
 	});
 }
 
@@ -123,7 +117,8 @@ test(
 			false,
 			"a promoted listing's organic card carries no mark",
 		);
-		assertEquals(pipeline.ticketPrice, 600);
+		// Its two stages cost £450 and £660 a ticket, so the card starts at the cheaper one.
+		assertEquals([pipeline.ticketPrice, pipeline.ticketPriceVaries], [450, true]);
 
 		const product = card("prd-dashkit001");
 		assert(product?.type === "products");

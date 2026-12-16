@@ -269,7 +269,7 @@ test("header: the centred view toolbar appears only when the module leaves its v
 
 // #region Rendered band — source scan
 /*
- * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
+ * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
  * these read its source: what it draws, and that the kebab and the right-click open ONE model.
  */
 function source(file: string): string {

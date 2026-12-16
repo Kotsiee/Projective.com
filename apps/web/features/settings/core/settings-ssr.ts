@@ -188,7 +188,6 @@ async function readSection(
 					settings: model?.settings ?? null,
 					presence: setup?.presence ?? null,
 					presenceHours: setup?.hours ?? null,
-					presenceLoad: setup?.workload ?? null,
 				},
 				error: model ? null : res.message ?? "Your profile couldn't be loaded just now.",
 			};

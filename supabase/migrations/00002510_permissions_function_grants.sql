@@ -125,17 +125,13 @@ GRANT EXECUTE ON FUNCTION projects.fn_can_fund_project (uuid) TO authenticated;
 REVOKE ALL ON FUNCTION projects.fn_assert_business_actor (uuid, org.workspace_capability, boolean)
 FROM PUBLIC, anon, authenticated;
 
--- The workload gauge (ST4): the caller's own Σ W_i against their cap. The self-reader takes no
--- argument and passes auth.uid(). The two-argument reader answers for any user, so no client role
--- may call it. Not `anon`: a signed-out caller holds no load.
-REVOKE ALL ON FUNCTION projects.get_workload_capacity (uuid, uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION projects.get_my_workload_capacity () FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION projects.get_my_workload_capacity () TO authenticated;
-
--- The claimable read (O·WP6): which tickets on a project the caller may claim now, answered for
--- auth.uid() alone. The capacity verdict it shares with check_ticket_capacity answers for any user it
--- is handed, so no client role may call it. Not `anon`: a signed-out caller claims nothing.
-REVOKE ALL ON FUNCTION projects.fn_ticket_capacity_verdict (uuid, uuid) FROM PUBLIC, anon, authenticated;
+-- The claimable read (O·WP6): which tickets on a project the caller may claim now, and the stages their
+-- own late work pauses (Decision #769), each answered for auth.uid() alone. Whether somebody is late on a
+-- stage answers for any user it is handed, so no client role may call it. Not `anon`: a signed-out caller
+-- claims nothing.
+REVOKE ALL ON FUNCTION projects.fn_has_overdue_on_stage (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.get_my_overdue_stage_ids (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_my_overdue_stage_ids (uuid) TO authenticated;
 REVOKE ALL ON FUNCTION projects.get_claimable_ticket_ids (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.get_claimable_ticket_ids (uuid) TO authenticated;
 
@@ -325,11 +321,6 @@ GRANT EXECUTE ON FUNCTION community.feedback_status_counts () TO anon, authentic
 -- definers and search.is_admin(uuid) were RPCs any guest could call. The region at the top of this
 -- file closes the schema; each grant below is one door the catalogue, the explorer or the operator
 -- console calls. The index-sync functions are triggers, which fire without EXECUTE.
-
--- A team's live W_i is maintained by triggers (Decision #235), never called by a client: the refresh
--- writes the index as its definer, and the sum reads tickets and memberships.
-REVOKE ALL ON FUNCTION search.fn_refresh_team_workload (uuid[]) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION search.fn_team_live_workload (uuid) FROM PUBLIC, anon, authenticated;
 
 -- search.is_admin(uuid) answers for any user id it is handed, so no client role calls it (PRD-C6).
 -- Its callers are the three weight and analytics definers, which run it as their owner. The weights
@@ -805,7 +796,7 @@ EXECUTE ON FUNCTION analytics.fn_subject_visible (analytics.subject_kind, uuid) 
 
 -- analytics.fn_emit pins the actor to the caller but writes any subject and project it is handed, so
 -- a caller could forge events into another subject's analytics. No client calls it: its callers are
--- the Standing, workload and billing definers, which run it as their owner. Service role only (SAC1).
+-- the Standing and billing definers, which run it as their owner. Service role only (SAC1).
 
 -- --- from 20260724111000_standing_reputation.sql ---
 
@@ -839,7 +830,7 @@ REVOKE ALL ON FUNCTION org.fn_record_mastery (
     org.standing_subject,
     uuid,
     org.create_category,
-    numeric,
+    integer,
     boolean
 )
 FROM public;
@@ -868,7 +859,7 @@ EXECUTE ON FUNCTION org.fn_record_mastery (
     org.standing_subject,
     uuid,
     org.create_category,
-    numeric,
+    integer,
     boolean
 ) TO service_role;
 
@@ -880,6 +871,10 @@ REVOKE ALL ON FUNCTION org.fn_refresh_delivery_inputs (org.standing_subject, uui
 FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_record_settled_mastery (org.standing_subject, uuid)
 FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_lateness_credit (integer, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_recency_weight (integer, numeric, numeric) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_delivery_legs (org.standing_subject, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_mark_overdue_standing () FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_mark_ticket_standing () FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_mark_stage_standing () FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_refresh_marked_standing (integer) FROM PUBLIC, anon, authenticated;
@@ -1568,6 +1563,11 @@ REVOKE ALL ON FUNCTION finance.fn_fee_tax_customer (text, uuid) FROM PUBLIC, ano
 REVOKE ALL ON FUNCTION finance.fn_request_fee_tax (text, uuid, bigint, text, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_settle_fee_tax_reversal (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_reverse_fee_tax (text, uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
+-- Paid promotions (00001280, Decision #770): the budget is set aside only by marketplace.promote_listing, and
+-- the settlement is the daily job's.
+REVOKE ALL ON FUNCTION finance.fn_reserve_promotion_budget (uuid, uuid, bigint, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_settle_promotions (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.fn_settle_promotions (integer) TO service_role;
 REVOKE ALL ON FUNCTION finance.claim_fee_taxes (integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION finance.claim_fee_taxes (integer) TO service_role;
 REVOKE ALL ON FUNCTION finance.record_fee_tax (uuid, bigint, numeric, text, boolean, text, text, text, text) FROM PUBLIC, anon, authenticated;
@@ -1936,6 +1936,10 @@ REVOKE ALL ON FUNCTION projects.fn_fair_exit_end_stage (uuid, uuid, integer, tex
 REVOKE ALL ON FUNCTION projects.fn_ticket_fair_exit_settle (uuid, integer, text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_settle_fair_exit_ticket (uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_stage_deadline (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_stage_due_on (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_project_paused_days (uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_stage_work_clock (uuid, uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_overdue (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_stamp_stage_started () FROM PUBLIC, anon, authenticated, service_role;
 
 -- Removal and deletion follow the work (PM-WP4b; Decision #338, ruling P2). The removal preview checks
@@ -1957,15 +1961,13 @@ REVOKE ALL ON FUNCTION projects.fn_archive_stage (uuid, uuid) FROM PUBLIC, anon,
 REVOKE ALL ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) TO authenticated, service_role;
 
--- The named ticket-status sets (O·WP5b): pure, and read inside INVOKER triggers a client's write fires
--- and inside projects.file_workload_report (an invoker), so the writers hold them, as they hold the
+-- The named ticket-status sets (O·WP5b): pure, and read inside INVOKER triggers a client's write fires,
+-- so the writers hold them, as they hold the
 -- fundable-payment test above. A guest never reaches one.
 REVOKE ALL ON FUNCTION projects.fn_is_work_status (public.ticket_status) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.fn_is_work_status (public.ticket_status) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_is_work_locked_status (public.ticket_status) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.fn_is_work_locked_status (public.ticket_status) TO authenticated, service_role;
-REVOKE ALL ON FUNCTION projects.fn_is_held_status (public.ticket_status) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION projects.fn_is_held_status (public.ticket_status) TO authenticated, service_role;
 
 -- Cancelling an engagement (Decisions #456, #467): the previews and the doors check review authority
 -- themselves; the settle-first helper, the held-ticket read and the blocked read are theirs alone, and
@@ -2026,29 +2028,6 @@ REVOKE ALL ON FUNCTION projects.fn_arm_submission_reminders (uuid) FROM PUBLIC, 
 REVOKE ALL ON FUNCTION projects.fn_submission_approvers (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.tg_submission_review_clock () FROM PUBLIC, anon, authenticated, service_role;
 
--- 🚨 The workload-report expiry sweep PENALISES the client of every open report whose window ended
--- by `p_now`, a caller-supplied argument: with a client grant anybody could pass a far-future instant,
--- close every open report on the platform and write a penalty against each client. It is a cron job
--- (Decision #519): service_role only. Named here, although the deny-by-default region at the top
--- already closes it (SAC1).
-REVOKE ALL ON FUNCTION projects.fn_resolve_expired_workload_reports (timestamptz, integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION projects.fn_resolve_expired_workload_reports (timestamptz, integer) TO service_role;
-
--- The workload report's two doors (PM-WP5a; DL §3 W1, W5). file_workload_report is INVOKER: the "File
--- workload report" policy admits only the ticket's assignee. answer_workload_report is a definer that
--- asks review authority (projects.can_review_project) and refuses the reporter. A moderator's bad-faith
--- flag (projects.fn_flag_bad_faith_report) stays service-role only until PROJECTS EX4 (#552).
-REVOKE ALL ON FUNCTION projects.file_workload_report (uuid, text, numeric) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION projects.file_workload_report (uuid, text, numeric) TO authenticated;
-REVOKE ALL ON FUNCTION projects.answer_workload_report (uuid, numeric) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION projects.answer_workload_report (uuid, numeric) TO authenticated;
-REVOKE ALL ON FUNCTION projects.fn_flag_bad_faith_report (uuid) FROM PUBLIC, anon, authenticated;
--- Internal to those paths: called directly, the penalty writer could charge anybody at any dial, and the
--- notifier could tell anybody anything about any report.
-REVOKE ALL ON FUNCTION projects.fn_charge_workload_penalty (text, uuid, text, uuid, text, text, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION projects.fn_workload_reporter_subject (uuid) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION projects.fn_workload_report_answerers (uuid) FROM PUBLIC, anon, authenticated, service_role;
-
 -- The due-date agreement (PM-WP6; Decision #596 (b), (c)): either side of a claimed ticket proposes and
 -- the other answers. Both doors are definers that check the caller's side themselves; the recipient list
 -- is internal.
@@ -2057,9 +2036,6 @@ GRANT EXECUTE ON FUNCTION projects.propose_ticket_due_date (uuid, uuid, date, te
 REVOKE ALL ON FUNCTION projects.answer_ticket_due_date (uuid, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.answer_ticket_due_date (uuid, boolean) TO authenticated;
 REVOKE ALL ON FUNCTION projects.fn_ticket_client_movers (uuid) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION projects.fn_notify_workload_report (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
--- Trigger function: EXECUTE is checked at CREATE TRIGGER, so no role needs it.
-REVOKE ALL ON FUNCTION projects.fn_close_settled_report () FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal to the claim paths (Decision #165): callable directly, anybody could mark any unfunded
 -- ticket Needs funding and notify its owner at will.
@@ -2079,9 +2055,7 @@ REVOKE ALL ON FUNCTION projects.fund_paid_revision (uuid, jsonb) FROM PUBLIC, an
 GRANT EXECUTE ON FUNCTION projects.fund_paid_revision (uuid, jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION projects.fn_notify_revision (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_stage_revision_terms () FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION projects.fn_stage_intensity_terms () FROM PUBLIC, anon, authenticated, service_role;
--- Intensity pricing (00001120, Decision #414): read only inside the definer money doors.
-REVOKE ALL ON FUNCTION projects.fn_intensity_price_multiplier (text) FROM PUBLIC, anon, authenticated, service_role;
+-- The ticket's price (00001120, Decisions #414, #769): read only inside the definer money doors.
 REVOKE ALL ON FUNCTION projects.fn_ticket_stage_price (jsonb, bigint, projects.project_stages) FROM PUBLIC, anon, authenticated, service_role;
 -- Deadline bonus terms (00001120, FBP DB13): read only inside the definer money doors and quotes.
 REVOKE ALL ON FUNCTION projects.fn_ticket_stage_bonus_cutoff (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
@@ -3608,19 +3582,69 @@ REVOKE ALL ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, dat
 GRANT EXECUTE ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean, uuid) TO service_role;
 -- #endregion
 
--- #region Promoted placements (00001176, Decision #454)
--- The three doors authorise the caller inside (auth.uid(), catalogue.fn_manages_listing); the flight
--- length and the live-placement lookup run only inside them, as their owner.
-REVOKE ALL ON FUNCTION marketplace.fn_promotion_flight () FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_flight () TO service_role;
-REVOKE ALL ON FUNCTION marketplace.fn_live_listing_promotions (uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION marketplace.fn_live_listing_promotions (uuid, uuid) TO service_role;
-REVOKE ALL ON FUNCTION marketplace.promote_listing (uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION marketplace.promote_listing (uuid, text) TO authenticated, service_role;
+-- #region Promoted placements (00001176, 00001178; Decisions #454, #770)
+-- The seller's three doors authorise the caller inside (auth.uid(), catalogue.fn_manages_listing), and the
+-- operator's report asks security.is_admin().
+REVOKE ALL ON FUNCTION marketplace.promote_listing (uuid, text, text, integer, bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION marketplace.promote_listing (uuid, text, text, integer, bigint) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION marketplace.stop_listing_promotion (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.stop_listing_promotion (uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION marketplace.get_listing_promotion (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.get_listing_promotion (uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION marketplace.read_promotion_report (integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION marketplace.read_promotion_report (integer) TO authenticated, service_role;
+-- The server fills a slot and records what came of it. Who is competing, and who saw what, never reaches a
+-- browser.
+REVOKE ALL ON FUNCTION marketplace.promotion_board () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.promotion_board () TO service_role;
+REVOKE ALL ON FUNCTION marketplace.promotion_viewer_state (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.promotion_viewer_state (uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.record_promotion_events (uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.record_promotion_events (uuid, text, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.record_promotion_slots (jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.record_promotion_slots (jsonb) TO service_role;
+-- Everything else runs only inside those doors, finance.place_wallet_order, search.fn_nearest_for_viewer and
+-- the scheduled jobs, as their owner.
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_dial (text, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_dial (text, numeric) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_switch (text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_switch (text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_niche (text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_niche (text, text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_reliability (uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_reliability (uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_flight () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_flight () TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_price (text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_price (text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_state (marketplace.promoted_placements) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_state (marketplace.promoted_placements) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_earned_promotions (uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_earned_promotions (uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_open_listing_promotions (uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_open_listing_promotions (uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_allocation (uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_allocation (uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_cooldown (text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_cooldown (text, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_daily_slots (text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_daily_slots (text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_admit_promotions (text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_admit_promotions (text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_promotion_view (marketplace.promoted_placements) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_promotion_view (marketplace.promoted_placements) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_attributed_click (uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_attributed_click (uuid, text, uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_is_promoted_view (uuid, text, uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_is_promoted_view (uuid, text, uuid, timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_sale_share_bp (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_sale_share_bp (uuid) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_scan_promotions () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_scan_promotions () TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_roll_up_promotions () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_roll_up_promotions () TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_set_promotion_rates () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_set_promotion_rates () TO service_role;
 -- #endregion
 
 -- #region Quote requests and offers (00001177, Decision #458)

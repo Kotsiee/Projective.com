@@ -115,7 +115,7 @@ BEGIN
      LIMIT 1;
 
     IF v_s_member IS NULL OR v_bs_member IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team successor %, business successor %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team successor %, business successor %) — npm run db:reset',
             v_s_member, v_bs_member;
     END IF;
 

@@ -584,6 +584,17 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		surface: "modal",
 		anchor: "blocked",
 	},
+	// Promoted listings (Decision #770): how one is chosen, and whether the viewer's activity may choose it.
+	{
+		key: "privacy.promotions",
+		section: "privacy",
+		label: "Promoted listings",
+		description: "How promoted listings are chosen for you",
+		icon: "tag",
+		keywords: ["ads", "adverts", "advertising", "sponsored", "personalised", "tracking", "opt out"],
+		surface: "modal",
+		anchor: "promotions",
+	},
 	// Notifications
 	{
 		key: "notifications.channels",

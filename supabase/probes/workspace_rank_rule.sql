@@ -121,7 +121,7 @@ BEGIN
       FROM unnest(ARRAY['NOVA', 'LOOP', 'HELIA', 'INES', 'LENA', 'AIKO', 'SAM', 'PRIYA', 'HANNAH', 'AIKO_SEAT', 'ASKER']) k
      WHERE pg_temp.id(k) IS NULL;
     IF v_missing IS NOT NULL THEN
-        RAISE EXCEPTION 'FAIL fixture — not seeded: % (run deno task db:reset)', v_missing;
+        RAISE EXCEPTION 'FAIL fixture — not seeded: % (run npm run db:reset)', v_missing;
     END IF;
     RAISE NOTICE 'PASS fixture';
 END $$;

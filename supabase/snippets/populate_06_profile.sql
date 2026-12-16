@@ -83,7 +83,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_id FROM org.users_public WHERE username = p_username;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `deno task db:reset`.',
+        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `npm run db:reset`.',
             p_username;
     END IF;
     RETURN v_id;
@@ -302,38 +302,38 @@ FROM (VALUES
      'Audit the current checkout and account area, interview recent buyers and name the steps that lose orders.',
      'Funnel audit and findings report', 'Findings report, session clips and a ranked list of fixes.',
      ARRAY['Review twelve weeks of funnel analytics', 'Interview eight recent buyers'],
-     180000::bigint, 'test', 2.00, ARRAY['ux-research', 'user-interviews'], 425, 412, 410),
+     180000::bigint, 'test', ARRAY['ux-research', 'user-interviews'], 425, 412, 410),
     ('checkout:2', 'checkout', 2, 'Flows and prototype',
      'Redesign guest checkout, saved details and order tracking as a clickable prototype and test it with buyers.',
      'Checkout prototype, tested with buyers', 'Figma prototype plus notes from five test sessions.',
      ARRAY['Map the new guest checkout', 'Run five prototype test sessions'],
-     320000::bigint, 'create', 3.00, ARRAY['ux', 'prototyping', 'figma'], 408, 392, 390),
+     320000::bigint, 'create', ARRAY['ux', 'prototyping', 'figma'], 408, 392, 390),
     ('checkout:3', 'checkout', 3, 'UI and developer handoff',
      'Finish the interface for web and mobile, and hand developers a specified, annotated file.',
      'Final UI and handoff file', 'Annotated Figma file, redlines and an acceptance checklist.',
      ARRAY['Finish the responsive screens', 'Annotate states and edge cases'],
-     260000::bigint, 'create', 3.00, ARRAY['figma', 'design-systems'], 388, 372, 370),
+     260000::bigint, 'create', ARRAY['figma', 'design-systems'], 388, 372, 370),
     ('booking:1', 'booking', 1, 'Patient interviews and journey map',
      'Interview patients and reception staff, and map the booking journey from first symptom to follow-up.',
      'Research report and journey map', 'Interview synthesis and a journey map the whole clinic signed off.',
      ARRAY['Interview ten patients', 'Shadow two reception shifts'],
-     240000::bigint, 'test', 2.00, ARRAY['ux-research', 'user-interviews'], 262, 250, 248),
+     240000::bigint, 'test', ARRAY['ux-research', 'user-interviews'], 262, 250, 248),
     ('booking:2', 'booking', 2, 'App design in English and Arabic',
      'Design the booking app end to end in English and Arabic, right-to-left layouts included.',
      'Bilingual app design, ready to build', 'Complete app file in both languages, with accessibility notes.',
      ARRAY['Design the booking and reminder flows', 'Check every screen right to left'],
-     420000::bigint, 'create', 4.00, ARRAY['ux', 'figma', 'a11y'], 246, 222, 219),
+     420000::bigint, 'create', ARRAY['ux', 'figma', 'a11y'], 246, 222, 219),
     ('system:1', 'system', 1, 'Token and component audit',
      'Audit colours, type and components across the shop and define the token set the library will use.',
      'Token set and audit report', 'Audit report and a token set that replaces sixty colours with fourteen.',
      ARRAY['Inventory colours, type and components', 'Define the token set'],
-     300000::bigint, 'create', 2.50, ARRAY['design-systems', 'figma'], 112, 98, 97),
+     300000::bigint, 'create', ARRAY['design-systems', 'figma'], 112, 98, 97),
     ('system:2', 'system', 2, 'Component library and adoption guide',
      'Build the component library in Figma, document it and agree a rollout plan with engineering.',
      'Component library and adoption guide', 'Published library, adoption guide and a rollout plan.',
      ARRAY['Build and document the components', 'Agree the rollout with engineering'],
-     280000::bigint, 'create', 3.00, ARRAY['design-systems', 'a11y'], 95, 62, 60)
-) v (key, project, ord, name, brief, deliverable, handoff, tasks, price_cents, category, intensity,
+     280000::bigint, 'create', ARRAY['design-systems', 'a11y'], 95, 62, 60)
+) v (key, project, ord, name, brief, deliverable, handoff, tasks, price_cents, category,
      skills, funded_days, delivered_days, approved_days)
 JOIN p7_project p ON p.key = v.project;
 
@@ -692,7 +692,7 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO projects.tickets (
     id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description,
-    text_description, status, priority, required_stages, tasks, workload_intensity, payment_status,
+    text_description, status, priority, required_stages, tasks, payment_status,
     unit_price_cents, total_amount_paid, sort_order, claimed_at, created_at, updated_at
 )
 SELECT s.ticket_id, s.project_id, s.id, pg_temp.me(), s.ticket_slug, s.owner_id, s.deliverable,
@@ -703,7 +703,7 @@ SELECT s.ticket_id, s.project_id, s.id, pg_temp.me(), s.ticket_slug, s.owner_id,
                    'completed_by', jsonb_build_array(pg_temp.me())
                ) ORDER BY t.ord)
           FROM unnest(s.tasks) WITH ORDINALITY AS t (task, ord)),
-       s.intensity, 'released', s.price_cents, s.price_cents - s.fee, 0,
+       'released', s.price_cents, s.price_cents - s.fee, 0,
        pg_temp.p7_ago(s.funded_days), pg_temp.p7_ago(s.funded_days + 1), pg_temp.p7_ago(s.approved_days)
 FROM p7_escrow s
 WHERE NOT EXISTS (SELECT 1 FROM projects.tickets x WHERE x.id = s.ticket_id);
@@ -808,7 +808,7 @@ WHERE NOT EXISTS (
     WHERE q.subject_type = 'freelancer' AND q.subject_id = pg_temp.me()
 );
 
-SELECT org.fn_record_mastery('freelancer', pg_temp.me(), s.category::org.create_category, s.intensity, true)
+SELECT org.fn_record_mastery('freelancer', pg_temp.me(), s.category::org.create_category, 1, true)
 FROM p7_stage s
 WHERE NOT EXISTS (
     SELECT 1 FROM org.create_mastery m
@@ -830,7 +830,7 @@ DECLARE
     v_changed integer;
 BEGIN
     WITH held AS (
-        SELECT tk.id AS ticket_id, tk.status::text AS status, tk.due_date, tk.updated_at, tk.workload_report_id
+        SELECT tk.id AS ticket_id, tk.status::text AS status, tk.due_date, tk.updated_at
         FROM projects.tickets tk
         WHERE tk.current_assignee_id = pg_temp.me()
           AND tk.status::text IN ('claimed', 'in_progress', 'in_review', 'completed')
@@ -853,8 +853,6 @@ BEGIN
             COALESCE(fp.rating_average, 0)::numeric AS rating,
             (SELECT count(*) FROM projects.stage_assignments sa
               WHERE sa.status = 'completed' AND sa.freelancer_profile_id = up.user_id)::integer AS stages_completed,
-            (SELECT count(*) FROM held)::numeric AS held_n,
-            (SELECT count(*) FROM held h WHERE h.workload_report_id IS NOT NULL)::numeric AS reported_n,
             (SELECT count(*) FROM delivered)::numeric AS delivered_n,
             (SELECT count(*) FROM delivered d
               WHERE d.due_date IS NULL OR d.delivered_at <= d.due_date)::numeric AS on_time_n,
@@ -872,18 +870,17 @@ BEGIN
     )
     INSERT INTO org.entity_standing AS es (
         subject_type, subject_id, stages_completed, completion_rate, on_time_rate,
-        client_rating_avg, peer_rating_avg, dispute_rate, workload_reliability, tenure_days, penalty_severity
+        client_rating_avg, peer_rating_avg, dispute_rate, tenure_days, penalty_severity
     )
     SELECT
         'freelancer',
         pg_temp.me(),
         r.stages_completed,
-        CASE WHEN r.delivered_n + r.reported_n > 0 THEN round(r.delivered_n / (r.delivered_n + r.reported_n), 4) ELSE 0 END,
+        CASE WHEN r.delivered_n > 0 THEN 1 ELSE 0 END,
         CASE WHEN r.delivered_n > 0 THEN round(r.on_time_n / r.delivered_n, 4) ELSE 0 END,
         LEAST(5, GREATEST(0, round(r.rating, 2))),
         0,
         CASE WHEN r.escrows_n > 0 THEN round(r.disputed_n / r.escrows_n, 4) ELSE 0 END,
-        CASE WHEN r.held_n > 0 THEN round((r.held_n - r.reported_n) / r.held_n, 4) ELSE 0 END,
         r.tenure_days,
         r.penalty
     FROM record r
@@ -894,14 +891,13 @@ BEGIN
         client_rating_avg = EXCLUDED.client_rating_avg,
         peer_rating_avg = EXCLUDED.peer_rating_avg,
         dispute_rate = EXCLUDED.dispute_rate,
-        workload_reliability = EXCLUDED.workload_reliability,
         tenure_days = EXCLUDED.tenure_days,
         penalty_severity = EXCLUDED.penalty_severity
     WHERE (es.stages_completed, es.completion_rate, es.on_time_rate, es.client_rating_avg, es.dispute_rate,
-           es.workload_reliability, es.tenure_days, es.penalty_severity)
+           es.tenure_days, es.penalty_severity)
           IS DISTINCT FROM
           (EXCLUDED.stages_completed, EXCLUDED.completion_rate, EXCLUDED.on_time_rate, EXCLUDED.client_rating_avg,
-           EXCLUDED.dispute_rate, EXCLUDED.workload_reliability, EXCLUDED.tenure_days, EXCLUDED.penalty_severity);
+           EXCLUDED.dispute_rate, EXCLUDED.tenure_days, EXCLUDED.penalty_severity);
 
     GET DIAGNOSTICS v_changed = ROW_COUNT;
     IF v_changed > 0 THEN

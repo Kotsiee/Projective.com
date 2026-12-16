@@ -32,7 +32,7 @@ BEGIN
      ORDER BY pp.project_id, pp.profile_id
      LIMIT 1;
     IF v_user IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a participant on a non-public project (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a participant on a non-public project (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.user', v_user::text, true);
     PERFORM set_config('probe.project', v_project::text, true);

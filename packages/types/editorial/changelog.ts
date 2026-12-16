@@ -14,7 +14,7 @@ import {
  * its semantic version — a fixed identifier that is also its public address (`/changelog/0.12.0`).
  * Releases are authored as domain records in `services/editorial/content/changelog.ts`,
  * reconstructed from the real build history (never an invented feature), and emitted into
- * `00005072_seed_editorial_changelog.sql` by `deno task db:editorial:generate`.
+ * `00005072_seed_editorial_changelog.sql` by `npm run db:editorial:generate`.
  *
  * Two shapes, one mapping (`defineEditorialTable`):
  *

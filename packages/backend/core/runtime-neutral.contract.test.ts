@@ -1,42 +1,21 @@
 import { assert, assertEquals } from "@std/assert";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "@projective/testing";
-import {
-	codeLinesMatching,
-	codeOnly,
-	isTestPath,
-	REPO,
-	sourceFiles,
-} from "./source-scan.testing.ts";
+import { codeLinesMatching, codeOnly, REPO, sourceFiles } from "./source-scan.testing.ts";
 
 /**
- * runtime-neutral.contract — runtime code under `packages/` and `apps/web/` names no `Deno` API
- * (Decision #756, RT1). The platform moves to Node.js LTS (RT11), so code calls Web-standard APIs
- * first and `node:` built-ins second, both of which Deno 2 runs unchanged.
+ * runtime-neutral.contract — no source file names a `Deno` API (Decisions #756, #768). The platform
+ * runs on Node.js: code calls Web-standard APIs first and `node:` built-ins second. Under Node the
+ * `Deno` global does not exist, so a use of it type-checks nowhere and throws where it runs.
  *
- * Pure file reads. Comments and the text of string and template literals are blanked first, so a
- * note that says "today this is `Deno.openKv`" is not a use, and any other reference to the `Deno`
- * global is: a call, a type such as `Deno.Kv`, `typeof Deno` or `globalThis.Deno`. Test files and
- * test support are exempt (RT3 moves them), and so is each file in {@link ALLOWLIST} until the
- * prompt named beside it moves it off Deno. That prompt deletes its line in the same change, and
- * this test fails on a line whose file no longer names `Deno`, so the list only shrinks.
+ * Pure file reads. Comments and the text of string and template literals are blanked first, so a note
+ * that mentions `Deno.openKv` is not a use, and any other reference to the global is: a call, a type
+ * such as `Deno.Kv`, `typeof Deno` or `globalThis.Deno`.
  */
-
-// #region Allowlist
-/**
- * Runtime files that still name `Deno`, each with the work order that removes it
- * (`build-prompts/platform-migration.md`, `build-prompts/operations.md`).
- */
-const ALLOWLIST: Readonly<Record<string, string>> = {
-	"packages/backend/core/env.ts": "RT11 (the one env reader, env-contract.contract.test.ts)",
-	"apps/web/utils/client-key.ts": "OPS8 (Deno.Addr)",
-	"packages/backend/core/shared-store-deno-kv.ts": "RT11 (the Deno KV adapter; Decision #757)",
-	"packages/testing/core/runner.ts": "RT11 (the test shim hands tests to Deno.test)",
-};
-// #endregion
 
 // #region Scan
-const ROOTS = ["packages", "apps/web"];
+/** Every folder that holds source, tests and tooling included. */
+const ROOTS = ["packages", "apps/web", "deploy", "scripts", "supabase"];
 
 /** The 1-based lines of `source` whose code names the `Deno` global. */
 function denoLines(source: string): number[] {
@@ -62,29 +41,17 @@ test("codeOnly blanks comments and literal text, and keeps code and line numbers
 	assert(codeOnly(source).includes("total / count / 2"));
 });
 
-test("no runtime file under packages/ or apps/web/ names Deno, outside the allowlist", () => {
+test("no source file names Deno", () => {
 	const offenders: string[] = [];
 	for (const path of sourceFiles(ROOTS)) {
-		if (isTestPath(path) || path in ALLOWLIST) continue;
 		const lines = denoLines(readFileSync(new URL(path, REPO), "utf8"));
 		for (const line of lines) offenders.push(`${path}:${line}`);
 	}
 	assertEquals(
 		offenders,
 		[],
-		"Runtime code calls Web-standard APIs or node: built-ins, never Deno.* (Decision #756; " +
+		"Code calls Web-standard APIs or node: built-ins, never Deno.* (Decision #768; " +
 			"SYSTEM_ARCHITECTURE §Runtime-neutral code). Replace each use listed above.",
 	);
-});
-
-test("every allowlisted file exists and still names Deno, so the allowlist only shrinks", () => {
-	const stale = Object.entries(ALLOWLIST).flatMap(([path, owner]) => {
-		const url = new URL(path, REPO);
-		if (!existsSync(url)) return [`${path} (${owner}): the file is gone`];
-		return denoLines(readFileSync(url, "utf8")).length === 0
-			? [`${path} (${owner}): it no longer names Deno; delete its allowlist line`]
-			: [];
-	});
-	assertEquals(stale, []);
 });
 // #endregion

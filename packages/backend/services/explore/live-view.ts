@@ -1,6 +1,6 @@
 import { getAnonClient } from "../../core/supabase.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
-import { sittingMinutes, stagePriceSpan } from "@projective/types/catalogue";
+import { sittingMinutes } from "@projective/types/catalogue";
 import { lowestActivePrice } from "@projective/types/explore";
 import { resolveSkill } from "./skills.ts";
 import type {
@@ -118,16 +118,21 @@ function ticketPrice(min: number, max: number, currency: string, unit = " / tick
 }
 
 /**
- * A per-ticket price a BUYER reads: the seller's price in minor units with the client's service fee in it
- * at each end of the range, and the fee inside the low end beside it (DMCC Act 2024 s.230, Decision #764).
+ * A per-ticket price a BUYER reads: the seller's price in minor units with the client's service fee in it,
+ * and that fee beside it (DMCC Act 2024 s.230, Decision #764).
  */
-function buyerTicketPrice(low: number, high: number, currency: string, unit?: string): TicketPrice {
-	const from = buyerPriceOf(low, currency);
-	const to = buyerPriceOf(high, currency);
+function buyerTicketPrice(priceMinor: number, currency: string, unit?: string): TicketPrice {
+	const price = buyerPriceOf(priceMinor, currency);
+	const total = majorOf(price.minor, currency);
 	return {
-		...ticketPrice(majorOf(from.minor, currency), majorOf(to.minor, currency), currency, unit),
-		serviceFee: majorOf(from.feeMinor, currency),
+		...ticketPrice(total, total, currency, unit),
+		serviceFee: majorOf(price.feeMinor, currency),
 	};
+}
+
+/** A delivery time as a stage states it: `1 day`, `5 days`. */
+function daysLabel(days: number): string {
+	return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
 /** A human byte size — MB below a gigabyte, one decimal above. Formatted ONCE, here. */
@@ -176,55 +181,47 @@ function galleryOf(catalog: Catalog, item: ExploreItem): EntityMedia[] {
 
 /**
  * The lane's price block, at the figures the card that linked here prints (`serviceBuyerPrice`): the total
- * a buyer pays, with the service fee in it. A Pipeline sold at tiered intensity is a `0.75×–1.5×` per-ticket
- * range and one sold at a fixed intensity its one price, a Session is per session, a Group Session per seat,
- * everything else its fixed price.
+ * a buyer pays, with the service fee in it. A Pipeline is per ticket, a Session per session, a Group Session
+ * per seat, everything else its fixed price.
  */
 function pricingFor(item: ExploreItem): EntityPricing {
 	switch (item.type) {
 		case "services": {
 			const currency = item.currency ?? "USD";
-			const price = serviceBuyerPrice(item);
-			const total = (minor: number): string => displayPrice(minor, currency);
-			if (price?.unit === "ticket") {
-				const min = majorOf(price.from.minor, currency);
-				const max = majorOf((price.to ?? price.from).minor, currency);
+			const total = serviceBuyerPrice(item);
+			const price = total ? displayPrice(total.price.minor, currency) : item.price;
+			if (total?.unit === "ticket") {
 				return {
 					mode: "pipeline",
-					display: min === max
-						? `${displayMajor(min, currency)} / ticket`
-						: `${displayMajor(min, currency)} – ${displayMajor(max, currency)}`,
-					caption: min === max
-						? "Per ticket · one fixed intensity and price"
-						: "Per ticket · priced by the intensity you choose",
-					min,
-					max,
+					display: `${total.isFloor ? "From " : ""}${price} / ticket`,
+					caption: total.isFloor
+						? "Per ticket · each stage has its own price"
+						: "Per ticket · the same price for every ticket",
 				};
 			}
 			const hourly = item.sessionPricingUnit === "per_hour";
-			if (item.serviceType === "Session" && price?.unit) {
+			if (item.serviceType === "Session" && total?.unit) {
 				return {
 					mode: "session",
-					display: `${total(price.from.minor)} / ${hourly ? "hour" : "session"}`,
+					display: `${price} / ${hourly ? "hour" : "session"}`,
 					caption: hourly
 						? "Per hour · each session priced at its length"
 						: "Billed per booked session",
 				};
 			}
-			if (item.serviceType === "Group Session" && price?.unit) {
+			if (item.serviceType === "Group Session" && total?.unit) {
 				return {
 					mode: "session",
-					display: `${total(price.from.minor)} / ${hourly ? "hour" : "seat"}`,
+					display: `${price} / ${hourly ? "hour" : "seat"}`,
 					caption: hourly
 						? "Per seat, per hour · a seat covers every session"
 						: "Per attendee seat · booked per session",
 				};
 			}
-			const display = price ? total(price.from.minor) : item.price;
 			if (item.serviceType === "Direct Deliverable") {
-				return { mode: "fixed", display, caption: "Fixed scope · one payment" };
+				return { mode: "fixed", display: price, caption: "Fixed scope · one payment" };
 			}
-			return { mode: "fixed", display, caption: "One-off fixed price" };
+			return { mode: "fixed", display: price, caption: "One-off fixed price" };
 		}
 		case "products":
 			return { mode: "fixed", display: item.price, caption: "One-time purchase" };
@@ -260,11 +257,7 @@ function revisionsOf(item: ServiceItem, stagePrice: TicketPrice): StageRevisions
 		extraPrice: extra === 0
 			? { min: 0, max: 0, label: "Free" }
 			: extra !== undefined
-			? buyerTicketPrice(
-				toMinorUnits(extra, currency) ?? 0,
-				toMinorUnits(extra, currency) ?? 0,
-				currency,
-			)
+			? buyerTicketPrice(toMinorUnits(extra, currency) ?? 0, currency)
 			: {
 				...ticketPrice(stagePrice.min, stagePrice.min, currency),
 				serviceFee: stagePrice.serviceFee,
@@ -752,15 +745,11 @@ function serviceViewFor(catalog: Catalog, item: ServiceItem): ServiceViewExtra |
 	const currency = item.currency ?? "USD";
 
 	const template = parseStoredList(BlueprintStageSchema, bp.stage_template);
-	const tiered = bp.allow_tiered_intensity === true;
 	const stages: ProjectStage[] = showcaseStages
 		? template.map((st, i) => {
-			const span = isPipeline ? stagePriceSpan(st, tiered, null) : null;
 			const price: TicketPrice = st.priceCents === undefined
 				? { min: 0, max: 0, label: "Priced on scope" }
-				: span
-				? buyerTicketPrice(span.low, span.high, currency)
-				: buyerTicketPrice(st.priceCents, st.priceCents, currency, "");
+				: buyerTicketPrice(st.priceCents, currency, isPipeline ? undefined : "");
 			const revisions = revisionsOf(item, price);
 			return {
 				id: `stage-${i + 1}-${slugify(st.name)}`,
@@ -776,7 +765,7 @@ function serviceViewFor(catalog: Catalog, item: ServiceItem): ServiceViewExtra |
 				price,
 				skills: st.skills.map(resolveSkill),
 				deliverables: st.deliverables,
-				turnaround: st.turnaround,
+				turnaround: st.turnaroundDays ? daysLabel(st.turnaroundDays) : undefined,
 				dependency: i > 0 ? `After ${template[i - 1].name}` : undefined,
 				revisions: revisions ?? undefined,
 			};

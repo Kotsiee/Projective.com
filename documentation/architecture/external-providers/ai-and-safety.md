@@ -21,7 +21,7 @@ heuristic ranking (`SEMANTIC_BLEND_WEIGHT`) and serves the `/view` "Similar" rai
 | Query embedding, cache, breaker | `services/search/EmbeddingBackendService.ts` |
 | Text to embed | `packages/backend/core/embedding-text.ts` |
 | Post-commit re-embed | `services/search/embedding-sync.ts` (30 s settle, `REEMBED_SETTLE_MS`) |
-| Backfill | `scripts/embeddings-backfill.ts` (`deno task embeddings:backfill`) |
+| Backfill | `scripts/embeddings-backfill.ts` (`npm run embeddings:backfill`) |
 | Scheduled backfill | `services/search/embedding-sync.ts` `runScheduledBackfill` (job `search-embeddings-backfill`) |
 | Per-caller query budget | `services/search/EmbeddingBackendService.ts` (30 a minute per caller, `client` from the route) |
 | Re-rank | `services/explore/semantic.ts` · `similarity-cache.ts` |
@@ -58,17 +58,15 @@ heuristic ranking (`SEMANTIC_BLEND_WEIGHT`) and serves the `/view` "Similar" rai
    included, counts as absent, so discovery ranks heuristically and nothing is sent (Decision #412
    (d)). MongoDB Atlas is not a processor. Set `VOYAGE_API_BASE` only to point the client at a mock.
 2. Put `VOYAGE_API_KEY` in the host's secret store. It is server-only and never logged.
-3. Run `deno task db:reset` (local) or apply the migrations (hosted) so that pgvector and the HNSW
+3. Run `npm run db:reset` (local) or apply the migrations (hosted) so that pgvector and the HNSW
    indexes exist.
-4. Run **`deno task embeddings:backfill`**: once per environment, and again after every `db:reset`,
+4. Run **`npm run embeddings:backfill`**: once per environment, and again after every `db:reset`,
    which empties every vector. After that, the hourly `search-embeddings-backfill` job catches up on
    any item whose text changed while its re-embed was lost: put `SEARCH_CRON_SECRET` (at least 32
    characters) in the host's secret store and in Vault under the same name, beside `CRON_APP_URL`.
    It embeds at most 50 items a run and does nothing while `EMBEDDINGS_ENABLED` is false.
 5. Optional: share the query cache between processes through the shared tier (SA §The shared tier):
-   Deno KV under `--unstable-kv` (`deno task serve` passes it), or Valkey through
-   `SHARED_STORE_URL`. With no store, `openSharedStore` answers `null` and only the memory layer
-   runs.
+   set `SHARED_STORE_URL` to a Valkey server. Without it each process keeps its own.
 6. Once Voyage's written no-training and retention terms are on file (ruling T5), set
    `EMBEDDINGS_ENABLED=true`.
 7. Verify. In development, responses carry `x-discovery-ranking: semantic`, and
@@ -447,7 +445,7 @@ is turned on.
 > the row as `files.items.metadata.av = { engine, db_version, verdict, signature?, flags?, at }`
 > (AV-2), which only the server writes. The daily `files-av-rescan` job (`00005060`,
 > `FILES_CRON_SECRET`) rescans originals scanned within `av_rescan_days` (`00005001`, 7) under an
-> older signature database, and `deno task files:av-backfill` scans those admitted before the scan
+> older signature database, and `npm run files:av-backfill` scans those admitted before the scan
 > existed (AV-3); a hit tells the file's owner with the mandatory `file.quarantined` notice, once
 > per file (PRD-D16, Decision #732). Both read the node's current database from `/healthz`'s
 > `details.clamd`, from a `503` too while only a Presidio service is down (contract 0.5.0,

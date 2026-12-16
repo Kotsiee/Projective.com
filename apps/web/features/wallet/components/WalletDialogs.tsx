@@ -1858,6 +1858,7 @@ const POT_DIRECTIONS: ReadonlyArray<{ label: string; value: PotMovementDirection
 
 /** What a pot is for, as its row says it. */
 function purposeLabel(purpose: PotPurpose): string {
+	if (purpose === "promotion") return "Set aside for a promotion";
 	return POT_PURPOSES.find((p) => p.value === purpose)?.label ?? "Pot";
 }
 
@@ -2136,7 +2137,11 @@ function PotsDialog(
 														class="wlt-pot__progress"
 													/>
 												)}
-												{(canMove || canSave) && (
+												{
+													/* A promotion's budget moves only as its clicks are charged; stopping the
+													    promotion is what releases it, so the row has nothing to press. */
+												}
+												{(canMove || canSave) && pot.purpose !== "promotion" && (
 													<div class="wlt-pot__actions">
 														{canMove && (
 															<Button

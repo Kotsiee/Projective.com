@@ -6,6 +6,7 @@ import type {
 	NearestEntityRow,
 } from "@projective/types/explore";
 import { exactTitlesFirst } from "./lexical.ts";
+import type { DeadlineLens } from "./deadline.ts";
 import { categoryEntities, getResults, isExplicitSort, type QueryMoney } from "./query.ts";
 import { NO_WEIGHTS, type RankingWeights } from "./ranking.ts";
 
@@ -101,6 +102,7 @@ export function blendSemantic<T extends ExploreItem>(
 	extras: readonly T[],
 	similarity: SemanticSimilarity,
 	weight = SEMANTIC_BLEND_WEIGHT,
+	fit: (id: string) => number = () => 1,
 ): T[] {
 	const pool = [...candidates, ...extras];
 	const best = Math.max(0, ...pool.map((it) => similarity.get(it.id) ?? 0));
@@ -109,7 +111,11 @@ export function blendSemantic<T extends ExploreItem>(
 			const position = order < candidates.length ? 1 - order / candidates.length : 0;
 			const sim = similarity.get(item.id);
 			const semantic = sim === undefined || best <= 0 ? position : Math.max(0, sim) / best;
-			return { item, order, total: (1 - weight) * position + weight * semantic };
+			return {
+				item,
+				order,
+				total: ((1 - weight) * position + weight * semantic) * fit(item.id),
+			};
 		})
 		.sort((a, b) => b.total - a.total || a.order - b.order)
 		.map((scored) => scored.item);
@@ -118,7 +124,8 @@ export function blendSemantic<T extends ExploreItem>(
 /**
  * The semantic result list for `params`: today's candidates ({@link getResults}, ranked with `scores`
  * and `weights`) plus the neighbours they missed that clear the similarity floors and pass the same
- * category and facets, ordered by the blend on a ranked sort, or by the reader's explicit sort.
+ * category and facets, ordered by the blend on a ranked sort, or by the reader's explicit sort. The client's
+ * `deadline` lowers late items once, in the blend, so the candidates arrive ranked without it.
  */
 export function semanticResults(
 	corpus: readonly ExploreItem[],
@@ -128,6 +135,7 @@ export function semanticResults(
 	weights: RankingWeights = NO_WEIGHTS,
 	weight = SEMANTIC_BLEND_WEIGHT,
 	money?: QueryMoney,
+	deadline: DeadlineLens | null = null,
 ): ExploreItem[] {
 	const candidates = getResults(corpus, params, scores, weights, money);
 	const included = new Set(candidates.map((it) => it.id));
@@ -147,7 +155,7 @@ export function semanticResults(
 	if (isExplicitSort(params.sort)) {
 		return getResults([...candidates, ...extras], unfiltered, scores, NO_WEIGHTS, money);
 	}
-	const blended = blendSemantic(candidates, extras, similarity, weight);
+	const blended = blendSemantic(candidates, extras, similarity, weight, deadline?.fit);
 	return params.sort === "best_match" ? exactTitlesFirst(blended, params.q) : blended;
 }
 // #endregion

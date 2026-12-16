@@ -4,7 +4,6 @@ import { ExploreOwnerSchema, ServiceType, SkillRefSchema } from "../explore/item
 import { EntityPricingSchema } from "../explore/view.ts";
 import { INTAKE_FIELDS_MAX, IntakeFieldSchema, intakeListRefusal } from "../services/intake.ts";
 import { CreateCategory } from "../org/standing.ts";
-import { pipelineRange } from "../projects/board.ts";
 import { minStagePriceFor } from "../finance/fee.ts";
 import { displayPrice } from "../finance/format.ts";
 import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
@@ -590,9 +589,7 @@ export function money(n: number, currency = "USD"): string {
 /**
  * Resolve a listing's display price projection from its editable pricing config. Mirrors the Entity
  * View `servicePricing` helper (Decision #41/#45) so a catalogue card and the public `/view/[id]` show
- * the SAME figure: a **Pipeline** renders its Low–High per-ticket range ({@link pipelineRange}, the
- * figures each ticket is charged, cents and all) when it sells tiered intensity and its one price when
- * it sells a fixed one, a **Session** `$X / session`, a **Group Session**
+ * the SAME figure: a **Pipeline** renders its price per ticket, a **Session** `$X / session`, a **Group Session**
  * `$X / seat`, everything else the fixed `amount` — each in the listing's currency.
  * Pure — used by the console list and the manage-page preview.
  */
@@ -602,8 +599,6 @@ export function resolveListingPricing(
 		serviceType: ServiceType | null;
 		pricing: ListingPricing;
 		currency?: string;
-		/** A Pipeline sold at tiered intensity (`PipelineOffer.allowTieredIntensity`); absent = fixed. */
-		tieredIntensity?: boolean;
 		/** A session listing sold by the hour (`SessionOffer.pricingUnit`, SC10); absent = per session. */
 		perHour?: boolean;
 	},
@@ -611,17 +606,10 @@ export function resolveListingPricing(
 	const { kind, serviceType, pricing } = input;
 	const currency = input.currency ?? "USD";
 	if (kind === "service" && serviceType === "Pipeline" && pricing.ticketPrice) {
-		const range = pipelineRange(
-			toMinorUnits(pricing.ticketPrice, currency) ?? 0,
-			input.tieredIntensity === true,
-		);
-		const low = displayPrice(range.low, currency);
 		return {
 			mode: "pipeline",
-			display: range.low === range.high ? low : `${low} – ${displayPrice(range.high, currency)}`,
+			display: money(pricing.ticketPrice, currency),
 			caption: "per ticket",
-			min: toMajorUnits(range.low, currency) ?? 0,
-			max: toMajorUnits(range.high, currency) ?? 0,
 		};
 	}
 	if (kind === "service" && serviceType === "Session" && pricing.sessionPrice) {
@@ -670,8 +658,8 @@ export function hasBeenPublished(listing: Pick<ListingDetail, "publishedAt">): b
 
 /**
  * Whether a service is priced below what work can be funded at (`min_stage_price_minor`, Decision #764), so
- * nobody could buy it: a fixed price, a session or a seat at its own figure, a Pipeline at the cheapest
- * ticket it sells. A listing sold by the hour is priced by its sittings' lengths, which checkout judges.
+ * nobody could buy it: a fixed price, a session or a seat at its own figure, a Pipeline at its
+ * ticket price. A listing sold by the hour is priced by its sittings' lengths, which checkout judges.
  */
 function belowLowestPrice(detail: ListingDetail): boolean {
 	if (detail.kind !== "service") return false;
@@ -686,9 +674,7 @@ function belowLowestPrice(detail: ListingDetail): boolean {
 		: pricing.amount;
 	const minor = toMinorUnits(major, currency);
 	if (minor === null) return false;
-	const tiered = offer.archetype === "pipeline" && offer.allowTieredIntensity === true;
-	const lowest = tiered ? pipelineRange(minor, true).low : minor;
-	return lowest < (minStagePriceFor(currency) ?? 0);
+	return minor < (minStagePriceFor(currency) ?? 0);
 }
 
 /**

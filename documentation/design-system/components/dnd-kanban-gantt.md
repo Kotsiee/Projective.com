@@ -35,7 +35,7 @@ Also here, with no contract beyond their types: `KanbanBoard` · `KanbanColumn`.
 
 The interactive root is the card's ONE tab stop; it points `aria-describedby` at the card body,
 which carries a `useId` id, so the facts a consumer draws inside — `TicketCard`'s priority, lock,
-due date, intensity and Frozen marks — are announced without each being its own focusable tooltip
+and due date — are announced without each being its own focusable tooltip
 trigger.
 
 ### `useBoardViewport`

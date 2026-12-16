@@ -1,23 +1,32 @@
 /**
- * `deno task page:parity` proves a change leaves every page as it was (Decision #756 (G)(6)). It
+ * `npm run page:parity` proves a change leaves every page as it was (Decision #756 (G)(6)). It
  * compares two production builds of the app: **base**, saved before the change, and **head**, the
- * tree as it is now. It serves both with `deno serve` on local ports, asks both every page route,
- * as a guest and as each seed persona it signs in as, and diffs status, headers and HTML.
+ * tree as it is now. It serves both on local ports as production does (`deploy/listen.ts`), asks both
+ * every page route, as a guest and as each seed persona it signs in as, and diffs status, headers and
+ * HTML.
  *
  * Use it around a change that should move no page: a `preact` or `preact-render-to-string` upgrade,
  * a change to the page and island layer (`packages/render`), a build change.
  *
- * 1. Before the change: `deno task page:parity --save-base` builds the tree into
+ * 1. Before the change: `npm run page:parity -- --save-base` builds the tree into
  *    `apps/web/_fresh/parity/base` and stops.
- * 2. After it: `deno task page:parity` builds the tree into `apps/web/_fresh/parity/head` and
+ * 2. After it: `npm run page:parity` builds the tree into `apps/web/_fresh/parity/head` and
  *    compares the two.
  *
- * Dev only. The two builds sit under `apps/web/_fresh/`, beside the build `deno task serve` ships and
+ * It also asks servers that already run, and then builds and starts nothing:
+ * - `--url <origin> --against <origin>` compares two of them, base being `--against`: two images,
+ *   or a hosted release and the one before it.
+ * - `--url <origin>` alone has nothing to compare with, so each answer is judged by itself: no 5xx,
+ *   a whole document, a boot script wherever there are islands, and every script and stylesheet it
+ *   names answered 200. This is the walk of a new host (Decision #768).
+ *
+ * Dev only. The two builds sit under `apps/web/_fresh/`, beside the build `npm run serve` ships and
  * never over it, so every test that scans the tree and skips build output skips them too. A later
- * `deno task build` leaves them there: delete `apps/web/_fresh/parity` when the comparison is done.
+ * `npm run build` leaves them there: delete `apps/web/_fresh/parity` when the comparison is done.
  *
  * What is compared, per route and identity:
- * - **Status and headers**, except `date`, request ids, `content-length` and cookie values. `Link`
+ * - **Status and headers**, except `date`, request ids, the connection, `content-length` and cookie
+ *   values. `Link`
  *   is compared as a set of normalised URLs.
  * - **The HTML, normalised.** An island is named by its module and export. The boot script is
  *   reduced to its island set and its props. Build hashes, `?__frsh_c` build ids, nonces, ISO
@@ -49,6 +58,9 @@
  * - `--route <text>`, repeatable: only routes whose file id contains it.
  * - `--concurrency <n>`: default 2.
  * - `--ports <base>,<head>`: default 13911,13912.
+ * - `--url <origin>`, `--against <origin>`: running servers, as above. A hosted origin is https.
+ * - `--session <file>`: with `--url` alone, also ask as the person signed in in this Playwright
+ *   storage state (`walk-target.ts`). A hosted origin has no seed persona to sign in as.
  * - `--js-gate`: fail when head sends more gzipped JS than base on any route.
  * - `--verbose`: every case, not just the differences.
  * - `--dump`: write each side's normalised HTML to `apps/web/_fresh/parity/dump/`.
@@ -61,23 +73,24 @@
  * - 2 cannot run (a bad flag, no base build, a failed build, a server that never listened, a failed
  *   sign-in).
  *
- * Reach (the deno task's grant): it reads the checkout. It writes `apps/web/_fresh/parity/` (Vite writes
- * the two builds there). It runs `deno task build` and `deno serve`. It talks to 127.0.0.1 only.
- * It reads the environment, because Deno's `node:child_process` hands the whole of it to the servers
- * it starts. Under `npm run page:parity` (Node.js, tsx) no flag enforces that, and the script keeps to
- * it itself.
+ * Reach, which nothing enforces: it reads the checkout. It writes `apps/web/_fresh/parity/` (Vite
+ * writes the two builds there). It runs Vite's build and the two servers, which inherit its
+ * environment. It talks to 127.0.0.1, and to the origins `--url` and `--against` name. It sends
+ * them `GET`s only, apart from a local sign-in.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { gzipSync } from "node:zlib";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { buildRouteTable, type RouteEntry } from "@features/http/core/route-table.ts";
 import { parse } from "@projective/render/serialize";
-import { isEntryPoint, runCommand } from "./script-runtime.ts";
+import { isEntryPoint, runCommand, serveFlags } from "./script-runtime.ts";
+import { isLocal, readSession, walkTarget } from "./walk-target.ts";
 
 // #region Paths
 
@@ -93,9 +106,6 @@ const SIDES: readonly Side[] = ["base", "head"];
 
 const outDir = (side: Side) => `${PARITY_DIR}/${side}`;
 
-/** The deno binary: this process's own on Deno (a shell's PATH shim is not always on its PATH), else `deno`. */
-const DENO = process.versions.deno ? process.execPath : "deno";
-
 // #endregion
 
 // #region Flags
@@ -107,6 +117,12 @@ interface Flags {
 	routes: string[];
 	concurrency: number;
 	ports: Record<Side, number>;
+	/** A running server to ask as head, in place of the tree's build. */
+	url: URL | null;
+	/** A running server to ask as base; `null` with a `url` judges that server alone. */
+	against: URL | null;
+	/** A Playwright storage state signed in on `url`. */
+	session: string | null;
 	jsGate: boolean;
 	verbose: boolean;
 	dump: boolean;
@@ -123,6 +139,9 @@ export function parseFlags(args: readonly string[]): Flags {
 		routes: [],
 		concurrency: 2,
 		ports: { base: 13911, head: 13912 },
+		url: null,
+		against: null,
+		session: null,
 		jsGate: false,
 		verbose: false,
 		dump: false,
@@ -144,7 +163,10 @@ export function parseFlags(args: readonly string[]): Flags {
 		else if (flag === "--ports") {
 			const [base, head] = value().split(",").map(Number);
 			flags.ports = { base, head };
-		} else if (flag === "--js-gate") flags.jsGate = true;
+		} else if (flag === "--url") flags.url = walkTarget(flag, value());
+		else if (flag === "--against") flags.against = walkTarget(flag, value());
+		else if (flag === "--session") flags.session = value();
+		else if (flag === "--js-gate") flags.jsGate = true;
 		else if (flag === "--verbose") flags.verbose = true;
 		else if (flag === "--dump") flags.dump = true;
 		else throw new Error(`unknown flag ${flag}`);
@@ -163,7 +185,18 @@ export function parseFlags(args: readonly string[]): Flags {
 	if (flags.ports.base === flags.ports.head) {
 		throw new Error("--ports must name two different ports");
 	}
-	if (guestOnly) flags.personas = [];
+	if (flags.against && !flags.url) throw new Error("--against needs --url, the server to compare");
+	if (flags.url && (flags.saveBase || flags.skipBuild)) {
+		throw new Error("--url asks a running server; it cannot go with --save-base or --skip-build");
+	}
+	if (flags.session && (!flags.url || flags.against)) {
+		throw new Error("--session goes with --url alone: a session belongs to one server");
+	}
+	const hosted = [flags.url, flags.against].some((url) => url !== null && !isLocal(url));
+	if (hosted && flags.personas.length > 0) {
+		throw new Error("--as signs in as a seed persona, and a hosted origin has none: use --session");
+	}
+	if (guestOnly || hosted) flags.personas = [];
 	else if (flags.personas.length === 0) flags.personas = [...DEFAULT_PERSONAS];
 	if (flags.personas.some((p) => !/^[a-z0-9_]+$/.test(p))) {
 		throw new Error("--as takes a seed handle (lowercase letters, digits, underscores)");
@@ -178,7 +211,7 @@ export function parseFlags(args: readonly string[]): Flags {
 /** Build the tree as it is now into one side's folder. */
 async function build(side: Side): Promise<void> {
 	console.log(`page:parity: building ${side} into ${outDir(side)}`);
-	const res = await runCommand(DENO, ["task", "build"], {
+	const res = await runCommand(process.execPath, ["node_modules/vite/bin/vite.js", "build"], {
 		cwd: ROOT,
 		env: { PAGE_BUILD_OUT_DIR: outDir(side) },
 	});
@@ -192,36 +225,20 @@ async function isBuilt(side: Side): Promise<boolean> {
 	return await stat(`${ROOT}${outDir(side)}/server.js`).then((s) => s.isFile(), () => false);
 }
 
-/** The `deno serve` flags `deno task serve` uses, read from deno.json so the two never drift. */
-async function serveFlags(): Promise<string[]> {
-	const config = JSON.parse(await readFile(`${ROOT}deno.json`, "utf8")) as {
-		tasks: Record<string, string>;
-	};
-	const words = config.tasks.serve.split(/\s+/);
-	const out: string[] = [];
-	for (let i = words.indexOf("serve") + 1; i < words.length; i++) {
-		if (words[i] === "--port") i++;
-		else if (words[i].startsWith("--")) out.push(words[i]);
-	}
-	return out;
-}
-
-/** A running build. */
+/** A running server: a build this script started, or one `--url` or `--against` names. */
 interface Server {
-	side: Side;
 	base: URL;
-	child: ChildProcess;
+	child: ChildProcess | null;
 }
 
 /** Serve one build's `server.js` and resolve once it listens; a slow machine gets ten minutes. */
 async function serve(side: Side, port: number): Promise<Server> {
 	const flags = await serveFlags();
-	const child = spawn(DENO, [
-		"serve",
+	const child = spawn(process.execPath, [
 		...flags,
-		"--port",
-		String(port),
+		"scripts/serve-build.ts",
 		`${outDir(side)}/server.js`,
+		String(port),
 	], {
 		cwd: ROOT,
 		stdio: ["ignore", "pipe", "pipe"],
@@ -250,7 +267,7 @@ async function serve(side: Side, port: number): Promise<Server> {
 			fail(new Error(`the ${side} server exited ${code}:\n${log}`));
 		});
 	});
-	return { side, base: new URL(`http://127.0.0.1:${port}`), child };
+	return { base: new URL(`http://127.0.0.1:${port}`), child };
 }
 
 // #endregion
@@ -637,15 +654,24 @@ interface ManifestChunk {
 	imports?: string[];
 }
 
-/** One build's client manifest, keyed by served path (`/assets/x.js`). */
+/** One side's client files, by served path (`/assets/x.js`). */
 interface ClientBuild {
-	byFile: Map<string, ManifestChunk>;
+	/** {@link CanonicalAssets}, filled as {@link ClientBuild.learn} meets a page's stylesheets. */
 	canonical: Map<string, string>;
-	manifest: Record<string, ManifestChunk>;
 	sizes: Map<string, { raw: number; gzip: number }>;
+	/** The bytes of one client file. */
+	read(file: string): Promise<Buffer>;
+	/** The client files one statically imports; none for a file this build does not hold. */
+	imports(file: string): Promise<string[]>;
+	/** Names the stylesheets a page links. */
+	learn(html: string): Promise<void>;
 }
 
-async function clientBuild(side: Side): Promise<ClientBuild> {
+const cssName = (bytes: Buffer) =>
+	`css:${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}`;
+
+/** A build on disk, read through its manifest, which names every file before a page asks for it. */
+async function builtClient(side: Side): Promise<ClientBuild> {
 	const path = `${ROOT}${outDir(side)}/client/.vite/manifest.json`;
 	const manifest = JSON.parse(await readFile(path, "utf8")) as Record<string, ManifestChunk>;
 	const byFile = new Map(Object.values(manifest).map((c) => [`/${c.file}`, c]));
@@ -656,20 +682,68 @@ async function clientBuild(side: Side): Promise<ClientBuild> {
 		if (chunk.file.endsWith(".css")) css.add(chunk.file);
 		for (const file of chunk.css ?? []) css.add(file);
 	}
-	for (const file of css) {
-		const bytes = await readFile(`${ROOT}${outDir(side)}/client/${file}`);
-		canonical.set(
-			`/${file}`,
-			`css:${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}`,
-		);
-	}
-	return { byFile, canonical, manifest, sizes: new Map() };
+	const read = (file: string) => readFile(`${ROOT}${outDir(side)}/client${file}`);
+	for (const file of css) canonical.set(`/${file}`, cssName(await read(`/${file}`)));
+	return {
+		canonical,
+		sizes: new Map(),
+		read,
+		imports: (file) =>
+			Promise.resolve(
+				(byFile.get(file)?.imports ?? []).flatMap((key) =>
+					manifest[key] ? [`/${manifest[key].file}`] : []
+				),
+			),
+		learn: () => Promise.resolve(),
+	};
 }
 
-async function sizeOf(build: ClientBuild, side: Side, file: string) {
+/** The client files a module statically imports, as paths on the server; `import()` is left out. */
+export function staticImports(source: string, file: string): string[] {
+	const out = new Set<string>();
+	for (const m of source.matchAll(/\b(?:from|import)\s*"([^"]+\.js)"/g)) {
+		out.add(new URL(m[1], new URL(file, ORIGIN)).pathname);
+	}
+	return [...out];
+}
+
+/**
+ * A running server's client files, read over HTTP: it publishes no manifest, so an island keeps its
+ * chunk's name ({@link ISLAND_CHUNK}) and a stylesheet is named by its bytes when a page first links it.
+ */
+function servedClient(base: URL): ClientBuild {
+	const canonical = new Map<string, string>();
+	const files = new Map<string, Promise<Buffer>>();
+	const read = (file: string) => {
+		let bytes = files.get(file);
+		if (!bytes) {
+			bytes = send(base, file).then((res) => {
+				if (res.status !== 200) throw new Error(`${file} answered ${res.status}`);
+				return res.body;
+			});
+			files.set(file, bytes);
+		}
+		return bytes;
+	};
+	return {
+		canonical,
+		sizes: new Map(),
+		read,
+		imports: async (file) => staticImports((await read(file)).toString("utf8"), file),
+		async learn(html) {
+			for (const [file] of html.matchAll(/\/assets\/[^"'\s)?,>]+\.css/g)) {
+				if (canonical.has(file)) continue;
+				const bytes = await read(file).catch(() => null);
+				if (bytes) canonical.set(file, cssName(bytes));
+			}
+		},
+	};
+}
+
+async function sizeOf(build: ClientBuild, file: string) {
 	const known = build.sizes.get(file);
 	if (known) return known;
-	const bytes = await readFile(`${ROOT}${outDir(side)}/client${file}`);
+	const bytes = await build.read(file);
 	const size = { raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength };
 	build.sizes.set(file, size);
 	return size;
@@ -686,26 +760,54 @@ export function moduleEntries(html: string): string[] {
 	return [...out];
 }
 
-/** Raw and gzipped bytes of the static import closure of `entries`. */
-async function jsBytes(build: ClientBuild, side: Side, entries: string[]) {
+/** The stylesheets and preloaded modules a page links. */
+export function linkedFiles(html: string): string[] {
+	const out = new Set<string>();
+	for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) {
+		if (!/\srel="(?:stylesheet|modulepreload)"/.test(tag)) continue;
+		const href = /\shref="(\/assets\/[^"?]+)/.exec(tag)?.[1];
+		if (href) out.add(href);
+	}
+	return [...out];
+}
+
+/** The client files a page names that its server does not hold: a page that cannot boot or style itself. */
+async function missingFiles(build: ClientBuild, answer: Answer): Promise<string[]> {
+	const named = [
+		...answer.entries.filter((e) => e.startsWith("/assets/")),
+		...linkedFiles(answer.html),
+	];
+	const found = await Promise.all(
+		named.map((file) => build.read(file).then(() => true, () => false)),
+	);
+	return named.filter((_, i) => !found[i]);
+}
+
+/** The bytes of a page's modules, over every file they statically import. */
+interface JsBytes {
+	raw: number;
+	gzip: number;
+	files: number;
+}
+
+/** Raw and gzipped bytes of the static import closure of `entries`; a missing file counts nothing. */
+async function jsBytes(build: ClientBuild, entries: string[]): Promise<JsBytes> {
 	const seen = new Set<string>();
-	const walk = (file: string) => {
+	const walk = async (file: string) => {
 		if (seen.has(file)) return;
 		seen.add(file);
-		for (const key of build.byFile.get(file)?.imports ?? []) {
-			const chunk = build.manifest[key];
-			if (chunk) walk(`/${chunk.file}`);
-		}
+		for (const next of await build.imports(file).catch(() => [])) await walk(next);
 	};
-	for (const entry of entries) if (build.byFile.has(entry)) walk(entry);
-	let raw = 0;
-	let gzip = 0;
+	for (const entry of entries) if (entry.startsWith("/assets/")) await walk(entry);
+	const total: JsBytes = { raw: 0, gzip: 0, files: 0 };
 	for (const file of seen) {
-		const size = await sizeOf(build, side, file);
-		raw += size.raw;
-		gzip += size.gzip;
+		const size = await sizeOf(build, file).catch(() => null);
+		if (size === null) continue;
+		total.raw += size.raw;
+		total.gzip += size.gzip;
+		total.files++;
 	}
-	return { raw, gzip, files: seen.size };
+	return total;
 }
 
 // #endregion
@@ -723,8 +825,11 @@ interface Answer {
 	entries: string[];
 }
 
+/** Left out of the comparison: what differs per request, and what the connection, not the app, writes. */
 const VOLATILE_HEADERS = new Set([
+	"connection",
 	"date",
+	"keep-alive",
 	"content-length",
 	"transfer-encoding",
 	"x-request-id",
@@ -751,20 +856,25 @@ class CookieJar {
 }
 
 /**
- * The one origin both servers are asked as. Each listens on a port of its own, so without one
- * `Host` every canonical URL, and every hash of one (a PDF's `ETag`), would differ by the port.
+ * The one origin both local servers are asked as. Each listens on a port of its own, so without one
+ * `Host` every canonical URL, and every hash of one (a PDF's `ETag`), would differ by the port. A
+ * hosted server is asked under its own name, and its answers are read with its origin written as this.
  */
 export const ORIGIN = "http://127.0.0.1:13900";
+
+/** The origin `base` is asked as. */
+const askedAs = (base: URL) => isLocal(base) ? ORIGIN : base.origin;
 
 /** What one request answered, read whole. */
 interface Reply {
 	status: number;
 	headers: Headers;
+	body: Buffer;
 	text: string;
 }
 
 /**
- * One request to `base`, sent with `Host` set to {@link ORIGIN}'s, which `fetch` will not send.
+ * One request to `base`, sent with `Host` set to {@link askedAs}'s, which `fetch` will not send.
  * No `Accept-Encoding`, so the body comes back as written; redirects are not followed.
  */
 function send(
@@ -773,12 +883,13 @@ function send(
 	init: { method?: string; headers?: Record<string, string>; body?: string } = {},
 ) {
 	return new Promise<Reply>((resolve, reject) => {
-		const req = httpRequest({
-			host: base.hostname,
+		const request = base.protocol === "https:" ? httpsRequest : httpRequest;
+		const req = request({
+			host: base.hostname.replace(/^\[|\]$/g, ""),
 			port: base.port,
 			path,
 			method: init.method ?? "GET",
-			headers: { ...init.headers, host: new URL(ORIGIN).host },
+			headers: { ...init.headers, host: new URL(askedAs(base)).host },
 		}, (res) => {
 			const chunks: Buffer[] = [];
 			res.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -790,11 +901,8 @@ function send(
 						headers.append(name, one);
 					}
 				}
-				resolve({
-					status: res.statusCode ?? 0,
-					headers,
-					text: Buffer.concat(chunks).toString("utf8"),
-				});
+				const body = Buffer.concat(chunks);
+				resolve({ status: res.statusCode ?? 0, headers, body, text: body.toString("utf8") });
 			});
 		});
 		req.on("error", reject);
@@ -811,12 +919,15 @@ async function ask(
 	const headers: Record<string, string> = { accept: "text/html", "accept-language": "en-GB" };
 	if (jar) headers.cookie = jar.header();
 	const res = await send(base, path, { headers });
-	const html = res.text;
+	const own = (text: string) => text.replaceAll(askedAs(base), ORIGIN);
+	const html = own(res.text);
 	jar?.update(res.headers.getSetCookie());
+	await build.learn(html);
 	const booted = bootedIslands(html, build.canonical);
 	const kept = new Map<string, string>();
-	for (const [name, value] of res.headers) {
+	for (const [name, written] of res.headers) {
 		if (VOLATILE_HEADERS.has(name)) continue;
+		const value = own(written);
 		if (name === "set-cookie") {
 			kept.set(
 				name,
@@ -1000,7 +1111,8 @@ interface CaseResult {
 	notes: string[];
 	/** Lines let off because base's two answers differed there too. */
 	excusedLines: number;
-	js: Record<Side, { raw: number; gzip: number; files: number }>;
+	/** `base` is `null` when one server is judged alone. */
+	js: { base: JsBytes | null; head: JsBytes };
 }
 
 /** Write each side's normalised HTML under `apps/web/_fresh/parity/dump/<identity>/`, to diff by hand. */
@@ -1017,11 +1129,31 @@ async function dump(
 	}
 }
 
+/** A server and its client files. */
+interface Asked {
+	server: Server;
+	build: ClientBuild;
+}
+
 interface Run {
-	servers: Record<Side, Server>;
-	builds: Record<Side, ClientBuild>;
+	/** `null` when head is judged alone ({@link faults}). */
+	base: Asked | null;
+	head: Asked;
 	routes: RouteEntry[];
 	flags: Flags;
+}
+
+/** What is wrong with one answer by itself, with no second server to compare it with. */
+export function faults(answer: Pick<Answer, "status" | "headers" | "html">): string[] {
+	const notes: string[] = [];
+	if (answer.status >= 500) notes.push(`status ${answer.status}`);
+	if (/^text\/html\b/.test(answer.headers.get("content-type") ?? "")) {
+		if (!answer.html.trimEnd().endsWith("</html>")) notes.push("the document is cut short");
+		if (answer.html.includes("<!--pj:island:") && !BOOT_SCRIPT.test(answer.html)) {
+			notes.push("islands and no boot script");
+		}
+	}
+	return notes;
 }
 
 async function runCase(
@@ -1032,10 +1164,28 @@ async function runCase(
 	path: string,
 	seeded: boolean,
 ) {
-	const { base, head } = run.servers;
-	const first = await ask(base.base, path, jar, run.builds.base);
-	const changed = await ask(head.base, path, jar, run.builds.head);
-	const again = await ask(base.base, path, jar, run.builds.base);
+	const { base, head } = run;
+	if (base === null) {
+		const answer = await ask(head.server.base, path, jar, head.build);
+		const missing = await missingFiles(head.build, answer);
+		const notes = [...faults(answer), ...missing.map((file) => `names ${file}, which is missing`)];
+		if (run.flags.dump) await dump(identity, path, { head: answer });
+		const result: CaseResult = {
+			identity,
+			route: route.id,
+			path,
+			seeded,
+			verdict: notes.length > 0 ? "diff" : "ok",
+			status: answer.status,
+			notes,
+			excusedLines: 0,
+			js: { base: null, head: await jsBytes(head.build, answer.entries) },
+		};
+		return { result, links: answer.links };
+	}
+	const first = await ask(base.server.base, path, jar, base.build);
+	const changed = await ask(head.server.base, path, jar, head.build);
+	const again = await ask(base.server.base, path, jar, base.build);
 	const noise = noiseOf(first, again);
 	const { notes, excusedLines } = differences(first, changed, noise);
 	const volatile = noise.headers.size > 0 || excusedLines > 0;
@@ -1043,9 +1193,12 @@ async function runCase(
 		await dump(identity, path, { base: first, head: changed, "base-again": again });
 	}
 	const js = {
-		base: await jsBytes(run.builds.base, "base", first.entries),
-		head: await jsBytes(run.builds.head, "head", changed.entries),
+		base: await jsBytes(base.build, first.entries),
+		head: await jsBytes(head.build, changed.entries),
 	};
+	for (const file of await missingFiles(head.build, changed)) {
+		notes.push(`head names ${file}, which is missing`);
+	}
 	if (run.flags.jsGate && js.head.gzip > js.base.gzip) {
 		notes.push(`js: head ${js.head.gzip} B gzipped > base ${js.base.gzip} B`);
 	}
@@ -1174,23 +1327,23 @@ async function buildId(base: URL): Promise<string | null> {
 
 /** Compare the two builds' static serving on {@link STATIC_PROBES}; one note per difference. */
 async function staticParity(run: Run): Promise<StaticResult[]> {
+	const asked = SIDES.flatMap((name) => run[name] ? [[name, run[name].server.base] as const] : []);
 	const sides = {} as Record<Side, { build: string; boot: string; css: string }>;
-	for (const name of SIDES) {
-		const page = await send(run.servers[name].base, "/", { headers: { accept: "text/html" } });
+	for (const [name, origin] of asked) {
+		const page = await send(origin, "/", { headers: { accept: "text/html" } });
 		const boot = bootedIslands(page.text).boot ?? "";
 		const css = /<link rel="stylesheet" href="(\/assets\/[^"?]+\.css)/.exec(page.text)?.[1] ?? "";
-		sides[name] = { build: (await buildId(run.servers[name].base)) ?? "", boot, css };
+		sides[name] = { build: (await buildId(origin)) ?? "", boot, css };
 	}
 	const out: StaticResult[] = [];
 	for (const probe of STATIC_PROBES) {
 		const answers = {} as Record<Side, Reply & { etagShape: string }>;
-		for (const name of SIDES) {
+		for (const [name, base] of asked) {
 			const side = sides[name];
 			const path = probe.path.replace("{build}", side.build).replace("{boot}", side.boot).replace(
 				"{css}",
 				side.css,
 			);
-			const { base } = run.servers[name];
 			let headers: Record<string, string> = {};
 			if (probe.revalidate) {
 				const first = await send(base, path);
@@ -1204,7 +1357,9 @@ async function staticParity(run: Run): Promise<StaticResult[]> {
 			};
 		}
 		const notes: string[] = [];
-		const { base, head } = answers;
+		const { head } = answers;
+		const base = run.base ? answers.base : head;
+		if (head.status >= 500) notes.push(`status ${head.status}`);
 		if (base.status !== head.status) notes.push(`status ${base.status} → ${head.status}`);
 		for (const name of STATIC_HEADERS) {
 			const pick = (a: typeof base) =>
@@ -1242,16 +1397,24 @@ async function main(): Promise<number> {
 			console.log("page:parity: base saved; make the change, then run page:parity");
 			return 0;
 		}
-		if (!await isBuilt("base")) {
-			throw new Error(`no base build in ${outDir("base")}: run page:parity --save-base first`);
+		const running = (url: URL): Asked => ({
+			server: { base: url, child: null },
+			build: servedClient(url),
+		});
+		const built = async (side: Side): Promise<Asked> => {
+			const server = await serve(side, flags.ports[side]);
+			started.push(server);
+			return { server, build: await builtClient(side) };
+		};
+		if (!flags.url) {
+			if (!await isBuilt("base")) {
+				throw new Error(`no base build in ${outDir("base")}: run page:parity --save-base first`);
+			}
+			if (!flags.skipBuild) await build("head");
 		}
-		if (!flags.skipBuild) await build("head");
-		const builds = { base: await clientBuild("base"), head: await clientBuild("head") };
-		for (const side of SIDES) started.push(await serve(side, flags.ports[side]));
-		const servers = { base: started[0], head: started[1] };
 		const run: Run = {
-			servers,
-			builds,
+			base: flags.url ? flags.against && running(flags.against) : await built("base"),
+			head: flags.url ? running(flags.url) : await built("head"),
 			routes: (await pageRoutes()).filter((r) => !r.id.startsWith("/api/")),
 			flags,
 		};
@@ -1265,7 +1428,14 @@ async function main(): Promise<number> {
 		}
 		const identities: [string, CookieJar | null][] = [["guest", null]];
 		for (const persona of flags.personas) {
-			identities.push([persona, await signIn(servers.base.base, persona)]);
+			identities.push([persona, await signIn((run.base ?? run.head).server.base, persona)]);
+		}
+		if (flags.session && flags.url) {
+			const cookies = await readSession(flags.session, flags.url);
+			identities.push([
+				"session",
+				new CookieJar(cookies.map(({ name, value }) => `${name}=${value}`)),
+			]);
 		}
 
 		const results: CaseResult[] = [];
@@ -1287,20 +1457,28 @@ async function main(): Promise<number> {
 			for (const note of r.notes) console.log(`         ${note}`);
 		}
 		const unseeded = new Set(results.filter((r) => !r.seeded).map((r) => r.route));
-		const total = (side: Side) => results.reduce((n, r) => n + r.js[side].gzip, 0);
-		console.log(
-			`page:parity: ${results.length} cases · ${counts.ok} ok · ${counts.volatile} volatile · ${counts.diff} differ · ` +
-				`${unseeded.size} routes no seeded link reached · JS gzipped base ${
-					total("base")
-				} B, head ${total("head")} B`,
+		const total = (side: Side) => results.reduce((n, r) => n + (r.js[side]?.gzip ?? 0), 0);
+		const statuses = new Map<number, number>();
+		for (const r of results) statuses.set(r.status, (statuses.get(r.status) ?? 0) + 1);
+		const answered = [...statuses].sort(([a], [b]) => a - b).map(([s, n]) => `${n} × ${s}`).join(
+			", ",
 		);
-		const grew = [
-			...new Set(results.filter((r) => r.js.head.gzip > r.js.base.gzip).map((r) => r.route)),
-		].sort();
+		console.log(
+			run.base
+				? `page:parity: ${results.length} cases · ${counts.ok} ok · ${counts.volatile} volatile · ${counts.diff} differ · ` +
+					`${unseeded.size} routes no seeded link reached · JS gzipped base ${
+						total("base")
+					} B, head ${total("head")} B`
+				: `page:parity: ${results.length} cases on ${run.head.server.base.origin} · ${counts.ok} ok · ` +
+					`${counts.diff} at fault · ${answered} · ${unseeded.size} routes no link reached · ` +
+					`JS gzipped ${total("head")} B`,
+		);
+		const growth = (r: CaseResult) => r.js.base ? r.js.head.gzip - r.js.base.gzip : 0;
+		const grew = [...new Set(results.filter((r) => growth(r) > 0).map((r) => r.route))].sort();
 		if (grew.length > 0) {
 			console.log(
 				`page:parity: head sends more JS on ${grew.length} routes, up to ${
-					Math.max(...results.map((r) => r.js.head.gzip - r.js.base.gzip))
+					Math.max(...results.map(growth))
 				} B gzipped (report: grew)`,
 			);
 		}
@@ -1319,7 +1497,7 @@ async function main(): Promise<number> {
 		console.error(`page:parity: ${(err as Error).message}`);
 		return 2;
 	} finally {
-		for (const server of started) server.child.kill();
+		for (const server of started) server.child?.kill();
 	}
 }
 

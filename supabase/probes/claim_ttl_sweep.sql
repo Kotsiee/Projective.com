@@ -9,7 +9,7 @@
 --     prepaid clock from the sweep's own clock; the stage the client prepaid beyond it stays reserved
 --     (Decision #430); the ticket goes back to Ready (todo, still funded); clearing the assignee
 --     released nothing to the lapsed claimant (D5); both sides are told (ticket.claim_expired)
---   4 an in_progress, in_review or reported_hidden ticket past the TTL is untouched
+--   4 an in_progress or in_review ticket past the TTL is untouched
 --   5 a ticket that fails mid-release is rolled back alone, logged (WARNING + ops.log_entries) and the
 --     run goes on
 --   6 p_limit is honoured, oldest claim first; a second run returns 0 and moves nothing
@@ -22,7 +22,7 @@
 -- was prepaid; a hold the claim made has created_at = claimed_at (one transaction, one now()).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes claim_ttl_sweep
+--   npm run test:probes claim_ttl_sweep
 -- A clean run prints only PASS.
 -- =============================================================================================
 
@@ -190,16 +190,14 @@ BEGIN
     PERFORM set_config('request.jwt.claims', '', true);
     UPDATE finance.escrows SET created_at = created_at - interval '1 hour' WHERE ticket_id = v_t2;
     PERFORM pg_temp.wp1_claim(v_t2, v_fl1);
-    -- T3 in progress, T4 in review, T5 suspended by a workload report: all past the TTL, none parked.
+    -- T3 in progress, T4 in review, T5 in progress for another freelancer: all past the TTL, none parked.
     PERFORM pg_temp.wp1_claim(v_t3, v_fl2);
     UPDATE projects.tickets SET status = 'in_progress' WHERE id = v_t3;
     PERFORM pg_temp.wp1_claim(v_t4, v_fl2);
     UPDATE projects.tickets SET status = 'in_progress' WHERE id = v_t4;
     UPDATE projects.tickets SET status = 'in_review' WHERE id = v_t4;
     PERFORM pg_temp.wp1_claim(v_t5, v_fl3);
-    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_fl3, 'role', 'authenticated')::text, true);
-    PERFORM projects.file_workload_report(v_t5, 'Probe WP1: the scope is larger than its intensity.');
-    PERFORM set_config('request.jwt.claims', '', true);
+    UPDATE projects.tickets SET status = 'in_progress' WHERE id = v_t5;
     -- T7: an ordinary claim that will fail mid-release (5).
     PERFORM pg_temp.wp1_claim(v_t7, v_fl3);
 
@@ -211,7 +209,7 @@ BEGIN
     SELECT t.status::text AS s2, t5.status::text AS s5, e.payee_id AS payee2, e.expires_at AS exp2, b.status AS sb INTO v_row
       FROM projects.tickets t, projects.tickets t5, finance.escrows e, finance.escrows b
      WHERE t.id = v_t2 AND t5.id = v_t5 AND e.id = v_e2 AND b.id = v_e2b;
-    IF v_row.s2 <> 'claimed' OR v_row.s5 <> 'reported_hidden' OR v_row.payee2 IS DISTINCT FROM v_fl1
+    IF v_row.s2 <> 'claimed' OR v_row.s5 <> 'in_progress' OR v_row.payee2 IS DISTINCT FROM v_fl1
        OR v_row.exp2 IS NOT NULL OR v_row.sb <> 'reserved' THEN
         RAISE EXCEPTION 'FAIL fixture: %', row_to_json(v_row);
     END IF;
@@ -225,7 +223,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL fixture: the prepaid escrow should predate the claim that bound it';
     END IF;
     PERFORM pg_temp.wp1_assert_conserved('fixture');
-    RAISE NOTICE 'PASS 0 fixture: T1 held at its claim, T2 prepaid (B reserved) then claimed, T3 in_progress, T4 in_review, T5 reported_hidden, T7 claimed';
+    RAISE NOTICE 'PASS 0 fixture: T1 held at its claim, T2 prepaid (B reserved) then claimed, T3 in_progress, T4 in_review, T5 in_progress, T7 claimed';
     -- #endregion
 
     -- #region 1. A claim younger than the TTL is not touched
@@ -324,16 +322,16 @@ BEGIN
     RAISE NOTICE 'PASS 3 a lapsed claim on a prepaid escrow: re-armed (held, unbound, % h from the sweep''s clock), B still reserved, Ready and funded, nothing moved, both sides told',
         finance.fn_prepaid_escrow_ttl_hours(v_project);
 
-    -- 4. Work that started, or is suspended, is not parking.
+    -- 4. Work that started is not parking.
     SELECT count(*) AS n INTO v_row
       FROM projects.tickets t
       JOIN finance.escrows e ON e.ticket_id = t.id AND e.status = 'held' AND e.revision_id IS NULL
-     WHERE (t.id, t.status::text, t.current_assignee_id) IN ((v_t3, 'in_progress', v_fl2), (v_t4, 'in_review', v_fl2), (v_t5, 'reported_hidden', v_fl3))
+     WHERE (t.id, t.status::text, t.current_assignee_id) IN ((v_t3, 'in_progress', v_fl2), (v_t4, 'in_review', v_fl2), (v_t5, 'in_progress', v_fl3))
        AND t.claimed_at IS NOT NULL AND e.payee_id = t.current_assignee_id;
     IF v_row.n <> 3 OR EXISTS (SELECT 1 FROM projects.ticket_history h WHERE h.ticket_id IN (v_t3, v_t4, v_t5) AND h.action_type = 'claim_expired') THEN
-        RAISE EXCEPTION 'FAIL 4: a started or suspended ticket was touched (% of 3 intact)', v_row.n;
+        RAISE EXCEPTION 'FAIL 4: a started ticket was touched (% of 3 intact)', v_row.n;
     END IF;
-    RAISE NOTICE 'PASS 4 in_progress, in_review and reported_hidden past the TTL: untouched, escrow still held for the assignee';
+    RAISE NOTICE 'PASS 4 in_progress and in_review past the TTL: untouched, escrow still held for the assignee';
 
     -- 5. T7 failed on its own and was logged; the run counted only what it released.
     IF v_n <> 2 THEN RAISE EXCEPTION 'FAIL 5: the run returned % (want 2: T1 and T2; T7 failed)', v_n; END IF;

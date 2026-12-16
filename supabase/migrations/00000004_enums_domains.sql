@@ -19,7 +19,9 @@ CREATE TYPE finance.deposit_interval AS ENUM ('weekly', 'monthly', 'below_floor'
 
 CREATE TYPE finance.payout_mode AS ENUM ('manual', 'scheduled_weekly', 'scheduled_monthly', 'threshold');
 
-CREATE TYPE finance.pot_purpose AS ENUM ('tax', 'savings', 'goal', 'general');
+-- `promotion` is a promoted flight's budget (Decision #770): opened and emptied by the promotion doors
+-- only, never by save_wallet_pot or move_pot_funds.
+CREATE TYPE finance.pot_purpose AS ENUM ('tax', 'savings', 'goal', 'general', 'promotion');
 
 -- `approve_spend` decides a queued over-limit spend request. It exists as its own value because the
 -- only alternative, `manage_members`, is the owner-level grant that implies every capability
@@ -499,8 +501,7 @@ CREATE TYPE comms.conversation_kind AS ENUM ('dm', 'group', 'service_inquiry', '
 CREATE TYPE comms.attachment_mode AS ENUM ('copy', 'link');
 
 -- `ticket_priority` — mirrors @projective/types/projects TicketPriority.
--- NOT the same axis as `workload_intensity`, which is the Architect's Override and moves both the
--- price and the freelancer's capacity. Priority is ordering only and moves no money.
+-- Priority is ordering only and moves no money.
 CREATE TYPE projects.ticket_priority AS ENUM ('low', 'normal', 'high', 'urgent');
 
 -- `payout_status` — the in-flight lifecycle of a withdrawal.

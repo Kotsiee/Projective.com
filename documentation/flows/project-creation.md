@@ -142,7 +142,7 @@ Beside it (Decision #163): the Brief and an Inclusions & terms ledger (NDA, IP, 
 languages, deadline bonuses), the client's searchable Project files, the People list (role, stages
 except on a Task, hired team, role in the paying business), Messages only when there is more than
 the one Discussion, and for a participant their Active submissions by review state and the Claimable
-tasks open to them within their workload cap.
+tasks open to them.
 
 ---
 

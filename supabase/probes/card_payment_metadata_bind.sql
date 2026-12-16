@@ -35,7 +35,7 @@ BEGIN
      ORDER BY w.id
      LIMIT 1;
     IF v_wallet.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixtures: no seeded user wallet (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no seeded user wallet (run npm run db:reset)';
     END IF;
     PERFORM pg_catalog.set_config('probe.wallet', v_wallet.id::text, true);
     PERFORM pg_catalog.set_config('probe.payer', v_wallet.owner_id::text, true);

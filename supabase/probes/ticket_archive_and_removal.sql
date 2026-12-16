@@ -3,8 +3,8 @@
 --
 -- Before: removing a freelancer or deleting a ticket released every held escrow to the freelancer in full
 -- (fn_ticket_escrow_sync's removal branch, fn_ticket_delete_protocol), even for work that never started;
--- delete_ticket hard-deleted, taking ticket_history and the workload reports with it, and a ticket with a
--- submission could not be deleted at all (23503); a refund wrote payment_status 'unpaid'; an owner's direct
+-- delete_ticket hard-deleted, taking ticket_history with it, and a ticket with a submission
+-- could not be deleted at all (23503); a refund wrote payment_status 'unpaid'; an owner's direct
 -- UPDATE clearing the assignee paid out 100 %; the project and stage policies hard-deleted.
 -- After: before work starts the money is refunded (TTL parity), after it the ticket ends under its own
 -- Fair Exit at its floor (a 48-hour window, Decision #594); a ticket with history is ARCHIVED, never
@@ -17,7 +17,7 @@
 -- 6,400 USD minor; Decision #764). A refund returns both; a split returns the fee's unearned part.
 -- The stage clock is set here (PM-WP4a backdates the seeded one). One transaction, ROLLED BACK. The parity block's VALUES rows are read by packages/types/projects/ticket-history.test.ts,
 -- which runs the same rows through `ticketHasHistory`, so neither side can change alone.
--- Run after `deno task db:reset`:
+-- Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/ticket_archive_and_removal.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -98,20 +98,19 @@ SELECT pg_temp.check(projects.fn_ticket_has_history(:'t_work'), 'fixture: the ti
 -- ── P. parity: projects.fn_ticket_has_history against the truth table `ticketHasHistory` reads ─────────
 SAVEPOINT p;
 CREATE TEMP TABLE history_truth (name text, claimed boolean, escrow boolean, submission boolean,
-    report boolean, moved_to text, commerce boolean, has_history boolean) ON COMMIT DROP;
+    moved_to text, commerce boolean, has_history boolean) ON COMMIT DROP;
 INSERT INTO history_truth VALUES
-    ('pristine', false, false, false, false, NULL, false, false),
-    ('moved_new_to_ready', false, false, false, false, 'todo', false, false),
-    ('moved_back_to_new', false, false, false, false, 'backlog', false, false),
-    ('claimed_once', true, false, false, false, NULL, false, true),
-    ('refunded_escrow', false, true, false, false, NULL, false, true),
-    ('submitted_against', false, false, true, false, NULL, false, true),
-    ('workload_report', false, false, false, true, NULL, false, true),
-    ('history_in_progress', false, false, false, false, 'in_progress', false, true),
-    ('history_in_review', false, false, false, false, 'in_review', false, true),
-    ('history_completed', false, false, false, false, 'completed', false, true),
-    ('history_claimed', false, false, false, false, 'claimed', false, true),
-    ('in_a_basket', false, false, false, false, NULL, true, true);
+    ('pristine', false, false, false, NULL, false, false),
+    ('moved_new_to_ready', false, false, false, 'todo', false, false),
+    ('moved_back_to_new', false, false, false, 'backlog', false, false),
+    ('claimed_once', true, false, false, NULL, false, true),
+    ('refunded_escrow', false, true, false, NULL, false, true),
+    ('submitted_against', false, false, true, NULL, false, true),
+    ('history_in_progress', false, false, false, 'in_progress', false, true),
+    ('history_in_review', false, false, false, 'in_review', false, true),
+    ('history_completed', false, false, false, 'completed', false, true),
+    ('history_claimed', false, false, false, 'claimed', false, true),
+    ('in_a_basket', false, false, false, NULL, true, true);
 DO $d$
 DECLARE
     r record;
@@ -133,14 +132,6 @@ BEGIN
         IF r.submission THEN
             INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status)
             VALUES ('faa19a6c-a1b2-4453-a0a6-bf02a933dd81', v_ticket, '6ce1906f-caab-4708-a19e-df3d8960666e', 'parity', 'draft');
-        END IF;
-        IF r.report THEN
-            -- A report is filed against work under way; the fact alone is what this row tests, so the
-            -- filing trigger is off for this one insert (rolled back with the rest).
-            ALTER TABLE projects.ticket_workload_reports DISABLE TRIGGER trg_open_workload_report;
-            INSERT INTO projects.ticket_workload_reports (ticket_id, reporter_user_id, reason)
-            VALUES (v_ticket, '6ce1906f-caab-4708-a19e-df3d8960666e', 'parity');
-            ALTER TABLE projects.ticket_workload_reports ENABLE TRIGGER trg_open_workload_report;
         END IF;
         IF r.moved_to IS NOT NULL THEN
             INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_status, new_status)
@@ -225,13 +216,9 @@ SELECT pg_temp.check((:'deleted'::jsonb ->> 'outcome') = 'deleted'
     'D an untouched ticket is deleted');
 ROLLBACK TO SAVEPOINT d;
 
--- ── E. deleting a funded ticket archives it, its history and workload report kept ───────────────────
+-- ── E. deleting a funded ticket archives it, its history kept ──────────────────────────────────────
 SAVEPOINT e;
 UPDATE projects.tickets SET status = 'claimed' WHERE id = :'t_work';
-ALTER TABLE projects.ticket_workload_reports DISABLE TRIGGER trg_open_workload_report;
-INSERT INTO projects.ticket_workload_reports (ticket_id, reporter_user_id, reason)
-VALUES (:'t_work', :'freelancer', 'probe: heavier than it reads');
-ALTER TABLE projects.ticket_workload_reports ENABLE TRIGGER trg_open_workload_report;
 SELECT count(*) AS hist_before FROM projects.ticket_history WHERE ticket_id = :'t_work' \gset
 SELECT pg_temp.door(:'owner', format('SELECT projects.delete_ticket(%L)', :'t_work')) AS deleted \gset
 SELECT pg_temp.check((:'deleted'::jsonb ->> 'outcome') = 'archived' AND (:'deleted'::jsonb ->> 'refunded_cents')::bigint = 806400,
@@ -240,17 +227,11 @@ SELECT pg_temp.check((SELECT status = 'cancelled' AND archived_at IS NOT NULL AN
                         FROM projects.tickets WHERE id = :'t_work'),
     'E it reads cancelled, archived and refunded');
 SELECT pg_temp.check((SELECT count(*) FROM projects.ticket_history WHERE ticket_id = :'t_work') = :hist_before + 1
-                     AND EXISTS (SELECT 1 FROM projects.ticket_history WHERE ticket_id = :'t_work' AND action_type = 'archived')
-                     AND EXISTS (SELECT 1 FROM projects.ticket_workload_reports WHERE ticket_id = :'t_work'),
-    'E its ticket_history (plus one archived row) and its workload report are intact');
+                     AND EXISTS (SELECT 1 FROM projects.ticket_history WHERE ticket_id = :'t_work' AND action_type = 'archived'),
+    'E its ticket_history (plus one archived row) is intact');
 SELECT pg_temp.check(pg_temp.paid(:'escrow') = 0, 'E before work started the freelancer is paid nothing');
 SELECT pg_temp.check(pg_temp.as_user(:'owner', format('UPDATE projects.tickets SET title = ''renamed'' WHERE id = %L', :'t_work')) = '42501',
     'E an archived ticket is history: the client cannot edit it');
-SELECT pg_temp.check((projects.check_ticket_capacity(:'t_new', :'freelancer') ->> 'global_current')::numeric
-                     = COALESCE((SELECT sum(workload_intensity) FROM projects.tickets
-                                  WHERE current_assignee_id = :'freelancer' AND archived_at IS NULL
-                                    AND status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')), 0),
-    'E check_ticket_capacity counts no archived ticket');
 ROLLBACK TO SAVEPOINT e;
 
 -- ── F. deleting one with a submission archives it (no 23503), under its own Fair Exit ───────────────

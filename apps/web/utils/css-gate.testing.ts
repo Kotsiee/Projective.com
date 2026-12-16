@@ -3,7 +3,7 @@
  * its sheets to them as a test (`features/workspaces/styles/styles.gate.test.ts`,
  * `features/auth/styles/styles.gate.test.ts`).
  *
- * The repo has no CSS lint hook (`deno.json` runs `deno lint` over TypeScript only), so a feature reads
+ * The repo has no CSS lint hook (`npm run lint` reads TypeScript only), so a feature reads
  * its own sheets with {@link readSheets} and registers the common gates with
  * {@link registerCommonGates}; anything surface-specific (a sanctioned exception, a dead-rule list, a
  * stagger ladder) stays in the feature's own test, built from the helpers below.

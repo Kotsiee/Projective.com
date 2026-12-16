@@ -511,7 +511,7 @@ test("refusalFrom: who may move a claimed ticket is a 403 in the database's word
 	const sentences = [
 		"Only the client or the freelancer working this ticket may move it.",
 		"A freelancer is working this ticket — it can be moved once the work is handed back.",
-		"A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move.",
+		"A ticket enters that state by a claim or its stage's cancellation, never by a move.",
 		"You move your ticket between To do, In progress and In review; any other move is the client's.",
 	];
 	for (const message of sentences) {

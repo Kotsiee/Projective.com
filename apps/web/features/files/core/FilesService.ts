@@ -233,7 +233,7 @@ export const FilesService = {
 	 * Step 3 — the object landed; finalise the row so it leaves `pending_upload`.
 	 *
 	 * Step 2 is not here on purpose: the browser PUTs the bytes straight at the ticket's `signedUrl`
-	 * with the headers it returned. Routing a 500 MB body through a Deno handler would occupy a
+	 * with the headers it returned. Routing a 500 MB body through a route handler would occupy a
 	 * request worker for minutes and buy nothing.
 	 */
 	uploadComplete(input: UploadComplete): Promise<FilesResult<AssetItem>> {

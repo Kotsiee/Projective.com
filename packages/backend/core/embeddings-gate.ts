@@ -11,7 +11,7 @@ import {
 
 /**
  * embeddings-gate — the pure decision behind `isEmbeddingsLive` (`core/supabase.ts`, Decision #179),
- * separated from the environment so every combination can be tested without touching `Deno.env`.
+ * separated from the environment so every combination can be tested without touching the environment.
  */
 
 /** Everything the gate reads, already resolved. */

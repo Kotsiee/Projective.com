@@ -258,7 +258,7 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 	const sections = memberSectionsFor(roster);
 	const active = sections.includes(section.value) ? section.value : "members";
 	const context = memberContextFor(roster, seam.value?.enabled ? seam.value.serviceType : null);
-	const showWorkload = roster.scope !== "conversation" && context.session === null;
+	const showTickets = roster.scope !== "conversation" && context.session === null;
 	const stages = roster.stages;
 	const filter = {
 		query: query.value,
@@ -761,7 +761,7 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 				<MemberWorkspace
 					section={active}
 					context={context}
-					showWorkload={showWorkload}
+					showTickets={showTickets}
 					members={shownMembers}
 					requests={shownRequests}
 					invites={shownInvites}
@@ -791,7 +791,7 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 				open={previewOpen}
 				subject={previewSubject.value}
 				context={context}
-				showWorkload={showWorkload}
+				showTickets={showTickets}
 				load={previewLoad}
 				busy={previewBusy}
 				stagePanel={stagePanel}

@@ -153,7 +153,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = u.user_id)
      ORDER BY u.user_id LIMIT 1;
     IF v_project IS NULL OR v_team IS NULL OR v_mate IS NULL OR v_op IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a live project, a team, two freelancers and three other users (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a live project, a team, two freelancers and three other users (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_op) ON CONFLICT DO NOTHING;
     UPDATE org.users_public SET country = 'GB' WHERE user_id = v_payee;
@@ -307,7 +307,7 @@ BEGIN
      WHERE t.direction = 'credit' AND finance.fn_is_income_reason(t.reason)
        AND t.created_at >= make_timestamptz(2011, 1, 1, 0, 0, 0, 'UTC');
     IF v_year IS NULL THEN
-        RAISE EXCEPTION 'FAIL no seeded earnings (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no seeded earnings (npm run db:reset)';
     END IF;
     v := finance.fn_seller_tax_report(v_year);
     PERFORM pg_temp.check(jsonb_array_length(v -> 'rows') > 0, '4a the seed''s newest year has seller rows (' || v_year || ')');

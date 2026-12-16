@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useSignal, useSignalEffect } from "@preact/signals";
+import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 // The ticket modal's stylesheets ride an ISLAND bundle (Decision #39). On a board or timeline page
 // their island carries them; on any other page this lazily-loaded chunk is the carrier, which is
@@ -30,10 +30,9 @@ import {
 } from "../../core/board-access.ts";
 import { resolveSessionKind } from "../../core/session-model.ts";
 import { withStageStarts } from "../../core/stage-opening.ts";
-import { claimOfferOf, providerSeatIds } from "../../core/ticket-claim.ts";
-import { effectiveWorkload, ensureWorkload } from "../../core/workload-state.ts";
+import { claimOfferOf, providerSeatIds, withClaimPause } from "../../core/ticket-claim.ts";
 import { useTicketClaim } from "../../hooks/useTicketClaim.tsx";
-import type { DevStageStart } from "@web/utils/dev-seam.ts";
+import type { DevClaimPause, DevStageStart } from "@web/utils/dev-seam.ts";
 
 export { TicketFileFrame } from "./TicketFileFrame.tsx";
 export { TicketPickerFrame } from "./TicketPickerFrame.tsx";
@@ -89,21 +88,19 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 	const access = useSignal<BoardAccess>(resolveBoardAccess(baseline, null));
 	/** The Dev Context Switcher's forced stage opening (PM-D7b), which the claim offer reads. */
 	const forcedStageStart = useSignal<DevStageStart | undefined>(undefined);
+	/** The Dev Context Switcher's forced overdue pause, which the claim offer reads. */
+	const forcedClaimPause = useSignal<DevClaimPause | undefined>(undefined);
 	useEffect(() => {
 		const apply = () => {
 			const seam = readDevSeam();
 			access.value = resolveBoardAccess(baseline, seam);
 			forcedStageStart.value = seam?.stageStart;
+			forcedClaimPause.value = seam?.claimPause;
 		};
 		apply();
 		return watchDevSeam(apply);
 	}, [baseline.viewerIsClient, baseline.sessionKind]);
 
-	// The provider side's own load, read once, so a Claim the server withholds for a cap can still be
-	// offered with the cap's sentence rather than vanishing (the board's rule, PROJECTS ST4).
-	useSignalEffect(() => {
-		if (!access.value.isClient) ensureWorkload();
-	});
 	const pickup = useTicketClaim({
 		projectId: page.projectId,
 		onCard: (saved) =>
@@ -111,13 +108,15 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 		onReread: (moved) => void settled(moved, null),
 		toast: (message, tone) => (tone === "success" ? props.onNotice?.(message) : onRefused(message)),
 	});
-	const claimStages = withStageStarts(page.stages, forcedStageStart.value);
-	const claimOffered = claimOfferOf(card, {
+	const claimStages = withClaimPause(
+		withStageStarts(page.stages, forcedStageStart.value),
+		forcedClaimPause.value,
+	);
+	const claimOffer = claimOfferOf(card, {
 		...access.value,
 		stages: claimStages,
 		seatedStageIds: providerSeatIds(access.value, claimStages, page.viewerStageIds),
-		workload: effectiveWorkload.value,
-	}).offered;
+	});
 
 	async function commit(next: BoardCard): Promise<void> {
 		const working = reconcileCard({ ...next, updatedAt: new Date().toISOString() }, page.stages);
@@ -164,7 +163,8 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 				onSettled={(moved, message) => void settled(moved, message)}
 				onStartWork={(c) => void pickup.start(c)}
 				fundingBusy={pickup.starting.value}
-				onClaim={claimOffered ? (c) => pickup.request(c) : undefined}
+				onClaim={claimOffer === "open" ? (c) => pickup.request(c) : undefined}
+				claimPaused={claimOffer === "paused"}
 				claimBusy={pickup.claimingId.value === card.id}
 			/>
 			{pickup.dialogs()}

@@ -1,11 +1,7 @@
 import type { HomeIdentity } from "@projective/types/home";
 import type { PresenceDocument } from "@projective/types/org";
 import type { ProfileHours } from "@projective/types/profile";
-import {
-	type PresenceLoad,
-	statusAt,
-	type StatusReading,
-} from "@web/features/shell/core/account-setup.ts";
+import { statusAt, type StatusReading } from "@web/features/shell/core/account-setup.ts";
 import { myPresence } from "@web/features/shell/core/presence-state.ts";
 
 /**
@@ -21,8 +17,6 @@ export interface HomeStatusSource {
 	presence: PresenceDocument | null;
 	/** The published working hours Auto reads. */
 	hours: ProfileHours | null;
-	/** The held load (a seller's), which Auto reads Busy from at the soft cap. */
-	load: PresenceLoad | null;
 	/** The viewer's zone, for the edge a hand-set status clears at. */
 	timeZone?: string;
 }
@@ -32,11 +26,9 @@ export function homeStatusSource(
 	identity: HomeIdentity,
 	timeZone: string | undefined,
 ): HomeStatusSource {
-	const workload = identity.workload ?? null;
 	return {
 		presence: identity.presence ?? null,
 		hours: identity.presenceHours ?? null,
-		load: workload ? { current: workload.currentWi, cap: workload.maxWi } : null,
 		timeZone,
 	};
 }
@@ -46,6 +38,6 @@ export function homeStatusSource(
 /** The status now, from the shared store when a surface has seeded it, else from the page's read. */
 export function liveHomeStatus(source: HomeStatusSource, now: number): StatusReading | null {
 	const doc = myPresence.value ?? source.presence;
-	return statusAt(source.hours, doc, now, source.load, source.timeZone);
+	return statusAt(source.hours, doc, now, source.timeZone);
 }
 // #endregion

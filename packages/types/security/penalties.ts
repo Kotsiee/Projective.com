@@ -28,7 +28,6 @@ export type PenaltyType = z.infer<typeof PenaltyType>;
 
 /** What earned a penalty. `content_report` and `pii_violation` point `source_id` at an `ops.reports` row. */
 export const PENALTY_SOURCE_TYPES = [
-	"workload_report",
 	"dispute",
 	"no_show",
 	"pii_violation",

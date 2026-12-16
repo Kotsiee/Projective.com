@@ -75,7 +75,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_id FROM org.users_public WHERE username = p_username;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `deno task db:reset`.',
+        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `npm run db:reset`.',
             p_username;
     END IF;
     RETURN v_id;
@@ -655,7 +655,7 @@ SELECT v.*, pg_temp.sid('t03:service:' || v.key) AS id, pg_temp.sid('t03:listing
      'Three weeks from a messy operation to a tested service map, a prioritised backlog and a clickable prototype your drivers or nurses have already tried.',
      'sv-design-system-foundation', 2, 45000, 75, ARRAY['ux-research', 'prototyping', 'user-interviews'],
      ARRAY['Service blueprint of the current operation', 'Prioritised delivery backlog', 'Clickable prototype tested with staff'],
-     '[{"name":"Field research","skills":["UX research","User interviews"],"priceCents":320000,"turnaround":"~1 week","description":"Shadow the people doing the work and map where the operation actually breaks.","deliverables":["Field notes","Service blueprint"]},{"name":"Prototype","skills":["Prototyping"],"priceCents":380000,"turnaround":"~1 week","description":"Turn the worst three breakpoints into a clickable prototype.","deliverables":["Clickable prototype"]},{"name":"Test and backlog","skills":["UX research"],"priceCents":250000,"turnaround":"~1 week","description":"Test with staff on shift and leave a delivery backlog your team can run.","deliverables":["Test report","Delivery backlog"]}]'),
+     '[{"name":"Field research","skills":["UX research","User interviews"],"priceCents":320000,"turnaroundDays":7,"description":"Shadow the people doing the work and map where the operation actually breaks.","deliverables":["Field notes","Service blueprint"]},{"name":"Prototype","skills":["Prototyping"],"priceCents":380000,"turnaroundDays":7,"description":"Turn the worst three breakpoints into a clickable prototype.","deliverables":["Clickable prototype"]},{"name":"Test and backlog","skills":["UX research"],"priceCents":250000,"turnaroundDays":7,"description":"Test with staff on shift and leave a delivery backlog your team can run.","deliverables":["Test report","Delivery backlog"]}]'),
     ('report-package', 'longhand', 'Annual report editorial package', 'one_off', 350000, 'content', '4-week delivery',
      'A managing editor, a contributor brief and two rounds of edits, so your annual report arrives written in one voice.',
      'sv-brand-identity-sprint', 2, 60000, 58, ARRAY['copywriting', 'editorial-design'],
@@ -778,28 +778,28 @@ SELECT v.*, v.project || ':' || v.stage || ':' || v.n AS key,
        pg_temp.sid('t03:project:' || v.project) AS project_id,
        CASE WHEN v.assignee IS NOT NULL THEN pg_temp.t3_who(v.assignee) END AS assignee_id
   FROM (VALUES
-    ('castellan-app', 's1', 1, 'Depot walkthroughs and service map', 'Two days in Felixstowe and Tilbury, then the map of how a job really moves.', 'completed', 'high', 1.5, 'samuelnkemelu', 160, 'released', 158, 135, ARRAY['Shadow the Felixstowe night shift', 'Shadow the Tilbury day shift', 'Service map workshop'], 3, 'Service map and findings. The docket hand-off at the gate is the biggest source of lost jobs.'),
-    ('castellan-app', 's2', 1, 'Driver app design foundations', 'Type, colour and touch targets that survive gloves and glare.', 'completed', 'normal', 1.5, 'marisdelacroix', 132, 'released', 130, 108, ARRAY['Glare and glove testing', 'Component library', 'Handoff notes'], 3, 'Foundations and component library, tested on the Samsung XCover the depots use.'),
-    ('castellan-app', 's3', 1, 'Driver app beta build', 'Job list, navigation hand-off and proof of delivery, offline first.', 'completed', 'high', 2.0, 'tomaszwojcik', 104, 'released', 102, 72, ARRAY['Offline job queue', 'Proof-of-delivery capture', 'Beta with twenty drivers'], 3, 'Beta build. Twenty drivers ran it for two weeks with no lost jobs.'),
-    ('castellan-app', 's4', 1, 'Dispatch console', 'Assign, reroute and chase, with live status from the driver app.', 'completed', 'high', 2.0, 'samuelnkemelu', 68, 'released', 66, 34, ARRAY['Assignment board', 'Reroute flow', 'Dispatcher training notes'], 3, 'Console is live for the Felixstowe desk. Training notes attached to the stage.'),
-    ('castellan-app', 's5', 1, 'Telematics integration', 'Vehicle positions and proof-of-delivery events into the console.', 'completed', 'normal', 1.5, 'tomaszwojcik', 30, 'released', 28, 5, ARRAY['Ingest vehicle positions', 'Soak test at 40k events'], 2, 'Soak test passed overnight, no dropped pings across 40k events.'),
-    ('castellan-app', 's6', 1, 'Depot rollout checklist', 'What each depot needs in place the week before go-live.', 'in_progress', 'normal', 1.0, 'samuelnkemelu', 6, 'escrow_funded', 6, NULL, ARRAY['Draft the checklist', 'Walk it through with Felixstowe', 'Confirm the Tilbury date'], 1, NULL),
-    ('castellan-app', 's6', 2, 'Driver training deck', 'A twenty-minute shift briefing for drivers, in plain language.', 'in_review', 'normal', 1.0, 'me', 6, 'escrow_funded', 6, NULL, ARRAY['Write the briefing', 'Record the walkthrough'], 2, 'Training deck and walkthrough for sign-off. Hannah, the second depot''s wording is in the notes.'),
-    ('brightwater-portal', 's1', 1, 'Patient interviews and journey map', 'Twelve patients, three clinics, one journey.', 'completed', 'normal', 1.5, 'me', 152, 'released', 150, 120, ARRAY['Recruit twelve patients', 'Interviews', 'Journey map'], 3, 'Journey map and the top ten pains, in the order patients ranked them.'),
-    ('brightwater-portal', 's2', 1, 'Portal interface and handoff', 'Appointments and results, built on a handed-over design system.', 'completed', 'high', 2.0, 'marisdelacroix', 116, 'released', 114, 80, ARRAY['Appointments flow', 'Results flow', 'Design system handoff'], 3, 'Final interface and design system, accepted by the Brightwater product team.'),
-    ('brightwater-signage', 's1', 1, 'Icon language and grid', 'A grid and twenty icons, tested at distance.', 'completed', 'normal', 1.0, 'aikotanaka', 25, 'released', 24, 11, ARRAY['Pictogram grid', 'Twenty icons', 'Distance test'], 3, 'Grid and twenty icons. All passed at ten metres except pharmacy, redrawn.'),
-    ('brightwater-signage', 's2', 1, 'Wayfinding illustration set', 'The remaining forty icons and the corridor illustrations.', 'in_review', 'high', 1.0, 'aikotanaka', 8, 'escrow_funded', 8, NULL, ARRAY['Forty icons', 'Corridor illustrations'], 2, 'Full set for review. Corridor panels are drawn at final size.'),
-    ('brightwater-signage', 's3', 1, 'Print-ready artwork', 'Vinyl, wall panels and portal exports.', 'backlog', 'low', 0.5, NULL, NULL, 'unpaid', NULL, NULL, '{}'::text[], 0, NULL),
-    ('castellan-film', 's1', 1, 'Storyboard and shot list', 'A treatment the depot teams recognise as their own.', 'completed', 'normal', 1.5, 'renkoda', 142, 'released', 140, 118, ARRAY['Treatment', 'Storyboard', 'Shot list'], 3, 'Storyboard and shot list, agreed with both depot managers.'),
-    ('castellan-film', 's2', 1, 'Principal production', 'Three night shoots at Felixstowe and an assembly edit.', 'completed', 'high', 2.5, 'lenamueller', 112, 'released', 110, 66, ARRAY['Night shoot one', 'Night shoot two', 'Night shoot three', 'Assembly edit'], 4, 'Assembly edit from the three nights. Sound is a guide track for now.'),
-    ('castellan-film', 's3', 1, 'Final grade and delivery masters', 'Grade, mix and masters for web and recruitment events.', 'in_progress', 'high', 1.5, 'me', 10, 'escrow_funded', 10, NULL, ARRAY['Colour grade', 'Sound mix', 'Delivery masters'], 1, NULL),
-    ('brightwater-report', 's1', 1, 'Editorial plan and contributor brief', 'The narrative of the year and who writes what.', 'completed', 'normal', 1.0, 'me', 110, 'released', 108, 85, ARRAY['Narrative outline', 'Contributor brief', 'Production calendar'], 3, 'Editorial plan and brief, approved by the board secretary.'),
-    ('brightwater-report', 's2', 1, 'Chapter drafting and editing', 'Twelve contributors edited into one voice.', 'completed', 'high', 2.0, 'inesduarte', 80, 'released', 78, 28, ARRAY['First drafts in', 'Structural edit', 'Clinic lead sign-off'], 3, 'Edited manuscript, signed off by every clinic lead.'),
-    ('brightwater-report', 's3', 1, 'Layout proof and corrections', 'The designed report checked line by line against the audited figures.', 'in_review', 'normal', 1.0, 'me', 7, 'escrow_funded', 7, NULL, ARRAY['First proof', 'Figures check'], 2, 'Second proof. Every figure now matches the audited accounts.'),
-    ('castellan-portops', 's1', 1, 'Terminal data mapping', 'Berth, crane and yard feeds in one model.', 'completed', 'high', 2.0, 'samuelnkemelu', 88, 'released', 86, 62, ARRAY['Feed inventory', 'Warehouse model', 'Reconciliation against gate logs'], 3, 'Unified model. Reconciles to the gate logs within half a percent.'),
-    ('castellan-portops', 's2', 1, 'Berth dashboard build', 'The live board for the shift supervisors.', 'completed', 'high', 2.0, 'kwamemensah', 58, 'released', 56, 19, ARRAY['Berth timeline', 'Crane utilisation', 'Supervisor walkthrough'], 3, 'Dashboard live for the supervisors, with their edits folded in.'),
-    ('castellan-portops', 's3', 1, 'Alert rules and escalation paths', 'Which alerts wake somebody up, and who.', 'claimed', 'normal', 1.0, 'me', 3, 'escrow_funded', 3, NULL, ARRAY['Interview night supervisors', 'Draft alert rules', 'Escalation map'], 0, NULL)
-  ) AS v(project, stage, n, title, brief, status, priority, intensity, assignee, claimed_days, payment, funded_days,
+    ('castellan-app', 's1', 1, 'Depot walkthroughs and service map', 'Two days in Felixstowe and Tilbury, then the map of how a job really moves.', 'completed', 'high', 'samuelnkemelu', 160, 'released', 158, 135, ARRAY['Shadow the Felixstowe night shift', 'Shadow the Tilbury day shift', 'Service map workshop'], 3, 'Service map and findings. The docket hand-off at the gate is the biggest source of lost jobs.'),
+    ('castellan-app', 's2', 1, 'Driver app design foundations', 'Type, colour and touch targets that survive gloves and glare.', 'completed', 'normal', 'marisdelacroix', 132, 'released', 130, 108, ARRAY['Glare and glove testing', 'Component library', 'Handoff notes'], 3, 'Foundations and component library, tested on the Samsung XCover the depots use.'),
+    ('castellan-app', 's3', 1, 'Driver app beta build', 'Job list, navigation hand-off and proof of delivery, offline first.', 'completed', 'high', 'tomaszwojcik', 104, 'released', 102, 72, ARRAY['Offline job queue', 'Proof-of-delivery capture', 'Beta with twenty drivers'], 3, 'Beta build. Twenty drivers ran it for two weeks with no lost jobs.'),
+    ('castellan-app', 's4', 1, 'Dispatch console', 'Assign, reroute and chase, with live status from the driver app.', 'completed', 'high', 'samuelnkemelu', 68, 'released', 66, 34, ARRAY['Assignment board', 'Reroute flow', 'Dispatcher training notes'], 3, 'Console is live for the Felixstowe desk. Training notes attached to the stage.'),
+    ('castellan-app', 's5', 1, 'Telematics integration', 'Vehicle positions and proof-of-delivery events into the console.', 'completed', 'normal', 'tomaszwojcik', 30, 'released', 28, 5, ARRAY['Ingest vehicle positions', 'Soak test at 40k events'], 2, 'Soak test passed overnight, no dropped pings across 40k events.'),
+    ('castellan-app', 's6', 1, 'Depot rollout checklist', 'What each depot needs in place the week before go-live.', 'in_progress', 'normal', 'samuelnkemelu', 6, 'escrow_funded', 6, NULL, ARRAY['Draft the checklist', 'Walk it through with Felixstowe', 'Confirm the Tilbury date'], 1, NULL),
+    ('castellan-app', 's6', 2, 'Driver training deck', 'A twenty-minute shift briefing for drivers, in plain language.', 'in_review', 'normal', 'me', 6, 'escrow_funded', 6, NULL, ARRAY['Write the briefing', 'Record the walkthrough'], 2, 'Training deck and walkthrough for sign-off. Hannah, the second depot''s wording is in the notes.'),
+    ('brightwater-portal', 's1', 1, 'Patient interviews and journey map', 'Twelve patients, three clinics, one journey.', 'completed', 'normal', 'me', 152, 'released', 150, 120, ARRAY['Recruit twelve patients', 'Interviews', 'Journey map'], 3, 'Journey map and the top ten pains, in the order patients ranked them.'),
+    ('brightwater-portal', 's2', 1, 'Portal interface and handoff', 'Appointments and results, built on a handed-over design system.', 'completed', 'high', 'marisdelacroix', 116, 'released', 114, 80, ARRAY['Appointments flow', 'Results flow', 'Design system handoff'], 3, 'Final interface and design system, accepted by the Brightwater product team.'),
+    ('brightwater-signage', 's1', 1, 'Icon language and grid', 'A grid and twenty icons, tested at distance.', 'completed', 'normal', 'aikotanaka', 25, 'released', 24, 11, ARRAY['Pictogram grid', 'Twenty icons', 'Distance test'], 3, 'Grid and twenty icons. All passed at ten metres except pharmacy, redrawn.'),
+    ('brightwater-signage', 's2', 1, 'Wayfinding illustration set', 'The remaining forty icons and the corridor illustrations.', 'in_review', 'high', 'aikotanaka', 8, 'escrow_funded', 8, NULL, ARRAY['Forty icons', 'Corridor illustrations'], 2, 'Full set for review. Corridor panels are drawn at final size.'),
+    ('brightwater-signage', 's3', 1, 'Print-ready artwork', 'Vinyl, wall panels and portal exports.', 'backlog', 'low', NULL, NULL, 'unpaid', NULL, NULL, '{}'::text[], 0, NULL),
+    ('castellan-film', 's1', 1, 'Storyboard and shot list', 'A treatment the depot teams recognise as their own.', 'completed', 'normal', 'renkoda', 142, 'released', 140, 118, ARRAY['Treatment', 'Storyboard', 'Shot list'], 3, 'Storyboard and shot list, agreed with both depot managers.'),
+    ('castellan-film', 's2', 1, 'Principal production', 'Three night shoots at Felixstowe and an assembly edit.', 'completed', 'high', 'lenamueller', 112, 'released', 110, 66, ARRAY['Night shoot one', 'Night shoot two', 'Night shoot three', 'Assembly edit'], 4, 'Assembly edit from the three nights. Sound is a guide track for now.'),
+    ('castellan-film', 's3', 1, 'Final grade and delivery masters', 'Grade, mix and masters for web and recruitment events.', 'in_progress', 'high', 'me', 10, 'escrow_funded', 10, NULL, ARRAY['Colour grade', 'Sound mix', 'Delivery masters'], 1, NULL),
+    ('brightwater-report', 's1', 1, 'Editorial plan and contributor brief', 'The narrative of the year and who writes what.', 'completed', 'normal', 'me', 110, 'released', 108, 85, ARRAY['Narrative outline', 'Contributor brief', 'Production calendar'], 3, 'Editorial plan and brief, approved by the board secretary.'),
+    ('brightwater-report', 's2', 1, 'Chapter drafting and editing', 'Twelve contributors edited into one voice.', 'completed', 'high', 'inesduarte', 80, 'released', 78, 28, ARRAY['First drafts in', 'Structural edit', 'Clinic lead sign-off'], 3, 'Edited manuscript, signed off by every clinic lead.'),
+    ('brightwater-report', 's3', 1, 'Layout proof and corrections', 'The designed report checked line by line against the audited figures.', 'in_review', 'normal', 'me', 7, 'escrow_funded', 7, NULL, ARRAY['First proof', 'Figures check'], 2, 'Second proof. Every figure now matches the audited accounts.'),
+    ('castellan-portops', 's1', 1, 'Terminal data mapping', 'Berth, crane and yard feeds in one model.', 'completed', 'high', 'samuelnkemelu', 88, 'released', 86, 62, ARRAY['Feed inventory', 'Warehouse model', 'Reconciliation against gate logs'], 3, 'Unified model. Reconciles to the gate logs within half a percent.'),
+    ('castellan-portops', 's2', 1, 'Berth dashboard build', 'The live board for the shift supervisors.', 'completed', 'high', 'kwamemensah', 58, 'released', 56, 19, ARRAY['Berth timeline', 'Crane utilisation', 'Supervisor walkthrough'], 3, 'Dashboard live for the supervisors, with their edits folded in.'),
+    ('castellan-portops', 's3', 1, 'Alert rules and escalation paths', 'Which alerts wake somebody up, and who.', 'claimed', 'normal', 'me', 3, 'escrow_funded', 3, NULL, ARRAY['Interview night supervisors', 'Draft alert rules', 'Escalation map'], 0, NULL)
+  ) AS v(project, stage, n, title, brief, status, priority, assignee, claimed_days, payment, funded_days,
          released_days, tasks, done_n, note);
 
 INSERT INTO projects.projects
@@ -898,7 +898,7 @@ SELECT b.*, f.fee, finance.fn_team_split_plan(b.team_id, b.amount - f.fee) AS pl
 
 INSERT INTO projects.tickets
     (id, project_id, current_stage_id, current_assignee_id, slug, owner_user_id, title, description, text_description,
-     status, priority, required_stages, tasks, due_date, workload_intensity, payment_status, unit_price_cents, total_amount_paid,
+     status, priority, required_stages, tasks, due_date, payment_status, unit_price_cents, total_amount_paid,
      sort_order, claimed_at, created_at, updated_at)
 SELECT t.id, t.project_id, t.stage_id, t.assignee_id, t.slug, p.owner_id, t.title, jsonb_build_object('text', t.brief),
        t.brief, t.status::ticket_status, t.priority::projects.ticket_priority,
@@ -911,7 +911,7 @@ SELECT t.id, t.project_id, t.stage_id, t.assignee_id, t.slug, p.owner_id, t.titl
         ) ORDER BY x.n), '[]'::jsonb)
           FROM unnest(t.tasks) WITH ORDINALITY AS x(txt, n)),
        CASE WHEN t.status IN ('claimed', 'in_progress', 'in_review') THEN pg_temp.t3_ago(1 - s.due_in) END,
-       t.intensity, t.payment::payment_status, s.price,
+       t.payment::payment_status, s.price,
        COALESCE((SELECT e.amount - e.fee FROM z_escrow e WHERE e.ticket_id = t.id AND e.released), 0), t.n - 1,
        pg_temp.t3_ago(t.claimed_days), pg_temp.t3_ago(COALESCE(t.claimed_days + 2, 5)),
        pg_temp.t3_ago(COALESCE(t.released_days, least(t.claimed_days, 1), 5))
@@ -1530,10 +1530,10 @@ ON CONFLICT (id) DO NOTHING;
 WITH fresh AS (
     INSERT INTO org.entity_standing
         (subject_type, subject_id, stages_completed, completion_rate, on_time_rate, client_rating_avg, peer_rating_avg,
-         dispute_rate, workload_reliability, tenure_days, penalty_severity)
+         dispute_rate, tenure_days, penalty_severity)
     SELECT 'team', t.id,
            (SELECT count(*) FROM projects.stage_assignments sa WHERE sa.team_id = t.id AND sa.status = 'completed'),
-           1, 1, COALESCE(o.rating_average, 0), 0, 0, 1, greatest(0, now()::date - o.created_at::date), 0
+           1, 1, COALESCE(o.rating_average, 0), 0, 0, greatest(0, now()::date - o.created_at::date), 0
       FROM z_team t
       JOIN org.teams o ON o.id = t.id
     ON CONFLICT (subject_type, subject_id) DO NOTHING

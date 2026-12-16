@@ -157,6 +157,6 @@ The key metric is total value locked (TVL) in stage escrows.
 
 ## Technology
 
-The platform is built on an **Edge-first, Deno-powered architecture** with a Supabase backend and
+The platform is built on a **Node.js architecture** with a Supabase backend and
 Rust-based WASM modules for heavy compute. This ensures minimal operational overhead, high security
 through Row-Level Security (RLS), and global scalability.

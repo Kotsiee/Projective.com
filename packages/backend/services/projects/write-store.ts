@@ -33,9 +33,6 @@ import {
 	resolveStageStart,
 	type SendProjectMessage,
 	type StageAssignmentMode,
-	stageCostCents,
-	stageDefaultIntensity,
-	stageIntensityLocked,
 	type StageSetup,
 	type SubmissionListPage,
 	type SubmissionListParams,
@@ -45,11 +42,9 @@ import {
 	stageAssignmentOf,
 	TICKET_MANAGER_ROLES,
 	ticketDueFromStages,
-	type TicketIntensity,
 	type TicketStageRef,
 	ticketTotalCents,
 	type UpdateProject,
-	workloadIntensity,
 } from "@projective/types/projects";
 import { flattenRichText } from "@projective/types/richtext";
 import { mintSlug } from "@projective/types/slugs";
@@ -57,7 +52,6 @@ import { toMajorUnits } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
 import { fixtureFunding } from "./board-fixtures.ts";
 import { fixtureSubmissionId } from "./submissions-fixtures.ts";
-import { CLIENT_STAGE_TERMS } from "./stage-terms.ts";
 
 /**
  * projects write store — the mutable, PER-PROCESS overlay the projects write path keeps while
@@ -1292,9 +1286,8 @@ function overlayStages(
 			ticketCount,
 			funding: null,
 			assignmentMode: "open_pull",
-			maxConcurrentIntensity: null,
 			chainReaction: stage.chainReaction ?? CHAIN_REACTION_DEFAULT,
-			...CLIENT_STAGE_TERMS,
+			createCategory: null,
 			// A stage minted from a setup save has no schedule yet; the timeline draws it as an
 			// unscheduled lane rather than guessing a week for it.
 			startAt: null,
@@ -1683,8 +1676,8 @@ function applyStubReviews(
  * these builders decide what a written row LOOKS like, and a builder that could reach the corpus
  * could also silently disagree with the page the service fetched a moment earlier.
  *
- * The money and capacity figures are recomputed here from the SSOT's own helpers rather than taken
- * from the payload. A price the client sent is a price the client chose, and a ticket whose cost was
+ * The money figures are recomputed here from the SSOT's own helpers rather than taken from the payload.
+ * A price the client sent is a price the client chose, and a ticket whose cost was
  * typed rather than derived is exactly what root CLAUDE.md §8 Decision #64 removed.
  */
 
@@ -1850,44 +1843,26 @@ function dateLabelOf(now: number): string {
 /**
  * Resolve the ticket's stage refs against the board's own stages.
  *
- * The unit price is read from the BOARD stage, never from the payload: it is the stage's rate, the
- * client does not own it, and accepting the number they sent would let a ticket be priced at
- * whatever its composer felt like. The per-stage intensity falls back to the ticket's own, which is
- * what "default" means on that control — a stage the owner never overrode tracks the ticket.
+ * The cost is the BOARD stage's one price (Decision #769), never the payload's: a ticket cannot change
+ * it, and accepting the number they sent would let a ticket be priced at whatever its composer felt
+ * like.
  */
 function resolveStageRefs(
 	refs: readonly TicketStageRef[],
 	stages: readonly BoardStageRef[],
-	ticketIntensity: TicketIntensity,
 ): TicketStageRef[] {
 	const byId = new Map(stages.map((stage) => [stage.id, stage]));
 	return refs.map((ref, index) => {
 		const stage = byId.get(ref.stageId);
-		// A stage sold at one fixed intensity holds the ticket to it, as the live write does.
-		const intensity = stage && stageIntensityLocked(stage)
-			? stageDefaultIntensity(stage)
-			: ref.intensity ?? ticketIntensity;
-		const unitPriceCents = stage?.unitPriceCents ?? null;
 		return {
 			...ref,
 			name: stage?.name ?? ref.name,
 			order: index,
 			status: stage?.status ?? ref.status,
-			intensity,
 			dueAt: ref.dueAt ? ref.dueAt.slice(0, 10) : null,
-			unitPriceCents,
-			costCents: stageCostCents(unitPriceCents, intensity, stage),
+			costCents: stage?.unitPriceCents ?? null,
 		};
 	});
-}
-
-/**
- * The capacity a ticket consumes, summed across its stages: each stage's Difficulty Multiplier, the
- * CREATE category weighing nothing (Decision #338, ruling P4).
- */
-function workloadOf(refs: readonly TicketStageRef[]): number {
-	const total = refs.reduce((sum, ref) => sum + workloadIntensity(ref.intensity), 0);
-	return Math.round(total * 100) / 100;
 }
 
 /**
@@ -1906,7 +1881,7 @@ export function buildStubCard(
 	id: string,
 	now: number,
 ): BoardCard {
-	const refs = resolveStageRefs(input.stages, stages, input.intensity);
+	const refs = resolveStageRefs(input.stages, stages);
 	const budgetCents = ticketTotalCents(refs);
 	const description = input.description.trim();
 	const tasks = input.tasks;
@@ -1945,15 +1920,12 @@ export function buildStubCard(
 			paidStageIds: previous?.paidStageIds ?? [],
 		}, "payer"),
 		priority: input.priority,
-		intensity: input.intensity,
-		workload: workloadOf(refs),
 		dueDate,
 		dueLabel: dueLabelOf(dueDate),
 		budgetCents,
 		budgetLabel: budgetCents === null ? null : formatTicketMoney(budgetCents, "USD"),
 		currency: "USD",
 		activity: previous?.activity ?? null,
-		frozen: previous?.frozen ?? false,
 		commentCount: previous?.commentCount ?? 0,
 		// The stub holds no file rows, so an attached id is counted and a detached one is dropped from the
 		// rows it already shows (Decision #679's diff, applied to what is here).

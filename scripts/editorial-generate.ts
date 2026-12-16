@@ -2,8 +2,8 @@
  * editorial-generate — emit each editorial surface's seed migration from its content source
  * (Decision #274).
  *
- *   deno task db:editorial:generate            # rewrite supabase/migrations/0000507x_seed_editorial_*.sql
- *   deno task db:editorial:generate --check    # exit 1 if any committed file is stale; write nothing
+ *   npm run db:editorial:generate            # rewrite supabase/migrations/0000507x_seed_editorial_*.sql
+ *   npm run db:editorial:generate -- --check    # exit 1 if any committed file is stale; write nothing
  *
  * ## Why migrations, not the development seed
  *
@@ -15,7 +15,7 @@
  * the seed's, so a reset needs no toolchain; regenerate after editing a source, then commit both.
  *
  * Applying the new rows locally is a database reset (root CLAUDE.md); `content-sql.test.ts` in
- * `deno task test:unit` fails while a committed file and its source disagree.
+ * `npm run test:unit` fails while a committed file and its source disagree.
  *
  * ## Tooling, not workspace code
  *
@@ -23,8 +23,8 @@
  * `emitEditorialSeed` (`services/editorial/content-sql.ts`), so the test and this script cannot
  * disagree about what a file should contain.
  *
- * `npm run db:editorial:generate` runs it on Node.js (tsx). What it may touch, as the deno task
- * grants: it reads the content sources and writes only `supabase/migrations/0000507x_seed_editorial_*`.
+ * What it may touch: it reads the content sources and writes only
+ * `supabase/migrations/0000507x_seed_editorial_*`.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -65,7 +65,7 @@ for (const target of EDITORIAL_SEEDS) {
 }
 
 if (stale > 0) {
-	console.error(`${stale} editorial seed file(s) are stale: run deno task db:editorial:generate.`);
+	console.error(`${stale} editorial seed file(s) are stale: run npm run db:editorial:generate.`);
 	process.exit(1);
 }
 // #endregion

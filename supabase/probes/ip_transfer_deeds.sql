@@ -159,7 +159,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM finance.escrows o WHERE o.ticket_id = e.ticket_id AND o.status = 'held' AND o.id <> e.id)
      ORDER BY e.id LIMIT 1;
     IF v_a.id IS NULL OR v_t.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a held individual and a held team ticket escrow (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a held individual and a held team ticket escrow (run npm run db:reset)';
     END IF;
     SELECT w.id INTO v_bw FROM finance.wallets w
      WHERE w.owner_type = 'business' AND w.owner_id = v_a.payer_business_id AND w.currency = v_a.currency;

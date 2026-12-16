@@ -15,7 +15,7 @@ Readiness: PRODUCTION_READINESS §C. Read [`HEADER.md`](HEADER.md) first.
 | **Z1** | docs | Every prompt above |
 
 - One identity SQL session at a time.
-- **The hosted auth runbook is the owner's, not a prompt.** `deno task auth:parity` and the runbook in
+- **The hosted auth runbook is the owner's, not a prompt.** `npm run auth:parity` and the runbook in
   [`security.md`](../architecture/system-architecture/security.md) are applied once per hosted
   environment (PRD-C13 to C16). No agent changes a hosted setting.
 - **A new foreign key onto a person** must be classified in `supabase/probes/account_erasure_scope.sql`
@@ -108,16 +108,16 @@ STEPS:
      the wallet ledger, a project board, messaging, the business staff list and the client
      pipeline.
 
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
+SQL SESSION RULES: run probes with `npm run test:probes`. At most 2 SQL sessions on the one
 local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
+clean `npm run test:probes:fresh`.
 
 SAME CHANGE: migrations in place; database/org/Policies.md. Nothing else changes shape.
 
 ACCEPTANCE:
   - users_public_rows.sql green, and every other probe green.
   - The persona walk shows every name it showed before.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
+  - `npm run test:probes` green; your own clean `npm run test:probes:fresh`.
 ```
 
 ### X1 — Verified domains, SAML and JIT seats; domain-colleague alerts

@@ -364,10 +364,9 @@ WITH
         )
     );
 
--- The assignee, the project owner and the client's review authority always see the ticket; other
--- participants / the public see it unless it is suspended inside an active workload-report
--- ("reported_hidden") window. Review authority (projects.can_review_project: the client person and the
--- paying business's active members) sees it so any of them can answer the report (DL §3 W5; PM-WP5a).
+-- The assignee, the project owner and the client's review authority (projects.can_review_project: the
+-- client person and the paying business's active members) always see the ticket; so do the project's other
+-- participants, and anybody while the project is an active public listing.
 CREATE POLICY "View tickets" ON projects.tickets FOR
 SELECT TO public USING (
         current_assignee_id = auth.uid ()
@@ -376,21 +375,12 @@ SELECT TO public USING (
             WHERE p.id = project_id AND (p.owner_user_id = auth.uid () OR p.client_user_id = auth.uid ())
         )
         OR projects.can_review_project (project_id)
-        OR (
-            (
-                projects.has_project_access (project_id)
-                OR EXISTS (
-                    SELECT 1 FROM projects.projects p
-                    WHERE p.id = project_id
-                        AND p.status = 'active'::project_status
-                        AND p.visibility = 'public'::visibility
-                )
-            )
-            AND NOT (
-                status = 'reported_hidden'::ticket_status
-                AND hidden_until IS NOT NULL
-                AND hidden_until > now()
-            )
+        OR projects.has_project_access (project_id)
+        OR EXISTS (
+            SELECT 1 FROM projects.projects p
+            WHERE p.id = project_id
+                AND p.status = 'active'::project_status
+                AND p.visibility = 'public'::visibility
         )
     );
 
@@ -470,38 +460,6 @@ WITH
 -- No client UPDATE on projects.stage_submissions. Sending a draft is projects.send_submission_draft,
 -- which moves the ticket, resolves revision rounds and validates files in the same transaction; a bare
 -- status UPDATE did none of that. Verdicts belong to projects.review_submission.
-
--- Only the ticket's current assignee (the working freelancer) may flag a workload mismatch.
-CREATE POLICY "File workload report" ON projects.ticket_workload_reports FOR
-INSERT
-    TO public
-WITH
-    CHECK (
-        reporter_user_id = auth.uid ()
-        AND EXISTS (
-            SELECT 1
-            FROM projects.tickets t
-            WHERE
-                t.id = ticket_id
-                AND t.current_assignee_id = auth.uid ()
-        )
-    );
-
-CREATE POLICY "View workload reports" ON projects.ticket_workload_reports FOR
-SELECT TO public USING (
-        reporter_user_id = auth.uid ()
-        OR EXISTS (
-            SELECT 1
-            FROM projects.tickets t
-                JOIN projects.projects p ON p.id = t.project_id
-            WHERE
-                t.id = ticket_id
-                AND (
-                    p.owner_user_id = auth.uid ()
-                    OR projects.has_project_access (p.id)
-                )
-        )
-    );
 
 -- Member arm via the definer helper: an inline EXISTS on cohort_memberships recurses through its
 -- owner arm (which reads cohorts). The argument is qualified — a bare `id` bound to cm.id.
@@ -1283,7 +1241,7 @@ CREATE POLICY "Owner detaches project references" ON projects.project_attachment
 -- TICKET ATTACHMENTS — projects.ticket_attachments (Decision #679)
 --
 -- Read by the ticket's parties: its assignee, its client side, and anyone on the
--- project while the ticket is not suspended in a workload-report window. One
+-- project. One
 -- predicate, projects.fn_can_read_ticket_files, decides this row AND the file
 -- behind it (the ticket arm of files.fn_can_read), so a reader who sees the link
 -- can open the file. No public-listing arm: a stranger may read a public listing's

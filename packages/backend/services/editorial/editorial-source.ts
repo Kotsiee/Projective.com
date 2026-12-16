@@ -22,7 +22,7 @@ import {
  * data. It is authored ONCE, as domain records in `content/<surface>.ts`, and those records reach the
  * reader by one of two roads that share every step after the authoring:
  *
- *   database — `deno task db:editorial:generate` pushes each record through `toRow` and the row's Zod
+ *   database — `npm run db:editorial:generate` pushes each record through `toRow` and the row's Zod
  *              schema and emits the rows as a category-5 migration — EVERY record, hidden ones
  *              included; the live read selects them back through the anon client and maps every row
  *              with the same row schema and `fromRow`.

@@ -6,7 +6,7 @@
  * The Hono layer reads it for `/api` (`hono-app.ts`); the page app (`page-app.ts`) reads the same
  * {@link SEGMENT_RULES} and precedence for page routes. It imports no router and no runtime API:
  * the modules come in as loaders (Vite's `import.meta.glob` in the app, a directory walk in the
- * tests), so it runs unchanged on Deno and Node.
+ * tests), so it runs unchanged in both.
  *
  * The rules, measured against Fresh 2.3.3's pinned source (`fs_crawl.ts`, `router.ts`,
  * `segments.ts`, `commands.ts`):

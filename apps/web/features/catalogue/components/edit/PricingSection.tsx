@@ -10,14 +10,13 @@ import {
 } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { buyerTotalFor, DISPLAY_CURRENCIES, formatMoney } from "@projective/types/finance";
+import { DISPLAY_CURRENCIES } from "@projective/types/finance";
 import {
 	formArchetypeOf,
 	hasBeenPublished,
 	hasVariableSessionLengths,
 	sellsRevisions,
 } from "@projective/types/catalogue";
-import { pipelineRange } from "@projective/types/projects";
 import { commitOffer } from "../../core/offer-commit.ts";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import type { ListingDetail } from "../../types/catalogue-types.ts";
@@ -62,10 +61,6 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	const ask = priceAsk(archetype, perHour);
 	const asked = askedPrice(listing.pricing, ask.field);
 	const minor = minorOf(asked, listing.currency);
-	const tiered = listing.offer.archetype === "pipeline" && listing.offer.allowTieredIntensity;
-	const range = tiered && ask.field === "ticketPrice" && minor !== null
-		? pipelineRange(minor, true)
-		: null;
 	const currencyFixed = hasBeenPublished(listing);
 	const extraField = useSignal<number | null>(listing.pricing.extraRevisionPrice);
 
@@ -159,13 +154,6 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 				{minor !== null && minor > 0 && (
 					<p class="cat-sec__hint">
 						{priceSplitNote(minor, listing.currency, listing.kind === "product")}
-					</p>
-				)}
-				{range && (
-					<p class="cat-sec__hint">
-						Across intensities, buyers see{" "}
-						{formatMoney(buyerTotalFor(range.low, listing.currency), listing.currency)} –{" "}
-						{formatMoney(buyerTotalFor(range.high, listing.currency), listing.currency)} a ticket.
 					</p>
 				)}
 			</div>

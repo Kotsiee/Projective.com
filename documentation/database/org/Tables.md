@@ -59,10 +59,8 @@ The "Seller" persona. A user has exactly one freelancer profile.
 | `user_id`                           | uuid                 | PK, FK → `auth.users.id`.                                                                                                            |
 | `skills`                            | text[]               | Fast-lookup array of skill tags.                                                                                                     |
 | `availability_status`               | text                 | Nullable, default `available`. **No CHECK**; the values written are `available` · `limited` · `unavailable` (erasure writes `unavailable`). |
-| `current_workload_intensity`        | integer              | `NOT NULL DEFAULT 0`. Cached load figure.                                                                                            |
 | `available_since`                   | timestamptz          | `NOT NULL DEFAULT now()`.                                                                                                            |
 | `rating_average` / `rating_count`   | numeric(3,2) / int   | Platform-computed seller rating cache.                                                                                               |
-| `max_workload_intensity`            | numeric(6,2)         | The Global Soft Cap on summed active-ticket Workload Intensity; `NULL` = the platform default.                                        |
 | `created_at` / `updated_at`         | timestamptz          | `NOT NULL DEFAULT now()`.                                                                                                            |
 | `is_freelancer` (on `users_public`) | boolean              | Denormalised persona flag; flipped to `true` by `org.enable_freelancer_profile` when a client unlocks a freelancer profile.          |
 | `kyc_status`                        | `finance.kyc_status` | **Additive (`20260723091000`).** `unverified` (default) / `pending` / `verified` / `rejected` / `expired`. The earner's KYC cache — written only by `finance.apply_identity_event` from the signed Stripe Identity webhook (Decision #125); a `verified` value never regresses on a late event. |
@@ -312,7 +310,7 @@ Micro-agencies or collaborative units.
 | `default_payout_settings` | jsonb | Nullable, default `'{}'`.                                                                                                              |
 | `avatar_file_id` / `banner_file_id` | uuid | FK → `files.items.id`, `ON DELETE SET NULL`.                                                                                   |
 | `headline` · `bio`   | text · jsonb | `headline` nullable (default `''`); `bio NOT NULL DEFAULT '{}'`.                                                                     |
-| `current_workload_intensity` · `available_since` | integer · timestamptz | Seller load cache and availability start, both `NOT NULL`.                                     |
+| `available_since`    | timestamptz   | Availability start, `NOT NULL`.                                                                                                      |
 | `rating_*` · `*_project_count` · `service_count` · `product_count` | numeric/int | Platform-computed caches.                                                                 |
 | `created_at` / `updated_at` | timestamptz | `NOT NULL DEFAULT now()`.                                                                                                            |
 | `hire_intake`        | jsonb | NOT NULL `DEFAULT '[]'`. Same shape and CHECK as `org.freelancer_profiles.hire_intake` (`ck_teams_hire_intake_shape`).                     |
@@ -979,16 +977,20 @@ Client Trust Score.
 | `level`                                 | smallint     | FK → `org.standing_levels.level`. Default `1`.                      |
 | `score`                                 | numeric(5,2) | 0–100 composite.                                                    |
 | `stages_completed`                      | integer      | Volume, for the floor above: stages the subject held a seat on that completed. |
-| `completion_rate` / `on_time_rate`      | numeric(5,4) | 0–1 rates. `on_time_rate` is deadline adherence (PM-WP5b): delivered (first sent submission) on or before the deadline ÷ `on_time_samples`. |
+| `completion_rate`                       | numeric(5,4) | 0–1: delivered ÷ (delivered + dropped + lapsed claims at 0.25), older work counting for less (Decision #767). |
+| `on_time_rate`                          | numeric(5,4) | 0–1: the plain share sent by the end of the due day, over `on_time_samples`. What a profile shows. |
+| `on_time_score`                         | numeric(5,4) | _(Decision #767)_ 0–1: the same work graded by how late each was (`org.fn_lateness_credit`), older work counting for less (`org.fn_recency_weight`). What the Reliability Index scores. Default `0`. |
 | `client_rating_avg` / `peer_rating_avg` | numeric(3,2) | `client_rating_avg`: the Bayesian mean of the subject's revealed client reviews, written by `org.fn_refresh_standing_reviews` on every review change (Decision #489); 0 until the first. `peer_rating_avg`: reserved, never written or read. |
 | `dispute_rate`                          | numeric(5,4) | 0–1.                                                                |
-| `workload_reliability`                  | numeric(5,4) | Delivering at capacity without dropping tickets — the $W_i$ signal. |
 | `tenure_days`                           | integer      | —                                                                   |
 | `penalty_severity`                      | numeric(6,2) | The subject's active, unlapsed `trust_score` penalties (`security.fn_standing_penalty`; Standing counts no other penalty type, Decision #629), subtracted at recompute. Written by the `security.penalties` trigger (`security.fn_recalc_penalty_aggregates`) on every penalty write, reversal and expiry, which then recomputes the subject (T&S R5), and by `org.fn_refresh_delivery_inputs` (the Standing sweep). |
-| `delivery_samples`                      | integer      | _(PM-WP5b, Decision #609)_ Delivered tickets the efficiency terms read. Below `standing_min_delivery_history` (5) every efficiency term reads the platform baseline. Default `0`. |
-| `on_time_samples`                       | integer      | _(PM-WP5b)_ Delivered tickets that had a deadline: the on-time rate's denominator (a ticket with none counts neither way). Default `0`. |
+| `delivery_samples`                      | integer      | _(PM-WP5b, Decision #609)_ Stages of tickets delivered (Decision #767). While both this and `on_time_samples` are below `standing_min_delivery_history` (5) every efficiency term reads the platform baseline. Default `0`. |
+| `on_time_samples`                       | integer      | _(PM-WP5b)_ Deliveries that had a due day, and overdue work not yet sent (Decision #767): the on-time rate's denominator (work with no due day counts neither way). Default `0`. |
 | `estimate_accuracy`                     | numeric(5,4) | _(PM-WP5b)_ 0–1: the claim estimate against the first sent submission, averaged. NULL until a delivery carried an estimate. |
-| `load_resilience`                       | numeric(5,4) | _(PM-WP5b)_ 0–1: median hours per $W_i$ delivering alone ÷ the same alongside another project, capped at 1. NULL until both kinds exist. |
+| `load_resilience`                       | numeric(5,4) | _(PM-WP5b)_ 0–1: median hours per promised day delivering alone ÷ the same alongside another project, over dated work, capped at 1. NULL until both kinds exist. |
+| `busy_until`                            | timestamptz  | _(Decision #769)_ When the work in hand is expected to be done at `delivery_pace`. NULL with nothing in hand. Every signed-in person can read it, as the rest of the row. |
+| `delivery_pace`                         | numeric(6,3) | _(Decision #769)_ NOT NULL `DEFAULT 1`, CHECK `> 0`. Promised days delivered per day spent delivering, over the latest deliveries with a due day. 1 until there are `standing_min_delivery_history` (5). |
+| `delivery_ratio`                        | numeric(6,3) | _(Decision #769)_ NOT NULL `DEFAULT 1`, CHECK `> 0`. The median of days taken ÷ days promised over the same deliveries. 1 until there are 5. All three are written by `org.fn_refresh_delivery_inputs`, order search by a client's date through `org.profiles_index`, and weigh nothing in Standing. |
 | `reliability_efficiency`                | numeric(5,4) | _(PM-WP5b; read by COMMS SR4's ranking, Decision #587)_ The efficiency composite: on time, estimate accuracy and load resilience, each at its own figure or the baseline, weighted by their Standing dials (on time alone while the other two weigh 0). Written by `org.fn_recompute_standing`. Default `0.5`. |
 | `delivery_refreshed_at`                 | timestamptz  | _(PM-WP5b)_ When `org.fn_refresh_delivery_inputs` last read the delivery record; NULL until then. |
 | `components`                            | jsonb        | Per-component contribution, for the "why am I this rung" surface.   |
@@ -1035,7 +1037,8 @@ streak of at least five as evidence; turnaround spans run from the ticket's firs
 
 _(PM-WP5b, Decision #609.)_ The subjects whose delivery record changed since their Standing was last
 refreshed: `id` (identity), `subject_type`, `subject_id`, `marked_at`. A settled ticket
-(`trg_ticket_mark_standing`) or a completed stage (`trg_stage_mark_standing`) only appends rows
+(`trg_ticket_mark_standing`), a completed stage (`trg_stage_mark_standing`) or a due day that passed
+(`org.fn_mark_overdue_standing`, daily) only appends rows
 here, so no money door runs Standing math (Decision #489). The `org-refresh-standing` job drains it
 every 15 minutes through `org.fn_refresh_marked_standing`, deleting exactly the rows it read.
 Append-only and never unique, so a mark never waits on a sweep. RLS on with no policy: definers and
@@ -1056,9 +1059,9 @@ Specialisation **derived** from delivered work, never self-declared. UNIQUE on
 | Column                | Type          | Notes                                                                      |
 | :-------------------- | :------------ | :------------------------------------------------------------------------- |
 | `stages_completed`    | integer       | —                                                                          |
-| `intensity_delivered` | numeric(10,2) | $W_i$-weighted, so a hard Create stage counts for more than a trivial one. |
+| `tickets_delivered`   | integer       | NOT NULL, CHECK `>= 0`. The tickets delivered in those stages (Decision #769). |
 | `on_time_rate`        | numeric(5,4)  | Running average.                                                           |
-| `share_bp`            | integer       | This category's share of delivered intensity (0–10000).                    |
+| `share_bp`            | integer       | This category's share of the tickets delivered (0–10000).                  |
 | `mastery_level`       | smallint      | 0–5.                                                                       |
 
 `share_bp` is a real **matching** signal: it routes Create-heavy stages to proven Create
@@ -1202,7 +1205,6 @@ may only add trailing columns):
 | `banner_bucket` / `banner_path`     | Same, for the banner.                                                                               |
 | `verified`                          | KYC/KYB passed (the "Verified only" filter); the crest drawn is `verification_stamp`.                                                                                  |
 | `skills`                            | `org.skills` slugs.                                                                                  |
-| `workload`                          | Current workload intensity (the card's capacity meter): a person's `freelancer_profiles.current_workload_intensity`; a team's active members' LIVE W_i — Σ `workload_intensity` of their `claimed` / `in_progress` / `in_review` tickets, rounded (Decision #233; `org.teams.current_workload_intensity` has no writer and is not read); 0 for a business. |
 | `joined_at`                         |                                                                                                      |
 | `verification_tier`                 | Users: their KYC tier once verified; businesses: 3 when KYB-verified; teams: NULL.                  |
 | `language_codes`                    | Upper-cased codes from `org.user_languages`, native first; `'{}'` for businesses and teams (a code is never guessed from a name). |
@@ -1210,10 +1212,10 @@ may only add trailing columns):
 | `showcase_bucket` / `showcase_path` | _(appended 2026-09-23)_ Showcase **slot 1** — the profile's primary thumbnail — as a storage object: the `org.profile_showcase_items` row at position 1, joined to a live, `public` file. The discovery card leads with it and falls back to the banner (`live-catalog.ts`); NULL when the slot is empty. |
 | `standing_level` / `standing_label` | _(appended 2026-09-23)_ A SELLER's earned Standing rung (a freelancer or a team) from `org.entity_standing` joined to `org.standing_levels`. `org.entity_standing` is readable only by a signed-in caller, so this is how a guest sees the rung a listing and a card print. Same rule as `org.get_public_profile`: a seller with no computed row reads as level 1 ("New"); a buyer-only account and a business carry NULL. |
 | `discovery_weight_bp`               | _(appended 2026-10-12, Decision #178)_ The seller's rung's discovery multiplier (`org.standing_levels.discovery_weight_bp`, 10000 = 1.0×), which scales their discovery score. NULL for a buyer and a business. |
-| `workload_cap`                      | _(appended 2026-10-12, Decision #178)_ The Global Intensity Cap `workload` is measured against: a person's `max_workload_intensity`, else `security.platform_params.global_workload_cap_default` (read here because a guest cannot read that table); a team's is its active members' own caps combined (each override, else the default — Decision #233), since the W_i cap is per person. NULL for a buyer and a business. The discovery card's meter and the ranking's availability term both read `workload` as a share of it. |
 | `verification_stamp`                | _(appended 2026-10-12, Decision #227)_ The owner's verification crest (Decision #155): a person's `org.entity_standing.verification_stamp` (`none` when no row exists, read whether or not they sell), a business's `corporate_verified` once its KYB is `verified`, and `none` for a team. The same rule `org.get_profile_view` applies, so explore cards, review bylines and listing seller lines draw the crest the profile hero draws (resolves Decision #155(g)). |
 | `contact_handle` / `contact_name`   | _(appended 2026-11-18, Decision #422 (b))_ Who a Message to the entity reaches when that is not the entity itself: a team's or a business's **owner** (`owner_user_id` → `org.users_public.username`, and first + last name, NULL when blank), the `contact` `org.get_profile_view` answers (#244 (C)); NULL for a person, who is their own recipient. Discovery reads it as `ExploreOwner.messageTo`, so a card's Message and a brief's Message client never address `dm-{slug}`. Probe `explore_owner_contact.sql`. |
 | `reliability_efficiency`            | _(appended 2026-11-30, COMMS SR4, Decisions #587, #615)_ A seller's delivery-efficiency composite, 0–1, which the ranking's efficiency term weighs (`ranking.ts`, `reliability_efficiency` 1.75). Projected for the reason the rung is: a guest cannot read `org.entity_standing`. A freelancer's is their own `org.entity_standing.reliability_efficiency` (Standing's baseline below its minimum history); a team's is its ACTIVE members' mean, each member at their row or the newcomer's baseline, falling back to the team's own row when it has no active member; a seller with no Standing row reads the newcomer's baseline (`org.fn_reliability_efficiency_baseline`, each efficiency term at the platform median; #609, closing #615 flag (a)), as one reads rung 1. NULL for a buyer and a business. |
+| `busy_until` / `delivery_pace` / `delivery_ratio` | _(Decision #769)_ What orders search when a client gives a date, projected because a guest cannot read `org.entity_standing`. A freelancer's are their own row's, and with no row NULL · 1 · 1. A team's come from its ACTIVE members, each without a row at pace 1 and ratio 1: pace is their sum, ratio their mean, and `busy_until` is now plus their queues weighed by pace, NULL when nobody has work in hand. NULL for a buyer and a business. |
 | `avatar_suggestive` / `banner_suggestive` / `showcase_suggestive` | _(appended 2026-12-03, Decision #686)_ The publication gate's suggestive mark on the avatar, banner and showcase picture (`files.fn_public_suggestive`): true only for a public, live picture that is marked, false otherwise. A read shared across viewers (the explore catalogue, read once as `anon`) carries it so its viewer pass can leave a marked picture out for a viewer under 18 (`live-catalog.ts` `withheldCatalog`). The three picture joins also take `NOT files.fn_withheld_from_caller(…)`, so a read made under a withheld viewer's own session projects no bucket or path for a marked picture at all (and its mark reads false). |
 
 ---

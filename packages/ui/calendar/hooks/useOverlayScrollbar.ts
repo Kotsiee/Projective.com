@@ -206,7 +206,7 @@ export function useOverlayScrollbar(opts: UseOverlayScrollbarOptions): OverlaySc
 	const leverRaf = useRef<number | null>(null);
 	/** rAF's own timestamp origin for the current lever run, or `-1` before its first tick. */
 	const leverLast = useRef(-1);
-	/** `ReturnType<typeof setTimeout>` rather than `number`: Deno types the timer as a `Timeout`. */
+	/** `ReturnType<typeof setTimeout>` rather than `number`: Node types the timer as a `Timeout`. */
 	const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	/**
 	 * Teardown for an in-flight drag. The drag's listeners live on `globalThis`, not on the handle, so

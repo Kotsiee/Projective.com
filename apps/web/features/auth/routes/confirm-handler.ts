@@ -16,7 +16,7 @@ export interface ConfirmPageData {
 }
 
 /**
- * `/verify/confirm`'s handler (Decision #445), kept apart from the page so it loads under `deno test`.
+ * `/verify/confirm`'s handler (Decision #445), kept apart from the page so it loads in a unit test.
  * A GET only shape-checks the link and renders the Confirm button; it never spends the token, never
  * reads an account, and so says nothing about whose link it is (Decision #185). A malformed link
  * goes straight to `/login`'s failure notice. Every answer is `noindex`, `no-store` and

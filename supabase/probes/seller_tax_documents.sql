@@ -116,7 +116,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = u.user_id)
      ORDER BY u.user_id LIMIT 1;
     IF v_p2 IS NULL OR v_off IS NULL OR v_stranger IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a freelancer on two projects with different clients, an unrelated project and a stranger (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a freelancer on two projects with different clients, an unrelated project and a stranger (npm run db:reset)';
     END IF;
     -- A project where the seller is the client: another project of the off project's owner, made theirs.
     SELECT p.id INTO v_own FROM projects.projects p

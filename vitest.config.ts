@@ -1,47 +1,41 @@
 /**
- * Vitest for the Node test lane (Decision #756, RT4). Not a merge gate: `deno task test` stays the
- * gate until RT11, and this lane runs the same test files under Node so the fix list RT8 and RT11
- * work down is measured, not guessed.
+ * Vitest, the runner of every test (Decisions #756, #768). `npm run test:unit` is the unit files, the
+ * last part of the merge gate (`npm run test`), and they run as development: an unset `DENO_ENV` is
+ * production.
  *
- * One source of truth: `resolve.alias` is read from `deno.json` at config load
+ * One source of truth: `resolve.alias` is read from the manifests at config load
  * (packages/backend/core/workspace-alias.ts), the same reading the root `tsconfig.json` paths are
- * held equal to by workspace-alias.contract.test.ts. The test roots and file pattern are
- * `deno task test:unit`'s, and so is its `DENO_ENV=development`. Globals are on because the
- * `@projective/testing` shim calls the global `test` under Vitest and never imports vitest itself.
+ * held equal to by workspace-alias.contract.test.ts. Globals are on because the
+ * `@projective/testing` shim calls the global `test` and never imports vitest itself.
  *
- * This file has none of vite.config.ts's plugins; Vitest reads this file in preference to that one. `vitest.setup.ts` gives each test file the globals and the alias
- * resolution `deno test` gives it (RT8).
+ * This file has none of vite.config.ts's plugins; Vitest reads this file in preference to that one.
+ * `vitest.setup.ts` gives each test file its globals and the alias resolution.
  *
- * `--mode e2e` is the `test:e2e*` scripts' lane (RT8): the browser specs instead of the unit files,
- * one file at a time and with no timeout, as their deno tasks run them, and with no `DENO_ENV`,
- * which those tasks do not set either.
+ * `--mode e2e` is the `test:e2e*` scripts' lane: the browser specs instead of the unit files, one
+ * file at a time, with no timeout and no `DENO_ENV`.
  */
 
 // #region [Imports]
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import {
-	readRepoJson,
-	readWorkspaceAliases,
-	toViteAliases,
-} from "./packages/backend/core/workspace-alias.ts";
+import { readWorkspaceAliases, toViteAliases } from "./packages/backend/core/workspace-alias.ts";
 // #endregion
 
 // #region [Lane]
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 
-/** The folders `deno task test:unit` passes to `deno test`. */
+/** The folders that hold unit tests. */
 const TEST_ROOTS = ["packages", "apps/web/features", "apps/web/utils", "scripts"];
 
-/** `deno test`'s default file pattern: `test.ts`, `*_test.ts` and `*.test.ts`, any JS/TS extension. */
+/** A unit test's file name: `test.ts`, `*_test.ts` or `*.test.ts`, any JS/TS extension. */
 const TEST_FILE = "{*_,*.,}test.{ts,tsx,mts,js,mjs,jsx}";
 
-/** The root `deno.json` `exclude` list, which `deno test` also honours. */
-const DENO_EXCLUDE = readRepoJson<{ exclude?: string[] }>(ROOT, "deno.json").exclude ?? [];
+/** Folders never searched for tests: installed packages, build output and the agents' worktrees. */
+const EXCLUDED = ["node_modules", "_fresh", "dist", "coverage", ".claude"];
 
 /**
- * `deno test` has no per-test timeout and Vitest's default is 5 s, which a loaded machine overruns
- * on a full run. A minute keeps a hung test from stalling the lane.
+ * Vitest's default is 5 s, which a loaded machine overruns on a full run. A minute keeps a hung test
+ * from stalling the gate.
  */
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -69,7 +63,7 @@ export default defineConfig(({ mode }) => {
 			globals: true,
 			environment: "node",
 			include: e2e ? [E2E_FILES] : TEST_ROOTS.map((root) => `${root}/**/${TEST_FILE}`),
-			exclude: ["**/node_modules/**", ...DENO_EXCLUDE.map((folder) => `**/${folder}/**`)],
+			exclude: EXCLUDED.map((folder) => `**/${folder}/**`),
 			env: e2e ? {} : { DENO_ENV: "development" },
 			setupFiles: ["./vitest.setup.ts"],
 			// Vitest reads 0 as no timeout at all.

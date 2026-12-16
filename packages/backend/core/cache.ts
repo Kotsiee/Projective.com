@@ -41,7 +41,7 @@
  * Anything a mutation invalidates within the TTL and cannot tolerate being stale, and anything
  * derived from a token that outlives it. This cache has no cross-process invalidation — it is
  * per-isolate — so {@link ArcCache.delete} and {@link ArcCache.clearTenant} bound one process only;
- * another isolate learns of a write through a KV version in the key (`cacheVersionTag`, `kv.ts`).
+ * another isolate learns of a write through a shared version in the key (`cacheVersionTag`, `kv.ts`).
  * Treat the TTL as the real guarantee and invalidation as an optimisation, never the reverse.
  */
 
@@ -209,7 +209,7 @@ export interface CacheStats {
  * the iterator yields. Both are O(1) amortised, which is what keeps the policy's bookkeeping off
  * the critical path of a request.
  *
- * Not thread-safe and does not need to be: a Deno isolate runs one JavaScript thread, and every
+ * Not thread-safe and does not need to be: a server process runs one JavaScript thread, and every
  * method here is synchronous, so no interleaving is possible between a read and the promotion it
  * performs.
  */

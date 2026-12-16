@@ -47,7 +47,6 @@ export const TeamRowSchema = z.object({
 	payoutModel: z.string(),
 	defaultPayoutSettings: z.unknown().nullable(),
 	treasuryWalletId: uuid.nullable(),
-	currentWorkloadIntensity: z.number().int(),
 	availableSince: timestamp,
 	ratingAverage: z.number().nullable(),
 	ratingCount: z.number().int().nullable(),

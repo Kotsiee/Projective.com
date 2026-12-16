@@ -74,8 +74,8 @@ baseline** (the client entry and the `_app.tsx` islands, loaded by every page of
 apart and held to its **pin**, main's measured size, committed as
 `features/landing/core/js-budget-baseline.json` (`{ bytes, measuredAt, mainSha }`) and re-pinned
 after each main merge (Decision #289 (A), which replaces #286 (A) / #287 (A)(12)'s "the pin only
-goes down"): **110,956 bytes** (111.0 KB), re-pinned 2026-10-20 at main `91948f22` (`a04fd582`;
-before it 110,845 bytes at `20c36095`, and the first pin, 110,842 bytes at `dee9a336`). The layout
+goes down"): **134,834 bytes** (134.8 KB), re-pinned 2026-12-16 at main `30759819`, the first pin
+measured on Node.js (#768; before it 110,956 bytes at main `7be5b9f4`). The layout
 hosts and the footer islands are reported as what each adds beyond those two groups, and the page
 totals for a guest and for a signed-in visitor are reported and never fail. The hero island keeps
 its ≤ 20 KB own weight, and every lazy chunk the landing owns (its source under `features/landing/`,
@@ -95,14 +95,14 @@ merge").** Each run compares `git merge-base HEAD main` with the pin's `mainSha`
 - **Unresolved** — the checkout has neither `main` nor `origin/main`: held.
 
 After every merge of main into the landing branch, in the merge commit or the one right after it,
-run `deno task build && deno task budget:landing --repin` and commit `js-budget-baseline.json`.
+run `npm run build && npm run budget:landing -- --repin` and commit `js-budget-baseline.json`.
 `--repin` writes the measured baseline with the new merge base and the build's time. It refuses
 (exit 1) to raise the pin while main has not been merged since (that growth is the branch's own),
 and (exit 2) a working tree with uncommitted changes under `apps`, `packages`, `vite.config.ts`,
-`deno.json` or `deno.lock` (re-pin a committed tree only: a lazy landing chunk can move bytes into
+`tsconfig.json`, `package.json` or `package-lock.json` (re-pin a committed tree only: a lazy landing chunk can move bytes into
 the shared baseline chunks, so uncommitted work would be pinned as main's; #298 (G)), a build older
 than HEAD, the baseline's sources or any watched landing source, or a checkout without main.
-`deno task budget:landing --help` prints the same procedure.
+`npm run budget:landing -- --help` prints the same procedure.
 
 **The build id is measured as a constant (Decision #302 (E), FLAG for the owner).** The build writes the
 commit checked out at build time into the client entry as a 40-hex string, and gzip of 40 random hex
@@ -152,7 +152,7 @@ since); `/` landing-owned 29.7 / 60 kB (HeroSearch 19.3 / 20, DemoHost 7.6 / 8, 
 150.2 / 154.4 kB; `/features` landing-owned 24.2 / 60 kB, FeatureDemoDialog 20.4 / 22 kB own weight,
 page totals 144.7 / 148.9 kB; every lazy chunk ≤ 32.5 / 35 kB. Within budget. **LCP fails on the
 phone, and not on the landing's bytes** (#303 FLAG (a)): measured by the method below on
-`deno task serve` (which compresses nothing), `/` reads 3,548 ms median (3,796 worst, n = 15) and
+`npm run serve` (which compresses nothing), `/` reads 3,548 ms median (3,796 worst, n = 15) and
 `/features` 2,812 ms (n = 5), FCP equal to LCP, waiting on 170 kB of HTML and 291 kB of CSS
 identity-encoded; the same build behind gzip reads 1,944 ms and 1,860 ms. INP (p98 120 / 128 ms
 median) and CLS (0.00002 / 0) pass. Desktop passes either way. The final re-run on a fresh build of
@@ -182,8 +182,8 @@ hosted target once there is one, before LCP counts as passed.
 
 | Metric | Method |
 | :-- | :-- |
-| Initial JS | `deno task build && deno task budget:landing` (`scripts/landing-budget.ts` over `features/landing/core/js-budget.ts` and `core/island-graph.ts`, unit-tested by `js-budget.test.ts` and `island-graph.test.ts`): it reads `apps/web/_fresh/client/.vite/manifest.json`, warns on a build older than the landing's sources, walks the client entry plus every island each landing page renders for a guest and for a signed-in visitor, gzips each chunk with `CompressionStream`, puts each initial chunk in a group by the mount of the islands that reach it (app baseline · landing-owned · layout host · footer), reports each island's added and exclusive weight, and exits 1 when a failing line is over: the landing-owned 60 kB, the app baseline's pin while held (#289 (A); after a main merge it is reported until `--repin`), an island's own-weight cap (the hero's 20 kB), a landing-owned lazy chunk's 35 kB. Dev-server sizes are meaningless (unbundled). **L1, 2026-10-18, before the ruling: OVER** — 171.8 kB guest / 394.4 kB signed in against an all-in 60 kB: client entry 23.0, the `_app` islands 86.7 (CurrencyBridge 44.7, OfflineBridge 20.6, DesignSystemRoot 14.2, WebVitalsBridge 3.0, ImageFallbackBridge 2.0, ExploreHistoryTracker 1.9, ServiceWorkerBridge 0.3), `TicketDeepLinkHost` 47.2 (46.6 exclusive), the landing's islands 11.7, the footer's 3.1, `ChatPopoutHost` 222.6 signed in (§9 row 29). **L2, 2026-10-18, as ruled: within budget** — app baseline 109.8 / 110 kB (0.2 kB of headroom); landing-owned 24.3 / 60 kB (HeroSearch 10.9, LandingBackground 7.9, LandingHeader 4.1, HeroTheatre 1.0, SchemaInjector 0.4); own weight HeroSearch 18.2 / 20 kB, HeroTheatre 3.4 / 12 kB; lazy, each ≤ 35: the hero's `ExploreService.ts` 31.7 and `search-history.ts` 0.7, `constellation-gl.ts` 4.5, `theatre-player.ts` 1.4, `CategorySheet.tsx` 1.0. Reported: `LazyChatHost` 4.1 signed in, the footer 3.4, page totals 137.5 guest / 141.6 signed in, and `ChatPopoutHost` 259.7 (+55 lazy behind it), fetched only once a chat is open. **#289 re-pin, 2026-10-19:** app baseline 110,842 bytes (110.8 kB) at main `dee9a336`, after main's live-fix merge (`968a8605`; the last reading before it was 111.2 kB); landing-owned 19.8 / 60 kB; HeroSearch 19.3 / 20 kB own weight; within budget. |
-| LCP / INP / CLS | Playwright (`npm:playwright-core@1.56.1`, the `deno task test:e2e` harness) against `deno task start`, Chromium with CDP CPU throttling ×4 and a Slow-4G network profile, cold cache, five runs, median reported; `WebVitalsBridge` already reports CLS/LCP/INP to `/api/logs/vitals` and is read back |
+| Initial JS | `npm run build && npm run budget:landing` (`scripts/landing-budget.ts` over `features/landing/core/js-budget.ts` and `core/island-graph.ts`, unit-tested by `js-budget.test.ts` and `island-graph.test.ts`): it reads `apps/web/_fresh/client/.vite/manifest.json`, warns on a build older than the landing's sources, walks the client entry plus every island each landing page renders for a guest and for a signed-in visitor, gzips each chunk with `CompressionStream`, puts each initial chunk in a group by the mount of the islands that reach it (app baseline · landing-owned · layout host · footer), reports each island's added and exclusive weight, and exits 1 when a failing line is over: the landing-owned 60 kB, the app baseline's pin while held (#289 (A); after a main merge it is reported until `--repin`), an island's own-weight cap (the hero's 20 kB), a landing-owned lazy chunk's 35 kB. Dev-server sizes are meaningless (unbundled). **L1, 2026-10-18, before the ruling: OVER** — 171.8 kB guest / 394.4 kB signed in against an all-in 60 kB: client entry 23.0, the `_app` islands 86.7 (CurrencyBridge 44.7, OfflineBridge 20.6, DesignSystemRoot 14.2, WebVitalsBridge 3.0, ImageFallbackBridge 2.0, ExploreHistoryTracker 1.9, ServiceWorkerBridge 0.3), `TicketDeepLinkHost` 47.2 (46.6 exclusive), the landing's islands 11.7, the footer's 3.1, `ChatPopoutHost` 222.6 signed in (§9 row 29). **L2, 2026-10-18, as ruled: within budget** — app baseline 109.8 / 110 kB (0.2 kB of headroom); landing-owned 24.3 / 60 kB (HeroSearch 10.9, LandingBackground 7.9, LandingHeader 4.1, HeroTheatre 1.0, SchemaInjector 0.4); own weight HeroSearch 18.2 / 20 kB, HeroTheatre 3.4 / 12 kB; lazy, each ≤ 35: the hero's `ExploreService.ts` 31.7 and `search-history.ts` 0.7, `constellation-gl.ts` 4.5, `theatre-player.ts` 1.4, `CategorySheet.tsx` 1.0. Reported: `LazyChatHost` 4.1 signed in, the footer 3.4, page totals 137.5 guest / 141.6 signed in, and `ChatPopoutHost` 259.7 (+55 lazy behind it), fetched only once a chat is open. **#289 re-pin, 2026-10-19:** app baseline 110,842 bytes (110.8 kB) at main `dee9a336`, after main's live-fix merge (`968a8605`; the last reading before it was 111.2 kB); landing-owned 19.8 / 60 kB; HeroSearch 19.3 / 20 kB own weight; within budget. |
+| LCP / INP / CLS | Playwright (`npm:playwright-core@1.56.1`, the `npm run test:e2e` harness) against `npm run start`, Chromium with CDP CPU throttling ×4 and a Slow-4G network profile, cold cache, five runs, median reported; `WebVitalsBridge` already reports CLS/LCP/INP to `/api/logs/vitals` and is read back |
 | Background gate | The same harness with `prefers-reduced-motion`, `data-motion="reduced"`, a coarse pointer, Save-Data and `deviceMemory` 2: assert the spotlight never follows (`data-lp-bg="static"`); #288 retired the WebGL gates |
 | Pause rules | Scroll the hero offscreen and toggle `document.visibilityState`; assert the rAF loop stops |
 

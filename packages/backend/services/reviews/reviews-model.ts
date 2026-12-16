@@ -14,7 +14,7 @@ import { publicCopyRefusal } from "../../core/public-copy.ts";
 /**
  * reviews-model — the pure mapping between the review doors (`00001670`, Decision #487) and the app:
  * each refusal's SQLSTATE onto an HTTP status, and the two reads into their app shapes. No client, no
- * environment, so it loads under `deno test`.
+ * environment, so it loads in a unit test.
  */
 
 const UNREACHABLE = "We couldn't reach reviews just now. Try again in a moment.";

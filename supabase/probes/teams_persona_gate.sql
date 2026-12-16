@@ -160,7 +160,7 @@ BEGIN
 
     IF v_team IS NULL OR v_member_role IS NULL OR v_c IS NULL
        OR v_r IS NULL OR v_u IS NULL OR v_p IS NULL OR v_x IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, C %, R %, U %, P %, X %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, C %, R %, U %, P %, X %) — npm run db:reset',
             v_team, v_c, v_r, v_u, v_p, v_x;
     END IF;
 

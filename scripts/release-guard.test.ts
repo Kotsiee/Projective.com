@@ -18,7 +18,7 @@ import { readFile } from "node:fs/promises";
 // #region Harness
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
-/** A missing file as the scripts' `readText` reports it: an error named `NotFound`, as Deno names it. */
+/** A missing file as the scripts' `readText` reports it: an error named `NotFound`. */
 const notFound = (path: string) => Object.assign(new Error(path), { name: "NotFound" });
 const DROP_FIXTURE = await read("./release-guard.drop.fixture.sql");
 const APPROVED_FIXTURE = await read("./release-guard.approved.fixture.sql");

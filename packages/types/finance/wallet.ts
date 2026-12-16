@@ -314,7 +314,8 @@ export type LedgerKind = z.infer<typeof LedgerKind>;
  * `transactions.reason` CHECK admits except the simulator's `simulated_*`, each in one family, pinned by
  * `ledger-reasons.contract.test.ts` (FCA N36). `other` names no code: it is whatever no family claims,
  * and so cannot be filtered on. A currency conversion between one account's own wallets is a transfer,
- * and its disclosed margin a platform fee (Decision #435). An on-account credit and the invoice that
+ * and its disclosed margin a platform fee (Decision #435), as is what a paid promotion's clicks cost
+ * (Decision #770). An on-account credit and the invoice that
  * settles it are parts of an order bought on account. `service_sale` names no code: a sold service is
  * paid out as an escrow release.
  */
@@ -331,7 +332,7 @@ export const LEDGER_KIND_REASONS: Readonly<Record<LedgerKind, readonly string[]>
 	service_sale: [],
 	product_sale: ["product_sale", "product_royalty"],
 	order_payment: ["order_payment", "on_account_credit", "invoice_payment"],
-	platform_fee: ["fx_spread"],
+	platform_fee: ["fx_spread", "promotion_spend"],
 	topup: ["topup"],
 	payout: ["payout", "payout_reversal"],
 	transfer: ["transfer_in", "transfer_out", "team_distribution", "fx_conversion"],
@@ -709,13 +710,12 @@ export const StandingComponentSchema = z.object({
 		"on_time",
 		"reviews",
 		"dispute_free",
-		"workload",
 		"tenure",
 		"estimate_accuracy",
 		"load_resilience",
 	]),
 	label: z.string().max(60),
-	/** The component's weight dial (seeded 25 · 25 · 20 · 15 · 10 · 5, and 0 for the two newest). */
+	/** The component's weight dial (seeded 25 · 35 · 20 · 15 · 5, and 0 for the last two; Decision #767). */
 	weight: z.number().min(0).max(100),
 	/** The subject's score on this component, 0–100: its figure, or the baseline's when {@link baseline}. */
 	scored: z.number().min(0).max(100),
@@ -724,6 +724,11 @@ export const StandingComponentSchema = z.object({
 	 * minimum history (or none of its deliveries carries the evidence): "Not enough history yet".
 	 */
 	baseline: z.boolean(),
+	/**
+	 * A component that scores 0 only because there is nothing to score yet (no client review, no funded
+	 * work, no delivered ticket), so a surface never draws it as a bad record (Decision #767).
+	 */
+	empty: z.boolean(),
 });
 export type StandingComponent = z.infer<typeof StandingComponentSchema>;
 
@@ -769,7 +774,15 @@ export const WalletStandingSchema = z.object({
 	commissionBp: basisPoints,
 	/** The stage commission's brackets in the wallet's currency, first to last. */
 	feeTiers: z.array(WalletFeeTierSchema).max(10),
-	components: z.array(StandingComponentSchema).max(8),
+	components: z.array(StandingComponentSchema).max(7),
+	/**
+	 * When a freelancer's work in hand should be finished, at their own pace (`org.entity_standing.busy_until`,
+	 * Decision #769): what search predicts their delivery dates from, and never a limit. `null` with none in
+	 * hand, and for a team, whose members each hold their own work.
+	 */
+	busyUntil: z.string().nullable(),
+	/** Points an active penalty takes off the components' total (`components.penalty`); 0 without one. */
+	penaltyPoints: z.number().min(0).max(100),
 	/**
 	 * The commission recorded on the subject's product sales over the trailing window; `null` when they
 	 * sold nothing in it.

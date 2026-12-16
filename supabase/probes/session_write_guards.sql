@@ -34,7 +34,7 @@ BEGIN
     SELECT u.user_id INTO v_buyer FROM org.users_public u
      WHERE u.user_id <> v_owner ORDER BY u.user_id LIMIT 1;
     IF v_project IS NULL OR v_buyer IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded project with a stage and a second user (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded project with a stage and a second user (npm run db:reset)';
     END IF;
 
     INSERT INTO projects.cohorts (project_id, project_stage_id, name)

@@ -34,8 +34,7 @@ function engagement(projectSlug: string): TeamEngagement {
 		assignmentStatus: "accepted",
 		projectStatus: "active",
 		assignees: [],
-		stageWi: 0,
-		stageCap: null,
+		tickets: 0,
 	};
 }
 

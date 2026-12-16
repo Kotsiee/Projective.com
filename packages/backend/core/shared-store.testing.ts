@@ -1,10 +1,8 @@
 /**
  * shared-store.testing — the one conformance suite every shared-tier adapter runs (Decision #757).
  *
- * `shared-store.test.ts` runs it for the in-process store and, with `--unstable-kv`, a real in-memory
- * Deno KV; `shared-store-valkey.test.ts` runs it for Valkey when `SHARED_STORE_TEST_URL` names a
- * server. A case an adapter cannot keep is skipped only through {@link ConformanceTarget.quirks},
- * which names why, so the difference stays written down.
+ * `shared-store.test.ts` runs it for the in-process store; `shared-store-valkey.test.ts` runs it for
+ * Valkey when `SHARED_STORE_TEST_URL` names a server.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -21,13 +19,8 @@ export interface ConformanceTarget {
 	 * (the store itself where the backend lives in one handle). `close` releases both.
 	 */
 	open(): Promise<{ store: SharedStore; peer: SharedStore; close(): Promise<void> }>;
-	/** Skip the whole suite, e.g. when its server or runtime flag is absent. */
+	/** Skip the whole suite, e.g. when its server is absent. */
 	ignore?: boolean;
-	/**
-	 * Cases this adapter does not keep, each with its reason. `lateExpiry`: an entry may still be read
-	 * for a while past its TTL (Deno KV deletes expired keys lazily), so callers keep `expiresAt`.
-	 */
-	quirks?: { lateExpiry?: string };
 }
 
 /** A key unique to one case, so cases on a shared server never meet. */
@@ -62,13 +55,10 @@ export function sharedStoreConformance(target: ConformanceTarget): void {
 	const each = (
 		name: string,
 		run: (store: SharedStore, peer: SharedStore) => Promise<void>,
-		skip?: string,
 	) => {
 		test({
-			name: `${target.name} conformance — ${name}${skip ? ` (skipped: ${skip})` : ""}`,
-			ignore: target.ignore || skip !== undefined,
-			sanitizeResources: false,
-			sanitizeOps: false,
+			name: `${target.name} conformance — ${name}`,
+			ignore: target.ignore,
 			async fn() {
 				const { store, peer, close } = await target.open();
 				try {
@@ -137,7 +127,6 @@ export function sharedStoreConformance(target: ConformanceTarget): void {
 			await sleep(150);
 			assertEquals(await store.get(key), null);
 		},
-		target.quirks?.lateExpiry,
 	);
 
 	each(

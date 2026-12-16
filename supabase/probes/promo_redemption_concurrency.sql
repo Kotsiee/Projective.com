@@ -82,7 +82,7 @@ BEGIN
       JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id AND w.balance_cents >= 15000
      WHERE b.kyb_status = 'verified' AND b.owner_user_id IS NOT NULL
      ORDER BY b.id LIMIT 1;
-    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded wallet — run deno task db:reset'; END IF;
+    IF v_biz IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no verified business with a funded wallet — run npm run db:reset'; END IF;
     SELECT p.id INTO v_product
       FROM catalogue.products p
       JOIN catalogue.listings l ON l.product_id = p.id AND l.status = 'published'

@@ -38,7 +38,7 @@
 --      on it is unreviewed, and links the dialog
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Needs the seed's reviews
--- (deno task db:reset). Run with `deno task test:probes reviews_writer`. Every region records its
+-- (npm run db:reset). Run with `npm run test:probes reviews_writer`. Every region records its
 -- failures and the last block raises one `PROBE FAIL: …` naming all of them, so a red run lists the
 -- whole gap; a clean run prints only PASS notices.
 -- =============================================================================================
@@ -96,7 +96,7 @@ BEGIN
     ORDER BY r.id
     LIMIT 1;
     IF v_review IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture: no seeded review by a non-operator (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixture: no seeded review by a non-operator (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.review', v_review::text, true);
     PERFORM set_config('probe.reviewer', v_reviewer::text, true);
@@ -277,7 +277,7 @@ BEGIN
 
     SELECT a.user_id INTO v_admin FROM ops.admin_users a ORDER BY a.user_id LIMIT 1;
     IF v_admin IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture: no operator in ops.admin_users (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixture: no operator in ops.admin_users (npm run db:reset)';
     END IF;
 
     PERFORM set_config('probe.c', v_c::text, true);
@@ -408,7 +408,7 @@ BEGIN
      ORDER BY p.id
      LIMIT 1;
     IF r.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture: no completed engagement bought from a listing (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixture: no completed engagement bought from a listing (npm run db:reset)';
     END IF;
     DELETE FROM reviews.entity_reviews er WHERE er.project_id = r.id;
     UPDATE projects.project_status_history h SET created_at = now() - interval '2 days'
@@ -478,7 +478,7 @@ BEGIN
        AND m1.user_id <> v_owner AND m2.user_id <> v_owner
      ORDER BY m1.business_id, m1.user_id, m2.user_id LIMIT 1;
     IF v_product IS NULL OR v_other IS NULL OR v_business IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture: no seeded product sold by one person, or no business with a buyer and a non-buyer (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixture: no seeded product sold by one person, or no business with a buyer and a non-buyer (npm run db:reset)';
     END IF;
     DELETE FROM reviews.entity_reviews er WHERE er.target_entity_type = 'product' AND er.target_entity_id = v_product;
 

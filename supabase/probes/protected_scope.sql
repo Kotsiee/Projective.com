@@ -183,7 +183,7 @@ BEGIN
       FROM catalogue.listings l
      WHERE l.status = 'published'::catalogue.listing_status
      ORDER BY l.id LIMIT 1;
-    IF v_listing IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: a published listing (deno task db:reset)'; END IF;
+    IF v_listing IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: a published listing (npm run db:reset)'; END IF;
     PERFORM set_config('probe.listing', v_listing::text, true);
     PERFORM set_config('probe.seller', v_seller::text, true);
 

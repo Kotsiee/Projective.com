@@ -5,7 +5,6 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import {
-	decoderSandbox,
 	decoderSandboxProblem,
 	NODE_NET_PERMISSION_MAJOR,
 	nodeDecoderArgv,
@@ -17,8 +16,7 @@ import type { ProbeReport, ProbeRequest } from "./sandbox-probe.testing.ts";
 
 // #region Fixtures
 
-const ON_DENO = "Deno" in globalThis;
-const NODE_MAJOR = ON_DENO ? 0 : Number(process.versions.node.split(".")[0]);
+const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
 const PROBE = new URL("./sandbox-probe.testing.ts", import.meta.url);
 const WRITTEN = new URL("./sandbox-probe.written", import.meta.url);
 const ROOT = new URL("../../../../", import.meta.url);
@@ -28,14 +26,13 @@ const ENV_NAME = "DECODER_SANDBOX_PROBE";
 const REQUEST: ProbeRequest = {
 	envName: ENV_NAME,
 	writeTo: WRITTEN.href,
-	readOutside: new URL("deno.json", ROOT).href,
+	readOutside: new URL("package.json", ROOT).href,
 	// A closed local port that fetch does not block on its own (port 9 is on the Fetch spec's list).
 	netUrl: "http://127.0.0.1:49151/",
 };
 
 /**
- * A solid-colour RGBA PNG, built by hand: outside the sandbox a Node process cannot run the codecs,
- * whose WASM loads by `fetch` of a `file:` URL (`decoder-host.ts`).
+ * A solid-colour RGBA PNG, built by hand, so the codecs run only inside the sandbox under test.
  */
 function solidPng(width: number, height: number, rgba: readonly number[]): Uint8Array {
 	const row = new Uint8Array(1 + width * 4);
@@ -74,8 +71,8 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 	return out;
 }
 
-/** Run one message through a decoder at `entry`, in this runtime's sandbox, and stop it. */
-function exchange(entry: URL, message: unknown, transfer: ArrayBuffer[] = []): Promise<unknown> {
+/** Run one message through a sandboxed decoder at `entry`, and stop it. */
+function exchange(entry: URL, message: unknown): Promise<unknown> {
 	return new Promise((resolve, reject) => {
 		const decoder = spawnDecoder(entry, {
 			onMessage(data) {
@@ -86,7 +83,7 @@ function exchange(entry: URL, message: unknown, transfer: ArrayBuffer[] = []): P
 				reject(new Error(`the decoder crashed: ${reason}`));
 			},
 		});
-		decoder.post(message, transfer);
+		decoder.post(message);
 	});
 }
 
@@ -103,14 +100,9 @@ async function probe(): Promise<ProbeReport> {
 
 // #endregion
 
-// #region Both runtimes
+// #region The grant
 
-test("decoder sandbox: the runtime picks its sandbox, and Deno's needs nothing more", () => {
-	assertEquals(decoderSandbox(), ON_DENO ? "deno-worker" : "node-process");
-	if (ON_DENO) assertEquals(decoderSandboxProblem(), null);
-});
-
-test("decoder sandbox: the Node child is granted only the reads its code needs, and nothing else", () => {
+test("decoder sandbox: the child is granted only the reads its code needs, and nothing else", () => {
 	const entry = new URL("./image-worker.ts", import.meta.url);
 	const argv = nodeDecoderArgv(entry);
 	assertEquals(argv[0], "--permission");
@@ -141,42 +133,10 @@ test("decoder sandbox: the Node child is granted only the reads its code needs, 
 
 // #endregion
 
-// #region Deno
-
-test.denoOnly({
-	// The test task grants env and read only, so the env refusal is the Worker's own; run this file
-	// with -A to see the net, write and run refusals hold with the parent granting everything.
-	name:
-		"decoder sandbox (Deno): the Worker holds no env, net, write, run, ffi or sys, and each is refused",
-	// The Worker is terminated by `exchange`; the sanitizers would otherwise flag its startup ops.
-	sanitizeOps: false,
-	sanitizeResources: false,
-	async fn() {
-		const report = await probe();
-		// A Worker reports a permission it was given as `false` as "prompt" it can never ask for.
-		const { read, ...others } = report.denoStates ?? {};
-		assertEquals(read, "granted");
-		assertEquals(Object.keys(others).sort(), ["env", "ffi", "net", "run", "sys", "write"]);
-		for (const [name, state] of Object.entries(others)) {
-			assert(state !== "granted", `${name} is not granted`);
-		}
-		assertEquals(report.env, "refused");
-		assertEquals(report.net, "refused");
-		assertEquals(report.write, "refused");
-		assertEquals(report.child, "refused");
-		assert(!existsSync(WRITTEN), "nothing was written");
-	},
-});
-
-// #endregion
-
-// #region Node
+// #region What the child holds
 
 test(
-	"decoder sandbox (Node): the child holds no env, write, child process or read outside its grant",
-	{
-		ignore: ON_DENO,
-	},
+	"decoder sandbox: the child holds no env, write, child process or read outside its grant",
 	async () => {
 		const report = await probe();
 		// Started with an empty environment: this process's variables never reach the child.
@@ -184,24 +144,21 @@ test(
 		assertEquals(report.write, "refused");
 		assertEquals(report.child, "refused");
 		assertEquals(report.readOutside, "refused");
-		assertEquals(report.nodeGrants?.["fs.write"], false);
-		assertEquals(report.nodeGrants?.child, false);
-		assertEquals(report.nodeGrants?.worker, false);
+		assertEquals(report.grants?.["fs.write"], false);
+		assertEquals(report.grants?.child, false);
+		assertEquals(report.grants?.worker, false);
 		assert(!existsSync(WRITTEN), "nothing was written");
 	},
 );
 
 test(
-	"decoder sandbox (Node): no network — refused from Node 25, and below it no decoder is started",
-	{
-		ignore: ON_DENO,
-	},
+	"decoder sandbox: no network — refused from Node 25, and below it no decoder is started",
 	async () => {
 		if (NODE_MAJOR >= NODE_NET_PERMISSION_MAJOR) {
 			assertEquals(decoderSandboxProblem(), null);
 			const report = await probe();
 			assertEquals(report.net, "refused");
-			assertEquals(report.nodeGrants?.net, false);
+			assertEquals(report.grants?.net, false);
 			return;
 		}
 		assertMatch(decoderSandboxProblem() ?? "", /cannot refuse the decoder the network/);
@@ -220,10 +177,7 @@ test(
 );
 
 test(
-	"decoder sandbox (Node): a real job decodes inside the sandbox, so the codecs' WASM is within the grant",
-	{
-		ignore: ON_DENO,
-	},
+	"decoder sandbox: a real job decodes inside the sandbox, so the codecs' WASM is within the grant",
 	async () => {
 		const entry = workerUrl();
 		assert(entry, "the decoder module must resolve from source");

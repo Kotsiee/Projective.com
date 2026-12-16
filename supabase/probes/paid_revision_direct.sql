@@ -3,7 +3,7 @@
 -- The client pays one raised round from the wallet (projects.fund_paid_revision) and another by card
 -- (finance.begin_card_payment revision mode → attach → the webhook's settle_card_payment), never
 -- through a basket. The round costs its 5000 price and the client's 3.5% service fee on it, 175 (Decision
--- #764): 5175 either way, held together. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- #764): 5175 either way, held together. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/paid_revision_direct.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -70,7 +70,7 @@ BEGIN
                         WHERE sa.project_stage_id = ps.id AND sa.assignee_type = 'team' AND sa.status = 'accepted')
      ORDER BY t.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture ticket — run `deno task db:reset` for the seeded world';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture ticket — run `npm run db:reset` for the seeded world';
     END IF;
     UPDATE projects.project_stages
        SET file_revisions_allowed = 0, extra_revision_price_cents = 5000, revisions_used = 0

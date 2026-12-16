@@ -20,7 +20,7 @@ import {
  * same sentence untagged. Either way the modal states it as its notice, in the words
  * `ELIGIBILITY_NOTICES` holds for every side.
  *
- * DOM-free and CSS-free, so `deno test` loads it directly.
+ * DOM-free and CSS-free, so a unit test loads it directly.
  */
 
 // #region Default applicant

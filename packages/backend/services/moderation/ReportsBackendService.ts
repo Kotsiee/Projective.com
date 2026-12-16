@@ -70,12 +70,6 @@ const SUBJECT_TABLES: Readonly<
 	},
 	project: { schema: "projects", table: "projects", key: "id", author: "owner_user_id" },
 	review: { schema: "reviews", table: "entity_reviews", key: "id", author: "reviewer_user_id" },
-	workload_report: {
-		schema: "projects",
-		table: "ticket_workload_reports",
-		key: "id",
-		author: "reporter_user_id",
-	},
 };
 // #endregion
 

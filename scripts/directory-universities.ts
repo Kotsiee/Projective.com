@@ -3,7 +3,6 @@
  * the university directory the Add education dialog searches (Decision #694 (C)), from Hipo's
  * `world_universities_and_domains.json` (https://github.com/Hipo/university-domains-list, MIT).
  *
- *   deno run --allow-read --allow-write scripts/directory-universities.ts <path-to-json>
  *   npx tsx scripts/directory-universities.ts <path-to-json>
  *
  * Download the JSON from the repository's default branch first; the script records its SHA-256 in
@@ -30,8 +29,8 @@
  * A root script like `editorial-generate.ts`: nothing imports it but its test. The emission is the
  * pure `emitUniversitySeed`, so the test and the script cannot disagree about what a file contains.
  *
- * Node.js enforces no `--allow-*` flag; what the deno form grants is the whole of what it does: it
- * reads the JSON it is given and writes the one migration file, with no network and no environment.
+ * It reads the JSON it is given and writes the one migration file, with no network and no
+ * environment.
  */
 import { readFile } from "node:fs/promises";
 import process from "node:process";
@@ -192,7 +191,7 @@ if (isEntryPoint(import.meta)) {
 	const path = process.argv[2];
 	if (!path) {
 		console.error(
-			"usage: deno run --allow-read --allow-write scripts/directory-universities.ts <json>",
+			"usage: npx tsx scripts/directory-universities.ts <json>",
 		);
 		process.exit(2);
 	}

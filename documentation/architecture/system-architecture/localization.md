@@ -92,7 +92,7 @@ layout or island reads it, and `_app.tsx` still writes `lang="en"`.
   `resolveCatalog` deep-merges the chain over `en-GB`, which is the schema: a key it lacks is dropped,
   and a plural message is replaced whole, never mixed across languages.
 - **Type-safe keys.** `TranslationKey` is every dotted path of `en-GB.json`; a plural key requires a
-  numeric `count`. A misspelt key fails `deno task check`.
+  numeric `count`. A misspelt key fails `npm run check`.
 - **Formatters never write money.** `@projective/i18n` formats numbers, percentages, lists, dates,
   times and relative times, and refuses `style: "currency"`. A price is `MoneyView`'s (above).
   Dates honour the `date_format` override through `formatDateValue`; direction delegates to
@@ -103,7 +103,7 @@ layout or island reads it, and `_app.tsx` still writes `lang="en"`.
   context does), then the live client signal (`setI18n`), then the page's
   `<script type="application/json" id="pj-i18n">` payload (`I18n#payload`).
 - **Development workflow.** Only `en-GB.json` must be complete; every other file is a sparse
-  overlay. `deno task i18n:audit` prints each locale's coverage and fails on a structural fault (a
+  overlay. `npm run i18n:audit` prints each locale's coverage and fails on a structural fault (a
   key `en-GB` lacks, a wrong kind, malformed plural forms, an empty message, a foreign
   `{placeholder}`); `--min <percent>` also fails low coverage.
 

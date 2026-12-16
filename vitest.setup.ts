@@ -1,17 +1,15 @@
 /**
- * The Node test lane's setup (Decision #756, RT8): gives each test file the globals and module
- * resolution `deno test` gives it, so the same file means the same thing on both runtimes. Vitest
- * runs it before every test file (`vitest.config.ts` `setupFiles`); Deno never loads it.
+ * What every test file gets before it runs (`vitest.config.ts` `setupFiles`; Decisions #756, #768).
  *
- * - `fetch` reads `file:` URLs from disk, as Deno's does: the media codecs fetch their WASM that way.
- *   It is the decoder's own fetch (`installFileFetch`).
- * - `globalThis` is an EventTarget, as Deno's global scope and a browser window are.
- * - `localStorage` and `sessionStorage` are in-memory Web Storage, fresh for each test file. Node 22
- *   has neither, and Node 26 has `localStorage` only with `--localstorage-file`.
- * - `import.meta.resolve` resolves the workspace aliases (`@ui/…`, `@web/…`, `@projective/…`), as
- *   Deno's does from `deno.json`. Vite resolves them in imports; this hook covers the helpers that
- *   ask for an alias's file. Vite's runner hands each `import.meta.resolve` call to Node wrapped in
- *   its versioned `vite-module-runner:import-meta-resolve/v1/` namespace, so the hook reads that too.
+ * - `fetch` reads `file:` URLs from disk: the media codecs fetch their WASM that way. It is the
+ *   decoder's own fetch (`installFileFetch`).
+ * - `globalThis` is an EventTarget, as a browser window is.
+ * - `localStorage` and `sessionStorage` are in-memory Web Storage, fresh for each test file. Node has
+ *   `localStorage` only with `--localstorage-file`.
+ * - `import.meta.resolve` resolves the workspace aliases (`@ui/…`, `@web/…`, `@projective/…`). Vite
+ *   resolves them in imports; this hook covers the helpers that ask for an alias's file. Vite's runner
+ *   hands each `import.meta.resolve` call to Node wrapped in its versioned
+ *   `vite-module-runner:import-meta-resolve/v1/` namespace, so the hook reads that too.
  *
  * Every global is installed only where Node lacks it, and nothing here reaches runtime code.
  */

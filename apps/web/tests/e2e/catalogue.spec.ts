@@ -24,8 +24,8 @@ import { join } from "node:path";
  * It drives a RUNNING dev server against the local Supabase stack as the seeded freelancer
  * `marisdelacroix` (Seed.md): start `web-catalogue-e2e` from `.claude/launch.json` (port 13217,
  * `CATALOGUE_BACKEND_LIVE=false`, so the Analytics and Clients reads answer their fixtures while every
- * listing write stays live), then `deno task test:e2e`. Each run creates two Session listings for the
- * persona; a `deno task db:reset` clears them. The publication gate's screening is simulated clean
+ * listing write stays live), then `npm run test:e2e`. Each run creates two Session listings for the
+ * persona; a `npm run db:reset` clears them. The publication gate's screening is simulated clean
  * (`pj.dev.moderation`), so the safety node's image engine need not be up.
  *
  * Environment: `E2E_BASE_URL` (default `http://localhost:13217`), `E2E_IDENTIFIER` (default the
@@ -276,8 +276,6 @@ async function shot(page: Page, name: string): Promise<void> {
 test({
 	name:
 		"catalogue smoke — create → media → publish → preview → analytics → clients → /new → keyboard",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		const context = await signedIn(browser);

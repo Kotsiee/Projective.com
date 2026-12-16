@@ -102,7 +102,7 @@ BEGIN
      ORDER BY m.user_id LIMIT 1;
     SELECT b.id, b.owner_user_id INTO v_biz, v_biz_owner FROM org.business_profiles b WHERE b.slug = 'heliafinance';
     IF v_team IS NULL OR v_member IS NULL OR v_biz IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business %) — deno task db:reset', v_team, v_member, v_biz;
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business %) — npm run db:reset', v_team, v_member, v_biz;
     END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.status = 'held' AND e.payee_type = 'team' AND e.payee_id = v_team)
         OR EXISTS (SELECT 1 FROM projects.stage_assignments sa WHERE sa.team_id = v_team) THEN

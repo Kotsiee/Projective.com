@@ -192,7 +192,7 @@ BEGIN
        AND p.status NOT IN ('completed', 'cancelled', 'archived')
      ORDER BY p.id LIMIT 1;
     IF v_project IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture — no business pipeline project owned by a member other than the business owner; run deno task db:reset';
+        RAISE EXCEPTION 'PROBE FAIL: fixture — no business pipeline project owned by a member other than the business owner; run npm run db:reset';
     END IF;
 
     IF v_currency <> 'USD' THEN

@@ -11,7 +11,7 @@
 --
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
 -- transaction. It refuses the shared dev database `postgres` unless `probe.allow_commit` is on (the
--- --disposable pass of `deno task test:probes`), and removes the rows it committed at the end. To run
+-- --disposable pass of `npm run test:probes`), and removes the rows it committed at the end. To run
 -- it alone against a disposable copy, as `supabase_admin` (dblink needs a superuser) with ACLs kept:
 --   docker exec supabase_db_Projective sh -c "psql -U postgres -c 'DROP DATABASE IF EXISTS sub_probe' \
 --     -c 'CREATE DATABASE sub_probe' && pg_dump -U supabase_admin -d postgres --no-owner \
@@ -48,7 +48,7 @@ SELECT ps.id AS stage, t.id AS ticket, t.current_assignee_id AS assignee
 DO $$
 BEGIN
     IF (SELECT count(*) FROM probe_fixture) <> 1 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a solo-assigned ticket in progress (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a solo-assigned ticket in progress (npm run db:reset)';
     END IF;
 END $$;
 

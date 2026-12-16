@@ -10,7 +10,7 @@
 --
 -- Both sessions must commit for the second to see the first, so the fixture and the races COMMIT:
 -- the file refuses to start without `-v disposable=1`. Run it only against a database about to be
--- reset, as `deno task test:probes:fresh` does:
+-- reset, as `npm run test:probes:fresh` does:
 --   docker exec -i supabase_db_Projective psql -U supabase_admin -d postgres -X -q -v disposable=1 \
 --     < supabase/probes/product_delivery_race.sql
 -- `supabase_admin`: only a superuser may open a passwordless dblink session. The buyers pay from

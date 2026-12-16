@@ -13,9 +13,6 @@ import { test } from "@projective/testing";
 
 test({
 	name: "MediaPipeline: jobs run in a Worker, in parallel, and a refusal names the input",
-	// Workers are torn down explicitly below; the sanitizers would otherwise flag the pool.
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		assert(workerUrl(), "the worker module must resolve from source");
 		const data = new Uint8ClampedArray(900 * 600 * 4).map((_, i) => [20, 120, 220, 255][i % 4]);
@@ -51,8 +48,6 @@ test({
 test({
 	name:
 		"MediaPipeline: a stills job decodes once and fits the whole original within each edge, never upscaling (T&S SN3)",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const data = new Uint8ClampedArray(1600 * 800 * 4).map((_, i) => [200, 40, 90, 255][i % 4]);
 		const png = new Uint8Array(
@@ -79,8 +74,6 @@ test({
 test({
 	name:
 		"MediaPipeline: past MAX_QUEUED waiting jobs, one more is refused at once as unavailable (SEC V5)",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const data = new Uint8ClampedArray(1600 * 1200 * 4).map((_, i) => [20, 120, 220, 255][i % 4]);
 		const png = new Uint8Array(

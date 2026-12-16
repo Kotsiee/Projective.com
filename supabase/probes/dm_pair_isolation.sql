@@ -44,7 +44,7 @@ BEGIN
             WHERE t.kind IN ('dm', 'service_inquiry'))
      ORDER BY l.id, i.id LIMIT 1;
     IF v_fx.listing IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: no seller with a published listing and a pending invitation to someone they share no thread with (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: no seller with a published listing and a pending invitation to someone they share no thread with (npm run db:reset)';
     END IF;
 
     SELECT u.user_id INTO v_a

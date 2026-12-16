@@ -320,9 +320,6 @@ const MAX_PAGES = 20;
 /** How many ids one `get_event_rooms` call takes (the function refuses more). */
 const ROOM_CHUNK = 500;
 
-/** Ticket statuses that are no longer anybody's deadline. */
-const DEADLINE_EXCLUDED_TICKETS = new Set(["cancelled", "reported_hidden"]);
-
 /** Call statuses that no longer occupy anybody's time. */
 const LIVE_CALL_STATUSES = ["proposed", "confirmed", "completed", "no_show"];
 
@@ -1367,7 +1364,7 @@ export async function readProjectCalendar(
 		}
 		for (const card of board.cards) {
 			if (stageId && card.stageId !== stageId) continue;
-			if (DEADLINE_EXCLUDED_TICKETS.has(card.status)) continue;
+			if (card.status === "cancelled") continue;
 			const due = ms(card.dueDate);
 			if (due === null) continue;
 			events.push({
@@ -1794,7 +1791,7 @@ export async function readPersonalCalendar(
 
 	const stageNames = new Map(stageRows.map((s) => [s.id, s.name ?? "Stage"]));
 	for (const ticket of ticketRows) {
-		if (DEADLINE_EXCLUDED_TICKETS.has(ticket.status)) continue;
+		if (ticket.status === "cancelled") continue;
 		const ref = projectRefs.get(ticket.project_id);
 		const due = ms(ticket.due_date);
 		if (!ref || due === null) continue;

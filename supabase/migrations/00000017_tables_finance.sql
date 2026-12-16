@@ -56,7 +56,7 @@ CREATE TABLE finance.transactions (
         -- debits: the voluntary spends, then the involuntary recoveries (team_distribution and
         -- fx_conversion also credit the other side)
         'escrow_hold', 'order_payment', 'invoice_payment', 'transfer_out', 'team_distribution', 'payout',
-        'fx_conversion', 'fx_spread', 'chargeback', 'refund', 'forfeit_refund',
+        'fx_conversion', 'fx_spread', 'promotion_spend', 'chargeback', 'refund', 'forfeit_refund',
         -- earned credits, through the pending window
         'escrow_release', 'escrow_release_vault_retention', 'fair_exit_release',
         'fair_exit_release_vault_retention', 'team_split', 'team_finder_fee', 'product_sale', 'product_royalty',
@@ -1433,6 +1433,11 @@ CREATE TABLE finance.order_lines (
     -- taken after the commission from what is left, floored, and credited pending to the client
     -- (`product_royalty`) beside the seller's credit, which is this much less. 0 on every other line.
     royalty_minor bigint NOT NULL DEFAULT 0 CHECK (royalty_minor >= 0),
+    -- The promoted click that led to this line: the buyer's last one on this listing within
+    -- promo_attribution_days (marketplace.fn_attributed_click; Decision #770). It is how a seller sees what
+    -- a promotion sold. Only a product bought after a click on a `sale_share` flight pays anything for it:
+    -- promo_sale_share_bp, which `platform_fee_bp` and `platform_fee_minor` record.
+    promotion_click_id uuid REFERENCES marketplace.promotion_events (id) ON DELETE SET NULL,
 
     -- What has gone back to the buyer for this line, and where the line stands (Decision #337, ruling
     -- M8; Decision #469; FBP DB19). Written only by finance.fn_record_order_line_refund, which every
@@ -1524,6 +1529,24 @@ CREATE TABLE finance.tax_calculations (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- What a `paid` promotion's clicks cost, one row per flight per settlement run (Decision #770): the clicks
+-- past their fraud hold, taken out of the flight's pot and debited from its wallet as `promotion_spend`
+-- (`ref_table` 'promotion_charges') by finance.fn_settle_promotions. Platform revenue
+-- (`promotion_revenue`), and the advertising service's own VAT base (finance.fee_taxes, source
+-- `promotion`). `shortfall_cents` is what a recovery had already taken from the pot, written off and never
+-- collected. Written only by that function; RLS on with no client policy; never changed or deleted.
+CREATE TABLE finance.promotion_charges (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    placement_id uuid NOT NULL REFERENCES marketplace.promoted_placements (id) ON DELETE RESTRICT,
+    wallet_id uuid NOT NULL REFERENCES finance.wallets (id) ON DELETE RESTRICT,
+    clicks integer NOT NULL CHECK (clicks > 0),
+    amount_cents bigint NOT NULL CHECK (amount_cents >= 0),
+    shortfall_cents bigint NOT NULL DEFAULT 0 CHECK (shortfall_cents >= 0),
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    charged_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_promotion_charges_something CHECK (amount_cents > 0 OR shortfall_cents > 0)
+);
+
 -- The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). The
 -- stage commission (an escrow's `platform_fee_cents`, kept by transferring less) and a product
 -- line's commission (`finance.order_lines.platform_fee_minor`) are supplies Projective itself makes, and
@@ -1546,10 +1569,11 @@ CREATE TABLE finance.fee_taxes (
     kind text NOT NULL CHECK (kind IN ('charge', 'reversal')),
     -- A reversal's charge.
     charge_id uuid REFERENCES finance.fee_taxes (id) ON DELETE RESTRICT,
-    source text NOT NULL CHECK (source IN ('escrow', 'order_line')),
+    source text NOT NULL CHECK (source IN ('escrow', 'order_line', 'promotion')),
     escrow_id uuid REFERENCES finance.escrows (id) ON DELETE RESTRICT,
     order_line_id uuid REFERENCES finance.order_lines (id) ON DELETE RESTRICT,
-    -- Who the fee is charged to: the payee (a person, or a team) or the product's seller.
+    promotion_charge_id uuid REFERENCES finance.promotion_charges (id) ON DELETE RESTRICT,
+    -- Who the fee is charged to: the payee (a person, or a team), or the product's or promotion's seller.
     customer_kind text NOT NULL CHECK (customer_kind IN ('person', 'team')),
     customer_id uuid NOT NULL,
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
@@ -1577,6 +1601,7 @@ CREATE TABLE finance.fee_taxes (
     CONSTRAINT ck_fee_taxes_source CHECK (
         (source = 'escrow') = (escrow_id IS NOT NULL)
         AND (source = 'order_line') = (order_line_id IS NOT NULL)
+        AND (source = 'promotion') = (promotion_charge_id IS NOT NULL)
     ),
     CONSTRAINT ck_fee_taxes_reversal CHECK ((kind = 'reversal') = (charge_id IS NOT NULL)),
     CONSTRAINT ck_fee_taxes_tax CHECK (
@@ -1801,6 +1826,10 @@ CREATE TABLE projects.fair_exit_windows (
     opened_by uuid REFERENCES auth.users (id) ON DELETE RESTRICT,
     opened_at timestamptz NOT NULL DEFAULT now(),
     ends_at timestamptz NOT NULL,
+    -- The work was overdue with nothing sent when the exit ended it (projects.fn_ticket_overdue, Decision
+    -- #767), stamped then because the ticket may be re-dated for its next holder. The Reliability Index
+    -- counts it as work dropped, unless the window went to a dispute. It moves no money.
+    past_due boolean NOT NULL DEFAULT false,
     status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'contested', 'settled')),
     dispute_id uuid REFERENCES finance.disputes (id) ON DELETE RESTRICT,
     contested_at timestamptz,
@@ -2470,6 +2499,7 @@ CREATE TABLE finance.journal_accounts (
         ('pending_liability', 'liability'),
         ('tax_payable', 'liability'),
         ('fee_revenue', 'revenue'),
+        ('promotion_revenue', 'revenue'),
         ('fx_spread_revenue', 'revenue'),
         ('subscription_revenue', 'revenue'),
         ('stripe_fees', 'expense'),

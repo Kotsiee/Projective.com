@@ -13,7 +13,8 @@
 --
 -- The inputs and their definitions are org.fn_refresh_delivery_inputs' (00001030): stages completed,
 -- completion, on-time delivery (the first sent submission against the ticket's deadline, else its
--- stage's), estimate accuracy, load resilience, disputes, W_i reliability, tenure and active penalties.
+-- stage's), estimate accuracy, load resilience, disputes, tenure and active penalties, and the delivery
+-- forecast search reads (busy_until, delivery_pace, delivery_ratio; Decision #769).
 -- The review input is org.fn_refresh_standing_reviews' (Decision #489), which also recomputes.
 --
 -- A subject with no delivery history scores 0 on every record-based input, and its efficiency terms

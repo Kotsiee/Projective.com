@@ -18,11 +18,11 @@
 --   5. A failure is not silent: a round whose close raises is logged (WARNING + ops.log_entries,
 --      `settle_failed`), the run settles the others, and the next run settles it.
 --   6. Only the service role (and pg_cron) may run it; the registry runs it at :11/:26/:41/:56 under
---      the name the dormant 00005060 row waits for, and ops.run_job (what `deno task cron:run`
+--      the name the dormant 00005060 row waits for, and ops.run_job (what `npm run cron:run`
 --      calls) finds nothing left.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
---   deno task test:probes settle_votes
+--   npm run test:probes settle_votes
 --
 -- A clean run prints only PASS notices (and the WARNING section 5 provokes); any failure raises
 -- `PROBE FAIL …` and aborts. Fixtures are built on seeded people; no ids are hard-coded. The seed's
@@ -478,7 +478,7 @@ BEGIN
         'pg_cron runs scheduling-settle-votes');
 END $$;
 
--- The by-hand path, `deno task cron:run scheduling-settle-votes`, is the registry's own runner as the
+-- The by-hand path, `npm run cron:run scheduling-settle-votes`, is the registry's own runner as the
 -- service role. On the swept database it finds nothing and tells nobody.
 SET LOCAL ROLE service_role;
 DO $$

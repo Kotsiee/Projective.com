@@ -44,7 +44,7 @@ BEGIN
     SELECT id INTO v_block FROM marketplace.service_blueprints
      WHERE delivery_model = 'session' AND is_published AND session_count > 1 ORDER BY id LIMIT 1;
     IF v_one IS NULL OR v_block IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published single-session and a set-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published single-session and a set-session listing (npm run db:reset)';
     END IF;
     -- Pinned so the arithmetic below is legible whatever the seed says.
     UPDATE marketplace.service_blueprints SET session_price_cents = 18000, session_minutes = 60, currency = 'USD'

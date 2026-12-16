@@ -12,14 +12,14 @@
 --      run changes nothing.
 --   4. Only the service role (and pg_cron) may run the sweep; the job registry runs it every 15
 --      minutes under the name the dormant 00005060 row waits for, and a by-hand run through
---      ops.run_job (what `deno task cron:run` calls) finds nothing left.
+--      ops.run_job (what `npm run cron:run` calls) finds nothing left.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/discovery_call_expiry.sql
 --
 -- A clean run prints only PASS notices; any failure raises `FAIL …` and aborts (non-zero exit under
--- ON_ERROR_STOP). Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- ON_ERROR_STOP). Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- `now()` is the transaction's start in every statement here, so the sweep's clock does not move
 -- between its runs.
 -- =============================================================================================
@@ -370,7 +370,7 @@ BEGIN
     RAISE NOTICE 'PASS only the service role may run the sweep, and pg_cron runs it at :01/:16/:31/:46';
 END $$;
 
--- The by-hand path, `deno task cron:run scheduling-expire-discovery-calls`, is the registry's own
+-- The by-hand path, `npm run cron:run scheduling-expire-discovery-calls`, is the registry's own
 -- runner as the service role. On the swept database it finds nothing and tells nobody.
 SET LOCAL ROLE service_role;
 DO $$

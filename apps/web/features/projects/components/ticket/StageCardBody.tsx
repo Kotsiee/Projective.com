@@ -1,23 +1,16 @@
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import {
-	type BoardStageRef,
-	LOCKED_INTENSITY_HINT,
-	stageIntensityLocked,
-	TICKET_INTENSITY_LABEL,
-	type TicketIntensity,
-} from "../../types/projects-types.ts";
+import type { BoardStageRef } from "../../types/projects-types.ts";
 import type { TicketStageView } from "../../core/ticket-view.ts";
 import { formatDueDate, isOverdue, readerPriceLabel } from "../../core/ticket-model.ts";
 import { UserAvatarStack } from "@web/components/UserAvatar.tsx";
 
 /**
  * StageCardBody — what a stage card says, laid out like `TicketCard`: the name on top, then one Meta
- * line (step · intensity · due, middot-separated, never pills) with the price at its end. It is the
- * card's non-interactive content and the drag ghost's, so nothing here takes focus: each tooltip
- * trigger carries its sentence as an `aria-label` and reaches assistive tech through the card's
- * description.
+ * line (step · due, middot-separated, never pills) with the price at its end. It is the card's non-interactive
+ * content and the drag ghost's, so nothing here takes focus: each tooltip trigger carries its sentence
+ * as an `aria-label` and reaches assistive tech through the card's description.
  *
  * @module
  */
@@ -26,20 +19,18 @@ const RUNNING_NOTE = "This stage is already running — work added here starts i
 const REMOVED_NOTE =
 	"This stage has been removed from the engagement. The ticket keeps the price it was agreed at.";
 
-const dot = <span class="tkc-stage__dot" aria-hidden="true">·</span>;
-
-function Intensity(
-	props: { stage: BoardStageRef | null; intensity: TicketIntensity },
-): JSX.Element {
-	const label = `${TICKET_INTENSITY_LABEL[props.intensity]} intensity`;
-	if (!stageIntensityLocked(props.stage)) return <span>{label}</span>;
+/** The Meta line: facts in order, a middot between each; nothing at all without one. */
+function Meta(props: { facts: JSX.Element[] }): JSX.Element | null {
+	if (props.facts.length === 0) return null;
 	return (
-		<Tooltip content={LOCKED_INTENSITY_HINT}>
-			<span class="tkc-stage__fixed" aria-label={`${label}, fixed by the service provider`}>
-				<Icon name="lock" size="2xs" />
-				{label}
-			</span>
-		</Tooltip>
+		<p class="tkc-stage__meta">
+			{props.facts.map((fact, i) => (
+				<Fragment key={fact.key}>
+					{i > 0 ? <span class="tkc-stage__dot" aria-hidden="true">·</span> : null}
+					{fact}
+				</Fragment>
+			))}
+		</p>
 	);
 }
 
@@ -76,12 +67,25 @@ export interface IncludedStageBodyProps {
 
 /** A stage the ticket runs through. */
 export function IncludedStageBody(props: IncludedStageBodyProps): JSX.Element {
-	const { ref, stage, costCents, workload, band } = props.item;
+	const { ref, stage, costCents, band } = props.item;
 	const dueLabel = formatDueDate(ref.dueAt ?? null);
 	const note = props.lock ?? (stage?.locked ? RUNNING_NOTE : null);
-	const capacity = `${TICKET_INTENSITY_LABEL[ref.intensity]} intensity · ${
-		workload.toFixed(2).replace(/\.00$/, "")
-	} units of a freelancer's capacity`;
+	const facts: JSX.Element[] = [];
+	if (props.showStep) facts.push(<span key="step">Step {band + 1}</span>);
+	if (dueLabel) {
+		facts.push(
+			<span key="due" data-overdue={isOverdue(ref.dueAt ?? null) ? "true" : undefined}>
+				Due {dueLabel}
+			</span>,
+		);
+	}
+	if (!stage) {
+		facts.push(
+			<Tooltip key="gone" content={REMOVED_NOTE}>
+				<span class="tkc-stage__gone" aria-label={REMOVED_NOTE}>Removed from the project</span>
+			</Tooltip>,
+		);
+	}
 
 	return (
 		<>
@@ -90,37 +94,7 @@ export function IncludedStageBody(props: IncludedStageBodyProps): JSX.Element {
 				{note ? <Lock reason={note} /> : null}
 			</div>
 			<div class="tkc-stage__foot">
-				<p class="tkc-stage__meta">
-					{props.showStep
-						? (
-							<>
-								<span>Step {band + 1}</span>
-								{dot}
-							</>
-						)
-						: null}
-					<Intensity stage={stage} intensity={ref.intensity} />
-					{dueLabel
-						? (
-							<>
-								{dot}
-								<span data-overdue={isOverdue(ref.dueAt ?? null) ? "true" : undefined}>
-									Due {dueLabel}
-								</span>
-							</>
-						)
-						: null}
-					{stage ? null : (
-						<>
-							{dot}
-							<Tooltip content={REMOVED_NOTE}>
-								<span class="tkc-stage__gone" aria-label={REMOVED_NOTE}>
-									Removed from the project
-								</span>
-							</Tooltip>
-						</>
-					)}
-				</p>
+				<Meta facts={facts} />
 				<div class="tkc-stage__end">
 					{stage
 						? (
@@ -136,9 +110,7 @@ export function IncludedStageBody(props: IncludedStageBodyProps): JSX.Element {
 							/>
 						)
 						: null}
-					<Tooltip content={capacity}>
-						<Cost cents={costCents} currency={props.currency} payer={props.payer} />
-					</Tooltip>
+					<Cost cents={costCents} currency={props.currency} payer={props.payer} />
 				</div>
 			</div>
 		</>
@@ -147,9 +119,6 @@ export function IncludedStageBody(props: IncludedStageBodyProps): JSX.Element {
 
 export interface AvailableStageBodyProps {
 	stage: BoardStageRef;
-	/** The intensity it would join the ticket at, and what it would add at it. */
-	intensity: TicketIntensity;
-	costCents: number | null;
 	currency: string;
 	/** Whether the reader pays for the stage, so its price carries the service fee. */
 	payer: boolean;
@@ -163,13 +132,9 @@ export function AvailableStageBody(props: AvailableStageBodyProps): JSX.Element 
 				<h4 class="tkc-stage__name">{props.stage.name}</h4>
 			</div>
 			<div class="tkc-stage__foot">
-				<p class="tkc-stage__meta">
-					<span>Not in this ticket</span>
-					{dot}
-					<Intensity stage={props.stage} intensity={props.intensity} />
-				</p>
+				<Meta facts={[<span key="out">Not in this ticket</span>]} />
 				<div class="tkc-stage__end">
-					<Cost cents={props.costCents} currency={props.currency} payer={props.payer} />
+					<Cost cents={props.stage.unitPriceCents} currency={props.currency} payer={props.payer} />
 				</div>
 			</div>
 		</>

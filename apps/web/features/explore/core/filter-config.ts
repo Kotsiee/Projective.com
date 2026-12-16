@@ -98,17 +98,19 @@ const MODEL_OPTIONS: FacetOption[] = Object.entries(MODEL_LABELS)
 	.map(([value, label]) => ({ value, label }));
 
 /**
- * The delivery-time track. Non-linear on purpose — a reader thinks in "this week / this month", not
- * in a count of days — and the `value` is the number of days the backend compares a listing's
- * delivery against (`query.ts` `deliveryDays`). The last stop is the loosest, and therefore the default.
+ * When the client needs the work, in days from now. Non-linear on purpose: a reader thinks in "this week /
+ * this month", not in a count of days. The discovery service compares each `value` with a seller's likely
+ * delivery (`deadlineLens`), which moves late results down and hides none. The last stop names no date, so
+ * it is the default and leaves the URL alone.
  */
-export const DELIVERY_MILESTONES = [
-	{ value: 1, label: "Same day" },
-	{ value: 3, label: "1–3 days" },
+export const NEEDED_WITHIN_MILESTONES = [
+	{ value: 1, label: "1 day" },
+	{ value: 2, label: "2 days" },
+	{ value: 3, label: "3 days" },
 	{ value: 7, label: "1 week" },
 	{ value: 14, label: "2 weeks" },
 	{ value: 30, label: "1 month" },
-	{ value: 90, label: "3 months" },
+	{ value: 365, label: "Any time" },
 ] as const;
 
 /**
@@ -142,6 +144,15 @@ const RATING: FacetInput = {
 	control: "rating",
 };
 
+/** When the client needs the work, on every scope whose results deliver to a date (Decision #769). */
+const NEEDED_WITHIN: FacetInput = {
+	id: "delivery",
+	label: "Needed within",
+	hint: "How soon you need the work",
+	control: "milestones",
+	milestones: [...NEEDED_WITHIN_MILESTONES],
+};
+
 const BASE: FacetInput[] = [
 	RATING,
 	{
@@ -160,7 +171,7 @@ const BASE: FacetInput[] = [
  * development, rather than at the first render of the category it belongs to.
  *
  * **One order rule, every scope:** what the scope IS about (its vocabulary — delivery model, category,
- * skills, stage, topic) → what it COSTS (a money range) → other measures (delivery time, team size,
+ * skills, stage, topic) → what it COSTS (a money range) → other measures (when it is needed, team size,
  * read time) → the shared reputation pair, Rating then Trust. The list is static per scope, so the
  * sidebar reads the same whether the search found forty results or none; `filter-config.test.ts`
  * pins each scope's order.
@@ -170,7 +181,7 @@ const BASE: FacetInput[] = [
  * a `checkbox` list.
  */
 const STATIC: Record<ExploreCategory, FacetInput[]> = {
-	all: BASE,
+	all: [NEEDED_WITHIN, ...BASE],
 	users: [
 		{ id: "skill", label: "Skills", control: "multiselect", options: SKILL_OPTIONS },
 		...BASE,
@@ -180,10 +191,12 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 		// Projective carries no hourly rate on a profile (PRODUCT_SPEC): the figure is the seller's
 		// lowest published service price, the same floor the card prints.
 		moneyRange("price", "Starting price", 500, 10, "Lowest published service price"),
+		NEEDED_WITHIN,
 		...BASE,
 	],
 	teams: [
 		{ id: "skill", label: "Disciplines", control: "multiselect", options: SKILL_OPTIONS },
+		NEEDED_WITHIN,
 		{ id: "members", label: "Team size", control: "range", min: 1, max: 40, step: 1 },
 		...BASE,
 	],
@@ -219,13 +232,7 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 			],
 		},
 		moneyRange("price", "Price", 12000, 100),
-		{
-			id: "delivery",
-			label: "Delivery time",
-			hint: "Delivered within",
-			control: "milestones",
-			milestones: [...DELIVERY_MILESTONES],
-		},
+		NEEDED_WITHIN,
 		...BASE,
 	],
 	projects: [

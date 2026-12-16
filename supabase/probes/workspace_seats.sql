@@ -80,7 +80,7 @@ BEGIN
     SELECT b.owner_user_id, b.slug INTO v_business_owner, v_business_slug
       FROM org.business_profiles b WHERE b.status = 'active' ORDER BY b.slug LIMIT 1;
     IF v_team IS NULL OR v_member IS NULL OR v_business_owner IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business owner %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, business owner %) — npm run db:reset',
             v_team, v_member, v_business_owner;
     END IF;
     INSERT INTO probe_ids VALUES

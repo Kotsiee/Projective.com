@@ -139,6 +139,152 @@
 }
 
 /*
+ * The Reliability Index (Decision #767): the ring, its percentage and its name are one quiet button under
+ * the facts; a press opens the breakdown. The arc and the bars are never transitioned: they encode the
+ * figure, and a frozen animation clock would leave a full score reading as empty (Decision #60).
+ */
+.home-reliability {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-block-size: var(--fld-h-md);
+	padding: 0 var(--space-3) 0 var(--space-2);
+	border-radius: var(--radius-full);
+	border-style: none;
+	background: transparent;
+	color: var(--text-secondary);
+	font-family: inherit;
+	font-size: var(--text-sm);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-press) var(--ease-standard);
+}
+
+.home-reliability:hover,
+.home-reliability[aria-expanded="true"] {
+	background: var(--surface-2);
+}
+
+.home-reliability:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+.home-reliability .ui-progress-ring__arc,
+.home-reliability-pop .ui-progressbar__track::before {
+	transition: none;
+}
+
+/* The shared ring's `--surface-2` track vanishes on the button's own hover tone. */
+.home-reliability .ui-progress-ring__track {
+	stroke: var(--track-recessed);
+}
+
+.home-reliability__figure {
+	color: var(--on-surface);
+	font-weight: var(--fw-semibold);
+	font-variant-numeric: tabular-nums;
+}
+
+.home-reliability-pop .ui-popover__content {
+	inline-size: min(22rem, calc(100vw - var(--space-8)));
+	max-block-size: min(40rem, calc(100vh - var(--space-8)));
+	padding: var(--space-4);
+	text-align: start;
+}
+
+.home-reliability-pop__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.home-reliability-pop__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.home-reliability-pop__title,
+.home-reliability-pop__note {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-normal);
+}
+
+.home-reliability-pop__score {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-2xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	font-variant-numeric: tabular-nums;
+}
+
+.home-reliability-pop__terms {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.home-reliability-pop__term {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.home-reliability-pop__term-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+}
+
+.home-reliability-pop__term-score {
+	font-variant-numeric: tabular-nums;
+}
+
+.home-reliability-pop__help {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: var(--space-1);
+	color: var(--primary-ink);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	text-decoration: none;
+}
+
+.home-reliability-pop__help:hover {
+	text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.home-reliability {
+		transition: none;
+	}
+
+	.home-reliability:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .home-reliability {
+	transition: none;
+}
+
+:root[data-motion="reduced"] .home-reliability:active {
+	transform: none;
+}
+
+/*
  * The top bar (Decision #718): the status at the far inline start, the switcher pill true-centred, the
  * kebab flush to the inline end. Three columns with equal outer tracks, so the pill centres on the
  * page, not on what is left beside the status or the kebab. The island draws the centre and end cells

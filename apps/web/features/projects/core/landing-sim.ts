@@ -8,7 +8,7 @@ import { ProjectAccess, ProjectStatus } from "@projective/types/projects";
  * cookie instead, and `resolveProjectAccess` honours it only under `IS_DEV` — the same shape as the
  * `pj.currency` cookie the server already reads to paint the first byte.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`. Applying it, and
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test. Applying it, and
  * deciding whether it may apply at all, is the caller's job.
  */
 

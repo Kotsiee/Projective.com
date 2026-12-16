@@ -93,7 +93,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM finance.pending_releases r WHERE r.escrow_id = e.id)
      ORDER BY e.id LIMIT 1;
     IF v_e.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a held freelancer ticket escrow (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a held freelancer ticket escrow (run npm run db:reset)';
     END IF;
     SELECT u.user_id INTO v_stranger FROM org.users_public u
      WHERE u.user_id <> v_e.payee_id AND NOT EXISTS (SELECT 1 FROM ops.admin_users a WHERE a.user_id = u.user_id)

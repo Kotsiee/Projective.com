@@ -39,7 +39,6 @@ import { actorFrom, canReadLive, type ReadActor, tenantOf } from "../read-actor.
 import { freelancerUnlockFailure } from "./freelancer-unlock.ts";
 import { fetchSetupProgress, SetupProgressReadError } from "./setup-progress.ts";
 import { DiscoveryScoreBackendService } from "../explore/DiscoveryScoreBackendService.ts";
-import { ProjectWorkloadService } from "../projects/ProjectWorkloadService.ts";
 import { type DiscoveryScoreSummary, discoveryScoreSummaryOf } from "@projective/types/explore";
 import { chromeCache, chromeVersionTag, touchChrome } from "./chrome-cache.ts";
 
@@ -218,19 +217,6 @@ async function actingDiscoveryScore(
 	const score = res.ok ? res.data?.score ?? null : null;
 	return score ? discoveryScoreSummaryOf(score) : null;
 }
-
-/**
- * The person's held Workload Intensity against their soft cap, for the presence pip's `Busy`
- * (Decision #680 ruling (B)); `null` when it cannot be read — the pip then reads from hours alone.
- */
-async function heldWorkload(actor: ReadActor): Promise<{ current: number; cap: number } | null> {
-	try {
-		const res = await ProjectWorkloadService.mine(actor);
-		return res.ok && res.data ? { current: res.data.current, cap: res.data.cap } : null;
-	} catch {
-		return null;
-	}
-}
 // #endregion
 
 // #region Account chrome
@@ -367,7 +353,7 @@ export class UserBackendService {
 
 	/**
 	 * The chrome entry for a signed-in session ({@link chrome}): through the chrome cache when the
-	 * session is verified, live and KV answers its version in time; otherwise read and not stored.
+	 * session is verified, live and the store answers its version in time; otherwise read and not stored.
 	 */
 	private static async chromeEntry(input: ChromeSession): Promise<ChromeEntry> {
 		const { context } = input;
@@ -443,11 +429,10 @@ export class UserBackendService {
 			const handle = await UserBackendService.personHandle(context, actor.accessToken);
 			if (!handle) return null;
 
-			const [profile, progress, discovery, workload] = await Promise.all([
+			const [profile, progress, discovery] = await Promise.all([
 				fetchProfileView(handle, actor),
 				UserBackendService.getSetupProgress(actor),
 				actingDiscoveryScore(context, actor),
-				heldWorkload(actor),
 			]);
 			if (!profile || !progress.ok || !progress.data) return null;
 
@@ -464,8 +449,6 @@ export class UserBackendService {
 				discovery: context.contextType === "personal" && profile.kind !== "freelancer"
 					? null
 					: discovery,
-				// Only a seller holds tickets; a buyer's presence reads from the hours alone.
-				workload: profile.kind === "freelancer" ? workload : null,
 				// The owner's own status document (Decision #701): what they set, the switch, the calendar.
 				presence: profile.presence ?? null,
 			};

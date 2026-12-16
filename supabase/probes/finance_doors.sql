@@ -20,7 +20,7 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/finance_doors.sql
 --
--- Fixtures come from the seed (deno task db:reset) or are inserted as postgres; each section sits
+-- Fixtures come from the seed (npm run db:reset) or are inserted as postgres; each section sits
 -- between a SAVEPOINT and a ROLLBACK TO. A clean run prints only `ok` notices.
 -- =============================================================================================
 \set ON_ERROR_STOP on
@@ -94,7 +94,7 @@ BEGIN
      WHERE w.owner_type = 'user' AND NOT org.fn_is_minor(w.owner_id)
      ORDER BY w.id LIMIT 1;
     IF v_uw.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: no seeded adult user wallet (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: no seeded adult user wallet (run npm run db:reset)';
     END IF;
     PERFORM pg_catalog.set_config('probe.user', v_uw.owner_id::text, true);
     PERFORM pg_catalog.set_config('probe.uwallet', v_uw.id::text, true);

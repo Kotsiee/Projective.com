@@ -10,7 +10,6 @@ import { FileItemSchema } from "./files.ts";
 import { LegalCommitStampSchema } from "../legal/acceptance.ts";
 import { SubmissionTreeNodeSchema } from "./submissions.ts";
 import { StageDisplaySchema } from "./stage-status.ts";
-import { BoardWorkloadReportSchema } from "./workload.ts";
 import {
 	isWorkLockedStatus,
 	isWorkStatus,
@@ -32,8 +31,8 @@ import { MAX_TICKET_ATTACHMENTS, TicketAttachmentSchema } from "./ticket-files.t
  *
  * Board columns map 1:1 to the canonical `ticket_status` enum (root CLAUDE.md §5 · PRODUCT_MANAGEMENT
  * §5.2 — no bespoke statuses). The product board labels `backlog` as **New** and `todo` as **Ready**,
- * folds `claimed` into the **In Progress** column, and treats `cancelled`/`reported_hidden` as card
- * OVERLAYS, never columns (see the {@link TicketStatus} vs {@link TicketColumnStatus} split, and root
+ * folds `claimed` into the **In Progress** column, and treats `cancelled` as a card
+ * OVERLAY, never a column (see the {@link TicketStatus} vs {@link TicketColumnStatus} split, and root
  * CLAUDE.md §8 Decision #35 for the display-label reconciliation).
  *
  * Like the sibling projects reads this is a READ projection, not a table row — the fat
@@ -54,14 +53,13 @@ export const TicketStatus = z.enum([
 	"in_review",
 	"completed",
 	"cancelled",
-	"reported_hidden",
 ]);
 export type TicketStatus = z.infer<typeof TicketStatus>;
 
 /**
  * The FIVE board columns a stage-level Tasks board renders — the `ticket_status` values that are lanes
  * (0121_kanban_sync.sql mapping: New=backlog · Ready=todo · In Progress=in_progress[+claimed] · Review=
- * in_review · Completed=completed). `cancelled` and `reported_hidden` are card overlays, not columns.
+ * in_review · Completed=completed). `cancelled` is a card overlay, not a column.
  */
 export const TicketColumnStatus = z.enum([
 	"backlog",
@@ -83,8 +81,7 @@ export const TICKET_STATUS_COLUMNS: readonly TicketColumnStatus[] = [
 
 /**
  * Map any `ticket_status` to the board column it belongs in: `claimed` folds into **In Progress**, and
- * the non-column states (`cancelled`/`reported_hidden`) surface in the **New** (backlog) column as an
- * overlay. Pure — shared by the backend fixtures and the feature model (single source of truth).
+ * `cancelled`, which has no column, surfaces in the **New** (backlog) column as an overlay. Pure — shared by the backend fixtures and the feature model (single source of truth).
  */
 export function ticketColumnStatus(status: TicketStatus): TicketColumnStatus {
 	switch (status) {
@@ -98,7 +95,7 @@ export function ticketColumnStatus(status: TicketStatus): TicketColumnStatus {
 		case "completed":
 			return "completed";
 		default:
-			return "backlog"; // backlog · cancelled · reported_hidden
+			return "backlog"; // backlog · cancelled
 	}
 }
 
@@ -107,122 +104,7 @@ export const TicketPriority = z.enum(["low", "normal", "high", "urgent"]);
 export type TicketPriority = z.infer<typeof TicketPriority>;
 // #endregion
 
-// #region Workload intensity (the Architect's Override)
-/**
- * A ticket's **intensity** in one stage (PRODUCT_SPEC §The Weighting Engine): one choice, read on two
- * separate axes. Its **capacity** draw is the Difficulty Multiplier ({@link WORKLOAD_MULTIPLIER}) —
- * $W_{ticket} = \text{DifficultyMultiplier}$, the CREATE category playing no part (Decision #338,
- * ruling P4). Its **price** is the stage's tier price ({@link stageCostCents}): the Standard rate
- * scaled by {@link INTENSITY_PRICE_MULTIPLIER}, or the seller's own tier price. The client picks it per
- * stage, unless the stage came from a service sold at one fixed intensity
- * ({@link BoardStageRef.intensityLocked}).
- */
-export const TicketIntensity = z.enum(["low", "standard", "high"]);
-export type TicketIntensity = z.infer<typeof TicketIntensity>;
-
-/**
- * The capacity multipliers — the $W_i$ one ticket draws in a stage at each intensity, verbatim from
- * PRODUCT_SPEC §The Architect's Override. What the caps are summed on; never a price.
- */
-export const WORKLOAD_MULTIPLIER: Record<TicketIntensity, number> = {
-	low: 0.5,
-	standard: 1,
-	high: 2,
-};
-
-/**
- * The price multipliers — what one ticket costs at each intensity, as a share of the stage's
- * Standard rate (PRODUCT_SPEC §The Weighting Engine, Intensity pricing). A seller selling tiered
- * intensity may set their own Low and High prices instead ({@link BoardStageRef.lowPriceCents}).
- * Mirrored in SQL by `projects.fn_intensity_price_multiplier`.
- */
-export const INTENSITY_PRICE_MULTIPLIER: Record<TicketIntensity, number> = {
-	low: 0.75,
-	standard: 1,
-	high: 1.5,
-};
-
-/** Human labels for the three multipliers. */
-export const TICKET_INTENSITY_LABEL: Record<TicketIntensity, string> = {
-	low: "Low",
-	standard: "Standard",
-	high: "High",
-};
-
-/**
- * A one-line explanation of what picking this multiplier commits the client to — shown beside the
- * control, because the choice moves both the freelancer's capacity ledger and the ticket's price.
- */
-export const TICKET_INTENSITY_HINT: Record<TicketIntensity, string> = {
-	low: "A lighter pass: half a standard unit of a freelancer's capacity, at the stage's Low price.",
-	standard: "The stage's normal unit of work and capacity, at its Standard price.",
-	high: "Demanding work: two units of a freelancer's capacity, at the stage's High price.",
-};
-
-/** Why an intensity and its price read as text: the seller sells this stage at one fixed intensity. */
-export const LOCKED_INTENSITY_HINT =
-	"Fixed by the service provider: this stage is sold at one intensity and price, so a ticket cannot change either.";
-
-/**
- * The $W_i$ a ticket consumes in one stage — the figure the capacity caps are summed on. The Difficulty
- * Multiplier alone (Decision #338, ruling P4): the stage's CREATE category is a label and weighs nothing.
- */
-export function workloadIntensity(intensity: TicketIntensity): number {
-	return WORKLOAD_MULTIPLIER[intensity];
-}
-
-/** The seller's pricing terms for one stage, as {@link stageCostCents} reads them. */
-export interface StageTierTerms {
-	/** The stage is sold at one fixed intensity and price ({@link BoardStageRef.intensityLocked}). */
-	intensityLocked?: boolean;
-	lowPriceCents?: number | null;
-	highPriceCents?: number | null;
-}
-
-/**
- * What one stage of a ticket costs at an intensity, in minor units — the ONE price rule, mirrored in
- * SQL by `projects.fn_ticket_stage_price` so the composer quotes what an escrow holds, and pinned to it
- * by `stage-own-price.test.ts`. `unitPriceCents` is the STAGE's rate: every stage holds escrow at its
- * own price, and a ticket carries no price of its own (Decision #338 ruling P6; Decision #598).
- *
- *  - A **locked** stage costs its rate exactly: the seller sold it at one intensity and price.
- *  - Otherwise the seller's own Low / High price wins where set, and the rate (the Standard price)
- *    scaled by {@link INTENSITY_PRICE_MULTIPLIER} answers the rest.
- *
- * `null` (a stage that has not priced its tickets) is never 0 — an unknown price and a free stage are
- * different facts and the footer must not conflate them.
- */
-export function stageCostCents(
-	unitPriceCents: number | null,
-	intensity: TicketIntensity,
-	terms?: StageTierTerms | null,
-): number | null {
-	if (terms?.intensityLocked === true) return unitPriceCents;
-	if (intensity === "low" && typeof terms?.lowPriceCents === "number") return terms.lowPriceCents;
-	if (intensity === "high" && typeof terms?.highPriceCents === "number") return terms.highPriceCents;
-	if (unitPriceCents === null) return null;
-	return Math.round(unitPriceCents * INTENSITY_PRICE_MULTIPLIER[intensity]);
-}
-
-/**
- * A Pipeline listing's per-ticket price range in minor units, as each ticket is charged: its Low and
- * High prices ({@link stageCostCents} on the Standard price, so `round(standard × 0.75)` and
- * `round(standard × 1.5)`, what `projects.fn_ticket_stage_price` holds in escrow) when it sells
- * tiered intensity, else its one Standard price at both ends. The ONE pipeline range (Decision #338,
- * ruling P5 (e)): the editor's hint, the console row, the explore card and the `/view` lane all read
- * it, so none of them quotes a figure the escrow will not hold.
- */
-export function pipelineRange(
-	standardMinor: number,
-	tiered: boolean,
-): { low: number; high: number } {
-	if (!tiered) return { low: standardMinor, high: standardMinor };
-	return {
-		low: stageCostCents(standardMinor, "low") ?? standardMinor,
-		high: stageCostCents(standardMinor, "high") ?? standardMinor,
-	};
-}
-
+// #region Ticket money
 /**
  * Format minor units in the engagement's currency (`£1,240`, `$99.50` when the minor part is
  * significant). The currency is required: a defaulted one printed every GBP ticket in dollars.
@@ -275,7 +157,6 @@ export const TicketHistoryKind = z.enum([
 	"edited",
 	"attachment",
 	"submission",
-	"intensity",
 	"priority",
 	"due",
 	/** An automatic funding act — auto-fund queued, held, basketed or sent for approval (PRODUCT_SPEC §Escrow, Wallets & Finance #4). */
@@ -291,7 +172,7 @@ export const TicketHistoryEntrySchema = z.object({
 	kind: TicketHistoryKind,
 	/** Who acted; `null` for a system transition. */
 	actor: ProjectPartySchema.nullable(),
-	/** The headline — "Moved to Review", "Raised intensity to High". */
+	/** The headline — "Moved to Review", "Assigned to Maris". */
 	summary: z.string().min(1).max(200),
 	/** Optional supporting line (the diff, the reason). */
 	detail: z.string().max(400).nullable(),
@@ -330,7 +211,7 @@ export type TicketSubmissionFiles = z.infer<typeof TicketSubmissionFilesSchema>;
  * actually performs (PRODUCT_SPEC §Escrow Lifecycle · `finance.escrows`/`transactions`), not a
  * presentation vocabulary: `hold` when a claim locks the client's funds, `release` when an accepted
  * submission pays the freelancer, `fee` the platform's commission on it, `refund` a returned hold, and
- * `adjustment` an intensity or scope change that re-prices an existing hold.
+ * `adjustment` a scope change that re-prices an existing hold.
  */
 export const TicketPaymentKind = z.enum(["hold", "release", "fee", "refund", "adjustment"]);
 export type TicketPaymentKind = z.infer<typeof TicketPaymentKind>;
@@ -435,31 +316,18 @@ export function ticketWorkLocked(card: { claimed: boolean; status: TicketStatus 
 
 /**
  * Whether a ticket's terms are frozen to both parties (Decision #291): once somebody holds it, its
- * content, price, stages and workload stay as the client set them. Mirrors
+ * content, price and stages stay as the client set them. Mirrors
  * `projects.fn_ticket_immutability_guard`, which refuses the same edits on the live path.
  */
 export function ticketTermsLocked(card: { claimed: boolean }): boolean {
 	return card.claimed;
 }
 
-/**
- * The ticket statuses a person HOLDS, whose `workload_intensity` counts against their caps
- * (`projects.check_ticket_capacity`). `reported_hidden` is held: a suspended ticket keeps its payee
- * and escrow, so filing a workload report never frees capacity (DL W7).
- */
-export const HELD_TICKET_STATUSES: ReadonlySet<TicketStatus> = new Set([
-	"claimed",
-	"in_progress",
-	"in_review",
-	"reported_hidden",
-]);
-
 // #region The move matrix (PM-WP6; Decision #338, rulings P5 (a), (b), (e); Decision #596 (a))
-/** The statuses no move enters: a claim, a stage's cancellation and a workload report own them. */
+/** The statuses no move enters: a claim and a stage's cancellation own them. */
 export const DOOR_ONLY_STATUSES: ReadonlySet<TicketStatus> = new Set([
 	"claimed",
 	"cancelled",
-	"reported_hidden",
 ]);
 
 /** The columns a claimed ticket's assignee moves it between (Decision #293). */
@@ -503,8 +371,7 @@ export interface TicketMoveInput {
  *   manager moves it (P5 (a)), and only review authority confirms it Done. A seated freelancer moves
  *   nothing. Entering work still takes a claim (the PF402 gate), which this rule does not repeat.
  * - A claimed ticket moves for its assignee and for the client side that manages the project (P5 (b),
- *   #596 (a)): never out of Hidden (a workload report holds it), never into a door-only status, its
- *   stage only by the client side, the assignee only between {@link ASSIGNEE_MOVE_STATUSES}, and the
+ *   #596 (a)): never into a door-only status, its stage only by the client side, the assignee only between {@link ASSIGNEE_MOVE_STATUSES}, and the
  *   client side not while the freelancer is working it (#94). One person on both sides is not gated.
  *
  * Funding and the column lock are separate gates ({@link workColumnLocked}, `boardDropRefusal`).
@@ -517,10 +384,9 @@ export function ticketMoveAllowed(input: TicketMoveInput): boolean {
 export const TICKET_MOVE_REFUSAL = {
 	unclaimedClientOnly: "Only the client moves a ticket nobody has claimed yet.",
 	unclaimedDone: "Only the client confirms a ticket Done.",
-	hidden: "Answer the workload report (raise its W_i) or settle the ticket.",
 	notParty: "Only the client's project managers or the freelancer working this ticket may move it.",
 	doorOnly:
-		"A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move.",
+		"A ticket enters that state by a claim or its stage's cancellation, never by a move.",
 	stage: "Only the client's project managers move a claimed ticket to another stage.",
 	assigneeColumns:
 		"You move your ticket between To do, In progress and In review; any other move is the client's.",
@@ -541,7 +407,6 @@ export function ticketMoveRefusal({ viewer, ticket, move }: TicketMoveInput): st
 		}
 		return null;
 	}
-	if (ticket.status === "reported_hidden") return TICKET_MOVE_REFUSAL.hidden;
 	const payee = viewer.isAssignee;
 	const mover = viewer.canManageProjects;
 	if (payee && mover) return null;
@@ -654,22 +519,12 @@ export function moveTargetAllowed(
 }
 // #endregion
 
-/** Which ceiling a refused claim met: the person's global cap or the stage's hard cap. */
-export const CapacityScope = z.enum(["global", "stage"]);
-export type CapacityScope = z.infer<typeof CapacityScope>;
-
-/**
- * `projects.tickets.workload_intensity` — numeric(4,2), strictly positive (`ck_tickets_workload_intensity`):
- * a zero or negative figure would lower the sums the caps are judged on.
- */
-export const TicketWorkloadIntensity = z.number().positive().max(99.99);
-
 /** `projects.tickets.unit_price_cents` — NULL inherits the stage price; never negative. */
 export const TicketUnitPriceCents = z.number().int().min(0).nullable();
 
 /**
- * The named work sets, from their dependency-free home (`work-status.ts`, which `workload.ts` reads
- * without importing this module back): {@link WORK_STATUSES} and {@link WORK_LOCKED_STATUSES}.
+ * The named work sets, from their dependency-free home (`work-status.ts`): {@link WORK_STATUSES} and
+ * {@link WORK_LOCKED_STATUSES}.
  */
 export { isWorkLockedStatus, isWorkStatus, WORK_LOCKED_STATUSES, WORK_STATUSES };
 
@@ -794,8 +649,6 @@ export const TicketStageRefSchema = z.object({
 	required: z.boolean(),
 	/** The stage-specific brief for THIS ticket (what this stage must deliver). */
 	brief: z.string().max(2000).default(""),
-	/** Per-stage difficulty override; falls back to the ticket's own when unset at capture time. */
-	intensity: TicketIntensity.default("standard"),
 	/** The stage-scoped task list for this ticket. */
 	tasks: z.array(TicketTaskSchema).max(60).default([]),
 	/**
@@ -810,17 +663,12 @@ export const TicketStageRefSchema = z.object({
 	 * ({@link ticketDueFromStages}).
 	 */
 	dueAt: TicketStageDueAt.nullable().optional(),
-	/** The resolved cost of this stage for this ticket, in minor units; `null` = the stage is unpriced. */
-	costCents: z.number().int().min(0).nullable().default(null),
 	/**
-	 * The stage's per-ticket BASE rate at capture time, in minor units; `null` = unpriced.
-	 *
-	 * Carried on the ticket rather than looked up from the live stage, because the Finances tab has
-	 * to show the arithmetic — base rate, the multiplier the client chose, the resulting cost — and a
-	 * later change to the stage's rate must not silently restate what an existing ticket was priced
-	 * at. {@link costCents} is always `stageCostCents(unitPriceCents, intensity)` at capture.
+	 * What this ticket costs in this stage, in minor units: the stage's one price (Decision #769), which
+	 * `projects.fn_ticket_stage_price` holds in escrow. `null` = the stage is unpriced, never 0: an
+	 * unknown price and a free stage are different facts.
 	 */
-	unitPriceCents: z.number().int().min(0).nullable().default(null),
+	costCents: z.number().int().min(0).nullable().default(null),
 });
 export type TicketStageRef = z.infer<typeof TicketStageRefSchema>;
 
@@ -883,64 +731,20 @@ export function isSharedWorkspace(kind: ContextType): boolean {
 // #endregion
 
 // #region Finance derivation (the itemised breakdown)
-/** How a line's price was reached — the arithmetic the Finances tab shows beside it. */
-export type TicketCostBasis = "multiplier" | "seller_tier" | "fixed";
-
-/** One priced line of a ticket: the stage, its base rate, how the price was reached, and the result. */
+/** One priced line of a ticket: the stage and what it costs. */
 export interface TicketCostLine {
 	stageId: string;
 	name: string;
 	order: number;
-	intensity: TicketIntensity;
-	/** The price multiplier the intensity resolves to; meaningful only on a `multiplier` basis. */
-	multiplier: number;
-	/**
-	 * `multiplier` — the rate × {@link INTENSITY_PRICE_MULTIPLIER}; `seller_tier` — the seller's own
-	 * Low / High price; `fixed` — a stage sold at one intensity and price.
-	 */
-	basis: TicketCostBasis;
-	/** The stage's base per-ticket rate at capture; `null` = the stage was never priced. */
-	baseCents: number | null;
-	/** The resolved price ({@link stageCostCents}), or `null` when the stage is unpriced. */
+	/** The stage's price as captured on the ticket, or `null` when the stage is unpriced. */
 	costCents: number | null;
 }
 
-/**
- * The Finances tab's line items, in the ticket's own execution order.
- *
- * Re-derives `costCents` from the captured base rate, the captured intensity and the stage's pricing
- * terms rather than trusting the stored figure — the breakdown's job is to SHOW the arithmetic, so it
- * must be the arithmetic. A stage that has a stored cost but no captured base rate (an older ticket)
- * falls back to the stored figure, because a blank line would be a worse answer than an unexplained one.
- */
-export function ticketCostLines(
-	stages: readonly TicketStageRef[],
-	terms: readonly (StageTierTerms & { id: string })[] = [],
-): TicketCostLine[] {
-	const termsById = new Map(terms.map((t) => [t.id, t]));
+/** The Finances tab's line items, in the ticket's own execution order: one price per stage (Decision #769). */
+export function ticketCostLines(stages: readonly TicketStageRef[]): TicketCostLine[] {
 	return [...stages]
 		.sort((a, b) => a.order - b.order)
-		.map((s) => {
-			const t = termsById.get(s.stageId) ?? null;
-			const basis: TicketCostBasis = t?.intensityLocked === true
-				? "fixed"
-				: (s.intensity === "low" && typeof t?.lowPriceCents === "number") ||
-						(s.intensity === "high" && typeof t?.highPriceCents === "number")
-				? "seller_tier"
-				: "multiplier";
-			return {
-				stageId: s.stageId,
-				name: s.name,
-				order: s.order,
-				intensity: s.intensity,
-				multiplier: INTENSITY_PRICE_MULTIPLIER[s.intensity],
-				basis,
-				baseCents: s.unitPriceCents,
-				costCents: s.unitPriceCents === null && basis === "multiplier"
-					? s.costCents
-					: stageCostCents(s.unitPriceCents, s.intensity, t),
-			};
-		});
+		.map(({ stageId, name, order, costCents }) => ({ stageId, name, order, costCents }));
 }
 
 /**
@@ -1041,18 +845,6 @@ export const BoardCardSchema = z.object({
 	 */
 	deletable: z.boolean().optional(),
 	/**
-	 * The ticket's latest workload report (PM-WP5a; PRODUCT_SPEC §Dispute Mechanism: Workload Intensity
-	 * Reporting), stamped by the board read for its viewer, or `null` when it has none. An open one is
-	 * the Hidden window's countdown; a resolved one says how it ended. Absent reads as none.
-	 */
-	workloadReport: BoardWorkloadReportSchema.nullable().optional(),
-	/**
-	 * Whether the acting viewer may report this ticket's workload now: they work it, it is under way and
-	 * no report on it is open (`canFileWorkloadReport`, the filing door's precondition). The server's
-	 * flag; the door asks the database again. Absent reads as `false`.
-	 */
-	canReportWorkload: z.boolean().optional(),
-	/**
 	 * Whether the acting viewer may move this card at all (PM-WP6 step 4): the server's flag, from
 	 * {@link ticketMoveAllowed} and the viewer's own authority (review, ticket manager, `manage_projects`,
 	 * operator, assignee). The board drags only a card with it; `projects.move_ticket` asks the same rule
@@ -1062,10 +854,10 @@ export const BoardCardSchema = z.object({
 	canMove: z.boolean().optional(),
 	/**
 	 * Whether the acting viewer may claim this ticket now (O·WP6; Decision #338 P5 (e)): the server's
-	 * flag, from `projects.get_claimable_ticket_ids`, which asks the predicates `claim_ticket` and
-	 * `check_ticket_capacity` ask — a live seat on its stage, Ready, unclaimed, described, the stage's
+	 * flag, from `projects.get_claimable_ticket_ids`, which asks the predicates `claim_ticket`
+	 * asks — a live seat on its stage, Ready, unclaimed, described, the stage's
 	 * routing (an open pull, or a pin to the viewer), the stage open, no live dispute or Fair Exit window,
-	 * and the W_i caps. Payout readiness, age and the hold are the door's to word. Absent on an optimistic
+	 * and no late work of theirs on the stage ({@link BoardStageRef.claimPaused}). Payout readiness, age and the hold are the door's to word. Absent on an optimistic
 	 * card, under the Dev Context Switcher's persona preview, and when the read failed, where the board
 	 * derives the offer from {@link isSelfClaimable}. `claim_ticket` asks again either way.
 	 */
@@ -1104,10 +896,6 @@ export const BoardCardSchema = z.object({
 	 */
 	personal: z.boolean().optional(),
 	priority: TicketPriority,
-	/** The client's difficulty multiplier — the ticket's own default for every stage it touches. */
-	intensity: TicketIntensity,
-	/** The summed $W_i$ this ticket consumes across its stages (capacity, not money). */
-	workload: z.number().min(0),
 	/** ISO due date, or `null` when the ticket is undated. */
 	dueDate: z.string().max(40).nullable(),
 	/** Pre-formatted due label ("Aug 4") or `null` — server-formatted so SSR and the island agree. */
@@ -1126,8 +914,6 @@ export const BoardCardSchema = z.object({
 	currency: z.string().length(3).default("USD"),
 	/** The single icon-only activity signal (reuses the {@link StageActivity} vocabulary). */
 	activity: StageActivity.nullable().optional(),
-	/** `reported_hidden` overlay — a 48h "Frozen" workload-report card, shown striped in New. */
-	frozen: z.boolean(),
 	/**
 	 * A live dispute stands on the ticket's money (PROJECTS EX2, Decision #549): the card wears a
 	 * Disputed lifecycle Tag, derived from the dispute row, and the ticket neither moves nor is claimed
@@ -1255,8 +1041,8 @@ export const PinCandidateSchema = z.object({
 	/** Their user id — what the pin names (`assign_ticket_manual`'s `p_assignee_id`). */
 	userId: z.string().min(1).max(80),
 	party: ProjectPartySchema,
-	/** The summed $W_i$ of the tickets they hold on this stage now (the stage cap's measure). */
-	load: z.number().min(0),
+	/** How many tickets they hold on this stage now. */
+	load: z.number().int().min(0),
 });
 export type PinCandidate = z.infer<typeof PinCandidateSchema>;
 
@@ -1267,7 +1053,7 @@ export const PINNED_BY_CLIENT_LABEL = "Assigned by the client";
  * The stage descriptor the ticket composer's pipeline renders and prices against. Richer than the
  * old name-only shape because every fact the composer shows about a stage — its rate, its roster,
  * its live load, its routing — is the client's evidence for the two decisions the modal asks of
- * them: which stages this ticket needs, and how hard the work is.
+ * them: which stages this ticket needs, and what each asks for.
  */
 export const BoardStageRefSchema = z.object({
 	id: z.string().min(1).max(80),
@@ -1303,15 +1089,14 @@ export const BoardStageRefSchema = z.object({
 	unitPriceCents: z.number().int().min(0).nullable(),
 	/**
 	 * The stage's CREATE category (`project_stages.create_category`, PRODUCT_SPEC §The CREATE
-	 * Framework), or `null` while untyped. A label of the work, never a weight on $W_i$ (Decision #338,
-	 * ruling P4). Absent reads as `null`.
+	 * Framework), or `null` while untyped. A label of the work. Absent reads as `null`.
 	 */
 	createCategory: CreateCategory.nullable().optional(),
 	/** The freelancers assigned to this stage — the composer's cascading avatar stack. */
 	members: z.array(ProjectPartySchema).max(50),
 	/**
 	 * Who a ticket here may be pinned to (Decision #547): the freelancers holding a live seat on the
-	 * stage (`projects.fn_holds_live_seat`), each with the $W_i$ they hold on it. Filled only when the
+	 * stage (`projects.fn_holds_live_seat`), each with how many tickets they hold on it. Filled only when the
 	 * board's {@link BoardPageSchema} `canPin` is set; a non-seat-holder is never in it. Absent reads as none.
 	 */
 	pinnable: z.array(PinCandidateSchema).max(50).optional(),
@@ -1329,34 +1114,17 @@ export const BoardStageRefSchema = z.object({
 	fundingAsk: FundingAskSchema.optional(),
 	/** How the stage routes work to its roster. */
 	assignmentMode: StageAssignmentMode,
-	/** The Project Hard Cap on summed $W_i$ per freelancer in this stage; `null` = unlimited. */
-	maxConcurrentIntensity: z.number().min(0).nullable(),
+	/**
+	 * Whether the viewer's own claims on this stage are paused (Decision #769): they hold overdue work here
+	 * that they have not sent (`projects.get_my_overdue_stage_ids`). Sending it lifts the pause; a ticket
+	 * the client pinned to them stays theirs to accept. Absent reads as `false`.
+	 */
+	claimPaused: z.boolean().optional(),
 	/**
 	 * The Chain Reaction (`project_stages.chain_reaction`): a ticket arriving here because its previous
 	 * stage was approved has this stage's escrow held at once. Off, it waits here as Draft.
 	 */
 	chainReaction: z.boolean().default(CHAIN_REACTION_DEFAULT),
-	/**
-	 * The difficulty a ticket starts at in this stage (`project_stages.default_intensity`). On a stage
-	 * instantiated from a service it is the seller's stated intensity for that stage. Absent reads as
-	 * `standard` ({@link stageDefaultIntensity}).
-	 */
-	defaultIntensity: TicketIntensity.optional(),
-	/**
-	 * Whether the intensity and price here are the seller's fixed terms rather than the client's
-	 * choice (`project_stages.intensity_locked`): set on a stage instantiated from a service sold at a
-	 * single fixed intensity (`allow_tiered_intensity = false`). A ticket in a locked stage runs at
-	 * {@link defaultIntensity} and costs {@link unitPriceCents} exactly; the ticket modal reads both
-	 * rather than offering them. Absent reads as `false`.
-	 */
-	intensityLocked: z.boolean().optional(),
-	/**
-	 * The seller's own Low-tier price for one ticket here (`project_stages.low_price_cents`), in minor
-	 * units. `null` or absent: {@link INTENSITY_PRICE_MULTIPLIER} × {@link unitPriceCents}.
-	 */
-	lowPriceCents: z.number().int().min(0).nullable().optional(),
-	/** The seller's own High-tier price (`project_stages.high_price_cents`); see {@link lowPriceCents}. */
-	highPriceCents: z.number().int().min(0).nullable().optional(),
 	/**
 	 * ISO instant the stage is scheduled to START, or `null` when nothing schedules it.
 	 *
@@ -1424,19 +1192,6 @@ export function openingDayLabel(iso: string): string {
 	});
 }
 
-/** The intensity a ticket starts at in a stage — its stated default, else `standard`. */
-export function stageDefaultIntensity(
-	stage: Pick<BoardStageRef, "defaultIntensity"> | null | undefined,
-): TicketIntensity {
-	return stage?.defaultIntensity ?? "standard";
-}
-
-/** Whether a stage's intensity is the seller's term, which no ticket may override. */
-export function stageIntensityLocked(
-	stage: Pick<BoardStageRef, "intensityLocked"> | null | undefined,
-): boolean {
-	return stage?.intensityLocked === true;
-}
 // #endregion
 
 // #region Board kind / view / scope
@@ -1718,8 +1473,6 @@ export const CreateTicketStageSchema = z.object({
 	stageId: z.string().min(1).max(80),
 	/** Stage-specific brief / delivery parameters (plain text for now; a rich doc when the editor lands). */
 	brief: z.string().max(2000).default(""),
-	/** The difficulty multiplier for THIS stage — the only price lever, replacing the old override field. */
-	intensity: TicketIntensity.default("standard"),
 	/** The stage-scoped task list. */
 	tasks: z.array(TicketTaskSchema).max(60).default([]),
 	/** Whether this stage starts simultaneously with the stage before it in the ticket's order. */
@@ -1732,19 +1485,17 @@ export type CreateTicketStage = z.infer<typeof CreateTicketStageSchema>;
 /**
  * The ticket-creation payload. `title` is the ONLY hard requirement — a title-only ticket is a valid
  * DRAFT placeholder (PRODUCT_SPEC §Creation & Purchasing Gate); the description gate is enforced at
- * purchase/claim, not at create. `stages` carries the client's stage selection, per-stage briefs,
- * intensities and task lists, in the ticket's chosen order.
+ * purchase/claim, not at create. `stages` carries the client's stage selection, per-stage briefs
+ * and task lists, in the ticket's chosen order.
  *
- * There is deliberately NO budget field. A ticket's price is the sum of its stages' rates scaled by
- * their difficulty multipliers — a number the client composes by choosing work, not by typing one.
+ * There is deliberately NO budget field. A ticket's price is the sum of its stages' prices (Decision
+ * #769) — a number the client composes by choosing work, not by typing one.
  */
 export const CreateTicketSchema = z.object({
 	projectId: z.string().min(1).max(120),
 	title: z.string().min(1, "Name the ticket.").max(200),
 	description: z.string().max(4000).default(""),
 	priority: TicketPriority.default("normal"),
-	/** The ticket-level difficulty multiplier; each stage may override it. */
-	intensity: TicketIntensity.default("standard"),
 	/** ISO date (`YYYY-MM-DD`) the work is due; `null` = undated. */
 	dueDate: z.string().max(40).nullable().default(null),
 	/** The ticket-level task list. */
@@ -1918,7 +1669,6 @@ export const CommitTicketSchema = z.object({
 	status: TicketStatus,
 	stageId: z.string().max(80).nullable(),
 	priority: TicketPriority,
-	intensity: TicketIntensity,
 	dueDate: z.string().max(40).nullable(),
 	ownerId: z.string().max(80).nullable(),
 	tasks: z.array(TicketTaskSchema).max(100),
@@ -2075,14 +1825,13 @@ export const TICKET_WORK_HISTORY: ReadonlySet<TicketStatus> = new Set<TicketStat
 
 /**
  * The facts `projects.fn_ticket_has_history` reads, one each: a claim stamp, an escrow row in any
- * status, a submission, a workload report, the statuses its history rows entered, and a basket line,
+ * status, a submission, the statuses its history rows entered, and a basket line,
  * order line or inbound payment that names it.
  */
 export interface TicketHistoryFacts {
 	claimed: boolean;
 	escrow: boolean;
 	submission: boolean;
-	report: boolean;
 	enteredStatuses: readonly TicketStatus[];
 	commerce: boolean;
 }
@@ -2094,15 +1843,15 @@ export interface TicketHistoryFacts {
  * Only a ticket without history is ever deleted; every other one is archived. Pure.
  */
 export function ticketHasHistory(facts: TicketHistoryFacts): boolean {
-	return facts.claimed || facts.escrow || facts.submission || facts.report || facts.commerce ||
+	return facts.claimed || facts.escrow || facts.submission || facts.commerce ||
 		facts.enteredStatuses.some((s) => TICKET_WORK_HISTORY.has(s));
 }
 
 /**
  * A board card's own facts in {@link TicketHistoryFacts} form — how the stub stamps {@link BoardCard}
  * `deletable` from the corpus. Money is touched by a hold, a payment scope, a payment row, or a funding
- * state past Draft / Needs funding (paid ahead, a purchase in flight); a frozen card carries a report;
- * the card's own status is one its history entered.
+ * state past Draft / Needs funding (paid ahead, a purchase in flight); the card's own status is one its
+ * history entered.
  */
 export function cardHistoryFacts(
 	card: Pick<
@@ -2114,7 +1863,6 @@ export function cardHistoryFacts(
 		| "payments"
 		| "submissions"
 		| "status"
-		| "frozen"
 		| "funding"
 	>,
 ): TicketHistoryFacts {
@@ -2125,7 +1873,6 @@ export function cardHistoryFacts(
 		claimed: card.claimed || card.claimedAt !== null,
 		escrow: card.escrowHeld || card.paymentScope !== "unpaid" || fundingTouched,
 		submission: card.submissions.length > 0,
-		report: card.frozen,
 		enteredStatuses: [card.status],
 		commerce: card.payments.length > 0,
 	};
@@ -2147,9 +1894,9 @@ export function ticketDeletable(card: Pick<BoardCard, "deletable">): boolean {
  * delivered against the stage it sits in, so it keeps that stage (`projects.move_ticket` refuses).
  */
 export function ticketLeavesStage(
-	card: Pick<BoardCard, "claimed" | "claimedAt" | "submissions" | "frozen">,
+	card: Pick<BoardCard, "claimed" | "claimedAt" | "submissions">,
 ): boolean {
-	return !card.frozen && !card.claimed && card.claimedAt === null && card.submissions.length === 0;
+	return !card.claimed && card.claimedAt === null && card.submissions.length === 0;
 }
 
 /**
@@ -2168,8 +1915,8 @@ export function ticketIncludesStage(
  * Whether a ticket is open for a self-claim: Ready (`todo`), unclaimed, described (the purchasing
  * gate), not on a personal project (only its owner holds those) and on a stage whose routing is an
  * open pull — or a manual stage whose client pinned it to this viewer, whose claim is their
- * acceptance (Decision #547). Capacity, funding and payout readiness are the server's to answer, so
- * they are not guessed here.
+ * acceptance (Decision #547). Late work on the stage, funding and payout readiness are the server's to
+ * answer, so they are not guessed here.
  */
 export function isSelfClaimable(
 	card: Pick<BoardCard, "status" | "claimed" | "hasDescription" | "stageId" | "personal"> & {
@@ -2187,20 +1934,18 @@ export function isSelfClaimable(
 
 /**
  * Whether review authority is offered a pin on this ticket (`projects.assign_ticket_manual`'s gates,
- * mirrored to decide what to offer): on a manual stage, Ready, unclaimed, described, not frozen and not
- * on a personal project. Ready, as the door asks (Decision #744) and as the pinned freelancer
- * can accept ({@link isSelfClaimable}). The seat, the caps, payout and `hire` are the door's.
+ * mirrored to decide what to offer): on a manual stage, Ready, unclaimed, described and not on a
+ * personal project. Ready, as the door asks (Decision #744) and as the pinned freelancer
+ * can accept ({@link isSelfClaimable}). The seat, payout and `hire` are the door's.
  */
 export function isPinnable(
 	card: Pick<
 		BoardCard,
-		"status" | "claimed" | "hasDescription" | "stageId" | "personal" | "frozen"
+		"status" | "claimed" | "hasDescription" | "stageId" | "personal"
 	>,
 	stage: Pick<BoardStageRef, "assignmentMode"> | undefined,
 ): boolean {
-	if (!card.stageId || card.claimed || card.frozen || card.personal || !card.hasDescription) {
-		return false;
-	}
+	if (!card.stageId || card.claimed || card.personal || !card.hasDescription) return false;
 	if (card.status !== "todo") return false;
 	return stage?.assignmentMode === "manual";
 }

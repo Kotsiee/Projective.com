@@ -2,7 +2,7 @@
 -- 03_entities.sql — teams and businesses, roles, memberships, invitations, follows
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- A team is a Freelancer with multiple members (seller side); a business is a Client with multiple members (buyer side). Owners and members were seeded in 01; brand images in 02.
 --
@@ -11,11 +11,11 @@
 -- =============================================================================================
 
 
-INSERT INTO org.teams (id, owner_user_id, name, slug, avatar_file_id, banner_file_id, headline, bio, visibility, subscription_tier, payout_model, current_workload_intensity, available_since, status, created_at)
+INSERT INTO org.teams (id, owner_user_id, name, slug, avatar_file_id, banner_file_id, headline, bio, visibility, subscription_tier, payout_model, available_since, status, created_at)
 VALUES
-  ('213dc9f8-3ad7-4f35-ac4b-baa674bf48b3', '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', 'Atelier Nova', 'ateliernova', '140715cd-3aa6-4000-a615-fbef7cba4f7a', '68588544-1047-4f29-a0bc-55f62548d873', 'Brand identity studio — strategy, identity systems and launch assets', '{"text":"A three-person identity studio in Porto and Berlin. We take brands from a positioning workshop through to a system a marketing team can actually run."}'::jsonb, 'public', 'pro', 'split_rules', 30, now() - interval '336 hours', 'active', now() - interval '9600 hours'),
-  ('edc2d943-8062-426a-a6f2-29fdc6b4363c', 'c7173d3f-8b15-4876-afbf-499d17513a44', 'North Loop', 'northloop', 'e72ec0b7-9712-43da-a109-fc39221dd434', '27963e1e-c5fa-4f53-a0c6-86082fb348c5', 'Realtime product engineering — Deno, Postgres, native mobile', '{"text":"An engineering studio that ships realtime products end to end: schema, API, web and native mobile. Small on purpose."}'::jsonb, 'public', 'free', 'split_rules', 30, now() - interval '336 hours', 'active', now() - interval '8760 hours'),
-  ('a4c25501-0fdd-4abe-a575-ff478daad4fc', 'c859a726-490c-4f6d-a184-8984de3994d3', 'Studio Fern', 'studiofern', '0e56ec8f-280c-4d6a-a72e-b61d1864a588', NULL, 'Editorial design, illustration and mentoring for designers', '{"text":"Editorial and illustration work, plus a mentoring practice — portfolio reviews, live sessions and a six-session mentorship block."}'::jsonb, 'public', 'free', 'split_rules', 30, now() - interval '336 hours', 'active', now() - interval '7920 hours')
+  ('213dc9f8-3ad7-4f35-ac4b-baa674bf48b3', '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', 'Atelier Nova', 'ateliernova', '140715cd-3aa6-4000-a615-fbef7cba4f7a', '68588544-1047-4f29-a0bc-55f62548d873', 'Brand identity studio — strategy, identity systems and launch assets', '{"text":"A three-person identity studio in Porto and Berlin. We take brands from a positioning workshop through to a system a marketing team can actually run."}'::jsonb, 'public', 'pro', 'split_rules', now() - interval '336 hours', 'active', now() - interval '9600 hours'),
+  ('edc2d943-8062-426a-a6f2-29fdc6b4363c', 'c7173d3f-8b15-4876-afbf-499d17513a44', 'North Loop', 'northloop', 'e72ec0b7-9712-43da-a109-fc39221dd434', '27963e1e-c5fa-4f53-a0c6-86082fb348c5', 'Realtime product engineering — Deno, Postgres, native mobile', '{"text":"An engineering studio that ships realtime products end to end: schema, API, web and native mobile. Small on purpose."}'::jsonb, 'public', 'free', 'split_rules', now() - interval '336 hours', 'active', now() - interval '8760 hours'),
+  ('a4c25501-0fdd-4abe-a575-ff478daad4fc', 'c859a726-490c-4f6d-a184-8984de3994d3', 'Studio Fern', 'studiofern', '0e56ec8f-280c-4d6a-a72e-b61d1864a588', NULL, 'Editorial design, illustration and mentoring for designers', '{"text":"Editorial and illustration work, plus a mentoring practice — portfolio reviews, live sessions and a six-session mentorship block."}'::jsonb, 'public', 'free', 'split_rules', now() - interval '336 hours', 'active', now() - interval '7920 hours')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO org.team_roles (id, team_id, name, summary, preset, base_preset)

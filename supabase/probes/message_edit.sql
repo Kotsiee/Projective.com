@@ -34,7 +34,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/message_edit.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -205,7 +205,7 @@ BEGIN
             c.room, c.general, c.owner, v_b, v_c, v_t.thread, v_window;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'PROBE FAIL: no fixture: need a protected project with a stage room, its General room, escrow on the stage and a live pair DM (deno task db:reset)';
+    RAISE EXCEPTION 'PROBE FAIL: no fixture: need a protected project with a stage room, its General room, escrow on the stage and a live pair DM (npm run db:reset)';
 END $$;
 
 -- Messages written for the probe, the fresh ones by the room's own send path (an INSERT as the
@@ -508,7 +508,7 @@ BEGIN
      WHERE t.kind = 'entity_channel' AND t.archived_at IS NULL AND NOT t.is_default
      ORDER BY t.id, pp.user_id LIMIT 1;
     IF v_thread IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live entity channel with a member (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live entity channel with a member (npm run db:reset)';
     END IF;
     INSERT INTO comms.dm_messages (thread_id, sender_user_id, body)
     VALUES (v_thread, v_member, 'Probe: said in a channel that is about to close') RETURNING id INTO v;

@@ -257,6 +257,14 @@
 	color: var(--on-surface);
 }
 
+.cat-ws-promo__clicks {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	inline-size: 100%;
+}
+
 .cat-ws-promo__figure {
 	color: var(--on-surface);
 	font-variant-numeric: tabular-nums;

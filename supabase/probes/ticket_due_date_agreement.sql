@@ -82,9 +82,9 @@ DECLARE
     v_id uuid;
 BEGIN
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, status,
-                                  required_stages, due_date, workload_intensity)
+                                  required_stages, due_date)
     VALUES (current_setting('probe.project')::uuid, current_setting('probe.design')::uuid, p_title,
-            '{"html": "<p>A brief.</p>"}'::jsonb, 'A brief.', 'todo', p_stages, p_due, 1)
+            '{"html": "<p>A brief.</p>"}'::jsonb, 'A brief.', 'todo', p_stages, p_due)
     RETURNING id INTO v_id;
     RETURN v_id;
 END $$;

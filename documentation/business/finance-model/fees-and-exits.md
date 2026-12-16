@@ -61,8 +61,8 @@ Projective pays Stripe's processing costs out of these two fees (Decision #531 (
 platform operations, escrow management and the dispute infrastructure.
 
 - **No paywall on freelancer _execution_ volume** — how much work a freelancer may hold concurrently
-  is governed by the Workload Intensity ($W_i$) caps described in `PRODUCT_SPEC.md`, never by
-  subscription tier. **Distribution** (outbound proposals) and **marketplace footprint** (live
+  has no limit (`PRODUCT_SPEC.md` §Resource Allocation & Ticketing 3), and no subscription tier
+  changes that. **Distribution** (outbound proposals) and **marketplace footprint** (live
   public projects, published listings, entities owned, seats, promoted placement) _are_ tiered — see
   §16.
 

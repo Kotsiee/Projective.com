@@ -467,7 +467,7 @@ No agent sets `reviewedAt`. Do these in order, one change per approved document.
    delta, #512 (c), ruled 2026-12-11).
 7. **Check the page.** The "Draft — pending legal review" disclosure is gone; the page is no longer
    `noindex` (`core/view.ts`); `/sitemap.xml` lists the document and `/legal` (`core/sitemap.ts`);
-   the PDF carries the approved version. Run `deno task check` and `deno task test:unit`.
+   the PDF carries the approved version. Run `npm run check` and `npm run test:unit`.
 8. **Update the tracker.** Name the document and the approval in PRD-M1's evidence. When the last
    current version is reviewed and both baselines are gone, flip PRD-M1 ✅, and with it USER_FLOWS
    ID-11 (and MW-56 once the IP Transfer Deed's text is reviewed), recompute both scoreboards and

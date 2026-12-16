@@ -54,7 +54,7 @@ export function usableSecret(value: string | undefined): string | undefined {
 // #region HMAC
 const encoder = new TextEncoder();
 
-/** Lower-case hex HMAC-SHA256 of `message` under `secret` (Web Crypto, so it runs on Deno Deploy). */
+/** Lower-case hex HMAC-SHA256 of `message` under `secret` (Web Crypto). */
 export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
 	const key = await crypto.subtle.importKey(
 		"raw",

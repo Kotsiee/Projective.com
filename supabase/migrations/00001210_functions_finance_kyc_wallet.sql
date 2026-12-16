@@ -1978,6 +1978,7 @@ DECLARE
     v_conv finance.fx_conversions;
     v_fee_bp integer;
     v_line_bp integer;
+    v_share_bp integer;
     v_uid uuid := auth.uid();
     v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
     v_wanted uuid[];
@@ -3127,6 +3128,14 @@ BEGIN
         -- The seller's own rate, so two sellers in one basket each pay theirs, and the sale's minimum.
         v_line_bp := finance.fn_effective_commission_bp (v_seller_type, v_seller_id);
         v_fee := finance.fn_sale_commission_minor (v_seller_type, v_seller_id, v_paid, v_currency);
+        -- A seller who chose to pay when it sells (Decision #770) pays promo_sale_share_bp instead on a
+        -- sale their own promoted click led to, never less than the ordinary commission.
+        v_share_bp := marketplace.fn_sale_share_bp(
+            marketplace.fn_attributed_click(v_uid, 'product', (v_line.l ->> 'item_id')::uuid));
+        IF v_share_bp > v_line_bp THEN
+            v_line_bp := v_share_bp;
+            v_fee := GREATEST(v_fee, pg_catalog.div(v_paid::numeric * v_share_bp, 10000)::bigint);
+        END IF;
         v_fee_total := v_fee_total + v_fee;
         -- A seller with no wallet in this currency gets one first: the pending credit refuses a missing
         -- wallet (PW404), which would refuse the buyer's whole order.
@@ -3209,6 +3218,12 @@ BEGIN
            SET purchased_at = pg_catalog.now(), updated_at = pg_catalog.now()
          WHERE id = (v_line.l ->> 'id')::uuid;
     END LOOP;
+
+    -- The promoted click each line came from, which is how a seller sees what a promotion sold.
+    UPDATE finance.order_lines ol
+       SET promotion_click_id = marketplace.fn_attributed_click(v_uid,
+               CASE WHEN ol.item_type = 'digital_product' THEN 'product' ELSE 'service' END, ol.item_id)
+     WHERE ol.order_id = v_order_id;
 
     -- The client's service fee each line paid, and the order's own proof of it: the escrows the lines
     -- opened hold exactly what the buyer was shown for them. A price, a bonus or a fee that moved between

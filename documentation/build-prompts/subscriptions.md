@@ -11,7 +11,7 @@ Decision #252, with #472 for UAT. Numbers: [`finance-model.md`](../business/fina
 
 ## Track rules
 
-- **The four axes are law.** Execution capacity ($W_i$) and Standing are never monetised; proposals are
+- **The four axes are law.** Execution capacity (no limit for anyone, #769) and Standing are never monetised; proposals are
   never sold à la carte and every tier has a ceiling; a fee flexes only through
   `finance.negotiated_rates`. A prompt that breaks this is wrong, whatever it says.
 - `@projective/types/finance` (`plans.ts`, `entitlements.ts`, `plan-gate.ts`) is the source of truth.
@@ -40,9 +40,9 @@ Decision #252, with #472 for UAT. Numbers: [`finance-model.md`](../business/fina
 PROMPT S8: apps/web/tests/e2e/pricing.spec.ts
 
 ROLE: Test engineer. Needs S6 (done, `24d3da68`) and S4 (done, `86c9048c`) for the checkout steps. Follow the
-existing harness: Deno.test + t.step, npm:playwright-core@1.56.1 chromium,
+existing harness: test + t.step from @projective/testing, playwright-core's chromium,
 E2E_BASE_URL, a launch config of its own (copy web-catalogue-e2e on a new port), the seeded
-persona sign-in by email. Add the file to the test:e2e task in deno.json.
+persona sign-in by email. Add the file to the test:e2e script in package.json.
 
 STEPS (each a t.step, each at 1440×900, 768×1024 and 390×844):
   1. Guest /pricing: three tabs; Individual default; every price is a [data-money] node with
@@ -63,7 +63,7 @@ STEPS (each a t.step, each at 1440×900, 768×1024 and 390×844):
   8. (S4 only) Choose Pro as individual_free → Stripe test Checkout URL returned (do not complete a
      real payment; stub at the network layer).
 
-ACCEPTANCE: `deno task test:e2e` runs catalogue + pricing green against a fresh `deno task dev`;
+ACCEPTANCE: `npm run test:e2e` runs catalogue + pricing green against a fresh `npm run dev`;
 PRD-K3 flips with it.
 Screenshots saved under the scratchpad, never committed. Clean up .playwright-mcp/ if created.
 ```
@@ -100,7 +100,7 @@ ROLE: Product + integrations architect. Docs only. Evidence: audits/subscription
 
 Ruled (Decision #252 (g) = S8): CSV plus ClickUp first, specified before any build; attachments
 mount read-only like cloud-drive files (never counting against storage_megabytes). Specify what
-maps to what (board → project, epic/list → stage, issue → ticket with its W_i weight chosen by the
+maps to what (board → project, epic/list → stage, issue → ticket, its stage chosen by the
 importer, never inferred) and what is NOT imported (money, assignees who are not members, history).
 Write the PRODUCT_SPEC.md entry and the integrations.providers seed shape (no schema change — the
 connector substrate is generic), then append the build prompt here as X2-B.

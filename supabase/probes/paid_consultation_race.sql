@@ -11,7 +11,7 @@
 --
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
 -- transaction. It refuses the shared dev database `postgres` unless `probe.allow_commit` is on, as
--- `deno task test:probes:fresh` sets it right after a reset; run it as `supabase_admin` (dblink
+-- `npm run test:probes:fresh` sets it right after a reset; run it as `supabase_admin` (dblink
 -- needs a superuser). A clean run prints only PASS notices and exits 0; any FAIL exits non-zero.
 -- =============================================================================================
 
@@ -41,7 +41,7 @@ SELECT s.id AS schedule, s.owner_id AS host, upper(cs.fee_currency) AS cur
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM probe_fix) THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a paid-call host with no Consultations engagement yet (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a paid-call host with no Consultations engagement yet (npm run db:reset)';
     END IF;
 END $$;
 -- #endregion

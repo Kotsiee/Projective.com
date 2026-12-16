@@ -198,7 +198,7 @@ BEGIN
      LIMIT 1;
 
     IF v_biz IS NULL OR v_eraser IS NULL OR v_freelancer IS NULL OR v_mover IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (business %, eraser %, freelancer %, mover %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (business %, eraser %, freelancer %, mover %) — npm run db:reset',
             v_biz, v_eraser, v_freelancer, v_mover;
     END IF;
 
@@ -446,7 +446,7 @@ BEGIN
      ORDER BY w.id
      LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL no adult freelancer wallet — deno task db:reset';
+        RAISE EXCEPTION 'FAIL no adult freelancer wallet — npm run db:reset';
     END IF;
     UPDATE org.freelancer_profiles SET kyc_status = 'verified', payout_ready = true WHERE user_id = r.payee;
     DELETE FROM finance.payout_accounts WHERE owner_id = r.payee;

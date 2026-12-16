@@ -134,7 +134,7 @@ export const SLUGGED_ENTITIES = Object.keys(SLUG_PREFIXES) as readonly SluggedEn
  * uniformly from {@link SLUG_ALPHABET}.
  *
  * Cryptographically random, and deliberately WITHOUT a `Math.random()` fallback. `crypto.getRandomValues`
- * is available in every browser and in Deno, including on insecure origins (it is `crypto.subtle` that
+ * is available in every browser and in Node, including on insecure origins (it is `crypto.subtle` that
  * is secure-context gated, not this) — so the only way to reach a fallback is an environment where
  * something is already badly wrong, and quietly minting a guessable address there is worse than
  * throwing. An address nobody can mint is a visible failure; an address anybody can predict is not.

@@ -104,7 +104,7 @@
 | — | C3, D7 | not ranked (DL) | PM-D7b | Fixed (PM-D7b, #617); its 🧑 ruled by #608 |
 | — | D10, D14 | not ranked (DL) | PM-WP9 | Fixed (PM-WP9, #604) |
 | — | D8, D15, D6 | not ranked (DL) | — (roadmap) | Ruled → P3 (keep DOM; Planned; Planned) |
-| — | W8 | not ranked (DL) | — (follow-up) | Open (no prompt) |
+| — | W8 | not ranked (DL) | — | Closed: workload reports were withdrawn (#769) |
 | — | the projects docs sweep; both audits' status columns; #338's flags marked Resolved or Open | — | PM-Z1 | Open → PM-Z1 |
 
 ### 9. Ticket state synchronisation gaps (was DL §1)

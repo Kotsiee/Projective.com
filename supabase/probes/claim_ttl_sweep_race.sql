@@ -27,7 +27,7 @@
 -- vault restore errors in the copy are expected and harmless.) `supabase_admin`, not `postgres`: only
 -- a superuser may open a passwordless dblink session. A freshly reset local DB with nobody else on it
 -- may also be used, with `-e PGOPTIONS='-c probe.allow_commit=on'` on the exec, which is what
--- `deno task test:probes:fresh` does. The fixture's tickets ("Probe WP1 race …") stay behind there.
+-- `npm run test:probes:fresh` does. The fixture's tickets ("Probe WP1 race …") stay behind there.
 --
 -- A clean run prints only PASS notices and exits 0; any FAIL exits non-zero.
 -- =============================================================================================
@@ -75,7 +75,7 @@ BEGIN
     END LOOP;
     PERFORM set_config('request.jwt.claims', '', true);
     IF NOT EXISTS (SELECT 1 FROM wp1_fx WHERE k = 'project') THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a verified business client project with 1000.00 in its wallet whose owner can spend (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a verified business client project with 1000.00 in its wallet whose owner can spend (npm run db:reset)';
     END IF;
 
     -- The seats this probe commits stay behind, so take freelancers who already own a project or hold
@@ -91,9 +91,9 @@ BEGIN
                OR EXISTS (SELECT 1 FROM projects.stage_assignments sa
                            WHERE sa.freelancer_profile_id = fp.user_id
                              AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed'))) DESC,
-              (SELECT COALESCE(SUM(t.workload_intensity), 0) FROM projects.tickets t
+              (SELECT COUNT(*) FROM projects.tickets t
                 WHERE t.current_assignee_id = fp.user_id
-                  AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')),
+                  AND t.status IN ('claimed', 'in_progress', 'in_review')),
               fp.user_id
      LIMIT 1;
     SELECT fp.user_id INTO v_fl2 FROM org.freelancer_profiles fp
@@ -105,9 +105,9 @@ BEGIN
                OR EXISTS (SELECT 1 FROM projects.stage_assignments sa
                            WHERE sa.freelancer_profile_id = fp.user_id
                              AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed'))) DESC,
-              (SELECT COALESCE(SUM(t.workload_intensity), 0) FROM projects.tickets t
+              (SELECT COUNT(*) FROM projects.tickets t
                 WHERE t.current_assignee_id = fp.user_id
-                  AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')),
+                  AND t.status IN ('claimed', 'in_progress', 'in_review')),
               fp.user_id
      LIMIT 1;
     IF v_fl2 IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: need two payout-ready freelancers'; END IF;

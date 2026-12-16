@@ -379,7 +379,7 @@ test("compression middleware: development answers pass through", async () => {
 });
 
 test("compression middleware: `development: true` passes through even where the mode reads production (the Vite dev server)", async () => {
-	// `ctx.config.mode` reads "production" under `deno task dev` too, so server.ts passes IS_DEV.
+	// `ctx.config.mode` reads "production" under `npm run dev` too, so server.ts passes IS_DEV.
 	const page = await appWith("production", { development: true })(get("/page"));
 	assertEquals(page.headers.get("content-encoding"), null);
 	assertEquals(page.headers.get("vary"), null);

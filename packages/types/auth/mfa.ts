@@ -21,7 +21,7 @@ export const TWO_STEP_NAME_MAX = 40;
 
 /**
  * How many authenticators an account may hold (`[auth.mfa] max_enrolled_factors` in
- * `supabase/config.toml`, pinned by `deno task auth:parity`). Room for a phone, a backup and a spare.
+ * `supabase/config.toml`, pinned by `npm run auth:parity`). Room for a phone, a backup and a spare.
  */
 export const TWO_STEP_FACTOR_LIMIT = 5;
 

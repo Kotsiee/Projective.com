@@ -11,12 +11,14 @@ import { isAppleDevice } from "@features/shell/core/shortcuts.ts";
 import { BlockedPeopleList } from "@features/blocks/components/BlockedPeopleList.tsx";
 import { SectionHead, SettingsBlock, SettingsRow, useSynced } from "../SettingsParts.tsx";
 import { sectionMeta } from "../../core/settings-registry.ts";
+import { PromotionsBlock } from "./privacy/PromotionsBlock.tsx";
 
 /**
  * Settings → Privacy & screen sharing (Decision #297): the one switch for screen sharing mode,
  * with a plain account of what it hides and what it cannot, and Blocked people (Decision #749):
  * everyone the viewer has blocked, each with Unblock, read from the account when the block first
- * renders. The mode is per device, so nothing here saves to the account: the switch asks the
+ * renders, and Promoted listings (Decision #770), whose choice saves to the account. The screen sharing
+ * mode is per device and saves nowhere: the switch asks the
  * bridge (`setScreenShareMode`), which applies it to every tab at once, and reads the device's
  * store back, so the chord, the account menu and another tab move it too. The server render reads
  * the request's own value ({@link PrivacySectionProps.data}), which the store agrees with once
@@ -97,6 +99,8 @@ export function PrivacySection(props: PrivacySectionProps): JSX.Element {
 			>
 				<BlockedPeopleList />
 			</SettingsBlock>
+
+			<PromotionsBlock />
 		</div>
 	);
 }

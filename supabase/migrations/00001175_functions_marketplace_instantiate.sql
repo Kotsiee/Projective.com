@@ -162,28 +162,21 @@ COMMENT ON FUNCTION marketplace.get_service_draft (uuid) IS
 -- marketplace.fn_blueprint_stage_terms(p_bp) -> SETOF (ord, stage, terms…, price)
 --
 -- The stages a blueprint instantiates into, in order, with the terms each `projects.project_stages`
--- row is written with, and `price`: what one ticket running the stage at its own intensity is held at
+-- row is written with, and `price`: what one ticket running the stage is held at
 -- there, from `projects.fn_ticket_stage_price` — the one rule every escrow path prices by (Decision
 -- #414) — applied to exactly those terms. So the checkout's charge, the escrow hold and the stage row
 -- cannot disagree (Decision #457).
 --
 -- A Pipeline or One-Off stage is its `stage_template` entry: `unit_price_cents` is the stage's own
--- Standard price, else — a Pipeline only — the listing's `ticket_price_cents`, else NULL ("priced on
--- scope", as `/view` shows it — never a guessed zero, so `price` is NULL too). A fixed-intensity
--- Pipeline locks every stage at its `intensity`; a tiered one carries the seller's own Low / High
--- prices (Decision #417). A One-Off milestone is always locked at its own price, the figure the
--- configure dialog totals. A Direct Deliverable (a Task) is ONE stage at the listing's own price,
--- locked: its first template entry names and describes it when there is one.
+-- price, else — a Pipeline only — the listing's `ticket_price_cents`, else NULL ("priced on
+-- scope", as `/view` shows it — never a guessed zero, so `price` is NULL too). A Direct Deliverable (a Task) is
+-- ONE stage at the listing's own price: its first template entry names and describes it when there is one.
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION marketplace.fn_blueprint_stage_terms (p_bp marketplace.service_blueprints)
 RETURNS TABLE (
     ord integer,
     stage jsonb,
     unit_price_cents bigint,
-    intensity text,
-    intensity_locked boolean,
-    low_price_cents bigint,
-    high_price_cents bigint,
     price bigint
 )
 LANGUAGE sql
@@ -215,49 +208,22 @@ AS $$
                                 THEN pg_catalog.trunc((r.stage ->> 'priceCents')::numeric)::bigint END
                         END,
                         CASE WHEN p_bp.delivery_model = 'pipeline' THEN p_bp.ticket_price_cents END)
-               END AS unit_price_cents,
-               CASE WHEN p_bp.delivery_model = 'direct_deliverable' THEN 'standard'
-                    WHEN r.stage ->> 'intensity' IN ('low', 'standard', 'high') THEN r.stage ->> 'intensity'
-                    ELSE 'standard'
-               END AS intensity,
-               -- Tiering is a Pipeline's (Decision #417): a One-Off milestone takes no intensity control
-               -- (#417 (b)), so it sells locked at the price its listing quotes.
-               (p_bp.delivery_model <> 'pipeline' OR NOT COALESCE(p_bp.allow_tiered_intensity, false))
-                   AS intensity_locked
+               END AS unit_price_cents
           FROM raw r
-    ),
-    tiers AS (
-        SELECT t.*,
-               CASE WHEN NOT t.intensity_locked AND pg_catalog.jsonb_typeof(t.stage -> 'lowPriceCents') = 'number' THEN
-                   CASE WHEN (t.stage ->> 'lowPriceCents')::numeric >= 0
-                       THEN pg_catalog.trunc((t.stage ->> 'lowPriceCents')::numeric)::bigint END
-               END AS low_price_cents,
-               CASE WHEN NOT t.intensity_locked AND pg_catalog.jsonb_typeof(t.stage -> 'highPriceCents') = 'number' THEN
-                   CASE WHEN (t.stage ->> 'highPriceCents')::numeric >= 0
-                       THEN pg_catalog.trunc((t.stage ->> 'highPriceCents')::numeric)::bigint END
-               END AS high_price_cents,
-               pg_catalog.gen_random_uuid() AS probe_id
-          FROM terms t
     )
-    SELECT x.ord, x.stage, x.unit_price_cents, x.intensity, x.intensity_locked,
-           x.low_price_cents, x.high_price_cents,
+    SELECT x.ord, x.stage, x.unit_price_cents,
            projects.fn_ticket_stage_price(
-               pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('stage_id', x.probe_id, 'intensity', x.intensity)),
-               NULL,
+               '[]'::jsonb, NULL,
                pg_catalog.jsonb_populate_record(NULL::projects.project_stages, pg_catalog.jsonb_build_object(
-                   'id', x.probe_id,
-                   'unit_price_cents', x.unit_price_cents,
-                   'intensity_locked', x.intensity_locked,
-                   'low_price_cents', x.low_price_cents,
-                   'high_price_cents', x.high_price_cents
+                   'unit_price_cents', x.unit_price_cents
                ))
            )
-      FROM tiers x
+      FROM terms x
      ORDER BY x.ord;
 $$;
 
 COMMENT ON FUNCTION marketplace.fn_blueprint_stage_terms (marketplace.service_blueprints) IS
-'The stages a blueprint instantiates into, in order, with each stage row''s terms and the price one ticket is held at there (projects.fn_ticket_stage_price on those terms). A Direct Deliverable is one locked stage at the listing price. Shared by fn_write_blueprint_stages and fn_scoped_service_price. Internal.';
+'The stages a blueprint instantiates into, in order, with each stage row''s terms and the price one ticket is held at there (projects.fn_ticket_stage_price on those terms). A Direct Deliverable is one stage at the listing price. Shared by fn_write_blueprint_stages and fn_scoped_service_price. Internal.';
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_write_blueprint_stages(p_project_id, p_bp, p_terms) -> uuid[]
@@ -267,20 +233,20 @@ COMMENT ON FUNCTION marketplace.fn_blueprint_stage_terms (marketplace.service_bl
 -- terms source (a priced quote) writes through — else the blueprint's own. For each stage:
 --   * the `projects.project_stages` row — name, brief (as HTML), deliverables as the stage's default
 --     checklist and its milestone line, skills (resolved to `org.skills` slugs where a label matches),
---     its price and intensity terms (frozen afterwards by `trg_stage_intensity_terms`), and its start
+--     its price, and its start
 --     trigger as the seller authored it (`startTrigger` / `lagDays` / `chainReaction` →
 --     `start_trigger_type`, the previous stage as `start_dependency_stage_id`,
 --     `start_dependency_lag_days`, `chain_reaction`; Decision #217). The revision allotment arrives
 --     through `trg_stage_revision_terms`, which reads the blueprint, so the project's
 --     `source_blueprint_id` must already be set. Its CREATE category is the listing's
 --     (`catalogue.listings.create_category`; a blueprint has none of its own), whatever priced the
---     stages, so every caller copies it — a label of the work, never a weight on W_i (#338 P4;
+--     stages, so every caller copies it — a label of the work, never a weight on it (#338 P4;
 --     #417 (c));
 --   * the seller's `accepted` seat — a freelancer seat, or the team's for a team listing — so the
 --     seller claims the client's funded tickets with no hire step (Decision #427). Inserted here rather
 --     than through `invite_to_project`: the seller sells one service to many buyers at once, so the hire
---     door's overlapping-stage refusal (`fn_assignee_slot_conflict`) does not apply, and the W_i cap
---     still bounds what they take on at claim;
+--     door's overlapping-stage refusal (`fn_assignee_slot_conflict`) does not apply, and nothing
+--     caps how much of it they take on (Decision #769);
 --   * the stage's room (`comms.get_or_create_project_channel`, as `projects.create_project` opens it).
 -- The project-wide Discussion room is the caller's. Internal: runs inside the instantiation doors.
 -- ---------------------------------------------------------------------------------------------
@@ -327,8 +293,7 @@ BEGIN
 
     FOR v_t IN
         SELECT * FROM jsonb_to_recordset(p_terms) AS x (
-            ord integer, stage jsonb, unit_price_cents bigint, intensity text,
-            intensity_locked boolean, low_price_cents bigint, high_price_cents bigint
+            ord integer, stage jsonb, unit_price_cents bigint
         )
         ORDER BY x.ord
     LOOP
@@ -392,7 +357,7 @@ BEGIN
             id, project_id, name, description, description_text, sort_order, status,
             unit_price_cents, milestone, file_upload_required, default_tasks, skills,
             start_trigger_type, start_dependency_stage_id, start_dependency_lag_days, chain_reaction,
-            default_intensity, intensity_locked, low_price_cents, high_price_cents, create_category
+            create_category
         ) VALUES (
             v_stage_id, p_project_id, v_name,
             pg_catalog.jsonb_build_object('html', marketplace.fn_plain_text_html(v_text)), v_text,
@@ -419,7 +384,7 @@ BEGIN
                 LIMIT 12
             ),
             v_trigger_type, v_dependency, v_lag, v_chain,
-            v_t.intensity, v_t.intensity_locked, v_t.low_price_cents, v_t.high_price_cents, v_category
+            v_category
         );
 
         -- `accepted`, the state a team payout split reads (`finance.fn_ticket_payee`), so a team listing
@@ -842,8 +807,7 @@ COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, t
 --   2. its stages, seats and rooms (`fn_write_blueprint_stages`, from `p_terms` or the listing's own)
 --      and the project-wide Discussion room;
 --   3. the ONE master ticket (`fn_enforce_structure_variation`), authored by the buyer: titled as the
---      listing, the brief as its description, running every stage in order at that stage's own
---      intensity (a One-Off's milestones take no intensity control, #417 (b)), the target date as the
+--      listing, the brief as its description, running every stage in order, the target date as the
 --      final stage's due date; in New and unclaimed, so funding places it and the seller claims it;
 --   4. `projects.service_instantiations` — key, answers, currency;
 --   5. `projects.fund_ticket` as the buyer: the first stage is held; under the whole-project prepay
@@ -899,7 +863,6 @@ DECLARE
     v_stage_ids uuid[];
     v_ticket_id uuid;
     v_required jsonb;
-    v_workload numeric;
     v_funded jsonb;
 BEGIN
     -- #region The buyer and the listing
@@ -1007,27 +970,22 @@ BEGIN
     -- #endregion
 
     -- #region The master ticket
-    -- `workload_intensity` sums each stage's $W_i$ (0.5 / 1 / 2, `WORKLOAD_MULTIPLIER`), as the
-    -- ticket composer's `ticketWorkload` does.
     SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                'stage_id', s.id,
                'order', s.n - 1,
-               'intensity', ps.default_intensity,
                'due_at', CASE WHEN s.n = pg_catalog.cardinality(v_stage_ids)
                               THEN pg_catalog.to_char(p_target_date, 'YYYY-MM-DD') END
-           ) ORDER BY s.n),
-           LEAST(pg_catalog.sum(CASE ps.default_intensity WHEN 'low' THEN 0.5 WHEN 'high' THEN 2 ELSE 1 END), 99.99)
-      INTO v_required, v_workload
-      FROM pg_catalog.unnest(v_stage_ids) WITH ORDINALITY AS s (id, n)
-      JOIN projects.project_stages ps ON ps.id = s.id;
+           ) ORDER BY s.n)
+      INTO v_required
+      FROM pg_catalog.unnest(v_stage_ids) WITH ORDINALITY AS s (id, n);
 
     INSERT INTO projects.tickets (
         project_id, owner_user_id, title, description, text_description, status,
-        required_stages, workload_intensity
+        required_stages
     ) VALUES (
         v_project_id, v_client, pg_catalog.left(v_bp.title, 200),
         pg_catalog.jsonb_build_object('html', marketplace.fn_plain_text_html(v_brief)), v_brief,
-        'backlog'::ticket_status, v_required, v_workload
+        'backlog'::ticket_status, v_required
     )
     RETURNING id INTO v_ticket_id;
     -- #endregion

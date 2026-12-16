@@ -125,6 +125,8 @@ function wrapTables(root: DocumentFragment): void {
 export async function renderMarkdown(source: string): Promise<RenderedMarkdown> {
 	const raw = parser.parse(source, { async: false });
 	const fragment = sanitizer().sanitize(raw, { ...PURIFY_CONFIG, RETURN_DOM_FRAGMENT: true });
+	// DOMPurify answers null when it cannot parse the input; the viewer then shows the source.
+	if (!fragment) throw new Error("The rendered Markdown could not be parsed for sanitising.");
 	if (source.length <= INSPECT_TEXT_LIMITS.highlightBytes) await highlightBlocks(fragment);
 	const headings = anchorHeadings(fragment);
 	wrapTables(fragment);

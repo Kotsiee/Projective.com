@@ -4,11 +4,7 @@ import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
 import { sanitizeRichText } from "@projective/types/richtext";
 import type { BoardCard, TicketTask } from "../../../types/projects-types.ts";
-import {
-	formatTicketMoney,
-	linkedProjectMeta,
-	TICKET_INTENSITY_LABEL,
-} from "../../../types/projects-types.ts";
+import { formatTicketMoney, linkedProjectMeta } from "../../../types/projects-types.ts";
 import { formatDueDate, hasContent } from "../../../core/ticket-model.ts";
 import type { TicketStageView } from "../../../core/ticket-view.ts";
 import { TaskListEditor } from "../TaskListEditor.tsx";
@@ -24,7 +20,7 @@ import { TaskListEditor } from "../TaskListEditor.tsx";
  * Stages that run at the same time both appear here, because both are live.
  *
  * Between the two sits a one-line STAGES summary — which stages the ticket runs through and what each
- * costs, as Meta text (§B.11): it is a reading, not a control. Which stages, their order, intensity
+ * costs, as Meta text (§B.11): it is a reading, not a control. Which stages, their order
  * and dates are composed where the pipeline is drawn — the Stages tab of a saved ticket, the stage
  * pane beside a ticket being created — so the summary is omitted while that pane is beside it.
  *
@@ -122,7 +118,7 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 								? <span class="tkv-h__count">{props.stageViews.length}</span>
 								: null}
 							{canEdit
-								? <span class="tkv-h__note">Order, intensity and dates are set on the Stages tab</span>
+								? <span class="tkv-h__note">Order and dates are set on the Stages tab</span>
 								: null}
 						</h3>
 						{props.stageViews.length === 0
@@ -204,10 +200,7 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 											{ref.name}
 											<Icon name="chevron-right" size="2xs" />
 										</button>
-										<span class="tkv-live__meta">
-											{TICKET_INTENSITY_LABEL[ref.intensity]} intensity
-											{due ? ` · Due ${due}` : ""}
-										</span>
+										{due ? <span class="tkv-live__meta">Due {due}</span> : null}
 									</div>
 
 									<Prose

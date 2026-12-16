@@ -204,7 +204,7 @@ test("every committed editorial seed migration is exactly what its source emits"
 		assertEquals(
 			committed,
 			emitEditorialSeed(target),
-			`${target.file} is stale — run deno task db:editorial:generate`,
+			`${target.file} is stale — run npm run db:editorial:generate`,
 		);
 	}
 });

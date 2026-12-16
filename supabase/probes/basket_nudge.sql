@@ -21,7 +21,7 @@
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Each person's default basket is
 -- its own fixture (an existing one is reused, its lines retired inside the transaction). Run with
--- `deno task test:probes basket_nudge`.
+-- `npm run test:probes basket_nudge`.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 

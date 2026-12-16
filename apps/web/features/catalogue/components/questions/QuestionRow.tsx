@@ -79,7 +79,7 @@ export function QuestionRow(props: { node: IntakeNode; ctx: QuestionRowContext }
 		<li class="cat-qb__item" data-depth={node.depth}>
 			<DropIndicator active={seam === "before"} />
 			<div
-				// deno-lint-ignore no-explicit-any
+				// oxlint-disable-next-line typescript/no-explicit-any
 				ref={sortable.setNodeRef as any}
 				class="cat-qb__question"
 				data-dragging={sortable.isDragging.value || undefined}

@@ -158,7 +158,7 @@ BEGIN
 
     IF v_freelancer IS NULL OR v_showcase IS NULL OR v_team IS NULL OR v_business IS NULL
        OR v_listing IS NULL OR v_tag IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (npm run db:reset)';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM org.freelancer_profiles f WHERE f.user_id = v_freelancer) THEN
         RAISE EXCEPTION 'FAIL no fixture: the portfolio''s owner has no freelancer profile';

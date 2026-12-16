@@ -25,7 +25,7 @@ chain, a definer, removes one). Lifecycle: [PRODUCT_MANAGEMENT.md](../../PRODUCT
 | `source` | CHECK `user` · `automated` · `notice` (#340 T4, #496 (A)). |
 | `reporter_user_id` | The filing person: set exactly when `source = 'user'`, checked **on INSERT** by `ops.fn_guard_report`, not by a CHECK, because FK `auth.users(id)` `ON DELETE SET NULL` must let a report outlive its reporter (#496 (d)). Never projected to the reported person. |
 | `detector` | CHECK `nudenet` · `ocr` · `sightengine` · `presidio` · `fragmentation`; set exactly when `source = 'automated'`. |
-| `reported_subject_type` | CHECK `project_message` · `dm_message` · `stage_submission` · `file` · `profile` · `listing` · `service` · `project` · `review` (#487 (d)) · `workload_report` (PROJECTS EX4) · `conversation` · `ticket` · `submission_feedback` · `revision_request` · `scheduling_event` (the protected surfaces, T&S P2c, Decision #742). |
+| `reported_subject_type` | CHECK `project_message` · `dm_message` · `stage_submission` · `file` · `profile` · `listing` · `service` · `project` · `review` (#487 (d)) · `conversation` · `ticket` · `submission_feedback` · `revision_request` · `scheduling_event` (the protected surfaces, T&S P2c, Decision #742). |
 | `reported_subject_id` | The subject row. Deliberately not an FK: subjects span schemas and the report outlives the subject. |
 | `reported_user_id` | The author R4 penalises. FK `auth.users(id)` `ON DELETE SET NULL`. |
 | `reason` | CHECK the closed vocabulary (Decision #533): `contact_leakage` · `evasion_fragmentation` · `harassment` · `hate` · `sexual_content` · `child_safety` · `violence` · `illegal_content` · `spam_or_scam` · `impersonation` · `intellectual_property` · `other`. `evasion_fragmentation` is the fragmentation detector's alone (`ops.file_report` refuses it). |
@@ -57,7 +57,7 @@ ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them a
 | :--------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------- |
 | `user_id`  | uuid    | FK `auth.users`, `ON DELETE CASCADE`. Personal data: an account erasure deletes the person's rows (ERASE; `org` Functions.md § Account lifecycle) |
 | `day`      | date    | the UTC day                                                                                                                                   |
-| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note) · `ticket` · `submission` · `revision` · `event` · `conversation` (a protected surface's write, T&S P2c) · `workload_report` · `status_change` · `project_terms` · `service_intake` · `sale_request` · `quote` · `discovery_call` (the text around an engagement, PRD-D21, Decision #750) |
+| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note) · `ticket` · `submission` · `revision` · `event` · `conversation` (a protected surface's write, T&S P2c) · `status_change` · `project_terms` · `service_intake` · `sale_request` · `quote` · `discovery_call` (the text around an engagement, PRD-D21, Decision #750) |
 | `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `bank_account` · `card` · `phone` |
 | `refusals` | integer | default 1, CHECK `> 0`                                                                                                                        |
 
@@ -153,7 +153,7 @@ same transaction. The job table (cadence, owner, idempotency) is in `SYSTEM_ARCH
 | `command`     | `sql` only: one `SELECT` (CHECK `^SELECT [^;]+;?$`), so `ops.run_job` can return its result.                                             |
 | `path`        | `http` only: the app route with its query (CHECK `^/api/\S*$`), e.g. `/api/finance/cron/deposits?limit=50`.                             |
 | `secret_name` | `http` only: the bearer's Vault secret name, which is also the app's env key (CHECK `^[A-Z][A-Z0-9_]*$`).                                 |
-| `description` | One sentence for `deno task cron:run --list` and admins.                                                                                 |
+| `description` | One sentence for `npm run cron:run -- --list` and admins.                                                                                 |
 | `enabled`     | `false` unschedules the job; the row stays, and a manual run still works.                                                                |
 | `created_at` · `updated_at` | `updated_at` is set by `trg_scheduled_jobs_touch`.                                                                                |
 

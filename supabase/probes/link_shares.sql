@@ -26,7 +26,7 @@ BEGIN
     SELECT p.thread_id INTO v_thread
     FROM comms.dm_participants p JOIN comms.dm_threads t ON t.id = p.thread_id
     WHERE t.kind = 'dm' GROUP BY p.thread_id HAVING count(*) = 2 ORDER BY p.thread_id LIMIT 1;
-    IF v_thread IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no two-person DM (deno task db:reset)'; END IF;
+    IF v_thread IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no two-person DM (npm run db:reset)'; END IF;
 
     SELECT min(p.user_id::text)::uuid, max(p.user_id::text)::uuid INTO v_sender, v_reader
     FROM comms.dm_participants p WHERE p.thread_id = v_thread;

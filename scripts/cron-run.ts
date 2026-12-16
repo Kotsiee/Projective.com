@@ -1,18 +1,18 @@
 /**
- * `deno task cron:run <job>` — run one job from the registry (`ops.scheduled_jobs`, Decision #203) now.
- * `deno task cron:run --list` prints every job with its cadence.
+ * `npm run cron:run <job>` — run one job from the registry (`ops.scheduled_jobs`, Decision #203) now.
+ * `npm run cron:run -- --list` prints every job with its cadence.
  *
  * pg_cron runs these on their schedules; this is the by-hand path for local development, for a test
  * that needs a sweep to have run, and for a database where pg_cron or pg_net is missing.
  *
  *   sql job   runs in the database through `ops.run_job` (service role) and prints its result.
  *   http job  POSTs to APP_URL + the job's path with the bearer from .env.local, exactly as the
- *             scheduler sends it — so the app must be running (`deno task dev`).
+ *             scheduler sends it — so the app must be running (`npm run dev`).
  *
  * Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Exits non-zero when the run fails.
  *
- * `npm run cron:run <job>` runs it on Node.js (tsx). What it may touch, as the deno task grants: it
- * reads `.env.local`, `.env` and the environment, and calls the database's API and the app.
+ * What it may touch: it reads `.env.local`, `.env` and the environment, and calls the database's
+ * API and the app.
  */
 import process from "node:process";
 import { load } from "./script-runtime.ts";
@@ -23,7 +23,7 @@ await load({ export: true });
 
 const [arg, ...rest] = process.argv.slice(2);
 if (!arg || rest.length > 0) {
-	console.error("Usage: deno task cron:run <job> | --list");
+	console.error("Usage: npm run cron:run <job> | --list");
 	process.exit(2);
 }
 

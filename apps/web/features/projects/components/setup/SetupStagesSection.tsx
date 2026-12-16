@@ -113,7 +113,7 @@ function StageRow(props: {
 
 	return (
 		<li
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={sortable.setNodeRef as any}
 			class="psu-stage"
 			data-open={props.open || undefined}

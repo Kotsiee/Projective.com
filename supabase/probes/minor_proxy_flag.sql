@@ -151,7 +151,7 @@ BEGIN
      LIMIT 1;
 
     IF v_biz IS NULL OR v_unverified IS NULL OR v_team IS NULL OR v_minor IS NULL OR v_adult IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (business %, unverified %, team %, minor %, adult %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (business %, unverified %, team %, minor %, adult %) — npm run db:reset',
             v_biz, v_unverified, v_team, v_minor, v_adult;
     END IF;
 

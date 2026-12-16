@@ -3,7 +3,7 @@
  *
  * The server-rendered editorial components (`AnchorHeading`, the callout branch of
  * `ContentRenderer`) never import `Icon` themselves: `Icon` imports its stylesheet, and a module that
- * imports CSS cannot be loaded by `deno test`, which is where the family's render contract is pinned.
+ * imports CSS is kept out of the unit tests, which is where the family's render contract is pinned.
  * They read their glyphs from {@link EditorialGlyphContext} instead; a page provides the registry
  * set (`EDITORIAL_ICONS`, `@projective/ui/display/editorial-islands`) once at the top of the tree,
  * and a test renders with none. Every glyph is decorative — the word beside it carries the meaning

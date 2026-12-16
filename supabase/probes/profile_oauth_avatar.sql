@@ -22,7 +22,7 @@ DECLARE
 BEGIN
     SELECT u.user_id INTO v_ren FROM org.users_public u WHERE u.username = 'renkoda';
     IF v_ren IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: renkoda missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture: renkoda missing (npm run db:reset)';
     END IF;
 
     UPDATE auth.users

@@ -34,7 +34,7 @@ import { type SubView, subViewIndex } from "./sub-views.ts";
  * when the server says the archive would go through; nothing here deletes.
  *
  * Pure: no signals, no DOM, and no import of the module registry (the island passes the module's
- * label in), so `deno test` loads it directly. Teams and Businesses share it (Decision #61).
+ * label in), so a unit test loads it directly. Teams and Businesses share it (Decision #61).
  */
 
 // #region The Button Interaction Matrix

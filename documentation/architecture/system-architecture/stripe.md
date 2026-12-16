@@ -297,7 +297,7 @@ The same two-door order as §1.1; the new database doors are `00001240_functions
 - **Express wallets are Stripe's Express Checkout Element** (`provider: "express"`): mounted in
   deferred-intent mode for the `buyerCharge`, it shows whichever of Apple Pay, Google Pay and PayPal the
   device, browser and account allow (HTTPS required). Every wallet appears only on a registered payment
-  method domain: `deno task stripe:domains` lists and, with `--apply`, registers the hosts in test mode,
+  method domain: `npm run stripe:domains` lists and, with `--apply`, registers the hosts in test mode,
   and the runbook (registering live domains, the device proofs and where they are recorded) is the
   providers spec §4.3 F. On confirm the server opens the PaymentIntent (automatic payment methods,
   matching the deferred Elements group); a redirect-based wallet returns to
@@ -339,8 +339,8 @@ The same two-door order as §1.1; the new database doors are `00001240_functions
 
 ### 1.3 Test-mode verification and the smoke test (2026-10-10)
 
-**Automated: `deno task smoke:stripe`** (`scripts/stripe-smoke.ts` + `scripts/stripe-smoke.sql`). Needs
-the seeded local stack (`deno task db:reset`) and stripe-mock
+**Automated: `npm run smoke:stripe`** (`scripts/stripe-smoke.ts` + `scripts/stripe-smoke.sql`). Needs
+the seeded local stack (`npm run db:reset`) and stripe-mock
 (`docker run -d -p 12111:12111 stripe/stripe-mock`). It creates the escrow PaymentIntent and the payout
 Transfer through the real `stripe-rails.ts` builders against stripe-mock, checks the webhook contract
 in-process (missing/forged signature → 400 on both endpoints, unknown event → 200 `ignored`, wrong mode
@@ -378,7 +378,7 @@ per `listen` session, so both webhook secrets take the same value locally.
    ```
 
    Copy the printed `whsec_…` into both `STRIPE_WEBHOOK_SECRET` and `STRIPE_THIN_WEBHOOK_SECRET`, then
-   start `deno task dev`.
+   start `npm run dev`.
 3. Card escrow: open a stage's lock (`POST /api/finance/escrow/intent`), pay with `4242 4242
    4242 4242`, `4000 0025 0000 3155` (approve the challenge) and `4000 0000 0000 9995`; watch
    `GET /api/finance/payments/[id]`. Replay a delivery with `stripe events resend evt_…` — the answer
@@ -411,7 +411,7 @@ and the live `stripe listen` forwarding — run the manual steps above.
 
 ### 1.4 Go-live runbook (PRD-F17, Decision #476)
 
-**The check is `deno task stripe:preflight`** (`scripts/stripe-preflight.ts` over
+**The check is `npm run stripe:preflight`** (`scripts/stripe-preflight.ts` over
 `services/finance/stripe-preflight.ts`). It only reads: it checks the three event destinations, the
 platform account, the settlement currencies in its balance and the connected accounts' payout
 schedules against the code's own lists, prints a fix line for each failure, and exits non-zero if
@@ -441,7 +441,7 @@ spec,
    Express branding, supported countries and support details (§4.3 B). The API cannot read them, so
    a human signs them off.
 6. **Run the preflight in production.** A live key runs only under `DENO_ENV=production`, so run
-   `deno task stripe:preflight` on the production host, or in a shell that holds exactly its
+   `npm run stripe:preflight` on the production host, or in a shell that holds exactly its
    secrets. It must exit 0. Rehearse on the hosted staging sandbox first: a local run fails the
    destination checks by design, because `stripe listen` forwards events without creating a
    destination.

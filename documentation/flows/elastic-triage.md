@@ -125,7 +125,7 @@ when the team fails.
 | Area | Exists (cite) | Gap for triage |
 | :-- | :-- | :-- |
 | Project types | Task / One-off / Pipeline (SPEC:3812–3834). `project_format` × `structure_variation`; Pipeline = `pipeline`+`standard`, uncapped (M/00000015:244–248, M/00001130:241–275). | No marker for a **continuous** pipeline. |
-| Route | `tickets.required_stages` jsonb `[{stage_id, order, intensity?, due_at?}]` (M/00000015:539). `fn_guard_ticket_route` requires unique stage ids and orders, inside the project (M/00001110:854, 910–926). | Linear by construction. Fine for a child ticket; wrong for a fan-out. |
+| Route | `tickets.required_stages` jsonb `[{stage_id, order, due_at?}]` (M/00000015:539). `fn_guard_ticket_route` requires unique stage ids and orders, inside the project (M/00001110:854, 910–926). | Linear by construction. Fine for a child ticket; wrong for a fan-out. |
 | Next stage | `fn_complete_ticket_stage` picks the lowest live `order` above the current one (M/00001130:1224–1240), then releases and holds or marks Needs funding (Chain Reaction, #210). | No "choose the successor" door. **Not needed**: routing happens at intake (§3). |
 | Frozen terms | The route, terms and price freeze at claim (#291, SPEC:3708–3712). A claimed ticket's stage moves only for the client's `manage_projects` holders (M/00001110:250–256, #596). | Mid-flight re-routing would break #291. **Use a new child instead** (§2 (g)). |
 | Ticket shape | One `current_stage_id`, one `current_assignee_id`, one `status` (M/00000015:492–529). One held base escrow per ticket (`uq_escrows_ticket_base_held`, M/00004005:15–16). | No parent/child concept anywhere. The nearest is Linked projects: "a peer, never a child" (#678, SPEC:3950–3954). |
@@ -436,7 +436,7 @@ projects.open_case(p_project_id uuid, p_source_kind public.case_source, p_source
 -- as the spend actor (their envelope counts; over threshold → spend_approvals ref 'tickets').
 -- One transaction for the rows; each child's funding outcome is independent and reported.
 projects.route_case(p_case_id uuid,
-                    p_routes jsonb,  -- [{route_key, stage_id, title, brief, intensity, forked_from?}]
+                    p_routes jsonb,  -- [{route_key, stage_id, title, brief, forked_from?}]
                     p_idempotency_key text)
   RETURNS jsonb;  -- [{route_key, ticket_slug, funding: 'held'|'needs_funding'|'needs_approval'}]
 
@@ -519,7 +519,6 @@ export const RouteCaseInput = z.object({
     stageSlug: StageSlug,
     title: z.string().min(3).max(140),
     brief: z.string().max(8000),
-    intensity: WorkloadIntensity,
     forkedFrom: TicketSlug.optional(),
   })).min(1).max(8),
   idempotencyKey: z.string().uuid(),
@@ -673,9 +672,9 @@ All of it is `@projective/ui`, token-only BEM, under the merge gates.
 | Need | Primitive | Notes |
 | :-- | :-- | :-- |
 | Tier-1 case queue | `DataTable` (`status`, `date` relative, `money`, `person` columns; `rowActions`; server `dataMode`) + `TabMenu` counts | The admin desks' layout: hairline rows, no cards (gate 6) |
-| Route / fork | `ActionMenu` (row kebab), and a route dialog with one row per child (stage `Select`, title, brief, intensity `SelectButton`) | A fork is "Add another route" in the same dialog: one act, N children |
+| Route / fork | `ActionMenu` (row kebab), and a route dialog with one row per child (stage `Select`, title, brief) | A fork is "Add another route" in the same dialog: one act, N children |
 | Funding the routes | **`CommitReview`**: one row per child with `MoneyView`, the total, the consequence ("Held from Projective Ops' wallet now"), the commit as the tier-1 accent pill | It moves money, so it is tier 1 (DS:1775–1786) |
-| SLA countdown | **Missing as a primitive.** Compose `useNowTick` + `MetaLine` (tabular), as `TicketWorkloadLine` does | Proposed shared `SlaLine` in `@projective/ui` → §C.1 roster (gate 5) |
+| SLA countdown | **Missing as a primitive.** Compose `useNowTick` + `MetaLine` (tabular) | Proposed shared `SlaLine` in `@projective/ui` → §C.1 roster (gate 5) |
 | SLA breach | `Tag` danger "Overdue" | The precedent is the dispute desk's review SLA (a required disclosure, §B.11.3) |
 | Case and child status | `Tag` (lifecycle status) / the DataTable `status` column | Priority is middot meta text, not a chip (gate 7) |
 | Case facts | `MetaLine` ("P2 · Contact request · opened 14m ago · 3 children") | — |

@@ -2,7 +2,7 @@
  * The IP workspace's pages and the public check as the server renders them (LEGAL LG4, Decision
  * #643): plain list rows with their facts and three controls, an empty state that says when a record
  * comes, a failed read said in words, and the check's three answers. Rendered without the style
- * anchor (its island imports CSS, which `deno test` cannot load). Every word a person reads says
+ * anchor (its island imports CSS, which a unit test leaves out). Every word a person reads says
  * "Transfer record" (Decision #530 (d)).
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";

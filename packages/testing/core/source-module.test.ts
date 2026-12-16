@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { runner, test } from "./runner.ts";
+import { test } from "./runner.ts";
 import { sourceModule } from "./source-module.ts";
 
 // #region [Source modules]
@@ -12,13 +12,9 @@ test("a source module loads, and one source always gives one specifier", async (
 	assertEquals(mod.answer, 42);
 });
 
-test("under Deno a source module is the data: URL the helpers built by hand", async () => {
+test("a source module is a file whose extension is its language", async () => {
 	const url = await sourceModule("export const a = 1;\n", "js");
-	if (runner === "deno") {
-		assertEquals(url, `data:application/javascript,${encodeURIComponent("export const a = 1;\n")}`);
-	} else {
-		assert(url.startsWith("file:") && url.endsWith(".js"), url);
-	}
+	assert(url.startsWith("file:") && url.endsWith(".js"), url);
 });
 
 test("a source module may import another one by its specifier", async () => {

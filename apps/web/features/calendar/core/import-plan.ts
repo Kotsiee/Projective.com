@@ -28,7 +28,7 @@ import { checkJoinLink } from "./meeting-link.ts";
  *
  * Every rule this module writes is checked against the platform's own expander (`expandRRule`) and
  * the platform's own grammar (`parseRRule`: a date `UNTIL`, no `COUNT`), so a series it lays down is
- * read back by the calendar exactly as it was planned. Pure and DOM-free, so `deno test` covers it.
+ * read back by the calendar exactly as it was planned. Pure and DOM-free, so a unit test covers it.
  */
 
 // #region Constants

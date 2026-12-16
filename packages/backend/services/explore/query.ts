@@ -1,6 +1,7 @@
 import { parsePriceMajor } from "./pricing.ts";
 import { peekCatalog } from "./live-catalog.ts";
 import { lexicalScorer } from "./lexical.ts";
+import { datedScore, type DeadlineLens } from "./deadline.ts";
 import { bestMatchScore, byScore, NO_WEIGHTS, type RankingWeights } from "./ranking.ts";
 import { type FxRateTable, resolveRate, toMajorUnits } from "@projective/types/finance";
 import {
@@ -65,10 +66,22 @@ export function rankRecommended<T extends ExploreItem>(
 
 const NO_SCORES: ReadonlyMap<string, number> = new Map();
 
+/** The recommended order of `items`, each keeping the share of its score `deadline` leaves it. */
+function rankDated(
+	items: readonly ExploreItem[],
+	scores: ReadonlyMap<string, number>,
+	deadline: DeadlineLens,
+): ExploreItem[] {
+	return rankRecommended(
+		items,
+		new Map(items.map((it) => [it.id, datedScore(scores.get(it.id) ?? 0, deadline.fit(it.id))])),
+	);
+}
+
 /**
  * `items` in Best match order for `q`: an item whose title is exactly the query first, then
- * {@link bestMatchScore} (quality + `text_relevance` × the lexical match), then the recommended
- * tie-break. Word rarity is measured over `corpus`. `null` when `q` holds no word to match.
+ * {@link bestMatchScore} (quality + `text_relevance` × the lexical match) after the `deadline`, then the
+ * recommended tie-break. Word rarity is measured over `corpus`. `null` when `q` holds no word to match.
  */
 function rankBestMatch(
 	items: readonly ExploreItem[],
@@ -76,6 +89,7 @@ function rankBestMatch(
 	q: string,
 	scores: ReadonlyMap<string, number> | undefined,
 	weights: RankingWeights,
+	deadline: DeadlineLens | null,
 ): ExploreItem[] | null {
 	const scorer = lexicalScorer(corpus, q);
 	if (!scorer) return null;
@@ -85,7 +99,10 @@ function rankBestMatch(
 		.map((item) => ({
 			item,
 			exact: scorer.exactTitle(item),
-			total: bestMatchScore(quality.get(item.id) ?? 0, scorer.score(item), weights),
+			total: datedScore(
+				bestMatchScore(quality.get(item.id) ?? 0, scorer.score(item), weights),
+				deadline?.fit(item.id) ?? 1,
+			),
 		}))
 		.sort((a, b) => Number(b.exact) - Number(a.exact) || b.total - a.total || tie(a.item, b.item))
 		.map((ranked) => ranked.item);
@@ -96,12 +113,10 @@ function rankBestMatch(
 /** Parse a leading price out of a formatted string / derived floor for the "price" sort. */
 function priceValue(item: ExploreItem): number {
 	if (item.type === "services") {
-		// Sort a service by the figure its card leads with, the total a buyer pays: a tiered pipeline's
-		// Low-intensity floor, a session's or a seat's price, an engagement's whole price.
-		const price = serviceBuyerPrice(item);
-		return price
-			? toMajorUnits(price.from.minor, price.from.currency) ?? 0
-			: parsePriceMajor(item.price);
+		// Sort a service by the figure its card leads with, the total a buyer pays: a ticket's, a session's
+		// or a seat's price, or an engagement's whole price.
+		const price = serviceBuyerPrice(item)?.price;
+		return price ? toMajorUnits(price.minor, price.currency) ?? 0 : parsePriceMajor(item.price);
 	}
 	if (item.type === "products") {
 		return item.priceMinor !== undefined
@@ -148,21 +163,6 @@ function inQueryMoney(major: number, from: string | null, money: QueryMoney | un
 function budgetMajor(item: ExploreItem): number | null {
 	if (item.type !== "projects" || item.budgetMinor === undefined) return null;
 	return toMajorUnits(item.budgetMinor, item.currency ?? "USD");
-}
-
-/**
- * A service's promised delivery window in DAYS, read off its display string (`"10-day delivery"`,
- * `"2-week delivery"`) — the same string the card prints, so the facet and the card cannot disagree.
- * `null` for anything that is not a service or does not name a window, and such an item is never
- * excluded by the delivery facet: a filter that cannot apply must be inert, not destructive.
- */
-export function deliveryDays(item: ExploreItem): number | null {
-	if (item.type !== "services") return null;
-	const m = /(\d+)\s*-?\s*(day|week|month)/i.exec(item.delivery);
-	if (!m) return null;
-	const n = Number(m[1]);
-	const unit = m[2].toLowerCase();
-	return unit === "week" ? n * 7 : unit === "month" ? n * 30 : n;
 }
 
 /**
@@ -232,6 +232,9 @@ function matchesQuery(item: ExploreItem, q: string): boolean {
  * catalogue's `scoreById`; without them the corpus keeps its own order (see {@link compareRecommended}).
  * `best_match` ranks by how well each item matches `q` blended with those scores through `weights`'
  * `text_relevance` (the catalogue's `weights`), and is the recommended order when `q` has no word.
+ *
+ * `deadline` is the date the client gave (`?delivery=`, {@link DeadlineLens}): it lowers late items in the
+ * two ranked orders and removes none. A field order the reader picked is never changed by it.
  */
 export function getResults(
 	corpus: readonly ExploreItem[],
@@ -239,6 +242,7 @@ export function getResults(
 	scores?: ReadonlyMap<string, number>,
 	weights: RankingWeights = NO_WEIGHTS,
 	money?: QueryMoney,
+	deadline: DeadlineLens | null = null,
 ): ExploreItem[] {
 	const category = params.category;
 	const price = (it: ExploreItem): number => inQueryMoney(priceValue(it), priceCurrency(it), money);
@@ -298,18 +302,13 @@ export function getResults(
 	if (topicFacet?.length) {
 		items = items.filter((it) => it.type !== "articles" || topicFacet.includes(it.topic));
 	}
-	const deliveryMax = Number(params.filters.delivery?.[0]);
-	if (Number.isFinite(deliveryMax)) {
-		items = items.filter((it) => {
-			const d = deliveryDays(it);
-			return d === null || d <= deliveryMax;
-		});
-	}
 	const ratingMin = Number(params.filters.rating?.[0]);
 	if (Number.isFinite(ratingMin)) {
 		items = items.filter((it) => topScore(it) >= ratingMin);
 	}
 
+	const recommended = (list: ExploreItem[]): ExploreItem[] =>
+		!scores ? list : deadline ? rankDated(list, scores, deadline) : rankRecommended(list, scores);
 	let sorted = [...items];
 	// A field order runs in its natural direction unless the reader reversed it; `flip` is +1 for the
 	// natural direction and -1 for the reverse, applied to the order's own comparator.
@@ -335,13 +334,12 @@ export function getResults(
 			sorted.sort((a, b) => flip * b.createdAt.localeCompare(a.createdAt));
 			break;
 		case "best_match": {
-			const ranked = rankBestMatch(sorted, corpus, params.q, scores, weights);
-			if (ranked) sorted = ranked;
-			else if (scores) sorted.sort(byScore(scores));
+			sorted = rankBestMatch(sorted, corpus, params.q, scores, weights, deadline) ??
+				recommended(sorted);
 			break;
 		}
 		default:
-			if (scores) sorted.sort(byScore(scores));
+			sorted = recommended(sorted);
 	}
 	return sorted;
 }
@@ -381,14 +379,6 @@ export function groupResults(items: ExploreItem[]): ResultGroup[] {
 		.filter((g) => g.items.length > 0);
 }
 
-/** Classify a freelancer's utilisation into a load band (drives the workload meter copy/severity). */
-export function workloadBand(
-	level: number,
-): { id: "light" | "moderate" | "busy"; label: string } {
-	if (level >= 85) return { id: "busy", label: "Busy" };
-	if (level >= 50) return { id: "moderate", label: "Moderate" };
-	return { id: "light", label: "Light" };
-}
 // #endregion
 
 // #region Related

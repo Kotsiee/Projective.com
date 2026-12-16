@@ -29,7 +29,6 @@ import {
 	TicketRowSchema,
 } from "./rows.ts";
 import { ProjectStatus } from "./summary.ts";
-import { WorkloadReportSchema, WorkloadReportStatus } from "./workload.ts";
 import { test } from "@projective/testing";
 
 const ENUMS_SQL = readRepoFile("supabase/migrations/00000003_enums_core.sql");
@@ -40,8 +39,6 @@ const ROWS: readonly [table: string, schema: z.ZodObject][] = [
 	["projects.tickets", TicketRowSchema],
 	["projects.stage_assignments", StageAssignmentRowSchema],
 	["projects.stage_submissions", StageSubmissionRowSchema],
-	// The workload report (PM-WP5a): the filing door, the answer, the sweep and the board's card read it.
-	["projects.ticket_workload_reports", WorkloadReportSchema],
 ];
 
 for (const [table, schema] of ROWS) {
@@ -100,7 +97,6 @@ test("the delivery enums are the Postgres enum types, member for member, in orde
 	assertEquals(enumOf("payment_status"), [...TicketPaymentStatus.options]);
 	assertEquals(enumOf("assignment_type"), [...StageAssigneeType.options]);
 	assertEquals(enumOf("public.start_trigger_type"), [...StageStartTrigger.options]);
-	assertEquals(enumOf("projects.workload_report_status"), [...WorkloadReportStatus.options]);
 });
 
 test("the delivery CHECK vocabularies are the Zod enums", () => {
@@ -119,12 +115,6 @@ test("a stage's capacity and seat count agree", () => {
 	const shape = ProjectStageRowSchema.shape;
 	assertEquals(shape.capacity.options, ["unlimited", "limited"]);
 	assertEquals(shape.seatCount.unwrap().safeParse(100).success, false);
-});
-
-test("a stored workload intensity is strictly positive and fits numeric(4,2)", () => {
-	const wi = TicketRowSchema.shape.workloadIntensity;
-	assertEquals([0.5, 1, 99.99].map((v) => wi.safeParse(v).success), [true, true, true]);
-	assertEquals([0, -1, 100].map((v) => wi.safeParse(v).success), [false, false, false]);
 });
 
 const SEAT_CHECK = "CONSTRAINT ck_stage_assignments_status CHECK (status IN (";

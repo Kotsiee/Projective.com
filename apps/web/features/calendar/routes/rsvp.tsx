@@ -5,7 +5,7 @@ import { handler } from "./rsvp-handler.ts";
 /**
  * `/rsvp/[token]` — where a guest's email lands: an invitation for somebody with no account, on a page
  * with no shell (Decision #391). The handler lives in `rsvp-handler.ts`, apart from the page, so it
- * loads under `deno test`.
+ * loads in a unit test.
  */
 export { handler };
 

@@ -10,8 +10,8 @@ import {
 	counterpartyText,
 	stageProgress,
 	statusTagOf,
-	workloadText,
 } from "../core/entity-projects-model.ts";
+import { ticketsCell, ticketsInHand } from "../core/projects-model.ts";
 import { projectsZoom } from "../core/view-state.ts";
 
 /** Props for {@link ProjectsTable}. */
@@ -46,13 +46,13 @@ function Figure(props: { text: string; label?: string; meta?: string | null }): 
  * ProjectsTable — the Projects module's default reading (Decision #724): the portfolio as a
  * `DataTable`, read for comparison. Project (the title over its counterparty and last activity, the
  * faces holding live tickets at its end) · Stage progress (delivered over planned, tabular, with the
- * next due date) · Workload (Σ Wᵢ in flight) · Escrow held (a Finance holder only, in each project's
- * own currency) · Status (the lifecycle `Tag`, the row's one contained fact) — then the row's menu on
- * the table's own kebab and right-click (Open board · Open overview · Copy link).
+ * next due date) · Tickets (how many are in hand) · Escrow held (a Finance holder only, in each
+ * project's own currency) · Status (the lifecycle `Tag`, the row's one contained fact) — then the
+ * row's menu on the table's own kebab and right-click (Open board · Open overview · Copy link).
  *
  * The order is the toolbar's sort, so the headers do not sort (one sort control, never two that
  * disagree). A row opens the peek on click or Enter, and the peek hands focus back to the row when it
- * closes. On a narrow table Workload hides first, then Escrow held; Project and Status never hide.
+ * closes. On a narrow table Tickets hides first, then Escrow held; Project and Status never hide.
  */
 export function ProjectsTable(props: ProjectsTableProps): JSX.Element {
 	const { kind, seesMoney, menuFor, onOpen } = props;
@@ -112,14 +112,16 @@ export function ProjectsTable(props: ProjectsTableProps): JSX.Element {
 				},
 			},
 			{
-				id: "workload",
-				header: "Workload",
+				id: "tickets",
+				header: "Tickets",
 				type: "custom",
 				width: 112,
 				align: "end",
 				priority: 1,
 				sortKey: null,
-				render: (project) => <Figure text={workloadText(project)} />,
+				render: (project) => (
+					<Figure text={ticketsCell(project.tickets)} label={ticketsInHand(project.tickets)} />
+				),
 			},
 		];
 		if (seesMoney) {

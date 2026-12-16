@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import type { FxRecordAnswer } from "@projective/types/finance";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
 import { FxService } from "./FxService.ts";
 import {
 	checkFxFeed,
@@ -84,13 +84,13 @@ function fakeDoor() {
 	return { rows, log, calls, record };
 }
 
-/** Run `body` with no Deno KV, so a refresh's cache drop touches only memory. */
+/** Run `body` with no shared store, so a refresh's cache drop touches only memory. */
 async function withoutKv(run: () => Promise<void>): Promise<void> {
-	setSharedKvForTesting(null);
+	setSharedStoreForTesting(null);
 	try {
 		await run();
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 

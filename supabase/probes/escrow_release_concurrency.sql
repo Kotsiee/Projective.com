@@ -60,7 +60,7 @@ LIMIT 1;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM probe_fx) THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a stage with held ticket escrow (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a stage with held ticket escrow (npm run db:reset)';
     END IF;
 END $$;
 

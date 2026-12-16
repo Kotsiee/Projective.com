@@ -66,7 +66,7 @@ export type HttpJobDispatch = z.infer<typeof HttpJobDispatchSchema>;
 // #endregion
 
 // #region Manual runs
-/** What `deno task cron:run <job>` reports for one run. */
+/** What `npm run cron:run <job>` reports for one run. */
 export const JobRunReportSchema = z.discriminatedUnion("kind", [
 	z.object({
 		kind: z.literal("sql"),

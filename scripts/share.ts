@@ -1,5 +1,5 @@
 /**
- * `deno task share` — let an external tester use this machine's Projective from a browser, over
+ * `npm run share` — let an external tester use this machine's Projective from a browser, over
  * Cloudflare quick tunnels. The tester installs nothing; this machine needs `cloudflared` on PATH.
  *
  *   1. Builds the production bundle and serves it on a free loopback port. Not the dev server: it
@@ -18,10 +18,9 @@
  * Not over the tunnel: Google sign-in (GoTrue's redirect allow-list is localhost), email (Mailpit is
  * local), Stripe webhooks. Testers sign in with a seed persona. Ctrl+C stops the server and tunnels.
  *
- * `npm run share` runs it on Node.js (tsx). The server it starts is still `deno serve` and the build
- * `deno task build`, on either runtime, until RT11 moves the server. What it may touch, as the deno
- * task grants: it runs `deno` and `cloudflared` only, reads `.env`, `.env.local`, `.env.share` and the
- * environment, listens on loopback and reaches the local Supabase API.
+ * The server runs under the permission flags of `npm run serve`. What this script may touch: it runs
+ * Node.js (Vite's build and that server) and `cloudflared` only, reads `.env`, `.env.local`,
+ * `.env.share` and the environment, listens on loopback and reaches the local Supabase API.
  */
 import { type ChildProcess, spawn as spawnChild } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
@@ -29,7 +28,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { constants } from "node:os";
 import process from "node:process";
 import { Readable } from "node:stream";
-import { isEntryPoint, isNotFound, loadSync, runCommand } from "./script-runtime.ts";
+import { isEntryPoint, isNotFound, loadSync, runCommand, serveFlags } from "./script-runtime.ts";
 
 // #region Pure helpers
 
@@ -73,7 +72,7 @@ export function storageProxy(upstream: string): (req: Request) => Promise<Respon
 		for (const name of ["authorization", "apikey", "cookie", "host"]) headers.delete(name);
 		// Identity, so the body passes through byte-for-byte under the upstream's own headers.
 		headers.set("accept-encoding", "identity");
-		// `duplex` is what Node's fetch needs to send a streamed body; Deno ignores it.
+		// `duplex` is what Node's fetch needs to send a streamed body.
 		return await fetch(new URL(url.pathname + url.search, upstream), {
 			method: req.method,
 			headers,
@@ -93,9 +92,9 @@ const INSTALL_HINT =
   Windows  winget install --id Cloudflare.cloudflared
   macOS    brew install cloudflared
   Linux    https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
-Then open a new terminal and run \`deno task share\` again.`;
+Then open a new terminal and run \`npm run share\` again.`;
 
-/** How a child ended: its code, or 128 plus the signal's number, as Deno reports it. */
+/** How a child ended: its code, or 128 plus the signal's number. */
 interface ExitStatus {
 	success: boolean;
 	code: number;
@@ -139,9 +138,9 @@ function track(name: string, child: ChildProcess): Started {
 	return started;
 }
 
-/** Runs `deno <args>` with this script's output, its environment plus `env`. */
+/** Runs `node <args>` with this script's output, its environment plus `env`. */
 function spawn(name: string, args: string[], env?: Record<string, string>): Started {
-	const child = spawnChild("deno", args, {
+	const child = spawnChild(process.execPath, args, {
 		env: { ...process.env, ...env },
 		stdio: ["ignore", "inherit", "inherit"],
 	});
@@ -213,8 +212,7 @@ function freePort(): Promise<number> {
 }
 
 /**
- * Serves `handler` on a free loopback port through `node:http`, on either runtime, and resolves with
- * the port. A request reaches it as a Web `Request` (its body streamed); a thrown error answers 500.
+ * Serves `handler` on a free loopback port through `node:http` and resolves with the port. A request reaches it as a Web `Request` (its body streamed); a thrown error answers 500.
  */
 function serveLoopback(handler: (req: Request) => Promise<Response>): Promise<number> {
 	const server = createHttpServer(async (incoming, outgoing) => {
@@ -284,7 +282,7 @@ async function main(): Promise<void> {
 		);
 	}
 
-	const build = await spawn("build", ["task", "build"]).status;
+	const build = await spawn("build", ["node_modules/vite/bin/vite.js", "build"]).status;
 	if (!build.success) shutdown(build.code);
 	children.pop(); // The finished build; only long-running processes from here.
 
@@ -298,14 +296,10 @@ async function main(): Promise<void> {
 	spawn(
 		"server",
 		[
-			"serve",
-			"-A",
-			"--unstable-kv",
-			"--host",
-			"127.0.0.1",
-			"--port",
-			String(appPort),
+			...await serveFlags(),
+			"scripts/serve-build.ts",
 			"apps/web/_fresh/server.js",
+			String(appPort),
 		],
 		{ ...shareEnv, APP_URL: appUrl, ...(storageUrl ? { SUPABASE_PUBLIC_URL: storageUrl } : {}) },
 	);

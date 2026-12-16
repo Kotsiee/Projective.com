@@ -8,6 +8,7 @@ import CardStyleAnchor from "../islands/CardStyleAnchor.island.tsx";
 import AmbientPalette from "../islands/AmbientPalette.island.tsx";
 import ViewHistory from "../islands/ViewHistory.island.tsx";
 import ImpressionTracker from "../islands/ImpressionTracker.island.tsx";
+import PromotionTracker from "../islands/PromotionTracker.island.tsx";
 import { isResultsMode } from "../core/explore-state.ts";
 import type { ExploreParams } from "../core/explore-state.ts";
 import type { HomeFeed, SearchPayload } from "../types/explore-types.ts";
@@ -66,6 +67,11 @@ export function ExploreScreen(
 				    `/api/explore/events`. Renders nothing; one observer for every card on the page. */
 			}
 			<ImpressionTracker surface={results ? "explore.results" : "explore.home"} />
+			{
+				/* Views, clicks and "Hide" on the promoted cards only, sent to `/api/explore/promotions`. A
+				    13–17 viewer is never shown one, so there is nothing to track. */
+			}
+			{!viewerRestricted && <PromotionTracker />}
 			{results
 				? (
 					<SearchDashboard

@@ -40,7 +40,7 @@ BEGIN
     SELECT user_id INTO v_noor FROM org.users_public WHERE username = 'noor';
     SELECT user_id INTO v_theo FROM org.users_public WHERE username = 'theo';
     IF v_noor IS NULL OR v_theo IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need the seeded personas noor and theo (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need the seeded personas noor and theo (npm run db:reset)';
     END IF;
 
     -- No seeded persona is a minor, so the probe provisions one through the real sign-up door.

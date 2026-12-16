@@ -145,7 +145,7 @@ BEGIN
        AND l.status = 'published'
      ORDER BY b.id LIMIT 1;
     IF v_bp IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a published set-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a published set-session listing (npm run db:reset)';
     END IF;
     -- Pinned so the arithmetic below is legible whatever the seed says.
     UPDATE marketplace.service_blueprints

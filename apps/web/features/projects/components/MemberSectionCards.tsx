@@ -4,7 +4,12 @@ import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import type { MemberInvite, MemberRequest, ProjectMemberRow } from "../types/projects-types.ts";
 import { inviteActionFor } from "../types/projects-types.ts";
-import { ASSIGNMENT_META, inviteeLabel, roleMeta } from "../core/member-model.ts";
+import {
+	ASSIGNMENT_META,
+	inviteeLabel,
+	roleMeta,
+	ticketsInHandLabel,
+} from "../core/member-model.ts";
 import type { MemberContext } from "../core/member-sections.ts";
 import { canMessage, type ChatTarget } from "../core/member-chat.ts";
 import { MemberCard } from "./MemberCard.tsx";
@@ -16,7 +21,7 @@ import { AttendanceTag, InviteStatusTag, RoleText } from "./MemberBadges.tsx";
  * Accept/Reject pair, the invitation's one action, the facts lines).
  *
  * What changes by section is the card's SLOTS, never its anatomy: a member shows their role, the
- * stages they hold and their workload; a request shows what was applied for and the applicant's own
+ * stages they hold and how many tickets they have in hand; a request shows what was applied for and the applicant's own
  * note, and its foot is the decision; an invitation carries its lifecycle status and the single act
  * its state admits (`inviteActionFor`, Decision #116). Accept/Reject never appear on a member.
  */
@@ -171,24 +176,22 @@ export function inviteFacts(invite: MemberInvite, showStages: boolean): string[]
 interface RosterCardProps {
 	member: ProjectMemberRow;
 	context: MemberContext;
-	/** Workload is a delivery fact — hidden on a conversation and a session roster. */
-	showWorkload: boolean;
+	/** Tickets in hand are a delivery fact — hidden on a conversation and a session roster. */
+	showTickets: boolean;
 	actions: VNode | null;
 	/** Their open stage invitations, when the viewer manages the roster. */
 	pending?: VNode | null;
 	onOpen: (member: ProjectMemberRow) => void;
 }
 
-/** A person on the roster — role, the stages they hold, workload and join date. */
+/** A person on the roster — role, the stages they hold, the tickets they have in hand and join date. */
 export function RosterCard(props: RosterCardProps): JSX.Element {
 	const { member: m, context } = props;
 	const foot: ComponentChildren[] = [];
-	if (props.showWorkload) {
+	if (props.showTickets) {
 		foot.push(
 			<span class="mem-stat" data-has={m.openTickets > 0 ? "true" : undefined} key="tickets">
-				{m.openTickets > 0
-					? `${m.openTickets} open ticket${m.openTickets === 1 ? "" : "s"}`
-					: "No open tickets"}
+				{ticketsInHandLabel(m.openTickets)}
 			</span>,
 		);
 	}

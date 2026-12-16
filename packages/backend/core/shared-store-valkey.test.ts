@@ -3,22 +3,21 @@ import { connectSharedStore } from "./kv.ts";
 import { valkeyStore } from "./shared-store-valkey.ts";
 import { sharedStoreConformance } from "./shared-store.testing.ts";
 import { test } from "@projective/testing";
+import process from "node:process";
 
 /**
  * shared_store_valkey_test — the conformance suite on a real Valkey server (Decision #757). It runs
- * only when `SHARED_STORE_TEST_URL` names one, so `deno task test:unit` (no server, no
- * `--allow-net`) skips it. Locally:
+ * only when `SHARED_STORE_TEST_URL` names one, so `npm run test:unit` skips it. Locally, with the
+ * variable set to `redis://127.0.0.1:6379`:
  *
  *   docker run -d --rm --name pj-valkey -p 6379:6379 valkey/valkey:8
- *   SHARED_STORE_TEST_URL=redis://127.0.0.1:6379 deno test --allow-env --allow-read --allow-net \
- *     packages/backend/core/shared-store-valkey.test.ts
+ *   npx vitest run packages/backend/core/shared-store-valkey.test.ts
  *
  * The store and its peer are two connections, standing for two instances of the app.
  */
 
-/** The test server, read without naming `Deno`, so the file loads on Node too. */
-const url = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-	?.SHARED_STORE_TEST_URL;
+/** The test server's URL. */
+const url = process.env.SHARED_STORE_TEST_URL;
 
 /** Wait until `store` answers, so a case never races the background connect. */
 async function ready(store: ReturnType<typeof valkeyStore>): Promise<void> {
@@ -50,8 +49,6 @@ sharedStoreConformance({
 test({
 	name: "Valkey — SHARED_STORE_URL naming a server opens the Valkey store",
 	ignore: !url,
-	sanitizeResources: false,
-	sanitizeOps: false,
 	async fn() {
 		const store = await connectSharedStore(url);
 		try {
@@ -65,8 +62,6 @@ test({
 test({
 	name: "Valkey — an unreachable server is a miss, a refused write and no watch, never a throw",
 	ignore: !url,
-	sanitizeResources: false,
-	sanitizeOps: false,
 	async fn() {
 		const warn = console.warn;
 		console.warn = () => {};

@@ -159,10 +159,10 @@ replacing it, so a high-rung free user feels rewarded and Pro reads as an accele
 
 **Score inputs** (all client-valued; every weight is a `security.platform_params` dial, below, and
 each term's points are exposed in `org.entity_standing.components`): stage completion 25 · on-time
-delivery 25 · client reviews 20 (`client_rating_avg / 5`: the Bayesian mean of the subject's revealed
+delivery 35 · client reviews 20 (`client_rating_avg / 5`: the Bayesian mean of the subject's revealed
 client reviews, §16.7's prior of 5 reviews at the provider-track mean, 0 until the first; the peer
 track is reserved and not scored, Decision #489) · dispute-free rate 15 (0 until the first escrow) ·
-$W_i$ reliability 10 · tenure 5 · estimate accuracy 0 · load resilience 0, minus active
+tenure 5 · estimate accuracy 0 · load resilience 0, minus active
 `security.penalties` severity. A term's points are its weight's share of all the weights, times 100,
 times its 0–1 figure: while the weights sum to 100 that is the weight itself, and raising one dial
 scales the others down rather than lifting the 100-point ceiling the rung floors assume (owner, #597
@@ -185,55 +185,46 @@ Low on purpose. One mark moves the score by two points, so it costs a rung only 
 within two points of that rung's floor, and the 30-day window holds any one counterparty to about
 six points a quarter. A paid call's no-show is answered by money (§4), never by Standing.
 
-**Workload-report penalties** (PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting;
-Decision #597 (A)). A lapsed report penalises both sides, and a moderator's bad-faith flag penalises
-the reporter. Each is one `security.penalties` row on the 0–10 scale; its dials are platform
-parameters:
-
-| Dial | Value | Meaning |
-| :-- | :-- | :-- |
-| `client_no_adjust_penalty` | 2 | The client who lets the window lapse, on trust |
-| `reporter_no_response_penalty` | 1 | The reporter on the same lapse, on trust (Standing; Decision #629) |
-| `freelancer_bad_faith_penalty` | 3 | A moderator's bad-faith flag, on the reporter's rank (PROJECTS EX4) |
-| `workload_report_penalty_days` | 90 days | How long each stays active before it lapses |
-
-A trust penalty reaches the subject's Standing when it holds one; a rank penalty (the bad-faith flag)
-reaches only the discovery rank, through its profile's cached severity (Decision #629). A business client holds no Standing, so its trust penalty is recorded and
-read by nothing yet (Decision #597 flag (a)).
-
 **Delivery efficiency** (Decision #338, ruling P4; ruled #597 (B), (C); built #609). Three terms
 measure how efficiently a provider delivers, each from their settled tickets:
 
-- **On-time delivery** (deadline adherence; the on-time input above, not a twin): a delivered
-  ticket's first sent submission on or before its deadline (its own due date, else its stage's),
-  over the delivered tickets that had one. A ticket with no deadline counts neither way.
+- **On-time delivery** (deadline adherence; the on-time input above, not a twin): the weighted mean of
+  each delivery's credit, 1 when its first submission was sent by the end of its due day, else
+  1 ÷ (1 + days late ÷ √days promised), overdue work not yet sent included (Decision #767; the rules
+  are PRODUCT_SPEC §Reputation 1). A delivery with no due day counts neither way.
 - **Estimate accuracy**: the freelancer's optional date at claim against the first sent submission,
   1 − min(1, |delivered − estimated| ÷ (estimated − claimed)), averaged. A claim with no estimate
   counts neither way.
-- **Load resilience**: the median hours per unit of $W_i$ from claim to delivery while they held
+- **Load resilience**: the median hours per promised day from claim to delivery while they held
   nothing on another project, divided by the same while they did, capped at 1.
+
+**Recency** (Decision #767). In on-time delivery and in completion (delivered ÷ (delivered + dropped +
+lapsed claims)), an event weighs max(floor, ½^(days before the provider's latest delivery ÷ half-life)).
+Anything since the latest delivery, and overdue work not yet sent, weighs 1. Reviews, the dispute-free
+rate and the other two efficiency terms do not fade.
 
 Below the minimum history each term reads the platform median of the providers who have it (the
 baseline), so a newcomer scores mid-field, never zero. The same three, at their weights, are the
 `reliability_efficiency` composite search ranks on (§16.7; on-time alone while the other two weigh
 0). A settled ticket or a completed stage marks its providers, and a sweep every 15 minutes refreshes
 their inputs and recomputes them (`org-refresh-standing`): no money door runs Standing math
-(Decision #489). The dials:
+(Decision #489). Once a day the holders of overdue work are marked too (`org-mark-overdue-standing`).
+The dials:
 
 | Dial | Value | Meaning |
 | :-- | :-- | :-- |
 | `standing_weight_completion` | 25 | Stage completion |
-| `standing_weight_on_time` | 25 | On-time delivery (deadline adherence) |
+| `standing_weight_on_time` | 35 | On-time delivery (deadline adherence) |
 | `standing_weight_reviews` | 20 | Client reviews |
 | `standing_weight_dispute_free` | 15 | Dispute-free rate |
-| `standing_weight_workload` | 10 | $W_i$ reliability |
 | `standing_weight_tenure` | 5 | Tenure, full at a year |
 | `standing_weight_estimate_accuracy` | 0 | Estimate accuracy, until the owner raises it |
 | `standing_weight_load_resilience` | 0 | Load resilience, until the owner raises it |
-| `standing_min_delivery_history` | 5 | Delivered tickets before the efficiency terms read a provider's own |
+| `standing_lapsed_claim_weight` | 0.25 | What a claim that lapsed before work started counts against completion, beside 1 for dropped work |
+| `standing_recency_half_life_days` | 180 | Days before the latest delivery at which past work counts half; 0 counts all work equally |
+| `standing_recency_floor` | 0.25 | The least past work ever counts |
+| `standing_min_delivery_history` | 5 | Deliveries, or overdue work not yet sent, before the efficiency terms read a provider's own |
 | `standing_efficiency_baseline` | 0.5 | The baseline while no provider has the minimum history |
-
-$W_i$ itself stays a ticket's load, takes no CREATE-category weight, and is never this score.
 
 The `min_stages` column is a volume floor: a flawless single engagement must not vault a subject to
 the top of the ladder.
@@ -356,11 +347,14 @@ and `personalise.ts`.
 
 | Dial | Value |
 | :-- | :-- |
-| Coefficients (seeded) | `review_sentiment` 1.75 · `review_count` 1.00 · `workload` 1.50 · `reliability_efficiency` 1.75 · `discovery_boost` 1.25 · `penalty` 2.50 · `interest_history` 1.25 · `text_relevance` 6.00 (Best match) · `context_affinity` 0.25 (context ranking, at most 1) |
+| Coefficients (seeded) | `review_sentiment` 1.75 · `review_count` 1.00 · `reliability_efficiency` 1.75 · `deadline_fit` 0.15 (only when the client gives a date) · `discovery_boost` 1.25 · `penalty` 2.50 · `interest_history` 1.25 · `text_relevance` 6.00 (Best match) · `context_affinity` 0.25 (context ranking, at most 1) |
 | Cold-start prior | 5 pseudo-reviews at the track's corpus mean (delivery reviews and client reviews kept apart) |
 | Review volume | Logarithmic, saturating at 50 reviews |
-| Availability | The free share of the Global Intensity Cap; zero at the cap |
-| Discovery Boost | Joined ≤ 90 days **or** still on L1 · nothing claimed against the cap · no active penalty · no rating below 4.0 |
+| Needed within | 1, 2, 3, 7, 14 or 30 days (`?delivery=`); none is the default and changes nothing (Decision #769) |
+| Deadline fit | A late result's score × max(0.2, 1 − `deadline_fit` × days late × √(2 ÷ the client's days)), text match included; a score at or under 0 stands. Applied to Recommended and Best match, never to Price, Rating or Newest. 0 switches the re-ordering off and keeps the dates |
+| Likely delivery | max(job × ratio, queue + job ÷ pace) days, rounded up, at least 1. Queue: days until `org.entity_standing.busy_until`. Pace (`delivery_pace`, 0.25–10): promised days delivered ÷ days spent, shared days once. Ratio (`delivery_ratio`, 0.25–4): the median of days taken ÷ days promised. Both over the last 20 dated deliveries (`delivery_forecast_sample`), and 1 below 5 |
+| A job's length | A service's `turnaround_days`, a Pipeline's stages added up, 7 where none is stated; a profile's shortest listed service, or only its queue with none listed. An open job with no due day counts 5 days from its start (`delivery_undated_work_days`) |
+| Discovery Boost | Joined ≤ 90 days **or** still on L1 · no active penalty · no rating below 4.0 |
 | Standing multiplier | The rung's discovery weight, §16.3 (1.00× – 1.20×); never applied to a penalty |
 | Trust penalty | Active `discovery_rank` severity, at full strength from 10 |
 | Client trust warning | `client_trust` 2.50 (scope `opportunity`, the `penalty` term's): subtracted from a warned client's project opening, unscaled by Standing (Decision #486 (C)) |
@@ -371,7 +365,7 @@ and `personalise.ts`.
 | Semantic blend | Weight 0.5 · floor 0.30 · relative 0.8 · at most 12 extra results (Decision #339, ruling N4); it re-ranks Best match and Recommended alike |
 | Context ranking | `context_affinity` 0.25 (Decision #585): a signed-in viewer's own context re-ranks their personal rails, Home's sections and Recommended lists, and an Explore browse with no words in the Recommended order, by the semantic blend's position formula (an item without a vector keeps its place) · from 5 interest events in 90 days (click, view, save, hire, apply, message) · each by its event weight, halving every 14 days · never a typed search, a guest or a promoted slot · the viewer's own entities never return |
 | Best match | A typed search's default order: quality score + `text_relevance` × a 0–1 word match, an exact title first. The match: a BM25 (k1 1.2) over title 3 · skills and category 2 · description 1 · seller name 0.5, weighted 50%; title coverage 35%; the words in the order typed 15% (half inside one skill); a word a longer word begins earns ½, a word inside another 0 (Decision #459) |
-| Load and reliability | Decision #338, ruling P4; coefficients ruled #587, built #615: a freelancer's current load ($W_i$, through Availability) and the Reliability Index's efficiency composite (§16.3) each carry a large weight: `workload` 1.50 and `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
+| Reliability | Decision #338, ruling P4; coefficient ruled #587, built #615: the Reliability Index's efficiency composite (§16.3) carries a large weight, `reliability_efficiency` 1.75, as strong as reviews. The efficiency term is `reliability_efficiency` × one 0–1 number per subject, §16.3's efficiency terms at their Standing weights, at §16.3's baseline below its minimum history (a newcomer scores mid-field, never zero), a team at its active members' mean. A freelancer's, a team's and their services' scores carry it; scaled by Standing, never applied to a penalty, which at full strength (2.50) still outweighs its widest gap at Elite (2.10) |
 | Promoted placement: the plan's | A subject holding `promoted_placement` (Pro, Pro Team, Agency) runs **1** live flight at a time (Decision #454) · **7 days** from start (`marketplace.fn_promotion_flight`) · on `explore_home` or `explore_results` · stoppable any time · charged **0** |
 | Promoted placement: earned | The seller's Standing rung gives **0 · 0 · 1 · 2 · 3** placements each **calendar quarter**, UTC (`org.standing_levels.earned_placements`, Decision #764) · **1** live at a time, beside the plan's slot, on another listing · **7 days** each (`earned_placement_days`) · the plan's slot is used first · spent when it starts, stopped early or not, and never carried over · a team's listing uses the team's Standing · never sold · the same Promoted label and slot rules, charged **0** |
 | Promoted slot | One per services / products rail, at its head; several live flights for one rail share it, rotating **hourly** · results: drawn only from listings matching the search, first page only · never for a 13–17 viewer |

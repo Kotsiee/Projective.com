@@ -1,5 +1,5 @@
 // The hook module, not the `@projective/ui/navigation` barrel: the barrel's islands import CSS, which
-// would make this codec (and the middleware that parses it) unloadable under `deno test`.
+// would make this codec (and the middleware that parses it) unloadable in a unit test.
 import { SPLITTER_RANGE } from "@ui/navigation/hooks/useSplitter.ts";
 import { CookieKeys, LocalKeys } from "@web/utils/storage-keys.ts";
 

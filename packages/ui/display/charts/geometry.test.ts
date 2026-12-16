@@ -184,8 +184,8 @@ test("SVG at low density, Canvas2D past the entity threshold or the frame budget
 
 // #region Labels & time axis
 test("axis figures are compact and keep the currency", () => {
-	assertEquals(compactMoney(1_250_000, "GBP"), "£12.5K");
-	assertEquals(compactMoney(-150_000, "GBP"), "−£1.5K");
+	assertEquals(compactMoney(1_250_000, "GBP"), "£12.5k");
+	assertEquals(compactMoney(-150_000, "GBP"), "−£1.5k");
 	assertEquals(compactMoney(500, "JPY").includes("500"), true);
 	assertEquals(compactCount(1284), "1,284");
 	assertEquals(compactCount(12_900), "12.9K");

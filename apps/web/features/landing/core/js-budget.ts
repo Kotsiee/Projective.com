@@ -1,6 +1,6 @@
 /**
  * js-budget — the landing's JavaScript budget (`flows/LANDING.md` §7) as data and pure functions
- * over Vite's client manifest. `scripts/landing-budget.ts` (`deno task budget:landing`) is the I/O
+ * over Vite's client manifest. `scripts/landing-budget.ts` (`npm run budget:landing`) is the I/O
  * around it: it reads a production build, gzips each chunk and prints the verdict.
  *
  * What "initial" means. A built page loads one module script, `import { boot } from "<client
@@ -65,7 +65,7 @@ const LANDING_KEY_PREFIX = "features/landing/";
 /**
  * The app baseline's pin (Decision #289, owner ruling 2026-10-19: "Re-pin on each main merge"):
  * the client entry and the `_app.tsx` islands at main's measured size, committed as
- * {@link BASELINE_PIN_PATH} and written only by `deno task budget:landing --repin`, run after each
+ * {@link BASELINE_PIN_PATH} and written only by `npm run budget:landing -- --repin`, run after each
  * merge of main into the landing branch.
  */
 export interface BaselinePin {

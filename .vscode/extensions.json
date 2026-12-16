@@ -1,5 +1,6 @@
 {
 	"recommendations": [
-		"denoland.vscode-deno"
+		"dprint.dprint",
+		"oxc.oxc-vscode"
 	]
 }

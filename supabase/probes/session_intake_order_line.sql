@@ -35,7 +35,7 @@ BEGIN
     SELECT id INTO v_one FROM marketplace.service_blueprints
      WHERE delivery_model = 'session' AND is_published AND COALESCE(session_count, 1) = 1 ORDER BY id LIMIT 1;
     IF v_group IS NULL OR v_one IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published group-session and a single-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published group-session and a single-session listing (npm run db:reset)';
     END IF;
     -- Pinned so the arithmetic and the questions below are legible whatever the seed says.
     UPDATE marketplace.service_blueprints

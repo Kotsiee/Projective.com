@@ -19,7 +19,6 @@ import { InputText, Select, ToggleSwitch } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import {
 	ownStatusReading,
-	type PresenceLoad,
 	statusAt,
 	type StatusReading,
 	statusSentence,
@@ -64,9 +63,8 @@ export function ownStatus(
 	hours: ProfileHours | null,
 	presence: PresenceDocument | null | undefined,
 	now: number,
-	load?: PresenceLoad | null,
 ): StatusReading | null {
-	return statusAt(hours, presence, now, load);
+	return statusAt(hours, presence, now);
 }
 
 export { statusSentence };
@@ -121,8 +119,6 @@ export function UserStatusTrigger(props: UserStatusTriggerProps): JSX.Element {
 export interface UserStatusPickerProps {
 	/** The published working hours, so the sync switch can say what it reads now. */
 	hours: ProfileHours | null;
-	/** The held load (a seller's), which the sync reads Busy from at the soft cap. */
-	load?: PresenceLoad | null;
 	/** `menu`: the account menu's Status view or a popover. `page`: Settings → Profile. */
 	density?: "menu" | "page";
 	/** A prefix for the ids the fields' descriptions hang off, unique per host on the page. */
@@ -143,13 +139,13 @@ export interface UserStatusPickerProps {
  * The list is a radio group with one tab stop: the arrows move and pick, as a native radio set does.
  */
 export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
-	const { hours, load, density = "menu", idPrefix } = props;
+	const { hours, density = "menu", idPrefix } = props;
 	const now = props.now ?? Date.now();
 	const doc = myPresence.value;
 	const synced = syncsWithCalendar(doc);
 	const standing = manualStatusStands(doc, now);
 	// The status showing now is the one checked: hand-set, or what the sync reads.
-	const reading = ownStatusReading(statusAt(hours, doc, now, load));
+	const reading = ownStatusReading(statusAt(hours, doc, now));
 	const status: PresenceStatus = reading.tone === "away" ? "not_working" : reading.tone;
 	const shown = doc?.showAvailabilityStatus ?? true;
 	const list = useRef<HTMLDivElement>(null);
@@ -168,7 +164,6 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 			? { ...doc, availabilityUntil: null, availabilityNote: null, autoFromCalendar: true }
 			: null,
 		now,
-		load,
 	));
 	const standingUntil = standing && doc?.availabilityUntil
 		? Date.parse(doc.availabilityUntil)

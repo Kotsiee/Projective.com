@@ -120,8 +120,8 @@ chord or another tab moves the rest.
 Every navigation is a full server render (Decision #672), and the boot module patches the server
 markup with `render()`. Anything the server could not draw in the first byte therefore pops in, or
 animates, at revive. Four mechanisms close that gap. None of them relaxes "islands are dumb": the
-client caches hold `/api/*` answers only, and every one is inert on the server, where Deno's
-`sessionStorage` is process-wide.
+client caches hold `/api/*` answers only, and every one is inert on the server, where Node's
+Web Storage is process-wide.
 
 **1. The middle-nav lane width.** It follows the `pj.a11y` ⁄ `pj.screen_share` pre-paint pattern.
 

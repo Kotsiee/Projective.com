@@ -730,7 +730,7 @@ signal-first `Bindable<T>` value (raw value **or** `Signal<T>`) via `useControll
 binding — a `computed`, such as a `Dialog`'s `visible` derived from a page's open-panel signal — is
 never assigned (`isWritableSignal`, `fields/core/signal-binding.ts`): the control reports the change
 through its change callback and the owner moves the source (Decision #411; assigning it threw, so no
-close path of the `/view` booking dialogs worked). All type-check, lint, and `deno fmt` clean.
+close path of the `/view` booking dialogs worked). All type-check, lint and format clean.
 
 ## A control overrides the field on two classes, never on load order
 

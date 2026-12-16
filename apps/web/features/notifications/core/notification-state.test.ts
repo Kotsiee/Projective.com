@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 
 // #region Seam-free import
 // `notification-state.ts` reaches `@web/utils/dev-seam.ts`, whose `dev.ts` reads Vite's
-// `import.meta.env.DEV` at module scope (undefined under `deno test`). Same technique as
+// `import.meta.env.DEV` at module scope (undefined in a unit test). Same technique as
 // `projects/core/board-access.test.ts`: load the module from source with the seam swapped for a stub.
 const DEV_SEAM = "@web/utils/dev-seam.ts";
 const SEAM_STUB = "export function readDevSeam() { return null; }\n" +

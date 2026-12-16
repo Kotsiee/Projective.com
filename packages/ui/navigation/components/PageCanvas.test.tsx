@@ -11,10 +11,10 @@ import { readFile } from "node:fs/promises";
  * (Decision #295). Before the slot existed the signed-in shell mounted the site footer inside
  * `<main>`, and a signed-in page had no `contentinfo` while the same page for a guest did.
  *
- * ## Why the component is imported through a data URL
+ * ## Why the component is loaded from its own source
  *
- * `PageCanvas.tsx` and `ShellFrame.tsx` import their `.css`, which a plain `deno test` refuses to
- * load. Each is loaded from its own source with the stylesheet import dropped and every other
+ * `PageCanvas.tsx` and `ShellFrame.tsx` import their `.css`, which a unit test leaves
+ * out. Each is loaded from its own source with the stylesheet import dropped and every other
  * specifier resolved in place (the `WorkRoster.test.tsx` arrangement).
  */
 

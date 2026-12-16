@@ -65,7 +65,7 @@ BEGIN
       FROM comms.dm_participants p JOIN comms.dm_threads t ON t.id = p.thread_id
      WHERE t.kind = 'dm' AND p.deleted_at IS NULL
      GROUP BY p.thread_id HAVING count(*) = 2 ORDER BY p.thread_id LIMIT 1;
-    PERFORM pg_temp.ok(v_dm IS NOT NULL, 'fixture: a seeded two-person DM (deno task db:reset)');
+    PERFORM pg_temp.ok(v_dm IS NOT NULL, 'fixture: a seeded two-person DM (npm run db:reset)');
     SELECT min(p.user_id::text)::uuid, max(p.user_id::text)::uuid INTO v_a, v_b
       FROM comms.dm_participants p WHERE p.thread_id = v_dm;
     PERFORM pg_temp.ok(comms.fn_dm_allowed(v_a, v_b), 'fixture: the seeded DM pair may message');

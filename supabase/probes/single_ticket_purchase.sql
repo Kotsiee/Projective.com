@@ -10,12 +10,21 @@
 -- Three tickets are added to one stage of a seeded individual-owner pipeline project; each money path
 -- funds ONE of them. After each, exactly that ticket's escrow is held, the wallet moved by exactly its
 -- price and the client's 3.5% service fee on it, and the stage's status did not move (it is partially
--- funded). A ticket carries no price of its own (Decision #598), so A and C differ from B by intensity:
--- the stage's own Low (10000) and High (30000) prices against its Standard 25000. Held, they are 10350
--- (350 fee), 31050 (1050) and 25875 (875). A clean run prints only PASS.
+-- funded). A ticket carries no price of its own (Decision #598), so the stage is repriced before each
+-- path: B at 25000, then A at 10000, then C at 30000. Held, they are 25875 (875 fee), 10350 (350) and
+-- 31050 (1050), and what is already held keeps the price it was held at. A clean run prints only PASS.
 -- =============================================================================================
 
 BEGIN;
+
+-- Somebody may be seated on the stage, which locks its price (trg_stage_price_lock), so triggers are
+-- lifted for this one write.
+CREATE FUNCTION pg_temp.reprice(p_stage uuid, p_price bigint) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM set_config('session_replication_role', 'replica', true);
+    UPDATE projects.project_stages SET unit_price_cents = p_price WHERE id = p_stage;
+    PERFORM set_config('session_replication_role', 'origin', true);
+END $$;
 
 DO $$
 DECLARE
@@ -57,19 +66,14 @@ BEGIN
     SELECT fp.user_id INTO v_freelancer FROM org.freelancer_profiles fp WHERE fp.user_id <> v_owner ORDER BY fp.user_id LIMIT 1;
     IF v_freelancer IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no freelancer'; END IF;
 
-    UPDATE projects.project_stages
-       SET unit_price_cents = 25000, low_price_cents = 10000, high_price_cents = 30000, intensity_locked = false
-     WHERE id = v_stage;
+    PERFORM pg_temp.reprice(v_stage, 25000);
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
     VALUES (v_project, v_stage, v_freelancer, 'Probe A', 'A description.',
-            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_a;
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0))) RETURNING id INTO v_a;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
     VALUES (v_project, v_stage, v_freelancer, 'Probe B', 'A description.', NULL) RETURNING id INTO v_b;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
     VALUES (v_project, v_stage, v_freelancer, 'Probe C', 'A description.', NULL) RETURNING id INTO v_c;
-    UPDATE projects.tickets
-       SET required_stages = jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'high'))
-     WHERE id = v_c;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
     VALUES (v_project, v_stage, v_freelancer, 'Probe bare', '', NULL) RETURNING id INTO v_bare;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
@@ -123,6 +127,7 @@ BEGIN
     -- #endregion
 
     -- #region 2. A card escrow_lock naming ticket A
+    PERFORM pg_temp.reprice(v_stage, 10000);
     BEGIN
         PERFORM finance.begin_card_payment('escrow_lock', NULL, v_project, v_stage, 99999, v_currency, 'probe-ticket-lock-bad', v_a);
         RAISE EXCEPTION 'FAIL a wrong expected amount was accepted';
@@ -154,6 +159,7 @@ BEGIN
     -- #endregion
 
     -- #region 3. A basket ticket line for C through place_wallet_order
+    PERFORM pg_temp.reprice(v_stage, 30000);
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
     INSERT INTO finance.baskets (owner_type, owner_id, name) VALUES ('user', v_owner, 'Probe basket') RETURNING id INTO v_basket;
     INSERT INTO finance.basket_items (basket_id, item_type, item_id, stage_id, ticket_id, title, unit_price_minor, currency)

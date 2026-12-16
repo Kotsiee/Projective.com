@@ -8,13 +8,9 @@ CREATE INDEX IF NOT EXISTS idx_tickets_stage_sort ON projects.tickets (current_s
 CREATE INDEX IF NOT EXISTS idx_tickets_stage_recent ON projects.tickets (current_stage_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ticket_history_ticket ON projects.ticket_history (ticket_id);
 CREATE INDEX IF NOT EXISTS idx_ticket_history_timeline ON projects.ticket_history (ticket_id, created_at DESC);
-CREATE INDEX idx_workload_reports_ticket ON projects.ticket_workload_reports (ticket_id);
-CREATE INDEX idx_workload_reports_sweep ON projects.ticket_workload_reports (status, hidden_until);
--- One open workload report per ticket (DL §3 W10; PM-WP5a): projects.file_workload_report says so
--- first (55000), and this refuses a second open row on any path (23505).
-CREATE UNIQUE INDEX uq_workload_reports_open ON projects.ticket_workload_reports (ticket_id)
-    WHERE status = 'open'::projects.workload_report_status;
-
+-- The claims a person let lapse, which the Reliability Index counts (org.fn_refresh_delivery_inputs).
+CREATE INDEX IF NOT EXISTS idx_ticket_history_lapsed_claims ON projects.ticket_history (actor_id)
+    WHERE action_type = 'claim_expired';
 CREATE INDEX IF NOT EXISTS idx_project_status_history_project
     ON projects.project_status_history (project_id, created_at DESC);
 

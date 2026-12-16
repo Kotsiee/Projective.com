@@ -1023,7 +1023,7 @@ test("lane (#306): the console search groups views, channels, projects and peopl
 
 // #region Rendered lane — source scans
 /*
- * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
+ * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
  * these read the lane's source. They pin what the model cannot: which controls the lane actually
  * draws, and where it draws them.
  */

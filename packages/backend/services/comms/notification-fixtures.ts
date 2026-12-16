@@ -2,7 +2,7 @@ import type { NotificationInboxItem } from "@projective/types/comms";
 import { mockAvatar } from "../../mocks/assets.ts";
 
 /**
- * notification-fixtures — the in-app inbox corpus `deno task dev:mock` serves through
+ * notification-fixtures — the in-app inbox corpus `npm run dev:mock` serves through
  * {@link NotificationInboxBackendService}. Rows are {@link NotificationInboxItem}s, the exact shape the
  * live `comms.notification_feed` read (plus its party card) maps to, so a client cannot tell the two
  * paths apart.

@@ -240,7 +240,8 @@ const invitePeopleToAStage = helpArticle({
 /**
  * Claiming work. Grounded in PRODUCT_SPEC §Escrow, Wallets & Finance #2 (No hold, no work — Decision
  * #165; the column lock — Decision #210) and §Escrow Lifecycle for Tickets (prepaid escrow bound at
- * the claim — Decision #197); payout readiness from Decision #196.
+ * the claim — Decision #197); payout readiness from Decision #196; overdue work pausing new claims on
+ * its stage, a pinned ticket exempt, from Decision #769.
  */
 const claimAndStartATicket = helpArticle({
 	slug: "claim-and-start-a-ticket",
@@ -252,6 +253,7 @@ const claimAndStartATicket = helpArticle({
 	roles: ["freelancer", "team"],
 	startHere: ["freelancer", "team"],
 	related: ["needs-funding", "submit-work-for-review", "get-payout-ready"],
+	updatedAt: "2026-12-16",
 	sections: [
 		{
 			id: "claiming",
@@ -302,6 +304,11 @@ const claimAndStartATicket = helpArticle({
 						},
 						".",
 					],
+				},
+				{
+					type: "p",
+					content:
+						"There's no limit on how many tickets you can take. If a ticket you hold on a stage is overdue and you haven't sent it, you can't claim another on that stage until you do. Your other stages aren't affected, and neither is a ticket the client picked you for.",
 				},
 			],
 		},

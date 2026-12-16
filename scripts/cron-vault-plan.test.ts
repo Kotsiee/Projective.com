@@ -256,7 +256,7 @@ test("an env file's CRON_APP_URL defaults to APP_URL's origin", () => {
 // #endregion
 
 // #region Digest compare
-test("the Deno digest is the hex sha256 Postgres computes, over UTF-8 bytes", async () => {
+test("the script's digest is the hex sha256 Postgres computes, over UTF-8 bytes", async () => {
 	// Both values read back from `encode(sha256(convert_to(v, 'UTF8')), 'hex')` on Postgres 17.
 	assertEquals(
 		await sha256Hex("abc"),

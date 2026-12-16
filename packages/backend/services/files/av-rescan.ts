@@ -23,7 +23,7 @@ import { type MalwareScanOutcome, scanForMalware } from "./malware-scan.ts";
  * - {@link rescanRecentOriginals} is the `files-av-rescan` job (daily, `00005060`): originals whose
  *   `metadata.av` was written within the last `av_rescan_days` (`00005001`) under a signature database
  *   other than the node's current one.
- * - {@link backfillUnscanned} is the one-off `deno task files:av-backfill`: stored originals with no
+ * - {@link backfillUnscanned} is the one-off `npm run files:av-backfill`: stored originals with no
  *   `metadata.av` at all, admitted before the scan existed.
  *
  * A hit is handled as at admission: the object and its WebP tiers leave storage, the row becomes

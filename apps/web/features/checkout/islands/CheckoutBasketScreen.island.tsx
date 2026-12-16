@@ -126,8 +126,8 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 	const flaggedId = useSignal<string | null>(null);
 	/** Which flagged line the next press of the notice's control goes to. */
 	const flagCursor = useSignal(0);
-	// `ReturnType<typeof setTimeout>` rather than `number`: this file type-checks under Deno's lib, where
-	// the timer handle is a `Timeout` object, not the DOM's numeric id.
+	// `ReturnType<typeof setTimeout>` rather than `number`: Node's types, which this file is
+	// checked with, make the timer handle a `Timeout` object, not the DOM's numeric id.
 	const flagTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	/*
 	 * One cached `Signal` per bulk checkbox (a category heading's, an engagement block's), keyed by

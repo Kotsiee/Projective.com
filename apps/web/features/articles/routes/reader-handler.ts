@@ -14,8 +14,8 @@ export type ArticleReaderData =
 	| { kind: "missing" };
 
 /**
- * `/articles/[slug]`'s handler (P6), kept apart from the page so it loads without an island under
- * `deno test`. Thin: shape-check the slug, ask the fat service, set the `<head>`.
+ * `/articles/[slug]`'s handler (P6), kept apart from the page so it loads without an island in
+ * a unit test. Thin: shape-check the slug, ask the fat service, set the `<head>`.
  *
  * - A slug in the wrong case is a 308 to its lower-case spelling (slugs are stored lower-case).
  * - A renamed article's former slug is a 308 to the visible article that lists it (query kept).

@@ -4,7 +4,7 @@
  * **Unset means production** (IW-M1 / K10). A development-only switch — the Dev Context Switcher's
  * server-side cookies (`pj.dev.age`, `pj.dev.operator-mode`, `pj.dev.operator`, `pj.dev.payout`,
  * `pj.dev.plan-gates`) — is honoured only when `DENO_ENV` says `development` by name, so a deploy
- * that forgets the variable fails closed. The dev tasks (`deno task dev`, `dev:mock`) set it.
+ * that forgets the variable fails closed. The dev tasks (`npm run dev`, `dev:mock`) set it.
  *
  * The variable is read through `core/env.ts` (`denoEnv()`), the one environment reader.
  */

@@ -6,7 +6,7 @@ import { test } from "@projective/testing";
 /**
  * The extraction entry point, exercised where it can actually run.
  *
- * `deno test` is not a browser: there is no `document`, no `AudioContext` and no usable 2D canvas, so
+ * A unit test is not a browser: there is no `document`, no `AudioContext` and no usable 2D canvas, so
  * the paths that decode a photograph, seek a video or measure a waveform are unreachable here and are
  * NOT claimed to be tested. What is reachable is the half that matters most for correctness — the
  * dispatch, the SVG reader, the PDF page-count heuristic, the note vocabulary, and the promise that

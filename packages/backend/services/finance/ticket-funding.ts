@@ -114,7 +114,7 @@ export function fixtureTicketQuote(
 	const prepaid = new Set(card.funding?.prepaidStageIds ?? []);
 	const cost = Math.max(0, (at >= 0 ? ordered[at].costCents : null) ?? 0);
 	const minimum = Math.max(1, minStagePriceFor(currency) ?? 0);
-	const finished = card.frozen || card.status === "completed" || card.status === "cancelled";
+	const finished = card.status === "completed" || card.status === "cancelled";
 	const ticketBlock: TicketFundingQuote["blocked"] = !card.hasDescription
 		? "description"
 		: finished

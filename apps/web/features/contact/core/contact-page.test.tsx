@@ -1,8 +1,8 @@
 /**
  * `/contact`'s server-rendered parts (Decision #276): the structured data, the copy's promises and
  * the rail. None of the JSON-LD shows on the page and the rail's placeholders must never turn into
- * invented facts, so both are pinned here. (The intake island imports CSS and cannot load under
- * `deno test`; the rail and the builders do not.)
+ * invented facts, so both are pinned here. (The intake island imports CSS and stays out of
+ * the unit tests; the rail and the builders do not.)
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "preact-render-to-string";

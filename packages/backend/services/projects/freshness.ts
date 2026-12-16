@@ -9,7 +9,7 @@ import { platformParams } from "../reference-data.ts";
  *
  * The project read cache (`projectsReadCache`, `cache.ts`) is keyed by the reader's tenant, so
  * evicting the writer's tenant leaves every other party on its pre-write entry for the whole TTL, and
- * evicting anything leaves every other isolate untouched. Instead each project has a version in KV
+ * evicting anything leaves every other isolate untouched. Instead each project has a version in the store
  * (Decision #339 ruling N2): every cached read of a project folds {@link projectVersion} into its
  * key, read BEFORE the query, and every path that changes a project bumps it after its write
  * commits ({@link touchProjects}). The new version re-keys every reader at once, in every tenant;
@@ -20,12 +20,12 @@ import { platformParams } from "../reference-data.ts";
  * (Decision #88) and slugs never change (`security.fn_slug_guard`). A writer that holds only row ids
  * resolves the slug with {@link touchProjectsOf}.
  *
- * A pure SQL job cannot reach KV, so it cannot bump. Where a cached answer shows that such a job is
+ * A pure SQL job cannot reach the store, so it cannot bump. Where a cached answer shows that such a job is
  * due on the project, the read goes around the cache until the job has run ({@link claimSweepDue}).
  */
 
 // #region Scopes
-/** A project's version scope: `["cache","v","projects",<slug>]` in KV. */
+/** A project's version scope: `["cache","v","projects",<slug>]` in the store. */
 export function projectScope(slug: string): readonly string[] {
 	return ["projects", slug];
 }

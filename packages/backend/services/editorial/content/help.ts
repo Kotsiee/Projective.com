@@ -26,7 +26,7 @@ import { INTEGRATIONS_ARTICLES } from "./help/integrations.ts";
 /**
  * The help centre's content source (P2, Decision #274) — every help category and article, authored
  * as domain records and emitted into `00005071_seed_editorial_help.sql` by
- * `deno task db:editorial:generate`. The same records are what `HelpBackendService` serves with
+ * `npm run db:editorial:generate`. The same records are what `HelpBackendService` serves with
  * `EDITORIAL_BACKEND_LIVE` off, through the same row parse and mapping.
  *
  * The articles live one module per category under `./help/`; each article's JSDoc cites the

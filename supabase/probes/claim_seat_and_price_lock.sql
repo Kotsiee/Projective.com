@@ -22,7 +22,7 @@
 -- release (assignee → NULL) still passes; a staffed stage's price is refused, a stage nobody joined
 -- is repriced freely; a staffed Task refuses both its budget and its stage price. A clean run prints
 -- only PASS notices; the first failed check raises `FAIL …`. Fixtures are discovered from the seed
--- (deno task db:reset); no ids are hard-coded.
+-- (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -70,7 +70,7 @@ BEGIN
             c.project, c.owner, c.freelancer, c.stage_a, c.stage_b;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need an active pipeline with a freelancer seated on one stage and not on another (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need an active pipeline with a freelancer seated on one stage and not on another (npm run db:reset)';
 END $$;
 
 -- Three described, unclaimed tickets: open on B, open on A, completed on A.

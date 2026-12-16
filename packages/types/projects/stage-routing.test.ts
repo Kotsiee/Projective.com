@@ -9,7 +9,7 @@
  *
  * These live here rather than beside the route resolver because {@link findStageChannel} IS the rule —
  * `resolveChannelMeta` delegates to it — and because this package has no Vite-only dependencies, so it
- * can be run by a plain `deno test`.
+ * can be run by a unit test.
  */
 import { assert, assertEquals } from "@std/assert";
 import { isSlug, mintSlug, slugPattern } from "@projective/types/slugs";

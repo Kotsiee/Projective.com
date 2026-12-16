@@ -8,7 +8,7 @@
 --
 -- Every expected refusal is asserted by its SQLSTATE: a call that succeeds where it must be refused,
 -- or fails with a different code, raises `FAIL …` and aborts the run. A clean run prints only PASS
--- notices. Fixtures are discovered from the seed (deno task db:reset) — no ids are hard-coded.
+-- notices. Fixtures are discovered from the seed (npm run db:reset) — no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -79,15 +79,11 @@ BEGIN
     RAISE NOTICE 'fixture bp=% seller=% other=% flat=% buyer=% stranger=%', v_bp.id, v_bp.seller, v_other, v_flat, v_buyer, v_stranger;
 END $$;
 
--- Intensity terms (Decision #417): the first listing sells every stage at one fixed intensity, its
--- first at High; the second is tiered, with the seller's own Low and High prices on its first stage.
+-- A stage has one price (Decision #769). The second listing's template still holds the tier keys one saved
+-- before that could: its stages cost their stated price all the same.
 UPDATE marketplace.service_blueprints
-   SET allow_tiered_intensity = false,
-       stage_template = jsonb_set(stage_template, '{0,intensity}', '"high"')
- WHERE id = current_setting('probe.bp')::uuid;
-UPDATE marketplace.service_blueprints
-   SET allow_tiered_intensity = true,
-       stage_template = jsonb_set(jsonb_set(stage_template, '{0,lowPriceCents}', '700'), '{0,highPriceCents}', '2600')
+   SET stage_template = jsonb_set(jsonb_set(jsonb_set(stage_template,
+           '{0,intensity}', '"high"'), '{0,lowPriceCents}', '700'), '{0,highPriceCents}', '2600')
  WHERE id = current_setting('probe.other')::uuid;
 
 -- The CREATE category is the listing's (catalogue.listings.create_category), and every stage the
@@ -300,12 +296,6 @@ BEGIN
         IF v_stage.file_revisions_allowed IS DISTINCT FROM v_bp.free_revisions THEN
             RAISE EXCEPTION 'FAIL stage % revision terms % vs blueprint %', v_stage.ord, v_stage.file_revisions_allowed, v_bp.free_revisions;
         END IF;
-        IF v_stage.default_intensity IS DISTINCT FROM COALESCE(v_stage.tpl->>'intensity', 'standard')
-            OR NOT v_stage.intensity_locked
-            OR v_stage.low_price_cents IS NOT NULL OR v_stage.high_price_cents IS NOT NULL THEN
-            RAISE EXCEPTION 'FAIL stage % intensity terms: % locked=% low=% high=%', v_stage.ord,
-                v_stage.default_intensity, v_stage.intensity_locked, v_stage.low_price_cents, v_stage.high_price_cents;
-        END IF;
         IF v_stage.create_category IS DISTINCT FROM 'advise'::org.create_category THEN
             RAISE EXCEPTION 'FAIL stage % CREATE category % is not the listing''s advise (#417 (c))',
                 v_stage.ord, v_stage.create_category;
@@ -322,11 +312,6 @@ BEGIN
         RAISE EXCEPTION 'FAIL the draft holds tickets nobody created';
     END IF;
     RAISE NOTICE 'PASS % stages, each with its price, brief, checklist, revision terms, the listing''s CREATE category and a room, and no tickets', v_n;
-    IF NOT EXISTS (SELECT 1 FROM projects.project_stages ps
-                   WHERE ps.project_id = v_project.id AND ps.sort_order = 0 AND ps.default_intensity = 'high') THEN
-        RAISE EXCEPTION 'FAIL the first stage lost the seller''s High intensity';
-    END IF;
-    RAISE NOTICE 'PASS a fixed-intensity listing locks every stage at its own intensity, with no tier prices';
 
     IF NOT EXISTS (SELECT 1 FROM comms.project_channels c WHERE c.project_id = v_project.id AND c.stage_id IS NULL) THEN
         RAISE EXCEPTION 'FAIL no Discussion room';
@@ -449,7 +434,7 @@ RESET ROLE;
 ROLLBACK TO SAVEPOINT seller_edits;
 -- #endregion
 
--- #region 3b. A tiered listing — unlocked stages carrying the seller's own tier prices (Decision #417)
+-- #region 3b. A listing saved with tier keys — every stage costs its one stated price (Decision #769)
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.buyer'), 'role', 'authenticated')::text, true);
@@ -457,9 +442,9 @@ DO $$
 DECLARE
     v_draft jsonb;
 BEGIN
-    v_draft := pg_temp.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-tier');
-    IF NOT (v_draft->>'created')::boolean THEN RAISE EXCEPTION 'FAIL tiered draft not created: %', v_draft; END IF;
-    PERFORM set_config('probe.tiered_project', v_draft->>'project_id', true);
+    v_draft := pg_temp.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-other');
+    IF NOT (v_draft->>'created')::boolean THEN RAISE EXCEPTION 'FAIL second draft not created: %', v_draft; END IF;
+    PERFORM set_config('probe.other_project', v_draft->>'project_id', true);
 END $$;
 RESET ROLE;
 
@@ -473,26 +458,18 @@ BEGIN
         SELECT ps.*, t.value AS tpl, t.ord
         FROM projects.project_stages ps
         JOIN jsonb_array_elements(v_bp.stage_template) WITH ORDINALITY AS t (value, ord) ON t.ord - 1 = ps.sort_order
-        WHERE ps.project_id = current_setting('probe.tiered_project')::uuid
+        WHERE ps.project_id = current_setting('probe.other_project')::uuid
         ORDER BY ps.sort_order
     LOOP
-        IF v_stage.intensity_locked
-            OR v_stage.default_intensity IS DISTINCT FROM COALESCE(v_stage.tpl->>'intensity', 'standard')
-            OR v_stage.low_price_cents IS DISTINCT FROM (v_stage.tpl->>'lowPriceCents')::bigint
-            OR v_stage.high_price_cents IS DISTINCT FROM (v_stage.tpl->>'highPriceCents')::bigint THEN
-            RAISE EXCEPTION 'FAIL tiered stage % terms: % locked=% low=% high=%', v_stage.ord,
-                v_stage.default_intensity, v_stage.intensity_locked, v_stage.low_price_cents, v_stage.high_price_cents;
+        IF v_stage.unit_price_cents IS DISTINCT FROM COALESCE((v_stage.tpl->>'priceCents')::bigint, v_bp.ticket_price_cents) THEN
+            RAISE EXCEPTION 'FAIL stage % costs %, its template says % with the old tier keys %', v_stage.ord,
+                v_stage.unit_price_cents, v_stage.tpl->>'priceCents', v_stage.tpl;
         END IF;
         IF v_stage.create_category IS NOT NULL THEN
             RAISE EXCEPTION 'FAIL stage % of an untyped listing took the CREATE category %', v_stage.ord, v_stage.create_category;
         END IF;
     END LOOP;
-    IF NOT EXISTS (SELECT 1 FROM projects.project_stages ps
-                   WHERE ps.project_id = current_setting('probe.tiered_project')::uuid
-                     AND ps.sort_order = 0 AND ps.low_price_cents = 700 AND ps.high_price_cents = 2600) THEN
-        RAISE EXCEPTION 'FAIL the first tiered stage lost the seller''s own tier prices';
-    END IF;
-    RAISE NOTICE 'PASS a tiered listing leaves every stage unlocked, with the seller''s own Low and High prices where set';
+    RAISE NOTICE 'PASS a listing saved with tier keys instantiates every stage at its one stated price';
     RAISE NOTICE 'PASS an untyped listing''s stages stay untyped';
 END $$;
 -- #endregion
@@ -515,7 +492,7 @@ BEGIN
         jsonb_build_array(jsonb_build_object(
             'ord', v_next,
             'stage', jsonb_build_object('name', 'Quoted stage', 'startTrigger', 'on_project_start'),
-            'unit_price_cents', 5000, 'intensity', 'standard', 'intensity_locked', true)));
+            'unit_price_cents', 5000)));
     IF (SELECT ps.create_category FROM projects.project_stages ps WHERE ps.id = v_ids[1])
         IS DISTINCT FROM 'advise'::org.create_category THEN
         RAISE EXCEPTION 'FAIL a stage written from given terms lost the listing''s CREATE category';

@@ -229,8 +229,6 @@ ALTER TABLE projects.tickets ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.ticket_attachments ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE projects.ticket_workload_reports ENABLE ROW LEVEL SECURITY;
-
 -- A Fair Exit's contest windows (PM-WP4a, Decision #594): no client policy, so no client reads or writes
 -- them; both sides read theirs through projects.ticket_fair_exit_state, and only the projects definers
 -- write them (00001150).
@@ -750,6 +748,10 @@ ALTER TABLE finance.tax_calculations ENABLE ROW LEVEL SECURITY;
 -- the 00001270 doors and read by an owner only through finance.get_fee_statement.
 ALTER TABLE finance.fee_taxes ENABLE ROW LEVEL SECURITY;
 
+-- No client policy: what promoted clicks cost (Decision #770) is written by finance.fn_settle_promotions;
+-- a seller sees it as their own ledger line and on the listing's promotion.
+ALTER TABLE finance.promotion_charges ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.invoices ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE finance.buyer_details ENABLE ROW LEVEL SECURITY;
@@ -797,6 +799,14 @@ ALTER TABLE finance.aml_signals ENABLE ROW LEVEL SECURITY;
 -- (2026-09-22, the move off fixtures) is what made closing it mandatory. Policies: 00002018.
 
 ALTER TABLE marketplace.promoted_placements ENABLE ROW LEVEL SECURITY;
+
+-- No client policy on any of these (Decision #770): the server writes and reads them through the 00001178
+-- doors. A row says who saw or clicked what, or what a rival is paying.
+ALTER TABLE marketplace.promotion_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.promotion_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.promotion_slots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.promotion_rate_cards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.promotion_mutes ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE marketplace.quote_requests ENABLE ROW LEVEL SECURITY;
 

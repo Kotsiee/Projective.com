@@ -34,7 +34,7 @@ export interface DocumentNoticeProps {
  *
  * The frame's sheet (`editorial.css`) is global; the action row and the buttons ride the surface's
  * `carrier` island, because a server component's own CSS import reaches no page. Stylesheet-free, so
- * it renders under `deno test`.
+ * it renders in a unit test.
  */
 export function DocumentNotice(props: DocumentNoticeProps): JSX.Element {
 	const { block, eyebrow, title, summary, actions, carrier } = props;

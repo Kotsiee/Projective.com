@@ -16,7 +16,6 @@ const pristine = (over: Partial<CardFacts> = {}): CardFacts => ({
 	payments: [],
 	submissions: [],
 	status: "backlog",
-	frozen: false,
 	funding: null,
 	...over,
 });
@@ -49,7 +48,6 @@ test("a claimed, held, paid or submitted-against ticket is archived, never delet
 	assertEquals(deletes({ escrowHeld: true }), false);
 	assertEquals(deletes({ paymentScope: "full" }), false);
 	assertEquals(deletes({ status: "completed" }), false);
-	assertEquals(deletes({ frozen: true }), false);
 });
 
 test("a ticket paid ahead or with a purchase in flight has history", () => {

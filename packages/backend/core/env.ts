@@ -2,9 +2,9 @@
  * env.ts — the single, typed reader for the server-side environment contract.
  *
  * Only the FAT service layer (this package) and route/middleware code read the environment;
- * islands never do. Values are read lazily (`Deno.env.get` on Deno, `process.env` on Node.js) so
- * importing this module has no side effects and never throws at load — a misconfigured environment
- * degrades a feature to its stub path rather than crashing the whole app (see
+ * islands never do. Values are read lazily, so importing this module has no side effects and never
+ * throws at load — a misconfigured environment degrades a feature to its stub path rather than
+ * crashing the whole app (see
  * {@link AuthBackendService}).
  *
  * Env-name contract (root CLAUDE.md §8 row 11, reconciled): the canonical names from the documented
@@ -29,19 +29,11 @@ import process from "node:process";
 import { parse } from "@std/dotenv";
 import { isSchedulerBearer, manifestEntry } from "./env-manifest.ts";
 
-/**
- * Read the first environment variable that is set among `names`, else `undefined`. On Deno it asks
- * `Deno.env` (until RT11); where there is no `Deno` global, on Node.js, it reads `process.env`.
- */
+/** Read the first environment variable that is set among `names`, else `undefined`. */
 function firstEnv(...names: string[]): string | undefined {
 	for (const name of names) {
-		try {
-			const value = typeof Deno === "undefined" ? process.env[name] : Deno.env.get(name);
-			if (value) return value;
-		} catch {
-			// --allow-env not granted (e.g. a restricted context) — treat as unset.
-			return undefined;
-		}
+		const value = process.env[name];
+		if (value) return value;
 	}
 	return undefined;
 }
@@ -53,15 +45,13 @@ export const ENV_FILES: readonly string[] = [".env.local", ".env"];
 /**
  * Load each env file in `paths` (relative to the working directory) into the process environment,
  * setting only the names the process does not already hold. The host's variables therefore win, then
- * `.env.local`, then `.env`. This is what `@std/dotenv`'s `load({ envPath, export: true })` does,
- * on either runtime (Decision #756, RT11): its own `parse` reads each file, a missing file sets
- * nothing, and any other read error is thrown. Its loaders call `Deno.*`, so the file is read
- * through `node:fs`.
+ * `.env.local`, then `.env`. This is what `@std/dotenv`'s `load({ envPath, export: true })` does
+ * (Decision #756): its own `parse` reads each file, a missing file sets nothing, and any other read
+ * error is thrown. Its loaders call Deno's own APIs, so the file is read through `node:fs`.
  *
- * Not `process.loadEnvFile`: on Deno 2.9.6 it overwrites a variable the process already holds (a
- * `.env` would beat `dev:mock`'s `USE_MOCKS=true`), and Node's parser expands no `${VAR}`, which
- * `parse` does. One trap is left in `parse`: an expansion naming a variable the file does not hold
- * reads `Deno.env`, so on Node it throws at boot. No env file uses an expansion.
+ * Not `process.loadEnvFile`, whose parser expands no `${VAR}`, which `parse` does. One trap is left
+ * in `parse`: an expansion naming a variable the file does not hold asks Deno's environment, so it
+ * throws at boot. No env file uses an expansion.
  */
 export async function exportEnvFiles(paths: readonly string[] = ENV_FILES): Promise<void> {
 	for (const path of paths) {
@@ -323,7 +313,7 @@ export interface ServerEnv {
 	 */
 	stripeConnectWebhookSecret: string | undefined;
 	/**
-	 * The hostnames `deno task stripe:domains` registers as Stripe payment method domains, from
+	 * The hostnames `npm run stripe:domains` registers as Stripe payment method domains, from
 	 * `STRIPE_PAYMENT_METHOD_DOMAINS` (comma-separated: production, `www`, staging). Every host that
 	 * shows the Express Checkout Element must be registered for Apple Pay, Google Pay, Link and PayPal
 	 * to appear on it. Absent: the host of `APP_URL`. Not a secret; read by the script only.
@@ -706,8 +696,8 @@ export interface ServerEnv {
 	 * The shared cache tier's Valkey server, from `SHARED_STORE_URL` (`rediss://user:pass@host:port`
 	 * hosted: DigitalOcean Managed Caching on the app's VPC). Server-only; it carries a password, so it
 	 * is never logged. Read through `openSharedStore` (`core/kv.ts`): unset, the `XXXX-XXXX`
-	 * placeholder or not a `redis:` / `rediss:` URL, and the tier is Deno KV where it opens, nothing
-	 * otherwise on Deno, and the in-process store on Node (`core/shared-store.ts`).
+	 * placeholder or not a `redis:` / `rediss:` URL, and the tier is the in-process store
+	 * (`core/shared-store.ts`).
 	 */
 	sharedStoreUrl: string | undefined;
 	// #endregion
@@ -745,7 +735,7 @@ export function appUrlEnv(): string | undefined {
 
 /**
  * The scheduler bearer named by a job-registry row (`ops.scheduled_jobs.secret_name`), for
- * `deno task cron:run`. The name comes from data, so only a live app entry the manifest marks as a
+ * `npm run cron:run`. The name comes from data, so only a live app entry the manifest marks as a
  * scheduler bearer is read; any other name reads as unset, the same refusal as a missing key. The
  * route the job calls checks the same key through {@link serverEnv}.
  */

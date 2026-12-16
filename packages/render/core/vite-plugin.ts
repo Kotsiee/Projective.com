@@ -64,12 +64,6 @@ interface ManifestChunk {
 	imports?: string[];
 }
 
-/** One island export: the name it renders under and the export the client imports. */
-interface IslandName {
-	name: string;
-	exportName: string;
-}
-
 /** The names every island module and re-exported definition gets. */
 interface NameTable {
 	/** Island module → its export name → its island name. */
@@ -92,8 +86,7 @@ const TEST_FILE = /\.test\.[jt]sx?$/;
 
 /**
  * Every file a depth-first walk of `dir` meets, in the order the file system lists it; symlinks are
- * not followed. `opendirSync` reads entries in that order on Deno and on Node; `readdirSync`
- * would not, as Deno's sorts its result.
+ * not followed. `opendirSync` reads entries in that order.
  */
 function* walkFiles(dir: string): Generator<string> {
 	const handle = fs.opendirSync(dir);

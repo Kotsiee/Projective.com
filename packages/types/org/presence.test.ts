@@ -105,7 +105,7 @@ test("presence: with the sync off, the status stands; lapsed, it reads Available
 		availabilityUntil: EARLIER,
 		autoFromCalendar: false,
 	});
-	const r = effectivePresence(lapsed, { tone: "busy", next: null }, NOW);
+	const r = effectivePresence(lapsed, { tone: "away", next: null }, NOW);
 	assertEquals([r?.tone, r?.source], ["available", "default"]);
 });
 

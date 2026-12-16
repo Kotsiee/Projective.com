@@ -7,7 +7,7 @@ this file is the short, enforceable summary. It sits under the root [`CLAUDE.md`
 ## What this package is
 
 A single, decoupled, **copy-paste-portable** component library with multi-export sub-paths
-(`deno.json` → `exports`). Consumers import a taxonomy: `@projective/ui/layout` · `/navigation` ·
+(`package.json` → `exports`). Consumers import a taxonomy: `@projective/ui/layout` · `/navigation` ·
 `/fields` · `/display` · `/feedback` · `/overlay` · `/utils`. It plugs into external projects
 verbatim because it depends only on the token contract — never on app code.
 
@@ -49,9 +49,8 @@ populated as needed. No `src/` wrapper.
 
 ```
 packages/ui/
-├── deno.json           # sub-path exports (Deno)
-├── package.json        # the same exports for Node + this package's exact npm deps (RT4)
-├── tsconfig.json       # extends the root one; Node tooling only
+├── package.json        # sub-path exports and this package's exact npm deps
+├── tsconfig.json       # extends the root one
 ├── mod.ts              # umbrella barrel (re-exports every taxonomy)
 ├── core/  types/       # PACKAGE-shared helpers (cx, styleVars, spacing, flex) & primitive types
 ├── styles/index.css    # framework-level token contract + synchronized theme transition

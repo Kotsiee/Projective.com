@@ -405,7 +405,7 @@ motion is off.
 | See each share first | Whoever manages the team's money sees each person's share before a payment lands. `[N6]` |
 | Every penny adds up | Splits add up to the penny. Any leftover penny stays in the team vault. `[N4]` |
 | Clears in 7 days | Each member's share clears in 7 days. Then they can withdraw it to their bank. `[E1]` `[E2]` |
-| Workload limits | The board won't let anyone claim a task that would push them past their workload limit. `[O1]` |
+| Overdue work first | Someone with overdue work on a stage sends it before they claim another task there. `[O1]` |
 | Agree who owns the work | Every project states up front who owns the finished work: a full transfer, a licence, shared ownership or Projective's partner terms. It's written into the project's rules. `[P1]` |
 | Free to split | Split evenly or set custom shares, free on every team. `[N7]` Coming soon with Pro Team: a finder's fee, or paying everything into the team vault. `[N8]` |
 | Verified by Stripe | Verify with a photo ID, a quick selfie and your bank details. `[H5]` |

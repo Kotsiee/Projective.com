@@ -37,8 +37,8 @@ import {
 } from "./embedding-sync.ts";
 import { NonUnitEmbeddingError, setEmbeddingError } from "./embedding-index.ts";
 import { estimateEmbeddingTokens } from "../../core/embedding-text.ts";
-import type { SharedStore } from "../../core/shared-store.ts";
-import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
+import type { SharedStore, StoreKey } from "../../core/shared-store.ts";
+import { downStore, type RecordedWrite } from "../../core/shared-store-recording.testing.ts";
 import type { CatalogEntity } from "../explore/live-catalog.ts";
 import { test } from "@projective/testing";
 
@@ -358,13 +358,13 @@ test("embedQuery — trailing punctuation shares the cache entry", async () => {
 // #region Query store
 /** An in-memory {@link QueryVectorStore} that records every read and write. */
 function memoryStore(): QueryVectorStore & {
-	gets: Deno.KvKey[];
-	sets: Array<{ key: Deno.KvKey; vector: number[] }>;
+	gets: StoreKey[];
+	sets: Array<{ key: StoreKey; vector: number[] }>;
 	entries: Map<string, number[]>;
 } {
 	const entries = new Map<string, number[]>();
-	const gets: Deno.KvKey[] = [];
-	const sets: Array<{ key: Deno.KvKey; vector: number[] }> = [];
+	const gets: StoreKey[] = [];
+	const sets: Array<{ key: StoreKey; vector: number[] }> = [];
 	return {
 		entries,
 		gets,
@@ -382,25 +382,23 @@ function memoryStore(): QueryVectorStore & {
 }
 
 /**
- * Just enough of `Deno.Kv` for {@link kvQueryVectorStore}, seen through the Deno KV adapter: `get`
- * answers `read(key)`.
+ * A shared store for {@link kvQueryVectorStore}: `get` answers `read(key)`, a rejection being the
+ * miss every adapter makes of it, and each write is recorded.
  */
-function fakeKv(read: (key: Deno.KvKey) => Promise<unknown>): {
-	kv: SharedStore;
-	sets: Array<{ key: Deno.KvKey; value: unknown; options?: { expireIn?: number } }>;
+function fakeStore(read: (key: StoreKey) => Promise<unknown>): {
+	store: SharedStore;
+	sets: RecordedWrite[];
 } {
-	const sets: Array<{ key: Deno.KvKey; value: unknown; options?: { expireIn?: number } }> = [];
-	const kv = {
-		get: async (key: Deno.KvKey) => {
-			const value = await read(key);
-			return { key, value, versionstamp: value === null ? null : "1" };
-		},
-		set: (key: Deno.KvKey, value: unknown, options?: { expireIn?: number }) => {
-			sets.push({ key, value, options });
-			return Promise.resolve({ ok: true, versionstamp: "1" });
+	const sets: RecordedWrite[] = [];
+	const store: SharedStore = {
+		...downStore(),
+		get: <T>(key: StoreKey) => (read(key) as Promise<T | null>).catch(() => null),
+		set(key, value, ttlMs) {
+			sets.push({ key, value, ttlMs });
+			return Promise.resolve(true);
 		},
 	};
-	return { kv: denoKvStore(kv as unknown as Deno.Kv), sets };
+	return { store, sets };
 }
 
 test("queryCacheKey — model and width namespaced, the query only as its digest", async () => {
@@ -469,33 +467,35 @@ test("embedQuery — a store miss calls Voyage once and stores the vector; failu
 
 test("kvQueryVectorStore — round-trips Float32 bytes with a 7-day expiry", async () => {
 	const held = new Map<string, unknown>();
-	const { kv, sets } = fakeKv((key) => Promise.resolve(held.get(JSON.stringify(key)) ?? null));
-	const store = kvQueryVectorStore(() => Promise.resolve(kv));
+	const { store: shared, sets } = fakeStore((key) =>
+		Promise.resolve(held.get(JSON.stringify(key)) ?? null)
+	);
+	const store = kvQueryVectorStore(() => Promise.resolve(shared));
 	const key = await queryCacheKey("logo design");
 	const vector = vec(5, 0.1);
 	await store.set(key, vector);
 	assertEquals(sets.length, 1);
 	assert(sets[0].value instanceof Uint8Array);
 	assertEquals((sets[0].value as Uint8Array).byteLength, 4_096);
-	assertEquals(sets[0].options?.expireIn, 7 * 24 * 60 * 60 * 1000);
+	assertEquals(sets[0].ttlMs, 7 * 24 * 60 * 60 * 1000);
 	held.set(JSON.stringify(key), sets[0].value);
 	const read = await store.get(key);
 	assert(read);
 	assertEquals(read, Array.from(Float32Array.from(vector)));
 });
 
-test("kvQueryVectorStore — a wrong-length value, a failed read and no KV are all misses", async () => {
+test("kvQueryVectorStore — a wrong-length value, a failed read and no store are all misses", async () => {
 	const key = await queryCacheKey("logo design");
-	const short = fakeKv(() => Promise.resolve(new Uint8Array(4 * 512)));
-	assertEquals(await kvQueryVectorStore(() => Promise.resolve(short.kv)).get(key), null);
-	const broken = fakeKv(() => Promise.reject(new Error("kv down")));
-	assertEquals(await kvQueryVectorStore(() => Promise.resolve(broken.kv)).get(key), null);
+	const short = fakeStore(() => Promise.resolve(new Uint8Array(4 * 512)));
+	assertEquals(await kvQueryVectorStore(() => Promise.resolve(short.store)).get(key), null);
+	const broken = fakeStore(() => Promise.reject(new Error("kv down")));
+	assertEquals(await kvQueryVectorStore(() => Promise.resolve(broken.store)).get(key), null);
 	const none = kvQueryVectorStore(() => Promise.resolve(null));
 	assertEquals(await none.get(key), null);
 	await none.set(key, vec(0));
 
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
-	setEmbeddingDepsForTesting(deps(fetch), kvQueryVectorStore(() => Promise.resolve(short.kv)));
+	setEmbeddingDepsForTesting(deps(fetch), kvQueryVectorStore(() => Promise.resolve(short.store)));
 	try {
 		assert((await EmbeddingBackendService.embedQuery("logo design")).ok);
 		assertEquals(calls.length, 1, "a corrupt stored value falls through to Voyage");
@@ -505,9 +505,9 @@ test("kvQueryVectorStore — a wrong-length value, a failed read and no KV are a
 });
 
 test("kvQueryVectorStore — a read that hangs past 50 ms is a miss, and the search still embeds", async () => {
-	const hung = fakeKv(() => new Promise<never>(() => {}));
+	const hung = fakeStore(() => new Promise<never>(() => {}));
 	const { fetch, calls } = scripted([(c) => okResponse(c.body.input)]);
-	setEmbeddingDepsForTesting(deps(fetch), kvQueryVectorStore(() => Promise.resolve(hung.kv)));
+	setEmbeddingDepsForTesting(deps(fetch), kvQueryVectorStore(() => Promise.resolve(hung.store)));
 	try {
 		const started = performance.now();
 		const out = await EmbeddingBackendService.embedQuery("logo design");

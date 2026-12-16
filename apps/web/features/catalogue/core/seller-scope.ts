@@ -14,7 +14,7 @@ import { mayManageTeamCatalogue } from "@features/workspaces/core/catalogue-gate
  * console offers it to.
  *
  * It never loads the module registry (whose glyphs import CSS), so the catalogue's handlers and API
- * routes stay loadable under `deno test`; the redirects below are therefore the console's
+ * routes stay loadable in a unit test; the redirects below are therefore the console's
  * (`console-route.ts` `routeConsole`) restated for this one module. Server-only.
  */
 

@@ -111,7 +111,7 @@ BEGIN
         (SELECT count(*) FROM probe_viewers) = 2
         AND (SELECT count(*) FROM probe_design) = 3
         AND (SELECT count(*) FROM search.services_index WHERE is_public AND embedding IS NOT NULL) >= 5,
-        'seed too small: run deno task db:reset');
+        'seed too small: run npm run db:reset');
 END $$;
 -- #endregion
 

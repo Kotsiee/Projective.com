@@ -7,7 +7,7 @@ import {
 	readProjectPreview,
 	stampOf,
 } from "./live-catalog.ts";
-import { homePromotedSlots, resultPromotedSlots } from "./promoted-slots.ts";
+import { promotedForHome, promotedForSearch } from "../promotions/promoted-cards.ts";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
@@ -20,6 +20,7 @@ import {
 	normaliseQuery,
 	reportEmbeddingFallback,
 } from "../search/EmbeddingBackendService.ts";
+import { type DeadlineLens, deadlineLens, withForecasts } from "./deadline.ts";
 import {
 	getResults,
 	groupResults,
@@ -81,6 +82,7 @@ import type {
 	PromoSlot,
 	SearchPayload,
 	ServiceItem,
+	SponsoredPromo,
 	Suggestions,
 	SuggestQuery,
 	Testimonial,
@@ -213,17 +215,11 @@ async function readHelpLibrary(): Promise<HelpCentreLibrary | null> {
 }
 
 /**
- * Every Home promo slot, in feed order. `help` is the editorial break (`helpStripFrom`), if any; the
- * promoted slots ride only when `showPromoted` (never for a 13–17 viewer, Decision #454).
+ * The Home promo slots every visitor sees, in feed order. `help` is the editorial break
+ * (`helpStripFrom`), if any. A viewer's own promoted cards go before these.
  */
-function homePromos(
-	catalog: Catalog,
-	help: EditorialPromo | null,
-	showPromoted: boolean,
-	now: number,
-): PromoSlot[] {
+function homePromos(help: EditorialPromo | null): PromoSlot[] {
 	return [
-		...(showPromoted ? homePromotedSlots(catalog, now) : []),
 		CTA_BUSINESS,
 		CTA_FREELANCER,
 		...(help ? [help] : []),
@@ -243,14 +239,13 @@ function effectiveDiscoverySim(sim: DiscoverySim | undefined): DiscoverySim {
 /**
  * The SHARED Home feed, from one catalogue load: the same for every viewer, so it is computed from the
  * anon-cached catalogue alone (and the help centre's cached library, for the editorial break). The
- * personal rails start empty; the viewer pass fills them. The organic sections never depend on
- * `showPromoted`: a promoted slot is added beside them, never into them.
+ * personal rails start empty; the viewer pass fills them, and adds that viewer's promoted cards beside
+ * the sections, never into them.
  */
 function homeFeedFrom(
 	catalog: Catalog,
 	sim: DiscoverySim,
 	help: HelpCentreLibrary | null,
-	showPromoted: boolean,
 ): HomeFeed {
 	const services = ofType(catalog, "services") as ServiceItem[];
 	const products = ofType(catalog, "products") as ProductItem[];
@@ -269,7 +264,7 @@ function homeFeedFrom(
 		projects,
 		products,
 		articles: ofType(catalog, "articles") as ArticleItem[],
-		promos: homePromos(catalog, helpStripFrom(help), showPromoted, Date.now()),
+		promos: homePromos(helpStripFrom(help)),
 		recommended: {
 			services: rankRecommended(services, catalog.scoreById),
 			products: rankRecommended(products, catalog.scoreById),
@@ -282,12 +277,16 @@ function homeFeedFrom(
 	};
 }
 
-/** A search's whole ordered result list: the semantic order when there is similarity, else today's. */
+/**
+ * A search's whole ordered result list: the semantic order when there is similarity, else today's.
+ * `deadline` is the date the client gave, which lowers whoever would likely miss it.
+ */
 function rankedResults(
 	catalog: Catalog,
 	params: ExploreParams,
 	similarity?: SemanticSimilarity,
 	money?: QueryMoney,
+	deadline: DeadlineLens | null = null,
 ): ExploreItem[] {
 	return similarity
 		? semanticResults(
@@ -298,8 +297,9 @@ function rankedResults(
 			catalog.weights,
 			undefined,
 			money,
+			deadline,
 		)
-		: getResults(catalog.items, params, catalog.scoreById, catalog.weights, money);
+		: getResults(catalog.items, params, catalog.scoreById, catalog.weights, money, deadline);
 }
 
 /**
@@ -318,8 +318,8 @@ function itemsOf(catalog: Catalog, ids: readonly string[]): ExploreItem[] {
 
 /**
  * Compute a search page over its ordered `results`. The isolated feed pages over the REAL result set —
- * no padded pool. The promoted slots are chosen from the matched set after ranking and returned beside
- * it, so `items` and `groups` are the same with or without them.
+ * no padded pool. The promoted cards ride beside them, so `items` and `groups` are the same with or
+ * without any.
  */
 function searchPayload(
 	catalog: Catalog,
@@ -327,12 +327,9 @@ function searchPayload(
 	results: ExploreItem[],
 	offset: number,
 	limit: number,
-	showPromoted: boolean,
+	promoted: SponsoredPromo[] = [],
 ): SearchPayload {
 	const related = relatedSearches(catalog.items, params);
-	const promoted = showPromoted
-		? resultPromotedSlots(catalog, results, params.category, offset, Date.now())
-		: [];
 	if (params.category === "all") {
 		return {
 			count: results.length,
@@ -369,8 +366,9 @@ export class ExploreBackendService {
 	 * failure falls back to the heuristic search for this request (logged once), and `ranking` says
 	 * which one ran.
 	 *
-	 * `showPromoted` is the caller's statement that the viewer may see promoted slots — never a 13–17
-	 * account (Decision #454). A caller that does not say gets none.
+	 * `showPromoted` is the caller's statement that the viewer may see promoted cards — never a 13–17
+	 * account (Decision #454), nor a crawler. A caller that does not say gets none, and nothing about
+	 * promotions is read. They go on the first page only (`../promotions/promoted-cards.ts`).
 	 *
 	 * `client` keys the caller's query-embedding budget (`user:<id>` or `ip:<address>`, CAS S30): past
 	 * it the search ranks heuristically with `reason: "client_budget"`.
@@ -386,6 +384,10 @@ export class ExploreBackendService {
 	 * `money` is the request's display currency and FX table (`ctx.state.currency`): the money facets
 	 * (`price`, `budget`) carry figures in that currency, so each listing is projected into it before
 	 * it is compared or price-ordered. Without it the comparison is currency-blind, as before.
+	 *
+	 * When the client says when they need the work (`?delivery=`, in days), nobody is left out: every
+	 * service and seller carries a likely delivery date (`forecast`), and the ranked orders lower those
+	 * who would miss the date, by more the later they would be (Decision #769, `./deadline.ts`).
 	 */
 	static async search(
 		input: {
@@ -410,6 +412,7 @@ export class ExploreBackendService {
 			const catalog = await loadCatalog();
 			const contextual = input.context === true && canReadLive(actor) &&
 				isRecommendedBrowse(params);
+			const deadline = deadlineLens(params, catalog.deliveryById, catalog.weights, Date.now());
 			const isolated = params.category !== "all";
 			const orderKey = resultOrderKey({
 				tenant: tenantOf(contextual ? actor : ANONYMOUS_READER),
@@ -421,8 +424,8 @@ export class ExploreBackendService {
 			});
 			const served = isolated && offset > 0 ? resultOrderCache.get(orderKey) : undefined;
 			if (served) {
-				const results = itemsOf(catalog, served.ids);
-				const payload = searchPayload(catalog, params, results, offset, limit, showPromoted);
+				const results = withForecasts(itemsOf(catalog, served.ids), deadline);
+				const payload = searchPayload(catalog, params, results, offset, limit);
 				return ranked(ok(payload), served.ranking, served.reason);
 			}
 			const found = input.semantic && params.q.trim()
@@ -431,11 +434,23 @@ export class ExploreBackendService {
 			const reason = found && "reason" in found ? found.reason : undefined;
 			const semantic = found && "similarity" in found ? found : null;
 			const ranking = semantic ? "semantic" : "heuristic";
-			let results = rankedResults(catalog, params, semantic?.similarity, input.money);
-			if (contextual) {
-				const context = await viewerContext(actor, nearestKindsFor(params.category), catalog);
-				results = blendContext(results, context, catalog.weights.context_affinity);
-			}
+			const affinity = catalog.weights.context_affinity;
+			const context = contextual
+				? await viewerContext(actor, nearestKindsFor(params.category), catalog)
+				: NO_CONTEXT;
+			// The date lowers a late result once: in the context blend when there is one, else in the ranking.
+			const blends = context.size > 0 && affinity > 0;
+			const order = rankedResults(
+				catalog,
+				params,
+				semantic?.similarity,
+				input.money,
+				blends ? null : deadline,
+			);
+			const results = withForecasts(
+				blends ? blendContext(order, context, affinity, deadline?.fit) : order,
+				deadline,
+			);
 			if (isolated) {
 				resultOrderCache.set(orderKey, {
 					ids: results.map((it) => it.id),
@@ -443,7 +458,17 @@ export class ExploreBackendService {
 					...(reason ? { reason } : {}),
 				});
 			}
-			const payload = searchPayload(catalog, params, results, offset, limit, showPromoted);
+			const promoted = showPromoted && offset === 0
+				? await promotedForSearch({
+					catalog,
+					params,
+					results,
+					similarity: semantic?.similarity ?? null,
+					actor,
+					money: input.money,
+				})
+				: [];
+			const payload = searchPayload(catalog, params, results, offset, limit, promoted);
 			// A later page of the same feed is not a new search, so only the first page is logged.
 			if (offset === 0) {
 				const { category } = params;
@@ -480,8 +505,8 @@ export class ExploreBackendService {
 	 * A failed viewer pass is logged and the shared feed is served: personalisation is never worth
 	 * taking discovery down for — and likewise an unreadable help centre only drops the editorial
 	 * break. `sim` is the Dev Context Switcher's cold-start simulation, honoured in development only.
-	 * `showPromoted` is as for {@link ExploreBackendService.search}: no promoted slot unless the caller
-	 * says the viewer may see one.
+	 * `showPromoted` is as for {@link ExploreBackendService.search}: no promoted card unless the caller
+	 * says the viewer may see one. Home's follow what the viewer has looked at, so a guest never has one.
 	 */
 	static async home(
 		input: { actor: ReadActor; sim?: DiscoverySim; showPromoted?: boolean; context?: boolean },
@@ -494,20 +519,28 @@ export class ExploreBackendService {
 		} catch (error) {
 			return unavailable(error);
 		}
-		const feed = homeFeedFrom(catalog, sim, await help, input.showPromoted === true);
+		const feed = homeFeedFrom(catalog, sim, await help);
 		if (!canReadLive(input.actor)) return ok(feed);
 		try {
-			const [signals, context] = await Promise.all([
+			const [signals, context, promoted] = await Promise.all([
 				readViewerSignals(input.actor, catalog, sim.viewer, Date.now()),
 				// #region Context-aware personalisation (Decision #585: the viewer's context re-ranks)
 				input.context === true
 					? viewerContext(input.actor, HOME_CONTEXT_KINDS, catalog)
 					: Promise.resolve<ViewerContext>(NO_CONTEXT),
 				// #endregion
+				input.showPromoted === true
+					? promotedForHome({
+						catalog,
+						actor: input.actor,
+						context: () => viewerContext(input.actor, HOME_CONTEXT_KINDS, catalog),
+					})
+					: Promise.resolve<SponsoredPromo[]>([]),
 			]);
 			const { weights } = catalog;
 			return ok({
 				...personaliseHome(feed, context, weights.context_affinity),
+				promos: [...promoted, ...feed.promos],
 				personal: personalRails(catalog, signals, weights, context),
 			});
 		} catch (error) {

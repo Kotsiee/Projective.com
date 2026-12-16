@@ -200,19 +200,16 @@ export const WorkspaceProjectSchema = z.object({
 export type WorkspaceProject = z.infer<typeof WorkspaceProjectSchema>;
 
 /**
- * A person working a team engagement. Every W_i figure is in Workload Intensity units (the summed
- * `workload_intensity` of claimed / in-progress / in-review tickets, as `projects.check_ticket_capacity`
- * sums it); `wi` and `wiCap` are the person's GLOBAL load and cap (the soft cap a warning reads),
- * `stageWi` their load on this stage alone.
+ * A person working a team engagement: the tickets they hold on this stage, and on every project
+ * (claimed, in progress or in review).
  */
 export const EngagementAssigneeSchema = z.object({
 	handle: z.string().max(40),
 	displayName: z.string().max(120),
 	/** Avatar URL, or `""` for the initials fallback. */
 	avatarUrl: z.string().max(400),
-	wi: z.number().min(0),
-	wiCap: z.number().positive(),
-	stageWi: z.number().min(0),
+	tickets: z.number().int().min(0),
+	ticketsTotal: z.number().int().min(0),
 });
 export type EngagementAssignee = z.infer<typeof EngagementAssigneeSchema>;
 
@@ -229,12 +226,10 @@ export const TeamEngagementSchema = z.object({
 	/** The `projects.stage_assignments.status` code (`accepted`, …). */
 	assignmentStatus: z.string().max(32),
 	projectStatus: z.enum(["active", "on_hold"]),
-	/** Active members holding live tickets on the stage, heaviest first. */
+	/** Active members holding live tickets on the stage, most first. */
 	assignees: z.array(EngagementAssigneeSchema),
-	/** The team's total W_i on the stage — the sum of its assignees' `stageWi`. */
-	stageWi: z.number().min(0),
-	/** The stage's per-person hard cap (`max_concurrent_intensity`), W_i units; `null` when unset. */
-	stageCap: z.number().positive().nullable(),
+	/** The tickets the team holds on the stage, its assignees' added up. */
+	tickets: z.number().int().min(0),
 });
 export type TeamEngagement = z.infer<typeof TeamEngagementSchema>;
 
@@ -446,7 +441,7 @@ export const WorkspaceDetailSchema = z.object({
 
 	// Surfaces
 	projects: z.array(WorkspaceProjectSchema),
-	/** A team's live stage assignments with W_i; always `[]` for a business. */
+	/** A team's live stage assignments with the tickets on them; always `[]` for a business. */
 	engagements: z.array(TeamEngagementSchema).default([]),
 	/**
 	 * A team's proposal allowance — `finance.get_proposal_allowance`'s answer, resolved (team status,

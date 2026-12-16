@@ -34,7 +34,7 @@ BEGIN
      WHERE m.deleted_at IS NULL AND c.archived_at IS NULL
        AND comms.fn_message_room_freeze('comms.project_messages', c.id) IS NULL
      ORDER BY m.id LIMIT 1;
-    IF v_chan IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no live stage room with a message (deno task db:reset)'; END IF;
+    IF v_chan IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no live stage room with a message (npm run db:reset)'; END IF;
 
     -- A two-person DM between adults (the under-18 shield would refuse the probe's own sends), whose
     -- first person is not the room member, so the two senders' windows stay apart.

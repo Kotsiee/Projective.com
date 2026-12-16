@@ -43,7 +43,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/invitation_email.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 

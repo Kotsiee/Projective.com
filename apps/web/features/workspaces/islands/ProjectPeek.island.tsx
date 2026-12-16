@@ -46,8 +46,8 @@ export interface ProjectPeekProps {
  * all clear that one selection and hand focus back to what opened it — the member inspector's contract
  * (Decision #322), for projects.
  *
- * It answers the questions a row cannot: how far each stage has come, who carries the Wᵢ (and, for a
- * team, how loaded they are overall), what escrow holds (a Finance holder only — the section is absent,
+ * It answers the questions a row cannot: how far each stage has come, who holds the tickets (and, for a
+ * team, how many they hold overall), what escrow holds (a Finance holder only — the section is absent,
  * never a zero, for anyone else), and the one way in — Open workspace, the peek's one filled control.
  * Every fact is `peekModel`'s, pinned by its unit test.
  */
@@ -147,8 +147,8 @@ export default function ProjectPeek(props: ProjectPeekProps): JSX.Element {
 // #region Body
 /**
  * The peek's body: the head (title, lifecycle tag, meta), Stages (the burn, then each stage), People
- * (each person's Wᵢ here, and a team member's overall load), Escrow held (a Finance holder only), and
- * Open workspace. Sections are separated by space and a section header register — never boxed.
+ * (each person's tickets here, whoever holds the most first, and a team member's overall), Escrow held
+ * (a Finance holder only), and Open workspace. Sections are separated by space and a section header register — never boxed.
  */
 function PeekBody(
 	{ model, idBase, sheet = false }: { model: PeekModel; idBase: string; sheet?: boolean },
@@ -211,7 +211,7 @@ function PeekBody(
 
 			<section class="wsp-peek__section" aria-labelledby={peopleId}>
 				<div class="wsp-peek__sectionhead">
-					<h4 class="wsp-peek__label" id={peopleId}>People · Wᵢ</h4>
+					<h4 class="wsp-peek__label" id={peopleId}>People</h4>
 				</div>
 				{model.people.length === 0
 					? <p class="wsp-peek__empty">{model.peopleEmpty}</p>

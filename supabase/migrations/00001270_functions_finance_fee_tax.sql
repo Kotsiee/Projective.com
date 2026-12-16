@@ -102,10 +102,12 @@ BEGIN
     IF NOT finance.fn_fee_tax_on() OR COALESCE(p_fee, 0) <= 0 OR p_id IS NULL OR p_customer_id IS NULL THEN
         RETURN;
     END IF;
-    INSERT INTO finance.fee_taxes (kind, source, escrow_id, order_line_id, customer_kind, customer_id, currency, fee_minor)
+    INSERT INTO finance.fee_taxes (kind, source, escrow_id, order_line_id, promotion_charge_id, customer_kind, customer_id,
+                                   currency, fee_minor)
     VALUES ('charge', p_source,
             CASE WHEN p_source = 'escrow' THEN p_id END,
             CASE WHEN p_source = 'order_line' THEN p_id END,
+            CASE WHEN p_source = 'promotion' THEN p_id END,
             CASE WHEN p_customer_kind = 'team' THEN 'team' ELSE 'person' END,
             p_customer_id, pg_catalog.upper(p_currency), p_fee)
     ON CONFLICT DO NOTHING;
@@ -281,7 +283,8 @@ BEGIN
            tax_code = p_tax_code, recorded_at = pg_catalog.now(), last_error = NULL
      WHERE id = p_id;
     IF p_tax_minor > 0 THEN
-        PERFORM finance.fn_journal_move('fee_taxes', p_id, v_row.currency, 'fee_revenue', 'tax_payable', p_tax_minor);
+        PERFORM finance.fn_journal_move('fee_taxes', p_id, v_row.currency,
+            CASE WHEN v_row.source = 'promotion' THEN 'promotion_revenue' ELSE 'fee_revenue' END, 'tax_payable', p_tax_minor);
     END IF;
     FOR r IN SELECT x.id FROM finance.fee_taxes x
               WHERE x.charge_id = p_id AND x.kind = 'reversal' AND x.state = 'requested'
@@ -371,7 +374,12 @@ BEGIN
                'what', COALESCE(
                    (SELECT tk.title FROM finance.escrows e JOIN projects.tickets tk ON tk.id = e.ticket_id WHERE e.id = t.escrow_id),
                    (SELECT s.name FROM finance.escrows e JOIN projects.project_stages s ON s.id = e.project_stage_id WHERE e.id = t.escrow_id),
-                   (SELECT l.title FROM finance.order_lines l WHERE l.id = t.order_line_id)),
+                   (SELECT l.title FROM finance.order_lines l WHERE l.id = t.order_line_id),
+                   (SELECT l.title FROM finance.promotion_charges pc
+                      JOIN marketplace.promoted_placements pp ON pp.id = pc.placement_id
+                      JOIN catalogue.listings l ON l.kind::text = pp.entity_type
+                       AND COALESCE(l.service_blueprint_id, l.product_id) = pp.entity_id
+                     WHERE pc.id = t.promotion_charge_id)),
                'source', t.source,
                'currency', t.currency,
                'fee_minor', CASE WHEN t.kind = 'reversal' THEN -t.fee_minor ELSE t.fee_minor END,

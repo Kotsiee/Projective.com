@@ -1417,7 +1417,7 @@ $$;
 -- (`session_kind = 'consultation'`), so it settles exactly as a 1-1 sitting does: the payout sweep, the
 -- money windows, the evidence rules and the no-show claim, unchanged (Option C, audit §12.1.4). The
 -- engagement is nobody's project: the row policies leave it out of every list (00002011), it has no
--- tickets (so no Workload Intensity) and it is unlisted (so it takes no public-project slot). The call
+-- tickets and it is unlisted (so it takes no public-project slot). The call
 -- row stays the funnel record and points at its sitting (`discovery_calls.session_event_id`).
 
 -- The host's one Consultations engagement for a schedule, found or made under an advisory lock per

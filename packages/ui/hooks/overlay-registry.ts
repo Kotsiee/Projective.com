@@ -5,7 +5,7 @@
  * The `dom` lib reference above is explicit because this module imports nothing. Every other file in
  * the package receives the DOM globals transitively through Preact's type definitions; with no
  * imports at all, `Node`/`HTMLElement`/`ShadowRoot` would be unresolved the moment this file is
- * type-checked on its own (which is exactly what `deno test` does).
+ * type-checked without a DOM lib.
  *
  * Every anchored surface in this package renders its panel through `BodyPortal`, which appends a
  * fresh `document.body` child. That is deliberate and load-bearing (it escapes `overflow: clip`,

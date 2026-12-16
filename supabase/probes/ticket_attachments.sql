@@ -14,8 +14,7 @@
 --   3. who may attach, and what: a freelancer, a stranger and a signed-out caller are refused, as are a
 --      file the client cannot read, an unsettled file, a deleted file, an archived ticket and a 51st file;
 --   4. who reads them: the pipeline's freelancer reads the links and the files; a stranger reads
---      neither, not even when the pipeline is a public listing whose tickets they can read; a ticket in
---      a workload-report window hides its files from the team as it hides itself;
+--      neither, not even when the pipeline is a public listing whose tickets they can read;
 --   5. detaching removes the link only: the file stays its owner's and leaves the team's reach;
 --   6. no client writes a link row, the stored count or a carried mark, past or around the grants;
 --   7. the write batch saves a new ticket and its files in one transaction;
@@ -164,7 +163,7 @@ END $$;
 
 -- Four people who share nothing: a client (adult, owns a project, no seller profile), the pipeline's
 -- freelancer, the linked project's freelancer, and a stranger. The client's pipeline has a working
--- ticket, a pristine one, an archived one and a suspended one; the client's library holds settled files,
+-- ticket, a pristine one, an archived one and a second open one; the client's library holds settled files,
 -- one still uploading and one deleted; the stranger's holds one the client cannot read.
 DO $$
 DECLARE
@@ -223,7 +222,7 @@ BEGIN
     PERFORM set_config('probe.t3', v_ticket::text, true);
     UPDATE projects.tickets SET status = 'cancelled', archived_at = now() WHERE id = v_ticket;
     INSERT INTO projects.tickets (project_id, current_stage_id, title, text_description)
-    VALUES (v_pipeline, v_stage, 'probe: a reported ticket', 'Too much for one stage.') RETURNING id INTO v_ticket;
+    VALUES (v_pipeline, v_stage, 'probe: a second ticket', 'The invoice template.') RETURNING id INTO v_ticket;
     PERFORM set_config('probe.t4', v_ticket::text, true);
 
     PERFORM set_config('probe.c1', pg_temp.file(v_client, 'brief.pdf')::text, true);
@@ -388,18 +387,12 @@ BEGIN
 END $$;
 DO $$
 BEGIN
-    -- A ticket suspended in a workload-report window hides its files from the team as it hides itself.
+    -- A file reaches the team once a ticket of theirs carries it.
     PERFORM pg_temp.change(current_setting('probe.client'), pg_temp.id('t4'), ARRAY[pg_temp.id('c4')]);
-    UPDATE projects.tickets SET status = 'reported_hidden', hidden_until = now() + interval '1 day'
-     WHERE id = pg_temp.id('t4');
     PERFORM pg_temp.ok(pg_temp.seen(current_setting('probe.freelancer'),
-        format('SELECT 1 FROM projects.ticket_attachments WHERE ticket_id = %L', pg_temp.id('t4'))) = 0
-        AND NOT pg_temp.opens(current_setting('probe.freelancer'), pg_temp.id('c4')),
-        '4 a suspended ticket''s files are hidden from the team');
-    PERFORM pg_temp.ok(pg_temp.opens(current_setting('probe.client'), pg_temp.id('c4'))
-        AND pg_temp.seen(current_setting('probe.client'),
-            format('SELECT 1 FROM projects.ticket_attachments WHERE ticket_id = %L', pg_temp.id('t4'))) = 1,
-        '4 ... and stay the client''s');
+        format('SELECT 1 FROM projects.ticket_attachments WHERE ticket_id = %L', pg_temp.id('t4'))) = 1
+        AND pg_temp.opens(current_setting('probe.freelancer'), pg_temp.id('c4')),
+        '4 ... until the client attaches it to one');
 END $$;
 -- #endregion
 

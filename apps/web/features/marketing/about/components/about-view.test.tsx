@@ -1,7 +1,7 @@
 /**
  * `/about` as the server renders it (Decision #277): the page composite with every metrics state,
  * the walkthrough diagram, and the structured data. The island-bound route module imports CSS and
- * cannot load under `deno test`, so the composite is rendered with a stand-in for the island.
+ * stays out of the unit tests, so the composite is rendered with a stand-in for the island.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "preact-render-to-string";

@@ -138,9 +138,8 @@ const UPLOAD_VISIBILITY = "private" as const;
  *
  * `fetch` cannot report upload progress — there is no request-side stream event — and an upload with
  * no progress is the one transfer where a person genuinely cannot tell working from hung. XHR is the
- * only API that reports it. It is typed through a minimal interface rather than the DOM lib's own,
- * for the same reason `hash-worker.ts` types its scope structurally: the cast keeps a plain
- * `deno check` of the whole app working without pinning a lib for every other module.
+ * only API that reports it. It is typed through a minimal interface that names only what the upload
+ * uses, as `hash-worker.ts` types its scope.
  */
 interface UploadProgressEvent {
 	lengthComputable: boolean;

@@ -154,7 +154,7 @@ send ─▶ Tier 1  in-process pre-filter (fat service, sync, <2 ms) ──refus
 (`detectPii`), run by `packages/backend/services/messaging/send-screen.ts` inside the one send door
 (`MessagingBackendService.sendMessage`, both stores) and before a hiring request's intro is recorded
 (`ProjectBackendService.hire` / `apply`, whose text `comms.send_request_message` posts), in the same
-Deno process — no network hop, well under 2 ms. Pipeline: (1) the shared categoriser
+server process — no network hop, well under 2 ms. Pipeline: (1) the shared categoriser
 (`packages/types/comms/pii.ts`), which `comms.mask_pii` runs too: NFKC, format characters (`p{Cf}`)
 stripped, Arabic-Indic digits and a vendored confusables subset folded (Cyrillic `а` → `a` inside a
 token that carries ASCII), `at` / `dot` spellings collapsed, then emails, payment links, messaging /
@@ -226,7 +226,7 @@ PRD-D20). The surfaces are a group's name, a ticket's title, descriptions, check
 a submission's words and its review feedback, a revision request's reason, a cohort sitting's title and
 a calendar entry (an engagement's, or one on someone's own schedule once a counterparty is seated on
 it, asked about the pair: `comms.fn_pair_mask_scope`; PRD-D19). Since PRD-D21 (Decision #750) they
-include the text around the work: an entry's location and notes, a workload report's and a status
+include the text around the work: an entry's location and notes, a status
 change's reason, the terms' addendum, a service's brief and answers, an application's and an
 invitation's words, a sale request, and a quote or a discovery call between a buyer and a seller never
 connected. The rest of a brief (its stages, staffing roles, open seats, budget notes, a cohort's name,
@@ -443,7 +443,7 @@ indexes in [`database/ops/Tables.md`](../../database/ops/Tables.md), Zod SSOT
 `source` `user` · `automated` · `notice`, with `reporter_user_id` set exactly on a `user` row
 (checked on INSERT, so its `ON DELETE SET NULL` lets a report outlive its reporter, #496 (d)),
 `detector` exactly on an `automated` row and a counsel-shaped `notice` block exactly on a `notice`
-row. The subjects are the eight above plus `review` (#487 (d)) and `workload_report` (PROJECTS EX4);
+row. The subjects are the eight above plus `review` (#487 (d));
 `reported_user_id` is the author R4 penalises. The reason is a closed vocabulary (Decision #533):
 `contact_leakage` · `evasion_fragmentation` (the fragmentation detector's alone) · `harassment` ·
 `hate` · `sexual_content` · `child_safety` · `violence` · `illegal_content` · `spam_or_scam` ·

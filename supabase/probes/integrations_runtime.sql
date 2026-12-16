@@ -22,7 +22,7 @@
 --     < supabase/probes/integrations_runtime.sql
 --
 -- A clean run prints only PASS notices; any failure raises `FAIL …` and aborts (non-zero exit under
--- ON_ERROR_STOP). Fixtures are discovered from the seed (deno task db:reset) or built here. No door here
+-- ON_ERROR_STOP). Fixtures are discovered from the seed (npm run db:reset) or built here. No door here
 -- reads is_enabled: the service offers a provider only with this environment's client behind it.
 -- =============================================================================================
 

@@ -137,7 +137,7 @@ BEGIN
        AND sb.currency = 'USD' AND sb.price_cents > 0 AND NOT org.fn_is_minor(sb.freelancer_profile_id)
      ORDER BY sb.slug LIMIT 1;
     IF v_oneoff.id IS NULL OR v_task.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: one_off=% task=% — run deno task db:reset', v_oneoff.id, v_task.id;
+        RAISE EXCEPTION 'FAIL fixture: one_off=% task=% — run npm run db:reset', v_oneoff.id, v_task.id;
     END IF;
 
     -- A business whose owner already holds spend and approve_spend on its USD wallet.
@@ -150,7 +150,7 @@ BEGIN
        AND 'approve_spend'::finance.vault_capability = ANY (vp.capabilities)
      ORDER BY (b.kyb_status = 'verified') DESC, b.id LIMIT 1;
     IF v_biz.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: no active business with a USD wallet its owner spends from — run deno task db:reset';
+        RAISE EXCEPTION 'FAIL fixture: no active business with a USD wallet its owner spends from — run npm run db:reset';
     END IF;
 
     -- Two adults who sell neither listing and are not yet in this business.

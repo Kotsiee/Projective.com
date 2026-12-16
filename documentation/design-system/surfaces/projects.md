@@ -60,7 +60,7 @@ The one surface that
 appends a stage, replacing `CreateStageModal`: an anchored `Popover` (`--overlay-w-sm`, `label`
 "Create stage", `.proj-stagepop`) holding a `FormControl` form submitted by Enter — **Stage name**
 (focused on open through a scope `initialFocusRef`), **CREATE category (optional)** (a `Select` over
-the six categories then "Not set", its "?" saying it labels the work and never changes $W_i$) and
+the six categories then "Not set", its "?" saying it labels the work and never changes a price) and
 **Baseline rate (optional)** (`MoneyInput` in the engagement's currency, withheld on a personal
 project or an unknown currency) — then Cancel (tier 5) · **Create stage** (tier 2 `structural`,
 loading while the write is out). Props: `open`, `projectId`, `currency`, `trigger?` (the trigger's own
@@ -81,9 +81,8 @@ menu (`ticketMenuModel`'s `canPin` · `assign`). A `Dialog` (Signal `visible`, `
 overlay's sheet below `--bp-md`) with a lede (body register, the ticket's title in `<strong>`,
 "Nothing is held until then") and one row per live-seat holder (`BoardStageRef.pinnable`): each row
 is a `<button class="pin-pick__row">`, the dialog's only bordered element because it is the control,
-carrying a `UserAvatar`, the name (`--fw-medium`) and the load in the meta register (`tabular-nums`,
-"Holds W 1 of W 3 here"). A row whose load plus the ticket's would pass the stage cap is disabled
-and says so; the global cap is the door's answer. A refusal renders as a `Message` under the rows;
+carrying a `UserAvatar`, the name (`--fw-medium`) and the tickets they hold on the stage in the meta
+register (`tabular-nums`, "2 in hand"). No row is disabled for how much somebody holds. A refusal renders as a `Message` under the rows;
 the footer is one text Cancel. Press feedback `transform: scale(var(--btn-press-scale))`, removed
 under both reduced-motion channels (`styles/pin-picker.css`). Its partners: `StageInspector`'s
 `routing` prop (the **Routing** `SelectButton`, Open pull ⇄ Manual, in Stage overview → Operating
@@ -301,18 +300,14 @@ the Stages tab with the inspector beside it (`nav="close"`). Below 900px (`useMe
 inside it. A press on a stage card selects the stage and moves focus into the inspector (one
 macrotask later); the selected card is a solid `--surface-2` with its name one weight step heavier
 (`--fw-semibold`) — fill and ink only, no leading mark (#330; the `::before` bar is retired,
-Decision #425). The card's intensity chip became Meta text — a lock
-glyph with `LOCKED_INTENSITY_HINT` on a stage sold at one fixed intensity — and the Details tab's
+Decision #425). The Details tab's
 stage pills became a `.tkv-stagesum` Meta line (`Name £x · Name £y`, §B.11), omitted beside the
-create pane. The inspector's intensity `Select` names each option's price (`Low (0.75×) · £240`, or
-the seller's tier price), a fixed stage reads its intensity as text, and a stage **Due date**
+create pane. The inspector states the stage's one **Ticket price** as a `Fact` (Decision #769: nothing on
+a ticket changes it), and a stage **Due date**
 `DatePicker` sits beneath it with its rule behind "?" (`HintPopover`); it and the meta bar's Due are
 withdrawn while the engagement does not allow deadline bonuses (`BoardPage.dueDatesEnabled`, #425).
-A read-only field (a fixed intensity, a locked due date, how a stage runs) keeps the label-over-value
-shape of the controls beside it (`.tkc-readout`, `--text-sm`), never a Fact grid. The meta bar's intensity
-options print their price multiplier (`Low (0.75×)` · `Standard (1.0×)` · `High (1.5×)`) — the
-owner's brief, amending this surface's "intensity is never a number" — and read as locked text when
-every stage is fixed; its Due reads, rather than offers, the latest stage date on a multi-stage
+A read-only field (a locked due date, how a stage runs) keeps the label-over-value
+shape of the controls beside it (`.tkc-readout`, `--text-sm`), never a Fact grid. The meta bar's Due reads, rather than offers, the latest stage date on a multi-stage
 ticket (`ticketDueMode`). The footer is `TicketFooter`: a leading money-and-metrics group and a
 trailing status-and-actions group ordered by `justify-content` (§B.8.6 — the `--spacer` span is
 gone), on the panel's `--surface` like `ProjectCreateModal` and `SubmissionReviewModal`, with
@@ -330,7 +325,7 @@ The stage pane speaks the Kanban card's language: each stage is a `StageCard` �
 `--surface-1` on the region's `--surface`, `--radius-base`, `--elevation-low` resting and
 `--elevation-medium` on hover, no outline — whose whole surface is the drag handle and the single
 tab stop (#94), with no numbered rail, no grip and no remove button. Its body reads like
-`TicketCard`: the name, then one Meta line (`Step n` · intensity · due) ending in the price
+`TicketCard`: the name, then one Meta line (`Step n` · due) ending in the price
 (`tabular-nums`). Two zones split by one hairline hold the cards: **Included in this ticket**, one
 row per step, and **Available project stages**. A step whose stages run in parallel is one row of
 side-by-side cards (`.tkc-band`, a `repeat(auto-fit, minmax(10rem, 1fr))` grid that stacks when

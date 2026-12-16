@@ -6,7 +6,7 @@ import type { Middleware } from "@projective/render";
  *
  * {@link compression} is the FIRST layer in `apps/web/server.ts`, ahead of `staticFiles()`, so it
  * wraps the built client assets as well as every page and `/api` answer. It gzips with the web
- * `CompressionStream("gzip")`, which Deno flushes chunk by chunk, so a streamed or held body (the chat
+ * `CompressionStream("gzip")`, which Node flushes chunk by chunk, so a streamed or held body (the chat
  * long-poll `/api/messaging/since`) reaches the client when it is written, not when it closes.
  *
  * The rules (L6's measured reference, `flows/LANDING.md` §9 row 45), decided by {@link planCompression}:
@@ -25,7 +25,7 @@ import type { Middleware } from "@projective/render";
  *
  * Development is left alone: over loopback there is nothing to gain. `server.ts` passes
  * `development: IS_DEV` (`utils/dev.ts`, Vite's `import.meta.env.DEV`) because `ctx.config.mode`
- * reads `"production"` under `deno task dev` too; the mode is honoured as well. An edge or CDN in
+ * reads `"production"` under `npm run dev` too; the mode is honoured as well. An edge or CDN in
  * front of the app passes the gzip answer through (or re-encodes it); nothing here needs to change
  * when one is added.
  */
@@ -164,8 +164,8 @@ export function applyCompression(req: Request, res: Response): Response {
 export interface CompressionOptions {
 	/**
 	 * Pass every answer through untouched. `server.ts` sets it from `IS_DEV` (`utils/dev.ts`),
-	 * because `ctx.config.mode` reads `"production"` under `deno task dev` too. This module never
-	 * reads `import.meta.env` itself, so it still loads under `deno test`.
+	 * because `ctx.config.mode` reads `"production"` under `npm run dev` too. This module never
+	 * reads `import.meta.env` itself, so it still loads in a unit test.
 	 */
 	readonly development?: boolean;
 }

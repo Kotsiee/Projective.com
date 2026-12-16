@@ -82,7 +82,7 @@ for (const { sheet, part } of OPEN_STATE_SHEETS) {
  * open the menu and never close it, which is a worse control than the dead one it replaced.
  *
  * ⚠️ WHAT THESE TESTS CAN AND CANNOT PROVE. They read the SOURCE, because the behaviour needs a DOM
- * and `deno test` has none. So they pin that the two mechanisms are WIRED — they would still pass
+ * and a unit test has none. So they pin that the two mechanisms are WIRED — they would still pass
  * against a handler whose body was empty. The dead zone itself, and the open/close cycle, were
  * verified by measurement in a browser and cannot be regression-tested here. Treat a green run as
  * "nobody removed the wiring", never as "the control works".

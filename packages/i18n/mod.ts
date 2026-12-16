@@ -6,7 +6,7 @@
  * Isomorphic and dictionary-free: importing this barrel bundles no JSON. The dictionaries and the
  * per-locale catalogs are server-side, in `@projective/i18n/dictionaries`; the island hook is
  * `@projective/i18n/hooks`. `en-GB.json` is the only dictionary that must be complete; run
- * `deno task i18n:audit` for every other locale's coverage. Architecture:
+ * `npm run i18n:audit` for every other locale's coverage. Architecture:
  * `documentation/architecture/SYSTEM_ARCHITECTURE.md` §Interface language.
  */
 export {

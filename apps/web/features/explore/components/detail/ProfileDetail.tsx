@@ -13,6 +13,7 @@ import {
 	InlineList,
 	RatingFact,
 } from "./DetailParts.tsx";
+import { likelyDelivery } from "../../core/card-signals.ts";
 import { freelancerFloorAmount } from "../../core/pricing.ts";
 import type { ProfileItem, RatingTrack } from "../../types/explore-types.ts";
 
@@ -92,7 +93,7 @@ function ProfileFacts({ item }: { item: ProfileItem }): JSX.Element {
 					</Fact>
 				)}
 				<Fact label="Delivered">{counted(item.delivered, "engagement", "engagements")}</Fact>
-				{item.workload && <Fact label="Availability">{item.workload.status}</Fact>}
+				{item.forecast && <Fact label="Likely delivery">{likelyDelivery(item.forecast)}</Fact>}
 				<Fact label="Services">{`${item.servicePrices?.length ?? 0}`}</Fact>
 				{item.products !== undefined && <Fact label="Products">{`${item.products}`}</Fact>}
 			</>
@@ -106,6 +107,7 @@ function ProfileFacts({ item }: { item: ProfileItem }): JSX.Element {
 			{item.members
 				? <Fact label="Team size">{counted(item.members, "person", "people")}</Fact>
 				: null}
+			{item.forecast && <Fact label="Likely delivery">{likelyDelivery(item.forecast)}</Fact>}
 		</>
 	);
 }

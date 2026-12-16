@@ -45,21 +45,21 @@ export function projectBudgetAmount(item: ProjectItem): PriceAmount | null {
 
 /**
  * A service's price to a buyer as STRUCTURED amounts: {@link serviceBuyerPrice} split into the figures a
- * surface renders and the service fee inside the first of them. `null` when the item carries no structured
+ * surface renders: the total, the service fee inside it, and whether it is only the lowest price. `null` when the item carries no structured
  * price (a fixture without `priceMinor`, a "Contact us" listing), so the caller falls back to the formatted
  * string rather than to a fabricated zero.
  */
 export function servicePriceParts(
 	item: ServiceItem,
-): { from: PriceAmount; to: PriceAmount | null; fee: PriceAmount | null; unit?: string } | null {
-	const price = serviceBuyerPrice(item);
-	if (!price) return null;
-	const { from, to, unit } = price;
+): { amount: PriceAmount; fee: PriceAmount | null; unit?: string; isFloor: boolean } | null {
+	const total = serviceBuyerPrice(item);
+	if (!total) return null;
+	const { price, unit, isFloor } = total;
 	return {
-		from: { minor: from.minor, currency: from.currency },
-		to: to && { minor: to.minor, currency: to.currency },
-		fee: from.feeMinor > 0 ? { minor: from.feeMinor, currency: from.currency } : null,
+		amount: { minor: price.minor, currency: price.currency },
+		fee: price.feeMinor > 0 ? { minor: price.feeMinor, currency: price.currency } : null,
 		unit,
+		isFloor,
 	};
 }
 
@@ -89,28 +89,27 @@ export interface ServiceStartingPrice {
 	/** The per-unit noun, without the leading slash. */
 	unit?: string;
 	/**
-	 * True when the underlying price is a RANGE and this is only its low end, so the figure must be
-	 * announced as a floor ("From £120.00"). False when the figure is the whole price — a One-Off
-	 * quoted at £150 is £150, and prefixing it with "From" would invent an open-ended cost the seller
-	 * never offered.
+	 * True when this is only the lowest of several prices, because a pipeline's stages cost different
+	 * amounts, so the figure must be announced as a floor ("From £120.00"). False when the figure is the
+	 * whole price: prefixing that with "From" would invent an open-ended cost the seller never offered.
 	 */
 	isFloor: boolean;
 }
 
 /**
  * The STARTING rate a service displays — one figure, never a range. The card and the search drawer
- * both render this, so the two cannot disagree about what a service costs; the full Pipeline range
- * stays on `/view/[id]`, where the stage ledger explains what moves it.
+ * both render this, so the two cannot disagree about what a service costs; `/view/[id]` prices each of a
+ * Pipeline's stages.
  */
 export function serviceStartingPrice(item: ServiceItem): ServiceStartingPrice {
 	const parts = servicePriceParts(item);
 	// The parts' own unit when they name one (`hour` for a listing sold by the hour), else the model's.
 	const unit = parts?.unit ?? SERVICE_UNITS[item.serviceType];
 	return {
-		amount: parts?.from ?? null,
+		amount: parts?.amount ?? null,
 		fee: parts?.fee ?? null,
 		fallback: item.price,
 		unit,
-		isFloor: !!parts?.to,
+		isFloor: parts?.isFloor ?? false,
 	};
 }

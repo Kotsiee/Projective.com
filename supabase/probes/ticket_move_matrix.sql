@@ -10,9 +10,9 @@
 -- probe holds the SQL rule to every cell of it; `packages/types/projects/board.matrix.test.ts` reads the
 -- same lines and holds `ticketMoveAllowed` to them, so the board's canMove flag and the database refuse
 -- exactly the same moves. Each row is a role, whether the ticket is claimed, whether the move changes
--- its stage, then 8 groups of 8 cells: FROM status (group) × TO status (cell), both in the enum's order
--- (backlog, todo, claimed, in_progress, in_review, completed, cancelled, reported_hidden); `Y` allowed,
--- `.` refused with 42501.
+-- its stage, then 7 groups of 7 cells: FROM status (group) × TO status (cell), both in the enum's order
+-- (backlog, todo, claimed, in_progress, in_review, completed, cancelled); `Y` allowed, `.` refused with
+-- 42501.
 --
 -- The roles, built on a seeded business-client project:
 --   owner           the client person (review authority and `manage_projects`)
@@ -31,30 +31,30 @@ BEGIN;
 CREATE TEMP TABLE probe_matrix (role text, assigned boolean, stage_change boolean, cells text) ON COMMIT DROP;
 -- @matrix-begin
 INSERT INTO probe_matrix VALUES
-    ('owner',          false, false, 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('owner',          false, true , 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('member',         false, false, 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('member',         false, true , 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('ticket_manager', false, false, 'YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYYYYY|YYYYY.YY|YYYYY.YY'),
-    ('ticket_manager', false, true , 'YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYY.YY|YYYYYYYY|YYYYY.YY|YYYYY.YY'),
-    ('bystander',      false, false, 'Y.......|.Y......|..Y.....|...Y....|....Y...|.....Y..|......Y.|.......Y'),
-    ('bystander',      false, true , '........|........|........|........|........|........|........|........'),
-    ('admin',          false, false, 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('admin',          false, true , 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('owner',          true , false, 'YY.YYY..|YY.YYY..|..Y.....|...Y....|YY.YYY..|YY.YYY..|YY.YYYY.|.......Y'),
-    ('owner',          true , true , 'YY.YYY..|YY.YYY..|........|........|YY.YYY..|YY.YYY..|YY.YYYY.|........'),
-    ('owner_assignee', true , false, 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|.......Y'),
-    ('owner_assignee', true , true , 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|........'),
-    ('member',         true , false, 'Y.......|.Y......|..Y.....|...Y....|....Y...|.....Y..|......Y.|.......Y'),
-    ('member',         true , true , '........|........|........|........|........|........|........|........'),
-    ('ticket_manager', true , false, 'Y.......|.Y......|..Y.....|...Y....|....Y...|.....Y..|......Y.|.......Y'),
-    ('ticket_manager', true , true , '........|........|........|........|........|........|........|........'),
-    ('assignee',       true , false, 'Y.......|.Y.YY...|.YYYY...|.Y.YY...|.Y.YY...|.....Y..|......Y.|.......Y'),
-    ('assignee',       true , true , '........|........|........|........|........|........|........|........'),
-    ('bystander',      true , false, 'Y.......|.Y......|..Y.....|...Y....|....Y...|.....Y..|......Y.|.......Y'),
-    ('bystander',      true , true , '........|........|........|........|........|........|........|........'),
-    ('admin',          true , false, 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY'),
-    ('admin',          true , true , 'YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY|YYYYYYYY');
+    ('owner',          false, false, 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('owner',          false, true , 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('member',         false, false, 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('member',         false, true , 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('ticket_manager', false, false, 'YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYYYY|YYYYY.Y'),
+    ('ticket_manager', false, true , 'YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYY.Y|YYYYYYY|YYYYY.Y'),
+    ('bystander',      false, false, 'Y......|.Y.....|..Y....|...Y...|....Y..|.....Y.|......Y'),
+    ('bystander',      false, true , '.......|.......|.......|.......|.......|.......|.......'),
+    ('admin',          false, false, 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('admin',          false, true , 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('owner',          true , false, 'YY.YYY.|YY.YYY.|..Y....|...Y...|YY.YYY.|YY.YYY.|YY.YYYY'),
+    ('owner',          true , true , 'YY.YYY.|YY.YYY.|.......|.......|YY.YYY.|YY.YYY.|YY.YYYY'),
+    ('owner_assignee', true , false, 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('owner_assignee', true , true , 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('member',         true , false, 'Y......|.Y.....|..Y....|...Y...|....Y..|.....Y.|......Y'),
+    ('member',         true , true , '.......|.......|.......|.......|.......|.......|.......'),
+    ('ticket_manager', true , false, 'Y......|.Y.....|..Y....|...Y...|....Y..|.....Y.|......Y'),
+    ('ticket_manager', true , true , '.......|.......|.......|.......|.......|.......|.......'),
+    ('assignee',       true , false, 'Y......|.Y.YY..|.YYYY..|.Y.YY..|.Y.YY..|.....Y.|......Y'),
+    ('assignee',       true , true , '.......|.......|.......|.......|.......|.......|.......'),
+    ('bystander',      true , false, 'Y......|.Y.....|..Y....|...Y...|....Y..|.....Y.|......Y'),
+    ('bystander',      true , true , '.......|.......|.......|.......|.......|.......|.......'),
+    ('admin',          true , false, 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY'),
+    ('admin',          true , true , 'YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY|YYYYYYY');
 -- @matrix-end
 
 -- #region Fixtures (as postgres)
@@ -79,7 +79,7 @@ BEGIN
      ORDER BY p.id
      LIMIT 1;
     IF v_project.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded business-client project with two stages and a second active business member (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded business-client project with two stages and a second active business member (npm run db:reset)';
     END IF;
 
     SELECT au.user_id INTO v_admin FROM ops.admin_users au
@@ -173,21 +173,21 @@ DECLARE
     v_errors text[] := '{}';
     v_checked int := 0;
 BEGIN
-    IF array_length(v_statuses, 1) <> 8 THEN
-        RAISE EXCEPTION 'FAIL ticket_status has % values; the matrix is written for 8', array_length(v_statuses, 1);
+    IF array_length(v_statuses, 1) <> 7 THEN
+        RAISE EXCEPTION 'FAIL ticket_status has % values; the matrix is written for 7', array_length(v_statuses, 1);
     END IF;
     FOR r IN SELECT * FROM probe_matrix ORDER BY assigned, role, stage_change LOOP
         v_cells := replace(r.cells, '|', '');
-        IF length(v_cells) <> 64 THEN
-            RAISE EXCEPTION 'FAIL matrix row % % % has % cells, not 64', r.role, r.assigned, r.stage_change, length(v_cells);
+        IF length(v_cells) <> 49 THEN
+            RAISE EXCEPTION 'FAIL matrix row % % % has % cells, not 49', r.role, r.assigned, r.stage_change, length(v_cells);
         END IF;
         v_assignee := CASE WHEN NOT r.assigned THEN NULL
                            WHEN r.role = 'owner_assignee' THEN current_setting('probe.owner')::uuid
                            ELSE current_setting('probe.assignee')::uuid END;
         PERFORM set_config('request.jwt.claims',
             json_build_object('sub', current_setting('probe.' || r.role), 'role', 'authenticated')::text, true);
-        FOR v_from IN 1..8 LOOP
-            FOR v_to IN 1..8 LOOP
+        FOR v_from IN 1..7 LOOP
+            FOR v_to IN 1..7 LOOP
                 BEGIN
                     PERFORM projects.fn_assert_ticket_move(v_project, v_assignee, v_statuses[v_from],
                         v_statuses[v_to], v_a, CASE WHEN r.stage_change THEN v_b ELSE v_a END);
@@ -195,7 +195,7 @@ BEGIN
                 EXCEPTION WHEN insufficient_privilege THEN
                     v_got := '.';
                 END;
-                v_want := substr(v_cells, (v_from - 1) * 8 + v_to, 1);
+                v_want := substr(v_cells, (v_from - 1) * 7 + v_to, 1);
                 v_checked := v_checked + 1;
                 IF v_got <> v_want THEN
                     v_errors := v_errors || format('%s assigned=%s stage_change=%s %s -> %s: expected %s, got %s',

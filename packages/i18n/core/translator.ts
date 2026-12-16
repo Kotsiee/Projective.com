@@ -2,7 +2,7 @@
  * translator — the type-safe `t(key, params?)` over a resolved {@link Catalog}.
  *
  * Keys are the dotted paths of `en-GB.json` ({@link TranslationKey}), so a misspelt or removed key
- * fails `deno task check`. A message's `{name}` placeholders take `params` (a number is written in
+ * fails `npm run check`. A message's `{name}` placeholders take `params` (a number is written in
  * the viewer's formatting locale); a plural message requires `count`, and `Intl.PluralRules` picks its
  * form in the language that supplied the forms. A key with no message (only reachable through a
  * cast) returns the key itself and reports it through `onMissing`, so a gap is visible, never blank.

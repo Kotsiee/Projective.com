@@ -8,7 +8,7 @@ import {
  * not invented ones (Decision #277).
  *
  * HOW IT WAS MADE. Computed on 2026-10-17 at 21:07 UTC against the seeded shared local database
- * (`deno task db:reset` seed: 8 escrows — 5 held, 3 released, all USD — and 2 paid stages) by running
+ * (`npm run db:reset` seed: 8 escrows — 5 held, 3 released, all USD — and 2 paid stages) by running
  * the body of `finance.public_metrics()` (00001265) inside a transaction that was ROLLED BACK, with
  * `public_metrics_min_n` lifted to 1 for that transaction only so the raw figures came out instead
  * of the NULLs the default threshold produces. Nothing was written.

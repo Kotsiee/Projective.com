@@ -151,7 +151,6 @@ export const FREELANCERS: ProfileItem[] = [
 			unsplash("1467232004584-a241de8bcf5d", 200, 200),
 			unsplash("1620641788421-7a1c342ea42e", 200, 200),
 		],
-		workload: { level: 70, status: "Booked till Aug 4 · then ~15 hrs/week" },
 		location: "Manchester, United Kingdom",
 		responseMinutes: 35,
 		createdAt: "2026-06-30",
@@ -177,7 +176,6 @@ export const FREELANCERS: ProfileItem[] = [
 			unsplash("1633356122544-f134324a6cee", 200, 200),
 			unsplash("1550745165-9bc0b252726f", 200, 200),
 		],
-		workload: { level: 92, status: "Fully booked · waitlist open" },
 		location: "Kyoto, Japan",
 		responseMinutes: 180,
 		createdAt: "2026-07-02",
@@ -203,7 +201,6 @@ export const FREELANCERS: ProfileItem[] = [
 			unsplash("1518432031352-d6fc5c10da5a", 200, 200),
 			unsplash("1550745165-9bc0b252726f", 200, 200),
 		],
-		workload: { level: 28, status: "Available now · ~25 hrs/week" },
 		location: "Seoul, South Korea",
 		responseMinutes: 45,
 		createdAt: "2026-07-05",
@@ -473,8 +470,7 @@ const SERVICE_SEED: Array<
 /**
  * Per-service unit prices and revision allowances, keyed by seed id — the figures the SELLER declares.
  *
- * Pipeline services carry a standard `ticketPrice` (the card shows a 0.75×–1.5× intensity price range around
- * it); Session services carry a `sessionPrice`; One-Off services keep only their fixed `price` string.
+ * Pipeline services carry a `ticketPrice`, what a ticket in their cheapest stage costs; Session services carry a `sessionPrice`; One-Off services keep only their fixed `price` string.
  *
  * `freeRevisions` / `extraRevisionPrice` are the seller's revision commitment, and they live here for
  * the same reason the unit prices do: they are a promise a person makes, not a property derivable from

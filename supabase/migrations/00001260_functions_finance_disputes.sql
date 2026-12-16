@@ -1746,7 +1746,7 @@ BEGIN
             ELSE
                 PERFORM finance.fn_fair_exit_release(tk.id, v_bp);
             END IF;
-            UPDATE projects.tickets SET status = 'cancelled'::public.ticket_status, hidden_until = NULL
+            UPDATE projects.tickets SET status = 'cancelled'::public.ticket_status
              WHERE id = tk.id AND status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status);
             IF FOUND AND auth.uid() IS NOT NULL THEN
                 INSERT INTO projects.ticket_history

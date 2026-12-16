@@ -368,8 +368,8 @@ write straight through PostgREST cannot fail the sweep for everyone.
 ## 3. Discovery calls (`20260724103000`)
 
 A discovery call is a **top-of-funnel conversion tool, not a deliverable**: it creates no project,
-stage, or ticket, never enters the `PRODUCT_MANAGEMENT.md` §3.1 delivery state-machine, and does not
-count toward Workload Intensity. See `PRODUCT_SPEC.md` §Discovery & Courtesy Calls.
+stage, or ticket, never enters the `PRODUCT_MANAGEMENT.md` §3.1 delivery state-machine, and is not
+work in hand for the delivery forecast. See `PRODUCT_SPEC.md` §Discovery & Courtesy Calls.
 
 ### `scheduling.call_settings`
 

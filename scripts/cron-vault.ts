@@ -1,5 +1,5 @@
 /**
- * `deno task cron:vault` — puts the scheduler's Vault secrets where pg_cron's http jobs read them,
+ * `npm run cron:vault` — puts the scheduler's Vault secrets where pg_cron's http jobs read them,
  * and proves they are there.
  *
  * pg_cron's http jobs read `CRON_APP_URL` and their bearer (the registry row's `secret_name`) from
@@ -14,7 +14,7 @@
  *   (none)             The local container, from `.env.local`: `CRON_APP_URL`, the integrations
  *                      bearer, the dispatcher's (`COMMS_DISPATCH_SECRET`, Decision #344 (a)) and the
  *                      alert sweep's (`OPS_CRON_SECRET`, Decision #461), each only when well formed.
- *                      The money sweeps stay on `deno task cron:run`, so a dev server never moves
+ *                      The money sweeps stay on `npm run cron:run`, so a dev server never moves
  *                      money on a timer. It never fails a reset.
  *   --all              The local container, every bearer the registry names, from `.env.local` then
  *                      `.env` (the app's own view). Opt-in: the money sweeps then run on their timers
@@ -34,14 +34,13 @@
  * sha256 digests computed on each side, so a bearer never leaves the database; a write binds each
  * value as a statement parameter. Exit codes: 0 done or ready · 1 refused or not ready · 2 cannot run.
  *
- * `npm run cron:vault` runs the local modes on Node.js (tsx). `--env-file` still needs `deno task
- * cron:vault` until RT11: its client, `@db/postgres`, connects through Deno's own sockets and TLS, so
- * on Node it stops with exit 2 before reading the database. What it may touch, as the deno task
- * grants: it runs `docker` only, reads the env files it is given (and `.env.local`, `.env`, the CA
- * file), reads one variable (`PROBES_DB_CONTAINER`) and reaches the database it is pointed at.
+ * What it may touch: it runs `docker` only, reads the env files it is given (and `.env.local`,
+ * `.env`, the CA file), reads one variable (`PROBES_DB_CONTAINER`) and reaches the database it is
+ * pointed at.
  */
 import process from "node:process";
 import { parse as parseDotenv } from "@std/dotenv";
+import type { Client as PgClient } from "pg";
 import {
 	APP_URL_SECRET,
 	appUrlProblem,
@@ -165,31 +164,37 @@ function localSession(): Session {
 	};
 }
 
-type PgClient = InstanceType<typeof import("@db/postgres").Client>;
-
 /**
  * Connects to `conn`. Loopback is reached in clear; anything else only over TLS that verifies the
- * server against `ca` (or the system roots), never downgraded. The library loads only here, so the
- * local modes, `db:reset`'s hook among them, never need it.
+ * server's name and its certificate against `ca` (or the system roots), never downgraded: `pg`
+ * refuses a server that offers no TLS once `ssl` is set. The library loads only here, so the local
+ * modes, `db:reset`'s hook among them, never need it.
  */
 async function connect(conn: DbConnection, ca: string | undefined): Promise<PgClient> {
-	const { Client } = await import("@db/postgres");
+	const { Client } = await import("pg");
 	const client = new Client({
-		hostname: conn.hostname,
+		host: conn.hostname,
 		port: conn.port,
 		user: conn.user,
 		password: conn.password,
 		database: conn.database,
-		applicationName: "cron-vault",
-		connection: { attempts: 1 },
-		tls: {
-			enabled: !conn.loopback,
-			enforce: !conn.loopback,
-			caCertificates: ca ? [ca] : [],
-		},
+		application_name: "cron-vault",
+		ssl: conn.loopback ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
 	});
+	// A connection lost between two statements also fails the next one, which reports it.
+	client.on("error", () => {});
 	await client.connect();
 	return client;
+}
+
+/** Runs one statement over `client`, each value bound as a parameter; its rows as arrays. */
+async function rows(
+	client: PgClient,
+	text: string,
+	values: readonly unknown[] = [],
+): Promise<string[][]> {
+	const result = await client.query<string[]>({ text, values: [...values], rowMode: "array" });
+	return result.rows;
 }
 
 /** A read-only session over `client`. */
@@ -197,8 +202,7 @@ function remoteSession(client: PgClient, label: string): Session {
 	return {
 		label,
 		async read(sql) {
-			const result = await client.queryArray<[string]>(sql);
-			return result.rows[0]?.[0] ?? "";
+			return (await rows(client, sql))[0]?.[0] ?? "";
 		},
 		async close() {
 			await client.end();
@@ -206,11 +210,12 @@ function remoteSession(client: PgClient, label: string): Session {
 	};
 }
 
-/** An error as one line: a server error's code and message, never its detail or statement. */
+/** An error as one line: its code and message, never a server error's detail or statement. */
 function errorText(error: unknown): string {
-	const fields = (error as { fields?: { code?: string; message?: string } }).fields;
-	if (fields?.message) return `${fields.code ?? "error"}: ${fields.message}`;
-	return error instanceof Error ? error.message : String(error);
+	if (!(error instanceof Error)) return String(error);
+	const { code } = error as { code?: string };
+	// Node gives a host whose every address failed one error with a code and no message.
+	return [code, error.message].filter(Boolean).join(": ");
 }
 // #endregion
 
@@ -346,7 +351,7 @@ async function allMode(): Promise<number> {
 				timed.join(", ")
 			} now run on their timers against the dev server at ${
 				secrets[APP_URL_SECRET]
-			}. The money sweeps among them charge, pay out and refund as if hosted. The next \`deno task db:reset\` puts back the default.`,
+			}. The money sweeps among them charge, pay out and refund as if hosted. The next \`npm run db:reset\` puts back the default.`,
 		);
 	}
 	return missingRequired ? 1 : 0;
@@ -411,12 +416,6 @@ async function openEnvDatabase(
 	keys: ConnectionKeys,
 	print: (line: string) => void,
 ): Promise<{ client: PgClient; conn: DbConnection } | null> {
-	if (!("deno" in process.versions)) {
-		print(
-			"cron:vault: --env-file runs under `deno task cron:vault` until RT11: its Postgres client (@db/postgres) connects through Deno's own sockets and TLS.",
-		);
-		return null;
-	}
 	const conn = parseDbUrl(keys.dbUrl);
 	if ("problem" in conn) {
 		print(`cron:vault: ${conn.problem} in ${keys.source}.`);
@@ -455,7 +454,7 @@ async function writeEnvMode(files: { envFile: string; operatorFile?: string }): 
 	const { client, conn } = opened;
 	try {
 		const bearers = bearersFromRegistry(
-			parseRegistry(JSON.parse((await client.queryArray<[string]>(REGISTRY_SQL)).rows[0][0])),
+			parseRegistry(JSON.parse((await rows(client, REGISTRY_SQL))[0][0])),
 		);
 		const verdicts = vetBearers(bearers.map((b) => b.name), env);
 		const refusals: string[] = [];
@@ -483,30 +482,30 @@ async function writeEnvMode(files: { envFile: string; operatorFile?: string }): 
 		}
 		secrets[APP_URL_SECRET] = appUrl as string;
 
-		const tx = client.createTransaction("cron_vault");
-		await tx.begin();
+		await client.query("BEGIN");
 		for (const [name, value] of Object.entries(secrets)) {
-			const found = await tx.queryArray<[string]>(VAULT_ID_SQL, [name]);
-			if (found.rows.length) await tx.queryArray(VAULT_UPDATE_SQL, [found.rows[0][0], value]);
-			else await tx.queryArray(VAULT_CREATE_SQL, [value, name]);
+			const [found] = await rows(client, VAULT_ID_SQL, [name]);
+			if (found) await rows(client, VAULT_UPDATE_SQL, [found[0], value]);
+			else await rows(client, VAULT_CREATE_SQL, [value, name]);
 		}
-		const stored = await tx.queryArray<[bigint]>(
+		const [[stored]] = await rows(
+			client,
 			"SELECT count(*) FROM vault.secrets WHERE name = ANY($1)",
 			[Object.keys(secrets)],
 		);
-		if (Number(stored.rows[0][0]) !== Object.keys(secrets).length) {
-			await tx.rollback();
+		if (Number(stored) !== Object.keys(secrets).length) {
+			await client.query("ROLLBACK");
 			print(`cron:vault: Vault in ${conn.label} did not take every value; nothing was written.`);
 			return 1;
 		}
-		await tx.commit();
+		await client.query("COMMIT");
 		const names = Object.keys(secrets).filter((name) => name !== APP_URL_SECRET);
 		print(
 			`cron:vault: ${APP_URL_SECRET} (${printableOrigin(appUrl)}) and ${names.length} bearers (${
 				names.join(", ")
 			}) written to ${conn.label}.`,
 		);
-		print(`cron:vault: now prove it: deno task cron:vault ${fileFlags(files)} --check`);
+		print(`cron:vault: now prove it: npm run cron:vault -- ${fileFlags(files)} --check`);
 		return 0;
 	} catch (error) {
 		print(`cron:vault: nothing written to ${conn.label}: ${errorText(error)}`);
@@ -531,7 +530,7 @@ async function checkEnvMode(files: { envFile: string; operatorFile?: string }): 
 	if (!opened) return 2;
 	const session = remoteSession(opened.client, opened.conn.label);
 	try {
-		await opened.client.queryArray("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
+		await opened.client.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
 		return await check(
 			session,
 			env,

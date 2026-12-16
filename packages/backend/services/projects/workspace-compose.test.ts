@@ -7,6 +7,7 @@ import {
 	DEADLINE_BONUS_FUNDED,
 	type ProjectSetup,
 	type SubmissionListPage,
+	TicketStageRefSchema,
 } from "@projective/types/projects";
 import { allProjects } from "./fixtures.ts";
 import { findProjectOverview } from "./overview-fixtures.ts";
@@ -18,8 +19,8 @@ import { test } from "@projective/testing";
 
 /**
  * The Overview's composition over the stub corpus: the brief every viewer reads, the People list, the
- * one-room presentation of a Task, and a freelancer's work signals (claimable tickets within their
- * workload cap, deliverables by review state).
+ * one-room presentation of a Task, and a freelancer's work signals (claimable tickets with their price,
+ * deliverables by review state).
  */
 
 const TASK_SLUG = "prj-cujw52gg3p";
@@ -123,14 +124,11 @@ function card(over: Partial<BoardCard>): BoardCard {
 		paymentScope: "per_stage",
 		paidStageIds: ["s1"],
 		priority: "normal",
-		intensity: "standard",
-		workload: 1,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: null,
 		budgetLabel: null,
 		activity: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -143,23 +141,37 @@ test("O·WP6 L-06: the claimable list is the board read's claimable flag, re-che
 	const slug = pipelineSlug();
 	const s = sources(slug, "participant");
 	assert(s.board);
-	const stage = { ...s.board.stages[0], id: "s1", assignmentMode: "open_pull" as const, maxConcurrentIntensity: 3 };
+	const stage = { ...s.board.stages[0], id: "s1", assignmentMode: "open_pull" as const };
 	const board: BoardPage = {
 		...s.board,
 		stages: [stage],
 		viewerStageIds: ["s1"],
 		cards: [
-			card({ id: "fits", workload: 1, claimable: true }),
-			// What a client-side re-check would have offered: open, seated, under its stage cap — but a
-			// suspended ticket the viewer holds fills that cap, so the read said no and the door refuses.
-			card({ id: "over-cap", workload: 2, intensity: "high", claimable: false }),
+			card({
+				id: "open",
+				claimable: true,
+				currency: "GBP",
+				stages: [
+					TicketStageRefSchema.parse({
+						stageId: "s1",
+						name: "Discovery",
+						order: 0,
+						status: "active",
+						required: true,
+						costCents: 12_000,
+					}),
+				],
+			}),
+			// What a client-side re-check would have offered: open and seated. The viewer holds overdue work
+			// on the stage, so the read said no and the door refuses.
+			card({ id: "paused", claimable: false }),
 			// A card the read did not judge (it failed, or the card is optimistic) is not listed.
-			card({ id: "unjudged", workload: 1 }),
+			card({ id: "unjudged" }),
 		],
 	};
 	const ws = composeWorkspace(s.base, { ...s, board });
-	assertEquals(ws.claimable.map((c) => c.ticketId), ["fits"]);
-	assert(ws.claimable[0].loadLabel.startsWith("Standard · 1 unit"));
+	assertEquals(ws.claimable.map((c) => c.ticketId), ["open"]);
+	assertEquals(ws.claimable[0].priceLabel, "£120");
 	assertEquals(composeWorkspace(s.base, { ...s, board: null }).claimable, []);
 });
 

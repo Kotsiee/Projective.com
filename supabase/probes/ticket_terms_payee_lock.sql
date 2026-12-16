@@ -6,8 +6,8 @@
 --     < supabase/probes/ticket_terms_payee_lock.sql
 --
 -- THE DEFECT, reproduced by execution on 2026-10-17 against the seed (rolled back).
--- projects.fn_ticket_immutability_guard locked a claimed ticket's title, description, price, stage
--- sequence and W_i against everybody EXCEPT its assignee, and the "Manage tickets" policy admits the
+-- projects.fn_ticket_immutability_guard locked a claimed ticket's title, description, price and
+-- stage sequence against everybody EXCEPT its assignee, and the "Manage tickets" policy admits the
 -- assignee to UPDATE (and INSERT a ticket naming themselves). finance.fn_hold_ticket_escrow prices a
 -- hold as COALESCE(ticket.unit_price_cents, current stage's price), and approving a stage of a
 -- multi-stage ticket holds the next one at once from the client's wallet (the Chain Reaction, Decision
@@ -29,7 +29,7 @@
 -- held to the claimed terms, may still compose an unassigned ticket, and may not write the bookkeeping
 -- either; one person on both sides and the platform are not gated. A clean run prints only PASS
 -- notices; the first failed check raises `FAIL …` and aborts the run. Fixtures are discovered from the
--- seed (deno task db:reset); no ids are hard-coded.
+-- seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -114,13 +114,13 @@ BEGIN
             current_setting('probe.agreed');
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket under way, holding escrow for a non-reviewer freelancer, on a project with another open stage (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket under way, holding escrow for a non-reviewer freelancer, on a project with another open stage (npm run db:reset)';
 END $$;
 
 -- The terms and bookkeeping the payee must not move, read back as one string.
 CREATE FUNCTION pg_temp.probe_terms() RETURNS text LANGUAGE sql AS $$
     SELECT concat_ws(' | ', t.title, md5(t.description::text), md5(t.text_description), t.unit_price_cents,
-                     t.required_stages::text, t.workload_intensity, t.current_stage_id, t.payment_status,
+                     t.required_stages::text, t.current_stage_id, t.payment_status,
                      t.total_amount_paid)
     FROM projects.tickets t WHERE t.id = current_setting('probe.ticket')::uuid;
 $$;
@@ -217,7 +217,6 @@ BEGIN
         format('SELECT projects.move_ticket(%s, ''in_progress'', %L)', v_t, current_setting('probe.next_stage')),
         'UPDATE projects.tickets SET title = title || '' (payee)'' WHERE id = ' || v_t,
         'UPDATE projects.tickets SET description = jsonb_build_object(''html'', ''<p>less</p>''), text_description = ''less'' WHERE id = ' || v_t,
-        'UPDATE projects.tickets SET workload_intensity = workload_intensity / 2 WHERE id = ' || v_t,
         'UPDATE projects.tickets SET payment_status = ''needs_funding'' WHERE id = ' || v_t,
         'UPDATE projects.tickets SET total_amount_paid = total_amount_paid + 1 WHERE id = ' || v_t,
         format('INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents) VALUES (%L, %L, %L, ''payee-made'', ''x'', 99999999)',

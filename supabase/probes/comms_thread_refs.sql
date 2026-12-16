@@ -42,7 +42,7 @@ BEGIN
     FROM comms.dm_participants p JOIN comms.dm_threads t ON t.id = p.thread_id
     WHERE t.kind = 'dm' AND p.deleted_at IS NULL
     GROUP BY p.thread_id HAVING count(*) = 2 ORDER BY p.thread_id LIMIT 1;
-    IF v_dm IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no two-person DM (deno task db:reset)'; END IF;
+    IF v_dm IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no two-person DM (npm run db:reset)'; END IF;
     SELECT min(p.user_id::text)::uuid, max(p.user_id::text)::uuid INTO v_a, v_b
     FROM comms.dm_participants p WHERE p.thread_id = v_dm;
     IF NOT comms.fn_dm_allowed(v_a, v_b) THEN RAISE EXCEPTION 'FAIL no fixture: the seeded DM pair may not message'; END IF;

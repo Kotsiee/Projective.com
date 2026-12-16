@@ -12,7 +12,7 @@ import {
 /**
  * The handlers behind `/mail/stop` and `/mail/wrong-recipient` (PJ-17, Decision #753): the two links
  * every invitation email carries, opened by whoever reads the inbox, signed out, on a page with no
- * shell. Kept apart from the pages so they load under `deno test`. Thin: the signed `?token=` is the
+ * shell. Kept apart from the pages so they load in a unit test. Thin: the signed `?token=` is the
  * only authority, and the fat {@link InviteMailLinkService} decides what it may do.
  *
  * **A GET reads nothing and changes nothing**, because mail scanners follow every link in a message.

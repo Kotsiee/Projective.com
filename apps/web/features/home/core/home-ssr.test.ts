@@ -7,7 +7,7 @@ import { test } from "@projective/testing";
 
 /**
  * loadHomeData across the four homes (Decision #633) — personal, team, business and a 13–17 account —
- * on the fixture road (no database in `deno test`, so every live read answers its own sentence): which
+ * on the fixture road (no database in a unit test, so every live read answers its own sentence): which
  * context each request resolves to, what a restricted home strips (wallet, basket, analytics), and that
  * every page it does answer is the SSOT shape.
  */

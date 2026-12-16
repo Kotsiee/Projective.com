@@ -24,7 +24,7 @@ import { type CreateTier, isFilled } from "./create-model.ts";
  * without a DOM, and keeps `/businesses` on the same rules as `/teams` (Decision #61): every kind
  * difference is a lookup in {@link kindCopy} or in this file's own per-kind tables.
  *
- * Pure: no signals, no DOM, no registry import, so `deno test` loads it directly (the module registry
+ * Pure: no signals, no DOM, no registry import, so a unit test loads it directly (the module registry
  * reaches CSS through its glyphs). Money is never computed here — the card's figure is the server's
  * pre-formatted stat, rendered verbatim (Decision #55).
  */

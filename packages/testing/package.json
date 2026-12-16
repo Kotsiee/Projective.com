@@ -2,6 +2,7 @@
 	"name": "@projective/testing",
 	"version": "0.1.0",
 	"private": true,
+	"description": "Test registration: test() and the step context, over Vitest's global test (Decisions #756, #758, #768). See documentation/architecture/SYSTEM_ARCHITECTURE.md §Testing Protocols.",
 	"type": "module",
 	"exports": {
 		".": "./mod.ts"

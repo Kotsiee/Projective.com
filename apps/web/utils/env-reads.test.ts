@@ -72,7 +72,7 @@ test("/api guard: an unset APP_URL refuses a localhost write to another origin, 
 });
 
 /**
- * The root middleware imports the page shell, whose stylesheets `deno test` cannot load, so this
+ * The root middleware imports the page shell, whose stylesheets a unit test leaves out, so this
  * evaluates the guard call it makes; `page-write-routes.test.ts` holds the middleware to that call.
  */
 test("page guard: an unset APP_URL refuses a localhost form post to another origin, as before", async () => {

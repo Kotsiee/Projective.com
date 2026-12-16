@@ -70,9 +70,9 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   each file the only context members the files read: `req` (the untouched Request, so webhook
   signatures still verify), `url`, `params`, `state`, `info` and `next`, plus `route` for the root
   middleware. `api-context.contract.test.ts` fails on any other member. A path no `/api` file answers
-  goes on to the page routes. The layer adds no logic, so routes stay thin. Hono is runtime-neutral,
-  so `deploy/server.ts` serves the same app on Deno and `deploy/server.node.ts` on Node (ROUTING.md
-  §Special files).
+  goes on to the page routes. The layer adds no logic, so routes stay thin. `deploy/server.ts`
+  serves the app on Node.js through `@hono/node-server` (`deploy/listen.ts`; ROUTING.md §Special
+  files).
 - **The page and island layer is our own (Decision #756 (C)(3)), in `packages/render`
   (`@projective/render`).** It uses Preact's public API only: `render`, `hydrate`, `h`, `Fragment`,
   the documented `options` hooks and `preact-render-to-string`.
@@ -111,59 +111,49 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
     - `virtual:pj-assets`, the per-island CSS;
     - dev SSR through Vite inside the Hono app;
     - static files, with their `Cache-Control`, `ETag` and content types (`/middlewares`).
-  - **Two dev-only scripts check a change to the layer, or a Preact upgrade.** `deno task
+  - **Two dev-only scripts check a change to the layer, or a Preact upgrade.** `npm run
     page:parity` compares a build saved before the change (`--save-base`) with one of the tree after
     it, both under `apps/web/_fresh/parity/` (`PAGE_BUILD_OUT_DIR`). It asks every page route of each,
-    guest and signed in, and diffs the answers. `deno task hydration:walk` loads routes in Chromium.
+    guest and signed in, and diffs the answers. `npm run hydration:walk` loads routes in Chromium.
     It checks that every island mounts, that the listeners and console errors match the saved
     build's (`--against`), and where the DOM after `hydrate()` differs from the DOM after
     `render()` (three kinds today, Decision #760 (c)); `--hydrate-gate` makes any of them fail it.
-- **Deno 2.x Workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
+    It also swaps the five Partials and goes Back. Both take `--url` and `--against` for servers
+    already running: this machine's, or a hosted HTTPS origin, where nobody signs in but a saved
+    session does (`--session`, `scripts/walk-target.ts`; runbook §3).
+- **npm workspaces:** Strictly use defined path aliases. The UI layer is consolidated under
   `@projective/ui` with multi-export sub-paths grouped into **seven professional taxonomies**:
   `@projective/ui/layout` · `/navigation` · `/fields` · `/display` · `/feedback` · `/overlay` ·
-  `/utils` (declared in `packages/ui/deno.json`; see
+  `/utils` (declared in `packages/ui/package.json` `exports`; see
   [`documentation/design-system/DESIGN_SYSTEM.md`](../design-system/DESIGN_SYSTEM.md) for the full
   component roster per sub-path). The earlier atoms/charts/data/time/files/system split and the bare
   `@projective/fields` · `charts` · `data` · `time` · `files` · `utils` aliases are **deprecated
   shims** pending consumer migration. App-side use `@server/services`, `@features/*`. Never use
   relative path traversal (`../../../`) across workspace boundaries.
-- **Node mirrors of the workspace (Decision #756, RT4):** `deno.json` stays the source of the
-  aliases and the members. Node tooling (tsc, Vite, Vitest) reads mirrors of them:
-  - each member's `package.json` (`name`, `version`, `exports`) and the root `workspaces`;
-  - the root and per-member `tsconfig.json` `paths`;
-  - the root `vitest.config.ts`, whose `resolve.alias` is generated from `deno.json` at load by
-    `packages/backend/core/workspace-alias.ts`.
-
-  `packages/backend/core/workspace-alias.contract.test.ts` holds the mirrors equal.
-
-  `deno task test:node` runs `test:unit`'s files under Vitest on Node through that config. It
-  names `node`, since a bare `vitest` in a deno task runs under Deno's Node compatibility. It is
-  not a gate: `deno task test` stays the gate until RT11. `vitest.setup.ts` gives each file what
-  `deno test` gives it (RT8): a `fetch` that reads `file:` URLs, `globalThis` as an EventTarget,
-  in-memory Web Storage, and `import.meta.resolve` of the workspace aliases. `--mode e2e` runs the
-  browser specs under `apps/web/tests/e2e` instead, one file at a time and with no timeout. What
-  still fails on Node waits on RT11, as its status line in `build-prompts/platform-migration.md`
-  records.
-
-  npm dependencies live only in `package.json`, at exact versions, in the root and in each member
-  whose code imports them; Deno 2 reads them natively. Their `$comment` lines stay in the root
-  `deno.json`. `jsr:` imports stay in `deno.json` and are mirrored as `npm:@jsr/…` aliases
-  (`.npmrc` maps `@jsr` to npm.jsr.io). `deno.lock` and `package-lock.json` resolve every package to the same version. The root
-  `deno.json` sets `compilerOptions`, so Deno never type-checks from a `tsconfig.json`: those files
-  belong to Node tooling alone.
-
-  Every `deno task` has a root `package.json` script of the same name (RT8). A script that runs a
-  TypeScript file runs it through tsx (a root devDependency; `$comment:tsx`), which resolves the
-  `tsconfig.json` `paths` above. Scripts reach their runtime through `scripts/script-runtime.ts`:
-  `node:` built-ins for the entry-point test, `.env` loading by `@std/dotenv`'s rules, file reads
-  with Deno's error names, and child processes. Its `runCommand` still calls `Deno.Command` on Deno,
-  until RT11 (Decision #756 (E)(g)): Deno's `node:child_process` reads the whole environment, which
-  the narrow `--allow-env` grants refuse. `dev`, `dev:mock`, `build` and `preview` are
-  Vite itself on either runtime; `vite.config.ts` sets what the two dev modes mean. `serve`, `check`,
-  `lint` and `fmt:check` hand over to their deno task until RT11. `test:unit`
-  and `test:node` are `vitest run`, and the `test:e2e` scripts `vitest run --mode e2e` over their
-  specs. Node enforces no `--allow-*` flag, so each script's header states the reach its deno task
-  grants. A script that loads the backend's cache needs Node 24 or later (`Promise.try`).
+- **One runtime, one set of manifests (Decisions #756, #768):** Node.js 26 or later runs the server,
+  the build, the tests and every script.
+  - The root `package.json` is the one manifest: the members (`workspaces`), every script, and every
+    dependency at an exact version, with the reason for each beside it (`//dependencies`,
+    `//scripts`). A member declares what its own code imports at the same version.
+    `package-lock.json` resolves them all, and the image installs from it (`npm ci`).
+  - A dependency the server does not load is a `devDependency`: Vite, the type checker, the linter,
+    the formatter and the test tools never reach the image.
+  - The standard library is the `@std/*` packages from npm.jsr.io, which `.npmrc` names.
+  - The aliases have one source each. Folder aliases are the root `tsconfig.json` `paths`; a
+    package's are its `name` and `exports`, which `paths` mirrors for `tsc` and tsx. Vite builds
+    its list from `paths`, and Vitest from the manifests at load
+    (`packages/backend/core/workspace-alias.ts`).
+    `packages/backend/core/workspace-alias.contract.test.ts` holds them, the versions and the
+    lockfile equal.
+  - A script that runs a TypeScript file runs it through tsx, which resolves those `paths`. The
+    server does not: `npm run serve` runs `deploy/server.ts` as it is, since Node strips its types.
+  - Scripts reach Node through `scripts/script-runtime.ts`: the entry-point test, `.env` loading by
+    `@std/dotenv`'s rules, file reads, child processes, and `serveFlags`, the permission flags a
+    script that starts the server gives it. Each script's header states what it may touch; nothing
+    enforces that but the script.
+  - **The gate is `npm run test`:** `tsc` over the whole tree, oxlint with the rules
+    `.oxlintrc.json` names, and the unit tests. `npm run fmt:check` (dprint, `dprint.json`) is not
+    part of it: format the files a change touches, never the tree.
 
 ### 3. UI, Styling & Reactivity
 
@@ -227,7 +217,7 @@ Nearby: [`ROUTING.md`](ROUTING.md) (every route), [`external-providers.md`](exte
   `// Added per user request` in the source code. Keep your reasoning in the chat output.
 
 > **AGENT ACKNOWLEDGEMENT:** If you understand these rules, proceed with your instructions using
-> Deno 2.x, Preact, and Supabase best practices.
+> Node.js, Preact, and Supabase best practices.
 
 ### 6. SOLID Principles
 
@@ -255,43 +245,44 @@ Truth (SSOT)** for the data model.
 ## Testing Protocols
 
 Testing is mandatory. A test registers through `test` from `@projective/testing` (Decisions #756,
-#758), so one file runs under `deno test` (the gate, `deno task test:unit`) and under Vitest on Node
-(`deno task test:node`, not a gate). Under Deno, `test` is `Deno.test` itself, bound, so reports
-keep each test's own file and line. Under Vitest it calls the global `test`: `ignore` maps to `skip`
-and `only` to `only`, and the two sanitizer options are dropped. A test's context offers `step`,
-which Vitest runs inline, in order. `test.denoOnly(...)` keeps an assertion only Deno can make,
-skipped on Node with its reason. Assertions stay on `@std/assert`, and stubs and fake time on
-`@std/testing`. A test reaches files, child processes and the environment through `node:fs`,
-`node:child_process` and `node:process`, never `Deno.*`. A helper that loads a module from
-rewritten source (a stylesheet's importer swapped for a stub, a build flag fixed) takes its
-specifier from `sourceModule(source, language)`: a `data:` URL under Deno, and under Vitest a file
-in `node_modules/.projective-testing/` that Vite transforms, since Node runs no TypeScript from a
-`data:` URL (RT8). `runner` names the runner, for such a helper only. A test that reads rendered
-HTML matches what the markup means, not one serialisation of it: on Deno `apps/web` compiles JSX
-with `precompile`, and the automatic runtime writes an empty attribute bare (`alt`) and a true
-`data-*` as `="true"` (Decision #756 (G)(4)(a)).
+#758, #768), which calls Vitest's global `test` (`npm run test:unit`, the last part of the gate):
+`ignore` maps to `skip` and `only` to `only`. A test's context offers `step`, which runs inline, in
+order. Assertions stay on `@std/assert`, and stubs and fake time on `@std/testing`. A test reaches
+files, child processes and the environment through `node:fs`, `node:child_process` and
+`node:process`. A helper that loads a module from rewritten source (a stylesheet's importer swapped
+for a stub, a build flag fixed) takes its specifier from `sourceModule(source, language)`: a file in
+`node_modules/.projective-testing/` that Vite transforms, since Node runs no TypeScript from a
+`data:` URL. A test that reads rendered HTML matches what the markup means, not one serialisation of
+it: the automatic runtime writes an empty attribute bare (`alt`) and a true `data-*` as `="true"`
+(Decision #756 (G)(4)(a)).
+
+`vitest.config.ts` names the unit test folders and runs them as development. `vitest.setup.ts` gives
+each file a `fetch` that reads `file:` URLs, `globalThis` as an EventTarget, in-memory Web Storage,
+and `import.meta.resolve` of the workspace aliases. `--mode e2e` (the `test:e2e` scripts) runs the
+browser specs under `apps/web/tests/e2e` instead, one file at a time and with no timeout. A figure
+`Intl` prints (`£12.5k`, `1'234`) is the runtime's own, so a test pins Node's output.
 
 - **Controllers (Routes):** Integration tests using mock HTTP requests to verify correct status
   codes and Zod payload validation.
 - **Services (Logic):** Unit tests that mock the Supabase client to ensure financial math (Escrow
-  splits) and Workload Intensity ($W_i$) algorithms are flawless.
+  splits) and delivery-date predictions are flawless.
 - **Islands (UI):** DOM testing using Preact Testing Library to verify that signal changes correctly
   update the DOM without full re-renders.
 - **Database (SQL probes):** every `supabase/probes/*.sql` asserts a database invariant (RLS, grants,
-  money doors, lifecycle guards) and raises `PROBE FAIL: …` when it breaks. `deno task test:probes`
+  money doors, lifecycle guards) and raises `PROBE FAIL: …` when it breaks. `npm run test:probes`
   (`scripts/probes.ts`) runs them all, one at a time, through
   `docker exec supabase_db_Projective psql` with `ON_ERROR_STOP=1` forced. It prints PASS / FAIL /
   SKIP per probe and exits 1 if any probe fails. Probes roll back, so the task is safe against a
   shared local database. The concurrency probes commit (they are gated on `-v disposable=1` or
   `probe.allow_commit`), so they are skipped unless `--disposable` is passed.
-  `deno task test:probes:fresh` is the full gate: `db:reset`, then every probe including the
+  `npm run test:probes:fresh` is the full gate: `db:reset`, then every probe including the
   committing ones. Run it before merging a migration, RPC or policy change. It is not part of
-  `deno task test`, because it needs Docker and a seeded stack. There is no CI pipeline yet; when
+  `npm run test`, because it needs Docker and a seeded stack. There is no CI pipeline yet; when
   one exists, it runs `test:probes:fresh` against a throwaway stack. `name` arguments filter by
   probe file, and `--verbose` prints a failing probe's full output.
-- **Browser (e2e):** Playwright specs (`npm:playwright-core`) in `apps/web/tests/e2e/` drive a
-  RUNNING server, and each task's `$comment` in `deno.json` names the launch config it needs; none
-  is part of `deno task test`. `test:e2e` runs the catalogue, contact and landing suites,
+- **Browser (e2e):** Playwright specs (`playwright-core`) in `apps/web/tests/e2e/` drive a
+  RUNNING server, and each script's line in `package.json` `//scripts` names the launch config it needs; none
+  is part of `npm run test`. `test:e2e` runs the catalogue, contact and landing suites,
   `test:e2e:public` the public routes, and `test:e2e:funding` the ticket-funding path (PROJECTS TK2,
   Decision #557) on the LIVE local database with Stripe TEST keys, on a fresh `db:reset` (it re-runs
   on the same database). A live-path spec inserts its fixtures through `docker exec … psql`, signs in
@@ -313,14 +304,13 @@ them out are [architecture/deployment-runbook.md](deployment-runbook.md); OPS7 e
   webhooks, VPC and safety node) and production (live), each a Supabase project in eu-west-2
   (London) with the app beside it on DigitalOcean App Platform (`lon`) and the safety node a
   Droplet on the same VPC. Production is created at the PROD gate.
-- **One artefact.** The image the repo's `Dockerfile` builds: `deno task build`, then
+- **One artefact.** The image the repo's `Dockerfile` builds: `npm run build`, then
   `deploy/server.ts` under the permission set of §Runtime & API Security, pushed once, pinned by its
   digest and promoted from staging to production unchanged. It holds no environment: the host
-  receives the env file `deno task deploy:check` passed, through `deno task deploy:spec`. Deno is
-  pinned by tag and digest and re-pinned monthly (its security releases end around October 2027,
-  #512 (j)). Until RT11 cuts over, `Dockerfile.node` builds a second image for RT11's parity run on
-  staging only: the same build, served by `deploy/server.node.ts` on Node.js 26 with
-  production dependencies only, pinned the same way. Production never runs it before the owner's word.
+  receives the env file `npm run deploy:check` passed, through `npm run deploy:spec`. It builds and
+  runs on one Node.js 26 base image, pinned by tag and digest and re-pinned monthly, and ships
+  production dependencies only (Decision #768). Rolling back is redeploying an earlier digest
+  (runbook §5).
 - **Liveness is not health.** The platform polls `GET /api/healthz` (`deploy/liveness.ts`,
   answered before the app, touching nothing); the uptime monitor polls OPS5's heartbeat
   `GET /api/ops/health` (§Alerting & health).
@@ -331,9 +321,9 @@ them out are [architecture/deployment-runbook.md](deployment-runbook.md); OPS7 e
 - **No development data outside local.** A hosted project never runs `supabase/seeds/*.sql` or
   uploads `supabase/seed-assets/`: never `db push --include-seed`, never `seed buckets` (#512 (h)).
   The `00005xxx` reference rows and the job registry do run.
-- **The preflight.** Nothing deploys unless `deno task deploy:check --env-file <host env> --target
-  <target>` exits 0. Stripe's account and endpoints are `deno task stripe:preflight`'s (§Stripe 1.4);
-  the Vault's bearers are `deno task cron:vault --check`'s (§Scheduled jobs).
+- **The preflight.** Nothing deploys unless `npm run deploy:check -- --env-file <host env> --target
+  <target>` exits 0. Stripe's account and endpoints are `npm run stripe:preflight`'s (§Stripe 1.4);
+  the Vault's bearers are `npm run cron:vault -- --check`'s (§Scheduled jobs).
 - **Backups.** Production: PITR, 7 days; staging: the Pro plan's daily backups; the private Storage
   buckets copied nightly (OPS9); every copy kept at most 30 days (§Backups, restores and the erasure
   replay). Restore drills run on staging only.

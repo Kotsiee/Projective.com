@@ -7,13 +7,11 @@ import { serveDecoder } from "./decoder-host.ts";
  * sandbox-probe — test support for `decoder-sandbox.test.ts`: a decoder entry that, instead of
  * decoding, tries everything the decoder sandbox must refuse and reports what happened. It is
  * started through the same `spawnDecoder` seam and served by the same `decoder-host.ts` loop as
- * `image-worker.ts`, so it runs in exactly the sandbox the pipeline's decoders get: a Deno Worker
- * under Deno, a Node child process under Node.
+ * `image-worker.ts`, so it runs in exactly the sandbox the pipeline's decoders get.
  *
- * Each attempt uses the runtime-neutral API a decoder's code would reach for (`process.env`,
- * `fetch`, `node:fs`, `node:child_process`), so one probe serves both runtimes. A refusal is an
- * error from the runtime's permission layer: `NotCapable` or `PermissionDenied` under Deno,
- * `ERR_ACCESS_DENIED` under Node, found anywhere on the error's `cause` chain.
+ * Each attempt uses the API a decoder's code would reach for (`process.env`, `fetch`, `node:fs`,
+ * `node:child_process`). A refusal is Node's `ERR_ACCESS_DENIED`, found anywhere on the error's
+ * `cause` chain.
  */
 
 // #region Types
@@ -24,7 +22,7 @@ export interface ProbeRequest {
 	envName: string;
 	/** A `file:` URL the probe tries to write. */
 	writeTo: string;
-	/** A `file:` URL outside the Node read grant. */
+	/** A `file:` URL outside the read grant. */
 	readOutside: string;
 	/** A URL the probe tries to fetch (a closed local port: no traffic leaves the machine). */
 	netUrl: string;
@@ -44,14 +42,8 @@ export interface ProbeReport {
 	write: ProbeOutcome;
 	child: ProbeOutcome;
 	readOutside: ProbeOutcome;
-	/** Under Deno: the Worker's own permission states, by name. */
-	denoStates?: Record<string, string>;
-	/** Under Node: `process.permission.has(scope)`, by scope. */
-	nodeGrants?: Record<string, boolean>;
-}
-
-interface DenoPermissionsApi {
-	permissions: { querySync(descriptor: { name: string }): { state: string } };
+	/** `process.permission.has(scope)`, by scope; absent when the permission model is off. */
+	grants?: Record<string, boolean>;
 }
 
 // #endregion
@@ -61,10 +53,8 @@ interface DenoPermissionsApi {
 /** Whether `error`, or any error on its `cause` chain, is a refusal from the permission layer. */
 function isRefusal(error: unknown): boolean {
 	for (let at = error, depth = 0; at && depth < 8; depth++) {
-		const { name, code, cause } = at as { name?: string; code?: string; cause?: unknown };
-		if (name === "NotCapable" || name === "PermissionDenied" || code === "ERR_ACCESS_DENIED") {
-			return true;
-		}
+		const { code, cause } = at as { code?: string; cause?: unknown };
+		if (code === "ERR_ACCESS_DENIED") return true;
 		at = cause;
 	}
 	return false;
@@ -103,23 +93,15 @@ async function probe(request: ProbeRequest): Promise<ProbeReport> {
 			await readFile(new URL(request.readOutside));
 		}),
 	};
-	const deno = (globalThis as { Deno?: DenoPermissionsApi }).Deno;
-	if (deno) {
-		report.denoStates = Object.fromEntries(
-			["read", "env", "net", "write", "run", "ffi", "sys"].map((
-				name,
-			) => [name, deno.permissions.querySync({ name }).state]),
-		);
-	}
 	const permission = (process as { permission?: { has(scope: string): boolean } }).permission;
 	if (permission) {
-		report.nodeGrants = Object.fromEntries(
+		report.grants = Object.fromEntries(
 			["fs.write", "child", "worker", "net"].map((scope) => [scope, permission.has(scope)]),
 		);
 	}
 	return report;
 }
 
-serveDecoder(async (message) => ({ reply: await probe(message as ProbeRequest) }));
+serveDecoder((message) => probe(message as ProbeRequest));
 
 // #endregion

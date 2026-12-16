@@ -1,11 +1,12 @@
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals, assertStrictEquals } from "@std/assert";
+import { type BoardCard, BoardCardSchema, type BoardStageRef } from "@projective/types/projects";
 import {
-	type BoardCard,
-	BoardCardSchema,
-	type BoardStageRef,
-	type WorkloadCapacity,
-} from "@projective/types/projects";
-import { claimOfferOf, providerSeatIds, readClaimOutcome } from "./ticket-claim.ts";
+	CLAIM_PAUSED_LINE,
+	claimOfferOf,
+	providerSeatIds,
+	readClaimOutcome,
+	withClaimPause,
+} from "./ticket-claim.ts";
 import { test } from "@projective/testing";
 
 /**
@@ -31,7 +32,6 @@ function stage(id: string, order: number, over: Partial<BoardStageRef> = {}): Bo
 		ticketCount: 1,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		startAt: null,
 		endAt: null,
@@ -58,13 +58,10 @@ function masterTicket(over: Partial<BoardCard> = {}): BoardCard {
 		claimed: false,
 		escrowHeld: true,
 		priority: "normal",
-		intensity: "standard",
-		workload: 1,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: 80_000,
 		budgetLabel: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -87,12 +84,12 @@ function offer(card: BoardCard, over: Partial<Parameters<typeof claimOfferOf>[1]
 		...SELLER,
 		stages: MILESTONES,
 		seatedStageIds: SEATS,
-		workload: null,
 		...over,
 	});
 }
 
-const LOAD: WorkloadCapacity = { current: 0, cap: 2, ticketCount: 0, stages: [] };
+/** The milestones with the seller's overdue, unsent work on the first. */
+const PAUSED = [stage("m1", 0, { claimPaused: true }), stage("m2", 1), stage("m3", 2)];
 // #endregion
 
 // #region Seats
@@ -110,30 +107,57 @@ test("under persona preview the simulated assignment stands in for the server's 
 
 // #region The offer
 test("#751 (c): a bought One-Off's seller is offered Claim on its unclaimed master ticket", () => {
-	assert(offer(masterTicket()).offered);
+	assertEquals(offer(masterTicket()), "open");
 });
 
 test("the buyer is never offered Claim, nor a provider with no seat on the milestone", () => {
-	assert(!offer(masterTicket(), { ...BUYER }).offered);
-	assert(!offer(masterTicket(), { seatedStageIds: ["m2", "m3"] }).offered);
+	assertEquals(offer(masterTicket(), { ...BUYER }), "none");
+	assertEquals(offer(masterTicket(), { seatedStageIds: ["m2", "m3"] }), "none");
 });
 
-test("once claimed, frozen or withdrawn by the server, Claim is gone", () => {
-	assert(!offer(masterTicket({ claimed: true })).offered);
-	assert(!offer(masterTicket({ frozen: true })).offered);
-	assert(!offer(masterTicket({ claimable: false })).offered);
+test("once claimed or withdrawn by the server, Claim is gone", () => {
+	assertEquals(offer(masterTicket({ claimed: true })), "none");
+	assertEquals(offer(masterTicket({ claimable: false })), "none");
+});
+// #endregion
+
+// #region The overdue pause (Decision #769)
+test("overdue work on the stage pauses Claim there, and only there", () => {
+	assertEquals(offer(masterTicket(), { stages: PAUSED }), "paused");
+	assertEquals(offer(masterTicket({ stageId: "m2" }), { stages: PAUSED }), "open");
 });
 
-test("the load line rides the offer, and a cap the viewer's own gauge explains keeps Claim", () => {
-	const roomy = offer(masterTicket(), { workload: LOAD });
-	assert(roomy.offered);
-	assert(roomy.load?.verdict.allowed);
-	const full = offer(masterTicket({ claimable: false }), {
-		workload: { ...LOAD, current: 2, ticketCount: 2 },
-	});
-	assert(full.offered, "Claim stays beside the cap's sentence (#550)");
-	assertEquals(full.load?.verdict.allowed, false);
-	assertEquals(offer(masterTicket(), { ...BUYER, workload: LOAD }).load, null);
+test("the server leaves a paused stage's tickets out of claimable, and the pause still says why", () => {
+	assertEquals(offer(masterTicket({ claimable: false }), { stages: PAUSED }), "paused");
+});
+
+test("a ticket the client pinned to the viewer keeps its Accept through the pause", () => {
+	const manual = PAUSED.map((s) => ({ ...s, assignmentMode: "manual" as const }));
+	assertEquals(offer(masterTicket({ pinnedToViewer: true }), { stages: manual }), "open");
+	assertEquals(offer(masterTicket(), { stages: manual }), "none");
+});
+
+test("the pause is said only where Claim would have stood", () => {
+	const at = { stages: PAUSED };
+	assertEquals(offer(masterTicket(), { ...at, ...BUYER }), "none");
+	assertEquals(offer(masterTicket(), { ...at, seatedStageIds: [] }), "none");
+	assertEquals(offer(masterTicket({ claimed: true }), at), "none");
+	assertEquals(offer(masterTicket({ status: "backlog" }), at), "none");
+	assertEquals(offer(masterTicket({ claimable: false, disputed: true }), at), "none");
+});
+
+test("the dev axis lays the pause over every stage, and auto hands back the same list", () => {
+	assertStrictEquals(withClaimPause(PAUSED, "auto"), PAUSED);
+	assertStrictEquals(withClaimPause(PAUSED, undefined), PAUSED);
+	assertEquals(withClaimPause(MILESTONES, "on").map((s) => s.claimPaused), [true, true, true]);
+	assertEquals(withClaimPause(PAUSED, "off").map((s) => s.claimPaused), [false, false, false]);
+});
+
+test("the line names what to do, in plain words", () => {
+	assertEquals(
+		CLAIM_PAUSED_LINE,
+		"You have overdue work on this stage. Send it, then you can claim more here.",
+	);
 });
 // #endregion
 
@@ -189,6 +213,16 @@ test("a refused hold is flagged so the host re-reads the card it moved", () => {
 	assertEquals(readClaimOutcome({ ok: false }), {
 		kind: "refused",
 		message: "That ticket couldn't be claimed.",
+		needsFunding: false,
+	});
+});
+
+test("the door's own overdue refusal is shown in its own words", () => {
+	const message =
+		"You have overdue work on this stage. Send it before you claim another ticket here.";
+	assertEquals(readClaimOutcome({ ok: false, message }), {
+		kind: "refused",
+		message,
 		needsFunding: false,
 	});
 });

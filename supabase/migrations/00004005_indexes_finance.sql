@@ -125,10 +125,16 @@ CREATE INDEX IF NOT EXISTS idx_orders_tax_due ON finance.orders (placed_at)
 -- job still owes, a charge's reversals, and an owner's statement by month.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_taxes_escrow_charge ON finance.fee_taxes (escrow_id) WHERE kind = 'charge';
 CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_taxes_line_charge ON finance.fee_taxes (order_line_id) WHERE kind = 'charge';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_taxes_promotion_charge ON finance.fee_taxes (promotion_charge_id) WHERE kind = 'charge';
 CREATE INDEX IF NOT EXISTS idx_fee_taxes_due ON finance.fee_taxes (next_attempt_at)
     WHERE kind = 'charge' AND state = 'requested';
 CREATE INDEX IF NOT EXISTS idx_fee_taxes_charge ON finance.fee_taxes (charge_id) WHERE charge_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_fee_taxes_customer ON finance.fee_taxes (customer_kind, customer_id, requested_at);
+-- Paid promotions (Decision #770): a flight's charges, a wallet's, and the orders a promoted click led to.
+CREATE INDEX IF NOT EXISTS idx_promotion_charges_placement ON finance.promotion_charges (placement_id);
+CREATE INDEX IF NOT EXISTS idx_promotion_charges_wallet ON finance.promotion_charges (wallet_id, charged_at);
+CREATE INDEX IF NOT EXISTS idx_order_lines_promotion_click ON finance.order_lines (promotion_click_id)
+    WHERE promotion_click_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_order_lines_tax_reversal_due ON finance.order_lines (order_id)
     WHERE tax_line_ref IS NOT NULL AND tax_reversal_ref IS NULL AND status <> 'confirmed';
 -- The rows a card dispute froze, which its close recovers from or returns (ruling M3).

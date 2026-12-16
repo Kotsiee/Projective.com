@@ -22,7 +22,7 @@ import {
 // #region Props
 /**
  * The interactive parts a document page mounts, injected so the composite itself imports no island
- * (an island imports CSS, which `deno test` cannot load). The app passes the real islands
+ * (an island imports CSS, which a unit test leaves out). The app passes the real islands
  * (`DocumentPage`); a render test passes {@link STATIC_DOCUMENT_ISLANDS}.
  */
 export interface DocumentIslands {

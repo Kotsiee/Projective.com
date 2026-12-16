@@ -2,7 +2,7 @@
  * Manual assignment's pure rules (PROJECTS ST3, Decision #547): what review authority is offered a pin
  * on, and that a manual stage's ticket is claimable by the person it is pinned to and nobody else. The
  * doors (`assign_ticket_manual`, `claim_ticket`) enforce the same rules under
- * `supabase/probes/seat_lock_and_capacity.sql` region 4.
+ * `supabase/probes/seat_lock_and_pins.sql` region 3.
  */
 import { assertEquals } from "@std/assert";
 import {
@@ -15,7 +15,7 @@ import { test } from "@projective/testing";
 
 type Gate = Pick<
 	BoardCard,
-	"status" | "claimed" | "hasDescription" | "stageId" | "personal" | "frozen" | "pinnedToViewer"
+	"status" | "claimed" | "hasDescription" | "stageId" | "personal" | "pinnedToViewer"
 >;
 
 const ready: Gate = {
@@ -24,7 +24,6 @@ const ready: Gate = {
 	hasDescription: true,
 	stageId: "s1",
 	personal: false,
-	frozen: false,
 };
 const manual = { assignmentMode: "manual" as const };
 const openPull = { assignmentMode: "open_pull" as const };
@@ -35,12 +34,11 @@ test("a Ready, described, unclaimed ticket on a manual stage is offered a pin", 
 	assertEquals(isPinnable(ready, { assignmentMode: "round_robin" }), false);
 });
 
-test("no pin is offered on held, undescribed, frozen, personal, stageless or New work", () => {
+test("no pin is offered on held, undescribed, personal, stageless or New work", () => {
 	for (
 		const over of [
 			{ claimed: true },
 			{ hasDescription: false },
-			{ frozen: true },
 			{ personal: true },
 			{ stageId: null },
 			{ status: "backlog" as const },

@@ -23,9 +23,9 @@ import { fetchStageDisplays, stageDisplayFallback } from "./stage-display.ts";
  * the caller's own feed, narrowed to the acting principal by the page; nothing here widens it.
  *
  * The deadlines are the product's own: a submission's auto-approval
- * (`submission_auto_approve_days`, Decision #599), a claim's TTL (`claim_ttl_minutes`), a workload
- * report's hold (`tickets.hidden_until`) and an invitation's expiry — each read from the dial
- * `security.platform_params` holds, with the seeded value as the fallback the SQL uses too.
+ * (`submission_auto_approve_days`, Decision #599), a claim's TTL (`claim_ttl_minutes`) and an
+ * invitation's expiry — each read from the dial `security.platform_params` holds, with the seeded value
+ * as the fallback the SQL uses too.
  */
 
 // #region Inputs
@@ -141,7 +141,6 @@ interface TicketRow {
 	payment_status: string | null;
 	claimed_at: string | null;
 	due_date: string | null;
-	hidden_until: string | null;
 	updated_at: string | null;
 }
 
@@ -160,7 +159,7 @@ interface InvitationRow {
 }
 
 const TICKET_COLUMNS =
-	"id, slug, title, project_id, status, payment_status, claimed_at, due_date, hidden_until, updated_at";
+	"id, slug, title, project_id, status, payment_status, claimed_at, due_date, updated_at";
 
 /**
  * Everything on the given projects that waits on the caller, plus the project invitations addressed
@@ -233,7 +232,7 @@ export async function fetchHomeAttention(
 					"projects.tickets (held)",
 					db.from("tickets").select(TICKET_COLUMNS)
 						.eq("current_assignee_id", actor.userId)
-						.in("status", ["claimed", "in_progress", "reported_hidden"])
+						.in("status", ["claimed", "in_progress"])
 						.in("project_id", allIds).is("archived_at", null)
 						.order("updated_at").limit(ATTENTION_LIMIT),
 				))
@@ -344,16 +343,6 @@ export async function fetchHomeAttention(
 				href: ticketHref(project.slug, t.slug),
 				dueAt: addMinutes(t.claimed_at, ttlMinutes),
 				since: t.claimed_at,
-			});
-		} else if (t.status === "reported_hidden") {
-			items.push({
-				...base,
-				id: `workload_report:${t.id}`,
-				kind: "workload_report",
-				title: `Workload report open on ${quoted(t.title)}`,
-				href: ticketHref(project.slug, t.slug),
-				dueAt: t.hidden_until,
-				since: t.updated_at,
 			});
 		} else if (latestStatus.get(t.id) === "revisions_requested") {
 			items.push({

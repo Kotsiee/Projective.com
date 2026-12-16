@@ -14,7 +14,7 @@ Part of [`external-providers.md`](../external-providers.md). Section numbers nev
 **Built (COMMS NT2, Decision #344 (a)).** The dispatcher is an app route, `POST /api/comms/dispatch`,
 thin over `@server/services/comms/NotificationDispatchService`, not an Edge Function. Ruling C4 (a)
 (#343) put integration work on app routes plus pg_cron `http` jobs, and #344 (a) applies it here,
-so `supabase/functions/` gets no dispatcher and the transports run under `deno task test:unit`.
+so `supabase/functions/` gets no dispatcher and the transports run under `npm run test:unit`.
 
 ```text
 comms.fn_notify ─► comms.notifications (in-app; the inbox polls /api/notifications/summary)
@@ -56,7 +56,7 @@ is the record. A channel with no registered transport is not claimed at all, so 
 1. Generate `COMMS_DISPATCH_SECRET` (≥ 32 characters, e.g. `openssl rand -hex 32`) once per
    environment. Set it in the app's secret store **and** in Vault under the same name
    (`SELECT vault.create_secret('<value>', 'COMMS_DISPATCH_SECRET')`), beside `CRON_APP_URL` (the
-   public origin when hosted; §9.3). Locally, `deno task db:reset` copies a well-formed one from
+   public origin when hosted; §9.3). Locally, `npm run db:reset` copies a well-formed one from
    `.env.local` (`cron:vault`).
 2. Configure at least one transport: NT3's email (§8.5), NT4's push (§8.2) or NT5's SMS (§8.6).
    Until one is registered, the dispatcher claims nothing and the flag changes nothing.

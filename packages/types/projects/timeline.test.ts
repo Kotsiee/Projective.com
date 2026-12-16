@@ -56,7 +56,6 @@ function stage(over: Partial<BoardStageRef> & { id: string; order: number }): Bo
 		members: [],
 		ticketCount: 0,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		...over,
 	});
@@ -73,13 +72,10 @@ function card(over: Partial<BoardCard> & { id: string }): BoardCard {
 		claimed: false,
 		escrowHeld: false,
 		priority: "normal",
-		intensity: "standard",
-		workload: 1,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: null,
 		budgetLabel: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -106,11 +102,9 @@ function ref(
 		status,
 		required: true,
 		brief: "",
-		intensity: "standard",
 		tasks: [],
 		parallel,
 		costCents: null,
-		unitPriceCents: null,
 	};
 }
 
@@ -538,7 +532,6 @@ test("accents are token NAMES, never colours", () => {
 				"in_review",
 				"completed",
 				"cancelled",
-				"reported_hidden",
 			] as const
 		).map(ticketAccentFor),
 	];

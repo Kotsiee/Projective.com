@@ -1,6 +1,7 @@
 -- =============================================================================================
 -- Probe: the Reliability Index measures how efficiently a provider delivers (PM-WP5b; Decisions #597,
--- #609).
+-- #609). How late work is graded, what counts as dropped and whose work a stage is: reliability_lateness.sql
+-- (Decision #767).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -13,13 +14,14 @@
 --
 -- What is asserted (PM-WP5b ACCEPTANCE, read per Decision #609):
 --   1  every seeded row, as stored and after a recompute, carries the two new terms at 0 points and
---      its score is the sum of the six others (the new weights at 0 move nothing);
+--      its score is the sum of the others (the new weights at 0 move nothing);
 --   2  three deliveries read the baseline: 0.5 while no provider has the minimum history;
---   3  seven deliveries, six with a deadline (one through its stage's deadline), four of those on
---      time: on_time_rate 0.6667 over 6 samples, the undeadlined one counting neither way; estimate
---      accuracy 0.6667 from three estimates; load resilience 8 / 19 = 0.4211 from three single and four
---      concurrent deliveries; the recompute writes a standing_events row and the composite;
---   4  the baseline is then the platform median, so the three-delivery provider reads 0.6667;
+--   3  seven deliveries, six with a due day (one through its stage's deadline), four of those on time
+--      and two a day late on a one-day promise: on_time_rate 0.6667 and on_time_score 0.8333 (the mean of
+--      1, 1, 1, 1, 0.5, 0.5) over 6 samples, the undated one counting neither way; estimate
+--      accuracy 0.6667 from three estimates; load resilience 10 / 18 = 0.5556, hours per promised day
+--      over three single and three concurrent dated deliveries; the recompute writes a standing_events row and the composite;
+--   4  the baseline is then the platform median, so the three-delivery provider reads 0.8333;
 --   5  raising the new weights divides by the weights' total (#597 flag (c)): the ceiling stays 100;
 --   6  a removal marks the provider and the stage's team, runs no Standing math in its statement, and
 --      clears the claimant's estimate; the sweep refreshes, recomputes and drains exactly those marks;
@@ -27,14 +29,17 @@
 --      once;
 --   8  claim_ticket refuses an estimate that is not after the claim (22023); a client statement that
 --      names an estimate is refused (42501);
---   9  the new functions and the queue are platform-only, and the dials are seeded at #597's sizes.
+--   9  the new functions and the queue are platform-only, and the dials are seeded at #767's sizes.
 --
 -- A clean run prints only PASS notices; the first failed check raises `FAIL …` and aborts the run.
--- Fixtures are discovered from the seed (deno task db:reset); the deliveries are written directly with
+-- Fixtures are discovered from the seed (npm run db:reset); the deliveries are written directly with
 -- triggers off (session_replication_role = replica), as a provider's settled history.
 -- =============================================================================================
 
 BEGIN;
+
+-- Every figure here counts each delivery equally; reliability_lateness.sql region 10 proves the fading.
+UPDATE security.platform_params SET value = '0'::jsonb WHERE key = 'standing_recency_half_life_days';
 
 -- #region 0. Fixtures (as postgres)
 DO $$
@@ -96,17 +101,17 @@ END $$;
 -- is read. Triggers off: this is history, not a door.
 CREATE FUNCTION pg_temp.deliver(
     p_who uuid, p_project uuid, p_sub_stage uuid, p_ticket_stage uuid, p_claimed timestamptz,
-    p_hours numeric, p_wi numeric, p_due timestamptz, p_estimate timestamptz, p_legacy boolean DEFAULT false
+    p_hours numeric, p_due timestamptz, p_estimate timestamptz, p_legacy boolean DEFAULT false
 ) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
     v_id uuid := gen_random_uuid();
     v_sent timestamptz := p_claimed + make_interval(secs => (p_hours * 3600)::double precision);
 BEGIN
     INSERT INTO projects.tickets (id, project_id, current_stage_id, current_assignee_id, slug, title, status,
-                                  claimed_at, due_date, estimated_delivery_at, workload_intensity, created_at, updated_at)
+                                  claimed_at, due_date, estimated_delivery_at, created_at, updated_at)
     VALUES (v_id, p_project, p_ticket_stage, p_who,
             'tkt-' || translate(substr(md5(v_id::text), 1, 10), '01', 'ab'), 'probe delivery', 'completed',
-            p_claimed, p_due, p_estimate, p_wi, p_claimed, v_sent + interval '3 days');
+            p_claimed, p_due, p_estimate, p_claimed, v_sent + interval '3 days');
     INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status, created_at, sent_at)
     VALUES (p_sub_stage, v_id, p_who, 'probe draft', 'draft', p_claimed + interval '1 minute', NULL);
     INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status, created_at, sent_at)
@@ -116,14 +121,18 @@ BEGIN
     RETURN v_id;
 END $$;
 
--- F's record (t0 = 60 days ago, midnight). Single: t1-t3 (10, 12 ÷ W 2 = 6, 8 hours per W_i). Concurrent:
--- t4 (A) with t5 (B), t6 (A) with t7 (B): 20, 18, 16, 24. On time: t1-t4; late: t5 (own due date) and t6
--- (its stage's deadline, set below); t7 has no deadline. Estimates: t1 exact (1), t2 8 h for 12 (0.5),
+-- F's record (t0 = 60 days ago, midnight), every dated promise a day long. Single: t1-t3 (10, 12, 8
+-- hours). Concurrent: t4 (A) with t5 (B), t6 (A) with t7 (B): 20, 18, 16, and t7's 24, which has no due day
+-- and so no pace. A due date is a day, met by the end of it: t1, t2
+-- and t4 are sent on their due day, t3 the day before its own. Late by one day on a one-day promise: t5
+-- (its own due date) and t6 (its stage's deadline, set below); t7 has none. Estimates: t1 exact (1), t2 8 h for 12 (0.5),
 -- t3 16 h for 8 (0.5). G: three deliveries, all on time.
 SET LOCAL session_replication_role = replica;
 UPDATE projects.project_stages
    SET file_duration_mode = 'fixed_deadline',
-       file_due_date = current_setting('probe.t0')::timestamptz + interval '12 days 8 hours'
+       start_dependency_stage_id = NULL,
+       opened_at = NULL,
+       file_due_date = current_setting('probe.t0')::timestamptz + interval '12 days'
  WHERE id = current_setting('probe.sa')::uuid;
 DO $$
 DECLARE
@@ -135,18 +144,18 @@ DECLARE
     sb uuid := current_setting('probe.sb')::uuid;
     t0 timestamptz := current_setting('probe.t0')::timestamptz;
 BEGIN
-    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '9 hours', 10, 1, t0 + interval '21 hours', t0 + interval '19 hours');
-    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '2 days', 12, 2, t0 + interval '3 days', t0 + interval '2 days 8 hours');
-    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '4 days', 8, 1, t0 + interval '4 days 9 hours', t0 + interval '4 days 16 hours', true);
-    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '10 days', 20, 1, t0 + interval '10 days 21 hours', NULL);
-    PERFORM pg_temp.deliver(f, b, sb, NULL, t0 + interval '10 days 2 hours', 18, 1, t0 + interval '10 days 12 hours', NULL);
-    PERFORM pg_temp.deliver(f, a, sa, sa, t0 + interval '12 days', 16, 1, NULL, NULL);
-    PERFORM pg_temp.deliver(f, b, sb, NULL, t0 + interval '12 days 1 hour', 24, 1, NULL, NULL);
+    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '9 hours', 10, t0, t0 + interval '19 hours');
+    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '2 days', 12, t0 + interval '2 days', t0 + interval '2 days 8 hours');
+    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '4 days', 8, t0 + interval '5 days', t0 + interval '4 days 16 hours', true);
+    PERFORM pg_temp.deliver(f, a, sa, NULL, t0 + interval '10 days', 20, t0 + interval '10 days', NULL);
+    PERFORM pg_temp.deliver(f, b, sb, NULL, t0 + interval '10 days 10 hours', 18, t0 + interval '10 days', NULL);
+    PERFORM pg_temp.deliver(f, a, sa, sa, t0 + interval '12 days 12 hours', 16, NULL, NULL);
+    PERFORM pg_temp.deliver(f, b, sb, NULL, t0 + interval '12 days 13 hours', 24, NULL, NULL);
     PERFORM set_config('probe.f_ticket', (SELECT id::text FROM projects.tickets WHERE current_assignee_id = f
                                            AND current_stage_id = sa LIMIT 1), true);
-    PERFORM pg_temp.deliver(g, a, sa, NULL, t0 + interval '20 days', 5, 1, t0 + interval '21 days', NULL);
-    PERFORM pg_temp.deliver(g, a, sa, NULL, t0 + interval '22 days', 5, 1, t0 + interval '23 days', NULL);
-    PERFORM pg_temp.deliver(g, b, sb, NULL, t0 + interval '24 days', 5, 1, t0 + interval '25 days', NULL);
+    PERFORM pg_temp.deliver(g, a, sa, NULL, t0 + interval '20 days', 5, t0 + interval '21 days', NULL);
+    PERFORM pg_temp.deliver(g, a, sa, NULL, t0 + interval '22 days', 5, t0 + interval '23 days', NULL);
+    PERFORM pg_temp.deliver(g, b, sb, NULL, t0 + interval '24 days', 5, t0 + interval '25 days', NULL);
 END $$;
 SET LOCAL session_replication_role = origin;
 -- #endregion
@@ -164,10 +173,10 @@ BEGIN
             OR es.score <> GREATEST(0, LEAST(100,
                    (es.components ->> 'completion')::numeric + (es.components ->> 'on_time')::numeric
                  + (es.components ->> 'reviews')::numeric + (es.components ->> 'dispute_free')::numeric
-                 + (es.components ->> 'workload')::numeric + (es.components ->> 'tenure')::numeric
+                 + (es.components ->> 'tenure')::numeric
                  + (es.components ->> 'penalty')::numeric)));
     IF v_bad > 0 THEN
-        RAISE EXCEPTION 'FAIL 1a % seeded rows carry points on a new term or a score that is not the six terms'' sum', v_bad;
+        RAISE EXCEPTION 'FAIL 1a % seeded rows carry points on a new term or a score that is not the other terms'' sum', v_bad;
     END IF;
     FOR r IN SELECT es.subject_type, es.subject_id FROM org.entity_standing es
               WHERE es.components ? 'completion' LOOP
@@ -179,12 +188,12 @@ BEGIN
         OR es.score <> GREATEST(0, LEAST(100,
                (es.components ->> 'completion')::numeric + (es.components ->> 'on_time')::numeric
              + (es.components ->> 'reviews')::numeric + (es.components ->> 'dispute_free')::numeric
-             + (es.components ->> 'workload')::numeric + (es.components ->> 'tenure')::numeric
+             + (es.components ->> 'tenure')::numeric
              + (es.components ->> 'penalty')::numeric));
     IF v_bad > 0 THEN
-        RAISE EXCEPTION 'FAIL 1b after a recompute, % rows carry points on a new term or a score that is not the six terms'' sum', v_bad;
+        RAISE EXCEPTION 'FAIL 1b after a recompute, % rows carry points on a new term or a score that is not the other terms'' sum', v_bad;
     END IF;
-    RAISE NOTICE 'PASS 1 with the new weights at 0, every seeded row, stored and recomputed, puts 0 on estimate accuracy and load resilience and scores the six terms'' sum';
+    RAISE NOTICE 'PASS 1 with the new weights at 0, every seeded row, stored and recomputed, puts 0 on estimate accuracy and load resilience and scores the other terms'' sum';
 END $$;
 -- #endregion
 
@@ -200,12 +209,12 @@ BEGIN
     PERFORM org.fn_refresh_delivery_inputs('freelancer', g);
     PERFORM org.fn_recompute_standing('freelancer', g);
     SELECT * INTO s FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = g;
-    IF s.delivery_samples <> 3 OR s.on_time_samples <> 3 OR s.on_time_rate <> 1
-       OR (s.components ->> 'on_time')::numeric <> 12.50 OR s.reliability_efficiency <> 0.5 THEN
-        RAISE EXCEPTION 'FAIL 2 three deliveries: samples % / %, rate %, on-time points %, composite % — expected 3 / 3, 1, 12.50, 0.5',
+    IF s.delivery_samples <> 3 OR s.on_time_samples <> 3 OR s.on_time_rate <> 1 OR s.on_time_score <> 1
+       OR (s.components ->> 'on_time')::numeric <> 17.50 OR s.reliability_efficiency <> 0.5 THEN
+        RAISE EXCEPTION 'FAIL 2 three deliveries: samples % / %, rate %, on-time points %, composite % — expected 3 / 3, 1, 17.50, 0.5',
             s.delivery_samples, s.on_time_samples, s.on_time_rate, s.components ->> 'on_time', s.reliability_efficiency;
     END IF;
-    RAISE NOTICE 'PASS 2 three deliveries (all on time) read the 0.5 baseline: 12.50 on-time points, composite 0.5';
+    RAISE NOTICE 'PASS 2 three deliveries (all on time) read the 0.5 baseline: 17.50 on-time points, composite 0.5';
 END $$;
 -- #endregion
 
@@ -222,26 +231,27 @@ BEGIN
     END IF;
     PERFORM org.fn_recompute_standing('freelancer', f);
     SELECT * INTO s FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = f;
-    IF s.delivery_samples <> 7 OR s.on_time_samples <> 6 OR s.on_time_rate <> 0.6667 THEN
-        RAISE EXCEPTION 'FAIL 3a on time: samples % / %, rate % — expected 7 / 6, 0.6667', s.delivery_samples, s.on_time_samples, s.on_time_rate;
+    IF s.delivery_samples <> 7 OR s.on_time_samples <> 6 OR s.on_time_rate <> 0.6667 OR s.on_time_score <> 0.8333 THEN
+        RAISE EXCEPTION 'FAIL 3a on time: samples % / %, rate %, score % — expected 7 / 6, 0.6667, 0.8333',
+            s.delivery_samples, s.on_time_samples, s.on_time_rate, s.on_time_score;
     END IF;
     IF s.estimate_accuracy <> 0.6667 THEN
         RAISE EXCEPTION 'FAIL 3b estimate accuracy %, expected 0.6667', s.estimate_accuracy;
     END IF;
-    IF s.load_resilience <> 0.4211 THEN
-        RAISE EXCEPTION 'FAIL 3c load resilience %, expected 0.4211 (8 / 19)', s.load_resilience;
+    IF s.load_resilience <> 0.5556 THEN
+        RAISE EXCEPTION 'FAIL 3c load resilience %, expected 0.5556 (10 / 18)', s.load_resilience;
     END IF;
-    IF (s.components ->> 'on_time')::numeric <> 16.67 OR s.reliability_efficiency <> 0.6667
+    IF (s.components ->> 'on_time')::numeric <> 29.17 OR s.reliability_efficiency <> 0.8333
        OR (s.components ->> 'estimate_accuracy')::numeric <> 0 OR (s.components ->> 'load_resilience')::numeric <> 0
        OR s.completion_rate <> 1 OR s.delivery_refreshed_at IS NULL THEN
-        RAISE EXCEPTION 'FAIL 3d recompute: on-time points %, composite %, new terms % / %, completion % — expected 16.67, 0.6667, 0 / 0, 1',
+        RAISE EXCEPTION 'FAIL 3d recompute: on-time points %, composite %, new terms % / %, completion % — expected 29.17, 0.8333, 0 / 0, 1',
             s.components ->> 'on_time', s.reliability_efficiency, s.components ->> 'estimate_accuracy',
             s.components ->> 'load_resilience', s.completion_rate;
     END IF;
     IF (SELECT count(*) FROM org.standing_events e WHERE e.subject_type = 'freelancer' AND e.subject_id = f) <> v_events + 1 THEN
         RAISE EXCEPTION 'FAIL 3e the recompute wrote no standing_events row';
     END IF;
-    RAISE NOTICE 'PASS 3 seven deliveries: on time 0.6667 over 6 (the undeadlined one neither way, a stage deadline read), estimate accuracy 0.6667, load resilience 0.4211, a standing_events row, composite 0.6667 at the new terms'' 0 weight';
+    RAISE NOTICE 'PASS 3 seven deliveries: on time 0.6667, graded 0.8333, over 6 (the undated one neither way, a stage deadline read), estimate accuracy 0.6667, load resilience 0.5556, a standing_events row, composite 0.8333 at the new terms'' 0 weight';
 END $$;
 -- #endregion
 
@@ -251,17 +261,17 @@ DECLARE
     g uuid := current_setting('probe.g')::uuid;
     s record;
 BEGIN
-    IF org.fn_efficiency_baseline('on_time') <> 0.6667
+    IF org.fn_efficiency_baseline('on_time') <> 0.8333
        OR org.fn_efficiency_baseline('estimate_accuracy') <> 0.6667
-       OR org.fn_efficiency_baseline('load_resilience') <> 0.4211 THEN
-        RAISE EXCEPTION 'FAIL 4a baselines % / % / %, expected F''s 0.6667 / 0.6667 / 0.4211',
+       OR org.fn_efficiency_baseline('load_resilience') <> 0.5556 THEN
+        RAISE EXCEPTION 'FAIL 4a baselines % / % / %, expected F''s 0.8333 / 0.6667 / 0.5556',
             org.fn_efficiency_baseline('on_time'), org.fn_efficiency_baseline('estimate_accuracy'),
             org.fn_efficiency_baseline('load_resilience');
     END IF;
     PERFORM org.fn_recompute_standing('freelancer', g);
     SELECT * INTO s FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = g;
-    IF (s.components ->> 'on_time')::numeric <> 16.67 OR s.reliability_efficiency <> 0.6667 THEN
-        RAISE EXCEPTION 'FAIL 4b G below the minimum history: on-time points %, composite % — expected the median''s 16.67, 0.6667',
+    IF (s.components ->> 'on_time')::numeric <> 29.17 OR s.reliability_efficiency <> 0.8333 THEN
+        RAISE EXCEPTION 'FAIL 4b G below the minimum history: on-time points %, composite % — expected the median''s 29.17, 0.8333',
             s.components ->> 'on_time', s.reliability_efficiency;
     END IF;
     RAISE NOTICE 'PASS 4 the baseline is the measured providers'' median, and a provider below the minimum history reads it';
@@ -281,11 +291,11 @@ BEGIN
     PERFORM org.fn_recompute_standing('freelancer', f);
     SELECT * INTO s FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = f;
     -- 150 weight points: each term is scaled by 100 / 150.
-    IF (s.components ->> 'on_time')::numeric <> 11.11
+    IF (s.components ->> 'on_time')::numeric <> 19.44
        OR (s.components ->> 'estimate_accuracy')::numeric <> 11.11
-       OR (s.components ->> 'load_resilience')::numeric <> 7.02
-       OR s.reliability_efficiency <> 0.5848 THEN
-        RAISE EXCEPTION 'FAIL 5a at 150 weight points: on time %, estimate %, resilience %, composite % — expected 11.11, 11.11, 7.02, 0.5848',
+       OR (s.components ->> 'load_resilience')::numeric <> 9.26
+       OR s.reliability_efficiency <> 0.7026 THEN
+        RAISE EXCEPTION 'FAIL 5a at 150 weight points: on time %, estimate %, resilience %, composite % — expected 19.44, 11.11, 9.26, 0.7026',
             s.components ->> 'on_time', s.components ->> 'estimate_accuracy', s.components ->> 'load_resilience',
             s.reliability_efficiency;
     END IF;
@@ -293,7 +303,7 @@ BEGIN
     IF s.score <> GREATEST(0, LEAST(100, v_sum)) OR s.score > 100 THEN
         RAISE EXCEPTION 'FAIL 5b the score % is not its components'' sum %', s.score, v_sum;
     END IF;
-    RAISE NOTICE 'PASS 5 raising the two new weights to 25 scales every term by 100 / 150; the composite is the three efficiency terms'' weighted mean 0.5848';
+    RAISE NOTICE 'PASS 5 raising the two new weights to 25 scales every term by 100 / 150; the composite is the three efficiency terms'' weighted mean 0.7026';
 END $$;
 ROLLBACK TO SAVEPOINT weights;
 -- #endregion
@@ -373,10 +383,10 @@ BEGIN
     PERFORM org.fn_refresh_marked_standing(NULL);
     SELECT * INTO m FROM org.create_mastery cm
      WHERE cm.subject_type = 'freelancer' AND cm.subject_id = f AND cm.category = 'create';
-    -- t6, W_i 1, is F's delivery on the stage; the stage completed after its deadline.
-    IF m.stages_completed IS DISTINCT FROM 1 OR m.intensity_delivered <> 1 OR m.on_time_rate <> 0 THEN
-        RAISE EXCEPTION 'FAIL 7b mastery: % stage(s), intensity %, on time % — expected 1, 1, 0',
-            m.stages_completed, m.intensity_delivered, m.on_time_rate;
+    -- t6 is F's one delivery on the stage, sent a day after the stage's deadline.
+    IF m.stages_completed IS DISTINCT FROM 1 OR m.tickets_delivered <> 1 OR m.on_time_rate <> 0 THEN
+        RAISE EXCEPTION 'FAIL 7b mastery: % stage(s), % ticket(s), on time % — expected 1, 1, 0',
+            m.stages_completed, m.tickets_delivered, m.on_time_rate;
     END IF;
     IF (SELECT stages_completed FROM org.entity_standing WHERE subject_type = 'freelancer' AND subject_id = f) <> v_stages + 1
        OR NOT EXISTS (SELECT 1 FROM projects.stage_assignments sa
@@ -390,7 +400,7 @@ BEGIN
          WHERE cm.subject_type = 'freelancer' AND cm.subject_id = f AND cm.category = 'create') <> 1 THEN
         RAISE EXCEPTION 'FAIL 7d a second sweep recorded the stage again';
     END IF;
-    RAISE NOTICE 'PASS 7 a completed Create stage marks its seat holder; the sweep records the mastery once (W_i 1, late) and counts the stage';
+    RAISE NOTICE 'PASS 7 a completed Create stage marks its seat holder; the sweep records the mastery once (one ticket, late) and counts the stage';
 END $$;
 -- #endregion
 
@@ -436,7 +446,7 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 9. Platform-only, and the dials at #597's sizes
+-- #region 9. Platform-only, and the dials at #767's sizes
 DO $$
 DECLARE
     v_fn text;
@@ -459,7 +469,7 @@ BEGIN
          WHERE key LIKE 'standing_weight_%' OR key IN ('standing_min_delivery_history', 'standing_efficiency_baseline'))
        <> 'standing_efficiency_baseline=0.5 standing_min_delivery_history=5 standing_weight_completion=25 '
           || 'standing_weight_dispute_free=15 standing_weight_estimate_accuracy=0 standing_weight_load_resilience=0 '
-          || 'standing_weight_on_time=25 standing_weight_reviews=20 standing_weight_tenure=5 standing_weight_workload=10' THEN
+          || 'standing_weight_on_time=35 standing_weight_reviews=20 standing_weight_tenure=5' THEN
         RAISE EXCEPTION 'FAIL 9c the dials are %', (SELECT string_agg(key || '=' || (value #>> '{}'), ' ' ORDER BY key)
             FROM security.platform_params WHERE key LIKE 'standing_weight_%'
                OR key IN ('standing_min_delivery_history', 'standing_efficiency_baseline'));
@@ -467,7 +477,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM ops.scheduled_jobs j WHERE j.name = 'org-refresh-standing' AND j.enabled) THEN
         RAISE EXCEPTION 'FAIL 9d the org-refresh-standing job is not registered';
     END IF;
-    RAISE NOTICE 'PASS 9 the Standing functions and queue are platform-only; the dials are 25/25/20/15/10/5 with the two new terms at 0, history 5, baseline 0.5; the sweep is scheduled';
+    RAISE NOTICE 'PASS 9 the Standing functions and queue are platform-only; the dials are 25/35/20/15/5 with the two efficiency terms at 0, history 5, baseline 0.5; the sweep is scheduled';
 END $$;
 -- #endregion
 

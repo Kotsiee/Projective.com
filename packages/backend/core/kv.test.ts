@@ -4,38 +4,16 @@ import {
 	cachedGlobal,
 	cacheVersion,
 	cacheVersionTag,
-	setSharedKvForTesting,
+	setSharedStoreForTesting,
 	watchCacheVersion,
 } from "./kv.ts";
+import { downStore, recordingStore } from "./shared-store-recording.testing.ts";
 import { test } from "@projective/testing";
 
 /**
- * kv_test — `cachedGlobal`, the version keys and the version watch, with no KV (as
- * `deno task test:unit` runs, without `--unstable-kv`) and over stub handles; with `--unstable-kv`
- * one case also runs over a real in-memory Deno KV.
+ * kv_test — `cachedGlobal`, the version keys and the version watch: with no shared store, over a
+ * recording one ({@link recordingStore}) and over one that is down.
  */
-
-/** Just enough of `Deno.Kv`: a map behind `get` / `set` that records every call. */
-function stubKv(options: { holdWrites?: boolean } = {}) {
-	const store = new Map<string, unknown>();
-	const reads: Deno.KvKey[] = [];
-	const writes: Array<{ key: Deno.KvKey; value: unknown; expireIn?: number }> = [];
-	const kv = {
-		get: (key: Deno.KvKey) => {
-			reads.push(key);
-			const value = store.get(JSON.stringify(key)) ?? null;
-			return Promise.resolve({ key, value, versionstamp: value === null ? null : "1" });
-		},
-		set: (key: Deno.KvKey, value: unknown, opts?: { expireIn?: number }) => {
-			writes.push({ key, value, expireIn: opts?.expireIn });
-			store.set(JSON.stringify(key), value);
-			return options.holdWrites
-				? new Promise<never>(() => {})
-				: Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, store, reads, writes };
-}
 
 /** A fetch that counts its calls and answers `value`. */
 function counting<T>(value: T) {
@@ -49,8 +27,8 @@ function counting<T>(value: T) {
 
 // #region cachedGlobal
 
-test("cachedGlobal without KV — falsy answers are values, fetched once each", async () => {
-	setSharedKvForTesting(null);
+test("cachedGlobal without a store — falsy answers are values, fetched once each", async () => {
+	setSharedStoreForTesting(null);
 	for (const value of [null, false, 0, ""]) {
 		const { calls, fetch } = counting(value);
 		const key = ["test", "falsy", String(value)];
@@ -61,7 +39,7 @@ test("cachedGlobal without KV — falsy answers are values, fetched once each", 
 });
 
 test("cachedGlobal — concurrent misses share one fetch; a rejection is never stored", async () => {
-	setSharedKvForTesting(null);
+	setSharedStoreForTesting(null);
 	const pending = Promise.withResolvers<string>();
 	let calls = 0;
 	const fetch = () => (++calls === 1 ? pending.promise : Promise.resolve("second"));
@@ -75,23 +53,23 @@ test("cachedGlobal — concurrent misses share one fetch; a rejection is never s
 	assertEquals(calls, 2, "the failure was not cached");
 });
 
-test("cachedGlobal — a miss answers before its KV write settles, then serves from memory", async () => {
-	const { kv, writes, reads } = stubKv({ holdWrites: true });
-	setSharedKvForTesting(kv);
+test("cachedGlobal — a miss answers before its store write settles, then serves from memory", async () => {
+	const { store, writes, reads } = recordingStore({ holdWrites: true });
+	setSharedStoreForTesting(store);
 	const { calls, fetch } = counting({ GBP: 0.79 });
 	assertEquals(await cachedGlobal(["fx", "USD"], 900_000, fetch), { GBP: 0.79 });
 	assertEquals(writes.length, 1);
-	assertEquals(writes[0].expireIn, 900_000);
+	assertEquals(writes[0].ttlMs, 900_000);
 	assertEquals(await cachedGlobal(["fx", "USD"], 900_000, fetch), { GBP: 0.79 });
 	assertEquals(calls.count, 1);
 	assertEquals(reads.length, 1, "the second read is a memory hit");
 });
 
-test("cachedGlobal — a KV hit fills memory and skips the fetch; an expired one is a miss", async () => {
-	const { kv, store, reads } = stubKv();
-	setSharedKvForTesting(kv);
-	store.set(JSON.stringify(["ref", "plans"]), { value: ["pro"], expiresAt: Date.now() + 60_000 });
-	store.set(JSON.stringify(["ref", "old"]), { value: "stale", expiresAt: Date.now() - 1 });
+test("cachedGlobal — a store hit fills memory and skips the fetch; an expired one is a miss", async () => {
+	const { store, peer, reads } = recordingStore();
+	setSharedStoreForTesting(store);
+	await peer.set(["ref", "plans"], { value: ["pro"], expiresAt: Date.now() + 60_000 });
+	await peer.set(["ref", "old"], { value: "stale", expiresAt: Date.now() - 1 });
 	const { calls, fetch } = counting<unknown>("fresh");
 
 	assertEquals(await cachedGlobal(["ref", "plans"], 60_000, fetch), ["pro"]);
@@ -103,9 +81,9 @@ test("cachedGlobal — a KV hit fills memory and skips the fetch; an expired one
 	assertEquals(calls.count, 1);
 });
 
-test("cachedGlobal — a value over 60 KiB is served from memory and never written to KV", async () => {
-	const { kv, writes } = stubKv();
-	setSharedKvForTesting(kv);
+test("cachedGlobal — a value over 60 KiB is served from memory and never written to the store", async () => {
+	const { store, writes } = recordingStore();
+	setSharedStoreForTesting(store);
 	const { calls, fetch } = counting("x".repeat(70 * 1024));
 	assertEquals((await cachedGlobal(["test", "big"], 60_000, fetch)).length, 70 * 1024);
 	assertEquals((await cachedGlobal(["test", "big"], 60_000, fetch)).length, 70 * 1024);
@@ -117,13 +95,13 @@ test("cachedGlobal — a value over 60 KiB is served from memory and never writt
 
 // #region Version keys
 
-test("version keys without KV — a bump holds in its own isolate, past the version check", async () => {
-	setSharedKvForTesting(null);
+test("version keys without a store — a bump holds in its own isolate, past the version check", async () => {
+	setSharedStoreForTesting(null);
 	assertEquals(await cacheVersion(["catalogue"]), null);
 	assertEquals(await cacheVersionTag(["catalogue"]), "v0");
 	await bumpCacheVersion(["catalogue"]);
 	const bumped = await cacheVersion(["catalogue"]);
-	assert(bumped !== null, "the writer's isolate sees its own bump (ST6: the KV-less dev server)");
+	assert(bumped !== null, "the writer's isolate sees its own bump (ST6)");
 	assertEquals(await cacheVersionTag(["catalogue"]), bumped);
 	assertEquals(await cacheVersion(["fx"]), null, "scopes are independent");
 	// Past VERSION_CHECK_MS the version is re-read, and must not lapse back to "v0" — that would
@@ -132,9 +110,9 @@ test("version keys without KV — a bump holds in its own isolate, past the vers
 	assertEquals(await cacheVersion(["catalogue"]), bumped);
 });
 
-test("version keys — the writer's isolate sees its bump at once, under the scope's KV key", async () => {
-	const { kv, writes } = stubKv();
-	setSharedKvForTesting(kv);
+test("version keys — the writer's isolate sees its bump at once, under the scope's store key", async () => {
+	const { store, writes } = recordingStore();
+	setSharedStoreForTesting(store);
 	assertEquals(await cacheVersionTag(["messaging", "u1"]), "v0");
 	await bumpCacheVersion(["messaging", "u1"]);
 	assertEquals(writes[0].key, ["cache", "v", "messaging", "u1"]);
@@ -145,31 +123,24 @@ test("version keys — the writer's isolate sees its bump at once, under the sco
 });
 
 test("version keys — another isolate's bump is read at most once a second", async () => {
-	const { kv, store, reads } = stubKv();
-	setSharedKvForTesting(kv);
+	const { store, peer, reads } = recordingStore();
+	setSharedStoreForTesting(store);
 	const scope = ["catalogue"];
-	store.set(JSON.stringify(["cache", "v", ...scope]), "a");
+	await peer.set(["cache", "v", ...scope], "a");
 	const [x, y] = await Promise.all([cacheVersion(scope), cacheVersion(scope)]);
 	assertEquals([x, y], ["a", "a"]);
 
-	store.set(JSON.stringify(["cache", "v", ...scope]), "b");
+	await peer.set(["cache", "v", ...scope], "b");
 	assertEquals(await cacheVersion(scope), "a", "inside the window the isolate's read stands");
-	assertEquals(reads.length, 1, "one KV read for every check inside the window");
+	assertEquals(reads.length, 1, "one store read for every check inside the window");
 
 	await new Promise((resolve) => setTimeout(resolve, 1_100));
 	assertEquals(await cacheVersion(scope), "b", "past the window the bump is seen");
 	assertEquals(reads.length, 2);
 });
 
-test("version keys over a failing KV — a bump, a read and a watch neither throw nor block", async () => {
-	const failing = {
-		get: () => Promise.reject(new Error("kv down")),
-		set: () => Promise.reject(new Error("kv down")),
-		watch: () => {
-			throw new Error("kv down");
-		},
-	};
-	setSharedKvForTesting(failing as unknown as Deno.Kv);
+test("version keys over a store that is down — a bump, a read and a watch neither throw nor block", async () => {
+	setSharedStoreForTesting(downStore());
 	await bumpCacheVersion(["messaging", "u1"]);
 	assertEquals(await cacheVersion(["messaging", "u1"]), null);
 	assertEquals(await cacheVersionTag(["messaging", "u1"]), "v0");
@@ -180,80 +151,42 @@ test("version keys over a failing KV — a bump, a read and a watch neither thro
 
 // #region Watching a version (the chat's long-poll, MS3)
 
-/** A stub whose `watch` streams the watched keys' state: at once, then after every `set` of one. */
-function watchableKv() {
-	const store = new Map<string, { value: unknown; versionstamp: string }>();
-	const listeners = new Set<(id: string) => void>();
-	let stamp = 0;
-	const entryOf = (key: Deno.KvKey) => {
-		const held = store.get(JSON.stringify(key));
-		return { key, value: held?.value ?? null, versionstamp: held?.versionstamp ?? null };
-	};
-	const kv = {
-		get: (key: Deno.KvKey) => Promise.resolve(entryOf(key)),
-		set: (key: Deno.KvKey, value: unknown) => {
-			const versionstamp = String(++stamp).padStart(20, "0");
-			store.set(JSON.stringify(key), { value, versionstamp });
-			for (const listener of [...listeners]) listener(JSON.stringify(key));
-			return Promise.resolve({ ok: true, versionstamp });
-		},
-		watch: (keys: Deno.KvKey[]) => {
-			const ids = keys.map((key) => JSON.stringify(key));
-			let listener: (id: string) => void = () => {};
-			return new ReadableStream<ReturnType<typeof entryOf>[]>({
-				start(controller) {
-					const emit = () => controller.enqueue(keys.map(entryOf));
-					listener = (id) => {
-						if (ids.includes(id)) emit();
-					};
-					listeners.add(listener);
-					emit();
-				},
-				cancel() {
-					listeners.delete(listener);
-				},
-			});
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, set: kv.set, watchers: () => listeners.size };
-}
-
 const THREAD = ["thread", "cht-23456789ab"];
 
 test("watch — another isolate's bump wakes the wait, and this isolate reads it at once", async () => {
-	const { kv, set, watchers } = watchableKv();
-	setSharedKvForTesting(kv);
+	const { store, peer, watching } = recordingStore();
+	setSharedStoreForTesting(store);
 	assertEquals(await cacheVersion(THREAD), null, "read, and trusted for a second");
 	const watch = await watchCacheVersion(THREAD);
 	assert(watch);
 	const woke = watch.changed(5_000);
-	await set(["cache", "v", ...THREAD], "bumped-elsewhere");
+	await peer.set(["cache", "v", ...THREAD], "bumped-elsewhere");
 	assertEquals(await woke, true);
 	assertEquals(await cacheVersion(THREAD), "bumped-elsewhere", "inside the window, not after it");
-	assertEquals(watchers(), 0, "the wake closed the watch");
+	assertEquals(watching(), 0, "the wake closed the watch");
 });
 
 test("watch — a bump between the open and the wait is not missed", async () => {
-	const { kv, watchers } = watchableKv();
-	setSharedKvForTesting(kv);
+	const { store, watching } = recordingStore();
+	setSharedStoreForTesting(store);
 	const watch = await watchCacheVersion(THREAD);
 	assert(watch);
 	await bumpCacheVersion(THREAD);
 	const started = Date.now();
 	assertEquals(await watch.changed(5_000), true);
 	assert(Date.now() - started < 1_000, "answered at once, not at the timeout");
-	assertEquals(watchers(), 0);
+	assertEquals(watching(), 0);
 });
 
 test("watch — no bump answers false after the hold; an abort ends it early; both close it", async () => {
-	const { kv, watchers } = watchableKv();
-	setSharedKvForTesting(kv);
+	const { store, watching } = recordingStore();
+	setSharedStoreForTesting(store);
 	const quiet = await watchCacheVersion(THREAD);
 	assert(quiet);
 	const started = Date.now();
 	assertEquals(await quiet.changed(120), false);
 	assert(Date.now() - started >= 100, "it held");
-	assertEquals(watchers(), 0);
+	assertEquals(watching(), 0);
 
 	const aborted = await watchCacheVersion(THREAD);
 	assert(aborted);
@@ -261,47 +194,20 @@ test("watch — no bump answers false after the hold; an abort ends it early; bo
 	const wait = aborted.changed(5_000, gone.signal);
 	gone.abort();
 	assertEquals(await wait, false);
-	assertEquals(watchers(), 0);
+	assertEquals(watching(), 0);
 
 	const closed = await watchCacheVersion(THREAD);
 	assert(closed);
 	closed.close();
 	closed.close();
-	assertEquals(watchers(), 0, "close is idempotent");
+	assertEquals(watching(), 0, "close is idempotent");
 });
 
-test("watch — without KV, or on a KV that cannot watch, there is nothing to wait on", async () => {
-	setSharedKvForTesting(null);
+test("watch — without a store, or on one that cannot watch, there is nothing to wait on", async () => {
+	setSharedStoreForTesting(null);
 	assertEquals(await watchCacheVersion(THREAD), null);
-	setSharedKvForTesting(stubKv().kv);
+	setSharedStoreForTesting(recordingStore({ noWatch: true }).store);
 	assertEquals(await watchCacheVersion(THREAD), null);
-});
-
-test({
-	name: "version keys over a real Deno KV — a bump is read within a second and wakes a watch",
-	ignore: typeof (Deno as { openKv?: unknown }).openKv !== "function",
-	async fn() {
-		const kv = await (Deno as unknown as { openKv(path: string): Promise<Deno.Kv> }).openKv(
-			":memory:",
-		);
-		setSharedKvForTesting(kv);
-		try {
-			assertEquals(await cacheVersion(THREAD), null);
-			const watch = await watchCacheVersion(THREAD);
-			assert(watch);
-			const woke = watch.changed(5_000);
-			await kv.set(["cache", "v", ...THREAD], "from-another-isolate");
-			assertEquals(await woke, true);
-			assertEquals(await cacheVersion(THREAD), "from-another-isolate");
-
-			await kv.set(["cache", "v", ...THREAD], "later");
-			await new Promise((resolve) => setTimeout(resolve, 1_100));
-			assertEquals(await cacheVersion(THREAD), "later", "a bump is seen within a second");
-		} finally {
-			setSharedKvForTesting(undefined);
-			kv.close();
-		}
-	},
 });
 
 // #endregion

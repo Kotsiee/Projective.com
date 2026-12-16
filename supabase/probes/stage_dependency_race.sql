@@ -9,7 +9,7 @@
 --
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
 -- transaction. It refuses the shared dev database `postgres` unless probe.allow_commit is on (the
--- `--disposable` pass of `deno task test:probes:fresh`, right after a reset); run it by hand against a
+-- `--disposable` pass of `npm run test:probes:fresh`, right after a reset); run it by hand against a
 -- disposable copy, as seat_fill_concurrency.sql's header shows, as `supabase_admin` (dblink needs a
 -- superuser). Its fixture project is written with triggers off and deleted at the end. A clean run
 -- prints only PASS notices and exits 0; any FAIL exits non-zero.
@@ -43,7 +43,7 @@ $$;
 DO $$
 BEGIN
     IF pg_temp.pid('owner') IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need an adult individual project owner (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need an adult individual project owner (npm run db:reset)';
     END IF;
 END $$;
 

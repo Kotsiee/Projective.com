@@ -137,7 +137,7 @@ BEGIN
                AND NOT EXISTS (SELECT 1 FROM finance.escrows o WHERE o.ticket_id = b.ticket_id AND o.status = 'held' AND o.id <> b.id))
      ORDER BY e.id LIMIT 1;
     IF v_a.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: no business holds two single-escrow tickets for individual payees (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: no business holds two single-escrow tickets for individual payees (run npm run db:reset)';
     END IF;
     SELECT * INTO v_b FROM finance.escrows b
      WHERE b.status = 'held' AND b.ticket_id IS NOT NULL AND b.ticket_id <> v_a.ticket_id AND b.revision_id IS NULL

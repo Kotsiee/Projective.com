@@ -17,7 +17,7 @@ import { readFile } from "node:fs/promises";
  *
  * `board-access.ts` reaches `@web/utils/dev-seam.ts` (directly, and through `submission-access.ts`
  * and `session-model.ts`), whose `dev.ts` reads Vite's `import.meta.env.DEV` at module scope —
- * `undefined` under a plain `deno test`, so a static import throws before any test runs. The resolver
+ * `undefined` in a unit test, so a static import throws before any test runs. The resolver
  * takes the seam snapshot as an argument and never touches the seam's runtime, so each module is
  * loaded from its own source with only the dev-seam specifier swapped for an inert stub.
  */

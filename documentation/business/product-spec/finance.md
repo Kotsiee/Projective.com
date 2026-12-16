@@ -105,8 +105,7 @@ Fund on arrival off, the ticket waits there unfunded (**Draft**) until the clien
 and the payee is told the same. The first stage of a run is never "arrived at" by an approval, so the
 setting is not offered there; sessions and personal projects have no chained escrow. The next stage is
 the next live stage of the ticket's own project on its route, and the work carries on there with the
-same freelancer only when they could claim it there: a live seat on that stage and room for the
-ticket's $W_i$ under their workload caps. When either is missing, the ticket enters that stage
+same freelancer only when they hold a live seat on that stage. Without one, the ticket enters that stage
 **unassigned and open to claim** — with Fund on arrival on, its escrow is held as a prepayment for
 whoever claims it (Decision #197), else it is Needs funding; off, it waits unfunded — and both the
 freelancer and the client are told why (Decision #593, build-prompts/projects.md #9).
@@ -423,7 +422,7 @@ not a pricing detail:
 
 | Axis | What it governs | Monetised? |
 | :-- | :-- | :-- |
-| **Execution capacity** | How much work a freelancer may hold concurrently | **Never** — governed by $W_i$ |
+| **Execution capacity** | How much work a freelancer may hold concurrently | **Never** — there is no limit (Decision #769) |
 | **Distribution** | Outbound proposals and invitations | Yes — a tiered _allowance_ |
 | **Marketplace footprint** | Live public projects, published listings, entities owned, seats, promotion | Yes — tiered caps |
 | **Reputation (Standing)** | The earned rung a client reads before hiring | **Never** — earned only |
@@ -540,8 +539,8 @@ work:
 - **What scales:** seats (no ceiling past the included ones, each paid for), concurrent public
   projects, stored assets, audit retention, treasury exports and analytics. API access and a
   dedicated account manager are **Planned** (ruling S2).
-- **What never scales:** each member's own Workload Intensity caps — a 200-seat agency still has
-  every member capped individually, and a claimed ticket left unstarted returns to the backlog with
+- **What never scales:** how much work a member may hold, which nothing limits for anyone — and a
+  claimed ticket left unstarted returns to the backlog with
   its escrow refunded, so idle seats cannot park work; Standing, which is earned per subject and
   never bought; the discovery ranking, which no plan touches; and the stage commission, which falls with
   what one client has paid the agency and otherwise flexes only by contract, through negotiated rates

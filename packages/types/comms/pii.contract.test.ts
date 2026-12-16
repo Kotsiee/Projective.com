@@ -18,7 +18,7 @@ const TRIGGERS_SQL = "supabase/migrations/00001840_triggers_comms.sql";
 const OPS_TABLES_SQL = "supabase/migrations/00000013_tables_ops.sql";
 const COMMUNITY_TABLES_SQL = "supabase/migrations/00000025_tables_community.sql";
 
-test("the committed corpus probe is the generator's output (run `deno task pii:probe`)", () => {
+test("the committed corpus probe is the generator's output (run `npm run pii:probe`)", () => {
 	assertEquals(read(PII_CORPUS_PROBE_PATH), renderPiiCorpusProbe());
 });
 

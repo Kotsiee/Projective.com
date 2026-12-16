@@ -26,7 +26,7 @@
 --   Every scenario leaves finance.v_conservation_identity where the fixture left it.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
---   deno task test:probes ticket_dispute
+--   npm run test:probes ticket_dispute
 --
 -- Fixtures are discovered from the seed: an active, non-session engagement with a ticket in review
 -- whose current stage holds its bound escrow, a submission awaiting review, and no live dispute on

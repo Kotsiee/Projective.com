@@ -316,7 +316,7 @@ start at `0`, a boolean at `false`, and anything else (text, a timestamp, an enu
 | `trg_service_blueprints_derived` | `marketplace.service_blueprints` | `rating_average`, `rating_count`                           |
 | `trg_products_derived`           | `catalogue.products`             | `rating_average`, `rating_count`                           |
 | `trg_listings_derived`           | `catalogue.listings`             | `rating_average`, `rating_count`, `view_count`, `order_count` |
-| `trg_teams_derived`              | `org.teams`                      | `rating_average`, `rating_count`, `active_project_count`, `total_project_count`, `service_count`, `product_count`, `current_workload_intensity` |
+| `trg_teams_derived`              | `org.teams`                      | `rating_average`, `rating_count`, `active_project_count`, `total_project_count`, `service_count`, `product_count` |
 | `trg_wallet_pots_derived` (`00001830`)   | `finance.wallet_pots`   | `balance_cents` |
 | `trg_deposit_rules_derived` (`00001830`) | `finance.deposit_rules` | `failure_count`, `last_error` |
 | `trg_basket_items_derived` (`00001830`)  | `finance.basket_items`  | `purchased_at`, `discount_amount_minor`, `discount_code`, `original_price_minor` — only checkout marks a line purchased, and only a definer discounts one |
@@ -349,7 +349,7 @@ nothing reaches them but a definer (a team is renamed through `org.update_worksp
 table must not re-open these columns with it. `org.enterprises` keeps its owner/admin UPDATE policy
 and so still genuinely needs its guard. Every writer of the guarded columns was checked and is
 `SECURITY DEFINER` — `reviews.recalculate_entity_rating`, `projects.update_entity_project_counts`,
-`projects.fn_sync_workload_intensity`, `org.create_workspace` and
+`org.create_workspace` and
 `org.transfer_workspace_ownership` (formerly `org.create_team`), `org.save_profile`,
 `org.set_profile_avatar`, and `public.create_enterprise` (service role) — so no `INVOKER` trigger
 maintains any of them on a client's behalf and the guards refuse only the client. Verified by
@@ -456,7 +456,7 @@ The sweeps' one warning: a `WARNING`, and one `warn` row in `ops.log_entries` (`
 `SECURITY DEFINER`, `search_path = ''` · **Grant:** `service_role` only (`REVOKE ALL` from `PUBLIC`,
 `anon`, `authenticated` in `00002510`). The daily `security-log-retention` job (`00005060`, 04:58 UTC,
 registered by name with the `to_regproc` guard) runs `SELECT security.fn_prune_security_logs();`; by
-hand, `deno task cron:run security-log-retention`. The period is `retention_security_log_months` (12),
+hand, `npm run cron:run security-log-retention`. The period is `retention_security_log_months` (12),
 its `default` only; an unusable dial keeps 12 months and warns (scope `security.retention`). Past it:
 
 - **`security.audit_logs`**: `ip` and `user_agent` are set to NULL. The rows stay: some are the consent
@@ -608,11 +608,11 @@ the handshake is in [`../org/Functions.md`](../org/Functions.md#-email-addresses
 
 `security.penalties` ([Tables.md](Tables.md#securitypenalties)) is written only by definers. An actioned
 report costs its author Standing through the writer below (T&S R4; Decisions #148 (d), #340 T4, #625);
-the workload report and the courtesy no-show have their own writers (`projects`, `scheduling`).
+the courtesy no-show has its own writer (`scheduling`).
 
 | Function | Grants | What it does |
 | :-- | :-- | :-- |
-| `security.fn_issue_content_penalty(p_report uuid, p_severity numeric = NULL, p_days integer = NULL) → uuid` | **none** (internal; revoked from `service_role` too) | Called only by R3's resolve door, as the owner, after it moves the report to `actioned`. Locks the report; refuses an unknown one (`P0002`), one that is not `actioned` (`55000`) and a second penalty (`23505`, held by `uq_penalties_report` against a race). Writes ONE `trust_score` row on the report's `reported_user_id`, as `freelancer` when they hold a freelancer profile, else as `user` (a freelancer's Standing row is keyed so; the no-show and workload precedent). `source_type` is `pii_violation` for `contact_leakage` and `evasion_fragmentation`, else `content_report`; `source_id` is the report; `issued_by` its `resolved_by`. A NULL severity or lapse takes the reason's `moderation_penalty_defaults` entry; an explicit one must sit inside `moderation_penalty_max` (above 0, 1..days; `22023 'severity: …'` / `'days: …'`), so a penalty never lapses only when its reason's default says `days: null`. A report whose author's account was erased writes nothing and returns NULL. |
+| `security.fn_issue_content_penalty(p_report uuid, p_severity numeric = NULL, p_days integer = NULL) → uuid` | **none** (internal; revoked from `service_role` too) | Called only by R3's resolve door, as the owner, after it moves the report to `actioned`. Locks the report; refuses an unknown one (`P0002`), one that is not `actioned` (`55000`) and a second penalty (`23505`, held by `uq_penalties_report` against a race). Writes ONE `trust_score` row on the report's `reported_user_id`, as `freelancer` when they hold a freelancer profile, else as `user` (a freelancer's Standing row is keyed so; the no-show precedent). `source_type` is `pii_violation` for `contact_leakage` and `evasion_fragmentation`, else `content_report`; `source_id` is the report; `issued_by` its `resolved_by`. A NULL severity or lapse takes the reason's `moderation_penalty_defaults` entry; an explicit one must sit inside `moderation_penalty_max` (above 0, 1..days; `22023 'severity: …'` / `'days: …'`), so a penalty never lapses only when its reason's default says `days: null`. A report whose author's account was erased writes nothing and returns NULL. |
 | `security.fn_reverse_penalty(p_penalty uuid, p_note text) → jsonb` | `authenticated` | Operators only (`security.is_admin()`, else `42501`). Requires a note of 1–2000 characters (`22023 'note: …'`), refuses an unknown penalty (`P0002`) and one that is not `active` (`55000`). Sets `status = 'reversed'` and `reversed_at`, deletes nothing, and writes one `security.audit_logs` row (`penalty.reversed`; `metadata`: `note`, `penaltyType`, `sourceType`, `severity`). Any source, not only reports. Returns `{id, status, reversedAt}`. |
 | `security.fn_recalc_penalty_aggregates()` | trigger | AFTER INSERT / UPDATE / DELETE on `security.penalties` (`00001800`), so every writer, a reversal and an expiry move the caches at once (T&S R5, Decision #629). Re-sums the subject's active, unlapsed `discovery_rank` severity into `search.profiles_index.discovery_penalty` (read only by the platform's ranking, G15). Writes the Standing sum (`fn_standing_penalty`) to a business's `org.business_profiles.system_penalty_score`, and to a `user`'s, `freelancer`'s or `team`'s `org.entity_standing.penalty_severity`, then calls `org.fn_recompute_standing` (a demotion records `demoted`) — only when the subject holds a Standing row and the sum moved, so a `discovery_rank` penalty never recomputes Standing. `search_path = ''`. |
 | `security.fn_standing_penalty(p_subject_type text, p_subject_id uuid) → numeric` | internal | The one Standing penalty sum: the subject's active, unlapsed `trust_score` severity (Decision #629: Standing counts `trust_score` alone; a `discovery_rank` penalty moves the Explore rank only). Read by the trigger above and by `org.fn_refresh_delivery_inputs`, the Standing sweep. `STABLE`, `LANGUAGE sql`. |

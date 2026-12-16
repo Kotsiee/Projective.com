@@ -26,7 +26,6 @@ import {
 	stageProgress,
 	statusOptions,
 	statusTagOf,
-	workloadText,
 } from "./entity-projects-model.ts";
 import {
 	PROJECTS_ACTIVE,
@@ -56,8 +55,7 @@ function stage(overrides: Partial<EntityProjectStage> = {}): EntityProjectStage 
 		blocked: false,
 		ours: true,
 		dueLabel: null,
-		wi: 2,
-		cap: 5,
+		tickets: 2,
 		held: money(50_000),
 		...overrides,
 	};
@@ -76,11 +74,11 @@ function project(overrides: Partial<EntityProject> = {}): EntityProject {
 		dueLabel: "20 Dec",
 		stagesDone: 1,
 		stagesTotal: 3,
-		wi: 2.5,
+		tickets: 3,
 		held: money(50_000),
 		value: money(150_000),
 		stages: [stage()],
-		assignees: [{ handle: "ana", name: "Ana Reyes", avatar: "", wi: 2, globalWi: 4, wiCap: 5 }],
+		assignees: [{ handle: "ana", name: "Ana Reyes", avatar: "", tickets: 2, ticketsTotal: 4 }],
 		counterparties: [{ kind: "business", name: "Atlas Labs", avatar: "" }],
 		...overrides,
 	};
@@ -216,9 +214,8 @@ test("toolbar: search matches the title, a counterparty or a person, every term;
 				handle: "ben",
 				name: "Ben Ito",
 				avatar: "",
-				wi: 1,
-				globalWi: null,
-				wiCap: null,
+				tickets: 1,
+				ticketsTotal: null,
 			}],
 		}),
 	];
@@ -302,9 +299,7 @@ test("row: the stage burn reads 'n/m' with its words, and a stageless project sa
 	assertEquals(stageProgress({ stagesDone: 1, stagesTotal: 1 }).label, "1 of 1 stage delivered");
 });
 
-test("row: Wᵢ, the counterparty and the lifecycle tag", () => {
-	assertStrictEquals(workloadText({ wi: 2.5 }), "2.5 Wᵢ");
-	assertStrictEquals(workloadText({ wi: 0 }), "—");
+test("row: the counterparty and the lifecycle tag", () => {
 	assertStrictEquals(counterpartyText(project()), "Atlas Labs");
 	assertStrictEquals(counterpartyText(project({ counterparties: [] })), null);
 	assertStrictEquals(
@@ -358,13 +353,13 @@ test("peek: money only for a Finance holder — no section, no per-stage figure,
 	assertEquals(none.escrow?.note, "Nothing is held in escrow right now");
 });
 
-test("peek: stages say done in words, another provider's stage is named, Wᵢ carries the cap", () => {
+test("peek: stages say done in words, another provider's stage is named, the tickets are counted", () => {
 	const model = peekModel(
 		project({
 			stages: [
-				stage({ slug: "stg-a1", status: "completed", wi: 0 }),
-				stage({ slug: "stg-b2", blocked: true, dueLabel: "20 Dec", wi: 2, cap: 5 }),
-				stage({ slug: "stg-c3", ours: false, wi: null, held: null }),
+				stage({ slug: "stg-a1", status: "completed", tickets: 0 }),
+				stage({ slug: "stg-b2", blocked: true, dueLabel: "20 Dec", tickets: 2 }),
+				stage({ slug: "stg-c3", ours: false, tickets: null, held: null }),
 			],
 		}),
 		"team",
@@ -374,31 +369,45 @@ test("peek: stages say done in words, another provider's stage is named, Wᵢ ca
 	assertEquals(model.stages[1].facts, [
 		"Blocked",
 		{ text: "Due 20 Dec", tabular: true },
-		{ text: "2 Wᵢ · cap 5 each", tabular: true },
+		{ text: "2 tickets in hand", tabular: true },
 	]);
 	assertEquals(model.stages[2].facts, ["Another provider's stage"]);
 	assertEquals(model.href, "/projects/prj-alpha");
 });
 
-test("peek: a person's load here and overall, and over-cap said in words", () => {
+test("peek: a person's tickets here, and overall only when they hold more elsewhere", () => {
 	const [ana] = peekModel(project(), "team", false).people;
-	assertEquals([ana.here, ana.overall, ana.over], ["2 Wᵢ here", "4/5 Wᵢ overall", false]);
-	const [over] = peekModel(
-		project({
-			assignees: [{ handle: "cy", name: "Cy", avatar: "", wi: 3, globalWi: 6, wiCap: 5 }],
-		}),
+	assertEquals([ana.here, ana.overall], ["2 tickets here", "4 tickets in hand overall"]);
+	const [cy] = peekModel(
+		project({ assignees: [{ handle: "cy", name: "Cy", avatar: "", tickets: 1, ticketsTotal: 1 }] }),
 		"team",
 		false,
 	).people;
-	assertEquals([over.overall, over.over], ["6/5 Wᵢ overall · over cap", true]);
+	assertEquals([cy.here, cy.overall], ["1 ticket here", null]);
 	const [outside] = peekModel(
 		project({
-			assignees: [{ handle: "di", name: "Di", avatar: "", wi: 1, globalWi: null, wiCap: null }],
+			assignees: [{ handle: "di", name: "Di", avatar: "", tickets: 1, ticketsTotal: null }],
 		}),
 		"business",
 		false,
 	).people;
 	assertStrictEquals(outside.overall, null);
+});
+
+test("peek: whoever holds the most tickets here comes first, ties by name", () => {
+	const person = (name: string, tickets: number) => ({
+		handle: name.toLowerCase(),
+		name,
+		avatar: "",
+		tickets,
+		ticketsTotal: 20 - tickets,
+	});
+	const { people } = peekModel(
+		project({ assignees: [person("Di", 1), person("Cy", 4), person("Ben", 1), person("Ana", 2)] }),
+		"team",
+		false,
+	);
+	assertEquals(people.map((p) => p.name), ["Cy", "Ana", "Ben", "Di"]);
 });
 // #endregion
 

@@ -126,8 +126,8 @@ the freelancer’s pre-set workflow.
 makes the freelancer (or their team) the project's owner and records the buyer as its client — the
 same shape a session engagement has always had. The seller is seated on every stage, edits the
 project's details, adds stages and staffs it. A seat is not a claim: a ticket the client funds is held
-with nobody to pay until the seller, or a member of the seller's team, claims it, so the claim's
-workload cap applies and unclaimed money comes back on the prepaid window (Decision #466). The
+with nobody to pay until the seller, or a member of the seller's team, claims it, so
+unclaimed money comes back on the prepaid window (Decision #466). The
 client reads those details and never edits them,
 and keeps every commercial act: creating every ticket (the project's details the seller edits never include its tickets: Decision #427 (a), confirmed 2026-11-24), funding them from their own wallet or card,
 reviewing and approving the work, paying for revisions, and completing, cancelling or archiving the
@@ -135,21 +135,19 @@ engagement. The workspace opens on its **Overview** for both sides — for the c
 scope, its provider, its status and each stage's deliverables — and names the other party from the
 viewer's side: the client sees who provides it, the provider who it is delivered for.
 
-**The seller decides how intensity sells (Decision #417).** Every stage of a Pipeline service states
-its intensity — Low, Standard or High (§The Weighting Engine) — and the service sells it one of two
-ways. **Fixed**, the default for a productised service: each stage sells at its one intensity and its
-one price, and the stages a client instantiates arrive with both locked, so no ticket can change
-either. **Tiered**: the client picks the intensity per ticket, priced at the Standard price scaled by
-the platform's tier multiples, or at the Low and High prices the seller set for that stage — a Low
-price never above the stage's price, a High price never below it. Either way the terms are the
-seller's commitment once the service is instantiated: like the revision allotment, they are frozen on
-the engagement, for its seller as much as its client.
+**Each stage of a Pipeline service sells at one price a ticket (Decision #769).** The seller sets it on
+the stage, or leaves the stage at the listing's baseline ticket. Every ticket the client funds there
+costs that, and the client reads it before they add the service. Where the stages cost different
+amounts, the card and the page say "From" the cheapest, and the page prices every stage. A stage can also
+say how many days one ticket takes; together they are the delivery time search dates the service on
+(§Reputation & Discovery 2). Once the service is instantiated the price is the seller's commitment: like
+the revision allotment, it is frozen on the engagement, for its seller as much as its client.
 
 **A bought stage keeps the listing's CREATE category (SC2, #417 (c)).** The seller picks one CREATE
 category for the listing (§The CREATE Framework). Every stage the listing becomes in a client's
 engagement carries it, whether the service was added to projects, bought at checkout or bought on a
-quote's terms. An untyped listing gives untyped stages. It labels the work only: it weighs nothing in
-$W_i$ (Decision #338, ruling P4).
+quote's terms. An untyped listing gives untyped stages. It labels the work only and never changes a
+price (Decision #338, ruling P4).
 
 **A One-Off or a Task is paid for at checkout, and the payment starts it (Decision #457).** A
 Pipeline is added to the client's projects and funded ticket by ticket. A One-Off or a Task is

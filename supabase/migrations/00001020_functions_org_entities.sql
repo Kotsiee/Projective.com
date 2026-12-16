@@ -3794,7 +3794,7 @@ $$;
 -- #region 16. Reads — the roster and the console, as raw facts
 -- Definers, because a member cannot read their own business row (org.business_profiles has no
 -- policy, deliberately: RLS is row-level and every member would then read the tax id and the
--- address), cannot read a teammate's workload, and an invitee cannot read the entity inviting them.
+-- address), cannot read the work a teammate holds, and an invitee cannot read the entity inviting them.
 -- They return RAW facts (ids, file refs, codes, instants); the fat service maps them onto
 -- @projective/types/workspace once, resolving faces (org.get_party_cards) and media
 -- (files.get_public_media) in batches.
@@ -4087,8 +4087,8 @@ $$;
 -- console discloses nothing else.
 --
 -- It is the console's ONE read (Decision #233): besides the roster, roles and activity it answers
---   * each member's live W_i (`wi`) and cap (`wi_cap`), summed exactly as projects.check_ticket_capacity
---     sums them, and a team member's split stake (`share_bp`, `share_held`);
+--   * how many tickets each member holds now (`tickets`: claimed, in progress or in review, on any
+--     project; projects.fn_is_work_status), and a team member's split stake (`share_bp`, `share_held`);
 --   * for a team, whether each member and each pending invitee can be paid (`payout_ready`,
 --     finance.fn_freelancer_payout_ready: KYC verified AND a payout-ready account, and nothing else about
 --     their verification; Decision #337, ruling M4), so an invite shows the invitee's readiness before
@@ -4102,7 +4102,7 @@ $$;
 --   * each project's counterparty face (a team's client; a business's providers) from org.profiles_index;
 --   * for a team: `payout` — the active split rule, the vault wallet and finance.preview_team_split —
 --     ONLY for a caller holding `manage_finances`; `engagements` — the team's live stage assignments with
---     each assignee's W_i on the stage (slugs only, Decision #88); and `allowance` —
+--     each assignee's tickets on the stage (slugs only, Decision #88); and `allowance` —
 --     finance.get_proposal_allowance's answer for the team;
 --   * for a business (BB9), every flag and figure decided here so no screen recomputes policy:
 --     `spend` — for a viewer who may open Spend (spend_funds · manage_finances · approve_spend): the
@@ -4148,7 +4148,6 @@ DECLARE
     v_member uuid;
     v_rank integer;
     v_member_role_id uuid;
-    v_cap_default numeric;
     v_blockers jsonb := '[]'::jsonb;
     -- Business only (BB9).
     v_currency text;
@@ -4194,8 +4193,6 @@ BEGIN
     SELECT x.role_id INTO v_member_role_id FROM (
         SELECT m.role_id FROM org.team_members m WHERE m.id = v_member
         UNION ALL SELECT m.role_id FROM org.business_members m WHERE m.id = v_member) x;
-    SELECT (p.value #>> '{}')::numeric INTO v_cap_default FROM security.platform_params p WHERE p.key = 'global_workload_cap_default';
-    v_cap_default := COALESCE(v_cap_default, 10.00);
     IF p_kind = 'business' THEN
         -- The policy wallet is the one in the business's default currency (save_spend_policy's default).
         v_currency := upper(v_e.currency);
@@ -4246,10 +4243,9 @@ BEGIN
                 'is_self', m.user_id = v_uid,
                 'email', CASE WHEN m.user_id = v_uid THEN (
                     SELECT e.email FROM org.user_emails e WHERE e.user_id = v_uid ORDER BY e.is_primary DESC NULLS LAST LIMIT 1) END,
-                'wi', (SELECT COALESCE(sum(t.workload_intensity), 0) FROM projects.tickets t
-                        WHERE t.current_assignee_id = m.user_id
-                          AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')),
-                'wi_cap', COALESCE(fp.max_workload_intensity, v_cap_default),
+                'tickets', (SELECT count(*)::int FROM projects.tickets t
+                             WHERE t.current_assignee_id = m.user_id
+                               AND t.status::text IN ('claimed', 'in_progress', 'in_review')),
                 'availability', fp.availability_status,
                 -- Whether they can be paid (M4): a team's, to whoever invites or seats; else own row only.
                 'payout_ready', CASE WHEN p_kind = 'team' AND (v_sees_ready OR m.user_id = v_uid)
@@ -4395,20 +4391,19 @@ BEGIN
                 WHERE pr.client_business_id = v_e.id AND pr.status NOT IN ('draft', 'archived')) END,
         -- A team's live stage assignments (not declined, cancelled, released or completed, on an active or
         -- on-hold project), one row per stage, with every active member holding claimed / in-progress /
-        -- in-review tickets on it and their W_i there. Slugs address everything; the only ids are the
+        -- in-review tickets on it and how many. Slugs address everything; the only ids are the
         -- assignees' user ids, which the service turns into faces and never forwards.
         'engagements', CASE WHEN p_kind = 'team' THEN (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                     'project_slug', g.project_slug, 'title', g.title,
                     'stage_slug', g.stage_slug, 'stage_title', g.stage_title,
                     'assignment_status', g.assignment_status, 'project_status', g.project_status,
-                    'stage_cap', g.stage_cap,
-                    'stage_wi', COALESCE(w.stage_wi, 0),
+                    'tickets', COALESCE(w.tickets, 0),
                     'assignees', COALESCE(w.assignees, '[]'::jsonb)
                 ) ORDER BY g.updated_at DESC, g.project_slug, g.sort_order), '[]'::jsonb)
                 FROM (
                     SELECT DISTINCT ON (ps.id) ps.id AS stage_id, pr.slug AS project_slug, pr.title,
                            ps.slug AS stage_slug, ps.name AS stage_title, sa.status AS assignment_status,
-                           pr.status::text AS project_status, ps.max_concurrent_intensity AS stage_cap,
+                           pr.status::text AS project_status,
                            pr.updated_at, ps.sort_order
                       FROM projects.stage_assignments sa
                       JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
@@ -4419,16 +4414,16 @@ BEGIN
                      ORDER BY ps.id, sa.created_at DESC
                 ) g
                 LEFT JOIN LATERAL (
-                    SELECT jsonb_agg(jsonb_build_object('user_id', a.user_id, 'stage_wi', a.stage_wi)
-                               ORDER BY a.stage_wi DESC, a.user_id) AS assignees,
-                           sum(a.stage_wi) AS stage_wi
+                    SELECT jsonb_agg(jsonb_build_object('user_id', a.user_id, 'tickets', a.tickets)
+                               ORDER BY a.tickets DESC, a.user_id) AS assignees,
+                           sum(a.tickets)::int AS tickets
                       FROM (
-                          SELECT t.current_assignee_id AS user_id, sum(t.workload_intensity) AS stage_wi
+                          SELECT t.current_assignee_id AS user_id, count(*)::int AS tickets
                             FROM projects.tickets t
                             JOIN org.team_members tm ON tm.team_id = v_e.id AND tm.user_id = t.current_assignee_id
                                                     AND tm.status = 'active'
                            WHERE t.current_stage_id = g.stage_id
-                             AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+                             AND t.status::text IN ('claimed', 'in_progress', 'in_review')
                            GROUP BY t.current_assignee_id
                       ) a
                 ) w ON true)
@@ -4804,11 +4799,10 @@ $$;
 -- Per project: its lifecycle, last activity and format; its stages in board order with their display
 -- status (projects.fn_stage_display_status over the same children get_stage_display_statuses reads,
 -- so the console says what the board and the feed say; delivered = 'completed'); the next open due
--- date among the stages in scope (a team's own seats, a business's every stage); and the live
--- workload — Σ W_i of claimed / in-progress / in-review tickets and ones suspended by a workload report,
--- as projects.check_ticket_capacity sums it: on a team's own stages by its own active members, on a
--- business's every stage by anybody. Assignees carry their W_i on the project; a team's also carry
--- their global W_i and cap, the very figures get_workspace_detail answers for its members.
+-- date among the stages in scope (a team's own seats, a business's every stage); and the tickets
+-- in hand (claimed, in progress or in review): on a team's own stages by its own active members, on a
+-- business's every stage by anybody. Assignees carry how many they hold on the project; a team's also
+-- carry how many they hold everywhere, the figure get_workspace_detail answers for its members.
 -- Money — the escrow held (`held` + `reserved`, the figure every other read sums) and the contract
 -- value (Σ stage unit_price_cents), both in the project's currency, a team's over its own stages only —
 -- is answered only to a viewer who may open the entity's Finance (a team's `manage_finances`; a
@@ -4831,7 +4825,6 @@ DECLARE
     v_caps org.workspace_capability[];
     v_sees_money boolean;
     v_sees_drafts boolean;
-    v_cap_default numeric;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in first';
@@ -4858,9 +4851,6 @@ BEGIN
     v_sees_money := CASE WHEN p_kind = 'team' THEN 'manage_finances' = ANY (v_caps)
         ELSE v_caps && ARRAY['contribute_funds', 'spend_funds', 'manage_finances']::org.workspace_capability[] END;
     v_sees_drafts := p_kind = 'business' AND 'manage_projects' = ANY (v_caps);
-    SELECT (p.value #>> '{}')::numeric INTO v_cap_default
-      FROM security.platform_params p WHERE p.key = 'global_workload_cap_default';
-    v_cap_default := COALESCE(v_cap_default, 10.00);
 
     RETURN jsonb_build_object(
         'status', 'ok',
@@ -4878,7 +4868,7 @@ BEGIN
                        'due', st.due,
                        'stages_total', st.total,
                        'stages_done', st.done,
-                       'wi', COALESCE(st.wi, 0),
+                       'tickets', COALESCE(st.tickets, 0),
                        'held_minor', CASE WHEN v_sees_money THEN COALESCE(st.held, 0) END,
                        'value_minor', CASE WHEN v_sees_money THEN COALESCE(st.value, 0) END,
                        'stages', COALESCE(st.stages, '[]'::jsonb),
@@ -4891,7 +4881,7 @@ BEGIN
                   SELECT count(*)::int AS total,
                          (count(*) FILTER (WHERE s.display = 'completed'))::int AS done,
                          min(s.due) FILTER (WHERE s.ours AND s.display NOT IN ('completed', 'cancelled')) AS due,
-                         sum(s.wi) FILTER (WHERE s.ours) AS wi,
+                         (sum(s.tickets) FILTER (WHERE s.ours))::int AS tickets,
                          sum(s.held) FILTER (WHERE s.ours) AS held,
                          sum(COALESCE(s.price, 0)) FILTER (WHERE s.ours) AS value,
                          jsonb_agg(jsonb_build_object(
@@ -4901,26 +4891,24 @@ BEGIN
                              'blocked', s.blocked,
                              'ours', s.ours,
                              'due', s.due,
-                             'wi', CASE WHEN s.ours THEN s.wi END,
-                             'cap', s.cap,
+                             'tickets', CASE WHEN s.ours THEN s.tickets END,
                              'held_minor', CASE WHEN v_sees_money AND s.ours THEN s.held END
                          ) ORDER BY s.sort_order, s.slug) AS stages
                     FROM (
-                        SELECT ps.slug, ps.name, ps.sort_order, ps.max_concurrent_intensity AS cap,
-                               ps.unit_price_cents AS price,
+                        SELECT ps.slug, ps.name, ps.sort_order, ps.unit_price_cents AS price,
                                COALESCE(ps.file_due_date, ps.session_end_date) AS due,
                                (p_kind = 'business' OR EXISTS (
                                    SELECT 1 FROM projects.stage_assignments sa
                                     WHERE sa.project_stage_id = ps.id AND sa.team_id = v_id
                                       AND sa.status NOT IN ('declined', 'cancelled'))) AS ours,
                                d.display_status AS display, d.blocked,
-                               (SELECT COALESCE(sum(t.workload_intensity), 0) FROM projects.tickets t
+                               (SELECT count(*)::int FROM projects.tickets t
                                  WHERE t.current_stage_id = ps.id AND t.archived_at IS NULL
-                                   AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+                                   AND t.status::text IN ('claimed', 'in_progress', 'in_review')
                                    AND (p_kind = 'business' OR EXISTS (
                                        SELECT 1 FROM org.team_members tm
                                         WHERE tm.team_id = v_id AND tm.user_id = t.current_assignee_id
-                                          AND tm.status = 'active'))) AS wi,
+                                          AND tm.status = 'active'))) AS tickets,
                                -- The buyer's side counts the whole hold; the seller's, the work's price.
                                (SELECT COALESCE(sum(CASE WHEN p_kind = 'business' THEN e.hold_total_cents
                                                          ELSE e.amount_cents END), 0) FROM finance.escrows e
@@ -4961,21 +4949,19 @@ BEGIN
                              'name', btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
                              'avatar_bucket', fa.bucket_id,
                              'avatar_path', fa.storage_path,
-                             'wi', a.wi,
-                             'global_wi', CASE WHEN p_kind = 'team' THEN (
-                                 SELECT COALESCE(sum(t2.workload_intensity), 0) FROM projects.tickets t2
+                             'tickets', a.tickets,
+                             'tickets_total', CASE WHEN p_kind = 'team' THEN (
+                                 SELECT count(*)::int FROM projects.tickets t2
                                   WHERE t2.current_assignee_id = a.user_id
-                                    AND t2.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')) END,
-                             'wi_cap', CASE WHEN p_kind = 'team'
-                                 THEN COALESCE(fp.max_workload_intensity, v_cap_default) END
-                         ) ORDER BY a.wi DESC, u.username) AS people
+                                    AND t2.status::text IN ('claimed', 'in_progress', 'in_review')) END
+                         ) ORDER BY a.tickets DESC, u.username) AS people
                     FROM (
-                        SELECT t.current_assignee_id AS user_id, sum(t.workload_intensity) AS wi
+                        SELECT t.current_assignee_id AS user_id, count(*)::int AS tickets
                           FROM projects.tickets t
                           JOIN projects.project_stages ps ON ps.id = t.current_stage_id
                          WHERE ps.project_id = pr.id AND ps.archived_at IS NULL AND t.archived_at IS NULL
                            AND t.current_assignee_id IS NOT NULL
-                           AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+                           AND t.status::text IN ('claimed', 'in_progress', 'in_review')
                            AND (p_kind = 'business' OR (
                                EXISTS (SELECT 1 FROM projects.stage_assignments sa
                                         WHERE sa.project_stage_id = ps.id AND sa.team_id = v_id
@@ -4986,7 +4972,6 @@ BEGIN
                          GROUP BY t.current_assignee_id
                     ) a
                     JOIN org.users_public u ON u.user_id = a.user_id
-                    LEFT JOIN org.freelancer_profiles fp ON fp.user_id = a.user_id
                     LEFT JOIN files.items fa ON fa.id = u.avatar_file_id
                                             AND fa.visibility = 'public' AND fa.deleted_at IS NULL
               ) asg ON true

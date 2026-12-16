@@ -23,7 +23,7 @@
  * synchronously whenever {@link prefersJumpToFinal} says so or `requestAnimationFrame` is simply
  * absent, and no caller is ever allowed to depend on a frame arriving.
  *
- * It is package-INTERNAL — not an entry in `packages/ui/deno.json`'s `exports` — exactly like
+ * It is package-INTERNAL — not an entry in `packages/ui/package.json`'s `exports` — exactly like
  * `core/cx.ts` and `core/style.ts`, and is reached by deep path from a sibling sub-path.
  */
 import type { Signal } from "@preact/signals";

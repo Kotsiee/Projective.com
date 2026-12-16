@@ -12,7 +12,7 @@ export const STRUCTURING_A_TEAM_THAT_SHARES_FAIRLY: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-09-23T08:00:00Z",
-	updatedAt: "2026-12-15T08:00:00Z",
+	updatedAt: "2026-12-16T08:00:00Z",
 	sections: [
 		{
 			id: "a-team-without-a-company",
@@ -141,7 +141,7 @@ export const STRUCTURING_A_TEAM_THAT_SHARES_FAIRLY: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Workload is measured per ticket, not per seat. Being seated on a stage adds nothing to anyone's workload; the caps on how much a person may hold at once bite only when a ticket is claimed or assigned. So a team can say yes to a stage without anyone overcommitting before the work is actually handed out.",
+						"A seat is not a pile of work. Being seated on a stage puts nothing in anyone's hands until a ticket is claimed or assigned, so a team can say yes to a stage before deciding who does what. There is no cap on how much one member takes, which makes sharing it out the team's own job. The one check is on late work: a member with an overdue ticket on a stage cannot claim another there until they send it.",
 				},
 			],
 		},

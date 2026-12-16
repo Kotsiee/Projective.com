@@ -13,7 +13,7 @@ import { StorageBucket } from "./storage.ts";
  * ({@link UploadInitSchema}), the server answers with a scoped, short-lived **ticket**
  * ({@link UploadTicketSchema}) the browser uploads directly against, and **complete**
  * ({@link UploadCompleteSchema}) hands the result back so the row can be finalised. Bytes never
- * transit an application route — a 500 MB file streamed through a Deno handler occupies a request
+ * transit an application route — a 500 MB file streamed through a route handler occupies a request
  * worker for minutes and buys nothing, and the signed URL is what lets the quota, dedup and MIME
  * checks all happen BEFORE a person waits.
  *

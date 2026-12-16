@@ -17,7 +17,7 @@ import { InvitesTable, MembersTable, RequestsTable } from "./MemberTable.tsx";
 export interface MemberWorkspaceProps {
 	section: MemberSection;
 	context: MemberContext;
-	showWorkload: boolean;
+	showTickets: boolean;
 	members: ProjectMemberRow[];
 	requests: MemberRequest[];
 	invites: MemberInvite[];
@@ -163,7 +163,7 @@ export function MemberWorkspace(p: MemberWorkspaceProps): JSX.Element {
 						key={m.id}
 						member={m}
 						context={p.context}
-						showWorkload={p.showWorkload}
+						showTickets={p.showTickets}
 						actions={p.memberActions(m)}
 						pending={p.memberPending(m, false)}
 						onOpen={p.onOpenMember}
@@ -177,7 +177,7 @@ export function MemberWorkspace(p: MemberWorkspaceProps): JSX.Element {
 				rowHeight={rowHeight}
 				members={p.members}
 				context={p.context}
-				showWorkload={p.showWorkload}
+				showTickets={p.showTickets}
 				renderActions={p.memberActions}
 				renderPending={(m) => p.memberPending(m, true)}
 				onOpen={p.onOpenMember}

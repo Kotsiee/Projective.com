@@ -12,7 +12,7 @@
 --      org.fn_party_visible admits.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB
--- (deno task db:reset):
+-- (npm run db:reset):
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/definer_visibility.sql
 -- Fixtures are discovered from the seed and every state change (an archived team, a private
@@ -73,7 +73,7 @@ BEGIN
     LIMIT 1;
 
     IF v_team IS NULL OR v_biz IS NULL OR v_sched IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: team=% business=% schedule=% (deno task db:reset)', v_team, v_biz, v_sched;
+        RAISE EXCEPTION 'FAIL fixture: team=% business=% schedule=% (npm run db:reset)', v_team, v_biz, v_sched;
     END IF;
 
     PERFORM pg_catalog.set_config('probe.stranger', v_stranger::text, true);
@@ -309,7 +309,7 @@ BEGIN
     LIMIT 1;
     SELECT r.id INTO v_role FROM org.team_roles r WHERE r.team_id = v_team ORDER BY r.id LIMIT 1;
     IF v_p IS NULL OR v_role IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: no active team member with a project seat and a conversation (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture: no active team member with a project seat and a conversation (npm run db:reset)';
     END IF;
     PERFORM pg_catalog.set_config('probe.p', v_p::text, true);
     PERFORM pg_catalog.set_config('probe.p_team', v_team::text, true);

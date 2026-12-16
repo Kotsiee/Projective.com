@@ -5,7 +5,9 @@ import {
 	type UserContext,
 } from "@projective/types/auth";
 import { ArcCache } from "../../core/cache.ts";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
+import type { SharedStore } from "../../core/shared-store.ts";
+import { hungStore, recordingStore } from "../../core/shared-store-recording.testing.ts";
 import { CHROME_TTL_MS, setChromeCacheForTesting } from "./chrome-cache.ts";
 import { UserBackendService } from "./UserBackendService.ts";
 import { test } from "@projective/testing";
@@ -18,10 +20,10 @@ import process from "node:process";
  * One signed-in navigation asks for the chrome twice: the layout's first-byte shell identity and the
  * popover's revalidation (`GET /api/user/me`). Both read one entry, keyed by the reader's tenant, the
  * person's chrome version and the token's chrome claims, so a navigation on a warm entry makes no
- * Supabase read, and a write to the person's chrome re-keys every isolate through KV.
+ * Supabase read, and a write to the person's chrome re-keys every isolate through the store.
  *
  * A counting fake at `globalThis.fetch` stands in for PostgREST: every request is recorded by method
- * and path. Each simulated isolate is its own chrome cache; they share one stub KV.
+ * and path. Each simulated isolate is its own chrome cache; they share one recording store.
  */
 
 // #region Fake PostgREST
@@ -160,40 +162,16 @@ async function withCountingFake(body: (hits: string[], db: Db) => Promise<void>)
 	}
 }
 
-/** Run `body` on a fresh chrome cache with `kv` as the shared KV (`null`: none). */
-async function withKv(kv: Deno.Kv | null, body: () => Promise<void>): Promise<void> {
-	setSharedKvForTesting(kv);
+/** Run `body` on a fresh chrome cache with `store` as the shared store (`null`: none). */
+async function withStore(store: SharedStore | null, body: () => Promise<void>): Promise<void> {
+	setSharedStoreForTesting(store);
 	setChromeCacheForTesting(null);
 	try {
 		await body();
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 		setChromeCacheForTesting(null);
 	}
-}
-
-/** Just enough of `Deno.Kv` for the version keys: a map behind `get` / `set`, every write recorded. */
-function stubKv() {
-	const store = new Map<string, unknown>();
-	const writes: string[] = [];
-	const kv = {
-		get: (key: Deno.KvKey) => {
-			const value = store.get(JSON.stringify(key)) ?? null;
-			return Promise.resolve({ key, value, versionstamp: value === null ? null : "1" });
-		},
-		set: (key: Deno.KvKey, value: unknown) => {
-			writes.push(JSON.stringify(key));
-			store.set(JSON.stringify(key), value);
-			return Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, writes };
-}
-
-/** A KV that never answers. */
-function hungKv(): Deno.Kv {
-	const hung = new Promise<never>(() => {});
-	return { get: () => hung, set: () => hung } as unknown as Deno.Kv;
 }
 
 /** A fresh cache standing for another isolate's. */
@@ -263,7 +241,7 @@ async function navigate(reader: Session) {
 }
 
 test("chrome: a navigation on a warm tenant cache makes no Supabase read", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());
 			const first = await navigate(reader);
@@ -286,7 +264,7 @@ test("chrome: a navigation on a warm tenant cache makes no Supabase read", async
 });
 
 test("chrome: a guest is refused", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			const guest = { context: resolveUserContext(null), verified: false };
 			assertEquals((await UserBackendService.chrome(guest)).status, 401);
@@ -297,8 +275,8 @@ test("chrome: a guest is refused", async () => {
 
 // #region Versions — a write re-keys every isolate
 test("chrome: a preference write shows on the next navigation in a second isolate", async () => {
-	const { kv, writes } = stubKv();
-	await withKv(kv, () =>
+	const { store, writes } = recordingStore();
+	await withStore(store, () =>
 		withCountingFake(async (hits) => {
 			// A token minted before the presentation claim reads the preferences row into the chrome.
 			const reader = session(claims({}, { presentation: false }));
@@ -320,20 +298,20 @@ test("chrome: a preference write shows on the next navigation in a second isolat
 			});
 			assertEquals(saved.data?.preferences.displayCurrency, "USD");
 			assert(
-				writes.includes(JSON.stringify(["cache", "v", "chrome", USER_ID])),
-				"the writer bumps the person's chrome version in KV",
+				writes.some((w) => w.key.join("/") === `cache/v/chrome/${USER_ID}`),
+				"the writer bumps the person's chrome version in the store",
 			);
 
-			// Isolate B, once its one-second version memory has lapsed: only KV carries the bump.
+			// Isolate B, once its one-second version memory has lapsed: only the store carries the bump.
 			setChromeCacheForTesting(isolateB);
-			setSharedKvForTesting(kv);
+			setSharedStoreForTesting(store);
 			const after = await UserBackendService.chrome(reader);
 			assertEquals(after.data?.user.preferences.displayCurrency, "USD");
 		}));
 });
 
-test("chrome: the writer's own isolate re-keys at once, KV or not", async () => {
-	await withKv(null, () =>
+test("chrome: the writer's own isolate re-keys at once, store or not", async () => {
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims({}, { presentation: false }));
 			await UserBackendService.chrome(reader);
@@ -350,7 +328,7 @@ test("chrome: the writer's own isolate re-keys at once, KV or not", async () => 
 });
 
 test("chrome: forgetting a person's chrome re-keys every context of theirs", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());
 			await UserBackendService.chrome(reader);
@@ -364,7 +342,7 @@ test("chrome: forgetting a person's chrome re-keys every context of theirs", asy
 
 // #region What is never stored, and what never matches
 test("chrome: a token whose claims say something else misses", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			await UserBackendService.chrome(session(claims()));
 			const mark = hits.length;
@@ -375,7 +353,7 @@ test("chrome: a token whose claims say something else misses", async () => {
 });
 
 test("chrome: a session nobody vouched for is read every time and never stored", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits) => {
 			const unverified = session(claims(), false);
 			await UserBackendService.chrome(unverified);
@@ -395,7 +373,7 @@ test("chrome: a session nobody vouched for is read every time and never stored",
 });
 
 test("chrome: an answer without the setup is served, not stored", async () => {
-	await withKv(null, () =>
+	await withStore(null, () =>
 		withCountingFake(async (hits, db) => {
 			const reader = session(claims());
 			db.profileDown = true;
@@ -411,8 +389,8 @@ test("chrome: an answer without the setup is served, not stored", async () => {
 		}));
 });
 
-test("chrome: a KV that does not answer costs the read its cache, never its answer", async () => {
-	await withKv(hungKv(), () =>
+test("chrome: a store that does not answer costs the read its cache, never its answer", async () => {
+	await withStore(hungStore(), () =>
 		withCountingFake(async (hits) => {
 			const reader = session(claims());
 			const first = await UserBackendService.chrome(reader);

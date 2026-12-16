@@ -2,12 +2,11 @@ import { assertEquals } from "@std/assert";
 import { scopedPriceCents } from "./live-basket.ts";
 import { test } from "@projective/testing";
 
-const stage = (name: string, priceCents?: number, intensity = "standard") => ({
+const stage = (name: string, priceCents?: number) => ({
 	name,
 	description: "",
 	deliverables: [],
 	skills: [],
-	intensity,
 	...(priceCents === undefined ? {} : { priceCents }),
 });
 
@@ -26,10 +25,6 @@ test("a One-Off charges milestone 1, or every milestone under the whole-project 
 test("the milestones' own prices are charged, never the listing's headline price", () => {
 	const bp = oneOff([stage("A", 203_000), stage("B", 203_000), stage("C", 203_000)]);
 	assertEquals(scopedPriceCents(bp, true), 609_000);
-});
-
-test("a One-Off milestone sells at its stated price whatever its intensity", () => {
-	assertEquals(scopedPriceCents(oneOff([stage("A", 100_000, "high")]), false), 100_000);
 });
 
 test("an unpriced or free charged milestone leaves the line unpriced, an uncharged one does not", () => {

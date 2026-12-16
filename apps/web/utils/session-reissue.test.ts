@@ -340,7 +340,7 @@ test("join: an owner's and a terms completion re-issue the session too", async (
 	const terms = stub(
 		LegalAcceptanceBackendService,
 		"reaccept",
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		() => Promise.resolve(ok({ redirectTo: "/home" }) as any),
 	);
 	try {

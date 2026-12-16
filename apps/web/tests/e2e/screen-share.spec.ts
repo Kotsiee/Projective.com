@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
  * figure, email address, phone number or meeting URL — not in its visible text and not in any
  * `data-*`, `title` or `aria-*` attribute — and no project header names its client's legal name.
  *
- * It drives a RUNNING dev server on the LIVE local database (`deno task dev`), signs in as the
+ * It drives a RUNNING dev server on the LIVE local database (`npm run dev`), signs in as the
  * seeded personas (Seed.md) and walks their surfaces twice: once as the browser paints them, and once
  * with JavaScript off, so the server's own first byte is held to the same rule (a page that flashes a
  * real balance before hiding it is a defect). A third test turns the mode on and off the four ways a
@@ -20,8 +20,7 @@ import { readFile } from "node:fs/promises";
  * follows. Every non-GET API call is aborted, so nothing is written. Message text is exempt (it stays readable by rule); island props serialized into
  * `<script>` are outside the threat model (Decision #297 flag (g)) and are not read.
  *
- *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
- *     apps/web/tests/e2e/screen-share.spec.ts
+ *   npx vitest run --mode e2e apps/web/tests/e2e/screen-share.spec.ts
  *
  * Environment: `E2E_BASE_URL` (default `http://localhost:13041`), `E2E_PASSWORD` (default the shared
  * dev password documented in Seed.md, read at runtime — never committed), `E2E_CHROMIUM`,
@@ -285,8 +284,6 @@ async function sweep(javaScript: boolean): Promise<string[]> {
 
 test({
 	name: "screen sharing mode — no sensitive value reaches the frame on any walked surface",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const findings = await sweep(true);
 		assert(findings.length === 0, `screen sharing leaks:\n${findings.join("\n")}`);
@@ -295,8 +292,6 @@ test({
 
 test({
 	name: "screen sharing mode — the server's first byte is already masked (JavaScript off)",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const findings = await sweep(false);
 		assert(findings.length === 0, `screen sharing leaks before hydration:\n${findings.join("\n")}`);
@@ -359,8 +354,6 @@ async function pressChordUntil(page: Page, on: boolean): Promise<void> {
 test({
 	name:
 		"screen sharing mode — the chord, the top-bar mark, the account menu and Settings switch it, in every tab",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		if (ONLY && !ONLY.includes("switches")) return;
 		const browser = await launch();

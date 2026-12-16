@@ -444,7 +444,7 @@ test("settings: every blocker code either kind can raise has words and a link", 
 
 // #region The island renders the model
 /**
- * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
+ * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
  * its wiring is read from source.
  */
 const ISLAND = readFileSync(

@@ -24,7 +24,7 @@ import { join } from "node:path";
  *
  * It drives a RUNNING dev server with the contact gate OFF, so nothing is stored: start
  * `web-contact-e2e` from `.claude/launch.json` (port 13330, `CONTACT_BACKEND_LIVE=false`), then
- * `deno task test:e2e`. Every non-GET `/api/**` call except `/api/auth/*` and `/api/contact*` is
+ * `npm run test:e2e`. Every non-GET `/api/**` call except `/api/auth/*` and `/api/contact*` is
  * aborted, so a run never writes shared data. The signed-in steps sign in as the seeded `noor`
  * (Seed.md).
  *
@@ -174,8 +174,6 @@ async function shot(page: Page, name: string): Promise<void> {
 
 test({
 	name: "contact — intents, switching, errors, no-JS, disputes, attachments",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		const stamp = Date.now().toString(36);

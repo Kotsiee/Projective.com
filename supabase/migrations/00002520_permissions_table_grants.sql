@@ -237,7 +237,7 @@ REVOKE SELECT ON search.profiles_index, search.projects_index, search.services_i
 -- discovery_penalty is not granted (G15, #340 (i), T&S R5): only the platform's own ranking reads it,
 -- with the service role inside services/explore/live-catalog.ts, never a guest or another user.
 GRANT SELECT (entity_id, entity_type, display_name, headline, fts, metadata, rating_average,
-    rating_count, current_workload_intensity, available_since, is_active, updated_at)
+    rating_count, available_since, is_active, updated_at)
     ON search.profiles_index TO anon, authenticated;
 
 GRANT SELECT (project_id, title, fts, industry_category_id, status, target_start_date, is_active,
@@ -948,6 +948,10 @@ GRANT ALL ON TABLE finance.tax_calculations TO service_role;
 REVOKE ALL ON TABLE finance.fee_taxes FROM anon, authenticated;
 GRANT ALL ON TABLE finance.fee_taxes TO service_role;
 
+-- What promoted clicks cost (Decision #770): written only by finance.fn_settle_promotions.
+REVOKE ALL ON TABLE finance.promotion_charges FROM anon, authenticated;
+GRANT ALL ON TABLE finance.promotion_charges TO service_role;
+
 -- The ledger is append-only (Decision #186): the service role reads and appends, never rewrites. The
 -- trigger in 00001830 is the guarantee; this keeps the grant from claiming otherwise.
 GRANT SELECT, INSERT ON TABLE finance.transactions TO service_role;
@@ -1177,6 +1181,17 @@ GRANT INSERT (project_id, attachment_id) ON projects.project_attachments TO auth
 -- holds them to the seller's own blueprint.
 REVOKE INSERT, UPDATE ON marketplace.service_blueprints FROM anon, authenticated;
 GRANT UPDATE (cover_file_id, availability_preset_id, updated_at) ON marketplace.service_blueprints TO authenticated;
+
+-- --- marketplace: promotions (Decision #770) ---
+--
+-- Every write is a door's. A signed-in sponsor reads their own flights (00002018); who saw or clicked one,
+-- and what a niche's clicks cost and deliver, is the server's alone.
+REVOKE ALL ON marketplace.promoted_placements FROM anon, authenticated;
+GRANT SELECT ON marketplace.promoted_placements TO authenticated;
+REVOKE ALL ON marketplace.promotion_events, marketplace.promotion_daily, marketplace.promotion_slots,
+marketplace.promotion_rate_cards, marketplace.promotion_mutes FROM anon, authenticated;
+GRANT ALL ON marketplace.promotion_events, marketplace.promotion_daily, marketplace.promotion_slots,
+marketplace.promotion_rate_cards, marketplace.promotion_mutes TO service_role;
 
 
 -- --- projects: seats and the roster are door-written (PROJECTS ST5, Decision #139) ---

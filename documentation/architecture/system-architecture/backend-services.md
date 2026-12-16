@@ -29,7 +29,7 @@ Follows the standard seven-folder shape; populated as needed:
 
 - `core/env.ts` — the single, lazy, typed reader of the Environment Variable Contract (never throws
   at import; reads only the canonical contract names — the old `.env.development` aliases were
-  renamed, Decision #11). It asks `Deno.env` on Deno until RT11, and `process.env` on Node.js.
+  renamed, Decision #11). It reads `process.env`.
 - `core/supabase.ts` — on-demand client provisioning: `getUserClient(jwt)` (RLS-scoped, the default)
   vs `getServiceClient()` (service-role, RLS-bypassing, narrow/audited use only), gated by
   `isSupabaseConfigured()` / `isAuthBackendLive()`.
@@ -136,7 +136,7 @@ reaches the service.
 Two schemas carry the public surfaces (Decision #274). **`editorial`** holds platform-authored
 content — the help centre, the changelog, Projective's articles — authored as Zod-validated
 TypeScript in `services/editorial/content/<surface>.ts` and emitted by
-`deno task db:editorial:generate` into one category-5 migration per surface, so it exists in every
+`npm run db:editorial:generate` into one category-5 migration per surface, so it exists in every
 environment. `services/editorial/editorial-source.ts` is the one shared module: the
 **`EDITORIAL_BACKEND_LIVE`** gate (`isEditorialBackendLive()`), `defineEditorialTable` (a table's
 row schema, natural key and both mapping directions, `core/row-mapper.ts`) and `readEditorialTable`,

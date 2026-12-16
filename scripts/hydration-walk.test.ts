@@ -1,6 +1,12 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@projective/testing";
-import { type IslandSnapshot, judge, mismatches, parseFlags } from "./hydration-walk.ts";
+import {
+	type IslandSnapshot,
+	judge,
+	mismatches,
+	parseFlags,
+	partialNames,
+} from "./hydration-walk.ts";
 
 // #region Flags
 
@@ -19,7 +25,7 @@ test("hydration-walk: a named route replaces the default ten, and a bad flag is 
 	const flags = parseFlags(["--url", "http://parity.localhost:13912", "--route", "/explore"]);
 	assertEquals(flags.guest, ["/explore"]);
 	assertEquals(flags.signedIn, []);
-	assertThrows(() => parseFlags(["--url", "https://example.com"]), Error, "local server");
+	assertThrows(() => parseFlags(["--url", "http://example.com"]), Error, "local http server");
 	assertThrows(
 		() => parseFlags(["--url", "http://127.0.0.1:1", "--route", "explore"]),
 		Error,
@@ -31,6 +37,40 @@ test("hydration-walk: a named route replaces the default ten, and a bad flag is 
 		"seed handle",
 	);
 	assertThrows(() => parseFlags(["--url", "http://127.0.0.1:1", "--nope"]), Error, "unknown flag");
+});
+
+test("hydration-walk: a hosted origin is walked as a guest, or with a saved session", () => {
+	const hosted = ["--url", "https://staging.example"];
+	const guest = parseFlags(hosted);
+	assert(guest.guest.length > 0);
+	assertEquals([guest.signedIn, guest.partials], [[], []]);
+	assertThrows(() => parseFlags([...hosted, "--as", "noor"]), Error, "no seed persona");
+	assertThrows(() => parseFlags([...hosted, "--signed-in", "/home"]), Error, "no seed persona");
+	assertThrows(() => parseFlags([...hosted, "--partial", "/home"]), Error, "no seed persona");
+	const session = ["--session", "state.json"];
+	assertEquals(parseFlags([...hosted, ...session, "--signed-in", "/home"]).signedIn, ["/home"]);
+	assertThrows(
+		() => parseFlags([...hosted, ...session, "--against", "http://127.0.0.1:1"]),
+		Error,
+		"neither --as nor --against",
+	);
+});
+
+test("hydration-walk: the local walk swaps partials too, and --partial names its own start", () => {
+	assert(parseFlags(["--url", "http://127.0.0.1:1"]).partials.length > 0);
+	const own = parseFlags(["--url", "http://127.0.0.1:1", "--partial", "/wallet"]);
+	assertEquals(own.partials, [{ path: "/wallet", names: [] }]);
+	assertEquals([own.guest, own.signedIn], [[], []]);
+});
+
+test("hydration-walk: a page's partials are read from its markers, each once", () => {
+	assertEquals(
+		partialNames(
+			"<!--pj:partial:wallet-body--><p>x</p><!--/pj:partial--><!--pj:partial:rail--><!--/pj:partial-->",
+		),
+		["wallet-body", "rail"],
+	);
+	assertEquals(partialNames("<main></main>"), []);
 });
 
 // #endregion

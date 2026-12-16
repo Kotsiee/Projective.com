@@ -1,9 +1,9 @@
 /**
- * `deno task deploy:spec` writes the DigitalOcean App Platform spec a hosted release applies
+ * `npm run deploy:spec` writes the DigitalOcean App Platform spec a hosted release applies
  * (build-prompts/operations.md OPS6 step 4, PRD-G8; Decision #512 (a), ruled 2026-12-11; the order
  * it runs in is documentation/architecture/deployment-runbook.md §Release):
  *
- *   deno task deploy:spec --env-file .env.staging --target staging \
+ *   npm run deploy:spec -- --env-file .env.staging --target staging \
  *     --digest sha256:<64 hex> --vpc-id <uuid> --out .env.staging.app.json
  *
  * It renders `deploy/digitalocean/app-spec.ts` with the image digest, the VPC and the env file's app
@@ -23,9 +23,8 @@
  * Exit codes: 0 written · 1 the env file breaks a `deploy:check` rule · 2 cannot run (a bad argument,
  * an unreadable file, an output name that is not `.env.*`).
  *
- * What it may touch, which the deno task grants (`--allow-read --allow-write`) and `npm run
- * deploy:spec` (Node.js, tsx) leaves to the script: it reads the env file and the gates file, writes
- * the one `--out` file, and makes no network call and no `process.env` read.
+ * What it may touch: it reads the env file and the gates file, writes the one `--out` file, and makes
+ * no network call and no `process.env` read.
  */
 import process from "node:process";
 import { parse as parseDotenv } from "@std/dotenv";
@@ -97,7 +96,7 @@ export interface DeploySpecDeps {
 }
 
 const USAGE = [
-	"usage: deno task deploy:spec --env-file <path> --target staging|production \\",
+	"usage: npm run deploy:spec -- --env-file <path> --target staging|production \\",
 	"         --digest sha256:<hex> --vpc-id <uuid> --out .env.<target>.app.json [--gates <path>]",
 	"  --env-file <path>  the env file the host will receive (read only; never printed)",
 	"  --target <name>    staging or production",
@@ -184,7 +183,7 @@ export async function run(deps: DeploySpecDeps): Promise<number> {
 		const rules = [...new Set(findings.map((finding) => finding.rule))];
 		say(
 			`deploy:spec: the env file breaks ${findings.length} deploy:check finding(s) ` +
-				`(${rules.join(", ")}); nothing written. Run deno task deploy:check first.`,
+				`(${rules.join(", ")}); nothing written. Run npm run deploy:check first.`,
 		);
 		return 1;
 	}

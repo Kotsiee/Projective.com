@@ -2,8 +2,8 @@
  * design-tokens.gate — the card token contract and the token-only law, held over EVERY stylesheet in
  * `packages/ui` and `apps/web` (Decision #341 ruling E3 Q6; audit SC-6, SC-11; DESIGN_SYSTEM §B.9.6).
  *
- * The repo has no CSS lint hook, so the gate is a test run by `deno task test:unit` and, through it,
- * by `deno task test`, the merge gate. Its rules live in `css-gate.testing.ts` (region "The
+ * The repo has no CSS lint hook, so the gate is a test run by `npm run test:unit` and, through it,
+ * by `npm run test`, the merge gate. Its rules live in `css-gate.testing.ts` (region "The
  * design-token gate"):
  *
  *   (a) every `var(--x)` without a fallback resolves to a declaration          — held at zero;
@@ -16,7 +16,7 @@
  * the baseline does not list, fails here with its `file:line` offences. A count that falls passes and
  * prints the lower figures: commit them by re-writing the baseline —
  *
- *   DESIGN_TOKENS_BASELINE=write deno test --allow-env --allow-read --allow-write apps/web/utils/design-tokens.gate.test.ts
+ *   DESIGN_TOKENS_BASELINE=write npx vitest run apps/web/utils/design-tokens.gate.test.ts
  *
  * Rules (a) and (c) carry empty baselines, and the test fails if anyone gives them entries.
  *
@@ -157,7 +157,7 @@ test("design tokens: the ratchet — no count rises and no sheet joins a rule", 
 	const baseline = readBaseline();
 	assert(
 		baseline,
-		`design-tokens.baseline.json is missing. Write it with\n  DESIGN_TOKENS_BASELINE=write deno test --allow-env --allow-read --allow-write apps/web/utils/design-tokens.gate.test.ts`,
+		`design-tokens.baseline.json is missing. Write it with\n  DESIGN_TOKENS_BASELINE=write npx vitest run apps/web/utils/design-tokens.gate.test.ts`,
 	);
 	assertEquals(
 		Object.keys(baseline).sort(),

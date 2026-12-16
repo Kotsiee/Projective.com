@@ -118,7 +118,7 @@ BEGIN
     SELECT id, 'guards-probe-' || id || '@projective.invalid', 'authenticated', 'authenticated', '{}'::jsonb, now()
       FROM probe_ids WHERE k = 'GHOST';
     IF (SELECT count(*) FROM probe_ids WHERE id IS NOT NULL) <> 3 THEN
-        RAISE EXCEPTION 'FAIL fixture — need a seeded adult freelancer and an adult client (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture — need a seeded adult freelancer and an adult client (run npm run db:reset)';
     END IF;
     IF EXISTS (SELECT 1 FROM org.users_public WHERE user_id = (SELECT id FROM probe_ids WHERE k = 'GHOST')) THEN
         RAISE EXCEPTION 'FAIL fixture — the profile-less identity was given a profile';

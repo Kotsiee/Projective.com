@@ -244,7 +244,7 @@ pending reminder.
 > Every job below is a row of `ops.scheduled_jobs` in `00005060` (Decision #203 flag (a), ruled as
 > audits/rulings.md Q0.3), which is the source of truth for its minute; the minutes avoid ticks
 > other jobs use. Each runs in every environment and can be run by hand with
-> `deno task cron:run <job>`. See `SYSTEM_ARCHITECTURE.md` §Scheduled jobs.
+> `npm run cron:run <job>`. See `SYSTEM_ARCHITECTURE.md` §Scheduled jobs.
 
 | Job                     | Schedule     | Function                       | What it does                                                                                       |
 | :---------------------- | :----------- | :----------------------------- | :------------------------------------------------------------------------------------------------- |
@@ -873,7 +873,7 @@ the Delta instead. `NULL` for a `NULL` Delta and for a length it does not spell.
 **One corpus, two implementations.** `packages/types/comms/pii.ts` (`maskPii`, `piiCategories`) is the
 TypeScript twin and Tier 1's categoriser, holding the same patterns character for character.
 `packages/types/comms/pii.fixtures.ts` is the one corpus: `pii.test.ts` and `pii-detect.test.ts` run it
-in TypeScript, and `supabase/probes/pii_corpus.sql`, generated from it by `deno task pii:probe`,
+in TypeScript, and `supabase/probes/pii_corpus.sql`, generated from it by `npm run pii:probe`,
 requires this function to answer every case exactly as `maskPii` does — so Tier 2 masks every case
 Tier 1 refuses and leaves every negative case alone. `pii.contract.test.ts` fails while the committed
 probe differs from the generator's output.
@@ -1002,7 +1002,7 @@ Outside the phase a contact detail is stored as written. A text masked inside it
 Unlock, as a message's does: the stored text is what was masked. Since PRD-D19 and PRD-D21 (Decision
 #750) the text around the engagement is a surface too: an entry on someone's own schedule once a
 counterparty is seated on it, the terms, a service's brief, an application, an invitation, a sale
-request, a status change, a workload report, an entry's notes, and a quote or a discovery call between
+request, a status change, an entry's notes, and a quote or a discovery call between
 a buyer and a seller. One `BEFORE` trigger per table runs `comms.tg_mask_protected_surface()`:
 
 | Surface | Columns masked | Trigger (`BEFORE INSERT OR UPDATE OF` them) | Asked about | Tier 3 kind |
@@ -1014,7 +1014,6 @@ a buyer and a seller. One `BEFORE` trigger per table runs `comms.tg_mask_protect
 | A cohort sitting | `projects.session_events.title` | `trg_session_event_mask_protected` (`00001820`) | its cohort's project | none: its calendar entry is queued |
 | A calendar entry | `scheduling.events.title`, `description` (markup), `location` | `trg_event_mask_protected` (`00001860`, also on `project_id`, `channel_id`), asked again by `trg_event_seat_mask_entry` when a seat is taken | `comms.fn_event_mask_scope`: an engagement's entry (`project_id`, else its room's) as its project; one on someone's own schedule as its writer and everyone on it are (PRD-D19) | `scheduling_event` |
 | A seat's note, a proposed time's note, the history line that repeats one | `scheduling.event_attendees.note`, `reschedule_proposals.note`, `event_history.detail` | `trg_event_attendee_note_mask`, `trg_reschedule_proposal_note_mask`, `trg_event_history_detail_mask` (`00001860`, when set) | its entry, for its writer (`comms.fn_event_mask_scope`) | none |
-| A workload report | `projects.ticket_workload_reports.reason` | `trg_workload_report_mask_protected` (`00001850`) | its ticket's project | none |
 | A status change | `projects.project_status_history.reason` | `trg_status_history_mask_protected` (`00001820`) | its project | none |
 | The terms | `projects.project_terms.contract_addendum` | `trg_project_terms_mask_protected` (`00001820`) | its project | none |
 | A service's brief | `projects.service_instantiations.brief`, every string of `intake_answers` | `trg_service_instantiation_mask_protected` (`00001820`) | its project | none |
@@ -1148,7 +1147,7 @@ contact detail only for `all`), at the ticket writer (title, description, each c
 due-date note, a submission (title, description), a review's notes, a paid revision request and a
 sitting's title. A refusal is a `422` naming the field, counted once per surface in
 `ops.fn_count_refusal` (`ticket` · `submission` · `revision` · `event`). Since PRD-D21 (Decision #750
-(F)) it also runs at a workload report (`workload_report`), a status change's reason on archive,
+(F)) it also runs at a status change's reason on archive,
 cancel, complete and reopen (`status_change`), the terms' addendum (`project_terms`), a service's brief
 and intake answers (`service_intake`), a sale request and its decision (`sale_request`), a quote
 request, an offer and a decline (`quote`), a discovery call's agenda and a decline's or cancellation's

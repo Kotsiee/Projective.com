@@ -3,7 +3,7 @@
  * N9): the h2 "You pay the price you see. Our fee is already in it."; with the schedule, the lead and its
  * rates, the two worked examples and the calculator panel with its notes; without it, every rate, both
  * examples and the panel drop. Then the calculator's own body in each state.
- * `Pricing` itself mounts the island, whose stylesheets cannot load under `deno test`, so the
+ * `Pricing` itself mounts the island, whose stylesheets a unit test leaves out, so the
  * section is rendered from the parts it composes, with a stand-in where the island goes.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";

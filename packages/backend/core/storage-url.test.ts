@@ -24,22 +24,20 @@ function withOrigins(
 	}
 }
 
-/**
- * How many environment variables `fn` reads. It counts `Deno.env.get` calls, the read
- * `core/env.ts` makes, so the test that uses it is Deno-only until `env.ts` reads through
- * `node:process` (RT11), when this counter moves with it.
- */
+/** How many environment variables `fn` reads, counted on a `process.env` that records each read. */
 function envReads(fn: () => void): number {
-	const get = Deno.env.get;
+	const real = process.env;
 	let reads = 0;
-	Deno.env.get = (key: string) => {
-		reads++;
-		return get.call(Deno.env, key);
-	};
+	process.env = new Proxy(real, {
+		get(env, name) {
+			reads++;
+			return Reflect.get(env, name);
+		},
+	});
 	try {
 		fn();
 	} finally {
-		Deno.env.get = get;
+		process.env = real;
 	}
 	return reads;
 }
@@ -64,7 +62,7 @@ test("the browser origin is SUPABASE_PUBLIC_URL, else SUPABASE_URL, without a tr
 	});
 });
 
-test.denoOnly("an object URL reads the two origin variables and no other", () => {
+test("an object URL reads the two origin variables and no other", () => {
 	withOrigins({ url: "https://abc.supabase.co" }, () => {
 		assertEquals(
 			envReads(() => publicObjectUrl("catalogue", "listing/cover #1.png")),

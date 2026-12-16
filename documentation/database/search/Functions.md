@@ -84,27 +84,6 @@ profile turned private takes it out). `search.fn_freelancer_listed` is `STABLE S
 `search_path = ''`. Erasure of search data (G16) is the identity track's. Probe:
 `supabase/probes/trust_p1_comms_search.sql`.
 
-### A team's live W_i (Decision #235, closing #233 FLAG (a))
-
-A team row's `current_workload_intensity` is its active members' **live** W_i — Σ
-`projects.tickets.workload_intensity` over the `claimed` / `in_progress` / `in_review` tickets whose
-`current_assignee_id` is an active `org.team_members` row, rounded — the same figure
-`org.profiles_index`'s team `workload` computes. The dead `org.teams.current_workload_intensity` is
-never read (#233 (a)). No SQL ranking reads the index figure since `search.fn_search_entities` was
-deleted (Decision #340, Q0.2 (f)); discovery ranks on `org.profiles_index`'s `workload`.
-
-| Function | Kind | What it does |
-| :-- | :-- | :-- |
-| `search.fn_team_live_workload(p_team_id uuid) → integer` | `STABLE` SQL, `INVOKER`, `search_path = ''` | The team's live W_i, `0` when nobody holds a live ticket. |
-| `search.fn_refresh_team_workload(p_team_ids uuid[]) → void` | `SECURITY DEFINER`, `search_path = ''` | Re-sums each listed team's search row; NULL ids skipped, an unchanged figure writes nothing, `updated_at` (the `recent` sort key) left alone — a load change is not a profile edit. |
-| `search.fn_team_members_workload_touch()` | trigger, `SECURITY DEFINER` | `trg_team_members_search_workload` (`00001895`), `AFTER INSERT OR DELETE OR UPDATE OF team_id, user_id, status ON org.team_members`: re-sums the old and new team. |
-
-`search.sync_team_to_index` writes `fn_team_live_workload(NEW.id)` on every team insert or update, and
-`projects.fn_sync_workload_intensity` (`00001140`, on a ticket's assignee, status or intensity change)
-re-sums every team the old or new holder actively sits on. Both helpers are revoked from `anon` and
-`authenticated` (`00002510`) — triggers maintain the figure, no client calls it. Probe:
-`supabase/probes/team_search_workload.sql`.
-
 ---
 
 ## ⚠️ An `INVOKER` sync trigger is a WRITE BLOCKER on its source table
@@ -172,7 +151,7 @@ Deletes the `search.query_logs` rows whose `created_at` is older than the
 finance-model.md §17, ⚖️ pending counsel), and returns how many it deleted. The scheduler's
 `search-query-log-retention` job runs `SELECT search.fn_prune_query_logs();` daily at 04:36
 (`00005060` registers the row once a function of this exact name exists). By hand:
-`deno task cron:run search-query-log-retention`.
+`npm run cron:run search-query-log-retention`.
 
 - **The dial.** Every retention period has the shape `{"default": n, "by_country": {"XX": n}}`, read
   through `security.fn_retention_period('search_query_log')` (IDENTITY ERA2, Decision #620;
@@ -209,7 +188,8 @@ projects only what is safe to show anyone. The viewer's own signals are read und
 by `anon`, `authenticated`, `service_role`. Every `search.search_weights` row's coefficient and
 switch, nothing else — the table itself stays admin-read (its rows also carry labels and
 `updated_by`). The catalogue resolves the keys `ranking.ts` reads (`review_sentiment`,
-`review_count`, `workload`, `discovery_boost`, `penalty`, `interest_history`, and `text_relevance`
+`review_count`, `reliability_efficiency`, `discovery_boost`, `penalty`, `interest_history`,
+`deadline_fit` when the client gives a date, Decision #769, and `text_relevance`
 for Best match, Decision #459): an inactive key scores
 0, and a missing one scores 0 and is logged once per process.
 
@@ -259,7 +239,7 @@ and `embedded_at = now()` on the entity's index row (`service_blueprint` → `se
 (`22023`) a vector that is not 1024 wide, a blank model or hash, and an unknown entity type. Refuses
 (`PV422`, `EMBEDDING_SQLSTATE.notUnitLength`) a vector whose L2 norm is not 1 ± 1e-3
 (`EMBEDDING_NORM_TOLERANCE`), because inner product ranks as cosine only on unit vectors (CAS S3);
-the row keeps the vector it had. Callers: `deno task embeddings:backfill`, the post-commit re-embed
+the row keeps the vector it had. Callers: `npm run embeddings:backfill`, the post-commit re-embed
 and the hourly `search-embeddings-backfill` job (`runScheduledBackfill`, at most 50 stale items a
 run, COMMS SR2); the last two live in `packages/backend/services/search/embedding-sync.ts`. All
 three use the service-role key. On `PV422` the sync logs the entity by kind and id, counts it

@@ -37,7 +37,6 @@ export const HISTORY_ICON: Record<TicketHistoryKind, IconName> = {
 	edited: "edit",
 	attachment: "attachment",
 	submission: "submission",
-	intensity: "analytics",
 	priority: "flag",
 	due: "calendar",
 	funding: "wallet",

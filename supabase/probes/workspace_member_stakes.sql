@@ -54,7 +54,7 @@ BEGIN
      WHERE m.team_id = v_team AND m.status = 'active' AND m.role = 'member'
      ORDER BY m.user_id LIMIT 1;
     IF v_team IS NULL OR v_member IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %) — deno task db:reset', v_team, v_member;
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %) — npm run db:reset', v_team, v_member;
     END IF;
     -- Every active member holds an agreement, so "null" can only mean "withheld".
     INSERT INTO finance.contribution_agreements (team_id, member_user_id, percent_bp, held)

@@ -8,8 +8,8 @@ import { readFailureStatus } from "../core/read-status.ts";
 import { articlesIndexJsonLd, articlesIndexMeta } from "../core/article-seo.ts";
 
 /**
- * `/articles`' handler (P6), kept apart from the page so it loads without an island under
- * `deno test`. Thin: read the URL contract, ask the fat service, set the `<head>`.
+ * `/articles`' handler (P6), kept apart from the page so it loads without an island in
+ * a unit test. Thin: read the URL contract, ask the fat service, set the `<head>`.
  *
  * - A query in a non-canonical spelling (an unknown or repeated topic, `page=1`, a malformed page)
  *   is a 308 to the canonical one, so every filter state has one address.

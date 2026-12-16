@@ -74,7 +74,7 @@ BEGIN
        AND COALESCE(b.session_count, 1) = 1
      ORDER BY b.id LIMIT 1;
     IF v_maris_listing IS NULL OR v_fern_listing IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded individual group session and a team 1-1 session (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded individual group session and a team 1-1 session (npm run db:reset)';
     END IF;
     SELECT p.schedule_id, p.id INTO v_maris_schedule, v_maris_default
       FROM scheduling.availability_presets p

@@ -1,6 +1,6 @@
 /**
  * source-scan — the file walk and the tokenizer the source-level contract tests share:
- * `runtime-neutral.contract.test.ts` (no `Deno` API in runtime code, Decision #756) and
+ * `runtime-neutral.contract.test.ts` (no `Deno` API anywhere, Decision #768) and
  * `env-contract.contract.test.ts` (no environment read outside `core/env.ts`, OPERATIONS CFG1).
  *
  * Pure file reads through `node:fs`. A tripwire, not a parser: {@link codeOnly} blanks comments and

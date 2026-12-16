@@ -14,16 +14,14 @@
  * an unknown key fails at generate time rather than as a foreign-key violation at reset time.
  *
  * The generated `.sql` files and the asset tree ARE committed. A generator alone would make
- * `supabase db reset` depend on a Deno run; committed output keeps the standard Supabase workflow
+ * `supabase db reset` depend on a Node run; committed output keeps the standard Supabase workflow
  * working with no toolchain, while this script stays the way to regenerate after the corpus or the
  * world changes:
  *
- *     deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
- *     npx tsx supabase/seeds/generate.ts
+ *     npm run db:seed:generate
  *
- * Node.js enforces no `--allow-*` flag; the deno form's grant is its whole reach: it reads the
- * checkout and `test_images/`, writes only `supabase/seeds/*.sql` and `supabase/seed-assets/`, and
- * opens no network connection.
+ * It reads the checkout and `test_images/`, writes only `supabase/seeds/*.sql` and
+ * `supabase/seed-assets/`, and opens no network connection.
  *
  * ## Identity: deterministic UUIDs, not random ones
  *

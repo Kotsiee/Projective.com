@@ -7,15 +7,15 @@ import { PromoteListingInputSchema } from "@projective/types/catalogue";
 import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBackendService.ts";
 
 /**
- * `/api/catalogue/promotion?id=svc-…|prd-…` — thin route over one listing's promoted placement, as
- * the signed-in seller (Decision #454).
+ * `/api/catalogue/promotion?id=svc-…|prd-…` — thin route over one listing's promotion, as the signed-in
+ * seller (Decisions #454, #770).
  *
  * `GET` reads what the Promote control shows ({@link CatalogueBackendService.promotion}). `POST`
- * `{ id, surface }` starts the seller's one plan-allocated 7-day flight
- * ({@link CatalogueBackendService.promote}): 403 for a 13–17 account, 402 without the plan, 409 with a
- * flight already live. `DELETE` stops the listing's live flight
- * ({@link CatalogueBackendService.stopPromotion}). Islands reach all three via the dumb
- * `CatalogueService`.
+ * `{ id, surface, funding, clicks?, priceMinor? }` starts a flight, or queues it until its niche has room
+ * ({@link CatalogueBackendService.promote}): 403 for a 13–17 account, 402 without a plan, a Standing or the
+ * money for it, 409 with the reason when one is already open, none is free yet or the price has changed.
+ * `DELETE` stops the listing's open flight ({@link CatalogueBackendService.stopPromotion}). Islands reach all
+ * three via the dumb `CatalogueService`.
  */
 function idOf(url: URL): string | null {
 	const id = url.searchParams.get("id");

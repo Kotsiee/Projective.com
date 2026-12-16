@@ -239,11 +239,10 @@ stored `project_stages.status` is the money doors' settlement record, which
 The rule, pure: `LANGUAGE sql`, `IMMUTABLE`, `search_path = ''`; owner only. A terminal settlement
 wins (`paid` → `completed`, `cancelled` → `cancelled`); else `p_disputed` → `disputed`; else the
 children's least-advanced meaningful state: `completed` when every child is `completed` or
-`cancelled` and at least one is `completed`, `in_progress` when any is `in_progress`, `in_review`
-or `reported_hidden`, then `claimed`, `ready` (`todo`), `backlog`, and `draft` (no child, or every
+`cancelled` and at least one is `completed`, `in_progress` when any is `in_progress` or
+`in_review`, then `claimed`, `ready` (`todo`), `backlog`, and `draft` (no child, or every
 child cancelled). `blocked` is true on an unsettled stage while a child that is neither `completed`
-nor `cancelled` is `reported_hidden` or flagged in `p_unfunded` (its `payment_status` is
-`needs_funding`). The reserved stored values (`submitted`, `approved`, `revisions`) are unsettled.
+nor `cancelled` is flagged in `p_unfunded` (its `payment_status` is `needs_funding`). The reserved stored values (`submitted`, `approved`, `revisions`) are unsettled.
 `p_children` and `p_unfunded` pair by position. Mirrored in TypeScript by
 `deriveStageDisplayStatus` (`packages/types/projects/stage-status.ts`; Decision #338, ruling P5 (e)):
 the truth table in `supabase/probes/stage_display_status.sql` runs through this function, and
@@ -618,15 +617,12 @@ escrow rows stay payer-side under `View escrows`. The board's funding lines
 
 ### `projects.fn_ticket_stage_price(p_required_stages jsonb, p_ticket_price bigint, p_stage projects.project_stages) → bigint`
 
-`00001120` §Intensity pricing (Decision #414). What one ticket costs in one stage — the one price rule
+`00001120` (Decisions #598, #769). What one ticket costs in one stage — the one price rule
 every money path reads (`fn_hold_ticket_escrow`, `fund_ticket`, `fn_stage_funding_need` and so
 `fund_stage` and the card intent, `get_stage_finance`, `get_ticket_finance`, `place_wallet_order`'s
-ticket lines, the auto-fund queue and drain). The rate is the stage's own `unit_price_cents`:
-every stage holds escrow at its own price, and a ticket carries no price of its own (Decision #338
-ruling P6; Decision #598), so `p_ticket_price` stays in the signature and is never read; a stage with `intensity_locked` costs that rate; otherwise the stage's
-`low_price_cents` / `high_price_cents` answer a Low / High ticket where set, and the rate ×
-`fn_intensity_price_multiplier` the rest, rounded. The intensity is the ticket's `required_stages`
-element for the stage (absent = `standard`, so every ticket written before it priced as it did).
+ticket lines, the auto-fund queue and drain). It is the stage's own `unit_price_cents`, the same for
+every ticket in the stage: a ticket carries no price of its own (Decision #338 ruling P6; Decision
+#598), so `p_required_stages` and `p_ticket_price` stay in the signature and are never read.
 `NULL` stage row → `NULL`; an unpriced stage → `NULL`, whatever the ticket says. Mirrors
 `stageCostCents` (`@projective/types/projects`), pinned to it by one truth table
 (`supabase/probes/stage_own_price.sql`, read by `stage-own-price.test.ts`). `IMMUTABLE`, `search_path = ''`; `EXECUTE` revoked from every role
@@ -681,60 +677,33 @@ ONE rule `fund_ticket`, `get_ticket_funding_quote`, `finance.fn_reserve_ticket_s
 the line before Pay. `plpgsql`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` revoked
 from `PUBLIC`, `anon`, `authenticated`.
 
-### `projects.fn_intensity_price_multiplier(p_intensity text) → numeric`
-
-`00001120` (Decision #414). The PRICE multiplier: `low` 0.75 · `standard` 1.00 · `high` 1.50
-(anything else 1.00) — never the $W_i$ scale (0.5 / 1 / 2). `IMMUTABLE`, `search_path = ''`;
-`EXECUTE` revoked from every role.
-
 ### `projects.get_ticket_timeline(p_ticket_id uuid) → TABLE (id uuid, action_type text, previous_stage_id uuid, new_stage_id uuid, previous_status text, new_status text, changes jsonb, created_at timestamptz, actor_id uuid, actor_name text, actor_avatar_file_id uuid)`
 
 `00001120` §2b. `projects.ticket_history` newest first with the actor's public name. `SECURITY
 DEFINER`, `search_path = public, projects, org, auth`; `EXECUTE`: `service_role` only — no client
 grant. Unknown ticket → `P0001`; then `has_project_access` → `42501` — the same scope as the _View ticket history_ policy.
 
-### `projects.get_workload_capacity(p_user_id uuid DEFAULT auth.uid(), p_project_id uuid DEFAULT NULL) → jsonb`
-
-`00001140` §4. The Workload Capacity Gauge: `{user_id, current, cap, ratio, ticket_count,
-project_current}` from live claimed / in-progress / in-review / reported-hidden intensity (a suspended
-ticket is still held — audit X4, DL W7). `STABLE`, `SECURITY DEFINER`,
-`search_path = public, projects, org, security, auth`; `EXECUTE`: `service_role` only — no client
-grant, and `00002510` revokes it from `PUBLIC`, `anon` and `authenticated` by name. Returns `NULL`
-for a `NULL` user. **No caller check**: `p_user_id` is caller-supplied, so it answers for any user.
-That is why no client role may call it; the gauge's client door is the self-reader below.
-
-### `projects.get_my_workload_capacity() → jsonb`
-
-`00001140` §4 (PROJECTS ST4, Decision #550). The Workload Capacity Gauge's one client door: takes no
-argument and returns `get_workload_capacity(auth.uid(), NULL)` plus `stages`, an array of
-`{stage_id, current}` with the caller's held $W_i$ in each stage (the same four statuses), so Claim
-can say before the click that a stage's `max_concurrent_intensity` would be passed. `project_current`
-is always `NULL`. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`:
-`authenticated` (not `anon`). Signed in with no subject, it returns `NULL`. Zod:
-`WorkloadCapacityRowSchema` (`@projective/types/projects`, checked by `workload.contract.test.ts`);
-read by `ProjectWorkloadService.mine` → `GET /api/projects/workload`. Probe:
-`supabase/probes/workload_capacity_self.sql`.
-
 ### `projects.get_claimable_ticket_ids(p_project_id uuid) → uuid[]`
 
 `00001140` §4 (O·WP6, audit L-06; Decision #338 P5 (e), Q14 option B). The tickets on the project the
 caller (`auth.uid()`) may claim now. The board read stamps it on each card as `BoardCard.claimable`
 (`live-board.ts` `fetchClaimableTickets`), so the board's Claim and the Overview's tickets to claim
-are the door's answer rather than a client re-check of the caps. It asks `claim_ticket`'s own
+are the door's answer rather than a client re-check. It asks `claim_ticket`'s own
 predicates: `has_project_access`, the routing (an open pull, or a manual stage's pin to the caller,
 Decision #547), `fn_holds_live_seat` on the ticket's stage, no live dispute (#549) and no Fair Exit
 window still settling (#594). It adds `fn_assert_ticket_assignable`'s Ready (`todo`, the claim pool
-PRODUCT_SPEC §The Claim-and-Commit Protocol names; Decision #744), unclaimed and described,
-`fn_stage_is_open` (#608, the gate trigger's own predicate), and both caps through
-`fn_ticket_capacity_verdict`, the verdict `check_ticket_capacity` returns. The person-wide gates
-the door words itself are not asked: age (#190),
+PRODUCT_SPEC §The Claim-and-Commit Protocol names; Decision #744), unclaimed and described, and
+`fn_stage_is_open` (#608, the gate trigger's own predicate). A stage where the caller has overdue,
+unsent work (`fn_has_overdue_on_stage`, Decision #769) gives up its open tickets until that work is
+sent; a ticket pinned to the caller stays. The person-wide gates the door words itself are not
+asked: age (#190),
 payout readiness (#196), the hold (#165) and the IP Transfer Deed. A claim those refuse is still
 offered and refused with its own reason. A personal project answers `'{}'`. `plpgsql` (its
 dispute and Fair Exit predicates come later in the chain, and a `sql` body is checked at creation),
 `STABLE`, `SECURITY DEFINER`, `search_path = ''`, and lock-free: PostgREST runs it read-only, and
 the claim asks everything again under its locks. `EXECUTE`: `authenticated` (not `anon`). Signed
 out, or without access, it answers `'{}'`. Probe: `supabase/probes/claimable_tickets.sql`, which
-checks it against `claim_ticket` across seat × Ready × cap, plus routing, a waiting stage and a
+checks it against `claim_ticket` across seat × Ready × overdue work, plus routing, a waiting stage and a
 read-only transaction.
 
 ---
@@ -946,7 +915,7 @@ and `stage_removability`.
 
 `00001130` (Decision #338 ruling P2 (b); PM-WP4b, Decision #605). Whether a ticket was ever claimed,
 funded or submitted against: `claimed_at` set, a `finance.escrows` row in any status, a
-`stage_submissions` row, a `ticket_workload_reports` row, a `ticket_history` row whose `new_status` is
+`stage_submissions` row, a `ticket_history` row whose `new_status` is
 `claimed`, `in_progress`, `in_review` or `completed` (a client's move between New and Ready does not
 count), or a `finance.basket_items`, `finance.order_lines` or `finance.inbound_payments` row naming it.
 Only a ticket without history is deleted; every other one archives. Stricter for a stage:
@@ -1155,36 +1124,34 @@ because the invoker batch calls it as the caller.
 
 ### The named ticket-status sets (`00001110`, O·WP5b; Decision #338, ruling P5 (e))
 
-Three `IMMUTABLE` `LANGUAGE sql` predicates over `public.ticket_status`, the one SQL list of each set.
+Two `IMMUTABLE` `LANGUAGE sql` predicates over `public.ticket_status`, the one SQL list of each set.
 `packages/types/projects/work-status.ts` and `board.ts` hold their TypeScript twins.
 
 - **`projects.fn_is_work_status(p_status public.ticket_status) → boolean`**: `claimed` ·
-  `in_progress` · `in_review` (`WORK_STATUSES`). Read by `fn_ticket_escrow_sync`'s work-start and
-  claim gates (Decisions #165, #466) and by `fn_ticket_insert_work_gate`.
+  `in_progress` · `in_review` (`WORK_STATUSES`), what a person has in hand. Read by
+  `fn_ticket_escrow_sync`'s work-start and claim gates (Decisions #165, #466), by
+  `fn_ticket_insert_work_gate` and by the routing load (`auto_assign_round_robin`,
+  `assign_parallel_stream`).
 - **`projects.fn_is_work_locked_status(p_status public.ticket_status) → boolean`**: `claimed` ·
   `in_progress`, somebody working the ticket right now (`WORK_LOCKED_STATUSES`, `ticketWorkLocked`).
   Read by `fn_assert_ticket_move` (the client's move waits for the hand-back, #94),
-  `fn_enforce_ticket_checkout_desc`, `fn_open_workload_report` and `file_workload_report` (#290).
-- **`projects.fn_is_held_status(p_status public.ticket_status) → boolean`**: in work plus
-  `reported_hidden` (`HELD_TICKET_STATUSES`), what a person holds. Every $W_i$ sum in `00001140`
-  reads it: `check_ticket_capacity`, `fn_sync_workload_intensity`, `get_workload_capacity`,
-  `get_my_workload_capacity`, `auto_assign_round_robin` and `assign_parallel_stream`.
+  `fn_enforce_ticket_checkout_desc` and `get_my_overdue_stage_ids`.
 
 A NULL status answers NULL, as the inline `IN (…)` lists they replaced did, so `NOT fn_is_…(OLD.status)`
 keeps its shape. They carry no `SET` clause on purpose: the planner inlines an `IMMUTABLE` SQL
-invoker without one, so `WHERE projects.fn_is_held_status(t.status)` is planned as the list itself and
+invoker without one, so `WHERE projects.fn_is_work_status(t.status)` is planned as the list itself and
 keeps any index on `tickets.status`. Every name in them is schema-qualified. `EXECUTE`:
-`authenticated`, `service_role` (INVOKER triggers and `file_workload_report` read them); not `anon`.
+`authenticated`, `service_role` (INVOKER triggers read them); not `anon`.
 
 Still listed inline, because they are other sets: the assignee's columns (`todo` · `claimed` ·
 `in_progress` · `in_review`, `ASSIGNEE_MOVE_STATUSES`) and the door-only statuses, which are PM-WP6's
 move matrix (probe `ticket_move_matrix.sql`); and the open-to-hand-out pair `backlog` · `todo` in
-`fn_assert_ticket_assignable` and the two routers. Outside `00001110` / `00001140` the three sets are
+`fn_assert_ticket_assignable` and the two routers. Outside `00001110` / `00001140` the two sets are
 still restated inline (`00001020`, `00001030`, `00001100`, `00001120`, `00001130`, `00001150`,
 `00001210`, `00001260`, `00001400`, `00003001`).
 
 Probe: [`supabase/probes/work_status_parity.sql`](../../../supabase/probes/work_status_parity.sql)
-holds the one truth table (every status × the three sets) and checks the predicates against it, their
+holds the one truth table (every status × the two sets) and checks the predicates against it, their
 NULL answer, the nesting work-locked ⊂ in work ⊂ held, that they inline, and who executes them.
 `packages/types/projects/work-status.parity.test.ts` reads the same rows and checks the TypeScript
 sets, so a status added to one side only fails one of the two.
@@ -1209,7 +1176,7 @@ statement that would change its status or stage the same way.
 | `p_clear_stage`     | only with `p_to_status = 'backlog'`, else `23514` "Only the New backlog takes a ticket out of its stage." Checked after the move authority below, it is open only to a ticket nobody has claimed or delivered against — no assignee, no `claimed_at`, no submission — else `23514` "Only a ticket nobody has claimed goes back to New." (the app's `ticketLeavesStage`, a `422`). Funding is no bar: a fully paid ticket stays paid in New and a per-stage one reads unpaid there |
 | → `claimed` / `in_progress` / `in_review` from outside work | an escrow must be held — the no-hold-no-work gate in `trg_ticket_escrow_sync` raises `PF402` (Decision #165) — and somebody must hold the ticket: a ticket with no assignee raises `PF402` "A freelancer starts this ticket by claiming it." (`reason: 'unclaimed'`, Decision #466; the app's `UNCLAIMED_WORK_MESSAGE`, a `422`). The claim is the way into work |
 | Another stage, on a claimed ticket | **additionally** `projects.can_review_project(project)` — refused `42501` by `trg_ticket_immutability_guard`, because the hold is priced from the current stage (Decision #291) |
-| Any move of a claimed ticket | `projects.fn_assert_ticket_move` (below, Decision #293): only its assignee or review authority; the assignee only between `todo` / `in_progress` / `in_review` (and out of `claimed`); review authority not while it is `claimed` / `in_progress` (#94); nobody into `claimed`, `cancelled` or `reported_hidden` |
+| Any move of a claimed ticket | `projects.fn_assert_ticket_move` (below, Decision #293): only its assignee or review authority; the assignee only between `todo` / `in_progress` / `in_review` (and out of `claimed`); review authority not while it is `claimed` / `in_progress` (#94); nobody into `claimed` or `cancelled` |
 | A stage the ticket does not list | `p_to_stage_id` other than the stage it sits in must appear in its `required_stages`, else `23514` "This ticket doesn't include this stage." (Decision #428; the app's `ticketIncludesStage` / `STAGE_NOT_INCLUDED_MESSAGE`, a `422`). A ticket listing none goes anywhere. Asked AFTER the write so every authority refusal above — the function's and the ticket guards' — answers first; the refusal rolls the write back |
 
 ⚠️ **`status` is a money-moving column.** `trg_ticket_escrow_sync` releases escrow on entering
@@ -1248,11 +1215,10 @@ never sees, and by `fn_ticket_immutability_guard` for a statement PostgREST runs
 
 | Caller | Allowed | Refusal |
 | :----- | :------ | :------ |
-| Anyone gated, first (PM-WP5a, DL §3 W6) | no move **out of** `reported_hidden`, to another column or stage, for the assignee and review authority alike: a suspended ticket leaves Hidden when the client answers its report (`answer_workload_report`), when the report lapses or is dismissed, or when the client settles it through a money door, and each closes the report | "Answer the workload report (raise its W_i) or settle the ticket." |
 | A ticket nobody has claimed (`p_assignee_id` NULL) | review authority (`can_review_project`) or a delegated ticket manager (`is_ticket_manager`) moves it anywhere, and only review authority into `completed`; entering work still takes a claim (the `PF402` gate) | "Only the client moves a ticket nobody has claimed yet." · "Only the client confirms a ticket Done." |
 | Neither the assignee nor the client side that manages the project (another freelancer, a business member without `manage_projects`, a ticket manager) | nothing | "Only the client's project managers or the freelancer working this ticket may move it." |
 | Anyone but the client side, on a claimed ticket | no stage change: the stage is part of its terms (#291, #596 (a)) | "Only the client's project managers move a claimed ticket to another stage." |
-| Anyone gated | never **into** `claimed`, `cancelled` or `reported_hidden`. A claim enters `claimed`, the stage's cancellation (`cancel_stage_fair_exit`) enters `cancelled` and a workload report enters `reported_hidden`. | "A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move." |
+| Anyone gated | never **into** `claimed` or `cancelled`. A claim enters `claimed`, and the stage's cancellation (`cancel_stage_fair_exit`) enters `cancelled`. | "A ticket enters that state by a claim or its stage's cancellation, never by a move." |
 | The assignee | from `todo` / `claimed` / `in_progress` / `in_review` to `todo` / `in_progress` / `in_review`. A stage change is then the stage rule's to refuse (#291). | "You move your ticket between To do, In progress and In review; any other move is the client's." |
 | The client side that manages the project (`fn_business_actor_can(…, 'manage_projects')`: the owner or client person, or a member of the paying business holding `manage_projects`) | any move except from `claimed` / `in_progress`: status or stage (#94) | "A freelancer is working this ticket — it can be moved once the work is handed back." |
 
@@ -1263,12 +1229,10 @@ against the earlier definitions: the client moved a ticket handed back for revie
 sweep refunded the whole 800,000 hold to the client, so the freelancer was paid nothing for delivered work.
 
 Not gated: an unchanged status and stage, one person on both sides (the assignee who also holds
-`manage_projects`) except out of Hidden, `security.is_admin()`, a `NULL` `auth.uid()`. The Hidden
-refusal runs before the payee and client-side rules. The whole rule is status × stage × role: its truth
-table is `supabase/probes/ticket_move_matrix.sql` (1,536 cells), which `ticketMoveAllowed`
-(`packages/types/projects/board.ts`) is held to by `board.matrix.test.ts`, and the board stamps each
-card's `canMove` / `moveTargets` from it (PM-WP6). A move used to lift the suspension and leave the report
-open. The reporting assignee is also refused by the suspension guard (#290).
+`manage_projects`), `security.is_admin()`, a `NULL` `auth.uid()`. The whole rule is status × stage ×
+role: its truth table is `supabase/probes/ticket_move_matrix.sql` (1,176 cells), which
+`ticketMoveAllowed` (`packages/types/projects/board.ts`) is held to by `board.matrix.test.ts`, and the
+board stamps each card's `canMove` / `moveTargets` from it (PM-WP6).
 `SECURITY INVOKER`, `STABLE`, `search_path = public, projects, security, auth`; `EXECUTE`:
 `authenticated`, because the INVOKER trigger calls it as that role. It writes nothing. Regression
 probes: `supabase/probes/ticket_move_authority.sql`, `ticket_move_matrix.sql`.
@@ -1345,7 +1309,7 @@ against them; `supabase/probes/function_grants.sql` is the regression check.
 an unclaimed card into In Progress both land here — never on `move_ticket`, which sets no assignee and
 so always meets `PF402` from the escrow sync. `claimRefusal` words each refusal: `NULL` → 402
 `needs_funding`; `PK403 payout_not_ready` → 403 with the payout gate's `details` (fix link for
-`self`); `PM403` → the age gate's 403; a cap breach → 409 `over_capacity` in the database's own
+`self`); `PM403` → the age gate's 403; overdue work on the stage → 409 `overdue_work` in the database's own
 sentence; a lost race → 409 `already_claimed`; no description → 422; not `open_pull` → 422; no seat
 → 403 `not_permitted` in the database's sentence; a ticket not open to claim → `refusalFrom`'s answer.
 `supabase/probes/claim_seat_and_price_lock.sql` is the regression check for the seat and status rules.
@@ -1358,7 +1322,7 @@ sentence; a lost race → 409 `already_claimed`; no description → 422; not `op
 `org.team_members` member of. A released, completed or unfunded seat is not one; a `NULL` stage or
 user is `false`. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; no caller check
 (called by the two definer doors). Regression probes: `claim_seat_and_price_lock.sql`,
-`seat_lock_and_capacity.sql`.
+`seat_lock_and_pins.sql`.
 
 **Ticket triggers** (`00001110`, bound in `00001850`). The settlement guard is under
 [Escrow settlement doors](#escrow-settlement-doors). The rest below are all `FOR EACH ROW` on
@@ -1398,15 +1362,15 @@ what the freelancer agreed to deliver is not the client's.
 
 | Rule | Who it binds | Refusal |
 | :--- | :----------- | :------ |
-| Once `OLD.current_assignee_id` is set, `title`, `description`, `text_description`, `unit_price_cents`, `required_stages` and `workload_intensity` do not change | Every signed-in caller, **the assignee included** | Client side `P0001` "…its content is locked to the client."; the assignee `42501` "You claimed this ticket on its client's terms…" |
+| Once `OLD.current_assignee_id` is set, `title`, `description`, `text_description`, `unit_price_cents` and `required_stages` do not change | Every signed-in caller, **the assignee included** | Client side `P0001` "…its content is locked to the client."; the assignee `42501` "You claimed this ticket on its client's terms…" |
 | Once claimed, `current_stage_id` moves only with `projects.can_review_project` | The assignee, and another freelancer on the project, on every path — `move_ticket` included | `42501` "Only the client moves a claimed ticket to another stage." |
 | A claimed ticket's `status` / `current_stage_id` move by `projects.fn_assert_ticket_move` (under [Tickets](#tickets), Decision #293). A change of assignee is not a move. | A statement run as `anon` / `authenticated`. `move_ticket` applies the same rule itself. | `42501`, the predicate's sentences |
 | A statement never names or moves an `estimated_delivery_at` (PM-WP5b, Decision #597 (B)): only `claim_ticket` writes it, at the claim; it is cleared only with its holder | A statement run as `anon` / `authenticated` | `42501` "A ticket's expected delivery date is its freelancer's, given when they claim it; it can't be written here." |
 | A statement never names or moves a `pinned_assignee_id` (Decision #547); it may clear one, and a ticket that leaves its stage, by any path, is unpinned before the other rules run | A statement run as `anon` / `authenticated` (the clearing: every path) | `42501` "A ticket is assigned to a freelancer through the board, not written to somebody directly." |
-| A statement never names or swaps a `current_assignee_id` — an `INSERT` with one, or an `UPDATE` that sets or changes it; clearing it (the owner's removal) stays a direct statement. Work is handed out only through `fn_assign_ticket_core`'s doors, which ask for the seat, the caps, the age and payout gates and the routing mode; a swap would also leave the held escrow bound to the previous payee (Decision #338 (i)) | A statement run as `anon` / `authenticated` | `42501` "A ticket is claimed or assigned through the board, not written to somebody directly." |
+| A statement never names or swaps a `current_assignee_id` — an `INSERT` with one, or an `UPDATE` that sets or changes it; clearing it (the owner's removal) stays a direct statement. Work is handed out only through `fn_assign_ticket_core`'s doors, which ask for the seat, the overdue pause, the age and payout gates and the routing mode; a swap would also leave the held escrow bound to the previous payee (Decision #338 (i)) | A statement run as `anon` / `authenticated` | `42501` "A ticket is claimed or assigned through the board, not written to somebody directly." |
 | An `INSERT` that names a `current_assignee_id` needs `projects.can_review_project` (the definer doors' backstop; a direct statement already met the row above) | Every signed-in caller | `42501` "A ticket is written by its client; a freelancer claims it." |
 | `payment_status` and `total_amount_paid` do not change; an `INSERT` starts them `unpaid` / `0` | A statement run as `anon` / `authenticated` | `42501` |
-| A ticket manager's statement changes only the composer's columns (`title`, `description`, `text_description`, `current_stage_id`, `owner_user_id`, `priority`, `workload_intensity`, `required_stages`, `tasks`, `due_date`, `unit_price_cents`, `sort_order`); its `INSERT` starts unclaimed in `backlog` | A statement run as `anon` / `authenticated` by neither the owner nor the ticket's assignee — admitted only by the _Ticket managers_ policies (Decision #294) | `42501` "You may edit a ticket's content for the client, not its assignee, status or payment." / "A ticket you write for the client starts unclaimed in the backlog…" |
+| A ticket manager's statement changes only the composer's columns (`title`, `description`, `text_description`, `current_stage_id`, `owner_user_id`, `priority`, `required_stages`, `tasks`, `due_date`, `unit_price_cents`, `sort_order`); its `INSERT` starts unclaimed in `backlog` | A statement run as `anon` / `authenticated` by neither the owner nor the ticket's assignee — admitted only by the _Ticket managers_ policies (Decision #294) | `42501` "You may edit a ticket's content for the client, not its assignee, status or payment." / "A ticket you write for the client starts unclaimed in the backlog…" |
 
 Why each is money: `finance.fn_hold_ticket_escrow` holds `COALESCE(unit_price_cents, current
 stage's price)`, and approving a stage holds the next required one at once (the Chain Reaction,
@@ -1432,15 +1396,11 @@ writes it only as a project manager the business client explicitly let manage ti
 Such a manager acts for the client and is bound like the client: once a ticket is claimed its terms
 are frozen (`P0001`) and its stage moves only with review authority. On an unclaimed ticket they
 change the composer's columns and nothing else — an assignee is a hire, a status a move, the claim
-and workload-report markers and the payment bookkeeping a settlement, each with its own door — and
+marker and the payment bookkeeping a settlement, each with its own door — and
 they delete nothing (no policy admits it). A manager who is also a ticket's assignee is held to that
 ticket as its payee. Regression probe: `supabase/probes/ticket_managers.sql`.
 
-The workload-report window turns the `workload_intensity` rule round (Decision #290): while
-`OLD.status = 'reported_hidden'` the assignee can change neither `status` nor `workload_intensity`
-(`42501`, checked before the admin exemption), and the client may **raise** `workload_intensity` —
-the answer to the report (`fn_adjust_workload_report`). Regression probe:
-`supabase/probes/ticket_terms_payee_lock.sql`. `search_path = public, projects, security, auth`.
+Regression probe: `supabase/probes/ticket_terms_payee_lock.sql`. `search_path = public, projects, security, auth`.
 
 ### `projects.fn_guard_ticket_route() → trigger`
 
@@ -1504,11 +1464,10 @@ own code: `PF402` "A freelancer starts this ticket by claiming it." (`DETAIL` `{
 a migration, a seed and a definer door included): a ticket that has to be in work is inserted out of
 work and moved in by UPDATE, so the existing gates run (`supabase/seeds/07_finance.sql` moves the
 seed's in-work tickets that way, after their escrows). A personal project carries no money (Decision
-#192) and is passed, as the UPDATE gates pass it. **Nor is a ticket born finished or suspended**
-(Decision #574, ruling (d)): `completed` is reached through the client's approval and `reported_hidden`
-through a workload report, so a row written straight into either is refused `42501` ("A ticket is
-completed by its client's approval and suspended by a workload report, never written that way.", the
-code `fn_assert_ticket_move` gives a move into a door-owned state), on the same terms: every role,
+#192) and is passed, as the UPDATE gates pass it. **Nor is a ticket born finished**
+(Decision #574, ruling (d)): `completed` is reached through the client's approval, so a row written
+straight into it is refused `42501` ("A ticket is completed by its client's approval, never written
+that way.", the code `fn_assert_ticket_move` gives a move into a door-owned state), on the same terms: every role,
 personal projects passed; the seed writes its completed tickets To do and completes them by UPDATE
 after their escrows. `cancelled` is not gated. Named to sort after `trg_ticket_immutability_guard`,
 so a client statement that names an assignee is still refused there first (`42501`). `SECURITY
@@ -1548,7 +1507,7 @@ it, and one trigger keeps the ticket's count. None of it touches escrow, stage s
 
 | Function | Kind | Behaviour |
 | :------- | :--- | :-------- |
-| `projects.fn_can_read_ticket_files(p_ticket_id uuid) → boolean` | sql, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated` | Whether `auth.uid()` is a party to the ticket: its assignee, the project's owner or client, review authority (`can_review_project`), or anyone with `has_project_access` while the ticket is not suspended in a workload-report window (`reported_hidden` with `hidden_until` ahead). The SELECT policy on `ticket_attachments` and the ticket arm of `files.fn_can_read` both call it, so a reader who sees a link can open its file. **No public-listing arm**: a stranger may read a public listing's tickets, never their files. |
+| `projects.fn_can_read_ticket_files(p_ticket_id uuid) → boolean` | sql, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated` | Whether `auth.uid()` is a party to the ticket: its assignee, the project's owner or client, review authority (`can_review_project`), or anyone with `has_project_access`. The SELECT policy on `ticket_attachments` and the ticket arm of `files.fn_can_read` both call it, so a reader who sees a link can open its file. **No public-listing arm**: a stranger may read a public listing's tickets, never their files. |
 | `projects.fn_ticket_attachment_count() → trigger` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; no client `EXECUTE` | `trg_ticket_attachment_count`, AFTER INSERT OR DELETE on `ticket_attachments`: recounts `tickets.attachment_count` from the rows (`LEAST(count, 32767)`), so a cascade from a purged file never leaves it drifting. |
 | `projects.change_ticket_attachments(p_ticket_id uuid, p_attach uuid[] DEFAULT '{}', p_detach uuid[] DEFAULT '{}') → integer` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated`; a write-batch `rpc` op | The client side attaches and detaches reference files, saved with the ticket (the board's commit sends the diff, `ticketAttachmentChange`). An empty change is a no-op that checks nothing. Otherwise: `28000` signed out; `no_data_found` for a ticket that does not exist; `42501` DETAIL `ticket_files` unless the caller has review authority or is a ticket manager (`is_ticket_manager`) — a freelancer's files go through Submissions; `55000` DETAIL `ticket_files` on an archived ticket or project. Each file to attach must exist, be readable by the caller (`files.fn_can_read`), not deleted, and `uploaded`: else `23514` with a jsonb DETAIL `{code: file_unknown \| file_unsettled, …}`. More than 50 files after the change is `23514`. Detaching deletes the link only. Writes `attachment_added` / `attachment_removed` history rows (`{count, file_ids}`) for what actually changed; returns the ticket's new file count. Not locked by a claim: Decision #291 freezes the ticket's terms, not its reference files. |
 | `projects.copy_deliverables_to_source(p_submission_id uuid) → integer` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated` | The client's explicit copy-back. `28000` signed out; `42501` DETAIL `copy_back` unless the caller reviews the submission's project; `23514` unless the submission is `accepted`; `23514` if the project has no `source_ticket_id` ("not spun off from a ticket"); `42501` unless the caller also reviews the pipeline; `55000` if the ticket or pipeline is archived; `23514` past 50 files. Links each of the submission's files to the source ticket as `origin = 'deliverable'` with `source_submission_id`, `added_by` = the caller, skipping files already there. One `deliverables_copied` history row (`{project_id, submission_id, count}`) when anything was copied; returns the number newly copied (0 on a second press, with no history row). Never called by the approval: approving a stage copies nothing, and copying releases nothing. |
@@ -1622,6 +1581,21 @@ ticket and the SQLSTATE); the run goes on. Returns how many tickets it released;
 `search_path = public, projects, finance, security, org, auth`. Probes:
 `supabase/probes/claim_ttl_sweep.sql`, `claim_ttl_sweep_race.sql` (committing).
 
+**The work clock (Decision #767; `00001130`, internal).** What the Reliability Index reads to date a
+delivery; no money door reads it, and Fair Exit's floor keeps `projects.fn_stage_deadline`. Every day is a
+whole UTC day. Probe: `supabase/probes/reliability_lateness.sql`.
+
+- `projects.fn_ticket_stage_due_on(p_ticket_id uuid, p_stage_id uuid) → date`: the stage's own `due_at` on
+  the ticket's route, else the ticket's `due_date`, else `projects.fn_stage_deadline`.
+- `projects.fn_project_paused_days(p_project_id uuid, p_from timestamptz, p_to timestamptz) → integer`: the
+  days the project was on hold in between, from `project_status_history`.
+- `projects.fn_stage_work_clock(p_ticket_id uuid, p_stage_id uuid, p_from timestamptz, p_until timestamptz) →
+  (started_at, sent_at, due_on, days_promised)`: the later of the claim and the ticket's arrival on the
+  stage; the first submission sent on it (a draft is none); the due day moved by the days on hold, NULL
+  when it had already passed at the start; the days from start to due day.
+- `projects.fn_ticket_overdue(p_ticket_id uuid) → boolean`: held work, nothing sent, its due day ended. False
+  while the project is not active, the stage has not opened, or a dispute is open.
+
 **Fair Exit — the floor, the quote, the previews, the doors and the contest window (Decisions #198,
 #594; PM-WP4a).** A client who ends work early pays at least what it has earned (Decision #338, ruling
 P1). `projects.fn_fair_exit_floor(p_ticket_id uuid, p_stage_id uuid) → TABLE (floor_tier integer, basis
@@ -1660,7 +1634,7 @@ then the tickets holding escrow on it in id order, skips a ticket a live window 
 `projects.fn_fair_exit_open_ticket(p_ticket_id, p_stage_id, p_tier, p_kind) → jsonb` (internal): a prepaid
 escrow nobody claimed is refunded whole at once (`finance.fn_refund_ticket_escrow`); otherwise each held
 escrow of the ticket gets one `projects.fair_exit_windows` row (`tier` = GREATEST(the pick, the floor),
-`ends_at` = now + `fair_exit_contest_hours`, 48) and STAYS held, an open dispute refusing it (`PD409`). The
+`ends_at` = now + `fair_exit_contest_hours`, 48; `past_due` from `projects.fn_ticket_overdue`, #767) and STAYS held, an open dispute refusing it (`PD409`). The
 stage then lands `cancelled`, every ticket still standing on it `cancelled` (a `ticket_history` row with
 `reason fair_exit`, `tier`, `settle_tier`, `exit_kind`), and a paid round `awaiting_payment` moot; each
 payee is told the tier THEIR ticket settles at and when its window closes (`stage_cancelled`), the owner
@@ -1740,15 +1714,13 @@ Chain Reaction exactly as a reviewer's Accept does.
 **The next stage, and who carries on there (Decision #593; PM §0.5 #9).** The next stage is the next
 **live** stage of the ticket's own project on its route (`required_stages` by `order`), so a stage
 archived since, or one a route planted before `trg_ticket_route_guard` named in another project, is
-passed over. The same freelancer carries on there only when they could claim it there: a live seat on
-that stage (`fn_holds_live_seat`), and room for the ticket's $W_i$ under their global cap
-(`check_ticket_capacity`'s verdict, which also takes its per-user lock) and that stage's
-`max_concurrent_intensity`, summed over the same held statuses. Both are judged **before** the ticket
-moves, so a prepaid stage is never bound to someone who cannot work it. When either fails, the ticket
-enters the next stage **unassigned, in Ready** (`todo`), open to claim: with the Chain Reaction on its
+passed over. The same freelancer carries on there only with a live seat on that stage
+(`fn_holds_live_seat`); overdue work there does not stop it, because the ticket is already theirs. The
+seat is judged **before** the ticket moves, so a prepaid stage is never bound to someone who cannot
+work it. Without one, the ticket enters the next stage **unassigned, in Ready** (`todo`), open to claim: with the Chain Reaction on its
 escrow is held as a prepayment for whoever claims it (Decision #197, `payee_id` NULL), or it is Needs
 funding; off, it waits unfunded (`unpaid`). The history row keeps its outcome name and carries
-`changes.unassigned` (`no_seat` · `capacity`) and `changes.previous_assignee_id`; the freelancer and
+`changes.unassigned` (`no_seat`) and `changes.previous_assignee_id`; the freelancer and
 the client are told (`ticket.chain_unassigned`), and nobody is told `ticket.awaiting_funding`. A
 personal project (its owner's alone, no money) is not asked. Probe: `stage_dependency_guard.sql` §F.
 
@@ -1923,50 +1895,31 @@ the NDA and their own clearing rows, never an invoice, an escrow list, a receipt
 
 Probe: [`supabase/probes/audit_packs.sql`](../../../supabase/probes/audit_packs.sql).
 
-## Assignment routing & workload (`00001140`)
+## Assignment routing (`00001140`)
 
-How a freelancer comes to hold a ticket, the concurrency caps that bound it, and the workload-report
-loop. Every function here is `SECURITY DEFINER` except `file_workload_report`; each entry names its
-`EXECUTE` holders (`fn_release_expired_claims` is under
+How a freelancer comes to hold a ticket, and the one thing that pauses it. Every function here is
+`SECURITY DEFINER`; each entry names its `EXECUTE` holders (`fn_release_expired_claims` is under
 [Escrow settlement doors](#escrow-settlement-doors)).
 
-### `projects.fn_ticket_capacity_verdict(p_ticket_id uuid, p_user_id uuid) → jsonb`
+**Nothing caps how much work a person holds (Decision #769).** Somebody with overdue, unsent work on a
+stage cannot take more from that stage's open pool until it is sent; their work on every other stage is
+untouched. Probe: `supabase/probes/overdue_claim_pause.sql`.
 
-`00001140` §4 (O·WP6). The cap arithmetic behind both the claim and the board, in one place: the
-verdict `check_ticket_capacity` documents below, read under the caller's snapshot and locking
-nothing. `NULL` for an unknown ticket. `check_ticket_capacity` takes its locks and then returns
-this. `get_claimable_ticket_ids` asks it per candidate without them. Its refusal sentences are the
-ones `claimCapacityVerdict` repeats (`workload.contract.test.ts`). `STABLE`, `SECURITY DEFINER`,
-`search_path = ''`; `EXECUTE`: `service_role` only, revoked from `PUBLIC`, `anon` and
-`authenticated` by name in `00002510`. **No caller check**: it answers for any user it is handed.
+### `projects.fn_has_overdue_on_stage(p_user_id uuid, p_stage_id uuid) → boolean`
 
-### `projects.check_ticket_capacity(p_ticket_id uuid, p_user_id uuid) → jsonb`
+`00001130` (Decision #769). Whether `p_user_id` holds a `claimed` / `in_progress` ticket on the stage
+that `fn_ticket_overdue` calls overdue: nothing sent and the due day ended, on an active project and an
+open stage, with no dispute open, so a wait that is not theirs never pauses them. Read by the claim
+(`fn_assign_ticket_core`), the board's claimable list (`get_claimable_ticket_ids`) and the automatic
+routing. `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: no client grant, because it
+answers for any person.
 
-`00001140` §4. The concurrency-cap verdict `{allowed, scope, reason, ticket_intensity,
-global_current, global_projected, global_cap, stage_current, stage_projected, stage_cap}`: the user's
-held (claimed / in-progress / in-review / reported-hidden) intensity excluding this ticket, plus this
-ticket's, against `org.freelancer_profiles.max_workload_intensity` (default `security.platform_params
-.global_workload_cap_default`, else `10`) and the stage's `max_concurrent_intensity`. A breach of the
-first reports `scope: 'global'`, of the second `scope: 'stage'` (was `'project'`). Unknown ticket →
-`P0001`.
+### `projects.get_my_overdue_stage_ids(p_project_id uuid) → uuid[]`
 
-**`reported_hidden` counts (audit X4, DL W7).** A suspended ticket is still the reporter's — payee,
-escrow and all — so leaving it out let a freelancer free their own capacity by filing a workload
-report and claim more during the window. Every $W_i$ sum in `00001140` reads the same predicate,
-`projects.fn_is_held_status` (O·WP5b): the profile counter (`fn_sync_workload_intensity`), the gauge
-(`get_workload_capacity`), the routing load (`auto_assign_round_robin` / `assign_parallel_stream`).
-The workspace and team roster sums (`00001020`), the business view (`00003001`) and the team search
-row (`00001400`) still list the same four statuses inline.
-
-**Serialised per user.** `VOLATILE` (was `STABLE`): it takes `pg_advisory_xact_lock` on
-`'projects.check_ticket_capacity:' || p_user_id` before summing, then locks the user's other held
-tickets `FOR UPDATE`, so two claims by one person on different tickets cannot both read the same
-pre-claim sum and together break the cap — the second waits for the first to commit and sums the
-ticket it took. The advisory lock covers a user who holds nothing yet, which a row lock alone could
-not. After the locks it returns `fn_ticket_capacity_verdict` (O·WP6), a new statement and so a fresh
-snapshot. The sums and sentences live there, shared with the board's claimable read.
-`search_path = ''`; `EXECUTE`: `service_role` only — no client grant. **No caller check** — moot for clients, because no client role holds
-`EXECUTE`; a caller can evaluate any user against any ticket.
+`00001140` (Decision #769). The project's stages where the caller (`auth.uid()`) has overdue, unsent
+work, so the board can say why a ticket there cannot be claimed. Only ever the caller's own work, by the
+same rule as `fn_has_overdue_on_stage`. Nothing overdue, or no subject, answers `'{}'`. `STABLE`,
+`SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: `authenticated` (not `anon`).
 
 ### The earning gate on the staffing doors (Decision #196)
 
@@ -1980,7 +1933,7 @@ escrow's payee is then the team, cleared when it was seated), else `fn_freelance
 `auto_assign_round_robin` and `assign_parallel_stream` use the same predicate to SKIP an unready
 roster member rather than fail the run. The predicate has no client grant.
 
-### `projects.fn_assign_ticket_core(p_ticket_id uuid, p_assignee_id uuid, p_enforce_capacity boolean DEFAULT true) → uuid`
+### `projects.fn_assign_ticket_core(p_ticket_id uuid, p_assignee_id uuid, p_pause_for_overdue boolean DEFAULT true) → uuid`
 
 **Age gate:** an assignee under 18 is refused `PM403` (`org.fn_assert_adult`, Decision #190), so no self-claim, manual
 pin or routed assignment seats a minor on paid work.
@@ -1992,7 +1945,8 @@ which the pin asks too (Decision #547): it locks the ticket `FOR UPDATE`; refuse
 (`check_violation`, "This ticket is not open to claim.") one whose `status` is not `todo` — only
 Ready work is handed out (Decision #744): not New, where a removal or a claim that lapsed unfunded
 returns a ticket unfunded, and from which funding promotes it to Ready; when
-`p_enforce_capacity`, refuses a failed `check_ticket_capacity` verdict with `check_violation`; sets
+`p_pause_for_overdue`, refuses `check_violation` "You have overdue work on this stage. Send it before
+you claim another ticket here." while `fn_has_overdue_on_stage` is true; sets
 `current_assignee_id`, `claimed_at`, `status = 'claimed'` and clears `pinned_assignee_id` (a claim
 consumes a pin, Decision #547; the trigger holds the escrow) and returns the
 held escrow's id. **No hold, no work (Decision #165):** the assignment runs in a subtransaction; when the
@@ -2005,8 +1959,9 @@ argument.
 primitive (`claim_ticket`, `assign_ticket_manual`, `auto_assign_round_robin`, `assign_parallel_stream`
 call it after their own checks, and the policies file names it as a `ticket_history` writer); called
 directly it takes any ticket and any assignee — on **any** stage, bypassing `claim_ticket`'s
-`open_pull` test too — and `p_enforce_capacity = false` skips the cap. The claim holds the client's
-escrow.
+`open_pull` test too — and `p_pause_for_overdue = false` skips the overdue pause: the claim passes it
+for a ticket the client pinned to the caller, and the two routers for a member they have already
+checked. The claim holds the client's escrow.
 
 ### `projects.fn_mark_needs_funding(p_ticket_id uuid, p_detail jsonb) → void`
 
@@ -2030,17 +1985,16 @@ raises `22P02` from the enum cast. Sets `project_stages.assignment_mode`; leavin
 ### `projects.assign_ticket_manual(p_ticket_id uuid, p_assignee_id uuid) → void`
 
 `00001140` §6, manual mode (Decision #547, option B): review authority PINS a Ready ticket to a
-freelancer, who then accepts it by claiming it or declines. The pin binds nothing: no escrow, no claim
-window, no $W_i$. Unknown ticket → `P0001`; guard `can_review_project(ticket's project)` → `42501`;
+freelancer, who then accepts it by claiming it or declines. The pin binds nothing: no escrow and no claim
+window. Unknown ticket → `P0001`; guard `can_review_project(ticket's project)` → `42501`;
 `fn_assert_business_actor(…, 'hire')`; the ticket's stage not `manual` → `check_violation` "Only a
 ticket on a stage set to manual assignment can be assigned to someone."; the assignee holds no live
 seat on the stage ([`fn_holds_live_seat`](#projectsfn_holds_live_seatp_stage_id-uuid-p_user_id-uuid--boolean))
 → `check_violation` "That person is not hired on this ticket's stage, so it cannot be assigned to
 them." (skipped on a personal project); then
 [`fn_assert_ticket_assignable`](#projectsfn_assert_ticket_assignablep_ticket_id-uuid-p_assignee_id-uuid--void)
-(Ready, unclaimed, described, adult, payable) and `check_ticket_capacity`, refused `check_violation`
-in the client's words ("This ticket (intensity …) would put them at … against their stage|global cap
-of …"). Sets `tickets.pinned_assignee_id` (a later pin moves it) and tells the assignee
+(Ready, unclaimed, described, adult, payable). Overdue work does not refuse a pin: the client chose the
+person. Sets `tickets.pinned_assignee_id` (a later pin moves it) and tells the assignee
 (`ticket.assigned`, a `?tkv=` link). `search_path = ''`; `EXECUTE`: `authenticated`.
 
 ### `projects.decline_ticket_pin(p_ticket_id uuid) → void`
@@ -2057,14 +2011,16 @@ client person (`ticket.pin_declined`). `search_path = ''`; `EXECUTE`: `authentic
 held → "Ticket has already been claimed."; not Ready (`todo`, Decision #744) → `check_violation`
 "This ticket is not open to claim."; no description → `P0001`; off a personal project, `org.fn_assert_adult` and
 the payout gate (`fn_ticket_assignee_payout_ready`, else `finance.fn_assert_payout_ready`).
-Capacity is each caller's. `search_path = ''`; no client grant.
+The overdue pause is the core's alone. `search_path = ''`; no client grant.
 
 ### `projects.auto_assign_round_robin(p_stage_id uuid) → jsonb`
 
 `00001140` §6. Assigns the stage's next ready ticket (unassigned, Ready (`todo`), described; by
 `sort_order` then `created_at`, `needs_funding` tickets last so an unfunded one doesn't stall the queue)
-to the `get_project_roster` member with the lowest live intensity who passes `check_ticket_capacity`.
-Returns `{assigned, ticket_id, assignee_id}`, `{assigned: false, reason}`, or — when the hold was refused
+to the `get_project_roster` member holding the fewest tickets in work (`fn_is_work_status`) who is
+payout-ready and has no overdue work on the stage (`fn_has_overdue_on_stage`, Decision #769).
+Returns `{assigned, ticket_id, assignee_id}`, `{assigned: false, reason}` ("No payout-ready roster
+member is free of overdue work on this stage." when nobody qualifies), or — when the hold was refused
 — `{assigned: false, ticket_id, needs_funding: true, reason}`. Unknown stage → `P0001`; guard `can_review_project` → `42501`. Because it reads the roster
 through `get_project_roster`, a caller must **also** pass `has_project_access` — a client-business
 member who is not the business's owner passes the first check and is refused (`42501`) by the second.
@@ -2072,165 +2028,11 @@ member who is not the business's owner passes the first check and is refused (`4
 
 ### `projects.assign_parallel_stream(p_stage_id uuid) → integer`
 
-`00001140` §6. Fans every ready ticket in the stage across the roster, each to the lowest-loaded
-member with capacity; tickets nobody can take stay in the pool, as does a ticket whose hold is refused
+`00001140` §6. Fans every ready ticket in the stage across the roster, each to the payout-ready member
+holding the fewest tickets in work with nothing overdue on the stage; tickets nobody can take stay in the pool, as does a ticket whose hold is refused
 (now `needs_funding` — no other member would change that). Returns the count assigned. Same
 guards as `auto_assign_round_robin` (`can_review_project`, then `get_project_roster`'s
 `has_project_access`). `EXECUTE`: `service_role` only — no client grant.
-
-### `projects.fn_sync_workload_intensity() → trigger`
-
-`trg_sync_workload_intensity` — `AFTER INSERT OR DELETE OR UPDATE OF current_assignee_id, status,
-workload_intensity ON projects.tickets` (`00001850`). Recomputes
-`org.freelancer_profiles.current_workload_intensity` (rounded sum over `claimed` / `in_progress` /
-`in_review` / `reported_hidden` tickets) for the old and new assignee,
-then re-sums the search row of every team either holder is an active member of
-(`search.fn_refresh_team_workload`, Decision #235 — [search/Functions.md](../search/Functions.md)).
-`search_path = public, projects, org`; `EXECUTE` moot (a trigger).
-
-### `projects.file_workload_report(p_ticket_id uuid, p_reason text, p_reported_intensity numeric DEFAULT NULL) → uuid`
-
-`00001140` §8. **`SECURITY INVOKER`** (`search_path = ''`): the freelancer's report (PRODUCT_SPEC
-§Dispute Mechanism: Workload Intensity Reporting 1; PM-WP5a, DL §3 W1). Inserts a
-`ticket_workload_reports` row with `reporter_user_id = auth.uid()`, the ticket's current W_i as
-`claimed_intensity` and the trimmed reason, so the authority is the _File workload report_ policy
-(reporter is self **and** the ticket's current assignee). Each refusal is worded first: signed out or
-not the assignee → `42501`; a blank reason or one over 2,000 characters, or a suggested W_i not above
-the current one or past `99.99` → `22023`; an open report already on the ticket, or a ticket not
-under way (`claimed` / `in_progress`) → `55000`. The insert fires `trg_open_workload_report`.
-`EXECUTE`: `authenticated` (`00002510`, named; not `anon`). Probe:
-`supabase/probes/workload_report_lifecycle.sql` regions 1–3.
-
-### `projects.answer_workload_report(p_report_id uuid, p_new_intensity numeric) → jsonb`
-
-`00001140` §8, `SECURITY DEFINER`, `search_path = ''`: the client's answer (PRODUCT_SPEC §Dispute
-Mechanism 2; PM-WP5a, DL §3 W5). **Any** of the client's reviewers — review authority,
-`projects.can_review_project`, so a paying business's other members as well as its owner — raises the
-suspended ticket's W_i above its current value. A definer because the _Manage tickets_ policy lets
-only the client person `UPDATE` a ticket. Locks the ticket, then the report (the sweep's order), and
-refuses: signed out, no review authority, or the reporter or assignee answering → `42501`; an unknown
-report → `P0002`; a report no longer `open` on its suspended ticket → `55000`; a W_i not above the
-current one or past `99.99` → `22023`. The raise goes through the ticket's own row, so
-`fn_adjust_workload_report` resolves the report `adjusted`, resumes the work and tells the reporter;
-`fn_ticket_immutability_guard` admits exactly that edit for the client side. Returns `{report_id,
-ticket_id, report_status, ticket_status, workload_intensity}`. `EXECUTE`: `authenticated`. Probe:
-`workload_report_lifecycle.sql` regions 6 and 11.
-
-### `projects.fn_open_workload_report() → trigger`
-
-`trg_open_workload_report` — `AFTER INSERT ON projects.ticket_workload_reports` (`00001850`). The
-Frozen rule (Decision #290): **suspends** the ticket and moves no money. It refuses
-(`object_not_in_prerequisite_state`) unless the ticket is under way (`claimed` / `in_progress`),
-then sets `status = 'reported_hidden'`, `hidden_until = now() + workload_report_window_hours`
-(default 48) and `workload_report_id`, stamps the same `hidden_until` on the report (the clock the
-expiry sweep reads), and tells the answerers (`workload_report.filed`, `fn_notify_workload_report`).
-One open report per ticket is also `uq_workload_reports_open` (W10). The assignee and the held escrow
-are untouched. It used to clear the assignee instead, which cascaded through
-`fn_ticket_escrow_sync`'s removal branch and **released the held escrow to the reporter** — a payout
-the freelancer could trigger alone with one INSERT (probe: `supabase/probes/workload_report_suspension.sql`).
-`search_path = ''`; `EXECUTE` moot (a trigger).
-
-### `projects.fn_resume_reported_ticket(p_ticket_id uuid, p_report_id uuid) → void`
-
-`00001140`, internal (Decision #290). Ends one report's suspension: if the ticket is still
-`reported_hidden` on that report it returns to `in_progress` when its escrow is still held or the
-project is personal (no money, #192), and otherwise to `todo` (PRD-G11, #519 (b)): unhidden, its
-assignee kept, waiting for its hold like any unfunded ticket (no hold, no work, #165). Before PM-WP5a
-such a ticket stayed `reported_hidden` after every way out. In every case its `hidden_until` is lifted.
-A ticket the client settled meanwhile keeps the status that settlement gave it; a ticket now suspended
-on a later report is not touched. The TS mirror is `resumedTicketStatus` (`@projective/types/projects`,
-under `workload-report.contract.test.ts`). `search_path = ''`; `EXECUTE`: `service_role` only.
-
-### `projects.fn_adjust_workload_report() → trigger`
-
-`trg_adjust_workload_report` — `AFTER UPDATE OF workload_intensity ON projects.tickets` (`00001850`).
-The client's answer to a report (`PRODUCT_SPEC.md` §Workload Intensity Reporting, step 2): when a
-`reported_hidden` ticket's `workload_intensity` is raised, the open report becomes `adjusted`
-(`resolved_at = now()`), `fn_resume_reported_ticket` puts the work back at the new W_i, and the
-reporter is told (`workload_report.answered`). Only the client side can make that raise —
-`fn_ticket_immutability_guard` refuses it to the reporter — through the client person's own statement
-or `answer_workload_report`. `search_path = ''`; `EXECUTE` moot (a trigger).
-
-### `projects.fn_close_settled_report() → trigger`
-
-`trg_close_settled_workload_report` — `AFTER UPDATE ON projects.tickets`, `WHEN (OLD.status =
-'reported_hidden' AND NEW.status IS DISTINCT FROM OLD.status)` (`00001850`; PM-WP5a, DL §3 W4). A
-settlement closes the report: the ticket's open report becomes `acknowledged` (`resolved_at = now()`),
-"closed because the ticket was settled; nobody is penalised". One trigger covers every settlement path:
-an approval (`completed`, or `in_progress` on the next stage under the Chain Reaction), a Fair Exit
-(`cancelled`), a removal (`backlog`) and a deletion's archive (`cancelled`), PM-WP4b's
-`fn_ticket_close_with_history` among them. A plain `AFTER UPDATE` with a `WHEN`, not `UPDATE OF
-status`: a removal clears the assignee and `fn_ticket_claim_before` moves the status, which a
-column-list trigger would not see. The report's own resolutions (adjusted, lapsed, dismissed) close it
-before they resume the ticket, so it never closes one twice. `search_path = ''`; `EXECUTE`: revoked
-from every role (a trigger). Probe: `workload_report_lifecycle.sql` regions 8–9.
-
-### `projects.fn_charge_workload_penalty(p_subject_type text, p_subject_id uuid, p_penalty_type text, p_report_id uuid, p_dial text, p_reason text, p_now timestamptz DEFAULT now()) → uuid`
-
-`00001140` §0, internal (Decision #597 (A)). Writes one workload-report `security.penalties` row: its
-severity the named dial's (`client_no_adjust_penalty` 2, `reporter_no_response_penalty` 1,
-`freelancer_bad_faith_penalty` 3, on the 0–10 scale), lapsing `workload_report_penalty_days` (90) after
-`p_now`. The `security.penalties` trigger does the rest (T&S R5, Decision #629): a `trust_score`
-penalty moves the Standing of a subject that holds a Standing row (`user`, `freelancer`, `team`), a
-`discovery_rank` one the Explore rank only. A business holds no Standing: its penalty reaches only
-`org.business_profiles.system_penalty_score`, which nothing reads yet (#597 flag (a)). `search_path = ''`; `EXECUTE`: revoked from every role.
-
-### `projects.fn_workload_reporter_subject(p_user_id uuid) → text` · `projects.fn_workload_report_answerers(p_ticket_id uuid) → uuid[]` · `projects.fn_notify_workload_report(p_report_id uuid, p_kind text) → void`
-
-`00001140` §0, internal. A reporter is penalised as the freelancer they work as, else as a person (the
-no-show rule). The answerers — the people a report's notices reach on the client side — are the client
-person (a seller-owned service's buyer, else the owner) and, on a business project, every active
-member of the paying business holding `hire` (the set `fn_submission_approvers` reminds), never the
-ticket's assignee; any reviewer may answer. The notifier sends `workload_report.filed` to the
-answerers, `workload_report.answered` to the reporter and `workload_report.lapsed` to both, each
-linking the ticket on its board (`?tkv=`). `search_path = ''`; `EXECUTE`: revoked from every role.
-
-### `projects.fn_resolve_expired_workload_reports(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer`
-
-`00001140` §1b, the expiry sweep (Decision #519, OPS3; PM-WP5a). Candidates are the `open` reports
-whose `hidden_until` ≤ `p_now`, oldest window first, at most `p_limit` (a NULL or non-positive limit
-means 200, at least 1). Each ticket is locked before its report, both `SKIP LOCKED` — the order a
-client's W_i raise takes them in (the ticket UPDATE, then `fn_adjust_workload_report`) — so a report
-someone is answering is skipped rather than waited on, and the report is re-checked `open` and lapsed
-on the locked row. Under the lock:
-
-- **The ticket was settled while the report was open** — it has left `reported_hidden`, or its
-  `workload_report_id` names a later report: the report closes `acknowledged` (`resolved_at =
-  p_now`), "closed because the ticket was settled; nobody is penalised" (DL §3 W4 / W10). No penalty
-  is written and the ticket is not touched. Since PM-WP5a a settlement closes its report at once
-  (`fn_close_settled_report`) and `uq_workload_reports_open` allows one open report per ticket, so this
-  branch meets only a report left open before that trigger existed.
-- **Otherwise** the report closes `expired_penalized` (`resolved_at = p_now`), the suspended ticket
-  resumes at its reported W_i (`fn_resume_reported_ticket`), and **both sides** are penalised (DL §3
-  W3; PRODUCT_SPEC §Dispute Mechanism 3): the client business or person on `trust_score` at
-  `client_no_adjust_penalty` (2) and the reporter on `trust_score` at `reporter_no_response_penalty`
-  (1; `trust_score` since Decision #629, so it reaches the Reliability Index as step 3 says), each
-  through `fn_charge_workload_penalty` (lapsing in 90 days, Standing refreshed). Both are told
-  (`workload_report.lapsed`).
-
-A report that changed under the lock is left as it is, with a WARNING and an `ops.log_entries` row
-(`scheduler:projects-resolve-workload-reports:changed_under_lock`); a report whose close fails is
-rolled back alone and logged (`…:resolve_failed`, level `error`), and the run goes on. Returns how
-many reports it closed, either way; a second run returns 0. Every argument has a default, so the job
-calls it bare. `search_path = ''`; `EXECUTE`: `service_role` only (`00002510`, named; no client
-grant). **No caller check** — moot for clients, because no client role holds `EXECUTE`. **Job:**
-`projects-resolve-workload-reports`, `6,21,36,51 * * * *` (`00005060`). Probes:
-`supabase/probes/workload_report_suspension.sql` regions 5 and 9–12, `workload_report_lifecycle.sql`
-regions 7 and 11.
-
-### `projects.fn_flag_bad_faith_report(p_report_id uuid) → void`
-
-`00001140` (from `0007`), the audit outcome (PRODUCT_SPEC §Dispute Mechanism 4): marks the report
-`dismissed_bad_faith`, resumes the suspended ticket at the W_i it was reported at
-(`fn_resume_reported_ticket`; its hold never left, Decision #290), and charges the **reporter** a
-`discovery_rank` penalty at `freelancer_bad_faith_penalty` (3, Decision #597 (A)) through
-`fn_charge_workload_penalty`, lapsing like every workload-report penalty. `search_path = ''`;
-`EXECUTE`: `service_role` only (revoked from `authenticated` by name in `00002510`) until PROJECTS
-EX4 builds the moderator's verdict and its appeal (#552).
-
-🚨 **No caller check** — moot for clients, because no client role holds `EXECUTE`. A caller who holds
-a report id can dismiss it and penalise the freelancer who filed it. It is an admin/audit action with
-no admin test.
 
 ---
 
@@ -2336,15 +2138,6 @@ function (`00001130`).
   with a `source_blueprint_id`, INSERT copies `free_revisions` / `extra_revision_price_cents` from the
   blueprint (else its newest published listing; once either is declared, free defaults to 0 and price
   to the stage's `unit_price_cents`; neither → `NULL`, unlimited); UPDATE keeps the old values.
-- **`fn_stage_intensity_terms() → trigger`** (`trg_stage_intensity_terms`, `00001850`; Decision #417)
-  — guards a stage's `default_intensity`, `intensity_locked`, `low_price_cents` and
-  `high_price_cents`. INVOKER, judging only a statement run as `anon` / `authenticated` (inside a
-  SECURITY DEFINER door `current_user` is its owner, so `marketplace.instantiate_service_blueprint`,
-  which writes them, passes). A client UPDATE that moves any of the four on a project with a
-  `source_blueprint_id` is refused `42501`; elsewhere a client may set `default_intensity`, but an
-  INSERT or UPDATE that locks a stage or gives it a tier price is refused `42501`. An UPDATE leaving
-  all four untouched (a rename) passes. `EXECUTE`: nobody (a trigger function). Probe:
-  `supabase/probes/stage_intensity_terms.sql`.
   Owner-authored stages pass through. `EXECUTE` moot (a trigger).
 
 ### `projects.review_submission(...)` / `projects.fund_stage(...)`
@@ -2408,7 +2201,7 @@ BB3) — `55000 business_not_active` (draft or archived), `PK403 kyb_required:`,
 `needs_approval:` (an approval bound to the stage carries it) — whose cover lets each ticket's hold
 through without counting again, and `fn_close_spend_cover` closes it after the holds; any ticket's
 own hold refusal (`PF402`, Decision #165) aborts the whole stage; nothing fundable `PC409`. Fundable means in the stage, `unpaid` or
-`needs_funding`, not `completed`/`cancelled`/`reported_hidden`, **claimed or not** — priced by
+`needs_funding`, not `completed`/`cancelled`, **claimed or not** — priced by
 `projects.fn_stage_funding_need`, the definition `finance.begin_card_payment` charges by. A ticket
 nobody has claimed is held PREPAID (no payee, its refund clock running — Decision #428) and bound at
 its claim. Every funded ticket still in New (`backlog`) is promoted to Ready (`todo`), one
@@ -2481,7 +2274,7 @@ Funds ONE ticket — the single-ticket Buy Now and a basket ticket line — in t
 chose: `p_stage_ids`, absent or empty for the stage it is funded in (`fn_ticket_funding_stage`:
 where it sits, else a New ticket's first listed stage — Decision #428). The same funder predicate as
 `fund_stage` (`PK403 not_funder`), then in order: ticket not in the project `P0002`; no description
-`PU422`; finished (`completed`/`cancelled`/`reported_hidden`) `PC409` (Decision #428, as
+`PU422`; finished (`completed`/`cancelled`) `PC409` (Decision #428, as
 `fn_stage_funding_need` already excluded); no stage to fund it in `PC409`; then each chosen stage, once,
 through `fn_ticket_stage_fundable` — `held` "is already paid for" · `prepaid` "That stage … is already
 paid for" · `passed` "has already moved past that stage" · `stage_finished` · `unpriced` (the funding
@@ -2521,9 +2314,9 @@ Returns `{ticket_id, stage_id, amount_cents, currency}`. `SECURITY DEFINER`, `se
 ### `projects.fn_stage_funding_need(p_stage_id uuid)` → jsonb (Decision #197)
 
 What funding a stage takes: `{ticket_count, unpriced_count, amount_cents}` over every ticket in the
-stage that is `unpaid`/`needs_funding`, not `completed`/`cancelled`/`reported_hidden`, with no held
-base escrow and no reservation on that stage (Decision #430) — claimed or not — at its price in the stage, `fn_ticket_stage_price` (the rate at the
-ticket's intensity there, Decision #414); `amount_cents` sums the priced ones' whole holds, what the
+stage that is `unpaid`/`needs_funding`, not `completed`/`cancelled`, with no held
+base escrow and no reservation on that stage (Decision #430) — claimed or not — at its price in the stage, `fn_ticket_stage_price`
+(the stage's one price); `amount_cents` sums the priced ones' whole holds, what the
 client pays, with `bonus_cents` and `client_fee_cents` the bonuses and service fees inside it and
 `lowest_price_cents` the cheapest priced ticket, held against the smallest stage price (Decision #764). THE definition `fund_stage` holds by and
 `finance.begin_card_payment` charges by, so a card payment can never settle into a stage that then
@@ -2750,7 +2543,7 @@ be returned to …"; a change of `project_stage_id`, `assignee_type`, `freelance
 So a taken seat only moves forward through the taken states (`assigned` → `accepted` → `completed` /
 `released` / `cancelled`). No caller is exempt — no RPC un-takes a seat. `SECURITY INVOKER`,
 `search_path = public, projects`; `EXECUTE` moot (a trigger). Regression probe:
-`supabase/probes/seat_lock_and_capacity.sql`.
+`supabase/probes/seat_lock_and_pins.sql`.
 
 ### `projects.fn_guard_project_ownership() → trigger`
 
@@ -2872,7 +2665,7 @@ stages and their history stay (root `CLAUDE.md` §7).
 
 `SECURITY DEFINER`, `search_path = ''`, every reference schema-qualified. Scheduled daily at 03:10
 UTC as `archive-stale-service-drafts`, a row of the job registry (`ops.scheduled_jobs`, `00005060`;
-Decision #203); `deno task cron:run archive-stale-service-drafts` runs it by hand. `EXECUTE`:
+Decision #203); `npm run cron:run archive-stale-service-drafts` runs it by hand. `EXECUTE`:
 `service_role` only — no client grant.
 
 🚨 **No caller check** — moot for clients, because no client role holds `EXECUTE`. `p_now` is
@@ -3071,8 +2864,7 @@ which answers every invitation of one request together (Decision #128).
 The client removes a hired freelancer from ONE stage (`p_stage_id`) or from the whole project
 (`NULL`). Owner-only; refuses a non-freelancer participant (a business participant is the paying
 side). Applies `PRODUCT_SPEC.md` §Freelancer Removal Mid-Ticket: every ticket the person holds within
-the scope — `claimed`, `in_progress`, `in_review`, or `reported_hidden` (suspended by their workload
-report, still theirs and still held — Decision #290) — goes through `projects.release_ticket_to_backlog`
+the scope — `claimed`, `in_progress` or `in_review` — goes through `projects.release_ticket_to_backlog`
 (Decision #605: refunded to the client in full if its work had not started, ended under its own Fair
 Exit at its floor if it had, then back to New; nothing pays the freelancer in full; a live dispute on
 any of them refuses the removal `PD409`, and settling a business's money needs `hire`), their held `stage_assignments` in scope become
@@ -3107,7 +2899,7 @@ removal, a deletion and a stage's archive cannot settle the same ticket two ways
   do to the ticket's money, without moving anything. `outcome` is `dispute` (a live dispute), `settled`
   (completed or cancelled), `window_open` (a live Fair Exit window owns its money), `nothing_held`,
   `refund` (`backlog` · `todo` · `claimed`, or no stage: every held escrow back in full) or `fair_exit`
-  (`in_progress` · `in_review` · `reported_hidden`: the ticket's own Fair Exit at its floor, from
+  (`in_progress` · `in_review`: the ticket's own Fair Exit at its floor, from
   `fn_fair_exit_floor` and `fn_fair_exit_quote_for(stage, ticket, 0, false)`), with `held_cents`,
   `refunded_cents`, `paid_cents`, `prepaid_cents` (reserved later stages), `floor_tier`, `basis`,
   `currency` and `contest_hours`. Held and prepaid amounts are whole holds, the client's service fee
@@ -3121,7 +2913,7 @@ removal, a deletion and a stage's archive cannot settle the same ticket two ways
   `repool` → the assignee cleared (`trg_ticket_claim_before` sends it to New) and a `member_removed`
   history row. Returns the plan with what moved.
 - **`projects.fn_archive_ticket(p_ticket uuid, p_actor uuid, p_changes jsonb DEFAULT '{}') → void`**
-  (internal, idempotent): `cancelled` (a completed ticket stays `completed`), `hidden_until` cleared,
+  (internal, idempotent): `cancelled` (a completed ticket stays `completed`),
   `archived_at = now()`, one `archived` history row. Moves no money itself; entering `cancelled` gives
   back the later stages it prepaid (`fn_ticket_prepay_sync`). The one writer of `archived_at`.
 - **`projects.ticket_deletability(p_project_id uuid) → TABLE (ticket_id uuid, deletable boolean)`**: one
@@ -3706,7 +3498,6 @@ phase its financial details are still masked, as the rooms' are (Decision #742 (
 - `trg_session_event_mask_protected` (`00001820`), `BEFORE INSERT OR UPDATE OF title` on
   `session_events`: a cohort sitting's title, which its calendar entry mirrors.
 - Since PRD-D21 (Decision #750), the text around the work, masked and not queued:
-  `trg_workload_report_mask_protected` (`00001850`, `reason` on `ticket_workload_reports`),
   `trg_status_history_mask_protected` (`reason` on `project_status_history`),
   `trg_project_terms_mask_protected` (`contract_addendum` on `project_terms`),
   `trg_service_instantiation_mask_protected` (`brief` and every string of `intake_answers` on

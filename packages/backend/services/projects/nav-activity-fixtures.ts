@@ -8,7 +8,7 @@ import {
 } from "@projective/types/projects";
 
 /**
- * nav-activity-fixtures — the lane's activity marks on the fixture path (`deno task dev:mock`).
+ * nav-activity-fixtures — the lane's activity marks on the fixture path (`npm run dev:mock`).
  *
  * The marks are read off facts the fixture detail already states, never invented beside them: the
  * discussion room's unread flag, a stage's `new_ticket` / `revision_requested` / `stage_invite`

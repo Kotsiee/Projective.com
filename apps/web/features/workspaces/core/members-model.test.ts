@@ -91,7 +91,6 @@ import {
 	transferFooter,
 	transferRefusal,
 	viewerRankOf,
-	workloadText,
 } from "./members-model.ts";
 import { test } from "@projective/testing";
 
@@ -153,9 +152,7 @@ function member(
 		overrides: { granted: [], revoked: [] },
 		joinedAt: "2026-09-01T00:00:00Z",
 		title: null,
-		workload: 30,
-		wi: 3,
-		wiCap: 10,
+		tickets: 3,
 		availability: "available",
 		isSelf: false,
 		spendLimitMinor: null,
@@ -703,7 +700,7 @@ test("row facts: overrides as '+2 granted · −1 revoked', sensitive grants cou
 	assertStrictEquals(sensitiveLabel(plain), null);
 });
 
-test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'", () => {
+test("row facts: stake only for manage_finances on a team", () => {
 	assert(showsStake("team", ["manage_finances"]));
 	assert(!showsStake("team", ADMIN_CAPS.filter((c) => c !== "manage_finances")));
 	assert(!showsStake("business", ["manage_finances"]));
@@ -713,8 +710,6 @@ test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'", () 
 		"33.33%",
 		"0%",
 	]);
-	assertEquals(workloadText({ wi: 3, wiCap: 10 }), "3 / 10");
-	assertEquals(workloadText({ wi: 2.5, wiCap: 10 }), "2.5 / 10");
 });
 
 test("row facts: payout readiness (M4) — a member's only when unready, an invitee's both ways", () => {
@@ -823,24 +818,26 @@ test("dossier: each domain lists only what the member holds, overrides said", ()
 	assert(people?.revoked.length === 1, "the revocation is named");
 });
 
-test("dossier: figures — joined, a team's workload, the stake only when seen", () => {
-	const m = member("ana", "member", { wi: 0, wiCap: 10, shareBp: 10000 });
+test("dossier: figures — joined, a team's tickets in hand, the stake only when seen", () => {
+	const m = member("ana", "member", { tickets: 0, shareBp: 10000 });
 	assertEquals(dossierFacts(m, "team", true, "1 Sept").map((f) => f.text), [
 		"Joined 1 Sept",
-		"Workload 0 / 10",
+		"No tickets in hand",
 		"Stake 100%",
 	]);
 	assertEquals(dossierFacts(m, "business", false, "1 Sept").map((f) => f.text), ["Joined 1 Sept"]);
 	assert(dossierFacts(m, "team", true, "").every((f) => f.tabular));
 });
 
-test("org node: workload and stake, else the joined date — the foot is never empty", () => {
-	const m = member("ana", "member", { wi: 2, wiCap: 10, shareBp: 5000 });
+test("org node: tickets in hand and stake, else the joined date — the foot is never empty", () => {
+	const m = member("ana", "member", { tickets: 2, shareBp: 5000 });
 	assertEquals(orgNodeMetrics(m, "team", true, "1 Sept").map((f) => f.text), [
-		"Workload 2 / 10",
+		"2 tickets in hand",
 		"Stake 50%",
 	]);
-	assertEquals(orgNodeMetrics(m, "team", false, "1 Sept").map((f) => f.text), ["Workload 2 / 10"]);
+	assertEquals(orgNodeMetrics(m, "team", false, "1 Sept").map((f) => f.text), [
+		"2 tickets in hand",
+	]);
 	assertEquals(orgNodeMetrics(m, "business", false, "1 Sept").map((f) => f.text), [
 		"Joined 1 Sept",
 	]);

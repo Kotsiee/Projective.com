@@ -18,8 +18,8 @@ import { announce } from "./booking-state.ts";
  *
  * The transactional regions are separate hydration roots (lane, buy bar, scheduler stage), so the
  * simulation is module state, seeded by each from its `simulation` prop — the `booking-state` /
- * `buy-now-state` precedent. Nothing here imports a component, so the gate is testable under
- * `deno test`.
+ * `buy-now-state` precedent. Nothing here imports a component, so the gate is testable in
+ * a unit test.
  */
 
 // #region Copy

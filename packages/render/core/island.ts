@@ -61,7 +61,7 @@ import {
 // #region Types
 
 /** A vnode of any props: what a component built from `h()` hands back. */
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export type AnyVNode = VNode<any>;
 
 /** What the build tells the renderer about one island: its client chunk, export and stylesheets. */

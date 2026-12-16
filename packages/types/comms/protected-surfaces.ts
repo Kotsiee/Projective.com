@@ -6,7 +6,7 @@
  * the phase holds, and its financial details in every phase (`comms.tg_mask_protected_surface`,
  * 00001300; Decision #742 (a)): a group's name, a ticket, a submission and its review, a revision
  * request, a calendar entry and the sitting it mirrors, and what the engagement around them carries
- * (PRD-D21): a workload report's and a status change's reason, the terms' addendum, a service's brief
+ * (PRD-D21): a status change's reason, the terms' addendum, a service's brief
  * and intake answers, a sale request, a quote and its offers, a discovery call, an entry's location and
  * a note on it. Two doors serve the services:
  *  - `comms.fn_write_mask_scope(p_kind, p_container)`: Tier 1's question at a surface's write service,

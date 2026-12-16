@@ -51,6 +51,7 @@ function usd(): ConservationCurrency {
 		feesEscrowsMinor: 220000,
 		feesOrdersMinor: 1815,
 		feesFxMinor: 0,
+		feesPromotionsMinor: 0,
 		lossesChargebacksMinor: 0,
 		lossesCardRefundsMinor: 0,
 		lossesPromosMinor: 0,

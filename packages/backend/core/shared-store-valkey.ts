@@ -5,8 +5,7 @@
  * guard's held answers reach every instance once the app runs on more than one.
  *
  * Loaded by dynamic import only when `SHARED_STORE_URL` names a server (`kv.ts`), so no other process
- * evaluates `@redis/client`. It runs unchanged on Deno 2 and Node: the client speaks over `node:net`
- * and `node:tls`, and TLS verifies the server's certificate against the URL's host name.
+ * evaluates `@redis/client`. TLS verifies the server's certificate against the URL's host name.
  *
  * Never a dependency, like every adapter: the connection opens in the background and reconnects on its
  * own; while it is down, every command fails at once (no offline queue), so a read is a miss, a write

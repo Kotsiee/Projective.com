@@ -18,7 +18,7 @@ type Target = typeof HOSTED_TARGETS[number];
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
-/** A missing file as the scripts' `readText` reports it: an error named `NotFound`, as Deno names it. */
+/** A missing file as the scripts' `readText` reports it: an error named `NotFound`. */
 const notFound = (path: string) => Object.assign(new Error(path), { name: "NotFound" });
 
 const FIXTURE_TEXT: Record<Target, string> = {
@@ -78,7 +78,7 @@ async function render(
 	return { code, out: lines.join("\n"), written };
 }
 
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 type Spec = any;
 
 function specOf(outcome: Outcome, target: Target): Spec {

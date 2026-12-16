@@ -8,9 +8,14 @@ function service(over: Partial<ServiceItem>): ServiceItem {
 	return { type: "services", price: "", serviceType: "One-Off", ...over } as ServiceItem;
 }
 
-test("a tiered Pipeline starts at its Low-intensity ticket price, in its own currency", () => {
+test("a Pipeline whose stages cost different amounts starts at its cheapest, in its own currency", () => {
 	const p = serviceStartingPrice(
-		service({ serviceType: "Pipeline", ticketPrice: 240, tieredIntensity: true, currency: "GBP" }),
+		service({
+			serviceType: "Pipeline",
+			ticketPrice: 180,
+			ticketPriceVaries: true,
+			currency: "GBP",
+		}),
 	);
 	// £180.00 and its £6.30 service fee: what a buyer pays, with the fee beside it (Decision #764).
 	assertEquals(p.amount, { minor: 18630, currency: "GBP" });
@@ -19,7 +24,7 @@ test("a tiered Pipeline starts at its Low-intensity ticket price, in its own cur
 	assertEquals(p.isFloor, true);
 });
 
-test("a Pipeline sold at one fixed intensity is quoted at its one price, never a floor", () => {
+test("a Pipeline whose stages all cost the same is quoted at that price, never a floor", () => {
 	const p = serviceStartingPrice(
 		service({ serviceType: "Pipeline", ticketPrice: 240, currency: "GBP" }),
 	);

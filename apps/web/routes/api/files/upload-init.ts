@@ -21,7 +21,7 @@ import type { UploadTicket } from "@projective/types/files";
  * over someone else's prefix.
  *
  * **Step 2 is not a route and must never become one.** The browser PUTs the bytes straight at the
- * ticket's `signedUrl` with the headers it returned; streaming a 500 MB body through a Deno handler
+ * ticket's `signedUrl` with the headers it returned; streaming a 500 MB body through a route handler
  * would occupy a request worker for minutes and buy nothing.
  *
  * Runs under the caller's own session: RLS is the gate, and the library is the acting context's.

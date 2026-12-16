@@ -42,7 +42,7 @@ function ChecklistRow(props: RowProps): JSX.Element {
 	const name = `${props.label} line ${props.index + 1}`;
 	return (
 		<div
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={sortable.setNodeRef as any}
 			class="cat-offer__check"
 			data-dragging={sortable.isDragging.value || undefined}

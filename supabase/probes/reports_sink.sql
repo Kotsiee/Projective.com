@@ -26,7 +26,7 @@ BEGIN
          ORDER BY u.user_id LIMIT 4
     ) p;
     IF coalesce(array_length(v_people, 1), 0) < 4 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need four seeded people (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need four seeded people (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_people[4]) ON CONFLICT (user_id) DO NOTHING;
     PERFORM set_config('probe.a', v_people[1]::text, true);

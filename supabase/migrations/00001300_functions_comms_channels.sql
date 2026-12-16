@@ -1489,7 +1489,7 @@ COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
 -- description, checklist and due-date note; a submission's title, notes, description and review
 -- feedback; a revision request's reason; an engagement's calendar entry's title and agenda, and the
 -- sitting it mirrors; an entry on someone's own schedule, as the people seated on it read it (PRD-D19);
--- what the engagement around them carries (PRD-D21): a workload report's reason, a status change's
+-- what the engagement around them carries (PRD-D21): a status change's
 -- reason, the terms' addendum, a service's brief and intake answers, an application's cover note, an
 -- invitation's note and answers (projects.tg_mask_invitation_message, 00001135), a sale request, a
 -- quote and its offers, a discovery call's agenda and why it was cancelled, an entry's location, a
@@ -1944,7 +1944,6 @@ $$;
 --                                  entry mirrors; the entry is what Tier 3 queues.
 -- What the engagement around them carries (PRD-D21) is masked by the same scope, and is not queued for
 -- Tier 3, whose drain reads only the surfaces above (ops.fn_tier3_surface):
---   projects.ticket_workload_reports  reason (its ticket's project);
 --   projects.project_status_history   reason;
 --   projects.project_terms            contract_addendum;
 --   projects.service_instantiations   brief and intake_answers, the buyer's, which the seller reads;
@@ -2007,8 +2006,6 @@ BEGIN
                                 v_actor);
             v_scope := comms.fn_event_mask_scope(NEW, v_actor);
         END IF;
-    ELSIF TG_TABLE_NAME = 'ticket_workload_reports' THEN
-        SELECT k.project_id INTO v_project FROM projects.tickets k WHERE k.id = NEW.ticket_id;
     ELSIF TG_TABLE_NAME IN ('project_status_history', 'project_terms', 'service_instantiations',
                             'project_applications', 'sale_requests') THEN
         v_project := NEW.project_id;
@@ -2119,7 +2116,7 @@ BEGIN
         SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
         NEW.title := v_title;
 
-    ELSIF TG_TABLE_NAME IN ('ticket_workload_reports', 'project_status_history') THEN
+    ELSIF TG_TABLE_NAME = 'project_status_history' THEN
         NEW.reason := comms.fn_masked(NEW.reason, v_scope);
 
     ELSIF TG_TABLE_NAME = 'project_terms' THEN
@@ -2167,7 +2164,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.tg_mask_protected_surface() IS
-'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry, or one on someone''s own schedule as the people seated on it read it, PRD-D19) and projects.session_events (a cohort sitting): masks what a counterparty reads as comms.fn_surface_mask_scope says (every contact and financial detail inside the protected phase, the financial ones in every other phase), and inside the phase queues the row for Tier 3 (T&S P2c, SEC L7, T3-3; Decision #742 (a)). Also, masked by the same scope and not queued (PRD-D21): a workload report''s and a status change''s reason, the terms'' addendum, a service''s brief and intake answers, an application''s cover note, a sale request, a quote and its offers and a discovery call (a marketplace pair''s words, comms.fn_pair_mask_scope), an entry''s location, a seat''s note, a proposed time''s note and the history line that repeats one (comms.fn_event_mask_scope). Internal.';
+'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry, or one on someone''s own schedule as the people seated on it read it, PRD-D19) and projects.session_events (a cohort sitting): masks what a counterparty reads as comms.fn_surface_mask_scope says (every contact and financial detail inside the protected phase, the financial ones in every other phase), and inside the phase queues the row for Tier 3 (T&S P2c, SEC L7, T3-3; Decision #742 (a)). Also, masked by the same scope and not queued (PRD-D21): a status change''s reason, the terms'' addendum, a service''s brief and intake answers, an application''s cover note, a sale request, a quote and its offers and a discovery call (a marketplace pair''s words, comms.fn_pair_mask_scope), an entry''s location, a seat''s note, a proposed time''s note and the history line that repeats one (comms.fn_event_mask_scope). Internal.';
 
 -- AFTER INSERT on comms.dm_participants, once per statement: a group's name is written before anyone
 -- is seated (comms.create_group_thread), so it is asked about again once they are, and whenever

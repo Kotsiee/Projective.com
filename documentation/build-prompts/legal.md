@@ -29,7 +29,7 @@ hosted environment.
   Safety Hold (`aml_safety_hold_enabled`) and `platform_fee_tax_enabled` with its
   `platform_fee_tax_code`.
 - Generate `LEGAL_DEED_SIGNING_KEY` (`.env.example` has a one-line generator) and set it with
-  `LEGAL_CRON_SECRET` and its Vault copy (`deno task cron:vault`). No agent sees the private key; until
+  `LEGAL_CRON_SECRET` and its Vault copy (`npm run cron:vault`). No agent sees the private key; until
   then the transfer-record job issues nothing.
 
 ## Track rules

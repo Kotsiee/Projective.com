@@ -148,7 +148,7 @@ BEGIN
                       AND 'manage_projects'::org.workspace_capability = ANY (org.fn_member_capabilities('team', m.team_id, m.user_id)))
      ORDER BY s.project_id LIMIT 1;
     IF v_project IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a business-paid project with a held team ticket escrow (run deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: need a business-paid project with a held team ticket escrow (run npm run db:reset)';
     END IF;
 
     -- Every held team ticket escrow of the project is released (split across the members' wallets and

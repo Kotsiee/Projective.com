@@ -33,7 +33,7 @@ import {
  * answered none to — are unit-tested here (`overview-model.test.ts`) rather than read off a screenshot.
  * Nothing here guesses a fact: a step's `done` and `actionable`, a payout block and an allowance are
  * the server's answers (`packages/backend/services/workspace/mappers.ts`), and an absent one renders as
- * absent. CSS-free and DOM-free, so `deno test` loads it directly.
+ * absent. CSS-free and DOM-free, so a unit test loads it directly.
  */
 
 // #region Setup hero

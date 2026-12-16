@@ -276,8 +276,6 @@ export function emitIdentities(world: World): string {
 				"user_id",
 				"skills",
 				"availability_status",
-				"current_workload_intensity",
-				"max_workload_intensity",
 				"available_since",
 				"kyc_status",
 				"kyc_tier",
@@ -287,14 +285,11 @@ export function emitIdentities(world: World): string {
 				"created_at",
 			],
 			freelancers.map((p) => {
-				const load = p.workload ?? 0;
 				const kyc = p.kyc ?? "unverified";
 				return [
 					id(p.userId),
 					arr(p.skills),
-					q(load >= 60 ? "busy" : "available"),
-					String(Math.round(load / 20)),
-					"5.00",
+					q(p.busy ? "busy" : "available"),
 					ago(Math.min(p.joinedDaysAgo, 14)),
 					q(kyc),
 					kyc === "verified" ? "2" : "NULL",

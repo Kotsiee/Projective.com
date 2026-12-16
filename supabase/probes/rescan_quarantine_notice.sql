@@ -14,7 +14,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/rescan_quarantine_notice.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -48,7 +48,7 @@ BEGIN
       JOIN org.users_public p ON p.user_id = u.owner_id
      WHERE u.owner_type = 'user'::files.owner_kind ORDER BY u.owner_id LIMIT 1;
     IF v_owner IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: a person with files (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: a person with files (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.owner', v_owner::text, true);
     FOR i IN 1..2 LOOP

@@ -153,7 +153,7 @@ BEGIN
      ORDER BY b.id, p.id, t.id
      LIMIT 1;
     IF v_project IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures: no verified business project with a staffed ticket — run deno task db:reset';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures: no verified business project with a staffed ticket — run npm run db:reset';
     END IF;
 
     SELECT pr.id INTO v_product
@@ -170,14 +170,17 @@ BEGIN
     UPDATE finance.wallets SET approval_threshold_cents = NULL WHERE id = v_wallet;
     UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 
-    -- A ticket carries no price of its own (Decision #598): the queued ticket costs its stage's own Low
-    -- price, 20000, and the wallet and the product are sized to the hold that makes.
-    UPDATE projects.project_stages ps SET low_price_cents = 20000, intensity_locked = false
+    -- A ticket carries no price of its own (Decision #598): the queued ticket costs its stage's price,
+    -- 20000, and the wallet and the product are sized to the hold that makes. Somebody is seated there,
+    -- which locks the price (trg_stage_price_lock), so triggers are lifted for this one write.
+    PERFORM set_config('session_replication_role', 'replica', true);
+    UPDATE projects.project_stages ps SET unit_price_cents = 20000
       FROM projects.tickets t WHERE t.id = v_staffed AND ps.id = t.current_stage_id;
+    PERFORM set_config('session_replication_role', 'origin', true);
     INSERT INTO projects.tickets (project_id, title, description, text_description, current_stage_id, current_assignee_id,
                                   required_stages, payment_status, created_at)
     SELECT t.project_id, 'Probe queued ticket', t.description, t.text_description, t.current_stage_id, t.current_assignee_id,
-           jsonb_build_array(jsonb_build_object('stage_id', t.current_stage_id, 'order', 0, 'intensity', 'low')),
+           jsonb_build_array(jsonb_build_object('stage_id', t.current_stage_id, 'order', 0)),
            'needs_funding', pg_catalog.now() - interval '1 hour'
       FROM projects.tickets t WHERE t.id = v_staffed
     RETURNING id INTO v_queued;

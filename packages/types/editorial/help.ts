@@ -15,7 +15,7 @@ import { slug as editorialSlug } from "./common.ts";
  * response of `GET /api/help/search`.
  *
  * A row is the JSON PostgREST returns AND what a content record becomes before it is seeded
- * (`services/editorial/content/help.ts` → `deno task db:editorial:generate` → `00005071`), so every
+ * (`services/editorial/content/help.ts` → `npm run db:editorial:generate` → `00005071`), so every
  * CHECK on the tables is mirrored here and a record the generator accepts is one the database
  * accepts. Article bodies are P0's ContentNode sections (`@projective/types/content`).
  *

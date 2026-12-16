@@ -3,7 +3,6 @@ import process from "node:process";
 import {
 	type DecoderEvents,
 	type DecoderHandle,
-	decoderSandbox,
 	decoderSandboxProblem,
 	spawnDecoder,
 } from "./decoder-sandbox.ts";
@@ -16,17 +15,17 @@ import type { ImageJob, ImageJobOutput, ImageJobReply, ImageJobRequest } from ".
  *
  * Decoding a phone photo is most of a second of CPU, and the SSR server renders every other request
  * on the same event loop — inline, one avatar upload would freeze every page load for its duration.
- * A decoder runs it in parallel, in the sandbox `decoder-sandbox.ts` starts: a read-only Deno Worker,
- * or on Node a child process under the permission model, with no env, net, write or child process.
+ * A decoder runs it in parallel, in the sandbox `decoder-sandbox.ts` starts: a child process under
+ * Node's permission model, with no env, net, write or child process of its own.
  * The decoder module is loaded by URL rather than imported, which keeps it (and its WASM codec
  * libraries) OUT of the Vite SSR graph and the production bundle: the runtime loads it natively from
- * source, the same in `deno task dev`, `deno serve` and `deno test`.
+ * source, the same in dev, in production and under test.
  *
  * {@link workerUrl} therefore resolves the module on disk: beside this file when this file is itself
  * running from source (tests, dev), otherwise from the repository root (the production server runs
  * the built bundle from the repo root, where the source still is). If neither exists the pipeline
  * reports itself unavailable — a named refusal, never a silent inline fallback that would bring the
- * blocking back. So does a Node whose permission model cannot sandbox the decoder
+ * blocking back. So does a server whose permission model cannot sandbox the decoder
  * (`decoderSandboxProblem`): the decoder never runs unsandboxed.
  *
  * ## Pool
@@ -164,10 +163,10 @@ function spawn(url: URL): Slot {
 
 let sandboxWarned = false;
 
-/** Whether this server can start a decoder; on Node, says once in the log why it cannot. */
+/** Whether this server can start a decoder; says once in the log why it cannot. */
 function sandboxAvailable(): boolean {
 	const problem = decoderSandboxProblem();
-	if (problem && decoderSandbox() === "node-process" && !sandboxWarned) {
+	if (problem && !sandboxWarned) {
 		sandboxWarned = true;
 		console.warn(`[media] media processing is off: ${problem}`);
 	}
@@ -219,10 +218,7 @@ function pump(): void {
 			retire(owner, new MediaUnavailableError("Processing this file took too long."));
 		}, JOB_TIMEOUT_MS);
 		pending.set(id, { resolve: next.resolve, reject: next.reject, timer });
-		// Copy into a fresh buffer the decoder can take ownership of; the caller keeps its own bytes.
-		const bytes = next.job.bytes.slice();
-		const request: ImageJobRequest = { id, job: { ...next.job, bytes } };
-		owner.decoder.post(request, [bytes.buffer]);
+		owner.decoder.post({ id, job: next.job } satisfies ImageJobRequest);
 	}
 }
 

@@ -332,7 +332,7 @@ export function chartTier(
 
 // #region Axis labels
 /**
- * A compact axis figure ("£12.5K", "−£1.5K") from minor units — a label for a tick the scale chose,
+ * A compact axis figure ("£12.5k", "−£1.5k") from minor units — a label for a tick the scale chose,
  * never a balance a reader acts on.
  */
 export function compactMoney(minor: number, currency: string, locale = "en-GB"): string {

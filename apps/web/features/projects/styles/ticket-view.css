@@ -228,7 +228,7 @@
 
 /*
  * "Claimed by" is the one value on this row the client does not set — it records what the market did
- * with the ticket. It sits alone at the far end so the four things a client governs read as one
+ * with the ticket. It sits alone at the far end so what a client governs reads as one
  * group, and the outcome as a separate fact.
  */
 .tkv-meta__item[data-end="true"] {
@@ -248,14 +248,6 @@
 	color: var(--on-surface);
 }
 
-/* Intensity is a WORD. The multiplier that turns it into money is arithmetic and lives on the
-   Finances tab, where it can be shown working instead of asserted. */
-.tkv-meta__v[data-level="low"] {
-	color: var(--text-secondary);
-}
-.tkv-meta__v[data-level="high"] {
-	color: var(--warning);
-}
 .tkv-meta__v[data-tone="danger"] {
 	color: var(--danger);
 }
@@ -267,18 +259,6 @@
 }
 .tkv-meta__v[data-overdue="true"] {
 	color: var(--danger);
-}
-
-.tkv-meta__v--fixed {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	border-radius: var(--radius-sm);
-}
-
-.tkv-meta__v--fixed:focus-visible {
-	outline: none;
-	box-shadow: none;
 }
 
 /*
@@ -673,10 +653,6 @@
 	background: color-mix(in srgb, var(--warning) var(--tint-soft), transparent);
 	color: var(--warning);
 }
-.tkv-chip[data-level="high"] {
-	background: color-mix(in srgb, var(--warning) var(--tint-soft), transparent);
-	color: var(--warning);
-}
 
 .tkv-facts {
 	display: flex;
@@ -953,13 +929,9 @@
 	color: var(--on-surface);
 }
 
-.tkv-table__num {
+.tkv-table .tkv-table__num {
 	text-align: end;
 	font-variant-numeric: tabular-nums;
-}
-
-.tkv-table__mult {
-	color: var(--text-secondary);
 }
 
 .tkv-table__total {
@@ -1500,16 +1472,6 @@
 	line-height: var(--leading-snug);
 	text-align: end;
 	color: var(--text-secondary);
-}
-
-/* The capacity line beside Claim (PROJECTS ST4): its figures change, and when a cap would be passed
-   it carries check_ticket_capacity's own sentence in the body ink. */
-.tkv__gate--load {
-	font-variant-numeric: tabular-nums;
-}
-
-.tkv__gate--over {
-	color: var(--on-surface);
 }
 
 .tkv-metric {

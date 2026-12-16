@@ -22,6 +22,9 @@ function sponsored(itemId: string, rail: SponsoredPromo["rail"]): SponsoredPromo
 		owner: { handle: "@a", name: "A", avatar: "", kind: "freelancer" },
 		href: `/view/${itemId}`,
 		cta: "View",
+		tier: "match",
+		reason: "Matches your search",
+		token: "v1.x.y",
 	};
 }
 

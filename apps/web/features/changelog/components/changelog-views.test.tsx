@@ -1,6 +1,6 @@
 /**
  * The changelog's pages as the server renders them, through the views with no islands (the routes
- * pass the real ones; the views import no stylesheet, so they load under `deno test`): one `<h1>`,
+ * pass the real ones; the views import no stylesheet, so they load in a unit test): one `<h1>`,
  * the timeline as an `<ol>` of `<article>`s with machine-readable dates, anchors that never repeat,
  * filter chips and pager links that are real addresses, pictures the lightbox can address, and the
  * release page's neighbours.

@@ -237,16 +237,6 @@
 	border-inline-start-color: var(--warning);
 }
 
-.tkt[data-frozen] {
-	background: repeating-linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--warning) var(--tint-soft), transparent),
-		color-mix(in srgb, var(--warning) var(--tint-soft), transparent) 8px,
-		transparent 8px,
-		transparent 16px
-	);
-}
-
 .tkt__head {
 	display: flex;
 	align-items: flex-start;
@@ -324,35 +314,17 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* A date that has passed and a workload above standard are the two facts on a card that change what
-   the reader should do about it, so they are the only two allowed to carry colour here. */
+/* A date that has passed is the one fact on a card that changes what the reader should do about it,
+   so it is the only one allowed to carry colour here. */
 .tkt__m[data-overdue] {
 	color: var(--danger);
 	font-weight: var(--fw-semibold);
-}
-
-.tkt__m[data-level="high"] {
-	color: var(--warning);
 }
 
 .tkt__m:focus-visible {
 	outline: none;
 	box-shadow: none;
 	border-radius: var(--radius-sm);
-}
-
-.tkt__flag {
-	padding: 0 0.4rem;
-	border-radius: var(--radius-full);
-	font-size: 0.625rem;
-	font-weight: var(--fw-semibold);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-}
-
-.tkt__flag--frozen {
-	background: color-mix(in srgb, var(--warning) var(--tint-strong), transparent);
-	color: var(--warning);
 }
 
 .tkt__end {

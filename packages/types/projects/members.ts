@@ -326,7 +326,7 @@ export const ProjectMemberRowSchema = z.object({
 	presence: MemberPresence,
 	/** Human names of the stages this participant contributes to (the project-scope summary column). */
 	assignedStages: z.array(z.string().max(120)),
-	/** Open tickets assigned to this participant on the engagement — the roster's workload figure. */
+	/** Open tickets assigned to this participant on the engagement. */
 	openTickets: z.number().int().min(0),
 	/** Pre-formatted ticket summary ("3 open", "—") so SSR and the client render identically. */
 	ticketsLabel: z.string().max(24),

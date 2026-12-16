@@ -24,7 +24,7 @@ import { test } from "@projective/testing";
 const ALICE: ReadActor = { userId: "u-alice", contextId: "", contextType: "personal" };
 const PROJECT = "prj-8mzxqqn6w8";
 /** A funded, described, Ready ticket on an open-pull stage. */
-const TICKET = `${PROJECT}-t26`;
+const TICKET = `${PROJECT}-t25`;
 
 // #region Helpers
 async function cardOf(id: string): Promise<BoardCard> {
@@ -52,7 +52,6 @@ function commitOf(card: BoardCard, overrides: Partial<CommitTicket> = {}): Commi
 		status: card.status,
 		stageId: card.stageId,
 		priority: card.priority,
-		intensity: card.intensity,
 		dueDate: null,
 		ownerId: null,
 		tasks: card.tasks,

@@ -586,7 +586,6 @@ export function toTicketStatus(raw: string | null | undefined): string {
 		"in_review",
 		"completed",
 		"cancelled",
-		"reported_hidden",
 	]);
 	return raw && known.has(raw) ? raw : "backlog";
 }

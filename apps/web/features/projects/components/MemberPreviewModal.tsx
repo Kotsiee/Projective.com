@@ -6,7 +6,12 @@ import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import type { ProfileView } from "@projective/types/profile";
 import type { MemberInvite, MemberRequest, ProjectMemberRow } from "../types/projects-types.ts";
-import { ATTENDANCE_META, INVITE_STATUS_META, roleMeta } from "../core/member-model.ts";
+import {
+	ATTENDANCE_META,
+	INVITE_STATUS_META,
+	roleMeta,
+	ticketsInHandLabel,
+} from "../core/member-model.ts";
 import type { MemberContext } from "../core/member-sections.ts";
 import type { ChatTarget } from "../core/member-chat.ts";
 import { profileHref } from "../core/routing.ts";
@@ -21,7 +26,7 @@ import {
 
 /**
  * MemberPreviewModal — the condensed profile a plain click on a roster card opens: who this person is
- * on THIS engagement (their role, stages, workload — or what they applied or were invited for) above
+ * on THIS engagement (their role, stages, the tickets they hold — or what they applied or were invited for) above
  * the public half of their profile (headline, base, languages, response time, standing, skills),
  * fetched when the preview opens. The header carries "View full profile" as an icon-only ghost link,
  * so the full page is one click (or a middle-click into a new tab) away; the footer carries Message
@@ -48,7 +53,7 @@ export interface MemberPreviewModalProps {
 	open: Signal<boolean>;
 	subject: PreviewSubject | null;
 	context: MemberContext;
-	showWorkload: boolean;
+	showTickets: boolean;
 	load: ProfileLoad;
 	/** A decision on the previewed request is in flight. */
 	busy: boolean;
@@ -82,7 +87,7 @@ function identityOf(subject: PreviewSubject): Identity {
 function engagementFacts(
 	subject: PreviewSubject,
 	context: MemberContext,
-	showWorkload: boolean,
+	showTickets: boolean,
 	stagesShown: boolean,
 ): [string, string][] {
 	switch (subject.kind) {
@@ -96,12 +101,7 @@ function engagementFacts(
 			if (context.session && m.attendance) {
 				lines.push(["Attendance", ATTENDANCE_META[m.attendance].label]);
 			}
-			if (showWorkload) {
-				lines.push([
-					"Workload",
-					m.openTickets > 0 ? `${m.openTickets} open tickets` : "No open tickets",
-				]);
-			}
+			if (showTickets) lines.push(["Tickets", ticketsInHandLabel(m.openTickets)]);
 			lines.push(["Joined", m.joinedLabel]);
 			if (m.email) lines.push(["Email", m.email]);
 			return lines;
@@ -232,7 +232,7 @@ export function MemberPreviewModal(props: MemberPreviewModalProps): JSX.Element 
 						lines={engagementFacts(
 							subject,
 							props.context,
-							props.showWorkload,
+							props.showTickets,
 							subject.kind === "member" && !!props.stagePanel,
 						)}
 					/>

@@ -14,7 +14,7 @@
 --      whom a Message reaches (a DM is person-to-person, as for a business, #244 (C)).
 --   C. Roster. A row is the PUBLIC role — the preset's name, a custom role read as its base preset,
 --      never the member's private title or a custom role's name — plus `since` (joined_at) and the
---      member's top two skills by label; nothing else (no title, stake or workload key). The skills
+--      member's top two skills by label; nothing else (no title, stake or load key). The skills
 --      are the member's own profile's: a member whose profile is private shows none to a stranger,
 --      a guest or a teammate, and their own to themselves.
 --   D. Reviews. A team's list is the reviews whose subject is the team, and nothing a member
@@ -288,7 +288,7 @@ BEGIN
         (v_owner ->> 'skills') || ' want ' || v_skills::text);
 
     SELECT string_agg(k, ',' ORDER BY k) INTO v_keys FROM jsonb_object_keys(v_owner) k;
-    PERFORM pg_temp.check('C a row carries only public facts — no title, stake or workload',
+    PERFORM pg_temp.check('C a row carries only public facts — no title, stake or load',
         v_keys = 'avatar,departments,handle,is_freelancer,name,role,since,skills', v_keys);
 
     -- A custom role's name is a member-only fact: its holder reads the base preset.

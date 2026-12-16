@@ -11,7 +11,7 @@ import type { Reviewable, ReviewState } from "@projective/types/reviews";
  * sample provider so the block and the dialog can be seen at all. It grants nothing — a write from a
  * simulated state still meets the doors, which refuse what the real state does not allow.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`.
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test.
  */
 
 // #region Contract

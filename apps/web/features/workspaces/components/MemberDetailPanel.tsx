@@ -44,7 +44,7 @@ export interface MemberDetailPanelProps {
  * MemberDetailPanel — the member inspector's dossier (Decision #322): who this person is here, what
  * they may do, and where they sit, read before anything is changed.
  *
- * A head (48px avatar, name, handle · role · title, joined · workload · stake), the tier-4 quick
+ * A head (48px avatar, name, handle · role · title, joined · tickets in hand · stake), the tier-4 quick
  * actions (Message, Edit member — each present only when the rank rule allows it), the reporting line
  * (the manager and the direct reports, each opening that person here), then the capabilities by
  * domain as a glyph-and-text list of what they hold. A sensitive capability carries its consequence

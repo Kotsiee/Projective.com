@@ -3,7 +3,7 @@
 -- `comms.notification_prefs.email` / `push` are the only email/push toggles: `org.user_preferences`
 -- carries no copy, no function or view reads one, a new account is seeded with the defaults, and the
 -- delivery router follows what the person writes through their own (RLS-scoped) session.
--- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `deno task db:reset`:
+-- One transaction, ROLLED BACK, so the seeded database is left as it was. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/notification_toggles_single_source.sql
 \set ON_ERROR_STOP on
 \set QUIET on

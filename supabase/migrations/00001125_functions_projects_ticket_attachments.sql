@@ -29,8 +29,7 @@
 --
 -- Whether the caller is a party to this ticket, and so may read the files hung on it: its assignee, its
 -- client side (the client person or an active member of the paying business, projects.can_review_project,
--- or the project's owner), or anyone with access to its project while the ticket is not suspended inside
--- a workload-report window. This is the "View tickets" policy (00002011) WITHOUT its public-listing arm:
+-- or the project's owner), or anyone with access to its project. This is the "View tickets" policy (00002011) WITHOUT its public-listing arm:
 -- a stranger may read the tickets of an active public listing, but a ticket's files are engagement
 -- material, like a project's reference files (projects.project_attachments reads has_project_access or
 -- can_review_project), and never travel to a reader who is not on the engagement.
@@ -56,20 +55,13 @@ AS $$
                OR p.owner_user_id = auth.uid()
                OR p.client_user_id = auth.uid()
                OR projects.can_review_project(t.project_id)
-               OR (
-                   projects.has_project_access(t.project_id)
-                   AND NOT (
-                       t.status = 'reported_hidden'::public.ticket_status
-                       AND t.hidden_until IS NOT NULL
-                       AND t.hidden_until > pg_catalog.now()
-                   )
-               )
+               OR projects.has_project_access(t.project_id)
            )
     );
 $$;
 
 COMMENT ON FUNCTION projects.fn_can_read_ticket_files (uuid) IS
-'Decision #679: whether auth.uid() is a party to the ticket (its assignee, its client side or owner, or anyone with project access while it is not suspended in a workload-report window) and so reads the files attached to it. The SELECT policy on projects.ticket_attachments and the ticket arm of files.fn_can_read both call it. No public-listing arm.';
+'Decision #679: whether auth.uid() is a party to the ticket (its assignee, its client side or owner, or anyone with project access) and so reads the files attached to it. The SELECT policy on projects.ticket_attachments and the ticket arm of files.fn_can_read both call it. No public-listing arm.';
 -- #endregion
 
 -- #region 2. The stored count

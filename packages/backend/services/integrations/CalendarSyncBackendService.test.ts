@@ -50,7 +50,7 @@ interface Call {
 	method: string;
 	url: URL;
 	headers: Headers;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	json: any;
 }
 

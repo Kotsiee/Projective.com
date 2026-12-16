@@ -68,7 +68,6 @@ function commitOf(overrides: Partial<CommitTicket> = {}): CommitTicket {
 		status: "backlog",
 		stageId: "stage-0",
 		priority: "normal",
-		intensity: "standard",
 		dueDate: null,
 		ownerId: null,
 		tasks: [],
@@ -79,11 +78,9 @@ function commitOf(overrides: Partial<CommitTicket> = {}): CommitTicket {
 			status: "active",
 			required: true,
 			brief: "",
-			intensity: "standard",
 			tasks: [],
 			parallel: false,
 			costCents: null,
-			unitPriceCents: null,
 		}],
 		attachIds: [],
 		detachIds: [],
@@ -458,7 +455,7 @@ test("a stub reply quotes a message of its own channel and refuses any other", a
 // #endregion
 
 // #region Derivation
-test("a ticket's cost comes from the stage's rate, never from the payload", () => {
+test("a ticket costs its stage's one price, never the payload's figure", () => {
 	// `stage-0` is priced at 40000 minor units in the corpus. A payload claiming otherwise must not
 	// move the figure: a price the client sent is a price the client chose (Decision #64).
 	const board = findProjectSetup(SLUG)!;
@@ -473,11 +470,10 @@ test("a ticket's cost comes from the stage's rate, never from the payload", () =
 				status: "active",
 				required: true,
 				brief: "",
-				intensity: "standard",
 				tasks: [],
 				parallel: false,
+				dueAt: "2026-12-02",
 				costCents: 1,
-				unitPriceCents: 1,
 			}],
 		}),
 		[{
@@ -494,7 +490,6 @@ test("a ticket's cost comes from the stage's rate, never from the payload", () =
 			ticketCount: 0,
 			funding: null,
 			assignmentMode: "open_pull",
-			maxConcurrentIntensity: null,
 			chainReaction: true,
 			startAt: null,
 			endAt: null,
@@ -508,122 +503,8 @@ test("a ticket's cost comes from the stage's rate, never from the payload", () =
 	);
 
 	assertEquals(card.budgetCents, 40_000);
-	assertEquals(card.stages[0].unitPriceCents, 40_000);
-});
-
-test("intensity moves the cost on the price scale and the capacity on the W_i scale", () => {
-	const stage = {
-		id: "stage-0",
-		slug: "stg-a1b2c3d4e5",
-		name: "Discovery",
-		order: 0,
-		status: "active" as const,
-		display: { status: "in_progress" as const, blocked: false },
-		locked: false,
-		description: "",
-		unitPriceCents: 40_000,
-		members: [],
-		ticketCount: 0,
-		funding: null,
-		assignmentMode: "open_pull" as const,
-		maxConcurrentIntensity: null,
-		chainReaction: true,
-		startAt: null,
-		endAt: null,
-		dependsOnStageId: null,
-		waitingFor: null,
-		opensAt: null,
-	};
-	const at = Date.parse("2026-08-31T12:00:00Z");
-	const ref = {
-		stageId: "stage-0",
-		name: "Discovery",
-		order: 0,
-		status: "active" as const,
-		required: true,
-		brief: "",
-		tasks: [],
-		parallel: false,
-		costCents: null,
-		unitPriceCents: null,
-	};
-
-	const standard = buildStubCard(
-		commitOf({ intensity: "standard", stages: [{ ...ref, intensity: "standard" }] }),
-		[stage],
-		undefined,
-		"t-standard",
-		at,
-	);
-	const high = buildStubCard(
-		commitOf({ intensity: "high", stages: [{ ...ref, intensity: "high" }] }),
-		[stage],
-		undefined,
-		"t-high",
-		at,
-	);
-
-	assertEquals(standard.budgetCents, 40_000);
-	assertEquals(high.budgetCents, 60_000);
-	// One choice, two scales (PRODUCT_SPEC §The Weighting Engine): High is 1.5× the price and 2× the
-	// capacity.
-	assertEquals(standard.workload, 1);
-	assertEquals(high.workload, 2);
-});
-
-test("a stage sold at one fixed intensity holds the ticket to its intensity and price", () => {
-	const fixed = {
-		id: "stage-f",
-		slug: "stg-f1f2f3f4f5",
-		name: "Logo",
-		order: 0,
-		status: "active" as const,
-		display: { status: "in_progress" as const, blocked: false },
-		locked: false,
-		description: "",
-		unitPriceCents: 50_000,
-		members: [],
-		ticketCount: 0,
-		funding: null,
-		assignmentMode: "open_pull" as const,
-		maxConcurrentIntensity: null,
-		chainReaction: true,
-		startAt: null,
-		endAt: null,
-		dependsOnStageId: null,
-		waitingFor: null,
-		opensAt: null,
-		defaultIntensity: "high" as const,
-		intensityLocked: true,
-	};
-	const card = buildStubCard(
-		commitOf({
-			intensity: "low",
-			dueDate: null,
-			stages: [{
-				stageId: "stage-f",
-				name: "Logo",
-				order: 0,
-				status: "active" as const,
-				required: true,
-				brief: "",
-				tasks: [],
-				parallel: false,
-				intensity: "low",
-				dueAt: "2026-12-02",
-				costCents: null,
-				unitPriceCents: null,
-			}],
-		}),
-		[fixed],
-		undefined,
-		"t-fixed",
-		Date.parse("2026-08-31T12:00:00Z"),
-	);
-	assertEquals(card.stages[0].intensity, "high");
-	assertEquals(card.budgetCents, 50_000);
-	assertEquals(card.workload, 2);
-	assertEquals(card.dueDate, "2026-12-02");
+	assertEquals(card.stages[0].costCents, 40_000);
+	assertEquals([card.stages[0].dueAt, card.dueDate], ["2026-12-02", "2026-12-02"]);
 });
 
 test("an unpriced ticket reports null, never zero", () => {

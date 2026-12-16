@@ -29,7 +29,7 @@ BEGIN
     SELECT id INTO v_block FROM marketplace.service_blueprints
      WHERE delivery_model = 'session' AND is_published AND session_count > 1 ORDER BY id LIMIT 1;
     IF v_block IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published set-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published set-session listing (npm run db:reset)';
     END IF;
     UPDATE marketplace.service_blueprints
        SET session_price_cents = 16000, session_minutes = 45, session_count = 4, currency = 'USD',

@@ -13,7 +13,7 @@ import {
 /**
  * The changelog's content source (P5, Decisions #274 / #278) — every release, authored as domain
  * records and emitted into `00005072_seed_editorial_changelog.sql` by
- * `deno task db:editorial:generate`. Edit a record here and re-run the task; never edit the SQL.
+ * `npm run db:editorial:generate`. Edit a record here and re-run the task; never edit the SQL.
  *
  * ## Where the releases come from
  *

@@ -15,7 +15,7 @@ import type { SpendGateReason } from "@projective/types/finance";
  * (#230 (c)), which the database refuses as a balance, not as a gate.
  *
  * A LEAF on purpose: type-only imports, no registry, no glyphs, no stylesheet — a checkout island
- * imports it without pulling the console into its bundle, and `deno test` can load it.
+ * imports it without pulling the console into its bundle, and a unit test can load it.
  */
 
 // #region Codes

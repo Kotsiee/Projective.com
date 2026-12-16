@@ -9,7 +9,7 @@
 --
 -- A clean run prints only PASS notices; a broken contract raises `FAIL …`. Each check sits between a
 -- SAVEPOINT and a ROLLBACK TO, so running WITHOUT ON_ERROR_STOP reports every failing check. The
--- payer is a seeded `user` wallet's owner (deno task db:reset); payments are inserted as postgres in
+-- payer is a seeded `user` wallet's owner (npm run db:reset); payments are inserted as postgres in
 -- the shape begin_card_payment + attach_card_payment leave them, so each check isolates the settle door.
 -- =============================================================================================
 
@@ -27,7 +27,7 @@ BEGIN
      ORDER BY w.id
      LIMIT 1;
     IF v_wallet.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixtures: no seeded user wallet (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no seeded user wallet (run npm run db:reset)';
     END IF;
     PERFORM pg_catalog.set_config('probe.wallet', v_wallet.id::text, true);
     PERFORM pg_catalog.set_config('probe.payer', v_wallet.owner_id::text, true);

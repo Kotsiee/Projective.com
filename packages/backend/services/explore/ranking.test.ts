@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 
 /**
  * The discovery score's contract with PRODUCT_SPEC §Reputation & Discovery: a cold-start prior, the
- * Workload-Aware Discovery Loop, the newcomer Discovery Boost, Standing's multiplier and the trust
+ * newcomer Discovery Boost, delivery efficiency, Standing's multiplier and the trust
  * penalty — each pinned as a behaviour a reader of the spec would recognise, against the seeded
  * coefficients rather than numbers invented for the test.
  */
@@ -66,9 +66,9 @@ function rowsWith(key: string, change: { weight?: number; is_active?: boolean })
 	return seededRows().map((row) => row.key === key ? { ...row, ...change } : row);
 }
 
-/** A fully available, clean, long-standing first-rung seller with no reviews. */
+/** A clean, long-standing second-rung seller with no reviews. */
 function seller(extra: Partial<RankSignals> = {}): RankSignals {
-	return { utilisation: 0, standingLevel: 2, penalty: 0, tenureDays: 400, ...extra };
+	return { talent: true, standingLevel: 2, penalty: 0, tenureDays: 400, ...extra };
 }
 
 const total = (signals: RankSignals, weights = WEIGHTS) =>
@@ -85,11 +85,11 @@ test("an inactive, negative or absent weight scores as switched off; absent keys
 	const { weights, missing } = resolveWeights([
 		{ key: "review_sentiment", weight: "1.75", is_active: true },
 		{ key: "review_count", weight: 1, is_active: false },
-		{ key: "workload", weight: -2, is_active: true },
+		{ key: "deadline_fit", weight: -2, is_active: true },
 	]);
 	assertEquals(weights.review_sentiment, 1.75);
 	assertEquals(weights.review_count, 0);
-	assertEquals(weights.workload, 0);
+	assertEquals(weights.deadline_fit, 0);
 	assertEquals(missing, [
 		"reliability_efficiency",
 		"discovery_boost",
@@ -131,38 +131,23 @@ test("review volume saturates — five hundred reviews add no more than fifty", 
 	assertAlmostEquals(fifty.volume, WEIGHTS.review_count);
 });
 
-test("the Discovery Loop: a top seller at their Global Intensity Cap ranks lower until they free up", () => {
-	const star = { rating: { value: 4.95, count: 80 }, standingLevel: 5, standingWeightBp: 12_000 };
-	const atCap = scoreItem(seller({ ...star, utilisation: 100 }), {
-		weights: WEIGHTS,
-		priorMean: PRIOR,
+test("the Fighting Chance: a newcomer with a clean record can outrank a veteran who delivers late", () => {
+	const newcomer = seller({
+		tenureDays: 12,
+		standingLevel: 1,
+		efficiency: emptyPlatformBaseline(),
 	});
-	const free = scoreItem(seller({ ...star, utilisation: 0 }), {
-		weights: WEIGHTS,
-		priorMean: PRIOR,
-	});
-	assertEquals(atCap.availability, 0);
-	assertAlmostEquals(free.total - atCap.total, 1.2 * WEIGHTS.workload);
-	assertEquals(
-		scoreItem(seller({ utilisation: 250 }), { weights: WEIGHTS, priorMean: PRIOR })
-			.availability,
-		0,
-	);
-});
-
-test("the Fighting Chance: a fully available newcomer with a clean record can outrank a busy veteran", () => {
-	const newcomer = seller({ tenureDays: 12, standingLevel: 1 });
 	const veteran = seller({
 		rating: { value: 4.9, count: 60 },
 		standingLevel: 3,
 		standingWeightBp: 11_000,
-		utilisation: 100,
+		efficiency: 0.1,
 	});
 	assert(earnsDiscoveryBoost(newcomer));
 	assert(total(newcomer) > total(veteran));
 });
 
-test("the Discovery Boost needs all three: newer or first-rung, fully available, clean", () => {
+test("the Discovery Boost needs both: newer or first-rung, and clean", () => {
 	const fresh = { tenureDays: 30, standingLevel: 2 };
 	assert(earnsDiscoveryBoost(seller(fresh)));
 	assert(
@@ -177,7 +162,6 @@ test("the Discovery Boost needs all three: newer or first-rung, fully available,
 		!earnsDiscoveryBoost(seller({ tenureDays: 400, standingLevel: 3 })),
 		"neither new nor first-rung",
 	);
-	assert(!earnsDiscoveryBoost(seller({ ...fresh, utilisation: 10 })), "not fully available");
 	assert(!earnsDiscoveryBoost(seller({ ...fresh, penalty: 1 })), "an active penalty");
 	assert(
 		!earnsDiscoveryBoost(
@@ -187,12 +171,12 @@ test("the Discovery Boost needs all three: newer or first-rung, fully available,
 	);
 	assert(
 		!earnsDiscoveryBoost({ penalty: 0, tenureDays: 1, standingLevel: 1 }),
-		"no utilisation — a buyer's or a product's — never boosts",
+		"a buyer's or a product's item never boosts",
 	);
 });
 
 test("Standing scales the earned terms by its rung multiplier and never shields a penalty", () => {
-	const base = { rating: { value: 4.7, count: 30 }, utilisation: 40, efficiency: 0.8, penalty: 6 };
+	const base = { rating: { value: 4.7, count: 30 }, efficiency: 0.8, penalty: 6 };
 	const l1 = scoreItem(seller({ ...base, standingWeightBp: 10_000 }), {
 		weights: WEIGHTS,
 		priorMean: PRIOR,
@@ -203,7 +187,7 @@ test("Standing scales the earned terms by its rung multiplier and never shields 
 	});
 	assertEquals(l5.standing, 1.2);
 	assertAlmostEquals(l5.penalty, l1.penalty);
-	const earned = l1.sentiment + l1.volume + l1.availability + l1.efficiency + l1.boost;
+	const earned = l1.sentiment + l1.volume + l1.efficiency + l1.boost;
 	assertAlmostEquals(l5.total - l1.total, 0.2 * earned);
 	assertAlmostEquals(l5.efficiency, l1.efficiency);
 });
@@ -221,7 +205,6 @@ test("delivery efficiency: two sellers equal in all but efficiency rank in effic
 		WEIGHTS.reliability_efficiency * (0.95 - 0.3),
 	);
 	assertEquals(WEIGHTS.reliability_efficiency, 1.75);
-	assertEquals(WEIGHTS.workload, 1.5);
 });
 
 test("delivery efficiency is earned: scaled by Standing, clamped to 0–1, and absent where no seller promises delivery", () => {
@@ -231,7 +214,7 @@ test("delivery efficiency is earned: scaled by Standing, clamped to 0–1, and a
 		priorMean: PRIOR,
 	});
 	assertAlmostEquals(l1.efficiency, WEIGHTS.reliability_efficiency * 0.6);
-	assertAlmostEquals(l5.total - l1.total, 0.2 * (l1.sentiment + l1.availability + l1.efficiency));
+	assertAlmostEquals(l5.total - l1.total, 0.2 * (l1.sentiment + l1.efficiency));
 	const over = scoreItem(seller({ efficiency: 1.4 }), { weights: WEIGHTS, priorMean: PRIOR });
 	const under = scoreItem(seller({ efficiency: -0.2 }), { weights: WEIGHTS, priorMean: PRIOR });
 	assertAlmostEquals(over.efficiency, WEIGHTS.reliability_efficiency);
@@ -254,30 +237,25 @@ test("a trust penalty still dominates: the widest efficiency gap at Elite is sma
 	assertAlmostEquals(penalised.penalty, -WEIGHTS.penalty);
 });
 
-test("load and efficiency weigh heavily: a free, efficient seller with no reviews outranks a booked-out, slipping one with fifty five-star reviews", () => {
-	const fresh = seller({ efficiency: 0.9, utilisation: 0 });
-	const acclaimed = seller({ rating: { value: 5, count: 50 }, efficiency: 0.2, utilisation: 100 });
-	assert(total(fresh) > total(acclaimed));
+test("efficiency weighs heavily: a reliable seller with no reviews outranks a slipping one with fifty five-star reviews", () => {
+	const reliable = seller({ efficiency: 0.95 });
+	const acclaimed = seller({ rating: { value: 5, count: 50 }, efficiency: 0.1 });
+	assert(total(reliable) > total(acclaimed));
 });
 
 test("changing the reliability_efficiency coefficient in the weights moves the order without a code change", () => {
-	const efficientButBusier = seller({ efficiency: 0.95, utilisation: 40 });
-	const freeButSlipping = seller({ efficiency: 0.3, utilisation: 0 });
-	assert(!earnsDiscoveryBoost(freeButSlipping), "no boost muddies the comparison");
-	assert(total(efficientButBusier) > total(freeButSlipping), "seeded: efficiency 1.75 leads");
+	const efficient = seller({ rating: { value: 4.2, count: 10 }, efficiency: 0.95 });
+	const acclaimed = seller({ rating: { value: 5, count: 10 }, efficiency: 0.3 });
+	assert(total(efficient) > total(acclaimed), "seeded: efficiency 1.75 leads");
 
-	const turnedDown = resolveWeights(rowsWith("reliability_efficiency", { weight: 0.5 })).weights;
-	assertEquals(turnedDown.workload, WEIGHTS.workload);
-	assert(
-		total(freeButSlipping, turnedDown) > total(efficientButBusier, turnedDown),
-		"at 0.50 availability leads",
-	);
+	const turnedDown = resolveWeights(rowsWith("reliability_efficiency", { weight: 0.1 })).weights;
+	assert(total(acclaimed, turnedDown) > total(efficient, turnedDown), "at 0.10 reviews lead");
 
 	const switchedOff = resolveWeights(rowsWith("reliability_efficiency", { is_active: false }));
 	assertEquals(switchedOff.weights.reliability_efficiency, 0);
 	assertEquals(switchedOff.missing, []);
 	assertEquals(
-		scoreItem(efficientButBusier, { weights: switchedOff.weights, priorMean: PRIOR }).efficiency,
+		scoreItem(efficient, { weights: switchedOff.weights, priorMean: PRIOR }).efficiency,
 		0,
 	);
 });

@@ -4,7 +4,7 @@
 -- every ticket still holding escrow, reports only its own releases, and notifies the payees, every
 -- team-split recipient and the client. Each escrow is credited exactly once (pending_releases, #191).
 -- Seeded fixtures: a team stage on prj-xghufr2r5b and an individual stage. One transaction, ROLLED BACK.
--- Run after `deno task db:reset`:
+-- Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/approval_settlement.sql
 \set ON_ERROR_STOP on
 \set QUIET on

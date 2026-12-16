@@ -2,7 +2,7 @@
 -- 12_community_feedback.sql — the feedback board's ideas, status history and votes
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Ideas under review (`backlog`) are visible only to their author; Planned, In progress and Shipped are public; the Archived one is visible to operators only (00002021). vote_count is kept by trg_feedback_votes_count.
 --

@@ -17,20 +17,21 @@ INSERT INTO search.search_weights (key, label, description, scope, weight) VALUE
   ('context_affinity', 'Viewer context',      'Re-rank by the signed-in viewer interest context (0-1 blend)', 'universal', 0.25),
   ('review_sentiment', 'Review sentiment',    'Average review rating (proxy for sentiment)',      'universal', 1.75),
   ('review_count',     'Review volume',       'Total number of reviews (social proof)',           'universal', 1.00),
+  -- Decision #769: the share of a result's score each day past the client's date takes off, on a two-day
+  -- deadline. The same day late costs less the longer the deadline (deadlineFit, @projective/types/explore).
+  -- Read only when the client gives a date.
+  ('deadline_fit',     'Deadline fit',        'Score lost per predicted day past the date the client needs it by', 'universal', 0.15),
   -- Talent metrics (freelancers / teams / businesses) ------------------------
   ('penalty',          'Trust penalties',     'Discovery-rank penalty dampening (negative)',      'talent',    2.50),
-  ('workload',         'Current workload',    'Prefer available talent (lower workload)',         'talent',    1.50),
   -- Decision #587: the Reliability Index's efficiency composite (org.entity_standing.reliability_efficiency,
-  -- 0-1, Standing's baseline below its minimum history), as strong as review_sentiment. With workload it
-  -- makes load and delivery efficiency outweigh reviews. A full penalty (2.50) still outweighs its widest
+  -- 0-1, Standing's baseline below its minimum history), as strong as review_sentiment. A full penalty (2.50) still outweighs its widest
   -- gap at Elite (1.75 x 1.20 = 2.10).
   ('reliability_efficiency', 'Delivery efficiency', 'Reliability Index efficiency: on time, estimate accuracy, load resilience (0-1)', 'talent', 1.75),
-  ('idle_time',        'Idle time',           'Boost talent idle with low/no workload',           'talent',    0.75),
   ('response_time',    'Response time',       'Faster median first-response ranks higher',        'talent',    1.00),
   ('member_count',     'Team size',           'Team/business capacity signal',                    'talent',    0.50),
   ('rating_freelancer','Freelancer rating',   'Historical rating in the freelancer role',         'talent',    1.50),
   ('rating_client',    'Client rating',       'Historical rating in the client role',             'talent',    0.75),
-  ('discovery_boost',  'Discovery Boost',     'New or first-rung talent, fully available, clean record (earned, never sold)', 'talent', 1.25),
+  ('discovery_boost',  'Discovery Boost',     'New or first-rung talent with a clean record (earned, never sold)', 'talent', 1.25),
   -- Opportunity / asset metrics (projects / services) ------------------------
   ('open_seats',       'Open seats',          'Available seats / open roles',                     'opportunity', 1.25),
   ('stage_count',      'Project stages',      'Structured scope depth',                           'opportunity', 0.50),

@@ -3,8 +3,8 @@ import { ImagePlaceholderSchema } from "../files/metadata.ts";
 import { MediaDimensionsSchema, showcaseAspectOf } from "../files/aspect.ts";
 import type { ShowcaseAspect } from "../files/aspect.ts";
 import { VerificationStampSchema } from "../org/standing.ts";
-import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
-import { pipelineRange } from "../projects/board.ts";
+import { DeliveryForecastSchema } from "./delivery-forecast.ts";
+import { PromotionTierSchema } from "./promotions.ts";
 
 /**
  * explore.items — the Zod SSOT for the discovery domain shapes (freelancers, teams, users,
@@ -66,13 +66,6 @@ export type DualRating = z.infer<typeof DualRatingSchema>;
 // #endregion
 
 // #region Availability + skills
-/** A freelancer's current booking load + availability detail. */
-export const WorkloadSchema = z.object({
-	level: z.number(),
-	status: z.string(),
-});
-export type Workload = z.infer<typeof WorkloadSchema>;
-
 /** The visual skill categories a tag resolves to (drives the category glyph on skill pills). */
 export const SkillCategoryId = z.enum([
 	"technical",
@@ -192,8 +185,8 @@ export const ProfileItemSchema = z.object({
 	serviceCurrency: z.string().min(3).max(3).optional(),
 	/** Freelancers only: count of currently listed digital products. */
 	products: z.number().optional(),
-	/** Freelancers only: current booking load + availability detail. */
-	workload: WorkloadSchema.optional(),
+	/** Their likely delivery date against the date the client gave ({@link DeliveryForecastSchema}). */
+	forecast: DeliveryForecastSchema.optional(),
 });
 export type ProfileItem = z.infer<typeof ProfileItemSchema>;
 
@@ -221,21 +214,19 @@ export const ServiceItemSchema = z.object({
 	 * are the seller's price without it; a surface that shows a figure reads `serviceBuyerPrice`. */
 	price: z.string(),
 	delivery: z.string(),
+	/**
+	 * The delivery time the seller states, in days: the listing's own, or a Pipeline's stages added up.
+	 * Absent when they state none, and on a session, which happens at its booked time.
+	 */
+	turnaroundDays: z.number().int().min(1).optional(),
+	/** Its likely delivery date against the date the client gave ({@link DeliveryForecastSchema}). */
+	forecast: DeliveryForecastSchema.optional(),
 	category: z.string(),
 	serviceType: ServiceType,
-	/**
-	 * Pipeline services only — the standard per-ticket price. A pipeline sold at tiered intensity is
-	 * billed per ticket at the client's chosen intensity (PRODUCT_SPEC §The Weighting Engine, intensity
-	 * pricing: Low 0.75× · Standard 1× · High 1.5×), so the card and the search drawer quote its
-	 * Low-intensity FLOOR ("From …"); one sold at a single fixed intensity quotes this one price.
-	 */
+	/** Pipeline services only: the price of one ticket, at the cheapest of its stages. */
 	ticketPrice: z.number().optional(),
-	/**
-	 * Pipeline services only — whether a client picks Low / Standard / High per ticket
-	 * (`service_blueprints.allow_tiered_intensity`). Absent or `false`: sold at one fixed intensity
-	 * and price, so it is quoted at {@link ticketPrice} alone ({@link pipelineTicketSpan}).
-	 */
-	tieredIntensity: z.boolean().optional(),
+	/** Set when a Pipeline's stages cost different amounts, so {@link ticketPrice} reads as "From". */
+	ticketPriceVaries: z.literal(true).optional(),
 	/**
 	 * Session / Group Session services only — the per-slot price. A **Session** shows it as `$X /
 	 * session`; a **Group Session** shows it as `$X / seat` (billed per attendee seat).
@@ -290,25 +281,6 @@ export const ServiceItemSchema = z.object({
 	currency: z.string().min(3).max(3).optional(),
 });
 export type ServiceItem = z.infer<typeof ServiceItemSchema>;
-
-/**
- * A Pipeline listing's per-ticket price WITHOUT the service fee, in the item's major units: the priced
- * range ({@link pipelineRange}, in minor units of the item's currency, USD when absent) read back
- * into major units, so a $99 ticket spans $74.25 to $148.50. A buyer is shown `serviceBuyerPrice`, which
- * adds the fee to each end. `null` when the listing carries no ticket price.
- */
-export function pipelineTicketSpan(
-	item: Pick<ServiceItem, "ticketPrice" | "tieredIntensity" | "currency">,
-): { low: number; high: number } | null {
-	const currency = item.currency ?? "USD";
-	const standard = toMinorUnits(item.ticketPrice ?? null, currency);
-	if (standard === null) return null;
-	const span = pipelineRange(standard, item.tieredIntensity === true);
-	return {
-		low: toMajorUnits(span.low, currency) ?? 0,
-		high: toMajorUnits(span.high, currency) ?? 0,
-	};
-}
 
 /**
  * The lowest active linked-service price with statistical outliers trimmed by the IQR fence (below
@@ -461,10 +433,10 @@ export const HelpArticleSchema = z.object({
 export type HelpArticle = z.infer<typeof HelpArticleSchema>;
 
 /**
- * A promoted placement (`marketplace.promoted_placements`, Decision #454): a labelled "Promoted" slot
- * at a fixed position — the head of the Home or results rail named by `rail`, or before an isolated
+ * A promoted placement (`marketplace.promoted_placements`, Decisions #454 and #770): a labelled "Promoted"
+ * slot at a fixed position — the head of the Home or results rail named by `rail`, or before an isolated
  * results feed — outside the ranked order. The listing `itemId` names keeps its own organic position,
- * unlabelled; the slot is the only place the disclosure appears.
+ * unlabelled; the slot is the only place the disclosure appears, with `reason` saying why it is there.
  */
 export const SponsoredPromoSchema = z.object({
 	variant: z.literal("sponsored"),
@@ -479,6 +451,11 @@ export const SponsoredPromoSchema = z.object({
 	owner: ExploreOwnerSchema,
 	href: z.string(),
 	cta: z.string(),
+	/** Why this one is here: "Matches your search", "Related to your search", "Based on what you've viewed". */
+	tier: PromotionTierSchema,
+	reason: z.string(),
+	/** The signed claims the browser reports this card by (`POST /api/explore/promotions`); opaque to it. */
+	token: z.string(),
 });
 export type SponsoredPromo = z.infer<typeof SponsoredPromoSchema>;
 

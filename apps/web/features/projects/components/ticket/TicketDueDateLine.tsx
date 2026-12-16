@@ -28,7 +28,7 @@ import {
  *   optional note — sent with **Send proposal** (tier 3).
  *
  * Never a box (§3 gates 6, 7): text and controls on the meta bar's ground. Every door answers the
- * re-read card through `onDone`, as the workload report's do.
+ * re-read card through `onDone`.
  */
 export interface TicketDueDateLineProps {
 	/** The engagement's route address (`prj-…`). */

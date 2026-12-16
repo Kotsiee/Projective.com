@@ -97,6 +97,8 @@ export interface StandingBreakdownRow {
 	on_time_samples: number | null;
 	estimate_accuracy: number | string | null;
 	load_resilience: number | string | null;
+	client_rating_avg?: number | string | null;
+	dispute_rate?: number | string | null;
 }
 
 /**
@@ -104,8 +106,9 @@ export interface StandingBreakdownRow {
  * scores them. The weights are the dials (a missing dial reads its seeded value); each term's stored
  * points are scaled back to a 0–100 score against its share of the weights' total (#597 flag (c)). An
  * efficiency term below the minimum history, or with no evidence in the deliveries, is `baseline`: it
- * scored the platform median, and the surface says "Not enough history yet". A subject with no row
- * scores 0 on every term, and its efficiency terms are at the baseline.
+ * scored the platform median, and the surface says "Not enough history yet". Completion, reviews and the
+ * dispute-free rate are `empty` while they have no delivery, review or escrow to read. A subject with no
+ * row scores 0 on every term, and its efficiency terms are at the baseline.
  */
 export function standingComponentsOf(
 	row: StandingBreakdownRow | null,
@@ -121,6 +124,13 @@ export function standingComponentsOf(
 		estimateAccuracy: fraction(row?.estimate_accuracy ?? null),
 		loadResilience: fraction(row?.load_resilience ?? null),
 	};
+	// The dispute-free term is 0 points with no escrow, and also when every escrow is disputed (a rate of 1).
+	const empty: Partial<Record<string, boolean>> = {
+		completion: record.deliverySamples === 0,
+		reviews: Number(row?.client_rating_avg ?? 0) === 0,
+		dispute_free: Number(row?.components?.dispute_free ?? 0) === 0 &&
+			Number(row?.dispute_rate ?? 0) === 0,
+	};
 	return STANDING_TERMS.map((t) => {
 		const weight = weightOf(t.dial, t.defaultWeight);
 		const points = Number(row?.components?.[t.key] ?? 0);
@@ -135,10 +145,22 @@ export function standingComponentsOf(
 			weight,
 			scored,
 			baseline: efficiency && !efficiencyTermMeasured(record, t.key as EfficiencyTerm, minHistory),
+			empty: scored === 0 && empty[t.key] === true,
 		};
 	});
 }
 // #endregion
+
+/**
+ * When a person's work in hand should be finished (`org.entity_standing.busy_until`, Decision #769), or
+ * `null` with none in hand. A team has no date of its own: its members each hold their own work.
+ */
+export function busyUntilOf(
+	subject: "freelancer" | "team",
+	row: { busy_until: string | null } | null,
+): string | null {
+	return subject === "freelancer" ? row?.busy_until ?? null : null;
+}
 
 /**
  * The Standing projection for a seller subject (`freelancer` for a person, `team` for a team vault),
@@ -165,7 +187,7 @@ export async function standingFor(
 		}),
 		db.schema("org").from("entity_standing")
 			.select(
-				"level, score, stages_completed, components, delivery_samples, on_time_samples, estimate_accuracy, load_resilience",
+				"level, score, stages_completed, components, delivery_samples, on_time_samples, estimate_accuracy, load_resilience, client_rating_avg, dispute_rate, busy_until",
 			)
 			.eq("subject_type", subject.type)
 			.eq("subject_id", subject.id)
@@ -197,7 +219,12 @@ export async function standingFor(
 	if (ladder.length === 0) return null;
 
 	const row = standingRes.data as
-		| (StandingBreakdownRow & { level: number; score: number | string; stages_completed: number })
+		| (StandingBreakdownRow & {
+			level: number;
+			score: number | string;
+			stages_completed: number;
+			busy_until: string | null;
+		})
 		| null;
 	const score = row ? Math.round(Number(row.score) * 10) / 10 : 0;
 	const stages = row ? Number(row.stages_completed) : 0;
@@ -259,6 +286,8 @@ export async function standingFor(
 			}),
 		),
 		components,
+		busyUntil: busyUntilOf(subject.type, row),
+		penaltyPoints: Math.min(100, Math.abs(Number(row?.components?.penalty ?? 0))),
 		commissionPaid: priced ? sum((w) => w.fee_minor) : null,
 		volumeWindow: priced ? sum((w) => w.paid_minor) : null,
 		windowLabel: "Last 12 months",

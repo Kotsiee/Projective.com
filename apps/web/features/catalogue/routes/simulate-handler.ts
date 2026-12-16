@@ -10,7 +10,7 @@ import { routeSellerScope } from "../core/seller-scope.ts";
 /**
  * `/catalogue/[id]/simulate`'s handler — the owner's buyer simulation (Decision #217 (j), plan §4.6
  * item 3), kept apart from the page so it loads without an island or a stylesheet (a contract test
- * imports it under `deno test`).
+ * imports it in a unit test).
  *
  * - Anything that is not a listing slug is never read: a 404.
  * - The listing is read as its OWNER through `CatalogueBackendService.previewView`, the same

@@ -15,7 +15,7 @@ import type {
  * The chat composer and the submissions explorer both have to do this before their own POST can
  * carry an attachment, because neither `SendProjectMessageSchema` nor `CreateSubmissionSchema`
  * accepts bytes: they accept asset ids. That is the whole reason `/api/files/upload-init` exists —
- * a 500 MB attachment streamed through a Deno handler occupies a request worker for minutes and buys
+ * a 500 MB attachment streamed through a route handler occupies a request worker for minutes and buys
  * nothing, so the browser PUTs directly at a scoped, short-lived signed URL and the application
  * routes only ever see identifiers.
  *

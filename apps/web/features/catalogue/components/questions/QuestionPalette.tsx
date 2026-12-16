@@ -47,7 +47,7 @@ function PaletteTile(
 	return (
 		<li class="cat-qb__tile" data-dragging={drag.isDragging.value || undefined}>
 			<button
-				// deno-lint-ignore no-explicit-any
+				// oxlint-disable-next-line typescript/no-explicit-any
 				ref={drag.setNodeRef as any}
 				type="button"
 				class="cat-qb__tile-button"

@@ -20,7 +20,7 @@ contradiction (b)):
 A read uses the tiers its row in the placement table names, and a miss in one reads the next. Only
 the discovery catalogue serves a stale entry while it refreshes (stale-while-revalidate); every
 other miss waits for its read, which concurrent callers share. Tier 3 is one interface,
-`SharedStore`, over Deno KV, an in-process store or Valkey, chosen by `SHARED_STORE_URL` (§The
+`SharedStore`, over an in-process store or Valkey, chosen by `SHARED_STORE_URL` (§The
 shared tier; Decision #757).
 
 ### The rules every server cache follows
@@ -114,19 +114,14 @@ from.
 
 - **One interface.** `core/shared-store.ts` defines `SharedStore` (`get`, `set` with an optional
   TTL, `delete`, `watch`, `close`) and its key, `StoreKey`: an array of strings, numbers, bigints
-  and booleans, as Deno KV's keys were. No method throws: a failure reads as a miss (`null`), a
+  and booleans. No method throws: a failure reads as a miss (`null`), a
   refused write (`false`) or no watch. `openSharedStore()` (`core/kv.ts`) picks one adapter per
   process and memoises it. With no store every caller runs on its memory tier alone, so the shared
   tier is never a dependency.
 - **Which adapter** (`SHARED_STORE_URL`, §Environment Variable Contract). A `redis://` or
-  `rediss://` URL picks Valkey on either runtime. Unset, or the placeholder, picks Deno KV on Deno
-  where it opens (`deno task serve` passes `--unstable-kv`), and no store where it does not: the
-  `vite` dev server, a permission refusal or a failed open, as before. On Node.js it picks the
-  in-process store. Any other value is ignored with one warning that never shows it.
-- **Deno KV** (`core/shared-store-deno-kv.ts`): today's default on Deno, and the one shared-tier
-  file that names `Deno` (RT11 removes it). It deletes an expired entry late (a 50 ms TTL was
-  still read 2 s later), so a caller that needs its bound keeps its own `expiresAt` in the value, as
-  `cachedGlobal` and the session guard do.
+  `rediss://` URL picks Valkey. Unset, or the placeholder, picks the in-process store. Any other
+  value is ignored with one warning that never shows it. A caller that needs its bound keeps its own
+  `expiresAt` in the value, as `cachedGlobal` and the session guard do.
 - **The in-process store** (`core/shared-store-memory.ts`) serves one Node.js process: an LRU of
   4,096 entries and 32 MiB for values with a TTL, and a pool of 4,096 apart for values without one
   (version keys), so a cache fill never evicts a version. Its expiry is exact, and its watch wakes
@@ -139,16 +134,15 @@ from.
   and `delete` publishes on `pj:watch:<key>`, and the woken watcher reads the key. The server must
   run a `volatile-*` eviction policy (`volatile-lru`): a version key has no TTL and must never be
   evicted. The production build keeps `@redis/client` external (`vite.config.ts`
-  `rollupOptions.external`), so `deno task serve` and the image load it from `node_modules`, which
-  the lockfiles pin (it is declared in `package.json`, RT4's layout); bundled,
+  `rollupOptions.external`), so `npm run serve` and the image load it from `node_modules`, which
+  the lockfile pins; bundled,
   the CommonJS transform reads one of its circular requires too early and the adapter cannot load.
   The `vite` dev server has not been run against Valkey (#757 (F)(d)).
 - **What it holds.** `cachedGlobal` values (search neighbours, reference tables, FX tables), query
   vectors, version keys and the session guard's 30 s liveness answers (keyed by session id;
   §Security). Never a tenant-scoped or RLS-scoped answer: every isolate serves every viewer the one
   value under a key.
-- **The 64 KiB limit.** Every adapter refuses a larger value (`STORE_VALUE_LIMIT_BYTES`, Deno KV's
-  own limit). `cachedGlobal` writes only a value whose JSON is at most 60 KiB; a larger one is
+- **The 64 KiB limit.** Every adapter refuses a larger value (`STORE_VALUE_LIMIT_BYTES`). `cachedGlobal` writes only a value whose JSON is at most 60 KiB; a larger one is
   served from memory alone, and the first is logged. The catalogue and profile payloads exceed the
   limit, which is why they live in the memory tier. The in-process store and Valkey hold a value as
   JSON, tagged for bytes, bigints, dates and non-finite numbers, so every read is a copy; a `Map`, a
@@ -157,8 +151,7 @@ from.
   and counts as a miss past its bound: 50 ms for a query vector, 100 ms for the catalogue's or an
   inbox's version.
 - **One conformance suite.** `core/shared-store.testing.ts` holds the contract, and every adapter
-  runs it: `shared-store.test.ts` on the in-process store and on Deno KV (under `--unstable-kv`, its
-  late expiry recorded as a quirk), and `shared-store-valkey.test.ts` on a real Valkey when
+  runs it: `shared-store.test.ts` on the in-process store, and `shared-store-valkey.test.ts` on a real Valkey when
   `SHARED_STORE_TEST_URL` names one (a local `valkey/valkey:8`).
 - **Not in the interface:** secondary indexes; atomic transactions (profile views are counted by the
   `search.record_view` definer); queues (background work runs as scheduled jobs, §Scheduled jobs).
@@ -212,8 +205,7 @@ alone cannot see another party's write, so a project read is also keyed by the p
   Messaging sends and pins, wallet funding and the Stripe settlement, refund and dispute doors bump
   the same way. The full list is Decision #555.
 - **Isolates.** A bump re-keys the writer's isolate at once and every other isolate within a second
-  (`VERSION_CHECK_MS`). With no shared store (the `vite` dev server, Deno without `--unstable-kv`)
-  or the in-process one, a bump holds in its own process only, and other processes fall back to the
+  (`VERSION_CHECK_MS`). With the in-process store a bump holds in its own process only, and other processes fall back to the
   TTL.
 - **Pure SQL jobs** cannot reach the shared tier. Where a cached answer shows that one is due, the read goes around
   the cache until it has run: a board holding a claim past `claim_ttl_minutes` (`claimSweepDue`).
@@ -407,15 +399,15 @@ to add.
   `Vary: If-None-Match`). A compressed answer drops `Content-Length` and weakens a strong `ETag`,
   because the gzip bytes are not the identity bytes; every `If-None-Match` check in the app already
   compares weakly (`ifNoneMatchSatisfied`, `parseSinceEtag`).
-- **Held and streamed answers:** Deno's `CompressionStream` flushes each chunk as it is written, so
+- **Held and streamed answers:** Node's `CompressionStream` flushes each chunk as it is written, so
   the chat long-poll (`/api/messaging/since`, a 25 s hold) and any streamed body reach the client
   when written, not when the stream closes (`compression.test.ts`).
 - **Development:** `server.ts` passes `compression({ development: IS_DEV })` (`utils/dev.ts`, Vite's
   statically replaced `import.meta.env.DEV`), and the middleware then passes every answer through,
   because Vite's dev server reads each HTML answer's text to add the stylesheets and would hand the
   browser mangled gzip bytes. `ctx.config.mode` does not carry this: it reads `production` under
-  `deno task dev` too. A production build replaces `IS_DEV` with
-  `false`, so `deno task serve` and every hosted target compress.
+  `npm run dev` too. A production build replaces `IS_DEV` with
+  `false`, so `npm run serve` and every hosted target compress.
 - **An edge in front:** a CDN or reverse proxy added later (App Platform's edge is one, Decision
   #512 (a)) passes the gzip answer through, or decodes and re-encodes it (brotli). Nothing in the
   app changes; an edge that must rewrite HTML asks for identity like any other client.

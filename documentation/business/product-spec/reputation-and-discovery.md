@@ -19,7 +19,7 @@ This score is derived from hard data captured by the `ResourceAllocation` engine
 #### Performance Metrics
 
 - **Velocity:** Measured by the average time taken to move a ticket from `Claimed` to `Complete`
-  relative to the estimated $W_i$ (Workload Intensity).
+  relative to the days promised for it.
 - **Accuracy:** The ratio of **Initial Approvals** vs. **Revision Requests**. High accuracy
   indicates a freelancer who understands requirements the first time.
 - **Retention:** The "LTV" of a freelancer-client relationship. It tracks how many clients return
@@ -32,12 +32,40 @@ This score is derived from hard data captured by the `ResourceAllocation` engine
 The last three are the platform's measure of how efficiently someone works, built from delivery data
 rather than from any category or self-declared figure. A freelancer may give an optional delivery
 date when they claim a ticket: the client sees it, and it is fixed once given. Deadline adherence is
-the on-time delivery the index already scores, now read from when the work was first sent against
-the ticket's deadline. Until someone has delivered enough work of their own, each of the three reads
+the on-time delivery the index scores, read from when the work was first sent (how, below). Until someone has delivered enough work of their own, each of the three reads
 the platform baseline (the typical figure of those who have), so a newcomer starts mid-field rather
 than at zero. The index refreshes within minutes of a ticket settling, never inside the settlement
 itself (Decisions #338 ruling P4, #597, #609; the weights, the minimum history and the baseline are in
 `finance-model.md` §16.3).
+
+#### How lateness, dropped work and age are scored (Decision #767)
+
+- **Lateness is graded, not pass or fail.** Work sent by the end of its due day (UTC) earns full
+  credit. Late work earns 1 ÷ (1 + days late ÷ √days promised), so both the share of the promise and
+  the days themselves matter: a day late on a one-day job earns 50%, a day late on a one-week job 73%,
+  a week late on a one-week job 27%.
+- **The due day is the agreed one.** It is the stage's own date on the ticket, else the ticket's, else
+  the stage's deadline; a date already past when the work was taken counts neither way, and days the
+  client has the project on hold are added to it. Work with no due date counts neither way. Time spent
+  in review, and changes the client asks for, never make work late.
+- **Overdue work not yet sent counts as late at once,** and for less each day until it is sent. It
+  does not while the project is on hold, the stage has not opened, or a dispute is open.
+- **Each stage of a ticket is one delivery,** credited to whoever was paid for it (through a team, to
+  whoever sent it).
+- **Dropped work** is work a client ended once it was overdue with nothing sent, unless it went to a
+  dispute. A claim that lapsed before work started counts a quarter as much. A cancellation before the
+  due day has passed counts neither way.
+- **Older work counts for less.** In on-time delivery and completion a past job counts half as much at
+  six months before the provider's latest delivery, a quarter at a year, and never less than that. Age
+  runs from the latest delivery, not from today: taking a break changes nothing, and an old late job
+  fades only as more work is delivered.
+- **How much work someone holds is not scored,** only whether it arrives on time.
+
+**Where a seller sees it.** The top of `/home` shows the index as a progress ring and a percentage, for
+the person or the team they act as; pressing it opens one bar per part with how much it counts, what the
+next rung still needs, and a link to `/help/reliability-index`. It reads "New" until the first completed
+stage. Public profiles show the rung, never the percentage; their on-time figure stays the plain share of
+work sent on time.
 
 > **The "Architect" Tier:** Freelancers who consistently manage multi-person Stages with high
 > Velocity and Accuracy earn the "Architect" designation. This unlocks the ability to lead
@@ -45,12 +73,16 @@ itself (Decisions #338 ruling P4, #597, #609; the weights, the minimum history a
 
 ### 2. Dynamic Search & Availability Boost
 
-To prevent "Marketplace Entrenchment," the search algorithm is **Workload-Aware**.
+Search ranks on quality, gives newcomers a fair start against entrenched sellers, and, once a client
+says when they need the work, on who is likely to have it ready by then.
 
-- **The Discovery Loop:** A high-reputation freelancer who is currently at their **Global Intensity
-  Cap** will see their ranking temporarily lowered.
-- **The Fighting Chance:** Newer or less experienced freelancers with 100% availability and a clean
-  (even if short) track record receive a "Discovery Boost."
+- **Needed within (Decision #769).** A client can say how soon they need the work: 1, 2 or 3 days, a
+  week, two weeks or a month. Every seller stays in the results. Those likely to deliver after that date
+  move down, by how many days late they would be, and their card says so: "Likely 20 Dec, 3 days after
+  your date". Below is how the date is predicted. **With no date given, how busy someone is changes
+  nothing**: it never moves their place and is never shown.
+- **The Fighting Chance:** Newer or less experienced freelancers with a clean (even if short) track
+  record receive a "Discovery Boost."
 - **Recommender Logic:** For freelancers browsing the "Explore" page, the system utilises their
   project history and "Saved" preferences to surface Pipelines and One-Offs that match their
   demonstrated skill set. _How a save weighs in the ranking is not yet specified, so the saved
@@ -65,9 +97,8 @@ To prevent "Marketplace Entrenchment," the search algorithm is **Workload-Aware*
   blend alone, a guest's order and every promoted slot are never touched, recent interest counts
   more than old, and a person's own listings, profile, teams and projects never come back to them
   (Decision #585; the weight and thresholds are in `finance-model.md` §16.7).
-- **Load and efficiency weigh heavily.** A freelancer's current Workload Intensity load and the
-  Reliability Index's efficiency measures (§1) are both large factors in ranking (Decision #338,
-  ruling P4): together they outweigh reviews. A newcomer without enough delivery history sits at the
+- **Efficiency weighs heavily.** The Reliability Index's efficiency measures (§1) are as large a factor
+  in ranking as reviews (Decision #338, ruling P4). A newcomer without enough delivery history sits at the
   platform's baseline, mid-field, never last; a team is judged by its active members; a trust
   penalty still outweighs the widest efficiency gap (Decisions #587, #615; the weights are in
   `finance-model.md` §16.7).
@@ -77,9 +108,9 @@ To prevent "Marketplace Entrenchment," the search algorithm is **Workload-Aware*
   counts most in a title, then in the skills and category, then in the description, then in the
   seller's name; the words in the order typed count extra; a word found only inside another word
   counts for nothing, and repeating a word buys nothing. A result whose title is exactly what was
-  typed comes first, even after the re-rank by meaning below. Between results that match about
-  equally, the quality score decides, so the Discovery Boost and the Discovery Loop still apply,
-  and a far better-reviewed result can still pass a slightly better match. Nothing paid moves it
+  typed comes first, even after the re-rank by meaning below, unless the seller would miss the client's
+  date. Between results that match about equally, the quality score decides, so the Discovery Boost still
+  applies, and a far better-reviewed result can still pass a slightly better match. Nothing paid moves it
   (Decision #459; the weight and the word rules are in `finance-model.md` §16.7).
 - **Meaning, not only words.** A typed search is re-ranked by meaning: each result's place in the
   order is blended with how close it is in meaning to the search, a match below a similarity floor
@@ -93,12 +124,11 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
   search — ranks by one quality score: the reviews that speak for the item (a seller's delivery
   reviews; for a project, its client's), pulled toward the marketplace average until there are
   enough of them to speak for themselves, so a newcomer starts at the average and never at zero;
-  review volume with diminishing returns; availability against the Global Intensity Cap; the
+  review volume with diminishing returns; the Reliability Index's efficiency measures; the
   Discovery Boost; the Standing rung's discovery weighting; and any active discovery-rank penalty,
   which a rung never offsets. Verification and payment never move it.
 - **The Discovery Boost is earned, never sold.** It goes to a seller who is new or still on the first
-  Standing rung, has nothing claimed against their cap, and carries no penalty and no rating below
-  the clean bar. No plan buys it.
+  Standing rung, and carries no penalty and no rating below the clean bar. No plan buys it.
 - **Organic ranking is never for sale; a promotion is a labelled slot beside it** (Decision #454).
   Paid visibility never reorders results, never adds a listing to a search it does not match, and
   never marks a listing's own card. A promoted listing appears in a separate slot at a fixed
@@ -122,6 +152,37 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
   toward Trending.
 - **A viewing history is private.** It is recorded only for a signed-in person, read only by them,
   and never shown to anyone else; Trending is an aggregate over at least three people.
+
+#### Predicting a delivery date (Decision #769)
+
+A client who needs a logo in two days should meet people who can do it in two days first, without losing
+sight of the one whose work they love and who could do it in five. So nothing is hidden: the date only
+orders.
+
+**What it is made of.** All of it is measured, and none of it is a figure a seller types in about how
+busy they are:
+
+- **The work in hand.** Each open job counts the days left to its due day, and never more than it was
+  promised. A job with no due day counts as 5 days from its start. An overdue one counts as many days
+  again as it is late, up to the whole job. Work waiting for the client's review, and projects on hold,
+  count nothing.
+- **How fast they get through it.** The promised days they delivered against the days they spent, over
+  their last 20 dated deliveries. Two jobs done side by side share their days, so someone who carries
+  several at once and still sends them on time gets through their list faster.
+- **How long a job really takes them** against what they promised, over the same deliveries.
+- **The job asked for.** The service's own delivery time, or a pipeline's stages added up; a week when it
+  states none. A profile is dated on its shortest service.
+
+The likely date is the later of two answers: this job at their usual speed, or this job taken after the
+work they already hold. Someone with fewer than 5 dated deliveries is taken to deliver as promised, so a
+newcomer with a clear desk is dated well. Products arrive at once and sessions happen at their booked
+time, so neither is dated.
+
+**What late costs.** A late result keeps part of its score: the later it would be, and the tighter the
+client's date, the less. On a two-day date, one day late keeps 85% and three days late 55%; on a
+month's date, one day late keeps 96%. It never keeps less than 20%, so a strong seller moves down and
+stays in reach. Someone who would be on time keeps everything; being early earns nothing extra. A client
+who sorts by price, rating or newest gets exactly that order, and the cards still say who would be late.
 
 #### Discovery Score (Decisions #670, #675)
 
@@ -397,8 +458,8 @@ paid plan reads as an accelerant rather than a gate.
 
 Stage completion, on-time delivery, the reviews clients wrote (the client track alone, Decision #489:
 it moves the moment a review is revealed, edited, withdrawn or hidden, and counts nothing until the
-first one), a low dispute rate (counted from the first escrow), $W_i$ reliability (delivering at
-capacity without dropping tickets), and tenure — each offset by active penalties. A perfect record
+first one), a low dispute rate (counted from the first escrow), and tenure — each offset by active
+penalties. Lateness and dropped work are graded, and older work counts for less (§1, Decision #767). A perfect record
 reaches the top rung. **Never raw earnings and never raw proposal counts.** Ranking by spend or by volume is the
 pay-to-win trap the ladder exists to avoid. A volume floor also applies at each rung, so a single
 flawless engagement cannot vault a newcomer to the top.
@@ -406,8 +467,8 @@ flawless engagement cannot vault a newcomer to the top.
 #### CREATE mastery
 
 Because every stage is typed against the CREATE framework, a freelancer's specialisation is
-**derived** from what they have actually delivered rather than self-declared — an intensity-weighted
-share per category that surfaces as "Create specialist", "Advise specialist", and feeds discovery
+**derived** from what they have actually delivered rather than self-declared — the share of their
+delivered tickets in each category, which surfaces as "Create specialist", "Advise specialist", and feeds discovery
 matching so Create-heavy stages route to proven Create deliverers. No competing marketplace can
 compute this, because none have the stage taxonomy.
 

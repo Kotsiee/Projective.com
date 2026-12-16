@@ -60,7 +60,7 @@ text: the member's public role (a preset's name; a custom role reads as the pres
 its own name being a members-only fact) · "since" the year they joined · their top two skills (only
 to a reader the member's own profile admits — a private member's skills stay off the team page as
 they are off their own) — each row linking to the member's own page; no payout stake and no
-workload is ever shown on the public page (Teams P1). **The portfolio ("Selected work") is a live
+count of the work they hold is ever shown on the public page (Teams P1). **The portfolio ("Selected work") is a live
 grid of pieces (Decision #688).** A piece is one to five items — pictures, full-length videos and
 glTF 3D models, mixed — with a title, a Category (a discipline from a curated list or the owner's
 own words), the client when disclosed, what it is about, and an optional per-item caption. The
@@ -213,7 +213,6 @@ A separate switch, **Sync with calendar & working hours** (on by default), decid
 status follows the person's time. While it is on, the status reads what holds their time right now:
 - An entry on their calendar. Time off or Out of office outranks Busy, which outranks Tentative.
 - Otherwise their working hours: **Available** inside a band, **Not working** outside one.
-- A seller is **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap.
 - With no calendar entry and no working hours, **Available**. A person never reads "Set a status".
 
 The status can carry a short note ("Back after lunch", up to 80 characters). Picking a status by

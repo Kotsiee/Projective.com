@@ -169,7 +169,7 @@ BEGIN
     SELECT b.id, b.owner_user_id INTO v_atlas, v_atlas_owner FROM org.business_profiles b
      WHERE b.slug = 'atlaslabs' AND b.status = 'active' AND b.kyb_status IS DISTINCT FROM 'verified';
     IF v_helia IS NULL OR v_admin IS NULL OR v_atlas IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (helia %, admin %, atlas %) — deno task db:reset', v_helia, v_admin, v_atlas;
+        RAISE EXCEPTION 'FAIL no fixture (helia %, admin %, atlas %) — npm run db:reset', v_helia, v_admin, v_atlas;
     END IF;
     INSERT INTO probe_ids (k, id) VALUES
         ('H', v_helia), ('O', v_owner), ('A', v_admin), ('L', v_atlas), ('D', v_atlas_owner);

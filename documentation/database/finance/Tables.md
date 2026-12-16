@@ -453,8 +453,8 @@ fragments (`brand`, `last4`).
 The **PAID ladder**. Zod SSOT: `packages/types/finance/plans.ts` + `entitlements.ts`.
 
 > **The three axes** (`finance-model.md` §1.1). **Execution capacity** — how much work a freelancer
-> may hold concurrently — is **never monetised**; it stays governed by the Workload Intensity
-> ($W_i$) caps. Only **distribution** (outbound proposals) and **marketplace footprint** (live
+> may hold concurrently — is **never monetised**, and nothing caps it (Decision #769).
+> Only **distribution** (outbound proposals) and **marketplace footprint** (live
 > public projects, published listings, entities owned, seats, promoted placement) are tiered.
 >
 > **And a plan can never buy reputation.** Nothing in these tables writes to `org.entity_standing`.
@@ -669,7 +669,7 @@ never exceed the line it discounts.
 
 **Ticket lines (Decisions #166, #430).** A line with `ticket_id` buys ONE stage of that ticket
 (`stage_id`; a legacy stage-less line buys the stage it is funded in): the basket prices it from the
-ticket in that stage (`projects.fn_ticket_stage_price`'s rule, its intensity included) and checkout
+ticket in that stage (`projects.fn_ticket_stage_price`'s rule, the stage's one price) and checkout
 settles it through `projects.fund_ticket(…, ARRAY[stage_id])` via `finance.place_wallet_order` — a
 hold for the stage the ticket is funded in, a reservation for a later one. The dedupe key is the
 partial UNIQUE index `uq_basket_items_live_ticket (basket_id, ticket_id, stage_id) NULLS NOT DISTINCT

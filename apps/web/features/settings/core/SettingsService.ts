@@ -24,6 +24,7 @@ import type {
 	ScheduleDeletion,
 } from "@projective/types/org";
 import type { ConnectedAccounts } from "@projective/types/auth";
+import type { PromotionPreference } from "@projective/types/explore";
 
 /**
  * SettingsService — the THIN client controller for the Settings engine (Decision #150): the
@@ -235,6 +236,26 @@ export const SettingsService = {
 			"/api/user/preferences",
 			json("PATCH", patch),
 			"Your preference couldn't be saved.",
+		);
+	},
+	// #endregion
+
+	// #region Promoted listings
+	/** Whether the person's activity may choose the promoted listings on their Explore home. */
+	promotionPreference(): Promise<SettingsResult<PromotionPreference>> {
+		return call<PromotionPreference>(
+			"/api/user/promotions",
+			undefined,
+			"We couldn't load your choice just now.",
+		);
+	},
+
+	/** Save that choice. */
+	savePromotionPreference(personalised: boolean): Promise<SettingsResult<PromotionPreference>> {
+		return call<PromotionPreference>(
+			"/api/user/promotions",
+			json("PATCH", { personalised }),
+			"Your choice couldn't be saved.",
 		);
 	},
 	// #endregion

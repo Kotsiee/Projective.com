@@ -5,14 +5,13 @@ Projects, stages, tickets, disputes, files, calendar and the live-provider proof
 Decision #338, and #337 for the ghosting auto-approve. Readiness: USER_FLOWS PJ. Read
 [`HEADER.md`](HEADER.md) first.
 
-This file merged two on 2026-12-15: the `PM-*` prompts (stage guards, money exits, workload, board) and
+This file merged two on 2026-12-15: the `PM-*` prompts (stage guards, money exits, board) and
 the `PJ` readiness prompts (`ST`, `TK`, `EX`, `CH`, `NO`, `FL`, `LP`).
 
 ## Order and waits
 
 | Prompt | Lane | Waits for |
 | :-- | :-- | :-- |
-| **EX4** | SQL, the second slot | Nothing: every wait has landed (#606, #625, #632) |
 | **FL2** step 5 | Human | The owner: the live Drive round trip on their account |
 | **LP1** | Human | A public HTTPS origin (OPERATIONS OPS7's staging, or a tunnel), and the accounts it lists |
 | **PM-Z1** | Docs | Nothing |
@@ -53,7 +52,6 @@ lane ([`finance.md`](finance.md)).
 | Row | Now · Crit · Gate | Work order | Flips when |
 | :-- | :-- | :-- | :-- |
 | PJ-44 | 🟡 · High · UAT | LP1 | The three audit outcomes are recorded on live Zoom, Teams and Meet |
-| PJ-46 | 🟡 · Normal · UAT | EX4 | EX4 lands |
 | PJ-60, PJ-71, PJ-72 | 🟡 · UAT | COMMS CD2 | A hosted send of each is recorded |
 | PJ-61 | 🟡 · Normal · PROD | COMMS NT5, CD2 | SMS runs behind its configuration, with hosted VAPID keys |
 | PJ-65 | 🟡 · Normal · UAT | FL2 step 5 | The live Drive round trip is recorded |
@@ -67,73 +65,18 @@ lane ([`finance.md`](finance.md)).
   (each already checks `can_review_project`), lift `set_stage_assignment_mode`'s
   `feature_not_supported` refusal, add them to `ShippingAssignmentMode` and the inspector's Routing
   control with their Dev axis, and lift the spec's Planned markers.
-- **The Global Workload Kanban** (ruling P3: Planned): a read-only board over `check_ticket_capacity`'s
-  sums and `get_workload_capacity`, on `@projective/ui/kanban`.
+- **The Global Workload Kanban** (ruling P3: Planned): a read-only board over the tickets a person holds
+  and the proposals they sent, on `@projective/ui/kanban`.
 - **Kanban column windowing** (DL D8): keep the DOM and measure first. Window inside
   `@projective/ui/kanban` once a column passes the threshold, so every board inherits it.
 - **The project-manager freelancer** (ruling P5 (b)): a Planned persona, not yet specified. It joins the
   client side of the move rule through an explicit permission, with its Dev axis.
 - **The `fixed_date` and `on_hire_confirmed` start triggers** drive nothing (#617). A prompt takes them
   only on the owner's word.
-- **The Reliability Index's other inputs** (completion, reviews, dispute-free rate, $W_i$ reliability,
+- **The Reliability Index's other inputs** (completion, reviews, dispute-free rate,
   tenure) are written only by the seeds.
 
 ## Prompts
-
-### EX4 — A moderator's workload verdict can be appealed once
-
-Closes PJ-46 (🟡 → ✅); PM-WP4a's contest has landed (#602).
-
-**Status (2026-11-24, #552):** stop 20 is ruled: the moderator's bad-faith flag only, once, within 7
-days, to a different operator. Nothing is built yet; every wait has landed (T&S R3, #632; R4, #625; PM-WP5a, #606). Premises
-corrected below: the flag writes a `discovery_rank` penalty, so a successful appeal restores the
-Explore rank through R4's `fn_reverse_penalty` and leaves Standing alone, and the cites moved. #552
-(a) is ruled (2026-11-25): a client's keep penalises nobody and refers the report to a moderator.
-
-```text
-PROMPT EX4: A freelancer can appeal a moderator's bad-faith verdict on a workload report once,
-to a different operator, and a successful appeal reverses its penalty
-
-ROLE: Full-stack engineer. Queue S (T&S R3, #632, R4, #625, PM-WP5a, #606, and R1 have landed).
-
-CONTEXT (verified at e1ff027b, cites re-checked at 2a143020; re-check every line):
-  - This is W8 (audits/projects.md, design log W8), with no
-    prompt. projects.fn_flag_bad_faith_report (00001140:7) is ungranted, so no moderator can
-    call it. /admin/disputes reads finance.disputes only.
-  - A workload report moves no money (#290, PRODUCT_SPEC.md:3133-3155), so its contest is an
-    appeal against a penalty, not a finance.disputes row. Its home is ops.reports (T&S R1, landed; subject type workload_report), R3's
-    /admin/reports desk and R4's penalty writer (#533, #625, #632).
-
-RULED (#552): only the moderator's bad-faith flag is appealable (the lapse penalty is
-mechanical); once, within 7 days of the flag, to a different operator. The flag writes a
-discovery_rank penalty (source_type workload_report, 00001140:29-35), so a successful appeal
-reverses it through R4's security.fn_reverse_penalty and restores the Explore rank. Standing is
-untouched: Standing counts trust_score penalties only (R5, #629).
-RULED (#552 (a)): the client's "keep" answer (PM-WP5a hands it here; §Dispute Mechanism 4)
-penalises nobody. It closes the report 'acknowledged' with no W_i change, resumes the work, and
-refers the report to a moderator; only the moderator's bad-faith flag cuts the rank.
-
-STEPS:
-  1. Red first: a probe in which a moderator flags a report and nothing can appeal it.
-  2. The moderator door: fn_flag_bad_faith_report reached only through an ops definer that
-     checks ops.admin_users. Beside it, the client's keep (#552 (a)): a review-authority door
-     that closes the open report 'acknowledged', resumes the work at the original W_i and
-     files the ops.reports referral; the moderator's flag then moves it to dismissed_bad_faith.
-  3. The appeal: an ops.reports subject for a workload report, with a CHECK that the deciding
-     operator is not the one who flagged it. A freelancer control on the verdict notice, and a
-     desk view.
-  4. The reversal through R4; notifications both ways.
-
-ACCEPTANCE: the probe is green (a keep penalises nobody and queues a referral; appeal once; a
-second refused; the same operator refused; the penalty reversed); live as the seeded freelancer
-and two operators; screenshots.
-
-SAME CHANGE: PRODUCT_SPEC.md §Dispute Mechanism 4; PRODUCT_MANAGEMENT.md §3.5's Workload report
-row (clear EX4's Not built yet); documentation/database/{ops,projects}/*; Zod; the decision row
-(W8 closed).
-```
-
-Readiness: **PJ-46** → ✅ (PM-WP4a's contest landed, #602).
 
 ### FL2 — Importing from a connected drive works, and each connector is proved or ruled
 

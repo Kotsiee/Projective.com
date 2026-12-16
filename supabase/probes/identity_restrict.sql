@@ -22,7 +22,7 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/identity_restrict.sql
 --
--- Fixture: one seeded person, one seeded team and one seeded released escrow to copy (deno task
+-- Fixture: one seeded person, one seeded team and one seeded released escrow to copy (npm run
 -- db:reset). A clean run prints only PASS notices.
 -- =============================================================================================
 
@@ -88,7 +88,7 @@ BEGIN
      WHERE e.status = 'released' AND e.revision_id IS NULL AND e.session_event_id IS NULL
      ORDER BY e.created_at LIMIT 1;
     IF v_adult IS NULL OR v_seed_team IS NULL OR v_seed_escrow IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture — need a seeded adult, a team and a released escrow (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture — need a seeded adult, a team and a released escrow (run npm run db:reset)';
     END IF;
 
     -- Two identities: one that will hold a bare profile, and one profile-less (an OAuth sign-up

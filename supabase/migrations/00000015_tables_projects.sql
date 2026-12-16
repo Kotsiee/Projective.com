@@ -7,7 +7,7 @@
 --       merely that one does
 --   * projects.project_stages  += allowed_file_kinds, nda_required (override), capacity/seat_count
 --       — the Stage-2 configuration surface's per-stage terms
---   * projects.project_stages  += assignment_mode, max_concurrent_intensity         (0310)
+--   * projects.project_stages  += assignment_mode                                   (0310)
 --   * projects.stage_submissions += description/checked_item_ids/number/reviewed_by/
 --       reviewed_at/feedback/revision_of/updated_at + status CHECK                  (0120)
 --   * projects.stage_open_seats += status, filled_assignment_id + status CHECK      (0307)
@@ -183,7 +183,7 @@ archived_at timestamptz,
 
 -- Provenance (Decision #678): the pipeline this engagement was spun off from, and optionally the one
 -- ticket of it that asked for the work. A PEER of that pipeline, never a part of it: the linked
--- project keeps its own status, escrows, rooms, roster, handover and W_i, and nothing on the source
+-- project keeps its own status, escrows, rooms, roster and handover, and nothing on the source
 -- side reads these columns to decide anything about itself, so the source's money, its stage
 -- openings and its RLS are untouched by the link. Who may read the linked project is still decided
 -- by the linked project's own policies, and the same holds the other way round.
@@ -302,8 +302,7 @@ allowed_file_kinds text[] NOT NULL DEFAULT '{}'::text[],
 
 -- How many people may work this stage at once. NULL is UNLIMITED, matching
 -- `finance.plan_entitlements`' own nullable-as-unbounded convention, and deliberately not modelled
--- as `max_concurrent_intensity` (which is summed workload W_i, a different unit) or as
--- `stage_staffing_roles.quantity` (which establishes one named role, not the stage's headcount).
+-- as `stage_staffing_roles.quantity` (which establishes one named role, not the stage's headcount).
 -- `> 0` rather than `>= 0`: a stage capped at zero seats is a stage nobody can be assigned to,
 -- which is what `hire_trigger_active = false` already says without pretending to be a number.
 seat_limit integer DEFAULT 3 CHECK (
@@ -339,22 +338,8 @@ allowed_file_categories files.file_category[],
 -- escrow hold, where it inverts the direction the money moves.
 unit_price_cents bigint CHECK (unit_price_cents IS NULL OR unit_price_cents >= 0),
 
--- Intensity terms (Decision #417). `default_intensity` is the tier a ticket starts at here. On a stage
--- `marketplace.instantiate_service_blueprint` copies from a FIXED-intensity service
--- (`service_blueprints.allow_tiered_intensity = false`) `intensity_locked` is true: every ticket runs at
--- `default_intensity` and costs `unit_price_cents` exactly. From a TIERED service it is false and the
--- seller's own `low_price_cents` / `high_price_cents`, when set, price those tiers. A client-created
--- stage is unlocked with no tier prices. `projects.fn_stage_intensity_terms` freezes all four on an
--- instantiated project and keeps a client's own statement from locking a stage or pricing its tiers.
--- Text with a CHECK, not an enum: the same vocabulary rides as text in `tickets.required_stages`, and
--- the price resolver compares and coalesces the two.
-default_intensity text NOT NULL DEFAULT 'standard'
-    CHECK (default_intensity IN ('low', 'standard', 'high')),
-intensity_locked boolean NOT NULL DEFAULT false,
-low_price_cents bigint CHECK (low_price_cents IS NULL OR low_price_cents >= 0),
-high_price_cents bigint CHECK (high_price_cents IS NULL OR high_price_cents >= 0),
 -- The stage's CREATE category (PRODUCT_SPEC §The CREATE Framework): a label of the work, never a weight
--- on W_i (Decision #338, ruling P4). NULL while untyped; written by `projects.create_stage`.
+-- on it (Decision #338, ruling P4). NULL while untyped; written by `projects.create_stage`.
 create_category org.create_category,
   -- The delivery this stage owes, in the owner's own words: "Homepage + 3 inner pages, in Figma".
   -- Deliberately free text and NOT a schedule -- `due_date` and the duration modes below answer WHEN,
@@ -429,9 +414,8 @@ nda_required boolean,
   -- nothing hanging off it is deleted instead. Product reads skip an archived stage; history keeps it.
   archived_at timestamp with time zone,
   ip_mode ip_option_mode DEFAULT 'exclusive_transfer'::ip_option_mode,
-  -- Folded (0310): per-stage assignment routing mode + Project Hard Cap on summed W_i.
+  -- Folded (0310): per-stage assignment routing mode.
   assignment_mode projects.assignment_routing_mode NOT NULL DEFAULT 'open_pull',
-  max_concurrent_intensity numeric(6,2),
   -- The Chain Reaction (PRODUCT_MANAGEMENT §3.6): when a ticket arrives in THIS stage because its
   -- previous stage was approved, hold this stage's escrow for it at once, from the paying wallet's live
   -- balance (projects.force_complete_stage). Off, the ticket waits here as Draft for the client to fund.
@@ -446,11 +430,8 @@ nda_required boolean,
 -- thing for both. The pairing is held by `ck_project_stages_seat_count` below, the same
 -- bidirectional idiom `ck_projects_archived_at` uses.
 --
--- Distinct from the two other capacity-shaped things in this schema, and the distinction is worth
--- stating because all three are read by the board. `max_concurrent_intensity` above is the Project
--- Hard Cap on SUMMED W_i — a workload ceiling, not a headcount. `projects.stage_open_seats` rows
--- are the concrete, individually-described postings recruitment fills; this pair is the stage's
--- DECLARED shape, which exists before any seat has been posted and constrains how many may be.
+-- Distinct from `projects.stage_open_seats`, whose rows are the concrete, individually-described
+-- postings recruitment fills; this pair is the stage's DECLARED shape, which exists before any seat has been posted and constrains how many may be.
 capacity text NOT NULL DEFAULT 'unlimited'
     CHECK (capacity IN ('unlimited', 'limited')),
   seat_count integer CHECK (seat_count IS NULL OR seat_count BETWEEN 1 AND 99),
@@ -493,8 +474,7 @@ CREATE TABLE projects.tickets (
     current_assignee_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
 
 -- The live-seat holder a manual stage's client pinned this ticket to (Decision #547, PROJECTS ST3): a
--- reservation, never an assignment. Nothing is held and no W_i is counted until that person accepts,
--- and accepting is their own claim (projects.claim_ticket), which consumes it; declining clears it
+-- reservation, never an assignment. Nothing is held until that person accepts, and accepting is their own claim (projects.claim_ticket), which consumes it; declining clears it
 -- (projects.decline_ticket_pin). Named only by projects.assign_ticket_manual; cleared when the ticket
 -- leaves its stage or the stage leaves manual routing.
 pinned_assignee_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -528,10 +508,9 @@ owner_user_id uuid CONSTRAINT tickets_owner_user_id_fkey REFERENCES org.users_pu
 
     status ticket_status NOT NULL DEFAULT 'backlog'::ticket_status,
 
--- Triage rank, and deliberately none of the three things it sits beside: `status` says where the
--- ticket IS, `workload_intensity` says what it COSTS in capacity and money, and this says only
--- which of two equally-available tickets a reader should look at first. It moves neither the
--- escrow figure nor W_i. NOT NULL with a default rather than nullable so every board sort has a
+-- Triage rank, and deliberately not the thing it sits beside: `status` says where the ticket IS, and
+-- this says only which of two equally-available tickets a reader should look at first. It never moves
+-- the escrow figure. NOT NULL with a default rather than nullable so every board sort has a
 -- total order without a COALESCE, and so "nobody set a priority" and "normal" are the same
 -- state rather than two that render identically and sort differently.
 priority projects.ticket_priority NOT NULL DEFAULT 'normal'::projects.ticket_priority,
@@ -552,10 +531,6 @@ priority projects.ticket_priority NOT NULL DEFAULT 'normal'::projects.ticket_pri
 tasks jsonb NOT NULL DEFAULT '[]'::jsonb,
 
     due_date timestamp with time zone NULL,
--- Strictly positive: W_i is summed against the caps in `projects.check_ticket_capacity`, so a zero or
--- negative figure would LOWER a freelancer's load and let them hold more than their cap (audit X4).
-    workload_intensity numeric(4,2) NOT NULL DEFAULT 1.00
-        CONSTRAINT ck_tickets_workload_intensity CHECK (workload_intensity > 0),
     payment_status payment_status NOT NULL DEFAULT 'unpaid'::payment_status,
 
 -- Escrow / installment tracking (minor units, e.g. cents). NULL inherits the stage price; a set price
@@ -591,17 +566,12 @@ estimated_delivery_at timestamp with time zone,
     due_date_proposed_note text
         CONSTRAINT ck_tickets_due_date_proposed_note
         CHECK (due_date_proposed_note IS NULL OR char_length(due_date_proposed_note) <= 500),
-    hidden_until timestamp with time zone,
--- The open workload report suspending this ticket. Its FOREIGN KEY is in the trailing
--- `00000034_tables_fk_projects_workload.sql`: the report table references this one, so the pair is
--- circular and cannot both be declared inline.
-    workload_report_id uuid,
 
 -- When a ticket with history left the board (Decision #338, ruling P2 (b); PM-WP4b). A ticket that was
 -- claimed, funded or submitted against (projects.fn_ticket_has_history) is never deleted: Delete on it,
 -- or the archive of its stage, settles its money (refunded before work started, split at its floor under
--- its own Fair Exit after) and stamps this, so its history, its workload reports and the evidence the
--- Reliability Index reads survive. Written only by the doors (projects.fn_archive_ticket); every board
+-- its own Fair Exit after) and stamps this, so its history and the evidence the Reliability Index
+-- reads survive. Written only by the doors (projects.fn_archive_ticket); every board
 -- reader filters `archived_at IS NULL`. An archived ticket is terminal: `ck_tickets_archived_terminal`.
     archived_at timestamp with time zone,
 
@@ -1470,19 +1440,6 @@ CREATE TABLE projects.project_application_targets (
     target_id uuid NOT NULL,
     CONSTRAINT project_application_targets_pkey PRIMARY KEY (id),
     CONSTRAINT pat_application_id_fkey FOREIGN KEY (application_id) REFERENCES projects.project_applications (id) ON DELETE CASCADE
-);
-
-CREATE TABLE projects.ticket_workload_reports (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    ticket_id uuid NOT NULL REFERENCES projects.tickets(id) ON DELETE CASCADE,
-    reporter_user_id uuid NOT NULL REFERENCES org.users_public(user_id),
-    claimed_intensity numeric(4,2),
-    reported_intensity numeric(4,2),
-    reason text NOT NULL,
-    status projects.workload_report_status NOT NULL DEFAULT 'open'::projects.workload_report_status,
-    hidden_until timestamp with time zone,
-    created_at timestamp with time zone NOT NULL DEFAULT now(),
-    resolved_at timestamp with time zone
 );
 
 -- #region Project Lifecycle transition ledger (0119_project_lifecycle.sql)

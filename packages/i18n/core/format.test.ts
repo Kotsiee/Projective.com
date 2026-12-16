@@ -61,7 +61,7 @@ test("formatNumber: money is refused at run time as well as by the type", () => 
 test("formatPercent and formatCompactNumber", () => {
 	assertEquals(formatPercent(0.256, "en-GB"), "26%");
 	assertEquals(plain(formatPercent(0.256, "fr-FR")), "26 %");
-	assertEquals(formatCompactNumber(12_400, "en-GB"), "12.4K");
+	assertEquals(formatCompactNumber(12_400, "en-GB"), "12.4k");
 });
 
 test("formatList: the locale's conjunction and disjunction", () => {

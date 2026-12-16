@@ -110,7 +110,7 @@ BEGIN
     SELECT u.user_id INTO v_op FROM org.users_public u WHERE u.user_id NOT IN (v_host, v_a)
        AND NOT EXISTS (SELECT 1 FROM org.team_members tm WHERE tm.user_id = u.user_id) ORDER BY u.user_id LIMIT 1;
     IF v_op IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a seeded project and three users (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a seeded project and three users (npm run db:reset)';
     END IF;
     -- Start from a known queue: nothing live left over from the seed.
     PERFORM pg_temp.check(NOT EXISTS (SELECT 1 FROM finance.disputes

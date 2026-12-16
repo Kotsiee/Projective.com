@@ -2,7 +2,7 @@
 -- 06_reviews.sql — reviews, each on the completed engagement or session seat that proves it
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Decision #487: every review carries exactly one anchor and is dated inside its 30-day window. A listing's reviews rest on engagements and session seats minted here from the listing and reviewer keys; the review targets the provider and names the listing it was bought from. Decision #486: each engagement review is answered by its provider and the pair revealed at the later submit; Atlas Labs' old briefs carry the low provider reviews that warn about it; every client party's Client Trust Score is computed at the end.
 --

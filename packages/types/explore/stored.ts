@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { TicketIntensity } from "../projects/board.ts";
 import { CHAIN_REACTION_DEFAULT } from "../projects/setup.ts";
 
 /**
@@ -36,11 +35,10 @@ export const BlueprintStageSchema = z.object({
 	description: z.string().max(600).default(""),
 	/** What this stage hands over — the "what you get" bullets on the expanded stage. */
 	deliverables: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
-	/** Estimated turnaround, as the seller states it (`~1 week`). */
-	turnaround: z.string().max(40).optional(),
+	/** The stage's delivery time in whole days, as the seller states it; absent when they state none. */
+	turnaroundDays: z.number().int().min(1).max(90).nullable().optional(),
 	/**
-	 * The stage's price in integer MINOR units: the STANDARD per-ticket price on a Pipeline (the
-	 * reader brackets it with the workload-intensity range), or the fixed milestone amount on a
+	 * The stage's price in integer MINOR units: per ticket on a Pipeline, or the fixed milestone amount on a
 	 * One-Off. Absent when the seller has not priced the stage — never a guessed zero.
 	 */
 	priceCents: z.number().int().min(0).optional(),
@@ -52,19 +50,6 @@ export const BlueprintStageSchema = z.object({
 	lagDays: z.number().int().min(0).max(90).default(0),
 	/** Whether finishing this stage starts its dependants automatically (`project_stages.chain_reaction`). */
 	chainReaction: z.boolean().default(CHAIN_REACTION_DEFAULT),
-	/**
-	 * The stage's intensity tier (`project_stages.default_intensity`). Under a fixed-intensity service
-	 * (`service_blueprints.allow_tiered_intensity = false`) every ticket runs at it, priced at
-	 * {@link priceCents}; under a tiered one it is the client's starting pick.
-	 */
-	intensity: TicketIntensity.default("standard"),
-	/**
-	 * The seller's own Low-tier price in minor units, read only under tiered intensity. Absent or `null`
-	 * prices Low at the platform's tier multiple of {@link priceCents}.
-	 */
-	lowPriceCents: z.number().int().min(0).nullable().optional(),
-	/** The seller's own High-tier price; see {@link lowPriceCents}. */
-	highPriceCents: z.number().int().min(0).nullable().optional(),
 });
 export type BlueprintStage = z.infer<typeof BlueprintStageSchema>;
 

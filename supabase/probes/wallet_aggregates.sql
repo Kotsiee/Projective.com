@@ -89,7 +89,7 @@ BEGIN
      WHERE u.user_id <> v_owner AND NOT EXISTS (SELECT 1 FROM ops.admin_users a WHERE a.user_id = u.user_id)
      ORDER BY u.user_id LIMIT 1;
     IF v_owner IS NULL OR v_b IS NULL OR v_stranger IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a freelancer paid through escrows on two projects, a stranger): run deno task db:reset';
+        RAISE EXCEPTION 'PROBE FAIL: fixtures missing (a freelancer paid through escrows on two projects, a stranger): run npm run db:reset';
     END IF;
     IF EXISTS (SELECT 1 FROM finance.wallets w WHERE w.owner_id = v_owner AND w.currency = 'CHF') THEN
         RAISE EXCEPTION 'PROBE FAIL: the owner already holds a CHF wallet; the probe needs a fresh one';

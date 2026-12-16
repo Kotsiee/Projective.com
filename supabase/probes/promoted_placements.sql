@@ -1,14 +1,16 @@
 -- =============================================================================================
 -- Probe: promoted placements — marketplace.promote_listing, stop_listing_promotion,
--- get_listing_promotion and the retired discovery_boost entitlement (00001176, Decision #454), and the
--- placements a seller's Standing earns each quarter beside the plan's slot (Decision #764).
+-- get_listing_promotion and the retired discovery_boost entitlement (00001176, Decision #454), the
+-- placements a seller's Standing earns each quarter beside the plan's slot (Decision #764), and the gates
+-- a flight passes: quality, cooldown, the plan's interval, the niche's queue and the switches (Decision
+-- #770). What a flight delivers is promotion_delivery.sql; what it costs, promotion_billing.sql.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/promoted_placements.sql
 --
 -- Every expected refusal is asserted by its SQLSTATE. Fixtures are discovered from the seed
--- (deno task db:reset); no ids are hard-coded.
+-- (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -117,7 +119,7 @@ DECLARE
     v_sql text;
 BEGIN
     FOREACH v_sql IN ARRAY ARRAY[
-        format('SELECT marketplace.promote_listing(%L, ''explore_home'')', current_setting('probe.pro_a')),
+        format('SELECT marketplace.promote_listing(%L, ''explore_results'')', current_setting('probe.pro_a')),
         format('SELECT marketplace.stop_listing_promotion(%L)', current_setting('probe.pro_a')),
         format('SELECT marketplace.get_listing_promotion(%L)', current_setting('probe.pro_a'))
     ] LOOP
@@ -144,7 +146,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 BEGIN
     BEGIN
-        PERFORM marketplace.fn_live_listing_promotions(NULL, current_setting('probe.pro')::uuid);
+        PERFORM marketplace.fn_open_listing_promotions(NULL, current_setting('probe.pro')::uuid);
         RAISE EXCEPTION 'FAIL authenticated called the live lookup';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS the live lookup is internal';
@@ -185,7 +187,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 BEGIN
     BEGIN
-        PERFORM marketplace.promote_listing(current_setting('probe.free_listing')::uuid, 'explore_home');
+        PERFORM marketplace.promote_listing(current_setting('probe.free_listing')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL a seller without the entitlement promoted';
     EXCEPTION WHEN SQLSTATE 'PK402' THEN
         RAISE NOTICE 'PASS no entitlement refused PK402 (%)', SQLERRM;
@@ -203,7 +205,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 BEGIN
     BEGIN
-        PERFORM marketplace.promote_listing(current_setting('probe.pro_a')::uuid, 'explore_home');
+        PERFORM marketplace.promote_listing(current_setting('probe.pro_a')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL a stranger promoted someone else''s listing';
     EXCEPTION WHEN SQLSTATE '42501' THEN
         RAISE NOTICE 'PASS a stranger refused 42501';
@@ -233,7 +235,7 @@ BEGIN
         END;
     END LOOP;
     BEGIN
-        PERFORM marketplace.promote_listing(gen_random_uuid(), 'explore_home');
+        PERFORM marketplace.promote_listing(gen_random_uuid(), 'explore_results');
         RAISE EXCEPTION 'FAIL an unknown listing promoted';
     EXCEPTION WHEN SQLSTATE 'PB404' THEN
         RAISE NOTICE 'PASS unknown listing refused PB404';
@@ -254,7 +256,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 BEGIN
     BEGIN
-        PERFORM marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_home');
+        PERFORM marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL an unpublished listing promoted';
     EXCEPTION WHEN SQLSTATE 'PG422' THEN
         RAISE NOTICE 'PASS unpublished refused PG422';
@@ -264,7 +266,7 @@ RESET ROLE;
 UPDATE catalogue.listings SET status = 'published' WHERE id = current_setting('probe.pro_b')::uuid;
 -- #endregion
 
--- #region 3. One live 7-day flight, charged nothing; stop; promote again
+-- #region 3. One flight of up to 28 days and 10 clicks, charged nothing; stop; promote again
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.pro'), 'role', 'authenticated')::text, true);
@@ -280,15 +282,16 @@ BEGIN
     IF v_row.id IS NULL THEN
         RAISE EXCEPTION 'FAIL the promoted placement is not readable by its sponsor';
     END IF;
-    IF v_row.ends_at - v_row.starts_at <> interval '7 days' OR v_row.spend_cents <> 0
+    IF v_row.ends_at - v_row.starts_at <> interval '28 days' OR v_row.spend_cents <> 0 OR v_row.clicks_quota <> 10
+        OR v_row.admitted_at IS NULL
         OR v_row.surface <> 'explore_results' OR v_row.sponsor_user_id <> current_setting('probe.pro')::uuid THEN
         RAISE EXCEPTION 'FAIL the placement row is wrong: %', row_to_json(v_row);
     END IF;
-    RAISE NOTICE 'PASS a 7-day explore_results flight, spend 0, sponsored by the caller';
+    RAISE NOTICE 'PASS a 10-click explore_results flight of up to 28 days, spend 0, sponsored by the caller';
 
     v_read := marketplace.get_listing_promotion(current_setting('probe.pro_a')::uuid);
     IF NOT (v_read ->> 'entitled')::boolean OR v_read -> 'live' ->> 'placement_id' <> v_out ->> 'placement_id'
-        OR (v_read ->> 'flight_days')::integer <> 7 OR v_read -> 'elsewhere' <> 'null'::jsonb THEN
+        OR (v_read ->> 'max_days')::integer <> 28 OR v_read -> 'live' ->> 'state' <> 'live' OR v_read -> 'elsewhere' <> 'null'::jsonb THEN
         RAISE EXCEPTION 'FAIL the read of the promoted listing: %', v_read;
     END IF;
     v_read := marketplace.get_listing_promotion(current_setting('probe.pro_b')::uuid);
@@ -298,13 +301,13 @@ BEGIN
     RAISE NOTICE 'PASS the read reports the live slot here and elsewhere';
 
     BEGIN
-        PERFORM marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_home');
+        PERFORM marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL a second live placement for one seller';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS one live placement per seller: PC409 (%)', SQLERRM;
     END;
     BEGIN
-        PERFORM marketplace.promote_listing(current_setting('probe.pro_a')::uuid, 'explore_home');
+        PERFORM marketplace.promote_listing(current_setting('probe.pro_a')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL the same listing promoted twice';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS the same listing cannot stack a second surface';
@@ -345,7 +348,7 @@ BEGIN
     IF (v_out ->> 'stopped')::integer <> 1 THEN
         RAISE EXCEPTION 'FAIL stop answered %', v_out;
     END IF;
-    v_out := marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_home');
+    v_out := marketplace.promote_listing(current_setting('probe.pro_b')::uuid, 'explore_results');
     IF v_out ->> 'placement_id' IS NULL THEN
         RAISE EXCEPTION 'FAIL the slot did not free after a stop';
     END IF;
@@ -386,7 +389,7 @@ BEGIN
     IF v_read ->> 'subject' <> 'team' OR NOT (v_read ->> 'entitled')::boolean OR v_read -> 'live' <> 'null'::jsonb THEN
         RAISE EXCEPTION 'FAIL the team listing read: %', v_read;
     END IF;
-    PERFORM marketplace.promote_listing(current_setting('probe.team_a')::uuid, 'explore_home');
+    PERFORM marketplace.promote_listing(current_setting('probe.team_a')::uuid, 'explore_results');
     BEGIN
         PERFORM marketplace.promote_listing(current_setting('probe.team_b')::uuid, 'explore_results');
         RAISE EXCEPTION 'FAIL a team ran two live placements';
@@ -407,7 +410,7 @@ DO $$
 DECLARE
     v_out jsonb;
 BEGIN
-    v_out := marketplace.promote_listing(current_setting('probe.free_listing')::uuid, 'explore_home');
+    v_out := marketplace.promote_listing(current_setting('probe.free_listing')::uuid, 'explore_results');
     IF v_out ->> 'placement_id' IS NULL THEN
         RAISE EXCEPTION 'FAIL a granted entitlement did not allocate the slot';
     END IF;
@@ -428,8 +431,8 @@ END $$;
 -- #endregion
 
 -- #region 6. The promotions a Standing rung earns (Decision #764)
--- finance-model.md §16.7: none below Trusted (L3), then 1, 2 and 3 a calendar quarter, each running
--- `earned_placement_days`, beside the plan's own 7-day slot and spent after it.
+-- finance-model.md §16.7: none below Trusted (L3), then 1, 2 and 3 a calendar quarter, beside the plan's
+-- own flight and spent after it.
 
 -- The next quarter's first instant (UTC), worked out from the calendar.
 CREATE FUNCTION pg_temp.next_quarter() RETURNS timestamp with time zone LANGUAGE sql AS $$
@@ -453,7 +456,7 @@ BEGIN
     PERFORM set_config('role', 'authenticated', true);
     v_before := marketplace.get_listing_promotion(p_listing);
     BEGIN
-        v_out := marketplace.promote_listing(p_listing, 'explore_home');
+        v_out := marketplace.promote_listing(p_listing, 'explore_results');
         v_got := v_out ->> 'allocation';
     EXCEPTION WHEN SQLSTATE 'PC409' OR SQLSTATE 'PK402' THEN
         GET STACKED DIAGNOSTICS v_hint = PG_EXCEPTION_HINT;
@@ -480,7 +483,7 @@ BEGIN
     END IF;
     SELECT * INTO v_row FROM marketplace.promoted_placements WHERE id = (v_out ->> 'placement_id')::uuid;
     IF v_row.allocation <> v_got OR v_row.spend_cents <> 0
-        OR v_row.ends_at - v_row.starts_at <> make_interval(days => (v_before ->> 'flight_days')::integer)
+        OR v_row.ends_at - v_row.starts_at <> make_interval(days => (v_before ->> 'max_days')::integer)
         OR v_after -> 'live' ->> 'placement_id' <> v_out ->> 'placement_id' OR v_after -> 'live' ->> 'allocation' <> v_got THEN
         RAISE EXCEPTION 'FAIL %: the placement %, the control before % and after %', p_label, row_to_json(v_row), v_before, v_after;
     END IF;
@@ -508,8 +511,6 @@ DELETE FROM marketplace.promoted_placements pp
  WHERE pp.entity_type = l.kind::text AND pp.entity_id = COALESCE(l.service_blueprint_id, l.product_id)
    AND (l.owner_team_id = current_setting('probe.team')::uuid
         OR (l.owner_team_id IS NULL AND l.owner_user_id IN (current_setting('probe.pro')::uuid, current_setting('probe.free')::uuid)));
--- A length of its own, so an earned flight cannot pass for the plan's 7 days.
-UPDATE security.platform_params SET value = to_jsonb(5) WHERE key = 'earned_placement_days';
 
 DO $$
 DECLARE
@@ -535,8 +536,8 @@ BEGIN
         BEGIN
             PERFORM pg_temp.stand('freelancer', v_free, c.level);
             FOR v_n IN 1..c.quarterly LOOP
-                IF pg_temp.press(v_free, v_one, format('L%s earned %s', c.level, v_n)) <> 'earned 5d' THEN
-                    RAISE EXCEPTION 'FAIL an L% seller''s earned promotion % did not run 5 days', c.level, v_n;
+                IF pg_temp.press(v_free, v_one, format('L%s earned %s', c.level, v_n)) <> 'earned 28d' THEN
+                    RAISE EXCEPTION 'FAIL an L% seller''s earned promotion % did not start', c.level, v_n;
                 END IF;
                 IF v_n = 1 THEN
                     PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, 'again'), 'PC409 promotion_live',
@@ -550,7 +551,7 @@ BEGIN
             -- Only this quarter's count: last quarter's leave the rung's whole number free again.
             UPDATE marketplace.promoted_placements SET starts_at = starts_at - interval '100 days' WHERE sponsor_user_id = v_free;
             IF c.quarterly > 0 THEN
-                PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, 'next quarter'), 'earned 5d',
+                PERFORM pg_temp.expect(pg_temp.press(v_free, v_one, 'next quarter'), 'earned 28d',
                     format('L%s: a new quarter earns again', c.level));
             END IF;
             RAISE EXCEPTION USING ERRCODE = 'PR0BE';
@@ -561,10 +562,10 @@ BEGIN
 
     -- #region With a plan: its slot first, then an earned one beside it
     PERFORM pg_temp.stand('freelancer', v_pro, 3);
-    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_a, 'plan first'), 'plan 7d', 'L3 on a plan: the plan''s slot is spent first');
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_a, 'plan first'), 'plan 28d', 'L3 on a plan: the plan''s slot is spent first');
     PERFORM pg_temp.expect(pg_temp.press(v_pro, v_a, 'same listing'), 'PC409 promotion_live', 'one listing never runs two');
-    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'beside'), 'earned 5d', 'the earned one runs beside it on another listing');
-    IF (SELECT array_agg(f.allocation ORDER BY f.allocation) FROM marketplace.fn_live_listing_promotions(NULL, v_pro) f)
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'beside'), 'earned 28d', 'the earned one runs beside it on another listing');
+    IF (SELECT array_agg(f.allocation ORDER BY f.allocation) FROM marketplace.fn_open_listing_promotions(NULL, v_pro) f)
         IS DISTINCT FROM ARRAY['earned', 'plan'] THEN
         RAISE EXCEPTION 'FAIL the plan''s and the earned promotion are not both live';
     END IF;
@@ -572,17 +573,131 @@ BEGIN
     PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'spent'), 'PC409 promotion_live',
         'with the quarter spent and the plan''s running, nothing is free');
     PERFORM pg_temp.stop(v_pro, v_a);
-    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'plan again'), 'plan 7d', 'the plan''s slot frees on a stop, and is not the earned one');
+    PERFORM pg_temp.expect(pg_temp.press(v_pro, v_b, 'plan again'), 'plan 28d', 'the plan''s slot frees on a stop, and is not the earned one');
     -- #endregion
 
     -- #region A team spends its own Standing, never its member's
     PERFORM pg_temp.stand('freelancer', v_member, 5);
     PERFORM pg_temp.stand('team', v_team, 1);
-    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_a, 'team plan'), 'plan 7d', 'an L1 team on a plan: the plan''s slot');
+    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_a, 'team plan'), 'plan 28d', 'an L1 team on a plan: the plan''s slot');
     PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_b, 'team L1'), 'PC409 promotion_live', 'its L5 member''s earned ones are not the team''s');
     PERFORM pg_temp.stand('team', v_team, 3);
-    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_b, 'team L3'), 'earned 5d', 'an L3 team earns one');
+    PERFORM pg_temp.expect(pg_temp.press(v_member, v_team_b, 'team L3'), 'earned 28d', 'an L3 team earns one');
     -- #endregion
+END $$;
+-- #endregion
+
+-- #region 7. The gates a flight passes (Decision #770)
+CREATE FUNCTION pg_temp.ask(p_user uuid, p_listing uuid, p_surface text, p_funding text, p_clicks integer, p_price bigint)
+RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+    v_out jsonb;
+    v_hint text;
+BEGIN
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    PERFORM set_config('role', 'authenticated', true);
+    BEGIN
+        v_out := marketplace.promote_listing(p_listing, p_surface, p_funding, p_clicks, p_price);
+    EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS v_hint = PG_EXCEPTION_HINT;
+        PERFORM set_config('role', 'none', true);
+        RETURN btrim(SQLSTATE || ' ' || COALESCE(v_hint, ''));
+    END;
+    PERFORM set_config('role', 'none', true);
+    RETURN (v_out ->> 'allocation') || ' ' || (v_out ->> 'state');
+END $$;
+
+DO $$
+DECLARE
+    v_pro uuid := current_setting('probe.pro')::uuid;
+    v_a uuid := current_setting('probe.pro_a')::uuid;
+    v_b uuid := current_setting('probe.pro_b')::uuid;
+    v_niche text;
+    v_placement uuid;
+    v_read jsonb;
+    v_today date := (now() AT TIME ZONE 'UTC')::date;
+BEGIN
+    DELETE FROM marketplace.promoted_placements;
+    DELETE FROM marketplace.promotion_slots;
+    PERFORM pg_temp.stand('freelancer', v_pro, 1);
+
+    -- Switched off as seeded, and said so.
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_home', 'included', NULL, NULL), 'PC409 surface_off', 'Explore Home is closed while personal placements are off');
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'paid', 20, 15), 'PC409 funding_off', 'paid clicks are off');
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'sale_share', NULL, NULL), 'PC409 funding_off', 'pay when it sells is off');
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'free money', NULL, NULL), '22023', 'an unknown funding');
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_pro, 'role', 'authenticated')::text, true);
+    v_read := marketplace.get_listing_promotion(v_a);
+    IF v_read -> 'surfaces' <> '["explore_results"]'::jsonb OR v_read -> 'paid' <> 'null'::jsonb OR v_read -> 'sale_share' <> 'null'::jsonb THEN
+        RAISE EXCEPTION 'FAIL the control offers what is switched off: %', v_read;
+    END IF;
+    UPDATE security.platform_params SET value = 'true'::jsonb WHERE key = 'promo_personal_enabled';
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_home', 'included', NULL, NULL), 'plan live', 'Explore Home opens with its switch');
+    PERFORM pg_temp.stop(v_pro, v_a);
+    UPDATE security.platform_params SET value = 'false'::jsonb WHERE key = 'promo_personal_enabled';
+
+    -- The quality floor: just under it refuses, at it runs.
+    UPDATE org.entity_standing SET reliability_efficiency = 0.39 WHERE subject_id = v_pro AND subject_type = 'freelancer';
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'included', NULL, NULL), 'PC409 quality', 'a seller under the reliability floor');
+    UPDATE org.entity_standing SET reliability_efficiency = 0.40 WHERE subject_id = v_pro AND subject_type = 'freelancer';
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'included', NULL, NULL), 'plan live', 'a seller at the floor');
+
+    -- A flight that delivered a click and was stopped: the plan's next waits its week, and so does the listing.
+    UPDATE marketplace.promoted_placements SET clicks_delivered = 1, starts_at = now() - interval '1 day' WHERE cancelled_at IS NULL;
+    PERFORM pg_temp.stop(v_pro, v_a);
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_b, 'explore_results', 'included', NULL, NULL), 'PC409 plan_wait', 'the plan''s next flight waits a week from the last one''s start');
+    UPDATE marketplace.promoted_placements SET starts_at = now() - interval '8 days' WHERE sponsor_user_id = v_pro AND clicks_delivered > 0;
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'included', NULL, NULL), 'PC409 cooldown', 'the same listing rests a week after it ended');
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_b, 'explore_results', 'included', NULL, NULL), 'plan live', 'another of their listings need not');
+    UPDATE marketplace.promoted_placements SET cancelled_at = now() - interval '7 days 1 minute' WHERE sponsor_user_id = v_pro AND clicks_delivered > 0;
+    PERFORM pg_temp.stop(v_pro, v_b);
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'included', NULL, NULL), 'plan live', 'after its week it runs again');
+    SELECT pp.niche INTO v_niche FROM marketplace.promoted_placements pp WHERE pp.cancelled_at IS NULL;
+    IF v_niche IS DISTINCT FROM (SELECT marketplace.fn_promotion_niche(l.kind::text, COALESCE(b.category, p.category))
+                                   FROM catalogue.listings l LEFT JOIN marketplace.service_blueprints b ON b.id = l.service_blueprint_id
+                                   LEFT JOIN catalogue.products p ON p.id = l.product_id WHERE l.id = v_a) THEN
+        RAISE EXCEPTION 'FAIL the flight''s niche is %', v_niche;
+    END IF;
+    PERFORM pg_temp.stop(v_pro, v_a);
+
+    -- A full niche queues; traffic opens it. Three always run; a fourth needs the slots for it.
+    DELETE FROM marketplace.promoted_placements;
+    INSERT INTO marketplace.promoted_placements (sponsor_user_id, entity_type, entity_id, surface, niche, ends_at)
+    SELECT v_pro, 'service', gen_random_uuid(), 'explore_results', v_niche, now() + interval '9 days' FROM generate_series(1, 3);
+    PERFORM pg_temp.expect(pg_temp.ask(v_pro, v_a, 'explore_results', 'included', NULL, NULL), 'plan queued', 'a fourth flight in a niche with no traffic waits');
+    IF (SELECT promoted FROM catalogue.listings WHERE id = v_a) THEN
+        RAISE EXCEPTION 'FAIL a queued flight set the console flag';
+    END IF;
+    UPDATE marketplace.promoted_placements SET queued_at = now() - interval '2 days', starts_at = now() - interval '2 days',
+           ends_at = now() + interval '1 day' WHERE admitted_at IS NULL RETURNING id INTO v_placement;
+    INSERT INTO marketplace.promotion_slots (day, surface, niche, outcome, slots) VALUES
+        (v_today - 2, 'explore_results', v_niche, 'match', 200), (v_today - 1, 'explore_results', v_niche, 'no_supply', 119),
+        (v_today - 1, 'explore_results', v_niche, 'suppressed', 5000), (v_today, 'explore_results', v_niche, 'match', 5000);
+    PERFORM pg_temp.expect(marketplace.fn_admit_promotions()::text, '0', '159 slots a day is one short of four flights'' worth; today and suppressed searches do not count');
+    UPDATE marketplace.promotion_slots SET slots = 120 WHERE outcome = 'no_supply';
+    PERFORM pg_temp.expect(marketplace.fn_admit_promotions()::text, '1', '160 a day admits the fourth');
+    IF NOT EXISTS (SELECT 1 FROM marketplace.promoted_placements pp WHERE pp.id = v_placement AND pp.admitted_at = now()
+                      AND pp.starts_at = now() AND pp.ends_at = now() + interval '28 days')
+       OR NOT (SELECT promoted FROM catalogue.listings WHERE id = v_a) THEN
+        RAISE EXCEPTION 'FAIL admission did not restart the flight''s clock or set the console flag';
+    END IF;
+    RAISE NOTICE 'PASS admission restarts the clock, so waiting costs the seller nothing';
+
+    -- A third of the room is the plan and earned flights'' while any wait; the rest is paid.
+    DELETE FROM marketplace.promoted_placements;
+    INSERT INTO marketplace.promoted_placements (sponsor_user_id, entity_type, entity_id, surface, niche, ends_at, admitted_at,
+           allocation, price_per_click_cents, budget_cents, queued_at)
+    SELECT v_pro, l.kind::text, COALESCE(l.service_blueprint_id, l.product_id), 'explore_results', v_niche, now() + interval '9 days', NULL,
+           CASE WHEN l.rn <= 4 THEN 'paid' ELSE 'plan' END, CASE WHEN l.rn <= 4 THEN 15 END, CASE WHEN l.rn <= 4 THEN 150 END,
+           now() - make_interval(hours => 20 - l.rn::integer)
+      FROM (SELECT x.*, row_number() OVER (ORDER BY x.id) AS rn FROM catalogue.listings x WHERE x.status = 'published') l WHERE l.rn <= 8;
+    PERFORM marketplace.fn_admit_promotions(v_niche);
+    IF (SELECT array_agg(x.n ORDER BY x.allocation) FROM (SELECT allocation, count(*) AS n FROM marketplace.promoted_placements
+         WHERE admitted_at IS NOT NULL GROUP BY allocation) x) IS DISTINCT FROM ARRAY[2, 2]::bigint[] THEN
+        RAISE EXCEPTION 'FAIL four rooms split as %', (SELECT jsonb_object_agg(x.allocation, x.n) FROM (SELECT allocation, count(*) AS n
+            FROM marketplace.promoted_placements WHERE admitted_at IS NOT NULL GROUP BY allocation) x);
+    END IF;
+    RAISE NOTICE 'PASS with both waiting, a third of the room (rounded up) is kept for plan and earned flights';
 END $$;
 -- #endregion
 

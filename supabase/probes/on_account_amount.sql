@@ -102,7 +102,7 @@ BEGIN
        AND p.status NOT IN ('completed', 'cancelled', 'archived')
      ORDER BY p.id LIMIT 1;
     IF v_project IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: no business pipeline project owned by a member other than the business owner — run deno task db:reset';
+        RAISE EXCEPTION 'FAIL fixture: no business pipeline project owned by a member other than the business owner — run npm run db:reset';
     END IF;
     INSERT INTO projects.project_participants (project_id, profile_type, profile_id, role)
     SELECT v_project, 'business', v_biz, 'client'

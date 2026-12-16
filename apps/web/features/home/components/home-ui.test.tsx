@@ -71,6 +71,18 @@ function header(kind: "personal" | "restricted" = "personal") {
 			availabilityLabel: "Available now",
 			availabilityHref: restricted ? null : "/@maris#availability",
 			standingRung: restricted ? null : { level: 2, label: "Established" },
+			reliability: restricted ? null : {
+				score: 81.9,
+				label: "Established",
+				stagesCompleted: 12,
+				terms: [
+					{ key: "on_time", label: "On-time delivery", score: 73.1, weight: 35, baseline: false },
+				],
+				penaltyPoints: 0,
+				nextLabel: "Trusted",
+				scoreToNext: 0,
+				stagesToNext: 8,
+			},
 			clientTrustScore: null,
 		},
 		links: {
@@ -566,7 +578,7 @@ test("analytics: every tile figure is a MoneyView, masked while sharing; no fill
 				clearing7dCents: 20000,
 				availableCents: 12345,
 				display: { inEscrow: SENTINEL, clearing7d: SENTINEL, available: SENTINEL },
-				workload: { currentWi: 2.4, maxWi: 10 },
+				workInHand: { until: "2026-12-20T09:00:00.000Z" },
 				standing: {
 					level: 2,
 					label: "Established",
@@ -600,6 +612,8 @@ test("analytics: every tile figure is a MoneyView, masked while sharing; no fill
 	assertFalse(plain.includes(SENTINEL));
 	assert(count(plain, MONEY) >= 3, "the pill's balance, In escrow and the pipeline row");
 	assert(textOf(plain).includes("Couldn't be read just now"), "an unread net figure says so");
+	assert(textOf(plain).includes("Until 20 Dec"), "when the work in hand should be finished");
+	assert(plain.includes('aria-label="About work in hand"'), "what that means is one press away");
 	assertEquals(count(regions(plain).body, /ui-button--filled/g), 0);
 	assert(
 		plain.includes("Not measured yet"),
@@ -683,7 +697,7 @@ function commandCenter(over: Record<string, unknown> = {}): HomeViewModel {
 					inEscrowCents: 50000,
 					clearing7dCents: 20000,
 					availableCents: 12345,
-					workload: { currentWi: 2.4, maxWi: 10 },
+					workInHand: { until: "2026-12-20T09:00:00.000Z" },
 				},
 			},
 			proposals: {
@@ -823,6 +837,19 @@ test('the status opens the top bar, never inside the facts line, and is never "S
 	assertFalse(flat(own).includes("Auto (from calendar)"), "Auto is no status");
 });
 
+test("a seller's Reliability Index is one ring button under the facts; a 13–17 account has none (#767)", () => {
+	const { band } = regions(render(overview()));
+	const at = band.indexOf('class="home-reliability ui-hit"');
+	assert(at > band.indexOf("home-band__facts"), "under the facts line");
+	const button = band.slice(band.lastIndexOf("<button", at), band.indexOf("</button>", at));
+	assert(button.includes('aria-label="Reliability Index: 81%. Show the breakdown"'), button);
+	assert(button.includes('aria-haspopup="dialog"'));
+	assert(button.includes('aria-valuenow="81"'));
+	assert(button.includes(">81%<"));
+	const minor = regions(render(overview({ kind: "restricted" }))).band;
+	assertFalse(minor.includes("home-reliability"));
+});
+
 test("the Overview is a two-column bento: the queue, work and pipeline; beside them the next 48 hours, drafts, basket and teams", () => {
 	const html = render(commandCenter());
 	assertFalse(
@@ -916,7 +943,7 @@ test("analytics: Standing's pillars are segmented gauges beside the commission l
 				clearing7dCents: 0,
 				availableCents: 0,
 				display: { inEscrow: SENTINEL, clearing7d: SENTINEL, available: SENTINEL },
-				workload: null,
+				workInHand: null,
 				standing: {
 					level: 2,
 					label: "Established",
@@ -1022,7 +1049,7 @@ test("analytics bento: the shared cash-flow chart over its window, figures read 
 				clearing7dCents: 0,
 				availableCents: 0,
 				display: { inEscrow: SENTINEL, clearing7d: SENTINEL, available: SENTINEL },
-				workload: null,
+				workInHand: null,
 				standing: null,
 				createMastery: null,
 				earnings30d: [],

@@ -146,6 +146,8 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 				: { category: "transfer", label: "Currency conversion out", refKind: null };
 		case "fx_spread":
 			return { category: "fee", label: "Conversion fee", refKind: null };
+		case "promotion_spend":
+			return { category: "fee", label: "Promotion clicks", refKind: null };
 		default: {
 			const words = reason.replace(/_/g, " ").trim();
 			return {
@@ -499,8 +501,6 @@ interface RefFacts {
 	/** Line ids an open card dispute reverses. */
 	contested: Set<string>;
 }
-
-type Db = ReturnType<typeof getUserClient>;
 
 /** Reads a table by id in chunks, tolerating (and logging) a failure: an enrichment is never fatal. */
 async function readByIds<T>(

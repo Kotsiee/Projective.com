@@ -63,6 +63,6 @@ Proposals are tested against [`business/strategy.md`](business/strategy.md).
 7. **Names.** `UPPER_SNAKE.md` is kept for the contracts code cites (`PRODUCT_SPEC`,
    `SYSTEM_ARCHITECTURE`, `ROUTING`, `DESIGN_SYSTEM`, `PRODUCT_MANAGEMENT`, `LANDING`). Every other
    document is `kebab-case.md`.
-8. **Formatting.** Tables are not padded: `| a | b |`, with `| :-- |` rules. `deno fmt` skips this folder
-   (`deno.json`), because padding made some tables more than twice as long to read. Files are CRLF in a
+8. **Formatting.** Tables are not padded: `| a | b |`, with `| :-- |` rules. `npm run fmt:check` skips this folder
+   (`dprint.json`), because padding made some tables more than twice as long to read. Files are CRLF in a
    Windows checkout: edit them with an editor tool, never `sed`.

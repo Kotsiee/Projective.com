@@ -45,12 +45,12 @@ import { join } from "node:path";
  * session); every other non-GET `/api/**` call except `/api/auth/*` is answered `204` in the
  * browser, so nothing is written.
  *
- * It drives a RUNNING server (`deno task test:e2e`): `E2E_LANDING_URL`, else `E2E_BASE_URL`, else
+ * It drives a RUNNING server (`npm run test:e2e`): `E2E_LANDING_URL`, else `E2E_BASE_URL`, else
  * `http://localhost:13217` (the `web-catalogue-e2e` launch config the catalogue suite uses). A Vite
  * dev server such as `web-front-mock` (port 13470, `dev:mock`) fails the `<head>` check on every page
  * (its injected styles open a second `<head>`) and ignores the signed-in step, and its hot reloads
  * can interrupt a smoke visit. For the launch gate, point it at the production build:
- * `deno task build`, then `deno task serve` (or `deno serve -A --port <port> apps/web/_fresh/server.js`).
+ * `npm run build`, then `npm run serve` (or `node scripts/serve-build.ts apps/web/_fresh/server.js <port>`).
  *
  * Environment: `E2E_SITE_ORIGIN` (the origin the pages publish in canonical URLs and JSON-LD —
  * `siteOrigin()`: `APP_URL` in production, else the request's; default the base URL's origin),
@@ -417,8 +417,6 @@ const label = (v: Variant) => `${v.width}-${v.scheme}`;
 
 test({
 	name: "landing SEO — head, one h1, heading order and JSON-LD on / and /features",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
@@ -562,8 +560,6 @@ test({
 
 test({
 	name: "landing SEO — every head tag sits in the document's <head>",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		try {
@@ -578,8 +574,7 @@ test({
 						// The page layer writes the document's own <head> only when it sees `head`
 						// and `body` as elements; precompiled into a JSX template they are
 						// invisible to it, and it wraps the page in a second document whose body
-						// swallows every tag below (`apps/web/deno.json`
-						// `jsxPrecompileSkipElements` keeps them elements).
+						// swallows every tag below.
 						const outside = await page.evaluate(() =>
 							[
 								"title",
@@ -612,8 +607,6 @@ test({
 
 test({
 	name: "landing SEO — the sitemap lists / and /features; robots.txt lets crawlers in",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const browser = await launch();
 		const context = await browser.newContext({ baseURL: BASE });
@@ -643,8 +636,6 @@ test({
 
 test({
 	name: "landing smoke — / and /features at 375/768/1280/1600, light and dark",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
@@ -715,8 +706,6 @@ test({
 test({
 	name:
 		"landing search — /features' final search reaches /explore with q and category, with JavaScript and without",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();
@@ -811,8 +800,6 @@ test({
 test({
 	name:
 		"landing redirects — /?demo= to /features#demo; a search or a session to /explore; /features?demo= opens its tab",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		const browser = await launch();
 		/** The demo stage's tabs as the page marks them: label, selection and whether its panel shows. */
@@ -943,8 +930,6 @@ test({
 test({
 	name:
 		"landing Work board — a refused \"Move to…\" choice keeps focus on the card's menu, in /features' demo stage and its dialog",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn(t) {
 		await mkdir(SHOTS, { recursive: true });
 		const browser = await launch();

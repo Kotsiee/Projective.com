@@ -113,7 +113,7 @@ BEGIN
        AND sb.currency = 'USD' AND sb.price_cents > 0
      ORDER BY sb.slug LIMIT 1;
     IF v_oneoff.id IS NULL OR v_task.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL fixture: one_off=% task=% — run deno task db:reset', v_oneoff.id, v_task.id;
+        RAISE EXCEPTION 'PROBE FAIL fixture: one_off=% task=% — run npm run db:reset', v_oneoff.id, v_task.id;
     END IF;
     SELECT u.user_id INTO v_buyer FROM org.users_public u
      WHERE u.user_id NOT IN (v_oneoff.seller, v_task.seller)

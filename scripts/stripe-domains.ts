@@ -1,5 +1,5 @@
 /**
- * `deno task stripe:domains` lists, and with `--apply` registers, the Stripe payment method domains
+ * `npm run stripe:domains` lists, and with `--apply` registers, the Stripe payment method domains
  * of the hosts that show the Express Checkout Element (work order CK6): every host in
  * `STRIPE_PAYMENT_METHOD_DOMAINS`, else the host of `APP_URL`. Apple Pay, Google Pay, Link and PayPal
  * appear in Elements only on a registered domain. The rules are
@@ -23,8 +23,8 @@
  * Exit codes: 0 every registrable host is registered and enabled · 1 a host is not (or a call failed,
  * or no host can be registered) · 2 cannot run (no usable key, or a live one).
  *
- * Runs the same under `npm run stripe:domains` (Node.js, tsx). What it may touch, as the deno task
- * grants: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com` only.
+ * What it may touch: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com`
+ * only.
  */
 import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";

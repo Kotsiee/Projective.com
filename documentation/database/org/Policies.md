@@ -115,8 +115,7 @@ USING (user_id = auth.uid() OR security.is_admin());
 ```
 
 No client INSERT or UPDATE policy, for the `users_public` reason with higher stakes: the row holds
-`kyc_status`, `kyc_tier`, `payout_ready` and `max_workload_intensity` — the payout-readiness gate and
-the capacity cap. The former own-row policy let a freelancer mark themselves KYC-verified and
+`kyc_status`, `kyc_tier` and `payout_ready` — the payout-readiness gate. The former own-row policy let a freelancer mark themselves KYC-verified and
 payout-ready over PostgREST. The row is created and maintained by definers; `skills` and
 `hire_intake` are written through `org.save_profile`.
 
@@ -250,7 +249,7 @@ stay as **defence in depth**, so a future policy that re-opens the table cannot 
 with it:
 
 - `trg_teams_derived` — `rating_average`, `rating_count`, `active_project_count`,
-  `total_project_count`, `service_count`, `product_count`, `current_workload_intensity` are the
+  `total_project_count`, `service_count`, `product_count` are the
   platform's arithmetic, never the owner's.
 - `trg_teams_immutable` — `owner_user_id`, `treasury_wallet_id`, `subscription_tier` (a plan is
   bought, not PATCHed), `slug` (the `@handle`, shared with people's usernames), and `avatar_file_id` /

@@ -518,7 +518,7 @@ export class FxService {
 // #region Testing
 /**
  * Swap the database read for a test's fake (`null` restores it). The caches are `kv.ts`'s: reset them
- * with `setSharedKvForTesting`. Tests only.
+ * with `setSharedStoreForTesting`. Tests only.
  */
 export function setFxSourceForTesting(
 	read: ((now: number) => Promise<LiveTable | null>) | null,

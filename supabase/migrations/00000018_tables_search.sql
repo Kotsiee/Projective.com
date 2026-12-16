@@ -22,7 +22,6 @@ CREATE TABLE search.profiles_index (
 
     rating_average numeric(3,2) DEFAULT 0.0,
     rating_count integer DEFAULT 0,
-    current_workload_intensity integer DEFAULT 0,
     available_since timestamp with time zone,
     discovery_penalty numeric(6,2) DEFAULT 0,
 
@@ -117,7 +116,6 @@ CREATE TABLE search.talent_signals (
   is_verified         boolean NOT NULL DEFAULT false,
   response_time_hours numeric(6,2) NOT NULL DEFAULT 24.0,   -- median first-response time
   member_count        integer NOT NULL DEFAULT 1,           -- teams / businesses
-  low_workload_since  timestamptz,                          -- start of the current idle spell
   -- Rolling engagement (fed from interest_events by fn_recalc_engagement)
   engagement_score    numeric(10,2) NOT NULL DEFAULT 0,     -- weighted clicks/hires
   -- Structural, per-role reputation caches (freelancer vs client vs team vs business)

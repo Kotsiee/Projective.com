@@ -14,7 +14,7 @@ import type {
  * granted or declined, and the client deciding. It grants nothing: a write from a simulated state still
  * meets the doors, which refuse what the real state does not allow.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`.
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test.
  */
 
 // #region Contract

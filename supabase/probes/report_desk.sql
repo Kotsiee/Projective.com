@@ -41,7 +41,7 @@ BEGIN
            AND NOT EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = u.user_id)
          ORDER BY u.user_id LIMIT 3) q;
     IF v_f IS NULL OR v_msg IS NULL OR coalesce(array_length(v_people, 1), 0) < 3 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a rung-2 freelancer, a seeded DM and three more people (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a rung-2 freelancer, a seeded DM and three more people (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_people[3]) ON CONFLICT (user_id) DO NOTHING;
     PERFORM org.fn_recompute_standing('freelancer', v_f);

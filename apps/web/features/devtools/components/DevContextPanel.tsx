@@ -34,7 +34,7 @@ import {
 	DEV_TICKET_DISPUTES,
 	DEV_FAIR_EXIT_FLOORS,
 	DEV_TICKET_HISTORIES,
-	DEV_WORKLOAD_REPORTS,
+	DEV_CLAIM_PAUSES,
 	DEV_DUE_DATE_PROPOSALS,
 	DEV_FAIR_EXIT_WINDOWS,
 	DEV_STAGE_STARTS,
@@ -77,7 +77,6 @@ import {
 	DEV_PROJECT_TYPES,
 	DEV_PROMO_DISMISSALS,
 	DEV_PROPOSAL_ALLOWANCES,
-	DEV_WORKLOADS,
 	DEV_CLIENT_TRUST,
 	DEV_REVIEW_STATES,
 	DEV_SALE_REQUESTS,
@@ -1128,16 +1127,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 				</Field>
 
 				{
-					/* A ticket's workload report (PM-WP5a): suspend the open ticket under a report as its reporter
-				    or its client sees it, or show how one ended. The doors still ask the database. */
+					/* Overdue work pauses claiming on its stage (Decision #769): withhold Claim on every stage with
+				    the line that says why, or read every stage as clear. A claim still goes to the database. */
 				}
-				<Field label="Workload report" hint="the open ticket's report and its countdown">
+				<Field label="Claim pause" hint="overdue work on the stage">
 					<Segment
-						name="Workload report"
-						options={DEV_WORKLOAD_REPORTS}
-						value={o.workloadReport}
+						name="Claim pause"
+						options={DEV_CLAIM_PAUSES}
+						value={o.claimPause}
 						disabled={!o.enabled}
-						onChange={(workloadReport) => patchDevContext({ workloadReport })}
+						onChange={(claimPause) => patchDevContext({ claimPause })}
 					/>
 				</Field>
 
@@ -1457,21 +1456,6 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.payoutReadiness}
 						disabled={!o.enabled}
 						onChange={(payoutReadiness) => patchDevContext({ payoutReadiness })}
-					/>
-				</Field>
-
-				{
-					/* The caller's own workload — the gauge and the capacity line beside Claim. Σ W_i is a
-				    server fact, so this substitutes the figures; check_ticket_capacity still refuses from
-				    the real load. */
-				}
-				<Field label="Workload" hint="gauge · Claim capacity line">
-					<Segment
-						name="Workload"
-						options={DEV_WORKLOADS}
-						value={o.workload}
-						disabled={!o.enabled}
-						onChange={(workload) => patchDevContext({ workload })}
 					/>
 				</Field>
 

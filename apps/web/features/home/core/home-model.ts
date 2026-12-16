@@ -51,6 +51,7 @@ import {
 	type HomePulse,
 	type HomeReach,
 	type HomeRead,
+	type HomeReliability,
 	type HomeRevenueSlice,
 	type HomeRevenueSource,
 	type HomeSellerAnalytics,
@@ -61,6 +62,7 @@ import {
 	type HomeUpcomingItem,
 	type HomeVerificationBadge,
 	type HomeWalletSummary,
+	type HomeWorkInHand,
 	joinWindowAt,
 	percentDone,
 } from "@projective/types/home";
@@ -72,12 +74,7 @@ import {
 	type VerificationStamp,
 } from "@projective/types/org";
 import type { ProfileReach, ProfileView } from "@projective/types/profile";
-import {
-	isOwnerRole,
-	type ProjectSummary,
-	type SentApplication,
-	type WorkloadCapacity,
-} from "@projective/types/projects";
+import { isOwnerRole, type ProjectSummary, type SentApplication } from "@projective/types/projects";
 import type { CalendarEvent, SchedulePage } from "@projective/types/scheduling";
 import type { AccountSetup, CurrentUser } from "@projective/types/user";
 import {
@@ -152,8 +149,7 @@ export function badgeOf(
  * A person's identity: their live name and avatar (`UserBackendService.me`), their setup score, crest,
  * status and rung (`UserBackendService.setup`). Either read may be missing; the context's handle is
  * the floor, and a missing setup draws no ring rather than a ring at 0%. The status is the person's
- * own (Decision #701): a hand-set one, else what the calendar and the working hours say, which read
- * `Busy` inside the hours once the held `workload` reaches its soft cap (Decision #680 ruling (B)).
+ * own (Decision #701): a hand-set one, else what the calendar and the working hours say.
  */
 export function personIdentity(input: {
 	home: HomeContext;
@@ -161,8 +157,6 @@ export function personIdentity(input: {
 	user: CurrentUser | null;
 	setup: AccountSetup | null;
 	now: number;
-	/** The held Workload Intensity against the soft cap; a seller's only. */
-	workload?: { current: number; cap: number } | null;
 	/** The viewer's zone, for the edge a hand-set status clears at. */
 	timeZone?: string;
 }): HomeIdentity {
@@ -175,7 +169,6 @@ export function personIdentity(input: {
 			setup?.hours ?? null,
 			setup?.presence,
 			input.now,
-			input.workload ?? null,
 			input.timeZone ?? setup?.hours?.timezone,
 		)
 		: null;
@@ -793,7 +786,27 @@ function standingTerms(overview: WalletOverview): HomeStandingTerm[] {
 		score: c.scored,
 		weight: c.weight,
 		baseline: (c as { baseline?: boolean }).baseline === true,
+		...(c.empty ? { empty: true } : {}),
 	}));
+}
+
+/**
+ * The Reliability Index the header's ring draws (Decision #767): the wallet's own breakdown, its terms
+ * that weigh nothing left out. `null` where the wallet carries no Standing (a buyer).
+ */
+export function reliabilityOf(overview: WalletOverview): HomeReliability | null {
+	const standing = overview.standing;
+	if (!standing) return null;
+	return {
+		score: standing.score,
+		label: standing.label,
+		stagesCompleted: standing.stagesCompleted,
+		terms: standingTerms(overview).filter((t) => t.weight > 0),
+		penaltyPoints: standing.penaltyPoints,
+		nextLabel: standing.next?.label ?? null,
+		scoreToNext: standing.scoreToNext,
+		stagesToNext: standing.stagesToNext,
+	};
 }
 
 type SellerStanding = NonNullable<HomeSellerAnalytics["standing"]>;
@@ -1120,15 +1133,33 @@ export function sellerBento(reads: SellerBentoReads): Pick<
 // #endregion
 
 /**
+ * When a person's work in hand should be finished, at their usual pace (`WalletStanding.busyUntil`,
+ * Decision #769): what search predicts their delivery dates from, never a limit. `until` is `null` with
+ * nothing in hand, or once the moment has passed. The figure itself is `null` for a team, whose members
+ * each hold their own work, and for a wallet read without its Standing.
+ */
+export function workInHandOf(
+	home: Pick<HomeContext, "kind">,
+	overview: WalletOverview,
+	now: number,
+): HomeWorkInHand | null {
+	const standing = overview.standing;
+	if (home.kind !== "personal" || !standing) return null;
+	const at = standing.busyUntil === null ? NaN : Date.parse(standing.busyUntil);
+	return { until: at > now ? standing.busyUntil : null };
+}
+
+/**
  * A seller-side home's analytics: the wallet's money in flight (escrow held, money clearing through
- * the pending days, available), the workload against the cap, Standing with its terms, and the
- * month's money in with what is expected next. With `bento`, the Analytics tab's Decision #680 reads
- * too ({@link sellerBento}).
+ * the pending days, available), a person's work in hand, Standing with its terms, and the month's
+ * money in with what is expected next. With `bento`, the Analytics tab's Decision #680 reads too
+ * ({@link sellerBento}).
  */
 export function sellerAnalytics(input: {
+	home: Pick<HomeContext, "kind">;
 	overview: WalletOverview;
 	activity: ActivityView | null;
-	workload: WorkloadCapacity | null;
+	now: number;
 	bento?: SellerBentoReads;
 }): HomeSellerAnalytics {
 	const { overview, activity } = input;
@@ -1146,9 +1177,7 @@ export function sellerAnalytics(input: {
 			clearing7d: overview.pending.display,
 			available: overview.available.display,
 		},
-		workload: input.workload
-			? { currentWi: input.workload.current, maxWi: input.workload.cap }
-			: null,
+		workInHand: workInHandOf(input.home, overview, input.now),
 		standing: standing
 			? {
 				level: standing.level,
@@ -1392,13 +1421,13 @@ export const GRID_LIST_LIMIT = 3;
 
 /**
  * The side column's four figures, from the wallet overview the header already read: a seller's
- * escrow held, money clearing, money available and held workload; a buyer's escrow committed, pool,
- * a business's spend awaiting approval, and live engagements.
+ * escrow held, money clearing, money available and a person's work in hand; a buyer's escrow
+ * committed, pool, a business's spend awaiting approval, and live engagements.
  */
 export function homePulse(input: {
 	home: Pick<HomeContext, "kind" | "persona">;
 	overview: WalletOverview;
-	workload: WorkloadCapacity | null;
+	now: number;
 	detail: WorkspaceDetail | null;
 	activeEngagements: number | null;
 }): HomePulse {
@@ -1410,9 +1439,7 @@ export function homePulse(input: {
 			inEscrowCents: overview.locked.minor,
 			clearing7dCents: overview.pending.minor,
 			availableCents: overview.available.minor,
-			workload: input.workload
-				? { currentWi: input.workload.current, maxWi: input.workload.cap }
-				: null,
+			workInHand: workInHandOf(input.home, overview, input.now),
 		};
 	}
 	const buyer = buyerAnalytics({

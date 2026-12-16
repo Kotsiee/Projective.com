@@ -268,8 +268,6 @@ AS $$
             'id, owner_user_id, title, description_text, status, created_at, updated_at'),
         ('review', 'reviews', 'entity_reviews', 'id',
             'id, reviewer_user_id, title, comment, reply_user_id, reply_comment, target_entity_type, target_entity_id, created_at, edited_at'),
-        ('workload_report', 'projects', 'ticket_workload_reports', 'id',
-            'id, reporter_user_id, ticket_id, reason, claimed_intensity, reported_intensity, status, created_at'),
         ('conversation', 'comms', 'dm_threads', 'id',
             'id, created_by_user_id, kind, title, created_at'),
         ('ticket', 'projects', 'tickets', 'id',
@@ -578,7 +576,7 @@ BEGIN
             WHEN 'scheduling_event' THEN 'a calendar entry'
             WHEN 'profile' THEN 'your profile' WHEN 'listing' THEN 'a listing'
             WHEN 'service' THEN 'a service' WHEN 'project' THEN 'a project brief'
-            WHEN 'review' THEN 'a review' ELSE 'a workload report' END;
+            ELSE 'a review' END;
         v_why := CASE v_report.reason
             WHEN 'contact_leakage' THEN 'moving contact or payment off Projective'
             WHEN 'evasion_fragmentation' THEN 'contact details split across messages'

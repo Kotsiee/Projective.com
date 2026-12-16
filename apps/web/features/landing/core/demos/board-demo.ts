@@ -6,7 +6,7 @@
  * every sentence is pinned by `board-demo.test.ts`; money is GBP, en-GB (§4 "Placeholders").
  */
 // The money slice's formatter, by its own module: the `display/money` barrel also carries MoneyView,
-// whose stylesheet import cannot load under `deno test`.
+// whose stylesheet import stays out of the unit tests.
 import { formatMoney } from "@ui/display/core/currency-store.ts";
 import type { PublicFees } from "@projective/types/marketing";
 import {

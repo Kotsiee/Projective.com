@@ -111,7 +111,7 @@ interface Call {
 	url: URL;
 	headers: Headers;
 	text: string;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	json: any;
 }
 

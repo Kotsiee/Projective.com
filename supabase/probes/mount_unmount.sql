@@ -18,8 +18,8 @@
 --      serves the adder of a personal mount too; a signed-out caller cannot run it (42501).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
---   deno task test:probes mount_unmount
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+--   npm run test:probes mount_unmount
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -55,7 +55,7 @@ BEGIN
     SELECT p.user_id INTO v_other FROM org.users_public p
      WHERE p.user_id <> v_owner ORDER BY p.user_id LIMIT 1;
     IF v_owner IS NULL OR v_other IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: two people, one with files (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: two people, one with files (npm run db:reset)';
     END IF;
     INSERT INTO probe_ids VALUES ('owner', v_owner), ('other', v_other), ('conn', v_conn),
                                  ('mount', v_mount);

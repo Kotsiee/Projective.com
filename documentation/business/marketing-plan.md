@@ -133,7 +133,7 @@ These are the five contrasts in the brief, each tied to the mechanism that makes
 | :-- | :-- | :-- |
 | **A. Money moves by rules, not goodwill** | Both sides know, before they agree, how money gets in and out | No hold, no work · Fair Exit floor and 48-hour contest window · 14-day silent-client approval · 7-day clearing (3 to 5 days for higher Standing when the client approves), then withdrawal (minimum about £50, no fee) · full refunds back to the wallet, service fee included · processing absorbed |
 | **B. Teams are first-class** | A team is a business without the paperwork | No incorporation · one application as one unit · automatic splits · team vault · one public page with its own Standing · Invite by `@handle` or email |
-| **C. Reputation is earned, never bought** | Rank tracks reliability and availability, not spend | Standing inputs (completion, on-time delivery, client reviews, dispute-free rate, workload reliability, tenure) · volume floors per rung · Discovery Boost for available newcomers · workload-aware ranking |
+| **C. Reputation is earned, never bought** | Rank tracks reliability and availability, not spend | Standing inputs (completion, on-time delivery, client reviews, dispute-free rate, tenure) · volume floors per rung · Discovery Boost for newcomers · ranking by who can deliver by the client's date |
 
 ### 2.4 Who we are talking to
 
@@ -496,13 +496,13 @@ this is top of funnel).
 | 0 | **The Independent's Map** | how to become a freelancer | You sell outcomes, not hours | Stage-based work, explained |
 | 1 | **Pick a Niche by Problem, Not Skill** | how to choose a freelance niche | Problem × buyer × frequency | The CREATE categories as a map of what clients buy |
 | 2 | **Package an Outcome** | productised service examples | Four shapes of work | The four service types: Deliverable · One-Off · Pipeline · Session ([`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) §Projects & Services) |
-| 3 | **Price the Stage, Not the Hour** | how to price freelance projects | Anchors, ranges, counter-offers | Soft Budget (the anchor) vs Hard Budget (the contract); intensity pricing Low 0.75× / Standard 1× / High 1.5× (Decision #414) |
+| 3 | **Price the Stage, Not the Hour** | how to price freelance projects | Anchors, ranges, counter-offers | Soft Budget (the anchor) vs Hard Budget (the contract); one price for every ticket in a stage (Decision #769) |
 | 4 | **Proof of Work Before Your First Client** | freelance portfolio with no clients | Spec work, case-study structure | Showcase pieces; portfolio display rights under the client-first IP default |
 | 5 | **A Profile That Converts** | freelance profile tips | Headline, story and proof order | The go-live baseline: photo, headline, story, ≥ 3 skills |
 | 6 | **Get Verified Before You Need It** | is it safe to freelance online | Why verification protects the earner | Stripe checks ID and bank details before paid project work, joining a team or withdrawing (No Forever-Escrow) |
 | 7 | **Your First Client: The Discovery Call** | how to get your first freelance client | Qualifying, listening, the next step | Courtesy calls (free) vs paid consultations |
 | 8 | **Scope Protection I: Lock the Terms** | freelance scope creep | Acceptance criteria and revision limits | Price and project type freeze once someone is onboarded; free revision rounds, then paid ones (Decision #167) |
-| 9 | **Scope Protection II: When the Work Grows** | client keeps adding work | Change requests and saying no | Workload Intensity reporting; Fair Exit as your floor |
+| 9 | **Scope Protection II: When the Work Grows** | client keeps adding work | Change requests and saying no | More work is another ticket at the stage's price; Fair Exit as your floor |
 | 10 | **Get Paid Without Chasing** | freelance payment protection | Deposits, milestones, payment terms | Work starts once it's paid for; 7-day clearing; 14-day silent-client approval |
 | 11 | **From Solo to Team** | how to start a freelance agency | Partners, roles, splits, conflict | Teams with no incorporation; split templates; the team vault; the two-member rule |
 | 12 | **Reputation That Compounds** | how to get more freelance clients | Reliability beats virality | Standing inputs; trust signals; CREATE mastery |
@@ -521,13 +521,13 @@ a 12-week season. Season 2 goes one sub-discipline deeper per episode.
 category. A freelancer's specialisation (for example, "Create specialist" or "Advise specialist") is
 **derived from what they have delivered**, not self-declared, and it feeds discovery matching
 ([`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) §CREATE mastery). Per the spec, no competing marketplace can
-compute this, because none has the stage taxonomy. Workload Intensity takes no CREATE-category
-weight (Decision #338 P4). Never imply that one category "counts more".
+compute this, because none has the stage taxonomy. A category never changes a ticket's price
+(Decision #338 P4). Never imply that one category "counts more".
 
 | Category | Definition (verbatim, [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) §The CREATE Framework) | 70%: mastery syllabus | 30%: how Projective puts it into practice | Flagship title |
 | :-- | :-- | :-- | :-- | :-- |
 | **Create** | Asset generation and production (e.g., UI Design, Code Implementation, Copywriting). | Briefs that de-risk; drafts and critique loops; craft systems (design systems, style guides); definition of done | **Built:** deliverable stages (a checklist plus files or proof of action); submit → review → accept or request a revision; price frozen per staffed stage; Fair Exit floor; client-first IP with Request to Sell and a shared royalty of 0–50% | *"Done Is a Contract, Not a Feeling"* |
-| **Run** | Operational and maintenance activities (e.g., Server Management, Social Media Posting, Ad Monitoring). | Runbooks, SLAs, cadence, reporting that clients read | **Built:** Pipelines (the "Engine"); claim-and-commit; the Chain Reaction locks the next stage's escrow on approval; workload caps. **Planned:** maintenance cycles with 48-hour negative confirmation ([`finance-model.md`](finance-model.md) §4) | *"Boring Is a Feature: The Craft of Running Things"* |
+| **Run** | Operational and maintenance activities (e.g., Server Management, Social Media Posting, Ad Monitoring). | Runbooks, SLAs, cadence, reporting that clients read | **Built:** Pipelines (the "Engine"); claim-and-commit; the Chain Reaction locks the next stage's escrow on approval. **Planned:** maintenance cycles with 48-hour negative confirmation ([`finance-model.md`](finance-model.md) §4) | *"Boring Is a Feature: The Craft of Running Things"* |
 | **Educate** | Structured knowledge transfer (e.g., Programming Tutoring, Language Lessons). | Curriculum design, cohorts vs 1-to-1, measuring learning | **Built:** sessions at a fixed price (no negotiation); group cohorts whose waitlist is served in order (Decision #455); per-sitting pricing; 24-hour cancellation notice; 24-hour review window; no-show claims | *"Teaching Is the Most Leveraged Freelance Skill"* |
 | **Advise** | Strategic consulting and high-level guidance (e.g., Architecture Review, Business Strategy). | Diagnosis before prescription; writing recommendations; pricing advice | **Built:** free courtesy calls (a light no-show penalty) vs paid consultations held in escrow; 1-to-1 sittings | *"Advice Is a Product. Package It Like One."* |
 | **Test** | Validation and quality assurance (e.g., Bug Hunting, Security Audits, User Testing). | Test plans, severity, reproducibility, reporting to non-experts | **Built:** proof-of-action evidence (a screenshot or a "Task Complete" confirmation); the client's accept-or-revise gate. **Planned:** maintenance-cycle payouts for ongoing testing ([`finance-model.md`](finance-model.md) §4) | *"The Edge-Case Economy"* (E4) |

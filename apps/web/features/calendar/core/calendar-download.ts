@@ -9,8 +9,8 @@ import type { ExportFile } from "./calendar-export.ts";
  * engines, and revoking synchronously can pull the blob out from under a download that has not
  * started reading it — the lifecycle the `/checkout` and `/files` rigs settled.
  *
- * Kept apart from `calendar-export.ts` because it touches `document`, and `deno test` type-checks
- * without the DOM lib. Throws when the browser refuses; the caller reports it.
+ * Kept apart from `calendar-export.ts` because it touches `document`, which a unit test
+ * does not have. Throws when the browser refuses; the caller reports it.
  */
 export function downloadExportFile(file: ExportFile): void {
 	let url = "";

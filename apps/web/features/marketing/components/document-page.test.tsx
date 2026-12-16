@@ -5,7 +5,7 @@
  * None of this shows on the page — a missing canonical, a JSON-LD body that breaks out of its
  * `<script>`, a meta date a machine cannot read — so the rendered strings are pinned here. The
  * composite is rendered through `DocumentPageView` with the static islands, exactly as a consumer's
- * page test would (the island-bound `DocumentPage` imports CSS and cannot load under `deno test`).
+ * page test would (the island-bound `DocumentPage` imports CSS and stays out of the unit tests).
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { renderToString } from "preact-render-to-string";

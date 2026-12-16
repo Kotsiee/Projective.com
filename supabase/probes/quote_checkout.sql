@@ -171,7 +171,7 @@ BEGIN
        AND sb.freelancer_profile_id IS DISTINCT FROM v_oneoff.seller
      ORDER BY sb.slug LIMIT 1;
     IF v_oneoff.id IS NULL OR v_pipe.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture one_off=% pipeline=% — run deno task db:reset', v_oneoff.id, v_pipe.id;
+        RAISE EXCEPTION 'PROBE FAIL: fixture one_off=% pipeline=% — run npm run db:reset', v_oneoff.id, v_pipe.id;
     END IF;
 
     SELECT u.user_id INTO v_buyer FROM org.users_public u
@@ -290,7 +290,6 @@ BEGIN
            AND p.budget_amount_cents = 90000 AND p.source_blueprint_id = pg_temp.s('oneoff')),
         '3 the engagement is the seller''s One-Off with the buyer as client, budgeted at the offer');
     PERFORM pg_temp.check(v_n = 1 AND v_stage.name = 'Custom offer' AND v_stage.unit_price_cents = 90000
-        AND v_stage.intensity_locked
         AND (SELECT array_agg(t ->> 'text' ORDER BY n) FROM jsonb_array_elements(v_stage.default_tasks) WITH ORDINALITY AS x (t, n))
             = ARRAY['Journey map', 'Tested prototype']
         AND EXISTS (SELECT 1 FROM projects.stage_assignments sa

@@ -60,9 +60,9 @@ export const CLAIM_REFUSAL = {
 /**
  * Map a `projects.claim_ticket` failure onto a refusal the board can show as it stands: the earning
  * gate (with its fix link in `details`), the IP Transfer Deed not yet accepted at the version in effect
- * (409 `legal_acceptance_required`, LG3), the age gate, the concurrency caps, a lost race, an
- * undescribed ticket and a stage that does not open-pull. Anything else falls through to
- * {@link refusalFrom}.
+ * (409 `legal_acceptance_required`, LG3), the age gate, overdue work on the same stage (in the
+ * database's own sentence, Decision #769), a lost race, an undescribed ticket and a stage that does not
+ * open-pull. Anything else falls through to {@link refusalFrom}.
  */
 export function claimRefusal(error: ClaimDbError): WriteRefusal {
 	if (isPayoutNotReady(error)) {
@@ -84,8 +84,8 @@ export function claimRefusal(error: ClaimDbError): WriteRefusal {
 		};
 	}
 	const message = error.message;
-	if (message.includes("over your cap") || message.includes("over the stage cap")) {
-		return { status: 409, message, errors: { ticket: "over_capacity" } };
+	if (message.includes("overdue work on this stage")) {
+		return { status: 409, message, errors: { ticket: "overdue_work" } };
 	}
 	if (message.includes("routed by the project owner")) return CLAIM_REFUSAL.notOpenPull;
 	if (message.includes("already been claimed")) return CLAIM_REFUSAL.alreadyClaimed;
@@ -125,8 +125,8 @@ export async function claimTicketRow(
 /**
  * Map a routing, pin or decline door's failure (`set_stage_assignment_mode`, `assign_ticket_manual`,
  * `decline_ticket_pin`) onto a refusal. Each door words its rules for the reader: a planned mode
- * (`0A000`), a check (`23514`: not manual, no live seat, over a cap, not open) and a refusal of this
- * caller (`42501`). The payout gate names the assignee here, never the caller. `missing_permission:
+ * (`0A000`), a check (`23514`: not manual, no live seat, not open) and a refusal of this caller
+ * (`42501`). The payout gate names the assignee here, never the caller. `missing_permission:
  * hire` and anything else fall through to {@link refusalFrom}.
  */
 export function pinRefusal(error: ClaimDbError, field = "ticket"): WriteRefusal {

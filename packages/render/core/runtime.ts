@@ -17,7 +17,7 @@ export { HttpError } from "./http-error.ts";
 
 // #region Environment
 
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 type AnyVNode = VNode<any>;
 
 /** True in the browser, false on the server. */
@@ -41,7 +41,6 @@ export function assetFor(path: string, buildId: string): string {
 		url.searchParams.set(ASSET_CACHE_BUST_KEY, buildId);
 		return url.pathname + url.search + url.hash;
 	} catch (err) {
-		// deno-lint-ignore no-console
 		console.warn(`Failed to create asset() URL, falling back to regular path ('${path}'):`, err);
 		return path;
 	}

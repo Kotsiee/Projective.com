@@ -77,7 +77,7 @@ BEGIN
     END LOOP;
 
     IF v_checked = 0 THEN
-        RAISE EXCEPTION 'FAIL no fixture: no seeded thread holds a message (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: no seeded thread holds a message (npm run db:reset)';
     END IF;
     IF v_channel_late = 0 THEN
         RAISE EXCEPTION 'FAIL no fixture: no seeded channel member joined after the channel''s messages';

@@ -114,14 +114,14 @@ Reject your own diff if any of these fails. The full text is in
 1. Reproduce the defect first, with a failing probe or test. Then fix it.
 2. **SQL.** There is one local database. At most two SQL sessions run at once, on disjoint migration
    files ([README §4](README.md)). Probes live in `supabase/probes/`, wrapped in `BEGIN … ROLLBACK`;
-   only a concurrency probe commits, gated on `:{?disposable}`. `deno task db:reset` is
-   standing-approved: announce it to the other sessions first. Iterate with `deno task test:probes`
-   and finish with your own clean `deno task test:probes:fresh`.
-3. `deno task check`, `deno task lint` and `deno task test:unit`. Compare a red test with `main`
+   only a concurrency probe commits, gated on `:{?disposable}`. `npm run db:reset` is
+   standing-approved: announce it to the other sessions first. Iterate with `npm run test:probes`
+   and finish with your own clean `npm run test:probes:fresh`.
+3. `npm run check`, `npm run lint` and `npm run test:unit`. Compare a red test with `main`
    before calling it yours: some theme-engine failures are older than your change (#96 (a),
    #157 (m)).
-4. `deno fmt` on the code files you touched, never a directory and never a document.
-5. **UI.** `deno task dev` (restart it after editing `packages/*`), sign in as the seeded personas
+4. `npm run fmt -- <files>` on the code files you touched, never a directory and never a document.
+5. **UI.** `npm run dev` (restart it after editing `packages/*`), sign in as the seeded personas
    ([`Seed.md`](../database/Seed.md)), and capture 1440, 900 and 390 px in light, dark,
    `data-contrast="high"` and `data-motion="reduced"`.
 6. This checkout is shared. Never switch branch, never stash, and stage only your own hunks. Docs are

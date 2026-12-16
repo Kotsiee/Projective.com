@@ -65,7 +65,7 @@ import { type ButtonTier, isFilledTier } from "./header-model.ts";
  *
  * Teams and Businesses share it (Decision #61): the rows are the kind's own capability list
  * (`capabilitiesForKind`, the `fn_kind_capabilities` mirror), and a team-only rule is gated on
- * `kind === "team"`. Pure: no preact, no CSS, no network — `deno test` reads it directly.
+ * `kind === "team"`. Pure: no preact, no CSS, no network — a unit test reads it directly.
  */
 
 // #region Vocabulary

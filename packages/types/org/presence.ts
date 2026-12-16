@@ -7,7 +7,7 @@ import { z } from "zod";
  *
  * A status is one of five (Decision #718): Available · Busy · Tentative · Focus · Not working. There is
  * no "auto" status; `autoFromCalendar` (on by default) makes the status follow the published working
- * hours, the held workload and what is on the calendar now, and reads Available when none of them says
+ * hours and what is on the calendar now, and reads Available when none of them says
  * anything — so a person always has a status, never "Set a status". A status picked by hand stands over
  * the sync until `availabilityUntil`; picked with no clear time it turns the sync off. While `showAvailabilityStatus` is false nobody else receives the document at
  * all — the gate is in the definer (`org.fn_profile_presence`), not in a renderer — and a minor's
@@ -157,9 +157,9 @@ export const PRESENCE_SYNC_LABEL = "Sync with calendar & working hours";
  */
 export type PresenceTone = PresenceStatus | "away";
 
-/** What the sync reads from the hours and the held workload (the web's `presenceAt`). */
+/** What the sync reads from the hours (the web's `presenceAt`). */
 export interface DerivedPresence {
-	tone: "available" | "busy" | "away";
+	tone: "available" | "away";
 	/** The next edge in words (`Until 5:30 PM`), or `null`. */
 	next: string | null;
 }

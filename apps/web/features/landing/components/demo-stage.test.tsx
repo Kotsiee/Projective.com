@@ -5,7 +5,7 @@
  * the closed ones hidden, every panel with its crawlable description and its poster inside a
  * reserved viewport (the Work board's being the real kanban, held still), the caption, "Start again"
  * holding its room but not shown until a demo is live, and the host's polite live region. `DemoStage` itself mounts the
- * island, whose stylesheets cannot load under `deno test`, so the stage is rendered from the same
+ * island, whose stylesheets a unit test leaves out, so the stage is rendered from the same
  * parts it composes.
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
@@ -50,7 +50,7 @@ function boardPoster(fees: typeof FEES | null) {
 
 /**
  * The posters as `DemoStage` hands them over. Booking's is the real one; Payment protection's and
- * Team pay's draw `MoneyView`, whose stylesheet cannot load under `deno test`, so they stand in as
+ * Team pay's draw `MoneyView`, whose stylesheet a unit test leaves out, so they stand in as
  * the same named, inert picture (their parts are pinned by their models' tests).
  */
 function posters(fees: typeof FEES | null) {

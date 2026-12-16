@@ -37,25 +37,19 @@ export {
 
 // #region Presence (derived under `auto`, or set by hand — Decision #701)
 /**
- * Every tone the dot draws (`@projective/types/org`): the three `auto` derives from the hours
- * (Decision #680 ruling (B): inside a published band, inside it at the Global Soft Cap, outside it)
- * and the ones a person sets by hand or their calendar answers — tentative, focus, not working.
+ * Every tone the dot draws (`@projective/types/org`): the two `auto` derives from the hours (inside a
+ * published band, outside it) and the ones a person sets by hand or their calendar answers — busy,
+ * tentative, focus, not working.
  */
 export type PresenceTone = StatusTone;
 
-/** The tones the working hours alone can give. */
-export type DerivedPresenceTone = "available" | "busy" | "away";
+/** The tones the working hours alone can give: never Busy, which only a person or their calendar says. */
+export type DerivedPresenceTone = "available" | "away";
 
-/** The held Workload Intensity against the Global Soft Cap (`ProjectWorkloadService.mine`). */
-export interface PresenceLoad {
-	current: number;
-	cap: number;
-}
-
-/** The presence line + its tooltip, derived from published hours, the clock and the held load. */
+/** The presence line + its tooltip, derived from published hours and the clock. */
 export interface Presence {
 	tone: DerivedPresenceTone;
-	/** `Available now` / `Busy` / `Away`. */
+	/** `Available now` / `Away`. */
 	label: string;
 	/** The next edge: `Until 5:30 PM` / `Back Mon 9:00 AM`, or `null` when there is none. */
 	next: string | null;
@@ -74,35 +68,21 @@ function zoneLabel(timezone: string, now: number): string {
 	}
 }
 
-/** Whether a held load has reached its soft cap — a cap of 0 is unset, never "always full". */
-export function atSoftCap(load: PresenceLoad | null | undefined): boolean {
-	return !!load && load.cap > 0 && load.current >= load.cap;
-}
-
 /**
  * The owner's presence at `now`, derived from the SAME published working hours a visitor's
- * "Available now ⁄ Away" badge reads (`PRODUCT_SPEC.md` — availability is derived, never asserted),
- * and from the owner's held workload: inside the band with the load at the Global Soft Cap reads
- * `Busy` (Decision #680 ruling (B)). Outside the band is `Away` whatever the load. `null` when no
- * hours are published: there is then nothing to say, and the pip is not drawn.
+ * "Available now ⁄ Away" badge reads (`PRODUCT_SPEC.md` — availability is derived, never asserted).
+ * How much work they hold is never part of it (Decision #769). `null` when no hours are published:
+ * there is then nothing to say, and the pip is not drawn.
  */
-export function presenceAt(
-	hours: ProfileHours | null,
-	now: number,
-	load?: PresenceLoad | null,
-): Presence | null {
+export function presenceAt(hours: ProfileHours | null, now: number): Presence | null {
 	if (!hours || hours.rules.length === 0) return null;
 	const state = availabilityAt(hours, now);
 	const lines = hoursSummary(hours.rules).map((line) => `${line.days}, ${line.times}`);
 	if (lines.length === 0) return null;
-	const tone: DerivedPresenceTone = !state.available
-		? "away"
-		: atSoftCap(load)
-		? "busy"
-		: "available";
+	const tone: DerivedPresenceTone = state.available ? "available" : "away";
 	return {
 		tone,
-		label: tone === "available" ? "Available now" : tone === "busy" ? "Busy" : "Away",
+		label: tone === "available" ? "Available now" : "Away",
 		next: state.nextLabel,
 		schedule: `${lines.join("; ")} · ${zoneLabel(hours.timezone, now)}`,
 	};
@@ -145,7 +125,7 @@ export function untilLabel(until: number, now: number, timeZone?: string): strin
 
 /**
  * The status at `now`: a hand-set one while it stands; with the calendar sync on, what the calendar
- * says holds the time, then the published hours (and the held load), then Available —
+ * says holds the time, then the published hours, then Available —
  * `@projective/types/org`'s `effectivePresence` over {@link presenceAt}. `null` only with no status
  * document and no published hours. A hidden status is still the owner's to see; who else may is decided by the read, not here.
  */
@@ -153,10 +133,9 @@ export function statusAt(
 	hours: ProfileHours | null,
 	presence: PresenceDocument | null | undefined,
 	now: number,
-	load?: PresenceLoad | null,
 	timeZone?: string,
 ): StatusReading | null {
-	const derived = presenceAt(hours, now, load);
+	const derived = presenceAt(hours, now);
 	const effective = effectivePresence(
 		presence,
 		derived ? { tone: derived.tone, next: derived.next } : null,

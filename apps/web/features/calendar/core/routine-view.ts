@@ -3,7 +3,7 @@ import { AVAILABILITY_BEHAVIOR_SHORT } from "@projective/types/scheduling";
 
 /**
  * routine-view — what the lane, the inspector and the event modal read off a routine (Decision #389).
- * Pure, and free of the calendar engine's stylesheets, so `deno test` can reach it.
+ * Pure, and free of the calendar engine's stylesheets, so a unit test can reach it.
  */
 
 /** What organising an entry changes: its routine (`null` is out of it) and its behaviour. */

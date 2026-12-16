@@ -2,20 +2,21 @@
 	"name": "@projective/web",
 	"version": "0.1.0",
 	"private": true,
+	"description": "The Projective web app: pages, islands and /api routes over @projective/render and Hono. Thin routes → fat services. Route groups: (public), (dashboard), and the [handle] profile namespace.",
 	"type": "module",
 	"exports": "./server.ts",
 	"dependencies": {
 		"@e965/xlsx": "0.20.3",
 		"@preact/signals": "2.9.2",
 		"docx-preview": "0.3.7",
-		"dompurify": "3.4.15",
+		"dompurify": "3.5.1",
 		"highlight.js": "11.11.1",
 		"hono": "4.13.23",
 		"marked": "17.0.6",
 		"pdfjs-dist": "6.3.289",
 		"preact": "10.29.8",
 		"three": "0.186.0",
-		"zod": "4.4.3"
+		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@types/three": "0.186.0",

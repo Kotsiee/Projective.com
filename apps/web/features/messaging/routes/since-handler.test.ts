@@ -8,7 +8,7 @@ import {
 } from "@projective/types/messaging";
 import { MessagingBackendService } from "@server/services/messaging/MessagingBackendService.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
-import { setSharedKvForTesting } from "@projective/backend/core/kv.ts";
+import { connectSharedStore, setSharedStoreForTesting } from "@projective/backend/core/kv.ts";
 import type { State } from "@web/utils/state.ts";
 import { sinceHandlers } from "./since-handler.ts";
 import { test } from "@projective/testing";
@@ -16,10 +16,10 @@ import process from "node:process";
 
 /**
  * `GET /api/messaging/since` (MS3; Decision #339 ruling N2, CAS M6): the long-poll an open chat holds.
- * An up-to-date poll waits on the chat's KV version and answers `304` after the hold; a send during
+ * An up-to-date poll waits on the chat's shared version and answers `304` after the hold; a send during
  * the hold wakes it with the new message, and an edit or a delete for everyone (PROJECTS CH1) wakes it
- * with the change; without KV it answers at once with `Retry-After: 5`. Runs on the fixture backend
- * with a stub KV whose `watch` behaves like Deno KV's, and a short hold.
+ * with the change; without a shared store it answers at once with `Retry-After: 5`. Runs on the
+ * fixture backend with the in-process store and a short hold.
  */
 
 // #region Harness
@@ -85,49 +85,18 @@ const LIVE = {
 };
 const FIXTURES = { ...LIVE, MESSAGING_BACKEND_LIVE: "false", PROJECTS_BACKEND_LIVE: "false" };
 
-/** A stub Deno KV whose `watch` streams a key's state at once and after every `set` of it. */
-function watchableKv(): Deno.Kv {
-	const store = new Map<string, { value: unknown; versionstamp: string }>();
-	const listeners = new Set<(id: string) => void>();
-	let stamp = 0;
-	const entryOf = (key: Deno.KvKey) => {
-		const held = store.get(JSON.stringify(key));
-		return { key, value: held?.value ?? null, versionstamp: held?.versionstamp ?? null };
-	};
-	return {
-		get: (key: Deno.KvKey) => Promise.resolve(entryOf(key)),
-		set: (key: Deno.KvKey, value: unknown) => {
-			const versionstamp = String(++stamp).padStart(20, "0");
-			store.set(JSON.stringify(key), { value, versionstamp });
-			for (const listener of [...listeners]) listener(JSON.stringify(key));
-			return Promise.resolve({ ok: true, versionstamp });
-		},
-		watch: (keys: Deno.KvKey[]) => {
-			const ids = keys.map((key) => JSON.stringify(key));
-			let listener: (id: string) => void = () => {};
-			return new ReadableStream({
-				start(controller) {
-					listener = (id) => {
-						if (ids.includes(id)) controller.enqueue(keys.map(entryOf));
-					};
-					listeners.add(listener);
-					controller.enqueue(keys.map(entryOf));
-				},
-				cancel() {
-					listeners.delete(listener);
-				},
-			});
-		},
-	} as unknown as Deno.Kv;
-}
+type Store = Awaited<ReturnType<typeof connectSharedStore>>;
 
-/** Run `fn` on the fixture backend over `kv` (a stub, or `null` for no KV). */
-async function onFixtures(kv: Deno.Kv | null, fn: () => Promise<void>): Promise<void> {
-	setSharedKvForTesting(kv);
+/** A fresh in-process store: what a process opens with no `SHARED_STORE_URL`. */
+const inProcessStore = (): Promise<Store> => connectSharedStore(undefined);
+
+/** Run `fn` on the fixture backend over `store` (`null` for no shared store). */
+async function onFixtures(store: Store, fn: () => Promise<void>): Promise<void> {
+	setSharedStoreForTesting(store);
 	try {
 		await withEnv(FIXTURES, fn);
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 
@@ -171,7 +140,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // #region Who may poll
 test("since: a guest is a 401, and the answer is never stored", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const { res } = await poll({ ref: CONVERSATION });
 		assertEquals(res.status, 401);
 		assertEquals(res.headers.get("cache-control"), "no-store");
@@ -180,13 +149,13 @@ test("since: a guest is a 401, and the answer is never stored", async () => {
 });
 
 test("since: a poll with no ref is a 400", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		assertEquals((await poll({}, { state: persona("noref") })).res.status, 400);
 	});
 });
 
 test("since: a conversation or room the viewer cannot read is a 404, at once", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("outsider");
 		for (const ref of ["cht-23456789zz", "11111111-1111-4111-8111-111111111111"]) {
 			const thread = await poll({ ref }, { state, etag: '"x"' });
@@ -199,21 +168,21 @@ test("since: a conversation or room the viewer cannot read is a 404, at once", a
 });
 
 test("since: on the live backend a caller with no token is a 401, not held", async () => {
-	setSharedKvForTesting(watchableKv());
+	setSharedStoreForTesting(await inProcessStore());
 	try {
 		await withEnv(LIVE, async () => {
 			const { res } = await poll({ ref: "cht-23456789ab" }, { state: persona("tokenless") });
 			assertEquals(res.status, 401);
 		});
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 });
 // #endregion
 
 // #region The hold
 test("since: an up-to-date poll with no write is a 304 after the hold", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("quiet");
 		const newest = await newestOf(state);
 		const { res, ms } = await poll({ ref: CONVERSATION }, { state, etag: `"${newest}"` });
@@ -227,7 +196,7 @@ test("since: an up-to-date poll with no write is a 304 after the hold", async ()
 });
 
 test("since: a send during the hold wakes it with the new message", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("woken");
 		const newest = await newestOf(state);
 		const held = poll({ ref: CONVERSATION }, { state, etag: `W/"${newest}"`, holdMs: 5_000 });
@@ -248,7 +217,7 @@ test("since: a send during the hold wakes it with the new message", async () => 
 });
 
 test("since: a client behind the chat is answered at once with what it missed", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("behind");
 		const before = await newestOf(state);
 		const first = await send(state, undefined, "One");
@@ -263,7 +232,7 @@ test("since: a client behind the chat is answered at once with what it missed", 
 });
 
 test("since: a project room is polled by its project and room, and woken by a room send", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("room");
 		const quiet = await poll(ROOM, { state });
 		assertEquals(quiet.res.status, 200, "a client holding nothing is sent the room's messages");
@@ -294,7 +263,7 @@ async function sentAndHeld(state: State, text: string) {
 }
 
 test("since: an edit during the hold wakes it with the message's new words", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("edited");
 		const { message, etag } = await sentAndHeld(state, "Frist draft");
 		const held = poll({ ref: CONVERSATION }, { state, etag, holdMs: 5_000 });
@@ -325,7 +294,7 @@ test("since: an edit during the hold wakes it with the message's new words", asy
 });
 
 test("since: a delete for everyone reaches the poll as a tombstone", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("deleted");
 		const { message, etag } = await sentAndHeld(state, "Take this back");
 		const held = poll({ ref: CONVERSATION }, { state, etag, holdMs: 5_000 });
@@ -346,7 +315,7 @@ test("since: a delete for everyone reaches the poll as a tombstone", async () =>
 });
 
 test("since: a client that names no mark is sent the changes it may have missed", async () => {
-	await onFixtures(watchableKv(), async () => {
+	await onFixtures(await inProcessStore(), async () => {
 		const state = persona("unmarked");
 		const message = await send(state, undefined, "Before the page");
 		await MessagingBackendService.editMessage(
@@ -364,10 +333,10 @@ test("since: a client that names no mark is sent the changes it may have missed"
 });
 // #endregion
 
-// #region Without KV
-test("since: without KV an up-to-date poll is answered at once with Retry-After: 5", async () => {
+// #region Without a store
+test("since: without a shared store an up-to-date poll is answered at once with Retry-After: 5", async () => {
 	await onFixtures(null, async () => {
-		const state = persona("nokv");
+		const state = persona("nostore");
 		const newest = await newestOf(state);
 		const { res, ms } = await poll({ ref: CONVERSATION }, {
 			state,

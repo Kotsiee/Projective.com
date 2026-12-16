@@ -23,11 +23,7 @@ import {
 	rankAttention,
 	resolveHomeContext,
 } from "@projective/types/home";
-import type {
-	ProjectFeedParams,
-	ProjectSummary,
-	WorkloadCapacity,
-} from "@projective/types/projects";
+import type { ProjectFeedParams, ProjectSummary } from "@projective/types/projects";
 import type { AccountSetup, CurrentUser } from "@projective/types/user";
 import {
 	type ActingEnterprise,
@@ -49,7 +45,6 @@ import { basketQueryFrom, defaultOwnerParam } from "@server/services/finance/bas
 import { basketHref } from "@features/checkout/core/basket-model.ts";
 import { NotificationInboxBackendService } from "@server/services/comms/NotificationInboxBackendService.ts";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
-import { ProjectWorkloadService } from "@server/services/projects/ProjectWorkloadService.ts";
 import {
 	type AttentionDraft,
 	ProjectHomeService,
@@ -99,6 +94,7 @@ import {
 	projectRefs,
 	proposalsView,
 	publicEvent,
+	reliabilityOf,
 	sellerAnalytics,
 	type StreamEvent,
 	submissionEvent,
@@ -205,8 +201,6 @@ interface HeaderSources {
 	enterprises: Promise<ServiceResult<{ enterprises: ActingEnterprise[] }>>;
 	detail: Promise<WorkspaceDetail | null>;
 	wallet: Promise<ServiceResult<{ overview: WalletOverview }>> | null;
-	/** A person who sells: their held Workload Intensity (the band's fact, the snapshot's figure). */
-	workload: Promise<ServiceResult<WorkloadCapacity> | null>;
 }
 
 /**
@@ -265,9 +259,6 @@ function startHeaderReads(
 			: safely(() =>
 				WalletBackendService.overview(walletQueryFrom(new URLSearchParams(), context), actor)
 			),
-		workload: home.kind === "personal" && home.persona === "freelancer"
-			? safely(() => ProjectWorkloadService.mine(actor))
-			: Promise.resolve(null),
 	};
 }
 
@@ -296,11 +287,7 @@ async function buildHeader(
 			: null;
 		identity = entityIdentity({ home, detail, profile });
 	} else {
-		const held = dataOf(await sources.workload);
-		identity = {
-			...personIdentity({ home, context, user, setup, now, workload: held }),
-			workload: held ? { currentWi: held.current, maxWi: held.cap } : null,
-		};
+		identity = personIdentity({ home, context, user, setup, now });
 	}
 
 	const rosterFailed = [teams, businesses, enterprises].find((r) => !r.ok);
@@ -321,8 +308,9 @@ async function buildHeader(
 	const walletParam = defaultWalletParam(context);
 	const href = walletHref(walletParam);
 	const walletRead = wallet ? readOf(wallet, (d) => walletSummary(d.overview, href)) : null;
+	const held = dataOf(wallet);
 	return {
-		identity,
+		identity: { ...identity, reliability: held ? reliabilityOf(held.overview) : null },
 		links: headerLinks({
 			home,
 			identity,
@@ -544,7 +532,7 @@ async function overviewOf(
 	})();
 
 	// The grid's reads start now, beside the sections above, not after them.
-	const gridPromise = gridOf(home, context, actor, sources, feedPromise, seller);
+	const gridPromise = gridOf(home, context, actor, sources, feedPromise, seller, now);
 	const reads = await Promise.all([
 		checklistPromise,
 		attentionPromise,
@@ -582,17 +570,17 @@ async function gridOf(
 	sources: HeaderSources,
 	feedPromise: Promise<ServiceResult<ProjectSummary[]>>,
 	seller: boolean,
+	now: number,
 ): Promise<Pick<HomeOverview, "pulse" | "proposals" | "drafts" | "briefs" | "teams">> {
 	const restricted = home.kind === "restricted";
 	const entity = home.kind === "team" || home.kind === "business";
 
 	const pulsePromise = (async (): Promise<HomeOverview["pulse"]> => {
 		if (!sources.wallet) return null;
-		const [wallet, feed, detail, workload] = await Promise.all([
+		const [wallet, feed, detail] = await Promise.all([
 			sources.wallet,
 			feedPromise,
 			sources.detail,
-			sources.workload,
 		]);
 		const overview = dataOf(wallet)?.overview;
 		if (!overview) {
@@ -601,7 +589,7 @@ async function gridOf(
 		const activeEngagements = feed.ok && feed.data ? feed.data.filter(isActiveRow).length : null;
 		return {
 			ok: true,
-			data: homePulse({ home, overview, workload: dataOf(workload), detail, activeEngagements }),
+			data: homePulse({ home, overview, now, detail, activeEngagements }),
 		};
 	})();
 
@@ -704,6 +692,7 @@ async function analyticsOf(
 	actor: ReadActor,
 	sources: HeaderSources,
 	range: HomeAnalyticsRange,
+	now: number,
 ): Promise<HomeRead<HomeAnalytics>> {
 	if (!sources.wallet) return { ok: false, message: "There are no analytics for this account." };
 	const query = walletQueryFrom(new URLSearchParams(), context);
@@ -714,11 +703,10 @@ async function analyticsOf(
 		? monthRead
 		: safely(() => WalletBackendService.activity(query, activityRangeOf(range), actor));
 	const sellerReads = seller ? startSellerReads(home, context, actor) : null;
-	const [wallet, activity, flow, workload, detail] = await Promise.all([
+	const [wallet, activity, flow, detail] = await Promise.all([
 		sources.wallet,
 		monthRead,
 		flowRead,
-		sources.workload,
 		sources.detail,
 	]);
 	const overview = dataOf(wallet)?.overview;
@@ -737,9 +725,10 @@ async function analyticsOf(
 		return {
 			ok: true,
 			data: sellerAnalytics({
+				home,
 				overview,
 				activity: month,
-				workload: dataOf(workload),
+				now,
 				bento: {
 					range,
 					locale,
@@ -996,7 +985,7 @@ async function tabOf(
 			const range = analyticsRangeFrom(ctx.url.searchParams.get("range"));
 			const [header, analytics, viewer] = await Promise.all([
 				headerPromise,
-				analyticsOf(home, context, actor, sources, range),
+				analyticsOf(home, context, actor, sources, range, now),
 				viewerOf(null),
 			]);
 			return { ...base, viewer, tab: "analytics", header, analytics };

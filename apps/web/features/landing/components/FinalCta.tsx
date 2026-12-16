@@ -63,8 +63,8 @@ export interface FinalCtaProps {
  * The search's submit is the region's one fill; nothing here moves money, so nothing is amber
  * (Decision #288 (E)).
  *
- * A server component: its islands arrive as slots from the page controller, so it renders under
- * `deno test`.
+ * A server component: its islands arrive as slots from the page controller, so it renders in
+ * a unit test.
  */
 export function FinalCta({ search, viewer }: FinalCtaProps): JSX.Element {
 	return (

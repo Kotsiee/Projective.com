@@ -45,7 +45,7 @@ function MilestoneRow(props: RowProps): JSX.Element {
 	const label = milestone.name.trim() || `Milestone ${index + 1}`;
 	return (
 		<div
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={sortable.setNodeRef as any}
 			class="cat-offer__step"
 			data-dragging={sortable.isDragging.value || undefined}

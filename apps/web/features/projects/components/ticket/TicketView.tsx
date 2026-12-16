@@ -32,10 +32,9 @@ import type {
 	ShippingAssignmentMode,
 	TicketStageRef,
 } from "../../types/projects-types.ts";
-import { isSharedWorkspace, stageIntensityLocked } from "../../types/projects-types.ts";
+import { isSharedWorkspace } from "../../types/projects-types.ts";
 import { statusLabel, statusTone } from "../../core/board-model.ts";
 import {
-	applyTicketIntensity,
 	blankStageRef,
 	normaliseStages,
 	patchStageDue,
@@ -75,8 +74,7 @@ import { inclusionRefusal, pipelineLocks, removalRefusal } from "../../core/stag
 import { TicketMetaBar } from "./TicketMetaBar.tsx";
 import { TicketActivityPanel } from "./TicketActivityPanel.tsx";
 import { TicketFooter } from "./TicketFooter.tsx";
-import { claimCapacityLine } from "../../core/workload-copy.ts";
-import { effectiveWorkload, ensureWorkload } from "../../core/workload-state.ts";
+import { CLAIM_PAUSED_LINE } from "../../core/ticket-claim.ts";
 import { StageInspector } from "./StageInspector.tsx";
 import { TicketDetailsTab } from "./tabs/TicketDetailsTab.tsx";
 import { TicketStagesTab } from "./tabs/TicketStagesTab.tsx";
@@ -100,11 +98,8 @@ import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { TicketDisputeLine } from "./TicketDisputeLine.tsx";
 import { TicketFairExitDialog } from "./TicketFairExitDialog.tsx";
 import { TicketFairExitLine } from "./TicketFairExitLine.tsx";
-import { TicketWorkloadLine } from "./TicketWorkloadLine.tsx";
 import { TicketDueDateLine } from "./TicketDueDateLine.tsx";
 import { forceDueDateProposal } from "../../core/due-date-model.ts";
-import { WorkloadReportDialog } from "./WorkloadReportDialog.tsx";
-import { forceWorkloadReport } from "../../core/workload-report-model.ts";
 import { FairExitContestDialog } from "../FairExitContestDialog.tsx";
 import { useTicketShortcuts } from "../../hooks/useTicketShortcuts.ts";
 import { useFairExitWindow } from "../../hooks/useFairExitWindow.ts";
@@ -129,9 +124,6 @@ import { ticketDeleteLabel, type TicketDeleteMode } from "../../core/ticket-dele
  *    for a panel, the stages are worked in the Stages tab, the inspector replacing the list.
  *  - **Separation is spacing, tone and a single hairline** — never a box inside a box (§B.4). The
  *    only full borders in here belong to interactive controls.
- *  - **Intensity names its price, never a badge.** Low/Standard/High is what a client chose; its
- *    controls state the price multiplier (`Low (0.75×)`) or the stage's tier price, and the Finances
- *    tab shows the arithmetic. A stage sold at one fixed intensity reads it as text.
  *
  * Edits are STAGED, not live. The working copy diverges from the ticket the modal was opened on, the
  * footer grows a Save the moment it does, and nothing reaches the board until it is pressed — so a
@@ -149,9 +141,9 @@ export interface TicketViewProps {
 	/** Whether this ticket exists yet. The only thing that differs, and it differs in four places. */
 	mode: TicketMode;
 	card: BoardCard;
-	/** The engagement's live stages, for the facts the ticket never captured (roster, routing, cap). */
+	/** The engagement's live stages, for the facts the ticket never captured (roster, routing). */
 	stages: BoardStageRef[];
-	/** Every ticket on the board — the stage inspector shows the load already in a stage. */
+	/** Every ticket on the board — the stage inspector lists the ones already in a stage. */
 	cards: BoardCard[];
 	/** Whether the viewer may rewrite the ticket's content. */
 	canEdit: boolean;
@@ -232,6 +224,11 @@ export interface TicketViewProps {
 	refundingStageId?: string | null;
 	/** Self-claim this ticket; passed only while the viewer may claim it. */
 	onClaim?: (card: BoardCard) => void;
+	/**
+	 * The viewer would be offered Claim, but overdue work of theirs on the ticket's stage pauses it
+	 * (`claimOfferOf`); the footer says so where Claim would stand.
+	 */
+	claimPaused?: boolean;
 	/** A claim the host started is in flight. */
 	claimBusy?: boolean;
 	/**
@@ -248,9 +245,9 @@ export interface TicketViewProps {
 	onDispute?: (dispute: NonNullable<TicketFrameInput["dispute"]>) => void;
 	/**
 	 * The server changed this ticket through a door of its own: a Fair Exit or its contest moved its
-	 * money (PM-WP4a, Decision #594), or a workload report suspended or resumed it (PM-WP5a). The host
-	 * states the server's `message` and re-reads the card. Absent where the host cannot re-read (the
-	 * basket's read-only frame); the menu then offers neither End this ticket nor Report workload.
+	 * money (PM-WP4a, Decision #594), or both sides agreed a new due date (PM-WP6). The host states the
+	 * server's `message` and re-reads the card. Absent where the host cannot re-read (the basket's
+	 * read-only frame); the menu then does not offer End this ticket.
 	 */
 	onSettled?: (card: BoardCard, message: string | null) => void;
 }
@@ -265,15 +262,12 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const confirmingClose = useSignal(false);
 	const forcedFunding = useSignal(readDevSeam()?.fundingState);
 	const prepaidPreview = useSignal(readDevSeam()?.prepaidStages);
-	/** The Dev Context Switcher's forced workload report on this ticket (PM-WP5a). */
-	const forcedReport = useSignal(readDevSeam()?.workloadReport);
 	/** The Dev Context Switcher's forced date proposal on this ticket (PM-WP6). */
 	const forcedProposal = useSignal(readDevSeam()?.dueDateProposal);
 	useEffect(() =>
 		subscribeDevSeam((seam) => {
 			forcedFunding.value = seam?.fundingState;
 			prepaidPreview.value = seam?.prepaidStages;
-			forcedReport.value = seam?.workloadReport;
 			forcedProposal.value = seam?.dueDateProposal;
 		}), []);
 
@@ -347,8 +341,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const locks = pipelineLocks(card);
 	const sharedWorkspace = isSharedWorkspace(props.workspaceKind) && props.clientMembers.length > 0;
 	const dirty = ticketFingerprint(card) !== baseline.value;
-	const intensityFixed = stageViews.length > 0 &&
-		stageViews.every((v) => stageIntensityLocked(v.stage));
 	useTicketShortcuts({
 		active: modal.stack.isTop,
 		tabs,
@@ -364,7 +356,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const panelKind = panelFor(current, mode, wide);
 	const parkedRef = (stage: BoardStageRef): TicketStageRef =>
 		normaliseStages(
-			[parked.value[stage.id] ?? blankStageRef(stage, card.stages.length, card.intensity)],
+			[parked.value[stage.id] ?? blankStageRef(stage, card.stages.length)],
 			stages,
 		)[0];
 	const selectedAvailable = available.find((s) => s.id === selectedStage.value) ?? null;
@@ -407,16 +399,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 		server.status !== "completed" && server.status !== "cancelled";
 
 	/*
-	 * The workload report (PM-WP5a). The card's `workloadReport` and `canReportWorkload` are the server's
-	 * answers for this viewer, under the `workloadReport` dev axis when it is set. The assignee files from
-	 * the menu (tier 5); a client reviewer answers from the report line (tier 3). Both doors re-read the
-	 * card through `onSettled`. One dialog at a time: the file dialog and the answer dialog share none.
-	 */
-	const reportCard = creating
-		? server
-		: forceWorkloadReport(server, forcedReport.value, Date.now());
-	const workloadReport = reportCard.workloadReport ?? null;
-	/*
 	 * The due-date agreement (PM-WP6): a claimed ticket's dates move only when both sides agree. The
 	 * card's `dueDateProposal` and `canProposeDueDate` are the server's answers for this viewer, under
 	 * the `dueDateProposal` dev axis when it is set; both doors re-read the card through `onSettled`.
@@ -424,10 +406,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const dueCard = creating ? server : forceDueDateProposal(server, forcedProposal.value, isClient);
 	const dueOffered = !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
 		(dueCard.dueDateProposal != null || dueCard.canProposeDueDate === true);
-	const reportOffered = !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
-		reportCard.canReportWorkload === true;
-	const fileOpen = useSignal(false);
-	const answerOpen = useSignal(false);
 
 	/**
 	 * The menu → dialog hand-off. ActionMenu runs a row's command only after it has closed and parked
@@ -435,13 +413,9 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	 * there rather than to `<body>`.
 	 */
 	function openEndTicket(): void {
-		openFromMenu(exitOpen);
+		exitOpen.value = true;
 	}
 
-	/** {@link openEndTicket}'s hand-off for any dialog the menu opens. */
-	function openFromMenu(dialog: { value: boolean }): void {
-		dialog.value = true;
-	}
 	const fairExitState = fairExit.state;
 	const fairExitDisputeId = fairExitState?.status === "contested" ? fairExitState.disputeId : null;
 	const openFairExitDispute = fairExitDisputeId && props.onDispute
@@ -532,18 +506,9 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const tabId = (t: TicketTab) => `tkv-tab-${t}`;
 	const panelId = (t: TicketTab) => `tkv-panel-${t}`;
 
-	/**
-	 * Apply a patch to the working copy, re-deriving everything that follows from it.
-	 *
-	 * The ticket's own difficulty is the one field that cannot be a plain merge: it is the DEFAULT the
-	 * stages beneath it follow, so changing it has to re-stamp them or the headline price lever moves
-	 * a word and no money.
-	 */
+	/** Apply a patch to the working copy, re-deriving everything that follows from it. */
 	function patch(next: Partial<BoardCard>): void {
-		const { intensity, ...rest } = next;
-		let updated = reconcileCard({ ...draft.value, ...rest }, stages);
-		if (intensity !== undefined) updated = applyTicketIntensity(updated, intensity, stages);
-		draft.value = updated;
+		draft.value = reconcileCard({ ...draft.value, ...next }, stages);
 	}
 
 	function requestClose(): void {
@@ -691,7 +656,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				editable={canEdit}
 				currency={card.currency}
 				payer={isClient}
-				intensity={card.intensity}
 				locks={locks}
 				title={title}
 				onSelect={selectStage}
@@ -745,45 +709,26 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 		);
 	}
 
-	// What claiming would do to the freelancer's own load, before the click (PROJECTS ST4): the door's
-	// own sentence, and Claim disabled, when a cap would be passed. check_ticket_capacity still decides.
-	const claimOffered = Boolean(props.onClaim) && !creating && !dirty;
-	useEffect(() => {
-		if (claimOffered) ensureWorkload();
-	}, [claimOffered]);
-	const claimLoad = claimOffered
-		? claimCapacityLine(
-			effectiveWorkload.value,
-			server.workload,
-			server.stageId,
-			stages.find((s) => s.id === server.stageId)?.maxConcurrentIntensity ?? null,
-		)
-		: null;
-
 	function footerActions(): JSX.Element | null {
-		const claim = claimOffered
+		const claim = props.onClaim && !creating && !dirty
 			? (
 				<Button
 					variant="filled"
 					size="sm"
 					loading={props.claimBusy}
-					disabled={claimLoad?.verdict.allowed === false}
-					aria-describedby={claimLoad ? `${uid}-claim-load` : undefined}
 					onClick={() => props.onClaim?.(server)}
 				>
 					{server.pinnedToViewer ? "Accept ticket" : "Claim ticket"}
 				</Button>
 			)
 			: null;
-		// No hold, no work (#165): a submission comes after Start work, never instead of it. Nor while a
-		// workload report suspends the work (PM-WP5a): sending it would move the ticket out of Hidden.
-		// Nor before a claim: a submission files against its assignee's ticket, so an unclaimed one
+		// No hold, no work (#165): a submission comes after Start work, never instead of it. Nor before a
+		// claim: a submission files against its assignee's ticket, so an unclaimed one
 		// offers Claim instead (#751 (c): a bought One-Off's master ticket offered both, and the
 		// composer, which lists only the viewer's own tickets, refused it `ticket_required`). A personal
 		// project's ticket is its owner's without a claim.
 		const submit = isFreelancer && !creating && !dirty && active.length > 0 && !startPending &&
-				(server.claimed || server.personal === true) &&
-				reportCard.status !== "reported_hidden"
+				(server.claimed || server.personal === true)
 			? (
 				<Button
 					variant="filled"
@@ -932,7 +877,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											projectId: props.projectId,
 											hasBoard: props.hasBoard ?? false,
 											onEndTicket: exitOffered ? openEndTicket : undefined,
-											onReportWorkload: reportOffered ? () => openFromMenu(fileOpen) : undefined,
 											onDelete: isClient && !creating && props.onDelete
 												? () => props.onDelete?.(server)
 												: undefined,
@@ -1007,21 +951,11 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 							sharedWorkspace={sharedWorkspace}
 							workspaceLabel={props.workspaceLabel}
 							clientMembers={props.clientMembers}
-							intensityFixed={intensityFixed}
 							dueDates={dueDates}
 							dueMode={ticketDueMode(card)}
 							onPatch={patch}
 							onDue={patchDue}
 						/>
-						{workloadReport && !creating
-							? (
-								<TicketWorkloadLine
-									report={workloadReport}
-									workload={reportCard.workload}
-									onRaise={props.onSettled ? () => (answerOpen.value = true) : undefined}
-								/>
-							)
-							: null}
 						{dueOffered
 							? (
 								<TicketDueDateLine
@@ -1132,7 +1066,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 										? (
 											<TicketFinanceTab
 												card={card}
-												stages={stages}
 												payer={isClient}
 												funding={
 													<>
@@ -1231,18 +1164,8 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 						onOpenTab={(t) => (tab.value = t)}
 						status={creating || dirty
 							? <p class="tkv__gate" role="status">{gate.message}</p>
-							: claimLoad
-							? (
-								<p
-									id={`${uid}-claim-load`}
-									class={claimLoad.verdict.allowed
-										? "tkv__gate tkv__gate--load"
-										: "tkv__gate tkv__gate--load tkv__gate--over"}
-									role="status"
-								>
-									{claimLoad.text}
-								</p>
-							)
+							: props.claimPaused
+							? <p class="tkv__gate" role="status">{CLAIM_PAUSED_LINE}</p>
 							: funding && current !== "finances"
 							? fundingLine("tkv__fund")
 							: null}
@@ -1262,29 +1185,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				acceptSeverity="danger"
 				onAccept={onClose}
 			/>
-			{reportOffered
-				? (
-					<WorkloadReportDialog
-						open={fileOpen}
-						mode="file"
-						projectId={props.projectId}
-						card={reportCard}
-						onDone={(next, message) => props.onSettled?.(next, message)}
-					/>
-				)
-				: null}
-			{workloadReport?.viewerCanAnswer && props.onSettled
-				? (
-					<WorkloadReportDialog
-						open={answerOpen}
-						mode="answer"
-						projectId={props.projectId}
-						card={reportCard}
-						report={workloadReport}
-						onDone={(next, message) => props.onSettled?.(next, message)}
-					/>
-				)
-				: null}
 			{exitOffered && server.slug
 				? (
 					<TicketFairExitDialog
@@ -1337,8 +1237,6 @@ function ticketMenu(
 		projectId: string;
 		hasBoard: boolean;
 		onEndTicket?: () => void;
-		/** The assignee reports the ticket's workload (PM-WP5a) — its dialog opens; absent unless they may. */
-		onReportWorkload?: () => void;
 		/** Delete or Archive the ticket (PM-WP4b) — the board's confirmation opens; absent off the board. */
 		onDelete?: () => void;
 		deleteMode?: TicketDeleteMode;
@@ -1371,9 +1269,6 @@ function ticketMenu(
 				icon: "projects",
 				command: props.onCreateLinked,
 			}
-			: null,
-		props.onReportWorkload
-			? { key: "report", label: "Report workload", icon: "flag", command: props.onReportWorkload }
 			: null,
 		props.onEndTicket
 			? {

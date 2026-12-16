@@ -75,7 +75,7 @@ export interface Define<State> {
 	>(handlers: Handlers): typeof handlers;
 
 	page<
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		Handler extends RouteHandler<any, State> = never,
 		Data = Handler extends HandlerFn<infer Data, State> ? Data
 			: Handler extends HandlerByMethod<infer Data, State> ? Data

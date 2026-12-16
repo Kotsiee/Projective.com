@@ -3,7 +3,9 @@ import { MESSAGE_SEND_RULE, MessagingBackendService } from "./MessagingBackendSe
 import { INQUIRY_CLOSED_MESSAGE } from "./live-conversation-writes.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
+import type { SharedStore } from "../../core/shared-store.ts";
+import { recordingStore } from "../../core/shared-store-recording.testing.ts";
 import type { SendMessageInput } from "@projective/types/messaging";
 import { test } from "@projective/testing";
 import process from "node:process";
@@ -20,7 +22,7 @@ import process from "node:process";
  *
  * The gate cases are refused before any network call. The live cases run against a fake PostgREST
  * at `globalThis.fetch`, so the real supabase-js builder parses every answer and no database is
- * touched. `serverEnv()` reads `Deno.env` on every call, so setting it around each case is enough.
+ * touched. `serverEnv()` reads the environment on every call, so setting it around each case is enough.
  */
 
 // #region Harness
@@ -569,29 +571,13 @@ test("inbox: N threads' previews come from ONE inbox_tails call, and two pages s
 // #endregion
 
 // #region Version keys and the long-poll (MS3)
-/** A KV stub that answers every read with its last write and records the writes. */
-function recordingKv() {
-	const store = new Map<string, unknown>();
-	const writes: Deno.KvKey[] = [];
-	const kv = {
-		get: (key: Deno.KvKey) =>
-			Promise.resolve({ key, value: store.get(JSON.stringify(key)) ?? null, versionstamp: null }),
-		set: (key: Deno.KvKey, value: unknown) => {
-			writes.push(key);
-			store.set(JSON.stringify(key), value);
-			return Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, writes };
-}
-
-/** Run `fn` with `kv` as the shared handle (a stub, or `null` for none), restoring the real one. */
-async function withKv(kv: Deno.Kv | null, fn: () => Promise<void>): Promise<void> {
-	setSharedKvForTesting(kv);
+/** Run `fn` with `store` as the shared handle (a stub, or `null` for none), restoring the real one. */
+async function withStore(store: SharedStore | null, fn: () => Promise<void>): Promise<void> {
+	setSharedStoreForTesting(store);
 	try {
 		await fn();
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 }
 
@@ -617,8 +603,8 @@ function threadRoutes(members: readonly string[], sender: string): Record<string
 
 test("version keys: a thread send bumps the thread and every participant's inbox", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d1");
-	const { kv, writes } = recordingKv();
-	await withKv(kv, async () => {
+	const { store, writes } = recordingStore();
+	await withStore(store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest(threadRoutes([me.userId, OTHER], me.userId), async () => {
 				const sent = await MessagingBackendService.sendMessage(
@@ -631,7 +617,7 @@ test("version keys: a thread send bumps the thread and every participant's inbox
 			});
 		});
 	});
-	const bumped = writes.map((key) => key.join("/")).sort();
+	const bumped = writes.map(({ key }) => key.join("/")).sort();
 	assertEquals(
 		bumped,
 		[
@@ -645,7 +631,7 @@ test("version keys: a thread send bumps the thread and every participant's inbox
 test("version keys: another participant's send makes a recipient's cached inbox miss (D-22)", async () => {
 	const sender = liveActor("00000000-0000-4000-8000-0000000000d2");
 	const recipient = liveActor("00000000-0000-4000-8000-0000000000d3");
-	await withKv(recordingKv().kv, async () => {
+	await withStore(recordingStore().store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest(threadRoutes([sender.userId, recipient.userId], sender.userId), async (
 				calls,
@@ -687,7 +673,7 @@ test("since (live): an up-to-date tag is unchanged; an older one reads forward, 
 		...storedDm(OTHER, `Later ${i}`),
 		id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
 	}));
-	await withKv(null, async () => {
+	await withStore(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
@@ -706,7 +692,7 @@ test("since (live): an up-to-date tag is unchanged; an older one reads forward, 
 				assertEquals(quiet.data.changed, false);
 				assertEquals(quiet.data.since.newest, newest);
 				assertEquals(quiet.data.since.mark, MARK, "the mark stands while nothing changed");
-				assertEquals(quiet.data.retryAfter, 5, "no KV: poll again in five seconds");
+				assertEquals(quiet.data.retryAfter, 5, "no store: poll again in five seconds");
 				const probes = changeProbes(calls);
 				assertEquals(probes.map((c) => c.query.get("edited_at") ?? c.query.get("deleted_at")), [
 					`gt.${MARK}`,
@@ -761,7 +747,7 @@ test("since (live): an edit and a delete after the mark are carried, and the mar
 		edited_at: "2026-11-18T09:10:00+00:00",
 		deleted_at: "2026-11-18T09:45:00.000001+00:00",
 	};
-	await withKv(null, async () => {
+	await withStore(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
@@ -797,7 +783,7 @@ test("since (live): an edit and a delete after the mark are carried, and the mar
 
 test("since (live): a client that names no mark is read from a minute back", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d7");
-	await withKv(null, async () => {
+	await withStore(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
@@ -821,8 +807,8 @@ test("since (live): a client that names no mark is read from a minute back", asy
 
 test("version keys: an edit bumps the thread and every participant's inbox", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d8");
-	const { kv, writes } = recordingKv();
-	await withKv(kv, async () => {
+	const { store, writes } = recordingStore();
+	await withStore(store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				...threadRoutes([me.userId, OTHER], me.userId),
@@ -846,7 +832,7 @@ test("version keys: an edit bumps the thread and every participant's inbox", asy
 		});
 	});
 	assertEquals(
-		writes.map((key) => key.join("/")).sort(),
+		writes.map(({ key }) => key.join("/")).sort(),
 		[
 			`cache/v/messaging/${me.userId}`,
 			`cache/v/messaging/${OTHER}`,
@@ -857,7 +843,7 @@ test("version keys: an edit bumps the thread and every participant's inbox", asy
 
 test("since (live): a thread the viewer is not in is a 404, and a uuid asks nothing", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000d5");
-	await withKv(null, async () => {
+	await withStore(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({ "comms.dm_threads": threadsRoute([]) }, async (calls) => {
 				const outsider = await MessagingBackendService.since(
@@ -897,8 +883,8 @@ test("chat actions: a guest is a 401 and the fixture backend a 503 — never a s
 
 test("chat actions: delete-for-me is the door's own write, and the viewer's inbox version moves", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e2");
-	const { kv, writes } = recordingKv();
-	await withKv(kv, async () => {
+	const { store, writes } = recordingStore();
+	await withStore(store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest(threadRoutes([me.userId, OTHER], OTHER), async (calls) => {
 				const done = await MessagingBackendService.deleteConversation(REF, me);
@@ -910,13 +896,13 @@ test("chat actions: delete-for-me is the door's own write, and the viewer's inbo
 			});
 		});
 	});
-	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
+	assertEquals(writes.map(({ key }) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
 });
 
 test("chat actions: a mute bumps the viewer's inbox version, so another device reads it", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e3");
-	const { kv, writes } = recordingKv();
-	await withKv(kv, async () => {
+	const { store, writes } = recordingStore();
+	await withStore(store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest(threadRoutes([me.userId, OTHER], OTHER), async (calls) => {
 				const done = await MessagingBackendService.setMuted(REF, true, me);
@@ -928,14 +914,14 @@ test("chat actions: a mute bumps the viewer's inbox version, so another device r
 			});
 		});
 	});
-	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
+	assertEquals(writes.map(({ key }) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
 });
 
 test("chat actions: a reaction is the viewer's own row, and the chat's polls wake", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e4");
 	const message = storedDm(OTHER, "hi").id;
-	const { kv, writes } = recordingKv();
-	await withKv(kv, async () => {
+	const { store, writes } = recordingStore();
+	await withStore(store, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				...threadRoutes([me.userId, OTHER], OTHER),
@@ -964,14 +950,14 @@ test("chat actions: a reaction is the viewer's own row, and the chat's polls wak
 			});
 		});
 	});
-	const bumped = new Set(writes.map((key) => key.join("/")));
+	const bumped = new Set(writes.map(({ key }) => key.join("/")));
 	assert(bumped.has(`cache/v/thread/${REF}`), "the chat's own scope is bumped");
 	assert(bumped.has(`cache/v/messaging/${OTHER}`), "the author's inbox scope is bumped");
 });
 
 test("chat actions: a message the viewer cannot read is a 404 and nothing is written", async () => {
 	const me = liveActor("00000000-0000-4000-8000-0000000000e5");
-	await withKv(null, async () => {
+	await withStore(null, async () => {
 		await withEnv(FAKE_LIVE, async () => {
 			await withPostgrest({
 				...threadRoutes([me.userId, OTHER], OTHER),

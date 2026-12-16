@@ -131,7 +131,7 @@ BEGIN
 
     IF v_business IS NULL OR v_admin IS NULL OR v_admin_role IS NULL OR v_member_role IS NULL
        OR COALESCE(array_length(v_x, 1), 0) < 7 THEN
-        RAISE EXCEPTION 'FAIL no fixture (business %, admin %, outsiders %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (business %, admin %, outsiders %) — npm run db:reset',
             v_business, v_admin, COALESCE(array_length(v_x, 1), 0);
     END IF;
 

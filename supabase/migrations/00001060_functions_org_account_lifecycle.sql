@@ -970,6 +970,11 @@ BEGIN
     DELETE FROM search.user_affinity a WHERE a.user_id = p_user;
     UPDATE search.interest_events e SET user_id = NULL, session_id = NULL, query = NULL
      WHERE e.user_id = p_user;
+    -- What they were shown and clicked as promoted (Decision #770): the same, so a seller's count and charge
+    -- stand. What they asked not to see goes.
+    UPDATE marketplace.promotion_events e SET viewer_user_id = NULL, session_id = NULL
+     WHERE e.viewer_user_id = p_user;
+    DELETE FROM marketplace.promotion_mutes x WHERE x.viewer_user_id = p_user;
     DELETE FROM security.session_context c WHERE c.user_id = p_user;
 
     UPDATE org.users_public u

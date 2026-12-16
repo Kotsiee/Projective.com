@@ -71,14 +71,14 @@ and maintenance cycles (ruling P3), and the wallet-plus-card split payment (CO17
 ```text
 PROMPT E1: apps/web/tests/e2e/wallet.spec.ts — the money lifecycle, end to end
 
-ROLE: QA engineer. Use the existing harness (deno.json "test:e2e";
-apps/web/tests/e2e/catalogue.spec.ts is the pattern: npm:playwright-core, Chromium from
+ROLE: QA engineer. Use the existing harness (package.json "test:e2e";
+apps/web/tests/e2e/catalogue.spec.ts is the pattern: playwright-core, Chromium from
 E2E_CHROMIUM or the Playwright cache, waitUntil "commit", hydration retries). Do NOT run
 `playwright install`.
 
 CONTEXT: verifies the finance track against the rulings it built: Decision #337, rulings M1, M3,
 M5 (f), M6, M7, M8 and E3 D-13, and the readiness series end to end. Runs after the SQL lane
-(through DB21 and MR3); UI3 (`e8b2ca49`) and UI5 (`6c7269c3`) are done. `deno task test:e2e` no longer names the deleted
+(through DB21 and MR3); UI3 (`e8b2ca49`) and UI5 (`6c7269c3`) are done. `npm run test:e2e` no longer names the deleted
 landing-hero.spec.ts (PRD-K3, PROJECTS TK2, #557); `test:e2e:funding` and its
 apps/web/tests/e2e/ticket-funding.spec.ts are the live-path pattern to copy (sign-in with a
 business context switch, psql fixtures, the Stripe webhook forwarder).
@@ -87,7 +87,7 @@ FILES:
   - apps/web/tests/e2e/wallet.spec.ts (new); apps/web/tests/e2e/_finance-fixtures.ts (new:
     service-role helpers that run ONLY when SUPABASE_URL is localhost or 127.0.0.1, and refuse
     otherwise)
-  - deno.json (a test:e2e:wallet task with its $comment, mirroring test:e2e)
+  - package.json (a test:e2e:wallet script with its line in "//scripts", mirroring test:e2e)
   - .claude/launch.json only if a dedicated port config is needed (name it web-wallet-e2e)
 
 STEPS (seeded personas per documentation/database/Seed.md; the client pays, a payout-ready
@@ -130,9 +130,9 @@ freelancer is paid):
       cancel settles its escrow first (MR2, #479); a silent client's delivery auto-approves
       (PM-GH1, landed: #599).
 
-ACCEPTANCE: `deno task test:e2e:wallet` passes twice in a row after a fresh `deno task db:reset`
+ACCEPTANCE: `npm run test:e2e:wallet` passes twice in a row after a fresh `npm run db:reset`
 (announced to the other sessions first, like any reset).
-SAME CHANGE: the deno.json task with its $comment; no rule or schema changes here.
+SAME CHANGE: the package.json script with its "//scripts" line; no rule or schema changes here.
 ```
 
 ### E2 — Visual regression matrix: aurora hero, sheets, the modal stack, checkout
@@ -143,7 +143,7 @@ PROMPT E2: Wallet and checkout snapshot matrix across devices, themes, contrast 
 ROLE: QA engineer. Depends on UI1-UI6 (UI6 met, `05654653`) and E1's harness.
 
 FILES: apps/web/tests/e2e/wallet-visual.spec.ts (new); baselines under
-apps/web/tests/e2e/__snapshots__/wallet/ (committed PNGs, each under 300 KB); a deno.json task
+apps/web/tests/e2e/__snapshots__/wallet/ (committed PNGs, each under 300 KB); a package.json script
 test:e2e:wallet-visual.
 
 STEPS:
@@ -170,7 +170,7 @@ STEPS:
 
 ACCEPTANCE: the matrix runs green; the suite fails if UI1's high-contrast block is reverted for a
 moment (verify, then restore).
-SAME CHANGE: the deno.json task with its $comment; no rule or schema changes here.
+SAME CHANGE: the package.json script with its "//scripts" line; no rule or schema changes here.
 ```
 
 ### E3 — Paid consultations meet the finance contract (N2; SCH-WP6 landed, #581)
@@ -197,7 +197,7 @@ STEPS (each an assertion in the probe):
      Consultations engagement; finance.escrows.project_stage_id stays NOT NULL (no Additive change).
   3. Decline or expiry: a full, fee-free refund, Available at once.
   4. Completion: settles as a 1-1 sitting — the 24 h review window, then 7 days Pending — at the
-     PAYER's platform fee (#187), with no project, workload or Standing effect beyond the session
+     PAYER's platform fee (#187), with no project or Standing effect beyond the session
      rail's.
   5. paid_enabled is still refused for an unready host (built by DB15).
   6. finance_invariants.sql and conservation_identity.sql hold after each step.
@@ -205,9 +205,9 @@ STEPS (each an assertion in the probe):
 ACCEPTANCE: paid_call_money.sql passes after a fresh db:reset; any failure is reported against
 SCH-WP6.
 
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
+SQL SESSION: run probes with `npm run test:probes`; at most 2 SQL sessions at once on the one
 local DB, on disjoint migration files, each reset announced first; finish with your own clean
-`deno task test:probes:fresh`.
+`npm run test:probes:fresh`.
 SAME CHANGE: none beyond the probe (no rule changes here).
 ```
 
@@ -222,8 +222,8 @@ decision log. Runs once at Wave 2's UAT checkpoint (step 1, UAT rows only) and a
 
 STEPS:
   1. For each PRD §F row (and at the Wave 2 UAT checkpoint, the UAT rows only): grep its evidence
-     at HEAD, run the probes it names (deno task test:probes <name>) and finish with one clean
-     deno task test:probes:fresh. Flip a status only with that evidence; correct any row a build
+     at HEAD, run the probes it names (npm run test:probes <name>) and finish with one clean
+     npm run test:probes:fresh. Flip a status only with that evidence; correct any row a build
      session over-claimed.
   2. Recompute both scoreboards with the file's formula; bump
      **Last verified**; refresh the §Critical path lines for MVP, UAT and PROD.

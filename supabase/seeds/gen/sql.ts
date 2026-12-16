@@ -192,7 +192,7 @@ export const HEADER = (title: string, note: string) =>
 -- ${title}
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- ${note}
 --

@@ -5,7 +5,7 @@ Guards, row-level security, EXECUTE grants, the runtime and the API edge.
 Part of [`SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md). Section names never change, so cite `SYSTEM_ARCHITECTURE.md §<section>`.
 
 Projective employs a multi-layered security architecture designed to enforce data isolation and
-runtime integrity. By combining Deno's native sandboxing with PostgreSQL's Row-Level Security, we
+runtime integrity. By combining Node.js's permission model with PostgreSQL's Row-Level Security, we
 ensure that security is not an afterthought but a core architectural constraint.
 
 ## Authentication & Authorization
@@ -96,7 +96,7 @@ included.
   the callee is pure or answers only about `auth.uid()`: the INVOKER catalogue doors keep their
   policies as the gate and grant their shape validators (Decision #477 (a), the owner's ruling).
 - **Verified by** `supabase/probes/function_grants.sql`, over every app schema (`config.toml`'s
-  exposed schemas, passed by `deno task test:probes` as `api_schemas`, plus every schema holding a
+  exposed schemas, passed by `npm run test:probes` as `api_schemas`, plus every schema holding a
   migration-owned function): (a) `PUBLIC` executes no app function; (b) `anon` executes exactly an
   allowlist kept in the probe, one reason per line; (c) every definer pins its `search_path`; (d) a
   definer that takes a person's id and is executable by `authenticated` is on a reviewed list that
@@ -108,34 +108,30 @@ included.
 
 ## Runtime & API Security
 
-Deno 2.x provides a hardened environment that we strictly configure through permission manifests.
+The server runs under Node.js's permission model (`node --permission`), which refuses what a flag
+does not grant.
 
-- **Sandboxing:** Our `deno.json` and task runners explicitly define permissions. We never use
-  `--allow-all` in production (Decision #512 (f), ruled 2026-12-11). The production artefact, `deno
-  task serve` and the image's CMD alike, runs `deploy/server.ts` with exactly `--allow-net
-  --allow-env --allow-read=<the app> --unstable-kv --unstable-worker-options` (the image scopes
-  read to `/app,/deno-dir`, the app and Deno's cache). Net and env stay open: the link scanner and
-  the S3-compatible endpoints cannot be a closed list (providers spec §2.2), and `env.ts` and the
-  npm clients read many names. There is no `run`, `ffi`, `write` or `sys`: the image smoke
-  needed none, and Deno KV's default store needs no grant. A Worker inherits its parent's
-  read, so the media decoder reads only the app and the cache (under Node it is a child process
-  with a narrower read of its own, §The Public Profile). `scripts/deploy-image.test.ts` holds
-  the task and the CMD equal; a new permission changes both, with its reason here. `deno task
-  share` keeps `-A`: it runs on a developer's machine, never a hosted target.
-- **The Node image's set (RT11, Decision #756):** `Dockerfile.node` stands beside the Deno image
-  until RT11's cutover and restates the set for Node's permission model: `node --permission
-  --allow-fs-read=/app --allow-net --allow-child-process deploy/server.node.ts`. Read is scoped to
-  the app and the network stays open, for the reasons above. `--allow-child-process` lets the media
-  decoder fork under its narrower read; without it no decoder starts (`decoderSandboxProblem` names
-  the grant). `--allow-env` has no Node twin: Node's model has no environment scope, so the process
-  reads any name, as it does on Deno. The two `--unstable-*` flags are dropped: the shared tier on
-  Node defaults to the in-process store (#757), and the Worker options serve only the decoder's Deno
-  half. There is no write, worker, addon or WASI grant. `scripts/deploy-image.test.ts` holds that
-  CMD to this set.
+- **The permission set (Decision #512 (f), as #768 amends it).** `npm run serve` and the image's CMD
+  run `deploy/server.ts` with exactly `--permission --allow-fs-read=<the app> --allow-net
+  --allow-child-process`. Read is scoped to the app (the image's `/app`, the checkout under `npm run
+  serve`). The network stays open: the link scanner and the S3-compatible endpoints cannot be a
+  closed list (providers spec §2.2). `--allow-child-process` lets the media decoder fork under its
+  narrower read (§The Public Profile); without it no decoder starts (`decoderSandboxProblem` names
+  the grant). There is no write, worker, addon, WASI or inspector grant.
+  `scripts/deploy-image.test.ts` holds the script and the CMD equal; a new permission changes both,
+  with its reason here.
+- **What the model does not cover.** It has no environment scope, so the process reads any name: the
+  env contract (`core/env.ts`, `deploy:check`) is what keeps a wrong key out. Nor does it bound a
+  child process, which is why the decoder's fork passes flags of its own. It is a guard against a
+  mistake or a bad dependency reading outside the app, not a sandbox for hostile code (Node's own
+  documentation says so); the container is the outer wall.
+- **At boot Node prints two notices** (`PERM0002` for the child process grant, an
+  `ExperimentalWarning` for `--allow-net`). They are expected. `DEP0040` alone is silenced: a package
+  bundled in `supabase-js` imports Node's deprecated `punycode`.
 - **Runtime-neutral code (Decision #756):** runtime code under `packages/` and `apps/web/` calls
   Web-standard APIs first (`fetch`, `URL`, `crypto.subtle`, streams) and `node:` built-ins second
-  (`node:fs`, `node:path`, `node:process`, `node:dns/promises`, `node:tls`), which Deno 2 runs
-  unchanged and Node.js LTS runs natively. It never names the `Deno` global. The link scanner's
+  (`node:fs`, `node:path`, `node:process`, `node:dns/promises`, `node:tls`). No source file names
+  the `Deno` global, which does not exist here. The link scanner's
   pinned socket (`services/files/link-fetch.ts`, shared by the S3 adapter through `pinnedRequest`
   and `resolveAddresses`) is the security-sensitive case. It resolves A and AAAA through
   `node:dns`'s resolver, with the system resolver's bounds on a name no server answers: one try at
@@ -144,13 +140,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   the URL's host as SNI (none for an IP literal) and as the certificate identity
   (`pinnedTlsOptions`), under one deadline that destroys the socket.
   `link-fetch.test.ts` pins each of these. `packages/backend/core/runtime-neutral.contract.test.ts`
-  fails when a non-test file names `Deno` (comments and string text stripped). Its allowlist holds
-  only the files another work order moves: `env.ts`, the one env reader (RT11),
-  `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the test
-  shim's runner (`packages/testing/core/runner.ts`, RT11). Each of
-  those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
-  Test files and test support are exempt: they register through `@projective/testing` (RT3, #758;
-  §Testing Protocols).
+  fails when any file under `packages`, `apps/web`, `deploy`, `scripts` or `supabase` names it,
+  tests included (comments and string text stripped).
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
   and validate request bodies before calling any Service. This prevents SQL injection and malformed
   data from reaching the logic layer. Every free-text field of a public write (contact, newsletter,
@@ -163,7 +154,7 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   headers)`. The key is the socket's peer. The Vite dev server passes no connection info
   (its placeholder `localhost:1234` for every caller), so the serve-only
   `projective:dev-client-address` plugin overwrites `x-projective-dev-remote` with the TCP peer and
-  the helper reads it only for that placeholder — never in production, where `deno serve` passes the
+  the helper reads it only for that placeholder — never in production, where `deploy/listen.ts` passes the
   real peer. **No forwarded header is trusted:** behind a reverse proxy every caller is the proxy
   and a per-IP limit becomes one bucket per proxy, so such a deployment must wire the proxy's own
   client-address header into this one function (Decision #296 (F)).

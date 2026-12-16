@@ -190,7 +190,7 @@ test("an identifier is not emphasis", () => {
 });
 
 test("inline code keeps its words and loses its ticks", () => {
-	assertEquals(markdownToHtml("run `deno task test` first"), "<p>run deno task test first</p>");
+	assertEquals(markdownToHtml("run `npm run test` first"), "<p>run npm run test first</p>");
 });
 // #endregion
 

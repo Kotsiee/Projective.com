@@ -4,7 +4,7 @@ import type { ToastMessage } from "../types/mod.ts";
  * toast-store — how one pushed message joins the shared toast stack.
  *
  * Kept apart from `islands/Toast.tsx` because that module imports its stylesheet, and a module graph
- * that reaches CSS cannot be loaded by `deno test`.
+ * that reaches CSS is kept out of the unit tests.
  */
 
 // #region Upsert

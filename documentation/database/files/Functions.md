@@ -211,7 +211,7 @@ anyone can open. Probe `file_purge.sql`.
   `uploaded` rows whose `metadata.av.at` is within `av_rescan_days` and whose `metadata.av.db_version`
   is not the safety node's current one, rescans their bytes, refreshes `metadata.av` on a clean
   answer, and on a hit removes the object and its tiers and calls
-  `files.quarantine_rescanned_file` (below), which quarantines the row and tells its owner. `deno task files:av-backfill` does
+  `files.quarantine_rescanned_file` (below), which quarantines the row and tells its owner. `npm run files:av-backfill` does
   the same, once, for rows with no `metadata.av`.
 - The hourly `files-upload-sweep` job (`POST /api/files/cron/upload-sweep`, `FILES_CRON_SECRET`; T&S
   SN2, SEC V6, CAS F15) needs no function either: `services/files/upload-sweep.ts` marks `error`
@@ -241,7 +241,7 @@ the row `quarantined` anyway and the object is still kept. Probe:
 
 `VOLATILE` · `SECURITY DEFINER` · `search_path = ''` · `service_role` only (PRD-D16, Decision #732;
 Decision #147 (d): nothing restricts a person silently). The rescan's hit door
-(`services/files/av-rescan.ts`, for `files-av-rescan` and `deno task files:av-backfill`), called
+(`services/files/av-rescan.ts`, for `files-av-rescan` and `npm run files:av-backfill`), called
 once the object and its WebP tiers have left storage. In one transaction: a row still `uploaded`
 becomes `quarantined` with `p_av`, the scan's record, as `metadata.av` (the rest of its envelope
 kept); and its `owner_user_id` (the uploader, for a team's or business's file too) gets the

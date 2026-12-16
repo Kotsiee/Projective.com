@@ -52,9 +52,8 @@ CREATE TABLE marketplace.service_blueprints (
     pricing_model marketplace.pricing_model NOT NULL DEFAULT 'per_seat'::marketplace.pricing_model,
     -- `price_cents` is the headline engagement fee. The two below are the per-UNIT prices a Pipeline
     -- and a Session are actually bought at, and they are genuinely different figures — the card
-    -- quotes a Pipeline sold at tiered intensity as a 0.75x-1.5x price range around the ticket price
-    -- (one sold at a fixed intensity at that price alone), and a booked sitting or
-    -- cohort seat is charged at the session price. Each is nullable because "not priced" and "priced
+    -- quotes a Pipeline at its ticket price, and a booked sitting or cohort seat is charged at the
+    -- session price. Each is nullable because "not priced" and "priced
     -- at zero" are different claims, and a NOT NULL DEFAULT 0 would erase that difference on every
     -- blueprint that simply does not sell that way.
     price_cents bigint NOT NULL CHECK (price_cents >= 0),
@@ -111,11 +110,9 @@ CREATE TABLE marketplace.service_blueprints (
     -- THE STAGE TEMPLATE a Pipeline or One-Off service is delivered through — the showcase the /view
     -- service template renders and the stages "Add to projects" instantiates (Decision #80). An
     -- ORDERED array of `BlueprintStage` objects (`@projective/types/explore` `stored.ts` — name,
-    -- description, deliverables, turnaround, the stage's price in minor units, skill labels, when
-    -- the stage starts: `startTrigger` on_project_start · after_previous · fixed_offset, `lagDays`
-    -- 0–90, `chainReaction`, and its intensity terms: `intensity` low · standard · high and the
-    -- optional `lowPriceCents` / `highPriceCents` read under `allow_tiered_intensity`), owned by that
-    -- Zod SSOT and validated by every reader.
+    -- description, deliverables, `turnaroundDays` (1–90), the stage's one price in minor units, skill
+    -- labels, when the stage starts: `startTrigger` on_project_start · after_previous · fixed_offset,
+    -- `lagDays` 0–90, and `chainReaction`), owned by that Zod SSOT and validated by every reader.
     -- `catalogue.save_listing` checks each element's shape on the way in, and
     -- `marketplace.instantiate_service_blueprint` maps the trigger fields onto `project_stages`.
     --
@@ -124,12 +121,6 @@ CREATE TABLE marketplace.service_blueprints (
     -- Deliverable or a Session has no stages, and a Pipeline whose seller has not written any is a
     -- listing the showcase simply omits rather than one it fills with invented phases.
     stage_template jsonb NOT NULL DEFAULT '[]'::jsonb,
-    -- How the stage template prices intensity (Decision #417). Off (the default for a productised
-    -- service): each stage sells at ONE fixed intensity and price — its `intensity` and `priceCents` —
-    -- and the instantiated stages are locked. On: the client picks Low · Standard · High per ticket,
-    -- priced at each stage's `lowPriceCents` / `highPriceCents` where the seller set one, else at the
-    -- platform's tier multiple of its `priceCents`.
-    allow_tiered_intensity boolean NOT NULL DEFAULT false,
     -- A Direct Deliverable's TEAM: the named roles the engagement staffs (`ServiceRole` — name,
     -- summary, skill labels, headcount). Seller-declared, for the same reason the stage template is.
     team_roles jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -222,16 +213,15 @@ CREATE TABLE marketplace.service_blueprints (
 );
 
 -- #region Promoted placements
--- The paid-placement LEDGER. `ExploreItem.sponsored` drives a visible "AD" disclosure on cards and a
--- reserved slot frame, and the search RPC already declares an `is_sponsored boolean` in its return
--- shape and hardcodes `false` in all three branches because nothing records a placement. The
--- `promoted_placement` plan entitlement says a subscriber MAY promote; it cannot say what is
--- promoted, where, until when, or what was charged — which is precisely what a paid disclosure has
--- to be answerable from.
+-- The promotions LEDGER (Decisions #454, #770): one row per flight of one listing on one surface, with what
+-- funds it, the clicks it was given and has delivered, and when it was queued, admitted, paused and ended.
+-- A flight buys a separate slot labelled "Promoted"; nothing here is read by organic ranking, and no
+-- organic card carries a mark for it.
 --
--- `catalogue.listings.promoted` is a denormalised console flag ("is this row currently boosted");
--- this table is the record that flag should be derived from. Keeping the flag is fine; deriving it
--- from nothing is not.
+-- The `promoted_placement` plan entitlement says a subscriber MAY promote; this table says what was
+-- promoted, where, until when and what it cost. `catalogue.listings.promoted` is the seller console's
+-- flag for "this listing has a flight running": marketplace.fn_admit_promotions sets it, and a stop or the
+-- hourly scan clears it.
 CREATE TABLE marketplace.promoted_placements (
     id uuid NOT NULL DEFAULT gen_random_uuid(),
     sponsor_user_id uuid NOT NULL,
@@ -256,16 +246,46 @@ CREATE TABLE marketplace.promoted_placements (
     -- that contains now().
     cancelled_at timestamp with time zone,
 
-    -- What the sponsor has been charged so far, integer minor units plus its ISO-4217 currency, the
-    -- platform-wide money pairing. Accrues over the window rather than being set once, because a
-    -- placement cancelled mid-flight is billed for what it ran.
+    -- What the sponsor has been charged so far (the settled finance.promotion_charges), integer minor
+    -- units plus its ISO-4217 currency. Accrues as clicks settle, so a flight stopped early is billed
+    -- for what it delivered. 0 on every allocation but `paid`.
     spend_cents bigint NOT NULL DEFAULT 0 CHECK (spend_cents >= 0),
     currency text NOT NULL DEFAULT 'GBP'::text CHECK (currency ~ '^[A-Z]{3}$'),
-    -- What allotted the slot (Decision #764): `plan`, the paid plan's one live placement, or `earned`,
-    -- one of the Standing rung's quarterly placements (org.standing_levels.earned_placements). A buyer
-    -- sees the same Promoted label on both.
+    -- What funds the flight (Decisions #764, #770): `plan`, the paid plan's placement; `earned`, one of
+    -- the Standing rung's quarterly placements (org.standing_levels.earned_placements); `paid`, clicks
+    -- at the niche's posted price from a wallet budget; `sale_share`, a product that pays a higher
+    -- commission on a sale a promoted click led to. A buyer sees the same Promoted label on all four.
     allocation text NOT NULL DEFAULT 'plan'::text CONSTRAINT promoted_placements_allocation_check
-        CHECK (allocation IN ('plan', 'earned')),
+        CHECK (allocation IN ('plan', 'earned', 'paid', 'sale_share')),
+
+    -- #region The metered flight (Decision #770)
+    -- A flight is measured in qualified clicks, not days: it ends when `clicks_delivered` reaches
+    -- `clicks_quota` (`delivered_at`), or at `ends_at` at the latest (promo_flight_max_days).
+    --
+    -- Where the listing sells, `<kind>:<category>` (marketplace.fn_promotion_niche): what admission,
+    -- the share cap and the posted price are worked out over.
+    niche text NOT NULL DEFAULT 'service:other' CHECK (length(niche) BETWEEN 1 AND 160),
+    -- A flight waits here until its niche has room for it (promo_min_daily_views). NULL `admitted_at` =
+    -- still queued; admission restarts `starts_at` and `ends_at`, so time spent waiting is never lost.
+    queued_at timestamp with time zone NOT NULL DEFAULT now(),
+    admitted_at timestamp with time zone DEFAULT now(),
+    -- Held back: `click_rate`, the fraud scan saw an abnormal click rate and credited the clicks;
+    -- `budget`, a recovery took the money set aside.
+    paused_at timestamp with time zone,
+    paused_reason text CONSTRAINT promoted_placements_paused_reason_check
+        CHECK (paused_reason IN ('click_rate', 'budget')),
+    -- NULL on a `sale_share` flight, which is paid for by the sale and has nothing to run out of.
+    clicks_quota integer DEFAULT 10 CHECK (clicks_quota IS NULL OR clicks_quota > 0),
+    -- Counted clicks so far. A click from a related search counts promo_t2_price_factor of one.
+    clicks_delivered numeric(10, 2) NOT NULL DEFAULT 0 CHECK (clicks_delivered >= 0),
+    delivered_at timestamp with time zone,
+    -- A `paid` flight's locked price, its whole budget (`clicks_quota` x price) and the wallet pot that
+    -- holds it. `settled_at`: every click charged or credited and the unused budget released.
+    price_per_click_cents bigint CHECK (price_per_click_cents IS NULL OR price_per_click_cents > 0),
+    budget_cents bigint CHECK (budget_cents IS NULL OR budget_cents > 0),
+    pot_id uuid,
+    settled_at timestamp with time zone,
+    -- #endregion
 
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
@@ -283,7 +303,122 @@ CREATE TABLE marketplace.promoted_placements (
     CONSTRAINT promoted_placements_window_check CHECK (ends_at > starts_at),
     CONSTRAINT promoted_placements_cancelled_within_window_check CHECK (
         cancelled_at IS NULL OR cancelled_at >= starts_at
+    ),
+    CONSTRAINT promoted_placements_paused_check CHECK ((paused_at IS NULL) = (paused_reason IS NULL)),
+    CONSTRAINT promoted_placements_quota_check CHECK ((allocation = 'sale_share') = (clicks_quota IS NULL)),
+    CONSTRAINT promoted_placements_paid_check CHECK (
+        (allocation = 'paid') = (price_per_click_cents IS NOT NULL)
+        AND (allocation = 'paid') = (budget_cents IS NOT NULL)
+    ),
+    CONSTRAINT promoted_placements_sale_share_check CHECK (allocation <> 'sale_share' OR entity_type = 'product')
+);
+
+-- One row per promoted card seen, clicked or hidden (Decision #770): what a flight is metered, billed and
+-- reported from. Written only by marketplace.record_promotion_events, which the server calls with the
+-- claims of the signed token the card carried, so a browser never states what it saw. Nothing is recorded
+-- for a 13-17 account. A view row is swept after promo_view_retention_days, once
+-- marketplace.promotion_daily holds its total.
+CREATE TABLE marketplace.promotion_events (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    placement_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('view', 'click', 'hide')),
+    -- The signed-in viewer; NULL for a guest, and once the person's account is erased.
+    viewer_user_id uuid,
+    session_id text CHECK (session_id IS NULL OR length(session_id) BETWEEN 8 AND 64),
+    -- Why the card was eligible: `match` the search, `related` to it, or `personal` to the viewer.
+    tier text NOT NULL CHECK (tier IN ('match', 'related', 'personal')),
+    surface text NOT NULL CHECK (surface IN ('explore_home', 'explore_results', 'view_rail')),
+    -- The niche of the rail it was shown in, which may not be the listing's own.
+    niche text NOT NULL CHECK (length(niche) BETWEEN 1 AND 160),
+    similarity numeric(5, 4) CHECK (similarity IS NULL OR similarity BETWEEN -1 AND 1),
+    position smallint NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 20),
+    -- The token's own id, so one shown card is one view and at most one click per visitor.
+    nonce text NOT NULL CHECK (length(nonce) BETWEEN 8 AND 64),
+    -- How much of one click this counts towards the flight's quota; 0 for a view, a hide or a click that
+    -- does not qualify, and then `uncounted_reason` says why.
+    counted numeric(4, 2) NOT NULL DEFAULT 0 CHECK (counted BETWEEN 0 AND 1),
+    uncounted_reason text CHECK (uncounted_reason IN ('ended', 'paused', 'guest', 'own', 'repeat')),
+    -- What the click costs a `paid` flight. Charged after promo_fraud_hold_hours (`charge_id`), unless
+    -- the fraud scan credited it first (`reversed_at`).
+    charge_cents bigint NOT NULL DEFAULT 0 CHECK (charge_cents >= 0),
+    charge_id uuid,
+    reversed_at timestamp with time zone,
+    occurred_at timestamp with time zone NOT NULL DEFAULT now(),
+
+    CONSTRAINT promotion_events_pkey PRIMARY KEY (id),
+    CONSTRAINT promotion_events_placement_fkey FOREIGN KEY (placement_id)
+        REFERENCES marketplace.promoted_placements (id) ON DELETE CASCADE,
+    CONSTRAINT promotion_events_viewer_fkey FOREIGN KEY (viewer_user_id)
+        REFERENCES org.users_public (user_id) ON DELETE SET NULL,
+    CONSTRAINT promotion_events_click_check CHECK (
+        (kind = 'click' AND (counted > 0) = (uncounted_reason IS NULL))
+        OR (kind <> 'click' AND counted = 0 AND uncounted_reason IS NULL AND charge_cents = 0)
+    ),
+    CONSTRAINT promotion_events_charge_check CHECK (
+        (charge_cents = 0 OR counted > 0) AND NOT (charge_id IS NOT NULL AND reversed_at IS NOT NULL)
     )
+);
+
+-- A flight's totals by UTC day and tier: what the seller's results and the operator report read, kept
+-- after the view rows are swept. Rebuilt for recent days by marketplace.fn_roll_up_promotions. `orders`
+-- counts the paid order lines viewers placed for the listing within promo_attribution_days of a click,
+-- filed under the day of the last click before them.
+CREATE TABLE marketplace.promotion_daily (
+    placement_id uuid NOT NULL,
+    day date NOT NULL,
+    tier text NOT NULL CHECK (tier IN ('match', 'related', 'personal')),
+    views integer NOT NULL DEFAULT 0 CHECK (views >= 0),
+    viewers integer NOT NULL DEFAULT 0 CHECK (viewers >= 0),
+    clicks integer NOT NULL DEFAULT 0 CHECK (clicks >= 0),
+    counted_clicks numeric(10, 2) NOT NULL DEFAULT 0 CHECK (counted_clicks >= 0),
+    hides integer NOT NULL DEFAULT 0 CHECK (hides >= 0),
+    orders integer NOT NULL DEFAULT 0 CHECK (orders >= 0),
+    charge_cents bigint NOT NULL DEFAULT 0 CHECK (charge_cents >= 0),
+    CONSTRAINT promotion_daily_pkey PRIMARY KEY (placement_id, day, tier),
+    CONSTRAINT promotion_daily_placement_fkey FOREIGN KEY (placement_id)
+        REFERENCES marketplace.promoted_placements (id) ON DELETE CASCADE
+);
+
+-- How every promoted slot on offer was used, by UTC day: filled (`match`, `related`, `personal`), or empty
+-- because no flight fitted (`no_supply`), every fitting flight was held back by a cap, a mute or its daily
+-- ceiling (`held`), or the search itself had nothing relevant to sit beside (`suppressed`). It is the fill
+-- rate, and the traffic a niche's admission is worked out from. Counts only; no viewer is in it.
+CREATE TABLE marketplace.promotion_slots (
+    day date NOT NULL,
+    surface text NOT NULL CHECK (surface IN ('explore_home', 'explore_results', 'view_rail')),
+    niche text NOT NULL CHECK (length(niche) BETWEEN 1 AND 160),
+    outcome text NOT NULL
+        CHECK (outcome IN ('match', 'related', 'personal', 'no_supply', 'held', 'suppressed')),
+    slots bigint NOT NULL DEFAULT 0 CHECK (slots >= 0),
+    CONSTRAINT promotion_slots_pkey PRIMARY KEY (day, surface, niche, outcome)
+);
+
+-- A niche's posted price per click, set weekly by marketplace.fn_set_promotion_rates. A flight keeps the
+-- price it started at. A niche with no row charges promo_price_min_minor.
+CREATE TABLE marketplace.promotion_rate_cards (
+    niche text NOT NULL CHECK (length(niche) BETWEEN 1 AND 160),
+    effective_from date NOT NULL,
+    price_cents bigint NOT NULL CHECK (price_cents > 0),
+    currency text NOT NULL DEFAULT 'GBP'::text CHECK (currency ~ '^[A-Z]{3}$'),
+    -- What the price was worked out from: the budgets still to spend and the clicks a week they chase.
+    demand_cents bigint NOT NULL DEFAULT 0 CHECK (demand_cents >= 0),
+    weekly_clicks numeric(12, 2) NOT NULL DEFAULT 0 CHECK (weekly_clicks >= 0),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT promotion_rate_cards_pkey PRIMARY KEY (niche, effective_from)
+);
+
+-- A listing one person is not shown as promoted again until `muted_until`: after they clicked it or
+-- pressed "Hide this". It never touches organic results. A purchase mutes too, read from the orders.
+CREATE TABLE marketplace.promotion_mutes (
+    viewer_user_id uuid NOT NULL,
+    entity_type text NOT NULL CHECK (entity_type IN ('service', 'product', 'freelancer', 'team', 'project')),
+    entity_id uuid NOT NULL,
+    reason text NOT NULL CHECK (reason IN ('click', 'hide')),
+    muted_until timestamp with time zone NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT promotion_mutes_pkey PRIMARY KEY (viewer_user_id, entity_type, entity_id),
+    CONSTRAINT promotion_mutes_viewer_fkey FOREIGN KEY (viewer_user_id)
+        REFERENCES org.users_public (user_id) ON DELETE CASCADE
 );
 -- #endregion
 

@@ -211,7 +211,6 @@ test("toTicketStatus accepts every ticket_status member and defaults the unknown
 			"in_review",
 			"completed",
 			"cancelled",
-			"reported_hidden",
 		]
 	) {
 		assertEquals(toTicketStatus(m), m);

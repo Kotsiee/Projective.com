@@ -15,7 +15,7 @@ import { test } from "@projective/testing";
  * restricted (13–17) account the adult-only sections — billing, verification, scheduling — with the
  * same 403 every other buy/sell route answers (`refuseIfRestricted`), as the `(dashboard)` guard
  * already refuses their console pages. Every other section still answers a minor, and an adult is
- * answered every section. The reads run with no database (`deno test` grants no network), so an
+ * answered every section. The reads run with no database (a unit test grants no network), so an
  * admitted section answers `200` with whatever it could read.
  */
 

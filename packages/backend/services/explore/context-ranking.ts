@@ -16,7 +16,7 @@ import { similarityFrom } from "./semantic.ts";
  * that window it answers nothing, so a viewer with almost no history keeps the shared order.
  *
  * The answer is VIEWER-SCOPED, so it is cached in memory only, per tenant, for
- * {@link CONTEXT_CACHE_TTL_MS} (an `ArcCache`, root CLAUDE.md §2; ADC Q11), and never reaches Deno KV.
+ * {@link CONTEXT_CACHE_TTL_MS} (an `ArcCache`, root CLAUDE.md §2; ADC Q11), and never reaches the shared store.
  * The rows are resolved against the catalogue on every read, so a cached answer can cost relevance,
  * never visibility: an item no longer published resolves to nothing. A failed read is logged and
  * ranks with no context: personalisation is never worth taking discovery down for.

@@ -188,7 +188,7 @@ BEGIN
      ORDER BY t.id LIMIT 1;
 
     IF v_team IS NULL OR v_project IS NULL OR v_r IS NULL OR v_u IS NULL OR v_ticket IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, project %, R %, U %, ticket %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, project %, R %, U %, ticket %) — npm run db:reset',
             v_team, v_project, v_r, v_u, v_ticket;
     END IF;
 
@@ -512,7 +512,7 @@ BEGIN
        AND l.owner_user_id IS DISTINCT FROM v_team_caller
      ORDER BY l.id LIMIT 1;
     IF v_product IS NULL OR v_session IS NULL OR v_blueprint IS NULL OR v_team_listing IS NULL THEN
-        RAISE EXCEPTION 'FAIL no publish fixture (product %, session %, blueprint %, team listing %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no publish fixture (product %, session %, blueprint %, team listing %) — npm run db:reset',
             v_product, v_session, v_blueprint, v_team_listing;
     END IF;
     INSERT INTO probe_ids (k, id) VALUES
@@ -615,7 +615,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM projects.cohort_memberships cm WHERE cm.cohort_id = v_cohort AND cm.user_id = u.user_id)
      ORDER BY u.user_id DESC LIMIT 1;
     IF v_cohort IS NULL OR v_session_bp IS NULL OR v_buyer IS NULL OR v_payer IS NULL THEN
-        RAISE EXCEPTION 'FAIL no booking fixture (cohort %, team session listing %, buyers % %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no booking fixture (cohort %, team session listing %, buyers % %) — npm run db:reset',
             v_cohort, v_session_bp, v_buyer, v_payer;
     END IF;
     INSERT INTO probe_ids (k, id) VALUES ('bk_cohort', v_cohort), ('bk_cohort_host', v_cohort_host),
@@ -743,7 +743,7 @@ DECLARE
 BEGIN
     SELECT e.id INTO v_escrow FROM finance.escrows e ORDER BY e.created_at LIMIT 1;
     IF v_escrow IS NULL THEN
-        RAISE EXCEPTION 'FAIL no seeded escrow to key an earned credit to — deno task db:reset';
+        RAISE EXCEPTION 'FAIL no seeded escrow to key an earned credit to — npm run db:reset';
     END IF;
     SET LOCAL session_replication_role = replica;
     DELETE FROM finance.wallets

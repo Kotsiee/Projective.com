@@ -6,24 +6,23 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/claimable_tickets.sql
 --
--- THE DEFECT, found by reading on 2026-12-11: the project overview listed "tickets you can claim"
--- from a client-side re-check of the W_i caps (claimableOf with its own HOLDING set in
--- packages/types/projects/workspace.ts). That set left `reported_hidden` out, so a freelancer whose
--- suspended ticket filled the stage cap was still offered work that projects.claim_ticket refused,
--- and it never asked the global cap at all. projects.get_claimable_ticket_ids now answers which
--- tickets the viewer may claim, from the predicates claim_ticket and check_ticket_capacity use (the
--- live seat, Ready, the routing, and the cap verdict both read through
--- projects.fn_ticket_capacity_verdict), and the board stamps it on each card as `claimable`.
+-- THE DEFECT, found by reading on 2026-12-11: the project overview listed "tickets you can claim" from
+-- a client-side re-check of the door's rules, and offered work projects.claim_ticket refused.
+-- projects.get_claimable_ticket_ids now answers which tickets the viewer may claim, from the predicates
+-- claim_ticket uses (the live seat, Ready, the routing, and whether they are late on the stage, which
+-- both read through projects.fn_has_overdue_on_stage), and the board stamps it on each card as
+-- `claimable`.
 --
 -- The matrix: seat (the viewer's stage · a sibling stage they hold no seat on) × Ready (Ready · New)
--- × cap (under · over the stage cap · over the global cap), then a manual stage pinned to the viewer
--- or not, and a stage still waiting for its predecessor. Every cell asserts the read's answer, that
+-- × lateness (nothing overdue · overdue, unsent work of theirs on this stage · on another stage;
+-- Decision #769), then a manual stage pinned to the viewer or not, late or not, and a stage still
+-- waiting for its predecessor. The pause itself is overdue_claim_pause.sql's. Every cell asserts the read's answer, that
 -- the door takes every claim the read offers and nothing the read withholds. Both keep to Ready, the
 -- claim pool PRODUCT_SPEC names (Decision #744): a seated freelancer's claim on a New ticket is
 -- refused as not open to claim.
 --
 -- A clean run prints PASS notices; the first failed check raises `FAIL …`. Fixtures
--- are discovered from the seed (deno task db:reset) or created inside the transaction.
+-- are discovered from the seed (npm run db:reset) or created inside the transaction.
 -- =============================================================================================
 
 BEGIN;
@@ -44,10 +43,13 @@ BEGIN
       JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
       JOIN projects.projects p ON p.id = ps.project_id
      WHERE sa.assignee_type = 'freelancer' AND sa.status = 'accepted'
-       AND p.format = 'pipeline' AND sa.freelancer_profile_id <> p.owner_user_id
+       AND p.format = 'pipeline' AND p.status = 'active' AND sa.freelancer_profile_id <> p.owner_user_id
        AND NOT projects.fn_is_personal_project(p.id)
-       -- The person-wide gates the door words on its own (Decisions #190, #196) are met, so every
-       -- refusal below is the seat's, Ready's, the routing's or the cap's.
+       -- The person-wide gates the door words on its own (Decisions #190, #196) are met and nothing of
+       -- theirs is overdue yet, so every refusal below is the seat's, Ready's, the routing's or a cell's
+       -- own late ticket's.
+       AND NOT EXISTS (SELECT 1 FROM projects.tickets t
+                        WHERE t.current_assignee_id = sa.freelancer_profile_id AND projects.fn_ticket_overdue(t.id))
        AND NOT org.fn_is_minor(sa.freelancer_profile_id)
        AND finance.fn_freelancer_payout_ready(sa.freelancer_profile_id)
        AND EXISTS (SELECT 1 FROM projects.project_stages s
@@ -65,21 +67,20 @@ BEGIN
     PERFORM set_config('probe.legal', jsonb_build_object(
         'ip-transfer-deed', org.fn_current_legal_version('ip-transfer-deed'))::text, true);
 
-    -- Both stages open for work, routed by open pull, with no stage cap until a cell sets one.
+    -- Both stages long open for work and routed by open pull.
     UPDATE projects.project_stages
-       SET assignment_mode = 'open_pull', max_concurrent_intensity = NULL,
-           opened_at = COALESCE(opened_at, now())
+       SET assignment_mode = 'open_pull', opened_at = now() - interval '60 days'
      WHERE id IN (c.stage, c.sibling);
     RAISE NOTICE 'fixture project=% stage=% sibling=% freelancer=%', c.project, c.stage, c.sibling, c.freelancer;
 END $$;
 
--- One cell: a fresh ticket on the chosen stage, the caps set around the viewer's live load, then the
--- read and the door asked as the viewer. Returns the ticket.
+-- One cell: a fresh ticket on the chosen stage, the viewer's own late ticket where the cell asks for one
+-- (p_late: 'no', 'here' or 'elsewhere'), then the read and the door asked as the viewer. Returns the ticket.
 CREATE FUNCTION pg_temp.cell(
     p_label   text,
     p_seated  boolean,
     p_status  public.ticket_status,
-    p_cap     text,
+    p_late    text,
     p_mode    text DEFAULT 'open_pull',
     p_pinned  boolean DEFAULT false,
     p_waiting boolean DEFAULT false
@@ -89,34 +90,37 @@ DECLARE
     v_project  uuid := current_setting('probe.project')::uuid;
     v_stage    uuid := (CASE WHEN p_seated THEN current_setting('probe.stage')
                              ELSE current_setting('probe.sibling') END)::uuid;
+    v_other    uuid := (CASE WHEN p_seated THEN current_setting('probe.sibling')
+                             ELSE current_setting('probe.stage') END)::uuid;
     v_ticket   uuid;
-    v_verdict  jsonb;
+    v_late     uuid;
+    v_paused   uuid[];
     v_read     boolean;
     v_passed   boolean;
     v_why      text;
     v_saved    record;
-    v_expected boolean := p_seated AND p_status = 'todo' AND p_cap = 'under' AND NOT p_waiting
-                          AND (p_mode = 'open_pull' OR p_pinned);
+    v_expected boolean := p_seated AND p_status = 'todo' AND NOT p_waiting
+                          AND ((p_mode = 'open_pull' AND p_late <> 'here') OR p_pinned);
 BEGIN
     UPDATE projects.project_stages
-       SET assignment_mode = p_mode::projects.assignment_routing_mode, max_concurrent_intensity = NULL
+       SET assignment_mode = p_mode::projects.assignment_routing_mode
      WHERE id = v_stage;
-    INSERT INTO projects.tickets (project_id, current_stage_id, title, description, status,
-                                  workload_intensity, pinned_assignee_id)
-    VALUES (v_project, v_stage, 'probe: ' || p_label, '{"html":"<p>work</p>"}'::jsonb, p_status, 0.5,
+    INSERT INTO projects.tickets (project_id, current_stage_id, title, description, status, pinned_assignee_id)
+    VALUES (v_project, v_stage, 'probe: ' || p_label, '{"html":"<p>work</p>"}'::jsonb, p_status,
             CASE WHEN p_pinned THEN v_fl END)
     RETURNING id INTO v_ticket;
 
-    -- The caps sit just above or just below what this ticket would make the viewer's load.
-    v_verdict := projects.fn_ticket_capacity_verdict(v_ticket, v_fl);
-    UPDATE org.freelancer_profiles
-       SET max_workload_intensity = (v_verdict ->> 'global_current')::numeric
-                                    + CASE WHEN p_cap = 'global' THEN 0.25 ELSE 5 END
-     WHERE user_id = v_fl;
-    IF p_cap = 'stage' THEN
-        UPDATE projects.project_stages
-           SET max_concurrent_intensity = (v_verdict ->> 'stage_current')::numeric + 0.25
-         WHERE id = v_stage;
+    -- Claimed ten days ago, due five days ago, nothing sent. Written with triggers lifted: no ticket is
+    -- born in work.
+    IF p_late <> 'no' THEN
+        v_late := gen_random_uuid();
+        PERFORM set_config('session_replication_role', 'replica', true);
+        INSERT INTO projects.tickets (id, project_id, current_stage_id, current_assignee_id, slug, title, status,
+                                      claimed_at, due_date, created_at)
+        VALUES (v_late, v_project, CASE WHEN p_late = 'here' THEN v_stage ELSE v_other END, v_fl,
+                'tkt-' || translate(substr(md5(v_late::text), 1, 10), '01', 'ab'), 'probe: late', 'in_progress',
+                now() - interval '10 days', now() - interval '5 days', now() - interval '20 days');
+        PERFORM set_config('session_replication_role', 'origin', true);
     END IF;
     IF p_waiting THEN
         SELECT s.start_trigger_type, s.start_dependency_stage_id, s.opened_at,
@@ -135,16 +139,12 @@ BEGIN
          WHERE id = v_stage;
     END IF;
 
-    -- The claim's locking check and the read's verdict are one computation.
-    IF projects.check_ticket_capacity(v_ticket, v_fl) IS DISTINCT FROM projects.fn_ticket_capacity_verdict(v_ticket, v_fl) THEN
-        RAISE EXCEPTION 'FAIL % — check_ticket_capacity and fn_ticket_capacity_verdict disagree', p_label;
-    END IF;
-
     PERFORM set_config('request.jwt.claims',
         json_build_object('sub', v_fl, 'role', 'authenticated')::text, true);
     SET LOCAL ROLE authenticated;
     EXECUTE format('SELECT %L::uuid = ANY (projects.get_claimable_ticket_ids(%L::uuid))', v_ticket, v_project)
        INTO v_read;
+    EXECUTE format('SELECT projects.get_my_overdue_stage_ids(%L::uuid)', v_project) INTO v_paused;
     RESET ROLE;
 
     BEGIN
@@ -159,6 +159,11 @@ BEGIN
     RESET ROLE;
     PERFORM set_config('request.jwt.claims', '', true);
 
+    IF v_late IS NOT NULL THEN
+        PERFORM set_config('session_replication_role', 'replica', true);
+        DELETE FROM projects.tickets WHERE id = v_late;
+        PERFORM set_config('session_replication_role', 'origin', true);
+    END IF;
     IF p_waiting THEN
         UPDATE projects.project_stages
            SET start_trigger_type = v_saved.start_trigger_type,
@@ -180,7 +185,15 @@ BEGIN
     IF v_passed AND NOT v_read THEN
         RAISE EXCEPTION 'FAIL % — the door took a claim the read withheld', p_label;
     END IF;
-    -- New is not open to claim (Decision #744): the seated freelancer hears that, not a cap.
+    -- The paused stages name this one exactly when the viewer is late on it.
+    IF (v_stage = ANY (v_paused)) IS DISTINCT FROM (p_late = 'here') THEN
+        RAISE EXCEPTION 'FAIL % — get_my_overdue_stage_ids said %', p_label, v_paused;
+    END IF;
+    IF p_seated AND p_status = 'todo' AND p_late = 'here' AND p_mode = 'open_pull'
+       AND v_why NOT LIKE '23514 You have overdue work on this stage.%' THEN
+        RAISE EXCEPTION 'FAIL % — a claim while late was refused with %', p_label, COALESCE(v_why, 'nothing (it passed)');
+    END IF;
+    -- New is not open to claim (Decision #744): the seated freelancer hears that, not that they are late.
     IF p_status <> 'todo' AND p_seated AND v_why IS DISTINCT FROM '23514 This ticket is not open to claim.' THEN
         RAISE EXCEPTION 'FAIL % — a claim on a New ticket was refused with %, not as not open to claim',
             p_label, COALESCE(v_why, 'nothing (it passed)');
@@ -191,33 +204,30 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 1. seat × Ready × cap
-SELECT set_config('probe.open', pg_temp.cell('seated · Ready · under the caps', true, 'todo', 'under')::text, true);
-SELECT pg_temp.cell('seated · Ready · over the stage cap', true, 'todo', 'stage');
-SELECT pg_temp.cell('seated · Ready · over the global cap', true, 'todo', 'global');
-SELECT pg_temp.cell('seated · New · under the caps', true, 'backlog', 'under');
-SELECT pg_temp.cell('seated · New · over the stage cap', true, 'backlog', 'stage');
-SELECT pg_temp.cell('seated · New · over the global cap', true, 'backlog', 'global');
-SELECT pg_temp.cell('unseated · Ready · under the caps', false, 'todo', 'under');
-SELECT pg_temp.cell('unseated · Ready · over the stage cap', false, 'todo', 'stage');
-SELECT pg_temp.cell('unseated · Ready · over the global cap', false, 'todo', 'global');
-SELECT pg_temp.cell('unseated · New · under the caps', false, 'backlog', 'under');
-SELECT pg_temp.cell('unseated · New · over the stage cap', false, 'backlog', 'stage');
-SELECT pg_temp.cell('unseated · New · over the global cap', false, 'backlog', 'global');
+-- #region 1. seat × Ready × lateness
+SELECT set_config('probe.open', pg_temp.cell('seated · Ready · nothing late', true, 'todo', 'no')::text, true);
+SELECT pg_temp.cell('seated · Ready · late on this stage', true, 'todo', 'here');
+SELECT pg_temp.cell('seated · Ready · late on another stage', true, 'todo', 'elsewhere');
+SELECT pg_temp.cell('seated · New · nothing late', true, 'backlog', 'no');
+SELECT pg_temp.cell('seated · New · late on this stage', true, 'backlog', 'here');
+SELECT pg_temp.cell('seated · New · late on another stage', true, 'backlog', 'elsewhere');
+SELECT pg_temp.cell('unseated · Ready · nothing late', false, 'todo', 'no');
+SELECT pg_temp.cell('unseated · Ready · late on this stage', false, 'todo', 'here');
+SELECT pg_temp.cell('unseated · Ready · late on another stage', false, 'todo', 'elsewhere');
+SELECT pg_temp.cell('unseated · New · nothing late', false, 'backlog', 'no');
+SELECT pg_temp.cell('unseated · New · late on this stage', false, 'backlog', 'here');
+SELECT pg_temp.cell('unseated · New · late on another stage', false, 'backlog', 'elsewhere');
 -- #endregion
 
 -- #region 2. Routing and the stage's opening
-SELECT pg_temp.cell('manual stage · pinned to the viewer', true, 'todo', 'under', 'manual', true);
-SELECT pg_temp.cell('manual stage · not pinned', true, 'todo', 'under', 'manual', false);
-SELECT pg_temp.cell('a stage waiting for its predecessor', true, 'todo', 'under', 'open_pull', false, true);
+SELECT pg_temp.cell('manual stage · pinned to the viewer', true, 'todo', 'no', 'manual', true);
+SELECT pg_temp.cell('manual stage · pinned to the viewer, late on it', true, 'todo', 'here', 'manual', true);
+SELECT pg_temp.cell('manual stage · not pinned', true, 'todo', 'no', 'manual', false);
+SELECT pg_temp.cell('a stage waiting for its predecessor', true, 'todo', 'no', 'open_pull', false, true);
 -- #endregion
 
 -- #region 3. Who may ask, and a read-only transaction
-UPDATE org.freelancer_profiles
-   SET max_workload_intensity = (projects.fn_ticket_capacity_verdict(current_setting('probe.open')::uuid,
-                                     current_setting('probe.freelancer')::uuid) ->> 'global_current')::numeric + 5
- WHERE user_id = current_setting('probe.freelancer')::uuid;
-UPDATE projects.project_stages SET assignment_mode = 'open_pull', max_concurrent_intensity = NULL
+UPDATE projects.project_stages SET assignment_mode = 'open_pull'
  WHERE id = current_setting('probe.stage')::uuid;
 
 DO $$
@@ -259,11 +269,11 @@ END $$;
 DO $$
 BEGIN
     SET LOCAL ROLE authenticated;
-    PERFORM projects.fn_ticket_capacity_verdict(current_setting('probe.open')::uuid,
-                                                current_setting('probe.freelancer')::uuid);
-    RAISE EXCEPTION 'FAIL authenticated may call the any-user capacity verdict';
+    PERFORM projects.fn_has_overdue_on_stage(current_setting('probe.freelancer')::uuid,
+                                             current_setting('probe.stage')::uuid);
+    RAISE EXCEPTION 'FAIL authenticated may ask whether anybody is late';
 EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS the any-user capacity verdict is internal';
+    RAISE NOTICE 'PASS whether somebody else is late is internal';
 END $$;
 
 DO $$
@@ -271,16 +281,13 @@ BEGIN
     IF (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'projects.get_claimable_ticket_ids(uuid)'::regprocedure) <> 's' THEN
         RAISE EXCEPTION 'FAIL the claimable read is not STABLE';
     END IF;
-    IF (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'projects.check_ticket_capacity(uuid,uuid)'::regprocedure) <> 'v' THEN
-        RAISE EXCEPTION 'FAIL check_ticket_capacity is no longer VOLATILE';
-    END IF;
-    IF position('projects.fn_ticket_capacity_verdict(' IN
-                (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'projects.check_ticket_capacity(uuid,uuid)'::regprocedure)) = 0
-       OR position('projects.fn_ticket_capacity_verdict(' IN
+    IF position('projects.fn_has_overdue_on_stage(' IN
+                (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'projects.fn_assign_ticket_core(uuid,uuid,boolean)'::regprocedure)) = 0
+       OR position('projects.fn_has_overdue_on_stage(' IN
                 (SELECT p.prosrc FROM pg_proc p WHERE p.oid = 'projects.get_claimable_ticket_ids(uuid)'::regprocedure)) = 0 THEN
-        RAISE EXCEPTION 'FAIL the claim and the read no longer share one capacity verdict';
+        RAISE EXCEPTION 'FAIL the claim and the read no longer share one rule for being late';
     END IF;
-    RAISE NOTICE 'PASS the read is STABLE, the claim''s check VOLATILE, and both ask one verdict';
+    RAISE NOTICE 'PASS the read is STABLE, and the claim and the read share one rule for being late';
 END $$;
 
 -- PostgREST runs a STABLE rpc in a read-only transaction: nothing on the read's path may lock or write.

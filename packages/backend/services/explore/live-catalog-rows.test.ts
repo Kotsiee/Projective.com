@@ -42,7 +42,6 @@ function primeProfiles(): void {
 			listingSkills: [],
 			requiredSkills: [],
 			skillRows: FIXTURE_SKILLS,
-			placements: [],
 		}),
 		{ serve: true },
 	);

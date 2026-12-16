@@ -115,8 +115,6 @@ test("acceptUpload: a sniffed still is stored under its real type and must decod
 test({
 	name:
 		"upload: bytes that sniff as a picture but will not decode are a pipeline rejection (refused, not stored)",
-	sanitizeOps: false,
-	sanitizeResources: false,
 	async fn() {
 		const fake = new Uint8Array([...PNG_HEAD, ...text("not really a png at all")]);
 		assertEquals(sniffBytes(fake)?.mime, "image/png");

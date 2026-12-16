@@ -1,6 +1,6 @@
 /**
  * shared-store-memory — the shared tier held in this process: a bounded LRU with TTLs, one per process
- * (Decision #757). The default on Node, where there is no Deno KV.
+ * (Decision #757). The default: what a process opens unless `SHARED_STORE_URL` names a server.
  *
  * It shares nothing across processes, so with more than one instance each keeps its own version keys
  * and invalidation between them falls back to the TTLs; that is the day `SHARED_STORE_URL` names a

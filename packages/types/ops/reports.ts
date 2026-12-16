@@ -28,7 +28,7 @@ export const ReportDetector = z.enum(REPORT_DETECTORS);
 export type ReportDetector = z.infer<typeof ReportDetector>;
 
 /**
- * What can be reported. `review` since RV1 (#487 (d)); `workload_report` for PROJECTS EX4's appeal;
+ * What can be reported. `review` since RV1 (#487 (d));
  * the protected surfaces since T&S P2c, so a Tier 3 finding opens the row it scored: a group's name
  * (`conversation`), a `ticket`, a submission's review feedback (`submission_feedback`, the reviewer's
  * words on a `stage_submission` row), a `revision_request` and a calendar entry (`scheduling_event`).
@@ -43,7 +43,6 @@ export const REPORT_SUBJECT_TYPES = [
 	"service",
 	"project",
 	"review",
-	"workload_report",
 	"conversation",
 	"ticket",
 	"submission_feedback",
@@ -206,16 +205,6 @@ export const REPORT_SUBJECT_ROWS = {
 		created_at: at,
 		edited_at: at,
 	}),
-	workload_report: z.object({
-		id,
-		reporter_user_id: id.nullable(),
-		ticket_id: id.nullable(),
-		reason: text,
-		claimed_intensity: z.number().nullable(),
-		reported_intensity: z.number().nullable(),
-		status: text,
-		created_at: at,
-	}),
 	conversation: z.object({
 		id,
 		created_by_user_id: id.nullable(),
@@ -288,7 +277,6 @@ export const ReportSnapshotSchema = z.discriminatedUnion("subjectType", [
 	snapshotOf("service"),
 	snapshotOf("project"),
 	snapshotOf("review"),
-	snapshotOf("workload_report"),
 	snapshotOf("conversation"),
 	snapshotOf("ticket"),
 	snapshotOf("submission_feedback"),

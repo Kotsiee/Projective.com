@@ -27,7 +27,7 @@ is the fees and losses collector.
 | Browser | `apps/web/features/payments/core/stripe-js.ts` (Stripe.js loaded on demand) · CSP in `apps/web/utils/csp.ts` |
 | Zod SSOT | `@projective/types/finance` (`payments.ts`) |
 | Database doors | `00001230`, `00001240` → [`database/finance/Functions.md`](../../database/finance/Functions.md) |
-| Proof | `deno task smoke:stripe` · `supabase/probes/{ledger_immutability,pending_window,identity_payout_doors}.sql` |
+| Proof | `npm run smoke:stripe` · `supabase/probes/{ledger_immutability,pending_window,identity_payout_doors}.sql` |
 
 ### 4.2 Data contract
 
@@ -104,7 +104,7 @@ permissions below are derived from the SDK calls in `services/finance/*`. Grant 
 | 2 | Snapshot: Connect | Connected accounts | the same URL (it verifies against either secret) | `account.updated` and the `payout.*` events of that list | `STRIPE_CONNECT_WEBHOOK_SECRET` |
 | 3 | Thin events (v2) | Your account | `{APP_URL}/api/finance/webhooks/stripe-v2` | exactly `HANDLED_STRIPE_THIN_EVENTS` | `STRIPE_THIN_WEBHOOK_SECRET` |
 
-The lists are not restated here. `deno task stripe:preflight` prints them and checks a hosted
+The lists are not restated here. `npm run stripe:preflight` prints them and checks a hosted
 account against them: one destination per row, or rows 1 and 2 as one destination with events from
 both (`SYSTEM_ARCHITECTURE.md` §1.4, Decision #476).
 
@@ -119,10 +119,10 @@ CSR.
 1. **Name the hosts.** Set `STRIPE_PAYMENT_METHOD_DOMAINS` to a comma-separated list. Unset, the
    task reads the host of `APP_URL`. Stripe cannot verify `localhost`, `*.localhost`, `*.test` or an
    IP: to test from a developer machine, use an HTTPS tunnel host.
-2. **Dry run:** `deno task stripe:domains`. It lists each host, whether Stripe holds it, and each
+2. **Dry run:** `npm run stripe:domains`. It lists each host, whether Stripe holds it, and each
    wallet's status (`active` / `inactive`, with Stripe's own `error_message`). It makes GET requests
    only and prints no key.
-3. **Register (test mode):** `deno task stripe:domains --apply`. This registers a missing host and
+3. **Register (test mode):** `npm run stripe:domains -- --apply`. This registers a missing host and
    re-validates one whose wallet is inactive. It never re-enables a domain someone disabled, never
    deletes one, and a second run changes nothing. The task refuses a live key everywhere.
 4. **Register (live), before go-live:** in the Dashboard (Settings → Payment method domains), add
@@ -142,7 +142,7 @@ CSR.
    - **PayPal** (offered only where the account and currency allow it): a desktop browser. Approve
      on Stripe's test page; the browser returns to `/checkout/payment` and lands on the confirmation
      once. Locally the same journey is
-     `E2E_STRIPE_PAYPAL=1 deno test … apps/web/tests/e2e/express-return.spec.ts`, with `stripe listen`
+     `E2E_STRIPE_PAYPAL=1 npx vitest run --mode e2e apps/web/tests/e2e/express-return.spec.ts`, with `stripe listen`
      forwarding to the webhook route. The suite's stubbed journeys prove the return's race without a
      key.
 7. **Record each run** as a row of the table below (date, host, device and browser, wallet, order
@@ -157,7 +157,7 @@ CSR.
 §1.3, step 5). Set the platform's own payout schedule to **manual** (Settings → Payouts; Decision
 #476 (a), ruled 2026-11-18). An automatic schedule pays out the whole available balance, and that
 balance holds escrow longer than any settlement delay, so it would starve a later Transfer. Retained
-fees are paid out by hand. `deno task stripe:preflight` fails any other schedule.
+fees are paid out by hand. `npm run stripe:preflight` fails any other schedule.
 
 **H. Runtime.**
 
@@ -204,6 +204,6 @@ fees are paid out by hand. `deno task stripe:preflight` fails any other schedule
 
 ```bash
 docker run -d --name stripe-mock -p 12111:12111 stripe/stripe-mock
-deno task smoke:stripe
+npm run smoke:stripe
 stripe listen --forward-to localhost:3000/api/finance/webhooks/stripe --forward-thin-to localhost:3000/api/finance/webhooks/stripe-v2 --thin-events "v2.core.account[configuration.recipient].capability_status_updated,v2.core.account.updated"
 ```

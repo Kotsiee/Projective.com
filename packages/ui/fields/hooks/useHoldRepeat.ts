@@ -66,7 +66,7 @@ export function useHoldRepeat(options: HoldRepeatOptions): HoldRepeat {
 	const disabledRef = useRef(options.disabled);
 	disabledRef.current = options.disabled;
 
-	// `ReturnType<typeof …>` rather than `number`: under Deno's type graph a timer id is an opaque
+	// `ReturnType<typeof …>` rather than `number`: under Node's types a timer id is an opaque
 	// `Timeout`, and the browser's is a number.
 	const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const intervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);

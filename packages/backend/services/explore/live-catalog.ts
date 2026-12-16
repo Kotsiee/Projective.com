@@ -11,10 +11,11 @@ import {
 	resolveWeights,
 	scoreItem,
 } from "./ranking.ts";
-import { workloadPercent } from "../workspace/mappers.ts";
+import { type DeliveryInputs, profileJobDays, serviceJobDays } from "./deadline.ts";
 import {
 	type ArticleItem,
 	BlueprintStageSchema,
+	type DeliveryRecord,
 	type DiscoveryEntityKind,
 	displayPrice,
 	type DualRating,
@@ -33,6 +34,7 @@ import {
 	type ServiceItem,
 	type ServiceType,
 	type SkillRef,
+	stagesTurnaroundDays,
 	type TrendingEntityRow,
 } from "@projective/types/explore";
 import {
@@ -176,7 +178,6 @@ export interface ProfileRow {
 	banner_path: string | null;
 	verified: boolean;
 	skills: string[] | null;
-	workload: number | null;
 	joined_at: string;
 	/** The attained verification level (1–3) once verified, else null. */
 	verification_tier: number | null;
@@ -200,11 +201,14 @@ export interface ProfileRow {
 	/** The rung's discovery multiplier in basis points (10000 = 1.0×); `null` for a buyer. */
 	discovery_weight_bp: number | null;
 	/**
-	 * The Global Intensity Cap `workload` is measured against — the seller's own override, else the
-	 * platform default; a team's is its members' combined. `null` for a buyer. `numeric`, so PostgREST
-	 * may send it as text.
+	 * A seller's delivery record (Decision #769), as `org.entity_standing` measured it: when the work they
+	 * hold should be finished (`null` with none in hand), the promised days they get through in one, and how
+	 * long a job takes them beside what they promised. A team's pace is its members' added up. `null` for a
+	 * buyer. The figures are `numeric`, so PostgREST may send them as text.
 	 */
-	workload_cap: number | string | null;
+	busy_until: string | null;
+	delivery_pace: number | string | null;
+	delivery_ratio: number | string | null;
 	/** The owner's verification crest — the same derivation `org.get_profile_view` uses. */
 	verification_stamp: string | null;
 	/** A team's or a business's owner — who its Message reaches; `null` for a person. */
@@ -267,8 +271,8 @@ export interface BlueprintRow {
 	session_rolling: boolean | null;
 	/** `per_session` or `per_hour` (SC10); optional for a row read before the column. */
 	pricing_unit?: string | null;
-	/** A Pipeline sold at tiered intensity (Decision #417); optional for a row read before the column. */
-	allow_tiered_intensity?: boolean | null;
+	/** A One-Off's or a Direct Deliverable's delivery time in days; a Pipeline states one per stage. */
+	turnaround_days?: number | null;
 	rating_average: number | string | null;
 	rating_count: number | null;
 }
@@ -381,21 +385,6 @@ export interface FileRow {
 	metadata: Record<string, unknown> | null;
 }
 
-interface PlacementRow {
-	entity_type: string;
-	entity_id: string;
-	surface: PlacementSurface;
-}
-
-/** The inventory slot a placement was bought for (`promoted_placements_surface_check`). */
-export type PlacementSurface = "explore_home" | "explore_results" | "view_rail";
-
-/** One active paid placement, resolved to the discovery item it promotes. */
-export interface CatalogPlacement {
-	surface: PlacementSurface;
-	itemId: string;
-}
-
 /** A penalised entity's active discovery-rank severity (`search.profiles_index`, positive rows only). */
 export interface PenaltyRow {
 	entity_id: string;
@@ -470,6 +459,11 @@ export interface Catalog {
 	scoreById: Map<string, number>;
 	/** The coefficients that score was computed with — the viewer pass ranks with the same ones. */
 	weights: RankingWeights;
+	/**
+	 * Item id → what its likely delivery date is worked out from (`./deadline.ts`): every seller's profile
+	 * and every service that is delivered. Not a session, which happens when it is booked.
+	 */
+	deliveryById: ReadonlyMap<string, DeliveryInputs>;
 	/** Item id → the database entity behind it. */
 	entityById: Map<string, CatalogEntity>;
 	/** {@link entityKey} → item id: resolves a view, a save or a trending row back to a live item. */
@@ -504,8 +498,6 @@ export interface Catalog {
 	profileByHandle: Map<string, ProfileRow>;
 	/** Entity id (user / team / business uuid) → the profile row (review authors, project clients). */
 	profileById: Map<string, ProfileRow>;
-	/** Every active placement on a published listing, oldest flight first. */
-	placements: CatalogPlacement[];
 	/** Every `org.skills` label — the skills typeahead matches against it without a read of its own. */
 	skillLabels: string[];
 	/**
@@ -522,24 +514,24 @@ export interface Catalog {
  * How long one load serves every request while no write bumps the catalogue's version. The version
  * key is the freshness path ({@link invalidateCatalog}); this TTL is the backstop for writes made
  * outside the services (the SQL console, a cron job) and for the derived figures no writer bumps
- * (ratings, workload, Standing, Trending), so it sits at the low end of the 5-15 min band for public
+ * (ratings, work in hand, Standing, Trending), so it sits at the low end of the 5-15 min band for public
  * read models (Decision #341, ruling E1 Q11).
  */
 export const CATALOG_TTL_MS = 5 * 60_000;
 
-/** The catalogue's version scope: `["cache","v","catalogue"]` in KV (Decision #339, ruling N2). */
+/** The catalogue's version scope: `["cache","v","catalogue"]` in the store (Decision #339, ruling N2). */
 const CATALOG_VERSION = ["catalogue"];
 
 /**
  * The catalogue's version as a cache-key part (`cacheVersionTag`), for a cache derived from the
  * catalogue: a write that changes what is published re-keys it on every isolate within a second.
- * `"v0"` until the first bump, and without KV this isolate's own bump.
+ * `"v0"` until the first bump, and without a store this isolate's own bump.
  */
 export function catalogVersionTag(): Promise<string> {
 	return cacheVersionTag(CATALOG_VERSION);
 }
 
-/** How long a load waits on KV for the version; past it, the entry is judged by its TTL alone. */
+/** How long a load waits on the store for the version; past it, the entry is judged by its TTL alone. */
 export const VERSION_WAIT_MS = 100;
 
 /** The Trending window, in days. */
@@ -565,14 +557,14 @@ let latest: Catalog | null = null;
 let inflight: Promise<Catalog> | null = null;
 /** Bumped by {@link invalidateCatalog}, so a read that started before a write is never cached. */
 let generation = 0;
-/** The one version check in flight: no read waits on it, and a slow KV is asked once, not per read. */
+/** The one version check in flight: no read waits on it, and a slow store is asked once, not per read. */
 let versionCheck: Promise<void> | null = null;
 /** The corpus read — {@link readCatalog}, or a test's fake ({@link setCatalogReaderForTesting}). */
 let reader: () => Promise<Catalog> = readCatalog;
 
 /**
- * The catalogue's version (`cacheVersionTag`), or `undefined` when KV has not answered within
- * {@link VERSION_WAIT_MS}: a slow KV holds a load that long at most, and never a cached read.
+ * The catalogue's version (`cacheVersionTag`), or `undefined` when the store has not answered within
+ * {@link VERSION_WAIT_MS}: a slow store holds a load that long at most, and never a cached read.
  */
 async function versionWithin(): Promise<string | undefined> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -610,7 +602,7 @@ function reload(): Promise<Catalog> {
 }
 
 /**
- * Compare `entry`'s version with KV's in the background (`cacheVersionTag` reads KV at most once a
+ * Compare `entry`'s version with the store's in the background (`cacheVersionTag` reads the store at most once a
  * second). Another isolate's bump expires the entry, and it refreshes through the SWR path.
  */
 function checkVersion(entry: CacheEntry): void {
@@ -654,7 +646,7 @@ function loadSharedCatalog(): Promise<Catalog> {
 /**
  * Drop the cached catalogue — called after a write that changes what is published, once it has
  * committed. This isolate's next read waits for a fresh load, so the writer reads its own write; the
- * bump of the catalogue's KV version (not awaited) expires every other isolate's copy within a second.
+ * bump of the catalogue's shared version (not awaited) expires every other isolate's copy within a second.
  */
 export function invalidateCatalog(): void {
 	cached = null;
@@ -733,8 +725,8 @@ export async function readArticleBody(articleId: string): Promise<unknown> {
 export interface CatalogMeasure {
 	/** Discoverable items per type. */
 	items: Record<ExploreEntity, number>;
-	/** The rows held beside the items: the profile directory (listed or not), placements and skills. */
-	rows: { profiles: number; placements: number; skills: number };
+	/** The rows held beside the items: the profile directory (listed or not) and skills. */
+	rows: { profiles: number; skills: number };
 	/**
 	 * The load as JSON, in UTF-8 bytes ({@link catalogBytes}): a stable proxy for its heap, which
 	 * grows with it.
@@ -815,7 +807,6 @@ export function measureCatalog(catalog: Catalog, loadMs: number): CatalogMeasure
 		items,
 		rows: {
 			profiles: catalog.profileById.size,
-			placements: catalog.placements.length,
 			skills: catalog.skillLabels.length,
 		},
 		bytes: catalogBytes(catalog),
@@ -1017,7 +1008,7 @@ const OPEN_SEAT_COLUMNS =
  */
 const LISTING_COLUMNS = DISCOVERY_LISTING_COLUMNS;
 const BLUEPRINT_COLUMNS =
-	"id, slug, owner_type, owner_team_id, freelancer_profile_id, delivery_model, price_cents, ticket_price_cents, session_price_cents, currency, free_revisions, extra_revision_price_cents, max_seats_per_cohort, intake_fields, stage_template, team_roles, deliverables, session_minutes, session_count, session_plan, session_rolling, pricing_unit, allow_tiered_intensity, rating_average, rating_count";
+	"id, slug, owner_type, owner_team_id, freelancer_profile_id, delivery_model, price_cents, ticket_price_cents, session_price_cents, currency, free_revisions, extra_revision_price_cents, max_seats_per_cohort, intake_fields, stage_template, team_roles, deliverables, session_minutes, session_count, session_plan, session_rolling, pricing_unit, turnaround_days, rating_average, rating_count";
 const PRODUCT_COLUMNS =
 	"id, slug, owner_user_id, owner_team_id, format, category, price_cents, currency, licence, attribution_required, file_manifest, compatibility, specs, span, rating_average, rating_count";
 const FILE_COLUMNS = "id, bucket_id, storage_path, metadata";
@@ -1128,7 +1119,6 @@ async function readCatalog(): Promise<Catalog> {
 		listings,
 		articles,
 		projects,
-		placementRows,
 		skillRows,
 		penalties,
 		railReady,
@@ -1142,7 +1132,7 @@ async function readCatalog(): Promise<Catalog> {
 				"entity_id",
 				() =>
 					db.schema("org").from("profiles_index").select(
-						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, workload, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, workload_cap, verification_stamp, contact_handle, contact_name, reliability_efficiency, avatar_suggestive, banner_suggestive, showcase_suggestive",
+						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, busy_until, delivery_pace, delivery_ratio, verification_stamp, contact_handle, contact_name, reliability_efficiency, avatar_suggestive, banner_suggestive, showcase_suggestive",
 					),
 			),
 			readTable<{ id: string }>(
@@ -1166,13 +1156,6 @@ async function readCatalog(): Promise<Catalog> {
 				() =>
 					db.schema("projects").from("projects").select(PROJECT_COLUMNS).eq("status", "active")
 						.eq("visibility", "public"),
-			),
-			readTable<PlacementRow & { id: string; starts_at: string }>(
-				"marketplace.promoted_placements",
-				"id",
-				() =>
-					db.schema("marketplace").from("promoted_placements")
-						.select("id, entity_type, entity_id, surface, starts_at"),
 			),
 			readTable<{ id: string; slug: string; label: string }>(
 				"org.skills",
@@ -1229,9 +1212,6 @@ async function readCatalog(): Promise<Catalog> {
 			}; those factors score 0 until the reference seed (00005050) is applied.`,
 		);
 	}
-
-	// Paged by id, so the oldest-flight-first order is restored here.
-	const placements = placementRows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
 	const blueprintIds = listings.map((l) => l.service_blueprint_id).filter((x): x is string => !!x);
 	const productIds = listings.map((l) => l.product_id).filter((x): x is string => !!x);
@@ -1339,7 +1319,6 @@ async function readCatalog(): Promise<Catalog> {
 		listingTags,
 		requiredSkills,
 		skillRows,
-		placements,
 		penalties,
 		railReady,
 		clientTrust,
@@ -1424,7 +1403,6 @@ export async function readProjectPreview(
 		listingSkills: [],
 		requiredSkills,
 		skillRows: (skillsRes.data ?? []) as Array<{ id: string; slug: string; label: string }>,
-		placements: [],
 	});
 	const item = single.byId.get(project.slug);
 	const entry = single.projectBySlug.get(project.slug);
@@ -1536,7 +1514,6 @@ export async function readListing(
 		listingTags,
 		requiredSkills: [],
 		skillRows: (skillsRes.data ?? []) as Array<{ id: string; slug: string; label: string }>,
-		placements: [],
 	});
 	const item = single.byId.get(itemId);
 	if (!item) return null;
@@ -1635,21 +1612,27 @@ function spanOf(span: number): 1 | 2 | 3 {
 	return span >= 3 ? 3 : span <= 1 ? 1 : 2;
 }
 
-/** Workload band copy — the same thresholds the discovery card's meter uses. */
-function workloadStatus(level: number): string {
-	if (level >= 85) return "Busy";
-	if (level >= 50) return "Moderate";
-	return "Light";
+/** A seller's {@link DeliveryRecord}; a figure the row does not carry reads as delivering as promised. */
+function deliveryRecordOf(p: ProfileRow): DeliveryRecord {
+	return {
+		busyUntil: p.busy_until,
+		pace: num(p.delivery_pace) || 1,
+		ratio: num(p.delivery_ratio) || 1,
+	};
 }
 
-/**
- * How much of a seller's Global Intensity Cap their active tickets use, 0–100 — the scale the card's
- * meter and the ranking's availability term both read. `undefined` for a buyer, who has no cap.
- */
-function utilisationOf(p: ProfileRow): number | undefined {
-	if (p.entity_type !== "freelancer" && p.entity_type !== "team") return undefined;
-	const cap = num(p.workload_cap);
-	return cap > 0 ? workloadPercent(p.workload, cap) : undefined;
+/** The delivery time a service states, in days: its own, or its stages' added up. `null` for a session. */
+function turnaroundOf(bp: BlueprintRow): number | null {
+	const stages = () =>
+		stagesTurnaroundDays(parseStoredList(BlueprintStageSchema, bp.stage_template));
+	if (bp.delivery_model === "pipeline") return stages();
+	if (bp.delivery_model === "one_off") return bp.turnaround_days ?? stages();
+	return bp.delivery_model === "direct_deliverable" ? bp.turnaround_days ?? null : null;
+}
+
+/** Whether a service is a job delivered by a date, rather than time booked on a calendar. */
+function isDelivered(bp: BlueprintRow): boolean {
+	return bp.delivery_model !== "session" && bp.delivery_model !== "group_session";
 }
 
 /**
@@ -1700,7 +1683,6 @@ interface Inputs {
 	listingTags?: ListingTagRow[];
 	requiredSkills: Array<{ project_id: string; skill_id: string }>;
 	skillRows: Array<{ id: string; slug: string; label: string }>;
-	placements: PlacementRow[];
 	/** Penalised entities; absent = nobody is penalised. */
 	penalties?: PenaltyRow[];
 	/** Rail-ready sellers (Decision #670); absent = nobody stands on the curated people rails. */
@@ -1848,6 +1830,8 @@ function assembleCatalog(input: Inputs): Catalog {
 	const servicePricesByOwner = new Map<string, number[]>();
 	const serviceCurrenciesByOwner = new Map<string, Set<string>>();
 	const productCountByOwner = new Map<string, number>();
+	const jobDaysByOwner = new Map<string, number[]>();
+	const jobDaysByService = new Map<string, number>();
 	const highlightsByOwner = new Map<string, string[]>();
 	const highlight = (ownerKey: string, src: string | undefined) => {
 		if (!src) return;
@@ -1904,8 +1888,8 @@ function assembleCatalog(input: Inputs): Catalog {
 								null,
 					},
 					metrics: { avgRating: num(bp.rating_average), ratingCount: bp.rating_count ?? 0 },
-					tieredIntensity: bp.allow_tiered_intensity === true,
-					milestonePrices: bp.delivery_model === "one_off"
+					turnaroundDays: turnaroundOf(bp),
+					stagePrices: bp.delivery_model === "one_off" || bp.delivery_model === "pipeline"
 						? parseStoredList(BlueprintStageSchema, bp.stage_template).map((s) =>
 							s.priceCents ?? null
 						)
@@ -1917,14 +1901,18 @@ function assembleCatalog(input: Inputs): Catalog {
 			highlight(ownerKey, item.media);
 			services.push(item);
 			blueprintBySlug.set(item.id, bp);
+			if (isDelivered(bp)) {
+				const days = serviceJobDays(item.turnaroundDays);
+				jobDaysByService.set(item.id, days);
+				jobDaysByOwner.set(ownerKey, [...jobDaysByOwner.get(ownerKey) ?? [], days]);
+			}
 			galleryById.set(item.id, gallery);
 			listingIdById.set(item.id, l.id);
 			listingTermsById.set(item.id, termsOf(l));
 			publicationById.set(item.id, { status: l.status, updatedAt: l.updated_at });
-			// The owner's "From" floor is read by buyers, so each service counts at the total its card starts at;
-			// a Pipeline at its Standard ticket, the tier an untiered one is sold at.
-			const price = serviceBuyerPrice({ ...item, tieredIntensity: false });
-			const unit = price ? major(price.from.minor, l.currency) : undefined;
+			// The owner's "From" floor is read by buyers, so each service counts at the total its card shows.
+			const price = serviceBuyerPrice(item)?.price;
+			const unit = price ? major(price.minor, l.currency) : undefined;
 			if (unit !== undefined) {
 				const list = servicePricesByOwner.get(ownerKey) ?? [];
 				list.push(unit);
@@ -2096,7 +2084,6 @@ function assembleCatalog(input: Inputs): Catalog {
 		const seller = p.entity_type === "freelancer" || p.entity_type === "team";
 		const prices = servicePricesByOwner.get(handle) ?? [];
 		const priceCurrencies = serviceCurrenciesByOwner.get(handle);
-		const load = utilisationOf(p) ?? 0;
 		const messageTo = messageTargetOf(p);
 		const item: ProfileItem = {
 			id: p.handle,
@@ -2129,22 +2116,11 @@ function assembleCatalog(input: Inputs): Catalog {
 				? [...priceCurrencies][0]
 				: undefined,
 			products: p.entity_type === "freelancer" ? productCountByOwner.get(handle) ?? 0 : undefined,
-			workload: p.entity_type === "freelancer"
-				? { level: load, status: workloadStatus(load) }
-				: undefined,
 			createdAt: p.joined_at,
 		};
 		profileItems.push(item);
 	}
 	// #endregion
-
-	const itemIdBySubject = new Map<string, string>();
-	for (const [itemId, bp] of blueprintBySlug) itemIdBySubject.set(bp.id, itemId);
-	for (const [itemId, pr] of productBySlug) itemIdBySubject.set(pr.id, itemId);
-	const placements: CatalogPlacement[] = input.placements.flatMap((p) => {
-		const itemId = itemIdBySubject.get(p.entity_id);
-		return itemId ? [{ surface: p.surface, itemId }] : [];
-	});
 
 	const unranked: ExploreItem[] = [
 		...profileItems,
@@ -2172,6 +2148,23 @@ function assembleCatalog(input: Inputs): Catalog {
 		[...entityById].map(([itemId, e]) => [entityKey(e.kind, e.id), itemId]),
 	);
 
+	const deliveryById = new Map<string, DeliveryInputs>();
+	for (const it of services) {
+		const owner = profileByHandle.get(it.owner.handle);
+		const jobDays = jobDaysByService.get(it.id);
+		if (owner && jobDays !== undefined) {
+			deliveryById.set(it.id, { jobDays, record: deliveryRecordOf(owner) });
+		}
+	}
+	for (const it of profileItems) {
+		const row = profileByHandle.get(it.owner.handle);
+		if (!row || !TALENT_TYPES.has(it.type)) continue;
+		deliveryById.set(it.id, {
+			jobDays: profileJobDays(jobDaysByOwner.get(it.owner.handle) ?? []),
+			record: deliveryRecordOf(row),
+		});
+	}
+
 	const { weights } = resolveWeights(input.weights ?? []);
 	const scoreById = scoreCatalog(unranked, {
 		profileByHandle,
@@ -2197,6 +2190,7 @@ function assembleCatalog(input: Inputs): Catalog {
 		items,
 		scoreById,
 		weights,
+		deliveryById,
 		entityById,
 		itemIdByEntity,
 		trending,
@@ -2211,7 +2205,6 @@ function assembleCatalog(input: Inputs): Catalog {
 		publicationById,
 		profileByHandle,
 		profileById,
-		placements,
 		skillLabels: input.skillRows.map((s) => s.label),
 		railReady: new Set((input.railReady ?? []).map((r) => r.subject_id)),
 		loadedAt: Date.now(),
@@ -2239,7 +2232,7 @@ export function onCuratedPeopleRail(
 type Track = "helper" | "client";
 
 const CLIENT_TRACK = new Set<ExploreItem["type"]>(["users", "businesses", "projects"]);
-const AVAILABILITY_TYPES = new Set<ExploreItem["type"]>(["freelancers", "teams", "services"]);
+const TALENT_TYPES = new Set<ExploreItem["type"]>(["freelancers", "teams", "services"]);
 const STANDING_TYPES = new Set<ExploreItem["type"]>([
 	"freelancers",
 	"teams",
@@ -2249,8 +2242,7 @@ const STANDING_TYPES = new Set<ExploreItem["type"]>([
 
 /**
  * Score every item (`./ranking.ts`) from its own reviews and its owner's directory row: the seller's
- * workload against their cap, delivery efficiency, Standing rung and multiplier, tenure, and active
- * discovery-rank penalty. A project speaks with its CLIENT's reviews and carries the worse of its poster's and its
+ * delivery efficiency, Standing rung and multiplier, tenure, and active discovery-rank penalty. A project speaks with its CLIENT's reviews and carries the worse of its poster's and its
  * client business's penalty, and a warned client's opening loses `client_trust` (Decision #486 (C)) —
  * "their project posts are de-ranked" (§Reputation & Discovery 3).
  */
@@ -2296,8 +2288,8 @@ function scoreCatalog(
 					: track === "client"
 					? item.rating?.asClient
 					: item.rating?.asHelper,
-				utilisation: AVAILABILITY_TYPES.has(item.type) && owner ? utilisationOf(owner) : undefined,
-				efficiency: AVAILABILITY_TYPES.has(item.type) && owner ? efficiencyOf(owner) : undefined,
+				talent: TALENT_TYPES.has(item.type) && owner !== undefined,
+				efficiency: TALENT_TYPES.has(item.type) && owner ? efficiencyOf(owner) : undefined,
 				standingLevel: seller ? owner?.standing_level ?? undefined : undefined,
 				standingWeightBp: seller ? owner?.discovery_weight_bp ?? undefined : undefined,
 				penalty: Math.max(penaltyOf(owner), item.type === "projects" ? penaltyOf(client) : 0),

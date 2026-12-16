@@ -1,10 +1,9 @@
-import type { WorkloadCapacity } from "@projective/types/projects";
+import type { DevClaimPause } from "@web/utils/dev-seam.ts";
 import { type LegalAcceptanceRequired, readLegalAcceptanceRequired } from "@projective/types/legal";
 import { readPayoutGateDetails } from "@projective/types/finance";
 import type { BoardCard, BoardStageRef } from "../types/projects-types.ts";
 import type { ProjectsResult } from "../types/results.ts";
 import { viewerCanClaim } from "./board-model.ts";
-import { claimCapacityLine } from "./workload-copy.ts";
 
 /**
  * ticket-claim — the ONE rule for offering Claim on a ticket and reading what the claim door
@@ -46,40 +45,62 @@ export function providerSeatIds(
 }
 // #endregion
 
+// #region The overdue pause
+/** What stands where Claim would be while the viewer's overdue work on the stage pauses their claims. */
+export const CLAIM_PAUSED_LINE =
+	"You have overdue work on this stage. Send it, then you can claim more here.";
+
+/** The same fact in the few words a board card has room for. */
+export const CLAIM_PAUSED_SHORT = "Claiming paused";
+
+/**
+ * The stages with the Dev Context Switcher's `claimPause` laid over them: `on` pauses claiming on
+ * every one, `off` on none. Under `auto` the list itself comes back, so a computed that reads it does
+ * not churn.
+ */
+export function withClaimPause(
+	stages: BoardStageRef[],
+	override: DevClaimPause | undefined,
+): BoardStageRef[] {
+	if (!override || override === "auto") return stages;
+	return stages.map((stage) => ({ ...stage, claimPaused: override === "on" }));
+}
+// #endregion
+
 // #region The offer
 /** Everything {@link claimOfferOf} reads besides the card. */
 export interface ClaimOfferContext extends ClaimSeatView {
-	/** The board's stages, with any forced opening already laid over them (PM-D7b). */
+	/** The board's stages, with any simulated opening or pause already laid over them. */
 	stages: readonly BoardStageRef[];
 	/** {@link providerSeatIds}. */
 	seatedStageIds: readonly string[];
-	/** The viewer's own load (`effectiveWorkload`), or `null` before it is read. */
-	workload: WorkloadCapacity | null;
-}
-
-/** Whether Claim is offered, and what it would do to the viewer's own load. */
-export interface ClaimOffer {
-	offered: boolean;
-	load: ReturnType<typeof claimCapacityLine>;
 }
 
 /**
- * Whether Claim is offered on a card, and what it would do to the viewer's own load: the open rule
- * ({@link viewerCanClaim}), withdrawn by the server's `claimable` flag (O·WP6) unless the load line
- * explains the refusal beside it (PROJECTS ST4, #550). `claim_ticket` answers the claim itself.
+ * What a ticket offers its viewer: `open` draws Claim (Accept on one pinned to them); `paused` draws
+ * {@link CLAIM_PAUSED_LINE} in its place; `none` draws neither.
+ */
+export type ClaimOffer = "open" | "paused" | "none";
+
+/**
+ * The one answer to "may this viewer claim this ticket?" ({@link viewerCanClaim}), and whether overdue,
+ * unsent work of theirs on its stage is why not (`BoardStageRef.claimPaused`, Decision #769). Only that
+ * stage pauses, and never a ticket the client pinned to them. The server's `claimable` flag already
+ * leaves a paused stage's tickets out, so on one it is not asked: the rest of the rule says whether
+ * Claim would have stood there. `claim_ticket` answers the claim itself.
  */
 export function claimOfferOf(card: BoardCard, ctx: ClaimOfferContext): ClaimOffer {
-	const load = ctx.isClient ? null : claimCapacityLine(
-		ctx.workload,
-		card.workload,
-		card.stageId,
-		ctx.stages.find((s) => s.id === card.stageId)?.maxConcurrentIntensity ?? null,
+	const stage = ctx.stages.find((s) => s.id === card.stageId);
+	const paused = stage?.claimPaused === true && card.pinnedToViewer !== true && !card.disputed;
+	const open = viewerCanClaim(
+		card,
+		ctx.stages,
+		ctx.seatedStageIds,
+		ctx.isClient,
+		ctx.simulated || paused,
 	);
-	const offered = viewerCanClaim(card, ctx.stages, ctx.seatedStageIds, ctx.isClient, {
-		simulated: ctx.simulated,
-		overCap: load?.verdict.allowed === false,
-	});
-	return { offered, load };
+	if (!open) return "none";
+	return paused ? "paused" : "open";
 }
 // #endregion
 

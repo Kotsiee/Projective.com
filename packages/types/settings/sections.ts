@@ -168,13 +168,11 @@ export const ProfileSectionSchema = z.object({
 	settings: ProfileSettingsSchema.nullable(),
 	/**
 	 * The person's status (Decision #701) for the Status block: their own document, and the working
-	 * hours and held load Auto reads. Absent or `null` when the read could not be made; the block then
+	 * hours Auto reads. Absent or `null` when the read could not be made; the block then
 	 * starts from Auto, shown, and still writes.
 	 */
 	presence: PresenceDocumentSchema.nullable().optional(),
 	presenceHours: ProfileHoursSchema.nullable().optional(),
-	presenceLoad: z.object({ current: z.number().min(0), cap: z.number().min(0) }).nullable()
-		.optional(),
 });
 
 /** Workspaces read their rosters on the client through the existing workspace routes. */

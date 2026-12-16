@@ -578,15 +578,13 @@ test("estimatedSpendFor is the cheapest structured floor and its unit", () => {
 		service({
 			id: "b",
 			serviceType: "Pipeline",
-			ticketPrice: 200,
-			tieredIntensity: true,
-			priceMinor: 20_000,
+			ticketPrice: 150,
+			priceMinor: 15_000,
 			currency: "USD",
 		}),
 		service({ id: "c", serviceType: "Session", sessionPrice: 180, currency: "USD" }),
 	]);
-	// The pipeline's floor is the Low price, 0.75× its ticket: $150 and its $5.25 service fee, the
-	// cheapest start.
+	// The pipeline's ticket, $150 and its $5.25 service fee, is the cheapest start.
 	assertEquals(spend, { amount: { minor: 15_525, currency: "USD" }, unit: "ticket" });
 });
 

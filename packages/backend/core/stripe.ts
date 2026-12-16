@@ -174,8 +174,8 @@ export function isPaymentsLive(): boolean {
  * a verification script can point the SAME request builders at `stripe-mock` through `overrides`
  * (`host`/`port`/`protocol`) without widening the environment contract.
  *
- * The fetch-based HTTP client is required under Deno and on Deno Deploy / Edge Functions; the Node
- * `http` client the SDK defaults to is not what this runtime should be exercising.
+ * The client is the SDK's fetch-based one, so a request to Stripe goes out through the same `fetch` as
+ * every other outbound call, not the `node:http` client the SDK defaults to.
  */
 export function createStripeClient(
 	secretKey: string,

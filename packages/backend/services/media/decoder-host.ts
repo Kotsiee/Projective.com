@@ -3,36 +3,23 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 /**
- * decoder-host — the decoder's side of the sandbox `decoder-sandbox.ts` starts: it receives one
- * message per job and answers it, as a Deno Worker or as a Node child process.
+ * decoder-host — the decoder's side of the sandbox `decoder-sandbox.ts` starts: a forked Node child
+ * that receives one message per job over its IPC channel and answers it.
  *
- * In a Deno Worker it listens on the Worker scope and transfers the buffers its answer names. In a
- * Node child it listens on the IPC channel, and first proves its own sandbox: it exits, before it
- * reads any message, unless Node's permission model is on and refuses it writes, child processes,
- * worker threads and the app root ({@link sandboxBreach}). A server running under `--permission`
- * hands its own grants to a forked child through `NODE_OPTIONS`, so the child checks rather than
- * trusts its flags. From Node 25 it also checks that the network is refused; on an older Node the
- * pool never starts it (`decoderSandboxProblem`).
+ * It first proves its own sandbox: it exits, before it reads any message, unless Node's permission
+ * model is on and refuses it writes, child processes, worker threads and the app root
+ * ({@link sandboxBreach}). A server running under `--permission` hands its own grants to a forked child
+ * through `NODE_OPTIONS`, so the child checks rather than trusts its flags. From Node 25 it also checks
+ * that the network is refused; on an older Node the pool never starts it (`decoderSandboxProblem`).
  *
- * Inside the Node child, `fetch` reads `file:` URLs from disk ({@link installFileFetch}). The codecs
- * fetch their own WASM beside their modules, which Deno's `fetch` serves and Node's does not.
+ * Inside the child, `fetch` reads `file:` URLs from disk ({@link installFileFetch}): the codecs fetch
+ * their own WASM beside their modules, and Node's `fetch` does not serve a file.
  */
 
 // #region Types
 
-/** What answering one message produced: the reply, and the buffers a Worker may take ownership of. */
-export interface DecoderAnswer {
-	reply: unknown;
-	transfer?: ArrayBuffer[];
-}
-
-/** Answers one message. Expected failures are part of the reply; a throw is a crash. */
-export type DecoderHandler = (message: unknown) => Promise<DecoderAnswer>;
-
-interface WorkerScope {
-	onmessage: ((event: MessageEvent) => void) | null;
-	postMessage(message: unknown, options?: { transfer?: Transferable[] }): void;
-}
+/** Answers one message with its reply. Expected failures are part of the reply; a throw is a crash. */
+export type DecoderHandler = (message: unknown) => Promise<object>;
 
 interface PermissionApi {
 	has(scope: string, reference?: string): boolean;
@@ -46,14 +33,10 @@ interface PermissionApi {
 const NODE_NET_PERMISSION_MAJOR = 25;
 
 /**
- * Serve `handler` as this decoder's message loop. Under Deno this module runs in a Worker; under
- * Node it runs in a forked child, and exits with code 78 when its sandbox is not what the pool asked for.
+ * Serve `handler` as this decoder's message loop. Exits with code 78 when the child's sandbox is not
+ * what the pool asked for.
  */
 export function serveDecoder(handler: DecoderHandler): void {
-	if (typeof process.versions.deno === "string") {
-		serveInWorker(handler);
-		return;
-	}
 	const breach = sandboxBreach();
 	if (breach) {
 		console.error(`[media] the decoder refused to start: ${breach}`);
@@ -61,22 +44,13 @@ export function serveDecoder(handler: DecoderHandler): void {
 	}
 	installFileFetch();
 	process.on("message", async (message: unknown) => {
-		const { reply } = await handler(message);
-		process.send?.(reply as object);
+		process.send?.(await handler(message));
 	});
 	process.on("disconnect", () => process.exit(0));
 }
 
-function serveInWorker(handler: DecoderHandler): void {
-	const scope = globalThis as unknown as WorkerScope;
-	scope.onmessage = async (event) => {
-		const { reply, transfer } = await handler(event.data);
-		scope.postMessage(reply, transfer ? { transfer } : undefined);
-	};
-}
-
 /**
- * What is wrong with this Node child's sandbox, or `null` when it is the one the pool asked for:
+ * What is wrong with this child's sandbox, or `null` when it is the one the pool asked for:
  * the permission model on, with no write, child-process or worker grant, no read of the app root,
  * and (from Node 25) no network.
  */
@@ -92,9 +66,9 @@ export function sandboxBreach(): string | null {
 }
 
 /**
- * Make `fetch` read `file:` URLs from disk, as Deno's does, so the codecs load their WASM unchanged.
- * Every other URL goes to Node's own `fetch`, where the permission model refuses it. The Node test
- * lane installs the same fetch (`vitest.setup.ts`).
+ * Make `fetch` read `file:` URLs from disk, so the codecs load their WASM unchanged. Every other URL
+ * goes to Node's own `fetch`, where the permission model refuses it. The test setup installs the same
+ * fetch (`vitest.setup.ts`).
  */
 export function installFileFetch(): void {
 	const networkFetch = globalThis.fetch;

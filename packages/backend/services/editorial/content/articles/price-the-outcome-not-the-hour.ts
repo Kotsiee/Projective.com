@@ -12,7 +12,7 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-01T08:00:00Z",
-	updatedAt: "2026-12-15T08:00:00Z",
+	updatedAt: "2026-12-16T08:00:00Z",
 	sections: [
 		{
 			id: "why-there-is-no-hourly-rate",
@@ -26,7 +26,7 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"So a Projective freelancer profile carries skills, not a rate, and the platform never charges for how much work someone can hold at once. Capacity is protected by workload caps measured on the tickets a person holds, not by a meter on their time.",
+						"So a Projective freelancer profile carries skills, not a rate. There is no meter on anyone's time, no cap on how much work they take and no charge for taking more. What a client can ask about is the date: say when you need the work, and search looks at when each seller could deliver it.",
 				},
 			],
 		},

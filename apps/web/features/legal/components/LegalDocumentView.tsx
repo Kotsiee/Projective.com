@@ -22,7 +22,7 @@ import { LegalDraftNotice } from "./LegalDraftNotice.tsx";
 // #region Islands
 /**
  * The interactive parts a legal document mounts, injected so this composite imports no island (an
- * island imports CSS, which `deno test` cannot load): the editorial pair plus the version controls.
+ * island imports CSS, which a unit test leaves out): the editorial pair plus the version controls.
  */
 export interface LegalIslands extends DocumentIslands {
 	VersionControls: ComponentType<LegalVersionControlsProps>;

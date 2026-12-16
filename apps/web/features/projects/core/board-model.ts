@@ -58,8 +58,6 @@ export function statusLabel(status: TicketStatus): string {
 			return "Completed";
 		case "cancelled":
 			return "Cancelled";
-		case "reported_hidden":
-			return "Frozen";
 	}
 }
 
@@ -77,8 +75,6 @@ export function statusTone(status: TicketStatus): string {
 			return "success";
 		case "cancelled":
 			return "muted";
-		case "reported_hidden":
-			return "warning";
 		default:
 			return "neutral";
 	}
@@ -135,21 +131,13 @@ export function classifyMove(
 // #endregion
 
 // #region Claim
-/** What the server said about a claim, as {@link viewerCanClaim} reads it. */
-export interface ClaimServerView {
-	/** The Dev Context Switcher's persona preview: the server's flags speak for the real viewer, not it. */
-	simulated?: boolean;
-	/** The viewer's own gauge puts this ticket past a cap (PROJECTS ST4, `claimCapacityLine`). */
-	overCap?: boolean;
-}
-
 /**
  * Whether this viewer is offered Claim on a card: a provider seat, onboarded to the card's stage, on a
  * ticket {@link isSelfClaimable} says is open — and the server's `claimable` flag (O·WP6,
  * `projects.get_claimable_ticket_ids`) has not withdrawn it. The flag only ever withdraws the offer,
  * so a card spread optimistically never keeps a stale one: `false` is the door's refusal (the seat,
- * the routing, a dispute, a cap), and Claim stays only where the viewer's own gauge explains it, beside
- * check_ticket_capacity's sentence (#550). Absent, or under persona preview, the open rule answers.
+ * the routing, a dispute, overdue work). Absent, or with `ignoreServer` (the Dev Context Switcher's
+ * persona preview, where the flag speaks for the real viewer), the open rule answers.
  * `claim_ticket` asks everything again, and payout readiness and the hold besides.
  */
 export function viewerCanClaim(
@@ -157,14 +145,11 @@ export function viewerCanClaim(
 	stages: readonly BoardStageRef[],
 	seatedStageIds: readonly string[],
 	isClient: boolean,
-	server: ClaimServerView = {},
+	ignoreServer = false,
 ): boolean {
-	if (isClient || card.frozen || !card.stageId || !seatedStageIds.includes(card.stageId)) {
-		return false;
-	}
+	if (isClient || !card.stageId || !seatedStageIds.includes(card.stageId)) return false;
 	if (!isSelfClaimable(card, stages.find((s) => s.id === card.stageId))) return false;
-	if (!server.simulated && card.claimable === false) return server.overCap === true;
-	return true;
+	return ignoreServer || card.claimable !== false;
 }
 
 /**

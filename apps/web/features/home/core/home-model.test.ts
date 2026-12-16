@@ -23,7 +23,7 @@ import type { AccountSetup } from "@projective/types/user";
 import type { CatalogueDigest, ListingSummary } from "@projective/types/catalogue";
 import type { ProfileReach } from "@projective/types/profile";
 import type { ProjectItem } from "@projective/types/explore";
-import type { ProjectSummary, SentApplication, WorkloadCapacity } from "@projective/types/projects";
+import type { ProjectSummary, SentApplication } from "@projective/types/projects";
 import type { CalendarEvent, SchedulePage } from "@projective/types/scheduling";
 import {
 	type SetupStep,
@@ -63,6 +63,7 @@ import {
 	principalRows,
 	proposalsView,
 	reachOf,
+	reliabilityOf,
 	revenueMixOf,
 	rewardsOf,
 	roomPath,
@@ -73,6 +74,7 @@ import {
 	teamsOf,
 	upcomingItems,
 	walletSummary,
+	workInHandOf,
 	workspaceAttention,
 } from "./home-model.ts";
 import { test } from "@projective/testing";
@@ -790,11 +792,32 @@ test("a minimal overview view model satisfies the SSOT schema", () => {
 // #endregion
 
 // #region The Overview's grid (Decision #676)
-test("the seller's pulse: escrow held, clearing, available and held workload, in cents", () => {
+/** A wallet whose Standing carries when the work in hand should be finished. */
+function holding(busyUntil: string | null): WalletOverview {
+	return overview({
+		standing: { busyUntil } as unknown as NonNullable<WalletOverview["standing"]>,
+	});
+}
+
+test("work in hand: a person's, dated while it is ahead and none once it has passed", () => {
+	const ahead = "2026-12-20T09:00:00.000Z";
+	assertEquals(workInHandOf({ kind: "personal" }, holding(ahead), NOW), { until: ahead });
+	assertEquals(workInHandOf({ kind: "personal" }, holding(null), NOW), { until: null });
+	assertEquals(
+		workInHandOf({ kind: "personal" }, holding("2026-11-30T11:59:00.000Z"), NOW),
+		{ until: null },
+		"a date already past is nothing in hand",
+	);
+	assertEquals(workInHandOf({ kind: "personal" }, holding("soon"), NOW), { until: null });
+	assertEquals(workInHandOf({ kind: "team" }, holding(ahead), NOW), null, "members hold their own");
+	assertEquals(workInHandOf({ kind: "personal" }, overview({}), NOW), null, "no read, no figure");
+});
+
+test("the seller's pulse: escrow held, clearing and available in cents, and the work in hand", () => {
 	const pulse = homePulse({
 		home: { kind: "personal", persona: "freelancer" },
-		overview: overview({}),
-		workload: { current: 3.5, cap: 10 } as unknown as WorkloadCapacity,
+		overview: holding("2026-12-20T09:00:00.000Z"),
+		now: NOW,
 		detail: null,
 		activeEngagements: null,
 	});
@@ -804,23 +827,23 @@ test("the seller's pulse: escrow held, clearing, available and held workload, in
 		inEscrowCents: 5000,
 		clearing7dCents: 2000,
 		availableCents: 12345,
-		workload: { currentWi: 3.5, maxWi: 10 },
+		workInHand: { until: "2026-12-20T09:00:00.000Z" },
 	});
 	const unread = homePulse({
 		home: { kind: "personal", persona: "freelancer" },
 		overview: overview({}),
-		workload: null,
+		now: NOW,
 		detail: null,
 		activeEngagements: null,
 	});
-	assertEquals(unread.side === "seller" ? unread.workload : "buyer", null, "no read, no figure");
+	assertEquals(unread.side === "seller" ? unread.workInHand : "buyer", null, "no read, no figure");
 });
 
 test("a buyer's pulse is the buyer analytics' figures, engagements passed through", () => {
 	const pulse = homePulse({
 		home: { kind: "personal", persona: "client" },
 		overview: overview({}),
-		workload: null,
+		now: NOW,
 		detail: null,
 		activeEngagements: 2,
 	});
@@ -1000,6 +1023,36 @@ test("teams: owned first, then the busiest; archived teams and businesses left o
 	assertEquals(view.createHref, "/teams/new");
 });
 
+test("the header's Reliability Index: the wallet's own breakdown, terms that weigh nothing left out", () => {
+	assertEquals(reliabilityOf(overview({})), null, "a buyer carries none");
+	const standing = {
+		score: 68.4,
+		label: "Established",
+		stagesCompleted: 9,
+		components: [
+			{ key: "on_time", label: "On-time delivery", scored: 73.1, weight: 35, baseline: false },
+			{ key: "velocity", label: "Velocity", scored: 100, weight: 0, baseline: false },
+		],
+		penaltyPoints: 12,
+		next: { level: 3, label: "Trusted" },
+		scoreToNext: 1.6,
+		stagesToNext: 11,
+	} as unknown as NonNullable<WalletOverview["standing"]>;
+	assertEquals(reliabilityOf(overview({ standing })), {
+		score: 68.4,
+		label: "Established",
+		stagesCompleted: 9,
+		terms: [
+			{ key: "on_time", label: "On-time delivery", score: 73.1, weight: 35, baseline: false },
+		],
+		penaltyPoints: 12,
+		nextLabel: "Trusted",
+		scoreToNext: 1.6,
+		stagesToNext: 11,
+	});
+	assertEquals(reliabilityOf(overview({ standing: { ...standing, next: null } }))?.nextLabel, null);
+});
+
 test("Standing: what each rung earns in level order, and what the seller pays apart from it", () => {
 	const standing = {
 		level: 2,
@@ -1044,7 +1097,7 @@ test("Standing: what each rung earns in level order, and what the seller pays ap
 
 // #region Identity
 /** The person's setup read: hours every day, 9:00 to 17:30 London; noon (NOW) is inside them. */
-function setupWith(workload: { current: number; cap: number } | null): AccountSetup {
+function setupWith(): AccountSetup {
 	return {
 		handle: "maris",
 		seller: true,
@@ -1059,30 +1112,21 @@ function setupWith(workload: { current: number; cap: number } | null): AccountSe
 			})),
 		},
 		standing: { level: 2, label: "Established" },
-		workload,
 	};
 }
 
-test("identity: availability is derived from the hours and the held load, and links to the hours", () => {
-	const at = (workload: { current: number; cap: number } | null, home = PERSONAL_HOME) =>
-		personIdentity({
-			home,
-			context: CONTEXT,
-			user: null,
-			setup: setupWith(workload),
-			now: NOW,
-			workload,
-		});
-	const free = at({ current: 2.4, cap: 10 });
+test("identity: availability is derived from the hours alone, and links to them", () => {
+	const at = (now: number, home = PERSONAL_HOME) =>
+		personIdentity({ home, context: CONTEXT, user: null, setup: setupWith(), now });
+	const free = at(NOW);
 	assertEquals(free.availabilityStatus, "available");
 	assert(free.availabilityLabel?.startsWith("Available, until"), free.availabilityLabel ?? "");
 	assertEquals(free.availabilityHref, "/@maris#availability", "changed where it is derived from");
 
-	const full = at({ current: 10, cap: 10 });
-	assertEquals(full.availabilityStatus, "busy", "at the soft cap inside hours (#680 (B))");
-	assert(full.availabilityLabel?.startsWith("Busy"), full.availabilityLabel ?? "");
+	const evening = at(Date.parse("2026-11-30T22:00:00.000Z"));
+	assertEquals(evening.availabilityStatus, "not_working", "outside the hours");
 
-	const minor = at(null, resolveHomeContext({ ...CONTEXT, restricted: true }));
+	const minor = at(NOW, resolveHomeContext({ ...CONTEXT, restricted: true }));
 	assertEquals(minor.availabilityStatus, null, "a 13–17 account publishes no hours");
 	assertEquals(minor.availabilityHref, null);
 });
@@ -1353,9 +1397,10 @@ test("the seller bento fails per tile, and a team home has no reach", () => {
 		conversion: { inquiries: 2, converted: 1, complete: true },
 	};
 	const analytics = sellerAnalytics({
+		home: { kind: "personal" },
 		overview: overview({}),
 		activity: null,
-		workload: null,
+		now: NOW,
 		bento: base,
 	});
 	assert(
@@ -1384,7 +1429,12 @@ test("the seller bento fails per tile, and a team home has no reach", () => {
 	assertEquals(idle.keywords, null);
 	assertEquals(idle.reach?.ok && idle.reach.data.listings, null);
 
-	const before = sellerAnalytics({ overview: overview({}), activity: null, workload: null });
+	const before = sellerAnalytics({
+		home: { kind: "personal" },
+		overview: overview({}),
+		activity: null,
+		now: NOW,
+	});
 	assert(!("flow" in before) && !("reach" in before), "no bento without its reads");
 });
 

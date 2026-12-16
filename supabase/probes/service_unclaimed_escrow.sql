@@ -28,7 +28,7 @@
 -- FBP DB16): it leaves each currency's imbalance where the last fixture credit left it.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes service_unclaimed_escrow
+--   npm run test:probes service_unclaimed_escrow
 -- A clean run prints only PASS.
 -- =============================================================================================
 

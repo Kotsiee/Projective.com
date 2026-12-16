@@ -38,7 +38,6 @@ import {
 	cashFlowSource,
 	type DeckTile,
 	flowIsEmpty,
-	formatWi,
 	overviewRegions,
 	resetLabel,
 	telemetryDeck,
@@ -95,7 +94,7 @@ const member = (id: string) => ({
 	overrides: { granted: [], revoked: [] },
 	joinedAt: "2026-09-01T00:00:00Z",
 	title: null,
-	workload: 0,
+	tickets: 0,
 	availability: "available" as const,
 });
 
@@ -142,8 +141,8 @@ function teamDetail(
 const OWNER = presetCapabilities("owner", "team");
 const PLAIN: WorkspaceCapability[] = ["view_analytics"];
 
-/** A member carrying live W_i against their own cap. */
-const loaded = (id: string, wi: number, wiCap: number) => ({ ...member(id), wi, wiCap });
+/** A member with this many tickets in hand. */
+const holding = (id: string, tickets: number) => ({ ...member(id), tickets });
 
 /** A team's payout block — what the read sends a `manage_finances` holder. */
 const PAYOUT = {
@@ -198,8 +197,7 @@ const engagement = (projectSlug: string, stageSlug: string) => ({
 	assignmentStatus: "accepted",
 	projectStatus: "active",
 	assignees: [],
-	stageWi: 0,
-	stageCap: null,
+	tickets: 0,
 });
 
 /** Whether any tile in the deck draws an amount — headline or fact. */
@@ -384,7 +382,7 @@ test("plain member: no money tile and no money — the read answered none", () =
 		},
 	});
 	const model = overviewModel(detail, { dismissed: false });
-	assertEquals(model.deck.map((t) => t.key), ["workload", "members"]);
+	assertEquals(model.deck.map((t) => t.key), ["tickets", "members"]);
 	assertEquals(hasMoney(model.deck), false);
 	assertStrictEquals(model.cashFlow, null);
 });
@@ -853,7 +851,7 @@ const SAM_INVITE = {
 	expiresAt: null,
 };
 
-test("deck: a finance holder's team — vault, workload, proposals, members, money first", () => {
+test("deck: a finance holder's team — vault, tickets, proposals, members, money first", () => {
 	const detail = teamDetail(OWNER, {
 		payout: PAYOUT,
 		allowance: ALLOWANCE,
@@ -868,7 +866,7 @@ test("deck: a finance holder's team — vault, workload, proposals, members, mon
 	const deck = overviewModel(detail, { dismissed: false }).deck;
 	assertEquals(deck.map((t) => [t.key, t.label]), [
 		["vault", "Vault"],
-		["workload", "Workload"],
+		["tickets", "Tickets"],
 		["proposals", "Proposals"],
 		["members", "Members"],
 	]);
@@ -890,39 +888,29 @@ test("deck: a finance holder's team — vault, workload, proposals, members, mon
 	assertEquals(filledControls(overviewModel(detail, { dismissed: false })), 1);
 });
 
-test("deck: workload is the members' summed W_i against the sum of their OWN caps", () => {
+test("deck: tickets are the active members' tickets in hand, added up as a plain count", () => {
 	const detail = teamDetail(PLAIN, {
-		members: [loaded("m-1", 3, 10), loaded("m-2", 4.5, 8), {
-			...loaded("m-3", 9, 9),
-			state: "left",
-		}],
+		members: [holding("m-1", 3), holding("m-2", 4), { ...holding("m-3", 9), state: "left" }],
 		engagements: [
 			engagement("prj-a", "stg-a1"),
 			engagement("prj-a", "stg-a2"),
 			engagement("prj-b", "stg-b1"),
 		],
 	});
-	const workload = telemetryDeck(detail, null).find((t) => t.key === "workload")!;
-	// A member who left carries no load and no cap.
-	assertEquals(workload.figure, { type: "text", text: "7.5" });
-	assertEquals(workload.unit, "of 18 combined cap");
-	assertEquals(workload.gauge, {
-		percent: 42,
-		full: false,
-		label: "Workload: 7.5 of 18 Wi combined cap",
-	});
-	assertEquals(workload.facts.map((f) => f.text), ["3 live engagements", "2 projects"]);
-	// A member at their own cap is counted; the gauge clamps, the words do not.
-	const over = telemetryDeck(
-		teamDetail(PLAIN, { members: [loaded("m-1", 12, 10), loaded("m-2", 0, 10)] }),
+	const tickets = telemetryDeck(detail, null).find((t) => t.key === "tickets")!;
+	// A member who left holds nothing here.
+	assertEquals(tickets.figure, { type: "text", text: "7" });
+	assertEquals(tickets.unit, "in hand");
+	assertEquals(tickets.facts.map((f) => f.text), ["3 live engagements", "2 projects"]);
+	// However many one person holds, the tile only counts.
+	const many = telemetryDeck(
+		teamDetail(PLAIN, { members: [holding("m-1", 40), holding("m-2", 0)] }),
 		null,
-	).find((t) => t.key === "workload")!;
-	assertEquals([over.gauge?.percent, over.gauge?.full], [60, false]);
-	assertEquals(over.facts.map((f) => f.text), ["0 live engagements", "1 member at their cap"]);
-	const full = telemetryDeck(teamDetail(PLAIN, { members: [loaded("m-1", 11, 10)] }), null)[0];
-	assertEquals([full.key, full.gauge?.percent, full.gauge?.full], ["workload", 100, true]);
-	// A business has no W_i tile.
-	assert(!telemetryDeck(bizDetail(BIZ_OWNER), null).some((t) => t.key === "workload"));
+	).find((t) => t.key === "tickets")!;
+	assertEquals(many.figure, { type: "text", text: "40" });
+	assertEquals(many.facts.map((f) => f.text), ["0 live engagements"]);
+	// A business does no tickets, so it has no such tile.
+	assert(!telemetryDeck(bizDetail(BIZ_OWNER), null).some((t) => t.key === "tickets"));
 });
 
 test("deck: standing is the earned rung — only once the ladder applies, never a business's", () => {
@@ -1039,15 +1027,6 @@ test("deck: a business folds its money tiles in per currency, for Finance viewer
 	));
 });
 
-test("formatWi: one decimal at most, whole numbers bare", () => {
-	assertEquals([formatWi(0), formatWi(2), formatWi(2.25), formatWi(7.04), formatWi(-1)], [
-		"0",
-		"2",
-		"2.3",
-		"7",
-		"0",
-	]);
-});
 // #endregion
 
 // #region Needs attention (Decision #306)
@@ -1312,8 +1291,7 @@ test("metrics: a team's live projects are its distinct engaged projects", () => 
 		assignmentStatus: "accepted",
 		projectStatus: "active",
 		assignees: [],
-		stageWi: 0,
-		stageCap: null,
+		tickets: 0,
 	});
 	const detail = teamDetail(OWNER, {
 		engagements: [
@@ -1336,8 +1314,7 @@ test("projects: the first three live engagements, by slug, with their project's 
 		assignmentStatus: "accepted",
 		projectStatus: status,
 		assignees: [],
-		stageWi: 0,
-		stageCap: null,
+		tickets: 0,
 	});
 	const detail = teamDetail(OWNER, {
 		engagements: [engagement(1, "on_hold"), engagement(2), engagement(3), engagement(4)],

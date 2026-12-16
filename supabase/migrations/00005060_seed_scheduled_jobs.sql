@@ -581,20 +581,6 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
--- #region [projects] Workload-report expiry (OPS3, Decision #519)
--- Ruling Q0.3 (#338) left this job unregistered because the sweep penalised a client for a ticket
--- they had settled while its report was open. It is safe to run now: it locks each ticket before its
--- report (SKIP LOCKED), re-checks the report on the locked row, and closes a report whose ticket was
--- settled `acknowledged`, penalising nobody. Every 15 minutes, on minutes no other job runs every hour
--- (the 04:36 and 09:21 dailies share two of them). It idles until PM-WP5a makes reports fileable;
--- PM-WP5a also adds the trigger that closes a report when its ticket is settled.
-INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
-    ('projects-resolve-workload-reports', 'sql', '6,21,36,51 * * * *',
-        'SELECT projects.fn_resolve_expired_workload_reports();', NULL, NULL,
-        'Workload-report expiry: each open report past its window closes; the suspended work resumes and the client is penalised at client_no_adjust_penalty, unless the ticket was settled meanwhile, when the report closes acknowledged and nobody is penalised.')
-ON CONFLICT (name) DO NOTHING;
--- #endregion
-
 -- #region [org] The Standing sweep (PM-WP5b, Decision #609)
 -- A settled ticket or a completed stage only marks its providers in org.standing_refresh_queue (no money
 -- door runs Standing math, Decision #489); this refreshes them: their delivery inputs, any settled CREATE
@@ -603,7 +589,12 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('org-refresh-standing', 'sql', '12,27,42,57 * * * *',
         'SELECT org.fn_refresh_marked_standing(200);', NULL, NULL,
-        'Standing sweep: for each provider a settled ticket or a completed stage marked, refreshes the delivery inputs (on time, estimate accuracy, load resilience and the rest), records settled CREATE mastery and recomputes the score, the rung and the reliability_efficiency composite.')
+        'Standing sweep: for each provider a settled ticket or a completed stage marked, refreshes the delivery inputs (on time, estimate accuracy, load resilience and the rest), records settled CREATE mastery and recomputes the score, the rung and the reliability_efficiency composite.'),
+    -- Daily at 00:09 UTC, just after a due day ends and before the :12 sweep: only the five-minute
+    -- comms-escalate-unread shares the minute.
+    ('org-mark-overdue-standing', 'sql', '9 0 * * *',
+        'SELECT org.fn_mark_overdue_standing();', NULL, NULL,
+        'Marks every provider holding work past its due day for the Standing sweep (Decision #767), since work still unsent counts as later each day and no write to the ticket says so.')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
@@ -639,5 +630,28 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
     ('discovery-readiness-sweep', 'sql', '41 3 * * *',
         'SELECT search.fn_sweep_discovery_readiness();', NULL, NULL,
         'Recomputes every freelancer''s and team''s Discovery Score (search.discovery_readiness) and its day''s history row (search.discovery_score_history): the response-time, repeat-buyer and listing facts move without a write, history past 35 days is pruned, and a subject that stopped selling loses its rows.')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
+-- #region [marketplace, finance] Promotions (Decision #770)
+-- Every minute of the day already has a job that runs each few minutes, so these take the minutes with the
+-- fewest: :21 and :51 each hour; 00:28, after the UTC day it totals has ended; Monday 00:58, after the night's
+-- rollup; and 03:11, between the night's scan and the 03:50 conservation check, which then sees the charges.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('promotions-admit', 'sql', '21 * * * *',
+        'SELECT marketplace.fn_admit_promotions();', NULL, NULL,
+        'Starts queued promotions, oldest first, in the niches whose traffic has room for them.'),
+    ('promotions-scan', 'sql', '51 * * * *',
+        'SELECT marketplace.fn_scan_promotions();', NULL, NULL,
+        'Promotion guard: pauses a flight with an abnormal click rate and credits its uncharged clicks, resumes it after promo_review_hours, and pauses a paid flight whose budget a recovery took.'),
+    ('promotions-roll-up', 'sql', '28 0 * * *',
+        'SELECT marketplace.fn_roll_up_promotions();', NULL, NULL,
+        'Stops promotions of listings no longer published, totals the last four days into marketplace.promotion_daily, and sweeps view rows past promo_view_retention_days and expired mutes.'),
+    ('promotions-rate-card', 'sql', '58 0 * * 1',
+        'SELECT marketplace.fn_set_promotion_rates();', NULL, NULL,
+        'Sets each paid niche''s posted price per click for the week, from the budgets still open and the clicks it delivers.'),
+    ('finance-promotion-settle', 'sql', '11 3 * * *',
+        'SELECT finance.fn_settle_promotions();', NULL, NULL,
+        'Charges paid promotions'' clicks once they are past promo_fraud_hold_hours, and gives back what a finished promotion did not spend.')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion

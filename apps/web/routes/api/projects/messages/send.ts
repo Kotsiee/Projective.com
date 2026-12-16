@@ -15,7 +15,7 @@ import { MessagingBackendService } from "@server/services/messaging/MessagingBac
  * **No bytes pass through here.** Attachments arrive as `files.items` ids, already uploaded through
  * the files handshake (`/api/files/upload-init` → a direct PUT at the signed URL →
  * `/api/files/upload-complete`), which is the reason that handshake exists: a 500 MB attachment
- * streamed through a Deno handler occupies a request worker for minutes and buys nothing. A
+ * streamed through a route handler occupies a request worker for minutes and buys nothing. A
  * library-picked attachment and a just-uploaded one are therefore the same thing on this wire, which
  * is what keeps the picker and the drop zone on one code path.
  *

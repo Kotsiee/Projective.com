@@ -18,8 +18,7 @@ import type { HashRequest, HashResponse } from "./fingerprint.ts";
  * that module reaches `@projective/*`.
  *
  * `self` is typed through a minimal structural cast rather than `DedicatedWorkerGlobalScope`, which
- * only exists under an explicitly-referenced `deno.worker` lib — the cast keeps a plain `deno check`
- * of the whole app working without changing the lib for every other module.
+ * only the `webworker` lib declares, and that lib clashes with the `dom` one every other module uses.
  */
 
 // #region Worker scope

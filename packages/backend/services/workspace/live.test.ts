@@ -923,7 +923,7 @@ test("trendOf: earnings for a team, spend for a business, empty when nothing mov
 
 /** A raw `org.get_workspace_detail` team answer, as the definer returns it, for the given viewer. */
 function rawTeamDetail(withPayout: boolean): RawDetail {
-	const member = (id: string, userId: string, role: string, wi: number, share: number) => ({
+	const member = (id: string, userId: string, role: string, tickets: number, share: number) => ({
 		id,
 		user_id: userId,
 		role_id: `r-${role}`,
@@ -936,8 +936,7 @@ function rawTeamDetail(withPayout: boolean): RawDetail {
 		reports_to: null,
 		is_self: userId === "u-owner",
 		email: null,
-		wi,
-		wi_cap: "10.00",
+		tickets,
 		availability: "available",
 		share_bp: share,
 		share_held: false,
@@ -991,9 +990,8 @@ function rawTeamDetail(withPayout: boolean): RawDetail {
 			stage_title: "Build",
 			assignment_status: "accepted",
 			project_status: "active",
-			stage_cap: null,
-			stage_wi: "3.00",
-			assignees: [{ user_id: "u-owner", stage_wi: "2.00" }, { user_id: "u-lead", stage_wi: 1 }],
+			tickets: 2,
+			assignees: [{ user_id: "u-owner", tickets: 1 }, { user_id: "u-lead", tickets: 1 }],
 		}],
 		payout: withPayout
 			? {
@@ -1020,7 +1018,7 @@ async function readStubbed(raw: RawDetail, kind: "team" | "business" = "team") {
 	const rpc = stub(
 		detailIo,
 		"rpc",
-		// deno-lint-ignore require-await
+		// oxlint-disable-next-line require-await
 		(async () => ({ ok: true, data: raw })) as unknown as typeof detailIo.rpc,
 	);
 	const tiles = stub(detailIo, "financeTiles", () => Promise.resolve(FINANCE_TILES));
@@ -1088,10 +1086,10 @@ test("readDetail: a member without manage_finances receives no payout block", as
 	const { detail } = await readStubbed(rawTeamDetail(false));
 	assert(detail);
 	assertStrictEquals(detail.payout, null);
-	// The roster still shows each member's stake and W_i — those are not the payout block.
-	assertEquals(detail.members.map((m) => [m.handle, m.shareBp, m.wi, m.wiCap, m.workload]), [
-		["owner", 6000, 2, 10, 20],
-		["lead", 4000, 1, 10, 10],
+	// The roster still shows each member's stake and tickets — those are not the payout block.
+	assertEquals(detail.members.map((m) => [m.handle, m.shareBp, m.tickets]), [
+		["owner", 6000, 2],
+		["lead", 4000, 1],
 	]);
 });
 
@@ -1144,14 +1142,14 @@ test("readDetail: engagements carry slugs and faces, never a user id", async () 
 	assert(detail);
 	assertEquals(detail.engagements.length, 1);
 	const [engagement] = detail.engagements;
-	assertEquals([engagement.projectSlug, engagement.stageSlug, engagement.stageWi], [
+	assertEquals([engagement.projectSlug, engagement.stageSlug, engagement.tickets], [
 		"prj-abc123",
 		"stg-def456",
-		3,
+		2,
 	]);
 	assertEquals(
-		engagement.assignees.map((a) => [a.handle, a.displayName, a.wi, a.wiCap, a.stageWi]),
-		[["owner", "Kwame", 2, 10, 2], ["lead", "Sam", 1, 10, 1]],
+		engagement.assignees.map((a) => [a.handle, a.displayName, a.tickets, a.ticketsTotal]),
+		[["owner", "Kwame", 1, 2], ["lead", "Sam", 1, 1]],
 	);
 	assert(!JSON.stringify(detail.engagements).includes("u-owner"));
 	assertEquals(detail.projects[0].counterparty, "Atlas Labs");
@@ -1305,8 +1303,7 @@ function rawBusinessDetail(viewer: BusinessViewer): RawDetail {
 		reports_to: null,
 		is_self: userId === self,
 		email: null,
-		wi: 0,
-		wi_cap: "10.00",
+		tickets: 0,
 		availability: "available",
 		share_bp: null,
 		share_held: null,

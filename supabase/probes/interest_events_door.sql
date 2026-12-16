@@ -8,7 +8,7 @@
 -- created_at itself, ignores any other key, checks each event's type, entity, session and weight, and
 -- refuses a malformed batch whole (22023); the BEFORE INSERT triggers still drop a minor's events, a
 -- seller's own view and a repeat view within 30 minutes. Fixtures come from the seed; every probe row
--- carries a session key starting 'c36-'. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- carries a session key starting 'c36-'. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/interest_events_door.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -79,7 +79,7 @@ BEGIN
      WHERE l.kind = 'service' AND l.status = 'published' AND l.owner_team_id IS NULL
      ORDER BY l.id LIMIT 1;
     IF r.entity IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no published personal service — run `deno task db:reset`';
+        RAISE EXCEPTION 'PROBE FAIL: no published personal service — run `npm run db:reset`';
     END IF;
     SELECT u.user_id INTO v_viewer FROM org.users_public u
      WHERE u.user_id <> r.seller AND NOT org.fn_is_minor(u.user_id)
@@ -88,7 +88,7 @@ BEGIN
      WHERE u.user_id NOT IN (r.seller, v_viewer) AND NOT org.fn_is_minor(u.user_id)
      ORDER BY u.username DESC LIMIT 1;
     IF v_viewer IS NULL OR v_teen IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: the seed has too few adults — run `deno task db:reset`';
+        RAISE EXCEPTION 'PROBE FAIL: the seed has too few adults — run `npm run db:reset`';
     END IF;
     PERFORM pg_catalog.set_config('probe.entity', r.entity::text, true);
     PERFORM pg_catalog.set_config('probe.seller', r.seller::text, true);

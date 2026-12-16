@@ -33,7 +33,7 @@ import { approverList, BUSINESS_REFUSAL_COPY, possessive } from "./refusal-copy.
  * field with nothing stored (`SpendLimitRow`). `workspace.contract.test.ts` pins both to the SQL text;
  * the save still refuses either on its own.
  *
- * Type-only imports from the SSOT and the refusal-copy leaf, so `deno test` loads it and an island
+ * Type-only imports from the SSOT and the refusal-copy leaf, so a unit test loads it and an island
  * imports it without the console's stylesheets.
  */
 

@@ -18,7 +18,7 @@ import { readFile } from "node:fs/promises";
 
 // #region Seam-free import
 // `dev-context.ts` reaches `@web/utils/dev.ts` twice (through `dev-seam.ts` and `logger.ts`), whose
-// `import.meta.env.DEV` is undefined under `deno test`. Same technique as
+// `import.meta.env.DEV` is undefined in a unit test. Same technique as
 // `projects/core/board-access.test.ts`: load the sources as source modules (`sourceModule`) with
 // `dev.ts` swapped for a literal and the logger for a silent stub, so the REAL write side and the
 // REAL read side meet over the same `<html data-dev-*>` contract they share in the browser.
@@ -515,6 +515,38 @@ test("stageStart — an unknown attribute value reads as auto", async () => {
 		root.dataset.devPersona = "client";
 		root.dataset.devStageStart = "closed";
 		assertEquals(seam.readDevSeam()?.stageStart, "auto");
+	});
+});
+// #endregion
+
+// #region claimPause (overdue work pauses claiming on its stage, Decision #769)
+const CLAIM_PAUSE_ATTR = "data-dev-claim-pause";
+
+test("claimPause — reflect writes it while it simulates, and deletes it on auto and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.claimPause, "auto");
+		assertEquals(ctx.DEV_CLAIM_PAUSES.map((o) => o.value), ["auto", "off", "on"]);
+
+		ctx.patchDevContext({ enabled: true, claimPause: "on" });
+		assertEquals(root.attributes.get(CLAIM_PAUSE_ATTR), "on");
+		assertEquals(seam.readDevSeam()?.claimPause, "on");
+
+		ctx.patchDevContext({ claimPause: "auto" });
+		assertFalse(root.attributes.has(CLAIM_PAUSE_ATTR));
+		assertEquals(seam.readDevSeam()?.claimPause, "auto");
+
+		ctx.patchDevContext({ claimPause: "off" });
+		assertEquals(seam.readDevSeam()?.claimPause, "off");
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(CLAIM_PAUSE_ATTR));
+	});
+});
+
+test("claimPause — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "freelancer";
+		root.dataset.devClaimPause = "paused";
+		assertEquals(seam.readDevSeam()?.claimPause, "auto");
 	});
 });
 // #endregion

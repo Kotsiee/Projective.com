@@ -9,7 +9,13 @@ import { cardAccent } from "../../core/accent.ts";
 import { coverArt, coverPatternId } from "../../core/cover-art.ts";
 import { KhatamField } from "../KhatamField.tsx";
 import { CardReveal, NewFact } from "../CardReveal.tsx";
-import { isNew, languageSummary, profileMetrics, profileSignals } from "../../core/card-signals.ts";
+import {
+	isNew,
+	languageSummary,
+	lateDeliveryNote,
+	profileMetrics,
+	profileSignals,
+} from "../../core/card-signals.ts";
 import { cardMenuFacts } from "../../core/card-menu.ts";
 import type { HrefContext } from "../../core/routing.ts";
 import type { ExploreItem, ProfileItem } from "../../types/explore-types.ts";
@@ -28,7 +34,8 @@ import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
  *
  * Anatomy, top to bottom: a cover banner that fades out into the card at its lower edge; a large
  * circular avatar centred on that seam and overlapping it by about half; the centred display name and
- * `@handle`; then a LEFT-aligned two-line headline, a quiet location + languages line, and a foot
+ * `@handle`; then a LEFT-aligned two-line headline, a quiet location + languages line, a line saying by how
+ * much they would likely miss the date the client gave, only when they would (Decision #769), and a foot
  * splitting the star rating from the stacked key metrics.
  *
  * The centre-then-left break is deliberate: identity is a single focal object and centres under the
@@ -60,6 +67,7 @@ export function ProfileCard(
 	// rather than a bullet character read aloud between them.
 	const meta = [item.location, languages].filter((s): s is string => !!s);
 	const fresh = isNew(item.createdAt);
+	const late = lateDeliveryNote(item.forecast);
 
 	return (
 		<article
@@ -125,6 +133,8 @@ export function ProfileCard(
 						{fresh && <NewFact separated={meta.length > 0} />}
 					</p>
 				)}
+
+				{late && <p class="ex-card__late">{late}</p>}
 
 				<div class="ex-pcard__foot">
 					{helper

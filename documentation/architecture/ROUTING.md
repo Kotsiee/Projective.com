@@ -54,7 +54,7 @@ Parenthesized folders group routes **without** adding a URL segment:
   `HttpError`. The page table reads the file names as `route-table.ts` does, dot folders
   (`/.well-known/`) included. `page-routing.contract.test.ts` asks every page file for its URL, and
   holds the order of handlers, middlewares and layouts to 151 recorded answers
-  (`page-routing.fixture.json`). `deno task page:parity` compares every page's answer before and after
+  (`page-routing.fixture.json`). `npm run page:parity` compares every page's answer before and after
   a change.
 - `routes/_error.tsx` — the root error route for every uncaught `HttpError` or exception. A 404
   renders "This page doesn’t exist", a 5xx renders "Something went wrong" and is recorded through
@@ -328,10 +328,10 @@ shown in `projects/[projectSlug]/index.tsx`. Islands never fetch — data is hyd
 Route controllers may grow into `apps/web/features/[group]/[sub]/` (per PRODUCT_SPEC §Directory
 Structure); `routes/` then re-exports them. Islands live in a `features/**/islands/` folder and are
 auto-discovered by `vite.config.ts` (`ISLAND_ROOTS` → `projectiveIslands()`). Example:
-`features/projects/islands/WorkloadGauge.island.tsx`. Path aliases: `@web/*`, `@features/*`,
+`features/projects/islands/ProjectBoard.island.tsx`. Path aliases: `@web/*`, `@features/*`,
 `@ui/*`, `@projective/ui`, `@server/services/*` — never `../../../` across boundaries.
 
 ## Aliases in use
 
 `@web/` → `apps/web/` (routes import `@web/utils/state.ts`, `@web/components/…`). Declared in the
-root `deno.json` import map alongside `@features/`, `@ui/`, `@server/services/`.
+root `tsconfig.json` `paths` alongside `@features/`, `@ui/`, `@server/services/`.

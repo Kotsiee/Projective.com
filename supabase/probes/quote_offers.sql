@@ -356,9 +356,8 @@ BEGIN
         '6 the price and listing come from the offer');
     PERFORM pg_temp.check(jsonb_array_length(v -> 'terms') = 1
         AND (v -> 'terms' -> 0 ->> 'price')::bigint = 125000
-        AND (v -> 'terms' -> 0 ->> 'intensity_locked')::boolean
         AND jsonb_array_length(v -> 'terms' -> 0 -> 'stage' -> 'deliverables') = 2,
-        '6 one locked stage, its deliverables a checklist');
+        '6 one stage, its deliverables a checklist');
     PERFORM pg_temp.check(v ->> 'target_date' = to_char(current_date + 10, 'YYYY-MM-DD'),
         '6 the target date is today plus the turnaround');
 END $$;

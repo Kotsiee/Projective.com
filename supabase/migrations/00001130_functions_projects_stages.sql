@@ -81,46 +81,6 @@ BEGIN
 END;
 $$;
 
--- A stage's intensity terms (Decision #417) — `default_intensity`, `intensity_locked` and the tier
--- prices. On a project instantiated from a service they are the SELLER's: copied in by
--- `marketplace.instantiate_service_blueprint`, and no client statement may move them afterwards.
--- Anywhere else a stage is the client's own: never locked, never tier-priced, its default free to set.
--- INVOKER on purpose, as fn_ticket_immutability_guard is: inside a SECURITY DEFINER door `current_user`
--- is its owner, so the instantiation passes and only a statement PostgREST runs as anon/authenticated
--- is judged.
-CREATE OR REPLACE FUNCTION projects.fn_stage_intensity_terms()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = ''
-AS $$
-BEGIN
-    IF current_user NOT IN ('anon', 'authenticated') THEN
-        RETURN NEW;
-    END IF;
-    IF TG_OP = 'UPDATE'
-        AND NEW.default_intensity IS NOT DISTINCT FROM OLD.default_intensity
-        AND NEW.intensity_locked IS NOT DISTINCT FROM OLD.intensity_locked
-        AND NEW.low_price_cents IS NOT DISTINCT FROM OLD.low_price_cents
-        AND NEW.high_price_cents IS NOT DISTINCT FROM OLD.high_price_cents THEN
-        RETURN NEW;
-    END IF;
-    IF TG_OP = 'UPDATE' AND EXISTS (
-        SELECT 1 FROM projects.projects p
-         WHERE p.id = NEW.project_id AND p.source_blueprint_id IS NOT NULL
-    ) THEN
-        RAISE EXCEPTION USING
-            ERRCODE = '42501',
-            MESSAGE = 'This stage''s intensity and price are the service provider''s terms and cannot be changed.';
-    END IF;
-    IF NEW.intensity_locked OR NEW.low_price_cents IS NOT NULL OR NEW.high_price_cents IS NOT NULL THEN
-        RAISE EXCEPTION USING
-            ERRCODE = '42501',
-            MESSAGE = 'Only the service a stage came from fixes its intensity or prices its tiers.';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
 -- Deleting a stage scrubs the stage id from any other ticket that lists it as a required prerequisite,
 -- and re-points every sibling stage that waited on it
 -- (audit C4) at what the deleted stage itself waited for, so a chain closes over the gap. A dependant
@@ -671,7 +631,7 @@ BEGIN
     NULLIF(v_bag->>'file_due_date', '')::timestamptz,
     v_ip_override,
     COALESCE(NULLIF(v_bag->>'ip_mode', '')::ip_option_mode, v_ip_override, 'exclusive_transfer'::ip_option_mode),
-    -- A label of the work, never a weight on W_i (Decision #338, ruling P4). Absent leaves it untyped.
+    -- A label of the work, never a weight on it (Decision #338, ruling P4). Absent leaves it untyped.
     NULLIF(v_bag->>'create_category', '')::org.create_category
   )
   RETURNING id INTO v_stage;
@@ -925,7 +885,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public;
 -- projects.fn_ticket_has_history(p_ticket)
 -- Whether a ticket was ever claimed, funded or submitted against (Decision #338, ruling P2 (b);
 -- PM-WP4b): a claim stamp, an escrow row in any status (held, reserved, released or refunded), a
--- submission, a workload report, a history row that entered work or finished it (claimed, in progress,
+-- submission, a history row that entered work or finished it (claimed, in progress,
 -- in review, completed: a client's move between New and Ready does not count), or a basket line, order
 -- line or inbound payment that names it. Only a ticket with none of these is ever deleted; every other
 -- one is archived (`tickets.archived_at`). The stage's own predicate, fn_stage_has_history, stays #163's
@@ -944,7 +904,6 @@ AS $$
   SELECT EXISTS (SELECT 1 FROM projects.tickets t WHERE t.id = p_ticket AND t.claimed_at IS NOT NULL)
       OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = p_ticket)
       OR EXISTS (SELECT 1 FROM projects.stage_submissions s WHERE s.ticket_id = p_ticket)
-      OR EXISTS (SELECT 1 FROM projects.ticket_workload_reports r WHERE r.ticket_id = p_ticket)
       OR EXISTS (
         SELECT 1 FROM projects.ticket_history h
         WHERE h.ticket_id = p_ticket
@@ -1159,12 +1118,11 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, auth;
 -- `ticket_history` row: `chain_held` · `chain_needs_funding` · `chain_off`.
 --
 -- The next stage is the next LIVE stage of the ticket's own project on its route, and the work goes on
--- there with the same freelancer only when they could claim it there (PM §0.5 #9, Decision #593): a
--- live seat on that stage, and room under their global cap and that stage's cap. When either fails the
--- ticket enters that stage unassigned and in Ready, open to claim: with the Chain Reaction on its
+-- there with the same freelancer only when they hold a live seat on that stage (PM §0.5 #9, Decision
+-- #593). Without one the ticket enters that stage unassigned and in Ready, open to claim: with the Chain Reaction on its
 -- escrow is held as a prepayment for whoever claims it (Decision #197), or it is Needs funding; off, it
 -- waits unfunded. Both are told (`ticket.chain_unassigned`), and the history row carries `unassigned`
--- (`no_seat` · `capacity`) and the previous assignee.
+-- (`no_seat`) and the previous assignee.
 --
 -- A next stage still waiting for its predecessor (PM-D7b, #608) takes the ticket in Ready, its freelancer
 -- kept when they could take it there, with nothing held (`chain_waiting`); its work starts, funded under
@@ -1201,9 +1159,6 @@ DECLARE
     v_ticket_slug text;
     v_project_slug text;
     v_next_name text;
-    v_next_cap numeric;
-    v_wi numeric;
-    v_verdict jsonb;
     v_unfit text;
     v_client uuid;
     v_href text;
@@ -1248,7 +1203,7 @@ BEGIN
     -- Intermediate stage: release the current installment and move to the next stage.
     PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
 
-    SELECT ps.chain_reaction, ps.name, ps.max_concurrent_intensity INTO v_chain, v_next_name, v_next_cap
+    SELECT ps.chain_reaction, ps.name INTO v_chain, v_next_name
       FROM projects.project_stages ps WHERE ps.id = v_next;
     -- A next stage the client prepaid (Decision #430) carries on as the Chain Reaction does whatever its
     -- setting: its money is already in escrow, and arriving there holds it (fn_ticket_prepay_sync).
@@ -1261,35 +1216,16 @@ BEGIN
     -- starts when the stage opens (projects.fn_open_stage), which funds it under the Chain Reaction then.
     v_waiting := NOT projects.fn_stage_is_open(v_next);
 
-    -- The work carries on in the next stage only with someone who can take it there (PM §0.5 #9,
-    -- Decision #593): a live seat on that stage, and room under their caps for this ticket's W_i in it,
-    -- which are the claim door's two gates (claim_ticket, fn_assign_ticket_core). Judged BEFORE the
-    -- ticket moves, so a stage the client prepaid is never bound to someone who cannot work it. The global
-    -- cap is check_ticket_capacity's own verdict (it takes the per-user lock and leaves this ticket out of
-    -- the sums); its stage cap is the ticket's current stage, so the next stage's cap is summed here over
-    -- the same held statuses. A personal project is its owner's alone and carries no money (Decisions
-    -- #192, #208), so it is not asked.
-    SELECT t.current_assignee_id, t.workload_intensity INTO v_assignee, v_wi
+    -- The work carries on in the next stage only with someone who holds a live seat there (PM §0.5 #9,
+    -- Decision #593), the claim door's own roster gate. Judged BEFORE the ticket moves, so a stage the
+    -- client prepaid is never bound to someone who cannot work it. The next installment of a job is not a
+    -- new claim, so it is never paused for late work. A personal project is its owner's alone and carries
+    -- no money (Decisions #192, #208), so it is not asked.
+    SELECT t.current_assignee_id INTO v_assignee
       FROM projects.tickets t WHERE t.id = p_ticket_id;
-    IF v_assignee IS NOT NULL AND NOT projects.fn_is_personal_project(v_project_id) THEN
-        IF NOT projects.fn_holds_live_seat(v_next, v_assignee) THEN
-            v_unfit := 'no_seat';
-        ELSE
-            v_verdict := projects.check_ticket_capacity(p_ticket_id, v_assignee);
-            IF (v_verdict->>'global_projected')::numeric > (v_verdict->>'global_cap')::numeric THEN
-                v_unfit := 'capacity';
-            ELSIF v_next_cap IS NOT NULL AND v_wi + (
-                SELECT COALESCE(SUM(t.workload_intensity), 0)
-                  FROM projects.tickets t
-                 WHERE t.current_assignee_id = v_assignee
-                   AND t.current_stage_id = v_next
-                   AND t.id <> p_ticket_id
-                   AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                                    'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status)
-            ) > v_next_cap THEN
-                v_unfit := 'capacity';
-            END IF;
-        END IF;
+    IF v_assignee IS NOT NULL AND NOT projects.fn_is_personal_project(v_project_id)
+        AND NOT projects.fn_holds_live_seat(v_next, v_assignee) THEN
+        v_unfit := 'no_seat';
     END IF;
 
     IF v_unfit IS NOT NULL THEN
@@ -1388,10 +1324,7 @@ BEGIN
         -- client hears that it needs someone hired there (PM §0.5 #9, Decision #593).
         PERFORM comms.fn_notify(
             v_assignee, 'ticket.chain_unassigned', 'Approved — the next stage is open to claim',
-            format(CASE v_unfit
-                       WHEN 'no_seat' THEN '"%s" moved on to %s. You aren''t hired on that stage, so the ticket is open for someone who is to claim.'
-                       ELSE '"%s" moved on to %s. Taking it there would put you over your workload cap, so it is open for another freelancer to claim.'
-                   END,
+            format('"%s" moved on to %s. You aren''t hired on that stage, so the ticket is open for someone who is to claim.',
                    v_title, COALESCE(v_next_name, 'its next stage')),
             'projects.tickets', p_ticket_id,
             jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit),
@@ -1400,10 +1333,7 @@ BEGIN
         IF v_client IS NOT NULL AND v_client IS DISTINCT FROM v_assignee THEN
             PERFORM comms.fn_notify(
                 v_client, 'ticket.chain_unassigned', 'Approved — the next stage needs a freelancer',
-                format(CASE v_unfit
-                           WHEN 'no_seat' THEN '"%s" moved on to %s unassigned: its freelancer isn''t hired on that stage. Anyone hired there can claim it.'
-                           ELSE '"%s" moved on to %s unassigned: its freelancer is at their workload cap. Anyone else hired there can claim it.'
-                       END,
+                format('"%s" moved on to %s unassigned: its freelancer isn''t hired on that stage. Anyone hired there can claim it.',
                        v_title, COALESCE(v_next_name, 'its next stage')),
                 'projects.tickets', p_ticket_id,
                 jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit,
@@ -3146,7 +3076,7 @@ BEGIN
        AND t.current_assignee_id = v_target.user_id
        AND t.archived_at IS NULL
        AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                        'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status)
+                        'in_review'::public.ticket_status)
        AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id);
 
     RETURN pg_catalog.jsonb_build_object(
@@ -3215,14 +3145,12 @@ BEGIN
         AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed')
         AND s.status IN ('in_progress', 'submitted', 'revisions');
 
-    -- Held tickets within the scope: the money follows the work, then the ticket goes back to New. A
-    -- ticket suspended by their workload report is still theirs and still held (Decision #290), so it
-    -- goes the same way. Locked in id order before anything moves.
+    -- Held tickets within the scope: the money follows the work, then the ticket goes back to New. Locked in id order before anything moves.
     IF EXISTS (
         SELECT 1 FROM projects.tickets t JOIN finance.escrows e ON e.ticket_id = t.id
          WHERE t.project_id = p_project_id AND t.current_assignee_id = v_user AND t.archived_at IS NULL
            AND e.status IN ('held', 'reserved')
-           AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+           AND t.status IN ('claimed', 'in_progress', 'in_review')
            AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id)
     ) THEN
         PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
@@ -3233,7 +3161,7 @@ BEGIN
         WHERE t.project_id = p_project_id
             AND t.current_assignee_id = v_user
             AND t.archived_at IS NULL
-            AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+            AND t.status IN ('claimed', 'in_progress', 'in_review')
             AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id)
         ORDER BY t.id
         FOR UPDATE OF t
@@ -4044,6 +3972,172 @@ AS $$
      WHERE ps.id = p_stage_id;
 $$;
 
+-- The calendar day (UTC) one ticket's work on one stage is due, judged to the END of that day (Decision
+-- #767): the stage's own `required_stages[].due_at`, else the ticket's `due_date`, else the stage's
+-- deadline (projects.fn_stage_deadline). Due dates are days stored as their first instant, so comparing
+-- an instant with one reads work sent on the due day as late; the Reliability Index compares days, as the
+-- deadline bonus does (projects.fn_ticket_stage_bonus_cutoff). NULL when there is no date. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_due_on(p_ticket_id uuid, p_stage_id uuid)
+RETURNS date
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(
+               (SELECT NULLIF(e->>'due_at', '')::date
+                  FROM pg_catalog.jsonb_array_elements(
+                           CASE WHEN pg_catalog.jsonb_typeof(t.required_stages) = 'array' THEN t.required_stages
+                                ELSE '[]'::jsonb END) e
+                 WHERE pg_catalog.lower(e->>'stage_id') = p_stage_id::text
+                 LIMIT 1),
+               (t.due_date AT TIME ZONE 'UTC')::date,
+               (projects.fn_stage_deadline(p_stage_id) AT TIME ZONE 'UTC')::date)
+      FROM projects.tickets t
+     WHERE t.id = p_ticket_id;
+$$;
+
+-- The days a project stood on hold between two instants, a part day counted whole (Decision #767): the
+-- client pauses a project, so the days it was paused move the due day and are never the provider's. Read
+-- from projects.project_status_history, where each `on_hold` row lasts until the next row. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_project_paused_days(p_project_id uuid, p_from timestamptz, p_to timestamptz)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.ceil(pg_catalog.sum(
+               EXTRACT(EPOCH FROM (LEAST(h.ended_at, p_to) - GREATEST(h.created_at, p_from)))) / 86400.0), 0)::integer
+      FROM (SELECT s.to_status, s.created_at,
+                   COALESCE(pg_catalog.lead(s.created_at) OVER (ORDER BY s.created_at, s.id), p_to) AS ended_at
+              FROM projects.project_status_history s
+             WHERE s.project_id = p_project_id) h
+     WHERE h.to_status = 'on_hold'::public.project_status
+       AND h.created_at < p_to
+       AND h.ended_at > p_from;
+$$;
+
+-- One provider's clock on one stage of a ticket (Decision #767), the one reading the Reliability Index
+-- grades. `p_from` is when they took the ticket (the claim, or the hold behind a stage they finished);
+-- `p_until`, for a stage already finished, is when it was released.
+--   started_at     the latest of p_from, the ticket's arrival on the stage, and the stage's opening: work
+--                  nobody could start yet is never counted against the promise
+--   sent_at        the first submission sent on THAT stage since then; a draft is not one; NULL without
+--   due_on         the due day (projects.fn_ticket_stage_due_on) plus the days the project was paused.
+--                  NULL without a date, or when the day had already passed at started_at: nobody could
+--                  have met it, so it counts neither way
+--   days_promised  the days from started_at to the due day, at least 1 (a same-day job promised a day)
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_stage_work_clock(
+    p_ticket_id uuid,
+    p_stage_id uuid,
+    p_from timestamptz,
+    p_until timestamptz DEFAULT NULL
+)
+RETURNS TABLE (started_at timestamptz, sent_at timestamptz, due_on date, days_promised integer)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH taken AS (
+        SELECT t.id, t.project_id,
+               GREATEST(
+                   COALESCE(p_from, t.created_at),
+                   (SELECT pg_catalog.max(th.created_at)
+                      FROM projects.ticket_history th
+                     WHERE th.ticket_id = t.id
+                       AND th.new_stage_id = p_stage_id
+                       AND th.previous_stage_id <> th.new_stage_id
+                       AND (p_until IS NULL OR th.created_at <= p_until)),
+                   (SELECT ps.opened_at
+                      FROM projects.project_stages ps
+                     WHERE ps.id = p_stage_id
+                       AND (p_until IS NULL OR ps.opened_at <= p_until))
+               ) AS at
+          FROM projects.tickets t
+         WHERE t.id = p_ticket_id
+    ),
+    clock AS (
+        SELECT k.project_id, k.at,
+               (SELECT pg_catalog.min(COALESCE(ss.sent_at, ss.created_at))
+                  FROM projects.stage_submissions ss
+                 WHERE ss.ticket_id = k.id
+                   AND (p_stage_id IS NULL OR ss.project_stage_id = p_stage_id)
+                   AND ss.status <> 'draft'
+                   AND COALESCE(ss.sent_at, ss.created_at) >= k.at
+                   AND (p_until IS NULL OR COALESCE(ss.sent_at, ss.created_at) <= p_until)) AS sent,
+               projects.fn_ticket_stage_due_on(k.id, p_stage_id) AS due
+          FROM taken k
+    )
+    SELECT c.at, c.sent,
+           CASE WHEN c.due >= (c.at AT TIME ZONE 'UTC')::date
+                THEN c.due + projects.fn_project_paused_days(
+                         c.project_id, c.at, COALESCE(c.sent, p_until, pg_catalog.now())) END,
+           CASE WHEN c.due >= (c.at AT TIME ZONE 'UTC')::date
+                THEN GREATEST(1, c.due - (c.at AT TIME ZONE 'UTC')::date) END
+      FROM clock c;
+$$;
+
+-- Whether a ticket is overdue by its provider's doing, now (Decision #767): somebody holds it, its due day
+-- has ended (projects.fn_stage_work_clock) and nothing has been sent on its stage. Never while the wait is
+-- not theirs: the project is not active, the stage has not opened, or the ticket is frozen by a live
+-- dispute. Never on a personal project. Read by the Reliability Index
+-- (org.fn_delivery_legs) and stamped on a Fair Exit window (`past_due`). plpgsql, since it calls functions
+-- defined after this file. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_overdue(p_ticket_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+          FROM projects.tickets t
+          JOIN projects.projects p ON p.id = t.project_id
+         CROSS JOIN LATERAL projects.fn_stage_work_clock(t.id, t.current_stage_id, t.claimed_at) c
+         WHERE t.id = p_ticket_id
+           AND t.current_assignee_id IS NOT NULL
+           AND t.archived_at IS NULL
+           AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status)
+           AND p.status = 'active'::public.project_status
+           AND NOT p.is_personal
+           AND projects.fn_stage_is_open(t.current_stage_id)
+           AND NOT finance.fn_ticket_has_live_dispute(t.id)
+           AND c.sent_at IS NULL
+           AND c.due_on < (pg_catalog.now() AT TIME ZONE 'UTC')::date
+    );
+END;
+$$;
+
+-- Whether a person holds overdue, unsent work on a stage (Decision #769): the one thing that pauses new
+-- claims there. Nothing caps how much work anybody holds, so somebody late on a stage other people share
+-- sends that work before taking more from its pool; their work anywhere else is untouched. "Overdue" is
+-- projects.fn_ticket_overdue's own rule, so a wait that is not theirs never pauses them. Read by the claim
+-- (projects.fn_assign_ticket_core), the board's claimable list and the automatic routing. Answers for any
+-- person, so internal.
+CREATE OR REPLACE FUNCTION projects.fn_has_overdue_on_stage(p_user_id uuid, p_stage_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+          FROM projects.tickets t
+         WHERE t.current_assignee_id = p_user_id
+           AND t.current_stage_id = p_stage_id
+           AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status)
+           AND projects.fn_ticket_overdue(t.id)
+    );
+END;
+$$;
+
 -- Stamps a stage's clock once: the first time a ticket on it enters work (`in_progress`, or straight into
 -- `in_review`), `started_at` is set to now. Never moved again and never cleared: the guard on derived
 -- columns (00001895) refuses a client write to it, and this writes it only while it is NULL. A personal
@@ -4232,8 +4326,7 @@ BEGIN
              WHERE tk.current_stage_id = p_stage_id
                AND tk.archived_at IS NULL
                AND projects.fn_payment_status_fundable(tk.payment_status)
-               AND tk.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status,
-                                     'reported_hidden'::public.ticket_status)
+               AND tk.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
                AND NOT EXISTS (
                    SELECT 1 FROM finance.escrows e
                     WHERE e.ticket_id = tk.id AND e.revision_id IS NULL

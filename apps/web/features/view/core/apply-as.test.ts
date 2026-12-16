@@ -99,7 +99,7 @@ test("refusal: not drawn twice when the re-read allowance already states it", ()
 
 // #region The modal wires both rules
 /*
- * The island cannot be rendered under `deno test` (its ui imports pull CSS), so this reads its source:
+ * The island is not rendered in a unit test (its ui imports pull CSS), so this reads its source:
  * the default goes through `applyAsDefault`, a pick is never overridden, and an eligibility refusal is
  * an InlineNotice rather than the error line.
  */

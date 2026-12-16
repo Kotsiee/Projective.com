@@ -66,7 +66,7 @@ function bracketRuns(layout: TourFigureProps["layout"], steps: readonly TourStep
  * place the money sits bracketed and named beneath them, and a token marking the selected step.
  * Pure SVG in tokens (the island's sheet colours every part by class; the markup names no colour),
  * `role="img"` with a `<title>` and `<desc>`, the step-by-step text equivalent living beside it in
- * the island. Server-safe: imports no stylesheet, so it renders under `deno test`.
+ * the island. Server-safe: imports no stylesheet, so it renders in a unit test.
  */
 export function TourFigure(props: TourFigureProps): JSX.Element {
 	const { layout, steps, active, idBase } = props;

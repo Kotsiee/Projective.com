@@ -6,7 +6,6 @@ import {
 	type DevProfileSetup,
 	type DevSeamState,
 	type DevVerificationStamp,
-	type DevWorkload,
 	personaCapabilities,
 	readDevSeam,
 	subscribeDevSeam,
@@ -46,11 +45,6 @@ export interface EffectiveContext {
 	 * `"auto"` without an override.
 	 */
 	discoveryScore: DevDiscoveryScore;
-	/**
-	 * The simulated held workload (the `workload` axis): at `at` the presence pip reads `Busy` inside
-	 * working hours (Decision #680 ruling (B)); `"auto"` without an override.
-	 */
-	workload: DevWorkload;
 }
 
 /**
@@ -100,7 +94,6 @@ export function useEffectiveContext(base: UserContext): ReadonlySignal<Effective
 		profileSetup: "auto",
 		verificationStamp: "auto",
 		discoveryScore: "auto",
-		workload: "auto",
 	});
 	useEffect(() => {
 		const apply = (seam: DevSeamState | null): void => {
@@ -110,7 +103,6 @@ export function useEffectiveContext(base: UserContext): ReadonlySignal<Effective
 				profileSetup: seam?.profileSetup ?? "auto",
 				verificationStamp: seam?.verificationStamp ?? "auto",
 				discoveryScore: seam?.discoveryScore ?? "auto",
-				workload: seam?.workload ?? "auto",
 			};
 		};
 		apply(readDevSeam());

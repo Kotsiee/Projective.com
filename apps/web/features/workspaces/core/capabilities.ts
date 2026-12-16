@@ -13,7 +13,7 @@ import {
  * grouping is how a roles screen and a drawer start teaching two different mental models of the same
  * permission system, so it lives here once.
  *
- * Pure: no preact, no CSS, no network — `deno test` reads it directly.
+ * Pure: no preact, no CSS, no network — a unit test reads it directly.
  */
 
 // #region Grouping

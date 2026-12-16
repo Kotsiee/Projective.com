@@ -22,6 +22,7 @@ import {
 import { ExploreBackendService } from "@server/services/explore/ExploreBackendService.ts";
 import { NO_DISCOVERY_SIM } from "@projective/types/explore";
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
+import { isAutomatedAgent } from "@web/utils/automated-agent.ts";
 import { applyPageMeta, pageMeta } from "@features/marketing/core/seo.ts";
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";
 
@@ -74,6 +75,9 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 	const authed = ctx.state.isAuthenticated ?? false;
 	const viewerFreelancer = ctx.state.userContext?.isFreelancer ?? false;
 	const viewerRestricted = isRestrictedRequest(ctx.req, ctx.state.userContext);
+	// Promoted cards are for people who may be shown one: never a 13–17 account, and never a crawler,
+	// whose visits would otherwise count as traffic a seller's promotion could have had.
+	const showPromoted = !viewerRestricted && !isAutomatedAgent(ctx.req.headers.get("user-agent"));
 
 	if (isResultsMode(params)) {
 		const label = params.q || params.category;
@@ -86,7 +90,7 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 			client: discoveryClientFor(ctx.info.remoteAddr, ctx.req, actor.userId),
 			semantic: semanticRankingFor(ctx.req),
 			context: contextRankingFor(ctx.req),
-			showPromoted: !viewerRestricted,
+			showPromoted,
 			money: discoveryMoneyFor(ctx.state.currency),
 		});
 		return page({
@@ -116,7 +120,7 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 	const res = await ExploreBackendService.home({
 		actor: readActor(ctx),
 		sim,
-		showPromoted: !viewerRestricted,
+		showPromoted,
 		context: contextRankingFor(ctx.req),
 	});
 	return page({

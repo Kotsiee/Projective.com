@@ -52,7 +52,7 @@ EPIC            (a platform capability area — e.g. "Escrow & Wallets")
 | :-- | :-- | :-- | :-- | :-- |
 | **Epic** | A `PRODUCT_SPEC.md` capability section (Escrow, Hiring, Reputation, Marketplace, Comms…) | A durable area of platform capability. Rarely "done"; it accumulates Features over releases. | The acceptance theme, the owning domain(s), the release phase (MVP / Phase 2 / Phase 3 per [`business/strategy.md`](business/strategy.md) §Feature rollout). | Quarters |
 | **Feature** | A `Project` / `Service` archetype | A vertically-sliced, independently shippable increment that delivers observable value and can be demoed end-to-end. | A definition-of-done, the DB/type/route/UI surfaces it touches, its RLS impact. | Weeks |
-| **Story** | A `Stage` | One user-visible behavior with a clear actor and outcome ("As a Client, I release escrow on approval"). The unit of estimation and review. | Acceptance criteria (Gherkin-style), the `CREATE`-framework category, a Workload-Intensity estimate. | Days |
+| **Story** | A `Stage` | One user-visible behavior with a clear actor and outcome ("As a Client, I release escrow on approval"). The unit of estimation and review. | Acceptance criteria (Gherkin-style), the `CREATE`-framework category, an estimate in days. | Days |
 | **Task** | A `Ticket` (async) **or** a `Session` (sync) | The smallest independently-claimable unit of execution. Has a single assignee, a single artifact or event, and a single approval. | The actual diff / migration / event, its checklist, its evidence. | Hours |
 
 ### 1.2 Cascade rules (non-negotiable)
@@ -64,9 +64,8 @@ EPIC            (a platform capability area — e.g. "Escrow & Wallets")
    Multi-Stage ticket rule — a ticket may _require_ several stages but is _owned_ by one).
 3. **Status rolls up, never down.** A parent's status is **derived** from its children (see §3.4),
    never set directly. You move a Task; the Story/Feature/Epic recompute.
-4. **Estimates roll up additively** using Workload Intensity ($W_i$, §4), the same metric the
-   platform uses for freelancer capacity — so our sprint load is measured in the platform's own
-   unit.
+4. **Estimates roll up additively** in working days (§4), the same unit a stage's delivery time is
+   given in.
 5. **Definition-of-Done is inherited and tightened.** A Task cannot be `Complete` under looser
    criteria than its Story's DoD; a Story cannot be `Complete` under looser criteria than its
    Feature's DoD.
@@ -124,12 +123,12 @@ Features, and Epics do **not** have their own states — they carry a **derived 
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | **Draft** | Captured but not yet shaped. Title only is enough to exist (mirrors "a ticket needs only a Title to be created"). | Idea / placeholder; not sellable-equivalent — no description yet. | Session idea; no time/location proposed. |
 | 2 | **Backlog** | Shaped enough to be prioritized, but not yet refined to actionable. Has a description (mirrors the product's "purchasing gate": no description → not claimable). | Awaiting refinement. | Awaiting scheduling proposal. |
-| 3 | **Ready / Refined** | Meets Definition-of-Ready: description, acceptance criteria, $W_i$ estimate, dependencies clear. Visible in the claim pool. | In the sprint backlog, claimable. | Time/location proposed; awaiting the handshake. |
-| 4 | **Claimed** | Soft-locked to one owner. Capacity checked against caps (§4). Has a **TTL** — an unstarted claim auto-releases to the pool (mirrors `claim_ttl_minutes`, default 24h). The claimant may give an optional expected delivery date, after the claim: the client sees it, it is fixed once given (until PM-WP6's agreement door) and it leaves with the claim (Decision #597 (B), PM-WP5b). | Assignee committed, not yet started. | Attendees approved the slot (handshake complete); scheduled. |
+| 3 | **Ready / Refined** | Meets Definition-of-Ready: description, acceptance criteria, estimate, dependencies clear. Visible in the claim pool. | In the sprint backlog, claimable. | Time/location proposed; awaiting the handshake. |
+| 4 | **Claimed** | Soft-locked to one owner. Refused while they hold overdue, unsent work on the same stage (§4). Has a **TTL** — an unstarted claim auto-releases to the pool (mirrors `claim_ttl_minutes`, default 24h). The claimant may give an optional expected delivery date, after the claim: the client sees it, it is fixed once given (until PM-WP6's agreement door) and it leaves with the claim (Decision #597 (B), PM-WP5b). | Assignee committed, not yet started. | Attendees approved the slot (handshake complete); scheduled. |
 | 5 | **In Progress** | Active execution. The commitment step; the analogue of escrow _locking_ at claim. | Coding / writing. | Session is live (or imminent within its window). |
 | 6 | **Review / Escrow-Locked** | Work submitted; awaiting verification. Holds a reviewer/verification slot. | In code review / QA. | Post-session verification / negative-consent window running. |
 | 7 | **Complete** | Verified and accepted. Rolls up. Enters the (short) post-merge watch analogous to the 24h payout window. | Merged & approved. | Attendance verified & window elapsed with no objection. |
-| 8 | **Disputed** | A blocking disagreement (scope, correctness, or — in product terms — a $W_i$/no-show claim). Work suspended; evidence frozen. | Reviewer ↔ author deadlock, or a Workload-Intensity report. | No-show claim or contested outcome. |
+| 8 | **Disputed** | A blocking disagreement (scope, correctness, or — in product terms — a no-show claim). Work suspended; evidence frozen. | Reviewer ↔ author deadlock. | No-show claim or contested outcome. |
 | — | **Blocked** _(orthogonal flag)_ | Not a state — a **flag** any active Task can carry (waiting on a dependency, an external answer, an env). Preserves the underlying state so it resumes cleanly. | | |
 | — | **Archived** _(terminal)_ | Won't-do / superseded / duplicate. Terminal, non-reopenable; kept for audit (never hard-deleted — see §5.4). | | |
 
@@ -193,10 +192,10 @@ released), which count as **Complete** there. It reads this rollup, with three r
 - Its stored settlement wins when it is terminal (§3.5): `paid` reads **Complete** and `cancelled`
   reads **Cancelled**, whatever its tickets say.
 - **Disputed** means an open dispute on one of the stage's escrows (§3.8).
-- **Blocked** is set on an unsettled stage while a child still standing is suspended by a workload
-  report (`reported_hidden`) or its hold was refused (`needs_funding`, §3.6).
+- **Blocked** is set on an unsettled stage while a child still standing had its hold refused
+  (`needs_funding`, §3.6).
 
-A ticket in review or suspended counts as **In Progress**, and a stage whose every ticket was cancelled
+A ticket in review counts as **In Progress**, and a stage whose every ticket was cancelled
 reads **Draft** (rule 7). The vocabulary is `draft` · `backlog` · `ready` · `claimed` · `in_progress`
 · `completed` · `disputed` · `cancelled` (`StageDisplayStatus`, `packages/types/projects/stage-status.ts`),
 shown in the board's words: Draft · New · Ready · Claimed · In progress · Completed · Disputed ·
@@ -294,9 +293,8 @@ column for them.** Their canonical definitions are the enum + doc listed:
 | **Promoted placement** (a seller's labelled "Promoted" slot — Decision #454) | DERIVED from its window, never a stored status: `live` (`starts_at <= now() < ends_at`, no `cancelled_at`) → `ended` (its 7-day `ends_at` passed) or `stopped` (`cancelled_at`, set by the seller's stop; the row is never deleted, its window is the record). **Caps**, per seller subject — the team for a team listing, else the person — across every listing and surface (Decision #764): one `live` on the plan's slot (`allocation = 'plan'`) and one on the slot Standing earns (`'earned'`). Earned placements are 0 · 0 · 1 · 2 · 3 per calendar quarter (UTC) by rung, spent when they start, stopped early or not; the plan's slot is used first | `marketplace.promoted_placements` · `marketplace.promote_listing` / `stop_listing_promotion` · `database/marketplace/Functions.md` |
 | **Contact request** (a `/contact` submission — Decision #276) | The unified machine's own states, stored as is (no bespoke status): `Backlog` (arrived) → `In Progress` (an operator took it) → `Complete` (answered); `Archived` (spam, a duplicate, nothing to do) from `Backlog`, `In Progress` or `Complete`, and terminal. Never deleted, and nothing about a request but its status changes once it exists — enforced for every role by `ops.fn_guard_contact_request`; operators move it through `ops.set_contact_request_status`. Its attachments are part of the record once it is sent; a file taken back before sending (Remove) or left on a form that was never sent (swept after six hours) never was part of one — its `files.items` row is soft-deleted, not archived or hard-deleted, and only its bytes are removed, so nobody (operators included) can read a file its sender withdrew. Like a quote request it creates no project, stage, ticket or escrow and never appears on a delivery board | `ops.contact_requests.status` · `CONTACT_STATUS_TRANSITIONS` (`@projective/types/contact`) · `database/ops/Tables.md` |
 | **Report** (a person's report, a detector finding or a copyright notice — T&S R1; Decisions #148, #340 T4, #496, #533) | `pending → dismissed` (no violation) / `actioned` (violation verified), once and terminal; leaving `pending` needs the reviewer's notes. Filed `pending` by `ops.file_report` (a person; one pending report per reporter and subject, 20 a day), `ops.file_automated_finding` (a detector; it penalises nobody until actioned) or a rights-holder's notice (`ops.file_copyright_notice`, MARKETPLACE SC8, #496; service role, behind the public form, shut until counsel). A pending copyright claim may take its listing down and takes the seller's one counter-notice (recorded on the report, never rewritten); dismissing it lifts the hold. Resolved only through the reviewer's door at `/admin/reports` (`ops.resolve_report`, T&S R3, #632), which sets the notes, the reviewer and the time together; an `actioned` report writes R4's penalty and tells its author (mandatory, never who reported), and a person who reported is told it was reviewed. The snapshot, the notice and who/what was reported never change; nothing deletes a report but the erasure chain | `ops.reports.status` · `database/ops/Tables.md` |
-| **Penalty** (Standing, discovery rank, money or access — Decisions #148, #340 T4, #597, #625) | `active → expired` (its `expires_at` passed: every sum already ignores a lapsed penalty, and the daily `penalty-expiry` job, `security.fn_expire_penalties`, writes the status; T&S R5, #629) / `reversed` (an operator through `security.fn_reverse_penalty`, with a note, audited in `security.audit_logs`); both terminal. Issued only by definers: the workload report, the courtesy no-show and an actioned report (`security.fn_issue_content_penalty`, one per report, T&S R4). Never deleted | `security.penalties.status` · `PenaltyStatus` (`@projective/types/security`) · `database/security/Tables.md` |
+| **Penalty** (Standing, discovery rank, money or access — Decisions #148, #340 T4, #597, #625) | `active → expired` (its `expires_at` passed: every sum already ignores a lapsed penalty, and the daily `penalty-expiry` job, `security.fn_expire_penalties`, writes the status; T&S R5, #629) / `reversed` (an operator through `security.fn_reverse_penalty`, with a note, audited in `security.audit_logs`); both terminal. Issued only by definers: the courtesy no-show and an actioned report (`security.fn_issue_content_penalty`, one per report, T&S R4). Never deleted | `security.penalties.status` · `PenaltyStatus` (`@projective/types/security`) · `database/security/Tables.md` |
 | **Due-date change** (a claimed ticket's date, agreed by both sides — Decision #338, ruling P5 (c); Decision #596 (b), (c); PM-WP6) | `proposed → agreed` (the other side accepts: the stage's `required_stages[].due_at`, or a whole-dated ticket's `due_date`, takes the proposed date, and a held deadline bonus is re-judged against it) / `declined` (the other side declines; nothing moves) / `lapsed` (the ticket leaves To do, Claimed, In progress and In review, or changes hands, before an answer). One proposal per ticket at a time, held on the ticket itself (`due_date_proposed*`); made by the assignee or the client side that manages the project, never by one person on both sides, and answered only by the other side. `agreed` and `declined` write a `ticket_history` row and tell the proposer; nothing is stored once it ends | `projects.tickets.due_date_proposed*` · `projects.propose_ticket_due_date` / `answer_ticket_due_date` · `packages/types/projects/board.ts` `DueDateProposalSchema` |
-| **Workload report** (a freelancer's contest of one ticket's $W_i$ — Decisions #290, #519, #552) | `open → adjusted` (any of the client's reviewers raises the ticket's $W_i$ through `answer_workload_report`; trigger `fn_adjust_workload_report`) / `expired_penalized` (the 48-hour window lapses unanswered; the expiry sweep penalises both sides, Decision #597 (A)) / `acknowledged` / `dismissed_bad_faith` (a moderator's bad-faith verdict, `fn_flag_bad_faith_report`: the reporter's Explore ranking reduction). **`acknowledged` means closed with the $W_i$ unchanged and nobody penalised**, reached two ways: the ticket was settled while the report was open (`trg_close_settled_workload_report` at once, PM-WP5a; the sweep for a report left open before it, #519), which is terminal; or the client answered **keep** (#552 (a)), which resumes the work at the original $W_i$ and refers the report to a moderator as an `ops.reports` row on the `workload_report` subject. Only that referral moves a kept report `acknowledged → dismissed_bad_faith`. `adjusted`, `expired_penalized` and `dismissed_bad_faith` are terminal; a bad-faith verdict can be appealed once, within 7 days, to a different operator, and a successful appeal reverses its penalty (#552 (B), (C)). One report is open per ticket (`uq_workload_reports_open`). **Not built yet:** the keep door, its referral, the moderator door (the flag is service-role only today) and the appeal (PROJECTS EX4) | `projects.workload_report_status` · `database/projects/Tables.md` |
 | **Asset** | `pending_upload → scanning → uploaded → archived → deleted`; `error` / `quarantined` (terminal-until-resolved off `scanning`). Its owner cannot move a file to `deleted` while an open quote request, hire invitation, engagement or session seat carries it as a buyer's answer (MARKETPLACE SC13, Decision #648 (1c); `trg_files_items_guard_answer_file`); once that work ends it deletes as any file | `files.file_status` + `files.items.is_archived` / `deleted_at` · `database/files/Tables.md` |
 | **Entitlement** (a bought product line — Decision #488; designed in #393) | `active` (written by `finance.place_wallet_order` with its order line) → `refunded` (the line refunded, written by the refund doors of build-prompts/finance.md DB21 and MR3) / `revoked` (an operator withdraws access); both terminal, and both only close future access — a delivered file cannot be recalled. Never deleted. Two facts ride it, never states: `first_delivered_at` (the first whole-file delivery, ruling A8) and `delivery_terms_accepted_at` (the buyer's tick before Pay). No client write | `catalogue.entitlements.status` · `EntitlementStatus` (`@projective/types/catalogue`) · `database/catalogue/Tables.md` |
 | **Product version** (a published product's frozen files — Decision #488, ruling A6) | Not a lifecycle: a version is written once by a publish and never edited, `ready_at` stamped once when its copy into `originals` lands. A publish with changed files writes the next version; nothing moves an existing one | `catalogue.product_versions` · `database/catalogue/Tables.md` |
@@ -309,10 +307,10 @@ column for them.** Their canonical definitions are the enum + doc listed:
 | **Legal document version** (Decision #270) | `draft → reviewed`, DERIVED from `reviewedAt` (null = draft: a visible "Draft — pending legal review" disclosure, `noindex`); and, by effective date, `upcoming → current → superseded` — the current version is the newest one whose effective date has arrived. Versions are append-only and never removed: every one stays readable (`?v=`) and comparable (`?compare=`) | `LegalDocSchema` (`@projective/types/content/legal.ts`) · `apps/web/features/legal/core/{versions,view}.ts` |
 | **Share link** | `active → expired` (time) / `revoked` (**terminal**); also `exhausted` (download limit) | `files.share_links` (`expires_at` / `revoked_at` / `download_limit`) · `database/files/Functions.md` |
 | **Help article** (editorial — P2, Decision #274) | DERIVED from authored dates, never a stored status: `scheduled` (`published_on` in the future) → `published` → `archived` (`archived_on` reached), each a UTC date. A help category is never hidden. Nothing is deleted: an article is retracted by authoring `archived_on`, and a moved article keeps its permanent slug (a `308` from the old address) | `editorial.help_articles` · `isHelpCentreArticleVisible` · `help_articles_select_published` · `database/editorial/Tables.md` §Help |
-| **Stage settlement** (Decision #188) | `open` · `assigned` · `in_progress` · `submitted` · `revisions` are **unsettled**; `approve_stage` moves one to `paid` (so does the ghosting auto-approve, once nobody's work is left on the stage after it approved its last open ticket: `projects.fn_settle_stage_if_finished`, Decision #599 (a)) and `cancel_stage_fair_exit` to `cancelled`, both **terminal**. `approved` may still be approved (paid out) but not cancelled. `approve_stage` first completes every ticket still holding escrow on the stage through the guarded status path, so each lands `completed` with `payment_status` `released`, and a stage whose tickets were all paid on acceptance still settles (Decision #194). A prepaid escrow nobody has claimed (payee unbound, Decision #197) is never settled as work: `approve_stage` refuses (`55000`, "Nobody has been hired on this stage") a stage with no bound escrow, held or released, and on a stage that did hire it refunds each still-unclaimed ticket to its payer and leaves the ticket's status where it stands (`payment_status` back to `unpaid`), reporting `released_count` and `refunded_count` separately (Decision #213). `cancel_stage_fair_exit` settles every held escrow through the split first, then closes each ticket still standing on the stage (not `completed` / `cancelled` / `reported_hidden`) as `cancelled` — terminal, its assignee kept for the record, a `ticket_history` row with reason `fair_exit` — and cancels any paid revision round still `awaiting_payment`; the reviewer confirms against a server-computed preview of every tier (`projects.preview_stage_fair_exit`, Decision #198). The server derives each ticket's floor (`projects.fn_fair_exit_floor`, from the stage clock `started_at` and the deadline, else the submissions; `finance-model.md` §3) and the reviewer's tier (0, 25, 50, 75 or 100) may only raise it (Decision #338, ruling P1; PM-WP4a). The work stops at once, but each escrow the exit ends stays `held` in a contest window (`projects.fair_exit_windows`, 48 hours) and settles at its tier when the window closes (`projects.fn_settle_fair_exit_windows`), unless the payee contests it through the Evidence Vault (§3.8), when only the dispute settles it (Decision #594). A prepaid escrow nobody claimed comes back whole at once. One ticket can be ended alone the same way (`projects.cancel_ticket_fair_exit`), its stage left open. Each door locks the stage row first and refuses (`55000`) a stage outside its set, so a second or racing settlement moves no money. **The stored status is the money doors' record alone** (PM-S3): `open` (a new stage), `assigned` (the hire doors), `in_progress` (`fund_stage`), `paid` (`approve_stage` through `fn_settle_stage`, and `complete_project`) and `cancelled` (the Fair Exit and the project cancel) are written only by SECURITY DEFINER doors, and `projects.fn_guard_stage_status` refuses a client's direct write (an UPDATE that changes it, or an INSERT past `open`). `approved`, `submitted` and `revisions` are reserved: kept in the enum, never written, never dropped. What a stage shows is its display status, derived from its work (§3.4) | `stage_status` · `projects.approve_stage` / `projects.cancel_stage_fair_exit` · `database/projects/Functions.md` § escrow settlement doors |
+| **Stage settlement** (Decision #188) | `open` · `assigned` · `in_progress` · `submitted` · `revisions` are **unsettled**; `approve_stage` moves one to `paid` (so does the ghosting auto-approve, once nobody's work is left on the stage after it approved its last open ticket: `projects.fn_settle_stage_if_finished`, Decision #599 (a)) and `cancel_stage_fair_exit` to `cancelled`, both **terminal**. `approved` may still be approved (paid out) but not cancelled. `approve_stage` first completes every ticket still holding escrow on the stage through the guarded status path, so each lands `completed` with `payment_status` `released`, and a stage whose tickets were all paid on acceptance still settles (Decision #194). A prepaid escrow nobody has claimed (payee unbound, Decision #197) is never settled as work: `approve_stage` refuses (`55000`, "Nobody has been hired on this stage") a stage with no bound escrow, held or released, and on a stage that did hire it refunds each still-unclaimed ticket to its payer and leaves the ticket's status where it stands (`payment_status` back to `unpaid`), reporting `released_count` and `refunded_count` separately (Decision #213). `cancel_stage_fair_exit` settles every held escrow through the split first, then closes each ticket still standing on the stage (not `completed` / `cancelled`) as `cancelled` — terminal, its assignee kept for the record, a `ticket_history` row with reason `fair_exit` — and cancels any paid revision round still `awaiting_payment`; the reviewer confirms against a server-computed preview of every tier (`projects.preview_stage_fair_exit`, Decision #198). The server derives each ticket's floor (`projects.fn_fair_exit_floor`, from the stage clock `started_at` and the deadline, else the submissions; `finance-model.md` §3) and the reviewer's tier (0, 25, 50, 75 or 100) may only raise it (Decision #338, ruling P1; PM-WP4a). The work stops at once, but each escrow the exit ends stays `held` in a contest window (`projects.fair_exit_windows`, 48 hours) and settles at its tier when the window closes (`projects.fn_settle_fair_exit_windows`), unless the payee contests it through the Evidence Vault (§3.8), when only the dispute settles it (Decision #594). A prepaid escrow nobody claimed comes back whole at once. One ticket can be ended alone the same way (`projects.cancel_ticket_fair_exit`), its stage left open. Each door locks the stage row first and refuses (`55000`) a stage outside its set, so a second or racing settlement moves no money. **The stored status is the money doors' record alone** (PM-S3): `open` (a new stage), `assigned` (the hire doors), `in_progress` (`fund_stage`), `paid` (`approve_stage` through `fn_settle_stage`, and `complete_project`) and `cancelled` (the Fair Exit and the project cancel) are written only by SECURITY DEFINER doors, and `projects.fn_guard_stage_status` refuses a client's direct write (an UPDATE that changes it, or an INSERT past `open`). `approved`, `submitted` and `revisions` are reserved: kept in the enum, never written, never dropped. What a stage shows is its display status, derived from its work (§3.4) | `stage_status` · `projects.approve_stage` / `projects.cancel_stage_fair_exit` · `database/projects/Functions.md` § escrow settlement doors |
 | **Stage opening** (PM-D7b; Decision #338 ruling P3, Decision #608) | `waiting → open`, once, never back (`opened_at`). Only a stage that waits for another waits: it opens when its predecessor completes plus its delay, or with a negative delay that many days before the predecessor's deadline once that has started (`fn_open_due_stages` every 15 minutes, or at once on the approval), and review authority may open it early or after a predecessor that will never complete (`open_stage`). While it waits it takes staffing and prepayment but no claim, assignment or work (`55000 stage_waiting`). Every other stage is open from publish | `projects.project_stages.opened_at` · `projects.fn_stage_is_open` · `database/projects/Functions.md` § The dependency engine |
 | **Stage assignment** | `pending_funding` (parked, nobody committed) → `assigned` → `accepted` → `completed`; `released` / `cancelled` / `declined` end it. `pending_funding → assigned` happens on publish (`set_project_status` draft → active) for every seat accepted while the project was a draft; a blueprint-instantiated draft's seats stay parked until funded (Decision #139). A seat is created by an accepted invitation or application — one stage per acceptance, never every stage — with one exception: a service's SELLER is seated `accepted` on every stage of the engagement "Add to Projects" makes, and on any stage added to it later, because the seller owns and delivers what the client bought (`marketplace.instantiate_service_blueprint`, `projects.create_stage`; Decision #427). **A taken seat never returns** — once a seat is past `declined` / `pending_funding` it only moves forward, never back to either, never to another stage or holder, and is never deleted (released instead), so the shape and price locks that read it cannot be lifted (`trg_stage_assignment_lock_guard`, audit X8). **Text under a CHECK, not an enum** — `projects.stage_assignments.status` has no default and `ck_stage_assignments_status` bounds it to the seven values above; consumers still read it through a named guard rather than matching a literal, and an unrecognised value must fall to the SAFE side of whatever it gates | `projects.stage_assignments.status` · `packages/types/projects/setup.ts` (`countsAsOnboarded`) · `PRODUCT_SPEC.md` §Stage Management #4 |
-| **Ticket funding scope** | `unpaid` · `per_stage` (a set of paid stage ids) · `full` — an ATTRIBUTE the client's purchase sets, not a state machine: it never transitions on a move. What moves is the ticket, and "paid here" is RE-DERIVED from the stage it sits in (`ticketPaidHere`), so a per-stage ticket dragged into an unpaid stage reads Unpaid and leaves every freelancer's board with no write, and reads Paid again on the way back. Freelancers see a ticket only when it is paid where it sits AND they are onboarded to that stage (`providerCanSeeCard`, applied on the READ). The client's drag is locked while a claimed ticket is `claimed` / `in_progress` (`ticketWorkLocked` on the board, `projects.fn_assert_ticket_move` in the database, Decision #293) — a gate over the §3.1 ticket states, not a new state. A freelancer never moves a claimed ticket between stages — its assignee or anyone else on the project — and the database refuses it on every path (`trg_ticket_immutability_guard`, Decision #291). Between status columns a claimed ticket is moved only by its assignee (To do · In progress · In review) or its client, and no move enters `claimed`, `cancelled` or `reported_hidden` (#293, §3.6 rule 8) | `TicketPaymentScope` · `packages/types/projects/board.ts` · `PRODUCT_SPEC.md` §Ticket Movement · root CLAUDE.md §8 Decision #94 |
+| **Ticket funding scope** | `unpaid` · `per_stage` (a set of paid stage ids) · `full` — an ATTRIBUTE the client's purchase sets, not a state machine: it never transitions on a move. What moves is the ticket, and "paid here" is RE-DERIVED from the stage it sits in (`ticketPaidHere`), so a per-stage ticket dragged into an unpaid stage reads Unpaid and leaves every freelancer's board with no write, and reads Paid again on the way back. Freelancers see a ticket only when it is paid where it sits AND they are onboarded to that stage (`providerCanSeeCard`, applied on the READ). The client's drag is locked while a claimed ticket is `claimed` / `in_progress` (`ticketWorkLocked` on the board, `projects.fn_assert_ticket_move` in the database, Decision #293) — a gate over the §3.1 ticket states, not a new state. A freelancer never moves a claimed ticket between stages — its assignee or anyone else on the project — and the database refuses it on every path (`trg_ticket_immutability_guard`, Decision #291). Between status columns a claimed ticket is moved only by its assignee (To do · In progress · In review) or its client, and no move enters `claimed` or `cancelled` (#293, §3.6 rule 8) | `TicketPaymentScope` · `packages/types/projects/board.ts` · `PRODUCT_SPEC.md` §Ticket Movement · root CLAUDE.md §8 Decision #94 |
 | **Project invitation** | `pending → accepted` (the seat is taken; a `freelancer` invitation only once the invitee is payout-ready, else it stays `pending` — Decision #196) / `declined` (the invitee's answer) / `expired` (time) / `revoked` (the inviter's act). A `revoked` or `expired` emailed invitation whose reader reported that it reached the wrong person carries `wrong_recipient_at` (an attribute, set only by `projects.act_on_invitation_mail`; Decision #753) and stays on the Invitations list as **Wrong address** (`InviteStatus` `wrong_recipient`, derived) until it is dismissed. `declined` starts a **48-day re-invitation cooldown** for that `(project, invitee)` pair, counted from `declined_at` — the fat service refuses a new invitation to that person on that project until it lifts, and the profile's Add-to-project rows render it locked with the date. `revoked` starts none. Outbound invitations are further capped per acting identity at 10 per sliding 10 minutes (`HIRE_RATE_LIMIT`) | `projects.project_invitations.status` / `declined_at` · `packages/types/projects/hire.ts` (`activeInviteCooldown`, `hireInvitationRefusal`) · `PRODUCT_SPEC.md` §The Hiring Process |
 | **Project application** | `pending → accepted` (the managing side confirmed the seat — `projects.assign_from_application`; an open seat moves `open → filled` only from `open`, so of two candidates accepted for one seat exactly one is seated and the other is refused `seat_filled`; a `closed` seat cannot be filled) / `rejected` (the managing side declined it — `projects.reject_application`, from the Members tab's Requests section — or another applicant filled that seat) / `withdrawn` (the applicant took it back — `projects.withdraw_application`, by the filer or a member who may bind the applying team; refunds one weekly proposal unit, never the buffer token, Decision #154). All three are **terminal**; only `pending` moves. Each application is metered against the applicant's proposal allowance on insert (the person's, or the team's when a team applies — `bind_seat`, two members). The managing side is staffing authority: the owner, the client business, or an appointed admin or manager (`can_manage_project_members`, Decision #145). Created by `projects.apply_to_project` against one stage, role or open seat, or by `projects.redeem_invite_link` against the link's stage (`invite_link_id` set — provenance, never a different state); a freelancer holds at most ONE pending application per target, and cannot apply to their own project or, through the listing, to one that is not `active` and listed. Applying, asking through a link and being accepted each need the payee payout-ready — KYC verified and a verified payout account; a team, every member with a share — re-checked at acceptance and refused `PK403 payout_not_ready` (Decision #196). The cover note opens the pair's DM in the owner's Requests folder (row below) |
 | **Stage invite link** | `active → revoked` (**terminal**). At most one `active` link per stage; a reset revokes it and mints a replacement in one transaction, so the old URL stops working first. Redeeming files a `pending` project application (row above) and never seats anyone; the link is refused on a closed project or a finished stage. Nothing is deleted | `projects.stage_invite_links.status` · `packages/types/projects/invite-links.ts` (`InviteLinkState`) · `PRODUCT_SPEC.md` §The Hiring Process · Decision #145 | `projects.project_applications.status` (`projects.application_status`) · `packages/types/projects/apply.ts` · `PRODUCT_SPEC.md` §The Hiring Process |
@@ -373,7 +371,7 @@ column for them.** Their canonical definitions are the enum + doc listed:
 >
 > **The discovery call is the sharpest illustration of why this section exists.** A booked call is
 > not a unit of delivery: it creates no Project, Stage or Ticket, never appears on a board, and does
-> **not** count toward Workload Intensity (§4). For a CALL a **reschedule is not a state** — it
+> **not** count as work in hand (§4). For a CALL a **reschedule is not a state** — it
 > returns the row to `proposed` and increments a counter, so a call that moved three times is still
 > one call, not three. Enforced by `scheduling.fn_enforce_call_transition`; mirrored for the client in
 > `packages/types/scheduling/calls.ts` (`CALL_TRANSITIONS`), where **the trigger is the authority**.
@@ -458,8 +456,8 @@ column for them.** Their canonical definitions are the enum + doc listed:
 
 > **The two asset lifecycles, and why neither is a build state.** An **asset** is a file somebody
 > uploaded; a **share link** is a capability URL somebody minted. Neither is a unit of work: neither
-> creates a Project, Stage or Ticket, neither appears on a board, and neither counts toward Workload
-> Intensity (§4). An uploaded file is an *input to* or an *output of* delivery — never delivery
+> creates a Project, Stage or Ticket, neither appears on a board, and neither counts as work
+> in hand (§4). An uploaded file is an *input to* or an *output of* delivery — never delivery
 > itself. The nearest confusable thing is a **submission**, which _is_ tracked, and the distinction is
 > exactly the point: a stage submission moves a Ticket through §3.1 and releases escrow; the bytes it
 > carries move through the asset lifecycle underneath it, independently.
@@ -569,9 +567,8 @@ at the hold (`finance.fn_ticket_payee`). And **Funded, prepaid → In progress o
 `unclaimed`). **No ticket is born in work** (FCA N6, FBP DB14): `trg_ticket_insert_work_gate` refuses a
 ticket written straight into `claimed`, `in_progress` or `in_review` on a project that carries money,
 with the same `PF402` (`unclaimed`, or `not_held` when someone is named), for every role, so every way
-into work is one of the transitions above; nor one born `completed` or `reported_hidden` (`42501`,
-Decision #574 (d)): Released comes only through the approval, and a suspension only through a workload
-report. A whole-stage funding holds at the figure the payer
+into work is one of the transitions above; nor one born `completed` (`42501`,
+Decision #574 (d)): Released comes only through the approval. A whole-stage funding holds at the figure the payer
 confirmed: `fund_stage` refuses `PC409 price_changed` when a ticket was added or re-priced since the
 quote, and nothing leaves `Needs funding`. A prepaid escrow nobody claimed is refunded, never released — and nobody claiming it within
 its window refunds it too (Decision #428): the hold stamps `finance.escrows.expires_at`
@@ -606,11 +603,11 @@ auto-funding as usual). With `chain_reaction` off the lock trigger does not fire
 stage is paid in every case. Either wait tells the payee (`ticket.awaiting_funding`); each outcome
 is one `ticket_history` row (`chain_held` · `chain_needs_funding` · `chain_off`, read as funding
 entries). The next stage is the next **live** stage of the ticket's own project on its route, and
-the payee carries on there only with a live seat on it and room for the ticket's $W_i$ under their
-global and stage caps, the claim door's own gates (Decision #593, PM §0.5 #9). Without either the
+the payee carries on there only with a live seat on it (Decision #593, PM §0.5 #9); overdue work never
+stops it, because the ticket is already theirs (Decision #769). Without a seat the
 ticket enters that stage **unassigned in Ready** (`todo`, open to claim): held as a prepayment for
 whoever claims it (Decision #197) when the hold is made, else Needs funding, or Draft with
-`chain_reaction` off. The history row carries `unassigned` (`no_seat` · `capacity`), and the
+`chain_reaction` off. The history row carries `unassigned` (`no_seat`), and the
 previous payee and the client are told (`ticket.chain_unassigned`). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6),
 and a ticket carries no price of its own (Decision #598). **Stage
 dependencies** (ruling P3 / DL D7; Decision #608): a stage that waits for another opens when it
@@ -669,7 +666,7 @@ entry (`auto_fund_*`).
 | **Payment processing** | A card payment (`inbound_payments`, purpose `escrow_lock`, scoped to this ticket by `ticket_id` under #166) is in flight. | **Nobody in the app**: only the signed Stripe webhook moves it. The payer may abandon. | Webhook `succeeded` **and** `lock_status = 'locked'` → **Funded**. Payment `failed`, or settled with `lock_status = 'failed'` → **Failed**. Abandoned → **Needs funding**. | `inbound_payment_status` `requires_payment` / `processing`; `lock_status = 'pending'` |
 | **Failed** | The card payment failed, or it settled but the lock was refused (the money stays in the paying wallet, `lock_error` says why). **Not terminal.** | **Client side**: retry the card, or hold from the wallet the failed lock already credited. | Retry → **Payment processing**. Wallet hold → **Funded**. | `inbound_payment_status = 'failed'` or `lock_status = 'failed'` |
 | **Funded (escrow held)** | Escrow is held for this ticket — with its payee, or PREPAID with none until a claim binds one (Decision #197). A prepaid ticket is on freelancers' boards; claiming it charges nothing more. | **Freelancer / team (payee)**: start work. **Client side**: may no longer drag the ticket (`ticketWorkLocked`; refused in the database too, rule 8). **System**: the claim TTL; for a prepaid hold, the prepaid TTL (Decision #428). | Payee starts → **In progress**. An unstarted claim past `claim_ttl_minutes` (`fn_release_expired_claims`, every 15 minutes, `FOR UPDATE SKIP LOCKED`, Decision #516) is settled by when the money was paid: an escrow held at the claim → **Refunded** (`fn_refund_ticket_escrow` and `fn_refund_ticket_reservations`, ticket reset to `backlog` / `unpaid`, `escrow.refunded` to the client); a PREPAID escrow → stays **Funded**, re-armed (unbound again, a fresh prepaid `expires_at`, its reservations kept, ticket back to `todo`, still `escrow_funded`, `ticket.claim_expired` to the client). Either way one `ticket_history` `claim_expired` row (actor = the lapsed claimant) and `ticket.claim_expired` to the claimant. A prepaid hold nobody claimed by its `expires_at` (120h / 168h) → **Refunded** (`fn_sweep_expired_prepaid_escrows` → `fn_refund_ticket_escrow`, the ticket left where it is, `unpaid`; `ticket_history` `prepaid_ttl_expired`, `escrow.refunded`). | `finance.escrows.status = 'held'`; `payment_status = 'escrow_funded'`; `ticket_status` `claimed` |
-| **In progress** | Work under way against held money. | **Payee**: deliver, submit, or file a workload report — the ticket is suspended (`reported_hidden`) with its escrow still held, and nothing moves until the client answers (rule 7). A dispute waits for the submission (Decision #548 ruling 2). | Submit → **In review**. Cancellation / fair exit → **Refunded** (the refund share) and **Released** (the payee's share); a fair exit also closes the ticket as `cancelled` (Decision #198). | `ticket_status = 'in_progress'` |
+| **In progress** | Work under way against held money. | **Payee**: deliver and submit. A dispute waits for the submission (Decision #548 ruling 2). | Submit → **In review**. Cancellation / fair exit → **Refunded** (the refund share) and **Released** (the payee's share); a fair exit also closes the ticket as `cancelled` (Decision #198). | `ticket_status = 'in_progress'` |
 | **In review** | Delivered; awaiting the client's verdict. A **paid revision** (#167) bought here adds its own held escrow to the ticket, at the stage's frozen extra-round price, only after the free rounds are used (§3.7). | **Client side** (review authority): accept, request changes, buy a paid revision. **Payee**: wait / respond. **Either side**: raise a dispute on the held money (`finance.open_ticket_dispute`, Decision #548); while it stands the ticket neither moves nor is claimed (Decision #549), and an accepted offer or a ruling settles it. | Submission accepted → **Released**: the ticket moves to `completed` through the guarded status path and its held escrow is released (Decision #194); approving the stage does the same for every ticket still held. Changes requested → **In progress** (escrow stays held). Dispute settled: a release → **Released** (the submission accepted, the ticket waiting for the client to move it on); a refund → **Refunded**, a split → **Released** (the share) and **Refunded** (the rest), either ending the ticket `cancelled`. | `ticket_status = 'in_review'` |
 | **Released** | Escrow paid to the payee less the stage commission, worked out now from what this client had already released to this payee (`finance.fn_charge_escrow_fee`, `finance-model.md` §1.1); the client's service fee is earned by the platform. The payee's money then follows the §3.5 Fund state (`locked → pending → available`). Terminal for this escrow. A Pipeline approval locks the escrow for the ticket's NEXT required stage (the Chain Reaction, Decision #210), which starts **that** escrow's lifecycle — Funded, Needs funding, or Draft when the next stage's Fund on arrival is off. | Nobody (terminal). | — | `escrows.status = 'released'`; `payment_status` `released` (a completed ticket — every acceptance and stage approval completes the ticket first, #194) / `partially_released` (an earlier installment of a multi-stage ticket, or a payee removed mid-work) |
 | **Refunded** | The held amount, the client's service fee included (or the fair exit's refund share, with the same proportion of the service fee), is back in the payer wallet; no fee is charged on a refund. Terminal for this escrow. | Nobody (terminal). The client may re-pool the ticket. | A re-pooled ticket starts again at **Draft**: every funding door funds a ticket that holds nothing, whatever its payment history (`projects.fn_payment_status_fundable`). | `escrows.status = 'refunded'`; `payment_status = 'refunded'` (Decision #338, ruling P2 (c); written by every refund path since Decision #605) |
@@ -686,24 +683,17 @@ dispute settles; while it stands the ticket's moves and claims are refused (`PD4
 a Disputed tag from the dispute row. (5) Nothing here is hard-deleted (§5.4). (6) **Released** and **Refunded** are
 reached **exactly once** per escrow (Decision #188): every release, refund and fair-exit split locks
 the escrow and flips it only while it is still `held`, so two concurrent settlements never pay or
-refund twice. (7) **A workload report never moves money** (Decision #290): filing one suspends a
-`claimed` / `in_progress` ticket as `reported_hidden` with its payee and its held escrow kept — the
-escrow stays **Funded** — and the payee cannot lift the suspension. The suspended ticket still
-counts toward the payee's $W_i$ load and caps, so a report cannot free capacity to claim more (audit
-X4). Any of the client's reviewers raising the ticket's $W_i$ (`answer_workload_report`), the report
-window lapsing, or an audit dismissing the report returns it to `in_progress`, or to `todo` when it
-is on a project that carries money and holds no escrow (no hold, no work); approval, Fair Exit and the owner's removal of the payee settle it
-as they settle any held ticket, and each closes the report `acknowledged` with nobody penalised. No
-move lifts it, the client's included: it leaves Hidden only through its report or a settlement
-(PM-WP5a). The lapse is the expiry sweep's (`projects-resolve-workload-reports`, every 15 minutes,
-Decision #519): it penalises both sides (the client 2 on trust, the reporter 1 on ranking, each
-lapsing in 90 days, Decision #597 (A)). The payee files through the ticket view's **Report workload**
-(`projects.file_workload_report`).
-(8) **A move is not a claim,
-a cancellation or a report** (Decision #293). A claimed ticket is moved only by its payee, between
+refund twice. (7) **Overdue work pauses only
+its own stage** (Decision #769): while somebody holds a `claimed` or `in_progress` ticket on a stage
+that is past its due day with nothing sent (`projects.fn_ticket_overdue`), they claim nothing more
+there (`projects.fn_has_overdue_on_stage`, checked by `fn_assign_ticket_core`, the board's claimable
+list and automatic routing). It is a check, not a state: the ticket and its escrow stay as they are, and
+sending the work lifts it. A ticket the client pinned to them, and the next stage of a ticket already
+theirs, are never paused.
+(8) **A move is not a claim or
+a cancellation** (Decision #293). A claimed ticket is moved only by its payee, between
 `todo`, `in_progress` and `in_review`, or by the client side rule (10) names, and that side not while it is `claimed` /
-`in_progress` (#94). No move enters `claimed`, `cancelled` or `reported_hidden`, and none leaves
-`reported_hidden` (PM-WP5a). A move into
+`in_progress` (#94). No move enters `claimed` or `cancelled`. A move into
 `claimed` would restamp the claim, and the TTL refund above would then return the money for work
 already delivered to the client (`projects.fn_assert_ticket_move`, called by `move_ticket` and by
 the ticket guard for a direct statement). (9) **A claim takes only Ready work, by somebody hired on
@@ -714,7 +704,7 @@ seat (`assigned` / `accepted`, their own or an active team's) on the ticket's st
 door asks for Ready work through `fn_assign_ticket_core`; nobody writes an assignee onto a ticket
 directly, though the owner's removal still clears one. On a **Manual** stage (Decision #547) a
 claim is also the acceptance of the client's pin: only the freelancer the ticket is pinned to may
-make it, and until they do the pin binds nothing (no escrow, no claim window, no $W_i$). A pin is
+make it, and until they do the pin binds nothing (no escrow, no claim window). A pin is
 a reservation, not a status: the ticket stays Ready, and the pin clears on a decline, when the
 ticket leaves its stage or when the stage leaves Manual. (10) **An unclaimed ticket is moved only by
 review authority and granted ticket managers** (#294), the set that may write it; a claimed one only
@@ -1035,26 +1025,22 @@ Requested ──(the customer has no billing country) ────────�
 A fee given back writes a reversal row through the same states, taking the charge's tax back pro
 rata. Nothing is deleted, and no payout or balance ever changes.
 
-## 4. Estimation & Capacity (Workload Intensity)
+## 4. Estimation & capacity
 
-We estimate build work in the platform's own **Workload Intensity ($W_i$)** unit so the tracker and
-the product speak the same language.
+We estimate build work in **working days**, the unit a stage's delivery time is given in, so the tracker
+and the product speak the same language.
 
-$$W_i = \text{Difficulty multiplier}$$
-
-- **No category weight** (Decision #338, ruling P4): $W_i$ is a ticket's load, and its CREATE
-  category no longer weights it — in the product or here. A build Story may still carry the category
+- **An estimate is a plan, not a price.** In the product a ticket costs its stage's price whatever it
+  turns out to take (PRODUCT_SPEC §One price per ticket, Decision #769).
+- **No category weight** (Decision #338, ruling P4). A build Story may still carry the CREATE category
   that best describes it as a label (a new component = _Create_; a refactor/infra = _Run_; a
   spike/audit = _Test_; docs/enablement = _Empower_).
-- **Difficulty multiplier:** Low 0.5× · Standard 1.0× · High 2.0×. This is the bandwidth scale only;
-  a ticket's PRICE reads the same intensity on its own scale (Low 0.75× · Standard 1.0× · High 1.5×,
-  or a seller's tier prices — PRODUCT_SPEC §The Weighting Engine, Decision #414), and an estimate in
-  $W_i$ never moves a price.
-- **Caps:** a contributor's summed active $W_i$ is bounded per-initiative and globally, exactly as
-  `projects.check_ticket_capacity` bounds a freelancer. Exceeding a cap blocks new claims until
-  current work submits — no silent overload.
-- **Rollup:** Story $W_i$ = Σ Task $W_i$; Feature = Σ Story; Epic = Σ Feature. Sprint capacity is a
-  team-level $W_i$ budget.
+- **No cap on work in hand.** Nobody is stopped from holding more. What they hold is read from its due
+  days, as the product reads a seller's (`org.entity_standing.busy_until`), and a full list shows as a
+  later finish, not as a refusal.
+- **The one pause:** somebody with overdue, unsent work on a stage claims nothing more on that stage
+  until they send it (§3.6 rule 7).
+- **Rollup:** Story = Σ Task; Feature = Σ Story; Epic = Σ Feature.
 
 ---
 
@@ -1102,7 +1088,7 @@ first, as §3.6 rule 12 says. A project is never hard-deleted (`archived` is its
 DELETE policy), no client statement deletes a stage, a ticket or a calendar event (their policies are
 SELECT, INSERT and UPDATE), and a calendar event is removed by cancelling and archiving it. The
 backstops (`fn_ticket_delete_protocol`, `fn_stage_delete_cascade`) refuse a DELETE of anything with
-history for every role. `ticket_history`, `ticket_workload_reports` and submissions stay with an
+history for every role. `ticket_history` and submissions stay with an
 archived ticket, and every board reader leaves it out.
 
 **Both entry points read the server's answer:** the board's right-click menu and the ticket view's
@@ -1114,7 +1100,7 @@ touched stage before `projects.delete_stage` archives it.
 ### 5.5 Refinement cadence
 
 - **Definition-of-Ready gate:** nothing enters `Ready/Refined` without a description, acceptance
-  criteria, a $W_i$ estimate, and resolved dependencies. (Product parallel: the purchasing gate — no
+  criteria, an estimate, and resolved dependencies. (Product parallel: the purchasing gate — no
   description, not claimable.)
 - **Weekly refinement** promotes `Backlog` → `Ready` and re-estimates drift.
 - **Stale-claim sweep:** any `Claimed` Task past its TTL with no `In Progress` transition
@@ -1124,7 +1110,7 @@ touched stage before `projects.delete_stage` archives it.
 
 ### 5.6 Living-document audit
 
-At each release cut, the Epic owners verify that every §3.1 state, §3.2 transition, and §4 weight in
+At each release cut, the Epic owners verify that every §3.1 state, §3.2 transition, and §4 rule in
 this file still matches the shipped `projects` enums and RPCs. Drift found here is a release
 blocker, not a backlog item.
 
@@ -1137,7 +1123,7 @@ blocker, not a backlog item.
 | **Kanban** | Pipelines / async Task flow | Backlog · Ready · Claimed · In Progress · Review · Complete |
 | **Timeline (Gantt)** | One-Off Features with a delivery date & Deadline-Bonus analogue | Stories laid on a time axis; state as bar fill |
 | **Calendar** | Session-Tasks | Scheduled slots; state via slot color (Claimed→Complete) |
-| **Global Workload** | Per-contributor capacity | Aggregated active $W_i$ vs. cap (Ready/In-Progress/Complete buckets) |
+| **Global Workload** | What each contributor holds | Their open Tasks by due day (Ready/In-Progress/Complete buckets) |
 
 Column definitions are **frozen to §3.1** — see §5.2.
 
@@ -1149,7 +1135,7 @@ Column definitions are **frozen to §3.1** — see §5.2.
 > `0121_kanban_sync.sql`), and the product relabels two of them for display: **New = `backlog`** ·
 > **Ready = `todo`** · **In Progress = `in_progress`** (with `claimed` folded in — there is no
 > separate Claimed _column_ on the product board) · **Review = `in_review`** · **Completed =
-> `completed`**. `cancelled` and `reported_hidden` are card **overlays**, never columns. Both
+> `completed`**. `cancelled` is a card **overlay**, never a column. Both
 > vocabularies still obey §5.2 (columns map 1:1 to a frozen state machine — no bespoke columns);
 > they are simply two machines at two altitudes. A card's right-click **Move to** (Decision #409)
 > asks for the same transition a drop does, through the same refusals, column locks and warnings.
@@ -1159,7 +1145,7 @@ Column definitions are **frozen to §3.1** — see §5.2.
 ## 7. Appendix — Worked example
 
 > **Epic:** Escrow & Wallets → **Feature:** JIT ticket escrow → **Story:** "Freelancer claims a
-> Ready ticket and escrow locks" ($W_i$ = High 2.0; category _Create_) → **Tasks:** `claim_ticket`
+> Ready ticket and escrow locks" (3 days; category _Create_) → **Tasks:** `claim_ticket`
 > RPC + advisory lock (async, In Progress → Review), `fn_release_expired_claims` sweep (async),
 > "Escrow-lock design review with Finance" (sync Session-Task; closes on attendance +
 > negative-consent window).

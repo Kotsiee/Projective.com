@@ -7,8 +7,8 @@
 --                              billing_email DROP NOT NULL                 (20260709120000 / 091000)
 --   * org.teams              += status (+CHECK)                           (20260709120000)
 --   * org.user_preferences   += preferred_display_currency, layout_direction (20260723090000)
---   * org.freelancer_profiles+= max_workload_intensity (0310); kyc_status/kyc_tier/
---                              kyc_verified_at/payout_ready/identity_provider_ref (091000)
+--   * org.freelancer_profiles+= kyc_status/kyc_tier/kyc_verified_at/payout_ready/
+--                              identity_provider_ref (091000)
 -- =============================================================================================
 
 CREATE TABLE org.skills (
@@ -221,6 +221,10 @@ CREATE TABLE org.user_preferences (
     -- only suggests it. NULL is "never confirmed", which maps to the platform base. Changing it later
     -- re-prices nothing that already exists.
     country char(2) CHECK (country IS NULL OR country ~ '^[A-Z]{2}$'),
+    -- Whether promoted listings on Explore Home may follow what the person has looked at (Decision #770).
+    -- Off shows none there; a promoted result beside a search follows the search, never the person. It
+    -- changes nothing until promo_personal_enabled is on, and nothing is ever promoted to a 13-17 account.
+    personalised_promotions boolean NOT NULL DEFAULT true,
     CONSTRAINT user_preferences_pkey PRIMARY KEY (user_id),
     CONSTRAINT user_preferences_date_format_check CHECK (date_format IS NULL OR date_format IN ('dmy', 'mdy', 'ymd')),
     CONSTRAINT user_preferences_theme_check CHECK (theme IN ('system', 'light', 'dark')),
@@ -276,15 +280,12 @@ CREATE TABLE org.freelancer_profiles (
     skills text[] NOT NULL DEFAULT '{}'::text[],
     availability_status text DEFAULT 'available',
 
-    current_workload_intensity integer NOT NULL DEFAULT 0,
     available_since timestamp with time zone NOT NULL DEFAULT now(),
     rating_average numeric(3,2) DEFAULT 0.0,
     rating_count integer DEFAULT 0,
 
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
-    -- Folded (0310): Global Soft Cap on summed active-ticket Workload Intensity (NULL = platform default).
-    max_workload_intensity numeric(6,2),
     -- Folded (20260723091000): freelancer KYC + payout-readiness cache.
     kyc_status finance.kyc_status NOT NULL DEFAULT 'unverified',
     -- The same 1-3 ladder as finance.verification_cases.tier (1 Basic · 2 Verified · 3 Business);
@@ -385,7 +386,6 @@ CREATE TABLE org.teams (
     default_payout_settings jsonb DEFAULT '{}'::jsonb,
     treasury_wallet_id uuid,
 
-    current_workload_intensity integer NOT NULL DEFAULT 0,
     available_since timestamp with time zone NOT NULL DEFAULT now(),
     rating_average numeric(3,2) DEFAULT 0.0,
     rating_count integer DEFAULT 0,
@@ -1339,29 +1339,45 @@ CREATE TABLE org.entity_standing (
     score numeric(5, 2) NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 100),
     -- Inputs (all 0..1 rates unless noted)
     stages_completed integer NOT NULL DEFAULT 0 CHECK (stages_completed >= 0),
+    -- Delivered ÷ (delivered + dropped + lapsed claims), older work counting for less
+    -- (org.fn_recency_weight, Decision #767).
     completion_rate numeric(5, 4) NOT NULL DEFAULT 0 CHECK (completion_rate BETWEEN 0 AND 1),
+    -- The plain share sent by the end of the due day: what a profile shows.
     on_time_rate numeric(5, 4) NOT NULL DEFAULT 0 CHECK (on_time_rate BETWEEN 0 AND 1),
+    -- The same deliveries graded by how late each was (org.fn_lateness_credit), older ones counting for
+    -- less (org.fn_recency_weight, Decision #767): what the Reliability Index scores. 1 when none was late.
+    on_time_score numeric(5, 4) NOT NULL DEFAULT 0 CHECK (on_time_score BETWEEN 0 AND 1),
     -- Dual-track reviews (PRODUCT_SPEC.md §Reciprocal Reviews): what clients say, and what peers say.
     client_rating_avg numeric(3, 2) NOT NULL DEFAULT 0 CHECK (client_rating_avg BETWEEN 0 AND 5),
     peer_rating_avg numeric(3, 2) NOT NULL DEFAULT 0 CHECK (peer_rating_avg BETWEEN 0 AND 5),
     dispute_rate numeric(5, 4) NOT NULL DEFAULT 0 CHECK (dispute_rate BETWEEN 0 AND 1),
-    -- Delivering at capacity without dropping tickets — the $W_i$ reliability signal.
-    workload_reliability numeric(5, 4) NOT NULL DEFAULT 0 CHECK (workload_reliability BETWEEN 0 AND 1),
     tenure_days integer NOT NULL DEFAULT 0 CHECK (tenure_days >= 0),
     -- Active penalty severity subtracted at recompute (security.penalties aggregate).
     penalty_severity numeric(6, 2) NOT NULL DEFAULT 0,
     -- The efficiency terms of the Reliability Index (Decision #338, ruling P4; #597 (B), (C)), written by
-    -- org.fn_refresh_delivery_inputs from the subject's settled tickets. `delivery_samples` counts the
-    -- delivered tickets: below the minimum history (`standing_min_delivery_history`, 5) every efficiency
-    -- term, deadline adherence included, reads the platform median instead of the subject's own figure.
-    -- `on_time_samples` is the delivered tickets that had a deadline, the on-time rate's denominator (a
-    -- ticket with no deadline counts neither way). The two new measures are NULL until a delivery
+    -- org.fn_refresh_delivery_inputs from the subject's delivery record. `delivery_samples` counts the
+    -- stages of tickets they delivered (Decision #767): below the minimum history
+    -- (`standing_min_delivery_history`, 5) every efficiency term, deadline adherence included, reads the
+    -- platform median instead of the subject's own figure. `on_time_samples` is the deliveries that had a
+    -- deadline plus the work overdue now, the on-time figures' denominator (a delivery with no deadline
+    -- counts neither way). The two new measures are NULL until a delivery
     -- carries their evidence: an estimate given at claim, or work delivered both alone and alongside
     -- another project.
     delivery_samples integer NOT NULL DEFAULT 0 CHECK (delivery_samples >= 0),
     on_time_samples integer NOT NULL DEFAULT 0 CHECK (on_time_samples >= 0),
     estimate_accuracy numeric(5, 4) CHECK (estimate_accuracy BETWEEN 0 AND 1),
     load_resilience numeric(5, 4) CHECK (load_resilience BETWEEN 0 AND 1),
+    -- What search predicts a delivery date from (Decision #769), written by
+    -- org.fn_refresh_delivery_inputs and never a limit on how much work anyone takes. `busy_until` is when
+    -- the work they hold and have not sent should be finished, at their own pace; NULL with nothing in
+    -- hand. It is an instant, not a number of days, so it stays right while the work goes to plan.
+    -- `delivery_pace` is the promised days they deliver in one day of work: above 1 for somebody who
+    -- carries jobs side by side on time. `delivery_ratio` is how long a job takes them beside what they
+    -- promised. Pace and ratio stay 1 until the minimum history (`standing_min_delivery_history`) of dated
+    -- deliveries exists.
+    busy_until timestamptz,
+    delivery_pace numeric(6, 3) NOT NULL DEFAULT 1 CHECK (delivery_pace > 0),
+    delivery_ratio numeric(6, 3) NOT NULL DEFAULT 1 CHECK (delivery_ratio > 0),
     -- The efficiency composite search ranks on (`reliability_efficiency`, COMMS SR4, Decision #587): the
     -- three efficiency terms (on-time, estimate accuracy, load resilience), each at its own figure or at
     -- the baseline, weighted by their Standing dials. Written by org.fn_recompute_standing; 0.5, the
@@ -1429,8 +1445,9 @@ CREATE TABLE org.create_mastery (
     subject_id uuid NOT NULL,
     category org.create_category NOT NULL,
     stages_completed integer NOT NULL DEFAULT 0 CHECK (stages_completed >= 0),
-    -- Weighted by $W_i$, so a hard Create stage counts for more than a trivial one.
-    intensity_delivered numeric(10, 2) NOT NULL DEFAULT 0 CHECK (intensity_delivered >= 0),
+    -- Tickets delivered on those stages: what the share and the level are read from, so a stage that
+    -- carried twenty tickets counts for more than one that carried a single one (Decision #769).
+    tickets_delivered integer NOT NULL DEFAULT 0 CHECK (tickets_delivered >= 0),
     on_time_rate numeric(5, 4) NOT NULL DEFAULT 0 CHECK (on_time_rate BETWEEN 0 AND 1),
     share_bp integer NOT NULL DEFAULT 0 CHECK (share_bp BETWEEN 0 AND 10000),
     mastery_level smallint NOT NULL DEFAULT 0 CHECK (mastery_level BETWEEN 0 AND 5),

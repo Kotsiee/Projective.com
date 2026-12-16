@@ -88,7 +88,7 @@ bounces.**
 ## Part C — Component Library Architecture (`@projective/ui`)
 
 A single, decoupled, **copy-paste-portable** umbrella package (`packages/ui/`) with **multi-export
-sub-paths** declared in `deno.json` (`packages/ui/deno.json`). It plugs into external projects
+sub-paths** declared in `package.json` (`packages/ui/package.json`). It plugs into external projects
 verbatim because every component depends only on the token contract (Part A) — no app coupling.
 
 ### C.2 Engineering guidelines (merge-gated)
@@ -137,7 +137,7 @@ A PR touching `@projective/ui` must satisfy (enforced via root `CLAUDE.md`):
     `data-screen-share="active"` from the first paint. No masked node keeps its raw value in an
     attribute, and blur never runs nested or on a dense surface.
 11. **The design-token gate (Decision #341, ruling E3 Q6).**
-    `apps/web/utils/design-tokens.gate.test.ts` (part of `deno task test:unit`) reads every sheet of
+    `apps/web/utils/design-tokens.gate.test.ts` (part of `npm run test:unit`) reads every sheet of
     `packages/ui` and `apps/web` and names `file:line` for (a) a `var()` without a fallback that
     resolves to no declaration in any sheet, no `buildScheme` key and no property a TypeScript file
     sets; (b) a literal radius, transition or animation time, or box-shadow; (c) a `card` block whose
@@ -158,7 +158,7 @@ accessibility (AA contrast on every text-over-effect, keyboard paths, ARIA; focu
 app-wide no-focus-ring directive, so the landing draws no ring either — #285 (A)), both
 reduced-motion channels, islands never touching Supabase, thin routes over fat services, security,
 SEO and the landing's performance budget ([`flows/LANDING.md`](../flows/LANDING.md) §7).
-`apps/web/features/landing/core/lp-leak.test.ts` (part of `deno task test:unit`) fails, naming
+`apps/web/features/landing/core/lp-leak.test.ts` (part of `npm run test:unit`) fails, naming
 `file:line`, on any `lp-` name or `--lp-*` token outside those paths; its allowlist reaches only the
 six footer files #285 (B) names — there, the `lp-footer` BEM family exactly (plus the block's three
 ids and one keyframes name), footer-local `--lp-*` tokens declared in the file that reads them, and

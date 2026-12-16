@@ -33,6 +33,8 @@ export interface HomeBodyProps {
 	tab: HomeTab;
 	/** Whether the home is a seller's, for the swap's placeholders. */
 	seller: boolean;
+	/** Whether the home is a person's own, whose Analytics counts their work in hand. */
+	person: boolean;
 	/** The tab's view. */
 	children: ComponentChildren;
 }
@@ -40,7 +42,7 @@ export interface HomeBodyProps {
 export function HomeBody(props: HomeBodyProps): JSX.Element {
 	return (
 		<div class="home-frame">
-			<HomeSwap seller={props.seller} />
+			<HomeSwap seller={props.seller} person={props.person} />
 			<Partial name={HOME_BODY_PARTIAL}>
 				<HomeStampContext.Provider value={props.stamp}>
 					<HomeNavSync

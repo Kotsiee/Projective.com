@@ -35,6 +35,7 @@ import {
 } from "@projective/types/workspace";
 import { HANDLE_CHECK_FAILED, type HandleCheckState } from "./handle-check.ts";
 import { type CapabilityDomain, capabilityGroupsFor } from "./capabilities.ts";
+import { ticketsInHand } from "./projects-model.ts";
 import { BUSINESS_REFUSAL_COPY, PLANS_UNAVAILABLE } from "./refusal-copy.ts";
 import { envelopeLine, envelopeSummary, type MetaFact, spendLimitHref } from "./spend-model.ts";
 
@@ -43,7 +44,7 @@ import { envelopeLine, envelopeSummary, type MetaFact, spendLimitHref } from "./
  *
  * The People table and cards, the member drawer, the invite dialog and the ownership transfer are
  * bindings over this file: which actions a viewer is offered on a row (the RANK RULE), how a role, an
- * override set, a stake and a workload read, what the header says about seats, which roles an inviter
+ * override set and a stake read, what the header says about seats, which roles an inviter
  * may offer, how a handle lookup reads for an invitation, what a transfer discloses and how its
  * refusals are worded, how a capability switch moves the override sets, which fields a save sends, and
  * which buttons each region holds. Teams and Businesses share it (Decision #61); a team-only rule is
@@ -54,7 +55,7 @@ import { envelopeLine, envelopeSummary, type MetaFact, spendLimitHref } from "./
  * change somebody, `remove_members` as well to remove them, the owner's standing only by transfer).
  * A greyed-out control that can never become live is a control that does nothing (§3.11).
  *
- * Pure: no preact, no CSS, no network — `deno test` reads it directly.
+ * Pure: no preact, no CSS, no network — a unit test reads it directly.
  */
 
 // #region Buttons
@@ -406,16 +407,6 @@ export function showsStake(kind: WorkspaceKind, caps: readonly WorkspaceCapabili
 /** A stake in basis points as a percentage, exact: 1250 → "12.5%" ({@link formatPercentBp}). */
 export function stakePercent(shareBp: number): string {
 	return formatPercentBp(shareBp);
-}
-
-/** A W_i figure: whole numbers bare, anything else to one decimal. */
-export function formatWi(value: number): string {
-	return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
-
-/** A member's workload as their live W_i over their cap — "3 / 10". */
-export function workloadText(member: Pick<WorkspaceMember, "wi" | "wiCap">): string {
-	return `${formatWi(member.wi)} / ${formatWi(member.wiCap)}`;
 }
 
 /** The words a roster row uses for someone who cannot be paid yet (Decision #337, ruling M4). */
@@ -1223,26 +1214,26 @@ export interface MemberFigure {
 	tabular: true;
 }
 
-/** The dossier head's figures: when they joined, a team member's workload, and the stake when seen. */
+/** The dossier head's figures: when they joined, a team member's tickets in hand, and the stake when seen. */
 export function dossierFacts(
-	member: Pick<WorkspaceMember, "wi" | "wiCap" | "shareBp">,
+	member: Pick<WorkspaceMember, "tickets" | "shareBp">,
 	kind: WorkspaceKind,
 	showStake: boolean,
 	joined: string,
 ): MemberFigure[] {
 	const out: MemberFigure[] = [];
 	if (joined !== "") out.push({ text: `Joined ${joined}`, tabular: true });
-	if (kind === "team") out.push({ text: `Workload ${workloadText(member)}`, tabular: true });
+	if (kind === "team") out.push({ text: ticketsInHand(member.tickets), tabular: true });
 	if (showStake) out.push({ text: `Stake ${stakePercent(member.shareBp)}`, tabular: true });
 	return out;
 }
 
 /**
- * The org chart node's foot: a team member's workload and, for a viewer who sees stakes, their stake;
- * where neither applies (a business), when they joined — so the row is never empty.
+ * The org chart node's foot: a team member's tickets in hand and, for a viewer who sees stakes,
+ * their stake; where neither applies (a business), when they joined — so the row is never empty.
  */
 export function orgNodeMetrics(
-	member: Pick<WorkspaceMember, "wi" | "wiCap" | "shareBp">,
+	member: Pick<WorkspaceMember, "tickets" | "shareBp">,
 	kind: WorkspaceKind,
 	showStake: boolean,
 	joined: string,

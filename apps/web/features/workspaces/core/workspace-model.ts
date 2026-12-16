@@ -102,7 +102,7 @@ export { kindFromPath };
 // #region Roster partitions
 /**
  * The roster index's partition vocabulary, its filter, its counts and the count noun live in the pure
- * `roster-model.ts` (Teams R1), which `deno test` loads without this module's registry; they are
+ * `roster-model.ts` (Teams R1), which a unit test loads without this module's registry; they are
  * re-exported here for the callers that already read them from this file.
  */
 export {
@@ -122,7 +122,7 @@ export {
  * How the card grid and the org chart order people. The People table sorts by its own header
  * (Decision #224), so there is no sort control in the body.
  */
-export type MemberSort = "role" | "name" | "workload" | "joined";
+export type MemberSort = "role" | "name" | "tickets" | "joined";
 
 /** The member-list filter state. Every field is optional — an unset field filters nothing. */
 export interface MemberFilter {
@@ -162,8 +162,7 @@ export function filterMembers(
  * re-rendering with an order the server never sent.
  *
  * `role` (the default) is authority-descending with name as the tie-break, so the people who can change
- * things sit where a reader looks first. `workload` is descending because "who is most loaded" is the
- * question a workload column is actually asked.
+ * things sit where a reader looks first. `tickets` is descending: who holds the most comes first.
  */
 export function sortMembers(
 	members: readonly WorkspaceMember[],
@@ -177,8 +176,8 @@ export function sortMembers(
 		switch (sort) {
 			case "name":
 				return sign * byName(a, b);
-			case "workload":
-				return sign * (a.workload - b.workload) || byName(a, b);
+			case "tickets":
+				return sign * (a.tickets - b.tickets) || byName(a, b);
 			case "joined":
 				return sign * a.joinedAt.localeCompare(b.joinedAt) || byName(a, b);
 			case "role":

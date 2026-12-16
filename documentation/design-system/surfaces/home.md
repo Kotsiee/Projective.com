@@ -90,10 +90,22 @@ derived availability) links to the profile. The greeting, in the display registe
 profile too: "Good morning / afternoon / evening, <first name>" on the viewer's own clock
 (`greetingAt`, `greetingName`); "Welcome back" covers the small hours and an unreadable zone, and
 an entity's home shows the entity's name instead. Its `VerificationStampBadge` follows the name.
-Then ONE centred `MetaLine` of facts: `@handle` · standing · client trust · `Workload x.x / y.y`
-(tabular). The status is never in the line (§B.11, Decision #718): it is the top bar's first cell,
+Then ONE centred `MetaLine` of facts: `@handle` · standing · client trust. The status is never in the line (§B.11, Decision #718): it is the top bar's first cell,
 its dot the avatar pip's shape, so hue is never the only channel. The avatar link is
 `tabIndex=-1` and `aria-hidden`, so the name is the one profile stop.
+
+**The Reliability Index ring** (Decision #767, `HomeReliabilityRing`, `.home-reliability`) sits under the
+facts line, on a seller's home only: the person's or the team's, never a buyer's, a business's or a 13–17
+account's. One quiet, borderless button at `--fld-h-md` holds a 28px `ProgressRing`, the percentage
+(tabular) and "Reliability". The percentage rounds down, so a score short of a rung never reads as having
+reached it; it reads "New" with an empty ring until the first completed stage. Pressing it opens a
+`Popover` (`.home-reliability-pop`, 22rem): the figure in the display register, a MetaLine with the rung
+and what the next one needs, then one `ProgressBar` per part that weighs anything, each with its score,
+how much it counts and "Starting figure until you have 5 deliveries" where that applies (a part with
+nothing to score yet reads "None yet" and when it starts adding points, never 0%), then
+**How the Reliability Index works** to `/help/reliability-index` in a new tab. Neither the arc nor the
+bars are transitioned. The words are the pure `home-reliability.ts`; every figure comes with the header's
+own wallet read, so it costs no extra query.
 
 **The tabs dock.** Overview · Analytics · Activity are the `HomeDockTabs` island: the `/[handle]`
 profile's docking bar, `DockTabs` (§C.1), with a leading `Icon` per tab. It is a direct child of
@@ -153,7 +165,8 @@ an icon-led empty, never a placeholder number (Decision #680 ruling (C)). A sell
 
 1. **Figures**, an unboxed `StatTileRow` across both columns: Net earnings (30 days) · In escrow ·
    Profile & listing views (distinct viewers, "Under 3" below the floor of three) · Inquiry
-   conversion ("1 of 4 became paid work").
+   conversion ("1 of 4 became paid work") · for a person, never a team, **Work in hand**: the day it
+   should be finished at their usual pace ("Until 20 Dec", "None"), its meaning behind "?" (Decision #769).
 2. **Money in** (`HomeMoneyChart` → the shared `CashFlowChart`, §C.1) over 7D · 30D · 90D · 1Y,
    each window its own address (`?range=`) | **Revenue mix, 30 days** (Staged projects · Services ·
    Digital products, each a `ProgressBar` with its share and `MoneyView`; a line that earned

@@ -85,7 +85,6 @@ function profile(
 		banner_path: null,
 		verified: false,
 		skills: [],
-		workload: 0,
 		joined_at: "2026-01-01T00:00:00Z",
 		verification_tier: null,
 		language_codes: [],
@@ -95,7 +94,9 @@ function profile(
 		standing_level: 1,
 		standing_label: "New",
 		discovery_weight_bp: 10_000,
-		workload_cap: 10,
+		busy_until: null,
+		delivery_pace: 1,
+		delivery_ratio: 1,
 		verification_stamp: "none",
 	};
 }
@@ -275,6 +276,5 @@ export function sitemapFixtureCatalog(): Catalog {
 		listingSkills: [],
 		requiredSkills: [],
 		skillRows: [],
-		placements: [],
 	});
 }

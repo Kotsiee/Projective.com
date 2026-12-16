@@ -1,8 +1,7 @@
 /**
  * Projective's server entry (Decision #756 (C)(3)): it loads the environment, runs the boot
  * assertions, then answers every request. The build writes it to `_fresh/server.js`, which
- * `deploy/server.ts` serves on Deno and `deploy/server.node.ts` on Node.js; the dev server loads it
- * through Vite.
+ * `deploy/server.ts` serves; the dev server loads it through Vite.
  *
  * Every request passes these layers, in this order:
  *   1. compression()        — gzip every eligible answer, built assets included

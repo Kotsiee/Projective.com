@@ -415,10 +415,9 @@ engine hides the bar and the other does not.
     `--ease-standard`, jump-to-final under both reduced-motion channels, `--outline` track under
     `data-contrast="high"`) with a **presence pip** at its foot, three shapes (hue AND fill, so it
     survives the CVD overlays; Decision #680): solid `--primary` teal while inside a PUBLISHED working
-    band, half-filled `--warning` amber when the seller's held workload has reached the Global Soft
-    Cap inside that band (Busy), hollow `--text-secondary` outside it (Away); absent when no hours are
-    published. Presence is derived from the hours, the clock and the held load (`presenceAt`), never
-    chosen. No ring is drawn while completeness is unmeasured — never a ring at 0% for a
+    band, half-filled `--warning` amber when they or their calendar say Busy, hollow `--text-secondary` outside it (Away); absent when no hours are
+    published. With no status set and nothing on the calendar, presence comes from the hours and the clock
+    (`presenceAt`); how much work somebody holds never changes it (Decision #769). No ring is drawn while completeness is unmeasured — never a ring at 0% for a
     profile nobody read. The trigger's `aria-label` speaks both ("Your account, profile 80% set up,
     away"). It opens the account Popover (`label="Account"` → a named `dialog`, portalled, first focus
     on the Acting-as row), top to bottom: the **identity block** (ringed avatar · name with its

@@ -10,7 +10,7 @@
 --   3. Grants: the caller may open and never store; the service role stores; anon neither.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
---   deno task test:probes s3_connection
+--   npm run test:probes s3_connection
 -- =============================================================================================
 
 \set ON_ERROR_STOP on

@@ -5,12 +5,10 @@ import { DatePicker, Select } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon, type IconName } from "@projective/ui/icons";
 import type { BoardCard, ProjectParty } from "../../types/projects-types.ts";
-import { LOCKED_INTENSITY_HINT, TICKET_INTENSITY_LABEL } from "../../types/projects-types.ts";
 import { PRIORITY_OPTIONS, priorityLabel, priorityTone } from "../../core/board-model.ts";
 import { estimateDayLabel } from "../../core/claim-estimate.ts";
 import {
 	fromDateInput,
-	INTENSITY_OPTIONS,
 	isOverdue,
 	toDateInput,
 	type TicketDueMode,
@@ -18,12 +16,12 @@ import {
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 
 /**
- * TicketMetaBar — the four facts that govern a ticket, and the person it went to.
+ * TicketMetaBar — the facts that govern a ticket, and the person it went to.
  *
  * At rest the row is a SUMMARY: icon, label, value, in the same compact type the modal has always
  * used. Nothing here is a form until it is asked to be — a row of dropdown chevrons above a document
- * turns reading into scanning a control panel, and three of these four values are read far more
- * often than they are changed.
+ * turns reading into scanning a control panel, and these values are read far more often
+ * than they are changed.
  *
  * So each governing value follows the {@link InlineEdit} contract the rest of this surface uses:
  * static text with a quiet affordance, which becomes its own control in place, at the same metrics,
@@ -34,9 +32,8 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * "Claimed by" sits alone at the far end because it is the one value on this row that is not the
  * client's to set: it records what the market did with the ticket, not what the client asked for.
  *
- * Two values read rather than offer when the ticket's stages decide them: the intensity, when every
- * stage is sold at one fixed intensity; and the due date, when the ticket runs through several stages
- * and is due on the latest of their dates.
+ * The due date reads rather than offers when the ticket's stages decide it: a ticket that runs through
+ * several is due on the latest of their dates.
  */
 export interface TicketMetaBarProps {
 	card: BoardCard;
@@ -48,8 +45,6 @@ export interface TicketMetaBarProps {
 	sharedWorkspace: boolean;
 	workspaceLabel: string;
 	clientMembers: ProjectParty[];
-	/** Every stage of the ticket is sold at one fixed intensity, so there is nothing to choose. */
-	intensityFixed: boolean;
 	/** Whether the engagement lets a ticket carry a due date; off, the Due item is withdrawn. */
 	dueDates: boolean;
 	/** How the due date is set — see `ticketDueMode`. */
@@ -64,7 +59,7 @@ const partyKey = (p: ProjectParty): string => p.handle ?? p.name;
 
 // #region The static ⇄ control swap
 interface MetaEditorProps {
-	/** The affordance's accessible name ("Change the workload intensity"). */
+	/** The affordance's accessible name ("Change the priority"). */
 	label: string;
 	/** What the row reads at rest. */
 	display: VNode;
@@ -220,47 +215,6 @@ export function TicketMetaBar(props: TicketMetaBarProps): JSX.Element {
 
 	return (
 		<ul class="tkv-meta" aria-label="Ticket properties">
-			<MetaItem icon="analytics" label="Intensity">
-				<MetaEditor
-					editable={canEdit && !props.intensityFixed}
-					label={`Change the workload intensity. Currently ${
-						TICKET_INTENSITY_LABEL[card.intensity]
-					}.`}
-					openSelector=".ui-select__trigger"
-					display={props.intensityFixed
-						? (
-							<Tooltip content={LOCKED_INTENSITY_HINT}>
-								<span
-									class="tkv-meta__v tkv-meta__v--fixed"
-									data-level={card.intensity}
-									tabIndex={0}
-								>
-									<Icon name="lock" size="2xs" />
-									{TICKET_INTENSITY_LABEL[card.intensity]}
-								</span>
-							</Tooltip>
-						)
-						: (
-							<span class="tkv-meta__v" data-level={card.intensity}>
-								{TICKET_INTENSITY_LABEL[card.intensity]}
-							</span>
-						)}
-					control={(done) => (
-						<Select
-							class="ui-field--bare tkv-meta__select"
-							size="sm"
-							value={card.intensity}
-							aria-label="Workload intensity"
-							options={INTENSITY_OPTIONS}
-							onValueChange={(v) => {
-								if (v) props.onPatch({ intensity: v as BoardCard["intensity"] });
-								done();
-							}}
-						/>
-					)}
-				/>
-			</MetaItem>
-
 			<MetaItem icon="flag" label="Priority">
 				<MetaEditor
 					editable={canEdit}

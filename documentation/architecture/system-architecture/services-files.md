@@ -465,7 +465,7 @@ only: no code and no migration.
    refuses a pair that is malformed, equal or colliding. From this deploy every write and every refresh
    seals under B, and rows under A still open.
 3. Let `integrations-rewrap-secrets` run (hourly :56, 100 rows a run), or run it now with
-   `deno task cron:run integrations-rewrap-secrets`. Each answer prints `claimed`, `rewrapped`,
+   `npm run cron:run integrations-rewrap-secrets`. Each answer prints `claimed`, `rewrapped`,
    `skipped`, `unopenable` and `failed`, and the `census`. Repeat until the census shows only B's
    `key_id`, in both tables. The sweep passes over a row a refresh holds, and that refresh seals it
    under B itself. An `erased_grants` row under A leaves when the erasure sweep revokes its grant, or

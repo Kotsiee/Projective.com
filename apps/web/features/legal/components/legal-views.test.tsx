@@ -1,7 +1,7 @@
 /**
  * The legal pages as the server renders them (Decision #270): the document (normal, pinned to an
  * old version, comparing) and the hub. Rendered with the static islands, exactly as a page test of an
- * editorial surface must (the islands import CSS, which `deno test` cannot load).
+ * editorial surface must (the islands import CSS, which a unit test leaves out).
  */
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { renderToString } from "preact-render-to-string";

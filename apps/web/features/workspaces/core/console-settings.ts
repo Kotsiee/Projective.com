@@ -20,7 +20,7 @@ import { MEMBERS_REQUESTS } from "./sub-views.ts";
  * Verification is a section here since Decision #713 (it was its own module); its old address
  * `/verification` answers with a 308 to `?view=verification`.
  *
- * Pure: no signals, no DOM and no glyphs, so the module registry, the route resolver and `deno test`
+ * Pure: no signals, no DOM and no glyphs, so the module registry, the route resolver and a unit test
  * all load it.
  */
 

@@ -25,7 +25,7 @@ For any later prompt here:
   (`packages/types/scheduling/coordination.ts`); `coordination.contract.test.ts` pins the two together.
 - Nobody writes a sitting's time or status directly (D0): only the definer doors in `00001155`.
   `scheduling.fn_enforce_call_transition` is the legality authority for discovery calls. A courtesy
-  call creates no project, stage or ticket, and never touches $W_i$.
+  call creates no project, stage or ticket, and never counts as work in hand.
 - Room URLs, passcodes and per-person join links are never client-readable except through the party
   doors (`scheduling.get_event_rooms`, `projects.session_join_link`). An under-18 viewer books nothing
   (#208).

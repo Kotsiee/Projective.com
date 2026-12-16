@@ -26,6 +26,8 @@ import {
 	problemRow,
 	sanitiseOffer,
 	SCOPE_MAX,
+	STAGE_DAYS_MAX,
+	stagePriceLine,
 } from "./offer-model.ts";
 import { test } from "@projective/testing";
 
@@ -86,28 +88,10 @@ test("offerProblem names an unnamed milestone, stage or role in its own words", 
 	const pipeline: PipelineOffer = {
 		archetype: "pipeline",
 		stages: [newMilestone(1, "Stage")],
-		allowTieredIntensity: false,
 		teamRoles: [{ ...newTeamRole(1), name: "" }],
 	};
 	assertEquals(offerProblem(pipeline)?.path, "teamRoles.0.name");
 	assertEquals(offerProblem(ONE_OFF), null);
-});
-
-test("offerProblem holds a tiered stage whose own prices are out of order, and only a tiered one", () => {
-	const inverted = { ...newMilestone(1, "Stage"), priceCents: 10_000, lowPriceCents: 12_000 };
-	const tiered: PipelineOffer = {
-		archetype: "pipeline",
-		stages: [newMilestone(1, "Stage"), inverted],
-		allowTieredIntensity: true,
-		teamRoles: [],
-	};
-	assertEquals(offerProblem(tiered), {
-		path: "stages.1.tierPrices",
-		message: "The Low price cannot be above the stage's price.",
-	});
-	assertEquals(offerProblem({ ...tiered, allowTieredIntensity: false }), null);
-	const ordered = { ...inverted, lowPriceCents: 7_500, highPriceCents: 15_000 };
-	assertEquals(offerProblem({ ...tiered, stages: [ordered] }), null);
 });
 
 test("problemRow places a problem on its row and names the field", () => {
@@ -130,6 +114,26 @@ test("problemRow places a problem on its row and names the field", () => {
 test("offerProblem falls back to the schema for anything else", () => {
 	const tooLong: ListingOffer = { ...ONE_OFF, turnaroundDays: 400 };
 	assertEquals(offerProblem(tooLong)?.path, "turnaroundDays");
+	const stage = { ...newMilestone(1, "Stage"), turnaroundDays: STAGE_DAYS_MAX };
+	const pipeline: PipelineOffer = { archetype: "pipeline", stages: [stage], teamRoles: [] };
+	assertEquals(offerProblem(pipeline), null);
+	const slow = { ...pipeline, stages: [{ ...stage, turnaroundDays: STAGE_DAYS_MAX + 1 }] };
+	assertEquals(offerProblem(slow)?.path, "stages.0.turnaroundDays");
+});
+
+test("stagePriceLine says what every ticket in a stage costs a buyer, the service fee included", () => {
+	assertEquals(
+		stagePriceLine({ priceCents: 40_000 }, 30_000, "GBP"),
+		"Buyers pay £414.00 a ticket, every ticket.",
+	);
+	assertEquals(
+		stagePriceLine({}, 30_000, "GBP"),
+		"The baseline ticket. Buyers pay £310.50 a ticket, every ticket.",
+	);
+	assertEquals(
+		stagePriceLine({}, null, "GBP"),
+		"Set a baseline ticket in Pricing, or price this stage.",
+	);
 });
 
 test("deliveryLabel follows the offer and stays silent where the offer decides nothing", () => {
@@ -147,7 +151,7 @@ test("deliveryLabel follows the offer and stays silent where the offer decides n
 		"45-minute session",
 	);
 	assertEquals(
-		deliveryLabel({ archetype: "pipeline", stages: [], allowTieredIntensity: false, teamRoles: [] }),
+		deliveryLabel({ archetype: "pipeline", stages: [], teamRoles: [] }),
 		null,
 	);
 });

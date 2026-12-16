@@ -1041,7 +1041,7 @@ const FUNDABLE_STAGE_STATUSES = ["open", "assigned", "in_progress"] as const;
  * person's own wallet the projects they own with no client business. A stage qualifies while open,
  * assigned or in progress with tickets nobody has paid for — claimed or not — at the figure the
  * database quotes for it (`projects.get_stage_funding_quote`, which reads `fn_stage_funding_need`: each
- * ticket's intensity price plus the deadline bonus held beside it, FBP DB13), so the list never shows
+ * ticket at the stage's price plus the deadline bonus held beside it, FBP DB13), so the list never shows
  * a figure the hold does not take. A stage with an unpriced ticket is listed with its `unpricedCount`
  * so the dialog can say why it cannot be funded yet; the figure a payer commits is re-quoted by the
  * database at the press (`wallet-actions.fundEscrow`).
@@ -1073,7 +1073,7 @@ export async function fundableStages(ctx: WalletContext, account: WalletAccount)
 		.select("current_stage_id, unit_price_cents")
 		.in("current_stage_id", stages.map((s) => s.id))
 		.in("payment_status", ["unpaid", "needs_funding"])
-		.not("status", "in", "(completed,cancelled,reported_hidden)");
+		.not("status", "in", "(completed,cancelled)");
 	if (ticketsRes.error) throw new Error(`projects.tickets read failed: ${ticketsRes.error.message}`);
 	const tickets = (ticketsRes.data ?? []) as { current_stage_id: string; unit_price_cents: number | null }[];
 

@@ -102,7 +102,7 @@ CREATE TYPE org.legal_acceptance_surface AS ENUM ('join', 'join_oauth', 'join_en
 -- #region projects
 CREATE TYPE project_format AS ENUM ('one_off', 'pipeline', 'session');
 
-CREATE TYPE ticket_status AS ENUM ('backlog', 'todo', 'claimed', 'in_progress', 'in_review', 'completed', 'cancelled', 'reported_hidden');
+CREATE TYPE ticket_status AS ENUM ('backlog', 'todo', 'claimed', 'in_progress', 'in_review', 'completed', 'cancelled');
 
 -- `needs_funding`: a lock trigger fired and the hold was refused (no hold, no work — Decision #165,
 -- PRODUCT_MANAGEMENT §3.6). Unfunded like `unpaid`; cleared by the next successful hold.
@@ -117,8 +117,6 @@ CREATE TYPE projects.structure_variation AS ENUM ('standard', 'one_off', 'single
 -- absence of an NDA is the absence of an obligation, and it keeps the legacy boolean
 -- `projects.projects.nda_required` derivable as `nda_mode <> 'none'` rather than a second opinion.
 CREATE TYPE projects.nda_mode AS ENUM ('none', 'platform_standard', 'custom');
-
-CREATE TYPE projects.workload_report_status AS ENUM ('open', 'acknowledged', 'adjusted', 'expired_penalized', 'dismissed_bad_faith');
 
 CREATE TYPE projects.cohort_status AS ENUM ('enrolling', 'active', 'completed', 'cancelled');
 

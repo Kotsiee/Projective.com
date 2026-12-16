@@ -529,7 +529,7 @@ test("rig (#724): at most one fill on Projects, in every view, layout and permis
 
 // #region Rendered rig — source scan
 /*
- * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
+ * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
  * these read its source and the policy editors' — the rig's controls are ui controls, and every
  * editor answers its pulses through the one bridge.
  */

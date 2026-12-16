@@ -80,7 +80,7 @@ BEGIN
     SELECT sb.id INTO v_pipeline FROM marketplace.service_blueprints sb
      WHERE sb.delivery_model = 'pipeline' AND sb.is_published ORDER BY sb.slug LIMIT 1;
     IF v_oneoff.id IS NULL OR v_task.id IS NULL OR v_pipeline IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: one_off=% task=% pipeline=% — run deno task db:reset', v_oneoff.id, v_task.id, v_pipeline;
+        RAISE EXCEPTION 'FAIL fixture: one_off=% task=% pipeline=% — run npm run db:reset', v_oneoff.id, v_task.id, v_pipeline;
     END IF;
 
     SELECT u.user_id INTO v_buyer FROM org.users_public u
@@ -161,16 +161,15 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS 2 milestone 1 = 120000, whole = %, Task = 190000, Pipeline = NULL', 120000 + 80000 * (v_n - 1);
 
-    -- Tiering is a Pipeline's: a One-Off marked tiered, its first milestone High with a seller High
-    -- price, still sells that milestone at its stated price, the figure the dialog totals.
+    -- A template saved while stages could carry tiers (before Decision #769) still holds their keys: the
+    -- milestone sells at its one stated price, the figure the dialog totals.
     UPDATE marketplace.service_blueprints
-       SET allow_tiered_intensity = true,
-           stage_template = jsonb_set(jsonb_set(stage_template, '{0,intensity}', '"high"'), '{0,highPriceCents}', '999999')
+       SET stage_template = jsonb_set(jsonb_set(stage_template, '{0,intensity}', '"high"'), '{0,highPriceCents}', '999999')
      WHERE id = v_oneoff;
     IF marketplace.fn_scoped_service_price(v_oneoff, false) IS DISTINCT FROM 120000 THEN
-        RAISE EXCEPTION 'FAIL 2 a tiered One-Off priced milestone 1 at %', marketplace.fn_scoped_service_price(v_oneoff, false);
+        RAISE EXCEPTION 'FAIL 2 a template with old tier keys priced milestone 1 at %', marketplace.fn_scoped_service_price(v_oneoff, false);
     END IF;
-    RAISE NOTICE 'PASS 2 a One-Off marked tiered still sells at its stated price';
+    RAISE NOTICE 'PASS 2 a template with old tier keys still sells at its stated price';
 
     -- An unpriced milestone is priced on scope: no ticket-rate fallback, so the whole project is unpriced.
     UPDATE marketplace.service_blueprints
@@ -190,10 +189,9 @@ BEGIN
     END;
 
     UPDATE marketplace.service_blueprints
-       SET allow_tiered_intensity = false, ticket_price_cents = NULL,
+       SET ticket_price_cents = NULL,
            stage_template = (
-               SELECT jsonb_agg((s.value - 'highPriceCents') || jsonb_build_object(
-                          'intensity', 'standard',
+               SELECT jsonb_agg((s.value - 'highPriceCents' - 'intensity') || jsonb_build_object(
                           'priceCents', CASE WHEN s.ord = 1 THEN 120000 ELSE 80000 END) ORDER BY s.ord)
                  FROM jsonb_array_elements(stage_template) WITH ORDINALITY AS s (value, ord))
      WHERE id = v_oneoff;

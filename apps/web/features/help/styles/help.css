@@ -1106,6 +1106,20 @@
 	color: var(--on-surface);
 }
 
+/* A guide's bulleted points, in the reading register (`/help/reliability-index`, Decision #767). */
+.hc-score__points {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	max-inline-size: var(--measure);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	font-family: var(--font-reading);
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
+	color: var(--on-surface);
+}
+
 /* The score modal's icon well, drawn here as static decoration. */
 .hc--score {
 	--hc-score-well: 28px;

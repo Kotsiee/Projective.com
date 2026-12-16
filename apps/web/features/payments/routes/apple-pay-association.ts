@@ -8,7 +8,7 @@ import { appleDomainAssociation } from "@server/services/finance/payment-method-
  *
  * Stripe's current payment-method-domain registration verifies Apple Pay without this file, so the
  * path answers 404 until a human sets `STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION` because a domain's Apple
- * Pay status at Stripe asked for it (`deno task stripe:domains` prints that status). Then the body is
+ * Pay status at Stripe asked for it (`npm run stripe:domains` prints that status). Then the body is
  * served verbatim as plain text, with no redirect and no session, which is what Apple fetches. It is
  * not a secret.
  */

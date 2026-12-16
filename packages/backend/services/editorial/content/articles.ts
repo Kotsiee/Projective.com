@@ -22,7 +22,7 @@ import { ENDING_A_STAGE_EARLY_FAIRLY } from "./articles/ending-a-stage-early-fai
 /**
  * Projective's articles and their authors — the content source (P6, Decisions #271 / #274),
  * authored as domain records and emitted into `00005073_seed_editorial_articles.sql` by
- * `deno task db:editorial:generate`. With `EDITORIAL_BACKEND_LIVE` off the same records are served
+ * `npm run db:editorial:generate`. With `EDITORIAL_BACKEND_LIVE` off the same records are served
  * through the same row parse and mapping (`readEditorialTable`), so the two cannot drift.
  *
  * This migration runs in EVERY environment, where the development personas do not exist: an author

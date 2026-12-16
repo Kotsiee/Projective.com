@@ -17,6 +17,7 @@
 		"allowImportingTsExtensions": true,
 		"resolveJsonModule": true,
 		"skipLibCheck": true,
+		"noUncheckedSideEffectImports": false,
 		"paths": {
 			"@features/*": [
 				"./apps/web/features/*"
@@ -400,8 +401,10 @@
 		"apps/web",
 		"scripts",
 		"deploy",
+		"supabase",
 		"vite.config.ts",
-		"vitest.config.ts"
+		"vitest.config.ts",
+		"vitest.setup.ts"
 	],
 	"exclude": [
 		"**/node_modules",

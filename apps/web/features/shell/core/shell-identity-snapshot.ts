@@ -15,7 +15,7 @@ import { readStored, removeStored, SessionKeys, writeStored } from "@web/utils/s
 /** How old a snapshot may be before the header revalidates it in the background. */
 export const SHELL_REVALIDATE_AFTER_MS = 15_000;
 
-/** Whether this is a browser page — Deno's `sessionStorage` on the server is process-wide. */
+/** Whether this is a browser page — Node's `sessionStorage` on the server is process-wide. */
 function inBrowser(): boolean {
 	return typeof document !== "undefined";
 }

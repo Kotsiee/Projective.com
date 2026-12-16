@@ -354,7 +354,6 @@ function apply(doc: Document, state: PartialState | null): number {
 		if (partial.end === null) continue;
 		const host = partialHost(partial.name);
 		if (host === undefined) {
-			// deno-lint-ignore no-console
 			console.warn(`Partial "${partial.name}" not found. Skipping...`);
 			continue;
 		}
@@ -401,7 +400,6 @@ async function navigate(target: URL, x: number, y: number): Promise<void> {
 		globalThis.scrollTo({ left: x, top: y, behavior: "instant" });
 	} catch (error) {
 		if (run !== latest) return;
-		// deno-lint-ignore no-console
 		console.error(error);
 		fullLoad(null);
 	}

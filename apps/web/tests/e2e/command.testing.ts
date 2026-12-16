@@ -1,7 +1,7 @@
 /**
  * Runs a command with text on its stdin and collects its output, for the e2e specs that reach the
- * local Supabase container through `docker exec -i … psql`. Built on `node:child_process`, so it
- * runs unchanged under Deno and Node (Decision #758).
+ * local Supabase container through `docker exec -i … psql`. Built on `node:child_process`
+ * (Decision #758).
  */
 import { spawn } from "node:child_process";
 

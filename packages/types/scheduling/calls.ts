@@ -13,8 +13,8 @@ import { timestamp, uuid } from "./rows.ts";
  *
  * **The central distinction (PRODUCT_SPEC.md §Discovery & Courtesy Calls).** A discovery call is a
  * TOP-OF-FUNNEL CONVERSION TOOL, not a deliverable: it creates no project, stage, or ticket, never
- * enters the `PRODUCT_MANAGEMENT.md` §3.1 delivery state-machine, and does not count toward
- * Workload Intensity. Two flavours:
+ * enters the `PRODUCT_MANAGEMENT.md` §3.1 delivery state-machine, and does not count as
+ * work in hand. Two flavours:
  * - `courtesy` — free, the common case. A pure "Calendar Handshake": request → confirm →
  *   auto-generated meeting link. No payment, no escrow, no KYC gate.
  * - `paid` — a chargeable consultation, priced by the provider (PRODUCT_SPEC.md §Why Sessions are

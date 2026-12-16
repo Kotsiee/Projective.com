@@ -8,7 +8,7 @@ import { routeSellerScope } from "../core/seller-scope.ts";
 
 /**
  * `/catalogue/[id]`'s handler — kept apart from the page so it loads without an island or a
- * stylesheet (a contract test imports it under `deno test`).
+ * stylesheet (a contract test imports it in a unit test).
  *
  * - Anything that is not a listing slug (`/catalogue/new`, a uuid) is never read: it is a 303 to
  *   the console's quick-create, because creation is a modal there and never a page of its own.

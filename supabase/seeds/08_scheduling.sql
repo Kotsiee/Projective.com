@@ -2,7 +2,7 @@
 -- 08_scheduling.sql — schedules, bands, blackouts, call settings, commitments, discovery calls, availability presets
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- Generated from supabase/seeds/gen/schedules.ts. Times are wall-clock times in each owner's zone, placed relative to the current week.
 --

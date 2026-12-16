@@ -104,7 +104,7 @@ breaker or an empty bucket refuses without touching the network (`reason: "circu
 `"budget"`), cache hits are still served, and the search ranks heuristically; the breaker logs once
 when it opens and once when it closes instead of once per request. The document path keeps retrying
 429s and is not guarded by either. Vectors are
-written by `deno task embeddings:backfill` and re-embedded after committed listing, profile, project
+written by `npm run embeddings:backfill` and re-embedded after committed listing, profile, project
 or workspace writes (`services/search/embedding-sync.ts`): the re-embeds are queued and run as one
 sync once 30 s pass with no further write (`REEMBED_SETTLE_MS`), one run per item at a time, so an
 autosaving edit session embeds its final text once; a queue lost with its isolate is caught up by the
@@ -463,15 +463,13 @@ functions and writes through `org.save_profile` / `org.set_profile_avatar` / `or
    colour summary for the placeholder. A video is never decoded server-side: the browser extracts
    its poster still, which is sniffed and tiered like any image. The decoder meets hostile bytes
    first, so it runs with no environment (the service-role key), no network, no writes and no child
-   processes, behind one seam (`decoder-sandbox.ts` `spawnDecoder`; RT7, #756 (E)(d)). On Deno
-   it is a module Worker whose `deno.permissions` keep only the server's read (deno.json's
-   `"unstable": ["worker-options"]`; #512 (f)). On Node it is a child process under
-   `--permission` that reads only the media folder, `packages/types` and the installed npm
-   packages (`node_modules`). It starts with an empty environment, because Node's permission model
-   has no env scope, and checks its own grants before it reads a job (`decoder-host.ts`). Node
-   refuses the network only from 25 (`--allow-net`), so on an older Node the pool starts no
-   decoder and answers unavailable. `decoder-sandbox.test.ts` proves each refusal on each runtime,
-   and both runtimes write byte-identical variants.
+   processes, behind one seam (`decoder-sandbox.ts` `spawnDecoder`; #756 (E)(d)). It is a child
+   process under `--permission` that reads only the media folder, `packages/types` and the
+   installed npm packages (`node_modules`). It starts with an empty environment, because Node's
+   permission model has no env scope, and checks its own grants before it reads a job
+   (`decoder-host.ts`). Node refuses the network only from 25 (`--allow-net`), so on an older Node
+   the pool starts no decoder and answers unavailable. `decoder-sandbox.test.ts` proves each
+   refusal.
 4. **Admit** the original to the owner's private library (`personal/users/{id}/library/{asset}/…`),
    write `files.item_variants`, mark `uploaded`, delete the quarantine object. A pipeline or storage
    failure resets the row so a retry can finish it.

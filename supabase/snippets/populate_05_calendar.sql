@@ -84,7 +84,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_id FROM org.users_public WHERE username = p_username;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `deno task db:reset`.',
+        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `npm run db:reset`.',
             p_username;
     END IF;
     RETURN v_id;

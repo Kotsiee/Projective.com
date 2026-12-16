@@ -99,14 +99,14 @@ function readMatrix(): MatrixRow[] {
 
 const STATUSES = TicketStatus.options;
 
-test("move matrix: the probe's table is whole — 24 rows of 64 cells, every role known", () => {
+test("move matrix: the probe's table is whole — 24 rows of 49 cells, every role known", () => {
 	const rows = readMatrix();
 	assertEquals(rows.length, 24);
 	for (const row of rows) {
-		assertEquals(row.cells.length, 64, `${row.role} ${row.assigned} ${row.stageChange}`);
+		assertEquals(row.cells.length, 49, `${row.role} ${row.assigned} ${row.stageChange}`);
 		assertEquals(row.role in ROLES, true, row.role);
 	}
-	assertEquals(STATUSES.length, 8);
+	assertEquals(STATUSES.length, 7);
 });
 
 test("move matrix: ticketMoveAllowed answers every cell as the database does", () => {
@@ -114,7 +114,7 @@ test("move matrix: ticketMoveAllowed answers every cell as the database does", (
 	for (const row of readMatrix()) {
 		STATUSES.forEach((from, i) => {
 			STATUSES.forEach((to, j) => {
-				const want = row.cells[i * 8 + j] === "Y";
+				const want = row.cells[i * STATUSES.length + j] === "Y";
 				const got = ticketMoveAllowed({
 					viewer: ROLES[row.role],
 					ticket: { assigned: row.assigned, status: from },

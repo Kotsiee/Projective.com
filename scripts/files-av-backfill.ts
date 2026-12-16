@@ -1,5 +1,5 @@
 /**
- * `deno task files:av-backfill [--limit N]` — scan, once, every stored original admitted before the
+ * `npm run files:av-backfill -- [--limit N]` — scan, once, every stored original admitted before the
  * upload malware scan existed (T&S SN1, SEC AV-3): rows `uploaded` in an originals bucket with no
  * `metadata.av`. Each is scanned on the safety node exactly as the daily `files-av-rescan` job scans
  * (`services/files/av-rescan.ts`): clean writes `metadata.av`; infected removes the bytes and their
@@ -11,9 +11,8 @@
  * scan (an object missing from storage). Prints counts, never a file's name or bytes.
  * Exit 0 done · 1 the node stopped answering · 2 cannot run.
  *
- * Runs the same under `npm run files:av-backfill` (Node.js, tsx). What it may touch, as the deno
- * task grants: it reads `.env.local`, `.env` and the environment, and calls the database's API, its
- * storage and the safety node.
+ * What it may touch: it reads `.env.local`, `.env` and the environment, and calls the database's
+ * API, its storage and the safety node.
  */
 import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";
@@ -36,7 +35,7 @@ if (at !== -1) {
 	args.splice(at, 2);
 }
 if (args.length > 0 || !Number.isInteger(limit) || limit < 1) {
-	console.error("Usage: deno task files:av-backfill [--limit N]");
+	console.error("Usage: npm run files:av-backfill -- [--limit N]");
 	process.exit(2);
 }
 if (!isSupabaseConfigured() || !serverEnv().supabaseServiceRoleKey) {

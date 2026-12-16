@@ -6,7 +6,7 @@
  * The `dom` lib reference above is explicit for the same reason `hooks/overlay-registry.ts` carries
  * one: this module imports nothing from Preact, so it never receives the DOM globals transitively
  * through Preact's type definitions, and `CanvasRenderingContext2D` would be unresolved the moment it
- * is type-checked on its own — which is exactly what `deno test` does to reach the colour tests.
+ * is type-checked without a DOM lib.
  *
  * WHY A CANVAS. The backdrop used to be an ELEMENT per drawn thing — one per visible hour rule, one
  * per working-hours window of every visible day, one per blacked-out day — so its node count tracked

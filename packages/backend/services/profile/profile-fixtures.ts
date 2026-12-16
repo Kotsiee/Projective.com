@@ -563,14 +563,13 @@ export function findProfile(handle: string): ProfileView | null {
 		notableClients,
 		location,
 		online: seed % 2 === 0,
-		availabilityLabel: row?.workload?.status ??
-			(kind === "enterprise"
-				? "Actively commissioning"
-				: kind === "business"
-				? "Actively hiring"
-				: seed % 2 === 0
-				? "Available for work"
-				: "Booked — waitlist open"),
+		availabilityLabel: kind === "enterprise"
+			? "Actively commissioning"
+			: kind === "business"
+			? "Actively hiring"
+			: seed % 2 === 0
+			? "Available for work"
+			: "Booked — waitlist open",
 		// Sellers (freelancer/team) publish a bookable availability calendar; buyer entities don't.
 		hasAvailability: kind === "freelancer" || kind === "team",
 		hours: hoursFor(kind, owner.handle, location.timezone),

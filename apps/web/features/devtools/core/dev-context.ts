@@ -108,7 +108,7 @@ import {
 	type DevStageStart,
 	type DevDueDateProposal,
 	type DevTicketHistory,
-	type DevWorkloadReport,
+	type DevClaimPause,
 	type DevChatEdits,
 	type DevEmailConfirmation,
 	type DevContextRanking,
@@ -141,7 +141,6 @@ import {
 	type DevProjectType,
 	type DevPromoDismissal,
 	type DevProposalAllowance,
-	type DevWorkload,
 	type DevRevisionAllotment,
 	type DevAutoApprove,
 	type DevSaved,
@@ -253,7 +252,6 @@ export type {
 	DevDiscoveryScore,
 	DevProjectType,
 	DevProposalAllowance,
-	DevWorkload,
 	DevRevisionAllotment,
 	DevAutoApprove,
 	DevSaved,
@@ -506,12 +504,6 @@ export interface DevOverrides {
 	 */
 	proposalAllowance: DevProposalAllowance;
 	/**
-	 * The caller's own workload the gauge and the Claim capacity line render (PROJECTS ST4): the real
-	 * read, or room left, under one standard ticket of room, or the cap filled. Its own axis because
-	 * Σ W_i is a server fact no control reaches without claiming real tickets.
-	 */
-	workload: DevWorkload;
-	/**
 	 * The verification stamp the account popover and the profile hero draw (Decision #155). Raising it
 	 * fires the milestone celebration, so the toast and the stamp animation are reachable without a
 	 * provider webhook.
@@ -636,10 +628,10 @@ export interface DevOverrides {
 	 */
 	ticketHistory: DevTicketHistory;
 	/**
-	 * The open ticket's workload report (PM-WP5a): `auto` · `none` · `open_as_reporter` (the viewer filed
-	 * it; work paused) · `open_as_client` (a reviewer's countdown and Raise W_i) · `adjusted` · `lapsed`.
+	 * Whether overdue work pauses the viewer's claims, on every stage (Decision #769): `auto` · `off` ·
+	 * `on` (no Claim, and the line saying why). Needs a claimed ticket past its date to reach.
 	 */
-	workloadReport: DevWorkloadReport;
+	claimPause: DevClaimPause;
 	/**
 	 * The open ticket's due-date proposal (PM-WP6): `auto` · `none` · `proposed_by_viewer` (waiting on
 	 * the other side) · `proposed_to_viewer` (Accept and Decline). A proposal needs a claimed ticket.
@@ -894,9 +886,9 @@ export interface DevOverrides {
 	 */
 	availabilityConflict: DevAvailabilityConflict;
 	/**
-	 * The listing workspace's Promote control (Decision #454): the server's answer, or the control as
-	 * a seller without the plan, free to promote, running here, or running on another listing.
-	 * Client-only; a promote or stop still meets the real door.
+	 * The listing workspace's Promote control (Decisions #454, #770): the server's answer, or the control
+	 * in one of its states ({@link DevPromotionState}). Client-only; a promote or stop still meets the real
+	 * door.
 	 */
 	promotionState: DevPromotionState;
 	/**
@@ -956,7 +948,6 @@ export const DEV_DEFAULTS: DevOverrides = {
 	erasureCheck: "auto",
 	dataExport: "auto",
 	proposalAllowance: "auto",
-	workload: "auto",
 	verificationStamp: "auto",
 	trustAdornments: "auto",
 	reliabilityHistory: "auto",
@@ -983,7 +974,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	fairExitWindow: "auto",
 	stageStart: "auto",
 	ticketHistory: "auto",
-	workloadReport: "auto",
+	claimPause: "auto",
 	dueDateProposal: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
@@ -1334,17 +1325,6 @@ export const DEV_PROPOSAL_ALLOWANCES: ReadonlyArray<DevOption<DevProposalAllowan
 ];
 
 /**
- * Workload options in display order. `At cap` is the value worth having: the over-cap sentence beside
- * Claim, which no seeded freelancer sits at.
- */
-export const DEV_WORKLOADS: ReadonlyArray<DevOption<DevWorkload>> = [
-	{ value: "auto", label: "Auto" },
-	{ value: "normal", label: "Normal" },
-	{ value: "near", label: "Near cap" },
-	{ value: "at", label: "At cap" },
-];
-
-/**
  * Verification-stamp options in display order. Stepping `None` → `Payout` is the value worth having:
  * it fires the milestone celebration, which otherwise needs a KYC and a payout webhook.
  */
@@ -1656,14 +1636,11 @@ export const DEV_TICKET_HISTORIES: ReadonlyArray<DevOption<DevTicketHistory>> = 
 	{ value: "has_history", label: "Has history" },
 ];
 
-/** Workload report options (PM-WP5a): the open ticket's report, as its reporter or its client sees it. */
-export const DEV_WORKLOAD_REPORTS: ReadonlyArray<DevOption<DevWorkloadReport>> = [
+/** Overdue claim pause options (Decision #769). */
+export const DEV_CLAIM_PAUSES: ReadonlyArray<DevOption<DevClaimPause>> = [
 	{ value: "auto", label: "Auto" },
-	{ value: "none", label: "None" },
-	{ value: "open_as_reporter", label: "Open · reporter" },
-	{ value: "open_as_client", label: "Open · client" },
-	{ value: "adjusted", label: "Adjusted" },
-	{ value: "lapsed", label: "Lapsed" },
+	{ value: "off", label: "Off" },
+	{ value: "on", label: "On" },
 ];
 
 /** Due-date proposal options (PM-WP6): the open ticket's proposal, as its proposer or its answerer sees it. */
@@ -1918,14 +1895,20 @@ export const DEV_AVAILABILITY_CONFLICTS: ReadonlyArray<DevOption<DevAvailability
 	{ value: "empty_horizon", label: "Empty 30 days" },
 ];
 
-/** Promote control states (Decisions #454, #764). `Real` shows the server's answer. */
+/** Promote control states (Decisions #454, #764, #770). `Real` shows the server's answer. */
 export const DEV_PROMOTION_STATES: ReadonlyArray<DevOption<DevPromotionState>> = [
 	{ value: "auto", label: "Real" },
 	{ value: "not_entitled", label: "No slot" },
 	{ value: "available", label: "Plan's" },
+	{ value: "funded", label: "All ways" },
 	{ value: "earned", label: "Earned" },
-	{ value: "earned_used", label: "Earned, spent" },
+	{ value: "earned_used", label: "Spent" },
+	{ value: "plan_wait", label: "Next soon" },
+	{ value: "quality", label: "Low record" },
+	{ value: "cooldown", label: "Cooling" },
+	{ value: "queued", label: "Waiting" },
 	{ value: "live", label: "Running" },
+	{ value: "paused", label: "Paused" },
 	{ value: "elsewhere", label: "Elsewhere" },
 ];
 
@@ -2048,8 +2031,6 @@ function reflect(next: DevOverrides): void {
 		if (next.proposalAllowance !== "auto") {
 			root.dataset.devProposalAllowance = next.proposalAllowance;
 		} else delete root.dataset.devProposalAllowance;
-		if (next.workload !== "auto") root.dataset.devWorkload = next.workload;
-		else delete root.dataset.devWorkload;
 		if (next.verificationStamp !== "auto") {
 			root.dataset.devVerificationStamp = next.verificationStamp;
 		} else delete root.dataset.devVerificationStamp;
@@ -2109,8 +2090,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devStageStart;
 		if (next.ticketHistory !== "auto") root.dataset.devTicketHistory = next.ticketHistory;
 		else delete root.dataset.devTicketHistory;
-		if (next.workloadReport !== "auto") root.dataset.devWorkloadReport = next.workloadReport;
-		else delete root.dataset.devWorkloadReport;
+		if (next.claimPause !== "auto") root.dataset.devClaimPause = next.claimPause;
+		else delete root.dataset.devClaimPause;
 		if (next.dueDateProposal !== "auto") root.dataset.devDueDateProposal = next.dueDateProposal;
 		else delete root.dataset.devDueDateProposal;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
@@ -2246,7 +2227,6 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devErasureCheck;
 		delete root.dataset.devDataExport;
 		delete root.dataset.devProposalAllowance;
-		delete root.dataset.devWorkload;
 		delete root.dataset.devVerificationStamp;
 		delete root.dataset.devTrustAdornments;
 		delete root.dataset.devReliabilityHistory;
@@ -2270,7 +2250,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devFairExitWindow;
 		delete root.dataset.devStageStart;
 		delete root.dataset.devTicketHistory;
-		delete root.dataset.devWorkloadReport;
+		delete root.dataset.devClaimPause;
 		delete root.dataset.devDueDateProposal;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;

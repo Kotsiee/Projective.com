@@ -53,7 +53,6 @@ const ALL_STATUSES: TicketStatus[] = [
 	"in_review",
 	"completed",
 	"cancelled",
-	"reported_hidden",
 ];
 
 function card(over: Partial<BoardCard> = {}): BoardCard {
@@ -68,13 +67,10 @@ function card(over: Partial<BoardCard> = {}): BoardCard {
 		claimed: false,
 		escrowHeld: false,
 		priority: "normal",
-		intensity: "standard",
-		workload: 1,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: null,
 		budgetLabel: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -109,7 +105,6 @@ function stage(id: string, status: ProjectStatus, order: number): BoardStageRef 
 		ticketCount: 0,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		startAt: null,
 		endAt: null,
@@ -184,9 +179,8 @@ test("every status lands in a lane that exists, on both status boards", () => {
 		in_progress: statusColumnId("in_progress"),
 		in_review: statusColumnId("in_review"),
 		completed: statusColumnId("completed"),
-		// Overlays, never columns: they stay drawn in the backlog lane.
+		// An overlay, never a column: it stays drawn in the backlog lane.
 		cancelled: statusColumnId("backlog"),
-		reported_hidden: statusColumnId("backlog"),
 	};
 	for (const status of ALL_STATUSES) {
 		const c = card({ status, stageId: "b" });
@@ -274,7 +268,6 @@ test("status labels carry the product relabels (New = backlog, Ready = todo)", (
 		in_review: "Review",
 		completed: "Completed",
 		cancelled: "Cancelled",
-		reported_hidden: "Frozen",
 	});
 });
 
@@ -288,7 +281,6 @@ test("every status has a tone, and only backlog falls through to neutral", () =>
 		in_review: "review",
 		completed: "success",
 		cancelled: "muted",
-		reported_hidden: "warning",
 	});
 });
 
@@ -405,24 +397,17 @@ test("Claim is withheld from tickets the database would refuse on sight", () => 
 	assert(!viewerCanClaim({ ...CLAIMABLE, claimed: true }, STAGES, SEATED, false));
 	assert(!viewerCanClaim({ ...CLAIMABLE, hasDescription: false }, STAGES, SEATED, false));
 	assert(!viewerCanClaim({ ...CLAIMABLE, status: "backlog" }, STAGES, SEATED, false));
-	assert(!viewerCanClaim({ ...CLAIMABLE, frozen: true }, STAGES, SEATED, false));
 	assert(!viewerCanClaim({ ...CLAIMABLE, personal: true }, STAGES, SEATED, false));
 });
 
 test("O·WP6 L-06: the server's claimable flag withdraws Claim, and only withdraws it", () => {
-	// The door's refusal the open rule cannot see (a cap, the seat, a dispute) hides Claim…
+	// The door's refusal the open rule cannot see (the seat, a dispute, overdue work) hides Claim.
 	assert(!viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false));
-	// …unless the viewer's own gauge explains it, where Claim stays beside the cap's sentence (#550).
-	assert(
-		viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false, { overCap: true }),
-	);
 	assert(viewerCanClaim({ ...CLAIMABLE, claimable: true }, STAGES, SEATED, false));
 	// A stale `true` spread onto a card the viewer just claimed never brings Claim back.
 	assert(!viewerCanClaim({ ...CLAIMABLE, claimable: true, claimed: true }, STAGES, SEATED, false));
 	// Under persona preview the flag speaks for the real viewer, so the open rule answers.
-	assert(
-		viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false, { simulated: true }),
-	);
+	assert(viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false, true));
 });
 
 test("only an unclaimed card dropped into In Progress is a claim", () => {

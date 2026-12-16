@@ -3986,6 +3986,10 @@ BEGIN
             RAISE EXCEPTION 'potId: that pot is archived' USING ERRCODE = 'PC409';
         END IF;
     END IF;
+    -- A promotion's budget belongs to its flight: only finance.fn_settle_promotions changes it.
+    IF v_pot.purpose = 'promotion' OR p_purpose = 'promotion' THEN
+        RAISE EXCEPTION 'potId: a promotion''s budget is set aside by the promotion itself' USING ERRCODE = 'PC409';
+    END IF;
 
     IF COALESCE(p_archive, false) THEN
         IF p_id IS NULL THEN
@@ -4039,7 +4043,7 @@ BEGIN
     END IF;
 
     IF p_id IS NULL THEN
-        IF (SELECT pg_catalog.count(*) FROM finance.wallet_pots p WHERE p.wallet_id = p_wallet AND p.active) >= 40 THEN
+        IF (SELECT pg_catalog.count(*) FROM finance.wallet_pots p WHERE p.wallet_id = p_wallet AND p.active AND p.purpose <> 'promotion') >= 40 THEN
             RAISE EXCEPTION 'pots: a wallet holds at most 40 pots; archive one first' USING ERRCODE = 'PC409';
         END IF;
         INSERT INTO finance.wallet_pots (wallet_id, purpose, name, currency, auto_allocate_bp, goal_cents)
@@ -4098,6 +4102,10 @@ BEGIN
     END IF;
     IF NOT v_pot.active THEN
         RAISE EXCEPTION 'potId: that pot is archived' USING ERRCODE = 'PC409';
+    END IF;
+    IF v_pot.purpose = 'promotion' THEN
+        RAISE EXCEPTION 'potId: this money is set aside for a promotion. Stop the promotion to get back what it hasn''t spent'
+            USING ERRCODE = 'PC409';
     END IF;
 
     IF p_direction = 'in' THEN

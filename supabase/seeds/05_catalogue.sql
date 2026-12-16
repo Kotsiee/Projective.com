@@ -2,7 +2,7 @@
 -- 05_catalogue.sql — products, articles, listings, galleries, skills, reviews and placements
 --
 -- GENERATED FILE — do not edit by hand. Regenerate with:
---   deno run --allow-read --allow-write --allow-env supabase/seeds/generate.ts
+--   npm run db:seed:generate
 --
 -- catalogue owns the PUBLICATION layer. A listing points at its subject (a service blueprint or a product) rather than restating its price, so the two cannot disagree. Every image is a files.items row seeded in 02; every rating is derived by the review trigger from the rows written here.
 --
@@ -441,8 +441,8 @@ VALUES
   ('bbf5cc66-95c8-49f7-a727-c320dc4ceb69', 'product')
 ON CONFLICT (listing_id, tag) DO NOTHING;
 
-INSERT INTO marketplace.promoted_placements (id, sponsor_user_id, entity_type, entity_id, surface, starts_at, ends_at, spend_cents, currency)
+INSERT INTO marketplace.promoted_placements (id, sponsor_user_id, entity_type, entity_id, surface, niche, starts_at, ends_at, spend_cents, currency)
 VALUES
-  ('c6aa8b97-2321-4dce-a35b-52598ce2d808', '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', 'service', '11c2391b-1568-4ee2-aa84-10dd81d8ccf4', 'explore_home', now() - interval '48 hours', now() + interval '120 hours', 0, 'GBP'),
-  ('6fe9ff55-b272-4240-aa7b-4e1bb5186e86', '6ce1906f-caab-4708-a19e-df3d8960666e', 'product', 'd537bef9-ec2c-4b98-a9ad-481b8352748a', 'explore_results', now() - interval '48 hours', now() + interval '120 hours', 0, 'GBP')
+  ('c6aa8b97-2321-4dce-a35b-52598ce2d808', '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', 'service', '11c2391b-1568-4ee2-aa84-10dd81d8ccf4', 'explore_results', 'service:branding', now() - interval '48 hours', now() + interval '624 hours', 0, 'GBP'),
+  ('6fe9ff55-b272-4240-aa7b-4e1bb5186e86', '6ce1906f-caab-4708-a19e-df3d8960666e', 'product', 'd537bef9-ec2c-4b98-a9ad-481b8352748a', 'explore_results', 'product:icons', now() - interval '48 hours', now() + interval '624 hours', 0, 'GBP')
 ON CONFLICT (id) DO NOTHING;

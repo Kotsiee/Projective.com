@@ -185,14 +185,14 @@ function collectVendorFiles(): { files: VendorFile[]; problems: string[] } {
 			installed = (JSON.parse(manifest) as { version?: string }).version;
 		} catch (error) {
 			problems.push(
-				`${tree.packageName} is not installed (run \`deno install\`): ${errorText(error)}`,
+				`${tree.packageName} is not installed (run \`npm ci\`): ${errorText(error)}`,
 			);
 			continue;
 		}
 		if (installed !== tree.version) {
 			problems.push(
 				`${tree.packageName}@${installed ?? "?"} is installed but vendor-paths.ts serves ` +
-					`${tree.version}; keep the deno.json pin and vendor-paths.ts in step.`,
+					`${tree.version}; keep the package.json pin and vendor-paths.ts in step.`,
 			);
 			continue;
 		}
@@ -344,7 +344,7 @@ function vendorAssets(): Plugin[] {
  * caller and every per-IP limiter would share one bucket. This middleware (serve only) OVERWRITES
  * `x-projective-dev-remote` with the socket's peer — a client's own copy never survives — and
  * `clientKey` (`apps/web/utils/client-key.ts`) reads it only while the address is that placeholder,
- * which `deno serve` never reports.
+ * which the production server never reports.
  *
  * The dev server builds its `Request` from `rawHeaders`, not `headers`, so both are rewritten:
  * every incoming copy is removed from `rawHeaders` before the peer is appended.
@@ -436,8 +436,8 @@ function recoverFailedSsrLoad(): Plugin {
 // #region Path aliases
 /**
  * The workspace's path aliases as Vite aliases, read from the root `tsconfig.json`
- * (`workspace-alias.contract.test.ts` keeps it equal to the deno.json workspace), so the build
- * resolves them the same way on Deno and on Node. Exact keys first, then prefixes, longest first.
+ * (`workspace-alias.contract.test.ts` keeps it equal to the members' `exports`), so the build
+ * resolves them as `tsc` does. Exact keys first, then prefixes, longest first.
  */
 function tsconfigAliases(): { find: RegExp; replacement: string }[] {
 	const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, "tsconfig.json"), "utf8")) as {
@@ -542,7 +542,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
 				/*
 				 * `@redis/client` (the shared tier's Valkey adapter, Decision #757) stays a bare import that
 				 * the runtime resolves from node_modules (package.json declares it; the image's
-				 * `deno install --frozen` installs it).
+				 * `npm ci` installs it).
 				 * Bundled, the CommonJS transform reads one of its circular requires before the binding
 				 * exists and the adapter cannot load. Only `core/shared-store-valkey.ts` imports it, behind
 				 * a dynamic import that runs when `SHARED_STORE_URL` is set.

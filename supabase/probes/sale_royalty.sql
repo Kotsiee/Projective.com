@@ -151,7 +151,7 @@ BEGIN
      ORDER BY st.id
      LIMIT 1;
     PERFORM pg_temp.ok(f.stage IS NOT NULL,
-        'fixture: a released stage paid to a person, with a fingerprinted file they delivered (deno task db:reset)');
+        'fixture: a released stage paid to a person, with a fingerprinted file they delivered (npm run db:reset)');
     PERFORM pg_temp.act(f.decider);
     PERFORM pg_temp.ok(org.fn_member_can('business', f.business, 'manage_projects'),
         'fixture: a member of the client business holding manage_projects');

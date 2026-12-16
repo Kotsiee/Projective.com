@@ -273,7 +273,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		],
 		schemas: ["editorial"],
 		description:
-			"Platform-authored content (Decision #274). The content sources are the authored rows `deno task db:editorial:generate` writes into the seed, served off through the same Zod row parse and mapping the live read uses, so they cannot drift from the database.",
+			"Platform-authored content (Decision #274). The content sources are the authored rows `npm run db:editorial:generate` writes into the seed, served off through the same Zod row parse and mapping the live read uses, so they cannot drift from the database.",
 	},
 	explore: {
 		domain: "explore",

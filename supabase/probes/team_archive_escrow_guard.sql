@@ -133,7 +133,7 @@ BEGIN
      LIMIT 1;
 
     IF v_team IS NULL OR v_member IS NULL OR v_stranger IS NULL OR v_stage IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, stranger %, stage %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, stranger %, stage %) — npm run db:reset',
             v_team, v_member, v_stranger, v_stage;
     END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.status = 'held' AND e.payee_type = 'team' AND e.payee_id = v_team)

@@ -2,6 +2,7 @@
 	"name": "@projective/render",
 	"version": "0.1.0",
 	"private": true,
+	"description": "The page and island layer (Decision #756 (C)(3)): the types and helpers a route file imports (mod.ts) and an island imports (runtime.ts), the renderer that runs _middleware, _layout, _app and _error, comment-range island markers, the props serialiser (adapted from Fresh, MIT), the boot module, the client navigation runtime that swaps <Partial> ranges in place (Decision #761), static file serving and the projective:islands Vite plugin. See documentation/architecture/SYSTEM_ARCHITECTURE.md §2.",
 	"type": "module",
 	"exports": {
 		".": "./mod.ts",
@@ -19,7 +20,9 @@
 	"dependencies": {
 		"@preact/signals": "2.9.2",
 		"preact": "10.29.8",
-		"preact-render-to-string": "6.7.0",
+		"preact-render-to-string": "6.7.0"
+	},
+	"devDependencies": {
 		"vite": "7.2.2"
 	}
 }

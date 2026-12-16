@@ -57,7 +57,6 @@ import {
 	UserStatusPicker,
 	UserStatusTrigger,
 } from "@web/features/shell/components/UserStatusPicker.tsx";
-import { simulateWorkload } from "@web/features/projects/core/workload-copy.ts";
 import { accountSetupSnapshot, celebrating } from "@web/features/shell/core/milestones.ts";
 import { AccountSetupNudge } from "@web/features/shell/components/AccountSetupNudge.tsx";
 import { DiscoveryScoreMenuRow } from "@web/features/shell/components/DiscoveryScoreMenuRow.tsx";
@@ -314,7 +313,6 @@ export default function UserActions(
 	const devSetup = effective.value.profileSetup;
 	const devStamp = effective.value.verificationStamp;
 	const devScore = effective.value.discoveryScore;
-	const devWorkload = effective.value.workload;
 
 	const createOptions = createMenuOptions(effCtx);
 	const links = profileLinks(effCtx);
@@ -381,19 +379,10 @@ export default function UserActions(
 	// the profile-setup percentage (Decision #155) — the one rule the server snapshot also uses.
 	const percent = profileRingPercent(discovery, activeSetup?.progress.score ?? null);
 	const stamp = activeSetup?.verificationStamp ?? "none";
-	// The held load the pip reads Busy from (Decision #680 ruling (B)): the setup read's, or the
-	// `workload` axis's position over it — a seller's only, as the read itself is.
-	const realLoad = realSetup?.workload ?? null;
-	const load = sellerNow
-		? simulateWorkload(
-			devWorkload,
-			realLoad ? { ...realLoad, ticketCount: 0, stages: [] } : null,
-		)
-		: null;
 	// The status (Decision #701): hand-set until it lapses, else the calendar, else the hours. A status
 	// its owner hides draws no dot at all, here too; the menu's status row still shows it to them.
 	const presenceDoc = myPresence.value ?? activeSetup?.presence ?? null;
-	const presence = activeSetup ? statusAt(activeSetup.hours, presenceDoc, now.value, load) : null;
+	const presence = activeSetup ? statusAt(activeSetup.hours, presenceDoc, now.value) : null;
 	const statusShown = presenceDoc?.showAvailabilityStatus ?? true;
 	const dot = presence && statusShown ? presence.tone : null;
 	const dotLabel = presence && statusShown ? statusSentence(presence) : undefined;
@@ -944,7 +933,6 @@ export default function UserActions(
 					</div>
 					<UserStatusPicker
 						hours={activeSetup?.hours ?? null}
-						load={load}
 						now={now.value}
 						idPrefix={focusRef ? "acct-status" : "acct-status-sheet"}
 					/>

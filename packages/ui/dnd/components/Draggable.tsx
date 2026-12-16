@@ -27,7 +27,7 @@ export function Draggable(props: DraggableProps): JSX.Element {
 	const Tag = as as "div";
 	return (
 		<Tag
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={setNodeRef as any}
 			class={cx("ui-draggable", isDragging.value && "ui-draggable--dragging", cls)}
 			data-dragging={isDragging.value || undefined}

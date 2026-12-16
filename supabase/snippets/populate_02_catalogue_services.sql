@@ -91,7 +91,7 @@ DECLARE
 BEGIN
     SELECT user_id INTO v_id FROM org.users_public WHERE username = p_username;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `deno task db:reset`.',
+        RAISE EXCEPTION 'Seed persona "%" is missing: these snippets expect the seeded world from `npm run db:reset`.',
             p_username;
     END IF;
     RETURN v_id;
@@ -275,13 +275,13 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "seo_title":"End-to-end product design for early-stage teams",
  "seo_desc":"A staged product design engagement: research, flows, prototype, testing, UI and handoff, each stage priced and held in escrow.",
  "stages":[
-  {"name":"Discovery and framing","description":"A working session with your team to agree the problem, the audience and what success looks like, followed by a written brief everyone signs.","deliverables":["Signed-off product brief","Success metrics and risks","A stage-by-stage delivery plan"],"turnaround":"~4 days","priceCents":42000,"skills":["UX","Product strategy"],"startTrigger":"on_project_start"},
-  {"name":"Research synthesis","description":"Five to eight user interviews plus a review of your analytics and support tickets, condensed into the few findings that should change the design.","deliverables":["Interview notes and clips","Findings summary","Prioritised opportunity map"],"turnaround":"~1 week","priceCents":38000,"skills":["UX research","User interviews"]},
-  {"name":"Flows and information architecture","description":"The structure of the product before any polish: the key journeys, the navigation model and the states people will actually hit.","deliverables":["Annotated user flows","Navigation model","Empty, error and edge states list"],"turnaround":"~1 week","priceCents":42000,"skills":["UX","Figma"],"startTrigger":"fixed_offset","lagDays":2},
-  {"name":"Interactive prototype","description":"A clickable prototype of the core journeys, realistic enough to put in front of a customer.","deliverables":["Clickable Figma prototype","Walkthrough recording"],"turnaround":"~1 week","priceCents":50000,"skills":["Prototyping","Figma"]},
-  {"name":"Usability testing","description":"Moderated sessions with people who match your audience, then a short list of changes ranked by how often they tripped someone up. Recruiting takes a few days, so this stage starts after a gap and waits for your sign-off before moving on.","deliverables":["Five moderated test sessions","Severity-ranked issue list","Revised prototype"],"turnaround":"~1 week","priceCents":43000,"skills":["UX research","User interviews"],"startTrigger":"fixed_offset","lagDays":3,"chainReaction":false},
-  {"name":"High-fidelity UI and components","description":"The final interface, built on a small token-driven component set so engineering is not left guessing at spacing or states.","deliverables":["Final UI for every agreed screen","Token and component library","Responsive and dark-mode variants"],"turnaround":"~2 weeks","priceCents":60000,"skills":["Figma","Design systems","Accessibility"]},
-  {"name":"Handoff and launch support","description":"A paired review with your engineers, a build QA pass against the designs and two weeks of questions answered during launch.","deliverables":["Annotated handoff file","Build QA report","Two weeks of launch support"],"turnaround":"~1 week","priceCents":40000,"skills":["Design systems","TypeScript"]}],
+  {"name":"Discovery and framing","description":"A working session with your team to agree the problem, the audience and what success looks like, followed by a written brief everyone signs.","deliverables":["Signed-off product brief","Success metrics and risks","A stage-by-stage delivery plan"],"turnaroundDays":4,"priceCents":42000,"skills":["UX","Product strategy"],"startTrigger":"on_project_start"},
+  {"name":"Research synthesis","description":"Five to eight user interviews plus a review of your analytics and support tickets, condensed into the few findings that should change the design.","deliverables":["Interview notes and clips","Findings summary","Prioritised opportunity map"],"turnaroundDays":7,"priceCents":38000,"skills":["UX research","User interviews"]},
+  {"name":"Flows and information architecture","description":"The structure of the product before any polish: the key journeys, the navigation model and the states people will actually hit.","deliverables":["Annotated user flows","Navigation model","Empty, error and edge states list"],"turnaroundDays":7,"priceCents":42000,"skills":["UX","Figma"],"startTrigger":"fixed_offset","lagDays":2},
+  {"name":"Interactive prototype","description":"A clickable prototype of the core journeys, realistic enough to put in front of a customer.","deliverables":["Clickable Figma prototype","Walkthrough recording"],"turnaroundDays":7,"priceCents":50000,"skills":["Prototyping","Figma"]},
+  {"name":"Usability testing","description":"Moderated sessions with people who match your audience, then a short list of changes ranked by how often they tripped someone up. Recruiting takes a few days, so this stage starts after a gap and waits for your sign-off before moving on.","deliverables":["Five moderated test sessions","Severity-ranked issue list","Revised prototype"],"turnaroundDays":7,"priceCents":43000,"skills":["UX research","User interviews"],"startTrigger":"fixed_offset","lagDays":3,"chainReaction":false},
+  {"name":"High-fidelity UI and components","description":"The final interface, built on a small token-driven component set so engineering is not left guessing at spacing or states.","deliverables":["Final UI for every agreed screen","Token and component library","Responsive and dark-mode variants"],"turnaroundDays":14,"priceCents":60000,"skills":["Figma","Design systems","Accessibility"]},
+  {"name":"Handoff and launch support","description":"A paired review with your engineers, a build QA pass against the designs and two weeks of questions answered during launch.","deliverables":["Annotated handoff file","Build QA report","Two weeks of launch support"],"turnaroundDays":7,"priceCents":40000,"skills":["Design systems","TypeScript"]}],
  "roles":[
   {"name":"Lead product designer","summary":"Runs the engagement and owns the design decisions from brief to launch.","skills":["UX","Figma"],"count":1},
   {"name":"UX researcher","summary":"Recruits participants and runs the interviews and usability tests.","skills":["UX research","User interviews"],"count":1},
@@ -318,7 +318,7 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "skills":["design-systems","figma","a11y"],"tags":["design system audit","figma library","tokens"],"collections":["Start here"],
  "seo_title":"Design system audit in five days",
  "stages":[
-  {"name":"System audit and scorecard","description":"A component-by-component review of your library against production, with accessibility checks and a scorecard your team can re-run every quarter.","deliverables":["Scorecard across coverage, adoption and accessibility","Drift report between Figma and code","A ranked fix list"],"turnaround":"~5 days","priceCents":120000,"skills":["Design systems","Accessibility"],"startTrigger":"on_project_start"}],
+  {"name":"System audit and scorecard","description":"A component-by-component review of your library against production, with accessibility checks and a scorecard your team can re-run every quarter.","deliverables":["Scorecard across coverage, adoption and accessibility","Drift report between Figma and code","A ranked fix list"],"turnaroundDays":5,"priceCents":120000,"skills":["Design systems","Accessibility"],"startTrigger":"on_project_start"}],
  "roles":[],
  "deliverables":["Scored audit of your library","Figma-to-code drift report","Ranked fix list","45-minute readout with your team"],
  "intake":[
@@ -338,10 +338,10 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "age":330,"listed":322,"edited":15,"images":[8,3,10],
  "skills":["ux","ux-research","ux-writing","prototyping"],"tags":["onboarding","activation","saas growth"],"collections":["For founders"],
  "stages":[
-  {"name":"Funnel audit","description":"Your sign-up and first-run funnel, step by step, with drop-off data and session recordings.","deliverables":["Annotated funnel map","Top five drop-off causes"],"turnaround":"~4 days","priceCents":30000,"skills":["UX research"],"startTrigger":"on_project_start"},
-  {"name":"Journey redesign","description":"A redesigned first-run path, including the words on every step, built around the single action that predicts retention.","deliverables":["New onboarding flows","Rewritten microcopy"],"turnaround":"~1 week","priceCents":42000,"skills":["UX","UX writing"]},
-  {"name":"Prototype and test","description":"Clickable prototype tested with five people who have never seen the product.","deliverables":["Tested prototype","Findings and changes"],"turnaround":"~1 week","priceCents":40000,"skills":["Prototyping","User interviews"]},
-  {"name":"Rollout plan","description":"How to ship it safely: experiment design, the metrics to watch and what to do if they move the wrong way.","deliverables":["Experiment plan","Metrics dashboard brief"],"turnaround":"~3 days","priceCents":40000,"skills":["UX"]}],
+  {"name":"Funnel audit","description":"Your sign-up and first-run funnel, step by step, with drop-off data and session recordings.","deliverables":["Annotated funnel map","Top five drop-off causes"],"turnaroundDays":4,"priceCents":30000,"skills":["UX research"],"startTrigger":"on_project_start"},
+  {"name":"Journey redesign","description":"A redesigned first-run path, including the words on every step, built around the single action that predicts retention.","deliverables":["New onboarding flows","Rewritten microcopy"],"turnaroundDays":7,"priceCents":42000,"skills":["UX","UX writing"]},
+  {"name":"Prototype and test","description":"Clickable prototype tested with five people who have never seen the product.","deliverables":["Tested prototype","Findings and changes"],"turnaroundDays":7,"priceCents":40000,"skills":["Prototyping","User interviews"]},
+  {"name":"Rollout plan","description":"How to ship it safely: experiment design, the metrics to watch and what to do if they move the wrong way.","deliverables":["Experiment plan","Metrics dashboard brief"],"turnaroundDays":3,"priceCents":40000,"skills":["UX"]}],
  "roles":[{"name":"Product designer","summary":"Owns the redesign end to end.","skills":["UX","Figma"],"count":1},{"name":"UX writer","summary":"Writes every word on the path.","skills":["UX writing"],"count":1}],
  "deliverables":["Funnel audit with drop-off causes","Redesigned onboarding flows and microcopy","Tested prototype","Rollout and experiment plan"],
  "intake":[
@@ -364,9 +364,9 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "seo_title":"UX audit with a ranked fix list",
  "seo_desc":"A seven-day expert review of your product, with every issue ranked by impact and effort and a readout call for your team.",
  "stages":[
-  {"name":"Heuristic walkthrough","description":"Every core journey reviewed screen by screen against usability and accessibility heuristics.","deliverables":["Annotated walkthrough of each journey"],"turnaround":"~3 days","priceCents":60000,"skills":["UX","Accessibility"],"startTrigger":"on_project_start"},
-  {"name":"Data and support review","description":"Analytics, session recordings and support tickets checked against what the walkthrough found.","deliverables":["Evidence log behind each finding"],"turnaround":"~2 days","priceCents":50000,"skills":["UX research"],"startTrigger":"on_project_start"},
-  {"name":"Fix list and readout","description":"Everything ranked by impact and effort, then a 60-minute readout with your team.","deliverables":["Ranked fix list","Readout call and recording"],"turnaround":"~2 days","priceCents":70000,"skills":["UX"]}],
+  {"name":"Heuristic walkthrough","description":"Every core journey reviewed screen by screen against usability and accessibility heuristics.","deliverables":["Annotated walkthrough of each journey"],"turnaroundDays":3,"priceCents":60000,"skills":["UX","Accessibility"],"startTrigger":"on_project_start"},
+  {"name":"Data and support review","description":"Analytics, session recordings and support tickets checked against what the walkthrough found.","deliverables":["Evidence log behind each finding"],"turnaroundDays":2,"priceCents":50000,"skills":["UX research"],"startTrigger":"on_project_start"},
+  {"name":"Fix list and readout","description":"Everything ranked by impact and effort, then a 60-minute readout with your team.","deliverables":["Ranked fix list","Readout call and recording"],"turnaroundDays":2,"priceCents":70000,"skills":["UX"]}],
  "roles":[],
  "deliverables":["Annotated walkthrough of every core journey","Evidence log from analytics and support tickets","Fix list ranked by impact and effort","60-minute readout call with your team"],
  "intake":[
@@ -551,9 +551,9 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "age":9,"edited":1,"images":[7,10],
  "skills":["ux","prototyping","ux-research"],"tags":["ai design","llm ux"],
  "stages":[
-  {"name":"Use-case selection","description":"Which job is worth giving to a model, and what a good answer looks like.","deliverables":["Use-case scorecard"],"turnaround":"~4 days","priceCents":50000,"skills":["UX"],"startTrigger":"on_project_start"},
-  {"name":"Interaction prototype","description":"The prompts, states and fallbacks, prototyped with real model output.","deliverables":["Working prototype","Prompt and state map"],"turnaround":"~1 week","priceCents":55000,"skills":["Prototyping"]},
-  {"name":"Failure testing","description":"Sessions focused on wrong answers: when people notice, and what they do next.","deliverables":["Trust findings","Revised design"],"turnaround":"~1 week","priceCents":45000,"skills":["UX research"]}],
+  {"name":"Use-case selection","description":"Which job is worth giving to a model, and what a good answer looks like.","deliverables":["Use-case scorecard"],"turnaroundDays":4,"priceCents":50000,"skills":["UX"],"startTrigger":"on_project_start"},
+  {"name":"Interaction prototype","description":"The prompts, states and fallbacks, prototyped with real model output.","deliverables":["Working prototype","Prompt and state map"],"turnaroundDays":7,"priceCents":55000,"skills":["Prototyping"]},
+  {"name":"Failure testing","description":"Sessions focused on wrong answers: when people notice, and what they do next.","deliverables":["Trust findings","Revised design"],"turnaroundDays":7,"priceCents":45000,"skills":["UX research"]}],
  "roles":[],
  "deliverables":["Use-case scorecard","Prototype with real model output","Trust and failure findings"],
  "intake":[{"id":"model","kind":"select","label":"Do you already use a model?","required":true,"options":[{"value":"yes","label":"Yes, in production"},{"value":"trial","label":"We are trialling one"},{"value":"no","label":"Not yet"}]}]},
@@ -599,11 +599,11 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "age":380,"listed":372,"ended":18,"edited":18,"images":[17,3,7],
  "skills":["ux","figma","prototyping"],"tags":["mobile app redesign","ios","android"],
  "stages":[
-  {"name":"App audit","description":"The current app reviewed against platform guidelines and store reviews.","deliverables":["Audit report"],"turnaround":"~4 days","priceCents":40000,"skills":["UX"],"startTrigger":"on_project_start"},
-  {"name":"Navigation model","description":"A new structure that fits how people use the app today.","deliverables":["Navigation prototype"],"turnaround":"~1 week","priceCents":48000,"skills":["UX"]},
-  {"name":"Core screens","description":"The ten screens that carry most of the usage.","deliverables":["Core screen designs"],"turnaround":"~2 weeks","priceCents":52000,"skills":["Figma"]},
-  {"name":"Remaining screens and states","description":"Everything else, with empty, loading and error states.","deliverables":["Full screen set"],"turnaround":"~1 week","priceCents":46000,"skills":["Figma"]},
-  {"name":"Release support","description":"Build QA across devices, plus release notes.","deliverables":["Device QA report"],"turnaround":"~1 week","priceCents":44000,"skills":["UX"]}],
+  {"name":"App audit","description":"The current app reviewed against platform guidelines and store reviews.","deliverables":["Audit report"],"turnaroundDays":4,"priceCents":40000,"skills":["UX"],"startTrigger":"on_project_start"},
+  {"name":"Navigation model","description":"A new structure that fits how people use the app today.","deliverables":["Navigation prototype"],"turnaroundDays":7,"priceCents":48000,"skills":["UX"]},
+  {"name":"Core screens","description":"The ten screens that carry most of the usage.","deliverables":["Core screen designs"],"turnaroundDays":14,"priceCents":52000,"skills":["Figma"]},
+  {"name":"Remaining screens and states","description":"Everything else, with empty, loading and error states.","deliverables":["Full screen set"],"turnaroundDays":7,"priceCents":46000,"skills":["Figma"]},
+  {"name":"Release support","description":"Build QA across devices, plus release notes.","deliverables":["Device QA report"],"turnaroundDays":7,"priceCents":44000,"skills":["UX"]}],
  "roles":[{"name":"Mobile product designer","summary":"Owns the redesign across iOS and Android.","skills":["UX","Figma"],"count":1}],
  "deliverables":["App audit","New navigation model","Full screen set for iOS and Android","Device QA report"],
  "intake":[{"id":"platforms","kind":"pills","label":"Platforms","required":true,"multiple":true,"options":[{"value":"ios","label":"iOS"},{"value":"android","label":"Android"}]},{"id":"users","kind":"number","label":"Monthly active users","required":false,"min":0,"max":1000000,"step":1000,"unit":"users"}],
@@ -621,8 +621,8 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "age":220,"listed":214,"ended":5,"edited":5,"images":[18],
  "skills":["ux","ux-writing"],"tags":["pricing page","saas pricing"],
  "stages":[
-  {"name":"Teardown","description":"What the page says, what buyers hear and where they hesitate.","deliverables":["Annotated teardown"],"turnaround":"~2 days","priceCents":20000,"skills":["UX"],"startTrigger":"on_project_start"},
-  {"name":"Rewrite and mock","description":"A rewritten plan table and a mock of the new page.","deliverables":["Rewritten table","Before-and-after mock"],"turnaround":"~1 day","priceCents":28000,"skills":["UX writing"]}],
+  {"name":"Teardown","description":"What the page says, what buyers hear and where they hesitate.","deliverables":["Annotated teardown"],"turnaroundDays":2,"priceCents":20000,"skills":["UX"],"startTrigger":"on_project_start"},
+  {"name":"Rewrite and mock","description":"A rewritten plan table and a mock of the new page.","deliverables":["Rewritten table","Before-and-after mock"],"turnaroundDays":1,"priceCents":28000,"skills":["UX writing"]}],
  "roles":[],
  "deliverables":["Annotated teardown","Rewritten plan table","Before-and-after mock"],
  "intake":[{"id":"page","kind":"text","label":"A link to your pricing page","required":true,"placeholder":"https://…","maxLength":300}],
@@ -680,9 +680,9 @@ SELECT r.* FROM jsonb_to_recordset($json$[
  "age":520,"listed":515,"ended":200,"edited":200,"images":[18,5],
  "skills":["figma","ux"],"tags":["webflow","marketing site"],
  "stages":[
-  {"name":"Structure and copy","description":"Sitemap and page copy agreed before design begins.","deliverables":["Sitemap","Page copy"],"turnaround":"~1 week","priceCents":30000,"skills":["UX writing"],"startTrigger":"on_project_start"},
-  {"name":"Design","description":"Every page designed for desktop and mobile.","deliverables":["Page designs"],"turnaround":"~2 weeks","priceCents":40000,"skills":["Figma"]},
-  {"name":"Webflow build","description":"Built, connected to your CMS and handed over.","deliverables":["Live Webflow site"],"turnaround":"~2 weeks","priceCents":35000,"skills":["UX"]}],
+  {"name":"Structure and copy","description":"Sitemap and page copy agreed before design begins.","deliverables":["Sitemap","Page copy"],"turnaroundDays":7,"priceCents":30000,"skills":["UX writing"],"startTrigger":"on_project_start"},
+  {"name":"Design","description":"Every page designed for desktop and mobile.","deliverables":["Page designs"],"turnaroundDays":14,"priceCents":40000,"skills":["Figma"]},
+  {"name":"Webflow build","description":"Built, connected to your CMS and handed over.","deliverables":["Live Webflow site"],"turnaroundDays":14,"priceCents":35000,"skills":["UX"]}],
  "roles":[],
  "deliverables":["Sitemap and copy","Page designs","Live Webflow site"],
  "intake":[{"id":"pages","kind":"number","label":"How many pages?","required":true,"min":1,"max":30,"step":1,"unit":"pages"}],
@@ -780,7 +780,7 @@ BEGIN
      WHERE i.display_name = v_name AND i.visibility = 'public' AND i.deleted_at IS NULL
      LIMIT 1;
     IF v_id IS NULL THEN
-        RAISE EXCEPTION 'Seed image "%" is missing: these snippets expect the seeded world from `deno task db:reset`.', v_name;
+        RAISE EXCEPTION 'Seed image "%" is missing: these snippets expect the seeded world from `npm run db:reset`.', v_name;
     END IF;
     RETURN v_id;
 END;
@@ -944,11 +944,12 @@ SELECT c.id, pg_temp.sid('listing:' || s.key), row_number() OVER (PARTITION BY c
   JOIN catalogue.collections c ON c.owner_user_id = pg_temp.me() AND c.name = x.name
 ON CONFLICT (collection_id, listing_id) DO NOTHING;
 
--- The "AD" disclosure is answerable from a row, as the seed's sponsored listings are.
+-- Each promoted service has a running plan-funded promotion behind it (Decision #770).
 INSERT INTO marketplace.promoted_placements
-    (id, sponsor_user_id, entity_type, entity_id, surface, starts_at, ends_at, spend_cents, currency)
+    (id, sponsor_user_id, entity_type, entity_id, surface, niche, starts_at, ends_at)
 SELECT pg_temp.sid('placement:' || s.key), pg_temp.me(), 'service', pg_temp.sid('svc:' || s.key),
-       'explore_home', now() - interval '7 days', now() + interval '23 days', 4900, 'USD'
+       'explore_results', marketplace.fn_promotion_niche('service', s.category), now() - interval '7 days',
+       now() + interval '21 days'
   FROM pg_temp.c2_services() s
  WHERE s.promoted
 ON CONFLICT (id) DO NOTHING;

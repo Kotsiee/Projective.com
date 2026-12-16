@@ -283,7 +283,7 @@ function baseRows(detail: ProjectDetail, stages: MemberStageRef[]): ProjectMembe
 }
 
 /**
- * What removing this participant would touch, derived from the same seed as their workload.
+ * What removing this participant would touch, derived from the same seed as their open tickets.
  *
  * Spread deliberately so every branch of `removalNotices` is reachable from the stub: a contributor's
  * open tickets split between claimed and submitted on the seed, a held stage counts as started on

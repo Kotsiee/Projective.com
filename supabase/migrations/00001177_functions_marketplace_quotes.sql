@@ -951,7 +951,7 @@ $$;
 
 -- #region Checkout's terms
 -- What checkout charges for a basket line that buys an offer, and the one stage it instantiates: a ONE-row
--- array in `fn_blueprint_stage_terms`' shape (the offer's price, Standard and locked) for
+-- array in `fn_blueprint_stage_terms`' shape (the offer's price) for
 -- `fn_buy_scoped_service`'s `p_terms`, the offer's scope as the brief, and today plus the turnaround as
 -- the target date. Refused unless the caller is the offer's buyer, the offer and its request are
 -- accepted, the offer has not expired, the line named is a live line of the caller's carrying this
@@ -1022,10 +1022,6 @@ BEGIN
                 'deliverables', pg_catalog.to_jsonb(o.deliverables)
             ),
             'unit_price_cents', o.price_cents,
-            'intensity', 'standard',
-            'intensity_locked', true,
-            'low_price_cents', NULL,
-            'high_price_cents', NULL,
             'price', o.price_cents
         ))
     );

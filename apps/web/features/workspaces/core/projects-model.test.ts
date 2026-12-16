@@ -13,9 +13,10 @@ import {
 	bandGate,
 	bandGated,
 	focusAfterWithdraw,
-	formatWi,
 	proposalsSummary,
 	teamProposals,
+	ticketsCell,
+	ticketsInHand,
 	utcDayMonth,
 	utcWeekday,
 	withdrawConfirmMessage,
@@ -351,12 +352,16 @@ test("band: no allowance answered — no meter, no gate, a sentence instead of a
 // #endregion
 
 // #region Formatting
-test("formatting: Wᵢ figures drop trailing zeros; dates are UTC and locale-free", () => {
-	assertStrictEquals(formatWi(3), "3");
-	assertStrictEquals(formatWi(2.5), "2.5");
-	assertStrictEquals(formatWi(7.256), "7.26");
-	assertStrictEquals(formatWi(-1), "0");
-	assertStrictEquals(formatWi(Number.NaN), "0");
+test("formatting: tickets in hand are a plain count, never a share or a limit", () => {
+	assertStrictEquals(ticketsInHand(0), "No tickets in hand");
+	assertStrictEquals(ticketsInHand(1), "1 ticket in hand");
+	assertStrictEquals(ticketsInHand(3), "3 tickets in hand");
+	assertStrictEquals(ticketsInHand(40), "40 tickets in hand");
+	assertStrictEquals(ticketsCell(0), "None");
+	assertStrictEquals(ticketsCell(3), "3 in hand");
+});
+
+test("formatting: dates are UTC and locale-free", () => {
 	assertStrictEquals(utcWeekday("2026-10-19T00:00:00.000Z"), "Mon");
 	assertStrictEquals(utcWeekday("not a date"), null);
 	assertStrictEquals(utcDayMonth("2026-10-12T23:30:00.000Z"), "12 Oct");
@@ -436,7 +441,7 @@ test("proposals: the Withdraw confirm names no pool owner while #154 (b) is open
 
 // #region The screen and the dispatcher — source scans
 /*
- * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
+ * The island is not rendered in a unit test (every `@projective/ui` component imports CSS), so
  * these read its source: what it fills, what it withdraws with, and that the dispatcher reaches it.
  */
 function source(file: string): string {

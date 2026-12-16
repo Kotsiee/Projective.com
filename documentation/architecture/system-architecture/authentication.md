@@ -103,7 +103,7 @@ PostgreSQL RLS.
   `test:unit` while the CAPTCHA is on and a gated call drops the token.
 - **Hosted auth runbook, once per hosted environment (SAC6, Decision #465).** A hosted project never
   reads `config.toml`, so each setting above is set in the project and then proved by
-  `deno task auth:parity` (`scripts/auth-parity.ts`). The check sends one read-only
+  `npm run auth:parity` (`scripts/auth-parity.ts`). The check sends one read-only
   `GET /v1/projects/{ref}/config/auth` to the Management API with `SUPABASE_ACCESS_TOKEN` for
   `SUPABASE_PROJECT_REF`, or `--project-ref <ref>` for another environment (§Environment Variable
   Contract). It prints `key · local · hosted · ok`, exits 1 naming each drifting key and the field to
@@ -125,7 +125,7 @@ PostgreSQL RLS.
     (3) run `supabase config diff --project-ref <ref>` and read it: `site_url` must show the
     environment's origin, never localhost, and if the remote block did not apply, stop and use the
     dashboard path; (4) `supabase config push --project-ref <ref>`, which asks before each resource;
-    (5) `deno task auth:parity`. A branch deployed by the Supabase GitHub integration resolves `env()`
+    (5) `npm run auth:parity`. A branch deployed by the Supabase GitHub integration resolves `env()`
     from that branch's own secrets instead (`supabase secrets set --env-file …`), so set those first.
     **Dashboard path:** the page named in each step. Supabase renames these pages; the API field is
     authoritative.
@@ -259,7 +259,7 @@ PostgreSQL RLS.
   Decision #729).
 - **Two-step verification is GoTrue TOTP, opt-in for everyone (Decision #336 ruling I3 (a);
   Decision #612; IDENTITY MFA1).** `[auth.mfa.totp]` enrolment and verification are on and
-  `max_enrolled_factors` is 5 (`TWO_STEP_FACTOR_LIMIT`), pinned by `deno task auth:parity`.
+  `max_enrolled_factors` is 5 (`TWO_STEP_FACTOR_LIMIT`), pinned by `npm run auth:parity`.
   - **Factors.** `MfaBackendService` (`services/auth/mfa.ts` over `mfa-live.ts`) calls GoTrue's
     factor API (`/auth/v1/factors`, `/auth/v1/user`) with plain `fetch` under the person's own access
     token, because supabase-js's MFA methods need a persisted client session. GoTrue therefore

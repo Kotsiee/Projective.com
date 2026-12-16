@@ -472,8 +472,9 @@ BEGIN
         -- stop (PRODUCT_SPEC §Standing). A person's rates stay off their page — publishing them is
         -- not ruled — and a subject with no row yet stands on level 1 with no factor to cite.
         -- The efficiency terms (PM-WP5b, Decision #609) say whether they read the team's own figure:
-        -- `on_time_measured` is false below the minimum history, when the rung reads the platform
-        -- baseline; estimate accuracy and load resilience appear only while their weight dial is above
+        -- `on_time_measured` is false below the minimum history (work overdue now counts toward it,
+        -- Decision #767), when the rung reads the platform baseline; `on_time_rate` is the plain share
+        -- sent by the end of the due day, never the graded figure the rung scores; estimate accuracy and load resilience appear only while their weight dial is above
         -- 0 (a term that weighs nothing does not stand behind the rung), as a figure or, below the
         -- minimum history, `null`.
         'standing', CASE WHEN v_seller THEN COALESCE((
@@ -485,17 +486,19 @@ BEGIN
                     'completion_rate', es.completion_rate,
                     'on_time_rate', es.on_time_rate,
                     'dispute_rate', es.dispute_rate,
-                    'on_time_measured', es.delivery_samples
+                    'on_time_measured', GREATEST(es.delivery_samples, es.on_time_samples)
                             >= org.fn_standing_dial('standing_min_delivery_history', 5)
                         AND es.on_time_samples > 0
                 ) || CASE WHEN org.fn_standing_dial('standing_weight_estimate_accuracy', 0) > 0
                         THEN jsonb_build_object('estimate_accuracy', CASE
-                            WHEN es.delivery_samples >= org.fn_standing_dial('standing_min_delivery_history', 5)
+                            WHEN GREATEST(es.delivery_samples, es.on_time_samples)
+                                >= org.fn_standing_dial('standing_min_delivery_history', 5)
                             THEN es.estimate_accuracy END)
                         ELSE '{}'::jsonb END
                   || CASE WHEN org.fn_standing_dial('standing_weight_load_resilience', 0) > 0
                         THEN jsonb_build_object('load_resilience', CASE
-                            WHEN es.delivery_samples >= org.fn_standing_dial('standing_min_delivery_history', 5)
+                            WHEN GREATEST(es.delivery_samples, es.on_time_samples)
+                                >= org.fn_standing_dial('standing_min_delivery_history', 5)
                             THEN es.load_resilience END)
                         ELSE '{}'::jsonb END) ELSE '{}'::jsonb END
             FROM org.entity_standing es
@@ -745,7 +748,7 @@ BEGIN
         -- their top two skills by label. The skills are the member's OWN profile's, so they are
         -- answered only to a reader that member's profile admits (fn_profile_visible's user arm): a
         -- private member's skills stay off the team page as they are off their own. No stake, no
-        -- workload.
+        -- tickets in hand.
         RETURN jsonb_build_object('departments', '[]'::jsonb, 'members', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
                 'handle', up.username,

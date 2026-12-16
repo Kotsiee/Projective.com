@@ -12,9 +12,9 @@ import {
 	countsAsOnboarded,
 	engagementArchetype,
 	formatTicketMoney,
-	HELD_TICKET_STATUSES,
 	isDiscussionRef,
 	isTaskProject,
+	isWorkStatus,
 	type LinkedProjectRef,
 	type PinCandidate,
 	type ProjectFormat,
@@ -23,13 +23,11 @@ import {
 	providerVisibleCards,
 	rootStageOf,
 	type StageAssignmentMode,
-	stageCostCents,
 	TICKET_COLUMN_LABEL,
 	type TicketAttachment,
 	ticketColumnStatus,
 	type TicketHistoryEntry,
 	type TicketHistoryKind,
-	TicketIntensity,
 	type TicketPaymentScope,
 	type TicketPriority,
 	TicketStageDueAt,
@@ -55,10 +53,10 @@ import {
 import { fetchProjectBySlug } from "./live-queries.ts";
 import { fetchLinkedProjects } from "./live-links.ts";
 import { fetchTicketAttachments } from "./live-files.ts";
-import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-terms.ts";
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
 import { isSlug } from "@projective/types/slugs";
+import { CreateCategory } from "@projective/types/org";
 import { fundingStageOf, listedStagesOf } from "@projective/types/finance";
 import {
 	deriveFundingState,
@@ -75,13 +73,6 @@ import {
 	type TicketBillingFacts,
 } from "../finance/live-payments.ts";
 import { liveDisputedTicketIds } from "../finance/DisputeBackendService.ts";
-import {
-	boardWorkloadReportOf,
-	fetchLatestWorkloadReports,
-	fetchViewerReviews,
-	viewerCanReport,
-	type WorkloadReportRow,
-} from "./live-workload-report.ts";
 import {
 	answersDueDateProposal,
 	canProposeDueDate,
@@ -106,17 +97,16 @@ import {
  *
  * ## Which SSOT helpers are reused, and the two that cannot be
  *
- * Reused verbatim: `buildBoardColumns`, `cardColumnId`, `stageCostCents`, `ticketTotalCents`,
- * `ticketColumnStatus`, `formatTicketMoney`, `TICKET_COLUMN_LABEL`.
+ * Reused verbatim: `buildBoardColumns`, `cardColumnId`, `ticketTotalCents`, `ticketColumnStatus`,
+ * `formatTicketMoney`, `TICKET_COLUMN_LABEL`.
  *
  * NOT reused, with reasons rather than silence:
  *  - **`reconcileCard` is not in the SSOT.** It lives in
  *    `apps/web/features/projects/core/ticket-model.ts`, and root CLAUDE.md §2 forbids this package
  *    from reaching into `@features`. Every figure it derives is derived here from the SAME SSOT
- *    primitives it itself calls (`stageCostCents` then `ticketTotalCents` then
- *    `formatTicketMoney`), and {@link dueLabelOf} reproduces its `formatDueDate` output exactly, so
- *    a client-side reconcile is a no-op on every field but one — see {@link workloadOfRow} for the
- *    one that is not, and why.
+ *    primitives it itself calls (`ticketTotalCents` then `formatTicketMoney`), and
+ *    {@link dueLabelOf} reproduces its `formatDueDate` output exactly, so a client-side reconcile is a
+ *    no-op on every field.
  *  - **`ticketSpentCents`** is a pure function over {@link BoardCard.payments}, and payments are
  *    always `[]` here (the `finance` schema grants `authenticated` no USAGE — see
  *    {@link NO_PAYMENT_TRAIL}). Calling it would produce a confident `0`, which reads as "nothing
@@ -143,8 +133,8 @@ import {
  * synthesised from something adjacent, because a plausible number is worse than an absent one on a
  * surface whose whole job is to price work: {@link NO_PAYMENT_TRAIL}, {@link NO_SUBMISSION_TREE},
  * {@link NO_ACTIVITY_SIGNAL} and {@link NO_COMMENT_COUNT} each carry their evidence at the point of
- * use. A ticket's intensity and due date per stage ARE stored, on its `required_stages` elements, and
- * its files on `projects.ticket_attachments` (Decision #679).
+ * use. A ticket's due date per stage IS stored, on its `required_stages` elements, and its files on
+ * `projects.ticket_attachments` (Decision #679).
  */
 
 // #region Caps
@@ -182,30 +172,6 @@ const HISTORY_PER_TICKET = 24;
 // #endregion
 
 // #region Neutral values (fields with no column)
-
-/**
- * The card's {@link BoardCard.workload}: `projects.tickets.workload_intensity`, the figure the capacity
- * caps are summed against.
- *
- * $W_i$ is the Difficulty Multiplier alone (Decision #338, ruling P4): the CREATE category is a label
- * and weighs nothing, so the client's `reconcileCard` recomputes `workload` as
- * `sum(workloadIntensity(intensity))` over the ticket's stages and agrees with the stored figure
- * until a client raises $W_i$ in answer to a workload report (PM-WP5a), which writes the column
- * alone. The stored figure is the authoritative one, so it is what the card carries.
- */
-function workloadOfRow(ticket: { workload_intensity: number | string | null }): number {
-	return Math.max(0, num(ticket.workload_intensity) ?? 0);
-}
-
-/**
- * A ticket's own default intensity, read from its stages: the one intensity every stage it runs
- * through shares, else `standard`. Nothing stores a ticket-level figure — each `required_stages`
- * element carries its stage's, and `projects.fn_ticket_stage_price` prices each from it.
- */
-function ticketIntensityOf(stages: readonly TicketStageRef[]): TicketIntensity {
-	const first = stages[0]?.intensity;
-	return first && stages.every((s) => s.intensity === first) ? first : "standard";
-}
 
 /**
  * Why {@link BoardCard.payments} is always empty.
@@ -290,7 +256,6 @@ const STAGE_COLUMNS = [
 	"status",
 	"unit_price_cents",
 	"assignment_mode",
-	"max_concurrent_intensity",
 	"chain_reaction",
 	"fixed_start_date",
 	"start_dependency_stage_id",
@@ -298,7 +263,7 @@ const STAGE_COLUMNS = [
 	"file_duration_mode",
 	"file_duration_days",
 	"file_due_date",
-	...STAGE_TERM_COLUMNS,
+	"create_category",
 ].join(", ");
 
 /** The `projects.tickets` columns one {@link BoardCard} needs. */
@@ -318,7 +283,6 @@ const TICKET_COLUMNS = [
 	"required_stages",
 	"tasks",
 	"due_date",
-	"workload_intensity",
 	"payment_status",
 	"unit_price_cents",
 	"sort_order",
@@ -329,7 +293,6 @@ const TICKET_COLUMNS = [
 	"due_date_proposed_by",
 	"due_date_proposed_at",
 	"due_date_proposed_note",
-	"hidden_until",
 	"updated_at",
 ].join(", ");
 
@@ -352,7 +315,7 @@ const HISTORY_COLUMNS = [
 // #region Row shapes
 
 /** One `projects.project_stages` row as selected by {@link STAGE_COLUMNS}. */
-interface StageRow extends StageTermRow {
+interface StageRow {
 	id: string;
 	/** The stage's `stg-…` route address — what a channel-scoped board's segment carries. */
 	slug: string;
@@ -363,7 +326,6 @@ interface StageRow extends StageTermRow {
 	status: string | null;
 	unit_price_cents: number | string | null;
 	assignment_mode: string | null;
-	max_concurrent_intensity: number | string | null;
 	/** `NOT NULL DEFAULT true`: every row states it, so a read never supplies a default of its own. */
 	chain_reaction: boolean;
 	fixed_start_date: string | null;
@@ -372,6 +334,7 @@ interface StageRow extends StageTermRow {
 	file_duration_mode: string | null;
 	file_duration_days: number | string | null;
 	file_due_date: string | null;
+	create_category: string | null;
 }
 
 /** One `projects.tickets` row as selected by {@link TICKET_COLUMNS}. */
@@ -391,7 +354,6 @@ interface TicketRow {
 	required_stages: unknown;
 	tasks: unknown;
 	due_date: string | null;
-	workload_intensity: number | string | null;
 	payment_status: string | null;
 	unit_price_cents: number | string | null;
 	sort_order: number | null;
@@ -404,7 +366,6 @@ interface TicketRow {
 	due_date_proposed_by?: string | null;
 	due_date_proposed_at?: string | null;
 	due_date_proposed_note?: string | null;
-	hidden_until: string | null;
 	updated_at: string;
 }
 
@@ -467,19 +428,6 @@ function intAtLeastZero(value: number | string | null | undefined): number | nul
 	const n = num(value);
 	if (n === null) return null;
 	return Math.max(0, Math.round(n));
-}
-
-/**
- * A stage's Project Hard Cap on summed `W_i`, or `null` for unlimited.
- *
- * `max_concurrent_intensity` is `numeric(6,2)` with no CHECK, while the Zod field is `min(0)`. A
- * negative cap is not a cap, so it degrades to `null` — "unlimited" — rather than to `0`, which
- * would read as "this stage accepts no work at all" and hide a whole roster's capacity behind a
- * data error.
- */
-function toCapacityCap(value: number | string | null | undefined): number | null {
-	const cap = num(value);
-	return cap === null || cap < 0 ? null : cap;
 }
 
 // #endregion
@@ -653,6 +601,8 @@ interface StageContext {
 	openings: ReadonlyMap<string, StageOpening>;
 	/** Every stage's name by id, so a waiting stage names what it waits for. */
 	stageNames: ReadonlyMap<string, string>;
+	/** The stages whose claims are paused for the viewer ({@link fetchOverdueStages}). */
+	overdueStageIds: ReadonlySet<string>;
 }
 
 /** A stage's resolved scheduled window — the pair {@link BoardStageRef} carries. */
@@ -786,10 +736,10 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		// Rolled up from the cards once they exist — see `fundedStages` in {@link fetchBoardPage}.
 		funding: null,
 		assignmentMode: toAssignmentMode(stage.assignment_mode),
-		maxConcurrentIntensity: toCapacityCap(stage.max_concurrent_intensity),
+		...(ctx.overdueStageIds.has(stage.id) ? { claimPaused: true } : {}),
 		// The column's own default when a row says nothing: the stage chains.
 		chainReaction: stage.chain_reaction,
-		...stageTermsOf(stage),
+		createCategory: CreateCategory.safeParse(stage.create_category).data ?? null,
 		startAt: ctx.windows.get(stage.id)?.startAt ?? null,
 		endAt: ctx.windows.get(stage.id)?.endAt ?? null,
 		dependsOnStageId: stage.start_dependency_stage_id
@@ -863,11 +813,9 @@ function taskCompleterIds(raw: unknown): string[] {
 /**
  * `projects.tickets.required_stages` (jsonb) onto the ticket's {@link TicketStageRef} list.
  *
- * The stored element is `{"stage_id", "order", "intensity", "due_at"}` — the last two optional, so an
- * element written before them reads as Standard and undated. `intensity` is the ticket's choice in
- * that stage, unless the stage is sold at one fixed intensity, which then reads as the seller's; it
- * prices the stage through the same rule `projects.fn_ticket_stage_price` holds an escrow by. Three
- * fields on the projection have no storage and take neutral values rather than borrowed ones:
+ * The stored element is `{"stage_id", "order", "due_at"}` — the last one optional, so an element
+ * written before it reads as undated. Three fields on the projection have no storage and take neutral
+ * values rather than borrowed ones:
  *
  *  - **`brief`** is `""`. The tempting fill is `project_stages.description_text`, but that is the
  *    STAGE's standing brief, which the composer already shows separately as
@@ -882,10 +830,10 @@ function taskCompleterIds(raw: unknown): string[] {
  *    when it runs together only understates the pace, where the reverse promises a schedule the
  *    pipeline cannot keep.
  *
- * `unitPriceCents` is the STAGE's `unit_price_cents` — the Standard rate; a ticket carries no price
- * of its own, so `tickets.unit_price_cents` is never read (Decision #338 ruling P6; Decision #598) —
- * and `costCents` that rate at the stage's intensity terms, matching `projects.fn_ticket_stage_price`
- * exactly, so the board's total and the escrow cannot disagree about what a ticket costs.
+ * `costCents` is the STAGE's `unit_price_cents`, its one price (Decision #769); a ticket carries no
+ * price of its own, so `tickets.unit_price_cents` is never read (Decision #338 ruling P6; Decision
+ * #598). That is `projects.fn_ticket_stage_price` exactly, so the board's total and the escrow cannot
+ * disagree about what a ticket costs.
  */
 function toStageRefs(
 	ticket: TicketRow,
@@ -903,15 +851,6 @@ function toStageRefs(
 		const order = intAtLeastZero(
 			typeof row.order === "number" || typeof row.order === "string" ? row.order : null,
 		) ?? i;
-		// Each stage holds escrow at its own price (Decision #598): the ticket's column prices nothing.
-		const unitPriceCents = intAtLeastZero(stage?.unit_price_cents);
-		const terms = stage ? stageTermsOf(stage) : null;
-		const stored = TicketIntensity.safeParse(row.intensity);
-		const intensity = terms?.intensityLocked
-			? terms.defaultIntensity
-			: stored.success
-			? stored.data
-			: "standard";
 		const due = TicketStageDueAt.safeParse(row.due_at);
 		refs.push({
 			stageId: clamp(stageId, 80),
@@ -924,12 +863,10 @@ function toStageRefs(
 			// The column IS the required list, so membership is the requirement.
 			required: true,
 			brief: "",
-			intensity,
 			tasks: [],
 			parallel: false,
 			dueAt: due.success ? due.data.slice(0, 10) : null,
-			costCents: stageCostCents(unitPriceCents, intensity, terms),
-			unitPriceCents,
+			costCents: intAtLeastZero(stage?.unit_price_cents),
 		});
 	});
 
@@ -981,9 +918,6 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 		case "submitted":
 		case "auto_approved":
 			return "submission";
-		case "intensity":
-		case "workload_intensity":
-			return "intensity";
 		case "priority":
 			return "priority";
 		case "due":
@@ -1018,14 +952,13 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
  * The display word for a ticket status inside an audit summary.
  *
  * Delegates to the SSOT's own {@link ticketColumnStatus} + {@link TICKET_COLUMN_LABEL} for the five
- * lane statuses, so the log says "Review" wherever the board's column header says "Review". The two
- * overlay states are named separately because folding them through `ticketColumnStatus` would map
- * both to the backlog lane and print "moved it to New" for a cancellation.
+ * lane statuses, so the log says "Review" wherever the board's column header says "Review". The
+ * `cancelled` overlay is named separately because folding it through `ticketColumnStatus` would map it
+ * to the backlog lane and print "moved it to New" for a cancellation.
  */
 function statusWord(raw: string | null | undefined): string | null {
 	if (!raw) return null;
 	if (raw === "cancelled") return "Cancelled";
-	if (raw === "reported_hidden") return "Frozen";
 	const status = toTicketStatus(raw) as TicketStatus;
 	return TICKET_COLUMN_LABEL[ticketColumnStatus(status)];
 }
@@ -1049,8 +982,8 @@ export function stageMoveSummary(
 
 /**
  * A Chain Reaction row in the log's words, naming the stage it moved on to as the board does. A row
- * whose freelancer could not carry on there (`changes.unassigned`: `no_seat` · `capacity`, Decision
- * #593) names the hand-over, not the funding outcome: the ticket went to that stage open to claim.
+ * whose freelancer could not carry on there (`changes.unassigned`: `no_seat`, Decision #593) names the
+ * hand-over, not the funding outcome: the ticket went to that stage open to claim.
  */
 export function chainSummary(
 	action: string | null,
@@ -1058,11 +991,10 @@ export function chainSummary(
 	unassigned: string | null = null,
 ): string {
 	const name = stageName ? clamp(stageName, 120) : "";
-	if (unassigned === "no_seat" || unassigned === "capacity") {
+	if (unassigned === "no_seat") {
 		const where = name ? `moved it on to ${name}` : "moved it on";
 		const when = action === "chain_waiting" ? " once it starts" : "";
-		const why = unassigned === "no_seat" ? "has no seat there" : "has no room there";
-		return clamp(`${where}, open to claim${when}, as its freelancer ${why}`, 200);
+		return clamp(`${where}, open to claim${when}, as its freelancer has no seat there`, 200);
 	}
 	switch (action) {
 		case "chain_held":
@@ -1175,8 +1107,6 @@ function historySummary(
 				: "submitted work for review";
 		case "attachment":
 			return attachmentSummary(row.action_type, row.changes);
-		case "intensity":
-			return "changed the workload intensity";
 		case "priority":
 			return "changed the priority";
 		case "due":
@@ -1317,38 +1247,6 @@ function contributorsOf(history: readonly TicketHistoryEntry[]): ProjectParty[] 
 // #region Card mapping
 
 /**
- * Whether a ticket is inside an open workload-report freeze window.
- *
- * **This is the one genuinely time-dependent value on the board**, and it is derived rather than
- * filtered, for two reasons that only the migrations make visible.
- *
- * First, the freeze is recorded by a status AND a timestamp. `projects.fn_open_workload_report`
- * suspends the ticket as `'reported_hidden'` with its assignee and held escrow kept, and stamps
- * `hidden_until = now() + window` (Decision #290). The stage-table comment states the rendering
- * rule — the card shows the striped Frozen overlay in the New column *while `hidden_until` is in
- * the future* — and the status is honoured too, so a suspension whose window has lapsed but which
- * nothing has resumed yet still reads as Frozen.
- *
- * Second, the row SET is time-dependent too, and not because of anything this function does: the
- * `"View tickets"` policy hides a ticket from a non-owner, non-assignee viewer while
- * `status = 'reported_hidden' AND hidden_until > now()`. So the owner and the assignee see the
- * frozen card — the owner responds to it inside the window — and other project viewers do not. And
- * the clock in that predicate is Postgres's, while the clock below is this process's, so on a skewed
- * server the overlay can flip a second or two before or after the row set would have changed. One
- * `now` is captured for the whole page ({@link fetchBoardPage}) so that at least every card on one
- * board agrees with every other.
- *
- * No WHERE clause excludes these rows. Dropping a card the product deliberately renders would make
- * the board quietly disagree with the workload report that produced it.
- */
-function isFrozen(ticket: TicketRow, nowMs: number): boolean {
-	if (ticket.status === "reported_hidden") return true;
-	if (!ticket.hidden_until) return false;
-	const until = Date.parse(ticket.hidden_until);
-	return Number.isFinite(until) && until > nowMs;
-}
-
-/**
  * `projects.tickets.priority` onto the Zod {@link TicketPriority}.
  *
  * `projects.ticket_priority` and the Zod enum agree member for member. `normal` is the column's own
@@ -1432,7 +1330,7 @@ interface CardContext {
 	history: Map<string, TicketHistoryEntry[]>;
 	/** The engagement's currency, for the money label. */
 	currency: string;
-	/** One clock for the whole page. See {@link isFrozen}. */
+	/** One clock for the whole page. */
 	nowMs: number;
 	/** The newest card payments funding each ticket and stage, where the viewer can read them (the payer side). */
 	lockPayments: LockPayments;
@@ -1458,10 +1356,6 @@ interface CardContext {
 	 * `null` when the read failed: the cards then carry no flag and the board falls back to the open rule.
 	 */
 	claimable?: ReadonlySet<string> | null;
-	/** Each ticket's latest workload report the viewer can read (PM-WP5a) — {@link BoardCard.workloadReport}. */
-	workloadReports?: ReadonlyMap<string, WorkloadReportRow>;
-	/** `projects.can_review_project` for the viewer, asked only when a report is on the page. */
-	viewerReviews?: boolean;
 	/** The viewer's move authority on the project (PM-WP6): what each card's move flags are judged by. */
 	moveAuthority?: ViewerMoveAuthority;
 	/** The linked projects the viewer may read, by source ticket (Decision #678) — {@link BoardCard.linkedProjects}. */
@@ -1509,15 +1403,10 @@ function dueDateProposalOf(
 /**
  * One `projects.tickets` row onto a {@link BoardCard}.
  *
- * Money and capacity are never invented for the card. The price is
+ * Money is never invented for the card. The price is
  * {@link ticketTotalCents} over the stage refs — the same summation the composer's footer performs,
  * so a card and the modal that opens it cannot quote different totals — and the label goes through
  * the SSOT's own {@link formatTicketMoney} so a client-side recompute produces an identical string.
- *
- * `workload` is read straight from `projects.tickets.workload_intensity`, the figure
- * `projects.fn_check_workload_capacity` sums against a freelancer's caps. It is deliberately NOT
- * recomputed from the stages here: a client raising $W_i$ in answer to a workload report writes the
- * column alone, so it is the only authoritative number on the card.
  *
  * The funding line's amount starts from the current stage's resolved price
  * (`projects.fn_ticket_stage_price`). The client reads the whole hold
@@ -1578,20 +1467,14 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		owner: partyFor(ticket.owner_user_id, ctx.parties),
 		contributors: contributorsOf(history),
 		// `claimed_at` is stamped by `projects.fn_ticket_claim_before` when an assignee attaches.
-		// The assignee is checked too because the freeze path clears `claimed_at`'s companion while
-		// a ticket mid-review still has one, and the escrow warning this flag gates must not be
-		// skipped on a ticket somebody is demonstrably working.
+		// The assignee is checked too: the escrow warning this flag gates must not be skipped on a
+		// ticket somebody is demonstrably working.
 		claimed: ticket.claimed_at !== null || assignee !== null,
 		claimedAt: ticket.claimed_at,
 		estimatedDeliveryAt: ticket.estimated_delivery_at ?? null,
 		escrowHeld: escrowHeldOf(ticket.payment_status),
 		deletable: ctx.deletable?.has(ticket.id) ?? false,
 		...(ctx.claimable ? { claimable: ctx.claimable.has(ticket.id) } : {}),
-		workloadReport: boardWorkloadReportOf(ctx.workloadReports?.get(ticket.id), ticket, {
-			id: ctx.viewerId,
-			reviews: ctx.viewerReviews ?? false,
-		}),
-		canReportWorkload: viewerCanReport(ctx.workloadReports?.get(ticket.id), ticket, ctx.viewerId),
 		// Who may move it where, and whether a date may be proposed (PM-WP6): the pure rule over the
 		// viewer's own authority, which `move_ticket` and the agreement doors ask again.
 		...cardMoveFlags(
@@ -1636,8 +1519,6 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 			},
 		),
 		priority: toPriority(ticket.priority),
-		intensity: ticketIntensityOf(stages),
-		workload: workloadOfRow(ticket),
 		dueDate: ticket.due_date,
 		dueLabel: dueLabelOf(ticket.due_date, ctx.nowMs),
 		budgetCents,
@@ -1646,7 +1527,6 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 			: clamp(formatTicketMoney(budgetCents, ctx.currency), 24),
 		currency: ctx.currency,
 		activity: NO_ACTIVITY_SIGNAL,
-		frozen: isFrozen(ticket, ctx.nowMs),
 		disputed: ctx.disputed?.has(ticket.id) ?? false,
 		linkedProjects: ctx.linked?.get(ticket.id) ?? [],
 		commentCount: NO_COMMENT_COUNT,
@@ -1875,9 +1755,9 @@ async function fetchDeletableTickets(db: SupabaseClient, projectId: string): Pro
 
 /**
  * The tickets the viewer may claim now — `projects.get_claimable_ticket_ids` (O·WP6), which asks the
- * predicates `claim_ticket` and `check_ticket_capacity` ask (the live seat, Ready, the routing, the
- * stage open, no live dispute or Fair Exit window, both W_i caps) without taking their locks. `null`
- * when the read fails: the cards then carry no `claimable` flag, and the door answers the claim.
+ * predicates `claim_ticket` asks (the live seat, Ready, the routing, the stage open, no live dispute or
+ * Fair Exit window, no overdue work of theirs on the stage) without taking its locks. `null` when the
+ * read fails: the cards then carry no `claimable` flag, and the door answers the claim.
  */
 async function fetchClaimableTickets(
 	db: SupabaseClient,
@@ -1885,6 +1765,18 @@ async function fetchClaimableTickets(
 ): Promise<Set<string> | null> {
 	const { data, error } = await db.rpc("get_claimable_ticket_ids", { p_project_id: projectId });
 	if (error || !Array.isArray(data)) return null;
+	return new Set(data.filter((id): id is string => typeof id === "string"));
+}
+
+/**
+ * The stages where the viewer holds overdue work they have not sent, and so claims nothing more until
+ * they send it: `projects.get_my_overdue_stage_ids` (Decision #769). It is why a ticket there is not
+ * claimable ({@link BoardStageRef.claimPaused}). Degrades to empty: a stage then states no pause, and
+ * the claim's own refusal says why.
+ */
+async function fetchOverdueStages(db: SupabaseClient, projectId: string): Promise<Set<string>> {
+	const { data, error } = await db.rpc("get_my_overdue_stage_ids", { p_project_id: projectId });
+	if (error || !Array.isArray(data)) return new Set();
 	return new Set(data.filter((id): id is string => typeof id === "string"));
 }
 
@@ -1984,9 +1876,9 @@ async function fetchViewerSeats(
 
 /**
  * Who a ticket on this stage may be pinned to (Decision #547): each freelancer holding a LIVE seat on
- * it — `assigned` or `accepted`, the statuses `projects.fn_holds_live_seat` reads — with the summed
- * $W_i$ of the tickets they hold on it now. A team seat's members are live-seat holders too, but their
- * roster is the team's own read, so they are not listed here (the door still accepts them).
+ * it — `assigned` or `accepted`, the statuses `projects.fn_holds_live_seat` reads — with how many
+ * tickets they hold on it now. A team seat's members are live-seat holders too, but their roster is the
+ * team's own read, so they are not listed here (the door still accepts them).
  */
 function pinCandidatesOf(
 	stageId: string,
@@ -2000,12 +1892,9 @@ function pinCandidatesOf(
 		if (row.project_stage_id !== stageId || row.assignee_type !== "freelancer" || !userId) continue;
 		if (row.status !== "assigned" && row.status !== "accepted") continue;
 		if (out.some((c) => c.userId === userId)) continue;
-		const load = tickets
-			.filter((t) =>
-				t.current_stage_id === stageId && t.current_assignee_id === userId &&
-				HELD_TICKET_STATUSES.has(toTicketStatus(t.status) as TicketStatus)
-			)
-			.reduce((sum, t) => sum + (Number(t.workload_intensity) || 0), 0);
+		const load = tickets.filter((t) =>
+			t.current_stage_id === stageId && t.current_assignee_id === userId && isWorkStatus(t.status)
+		).length;
 		out.push({ userId: clamp(userId, 80), party: boardParty(parties.get(userId)), load });
 	}
 	return out.slice(0, 50);
@@ -2039,9 +1928,9 @@ function pinCandidatesOf(
  *
  * ## Which clock
  *
- * One `now` is captured at the top and threaded through every derivation ({@link isFrozen},
- * {@link dueLabelOf}). Reading `Date.now()` at each call site would let two cards on the same board
- * straddle a midnight or a freeze expiry and disagree about the same instant.
+ * One `now` is captured at the top and threaded through every derivation ({@link dueLabelOf}). Reading
+ * `Date.now()` at each call site would let two cards on the same board straddle a midnight and disagree
+ * about the same instant.
  */
 export async function fetchBoardPage(
 	actor: ReadActor & { accessToken: string },
@@ -2068,6 +1957,7 @@ export async function fetchBoardPage(
 		openings,
 		moveAuthority,
 		claimable,
+		overdueStageIds,
 	] = await Promise.all([
 		fetchProjectFacts(db, summary.id),
 		fetchStages(db, summary.id),
@@ -2078,6 +1968,7 @@ export async function fetchBoardPage(
 		fetchViewerMoveAuthority(actor.accessToken, summary.id),
 		// The client side claims nothing: no seat is theirs, so no read is spent on them.
 		viewerIsClient ? Promise.resolve(new Set<string>()) : fetchClaimableTickets(db, summary.id),
+		viewerIsClient ? Promise.resolve(new Set<string>()) : fetchOverdueStages(db, summary.id),
 	]);
 
 	const stageIds = stageRows.map((s) => s.id);
@@ -2092,7 +1983,6 @@ export async function fetchBoardPage(
 		billing,
 		disputed,
 		deletable,
-		workloadReports,
 		linked,
 		attachments,
 	] = await Promise.all([
@@ -2109,15 +1999,11 @@ export async function fetchBoardPage(
 		),
 		liveDisputedTicketIds(actor.accessToken, ticketIds),
 		viewerIsClient ? fetchDeletableTickets(db, summary.id) : Promise.resolve(new Set<string>()),
-		fetchLatestWorkloadReports(db, ticketIds),
 		// Under the viewer's JWT: each linked project's own RLS decides, so a freelancer seated here sees none.
 		fetchLinkedProjects(db, ticketIds),
 		// Under the viewer's JWT too: the ticket's parties read its files, nobody else (Decision #679).
 		fetchTicketAttachments(actor, ticketIds, nowMs),
 	]);
-	// Review authority decides who is offered the answer to a report, and it reaches a paying business's
-	// other members, whom the viewer's role does not name: so the database is asked, once a report exists.
-	const viewerReviews = workloadReports.size > 0 ? await fetchViewerReviews(db, summary.id) : false;
 
 	// Wave 4 — one party lookup for every person named anywhere on the page.
 	//
@@ -2174,6 +2060,7 @@ export async function fetchBoardPage(
 			displays,
 			openings,
 			stageNames,
+			overdueStageIds,
 		}),
 		pinnable: canPin ? pinCandidatesOf(stage.id, assignmentRows, ticketRows, parties) : [],
 	}));
@@ -2206,8 +2093,6 @@ export async function fetchBoardPage(
 		disputed,
 		deletable,
 		claimable,
-		workloadReports,
-		viewerReviews,
 		moveAuthority,
 		linked,
 		attachments,

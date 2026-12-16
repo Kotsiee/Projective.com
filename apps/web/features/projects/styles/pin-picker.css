@@ -1,7 +1,7 @@
 /*
  * The "Assign to…" picker (AssignTicketDialog, PROJECTS ST3, Decision #547): a lede, then one row per
- * live-seat holder. Each row is the control, so it alone carries a full border; the lede and the load
- * line are plain text in the body and meta registers.
+ * live-seat holder. Each row is the control, so it alone carries a full border; the lede and the
+ * tickets in hand are plain text in the body and meta registers.
  */
 
 .pin-pick__body {
@@ -82,7 +82,7 @@
 	white-space: nowrap;
 }
 
-.pin-pick__load {
+.pin-pick__held {
 	font-size: var(--text-sm);
 	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;

@@ -34,6 +34,7 @@ BEGIN
         WHEN 'fee_revenue' THEN 'revenue'
         WHEN 'fx_spread_revenue' THEN 'revenue'
         WHEN 'subscription_revenue' THEN 'revenue'
+        WHEN 'promotion_revenue' THEN 'revenue'
         WHEN 'stripe_fees' THEN 'expense'
         WHEN 'platform_loss' THEN 'expense'
         WHEN 'fx_position' THEN 'clearing'
@@ -239,6 +240,7 @@ BEGIN
             WHEN p_reason = 'payout' THEN 'connected_in_transit'
             WHEN p_reason = 'fx_conversion' THEN 'fx_position'
             WHEN p_reason = 'fx_spread' THEN 'fx_spread_revenue'
+            WHEN p_reason = 'promotion_spend' THEN 'promotion_revenue'
             WHEN p_reason = 'refund' THEN 'stripe_platform_cash'
             ELSE finance.fn_journal_refuse(pg_catalog.format(
                 'journal: a %s debit has no counterpart account; place it in finance.fn_journal_contra', COALESCE(p_reason, 'nothing')))
@@ -392,7 +394,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance;
 -- The one place a wallet's pots are enforced (finance.wallet_pots, Decision #337, ruling M6). Every
 -- debit reason is in exactly one of two lists, and a reason in neither raises, so a new writer has to
 -- choose. A VOLUNTARY spend (an escrow hold, a checkout or invoice payment, a transfer or distribution
--- out, a payout) may not reach earmarked money: it is refused PF402 `earmarked` when the balance
+-- out, a payout, a promotion's clicks) may not reach earmarked money: it is refused PF402 `earmarked` when the balance
 -- covers it but the balance minus the active pots does not. An INVOLUNTARY recovery (a lost
 -- chargeback, a card refund) takes what the wallet holds and then shrinks its pots newest first, each
 -- with a finance.pot_movements row, so the pots never earmark more than the wallet holds.
@@ -404,7 +406,7 @@ CREATE OR REPLACE FUNCTION finance.fn_wallet_debit_fx(
 DECLARE
     v_voluntary CONSTANT text[] := ARRAY[
         'escrow_hold', 'order_payment', 'invoice_payment', 'transfer_out', 'team_distribution', 'payout',
-        'fx_conversion', 'fx_spread', 'forfeit_refund'
+        'fx_conversion', 'fx_spread', 'forfeit_refund', 'promotion_spend'
     ];
     v_involuntary CONSTANT text[] := ARRAY['chargeback', 'refund'];
     v_wallet finance.wallets;

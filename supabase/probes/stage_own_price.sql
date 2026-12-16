@@ -4,9 +4,9 @@
 -- What it pins:
 --   §1 projects.fn_ticket_stage_price never reads the ticket's own price for a real stage: a two-stage
 --      ticket priced 50 000 is priced 80 000 in a stage priced 80 000, and a one-stage ticket priced
---      50 000 on a 30 000 stage is priced 30 000. The intensity terms are unchanged (0.75 / 1 / 1.5 ×
---      the rate, the seller's own Low / High price where set, a locked stage at its rate), and a stage
---      with no price, or no stage at all, is unpriced (NULL) whatever the ticket says.
+--      50 000 on a 30 000 stage is priced 30 000. A stage has one price (Decision #769), whatever an old
+--      route still says about tiers, and a stage with no price, or no stage at all, is unpriced (NULL)
+--      whatever the ticket says.
 --   §2 the Chain Reaction: approving stage one holds stage two at its own 80 000, not the ticket's
 --      50 000.
 --   §3 get_ticket_finance's installments, which price each stage through the same function.
@@ -65,29 +65,25 @@ SELECT pg_temp.check(
            projects.fn_ticket_stage_price(
                jsonb_build_array(
                    jsonb_build_object('stage_id', :'stage', 'order', 1),
-                   jsonb_build_object('stage_id', :'next_stage', 'order', 2, 'intensity', r.intensity)),
+                   jsonb_build_object('stage_id', :'next_stage', 'order', 2)),
                r.ticket_price,
-               pg_temp.stage_with(:'next_stage', jsonb_build_object(
-                   'unit_price_cents', r.unit, 'low_price_cents', r.low, 'high_price_cents', r.high,
-                   'intensity_locked', r.locked)))
+               pg_temp.stage_with(:'next_stage', jsonb_build_object('unit_price_cents', r.unit)))
            IS NOT DISTINCT FROM r.expected,
            '§1 ' || r.name)
   FROM (VALUES
 -- #region Truth table
--- (name, ticket's own price, stage rate, Low price, High price, locked, intensity, expected)
-    ('a ticket priced 50000 costs its 80000 stage''s price', 50000, 80000, NULL, NULL, false, 'standard', 80000),
-    ('a one-stage ticket priced 50000 costs its 30000 stage''s price', 50000, 30000, NULL, NULL, false, 'standard', 30000),
-    ('Low is 0.75 of the stage''s rate, not the ticket''s', 50000, 40000, NULL, NULL, false, 'low', 30000),
-    ('High is 1.5 of the stage''s rate, not the ticket''s', 50000, 40000, NULL, NULL, false, 'high', 60000),
-    ('the seller''s own High price wins where set', 50000, 40000, 25000, 70000, false, 'high', 70000),
-    ('the seller''s own Low price wins where set', 50000, 40000, 25000, 70000, false, 'low', 25000),
-    ('a locked stage costs its rate exactly', 50000, 40000, 25000, 70000, true, 'high', 40000),
-    ('an unpriced stage stays unpriced whatever the ticket says', 50000, NULL, NULL, NULL, false, 'standard', NULL),
-    ('a ticket with no price of its own costs the stage''s rate', NULL, 40000, NULL, NULL, false, 'standard', 40000),
-    ('High rounds like Math.round', 70000, 33333, NULL, NULL, false, 'high', 50000),
-    ('Low rounds like Math.round', 70000, 33333, NULL, NULL, false, 'low', 25000)
+-- (name, ticket's own price, stage rate, expected)
+    ('a ticket priced 50000 costs its 80000 stage''s price', 50000, 80000, 80000),
+    ('a one-stage ticket priced 50000 costs its 30000 stage''s price', 50000, 30000, 30000),
+    ('an unpriced stage stays unpriced whatever the ticket says', 50000, NULL, NULL),
+    ('a ticket with no price of its own costs the stage''s rate', NULL, 40000, 40000)
 -- #endregion
-  ) AS r(name, ticket_price, unit, low, high, locked, intensity, expected);
+  ) AS r(name, ticket_price, unit, expected);
+SELECT pg_temp.check(
+    projects.fn_ticket_stage_price(
+        jsonb_build_array(jsonb_build_object('stage_id', :'next_stage', 'order', 1, 'intensity', 'high')),
+        50000, pg_temp.stage_with(:'next_stage', '{"unit_price_cents": 40000}'::jsonb)) = 40000,
+    '§1 a route saved with a tier before Decision #769 costs the stage''s one price');
 SELECT pg_temp.check(projects.fn_ticket_stage_price('[]'::jsonb, 50000, NULL::projects.project_stages) IS NULL,
     '§1 a ticket off any stage has no price');
 
@@ -98,8 +94,7 @@ UPDATE finance.wallets w SET approval_threshold_cents = NULL
 UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 SELECT set_config('request.jwt.claims', '', true);
 UPDATE projects.project_stages
-   SET unit_price_cents = 80000, intensity_locked = false, low_price_cents = NULL, high_price_cents = NULL,
-       chain_reaction = true
+   SET unit_price_cents = 80000, chain_reaction = true
  WHERE id = :'next_stage';
 -- Undated, so stage two holds its price alone (a deadline bonus beside it is deadline_bonus.sql's).
 UPDATE projects.tickets

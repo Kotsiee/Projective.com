@@ -38,7 +38,7 @@ import { publishAction } from "./publish-model.ts";
  *
  * Teams and Businesses share it (Decision #61): every sentence takes the kind's noun, and a
  * business's blocker codes are worded too, so the same screen can serve a business's Settings.
- * Pure: no signals, no DOM, no stylesheet, so `deno test` loads it.
+ * Pure: no signals, no DOM, no stylesheet, so a unit test loads it.
  */
 
 // #region Vocabulary
@@ -534,8 +534,8 @@ export function settingsBodyFilledCount(model: SettingsModel): number {
 // #region Dev Context Switcher
 /**
  * The positions of the Dev Context Switcher's `teamSettings` axis — `DevTeamSettings` in
- * `@web/utils/dev-seam.ts`, spelled out here because that module reads the DOM and cannot load under
- * `deno test`. The island passes the seam's value straight in.
+ * `@web/utils/dev-seam.ts`, spelled out here because that module reads the DOM and stays out of
+ * the unit tests. The island passes the seam's value straight in.
  */
 export type SettingsSimulation =
 	| "auto"

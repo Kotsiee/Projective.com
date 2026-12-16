@@ -20,7 +20,7 @@ import { SessionKeys } from "@web/utils/storage-keys.ts";
  * read on a page whose scope differs from the stored one purges every entry, so switching account or
  * acting context can never paint another scope's data; {@link clearQueryCache} empties it on sign-out.
  *
- * **Server.** Every function is inert where there is no `document`. Deno exposes a PROCESS-wide
+ * **Server.** Every function is inert where there is no `document`. Node exposes a PROCESS-wide
  * `sessionStorage` on the server, shared by every request, so touching it during SSR would leak one
  * reader's data into another's page. A server render therefore always sees a miss.
  *

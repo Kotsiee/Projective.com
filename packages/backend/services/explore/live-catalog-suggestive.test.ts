@@ -125,7 +125,6 @@ function inputs(marked: boolean): CatalogInputs {
 		listingTags: fixtureTags(),
 		requiredSkills: [],
 		skillRows: FIXTURE_SKILLS,
-		placements: [],
 	};
 }
 

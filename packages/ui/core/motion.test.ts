@@ -200,9 +200,9 @@ test("createSpring — set() writes its target SYNCHRONOUSLY with requestAnimati
 	// Deleted outright rather than stubbed: the assertion is that nothing in the path so much as
 	// reaches for a frame. It is NOT the same case as a frame that never arrives — that one is a
 	// separate state with a separate guard, and its own test below.
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	delete (globalThis as any).requestAnimationFrame;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	delete (globalThis as any).cancelAnimationFrame;
 	try {
 		const spring = createSpring(0);
@@ -296,7 +296,7 @@ test("createSpring — jump() and stop() both leave the spring at rest with no f
 });
 
 test("prefersJumpToFinal — no DOM, no matchMedia: falls through to false without throwing", () => {
-	// Deno's test runtime has neither, which is exactly the SSR shape. The point is that the gate is
+	// The test runtime has neither, which is exactly the SSR shape. The point is that the gate is
 	// total: a caller reading it on the server must get an answer, not an exception.
 	assertEquals(typeof prefersJumpToFinal(), "boolean");
 });

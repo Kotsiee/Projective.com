@@ -16,7 +16,7 @@ Editorial content is platform **reference data**: it must exist in every environ
 the development seed (`supabase/seeds/`, local resets only — see [Seed.md](../Seed.md)). Each
 surface's rows are authored as domain records in
 `packages/backend/services/editorial/content/<surface>.ts`, validated by the table's Zod row schema
-(`@projective/types/editorial`), and emitted by `deno task db:editorial:generate` into **one
+(`@projective/types/editorial`), and emitted by `npm run db:editorial:generate` into **one
 category-5 migration per surface**:
 
 | Surface   | Content source                                 | Generated migration                     |

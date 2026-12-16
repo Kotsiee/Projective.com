@@ -56,7 +56,7 @@ test("query cache — scope is guest, or a stable hash of user AND acting contex
 	assert(!a.includes("u-1"), "the raw user id never becomes a storage key");
 });
 
-test("query cache — inert on the server (Deno's sessionStorage is process-wide)", () => {
+test("query cache — inert on the server (Node's sessionStorage is process-wide)", () => {
 	sessionStorage.clear();
 	onServer();
 	writeCache("saved:all", [1, 2, 3]);

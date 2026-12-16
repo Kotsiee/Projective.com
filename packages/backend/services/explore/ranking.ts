@@ -10,7 +10,7 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  * and in a test.
  *
  * ```
- * total = standing × (sentiment + volume + availability + efficiency + boost) + penalty + clientTrust
+ * total = standing × (sentiment + volume + efficiency + boost) + penalty + clientTrust
  * ```
  *
  * - **Sentiment, with a cold-start prior.** An item's rating is shrunk toward the corpus mean by
@@ -19,16 +19,14 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  * - **Volume.** Review count, saturating logarithmically at {@link VOLUME_SATURATION}: the first
  *   reviews matter most, and a long-established record stops compounding — the entrenchment the spec's
  *   Discovery Loop exists to prevent.
- * - **Availability (workload-aware).** The share of the owner's Global Intensity Cap still free. At the
- *   cap it is zero, which is how a busy high-reputation seller's ranking is temporarily lowered.
  * - **Delivery efficiency.** The Reliability Index's efficiency composite (0–1,
  *   `org.entity_standing.reliability_efficiency`): on-time delivery, estimate accuracy and load
  *   resilience at their Standing weights. Standing computes it, baseline included, so a seller without
  *   enough history arrives at the platform median and ranks mid-field, never last; this module only
- *   weighs it (Decision #587). Load and efficiency together outweigh reviews (§Reputation &
- *   Discovery 2, "Load and efficiency weigh heavily").
- * - **Discovery Boost.** The "fighting chance": new or first-rung talent that is fully available, with
- *   a clean (even if short) record — {@link earnsDiscoveryBoost}.
+ *   weighs it (Decision #587). How much work a seller holds is not a term: it counts only when the
+ *   client gives a date, through `./deadline.ts` (Decision #769).
+ * - **Discovery Boost.** The "fighting chance": new or first-rung talent with a clean (even if short)
+ *   record — {@link earnsDiscoveryBoost}.
  * - **Standing.** The rung's discovery multiplier (`org.standing_levels.discovery_weight_bp`) scales
  *   the positive terms. Verification is deliberately not a term: discovery weight comes from Standing
  *   alone (§Reputation & Discovery 5), and nothing here can be bought.
@@ -43,7 +41,8 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  * ```
  *
  * where `lexical` (0–1, `./lexical.ts`) is how well the item matches the words typed. The quality
- * score itself never reads the query, so "recommended" means the same thing with or without one.
+ * score itself never reads the query, so "recommended" means the same thing with or without one. When the
+ * client says when they need the work, either order then keeps `deadlineFit` of each late item's score.
  */
 
 // #region Weights
@@ -52,7 +51,7 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
 export const RANKING_WEIGHT_KEYS = [
 	"review_sentiment",
 	"review_count",
-	"workload",
+	"deadline_fit",
 	"reliability_efficiency",
 	"discovery_boost",
 	"penalty",
@@ -96,7 +95,7 @@ export function resolveWeights(rows: readonly RankingWeightRow[]): ResolvedWeigh
 		weights: {
 			review_sentiment: weightOf("review_sentiment"),
 			review_count: weightOf("review_count"),
-			workload: weightOf("workload"),
+			deadline_fit: weightOf("deadline_fit"),
 			reliability_efficiency: weightOf("reliability_efficiency"),
 			discovery_boost: weightOf("discovery_boost"),
 			penalty: weightOf("penalty"),
@@ -164,15 +163,12 @@ export interface RankSignals {
 	 * a buyer's client reviews for theirs. Absent when it has none.
 	 */
 	rating?: RatingSignal;
-	/**
-	 * How much of the owner's Global Intensity Cap their active tickets use, 0–100 (100 = at the cap).
-	 * Present only where availability is a promise the item makes — a seller's profile and services.
-	 */
-	utilisation?: number;
+	/** A seller's own profile, or one of their services: what the Discovery Boost is for. */
+	talent?: boolean;
 	/**
 	 * The owner's delivery-efficiency composite, 0–1 (`org.entity_standing.reliability_efficiency`; a
 	 * team's is its active members' mean), already at Standing's baseline below its minimum history.
-	 * Present where {@link utilisation} is: a seller's profile and services.
+	 * Present on {@link talent} only.
 	 */
 	efficiency?: number;
 	/** The owner's earned Standing rung, 1 (New) to 5 (Elite); absent for a buyer. */
@@ -201,11 +197,10 @@ export interface RankContext {
 export interface ScoreBreakdown {
 	sentiment: number;
 	volume: number;
-	availability: number;
 	/** `reliability_efficiency` × the owner's efficiency composite; zero where none is carried. */
 	efficiency: number;
 	boost: number;
-	/** The Standing multiplier applied to the five terms above (1 = no effect). */
+	/** The Standing multiplier applied to the four terms above (1 = no effect). */
 	standing: number;
 	/** The weighted trust penalty — zero or negative, never scaled by Standing. */
 	penalty: number;
@@ -237,13 +232,12 @@ export function priorMeanOf(ratings: Iterable<RatingSignal | undefined>): number
 }
 
 /**
- * Whether an item earns the newcomer Discovery Boost: its owner is fully available (nothing claimed
- * against their cap), carries no active penalty and no rating below {@link DISCOVERY_BOOST.cleanRating},
- * and is either newer than {@link DISCOVERY_BOOST.newcomerDays} or still on the first rung. Only talent
- * carries a utilisation, so only a seller's profile and services can qualify.
+ * Whether an item earns the newcomer Discovery Boost: it is a seller's profile or service, and its owner
+ * carries no active penalty and no rating below {@link DISCOVERY_BOOST.cleanRating}, and is either newer
+ * than {@link DISCOVERY_BOOST.newcomerDays} or still on the first rung.
  */
 export function earnsDiscoveryBoost(signals: RankSignals): boolean {
-	if (signals.utilisation !== 0) return false;
+	if (!signals.talent) return false;
 	if (signals.penalty > 0) return false;
 	const rating = signals.rating;
 	if (rating && rating.count > 0 && rating.value < DISCOVERY_BOOST.cleanRating) return false;
@@ -262,9 +256,6 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 
 	const sentiment = w.review_sentiment * (shrunk / 5);
 	const volume = w.review_count * Math.min(1, Math.log1p(count) / Math.log1p(VOLUME_SATURATION));
-	const availability = signals.utilisation === undefined
-		? 0
-		: w.workload * (1 - clamp(signals.utilisation, 0, 100) / 100);
 	const efficiency = signals.efficiency === undefined
 		? 0
 		: w.reliability_efficiency * clamp(signals.efficiency, 0, 1);
@@ -277,14 +268,12 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 	return {
 		sentiment,
 		volume,
-		availability,
 		efficiency,
 		boost,
 		standing,
 		penalty,
 		clientTrust,
-		total: standing * (sentiment + volume + availability + efficiency + boost) + penalty +
-			clientTrust,
+		total: standing * (sentiment + volume + efficiency + boost) + penalty + clientTrust,
 	};
 }
 

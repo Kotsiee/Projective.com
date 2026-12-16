@@ -110,7 +110,7 @@ BEGIN
      LIMIT 1;
     SELECT u.user_id INTO v_other FROM org.users_public u WHERE u.user_id <> r.payee ORDER BY u.user_id LIMIT 1;
     IF r.wallet IS NULL OR v_other IS NULL THEN
-        RAISE EXCEPTION 'FAIL no adult freelancer wallet — deno task db:reset';
+        RAISE EXCEPTION 'FAIL no adult freelancer wallet — npm run db:reset';
     END IF;
     PERFORM set_config('probe.wallet', r.wallet::text, true);
     PERFORM set_config('probe.payee', r.payee::text, true);

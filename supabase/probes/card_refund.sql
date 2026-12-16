@@ -104,7 +104,7 @@ BEGIN
      ORDER BY w.created_at, w.id
      LIMIT 1;
     IF v_op IS NULL OR v_w.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture: a seeded operator and a seeded user wallet — deno task db:reset';
+        RAISE EXCEPTION 'PROBE FAIL: fixture: a seeded operator and a seeded user wallet — npm run db:reset';
     END IF;
     v_other := CASE WHEN v_w.currency = 'EUR' THEN 'USD' ELSE 'EUR' END;
     PERFORM set_config('probe.op', v_op::text, false);

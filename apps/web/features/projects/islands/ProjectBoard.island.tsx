@@ -67,8 +67,14 @@ import { BoardService } from "../core/BoardService.ts";
 import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { SearchIcon } from "../components/file-glyphs.tsx";
 import { TICKET_ASSIGNEE_PX, TicketCard } from "../components/TicketCard.tsx";
-import { effectiveWorkload, ensureWorkload } from "../core/workload-state.ts";
-import { type ClaimOffer, claimOfferOf, providerSeatIds } from "../core/ticket-claim.ts";
+import {
+	CLAIM_PAUSED_LINE,
+	CLAIM_PAUSED_SHORT,
+	type ClaimOffer,
+	claimOfferOf,
+	providerSeatIds,
+	withClaimPause,
+} from "../core/ticket-claim.ts";
 import { useTicketClaim } from "../hooks/useTicketClaim.tsx";
 import { BoardColumnHeader } from "../components/BoardColumnHeader.tsx";
 import { BoardEmptyColumn } from "../components/BoardEmptyColumn.tsx";
@@ -427,7 +433,11 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * claim gate reads the stages with it laid over them. The database still refuses a real claim.
 	 */
 	const forcedStageStart = useSignal(readDevSeam()?.stageStart);
-	const claimStages = useComputed(() => withStageStarts(stages.value, forcedStageStart.value));
+	/** The Dev Context Switcher's forced overdue pause, which stands the pause line in Claim's place. */
+	const forcedClaimPause = useSignal(readDevSeam()?.claimPause);
+	const claimStages = useComputed(() =>
+		withClaimPause(withStageStarts(stages.value, forcedStageStart.value), forcedClaimPause.value)
+	);
 
 	useEffect(() => {
 		const apply = () => {
@@ -436,6 +446,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			forcedFunding.value = seam?.fundingState;
 			forcedHistory.value = seam?.ticketHistory;
 			forcedStageStart.value = seam?.stageStart;
+			forcedClaimPause.value = seam?.claimPause;
 		};
 		apply();
 		return watchDevSeam(apply);
@@ -463,11 +474,10 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * Whether the viewer may pick this card up — the server's `canMove` flag (PM-WP6 step 4), the rule
 	 * `projects.move_ticket` applies over the viewer's own authority: a claimed ticket moves for its
 	 * freelancer and the client's project managers (never while the freelancer is working it, #94), an
-	 * unclaimed one for the client. A frozen card never moves, and the project pipeline stays the client's
-	 * to arrange: a provider progresses their own work on a stage's Tasks board.
+	 * unclaimed one for the client. The project pipeline stays the client's to arrange: a provider
+	 * progresses their own work on a stage's Tasks board.
 	 */
 	const canDrag = (c: BoardCard): boolean => {
-		if (c.frozen) return false;
 		if (!access.value.isClient && boardKind === "project") return false;
 		return cardCanMove(c, moveViewer());
 	};
@@ -893,49 +903,47 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		toast(res.message ?? "Routing saved.");
 	}
 
-	// The provider side's own load, read once, for the capacity line beside every Claim (PROJECTS ST4).
-	useSignalEffect(() => {
-		if (!access.value.isClient) ensureWorkload();
-	});
-
 	/**
-	 * Whether Claim is offered on a card, and what it would do to the viewer's own load: the open rule,
-	 * withdrawn by the server's `claimable` flag (O·WP6) unless the load line explains the refusal
-	 * beside it (PROJECTS ST4, #550). `claim_ticket` answers the claim itself either way.
+	 * Whether Claim is offered on a card, or overdue work on its stage pauses it ({@link claimOfferOf}).
+	 * `claim_ticket` answers the claim itself either way.
 	 */
 	function claimOffer(c: BoardCard): ClaimOffer {
 		return claimOfferOf(c, {
 			...access.value,
 			stages: claimStages.value,
 			seatedStageIds: providerStageIds,
-			workload: effectiveWorkload.value,
 		});
 	}
 
 	/**
-	 * A card's action slot: Claim (Accept, on a ticket pinned to the viewer), or on a manual stage's open
-	 * ticket the line that says who routes it — the client, or for the client who it is waiting on.
-	 * Claim carries what it would do to the viewer's own load; past a cap it opens the ticket instead,
-	 * where check_ticket_capacity's sentence stands beside a disabled Claim (PROJECTS ST4).
+	 * A card's action slot: Claim (Accept, on a ticket pinned to the viewer); a short line in its place
+	 * while the viewer's overdue work pauses the stage, which the open ticket says in full; or on a manual
+	 * stage's open ticket the line that says who routes it — the client, or for the client who it is
+	 * waiting on.
 	 */
 	function itemAction(c: BoardCard): JSX.Element | null {
-		const { offered, load } = claimOffer(c);
-		if (offered) {
+		const offer = claimOffer(c);
+		if (offer === "open") {
 			const verb = c.pinnedToViewer ? "Accept" : "Claim";
-			const refusal = load && !load.verdict.allowed ? load.text : null;
-			const button = (
+			return (
 				<Button
 					variant="outlined"
 					size="sm"
 					rounded
 					label={verb}
-					aria-label={refusal ? `${verb} ${c.title}: ${refusal}` : `${verb} ${c.title}`}
+					aria-label={`${verb} ${c.title}`}
 					loading={claimingId.value === c.id}
 					disabled={claimingId.value !== null && claimingId.value !== c.id}
-					onClick={() => (refusal ? openDetail(c) : requestClaim(c))}
+					onClick={() => requestClaim(c)}
 				/>
 			);
-			return load ? <Tooltip content={load.text}>{button}</Tooltip> : button;
+		}
+		if (offer === "paused") {
+			return (
+				<Tooltip content={CLAIM_PAUSED_LINE}>
+					<span class="brd-pin">{CLAIM_PAUSED_SHORT}</span>
+				</Tooltip>
+			);
 		}
 		if (c.claimed || stageOfCard(c)?.assignmentMode !== "manual") return null;
 		if (access.value.isClient) {
@@ -1252,7 +1260,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			isClient: access.value.isClient,
 			isFreelancer: access.value.isFreelancer,
 			boardHref: boardHref.value,
-			canClaim: claimOffer(c).offered,
+			canClaim: claimOffer(c) === "open",
 			canPin: viewerCanPin(c),
 			canMove: canDrag(c),
 			dropRefusal: (col) => dropRefusal(c, col),
@@ -1612,7 +1620,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						fundingBusy={pickup.starting.value}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
-						onClaim={claimOffer(viewing).offered ? (c) => requestClaim(c) : undefined}
+						onClaim={claimOffer(viewing) === "open" ? (c) => requestClaim(c) : undefined}
+						claimPaused={claimOffer(viewing) === "paused"}
 						claimBusy={claimingId.value === viewing.id}
 						onRoute={(initial?.canPin ?? false) && access.value.isClient
 							? (stageId, mode) => void routeStage(stageId, mode)
@@ -1725,9 +1734,6 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 				visible={assignOpen}
 				title={assignTarget.value?.title ?? null}
 				candidates={(assignTarget.value && stageOfCard(assignTarget.value)?.pinnable) ?? []}
-				cap={(assignTarget.value && stageOfCard(assignTarget.value)?.maxConcurrentIntensity) ??
-					null}
-				workload={assignTarget.value?.workload ?? 0}
 				pinnedName={assignTarget.value?.pinnedTo?.name ?? null}
 				busyId={assignBusy.value}
 				error={assignError.value}

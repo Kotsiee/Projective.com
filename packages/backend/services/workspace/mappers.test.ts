@@ -8,6 +8,7 @@ import { presetCapabilities, type WorkspaceCapability } from "@projective/types/
 import {
 	activityText,
 	availabilityOf,
+	countOf,
 	createBlockedReason,
 	deriveSplitModel,
 	evenSplit,
@@ -38,9 +39,6 @@ import {
 	usedFraction,
 	verificationPrompt,
 	visibleActivity,
-	wiCapOf,
-	wiOf,
-	workloadPercent,
 } from "./mappers.ts";
 import { test } from "@projective/testing";
 
@@ -368,15 +366,6 @@ test("verificationPrompt: null once verified, worded by kind and state otherwise
 // #endregion
 
 // #region Members & roles
-
-test("workloadPercent rounds and clamps; no capacity is 0", () => {
-	assertEquals(workloadPercent(2, 5), 40);
-	assertEquals(workloadPercent(1, 3), 33);
-	assertEquals(workloadPercent(9, 5), 100);
-	assertEquals(workloadPercent(null, 5), 0);
-	assertEquals(workloadPercent(3, 0), 0);
-	assertEquals(workloadPercent(3, null), 0);
-});
 
 test("availabilityOf: busy is limited, away is unavailable, anything unknown is the column default", () => {
 	assertEquals(availabilityOf("available"), "available");
@@ -772,14 +761,20 @@ test("spentInPeriod: a reset period has spent nothing; a total limit never reset
 
 // #endregion
 
-// #region Workload & engagements (Decision #233)
+// #region Tickets & engagements (Decisions #233, #769)
 
-test("wiOf / wiCapOf: numeric strings parse; nothing is 0; a cap is never 0", () => {
-	assertEquals([wiOf("3.50"), wiOf(2), wiOf(null), wiOf("x"), wiOf(-1)], [3.5, 2, 0, 0, 0]);
-	assertEquals([wiCapOf("12.00"), wiCapOf(null), wiCapOf(0)], [12, 10, 10]);
+test("countOf: whole and never negative; nothing readable is 0", () => {
+	assertEquals([countOf(2), countOf("3"), countOf(2.9), countOf(null), countOf("x"), countOf(-1)], [
+		2,
+		3,
+		2,
+		0,
+		0,
+		0,
+	]);
 });
 
-test("toEngagement: faces from people, W_i from the member row; non-members dropped; no cap is null", () => {
+test("toEngagement: faces from people, all their tickets from the member row; non-members dropped", () => {
 	const engagement = toEngagement(
 		{
 			project_slug: "prj-abc123",
@@ -788,27 +783,24 @@ test("toEngagement: faces from people, W_i from the member row; non-members drop
 			stage_title: "Build",
 			assignment_status: "accepted",
 			project_status: "on_hold",
-			stage_cap: "0",
-			stage_wi: "4.00",
+			tickets: 4,
 			assignees: [
-				{ user_id: "u-a", stage_wi: "3.00" },
-				{ user_id: "u-gone", stage_wi: "1.00" },
+				{ user_id: "u-a", tickets: 3 },
+				{ user_id: "u-gone", tickets: 1 },
 			],
 		},
 		new Map([["u-a", { username: "ana", name: "Ana", avatar: null }]]),
-		new Map([["u-a", { wi: "7.25", wi_cap: null }]]),
+		new Map([["u-a", { tickets: 7 }]]),
 	);
 	assertEquals(engagement.title, "Untitled project");
 	assertEquals(engagement.projectStatus, "on_hold");
-	assertStrictEquals(engagement.stageCap, null);
-	assertEquals(engagement.stageWi, 4);
+	assertEquals(engagement.tickets, 4);
 	assertEquals(engagement.assignees, [{
 		handle: "ana",
 		displayName: "Ana",
 		avatarUrl: "",
-		wi: 7.25,
-		wiCap: 10,
-		stageWi: 3,
+		tickets: 3,
+		ticketsTotal: 7,
 	}]);
 });
 

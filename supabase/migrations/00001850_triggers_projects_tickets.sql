@@ -1,4 +1,4 @@
--- Projects: ticket, stage, and workload-report triggers.
+-- Projects: ticket and stage triggers.
 -- Trigger functions live in 00001110/00001130/00001140; tables in 00000015.
 
 CREATE OR REPLACE TRIGGER trg_enforce_ticket_due_date
@@ -127,21 +127,21 @@ CREATE OR REPLACE TRIGGER trg_stage_revision_terms
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_stage_revision_terms();
 
-CREATE OR REPLACE TRIGGER trg_stage_intensity_terms
-    BEFORE INSERT OR UPDATE OF default_intensity, intensity_locked, low_price_cents, high_price_cents
-    ON projects.project_stages
-    FOR EACH ROW
-    EXECUTE FUNCTION projects.fn_stage_intensity_terms();
-
 -- A settled ticket marks its providers for the Standing sweep (Decision #609): no money door runs Standing
 -- math (#489), and the org-refresh-standing job refreshes them within 15 minutes. A plain AFTER UPDATE
--- with a WHEN, since a removal's status move is a BEFORE trigger's write. Function in 00001030.
+-- with a WHEN, since a removal's status move is a BEFORE trigger's write. A stage finished while its holder
+-- carries on marks them too, and so does a new date agreed on work they hold (Decision #767). Function in
+-- 00001030.
 CREATE OR REPLACE TRIGGER trg_ticket_mark_standing
     AFTER UPDATE ON projects.tickets
     FOR EACH ROW
     WHEN (NEW.status IS DISTINCT FROM OLD.status
         OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id
-        OR NEW.archived_at IS DISTINCT FROM OLD.archived_at)
+        OR NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id
+        OR NEW.archived_at IS DISTINCT FROM OLD.archived_at
+        OR (NEW.current_assignee_id IS NOT NULL
+            AND (NEW.due_date IS DISTINCT FROM OLD.due_date
+                 OR NEW.required_stages IS DISTINCT FROM OLD.required_stages)))
     EXECUTE FUNCTION org.fn_mark_ticket_standing();
 
 -- A completed stage marks its seat holders, whose stage count and CREATE mastery move with it (Decision
@@ -151,40 +151,6 @@ CREATE OR REPLACE TRIGGER trg_stage_mark_standing
     FOR EACH ROW
     WHEN (OLD.completed_at IS NULL AND NEW.completed_at IS NOT NULL)
     EXECUTE FUNCTION org.fn_mark_stage_standing();
-
-CREATE OR REPLACE TRIGGER trg_open_workload_report
-    AFTER INSERT ON projects.ticket_workload_reports
-    FOR EACH ROW
-    EXECUTE FUNCTION projects.fn_open_workload_report();
-
--- A workload report's reason, which the ticket's other side reads, masked by its project's scope
--- (PRD-D21; comms.tg_mask_protected_surface, 00001300).
-CREATE OR REPLACE TRIGGER trg_workload_report_mask_protected
-    BEFORE INSERT OR UPDATE OF reason ON projects.ticket_workload_reports
-    FOR EACH ROW
-    EXECUTE FUNCTION comms.tg_mask_protected_surface();
-
--- The client raising a suspended ticket's W_i answers its workload report and resumes the work.
-CREATE OR REPLACE TRIGGER trg_adjust_workload_report
-    AFTER UPDATE OF workload_intensity ON projects.tickets
-    FOR EACH ROW
-    EXECUTE FUNCTION projects.fn_adjust_workload_report();
-
-CREATE OR REPLACE TRIGGER trg_sync_workload_intensity
-    AFTER INSERT OR DELETE OR UPDATE OF current_assignee_id, status, workload_intensity ON projects.tickets
-    FOR EACH ROW
-    EXECUTE FUNCTION projects.fn_sync_workload_intensity();
-
--- A settlement closes the open workload report of a ticket that leaves Hidden (DL §3 W4; PM-WP5a). A
--- plain AFTER UPDATE with a WHEN, not `UPDATE OF status`: a removal clears the assignee and
--- projects.fn_ticket_claim_before moves the status, which a column-list trigger would not see.
--- Function in 00001140.
-CREATE OR REPLACE TRIGGER trg_close_settled_workload_report
-    AFTER UPDATE ON projects.tickets
-    FOR EACH ROW
-    WHEN (OLD.status = 'reported_hidden'::public.ticket_status AND NEW.status IS DISTINCT FROM OLD.status)
-    EXECUTE FUNCTION projects.fn_close_settled_report();
-
 
 -- A seat's end is stamped on the move into an ended status (Decision #487): the clock a review of a
 -- provider who left mid-engagement counts 30 days from. Function in 00001670.

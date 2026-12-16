@@ -92,7 +92,7 @@ export function formatPercent(
 	);
 }
 
-/** Write a number in its short form (`12400` → `12K`, `12 k` in `fr-FR`). */
+/** Write a number in its short form (`12400` → `12k`, `12 k` in `fr-FR`). */
 export function formatCompactNumber(value: number, locale: string): string {
 	return numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }

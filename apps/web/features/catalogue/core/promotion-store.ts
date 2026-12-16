@@ -1,13 +1,20 @@
 import { computed, signal } from "@preact/signals";
 import {
 	type ListingPromotion,
+	type PromotionFunding,
 	type PromotionState,
 	promotionStateOf,
 	type PromotionSurface,
 } from "@projective/types/catalogue";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { CatalogueService } from "./CatalogueService.ts";
-import { type PromotionSimulation, simulatePromotion } from "./promotion-model.ts";
+import {
+	chosenOf,
+	clicksToBuy,
+	isStaleOffer,
+	type PromotionSimulation,
+	simulatePromotion,
+} from "./promotion-model.ts";
 
 /**
  * promotion-store — the listing workspace's Promote control state (Decision #454), shared by the
@@ -20,8 +27,12 @@ import { type PromotionSimulation, simulatePromotion } from "./promotion-model.t
 export const promotionServer = signal<ListingPromotion | null>(null);
 /** The listing the answer is for. */
 export const promotionSlug = signal<string | null>(null);
-/** The surface the seller has chosen for their next flight. */
-export const promotionSurface = signal<PromotionSurface>("explore_home");
+/** The surface the seller chose for their next flight; `null` until they choose. */
+export const promotionSurface = signal<PromotionSurface | null>(null);
+/** How they chose to pay for it; `null` until they choose. */
+export const promotionFunding = signal<PromotionFunding | null>(null);
+/** How many clicks they asked to buy; `null` until they choose. */
+export const promotionClicks = signal<number | null>(null);
 /** A promote or stop in flight. */
 export const promotionBusy = signal(false);
 /** The last read's or write's refusal, in words. */
@@ -52,6 +63,9 @@ export async function loadPromotion(slug: string): Promise<void> {
 	promotionSlug.value = slug;
 	promotionServer.value = null;
 	promotionError.value = null;
+	promotionSurface.value = null;
+	promotionFunding.value = null;
+	promotionClicks.value = null;
 	const res = await CatalogueService.promotion(slug);
 	if (promotionSlug.peek() !== slug) return;
 	if (res.ok && res.data) promotionServer.value = res.data.promotion;
@@ -59,6 +73,7 @@ export async function loadPromotion(slug: string): Promise<void> {
 }
 
 async function write(
+	slug: string,
 	run: () => ReturnType<typeof CatalogueService.promotion>,
 ): Promise<void> {
 	if (promotionBusy.peek()) return;
@@ -66,21 +81,44 @@ async function write(
 	promotionError.value = null;
 	try {
 		const res = await run();
-		if (res.ok && res.data) promotionServer.value = res.data.promotion;
-		else promotionError.value = res.message ?? "That didn't go through. Try again.";
+		if (res.ok && res.data) {
+			promotionServer.value = res.data.promotion;
+			return;
+		}
+		promotionError.value = res.message ?? "That didn't go through. Try again.";
+		// What is free, or what a click costs, has moved on: show it beside the reason.
+		if (isStaleOffer(res.details?.reason)) {
+			const fresh = await CatalogueService.promotion(slug);
+			if (fresh.ok && fresh.data && promotionSlug.peek() === slug) {
+				promotionServer.value = fresh.data.promotion;
+			}
+		}
 	} finally {
 		promotionBusy.value = false;
 	}
 }
 
-/** Start the seller's one flight for the listing on the chosen surface. */
-export function startPromotion(slug: string): Promise<void> {
-	return write(() => CatalogueService.promote(slug, promotionSurface.peek()));
+/** Start a flight for the listing as the seller chose, at the price they were shown. */
+export async function startPromotion(slug: string): Promise<void> {
+	const view = promotionView.peek();
+	const state = promotionState.peek();
+	if (!view || state?.kind !== "available") return;
+	const funding = chosenOf(state.funding, promotionFunding.peek());
+	const buying = funding === "paid" ? view.paid : null;
+	await write(slug, () =>
+		CatalogueService.promote({
+			id: slug,
+			surface: chosenOf(view.surfaces, promotionSurface.peek()),
+			funding,
+			...(buying
+				? { clicks: clicksToBuy(buying, promotionClicks.peek()), priceMinor: buying.priceMinor }
+				: {}),
+		}));
 }
 
-/** Stop the listing's live flight now. */
+/** Stop the listing's queued, live or paused flight now. */
 export function endPromotion(slug: string): Promise<void> {
-	return write(() => CatalogueService.stopPromotion(slug));
+	return write(slug, () => CatalogueService.stopPromotion(slug));
 }
 
 /**

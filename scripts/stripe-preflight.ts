@@ -1,5 +1,5 @@
 /**
- * `deno task stripe:preflight` proves a Stripe account is configured the way the code expects
+ * `npm run stripe:preflight` proves a Stripe account is configured the way the code expects
  * (PRD-F17, build-prompts/finance.md MR6): the three event destinations (URL on APP_URL's host, enabled,
  * pinned API version, exactly the handled events), the platform account (country, default currency,
  * activation, manual payouts of its own balance), the settlement currencies in its balance, and the
@@ -23,8 +23,8 @@
  * Exit codes: 0 every check passes (warnings allowed) · 1 one or more checks fail · 2 cannot run (no
  * usable key, a live key outside production, or the two keys in different modes).
  *
- * Runs the same under `npm run stripe:preflight` (Node.js, tsx). What it may touch, as the deno
- * task grants: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com` only.
+ * What it may touch: it reads `.env.local`, `.env` and the environment, and calls `api.stripe.com`
+ * only.
  */
 import process from "node:process";
 import { serverEnv } from "@projective/backend/core/env.ts";

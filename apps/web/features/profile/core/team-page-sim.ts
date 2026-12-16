@@ -14,7 +14,7 @@ import { type BusinessPageSim, parseBusinessPageSim } from "./business-page-sim.
  * the Settings screen, Teams C6), and `missing` drops the page exactly as an outsider meets it (the
  * 404). It grants nothing — every read and write still meets the database's own rule.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`.
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test.
  */
 
 // #region Contract

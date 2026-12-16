@@ -119,8 +119,8 @@ SELECT TO public USING (
     );
 
 -- NO client INSERT or UPDATE policy here either, for the org.users_public reason and with higher
--- stakes: this row holds `kyc_status`, `kyc_tier`, `payout_ready` and `max_workload_intensity` —
--- the payout-readiness gate and the capacity cap — beside the one field an owner edits (`skills`,
+-- stakes: this row holds `kyc_status`, `kyc_tier`, and `payout_ready` —
+-- the payout-readiness gate — beside the one field an owner edits (`skills`,
 -- written through org.save_profile). The old UPDATE policy let a freelancer mark themselves
 -- KYC-verified and payout-ready over PostgREST. The row is created by enable_freelancer_profile /
 -- provision_user_profile (definers) and maintained by definer triggers.

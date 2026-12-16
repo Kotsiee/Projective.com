@@ -152,7 +152,7 @@ BEGIN
        AND EXISTS (SELECT 1 FROM catalogue.listing_media m
                     WHERE m.listing_id = l.id AND m.position = 1 AND m.kind = 'image')
      ORDER BY p.id LIMIT 1;
-    PERFORM pg_temp.ok(v_product.id IS NOT NULL, 'fixture: a published USD product sold by a person (deno task db:reset)');
+    PERFORM pg_temp.ok(v_product.id IS NOT NULL, 'fixture: a published USD product sold by a person (npm run db:reset)');
 
     -- Another published product, cleared of files: the one that delivers nothing (section 8).
     SELECT p.id INTO v_bare FROM catalogue.products p

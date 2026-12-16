@@ -10,7 +10,7 @@
 --
 -- A clean run prints only PASS notices. Without ON_ERROR_STOP, ON_ERROR_ROLLBACK keeps the run going
 -- past a failed check, so every failing check is reported rather than the first. Fixtures come from
--- the seed (deno task db:reset): a ticket holding escrow for an individual payee.
+-- the seed (npm run db:reset): a ticket holding escrow for an individual payee.
 -- =============================================================================================
 
 \set ON_ERROR_ROLLBACK on
@@ -80,7 +80,7 @@ BEGIN
      ORDER BY e.created_at
      LIMIT 1;
     IF v_ticket IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixtures: no ticket holds escrow for an individual payee (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no ticket holds escrow for an individual payee (run npm run db:reset)';
     END IF;
 
     v_type := finance.fn_person_wallet_type(v_payee);

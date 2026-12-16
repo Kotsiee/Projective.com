@@ -141,7 +141,7 @@ BEGIN
     SELECT u.user_id INTO v_user FROM org.users_public u WHERE u.user_id <> v_listing_owner ORDER BY u.user_id LIMIT 1;
     IF v_listing IS NULL OR v_product IS NULL OR v_article IS NULL OR v_blueprint IS NULL OR v_project IS NULL
        OR v_review IS NULL OR v_team IS NULL OR v_business IS NULL OR v_user IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: a seeded surface is missing (npm run db:reset)';
     END IF;
 
     INSERT INTO org.enterprises (owner_user_id, legal_name, handle, corporate_email, default_currency)

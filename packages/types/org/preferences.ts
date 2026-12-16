@@ -241,6 +241,11 @@ export const UserPreferencesSchema = z.object({
 	/** `null` = follow the locale's date order. */
 	dateFormat: DateFormat.nullable(),
 	/**
+	 * Whether the person's own activity may choose the promoted listings on their Explore home (Decision
+	 * #770). Read and saved through `/api/user/promotions`, not the preferences patch below.
+	 */
+	personalisedPromotions: z.boolean(),
+	/**
 	 * The country the person confirmed at sign-up (ISO 3166-1 alpha-2): the currency of every team,
 	 * business or listing they create comes from it, never from the display currency (Decision #337,
 	 * ruling M5 (b)). `null` = never confirmed, which maps to the platform base.

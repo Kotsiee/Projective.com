@@ -249,7 +249,7 @@ Ref: MW-64, finance-model 16.3","","","",""
 * Active penalties subtract
 Ref: MW-64 (RV3, PM-WP5b)","","","",""
 "PROF-24","Profiles & Onboarding","CREATE mastery specialisation","Partial","Seller with completed categorised stages","Profile, discovery","1. Complete stages in one CREATE category
-2. Look for a 'Create specialist' style label","* Spec: an intensity-weighted share per category surfaces as e.g. 'Create specialist' and feeds matching
+2. Look for a 'Create specialist' style label","* Spec: the share of delivered tickets per category surfaces as e.g. 'Create specialist' and feeds matching
 * Today: mastery recorded (org.fn_record_settled_mastery); no specialist label in the UI
 Ref: PRODUCT_SPEC Standing 5","","","",""
 "PROF-25","Profiles & Onboarding","Client Trust Score warning & informed consent","Built","marisdelacroix (freelancer); Atlas Labs (danielokafor) is the warned client, score < 3.00","Atlas Labs opening /view/:id?intent=apply -> ClientTrustDialog","1. Open an Atlas Labs opening; Apply
@@ -349,7 +349,7 @@ Ref: PJ-02","","","",""
 "PROJ-07","Projects & Ticketing","Create a stage (name, CREATE category, rate)","Built","Project owner","Board and timeline rigs","1. Add a stage; pick its category; set the rate","* Category is one of Create, Run, Educate, Advise, Test, Empower
 * Stage shows on board and timeline with its rate
 Ref: PJ-06","","","",""
-"PROJ-08","Projects & Ticketing","Edit a stage: scope, seats, roles, price, intensity","Built","Project owner","/details, [channelId]/details","1. Edit every field on an unstaffed stage","* All editable before staffing; W_i reads difficulty alone
+"PROJ-08","Projects & Ticketing","Edit a stage: scope, seats, roles, price","Built","Project owner","/details, [channelId]/details","1. Edit every field on an unstaffed stage","* All editable before staffing
 Ref: PJ-07","","","",""
 "PROJ-09","Projects & Ticketing","Reorder stages","Built","Project owner","/details","1. Drag a stage to a new position; reload","* Order persists; dependencies stay valid
 Ref: PJ-08","","","",""
@@ -359,15 +359,14 @@ Ref: PJ-08","","","",""
 * Opens at completion + delay (negative = before its deadline); Chain Reaction funds it at its own price
 * Loops and cross-project links refused
 Ref: PJ-10 (#617, #593)","","","",""
-"PROJ-11","Projects & Ticketing","W_i difficulty vs price scaling","Built","Owner of a Pipeline stage priced 100","Ticket composer","1. Create a ticket at Standard; note the quote
-2. Switch it to Low, then High","* Price: Low 0.75x = 75, Standard 100, High 1.5x = 150
-* Capacity W_i: Low 0.5, Standard 1.0, High 2.0
-* A W_i raised by a workload report moves bandwidth only, never price
-Ref: PJ-07 (#414)","","","",""
+"PROJ-11","Projects & Ticketing","Every ticket in a stage costs the same","Built","Owner of a Pipeline stage priced 100","Ticket composer","1. Create two tickets in the stage, one small and one large; note each quote
+2. Change the stage's price and create a third","* Both quotes and holds are the stage's price; the composer offers no difficulty or tier
+* The new price applies to the third ticket; money already held keeps its amount
+Ref: PJ-07 (#769)","","","",""
 "PROJ-12","Projects & Ticketing","Overview & lane activity marks","Built","Project participant","/projects/:slug, /api/projects/nav-seen","1. Create activity in a stage
 2. Open the Overview; visit the stage","* Lane shows an activity mark that clears once seen
 Ref: PJ-05","","","",""
-"PROJ-13","Projects & Ticketing","Create / edit a ticket","Built","Project owner","Board, /api/projects/board/ticket","1. Create a ticket with stages, per-stage intensity and dates
+"PROJ-13","Projects & Ticketing","Create / edit a ticket","Built","Project owner","Board, /api/projects/board/ticket","1. Create a ticket with stages, per-stage dates
 2. Edit it","* Each hold is at its stage's own price (a ticket carries none)
 * Dates validated against the stage
 Ref: PJ-22 (#598)","","","",""
@@ -377,16 +376,15 @@ Ref: PJ-22 (#598)","","","",""
 * Client told the reason and the amount
 * Freelancer told 'Funded - you can start'
 Ref: PRODUCT_SPEC #165","","","",""
-"PROJ-15","Projects & Ticketing","Project Hard Cap","Built","Stage with max_concurrent_intensity = 2.0; seated freelancer","Stage Tasks Claim","1. Claim Standard tickets until the cap
-2. Hover the next Claim","* Third Standard claim disabled with check_ticket_capacity's own sentence, before the click
-* Server refuses even when forced
-Ref: PJ-11","","","",""
-"PROJ-16","Projects & Ticketing","Global Soft Cap & workload gauge","Built","Freelancer near their global cap (Dev Context Switcher 'workload' axis previews)","/projects header gauge; Claim","1. Read the gauge on /projects
-2. Hover Claim on a High ticket","* Gauge reads your own capacity only (get_my_workload_capacity)
-* Claim reads e.g. 'This ticket adds 2.0 - you'd be at 4.5 of 5'; disabled past the cap
-* Accepting a seat adds no W_i
-Ref: PJ-11 (#550)","","","",""
-"PROJ-17","Projects & Ticketing","Open Pull self-claim","Built","Seated freelancer; funded Ready ticket","Stage Tasks Claim, /api/projects/ticket/claim","1. Claim a funded Ready ticket","* Seat, Ready, held escrow and capacity all checked
+"PROJ-15","Projects & Ticketing","Overdue work pauses claims on its stage","Built","Freelancer holding a ticket on a shared stage, its due date backdated and nothing sent","Stage Tasks Claim, ticket view","1. Open the stage's board as the freelancer
+2. Open a Ready ticket on that stage; then one on another stage
+3. Submit the overdue work","* The overdue stage offers no Claim and says why; the server refuses a forced claim with the same reason
+* Other stages and projects stay claimable; a ticket the client pinned to them can still be accepted
+* Sending the work lifts the pause
+Ref: PJ-11 (#769)","","","",""
+"PROJ-16","Projects & Ticketing","No limit on work held","Built","Seated freelancer; many funded Ready tickets","Stage Tasks Claim","1. Claim ten tickets across two stages, none overdue","* Every claim succeeds; no cap, gauge or limit is shown anywhere
+Ref: PJ-11 (#769)","","","",""
+"PROJ-17","Projects & Ticketing","Open Pull self-claim","Built","Seated freelancer; funded Ready ticket","Stage Tasks Claim, /api/projects/ticket/claim","1. Claim a funded Ready ticket","* Seat, Ready, held escrow and overdue work all checked
 * A first paid claim asks for the IP Transfer Deed (LEGAL)
 Ref: PJ-12, PJ-24","","","",""
 "PROJ-18","Projects & Ticketing","Manual assignment: pin, accept, decline","Built","marisdelacroix; Helia Finance wallet project's Discovery stage (Manual; teardown ticket pinned to Maris)","Stage inspector Routing; Assign to...","1. As client pin a Ready ticket to a seat holder
@@ -443,19 +441,6 @@ Ref: PJ-31 (PM-GH1, #599)","","","",""
 * Escrow held at the claim refunded; a prepaid one re-armed (Ready, still funded)
 * Skipped if work is starting
 Ref: PJ-25 (PM-WP1, #516)","","","",""
-"PROJ-32","Projects & Ticketing","Workload Intensity Report (48h Hidden)","Built","Assignee of a claimed / in-progress ticket","Ticket menu > Report workload","1. File a report
-2. Try to resume work or change W_i yourself
-3. As any client reviewer raise the W_i","* Ticket Hidden 48h, work suspended; no money moves
-* Freelancer cannot resume or edit W_i while it is open
-* Raising W_i unhides it at the new W_i
-Ref: PJ-33 (PM-WP5a, #606)","","","",""
-"PROJ-33","Projects & Ticketing","Workload report lapse penalty","Built","Report left unanswered 48h (backdate)","Expiry sweep (15 min)","1. Let the window lapse","* Both parties penalised (Reliability inputs)
-* Ticket unhidden at the original W_i
-* Client could still approve, Fair Exit or remove meanwhile
-Ref: PJ-33 (#519)","","","",""
-"PROJ-34","Projects & Ticketing","Workload report: 'keep' answer & moderator verdict","Not Built / Planned","Client answering a report","Ticket view","1. Look for a 'keep W_i' answer","* Spec: a keep penalises nobody and refers the report to a moderator
-* Not built (EX4, #552); today an unanswered report lapses
-Ref: PRODUCT_SPEC Workload 4","","","",""
 "PROJ-35","Projects & Ticketing","Immutability: project type frozen","Built","Project whose first freelancer is onboarded","/details structure controls","1. Onboard a freelancer anywhere
 2. Try to change the delivery format or staged vs flat","* Type frozen project-wide after the first onboarding, with the reason shown
 * Scope, checklist and skills stay editable
@@ -488,6 +473,12 @@ Ref: PJ-41 (#479, #602)","","","",""
 2. Settle; archive","* Refused while escrow is held or reserved (PF409), with Cancel offered
 * Archives once settled; nothing hard-deleted
 Ref: PJ-42 (#479)","","","",""
+"DISC-17","Discovery & Search","Needed within a date","Built","Any; two sellers of the same service, one with a long queue","/explore?q=&delivery=2","1. Search for a service; open Filters and set Needed within to 2 days
+2. Compare the order and the cards with the same search at Any time
+3. Sort by Price","* No seller disappears; those likely to be late move down and their card says 'Likely <date>, N days after your date'
+* At Any time nothing about how busy a seller is shows or changes the order
+* Price, Top rated and Newest keep their own order; the late lines stay
+Ref: MK-67 (#769)","","","",""
 "HIRE-01","Hiring & Proposals","Apply to a seat (inbound application)","Built","Freelancer (e.g. marisdelacroix); a published opening","/view/:id?intent=apply, /api/projects/apply","1. Open an opening; Apply
 2. Pick stage(s); write the pitch; send","* Two-column dialog with stage pills
 * Lands in the client's Requests; client told in-app
@@ -521,7 +512,7 @@ Ref: PJ-16","","","",""
 2. Check their context panel and /projects","* Invitation shows in-app with the stage terms
 * No email unless project_invite_mail_enabled (off, pending counsel)
 Ref: PJ-17","","","",""
-"HIRE-10","Hiring & Proposals","Accept or decline an invitation","Built","Invitee (seed: renkoda from Theo; juno)","Context panel, /projects","1. Accept one invitation; decline another","* Accept seats them (adds no W_i)
+"HIRE-10","Hiring & Proposals","Accept or decline an invitation","Built","Invitee (seed: renkoda from Theo; juno)","Context panel, /projects","1. Accept one invitation; decline another","* Accept seats them
 * Decline closes it and starts the cooldown
 Ref: PJ-18","","","",""
 "HIRE-11","Hiring & Proposals","48-day decline cooldown","Built","Client whose invitation was just declined","Members > Invite","1. Re-invite the same freelancer to the same project","* Control locked, naming the exact date it reopens
@@ -867,11 +858,11 @@ Ref: MK-36 (#525)","","","",""
 * The builder refuses a follow-up with nothing above it
 * A priced guide quotes linearly
 Ref: MK-36 (SC13, #639)","","","",""
-"MKT-04","Digital Marketplace & Checkout","Pipeline service: fixed vs tiered intensity","Built","Seller; a client buying","/catalogue/:slug Offer, Pricing; /view","1. Sell one service Fixed and one Tiered with its own Low / High prices
-2. As the client add each to Projects; create tickets","* Fixed: the client reads intensity and price, cannot change them
-* Tiered: the client picks L/S/H at the seller's prices, else 0.75x / 1.5x
+"MKT-04","Digital Marketplace & Checkout","Pipeline service: one price a ticket per stage","Built","Seller; a client buying","/catalogue/:slug Offer, Pricing; /view","1. Price two stages differently and leave a third blank; set each stage's delivery time
+2. As the client read the page, add it to Projects and create tickets","* The blank stage sells at the baseline ticket; the card and page say 'From' the cheapest stage
+* Every ticket in a stage costs that stage's price, and the client cannot change it
 * Instantiated stages carry the listing's CREATE category
-Ref: MK-38 (SC2)","","","",""
+Ref: MK-38 (SC2, #769)","","","",""
 "MKT-05","Digital Marketplace & Checkout","Digital product with files & licence","Built","Seller (e.g. renkoda)","/catalogue/:slug Offer > AttachmentList","1. Attach library files and a licence; publish
 2. Replace a file after publishing","* The version is frozen at publish into the private originals bucket
 * Existing purchases keep the version they bought
@@ -938,7 +929,7 @@ Ref: MK-21","","","",""
 * A decline shows a plain error and charges nothing
 Ref: MK-22","","","",""
 "MKT-23","Digital Marketplace & Checkout","Express pay (Apple Pay, Google Pay, PayPal)","Built","Buyer on iOS Safari / Android Chrome; domains registered","/checkout/payment","1. Pay with each wallet","* A redirect wallet returns to its confirmation exactly once
-* Gap: needs 'deno task stripe:domains --apply' and live device runs
+* Gap: needs 'npm run stripe:domains -- --apply' and live device runs
 Ref: MK-23 (CK6)","","","",""
 "MKT-24","Digital Marketplace & Checkout","Digital non-refundable download checkbox","Built","Buyer with a product line","/checkout/payment","1. Press Pay with the box unticked
 2. Tick it; pay","* Notice + unticked box whenever a line delivers files; Pay blocked until ticked
@@ -1128,8 +1119,6 @@ Ref: PJ-40, PJ-41, PJ-42","","","",""
 2. Let the dispute open; run one won and one lost","* The payee's still-clearing money is frozen and recovered first
 * Ledgered in any event order; platform losses on /admin/ledger
 Ref: MW-19 (DB2, DB6) | gap: won / lost test run not recorded","","","",""
-"DISP-13","Disputes & Fair Exit","Contest a workload verdict","Not Built / Planned","Freelancer","Ticket view","1. Look for a contest on a workload outcome","* Not built (W8)
-Ref: PJ-46","","","",""
 "COMM-01","Messaging & Notifications","Stage room & Discussion chat","Built","Client + freelancer on a stage","/projects/:slug/discussion, [channelId]/chat","1. Send from A while B has the chat open
 2. Edit; delete for everyone","* Arrives in B's open chat by long-poll, no reload
 * Read marks update; edits and deletes reach readers live

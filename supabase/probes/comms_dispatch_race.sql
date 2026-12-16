@@ -6,7 +6,7 @@
 -- A's row must be the only one queued. The claim reads the comms.dispatch_webhook flag and the
 -- delivery in its own transaction, so both are COMMITTED here: the file refuses to start without
 -- `-v disposable=1`, and the flag is switched back off (and the row archived) whether the race passes
--- or fails. Run it only against a database about to be reset, as `deno task test:probes:fresh` does.
+-- or fails. Run it only against a database about to be reset, as `npm run test:probes:fresh` does.
 --   docker exec -i supabase_db_Projective psql -U supabase_admin -d postgres -X -q -v disposable=1 \
 --     < supabase/probes/comms_dispatch_race.sql
 -- `supabase_admin`: only a superuser may open a passwordless dblink session.

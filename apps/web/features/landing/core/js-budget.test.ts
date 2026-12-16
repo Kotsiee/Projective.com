@@ -1,5 +1,5 @@
 /**
- * js-budget.test — the manifest walk behind `deno task budget:landing`, over a fixture manifest:
+ * js-budget.test — the manifest walk behind `npm run budget:landing`, over a fixture manifest:
  * client-entry lookup, static closures counted once, lazy groups beyond the initial chunks, the
  * per-audience island filter, the budget groups of Decision #286 (A) (the baseline's pin, held
  * until main moves and re-pinned after each main merge as Decision #289 rules, the landing-owned

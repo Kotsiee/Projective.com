@@ -481,7 +481,7 @@ function resampleAxis(
 
 /**
  * Encode a bitmap as WebP at `quality` (0–100). Alpha is preserved. The codec reads the three
- * ImageData fields and nothing else, so a plain object stands in for the DOM type Deno lacks.
+ * ImageData fields and nothing else, so a plain object stands in for the DOM type Node lacks.
  */
 export async function encodeWebp(bitmap: Bitmap, quality: number): Promise<Uint8Array> {
 	const image = { data: bitmap.data, width: bitmap.width, height: bitmap.height } as unknown as ImageData;

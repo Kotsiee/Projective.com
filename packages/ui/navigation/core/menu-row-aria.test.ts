@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
  * tooltip's `aria-describedby` it would stop being a generic wrapper and become a child the menu may
  * not own (axe-core `aria-required-children`, critical). The row names its own reason instead, so the
  * menu's Tooltip leaves its anchor bare (`describes={false}`). Read from source: both files import
- * stylesheets, which `deno test` cannot load.
+ * stylesheets, which a unit test leaves out.
  */
 const TOOLTIP = new URL("../../feedback/islands/Tooltip.tsx", import.meta.url);
 const ROWS = new URL("../components/ActionMenuRows.tsx", import.meta.url);

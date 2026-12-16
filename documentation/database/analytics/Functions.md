@@ -27,7 +27,7 @@ analytics.fn_emit(
 The **single write path** into `analytics.events`. `authenticated` has no `INSERT` grant, so every
 event — from a trigger or from a backend service — arrives through here. `EXECUTE` is `service_role`
 only (Decision #477): the actor is pinned, but the subject and project are not, so a client could
-forge events into another subject's analytics. Its callers are the Standing, workload and billing
+forge events into another subject's analytics. Its callers are the Standing, routing and billing
 definers, which run it as their owner.
 
 Two properties make it safe to call from anywhere:

@@ -17,7 +17,7 @@
 -- `final_submission`); the one in progress has none (floor 0, `elapsed_under_25`, the stage clock pinned
 -- to this transaction).
 -- One transaction, ROLLED BACK.
--- Run after `deno task db:reset`:
+-- Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/fair_exit_settlement.sql
 \set ON_ERROR_STOP on
 \set QUIET on

@@ -12,9 +12,9 @@ Agency" logic.
 
 | Layer | Choice | Rationale |
 | :-- | :-- | :-- |
-| **Runtime** | **Deno 2.x** | Secure-by-default, native TypeScript support, and zero-config workspace management. |
+| **Runtime** | **Node.js 26 LTS** | Long-term security support, a permission model that scopes the server to its own files, native TypeScript support, and the widest hosting choice. |
 | **Framework** | **Hono + Preact, on our own page layer** | **Islands Architecture** ensures zero-JS by default for public pages with selective hydration for complex dashboards. |
-| **Language** | **TypeScript** | Strict typing is non-negotiable for our $W_i$ (Workload Intensity) math and financial ledger integrity. |
+| **Language** | **TypeScript** | Strict typing is non-negotiable for our delivery predictions and financial ledger integrity. |
 | **Database** | **Supabase (PostgreSQL)** | Relational integrity for Escrow/Wallets, combined with built-in **Row Level Security (RLS)** and Realtime. |
 | **Architecture** | **Modular Monolith** | Physical integration with logical isolation allows for shared types and simplified deployment. |
 | **API Strategy** | **Integrated Handlers** | Handlers inside the app's route files allow for "Thin Controllers" to call "Fat Services" with zero network latency. |
@@ -23,7 +23,7 @@ Agency" logic.
 ### Architectural Strategy: The Modular Monolith
 
 To avoid the complexity of microservices while maintaining clean boundaries, Projective utilizes
-**Deno Workspaces**.
+**npm workspaces**.
 
 - **App Layer (`/apps/web`):** Handles routing, UI Islands, and API Request/Response parsing.
 - **Logic Layer (`/packages/backend`):** Contains the "Source of Truth" for business logic
@@ -77,7 +77,6 @@ Consistency across the monorepo is maintained through a robust layer of custom h
 
 - **State Persistence:** `useLocalStorage` / `useSessionStorage` for persistent UI states.
 - **Intersection Logic:** `useIntersectionObserver` for infinite scroll and lazy-loading components.
-- **Financial Math:** `useWorkloadIntensity` for real-time $W_i$ calculations in the UI.
 - **Presence:** there is no real-time presence hook. `usePresence` (`@projective/ui/overlay`) is an
   overlay's mount-and-exit helper, not a collaboration signal (Decision #339 (k)). Messages reach an
   open page through the chat's long-poll (§Messaging 2.E, "Live messages"; Decision #339 ruling N2).
@@ -97,7 +96,7 @@ are encapsulated in specialized Islands:
 
 ## Directory & Project Structure
 
-Projective follows a Domain-Driven Design (DDD) approach within a Deno 2.x Workspace monorepo. This
+Projective follows a Domain-Driven Design (DDD) approach within an npm workspaces monorepo. This
 structure ensures that features are encapsulated, logic is shared efficiently via local packages,
 and the file-based routing remains thin and performant.
 
@@ -124,7 +123,7 @@ packages/[package]/
 ├── components/ islands/ styles/ hooks/ wrappers/ types/ core/   # (populate as needed)
 ├── [sub-package]/      # multi-export taxonomy — mirrors the same 7-folder shape internally
 │   ├── components/ styles/ types/ … + mod.ts
-├── deno.json           # package config + multi-export sub-paths
+├── package.json        # package config + multi-export sub-paths
 └── mod.ts              # entry barrel
 ```
 
@@ -154,7 +153,7 @@ its other code. The routes stay in `apps/web/routes/`. `SYSTEM_ARCHITECTURE.md` 
 
 ### 4. Path Alias Strategy
 
-To maintain the Strict Import Strategy, the deno.json at the root maps all workspaces. This
+To maintain the Strict Import Strategy, the tsconfig.json at the root maps all workspaces. This
 eliminates relative path nesting (e.g., ../../../) and ensures the UI and Backend packages are
 easily accessible.
 

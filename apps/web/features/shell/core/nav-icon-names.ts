@@ -1,7 +1,7 @@
 /**
  * nav-icon-names — the names of the shell's glyph set, apart from the glyphs themselves, so a pure
  * model (`nav-model`, `actions-model`) can name an icon without loading `@projective/ui/icons` and its
- * stylesheet — which `deno test` refuses.
+ * stylesheet — which a unit test leaves out.
  */
 
 // #region Names

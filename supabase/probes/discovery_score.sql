@@ -37,7 +37,7 @@ BEGIN
     SELECT t.id, t.owner_user_id INTO v_team, v_owner FROM org.teams t WHERE t.slug = 'northloop';
     SELECT t.id INTO v_atelier FROM org.teams t WHERE t.slug = 'ateliernova';
     IF v_ren IS NULL OR v_team IS NULL OR v_maris IS NULL OR v_atelier IS NULL THEN
-        RAISE EXCEPTION 'FAIL fixture: renkoda / northloop / marisdelacroix / ateliernova missing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixture: renkoda / northloop / marisdelacroix / ateliernova missing (npm run db:reset)';
     END IF;
     SELECT u.user_id INTO v_outsider
     FROM org.users_public u

@@ -69,7 +69,7 @@ BEGIN
        AND projects.is_protected_phase(c.project_id)
        AND comms.fn_message_room_freeze('comms.project_messages', c.id) IS NULL
      ORDER BY m.id LIMIT 1;
-    IF v_room IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected room with a sender (deno task db:reset)'; END IF;
+    IF v_room IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected room with a sender (npm run db:reset)'; END IF;
 
     SELECT d.thread_id, d.sender_user_id INTO v_thread, v_sender
       FROM comms.dm_messages d

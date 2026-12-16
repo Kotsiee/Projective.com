@@ -206,8 +206,12 @@ product, profile) end with `CardReveal` — one `--on-surface-variant` line of t
 on a **rail** card after `--ex-reveal-delay` (350ms) of hover, or at once on `:focus-within`, into
 the track's reserved `--ex-reveal-reserve` (held only by a track that has a shelf); a profile card
 omits it when the summary would repeat its headline; grids never reveal and card media never scales
-(#77(H) stands). "New" (created < 14 days, `isNew`) is inline middot meta (`NewFact`), "Available
-now" carries a three-cycle pulse dot, and "0 delivered" is omitted. A service card's classification row (the
+(#77(H) stands). "New" (created < 14 days, `isNew`) is inline middot meta (`NewFact`), and "0 delivered" is omitted. **Late for the client's date
+(Decision #769):** with a "Needed within" date set, a service or profile card whose seller would likely miss
+it gains one line, `.ex-card__late`, in the Meta register: "Likely 20 Dec, 3 days after your date". A seller who
+would be on time, and every card when no date is set, says nothing; the detail drawer states "Likely
+delivery" as a fact either way. The filter is the seven-stop slider in `filter-config.ts` (1, 2 and 3 days, 1 and
+2 weeks, 1 month, Any time), and it re-orders, never hides. A service card's classification row (the
 delivery model · the turnaround), a project card's skills and the results drawer's skills
 (`SkillPills`, each still a search link) are one inline `--text-secondary` line joined by
 `aria-hidden` middots — never tag boxes, uppercase labels or category glyphs (§B.11.2, Decision

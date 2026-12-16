@@ -33,9 +33,9 @@ export type SourceReader = (path: string) => string | null;
  */
 export type SpecifierResolver = (specifier: string, from: string) => string | null;
 
-/** The workspace's local import map: root aliases and member packages. */
+/** The workspace's path aliases: the root folder aliases and the member packages. */
 export interface WorkspaceMap {
-	/** Root import-map entries with a local target, without the leading `./` (`"@features/"` → `"apps/web/features/"`). */
+	/** The folder aliases, without the leading `./` (`"@features/"` → `"apps/web/features/"`). */
 	aliases: Readonly<Record<string, string>>;
 	/** Workspace packages: name, directory and `exports` map (sub-path → file, both without `./` on the file). */
 	packages: ReadonlyArray<WorkspacePackage>;
@@ -51,12 +51,16 @@ export interface WorkspacePackage {
 	exports: Readonly<Record<string, string>>;
 }
 
-/** The minimum of a `deno.json` this module reads. */
-export interface DenoJson {
+/** The minimum of a `package.json` this module reads. */
+export interface PackageJson {
 	name?: string;
 	exports?: string | Record<string, string>;
-	imports?: Record<string, string>;
-	workspace?: string[];
+	workspaces?: string[];
+}
+
+/** The minimum of the root `tsconfig.json` this module reads. */
+export interface TsConfigJson {
+	compilerOptions?: { paths?: Record<string, string[]> };
 }
 
 /** A static `import` statement: the module, and whether all of it or only some names are used. */
@@ -116,19 +120,19 @@ function isDevToolsPath(path: string): boolean {
 
 // #region Resolution
 /**
- * The {@link WorkspaceMap} of a Deno workspace: the root `deno.json`'s local aliases, and each
- * member's name and `exports`.
+ * The {@link WorkspaceMap} of the repository: the folder aliases of the root `tsconfig.json`'s
+ * `paths`, and each member's name and `exports`.
  *
- * @param root The root `deno.json`.
- * @param members Each workspace member's directory (as listed in `workspace`) and its `deno.json`.
+ * @param tsconfig The root `tsconfig.json`.
+ * @param members Each workspace member's directory (as listed in `workspaces`) and its `package.json`.
  */
 export function workspaceMapFrom(
-	root: DenoJson,
-	members: ReadonlyArray<{ dir: string; json: DenoJson }>,
+	tsconfig: TsConfigJson,
+	members: ReadonlyArray<{ dir: string; json: PackageJson }>,
 ): WorkspaceMap {
 	const aliases: Record<string, string> = {};
-	for (const [key, target] of Object.entries(root.imports ?? {})) {
-		if (target.startsWith("./")) aliases[key] = target.slice(2);
+	for (const [key, [target]] of Object.entries(tsconfig.compilerOptions?.paths ?? {})) {
+		if (key.endsWith("/*")) aliases[key.slice(0, -1)] = target.slice("./".length, -1);
 	}
 	const packages: WorkspacePackage[] = [];
 	for (const { dir, json } of members) {
@@ -142,7 +146,7 @@ export function workspaceMapFrom(
 }
 
 /**
- * A {@link SpecifierResolver} over a {@link WorkspaceMap}, with Deno import-map semantics: a
+ * A {@link SpecifierResolver} over a {@link WorkspaceMap}: a
  * relative specifier joins its importer's directory; an exact alias wins over a prefix alias, and
  * the longest prefix wins among those; a package name or `name/sub` maps through the package's
  * `exports`. Everything else resolves to `null`.

@@ -11,7 +11,7 @@ import { basisPoints, currency, minorUnits, minorUnitsNonNeg, timestamp, uuid } 
  * `documentation/database/finance/*` land together (root CLAUDE.md §1).
  *
  * **The three axes** (finance-model.md §1.1):
- * 1. EXECUTION capacity — never monetised; governed by the $W_i$ concurrency caps.
+ * 1. EXECUTION capacity — never monetised and never capped (Decision #769).
  * 2. DISTRIBUTION — proposals; a tiered *allowance* (see `entitlements.ts`), never sold à la carte.
  * 3. MARKETPLACE FOOTPRINT — live public projects, listings, entities owned, seats, promotion.
  *

@@ -10,7 +10,7 @@
 --     < supabase/probes/payout_lifecycle.sql
 --
 -- A check that does not hold raises `FAIL …` and aborts the run (non-zero exit under ON_ERROR_STOP).
--- A clean run prints only PASS notices. Fixtures come from the seed (deno task db:reset).
+-- A clean run prints only PASS notices. Fixtures come from the seed (npm run db:reset).
 -- =============================================================================================
 
 BEGIN;
@@ -93,7 +93,7 @@ BEGIN
      WHERE w.owner_type = 'freelancer' AND NOT org.fn_is_minor(w.owner_id)
      ORDER BY w.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL fixtures: no adult freelancer wallet (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no adult freelancer wallet (run npm run db:reset)';
     END IF;
 
     PERFORM pg_catalog.set_config('probe.wallet', r.wallet::text, true);
@@ -311,7 +311,7 @@ BEGIN
        AND t.slug IS NOT NULL
      ORDER BY t.id, w.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL fixtures: no team with a wallet and two members besides its owner (run deno task db:reset)';
+        RAISE EXCEPTION 'FAIL fixtures: no team with a wallet and two members besides its owner (run npm run db:reset)';
     END IF;
     SELECT m.user_id INTO STRICT v_withdrawer FROM org.team_members m
      WHERE m.team_id = r.team AND m.status = 'active' AND m.user_id <> r.owner ORDER BY m.user_id LIMIT 1;

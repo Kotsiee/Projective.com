@@ -6,7 +6,7 @@
  * Both islands live in this package's `islands/` folder, which the app's Vite config registers, so a
  * SERVER component may render them directly and they hydrate. Each imports the editorial aggregate
  * stylesheet, which carries the whole family's CSS into any page that mounts one. Everything here
- * imports a stylesheet (through `Drawer` or `Icon`), so it does not load under `deno test`; the
+ * imports a stylesheet (through `Drawer` or `Icon`), so it does not load in a unit test; the
  * stylesheet-free half is `@projective/ui/display/editorial`.
  */
 export { default as TableOfContents } from "./islands/TableOfContents.island.tsx";

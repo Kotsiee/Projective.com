@@ -69,9 +69,35 @@ CREATE INDEX IF NOT EXISTS idx_quote_events_offer
     WHERE quote_offer_id IS NOT NULL;
 -- #endregion
 
--- #region marketplace.promoted_placements — a listing's paid history (catalogue.fn_listing_engagements)
+-- #region marketplace.promoted_placements and what it delivered (Decision #770)
+-- A listing's flights (catalogue.fn_listing_engagements, the seller's panel), the flights still running, which
+-- the board, admission and the jobs walk, and the paid ones not settled yet.
 CREATE INDEX IF NOT EXISTS idx_promoted_placements_entity
     ON marketplace.promoted_placements (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_promoted_placements_open
+    ON marketplace.promoted_placements (niche, queued_at)
+    WHERE cancelled_at IS NULL AND delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_promoted_placements_unsettled
+    ON marketplace.promoted_placements (pot_id)
+    WHERE pot_id IS NOT NULL AND settled_at IS NULL;
+-- One shown card is one view, one click and one hide for each visitor, however often it is sent.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_promotion_events_once
+    ON marketplace.promotion_events (placement_id, kind, nonce, (COALESCE(viewer_user_id::text, session_id)));
+-- A flight's events over time (the seller's panel, the click-rate scan, the rollup), the last days across
+-- every flight, and one person's: their caps, their attributed click and their counted clicks.
+CREATE INDEX IF NOT EXISTS idx_promotion_events_placement
+    ON marketplace.promotion_events (placement_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_promotion_events_recent
+    ON marketplace.promotion_events (occurred_at);
+CREATE INDEX IF NOT EXISTS idx_promotion_events_viewer
+    ON marketplace.promotion_events (viewer_user_id, kind, occurred_at)
+    WHERE viewer_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_promotion_events_uncharged
+    ON marketplace.promotion_events (placement_id, occurred_at)
+    WHERE charge_cents > 0 AND charge_id IS NULL AND reversed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_promotion_events_charge
+    ON marketplace.promotion_events (charge_id) WHERE charge_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_promotion_mutes_until ON marketplace.promotion_mutes (muted_until);
 -- #endregion
 
 -- #region catalogue.entitlements — a holder's purchases, newest first (Decision #488)

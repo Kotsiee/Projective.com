@@ -17,7 +17,7 @@ import type { BusinessMoneyBand } from "./overview-model.ts";
  * `finance` tiles reach every member, so they are drawn only beside the payout block; a business's
  * only where `businessMoney` answered (`canOpenFinance`, BD18). Nothing here formats money: a figure
  * is minor units in its own currency, drawn by `MoneyView` pinned to that currency. CSS-free and
- * DOM-free, so `deno test` loads it directly.
+ * DOM-free, so a unit test loads it directly.
  */
 
 // #region Telemetry deck
@@ -27,7 +27,7 @@ export interface DeckMoney {
 	currency: string;
 }
 
-/** A tile's headline: money, or a figure already in words ("6.5", "Trusted"). */
+/** A tile's headline: money, or a figure already in words ("6", "Trusted"). */
 export type DeckFigure =
 	| { type: "money"; money: DeckMoney }
 	| { type: "text"; text: string };
@@ -37,16 +37,6 @@ export interface DeckFact {
 	key: string;
 	text: string;
 	money: DeckMoney | null;
-}
-
-/** The workload gauge — a ring whose sweep is never its only channel. */
-export interface DeckGauge {
-	/** Σ W_i over Σ cap, 0–100, clamped for the ring. */
-	percent: number;
-	/** The load has reached the combined cap. */
-	full: boolean;
-	/** The ring's accessible name, stating both figures. */
-	label: string;
 }
 
 /** The earned Standing rung on the five-rung ladder. */
@@ -61,21 +51,14 @@ export interface DeckTile {
 	label: string;
 	/** `null` when the tile states a fact rather than a figure (an empty wallet). */
 	figure: DeckFigure | null;
-	/** The words on the figure's line ("available", "of 20 combined cap"). */
+	/** The words on the figure's line ("available", "in hand"). */
 	unit: string | null;
 	facts: DeckFact[];
-	gauge: DeckGauge | null;
 	rung: DeckRung | null;
 }
 
 /** The rungs of `org.standing_levels` (documentation/database/org/Tables.md). */
 export const STANDING_RUNGS = 5;
-
-/** A W_i figure: up to one decimal, a whole number without its `.0`. */
-export function formatWi(value: number): string {
-	const rounded = Math.round(Math.max(0, value) * 10) / 10;
-	return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-}
 
 /** `n thing` / `n things`. */
 export function plural(n: number, one: string, many = `${one}s`): string {
@@ -140,7 +123,6 @@ function vaultTile(detail: WorkspaceDetail): DeckTile | null {
 				currency: payout.currency,
 			}),
 		],
-		gauge: null,
 		rung: null,
 	};
 }
@@ -159,7 +141,6 @@ function walletTiles(money: BusinessMoneyBand | null): DeckTile[] {
 			figure: null,
 			unit: null,
 			facts: [fact("empty", "Nothing in the wallet yet")],
-			gauge: null,
 			rung: null,
 		}];
 	}
@@ -178,40 +159,29 @@ function walletTiles(money: BusinessMoneyBand | null): DeckTile[] {
 			fact("awaiting", "Awaiting approval", own(tile.awaitingApproval)),
 			fact("spent", "Spent (30d)", own(tile.spent30d)),
 		],
-		gauge: null,
 		rung: null,
 	}));
 }
 
 /**
- * A team's workload: the active members' summed W_i against the sum of their own caps. W_i is capped
- * PER PERSON (PRODUCT_SPEC §Resource Allocation → Concurrency Limits), so the denominator is a
- * combined cap, never a team cap, and the members at their own cap are counted beside it.
+ * The tickets a team's active members have in hand on any project, added up, with the engagements and
+ * projects beside them. A count of real work and never a share of anything: nobody's work is capped
+ * (Decision #769).
  */
-function workloadTile(detail: WorkspaceDetail): DeckTile | null {
+function ticketsTile(detail: WorkspaceDetail): DeckTile | null {
 	if (detail.kind !== "team") return null;
 	const active = detail.members.filter((m) => m.state === "active");
 	if (active.length === 0) return null;
-	const load = active.reduce((sum, m) => sum + m.wi, 0);
-	const cap = active.reduce((sum, m) => sum + m.wiCap, 0);
-	const ratio = cap > 0 ? load / cap : 0;
-	const atCap = active.filter((m) => m.wi >= m.wiCap).length;
 	const projects = new Set(detail.engagements.map((e) => e.projectSlug)).size;
 	return {
-		key: "workload",
-		label: "Workload",
-		figure: { type: "text", text: formatWi(load) },
-		unit: `of ${formatWi(cap)} combined cap`,
+		key: "tickets",
+		label: "Tickets",
+		figure: { type: "text", text: String(active.reduce((sum, m) => sum + m.tickets, 0)) },
+		unit: "in hand",
 		facts: [
 			fact("engagements", plural(detail.engagements.length, "live engagement")),
 			projects > 0 ? fact("projects", plural(projects, "project")) : null,
-			atCap > 0 ? fact("at-cap", `${plural(atCap, "member")} at their cap`) : null,
 		].filter((f): f is DeckFact => f !== null),
-		gauge: {
-			percent: Math.min(100, Math.round(ratio * 100)),
-			full: cap > 0 && load >= cap,
-			label: `Workload: ${formatWi(load)} of ${formatWi(cap)} Wi combined cap`,
-		},
 		rung: null,
 	};
 }
@@ -231,7 +201,6 @@ function standingTile(detail: WorkspaceDetail): DeckTile | null {
 		facts: allowance && allowance.standingBonus > 0
 			? [fact("bonus", `+${allowance.standingBonus} proposals a week`)]
 			: [],
-		gauge: null,
 		rung: allowance ? { level: allowance.standingLevel, of: STANDING_RUNGS } : null,
 	};
 }
@@ -247,7 +216,6 @@ function allowanceTile(detail: WorkspaceDetail): DeckTile | null {
 		figure: { type: "text", text: String(allowance.weeklyRemaining) },
 		unit: `of ${allowance.weeklyGranted} left this week`,
 		facts: resets ? [fact("resets", `Resets ${resets}`)] : [],
-		gauge: null,
 		rung: null,
 	};
 }
@@ -263,7 +231,6 @@ function projectsTile(detail: WorkspaceDetail): DeckTile | null {
 		figure: { type: "text", text: String(live) },
 		unit: "in delivery",
 		facts: out > 0 ? [fact("proposals", `${plural(out, "proposal")} out`)] : [],
-		gauge: null,
 		rung: null,
 	};
 }
@@ -291,13 +258,12 @@ function membersTile(detail: WorkspaceDetail): DeckTile {
 		figure: { type: "text", text: String(active) },
 		unit: "active",
 		facts,
-		gauge: null,
 		rung: null,
 	};
 }
 
 /**
- * The deck, money first. A team: Vault (payout block only) · Workload · Standing (once the ladder
+ * The deck, money first. A team: Vault (payout block only) · Tickets · Standing (once the ladder
  * applies) · Proposals (allowance only) · Members. A business: one Wallet tile per currency (Finance
  * viewers only) · Projects · Members. A tile whose source the read did not carry is absent.
  */
@@ -308,7 +274,7 @@ export function telemetryDeck(
 	const tiles: (DeckTile | null)[] = detail.kind === "team"
 		? [
 			vaultTile(detail),
-			workloadTile(detail),
+			ticketsTile(detail),
 			standingTile(detail),
 			allowanceTile(detail),
 			membersTile(detail),

@@ -43,16 +43,13 @@ export type EntityMedia = z.infer<typeof EntityMediaSchema>;
 // #region Pricing
 /**
  * The resolved price block shown in the sidebar action panel. `mode` drives the presentation:
- * `fixed` → `$X`; `pipeline` → `$Min – $Max / ticket`; `session` → `$X / session`. `display` is the
+ * `fixed` → `$X`; `pipeline` → `$X / ticket`; `session` → `$X / session`. `display` is the
  * fully-formatted primary string; `caption` is an optional secondary line (e.g. the range basis).
  */
 export const EntityPricingSchema = z.object({
 	mode: z.enum(["fixed", "pipeline", "session", "quote"]),
 	display: z.string(),
 	caption: z.string().optional(),
-	/** Numeric bounds (for a pipeline range) — presentation already formatted into `display`. */
-	min: z.number().optional(),
-	max: z.number().optional(),
 });
 export type EntityPricing = z.infer<typeof EntityPricingSchema>;
 // #endregion
@@ -274,7 +271,7 @@ export const ProjectStageSchema = z.object({
 	 * pipeline that omits them simply doesn't render the block.
 	 */
 	deliverables: z.array(z.string()).optional(),
-	/** Estimated turnaround for this stage (`~1 week`), shown as a stage fact. */
+	/** The stage's stated delivery time (`5 days`), shown as a stage fact. */
 	turnaround: z.string().optional(),
 	/** A human dependency note (`After Discovery`) — the preceding stage this one follows. */
 	dependency: z.string().optional(),

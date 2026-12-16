@@ -58,7 +58,7 @@ export function SubmissionsBlock(
 // #endregion
 
 // #region Claimable tasks
-/** Ready tickets open for a claim on the viewer's stages, each within their workload cap. */
+/** Ready tickets open for a claim on the viewer's stages, each with what it pays. */
 export function ClaimableBlock(
 	{ claimable }: { claimable: readonly WorkspaceClaimable[] },
 ): JSX.Element {
@@ -77,7 +77,7 @@ export function ClaimableBlock(
 									<span class="pjd-row__body">
 										<span class="pjd-row__title">{c.title}</span>
 										<MetaFacts
-											items={[c.stageName, c.loadLabel, c.dueLabel].filter(
+											items={[c.stageName, c.priceLabel, c.dueLabel].filter(
 												(fact): fact is string => !!fact,
 											)}
 										/>

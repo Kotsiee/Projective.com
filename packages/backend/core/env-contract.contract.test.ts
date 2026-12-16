@@ -67,7 +67,7 @@ interface EnvTsReads {
 	dynamic: { fn: string; line: number }[];
 	/** Lines whose `firstEnv` use this scan cannot read (a multi-line call, a passed reference). */
 	unparsed: number[];
-	/** Lines outside `firstEnv` and {@link ENV_FILE_LOADERS} that touch `Deno.env` or `process.env`. */
+	/** Lines outside `firstEnv` and {@link ENV_FILE_LOADERS} that touch `process.env`. */
 	strayReads: number[];
 	/** The {@link ENV_FILE_LOADERS} functions that touch the environment. */
 	loaders: Set<string>;
@@ -94,7 +94,7 @@ function envTsReads(source: string): EnvTsReads {
 		loaders: new Set(),
 	};
 	code.forEach((line, i) => {
-		if (/\bDeno\s*\.\s*env\b|\bprocess\s*\.\s*env\b/.test(line)) {
+		if (/\bprocess\s*\.\s*env\b/.test(line)) {
 			const fn = enclosingFunction(code, i);
 			if (fn in ENV_FILE_LOADERS) reads.loaders.add(fn);
 			else if (fn !== "firstEnv") reads.strayReads.push(i + 1);
@@ -160,9 +160,8 @@ function cliReferences(toml: string): Set<string> {
 // #endregion
 
 // #region Runtime reads
-/** An environment read: `Deno.env`, `process.env`, or Vite's `import.meta.env` past its `DEV`. */
-const ENV_READ =
-	/\bDeno\s*\.\s*env\b|\bprocess\s*\.\s*env\b|\bimport\s*\.\s*meta\s*\.\s*env\b(?!\s*\.\s*DEV\b)/;
+/** An environment read: `process.env`, or Vite's `import.meta.env` past its `DEV`. */
+const ENV_READ = /\bprocess\s*\.\s*env\b|\bimport\s*\.\s*meta\s*\.\s*env\b(?!\s*\.\s*DEV\b)/;
 
 /** `import { env } from "node:process"`, which reads the environment without naming `process.env`. */
 const ENV_IMPORT = /import\s*\{[^}]*\benv\b[^}]*\}\s*from\s*["'](?:node:)?process["']/;

@@ -5,7 +5,6 @@ import { FILE_FRAME_TRIGGER, fileFrameSeed } from "./file-frame.ts";
 import {
 	addressingFrame,
 	boardHasBoard,
-	multiplierLabel,
 	openTicketFile,
 	panelFor,
 	pushTicketPicker,
@@ -222,11 +221,6 @@ test("the client's ticket cost carries each stage's service fee; the freelancer'
 	assertEquals(ticketMoney({ ...card, budgetCents: null }, true).totalLabel, null);
 });
 
-test("the price multiplier prints as arithmetic, two places where it needs them", () => {
-	assertEquals(multiplierLabel(0.75), "×0.75");
-	assertEquals(multiplierLabel(1.5), "×1.5");
-	assertEquals(multiplierLabel(1), "×1");
-});
 // #endregion
 
 // #region The review marker and the board (PM-WP8)

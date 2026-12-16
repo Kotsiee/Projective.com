@@ -19,7 +19,7 @@ import process from "node:process";
  *  - **Unreachable.** The gate is on, the caller is signed in, and every request to Supabase fails
  *    the way a stopped database fails: `503`.
  *
- * `serverEnv()` reads `Deno.env` on every call, so setting it around each case is enough. The
+ * `serverEnv()` reads the environment on every call, so setting it around each case is enough. The
  * database is a `globalThis.fetch` that rejects, so no case needs a network.
  */
 
@@ -204,8 +204,6 @@ const WRITES = new Set([
 	"assignTicket",
 	"declineTicketPin",
 	"deleteTicket",
-	"fileWorkloadReport",
-	"answerWorkloadReport",
 	"proposeDueDate",
 	"answerDueDate",
 	"sendMessage",
@@ -413,22 +411,6 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 		ProjectBackendService.declineTicketPin({ projectId: c.slug, ticketId: "t-1" }, a),
 	deleteTicket: (c, a) =>
 		ProjectBackendService.deleteTicket({ projectId: c.slug, ticketId: "t-1" }, a),
-	fileWorkloadReport: (c, a) =>
-		ProjectBackendService.fileWorkloadReport(
-			{ action: "file", projectId: c.slug, ticketId: "t-1", reason: "Too low" },
-			a,
-		),
-	answerWorkloadReport: (c, a) =>
-		ProjectBackendService.answerWorkloadReport(
-			{
-				action: "answer",
-				projectId: c.slug,
-				ticketId: "t-1",
-				reportId: "00000000-0000-4000-8000-000000000001",
-				newIntensity: 2,
-			},
-			a,
-		),
 	proposeDueDate: (c, a) =>
 		ProjectBackendService.proposeDueDate(
 			{ action: "propose", projectId: c.slug, ticketId: "t-1", stageId: null, date: "2030-06-20" },

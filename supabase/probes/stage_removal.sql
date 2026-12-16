@@ -23,7 +23,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/stage_removal.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -102,7 +102,7 @@ BEGIN
         RAISE NOTICE 'fixture project=% owner=% funded=% stranger=%', c.project, c.owner, c.funded, v_stranger;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'PROBE FAIL: no fixture: need an active staged client project with escrow on a stage (deno task db:reset)';
+    RAISE EXCEPTION 'PROBE FAIL: no fixture: need an active staged client project with escrow on a stage (npm run db:reset)';
 END $$;
 
 -- Three new stages as the owner: P (pristine, with a staffing role), W (waits for P), T (gets a ticket).

@@ -2,7 +2,7 @@
  * scheduling fixtures — shared deterministic core. Like the sibling read fixtures (projects/board,
  * messages) every value derives from a small unsigned hash + a FIXED reference clock (no `Date.now()`,
  * no RNG), so SSR == the island refetch and a resume replays byte-identically. Zoned-time helpers place
- * recurring slots at a real LOCAL wall time in a schedule's timezone (`Intl`, available on Deno), so a
+ * recurring slots at a real LOCAL wall time in a schedule's timezone (`Intl`), so a
  * "Tue 2pm" session lands inside "Tue 9–17" working hours regardless of the server's own zone.
  */
 

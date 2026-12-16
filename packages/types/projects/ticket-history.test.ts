@@ -18,7 +18,6 @@ interface TruthRow {
 	claimed: boolean;
 	escrow: boolean;
 	submission: boolean;
-	report: boolean;
 	movedTo: TicketStatus | null;
 	commerce: boolean;
 	hasHistory: boolean;
@@ -26,7 +25,7 @@ interface TruthRow {
 
 // #region Reading the probe's table
 const ROW_RE =
-	/^\s*\('(\w+)', (true|false), (true|false), (true|false), (true|false), (NULL|'\w+'), (true|false), (true|false)\)[,;]\s*$/;
+	/^\s*\('(\w+)', (true|false), (true|false), (true|false), (NULL|'\w+'), (true|false), (true|false)\)[,;]\s*$/;
 
 function truthTable(sql: string): TruthRow[] {
 	const start = sql.indexOf("INSERT INTO history_truth VALUES");
@@ -41,10 +40,9 @@ function truthTable(sql: string): TruthRow[] {
 			claimed: flag(m[2]),
 			escrow: flag(m[3]),
 			submission: flag(m[4]),
-			report: flag(m[5]),
-			movedTo: m[6] === "NULL" ? null : TicketStatus.parse(m[6].slice(1, -1)),
-			commerce: flag(m[7]),
-			hasHistory: flag(m[8]),
+			movedTo: m[5] === "NULL" ? null : TicketStatus.parse(m[5].slice(1, -1)),
+			commerce: flag(m[6]),
+			hasHistory: flag(m[7]),
 		});
 	}
 	return rows;
@@ -59,7 +57,6 @@ test("ticketHasHistory answers every row of the SQL rule's truth table", async (
 			claimed: row.claimed,
 			escrow: row.escrow,
 			submission: row.submission,
-			report: row.report,
 			enteredStatuses: row.movedTo === null ? [] : [row.movedTo],
 			commerce: row.commerce,
 		});
@@ -88,7 +85,6 @@ test("cardHistoryFacts: what a board card carries counts as history the SQL rule
 		payments: [],
 		submissions: [],
 		status: "backlog" as const,
-		frozen: false,
 		funding: null,
 	};
 	assertEquals(ticketHasHistory(cardHistoryFacts(pristine)), false);
@@ -99,5 +95,4 @@ test("cardHistoryFacts: what a board card carries counts as history the SQL rule
 	assertEquals(ticketHasHistory(cardHistoryFacts({ ...pristine, escrowHeld: true })), true);
 	assertEquals(ticketHasHistory(cardHistoryFacts({ ...pristine, paymentScope: "full" })), true);
 	assertEquals(ticketHasHistory(cardHistoryFacts({ ...pristine, status: "completed" })), true);
-	assertEquals(ticketHasHistory(cardHistoryFacts({ ...pristine, frozen: true })), true);
 });

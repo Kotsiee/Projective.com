@@ -26,7 +26,7 @@
 --      rates and money in its own wallet, neither prices nor converts, and nothing moves.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
---   deno task test:probes wallet_conversion
+--   npm run test:probes wallet_conversion
 --
 -- Fixture: a seeded adult person, a GBP wallet credited inside the transaction, fresh GBP-based rates for
 -- EUR, USD and JPY (CHF keeps its stale seed row), and a 16-year-old provisioned inside the transaction

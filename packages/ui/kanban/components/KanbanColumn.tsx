@@ -133,7 +133,7 @@ export function KanbanColumn<C>(props: KanbanColumnProps<C>): JSX.Element {
 				: null}
 
 			<div
-				// deno-lint-ignore no-explicit-any
+				// oxlint-disable-next-line typescript/no-explicit-any
 				ref={body.setNodeRef as any}
 				class="ui-kanban__col-body"
 				role="list"

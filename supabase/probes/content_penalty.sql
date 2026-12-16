@@ -50,7 +50,7 @@ BEGIN
          ORDER BY u.user_id LIMIT 2
     ) q;
     IF v_f IS NULL OR v_p IS NULL OR coalesce(array_length(v_people, 1), 0) < 2 THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a freelancer, a non-freelancer and two more people (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a freelancer, a non-freelancer and two more people (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_people[2]) ON CONFLICT (user_id) DO NOTHING;
     PERFORM set_config('probe.f', v_f::text, true);

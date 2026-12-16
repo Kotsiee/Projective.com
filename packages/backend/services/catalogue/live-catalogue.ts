@@ -97,7 +97,7 @@ export interface CatalogueProductRow extends OfferProductColumns {
 /** The columns a {@link CatalogueListingRow} is read with: the row schema's keys, so the two cannot drift. */
 export const LISTING_COLUMNS = LISTING_ROW_COLUMNS;
 const BLUEPRINT_COLUMNS =
-	"id, slug, rating_average, rating_count, delivery_model, intake_fields, stage_template, allow_tiered_intensity, team_roles, deliverables, turnaround_days, session_minutes, session_count, session_plan, session_rolling, pricing_unit, meeting_provider, max_seats_per_cohort, allow_continuous_enrollment, availability_preset_id";
+	"id, slug, rating_average, rating_count, delivery_model, intake_fields, stage_template, team_roles, deliverables, turnaround_days, session_minutes, session_count, session_plan, session_rolling, pricing_unit, meeting_provider, max_seats_per_cohort, allow_continuous_enrollment, availability_preset_id";
 const PRODUCT_COLUMNS =
 	"id, slug, rating_average, rating_count, span, format, licence, attribution_required, file_manifest";
 
@@ -283,7 +283,6 @@ export function projectDetail(input: DetailInputs): ListingDetail {
 			serviceType,
 			pricing,
 			currency: l.currency,
-			tieredIntensity: offer.archetype === "pipeline" && offer.allowTieredIntensity,
 			perHour: (offer.archetype === "session" || offer.archetype === "cohort") &&
 				offer.pricingUnit === "per_hour",
 		}),
@@ -319,7 +318,6 @@ export function projectDetail(input: DetailInputs): ListingDetail {
 
 const EMPTY_BLUEPRINT: OfferBlueprintColumns = {
 	stage_template: [],
-	allow_tiered_intensity: false,
 	team_roles: [],
 	deliverables: [],
 	turnaround_days: null,
@@ -403,9 +401,7 @@ async function withChildren(db: SupabaseClient, listings: CatalogueListingRow[])
 	const bpIds = listings.flatMap((l) => l.service_blueprint_id ? [l.service_blueprint_id] : []);
 	const prodIds = listings.flatMap((l) => l.product_id ? [l.product_id] : []);
 	const ids = listings.map((l) => l.id);
-	const subjectIds = [...bpIds, ...prodIds];
-	const now = new Date().toISOString();
-	const [bps, prods, media, live] = await Promise.all([
+	const [bps, prods, media] = await Promise.all([
 		bpIds.length
 			? db.schema("marketplace").from("service_blueprints").select(BLUEPRINT_COLUMNS).in(
 				"id",
@@ -421,25 +417,12 @@ async function withChildren(db: SupabaseClient, listings: CatalogueListingRow[])
 				ids,
 			)
 			: Promise.resolve({ data: [], error: null }),
-		subjectIds.length
-			? db.schema("marketplace").from("promoted_placements").select("entity_id")
-				.in("entity_id", subjectIds).is("cancelled_at", null).lte("starts_at", now).gt(
-					"ends_at",
-					now,
-				)
-			: Promise.resolve({ data: [], error: null }),
 	]);
 	if (bps.error) {
 		throw new Error(`marketplace.service_blueprints read failed: ${bps.error.message}`);
 	}
 	if (prods.error) throw new Error(`catalogue.products read failed: ${prods.error.message}`);
 	if (media.error) throw new Error(`catalogue.listing_media read failed: ${media.error.message}`);
-	if (live.error) {
-		throw new Error(`marketplace.promoted_placements read failed: ${live.error.message}`);
-	}
-	const promotedSubjects = new Set(
-		((live.data ?? []) as Array<{ entity_id: string }>).map((p) => p.entity_id),
-	);
 
 	const blueprints = new Map(((bps.data ?? []) as CatalogueBlueprintRow[]).map((b) => [b.id, b]));
 	const mediaRows = (media.data ?? []) as ListingMediaRow[];
@@ -448,10 +431,7 @@ async function withChildren(db: SupabaseClient, listings: CatalogueListingRow[])
 		bindingsFor(db, [...blueprints.values()]),
 	]);
 	return {
-		listings: listings.map((l) => ({
-			...l,
-			promoted: promotedSubjects.has(l.service_blueprint_id ?? l.product_id ?? ""),
-		})),
+		listings,
 		blueprints,
 		products: new Map(((prods.data ?? []) as CatalogueProductRow[]).map((p) => [p.id, p])),
 		media: mediaRowsByListing(mediaRows),
@@ -630,7 +610,7 @@ async function converter(
 
 // #region List
 function priceValue(s: ListingSummary): number {
-	return s.price.min ?? (Number(String(s.price.display).replace(/[^0-9.]/g, "")) || 0);
+	return Number(String(s.price.display).replace(/[^0-9.]/g, "")) || 0;
 }
 
 function ascCompare(

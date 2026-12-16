@@ -1,9 +1,9 @@
 /**
- * home-render.testing — renders the `/home` interface for `deno test`, which refuses CSS modules.
+ * home-render.testing — renders the `/home` interface for a unit test, which leaves out stylesheets.
  *
  * Every `@projective/ui` barrel imports a stylesheet, so the Home components cannot be imported as
- * they are. Each one is loaded from its own source instead (`sourceModule`, a `data:` URL under
- * Deno; the `WorkRoster.test.tsx` technique, applied recursively): its own CSS imports dropped, its
+ * they are. Each one is loaded from its own source instead (`sourceModule`; the
+ * `WorkRoster.test.tsx` technique, applied recursively): its own CSS imports dropped, its
  * relative imports and any other feature's `.tsx` (`@features/…`) loaded the same way, and each
  * `@projective/ui` specifier swapped for a module that renders the primitive's markup without its
  * stylesheet.
@@ -49,7 +49,7 @@ export { MetaLineMarkup as MetaLine } from "${META_LINE}";
 export { MoneyView } from "${MONEY_VIEW}";
 export function VerificationStampBadge({ stamp }) { return stamp === "none" ? null : h("i", { class: "ui-stamp", "data-stamp": stamp }); }
 export function StatTileRow({ label, children, class: cls }) { return h("dl", { class: "ui-stat-row " + (cls || ""), "aria-label": label }, children); }
-export function StatTile({ label, value, caption }) { return h("div", { class: "ui-stat-tile" }, [h("dt", null, label), h("dd", null, value), caption ? h("dd", { class: "ui-stat-tile__caption" }, caption) : null]); }
+export function StatTile({ label, value, caption, control }) { return h("div", { class: "ui-stat-tile" }, [h("dt", null, label), h("dd", null, [value, control]), caption ? h("dd", { class: "ui-stat-tile__caption" }, caption) : null]); }
 export function AreaChart({ caption }) { return h("figure", { class: "ui-chart", "data-chart": "area" }, h("figcaption", null, caption)); }
 export function CashFlowChart({ title, points, totals, periods = [], period, emptyText }) {
 	const quiet = points.every((p) => p.inMinor === 0 && p.outMinor === 0);
@@ -74,6 +74,7 @@ export function kindFallbackImage() { return undefined; }`,
 	),
 	"@projective/ui/feedback": await stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
+export function ProgressRing(props) { return h("span", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress-ring" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
 export function Skeleton({ shape = "rect", class: cls }) { return h("span", { class: "ui-skeleton ui-skeleton--" + shape + " " + (cls || ""), "aria-hidden": "true" }); }
 export function SkeletonRegion({ class: cls, children }) { return h("div", { class: "ui-skeleton-region " + (cls || ""), "aria-busy": "true" }, h("div", { class: "ui-skeleton-region__body", "aria-hidden": "true" }, children)); }
@@ -189,7 +190,7 @@ export function ActionMenu({ trigger, model, "aria-label": label }) {
 		`export default function ProjectNoticeHost() { return null; }`,
 	),
 	// `dev-seam.ts` reaches `dev.ts`, which reads Vite's `import.meta.env.DEV` at module scope —
-	// undefined under `deno test` (the `notification-state.test.ts` technique).
+	// undefined in a unit test (the `notification-state.test.ts` technique).
 	"@web/utils/dev-seam.ts": await stub(
 		`export function readDevSeam() { return null; }\nexport function subscribeDevSeam() { return () => {}; }`,
 	),

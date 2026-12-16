@@ -8,7 +8,12 @@ import { StatusChip } from "../StatusChip.tsx";
 import CardActions from "../../islands/CardActions.island.tsx";
 import { cardAccent } from "../../core/accent.ts";
 import { CardReveal, NewFact } from "../CardReveal.tsx";
-import { isNew, ratingSignals, serviceTypeLabel } from "../../core/card-signals.ts";
+import {
+	isNew,
+	lateDeliveryNote,
+	ratingSignals,
+	serviceTypeLabel,
+} from "../../core/card-signals.ts";
 import { serviceStartingPrice } from "../../core/pricing.ts";
 import { cardMenuFacts } from "../../core/card-menu.ts";
 import type { HrefContext } from "../../core/routing.ts";
@@ -19,12 +24,12 @@ import type { ExploreItem, ServiceItem } from "../../types/explore-types.ts";
  *
  * Anatomy: a 16:10 media frame carrying the earned trust chips (top-left) — never a paid mark: a
  * promotion is its own labelled slot, not this card (Decision #454); a creator row naming the seller directly under the image; the title, clamped
- * to two lines; the delivery-model chip with the turnaround right-aligned beside it; then a foot that
- * splits the star rating from the price.
+ * to two lines; the delivery-model chip with the turnaround right-aligned beside it; a line saying by how
+ * much this seller would likely miss the date the client gave, only when they would (Decision #769); then a
+ * foot that splits the star rating from the price.
  *
- * The PRICE is one figure in a two-line stack — `From £120.00` over a muted `/ ticket` — never a range
- * and never a converted-plus-origin pair. See the block comment at the call site for what that trades
- * away and where the full range still lives.
+ * The PRICE is one figure in a two-line stack — `£120.00` over a muted `/ ticket`, with `From` only when
+ * a pipeline's stages cost different amounts — never a range and never a converted-plus-origin pair.
  *
  * The creator row moved ABOVE the title and now prints the seller's NAME rather than their handle.
  * On a marketplace the answer to "who is selling this" is a person or a studio, and a handle is an
@@ -48,6 +53,7 @@ export function ServiceCard(
 	const price = serviceStartingPrice(item);
 	const signals = ratingSignals(item.rating);
 	const fresh = isNew(item.createdAt);
+	const late = lateDeliveryNote(item.forecast);
 
 	return (
 		<article
@@ -99,6 +105,8 @@ export function ServiceCard(
 					)}
 				</div>
 
+				{late && <p class="ex-card__late">{late}</p>}
+
 				<div class="ex-card__foot">
 					{review
 						? (
@@ -113,14 +121,10 @@ export function ServiceCard(
 					  The price, as a two-line vertical stack: the figure on top in the card's heaviest
 					  weight, the unit beneath it small and muted.
 
-					  ONE FIGURE, and no conversion tail. The card used to render a Pipeline as a
-					  converted RANGE with its origin disclosed — `From £94.49 – £377.95 (~US$480.00 USD)
-					  / ticket` — which is four numbers and two currencies for a glance that is only ever
-					  asked to answer "roughly how much". `hideOrigin` suppresses the visible disclosure
+					  ONE FIGURE, and no conversion tail. `hideOrigin` suppresses the visible disclosure
 					  only: `MoneyView` still names the origin and the rate in the accessible label and
 					  the `title`, so the fact that the figure is converted is not destroyed, just moved
-					  off a line that could not carry it. The full range stays on `/view/[id]` and in the
-					  search drawer.
+					  off a line that could not carry it. What each stage costs is on `/view/[id]`.
 
 					  Structured minor units when the item carries them, so the figure follows the
 					  viewer's display currency (this is a server component with no island of its own —

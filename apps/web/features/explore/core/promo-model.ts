@@ -1,6 +1,7 @@
 import type {
 	CtaPromo,
 	EditorialPromo,
+	ExploreCategory,
 	PromoAnchor,
 	PromoSlot,
 	SponsoredPromo,
@@ -21,7 +22,7 @@ import type {
  */
 export function promotedInRail(
 	promos: readonly PromoSlot[],
-	rail: SponsoredPromo["rail"],
+	rail: ExploreCategory,
 ): SponsoredPromo[] {
 	return promos.filter((p): p is SponsoredPromo => p.variant === "sponsored" && p.rail === rail);
 }

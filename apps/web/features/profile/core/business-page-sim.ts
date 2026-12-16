@@ -11,7 +11,7 @@ import type { ProfileHiddenReason, ProfileView } from "@projective/types/profile
  * reads (the notice renders), and `missing` drops the page exactly as an outsider meets it (the 404).
  * It grants nothing — every read and write still meets the database's own rule.
  *
- * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads under `deno test`. Deciding whether it
+ * Pure, and free of `IS_DEV`/`import.meta.env`, so it loads in a unit test. Deciding whether it
  * may apply at all is the caller's job.
  */
 

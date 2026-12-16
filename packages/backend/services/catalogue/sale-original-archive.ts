@@ -84,7 +84,7 @@ function count(budget: Budget, bytes: number): void {
 // #region Members
 /** The member's name as the seller should read it in a refusal. */
 function shown(name: string): string {
-	// deno-lint-ignore no-control-regex
+	// oxlint-disable-next-line no-control-regex
 	const clean = name.replace(/[\u0000-\u001f\u007f]/g, "?");
 	return clean.length > 80 ? `…${clean.slice(-79)}` : clean;
 }

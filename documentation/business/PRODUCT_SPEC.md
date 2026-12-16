@@ -21,7 +21,7 @@ an agency with the cost-efficiency of the gig economy.
 | Section | File | Read it when you touch |
 | :-- | :-- | :-- |
 | Stage-Based Projects · Project Creation · Stage Management | [projects](product-spec/projects.md) | a project, a stage, the CREATE framework |
-| Resource Allocation & Ticketing | [ticketing](product-spec/ticketing.md) | a ticket, $W_i$, claiming, a pipeline |
+| Resource Allocation & Ticketing | [ticketing](product-spec/ticketing.md) | a ticket, its price, claiming, a pipeline |
 | Freelancers & Teams | [teams](product-spec/teams.md) | teams, roles, splits |
 | Clients & Businesses | [clients-and-businesses](product-spec/clients-and-businesses.md) | businesses, seats |
 | Projects & Services · The Entity View | [services-and-listing-page](product-spec/services-and-listing-page.md) | a listing, `/view/:id`, `/catalogue` |

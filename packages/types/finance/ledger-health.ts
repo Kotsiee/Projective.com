@@ -56,6 +56,8 @@ export const ConservationCurrencySchema = z.object({
 	feesEscrowsMinor: minorUnitsNonNeg,
 	feesOrdersMinor: minorUnitsNonNeg,
 	feesFxMinor: minorUnitsNonNeg,
+	/** What paid promotions' clicks cost their sellers (`fees_promotions_minor`, Decision #770). */
+	feesPromotionsMinor: minorUnitsNonNeg,
 	lossesChargebacksMinor: minorUnitsNonNeg,
 	lossesCardRefundsMinor: minorUnitsNonNeg,
 	/** The platform-funded share of promo codes (`losses_promos_minor`, Decision #485 (a)). */

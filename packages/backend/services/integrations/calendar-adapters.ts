@@ -260,7 +260,7 @@ export function graphChange(raw: unknown): BusyChange | null {
 }
 
 /** A successful answer's body, or the provider's refusal. */
-// deno-lint-ignore no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 async function accepted(slug: string, res: Response): Promise<any> {
 	if (res.ok) return res.json();
 	await res.body?.cancel();

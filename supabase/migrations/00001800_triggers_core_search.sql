@@ -70,7 +70,7 @@ FOR EACH ROW WHEN (NEW.event_type = 'view') EXECUTE FUNCTION search.trg_interest
 -- Every fact search.fn_compute_*_discovery_score reads refreshes its subject's cached row through
 -- search.trg_discovery_readiness (00001400); the argument names how the row points at its subject.
 -- An UPDATE fires only when a column the score reads changed, so the frequent writes these tables take
--- (workload ticks, Standing recomputes that move nothing it reads) cost nothing. The facts no trigger
+-- (Standing recomputes that move nothing it reads) cost nothing. The facts no trigger
 -- watches (the median first response, repeat buyers, listing covers and ratings, published hours'
 -- rules) are the daily sweep's (00005060); the owner's door computes fresh either way. A person's
 -- earning gate is their teams' too, so the `person` kind refreshes the teams they belong to.

@@ -43,7 +43,7 @@ export const OWN_GROUP = "own";
 /**
  * Whether the authoring controls are drawn: the viewer's real `manage_calendar`, or the Dev Context
  * Switcher's `calendarAuthoring` in its place (spelled out here because the seam reads the DOM and
- * cannot load under `deno test`). Drawing grants nothing: RLS still refuses a write the viewer cannot
+ * stays out of the unit tests). Drawing grants nothing: RLS still refuses a write the viewer cannot
  * make.
  */
 export function effectiveAuthoring(

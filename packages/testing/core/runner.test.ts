@@ -1,17 +1,5 @@
 import { assert, assertEquals, assertInstanceOf, assertRejects, assertThrows } from "@std/assert";
-import {
-	createTest,
-	DENO_ONLY_SUFFIX,
-	fromVitest,
-	runner,
-	runnerIn,
-	test,
-	type TestDefinition,
-	type TestFn,
-	type TestOptions,
-	type TestRegistrar,
-	type VitestTestApi,
-} from "./runner.ts";
+import { fromVitest, test, type TestFn, type TestOptions, type VitestTestApi } from "./runner.ts";
 
 // #region [Fakes]
 
@@ -27,77 +15,19 @@ function fakeVitest(): { api: VitestTestApi; registered: Registered[] } {
 	return { api, registered };
 }
 
-/** A stand-in for `Deno.test` that records its raw arguments. */
-function fakeDeno(): { registrar: TestRegistrar; calls: unknown[][] } {
-	const calls: unknown[][] = [];
-	const registrar = ((...args: unknown[]) => {
-		calls.push(args);
-	}) as TestRegistrar;
-	return { registrar, calls };
-}
-
 const noop: TestFn = () => {};
-
-// #endregion
-
-// #region [Runner detection]
-
-test("under Deno, test and test.denoOnly hand every call shape to Deno.test unchanged", () => {
-	const deno = fakeDeno();
-	const vitest = fakeVitest();
-	const shim = createTest({ Deno: { test: deno.registrar }, test: vitest.api });
-	const options: TestOptions = { sanitizeOps: false, sanitizeResources: false };
-	const definition: TestDefinition = { name: "object form", ignore: true, fn: noop };
-	shim("plain", noop);
-	shim("with options", options, noop);
-	shim(definition);
-	shim.denoOnly("sandbox", noop);
-	assertEquals(deno.calls, [
-		["plain", noop],
-		["with options", options, noop],
-		[definition],
-		["sandbox", noop],
-	]);
-	assertEquals(vitest.registered, []);
-});
-
-test("this file itself registers through Deno.test when deno test runs it", () => {
-	assertEquals(typeof test, "function");
-	assertEquals(typeof test.denoOnly, "function");
-});
-
-test("runnerIn names Deno first, then Vitest, and null with neither", () => {
-	const deno = fakeDeno();
-	const vitest = fakeVitest();
-	assertEquals(runnerIn({ Deno: { test: deno.registrar }, test: vitest.api }), "deno");
-	assertEquals(runnerIn({ test: vitest.api }), "vitest");
-	assertEquals(runnerIn({ Deno: {} }), null);
-	assertEquals(runnerIn({}), null);
-});
-
-test("runner names the runner running this file", () => {
-	assert(runner === "deno" || runner === "vitest");
-	assertEquals(runner, runnerIn(globalThis as Parameters<typeof runnerIn>[0]));
-});
-
-test("with no runner present, registering a test says which runners are supported", () => {
-	const shim = createTest({});
-	assertThrows(() => shim("orphan", noop), Error, "no test runner");
-	assertThrows(() => shim.denoOnly("orphan", noop), Error, "no test runner");
-});
 
 // #endregion
 
 // #region [Vitest adapter]
 
-test("under Vitest, ignore maps to skip, only to only, and the sanitizers are dropped", () => {
+test("ignore maps to skip, and only to only", () => {
 	const vitest = fakeVitest();
 	const shim = fromVitest(vitest.api);
 	shim("runs", noop);
-	shim("ignored", { ignore: true, sanitizeOps: false }, noop);
-	shim({ name: "focused", only: true, sanitizeResources: false, fn: noop });
+	shim("ignored", { ignore: true }, noop);
+	shim({ name: "focused", only: true, fn: noop });
 	shim("ignore wins over only", { ignore: true, only: true }, noop);
-	shim.denoOnly("asserts a Deno sandbox", noop);
 	assertEquals(
 		vitest.registered.map(({ via, name }) => [via, name]),
 		[
@@ -105,12 +35,11 @@ test("under Vitest, ignore maps to skip, only to only, and the sanitizers are dr
 			["skip", "ignored"],
 			["only", "focused"],
 			["skip", "ignore wins over only"],
-			["skip", `asserts a Deno sandbox${DENO_ONLY_SUFFIX}`],
 		],
 	);
 });
 
-test("under Vitest, a test whose options come without a function is refused at registration", () => {
+test("a test whose options come without a function is refused at registration", () => {
 	const shim = fromVitest(fakeVitest().api);
 	assertThrows(
 		() => (shim as unknown as (name: string, options: TestOptions) => void)("half", {}),
@@ -119,7 +48,7 @@ test("under Vitest, a test whose options come without a function is refused at r
 	);
 });
 
-test("under Vitest, steps run inline and in order, and an ignored step resolves false", async () => {
+test("steps run inline and in order, and an ignored step resolves false", async () => {
 	const vitest = fakeVitest();
 	const order: string[] = [];
 	const results: boolean[] = [];
@@ -139,7 +68,7 @@ test("under Vitest, steps run inline and in order, and an ignored step resolves 
 	assertEquals(results, [true, false, true, true]);
 });
 
-test("under Vitest, a failed step does not stop the next one, and the test fails with it", async () => {
+test("a failed step does not stop the next one, and the test fails with it", async () => {
 	const vitest = fakeVitest();
 	const after: boolean[] = [];
 	fromVitest(vitest.api)("one failure", async (t) => {
@@ -154,7 +83,7 @@ test("under Vitest, a failed step does not stop the next one, and the test fails
 	assertEquals(after, [false, true]);
 });
 
-test("under Vitest, a failure inside a nested step fails its parent step and the test", async () => {
+test("a failure inside a nested step fails its parent step and the test", async () => {
 	const vitest = fakeVitest();
 	let parent: boolean | undefined;
 	fromVitest(vitest.api)("nested", async (t) => {
@@ -168,7 +97,7 @@ test("under Vitest, a failure inside a nested step fails its parent step and the
 	assertEquals(parent, false);
 });
 
-test("under Vitest, two failed steps fail the test with both errors", async () => {
+test("two failed steps fail the test with both errors", async () => {
 	const vitest = fakeVitest();
 	fromVitest(vitest.api)("two failures", async (t) => {
 		await t.step("a", () => {

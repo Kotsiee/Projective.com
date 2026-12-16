@@ -31,13 +31,10 @@ function card(over: Partial<BoardCard> = {}): BoardCard {
 		claimed: false,
 		escrowHeld: false,
 		priority: "normal",
-		intensity: "standard",
-		workload: 1,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: null,
 		budgetLabel: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -65,7 +62,6 @@ function stage(id: string, order: number): BoardStageRef {
 		ticketCount: 0,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		startAt: null,
 		endAt: null,
@@ -159,7 +155,7 @@ test("a provider gets Claim when eligible, and never Delete or Fund", () => {
 	assertEquals(keys(rows), ["ticket-open", "ticket-copy", "ticket-claim"]);
 });
 
-test("a provider is offered Submit work on work under way, never while a workload report suspends it (PM-WP5a)", () => {
+test("a provider is offered Submit work on work under way, never before a claim", () => {
 	const working = {
 		status: "in_progress" as const,
 		claimed: true,
@@ -171,21 +167,19 @@ test("a provider is offered Submit work on work under way, never while a workloa
 			status: "active" as const,
 			required: true,
 			brief: "",
-			intensity: "standard" as const,
 			tasks: [],
 			parallel: false,
 			costCents: null,
-			unitPriceCents: null,
 		}],
 	};
 	const provider = { isClient: false, isFreelancer: true, canMove: false };
 	const under = ticketMenuModel(facts({ ...provider, card: card(working) }), noop);
 	assertEquals(keys(under).includes("ticket-submit"), true);
-	const hidden = ticketMenuModel(
-		facts({ ...provider, card: card({ ...working, status: "reported_hidden", frozen: true }) }),
+	const open = ticketMenuModel(
+		facts({ ...provider, card: card({ ...working, claimed: false }) }),
 		noop,
 	);
-	assertEquals(keys(hidden).includes("ticket-submit"), false);
+	assertEquals(keys(open).includes("ticket-submit"), false);
 });
 
 test("an unsaved card has no link to open or copy", () => {

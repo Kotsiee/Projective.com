@@ -7,8 +7,8 @@ import {
 	type BoardCard,
 	type BoardPage,
 	type BoardStageRef,
+	formatTicketMoney,
 	isWorkLockedStatus,
-	TICKET_INTENSITY_LABEL,
 	ticketHref,
 } from "./board.ts";
 import { DEADLINE_BONUS_FUNDED, DEADLINE_BONUS_RATE } from "./create.ts";
@@ -258,14 +258,14 @@ export type WorkspaceSubmission = z.infer<typeof WorkspaceSubmissionSchema>;
 
 /**
  * A ready ticket the viewer may claim now: a board card the server stamped `claimable`
- * (`projects.get_claimable_ticket_ids`, O·WP6), so the seat, Ready and both $W_i$ caps are the claim's own.
+ * (`projects.get_claimable_ticket_ids`, O·WP6), so the seat, Ready and the pause for late work are the claim's own.
  */
 export const WorkspaceClaimableSchema = z.object({
 	ticketId: z.string().min(1).max(120),
 	title: z.string().min(1).max(200),
 	stageName: z.string().max(120).nullable(),
-	/** "Standard · 1 unit of capacity" — what claiming it costs the viewer's W_i budget. */
-	loadLabel: z.string().min(1).max(60),
+	/** What the ticket pays in its stage ("£450"); `null` when the stage is unpriced. */
+	priceLabel: z.string().max(24).nullable(),
 	dueLabel: z.string().max(28).nullable(),
 	href: z.string().min(1).max(300),
 });
@@ -350,8 +350,8 @@ export interface WorkspaceSources {
 	submissions?: SubmissionListPage | null;
 }
 
-/** Tickets that are no longer part of the work: withdrawn, or hidden after a report. */
-const OUT_OF_RUN: ReadonlySet<BoardCard["status"]> = new Set(["cancelled", "reported_hidden"]);
+/** Tickets that are no longer part of the work. */
+const OUT_OF_RUN: ReadonlySet<BoardCard["status"]> = new Set(["cancelled"]);
 
 function stateOf(status: ProjectStatus): WorkspaceStageState {
 	switch (status) {
@@ -797,7 +797,7 @@ function submissionsOf(slug: string, page: SubmissionListPage | null | undefined
 /**
  * Tickets the viewer may claim now: the board read's `claimable` flag (O·WP6, audit L-06), which
  * `projects.get_claimable_ticket_ids` answers from the predicates `claim_ticket` asks — the live seat,
- * Ready, the routing and both W_i caps — so the Overview never lists a claim the door refuses. Nothing
+ * Ready, the routing and the pause for late work — so the Overview never lists a claim the door refuses. Nothing
  * is re-checked here: a card the read did not judge is not listed.
  */
 function claimableTicketsOf(slug: string, board: BoardPage | null): WorkspaceClaimable[] {
@@ -807,12 +807,12 @@ function claimableTicketsOf(slug: string, board: BoardPage | null): WorkspaceCla
 	for (const card of board.cards) {
 		const stage = card.stageId ? stages.get(card.stageId) : undefined;
 		if (card.claimable !== true || !stage) continue;
-		const units = card.workload === 1 ? "1 unit" : `${card.workload} units`;
+		const cents = card.stages.find((s) => s.stageId === stage.id)?.costCents ?? null;
 		out.push({
 			ticketId: card.id,
 			title: clampText(card.title, 200),
 			stageName: clampText(stage.name, 120),
-			loadLabel: clampText(`${TICKET_INTENSITY_LABEL[card.intensity]} · ${units} of capacity`, 60),
+			priceLabel: cents === null ? null : formatTicketMoney(cents, card.currency),
 			dueLabel: card.dueLabel,
 			href: ticketHref(slug, card.slug || null),
 		});

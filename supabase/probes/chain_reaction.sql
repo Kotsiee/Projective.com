@@ -9,7 +9,7 @@
 -- Fixture discovered from the seed: a ticket with a HELD individual-freelancer escrow whose project has
 -- another open stage nobody is onboarded on (so trg_stage_price_lock lets it be re-priced); its
 -- required_stages are rewritten in-transaction to [current, next]. The next stage is held at its own
--- price (Decision #598), so it is priced inside the seeded wallet. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- price (Decision #598), so it is priced inside the seeded wallet. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/chain_reaction.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -65,11 +65,11 @@ SELECT pg_temp.check((SELECT chain_reaction FROM projects.project_stages WHERE i
     'fixture: chain_reaction defaults on');
 -- Its own price, inside the seeded wallet: the ticket's price prices nothing (Decision #598).
 UPDATE projects.project_stages
-   SET unit_price_cents = 10000, intensity_locked = false, low_price_cents = NULL, high_price_cents = NULL
+   SET unit_price_cents = 10000
  WHERE id = :'next_stage';
 -- The work carries on with the same freelancer only where they could claim it (Decision #593, PM §0.5
 -- #9): seat the payee on the next stage, as a hire would, unless they already hold a seat there.
--- stage_dependency_guard.sql §F covers the payee with no seat, or no room, on the next stage.
+-- stage_dependency_guard.sql §F covers the payee with no seat on the next stage.
 INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
 SELECT :'next_stage', 'freelancer', :'payee', :'owner', 'accepted'
  WHERE NOT projects.fn_holds_live_seat(:'next_stage', :'payee');

@@ -1,4 +1,4 @@
--- stripe-smoke.sql — the money half of `deno task smoke:stripe` (scripts/stripe-smoke.ts).
+-- stripe-smoke.sql — the money half of `npm run smoke:stripe` (scripts/stripe-smoke.ts).
 --
 -- Drives the finance doors exactly as the Stripe rails do — user doors as `authenticated` with the
 -- payer's claims, processor doors as `service_role` — across the card-escrow round trip (step 3) and
@@ -56,7 +56,7 @@ BEGIN
        AND finance.fn_person_wallet_type(t.current_assignee_id) = 'freelancer'
      ORDER BY ps.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'SMOKE FAIL: no fixture stage — run `deno task db:reset` for the seeded world';
+        RAISE EXCEPTION 'SMOKE FAIL: no fixture stage — run `npm run db:reset` for the seeded world';
     END IF;
     PERFORM pg_catalog.set_config('smoke.stage', r.stage::text, true);
     PERFORM pg_catalog.set_config('smoke.project', r.project::text, true);

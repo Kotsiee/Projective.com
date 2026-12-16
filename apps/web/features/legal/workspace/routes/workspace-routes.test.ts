@@ -9,7 +9,7 @@ import { readFile, stat } from "node:fs/promises";
  * the login redirect and a 13–17 account is still sent home first.
  */
 
-// Read as text: the pages' screens carry the legal style island, whose CSS `deno test` cannot load.
+// Read as text: the pages' screens carry the legal style island, whose CSS a unit test leaves out.
 test("the workspace index, its transfer records and its audit packs are built pages", async () => {
 	for (
 		const [file, screen] of [

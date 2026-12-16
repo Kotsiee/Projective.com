@@ -453,7 +453,7 @@ test("paintScene — a complete frame with `requestAnimationFrame` removed from 
 	// Deleted outright, not stubbed: the assertion is that nothing in the path so much as reaches for
 	// a frame. A hidden tab does not remove the function, it simply never calls back — which is the
 	// same thing from the paint routine's side, and strictly harder to fake than to delete.
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	delete (globalThis as any).requestAnimationFrame;
 	try {
 		const { ctx, ops } = recorder();
@@ -468,7 +468,7 @@ test("paintScene — a complete frame with `requestAnimationFrame` removed from 
 		);
 		assert(ops.some((o) => o.op === "text:Design sync"), "no card title");
 	} finally {
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		if (raf) (globalThis as any).requestAnimationFrame = raf;
 	}
 });
@@ -993,14 +993,14 @@ test("hoverExpansionFor — a pin never expands, having no ladder to lengthen", 
 
 test("hoverExpansionFor — is pure, and needs no canvas and no clock", () => {
 	const raf = globalThis.requestAnimationFrame;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	delete (globalThis as any).requestAnimationFrame;
 	try {
 		const [ev] = cards(48);
 		const withPlace = { ...ev, location: "Room 4" };
 		assertEquals(hoverExpansionFor(withPlace, PALETTE), hoverExpansionFor(withPlace, PALETTE));
 	} finally {
-		// deno-lint-ignore no-explicit-any
+		// oxlint-disable-next-line typescript/no-explicit-any
 		if (raf) (globalThis as any).requestAnimationFrame = raf;
 	}
 });
@@ -1189,7 +1189,7 @@ test("sceneCost — counting never depends on a frame, or on drawing", () => {
 	// The whole point of costing separately from painting: it must be answerable with no canvas, no
 	// context and no rAF, which is also why the numbers are trustworthy in a background tab.
 	const rafBefore = globalThis.requestAnimationFrame;
-	// deno-lint-ignore no-explicit-any
+	// oxlint-disable-next-line typescript/no-explicit-any
 	delete (globalThis as any).requestAnimationFrame;
 	try {
 		assertEquals(sceneCost(scene()).shapes > 0, true);

@@ -9,7 +9,7 @@
 --
 -- Every expected refusal is asserted: a call that SUCCEEDS where it must be refused raises
 -- `FAIL …` and aborts the run (non-zero exit under ON_ERROR_STOP). A clean run prints only PASS
--- notices. Fixtures are discovered from the seed (deno task db:reset) — no ids are hard-coded.
+-- notices. Fixtures are discovered from the seed (npm run db:reset) — no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -58,7 +58,7 @@ BEGIN
             c.ticket, c.project, c.stage, c.assignee, c.owner, r2.ticket;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket with held escrow and a non-reviewer assignee (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need a seeded ticket with held escrow and a non-reviewer assignee (npm run db:reset)';
 END $$;
 -- #endregion
 

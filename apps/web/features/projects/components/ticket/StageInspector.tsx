@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { computed, useSignal } from "@preact/signals";
-import { Button, DatePicker, MultiSelect, Select, SelectButton } from "@projective/ui/fields";
+import { Button, DatePicker, MultiSelect, SelectButton } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
 import { HintPopover, Tooltip } from "@projective/ui/feedback";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
@@ -13,15 +13,9 @@ import {
 	type BoardCard,
 	type BoardStageRef,
 	formatTicketMoney,
-	INTENSITY_PRICE_MULTIPLIER,
-	LOCKED_INTENSITY_HINT,
 	type ShippingAssignmentMode,
 	STAGE_DISPLAY_TONE,
 	stageDisplayLine,
-	stageIntensityLocked,
-	TICKET_INTENSITY_HINT,
-	TICKET_INTENSITY_LABEL,
-	type TicketIntensity,
 	type TicketStageRef,
 	type TicketTask,
 } from "../../types/projects-types.ts";
@@ -29,9 +23,7 @@ import { statusLabel, statusTone } from "../../core/board-model.ts";
 import {
 	formatDueDate,
 	fromDateInput,
-	priceMultiplierText,
 	readerPriceLabel,
-	stageIntensityOptions,
 	toDateInput,
 } from "../../core/ticket-model.ts";
 import type { TicketStageView } from "../../core/ticket-view.ts";
@@ -50,15 +42,14 @@ import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
  * ticket with two places a stage could be configured; there is now one.
  *
  * Two tabs, split by who owns the content. **This ticket** is the ticket's slice of the stage: what
- * it must deliver, how hard it is, and the steps it breaks into — all of it the ticket's own property
+ * it must deliver, when it is due, and the steps it breaks into — all of it the ticket's own property
  * and editable by the client who is composing it. **Stage overview** is the stage as it already
  * exists: its standing brief, its roster, the work already routed through it, and the client's
  * operating settings. None of that is editable here, because changing a stage is a different act from
  * configuring a ticket, and conflating the two is how a client edits the pipeline while believing
  * they are editing one ticket.
  *
- * A stage sold at one fixed intensity (the seller's term, {@link BoardStageRef.intensityLocked}) reads
- * its intensity and price as Meta text rather than offering them: a client cannot discount it.
+ * A stage has one price (Decision #769), so the panel states it and offers no control over it.
  *
  * A stage the ticket does not run through yet opens here too, so it can be read and configured
  * before it is added; its settings go with it when it is, and it offers no step to run in.
@@ -69,7 +60,7 @@ import { belowMinimumNote } from "@features/payments/core/service-fee.ts";
  */
 export interface StageInspectorProps {
 	item: TicketStageView;
-	/** Tickets already routed through this stage — the load the client is adding to. */
+	/** Tickets already routed through this stage. */
 	stageTickets: BoardCard[];
 	/** What the stage's tickets ask the client to pay, as the server summed it (`BoardStageRef.fundingAsk`). */
 	owed: FundingAsk | null;
@@ -175,38 +166,6 @@ const RUN_HINT: Record<RunMode, string> = {
 	parallel: "Starts together with the stages picked here, as one step.",
 };
 
-/** How this ticket's price in a stage was reached, in words, beside the figure. */
-function priceBasis(
-	ref: TicketStageRef,
-	stage: BoardStageRef | null,
-	baseCents: number | null,
-	currency: string,
-	payer: boolean,
-): string {
-	const label = TICKET_INTENSITY_LABEL[ref.intensity];
-	if (stageIntensityLocked(stage)) return `Fixed price · ${label} intensity`;
-	const own = (ref.intensity === "low" && typeof stage?.lowPriceCents === "number") ||
-		(ref.intensity === "high" && typeof stage?.highPriceCents === "number");
-	if (own) return `The provider's ${label} price`;
-	if (baseCents === null) return "This stage has no ticket rate yet";
-	return `${formatTicketMoney(baseCents, currency)} base${
-		payer ? " before the fee" : ""
-	} · ${label} intensity (${priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[ref.intensity])})`;
-}
-
-/** The stage's intensity pricing, as the overview's operating settings state it. */
-function pricingTerms(stage: BoardStageRef, currency: string, payer: boolean): string {
-	if (stageIntensityLocked(stage)) return "One fixed intensity and price, set by the provider";
-	const tiers: string[] = [];
-	if (typeof stage.lowPriceCents === "number") {
-		tiers.push(`Low ${readerPriceLabel(stage.lowPriceCents, currency, payer)}`);
-	}
-	if (typeof stage.highPriceCents === "number") {
-		tiers.push(`High ${readerPriceLabel(stage.highPriceCents, currency, payer)}`);
-	}
-	return tiers.length > 0 ? `Tiered · ${tiers.join(" · ")}` : "Tiered · 0.75× · 1.0× · 1.5×";
-}
-
 /** One label/value line in the operating-metadata list. */
 function Fact({ label, children }: { label: string; children: JSX.Element | string }): JSX.Element {
 	return (
@@ -281,16 +240,14 @@ const PANEL_ID = "tkc-insp-panel";
 
 export function StageInspector(props: StageInspectorProps): JSX.Element {
 	const { item, stageTickets, editable, currency, included } = props;
-	const { ref, stage, costCents, workload } = item;
+	const { ref, stage, costCents } = item;
 	const tab = useSignal<"overview" | "config">("config");
 
 	/** The TabStrip names each tab `{PANEL_ID}-tab-{key}`, so the one panel labels itself by it. */
 	const tabId = (t: string) => `${PANEL_ID}-tab-${t}`;
-	const baseCents = ref.unitPriceCents ?? stage?.unitPriceCents ?? null;
 	const mask = useMaskFigures();
 	const owedSentence = fundingAskSentence(props.owed, formatTicketMoney, "work");
 	const owed = owedSentence ? mask(owedSentence) : null;
-	const fixed = stageIntensityLocked(stage);
 	const back = props.nav === "back";
 	const tooLow = belowMinimumNote(costCents, currency);
 
@@ -345,9 +302,6 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 						</span>
 					)
 					: null}
-				<span class="tkc-insp__amountsub">
-					{priceBasis(ref, stage, baseCents, currency, props.payer)}
-				</span>
 				{tooLow ? <span class="tkc-insp__amountsub">{tooLow}</span> : null}
 			</div>
 			{props.funding ? <div class="tkc-insp__funding">{props.funding}</div> : null}
@@ -407,7 +361,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 										value={ref.brief}
 										minRows={4}
 										// The same 640px pane as the ticket description, but this editor shares a
-										// 482px inspector body with the intensity override and the stage task list —
+										// 482px inspector body with the due date and the stage task list —
 										// so its ceiling is lower, at half that body. Leaving the two editors in one
 										// modal on different rules is the inconsistency this closes.
 										maxAutoHeight="15rem"
@@ -427,38 +381,6 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 									/>
 								)}
 						</div>
-
-						{editable && !fixed
-							? (
-								<div class="tkc-field">
-									<span class="tkc-label" id="tkc-stageint-label">Intensity</span>
-									<Select
-										size="sm"
-										value={ref.intensity}
-										options={stageIntensityOptions(stage, baseCents, currency, props.payer)}
-										aria-labelledby="tkc-stageint-label"
-										onValueChange={(v) => {
-											if (v) props.onPatch({ intensity: v as TicketIntensity });
-										}}
-									/>
-									<p class="tkc-hint">{TICKET_INTENSITY_HINT[ref.intensity]}</p>
-								</div>
-							)
-							: (
-								<Readout label="Intensity">
-									{fixed
-										? (
-											<Tooltip content={LOCKED_INTENSITY_HINT}>
-												<span class="tkc-readout__fixed" tabIndex={0}>
-													<Icon name="lock" size="xs" class="tkc-readout__mark" />
-													<span>{TICKET_INTENSITY_LABEL[ref.intensity]}</span>
-													<span class="tkc-readout__note">· Fixed by the provider</span>
-												</span>
-											</Tooltip>
-										)
-										: TICKET_INTENSITY_LABEL[ref.intensity]}
-								</Readout>
-							)}
 
 						{included && props.peers.length > 0 ? <RunsField {...props} /> : null}
 
@@ -582,36 +504,19 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 													{stageDisplayLine(stage.display)}
 												</span>
 											</Fact>
-											<Fact label="Ticket rate">
+											<Fact label="Ticket price">
 												{stage.unitPriceCents === null
 													? "Not set"
-													: `${readerPriceLabel(stage.unitPriceCents, currency, props.payer)} per ${
-														fixed ? "ticket" : "standard ticket"
-													}`}
-											</Fact>
-											<Fact label="Intensity pricing">
-												{pricingTerms(stage, currency, props.payer)}
+													: readerPriceLabel(stage.unitPriceCents, currency, props.payer)}
 											</Fact>
 											{props.routing
 												? null
 												: <Fact label="Routing">{ASSIGNMENT_MODE_LABEL[stage.assignmentMode]}
 												</Fact>}
-											<Fact label="Capacity cap">
-												{stage.maxConcurrentIntensity === null
-													? "No stage cap"
-													: `W ${stage.maxConcurrentIntensity} per freelancer`}
-											</Fact>
 											<Fact label="Fund on arrival">
 												{stage.chainReaction
 													? "Held when the previous stage is approved"
 													: "Funded by hand"}
-											</Fact>
-											<Fact label="This ticket consumes">
-												<Tooltip content="The stage's category weight scaled by the intensity chosen for this ticket.">
-													<span tabIndex={0}>
-														W {workload.toFixed(2).replace(/\.00$/, "")}
-													</span>
-												</Tooltip>
 											</Fact>
 										</dl>
 									</section>

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 /**
- * `deno task hydration:walk`, dev only: loads pages from a running server in headless Chromium and
- * proves each island came alive (Decision #756 (G)(6)).
+ * `npm run hydration:walk`, dev only: loads pages from a running server in headless Chromium and
+ * proves each island came alive, and that the app's partials swap in place (Decision #756 (G)(6)).
  *
  * Each route is loaded twice from the server under test: once as served, where the boot module
  * mounts every island with Preact's `render()` (Decision #760 (c)), and once with
@@ -24,15 +24,26 @@
  *   reads, is dropped. A difference whose two sides differ only in an id's number is reported as an
  *   id mismatch.
  *
+ * Then the partials: on each page that has one, the first link the navigation runtime takes is
+ * clicked, then Back. Each move must make one partial request, keep the document, bring the expected
+ * partials and change what the page says, and Back must bring back every line it said (it may say
+ * more: the frame around a partial stays mounted, so a lane keeps the group a move opened). The four
+ * default pages cover the app's five partials.
+ *
  * No write leaves the browser: every request to `/api` other than a GET is aborted.
  *
- * Usage: `deno task hydration:walk --url http://127.0.0.1:8080 [--against http://127.0.0.1:13911]`.
+ * Usage: `npm run hydration:walk -- --url http://127.0.0.1:8080 [--against http://127.0.0.1:13911]`.
  * Flags:
- * - `--url`: the server under test, a local URL (required).
+ * - `--url`: the server under test, a local URL or a hosted https origin (required).
  * - `--against`: another build's server, to compare listeners and console errors with.
- * - `--route <path>`, repeatable: guest routes in place of the default ten.
- * - `--signed-in <path>`, repeatable: routes walked as `--as`.
+ * - `--route <path>`, repeatable: guest routes in place of the defaults.
+ * - `--signed-in <path>`, repeatable: routes walked signed in.
+ * - `--partial <path>`, repeatable: pages whose partials are walked, signed in.
  * - `--as <handle>`: the seed persona (default `marisdelacroix`).
+ * - `--session <file>`: sign in with this Playwright storage state instead (`walk-target.ts`). A
+ *   hosted origin has no seed persona, so without one only its guest routes are walked. Nor has it
+ *   the seeded pages among the defaults: there the defaults are the three that need no seed, and the
+ *   rest are named with the three flags above.
  * - `--chromium <path>`: the browser (else `E2E_CHROMIUM`, else Playwright's own).
  * - `--hydrate-gate`: a `hydrate()` difference fails the walk too, the gate for making `hydrate()`
  *   the default.
@@ -43,8 +54,8 @@
  * route passes, 1 when one fails (or, under `--hydrate-gate`, has a `hydrate()` difference), 2 on a
  * bad flag or a browser or server that is not there.
  *
- * Reach (the deno task's grant): it reads the checkout and the environment, writes the report, talks
- * to the two local servers, and starts Chromium.
+ * Reach, which nothing enforces: it reads the checkout and the environment, writes the report, talks
+ * to the two servers, and starts Chromium.
  */
 
 // #region Imports
@@ -54,6 +65,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { diffHunks } from "./page-parity.ts";
 import { isEntryPoint } from "./script-runtime.ts";
+import { isLocal, readSession, type SessionCookie, walkTarget } from "./walk-target.ts";
 // #endregion
 
 // #region Flags
@@ -71,27 +83,36 @@ const SIGNED_IN_ROUTES = [
 	"/wallet",
 ];
 
+/** The default guest routes that need no seeded row, for a hosted origin. */
+const HOSTED_ROUTES = ["/", "/explore", "/pricing"];
+
+/** A page whose partials are walked, and the ones its first client link must swap. */
+interface PartialStart {
+	path: string;
+	/** Empty: whichever the answer brings, at least one. */
+	names: readonly string[];
+}
+
+/** The app's five partials, on the four surfaces that own them (Decisions #699, #704). */
+const PARTIAL_STARTS: readonly PartialStart[] = [
+	{ path: "/home", names: ["home-body"] },
+	{ path: "/settings", names: ["settings-header", "settings-body"] },
+	{ path: "/wallet", names: ["wallet-body"] },
+	{ path: "/catalogue/svc-y2rf7cgefy", names: ["catalogue-listing-body"] },
+];
+
 interface Flags {
 	url: URL;
 	against: URL | null;
 	guest: string[];
 	signedIn: string[];
+	partials: readonly PartialStart[];
 	persona: string;
+	/** A Playwright storage state to sign in with, in place of the persona. */
+	session: string | null;
 	chromium: string | null;
 	/** A `hydrate()` difference fails the walk. */
 	hydrateGate: boolean;
-}
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** A local server's URL, or a thrown message for exit 2. */
-function localUrl(flag: string, value: string): URL {
-	if (!URL.canParse(value)) throw new Error(`${flag} must be a URL`);
-	const url = new URL(value);
-	if (!LOCAL_HOSTS.has(url.hostname) && !url.hostname.endsWith(".localhost")) {
-		throw new Error(`${flag} must be a local server`);
-	}
-	return url;
 }
 
 /** Read the flags, or throw a message for exit 2. */
@@ -100,7 +121,9 @@ export function parseFlags(args: readonly string[]): Flags {
 	let against: URL | null = null;
 	const guest: string[] = [];
 	const signedIn: string[] = [];
-	let persona = "marisdelacroix";
+	const partials: string[] = [];
+	let persona: string | null = null;
+	let session: string | null = null;
 	let browser: string | null = process.env.E2E_CHROMIUM ?? null;
 	let hydrateGate = false;
 	for (let i = 0; i < args.length; i++) {
@@ -110,27 +133,40 @@ export function parseFlags(args: readonly string[]): Flags {
 			if (v === undefined) throw new Error(`${flag} needs a value`);
 			return v;
 		};
-		if (flag === "--url") url = localUrl(flag, value());
-		else if (flag === "--against") against = localUrl(flag, value());
+		if (flag === "--url") url = walkTarget(flag, value());
+		else if (flag === "--against") against = walkTarget(flag, value());
 		else if (flag === "--route") guest.push(value());
 		else if (flag === "--signed-in") signedIn.push(value());
+		else if (flag === "--partial") partials.push(value());
 		else if (flag === "--as") persona = value();
+		else if (flag === "--session") session = value();
 		else if (flag === "--chromium") browser = value();
 		else if (flag === "--hydrate-gate") hydrateGate = true;
 		else throw new Error(`unknown flag ${flag}`);
 	}
 	if (url === null) throw new Error("--url is required: the server under test");
-	if (!/^[a-z0-9_]+$/.test(persona)) throw new Error("--as takes a seed handle");
-	for (const path of [...guest, ...signedIn]) {
+	if (persona !== null && !/^[a-z0-9_]+$/.test(persona)) {
+		throw new Error("--as takes a seed handle");
+	}
+	if (session !== null && (persona !== null || against !== null)) {
+		throw new Error("--session signs in on --url alone: it goes with neither --as nor --against");
+	}
+	for (const path of [...guest, ...signedIn, ...partials]) {
 		if (!path.startsWith("/")) throw new Error(`a route is a path from /, got ${path}`);
 	}
-	const custom = guest.length + signedIn.length > 0;
+	const custom = guest.length + signedIn.length + partials.length > 0;
+	const hosted = !isLocal(url) || (against !== null && !isLocal(against));
+	if (hosted && session === null && (persona !== null || signedIn.length + partials.length > 0)) {
+		throw new Error("a hosted origin has no seed persona: sign in with --session");
+	}
 	return {
 		url,
 		against,
-		guest: custom ? guest : GUEST_ROUTES,
-		signedIn: custom ? signedIn : SIGNED_IN_ROUTES,
-		persona,
+		guest: custom ? guest : hosted ? HOSTED_ROUTES : GUEST_ROUTES,
+		signedIn: custom ? signedIn : hosted ? [] : SIGNED_IN_ROUTES,
+		partials: custom ? partials.map((path) => ({ path, names: [] })) : hosted ? [] : PARTIAL_STARTS,
+		persona: persona ?? "marisdelacroix",
+		session,
 		chromium: browser,
 		hydrateGate,
 	};
@@ -139,6 +175,12 @@ export function parseFlags(args: readonly string[]): Flags {
 // #endregion
 
 // #region In the page
+
+/**
+ * Before any page script: tsx compiles this file with esbuild, which wraps each named function in its
+ * own `__name` helper, and a function handed to `page.evaluate` leaves that helper behind.
+ */
+const ESBUILD_NAME = "globalThis.__name ??= (fn) => fn;";
 
 /** Before any page script: count each element's listeners, by event type. */
 const COUNT_LISTENERS = `(() => {
@@ -406,6 +448,124 @@ export function judge(
 
 // #endregion
 
+// #region Partials
+
+/** Set on the page before a move: a new document would not hold it. */
+const KEPT = "__pjWalkKept";
+
+/** Runs in the page: everything it says, figures masked because a clock or a count may tick. */
+const SAYS = () => document.body.innerText.replace(/\d+/g, "#");
+
+/** What one start page's two moves did. */
+export interface PartialResult {
+	path: string;
+	to: string;
+	/** The partials the two answers brought. */
+	swapped: string[];
+	failures: string[];
+}
+
+/** The partials an answer carries, by name. */
+export function partialNames(html: string): string[] {
+	return [...new Set([...html.matchAll(/<!--pj:partial:([^>]+?)-->/g)].map((m) => m[1]))];
+}
+
+/** Wait until the page has said the same thing for a second, its requests done. */
+async function settle(page: Page): Promise<void> {
+	await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+	let was = "";
+	for (let same = 0, i = 0; same < 4 && i < 80; i++) {
+		const says = await page.evaluate(SAYS);
+		same = says === was ? same + 1 : 0;
+		was = says;
+		await page.waitForTimeout(250);
+	}
+}
+
+/** Click the page's first client link to another address, then go Back, and judge both moves. */
+async function walkPartials(
+	context: BrowserContext,
+	base: URL,
+	start: PartialStart,
+): Promise<PartialResult> {
+	const page = await context.newPage();
+	const result: PartialResult = { path: start.path, to: "", swapped: [], failures: [] };
+	const answers: Promise<string>[] = [];
+	page.on("response", (response) => {
+		if (new URL(response.url()).searchParams.has("fresh-partial")) {
+			answers.push(response.text().catch(() => ""));
+		}
+	});
+	/** Make one move, wait for its answer, then for the page to settle; the rules are the header's. */
+	const move = async (label: string, act: () => Promise<unknown>) => {
+		const before = await page.evaluate(SAYS);
+		const seen = answers.length;
+		await page.evaluate(
+			(kept) => void ((globalThis as Record<string, unknown>)[kept] = true),
+			KEPT,
+		);
+		await act();
+		for (let i = 0; i < 100 && answers.length === seen; i++) await page.waitForTimeout(100);
+		await settle(page);
+		if (await page.evaluate(SAYS) === before) {
+			result.failures.push(`${label}: the page says what it said before`);
+		}
+		if (!await page.evaluate((kept) => kept in globalThis, KEPT)) {
+			result.failures.push(`${label}: a new document loaded`);
+		}
+		if (answers.length - seen !== 1) {
+			result.failures.push(`${label}: ${answers.length - seen} partial requests, not 1`);
+		}
+		const names = partialNames((await Promise.all(answers.slice(seen))).join(""));
+		const missing = start.names.filter((name) => !names.includes(name));
+		if (names.length === 0 || missing.length > 0) {
+			result.failures.push(`${label}: no partial ${missing.join(", ") || "came"}`);
+		}
+		result.swapped = [...new Set([...result.swapped, ...names])];
+	};
+	try {
+		await page.goto(new URL(start.path, base).href, { waitUntil: "load", timeout: 120_000 });
+		await settle(page);
+		const says = await page.evaluate(SAYS);
+		const from = page.url();
+		const links = page.locator(
+			`[f-client-nav]:not([f-client-nav="false"]) a[href], a[href][f-client-nav]:not([f-client-nav="false"])`,
+		);
+		for (let i = 0, n = await links.count(); i < n && result.to === ""; i++) {
+			const link = links.nth(i);
+			const to = await link.evaluate((el) => {
+				const anchor = el as HTMLAnchorElement;
+				const mine = anchor.closest("[f-client-nav]")?.getAttribute("f-client-nav") !== "false";
+				return mine && anchor.origin === location.origin && anchor.pathname !== location.pathname
+					? anchor.pathname
+					: "";
+			});
+			if (to === "" || !await link.isVisible()) continue;
+			result.to = to;
+			await move("click", () => link.click());
+		}
+		if (result.to === "") {
+			result.failures.push("no client link to another address");
+			return result;
+		}
+		if (new URL(page.url()).pathname !== result.to) {
+			result.failures.push(`click: the address is ${new URL(page.url()).pathname}`);
+		}
+		await move("back", () => page.evaluate(() => history.back()));
+		if (page.url() !== from) result.failures.push("back: the address is not the first one");
+		const now = new Set((await page.evaluate(SAYS)).split("\n"));
+		const lost = says.split("\n").filter((line) => !now.has(line));
+		if (lost.length > 0) {
+			result.failures.push(`back: the page no longer says "${lost.join(" / ").slice(0, 160)}"`);
+		}
+		return result;
+	} finally {
+		await page.close();
+	}
+}
+
+// #endregion
+
 // #region Sign-in
 
 async function devPassword(): Promise<string> {
@@ -417,29 +577,35 @@ async function devPassword(): Promise<string> {
 	return match[1];
 }
 
-/** A context signed in as `persona` on `base`, or a guest one; every non-GET `/api` request aborted. */
+/**
+ * A context on `base`: signed in as a seed persona (its handle), with a saved session (its cookies),
+ * or a guest's (`null`). Every `/api` request that is not a GET is aborted.
+ */
 async function contextFor(
 	browser: Browser,
 	base: URL,
-	persona: string | null,
+	identity: string | readonly SessionCookie[] | null,
 ): Promise<BrowserContext> {
 	const context = await browser.newContext({
 		locale: "en-GB",
 		viewport: { width: 1440, height: 900 },
 	});
+	await context.addInitScript(ESBUILD_NAME);
 	await context.addInitScript(COUNT_LISTENERS);
-	if (persona !== null) {
+	if (typeof identity === "string") {
 		const res = await context.request.post(new URL("/api/auth/login", base).href, {
 			headers: { origin: base.origin },
 			data: {
-				identifier: `${persona}@projective.dev`,
+				identifier: `${identity}@projective.dev`,
 				password: await devPassword(),
 				captchaToken: "XXXX.DUMMY.TOKEN.XXXX",
 			},
 		});
 		if (res.status() !== 200) {
-			throw new Error(`sign-in as ${persona} on ${base.origin} answered ${res.status()}`);
+			throw new Error(`sign-in as ${identity} on ${base.origin} answered ${res.status()}`);
 		}
+	} else if (identity !== null) {
+		await context.addCookies([...identity]);
 	}
 	await context.route(
 		"**/api/**",
@@ -476,13 +642,15 @@ async function main(): Promise<number> {
 	}
 	try {
 		const results: RouteResult[] = [];
-		for (
-			const [identity, paths] of [["guest", flags.guest], [flags.persona, flags.signedIn]] as const
-		) {
-			if (paths.length === 0) continue;
-			const persona = identity === "guest" ? null : identity;
-			const tested = await contextFor(browser, flags.url, persona);
-			const other = flags.against ? await contextFor(browser, flags.against, persona) : null;
+		const partials: PartialResult[] = [];
+		const session = flags.session ? await readSession(flags.session, flags.url) : null;
+		const member = session ? "session" : flags.persona;
+		for (const [identity, paths] of [["guest", flags.guest], [member, flags.signedIn]] as const) {
+			const starts = identity === "guest" ? [] : flags.partials;
+			if (paths.length + starts.length === 0) continue;
+			const who = identity === "guest" ? null : session ?? flags.persona;
+			const tested = await contextFor(browser, flags.url, who);
+			const other = flags.against ? await contextFor(browser, flags.against, who) : null;
 			for (const path of paths) {
 				const served = await load(tested, flags.url, path, "render");
 				const hydrated = await load(tested, flags.url, path, "hydrate");
@@ -509,11 +677,21 @@ async function main(): Promise<number> {
 					);
 				}
 			}
+			for (const start of starts) {
+				const result = await walkPartials(tested, flags.url, start);
+				partials.push(result);
+				console.log(
+					`${(result.failures.length ? "fail" : "ok").padEnd(5)} ${identity} ${result.path} → ` +
+						`${result.to || "?"} and back · partials ${result.swapped.join(", ") || "none"}`,
+				);
+				for (const failure of result.failures) console.log(`      ${failure}`);
+			}
 			await tested.close();
 			await other?.close();
 		}
 		await mkdir(`${ROOT}apps/web/_fresh/parity`, { recursive: true });
-		await writeFile(`${ROOT}${REPORT}`, JSON.stringify(results, null, "\t"));
+		await writeFile(`${ROOT}${REPORT}`, JSON.stringify({ results, partials }, null, "\t"));
+		const unswapped = partials.filter((r) => r.failures.length > 0).length;
 		const failed = results.filter((r) => r.failures.length > 0).length;
 		const differ = results.filter((r) => r.failures.length === 0 && r.mismatches.length > 0).length;
 		const all = results.flatMap((r) => r.mismatches);
@@ -525,9 +703,11 @@ async function main(): Promise<number> {
 				`${failed} fail · ${all.length} hydrate() differences (${
 					all.filter((m) => m.kind === "id").length
 				} id) in ` +
-				`${[...islands].join(", ") || "no island"} · ${REPORT}`,
+				`${[...islands].join(", ") || "no island"} · partials ${
+					new Set(partials.flatMap((r) => r.swapped)).size
+				} swapped over ${partials.length} pages, ${unswapped} fail · ${REPORT}`,
 		);
-		return failed + (flags.hydrateGate ? differ : 0) > 0 ? 1 : 0;
+		return failed + unswapped + (flags.hydrateGate ? differ : 0) > 0 ? 1 : 0;
 	} catch (err) {
 		console.error(`hydration:walk: ${(err as Error).message}`);
 		return 2;

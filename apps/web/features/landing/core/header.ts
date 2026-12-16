@@ -6,7 +6,7 @@
  * `SiteHeader` (`features/marketing/islands/`), the one header every guest page and the landing
  * pages wear, renders the links in the bar and in its drawer, and reads the band to decide when it
  * docks. Kept apart from the island so the links can be checked against the landing's own
- * anchors and the route tree under `deno test`.
+ * anchors and the route tree in a unit test.
  */
 
 // #region Navigation

@@ -157,6 +157,7 @@ export function conservationGroups(row: ConservationCurrency): ConservationGroup
 			{ label: "escrow fees", minor: row.feesEscrowsMinor },
 			{ label: "order commission", minor: row.feesOrdersMinor },
 			{ label: "FX spread", minor: row.feesFxMinor },
+			{ label: "promotions", minor: row.feesPromotionsMinor },
 		]),
 		group("Losses", [
 			{ label: "unrecovered chargebacks", minor: row.lossesChargebacksMinor },
@@ -185,6 +186,7 @@ export const JOURNAL_ACCOUNT_LABEL: Record<JournalAccountCode, string> = {
 	fee_revenue: "Fees and commission earned",
 	fx_spread_revenue: "FX margin earned",
 	subscription_revenue: "Plan subscriptions earned",
+	promotion_revenue: "Promotion clicks earned",
 	stripe_fees: "Stripe's fees",
 	platform_loss: "Platform losses",
 	fx_position: "Currency conversion position",
@@ -200,6 +202,7 @@ export const JOURNAL_TIE_LABEL: Record<JournalTie, string> = {
 	fees: "Fee account against fees kept",
 	fx_spread: "FX margin account against spreads kept",
 	subscriptions: "Subscription account against paid plan invoices",
+	promotions: "Promotion account against clicks charged",
 	losses: "Loss account against losses",
 	external: "Cash and positions against money in less money out",
 	stripe_cash: "Stripe cash against what Stripe should hold",

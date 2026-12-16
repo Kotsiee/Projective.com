@@ -31,7 +31,7 @@ import type { StageStatus } from "./rows.ts";
  * - `backlog` — its least-advanced work is captured, not ready (the board's New column).
  * - `ready` — work in the claim pool (`todo`).
  * - `claimed` — work claimed and not yet started.
- * - `in_progress` — work being done, in review or suspended by a workload report.
+ * - `in_progress` — work being done or in review.
  * - `completed` — every ticket done (or cancelled, with at least one done), or the stage paid.
  * - `disputed` — an open dispute on one of its escrows.
  * - `cancelled` — the stage was settled by a Fair Exit or the project's cancel.
@@ -86,7 +86,7 @@ export const STAGE_DISPLAY_TONE: Record<StageDisplayStatus, StageDisplayTone> = 
 
 /**
  * A stage's display status as the server sends it: the status, and whether work still standing on it
- * is blocked (suspended by a workload report, or its hold was refused).
+ * is blocked (its hold was refused).
  */
 export const StageDisplaySchema = z.object({
 	status: StageDisplayStatus,
@@ -121,7 +121,6 @@ const TERMINAL_CHILD: ReadonlySet<TicketStatus> = new Set(["completed", "cancell
 const WORKING_CHILD: ReadonlySet<TicketStatus> = new Set([
 	"in_progress",
 	"in_review",
-	"reported_hidden",
 ]);
 
 /**
@@ -131,17 +130,15 @@ const WORKING_CHILD: ReadonlySet<TicketStatus> = new Set([
  * A terminal settlement wins (`paid` reads `completed`, `cancelled` reads `cancelled`). Otherwise an
  * open dispute reads `disputed`, and otherwise the stage reads the least-advanced meaningful state of
  * its children: `completed` when every child is terminal and at least one completed; `in_progress`
- * when any is in progress, in review or suspended; then `claimed`, `ready` and `backlog`; and `draft`
- * when there is no child or every child was cancelled. `blocked` is set on an unsettled stage while a
- * child still standing is suspended by a workload report or its hold was refused. The reserved stored
+ * when any is in progress or in review; then `claimed`, `ready` and `backlog`; and `draft`
+ * when there is no child or every child was cancelled. `blocked` is set on an unsettled stage while the
+ * hold on a child still standing was refused. The reserved stored
  * values (`submitted`, `approved`, `revisions`) read from the children like any unsettled stage.
  */
 export function deriveStageDisplayStatus(input: StageDisplayInput): StageDisplay {
 	const settled = input.settlement === "paid" || input.settlement === "cancelled";
 	const blocked = !settled &&
-		input.children.some((c) =>
-			!TERMINAL_CHILD.has(c.status) && (c.status === "reported_hidden" || c.needsFunding)
-		);
+		input.children.some((c) => !TERMINAL_CHILD.has(c.status) && c.needsFunding);
 	return { status: statusOf(input), blocked };
 }
 

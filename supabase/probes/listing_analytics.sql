@@ -4,7 +4,7 @@
 -- analytics.fn_rollup_listings and asserts every metric, re-runs it for idempotency, crosses the
 -- keyword k-anonymity line at 4 → 5 sessions, checks who may read the rows, and calls
 -- catalogue.get_client_pipeline as the seller, the buyer and a stranger. One transaction, ROLLED BACK.
--- Run after `deno task db:reset`:
+-- Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/listing_analytics.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -71,7 +71,7 @@ BEGIN
      ORDER BY l.owner_user_id, lp.id, lg.id, lr.id
      LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'PROBE FAIL: no seller with a pipeline, a group session and a product — run `deno task db:reset`';
+        RAISE EXCEPTION 'PROBE FAIL: no seller with a pipeline, a group session and a product — run `npm run db:reset`';
     END IF;
     SELECT u.user_id INTO v_buyer FROM org.users_public u
      WHERE u.user_id <> r.seller AND u.dob < CURRENT_DATE - INTERVAL '18 years'

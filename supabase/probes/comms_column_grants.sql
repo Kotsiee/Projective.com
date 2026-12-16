@@ -22,7 +22,7 @@ DECLARE
     v_sender uuid;
 BEGIN
     SELECT u.user_id INTO v_user FROM org.users_public u ORDER BY u.user_id LIMIT 1;
-    IF v_user IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no seeded user (deno task db:reset)'; END IF;
+    IF v_user IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no seeded user (npm run db:reset)'; END IF;
 
     -- system.maintenance routes to in_app and is mandatory, so no preference can drop the row.
     v_note := comms.fn_notify(v_user, 'system.maintenance', 'Probe title', 'Probe body',

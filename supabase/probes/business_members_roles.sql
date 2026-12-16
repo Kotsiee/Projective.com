@@ -210,7 +210,7 @@ BEGIN
 
     IF v_helia IS NULL OR v_atlas IS NULL OR v_hannah IS NULL OR v_miguel IS NULL OR v_member_role IS NULL
        OR v_team IS NULL OR COALESCE(array_length(v_x, 1), 0) < 4 THEN
-        RAISE EXCEPTION 'FAIL no fixture (helia %, atlas %, hannah %, miguel %, team %, outsiders %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (helia %, atlas %, hannah %, miguel %, team %, outsiders %) — npm run db:reset',
             v_helia, v_atlas, v_hannah, v_miguel, v_team, COALESCE(array_length(v_x, 1), 0);
     END IF;
 
@@ -490,7 +490,7 @@ END $$;
 -- org.fn_seed_preset_roles' business branch, as the console shows it in the invite dialog's Role hint
 -- and the Roles remits: the Admin lacks the owner-reserved rights unless granted; the Member is
 -- buyer-side. The seeded businesses carry the same words (supabase/seeds/gen/emit-entities.ts). A
--- team's presets are unchanged. Red on a DB older than this edit of 00001020 — deno task db:reset.
+-- team's presets are unchanged. Red on a DB older than this edit of 00001020 — npm run db:reset.
 DO $$
 DECLARE
     v_admin text := 'Runs the roster, the money and the settings — everything but withdrawing, billing and archiving, unless the owner grants them.';

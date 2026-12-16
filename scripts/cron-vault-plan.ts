@@ -1,5 +1,5 @@
 /**
- * The pure half of `deno task cron:vault` (`scripts/cron-vault.ts`; OPS1, PRD-G6): which Vault
+ * The pure half of `npm run cron:vault` (`scripts/cron-vault.ts`; OPS1, PRD-G6): which Vault
  * secrets the scheduler needs, read from the job registry's own rows; the guards a bearer and
  * `CRON_APP_URL` must pass before anything is written; the SQL the script sends; and the readiness
  * verdict `--check` prints. Nothing here reads a file, the environment, the network or a database,
@@ -36,7 +36,7 @@ export const APP_URL_SECRET = "CRON_APP_URL";
 /**
  * What the default local mode writes besides `CRON_APP_URL`, each only when `.env.local` holds a
  * well-formed one: the integrations jobs (Decision #386), the notification dispatcher (#344 (a)) and
- * the alert sweep (#461). The money sweeps stay on `deno task cron:run`, so a dev server never moves
+ * the alert sweep (#461). The money sweeps stay on `npm run cron:run`, so a dev server never moves
  * money on a timer; `--all` is the opt-in that writes the rest.
  */
 export const LOCAL_DEFAULT_BEARERS = [
@@ -314,7 +314,7 @@ FROM ops.scheduled_jobs j;`;
 
 /** A Vault row's id by name: the first half of an upsert (`$1` name). */
 export const VAULT_ID_SQL = "SELECT s.id::text FROM vault.secrets s WHERE s.name = $1";
-/** Replaces a Vault value (`$1` id, `$2` value), as `deno task cron:vault` always has. */
+/** Replaces a Vault value (`$1` id, `$2` value), as `npm run cron:vault` always has. */
 export const VAULT_UPDATE_SQL = "SELECT vault.update_secret($1::uuid, $2)";
 /** Creates a Vault value (`$1` value, `$2` name). */
 export const VAULT_CREATE_SQL = "SELECT vault.create_secret($1, $2)";
@@ -574,7 +574,7 @@ export type Mode =
 
 /** The usage text. */
 export const USAGE = [
-	"Usage: deno task cron:vault [--all | --env-file <path> [--operator-file <path>]] [--check]",
+	"Usage: npm run cron:vault -- [--all | --env-file <path> [--operator-file <path>]] [--check]",
 	"",
 	"  (no flags)              the local container: CRON_APP_URL plus the integrations, dispatcher",
 	"                          and alert bearers from .env.local (the db:reset hook; never fails a reset)",

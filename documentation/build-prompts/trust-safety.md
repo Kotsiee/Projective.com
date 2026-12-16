@@ -237,12 +237,12 @@ into packages/types/comms/pii-recognizers.ts and sends them per request). From t
 files are the source, and tests/fixtures/pii_corpus.json is a copy.
 
 FILES: tests/fixtures/pii_corpus.json; tests/test_presidio.py; .github/workflows/ci.yml (N5's);
-README (Tier 3). In ../Projective, only if P1d and SN6 left no export: a deno task that writes the
+README (Tier 3). In ../Projective, only if P1d and SN6 left no export: an npm script that writes the
 corpus and the recognisers as JSON.
 
 STEPS:
   1. Find the export. If the app already writes the corpus and the recognisers as JSON, use it;
-     otherwise add a small deno task in ../Projective that does, in a commit of its own there.
+     otherwise add a small npm run in ../Projective that does, in a commit of its own there.
   2. Replace pii_corpus.json with the export, keeping its shape (the request, positives with a
      minimum score each, negatives) and adding source: the app's file paths and commit.
   3. test_presidio runs the copy against the live analyzer with the copied recognisers: every

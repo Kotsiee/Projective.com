@@ -159,7 +159,7 @@ BEGIN
      LIMIT 1;
 
     IF v_team IS NULL OR v_member IS NULL OR v_project IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, member %, project %) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, member %, project %) — npm run db:reset',
             v_team, v_member, v_project;
     END IF;
     IF (SELECT count(*) FROM org.team_members m WHERE m.team_id = v_team AND m.status = 'active') <> 2 THEN

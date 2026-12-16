@@ -45,7 +45,7 @@ DECLARE
 BEGIN
     SELECT u.user_id INTO v_me FROM org.users_public u ORDER BY u.user_id LIMIT 1;
     SELECT u.user_id INTO v_other FROM org.users_public u WHERE u.user_id <> v_me ORDER BY u.user_id LIMIT 1;
-    IF v_other IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: need two seeded users (deno task db:reset)'; END IF;
+    IF v_other IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: need two seeded users (npm run db:reset)'; END IF;
     PERFORM set_config('probe.me', v_me::text, true);
     PERFORM set_config('probe.other', v_other::text, true);
     PERFORM set_config('probe.my_dob', (SELECT u.dob::text FROM org.users_public u WHERE u.user_id = v_me), true);

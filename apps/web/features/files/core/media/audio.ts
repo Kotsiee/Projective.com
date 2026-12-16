@@ -1,9 +1,8 @@
 /// <reference lib="dom" />
 
 // `@ui/display/core/audio.ts` rather than the `@projective/ui/display` barrel: the barrel re-exports
-// every island in the package, each of which imports its own stylesheet, and a `.css` specifier is not
-// a module Deno can load — so a test that pulled the barrel in would fail on `table.css` before it ever
-// reached a peak. The deep alias is the sanctioned form (root CLAUDE.md §2) and reaches the same
+// every island in the package, each of which imports its own stylesheet, which a
+// test of this arithmetic has no use for. The deep alias is the sanctioned form (root CLAUDE.md §2) and reaches the same
 // function; `packages/ui/display/core/audio.ts` has no imports at all.
 import { resamplePeaks } from "@ui/display/core/audio.ts";
 import { type AudioMetadata, durationLabelOf } from "../../types/file-types.ts";

@@ -373,7 +373,7 @@ AS $$
               FROM org.users_public u WHERE u.user_id = p_user),
         'freelancer', (
             SELECT jsonb_build_object('skills', f.skills, 'availability_status', f.availability_status,
-                       'available_since', f.available_since, 'max_workload_intensity', f.max_workload_intensity,
+                       'available_since', f.available_since,
                        'kyc_status', f.kyc_status, 'kyc_verified_at', f.kyc_verified_at, 'hire_intake', f.hire_intake,
                        'created_at', f.created_at, 'updated_at', f.updated_at)
               FROM org.freelancer_profiles f WHERE f.user_id = p_user),
@@ -438,7 +438,8 @@ AS $$
             SELECT jsonb_build_object('theme', p.theme, 'locale', p.locale,
                        'preferred_display_currency', p.preferred_display_currency,
                        'layout_direction', p.layout_direction, 'contrast', p.contrast, 'font', p.font,
-                       'cvd', p.cvd, 'motion', p.motion, 'date_format', p.date_format, 'ui_settings', p.ui_settings)
+                       'cvd', p.cvd, 'motion', p.motion, 'date_format', p.date_format, 'ui_settings', p.ui_settings,
+                       'personalised_promotions', p.personalised_promotions)
               FROM org.user_preferences p WHERE p.user_id = p_user),
         'notifications', (
             SELECT jsonb_build_object('email', n.email, 'push', n.push, 'in_app', n.in_app, 'sms', n.sms,
@@ -480,7 +481,7 @@ AS $$
                'tickets', (
                    SELECT COALESCE(jsonb_agg(jsonb_build_object('slug', t.slug, 'title', t.title,
                               'description', t.text_description, 'status', t.status, 'priority', t.priority,
-                              'due_date', t.due_date, 'workload_intensity', t.workload_intensity,
+                              'due_date', t.due_date,
                               'payment_status', t.payment_status, 'unit_price_cents', t.unit_price_cents,
                               'total_amount_paid', t.total_amount_paid, 'created_at', t.created_at,
                               'updated_at', t.updated_at)

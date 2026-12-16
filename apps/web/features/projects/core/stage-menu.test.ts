@@ -29,7 +29,6 @@ function stageOf(n: number): BoardStageRef {
 		ticketCount: 0,
 		funding: null,
 		assignmentMode: "open_pull",
-		maxConcurrentIntensity: null,
 		chainReaction: true,
 		startAt: null,
 		endAt: null,

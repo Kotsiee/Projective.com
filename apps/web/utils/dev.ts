@@ -13,8 +13,8 @@
  * `import.meta.env.DEV` reference intact so Vite can see and replace it.
  */
 
-// The web app is always built by Vite, which injects `import.meta.env`. Declare the shape so a plain
-// `deno check` (which does not run the Vite transform) still type-checks this reference.
+// The web app is always built by Vite, which injects `import.meta.env`. Declare the shape so
+// `tsc` (which does not run the Vite transform) still type-checks this reference.
 declare global {
 	interface ImportMetaEnv {
 		/** `true` in `vite`/`vite dev`, `false` in `vite build` (production). */

@@ -8,15 +8,14 @@ import {
 	STORE_VALUE_LIMIT_BYTES,
 	storeKeyId,
 } from "./shared-store.ts";
-import { type DenoKvHandle, denoKvStore, runsOnDeno } from "./shared-store-deno-kv.ts";
 import { memoryStore } from "./shared-store-memory.ts";
 import { sharedStoreConformance } from "./shared-store.testing.ts";
 import { test } from "@projective/testing";
 
 /**
  * shared_store_test — the shared tier's contract (Decision #757): the conformance suite for the
- * in-process store and, with `--unstable-kv`, a real in-memory Deno KV; the value codec, the
- * `SHARED_STORE_URL` reading and the choice of store; the in-process store's bounds.
+ * in-process store; the value codec, the `SHARED_STORE_URL` reading and the choice of store; the
+ * in-process store's bounds.
  */
 
 // #region Conformance
@@ -28,21 +27,6 @@ sharedStoreConformance({
 	},
 });
 
-/** `Deno.openKv`, read without naming `Deno`, so the file loads on a runtime that has none. */
-const openKv = (globalThis as { Deno?: { openKv?: (path: string) => Promise<DenoKvHandle> } }).Deno
-	?.openKv;
-
-sharedStoreConformance({
-	name: "Deno KV",
-	ignore: typeof openKv !== "function",
-	async open() {
-		const store = denoKvStore(await openKv!(":memory:"));
-		return { store, peer: store, close: () => store.close() };
-	},
-	quirks: {
-		lateExpiry: "Deno KV deletes an expired key lazily, so callers keep their own expiresAt",
-	},
-});
 // #endregion
 
 // #region Codec
@@ -112,30 +96,24 @@ test("sharedStoreTarget — a redis(s) URL is Valkey; unset and the placeholder 
 	assertEquals(sharedStoreTarget("cache.example:6379"), "invalid");
 });
 
-test({
-	name: "connectSharedStore — on Deno without --unstable-kv, no URL means no store, as before",
-	ignore: !runsOnDeno() || typeof openKv === "function",
-	async fn() {
-		assertEquals(await connectSharedStore(undefined), null);
-		assertEquals(await connectSharedStore("XXXX-XXXX"), null);
-	},
+test("connectSharedStore — no URL, or the placeholder, is the in-process store", async () => {
+	for (const raw of [undefined, "", "XXXX-XXXX"]) {
+		assertEquals((await connectSharedStore(raw))?.kind, "memory");
+	}
 });
 
-test({
-	name: "connectSharedStore — a value that is not a redis(s) URL is ignored after one warning",
-	ignore: !runsOnDeno() || typeof openKv === "function",
-	async fn() {
-		const warn = console.warn;
-		const warned: string[] = [];
-		console.warn = (...parts: unknown[]) => warned.push(parts.map(String).join(" "));
-		try {
-			assertEquals(await connectSharedStore("https://user:hunter2@cache.example"), null);
-		} finally {
-			console.warn = warn;
-		}
-		assertEquals(warned.length, 1);
-		assert(!warned[0].includes("hunter2"), "the value is never logged");
-	},
+test("connectSharedStore — a value that is not a redis(s) URL is ignored after one warning", async () => {
+	const warn = console.warn;
+	const warned: string[] = [];
+	console.warn = (...parts: unknown[]) => warned.push(parts.map(String).join(" "));
+	try {
+		const store = await connectSharedStore("https://user:hunter2@cache.example");
+		assertEquals(store?.kind, "memory");
+	} finally {
+		console.warn = warn;
+	}
+	assertEquals(warned.length, 1);
+	assert(!warned[0].includes("hunter2"), "the value is never logged");
 });
 // #endregion
 

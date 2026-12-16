@@ -128,7 +128,7 @@ BEGIN
       JOIN catalogue.listings l ON l.product_id = p.id AND l.status = 'published'
      WHERE p.currency = 'USD' AND p.price_cents > 0 AND p.owner_team_id IS NULL
      ORDER BY p.id LIMIT 1;
-    PERFORM pg_temp.ok(v_product.id IS NOT NULL, 'fixture: a published USD product sold by a person (deno task db:reset)');
+    PERFORM pg_temp.ok(v_product.id IS NOT NULL, 'fixture: a published USD product sold by a person (npm run db:reset)');
     SELECT u.user_id INTO v_buyer FROM org.users_public u
      WHERE u.user_id <> v_product.owner_user_id AND NOT org.fn_is_minor(u.user_id)
        AND NOT EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = u.user_id)

@@ -26,7 +26,7 @@
 --   9 an ended brief takes no new escrow and cancels once
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes brief_cancel
+--   npm run test:probes brief_cancel
 -- =============================================================================================
 
 BEGIN;

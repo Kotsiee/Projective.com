@@ -34,7 +34,7 @@ BEGIN
     SELECT u.user_id INTO v_op FROM org.users_public u
      WHERE u.user_id NOT IN (v_a, v_b) ORDER BY u.user_id LIMIT 1;
     IF v_a IS NULL OR v_b IS NULL OR v_op IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need three seeded people (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need three seeded people (npm run db:reset)';
     END IF;
     INSERT INTO ops.admin_users (user_id) VALUES (v_op) ON CONFLICT (user_id) DO NOTHING;
 

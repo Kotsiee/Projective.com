@@ -205,8 +205,8 @@ throughput.
 #### The Global Workload Kanban — **Planned** (Decision #338, ruling P3)
 
 Users can track their entire business lifecycle through a customizable Global Kanban. This board
-aggregates data from all active projects and proposals. When it is built it is a read-only board
-over the same Workload Intensity sums the claim check uses:
+aggregates data from all active projects and proposals. When it is built it is a read-only board over
+the tickets they hold and the proposals they sent:
 
 - **Proposals Sent:** Track open bids and active negotiations.
 - **Ready:** Projects/Stages where Escrow is locked and work can begin.

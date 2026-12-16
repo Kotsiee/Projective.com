@@ -1,5 +1,5 @@
 {
-	"$comment": "A GET /v1/projects/{ref}/config/auth response trimmed to the fields scripts/auth-parity.ts reads, plus a few it ignores, holding exactly what supabase/config.toml pins today. `deno task auth:parity --fixture scripts/auth-parity.fixture.json` prints a clean table; scripts/auth-parity.test.ts flips each field. A change to a pinned key in config.toml changes this file in the same commit. Placeholder secret only (XXXX-XXXX).",
+	"$comment": "A GET /v1/projects/{ref}/config/auth response trimmed to the fields scripts/auth-parity.ts reads, plus a few it ignores, holding exactly what supabase/config.toml pins today. `npm run auth:parity -- --fixture scripts/auth-parity.fixture.json` prints a clean table; scripts/auth-parity.test.ts flips each field. A change to a pinned key in config.toml changes this file in the same commit. Placeholder secret only (XXXX-XXXX).",
 	"site_url": "https://app.example.test",
 	"uri_allow_list": "https://app.example.test/**",
 	"disable_signup": false,

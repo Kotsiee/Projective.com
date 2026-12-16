@@ -180,6 +180,11 @@ export const LocalKeys = {
 	 */
 	EXPLORE_DISMISSED_PROMOS: "pj.local.explore.dismissedPromos",
 	/**
+	 * The promoted listings this DEVICE has hidden: a JSON object of item id to the epoch ms it may be
+	 * promoted here again (`PromotionTracker`, Decision #770). For a guest it is the only record.
+	 */
+	EXPLORE_HIDDEN_PROMOTIONS: "pj.local.explore.hiddenPromotions",
+	/**
 	 * Desktop global-sidebar collapsed vs expanded rail preference (`"1"` collapsed | `"0"` expanded).
 	 * Read pre-paint in `_app.tsx` to set `data-sidebar` before first paint (no flash-of-wrong-width).
 	 */

@@ -36,7 +36,7 @@ export const SINCE_MAX_MESSAGES = 50;
 export const SINCE_HOLD_MS = 25_000;
 
 /**
- * The `Retry-After` (seconds) of an answer the server could not hold: without Deno KV there is no
+ * The `Retry-After` (seconds) of an answer the server could not hold: without a shared store there is no
  * version to wait on, so it answers at once and the client polls again after this.
  */
 export const SINCE_RETRY_AFTER_S = 5;

@@ -23,7 +23,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/file_sharing.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -86,7 +86,7 @@ BEGIN
     JOIN org.teams t ON t.id = m.team_id AND t.status = 'active'
     WHERE m.status = 'active' GROUP BY m.team_id HAVING count(*) >= 2 ORDER BY m.team_id LIMIT 1;
     IF v_team IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live team with two active members (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live team with two active members (npm run db:reset)';
     END IF;
     SELECT min(m.user_id::text)::uuid, max(m.user_id::text)::uuid INTO v_owner, v_mate
     FROM org.team_members m WHERE m.team_id = v_team AND m.status = 'active';

@@ -30,7 +30,7 @@ import { BUSINESS_REFUSAL_COPY, possessive } from "./refusal-copy.ts";
  *  - **Gates are worded from the refusal map** (`refusal-copy.ts`), in the database's order: an
  *    inactive business, then KYB.
  *
- * A LEAF: type-only UI imports, so `deno test` can load it.
+ * A LEAF: type-only UI imports, so a unit test can load it.
  */
 
 // #region Day options

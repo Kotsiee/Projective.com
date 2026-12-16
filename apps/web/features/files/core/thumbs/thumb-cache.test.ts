@@ -6,8 +6,6 @@ const SETTLE = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
 test({
 	name: "a saved thumbnail reads back at once, and from storage on the next visit",
-	sanitizeResources: false,
-	sanitizeOps: false,
 	async fn() {
 		await purgeThumbs();
 		const result = saveThumb("a", { lines: ["const x = 1;"] });
@@ -20,8 +18,6 @@ test({
 
 test({
 	name: "sign-out leaves nothing to read back, in memory or in storage",
-	sanitizeResources: false,
-	sanitizeOps: false,
 	async fn() {
 		saveThumb("private-file", { blob: new Blob(["pixels"], { type: "image/webp" }) });
 		assertEquals(peekThumb("private-file")?.type, "image");

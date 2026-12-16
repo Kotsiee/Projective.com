@@ -7,9 +7,8 @@ import { test } from "@projective/testing";
  * The setup store's save gate.
  *
  * `firstBlocker` is the half of the store that runs without a browser. The signal half
- * (`setup-signals.ts` — seed, patch, discard, reset, dirtiness) cannot be loaded under `deno test`:
- * its outcome channel imports `@projective/ui/feedback`, whose components import their stylesheets,
- * and Deno refuses a CSS module at load time.
+ * (`setup-signals.ts` — seed, patch, discard, reset, dirtiness) is kept out of the unit tests:
+ * its outcome channel imports `@projective/ui/feedback`, whose components import their stylesheets.
  *
  * What these pin is the CONTRACT the save path relies on: `null` means the payload will pass the wire
  * schema's `min(1)` fields, and anything else is a sentence the owner can act on — naming the row by

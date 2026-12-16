@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Avatar, ProgressiveImage } from "@projective/ui/display";
+import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { RailHeading } from "../RailHeading.tsx";
@@ -22,7 +23,10 @@ import type {
  * is the exception since Decision #669: a {@link ConversionBanner} in one of three formats, each a
  * region with its own contained ground. The placement's disclosure is the {@link PromotedLabel} that
  * opens its body — a required disclosure, the one container anti-tagification allows here, and never
- * a badge on the media.
+ * a badge on the media — followed by why this listing is the one shown (Decision #770).
+ *
+ * A sponsored slot carries no `data-item-id`, so the organic trackers never count it. The
+ * `PromotionTracker` island reads it by `data-promo-token` and makes its "Hide" button work.
  *
  * `authed` reaches only the conversion banner, which sends a signed-in reader past `/join`.
  */
@@ -41,16 +45,19 @@ export function PromoSlot(
 
 function SponsoredVariant({ slot }: { slot: SponsoredPromo }): JSX.Element {
 	return (
-		<a
+		<article
 			class="ex-promo ex-promo--sponsored"
-			href={slot.href}
-			aria-label={`Promoted: ${slot.title}`}
+			data-promo-token={slot.token}
+			data-promo-item={slot.itemId}
 		>
 			<div class="ex-media ex-media--16x10 ex-promo__media">
 				<ProgressiveImage src={slot.media} placeholder={slot.mediaPlaceholder} loading="lazy" />
 			</div>
 			<div class="ex-promo__body">
-				<PromotedLabel />
+				<p class="ex-promo__why">
+					<PromotedLabel />
+					<span class="ex-promo__reason">{slot.reason}</span>
+				</p>
 				<span class="ex-owner ex-promo__owner">
 					<Avatar
 						image={slot.owner.avatar}
@@ -62,14 +69,29 @@ function SponsoredVariant({ slot }: { slot: SponsoredPromo }): JSX.Element {
 					/>
 					<span class="ex-owner__name">{slot.owner.name}</span>
 				</span>
-				<h3 class="ex-promo__title">{slot.title}</h3>
+				<h3 class="ex-promo__title">
+					<a class="ex-promo__open" href={slot.href} aria-label={`Promoted: ${slot.title}`}>
+						{slot.title}
+					</a>
+				</h3>
 				<p class="ex-promo__text">{slot.body}</p>
-				<span class="ex-cta ex-promo__foot">
-					<span>{slot.cta}</span>
-					<Icon name="arrow-right" aria-hidden />
-				</span>
+				<div class="ex-promo__foot">
+					<span class="ex-cta" aria-hidden="true">
+						<span>{slot.cta}</span>
+						<Icon name="arrow-right" />
+					</span>
+					<Button
+						label="Hide"
+						severity="secondary"
+						variant="text"
+						size="sm"
+						class="ex-promo__hide"
+						data-promo-hide=""
+						aria-label={`Hide promoted listing: ${slot.title}`}
+					/>
+				</div>
 			</div>
-		</a>
+		</article>
 	);
 }
 

@@ -2,6 +2,7 @@
 	"name": "@projective/types",
 	"version": "0.1.0",
 	"private": true,
+	"description": "Projective Zod SSOT — the single source of truth for data shapes shared across the app, the @projective/backend services, and the database docs. A migration lands with its matching schema here (documentation/database/CLAUDE.md, The Zod SSOT Rule).",
 	"type": "module",
 	"exports": {
 		".": "./mod.ts",
@@ -51,6 +52,6 @@
 	},
 	"dependencies": {
 		"tldts": "7.5.4",
-		"zod": "4.4.3"
+		"zod": "4.6.7"
 	}
 }

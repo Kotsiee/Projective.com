@@ -5,8 +5,6 @@
 
 -- from 0004
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('workload_report_window_hours', '48'::jsonb,
-        'Hours a ticket stays hidden after a workload-intensity report before the client is penalized.'),
     ('claim_ttl_minutes', '1440'::jsonb,
         'Minutes a claimed ticket may sit idle before auto-release to the backlog.'),
     ('prepaid_service_ttl_hours', '120'::jsonb,
@@ -60,21 +58,7 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         '{"GBP": 25000, "EUR": 29000}'::jsonb,
         'The payment from which Pay by Bank is offered first on an eligible checkout, per currency in its minor units: £250 (Model 1B-A, Decision #764; finance-model.md §1.4). No "default": Pay by Bank settles in GBP and EUR only, so no other currency offers it first.'),
     ('deadline_bonus_bp', '1000'::jsonb,
-        'The deadline bonus in basis points of a ticket''s price in a stage: 10%, the starting dial (finance-model.md §13; Decision #337, ruling M7). Held with the escrow at funding (projects.fn_deadline_bonus_minor, floored), paid with the release when the approved submission was sent by its due date, else refunded to the payer fee-free. DEADLINE_BONUS_RATE (@projective/types/projects) is pinned to it.'),
-    ('freelancer_bad_faith_penalty', '3'::jsonb,
-        'Discovery-rank penalty severity (0-10 scale) applied to a freelancer whose workload report a moderator flags as bad faith (Decision #597 (A); projects.fn_flag_bad_faith_report).'),
-    ('client_no_adjust_penalty', '2'::jsonb,
-        'Trust-score penalty severity (0-10 scale) applied to a client who lets a workload report lapse without raising the W_i (Decision #597 (A)). Read by nothing yet for a business client (#597 flag (a)).'),
-    ('reporter_no_response_penalty', '1'::jsonb,
-        'Trust-score penalty severity (0-10 scale, Standing points) applied to the reporting freelancer when their workload report lapses unanswered: "both parties incur a penalty", and it reaches the Reliability Index (PRODUCT_SPEC §Dispute Mechanism 3; Decision #597 (A); trust_score since Decision #629).'),
-    ('workload_report_penalty_days', '90'::jsonb,
-        'Days a workload-report penalty stays active before it lapses (Decision #597 (A); the call_no_show_penalty_days precedent).')
-ON CONFLICT (key) DO NOTHING;
-
--- from 0310
-INSERT INTO security.platform_params (key, value, description) VALUES
-    ('global_workload_cap_default', '10.00'::jsonb,
-        'Default global cap on a freelancer''s summed active-ticket Workload Intensity (W_i) when the profile has no per-user override.')
+        'The deadline bonus in basis points of a ticket''s price in a stage: 10%, the starting dial (finance-model.md §13; Decision #337, ruling M7). Held with the escrow at funding (projects.fn_deadline_bonus_minor, floored), paid with the release when the approved submission was sent by its due date, else refunded to the payer fee-free. DEADLINE_BONUS_RATE (@projective/types/projects) is pinned to it.')
 ON CONFLICT (key) DO NOTHING;
 
 -- Public surfaces (Decision #274): one region per surface, each holding its OWN complete
@@ -226,11 +210,80 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'Length (days) of the post-escrow-release safety window before funds become Available/withdrawable (finance-model.md §7 "Pending" state). Every release an automatic rule makes waits this long; a client''s own Approve may wait fewer days for a seller at a higher Standing rung (org.standing_levels.clearing_days), never more.')
 ON CONFLICT (key) DO NOTHING;
 
--- The Promoted days a Standing rung earns (org.standing_levels.earned_placements, Decision #764): how long
--- each earned placement runs. A plan's own placements keep marketplace.fn_promotion_flight.
+-- Promoted placements (00001176, 00001178, 00001280; Decision #770). Every promotion is measured in qualified
+-- clicks, whatever funds it. finance-model.md §16.8 is the same list with the reasoning. The three
+-- `_enabled` switches are built and off: each opens on its own.
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('earned_placement_days', '7'::jsonb,
-        'How many days one earned Promoted placement runs (Decision #764). A seller earns 0/0/1/2/3 a calendar quarter by Standing rung (org.standing_levels.earned_placements); it carries the same Promoted label and slot rules as a plan''s placement, and cannot be bought.')
+    ('promo_slots_per_rail', '1'::jsonb,
+        'How many Promoted cards one results rail or grid may carry. Never more than one from the same seller. Decision #770; finance-model.md §16.8.'),
+    ('promo_t1_min_similarity', '0.34'::jsonb,
+        'A listing matches a search, at full price, when its similarity to it is at least this or its own words match it, and it passes every filter (tier `match`). Calibrated on seeded listings with voyage-4; tune it from /admin/promotions. Decision #770; finance-model.md §16.8.'),
+    ('promo_t2_min_similarity', '0.30'::jsonb,
+        'The least similarity a listing may be shown at beside a search it does not match, labelled "Related to your search" (tier `related`). A search whose best organic result is below this shows nothing promoted. Decision #770; finance-model.md §16.8.'),
+    ('promo_t2_relative', '0.80'::jsonb,
+        'A related listing must also reach this share of the best organic results similarity. Decision #770; finance-model.md §16.8.'),
+    ('promo_t2_price_factor', '0.50'::jsonb,
+        'What a click on a related search counts, and costs, as a share of one click. Decision #770; finance-model.md §16.8.'),
+    ('promo_personal_enabled', 'false'::jsonb,
+        'Explore Homes Promoted slots, chosen from what a signed-in adult has looked at (tier `personal`), with an opt-out in Settings. Off until counsel has checked profiling and consent; while off, Home shows no promoted listing and a seller can only promote in search. Decision #770; finance-model.md §16.8.'),
+    ('promo_personal_top_share', '0.10'::jsonb,
+        'A personal slot takes only a listing in this top share of the viewers own nearest listings of its kind. Decision #770; finance-model.md §16.8.'),
+    ('promo_cap_day', '2'::jsonb,
+        'The most times one signed-in person is shown one promoted listing in 24 hours. Decision #770; finance-model.md §16.8.'),
+    ('promo_cap_week', '5'::jsonb,
+        'The most times one signed-in person is shown one promoted listing in 7 days. Decision #770; finance-model.md §16.8.'),
+    ('promo_min_daily_views', '40'::jsonb,
+        'How many slots a day a niche must offer each flight it runs. A flight waits in its niches queue until there is room. Decision #770; finance-model.md §16.8.'),
+    ('promo_min_live_per_niche', '3'::jsonb,
+        'How many flights a niche always runs, however little traffic it has. Decision #770; finance-model.md §16.8.'),
+    ('promo_quality_floor', '0.40'::jsonb,
+        'The least Reliability Index (org.entity_standing.reliability_efficiency, 0 to 1) a seller needs to promote or to keep showing. A newcomer stands at the platforms 0.50. Decision #770; finance-model.md §16.8.'),
+    ('promo_share_cap', '0.15'::jsonb,
+        'Past this share of its niches clicks in a week, a flight takes only the slots no other flight wants. Decision #770; finance-model.md §16.8.'),
+    ('promo_pace_ceiling', '1.5'::jsonb,
+        'The most clicks a flight may take in a day, as a multiple of an even days share. Never below one. Decision #770; finance-model.md §16.8.'),
+    ('promo_target_days', '7'::jsonb,
+        'How many days a flight aims to deliver its clicks over: a flight behind that shows more often. Decision #770; finance-model.md §16.8.'),
+    ('promo_included_clicks', '10'::jsonb,
+        'How many qualified clicks a plans or an earned promotion delivers. Decision #770; finance-model.md §16.8.'),
+    ('promo_included_room', '0.3333'::jsonb,
+        'The share of a niches room kept for plan and earned flights while any are waiting. Decision #770; finance-model.md §16.8.'),
+    ('promo_plan_interval_days', '7'::jsonb,
+        'How long after one plan promotion starts the next may, once the first has delivered a click. Decision #770; finance-model.md §16.8.'),
+    ('promo_flight_max_days', '28'::jsonb,
+        'The longest a promotion runs if its clicks are not delivered sooner. Decision #770; finance-model.md §16.8.'),
+    ('promo_cooldown_days', '7'::jsonb,
+        'How long after a promotion that delivered clicks ends before the same listing may be promoted again. Decision #770; finance-model.md §16.8.'),
+    ('promo_paid_enabled', 'false'::jsonb,
+        'Whether a seller may buy clicks at the niches posted price. Off until orders pass about GBP 67,000 a month for three months. Decision #770; finance-model.md §16.8.'),
+    ('promo_paid_max_clicks', '200'::jsonb,
+        'The most clicks one paid promotion may buy. The fewest is promo_included_clicks. Decision #770; finance-model.md §16.8.'),
+    ('promo_price_min_minor', '15'::jsonb,
+        'The lowest posted price of a promoted click, in pence, and the price of a niche nobody has paid in yet. Decision #770; finance-model.md §16.8.'),
+    ('promo_price_max_minor', '60'::jsonb,
+        'The highest posted price of a promoted click, in pence. Decision #770; finance-model.md §16.8.'),
+    ('promo_fraud_hold_hours', '48'::jsonb,
+        'How long a paid click waits before it is charged, and how long the click-rate scan may still credit it. Decision #770; finance-model.md §16.8.'),
+    ('promo_ctr_min_clicks', '8'::jsonb,
+        'How many signed-in clicks in the fraud hold a flight needs before its click rate can pause it. Decision #770; finance-model.md §16.8.'),
+    ('promo_ctr_limit', '0.25'::jsonb,
+        'The click rate, clicks over views by signed-in people, above which a flight is paused and its uncharged clicks credited. Decision #770; finance-model.md §16.8.'),
+    ('promo_review_hours', '24'::jsonb,
+        'How long a flight paused for its click rate waits before it runs again by itself. Decision #770; finance-model.md §16.8.'),
+    ('promo_sale_share_enabled', 'false'::jsonb,
+        'Whether a product may run a promotion that costs nothing unless it sells. Off until paid promotion opens. Decision #770; finance-model.md §16.8.'),
+    ('promo_sale_share_bp', '2000'::jsonb,
+        'The whole commission, in basis points, on a product sale that a click on a pay-when-it-sells promotion led to, in place of the ordinary 8%. A plans or an earned promotion never raises a commission. Decision #770; finance-model.md §16.8.'),
+    ('promo_attribution_days', '30'::jsonb,
+        'How long after a promoted click a purchase of the same listing by the same person counts as its result. Decision #770; finance-model.md §16.8.'),
+    ('promo_mute_click_days', '7'::jsonb,
+        'How long a listing is not shown as promoted to a person who clicked it, and how long before another of their clicks can count. Decision #770; finance-model.md §16.8.'),
+    ('promo_mute_purchase_days', '30'::jsonb,
+        'How long a listing is not shown as promoted to a person who bought it. Decision #770; finance-model.md §16.8.'),
+    ('promo_mute_hide_days', '90'::jsonb,
+        'How long a listing is not shown as promoted to a person who pressed Hide this. Decision #770; finance-model.md §16.8.'),
+    ('promo_view_retention_days', '90'::jsonb,
+        'How long each shown and hidden card is kept before only the daily totals remain. Clicks are kept: they are what was charged. Decision #770; finance-model.md §16.8.')
 ON CONFLICT (key) DO NOTHING;
 
 -- Withdrawals (Decision #202). The minimum is per currency, in each currency's own minor units (JPY has
@@ -370,24 +423,32 @@ ON CONFLICT (key) DO NOTHING;
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('standing_weight_completion', '25'::jsonb,
         'Standing weight of stage completion (org.fn_recompute_standing; points = weight / total of the standing_weight_* dials x 100).'),
-    ('standing_weight_on_time', '25'::jsonb,
-        'Standing weight of on-time delivery (deadline adherence), an efficiency term: below the minimum history it reads the platform median.'),
+    ('standing_weight_on_time', '35'::jsonb,
+        'Standing weight of on-time delivery, graded by how late each delivery was (org.fn_lateness_credit, Decision #767), an efficiency term: below the minimum history it reads the platform median.'),
     ('standing_weight_reviews', '20'::jsonb,
         'Standing weight of the client review average (Decision #489).'),
     ('standing_weight_dispute_free', '15'::jsonb,
         'Standing weight of the dispute-free rate; 0 points until the subject''s first escrow.'),
-    ('standing_weight_workload', '10'::jsonb,
-        'Standing weight of W_i reliability (held tickets not suspended by a workload report).'),
+    ('standing_lapsed_claim_weight', '0.25'::jsonb,
+        'How much a claim that lapsed before any work started counts against completion, beside 1 for work dropped after it started (Decision #767).'),
+    ('standing_recency_half_life_days', '180'::jsonb,
+        'Days older than the provider''s latest delivery at which a past delivery, dropped job or lapsed claim counts half as much in on-time delivery and completion; 0 counts every one equally (Decision #767).'),
+    ('standing_recency_floor', '0.25'::jsonb,
+        'The least an old delivery ever counts beside the latest one, 0 to 1 (Decision #767).'),
     ('standing_weight_tenure', '5'::jsonb,
         'Standing weight of tenure, full at a year.'),
     ('standing_weight_estimate_accuracy', '0'::jsonb,
         'Standing weight of estimate accuracy (the claim estimate against the first sent submission), an efficiency term. 0 until the owner raises it (Decision #597 (C)).'),
     ('standing_weight_load_resilience', '0'::jsonb,
-        'Standing weight of load resilience (delivery pace per unit of W_i across concurrent projects against one), an efficiency term. 0 until the owner raises it (Decision #597 (C)).'),
+        'Standing weight of load resilience (hours per promised day across concurrent projects against one), an efficiency term. 0 until the owner raises it (Decision #597 (C)).'),
     ('standing_min_delivery_history', '5'::jsonb,
         'Delivered tickets a provider needs before the efficiency terms read their own figures; below it each reads the platform median (Decision #597 (C)).'),
     ('standing_efficiency_baseline', '0.5'::jsonb,
-        'The efficiency terms'' baseline while no provider has the minimum history (Decision #597 (C)).')
+        'The efficiency terms'' baseline while no provider has the minimum history (Decision #597 (C)).'),
+    ('delivery_forecast_sample', '20'::jsonb,
+        'How many of a provider''s latest dated deliveries their pace and ratio are measured over, for the delivery date search predicts (Decision #769).'),
+    ('delivery_undated_work_days', '5'::jsonb,
+        'Days of work a held ticket with no due day counts as in that prediction (Decision #769).')
 ON CONFLICT (key) DO NOTHING;
 
 -- from 20260724113000

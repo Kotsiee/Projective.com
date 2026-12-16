@@ -427,7 +427,7 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 6b. A pipeline's intensity terms (Decision #417): fixed or tiered, the stage intensity and own tier prices
+-- #region 6b. A stage's one price and its turnaround (Decision #769)
 DO $$
 DECLARE
     v_listing uuid;
@@ -435,68 +435,38 @@ DECLARE
     v_bad jsonb;
 BEGIN
     v_listing := (pg_temp.create_listing('service', 'Probe pipeline', 'pipeline') ->> 'listing_id')::uuid;
-    SELECT b.* INTO v_bp FROM marketplace.service_blueprints b JOIN catalogue.listings l ON l.service_blueprint_id = b.id
-     WHERE l.id = v_listing;
-    IF v_bp.allow_tiered_intensity THEN RAISE EXCEPTION 'FAIL a new pipeline starts tiered'; END IF;
-
     PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
         'archetype', 'pipeline',
-        'allowTieredIntensity', true,
         'teamRoles', '[]'::jsonb,
         'stages', jsonb_build_array(
-            jsonb_build_object('name', 'Discovery', 'priceCents', 10000, 'intensity', 'standard',
-                'lowPriceCents', 7000, 'highPriceCents', 16000),
-            jsonb_build_object('name', 'Build', 'priceCents', 20000, 'intensity', 'high')))));
+            jsonb_build_object('name', 'Discovery', 'priceCents', 10000, 'turnaroundDays', 1),
+            jsonb_build_object('name', 'Build', 'priceCents', 20000, 'turnaroundDays', 90),
+            jsonb_build_object('name', 'Support', 'priceCents', 5000, 'turnaroundDays', NULL),
+            jsonb_build_object('name', 'Handover', 'priceCents', 5000)))));
     SELECT b.* INTO v_bp FROM marketplace.service_blueprints b JOIN catalogue.listings l ON l.service_blueprint_id = b.id
      WHERE l.id = v_listing;
-    IF NOT v_bp.allow_tiered_intensity OR v_bp.stage_template -> 0 ->> 'lowPriceCents' <> '7000'
-       OR v_bp.stage_template -> 0 ->> 'highPriceCents' <> '16000' OR v_bp.stage_template -> 1 ->> 'intensity' <> 'high' THEN
-        RAISE EXCEPTION 'FAIL tiered offer not stored: tiered=% stages=%', v_bp.allow_tiered_intensity, v_bp.stage_template;
+    IF (SELECT jsonb_agg(s -> 'turnaroundDays') FROM jsonb_array_elements(v_bp.stage_template) s)
+        IS DISTINCT FROM '[1, 90, null, null]'::jsonb THEN
+        RAISE EXCEPTION 'FAIL stage turnarounds not stored: %', v_bp.stage_template;
     END IF;
-    RAISE NOTICE 'PASS a tiered pipeline stores its flag, each stage''s intensity and its own Low / High prices';
+    RAISE NOTICE 'PASS a stage stores how many days it takes, 1 to 90, or none';
 
-    FOREACH v_bad IN ARRAY ARRAY[
-        jsonb_build_object('stage_template', jsonb_build_array(jsonb_build_object('name', 'S', 'intensity', 'extreme'))),
-        jsonb_build_object('stage_template', jsonb_build_array(jsonb_build_object('name', 'S', 'lowPriceCents', -1))),
-        jsonb_build_object('stage_template', jsonb_build_array(jsonb_build_object('name', 'S', 'highPriceCents', 12.5))),
-        jsonb_build_object('stage_template', jsonb_build_array(jsonb_build_object('name', 'S', 'lowPriceCents', '100'))),
-        jsonb_build_object('stage_template', jsonb_build_array(
-            jsonb_build_object('name', 'S', 'priceCents', 10000, 'lowPriceCents', 12000))),
-        jsonb_build_object('stage_template', jsonb_build_array(
-            jsonb_build_object('name', 'S', 'priceCents', 10000, 'highPriceCents', 9000))),
-        jsonb_build_object('stage_template', jsonb_build_array(
-            jsonb_build_object('name', 'S', 'lowPriceCents', 9000, 'highPriceCents', 8000))),
-        jsonb_build_object('allow_tiered_intensity', 'yes'),
-        jsonb_build_object('allow_tiered_intensity', NULL)
-    ] LOOP
+    FOREACH v_bad IN ARRAY ARRAY['0', '91', '-3', '2.5', '"3"', '"3 days"', 'true']::jsonb[] LOOP
         BEGIN
-            PERFORM pg_temp.save_listing(v_listing, v_bad);
-            RAISE EXCEPTION 'FAIL accepted: %', v_bad;
+            PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('stage_template',
+                jsonb_build_array(jsonb_build_object('name', 'S', 'turnaroundDays', v_bad))));
+            RAISE EXCEPTION 'FAIL accepted turnaroundDays %', v_bad;
         EXCEPTION WHEN OTHERS THEN
-            IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL % refused % (%)', v_bad, SQLSTATE, SQLERRM; END IF;
+            IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL turnaroundDays % refused % (%)', v_bad, SQLSTATE, SQLERRM; END IF;
         END;
     END LOOP;
-    RAISE NOTICE 'PASS an unknown intensity, a negative / fractional / string tier price and out-of-order tiers are refused 22023';
+    RAISE NOTICE 'PASS a turnaround of 0, 91, a fraction, a negative, a string or a boolean is refused 22023';
 
-    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
-        'archetype', 'pipeline', 'allowTieredIntensity', false, 'teamRoles', '[]'::jsonb,
-        'stages', jsonb_build_array(
-            jsonb_build_object('name', 'Discovery', 'priceCents', 10000, 'intensity', 'low', 'lowPriceCents', 12000)))));
-    SELECT b.* INTO v_bp FROM marketplace.service_blueprints b JOIN catalogue.listings l ON l.service_blueprint_id = b.id
-     WHERE l.id = v_listing;
-    IF v_bp.allow_tiered_intensity OR v_bp.stage_template -> 0 ->> 'intensity' <> 'low' THEN
-        RAISE EXCEPTION 'FAIL fixed offer not stored: %', v_bp.stage_template;
-    END IF;
-    RAISE NOTICE 'PASS a fixed pipeline stores its stage intensity and keeps unread tier prices without ordering them';
-
-    BEGIN
-        PERFORM pg_temp.save_listing(current_setting('probe.product')::uuid,
-            jsonb_build_object('allow_tiered_intensity', true));
-        RAISE EXCEPTION 'FAIL a product took intensity terms';
-    EXCEPTION WHEN OTHERS THEN
-        IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL product intensity terms: % %', SQLSTATE, SQLERRM; END IF;
-    END;
-    RAISE NOTICE 'PASS a product has no intensity terms';
+    -- A template saved while stages carried tiers and a worded turnaround still saves: nothing reads them.
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('stage_template', jsonb_build_array(
+        jsonb_build_object('name', 'Discovery', 'priceCents', 10000, 'intensity', 'high', 'lowPriceCents', 7000,
+            'highPriceCents', 16000, 'turnaround', '5 days'))));
+    RAISE NOTICE 'PASS a template holding the old tier keys still saves';
 END $$;
 -- #endregion
 

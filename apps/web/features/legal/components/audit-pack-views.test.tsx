@@ -3,7 +3,7 @@
  * one field to the page, a stale sign-in is offered a fresh one, a 13–17 account and a closing account
  * are offered nothing, each pack is a plain row whose one control is its download while it is ready,
  * and a refusal is said in words. Rendered without the style anchor (its island imports CSS, which
- * `deno test` cannot load).
+ * a unit test leaves out).
  */
 import { assert, assertFalse, assertStringIncludes } from "@std/assert";
 import { renderToString } from "preact-render-to-string";

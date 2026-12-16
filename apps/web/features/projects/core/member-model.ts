@@ -197,6 +197,12 @@ export function filterMembers(rows: ProjectMemberRow[], f: MemberFilter): Projec
 	});
 }
 
+/** How many tickets someone holds now, as a roster row and the pin picker say it. */
+export function ticketsInHandLabel(count: number): string {
+	if (count <= 0) return "No tickets in hand";
+	return `${count} ${count === 1 ? "ticket" : "tickets"} in hand`;
+}
+
 /** Sort a filtered roster. `name`/`role`/`tickets`/`joined`, ascending or descending. */
 export function sortMembers(
 	rows: ProjectMemberRow[],
@@ -238,7 +244,7 @@ export const MEMBER_SORT_OPTIONS: ReadonlyArray<{ value: MemberSortKey; label: s
 	{ value: "role", label: "Role" },
 	{ value: "name", label: "Name" },
 	{ value: "joined", label: "Joined" },
-	{ value: "tickets", label: "Workload" },
+	{ value: "tickets", label: "Tickets" },
 ];
 
 /** The property a request or invitation queue sorts on. */

@@ -3,6 +3,8 @@ import {
 	isNew,
 	languageName,
 	languageSummary,
+	lateDeliveryNote,
+	likelyDelivery,
 	postedLabel,
 	profileMetrics,
 	publishedLabel,
@@ -70,20 +72,28 @@ test("profileSignals awards Top rated only above BOTH the score and sample thres
 	assertEquals(profileSignals(profile()).length, 0);
 });
 
-test("profileSignals gates Fast replies on a measured response time, never on spare capacity", () => {
+test("profileSignals gates Fast replies on a measured response time", () => {
 	assertEquals(profileSignals(profile({ responseMinutes: 35 }))[0]?.id, "fast-replies");
 	assertEquals(profileSignals(profile({ responseMinutes: 60 }))[0]?.id, "fast-replies");
 	// Slower than the threshold, and with no other signal, earns nothing.
 	assertEquals(profileSignals(profile({ responseMinutes: 180 })).length, 0);
 
-	// The critical case: an idle freelancer is AVAILABLE, which is not a promise about reply speed.
-	const idle = profileSignals(profile({ workload: { level: 20, status: "Available now" } }));
-	assertEquals(idle[0]?.id, "available");
+});
 
-	// A busy freelancer with no measured response time gets no chip at all.
+test("a card marks only a delivery after the client's date", () => {
+	assertEquals(lateDeliveryNote(undefined), null);
+	assertEquals(lateDeliveryNote({ days: 2, date: "2026-12-18", lateDays: 0 }), null);
 	assertEquals(
-		profileSignals(profile({ workload: { level: 92, status: "Fully booked" } })).length,
-		0,
+		lateDeliveryNote({ days: 5, date: "2026-12-21", lateDays: 3 }),
+		"Likely 21 Dec, 3 days after your date",
+	);
+	assertEquals(
+		likelyDelivery({ days: 3, date: "2026-12-19", lateDays: 1 }),
+		"19 Dec, 1 day after your date",
+	);
+	assertEquals(
+		likelyDelivery({ days: 2, date: "2026-12-18", lateDays: 0 }),
+		"18 Dec, in time for your date",
 	);
 });
 
@@ -91,7 +101,6 @@ test("profileSignals caps the stack at two chips", () => {
 	const both = profileSignals(profile({
 		rating: { asHelper: { value: 5, count: 100 } },
 		responseMinutes: 10,
-		workload: { level: 5, status: "Available now" },
 	}));
 	assertEquals(both.length, 2);
 	assertEquals(both.map((s) => s.id), ["top-rated", "fast-replies"]);

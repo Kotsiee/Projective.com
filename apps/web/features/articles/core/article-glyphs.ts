@@ -3,7 +3,7 @@
  * `EditorialGlyphContext` (`@projective/ui/display`).
  *
  * The server-rendered article views never import `Icon` themselves: `Icon` imports its stylesheet, and
- * a module that imports CSS cannot be loaded by `deno test`, where `articles-render.test.tsx` pins the
+ * a module that imports CSS is kept out of the unit tests, where `articles-render.test.tsx` pins the
  * views' markup. The views read their glyphs from {@link ArticleGlyphContext}; each route provides the
  * registry set (`ARTICLE_ICONS`, `components/article-icons.tsx`) once at the top of its tree, and a
  * test renders with none. Every glyph is decorative — the word beside it carries the meaning (§B.7.5).

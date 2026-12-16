@@ -84,21 +84,18 @@ $$;
 
 -- The named ticket-status sets (O·WP5b; Decision #338, ruling P5 (e) = Decision #341 flag (n); audit
 -- L-09): the ONE SQL list of each. TypeScript mirrors them (`packages/types/projects/work-status.ts`:
--- WORK_STATUSES, WORK_LOCKED_STATUSES; `board.ts`: HELD_TICKET_STATUSES), and one truth table,
+-- WORK_STATUSES, WORK_LOCKED_STATUSES), and one truth table,
 -- supabase/probes/work_status_parity.sql, holds both sides to every status, so a status added to one
 -- side only fails it. Each answers NULL for a NULL status, as the inline `IN (…)` lists it replaced did.
 -- No SET clause, on purpose: the planner inlines an IMMUTABLE SQL invoker without one, so
--- `WHERE projects.fn_is_held_status(t.status)` is planned as the list itself and keeps any index on
+-- `WHERE projects.fn_is_work_status(t.status)` is planned as the list itself and keeps any index on
 -- `tickets.status`. Every name in them is schema-qualified, and an invoker runs with its caller's rights.
 --   • In work: claimed · in_progress · in_review. Entering one from outside them needs a held escrow and
 --     a claimant (fn_ticket_escrow_sync, #165, #466); no ticket is inserted into one
 --     (fn_ticket_insert_work_gate).
 --   • Work-locked: claimed · in_progress, somebody working the ticket right now. The client's move waits
---     for the hand-back (fn_assert_ticket_move, #94), a workload report is filed only then (#290), and
---     entering one needs a description (fn_enforce_ticket_checkout_desc).
---   • Held: in work plus reported_hidden, what a person holds, whose W_i counts against their caps
---     (projects.check_ticket_capacity and every W_i sum in 00001140, DL W7). A suspended ticket keeps
---     its payee and escrow, so it is held, but it is not work: keep the two apart.
+--     for the hand-back (fn_assert_ticket_move, #94), and entering one needs a description
+--     (fn_enforce_ticket_checkout_desc).
 CREATE OR REPLACE FUNCTION projects.fn_is_work_status(p_status public.ticket_status)
 RETURNS boolean
 LANGUAGE sql
@@ -114,15 +111,6 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
     SELECT p_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status);
-$$;
-
-CREATE OR REPLACE FUNCTION projects.fn_is_held_status(p_status public.ticket_status)
-RETURNS boolean
-LANGUAGE sql
-IMMUTABLE
-AS $$
-    SELECT p_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                        'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status);
 $$;
 
 -- Creation with only a title is allowed; a purchase/checkout transition requires a description.
@@ -176,10 +164,9 @@ $$ LANGUAGE plpgsql SET search_path = '';
 --     not move claimed work.
 -- The rule is status × role only, mirrored by `ticketMoveAllowed` (packages/types/projects/board.ts),
 -- whose parity test reads the truth table supabase/probes/ticket_move_matrix.sql asserts here.
---   • Nobody moves it into `claimed`, `cancelled` or `reported_hidden`. The claim enters `claimed`
---     (claim_ticket, the owner's routing), the stage's cancellation enters `cancelled`
---     (cancel_stage_fair_exit) and a workload report enters `reported_hidden`; each settles or keeps
---     the escrow on its own terms. A move into `claimed` restamps claimed_at, and
+--   • Nobody moves it into `claimed` or `cancelled`. The claim enters `claimed` (claim_ticket, the
+--     owner's routing) and the stage's cancellation enters `cancelled` (cancel_stage_fair_exit); each
+--     settles or keeps the escrow on its own terms. A move into `claimed` restamps claimed_at, and
 --     projects.fn_release_expired_claims refunds an expired claim to the client in full, so a client
 --     who moved delivered work back there was refunded a day later and the freelancer paid nothing.
 --   • The assignee moves it only between the work columns of its stage — To do, In progress, In
@@ -187,17 +174,10 @@ $$ LANGUAGE plpgsql SET search_path = '';
 --     client's.
 --   • Review authority's move is locked while the ticket is `claimed` / `in_progress` (#94): the
 --     freelancer is mid-delivery, so the client waits for the hand-back to Review.
---   • A ticket suspended by a workload report (`reported_hidden`) is not moved by anybody, the payee
---     or review authority, to another column or stage (DL §3 W6; PM-WP5a): it leaves Hidden when the
---     client answers the report (projects.answer_workload_report raises its W_i), when the report
---     lapses or is dismissed, or when the client settles the ticket through a money door, and each
---     closes the report. A move used to lift the suspension and leave the report open. Checked first,
---     so the payee and review-authority rules below keep their own shape.
 -- A claimed ticket changes stage only for the client side that manages the project (#291, #596 (a));
 -- projects.fn_ticket_immutability_guard keeps the same stage rule for any write that skips this
--- assertion. An unchanged status and stage, one person on both sides (except out of Hidden), an admin
--- and the platform (no auth.uid()) are not gated. The reporting assignee of a suspended ticket is also answered by the suspension guard
--- (#290). Called by projects.move_ticket (a definer, so RLS never sees its write) and by
+-- assertion. An unchanged status and stage, one person on both sides, an admin
+-- and the platform (no auth.uid()) are not gated. Called by projects.move_ticket (a definer, so RLS never sees its write) and by
 -- fn_ticket_immutability_guard for a statement PostgREST runs directly, claimed or not.
 CREATE OR REPLACE FUNCTION projects.fn_assert_ticket_move(
     p_project_id  uuid,
@@ -232,11 +212,6 @@ BEGIN
         RETURN;
     END IF;
 
-    IF p_from_status = 'reported_hidden'::ticket_status THEN
-        RAISE EXCEPTION 'Answer the workload report (raise its W_i) or settle the ticket.'
-            USING ERRCODE = '42501';
-    END IF;
-
     v_payee := v_uid = p_assignee_id;
     v_mover := projects.fn_business_actor_can(p_project_id, 'manage_projects'::org.workspace_capability);
     IF v_payee AND v_mover THEN
@@ -256,12 +231,10 @@ BEGIN
     END IF;
 
     IF p_to_status IS DISTINCT FROM p_from_status
-        AND p_to_status IN ('claimed'::ticket_status, 'cancelled'::ticket_status,
-            'reported_hidden'::ticket_status) THEN
+        AND p_to_status IN ('claimed'::ticket_status, 'cancelled'::ticket_status) THEN
         RAISE EXCEPTION USING
             ERRCODE = '42501',
-            MESSAGE = 'A ticket enters that state by a claim, its stage''s cancellation or a '
-                || 'workload report, never by a move.';
+            MESSAGE = 'A ticket enters that state by a claim or its stage''s cancellation, never by a move.';
     END IF;
 
     IF v_payee THEN
@@ -288,7 +261,7 @@ $$ LANGUAGE plpgsql STABLE SET search_path = public, projects, security, auth;
 
 -- Once claimed, a ticket's terms bind both parties and neither rewrites them alone (Decision #291;
 -- PRODUCT_SPEC §Editing & Reordering Restrictions, §Post-Onboarding Immutability). The terms are
--- its title, description, price, stage sequence and W_i: the client may not change what the
+-- its title, description, price and stage sequence: the client may not change what the
 -- freelancer agreed to deliver, and the assignee — the payee — may not change what the client
 -- agreed to pay for. finance.fn_hold_ticket_escrow prices a hold from unit_price_cents (else the
 -- current stage's price) and the Chain Reaction holds the next required stage the moment the
@@ -312,15 +285,10 @@ $$ LANGUAGE plpgsql STABLE SET search_path = public, projects, security, auth;
 -- A delegated project manager the business client let manage tickets (projects.is_ticket_manager,
 -- Decision #294) reaches the table through its own policies, as neither the owner nor the assignee.
 -- Such a statement acts for the client and may change only what the client's composer writes
--- (title, description, stages, price, W_i, tasks, priority, due date, accountable member, order). An
--- assignee, a status, the claim and workload-report markers are a hire, a move or a settlement, which
+-- (title, description, stages, price, tasks, priority, due date, accountable member, order). An
+-- assignee, a status and the claim marker are a hire, a move or a settlement, which
 -- go through their own doors; a new ticket starts unclaimed in the backlog. Everything above still
 -- binds it: once claimed, the terms are frozen and only review authority moves the stage.
---
--- A workload report turns the W_i rule round for its window (Decision #290): the work is
--- suspended until the client answers, so the reporting assignee may neither resume the ticket nor
--- move the W_i it disputes, and raising W_i becomes the one edit the client may make
--- (projects.fn_adjust_workload_report).
 --
 -- A claimed ticket's due date is one of its terms (Decision #338, ruling P5 (c); PM-WP6): a ticket
 -- dated by its stages already freezes with `required_stages`, and one dated only as a whole freezes its
@@ -342,7 +310,7 @@ DECLARE
     -- for every client statement.
     v_composer CONSTANT text[] := ARRAY[
         'title', 'description', 'text_description', 'current_stage_id', 'owner_user_id', 'priority',
-        'workload_intensity', 'required_stages', 'tasks', 'due_date', 'unit_price_cents', 'sort_order',
+        'required_stages', 'tasks', 'due_date', 'unit_price_cents', 'sort_order',
         'updated_at', 'pinned_assignee_id'
     ];
 BEGIN
@@ -385,8 +353,8 @@ BEGIN
                 MESSAGE = 'A ticket is archived by deleting it, which settles its escrow first.';
         END IF;
 
-        -- Work is handed to somebody only through the doors that ask for the stage seat, the caps,
-        -- the age and payout gates and the routing mode (claim_ticket and the owner's routing RPCs,
+        -- Work is handed to somebody only through the doors that ask for the stage seat, the
+        -- age and payout gates and the routing mode (claim_ticket and the owner's routing RPCs,
         -- all through fn_assign_ticket_core). A direct statement may release work — the owner's
         -- removal clears the assignee — but never name or swap one: a swap would also leave the held
         -- escrow bound to the previous payee.
@@ -427,8 +395,8 @@ BEGIN
                 MESSAGE = 'A ticket''s date is changed by proposing one, which the other side accepts '
                     || 'or declines.';
         END IF;
-        -- The same for a pin: only projects.assign_ticket_manual names one, after the routing mode,
-        -- the live seat and the caps. A statement may clear one, never name or move it.
+        -- The same for a pin: only projects.assign_ticket_manual names one, after the routing mode
+        -- and the live seat. A statement may clear one, never name or move it.
         IF NEW.pinned_assignee_id IS NOT NULL
             AND (TG_OP = 'INSERT' OR NEW.pinned_assignee_id IS DISTINCT FROM OLD.pinned_assignee_id) THEN
             RAISE EXCEPTION USING
@@ -449,9 +417,7 @@ BEGIN
             IF TG_OP = 'INSERT' THEN
                 IF NEW.status IS DISTINCT FROM 'backlog'::ticket_status
                     OR NEW.current_assignee_id IS NOT NULL
-                    OR NEW.claimed_at IS NOT NULL
-                    OR NEW.hidden_until IS NOT NULL
-                    OR NEW.workload_report_id IS NOT NULL THEN
+                    OR NEW.claimed_at IS NOT NULL THEN
                     RAISE EXCEPTION USING
                         ERRCODE = '42501',
                         MESSAGE = 'A ticket you write for the client starts unclaimed in the '
@@ -468,15 +434,6 @@ BEGIN
 
     IF v_uid IS NULL THEN
         RETURN NEW;
-    END IF;
-
-    IF TG_OP = 'UPDATE'
-        AND OLD.status = 'reported_hidden'::ticket_status
-        AND v_uid = OLD.current_assignee_id
-        AND (NEW.status IS DISTINCT FROM OLD.status
-            OR NEW.workload_intensity IS DISTINCT FROM OLD.workload_intensity) THEN
-        RAISE EXCEPTION 'Work on this ticket is suspended until the client answers your workload report.'
-            USING ERRCODE = '42501';
     END IF;
 
     IF security.is_admin() THEN
@@ -539,17 +496,12 @@ BEGIN
         OR NEW.text_description IS DISTINCT FROM OLD.text_description
         OR NEW.unit_price_cents IS DISTINCT FROM OLD.unit_price_cents
         OR (NEW.required_stages IS DISTINCT FROM OLD.required_stages AND NOT v_agreed)
-        OR (NEW.due_date IS DISTINCT FROM OLD.due_date AND NOT v_agreed)
-        OR (NEW.workload_intensity IS DISTINCT FROM OLD.workload_intensity
-            AND NOT (NOT v_payee
-                AND OLD.status = 'reported_hidden'::ticket_status
-                AND NEW.workload_intensity > OLD.workload_intensity)) THEN
+        OR (NEW.due_date IS DISTINCT FROM OLD.due_date AND NOT v_agreed) THEN
         IF v_payee THEN
             RAISE EXCEPTION USING
                 ERRCODE = '42501',
                 MESSAGE = 'You claimed this ticket on its client''s terms: its content, price, '
-                    || 'stages, dates and workload stay as the client set them; propose a new date to '
-                    || 'move one.';
+                    || 'stages and dates stay as the client set them; propose a new date to move one.';
         END IF;
         RAISE EXCEPTION
             'This ticket has been claimed by a freelancer; its content is locked to the client, and its dates move only by agreement.';
@@ -683,11 +635,10 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- when nobody holds it (the claim is the way in), else `not_held`. No role is exempt: a seed or a
 -- definer door that needs a ticket in work inserts it out of work and moves it by UPDATE, so the
 -- existing gates run. A personal project carries no money (Decision #192) and is passed, as the
--- UPDATE gate passes it. Nor is a ticket born finished or suspended (Decision #574, ruling (d)):
--- `completed` is reached through its client's approval, which releases what is held, and
--- `reported_hidden` through a workload report, so a row written straight into either records work
--- no gate saw and is refused with fn_assert_ticket_move's code for a state only a door enters
--- (42501). It too is inserted earlier in its life and moved there by UPDATE.
+-- UPDATE gate passes it. Nor is a ticket born finished (Decision #574, ruling (d)): `completed` is
+-- reached through its client's approval, which releases what is held, so a row written straight into
+-- it records work no gate saw and is refused with fn_assert_ticket_move's code for a state only a
+-- door enters (42501). It too is inserted earlier in its life and moved there by UPDATE.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_insert_work_gate()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -695,16 +646,14 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    IF NOT (projects.fn_is_work_status(NEW.status)
-            OR NEW.status IN ('completed'::public.ticket_status, 'reported_hidden'::public.ticket_status))
+    IF NOT (projects.fn_is_work_status(NEW.status) OR NEW.status = 'completed'::public.ticket_status)
         OR projects.fn_is_personal_project(NEW.project_id) THEN
         RETURN NEW;
     END IF;
-    IF NEW.status IN ('completed'::public.ticket_status, 'reported_hidden'::public.ticket_status) THEN
+    IF NEW.status = 'completed'::public.ticket_status THEN
         RAISE EXCEPTION USING
             ERRCODE = '42501',
-            MESSAGE = 'A ticket is completed by its client''s approval and suspended by a workload '
-                || 'report, never written that way.';
+            MESSAGE = 'A ticket is completed by its client''s approval, never written that way.';
     END IF;
     IF NEW.current_assignee_id IS NULL THEN
         RAISE EXCEPTION USING
@@ -786,8 +735,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- Only a ticket nothing has happened to is ever deleted — never claimed, funded or submitted against
 -- (projects.fn_ticket_has_history) — and such a ticket holds no escrow row of any kind, so deleting it
 -- moves no money. A DELETE of any other ticket is refused for EVERY role, the service role and the
--- table owner included: delete_ticket archives it instead, after settling its money, so its history, its
--- workload reports and the ledger's references survive. The seeds load with session_replication_role =
+-- table owner included: delete_ticket archives it instead, after settling its money, so its history and
+-- the ledger's references survive. The seeds load with session_replication_role =
 -- replica, where no trigger fires. Nothing here pays anyone any more.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_delete_protocol()
 RETURNS TRIGGER AS $$

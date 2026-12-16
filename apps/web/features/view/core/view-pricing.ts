@@ -27,7 +27,7 @@ export interface HeadlinePrice {
 	/** The per-unit noun (`ticket`, `session`, `seat`), without the leading slash. */
 	unit?: string;
 	/**
-	 * Whether the figure is only the LOW end of a range and must be announced as a floor.
+	 * Whether the figure is only the lowest of several prices and must be announced as a floor.
 	 *
 	 * A One-Off quoted at £150 is £150 — prefixing it with "From" would invent an open-ended cost the
 	 * seller never offered, which is the kind of small dishonesty that is very hard to notice and very
@@ -39,11 +39,8 @@ export interface HeadlinePrice {
 /**
  * Resolve the headline price for a composed view payload.
  *
- * A **Pipeline** keeps its full range available through `servicePriceParts` (which the stage ledger
- * renders per stage), but the lane shows the floor with `isFloor` set: the lane is a decision
- * surface, and a reader comparing two listings has to pick one end of a range to compare against
- * anyway. The full range still renders per-stage in the ledger, where there is room to explain what
- * moves it.
+ * A **Pipeline** whose stages cost different amounts shows its cheapest with `isFloor` set: the lane is a
+ * decision surface, and the stage ledger prices every stage beside it.
  */
 export function headlinePriceFor(view: EntityView): HeadlinePrice {
 	const { item } = view;

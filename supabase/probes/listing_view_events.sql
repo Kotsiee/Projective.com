@@ -9,7 +9,7 @@
 -- claims: no client role may INSERT here (PRD-C36; the app writes through
 -- search.fn_record_interest_events, whose contract interest_events_door.sql probes), and the 30-minute
 -- window needs backdated rows, which that door, stamping now(), never writes. The trigger fires for
--- every writer, so its rules are the same. One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- every writer, so its rules are the same. One transaction, ROLLED BACK. Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/listing_view_events.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -86,7 +86,7 @@ BEGIN
      WHERE l.kind = 'product' AND l.status = 'published'
      ORDER BY l.id LIMIT 1;
     IF r.id IS NULL OR t.id IS NULL OR p.id IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no personal service, team listing with a member, or product — run `deno task db:reset`';
+        RAISE EXCEPTION 'PROBE FAIL: no personal service, team listing with a member, or product — run `npm run db:reset`';
     END IF;
     -- An adult who neither owns the service nor belongs to the team that owns the team listing.
     SELECT u.user_id INTO v_viewer FROM org.users_public u

@@ -20,6 +20,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isMocksForced, MOCKS_FORCED_MESSAGE } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { invalidateCatalog, loadCatalog } from "../explore/live-catalog.ts";
+import { forgetBoard } from "../promotions/placement-board.ts";
 import { resolveListing } from "../explore/listing-source.ts";
 import { buildLiveViewPage } from "../explore/live-view.ts";
 import { resolveSkills } from "../explore/skills.ts";
@@ -73,9 +74,9 @@ function afterWrite<T>(
 	return result;
 }
 
-/** After a promotion starts or stops: discovery shows or drops the slot without waiting out its TTL. */
+/** After a promotion starts or stops: this server's next search reads the new set of flights. */
 function afterPromotion<T>(result: Result<T>): Result<T> {
-	if (result.ok) invalidateCatalog();
+	if (result.ok) forgetBoard();
 	return result;
 }
 
@@ -285,16 +286,18 @@ export class CatalogueBackendService {
 	}
 
 	/**
-	 * What the listing's Promote control shows (Decision #454): the owning subject's entitlement, the
-	 * listing's live flight, and the seller's flight on another listing.
+	 * What the listing's Promote control shows (Decisions #454, #770): how it can be promoted and what
+	 * that costs, why it cannot when it cannot, its open flight and its last one, and the seller's flight
+	 * on another listing.
 	 */
 	static promotion(id: string, actor: ReadActor): Promise<Result<{ promotion: ListingPromotion }>> {
 		return guarded("promotion", actor, (a) => readListingPromotion(id, a));
 	}
 
 	/**
-	 * Start the seller's one plan-allocated 7-day flight. A seller without `promoted_placement` is a
-	 * 402, one with a flight already live a 409. Discovery's cache is dropped so the slot shows at once.
+	 * Start a promotion: the plan's or an earned one, clicks bought at the posted price, or one that pays
+	 * when it sells. 402 with neither a plan, an earned one nor the money; 409 with the reason when one is
+	 * already running, waiting, resting or not offered.
 	 */
 	static promote(
 		input: PromoteListingInput,
@@ -303,7 +306,7 @@ export class CatalogueBackendService {
 		return guarded("promote", actor, async (a) => afterPromotion(await promoteListing(input, a)));
 	}
 
-	/** Stop the listing's live flight now; its window stays on the ledger as what it ran. */
+	/** Stop the listing's open flight now; what it delivered stays on the ledger. */
 	static stopPromotion(
 		id: string,
 		actor: ReadActor,

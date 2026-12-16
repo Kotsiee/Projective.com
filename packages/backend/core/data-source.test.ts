@@ -23,7 +23,7 @@ import process from "node:process";
  *      only checked (2) would pass against an implementation that ORed the flag in, which would let a
  *      single variable fire a half-wired money mutation at a real project.
  *
- * `serverEnv()` reads `Deno.env` lazily on every call and caches nothing, so mutating the environment
+ * `serverEnv()` reads the environment lazily on every call and caches nothing, so mutating the environment
  * between assertions is enough to exercise each case — no module reloading needed. These run as
  * development, where a fixture road is open; the production cases (LD4) say so by name.
  */

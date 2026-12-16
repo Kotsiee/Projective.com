@@ -4,20 +4,13 @@ import {
 	type CommitTicket,
 	executionBands,
 	formatTicketMoney,
-	INTENSITY_PRICE_MULTIPLIER,
 	type ProjectParty,
-	stageCostCents,
-	stageDefaultIntensity,
-	stageIntensityLocked,
-	TICKET_INTENSITY_LABEL,
 	TICKET_MAX_STAGES,
-	type TicketIntensity,
 	ticketAttachmentChange,
 	ticketDueFromStages,
 	type TicketStageRef,
 	type TicketTask,
 	ticketTotalCents,
-	workloadIntensity,
 } from "../types/projects-types.ts";
 import { buyerTotalFor } from "@projective/types/finance/fee";
 import { hasRichTextProse } from "@projective/types/richtext";
@@ -32,15 +25,13 @@ import { withoutStage } from "./stage-pipeline.ts";
  * and a bridge between two shapes is where they drift.
  *
  * Everything here is a pure function over that card: the reducers that mutate it, and the derived
- * money and capacity figures. No JSX and no signals, so the modal, the board and any future
- * server-side validation all derive identical results from the same functions.
+ * money figures. No JSX and no signals, so the modal, the board and any future server-side validation
+ * all derive identical results from the same functions.
  *
  * The money rule is the one worth stating plainly, because it is the reason there is no budget
- * field: **a ticket's price is never typed**. It is the sum of the stages the client selected, each
- * scaled by the difficulty multiplier they chose for it. A client composes a price by describing
- * work; they cannot assert one. The arithmetic itself belongs to the Zod SSOT
- * ({@link stageCostCents} / {@link ticketTotalCents}), so the backend can price the same card with
- * the same functions when `PROJECTS_BACKEND_LIVE` comes on.
+ * field: **a ticket's price is never typed**. Each stage has one price (Decision #769), and a ticket
+ * costs the sum of the stages the client selected ({@link ticketTotalCents}). A client composes a
+ * price by choosing work; they cannot assert one.
  */
 
 // #region Ids
@@ -131,15 +122,12 @@ export function newTicketCard(
 		// The server's to state (`deriveFundingState`); a draft has not been read back yet.
 		funding: null,
 		priority: "normal",
-		intensity: "standard",
-		workload: 0,
 		dueDate: null,
 		dueLabel: null,
 		budgetCents: null,
 		budgetLabel: null,
 		currency,
 		activity: null,
-		frozen: false,
 		commentCount: 0,
 		attachmentCount: 0,
 		checklistDone: 0,
@@ -158,24 +146,8 @@ export function newTicketCard(
 	}, stages);
 }
 
-/**
- * A ticket's reference to a stage, with nothing configured yet.
- *
- * The stage's rate is CAPTURED here rather than looked up later: the Finances tab has to show the
- * arithmetic, and a stage re-rated tomorrow must not silently restate what this ticket was agreed at.
- *
- * `intensity` is the TICKET's difficulty when one is passed: a stage added to a High ticket is High
- * work until the client says otherwise. Without one the stage's own default seeds it, and a stage
- * sold at one fixed intensity always takes that.
- */
-export function blankStageRef(
-	stage: BoardStageRef,
-	order: number,
-	intensity?: TicketIntensity,
-): TicketStageRef {
-	const at = stageIntensityLocked(stage) || intensity === undefined
-		? stageDefaultIntensity(stage)
-		: intensity;
+/** A ticket's reference to a stage, at the stage's price, with nothing configured yet. */
+export function blankStageRef(stage: BoardStageRef, order: number): TicketStageRef {
 	return {
 		stageId: stage.id,
 		name: stage.name,
@@ -183,12 +155,10 @@ export function blankStageRef(
 		status: stage.status,
 		required: true,
 		brief: "",
-		intensity: at,
 		tasks: [],
 		parallel: false,
 		dueAt: null,
-		costCents: stageCostCents(stage.unitPriceCents, at, stage),
-		unitPriceCents: stage.unitPriceCents,
+		costCents: stage.unitPriceCents,
 	};
 }
 
@@ -200,26 +170,16 @@ export function isDraftCard(card: BoardCard): boolean {
 
 // #region Reconciliation (the ONE place a derived field is computed)
 /**
- * Recompute every field a ticket DERIVES from its own primitives: its price, the capacity it
- * consumes, its checklist counts and its due label.
+ * Recompute every field a ticket DERIVES from its own primitives: its price, its checklist counts and
+ * its due label.
  *
  * Called after every patch, by the modal and the board alike, so there is exactly one arithmetic path
- * from "which stages at which intensity" to "what this costs". A second path is how a card and the
+ * from "which stages" to "what this costs". A second path is how a card and the
  * modal that opened it come to quote different totals.
  */
 export function reconcileCard(card: BoardCard, stages: readonly BoardStageRef[]): BoardCard {
 	const refs = normaliseStages(card.stages, stages);
-	const resolved = refs.map((ref) => ({
-		ref,
-		stage: stages.find((s) => s.id === ref.stageId) ?? null,
-	}));
 	const totalCents = ticketTotalCents(refs);
-	const workload = Math.round(
-		resolved.reduce(
-			(sum, r) => sum + workloadIntensity(r.ref.intensity),
-			0,
-		) * 100,
-	) / 100;
 	// The latest stage due date IS the ticket's; a ticket whose stages carry none keeps its own.
 	const dueDate = ticketDueFromStages(refs) ?? card.dueDate;
 
@@ -227,7 +187,6 @@ export function reconcileCard(card: BoardCard, stages: readonly BoardStageRef[])
 		...card,
 		stages: refs,
 		hasDescription: hasContent(card.description),
-		workload,
 		budgetCents: totalCents,
 		budgetLabel: totalCents === null ? null : formatTicketMoney(totalCents, card.currency),
 		dueDate,
@@ -242,15 +201,12 @@ export function reconcileCard(card: BoardCard, stages: readonly BoardStageRef[])
  *
  * Three invariants, each of which a naive edit breaks: `order` must match the array position after a
  * reorder; the FIRST stage can never be "simultaneous with the previous one" (there is nothing
- * before it, and a reorder can float a continuation to the front); and `costCents` must always be
- * `unitPriceCents × multiplier`, or the Finances tab shows arithmetic that does not add up.
+ * before it, and a reorder can float a continuation to the front); and `costCents` is always the
+ * stage's own price, which no ticket can change.
  *
- * A stage the ticket references but the engagement no longer has keeps its captured name and rate —
+ * A stage the ticket references but the engagement no longer has keeps its captured name and price —
  * it is dropped from nothing. A ticket priced against a deleted stage is a real condition, and
  * silently removing it would leave an unexplained figure in the total.
- *
- * A stage sold at one fixed intensity holds every ref to that intensity, so no path through the
- * composer — a cascade, a stale working copy — can price it at another.
  */
 export function normaliseStages(
 	refs: readonly TicketStageRef[],
@@ -258,17 +214,13 @@ export function normaliseStages(
 ): TicketStageRef[] {
 	return refs.map((ref, i) => {
 		const live = stages.find((s) => s.id === ref.stageId) ?? null;
-		const unitPriceCents = live ? live.unitPriceCents : ref.unitPriceCents;
-		const intensity = live && stageIntensityLocked(live) ? stageDefaultIntensity(live) : ref.intensity;
 		return {
 			...ref,
 			name: live?.name ?? ref.name,
 			status: live?.status ?? ref.status,
 			order: i,
 			parallel: i === 0 ? false : ref.parallel,
-			intensity,
-			unitPriceCents,
-			costCents: stageCostCents(unitPriceCents, intensity, live),
+			costCents: live ? live.unitPriceCents : ref.costCents,
 		};
 	});
 }
@@ -286,16 +238,15 @@ export const stageOps = {
 		refs: readonly TicketStageRef[],
 		stage: BoardStageRef,
 		stages: readonly BoardStageRef[],
-		intensity: TicketIntensity = "standard",
 	): TicketStageRef[] {
 		const present = refs.some((s) => s.stageId === stage.id);
 		const next = present
 			? withoutStage(refs, stage.id)
-			: [...refs, blankStageRef(stage, refs.length, intensity)];
+			: [...refs, blankStageRef(stage, refs.length)];
 		return normaliseStages(next, stages);
 	},
 
-	/** Patch one stage's configuration (its brief, its difficulty, its steps, its concurrency). */
+	/** Patch one stage's configuration (its brief, its steps, its due date, its concurrency). */
 	patch(
 		refs: readonly TicketStageRef[],
 		stageId: string,
@@ -322,35 +273,6 @@ export const stageOps = {
 		return normaliseStages(next, stages);
 	},
 };
-
-/**
- * Set the ticket's own difficulty, cascading it to every stage that was following it.
- *
- * The ticket-level intensity is the ticket's DEFAULT — "the client's difficulty multiplier, the
- * ticket's own default for every stage it touches" — and it is also the surface's headline price
- * lever. Those two facts only hold together if moving it moves the money, so it re-stamps the stages
- * beneath it. Without this it was a control that changed a word and nothing else: measured, raising
- * a ticket from Standard to High left the footer total at $1,225.
- *
- * It cascades to stages whose intensity matches the ticket's PREVIOUS value — the ones that were
- * tracking the default — and leaves alone any stage a client deliberately set to something else in
- * the inspector. That is precisely what "default" means, and it is why the cascade cannot be done in
- * {@link reconcileCard}, which has no memory of what the value was a moment ago. A stage sold at one
- * fixed intensity is never moved: {@link normaliseStages} holds it.
- */
-export function applyTicketIntensity(
-	card: BoardCard,
-	next: TicketIntensity,
-	stages: readonly BoardStageRef[],
-): BoardCard {
-	const previous = card.intensity;
-	if (next === previous) return card;
-	return reconcileCard({
-		...card,
-		intensity: next,
-		stages: card.stages.map((s) => (s.intensity === previous ? { ...s, intensity: next } : s)),
-	}, stages);
-}
 
 /**
  * Task-list reducers, shared by the ticket-level list and every stage-level one.
@@ -389,8 +311,6 @@ export interface TicketTotals {
 	totalCents: number | null;
 	/** Pre-formatted total, or `null` — never "$0" for an unpriced pipeline. */
 	totalLabel: string | null;
-	/** Summed $W_i$ across the ticket's stages. */
-	workload: number;
 	/** How many execution bands the pipeline runs in (< stageCount means some run together). */
 	bandCount: number;
 	/** Stages selected but carrying no price — surfaced so the total is never silently partial. */
@@ -404,7 +324,6 @@ export function ticketTotals(card: BoardCard): TicketTotals {
 		stageCount: refs.length,
 		totalCents,
 		totalLabel: totalCents === null ? null : formatTicketMoney(totalCents, card.currency),
-		workload: card.workload,
 		bandCount: executionBands(refs).length,
 		unpricedCount: refs.filter((r) => r.costCents === null).length,
 	};
@@ -429,14 +348,12 @@ export function ticketFingerprint(card: BoardCard): string {
 		card.title.trim(),
 		card.description ?? "",
 		card.priority,
-		card.intensity,
 		card.dueDate,
 		card.owner?.handle ?? card.owner?.name ?? "",
 		card.stageId ?? "",
 		tasks(card.tasks),
 		card.stages.map((s) =>
-			[s.stageId, s.order, s.intensity, s.parallel ? 1 : 0, s.dueAt ?? "", s.brief, tasks(s.tasks)]
-				.join("~")
+			[s.stageId, s.order, s.parallel ? 1 : 0, s.dueAt ?? "", s.brief, tasks(s.tasks)].join("~")
 		),
 		card.attachments.map((a) => a.id),
 	]);
@@ -518,28 +435,6 @@ export function fromDateInput(date: Date | null): string | null {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** `0.75×` / `1.0×` / `1.5×` — a price multiplier as the intensity controls print it. */
-export function priceMultiplierText(multiplier: number): string {
-	return `${Number.isInteger(multiplier) ? multiplier.toFixed(1) : String(multiplier)}×`;
-}
-
-/** One intensity option as a Select renders it. */
-export interface IntensityOption {
-	value: TicketIntensity;
-	label: string;
-}
-
-const INTENSITY_ORDER: readonly TicketIntensity[] = ["low", "standard", "high"];
-
-/**
- * The ticket's default intensity as Select options, each with the price multiplier it applies to
- * every stage that follows it: `Low (0.75×)` · `Standard (1.0×)` · `High (1.5×)`.
- */
-export const INTENSITY_OPTIONS: IntensityOption[] = INTENSITY_ORDER.map((value) => ({
-	value,
-	label: `${TICKET_INTENSITY_LABEL[value]} (${priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[value])})`,
-}));
-
 /**
  * A stage price as its reader pays or earns it: the client's carries the service fee (DMCC Act 2024
  * s.230, Decision #764); everyone else reads the agreed price.
@@ -548,26 +443,6 @@ export function readerPriceLabel(cents: number, currency: string, payer: boolean
 	return formatTicketMoney(payer ? buyerTotalFor(cents, currency) : cents, currency);
 }
 
-/**
- * One stage's intensity options, each naming the price it sets for this ticket in this stage — the
- * seller's own tier price where they set one, else the multiplier over the stage rate. An unpriced
- * stage names the multiplier alone. The client reads each price with the service fee in it.
- */
-export function stageIntensityOptions(
-	stage: BoardStageRef | null,
-	unitPriceCents: number | null,
-	currency: string,
-	payer = false,
-): IntensityOption[] {
-	return INTENSITY_ORDER.map((value) => {
-		const price = stageCostCents(unitPriceCents, value, stage);
-		const own = (value === "low" && typeof stage?.lowPriceCents === "number") ||
-			(value === "high" && typeof stage?.highPriceCents === "number");
-		const basis = own ? "" : ` (${priceMultiplierText(INTENSITY_PRICE_MULTIPLIER[value])})`;
-		const priced = price === null ? "" : ` · ${readerPriceLabel(price, currency, payer)}`;
-		return { value, label: `${TICKET_INTENSITY_LABEL[value]}${basis}${priced}` };
-	});
-}
 // #endregion
 
 // #region Due dates
@@ -624,7 +499,6 @@ export function ticketCommitPayload(
 		status: card.status,
 		stageId: card.stageId,
 		priority: card.priority,
-		intensity: card.intensity,
 		dueDate: ticketDueFromStages(card.stages) ?? card.dueDate,
 		// A party carries a handle, not an id — the handle IS the identifier a member is addressed by
 		// across this product (Decision #3), and the server maps it back to the seat.

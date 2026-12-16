@@ -2,7 +2,7 @@
  * @projective/ui/calendar — pure time-matrix utilities. Every function is deterministic given an
  * explicit IANA `timeZone`, so the SSR render and the hydrated island resolve identical positions
  * (no hydration drift). Times are epoch **milliseconds (UTC)** throughout; a "zoned" value is that
- * instant read through a timezone's wall clock via `Intl.DateTimeFormat` (available on both Deno and
+ * instant read through a timezone's wall clock via `Intl.DateTimeFormat` (available on both Node and
  * the browser). Positions inside a day are computed from ELAPSED ms against the day's real midnight
  * epoch, so 23h/25h DST days render proportionally.
  */

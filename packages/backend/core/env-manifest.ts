@@ -6,10 +6,10 @@
  * against (CFG1, PRD-H4/H5). `env-contract.contract.test.ts` fails when env.ts or config.toml reads
  * a name this list does not hold, or stops reading one it holds, and when SYSTEM_ARCHITECTURE's
  * Environment Variable Contract or `.env.example` misses a name here or holds one that is not.
- * `deno task deploy:check` (`scripts/deploy-check.ts`, OPS6, PRD-G8) reads its required list from
+ * `npm run deploy:check` (`scripts/deploy-check.ts`, OPS6, PRD-G8) reads its required list from
  * here and keeps no list of its own.
  *
- * It holds names and facts about names, never a value. Nothing here reads `Deno.env`.
+ * It holds names and facts about names, never a value. Nothing here reads the environment.
  */
 
 // #region Shape
@@ -19,7 +19,7 @@ export type EnvReader =
 	| "app"
 	/** The Supabase CLI, through an `env(NAME)` in `supabase/config.toml`. The app never reads it. */
 	| "supabase-cli"
-	/** A `deno task` script, a test harness or the operator's own tooling. Never the running app. */
+	/** An `npm run` script, a test harness or the operator's own tooling. Never the running app. */
 	| "tooling";
 
 /**

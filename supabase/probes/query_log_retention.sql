@@ -15,7 +15,7 @@
 --   5. Only the service role (and pg_cron) may run it: a guest and a signed-in client are refused, no
 --      PUBLIC grant exists, and the definer pins an empty search_path.
 --   6. The dormant registry row has registered: ops.scheduled_jobs and cron.job run it daily at
---      04:36, and ops.run_job (what `deno task cron:run` calls) runs it by hand.
+--      04:36, and ops.run_job (what `npm run cron:run` calls) runs it by hand.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \

@@ -13,7 +13,7 @@
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
 -- transaction. It refuses the shared dev database `postgres`; run it against a disposable copy as
 -- `supabase_admin` (only a superuser may open a passwordless dblink session), or through
--- `deno task test:probes --disposable`, which passes `-c probe.allow_commit=on`.
+-- `npm run test:probes -- --disposable`, which passes `-c probe.allow_commit=on`.
 -- A clean run prints only PASS notices and exits 0.
 -- =============================================================================================
 \set ON_ERROR_STOP on
@@ -42,7 +42,7 @@ SELECT e.payer_business_id AS client, e.payee_id AS seller, e.project_stage_id A
   FROM finance.escrows e
  WHERE e.status = 'held' AND e.payee_type = 'freelancer' AND e.payer_business_id IS NOT NULL
  ORDER BY e.id LIMIT 1;
-SELECT pg_temp.ok((SELECT count(*) = 1 FROM pair), 'fixture: a business and a freelancer with held work (deno task db:reset)');
+SELECT pg_temp.ok((SELECT count(*) = 1 FROM pair), 'fixture: a business and a freelancer with held work (npm run db:reset)');
 DELETE FROM finance.client_seller_totals t USING pair p WHERE t.client_id = p.client AND t.seller_id = p.seller;
 WITH made AS (
     INSERT INTO finance.escrows (project_stage_id, payer_business_id, payee_type, payee_id, amount_cents, client_fee_cents, currency, status)

@@ -7,8 +7,7 @@ import type { ExploreItem } from "@projective/types/explore";
  * models that are billed per unit, a numeric `ticketPrice` / `sessionPrice`. Three consumers need the
  * NUMBER behind that presentation — the sort key ({@link ExploreItem} ordering in `query.ts`), the
  * `/view/[id]` price block (`live-view.ts`), and now a basket line's unit price — so the parser lives
- * here exactly once, and a Pipeline's Low–High span (or its one fixed price) is the Zod SSOT's
- * `pipelineTicketSpan` everywhere (root CLAUDE.md §8 Decision #45 keeps these in parity).
+ * here exactly once (root CLAUDE.md §8 Decision #45 keeps these in parity).
  *
  * Everything here is in **major units** (whole dollars, the corpus's own unit). Converting to the
  * integer minor units every finance figure is expressed in is the caller's step.
@@ -24,12 +23,9 @@ export function parsePriceMajor(price: string): number {
 }
 
 /**
- * The price of ONE purchasable unit of an item, in major units, at **Standard** workload intensity.
- *
- * This is deliberately different from the sort key: a sort orders a pipeline by its cheapest possible
- * ticket (the Low floor, so the range's low end is what ranks), whereas a purchase charges the
- * standard ticket. Session and Group Session bill per slot / per seat, and everything else is its fixed
- * engagement price.
+ * The price of ONE purchasable unit of an item, in major units, before the client's service fee: a
+ * Pipeline bills per ticket, a Session and a Group Session per slot / per seat, and everything else is its
+ * fixed engagement price.
  */
 export function unitPriceMajor(item: ExploreItem): number {
 	switch (item.type) {

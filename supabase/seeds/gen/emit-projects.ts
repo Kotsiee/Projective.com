@@ -34,12 +34,12 @@ import type { TicketSpec } from "./world.ts";
 export const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
 
 /**
- * The statuses only a door enters, which no ticket is born in either (Decision #574, ruling (d)):
- * `completed` is reached through the client's approval, `reported_hidden` through a workload report.
- * A ticket the world has completed is inserted To do with its assignee (so the move holds nothing new)
- * and completed by UPDATE after its escrow ({@link workMoveOf}); the world seeds no suspended ticket.
+ * The status only a door enters, which no ticket is born in either (Decision #574, ruling (d)):
+ * `completed` is reached through the client's approval. A ticket the world has completed is inserted To
+ * do with its assignee (so the move holds nothing new) and completed by UPDATE after its escrow
+ * ({@link workMoveOf}).
  */
-export const DOOR_STATUSES: ReadonlySet<string> = new Set(["completed", "reported_hidden"]);
+export const DOOR_STATUSES: ReadonlySet<string> = new Set(["completed"]);
 
 /**
  * When the world's ticket entered its status, in days ago: the instant its `status_changed` history row
@@ -416,11 +416,6 @@ export function emitProjects(world: World): string {
 			// In work in the world: written Ready with nobody on it, moved in by 07 (WORK_STATUSES).
 			const born = WORK_STATUSES.has(t.status);
 			const finished = DOOR_STATUSES.has(t.status);
-			if (t.status === "reported_hidden") {
-				throw new Error(
-					`world: ticket "${p.key}:${t.key}" is suspended; a workload report puts it there, not the seed`,
-				);
-			}
 			tickets.push([
 				id(r.id),
 				id(p.projectId),
@@ -446,7 +441,6 @@ export function emitProjects(world: World): string {
 					: t.dueInDays >= 0
 					? ahead(t.dueInDays)
 					: ago(-t.dueInDays),
-				t.intensity.toFixed(2),
 				q(t.payment),
 				String(stageSpec.priceCents),
 				t.payment === "released" ? String(stageSpec.priceCents) : "0",
@@ -520,7 +514,6 @@ export function emitProjects(world: World): string {
 				"required_stages",
 				"tasks",
 				"due_date::timestamptz",
-				"workload_intensity",
 				"payment_status::payment_status",
 				"unit_price_cents",
 				"total_amount_paid",

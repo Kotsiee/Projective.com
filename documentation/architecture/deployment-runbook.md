@@ -8,8 +8,8 @@
 > **What decided it.** Decision #512, ruled by the owner on 2026-12-11: DigitalOcean App Platform in
 > London (a); a staging project now and a production project at the PROD gate, both in London (b);
 > a reviewed release delta for every schema change that reaches a hosted database (c); the apex
-> domain serves the app (d); 7-day point-in-time recovery on production (e); an explicit Deno
-> permission set (f). The binding rules are in SYSTEM_ARCHITECTURE.md §Deployment & environments;
+> domain serves the app (d); 7-day point-in-time recovery on production (e); an explicit
+> permission set for the server (f, restated for Node.js by #768). The binding rules are in SYSTEM_ARCHITECTURE.md §Deployment & environments;
 > this file is how they are carried out.
 >
 > **Who runs what.** Every step marked 🧑 is the owner's: creating an account or a project, typing or
@@ -38,9 +38,10 @@ In this order. Each item is an account or a value only you can create; nothing h
 | 9 | **The safety node's accounts** (build-prompts/trust-safety.md H1): the Web Risk key, Sightengine under data-processing terms, a GitHub token with `read:packages` for the node's image. | PJ-49, PJ-56, PJ-63 (§7) |
 | 10 | **The operator's tools**: Docker Desktop (it builds the image, and runs the CLI's shadow database and the hosted probes' psql), `doctl`, and the Supabase CLI the repo pins (`npx supabase`, `package.json`). `psql` on the machine is needed only to apply a release delta (§4 step 4). | Every step below |
 
-**Run the commands from PowerShell.** Deno in Git Bash cannot spawn `docker` here (#514 (h)), and
-Windows PowerShell 5.1 drops the `--` in `npm run <script> -- <flags>`, so npm takes the flags as its
-own and the script never sees them. Every command below is the Deno form for that reason.
+**Run the commands from PowerShell, on Node.js 26 with its own npm.** Flags for a script go after
+`--`. An older npm in Windows PowerShell 5.1 drops that `--` and keeps the flags for itself, so check
+`node --version` prints 26 or later first. A script that takes `--operator-file` names the hosted
+database on its first line: one that names a local container lost its flag and proves nothing.
 
 **Work orders that must land first.** Two app-side changes are not OPS6's to make (OPS6 changes no
 app behaviour) and gate what testers can do on staging:
@@ -51,7 +52,7 @@ app behaviour) and gate what testers can do on staging:
   one bucket for everyone, and GoTrue would count every sign-in as one address. Staging may be
   brought up without it; **testers are not invited until it has landed and §3 step 12's two-address
   check passes.**
-- **OPS10, the release-delta tool** (`deno task release:delta`, Decision #512 (c)). Bring-up needs no
+- **OPS10, the release-delta tool** (`npm run release:delta`, Decision #512 (c)). Bring-up needs no
   delta (§3 step 2). The first release that changes `supabase/migrations/` after testers have data
   needs it (§4 step 4).
 
@@ -62,7 +63,7 @@ OPS9 (the nightly copy of the private Storage buckets) is needed before producti
 
 | Environment | Database (Supabase) | App (DigitalOcean App Platform) | Safety node | Stripe | Origin (`APP_URL`) | Backups | Exists |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| development | the local stack (`supabase start`), seeds and personas | `deno task dev` on the developer's machine | `../Projective-Safety` on `127.0.0.1:8443` | test mode | `http://localhost:<PORT>` | none | always |
+| development | the local stack (`supabase start`), seeds and personas | `npm run dev` on the developer's machine | `../Projective-Safety` on `127.0.0.1:8443` | test mode | `http://localhost:<PORT>` | none | always |
 | staging | `projective-staging`, Free, eu-west-2 (London) (#762) | `projective-staging`, `lon`, `apps-s-1vcpu-2gb` × 1 | a Droplet, 4 vCPU / 8 GB, in the staging VPC | test mode | `https://staging.<domain>` | none on Free; Pro's daily backups (7 days) once it moves (§6) | from OPS7 (UAT, PRD-G9) |
 | production | `projective-production`, Pro + Small compute, eu-west-2 | `projective-production`, `lon`, `apps-d-1vcpu-2gb` × 1 | a Droplet, 4 vCPU / 8 GB, in the production VPC | live mode | `https://<domain>` | PITR, 7 days (≤ 30, ERA4); the nightly Storage copy (OPS9) | at the PROD gate |
 
@@ -123,7 +124,7 @@ with uncommitted edits.
      `supabase/migrations/` in Docker and compares the project with it: it must find no schema
      change. OPS10's `release:delta --verify` takes this over once it is built.
    - **The probes that are safe there.**
-     `deno run --allow-run=docker --allow-read --allow-env=PROBES_DB_CONTAINER scripts/probes.ts --operator-file .env.<target>.operator`
+     `npm run test:probes -- --operator-file .env.<target>.operator`
      runs only `supabase/probes/hosted-safe.txt`'s probes (each rolls back and needs no seed persona;
      the list says how it was made), never a committing one, and prints probe names and pass or fail.
      Every one passes. Its first line names the hosted database: a run that names a local container
@@ -142,19 +143,19 @@ with uncommitted edits.
    `supabase/config.toml` (the project ref and the origin), and
    `npx supabase config diff --project-ref <ref>` shows the origin, never localhost, before
    `npx supabase config push --project-ref <ref>`. A bare `supabase config push` sends
-   `config.toml`'s localhost `site_url`. It ends with `deno task auth:parity` green.
+   `config.toml`'s localhost `site_url`. It ends with `npm run auth:parity` green.
 6. 🧑 **The app's environment.** Write `.env.<target>` from `.env.example`: `DENO_ENV=production`,
    `APP_URL`, the project's URL and keys, every scheduler bearer (`openssl rand -hex 32` each, all
    different), the vault key (`ENCRYPTION_KEY`, 64 hex; never rotated before CFG2, §8), every gate as
    `deploy/release-gates.json` declares it for the target. Then:
 
    ```bash
-   deno task deploy:check --env-file .env.<target> --target <target>
+   npm run deploy:check -- --env-file .env.<target> --target <target>
    ```
 
    It must exit 0. It prints rule ids and key names only. `requiredIn` is an architect default you
    review with each release (#512 (k)).
-7. 🧑 **Vault**, through OPS1: `deno task cron:vault --env-file .env.<target> --operator-file
+7. 🧑 **Vault**, through OPS1: `npm run cron:vault -- --env-file .env.<target> --operator-file
    .env.<target>.operator`. It writes `CRON_APP_URL` and every registry bearer in one transaction.
    The scheduler's http jobs call the app from now on and fail until step 11 deploys it; that is
    expected. `--check` runs in step 12.
@@ -171,7 +172,7 @@ with uncommitted edits.
    `https://<origin>/api/finance/webhooks/stripe` for the account's events and, as a second
    destination, for connected accounts' events (`STRIPE_WEBHOOK_SECRET`,
    `STRIPE_CONNECT_WEBHOOK_SECRET`), and `https://<origin>/api/finance/webhooks/stripe-v2` for the
-   thin v2 events (`STRIPE_THIN_WEBHOOK_SECRET`). Then `deno task stripe:preflight` in a shell that
+   thin v2 events (`STRIPE_THIN_WEBHOOK_SECRET`). Then `npm run stripe:preflight` in a shell that
    holds exactly the host's env (§Stripe 1.4).
 10. 🧑 **OAuth and provider notifications.** Register, per client:
     - Google sign-in goes through GoTrue: its redirect URI is the Supabase project's
@@ -194,15 +195,14 @@ with uncommitted edits.
     delete it:
 
     ```bash
-    deno task deploy:spec --env-file .env.<target> --target <target> --digest sha256:<hex> --vpc-id <uuid> --out .env.<target>.app.json
+    npm run deploy:spec -- --env-file .env.<target> --target <target> --digest sha256:<hex> --vpc-id <uuid> --out .env.<target>.app.json
     doctl apps spec validate .env.<target>.app.json
     doctl apps create --spec .env.<target>.app.json --wait
     ```
 
-    **The Node image** (RT11 step 3's parity run; staging only, until RT11 cuts over) is the same
-    commands with `-f Dockerfile.node` and the tag `<sha>-node`, in the same repository, because
-    `deploy:spec` names only `projective-web`. Its boot log holds two warnings from Node and no other:
-    `PERM0002` for `--allow-child-process`, and the experimental `--allow-net`.
+    The image's boot log holds two notices from Node: `PERM0002` for `--allow-child-process`, and the
+    experimental `--allow-net`. The first page adds one more, that `localStorage` is not available.
+    All three are expected (SYSTEM_ARCHITECTURE.md §Runtime & API Security).
 
     `deploy:spec` refuses to write unless `.env.<target>` passes `deploy:check`. Note the app's id
     (`doctl apps list`). Then point DNS at the app: App Platform's Settings → Domains shows the record
@@ -212,25 +212,34 @@ with uncommitted edits.
 12. **The smoke list.** Each line passes before anyone else is told the environment exists.
     - `curl -fsS https://<origin>/api/healthz` prints `{"ok":true}` (the liveness answer; #512 (g)).
     - The app's boot log (`doctl apps logs <app-id> --type run`) holds LD4's report with every domain
-      on its live road (#738), and no `NotCapable` error (a permission the image smoke missed, #512
-      (f)).
+      on its live road (#738), and no `ERR_ACCESS_DENIED` error (a permission the image smoke missed,
+      #512 (f)).
+    - **Every page route answers.** `npm run page:parity -- --url https://<origin>` asks each page
+      route's status and markup as a guest, and fetches every file a page names. It exits 0 with none
+      at fault: no 5xx, no page cut short, no missing file, no island without its boot script.
+    - **The islands mount.** `npm run hydration:walk -- --url https://<origin>` loads the guest routes in
+      Chromium (`--chromium <path>`): every island mounts. For a signed-in page and the Partial swaps,
+      sign in on the origin in a browser and save the session as a Playwright storage state, then add
+      `--session <file>` with `--signed-in <path>` and `--partial <path>`, such as
+      `--partial /settings`. The file is a credential: keep it outside the repository and delete it
+      after the walk.
     - `curl -sI -H 'accept-encoding: br, gzip' https://<origin>/` answers 200 with a
       `content-encoding`: the app compresses its own answers (#735); record whether App Platform's
       edge passed it through or re-encoded it (PRD-A8).
     - Sign up on the origin with a real inbox: Turnstile passes, the confirmation mail arrives from
       `notify.<domain>`, the link signs you in.
-    - `deno task auth:parity` green; `deno task stripe:preflight` green.
-    - `deno task cron:vault --env-file .env.<target> --operator-file .env.<target>.operator --check`
+    - `npm run auth:parity` green; `npm run stripe:preflight` green.
+    - `npm run cron:vault -- --env-file .env.<target> --operator-file .env.<target>.operator --check`
       exits 0 once the jobs have dispatched against the deployed app (PRD-G6). The dispatch it reads
       is the scheduler's own, in `ops.http_job_dispatches`: wait for each http job's natural run.
-      `deno task cron:run <job>` is no proof here: it calls the app from your machine, with what your
+      `npm run cron:run <job>` is no proof here: it calls the app from your machine, with what your
       shell and `.env.local` hold, and writes no dispatch row.
     - `curl -fsS -H 'authorization: Bearer <OPS_HEALTH_TOKEN>' https://<origin>/api/ops/health`
       answers 200 once `ops-watch-jobs` has run (OPS5).
     - Two addresses, two buckets: sign in wrongly ten times from one network, then once from another
       (a phone off Wi-Fi); the second is not throttled. **Fails until OPS8 lands; no tester is
       invited before it passes.**
-    - CD2's `deno task smoke:delivery --check` prints no ✗ (sms excepted) once CD2 has built it
+    - CD2's `npm run smoke:delivery -- --check` prints no ✗ (sms excepted) once CD2 has built it
       (build-prompts/comms.md CD2).
 13. 🧑 **The uptime monitor** polls `GET https://<origin>/api/ops/health` with the `OPS_HEALTH_TOKEN`
     bearer every 5 minutes and alerts on anything but 200 (SYSTEM_ARCHITECTURE.md §Alerting &
@@ -249,7 +258,7 @@ is keyed to its §3 step; a step not named runs as written.
 - **Before step 2: the tunnel.** Install `cloudflared` (`winget install --id Cloudflare.cloudflared`)
   and start it in a terminal of its own, left running for the whole pass:
   `cloudflared tunnel --url http://localhost:3300`. Port 3300, not the image's 3000, because a
-  development server already on 3000 (`deno task dev`) would be published instead; check first
+  development server already on 3000 (`npm run dev`) would be published instead; check first
   that nothing listens on 3300 (`Get-NetTCPConnection -State Listen -LocalPort 3300` finds nothing).
   It needs no account and no domain. The
   `https://<words>.trycloudflare.com` origin it prints is `APP_URL` from here on. Cloudflare gives it
@@ -259,7 +268,7 @@ is keyed to its §3 step; a step not named runs as written.
   Resend webhook and Turnstile hostname, step 9's three Stripe endpoints, and step 11's container.
 - **Step 1:** no VPC.
 - **Step 5:** the tunnel origin is never committed, because it changes on a restart. Set the Site URL
-  and the redirect URL by the auth runbook's dashboard path, then run `deno task auth:parity`. The
+  and the redirect URL by the auth runbook's dashboard path, then run `npm run auth:parity`. The
   `[remotes.staging]` block waits for OPS7b's stable origin.
 - **Step 8:** there is no domain. `MAIL_FROM` and GoTrue's SMTP sender are `onboarding@resend.dev`,
   which delivers only to the Resend account's own address; use that address for the sign-up and as
@@ -291,23 +300,23 @@ is keyed to its §3 step; a step not named runs as written.
 
 Every release, staging first, then production with the same digest.
 
-1. **The commit.** `main` at the release commit is green: `deno task check`, `deno task lint`,
-   `deno task test:unit` (some theme-engine failures are pre-existing, root CLAUDE.md).
+1. **The commit.** `main` at the release commit is green: `npm run check`, `npm run lint`,
+   `npm run test:unit` (some theme-engine failures are pre-existing, root CLAUDE.md).
 2. 🧑 **The image.** Build and push it from a clean checkout as in §3 step 11, and note the digest.
    Production reuses staging's digest; it never builds its own.
-3. **The environment.** `deno task deploy:check --env-file .env.<target> --target <target>` exits 0.
+3. **The environment.** `npm run deploy:check -- --env-file .env.<target> --target <target>` exits 0.
    A release that changes a gate changes `deploy/release-gates.json` in the same commit, and says why.
 4. **The schema** (Decision #512 (c)). If `git diff <deployed sha> <release sha> -- supabase/migrations`
    is empty, skip to step 5. Otherwise:
    - 🧑 **Back up first.** Production: note the time; PITR restores to any second of the last 7 days.
      Staging: confirm today's daily backup is listed (Dashboard → Database → Backups). Never dump a
      hosted database's data to your own disk: it holds people's data and ERA4's 30 days.
-   - **The delta.** OPS10's `deno task release:delta` diffs the hosted schema against a fresh build of
+   - **The delta.** OPS10's `npm run release:delta` diffs the hosted schema against a fresh build of
      the release's migrations, adds the release's changes to the `00005xxx` reference rows as upserts
      (a schema diff cannot see data), and writes `supabase/releases/<yyyy-mm-dd>-<sha>.sql`. A human
      reviews it, and it is committed. Until OPS10 lands, a release that changes the schema cannot
      reach a hosted database that holds testers' data.
-   - `deno task release:guard supabase/releases/<file>.sql` exits 0. A refusal (a DROP, a renamed
+   - `npm run release:guard supabase/releases/<file>.sql` exits 0. A refusal (a DROP, a renamed
      column, any change to `finance.escrows`, `finance.wallets` or `projects.project_stages`) passes
      only with a `-- additive-rule-approved: Decision #NNN by <name> on <date>` line naming a ruled
      decision (the Additive Rule).
@@ -333,13 +342,14 @@ rollback needs no build and touches no data. A first bring-up has no previous di
 drill needs a second release: bring the environment up with release A, deploy release B by §4, then
 roll back to A and forward to B, timing both (OPS7).
 
-The page layer has no switch of its own: one image serves one build. Going back to the pages Fresh
-served means redeploying an image built before #766, such as `4d125390`'s, like any other rollback.
+**Back to Deno.** The last Deno image is `projective-web:9ec8e092` (id `2beaff7127d0`, 3.9 GB), on the
+machine that built it and in no registry (Decision #768). It serves the same pages from the same
+environment, so it is a rollback like any other: push it beside the first Node release, and keep it
+until the owner says production has proved itself on Node. It reads the schema as of `9ec8e092`.
 
 **Keep what a rollback needs.** A digest can be redeployed only while the registry still holds it.
-The image measured 3.9 GB unpacked at OPS6 (most of it `node_modules`), so the Basic registry's
-5 GiB holds only a few releases; the Node image, with production dependencies only, measured
-1.18 GB. Keep the live release's tag and the previous one; delete older tags
+The image measures 1.1 GB unpacked, and the last Deno image 3.9 GB, so the Basic registry's 5 GiB
+holds a few releases. Keep the live release's tag and the previous one; delete older tags
 (`doctl registry repository delete-tag projective-web <sha>`) and then run
 `doctl registry garbage-collection start`. Never delete the live or the previous release's tag.
 
@@ -402,7 +412,7 @@ email, PRD-E4/E6) needs COMMS CD2's run. In order:
    `deploy/check-egress.sh`). `SAFETY_NODE_BIND_IP` is the Droplet's private VPC address.
 4. 🧑 **From the app's side of the VPC.** `doctl apps console <app-id> web` opens a shell in the
    running container; prove the node answers there without printing the token:
-   `deno eval 'console.log((await fetch(Deno.env.get("SAFETY_NODE_URL") + "/healthz")).status)'`
+   `node --input-type=module -e 'console.log((await fetch(process.env.SAFETY_NODE_URL + "/healthz")).status)'`
    prints 200 once step 5 has deployed the URL.
 5. **The app's side, as a release** (§4):
    - `.env.<target>`: `SAFETY_NODE_URL=http://<private address>:8443` (plain HTTP inside the VPC

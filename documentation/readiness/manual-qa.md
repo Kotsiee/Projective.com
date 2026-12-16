@@ -1,6 +1,6 @@
 # Manual QA & UX test matrix: index
 
-> Companion to [`manual-qa-test-matrix.csv`](manual-qa-test-matrix.csv) in this folder: 386 rows,
+> Companion to [`manual-qa-test-matrix.csv`](manual-qa-test-matrix.csv) in this folder: 383 rows,
 > one per end-to-end flow or edge case, for manual testing, behaviour assessment and design review.
 > Built 2026-11-30 against `main` at `f7e00c49` plus the working tree, from
 > [PRODUCT_SPEC.md](../business/PRODUCT_SPEC.md), [finance-model.md](../business/finance-model.md),
@@ -42,7 +42,7 @@ a live walk is still owed.
 
 | Built | Built - Feature Flag Off | Partial | Not Built / Planned | Total |
 | --: | --: | --: | --: | --: |
-| 333 | 13 | 14 | 26 | 386 |
+| 332 | 13 | 14 | 24 | 383 |
 
 ## Domain index
 
@@ -50,15 +50,15 @@ a live walk is still owed.
 | :-- | :-- | --: | --: | --: | --: | --: | :-- |
 | Auth & Age Guardrails | `AUTH-01`-`AUTH-30` | 30 | 27 | 1 | 2 | 0 | /join, /verify, /login, /forgot-password, Settings > Account |
 | Profiles & Onboarding | `PROF-01`-`PROF-26` | 26 | 24 | 0 | 2 | 0 | /features, /pricing, /help, /home, /become-partner, /[handle] |
-| Discovery & Search | `DISC-01`-`DISC-16` | 16 | 13 | 1 | 2 | 0 | /, /explore, /view/:id, /saved, /share/[slug] |
-| Projects & Ticketing | `PROJ-01`-`PROJ-42` | 42 | 38 | 0 | 1 | 3 | /projects, /projects/:slug/{details,board,timeline,submissions} |
+| Discovery & Search | `DISC-01`-`DISC-17` | 17 | 14 | 1 | 2 | 0 | /, /explore, /view/:id, /saved, /share/[slug] |
+| Projects & Ticketing | `PROJ-01`-`PROJ-42`, without 32-34 | 39 | 36 | 0 | 1 | 2 | /projects, /projects/:slug/{details,board,timeline,submissions} |
 | Hiring & Proposals | `HIRE-01`-`HIRE-22` | 22 | 18 | 4 | 0 | 0 | /view/:id?intent=apply, /projects/:slug/members, /invite/:token |
 | Teams & Micro-Agencies | `TEAM-01`-`TEAM-21` | 21 | 20 | 0 | 0 | 1 | /teams/create, /teams/:h/{payouts,channels,catalogue,settings} |
 | Businesses & Enterprise | `BIZ-01`-`BIZ-25` | 25 | 17 | 1 | 1 | 6 | /businesses/create, /businesses/:h/{finance,spend,billing,talent} |
 | Sessions & Calendar | `SESS-01`-`SESS-38` | 38 | 35 | 0 | 0 | 3 | /calendar, /rsvp/[token], /meet/:roomSlug, session workspace |
 | Digital Marketplace & Checkout | `MKT-01`-`MKT-34` | 34 | 30 | 2 | 1 | 1 | /catalogue, /view/:id, /checkout -> details -> payment -> confirmation |
 | Wallets, Escrow & Payouts | `FIN-01`-`FIN-31` | 31 | 26 | 2 | 0 | 3 | /wallet, /settings/verification, /pricing, ticket funding |
-| Disputes & Fair Exit | `DISP-01`-`DISP-13` | 13 | 12 | 0 | 0 | 1 | FairExitDialog, DisputeCaseDialog, /admin/disputes |
+| Disputes & Fair Exit | `DISP-01`-`DISP-12` | 12 | 12 | 0 | 0 | 0 | FairExitDialog, DisputeCaseDialog, /admin/disputes |
 | Messaging & Notifications | `COMM-01`-`COMM-24` | 24 | 21 | 0 | 2 | 1 | /messages, project rooms, /notifications, /exit |
 | Files & Inspector | `FILE-01`-`FILE-13` | 13 | 10 | 1 | 0 | 2 | /files, /inspect/[fileSlug], Settings > Integrations |
 | Legal, Compliance & Privacy | `LEGAL-01`-`LEGAL-13` | 13 | 9 | 1 | 1 | 2 | /legal, /legal/workspace, /legal/verify, Settings > Account |
@@ -68,7 +68,7 @@ a live walk is still owed.
 
 ## Test environment
 
-- **Database.** `deno task db:reset`, then `deno task dev` with the `*_BACKEND_LIVE` gates on. The
+- **Database.** `npm run db:reset`, then `npm run dev` with the `*_BACKEND_LIVE` gates on. The
   local database is shared with other sessions, so say when you reset it. Never use the hosted
   database for any row that backdates data.
 - **Personas.** Sign in as the seed personas in [Seed.md §Sign-in](../database/Seed.md#sign-in),
@@ -91,7 +91,7 @@ a live walk is still owed.
 - **Time-based rows** (claim TTL, ghosting, 48-hour windows, 7-day pending, prepaid TTL,
   spend-approval expiry): backdate the row in the local database, then wait for the 15-minute (or
   hourly) sweep or trigger it.
-- **Dev Context Switcher** (`apps/web/features/devtools`) previews UI states such as workload,
+- **Dev Context Switcher** (`apps/web/features/devtools`) previews UI states such as a paused claim,
   auto-fund mode, the session cancel window and settings attention. It changes what the interface
   shows, not what the server allows.
 
@@ -163,7 +163,6 @@ Rows marked Partial:
 Rows marked Not Built / Planned:
 
 - `PROJ-19` Round Robin, Parallel Stream, Global Workload Kanban
-- `PROJ-34` Workload report: 'keep' answer & moderator verdict
 - `PROJ-37` Change a due date by agreement
 - `TEAM-21` Team verification, analytics & Standing modules
 - `BIZ-18` A business buys a One-Off or Task service
@@ -179,7 +178,6 @@ Rows marked Not Built / Planned:
 - `FIN-20` Instant payouts
 - `FIN-28` Pots & reserves
 - `FIN-29` Income Smoother
-- `DISP-13` Contest a workload verdict
 - `COMM-24` SMS notifications
 - `FILE-12` Dropbox, OneDrive, Frame.io connectors
 - `FILE-13` File grants respect blocks

@@ -172,7 +172,7 @@ BEGIN
     SELECT id INTO v_payer FROM probe_ids WHERE k = 'user_' || v_others;
 
     IF v_team IS NULL OR v_owner_role IS NULL OR v_member_role IS NULL OR v_stage IS NULL OR v_others < 15 THEN
-        RAISE EXCEPTION 'FAIL no fixture (team %, owner role %, member role %, stage %, % other users) — deno task db:reset',
+        RAISE EXCEPTION 'FAIL no fixture (team %, owner role %, member role %, stage %, % other users) — npm run db:reset',
             v_team, v_owner_role, v_member_role, v_stage, v_others;
     END IF;
     IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.status = 'held' AND e.payee_type = 'team' AND e.payee_id = v_team) THEN

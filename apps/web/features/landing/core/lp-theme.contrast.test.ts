@@ -5,7 +5,7 @@
  * A palette edit that drops any pairing below its floor fails here, in every mode and contrast
  * state; so does a table cell that no longer matches the stylesheet (± 0.01), and a high-contrast
  * value the OS channel and the in-app channel disagree on. Regenerate the table with
- * `deno run --allow-read apps/web/features/landing/core/lp-contrast.ts`.
+ * `npx tsx apps/web/features/landing/core/lp-contrast.ts`.
  */
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
@@ -89,7 +89,7 @@ test("contrast: LANDING.md §3.3 publishes exactly what the stylesheet computes"
 	assertEquals(
 		[...published.keys()],
 		ROWS.map((r) => r.label),
-		"the table's rows (regenerate with `deno run --allow-read …/lp-contrast.ts`)",
+		"the table's rows (regenerate with `npx tsx …/lp-contrast.ts`)",
 	);
 	for (const row of ROWS) {
 		const cells = published.get(row.label)!;

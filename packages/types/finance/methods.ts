@@ -139,8 +139,11 @@ export type IncomeSmoothing = z.infer<typeof IncomeSmoothingSchema>;
 // #endregion
 
 // #region Wallet pots (earmarks / tax set-aside)
-/** `finance.pot_purpose`. */
-export const PotPurpose = z.enum(["tax", "savings", "goal", "general"]);
+/**
+ * `finance.pot_purpose`. `promotion` holds the budget of one paid promotion (Decision #770): only
+ * `finance.fn_reserve_promotion_budget` and the settlement job write it, never its owner.
+ */
+export const PotPurpose = z.enum(["tax", "savings", "goal", "general", "promotion"]);
 export type PotPurpose = z.infer<typeof PotPurpose>;
 
 /**

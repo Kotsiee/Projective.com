@@ -15,18 +15,18 @@ import { toMessagingBody } from "../core/respond.ts";
 
 /**
  * `GET /api/messaging/since?ref=…[&channel=…]`'s handler — the live-update long-poll (Decision #339,
- * ruling N2; CAS M6). Kept apart from the route file so it loads under `deno test` with a short hold.
+ * ruling N2; CAS M6). Kept apart from the route file so it loads in a unit test with a short hold.
  *
  * Thin: Zod on the query, the client's tag from `If-None-Match` (the newest message id it holds, and
  * once it has been answered the change mark too), then the fat {@link MessagingBackendService.since},
- * which resolves the chat as the caller, waits on its KV version and answers. The route only maps that
+ * which resolves the chat as the caller, waits on its shared version and answers. The route only maps that
  * answer onto HTTP:
  *
  *  - `200` `{ ok, data: { messages, changes, truncated, newest, mark } }` when the chat moved: a new
  *    message, or one edited or deleted in place, with `ETag` = the tag to send next;
- *  - `304` (no body) when nothing did — after the hold, or at once without KV — with the same `ETag`,
+ *  - `304` (no body) when nothing did — after the hold, or at once without a store — with the same `ETag`,
  *    which names the mark when the client's tag did not yet;
- *  - `Retry-After: 5` on either when the server could not hold the request (no KV);
+ *  - `Retry-After: 5` on either when the server could not hold the request (no store);
  *  - `401` for a guest, `404` for a conversation or room the caller cannot read, `400` for a query
  *    with no `ref`, `503` when the read failed.
  *

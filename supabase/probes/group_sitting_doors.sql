@@ -59,7 +59,7 @@ BEGIN
     SELECT u.user_id INTO v_outsider FROM org.users_public u
      WHERE u.user_id NOT IN (v_host, v_buyer) AND NOT org.fn_is_minor(u.user_id) ORDER BY u.user_id LIMIT 1;
     IF v_schedule IS NULL OR v_buyer IS NULL OR v_outsider IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published personal schedule and two more adults (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published personal schedule and two more adults (npm run db:reset)';
     END IF;
 
     INSERT INTO projects.projects (owner_user_id, title, format, session_kind, status, visibility, publish_visibility, currency)

@@ -8,7 +8,7 @@
  * Token-only, strict BEM, CSS LOGICAL PROPERTIES ONLY. Separation is spacing → a SOLID tonal step
  * (`--surface-1`) → type → ONE hairline between rows (§B.4): the card is the only box, sits on the
  * canvas and never inside another; the peek's sections are separated by space and a section-header
- * register. Every figure that changes — the stage burn, Wᵢ, money, the allowance meta — is tabular.
+ * register. Every figure that changes — the stage burn, tickets, money, the allowance meta — is tabular.
  * The card and the peek lay themselves out by their OWN width (`@container`): the body narrows with
  * the docked lane and the docked peek whatever the viewport.
  */

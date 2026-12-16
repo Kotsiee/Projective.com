@@ -417,7 +417,7 @@ pipeline**, and optionally to the ticket it came from (Decision #678).
 Any of the three types may be linked: a Task, a One-Off or a Pipeline.
 
 **A peer, never a child.** A linked project is a full project of its own: its own status, stages,
-escrow, handover, rooms, roster and W_i. Nothing on the pipeline changes when one is created. The
+escrow, handover, rooms and roster. Nothing on the pipeline changes when one is created. The
 pipeline's escrow, its stage opening and its completion never wait on, release with or settle with
 a linked project, and the reverse holds too. The link is two facts stored on the new project: which
 pipeline, and which ticket. It is written once, at creation, and no one re-points it afterwards.
@@ -467,8 +467,7 @@ and the file stays in its owner's library.
   nothing new. Only someone who reviews both projects may press it, and only for a project spun off
   from a ticket.
 
-Who reads a ticket's files: its assignee, its client side, and anyone on the project while the ticket
-is not suspended under a workload report. A stranger reading a public listing never sees them.
+Who reads a ticket's files: its assignee, its client side, and anyone on the project. A stranger reading a public listing never sees them.
 
 ---
 

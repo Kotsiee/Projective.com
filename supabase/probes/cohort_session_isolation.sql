@@ -29,7 +29,7 @@ BEGIN
         AND EXISTS (SELECT 1 FROM projects.project_stages s WHERE s.project_id = p.id)
     ORDER BY p.id LIMIT 1;
     IF v_pb IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need two seeded private projects with stages (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need two seeded private projects with stages (npm run db:reset)';
     END IF;
 
     SELECT u.user_id INTO v_ua FROM org.users_public u

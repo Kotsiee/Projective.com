@@ -77,7 +77,7 @@ BEGIN
      LIMIT 1;
     PERFORM pg_temp.act(v_owner);
     IF v_business IS NULL OR NOT finance.fn_owner_capability('business', v_business, 'manage_billing'::finance.vault_capability) THEN
-        RAISE EXCEPTION 'FAIL no fixture (an active, KYB-unverified business and its billing owner) — deno task db:reset';
+        RAISE EXCEPTION 'FAIL no fixture (an active, KYB-unverified business and its billing owner) — npm run db:reset';
     END IF;
     PERFORM pg_temp.act(NULL);
     INSERT INTO probe_ids (k, id) VALUES ('H', v_business), ('O', v_owner);

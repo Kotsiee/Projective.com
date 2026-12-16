@@ -143,7 +143,6 @@ test("dragging a per-stage ticket into an unpaid stage turns it Unpaid; dragging
 			status: card.status,
 			stageId: card.stageId,
 			priority: card.priority,
-			intensity: card.intensity,
 			dueDate: null,
 			ownerId: null,
 			tasks: card.tasks,

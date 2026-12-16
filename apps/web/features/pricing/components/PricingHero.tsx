@@ -13,7 +13,7 @@ import { WEAVE_PATH, WEAVE_STROKE, WEAVE_TILE } from "@features/explore/core/her
  * the weave and keep the solid ground.
  *
  * Copy holds to PRODUCT_SPEC §7: a plan raises limits and unlocks tools, never Standing, reviews or
- * capacity, and the fees are the same on every plan.
+ * search position, and the fees are the same on every plan.
  */
 export interface PricingHeroProps {
 	/** The return notice (`InlineNotice`), when there is one. */

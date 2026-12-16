@@ -9,8 +9,8 @@ import { ProjectBackendService } from "@server/services/projects/ProjectBackendS
 /**
  * `POST /api/projects/ticket/claim` — a freelancer self-claims one `open_pull` ticket. Zod-validated
  * against {@link ClaimTicketSchema}, then the fat {@link ProjectBackendService.claimTicket}, which
- * calls `projects.claim_ticket` in the caller's JWT: capacity, payout readiness and the escrow hold
- * are all the database's. The claimant is always the session's own user, never the payload.
+ * calls `projects.claim_ticket` in the caller's JWT: the pause for overdue work, payout readiness and
+ * the escrow hold are all the database's. The claimant is always the session's own user, never the payload.
  */
 export const handler = define.handlers({
 	async POST(ctx) {

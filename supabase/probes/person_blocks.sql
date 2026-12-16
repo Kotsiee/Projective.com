@@ -23,7 +23,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/person_blocks.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -108,7 +108,7 @@ BEGIN
      ORDER BY p.id, c.id, r.user_id
      LIMIT 1;
     IF v_room IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live project room shared by two adults (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: need a live project room shared by two adults (npm run db:reset)';
     END IF;
     -- C: an adult with no conversation with A yet, so opening one is a NEW conversation.
     SELECT u.user_id INTO v_c FROM org.users_public u

@@ -95,22 +95,15 @@ SELECT TO public USING (review_count >= 3);
 ALTER TABLE reviews.client_trust_consents ENABLE ROW LEVEL SECURITY;
 
 
--- --- marketplace.promoted_placements: the paid-placement ledger ---
+-- --- marketplace.promoted_placements: the promotion ledger ---
 --
--- An ACTIVE placement is public on purpose: it is what the "AD" disclosure on a card is answerable
--- from, and a disclosure only the sponsor can read is not a disclosure. A sponsor additionally sees
--- their own history (scheduled, ended, cancelled).
+-- A sponsor sees the flights they started, and nobody else's. Other people's are not public (Decision
+-- #770): a row holds a rival's budget, price and delivery. What a buyer is owed is on the card itself, its
+-- "Promoted" label and why it is there, which the server fills from marketplace.promotion_board.
 --
--- There is deliberately NO client write policy. A placement is PAID for, so it is created by the
--- billing path that took the payment (a definer or the service role), never by a PostgREST insert —
--- a client-writable ledger is a free advert for anyone who can compose the request.
-CREATE POLICY "Active placements are public" ON marketplace.promoted_placements FOR
-SELECT TO anon, authenticated USING (
-        cancelled_at IS NULL
-        AND starts_at <= now ()
-        AND ends_at > now ()
-    );
-
+-- There is deliberately NO client write policy. A flight is allocated or paid for, so it is created by
+-- marketplace.promote_listing, never by a PostgREST insert: a client-writable ledger is a free advert for
+-- anyone who can compose the request.
 CREATE POLICY "Sponsors see their own placements" ON marketplace.promoted_placements FOR
 SELECT TO authenticated USING (sponsor_user_id = auth.uid ());
 

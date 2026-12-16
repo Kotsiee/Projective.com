@@ -27,7 +27,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/message_send.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -119,7 +119,7 @@ BEGIN
         EXIT;
     END LOOP;
     IF pg_temp.id('room') IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: no live project room its owner can post in (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: no live project room its owner can post in (npm run db:reset)';
     END IF;
 
     SELECT p.thread_id INTO v_thread
@@ -127,7 +127,7 @@ BEGIN
      WHERE t.kind = 'dm' AND t.archived_at IS NULL
      GROUP BY p.thread_id HAVING count(*) = 2 ORDER BY p.thread_id LIMIT 1;
     IF v_thread IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: no live two-person DM (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: no live two-person DM (npm run db:reset)';
     END IF;
     SELECT min(p.user_id::text)::uuid, max(p.user_id::text)::uuid INTO v_sender, v_reader
       FROM comms.dm_participants p WHERE p.thread_id = v_thread;

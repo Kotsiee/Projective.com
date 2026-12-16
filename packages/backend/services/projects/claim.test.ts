@@ -2,10 +2,17 @@ import { assertEquals } from "@std/assert";
 import { AGE_RESTRICTED_REASON } from "@projective/types/auth";
 import { PAYOUT_NOT_READY_REASON, PAYOUT_SETUP_HREF } from "@projective/types/finance";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
-import { CLAIM_REFUSAL, claimRefusal, PIN_REFUSAL, pinRefusal } from "./live-claim.ts";
+import {
+	CLAIM_REFUSAL,
+	claimRefusal,
+	claimTicketRow,
+	PIN_REFUSAL,
+	pinRefusal,
+} from "./live-claim.ts";
 import { resetWriteStore } from "./write-store.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { test } from "@projective/testing";
+import process from "node:process";
 
 const ALICE: ReadActor = { userId: "u-alice", contextId: "", contextType: "personal" };
 const PROJECT = "prj-8mzxqqn6w8";
@@ -38,20 +45,45 @@ test("claimRefusal: an under-18 claimant gets the age gate's answer", () => {
 	assertEquals([refusal.status, refusal.errors?.ticket], [403, AGE_RESTRICTED_REASON]);
 });
 
-test("claimRefusal: the concurrency caps pass the database's sentence through", () => {
-	const global =
-		"Claiming this ticket (intensity 3) would put your global workload at 11, over your cap " +
-		"of 10. Submit current work before taking on more.";
-	const stage =
-		"Claiming this ticket (intensity 3) would put your workload in this stage at 7, over the " +
-		"stage cap of 6.";
-	for (const message of [global, stage]) {
-		const refusal = claimRefusal({ code: "23514", message });
-		assertEquals([refusal.status, refusal.message, refusal.errors?.ticket], [
-			409,
-			message,
-			"over_capacity",
-		]);
+/** `projects.claim_ticket`'s refusal while the caller holds overdue work on the ticket's stage. */
+const OVERDUE =
+	"You have overdue work on this stage. Send it before you claim another ticket here.";
+
+test("claimRefusal: overdue work on the stage passes the database's sentence through (#769)", () => {
+	assertEquals(claimRefusal({ code: "23514", message: OVERDUE }), {
+		status: 409,
+		message: OVERDUE,
+		errors: { ticket: "overdue_work" },
+	});
+});
+
+test("claimTicketRow: a claim refused for overdue work answers with that sentence (#769)", async () => {
+	const realFetch = globalThis.fetch;
+	const keys = ["SUPABASE_URL", "SUPABASE_ANON_KEY"] as const;
+	const saved = keys.map((key) => [key, process.env[key]] as const);
+	process.env.SUPABASE_URL = "http://postgrest.fake";
+	process.env.SUPABASE_ANON_KEY = "XXXX-XXXX";
+	globalThis.fetch = () =>
+		Promise.resolve(
+			new Response(
+				JSON.stringify({ code: "23514", message: OVERDUE, details: null, hint: null }),
+				{ status: 400, headers: { "content-type": "application/json" } },
+			),
+		);
+	try {
+		const outcome = await claimTicketRow({ ...ALICE, accessToken: "XXXX-XXXX" }, {
+			projectId: PROJECT,
+			ticketId: "55555555-5555-4555-8555-555555555551",
+		});
+		assertEquals(outcome, {
+			refusal: { status: 409, message: OVERDUE, errors: { ticket: "overdue_work" } },
+		});
+	} finally {
+		globalThis.fetch = realFetch;
+		for (const [key, value] of saved) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
 	}
 });
 
@@ -99,18 +131,18 @@ test("claimRefusal: an unrecognised failure is not reported as the caller's faul
 test("claimTicket (stub): a funded open-pull ticket is claimed and stays claimed on re-read", async () => {
 	resetWriteStore();
 	const claimed = await ProjectBackendService.claimTicket(
-		{ projectId: PROJECT, ticketId: `${PROJECT}-t26` },
+		{ projectId: PROJECT, ticketId: `${PROJECT}-t25` },
 		ALICE,
 	);
 	assertEquals(claimed.ok, true, claimed.message);
 	assertEquals([claimed.data?.card.status, claimed.data?.card.claimed], ["claimed", true]);
 
 	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
-	const reread = board.data?.page.cards.find((c) => c.id === `${PROJECT}-t26`);
+	const reread = board.data?.page.cards.find((c) => c.id === `${PROJECT}-t25`);
 	assertEquals(reread?.status, "claimed");
 
 	const again = await ProjectBackendService.claimTicket(
-		{ projectId: PROJECT, ticketId: `${PROJECT}-t26` },
+		{ projectId: PROJECT, ticketId: `${PROJECT}-t25` },
 		ALICE,
 	);
 	assertEquals([again.status, again.errors?.ticket], [409, "already_claimed"]);
@@ -119,7 +151,7 @@ test("claimTicket (stub): a funded open-pull ticket is claimed and stays claimed
 test("claimTicket (stub): an unfunded ticket is refused as needs funding", async () => {
 	resetWriteStore();
 	const res = await ProjectBackendService.claimTicket(
-		{ projectId: PROJECT, ticketId: `${PROJECT}-t30` },
+		{ projectId: PROJECT, ticketId: `${PROJECT}-t29` },
 		ALICE,
 	);
 	assertEquals([res.ok, res.status, res.errors?.ticket], [false, 402, "needs_funding"]);
@@ -128,7 +160,7 @@ test("claimTicket (stub): an unfunded ticket is refused as needs funding", async
 test("claimTicket (stub): a ticket on a routed stage is refused as not open pull", async () => {
 	resetWriteStore();
 	const res = await ProjectBackendService.claimTicket(
-		{ projectId: "prj-tm2bjk9mdq", ticketId: "prj-tm2bjk9mdq-t6" },
+		{ projectId: "prj-tm2bjk9mdq", ticketId: "prj-tm2bjk9mdq-t5" },
 		ALICE,
 	);
 	assertEquals([res.ok, res.errors?.ticket], [false, "not_open_pull"]);
@@ -136,7 +168,7 @@ test("claimTicket (stub): a ticket on a routed stage is refused as not open pull
 
 test("claimTicket: an anonymous caller is refused before any write", async () => {
 	const res = await ProjectBackendService.claimTicket(
-		{ projectId: PROJECT, ticketId: `${PROJECT}-t26` },
+		{ projectId: PROJECT, ticketId: `${PROJECT}-t25` },
 		{ userId: "", contextId: "", contextType: "personal" },
 	);
 	assertEquals([res.ok, res.status], [false, 401]);
@@ -162,7 +194,7 @@ test("pinRefusal: each door's sentence keeps its own status", () => {
 
 test("assignTicket (stub): a pin needs a manual stage and a seat holder, and holds nothing", async () => {
 	resetWriteStore();
-	const ticketId = `${PROJECT}-t26`;
+	const ticketId = `${PROJECT}-t25`;
 	const openPull = await ProjectBackendService.assignTicket(
 		{ projectId: PROJECT, ticketId, assigneeId: "fx-ravi" },
 		ALICE,

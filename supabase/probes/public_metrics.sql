@@ -13,7 +13,7 @@
 -- count by one and its currency's total by exactly its amount; a stage whose own status says paid,
 -- with no escrow released to a payee, is not delivered; the fee and base-currency params pass
 -- through. A clean run prints only PASS notices; any FAIL aborts it.
--- Fixtures are whatever the seed holds (deno task db:reset) — the comparisons hold for any data.
+-- Fixtures are whatever the seed holds (npm run db:reset) — the comparisons hold for any data.
 -- =============================================================================================
 
 BEGIN;

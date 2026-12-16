@@ -61,7 +61,7 @@ export type LicenceToken = z.infer<typeof LicenceTokenSchema>;
 /** `POST /api/entitlements/[entitlement]/tokens`: the token's name, trimmed, no control character. */
 export const CreateLicenceTokenInputSchema = z.object({
 	label: z.string().trim().max(TOKEN_LABEL_MAX, `Keep the name to ${TOKEN_LABEL_MAX} characters.`)
-		// deno-lint-ignore no-control-regex
+		// oxlint-disable-next-line no-control-regex
 		.refine((s) => !/[\u0000-\u001f\u007f]/.test(s), "Use letters, numbers and punctuation only."),
 });
 export type CreateLicenceTokenInput = z.infer<typeof CreateLicenceTokenInputSchema>;

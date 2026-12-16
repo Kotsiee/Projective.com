@@ -6,11 +6,14 @@ import {
 	bootedIslands,
 	canonicalProps,
 	diffHunks,
+	faults,
+	linkedFiles,
 	linksIn,
 	matches,
 	normaliseHtml,
 	parseFlags,
 	renumberIds,
+	staticImports,
 } from "./page-parity.ts";
 
 // #region Flags
@@ -35,6 +38,31 @@ test("page-parity: a bad flag is refused", () => {
 	assertThrows(() => parseFlags(["--as", "Not A Handle"]), Error, "seed handle");
 	assertThrows(() => parseFlags(["--route"]), Error, "needs a value");
 	assertThrows(() => parseFlags(["--save-base", "--skip-build"]), Error, "--save-base builds");
+});
+
+test("page-parity: a running server is asked as head, alone or against another", () => {
+	const local = parseFlags(["--url", "http://127.0.0.1:3000"]);
+	assertEquals([local.url?.port, local.against], ["3000", null]);
+	assertEquals(local.personas, ["noor", "marisdelacroix"]);
+	assertThrows(() => parseFlags(["--against", "http://127.0.0.1:1"]), Error, "needs --url");
+	assertThrows(
+		() => parseFlags(["--url", "http://127.0.0.1:1", "--save-base"]),
+		Error,
+		"--save-base or --skip-build",
+	);
+});
+
+test("page-parity: a hosted origin is asked as a guest, or with a saved session of its own", () => {
+	const hosted = ["--url", "https://staging.example"];
+	assertEquals(parseFlags(hosted).personas, []);
+	assertThrows(() => parseFlags([...hosted, "--as", "noor"]), Error, "use --session");
+	assertEquals(parseFlags([...hosted, "--session", "state.json"]).session, "state.json");
+	assertThrows(() => parseFlags(["--session", "state.json"]), Error, "goes with --url alone");
+	assertThrows(
+		() => parseFlags([...hosted, "--against", "https://b.example", "--session", "state.json"]),
+		Error,
+		"goes with --url alone",
+	);
 });
 
 // #endregion
@@ -168,6 +196,41 @@ test("page-parity: counter ids are numbered in document order, in references too
 	assertEquals(
 		renumberIds(`<button aria-controls="action-menu-17311-menu"></button><i id="tip-4"></i>`),
 		`<button aria-controls="action-menu-#1-menu"></button><i id="tip-#2"></i>`,
+	);
+});
+
+// #endregion
+
+// #region One server alone
+
+test("page-parity: a server asked alone fails on an error, a cut document or islands with no boot", () => {
+	const html = new Map([["content-type", "text/html; charset=utf-8"]]);
+	const of = (status: number, body: string, headers = html) =>
+		faults({ status, headers, html: body });
+	assertEquals(of(200, BASE_PAGE), []);
+	assertEquals(of(404, "<!DOCTYPE html><html><body>none</body></html>\n"), []);
+	assertEquals(of(503, BASE_PAGE), ["status 503"]);
+	assertEquals(of(200, BASE_PAGE.slice(0, 400)), [
+		"the document is cut short",
+		"islands and no boot script",
+	]);
+	assertEquals(of(302, "", new Map([["location", "/login"]])), []);
+});
+
+test("page-parity: a page's linked files and a module's static imports are read from the text", () => {
+	assertEquals(
+		linkedFiles(
+			`<link rel="stylesheet" href="/assets/a.css?v=1"/><link rel="modulepreload" href="/assets/b.js">` +
+				`<link rel="icon" href="/assets/c.svg"><link rel="stylesheet" href="https://x.example/d.css">`,
+		),
+		["/assets/a.css", "/assets/b.js"],
+	);
+	assertEquals(
+		staticImports(
+			`import{a}from"./b.js";import"../c.js";const d=()=>import("./lazy.js");`,
+			"/assets/a.js",
+		),
+		["/assets/b.js", "/c.js"],
 	);
 });
 

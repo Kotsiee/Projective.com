@@ -6,7 +6,7 @@ import {
 import type { ReadActor } from "../read-actor.ts";
 import { test } from "@projective/testing";
 
-// The fixture branch: AUTH_BACKEND_LIVE is unset under `deno task test:unit`.
+// The fixture branch: AUTH_BACKEND_LIVE is unset under `npm run test:unit`.
 const actor = (userId: string): ReadActor => ({ userId, contextId: "", contextType: "personal" });
 
 test("a guest is refused", async () => {

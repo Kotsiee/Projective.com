@@ -23,9 +23,6 @@ coverage/
 .env.*
 !.env.example
 
-# Deno
-.deno/
-
 # Supabase local state
 supabase/.branches/
 supabase/.temp/

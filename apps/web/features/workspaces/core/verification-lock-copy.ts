@@ -3,7 +3,7 @@ import { BUSINESS_REFUSAL_COPY } from "./refusal-copy.ts";
 
 /**
  * verification-lock-copy — the pure wording of `VerificationLock`'s next step and link, kept apart
- * from the component so every kind × state × right is testable under `deno test`.
+ * from the component so every kind × state × right is unit-testable.
  */
 
 // #region Next step

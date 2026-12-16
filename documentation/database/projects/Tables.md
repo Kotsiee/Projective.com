@@ -143,8 +143,8 @@ would delete a **project** because somebody removed a file.
 whether those sessions are 1-1 or a cohort, or a host's hidden **Consultations** engagement
 (`consultation`, SCH-WP6; Decision #343, ruling C1): the one 1-1 rail per host that paid discovery
 calls are held and settled on (`fn_consultation_engagement_for`). Nobody sees it as a project: the
-three SELECT policies leave it out ([Policies.md](Policies.md)), it has no tickets (so no Workload
-Intensity) and it is unlisted (so it takes no public-project slot). Two axes rather than two more `project_format` members,
+three SELECT policies leave it out ([Policies.md](Policies.md)), it has no tickets
+and it is unlisted (so it takes no public-project slot). Two axes rather than two more `project_format` members,
 because everything else about a session — its stages, its pricing, its channels — is identical
 either way, and folding them in would grow a case in every exhaustive map over that enum that
 changes nothing. It also has to be STORED rather than inferred: nothing else on the row
@@ -225,12 +225,8 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `nda_override`              | boolean                          | NOT NULL `DEFAULT false`. Records intent only; no reader enforces it yet.                 |
 | `allowed_file_categories`   | files.file_category[]            | `NULL`/empty = all.                                                                       |
 | `allowed_file_extensions`   | text[]                           | NOT NULL `DEFAULT '{}'`. Empty = all.                                                     |
-| `unit_price_cents`          | bigint                           | CHECK `NULL` or `>= 0`. Pipeline per-ticket price, and the one-off stage's fixed price.   |
-| `default_intensity`         | text                             | NOT NULL `DEFAULT 'standard'`, CHECK `low` \| `standard` \| `high` (Decision #417). The tier a ticket starts at here; on a locked stage the tier every ticket runs at. Text with a CHECK, not an enum, because the same vocabulary rides as text in `tickets.required_stages`. Zod: `BoardStageRef.defaultIntensity`. |
-| `intensity_locked`          | boolean                          | NOT NULL `DEFAULT false` (Decision #417). `true` only on a stage `marketplace.instantiate_service_blueprint` copied from a fixed-intensity service (`service_blueprints.allow_tiered_intensity = false`): every ticket runs at `default_intensity` and costs `unit_price_cents` exactly. Zod: `BoardStageRef.intensityLocked`. |
-| `low_price_cents`           | bigint                           | CHECK `NULL` or `>= 0` (Decision #417). The seller's own Low-tier price on a stage instantiated from a tiered service; `NULL` = the platform's Low multiple of `unit_price_cents`. Always `NULL` on a locked or client-created stage. Zod: `BoardStageRef.lowPriceCents`. |
-| `high_price_cents`          | bigint                           | CHECK `NULL` or `>= 0`. The High-tier counterpart of `low_price_cents`. Zod: `BoardStageRef.highPriceCents`. |
-| `create_category`           | org.create_category              | Nullable. The stage's CREATE category (`PRODUCT_SPEC.md` §The CREATE Framework) — a label of the work, never a weight on $W_i$ (Decision #338, ruling P4). `NULL` while untyped; written by `projects.create_stage`, and by `marketplace.fn_write_blueprint_stages`, which gives an instantiated or bought stage its listing's `catalogue.listings.create_category` (untyped when the listing is; #417 (c)). Zod: `BoardStageRef.createCategory`. |
+| `unit_price_cents`          | bigint                           | CHECK `NULL` or `>= 0`. Pipeline per-ticket price, the same for every ticket in the stage (Decision #769), and the one-off stage's fixed price. |
+| `create_category`           | org.create_category              | Nullable. The stage's CREATE category (`PRODUCT_SPEC.md` §The CREATE Framework) — a label of the work, never a price or a weight (Decision #338, ruling P4). `NULL` while untyped; written by `projects.create_stage`, and by `marketplace.fn_write_blueprint_stages`, which gives an instantiated or bought stage its listing's `catalogue.listings.create_category` (untyped when the listing is; #417 (c)). Zod: `BoardStageRef.createCategory`. |
 | `milestone`                 | text                             | NOT NULL `DEFAULT ''`. Free-text delivery note.                                           |
 | `start_trigger_type`        | start_trigger_type               | NOT NULL `DEFAULT 'on_project_start'`. `fixed_date`, `on_project_start`, `on_hire_confirmed`, `dependent_on_stage`. |
 | `fixed_start_date`          | timestamptz                      |                                                                                           |
@@ -256,7 +252,6 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `archived_at`               | timestamptz                      | Nullable. Soft removal set by `projects.sanitize_single_room_topology` (Decision #163).   |
 | `ip_mode`                   | ip_option_mode                   | `DEFAULT 'exclusive_transfer'` (nullable). Override for stage-specific IP terms.          |
 | `assignment_mode`           | projects.assignment_routing_mode | NOT NULL `DEFAULT 'open_pull'`. `open_pull`, `round_robin`, `manual`, `parallel_stream`.  |
-| `max_concurrent_intensity`  | numeric(6,2)                     | Project Hard Cap on summed $W_i$.                                                         |
 | `chain_reaction`            | boolean                          | NOT NULL `DEFAULT true`. The Chain Reaction (Decision #210): a ticket arriving here by approval of its previous stage has this stage's escrow held at once (`force_complete_stage`); `false` = it waits here as Draft. Read on the RECEIVING stage. Zod: `StageSetup.chainReaction`, `BoardStageRef.chainReaction`. |
 | `capacity`                  | text                             | NOT NULL `DEFAULT 'unlimited'`, CHECK `unlimited` \| `limited`.                           |
 | `seat_count`                | integer                          | CHECK `NULL` or 1–99. Set iff `capacity = 'limited'`.                                     |
@@ -289,9 +284,7 @@ Decision #593) · `trg_guard_stage_status` (BEFORE INSERT OR UPDATE OF `status`;
 `open`, 42501; the definer doors pass — PM-S3, audit X19) · `trg_enforce_structure_variation_stages` (BEFORE
 INSERT: `single_task`/`single_stage` projects hold one non-archived stage) ·
 `trg_stage_revision_terms` (BEFORE INSERT OR UPDATE OF the two revision terms: copies / freezes the
-seller's allotment on a blueprint engagement) · `trg_stage_intensity_terms` (BEFORE INSERT OR UPDATE
-OF the four intensity terms, Decision #417: a client statement may never move them on a blueprint
-engagement, and elsewhere may set `default_intensity` but never lock a stage or price its tiers) ·
+seller's allotment on a blueprint engagement) ·
 `trg_project_stages_derived` (`revisions_used`, `started_at`, `opened_at`). In the `supabase_realtime` publication.
 
 **`archived_at`: a retired stage that carries history (Decision #163).** When a save leaves the
@@ -342,9 +335,9 @@ decided yet are the same row, and the seat meter has to draw the same thing for 
 disagree. Without it an unlimited stage carrying a stale `3` would draw a meter over a stage that
 has no ceiling.
 
-⚠️ Several capacity-shaped things live near each other and mean different things.
-`max_concurrent_intensity` is the Project Hard Cap on **summed $W_i$** — a workload ceiling, not a
-headcount. `projects.stage_open_seats` rows are the concrete, individually-described **postings**
+⚠️ Several capacity-shaped things live near each other and mean different things, and all of them count
+people, never work: nothing caps how many tickets one person holds (Decision #769).
+`projects.stage_open_seats` rows are the concrete, individually-described **postings**
 recruitment fills. `capacity`/`seat_count` is the stage's **declared shape**, which exists before any
 seat has been posted and constrains how many may be. `seat_limit` (nullable = unlimited,
 `DEFAULT 3`) is an older headcount column from the creation wizard that coexists with that pair.
@@ -690,6 +683,7 @@ Never deleted. Zod: `FairExitWindowRowSchema`.
 | `opened_by`    | uuid        | FK → `auth.users.id`. Who ended the work; NULL for the platform.                                         |
 | `opened_at`    | timestamptz | NOT NULL, default `now()`.                                                                              |
 | `ends_at`      | timestamptz | NOT NULL, after `opened_at`. When the contest window closes.                                            |
+| `past_due`     | boolean     | NOT NULL, default `false` (Decision #767). The work was overdue with nothing sent when the exit ended it. The Reliability Index counts it as dropped unless the window went to a dispute; it moves no money. |
 | `status`       | text        | NOT NULL, default `open`: `open` · `contested` · `settled`.                                             |
 | `dispute_id`   | uuid        | FK → `finance.disputes.id` ON DELETE RESTRICT. The ticket dispute a contest opened; set with `contested_at`, and required while `contested`. |
 | `contested_at` | timestamptz | When the payee contested.                                                                               |
@@ -817,12 +811,11 @@ reads; no write policy — every write is a definer door (`get_stage_invite_link
 
 ---
 
-## 🎫 Tickets & Workload
+## 🎫 Tickets
 
 ### `projects.tickets`
 
-Zod row schema: `TicketRowSchema` (`@projective/types/projects`, `rows.ts`). `workload_intensity` is a
-number there (strictly positive, at most 99.99), not the `TicketIntensity` enum the composer offers.
+Zod row schema: `TicketRowSchema` (`@projective/types/projects`, `rows.ts`).
 
 The unit of work a client commissions and a freelancer claims. Its lifecycle columns (`status`,
 `current_stage_id`, `claimed_at`, `payment_status`, `unit_price_cents`) are written only by the
@@ -840,13 +833,12 @@ The unit of work a client commissions and a freelancer claims. Its lifecycle col
 | `title`               | text                     | NOT NULL | —                        | A title-only ticket is a valid draft.                                                                                        |
 | `description`         | jsonb                    | NOT NULL | `'{}'`                   | Rich-text brief. Required (with `text_description`) before purchase/claim (`trg_enforce_ticket_checkout_desc`).              |
 | `text_description`    | text                     | NOT NULL | `''`                     | Flattened rich text, for search.                                                                                             |
-| `status`              | ticket_status            | NOT NULL | `'backlog'`              | `backlog`, `todo`, `claimed`, `in_progress`, `in_review`, `completed`, `cancelled`, `reported_hidden`.                       |
-| `priority`            | projects.ticket_priority | NOT NULL | `'normal'`               | `low`, `normal`, `high`, `urgent`. Triage rank only — moves neither escrow nor $W_i$.                                        |
+| `status`              | ticket_status            | NOT NULL | `'backlog'`              | `backlog`, `todo`, `claimed`, `in_progress`, `in_review`, `completed`, `cancelled`.                       |
+| `priority`            | projects.ticket_priority | NOT NULL | `'normal'`               | `low`, `normal`, `high`, `urgent`. Triage rank only — moves no escrow.                                        |
 | `attachment_count`    | smallint                 | NOT NULL | `0`                      | How many files the ticket holds: recounted from `projects.ticket_attachments` by `trg_ticket_attachment_count` (`projects.fn_ticket_attachment_count`, capped at 32767) whichever door or cascade moved a link, and never written by a client statement (`trg_tickets_derived`, Decision #679). A recount bumps `updated_at` through `trg_ticket_touch_updated_at`. |
-| `required_stages`     | jsonb                    | NOT NULL | `'[]'`                   | The stages this ticket must pass, in order: `[{"stage_id": "uuid", "order": 1, "intensity": "low"\|"standard"\|"high", "due_at": "YYYY-MM-DD"}]` (Decision #414). `intensity` (absent = `standard`) is what `fn_ticket_stage_price` prices the stage by — a stage with `intensity_locked` ignores it; `due_at` (absent = undated) is the ticket's due date in that stage, the latest of which derives `due_date`. Frozen with the other terms once claimed (`trg_ticket_immutability_guard`). |
+| `required_stages`     | jsonb                    | NOT NULL | `'[]'`                   | The stages this ticket must pass, in order: `[{"stage_id": "uuid", "order": 1, "due_at": "YYYY-MM-DD"}]` (Decisions #414, #769). Each is paid for at the stage's own price (`fn_ticket_stage_price`); `due_at` (absent = undated) is the ticket's due date in that stage, the latest of which derives `due_date`. Frozen with the other terms once claimed (`trg_ticket_immutability_guard`). |
 | `tasks`               | jsonb                    | NOT NULL | `'[]'`                   | The ticket's own checklist: `[{"id", "text", "done", "completed_by": [...]}]`, order-significant. Seeded from the stage's `default_tasks`; distinct from `stage_submissions.checked_item_ids`. |
 | `due_date`            | timestamptz              | null     | —                        | DERIVED as the latest `required_stages[].due_at` whenever any element carries one (midnight UTC), else the ticket's own date. A date that is set or moves is refused unless the project has `allow_deadline_bonuses = true` (`trg_enforce_ticket_due_date`, which also fires on `required_stages`). |
-| `workload_intensity`  | numeric(4,2)             | NOT NULL | `1.00`                   | CHECK `> 0` (`ck_tickets_workload_intensity`, audit X4: a zero or negative figure would lower a load). The agreed capacity cost $W_i$ (the multiplier's RESULT, not the multiplier). Summed into the assignee's `org.freelancer_profiles.current_workload_intensity`. |
 | `payment_status`      | payment_status           | NOT NULL | `'unpaid'`               | `unpaid`, `needs_funding` (a lock trigger fired and the hold was refused — Decision #165), `escrow_funded`, `partially_released`, `released`, `refunded`. |
 | `unit_price_cents`    | bigint                   | null     | —                        | Kept by the Additive Rule; prices nothing since Decision #598 (every hold is at the stage's own price, `projects.fn_ticket_stage_price`), and the composer writes none. Older rows keep the stage rate they copied. CHECK `NULL` or `>= 0` (`ck_tickets_unit_price_cents`). |
 | `total_amount_paid`   | bigint                   | NOT NULL | `0`                      | CHECK `>= 0`. Running total paid, minor units.                                                                               |
@@ -858,20 +850,17 @@ The unit of work a client commissions and a freelancer claims. Its lifecycle col
 | `due_date_proposed_by` | uuid → `auth.users`     | null     | ON DELETE SET NULL       | Who proposed it: the assignee or a member of the client side that manages the project. Its side decides who answers. Erasure: KEEP (`account_erasure_scope.sql`). |
 | `due_date_proposed_at` | timestamptz             | null     | —                        | When it was proposed. |
 | `due_date_proposed_note` | text                  | null     | —                        | The proposer's optional reason, 500 characters at most (`ck_tickets_due_date_proposed_note`). |
-| `hidden_until`        | timestamptz              | null     | —                        | End of the workload-report response window while the ticket is hidden (set by `fn_open_workload_report`).                    |
-| `workload_report_id`  | uuid                     | null     | —                        | The open `ticket_workload_reports.id`. FK `tickets_workload_report_id_fkey` → `ticket_workload_reports.id`, `ON DELETE SET NULL`, declared in the trailing `00000034_tables_fk_projects_workload.sql` (the two tables reference each other). |
 | `archived_at`         | timestamptz              | null     | —                        | When a ticket with history left the board (Decision #338 ruling P2 (b); Decision #605): Delete, or its stage's archive, settles its money and stamps this instead of deleting it. Written only by `projects.fn_archive_ticket` (a client statement writing or holding it is refused `42501` by `fn_ticket_immutability_guard`); every board reader filters `archived_at IS NULL`. CHECK `ck_tickets_archived_terminal`. |
 | `created_at`          | timestamptz              | NOT NULL | `now()`                  |                                                                                                                              |
 | `updated_at`          | timestamptz              | NOT NULL | `now()`                  | Refreshed on every UPDATE (`trg_ticket_touch_updated_at`).                                                                   |
 
 **Constraints:** PK (`id`) · `tickets_slug_key` UNIQUE (`slug`) · `ck_tickets_slug_shape`
 (`^tkt-[23456789abcdefghjkmnopqrstuvwxyz]{10}$`) · CHECK `total_amount_paid >= 0` ·
-`ck_tickets_workload_intensity` · `ck_tickets_unit_price_cents` · `ck_tickets_archived_terminal` · `ck_tickets_due_date_proposal_whole` · `ck_tickets_due_date_proposed_note`
+`ck_tickets_unit_price_cents` · `ck_tickets_archived_terminal` · `ck_tickets_due_date_proposal_whole` · `ck_tickets_due_date_proposed_note`
 (`archived_at IS NULL OR status IN ('completed', 'cancelled')`: an archived ticket is terminal; one-directional,
 unlike `ck_projects_archived_at`). Outbound FKs are the four above
-(inline, default-named except `tickets_owner_user_id_fkey`) plus `tickets_workload_report_id_fkey`
-(trailing, `00000034`). **Inbound FKs:**
-`ticket_history.ticket_id`, `ticket_workload_reports.ticket_id` and `ticket_attachments.ticket_id` (`ON DELETE CASCADE`);
+(inline, default-named except `tickets_owner_user_id_fkey`). **Inbound FKs:**
+`ticket_history.ticket_id` and `ticket_attachments.ticket_id` (`ON DELETE CASCADE`);
 `project_attachments.carried_from_ticket_id` (`ON DELETE SET NULL`, Decision #679);
 `stage_submissions.ticket_id` and `stage_revision_requests.ticket_id` (no action); `finance.escrows.ticket_id`
 (`ON DELETE SET NULL`). None of them is reached any more: a ticket with any of these rows has history and
@@ -893,14 +882,13 @@ sort_order`), both partial `WHERE archived_at IS NULL` (the board reads only liv
 | `trg_ticket_touch_updated_at`            | BEFORE UPDATE                                                   | `updated_at := now()`.                                                                                                       |
 | `trg_enforce_ticket_checkout_desc`       | BEFORE UPDATE                                                   | Entering `escrow_funded` or `claimed`/`in_progress` requires a description.                                                  |
 | `trg_ticket_ordering_guard`              | BEFORE UPDATE OF `sort_order`                                   | Refuses a manual reorder outside `backlog`.                                                                                  |
-| `trg_ticket_immutability_guard`          | BEFORE INSERT OR UPDATE                                         | Once claimed, `title`/`description`/`text_description`/`unit_price_cents`/`required_stages`/`workload_intensity` are locked to both parties, and `current_stage_id` to all but review authority; an assigned INSERT needs review authority; `payment_status`/`total_amount_paid` are written by the escrow functions only (Decision #291); a delegated ticket manager's own statement changes only the composer's columns of an unclaimed ticket, and its INSERT starts unclaimed in `backlog` (Decision #294). |
+| `trg_ticket_immutability_guard`          | BEFORE INSERT OR UPDATE                                         | Once claimed, `title`/`description`/`text_description`/`unit_price_cents`/`required_stages` are locked to both parties, and `current_stage_id` to all but review authority; an assigned INSERT needs review authority; `payment_status`/`total_amount_paid` are written by the escrow functions only (Decision #291); a delegated ticket manager's own statement changes only the composer's columns of an unclaimed ticket, and its INSERT starts unclaimed in `backlog` (Decision #294). |
 | `trg_ticket_route_guard`                 | BEFORE INSERT OR UPDATE OF `required_stages`, `current_stage_id`, `project_id` | `fn_guard_ticket_route` (Decision #593; audit C5, S11): a route the write sets is an array naming stages of the ticket's own project, each once, at distinct integer `order`s; every stage it brings onto the route, and a current stage it moves to, is live (`archived_at IS NULL`); a stage already on the route may since be archived. Each half is judged only when the write changes it. Every path, definers included; 23514, DETAIL `route_foreign`. |
 | `trg_ticket_authority_guard`             | BEFORE UPDATE OF `status` OR DELETE                             | `fn_ticket_settlement_guard`: only review authority (`can_review_project`) may complete or delete; service role ungated.      |
 | `trg_ticket_claim_before`                | BEFORE UPDATE OF `current_assignee_id`, `status`                | Stamps `claimed_at`; a change of holder clears `estimated_delivery_at`; unassignment resets to `backlog`.                  |
-| `trg_ticket_mark_standing`               | AFTER UPDATE WHEN `status`, `current_assignee_id` or `archived_at` changes | `org.fn_mark_ticket_standing` (PM-WP5b, Decision #609): appends the holder before and after, and every team seated on the stage, to `org.standing_refresh_queue`; no Standing math runs in the statement (#489). A personal project marks nothing. |
+| `trg_ticket_mark_standing`               | AFTER UPDATE WHEN `status`, `current_assignee_id`, `current_stage_id` or `archived_at` changes, or a held ticket's `due_date` or `required_stages` (Decision #767) | `org.fn_mark_ticket_standing` (PM-WP5b, Decision #609): appends the holder before and after, and every team seated on the stage, to `org.standing_refresh_queue`; no Standing math runs in the statement (#489). A personal project marks nothing. |
 | `trg_ticket_delete_protocol`             | BEFORE DELETE                                                   | Releases held escrow before the row goes.                                                                                    |
 | `trg_ticket_escrow_sync`                 | AFTER UPDATE OF `current_assignee_id`, `status`                 | Claim → `finance.fn_hold_ticket_escrow`; `completed` or unassignment → `finance.fn_release_ticket_escrow`.                     |
-| `trg_sync_workload_intensity`            | AFTER INSERT OR DELETE OR UPDATE OF `current_assignee_id`, `status`, `workload_intensity` | Recomputes the old/new assignee's `current_workload_intensity` over `claimed`/`in_progress`/`in_review`/`reported_hidden` tickets, and re-sums the search row of every team either one actively sits on (Decision #235). |
 | `trg_ticket_review_submission` (`00001820`) | AFTER UPDATE OF `status`                                     | Entering `in_review` files a placeholder `stage_submissions` row unless a `pending_review` one already exists; leaving `in_review` closes any still-`pending_review` row — `accepted` into `completed`, else `revisions_requested` (DL S4). |
 
 **The slug is the deep link, not a path.** A ticket is opened by `?tkv=<slug>` on whichever page the
@@ -978,42 +966,6 @@ partial `WHERE source_submission_id IS NOT NULL`).
 ⚠️ A ticket's links cascade with the ticket. A ticket whose only history is its files is still
 hard-deletable while pristine (`projects.fn_ticket_has_history` does not count attachment rows), so its
 links go with it; the files themselves stay in their owners' libraries.
-
-### `projects.ticket_workload_reports`
-
-A freelancer's report that a ticket's workload was mis-stated, filed by
-`projects.file_workload_report` (granted to `authenticated`, PM-WP5a) or inserted by the assignee
-under the _File workload report_ policy. Inserting one suspends the ticket for the response window and
-moves no money. Mirrored 1:1 by `WorkloadReportSchema` (`@projective/types/projects` `workload.ts`,
-under `projects-tables.contract.test.ts`).
-
-| Column               | Type                            | Notes                                                       |
-| :------------------- | :------------------------------ | :---------------------------------------------------------- |
-| `id`                 | uuid                            | PK, `DEFAULT gen_random_uuid()`.                            |
-| `ticket_id`          | uuid                            | NOT NULL. FK → `projects.tickets.id`, `ON DELETE CASCADE`.  |
-| `reporter_user_id`   | uuid                            | NOT NULL. FK → `org.users_public.user_id`.                  |
-| `claimed_intensity`  | numeric(4,2)                    | The ticket's `workload_intensity` at filing.                |
-| `reported_intensity` | numeric(4,2)                    | What the reporter says it should be.                        |
-| `reason`             | text                            | NOT NULL.                                                   |
-| `status`             | projects.workload_report_status | NOT NULL `DEFAULT 'open'`. `open`, `acknowledged`, `adjusted`, `expired_penalized`, `dismissed_bad_faith`. |
-| `hidden_until`       | timestamptz                     | End of the response window, stamped at filing; the expiry sweep's clock. |
-| `created_at`         | timestamptz                     | NOT NULL `DEFAULT now()`.                                   |
-| `resolved_at`        | timestamptz                     |                                                             |
-
-**Indexes:** `idx_workload_reports_ticket` (`ticket_id`) · `idx_workload_reports_sweep` (`status,
-hidden_until`) · **`uq_workload_reports_open`** (`UNIQUE (ticket_id) WHERE status = 'open'`, PM-WP5a,
-DL §3 W10): one open report per ticket on every path (`23505`; the filing door says so first, `55000`).
-**Trigger:** `trg_open_workload_report` (AFTER INSERT) suspends the ticket —
-refused unless it is `claimed` / `in_progress`; it becomes `reported_hidden` with its assignee and
-held escrow kept, nothing paid (Decision #290) — sets its `hidden_until`, and this row's, to now +
-`workload_report_window_hours` (default 48), and points `tickets.workload_report_id` at the report.
-The report closes `adjusted` when a client reviewer raises the ticket's W_i
-(`projects.answer_workload_report`, or the client person's own statement; `trg_adjust_workload_report`
-on `tickets`), `expired_penalized` by the expiry sweep, which penalises both sides (Decision #597 (A)),
-or `dismissed_bad_faith` by an audit; each resumes the work, an unfunded ticket to `todo` (PRD-G11). A
-settlement closes it `acknowledged` at once (`trg_close_settled_workload_report` on `tickets`,
-PM-WP5a), "closed because the ticket was settled; nobody is penalised"; the expiry sweep does the same
-for a lapsed report left open before that trigger (Decision #519).
 
 ---
 

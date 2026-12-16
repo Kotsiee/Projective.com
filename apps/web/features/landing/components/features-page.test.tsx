@@ -9,8 +9,8 @@
  * `/` (the demo stage, Payment protection, Pricing, the questions with their FAQPage) after the index
  * and before the final call to action; no grid background; no id twice.
  *
- * The page controller (`routes/FeaturesPage.tsx`) mounts islands whose stylesheets cannot load under
- * `deno test`, so this renders `FeaturesPageView` with the parts those islands paint on the server:
+ * The page controller (`routes/FeaturesPage.tsx`) mounts islands whose stylesheets a unit test
+ * leaves out, so this renders `FeaturesPageView` with the parts those islands paint on the server:
  * the Booking and Work board real stills (`BookingPoster`, `BoardPicture`), and stand-ins for the
  * final search (the shared `SearchBar`, an island with a stylesheet), the dialog (it renders nothing
  * until pressed), the Payment protection still (its MoneyView figures carry an island stylesheet),

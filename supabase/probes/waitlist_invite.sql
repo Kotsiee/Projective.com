@@ -43,7 +43,7 @@ BEGIN
        AND EXISTS (SELECT 1 FROM catalogue.listings l WHERE l.service_blueprint_id = sb.id)
      ORDER BY sb.slug LIMIT 1;
     IF v_bp.id IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published group-session listing (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published group-session listing (npm run db:reset)';
     END IF;
     SELECT l.id INTO v_listing FROM catalogue.listings l WHERE l.service_blueprint_id = v_bp.id LIMIT 1;
     SELECT sb.id INTO v_other FROM marketplace.service_blueprints sb

@@ -230,7 +230,7 @@ export function dayLabel(day: string): string {
 	return DAY_MONTH.format(new Date(`${day}T00:00:00Z`));
 }
 
-/** A whole-unit amount as a compact axis tick ("£1.2K"); a bad currency code prints the number. */
+/** A whole-unit amount as a compact axis tick ("£1.2k"); a bad currency code prints the number. */
 export function moneyTick(value: number, currency: string): string {
 	try {
 		return new Intl.NumberFormat("en-GB", {

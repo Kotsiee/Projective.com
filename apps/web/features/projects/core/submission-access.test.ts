@@ -17,7 +17,7 @@ import { readFile } from "node:fs/promises";
  * ## Why the module is imported through a data URL
  *
  * `submission-access.ts` reaches `@web/utils/dev-seam.ts`, which reaches `dev.ts`, whose module scope
- * reads Vite's `import.meta.env.DEV` — `undefined` under a plain `deno test`, so a static import
+ * reads Vite's `import.meta.env.DEV` — `undefined` in a unit test, so a static import
  * throws before a single test runs. The resolvers under test never touch the seam's runtime (every
  * one takes the seam snapshot as an argument), so the module is loaded from its OWN source with only
  * the dev-seam specifier swapped for an inert stub. The code exercised is the file on disk, byte for

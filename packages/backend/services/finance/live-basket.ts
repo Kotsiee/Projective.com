@@ -29,7 +29,7 @@ import {
 	type SittingSchedule,
 	STAGE_SELECTION_REFUSAL,
 } from "@projective/types/finance";
-import { deadlineBonusMinor, stageCostCents, TicketIntensity } from "@projective/types/projects";
+import { deadlineBonusMinor } from "@projective/types/projects";
 import {
 	BlueprintStageSchema,
 	type ExploreItem,
@@ -208,11 +208,8 @@ interface StageFact {
 	/** 1-based position within its project, by `sort_order`. */
 	position: number;
 	status: string;
+	/** The stage's one price (Decision #769): what every ticket costs there, as `projects.fn_ticket_stage_price` reads it. */
 	unitPriceCents: number | null;
-	/** The seller's tier terms (Decision #417), which price a ticket's intensity there. */
-	intensityLocked?: boolean;
-	lowPriceCents?: number | null;
-	highPriceCents?: number | null;
 }
 // #endregion
 
@@ -482,7 +479,7 @@ async function readStages(
 	if (values.length === 0) return [];
 	const stages = session.db.schema("projects").from("project_stages");
 	const { data, error } = await stages
-		.select("id, slug, project_id, name, sort_order, status, unit_price_cents, intensity_locked, low_price_cents, high_price_cents")
+		.select("id, slug, project_id, name, sort_order, status, unit_price_cents")
 		.in(column, [...values]);
 	if (error) throw new Error(`projects.project_stages read failed: ${error.message}`);
 	const rows = (data ?? []) as {
@@ -493,9 +490,6 @@ async function readStages(
 		sort_order: number;
 		status: string;
 		unit_price_cents: number | string | null;
-		intensity_locked: boolean | null;
-		low_price_cents: number | string | null;
-		high_price_cents: number | string | null;
 	}[];
 	if (rows.length === 0) return [];
 
@@ -526,9 +520,6 @@ async function readStages(
 		position: order.get(row.id) ?? 1,
 		status: row.status,
 		unitPriceCents: row.unit_price_cents === null ? null : Number(row.unit_price_cents),
-		intensityLocked: row.intensity_locked === true,
-		lowPriceCents: row.low_price_cents === null ? null : Number(row.low_price_cents),
-		highPriceCents: row.high_price_cents === null ? null : Number(row.high_price_cents),
 	}));
 }
 // #endregion
@@ -538,7 +529,7 @@ async function readStages(
  * The price of ONE unit of a line, from the listing as it stands now.
  *
  * The same rules the discovery card and the view page price by (`explore/pricing.ts`): a Pipeline
- * ticket at the Standard ticket rate, a session at the per-session rate (per hour, each sitting at its
+ * ticket at its ticket rate, a session at the per-session rate (per hour, each sitting at its
  * own length, SC10), a group seat at the per-seat rate, everything else at its fixed engagement price. The session kinds scale by what the unit IS:
  * a set-session package is `session_count` sittings, and a group-session line is ONE booking of
  * `seats` seats — `seats` is a priced quantity in its own right and is not folded into `quantity`
@@ -670,10 +661,7 @@ export function ticketKindOf(project: Pick<ProjectFact, "format" | "structure_va
 }
 
 /** The stage terms a ticket line is priced and judged by. */
-export type TicketStageFact = Pick<
-	StageFact,
-	"id" | "status" | "unitPriceCents" | "intensityLocked" | "lowPriceCents" | "highPriceCents"
->;
+export type TicketStageFact = Pick<StageFact, "id" | "status" | "unitPriceCents">;
 
 /**
  * What one stage of a ticket already has in escrow, as the basket reads it (Decision #430): a held base
@@ -699,41 +687,12 @@ const STAGE_REFUSAL_SENTENCE: Readonly<Record<TicketStageRefusal, string>> = {
 	unpriced: "This ticket isn't priced yet.",
 };
 
-/** The ticket's own intensity for one stage — its `required_stages` element, Standard when unset. */
-function stageIntensityOf(raw: unknown, stageId: string): TicketIntensity {
-	if (!Array.isArray(raw)) return "standard";
-	for (const entry of raw) {
-		if (!entry || typeof entry !== "object") continue;
-		const e = entry as Record<string, unknown>;
-		if (e.stage_id !== stageId) continue;
-		const parsed = TicketIntensity.safeParse(e.intensity);
-		return parsed.success ? parsed.data : "standard";
-	}
-	return "standard";
-}
-
 /** The stage ids a ticket lists, in its own order (ties by list position). */
 function orderedStageIds(raw: unknown): string[] {
 	return listedStagesOf(raw)
 		.map((s, i) => ({ s, i }))
 		.sort((a, b) => a.s.order - b.s.order || a.i - b.i)
 		.map(({ s }) => s.stageId);
-}
-
-/**
- * What one ticket costs in one stage — `projects.fn_ticket_stage_price` (Decision #414) via
- * {@link stageCostCents}: the stage's own price at the ticket's intensity there. A ticket carries no
- * price of its own (Decision #598).
- */
-export function ticketStagePriceCents(
-	ticket: Pick<TicketFact, "required_stages">,
-	stage: TicketStageFact,
-): number | null {
-	return stageCostCents(stage.unitPriceCents, stageIntensityOf(ticket.required_stages, stage.id), {
-		intensityLocked: stage.intensityLocked === true,
-		lowPriceCents: stage.lowPriceCents ?? null,
-		highPriceCents: stage.highPriceCents ?? null,
-	});
 }
 
 /**
@@ -783,16 +742,14 @@ export function ticketStageRefusal(
 	if (stage.id === funding && (!["unpaid", "needs_funding"].includes(ticket.payment_status) || escrows.held)) {
 		return "held";
 	}
-	const price = ticketStagePriceCents(ticket, stage);
-	return price === null || price <= 0 ? "unpriced" : null;
+	return stage.unitPriceCents === null || stage.unitPriceCents <= 0 ? "unpriced" : null;
 }
 
 /**
  * Whether ONE stage of ONE board ticket can be bought by this owner now, and what its escrow would hold
  * — the gates `projects.fund_ticket` applies at payment (Decisions #166, #430). The price is the
- * ticket's in that stage by its intensity ({@link ticketStagePriceCents}): exactly that one hold, never
- * the stage's sum. `stage` is the line's stage: the one the ticket is funded in, or a later one it lists,
- * prepaid. Nobody need hold the ticket yet: it is bought prepaid and the claim names the payee (Decision
+ * stage's own: exactly that one hold, never the sum of its tickets. `stage` is the line's stage: the
+ * one the ticket is funded in, or a later one it lists, prepaid. Nobody need hold the ticket yet: it is bought prepaid and the claim names the payee (Decision
  * #197). `closed` is `null` while it can be bought.
  */
 export function ticketPurchase(
@@ -803,7 +760,7 @@ export function ticketPurchase(
 	escrows: TicketEscrowFacts = NO_ESCROWS,
 ): { price: LinePrice | null; closed: string | null } {
 	// A ticket off any stage has no price: only a stage prices a hold (Decision #598).
-	const base = stage ? ticketStagePriceCents(ticket, stage) : null;
+	const base = stage ? stage.unitPriceCents : null;
 	// As the database holds it: the price, its deadline bonus (FBP DB13) and the service fee on the price.
 	const price = base !== null && base > 0 && stage
 		? heldPrice([base], project.currency, ticketStageBonusCents(ticket, stage.id, project, base))

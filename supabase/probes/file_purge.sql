@@ -17,7 +17,7 @@
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/file_purge.sql
--- Fixtures are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- Fixtures are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
@@ -75,7 +75,7 @@ BEGIN
     SELECT s.id INTO v_submission FROM projects.stage_submissions s ORDER BY s.id LIMIT 1;
     SELECT p.id INTO v_product FROM catalogue.products p ORDER BY p.id LIMIT 1;
     IF v_owner IS NULL OR v_submission IS NULL OR v_product IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: no fixture: a person with files, a submission and a product (deno task db:reset)';
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: a person with files, a submission and a product (npm run db:reset)';
     END IF;
     INSERT INTO probe_ids VALUES ('owner', v_owner);
 

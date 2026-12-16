@@ -119,7 +119,7 @@ BEGIN
      ORDER BY w.owner_id LIMIT 1;
     PERFORM set_config('probe.c', v_c::text, true);
     IF v_schedule IS NULL OR v_a IS NULL OR v_b IS NULL OR v_c IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture: need a published personal schedule and two adults with USD wallets (deno task db:reset)';
+        RAISE EXCEPTION 'FAIL no fixture: need a published personal schedule and two adults with USD wallets (npm run db:reset)';
     END IF;
     PERFORM set_config('probe.host', v_host::text, true);
     PERFORM set_config('probe.schedule', v_schedule::text, true);

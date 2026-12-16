@@ -64,27 +64,6 @@
 	color: var(--on-surface);
 }
 
-.tkc-readout__fixed {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	border-radius: var(--radius-sm);
-}
-
-.tkc-readout__fixed:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.tkc-readout__mark {
-	flex: none;
-	color: var(--text-secondary);
-}
-
-.tkc-readout__note {
-	color: var(--text-secondary);
-}
-
 .tkc-insp__join {
 	display: flex;
 	flex-wrap: wrap;
@@ -606,14 +585,9 @@
 	color: var(--danger);
 }
 
-.tkc-stage__fixed {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-}
-
 .tkc-stage__end {
 	flex: none;
+	margin-inline-start: auto;
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -766,19 +740,11 @@
 	.tkc-stage__foot {
 		flex-wrap: wrap;
 	}
-
-	.tkc-stage__end {
-		margin-inline-start: auto;
-	}
 }
 
 @container tkc-card (max-width: 14rem) {
 	.tkc-stage__foot {
 		flex-wrap: wrap;
-	}
-
-	.tkc-stage__end {
-		margin-inline-start: auto;
 	}
 }
 /* #endregion */

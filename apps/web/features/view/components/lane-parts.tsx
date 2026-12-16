@@ -185,8 +185,7 @@ export const CARD_STAGE_LIMIT = 4;
  *
  * Each row carries the stage's own price as muted subtext, rendered through the SAME `MoneyView` the
  * body ledger uses so the lane and the stage card cannot state different amounts, and quote the same
- * currency after a switch. ONE figure per stage — the INITIAL per-ticket price, never the 0.75×–1.5×
- * intensity price range, which belongs with the intensity that produces it.
+ * currency after a switch. ONE figure per stage: what one ticket in it costs.
  *
  * A jump drives the DOM of the server-rendered `StageProgressLedger` (`jumpToStage`), so the control
  * reaches something on every page that mounts it (root CLAUDE.md §3 gate 11).

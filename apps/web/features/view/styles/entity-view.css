@@ -2436,17 +2436,10 @@ a.evp-cta__btn--accent:hover {
 }
 
 /*
- * The stage's own price. It WRAPS, because a range of two figures has no bounded width.
- *
- * A pipeline stage quotes a per-ticket RANGE (the 0.75x–1.5x intensity price band), and how wide that renders
- * depends on the viewer's currency: measured in the 328px lane, `£78.74 – £314.96` is 133px of a 194px
- * column and the same stage in JPY (`JP¥15,118 – JP¥60,472`) is 152px. Both fit today, and neither has
- * much headroom — a six-figure stage, a longer symbol, or a narrower lane closes it. Without
- * `flex-wrap` an inline-flex row overflows its parent silently (`min-inline-size: 0` lets the column
- * shrink, but nothing clips), so the figure would leave the panel rather than take a second line.
- *
- * Each FIGURE stays atomic — `MoneyView` sets `white-space: nowrap` on its own parts — so the wrap
- * only ever falls at the separator, never inside an amount.
+ * The stage's own price. It WRAPS: without `flex-wrap` an inline-flex row overflows its parent silently
+ * (`min-inline-size: 0` lets the column shrink, but nothing clips), so a long figure in a narrow lane
+ * would leave the panel rather than take a second line. The figure itself stays atomic, since
+ * `MoneyView` sets `white-space: nowrap` on its own parts.
  */
 .evp-stages__price {
 	display: inline-flex;

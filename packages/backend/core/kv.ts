@@ -4,10 +4,9 @@
  *
  * The shared tier is an optimisation everywhere it is used, never a dependency. {@link openSharedStore}
  * picks the store once per process and memoises it, success or failure: Valkey when
- * `SHARED_STORE_URL` names a server, else Deno KV where it opens (`--unstable-kv`, which
- * `deno task serve` passes), else nothing on Deno and the in-process store on Node. With no store each
- * caller degrades to its per-process memory cache, so a missing store never costs a syscall per
- * request. The store's contract is `shared-store.ts`.
+ * `SHARED_STORE_URL` names a server, else the in-process store. With no store (a Valkey client that
+ * could not load) each caller degrades to its per-process memory cache. The store's contract is
+ * `shared-store.ts`.
  */
 
 import { ArcCache, READ_CACHE_MAX_ENTRIES } from "./cache.ts";
@@ -19,12 +18,6 @@ import {
 	storeKeyId,
 	type StoreWatch,
 } from "./shared-store.ts";
-import {
-	type DenoKvHandle,
-	denoKvStore,
-	openDenoKvStore,
-	runsOnDeno,
-} from "./shared-store-deno-kv.ts";
 import { memoryStore } from "./shared-store-memory.ts";
 
 // #region Shared handle
@@ -37,9 +30,7 @@ let shared: Promise<SharedStore | null> | undefined;
  *
  * - `SHARED_STORE_URL` names a Valkey server: the Valkey store, loaded by dynamic import only then.
  *   It connects in the background, and until it is up every read is a miss.
- * - Otherwise Deno KV, when it opens.
- * - Otherwise nothing on Deno (the `vite` dev server, a runtime without `--unstable-kv`), and the
- *   in-process store on Node.
+ * - Otherwise the in-process store.
  */
 export async function connectSharedStore(raw: string | undefined): Promise<SharedStore | null> {
 	const target = sharedStoreTarget(raw);
@@ -59,9 +50,7 @@ export async function connectSharedStore(raw: string | undefined): Promise<Share
 			return null;
 		}
 	}
-	const kv = await openDenoKvStore();
-	if (kv) return kv;
-	return runsOnDeno() ? null : memoryStore();
+	return memoryStore();
 }
 
 /**
@@ -82,7 +71,7 @@ interface Held {
 }
 
 /** The store refuses a value over 64 KiB; a value past this stays in memory. */
-const KV_VALUE_MAX_BYTES = 60 * 1024;
+const STORE_VALUE_MAX_BYTES = 60 * 1024;
 
 /**
  * The memory tier, bounded by ARC. Its own TTL is infinite because each entry carries its caller's
@@ -96,11 +85,11 @@ const globals = new ArcCache<Held>({
 let warnedOversize = false;
 
 /** Whether `held` may be written to the store. */
-function fitsKv(held: Held): boolean {
+function fitsStore(held: Held): boolean {
 	// shortcut: JSON size stands in for each adapter's own encoding with a 4 KiB margin, and a refused
 	// write only costs other processes a fetch; measure the real encoding if values near the limit appear.
 	try {
-		return new TextEncoder().encode(JSON.stringify(held)).byteLength <= KV_VALUE_MAX_BYTES;
+		return new TextEncoder().encode(JSON.stringify(held)).byteLength <= STORE_VALUE_MAX_BYTES;
 	} catch {
 		return false;
 	}
@@ -116,12 +105,12 @@ async function load(
 	const stored = store ? await store.get<Held>(key) : null;
 	if (stored && stored.expiresAt > Date.now()) return stored;
 	const held: Held = { value: await fetch(), expiresAt: Date.now() + ttlMs };
-	if (store && fitsKv(held)) {
+	if (store && fitsStore(held)) {
 		// Not awaited: the answer never waits on the store, and a failed write costs other processes a fetch.
 		void store.set(key, held, ttlMs);
 	} else if (store && !warnedOversize) {
 		warnedOversize = true;
-		console.warn("[cache:kv] a value over 60 KiB is served from memory only:", key);
+		console.warn("[cache:store] a value over 60 KiB is served from memory only:", key);
 	}
 	return held;
 }
@@ -166,9 +155,9 @@ export async function cachedGlobal<T>(
  * its check lapses (at most a second), and the orphaned entry ages out under its own TTL.
  *
  * TTL is the guarantee, the version the optimisation: a write made outside the services (the SQL
- * console, a cron job) and a lost bump are covered by the TTL alone. A process without a store (the
- * `vite` dev server, a runtime without `--unstable-kv`) keeps its versions in memory, so a bump still
- * reaches every other tenant's read in that process; only other processes fall back to the TTL.
+ * console, a cron job) and a lost bump are covered by the TTL alone. A process on the in-process
+ * store, or on none, keeps its versions in memory, so a bump still reaches every other tenant's read in
+ * that process; only other processes fall back to the TTL.
  *
  * A reader that must hear a bump as it happens — the chat's long-poll — waits on the scope's key
  * through {@link watchCacheVersion} instead of re-reading it.
@@ -329,13 +318,5 @@ export function setSharedStoreForTesting(store: SharedStore | null | undefined):
 	globals.clear();
 	versions.clear();
 	localVersions.clear();
-}
-
-/**
- * {@link setSharedStoreForTesting} with a Deno KV handle (a stub, or a real in-memory KV) seen
- * through the Deno KV adapter, as the store reaches the app on Deno. Tests only.
- */
-export function setSharedKvForTesting(kv: DenoKvHandle | null | undefined): void {
-	setSharedStoreForTesting(kv ? denoKvStore(kv) : kv);
 }
 // #endregion

@@ -2,7 +2,7 @@
  * Button's prop contract — the colour-ramp tones of the Interaction Matrix (DESIGN_SYSTEM §B.8.1).
  *
  * Kept apart from `components/Button.tsx` because that module imports its stylesheet, and a module
- * graph that reaches CSS cannot be loaded by `deno test`: the tone rules below are type errors by
+ * graph that reaches CSS is kept out of the unit tests: the tone rules below are type errors by
  * design, and only a CSS-free home lets a test assert that they stay errors.
  */
 import type { ComponentChildren, JSX, RefObject, VNode } from "preact";

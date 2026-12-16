@@ -750,9 +750,9 @@ BEGIN
      WHERE t.wallet_id = w.id AND t.created_at >= p_start;
     SELECT COALESCE(SUM(t.amount_cents) FILTER (WHERE t.direction = 'credit'), 0),
            COALESCE(SUM(t.amount_cents) FILTER (WHERE t.direction = 'debit'
-                                                  AND t.reason NOT IN ('platform_fee', 'instant_payout_fee', 'fx_spread')), 0),
+                                                  AND t.reason NOT IN ('platform_fee', 'instant_payout_fee', 'fx_spread', 'promotion_spend')), 0),
            COALESCE(SUM(t.amount_cents) FILTER (WHERE t.direction = 'debit'
-                                                  AND t.reason IN ('platform_fee', 'instant_payout_fee', 'fx_spread')), 0)
+                                                  AND t.reason IN ('platform_fee', 'instant_payout_fee', 'fx_spread', 'promotion_spend')), 0)
       INTO v_in, v_out, v_fees
       FROM finance.transactions t
      WHERE t.wallet_id = w.id AND t.created_at >= p_start AND t.created_at < p_end;

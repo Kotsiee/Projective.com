@@ -9,12 +9,12 @@ import {
 	setSessionGuardPortsForTesting,
 	type TokenClaims,
 } from "./session-guard.ts";
-import { denoKvStore } from "../../core/shared-store-deno-kv.ts";
+import { type RecordingStore, recordingStore } from "../../core/shared-store-recording.testing.ts";
 import { test } from "@projective/testing";
 
 /**
  * session-guard_test — the sensitive-action guard's server half (MFA2, Decision #729) over injected
- * ports: the live-session check and its KV cache (held per session id for 30 seconds, never on an
+ * ports: the live-session check and its shared cache (held per session id for 30 seconds, never on an
  * outage, dropped at sign-out), the step-up verdict from verified claims and from the stub's `aal`
  * axis, and the refusal envelopes the route turns into its 401.
  */
@@ -30,43 +30,25 @@ function tokenFor(sessionId: string): string {
 	return `${part({ alg: "HS256", typ: "JWT" })}.${part({ session_id: sessionId })}.c2ln`;
 }
 
-/** Just enough of `Deno.Kv`: a map behind `get` / `set` / `delete`. */
-function stubKv() {
-	const store = new Map<string, unknown>();
-	const kv = {
-		get: (key: Deno.KvKey) =>
-			Promise.resolve({ key, value: store.get(JSON.stringify(key)) ?? null, versionstamp: null }),
-		set: (key: Deno.KvKey, value: unknown) => {
-			store.set(JSON.stringify(key), value);
-			return Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-		delete: (key: Deno.KvKey) => {
-			store.delete(JSON.stringify(key));
-			return Promise.resolve();
-		},
-	};
-	return { kv: kv as unknown as Deno.Kv, store };
-}
-
 interface Scene {
 	asked: number;
 	clock: { now: number };
-	kv: ReturnType<typeof stubKv> | null;
+	shared: RecordingStore | null;
 }
 
-/** Install ports: verified claims for `payload`, a scripted `fn_session_is_live`, an optional KV. */
+/** Install ports: verified claims for `payload`, a scripted `fn_session_is_live`, an optional store. */
 function scene(
 	options: {
 		claims?: TokenClaims;
 		answers?: Array<"live" | "revoked" | "expired" | "outage">;
-		kv?: boolean;
+		store?: boolean;
 		windowMinutes?: number;
 	} = {},
 ): Scene {
 	const state: Scene = {
 		asked: 0,
 		clock: { now: NOW_MS },
-		kv: options.kv === false ? null : stubKv(),
+		shared: options.store === false ? null : recordingStore(),
 	};
 	const answers = [...(options.answers ?? ["live"])];
 	const ports: Partial<SessionGuardPorts> = {
@@ -88,7 +70,7 @@ function scene(
 			return next === "outage" ? Promise.reject(new Error("db down")) : Promise.resolve(next);
 		},
 		windowMinutes: () => Promise.resolve(options.windowMinutes ?? 10),
-		store: () => Promise.resolve(state.kv ? denoKvStore(state.kv.kv) : null),
+		store: () => Promise.resolve(state.shared?.store ?? null),
 		now: () => state.clock.now,
 	};
 	setSessionGuardPortsForTesting(ports);
@@ -175,8 +157,8 @@ test("session guard: a token PostgREST refuses is expired (401, no reason), not 
 	}
 });
 
-test("session guard: without KV every check asks", async () => {
-	const s = scene({ kv: false });
+test("session guard: without a store every check asks", async () => {
+	const s = scene({ store: false });
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
 		await SessionGuardService.check("t", LIVE_ONLY);
@@ -190,7 +172,7 @@ test("session guard: the answer is keyed by session id", async () => {
 	const s = scene();
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
-		assert(s.kv!.store.has(JSON.stringify(sessionLiveKey("s-1"))));
+		assert(await s.shared!.peer.get(sessionLiveKey("s-1")) !== null);
 	} finally {
 		done();
 	}
@@ -200,9 +182,9 @@ test("session guard: sign-out drops the held answer", async () => {
 	const s = scene();
 	try {
 		await SessionGuardService.check("t", LIVE_ONLY);
-		assertEquals(s.kv!.store.size, 1);
+		assert(await s.shared!.peer.get(sessionLiveKey("s-1")) !== null);
 		await SessionGuardService.forget(tokenFor("s-1"));
-		assertEquals(s.kv!.store.size, 0);
+		assertEquals(await s.shared!.peer.get(sessionLiveKey("s-1")), null);
 		await SessionGuardService.forget(undefined);
 		await SessionGuardService.forget("not-a-token");
 	} finally {
@@ -380,7 +362,7 @@ test("session guard: a token held at two_step_pending is asked for the code, nev
 			assertEquals(res.details?.stepUp, true);
 		}
 		assertEquals(s.asked, 0, "PostgREST refuses that role, so it is never asked");
-		assertEquals(s.kv?.store.size, 0, "nothing is held");
+		assertEquals(s.shared?.writes, [], "nothing is held");
 	} finally {
 		done();
 	}

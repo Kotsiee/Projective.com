@@ -17,7 +17,7 @@
 -- or touch a claimed ticket's terms or stage; a granted manager who is the payee is still held to
 -- their own claimed ticket; revoking, and a role change off the manager seat, end the grant. A clean
 -- run prints only PASS notices; the first failed check raises `FAIL …` and aborts the run. Fixtures
--- are discovered from the seed (deno task db:reset); no ids are hard-coded.
+-- are discovered from the seed (npm run db:reset); no ids are hard-coded.
 -- =============================================================================================
 
 BEGIN;
@@ -104,7 +104,7 @@ BEGIN
             c.ticket, v_ticket, c.project, c.owner, c.assignee, v_user, v_seat;
         RETURN;
     END LOOP;
-    RAISE EXCEPTION 'FAIL no fixture: need a business project with a claimed ticket, another stage and a joinable freelancer (deno task db:reset)';
+    RAISE EXCEPTION 'FAIL no fixture: need a business project with a claimed ticket, another stage and a joinable freelancer (npm run db:reset)';
 END $$;
 
 CREATE FUNCTION pg_temp.open_title() RETURNS text LANGUAGE sql AS $$

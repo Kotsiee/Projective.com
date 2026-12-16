@@ -1,6 +1,6 @@
 import {
 	type ListingPromotion,
-	type PromotionSurface,
+	type PromoteListingInput,
 	teamScopedApiPath,
 } from "@projective/types/catalogue";
 import { deleteCatalogue, getCatalogue, postCatalogue } from "./api.ts";
@@ -117,18 +117,14 @@ export const CatalogueService = {
 		);
 	},
 
-	/** Start the seller's one 7-day flight for this listing on a surface. */
+	/** Start a promotion of this listing, funded as the seller chose (Decision #770). */
 	promote(
-		id: string,
-		surface: PromotionSurface,
+		input: PromoteListingInput,
 	): Promise<CatalogueResult<{ promotion: ListingPromotion }>> {
-		return postCatalogue<{ promotion: ListingPromotion }>("/api/catalogue/promotion", {
-			id,
-			surface,
-		});
+		return postCatalogue<{ promotion: ListingPromotion }>("/api/catalogue/promotion", input);
 	},
 
-	/** Stop the listing's live flight now. */
+	/** Stop the listing's queued, live or paused flight now. */
 	stopPromotion(id: string): Promise<CatalogueResult<{ promotion: ListingPromotion }>> {
 		const qs = new URLSearchParams({ id });
 		return deleteCatalogue<{ promotion: ListingPromotion }>(

@@ -3,18 +3,16 @@ import { sourceModule } from "@projective/testing";
 import { readFile } from "node:fs/promises";
 
 /**
- * registry-import.testing — loads a workspace `core/` module for `deno test` with its glyph import
+ * registry-import.testing — loads a workspace `core/` module for a unit test with its glyph import
  * swapped for an inert stub.
  *
  * The module registry carries each module's glyph VNode, and `workspace-glyphs.tsx` renders through
- * `@projective/ui/icons`' `IconShell`, which imports a stylesheet; Deno refuses CSS modules, so ANY
- * reference to the registry — a static import, an `import type`, even `typeof import(…)` — puts the
- * stylesheet in the checked module graph and fails before a test runs. The registry's predicates never
- * touch a glyph, so each module on the path is loaded from its own source (`sourceModule`, a
- * `data:` URL under Deno), with `./workspace-glyphs.tsx` replaced by a module whose exports are all
+ * `@projective/ui/icons`' `IconShell`, which imports a stylesheet, which a unit test leaves
+ * out. The registry's predicates never touch a glyph, so each module on the path is loaded from its
+ * own source (`sourceModule`), with `./workspace-glyphs.tsx` replaced by a module whose exports are all
  * `null`.
  *
- * Because the real types cannot be named, the surfaces a test calls are restated below as plain
+ * The surfaces a test calls are restated below as plain
  * interfaces; a drifted signature fails the test that calls it at run time.
  *
  * Test-only: no route, slot or island imports this file.

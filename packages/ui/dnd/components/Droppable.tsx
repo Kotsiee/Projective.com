@@ -19,7 +19,7 @@ export function Droppable(props: DroppableProps): JSX.Element {
 	const Tag = as as "div";
 	return (
 		<Tag
-			// deno-lint-ignore no-explicit-any
+			// oxlint-disable-next-line typescript/no-explicit-any
 			ref={setNodeRef as any}
 			class={cx("ui-droppable", isOver.value && "ui-droppable--over", cls)}
 			data-over={isOver.value || undefined}

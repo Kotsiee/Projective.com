@@ -14,7 +14,7 @@
 --
 -- Checks are recorded and the verdict is raised at the end, so one run lists every failure. One
 -- transaction, ROLLED BACK. The race that two inserts on one stage get distinct numbers commits, so it
--- lives in submission_number_concurrency.sql (the --disposable pass). Run after `deno task db:reset`:
+-- lives in submission_number_concurrency.sql (the --disposable pass). Run after `npm run db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/submission_draft_privacy.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -120,7 +120,7 @@ BEGIN
                           AND sa.status IN ('assigned', 'accepted'))
      ORDER BY t.id LIMIT 1;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'PROBE FAIL: no solo fixture ticket — run `deno task db:reset` for the seeded world';
+        RAISE EXCEPTION 'PROBE FAIL: no solo fixture ticket — run `npm run db:reset` for the seeded world';
     END IF;
 
     SELECT fp.user_id INTO v_peer
@@ -157,7 +157,7 @@ BEGIN
      ORDER BY tk.id LIMIT 1;
 
     IF v_peer IS NULL OR array_length(v_files, 1) IS DISTINCT FROM 2 OR tr.ticket IS NULL THEN
-        RAISE EXCEPTION 'PROBE FAIL: fixture incomplete (peer %, files %, team ticket %) — deno task db:reset',
+        RAISE EXCEPTION 'PROBE FAIL: fixture incomplete (peer %, files %, team ticket %) — npm run db:reset',
             v_peer, array_length(v_files, 1), tr.ticket;
     END IF;
 

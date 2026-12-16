@@ -5,7 +5,7 @@ import { stopMailHandler, wrongRecipientHandler } from "./invite-mail-handler.ts
 /**
  * The pages behind an invitation email's two links (PJ-17, Decision #753), with no shell:
  * `/mail/stop` and `/mail/wrong-recipient`. Their handlers live in `invite-mail-handler.ts`, apart from
- * the pages, so they load under `deno test`.
+ * the pages, so they load in a unit test.
  */
 export { stopMailHandler, wrongRecipientHandler };
 

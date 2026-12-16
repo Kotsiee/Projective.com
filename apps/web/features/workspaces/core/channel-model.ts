@@ -10,7 +10,7 @@ import {
 } from "@projective/types/workspace";
 
 /**
- * channel-model — the entity channels' client rules (Decision #306), pure so `deno test` loads them.
+ * channel-model — the entity channels' client rules (Decision #306), pure so a unit test loads them.
  *
  * A channel's name IS its address (`/teams/:h/channels/<name>`), so what the reader types is folded to
  * the database's charset as they type — the server's own `channelSlugOf`, then accents stripped and

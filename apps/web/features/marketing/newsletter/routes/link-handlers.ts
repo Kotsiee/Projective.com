@@ -11,7 +11,7 @@ import type { NewsletterLinkPageData } from "../core/link-copy.ts";
 
 /**
  * The handlers of `/newsletter/confirm` and `/newsletter/unsubscribe` (PRD-E11), kept apart from the
- * pages so they load under `deno test`. A GET only reads the link's standing through the fat
+ * pages so they load in a unit test. A GET only reads the link's standing through the fat
  * {@link NewsletterBackendService} and renders it: it never confirms, never unsubscribes, and never
  * shows the address, so a mail scanner that opens the link changes nothing (Decisions #445, #478).
  * An unknown token renders the calm not-found state with a real 404. Every answer is `noindex`,

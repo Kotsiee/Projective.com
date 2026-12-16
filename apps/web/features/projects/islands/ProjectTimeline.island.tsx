@@ -66,10 +66,14 @@ import {
 } from "../core/board-access.ts";
 import { resolveSessionKind } from "../core/session-model.ts";
 import { withStageStarts } from "../core/stage-opening.ts";
-import { claimOfferOf, providerSeatIds } from "../core/ticket-claim.ts";
-import { effectiveWorkload, ensureWorkload } from "../core/workload-state.ts";
+import {
+	type ClaimOffer,
+	claimOfferOf,
+	providerSeatIds,
+	withClaimPause,
+} from "../core/ticket-claim.ts";
 import { useTicketClaim } from "../hooks/useTicketClaim.tsx";
-import type { DevStageStart } from "@web/utils/dev-seam.ts";
+import type { DevClaimPause, DevStageStart } from "@web/utils/dev-seam.ts";
 import { tierWord, timelineItemOf, toGanttItem, toGanttLane } from "../core/timeline-model.ts";
 import {
 	publishTimelineCaps,
@@ -134,6 +138,8 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	/** The timeline, re-derived from the board on every change by the SSOT's own builder. */
 	/** The Dev Context Switcher's forced stage opening (PM-D7b) — laid over every stage before the build. */
 	const forcedStageStart = useSignal<DevStageStart | undefined>(undefined);
+	/** The Dev Context Switcher's forced overdue pause, which the claim offer reads. */
+	const forcedClaimPause = useSignal<DevClaimPause | undefined>(undefined);
 	const page = useComputed<TimelinePage | null>(() => {
 		const b = board.value;
 		if (!b) return null;
@@ -158,6 +164,7 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 			const seam = readDevSeam();
 			access.value = resolveBoardAccess(ssrBaseline, seam);
 			forcedStageStart.value = seam?.stageStart;
+			forcedClaimPause.value = seam?.claimPause;
 		};
 		apply();
 		return watchDevSeam(apply);
@@ -277,21 +284,18 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	function stageOfLane(laneId: string): string | null {
 		return page.value?.lanes.find((l) => l.id === laneId)?.stageId ?? null;
 	}
-	// The provider side's own load, read once, so a Claim the server withholds for a cap can still be
-	// offered with the cap's sentence rather than vanishing (the board's rule, PROJECTS ST4).
-	useSignalEffect(() => {
-		if (!access.value.isClient) ensureWorkload();
-	});
-	/** Whether Claim is offered on a ticket here: the board's one rule (`claimOfferOf`). */
-	function claimOffered(card: BoardCard): boolean {
+	/** What a ticket here offers its viewer: the board's one rule ({@link claimOfferOf}). */
+	function claimOffer(card: BoardCard): ClaimOffer {
 		const a = access.value;
-		const stages = withStageStarts(stagesOf(), forcedStageStart.value, nowMs.value);
+		const stages = withClaimPause(
+			withStageStarts(stagesOf(), forcedStageStart.value, nowMs.value),
+			forcedClaimPause.value,
+		);
 		return claimOfferOf(card, {
 			...a,
 			stages,
 			seatedStageIds: providerSeatIds(a, stages, board.value?.viewerStageIds ?? []),
-			workload: effectiveWorkload.value,
-		}).offered;
+		});
 	}
 	function toast(msg: string): void {
 		notice.value = msg;
@@ -652,7 +656,8 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 						refundingStageId={refundingStage.value}
 						onStartWork={(c) => void pickup.start(c)}
 						fundingBusy={pickup.starting.value}
-						onClaim={claimOffered(viewing) ? (c) => pickup.request(c) : undefined}
+						onClaim={claimOffer(viewing) === "open" ? (c) => pickup.request(c) : undefined}
+						claimPaused={claimOffer(viewing) === "paused"}
 						claimBusy={pickup.claimingId.value === viewing.id}
 						onSettled={(c, message) => {
 							if (message) toast(message);

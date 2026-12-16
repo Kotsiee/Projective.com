@@ -30,9 +30,9 @@ test("formatMetricMoney: whole units, rounded down, grouped below a million", ()
 });
 
 test("formatMetricMoney: compact above a million, floored to 3 figures, spoken exactly", () => {
-	assertEquals(formatMetricMoney(1_238_999_99, "GBP"), { text: "£1.23M", spoken: "£1,238,999" });
-	// 12,389,000 would round UP to 12.4M; floored first it never overstates.
-	assertEquals(formatMetricMoney(12_389_000_00, "GBP"), { text: "£12.3M", spoken: "£12,389,000" });
+	assertEquals(formatMetricMoney(1_238_999_99, "GBP"), { text: "£1.23m", spoken: "£1,238,999" });
+	// 12,389,000 would round UP to 12.4m; floored first it never overstates.
+	assertEquals(formatMetricMoney(12_389_000_00, "GBP"), { text: "£12.3m", spoken: "£12,389,000" });
 });
 
 test("formatMetricMoney: an unknown code still prints a number with its code", () => {

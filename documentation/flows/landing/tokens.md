@@ -166,7 +166,7 @@ app engine); HC hairlines are decorative and not audited.
 Each row is the worst ground in its family. Every ground is solid: #349 retired the hero with its B7
 grid, spotlight and B10 grain (and their `--lp-grid-*`, `--lp-spot*`, `--lp-grain-*` tokens), so the
 hero family and the grain model are gone. The table below is `lp-contrast.ts`'s output
-(`deno run --allow-read apps/web/features/landing/core/lp-contrast.ts` prints it).
+(`npx tsx apps/web/features/landing/core/lp-contrast.ts` prints it).
 
 **Header bar.** Wherever JavaScript has not run, and once the page is scrolled, the bar wears its
 glass (`--lp-bg` at `--lp-glass-veil`, the glass-bar row). Hydrated, within 48px of the top it sheds

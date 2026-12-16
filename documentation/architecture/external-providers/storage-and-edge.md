@@ -136,7 +136,7 @@ SELECT vault.create_secret('XXXX-XXXX', 'FINANCE_CRON_SECRET');
 SELECT vault.update_secret((SELECT id FROM vault.secrets WHERE name = 'FINANCE_CRON_SECRET'), 'XXXX-XXXX');
 ```
 
-Verify the registry with `deno task cron:run --list`. Until the secrets exist, each http job skips
+Verify the registry with `npm run cron:run -- --list`. Until the secrets exist, each http job skips
 and writes an `ops.log_entries` row (`secret_missing` / `app_url_missing`).
 
 ### 9.4 Envelope encryption: the `ENCRYPTION_KEY` token vault (`token-vault.ts`)

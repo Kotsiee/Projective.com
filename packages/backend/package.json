@@ -2,6 +2,7 @@
 	"name": "@projective/backend",
 	"version": "0.1.0",
 	"private": true,
+	"description": "Projective server-side service layer — the FAT half of the thin-routes/fat-services contract. Owns business logic, encryption, DB transactions, and security policy; consumed app-side via the @server/services/* alias. Never imported by islands. See documentation/architecture/SYSTEM_ARCHITECTURE.md §Backend Services.",
 	"type": "module",
 	"exports": {
 		"./services/ServiceResult.ts": "./services/ServiceResult.ts",
@@ -51,6 +52,6 @@
 		"omggif": "1.0.10",
 		"stripe": "22.6.2",
 		"supabaseClient": "npm:@supabase/supabase-js@2.76.1",
-		"zod": "4.4.3"
+		"zod": "4.6.7"
 	}
 }

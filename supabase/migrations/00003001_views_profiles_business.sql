@@ -63,10 +63,17 @@ FROM org.business_members bm
 -- figure the ranking's efficiency term weighs (packages/backend/services/explore/ranking.ts). Standing
 -- computes it, baseline included (org.fn_recompute_standing), so this view only projects it, for the
 -- reason the rung is projected: a guest cannot read org.entity_standing. A freelancer reads their own
--- row; a team reads its active members' mean, the way its workload sums its members' load; a seller
+-- row; a team reads its active members' mean; a seller
 -- with no row yet reads the newcomer's baseline (org.fn_reliability_efficiency_baseline: each
 -- efficiency term at the platform median, Decision #609, closing #615 flag (a)), as one reads rung 1.
 -- NULL for a buyer.
+--
+-- The delivery forecast (`busy_until` · `delivery_pace` · `delivery_ratio`, Decision #769) is what search
+-- predicts a delivery date from when a client says when they need the work
+-- (predictedDeliveryDays, @projective/types/explore): never a limit, and never a figure a page shows on
+-- its own. org.fn_refresh_delivery_inputs keeps each person's; a team's members work side by side, so its
+-- pace is theirs added up and its queue their queues shared out over that pace. No row reads as nothing in
+-- hand, delivered as promised (NULL · 1 · 1). All NULL for a buyer.
 --
 -- Columns are APPENDED after the original set, never reordered: `CREATE OR REPLACE VIEW` may only add
 -- trailing columns, so reordering would make this file unappliable over a database that already has
@@ -118,7 +125,6 @@ u.active_project_count,
     fb.storage_path as banner_path,
     COALESCE(f.kyc_status = 'verified'::finance.kyc_status, false) as verified,
     COALESCE(f.skills, '{}'::text[]) as skills,
-    COALESCE(f.current_workload_intensity, 0) as workload,
     u.created_at as joined_at,
     -- The attained verification level (1-3, the `VerificationTier` ladder), and only once verified:
     -- a tier recorded against a pending or failed check is not a tier the person holds.
@@ -146,15 +152,9 @@ u.active_project_count,
     -- The rung's discovery multiplier, which scales a seller's discovery score
     -- (packages/backend/services/explore/ranking.ts). NULL for a buyer.
     sl.discovery_weight_bp,
-    -- The Global Intensity Cap `workload` is measured against: the person's own override, else the
-    -- platform default (security.platform_params, which only this owner-run view can read for a
-    -- guest). At the cap a seller's ranking is temporarily lowered. NULL for a buyer.
-    CASE WHEN u.is_freelancer THEN COALESCE(
-        f.max_workload_intensity,
-        (SELECT (pp.value #>> '{}')::numeric FROM security.platform_params pp
-          WHERE pp.key = 'global_workload_cap_default'),
-        10.00
-    ) END::numeric as workload_cap,
+    CASE WHEN u.is_freelancer THEN es.busy_until END as busy_until,
+    CASE WHEN u.is_freelancer THEN COALESCE(es.delivery_pace, 1) END::numeric as delivery_pace,
+    CASE WHEN u.is_freelancer THEN COALESCE(es.delivery_ratio, 1) END::numeric as delivery_ratio,
     COALESCE((
         SELECT es_v.verification_stamp FROM org.entity_standing es_v
         WHERE es_v.subject_type = 'freelancer'::org.standing_subject AND es_v.subject_id = u.user_id
@@ -220,7 +220,6 @@ b.active_project_count,
     fb.storage_path as banner_path,
     COALESCE(b.kyb_status = 'verified'::finance.kyc_status, false) as verified,
     '{}'::text[] as skills,
-    0 as workload,
     b.created_at as joined_at,
     -- A verified business has passed KYB, which is Level 3 on the verification ladder.
     CASE WHEN b.kyb_status = 'verified'::finance.kyc_status THEN 3 ELSE NULL END as verification_tier,
@@ -236,7 +235,9 @@ b.active_project_count,
     NULL::smallint as standing_level,
     NULL::text as standing_label,
     NULL::integer as discovery_weight_bp,
-    NULL::numeric as workload_cap,
+    NULL::timestamptz as busy_until,
+    NULL::numeric as delivery_pace,
+    NULL::numeric as delivery_ratio,
     CASE WHEN b.kyb_status = 'verified'::finance.kyc_status
         THEN 'corporate_verified' ELSE 'none' END as verification_stamp,
     cu.username as contact_handle,
@@ -299,16 +300,6 @@ t.active_project_count,
     fb.storage_path as banner_path,
     false as verified,
     '{}'::text[] as skills,
-    -- A team's load is its active members' LIVE W_i — every claimed / in-progress / in-review ticket
-    -- they hold, summed as projects.check_ticket_capacity sums it (Decision #233, #226 (h)). The stored
-    -- org.teams.current_workload_intensity has no writer and is not read.
-    COALESCE((
-        SELECT round(sum(tk.workload_intensity))::int
-          FROM org.team_members tm
-          JOIN projects.tickets tk ON tk.current_assignee_id = tm.user_id
-                                  AND tk.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
-         WHERE tm.team_id = t.id AND tm.status = 'active'
-    ), 0) as workload,
     t.created_at as joined_at,
     NULL::int as verification_tier,
     '{}'::text[] as language_codes,
@@ -319,21 +310,9 @@ t.active_project_count,
     sl.level as standing_level,
     sl.label::text as standing_label,
     sl.discovery_weight_bp,
-    -- The W_i cap is per PERSON (projects.check_ticket_capacity), so a team's ceiling is its active
-    -- members' own caps combined: each member's override, else the platform default.
-    COALESCE((
-        SELECT sum(COALESCE(
-            fp.max_workload_intensity,
-            (SELECT (pp.value #>> '{}')::numeric FROM security.platform_params pp
-              WHERE pp.key = 'global_workload_cap_default'),
-            10.00))
-          FROM org.team_members tm
-          LEFT JOIN org.freelancer_profiles fp ON fp.user_id = tm.user_id
-         WHERE tm.team_id = t.id AND tm.status = 'active'
-    ), COALESCE(
-        (SELECT (pp.value #>> '{}')::numeric FROM security.platform_params pp
-          WHERE pp.key = 'global_workload_cap_default'),
-        10.00))::numeric as workload_cap,
+    squad.busy_until,
+    COALESCE(squad.pace, 1)::numeric as delivery_pace,
+    COALESCE(squad.ratio, 1)::numeric as delivery_ratio,
     -- A team holds no verification of its own; its members' crests are their own.
     'none'::text as verification_stamp,
     cu.username as contact_handle,
@@ -355,6 +334,17 @@ t.active_project_count,
 FROM org.teams t
     LEFT JOIN org.users_public cu ON cu.user_id = t.owner_user_id
     LEFT JOIN org.entity_standing es ON es.subject_type = 'team'::org.standing_subject AND es.subject_id = t.id
+    LEFT JOIN LATERAL (
+        SELECT sum(COALESCE(es_m.delivery_pace, 1)) as pace,
+               avg(COALESCE(es_m.delivery_ratio, 1)) as ratio,
+               now() + NULLIF(sum(GREATEST(interval '0', COALESCE(es_m.busy_until - now(), interval '0'))
+                                  * COALESCE(es_m.delivery_pace, 1)::double precision)
+                       / sum(COALESCE(es_m.delivery_pace, 1))::double precision, interval '0') as busy_until
+          FROM org.team_members tm
+          LEFT JOIN org.entity_standing es_m ON es_m.subject_type = 'freelancer'::org.standing_subject
+                                            AND es_m.subject_id = tm.user_id
+         WHERE tm.team_id = t.id AND tm.status = 'active'
+    ) squad ON true
     LEFT JOIN org.standing_levels sl ON sl.level = COALESCE(es.level, 1)
     LEFT JOIN files.items fa ON fa.id = t.avatar_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fa.id)
     LEFT JOIN files.items fb ON fb.id = t.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fb.id)

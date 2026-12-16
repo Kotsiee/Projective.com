@@ -32,7 +32,7 @@ BEGIN
       -- A room whose messages may still be edited (PROJECTS CH1): no live dispute freezes it.
       AND comms.fn_message_room_freeze('comms.project_messages', c.id) IS NULL
     ORDER BY m.id LIMIT 1;
-    IF v_msg IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected stage message (deno task db:reset)'; END IF;
+    IF v_msg IS NULL THEN RAISE EXCEPTION 'FAIL no fixture: no protected stage message (npm run db:reset)'; END IF;
 
     SELECT p.id, p.owner_user_id INTO v_project, v_owner FROM projects.projects p
     WHERE p.status = 'active' AND projects.is_protected_phase(p.id) ORDER BY p.id LIMIT 1;

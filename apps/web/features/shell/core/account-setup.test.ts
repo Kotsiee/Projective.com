@@ -1,13 +1,14 @@
 /// <reference lib="dom" />
 import { assertEquals } from "@std/assert";
+import type { PresenceDocument } from "@projective/types/org";
 import type { ProfileHours } from "@projective/types/profile";
-import { atSoftCap, presenceAt } from "./account-setup.ts";
+import { presenceAt, statusAt } from "./account-setup.ts";
 import { test } from "@projective/testing";
 
 /**
- * The owner's derived presence (Decision #680 ruling (B)): Available inside published working hours,
- * Busy inside them with the held workload at the Global Soft Cap, Away outside them whatever the
- * load. There is no manual override (#676 (A)); with no hours published there is nothing to say.
+ * The owner's derived presence: Available inside published working hours, Away outside them, and
+ * nothing to say with no hours published. How much work they hold never makes it Busy (Decision #769):
+ * a hand-set status (Decision #701) or a calendar entry does.
  */
 
 // #region Fixtures
@@ -26,32 +27,40 @@ const INSIDE = Date.parse("2026-11-30T12:00:00.000Z");
 const OUTSIDE = Date.parse("2026-11-30T22:00:00.000Z");
 // #endregion
 
-test("presence: inside the hours, below the soft cap, is Available now", () => {
+test("presence: inside the hours is Available now", () => {
 	assertEquals(presenceAt(HOURS, INSIDE)?.tone, "available");
-	assertEquals(presenceAt(HOURS, INSIDE, { current: 9.9, cap: 10 })?.label, "Available now");
+	assertEquals(presenceAt(HOURS, INSIDE)?.label, "Available now");
 });
 
-test("presence: inside the hours with the load at the soft cap is Busy", () => {
-	const at = presenceAt(HOURS, INSIDE, { current: 10, cap: 10 });
-	assertEquals(at?.tone, "busy");
-	assertEquals(at?.label, "Busy");
-	assertEquals(presenceAt(HOURS, INSIDE, { current: 12.5, cap: 10 })?.tone, "busy", "over it too");
-});
-
-test("presence: outside the hours is Away, whatever the load", () => {
+test("presence: outside the hours is Away", () => {
 	assertEquals(presenceAt(HOURS, OUTSIDE)?.tone, "away");
-	assertEquals(presenceAt(HOURS, OUTSIDE, { current: 10, cap: 10 })?.label, "Away");
+	assertEquals(presenceAt(HOURS, OUTSIDE)?.label, "Away");
 });
 
 test("presence: no published hours, nothing to say", () => {
-	assertEquals(presenceAt(null, INSIDE, { current: 10, cap: 10 }), null);
+	assertEquals(presenceAt(null, INSIDE), null);
 	assertEquals(presenceAt({ timezone: "Europe/London", rules: [] }, INSIDE), null);
 });
 
-test("the soft cap: reached at or over it; no load, or no cap, is never at it", () => {
-	assertEquals(atSoftCap({ current: 10, cap: 10 }), true);
-	assertEquals(atSoftCap({ current: 9.99, cap: 10 }), false);
-	assertEquals(atSoftCap({ current: 3, cap: 0 }), false, "a zero cap is unset, not reached");
-	assertEquals(atSoftCap(null), false);
-	assertEquals(atSoftCap(undefined), false);
+test("presence: Busy comes from the person or their calendar, never from the hours", () => {
+	const synced: PresenceDocument = {
+		availabilityStatus: "available",
+		availabilityNote: null,
+		availabilityUntil: null,
+		autoFromCalendar: true,
+		calendarNow: null,
+	};
+	assertEquals(statusAt(HOURS, synced, INSIDE)?.tone, "available");
+	const meeting = statusAt(
+		HOURS,
+		{ ...synced, calendarNow: { state: "busy", until: "2026-11-30T13:00:00.000Z" } },
+		INSIDE,
+	);
+	assertEquals([meeting?.tone, meeting?.source], ["busy", "calendar"]);
+	const byHand = statusAt(
+		HOURS,
+		{ ...synced, availabilityStatus: "busy", autoFromCalendar: false },
+		INSIDE,
+	);
+	assertEquals([byHand?.tone, byHand?.source], ["busy", "manual"]);
 });

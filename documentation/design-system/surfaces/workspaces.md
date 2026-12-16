@@ -140,7 +140,7 @@ and this entry only points at them:
   `MemberToolbar` (search and a role filter over the roles somebody holds; the table sorts by its own
   header, #224), then the People `DataTable` ⇄ cards on the footer zoom, a queue, or the org chart.
   The cards ARE the project roster's `MemberCard` shell (the workspace `MemberCard` only fills its
-  slots: role headline, title · stake or envelope, overrides, workload · joined foot, Message and
+  slots: role headline, title · stake or envelope, overrides, tickets in hand · joined foot, Message and
   kebab; the owner's crown and a team member's availability dot named for the workspace through
   `authorityLabel` / `presenceLabel`). The org chart turns the whole body into an SVG canvas (`OrgChart`, geometry in
   `org-chart-layout.ts`): an endless dotted ground, `OrgChartNode` cards on elbow connectors, drag to
@@ -149,12 +149,12 @@ and this entry only points at them:
   `--hairline-color` non-scaling stroke, `--radius-base`) under an HTML body in a `foreignObject`: the
   36px `Avatar` and the role in the section-header register (uppercase `--text-2xs`, `--text-secondary`
   — text, not a pill, §B.11), the name (`--text-sm` · `--fw-medium`) over `@handle` · title (Meta
-  `xs`), and a tabular foot (Workload · Stake, else Joined). A manager's fold toggle (chevron + the
+  `xs`), and a tabular foot (Tickets · Stake, else Joined). A manager's fold toggle (chevron + the
   count below) sits on the card's lower edge, a pointer shortcut for the tree's Left / Right.
   **Picking a member** in the table, the cards or the chart opens the **member inspector**
   (`MemberInspector`, Decision #322): docked in the middle-nav panel from 1280px with no scrim, a right
   `Drawer` with its backdrop below; `?member=<handle>` is its address. Its dossier
-  (`MemberDetailPanel`) is a head (48px avatar · name · handle · role · title, then joined · workload ·
+  (`MemberDetailPanel`) is a head (48px avatar · name · handle · role · title, then joined · tickets in hand ·
   stake), tier-4 Message and Edit member (each only where the rank rule allows), the reporting line
   (manager and direct reports, each opening that person in place) and the capabilities by domain as a
   §B.9.8 check-glyph list of what they hold, a sensitive one carrying its consequence as inline warning
@@ -188,7 +188,7 @@ and this entry only points at them:
   and the peek share it). The views are a team's Active · Proposals and a business's Commissioned ·
   Drafts (Drafts only for a `manage_projects` holder). A team's gates (unpublished, under two
   members, a viewer who cannot bind the team) are one `InlineNotice` row above the toolbar, each
-  with its fix; the allowance meter is the band's trailing meta, and each stage's Wᵢ moves into the
+  with its fix; the allowance meter is the band's trailing meta, and who holds each stage's tickets moves into the
   peek. The toolbar is the shared `.fx-toolbar` (search · status · sort), its state the address
   (`?q=` · `?status=` · `?sort=` · `?dir=`). The body is the `DataTable` (the default) or the cards
   on the Projects zoom, `Ctrl`+wheel included; escrow appears only for a Finance holder (a team's
@@ -422,7 +422,7 @@ _`features/workspaces` · `features/projects`. Decision #724, amending #259 and 
   search with the `search` glyph, a bare status `Select` only when the view holds two statuses or
   more, `SortControl` Last activity · Due date · Value — Value for a Finance holder only), then
   **ProjectsTable** (`DataTable`: Project — title over counterparty · updated, an `AvatarStack` at
-  its end — · Stage progress `n/m` over the due date · Workload Σ Wᵢ · Escrow held `MoneyView`, a
+  its end — · Stage progress `n/m` over the due date · Tickets in hand · Escrow held `MoneyView`, a
   Finance holder only · Status `Tag`; headers do not sort; the row kebab is Open board (pipelines
   only) · Open overview · Copy link) ⇄ **ProjectCard** (a `--surface-1` · `--card-radius` ·
   `--elevation-low` card on the canvas, the title its stretched press target, a ui `ProgressBar` for
@@ -430,8 +430,8 @@ _`features/workspaces` · `features/projects`. Decision #724, amending #259 and 
 - An empty view is the page's `EmptyState` (`projects` glyph — the registry has no `briefcase`) with
   one CTA. **ProjectPeek** (island) is the selection peek in the middle-nav panel
   (`dock="selection"` from 1280px, a right `Drawer` below; `?project=prj-…`): the stage burn and
-  each stage (a check or ring marker, its status, due, Wᵢ against the cap, its held escrow), the
-  people on it with their Wᵢ here and overall, the escrow held (a Finance holder only), and a filled
+  each stage (a check or ring marker, its status, due, its held escrow), the
+  people on it, whoever holds the most tickets first, with how many they hold here and overall, the escrow held (a Finance holder only), and a filled
   Open workspace.
 - The header band draws the Projects views as in-place `TabStrip tone="header"` tabs and a team's
   allowance as trailing `MetaLine` meta (`38/50 weekly · 12/12 ready`).

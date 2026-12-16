@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { mintSlug } from "@projective/types/slugs";
-import { setSharedKvForTesting } from "../../core/kv.ts";
+import { setSharedStoreForTesting } from "../../core/kv.ts";
+import { recordingStore } from "../../core/shared-store-recording.testing.ts";
 import type { BoardCard } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { claimSweepDue } from "./freshness.ts";
@@ -16,8 +17,8 @@ import process from "node:process";
  * other party was served its pre-write entry for the whole TTL. Each case reads as the seller,
  * writes as the client, and reads as the seller again inside the TTL. The database is a fake
  * PostgREST at `globalThis.fetch` holding one mutable project row; it counts the project reads, so
- * a cache hit (no read) is told from a database answer. The tests run without `--unstable-kv`, the
- * dev server's road; the last case stands a stub KV in for another isolate.
+ * a cache hit (no read) is told from a database answer. The tests run with no shared store;
+ * the last case stands a stub store in for another instance.
  */
 
 // #region Fake PostgREST
@@ -156,32 +157,23 @@ test("ST6: with no write in between, the seller's repeat read stays a cache hit"
 });
 
 test("ST6: another isolate's write re-keys this isolate's read within a second", async () => {
-	const store = new Map<string, unknown>();
-	const id = (key: Deno.KvKey) => JSON.stringify(key);
-	const kv = {
-		get: (key: Deno.KvKey) =>
-			Promise.resolve({ key, value: store.get(id(key)) ?? null, versionstamp: null }),
-		set: (key: Deno.KvKey, value: unknown) => {
-			store.set(id(key), value);
-			return Promise.resolve({ ok: true, versionstamp: "1" });
-		},
-	} as unknown as Deno.Kv;
-	setSharedKvForTesting(kv);
+	const { store, peer } = recordingStore();
+	setSharedStoreForTesting(store);
 	try {
 		const { db, answer } = sharedProject();
 		const slug = db.row.slug;
 		await withPostgrest(answer, async () => {
 			await ProjectBackendService.item(slug, actor(SELLER));
-			// The client's write lands on ANOTHER isolate: the row changes and that isolate bumps KV,
+			// The client's write lands on ANOTHER isolate: the row changes and that isolate bumps the store,
 			// with nothing in this isolate's memory told.
 			db.row.title = "Renamed elsewhere";
-			await kv.set(["cache", "v", "projects", slug], crypto.randomUUID());
+			await peer.set(["cache", "v", "projects", slug], crypto.randomUUID());
 			await new Promise((resolve) => setTimeout(resolve, 1_100));
 			const after = await ProjectBackendService.item(slug, actor(SELLER));
 			assertEquals(after.data?.item.title, "Renamed elsewhere");
 		});
 	} finally {
-		setSharedKvForTesting(undefined);
+		setSharedStoreForTesting(undefined);
 	}
 });
 

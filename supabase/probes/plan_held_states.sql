@@ -89,7 +89,7 @@ BEGIN
      ORDER BY b.slug
      LIMIT 1;
     IF v_user IS NULL OR v_business IS NULL THEN
-        RAISE EXCEPTION 'FAIL no fixture (user %, business %) — deno task db:reset', v_user, v_business;
+        RAISE EXCEPTION 'FAIL no fixture (user %, business %) — npm run db:reset', v_user, v_business;
     END IF;
     INSERT INTO probe_ids (k, id) VALUES
         ('U', v_user),
@@ -97,7 +97,7 @@ BEGIN
         ('H', v_business),
         ('O', v_owner);
     IF pg_temp.id('PRO') IS NULL THEN
-        RAISE EXCEPTION 'FAIL no individual_pro plan — deno task db:reset';
+        RAISE EXCEPTION 'FAIL no individual_pro plan — npm run db:reset';
     END IF;
     IF (SELECT (p.value #>> '{}')::integer FROM security.platform_params p WHERE p.key = 'subscription_grace_days')
        IS DISTINCT FROM 7 THEN

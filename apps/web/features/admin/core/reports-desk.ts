@@ -110,7 +110,6 @@ export const SUBJECT_LABEL: Record<ReportSubjectType, string> = {
 	service: "a service",
 	project: "a project brief",
 	review: "a review",
-	workload_report: "a workload report",
 	conversation: "a conversation's name",
 	ticket: "a ticket",
 	submission_feedback: "review feedback",

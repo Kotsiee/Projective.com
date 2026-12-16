@@ -3,34 +3,17 @@
 -- Consolidated verbatim from: 0115_ticket_lifecycle_rpcs.sql, 0117_ticket_board_and_finance.sql, 0121_kanban_sync.sql, 0310_ticket_automation_engine.sql
 -- ============================================================================
 
--- #region Intensity pricing (Decision #414)
+-- #region Ticket price (Decisions #414, #769)
 -- ---------------------------------------------------------------------------------------------
 -- What one ticket costs in one stage — the ONE price rule every money path reads (the escrow hold,
--- whole-stage and single-ticket funding, the card intent, the auto-fund drain, the cost breakdown).
--- Mirrors `stageCostCents` in @projective/types/projects/board.ts exactly:
---   · a stage sold at one fixed intensity (`intensity_locked`) costs its rate, whatever is asked;
---   · otherwise the seller's own Low / High price where the stage sets one;
---   · otherwise the rate (the Standard price) × the intensity's price multiplier, rounded.
--- The rate is the stage's own `unit_price_cents`: every stage of a ticket's chain holds escrow at
--- its own price, and a ticket carries no price of its own (Decision #338 ruling P6; Decision #598,
--- Option B). `p_ticket_price` stays in the signature so no caller changes, and is never read: a
--- ticket's `unit_price_cents` prices nothing. A ticket off any stage has no price (NULL). An element
--- with no `intensity` (every ticket written before it was stored) prices at Standard. The intensity
--- is the ticket's `required_stages` element for the stage; `$W_i$` reads the same choice on its own
--- scale (0.5 / 1 / 2) and is not touched here. A reservation (#430) keeps the amount it was bought
--- at: it is activated on arrival, never re-priced here (#556 (c)).
+-- whole-stage and single-ticket funding, the card intent, the auto-fund drain, the cost breakdown):
+-- the stage's own `unit_price_cents`. A stage sells every ticket at that one price (Decision #769; it
+-- used to price Low, Standard and High work apart), and every stage of a ticket's chain holds escrow at
+-- its own (Decision #338 ruling P6; Decision #598, Option B). `p_required_stages` and `p_ticket_price`
+-- stay in the signature so no caller changes, and are never read: a ticket carries no price of its own.
+-- A ticket off any stage has no price (NULL). Money already held keeps the amount it was held at: a
+-- reservation (#430) is activated on arrival, never re-priced here (#556 (c)).
 -- ---------------------------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION projects.fn_intensity_price_multiplier(p_intensity text)
-RETURNS numeric
-LANGUAGE plpgsql
-IMMUTABLE
-SET search_path = ''
-AS $$
-BEGIN
-    RETURN CASE p_intensity WHEN 'low' THEN 0.75 WHEN 'high' THEN 1.50 ELSE 1.00 END;
-END;
-$$;
-
 CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_price(
     p_required_stages jsonb,
     p_ticket_price bigint,
@@ -41,36 +24,11 @@ LANGUAGE plpgsql
 IMMUTABLE
 SET search_path = ''
 AS $$
-DECLARE
-    v_base bigint;
-    v_intensity text;
 BEGIN
-    IF p_stage IS NULL OR p_stage.id IS NULL THEN
-        RETURN NULL;
-    END IF;
-    v_base := p_stage.unit_price_cents;
-    IF COALESCE(p_stage.intensity_locked, false) THEN
-        RETURN v_base;
-    END IF;
-    SELECT e->>'intensity' INTO v_intensity
-      FROM jsonb_array_elements(
-               CASE WHEN jsonb_typeof(p_required_stages) = 'array' THEN p_required_stages
-                    ELSE '[]'::jsonb END) e
-     WHERE e->>'stage_id' = p_stage.id::text
-     LIMIT 1;
-    v_intensity := COALESCE(v_intensity, 'standard');
-    IF v_intensity = 'low' AND p_stage.low_price_cents IS NOT NULL THEN
-        RETURN p_stage.low_price_cents;
-    END IF;
-    IF v_intensity = 'high' AND p_stage.high_price_cents IS NOT NULL THEN
-        RETURN p_stage.high_price_cents;
-    END IF;
-    IF v_base IS NULL THEN
-        RETURN NULL;
-    END IF;
-    RETURN round(v_base * projects.fn_intensity_price_multiplier(v_intensity))::bigint;
+    RETURN p_stage.unit_price_cents;
 END;
 $$;
+-- #endregion
 
 -- #region Deadline bonus terms (Decision #337, ruling M7 (A); Decisions #468, #572; FBP DB13)
 -- The instant a deadline bonus on one stage of a ticket is judged against: 00:00 UTC on the day after
@@ -445,7 +403,7 @@ BEGIN
     v_status := CASE WHEN tk.status = 'completed'::public.ticket_status THEN tk.status
                      ELSE 'cancelled'::public.ticket_status END;
     UPDATE projects.tickets
-       SET status = v_status, hidden_until = NULL, archived_at = pg_catalog.now()
+       SET status = v_status, archived_at = pg_catalog.now()
      WHERE id = tk.id;
     INSERT INTO projects.ticket_history
         (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
@@ -521,7 +479,7 @@ BEGIN
                                           'refunded_cents', v_refunded, 'currency', v_plan->>'currency'));
     ELSIF tk.current_assignee_id IS NOT NULL THEN
         -- trg_ticket_claim_before sends it to New and clears its claim stamp.
-        UPDATE projects.tickets SET current_assignee_id = NULL, hidden_until = NULL WHERE id = tk.id;
+        UPDATE projects.tickets SET current_assignee_id = NULL WHERE id = tk.id;
         INSERT INTO projects.ticket_history
             (ticket_id, actor_id, action_type, previous_status, new_status, changes)
         VALUES (tk.id, v_actor, 'member_removed', tk.status, 'backlog'::public.ticket_status,
@@ -541,7 +499,7 @@ $$;
 -- projects.delete_ticket(p_ticket_id) -> { outcome, refunded_cents, paid_cents, … }
 -- Delete on the board (PRODUCT_SPEC §Deletion Protocol). A ticket nothing has happened to is
 -- hard-deleted and no money moves (`deleted`). Any other ticket is never deleted: it settles as the region
--- above says and is ARCHIVED (`archived`), its history, workload reports and submissions kept. The door
+-- above says and is ARCHIVED (`archived`), its history and submissions kept. The door
 -- asks projects.fn_ticket_has_history itself, so a PostgREST call cannot hard-delete a ticket with history
 -- whatever the client offered; the delete backstop (fn_ticket_delete_protocol) refuses one for every role.
 --
@@ -646,8 +604,8 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- 2a. projects.get_ticket_finance(p_ticket_id)
 -- Per-ticket escrow breakdown that powers the modal's Installment Monitor. Each required stage is
--- one installment; its price is the escrow-hold price, projects.fn_ticket_stage_price (the rate at
--- the ticket's intensity in that stage). Returns a single row.
+-- one installment; its price is the escrow-hold price, projects.fn_ticket_stage_price.
+-- Returns a single row.
 --   total_cost_cents   = Σ installment amounts
 --   paid_to_date_cents = tickets.total_amount_paid (net payouts already released)
 --   locked_escrow_cents= Σ finance.escrows.amount_cents currently 'held' for the ticket, or 'reserved'
@@ -913,7 +871,7 @@ $$;
 --   • A claimed ticket       -> projects.fn_assert_ticket_move (Decision #293): only its assignee or
 --                              review authority moves it; the assignee only between To do, In
 --                              progress and In review; review authority not while it is claimed or
---                              in progress (#94); nobody into claimed, cancelled or reported_hidden.
+--                              in progress (#94); nobody into claimed or cancelled.
 --                              Checked here because this function is a definer and RLS never sees
 --                              its write; a direct PostgREST statement meets the same rule in
 --                              trg_ticket_immutability_guard.
@@ -1416,8 +1374,10 @@ $$;
 
 -- Reworked self-claim (supersedes 0115): a freelancer may only self-claim when the stage is in
 -- 'open_pull' mode, or accept the ticket a manual stage's client pinned to them (Decision #547); every
--- other mode routes work through the owner/system RPCs. Capacity is
--- always enforced. Returns the held escrow's id, or NULL when the hold was refused: the claim did not
+-- other mode routes work through the owner/system RPCs. Nothing limits how much work a person holds
+-- (Decision #769); the one pause is their own lateness: with overdue, unsent work on this stage they
+-- claim nothing more from its open pool until it is sent (projects.fn_has_overdue_on_stage). A ticket
+-- pinned to them is the client's own choice and is not paused. Returns the held escrow's id, or NULL when the hold was refused: the claim did not
 -- happen and the ticket is now Needs funding (fn_assign_ticket_core, Decision #165).
 --
 -- A self-claim only: the caller must be signed in, be the assignee, and have access to the ticket's
@@ -1504,7 +1464,8 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
-    v_escrow := projects.fn_assign_ticket_core(p_ticket_id, p_assignee_id, true);
+    v_escrow := projects.fn_assign_ticket_core(
+        p_ticket_id, p_assignee_id, v_mode = 'open_pull'::projects.assignment_routing_mode);
     IF v_escrow IS NOT NULL AND NOT projects.fn_is_personal_project(v_project) THEN
         PERFORM org.fn_require_legal_acceptance('ip-transfer-deed', p_legal);
     END IF;

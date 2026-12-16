@@ -235,14 +235,14 @@ import {
  *
  * The inbox, conversation and message reads also carry the VIEWER's inbox version in their key
  * (`chat-versions.ts`, Decision #339 ruling N2; RED D-22). A send drops the sender's own entries at
- * once and bumps every participant's version in Deno KV, so a recipient's next read misses in every
- * isolate within a second; without KV the 30 s TTL carries the change.
+ * once and bumps every participant's version in the shared store, so a recipient's next read misses in every
+ * isolate within a second; without a store the 30 s TTL carries the change.
  *
  * ## Live updates: one long-poll, no Realtime
  *
  * No browser holds a Realtime socket (ruling N2). An open chat asks
  * {@link MessagingBackendService.since} whether anything followed the newest message it holds; an
- * up-to-date request waits on the chat's KV version, which the send door bumps after its insert
+ * up-to-date request waits on the chat's shared version, which the send door bumps after its insert
  * commits, and is answered the moment a message lands or after the hold.
  *
  * ## Fixtures are for the fixture backend only (CAS M24)
@@ -351,7 +351,7 @@ async function liveRead<T>(
 
 /**
  * Read through the messaging cache under the viewer's inbox version, so a participant's send (which
- * bumps it) makes the next read miss in every isolate. When KV cannot say the version in time the
+ * bumps it) makes the next read miss in every isolate. When the store cannot say the version in time the
  * read goes straight through rather than risk an entry the bump outdated.
  */
 async function inboxCached<T>(
@@ -426,7 +426,7 @@ export interface SendDeps {
 /**
  * Where a message goes, once the door has authorised it: the write into the store that owns it, and
  * the caches that write makes stale. `insert` never throws — a failed write is its own 502. `bump`
- * drops the sender's own entries before its first await, then bumps the KV versions (the chat's, and
+ * drops the sender's own entries before its first await, then bumps the shared versions (the chat's, and
  * every participant's inbox the writer knows); it never rejects.
  */
 interface SendTarget {
@@ -450,14 +450,14 @@ interface SendTarget {
 	insert: (input: SendMessageInput) => Promise<ServiceResult<SentMessage>>;
 	/**
 	 * After a send commits: evict the sender's reads, bump the project's version (ST6), and bump
-	 * the chat's and its participants' KV versions (ruling N2). Never rejects.
+	 * the chat's and its participants' shared versions (ruling N2). Never rejects.
 	 */
 	bump: () => Promise<void>;
 }
 
 /**
- * How long a send's answer waits on its KV bumps. They normally settle in a few milliseconds; a slow
- * KV costs the sender at most this, and the bumps finish behind the answer.
+ * How long a send's answer waits on its version bumps. They normally settle in a few milliseconds; a slow
+ * store costs the sender at most this, and the bumps finish behind the answer.
  */
 const BUMP_WAIT_MS = 250;
 
@@ -474,7 +474,7 @@ async function settleWithin(work: Promise<void>, ms: number): Promise<void> {
 	}
 }
 
-/** The KV key of a fixture room: the fixture backend has no channel id to name it by. */
+/** The store key of a fixture room: the fixture backend has no channel id to name it by. */
 function stubRoomKey(projectId: string, channelId: string): string {
 	return `${projectId}/${channelId}`;
 }
@@ -777,7 +777,7 @@ export interface SinceAnswer {
 	changed: boolean;
 	/** What moved (nothing when unchanged), and the newest id and change mark to poll from next. */
 	since: ChatSince;
-	/** Seconds the client waits before its next poll when the server could not hold this one (no KV). */
+	/** Seconds the client waits before its next poll when the server could not hold this one (no store). */
 	retryAfter: number | null;
 }
 
@@ -1408,7 +1408,7 @@ export class MessagingBackendService {
 	 *     message in memory and answering `ok` for a row Postgres never accepted is the one outcome
 	 *     worse than reporting a failure.
 	 *  4. **Bump and notify** — after the insert commits: the sender's read caches at once, then the
-	 *     KV versions (the chat's own scope, which wakes every open poll of it, and each participant's
+	 *     shared versions (the chat's own scope, which wakes every open poll of it, and each participant's
 	 *     inbox scope; Decision #339 ruling N2), waited on for at most {@link BUMP_WAIT_MS}.
 	 *     `message.*` notifications are the database's (MS4).
 	 *
@@ -1460,7 +1460,7 @@ export class MessagingBackendService {
 	 *
 	 *  1. **Resolve** the chat as the caller, exactly as the send door does: a guest is a 401, a
 	 *     conversation or room they cannot read (a uuid, a thread they are not in) a 404.
-	 *  2. **Watch** the chat's KV version, BEFORE the first read, so a write that commits between the
+	 *  2. **Watch** the chat's shared version, BEFORE the first read, so a write that commits between the
 	 *     read and the wait still wakes it.
 	 *  3. **Look**: the newest id is one indexed read (`dm_threads.last_message_id`; for a room, its
 	 *     newest row), and beside it the messages changed in place after the mark — edited, or deleted
@@ -1470,7 +1470,7 @@ export class MessagingBackendService {
 	 *     changes (at most fifty, as each message now stands; a reaction change as the message's
 	 *     buckets for this viewer), `truncated` past either.
 	 *  4. **Hold** an up-to-date request on the watch for up to `holdMs` (25 s), re-read once on wake
-	 *     or timeout, and answer changed or unchanged. Without KV nothing can be waited on: the answer
+	 *     or timeout, and answer changed or unchanged. Without a store nothing can be waited on: the answer
 	 *     is immediate and says to poll again in {@link SINCE_RETRY_AFTER_S} seconds.
 	 *
 	 * News in the chat also drops the viewer's own cached reads, so the inbox lane's re-read that

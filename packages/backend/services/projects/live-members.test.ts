@@ -346,7 +346,7 @@ test("fetchMemberRoster maps the roster onto a schema-valid page, authority firs
 	});
 });
 
-test("fetchMemberRoster derives workload, held stages and the removal impact from the tables", async () => {
+test("fetchMemberRoster derives open tickets, held stages and the removal impact from the tables", async () => {
 	await withPostgrest(rosterRoutes(), async () => {
 		const page = await fetchMemberRoster(OWNER, { projectId: SLUG });
 		assert(page);

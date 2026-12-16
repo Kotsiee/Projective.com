@@ -15,7 +15,7 @@
 -- takes no new escrow.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a seeded local DB:
---   deno task test:probes service_cancel
+--   npm run test:probes service_cancel
 --
 -- Conservation is the identity's (finance.v_conservation_identity, FBP DB16): the cancellation, and the
 -- window's settlement after it, leave every currency's imbalance where it was, measured after the

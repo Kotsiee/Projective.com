@@ -10,10 +10,10 @@ import { readFile } from "node:fs/promises";
  * plain facts (Teams P1 SPEC 2, §B.11): role · "Since 2025" · two skills, no chip and no tag, and
  * each row a link to the member's own page.
  *
- * ## Why the component is imported through a data URL
+ * ## Why the component is loaded from its own source
  *
  * `WorkRoster.tsx` reaches `@projective/ui/display` (MetaLine, Avatar) and `UserAvatar`, whose
- * modules import their `.css` — which a plain `deno test` refuses to load. The component is loaded
+ * modules import their `.css` — which a unit test leaves out. The component is loaded
  * from its own source with those two specifiers swapped: MetaLine for its CSS-free markup
  * (`MetaLineMarkup`, the exact function `MetaLine` returns) and the avatar for an inert stub.
  */

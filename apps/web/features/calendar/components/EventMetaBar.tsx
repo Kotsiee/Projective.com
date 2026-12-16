@@ -15,11 +15,11 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
 /**
  * EventMetaBar — the facts that govern an occurrence, read at a glance, and the two that can be moved.
  *
- * The ticket modal's equivalent row carries the four values a client SETS (intensity, priority, due,
- * owner). An event has almost none of those: its governing facts are how long it runs, where it
- * happens and who is running it — statements rather than controls — so the row stays a summary, and
- * the things that are edited at length (the agenda and the room) are edited on the Details tab where
- * there is space to see what you are changing.
+ * The ticket modal's equivalent row carries the values a client SETS (priority, due, owner). An event
+ * has almost none of those: its governing facts are how long it runs, where it happens and who is
+ * running it — statements rather than controls — so the row stays a summary, and the things that are
+ * edited at length (the agenda and the room) are edited on the Details tab where there is space to see
+ * what you are changing.
  *
  * **WHEN is the exception, and it belongs here.** An occurrence's start and end are the two facts a
  * host most often needs to move, they are one line of text each, and they are the values the badge

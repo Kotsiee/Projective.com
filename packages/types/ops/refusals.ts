@@ -17,8 +17,7 @@ import { PiiCategorySchema } from "../comms/pii.ts";
  * Where a refusal happened: the one message send door, a hiring request's intro / cover note, or a
  * protected surface's write (T&S P2c): a ticket (its due-date note too), a submission or its review,
  * a paid revision request, a calendar entry (a cohort sitting's title, an entry's words and location, a
- * seat's or a proposed time's note), a group conversation's name; and (PRD-D21) a workload report's
- * reason, a status change's reason, the terms' addendum, a service's brief and intake answers, a sale
+ * seat's or a proposed time's note), a group conversation's name; and (PRD-D21) a status change's reason, the terms' addendum, a service's brief and intake answers, a sale
  * request, a quote or its offer, a discovery call.
  */
 export const REFUSAL_SURFACES = [
@@ -29,7 +28,6 @@ export const REFUSAL_SURFACES = [
 	"revision",
 	"event",
 	"conversation",
-	"workload_report",
 	"status_change",
 	"project_terms",
 	"service_intake",

@@ -8,7 +8,7 @@ Part of [`external-providers.md`](../external-providers.md). Section numbers nev
 
 ```text
                      ┌─────────────────────────── Zone A: public internet ───────────────────────────┐
-Browser / PWA ──────►│ Web app (Deno)    thin routes → fat services (@server/services/*)              │
+Browser / PWA ──────►│ Web app (Node)    thin routes → fat services (@server/services/*)              │
  Stripe.js ◄────────►│   │                                                                            │
  Turnstile widget    │   ├── Zone C: Supabase ── Postgres (RLS) · GoTrue · Storage · Realtime          │
                      │   │        │  pg_cron + pg_net ──(bearer from Vault)──► /api/*/cron/* (Zone B)    │
@@ -28,7 +28,7 @@ Inbound webhooks: Stripe ─► /api/finance/webhooks/* · Zoom, Google, Graph �
 | Zone | What runs there | Holds credentials for | Never holds |
 | :-- | :-- | :-- | :-- |
 | A: browser | Islands, Stripe.js, the Turnstile widget, the service worker | Publishable or site keys only, each delivered by a server response | Any secret or env value (islands never read env) |
-| B: app (Deno) | Thin routes, fat services, the media worker pool | The Stripe secret, Voyage, Web Risk, OAuth clients, cron bearers, the VAPID private key, STS, the vault key | Plaintext DEKs beyond one request |
+| B: app (Node.js) | Thin routes, fat services, the media decoder pool | The Stripe secret, Voyage, Web Risk, OAuth clients, cron bearers, the VAPID private key, STS, the vault key | Plaintext DEKs beyond one request |
 | C: Supabase | Postgres, GoTrue, Storage, Edge Functions, Vault | Vault cron and dispatch secrets, GoTrue SMTP/captcha (no Edge secrets: the dispatcher reads the app env, #344 (a)) | OAuth tokens in clear (envelope only) |
 | D: safety node | Presidio, NudeNet/OCR, ClamAV, a gateway | One inbound bearer or mTLS identity | Any payload after scoring (no volumes) |
 | E: SaaS | Third parties | n/a | Private-zone content (§3.5) |
@@ -52,13 +52,13 @@ Every inbound endpoint follows the webhook standard in §3.3. A new route lands 
 
 ### 2.2 Outbound egress
 
-These are the hosts each runtime must reach. The table feeds the production firewall and the Deno
-`--allow-net` manifest (`SYSTEM_ARCHITECTURE.md` §Runtime: "never `--allow-all` in production").
+These are the hosts each runtime must reach. The table feeds the production firewall. The server's
+own `--allow-net` grant cannot be a list (`SYSTEM_ARCHITECTURE.md` §Runtime & API Security).
 
 | Runtime | Hosts |
 | :-- | :-- |
 | App (Zone B) | `api.stripe.com` · `api.voyageai.com` · `webrisk.googleapis.com` · `challenges.cloudflare.com` · `oauth2.googleapis.com` · `www.googleapis.com` · `login.microsoftonline.com` · `graph.microsoft.com` · `zoom.us` · `api.zoom.us` · `api.resend.com` · the Web Push services (NT4's allowlist, `isPushEndpoint`: `fcm.googleapis.com`, `android.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com`, `push.apple.com` and their subdomains, https only) · `api.dropboxapi.com` · `content.dropboxapi.com` · `sts.{region}.amazonaws.com` · `kms.{region}.amazonaws.com` · the email API host · `api.sightengine.com` (T&S SN4: Glass Front pictures and public copy only) · the safety node's private address · the Supabase origin |
-| App, exception | **Arbitrary hosts.** The link scanner (`link-fetch.ts`) and custom S3-compatible endpoints connect to a host a person chose, through a pinned, guarded socket. The app's `--allow-net` therefore cannot be a closed list while those paths are live. The guards (§6.5) are the control, not the permission flag. |
+| App, exception | **Arbitrary hosts.** The link scanner (`link-fetch.ts`) and custom S3-compatible endpoints connect to a host a person chose, through a pinned, guarded socket. The app's egress therefore cannot be a closed list while those paths are live. The guards (§6.5) are the control, not the permission flag. |
 | Edge Functions | `api.push.apple.com` · `fcm.googleapis.com` · `oauth2.googleapis.com` (APNs and FCM, Growth, if they ever run here). Web Push no longer needs this row: the dispatcher is an app route (#344 (a)), and its push transport (NT4) dials only the push services in the app row's allowlist, so a crafted subscription cannot make the server POST to an arbitrary host. |
 | Safety node | `database.clamav.net` (freshclam) only. Everything else is denied. Models are baked into the images at build time. |
 | Monitor (**Proposed**, Decision #393) | **Arbitrary hosts**, through guarded sockets, plus the search providers. It cannot live on the safety node, whose egress is closed, so it runs apart and holds no seeds, originals or storage credentials (`architecture/anti-piracy.md` §7.4). |
