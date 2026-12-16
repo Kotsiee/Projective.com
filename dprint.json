@@ -1,0 +1,35 @@
+{
+	"lineWidth": 100,
+	"useTabs": true,
+	"newLineKind": "auto",
+	"typescript": {
+		"deno": true,
+		"lineWidth": 100,
+		"useTabs": true,
+		"semiColons": "prefer"
+	},
+	"json": {
+		"deno": true,
+		"lineWidth": 100,
+		"useTabs": true
+	},
+	"css": {
+		"lineWidth": 100,
+		"useTabs": true
+	},
+	"includes": ["**/*.{ts,tsx,mts,js,mjs,jsx,json,jsonc,css}"],
+	"excludes": [
+		"**/node_modules",
+		"**/_fresh",
+		"**/dist",
+		"**/coverage",
+		".claude",
+		"documentation",
+		"package-lock.json"
+	],
+	"plugins": [
+		"./node_modules/@dprint/typescript/plugin.wasm",
+		"./node_modules/@dprint/json/plugin.wasm",
+		"./node_modules/lax-css/plugin.wasm"
+	]
+}

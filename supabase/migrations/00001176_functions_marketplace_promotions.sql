@@ -6,7 +6,7 @@
 -- by the reader, `packages/backend/services/promotions/`). These doors are the only writers of
 -- `marketplace.promoted_placements`, which has no client write policy (00002018).
 --
--- One flight, one unit: the qualified click (finance-model.md §16.8). A flight runs until its clicks are
+-- One flight, one unit: the qualified click (finance-model.md §16.10). A flight runs until its clicks are
 -- delivered or promo_flight_max_days have passed, whatever funds it:
 --   * `plan`: a seller whose plan holds the `promoted_placement` flag: promo_included_clicks, one flight
 --     every promo_plan_interval_days.
